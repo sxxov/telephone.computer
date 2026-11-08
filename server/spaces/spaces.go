@@ -51,12 +51,11 @@ func (s *Service) Create(ctx context.Context, req apiv1server.SpaceServiceCreate
 ) {
 	user := session.CallerOf(ctx).User
 	err := s.control.Write(ctx, func(tx *sql.Tx) error {
-		at := authz.Now()
-		now := at.Time()
-		g, err := authz.Check(ctx, tx, user, authz.Create, authz.Resource{Space: req.SpaceId}, at)
+		g, err := authz.Check(ctx, tx, user, authz.Create, authz.Resource{Space: req.SpaceId})
 		if err != nil || g.Role == apiv1.Role_ROLE_OWNER {
 			return err
 		}
+		now := g.At()
 		q := controldb.New(tx)
 		if err := q.AddSpace(ctx, controldb.AddSpaceParams{
 			ID: req.SpaceId, Name: req.Name, Plan: req.Plan, CreatedAt: now.UnixMilli(),
@@ -97,17 +96,16 @@ func (s *Service) Assign(ctx context.Context, req apiv1server.SpaceServiceAssign
 ) {
 	user := session.CallerOf(ctx).User
 	err := s.control.Write(ctx, func(tx *sql.Tx) error {
-		at := authz.Now()
-		now := at.Time()
-		if _, err := authz.Check(ctx, tx, user, authz.Assign, authz.Resource{Space: req.SpaceId}, at); err != nil {
+		g, err := authz.Check(ctx, tx, user, authz.Assign, authz.Resource{Space: req.SpaceId})
+		if err != nil {
 			return err
 		}
 		q := controldb.New(tx)
-		changed, err := assign(ctx, q, req.SpaceId, user, req.Chats.Keys, now)
+		changed, err := assign(ctx, q, req.SpaceId, user, req.Chats.Keys, g.At())
 		if err != nil || !changed {
 			return err
 		}
-		return bump(ctx, q, user, now)
+		return bump(ctx, q, user, g.At())
 	})
 	if err != nil {
 		return nil, err
@@ -121,8 +119,7 @@ func (s *Service) Unassign(ctx context.Context, req apiv1server.SpaceServiceUnas
 ) {
 	user := session.CallerOf(ctx).User
 	err := s.control.Write(ctx, func(tx *sql.Tx) error {
-		at := authz.Now()
-		g, err := authz.Check(ctx, tx, user, authz.Assign, authz.Resource{Space: req.SpaceId}, at)
+		g, err := authz.Check(ctx, tx, user, authz.Assign, authz.Resource{Space: req.SpaceId})
 		if err != nil {
 			return err
 		}
@@ -141,7 +138,7 @@ func (s *Service) Unassign(ctx context.Context, req apiv1server.SpaceServiceUnas
 		if !changed {
 			return nil
 		}
-		return bump(ctx, q, user, at.Time())
+		return bump(ctx, q, user, g.At())
 	})
 	if err == nil {
 		err = s.landed(ctx)
@@ -158,17 +155,15 @@ func (s *Service) SetSelectAll(ctx context.Context, req apiv1server.SetSelectAll
 ) {
 	user := session.CallerOf(ctx).User
 	err := s.control.Write(ctx, func(tx *sql.Tx) error {
-		at := authz.Now()
-		now := at.Time()
-		if _, err := authz.Check(ctx, tx, user, authz.SetSelectAll, authz.Resource{Space: req.SpaceId}, at); err != nil {
+		g, err := authz.Check(ctx, tx, user, authz.SetSelectAll, authz.Resource{Space: req.SpaceId})
+		if err != nil {
 			return err
 		}
 		q := controldb.New(tx)
 		var n int64
-		var err error
 		if req.On {
 			n, err = q.SelectAllOn(ctx, controldb.SelectAllOnParams{
-				SpaceID: req.SpaceId, UserID: user, Since: now.UnixMilli(),
+				SpaceID: req.SpaceId, UserID: user, Since: g.At().UnixMilli(),
 			})
 		} else {
 			n, err = q.SelectAllOff(ctx, controldb.SelectAllOffParams{SpaceID: req.SpaceId, UserID: user})
@@ -176,7 +171,7 @@ func (s *Service) SetSelectAll(ctx context.Context, req apiv1server.SetSelectAll
 		if err != nil || n == 0 {
 			return err
 		}
-		return bump(ctx, q, user, now)
+		return bump(ctx, q, user, g.At())
 	})
 	if err == nil && !req.On {
 		err = s.landed(ctx)

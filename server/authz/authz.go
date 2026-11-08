@@ -1,11 +1,12 @@
 // Package authz is the one door of Space authorization (RFC §7.6, §8.4). Check decides every action in a Space, once
-// per request, at the moment its caller gives, inside the transaction that acts on the decision, so no change to
-// membership or assignment can slip between them; Spaces is what a user sees of their own at a moment, with what is
-// funded of theirs then. Whether a Space is paid for, and what it funds, is decided once, by the Funding query, which
-// both read. No other package reads space_members or space_assignments: the queries that read them are this
-// package's own (queries.sql), generated into internal/gen, so Go's internal rule lets no other package call them; and
+// per request, inside the transaction that acts on the decision, so no change to membership or assignment can slip
+// between them; Spaces is what a user sees of their own, with what is funded of theirs. Each reads the clock once,
+// itself, so no caller hands either an instant, and says which it read: the Grant's At, the View's At. Whether a
+// Space is paid for, and what it funds, is decided once, by the Funding query, which both read at that instant. No
+// other package reads space_members or space_assignments: the queries that read them are this package's own
+// (queries.sql), generated into internal/gen, so Go's internal rule lets no other package call them; and
 // tools/authzcheck asks SQLite which tables each other control.db query reads. The other packages write them, each
-// write behind a Check, and learn of a write only how many rows it changed.
+// write behind a Check, stamped with its Grant's At, and learn of a write only how many rows it changed.
 //
 // A refusal is a *connect.Error made for its call: PermissionDenied, or AlreadyExists for a Space id that is someone
 // else's. It says what would change the answer, and quotes nothing beyond the action. A Space that does not exist is
@@ -22,7 +23,6 @@ import (
 	"connectrpc.com/connect"
 
 	authzdb "telephone.computer/server/authz/internal/gen"
-	"telephone.computer/server/authz/internal/moment"
 	controldb "telephone.computer/server/store/control/gen"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 )
@@ -53,7 +53,7 @@ type Resource struct {
 	Owner, Chat string
 }
 
-// Grant is what an admitted action may act through.
+// Grant is what an admitted action may act through, and when it was admitted.
 type Grant struct {
 	// Space is the Space the action acts in; for Process, the funding Space.
 	Space string
@@ -61,7 +61,13 @@ type Grant struct {
 	Role apiv1.Role
 	// SelectAll is whether the actor's Select All is on there.
 	SelectAll bool
+	// at is the instant Check decided at.
+	at time.Time
 }
+
+// At is the instant Check decided at, which the writes acting on its decision stamp their rows and the state version
+// with. Only Check sets it, so a Grant made anywhere else has none.
+func (g Grant) At() time.Time { return g.at }
 
 // Why an action is refused. Each refusal wraps one in a *connect.Error of its own.
 var (
@@ -72,20 +78,25 @@ var (
 	ErrSpaceTaken = errors.New("a Space with that id is someone else's: make a new id")
 )
 
-// Moment is the instant Check decides at and Spaces shows: when the request reached the server. Product code takes
-// one from Now alone, so no caller judges a paid period at a client's or a window's time, or at none.
-type Moment = moment.Moment
+// Check decides whether actor may do action on r now, reading through tx, the transaction that then acts on the
+// decision, and grants it at the instant it read the clock. A refusal is a *connect.Error; any other error is the
+// database's.
+func Check(ctx context.Context, tx *sql.Tx, actor string, action Action, r Resource) (Grant, error) {
+	now := time.Now()
+	g, err := decide(ctx, tx, actor, action, r, now)
+	if err != nil {
+		return Grant{}, err
+	}
+	g.at = now
+	return g, nil
+}
 
-// Now is the present moment, for the request being served.
-func Now() Moment { return moment.At(time.Now()) }
-
-// Check decides whether actor may do action on r at now, reading through tx, the transaction that then acts on the
-// decision. A refusal is a *connect.Error; any other error is the database's.
-func Check(ctx context.Context, tx *sql.Tx, actor string, action Action, r Resource, now Moment) (Grant, error) {
+// decide is Check's decision at now.
+func decide(ctx context.Context, tx *sql.Tx, actor string, action Action, r Resource, now time.Time) (Grant, error) {
 	q := authzdb.New(tx)
 	switch action {
 	case ReadMemories:
-		rows, err := q.Funding(ctx, authzdb.FundingParams{UserID: r.Owner, Now: now.Time().UnixMilli()})
+		rows, err := q.Funding(ctx, authzdb.FundingParams{UserID: r.Owner, Now: now.UnixMilli()})
 		if err != nil {
 			return Grant{}, err
 		}
@@ -100,7 +111,7 @@ func Check(ctx context.Context, tx *sql.Tx, actor string, action Action, r Resou
 		}
 		return g, err
 	case Process:
-		rows, err := q.Funding(ctx, authzdb.FundingParams{UserID: actor, Now: now.Time().UnixMilli()})
+		rows, err := q.Funding(ctx, authzdb.FundingParams{UserID: actor, Now: now.UnixMilli()})
 		if err != nil {
 			return Grant{}, err
 		}

@@ -7,7 +7,6 @@ import (
 	"sync"
 	"testing"
 	"testing/synctest"
-	"time"
 
 	"connectrpc.com/connect"
 
@@ -52,7 +51,7 @@ func signedIn(ctx context.Context, f *sqltx.File, user string, provider apiv1.Pr
 // reads is whether user may read, through the test Space, the memories they keep of chat: authz's answer.
 func reads(ctx context.Context, f *sqltx.File, user, chat string) (bool, error) {
 	r := authz.Resource{Space: space, Owner: user, Chat: chat}
-	_, err := authztest.Check(ctx, f, user, authz.ReadMemories, r, time.Now())
+	_, err := authztest.Check(ctx, f, user, authz.ReadMemories, r)
 	if connect.CodeOf(err) == connect.CodePermissionDenied && errors.Is(err, authz.ErrNotShared) {
 		return false, nil
 	}
@@ -61,7 +60,7 @@ func reads(ctx context.Context, f *sqltx.File, user, chat string) (bool, error) 
 
 // view is what GetState shows user of their Spaces, and their state version.
 func view(ctx context.Context, f *sqltx.File, user string) (found []*apiv1.Space, version int64, err error) {
-	v, err := authztest.Spaces(ctx, f, user, time.Now())
+	v, err := authztest.Spaces(ctx, f, user)
 	if err != nil {
 		return nil, 0, err
 	}

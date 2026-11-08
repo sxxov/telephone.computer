@@ -12,22 +12,25 @@ import (
 	apiv1 "telephone.computer/shared/gen/api/v1"
 )
 
-// View is what a user sees of the Spaces they are a member of at a moment, as GetState answers it.
+// View is what a user sees of the Spaces they are a member of at an instant, as GetState answers it.
 type View struct {
 	// Spaces is each Space, oldest first: with every member and the user's role, the chats the user assigned to it one
 	// by one, their Select All, and its paid period while it is paid for.
 	Spaces []*apiv1.Space
-	// Funded is what Check admits Process for at that moment: Select All, when the user's is on in a Space paid for,
+	// Funded is what Check admits Process for at that instant: Select All, when the user's is on in a Space paid for,
 	// or else the chats they assigned one by one to one.
 	Funded *apiv1.FundedChats
 	// Until is the earliest end of a paid period the view counts, zero when none it counts has an end.
 	Until time.Time
+	// At is the instant Spaces read the clock at, which the view holds at.
+	At time.Time
 }
 
-// Spaces returns what user sees at now of the Spaces they are a member of, reading through tx. It decides nothing:
-// a member sees their Spaces' members and their own assignments alone, and which Spaces are paid for, and what they
-// fund, are the rows of Funding that Check reads too.
-func Spaces(ctx context.Context, tx *sql.Tx, user string, now Moment) (View, error) {
+// Spaces returns what user sees now of the Spaces they are a member of, reading through tx, at the instant it reads
+// the clock. It decides nothing: a member sees their Spaces' members and their own assignments alone, and which
+// Spaces are paid for, and what they fund, are the rows of Funding that Check reads too.
+func Spaces(ctx context.Context, tx *sql.Tx, user string) (View, error) {
+	now := time.Now()
 	q := authzdb.New(tx)
 	rows, err := q.UserSpaces(ctx, user)
 	if err != nil {
@@ -41,11 +44,11 @@ func Spaces(ctx context.Context, tx *sql.Tx, user string, now Moment) (View, err
 	if err != nil {
 		return View{}, err
 	}
-	funding, err := q.Funding(ctx, authzdb.FundingParams{UserID: user, Now: now.Time().UnixMilli()})
+	funding, err := q.Funding(ctx, authzdb.FundingParams{UserID: user, Now: now.UnixMilli()})
 	if err != nil {
 		return View{}, err
 	}
-	v := View{Spaces: make([]*apiv1.Space, 0, len(rows)), Funded: &apiv1.FundedChats{}}
+	v := View{Spaces: make([]*apiv1.Space, 0, len(rows)), Funded: &apiv1.FundedChats{}, At: now}
 	byID := make(map[string]*apiv1.Space, len(rows))
 	for _, row := range rows {
 		s := &apiv1.Space{Id: row.ID, Name: row.Name, Plan: row.Plan, Role: row.Role, SelectAll: row.SelectAllSince > 0}

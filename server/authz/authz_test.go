@@ -163,9 +163,9 @@ func TestCheckAdmitsEachActionOnlyWhenItsRuleHolds(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			got, err := authztest.Check(t.Context(), f, tc.actor, tc.action, tc.r, time.Now())
+			got, err := authztest.Check(t.Context(), f, tc.actor, tc.action, tc.r)
 			if tc.why == nil {
-				if err != nil || got != tc.want {
+				if err != nil || decided(got) != tc.want {
 					t.Fatalf("Check = %+v, %v; want %+v", got, err, tc.want)
 				}
 				return
@@ -184,7 +184,7 @@ func TestCheckAdmitsEachActionOnlyWhenItsRuleHolds(t *testing.T) {
 
 // What a user's Spaces fund now: Select All as Select All, not as a list; never a chat of a Space not paid for, or
 // whose period has ended. The earliest end it counts is the soonest a paid Space of theirs lapses.
-func TestSpacesFundsWhatPaidSpacesAssignAtThatMoment(t *testing.T) {
+func TestSpacesFundsWhatPaidSpacesAssignNow(t *testing.T) {
 	t.Parallel()
 	f := control.Open(t)
 	workEnds, err := spaces(t.Context(), f)
@@ -203,7 +203,7 @@ func TestSpacesFundsWhatPaidSpacesAssignAtThatMoment(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			v, err := authztest.Spaces(t.Context(), f, tc.user, time.Now())
+			v, err := authztest.Spaces(t.Context(), f, tc.user)
 			if err != nil || v.Funded.GetSelectAll() != tc.selectAll || !slices.Equal(v.Funded.GetKeys(), tc.keys) ||
 				!v.Until.Equal(tc.until) {
 				t.Errorf("%s's Spaces fund %v until %v, %v; want Select All %v, keys %q, until %v", tc.user,
@@ -235,14 +235,14 @@ func TestAPaidPeriodHoldsUntilItsEnd(t *testing.T) {
 			{"a millisecond after it", time.Millisecond, false},
 		} {
 			time.Sleep(time.Until(workEnds.Add(step.at)))
-			g, err := authztest.Check(ctx, f, ana, authz.Process, authz.Resource{Chat: kept}, time.Now())
+			g, err := authztest.Check(ctx, f, ana, authz.Process, authz.Resource{Chat: kept})
 			if (err == nil) != step.paid || err != nil && !errors.Is(err, authz.ErrNotFunded) ||
 				step.paid && g.Space != work {
 				t.Errorf("%s, processing ana's kept chat: %+v, %v; want it funded by work: %v", step.name, g, err,
 					step.paid)
 			}
 			read := authz.Resource{Space: work, Owner: ana, Chat: kept}
-			_, err = authztest.Check(ctx, f, ana, authz.ReadMemories, read, time.Now())
+			_, err = authztest.Check(ctx, f, ana, authz.ReadMemories, read)
 			if (err == nil) != step.paid || err != nil && !errors.Is(err, authz.ErrNotShared) {
 				t.Errorf("%s, reading ana's kept chat through work: %v; want it shared: %v", step.name, err, step.paid)
 			}
@@ -250,11 +250,11 @@ func TestAPaidPeriodHoldsUntilItsEnd(t *testing.T) {
 			if step.paid {
 				want, keys, until = work, nil, workEnds
 			}
-			if g, err := authztest.Check(ctx, f, ana, authz.Process, authz.Resource{Chat: shared}, time.Now()); err != nil ||
+			if g, err := authztest.Check(ctx, f, ana, authz.Process, authz.Resource{Chat: shared}); err != nil ||
 				g.Space != want {
 				t.Errorf("%s, processing ana's shared chat: %+v, %v; want it funded by %s", step.name, g, err, want)
 			}
-			v, err := authztest.Spaces(ctx, f, ana, time.Now())
+			v, err := authztest.Spaces(ctx, f, ana)
 			if err != nil || len(v.Spaces) != 2 || (v.Spaces[1].GetEntitlement() != nil) != step.paid ||
 				v.Funded.GetSelectAll() != step.paid || !slices.Equal(v.Funded.GetKeys(), keys) || !v.Until.Equal(until) {
 				t.Errorf("%s, ana sees %+v, %v; want work paid for, funding Select All, ending at %v: %v; else keys %q",
@@ -264,22 +264,33 @@ func TestAPaidPeriodHoldsUntilItsEnd(t *testing.T) {
 	})
 }
 
-// A Moment is the present, from Now, or none: the zero Moment's instant panics rather than judge at year 1, when every
-// paid period yet sold was still to end.
-func TestAMomentIsThePresentOrNone(t *testing.T) {
+// decided is what g grants, without the instant Check decided at, which a test on the real clock cannot know.
+func decided(g authz.Grant) authz.Grant {
+	return authz.Grant{Space: g.Space, Role: g.Role, SelectAll: g.SelectAll}
+}
+
+// Check and Spaces each read the clock themselves, and say the instant they read: an hour into the bubble, the
+// present. A refusal grants nothing, at no instant.
+func TestADecisionSaysTheInstantItWasMadeAt(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
+		ctx, f := t.Context(), control.Open(t)
+		if _, err := spaces(ctx, f); err != nil {
+			t.Fatal(err)
+		}
 		time.Sleep(time.Hour)
-		if got := authz.Now().Time(); !got.Equal(time.Now()) {
-			t.Errorf("Now is %v, want the present, %v", got, time.Now())
+		if g, err := authztest.Check(ctx, f, ana, authz.Process, authz.Resource{Chat: kept}); err != nil ||
+			!g.At().Equal(time.Now()) {
+			t.Errorf("Check granted %+v at %v, %v; want it granted at the present, %v", g, g.At(), err, time.Now())
+		}
+		if g, err := authztest.Check(ctx, f, eve, authz.Process, authz.Resource{Chat: kept}); err == nil ||
+			!g.At().IsZero() {
+			t.Errorf("Check answered eve %+v at %v, %v; want a refusal, at no instant", g, g.At(), err)
+		}
+		if v, err := authztest.Spaces(ctx, f, ana); err != nil || !v.At.Equal(time.Now()) {
+			t.Errorf("Spaces showed ana her view at %v, %v; want the present, %v", v.At, err, time.Now())
 		}
 	})
-	defer func() {
-		if recover() == nil {
-			t.Error("the zero Moment's instant was given; want a panic")
-		}
-	}()
-	_ = authz.Moment{}.Time()
 }
 
 // A chat assigned one by one funds only the chat it names, even with an empty key: it never stands for its owner's
@@ -300,15 +311,15 @@ func TestAnAssignmentFundsOnlyItsChat(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := authztest.Check(ctx, f, ben, authz.Process, authz.Resource{Chat: bens}, time.Now()); !errors.Is(err,
+	if _, err := authztest.Check(ctx, f, ben, authz.Process, authz.Resource{Chat: bens}); !errors.Is(err,
 		authz.ErrNotFunded) {
 		t.Errorf("processing ben's chat assigned to no paid Space: %v; want %v", err, authz.ErrNotFunded)
 	}
 	r := authz.Resource{Space: family, Owner: ben, Chat: bens}
-	if _, err := authztest.Check(ctx, f, ana, authz.ReadMemories, r, time.Now()); !errors.Is(err, authz.ErrNotShared) {
+	if _, err := authztest.Check(ctx, f, ana, authz.ReadMemories, r); !errors.Is(err, authz.ErrNotShared) {
 		t.Errorf("ana reading ben's chat through family: %v; want %v", err, authz.ErrNotShared)
 	}
-	if v, err := authztest.Spaces(ctx, f, ben, time.Now()); err != nil || v.Funded.GetSelectAll() ||
+	if v, err := authztest.Spaces(ctx, f, ben); err != nil || v.Funded.GetSelectAll() ||
 		slices.Contains(v.Funded.GetKeys(), bens) {
 		t.Errorf("ben's Spaces fund %v, %v; want only the empty key, never Select All", v.Funded, err)
 	}
@@ -324,7 +335,7 @@ func TestSpacesShowsAUserTheirOwn(t *testing.T) {
 		t.Fatal(err)
 	}
 	view := func(user string) ([]*apiv1.Space, error) {
-		v, err := authztest.Spaces(t.Context(), f, user, time.Now())
+		v, err := authztest.Spaces(t.Context(), f, user)
 		return v.Spaces, err
 	}
 	bensView, err := view(ben)
