@@ -50,7 +50,7 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V2-03 | Package WhatsApp as a network | mautrix-engineer | V2-02, V2-28 | G2a | todo |
 | V2-04 | Send everything through `QueueMatrixEvent` | mautrix-engineer | V2-02 | G2a | todo |
 | V2-05 | Expose generic login steps | mautrix-engineer | V2-02 | G2a | todo |
-| V2-11 | Build the server client, planner and upload queue | core-engineer | V2-06, V2-31, V2-60 (its core side) | G1 | in progress |
+| V2-11 | Build the server client, planner and upload queue | core-engineer | V2-06, V2-31 | G1 | in progress |
 | V2-07 | Feed the history ring | core-engineer | V2-03, V2-06, V2-11 | G2a | todo |
 | V2-09 | Add the Meta canaries | mautrix-engineer | V2-05, O-3 | G2a | todo |
 | V2-08 | Make the replay suite a gate | test-architect | V2-03, V2-04, V2-27 | G2a | todo |
@@ -86,7 +86,6 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V2-57 | Compile the iOS packages in the gate | tooling-engineer | — | G3 | todo |
 | V2-58 | Send each timeline row's run from the core | core-engineer | V2-23 | G3 | todo |
 | V2-59 | Rebuild the sensitive flow rule as backward walks on given | tooling-engineer | V2-41 | G4 | todo |
-| V2-60 | Send what authz funds at now in GetState | server-engineer | V2-13 | G1 | todo |
 | V2-61 | Fail a design system view with no board | tooling-engineer | V2-21 | G3 | todo |
 | V3-01 | Build the iOS app shell | ios-engineer | V2-25 | G4 | todo |
 | V3-02 | Sign in on iOS | ftue-growth-specialist | V3-01, V2-12 | G4 | todo |
@@ -282,7 +281,10 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - the analyzer refuses `zerolog/log`, `New`, `Output`, `ConsoleWriter`, zeroconfig, lumberjack, journald,
     `exzerolog.SetupDefaults` and `DefaultContextLogger` writes in core, but allows `zerolog.New` into a test buffer in
     `_test.go` files;
-  - `DeadlockDetection` stays off (petermattis/goid).
+  - `DeadlockDetection` stays off (petermattis/goid);
+  - the core's entry calls `shared/logging`'s `SetDefault` once, with the core's allowlisted logger, before it builds
+    bridgev2, whatsmeow or dbutil. Its test: once the core has started, a `log.Print` and a `slog.Info` carrying a
+    marker each come out as the constant line, without the marker (V2-41's security review).
 
   `core/core/lifecycle_test.go` runs a real `*bridgev2.Bridge` over a test connector, with no seam of our own. core/bridge's
   tests are its second user: they promote it to a harness package, and the `add-test` recipe names it as the L1 shape
@@ -299,6 +301,14 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   side at bridgev2's seams go ahead meanwhile. The core's startup calls libsignal's `logger.Setup` once, routed to the
   allowlisted logger, because libsignal's default logger prints Info and above to stdout (the mautrix engineer's
   review of V2-27 slice 2).
+
+  Merged at b82298cc: the Matrix side over bridgev2 (rows, receipts, profiles, markup, search deletes, unread through
+  `UnreadAfter`), `shared/logging`, `core/bridge/bridgetest`, and the forbidigo ban on `Attr.Err` under `core/` and
+  `shared/`. Left, on a fresh branch: `Read` returns a core error with constant text, a ban on building loggers in
+  core, `ErrorReason` mapped to a closed set, `secure_delete=on` with a scan test, `IndexText`'s output pinned to the
+  latest search migration, `markup.HTML.Scan` refused outside gen/, and the narrower `shared/logging` exclusion. Also
+  left: a chat's first read covers every unread message, through bridgev2's read state. Then the defect replays, once
+  the fake serves their event kinds.
 - **Done when.** Replay cases for the seven defects on our side (§1.2) pass, and lint shows no forbidden call.
 
 ### V2-28 · Fix the history hot loop upstream
@@ -506,7 +516,10 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   From V2-13's reviews:
   - Unassign under Select All writes the explicit list (registered chats less the deselected) in one transaction,
     which freezes it (RFC §7.6, C55), replacing V2-13's FailedPrecondition;
-  - an unforgeable `authz.Grant` that every write to the guarded tables takes, so no package but authz can grant;
+  - an unforgeable `authz.Grant` that every write to the guarded tables takes, so no package but authz can grant. Since
+    V2-60 it carries `At()`, the instant Check decided at, which stamps those writes; making Space, Role and SelectAll
+    unexported, with getters, leaves the zero Grant as the only one another package can write (V2-60's security
+    review), and closes T11's review-only residual by type;
   - every write that removes access answers once the bucket holds it (`server/replica`'s Landed wait), each with a
     test, Select All off among them (T9);
   - a membership change bumps every member's state version;
@@ -554,6 +567,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - a receipt replay after a crash;
   - a receipt stores its commit time and becomes the acknowledgement only once both replica sets' `Through` is past
     it; until then the answer carries `next_at` (RFC §7.2, §7.3; V1-12's review);
+  - from V2-60's security review: `authz.Check(Process)` reads the clock itself when the request arrives, and the
+    detached work stamps what it writes from that Grant's `At()`, never a window's or a client's time;
   - from V2-14's security review: a deadline on `ingest.Process`; the gateway gets a client with no Transport; the
     query embedding `ContextFn` receives is never stored or logged, since it is derived from raw text; and a decision,
     with the contracts engineer, on the sensitivity of `Window.Names`, since display names go into prompts;
@@ -662,21 +677,6 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
     spread and taint move.
 - **Done when.** sensitive's and content's marked testdata pass unchanged, spread.go and taint.go are gone, and the
   security engineer has ruled on every verdict that changed.
-
-### V2-60 · Send what authz funds at now in GetState
-**Role** server-engineer · **With** contracts-engineer (the schema commit first), core-engineer, security-engineer · **RFC** [§8.4](architecture/rfc-v3.md#84-derived-values-have-one-owner) [§7.6](architecture/rfc-v3.md#76-spaces-sharing-and-the-suggestion-cache)
-- **Goal.** The phone uploads only what the server funds now, and never works out "paid at now" itself.
-- **Notes.** From the chief architect's ruling on V2-11 (2026-11-09):
-  - `GetState` carries what `server/authz` funds at now: Select All, plus the funded chat keys.
-  - Its answer sets `Cache-Control` max-age up to the earliest `until` it counted.
-  - Its ETag comes from the version together with the funded set at now (round 2: a digest of the whole answer,
-    security's fix). So a lapse answers 200, with no job to bump the version at the lapse.
-
-  V2-11 then drops its `until` check, `assignedBy` becomes a plain read, and the core re-reads the state before its
-  next window once the held state is older than max-age. A relative age is immune to a wrong device clock. A typed
-  "not funded" refusal of an upload triggers the same re-read, so a lapse costs at most one refused window.
-- **Done when.** A server test shows a Space's lapse changing GetState's answer and ETag with no write, and the
-  max-age never passing the earliest `until`.
 
 ### V2-61 · Fail a design system view with no board
 **Role** tooling-engineer · **With** chat-ux-engineer · **RFC** [§9.3](architecture/rfc-v3.md#93-ui-verification) [§10.3](architecture/rfc-v3.md#103-the-rule-ladder)
