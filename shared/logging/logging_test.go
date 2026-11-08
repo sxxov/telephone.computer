@@ -208,7 +208,8 @@ func (e *selfWrapping) Error() string { return logtest.Sentinel }
 func (e *selfWrapping) Unwrap() error { return e }
 
 // An error's class is its type and each wrapped error's, through either Unwrap, depth first, as reflect names them:
-// never an error's text, or anything its Error or Format makes. An error that wraps itself is named at most 16 times.
+// never an error's text, or anything its Error or Format makes. An error that wraps itself is named maxErrClasses
+// times.
 func TestAnErrorsClassIsItsWrappedTypesAlone(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -221,7 +222,8 @@ func TestAnErrorsClassIsItsWrappedTypesAlone(t *testing.T) {
 		logger.Error("itself", Attr.ErrClass(&selfWrapping{}))
 		logtest.Clean(t, out, `"msg":"joined","err_class":["*fmt.wrapError","*errors.joinError","*fmt.wrapError",`+
 			`"*errors.errorString","*url.Error","*errors.errorString"]}`,
-			`"msg":"itself","err_class":[`+strings.Repeat(`"*logging.selfWrapping",`, 15)+`"*logging.selfWrapping"]}`)
+			`"msg":"itself","err_class":[`+strings.Repeat(`"*logging.selfWrapping",`, maxErrClasses-1)+
+				`"*logging.selfWrapping"]}`)
 	})
 }
 
