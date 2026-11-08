@@ -9,9 +9,10 @@ import "privacy/v1/privacy.proto";
 // StateService serves the user-level state every device of a user shares (RFC §7.8).
 service StateService {
   // GetState returns the caller's user-level state. Clients call it with HTTP GET and the last ETag, and an
-  // unchanged state answers 304 Not Modified. The ETag changes whenever the answer does, a Space's paid period ending
-  // included, with no new state_version. Cache-Control's max-age is how long the answer holds, counted from when it
-  // arrives: never past the earliest end of a paid period it counts.
+  // unchanged state answers 304 Not Modified. The ETag is a digest of the answer, the caller's user id among it, so it
+  // changes whenever the answer does, a Space's paid period ending included, with no new state_version, and no two
+  // users share one. Cache-Control's max-age is how long the answer holds, counted from when it arrives: never past
+  // the earliest end of a paid period it counts.
   rpc GetState(GetStateRequest) returns (GetStateResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
@@ -23,7 +24,8 @@ message GetStateRequest {}
 // GetStateResponse is the caller's user-level state.
 message GetStateResponse {
   // Bumps only when this state changes. Usage counters do not bump it; only usage-state edges do. It is drawn from the
-  // server's clock, so a server restored from its backup never gives an older state a version a device holds.
+  // server's clock, so a server restored from its backup never gives an older state a version a device holds. A paid
+  // period's end changes funded and the Spaces' entitlements with no bump: clients key on the ETag.
   uint64 state_version = 1;
   // The caller's user id, as Spaces name their members.
   string user_id = 2 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];

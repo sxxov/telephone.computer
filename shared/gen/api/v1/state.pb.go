@@ -65,7 +65,8 @@ func (*GetStateRequest) Descriptor() ([]byte, []int) {
 type GetStateResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Bumps only when this state changes. Usage counters do not bump it; only usage-state edges do. It is drawn from the
-	// server's clock, so a server restored from its backup never gives an older state a version a device holds.
+	// server's clock, so a server restored from its backup never gives an older state a version a device holds. A paid
+	// period's end changes funded and the Spaces' entitlements with no bump: clients key on the ETag.
 	StateVersion uint64 `protobuf:"varint,1,opt,name=state_version,json=stateVersion,proto3" json:"state_version,omitempty"`
 	// The caller's user id, as Spaces name their members.
 	UserId string `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
