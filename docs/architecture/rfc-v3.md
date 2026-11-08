@@ -945,7 +945,9 @@ enforce:
     every secret included, and loads it into `server/config`'s Config as the server does; the security engineer
     accepts this, since the monitor is as undumpable as the server and the machine has no swap;
   - Sentry gets only the fields `server/sentry` builds from the logger's report: no request, body, header, user or
-    local variable (§7.10).
+    local variable (§7.10). A frame's file is its import path because every build passes `-trimpath`; a binary built
+    without it, which would name where its builder's machine keeps each file, refuses to boot while `SENTRY_DSN` is
+    set.
 - **TLS** terminates at Fly's edge, which is an accepted transit point. Terminating TLS in the binary (a Fly TCP
   service) is the option if the owner wants none.
 
