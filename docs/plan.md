@@ -77,6 +77,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V2-46 | Report the goroutine that crashed, and every signal death | server-engineer | V2-42 | G5 | todo |
 | V2-47 | Strip messages from uncaught exceptions | android-engineer | V2-43 | G4 | todo |
 | V2-48 | Report the core's own writes to standard output and error | tooling-engineer | V2-32 | G4 | todo |
+| V2-49 | Generate SwiftLint's custom rules from named fragments | tooling-engineer | — | G4 | todo |
+| V2-50 | Refuse a tools test path that climbs out of its module | tooling-engineer | — | G4 | todo |
 | V3-01 | Build the iOS app shell | ios-engineer | V2-25 | G4 | todo |
 | V3-02 | Sign in on iOS | ftue-growth-specialist | V3-01, V2-12 | G4 | todo |
 | V3-03 | Link a network on iOS | ftue-growth-specialist | V3-01, V2-05 | G4 | todo |
@@ -522,6 +524,12 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   `var a, b = f()`, an immediately called func literal, an assignment in `init()`, `sync.OnceValue`, and a long-lived
   struct's field. From V2-02's security review: `shared/logging`'s `Attr.Err` logs an error's whole text, and
   whatsmeow's errors carry JIDs, so core's `Err` takes only errors the core built, or a class-only variant.
+
+  The chief architect's ruling on its review (2026-11-08): one engine, in a new `tools/internal/given`, answers what
+  each local variable, unexported function's parameter and function's result is given, and which variables may be
+  given anything. Each analyzer supplies its trust test for a leaf and what an open variable counts as. Built by this
+  ticket after V2-32 merges, converting `sensitive`'s errs.go and flow.go and connecterror's text.go in one effort, with
+  the security engineer blocking. This ticket merges only with the engine.
 - **Done when.** The analyzer reports each escape 0009 names, and `mise run check` passes on today's code.
 
 ### V2-42 · Report a real crash to Sentry with frames only
@@ -765,6 +773,25 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   Report these as sinks in the content analyzer (V2-32's), for the core's packages the binds link, not `core/cmd/`.
 - **Done when.** A `// want` case for each write is reported, and `mise run check` passes on today's core.
 
+### V2-49 · Generate SwiftLint's custom rules from named fragments
+**Role** tooling-engineer · **RFC** [§10.3](architecture/rfc-v3.md#103-the-rule-ladder)
+- **Goal.** A regex the custom rules share is written once.
+- **Notes.** The chief architect's ruling on V2-43's reviews: the module-prefix lookbehind was edited the same way in
+  three places across five rules. `tools/generate` builds `ios/.swiftlint.yml`'s custom rules from named Go fragments
+  (the module-prefix lookbehind, the free-function prefix, the one-argument matcher, the no-interpolation literal) into
+  a generated file SwiftLint reads. `mise run gen --check` is the drift check, and the SwiftLint fixtures prove the
+  rules unchanged. These regexes already match brackets three deep: a rule that needs more parsing comes as a
+  SwiftSyntax proposal, not a longer regex.
+- **Done when.** Each fragment appears once in source, and every SwiftLint fixture mark still holds.
+
+### V2-50 · Refuse a tools test path that climbs out of its module
+**Role** tooling-engineer · **RFC** [§10.3](architecture/rfc-v3.md#103-the-rule-ladder)
+- **Goal.** A tools test reads files outside its module only through `fixture.Outside`.
+- **Notes.** From V2-39's conformance review, as the chief architect ruled: a tools analyzer refuses, in a tools test
+  outside `tools/internal/fixture`, a constant path whose `..` climbs out of its module. It lands with its retroactive
+  fix.
+- **Done when.** A `// want` case is reported, and `mise run check` passes on today's tools.
+
 ## Sprint 3: the iOS slice (exit: G4), then Android
 
 ### V3-01 · Build the iOS app shell
@@ -863,6 +890,11 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 - **Notes.** Link with a replay account, import progress, open a chat, send, ticks, reply, background then resume,
   process death. The two-device scenario against the live test number is L7: it runs at gates and on demand, at
   human pace, never nightly.
+
+  The journeys' app build links the replay player under the `replay` build tag; `recorder` stays the tap's, and no
+  release build sets either (the chief architect, 2026-11-08). The first replay-tagged file lands with `scope.ReplayTag`,
+  `tools/analyzers/layers` admitting a file that needs either tag, and a `replay` build over `core/` in
+  `workspace.Configurations`. The test architect builds that part with this ticket.
 - **Done when.** The journeys run nightly, green three nights in a row.
 
 ### V3-10 · Pass G4: the owner's walkthrough
