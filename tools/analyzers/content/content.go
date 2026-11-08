@@ -9,12 +9,12 @@
 // may it use a secret field, but in the packages that issue or check one (scope.SecretFields), which issue one in a
 // response. Anywhere in product code, code may not pass a content or secret field, or a message that holds one, to
 // fmt, log, errors, zerolog or mautrix's exzerolog, Sentry (scope.Sinks) or panic, anywhere in an argument (in a sum, a
-// conversion, a literal or another call) or through a local variable assigned one; nor call such a message's
-// String(), which prints every field, nor write it out whole with protojson's or prototext's Format or Marshal or with
-// encoding/json, which do too. A fact (a bool or a number, such as a length or a comparison) may be passed. The core
-// may read and write its own requests' content and secrets. Generated code and tests are not judged; nor is a
-// hand-written value that wraps a message, nor a field that reaches a sink through a function's parameter or a
-// struct's field.
+// conversion, a literal, another call or its receiver, or what a function literal called in place returns) or through
+// a local variable assigned one; nor call such a message's String(), which prints every field, nor write it out whole
+// with protojson's or prototext's Format or Marshal or with encoding/json, which do too. A fact (a bool or a number,
+// such as a length or a comparison) may be passed. The core may read and write its own requests' content and secrets.
+// Generated code and tests are not judged; nor is a hand-written value that wraps a message, nor a field that reaches
+// a sink through a function's parameter or a struct's field.
 //
 // The fields come from the generated descriptors this analyzer links through shared/gen/api/all and
 // core/api/gen/core/all, which codegen writes to import every package of the server API and of the core API, matched to

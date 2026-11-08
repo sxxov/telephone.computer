@@ -13,9 +13,10 @@ import (
 // What a sink's or a writer's argument holds of a content or secret field, anywhere in it (checkCall in content.go).
 
 // held finds what x holds of a content or secret field, anywhere in it: a read of one, a local variable assigned one
-// (locals), or a message that holds one, whole. It calls found with each, and looks no deeper there. A fact (a bool or
-// a number, such as a length or a comparison), a function literal, another sink's call (checked as its own) and what
-// a selector reads from are not looked into.
+// (locals), or a message that holds one, whole. It calls found with each, and looks no deeper there. It looks into a
+// method's receiver, but a generated message's, and into what a function literal called in place returns. A fact (a
+// bool or a number, such as a length or a comparison), another function literal, another sink's call (checked as its
+// own) and what a selector reads a field from are not looked into.
 func (c *checker) held(x ast.Expr, found func(at ast.Expr, fd protoreflect.FieldDescriptor, whole bool)) {
 	info := c.pass.TypesInfo
 	ast.Inspect(x, func(node ast.Node) bool {
@@ -31,15 +32,34 @@ func (c *checker) held(x ast.Expr, found func(at ast.Expr, fd protoreflect.Field
 		case *ast.FuncLit:
 			return false
 		case *ast.CallExpr:
+			if lit, ok := ast.Unparen(x.Fun).(*ast.FuncLit); ok {
+				c.returned(lit, found)
+			}
 			return scope.Sink(c.pass.TypesInfo, x) == ""
 		case *ast.SelectorExpr:
 			if fd := c.selected(x); fd != nil {
 				found(x, fd, false)
 			}
-			return info.Selections[x] == nil // a member of what it selects from, which it does not pass
+			sel := info.Selections[x] // a field is a member of what it selects from, which it does not pass
+			return sel == nil || sel.Kind() == types.MethodVal && c.message(names.Named(sel.Recv())) == nil
 		case *ast.Ident:
 			if v, ok := info.Uses[x].(*types.Var); ok && c.locals[v] != nil {
 				found(x, c.locals[v], false)
+			}
+		}
+		return true
+	})
+}
+
+// returned finds, as held does, what lit's returns hold, but those of the literals inside it.
+func (c *checker) returned(lit *ast.FuncLit, found func(at ast.Expr, fd protoreflect.FieldDescriptor, whole bool)) {
+	ast.Inspect(lit.Body, func(node ast.Node) bool {
+		switch node := node.(type) {
+		case *ast.FuncLit:
+			return false
+		case *ast.ReturnStmt:
+			for _, result := range node.Results {
+				c.held(result, found)
 			}
 		}
 		return true
