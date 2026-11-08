@@ -1,0 +1,89 @@
+// Package holds says whether a value of a type is, or holds, a target type: through a pointer's, a slice's, an
+// array's, a channel's or a map's elements (scope.Elements), a struct's fields, an interface's embedded types and a
+// tuple's parts, at any depth, a named type through its underlying type. An analyzer that asks what a value may carry
+// asks it, with its own target and field rule.
+package holds
+
+import (
+	"go/types"
+
+	"telephone.computer/tools/internal/scope"
+)
+
+// Finder finds one analyzer's target in the types values hold, and remembers what it found.
+type Finder struct {
+	target func(types.Type) bool
+	field  func(*types.Var) bool
+	found  map[types.Type]types.Type
+}
+
+// New returns a Finder of the types target reports, which looks into the struct fields field reports.
+func New(target func(types.Type) bool, field func(*types.Var) bool) *Finder {
+	return &Finder{target: target, field: field, found: map[types.Type]types.Type{}}
+}
+
+// Every is the field rule that looks into every field.
+func Every(*types.Var) bool { return true }
+
+// Reflected is the field rule that looks into the fields reflection reaches, as a decoder does: the exported ones,
+// and the embedded ones, whose exported fields are promoted.
+func Reflected(field *types.Var) bool { return field.Exported() || field.Embedded() }
+
+// In is a target type a value of type t is or holds, or nil. A type that refers to itself holds a target only through
+// another of its parts.
+func (f *Finder) In(t types.Type) types.Type {
+	if found, ok := f.found[t]; ok {
+		return found
+	}
+	held := f.in(t, map[types.Type]bool{})
+	f.found[t] = held // the whole walk from t was made, so no part being decided hid a target
+	return held
+}
+
+// in is In below the type it was asked about, over each type once (seen). It remembers only a target it found: a part
+// that came back to a type still being decided may hold a target through it.
+func (f *Finder) in(t types.Type, seen map[types.Type]bool) types.Type {
+	if found, ok := f.found[t]; ok {
+		return found
+	}
+	if t == nil || seen[t] {
+		return nil
+	}
+	seen[t] = true
+	held := f.holds(t, seen)
+	if held != nil {
+		f.found[t] = held
+	}
+	return held
+}
+
+func (f *Finder) holds(t types.Type, seen map[types.Type]bool) types.Type {
+	if f.target(t) {
+		return types.Unalias(t)
+	}
+	var parts []types.Type
+	switch u := types.Unalias(t).Underlying().(type) {
+	case *types.Pointer, *types.Slice, *types.Array, *types.Chan, *types.Map:
+		parts = scope.Elements(u)
+	case *types.Struct:
+		for field := range u.Fields() {
+			if f.field(field) {
+				parts = append(parts, field.Type())
+			}
+		}
+	case *types.Interface:
+		for i := range u.NumEmbeddeds() {
+			parts = append(parts, u.EmbeddedType(i))
+		}
+	case *types.Tuple:
+		for v := range u.Variables() {
+			parts = append(parts, v.Type())
+		}
+	}
+	for _, part := range parts {
+		if held := f.in(part, seen); held != nil {
+			return held
+		}
+	}
+	return nil
+}

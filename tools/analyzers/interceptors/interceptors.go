@@ -19,6 +19,7 @@ import (
 
 	"golang.org/x/tools/go/analysis"
 
+	"telephone.computer/tools/internal/holds"
 	"telephone.computer/tools/internal/scope"
 	"telephone.computer/tools/internal/slots"
 )
@@ -45,14 +46,14 @@ var metadata = map[string]map[string]bool{
 
 type checker struct {
 	pass  *analysis.Pass
-	carry map[types.Type]bool
+	carry *holds.Finder
 }
 
 func run(pass *analysis.Pass) (any, error) {
 	if !scope.Product(pass) {
 		return nil, nil
 	}
-	c := &checker{pass: pass, carry: map[types.Type]bool{}}
+	c := &checker{pass: pass, carry: holds.New(func(t types.Type) bool { return carrier(t) != "" }, holds.Every)}
 	for _, file := range pass.Files {
 		if scope.GeneratedFile(pass, file) || scope.TestFile(pass, file) {
 			continue
@@ -85,47 +86,9 @@ func carrier(t types.Type) string {
 	return named.Obj().Name()
 }
 
-// carries reports whether a value of type t holds an interceptor type, so its message could be read from it.
-func (c *checker) carries(t types.Type) bool {
-	if t == nil {
-		return false
-	}
-	if known, ok := c.carry[t]; ok {
-		return known
-	}
-	c.carry[t] = false // a type that refers to itself carries only through another of its parts
-	c.carry[t] = c.holds(t)
-	return c.carry[t]
-}
-
-func (c *checker) holds(t types.Type) bool {
-	if carrier(t) != "" {
-		return true
-	}
-	switch t := types.Unalias(t).Underlying().(type) {
-	case *types.Pointer, *types.Slice, *types.Array, *types.Chan, *types.Map:
-		return slices.ContainsFunc(scope.Elements(t), c.carries)
-	case *types.Struct:
-		for i := range t.NumFields() {
-			if c.carries(t.Field(i).Type()) {
-				return true
-			}
-		}
-	case *types.Interface:
-		for i := range t.NumEmbeddeds() {
-			if c.carries(t.EmbeddedType(i)) {
-				return true
-			}
-		}
-	case *types.Tuple:
-		for i := range t.Len() {
-			if c.carries(t.At(i).Type()) {
-				return true
-			}
-		}
-	}
-	return false
-}
+// carries reports whether a value of type t holds an interceptor type (tools/internal/holds, through every field), so
+// its message could be read from it.
+func (c *checker) carries(t types.Type) bool { return c.carry.In(t) != nil }
 
 // checkMethod reports a method of an interceptor type that is not a metadata method, however it is reached: on the
 // value, through a struct that embeds it, or as a method value.

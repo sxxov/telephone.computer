@@ -32,7 +32,7 @@ func (c *checker) checkConverted(node ast.Node, stack []ast.Node) {
 		if place.From == nil || place.To == nil || !anyValue(place.To) {
 			continue
 		}
-		if held := writable(place.From); held != nil {
+		if held := c.writable(place.From); held != nil {
 			c.pass.Reportf(expr.Pos(), "converts %s, which holds a %s, to %s: a decoder or a scanner given it writes "+
 				"what it reads there, and a Name, a Spec and a record are the code's own", short(place.From), short(held),
 				short(place.To))
@@ -57,12 +57,12 @@ func short(t types.Type) string {
 }
 
 // writable is the owned type a callee may write through a value of type t, or nil: t is a pointer, a map or a slice
-// whose elements are or hold one (holds).
-func writable(t types.Type) types.Type {
+// whose elements are or hold one (tools/internal/holds, through the fields reflection reaches).
+func (c *checker) writable(t types.Type) types.Type {
 	switch t.Underlying().(type) {
 	case *types.Pointer, *types.Map, *types.Slice:
 		for _, elem := range scope.Elements(t) {
-			if held := holds(elem, map[*types.Named]bool{}); held != nil {
+			if held := c.held.In(elem); held != nil {
 				return held
 			}
 		}
@@ -70,35 +70,10 @@ func writable(t types.Type) types.Type {
 	return nil
 }
 
-// holds is the owned type a value of type t is, or holds in an element or an exported or embedded field at any depth,
-// or nil.
-func holds(t types.Type, seen map[*types.Named]bool) types.Type {
-	if named, ok := types.Unalias(t).(*types.Named); ok {
-		if owned[names.Full(named.Obj())] {
-			return named
-		}
-		if seen[named] {
-			return nil
-		}
-		seen[named] = true
-	}
-	switch u := t.Underlying().(type) {
-	case *types.Pointer, *types.Slice, *types.Array, *types.Map, *types.Chan:
-		for _, elem := range scope.Elements(u) {
-			if held := holds(elem, seen); held != nil {
-				return held
-			}
-		}
-	case *types.Struct:
-		for i := range u.NumFields() {
-			if field := u.Field(i); field.Exported() || field.Embedded() {
-				if held := holds(field.Type(), seen); held != nil {
-					return held
-				}
-			}
-		}
-	}
-	return nil
+// isOwned reports whether t is one of the owned types.
+func isOwned(t types.Type) bool {
+	named, ok := types.Unalias(t).(*types.Named)
+	return ok && owned[names.Full(named.Obj())]
 }
 
 // checkGenerated reports each logging.Name a generated file names: its generator, such as sqlc with a column

@@ -29,6 +29,7 @@ import (
 	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/types/typeutil"
 
+	"telephone.computer/tools/internal/holds"
 	"telephone.computer/tools/internal/names"
 	"telephone.computer/tools/internal/scope"
 )
@@ -60,6 +61,7 @@ type checker struct {
 	handler *types.Interface // log/slog's Handler, likewise
 	own     bool             // in server/logging, whose handlers pass on the records its logger made
 	harness bool             // in the tests' shared helpers (scope.Harness), which may build a Spec as a test does
+	held    *holds.Finder    // of the owned types (decoded.go), through the fields reflection reaches
 }
 
 func run(pass *analysis.Pass) (any, error) {
@@ -68,6 +70,7 @@ func run(pass *analysis.Pass) (any, error) {
 	}
 	c := &checker{
 		pass: pass, own: scope.Under(pass.Pkg.Path(), loggingPath), harness: scope.Under(pass.Pkg.Path(), scope.Harness...),
+		held: holds.New(isOwned, holds.Reflected),
 	}
 	if slog := reached(pass.Pkg, slogPath, map[*types.Package]bool{}); slog != nil {
 		if logger, ok := slog.Scope().Lookup("Logger").(*types.TypeName); ok {
