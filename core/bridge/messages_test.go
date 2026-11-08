@@ -148,6 +148,31 @@ func TestNetworkMessagesBecomePartsOfTheirChat(t *testing.T) {
 	}
 }
 
+// A part bridgev2 sends to a chat whose row is gone fails, rather than vanishing as a part the chat already holds.
+func TestAPartForAChatWhoseRowIsGoneFails(t *testing.T) {
+	t.Parallel()
+	b, err := start(t.Context(), coreSQLite.Open(t), sqlitetest.Empty.Open(t), &network{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(b.bridge.Stop)
+	if err := b.send(sent(dm, "m1", alice, 1, text("hi"))); err != nil {
+		t.Fatal(err)
+	}
+	got, err := b.read(t.Context(), dm)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.store.Write(t.Context(), func(q *coredb.Queries) error {
+		return q.DeleteChat(t.Context(), got.chat.ID)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.send(sent(dm, "m2", alice, 2, text("again"))); err == nil {
+		t.Error("a part for a chat whose row is gone was taken as one the chat holds")
+	}
+}
+
 // A media part keeps its caption as its text, and names the network's media, which the network fetches on demand.
 func TestAMediaPartKeepsItsCaptionAndNamesTheNetworksMedia(t *testing.T) {
 	t.Parallel()

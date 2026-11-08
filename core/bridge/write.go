@@ -72,11 +72,20 @@ func insertPart(ctx context.Context, q *coredb.Queries, chat int64, meta *databa
 		Part: string(meta.PartID), SortTs: meta.Timestamp.UnixMilli(), Sender: string(meta.SenderID), FromMe: fromMe,
 		Text: body.text, Markup: body.markup, ReplyTo: string(meta.ReplyTo.MessageID), MediaJson: body.media,
 		Status: status})
-	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
+	if !errors.Is(err, sql.ErrNoRows) {
+		return err == nil, err
 	}
-	return err == nil, err
+	// No row came back: the chat holds the part already, or there is no such chat and the part has nowhere to go.
+	if _, err := q.ChatActivity(ctx, chat); errors.Is(err, sql.ErrNoRows) {
+		return false, errNoChat
+	} else if err != nil {
+		return false, err
+	}
+	return false, nil
 }
+
+// errNoChat is a part for a chat whose row is gone, such as one the user deleted while bridgev2 kept its portal.
+var errNoChat = errors.New("no such chat")
 
 // editPart replaces a part's content with an edit's new content.
 func editPart(ctx context.Context, q *coredb.Queries, target eventRef, c *event.MessageEventContent,
