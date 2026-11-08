@@ -194,3 +194,31 @@ func TestRequiresTag(t *testing.T) {
 		t.Error("a file with no constraint requires the tag")
 	}
 }
+
+// Sink names a function of a sink's package or one inside it, and panic, print and println; no other function or
+// builtin.
+func TestSink(t *testing.T) {
+	t.Parallel()
+	signature := types.NewSignatureType(nil, nil, nil, nil, nil, false)
+	function := func(path, name string) types.Object {
+		return types.NewFunc(0, types.NewPackage(path, name), name, signature)
+	}
+	for _, tc := range []struct {
+		callee types.Object
+		want   string
+	}{
+		{function("log/slog", "Info"), "log/slog.Info"},
+		{function("errors", "New"), "errors.New"},
+		{function("github.com/rs/zerolog/log", "Print"), "github.com/rs/zerolog/log.Print"},
+		{types.Universe.Lookup("panic"), "panic"},
+		{function("strings", "TrimSpace"), ""},
+		{function("telephone.computer/server/llm", "encode"), ""},
+		{types.Universe.Lookup("len"), ""},
+	} {
+		ident := ast.NewIdent(tc.callee.Name())
+		info := &types.Info{Uses: map[*ast.Ident]types.Object{ident: tc.callee}, Types: map[ast.Expr]types.TypeAndValue{}}
+		if got := scope.Sink(info, &ast.CallExpr{Fun: ident}); got != tc.want {
+			t.Errorf("Sink(%s) = %q; want %q", tc.callee, got, tc.want)
+		}
+	}
+}

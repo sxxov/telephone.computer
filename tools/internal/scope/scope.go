@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"golang.org/x/tools/go/analysis"
+	"golang.org/x/tools/go/types/typeutil"
 )
 
 // Root is the import path of the v3 workspace's top level; every v3 module sits under it.
@@ -141,6 +142,29 @@ var Harness = []string{
 	Root + "/shared/goldentest", Root + "/server/store/storetest", Root + "/server/api/apitest",
 	Root + "/server/replica/replicatest", Root + "/server/authz/authztest", Replay + "/replaytest",
 	Root + "/server/sentry/sentrytest",
+}
+
+// Sinks are the packages that print or keep what they are given, each with the packages inside it (Under): fmt, log
+// and log/slog; errors, whose errors' text is what they were given; Sentry's client; zerolog, bridgev2's logger,
+// which the core reaches through each login's Log; and exzerolog, mautrix's helpers for zerolog, which fill the arrays
+// and writers an event logs.
+var Sinks = []string{"errors", "fmt", "log", "github.com/getsentry/sentry-go", "github.com/rs/zerolog",
+	"go.mau.fi/util/exzerolog"}
+
+// Sink names the function call prints or keeps its arguments through, a function of Sinks or panic, print or
+// println; or "".
+func Sink(info *types.Info, call *ast.CallExpr) string {
+	switch fn := typeutil.Callee(info, call).(type) {
+	case *types.Builtin:
+		if fn.Name() == "panic" || fn.Name() == "print" || fn.Name() == "println" {
+			return fn.Name()
+		}
+	case *types.Func:
+		if pkg := fn.Pkg(); pkg != nil && Under(pkg.Path(), Sinks...) {
+			return fn.FullName()
+		}
+	}
+	return ""
 }
 
 // Recovers are the packages where a call or a deferred job enters and a panic fails exactly that one unit (RFC §7.4):

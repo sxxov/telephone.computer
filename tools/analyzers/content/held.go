@@ -7,6 +7,7 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 
 	"telephone.computer/tools/internal/names"
+	"telephone.computer/tools/internal/scope"
 )
 
 // What a sink's or a writer's argument holds of a content or secret field, anywhere in it (checkCall in content.go).
@@ -30,7 +31,7 @@ func (c *checker) held(x ast.Expr, found func(at ast.Expr, fd protoreflect.Field
 		case *ast.FuncLit:
 			return false
 		case *ast.CallExpr:
-			return c.sink(x) == ""
+			return scope.Sink(c.pass.TypesInfo, x) == ""
 		case *ast.SelectorExpr:
 			if fd := c.selected(x); fd != nil {
 				found(x, fd, false)

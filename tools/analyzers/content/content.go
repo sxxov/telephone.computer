@@ -8,7 +8,7 @@
 // reaches a handler only as a shared/sensitive value, through the generated handlers, and a response carries none. Nor
 // may it use a secret field, but in the packages that issue or check one (scope.SecretFields), which issue one in a
 // response. Anywhere in product code, code may not pass a content or secret field, or a message that holds one, to
-// fmt, log, log/slog, errors, zerolog or mautrix's exzerolog, Sentry or panic, anywhere in an argument (in a sum, a
+// fmt, log, errors, zerolog or mautrix's exzerolog, Sentry (scope.Sinks) or panic, anywhere in an argument (in a sum, a
 // conversion, a literal or another call) or through a local variable assigned one; nor call such a message's
 // String(), which prints every field, nor write it out whole with protojson's or prototext's Format or Marshal or with
 // encoding/json, which do too. A fact (a bool or a number, such as a length or a comparison) may be passed. The core
@@ -129,17 +129,6 @@ func goMembers() (map[string]protoreflect.FieldDescriptor, error) {
 }
 
 func goName(ident protogen.GoIdent) string { return string(ident.GoImportPath) + "." + ident.GoName }
-
-// sinks are the packages that print or keep what they are given; Sentry's, zerolog's and exzerolog's by prefix.
-var sinks = map[string]bool{"fmt": true, "log": true, "log/slog": true, "errors": true}
-
-const (
-	sentry = "github.com/getsentry/sentry-go"
-	// zerolog is bridgev2's logger, which the core reaches through each login's Log.
-	zerolog = "github.com/rs/zerolog"
-	// exzerolog is mautrix's helpers for zerolog, which fill the arrays and writers an event logs.
-	exzerolog = "go.mau.fi/util/exzerolog"
-)
 
 // writers write a message out whole, every field, as its String() does.
 var writers = map[string]bool{
@@ -341,7 +330,7 @@ func (c *checker) checkCall(call *ast.CallExpr) {
 			})
 		}
 	}
-	sink := c.sink(call)
+	sink := scope.Sink(c.pass.TypesInfo, call)
 	if sink == "" {
 		return
 	}
@@ -357,19 +346,4 @@ func (c *checker) checkCall(call *ast.CallExpr) {
 			}
 		})
 	}
-}
-
-// sink names the function a call prints or keeps its arguments through, or "".
-func (c *checker) sink(call *ast.CallExpr) string {
-	switch fn := typeutil.Callee(c.pass.TypesInfo, call).(type) {
-	case *types.Builtin:
-		if fn.Name() == "panic" || fn.Name() == "print" || fn.Name() == "println" {
-			return fn.Name()
-		}
-	case *types.Func:
-		if pkg := fn.Pkg(); pkg != nil && (sinks[pkg.Path()] || scope.Under(pkg.Path(), sentry, zerolog, exzerolog)) {
-			return fn.FullName()
-		}
-	}
-	return ""
 }
