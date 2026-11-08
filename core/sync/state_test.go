@@ -7,8 +7,6 @@ import (
 	"testing/synctest"
 	"time"
 
-	"google.golang.org/protobuf/types/known/timestamppb"
-
 	"telephone.computer/core/store"
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/core/sync/windowtest"
@@ -20,29 +18,27 @@ import (
 const other = "9f2b4c1d0e8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c"
 
 // assigned is the chats of keys, as a state at version 1 assigns them.
-func assigned(keys ...string) Assigned { return assignedBy(windowtest.Paid(1, keys...), time.Now()) }
+func assigned(keys ...string) Assigned { return assignedBy(windowtest.Paid(1, keys...)) }
 
-func TestTheChatsAssignedAreThoseOfSpacesPaidForNow(t *testing.T) {
+// The chats assigned are those the server funds now (GetStateResponse.funded): every chat under Select All, or the
+// funded keys. A Space the answer lists assigns nothing of its own, whatever its entitlement says: the server alone
+// decides what is paid for at now.
+func TestTheChatsAssignedAreThoseTheServerFunds(t *testing.T) {
 	t.Parallel()
-	now := time.Date(2026, 11, 9, 12, 0, 0, 0, time.UTC)
-	until := func(at time.Time) *apiv1.Entitlement { return &apiv1.Entitlement{Until: timestamppb.New(at)} }
+	listed := []*apiv1.Space{{Id: "s", Entitlement: &apiv1.Entitlement{}, Chats: []string{windowtest.ChatKey, other}}}
 	for name, tc := range map[string]struct {
-		spaces []*apiv1.Space
+		funded *apiv1.FundedChats
 		keys   []string
 		all    bool
 	}{
-		"a Space paid for until later": {spaces: []*apiv1.Space{{Entitlement: until(now.Add(time.Hour)),
-			Chats: []string{windowtest.ChatKey}}}, keys: []string{windowtest.ChatKey}},
-		"a Space paid for with no end": {spaces: []*apiv1.Space{{Entitlement: &apiv1.Entitlement{},
-			Chats: []string{windowtest.ChatKey}}}, keys: []string{windowtest.ChatKey}},
-		"a Space whose paid period ended":  {spaces: []*apiv1.Space{{Entitlement: until(now), Chats: []string{windowtest.ChatKey}}}},
-		"a Space not paid for":             {spaces: []*apiv1.Space{{Chats: []string{windowtest.ChatKey}, SelectAll: true}}},
-		"Select All in a Space paid for":   {spaces: []*apiv1.Space{{Entitlement: &apiv1.Entitlement{}, SelectAll: true}}, all: true},
-		"a chat of two Spaces counts once": {spaces: []*apiv1.Space{{Entitlement: &apiv1.Entitlement{}, Chats: []string{windowtest.ChatKey, other}}, {Entitlement: &apiv1.Entitlement{}, Chats: []string{other}}}, keys: []string{windowtest.ChatKey, other}},
+		"the funded chats":    {funded: &apiv1.FundedChats{Keys: []string{windowtest.ChatKey}}, keys: []string{windowtest.ChatKey}},
+		"Select All funded":   {funded: &apiv1.FundedChats{SelectAll: true}, all: true},
+		"nothing funded":      {funded: &apiv1.FundedChats{}},
+		"no funded chats yet": {},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			got := assignedBy(&apiv1.GetStateResponse{StateVersion: 7, Spaces: tc.spaces}, now)
+			got := assignedBy(&apiv1.GetStateResponse{StateVersion: 7, Spaces: listed, Funded: tc.funded})
 			if !slices.Equal(got.keys, tc.keys) || got.all != tc.all || got.version != 7 {
 				t.Errorf("assignedBy = %+v; want keys %q, all %t, version 7", got, tc.keys, tc.all)
 			}

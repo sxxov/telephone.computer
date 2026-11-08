@@ -4,8 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"slices"
-	"time"
 
 	"google.golang.org/protobuf/proto"
 
@@ -14,31 +12,20 @@ import (
 )
 
 // Assigned is which chats the memory windows plan and upload, as one state of the server's (GetState, RFC §7.8)
-// assigns them: each chat of a Space of the user's that is paid for now, and every chat when such a Space has Select
-// All on. It carries that state's version. Only an answer of the server's builds one (assignedBy, through Refresh), so
-// no list of a caller's own reaches the planner; the zero Assigned assigns nothing.
+// assigns them: those it funds, every chat under Select All. It carries that state's version. Only an answer of the
+// server's builds one (assignedBy, through Refresh), so no list of a caller's own reaches the planner; the zero
+// Assigned assigns nothing.
 type Assigned struct {
 	version uint64
 	all     bool
 	keys    []string // by chat key, each once
 }
 
-// assignedBy is the chats state assigns at now: an entitlement with no end, or one that ends after now, is paid for.
-func assignedBy(state *apiv1.GetStateResponse, now time.Time) Assigned {
-	a := Assigned{version: state.GetStateVersion()}
-	for _, space := range state.GetSpaces() {
-		paid := space.GetEntitlement()
-		if paid == nil || paid.GetUntil() != nil && !paid.GetUntil().AsTime().After(now) {
-			continue
-		}
-		a.all = a.all || space.GetSelectAll()
-		for _, key := range space.GetChats() {
-			if !slices.Contains(a.keys, key) {
-				a.keys = append(a.keys, key)
-			}
-		}
-	}
-	return a
+// assignedBy is the chats state funds (GetStateResponse.funded), as the server decides each upload at the time it
+// answered: the device keeps no rule of its own of what is paid for.
+func assignedBy(state *apiv1.GetStateResponse) Assigned {
+	funded := state.GetFunded()
+	return Assigned{version: state.GetStateVersion(), all: funded.GetSelectAll(), keys: funded.GetKeys()}
 }
 
 // keys is the chats a assigns, as the planner's queries read them: a JSON array of chat keys, every chat's under
@@ -73,15 +60,15 @@ func (s *Sync) Refresh(ctx context.Context) (Assigned, error) {
 	case errors.Is(err, ErrSignedOut):
 		return Assigned{}, errors.Join(err, s.signedOut(ctx))
 	case err != nil:
-		return assignedBy(held, time.Now()), err
+		return assignedBy(held), err
 	case state == nil:
-		return assignedBy(held, time.Now()), nil
+		return assignedBy(held), nil
 	}
 	encoded, err := proto.Marshal(state)
 	if err != nil {
 		return Assigned{}, err
 	}
-	a := assignedBy(state, time.Now())
+	a := assignedBy(state)
 	keys, err := json.Marshal(a.keys)
 	if err != nil {
 		return Assigned{}, err

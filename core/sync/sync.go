@@ -42,10 +42,10 @@ func New(s *store.Store, client *Client, host corev1.PlatformHostService) *Sync 
 	return &Sync{store: s, client: client, host: host, turn: make(chan struct{}, 1), kick: make(chan struct{}, 1)}
 }
 
-// Pass plans the new messages of the chats assigned, those of Spaces of the user's paid for now, then uploads up to
-// passUploads of their windows that are due, live first and the most recently active chats first. It returns when
-// their next window is due: by now when more are due already, zero when none waits. In the foreground a live upload
-// waits for its processing (liveWait), so its summary arrives in the answer.
+// Pass plans the new messages of the chats assigned, those the server funds, then uploads up to passUploads of their
+// windows that are due, live first and the most recently active chats first. It returns when their next window is
+// due: by now when more are due already, zero when none waits. In the foreground a live upload waits for its
+// processing (liveWait), so its summary arrives in the answer.
 //
 // It ends early with ctx, which bounds every call it makes, and with an upload that cannot reach the server, which
 // records the failure and is no error of the pass's; either leaves the rest due for the next pass. An upload the

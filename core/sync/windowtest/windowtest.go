@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 
@@ -111,10 +112,11 @@ func Upload(req *apiv1.UploadWindowRequest, res httpstub.Response) (httpstub.Exc
 	}, err
 }
 
-// Paid is User's state at version, whose one Space, paid for with no end, assigns keys.
+// Paid is User's state at version, whose one Space, paid for with no end, assigns keys, which the server funds.
 func Paid(version uint64, keys ...string) *apiv1.GetStateResponse {
 	return &apiv1.GetStateResponse{StateVersion: version, UserId: User,
-		Spaces: []*apiv1.Space{{Id: "s", Entitlement: &apiv1.Entitlement{}, Chats: keys}}}
+		Spaces: []*apiv1.Space{{Id: "s", Entitlement: &apiv1.Entitlement{}, Chats: keys}},
+		Funded: &apiv1.FundedChats{Keys: slices.Compact(slices.Sorted(slices.Values(keys)))}}
 }
 
 // State is the server answering a read of its state, with HTTP GET, whose If-None-Match names etag ("" for none):
