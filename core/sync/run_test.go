@@ -26,13 +26,21 @@ func running(t *testing.T, s *store.Store, exchanges ...httpstub.Exchange) (wind
 ) {
 	stub = httpstub.New(t, exchanges...)
 	windows = syncOf(s, stub.Transport, windowtest.Host{Token: "t"})
+	return windows, stub, runWith(t, windows, func(context.Context) (Assigned, error) {
+		return assigned(windowtest.ChatKey), nil
+	})
+}
+
+// runWith starts Run over windows in the foreground, reading the chats assigned through state: Refresh, as the core
+// does, or a test's own. stop ends Run, and returns once Run has.
+func runWith(t *testing.T, windows *Sync, state func(context.Context) (Assigned, error)) (stop func()) {
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		windows.Run(ctx, func(context.Context) (Assigned, error) { return assigned(windowtest.ChatKey), nil })
+		windows.Run(ctx, state)
 	}()
-	return windows, stub, func() {
+	return func() {
 		cancel()
 		<-done
 	}
@@ -173,16 +181,10 @@ func TestARefusalReadsTheStateAgainBeforeTheNextUpload(t *testing.T) {
 		stub := httpstub.New(t, first, httpstub.Checked(http.MethodPost, uploadURL,
 			func(http.Header, []byte) error { return nil }, refusal), lapsed)
 		windows := syncOf(s, stub.Transport, windowtest.Host{Token: "t"})
-		ctx, cancel := context.WithCancel(t.Context())
-		done := make(chan struct{})
-		go func() {
-			defer close(done)
-			windows.Run(ctx, windows.Refresh)
-		}()
+		stop := runWith(t, windows, windows.Refresh)
 		time.Sleep(time.Hour)
 		synctest.Wait()
-		cancel()
-		<-done
+		stop()
 		var got []string
 		for _, sent := range httpstub.SentTo(stub) {
 			got = append(got, sent.URL)
