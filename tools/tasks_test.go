@@ -487,11 +487,11 @@ func local(raw string) bool {
 }
 
 // serverField is the one line of the Android build that names SERVER_URL, in serverScript: BuildConfig's field, which
-// the app hands the core, read from TELEPHONE_SERVER alone.
+// the app hands the core, read from serverVariable alone.
 const (
 	serverScript = "android/app/build.gradle.kts"
 	serverField  = `buildConfigField("String", "SERVER_URL", ` +
-		`"\"${providers.environmentVariable("TELEPHONE_SERVER").get()}\"")`
+		`"\"${providers.environmentVariable("` + serverVariable + `").get()}\"")`
 )
 
 // appsTakeTheServer: each app's build takes the server from TELEPHONE_SERVER alone, so a literal in it can't put a
