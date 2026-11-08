@@ -22,6 +22,12 @@ func (shadowed) Err(error) slog.Attr { return slog.Attr{} }
 
 func generic[T any](T) {}
 
+// asserted gives Err back from its type argument through an assertion, though no value of it is converted.
+func asserted[T any](err error) slog.Attr {
+	var t T
+	return any(t).(errer).Err(err)
+}
+
 func Errors(logger *slog.Logger, err error) {
 	logger.Error("failed", logging.Attr.ErrClass(err))
 	logger.Error("failed", logging.Attr.Err(err))           // want `selects logging.Attrs.Err`
@@ -32,11 +38,13 @@ func Errors(logger *slog.Logger, err error) {
 	_ = errOf
 	logger.Error("failed", shadowed{}.Err(err))
 
-	var face errer = logging.Attr // want `converts logging.Attrs, whose methods include logging.Attrs.Err, to client.errer`
-	var anything any = embedded{} // want `converts client.embedded, whose methods include logging.Attrs.Err, to any`
-	_ = errer(&logging.Attr)      // want `converts \*logging.Attrs, whose methods include logging.Attrs.Err, to client.errer`
-	_ = fmt.Sprint(pointed{})     // want `converts client.pointed, whose methods include logging.Attrs.Err, to any`
-	generic(logging.Attr)         // want `converts logging.Attrs, whose methods include logging.Attrs.Err, to T`
+	var face errer = logging.Attr    // want `converts logging.Attrs, whose methods include logging.Attrs.Err, to client.errer`
+	var anything any = embedded{}    // want `converts client.embedded, whose methods include logging.Attrs.Err, to any`
+	_ = errer(&logging.Attr)         // want `converts \*logging.Attrs, whose methods include logging.Attrs.Err, to client.errer`
+	_ = fmt.Sprint(pointed{})        // want `converts client.pointed, whose methods include logging.Attrs.Err, to any`
+	generic(logging.Attr)            // want `converts logging.Attrs, whose methods include logging.Attrs.Err, to T` `instantiates generic with logging.Attrs`
+	_ = asserted[logging.Attrs](err) // want `instantiates asserted with logging.Attrs, whose methods include logging.Attrs.Err`
+	_ = asserted[shadowed](err)
 	var mine errer = shadowed{}
 	attrs := logging.Attr
 	_, _, _, _ = face, anything, mine, attrs
