@@ -32,7 +32,7 @@ type Sync struct {
 	kick chan struct{}
 	// retry is set from a Kick until the next pass makes what failures held back due.
 	retry atomic.Bool
-	// stale is set from a Kick until Run reads the server's state again.
+	// stale is set from a Kick, or a refusal of a chat as in no active Space, until Run reads the server's state again.
 	stale atomic.Bool
 }
 

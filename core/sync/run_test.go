@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"telephone.computer/core/store"
 	coredb "telephone.computer/core/store/gen"
 	apiv1 "telephone.computer/shared/gen/api/v1"
+	"telephone.computer/shared/gen/api/v1/apiv1connect"
 	"telephone.computer/shared/httpstub"
 )
 
@@ -135,6 +137,53 @@ func TestAKickRetriesWhatAFailureHeldBack(t *testing.T) {
 			}
 		}
 		stop()
+	})
+}
+
+// A chat the server refuses as in no active Space has Run read the server's state again before its next upload: a
+// newer state that assigns neither chat then forgets the other's window, so the server is sent one refused upload
+// alone, however long the app stays in front.
+func TestARefusalReadsTheStateAgainBeforeTheNextUpload(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		s := coreSQLite.Open(t)
+		if err := s.Write(t.Context(), seeded([]string{chatKey, other}, arrived("M1")...)); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Write(t.Context(), func(q *coredb.Queries) error {
+			_, err := inserted(t.Context(), q, other, line{id: "Q1", at: time.Now(), sender: alice, text: "hi"})
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		first, err1 := stated("", paid(7, chatKey, other))
+		refusal, err2 := httpstub.ConnectError(connect.NewError(connect.CodePermissionDenied, errors.New("no Space")))
+		lapsed, err3 := stated(`"7"`, paid(8))
+		stateURL, err4 := httpstub.GetURL(server, apiv1connect.StateServiceGetStateProcedure, &apiv1.GetStateRequest{})
+		if err := errors.Join(err1, err2, err3, err4); err != nil {
+			t.Fatal(err)
+		}
+		uploadURL := server + apiv1connect.ChatServiceUploadWindowProcedure
+		stub := httpstub.New(t, first, httpstub.Checked(http.MethodPost, uploadURL,
+			func(http.Header, []byte) error { return nil }, refusal), lapsed)
+		windows := syncOf(t, s, stub.Transport, host{token: "t"})
+		ctx, cancel := context.WithCancel(t.Context())
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			windows.Run(ctx, windows.Refresh)
+		}()
+		time.Sleep(time.Hour)
+		synctest.Wait()
+		cancel()
+		<-done
+		var got []string
+		for _, sent := range httpstub.SentTo(stub) {
+			got = append(got, sent.URL)
+		}
+		if want := []string{stateURL, uploadURL, stateURL}; !slices.Equal(got, want) {
+			t.Errorf("the server was sent %q; want %q", got, want)
+		}
 	})
 }
 

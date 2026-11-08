@@ -24,7 +24,9 @@ const (
 )
 
 // upload uploads up to passUploads windows of the chats of keys that are due, in DueUploads' order, one at a time.
-// After a Kick it first makes due each window a failed upload holds back. Signed out, it forgets every window and plan
+// After a Kick it first makes due each window a failed upload holds back. A chat the server refuses as in no active
+// Space ends it, and has Run read the server's state before its next pass (stale): a newer state forgets each chat it
+// no longer assigns, so no other chat's window is refused alike. Signed out, it forgets every window and plan
 // (signedOut).
 func (s *Sync) upload(ctx context.Context, keys string, version uint64, foreground bool) error {
 	if s.retry.Swap(false) {
@@ -45,7 +47,10 @@ func (s *Sync) upload(ctx context.Context, keys string, version uint64, foregrou
 	}
 	for _, u := range due {
 		switch err := s.uploadOne(ctx, u, version, foreground); {
-		case errors.Is(err, errUnreachable), errors.Is(err, errNotAssigned):
+		case errors.Is(err, errUnreachable):
+			return nil
+		case errors.Is(err, errNotAssigned):
+			s.stale.Store(true)
 			return nil
 		case errors.Is(err, ErrSignedOut):
 			return errors.Join(err, s.signedOut(ctx))
@@ -75,7 +80,8 @@ var (
 	// errUnreachable ends a pass whose upload could not reach the server: the next would fail alike.
 	errUnreachable = errors.New("the server cannot be reached")
 	// errNotAssigned ends a pass whose upload the server refused as of a chat in no active Space of the user's: the
-	// state the device holds is behind the server's, and the next upload may be refused alike.
+	// state the device holds is behind the server's, and the next upload may be refused alike until the device reads
+	// it again.
 	errNotAssigned = errors.New("the server takes no windows of the chat")
 )
 
