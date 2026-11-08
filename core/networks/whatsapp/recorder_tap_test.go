@@ -4,19 +4,24 @@ package whatsapp
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	wa "go.mau.fi/mautrix-whatsapp/pkg/connector"
 	"go.mau.fi/whatsmeow"
+	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/types/events"
+	"google.golang.org/protobuf/proto"
 	"maunium.net/go/mautrix/bridgev2"
 
 	"telephone.computer/core/replay"
 	"telephone.computer/core/replay/replaytest"
+	"telephone.computer/core/replay/whatsapptest"
 )
 
 // A client of a recording connector, through the hook the connector calls as the client connects, records each event
@@ -164,6 +169,152 @@ func TestAConnectorRecordsOnceAtATime(t *testing.T) {
 		t.Fatalf("a connector whose recording closed could not record again: %v", err)
 	}
 	again.Close()
+}
+
+// notified reads the pairing-history case's two kinds of history notification: the first message whose chunk is
+// inline, and the last whose chunk the phone uploaded, with that chunk, as the case recorded it after the message: one
+// that holds conversations.
+func notified(recording []byte) (inline, uploaded *events.Message, chunk *events.HistorySync, err error) {
+	entries, err := replay.ReadRecording(bytes.NewReader(recording))
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	var last *events.Message
+	for _, entry := range entries {
+		switch value := entry.Decoded.(type) {
+		case *events.Message:
+			notice := value.Message.GetProtocolMessage().GetHistorySyncNotification()
+			if notice != nil && notice.InitialHistBootstrapInlinePayload != nil && inline == nil {
+				inline = value
+			} else if notice != nil && notice.InitialHistBootstrapInlinePayload == nil {
+				last = value
+			}
+		case *events.HistorySync:
+			if len(value.Data.GetConversations()) > 0 {
+				uploaded, chunk = last, value
+			}
+		}
+	}
+	if inline == nil || uploaded == nil {
+		return nil, nil, nil, errors.New("the case lacks an inline chunk or an uploaded one with conversations")
+	}
+	return inline, uploaded, chunk, nil
+}
+
+// pointAt points a history notification at an upload, as the phone names the chunk it uploaded.
+func pointAt(notice *waE2E.HistorySyncNotification, upload whatsmeow.UploadResponse) {
+	notice.DirectPath, notice.MediaKey = proto.String(upload.DirectPath), upload.MediaKey
+	notice.FileSHA256, notice.FileEncSHA256 = upload.FileSHA256, upload.FileEncSHA256
+	notice.FileLength = proto.Uint64(upload.FileLength)
+}
+
+// recordedLines describes each line of a recording by its kind and type, a failure with what failed and its error's
+// kind, and a chunk with whether it holds every conversation of the one uploaded.
+func recordedLines(recording string, uploaded *events.HistorySync) ([]string, error) {
+	entries, err := replay.ReadRecording(strings.NewReader(recording))
+	if err != nil {
+		return nil, err
+	}
+	var lines []string
+	for _, entry := range entries {
+		line := entry.Kind + " " + entry.Type
+		switch value := entry.Decoded.(type) {
+		case *replay.Failure:
+			line += " " + value.Of + " " + value.Error
+		case *events.HistorySync:
+			if len(value.Data.GetConversations()) == len(uploaded.Data.GetConversations()) {
+				line += " with every conversation"
+			}
+		}
+		lines = append(lines, line)
+	}
+	return lines, nil
+}
+
+// historyIDs are a chunk's conversations' ids and its messages'.
+func historyIDs(chunk *events.HistorySync) []string {
+	var ids []string
+	for _, conversation := range chunk.Data.GetConversations() {
+		ids = append(ids, conversation.GetID())
+		for _, message := range conversation.GetMessages() {
+			ids = append(ids, message.GetMessage().GetKey().GetID())
+		}
+	}
+	return ids
+}
+
+// A history notification's chunk is fetched in the client's dispatch, with whatsmeow's Download from WhatsApp's media
+// host, and recorded after the notification, decoded and scrubbed under the recording's key: none of its
+// conversations' or messages' ids survive. A chunk the host no longer holds is recorded as a failure of its kind, and a
+// chunk inline in its notification is not fetched. The phone uploads the pairing-history case's chunk to the fake.
+func TestAHistoryNotificationsChunkIsFetchedAndRecordedAfterIt(t *testing.T) {
+	t.Parallel()
+	for name, test := range map[string]struct {
+		inline, gone bool
+		want         []string
+	}{
+		"on the media host": {
+			want: []string{"event *events.Message", "history_chunk *events.HistorySync with every conversation"}},
+		"gone from the media host": {gone: true,
+			want: []string{"event *events.Message", "history_chunk *replay.Failure history_chunk media_gone"}},
+		"inline": {inline: true, want: []string{"event *events.Message"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				inline, uploaded, chunk, err := notified(replaytest.Case(t, "whatsapp", "pairing-history"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				server := whatsapptest.New(t)
+				client := server.Linked("15550000001")
+				connector := &wa.WhatsAppConnector{}
+				var out bytes.Buffer
+				tap, err := Record(connector, &out)
+				if err != nil {
+					t.Fatal(err)
+				}
+				hook := wa.NewMC(nil, &wa.WhatsAppClient{Main: connector, Client: client})
+				if err := client.Connect(); err != nil {
+					t.Fatal(err)
+				}
+				synctest.Wait()
+				if !client.IsLoggedIn() {
+					t.Fatal("the client did not log in")
+				}
+				message := inline
+				if !test.inline {
+					blob, err := replay.EncodeHistory(chunk.Data)
+					if err != nil {
+						t.Fatal(err)
+					}
+					upload, err := client.Upload(t.Context(), blob, whatsmeow.MediaHistory)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if test.gone {
+						server.Expire(upload.DirectPath)
+					}
+					pointAt(uploaded.Message.GetProtocolMessage().GetHistorySyncNotification(), upload)
+					message = uploaded
+				}
+				hook.OnWhatsAppEvent(message)
+				report := tap.Close()
+				recording := out.String()
+				if lines, err := recordedLines(recording, chunk); err != nil || !slices.Equal(lines, test.want) {
+					t.Errorf("recorded %q, %v; want %q", lines, err, test.want)
+				}
+				for _, id := range historyIDs(chunk) {
+					if id != "" && strings.Contains(recording, id) {
+						t.Errorf("%q survived the scrub", id)
+					}
+				}
+				if lost, counted := report[replay.FailuresKey]; !counted || lost != 0 {
+					t.Errorf("report = %v; want no lost observation counted", report)
+				}
+			})
+		})
+	}
 }
 
 // panickingWrites is a recording whose first writes panic, as a recorder bug would; the writes after them work.

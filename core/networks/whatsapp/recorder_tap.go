@@ -3,6 +3,7 @@
 package whatsapp
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
@@ -14,14 +15,17 @@ import (
 	"time"
 
 	wa "go.mau.fi/mautrix-whatsapp/pkg/connector"
+	"go.mau.fi/whatsmeow"
+	"go.mau.fi/whatsmeow/proto/waE2E"
+	"go.mau.fi/whatsmeow/types/events"
 	"maunium.net/go/mautrix/bridgev2"
 
 	"telephone.computer/core/replay"
 )
 
 // The recorder's tap (RFC §9.2, step 1), which only the recorder build compiles: what whatsmeow dispatches to a
-// connector's clients, below mautrix-whatsapp, and what the connector made of each Matrix event, written scrubbed as a
-// recording the player feeds back to the connector.
+// connector's clients, below mautrix-whatsapp, the history chunk each history notification names, and what the
+// connector made of each Matrix event, written scrubbed as a recording the player feeds back to the connector.
 //
 // Where it taps. mautrix-whatsapp adds its handler to each whatsmeow client first, and that handler hands every event
 // to the connector's MC hook (connector.NewMC, OnWhatsAppEvent) before anything else. After that it changes some
@@ -31,10 +35,14 @@ import (
 // OnMatrixEvent reports the connector's result for each Matrix event it handled.
 //
 // Only this file sets the hook (the newmc analyzer). The hook is handed the client's MSend and MSave, which would send
-// stats to WhatsApp and write into the login; the tap calls neither (the upstream analyzer).
+// stats to WhatsApp and write into the login; the tap calls neither (the upstream analyzer). Its one call to WhatsApp
+// is whatsmeow's public Download, of a history chunk.
 
 // keySize is the size of a recording's key for the scrubber's keyed hash.
 const keySize = 32
+
+// historyFetchLimit bounds the tap's fetch of a history chunk, which holds up the client's dispatch while it runs.
+const historyFetchLimit = 30 * time.Second
 
 // mcHook and mcClient are the hook and the client the connector hands it, spelled out as the connector declares them,
 // unexported, as mClient and mWAClient (mautrix-whatsapp's pkg/connector/mclient.go).
@@ -127,15 +135,18 @@ func (tap *Tap) observe(kind string, value any, call func()) {
 
 // newRecorderMC is connector.NewMC, which the connector calls as each client connects, with that client, its own
 // *WhatsAppClient: a client of a connector that records gets a capture of that recording, and any other client a hook
-// that does nothing. Neither ever calls the client's MSend or MSave.
+// that does nothing. Neither ever calls the client's MSend or MSave. The connector calls it on each Connect, and only
+// with a whatsmeow client (Connect returns before without one), so the capture keeps the client that connects: the
+// connector may clear its field later, on a logout, while the client's dispatch still runs.
 func newRecorderMC(_ json.RawMessage, client mcClient) mcHook {
+	login := client.(*wa.WhatsAppClient)
 	taps.Lock()
-	tap := taps.byConnector[client.(*wa.WhatsAppClient).Main]
+	tap := taps.byConnector[login.Main]
 	taps.Unlock()
 	if tap == nil {
 		return idle{}
 	}
-	return capture{tap: tap}
+	return capture{tap: tap, client: login.Client}
 }
 
 // idle is the hook of a client no recording holds.
@@ -144,16 +155,56 @@ type idle struct{}
 func (idle) OnMatrixEvent(any, time.Duration, error) {}
 func (idle) OnWhatsAppEvent(any)                     {}
 
-// capture is the hook of a recording connector's client.
+// capture is the hook of a recording connector's client, with that client's whatsmeow client, which fetches the
+// history chunks its notifications name.
 type capture struct {
-	tap *Tap
+	tap    *Tap
+	client *whatsmeow.Client
 }
 
-// OnWhatsAppEvent records an event as whatsmeow dispatched it.
+// OnWhatsAppEvent records an event as whatsmeow dispatched it, and after a history notification the chunk it names. A
+// chunk inline in the notification is recorded with it.
 func (c capture) OnWhatsAppEvent(event any) {
 	c.tap.observe(replay.KindEvent, event, func() {
 		c.tap.record(replay.KindEvent, event)
 	})
+	message, ok := event.(*events.Message)
+	if !ok {
+		return
+	}
+	if notice := message.Message.GetProtocolMessage().GetHistorySyncNotification(); notice != nil &&
+		notice.InitialHistBootstrapInlinePayload == nil {
+		c.tap.observe(replay.KindHistoryChunk, (*events.HistorySync)(nil), func() {
+			c.recordHistoryChunk(notice)
+		})
+	}
+}
+
+// recordHistoryChunk fetches the chunk a history notification names with whatsmeow's Download and records it decoded as
+// whatsmeow's DownloadHistorySync decodes it, without what that stores (push names, LID mappings); or it records why it
+// could not, by the error's kind. It runs in the dispatch, before the connector saves the notification for its own
+// download, so the chunk is still on WhatsApp's media host: a recorder build downloads each chunk twice.
+func (c capture) recordHistoryChunk(notice *waE2E.HistorySyncNotification) {
+	ctx, cancel := context.WithTimeout(context.Background(), historyFetchLimit)
+	defer cancel()
+	blob, err := c.client.Download(ctx, notice)
+	if err == nil {
+		var history *events.HistorySync
+		if history, err = decodedChunk(blob, notice); err == nil {
+			c.tap.record(replay.KindHistoryChunk, history)
+			return
+		}
+	}
+	c.tap.record(replay.KindHistoryChunk, &replay.Failure{Of: replay.KindHistoryChunk, Error: replay.ErrorKind(err)})
+}
+
+// decodedChunk is a fetched chunk as whatsmeow would dispatch it, with the notification that named it.
+func decodedChunk(blob []byte, notice *waE2E.HistorySyncNotification) (*events.HistorySync, error) {
+	history, err := replay.DecodeHistory(blob)
+	if err != nil {
+		return nil, err
+	}
+	return &events.HistorySync{Data: history, Notification: notice}, nil
 }
 
 // OnMatrixEvent records the connector's result for a Matrix event: its type and the error's kind. The event's content
