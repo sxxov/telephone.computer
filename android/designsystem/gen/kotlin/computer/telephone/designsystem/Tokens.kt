@@ -466,9 +466,6 @@ object Tokens {
         val inlineCardJoined = 4.dp
         // A large button's capsule as a number, for a native button that takes one (Sign in with Apple): half its height.
         val buttonLarge = 28.dp
-        // The composer's message field: a capsule at one line, half the touch target it is as tall as, and the same corner
-        // as it grows.
-        val messageField = 24.dp
     }
 
     // Component sizes, in points and dp: what a control, an avatar or a mark draws at, by role, never per screen (R-11). A

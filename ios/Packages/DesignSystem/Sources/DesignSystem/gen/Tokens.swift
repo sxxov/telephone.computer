@@ -361,9 +361,6 @@ nonisolated public enum Tokens {
         public static let inlineCardJoined: CGFloat = 6
         /// A large button's capsule as a number, for a native button that takes one (Sign in with Apple): half its height.
         public static let buttonLarge: CGFloat = 26
-        /// The composer's message field: a capsule at one line, half the touch target it is as tall as, and the same corner
-        /// as it grows.
-        public static let messageField: CGFloat = 22
     }
 
     /// Component sizes, in points and dp: what a control, an avatar or a mark draws at, by role, never per screen (R-11). A

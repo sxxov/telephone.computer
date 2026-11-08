@@ -352,9 +352,6 @@ radius:
   inlineCardJoined: {ios: 6, android: *extraSmall}
   # A large button's capsule as a number, for a native button that takes one (Sign in with Apple): half its height.
   buttonLarge: {ios: 26, android: 28}
-  # The composer's message field: a capsule at one line, half the touch target it is as tall as, and the same corner
-  # as it grows.
-  messageField: {ios: 22, android: 24}
 
 # Component sizes, in points and dp: what a control, an avatar or a mark draws at, by role, never per screen (R-11). A
 # touch target is never a visual size.
