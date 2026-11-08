@@ -40,26 +40,15 @@ type Failure struct {
 	Status int
 	// Body is the provider's error answer, bounded.
 	Body sensitive.Text
-	// cause is what failed beneath, wrapped (causeOf), or nil.
-	cause *sensitive.Err
+	// cause is what failed beneath, a sensitive.Err; the sensitive analyzer's error rule holds every assignment to it.
+	cause error
 }
 
 // Error implements error.
 func (f *Failure) Error() string { return "llm: " + string(f.Kind) + " (" + f.Code + ")" }
 
 // Unwrap is the failure's cause, a sensitive.Err, for errors.Is: a context's deadline, a dropped connection.
-func (f *Failure) Unwrap() error {
-	if f.cause == nil {
-		return nil // no typed nil: a Failure without a cause wraps nothing
-	}
-	return f.cause
-}
-
-// causeOf is err wrapped as a Failure's cause, or nil for a nil err.
-func causeOf(err error) *sensitive.Err {
-	cause, _ := sensitive.NewErr(err).(*sensitive.Err)
-	return cause
-}
+func (f *Failure) Unwrap() error { return f.cause }
 
 // KindOf is how err ended a call: its Failure's kind, or ProviderError for any other error.
 func KindOf(err error) Kind {
@@ -76,7 +65,7 @@ func KindOf(err error) Kind {
 // Aborted is the failure of work its caller gave up on before an answer: a timeout that may pass when the work runs
 // again, whose cause is why, such as the caller's context's error.
 func Aborted(cause error) *Failure {
-	return &Failure{Kind: Timeout, Retryable: true, Code: "aborted", cause: causeOf(cause)}
+	return &Failure{Kind: Timeout, Retryable: true, Code: "aborted", cause: sensitive.NewErr(cause)}
 }
 
 func fail(kind Kind, retryable bool, code string) *Failure {

@@ -139,9 +139,9 @@ func readAll(body io.ReadCloser, limit int64) ([]byte, error) {
 // transportFailure is a request that failed after it may have been sent: it may have run, so it is never sent again.
 func transportFailure(ctx context.Context, err error) *Failure {
 	if ctx.Err() != nil {
-		return &Failure{Kind: Timeout, Retryable: true, Code: "timeout", cause: causeOf(err)}
+		return &Failure{Kind: Timeout, Retryable: true, Code: "timeout", cause: sensitive.NewErr(err)}
 	}
-	return &Failure{Kind: ProviderError, Retryable: true, Code: "transport", cause: causeOf(err)}
+	return &Failure{Kind: ProviderError, Retryable: true, Code: "transport", cause: sensitive.NewErr(err)}
 }
 
 // refusalOf reads an error answer. A 429 is a rate limit, asked again, unless its body names a spend limit, which no
