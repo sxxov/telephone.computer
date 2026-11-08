@@ -5,7 +5,6 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"log/slog"
@@ -28,13 +27,9 @@ import (
 	"telephone.computer/server/sentry"
 	"telephone.computer/server/sentry/sentrytest"
 	"telephone.computer/shared/httpstub"
+	"telephone.computer/shared/killtest"
 	"telephone.computer/shared/logtest"
 )
-
-// child is the first argument after a test binary's flags when the monitor runs it as the server: the test runs as
-// the server, then, after the server is serving, its case's end. The case's name, the data directory and the replica
-// follow.
-const child = "monitor.child"
 
 // ends are how a server the monitor runs ends once it is serving, by case: each runs in the server.
 var ends = map[string]func(){
@@ -79,7 +74,8 @@ func forges() {
 
 // runServer runs the test named test in this binary as the server, under the monitor's watch as Fly's process runs it,
 // over the data directory dir and the replica in replica, with its standard error copied to serverLog, and returns
-// what watch returned. The server ends as end says, or is killed after a minute.
+// what watch returned. The server ends as end, a case of ends, says, or is killed after a minute. The test runs as the
+// monitor's child again (killtest.ChildArgs), and asServer, at its start, serves.
 func runServer(ctx context.Context, test, end, dir, replica string, serverLog io.Writer, logger *slog.Logger) (int,
 	error,
 ) {
@@ -91,21 +87,21 @@ func runServer(ctx context.Context, test, end, dir, replica string, serverLog io
 	copying.Go(func() { _, _ = io.Copy(serverLog, stderr) })
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
-	code, err := watch(ctx, []string{"-test.run=^" + test + "$", "--", child, end, dir, replica}, written, logger)
+	code, err := watch(ctx, killtest.ChildArgs(test, end, dir, replica), written, logger)
 	err = errors.Join(err, written.Close()) // the copy ends once the server's copy has gone with it
 	copying.Wait()
 	return code, errors.Join(err, stderr.Close())
 }
 
-// asServer runs as the server when this binary is the monitor's child, and then ends as its case says; the process
-// ends there.
-func asServer() {
-	args := flag.Args()
-	if len(args) != 4 || args[0] != child {
+// asServer runs as the server when this process is the child runServer started for t, and then ends as its case says,
+// once it serves; the process ends there.
+func asServer(t testing.TB) {
+	args, ok := killtest.ChildOf(t.Name())
+	if !ok || len(args) != 3 {
 		return
 	}
-	env := environment(args[2], args[3], nil)
-	os.Exit(start([]string{serving}, func(k string) string { return env[k] }, func(net.Addr) { ends[args[1]]() }))
+	env := environment(args[1], args[2], nil)
+	os.Exit(start([]string{serving}, func(k string) string { return env[k] }, func(net.Addr) { ends[args[0]]() }))
 }
 
 // project is the Sentry project the monitor reports to in the tests; nothing leaves the process.
@@ -169,7 +165,7 @@ func keys(what string, decoded map[string]json.RawMessage, want []string) error 
 // those its value forges.
 func TestACrashIsReportedAsItsFramesAlone(t *testing.T) {
 	t.Parallel()
-	asServer()
+	asServer(t)
 	crashed := `"level":"ERROR","msg":"` + logging.Crashed + `","panic":"` + logging.CrashType + `","frames":`
 	event := []string{
 		`"logentry":{"formatted":"` + logging.Crashed + `"}`, `"exception":{"values":[{"type":"` + logging.CrashType + `"`,
@@ -225,7 +221,7 @@ func TestACrashIsReportedAsItsFramesAlone(t *testing.T) {
 // whatever name it was started under, here one no file has. The test signals its own process and renames it, so it
 // runs alone.
 func TestAStopSignalReachesTheServer(t *testing.T) {
-	asServer()
+	asServer(t)
 	name := os.Args[0]
 	os.Args[0] = "telephone-computer-no-such-binary"
 	t.Cleanup(func() { os.Args[0] = name })
