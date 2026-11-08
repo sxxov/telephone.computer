@@ -3,8 +3,10 @@ package windowtest_test
 import (
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"connectrpc.com/connect"
@@ -90,6 +92,32 @@ func TestTheClientReadsTheServersAnswers(t *testing.T) {
 		holds != time.Minute {
 		t.Errorf("the second read = %v, %q, %v, %v; want it unchanged for a minute", got, etag, holds, err)
 	}
+}
+
+// Sent says when each read of the state and each upload reached the server, since start.
+func TestSentSaysWhenEachReadAndUploadReachedTheServer(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		req := &apiv1.UploadWindowRequest{ChatKey: windowtest.ChatKey, WindowKey: "k"}
+		answered, err1 := windowtest.Answer(req, windowtest.Receipt)
+		state, err2 := windowtest.State("", windowtest.Paid(7), time.Minute)
+		if err := errors.Join(err1, err2); err != nil {
+			t.Fatal(err)
+		}
+		start := time.Now()
+		stub := httpstub.New(t, answered, state)
+		client := coresync.NewClient(stub.Transport, windowtest.Server, windowtest.Host{Token: "t"}.Client())
+		_, err1 = client.UploadWindow(t.Context(), req)
+		time.Sleep(time.Minute)
+		_, _, _, err2 = client.GetState(t.Context(), "")
+		if err := errors.Join(err1, err2); err != nil {
+			t.Fatal(err)
+		}
+		if reads, uploads := windowtest.Sent(stub, start); !slices.Equal(reads, []time.Duration{time.Minute}) ||
+			!slices.Equal(uploads, []time.Duration{0}) {
+			t.Errorf("Sent = %v, %v; want the read a minute after the upload, at once", reads, uploads)
+		}
+	})
 }
 
 // An answer's ETag is the same for the same answer, and changes with any change to it, as when a Space is renewed with

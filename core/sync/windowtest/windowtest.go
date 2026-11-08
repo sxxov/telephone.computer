@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"connectrpc.com/connect"
@@ -111,6 +112,19 @@ func Upload(req *apiv1.UploadWindowRequest, res httpstub.Response) (httpstub.Exc
 			Body: body},
 		Response: res,
 	}, err
+}
+
+// Sent is when the strict stub's server was sent each read of its state and each upload, as long after start.
+func Sent(stub *http.Client, start time.Time) (reads, uploads []time.Duration) {
+	for _, sent := range httpstub.SentTo(stub) {
+		switch {
+		case sent.URL == Server+apiv1connect.ChatServiceUploadWindowProcedure:
+			uploads = append(uploads, sent.At.Sub(start))
+		case strings.HasPrefix(sent.URL, Server+apiv1connect.StateServiceGetStateProcedure+"?"):
+			reads = append(reads, sent.At.Sub(start))
+		}
+	}
+	return reads, uploads
 }
 
 // Paid is User's state at version, whose one Space, paid for with no end, assigns keys, which the server funds.

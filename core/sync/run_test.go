@@ -260,15 +260,8 @@ func TestRunReadsTheStateAgainOnceItsMaxAgePasses(t *testing.T) {
 				time.Sleep(time.Hour)
 				synctest.Wait()
 				stop()
-				var reads, uploads []time.Duration
-				for _, sent := range httpstub.SentTo(stub) {
-					if sent.URL == windowtest.Server+apiv1connect.ChatServiceUploadWindowProcedure {
-						uploads = append(uploads, sent.At.Sub(start))
-					} else {
-						reads = append(reads, sent.At.Sub(start))
-					}
-				}
-				if !slices.Equal(reads, tc.reads) || !slices.Equal(uploads, tc.uploads) {
+				if reads, uploads := windowtest.Sent(stub, start); !slices.Equal(reads, tc.reads) ||
+					!slices.Equal(uploads, tc.uploads) {
 					t.Errorf("the state was read at %v and the window uploaded at %v; want %v and %v", reads, uploads,
 						tc.reads, tc.uploads)
 				}

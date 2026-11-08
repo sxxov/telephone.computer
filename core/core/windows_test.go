@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"net/http"
 	"slices"
 	"testing"
 	"testing/synctest"
@@ -19,7 +18,6 @@ import (
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/core/sync/windowtest"
 	apiv1 "telephone.computer/shared/gen/api/v1"
-	"telephone.computer/shared/gen/api/v1/apiv1connect"
 	"telephone.computer/shared/httpstub"
 	"telephone.computer/shared/sqlitetest"
 	"telephone.computer/shared/window"
@@ -30,17 +28,6 @@ func ended(c *Core, br *bridgetest.Bridge) error {
 	err := c.Close()
 	br.Stop()
 	return err
-}
-
-// uploadedAt is when each upload stub was sent came, since start.
-func uploadedAt(stub *http.Client, start time.Time) []time.Duration {
-	var out []time.Duration
-	for _, sent := range httpstub.SentTo(stub) {
-		if sent.URL == windowtest.Server+apiv1connect.ChatServiceUploadWindowProcedure {
-			out = append(out, sent.At.Sub(start))
-		}
-	}
-	return out
 }
 
 // states is the server answering n reads of its state: the first with a state at version 1 whose one Space, paid for
@@ -183,7 +170,7 @@ func TestTheLifecycleDrivesTheMemoryWindows(t *testing.T) {
 				}
 				time.Sleep(time.Until(a.start.Add(time.Hour)))
 				synctest.Wait()
-				if got := uploadedAt(stub, a.start); !slices.Equal(got, tc.uploads) {
+				if _, got := windowtest.Sent(stub, a.start); !slices.Equal(got, tc.uploads) {
 					errs = append(errs, fmt.Errorf("the window was uploaded at %v; want %v", got, tc.uploads))
 				}
 				if err := errors.Join(append(errs, ended(c, br))...); err != nil {
