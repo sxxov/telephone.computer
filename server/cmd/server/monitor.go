@@ -41,18 +41,23 @@ func keepCrashes(f *os.File) error {
 	return errors.Join(debug.SetCrashOutput(f, debug.CrashOptions{}), f.Close())
 }
 
-// watch runs the server, os.Args[0] with args, its standard error stderr and its crash pipe on crashFD, and returns
-// the code it ended with, which is 128 and the signal's number when a signal ended it, as a shell reports it. Until the
-// server ends, watch sends it each stop signal the monitor gets: Fly signals its own process alone. Once the server
-// has ended, watch logs what the runtime printed to the crash pipe, if anything, through logging.Crash; a server that
-// does not crash prints nothing there. The server's environment is the monitor's, every secret included.
+// watch runs the server, the monitor's own binary with args, its standard error stderr and its crash pipe on crashFD,
+// and returns the code it ended with, which is 128 and the signal's number when a signal ended it, as a shell reports
+// it. The binary is the file the kernel ran as the monitor, never one its name would find on PATH. Until the server
+// ends, watch sends it each stop signal the monitor gets: Fly signals its own process alone. Once the server has
+// ended, watch logs what the runtime printed to the crash pipe, if anything, through logging.Crash; a server that does
+// not crash prints nothing there. The server's environment is the monitor's, every secret included.
 func watch(ctx context.Context, args []string, stderr *os.File, logger *slog.Logger) (code int, err error) {
+	binary, err := os.Executable()
+	if err != nil {
+		return 1, err
+	}
 	read, write, err := os.Pipe()
 	if err != nil {
 		return 1, err
 	}
 	defer func() { err = errors.Join(err, read.Close()) }()
-	server := exec.CommandContext(ctx, os.Args[0], args...)
+	server := exec.CommandContext(ctx, binary, args...)
 	server.Stderr, server.ExtraFiles = stderr, []*os.File{write}
 	stops := make(chan os.Signal, 1)
 	signal.Notify(stops, syscall.SIGTERM, os.Interrupt)

@@ -145,9 +145,14 @@ func TestACrashIsReportedAsItsFramesAlone(t *testing.T) {
 }
 
 // Fly signals its own process alone, which is the monitor: it passes a stop signal on, and the server drains and ends
-// with 0, as the monitor then does, with no crash to log or send. The test signals its own process, so it runs alone.
+// with 0, as the monitor then does, with no crash to log or send. The monitor starts the server from its own binary,
+// whatever name it was started under, here one no file has. The test signals its own process and renames it, so it
+// runs alone.
 func TestAStopSignalReachesTheServer(t *testing.T) {
 	asServer()
+	name := os.Args[0]
+	os.Args[0] = "telephone-computer-no-such-binary"
+	t.Cleanup(func() { os.Args[0] = name })
 	log, serverLog := logtest.New(t), logtest.New(t)
 	reports := sentry.New(project, httpstub.New(t), logging.New(log)) // which fails the test if anything is sent
 	go func() {
