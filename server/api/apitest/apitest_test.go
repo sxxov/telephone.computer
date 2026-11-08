@@ -54,10 +54,11 @@ func TestServeInMemoryServesOnTheBubblesClockUntilTheTestEnds(t *testing.T) {
 		if reported := held.End(); len(reported) != 0 {
 			t.Errorf("serving reported %q; want nothing", reported)
 		}
-		// a closed in-memory server still takes a connection, and never answers on it
+		// a closed server gives no answer; the deadline only ends the call, as the in-memory network may take a dial and
+		// never answer it
 		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 		defer cancel()
-		if got, err := client.GetState(ctx, &apiv1.GetStateRequest{}); !errors.Is(err, context.DeadlineExceeded) {
+		if got, err := client.GetState(ctx, &apiv1.GetStateRequest{}); got != nil || err == nil {
 			t.Errorf("after the test's end, GetState answered %v, %v; want no answer: the server closed", got, err)
 		}
 	})
