@@ -1,18 +1,21 @@
+import CoreClient
 import SwiftUI
 
 /// ReplyStrip stands above the composer while the person replies to a message (SU-3): the quote, the count of
 /// suggested replies when there are any, which reopens the reply sheet, and Close, which ends the reply. It is the only
-/// reply indicator, on Liquid Glass as every floating control is (R-3).
+/// reply indicator, on Liquid Glass as every floating control is (R-3), in the shape of the message field.
 public struct ReplyStrip: View {
-    private let quote: Quote.Content
+    private let quote: TimelineRow.Quote.Message
     private let suggestions: Int
     private let onOpen: () -> Void
     private let onClose: () -> Void
     @StandaloneHit private var hit
+    @FieldShape private var fieldShape
 
-    /// suggestions is how many suggested replies the message has: 0 shows no count.
+    /// quote is the message replied to, and suggestions how many suggested replies it has: 0 shows no count.
     public init(
-        quote: Quote.Content, suggestions: Int = 0, onOpen: @escaping () -> Void, onClose: @escaping () -> Void
+        quote: TimelineRow.Quote.Message, suggestions: Int = 0, onOpen: @escaping () -> Void,
+        onClose: @escaping () -> Void
     ) {
         self.quote = quote
         self.suggestions = suggestions
@@ -53,7 +56,7 @@ public struct ReplyStrip: View {
         }
         .padding(.leading, Tokens.Space.x2)
         .padding(.vertical, Tokens.Space.x1)
-        .glassEffect(.regular, in: .rect(cornerRadius: hit / 2))
+        .glassEffect(.regular, in: fieldShape)
         .padding(.horizontal, Tokens.Space.x3)
     }
 }
@@ -64,12 +67,12 @@ public struct ReplyStrip: View {
             Board(page: .conversation) {
                 Sample("Replying, with three suggestions") {
                     ReplyStrip(
-                        quote: .init(sender: "Aisyah Rahman", text: "Are we still on for lunch tomorrow?"),
+                        quote: .init(senderName: "Aisyah Rahman", text: "Are we still on for lunch tomorrow?"),
                         suggestions: 3, onOpen: {}, onClose: {})
                 }
                 Sample("Replying, with none") {
                     ReplyStrip(
-                        quote: .init(sender: "You", text: "I'll be there at 12:15"), onOpen: {}, onClose: {})
+                        quote: .init(fromMe: true, text: "I'll be there at 12:15"), onOpen: {}, onClose: {})
                 }
             }
         }

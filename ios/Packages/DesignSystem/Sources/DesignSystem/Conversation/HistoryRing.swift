@@ -41,7 +41,8 @@ public struct HistoryRing: View {
     }
 }
 
-/// The ring's arms as shares of the whole, each held inside it.
+/// The ring's arms as shares of the whole, and none of a chat with no history. The core keeps loaded and loading within
+/// total.
 struct RingShares {
     let loaded: CGFloat
     let loading: CGFloat
@@ -52,9 +53,8 @@ struct RingShares {
             self.loading = 0
             return
         }
-        let whole = CGFloat(total)
-        self.loaded = min(CGFloat(max(loaded, 0)) / whole, 1)
-        self.loading = min(CGFloat(max(loading, 0)) / whole, 1 - self.loaded)
+        self.loaded = CGFloat(loaded) / CGFloat(total)
+        self.loading = CGFloat(loading) / CGFloat(total)
     }
 }
 

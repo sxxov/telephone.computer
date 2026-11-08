@@ -1,3 +1,4 @@
+import CoreClient
 import SwiftUI
 
 /// ContentSwitch is the one owner of motion in the app (RFC 6.4): it shows the content for a value, and when the value
@@ -68,8 +69,8 @@ public struct ContentSwitch<Value: Hashable, Content: View>: View {
 
         private func row(_ arrived: Bool) -> some View {
             ChatListRow(
-                title: "Aisyah Rahman", time: "09:41", preview: .init(text: "See you at the station"),
-                unread: 2, placeholder: !arrived
+                .sample("Aisyah Rahman", initials: "AR", .message(.sample("See you at the station"))) { $0.unread = 2 },
+                time: "09:41", placeholder: !arrived
             )
             .padding(.horizontal, Tokens.Layout.screenMarginList)
             .background(.surfaceScreenRaised)

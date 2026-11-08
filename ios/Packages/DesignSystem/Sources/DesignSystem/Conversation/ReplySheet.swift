@@ -1,3 +1,4 @@
+import CoreClient
 import SwiftUI
 
 /// ReplySheet takes over from a suggestion group, with the composer still under it (SU-3): the message, any real reply,
@@ -18,27 +19,26 @@ public struct ReplySheet: View {
     }
 
     private let message: MessageBody
-    private let realReply: Quote.Content?
+    private let realReply: TimelineRow.Quote.Message?
     private let options: [Option]?
     @Binding private var ask: String
     private let onPick: (Option) -> Void
     private let onCollapse: () -> Void
     @StandaloneHit private var hit
 
-    /// options is nil while they are still arriving. ask is the Ask field's words.
+    /// message is the message as the core gives it, and time its time as the timeline formats it. realReply is the
+    /// reply the source links to it, if any, drawn as a quote. options is nil while they are still arriving. ask is the
+    /// Ask field's words.
     public init(
-        text: String,
+        message: TimelineRow,
         time: String,
-        sender: String? = nil,
-        realReply: Quote.Content? = nil,
+        realReply: TimelineRow.Quote.Message? = nil,
         options: [Option]?,
         ask: Binding<String>,
         onPick: @escaping (Option) -> Void,
         onCollapse: @escaping () -> Void
     ) {
-        message = MessageBody(
-            text: text, time: time, mine: false, status: nil, sender: sender, quote: nil, edited: false,
-            deleted: false, memory: .none, onMemories: nil, fills: true)
+        self.message = MessageBody(row: message, time: time, onMemories: nil, fills: true)
         self.realReply = realReply
         self.options = options
         _ask = ask
@@ -76,7 +76,10 @@ public struct ReplySheet: View {
     }
 
     private var rows: [Option] {
-        options ?? Array(repeating: Option(SuggestionRowSkeleton.text, source: "From 2 memories"), count: 3)
+        options
+            ?? Array(
+                repeating: Option(SuggestionRowSkeleton.text, source: "From 2 memories"),
+                count: Tokens.Count.skeletonOptions)
     }
 
     /// The app's own grabber, which shrinks the sheet into the strip on a tap.
@@ -113,19 +116,11 @@ public struct ReplySheet: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, Tokens.Space.x3)
             .padding(.vertical, Tokens.Space.x2)
-            .background(.surfaceConversationReply, in: shape(last: last))
-            .contentShape(shape(last: last))
+            .background(.surfaceConversationReply, in: replyRowShape(last: last))
+            .contentShape(replyRowShape(last: last))
         }
         .buttonStyle(.plain)
         .allowsHitTesting(!placeholder)
-    }
-
-    private func shape(last: Bool) -> UnevenRoundedRectangle {
-        let tight = Tokens.Radius.inlineCardJoined
-        let bottom = last ? Tokens.Radius.inlineCardInner : tight
-        return UnevenRoundedRectangle(
-            topLeadingRadius: tight, bottomLeadingRadius: bottom, bottomTrailingRadius: bottom,
-            topTrailingRadius: tight, style: .continuous)
     }
 }
 
@@ -135,7 +130,7 @@ public struct ReplySheet: View {
             Board(page: .conversation) {
                 Sample("Three options, each with where it came from") {
                     ReplySheet(
-                        text: "Are we still on for lunch tomorrow?", time: "09:38",
+                        message: .sample("Are we still on for lunch tomorrow?"), time: "09:38",
                         options: [
                             .init("Yes! 12:15 at the usual place?", source: "From 2 memories · Family"),
                             .init("Can we push it to Friday instead?", source: "From 1 memory · Family"),
@@ -145,8 +140,8 @@ public struct ReplySheet: View {
                 }
                 Sample("A real reply, and the options still arriving") {
                     ReplySheet(
-                        text: "Can someone pick up the cake?", time: "18:06", sender: "Daniel",
-                        realReply: .init(sender: "You replied", text: "I'll get it on the way"),
+                        message: .sample("Can someone pick up the cake?") { $0.senderName = "Daniel" }, time: "18:06",
+                        realReply: .init(fromMe: true, text: "I'll get it on the way"),
                         options: nil, ask: .constant("make it shorter"), onPick: { _ in }, onCollapse: {})
                 }
             }

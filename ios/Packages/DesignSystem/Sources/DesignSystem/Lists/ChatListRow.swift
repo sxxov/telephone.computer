@@ -7,58 +7,27 @@ import SwiftUI
 /// changes height as its preview does, and its placeholder is the same row with its words and picture still arriving
 /// (C146): the skeleton row, at its final size. It is named apart from the core's ChatRow, which a screen imports too.
 public struct ChatListRow: View {
-    /// The last message, as the row previews it.
-    public struct Preview: Sendable {
-        /// Who sent it, in a group; nil in a one-to-one chat and for the person's own message.
-        public var sender: String?
-        public var text: String
-        /// The person's own message's status, for its ticks; nil for someone else's.
-        public var status: MessageStatus?
-
-        public init(sender: String? = nil, text: String, status: MessageStatus? = nil) {
-            self.sender = sender
-            self.text = text
-            self.status = status
-        }
-    }
-
-    private let title: String
-    private let avatar: Image?
+    private let chat: InboxRow
     private let time: String
-    private let preview: Preview
-    private let unread: Int
-    private let muted: Bool
-    private let pinned: Bool
+    private let avatar: Image?
     private let placeholder: Bool
     @Environment(\.dynamicTypeSize) private var textSize
 
-    /// time is the last activity, as the chat list formats it ("09:41", "Yesterday"). placeholder draws the row while
-    /// its chat is still arriving: its words and picture as skeleton shapes at their final size.
-    public init(
-        title: String,
-        avatar: Image? = nil,
-        time: String,
-        preview: Preview,
-        unread: Int = 0,
-        muted: Bool = false,
-        pinned: Bool = false,
-        placeholder: Bool = false
-    ) {
-        self.title = title
-        self.avatar = avatar
+    /// chat is the chat as the core gives it, time its last activity as the chat list formats it ("09:41",
+    /// "Yesterday"), and avatar its picture, which the screen resolves. placeholder draws the row while its chat is
+    /// still arriving: its words and picture as skeleton shapes at their final size.
+    public init(_ chat: InboxRow, time: String, avatar: Image? = nil, placeholder: Bool = false) {
+        self.chat = chat
         self.time = time
-        self.preview = preview
-        self.unread = unread
-        self.muted = muted
-        self.pinned = pinned
+        self.avatar = avatar
         self.placeholder = placeholder
     }
 
     /// The placeholder row the list shows for a chat still arriving.
     public static var skeleton: ChatListRow {
         ChatListRow(
-            title: "Aisyah Rahman", time: "09:41", preview: Preview(text: "A preview as long as most of them are"),
-            placeholder: true)
+            .sample("Aisyah Rahman", initials: "AR", .message(.sample("A preview as long as most of them are"))),
+            time: "09:41", placeholder: true)
     }
 
     public var body: some View {
@@ -68,7 +37,7 @@ public struct ChatListRow: View {
                     Circle().fill(.skeletonInk).frame(
                         width: Avatar.Size.chatRow.points, height: Avatar.Size.chatRow.points)
                 } else {
-                    Avatar(name: title, image: avatar, size: .chatRow)
+                    Avatar(initials: chat.initials, image: avatar, size: .chatRow)
                 }
             }
             VStack(alignment: .leading, spacing: Tokens.Space.x0_5) {
@@ -79,7 +48,7 @@ public struct ChatListRow: View {
                     ? AnyLayout(VStackLayout(alignment: .leading, spacing: Tokens.Space.x0_5))
                     : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Tokens.Space.x2))
                 header {
-                    Text(title)
+                    Text(chat.title)
                         .font(Tokens.Typography.rowTitleStrong)
                         .foregroundStyle(.textPrimary)
                         .lineLimit(textSize.isAccessibilitySize ? 2 : 1)
@@ -111,15 +80,16 @@ public struct ChatListRow: View {
     private var timeText: some View {
         Text(time)
             .font(Tokens.Typography.caption)
-            .foregroundStyle(unread > 0 && !muted ? .textPrimary : .textSecondary)
+            .foregroundStyle(chat.unread > 0 && !chat.muted ? .textPrimary : .textSecondary)
     }
 
+    /// The last message: the person's own ticks before it, and in a group who sent it.
     private var previewLine: some View {
         HStack(alignment: .firstTextBaseline, spacing: 0) {
-            if let status = preview.status {
-                MessageStatusMark(status, on: .page)
+            if case .message(let message) = chat.preview, message.fromMe {
+                MessageStatusMark(message.status, on: .page)
             }
-            Text(previewText)
+            Text(verbatim: previewText)
                 .font(Tokens.Typography.supporting)
                 .foregroundStyle(.textSecondary)
                 .lineLimit(2, reservesSpace: true)
@@ -127,27 +97,51 @@ public struct ChatListRow: View {
     }
 
     private var previewText: String {
-        guard let sender = preview.sender else { return preview.text }
-        return "\(sender): \(preview.text)"
+        guard case .message(let message) = chat.preview else { return "" }
+        return message.senderName.isEmpty ? message.text : "\(message.senderName): \(message.text)"
     }
 
     /// The mute and pin marks and the unread count. A chat still arriving has none to stand in for.
     @ViewBuilder private var marks: some View {
         if !placeholder {
             HStack(spacing: Tokens.Space.x1) {
-                if muted {
+                if chat.muted {
                     Image(systemName: "speaker.slash.fill").accessibilityLabel("Muted")
                 }
-                if pinned {
+                if chat.pinned {
                     Image(systemName: "pin.fill").accessibilityLabel("Pinned")
                 }
-                if unread > 0 {
-                    UnreadBadge(unread, muted: muted)
+                if chat.unread > 0 {
+                    UnreadBadge(Int(chat.unread), muted: chat.muted)
                 }
             }
             .font(Tokens.Typography.caption)
             .foregroundStyle(.textSecondary)
         }
+    }
+}
+
+extension InboxRow {
+    /// A chat row with a title, its initials and a preview, and nothing else, as the skeleton row stands in for one
+    /// and as the boards build theirs: last active at the epoch, whose time the row does not read. change sets what
+    /// else a board shows.
+    static func sample(
+        _ title: String, initials: String, _ preview: InboxPreview, _ change: (inout InboxRow) -> Void = { _ in }
+    ) -> InboxRow {
+        var row = InboxRow(
+            key: title, title: title, kind: .direct, preview: preview, lastActivityAt: Date(timeIntervalSince1970: 0),
+            initials: initials)
+        change(&row)
+        return row
+    }
+}
+
+extension InboxPreview.Message {
+    /// A preview of someone's message, or with fromMe, of the person's own.
+    static func sample(
+        _ text: String, fromMe: Bool = false, status: MessageStatus = .read, senderName: String = ""
+    ) -> InboxPreview.Message {
+        InboxPreview.Message(senderName: senderName, fromMe: fromMe, text: text, status: status)
     }
 }
 
@@ -158,22 +152,32 @@ public struct ChatListRow: View {
                 Sample("Unread, from someone; then the person's own, read; muted; pinned") {
                     VStack(spacing: 0) {
                         ChatListRow(
-                            title: "Aisyah Rahman", time: "09:41",
-                            preview: .init(
-                                text: "Are we still on for lunch tomorrow? I can book the place near the station"),
-                            unread: 3)
+                            .sample(
+                                "Aisyah Rahman", initials: "AR",
+                                .message(
+                                    .sample("Are we still on for lunch tomorrow? I can book the place near the station")
+                                )
+                            ) { $0.unread = 3 }, time: "09:41")
                         Divider()
                         ChatListRow(
-                            title: "Wei Jie", time: "Yesterday",
-                            preview: .init(text: "Sent you the slides", status: .read))
+                            .sample("Wei Jie", initials: "WJ", .message(.sample("Sent you the slides", fromMe: true))),
+                            time: "Yesterday")
                         Divider()
                         ChatListRow(
-                            title: "Family", time: "Tuesday",
-                            preview: .init(sender: "Mum", text: "Dinner at 7, don't be late"), unread: 12, muted: true)
+                            .sample(
+                                "Family", initials: "F",
+                                .message(.sample("Dinner at 7, don't be late", senderName: "Mum"))
+                            ) {
+                                $0.kind = .group
+                                $0.unread = 12
+                                $0.muted = true
+                            }, time: "Tuesday")
                         Divider()
                         ChatListRow(
-                            title: "+60 12-345 6789", time: "08/11/2026",
-                            preview: .init(text: "Thanks!", status: .delivered), pinned: true)
+                            .sample(
+                                "+60 12-345 6789", initials: "",
+                                .message(.sample("Thanks!", fromMe: true, status: .delivered))
+                            ) { $0.pinned = true }, time: "08/11/2026")
                     }
                     .padding(.horizontal, Tokens.Layout.screenMarginList)
                     .background(.surfacePlain)
@@ -189,10 +193,17 @@ public struct ChatListRow: View {
                 }
                 Sample("Sending, and failed") {
                     VStack(spacing: 0) {
-                        ChatListRow(title: "Daniel", time: "09:40", preview: .init(text: "On my way", status: .pending))
+                        ChatListRow(
+                            .sample(
+                                "Daniel", initials: "D",
+                                .message(.sample("On my way", fromMe: true, status: .pending))),
+                            time: "09:40")
                         Divider()
                         ChatListRow(
-                            title: "Nur Iman", time: "09:12", preview: .init(text: "See you", status: .failedRetryable))
+                            .sample(
+                                "Nur Iman", initials: "NI",
+                                .message(.sample("See you", fromMe: true, status: .failedRetryable))),
+                            time: "09:12")
                     }
                     .padding(.horizontal, Tokens.Layout.screenMarginList)
                     .background(.surfacePlain)

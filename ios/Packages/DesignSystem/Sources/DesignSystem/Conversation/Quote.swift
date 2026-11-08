@@ -1,20 +1,10 @@
+import CoreClient
 import SwiftUI
 
-/// Quote is a quoted message (CH-5): a bar at its leading edge and the sender and a line of what they said, on a fill
-/// one step from what it sits in. A reply's quote in its bubble, the reply strip's and a real reply in the suggestions
-/// are all this.
+/// Quote is a quoted message (CH-5): a bar at its leading edge and the sender, or You for the person's own, and a line
+/// of what they said, on a fill one step from what it sits in. A reply's quote in its bubble, the reply strip's and a
+/// real reply in the suggestions are all this.
 public struct Quote: View {
-    /// What is quoted.
-    public struct Content: Hashable, Sendable {
-        public var sender: String
-        public var text: String
-
-        public init(sender: String, text: String) {
-            self.sender = sender
-            self.text = text
-        }
-    }
-
     /// What the quote sits in, which decides its colours.
     public enum Surface: Sendable {
         /// An incoming bubble, a suggestion group or the reply sheet: the reply step, lighter than the bubble.
@@ -25,11 +15,11 @@ public struct Quote: View {
         case glass
     }
 
-    private let content: Content
+    private let quote: TimelineRow.Quote.Message
     private let surface: Surface
 
-    public init(_ content: Content, on surface: Surface) {
-        self.content = content
+    public init(_ quote: TimelineRow.Quote.Message, on surface: Surface) {
+        self.quote = quote
         self.surface = surface
     }
 
@@ -39,9 +29,9 @@ public struct Quote: View {
                 .fill(surface == .mine ? .textOnMineSecondary : .textSecondary)
                 .frame(width: Tokens.Size.quoteBar)
             VStack(alignment: .leading, spacing: 0) {
-                Text(content.sender)
+                sender
                     .font(Tokens.Typography.captionStrong)
-                Text(content.text)
+                Text(verbatim: quote.text)
                     .font(Tokens.Typography.caption)
             }
             .lineLimit(1)
@@ -56,6 +46,11 @@ public struct Quote: View {
         .background(fill, in: .rect(cornerRadius: Tokens.Radius.quote))
         .clipShape(.rect(cornerRadius: Tokens.Radius.quote))
         .accessibilityElement(children: .combine)
+    }
+
+    /// Who sent the quoted message: You, for the person's own.
+    private var sender: Text {
+        quote.fromMe ? Text("You") : Text(verbatim: quote.senderName)
     }
 
     private var fill: Color {

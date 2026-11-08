@@ -51,6 +51,17 @@ struct StandaloneHit: DynamicProperty {
         for: Tokens.Size.hit, compatibleWith: UITraitCollection(preferredContentSizeCategory: .extraExtraExtraLarge))
 }
 
+/// The message field's shape (R-11): a capsule's corner at one line, half the standalone hit, kept as the field grows.
+/// The composer's field and the reply strip draw it.
+@propertyWrapper
+struct FieldShape: DynamicProperty {
+    @StandaloneHit private var hit
+
+    var wrappedValue: RoundedRectangle {
+        RoundedRectangle(cornerRadius: hit / 2)
+    }
+}
+
 /// The standalone icon's glyph (R-11): an SF Symbol at the bar's and the icon button's size, which grows with the
 /// text, so one size serves every icon on its own.
 struct StandaloneGlyph: View {

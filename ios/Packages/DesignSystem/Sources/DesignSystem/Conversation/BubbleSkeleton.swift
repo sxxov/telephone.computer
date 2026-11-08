@@ -1,3 +1,4 @@
+import CoreClient
 import SwiftUI
 
 /// BubbleSkeleton stands for a message still arriving, such as an older page the source is still sending (C146): an
@@ -13,7 +14,7 @@ public struct BubbleSkeleton: View {
     }
 
     public var body: some View {
-        Bubble(text: lines > 1 ? Self.long : Self.short, time: "00:00", mine: mine)
+        Bubble(.sample(lines > 1 ? Self.long : Self.short, fromMe: mine), time: "00:00")
             .skeleton(true)
     }
 

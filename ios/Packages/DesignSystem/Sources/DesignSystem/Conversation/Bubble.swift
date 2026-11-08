@@ -2,13 +2,14 @@ import CoreClient
 import SwiftUI
 
 /// Bubble is one message in the timeline, as WhatsApp draws it (C150): an incoming one on the bubble step, lighter than
-/// the canvas (R-1), the person's own on the accent's mine role with its own ink (C135). run is its place in a run of
-/// one sender's messages, which the timeline works out (`Run(joinsAbove:joinsBelow:)`). Its corners are round, and
-/// tight (`Radius.bubbleJoined`) on the sender's side where it touches the bubble above or below; the top one of a
-/// run's first is the run's tail. Inside: the sender's name in a group, on a run's first bubble alone; the quote of a
-/// reply; the words; and at the bottom-right the time, the person's own status mark and the memory mark, on the words'
-/// last line when they fit there. Its reactions sit under it; a failed send's mark, which retries, beside it. It sets
-/// the room above itself, more before a run than inside one, so the timeline adds none, and its height comes from its
+/// the canvas (R-1), the person's own on the accent's mine role with its own ink (C135). Its row is the message as the
+/// core gives it, and time its time as the timeline formats it ("09:41"). run is its place in a run of one sender's
+/// messages, which the timeline works out (`Run(joinsAbove:joinsBelow:)`). Its corners are round, and tight
+/// (`Radius.bubbleJoined`) on the sender's side where it touches the bubble above or below; the top one of a run's
+/// first is the run's tail. Inside: the sender's name in a group, on a run's first bubble alone; the quote of a reply;
+/// the words; and at the bottom-right the time, the person's own status mark and the memory mark, on the words' last
+/// line when they fit there. Its reactions sit under it; a failed send's mark, which retries, beside it. It sets the
+/// room above itself, more before a run than inside one, so the timeline adds none, and its height comes from its
 /// content alone. No shadow (R-9).
 public struct Bubble: View {
     /// Where the bubble is in a run of one sender's messages.
@@ -30,90 +31,52 @@ public struct Bubble: View {
         var endsRun: Bool { self == .alone || self == .last }
     }
 
-    /// One emoji people reacted with (CH-6), and how many did.
-    public struct Reaction: Hashable, Sendable {
-        public var emoji: String
-        public var count: Int
-
-        public init(_ emoji: String, count: Int = 1) {
-            self.emoji = emoji
-            self.count = count
-        }
-    }
-
-    /// The message's memory mark (ME-4).
-    public enum Memory: Sendable {
-        /// The chat is in no Space: no mark, and no room for one.
-        case none
-        /// The chat is in a Space and the message's memories are still being read: room for the mark, so it changes
-        /// no line when it arrives.
-        case pending
-        /// The message has memories: the mark, which shows them.
-        case marked
-    }
-
+    private let row: TimelineRow
     private let message: MessageBody
-    private let mine: Bool
-    private let status: MessageStatus?
     private let run: Run
-    private let reactions: [Reaction]
     private let onRetry: (() -> Void)?
 
-    /// time is the message's time as the timeline formats it ("09:41"). status is the person's own message's, for its
-    /// ticks; sender is shown above the words, as in a group. onMemories shows a marked message's memories, and
-    /// onRetry sends a failed one again.
+    /// onMemories shows a marked message's memories, and onRetry sends a failed one again.
     public init(
-        text: String,
+        _ row: TimelineRow,
         time: String,
-        mine: Bool,
-        status: MessageStatus? = nil,
         run: Run = .alone,
-        sender: String? = nil,
-        quote: Quote.Content? = nil,
-        reactions: [Reaction] = [],
-        edited: Bool = false,
-        deleted: Bool = false,
-        memory: Memory = .none,
         onMemories: (() -> Void)? = nil,
         onRetry: (() -> Void)? = nil
     ) {
-        message = MessageBody(
-            text: text, time: time, mine: mine, status: status, sender: run.startsRun ? sender : nil, quote: quote,
-            edited: edited, deleted: deleted, memory: memory, onMemories: onMemories)
-        self.mine = mine
-        self.status = status
+        var shown = row
+        if !run.startsRun {
+            shown.senderName = ""
+        }
+        message = MessageBody(row: shown, time: time, onMemories: onMemories)
+        self.row = row
         self.run = run
-        self.reactions = reactions
         self.onRetry = onRetry
     }
 
     public var body: some View {
         HStack(alignment: .center, spacing: 0) {
-            if mine {
+            if row.fromMe {
                 Spacer(minLength: Tokens.Layout.bubbleFarSide)
-                if failed {
+                if row.status.failed {
                     retry
                 }
             }
-            VStack(alignment: mine ? .trailing : .leading, spacing: Tokens.Space.x0_5) {
+            VStack(alignment: row.fromMe ? .trailing : .leading, spacing: Tokens.Space.x0_5) {
                 message
                     .padding(.vertical, Tokens.Layout.bubblePadV)
                     .padding(.horizontal, Tokens.Layout.bubblePadH)
-                    .background(mine ? .accentMine : .surfaceConversationBubble, in: shape)
-                if !reactions.isEmpty {
-                    ReactionsCapsule(reactions: reactions)
+                    .background(row.fromMe ? .accentMine : .surfaceConversationBubble, in: shape)
+                if !row.reactions.isEmpty {
+                    ReactionsCapsule(reactions: row.reactions)
                         .padding(.horizontal, Tokens.Layout.bubblePadH)
                 }
             }
-            if !mine {
+            if !row.fromMe {
                 Spacer(minLength: Tokens.Layout.bubbleFarSide)
             }
         }
         .padding(.top, run.startsRun ? Tokens.Layout.bubbleBetweenRuns : Tokens.Layout.bubbleRunGap)
-    }
-
-    private var failed: Bool {
-        status == .failedRetryable || status == .failedPermanent
     }
 
     /// A failed send's mark, beside the bubble as WhatsApp sets it: a retryable one sends again on a tap.
@@ -126,9 +89,9 @@ public struct Bubble: View {
                 .foregroundStyle(.statusFailure)
         }
         .buttonStyle(.plain)
-        .disabled(status != .failedRetryable || onRetry == nil)
+        .disabled(row.status != .failedRetryable || onRetry == nil)
         .padding(.trailing, Tokens.Space.x2)
-        .accessibilityLabel(status == .failedRetryable ? "Not sent. Retry" : "Not sent")
+        .accessibilityLabel(row.status == .failedRetryable ? "Not sent. Retry" : "Not sent")
     }
 
     /// The bubble's corners: round, and tight on the sender's side at the top (the run's tail, or the bubble above)
@@ -137,7 +100,7 @@ public struct Bubble: View {
         let round = Tokens.Radius.bubble
         let tight = Tokens.Radius.bubbleJoined
         let bottom = run.endsRun ? round : tight
-        return mine
+        return row.fromMe
             ? UnevenRoundedRectangle(
                 topLeadingRadius: round, bottomLeadingRadius: round, bottomTrailingRadius: bottom,
                 topTrailingRadius: tight, style: .continuous)
@@ -147,43 +110,54 @@ public struct Bubble: View {
     }
 }
 
+extension TimelineRow {
+    /// A message row of text with nothing else, as a skeleton stands in for one and as the boards build theirs: no
+    /// quote, no reactions and no memory mark, sent at the epoch, whose time the bubble does not read. change sets
+    /// what else a board shows.
+    static func sample(
+        _ text: String, fromMe: Bool = false, status: MessageStatus = .read,
+        _ change: (inout TimelineRow) -> Void = { _ in }
+    ) -> TimelineRow {
+        var row = TimelineRow(
+            key: text, fromMe: fromMe, text: text, sentAt: Date(timeIntervalSince1970: 0), status: status,
+            quote: .empty, memory: MemoryMark.none)
+        change(&row)
+        return row
+    }
+}
+
 /// What a message shows inside its bubble, a suggestion group or the reply sheet: the sender's name, the quote, the
 /// words and, at the bottom-right, its meta. The words end with an invisible copy of the meta, so the meta takes the
 /// last line's end when it has room and a line of its own when it has not, and the words' first wrap is their final
 /// one whatever the status that follows. SwiftUI tells a layout nothing of a text's lines, so the room is in the
 /// text, where Android's layout measures the last line; VoiceOver reads the words alone, and the meta once.
 struct MessageBody: View {
-    let text: String
+    let row: TimelineRow
+    /// The message's time as the timeline formats it.
     let time: String
-    let mine: Bool
-    let status: MessageStatus?
-    let sender: String?
-    let quote: Quote.Content?
-    let edited: Bool
-    let deleted: Bool
-    let memory: Bubble.Memory
     let onMemories: (() -> Void)?
     /// Whether the message fills its container's width, as in a suggestion group and the reply sheet, so its meta
     /// takes the container's trailing edge as a bubble's does.
     var fills = false
+    @Environment(\.redactionReasons) private var redaction
 
     var body: some View {
         BubbleColumn {
-            if let sender {
-                Text(sender)
+            if !row.senderName.isEmpty {
+                Text(row.senderName)
                     .font(Tokens.Typography.captionStrong)
-                    .foregroundStyle(mine ? .textOnMineSecondary : .textSecondary)
+                    .foregroundStyle(row.fromMe ? .textOnMineSecondary : .textSecondary)
                     .lineLimit(1)
             }
-            if let quote {
-                Quote(quote, on: mine ? .mine : .bubble)
-                    .padding(.top, sender == nil ? 0 : Tokens.Layout.bubbleNameToQuote)
+            if case .message(let quote) = row.quote {
+                Quote(quote, on: row.fromMe ? .mine : .bubble)
+                    .padding(.top, row.senderName.isEmpty ? 0 : Tokens.Layout.bubbleNameToQuote)
                     .padding(.bottom, Tokens.Layout.bubbleQuoteToText)
             }
             Text("\(words)\(metaRoom)")
                 .font(Tokens.Typography.body)
-                .foregroundStyle(mine ? .textOnMine : .textPrimary)
-                .accessibilityLabel(deleted ? Text(notice) : Text(verbatim: text))
+                .foregroundStyle(row.fromMe ? .textOnMine : .textPrimary)
+                .accessibilityLabel(row.deleted ? Text(notice) : Text(verbatim: row.text))
         }
         .frame(maxWidth: fills ? .infinity : nil, alignment: .leading)
         .overlay(alignment: .bottomTrailing) { meta }
@@ -191,14 +165,14 @@ struct MessageBody: View {
     }
 
     private var notice: String {
-        mine ? "You deleted this message" : "This message was deleted"
+        row.fromMe ? "You deleted this message" : "This message was deleted"
     }
 
     private var words: Text {
-        guard deleted else { return Text(verbatim: text) }
+        guard row.deleted else { return Text(verbatim: row.text) }
         return Text("\(Image(systemName: "nosign")) \(notice)")
             .italic()
-            .foregroundStyle(mine ? .textOnMineSecondary : .textSecondary)
+            .foregroundStyle(row.fromMe ? .textOnMineSecondary : .textSecondary)
     }
 
     /// The meta's room at the words' end: two en spaces apart from them, then the runs the meta draws, the status's
@@ -213,7 +187,7 @@ struct MessageBody: View {
 
     /// The time, and Edited before it, joined by no-break spaces.
     private var label: String {
-        (edited ? "Edited \(time)" : time).replacing(" ", with: "\u{00A0}")
+        (row.edited ? "Edited \(time)" : time).replacing(" ", with: "\u{00A0}")
     }
 
     private var memoryGlyph: Text {
@@ -221,16 +195,16 @@ struct MessageBody: View {
     }
 
     private var metaText: Text {
-        memory == .none ? Text(verbatim: label) : Text("\(memoryGlyph)\(label)")
+        row.memory == MemoryMark.none ? Text(verbatim: label) : Text("\(memoryGlyph)\(label)")
     }
 
     private var statusRoom: Text {
-        mine && status != nil ? MessageStatusMark.room : Text(verbatim: "")
+        row.fromMe ? MessageStatusMark.room : Text(verbatim: "")
     }
 
     private var meta: some View {
         HStack(spacing: 0) {
-            switch memory {
+            switch row.memory {
             case .none:
                 EmptyView()
             case .pending:
@@ -245,16 +219,17 @@ struct MessageBody: View {
                 .accessibilityLabel("Memories")
             }
             Text(label)
-            if mine, let status {
-                if status == .failedRetryable || status == .failedPermanent {
+            if row.fromMe {
+                // A failed send's mark is beside the bubble, and a skeleton draws none: each keeps the mark's room.
+                if row.status.failed || redaction.contains(.placeholder) {
                     MessageStatusMark.room.hidden()
                 } else {
-                    MessageStatusMark(status, on: .mine)
+                    MessageStatusMark(row.status, on: .mine)
                 }
             }
         }
         .font(Tokens.Typography.micro)
-        .foregroundStyle(mine ? .textOnMineSecondary : .textSecondary)
+        .foregroundStyle(row.fromMe ? .textOnMineSecondary : .textSecondary)
         .fixedSize()
     }
 }
@@ -281,14 +256,15 @@ struct BubbleColumn: Layout {
     }
 }
 
-/// A message's reactions under its bubble (CH-6): up to three of the emoji used and, past one reaction, how many.
+/// A message's reactions under its bubble (CH-6): the first emoji used, as many as `Count.reactionsShown`, and past one
+/// reaction, how many.
 struct ReactionsCapsule: View {
-    let reactions: [Bubble.Reaction]
+    let reactions: [TimelineRow.Reaction]
 
     var body: some View {
-        let total = reactions.reduce(0) { $0 + $1.count }
+        let total = reactions.reduce(0) { $0 + Int($1.count) }
         HStack(spacing: Tokens.Space.x0_5) {
-            ForEach(reactions.prefix(3), id: \.emoji) { reaction in
+            ForEach(reactions.prefix(Tokens.Count.reactionsShown), id: \.emoji) { reaction in
                 Text(reaction.emoji)
             }
             if total > 1 {
@@ -310,66 +286,73 @@ struct ReactionsCapsule: View {
             Board(page: .conversation) {
                 Sample("A run from someone, then the person's own: sending, sent, delivered, read") {
                     VStack(spacing: 0) {
-                        Bubble(text: "Are we still on for lunch?", time: "09:38", mine: false, run: .first)
+                        Bubble(.sample("Are we still on for lunch?"), time: "09:38", run: .first)
                         Bubble(
-                            text: "I can book the place near the station, they open at noon", time: "09:38",
-                            mine: false, run: .last)
-                        Bubble(text: "Yes!", time: "09:40", mine: true, status: .read, run: .first)
-                        Bubble(text: "Book it", time: "09:40", mine: true, status: .delivered, run: .middle)
-                        Bubble(text: "I'll be there at 12:15", time: "09:41", mine: true, status: .sent, run: .middle)
-                        Bubble(text: "Bringing the book", time: "09:41", mine: true, status: .pending, run: .last)
+                            .sample("I can book the place near the station, they open at noon"), time: "09:38",
+                            run: .last)
+                        Bubble(.sample("Yes!", fromMe: true), time: "09:40", run: .first)
+                        Bubble(.sample("Book it", fromMe: true, status: .delivered), time: "09:40", run: .middle)
+                        Bubble(
+                            .sample("I'll be there at 12:15", fromMe: true, status: .sent), time: "09:41",
+                            run: .middle)
+                        Bubble(.sample("Bringing the book", fromMe: true, status: .pending), time: "09:41", run: .last)
                     }
                     .padding(.horizontal, Tokens.Layout.screenMarginList)
                 }
                 Sample("The time beside the last line when it fits, under it when not; as wide as the longest line") {
                     VStack(spacing: 0) {
-                        Bubble(text: "Ok", time: "10:02", mine: false)
+                        Bubble(.sample("Ok"), time: "10:02")
+                        Bubble(.sample("The table is booked for twelve, by the window, under my name"), time: "10:03")
                         Bubble(
-                            text: "The table is booked for twelve, by the window, under my name", time: "10:03",
-                            mine: false)
-                        Bubble(
-                            text: "We're on the second floor, take the lift on the left of the stairs", time: "10:04",
-                            mine: false)
-                        Bubble(text: "Short line,\nand a second", time: "10:05", mine: true, status: .read)
+                            .sample("We're on the second floor, take the lift on the left of the stairs"),
+                            time: "10:04")
+                        Bubble(.sample("Short line,\nand a second", fromMe: true), time: "10:05")
                     }
                     .padding(.horizontal, Tokens.Layout.screenMarginList)
                 }
                 Sample("One message at each status, the same width at every one") {
                     VStack(spacing: 0) {
                         ForEach([MessageStatus.pending, .sent, .delivered, .read, .failedRetryable], id: \.self) {
-                            Bubble(text: "On my way", time: "09:41", mine: true, status: $0, onRetry: {})
+                            Bubble(.sample("On my way", fromMe: true, status: $0), time: "09:41", onRetry: {})
                         }
                     }
                     .padding(.horizontal, Tokens.Layout.screenMarginList)
                 }
                 Sample("In a group: the name on a run's first only, a quote, reactions, edited") {
                     VStack(spacing: 0) {
-                        Bubble(text: "Dinner at 7", time: "18:02", mine: false, run: .first, sender: "Mum")
+                        Bubble(.sample("Dinner at 7") { $0.senderName = "Mum" }, time: "18:02", run: .first)
                         Bubble(
-                            text: "Don't be late", time: "18:02", mine: false, run: .last, sender: "Mum",
-                            reactions: [.init("👍", count: 3), .init("❤️")])
+                            .sample("Don't be late") {
+                                $0.senderName = "Mum"
+                                $0.reactions = [.init(emoji: "👍", count: 3), .init(emoji: "❤️", count: 1)]
+                            }, time: "18:02", run: .last)
                         Bubble(
-                            text: "On it", time: "18:05", mine: true, status: .read,
-                            quote: .init(sender: "Mum", text: "Dinner at 7, don't be late"), edited: true)
+                            .sample("On it", fromMe: true) {
+                                $0.quote = .message(.init(senderName: "Mum", text: "Dinner at 7, don't be late"))
+                                $0.edited = true
+                            }, time: "18:05")
                         Bubble(
-                            text: "Can someone pick up the cake? 🎂", time: "18:06", mine: false, sender: "Daniel",
-                            quote: .init(sender: "You", text: "On it"))
+                            .sample("Can someone pick up the cake? 🎂") {
+                                $0.senderName = "Daniel"
+                                $0.quote = .message(.init(fromMe: true, text: "On it"))
+                            }, time: "18:06")
                     }
                     .padding(.horizontal, Tokens.Layout.screenMarginList)
                 }
                 Sample("Memories: marked, and room kept while they are read") {
                     VStack(spacing: 0) {
-                        Bubble(
-                            text: "The meeting moved to Thursday at 3", time: "11:20", mine: false, memory: .marked)
-                        Bubble(text: "Noted", time: "11:21", mine: true, status: .read, memory: .pending)
+                        Bubble(.sample("The meeting moved to Thursday at 3") { $0.memory = .marked }, time: "11:20")
+                        Bubble(.sample("Noted", fromMe: true) { $0.memory = .pending }, time: "11:21")
                     }
                     .padding(.horizontal, Tokens.Layout.screenMarginList)
                 }
                 Sample("Deleted, and failed") {
                     VStack(spacing: 0) {
-                        Bubble(text: "", time: "12:00", mine: false, deleted: true)
-                        Bubble(text: "", time: "12:01", mine: true, status: .read, deleted: true)
-                        Bubble(text: "See you there", time: "12:02", mine: true, status: .failedRetryable, onRetry: {})
+                        Bubble(.sample("") { $0.deleted = true }, time: "12:00")
+                        Bubble(.sample("", fromMe: true) { $0.deleted = true }, time: "12:01")
+                        Bubble(
+                            .sample("See you there", fromMe: true, status: .failedRetryable), time: "12:02",
+                            onRetry: {})
                     }
                     .padding(.horizontal, Tokens.Layout.screenMarginList)
                 }

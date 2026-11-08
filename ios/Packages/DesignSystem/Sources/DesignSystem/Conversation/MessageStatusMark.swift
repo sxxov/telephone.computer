@@ -1,5 +1,6 @@
 import CoreClient
 import SwiftUI
+import UIKit
 
 /// MessageStatusMark is the mark beside the time of the person's own message, as WhatsApp draws it (CH-4): a clock
 /// while it is on its way, one tick once the network has it, two once it reached the recipient, and two at full
@@ -16,8 +17,10 @@ public struct MessageStatusMark: View {
 
     private let status: MessageStatus
     private let surface: Surface
-    @ScaledMetric(relativeTo: .caption2) private var microEm: CGFloat = 11
-    @ScaledMetric(relativeTo: .subheadline) private var supportingEm: CGFloat = 15
+    // The ems of Typography.micro's and supporting's text styles, grown with the text from their sizes at the default
+    // text size.
+    @ScaledMetric(relativeTo: .caption2) private var microEm = MessageStatusMark.em(.caption2)
+    @ScaledMetric(relativeTo: .subheadline) private var supportingEm = MessageStatusMark.em(.subheadline)
 
     public init(_ status: MessageStatus, on surface: Surface) {
         self.status = status
@@ -44,6 +47,13 @@ public struct MessageStatusMark: View {
         case .mine: Tokens.Typography.micro
         case .page: Tokens.Typography.supporting
         }
+    }
+
+    /// A text style's em at the default text size, as UIKit sets it.
+    private static func em(_ style: UIFont.TextStyle) -> CGFloat {
+        UIFont.preferredFont(
+            forTextStyle: style, compatibleWith: UITraitCollection(preferredContentSizeCategory: .large)
+        ).pointSize
     }
 
     private var emSize: CGFloat {
@@ -87,6 +97,11 @@ public struct MessageStatusMark: View {
         case .failedRetryable, .failedPermanent: "Not sent"
         }
     }
+}
+
+extension MessageStatus {
+    /// Whether sending the message failed, for good or for now: its mark is beside the bubble, with its Retry.
+    var failed: Bool { self == .failedRetryable || self == .failedPermanent }
 }
 
 /// One tick or two, as strokes an em tall and one and a half wide: the second tick's short arm is hidden behind the
