@@ -47,7 +47,7 @@ var stringTests = map[string]bool{
 const message = "branches on a network outside core/networks: decide by the chat's capabilities"
 
 func run(pass *analysis.Pass) (any, error) {
-	if !scope.Product(pass) || scope.Under(pass.Pkg.Path(), scope.Root+"/core/networks") {
+	if !scope.Product(pass) || scope.Under(pass.Pkg.Path(), scope.Networks) {
 		return nil, nil
 	}
 	for _, file := range pass.Files {

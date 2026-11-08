@@ -25,10 +25,7 @@ var Analyzer = &analysis.Analyzer{
 	Run: run,
 }
 
-const (
-	dbutil   = "go.mau.fi/util/dbutil"
-	networks = scope.Root + "/core/networks"
-)
+const dbutil = "go.mau.fi/util/dbutil"
 
 // upstreams are the module roots of mautrix and its protocol libraries.
 var upstreams = []string{"go.mau.fi", "maunium.net/go/mautrix"}
@@ -49,7 +46,7 @@ var statsHooks = map[string]string{
 
 func run(pass *analysis.Pass) (any, error) {
 	for _, file := range pass.Files {
-		if !scope.Under(pass.Pkg.Path(), networks, scope.Replay) {
+		if !scope.Under(pass.Pkg.Path(), scope.Networks, scope.Replay) {
 			checkImports(pass, file)
 		}
 		ast.Inspect(file, func(node ast.Node) bool {
