@@ -51,6 +51,36 @@ func (Attrs) Err(err error) slog.Attr {
 	return attr("err", slog.StringValue(err.Error()), unreported)
 }
 
+// maxErrClasses bounds the errors ErrClass names, since an error can wrap itself.
+const maxErrClasses = 16
+
+// ErrClass is an error's class: its type, then each error it wraps, through Unwrap() error or Unwrap() []error, depth
+// first, as reflect.TypeOf names them, up to maxErrClasses. It never calls Error or Format, nor gives an error to fmt:
+// the core's errors wrap its networks', whose text can name a person, as whatsmeow's JIDs do. Under core/ it is the
+// only attribute of an error.
+func (Attrs) ErrClass(err error) slog.Attr {
+	var classes []string
+	next := []error{err}
+	for len(next) > 0 && len(classes) < maxErrClasses {
+		e := next[len(next)-1]
+		next = next[:len(next)-1]
+		if e == nil {
+			continue
+		}
+		classes = append(classes, reflect.TypeOf(e).String())
+		switch wrapper := e.(type) {
+		case interface{ Unwrap() error }:
+			next = append(next, wrapper.Unwrap())
+		case interface{ Unwrap() []error }:
+			wrapped := wrapper.Unwrap()
+			for i := len(wrapped) - 1; i >= 0; i-- {
+				next = append(next, wrapped[i])
+			}
+		}
+	}
+	return attr("err_class", slog.AnyValue(classes), unreported)
+}
+
 // Procedure is the Connect procedure a call names, such as /api.v1.StateService/GetState: the route the generated
 // handler declares, never the request's URL or query. An error report names its transaction by it.
 func (Attrs) Procedure(spec connect.Spec) slog.Attr {

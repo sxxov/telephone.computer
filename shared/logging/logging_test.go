@@ -200,6 +200,31 @@ func TestAnErrorKeepsNoURL(t *testing.T) {
 	})
 }
 
+// selfWrapping is an error that wraps itself, as nothing stops an error doing.
+type selfWrapping struct{}
+
+func (e *selfWrapping) Error() string { return logtest.Sentinel }
+
+func (e *selfWrapping) Unwrap() error { return e }
+
+// An error's class is its type and each wrapped error's, through either Unwrap, depth first, as reflect names them:
+// never an error's text, or anything its Error or Format makes. An error that wraps itself is named at most 16 times.
+func TestAnErrorsClassIsItsWrappedTypesAlone(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		leaf := errors.New(logtest.Sentinel)
+		called := &url.Error{Op: logtest.Sentinel, URL: logtest.Sentinel, Err: leaf}
+		joined := errors.Join(fmt.Errorf("one %s: %w", logtest.Sentinel, leaf), called)
+		out := logtest.New(t)
+		logger := New(out)
+		logger.Error("joined", Attr.ErrClass(fmt.Errorf("at %s: %w", logtest.Sentinel, joined)))
+		logger.Error("itself", Attr.ErrClass(&selfWrapping{}))
+		logtest.Clean(t, out, `"msg":"joined","err_class":["*fmt.wrapError","*errors.joinError","*fmt.wrapError",`+
+			`"*errors.errorString","*url.Error","*errors.errorString"]}`,
+			`"msg":"itself","err_class":[`+strings.Repeat(`"*logging.selfWrapping",`, 15)+`"*logging.selfWrapping"]}`)
+	})
+}
+
 // forbidden are the types no Attr method may take: text, and the request parts that hold its URL, path or query.
 var forbidden = []reflect.Type{
 	reflect.TypeFor[string](), reflect.TypeFor[[]byte](), reflect.TypeFor[*http.Request](),

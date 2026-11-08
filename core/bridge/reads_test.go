@@ -124,7 +124,9 @@ func TestADeliveryThatFailsToRecordLogsNoneOfTheMessage(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.login.QueueRemoteEvent(deliveredTo(logtest.Sentinel, contact, 2))
-	logtest.Clean(t, side, `"msg":"a delivery receipt was not recorded"`)
+	// The store is closed, so the write fails with sql.ErrDBClosed, which it wraps.
+	logtest.Clean(t, side,
+		`"msg":"a delivery receipt was not recorded","err_class":["*fmt.wrapError","*errors.errorString"]}`)
 }
 
 // aliceRead is the row of Alice's read up to a message, at her nth time.

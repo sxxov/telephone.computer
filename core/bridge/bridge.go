@@ -124,7 +124,7 @@ func (c *Connector) SendMessageStatus(ctx context.Context, ms *bridgev2.MessageS
 	})
 	if err != nil {
 		// bridgev2 takes no answer: the part stays sent until the next receipt moves it on.
-		c.log.ErrorContext(ctx, "a delivery receipt was not recorded", logging.Attr.Err(err))
+		c.log.ErrorContext(ctx, "a delivery receipt was not recorded", logging.Attr.ErrClass(err))
 	}
 }
 
