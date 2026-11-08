@@ -1,6 +1,7 @@
 # 0013 · depguard holds the content path's imports
 
-**Status.** Proposed 2026-11-08. **Author.** tooling engineer. **Ticket.** V2-32 (its round-2 conformance review).
+**Status.** Accepted 2026-11-08 by the chief architect. **Author.** tooling engineer.
+**Ticket.** V2-32 (its round-2 conformance review).
 
 ## Problem
 
