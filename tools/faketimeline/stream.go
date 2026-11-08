@@ -1,12 +1,10 @@
 package main
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"io"
-	"time"
 
 	"google.golang.org/protobuf/encoding/protodelim"
 	"google.golang.org/protobuf/proto"
@@ -14,10 +12,6 @@ import (
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/store"
 )
-
-// updateWait bounds the wait for an event's update: its write, then a read of the chat and its Diff, which take
-// milliseconds.
-const updateWait = 5 * time.Second
 
 // Kind is what one frame does to the timeline. Snapshot is declared first and Delete last, and the code walks the
 // kinds from one to the other: a new kind goes between them.
@@ -71,16 +65,13 @@ var errEnough = errors.New("observed enough")
 // Generate writes a group chat into s, a core.sqlite that holds no chat, until the chat holds rows rows, and returns
 // what the chat's ObserveTimeline sent meanwhile: a snapshot of its newest rows, then an update for each event, which
 // is one Store.Write. Each event is written once the update before it has come, so each update is one event's, as
-// Observe takes the commits that land during a read together. The same seed writes the same chat and frames.
+// Observe takes the commits that land during a read together. Every event changes a row of a window that holds the
+// whole chat, so every write brings its update. The same seed writes the same chat and frames.
 func Generate(ctx context.Context, s *store.Store, seed uint64, rows int) ([]Frame, error) {
 	g := newGenerator(s, seed, rows)
 	if err := s.Write(ctx, g.seed(ctx)); err != nil {
 		return nil, err
 	}
-	ctx, cancel := context.WithCancelCause(ctx)
-	defer cancel(nil)
-	stalled := time.AfterFunc(updateWait, func() { cancel(fmt.Errorf("no update within %v", updateWait)) })
-	defer stalled.Stop()
 	var frames []Frame
 	kind := Snapshot
 	err := s.ObserveTimeline(ctx, &corev1.ObserveTimelineRequest{ChatKey: chatKey, Limit: g.limit},
@@ -90,7 +81,6 @@ func Generate(ctx context.Context, s *store.Store, seed uint64, rows int) ([]Fra
 			if kind, more = g.pick(); !more {
 				return errEnough
 			}
-			stalled.Reset(updateWait)
 			write, err := g.event(ctx, kind)
 			if err != nil {
 				return err
@@ -100,7 +90,7 @@ func Generate(ctx context.Context, s *store.Store, seed uint64, rows int) ([]Fra
 	if errors.Is(err, errEnough) {
 		return frames, nil
 	}
-	return nil, fmt.Errorf("%s: %w", kind, cmp.Or(context.Cause(ctx), err))
+	return nil, fmt.Errorf("%s: %w", kind, err)
 }
 
 // latest returns the snapshot a fresh ObserveTimeline of the chat sends first: its newest rows, up to limit, in order.
