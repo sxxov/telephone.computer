@@ -1,7 +1,8 @@
 // Package replay records WhatsApp's protocol events below the connector and
 // scrubs them into fixtures that are safe to commit (RFC §9.2). It depends on
-// whatsmeow, protobuf and waerror (whatsmeow only) alone, so it can move into
-// core/replay as it is.
+// whatsmeow, protobuf and shared/digest alone. Outside it, only tests and
+// files that only the recorder build compiles import it (the layers
+// analyzer), so no release build records.
 //
 // # What a recording is
 //
@@ -28,12 +29,14 @@
 //   - A JID's user maps however short it is; only WhatsApp's own account
 //     ("0") and status broadcast stay. A bare server ("bot", "lid") is a JID
 //     only in a field named for one; anywhere else it is text.
-//   - Every integer that reads as a real time (2009 to 2060, in seconds down
-//     to nanoseconds) moves onto Epoch whatever its field's name, except a
-//     size of a file in a field size-fields.golden lists. Any other integer
-//     whose name says neither id nor amount stays, so a phone number in a
-//     field named as a count would survive. Closing that needs a reviewed
-//     list of structure fields; it is on the backlog.
+//   - Every integer that reads as a real time (firstRealYear to
+//     lastRealYear, in seconds down to nanoseconds) moves onto Epoch whatever
+//     its field's name, except a size of a file in a field size-fields.golden
+//     lists. An integer whose name or path says id, time or amount maps,
+//     rebases or is zeroed. Any other integer stays as structure (a count, a
+//     length, a duration, an enumeration), and the review flags one of
+//     minPhoneNumber's nine digits or more in a field off the reviewed
+//     structure list (structure-fields.golden).
 //   - The key is random per recording and never written.
 //   - The same key and input give the same bytes.
 //
@@ -96,11 +99,12 @@
 //     core/networks/<network>/testdata/<case>/recording.jsonl{,.review}; the
 //     report stays outside. TestEveryCommittedRecordingIsReviewed fails for
 //     a committed recording without the Approver's dated stamp for its
-//     bytes. The stamp is a guard, not a
+//     bytes, and for any file under core/replay/testdata/<network>/ without
+//     one, a replay's golden among them. The stamp is a guard, not a
 //     proof: anyone can pass -reviewer security-engineer. What holds the
 //     line is the security engineer reviewing the diff that adds each
-//     recording and its stamp, with kept-fields.golden and
-//     size-fields.golden in that review; a scrubber change that alters
-//     either list gets a fresh security review.
+//     recording and its stamp, with kept-fields.golden, size-fields.golden
+//     and structure-fields.golden in that review; a scrubber change that
+//     alters any of the lists gets a fresh security review.
 //  7. Commit the recording with its stamp.
 package replay
