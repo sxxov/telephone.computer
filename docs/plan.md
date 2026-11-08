@@ -82,6 +82,7 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V2-52 | Give each row that shows a person its initials | core-engineer | V2-23 | G3 | todo |
 | V2-53 | Rerun a tools test when the packages it loads change | tooling-engineer | — | G4 | todo |
 | V2-54 | Refuse a connection on the content path by its type | tooling-engineer | V2-32 | G4 | todo |
+| V2-55 | Name each type role's text style once, in the tokens | contracts-engineer | V2-23 | G3 | todo |
 | V3-01 | Build the iOS app shell | ios-engineer | V2-25 | G4 | todo |
 | V3-02 | Sign in on iOS | ftue-growth-specialist | V3-01, V2-12 | G4 | todo |
 | V3-03 | Link a network on iOS | ftue-growth-specialist | V3-01, V2-05 | G4 | todo |
@@ -267,6 +268,11 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   `core/core/lifecycle_test.go` runs a real `*bridgev2.Bridge` over a test connector, with no seam of our own. core/bridge's
   tests are its second user: they promote it to a harness package, and the `add-test` recipe names it as the L1 shape
   for code that drives bridgev2 (the test architect's ruling).
+
+  From V2-23's security review: `Quote.Message` (`schema/core/v1/timeline.proto`) has no deleted state, and
+  `core/store/timeline.go` only fills an empty quote today. The commit that fills real quotes adds `bool deleted`
+  ("text is then empty") first, so a reply to a message deleted for everyone never carries its text. Check first
+  what WhatsApp on iOS shows there.
 - **Done when.** Replay cases for the seven defects on our side (§1.2) pass, and lint shows no forbidden call.
 
 ### V2-28 · Fix the history hot loop upstream
@@ -552,7 +558,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 **Role** server-engineer · **With** security-engineer (blocking), tooling-engineer (the `processes` exemption) · **RFC** [§7.4](architecture/rfc-v3.md#74-content-handling-and-isolation) [§7.10](architecture/rfc-v3.md#710-deployment-and-operations)
 - **Goal.** A crash shows in Sentry with its frames and nothing else, not only as a restart.
 - **Notes.** Merged at ce405b96: the crash monitor, `harden.Trimmed` checked by `sentry.New`, RFC §7.4's line and
-  §8.3's "Machine and build → server" row. Left: the drill from main, then the owner's look in Sentry.
+  §8.3's "Machine and build → server" row. The drill fixes merged at 2b44b039, and the drill from main passed (run
+  drill-20261108-162107: `crashed` at 16:36:11 UTC, frames only, its copies purged). Left: the owner's look in Sentry.
 - **Done when.** The drill crashes a server for real on Fly (SIGQUIT from the agent, no hook), and Sentry shows one
   `crashed` event with frames and no text.
 
@@ -578,7 +585,10 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - one L4 race test per S06 trigger (§7.6);
   - from V2-13's security review: `access_epoch` moves in the same transaction as each assignment or Select All change,
     and the search asks `authz.Check(ReadMemories)` for each member's chat before it opens their tenant file, with a
-    test that an unassigned chat's memories are never read (T11's pending note).
+    test that an unassigned chat's memories are never read (T11's pending note);
+  - from V2-23's conformance review: when suggestions land in `schema/core`, their type lands first, and the design
+    system's hand-written option types (Android's `ReplyOption` in `ReplySheet.kt`, iOS's `Option` in
+    `ReplySheet.swift`) take it instead.
 - **Done when.** Evals pass, and each race test fails if its epoch or conditional write is removed.
 
 ### V2-20 · Tell devices about changes
@@ -620,11 +630,10 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 
   Merged at dbe873b6 and 704dea83: the timeline, the jank harness on the fake stream, the benchmark build's own app
   id, the check that the measured APK's id ends in `BENCHMARK_SUFFIX` (`CompilationMode.Full()` reinstalls it), and
-  the desugar_jdk_libs licence row. Left, after V2-23 merges: the timeline converts to V2-23's components, with the
-  art director's owed items ("Not sent" without the failure status or Retry, words for status, a blank Waiting
-  preview, the composer's underline and faint fill, text Attach and Send, and a disabled Attach taking V2-23's fill).
-  In the same round: the check also requires `BENCHMARK_SUFFIX.isNotEmpty()` (security), and `BENCHMARK` becomes
-  public so `android/app/build.gradle.kts` names it (conformance).
+  the desugar_jdk_libs licence row. The conversion to V2-23's components moved into V2-23, which merges later
+  (review-conformance step 6); the art director's items owed on the first cuts go with them. Left: the check also
+  requires `BENCHMARK_SUFFIX.isNotEmpty()` (security), and `BENCHMARK` becomes public so `android/app/build.gradle.kts`
+  names it (conformance); after V2-23 merges, the jank run on the converted timeline, on a quiet host.
 - **Done when.** Jank is within the platform budget on the same stream.
 
 ### V2-23 · Build design system v1
@@ -803,6 +812,14 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   `scope.ContentPath`, refuse any value of type net.Conn, net.Listener or net.PacketConn, and any function value
   returning one, with `// want` cases for each.
 - **Done when.** Each case is reported, and `mise run check` passes on today's server/llm and server/ingest.
+
+### V2-55 · Name each type role's text style once, in the tokens
+**Role** contracts-engineer · **With** chat-ux-engineer · **RFC** [§6.5](architecture/rfc-v3.md#65-design-system) [§8.4](architecture/rfc-v3.md#84-owners)
+- **Goal.** Which text style a type role scales with is written once, by `tools/codegen/tokens`.
+- **Notes.** From V2-23's conformance review: the iOS components pass `relativeTo:` by hand (`Pill.swift`,
+  `UnreadBadge.swift`, `MessageStatusMark.swift`), restating which `UIFont.TextStyle` each role uses, which
+  `Tokens.Typography` owns. Emit each role's text style from the generator, and convert every site in the same effort.
+- **Done when.** No `relativeTo:` under `ios/` names a text style by hand, and `mise run check` passes.
 
 ## Sprint 3: the iOS slice (exit: G4), then Android
 
