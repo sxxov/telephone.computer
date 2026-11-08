@@ -20,7 +20,6 @@ import (
 	"go/types"
 
 	"golang.org/x/tools/go/analysis"
-	"golang.org/x/tools/go/types/typeutil"
 
 	"telephone.computer/tools/internal/given"
 	"telephone.computer/tools/internal/names"
@@ -29,8 +28,9 @@ import (
 
 // Analyzer reports, in product code that is no test, a package-level variable whose type, or the type of the value it
 // is given, holds a *connect.Error, and a Connect error made as the package initializes, in a package-level
-// variable's value outside a function literal; and a Connect error made of what is no constant text, a sentinel
-// declared with what is none, and a sentinel assigned again or addressed.
+// variable's value outside a function literal; a Connect error kept where it may outlive the call that made it
+// (kept.go); and a Connect error made of what is no constant text, a sentinel declared with what is none, and a
+// sentinel assigned again or addressed.
 var Analyzer = &analysis.Analyzer{
 	Name: "connecterror",
 	Doc: "reports a *connect.Error shared between calls, whose headers would reach every call refused with it: keep " +
@@ -51,29 +51,31 @@ func run(pass *analysis.Pass) (any, error) {
 	}
 	var files []*ast.File
 	for _, file := range pass.Files {
-		if scope.GeneratedFile(pass, file) || scope.TestFile(pass, file) {
-			continue
+		if !scope.GeneratedFile(pass, file) && !scope.TestFile(pass, file) {
+			files = append(files, file)
 		}
-		files = append(files, file)
+	}
+	made := makers(pass, files)
+	for _, file := range files {
 		for _, decl := range file.Decls {
 			gen, ok := decl.(*ast.GenDecl)
 			if !ok || gen.Tok != token.VAR {
 				continue
 			}
 			for _, spec := range gen.Specs {
-				check(pass, spec.(*ast.ValueSpec))
+				check(pass, made, spec.(*ast.ValueSpec))
 			}
 		}
 	}
 	checkTexts(pass, files)
-	checkKept(pass, files)
+	checkKept(pass, files, made)
 	return nil, nil
 }
 
 // check reports each of spec's package-level variables whose type holds a *connect.Error, or whose value's own type
 // does, as when a helper makes the error and the variable is typed error; and each Connect error its values make
-// outside a function literal.
-func check(pass *analysis.Pass, spec *ast.ValueSpec) {
+// outside a function literal, by a constructor or one of made.
+func check(pass *analysis.Pass, made map[*types.Func]bool, spec *ast.ValueSpec) {
 	for i, name := range spec.Names {
 		given := len(spec.Values) == len(spec.Names) && holdsError(pass.TypesInfo.TypeOf(spec.Values[i]))
 		if v, ok := pass.TypesInfo.Defs[name].(*types.Var); ok && (holdsError(v.Type()) || given) {
@@ -81,23 +83,13 @@ func check(pass *analysis.Pass, spec *ast.ValueSpec) {
 				"it with connect.NewError in the call that returns it", name.Name)
 		}
 	}
-	once := map[*ast.FuncLit]bool{} // the literals a sync function runs once, keeping what they return (onces)
 	for _, value := range spec.Values {
 		ast.Inspect(value, func(node ast.Node) bool {
 			switch node := node.(type) {
 			case *ast.FuncLit:
-				return once[node] // else made when it runs, by the call that runs it
+				return false // made when it runs, by the call that runs it; a once's literal is checkOnce's
 			case *ast.CallExpr:
-				fn := typeutil.Callee(pass.TypesInfo, node)
-				for _, arg := range node.Args {
-					if lit, ok := ast.Unparen(arg).(*ast.FuncLit); ok && onces[names.Full(fn)] {
-						once[lit] = true
-					}
-				}
-				if constructors[names.Full(fn)] {
-					pass.Reportf(node.Pos(), "connect.%s here makes one error that every call shares: keep a plain "+
-						"sentinel, and wrap it with connect.NewError in the call that returns it", fn.Name())
-				}
+				shared(pass, made, node)
 			}
 			return true
 		})

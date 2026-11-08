@@ -18,7 +18,7 @@ var asError error = connect.NewError(connect.CodeUnavailable, ErrSignIn) // want
 // newRefusal makes a new error at each call, so the one call a package-level value makes is shared.
 func newRefusal() *connect.Error { return connect.NewError(connect.CodeUnavailable, ErrSignIn) }
 
-var errRefused error = newRefusal() // want `errRefused holds a \*connect.Error`
+var errRefused error = newRefusal() // want `errRefused holds a \*connect.Error` `newRefusal here makes one error that every call shares`
 
 var (
 	wire     = []error{connect.NewWireError(connect.CodeUnavailable, ErrSignIn)} // want `connect.NewWireError here`

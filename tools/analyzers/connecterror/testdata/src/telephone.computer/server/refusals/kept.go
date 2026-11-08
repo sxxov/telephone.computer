@@ -58,3 +58,54 @@ func (s *service) Call() error {
 }
 
 var _, _, _, _ = once, onceBoth, newService, (*service).reset
+
+type store struct {
+	get      func() error
+	both     func() (int, error)
+	later    func() func() error
+	refusals map[string]error
+	list     []error
+	fixed    [1]error
+	seen     map[error]bool
+}
+
+// newStore keeps what a once's literal makes, in a constructor, and Connect errors in a map's, a slice's and an
+// array's elements, each of which every call that returns it would share.
+func newStore() *store {
+	s := &store{refusals: map[string]error{ // want `keeps a \*connect.Error in the field refusals`
+		"sign-in": refuse(),
+	}}
+	s.get = sync.OnceValue(func() error {
+		return connect.NewError(connect.CodeUnavailable, ErrSignIn) // want `connect.NewError here makes one error that every call shares`
+	})
+	s.both = sync.OnceValues(func() (int, error) {
+		return 0, refuseAs() // want `refuseAs here makes one error that every call shares`
+	})
+	s.later = sync.OnceValue(later) // a literal made at each of its calls
+	s.later = sync.OnceValue(func() func() error {
+		return func() error { return connect.NewError(connect.CodeUnavailable, ErrSignIn) }
+	})
+	s.refusals["x"] = connect.NewError(connect.CodeUnavailable, ErrSignIn) // want `keeps a \*connect.Error in an element of a map, a slice or an array`
+	s.refusals["y"] = ErrSignIn
+	s.list = []error{ErrSignIn, maybe(true)}     // want `keeps a \*connect.Error in the field list`
+	s.list = append(s.list, ErrSignIn, refuse()) // want `keeps a \*connect.Error in the field list`
+	s.list[0] = refuse()                         // want `keeps a \*connect.Error in an element`
+	s.fixed = [1]error{refuseAs()}               // want `keeps a \*connect.Error in the field fixed`
+	_ = []*service{{refusal: refuse()}}          // want `keeps a \*connect.Error in the field refusal`
+	s.seen = map[error]bool{refuse(): true}      // want `keeps a \*connect.Error in the field seen`
+	s.list = listed()                            // want `keeps a \*connect.Error in the field list`
+	s.list = append(listed(), ErrSignIn)         // want `keeps a \*connect.Error in the field list`
+	return s
+}
+
+// listed returns a slice of the errors it makes.
+func listed() []error { return []error{ErrSignIn, refuse()} }
+
+// collected makes a slice of new errors at each call, which no call shares.
+func collected() []error {
+	errs := []error{refuse()}
+	errs = append(errs, refuseAs())
+	return errs
+}
+
+var _, _ = newStore, collected
