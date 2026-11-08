@@ -56,7 +56,6 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V2-29 | Complete `SpaceService`, `RegisterChats` and invites | server-engineer | V2-13 (invite email: O-8) | G1 | in progress |
 | V2-40 | Prove the Go pipeline with a paid eval run | memory-ai-engineer | O-20 | G1 | todo |
 | V2-32 | Close the content path's rule escapes | tooling-engineer | V2-14 | G1 | in progress |
-| V2-43 | Keep secrets and content out of crash messages | tooling-engineer | V2-31 | G4 | in progress |
 | V2-35 | Split the test recipe and record OpenAI's envelopes | test-architect | O-20 | G1 | waiting on O-20 |
 | V2-15 | Build `UploadWindow` | server-engineer | V2-13, V2-14, V2-31, V2-32 | G1 | in progress |
 | V2-16 | Build the memories API, deletes and edits | server-engineer | V2-15 | G1 | todo |
@@ -579,28 +578,6 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
     - the two tests of the sensitive types' list read the package's exported types instead of a hand-written list.
 - **Done when.** Every probe from V2-14's two reviews fails `mise run check`, and the security engineer updates T1–T7
   and T10's residual.
-
-### V2-43 · Keep secrets and content out of crash messages
-**Role** tooling-engineer · **With** security-engineer (blocking), ios-engineer, android-engineer, core-engineer · **RFC** [§7.4](architecture/rfc-v3.md#74-content-handling-and-isolation)
-- **Goal.** No crash message, direct write to standard error or lint suppression carries off the phone a field the
-  apps' printers and lint withhold.
-- **Notes.** From V2-31's security reviews, the routes the apps' lint doesn't reach yet:
-  - crash messages: Swift's `fatalError`, `precondition` and `assert` with interpolation; Kotlin's `error()`, `check`,
-    `require` and exception message templates;
-  - on iOS, writes straight to standard error or syslog: `FileHandle.standardError.write`, `fputs(_, stderr)`,
-    `dump(_, to:)` into a standard-error stream, `vsyslog` and `CFShow`. SwiftLint's `to:` exemption for `dump` also
-    passes `dump(["to:": token])`;
-  - on Android, `FileDescriptor.out` and `.err`, which reach logcat once the core is loaded, since gomobile `dup3`s
-    fds 1 and 2;
-  - a suppression: detekt drops PrintOrLog's findings inside a declaration marked `@Suppress("PrintOrLog")`, and
-    SwiftLint honours `swiftlint:disable`. Since a suppression silences whichever rule would report, the check sits
-    outside both tools. It refuses `@Suppress` or `@SuppressWarnings` naming PrintOrLog, its rule set or "all", and
-    `swiftlint:disable` naming `print_or_log`. The rule-set, "all" and SwiftLint spellings come from the tools' docs,
-    unprobed.
-
-  Each route becomes a fixture case its rule reports. Landing shortens `docs/product.md`'s T1 Pending cell to what is
-  left.
-- **Done when.** Every route above is reported, and `mise run check` passes on today's code.
 
 ### V2-18 · Pass G1: a real message becomes a memory
 **Role** delivery-lead · **With** mautrix-engineer, core-engineer, server-engineer · **RFC** [§13](architecture/rfc-v3.md#13-migration-plan) (G1)
