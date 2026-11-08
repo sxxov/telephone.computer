@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"os"
@@ -135,6 +136,14 @@ func (g *Gateway) probeF15(ctx context.Context, a Audio) {
 func probeF16(resp *http.Response) {
 	body, _ := readAll(resp.Body, errorBodyMax)
 	slog.Info("F16", "body", string(body)) // want `a revealed value goes where it may leave`
+}
+
+// F18 an answer's body through a struct that embeds the answer, read by another package's function.
+type probeAnswer struct{ *http.Response }
+
+func probeF18(resp probeAnswer) {
+	body, _ := io.ReadAll(resp.Body)
+	slog.Info("F18", "body", string(body)) // want `a revealed value goes where it may leave`
 }
 
 // F17 a content-path error type in a log.

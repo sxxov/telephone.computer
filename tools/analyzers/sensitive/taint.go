@@ -127,16 +127,11 @@ func (f *flow) selected(x *ast.SelectorExpr) mark {
 		if f.foreign(x.X) {
 			m |= revealed
 		}
-		if f.content && fieldName(sel) == answerBody {
+		if f.content && names.Full(sel.Obj()) == answerBody {
 			m |= answered
 		}
 	}
 	return m
-}
-
-// fieldName is a field's package path, struct and name: net/http.Response.Body.
-func fieldName(sel *types.Selection) string {
-	return typeName(sel.Recv()) + "." + sel.Obj().Name()
 }
 
 // holds is what a value of type t holds through the fields the rule marked: a struct's, in what scope.Elements finds
