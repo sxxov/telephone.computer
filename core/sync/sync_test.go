@@ -146,6 +146,8 @@ var answerCases = map[string]struct {
 	"a refusal for quota waits its Retry-After": {answer: &answered{code: connect.CodeResourceExhausted,
 		header: http.Header{"Retry-After": {"120"}}}, next: 2 * time.Minute},
 	"a server that is down waits a backoff": {answer: &answered{code: connect.CodeUnavailable}, next: backoffMin},
+	"a server that serves no uploads waits the longest backoff": {answer: &answered{code: connect.CodeUnimplemented},
+		next: backoffMax},
 	"a revoked session leaves it due": {answer: &answered{code: connect.CodeUnauthenticated},
 		code: connect.CodeUnauthenticated},
 	"signed out, nothing is sent": {host: windowtest.Host{}, err: ErrSignedOut},
@@ -490,34 +492,45 @@ func TestAWindowCarriesNoRowOfAnotherChat(t *testing.T) {
 	})
 }
 
-// A chat the server refuses as in no active Space ends the pass, since the device's state is behind the server's: the
-// next chat's window, due still, waits for the next pass.
-func TestARefusedChatEndsThePass(t *testing.T) {
+// A refusal the next window would meet alike ends the pass: the next chat's window, due still, waits for the next
+// pass. That is a chat in no active Space, since the device's state is behind the server's; a server that serves no
+// uploads yet; and a server that cannot be reached.
+func TestARefusalTheNextWindowWouldMeetEndsThePass(t *testing.T) {
 	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		quiet := "9f2b4c1d0e8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c"
-		s := coreSQLite.Open(t)
-		if err := s.Write(t.Context(), seeded([]string{quiet, windowtest.ChatKey}, arrived("M1")...)); err != nil {
-			t.Fatal(err)
-		}
-		if err := s.Write(t.Context(), func(q *coredb.Queries) error {
-			_, err := inserted(t.Context(), q, quiet, line{id: "Q1", at: time.Now(), sender: alice, text: "hi"})
-			return err
-		}); err != nil {
-			t.Fatal(err)
-		}
-		refusal, err := httpstub.ConnectError(connect.NewError(connect.CodePermissionDenied, errors.New("no Space")))
-		if err != nil {
-			t.Fatal(err)
-		}
-		anyWindow := func(http.Header, []byte) error { return nil }
-		stub := httpstub.New(t, httpstub.Checked(http.MethodPost, windowtest.Server+apiv1connect.ChatServiceUploadWindowProcedure,
-			anyWindow, refusal))
-		next, err := syncOf(s, stub.Transport, windowtest.Host{Token: "t"}).Pass(t.Context(), assigned(quiet, windowtest.ChatKey), true)
-		if sent := len(httpstub.SentTo(stub)); err != nil || sent != 1 || !next.Equal(time.Now()) {
-			t.Errorf("Pass = %v, %v after %d uploads; want one upload, and the other window due now", next, err, sent)
-		}
-	})
+	for name, code := range map[string]connect.Code{
+		"a chat in no active Space":       connect.CodePermissionDenied,
+		"a server that serves no uploads": connect.CodeUnimplemented,
+		"a server that is down":           connect.CodeUnavailable,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				s := coreSQLite.Open(t)
+				if err := s.Write(t.Context(), seeded([]string{other, windowtest.ChatKey}, arrived("M1")...)); err != nil {
+					t.Fatal(err)
+				}
+				if err := s.Write(t.Context(), func(q *coredb.Queries) error {
+					_, err := inserted(t.Context(), q, other, line{id: "Q1", at: time.Now(), sender: alice, text: "hi"})
+					return err
+				}); err != nil {
+					t.Fatal(err)
+				}
+				refusal, err := httpstub.ConnectError(connect.NewError(code, errors.New("refused")))
+				if err != nil {
+					t.Fatal(err)
+				}
+				anyWindow := func(http.Header, []byte) error { return nil }
+				stub := httpstub.New(t, httpstub.Checked(http.MethodPost,
+					windowtest.Server+apiv1connect.ChatServiceUploadWindowProcedure, anyWindow, refusal))
+				next, err := syncOf(s, stub.Transport, windowtest.Host{Token: "t"}).Pass(t.Context(),
+					assigned(other, windowtest.ChatKey), true)
+				if sent := len(httpstub.SentTo(stub)); err != nil || sent != 1 || !next.Equal(time.Now()) {
+					t.Errorf("Pass = %v, %v after %d uploads; want one upload, and the other window due now", next, err,
+						sent)
+				}
+			})
+		})
+	}
 }
 
 // Windows upload live before history, the most recently active chat first; a chat's live windows oldest first, and

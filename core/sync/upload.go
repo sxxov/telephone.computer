@@ -91,8 +91,10 @@ var (
 //
 // The answer decides when that is: when the server asked (asked), or after a backoff that doubles with each failure
 // in a row, which a Kick cuts short. A failure to reach the server ends the pass once it is recorded, since the next
-// window would fail alike; an upload never made, because the pass ended or the device cannot authenticate, ends it
-// with the window as it was. A refusal of the chat as in no active Space holds it (refuseChat) and ends the pass.
+// window would fail alike; so does a server that serves no uploads (Unimplemented, as before the memory pipeline
+// does), which waits backoffMax, so windows do not go over and over to a server that makes no memories of them. An
+// upload never made, because the pass ended or the device cannot authenticate, ends it with the window as it was. A
+// refusal of the chat as in no active Space holds it (refuseChat) and ends the pass.
 func (s *Sync) uploadOne(ctx context.Context, u coredb.DueUploadsRow, version uint64, foreground bool) error {
 	req, err := s.store.Window(ctx, u)
 	if err != nil {
@@ -123,13 +125,19 @@ func (s *Sync) uploadOne(ctx context.Context, u coredb.DueUploadsRow, version ui
 				NextAt: time.Now().Add(wait).UnixMilli(), ID: u.ID})
 		})
 	}
+	unserved := refused != nil && refused.Code() == connect.CodeUnimplemented
+	wait := backoff.Doubling(backoffMin, backoffMax, u.Failures+1)
+	if unserved {
+		wait = backoffMax
+	}
 	if err := s.store.Write(ctx, func(q *coredb.Queries) error {
 		return q.UploadFailed(ctx, coredb.UploadFailedParams{WindowKey: req.WindowKey,
-			NextAt: time.Now().Add(backoff.Doubling(backoffMin, backoffMax, u.Failures+1)).UnixMilli(), ID: u.ID})
+			NextAt: time.Now().Add(wait).UnixMilli(), ID: u.ID})
 	}); err != nil {
 		return err
 	}
-	if refused != nil && (refused.Code() == connect.CodeUnavailable || refused.Code() == connect.CodeDeadlineExceeded) {
+	if unserved || refused != nil &&
+		(refused.Code() == connect.CodeUnavailable || refused.Code() == connect.CodeDeadlineExceeded) {
 		return errUnreachable
 	}
 	return nil
