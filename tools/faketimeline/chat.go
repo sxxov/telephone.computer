@@ -167,7 +167,7 @@ func (g *generator) event(ctx context.Context, kind Kind) (func(*coredb.Queries)
 	case Incoming:
 		var messages []coredb.InsertMessageParams
 		for range g.burst() {
-			g.clock = g.clock.Add(time.Duration(2+g.random.IntN(40)) * time.Second)
+			g.clock = g.clock.Add(g.liveStep())
 			author := g.author()
 			for author == self {
 				author = g.author()
@@ -176,7 +176,7 @@ func (g *generator) event(ctx context.Context, kind Kind) (func(*coredb.Queries)
 		}
 		return insert(ctx, messages...), nil
 	case Send:
-		g.clock = g.clock.Add(time.Duration(2+g.random.IntN(40)) * time.Second)
+		g.clock = g.clock.Add(g.liveStep())
 		message := g.message(self, corev1.MessageStatus_MESSAGE_STATUS_PENDING)
 		return func(q *coredb.Queries) error {
 			rowid, err := q.InsertMessage(ctx, message)
@@ -350,6 +350,11 @@ func (g *generator) message(sender string, status corev1.MessageStatus) coredb.I
 	g.writer = sender
 	return coredb.InsertMessageParams{ChatKey: chatKey, SortTs: g.clock.UnixMilli(), Sender: sender,
 		FromMe: sender == self, Text: g.text.message(), Status: status}
+}
+
+// liveStep is the time between two live messages: seconds, as a chat runs while it is open.
+func (g *generator) liveStep() time.Duration {
+	return time.Duration(2+g.random.IntN(40)) * time.Second
 }
 
 // historyStep is the time between two history messages: mostly seconds within a conversation, sometimes hours, and
