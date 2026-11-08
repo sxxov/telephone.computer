@@ -116,9 +116,9 @@ func (g *generator) pick() (Kind, bool) {
 	if g.olderLeft() {
 		weights[Prepend] = max(1, g.oldest/pageRows)
 	}
-	for i, status := range ticked {
-		if len(g.stage[status]) > 0 {
-			weights[Ticks] += tickWeights[i]
+	for _, step := range ticks {
+		if len(g.stage[step.from]) > 0 {
+			weights[Ticks] += step.weight
 		}
 	}
 	total := 0
@@ -140,20 +140,21 @@ func (g *generator) pick() (Kind, bool) {
 // kinds is every kind but Snapshot, in the order pick weighs them.
 var kinds = []Kind{Prepend, Incoming, Send, Ticks, Gap, Edit, Delete}
 
-// ticked lists the statuses a Ticks frame moves on, tickWeights how soon (a pending send is sent within a frame or
-// two, a read receipt takes longer), and moved what each becomes.
-var (
-	ticked = []corev1.MessageStatus{corev1.MessageStatus_MESSAGE_STATUS_PENDING,
-		corev1.MessageStatus_MESSAGE_STATUS_SENT, corev1.MessageStatus_MESSAGE_STATUS_DELIVERED,
-		corev1.MessageStatus_MESSAGE_STATUS_FAILED_RETRYABLE}
-	tickWeights = []int{60, 20, 5, 10}
-	moved       = map[corev1.MessageStatus]corev1.MessageStatus{
-		corev1.MessageStatus_MESSAGE_STATUS_PENDING:          corev1.MessageStatus_MESSAGE_STATUS_SENT,
-		corev1.MessageStatus_MESSAGE_STATUS_SENT:             corev1.MessageStatus_MESSAGE_STATUS_DELIVERED,
-		corev1.MessageStatus_MESSAGE_STATUS_DELIVERED:        corev1.MessageStatus_MESSAGE_STATUS_READ,
-		corev1.MessageStatus_MESSAGE_STATUS_FAILED_RETRYABLE: corev1.MessageStatus_MESSAGE_STATUS_PENDING,
-	}
-)
+// tickStep is one step a Ticks frame moves the user's messages by: from a status to the next, weighted by how soon it
+// comes.
+type tickStep struct {
+	from, to corev1.MessageStatus
+	weight   int
+}
+
+// ticks are the steps of a send: a pending send is sent within a frame or two, a read receipt takes longer, and a
+// failed send is retried.
+var ticks = []tickStep{
+	{corev1.MessageStatus_MESSAGE_STATUS_PENDING, corev1.MessageStatus_MESSAGE_STATUS_SENT, 60},
+	{corev1.MessageStatus_MESSAGE_STATUS_SENT, corev1.MessageStatus_MESSAGE_STATUS_DELIVERED, 20},
+	{corev1.MessageStatus_MESSAGE_STATUS_DELIVERED, corev1.MessageStatus_MESSAGE_STATUS_READ, 5},
+	{corev1.MessageStatus_MESSAGE_STATUS_FAILED_RETRYABLE, corev1.MessageStatus_MESSAGE_STATUS_PENDING, 10},
+}
 
 // event returns the write of one event of kind, and counts it done.
 func (g *generator) event(ctx context.Context, kind Kind) (func(*coredb.Queries) error, error) {
@@ -235,19 +236,19 @@ func (g *generator) burst() int {
 // tick is the write that moves every message at one stage on to the next; one pending send in ten fails instead, and
 // a later tick retries it.
 func (g *generator) tick(ctx context.Context) func(*coredb.Queries) error {
-	var at []corev1.MessageStatus
-	for _, status := range ticked {
-		if len(g.stage[status]) > 0 {
-			at = append(at, status)
+	var at []tickStep
+	for _, step := range ticks {
+		if len(g.stage[step.from]) > 0 {
+			at = append(at, step)
 		}
 	}
-	from := at[g.random.IntN(len(at))]
-	rowids := g.stage[from]
-	delete(g.stage, from)
+	step := at[g.random.IntN(len(at))]
+	rowids := g.stage[step.from]
+	delete(g.stage, step.from)
 	statuses := make([]coredb.SetMessageStatusParams, 0, len(rowids))
 	for _, rowid := range rowids {
-		to := moved[from]
-		if from == corev1.MessageStatus_MESSAGE_STATUS_PENDING && g.random.IntN(10) == 0 {
+		to := step.to
+		if step.from == corev1.MessageStatus_MESSAGE_STATUS_PENDING && g.random.IntN(10) == 0 {
 			to = corev1.MessageStatus_MESSAGE_STATUS_FAILED_RETRYABLE
 		}
 		statuses = append(statuses, coredb.SetMessageStatusParams{Status: to, Rowid: rowid})
