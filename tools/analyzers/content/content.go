@@ -8,10 +8,13 @@
 // reaches a handler only as a shared/sensitive value, through the generated handlers, and a response carries none. Nor
 // may it use a secret field, but in the packages that issue or check one (scope.SecretFields), which issue one in a
 // response. Anywhere in product code, code may not pass a content or secret field, or a message that holds one, to
-// fmt, log, log/slog, errors, zerolog or mautrix's exzerolog, Sentry or panic, nor call such a message's String(),
-// which prints every field, nor write it out whole with protojson's or prototext's Format or Marshal or with
-// encoding/json, which do too. The core may read and write its own requests' content and secrets. Generated code and
-// tests are not judged; nor is a hand-written value that wraps a message.
+// fmt, log, log/slog, errors, zerolog or mautrix's exzerolog, Sentry or panic, anywhere in an argument (in a sum, a
+// conversion, a literal or another call) or through a local variable assigned one; nor call such a message's
+// String(), which prints every field, nor write it out whole with protojson's or prototext's Format or Marshal or with
+// encoding/json, which do too. A fact (a bool or a number, such as a length or a comparison) may be passed. The core
+// may read and write its own requests' content and secrets. Generated code and tests are not judged; nor is a
+// hand-written value that wraps a message, nor a field that reaches a sink through a function's parameter or a
+// struct's field.
 //
 // The fields come from the generated descriptors this analyzer links through shared/gen/api/all and
 // core/api/gen/core/all, which codegen writes to import every package of the server API and of the core API, matched to
@@ -162,6 +165,8 @@ type checker struct {
 	carry    map[protoreflect.FullName]protoreflect.FieldDescriptor
 	strict   bool // in the server or the shared module: any use of a content field is reported, and of a secret field
 	reader   bool // in a package that issues or checks a secret field's credential (scope.SecretFields): it may use one
+	// locals are the local variables that hold a field code here may read (follow).
+	locals map[*types.Var]protoreflect.FieldDescriptor
 }
 
 // field names fd as the reports do: a content field, or a secret field.
@@ -203,11 +208,16 @@ func run(pass *analysis.Pass) (any, error) {
 		carry:    map[protoreflect.FullName]protoreflect.FieldDescriptor{},
 		strict:   scope.Under(pass.Pkg.Path(), scope.Root+"/server", scope.Root+"/shared"),
 		reader:   scope.Under(pass.Pkg.Path(), scope.SecretFields...),
+		locals:   map[*types.Var]protoreflect.FieldDescriptor{},
 	}
+	var files []*ast.File
 	for _, file := range pass.Files {
-		if scope.GeneratedFile(pass, file) || scope.TestFile(pass, file) {
-			continue
+		if !scope.GeneratedFile(pass, file) && !scope.TestFile(pass, file) {
+			files = append(files, file)
 		}
+	}
+	c.follow(files)
+	for _, file := range files {
 		ast.Inspect(file, func(node ast.Node) bool {
 			switch node := node.(type) {
 			case *ast.SelectorExpr:
@@ -313,7 +323,7 @@ func (c *checker) checkLiteral(lit *ast.CompositeLit) {
 }
 
 // checkCall reports a String() of a message that holds content or a secret, such a message passed to a writer, and a
-// content or secret field or such a message passed to a sink.
+// content or secret field or such a message passed to a sink: anywhere in an argument, or through a local variable.
 func (c *checker) checkCall(call *ast.CallExpr) {
 	if sel, ok := call.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "String" && len(call.Args) == 0 {
 		if recv := c.pass.TypesInfo.TypeOf(sel.X); recv != nil {
@@ -324,9 +334,11 @@ func (c *checker) checkCall(call *ast.CallExpr) {
 	}
 	if fn, ok := typeutil.Callee(c.pass.TypesInfo, call).(*types.Func); ok && writers[fn.FullName()] {
 		for _, arg := range call.Args {
-			if found := c.carriesType(c.pass.TypesInfo.TypeOf(arg)); found != nil {
-				c.pass.Reportf(arg.Pos(), "%s writes every field, %s among them", fn.FullName(), field(found))
-			}
+			c.held(arg, func(at ast.Expr, fd protoreflect.FieldDescriptor, whole bool) {
+				if whole {
+					c.pass.Reportf(at.Pos(), "%s writes every field, %s among them", fn.FullName(), field(fd))
+				}
+			})
 		}
 	}
 	sink := c.sink(call)
@@ -334,22 +346,16 @@ func (c *checker) checkCall(call *ast.CallExpr) {
 		return
 	}
 	for _, arg := range call.Args {
-		arg = ast.Unparen(arg)
-		if found := c.carriesType(c.pass.TypesInfo.TypeOf(arg)); found != nil {
-			c.pass.Reportf(arg.Pos(), "passes a message holding %s to %s, which prints every field", field(found), sink)
-			continue
-		}
-		if inner, ok := arg.(*ast.CallExpr); ok && len(inner.Args) == 0 {
-			arg = ast.Unparen(inner.Fun)
-		}
-		sel, ok := arg.(*ast.SelectorExpr)
-		if !ok {
-			continue
-		}
-		// Where the read itself is refused, it is reported once, as a use.
-		if fd := c.selected(sel); fd != nil && !c.refused(fd) {
-			c.pass.Reportf(sel.Sel.Pos(), "passes %s to %s", field(fd), sink)
-		}
+		c.held(arg, func(at ast.Expr, fd protoreflect.FieldDescriptor, whole bool) {
+			switch sel, read := at.(*ast.SelectorExpr); {
+			case whole:
+				c.pass.Reportf(at.Pos(), "passes a message holding %s to %s, which prints every field", field(fd), sink)
+			case read && !c.refused(fd): // where the read itself is refused, it is reported once, as a use
+				c.pass.Reportf(sel.Sel.Pos(), "passes %s to %s", field(fd), sink)
+			case !read:
+				c.pass.Reportf(at.Pos(), "passes %s to %s, through %s", field(fd), sink, at.(*ast.Ident).Name)
+			}
+		})
 	}
 }
 

@@ -72,6 +72,7 @@ func Printing(r *fixturev1.EchoRequest, c *fixturev1.Captions, s fixturev1.Said,
 	_ = r.String()                                    // want `String\(\) prints every field, content field fixture.v1.EchoRequest.text among them`
 	fmt.Println([]*fixturev1.EchoRequest{r})          // want `passes a message holding content field fixture.v1.EchoRequest.text to fmt.Println`
 	fmt.Println(map[string]*fixturev1.Captions{})     // want `passes a message holding content field fixture.v1.EchoRequest.Part.caption to fmt.Println`
+	fmt.Println("all", []any{r, c})                   // want `holding content field fixture.v1.EchoRequest.text to fmt.Println` `holding content field fixture.v1.EchoRequest.Part.caption to fmt.Println`
 	sentry.ConfigureScope(func(scope *sentry.Scope) {
 		scope.SetExtra("said", s) // want `passes a message holding content field fixture.v1.Said.text to \(\*github.com/getsentry/sentry-go.Scope\).SetExtra`
 	})

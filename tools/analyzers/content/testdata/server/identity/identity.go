@@ -21,6 +21,10 @@ func Issue(token string, given *fixturev1.Credential, r *fixturev1.EchoRequest) 
 	slog.Info("issued", "credential", issued)       // want `passes a message holding secret field fixture.v1.Credential.token to log/slog.Info`
 	_ = issued.String()                             // want `String\(\) prints every field, secret field fixture.v1.Credential.token among them`
 	_ = r.GetText()                                 // want `uses content field fixture.v1.EchoRequest.text`
+	held := given.GetToken()
+	slog.Info("given", "token", "t:"+issued.GetToken()) // want `passes secret field fixture.v1.Credential.token to log/slog.Info`
+	slog.Info("given", "token", held)                   // want `passes secret field fixture.v1.Credential.token to log/slog.Info, through held`
+	slog.Info("given", "length", len(held))
 	if r.GetLimit() > 0 {
 		return nil, fmt.Errorf("refused %s", given.Token) // want `passes secret field fixture.v1.Credential.token to fmt.Errorf`
 	}
