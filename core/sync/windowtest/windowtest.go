@@ -129,8 +129,9 @@ func ETag(state *apiv1.GetStateResponse) (string, error) {
 }
 
 // State is the server answering a read of its state, with HTTP GET, whose If-None-Match names etag ("" for none):
-// with state, under its ETag, or, when state is nil, with Not Modified.
-func State(etag string, state *apiv1.GetStateResponse) (httpstub.Exchange, error) {
+// with state, under its ETag, or, when state is nil, with Not Modified. Either answer holds for maxAge, in whole
+// seconds, as its Cache-Control says.
+func State(etag string, state *apiv1.GetStateResponse, maxAge time.Duration) (httpstub.Exchange, error) {
 	url, err := httpstub.GetURL(Server, apiv1connect.StateServiceGetStateProcedure, &apiv1.GetStateRequest{})
 	if err != nil {
 		return httpstub.Exchange{}, err
@@ -141,7 +142,8 @@ func State(etag string, state *apiv1.GetStateResponse) (httpstub.Exchange, error
 		}
 		return nil
 	}
-	res := httpstub.Response{Status: http.StatusNotModified, Header: http.Header{"Etag": {etag}}}
+	held := "private, max-age=" + strconv.FormatInt(int64(maxAge/time.Second), 10)
+	res := httpstub.Response{Status: http.StatusNotModified, Header: http.Header{"Etag": {etag}, "Cache-Control": {held}}}
 	if state != nil {
 		body, err1 := proto.Marshal(state)
 		tag, err2 := ETag(state)
@@ -149,7 +151,7 @@ func State(etag string, state *apiv1.GetStateResponse) (httpstub.Exchange, error
 			return httpstub.Exchange{}, err
 		}
 		res = httpstub.Response{Status: http.StatusOK, Header: http.Header{"Content-Type": {"application/proto"},
-			"Etag": {tag}}, Body: body}
+			"Etag": {tag}, "Cache-Control": {held}}, Body: body}
 	}
 	return httpstub.Checked(http.MethodGet, url, named, res), nil
 }

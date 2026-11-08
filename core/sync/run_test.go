@@ -149,9 +149,10 @@ func TestAKickRetriesWhatAFailureHeldBack(t *testing.T) {
 	})
 }
 
-// A chat the server refuses as in no active Space has Run read the server's state again before its next upload: a
-// newer state that assigns neither chat then forgets the other's window, so the server is sent one refused upload
-// alone, however long the app stays in front.
+// A chat the server refuses as in no active Space (PermissionDenied, whatever its message) has Run read the server's
+// state again before its next upload, though the answer it holds is within its max-age: a newer state that assigns
+// neither chat then forgets the other's window, so the server is sent one refused upload alone, however long the app
+// stays in front.
 func TestARefusalReadsTheStateAgainBeforeTheNextUpload(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -170,9 +171,9 @@ func TestARefusalReadsTheStateAgainBeforeTheNextUpload(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		first, err1 := windowtest.State("", paid)
+		first, err1 := windowtest.State("", paid, time.Minute)
 		refusal, err2 := httpstub.ConnectError(connect.NewError(connect.CodePermissionDenied, errors.New("no Space")))
-		lapsed, err3 := windowtest.State(tag, windowtest.Paid(8))
+		lapsed, err3 := windowtest.State(tag, windowtest.Paid(8), time.Minute)
 		stateURL, err4 := httpstub.GetURL(windowtest.Server, apiv1connect.StateServiceGetStateProcedure, &apiv1.GetStateRequest{})
 		if err := errors.Join(err1, err2, err3, err4); err != nil {
 			t.Fatal(err)
@@ -193,6 +194,87 @@ func TestARefusalReadsTheStateAgainBeforeTheNextUpload(t *testing.T) {
 			t.Errorf("the server was sent %q; want %q", got, want)
 		}
 	})
+}
+
+// Run reads the server's state again before a pass once the answer it holds is older than its max-age, counted from
+// its receipt, a 200's and a 304's alike; a max-age of 0 has it read before each pass, those a commit starts included.
+// The window uploads again whenever the server asks, and each case says when the state was read and when the window
+// was uploaded.
+func TestRunReadsTheStateAgainOnceItsMaxAgePasses(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		maxAges []time.Duration               // of each read's answer: the first a 200, each after it a 304
+		answers []*apiv1.UploadWindowResponse // to each upload, in turn
+		reads   []time.Duration
+		uploads []time.Duration
+	}{
+		"each answer holds for its max-age from its receipt": {
+			maxAges: []time.Duration{time.Minute, time.Minute},
+			answers: []*apiv1.UploadWindowResponse{windowtest.PendingAfter(30 * time.Second),
+				windowtest.PendingAfter(time.Minute), windowtest.PendingAfter(30 * time.Second), windowtest.Receipt},
+			reads:   []time.Duration{0, 90 * time.Second},
+			uploads: []time.Duration{0, 30 * time.Second, 90 * time.Second, 2 * time.Minute},
+		},
+		// The first pass's writes start another commitPass later, and so does the receipt's.
+		"a max-age of 0 reads before each pass": {
+			maxAges: []time.Duration{0, 0, 0, 0},
+			answers: []*apiv1.UploadWindowResponse{windowtest.PendingAfter(30 * time.Second), windowtest.Receipt},
+			reads:   []time.Duration{0, commitPass, 30 * time.Second, 30*time.Second + commitPass},
+			uploads: []time.Duration{0, 30 * time.Second},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				s := coreSQLite.Open(t)
+				if err := s.Write(t.Context(), seeded([]string{windowtest.ChatKey}, arrived("M1")...)); err != nil {
+					t.Fatal(err)
+				}
+				paid := windowtest.Paid(7, windowtest.ChatKey)
+				tag, err := windowtest.ETag(paid)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var exchanges []httpstub.Exchange
+				for i, maxAge := range tc.maxAges {
+					e, err := windowtest.State("", paid, maxAge)
+					if i > 0 {
+						e, err = windowtest.State(tag, nil, maxAge)
+					}
+					if err != nil {
+						t.Fatal(err)
+					}
+					exchanges = append(exchanges, e)
+				}
+				for _, res := range tc.answers {
+					e, err := windowtest.Answer(uploaded("M1"), res)
+					if err != nil {
+						t.Fatal(err)
+					}
+					exchanges = append(exchanges, e)
+				}
+				start := time.Now()
+				stub := httpstub.New(t, exchanges...)
+				windows := syncOf(s, stub.Transport, windowtest.Host{Token: "t"})
+				stop := runWith(t, windows, windows.Refresh)
+				time.Sleep(time.Hour)
+				synctest.Wait()
+				stop()
+				var reads, uploads []time.Duration
+				for _, sent := range httpstub.SentTo(stub) {
+					if sent.URL == windowtest.Server+apiv1connect.ChatServiceUploadWindowProcedure {
+						uploads = append(uploads, sent.At.Sub(start))
+					} else {
+						reads = append(reads, sent.At.Sub(start))
+					}
+				}
+				if !slices.Equal(reads, tc.reads) || !slices.Equal(uploads, tc.uploads) {
+					t.Errorf("the state was read at %v and the window uploaded at %v; want %v and %v", reads, uploads,
+						tc.reads, tc.uploads)
+				}
+			})
+		})
+	}
 }
 
 // A Kick, as when the network is back, passes at once, within the pace a commit keeps.

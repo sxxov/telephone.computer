@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"time"
 
 	"google.golang.org/protobuf/proto"
 
@@ -13,19 +14,23 @@ import (
 
 // Assigned is which chats the memory windows plan and upload, as one state of the server's (GetState, RFC §7.8)
 // assigns them: those it funds, every chat under Select All. It carries that state's ETag, which a refused chat is
-// held under (refuseChat). Only an answer of the server's builds one (assignedBy, through Refresh), so no list of a
-// caller's own reaches the planner; the zero Assigned assigns nothing.
+// held under (refuseChat), and when the answer that named it stops holding, after which Run reads the state again.
+// Only an answer of the server's builds one (assignedBy, through Refresh), so no list of a caller's own reaches the
+// planner; the zero Assigned assigns nothing, and holds for no time.
 type Assigned struct {
 	etag string
-	all  bool
-	keys []string // by chat key, each once
+	// until is the answer's receipt plus its max-age, on the monotonic clock: no change of the device's clock moves it,
+	// and it is never stored, so a core that starts again reads the state before its first pass.
+	until time.Time
+	all   bool
+	keys  []string // by chat key, each once
 }
 
 // assignedBy is the chats state, under etag, funds (GetStateResponse.funded), as the server decides each upload at the
-// time it answered: the device keeps no rule of its own of what is paid for.
-func assignedBy(state *apiv1.GetStateResponse, etag string) Assigned {
+// time it answered, holding until until: the device keeps no rule of its own of what is paid for.
+func assignedBy(state *apiv1.GetStateResponse, etag string, until time.Time) Assigned {
 	funded := state.GetFunded()
-	return Assigned{etag: etag, all: funded.GetSelectAll(), keys: funded.GetKeys()}
+	return Assigned{etag: etag, until: until, all: funded.GetSelectAll(), keys: funded.GetKeys()}
 }
 
 // keys is the chats a assigns, as the planner's queries read them: a JSON array of chat keys, every chat's under
@@ -49,27 +54,29 @@ func (s *Sync) keys(ctx context.Context, a Assigned) (string, error) {
 // each chat it does not assign, so a chat unassigned, or whose Space is no longer paid for, uploads nothing more. A
 // state of another user's than the held one's forgets every window and plan: they are the last user's, and none goes
 // to the next user's account. Not Modified is always the held user's: the ETag digests the whole answer, the user id
-// among it, so no other user's answer matches it. A read that fails returns the chats the state the device holds
-// assigns, with the error; signed out, the device forgets that state with every window and plan (signedOut).
+// among it, so no other user's answer matches it. Either answer holds for the max-age it names, from now, its receipt.
+// A read that fails returns the chats the state the device holds assigns, holding for no time, with the error; signed
+// out, the device forgets that state with every window and plan (signedOut).
 func (s *Sync) Refresh(ctx context.Context) (Assigned, error) {
 	held, etag, err := s.held(ctx)
 	if err != nil {
 		return Assigned{}, err
 	}
-	state, tag, err := s.client.GetState(ctx, etag)
+	state, tag, holds, err := s.client.GetState(ctx, etag)
+	until := time.Now().Add(holds)
 	switch {
 	case errors.Is(err, ErrSignedOut):
 		return Assigned{}, errors.Join(err, s.signedOut(ctx))
 	case err != nil:
-		return assignedBy(held, etag), err
+		return assignedBy(held, etag, time.Time{}), err
 	case state == nil:
-		return assignedBy(held, etag), nil
+		return assignedBy(held, etag, until), nil
 	}
 	encoded, err := proto.Marshal(state)
 	if err != nil {
 		return Assigned{}, err
 	}
-	a := assignedBy(state, tag)
+	a := assignedBy(state, tag, until)
 	keys, err := json.Marshal(a.keys)
 	if err != nil {
 		return Assigned{}, err

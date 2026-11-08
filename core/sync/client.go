@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
+	"strings"
 	"time"
 
 	"connectrpc.com/connect"
@@ -63,8 +65,9 @@ func NewClient(transport http.RoundTripper, baseURL string, host corev1.Platform
 }
 
 // GetState reads the server's state (RFC §7.8) with HTTP GET within callOverhead, naming etag, the ETag of the state
-// the device holds ("" for none), in If-None-Match: it returns the state with its ETag, or nil when it is unchanged.
-func (c *Client) GetState(ctx context.Context, etag string) (*apiv1.GetStateResponse, string, error) {
+// the device holds ("" for none), in If-None-Match: it returns the state with its ETag, or nil when it is unchanged,
+// and how long the answer holds from its receipt, which a 200 and a 304 alike name (maxAge).
+func (c *Client) GetState(ctx context.Context, etag string) (*apiv1.GetStateResponse, string, time.Duration, error) {
 	ctx, cancel := context.WithTimeout(ctx, callOverhead)
 	defer cancel()
 	ctx, call := connect.NewClientContext(ctx)
@@ -72,13 +75,36 @@ func (c *Client) GetState(ctx context.Context, etag string) (*apiv1.GetStateResp
 		call.RequestHeader().Set("If-None-Match", etag)
 	}
 	state, err := c.state.GetState(ctx, &apiv1.GetStateRequest{})
+	var unchanged *connect.Error
 	switch {
-	case connect.IsNotModifiedError(err):
-		return nil, etag, nil
+	case connect.IsNotModifiedError(err) && errors.As(err, &unchanged):
+		// Connect hands a 304's headers to its error alone.
+		return nil, etag, maxAge(unchanged.Meta()), nil
 	case err != nil:
-		return nil, "", err
+		return nil, "", 0, err
 	}
-	return state, call.ResponseHeader().Get("Etag"), nil
+	return state, call.ResponseHeader().Get("Etag"), maxAge(call.ResponseHeader()), nil
+}
+
+// maxAge is how long an answer holds, as its Cache-Control's max-age names it (RFC 9111 §5.2.2.1): its delta-seconds,
+// digits only, up to 2^31 seconds, the most a cache need count; or 0, read again before the next use, when it names
+// none or no number.
+func maxAge(header http.Header) time.Duration {
+	for _, value := range header.Values("Cache-Control") {
+		for directive := range strings.SplitSeq(value, ",") {
+			name, seconds, _ := strings.Cut(strings.TrimSpace(directive), "=")
+			if !strings.EqualFold(name, "max-age") {
+				continue
+			}
+			// ParseUint reports a range error at the first digit too many, before it reads the rest.
+			n, err := strconv.ParseUint(seconds, 10, 64)
+			if err != nil && (!errors.Is(err, strconv.ErrRange) || strings.Trim(seconds, "0123456789") != "") {
+				return 0
+			}
+			return time.Duration(min(n, 1<<31)) * time.Second
+		}
+	}
+	return 0
 }
 
 // UploadWindow hands the server one window (RFC §7.3), within a deadline sized to the request: callOverhead, the

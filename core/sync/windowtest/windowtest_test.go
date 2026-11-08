@@ -52,7 +52,7 @@ func TestHostAnswersAsItsFieldsSay(t *testing.T) {
 }
 
 // The server's answers are what the core's client reads from them: a receipt, a delay, a refusal with its code and
-// fields, a state under its ETag, and Not Modified to a read naming that ETag.
+// fields, a state under its ETag, and Not Modified to a read naming that ETag, each with its max-age.
 func TestTheClientReadsTheServersAnswers(t *testing.T) {
 	t.Parallel()
 	req := &apiv1.UploadWindowRequest{ChatKey: windowtest.ChatKey, WindowKey: "k"}
@@ -64,8 +64,8 @@ func TestTheClientReadsTheServersAnswers(t *testing.T) {
 	answered, err1 := windowtest.Answer(req, windowtest.Receipt)
 	pending, err2 := windowtest.Answer(req, windowtest.PendingAfter(time.Minute))
 	refused, err3 := windowtest.Refuse(req, connect.CodeResourceExhausted, http.Header{"Retry-After": {"120"}})
-	state, err4 := windowtest.State("", paid)
-	unchanged, err5 := windowtest.State(tag, nil)
+	state, err4 := windowtest.State("", paid, 90*time.Second)
+	unchanged, err5 := windowtest.State(tag, nil, time.Minute)
 	if err := errors.Join(err1, err2, err3, err4, err5); err != nil {
 		t.Fatal(err)
 	}
@@ -82,12 +82,13 @@ func TestTheClientReadsTheServersAnswers(t *testing.T) {
 		e.Code() != connect.CodeResourceExhausted || e.Meta().Get("Retry-After") != "120" {
 		t.Errorf("the third upload = %v; want it refused as resource exhausted, with its Retry-After", err)
 	}
-	got, etag, err := client.GetState(t.Context(), "")
-	if err != nil || !proto.Equal(got, paid) || etag != tag {
-		t.Errorf("the first read = %v, %q, %v; want the state under ETag %s", got, etag, err, tag)
+	got, etag, holds, err := client.GetState(t.Context(), "")
+	if err != nil || !proto.Equal(got, paid) || etag != tag || holds != 90*time.Second {
+		t.Errorf("the first read = %v, %q, %v, %v; want the state under ETag %s for 90s", got, etag, holds, err, tag)
 	}
-	if got, etag, err := client.GetState(t.Context(), etag); err != nil || got != nil || etag != tag {
-		t.Errorf("the second read = %v, %q, %v; want it unchanged", got, etag, err)
+	if got, etag, holds, err := client.GetState(t.Context(), etag); err != nil || got != nil || etag != tag ||
+		holds != time.Minute {
+		t.Errorf("the second read = %v, %q, %v, %v; want it unchanged for a minute", got, etag, holds, err)
 	}
 }
 
@@ -111,14 +112,14 @@ func TestAnETagChangesWithTheAnswer(t *testing.T) {
 // A read of the state that names another ETag is no exchange's: the stub fails the test with the ETag it wants.
 func TestAStateIsAnsweredOnlyToTheETagItNames(t *testing.T) {
 	t.Parallel()
-	unchanged, err := windowtest.State(`"7"`, nil)
+	unchanged, err := windowtest.State(`"7"`, nil, time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
 	failed := &logtest.T{TB: t}
 	client := coresync.NewClient(httpstub.New(failed, unchanged).Transport, windowtest.Server,
 		windowtest.Host{Token: "t"}.Client())
-	if _, _, err := client.GetState(t.Context(), `"6"`); err == nil {
+	if _, _, _, err := client.GetState(t.Context(), `"6"`); err == nil {
 		t.Error("a read naming another ETag was answered")
 	}
 	if reported := strings.Join(failed.End(), "\n"); !strings.Contains(reported, `If-None-Match is "\"6\"", want "\"7\""`) {

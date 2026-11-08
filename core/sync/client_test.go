@@ -154,3 +154,29 @@ func TestTheClientFollowsNoRedirect(t *testing.T) {
 		}
 	}
 }
+
+// An answer holds for its Cache-Control's max-age, and for no time when it names none or no number.
+func TestAnAnswerHoldsForItsMaxAge(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		values []string // of Cache-Control
+		want   time.Duration
+	}{
+		"the server's":                     {values: []string{"private, max-age=90"}, want: 90 * time.Second},
+		"0":                                {values: []string{"private, max-age=0"}},
+		"none":                             {},
+		"no max-age":                       {values: []string{"no-store"}},
+		"no number":                        {values: []string{"max-age=soon"}},
+		"a negative":                       {values: []string{"max-age=-5"}},
+		"in capitals, among others":        {values: []string{"public, MAX-AGE=5, must-revalidate"}, want: 5 * time.Second},
+		"in a second field":                {values: []string{"private", "max-age=30"}, want: 30 * time.Second},
+		"past the most a cache need count": {values: []string{"max-age=99999999999999999999"}, want: 1 << 31 * time.Second},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if got := maxAge(http.Header{"Cache-Control": tc.values}); got != tc.want {
+				t.Errorf("maxAge(%q) = %v; want %v", tc.values, got, tc.want)
+			}
+		})
+	}
+}

@@ -20,8 +20,10 @@ import (
 // other is a second chat of the account's.
 const other = "9f2b4c1d0e8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c"
 
-// assigned is the chats of keys, as a state at version 1, under the ETag "1", assigns them.
-func assigned(keys ...string) Assigned { return assignedBy(windowtest.Paid(1, keys...), `"1"`) }
+// assigned is the chats of keys, as a state at version 1, under the ETag "1", assigns them, holding for no time.
+func assigned(keys ...string) Assigned {
+	return assignedBy(windowtest.Paid(1, keys...), `"1"`, time.Time{})
+}
 
 // The chats assigned are those the server funds now (GetStateResponse.funded): every chat under Select All, or the
 // funded keys. A Space the answer lists assigns nothing of its own, whatever its entitlement says: the server alone
@@ -41,7 +43,7 @@ func TestTheChatsAssignedAreThoseTheServerFunds(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			got := assignedBy(&apiv1.GetStateResponse{StateVersion: 7, Spaces: listed, Funded: tc.funded}, `"e"`)
+			got := assignedBy(&apiv1.GetStateResponse{StateVersion: 7, Spaces: listed, Funded: tc.funded}, `"e"`, time.Time{})
 			if !slices.Equal(got.keys, tc.keys) || got.all != tc.all || got.etag != `"e"` {
 				t.Errorf("assignedBy = %+v; want keys %q, all %t, under the ETag \"e\"", got, tc.keys, tc.all)
 			}
@@ -56,8 +58,8 @@ func TestRefreshKeepsTheStateAndNamesItsETag(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		paid := windowtest.Paid(7, windowtest.ChatKey)
 		tag, err1 := windowtest.ETag(paid)
-		first, err2 := windowtest.State("", paid)
-		unchanged, err3 := windowtest.State(tag, nil)
+		first, err2 := windowtest.State("", paid, time.Minute)
+		unchanged, err3 := windowtest.State(tag, nil, time.Minute)
 		if err := errors.Join(err1, err2, err3); err != nil {
 			t.Fatal(err)
 		}
@@ -125,8 +127,8 @@ func TestANewStateForgetsWhatItNoLongerAssigns(t *testing.T) {
 				newer := windowtest.Paid(8, windowtest.ChatKey)
 				newer.UserId = tc.user
 				tag, err1 := windowtest.ETag(paid)
-				first, err2 := windowtest.State("", paid)
-				next, err3 := windowtest.State(tag, newer)
+				first, err2 := windowtest.State("", paid, time.Minute)
+				next, err3 := windowtest.State(tag, newer, time.Minute)
 				if err := errors.Join(err1, err2, err3); err != nil {
 					t.Fatal(err)
 				}
@@ -182,10 +184,10 @@ func TestARefusedChatPlansAgainOnceAnotherAnswerFundsIt(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		first, err1 := windowtest.State("", lapsing)
+		first, err1 := windowtest.State("", lapsing, time.Minute)
 		refused, err2 := windowtest.Refuse(uploaded("M1"), connect.CodePermissionDenied, nil)
-		unchanged, err3 := windowtest.State(tag, nil)
-		again, err4 := windowtest.State(tag, renewed)
+		unchanged, err3 := windowtest.State(tag, nil, time.Minute)
+		again, err4 := windowtest.State(tag, renewed, time.Minute)
 		acknowledged, err5 := windowtest.Answer(uploaded("M1"), windowtest.Receipt)
 		if err := errors.Join(err1, err2, err3, err4, err5); err != nil {
 			t.Fatal(err)

@@ -59,7 +59,7 @@ func states(n int, sentAt time.Time, answers []*apiv1.UploadWindowResponse) ([]h
 		if i > 0 {
 			etag, state = tag, nil
 		}
-		e, err := windowtest.State(etag, state)
+		e, err := windowtest.State(etag, state, time.Minute)
 		if err != nil {
 			return nil, err
 		}
