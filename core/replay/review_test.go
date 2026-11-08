@@ -56,12 +56,22 @@ var reviewedLists = []string{"kept-fields.golden", "size-fields.golden", "struct
 // unstampedOutput is every problem with the output made from recordings under testdata: a file in a folder under it
 // (a network's, testdata/<network>/..., or a case's, testdata/<case>/...) without the Approver's stamp for its bytes,
 // and a file at the top that is not one of lists, the files there made from no recording, which would escape the
-// stamp: a golden takes any name. Output made from a recording is stamped whichever test writes it.
+// stamp: a golden takes any name. Output made from a recording is stamped whichever test writes it. A stamp is a file
+// the sweep would pass over too, so a stamp with no file beside it, or one that is not exactly a stamp, is a problem.
 func unstampedOutput(testdata string, lists []string) ([]string, error) {
 	var problems []string
 	err := filepath.WalkDir(testdata, func(path string, entry fs.DirEntry, err error) error {
-		if err != nil || entry.IsDir() || filepath.Ext(path) == layout.StampSuffix {
+		if err != nil || entry.IsDir() {
 			return err
+		}
+		if filepath.Ext(path) == layout.StampSuffix {
+			covered := strings.TrimSuffix(path, layout.StampSuffix)
+			if _, err := os.Stat(covered); err != nil {
+				problems = append(problems, path+": a stamp with no file beside it")
+			} else if _, err := readStamp(covered); err != nil {
+				problems = append(problems, err.Error())
+			}
+			return nil
 		}
 		if filepath.Dir(path) == filepath.Clean(testdata) {
 			if !slices.Contains(lists, entry.Name()) {
@@ -79,19 +89,26 @@ func unstampedOutput(testdata string, lists []string) ([]string, error) {
 
 // Output made from a recording is held to the Approver's stamp by where it sits, not by the test that writes it: an
 // unstamped or stale golden in a folder under testdata fails, as does any file at the top that is no reviewed list,
-// a golden or not.
+// a golden or not. So does a file under a stamp's name: one with no file beside it, one with a field no stamp has,
+// and one with more after its stamp.
 func TestEveryReplayGoldenCarriesTheApproversStamp(t *testing.T) {
 	t.Parallel()
 	testdata := t.TempDir()
 	stamped, unstamped := filepath.Join(testdata, "whatsapp", "a.golden"), filepath.Join(testdata, "whatsapp", "deep", "b.golden")
 	stale, stray := filepath.Join(testdata, "whatsapp", "c.golden"), filepath.Join(testdata, "d.golden")
-	strayText := filepath.Join(testdata, "e.txt")
+	strayText, list := filepath.Join(testdata, "e.txt"), filepath.Join(testdata, reviewedLists[0])
+	orphan := filepath.Join(testdata, "whatsapp", "f.golden"+layout.StampSuffix)
+	widened, trailed := list+layout.StampSuffix, filepath.Join(testdata, reviewedLists[1])+layout.StampSuffix
 	err := errors.Join(os.MkdirAll(filepath.Dir(unstamped), 0o755), os.WriteFile(stamped, []byte("a\n"), 0o600),
 		os.WriteFile(unstamped, []byte("b\n"), 0o600), os.WriteFile(stale, []byte("c\n"), 0o600),
 		os.WriteFile(stray, []byte("d\n"), 0o600), os.WriteFile(strayText, []byte("e\n"), 0o600),
-		os.WriteFile(filepath.Join(testdata, reviewedLists[0]), nil, 0o600))
+		os.WriteFile(list, nil, 0o600), os.WriteFile(filepath.Join(testdata, reviewedLists[1]), nil, 0o600))
 	err = errors.Join(err, ApproveOutput(stamped, Approver), ApproveOutput(stale, Approver),
 		os.WriteFile(stale, []byte("c, changed\n"), 0o600))
+	stamp, readErr := os.ReadFile(stamped + layout.StampSuffix)
+	err = errors.Join(err, readErr, os.WriteFile(orphan, stamp, 0o600),
+		os.WriteFile(widened, []byte(`{"digest": "a", "reviewer": "security-engineer", "reviewed": "2026-11-03", "f": "g"}`), 0o600),
+		os.WriteFile(trailed, append(slices.Clone(stamp), "h\n"...), 0o600))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,9 +117,13 @@ func TestEveryReplayGoldenCarriesTheApproversStamp(t *testing.T) {
 		t.Fatal(err)
 	}
 	joined := strings.Join(problems, "\n")
-	if len(problems) != 4 || !strings.Contains(joined, unstamped) || !strings.Contains(joined, stale) ||
-		!strings.Contains(joined, stray) || !strings.Contains(joined, strayText) {
-		t.Errorf("found %q; want the unstamped, the stale and the stray golden, and the stray text", problems)
+	for _, want := range []string{unstamped, stale, stray, strayText, orphan, widened, trailed} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("found no problem with %s", want)
+		}
+	}
+	if len(problems) != 7 {
+		t.Errorf("found %q; want one problem for each of the seven", problems)
 	}
 }
 

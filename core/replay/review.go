@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"maps"
 	"os"
@@ -293,6 +294,25 @@ func checkReport(path string) error {
 	return nil
 }
 
+// readStamp reads the stamp of the file at path, beside it: one Stamp, with no other field and nothing after it, so a
+// stamp's file holds nothing the review tool did not write.
+func readStamp(path string) (Stamp, error) {
+	raw, err := os.ReadFile(path + layout.StampSuffix)
+	if err != nil {
+		return Stamp{}, err
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	var stamp Stamp
+	if err := decoder.Decode(&stamp); err != nil {
+		return Stamp{}, fmt.Errorf("replay: %s is no stamp: %w", path+layout.StampSuffix, err)
+	}
+	if _, err := decoder.Token(); !errors.Is(err, io.EOF) {
+		return Stamp{}, fmt.Errorf("replay: %s holds more than a stamp", path+layout.StampSuffix)
+	}
+	return stamp, nil
+}
+
 // CheckReviewed reports whether the file at path, a recording or output made
 // from one (ApproveOutput), carries the Approver's dated stamp for its exact
 // bytes.
@@ -301,12 +321,10 @@ func CheckReviewed(path string) error {
 	if err != nil {
 		return err
 	}
-	raw, err := os.ReadFile(path + layout.StampSuffix)
-	if err != nil {
+	stamp, err := readStamp(path)
+	if errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("replay: %s has no review stamp: run the review tool", path)
-	}
-	var stamp Stamp
-	if err := json.Unmarshal(raw, &stamp); err != nil {
+	} else if err != nil {
 		return err
 	}
 	sum, err := ReviewedDigest(recording)
