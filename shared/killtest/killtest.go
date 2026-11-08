@@ -5,6 +5,8 @@
 // left behind: a write that must survive kill -9, and the core's reconcile at start of a send the death interrupted.
 // It starts nothing but the test binary itself, re-running only the calling test. No cleanup runs in the child either,
 // so a t.TempDir it makes stays behind: two empty levels a run, as the child writes under the parent's, through arg.
+// A test whose code under test starts the binary itself, as the server's crash monitor does, re-runs itself through
+// ChildArgs and ChildOf, as Killed does.
 package killtest
 
 import (
@@ -20,8 +22,23 @@ import (
 	"time"
 )
 
-// marker is the first of the child's arguments after the flags, followed by its test's name and the arg.
+// marker is the first of the child's arguments after the flags, followed by its test's name and what its parent hands
+// it.
 const marker = "killtest.child"
+
+// ChildArgs are the arguments that run the test named test again, alone, in its own test binary: a child, which
+// ChildOf knows for that test, handed args.
+func ChildArgs(test string, args ...string) []string {
+	return append([]string{"-test.run=" + pattern(test), "--", marker, test}, args...)
+}
+
+// ChildOf returns what the parent handed this process, if it is the child ChildArgs runs the test named test as.
+func ChildOf(test string) (args []string, ok bool) {
+	if args := flag.Args(); len(args) >= 2 && args[0] == marker && args[1] == test {
+		return args[2:], true
+	}
+	return nil, false
+}
 
 // killed holds each test that has called Killed until it ends: a second call's child would re-run the test from its
 // start and stop at the first.
@@ -40,8 +57,8 @@ func Killed(t testing.TB, arg string, child func(t testing.TB, arg string)) {
 		return
 	}
 	t.Cleanup(func() { killed.Delete(t) })
-	if args := flag.Args(); len(args) == 3 && args[0] == marker && args[1] == t.Name() {
-		child(t, args[2])
+	if args, ok := ChildOf(t.Name()); ok && len(args) == 1 {
+		child(t, args[0])
 		if t.Failed() {
 			t.FailNow()
 		}
@@ -50,14 +67,13 @@ func Killed(t testing.TB, arg string, child func(t testing.TB, arg string)) {
 		}
 		select {} // SIGKILL ends the process before this returns
 	}
-	flags := []string{"-test.run=" + pattern(t.Name())}
+	args := ChildArgs(t.Name(), arg)
 	if timed, ok := t.(interface{ Deadline() (time.Time, bool) }); ok {
 		if deadline, ok := timed.Deadline(); ok && time.Until(deadline) > 0 {
-			flags = append(flags, "-test.timeout="+time.Until(deadline).String())
+			args = append([]string{"-test.timeout=" + time.Until(deadline).String()}, args...)
 		}
 	}
-	out, err := exec.CommandContext(t.Context(), os.Args[0], append(flags, "--", marker, t.Name(), arg)...).
-		CombinedOutput()
+	out, err := exec.CommandContext(t.Context(), os.Args[0], args...).CombinedOutput()
 	var exit *exec.ExitError
 	if errors.As(err, &exit) && t.Context().Err() == nil {
 		if status, ok := exit.Sys().(syscall.WaitStatus); ok && status.Signaled() && status.Signal() == syscall.SIGKILL {
