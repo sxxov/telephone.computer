@@ -12,9 +12,10 @@ import org.jetbrains.kotlin.psi.KtCallExpression
 import org.jetbrains.kotlin.psi.KtElement
 import org.jetbrains.kotlin.psi.KtImportDirective
 
-// AdHocAnimation: motion is designsystem's, one content switch over AnimatedContent (RFC 6.4), so a feature module
-// imports nothing from Compose's animation packages and calls none of their APIs, as iOS's feature modules call no
-// withAnimation. A list's own item animation (Modifier.animateItem) and its scrolling are the list's, not ad hoc.
+// AdHocAnimation: motion is designsystem's Motion.kt's, one content switch over AnimatedContent (RFC 6.4), so a feature
+// module and the rest of designsystem import nothing from Compose's animation packages and call none of their APIs, as
+// iOS's feature modules and DesignSystem outside its Motion folder call no withAnimation. detekt.yml says where it
+// applies. A list's own item animation (Modifier.animateItem) and its scrolling are the list's, not ad hoc.
 class AdHocAnimation(
     config: Config,
 ) : Rule(config) {
@@ -22,12 +23,12 @@ class AdHocAnimation(
         Issue(
             javaClass.simpleName,
             Severity.Style,
-            "A feature module animates through designsystem's motion, never Compose's animation APIs.",
+            "Code animates through designsystem's Motion.kt, never Compose's animation APIs.",
             Debt.FIVE_MINS,
         )
 
-    // Compose's animation packages are designsystem's, transitions such as fadeIn included, as iOS's feature modules
-    // write no .animation or .transition.
+    // Compose's animation packages are Motion.kt's, transitions such as fadeIn included, as iOS's feature modules write
+    // no .animation or .transition.
     override fun visitImportDirective(importDirective: KtImportDirective) {
         val name = importDirective.importedFqName?.asString() ?: return
         if (name == ANIMATION || name.startsWith("$ANIMATION.")) {

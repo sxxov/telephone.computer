@@ -17,8 +17,9 @@ import kotlin.io.path.nameWithoutExtension
 import kotlin.io.path.relativeTo
 import kotlin.test.assertNull
 
-// The fixtures are a feature module, where every rule applies; designsystem, where no rule of a feature module's does;
-// and app, where the rules for every module, such as PrintOrLog, do. Gradle runs the tests in this module's folder.
+// The fixtures are a feature module, where every rule applies; designsystem, where of a feature module's rules only
+// AdHocAnimation does, outside its Motion.kt; and app, where the rules for every module, such as PrintOrLog, do.
+// Gradle runs the tests in this module's folder.
 private val fixtures = Path.of("src/test/fixtures").absolute()
 
 private val provider = TelephoneRuleSetProvider()

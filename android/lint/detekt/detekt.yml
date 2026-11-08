@@ -4,9 +4,11 @@
 # Our rule set (lint/detekt): what a feature module may not write (RFC 6.4, 6.5, 8.4), and what no module may (C21).
 telephone:
   active: true
+  # Motion is designsystem's Motion.kt's alone: a feature module and the rest of designsystem animate through it.
   AdHocAnimation:
     active: true
-    includes: ['**/feature/**']
+    includes: ['**/feature/**', '**/designsystem/**']
+    excludes: ['**/designsystem/Motion.kt']
   CrashMessage:
     active: true
   PlatformCheck:

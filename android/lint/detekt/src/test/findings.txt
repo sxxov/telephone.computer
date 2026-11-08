@@ -146,6 +146,8 @@ app/Streams.kt:19: PrintOrLog: FileDescriptor.err prints or logs: the app writes
 app/Streams.kt:33: PrintOrLog: typealias Descriptors = java.io.FileDescriptor prints or logs: the app writes nothing to the device log
 app/Streams.kt:5: PrintOrLog: import java.io.FileDescriptor as Descriptor prints or logs: the app writes nothing to the device log
 app/Streams.kt:6: PrintOrLog: import java.io.FileDescriptor.err prints or logs: the app writes nothing to the device log
+designsystem/Sample.kt:10: AdHocAnimation: animateFloatAsState animates ad hoc: animate through designsystem's motion
+designsystem/Sample.kt:11: AdHocAnimation: AnimatedContent animates ad hoc: animate through designsystem's motion
 feature/sample/Backticks.kt:10: AdHocAnimation: Crossfade animates ad hoc: animate through designsystem's motion
 feature/sample/Backticks.kt:13: AdHocAnimation: animateFloatAsState animates ad hoc: animate through designsystem's motion
 feature/sample/Backticks.kt:16: RawDimension: `Dp`(gap) makes a dimension from a number: take a token from designsystem
