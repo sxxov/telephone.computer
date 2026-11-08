@@ -91,6 +91,30 @@ app/Logging.kt:6: PrintOrLog: import android.util.LogPrinter prints or logs: the
 app/Logging.kt:7: PrintOrLog: import java.lang.System as Platform prints or logs: the app writes nothing to the device log
 app/Logging.kt:8: PrintOrLog: import java.lang.System.out prints or logs: the app writes nothing to the device log
 app/Logging.kt:9: PrintOrLog: import java.lang.Thread as Worker prints or logs: the app writes nothing to the device log
+app/Routes.kt:19: PrintOrLog: ParcelFileDescriptor.fromFd(2).fileDescriptor prints or logs: the app writes nothing to the device log
+app/Routes.kt:20: PrintOrLog: android.os.ParcelFileDescriptor.adoptFd(1) prints or logs: the app writes nothing to the device log
+app/Routes.kt:21: PrintOrLog: ParcelFileDescriptor::fromFd prints or logs: the app writes nothing to the device log
+app/Routes.kt:22: PrintOrLog: "/dev/stderr" prints or logs: the app writes nothing to the device log
+app/Routes.kt:23: PrintOrLog: "/dev/stdout" prints or logs: the app writes nothing to the device log
+app/Routes.kt:24: PrintOrLog: "/dev/fd/2" prints or logs: the app writes nothing to the device log
+app/Routes.kt:25: PrintOrLog: "/proc/self/fd/1" prints or logs: the app writes nothing to the device log
+app/Routes.kt:26: PrintOrLog: "/proc/${android.os.Process.myPid()}/fd/2" prints or logs: the app writes nothing to the device log
+app/Routes.kt:27: PrintOrLog: "/dev/std\u0065rr" prints or logs: the app writes nothing to the device log
+app/Routes.kt:28: PrintOrLog: """/dev/stderr""" prints or logs: the app writes nothing to the device log
+app/Routes.kt:29: PrintOrLog: "/dev//stderr" prints or logs: the app writes nothing to the device log
+app/Routes.kt:30: PrintOrLog: "/dev/fd/../stderr" prints or logs: the app writes nothing to the device log
+app/Routes.kt:31: PrintOrLog: "/proc/self/task/1/./fd/2" prints or logs: the app writes nothing to the device log
+app/Routes.kt:32: PrintOrLog: exec(arrayOf("log", token)) prints or logs: the app writes nothing to the device log
+app/Routes.kt:34: PrintOrLog: exec("log $token") prints or logs: the app writes nothing to the device log
+app/Routes.kt:35: PrintOrLog: runtime::exec prints or logs: the app writes nothing to the device log
+app/Routes.kt:36: PrintOrLog: exec("log") prints or logs: the app writes nothing to the device log
+app/Routes.kt:37: PrintOrLog: ProcessBuilder("log", token).inheritIO().start() prints or logs: the app writes nothing to the device log
+app/Routes.kt:38: PrintOrLog: java.lang.ProcessBuilder("log") prints or logs: the app writes nothing to the device log
+app/Routes.kt:39: PrintOrLog: ::ProcessBuilder prints or logs: the app writes nothing to the device log
+app/Routes.kt:4: PrintOrLog: import android.os.ParcelFileDescriptor as Parcels prints or logs: the app writes nothing to the device log
+app/Routes.kt:56: PrintOrLog: typealias Parcel = android.os.ParcelFileDescriptor prints or logs: the app writes nothing to the device log
+app/Routes.kt:5: PrintOrLog: import android.os.ParcelFileDescriptor.adoptFd prints or logs: the app writes nothing to the device log
+app/Routes.kt:8: PrintOrLog: import java.lang.ProcessBuilder as Processes prints or logs: the app writes nothing to the device log
 app/Streams.kt:15: PrintOrLog: FileDescriptor.err prints or logs: the app writes nothing to the device log
 app/Streams.kt:16: PrintOrLog: FileDescriptor.out prints or logs: the app writes nothing to the device log
 app/Streams.kt:17: PrintOrLog: java.io.FileDescriptor.err prints or logs: the app writes nothing to the device log
