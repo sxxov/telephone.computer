@@ -8,20 +8,15 @@ import (
 	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/types/typeutil"
 
+	"telephone.computer/tools/internal/given"
 	"telephone.computer/tools/internal/names"
 )
 
-// texts knows what each variable that may hold constant text is given: a function's own variables, and the
-// parameters of the package's unexported functions, whose every call the package shows.
+// texts judges constant text by a walk over what the package gives its values (tools/internal/given), whose leaves
+// are constant text when leaf says so; an open variable, which may be given anything, is none.
 type texts struct {
 	pass *analysis.Pass
-	// given holds each value such a variable is given; a nil value is one no expression shows, as a call's second
-	// result or what x += y makes.
-	given map[*types.Var][]ast.Expr
-	// open are those that may be given anything: addressed, ranged into, or parameters of a function taken as a value.
-	open map[*types.Var]bool
-	// visiting breaks a cycle of variables given each other, which adds no text.
-	visiting map[*types.Var]bool
+	walk given.Walk
 }
 
 var errorType = types.Universe.Lookup("error").Type()
@@ -30,23 +25,8 @@ var errorType = types.Universe.Lookup("error").Type()
 // whose calls no rule sees, each sentinel declared with what is none, and each sentinel assigned again or addressed,
 // through which it may be.
 func checkTexts(pass *analysis.Pass, files []*ast.File) {
-	t := &texts{pass: pass, given: map[*types.Var][]ast.Expr{}, open: map[*types.Var]bool{}, visiting: map[*types.Var]bool{}}
-	params := map[*types.Func][]*types.Var{}
-	for _, file := range files {
-		for _, decl := range file.Decls {
-			if fn, ok := decl.(*ast.FuncDecl); ok && fn.Recv == nil && !fn.Name.IsExported() {
-				if obj, ok := pass.TypesInfo.Defs[fn.Name].(*types.Func); ok {
-					for p := range obj.Signature().Params().Variables() {
-						params[obj] = append(params[obj], p)
-						t.given[p] = []ast.Expr{}
-					}
-				}
-			}
-		}
-	}
-	for _, file := range files {
-		t.record(file, params)
-	}
+	t := &texts{pass: pass}
+	t.walk = given.Walk{Index: given.New(pass, files), Leaf: t.leaf}
 	for _, file := range files {
 		for _, decl := range file.Decls {
 			if gen, ok := decl.(*ast.GenDecl); ok && gen.Tok == token.VAR {
@@ -93,96 +73,6 @@ func (t *texts) checkWrite(expr ast.Expr, what string) {
 	}
 }
 
-// record notes what file gives each tracked variable, and which may be given anything.
-func (t *texts) record(file *ast.File, params map[*types.Func][]*types.Var) {
-	called := map[*ast.Ident]bool{} // the identifiers that name a call's function, or method
-	ast.Inspect(file, func(node ast.Node) bool {
-		switch node := node.(type) {
-		case *ast.CallExpr:
-			called[names.Ident(node.Fun)] = true
-			if fn, ok := typeutil.Callee(t.pass.TypesInfo, node).(*types.Func); ok && params[fn] != nil {
-				t.call(node, params[fn])
-			}
-		case *ast.Ident:
-			if fn, ok := t.pass.TypesInfo.Uses[node].(*types.Func); ok && params[fn] != nil && !called[node] {
-				for _, p := range params[fn] {
-					t.open[p] = true
-				}
-			}
-		case *ast.AssignStmt:
-			t.assign(node.Lhs, node.Rhs, node.Tok)
-		case *ast.ValueSpec:
-			lhs := make([]ast.Expr, len(node.Names))
-			for i, name := range node.Names {
-				lhs[i] = name
-			}
-			t.assign(lhs, node.Values, token.DEFINE)
-		case *ast.RangeStmt:
-			t.opened(node.Key)
-			t.opened(node.Value)
-		case *ast.UnaryExpr:
-			if node.Op == token.AND {
-				t.opened(node.X)
-			}
-		}
-		return true
-	})
-}
-
-// call records what a call gives an unexported function's parameters, a variadic one each of the rest. A variadic
-// parameter is a slice, which is never constant text, so f(xs...) needs no more.
-func (t *texts) call(call *ast.CallExpr, params []*types.Var) {
-	if len(call.Args) == 0 { // a variadic parameter given nothing
-		return
-	}
-	if _, tuple := t.pass.TypesInfo.TypeOf(call.Args[0]).(*types.Tuple); tuple { // f(g()): no expression shows each
-		for _, p := range params {
-			t.open[p] = true
-		}
-		return
-	}
-	for i, arg := range call.Args {
-		p := params[min(i, len(params)-1)]
-		t.given[p] = append(t.given[p], arg)
-	}
-}
-
-// assign records what an assignment, or a declaration (tok DEFINE), gives a function's own variables.
-func (t *texts) assign(lhs, rhs []ast.Expr, tok token.Token) {
-	for i, target := range lhs {
-		id, ok := target.(*ast.Ident)
-		if !ok {
-			continue
-		}
-		v, ok := t.pass.TypesInfo.ObjectOf(id).(*types.Var)
-		if !ok || names.Full(v) != "" { // a package-level variable, which another package may assign
-			continue
-		}
-		if _, tracked := t.given[v]; !tracked {
-			if tok != token.DEFINE || t.pass.TypesInfo.Defs[id] != v {
-				continue // a parameter of a function that is no unexported one, or a result
-			}
-			t.given[v] = []ast.Expr{}
-		}
-		switch {
-		case len(rhs) == 0: // var err error: nil, no text
-		case len(rhs) == len(lhs) && (tok == token.DEFINE || tok == token.ASSIGN):
-			t.given[v] = append(t.given[v], rhs[i])
-		default:
-			t.given[v] = append(t.given[v], nil)
-		}
-	}
-}
-
-// opened marks the variable expr names, if any, as one that may be given anything.
-func (t *texts) opened(expr ast.Expr) {
-	if id, ok := ast.Unparen(expr).(*ast.Ident); ok {
-		if v, ok := t.pass.TypesInfo.ObjectOf(id).(*types.Var); ok {
-			t.open[v] = true
-		}
-	}
-}
-
 // sentinel is the package-level variable typed error that expr names, in any package, or nil. A struct's field, which
 // names.Full names too, is a value of its own.
 func (t *texts) sentinel(expr ast.Expr) *types.Var {
@@ -197,51 +87,20 @@ func (t *texts) sentinel(expr ast.Expr) *types.Var {
 	return v
 }
 
-// constant reports whether expr is constant text: a constant of a basic type (one of another type may have an Error or
-// a String method, which may return anything), a sentinel, errors.New of constant text, fmt.Errorf whose format and
-// operands are all constant text, or a variable given only those. A slice, such as fmt.Errorf's operands spread,
-// never is, nor is a nil expr.
-func (t *texts) constant(expr ast.Expr) bool {
-	expr = ast.Unparen(expr)
-	tv, ok := t.pass.TypesInfo.Types[expr]
-	if _, basic := types.Unalias(tv.Type).(*types.Basic); ok && tv.Value != nil && basic || t.sentinel(expr) != nil {
-		return true
-	}
-	switch expr := expr.(type) {
-	case *ast.Ident:
-		v, ok := t.pass.TypesInfo.ObjectOf(expr).(*types.Var)
-		return ok && t.variable(v)
-	case *ast.CallExpr:
-		switch names.Full(typeutil.Callee(t.pass.TypesInfo, expr)) {
-		case "errors.New", "fmt.Errorf":
-			for _, arg := range expr.Args {
-				if !t.constant(arg) {
-					return false
-				}
-			}
-			return true
-		}
-	}
-	return false
-}
+// constant reports whether expr is constant text: each leaf the walk reaches is, through the variables, the package's
+// functions and the operands of errors.Join and fmt.Errorf it follows. A number is constant text only as a constant.
+func (t *texts) constant(expr ast.Expr) bool { return t.walk.Untrusted(expr) == nil }
 
-// variable reports whether every value v is given is constant text.
-func (t *texts) variable(v *types.Var) bool {
-	values, tracked := t.given[v]
-	if !tracked || t.open[v] {
-		return false
-	}
-	if t.visiting[v] {
+// leaf reports whether expr, a value the walk does not follow, is constant text: a constant of a basic type (one of
+// another type may have an Error or a String method, which may return anything), a sentinel, or errors.New of
+// constant text. A slice, such as fmt.Errorf's operands spread, never is.
+func (t *texts) leaf(expr ast.Expr) bool {
+	tv := t.pass.TypesInfo.Types[expr]
+	if _, basic := types.Unalias(tv.Type).(*types.Basic); tv.Value != nil && basic || t.sentinel(expr) != nil {
 		return true
 	}
-	t.visiting[v] = true
-	defer delete(t.visiting, v)
-	for _, value := range values {
-		if !t.constant(value) { // a nil value, which no expression shows, never is
-			return false
-		}
-	}
-	return true
+	call, ok := expr.(*ast.CallExpr)
+	return ok && names.Full(typeutil.Callee(t.pass.TypesInfo, call)) == "errors.New" && t.constant(call.Args[0])
 }
 
 // checkSentinels reports a package-level variable typed error that is declared with what is no constant text, as one

@@ -19,9 +19,9 @@ var (
 	errNoChat  = errors.New("no such chat")
 	errTooMany = fmt.Errorf("over %d chats", Limit)
 	errWrapped = fmt.Errorf("refused: %w", errNoChat)
-	errJoined  = errors.Join(errNoChat, errTooMany) // want `errJoined is a sentinel, whose text a Connect error may carry`
-	errNamed   = fmt.Errorf("refused %s", name())   // want `errNamed is a sentinel`
-	errCopied  = errors.New(errNoChat.Error())      // want `errCopied is a sentinel`
+	errJoined  = errors.Join(errNoChat, errTooMany)
+	errNamed   = fmt.Errorf("refused %s", name()) // want `errNamed is a sentinel`
+	errCopied  = errors.New(errNoChat.Error())    // want `errCopied is a sentinel`
 	errLater   error
 )
 
@@ -29,10 +29,18 @@ var errFirst, errSecond = twoErrors() // want `errFirst is a sentinel` `errSecon
 
 func name() string { return strconv.Itoa(Limit) }
 
+// unchosen returns the request's text on one path.
+func unchosen(chat string) error {
+	if chat == "" {
+		return errNoChat
+	}
+	return errors.New(chat)
+}
+
 func twoErrors() (error, error) { return errNoChat, errTooMany }
 
-// Constant text: sentinels, here and in another package, errors.New of a constant, and fmt.Errorf of constant text
-// that wraps one with %w.
+// Constant text: sentinels, here and in another package, errors.New of a constant, fmt.Errorf of constant text
+// that wraps one with %w, errors.Join of constant text, and what a function of the package returns on every path.
 func Constant(code connect.Code) []error {
 	return []error{
 		connect.NewError(code, errNoChat),
@@ -42,7 +50,17 @@ func Constant(code connect.Code) []error {
 		connect.NewError(code, errors.New("no such chat")),
 		connect.NewError(code, fmt.Errorf("chat %d of %d: %w", Limit, Limit, errNoChat)),
 		connect.NewWireError(code, fmt.Errorf("%w: %w", errNoChat, errTooMany)),
+		connect.NewError(code, errors.Join(errNoChat, errJoined)),
+		connect.NewError(code, chosen(true)),
 	}
+}
+
+// chosen returns a sentinel on every path, so what it returns is constant text.
+func chosen(busy bool) error {
+	if busy {
+		return errTooMany
+	}
+	return errNoChat
 }
 
 // Requested builds a Connect error from what the request carried, or from what a call returned.
@@ -60,6 +78,8 @@ func Requested(chat string, n int) []error {
 		connect.NewError(connect.CodeUnavailable, fmt.Errorf("refused: %w", []any{err}...)), // want `connect.NewError's error is text`
 		connect.NewError(connect.CodeUnavailable, fmt.Errorf("%s: %w", Prefix, errNoChat)),  // want `connect.NewError's error is text`
 		connect.NewError(connect.CodeUnavailable, errJoined),
+		connect.NewError(connect.CodeUnavailable, errors.Join(errNoChat, errors.New(chat))), // want `connect.NewError.s error is text`
+		connect.NewError(connect.CodeUnavailable, unchosen(chat)),                           // want `connect.NewError.s error is text`
 	}
 }
 
