@@ -323,21 +323,24 @@ func (r *recorder) RoundTrip(req *http.Request) (*http.Response, error) {
 }
 
 // urlCredential says where u may hold a credential: in its user information, in a query parameter whose name holds
-// one of credentialParams, in any case, or in a pair with no name whose value holds one, which a server may read by
-// its place. The query is split on both & and ;, as servers may split it, where url.Values drops a pair holding a ;.
+// one of credentialParams, in any case, or in a pair with no name or no =, which a server may read by its place, once
+// its value is as long as a credential can be (shortestCredential), whatever it spells. The query is split on both &
+// and ;, as servers may split it, where url.Values drops a pair holding a ;.
 func urlCredential(u *url.URL) (string, bool) {
 	if u.User != nil {
 		return "its user information", true
 	}
 	for _, pair := range strings.FieldsFunc(u.RawQuery, func(r rune) bool { return r == '&' || r == ';' }) {
-		name, value, _ := strings.Cut(pair, "=")
-		where := "its query parameter " + unescape(name)
-		if name == "" {
-			name, where = value, "a query pair with no name"
+		name, value, named := strings.Cut(pair, "=")
+		switch {
+		case !named && len(unescape(name)) >= shortestCredential:
+			return "a query pair with no =", true
+		case named && name == "" && len(unescape(value)) >= shortestCredential:
+			return "a query pair with no name", true
 		}
 		for _, word := range credentialParams {
 			if strings.Contains(strings.ToLower(unescape(name)), word) {
-				return where, true
+				return "its query parameter " + unescape(name), true
 			}
 		}
 	}

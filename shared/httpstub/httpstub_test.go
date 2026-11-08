@@ -1,6 +1,7 @@
 package httpstub
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -309,27 +310,33 @@ func TestACassetteReplaysWhatWasRecordedWithoutItsCredentials(t *testing.T) {
 // fails the test naming the parameter, never its value.
 func TestTheRecorderRefusesAURLThatHoldsACredential(t *testing.T) {
 	t.Parallel()
-	const value = "v4lue-0f-the-credential"
+	// opaque holds no credential word, as a server's own token need not: a pair with no name, or a value with no =,
+	// is refused by its length alone.
+	const value, opaque = "v4lue-0f-the-credential", "Zq81mX0pLw7r"
 	for name, tc := range map[string]struct {
 		url     string
 		refused bool
+		secret  string // what the refusal and the cassette must not hold, value when empty
 	}{
-		"an api_key":              {api + "?api_key=" + value, true},
-		"an access_token":         {api + "?access_token=" + value, true},
-		"a client_secret":         {api + "?client_secret=" + value, true},
-		"an X-Amz-Signature":      {api + "?X-Amz-Signature=" + value, true},
-		"an auth":                 {api + "?auth=" + value, true},
-		"a pass":                  {api + "?pass=" + value, true},
-		"a password":              {api + "?Password=" + value, true},
-		"a pwd":                   {api + "?pwd=" + value, true},
-		"a credential":            {api + "?credential=" + value, true},
-		"a nameless pair":         {api + "?a=1&=" + value, true},
-		"a nameless pair, bare":   {api + "?=" + value + "&a=1", true},
-		"a nameless pair of none": {api + "?model=" + value + "&=10", false},
-		"a key after a semicolon": {api + "?a=1;api_key=" + value, true},
-		"an escaped name":         {api + "?api%5Fk%65y=" + value, true},
-		"user information":        {"https://alice:" + value + "@api.example.test/v1/items", true},
-		"no credential":           {api + "?limit=10&model=" + value, false},
+		"an api_key":              {api + "?api_key=" + value, true, ""},
+		"an access_token":         {api + "?access_token=" + value, true, ""},
+		"a client_secret":         {api + "?client_secret=" + value, true, ""},
+		"an X-Amz-Signature":      {api + "?X-Amz-Signature=" + value, true, ""},
+		"an auth":                 {api + "?auth=" + value, true, ""},
+		"a pass":                  {api + "?pass=" + value, true, ""},
+		"a password":              {api + "?Password=" + value, true, ""},
+		"a pwd":                   {api + "?pwd=" + value, true, ""},
+		"a credential":            {api + "?credential=" + value, true, ""},
+		"a nameless pair":         {api + "?a=1&=" + opaque, true, opaque},
+		"a nameless pair, bare":   {api + "?=" + opaque + "&a=1", true, opaque},
+		"a value with no =":       {api + "?" + opaque, true, opaque},
+		"a bare key":              {api + "?a=1&sk-" + opaque, true, opaque},
+		"a nameless pair of none": {api + "?model=" + value + "&=10", false, ""},
+		"a short bare word":       {api + "?model=" + value + "&debug", false, ""},
+		"a key after a semicolon": {api + "?a=1;api_key=" + value, true, ""},
+		"an escaped name":         {api + "?api%5Fk%65y=" + value, true, ""},
+		"user information":        {"https://alice:" + value + "@api.example.test/v1/items", true, ""},
+		"no credential":           {api + "?limit=10&model=" + value, false, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -350,7 +357,7 @@ func TestTheRecorderRefusesAURLThatHoldsACredential(t *testing.T) {
 				t.Fatal(err)
 			}
 			if refused && (sendErr == nil || !strings.Contains(reported, "may hold a credential") ||
-				strings.Contains(reported+string(data), value)) {
+				strings.Contains(reported+string(data), cmp.Or(tc.secret, value))) {
 				t.Errorf("sent: %v; reported %q; recorded %s; want a refusal that names no value", sendErr, reported, data)
 			}
 			if !refused && (sendErr != nil || reported != "" || !strings.Contains(string(data), value)) {
