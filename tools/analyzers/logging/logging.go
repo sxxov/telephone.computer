@@ -136,7 +136,7 @@ func reached(pkg *types.Package, path string, seen map[*types.Package]bool) *typ
 // is reports whether t is, or points to, the type pkgPath.name.
 func is(t types.Type, pkgPath, name string) bool {
 	named := names.Named(t)
-	return named != nil && named.Obj().Pkg() != nil && named.Obj().Pkg().Path() == pkgPath && named.Obj().Name() == name
+	return named != nil && names.Full(named.Obj()) == pkgPath+"."+name
 }
 
 // constant reports whether expr is a constant: a literal, a named constant, or an expression of them.
@@ -275,22 +275,8 @@ func (c *checker) field(sel *ast.SelectorExpr, pkgPath, typeName string) string 
 	if selection == nil || selection.Kind() != types.FieldVal {
 		return ""
 	}
-	v := selection.Obj().(*types.Var)
-	if v.Pkg() == nil || v.Pkg().Path() != pkgPath {
-		return ""
-	}
-	owner, ok := v.Pkg().Scope().Lookup(typeName).(*types.TypeName)
-	if !ok {
-		return ""
-	}
-	st, ok := owner.Type().Underlying().(*types.Struct)
-	if !ok {
-		return ""
-	}
-	for i := range st.NumFields() {
-		if st.Field(i) == v {
-			return v.Name()
-		}
+	if v := selection.Obj(); names.Full(v) == pkgPath+"."+typeName+"."+v.Name() {
+		return v.Name()
 	}
 	return ""
 }

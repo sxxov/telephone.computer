@@ -21,6 +21,7 @@ import (
 
 	"golang.org/x/tools/go/analysis"
 
+	"telephone.computer/tools/internal/names"
 	"telephone.computer/tools/internal/scope"
 )
 
@@ -85,7 +86,7 @@ func check(pass *analysis.Pass, file *ast.File, name string, typed bool) {
 		}
 		if typed {
 			v, ok := pass.TypesInfo.Uses[id].(*types.Var)
-			return ok && v.Pkg() != nil && v.Pkg().Path() == Connector && v.Name() == Hook && v.Parent() == v.Pkg().Scope()
+			return ok && names.Full(v) == Connector+"."+Hook
 		}
 		return id.Name == Hook
 	}
