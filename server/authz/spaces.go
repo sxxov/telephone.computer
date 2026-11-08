@@ -62,7 +62,7 @@ func Spaces(ctx context.Context, tx *sql.Tx, user string, now Moment) (View, err
 	}
 	var keys []string
 	for _, row := range funding {
-		if !ofSpace(row) {
+		if !row.OfSpace {
 			keys = append(keys, row.ChatKey)
 			continue
 		}

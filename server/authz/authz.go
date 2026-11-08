@@ -130,13 +130,10 @@ func Check(ctx context.Context, tx *sql.Tx, actor string, action Action, r Resou
 	panic("authz: no such action")
 }
 
-// ofSpace reports whether a row of Funding is a Space's own row, by its kind, rather than a chat's assigned to it.
-func ofSpace(row authzdb.FundingRow) bool { return row.Kind == "space" }
-
-// funds reports whether a row of Funding funds chat: a Space's own row funds every chat while its Select All is on,
-// and a chat's row funds the chat it names alone.
+// funds reports whether a row of Funding funds chat, by the row's kind: a Space's own row funds every chat while its
+// Select All is on, and a chat's row funds the chat it names alone.
 func funds(row authzdb.FundingRow, chat string) bool {
-	if ofSpace(row) {
+	if row.OfSpace {
 		return row.Since > 0
 	}
 	return row.ChatKey == chat
