@@ -12,10 +12,10 @@ import (
 // What the flow rule (flow.go) reads of a type or a function: which values hold text, which functions only compute,
 // and which reveal.
 
-// typeName is the package path and name of t's named type, through an alias and a pointer, or "".
+// typeName is the full name (names.Full) of the named type t stands for, through an alias and a pointer, or "".
 func typeName(t types.Type) string {
-	if n := names.Named(t); n != nil && n.Obj().Pkg() != nil {
-		return n.Obj().Pkg().Path() + "." + n.Obj().Name()
+	if n := names.Named(t); n != nil {
+		return names.Full(n.Obj())
 	}
 	return ""
 }

@@ -30,6 +30,7 @@ func F() {
 	T{}.M()
 	_ = V
 	_ = []int{1}[0]
+	type L struct{}
 }
 `
 
@@ -73,13 +74,15 @@ func TestIdent(t *testing.T) {
 	}
 }
 
-// Full names functions, methods and package-level variables, and nothing else.
+// Full names functions, methods, package-level variables and package-level types, and nothing else.
 func TestFull(t *testing.T) {
 	t.Parallel()
 	pkg, info, body := checked(t)
 	local := info.Defs[body[0].(*ast.DeclStmt).Decl.(*ast.GenDecl).Specs[0].(*ast.ValueSpec).Names[0]]
+	localType := info.Defs[body[len(body)-1].(*ast.DeclStmt).Decl.(*ast.GenDecl).Specs[0].(*ast.TypeSpec).Name]
 	method, _, _ := types.LookupFieldOrMethod(pkg.Scope().Lookup("T").Type(), false, pkg, "M")
 	var none *types.Func
+	var noType *types.TypeName
 	for _, tc := range []struct {
 		name string
 		obj  types.Object
@@ -89,8 +92,12 @@ func TestFull(t *testing.T) {
 		{"a method", method, "(telephone.computer/x.T).M"},
 		{"a package-level variable", pkg.Scope().Lookup("V"), "telephone.computer/x.V"},
 		{"a local variable", local, ""},
-		{"a type", pkg.Scope().Lookup("T"), ""},
+		{"a type", pkg.Scope().Lookup("T"), "telephone.computer/x.T"},
+		{"an alias", pkg.Scope().Lookup("A"), "telephone.computer/x.A"},
+		{"a local type", localType, ""},
+		{"a predeclared type", types.Universe.Lookup("error"), ""},
 		{"no function", none, ""},
+		{"no type", noType, ""},
 		{"nothing", nil, ""},
 	} {
 		if got := names.Full(tc.obj); got != tc.want {

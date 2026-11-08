@@ -84,8 +84,7 @@ func check(pass *analysis.Pass, spec *ast.ValueSpec) {
 // channels and maps.
 func holdsError(t types.Type) bool {
 	for _, e := range scope.Elements(t) {
-		if named, ok := e.(*types.Named); ok && named.Obj().Pkg() != nil &&
-			named.Obj().Pkg().Path() == scope.Connect && named.Obj().Name() == "Error" {
+		if named, ok := e.(*types.Named); ok && names.Full(named.Obj()) == scope.Connect+".Error" {
 			return true
 		}
 	}

@@ -120,7 +120,10 @@ const client, transport = "net/http.Client", "Transport"
 // variable declared without a value, and nil set on a client's Transport.
 func checkClient(pass *analysis.Pass, node ast.Node) {
 	info := pass.TypesInfo
-	isClient := func(t types.Type) bool { return typeName(names.Named(t)) == client }
+	isClient := func(t types.Type) bool {
+		named := names.Named(t)
+		return named != nil && names.Full(named.Obj()) == client
+	}
 	var at ast.Node
 	switch node := node.(type) {
 	case *ast.CompositeLit:
@@ -154,14 +157,6 @@ func checkClient(pass *analysis.Pass, node ast.Node) {
 		pass.Reportf(at.Pos(), "an http.Client without a Transport sends through net/http's default one, which takes "+
 			"its proxy from the environment: give it shared/direct's (only a main package may leave it to the callee)")
 	}
-}
-
-// typeName is the package path and name of named, or "".
-func typeName(named *types.Named) string {
-	if named == nil || named.Obj().Pkg() == nil {
-		return ""
-	}
-	return named.Obj().Pkg().Path() + "." + named.Obj().Name()
 }
 
 // temporary are os's functions that make a temporary file or folder in the folder their first argument names, and in

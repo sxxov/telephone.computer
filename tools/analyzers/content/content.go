@@ -237,10 +237,10 @@ func run(pass *analysis.Pass) (any, error) {
 
 // message is the descriptor of the generated message named, or nil.
 func (c *checker) message(named *types.Named) protoreflect.MessageDescriptor {
-	if named == nil || named.Obj().Pkg() == nil {
+	if named == nil {
 		return nil
 	}
-	return c.messages[named.Obj().Pkg().Path()+"."+named.Obj().Name()]
+	return c.messages[names.Full(named.Obj())]
 }
 
 // carries returns a content or secret field a message holds, itself or in a message it holds (privacy.Holds), or nil.
@@ -270,10 +270,10 @@ func (c *checker) carriesType(t types.Type) protoreflect.FieldDescriptor {
 
 // member is the content or secret field that the member called name of the generated type named is, or nil.
 func (c *checker) member(named *types.Named, name string) protoreflect.FieldDescriptor {
-	if named == nil || named.Obj().Pkg() == nil {
+	if named == nil {
 		return nil
 	}
-	return c.members[named.Obj().Pkg().Path()+"."+named.Obj().Name()+"."+name]
+	return c.members[names.Full(named.Obj())+"."+name]
 }
 
 // selected is the content or secret field a selector reads, as a field or through its getter, or nil.

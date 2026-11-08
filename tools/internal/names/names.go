@@ -23,8 +23,8 @@ func Ident(expr ast.Expr) *ast.Ident {
 	return nil
 }
 
-// Full is the full name of a function, such as os.Getenv or (*os.File).Name, or of a package-level variable, such as
-// net/http.DefaultClient, or "" for any other object and for none.
+// Full is the full name of a function, such as os.Getenv or (*os.File).Name, of a package-level variable, such as
+// net/http.DefaultClient, or of a package-level type, such as net/http.Client, or "" for any other object and for none.
 func Full(obj types.Object) string {
 	switch obj := obj.(type) {
 	case *types.Func:
@@ -32,11 +32,23 @@ func Full(obj types.Object) string {
 			return obj.FullName()
 		}
 	case *types.Var:
-		if obj != nil && obj.Pkg() != nil && obj.Parent() == obj.Pkg().Scope() {
-			return obj.Pkg().Path() + "." + obj.Name()
+		if obj != nil {
+			return packageLevel(obj)
+		}
+	case *types.TypeName:
+		if obj != nil {
+			return packageLevel(obj)
 		}
 	}
 	return ""
+}
+
+// packageLevel is obj's package path and name when a package declares it, or "".
+func packageLevel(obj types.Object) string {
+	if obj.Pkg() == nil || obj.Parent() != obj.Pkg().Scope() {
+		return ""
+	}
+	return obj.Pkg().Path() + "." + obj.Name()
 }
 
 // Named is the named type t stands for, through an alias and a pointer, or nil.
