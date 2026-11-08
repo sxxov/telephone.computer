@@ -249,14 +249,13 @@ func (e *errs) cleanCall(call *ast.CallExpr) bool {
 	return mine(fn)
 }
 
-// cleanArgs says each argument is a constant, a number, a bool or a clean error: an error made outside the content
-// path may quote any text it is given.
+// cleanArgs says each argument is a constant, a number (names.Number: a byte or a rune is text), a bool or a clean
+// error: an error made outside the content path may quote any text it is given.
 func (e *errs) cleanArgs(args []ast.Expr) bool {
 	for _, arg := range args {
 		tv := e.pass.TypesInfo.Types[arg]
-		basic, ok := tv.Type.Underlying().(*types.Basic)
-		number := ok && basic.Info()&(types.IsNumeric|types.IsBoolean) != 0
-		if tv.Value == nil && !number && (!e.holdsError(tv.Type) || !e.clean(arg)) {
+		fact := names.Boolean(tv.Type) || names.Number(tv.Type)
+		if tv.Value == nil && !fact && (!e.holdsError(tv.Type) || !e.clean(arg)) {
 			return false
 		}
 	}

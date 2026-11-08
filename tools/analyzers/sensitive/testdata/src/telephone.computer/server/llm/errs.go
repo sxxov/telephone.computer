@@ -66,6 +66,14 @@ func Formatted(n int) error {
 	return fmt.Errorf("llm: %w", io.ErrUnexpectedEOF) // want `returns an error made outside`
 }
 
+// FormattedRune quotes a rune, which is text, not a number: its error may hold what it was given.
+func FormattedRune(r rune, b byte) error {
+	if r > 'a' {
+		return fmt.Errorf("llm: %c", r) // want `returns an error made outside`
+	}
+	return fmt.Errorf("llm: %c", b) // want `returns an error made outside`
+}
+
 // Passed returns what its caller gives it: an exported function's caller is outside.
 func Passed(err error) error {
 	return err // want `returns an error made outside`
