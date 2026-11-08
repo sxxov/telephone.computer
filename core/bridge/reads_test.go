@@ -8,6 +8,7 @@ import (
 	"maunium.net/go/mautrix/bridgev2/database"
 	"maunium.net/go/mautrix/bridgev2/networkid"
 	"maunium.net/go/mautrix/bridgev2/simplevent"
+	"maunium.net/go/mautrix/event"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	coredb "telephone.computer/core/store/gen"
@@ -185,7 +186,8 @@ func TestADeliveryThatFailsToRecordLogsNoneOfTheMessage(t *testing.T) {
 
 // aliceRead is the row of Alice's read up to a message, at her nth time.
 func aliceRead(msg string, n int) coredb.Receipt {
-	return coredb.Receipt{Reader: string(alice.Sender), Kind: receiptRead, SourceID: msg, Ts: at(n).UnixMilli()}
+	return coredb.Receipt{Reader: string(alice.Sender), Kind: string(event.ReceiptTypeRead), SourceID: msg,
+		Ts: at(n).UnixMilli()}
 }
 
 // A contact's read is a receipt row. In a DM it reads the user's messages up to it too; in a group a message is read

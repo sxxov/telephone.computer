@@ -45,8 +45,8 @@ CREATE TABLE receipt (
   chat_id INTEGER NOT NULL REFERENCES chat (id) ON DELETE CASCADE,
   -- The reader's user id on the network.
   reader TEXT NOT NULL,
-  -- 'read', the one receipt bridgev2 gives with its time, which the Matrix side's constant writes. A delivery moves
-  -- the user's part to delivered instead.
+  -- The receipt's Matrix type, as upstream names it: event.ReceiptTypeRead, the one receipt bridgev2 gives with its
+  -- time. A delivery moves the user's part to delivered instead.
   kind TEXT NOT NULL,
   -- The source id of the last message the receipt covers.
   source_id TEXT NOT NULL,

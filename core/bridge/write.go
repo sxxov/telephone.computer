@@ -131,15 +131,13 @@ func upsertReaction(ctx context.Context, q *coredb.Queries, chat int64, meta *da
 		Sender: string(meta.SenderID), EmojiID: string(meta.EmojiID), Emoji: emoji, Ts: meta.Timestamp.UnixMilli()})
 }
 
-// receiptRead is a receipt row's kind for a read, the one receipt bridgev2 gives with its time. A delivery moves the
-// user's part to delivered, and keeps no row.
-const receiptRead = "read"
-
-// readBy is a contact's read up to a part, at ts: their receipt. In a DM the user's parts up to it are read. In a group
-// a part is read once every member has read it, which no row here knows, so the user's parts keep their status.
+// readBy is a contact's read up to a part, at ts: their receipt, of Matrix's read type, the one receipt bridgev2 gives
+// with its time (a delivery moves the user's part to delivered, and keeps no row). In a DM the user's parts up to it
+// are read. In a group a part is read once every member has read it, which no row here knows, so the user's parts
+// keep their status.
 func readBy(ctx context.Context, q *coredb.Queries, chat int64, reader string, target eventRef, ts int64) error {
-	if err := q.UpsertReceipt(ctx, coredb.UpsertReceiptParams{ChatID: chat, Reader: reader, Kind: receiptRead,
-		SourceID: target.message, Ts: ts}); err != nil {
+	if err := q.UpsertReceipt(ctx, coredb.UpsertReceiptParams{ChatID: chat, Reader: reader,
+		Kind: string(event.ReceiptTypeRead), SourceID: target.message, Ts: ts}); err != nil {
 		return err
 	}
 	kind, err := q.ChatKind(ctx, chat)
