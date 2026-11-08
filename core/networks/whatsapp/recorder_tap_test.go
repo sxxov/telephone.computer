@@ -19,9 +19,9 @@ import (
 	"google.golang.org/protobuf/proto"
 	"maunium.net/go/mautrix/bridgev2"
 
+	"telephone.computer/core/networks/whatsapp/whatsapptest"
 	"telephone.computer/core/replay"
 	"telephone.computer/core/replay/replaytest"
-	"telephone.computer/core/replay/whatsapptest"
 )
 
 // A client of a recording connector, through the hook the connector calls as the client connects, records each event

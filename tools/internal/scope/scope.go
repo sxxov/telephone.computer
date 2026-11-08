@@ -146,7 +146,7 @@ var Harness = []string{
 	Root + "/shared/sqlitetest", Root + "/shared/httpstub", Root + "/shared/logtest", Root + "/shared/killtest",
 	Root + "/shared/goldentest", Root + "/server/store/storetest", Root + "/server/api/apitest",
 	Root + "/server/replica/replicatest", Root + "/server/authz/authztest", Replay + "/replaytest",
-	Replay + "/whatsapptest", Root + "/server/sentry/sentrytest", Root + "/core/bridge/bridgetest",
+	Networks + "/whatsapp/whatsapptest", Root + "/server/sentry/sentrytest", Root + "/core/bridge/bridgetest",
 	Root + "/core/sync/windowtest",
 }
 
