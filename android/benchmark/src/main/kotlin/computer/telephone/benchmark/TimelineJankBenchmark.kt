@@ -24,10 +24,13 @@ class TimelineJankBenchmark {
     @get:Rule
     val benchmark = MacrobenchmarkRule()
 
+    // The app under test, by the id in the APK this run installs (BenchmarkConvention).
+    private val target = BuildConfig.TARGET_APPLICATION_ID
+
     @Test
     fun theTimelineOverTheStream() =
         benchmark.measureRepeated(
-            packageName = TARGET,
+            packageName = target,
             metrics = listOf(FrameTimingMetric()),
             compilationMode = CompilationMode.Full(),
             // A startup mode kills the app between setupBlock and the measured block, as a startup benchmark needs;
@@ -39,7 +42,7 @@ class TimelineJankBenchmark {
                 device.executeShellCommand("settings put secure show_ime_with_hard_keyboard 1")
                 killProcess()
                 pressHome()
-                startActivityAndWait(Intent().setClassName(TARGET, HARNESS).putExtra(INTERVAL, INTERVAL_MS))
+                startActivityAndWait(Intent().setClassName(target, HARNESS).putExtra(INTERVAL, INTERVAL_MS))
                 device.wait(Until.hasObject(By.res(TIMELINE)), TIMEOUT_MS)
             },
         ) {
@@ -73,7 +76,6 @@ class TimelineJankBenchmark {
     private fun settle() = SystemClock.sleep(SETTLE_MS)
 
     private companion object {
-        const val TARGET = "computer.telephone.messenger.v3"
         const val HARNESS = "computer.telephone.app.TimelineHarnessActivity"
         const val INTERVAL = "interval"
 

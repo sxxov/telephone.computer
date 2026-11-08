@@ -24,9 +24,11 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
         }
         // The jank harness's build (android/benchmark): release as it ships, signed with the debug key, profileable,
-        // and with src/benchmark's activity, which plays a recorded timeline stream into the conversation.
+        // and with src/benchmark's activity, which plays a recorded timeline stream into the conversation. Its own
+        // id keeps it beside the debug app, whose data a run's install and uninstall would otherwise take.
         create("benchmark") {
             initWith(getByName("release"))
+            applicationIdSuffix = ".benchmark"
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += "release"
         }
