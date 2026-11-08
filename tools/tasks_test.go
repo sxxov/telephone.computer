@@ -384,14 +384,26 @@ const serverVariable = "TELEPHONE_SERVER"
 // envReference is a template a task's env value names [env] by, which mise renders when the task runs.
 var envReference = regexp.MustCompile(`\{\{\s*env\.(\w+)\s*\}\}`)
 
+// varsReference is a template a task's run line or env value names [vars] by, which mise renders when the task runs.
+var varsReference = regexp.MustCompile(`\{\{\s*vars\.(\w+)\s*\}\}`)
+
+// rendered is text with each of reference's templates in it filled in from values by the name it captures.
+func rendered(text string, reference *regexp.Regexp, values map[string]string) string {
+	return reference.ReplaceAllStringFunc(text, func(ref string) string {
+		return values[reference.FindStringSubmatch(ref)[1]]
+	})
+}
+
 // serverStaysTLS: [env]'s TELEPHONE_SERVER is https, and only a dev:* task overrides it, in its env table or on a run
 // line, and only to the local server at loopback, by name or by address. An Android device reaches this Mac's loopback
 // through adb reverse, as dev:android sets up; the emulator's alias for it, 10.0.2.2, is on a phone whichever host on
 // its network has that address. The core trusts the URL Start is given (RFC 8.3), and its net/http is outside both
 // iOS's App Transport Security and Android's cleartext policy, so this is the one rule that keeps a build's calls off
 // plain http. A run line that passes $TELEPHONE_SERVER on overrides nothing. env is [env] as mise renders it
-// (mise.Env), and renders the dev tasks' references to it. A problem with [env] names no task.
-func serverStaysTLS(env map[string]string, tasks map[string]mise.Task) []problem {
+// (mise.Env), and renders the dev tasks' references to it. vars is [vars] as mise renders it (mise.Vars), and fills in
+// each task's references to it before its env table and run lines are read, so a URL in [vars] counts in each task
+// that names it. A problem with [env] names no task.
+func serverStaysTLS(env, vars map[string]string, tasks map[string]mise.Task) []problem {
 	var found []problem
 	if u, err := url.Parse(env[serverVariable]); err != nil || u.Scheme != "https" || u.Host == "" {
 		found = append(found, problem{"", fmt.Sprintf("[env]'s %s, %s, is not https", serverVariable,
@@ -400,12 +412,12 @@ func serverStaysTLS(env map[string]string, tasks map[string]mise.Task) []problem
 	for name, task := range tasks {
 		var overrides []string
 		for _, entry := range task.Env {
-			if value, ok := strings.CutPrefix(entry, serverVariable+"="); ok {
+			if value, ok := strings.CutPrefix(rendered(entry, varsReference, vars), serverVariable+"="); ok {
 				overrides = append(overrides, value)
 			}
 		}
 		for _, script := range scripts(task) {
-			for _, word := range strings.Fields(script) {
+			for _, word := range strings.Fields(rendered(script, varsReference, vars)) {
 				value, ok := strings.CutPrefix(strings.Trim(word, `"'`), serverVariable+"=")
 				value = strings.Trim(value, `"'`)
 				if ok && value != "$"+serverVariable && value != "${"+serverVariable+"}" {
@@ -417,9 +429,7 @@ func serverStaysTLS(env map[string]string, tasks map[string]mise.Task) []problem
 			if !strings.HasPrefix(name, "dev:") {
 				found = append(found, problem{name, "overrides " + serverVariable + ": only a dev:* task may, " +
 					"to the local server"})
-			} else if !local(envReference.ReplaceAllStringFunc(value, func(ref string) string {
-				return env[envReference.FindStringSubmatch(ref)[1]]
-			})) {
+			} else if !local(rendered(value, envReference, env)) {
 				found = append(found, problem{name, "points " + serverVariable + " at " + value + ": a dev task " +
 					"points it at this Mac's loopback alone"})
 			}
@@ -442,14 +452,18 @@ func local(raw string) bool {
 }
 
 // Every app build talks to our server over https but a dev task's, which talks to the local server (serverStaysTLS).
-// It reads mise.toml's [env] and tasks through mise.
+// It reads mise.toml's [env], [vars] and tasks through mise.
 func TestEveryBuildTalksToTheServerOverTLSButTheDevTasks(t *testing.T) {
 	all := tasks(t)
 	env, err := mise.Env(t.Context(), "..", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, p := range serverStaysTLS(env, all) {
+	vars, err := mise.Vars(t.Context(), "..", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range serverStaysTLS(env, vars, all) {
 		t.Errorf("mise.toml: task %q %s", p.task, p.msg)
 	}
 }
@@ -499,7 +513,11 @@ func TestTaskRulesOnTheFixture(t *testing.T) {
 		if err != nil {
 			return nil, err
 		}
-		problems = append(problems, serverStaysTLS(env, all)...)
+		vars, err := mise.Vars(t.Context(), dir, mise.Isolated(dir))
+		if err != nil {
+			return nil, err
+		}
+		problems = append(problems, serverStaysTLS(env, vars, all)...)
 		for _, rule := range taskRules {
 			problems = append(problems, rule(all)...)
 		}

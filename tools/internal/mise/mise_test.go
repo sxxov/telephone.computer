@@ -129,6 +129,34 @@ run = "true"
 	}
 }
 
+// Vars is [vars] as mise renders it, a template naming an earlier var included, and a task's run is as written, its
+// templates unrendered.
+func TestVars(t *testing.T) {
+	root := t.TempDir()
+	fixture.Write(t, root, map[string]string{"repo/mise.toml": `[vars]
+build = "xcodebuild build"
+build_local = "{{vars.build}} URL=http://localhost:8787"
+
+[tasks.dev]
+run = "{{vars.build_local}}"
+`})
+	repo := filepath.Join(root, "repo")
+	vars, err := mise.Vars(t.Context(), repo, mise.Isolated(repo))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "xcodebuild build URL=http://localhost:8787"; vars["build_local"] != want {
+		t.Errorf("Vars = %v; want build_local %q", vars, want)
+	}
+	tasks, err := mise.Tasks(t.Context(), repo, mise.Isolated(repo))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := tasks["dev"].Run; len(got) != 1 || got[0].Script != "{{vars.build_local}}" {
+		t.Errorf("dev's Run = %+v; want its line as written", got)
+	}
+}
+
 // Isolated is what lets mise read a tree checked out below another configuration: that tree's tasks alone, trusted.
 func TestIsolated(t *testing.T) {
 	root := t.TempDir()

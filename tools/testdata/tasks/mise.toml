@@ -112,6 +112,29 @@ run = "xcodebuild build 'TELEPHONE_SERVER=http://localhost:8787'"
 [tasks."build:passes-it-on"]
 run = "xcodebuild build TELEPHONE_SERVER=${TELEPHONE_SERVER}"
 
+[tasks."build:through-vars"] # want "overrides TELEPHONE_SERVER: only a dev:\* task may"
+run = "{{vars.build_local}} -quiet"
+
+[tasks."build:passes-it-on-through-vars"]
+run = "{{vars.build}} TELEPHONE_SERVER=$TELEPHONE_SERVER"
+
+[tasks."dev:through-vars"] # want "points TELEPHONE_SERVER at http://192\.168\.1\.22:8787: a dev task points it at this Mac's loopback alone"
+run = "{{ vars.build_lan }}"
+
+[tasks."dev:env-through-vars"] # want "points TELEPHONE_SERVER at http://192\.168\.1\.22:8787"
+env = { TELEPHONE_SERVER = "{{vars.lan}}" }
+run = "adb devices"
+
+[tasks."dev:local-through-vars"]
+run = "{{vars.build_local}}"
+
+# What a task names by {{vars.NAME}} in a run line or an env value, which mise renders, an earlier var included.
+[vars]
+build = "xcodebuild build"
+lan = "http://192.168.1.22:8787"
+build_lan = "{{vars.build}} TELEPHONE_SERVER={{vars.lan}}"
+build_local = "{{vars.build}} TELEPHONE_SERVER=http://localhost:8787"
+
 [env] # want "\[env\]'s TELEPHONE_SERVER, http://staging\.example, is not https"
 JAVA_TOOL_OPTIONS = "-Dorg.gradle.dependency.verification=lenient" # want "names org\.gradle\.dependency\.verification"
 TELEPHONE_SERVER = "http://staging.example"

@@ -85,15 +85,27 @@ func Tasks(ctx context.Context, dir string, env []string) (map[string]Task, erro
 // what every task's environment starts from, before the task's own env table. env is added to the environment, as for
 // Tasks, which keys a cached result on no file mise reads alike.
 func Env(ctx context.Context, dir string, env []string) (map[string]string, error) {
-	out, err := command.Output(ctx, command.Spec{Dir: dir, Env: env}, "mise", "env", "--json")
+	return listed(ctx, dir, env, "env")
+}
+
+// Vars returns the vars dir's configuration sets, [vars] among them, by name, as mise renders them (mise vars --json):
+// what a task's {{vars.NAME}} stands for, a var naming an earlier one included. mise renders them before [env], so a
+// var names no env entry. env is added to the environment, and mise reads what it reads for Env.
+func Vars(ctx context.Context, dir string, env []string) (map[string]string, error) {
+	return listed(ctx, dir, env, "vars")
+}
+
+// listed is what mise's sub prints in dir with --json, an object of strings by name. env is added to the environment.
+func listed(ctx context.Context, dir string, env []string, sub string) (map[string]string, error) {
+	out, err := command.Output(ctx, command.Spec{Dir: dir, Env: env}, "mise", sub, "--json")
 	if err != nil {
 		return nil, fmt.Errorf("in %s: %w", dir, err)
 	}
-	var vars map[string]string
-	if err := json.Unmarshal(out, &vars); err != nil {
-		return nil, fmt.Errorf("mise env in %s: %w", dir, err)
+	var named map[string]string
+	if err := json.Unmarshal(out, &named); err != nil {
+		return nil, fmt.Errorf("mise %s in %s: %w", sub, dir, err)
 	}
-	return vars, nil
+	return named, nil
 }
 
 // label is a task's node in mise tasks deps --dot: `    3 [ label = "check:android"]`.
