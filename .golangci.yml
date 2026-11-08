@@ -2,6 +2,11 @@
 # This file changes only through a proposal (docs/proposals/), never to get past a finding.
 version: "2"
 
+# Paths in exclusions (^core/ and the rest) are relative to this file, wherever the lint runs from: from inside core/,
+# an editor's run would otherwise see bridge/bridge.go, and exempt the whole core.
+run:
+  relative-path-mode: cfg
+
 linters:
   default: standard # errcheck, govet, ineffassign, staticcheck, unused
   enable:
@@ -139,14 +144,31 @@ linters:
         - pattern: ^(syscall|unix)\.(Chdir|Fchdir|Openat2?)$
           pkg: ^(syscall|golang\.org/x/sys/unix)$
           msg: *relative-path
+        # The core's errors wrap its networks', whose text can name a person, as whatsmeow's JIDs do; so the core logs
+        # an error as Attr.ErrClass, its types alone, and never as Attr.Err, its text, nor takes Err as a value. Shared
+        # code runs in the core too, and cannot know whether its caller is the core or the server, so it is held to the
+        # same. The exclusions below hold it to core/ and shared/, tests included, but for shared/logging, whose own
+        # tests check Err.
+        - pattern: ^logging\.Attrs\.Err$
+          pkg: ^telephone\.computer/shared/logging$
+          msg: code the core runs logs an error by its class alone, with logging.Attr.ErrClass
   # Generated code lives under gen/ (RFC 8.1). The lint skips every file there by its path alone. Our analyzers skip one
   # only when it also carries Go's "// Code generated ... DO NOT EDIT." header (tools/internal/scope.GeneratedFile); any
   # hand-written file can carry the header, so outside gen/ it is checked like the rest by both. check:gen closes the
   # gap between the two: it fails on any file in gen/ that no generator writes, so nothing hand-written sits there.
-  exclusions: &generated
+  exclusions:
     generated: disable
-    paths:
+    paths: &generated
       - (^|/)gen/
+    rules:
+      # Attr.Err is refused in code the core runs (the forbidigo pattern above): the server's errors are its own, and
+      # tools/ never ships.
+      - linters: [forbidigo]
+        text: &err-class code the core runs logs an error by its class alone
+        path-except: ^(core|shared)/
+      - linters: [forbidigo]
+        text: *err-class
+        path: ^shared/logging/
 
 formatters:
   enable:
@@ -156,7 +178,9 @@ formatters:
     goimports:
       local-prefixes:
         - telephone.computer
-  exclusions: *generated # the linters', above
+  exclusions: # the linters' generated code, above
+    generated: disable
+    paths: *generated
 
 issues:
   max-issues-per-linter: 0
