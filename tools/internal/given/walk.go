@@ -12,12 +12,12 @@ import (
 //
 // A constant is a leaf whole. At each other value, Follow, when set, may name the operands the walk follows in the
 // value's place, inside the walk's own visiting set: a conversion's operand, say, or Operands. It returns false to
-// leave the value to the walk, which then
-// follows a function's variable, or one of the package's unexported fields, through each value it is given, and a call
-// of one of the package's functions, or of a function literal called in place, through each of its returns. An open
-// variable (Opened), and one given a value no expression shows, may hold what the package does not show, which the
-// walk trusts only when Open is set; it follows the values the package shows either way. Anything else is a leaf, which Leaf says it trusts or not; nil
-// holds nothing. A cycle of values given each other adds no leaf.
+// leave the value to the walk, which then follows a function's variable, or one of the package's unexported fields,
+// through each value it is given, and a call of one of the package's functions, or of a function literal called in
+// place, through each of its returns. An open variable (Opened), and one given a value no expression shows, may hold
+// what the package does not show, which the walk trusts only when Open is set; it follows the values the package shows
+// either way. Anything else is a leaf, which Leaf says it trusts or not; nil holds nothing. A cycle of values given
+// each other adds no leaf.
 type Walk struct {
 	*Index
 	Follow func(ast.Expr) ([]ast.Expr, bool)

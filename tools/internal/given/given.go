@@ -24,6 +24,7 @@ import (
 
 	"golang.org/x/tools/go/analysis"
 
+	"telephone.computer/tools/internal/names"
 	"telephone.computer/tools/internal/scope"
 )
 
@@ -228,6 +229,8 @@ func (x *Index) record(file *ast.File) {
 			x.give(node.X, value{&ast.BinaryExpr{X: node.X, OpPos: node.TokPos, Op: op, Y: one}, -1}, false)
 		case *ast.SendStmt:
 			x.give(node.Chan, value{node.Value, -1}, true)
+		case *ast.CompositeLit:
+			x.literal(node)
 		case *ast.UnaryExpr:
 			if node.Op == token.AND && !x.kept[node] {
 				x.opened(node.X)
@@ -250,6 +253,28 @@ func (x *Index) assignAll(node *ast.AssignStmt) {
 			x.assign(lhs, value{node.Rhs[i], -1}, node.Tok)
 		default:
 			x.assign(lhs, value{node.Rhs[0], i}, node.Tok)
+		}
+	}
+}
+
+// literal gives each field of the package's that a struct literal sets its element, by name or by place.
+func (x *Index) literal(lit *ast.CompositeLit) {
+	t := x.info.TypeOf(lit).Underlying()
+	if ptr, ok := t.(*types.Pointer); ok { // an element's elided &T
+		t = ptr.Elem().Underlying()
+	}
+	st, ok := t.(*types.Struct)
+	if !ok {
+		return
+	}
+	for i, elt := range lit.Elts {
+		field, v := st.Field(min(i, st.NumFields()-1)), elt
+		if kv, ok := elt.(*ast.KeyValueExpr); ok {
+			field, _ = x.info.ObjectOf(names.Ident(kv.Key)).(*types.Var)
+			v = kv.Value
+		}
+		if field != nil && field.Pkg() == x.pkg {
+			x.values[field.Origin()] = append(x.values[field.Origin()], value{v, -1})
 		}
 	}
 }

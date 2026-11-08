@@ -32,6 +32,28 @@ func Fields(chat string) {
 	check(c.second)
 }
 
+type (
+	note struct{ why error }
+	pair struct{ left, right error }
+	cell struct{ held error }
+	span struct{ head, tail error }
+	duo  struct{ one, two error }
+)
+
+// Built: a literal gives each field its element, by name or by place, through an elided & too.
+func Built(chat string) {
+	n := note{why: errors.New(chat)} // want `check is given errors.New\(chat\)`
+	check(n.why)
+	p := pair{trusted(), errors.New(chat)}
+	check(p.left)                         // the second element is right's
+	d := duo{trusted(), errors.New(chat)} // want `check is given errors.New\(chat\)`
+	check(d.two)
+	q := span{tail: fmt.Errorf("%s", chat)} // want `check is given chat`
+	check(q.tail)
+	cells := []*cell{{held: fmt.Errorf("%s", chat)}} // want `check is given chat`
+	check(cells[0].held)
+}
+
 // Indexed: a slice is given what an index store writes, and a map its keys too.
 func Indexed(chat string) {
 	errs := []error{trusted()}
