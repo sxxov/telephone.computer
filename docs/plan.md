@@ -79,6 +79,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V2-48 | Report the core's own writes to standard output and error | tooling-engineer | V2-32 | G4 | todo |
 | V2-49 | Generate SwiftLint's custom rules from named fragments | tooling-engineer | — | G4 | todo |
 | V2-50 | Refuse a tools test path that climbs out of its module | tooling-engineer | — | G4 | todo |
+| V2-51 | Name the timeline test and the jank harness in add-test | test-architect | V2-22 | G3 | todo |
+| V2-52 | Give each row that shows a person its initials | core-engineer | V2-23 | G3 | todo |
 | V3-01 | Build the iOS app shell | ios-engineer | V2-25 | G4 | todo |
 | V3-02 | Sign in on iOS | ftue-growth-specialist | V3-01, V2-12 | G4 | todo |
 | V3-03 | Link a network on iOS | ftue-growth-specialist | V3-01, V2-05 | G4 | todo |
@@ -648,6 +650,13 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 - **Goal.** The same bar on Android.
 - **Notes.** `LazyColumn(reverseLayout = true)` with `animateItem()`, `imePadding()` and `imeNestedScroll()`. Measure
   with Macrobenchmark `FrameTimingMetric`.
+
+  Merged at dbe873b6: the timeline, the jank harness on the fake stream, and the benchmark build's own app id. Left:
+  the configuration check that the measured app's id ends in `.benchmark`, since `CompilationMode.Full()` reinstalls
+  it (the security engineer's review), and the desugar_jdk_libs row in `third_party/LICENSING.md`. After V2-23
+  merges, the timeline converts to V2-23's components, with the art director's owed items: "Not sent" without the
+  failure status or Retry, words for status, a blank Waiting preview, the composer's underline and faint fill, text
+  Attach and Send, and a disabled Attach taking V2-23's fill.
 - **Done when.** Jank is within the platform budget on the same stream.
 
 ### V2-23 · Build design system v1
@@ -791,6 +800,23 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   outside `tools/internal/fixture`, a constant path whose `..` climbs out of its module. It lands with its retroactive
   fix.
 - **Done when.** A `// want` case is reported, and `mise run check` passes on today's tools.
+
+### V2-51 · Name the timeline test and the jank harness in add-test
+**Role** test-architect · **With** chat-ux-engineer · **RFC** [§9.1](architecture/rfc-v3.md#91-tiers) [§9.3](architecture/rfc-v3.md#93-ui-verification)
+- **Goal.** The next timeline test and jank measurement copy a named reference, not V2-22's files.
+- **Notes.** From V2-22's conformance review: `add-test` has no template for a Robolectric Compose test stepped frame
+  by frame on `mainClock` (V2-22's `TimelineTest`) or for the Macrobenchmark jank harness (`TimelineJankBenchmark`
+  with `BenchmarkConvention`, its app id read from the app's APK into BuildConfig). Add both by the `add-recipe`
+  recipe, or split the harness into a recipe of its own if it passes 60 lines.
+- **Done when.** `mise run check:recipes` passes, and each template names V2-22's files as its reference.
+
+### V2-52 · Give each row that shows a person its initials
+**Role** core-engineer · **With** chat-ux-engineer · **RFC** [§6.4](architecture/rfc-v3.md#64-the-chat-timeline)
+- **Goal.** Avatar and SpaceTile draw the initials the core sends, so the two apps can't derive them differently.
+- **Notes.** From V2-23's conformance review: V2-23 adds an `initials` field to the rows that carry a person, and its
+  previews pass values. The core fills it from the person's display name, once, beside the code that sets the name.
+  Cover names with one word, with emoji, in scripts without case, and empty.
+- **Done when.** Each row's `initials` is set in the core's tests for those cases, and neither app computes initials.
 
 ## Sprint 3: the iOS slice (exit: G4), then Android
 
