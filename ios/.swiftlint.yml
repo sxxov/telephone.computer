@@ -22,7 +22,9 @@ custom_rules:
     name: Colour or font type
     included: /Packages/Features/
     regex: \b(Color|UIColor|CGColor|Font|UIFont)\b
-    excluded_match_kinds: [comment, doccomment, comment.mark, comment.url, doccomment.field, string]
+    # code: code alone, as it is written, so a comment or a string may name what a rule bans. The rules below take
+    # the same list as *code.
+    excluded_match_kinds: &code [comment, doccomment, comment.mark, comment.url, doccomment.field, string]
     message: A feature module names no Color or Font type; DesignSystem gives its colours and fonts (RFC 6.5)
     severity: error
   # A colour with no type named: a hue as an implicit member, a colour literal, a system hue, or black or white where a
@@ -32,14 +34,14 @@ custom_rules:
     included: /Packages/Features/
     regex: >-
       ((?<![\w\])}])\.(red|orange|yellow|green|mint|teal|cyan|blue|indigo|purple|pink|brown|gray|grey)\b|#colorLiteral\b|\.system(Red|Orange|Yellow|Green|Mint|Teal|Cyan|Blue|Indigo|Purple|Pink|Brown|Gray[2-6]?)\b|\b(foregroundStyle|foregroundColor|background|backgroundStyle|tint|fill|stroke|strokeBorder|border|overlay|shadow\(\s*color:)\s*\(?\s*\.(black|white)\b)
-    excluded_match_kinds: [comment, doccomment, comment.mark, comment.url, doccomment.field, string]
+    excluded_match_kinds: *code
     message: A feature module takes its colours from DesignSystem (RFC 6.5)
     severity: error
   literal_font:
     name: Literal font
     included: /Packages/Features/
     regex: (\bsystem(Font)?\s*\(\s*(size|ofSize):|\.custom\s*\((?=\s*"))
-    excluded_match_kinds: [comment, doccomment, comment.mark, comment.url, doccomment.field, string]
+    excluded_match_kinds: *code
     message: A feature module takes its fonts from DesignSystem (RFC 6.5)
     severity: error
   # The system's semantic colours are banned as the literals are: a system style cannot be remapped onto the grey
@@ -52,7 +54,7 @@ custom_rules:
     included: /Packages/Features/
     regex: >-
       ((?<![\w\])}\\])\.(primary|secondary|tertiary|quaternary|quinary|accentColor|separator|opaqueSeparator|windowBackground|background|foreground|tint|tintColor|bar|(ultraThin|thin|regular|thick|ultraThick)Material|label|(secondary|tertiary|quaternary)Label|placeholderText|darkText|lightText|system(Grouped)?Background|(secondary|tertiary)System(Grouped)?Background|systemFill|(secondary|tertiary|quaternary)SystemFill)\b(?!\s*[({])|(?<![\w\])}\\])\.fill\.(primary|secondary|tertiary|quaternary|quinary)\b|\b(HierarchicalShapeStyle|BackgroundStyle|ForegroundStyle|TintShapeStyle|SeparatorShapeStyle|FillShapeStyle|Material)\b)
-    excluded_match_kinds: [comment, doccomment, comment.mark, comment.url, doccomment.field, string]
+    excluded_match_kinds: *code
     message: A feature module draws no semantic system colour; DesignSystem's tokens give its colours (RFC 6.5)
     severity: error
   # The system's text styles, weights, designs and widths, for the same reason: a role's token holds its style, and its
@@ -62,7 +64,7 @@ custom_rules:
     included: /Packages/Features/
     regex: >-
       (\bfont\s*\([^)\n]*?(?<![\w\])}\\])\.(largeTitle|extraLargeTitle2?|title[23]?|headline|subheadline|body|callout|footnote|caption2?)\b|\.(fontWeight|fontDesign|fontWidth|bold|monospaced)\s*\(|(?<![\w\])}\\])\.preferredFont\s*\()
-    excluded_match_kinds: [comment, doccomment, comment.mark, comment.url, doccomment.field, string]
+    excluded_match_kinds: *code
     message: A feature module sets no system text style or weight; DesignSystem's type roles give its fonts (RFC 6.5)
     severity: error
   # Every number token: spacing, sizes, radii, opacity, durations and the rest are DesignSystem's.
@@ -77,7 +79,7 @@ custom_rules:
     name: Platform check
     included: /Packages/Features/
     regex: (#(if|elseif)\b[^\n]*\b(os|targetEnvironment|arch|canImport)\s*\(|#(available|unavailable)\s*\(|\b(UIDevice|isiOSAppOnMac|isMacCatalystApp)\b)
-    excluded_match_kinds: [comment, doccomment, comment.mark, comment.url, doccomment.field, string]
+    excluded_match_kinds: *code
     message: A feature module checks no platform; DesignSystem absorbs the difference (RFC 6.5)
     severity: error
 
@@ -87,7 +89,7 @@ custom_rules:
     name: Bound core import
     included: /Packages/Features/
     regex: \bimport\s+((typealias|struct|class|enum|protocol|let|var|func)\s+)?(CoreBinding|Core)\b
-    excluded_match_kinds: [comment, doccomment, comment.mark, comment.url, doccomment.field, string]
+    excluded_match_kinds: *code
     message: A feature module reaches the core through CoreClient's CoreAPI, never the bound core (RFC 5.6)
     severity: error
 
@@ -106,7 +108,7 @@ custom_rules:
     name: Print or log
     regex: >-
       (?<![\w.`]|func\s)(?:(?:Swift\.)?`?(?:print|debugPrint)`?(?![\w`]|\s*:)|(?:Swift\.)?`?dump`?(?![\w`]|\s*:|\s*\((?:[^()\[\]{}",]|"(?:[^"\\\n]|\\.)*+"|[(\[{](?:[^()\[\]{}"]|"(?:[^"\\\n]|\\.)*+"|[(\[{](?:[^()\[\]{}"]|"(?:[^"\\\n]|\\.)*+"|[(\[{](?:[^()\[\]{}"]|"(?:[^"\\\n]|\\.)*+")*+[)\]}])*+[)\]}])*+[)\]}])++,\s*to\s*:)|(?:Foundation\.)?`?NSLogv?`?(?![\w`]|\s*:)|(?:Darwin\.)?(?:write|writev|pwrite)\s*\(\s*[12]\s*,)|\bimport\s+(?:(?:typealias|struct|class|enum|protocol|let|var|func)\s+)?(?:os|OSLog)\b|\b(?:Logger|OSLog|OSLogStore|OSSignposter|os_log|os_signpost|mxSignpost|standardError|standardOutput|stderr|stdout|__stderrp|__stdoutp|STDERR_FILENO|STDOUT_FILENO|fdopen|putchar|puts|perror|psignal|herror|vprintf|vdprintf|vwarn|vwarnc|vwarnx|verr|verrc|verrx|vsyslog|CFShow|CFShowStr)\b|\bfileDescriptor\s*:\s*[12]\b
-    excluded_match_kinds: [comment, doccomment, comment.mark, comment.url, doccomment.field, string]
+    excluded_match_kinds: *code
     message: The app prints and logs nothing, so no secret or raw content reaches the device's log (C21)
     severity: error
 
@@ -120,7 +122,7 @@ custom_rules:
     name: Crash message
     regex: >-
       (?<![\w.`]|func\s)(?:Swift\.)?`?(?:fatalError|preconditionFailure|assertionFailure)`?(?![\w`]|\s*:)(?!\s*\(\s*(?:\)|"(?:[^"\\\n]|\\[^(\n])*+"\s*[,)]|(?:file|line)\s*:))|(?<![\w.`]|func\s)(?:Swift\.)?`?(?:precondition|assert)`?(?![\w`]|\s*:)(?!\s*\((?:[^()\[\]{}",]|"(?:[^"\\\n]|\\.)*+"|[(\[{](?:[^()\[\]{}"]|"(?:[^"\\\n]|\\.)*+"|[(\[{](?:[^()\[\]{}"]|"(?:[^"\\\n]|\\.)*+"|[(\[{](?:[^()\[\]{}"]|"(?:[^"\\\n]|\\.)*+")*+[)\]}])*+[)\]}])*+[)\]}])++(?:\)|,\s*(?:"(?:[^"\\\n]|\\[^(\n])*+"\s*[,)]|(?:file|line)\s*:)))|\bNSException\b
-    excluded_match_kinds: [comment, doccomment, comment.mark, comment.url, doccomment.field, string]
+    excluded_match_kinds: *code
     message: A crash's message is fixed text, so no secret or raw content reaches a crash report (C21)
     severity: error
 
@@ -129,6 +131,6 @@ custom_rules:
     name: Ad-hoc animation
     included: /Packages/Features/
     regex: \b(withAnimation|withTransaction|PhaseAnimator|KeyframeAnimator)\b|\.(animation|transition|transaction|phaseAnimator|keyframeAnimator)\b
-    excluded_match_kinds: [comment, doccomment, comment.mark, comment.url, doccomment.field, string]
+    excluded_match_kinds: *code
     message: A feature module takes its motion from DesignSystem, never its own animation (RFC 6.4)
     severity: error
