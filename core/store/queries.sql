@@ -34,11 +34,26 @@ UPDATE chat SET capabilities = ? WHERE id = ?;
 -- name: DeleteChat :exec
 DELETE FROM chat WHERE id = ?;
 
--- name: UpsertPerson :exec
-INSERT INTO person (network, id, pn, saved_name, push_name, business_name) VALUES (?, ?, ?, ?, ?, ?)
-ON CONFLICT (network, id) DO UPDATE SET
-  pn = excluded.pn, saved_name = excluded.saved_name, push_name = excluded.push_name,
-  business_name = excluded.business_name;
+-- SetPerson writes a person's whole profile.
+-- name: SetPerson :exec
+INSERT INTO person (network, id, name, pn, avatar) VALUES (?, ?, ?, ?, ?)
+ON CONFLICT (network, id) DO UPDATE SET name = excluded.name, pn = excluded.pn, avatar = excluded.avatar;
+
+-- name: SetPersonName :exec
+INSERT INTO person (network, id, name) VALUES (?, ?, ?)
+ON CONFLICT (network, id) DO UPDATE SET name = excluded.name;
+
+-- name: SetPersonAvatar :exec
+INSERT INTO person (network, id, avatar) VALUES (?, ?, ?)
+ON CONFLICT (network, id) DO UPDATE SET avatar = excluded.avatar;
+
+-- name: SetPersonNumber :exec
+INSERT INTO person (network, id, pn) VALUES (?, ?, ?)
+ON CONFLICT (network, id) DO UPDATE SET pn = excluded.pn;
+
+-- Person is a person's row.
+-- name: Person :one
+SELECT * FROM person WHERE network = ? AND id = ?;
 
 -- PinChat pins a chat above its account's other pinned chats and takes it out of the archive. A pinned chat keeps its
 -- place.
@@ -116,14 +131,33 @@ WHERE chat_id = ? AND source_id = ? AND part = ?;
 -- name: SetPartStatus :exec
 UPDATE message SET status = @status WHERE chat_id = @chat_id AND source_id = @source_id AND part = @part AND status = @was;
 
+-- UpsertReaction writes a sender's reaction, which replaces theirs with the same emoji id.
 -- name: UpsertReaction :exec
-INSERT INTO reaction (chat_id, source_id, sender, emoji, ts) VALUES (?, ?, ?, ?, ?)
-ON CONFLICT (chat_id, source_id, sender, emoji) DO UPDATE SET ts = excluded.ts;
+INSERT INTO reaction (chat_id, source_id, sender, emoji_id, emoji, ts) VALUES (?, ?, ?, ?, ?, ?)
+ON CONFLICT (chat_id, source_id, sender, emoji_id) DO UPDATE SET emoji = excluded.emoji, ts = excluded.ts;
 
--- DeleteReactions deletes a sender's reactions to a message: the one with the emoji, or all of them for ''.
--- name: DeleteReactions :exec
-DELETE FROM reaction
-WHERE chat_id = @chat_id AND source_id = @source_id AND sender = @sender AND (emoji = @emoji OR CAST(@emoji AS TEXT) = '');
+-- name: DeleteReaction :exec
+DELETE FROM reaction WHERE chat_id = ? AND source_id = ? AND sender = ? AND emoji_id = ?;
+
+-- UpsertReceipt moves a reader's receipt of a kind on to a message, unless the receipt it holds is newer.
+-- name: UpsertReceipt :exec
+INSERT INTO receipt (chat_id, reader, kind, source_id, ts) VALUES (?, ?, ?, ?, ?)
+ON CONFLICT (chat_id, reader, kind) DO UPDATE SET source_id = excluded.source_id, ts = excluded.ts
+WHERE excluded.ts >= receipt.ts;
+
+-- ChatReceipts are a chat's receipts, by reader and kind.
+-- name: ChatReceipts :many
+SELECT * FROM receipt WHERE chat_id = ? ORDER BY reader, kind;
+
+-- SentPart is a send from this device that the network took: its row takes the network's ids and moves to sent.
+-- name: SentPart :exec
+UPDATE message SET source_id = @source_id, part = @part, status = @sent
+WHERE rowid = @rowid AND chat_id = @chat_id AND status IN (@pending, @waiting);
+
+-- FailPart is a send from this device that the network refused.
+-- name: FailPart :exec
+UPDATE message SET status = @status, failure = @failure
+WHERE rowid = @rowid AND chat_id = @chat_id AND status IN (@pending, @waiting);
 
 -- AccountOf is a network login's account.
 -- name: AccountOf :one

@@ -29,8 +29,8 @@ var seedKey = chatkey.Of(testNetwork, "login", "conversation")
 // seedChatID is the id of the chat seedChat writes: the first chat of a file.
 const seedChatID = 1
 
-// seedChat writes an account, a chat of it keyed seedKey, and the people in it: one with every name, one who only set
-// their own, and one known only by number.
+// seedChat writes an account, a chat of it keyed seedKey, and the people in it: two named, one with a number too,
+// and one known only by number.
 func seedChat(q *coredb.Queries) error {
 	account, err := q.Account(context.Background(), coredb.AccountParams{Network: testNetwork, LoginID: "login"})
 	if err != nil {
@@ -44,12 +44,12 @@ func seedChat(q *coredb.Queries) error {
 	if chat != seedChatID {
 		return fmt.Errorf("the seeded chat has id %d, want %d", chat, seedChatID)
 	}
-	for _, p := range []coredb.UpsertPersonParams{
-		{Network: testNetwork, ID: "alice", Pn: "+60111", SavedName: "Alice", PushName: "Al", BusinessName: "Shop"},
-		{Network: testNetwork, ID: "bob", PushName: "Bobby"},
+	for _, p := range []coredb.SetPersonParams{
+		{Network: testNetwork, ID: "alice", Pn: "+60111", Name: "Alice"},
+		{Network: testNetwork, ID: "bob", Name: "Bobby"},
 		{Network: testNetwork, ID: "carol", Pn: "+60123"},
 	} {
-		if err := q.UpsertPerson(context.Background(), p); err != nil {
+		if err := q.SetPerson(context.Background(), p); err != nil {
 			return err
 		}
 	}

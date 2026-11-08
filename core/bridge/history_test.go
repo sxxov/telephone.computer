@@ -53,7 +53,7 @@ func TestAChatsHistoryArrivesInOneBatch(t *testing.T) {
 				return m
 			}()}},
 			want:      []coredb.Message{received("m1", 1, "a")},
-			reactions: []coredb.Reaction{reaction(me, 2, "👍")},
+			reactions: []coredb.Reaction{reaction(me, 2, "", "👍")},
 			unread:    1,
 		},
 		"bridgev2 names history's parts by the ids the batch gave them": {

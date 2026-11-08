@@ -155,7 +155,7 @@ func (q *Queries) ChatParts(ctx context.Context, chatID int64) ([]Message, error
 }
 
 const chatReactions = `-- name: ChatReactions :many
-SELECT chat_id, source_id, sender, emoji, ts FROM reaction WHERE chat_id = ? ORDER BY source_id, sender, emoji
+SELECT chat_id, source_id, sender, emoji_id, emoji, ts FROM reaction WHERE chat_id = ? ORDER BY source_id, sender, emoji
 `
 
 // ChatReactions are a chat's reactions, by message, sender and emoji.
@@ -172,7 +172,42 @@ func (q *Queries) ChatReactions(ctx context.Context, chatID int64) ([]Reaction, 
 			&i.ChatID,
 			&i.SourceID,
 			&i.Sender,
+			&i.EmojiID,
 			&i.Emoji,
+			&i.Ts,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const chatReceipts = `-- name: ChatReceipts :many
+SELECT chat_id, reader, kind, source_id, ts FROM receipt WHERE chat_id = ? ORDER BY reader, kind
+`
+
+// ChatReceipts are a chat's receipts, by reader and kind.
+func (q *Queries) ChatReceipts(ctx context.Context, chatID int64) ([]Receipt, error) {
+	rows, err := q.db.QueryContext(ctx, chatReceipts, chatID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Receipt
+	for rows.Next() {
+		var i Receipt
+		if err := rows.Scan(
+			&i.ChatID,
+			&i.Reader,
+			&i.Kind,
+			&i.SourceID,
 			&i.Ts,
 		); err != nil {
 			return nil, err
@@ -223,25 +258,23 @@ func (q *Queries) DeletePart(ctx context.Context, arg DeletePartParams) error {
 	return err
 }
 
-const deleteReactions = `-- name: DeleteReactions :exec
-DELETE FROM reaction
-WHERE chat_id = ?1 AND source_id = ?2 AND sender = ?3 AND (emoji = ?4 OR CAST(?4 AS TEXT) = '')
+const deleteReaction = `-- name: DeleteReaction :exec
+DELETE FROM reaction WHERE chat_id = ? AND source_id = ? AND sender = ? AND emoji_id = ?
 `
 
-type DeleteReactionsParams struct {
+type DeleteReactionParams struct {
 	ChatID   int64
 	SourceID string
 	Sender   string
-	Emoji    string
+	EmojiID  string
 }
 
-// DeleteReactions deletes a sender's reactions to a message: the one with the emoji, or all of them for ”.
-func (q *Queries) DeleteReactions(ctx context.Context, arg DeleteReactionsParams) error {
-	_, err := q.db.ExecContext(ctx, deleteReactions,
+func (q *Queries) DeleteReaction(ctx context.Context, arg DeleteReactionParams) error {
+	_, err := q.db.ExecContext(ctx, deleteReaction,
 		arg.ChatID,
 		arg.SourceID,
 		arg.Sender,
-		arg.Emoji,
+		arg.EmojiID,
 	)
 	return err
 }
@@ -292,6 +325,33 @@ func (q *Queries) EditPart(ctx context.Context, arg EditPartParams) error {
 		arg.ChatID,
 		arg.SourceID,
 		arg.Part,
+	)
+	return err
+}
+
+const failPart = `-- name: FailPart :exec
+UPDATE message SET status = ?1, failure = ?2
+WHERE rowid = ?3 AND chat_id = ?4 AND status IN (?5, ?6)
+`
+
+type FailPartParams struct {
+	Status  core.MessageStatus
+	Failure string
+	Rowid   int64
+	ChatID  int64
+	Pending core.MessageStatus
+	Waiting core.MessageStatus
+}
+
+// FailPart is a send from this device that the network refused.
+func (q *Queries) FailPart(ctx context.Context, arg FailPartParams) error {
+	_, err := q.db.ExecContext(ctx, failPart,
+		arg.Status,
+		arg.Failure,
+		arg.Rowid,
+		arg.ChatID,
+		arg.Pending,
+		arg.Waiting,
 	)
 	return err
 }
@@ -387,6 +447,30 @@ type NoteMessagesParams struct {
 func (q *Queries) NoteMessages(ctx context.Context, arg NoteMessagesParams) error {
 	_, err := q.db.ExecContext(ctx, noteMessages, arg.Unread, arg.SortTs, arg.ID)
 	return err
+}
+
+const person = `-- name: Person :one
+SELECT network, id, name, pn, avatar, display_name FROM person WHERE network = ? AND id = ?
+`
+
+type PersonParams struct {
+	Network string
+	ID      string
+}
+
+// Person is a person's row.
+func (q *Queries) Person(ctx context.Context, arg PersonParams) (Person, error) {
+	row := q.db.QueryRowContext(ctx, person, arg.Network, arg.ID)
+	var i Person
+	err := row.Scan(
+		&i.Network,
+		&i.ID,
+		&i.Name,
+		&i.Pn,
+		&i.Avatar,
+		&i.DisplayName,
+	)
+	return i, err
 }
 
 const pinChat = `-- name: PinChat :exec
@@ -497,6 +581,35 @@ func (q *Queries) SearchMessages(ctx context.Context, arg SearchMessagesParams) 
 	return items, nil
 }
 
+const sentPart = `-- name: SentPart :exec
+UPDATE message SET source_id = ?1, part = ?2, status = ?3
+WHERE rowid = ?4 AND chat_id = ?5 AND status IN (?6, ?7)
+`
+
+type SentPartParams struct {
+	SourceID sql.NullString
+	Part     string
+	Sent     core.MessageStatus
+	Rowid    int64
+	ChatID   int64
+	Pending  core.MessageStatus
+	Waiting  core.MessageStatus
+}
+
+// SentPart is a send from this device that the network took: its row takes the network's ids and moves to sent.
+func (q *Queries) SentPart(ctx context.Context, arg SentPartParams) error {
+	_, err := q.db.ExecContext(ctx, sentPart,
+		arg.SourceID,
+		arg.Part,
+		arg.Sent,
+		arg.Rowid,
+		arg.ChatID,
+		arg.Pending,
+		arg.Waiting,
+	)
+	return err
+}
+
 const setAccountState = `-- name: SetAccountState :exec
 UPDATE account SET state = ?1, name = coalesce(nullif(CAST(?2 AS TEXT), ''), name) WHERE id = ?3
 `
@@ -604,6 +717,79 @@ func (q *Queries) SetPartStatus(ctx context.Context, arg SetPartStatusParams) er
 		arg.Part,
 		arg.Was,
 	)
+	return err
+}
+
+const setPerson = `-- name: SetPerson :exec
+INSERT INTO person (network, id, name, pn, avatar) VALUES (?, ?, ?, ?, ?)
+ON CONFLICT (network, id) DO UPDATE SET name = excluded.name, pn = excluded.pn, avatar = excluded.avatar
+`
+
+type SetPersonParams struct {
+	Network string
+	ID      string
+	Name    string
+	Pn      string
+	Avatar  string
+}
+
+// SetPerson writes a person's whole profile.
+func (q *Queries) SetPerson(ctx context.Context, arg SetPersonParams) error {
+	_, err := q.db.ExecContext(ctx, setPerson,
+		arg.Network,
+		arg.ID,
+		arg.Name,
+		arg.Pn,
+		arg.Avatar,
+	)
+	return err
+}
+
+const setPersonAvatar = `-- name: SetPersonAvatar :exec
+INSERT INTO person (network, id, avatar) VALUES (?, ?, ?)
+ON CONFLICT (network, id) DO UPDATE SET avatar = excluded.avatar
+`
+
+type SetPersonAvatarParams struct {
+	Network string
+	ID      string
+	Avatar  string
+}
+
+func (q *Queries) SetPersonAvatar(ctx context.Context, arg SetPersonAvatarParams) error {
+	_, err := q.db.ExecContext(ctx, setPersonAvatar, arg.Network, arg.ID, arg.Avatar)
+	return err
+}
+
+const setPersonName = `-- name: SetPersonName :exec
+INSERT INTO person (network, id, name) VALUES (?, ?, ?)
+ON CONFLICT (network, id) DO UPDATE SET name = excluded.name
+`
+
+type SetPersonNameParams struct {
+	Network string
+	ID      string
+	Name    string
+}
+
+func (q *Queries) SetPersonName(ctx context.Context, arg SetPersonNameParams) error {
+	_, err := q.db.ExecContext(ctx, setPersonName, arg.Network, arg.ID, arg.Name)
+	return err
+}
+
+const setPersonNumber = `-- name: SetPersonNumber :exec
+INSERT INTO person (network, id, pn) VALUES (?, ?, ?)
+ON CONFLICT (network, id) DO UPDATE SET pn = excluded.pn
+`
+
+type SetPersonNumberParams struct {
+	Network string
+	ID      string
+	Pn      string
+}
+
+func (q *Queries) SetPersonNumber(ctx context.Context, arg SetPersonNumberParams) error {
+	_, err := q.db.ExecContext(ctx, setPersonNumber, arg.Network, arg.ID, arg.Pn)
 	return err
 }
 
@@ -803,53 +989,54 @@ func (q *Queries) UpsertChat(ctx context.Context, arg UpsertChatParams) (int64, 
 	return id, err
 }
 
-const upsertPerson = `-- name: UpsertPerson :exec
-INSERT INTO person (network, id, pn, saved_name, push_name, business_name) VALUES (?, ?, ?, ?, ?, ?)
-ON CONFLICT (network, id) DO UPDATE SET
-  pn = excluded.pn, saved_name = excluded.saved_name, push_name = excluded.push_name,
-  business_name = excluded.business_name
-`
-
-type UpsertPersonParams struct {
-	Network      string
-	ID           string
-	Pn           string
-	SavedName    string
-	PushName     string
-	BusinessName string
-}
-
-func (q *Queries) UpsertPerson(ctx context.Context, arg UpsertPersonParams) error {
-	_, err := q.db.ExecContext(ctx, upsertPerson,
-		arg.Network,
-		arg.ID,
-		arg.Pn,
-		arg.SavedName,
-		arg.PushName,
-		arg.BusinessName,
-	)
-	return err
-}
-
 const upsertReaction = `-- name: UpsertReaction :exec
-INSERT INTO reaction (chat_id, source_id, sender, emoji, ts) VALUES (?, ?, ?, ?, ?)
-ON CONFLICT (chat_id, source_id, sender, emoji) DO UPDATE SET ts = excluded.ts
+INSERT INTO reaction (chat_id, source_id, sender, emoji_id, emoji, ts) VALUES (?, ?, ?, ?, ?, ?)
+ON CONFLICT (chat_id, source_id, sender, emoji_id) DO UPDATE SET emoji = excluded.emoji, ts = excluded.ts
 `
 
 type UpsertReactionParams struct {
 	ChatID   int64
 	SourceID string
 	Sender   string
+	EmojiID  string
 	Emoji    string
 	Ts       int64
 }
 
+// UpsertReaction writes a sender's reaction, which replaces theirs with the same emoji id.
 func (q *Queries) UpsertReaction(ctx context.Context, arg UpsertReactionParams) error {
 	_, err := q.db.ExecContext(ctx, upsertReaction,
 		arg.ChatID,
 		arg.SourceID,
 		arg.Sender,
+		arg.EmojiID,
 		arg.Emoji,
+		arg.Ts,
+	)
+	return err
+}
+
+const upsertReceipt = `-- name: UpsertReceipt :exec
+INSERT INTO receipt (chat_id, reader, kind, source_id, ts) VALUES (?, ?, ?, ?, ?)
+ON CONFLICT (chat_id, reader, kind) DO UPDATE SET source_id = excluded.source_id, ts = excluded.ts
+WHERE excluded.ts >= receipt.ts
+`
+
+type UpsertReceiptParams struct {
+	ChatID   int64
+	Reader   string
+	Kind     string
+	SourceID string
+	Ts       int64
+}
+
+// UpsertReceipt moves a reader's receipt of a kind on to a message, unless the receipt it holds is newer.
+func (q *Queries) UpsertReceipt(ctx context.Context, arg UpsertReceiptParams) error {
+	_, err := q.db.ExecContext(ctx, upsertReceipt,
+		arg.ChatID,
+		arg.Reader,
+		arg.Kind,
+		arg.SourceID,
 		arg.Ts,
 	)
 	return err

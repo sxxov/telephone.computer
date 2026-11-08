@@ -62,22 +62,28 @@ type MessageFt struct {
 }
 
 type Person struct {
-	Network      string
-	ID           string
-	Pn           string
-	Lid          string
-	SavedName    string
-	PushName     string
-	BusinessName string
-	Avatar       string
-	DisplayName  string
+	Network     string
+	ID          string
+	Name        string
+	Pn          string
+	Avatar      string
+	DisplayName string
 }
 
 type Reaction struct {
 	ChatID   int64
 	SourceID string
 	Sender   string
+	EmojiID  string
 	Emoji    string
+	Ts       int64
+}
+
+type Receipt struct {
+	ChatID   int64
+	Reader   string
+	Kind     string
+	SourceID string
 	Ts       int64
 }
 

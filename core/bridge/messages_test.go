@@ -197,8 +197,9 @@ func unreacted(msg networkid.MessageID, sender bridgev2.EventSender, n int,
 }
 
 // reaction is the row of a sender's reaction to m1 at their nth time.
-func reaction(sender bridgev2.EventSender, n int, emoji string) coredb.Reaction {
-	return coredb.Reaction{SourceID: "m1", Sender: string(sender.Sender), Emoji: emoji, Ts: at(n).UnixMilli()}
+func reaction(sender bridgev2.EventSender, n int, emojiID networkid.EmojiID, emoji string) coredb.Reaction {
+	return coredb.Reaction{SourceID: "m1", Sender: string(sender.Sender), EmojiID: string(emojiID), Emoji: emoji,
+		Ts: at(n).UnixMilli()}
 }
 
 func TestReactionsBecomeRowsOfTheirChat(t *testing.T) {
@@ -209,18 +210,29 @@ func TestReactionsBecomeRowsOfTheirChat(t *testing.T) {
 	}{
 		"a contact's reaction": {
 			events: []bridgev2.RemoteEvent{reacted("m1", alice, 2, "", "👍")},
-			want:   []coredb.Reaction{reaction(alice, 2, "👍")},
+			want:   []coredb.Reaction{reaction(alice, 2, "", "👍")},
 		},
 		"the user's reaction from another device": {
 			events: []bridgev2.RemoteEvent{reacted("m1", me, 2, "", "😂")},
-			want:   []coredb.Reaction{reaction(me, 2, "😂")},
+			want:   []coredb.Reaction{reaction(me, 2, "", "😂")},
 		},
 		"a sender's new reaction replaces theirs": {
 			events: []bridgev2.RemoteEvent{reacted("m1", alice, 2, "", "👍"), reacted("m1", alice, 3, "", "😂")},
-			want:   []coredb.Reaction{reaction(alice, 3, "😂")},
+			want:   []coredb.Reaction{reaction(alice, 3, "", "😂")},
 		},
 		"a reaction taken back": {
 			events: []bridgev2.RemoteEvent{reacted("m1", alice, 2, "", "👍"), unreacted("m1", alice, 3, "")},
+		},
+		// Where a sender may react more than once, bridgev2 keeps no emoji of the network's: the row's is the
+		// reaction's key, to which bridgev2 adds the emoji variation selector.
+		"on a network where a sender reacts more than once, the reaction taken back alone goes": {
+			events: []bridgev2.RemoteEvent{reacted("m1", alice, 2, "👍", "👍"), reacted("m1", alice, 3, "😂", "😂"),
+				unreacted("m1", alice, 4, "👍")},
+			want: []coredb.Reaction{reaction(alice, 3, "😂", "😂")},
+		},
+		"on a network where a sender reacts more than once, each reaction is kept": {
+			events: []bridgev2.RemoteEvent{reacted("m1", alice, 2, "👍", "👍"), reacted("m1", alice, 3, "😂", "😂")},
+			want:   []coredb.Reaction{reaction(alice, 2, "👍", "👍️"), reaction(alice, 3, "😂", "😂")},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

@@ -95,17 +95,14 @@ func redact(ctx context.Context, q *coredb.Queries, target eventRef) error {
 		return q.DeletePart(ctx, coredb.DeletePartParams{ChatID: target.chat, SourceID: sourceID(target.message),
 			Part: target.part})
 	case reactionEvent:
-		// Where a sender has one reaction to a message, its emoji id is '', and DeleteReactions deletes it whatever its
-		// emoji. Where a sender may react more than once, the id names one reaction, which the row cannot match until
-		// the reaction table keeps emoji ids: only a reaction stored with its id as its emoji is deleted.
-		return q.DeleteReactions(ctx, coredb.DeleteReactionsParams{ChatID: target.chat, SourceID: target.message,
-			Sender: target.sender, Emoji: target.emoji})
+		return q.DeleteReaction(ctx, coredb.DeleteReactionParams{ChatID: target.chat, SourceID: target.message,
+			Sender: target.sender, EmojiID: target.emoji})
 	}
 	return nil
 }
 
-// upsertReaction writes a sender's reaction. Its emoji is the one the network sent, as bridgev2 keeps it where a
-// sender has one reaction to a message, else the reaction's key.
+// upsertReaction writes a sender's reaction, keyed as bridgev2 keys it. Its emoji is the one the network sent, as
+// bridgev2 keeps it where a sender has one reaction to a message, else the reaction's key.
 func upsertReaction(ctx context.Context, q *coredb.Queries, chat int64, meta *database.Reaction, parsed any) error {
 	emoji := meta.Emoji
 	if emoji == "" {
@@ -114,7 +111,7 @@ func upsertReaction(ctx context.Context, q *coredb.Queries, chat int64, meta *da
 		}
 	}
 	return q.UpsertReaction(ctx, coredb.UpsertReactionParams{ChatID: chat, SourceID: string(meta.MessageID),
-		Sender: string(meta.SenderID), Emoji: emoji, Ts: meta.Timestamp.UnixMilli()})
+		Sender: string(meta.SenderID), EmojiID: string(meta.EmojiID), Emoji: emoji, Ts: meta.Timestamp.UnixMilli()})
 }
 
 // readTo is the user's read up to a part, on any device: the chat's unread count and mark, and the status of the

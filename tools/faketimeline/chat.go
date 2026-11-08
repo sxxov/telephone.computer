@@ -97,8 +97,7 @@ func (g *generator) seed(ctx context.Context) func(*coredb.Queries) error {
 			return err
 		}
 		for _, name := range people {
-			if err := q.UpsertPerson(ctx, coredb.UpsertPersonParams{Network: network, ID: name,
-				SavedName: name}); err != nil {
+			if err := q.SetPerson(ctx, coredb.SetPersonParams{Network: network, ID: name, Name: name}); err != nil {
 				return err
 			}
 		}
