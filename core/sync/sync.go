@@ -63,10 +63,10 @@ func (s *Sync) Pass(ctx context.Context, assigned Assigned, foreground bool) (ti
 	if err != nil {
 		return time.Time{}, err
 	}
-	if err := s.plan(ctx, keys, assigned.version); err != nil {
+	if err := s.plan(ctx, keys, assigned.etag); err != nil {
 		return time.Time{}, err
 	}
-	if err := s.upload(ctx, keys, assigned.version, foreground); err != nil {
+	if err := s.upload(ctx, keys, assigned.etag, foreground); err != nil {
 		return time.Time{}, err
 	}
 	var next int64

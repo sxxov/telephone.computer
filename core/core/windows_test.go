@@ -49,10 +49,15 @@ func uploadedAt(stub *http.Client, start time.Time) []time.Duration {
 // nil, as Unavailable.
 func states(n int, sentAt time.Time, answers []*apiv1.UploadWindowResponse) ([]httpstub.Exchange, error) {
 	var out []httpstub.Exchange
+	paid := windowtest.Paid(1, windowtest.ChatKey)
+	tag, err := windowtest.ETag(paid)
+	if err != nil {
+		return nil, err
+	}
 	for i := range n {
-		etag, state := "", windowtest.Paid(1, windowtest.ChatKey)
+		etag, state := "", paid
 		if i > 0 {
-			etag, state = `"1"`, nil
+			etag, state = tag, nil
 		}
 		e, err := windowtest.State(etag, state)
 		if err != nil {

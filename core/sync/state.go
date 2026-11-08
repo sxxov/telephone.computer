@@ -12,20 +12,20 @@ import (
 )
 
 // Assigned is which chats the memory windows plan and upload, as one state of the server's (GetState, RFC §7.8)
-// assigns them: those it funds, every chat under Select All. It carries that state's version. Only an answer of the
-// server's builds one (assignedBy, through Refresh), so no list of a caller's own reaches the planner; the zero
-// Assigned assigns nothing.
+// assigns them: those it funds, every chat under Select All. It carries that state's ETag, which a refused chat is
+// held under (refuseChat). Only an answer of the server's builds one (assignedBy, through Refresh), so no list of a
+// caller's own reaches the planner; the zero Assigned assigns nothing.
 type Assigned struct {
-	version uint64
-	all     bool
-	keys    []string // by chat key, each once
+	etag string
+	all  bool
+	keys []string // by chat key, each once
 }
 
-// assignedBy is the chats state funds (GetStateResponse.funded), as the server decides each upload at the time it
-// answered: the device keeps no rule of its own of what is paid for.
-func assignedBy(state *apiv1.GetStateResponse) Assigned {
+// assignedBy is the chats state, under etag, funds (GetStateResponse.funded), as the server decides each upload at the
+// time it answered: the device keeps no rule of its own of what is paid for.
+func assignedBy(state *apiv1.GetStateResponse, etag string) Assigned {
 	funded := state.GetFunded()
-	return Assigned{version: state.GetStateVersion(), all: funded.GetSelectAll(), keys: funded.GetKeys()}
+	return Assigned{etag: etag, all: funded.GetSelectAll(), keys: funded.GetKeys()}
 }
 
 // keys is the chats a assigns, as the planner's queries read them: a JSON array of chat keys, every chat's under
@@ -48,8 +48,9 @@ func (s *Sync) keys(ctx context.Context, a Assigned) (string, error) {
 // core.sqlite, and returns the chats it assigns. A new state forgets, in the same write, the windows and the plan of
 // each chat it does not assign, so a chat unassigned, or whose Space is no longer paid for, uploads nothing more. A
 // state of another user's than the held one's forgets every window and plan: they are the last user's, and none goes
-// to the next user's account. A read that fails returns the chats the state the device holds assigns, with the error;
-// signed out, the device forgets that state with every window and plan (signedOut).
+// to the next user's account. Not Modified is always the held user's: the ETag digests the whole answer, the user id
+// among it, so no other user's answer matches it. A read that fails returns the chats the state the device holds
+// assigns, with the error; signed out, the device forgets that state with every window and plan (signedOut).
 func (s *Sync) Refresh(ctx context.Context) (Assigned, error) {
 	held, etag, err := s.held(ctx)
 	if err != nil {
@@ -60,15 +61,15 @@ func (s *Sync) Refresh(ctx context.Context) (Assigned, error) {
 	case errors.Is(err, ErrSignedOut):
 		return Assigned{}, errors.Join(err, s.signedOut(ctx))
 	case err != nil:
-		return assignedBy(held), err
+		return assignedBy(held, etag), err
 	case state == nil:
-		return assignedBy(held), nil
+		return assignedBy(held, etag), nil
 	}
 	encoded, err := proto.Marshal(state)
 	if err != nil {
 		return Assigned{}, err
 	}
-	a := assignedBy(state)
+	a := assignedBy(state, tag)
 	keys, err := json.Marshal(a.keys)
 	if err != nil {
 		return Assigned{}, err

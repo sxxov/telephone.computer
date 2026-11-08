@@ -7,6 +7,9 @@ import (
 	"testing/synctest"
 	"time"
 
+	"connectrpc.com/connect"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
 	"telephone.computer/core/store"
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/core/sync/windowtest"
@@ -17,8 +20,8 @@ import (
 // other is a second chat of the account's.
 const other = "9f2b4c1d0e8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c"
 
-// assigned is the chats of keys, as a state at version 1 assigns them.
-func assigned(keys ...string) Assigned { return assignedBy(windowtest.Paid(1, keys...)) }
+// assigned is the chats of keys, as a state at version 1, under the ETag "1", assigns them.
+func assigned(keys ...string) Assigned { return assignedBy(windowtest.Paid(1, keys...), `"1"`) }
 
 // The chats assigned are those the server funds now (GetStateResponse.funded): every chat under Select All, or the
 // funded keys. A Space the answer lists assigns nothing of its own, whatever its entitlement says: the server alone
@@ -38,9 +41,9 @@ func TestTheChatsAssignedAreThoseTheServerFunds(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			got := assignedBy(&apiv1.GetStateResponse{StateVersion: 7, Spaces: listed, Funded: tc.funded})
-			if !slices.Equal(got.keys, tc.keys) || got.all != tc.all || got.version != 7 {
-				t.Errorf("assignedBy = %+v; want keys %q, all %t, version 7", got, tc.keys, tc.all)
+			got := assignedBy(&apiv1.GetStateResponse{StateVersion: 7, Spaces: listed, Funded: tc.funded}, `"e"`)
+			if !slices.Equal(got.keys, tc.keys) || got.all != tc.all || got.etag != `"e"` {
+				t.Errorf("assignedBy = %+v; want keys %q, all %t, under the ETag \"e\"", got, tc.keys, tc.all)
 			}
 		})
 	}
@@ -51,19 +54,18 @@ func TestTheChatsAssignedAreThoseTheServerFunds(t *testing.T) {
 func TestRefreshKeepsTheStateAndNamesItsETag(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		first, err := windowtest.State("", windowtest.Paid(7, windowtest.ChatKey))
-		if err != nil {
-			t.Fatal(err)
-		}
-		unchanged, err := windowtest.State(`"7"`, nil)
-		if err != nil {
+		paid := windowtest.Paid(7, windowtest.ChatKey)
+		tag, err1 := windowtest.ETag(paid)
+		first, err2 := windowtest.State("", paid)
+		unchanged, err3 := windowtest.State(tag, nil)
+		if err := errors.Join(err1, err2, err3); err != nil {
 			t.Fatal(err)
 		}
 		s := coreSQLite.Open(t)
 		for i, e := range []httpstub.Exchange{first, unchanged} {
 			got, err := syncOf(s, httpstub.New(t, e).Transport, windowtest.Host{Token: "t"}).Refresh(t.Context())
-			if err != nil || !slices.Equal(got.keys, []string{windowtest.ChatKey}) || got.version != 7 {
-				t.Errorf("refresh %d = %+v, %v; want windowtest.ChatKey's chat at version 7", i+1, got, err)
+			if err != nil || !slices.Equal(got.keys, []string{windowtest.ChatKey}) || got.etag != tag {
+				t.Errorf("refresh %d = %+v, %v; want windowtest.ChatKey's chat under the ETag %s", i+1, got, err, tag)
 			}
 		}
 	})
@@ -119,21 +121,20 @@ func TestANewStateForgetsWhatItNoLongerAssigns(t *testing.T) {
 				}); err != nil {
 					t.Fatal(err)
 				}
-				first, err := windowtest.State("", windowtest.Paid(7, windowtest.ChatKey, other))
-				if err != nil {
-					t.Fatal(err)
-				}
+				paid := windowtest.Paid(7, windowtest.ChatKey, other)
 				newer := windowtest.Paid(8, windowtest.ChatKey)
 				newer.UserId = tc.user
-				next, err := windowtest.State(`"7"`, newer)
-				if err != nil {
+				tag, err1 := windowtest.ETag(paid)
+				first, err2 := windowtest.State("", paid)
+				next, err3 := windowtest.State(tag, newer)
+				if err := errors.Join(err1, err2, err3); err != nil {
 					t.Fatal(err)
 				}
 				windows := syncOf(s, httpstub.New(t, first, next).Transport, windowtest.Host{Token: "t"})
 				if _, err := windows.Refresh(t.Context()); err != nil {
 					t.Fatal(err)
 				}
-				if err := windows.plan(t.Context(), both, 7); err != nil {
+				if err := windows.plan(t.Context(), both, tag); err != nil {
 					t.Fatal(err)
 				}
 				if got := queued(t, s); !slices.Equal(got, []string{windowtest.ChatKey, other}) {
@@ -162,39 +163,42 @@ func TestANewStateForgetsWhatItNoLongerAssigns(t *testing.T) {
 	}
 }
 
-// A chat the server refused plans nothing on the state that listed it, nor on another of its version; a newer state
-// that lists it plans it afresh, from its first row.
-func TestARefusedChatPlansAgainOnceNewerStateListsIt(t *testing.T) {
+// A chat the server refused plans nothing while the device holds the answer it was refused on, Not Modified to a read
+// again included. Another answer that funds it plans it afresh, from its first row, even at the same version: a
+// Space's renewal changes the answer, and so its ETag, and bumps no version. The strict stub holds each pass to the one
+// exchange it makes: the refused upload, none, then the window again.
+func TestARefusedChatPlansAgainOnceAnotherAnswerFundsIt(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		s := coreSQLite.Open(t)
 		if err := s.Write(t.Context(), seeded([]string{windowtest.ChatKey}, arrived("M1")...)); err != nil {
 			t.Fatal(err)
 		}
-		windows := syncOf(s, httpstub.New(t).Transport, windowtest.Host{Token: "t"})
-		keys := `["` + windowtest.ChatKey + `"]`
-		if err := windows.plan(t.Context(), keys, 7); err != nil {
+		lapsing := windowtest.Paid(7, windowtest.ChatKey)
+		lapsing.Spaces[0].Entitlement.Until = timestamppb.New(time.Now().Add(time.Hour))
+		renewed := windowtest.Paid(7, windowtest.ChatKey)
+		renewed.Spaces[0].Entitlement.Until = timestamppb.New(time.Now().Add(31 * 24 * time.Hour))
+		tag, err := windowtest.ETag(lapsing)
+		if err != nil {
 			t.Fatal(err)
 		}
-		var chats []coredb.PlannedChatsRow
-		if err := s.Read(t.Context(), func(q *coredb.Queries) (err error) {
-			chats, err = q.PlannedChats(t.Context(), keys)
-			return err
-		}); err != nil || len(chats) != 1 {
-			t.Fatalf("PlannedChats = %v, %v; want windowtest.ChatKey's chat", chats, err)
+		first, err1 := windowtest.State("", lapsing)
+		refused, err2 := windowtest.Refuse(uploaded("M1"), connect.CodePermissionDenied, nil)
+		unchanged, err3 := windowtest.State(tag, nil)
+		again, err4 := windowtest.State(tag, renewed)
+		acknowledged, err5 := windowtest.Answer(uploaded("M1"), windowtest.Receipt)
+		if err := errors.Join(err1, err2, err3, err4, err5); err != nil {
+			t.Fatal(err)
 		}
-		if err := windows.refuseChat(t.Context(), chats[0].ID, 7); !errors.Is(err, errNotAssigned) {
-			t.Fatalf("refuseChat = %v; want errNotAssigned", err)
-		}
-		for _, tc := range []struct {
-			version uint64
-			want    []string
-		}{{7, nil}, {7, nil}, {8, []string{windowtest.ChatKey}}} {
-			if err := windows.plan(t.Context(), keys, tc.version); err != nil {
+		windows := syncOf(s, httpstub.New(t, first, refused, unchanged, again, acknowledged).Transport,
+			windowtest.Host{Token: "t"})
+		for range 3 {
+			assigned, err := windows.Refresh(t.Context())
+			if err != nil {
 				t.Fatal(err)
 			}
-			if got := queued(t, s); !slices.Equal(got, tc.want) {
-				t.Errorf("at version %d, the chats with a window waiting are %q; want %q", tc.version, got, tc.want)
+			if _, err := windows.Pass(t.Context(), assigned, true); err != nil {
+				t.Fatal(err)
 			}
 		}
 	})

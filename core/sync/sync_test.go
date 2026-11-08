@@ -349,7 +349,7 @@ func TestAWindowUploadsItsMessagesAsTheyStand(t *testing.T) {
 				}
 				// The window is cut, then its message changes before it uploads.
 				if err := syncOf(s, httpstub.New(t).Transport, windowtest.Host{Token: "t"}).plan(t.Context(),
-					`["`+windowtest.ChatKey+`"]`, 1); err != nil {
+					`["`+windowtest.ChatKey+`"]`, `"1"`); err != nil {
 					t.Fatal(err)
 				}
 				if err := s.Write(t.Context(), func(q *coredb.Queries) error { return tc.change(t.Context(), q) }); err != nil {
@@ -391,7 +391,7 @@ func TestSignOutForgetsEveryWindowAndPlan(t *testing.T) {
 				}); err != nil {
 					t.Fatal(err)
 				}
-				if err := syncOf(s, httpstub.New(t).Transport, windowtest.Host{Token: "t"}).plan(t.Context(), keys, 1); err != nil {
+				if err := syncOf(s, httpstub.New(t).Transport, windowtest.Host{Token: "t"}).plan(t.Context(), keys, `"1"`); err != nil {
 					t.Fatal(err)
 				}
 				_, err := syncOf(s, httpstub.New(t).Transport, tc.host).Pass(t.Context(), assigned(windowtest.ChatKey, other), true)
@@ -562,7 +562,7 @@ func TestWindowsUploadLiveFirstThenTheMostRecentlyActiveChatFirst(t *testing.T) 
 			}
 		}
 		keys := `["` + quiet + `","` + windowtest.ChatKey + `"]`
-		if err := syncOf(s, httpstub.New(t).Transport, windowtest.Host{Token: "t"}).plan(t.Context(), keys, 1); err != nil {
+		if err := syncOf(s, httpstub.New(t).Transport, windowtest.Host{Token: "t"}).plan(t.Context(), keys, `"1"`); err != nil {
 			t.Fatal(err)
 		}
 		var due []coredb.DueUploadsRow
@@ -620,7 +620,7 @@ func TestALongHistoryPlansInBatchesEachMessageWhole(t *testing.T) {
 			t.Fatal(err)
 		}
 		keys := `["` + windowtest.ChatKey + `"]`
-		if err := syncOf(s, httpstub.New(t).Transport, windowtest.Host{Token: "t"}).plan(t.Context(), keys, 1); err != nil {
+		if err := syncOf(s, httpstub.New(t).Transport, windowtest.Host{Token: "t"}).plan(t.Context(), keys, `"1"`); err != nil {
 			t.Fatal(err)
 		}
 		var due []coredb.DueUploadsRow

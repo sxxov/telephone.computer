@@ -4,6 +4,7 @@
 package windowtest
 
 import (
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"maps"
@@ -119,8 +120,16 @@ func Paid(version uint64, keys ...string) *apiv1.GetStateResponse {
 		Funded: &apiv1.FundedChats{Keys: slices.Compact(slices.Sorted(slices.Values(keys)))}}
 }
 
+// ETag is the entity tag the tests' server answers state under: the whole answer's deterministic encoding, in hex. It
+// is as opaque to the core as the server's digest of the answer, and like it changes with any change to the answer, a
+// paid period's end with no new version included.
+func ETag(state *apiv1.GetStateResponse) (string, error) {
+	encoded, err := proto.MarshalOptions{Deterministic: true}.Marshal(state)
+	return strconv.Quote(hex.EncodeToString(encoded)), err
+}
+
 // State is the server answering a read of its state, with HTTP GET, whose If-None-Match names etag ("" for none):
-// with state, under its version's ETag, or, when state is nil, with Not Modified.
+// with state, under its ETag, or, when state is nil, with Not Modified.
 func State(etag string, state *apiv1.GetStateResponse) (httpstub.Exchange, error) {
 	url, err := httpstub.GetURL(Server, apiv1connect.StateServiceGetStateProcedure, &apiv1.GetStateRequest{})
 	if err != nil {
@@ -134,12 +143,13 @@ func State(etag string, state *apiv1.GetStateResponse) (httpstub.Exchange, error
 	}
 	res := httpstub.Response{Status: http.StatusNotModified, Header: http.Header{"Etag": {etag}}}
 	if state != nil {
-		body, err := proto.Marshal(state)
-		if err != nil {
+		body, err1 := proto.Marshal(state)
+		tag, err2 := ETag(state)
+		if err := errors.Join(err1, err2); err != nil {
 			return httpstub.Exchange{}, err
 		}
 		res = httpstub.Response{Status: http.StatusOK, Header: http.Header{"Content-Type": {"application/proto"},
-			"Etag": {strconv.Quote(strconv.FormatUint(state.GetStateVersion(), 10))}}, Body: body}
+			"Etag": {tag}}, Body: body}
 	}
 	return httpstub.Checked(http.MethodGet, url, named, res), nil
 }

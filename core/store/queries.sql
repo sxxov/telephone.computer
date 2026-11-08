@@ -242,9 +242,9 @@ LIMIT @limit;
 
 -- PlannedChats is each chat of keys, a JSON array of the chat keys the server takes memory windows of (core/sync), the
 -- most recently active first, with where its plan stands: live_from and planned_seq are NULL before its first plan,
--- and refused_version is NULL unless the server refused the chat.
+-- and refused_etag is NULL unless the server refused the chat.
 -- name: PlannedChats :many
-SELECT c.id, c.key, c.last_seq, p.live_from, p.planned_seq, p.refused_version
+SELECT c.id, c.key, c.last_seq, p.live_from, p.planned_seq, p.refused_etag
 FROM chat AS c LEFT JOIN plan AS p ON p.chat_id = c.id
 WHERE c.key IN (SELECT value FROM json_each(CAST(@keys AS TEXT)))
 ORDER BY c.sort_ts DESC, c.id;
@@ -322,10 +322,10 @@ UPDATE upload SET window_key = @window_key, next_at = @next_at, failures = 0 WHE
 -- name: RetryFailedUploads :exec
 UPDATE upload SET next_at = @now WHERE failures > 0 AND next_at > @now;
 
--- RefuseChat holds a chat the server refused a window of as in no active Space, under the version of the state that
--- listed it: it plans nothing until newer state lists it, then from its first row. ForgetUploads forgets its windows.
+-- RefuseChat holds a chat the server refused a window of as in no active Space, under the ETag of the state that
+-- listed it: it plans nothing until another state lists it, then from its first row. ForgetUploads forgets its windows.
 -- name: RefuseChat :exec
-UPDATE plan SET planned_seq = 0, refused_version = CAST(@version AS INTEGER) WHERE chat_id = @chat_id;
+UPDATE plan SET planned_seq = 0, refused_etag = CAST(@etag AS TEXT) WHERE chat_id = @chat_id;
 
 -- ForgetUploads forgets every window of a chat, unsent.
 -- name: ForgetUploads :exec
@@ -340,7 +340,7 @@ DELETE FROM upload;
 DELETE FROM plan;
 
 -- ForgetPlan forgets where a chat's plan stands, so it plans afresh, from its first row: a chat the server refused, once
--- newer state lists it.
+-- another state lists it.
 -- name: ForgetPlan :exec
 DELETE FROM plan WHERE chat_id = ?;
 

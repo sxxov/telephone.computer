@@ -511,7 +511,7 @@ DELETE FROM plan WHERE chat_id = ?
 `
 
 // ForgetPlan forgets where a chat's plan stands, so it plans afresh, from its first row: a chat the server refused, once
-// newer state lists it.
+// another state lists it.
 func (q *Queries) ForgetPlan(ctx context.Context, chatID int64) error {
 	_, err := q.db.ExecContext(ctx, forgetPlan, chatID)
 	return err
@@ -974,24 +974,24 @@ func (q *Queries) PinChat(ctx context.Context, id int64) error {
 }
 
 const plannedChats = `-- name: PlannedChats :many
-SELECT c.id, c.key, c.last_seq, p.live_from, p.planned_seq, p.refused_version
+SELECT c.id, c.key, c.last_seq, p.live_from, p.planned_seq, p.refused_etag
 FROM chat AS c LEFT JOIN plan AS p ON p.chat_id = c.id
 WHERE c.key IN (SELECT value FROM json_each(CAST(?1 AS TEXT)))
 ORDER BY c.sort_ts DESC, c.id
 `
 
 type PlannedChatsRow struct {
-	ID             int64
-	Key            string
-	LastSeq        int64
-	LiveFrom       sql.NullInt64
-	PlannedSeq     sql.NullInt64
-	RefusedVersion sql.NullInt64
+	ID          int64
+	Key         string
+	LastSeq     int64
+	LiveFrom    sql.NullInt64
+	PlannedSeq  sql.NullInt64
+	RefusedEtag sql.NullString
 }
 
 // PlannedChats is each chat of keys, a JSON array of the chat keys the server takes memory windows of (core/sync), the
 // most recently active first, with where its plan stands: live_from and planned_seq are NULL before its first plan,
-// and refused_version is NULL unless the server refused the chat.
+// and refused_etag is NULL unless the server refused the chat.
 func (q *Queries) PlannedChats(ctx context.Context, keys string) ([]PlannedChatsRow, error) {
 	rows, err := q.db.QueryContext(ctx, plannedChats, keys)
 	if err != nil {
@@ -1007,7 +1007,7 @@ func (q *Queries) PlannedChats(ctx context.Context, keys string) ([]PlannedChats
 			&i.LastSeq,
 			&i.LiveFrom,
 			&i.PlannedSeq,
-			&i.RefusedVersion,
+			&i.RefusedEtag,
 		); err != nil {
 			return nil, err
 		}
@@ -1071,18 +1071,18 @@ func (q *Queries) ReadPartsTo(ctx context.Context, arg ReadPartsToParams) error 
 }
 
 const refuseChat = `-- name: RefuseChat :exec
-UPDATE plan SET planned_seq = 0, refused_version = CAST(?1 AS INTEGER) WHERE chat_id = ?2
+UPDATE plan SET planned_seq = 0, refused_etag = CAST(?1 AS TEXT) WHERE chat_id = ?2
 `
 
 type RefuseChatParams struct {
-	Version int64
-	ChatID  int64
+	Etag   string
+	ChatID int64
 }
 
-// RefuseChat holds a chat the server refused a window of as in no active Space, under the version of the state that
-// listed it: it plans nothing until newer state lists it, then from its first row. ForgetUploads forgets its windows.
+// RefuseChat holds a chat the server refused a window of as in no active Space, under the ETag of the state that
+// listed it: it plans nothing until another state lists it, then from its first row. ForgetUploads forgets its windows.
 func (q *Queries) RefuseChat(ctx context.Context, arg RefuseChatParams) error {
-	_, err := q.db.ExecContext(ctx, refuseChat, arg.Version, arg.ChatID)
+	_, err := q.db.ExecContext(ctx, refuseChat, arg.Etag, arg.ChatID)
 	return err
 }
 

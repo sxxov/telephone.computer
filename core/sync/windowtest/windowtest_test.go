@@ -9,6 +9,7 @@ import (
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	coresync "telephone.computer/core/sync"
@@ -51,15 +52,20 @@ func TestHostAnswersAsItsFieldsSay(t *testing.T) {
 }
 
 // The server's answers are what the core's client reads from them: a receipt, a delay, a refusal with its code and
-// fields, a state under its version's ETag, and Not Modified to a read naming that ETag.
+// fields, a state under its ETag, and Not Modified to a read naming that ETag.
 func TestTheClientReadsTheServersAnswers(t *testing.T) {
 	t.Parallel()
 	req := &apiv1.UploadWindowRequest{ChatKey: windowtest.ChatKey, WindowKey: "k"}
+	paid := windowtest.Paid(7, windowtest.ChatKey)
+	tag, err := windowtest.ETag(paid)
+	if err != nil {
+		t.Fatal(err)
+	}
 	answered, err1 := windowtest.Answer(req, windowtest.Receipt)
 	pending, err2 := windowtest.Answer(req, windowtest.PendingAfter(time.Minute))
 	refused, err3 := windowtest.Refuse(req, connect.CodeResourceExhausted, http.Header{"Retry-After": {"120"}})
-	state, err4 := windowtest.State("", windowtest.Paid(7, windowtest.ChatKey))
-	unchanged, err5 := windowtest.State(`"7"`, nil)
+	state, err4 := windowtest.State("", paid)
+	unchanged, err5 := windowtest.State(tag, nil)
 	if err := errors.Join(err1, err2, err3, err4, err5); err != nil {
 		t.Fatal(err)
 	}
@@ -77,11 +83,28 @@ func TestTheClientReadsTheServersAnswers(t *testing.T) {
 		t.Errorf("the third upload = %v; want it refused as resource exhausted, with its Retry-After", err)
 	}
 	got, etag, err := client.GetState(t.Context(), "")
-	if err != nil || !proto.Equal(got, windowtest.Paid(7, windowtest.ChatKey)) || etag != `"7"` {
-		t.Errorf("the first read = %v, %q, %v; want the state under ETag \"7\"", got, etag, err)
+	if err != nil || !proto.Equal(got, paid) || etag != tag {
+		t.Errorf("the first read = %v, %q, %v; want the state under ETag %s", got, etag, err, tag)
 	}
-	if got, etag, err := client.GetState(t.Context(), etag); err != nil || got != nil || etag != `"7"` {
+	if got, etag, err := client.GetState(t.Context(), etag); err != nil || got != nil || etag != tag {
 		t.Errorf("the second read = %v, %q, %v; want it unchanged", got, etag, err)
+	}
+}
+
+// An answer's ETag is the same for the same answer, and changes with any change to it, as when a Space is renewed with
+// no new version.
+func TestAnETagChangesWithTheAnswer(t *testing.T) {
+	t.Parallel()
+	renewed := windowtest.Paid(7, windowtest.ChatKey)
+	renewed.Spaces[0].Entitlement.Until = timestamppb.New(time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC))
+	paid, err1 := windowtest.ETag(windowtest.Paid(7, windowtest.ChatKey))
+	again, err2 := windowtest.ETag(windowtest.Paid(7, windowtest.ChatKey))
+	changed, err3 := windowtest.ETag(renewed)
+	if err := errors.Join(err1, err2, err3); err != nil {
+		t.Fatal(err)
+	}
+	if paid != again || paid == changed {
+		t.Errorf("the ETags are %s, %s and, renewed, %s; want the first two alike and the third not", paid, again, changed)
 	}
 }
 

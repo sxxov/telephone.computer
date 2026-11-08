@@ -157,9 +157,14 @@ func TestARefusalReadsTheStateAgainBeforeTheNextUpload(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		first, err1 := windowtest.State("", windowtest.Paid(7, windowtest.ChatKey, other))
+		paid := windowtest.Paid(7, windowtest.ChatKey, other)
+		tag, err := windowtest.ETag(paid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		first, err1 := windowtest.State("", paid)
 		refusal, err2 := httpstub.ConnectError(connect.NewError(connect.CodePermissionDenied, errors.New("no Space")))
-		lapsed, err3 := windowtest.State(`"7"`, windowtest.Paid(8))
+		lapsed, err3 := windowtest.State(tag, windowtest.Paid(8))
 		stateURL, err4 := httpstub.GetURL(windowtest.Server, apiv1connect.StateServiceGetStateProcedure, &apiv1.GetStateRequest{})
 		if err := errors.Join(err1, err2, err3, err4); err != nil {
 			t.Fatal(err)

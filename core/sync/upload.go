@@ -28,7 +28,7 @@ const (
 // Space ends it, and has Run read the server's state before its next pass (stale): a newer state forgets each chat it
 // no longer assigns, so no other chat's window is refused alike. Signed out, it forgets every window and plan
 // (signedOut).
-func (s *Sync) upload(ctx context.Context, keys string, version uint64, foreground bool) error {
+func (s *Sync) upload(ctx context.Context, keys, etag string, foreground bool) error {
 	if s.retry.Swap(false) {
 		if err := s.store.Write(ctx, func(q *coredb.Queries) error {
 			return q.RetryFailedUploads(ctx, time.Now().UnixMilli())
@@ -46,7 +46,7 @@ func (s *Sync) upload(ctx context.Context, keys string, version uint64, foregrou
 		return err
 	}
 	for _, u := range due {
-		switch err := s.uploadOne(ctx, u, version, foreground); {
+		switch err := s.uploadOne(ctx, u, etag, foreground); {
 		case errors.Is(err, errUnreachable):
 			return nil
 		case errors.Is(err, errNotAssigned):
@@ -101,7 +101,7 @@ var (
 // does), which waits backoffMax, so windows do not go over and over to a server that makes no memories of them. An
 // upload never made, because the pass ended or the device cannot authenticate, ends it with the window as it was. A
 // refusal of the chat as in no active Space holds it (refuseChat) and ends the pass.
-func (s *Sync) uploadOne(ctx context.Context, u coredb.DueUploadsRow, version uint64, foreground bool) error {
+func (s *Sync) uploadOne(ctx context.Context, u coredb.DueUploadsRow, etag string, foreground bool) error {
 	req, err := s.store.Window(ctx, u)
 	if err != nil {
 		return err
@@ -123,7 +123,7 @@ func (s *Sync) uploadOne(ctx context.Context, u coredb.DueUploadsRow, version ui
 		refused != nil && (refused.Code() == connect.CodeInvalidArgument || refused.Code() == connect.CodeFailedPrecondition):
 		return s.store.Write(ctx, func(q *coredb.Queries) error { return q.AcknowledgeUpload(ctx, u.ID) })
 	case refused != nil && refused.Code() == connect.CodePermissionDenied:
-		return s.refuseChat(ctx, u.ChatID, version)
+		return s.refuseChat(ctx, u.ChatID, etag)
 	}
 	if wait, named := asked(res, refused); named {
 		return s.store.Write(ctx, func(q *coredb.Queries) error {
@@ -150,15 +150,16 @@ func (s *Sync) uploadOne(ctx context.Context, u coredb.DueUploadsRow, version ui
 }
 
 // refuseChat forgets every window of a chat the server refused as in no active Space of the user's, and holds the
-// chat under version, that of the state that listed it, so it plans nothing until a newer state lists it
-// (RefuseChat); then it ends the pass (errNotAssigned). No window of the chat is sent again on the state that listed
-// it.
-func (s *Sync) refuseChat(ctx context.Context, chatID int64, version uint64) error {
+// chat under etag, that of the state that listed it, so it plans nothing until another state lists it (RefuseChat);
+// then it ends the pass (errNotAssigned). No window of the chat is sent again on the state that listed it, a read of
+// it again that is Not Modified included; any change to the answer, a renewal that bumps no version included, changes
+// its ETag and frees the chat.
+func (s *Sync) refuseChat(ctx context.Context, chatID int64, etag string) error {
 	if err := s.store.Write(ctx, func(q *coredb.Queries) error {
 		if err := q.ForgetUploads(ctx, chatID); err != nil {
 			return err
 		}
-		return q.RefuseChat(ctx, coredb.RefuseChatParams{Version: int64(version), ChatID: chatID})
+		return q.RefuseChat(ctx, coredb.RefuseChatParams{Etag: etag, ChatID: chatID})
 	}); err != nil {
 		return err
 	}

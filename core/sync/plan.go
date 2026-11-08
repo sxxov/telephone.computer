@@ -18,8 +18,8 @@ import (
 const planBatch = 2000
 
 // plan cuts the new messages of the chats of keys, the most recently active first, into upload rows, each due at
-// once, as the state at version assigns them. It reads the time zone first, since no host call waits inside a write.
-func (s *Sync) plan(ctx context.Context, keys string, version uint64) error {
+// once, as the state under etag assigns them. It reads the time zone first, since no host call waits inside a write.
+func (s *Sync) plan(ctx context.Context, keys, etag string) error {
 	zone, err := s.zone(ctx)
 	if err != nil {
 		return err
@@ -32,16 +32,16 @@ func (s *Sync) plan(ctx context.Context, keys string, version uint64) error {
 		return err
 	}
 	for _, chat := range chats {
-		if chat.RefusedVersion.Valid {
-			// The server refused the chat on the state at RefusedVersion: it plans nothing until a newer one lists it,
-			// then afresh.
-			if version <= uint64(chat.RefusedVersion.Int64) {
+		if chat.RefusedEtag.Valid {
+			// The server refused the chat on the state under RefusedEtag: it plans nothing while that state holds,
+			// then afresh on another that lists it.
+			if etag == chat.RefusedEtag.String {
 				continue
 			}
 			if err := s.store.Write(ctx, func(q *coredb.Queries) error { return q.ForgetPlan(ctx, chat.ID) }); err != nil {
 				return err
 			}
-			chat.LiveFrom, chat.PlannedSeq, chat.RefusedVersion = sql.NullInt64{}, sql.NullInt64{}, sql.NullInt64{}
+			chat.LiveFrom, chat.PlannedSeq, chat.RefusedEtag = sql.NullInt64{}, sql.NullInt64{}, sql.NullString{}
 		}
 		if err := s.planChat(ctx, chat, zone); err != nil {
 			return err
