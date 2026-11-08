@@ -31,7 +31,6 @@ var Analyzer = &analysis.Analyzer{
 const (
 	chatkeyPkg    = scope.Root + "/shared/chatkey"
 	digestPkg     = scope.Root + "/shared/digest"
-	directPkg     = scope.Root + "/shared/direct"
 	searchtextPkg = scope.Root + "/shared/searchtext"
 	windowPkg     = scope.Root + "/shared/window"
 )
@@ -40,7 +39,6 @@ const (
 // map equal to shared's.
 var Bounds = map[string]string{
 	"ContextMessages": windowPkg,
-	"DefaultDial":     directPkg,
 	"MediaBytesMax":   windowPkg,
 	"MessagesMax":     windowPkg,
 	"ParticipantsMax": windowPkg,

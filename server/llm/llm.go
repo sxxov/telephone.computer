@@ -82,7 +82,7 @@ func New(client *http.Client, key sensitive.Secret, ledger Ledger) *Gateway {
 // proxy, whatever the environment says, giving up connecting after 10 s, and with connections enough for the calls it
 // makes at once to one host.
 func Transport() *http.Transport {
-	t := direct.Transport(10 * time.Second)
+	t := direct.Hasty(10 * time.Second)
 	t.MaxIdleConns, t.MaxIdleConnsPerHost = 64, 64
 	return t
 }

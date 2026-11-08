@@ -10,18 +10,25 @@ import (
 	"telephone.computer/shared/direct"
 )
 
-// A transport takes no proxy, whatever the environment says, dials as its own dialer does, and each is its own: tuning
-// one leaves the next alone.
+// A transport takes no proxy, whatever the environment says, and keeps DefaultTransport's settings; a hasty one keeps
+// them too, with a dialer of its own; and each is its own: tuning one leaves the next alone.
 func TestATransportTakesNoProxyAndIsItsOwn(t *testing.T) {
 	t.Parallel()
-	first := direct.Transport(time.Second)
+	first := direct.Transport()
 	first.MaxIdleConnsPerHost = 64
-	second := direct.Transport(direct.DefaultDial)
-	if first.Proxy != nil || second.Proxy != nil {
+	second := direct.Transport()
+	hasty := direct.Hasty(time.Second)
+	if first.Proxy != nil || second.Proxy != nil || hasty.Proxy != nil {
 		t.Error("a transport takes a proxy")
 	}
-	if first.DialContext == nil || second.DialContext == nil {
-		t.Error("a transport has no dialer")
+	// a zero transport has none of these, and DefaultTransport's clone all of them
+	if second.TLSHandshakeTimeout == 0 || second.IdleConnTimeout == 0 || !second.ForceAttemptHTTP2 ||
+		second.DialContext == nil {
+		t.Error("a transport lost DefaultTransport's settings")
+	}
+	if hasty.TLSHandshakeTimeout != second.TLSHandshakeTimeout || hasty.IdleConnTimeout != second.IdleConnTimeout ||
+		!hasty.ForceAttemptHTTP2 || hasty.DialContext == nil {
+		t.Error("a hasty transport lost a transport's settings, or its dialer")
 	}
 	if second.MaxIdleConnsPerHost == 64 || first == second {
 		t.Error("tuning one transport tuned the next")
