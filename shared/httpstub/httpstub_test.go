@@ -2,7 +2,9 @@ package httpstub
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -11,6 +13,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"telephone.computer/shared/logtest"
 )
@@ -177,6 +181,55 @@ func TestTheStubAnswersOnlyWhatTheTestExpects(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A hung exchange takes its request as any other does, and never answers it: the request ends with its context.
+func TestAHungExchangeWaitsUntilTheRequestEnds(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		stubbed := &logtest.T{TB: t}
+		client := New(stubbed, Hung(exchange("GET", api, "", 200, "never")))
+		ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+		defer cancel()
+		req, err := http.NewRequestWithContext(ctx, "GET", api, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		start := time.Now()
+		if resp, err := client.Do(req); !errors.Is(err, context.DeadlineExceeded) || time.Since(start) != time.Minute {
+			t.Errorf("Do = %v, %v after %v; want the deadline's error after a minute", resp, err, time.Since(start))
+		}
+		if failures := stubbed.End(); len(failures) != 0 {
+			t.Errorf("failed with %q; want the exchange taken", failures)
+		}
+	})
+}
+
+// A restarted server answers from its new stub alone, which knows nothing of the requests the last one took.
+func TestARestartedServerAnswersFromItsNewStub(t *testing.T) {
+	t.Parallel()
+	stubbed := &logtest.T{TB: t}
+	server := &Restartable{}
+	client := &http.Client{Transport: server}
+	var answers []string
+	for _, answer := range []string{"one", "two"} {
+		server.Restart(New(stubbed, exchange("GET", api, "", 200, answer)))
+		resp, err := client.Get(api)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, err := read(resp.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		answers = append(answers, string(body))
+	}
+	if !slices.Equal(answers, []string{"one", "two"}) {
+		t.Errorf("answers %q; want each restart's own", answers)
+	}
+	if failures := stubbed.End(); len(failures) != 0 {
+		t.Errorf("failed with %q; want each stub's exchange taken", failures)
 	}
 }
 

@@ -36,14 +36,6 @@ func (b *bearers) requests() int {
 	return len(b.seen)
 }
 
-// hanging is a server that never answers: each request waits until its context ends.
-type hanging struct{}
-
-func (hanging) RoundTrip(req *http.Request) (*http.Response, error) {
-	<-req.Context().Done()
-	return nil, req.Context().Err()
-}
-
 func TestTheClientCallsWithTheSessionWithinItsDeadline(t *testing.T) {
 	t.Parallel()
 	// A live window in the foreground, which may wait for its summary.
@@ -56,7 +48,6 @@ func TestTheClientCallsWithTheSessionWithinItsDeadline(t *testing.T) {
 	for name, tc := range map[string]struct {
 		host      host
 		exchanges []httpstub.Exchange
-		hang      bool
 		want      error         // nil: the receipt
 		bearers   []string      // the Authorization each request carried
 		took      time.Duration // how long the call took, to the second
@@ -70,7 +61,7 @@ func TestTheClientCallsWithTheSessionWithinItsDeadline(t *testing.T) {
 			host: host{token: "t", locked: true}, want: errLocked,
 		},
 		"a server that does not answer is given up at the deadline": {
-			host: host{token: "t"}, hang: true, want: errDeadline,
+			host: host{token: "t"}, exchanges: []httpstub.Exchange{httpstub.Hung(acknowledged)}, want: errDeadline,
 			bearers: []string{"Bearer t"}, took: callOverhead + liveWait,
 		},
 	} {
@@ -78,9 +69,6 @@ func TestTheClientCallsWithTheSessionWithinItsDeadline(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				seen := &bearers{next: httpstub.New(t, tc.exchanges...).Transport}
-				if tc.hang {
-					seen.next = hanging{}
-				}
 				client := NewClient(&http.Client{Transport: seen}, server, tc.host.client())
 				start := time.Now()
 				got, err := client.UploadWindow(t.Context(), req)

@@ -46,7 +46,7 @@ func TestAWindowSurvivesARestartOfTheServerAndIsAcknowledgedOnce(t *testing.T) {
 		if err := s.Write(t.Context(), seeded([]string{chatKey}, arrived("M1", "M2", "M3")...)); err != nil {
 			t.Fatal(err)
 		}
-		start, server := time.Now(), &restartable{}
+		start, server := time.Now(), &httpstub.Restartable{}
 		for _, step := range []struct {
 			name   string
 			at     time.Duration // since the first pass
@@ -65,7 +65,7 @@ func TestAWindowSurvivesARestartOfTheServerAndIsAcknowledgedOnce(t *testing.T) {
 		} {
 			time.Sleep(time.Until(start.Add(step.at)))
 			if step.stub != nil {
-				server.restart(httpstub.New(t, step.stub...))
+				server.Restart(httpstub.New(t, step.stub...))
 			}
 			if step.reopen {
 				if err := s.Close(); err != nil {

@@ -5,15 +5,14 @@ package httpstub
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -29,6 +28,8 @@ type Exchange struct {
 	Response Response `json:"response"`
 	// check, in an exchange Checked makes, judges the request's header and body in place of matching its body.
 	check func(header http.Header, body []byte) error
+	// hung, in an exchange Hung makes, never answers.
+	hung bool
 }
 
 // Request is what a request must be to match: its method, its URL and its body. Headers never match, so a cassette
@@ -50,6 +51,13 @@ func Post(url, body string, response Response) Exchange {
 // send, such as one holding a random id or the time it was sent: any other is matched whole, as Post's is.
 func Checked(method, url string, check func(header http.Header, body []byte) error, response Response) Exchange {
 	return Exchange{Request: Request{Method: method, URL: url}, Response: response, check: check}
+}
+
+// Hung is e from a server that never answers: the request it takes waits until its context ends, and fails with the
+// context's error, as a request to a host that accepted the connection and went silent does.
+func Hung(e Exchange) Exchange {
+	e.hung = true
+	return e
 }
 
 // Lines reads file, a test's expected request bodies one a line, as the code it ports printed them, and fails unless
@@ -137,6 +145,19 @@ func (s *stub) RoundTrip(req *http.Request) (*http.Response, error) {
 	if err != nil {
 		return nil, err
 	}
+	e, err := s.take(req, body)
+	if err != nil {
+		return nil, err
+	}
+	if e.hung {
+		<-req.Context().Done()
+		return nil, context.Cause(req.Context())
+	}
+	return e.Response.http(req), nil
+}
+
+// take takes the exchange req, sent with body, takes, or fails the test and says why none does.
+func (s *stub) take(req *http.Request, body []byte) (Exchange, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	url := req.URL.String()
@@ -156,7 +177,7 @@ func (s *stub) RoundTrip(req *http.Request) (*http.Response, error) {
 			}
 		}
 		s.pending = slices.Delete(s.pending, i, i+1)
-		return e.Response.http(req), nil
+		return e, nil
 	}
 	var why []string
 	if len(expects) > 0 {
@@ -167,10 +188,32 @@ func (s *stub) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 	if len(why) == 0 {
 		s.t.Errorf("httpstub: unexpected %s %s", req.Method, url)
-		return nil, fmt.Errorf("httpstub: unexpected %s %s", req.Method, url)
+		return Exchange{}, fmt.Errorf("httpstub: unexpected %s %s", req.Method, url)
 	}
 	s.t.Errorf("httpstub: %s %s %s", req.Method, url, strings.Join(why, "\nand "))
-	return nil, fmt.Errorf("httpstub: no exchange takes %s %s", req.Method, url)
+	return Exchange{}, fmt.Errorf("httpstub: no exchange takes %s %s", req.Method, url)
+}
+
+// Restartable is a server a test restarts: it answers each request through the client of its last Restart, a strict
+// stub of its own, which knows nothing of the requests an earlier one took. A request before the first Restart is a
+// programming error, and panics.
+type Restartable struct {
+	mu   sync.Mutex
+	stub http.RoundTripper
+}
+
+// Restart answers every later request through stub, a client New returned.
+func (r *Restartable) Restart(stub *http.Client) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.stub = stub.Transport
+}
+
+func (r *Restartable) RoundTrip(req *http.Request) (*http.Response, error) {
+	r.mu.Lock()
+	stub := r.stub
+	r.mu.Unlock()
+	return stub.RoundTrip(req)
 }
 
 func (s *stub) unanswered() {
@@ -225,167 +268,4 @@ func Cassette(t testing.TB, file string) *http.Client {
 		t.Fatalf("httpstub: %s: %v", file, err)
 	}
 	return New(t, exchanges...)
-}
-
-// publicHeaders are the only request headers whose values are no secret. A cassette keeps no request header, and the
-// recorder takes every other one's value, and its last word, such as the token after an auth scheme, for a
-// credential, which it replaces wherever an upstream echoes it: in a URL, a body or a kept header.
-var publicHeaders = []string{"Content-Type", "Accept", "Content-Length", "User-Agent"}
-
-// shortestCredential is the length under which a header's value, or its last word, is no credential, such as the
-// retry count an SDK sends on every request; replacing a "0" everywhere would turn limit=10 into limit=1[scrubbed].
-const shortestCredential = 8
-
-// credentialParams are the words that mark a URL's query parameter as a credential, such as api_key, access_token,
-// X-Amz-Signature or pwd. The recorder refuses a URL with one, or with user information: a cassette keeps its URL
-// whole.
-var credentialParams = []string{"key", "token", "secret", "sig", "auth", "pass", "pwd", "credential"}
-
-// keptHeaders are the only response headers a cassette keeps: what a client acts on, such as OpenAI's Retry-After-Ms,
-// which server/llm reads before Retry-After. The rest (cookies, request and organization ids, rate limits) never
-// reach it.
-var keptHeaders = []string{"Content-Type", "Retry-After", "Retry-After-Ms"}
-
-// scrubbed replaces a credential.
-const scrubbed = "[scrubbed]"
-
-// recorder sends each request to next, and keeps what was sent and answered.
-type recorder struct {
-	t         testing.TB
-	next      http.RoundTripper
-	mu        sync.Mutex
-	exchanges []Exchange
-	secrets   []string
-}
-
-// recordTo returns a client that sends through next, and writes the exchanges, scrubbed, to file when the test ends.
-func recordTo(t testing.TB, file string, next http.RoundTripper) *http.Client {
-	r := &recorder{t: t, next: next}
-	t.Cleanup(func() {
-		if err := r.write(file); err != nil {
-			t.Error(err)
-		}
-	})
-	return &http.Client{Transport: r}
-}
-
-func (r *recorder) RoundTrip(req *http.Request) (*http.Response, error) {
-	body, err := read(req.Body)
-	if err != nil {
-		return nil, err
-	}
-	if where, ok := urlCredential(req.URL); ok {
-		err := fmt.Errorf("httpstub: refused to record %s %s%s: %s may hold a credential, which the cassette would "+
-			"keep; send it in a header", req.Method, req.URL.Host, req.URL.Path, where)
-		r.t.Error(err)
-		return nil, err
-	}
-	out := req.Clone(req.Context())
-	out.Body, out.ContentLength = io.NopCloser(bytes.NewReader(body)), int64(len(body))
-	resp, err := r.next.RoundTrip(out)
-	if err != nil {
-		return nil, err
-	}
-	answer, err := read(resp.Body)
-	if err != nil {
-		return nil, err
-	}
-	resp.Body = io.NopCloser(bytes.NewReader(answer))
-	header := http.Header{}
-	for _, name := range keptHeaders {
-		if v := resp.Header.Values(name); len(v) > 0 {
-			header[name] = slices.Clone(v)
-		}
-	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	for name, values := range req.Header {
-		if slices.Contains(publicHeaders, http.CanonicalHeaderKey(name)) {
-			continue
-		}
-		for _, v := range values {
-			candidates := []string{v}
-			if fields := strings.Fields(v); len(fields) > 1 {
-				candidates = append(candidates, fields[len(fields)-1])
-			}
-			for _, secret := range candidates {
-				if len(secret) >= shortestCredential {
-					r.secrets = append(r.secrets, secret)
-				}
-			}
-		}
-	}
-	r.exchanges = append(r.exchanges, Exchange{
-		Request:  Request{Method: req.Method, URL: req.URL.String(), Body: body},
-		Response: Response{Status: resp.StatusCode, Header: header, Body: answer},
-	})
-	return resp, nil
-}
-
-// urlCredential says where u may hold a credential: in its user information, in a query parameter whose name holds
-// one of credentialParams, in any case, or in a pair with no name or no =, which a server may read by its place, once
-// its value is as long as a credential can be (shortestCredential), whatever it spells. The query is split on both &
-// and ;, as servers may split it, where url.Values drops a pair holding a ;.
-func urlCredential(u *url.URL) (string, bool) {
-	if u.User != nil {
-		return "its user information", true
-	}
-	for _, pair := range strings.FieldsFunc(u.RawQuery, func(r rune) bool { return r == '&' || r == ';' }) {
-		name, value, named := strings.Cut(pair, "=")
-		switch {
-		case !named && len(unescape(name)) >= shortestCredential:
-			return "a query pair with no =", true
-		case named && name == "" && len(unescape(value)) >= shortestCredential:
-			return "a query pair with no name", true
-		}
-		for _, word := range credentialParams {
-			if strings.Contains(strings.ToLower(unescape(name)), word) {
-				return "its query parameter " + unescape(name), true
-			}
-		}
-	}
-	return "", false
-}
-
-// unescape is a query's name or value unescaped, or as it is when it does not unescape.
-func unescape(part string) string {
-	if unescaped, err := url.QueryUnescape(part); err == nil {
-		return unescaped
-	}
-	return part
-}
-
-// write writes the exchanges to file with every credential replaced, longest first, so none survives in part.
-func (r *recorder) write(file string) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	secrets := slices.Clone(r.secrets)
-	slices.SortFunc(secrets, func(a, b string) int { return len(b) - len(a) })
-	scrub := func(s string) string {
-		for _, secret := range secrets {
-			s = strings.ReplaceAll(s, secret, scrubbed)
-		}
-		return s
-	}
-	exchanges := make([]Exchange, len(r.exchanges))
-	for i, e := range r.exchanges {
-		header := http.Header{}
-		for name, values := range e.Response.Header {
-			for _, v := range values {
-				header.Add(name, scrub(v))
-			}
-		}
-		exchanges[i] = Exchange{
-			Request:  Request{Method: e.Request.Method, URL: scrub(e.Request.URL), Body: Body(scrub(string(e.Request.Body)))},
-			Response: Response{Status: e.Response.Status, Header: header, Body: Body(scrub(string(e.Response.Body)))},
-		}
-	}
-	data, err := json.MarshalIndent(exchanges, "", "  ")
-	if err != nil {
-		return fmt.Errorf("httpstub: %s: %w", file, err)
-	}
-	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
-		return err
-	}
-	return os.WriteFile(file, append(data, '\n'), 0o644)
 }

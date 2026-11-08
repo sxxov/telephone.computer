@@ -8,7 +8,6 @@ import (
 	"maps"
 	"net/http"
 	"strconv"
-	gosync "sync"
 	"time"
 
 	"connectrpc.com/connect"
@@ -94,26 +93,6 @@ func exchange(req *apiv1.UploadWindowRequest, res httpstub.Response) (httpstub.E
 			Body: body},
 		Response: res,
 	}, err
-}
-
-// restartable is the server as a test restarts it: from each restart it answers through a new strict stub, which
-// knows nothing of the requests the last one saw.
-type restartable struct {
-	mu   gosync.Mutex
-	stub http.RoundTripper
-}
-
-func (r *restartable) restart(stub *http.Client) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.stub = stub.Transport
-}
-
-func (r *restartable) RoundTrip(req *http.Request) (*http.Response, error) {
-	r.mu.Lock()
-	stub := r.stub
-	r.mu.Unlock()
-	return stub.RoundTrip(req)
 }
 
 // host answers the platform host's calls as the app does, through the generated client: the session token, or none,
