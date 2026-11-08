@@ -155,11 +155,13 @@ custom_rules:
     message: A crash's message is fixed text, so no secret or raw content reaches a crash report (C21)
     severity: error
 
-  # Motion is DesignSystem's: one content switch animates what changes (RFC 6.4).
+  # Motion is DesignSystem's Motion folder's: one content switch animates what changes (RFC 6.4), so neither a feature
+  # module nor the rest of DesignSystem animates on its own.
   ad_hoc_animation:
     name: Ad-hoc animation
-    included: /Packages/Features/
+    included: [/Packages/Features/, /Packages/DesignSystem/]
+    excluded: /Packages/DesignSystem/Sources/DesignSystem/Motion/
     regex: \b(withAnimation|withTransaction|PhaseAnimator|KeyframeAnimator)\b|\.(animation|transition|transaction|phaseAnimator|keyframeAnimator)\b
     excluded_match_kinds: *code
-    message: A feature module takes its motion from DesignSystem, never its own animation (RFC 6.4)
+    message: Motion comes from DesignSystem's ContentSwitch, never its own animation (RFC 6.4)
     severity: error
