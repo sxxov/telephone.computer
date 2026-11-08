@@ -3,6 +3,7 @@ package bridge
 import (
 	"context"
 
+	"go.mau.fi/util/ptr"
 	"maunium.net/go/mautrix/event"
 
 	coredb "telephone.computer/core/store/gen"
@@ -18,8 +19,7 @@ func (s *roomState) take(t event.Type, parsed any) error {
 	case *event.RoomNameEventContent:
 		s.title = &c.Name
 	case *event.RoomAvatarEventContent:
-		avatar := string(c.URL)
-		s.avatar = &avatar
+		s.avatar = ptr.Ptr(string(c.URL))
 	case *event.BridgeEventContent:
 		if t == event.StateBridge {
 			s.kind = &c.BeeperRoomTypeV2
@@ -55,20 +55,4 @@ func (s *roomState) write(ctx context.Context, q *coredb.Queries, chat int64) er
 		return q.SetChatCapabilities(ctx, coredb.SetChatCapabilitiesParams{ID: chat, Capabilities: *s.capabilities})
 	}
 	return nil
-}
-
-// deref is a field's value, or "" when no event set it.
-func deref(field *string) string {
-	if field == nil {
-		return ""
-	}
-	return *field
-}
-
-// orEmptyObject is the capabilities field, or no capabilities when no event set them.
-func orEmptyObject(field *string) string {
-	if field == nil {
-		return "{}"
-	}
-	return *field
 }

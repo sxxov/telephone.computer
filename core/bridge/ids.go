@@ -18,11 +18,12 @@ import (
 // ServerName is the server part of the Matrix ids this side mints. No homeserver serves it.
 const ServerName = "telephone.invalid"
 
-// UserID is the user's own Matrix user, which bridgev2 sends as what any of the user's logins did on any device.
-const UserID id.UserID = "@user:" + ServerName
-
-// botID is the bridge bot, which bridgev2 makes rooms as.
-const botID id.UserID = "@bot:" + ServerName
+var (
+	// UserID is the user's own Matrix user, which bridgev2 sends as what any of the user's logins did on any device.
+	UserID = id.NewUserID("user", ServerName)
+	// botID is the bridge bot, which bridgev2 makes rooms as.
+	botID = id.NewUserID("bot", ServerName)
+)
 
 // ghostPrefix starts a ghost's localpart.
 const ghostPrefix = "ghost_"
@@ -186,21 +187,18 @@ func ghostOf(user id.UserID) (networkid.UserID, bool) {
 	return networkid.UserID(decoded), true
 }
 
-// mediaPrefix starts the content URI of a network's media, which the network fetches on demand (bridgev2's direct
-// media).
-const mediaPrefix = "mxc://" + ServerName + "/"
-
-// contentURI is the content URI of a network's media.
+// contentURI is the content URI of a network's media, which the network fetches on demand (bridgev2's direct media):
+// its media id is the network's, in base64url, whose alphabet a media id allows.
 func contentURI(media networkid.MediaID) id.ContentURIString {
-	return id.ContentURIString(mediaPrefix + base64.RawURLEncoding.EncodeToString(media))
+	return id.ContentURI{Homeserver: ServerName, FileID: base64.RawURLEncoding.EncodeToString(media)}.CUString()
 }
 
 // mediaOf is the network media a content URI names, or false.
 func mediaOf(uri id.ContentURIString) (networkid.MediaID, bool) {
-	s, ok := strings.CutPrefix(string(uri), mediaPrefix)
-	if !ok {
+	parsed, err := uri.Parse()
+	if err != nil || parsed.Homeserver != ServerName {
 		return nil, false
 	}
-	b, err := base64.RawURLEncoding.DecodeString(s)
+	b, err := base64.RawURLEncoding.DecodeString(parsed.FileID)
 	return networkid.MediaID(b), err == nil && len(b) > 0
 }

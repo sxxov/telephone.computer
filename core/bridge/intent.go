@@ -1,12 +1,14 @@
 package bridge
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"os"
 	"time"
 
+	"go.mau.fi/util/ptr"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/bridgev2"
 	"maunium.net/go/mautrix/event"
@@ -212,8 +214,10 @@ func (i *intent) CreateRoom(ctx context.Context, req *mautrix.ReqCreateRoom) (id
 			return err
 		}
 		chat, err = q.UpsertChat(ctx, coredb.UpsertChatParams{
-			Key: chatkey.Of(network, string(login), string(key.ID)), AccountID: account, Kind: deref(state.kind),
-			Title: deref(state.title), Avatar: deref(state.avatar), Capabilities: orEmptyObject(state.capabilities),
+			Key: chatkey.Of(network, string(login), string(key.ID)), AccountID: account, Kind: ptr.Val(state.kind),
+			Title: ptr.Val(state.title), Avatar: ptr.Val(state.avatar),
+			// A room made with no features has none: json.Marshal never makes "".
+			Capabilities: cmp.Or(ptr.Val(state.capabilities), "{}"),
 		})
 		return err
 	})
