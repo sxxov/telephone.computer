@@ -83,7 +83,8 @@ func Tasks(ctx context.Context, dir string, env []string) (map[string]Task, erro
 
 // Env returns the environment dir's configuration sets, [env] among it, by name, as mise renders it (mise env --json):
 // what every task's environment starts from, before the task's own env table. env is added to the environment, as for
-// Tasks, which keys a cached result on no file mise reads alike.
+// Tasks. Unlike Tasks, mise env reads parent and global configuration too, so a mise.local.toml or a MISE_ENV profile
+// is part of what it returns. As for Tasks, go test keys a cached result on no file mise reads.
 func Env(ctx context.Context, dir string, env []string) (map[string]string, error) {
 	return listed(ctx, dir, env, "env")
 }
