@@ -67,7 +67,7 @@ public struct MessageStatusMark: View {
         switch status {
         case .pending, .waitingNetwork, .unknown:
             Image(systemName: "clock").font(font).foregroundStyle(quiet)
-                .frame(width: emSize * 1.5)
+                .frame(width: emSize * markWidth)
         case .sent:
             Ticks(count: 1, emSize: emSize).foregroundStyle(quiet)
         case .delivered:
@@ -76,7 +76,7 @@ public struct MessageStatusMark: View {
             Ticks(count: 2, emSize: emSize).foregroundStyle(strong)
         case .failedRetryable, .failedPermanent:
             Image(systemName: "exclamationmark.circle.fill").font(font).foregroundStyle(.statusFailure)
-                .frame(width: emSize * 1.5)
+                .frame(width: emSize * markWidth)
         }
     }
 
@@ -104,7 +104,10 @@ extension MessageStatus {
     var failed: Bool { self == .failedRetryable || self == .failedPermanent }
 }
 
-/// One tick or two, as strokes an em tall and one and a half wide: the second tick's short arm is hidden behind the
+/// The mark's width, in ems: the double tick's, the widest mark, which every mark takes.
+nonisolated private let markWidth: CGFloat = 1.5
+
+/// One tick or two, as strokes an em tall and markWidth wide: the second tick's short arm is hidden behind the
 /// first's long one, as WhatsApp's pair is.
 struct Ticks: View {
     let count: Int
@@ -113,16 +116,16 @@ struct Ticks: View {
     var body: some View {
         TickShape(count: count)
             .stroke(style: StrokeStyle(lineWidth: emSize * 0.11, lineCap: .round, lineJoin: .round))
-            .frame(width: emSize * 1.5, height: emSize * 0.7)
+            .frame(width: emSize * markWidth, height: emSize * 0.7)
     }
 }
 
-/// The ticks' path in a box one and a half ems wide: each tick a short arm down to the right and a long one up.
+/// The ticks' path in a box markWidth ems wide: each tick a short arm down to the right and a long one up.
 struct TickShape: Shape {
     let count: Int
 
     nonisolated func path(in rect: CGRect) -> Path {
-        let unit = rect.width / 1.5
+        let unit = rect.width / markWidth
         let height = rect.height
         var path = Path()
         // The single tick sits where the pair's second does, so the mark ends at the same edge whatever its count.
