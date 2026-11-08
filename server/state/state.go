@@ -2,13 +2,15 @@
 // that moves only when the state does. The writes that change a user's state move their version to now in the same
 // transaction (server/spaces), so GetState reads the version and the state in one read transaction, and they agree.
 // Which Spaces are paid for, and so what the server funds, changes with time alone too, as a paid period ends. So the
-// ETag names the earliest end the answer counts beside the version, and its max-age stops there: a lapse answers
-// anew, with no write to bump the version. A GET whose If-None-Match names the ETag answers 304 Not Modified.
+// ETag is a digest of the whole answer, which changes with anything in it, a lapse or the caller's user id among it,
+// whether or not a write bumped the version; and its max-age stops at the earliest end the answer counts. A GET whose
+// If-None-Match names the ETag answers 304 Not Modified.
 package state
 
 import (
 	"context"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"net/http"
 	"strconv"
@@ -16,11 +18,13 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/proto"
 
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	"telephone.computer/server/authz"
 	"telephone.computer/server/identity/session"
 	controldb "telephone.computer/server/store/control/gen"
+	"telephone.computer/shared/digest"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/sqltx"
 )
@@ -58,13 +62,18 @@ func (s *Service) GetState(ctx context.Context, _ apiv1server.GetStateRequest) (
 		if err != nil {
 			return err
 		}
-		etag, cache := ETag(uint64(version), view.Until), cacheControl(now, view.Until)
+		answer := &apiv1.GetStateResponse{
+			StateVersion: uint64(version), UserId: user, Spaces: view.Spaces, Funded: view.Funded,
+		}
+		etag, err := ETag(answer)
+		if err != nil {
+			return err
+		}
+		cache := cacheControl(now, view.Until)
 		if call.HTTPMethod() == http.MethodGet && Matches(call.RequestHeader().Get("If-None-Match"), etag) {
 			return connect.NewNotModifiedError(http.Header{"Etag": {etag}, "Cache-Control": {cache}})
 		}
-		res = &apiv1.GetStateResponse{
-			StateVersion: uint64(version), UserId: user, Spaces: view.Spaces, Funded: view.Funded,
-		}
+		res = answer
 		call.ResponseHeader().Set("Etag", etag)
 		call.ResponseHeader().Set("Cache-Control", cache)
 		return nil
@@ -75,16 +84,15 @@ func (s *Service) GetState(ctx context.Context, _ apiv1server.GetStateRequest) (
 	return res, nil
 }
 
-// ETag is the entity tag of the state at version while until, the earliest end of a paid period it counts, is still
-// to come, or zero when none it counts ends: the version, then until in Unix milliseconds unless it is zero, quoted.
-// Given a version, until alone decides which Spaces are paid for, and so what is funded (authz.View), so the two name
-// the answer. Every user whose state never changed answers "0".
-func ETag(version uint64, until time.Time) string {
-	tag := strconv.FormatUint(version, 10)
-	if !until.IsZero() {
-		tag += "." + strconv.FormatInt(until.UnixMilli(), 10)
+// ETag is the entity tag of answer: the digest of its deterministic encoding, quoted. The answer holds the caller's
+// user id, so no two users' answers share a tag, and anything that changes the answer changes its tag. The encoding
+// is deterministic within a build, so a release that encodes an answer otherwise costs each device one full answer.
+func ETag(answer *apiv1.GetStateResponse) (string, error) {
+	encoded, err := proto.MarshalOptions{Deterministic: true}.Marshal(answer)
+	if err != nil {
+		return "", err
 	}
-	return strconv.Quote(tag)
+	return strconv.Quote(digest.Sum(digest.StateAnswer, hex.EncodeToString(encoded))), nil
 }
 
 // cacheControl keeps an answer out of every shared cache, and has a device hold it for MaxAge, or until until, the

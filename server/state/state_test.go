@@ -85,6 +85,12 @@ func getState(ctx context.Context, client apiv1connect.StateServiceClient, sessi
 	return res, call.ResponseHeader(), err
 }
 
+// tagged reports whether header names res's ETag, the digest of the answer.
+func tagged(res *apiv1.GetStateResponse, header http.Header) bool {
+	tag, err := state.ETag(res)
+	return err == nil && header.Get("Etag") == tag
+}
+
 // maxAge is how long the answer with header holds, by its Cache-Control, which also keeps it out of shared caches;
 // -1 when it says otherwise.
 func maxAge(header http.Header) time.Duration {
@@ -146,8 +152,7 @@ func paid(state *apiv1.GetStateResponse) []string {
 }
 
 // A device that holds the current ETag gets 304 Not Modified, and one whose state changed since gets the new state
-// under a new ETag, the version quoted while no paid period ends. Another user's change leaves the caller's ETag as it
-// was.
+// under a new ETag, the answer's digest. Another user's change leaves the caller's ETag as it was.
 func TestGetStateAnswersNotModifiedUntilTheStateChanges(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
@@ -167,9 +172,8 @@ func TestGetStateAnswersNotModifiedUntilTheStateChanges(t *testing.T) {
 	ana := sessions["ana"]
 	first, header, err := getState(ctx, states, ana, "")
 	etag := header.Get("Etag")
-	if err != nil || first == nil || first.GetUserId() != "ana" || len(first.GetSpaces()) != 0 ||
-		etag != state.ETag(first.GetStateVersion(), time.Time{}) {
-		t.Fatalf("a first GetState = %v, ETag %q, %v; want ana's empty state under its version", first, etag, err)
+	if err != nil || first == nil || first.GetUserId() != "ana" || len(first.GetSpaces()) != 0 || !tagged(first, header) {
+		t.Fatalf("a first GetState = %v, ETag %q, %v; want ana's empty state under its digest", first, etag, err)
 	}
 	if again, header, err := getState(ctx, states, ana, etag); err != nil || again != nil || header.Get("Etag") != etag {
 		t.Errorf("GetState with the current ETag = %v, ETag %q, %v; want Not Modified", again, header.Get("Etag"), err)
@@ -189,7 +193,7 @@ func TestGetStateAnswersNotModifiedUntilTheStateChanges(t *testing.T) {
 	}
 	changed, header, err := getState(ctx, states, ana, etag)
 	newer := header.Get("Etag")
-	if err != nil || changed == nil || newer == etag || newer != state.ETag(changed.GetStateVersion(), time.Time{}) ||
+	if err != nil || changed == nil || newer == etag || !tagged(changed, header) ||
 		changed.GetStateVersion() <= first.GetStateVersion() || len(changed.GetSpaces()) != 1 ||
 		changed.GetSpaces()[0].GetId() != space || len(changed.GetSpaces()[0].GetChats()) != 1 {
 		t.Fatalf("after ana's Create, GetState with the old ETag = %v, ETag %q, %v; want her Space under a later "+
@@ -214,11 +218,40 @@ func TestGetStateOverPostAnswersTheState(t *testing.T) {
 		t.Fatal(err)
 	}
 	post := apiv1connect.NewStateServiceClient(ts.Client(), ts.URL)
-	unchanged := state.ETag(0, time.Time{})
-	res, header, err := getState(ctx, post, token, unchanged)
-	if err != nil || res == nil || header.Get("Etag") != unchanged {
-		t.Errorf("GetState over POST with the current ETag = %v, ETag %q, %v; want the state", res, header.Get("Etag"),
+	res, header, err := getState(ctx, post, token, "*")
+	if err != nil || res == nil || !tagged(res, header) {
+		t.Errorf("GetState over POST with If-None-Match * = %v, ETag %q, %v; want the state", res, header.Get("Etag"),
 			err)
+	}
+}
+
+// No two users share an ETag, even at one version: a device that holds one user's state and asks as another, here
+// both never changed, gets the other's state under a tag of its own, never a 304 that keeps the first user's.
+func TestAnotherUsersETagAnswersTheCallersState(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	f := control.Open(t)
+	ts := serve(f)
+	t.Cleanup(ts.Close)
+	states := apiv1connect.NewStateServiceClient(ts.Client(), ts.URL, connect.WithHTTPGet())
+	sessions := map[string]string{}
+	for _, user := range []string{"ana", "ben"} {
+		token, _, err := storetest.SignedIn(ctx, f, user, apiv1.Provider_PROVIDER_DEV)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sessions[user] = token
+	}
+	anas, header, err := getState(ctx, states, sessions["ana"], "")
+	if err != nil || anas == nil {
+		t.Fatalf("ana's GetState = %v, %v; want her state", anas, err)
+	}
+	held := header.Get("Etag")
+	bens, header, err := getState(ctx, states, sessions["ben"], held)
+	if err != nil || bens.GetUserId() != "ben" || bens.GetStateVersion() != anas.GetStateVersion() ||
+		header.Get("Etag") == held || !tagged(bens, header) {
+		t.Errorf("ben's GetState with ana's ETag %q = %v, ETag %q, %v; want his state at her version, under his own",
+			held, bens, header.Get("Etag"), err)
 	}
 }
 
@@ -283,10 +316,9 @@ func TestALapseChangesTheAnswerAndItsETagWithNoWrite(t *testing.T) {
 				if version == 0 {
 					version = res.GetStateVersion()
 				}
-				if res == nil || res.GetStateVersion() != version || header.Get("Etag") == etag ||
-					header.Get("Etag") != state.ETag(version, until) {
-					t.Fatalf("%s: GetState with ETag %q = %v, ETag %q; want the state anew at version %d, under %s",
-						step.name, etag, res, header.Get("Etag"), version, state.ETag(version, until))
+				if res == nil || res.GetStateVersion() != version || header.Get("Etag") == etag || !tagged(res, header) {
+					t.Fatalf("%s: GetState with ETag %q = %v, ETag %q; want the state anew at version %d, under its "+
+						"digest", step.name, etag, res, header.Get("Etag"), version)
 				}
 				if !slices.Equal(paid(res), step.paid) || res.GetFunded().GetSelectAll() != step.selectAll ||
 					!slices.Equal(res.GetFunded().GetKeys(), step.keys) {
@@ -361,7 +393,7 @@ func TestMaxAgeNeverPassesTheEarliestEnd(t *testing.T) {
 // If-None-Match names the ETag when any tag of its list does, weak or strong, or when it is "*".
 func TestMatches(t *testing.T) {
 	t.Parallel()
-	etag := state.ETag(7, time.Time{})
+	const etag = `"7"`
 	for header, want := range map[string]bool{
 		`"7"`:              true,
 		`W/"7"`:            true,

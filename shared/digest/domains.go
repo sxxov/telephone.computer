@@ -35,4 +35,7 @@ const (
 	// ReviewedRecording is a recording's exact bytes, as the stamp of the person who reviewed it holds them
 	// (core/replay): a stamp passes only the bytes reviewed.
 	ReviewedRecording Domain = "reviewed_recording.v1"
+	// StateAnswer names one answer of GetState's by its deterministic protobuf encoding, in hex (server/state): its
+	// ETag.
+	StateAnswer Domain = "state_answer.v1"
 )
