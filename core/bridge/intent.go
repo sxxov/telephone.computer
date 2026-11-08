@@ -182,6 +182,7 @@ func (i *intent) SetProfile(context.Context, any) error { return nil }
 
 // CreateRoom makes a portal's chat, on the login that sees it, and answers its room id. bridgev2 names the portal by
 // the room id it asks for. A shared portal has no receiver, and is the chat of the login it was made for.
+// It relies on portal.CapState.Source, set just before Bot.CreateRoom (v0.31.0 bridgev2/portal.go:5383), for now.
 func (i *intent) CreateRoom(ctx context.Context, req *mautrix.ReqCreateRoom) (id.RoomID, error) {
 	key, ok := portalOf(req.BeeperLocalRoomID)
 	if !ok {
