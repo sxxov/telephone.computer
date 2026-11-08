@@ -15,6 +15,7 @@ type Attrs struct{}
 var Attr Attrs
 
 func (Attrs) Err(error) slog.Attr              { return slog.Attr{} }
+func (Attrs) ErrClass(error) slog.Attr         { return slog.Attr{} }
 func (Attrs) Kind(Name) slog.Attr              { return slog.Attr{} }
 func (Attrs) Set(Name) slog.Attr               { return slog.Attr{} }
 func (Attrs) Procedure(connect.Spec) slog.Attr { return slog.Attr{} }
@@ -35,6 +36,14 @@ func New(inner slog.Handler) *slog.Logger { return slog.New(handler{inner}) }
 func SetDefault(logger *slog.Logger) { slog.SetDefault(slog.New(handler{logger.Handler()})) }
 
 func HTTPErrors(logger *slog.Logger) slog.Handler { return handler{logger.Handler()} }
+
+// Errs logs an error by its text, which shared/logging, whose own tests check Err, alone of shared/ may: its Attrs
+// hold Err, and it hands them on as it likes.
+func Errs(logger *slog.Logger, err error) {
+	logger.Error("failed", Attr.Err(err))
+	var anything any = Attr
+	_ = anything
+}
 
 // Own makes a record from text no record held: here too, a message is a constant.
 func Own(r slog.Record, text string) slog.Record {

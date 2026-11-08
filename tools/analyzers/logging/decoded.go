@@ -17,27 +17,36 @@ import (
 var owned = map[string]bool{loggingPath + ".Name": true, scope.Connect + ".Spec": true, slogPath + ".Record": true}
 
 // checkConverted reports node when it is converted to an interface, explicitly or not, through which a callee may
-// write one of the owned types: given to a place of an interface type (tools/internal/slots), or a conversion's
-// operand.
+// write one of the owned types (converted).
 func (c *checker) checkConverted(node ast.Node, stack []ast.Node) {
-	expr, ok := node.(ast.Expr)
-	if !ok || len(stack) == 0 {
-		return
-	}
-	places, _ := slots.Of(c.pass.TypesInfo, expr, stack)
-	if call, ok := stack[len(stack)-1].(*ast.CallExpr); ok && call.Fun != expr && c.pass.TypesInfo.Types[call.Fun].IsType() {
-		places = []slots.Slot{{From: c.pass.TypesInfo.TypeOf(expr), To: c.pass.TypesInfo.TypeOf(call.Fun)}}
-	}
-	for _, place := range places {
-		if place.From == nil || place.To == nil || !anyValue(place.To) {
-			continue
-		}
+	for _, place := range converted(c.pass.TypesInfo, node, stack) {
 		if held := c.writable(place.From); held != nil {
-			c.pass.Reportf(expr.Pos(), "converts %s, which holds a %s, to %s: a decoder or a scanner given it writes "+
+			c.pass.Reportf(node.Pos(), "converts %s, which holds a %s, to %s: a decoder or a scanner given it writes "+
 				"what it reads there, and a Name, a Spec and a record are the code's own", short(place.From), short(held),
 				short(place.To))
 		}
 	}
+}
+
+// converted are the conversions of node, an expression whose parent is the innermost node of stack, to a place that
+// takes a value of any type (anyValue): given to a place of an interface type (tools/internal/slots), or a
+// conversion's operand.
+func converted(info *types.Info, node ast.Node, stack []ast.Node) []slots.Slot {
+	expr, ok := node.(ast.Expr)
+	if !ok || len(stack) == 0 {
+		return nil
+	}
+	places, _ := slots.Of(info, expr, stack)
+	if call, ok := stack[len(stack)-1].(*ast.CallExpr); ok && call.Fun != expr && info.Types[call.Fun].IsType() {
+		places = []slots.Slot{{From: info.TypeOf(expr), To: info.TypeOf(call.Fun)}}
+	}
+	var conversions []slots.Slot
+	for _, place := range places {
+		if place.From != nil && place.To != nil && anyValue(place.To) {
+			conversions = append(conversions, place)
+		}
+	}
+	return conversions
 }
 
 // anyValue reports whether a place of type t takes a value of any type, which a callee may hand a decoder: an

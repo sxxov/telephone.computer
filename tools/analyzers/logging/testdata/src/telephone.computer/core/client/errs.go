@@ -1,0 +1,43 @@
+package client
+
+import (
+	"fmt"
+	"log/slog"
+
+	"telephone.computer/shared/logging"
+)
+
+// The ways round forbidigo's refusal of Attr.Err by name, in code the core runs: any selection of Attrs's Err, through
+// a type that embeds Attrs too, and any conversion of a type whose methods include it to an interface or a type
+// parameter, whose method set an assertion could give Err back from.
+type (
+	embedded struct{ logging.Attrs }
+	pointed  struct{ *logging.Attrs }
+	shadowed struct{ logging.Attrs }
+	errer    interface{ Err(error) slog.Attr }
+)
+
+// Err is shadowed's own, which hides the one it embeds.
+func (shadowed) Err(error) slog.Attr { return slog.Attr{} }
+
+func generic[T any](T) {}
+
+func Errors(logger *slog.Logger, err error) {
+	logger.Error("failed", logging.Attr.ErrClass(err))
+	logger.Error("failed", logging.Attr.Err(err))           // want `selects logging.Attrs.Err`
+	logger.Error("failed", embedded{}.Err(err))             // want `selects logging.Attrs.Err`
+	logger.Error("failed", pointed{&logging.Attr}.Err(err)) // want `selects logging.Attrs.Err`
+	logger.Error("failed", embedded{}.Attrs.Err(err))       // want `selects logging.Attrs.Err`
+	errOf := logging.Attrs.Err                              // want `selects logging.Attrs.Err`
+	_ = errOf
+	logger.Error("failed", shadowed{}.Err(err))
+
+	var face errer = logging.Attr // want `converts logging.Attrs, whose methods include logging.Attrs.Err, to client.errer`
+	var anything any = embedded{} // want `converts client.embedded, whose methods include logging.Attrs.Err, to any`
+	_ = errer(&logging.Attr)      // want `converts \*logging.Attrs, whose methods include logging.Attrs.Err, to client.errer`
+	_ = fmt.Sprint(pointed{})     // want `converts client.pointed, whose methods include logging.Attrs.Err, to any`
+	generic(logging.Attr)         // want `converts logging.Attrs, whose methods include logging.Attrs.Err, to T`
+	var mine errer = shadowed{}
+	attrs := logging.Attr
+	_, _, _, _ = face, anything, mine, attrs
+}
