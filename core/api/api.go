@@ -19,6 +19,7 @@ import (
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/core"
+	"telephone.computer/shared/direct"
 )
 
 // Core is the process's one core (RFC §5.1). The app creates it at process start, in App.init or
@@ -52,9 +53,10 @@ type Subscription struct {
 	cancel context.CancelFunc
 }
 
-// NewCore creates the process's core, which calls host through the generated PlatformHostService client.
+// NewCore creates the process's core, which calls host through the generated PlatformHostService client, and our
+// server with no proxy (shared/direct).
 func NewCore(host PlatformHost) *Core {
-	return &Core{core: core.New(corev1.NewPlatformHostServiceClient(host.Call))}
+	return &Core{core: core.New(corev1.NewPlatformHostServiceClient(host.Call), direct.Transport())}
 }
 
 // Call starts a unary method and returns at once. Its answer reaches sink.Next, then sink.Done(nil); a failure reaches

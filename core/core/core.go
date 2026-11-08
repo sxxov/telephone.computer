@@ -15,7 +15,6 @@ import (
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/store"
 	coresync "telephone.computer/core/sync"
-	"telephone.computer/shared/direct"
 )
 
 // ErrNotStarted ends a call that needs what Start opens, made before Start.
@@ -47,17 +46,18 @@ type Core struct {
 	// windows is the memory windows (core/sync), which Start makes when the app names our server; nil until then, and
 	// for a core that names none.
 	windows atomic.Pointer[coresync.Sync]
-	// transport carries the core's calls to our server: shared/direct's, with no proxy, or a test's strict stub.
+	// transport carries the core's calls to our server: the one New was given.
 	transport http.RoundTripper
 	life      lifecycle
 }
 
 var _ corev1.API = (*Core)(nil)
 
-// New creates the process's core, which reaches the app through host. A Core made any other way takes no lifecycle
+// New creates the process's core, which reaches the app through host and our server through transport: shared/direct's,
+// with no proxy, in the apps (core/api), and a strict stub in a test. A Core made any other way takes no lifecycle
 // call.
-func New(host corev1.PlatformHostService) *Core {
-	c := &Core{host: host, transport: direct.Transport()}
+func New(host corev1.PlatformHostService, transport http.RoundTripper) *Core {
+	c := &Core{host: host, transport: transport}
 	c.life.turn = make(chan struct{}, 1)
 	c.life.sent.stops = map[context.Context]context.CancelCauseFunc{}
 	return c

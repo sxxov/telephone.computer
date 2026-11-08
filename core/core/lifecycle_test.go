@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"strconv"
 	"sync"
@@ -141,10 +142,13 @@ func clientOf(ul *bridgev2.UserLogin) *client {
 	return ul.Client.(*client)
 }
 
-// started is a core whose bridge is bridgev2's own, over db, with a login per client and the network package's probe,
-// and which knows each login's doorbell. The network resets every login's connection itself, as a
-// NetworkResettingNetwork does. The lifecycle reaches no Matrix side. Its caller stops the bridge.
-func started(db *sql.DB, clients ...*client) (*Core, *bridgetest.Bridge, error) {
+// started is a core that reaches the app through host and our server through transport, whose bridge is bridgev2's
+// own, over db, with a login per client and the network package's probe, and which knows each login's doorbell. The
+// network resets every login's connection itself, as a NetworkResettingNetwork does. The lifecycle reaches no Matrix
+// side. Its caller stops the bridge.
+func started(db *sql.DB, host corev1.PlatformHostService, transport http.RoundTripper, clients ...*client) (
+	*Core, *bridgetest.Bridge, error,
+) {
 	byID := map[networkid.UserLoginID]*client{}
 	logins := make([]database.UserLogin, len(clients))
 	for i, cl := range clients {
@@ -164,7 +168,7 @@ func started(db *sql.DB, clients ...*client) (*Core, *bridgetest.Bridge, error) 
 	if err != nil {
 		return nil, nil, err
 	}
-	c := New(nil)
+	c := New(host, transport)
 	c.bridge = br.Bridge
 	c.probe = func(ctx context.Context, ul *bridgev2.UserLogin) error { return clientOf(ul).probe(ctx) }
 	c.named = func(doorbell string) *bridgev2.UserLogin {
@@ -295,7 +299,7 @@ func TestEachLifecycleCallDrivesTheLogins(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				a, b := newClient(closed), newClient(closed)
-				c, br, err := started(sqlitetest.Empty.Open(t), a, b)
+				c, br, err := started(sqlitetest.Empty.Open(t), nil, nil, a, b)
 				if err != nil {
 					t.Fatal(err)
 				}

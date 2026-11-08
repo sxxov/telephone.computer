@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
+	"telephone.computer/shared/httpstub"
 )
 
 // Start opens core.sqlite in a data directory that exists, whether or not it names our server, and fails, opening
@@ -25,7 +26,8 @@ func TestStartFailsWhenTheDataDirectoryDoesNotExist(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			c := New(nil)
+			// A strict stub with no answers: Start calls nothing on our server.
+			c := New(nil, httpstub.New(t).Transport)
 			_, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: tc.dir(t), ServerUrl: tc.server})
 			if s := c.store.Load(); s != nil {
 				t.Cleanup(func() {
@@ -47,7 +49,7 @@ func TestStartFailsWhenTheDataDirectoryDoesNotExist(t *testing.T) {
 // The timeline comes from the core.sqlite that Start opened, and only after Start; a second Start fails.
 func TestAStartedCoreObservesItsStoreAndStartsOnce(t *testing.T) {
 	t.Parallel()
-	c := New(nil)
+	c := New(nil, nil)
 	request := &corev1.ObserveTimelineRequest{ChatKey: "c", Limit: 50}
 	if err := c.ObserveTimeline(t.Context(), request, nil); !errors.Is(err, ErrNotStarted) {
 		t.Fatalf("ObserveTimeline before Start: %v, want ErrNotStarted", err)

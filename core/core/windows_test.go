@@ -152,18 +152,17 @@ func TestTheLifecycleDrivesTheMemoryWindows(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				a, b := newClient(closed), newClient(closed)
-				dir := t.TempDir()
-				c, br, err := started(sqlitetest.Empty.Open(t), a, b)
-				if err != nil {
-					t.Fatal(err)
-				}
 				sentAt := a.start.Add(-time.Hour)
 				exchanges, err := states(tc.reads, sentAt, tc.answers)
 				if err != nil {
 					t.Fatal(err)
 				}
 				stub := httpstub.New(t, exchanges...)
-				c.host, c.transport = windowtest.Host{Token: "t"}.Client(), stub.Transport
+				dir := t.TempDir()
+				c, br, err := started(sqlitetest.Empty.Open(t), windowtest.Host{Token: "t"}.Client(), stub.Transport, a, b)
+				if err != nil {
+					t.Fatal(err)
+				}
 				url := windowtest.Server
 				if tc.noServer {
 					url = ""
@@ -196,18 +195,18 @@ func TestAWakesPassLeavesTheTurnFree(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		a, b := newClient(closed), newClient(closed)
-		dir := t.TempDir()
-		c, br, err := started(sqlitetest.Empty.Open(t), a, b)
-		if err != nil {
-			t.Fatal(err)
-		}
 		sentAt := a.start.Add(-time.Hour)
 		exchanges, err := states(1, sentAt, []*apiv1.UploadWindowResponse{windowtest.Receipt})
 		if err != nil {
 			t.Fatal(err)
 		}
 		exchanges[1] = httpstub.Hung(exchanges[1])
-		c.host, c.transport = windowtest.Host{Token: "t"}.Client(), httpstub.New(t, exchanges...).Transport
+		stub := httpstub.New(t, exchanges...)
+		dir := t.TempDir()
+		c, br, err := started(sqlitetest.Empty.Open(t), windowtest.Host{Token: "t"}.Client(), stub.Transport, a, b)
+		if err != nil {
+			t.Fatal(err)
+		}
 		if _, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: dir, ServerUrl: windowtest.Server}); err != nil {
 			t.Fatal(errors.Join(err, ended(c, br)))
 		}
