@@ -12,11 +12,13 @@ final class TimelineSpikeTests: XCTestCase {
     func testStackFlingsThroughTheLoadedChat() { flings(list: "stack", stream: "preload") }
     func testCollectionFlingsWhileTheStreamPlays() { flings(list: "collection", stream: "live") }
     func testStackFlingsWhileTheStreamPlays() { flings(list: "stack", stream: "live") }
-    /// The chosen list never jumps: no hold moves, no follow misses, nothing moves late. And a drag while it glides
-    /// at the bottom takes it into history: the first leaves it more than a screen above the bottom.
+    /// The chosen list never jumps: no hold moves, no follow misses, nothing moves late, and rows are drawn wherever
+    /// they should be. And a drag while it glides at the bottom takes it into history: the first leaves it more than a
+    /// screen above the bottom.
     func testCollectionHoldsWhatIsVisible() {
         let summary = jumps(list: "collection")
         XCTAssertEqual(count(summary), 0)
+        XCTAssertEqual(blank(summary), 0)
         XCTAssertGreaterThan(firstScroll(summary) ?? 0, 1000)
     }
     /// The other candidate's jumps are measured, not judged.
@@ -102,6 +104,11 @@ final class TimelineSpikeTests: XCTestCase {
     /// How far above the bottom, in points, the user's first scroll left the list, from the meter's summary.
     private func firstScroll(_ summary: String) -> Int? {
         summary.components(separatedBy: "scrolls [").dropFirst().first?.split(separator: " ").first.flatMap { Int($0) }
+    }
+
+    /// The frames in which the meter found rows not drawn where they should be, from its summary.
+    private func blank(_ summary: String) -> Int? {
+        summary.components(separatedBy: "blank ").dropFirst().first?.split(separator: "/").first.flatMap { Int($0) }
     }
 
     /// The jumps the meter counted, from its summary.

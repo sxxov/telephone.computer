@@ -5,7 +5,7 @@ import UIKit
 
 /// TimelineFrame is one display frame of a timeline list, as the harness reads it, in the content's coordinates: each
 /// visible row's top and bottom, and the viewport's top and bottom, the bottom being above the composer and the
-/// keyboard. Each comes twice: where the list stands, and where the render server draws it while it animates.
+/// keyboard. Each comes twice: where the list stands, its glides and animations done, and where it is drawn.
 struct TimelineFrame {
     /// A row's top and bottom, where the list stands and as drawn.
     struct Place {
@@ -20,8 +20,8 @@ struct TimelineFrame {
     var drawnViewport: ClosedRange<CGFloat>
     /// The content moves under a finger: a drag, or the deceleration after it.
     var scrolling: Bool
-    /// How far all the list's glides have had to travel, summed, since it opened, as the harness counts the glides the
-    /// list starts. What an update adds to it is how far that update's rows rise on a glide rather than at once.
+    /// How far all the list's glides have had to travel, summed, since it opened, as the harness counts the glides its
+    /// updates start. What an update adds to it is how far that update's rows rise on a glide rather than at once.
     var glided: CGFloat
     /// How much of the drawn viewport that rows should fill no row is drawn in.
     var blank: CGFloat
@@ -33,7 +33,7 @@ struct TimelineFrame {
     /// in which none did. The meter sets it.
     var updates = 0
 
-    /// How far the drawn viewport stands from where the list stands, while its offset animates: zero at rest.
+    /// How far the drawn viewport stands from where the list stands, while it glides: zero at rest.
     var trailing: CGFloat { drawnViewport.lowerBound - viewport.lowerBound }
 
     /// How far a row's bottom is drawn above the drawn viewport's bottom, or nil when it is not visible.
@@ -47,16 +47,33 @@ struct TimelineFrame {
     }
 }
 
-/// Sampler reads a list's frame at the start of every display frame, at the display's highest rate, and hands it to
-/// the meter.
+/// Tick is a display frame, as the sampler's link gives it: when it starts, and when it will be shown.
+struct Tick {
+    let start: CFTimeInterval
+    let shown: CFTimeInterval
+}
+
+/// FrameReader reads a list's frames for the sampler.
+protocol FrameReader: AnyObject {
+    /// Called as each display frame starts, before anything changes in it.
+    func tick(_ tick: Tick)
+    /// The list's frame, read once the frame's changes have committed.
+    func frame(at tick: Tick) -> TimelineFrame?
+}
+
+/// Sampler reads a list's frame in every display frame, at the display's highest rate, and hands it to the meter. Its
+/// own CADisplayLink marks each frame. It reads once the run loop has committed what changed in the frame (Core
+/// Animation commits at order 2,000,000 as the run loop is about to wait), so it reads what the frame draws.
 final class Sampler: NSObject {
-    private let read: (CFTimeInterval) -> TimelineFrame?
+    private let reader: any FrameReader
     private let meter: JumpMeter
     private var link: CADisplayLink?
+    private var observer: CFRunLoopObserver?
+    private var pending: Tick?
 
-    init(meter: JumpMeter, read: @escaping (CFTimeInterval) -> TimelineFrame?) {
+    init(meter: JumpMeter, reader: any FrameReader) {
         self.meter = meter
-        self.read = read
+        self.reader = reader
     }
 
     func start() {
@@ -65,35 +82,85 @@ final class Sampler: NSObject {
         link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
         link.add(to: .main, forMode: .common)
         self.link = link
+        let observer = CFRunLoopObserverCreateWithHandler(
+            nil, CFRunLoopActivity.beforeWaiting.rawValue, true, 2_000_001
+        ) { [weak self] _, _ in self?.read() }
+        CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
+        self.observer = observer
     }
 
     @objc private func tick(_ link: CADisplayLink) {
-        if let frame = read(link.timestamp) {
+        let tick = Tick(start: link.timestamp, shown: link.targetTimestamp)
+        reader.tick(tick)
+        pending = tick
+    }
+
+    private func read() {
+        guard let tick = pending else { return }
+        pending = nil
+        if let frame = reader.frame(at: tick) {
             meter.frame(frame)
         }
     }
 }
 
-/// CollectionReader reads a CollectionTimeline's frames from the view tree alone: the collection view the window holds
-/// as "timeline", its visible cells and their ids from its data source, its bounds and insets where it stands, and the
-/// render server's presentation of both as drawn.
-final class CollectionReader {
+/// CollectionReader reads a CollectionTimeline's frames from the view tree: the collection view the window holds as
+/// "timeline", its visible cells and their ids from its data source, its bounds and insets, and the render server's
+/// presentation of its cells as drawn. It sends the harness's updates through the list, and counts the glides they
+/// start: a list standing at the bottom glides from where an update left its rows to the new bottom. It runs each
+/// glide on the glide spring as the design system's glide promises to (Motion/ScrollGlide.swift), from the first frame
+/// after it starts, and takes where the list is drawn less where the glides still have to travel as where it stands.
+/// That is its own reckoning, not the glide's code, so a list that moves otherwise is seen to move.
+final class CollectionReader: FrameReader {
     private weak var view: UICollectionView?
-    /// The glide animations already counted, by key and distance, while the view holds them.
-    private var counted: Set<String> = []
+    private var glides: [Glide] = []
     private var glided: CGFloat = 0
+    /// The frame the glides last moved in.
+    private var last: Tick?
 
-    func frame(at time: CFTimeInterval) -> TimelineFrame? {
+    /// How far the glides have still to travel, as the last frame left them.
+    private var trailing: CGFloat {
+        glides.reduce(0) { sum, glide in sum + glide.left(at: last?.shown ?? 0) }
+    }
+
+    func tick(_ tick: Tick) {
+        for index in glides.indices where glides[index].began == nil {
+            glides[index].began = tick.start
+        }
+        glides.removeAll { abs($0.left(at: tick.shown)) < 0.01 }
+        last = tick
+    }
+
+    /// Sends an update through the list, and counts the glide it starts.
+    func send(_ update: () -> Void) {
+        guard let view = view ?? find() else { return update() }
+        let before = trailing
+        let wasAtBottom = view.contentOffset.y - before >= Self.bottom(of: view) - 1
+        update()
+        guard wasAtBottom else { return }
+        let distance = view.contentOffset.y - Self.bottom(of: view) - before
+        if abs(distance) > 0.5 {
+            glides.append(Glide(began: nil, distance: distance))
+            glided += distance
+        }
+    }
+
+    func frame(at tick: Tick) -> TimelineFrame? {
         guard let view = view ?? find() else { return nil }
-        // What changed since the last frame commits by the end of this one, laid out, before it draws: the harness
-        // commits it now, so the render server's presentation and the view tree agree on what the frame draws.
+        // A layout the frame still owes happens when it commits, before it draws: the harness commits it now, so the
+        // view tree is laid out as the frame draws it.
         CATransaction.flush()
-        count(glidesOf: view)
+        // A drag catches the glides where they are drawn.
+        if view.isDragging || view.isDecelerating { glides = [] }
+        let trailing = trailing
         let inset = view.adjustedContentInset
-        let standing = view.bounds
-        let drawn = view.layer.presentation()?.bounds ?? standing
-        let viewport = (standing.minY + inset.top)...(standing.maxY - inset.bottom)
-        let drawnViewport = (drawn.minY + inset.top)...(drawn.maxY - inset.bottom)
+        let model = view.bounds
+        let drawn = view.layer.presentation()?.bounds ?? model
+        // While the composer's inset grows, the bounds can for a moment be shorter than the insets: nothing is visible.
+        let top = model.minY + inset.top - trailing
+        let viewport = top...max(top, model.maxY - inset.bottom - trailing)
+        let drawnTop = drawn.minY + inset.top
+        let drawnViewport = drawnTop...max(drawnTop, drawn.maxY - inset.bottom)
         let source = view.dataSource as? UICollectionViewDiffableDataSource<Int, String>
         var rows: [AnyHashable: TimelineFrame.Place] = [:]
         for cell in view.visibleCells {
@@ -104,12 +171,16 @@ final class CollectionReader {
             rows[id] = TimelineFrame.Place(
                 standing: cell.frame.minY...cell.frame.maxY, drawn: shown.minY...shown.maxY)
         }
-        let bottom = max(-inset.top, view.contentSize.height - standing.height + inset.bottom)
         return TimelineFrame(
-            time: time, rows: rows, viewport: viewport, drawnViewport: drawnViewport,
+            time: tick.start, rows: rows, viewport: viewport, drawnViewport: drawnViewport,
             scrolling: view.isTracking || view.isDecelerating, glided: glided,
-            blank: blank(in: view, drawnViewport), atBottom: view.contentOffset.y >= bottom - 1,
+            blank: blank(in: view, drawnViewport), atBottom: model.minY - trailing >= Self.bottom(of: view) - 1,
             content: view.contentSize.height)
+    }
+
+    private static func bottom(of view: UIScrollView) -> CGFloat {
+        let inset = view.adjustedContentInset
+        return max(-inset.top, view.contentSize.height - view.bounds.height + inset.bottom)
     }
 
     /// The list in the window: the collection view whose accessibility identifier is "timeline".
@@ -126,41 +197,12 @@ final class CollectionReader {
         return nil
     }
 
-    /// Counts each glide the list has started since the last frame: an additive animation of its bounds on the glide
-    /// spring, whose start is how far it has to travel. The keyboard's and the reply sheet's animations of the bounds
-    /// run on other springs.
-    private func count(glidesOf view: UIView) {
-        var held: Set<String> = []
-        for key in view.layer.animationKeys() ?? [] {
-            guard let spring = view.layer.animation(forKey: key) as? CASpringAnimation, spring.isAdditive,
-                spring.keyPath?.hasPrefix("bounds") == true, Self.isGlide(spring)
-            else { continue }
-            let distance = Self.distance(spring.fromValue)
-            let mark = "\(key) \(distance)"
-            held.insert(mark)
-            if !counted.contains(mark) { glided += distance }
-        }
-        counted = held
-    }
-
-    private static func isGlide(_ spring: CASpringAnimation) -> Bool {
-        let glide = Tokens.Motion.spatialGlide
-        return abs(spring.mass - glide.mass) < 0.01 && abs(spring.stiffness - glide.stiffness) < 0.5
-            && abs(spring.damping - glide.damping) < 0.5
-    }
-
-    /// The vertical start of an additive animation of the bounds or their origin: where it starts less where it ends.
-    private static func distance(_ value: Any?) -> CGFloat {
-        guard let value = value as? NSValue else { return 0 }
-        return String(cString: value.objCType).hasPrefix("{CGRect") ? value.cgRectValue.minY : value.cgPointValue.y
-    }
-
-    /// How much of the drawn viewport, between the first row's top and the last row's bottom, no cell is drawn in.
+    /// How much of the drawn viewport, between the first row's top and the last row's bottom as drawn, no cell is
+    /// drawn in. A row that grows or shrinks in its animation moves the content's end as it does.
     private func blank(in view: UICollectionView, _ drawn: ClosedRange<CGFloat>) -> CGFloat {
         let count = view.numberOfSections > 0 ? view.numberOfItems(inSection: 0) : 0
-        guard count > 0,
-            let first = view.layoutAttributesForItem(at: IndexPath(item: 0, section: 0))?.frame,
-            let last = view.layoutAttributesForItem(at: IndexPath(item: count - 1, section: 0))?.frame
+        guard count > 0, let first = Self.drawnFrame(of: IndexPath(item: 0, section: 0), in: view),
+            let last = Self.drawnFrame(of: IndexPath(item: count - 1, section: 0), in: view)
         else { return 0 }
         let low = max(drawn.lowerBound, first.minY)
         let high = min(drawn.upperBound, last.maxY)
@@ -177,5 +219,23 @@ final class CollectionReader {
             reach = span.upperBound
         }
         return high - low - covered
+    }
+
+    /// Where a row is drawn: its cell as the render server presents it, or where the layout puts it with no cell.
+    private static func drawnFrame(of path: IndexPath, in view: UICollectionView) -> CGRect? {
+        if let cell = view.cellForItem(at: path) { return cell.layer.presentation()?.frame ?? cell.frame }
+        return view.layoutAttributesForItem(at: path)?.frame
+    }
+}
+
+/// Glide is one glide the harness has seen the list start: the start of the display frame it began at, once it has,
+/// and how far it had to travel (from where it started less where it ends).
+private struct Glide {
+    var began: CFTimeInterval?
+    let distance: CGFloat
+
+    /// How far it has still to travel at a moment, on the glide spring; one not yet begun has all its way to go.
+    func left(at time: CFTimeInterval) -> CGFloat {
+        distance * (1 - Tokens.Motion.spatialGlide.value(target: 1, time: max(0, time - (began ?? time))))
     }
 }

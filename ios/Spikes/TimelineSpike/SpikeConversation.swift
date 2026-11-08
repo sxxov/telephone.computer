@@ -35,7 +35,11 @@ final class TimelineModel {
 
     private func send(_ update: Observed<TimelineRow>) {
         setup.meter?.willApply(update, to: feed.rows)
-        feed.send(update)
+        if let reader = setup.reader {
+            reader.send { feed.send(update) }
+        } else {
+            feed.send(update)
+        }
     }
 }
 

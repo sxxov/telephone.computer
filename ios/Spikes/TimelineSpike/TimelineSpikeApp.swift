@@ -30,9 +30,10 @@ struct Setup {
     let gate = StreamGate()
     let pacer = FramePacer()
     let meter: JumpMeter?
-    /// What reads the list's frames for the meter, from its window's view tree, or from the stack's own report of its
-    /// places (places).
+    /// What reads the list's frames for the meter: from its window's view tree, through which the harness sends its
+    /// updates (reader), or from the stack's own report of its places (places).
     let sampler: Sampler?
+    let reader: CollectionReader?
     let places: StackPlaces?
     let preload: Bool
 
@@ -43,6 +44,7 @@ struct Setup {
         if environment["TIMELINE_METER"] == "0" {
             meter = nil
             sampler = nil
+            reader = nil
             places = nil
         } else {
             let meter = JumpMeter()
@@ -50,11 +52,13 @@ struct Setup {
             switch list {
             case .collection:
                 let reader = CollectionReader()
-                sampler = Sampler(meter: meter) { reader.frame(at: $0) }
+                sampler = Sampler(meter: meter, reader: reader)
+                self.reader = reader
                 places = nil
             case .stack:
                 let places = StackPlaces()
-                sampler = Sampler(meter: meter) { places.frame(at: $0) }
+                sampler = Sampler(meter: meter, reader: places)
+                reader = nil
                 self.places = places
             }
         }

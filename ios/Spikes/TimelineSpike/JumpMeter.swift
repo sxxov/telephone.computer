@@ -136,8 +136,23 @@ final class JumpMeter {
                 + " content \(Self.points(after.content - before.content))"
                 + " trailing \(Self.points(before.trailing))>\(Self.points(after.trailing))"
                 + " glided \(Self.points(after.glided - before.glided))"
-                + " atBottom \(before.atBottom)>\(after.atBottom)\(window)",
+                + " atBottom \(before.atBottom)>\(after.atBottom)\(window)"
+                + Self.resized(before, after),
             at: after.time)
+    }
+
+    /// The visible rows whose height changed between two frames: how much, and how far above the bottom each stands.
+    private static func resized(_ before: TimelineFrame, _ after: TimelineFrame) -> String {
+        let changes = after.rows.compactMap { key, place -> String? in
+            guard let old = before.rows[key] else { return nil }
+            let grown =
+                (place.standing.upperBound - place.standing.lowerBound)
+                - (old.standing.upperBound - old.standing.lowerBound)
+            guard abs(grown) > 0.5 else { return nil }
+            return "\(points(grown))@\(points(after.standingRise(of: key) ?? 0))"
+        }
+        let new = after.rows.keys.filter { before.rows[$0] == nil }.count
+        return " resized [\(changes.joined(separator: " "))] new \(new)"
     }
 
     /// Records where no row was drawn: how far the drawn rows stand inside the drawn viewport, and its glide.

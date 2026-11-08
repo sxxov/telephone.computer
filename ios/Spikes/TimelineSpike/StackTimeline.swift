@@ -63,13 +63,15 @@ struct StackTimeline<Row: Identifiable & Equatable, Cell: View>: View where Row.
 /// laid-out row's frame in the content, the scroll geometry and phase, as SwiftUI reports them. It is no observable
 /// state, so writing it draws nothing. SwiftUI reports where the list stands, not where it is drawn, and the list's
 /// glides are SwiftUI's own, so the harness counts none.
-final class StackPlaces {
+final class StackPlaces: FrameReader {
     nonisolated static let space = "timeline.content"
     var rows: [AnyHashable: CGRect] = [:]
     var geometry: ScrollGeometry?
     var scrolling = false
 
-    func frame(at time: CFTimeInterval) -> TimelineFrame? {
+    func tick(_ tick: Tick) {}
+
+    func frame(at tick: Tick) -> TimelineFrame? {
         guard let geometry else { return nil }
         let top = geometry.contentOffset.y + geometry.contentInsets.top
         let bottom = geometry.visibleRect.maxY - geometry.contentInsets.bottom
@@ -79,7 +81,7 @@ final class StackPlaces {
             visible[id] = TimelineFrame.Place(standing: frame.minY...frame.maxY, drawn: frame.minY...frame.maxY)
         }
         return TimelineFrame(
-            time: time, rows: visible, viewport: top...bottom, drawnViewport: top...bottom, scrolling: scrolling,
+            time: tick.start, rows: visible, viewport: top...bottom, drawnViewport: top...bottom, scrolling: scrolling,
             glided: 0, blank: 0, atBottom: geometry.contentOffset.y >= highest - 1,
             content: geometry.contentSize.height)
     }

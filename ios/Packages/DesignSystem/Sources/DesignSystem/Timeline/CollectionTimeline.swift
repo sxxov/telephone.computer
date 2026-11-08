@@ -55,6 +55,7 @@ public struct CollectionTimeline<Row: ObservedRow, Cell: View>: UIViewRepresenta
             view.keyboardDismissMode = .interactive
             view.accessibilityIdentifier = "timeline"
             view.delegate = self
+            view.glide = glide
             view.willDrag = { [weak self] in self?.catchGlides() }
             let registration = RowRegistration<String> { [weak self] cell, _, id in
                 guard let self, let row = rows[id], let draw = self.cell else { return }
@@ -189,24 +190,23 @@ public struct CollectionTimeline<Row: ObservedRow, Cell: View>: UIViewRepresenta
             guard let view else { return }
             let start = view.contentOffset.y
             settleAtBottom()
-            let end = view.contentOffset.y
-            guard abs(end - start) > 0.5 else { return }
-            glide.glide(view, from: start, to: end)
+            glide.glide(view, from: start, to: bottomOffset)
         }
 
         /// A drag that starts while the list glides catches it where it is drawn, and the drag moves the rows from
         /// there.
         private func catchGlides() {
-            guard let view else { return }
-            view.pinned = false
-            glide.catchGlides(view)
+            view?.pinned = false
+            glide.catchGlides()
         }
 
-        /// Puts the newest row at the bottom before the first frame draws: the rows there size themselves once laid
-        /// out, which moves the bottom, so it lays out until the bottom stays.
+        /// Puts the newest row at the bottom before the frame draws: the rows there size themselves once laid out,
+        /// which moves the bottom, so it lays out until the bottom stays.
         private func settleAtBottom() {
             guard let view else { return }
             view.pinned = true
+            view.settling = true
+            defer { view.settling = false }
             for _ in 0..<8 {
                 view.layoutIfNeeded()
                 if abs(view.contentOffset.y - bottomOffset) < 0.5 { return }
@@ -237,21 +237,21 @@ public struct CollectionTimeline<Row: ObservedRow, Cell: View>: UIViewRepresenta
             return max(-inset.top, view.contentSize.height - view.bounds.height + inset.bottom)
         }
 
+        /// The list stands at the bottom, its glides done.
         private var atBottom: Bool {
             guard let view else { return true }
-            return view.contentOffset.y >= bottomOffset - 1
+            return view.contentOffset.y - glide.trailing >= bottomOffset - 1
         }
 
         /// The ids of the rows drawn on screen now, or in the list's glides over the next 1/30 s (four frames at the
         /// display's 120 Hz), top first.
         private func visibleIDs() -> [String] {
-            let now = CACurrentMediaTime()
-            let drawn = viewport.offsetBy(dx: 0, dy: glide.trailing(at: now))
-                .union(viewport.offsetBy(dx: 0, dy: glide.trailing(at: now + 1.0 / 30)))
+            let ahead = glide.trailing(at: CACurrentMediaTime() + 1.0 / 30) - glide.trailing
+            let drawn = viewport.union(viewport.offsetBy(dx: 0, dy: ahead))
             return laidOut(in: drawn).sorted { $0.1.minY < $1.1.minY }.map(\.0)
         }
 
-        /// The viewport where the list stands, in its content: between the top bar and the composer.
+        /// The viewport where the list is drawn, in its content: between the top bar and the composer.
         private var viewport: CGRect {
             guard let view else { return .zero }
             let inset = view.adjustedContentInset
@@ -310,10 +310,15 @@ struct Placement {
 
 /// AnchoredCollectionView keeps its rows' place above its bottom edge when its height changes, as when the keyboard
 /// or the reply sheet raises the composer, so the newest rows rise with them in the same animation. While pinned, it
-/// stays at the bottom through every layout pass, however the rows there settle their size.
+/// stays at the bottom through every layout pass, however the rows there settle their size, but for what its glides
+/// have still to travel.
 final class AnchoredCollectionView: UICollectionView {
     /// The list stays at the bottom; the coordinator sets it, and the user's drag clears it.
     var pinned = false
+    /// The list's glides, which move it to the bottom frame by frame.
+    var glide: ScrollGlide?
+    /// The coordinator lays the rows out at the bottom itself, where its glides have yet to take it.
+    var settling = false
     /// While the coordinator applies an update, the view refuses writes to its offset; the coordinator writes it once
     /// the update has applied.
     var holding = false
@@ -331,8 +336,9 @@ final class AnchoredCollectionView: UICollectionView {
         }
         height = bounds.height
         super.layoutSubviews()
-        if pinned, !isTracking, !isDecelerating, abs(contentOffset.y - bottom) > 0.5 {
-            contentOffset.y = bottom
+        let target = bottom + (settling ? 0 : glide?.trailing ?? 0)
+        if pinned, !isTracking, !isDecelerating, abs(contentOffset.y - target) > 0.5 {
+            contentOffset.y = target
             super.layoutSubviews()
         }
     }
