@@ -110,7 +110,7 @@ func (p *planter) token(at field) string {
 	case keepMIME:
 		return "image/x-qv" + letters(p.next())
 	case keepEmoji:
-		if at.path == "WAWebProtobufsE2E.ReactionMessage.text" {
+		if at.path == reactionTextPath {
 			return "\U0001F44D"
 		}
 		return "\U0001F643\u200d\U0001F525"
@@ -206,8 +206,7 @@ func (p *planter) kind(t reflect.Type, at field, depth int) reflect.Value {
 		for i := range t.NumField() {
 			declared := t.Field(i)
 			if declared.IsExported() {
-				inner := field{path: t.String() + "." + declared.Name, name: declared.Name, index: -1}
-				out.Field(i).Set(p.value(declared.Type, inner, depth))
+				out.Field(i).Set(p.value(declared.Type, structFieldOf(t, declared), depth))
 			}
 		}
 	case reflect.Slice, reflect.Array:
@@ -250,15 +249,13 @@ func (p *planter) sequence(t reflect.Type, at field, depth int) reflect.Value {
 
 func (p *planter) mapping(t reflect.Type, at field, depth int) reflect.Value {
 	if at.path == "binary.Node.Attrs" {
-		return reflect.ValueOf(p.attrs(at.path)).Convert(t)
+		return reflect.ValueOf(p.attrs(at)).Convert(t)
 	}
 	out := reflect.MakeMap(t)
-	key := p.value(t.Key(), field{path: at.path + "{key}", name: at.name, index: -1}, depth)
-	name := mapKeyText(key)
-	if key.Kind() == reflect.String && validated(keepToken, name) != keepToken {
-		name = ""
-	}
-	out.SetMapIndex(key, p.value(t.Elem(), field{path: at.path + "{}", name: name, index: -1}, depth))
+	keyField, _ := goMapFields(at, "")
+	key := p.value(t.Key(), keyField, depth)
+	_, entry := goMapFields(at, entryName(key))
+	out.SetMapIndex(key, p.value(t.Elem(), entry, depth))
 	return out
 }
 
@@ -296,10 +293,10 @@ func implementing(t reflect.Type) []protoreflect.MessageType {
 
 // attrs are a node's attributes as whatsmeow parses them: an id, a JID, a
 // time in seconds and a type.
-func (p *planter) attrs(path string) waBinary.Attrs {
-	entry := path + "{}"
-	return waBinary.Attrs{"id": p.str(field{path: entry, name: "id", index: -1}),
-		"from": types.NewJID(p.user(), types.DefaultUserServer), "t": p.unix(entry, 0), "type": "text"}
+func (p *planter) attrs(at field) waBinary.Attrs {
+	_, id := goMapFields(at, "id")
+	return waBinary.Attrs{"id": p.str(id),
+		"from": types.NewJID(p.user(), types.DefaultUserServer), "t": p.unix(id.path, 0), "type": "text"}
 }
 
 func (p *planter) scalar(t reflect.Type, at field) reflect.Value {
@@ -332,7 +329,7 @@ func (p *planter) message(m protoreflect.Message, depth int) {
 		if isMessageKind(fd) && depth >= p.depth {
 			continue
 		}
-		at := field{path: string(fd.FullName()), name: string(fd.Name()), index: -1}
+		at := protoFieldOf(fd)
 		switch {
 		case fd.IsMap():
 			p.protoMap(m, fd, at, depth)

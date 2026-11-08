@@ -114,14 +114,14 @@ func (w walker) structure(v reflect.Value, depth int) reflect.Value {
 	out := reflect.New(t).Elem()
 	for i := range t.NumField() {
 		declared := t.Field(i)
-		path := t.String() + "." + declared.Name
+		at := structFieldOf(t, declared)
 		if !declared.IsExported() {
 			if !v.Field(i).IsZero() {
-				w.leaf.drop(path)
+				w.leaf.drop(at.path)
 			}
 			continue
 		}
-		out.Field(i).Set(w.walk(v.Field(i), field{path: path, name: declared.Name, index: -1}, depth+1))
+		out.Field(i).Set(w.walk(v.Field(i), at, depth+1))
 	}
 	return out
 }
@@ -192,14 +192,10 @@ func (w walker) mapping(v reflect.Value, f field, depth int) reflect.Value {
 	sort.Slice(keys, func(i, j int) bool { return mapKeyText(keys[i]) < mapKeyText(keys[j]) })
 	out := reflect.MakeMapWithSize(t, len(keys))
 	for _, key := range keys {
-		name := mapKeyText(key)
-		if key.Kind() == reflect.String && validated(keepToken, name) != keepToken {
-			name = ""
-		}
-		entry := field{path: f.path + "{}", name: name, index: -1}
+		keyField, entry := goMapFields(f, entryName(key))
 		walkedKey := key
 		if key.Kind() == reflect.String {
-			walkedKey = reflect.ValueOf(w.leaf.mapKey(key.String(), f.path+"{key}")).Convert(key.Type())
+			walkedKey = reflect.ValueOf(w.leaf.mapKey(key.String(), keyField.path)).Convert(key.Type())
 		}
 		out.SetMapIndex(walkedKey, w.walk(v.MapIndex(key), entry, depth+1))
 	}

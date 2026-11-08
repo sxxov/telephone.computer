@@ -299,7 +299,7 @@ func sizeFieldPaths() map[string]bool {
 		fields := descriptor.Fields()
 		for i := range fields.Len() {
 			fd := fields.Get(i)
-			at := field{path: string(fd.FullName()), name: string(fd.Name()), index: -1}
+			at := protoFieldOf(fd)
 			if !fd.IsMap() {
 				note(at, protoLimit(fd.Kind()))
 				continue
@@ -319,12 +319,13 @@ func sizeFieldPaths() map[string]bool {
 		case t.Kind() == reflect.Pointer || t.Kind() == reflect.Slice || t.Kind() == reflect.Array:
 			visit(t.Elem(), at)
 		case t.Kind() == reflect.Map:
-			visit(t.Elem(), field{path: at.path + "{}", index: -1})
+			_, value := goMapFields(at, "")
+			visit(t.Elem(), value)
 		case t.Kind() == reflect.Struct && !visited[t]:
 			visited[t] = true
 			for i := range t.NumField() {
 				if declared := t.Field(i); declared.IsExported() {
-					visit(declared.Type, field{path: t.String() + "." + declared.Name, name: declared.Name, index: -1})
+					visit(declared.Type, structFieldOf(t, declared))
 				}
 			}
 		}

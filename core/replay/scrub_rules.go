@@ -45,6 +45,9 @@ type field struct {
 
 const appStateIndexPath = "events.AppState.Index"
 
+// reactionTextPath is where a reaction's emoji sits.
+var reactionTextPath = fieldPath(&waE2E.ReactionMessage{}, "text")
+
 // The explicit rules, by path. Everything else goes by name, then by kind.
 var pathRules = map[string]treatment{
 	"binary.Node.Tag":                           keepToken,
@@ -59,7 +62,7 @@ var pathRules = map[string]treatment{
 	"replay.MatrixResult.Error":                 keepToken,
 	"replay.Failure.Of":                         keepToken,
 	"replay.Failure.Error":                      keepToken,
-	fieldPath(&waE2E.ReactionMessage{}, "text"): keepEmoji,
+	reactionTextPath:                            keepEmoji,
 	"events.QR.Codes":                           mapSecret,
 	"events.PairPasskeyConfirmation.Code":       mapSecret,
 	"types.GroupParticipantAddRequest.Code":     mapSecret,

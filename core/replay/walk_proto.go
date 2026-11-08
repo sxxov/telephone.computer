@@ -10,6 +10,8 @@ import (
 )
 
 // The walk of a generated protobuf message, by its descriptor: the walker's half that sees protobuf's own kinds.
+// Beside it, where each kind of field sits (a protobuf field, a protobuf map's keys and values, a Go struct's
+// field, a Go map's keys and values): the one place the walker, the planter and the rules derive a path.
 
 // protoLimit is the largest value a protobuf integer kind holds, or 0 for a
 // kind that is not an integer.
@@ -57,7 +59,7 @@ func (w walker) message(m protoreflect.Message, depth int) {
 	})
 	for _, e := range entries {
 		if depth > maxDepth {
-			w.leaf.drop(string(e.fd.FullName()))
+			w.leaf.drop(protoFieldOf(e.fd).path)
 			m.Clear(e.fd)
 			continue
 		}
@@ -66,7 +68,7 @@ func (w walker) message(m protoreflect.Message, depth int) {
 }
 
 func (w walker) protoField(m protoreflect.Message, fd protoreflect.FieldDescriptor, v protoreflect.Value, depth int) {
-	f := field{path: string(fd.FullName()), name: string(fd.Name()), index: -1}
+	f := protoFieldOf(fd)
 	switch {
 	case fd.IsMap():
 		w.protoMap(m, fd, v.Map(), f, depth)
@@ -128,12 +130,41 @@ func fieldPath(m proto.Message, name protoreflect.Name) string {
 	if fd == nil {
 		panic("replay: " + string(message.FullName()) + " has no field " + string(name))
 	}
-	return string(fd.FullName())
+	return protoFieldOf(fd).path
 }
 
 // mapFields are where a protobuf map's keys and values sit.
 func mapFields(f field) (key, value field) {
 	return field{path: f.path + ".key", name: f.name, index: -1}, field{path: f.path + ".value", name: f.name, index: -1}
+}
+
+// protoFieldOf is where a protobuf field's values sit: its full name, under
+// its own name.
+func protoFieldOf(fd protoreflect.FieldDescriptor) field {
+	return field{path: string(fd.FullName()), name: string(fd.Name()), index: -1}
+}
+
+// structFieldOf is where a Go struct's field sits: the struct type's name,
+// then the field's.
+func structFieldOf(t reflect.Type, declared reflect.StructField) field {
+	return field{path: t.String() + "." + declared.Name, name: declared.Name, index: -1}
+}
+
+// goMapFields are where a Go map's keys and values sit: a key under the
+// map's own name, a value under name, its key's (entryName).
+func goMapFields(m field, name string) (key, value field) {
+	return field{path: m.path + "{key}", name: m.name, index: -1}, field{path: m.path + "{}", name: name, index: -1}
+}
+
+// entryName is the name a Go map's value is classified by: its key's, when
+// the key is a token or no string, and "" under any other key, which the
+// scrub rewrites, so the review could not classify by it.
+func entryName(key reflect.Value) string {
+	name := mapKeyText(key)
+	if key.Kind() == reflect.String && validated(keepToken, name) != keepToken {
+		return ""
+	}
+	return name
 }
 
 func (w walker) protoScalar(fd protoreflect.FieldDescriptor, v protoreflect.Value, f field, depth int) protoreflect.Value {
