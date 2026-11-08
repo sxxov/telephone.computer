@@ -26,7 +26,7 @@ func (c *Core) startUploads(ctx context.Context) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		windows.Run(ctx, windows.Refresh)
+		windows.Run(ctx)
 	}()
 	c.life.uploads = &uploading{stop: stop, done: done}
 }
