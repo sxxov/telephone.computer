@@ -13,23 +13,24 @@ import (
 
 	"telephone.computer/core/store"
 	coredb "telephone.computer/core/store/gen"
+	"telephone.computer/core/sync/windowtest"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
 	"telephone.computer/shared/httpstub"
 )
 
-// running starts Run over s in the foreground for chatKey's chat, uploading through the strict stub of exchanges, and
+// running starts Run over s in the foreground for windowtest.ChatKey's chat, uploading through the strict stub of exchanges, and
 // returns its memory windows and the stub. stop ends Run, and returns once Run has.
 func running(t *testing.T, s *store.Store, exchanges ...httpstub.Exchange) (windows *Sync, stub *http.Client,
 	stop func(),
 ) {
 	stub = httpstub.New(t, exchanges...)
-	windows = syncOf(s, stub.Transport, host{token: "t"})
+	windows = syncOf(s, stub.Transport, windowtest.Host{Token: "t"})
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		windows.Run(ctx, func(context.Context) (Assigned, error) { return assigned(chatKey), nil })
+		windows.Run(ctx, func(context.Context) (Assigned, error) { return assigned(windowtest.ChatKey), nil })
 	}()
 	return windows, stub, func() {
 		cancel()
@@ -37,10 +38,10 @@ func running(t *testing.T, s *store.Store, exchanges ...httpstub.Exchange) (wind
 	}
 }
 
-// arrive writes l in chatKey's chat.
+// arrive writes l in windowtest.ChatKey's chat.
 func arrive(ctx context.Context, s *store.Store, l line) error {
 	return s.Write(ctx, func(q *coredb.Queries) error {
-		_, err := inserted(ctx, q, chatKey, l)
+		_, err := inserted(ctx, q, windowtest.ChatKey, l)
 		return err
 	})
 }
@@ -50,16 +51,16 @@ func arrive(ctx context.Context, s *store.Store, l line) error {
 func TestRunUploadsWhenDueAndPacesCommits(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		accepted, err1 := answer(uploaded("M1"), pendingAfter(time.Minute))
-		acknowledged, err2 := answer(uploaded("M1"), receipt)
+		accepted, err1 := windowtest.Answer(uploaded("M1"), windowtest.PendingAfter(time.Minute))
+		acknowledged, err2 := windowtest.Answer(uploaded("M1"), windowtest.Receipt)
 		// M2 arrives a minute after M1, which is its context.
-		second, err3 := answer(sent(keyed(&apiv1.UploadWindowRequest{Kind: apiv1.WindowKind_WINDOW_KIND_LIVE,
-			Messages: wires(arrived("M1", "M2")[1]), Context: wires(arrived("M1")...)})), receipt)
+		second, err3 := windowtest.Answer(sent(keyed(&apiv1.UploadWindowRequest{Kind: apiv1.WindowKind_WINDOW_KIND_LIVE,
+			Messages: wires(arrived("M1", "M2")[1]), Context: wires(arrived("M1")...)})), windowtest.Receipt)
 		if err := errors.Join(err1, err2, err3); err != nil {
 			t.Fatal(err)
 		}
 		s := coreSQLite.Open(t)
-		if err := s.Write(t.Context(), seeded([]string{chatKey}, arrived("M1")...)); err != nil {
+		if err := s.Write(t.Context(), seeded([]string{windowtest.ChatKey}, arrived("M1")...)); err != nil {
 			t.Fatal(err)
 		}
 		start := time.Now()
@@ -104,15 +105,15 @@ func TestAKickRetriesWhatAFailureHeldBack(t *testing.T) {
 		// History uploads newest first: the server has no receipt for H2's window yet, and is down for H1's.
 		h2 := sent(keyed(&apiv1.UploadWindowRequest{Kind: history, Messages: wires(newer), Context: wires(older)}))
 		h1 := sent(keyed(&apiv1.UploadWindowRequest{Kind: history, Messages: wires(older)}))
-		accepted, err1 := answer(h2, pendingAfter(time.Minute))
-		down, err2 := refuse(h1, connect.CodeUnavailable, nil)
-		retried, err3 := answer(h1, receipt)
-		acknowledged, err4 := answer(h2, receipt)
+		accepted, err1 := windowtest.Answer(h2, windowtest.PendingAfter(time.Minute))
+		down, err2 := windowtest.Refuse(h1, connect.CodeUnavailable, nil)
+		retried, err3 := windowtest.Answer(h1, windowtest.Receipt)
+		acknowledged, err4 := windowtest.Answer(h2, windowtest.Receipt)
 		if err := errors.Join(err1, err2, err3, err4); err != nil {
 			t.Fatal(err)
 		}
 		s := coreSQLite.Open(t)
-		if err := s.Write(t.Context(), seeded([]string{chatKey}, older, newer)); err != nil {
+		if err := s.Write(t.Context(), seeded([]string{windowtest.ChatKey}, older, newer)); err != nil {
 			t.Fatal(err)
 		}
 		windows, stub, stop := running(t, s, accepted, down, retried, acknowledged)
@@ -147,7 +148,7 @@ func TestARefusalReadsTheStateAgainBeforeTheNextUpload(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		s := coreSQLite.Open(t)
-		if err := s.Write(t.Context(), seeded([]string{chatKey, other}, arrived("M1")...)); err != nil {
+		if err := s.Write(t.Context(), seeded([]string{windowtest.ChatKey, other}, arrived("M1")...)); err != nil {
 			t.Fatal(err)
 		}
 		if err := s.Write(t.Context(), func(q *coredb.Queries) error {
@@ -156,17 +157,17 @@ func TestARefusalReadsTheStateAgainBeforeTheNextUpload(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		first, err1 := stated("", paid(7, chatKey, other))
+		first, err1 := windowtest.State("", windowtest.Paid(7, windowtest.ChatKey, other))
 		refusal, err2 := httpstub.ConnectError(connect.NewError(connect.CodePermissionDenied, errors.New("no Space")))
-		lapsed, err3 := stated(`"7"`, paid(8))
-		stateURL, err4 := httpstub.GetURL(server, apiv1connect.StateServiceGetStateProcedure, &apiv1.GetStateRequest{})
+		lapsed, err3 := windowtest.State(`"7"`, windowtest.Paid(8))
+		stateURL, err4 := httpstub.GetURL(windowtest.Server, apiv1connect.StateServiceGetStateProcedure, &apiv1.GetStateRequest{})
 		if err := errors.Join(err1, err2, err3, err4); err != nil {
 			t.Fatal(err)
 		}
-		uploadURL := server + apiv1connect.ChatServiceUploadWindowProcedure
+		uploadURL := windowtest.Server + apiv1connect.ChatServiceUploadWindowProcedure
 		stub := httpstub.New(t, first, httpstub.Checked(http.MethodPost, uploadURL,
 			func(http.Header, []byte) error { return nil }, refusal), lapsed)
-		windows := syncOf(s, stub.Transport, host{token: "t"})
+		windows := syncOf(s, stub.Transport, windowtest.Host{Token: "t"})
 		ctx, cancel := context.WithCancel(t.Context())
 		done := make(chan struct{})
 		go func() {
@@ -191,12 +192,12 @@ func TestARefusalReadsTheStateAgainBeforeTheNextUpload(t *testing.T) {
 func TestAKickPassesAtOnce(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		acknowledged, err := answer(uploaded("M1"), receipt)
+		acknowledged, err := windowtest.Answer(uploaded("M1"), windowtest.Receipt)
 		if err != nil {
 			t.Fatal(err)
 		}
 		s := coreSQLite.Open(t)
-		if err := s.Write(t.Context(), seeded([]string{chatKey})); err != nil {
+		if err := s.Write(t.Context(), seeded([]string{windowtest.ChatKey})); err != nil {
 			t.Fatal(err)
 		}
 		windows, stub, stop := running(t, s, acknowledged)

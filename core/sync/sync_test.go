@@ -21,6 +21,7 @@ import (
 
 	"telephone.computer/core/store"
 	coredb "telephone.computer/core/store/gen"
+	"telephone.computer/core/sync/windowtest"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
 	"telephone.computer/shared/httpstub"
@@ -34,9 +35,9 @@ func TestAWindowSurvivesARestartOfTheServerAndIsAcknowledgedOnce(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		want := uploaded("M1", "M2", "M3")
-		accepted, err1 := answer(want, pendingAfter(time.Minute))
-		down, err2 := refuse(want, connect.CodeUnavailable, nil)
-		acknowledged, err3 := answer(want, receipt)
+		accepted, err1 := windowtest.Answer(want, windowtest.PendingAfter(time.Minute))
+		down, err2 := windowtest.Refuse(want, connect.CodeUnavailable, nil)
+		acknowledged, err3 := windowtest.Answer(want, windowtest.Receipt)
 		if err := errors.Join(err1, err2, err3); err != nil {
 			t.Fatal(err)
 		}
@@ -50,7 +51,7 @@ func TestAWindowSurvivesARestartOfTheServerAndIsAcknowledgedOnce(t *testing.T) {
 				t.Error(err)
 			}
 		})
-		if err := s.Write(t.Context(), seeded([]string{chatKey}, arrived("M1", "M2", "M3")...)); err != nil {
+		if err := s.Write(t.Context(), seeded([]string{windowtest.ChatKey}, arrived("M1", "M2", "M3")...)); err != nil {
 			t.Fatal(err)
 		}
 		start, server := time.Now(), &httpstub.Restartable{}
@@ -82,7 +83,7 @@ func TestAWindowSurvivesARestartOfTheServerAndIsAcknowledgedOnce(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			next, err := syncOf(s, server, host{token: "t"}).Pass(t.Context(), assigned(chatKey), true)
+			next, err := syncOf(s, server, windowtest.Host{Token: "t"}).Pass(t.Context(), assigned(windowtest.ChatKey), true)
 			if want := start.Add(step.next); err != nil || step.next == 0 && !next.IsZero() ||
 				step.next != 0 && !next.Equal(want) {
 				t.Fatalf("%s: Pass = %v, %v; want %v (zero for none)", step.name, next, err, step.next)
@@ -100,9 +101,9 @@ type answered struct {
 
 func (a answered) exchange() (httpstub.Exchange, error) {
 	if a.res != nil {
-		return answer(uploaded("M1"), a.res)
+		return windowtest.Answer(uploaded("M1"), a.res)
 	}
-	return refuse(uploaded("M1"), a.code, a.header)
+	return windowtest.Refuse(uploaded("M1"), a.code, a.header)
 }
 
 // carrying is the answer to an upload of any window that carries the sentinel.
@@ -119,21 +120,21 @@ func (a answered) carrying() (httpstub.Exchange, error) {
 
 // summarised is a pending answer that asks for the window again after after, with the summary of its processing.
 func summarised(after time.Duration) *apiv1.UploadWindowResponse {
-	res := pendingAfter(after)
+	res := windowtest.PendingAfter(after)
 	res.Summary = &apiv1.WindowSummary{Memories: 2, Replyable: []string{"M1"}}
 	return res
 }
 
 // answerCases are each answer the server gives an upload of uploaded("M1"), and what each leaves.
 var answerCases = map[string]struct {
-	host   host
+	host   windowtest.Host
 	answer *answered     // nil: nothing is sent
 	next   time.Duration // after the pass; 0 when none waits
 	err    error         // the pass's, which leaves the window due
 	code   connect.Code  // the pass's error's, which leaves the window due
 	held   bool          // the chat uploads nothing more, not even a message that arrives later
 }{
-	"a receipt forgets the window": {answer: &answered{res: receipt}},
+	"a receipt forgets the window": {answer: &answered{res: windowtest.Receipt}},
 	"a chat in no active Space forgets its windows and uploads nothing more": {
 		answer: &answered{code: connect.CodePermissionDenied}, held: true,
 	},
@@ -147,9 +148,9 @@ var answerCases = map[string]struct {
 	"a server that is down waits a backoff": {answer: &answered{code: connect.CodeUnavailable}, next: backoffMin},
 	"a revoked session leaves it due": {answer: &answered{code: connect.CodeUnauthenticated},
 		code: connect.CodeUnauthenticated},
-	"signed out, nothing is sent": {host: host{}, err: ErrSignedOut},
-	"a keychain that cannot be read sends nothing, and is not signed out": {host: host{token: "t", locked: true},
-		err: errLocked},
+	"signed out, nothing is sent": {host: windowtest.Host{}, err: ErrSignedOut},
+	"a keychain that cannot be read sends nothing, and is not signed out": {host: windowtest.Host{Token: "t", Locked: true},
+		err: windowtest.ErrLocked},
 }
 
 func TestEachAnswerDecidesWhenTheWindowUploadsNext(t *testing.T) {
@@ -167,15 +168,15 @@ func TestEachAnswerDecidesWhenTheWindowUploadsNext(t *testing.T) {
 					exchanges = append(exchanges, e)
 				}
 				s := coreSQLite.Open(t)
-				if err := s.Write(t.Context(), seeded([]string{chatKey}, arrived("M1")...)); err != nil {
+				if err := s.Write(t.Context(), seeded([]string{windowtest.ChatKey}, arrived("M1")...)); err != nil {
 					t.Fatal(err)
 				}
 				h := tc.host
 				if tc.err == nil {
-					h.token = "t"
+					h.Token = "t"
 				}
 				next, err := syncOf(s, httpstub.New(t, exchanges...).Transport, h).Pass(t.Context(),
-					assigned(chatKey), true)
+					assigned(windowtest.ChatKey), true)
 				failed := tc.err != nil || tc.code != 0
 				switch {
 				case tc.err != nil && !errors.Is(err, tc.err), tc.code != 0 && connect.CodeOf(err) != tc.code,
@@ -190,7 +191,7 @@ func TestEachAnswerDecidesWhenTheWindowUploadsNext(t *testing.T) {
 					if err := arrive(t.Context(), s, arrived("M1", "M2")[1]); err != nil {
 						t.Fatal(err)
 					}
-					next, err := syncOf(s, httpstub.New(t).Transport, h).Pass(t.Context(), assigned(chatKey), true)
+					next, err := syncOf(s, httpstub.New(t).Transport, h).Pass(t.Context(), assigned(windowtest.ChatKey), true)
 					if err != nil || !next.IsZero() {
 						t.Errorf("the next pass = %v, %v; want nothing to upload", next, err)
 					}
@@ -198,13 +199,13 @@ func TestEachAnswerDecidesWhenTheWindowUploadsNext(t *testing.T) {
 				if !failed {
 					return
 				}
-				acknowledged, err := answer(uploaded("M1"), receipt)
+				acknowledged, err := windowtest.Answer(uploaded("M1"), windowtest.Receipt)
 				if err != nil {
 					t.Fatal(err)
 				}
 				// Signed in again, the window uploads at once.
-				next, err = syncOf(s, httpstub.New(t, acknowledged).Transport, host{token: "t"}).Pass(t.Context(),
-					assigned(chatKey), true)
+				next, err = syncOf(s, httpstub.New(t, acknowledged).Transport, windowtest.Host{Token: "t"}).Pass(t.Context(),
+					assigned(windowtest.ChatKey), true)
 				if err != nil || !next.IsZero() {
 					t.Errorf("the next pass = %v, %v; want the window acknowledged", next, err)
 				}
@@ -218,12 +219,12 @@ func TestEachAnswerDecidesWhenTheWindowUploadsNext(t *testing.T) {
 func TestNoErrorOfAPassHoldsContentOrTheToken(t *testing.T) {
 	t.Parallel()
 	cases := map[string]struct {
-		host   host
+		host   windowtest.Host
 		answer *answered
-	}{"a host's answer with no outcome": {host: host{unset: true}}}
+	}{"a host's answer with no outcome": {host: windowtest.Host{Unset: true}}}
 	for name, tc := range answerCases {
 		cases[name] = struct {
-			host   host
+			host   windowtest.Host
 			answer *answered
 		}{tc.host, tc.answer}
 	}
@@ -241,7 +242,7 @@ func TestNoErrorOfAPassHoldsContentOrTheToken(t *testing.T) {
 				}
 				s := coreSQLite.Open(t)
 				said := line{id: "M1", at: time.Now(), sender: alice, text: logtest.Sentinel}
-				if err := s.Write(t.Context(), seeded([]string{chatKey}, said)); err != nil {
+				if err := s.Write(t.Context(), seeded([]string{windowtest.ChatKey}, said)); err != nil {
 					t.Fatal(err)
 				}
 				if err := s.Write(t.Context(), func(q *coredb.Queries) error {
@@ -251,10 +252,10 @@ func TestNoErrorOfAPassHoldsContentOrTheToken(t *testing.T) {
 					t.Fatal(err)
 				}
 				h := tc.host
-				if h.token != "" || tc.answer != nil {
-					h.token = "session-" + logtest.Sentinel
+				if h.Token != "" || tc.answer != nil {
+					h.Token = "session-" + logtest.Sentinel
 				}
-				_, err := syncOf(s, httpstub.New(t, exchanges...).Transport, h).Pass(t.Context(), assigned(chatKey), true)
+				_, err := syncOf(s, httpstub.New(t, exchanges...).Transport, h).Pass(t.Context(), assigned(windowtest.ChatKey), true)
 				if err == nil {
 					return
 				}
@@ -292,18 +293,18 @@ func TestAWindowCarriesItsContextAndWhoIsWho(t *testing.T) {
 		earlier := &apiv1.UploadWindowRequest{Kind: history, Messages: wires(day1...)}
 		var exchanges []httpstub.Exchange
 		for _, req := range []*apiv1.UploadWindowRequest{keyed(later), keyed(earlier)} {
-			e, err := answer(sent(req), receipt)
+			e, err := windowtest.Answer(sent(req), windowtest.Receipt)
 			if err != nil {
 				t.Fatal(err)
 			}
 			exchanges = append(exchanges, e)
 		}
 		s := coreSQLite.Open(t)
-		if err := s.Write(t.Context(), seeded([]string{chatKey}, append(day1, day2...)...)); err != nil {
+		if err := s.Write(t.Context(), seeded([]string{windowtest.ChatKey}, append(day1, day2...)...)); err != nil {
 			t.Fatal(err)
 		}
-		next, err := syncOf(s, httpstub.New(t, exchanges...).Transport, host{token: "t"}).Pass(t.Context(),
-			assigned(chatKey), true)
+		next, err := syncOf(s, httpstub.New(t, exchanges...).Transport, windowtest.Host{Token: "t"}).Pass(t.Context(),
+			assigned(windowtest.ChatKey), true)
 		if err != nil || !next.IsZero() {
 			t.Errorf("Pass = %v, %v; want both windows acknowledged", next, err)
 		}
@@ -334,26 +335,26 @@ func TestAWindowUploadsItsMessagesAsTheyStand(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				var exchanges []httpstub.Exchange
 				if tc.want != nil {
-					e, err := answer(tc.want, receipt)
+					e, err := windowtest.Answer(tc.want, windowtest.Receipt)
 					if err != nil {
 						t.Fatal(err)
 					}
 					exchanges = append(exchanges, e)
 				}
 				s := coreSQLite.Open(t)
-				if err := s.Write(t.Context(), seeded([]string{chatKey}, arrived("M1")...)); err != nil {
+				if err := s.Write(t.Context(), seeded([]string{windowtest.ChatKey}, arrived("M1")...)); err != nil {
 					t.Fatal(err)
 				}
 				// The window is cut, then its message changes before it uploads.
-				if err := syncOf(s, httpstub.New(t).Transport, host{token: "t"}).plan(t.Context(),
-					`["`+chatKey+`"]`, 1); err != nil {
+				if err := syncOf(s, httpstub.New(t).Transport, windowtest.Host{Token: "t"}).plan(t.Context(),
+					`["`+windowtest.ChatKey+`"]`, 1); err != nil {
 					t.Fatal(err)
 				}
 				if err := s.Write(t.Context(), func(q *coredb.Queries) error { return tc.change(t.Context(), q) }); err != nil {
 					t.Fatal(err)
 				}
-				next, err := syncOf(s, httpstub.New(t, exchanges...).Transport, host{token: "t"}).Pass(t.Context(),
-					assigned(chatKey), true)
+				next, err := syncOf(s, httpstub.New(t, exchanges...).Transport, windowtest.Host{Token: "t"}).Pass(t.Context(),
+					assigned(windowtest.ChatKey), true)
 				if err != nil || !next.IsZero() {
 					t.Errorf("Pass = %v, %v; want the window gone", next, err)
 				}
@@ -366,20 +367,20 @@ func TestAWindowUploadsItsMessagesAsTheyStand(t *testing.T) {
 // state lists plans afresh. A keychain it cannot read forgets nothing.
 func TestSignOutForgetsEveryWindowAndPlan(t *testing.T) {
 	t.Parallel()
-	keys := `["` + chatKey + `","` + other + `"]`
+	keys := `["` + windowtest.ChatKey + `","` + other + `"]`
 	for name, tc := range map[string]struct {
-		host   host
+		host   windowtest.Host
 		err    error
 		forgot bool
 	}{
-		"signed out":                     {host: host{}, err: ErrSignedOut, forgot: true},
-		"a keychain that cannot be read": {host: host{token: "t", locked: true}, err: errLocked},
+		"signed out":                     {host: windowtest.Host{}, err: ErrSignedOut, forgot: true},
+		"a keychain that cannot be read": {host: windowtest.Host{Token: "t", Locked: true}, err: windowtest.ErrLocked},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				s := coreSQLite.Open(t)
-				if err := s.Write(t.Context(), seeded([]string{chatKey, other}, arrived("M1")...)); err != nil {
+				if err := s.Write(t.Context(), seeded([]string{windowtest.ChatKey, other}, arrived("M1")...)); err != nil {
 					t.Fatal(err)
 				}
 				if err := s.Write(t.Context(), func(q *coredb.Queries) error {
@@ -388,10 +389,10 @@ func TestSignOutForgetsEveryWindowAndPlan(t *testing.T) {
 				}); err != nil {
 					t.Fatal(err)
 				}
-				if err := syncOf(s, httpstub.New(t).Transport, host{token: "t"}).plan(t.Context(), keys, 1); err != nil {
+				if err := syncOf(s, httpstub.New(t).Transport, windowtest.Host{Token: "t"}).plan(t.Context(), keys, 1); err != nil {
 					t.Fatal(err)
 				}
-				_, err := syncOf(s, httpstub.New(t).Transport, tc.host).Pass(t.Context(), assigned(chatKey, other), true)
+				_, err := syncOf(s, httpstub.New(t).Transport, tc.host).Pass(t.Context(), assigned(windowtest.ChatKey, other), true)
 				if !errors.Is(err, tc.err) {
 					t.Fatalf("Pass = %v; want %v", err, tc.err)
 				}
@@ -425,7 +426,7 @@ func TestAWindowShortensTextAndNamesToTheAPIsBounds(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		s := coreSQLite.Open(t)
 		long := line{id: "M1", at: time.Now(), sender: alice, text: strings.Repeat("é", window.TextMax+1)}
-		if err := s.Write(t.Context(), seeded([]string{chatKey}, long)); err != nil {
+		if err := s.Write(t.Context(), seeded([]string{windowtest.ChatKey}, long)); err != nil {
 			t.Fatal(err)
 		}
 		if err := s.Write(t.Context(), func(q *coredb.Queries) error {
@@ -446,13 +447,13 @@ func TestAWindowShortensTextAndNamesToTheAPIsBounds(t *testing.T) {
 			}
 			return nil
 		}
-		acknowledged, err := answer(uploaded("M1"), receipt)
+		acknowledged, err := windowtest.Answer(uploaded("M1"), windowtest.Receipt)
 		if err != nil {
 			t.Fatal(err)
 		}
-		stub := httpstub.New(t, httpstub.Checked(http.MethodPost, server+apiv1connect.ChatServiceUploadWindowProcedure,
+		stub := httpstub.New(t, httpstub.Checked(http.MethodPost, windowtest.Server+apiv1connect.ChatServiceUploadWindowProcedure,
 			bounded, acknowledged.Response))
-		next, err := syncOf(s, stub.Transport, host{token: "t"}).Pass(t.Context(), assigned(chatKey), true)
+		next, err := syncOf(s, stub.Transport, windowtest.Host{Token: "t"}).Pass(t.Context(), assigned(windowtest.ChatKey), true)
 		if err != nil || !next.IsZero() {
 			t.Errorf("Pass = %v, %v; want the window acknowledged", next, err)
 		}
@@ -465,7 +466,7 @@ func TestAWindowCarriesNoRowOfAnotherChat(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		s := coreSQLite.Open(t)
-		if err := s.Write(t.Context(), seeded([]string{chatKey, other})); err != nil {
+		if err := s.Write(t.Context(), seeded([]string{windowtest.ChatKey, other})); err != nil {
 			t.Fatal(err)
 		}
 		if err := s.Write(t.Context(), func(q *coredb.Queries) error {
@@ -473,16 +474,16 @@ func TestAWindowCarriesNoRowOfAnotherChat(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			chats, err := q.PlannedChats(t.Context(), `["`+chatKey+`"]`)
+			chats, err := q.PlannedChats(t.Context(), `["`+windowtest.ChatKey+`"]`)
 			if err != nil || len(chats) != 1 {
-				return fmt.Errorf("PlannedChats = %v, %w; want chatKey's chat", chats, err)
+				return fmt.Errorf("PlannedChats = %v, %w; want windowtest.ChatKey's chat", chats, err)
 			}
 			return q.InsertUpload(t.Context(), coredb.InsertUploadParams{WindowKey: "w", ChatID: chats[0].ID,
 				Kind: apiv1.WindowKind_WINDOW_KIND_LIVE, Rowids: fmt.Sprintf("[%d]", rowid), NextAt: time.Now().UnixMilli()})
 		}); err != nil {
 			t.Fatal(err)
 		}
-		next, err := syncOf(s, httpstub.New(t).Transport, host{token: "t"}).Pass(t.Context(), assigned(chatKey), true)
+		next, err := syncOf(s, httpstub.New(t).Transport, windowtest.Host{Token: "t"}).Pass(t.Context(), assigned(windowtest.ChatKey), true)
 		if err != nil || !next.IsZero() {
 			t.Errorf("Pass = %v, %v; want the window forgotten unsent", next, err)
 		}
@@ -496,7 +497,7 @@ func TestARefusedChatEndsThePass(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		quiet := "9f2b4c1d0e8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c"
 		s := coreSQLite.Open(t)
-		if err := s.Write(t.Context(), seeded([]string{quiet, chatKey}, arrived("M1")...)); err != nil {
+		if err := s.Write(t.Context(), seeded([]string{quiet, windowtest.ChatKey}, arrived("M1")...)); err != nil {
 			t.Fatal(err)
 		}
 		if err := s.Write(t.Context(), func(q *coredb.Queries) error {
@@ -510,9 +511,9 @@ func TestARefusedChatEndsThePass(t *testing.T) {
 			t.Fatal(err)
 		}
 		anyWindow := func(http.Header, []byte) error { return nil }
-		stub := httpstub.New(t, httpstub.Checked(http.MethodPost, server+apiv1connect.ChatServiceUploadWindowProcedure,
+		stub := httpstub.New(t, httpstub.Checked(http.MethodPost, windowtest.Server+apiv1connect.ChatServiceUploadWindowProcedure,
 			anyWindow, refusal))
-		next, err := syncOf(s, stub.Transport, host{token: "t"}).Pass(t.Context(), assigned(quiet, chatKey), true)
+		next, err := syncOf(s, stub.Transport, windowtest.Host{Token: "t"}).Pass(t.Context(), assigned(quiet, windowtest.ChatKey), true)
 		if sent := len(httpstub.SentTo(stub)); err != nil || sent != 1 || !next.Equal(time.Now()) {
 			t.Errorf("Pass = %v, %v after %d uploads; want one upload, and the other window due now", next, err, sent)
 		}
@@ -526,13 +527,13 @@ func TestWindowsUploadLiveFirstThenTheMostRecentlyActiveChatFirst(t *testing.T) 
 	synctest.Test(t, func(t *testing.T) {
 		quiet := "9f2b4c1d0e8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c"
 		s := coreSQLite.Open(t)
-		if err := s.Write(t.Context(), seeded([]string{quiet, chatKey})); err != nil {
+		if err := s.Write(t.Context(), seeded([]string{quiet, windowtest.ChatKey})); err != nil {
 			t.Fatal(err)
 		}
 		// Each chat has a message on each of four days, each a window of its own, which its rowids name.
 		now, day := time.Now(), 24*time.Hour
 		days := map[string]string{}
-		for _, key := range []string{quiet, chatKey} {
+		for _, key := range []string{quiet, windowtest.ChatKey} {
 			if err := s.Write(t.Context(), func(q *coredb.Queries) error {
 				for i, name := range []string{"2 days ago", "yesterday", "today", "tomorrow"} {
 					l := line{id: fmt.Sprintf("%.4s-%d", key, i), at: now.Add(time.Duration(i-2) * day), sender: alice}
@@ -547,8 +548,8 @@ func TestWindowsUploadLiveFirstThenTheMostRecentlyActiveChatFirst(t *testing.T) 
 				t.Fatal(err)
 			}
 		}
-		keys := `["` + quiet + `","` + chatKey + `"]`
-		if err := syncOf(s, httpstub.New(t).Transport, host{token: "t"}).plan(t.Context(), keys, 1); err != nil {
+		keys := `["` + quiet + `","` + windowtest.ChatKey + `"]`
+		if err := syncOf(s, httpstub.New(t).Transport, windowtest.Host{Token: "t"}).plan(t.Context(), keys, 1); err != nil {
 			t.Fatal(err)
 		}
 		var due []coredb.DueUploadsRow
@@ -585,12 +586,12 @@ func TestALongHistoryPlansInBatchesEachMessageWhole(t *testing.T) {
 		for i := range planBatch - 1 {
 			lines = append(lines, line{id: fmt.Sprintf("S%d", i), at: before, sender: alice, text: "hi"})
 		}
-		if err := s.Write(t.Context(), seeded([]string{chatKey}, lines...)); err != nil {
+		if err := s.Write(t.Context(), seeded([]string{windowtest.ChatKey}, lines...)); err != nil {
 			t.Fatal(err)
 		}
 		// The album's two parts are rows planBatch and planBatch+1.
 		if err := s.Write(t.Context(), func(q *coredb.Queries) error {
-			chat, err := q.Chat(t.Context(), chatKey)
+			chat, err := q.Chat(t.Context(), windowtest.ChatKey)
 			if err != nil {
 				return err
 			}
@@ -605,8 +606,8 @@ func TestALongHistoryPlansInBatchesEachMessageWhole(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		keys := `["` + chatKey + `"]`
-		if err := syncOf(s, httpstub.New(t).Transport, host{token: "t"}).plan(t.Context(), keys, 1); err != nil {
+		keys := `["` + windowtest.ChatKey + `"]`
+		if err := syncOf(s, httpstub.New(t).Transport, windowtest.Host{Token: "t"}).plan(t.Context(), keys, 1); err != nil {
 			t.Fatal(err)
 		}
 		var due []coredb.DueUploadsRow

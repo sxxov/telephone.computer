@@ -1,0 +1,140 @@
+// Package windowtest is our server and the app, as the memory windows (core/sync) meet them, in the core's tests: the
+// server's URL, its answers to an upload and to a read of its state, built from the generated types for the strict
+// stub (shared/httpstub), and the platform host, through the generated client.
+package windowtest
+
+import (
+	"errors"
+	"fmt"
+	"maps"
+	"net/http"
+	"strconv"
+	"time"
+
+	"connectrpc.com/connect"
+	"google.golang.org/protobuf/proto"
+
+	corev1 "telephone.computer/core/api/gen/core/v1"
+	apiv1 "telephone.computer/shared/gen/api/v1"
+	"telephone.computer/shared/gen/api/v1/apiv1connect"
+	"telephone.computer/shared/httpstub"
+)
+
+// Server is our server's base URL in every test, which the strict stub matches.
+const Server = "https://api.telephone.test"
+
+// ChatKey is the chat the tests' windows come from.
+const ChatKey = "761be09ba247188ea422c78cad02893427589f8fde428069c8e14d6640572cb6"
+
+// ErrLocked is a keychain the app cannot read, as before the device's first unlock.
+var ErrLocked = errors.New("the keychain is locked")
+
+// Host answers the platform host's calls as the app does: the session token, or none, or a keychain it cannot read,
+// or, as no app should, an answer with no outcome; and the device's time zone, UTC unless it names one.
+type Host struct {
+	Token  string // "" for none
+	Locked bool
+	Unset  bool
+	Zone   string
+}
+
+// Client is h through the generated client, as the core calls the app.
+func (h Host) Client() corev1.PlatformHostService {
+	return corev1.NewPlatformHostServiceClient(func(procedure string, _ []byte) ([]byte, error) {
+		switch procedure {
+		case corev1.PlatformHostServiceReadSecretProcedure:
+			switch {
+			case h.Locked:
+				return nil, ErrLocked
+			case h.Unset:
+				return proto.Marshal(&corev1.ReadSecretResponse{})
+			case h.Token == "":
+				return proto.Marshal(&corev1.ReadSecretResponse{
+					Outcome: &corev1.ReadSecretResponse_Missing_{Missing: &corev1.ReadSecretResponse_Missing{}},
+				})
+			}
+			return proto.Marshal(&corev1.ReadSecretResponse{
+				Outcome: &corev1.ReadSecretResponse_Found_{Found: &corev1.ReadSecretResponse_Found{Value: h.Token}},
+			})
+		case corev1.PlatformHostServiceTimeZoneProcedure:
+			zone := h.Zone
+			if zone == "" {
+				zone = "UTC"
+			}
+			return proto.Marshal(&corev1.TimeZoneResponse{Name: zone})
+		}
+		return nil, fmt.Errorf("the tests' host does not answer %s", procedure)
+	})
+}
+
+// Receipt is the server's answer that it has made the window's memories.
+var Receipt = &apiv1.UploadWindowResponse{Outcome: &apiv1.UploadWindowResponse_Receipt{Receipt: &apiv1.WindowReceipt{}}}
+
+// PendingAfter is the server's answer that it has no receipt yet, asking for the window again after after.
+func PendingAfter(after time.Duration) *apiv1.UploadWindowResponse {
+	return &apiv1.UploadWindowResponse{Outcome: &apiv1.UploadWindowResponse_Pending{
+		Pending: &apiv1.WindowPending{RetryAfterMs: uint32(after / time.Millisecond)},
+	}}
+}
+
+// Answer is the server answering an upload of req with res, as the generated types encode both.
+func Answer(req *apiv1.UploadWindowRequest, res *apiv1.UploadWindowResponse) (httpstub.Exchange, error) {
+	body, err := proto.Marshal(res)
+	if err != nil {
+		return httpstub.Exchange{}, err
+	}
+	return Upload(req, httpstub.Response{Status: http.StatusOK,
+		Header: http.Header{"Content-Type": {"application/proto"}}, Body: body})
+}
+
+// Refuse is the server refusing an upload of req with code, as Connect writes the error, with header's fields too.
+func Refuse(req *apiv1.UploadWindowRequest, code connect.Code, header http.Header) (httpstub.Exchange, error) {
+	refused := connect.NewError(code, errors.New("refused"))
+	maps.Copy(refused.Meta(), header)
+	res, err := httpstub.ConnectError(refused)
+	if err != nil {
+		return httpstub.Exchange{}, err
+	}
+	return Upload(req, res)
+}
+
+// Upload is an upload of req answered by res.
+func Upload(req *apiv1.UploadWindowRequest, res httpstub.Response) (httpstub.Exchange, error) {
+	body, err := proto.Marshal(req)
+	return httpstub.Exchange{
+		Request: httpstub.Request{Method: http.MethodPost, URL: Server + apiv1connect.ChatServiceUploadWindowProcedure,
+			Body: body},
+		Response: res,
+	}, err
+}
+
+// Paid is a state at version whose one Space, paid for with no end, assigns keys.
+func Paid(version uint64, keys ...string) *apiv1.GetStateResponse {
+	return &apiv1.GetStateResponse{StateVersion: version,
+		Spaces: []*apiv1.Space{{Id: "s", Entitlement: &apiv1.Entitlement{}, Chats: keys}}}
+}
+
+// State is the server answering a read of its state, with HTTP GET, whose If-None-Match names etag ("" for none):
+// with state, under its version's ETag, or, when state is nil, with Not Modified.
+func State(etag string, state *apiv1.GetStateResponse) (httpstub.Exchange, error) {
+	url, err := httpstub.GetURL(Server, apiv1connect.StateServiceGetStateProcedure, &apiv1.GetStateRequest{})
+	if err != nil {
+		return httpstub.Exchange{}, err
+	}
+	named := func(header http.Header, _ []byte) error {
+		if got := header.Get("If-None-Match"); got != etag {
+			return fmt.Errorf("If-None-Match is %q, want %q", got, etag)
+		}
+		return nil
+	}
+	res := httpstub.Response{Status: http.StatusNotModified, Header: http.Header{"Etag": {etag}}}
+	if state != nil {
+		body, err := proto.Marshal(state)
+		if err != nil {
+			return httpstub.Exchange{}, err
+		}
+		res = httpstub.Response{Status: http.StatusOK, Header: http.Header{"Content-Type": {"application/proto"},
+			"Etag": {strconv.Quote(strconv.FormatUint(state.GetStateVersion(), 10))}}, Body: body}
+	}
+	return httpstub.Checked(http.MethodGet, url, named, res), nil
+}

@@ -3,35 +3,23 @@ package sync
 import (
 	"context"
 	"database/sql"
-	"errors"
-	"fmt"
-	"maps"
 	"net/http"
 	"strconv"
 	"time"
 
-	"connectrpc.com/connect"
-	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/store"
 	coredb "telephone.computer/core/store/gen"
+	"telephone.computer/core/sync/windowtest"
 	apiv1 "telephone.computer/shared/gen/api/v1"
-	"telephone.computer/shared/gen/api/v1/apiv1connect"
-	"telephone.computer/shared/httpstub"
 	"telephone.computer/shared/sqlitetest"
 	"telephone.computer/shared/window"
 )
 
 // coreSQLite is the template of core.sqlite as the core opens it, migrated.
 var coreSQLite = sqlitetest.New(store.Open)
-
-// server is the server's base URL in every test, which the strict stub matches.
-const server = "https://api.telephone.test"
-
-// chatKey is the chat the tests' windows come from.
-const chatKey = "761be09ba247188ea422c78cad02893427589f8fde428069c8e14d6640572cb6"
 
 // testNetwork is the account's network, which the core never decides by.
 const testNetwork = "testnet"
@@ -44,99 +32,15 @@ const (
 	bob   = "60198765432"
 )
 
-var (
-	// errLocked is a keychain the app cannot read, as before the device's first unlock.
-	errLocked = errors.New("the keychain is locked")
-	// errDeadline is how a call that ran out of time ends.
-	errDeadline = context.DeadlineExceeded
-)
+// errDeadline is how a call that ran out of time ends.
+var errDeadline = context.DeadlineExceeded
 
-// The server's answers to an upload.
-var (
-	receipt = &apiv1.UploadWindowResponse{Outcome: &apiv1.UploadWindowResponse_Receipt{Receipt: &apiv1.WindowReceipt{}}}
-	// unanswered is an answer that holds neither a receipt nor a delay.
-	unanswered = &apiv1.UploadWindowResponse{}
-)
-
-// pendingAfter is the server's answer that it has no receipt yet, asking for the window again after after.
-func pendingAfter(after time.Duration) *apiv1.UploadWindowResponse {
-	return &apiv1.UploadWindowResponse{Outcome: &apiv1.UploadWindowResponse_Pending{
-		Pending: &apiv1.WindowPending{RetryAfterMs: uint32(after / time.Millisecond)},
-	}}
-}
-
-// answer is the server answering an upload of req with res, as the generated types encode both.
-func answer(req *apiv1.UploadWindowRequest, res *apiv1.UploadWindowResponse) (httpstub.Exchange, error) {
-	body, err := proto.Marshal(res)
-	if err != nil {
-		return httpstub.Exchange{}, err
-	}
-	return exchange(req, httpstub.Response{Status: http.StatusOK,
-		Header: http.Header{"Content-Type": {"application/proto"}}, Body: body})
-}
-
-// refuse is the server refusing an upload of req with code, as Connect writes the error, with header's fields too.
-func refuse(req *apiv1.UploadWindowRequest, code connect.Code, header http.Header) (httpstub.Exchange, error) {
-	refused := connect.NewError(code, errors.New("refused"))
-	maps.Copy(refused.Meta(), header)
-	res, err := httpstub.ConnectError(refused)
-	if err != nil {
-		return httpstub.Exchange{}, err
-	}
-	return exchange(req, res)
-}
-
-// exchange is an upload of req answered by res.
-func exchange(req *apiv1.UploadWindowRequest, res httpstub.Response) (httpstub.Exchange, error) {
-	body, err := proto.Marshal(req)
-	return httpstub.Exchange{
-		Request: httpstub.Request{Method: http.MethodPost, URL: server + apiv1connect.ChatServiceUploadWindowProcedure,
-			Body: body},
-		Response: res,
-	}, err
-}
-
-// host answers the platform host's calls as the app does, through the generated client: the session token, or none,
-// or a keychain it cannot read, or, as no app should, an answer with no outcome; and the device's time zone, UTC
-// unless it names one.
-type host struct {
-	token  string // "" for none
-	locked bool
-	unset  bool
-	zone   string
-}
-
-func (h host) client() corev1.PlatformHostService {
-	return corev1.NewPlatformHostServiceClient(func(procedure string, _ []byte) ([]byte, error) {
-		switch procedure {
-		case corev1.PlatformHostServiceReadSecretProcedure:
-			switch {
-			case h.locked:
-				return nil, errLocked
-			case h.unset:
-				return proto.Marshal(&corev1.ReadSecretResponse{})
-			case h.token == "":
-				return proto.Marshal(&corev1.ReadSecretResponse{
-					Outcome: &corev1.ReadSecretResponse_Missing_{Missing: &corev1.ReadSecretResponse_Missing{}},
-				})
-			}
-			return proto.Marshal(&corev1.ReadSecretResponse{
-				Outcome: &corev1.ReadSecretResponse_Found_{Found: &corev1.ReadSecretResponse_Found{Value: h.token}},
-			})
-		case corev1.PlatformHostServiceTimeZoneProcedure:
-			zone := h.zone
-			if zone == "" {
-				zone = "UTC"
-			}
-			return proto.Marshal(&corev1.TimeZoneResponse{Name: zone})
-		}
-		return nil, fmt.Errorf("the tests' host does not answer %s", procedure)
-	})
-}
+// unanswered is an answer to an upload that holds neither a receipt nor a delay.
+var unanswered = &apiv1.UploadWindowResponse{}
 
 // syncOf is the memory windows of s, uploaded to the server over transport, as the device signed in as h.
-func syncOf(s *store.Store, transport http.RoundTripper, h host) *Sync {
-	return New(s, NewClient(transport, server, h.client()), h.client())
+func syncOf(s *store.Store, transport http.RoundTripper, h windowtest.Host) *Sync {
+	return New(s, NewClient(transport, windowtest.Server, h.Client()), h.Client())
 }
 
 // line is a message of one part in a chat, as a test states it: written by the network as row, carried in a window as
@@ -188,10 +92,10 @@ func wires(lines ...line) []*apiv1.WindowMessage {
 	return out
 }
 
-// keyed is req as a window of chatKey's chat: keyed as shared/window keys the messages it carries.
+// keyed is req as a window of windowtest.ChatKey's chat: keyed as shared/window keys the messages it carries.
 func keyed(req *apiv1.UploadWindowRequest) *apiv1.UploadWindowRequest {
-	req.ChatKey = chatKey
-	req.WindowKey = window.Key(chatKey, req.Kind, window.Sources(req.Messages))
+	req.ChatKey = windowtest.ChatKey
+	req.WindowKey = window.Key(windowtest.ChatKey, req.Kind, window.Sources(req.Messages))
 	return req
 }
 
@@ -215,7 +119,7 @@ func sent(req *apiv1.UploadWindowRequest) *apiv1.UploadWindowRequest {
 func uploaded(ids ...string) *apiv1.UploadWindowRequest { return sent(upload(ids...)) }
 
 // seeded writes an account whose own id is self, a chat of it for each key, each more recently active than the one
-// before, and alice and bob, of whom the device has a name for alice alone; then the lines of chatKey's chat.
+// before, and alice and bob, of whom the device has a name for alice alone; then the lines of windowtest.ChatKey's chat.
 func seeded(keys []string, lines ...line) func(*coredb.Queries) error {
 	return func(q *coredb.Queries) error {
 		ctx := context.Background()
@@ -243,7 +147,7 @@ func seeded(keys []string, lines ...line) func(*coredb.Queries) error {
 			}
 		}
 		for _, l := range lines {
-			if _, err := inserted(ctx, q, chatKey, l); err != nil {
+			if _, err := inserted(ctx, q, windowtest.ChatKey, l); err != nil {
 				return err
 			}
 		}

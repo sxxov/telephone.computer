@@ -2,60 +2,25 @@ package sync
 
 import (
 	"errors"
-	"fmt"
-	"net/http"
 	"slices"
-	"strconv"
 	"testing"
 	"testing/synctest"
 	"time"
 
-	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"telephone.computer/core/store"
 	coredb "telephone.computer/core/store/gen"
+	"telephone.computer/core/sync/windowtest"
 	apiv1 "telephone.computer/shared/gen/api/v1"
-	"telephone.computer/shared/gen/api/v1/apiv1connect"
 	"telephone.computer/shared/httpstub"
 )
 
 // other is a second chat of the account's.
 const other = "9f2b4c1d0e8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c"
 
-// paid is a state at version whose one Space, paid for with no end, assigns keys.
-func paid(version uint64, keys ...string) *apiv1.GetStateResponse {
-	return &apiv1.GetStateResponse{StateVersion: version,
-		Spaces: []*apiv1.Space{{Id: "s", Entitlement: &apiv1.Entitlement{}, Chats: keys}}}
-}
-
 // assigned is the chats of keys, as a state at version 1 assigns them.
-func assigned(keys ...string) Assigned { return assignedBy(paid(1, keys...), time.Now()) }
-
-// stated is the server answering a GetState whose If-None-Match names etag ("" for none) with state, under its
-// version's ETag, or, when state is nil, with Not Modified.
-func stated(etag string, state *apiv1.GetStateResponse) (httpstub.Exchange, error) {
-	url, err := httpstub.GetURL(server, apiv1connect.StateServiceGetStateProcedure, &apiv1.GetStateRequest{})
-	if err != nil {
-		return httpstub.Exchange{}, err
-	}
-	named := func(header http.Header, _ []byte) error {
-		if got := header.Get("If-None-Match"); got != etag {
-			return fmt.Errorf("If-None-Match is %q, want %q", got, etag)
-		}
-		return nil
-	}
-	res := httpstub.Response{Status: http.StatusNotModified, Header: http.Header{"Etag": {etag}}}
-	if state != nil {
-		body, err := proto.Marshal(state)
-		if err != nil {
-			return httpstub.Exchange{}, err
-		}
-		res = httpstub.Response{Status: http.StatusOK, Header: http.Header{"Content-Type": {"application/proto"},
-			"Etag": {strconv.Quote(strconv.FormatUint(state.GetStateVersion(), 10))}}, Body: body}
-	}
-	return httpstub.Checked(http.MethodGet, url, named, res), nil
-}
+func assigned(keys ...string) Assigned { return assignedBy(windowtest.Paid(1, keys...), time.Now()) }
 
 func TestTheChatsAssignedAreThoseOfSpacesPaidForNow(t *testing.T) {
 	t.Parallel()
@@ -67,13 +32,13 @@ func TestTheChatsAssignedAreThoseOfSpacesPaidForNow(t *testing.T) {
 		all    bool
 	}{
 		"a Space paid for until later": {spaces: []*apiv1.Space{{Entitlement: until(now.Add(time.Hour)),
-			Chats: []string{chatKey}}}, keys: []string{chatKey}},
+			Chats: []string{windowtest.ChatKey}}}, keys: []string{windowtest.ChatKey}},
 		"a Space paid for with no end": {spaces: []*apiv1.Space{{Entitlement: &apiv1.Entitlement{},
-			Chats: []string{chatKey}}}, keys: []string{chatKey}},
-		"a Space whose paid period ended":  {spaces: []*apiv1.Space{{Entitlement: until(now), Chats: []string{chatKey}}}},
-		"a Space not paid for":             {spaces: []*apiv1.Space{{Chats: []string{chatKey}, SelectAll: true}}},
+			Chats: []string{windowtest.ChatKey}}}, keys: []string{windowtest.ChatKey}},
+		"a Space whose paid period ended":  {spaces: []*apiv1.Space{{Entitlement: until(now), Chats: []string{windowtest.ChatKey}}}},
+		"a Space not paid for":             {spaces: []*apiv1.Space{{Chats: []string{windowtest.ChatKey}, SelectAll: true}}},
 		"Select All in a Space paid for":   {spaces: []*apiv1.Space{{Entitlement: &apiv1.Entitlement{}, SelectAll: true}}, all: true},
-		"a chat of two Spaces counts once": {spaces: []*apiv1.Space{{Entitlement: &apiv1.Entitlement{}, Chats: []string{chatKey, other}}, {Entitlement: &apiv1.Entitlement{}, Chats: []string{other}}}, keys: []string{chatKey, other}},
+		"a chat of two Spaces counts once": {spaces: []*apiv1.Space{{Entitlement: &apiv1.Entitlement{}, Chats: []string{windowtest.ChatKey, other}}, {Entitlement: &apiv1.Entitlement{}, Chats: []string{other}}}, keys: []string{windowtest.ChatKey, other}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -90,32 +55,32 @@ func TestTheChatsAssignedAreThoseOfSpacesPaidForNow(t *testing.T) {
 func TestRefreshKeepsTheStateAndNamesItsETag(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		first, err := stated("", paid(7, chatKey))
+		first, err := windowtest.State("", windowtest.Paid(7, windowtest.ChatKey))
 		if err != nil {
 			t.Fatal(err)
 		}
-		unchanged, err := stated(`"7"`, nil)
+		unchanged, err := windowtest.State(`"7"`, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
 		s := coreSQLite.Open(t)
 		for i, e := range []httpstub.Exchange{first, unchanged} {
-			got, err := syncOf(s, httpstub.New(t, e).Transport, host{token: "t"}).Refresh(t.Context())
-			if err != nil || !slices.Equal(got.keys, []string{chatKey}) || got.version != 7 {
-				t.Errorf("refresh %d = %+v, %v; want chatKey's chat at version 7", i+1, got, err)
+			got, err := syncOf(s, httpstub.New(t, e).Transport, windowtest.Host{Token: "t"}).Refresh(t.Context())
+			if err != nil || !slices.Equal(got.keys, []string{windowtest.ChatKey}) || got.version != 7 {
+				t.Errorf("refresh %d = %+v, %v; want windowtest.ChatKey's chat at version 7", i+1, got, err)
 			}
 		}
 	})
 }
 
-// both is the JSON array of chatKey's chat and other's, as the planner reads keys.
-const both = `["` + chatKey + `","` + other + `"]`
+// both is the JSON array of windowtest.ChatKey's chat and other's, as the planner reads keys.
+const both = `["` + windowtest.ChatKey + `","` + other + `"]`
 
-// queued is the key of each of chatKey's chat and other's that has a window waiting, in that order.
+// queued is the key of each of windowtest.ChatKey's chat and other's that has a window waiting, in that order.
 func queued(t *testing.T, s *store.Store) []string {
 	var keys []string
 	if err := s.Read(t.Context(), func(q *coredb.Queries) error {
-		for _, key := range []string{chatKey, other} {
+		for _, key := range []string{windowtest.ChatKey, other} {
 			next, err := q.NextUpload(t.Context(), `["`+key+`"]`)
 			if err != nil {
 				return err
@@ -136,7 +101,7 @@ func TestANewStateForgetsTheChatsItNoLongerAssigns(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		s := coreSQLite.Open(t)
-		if err := s.Write(t.Context(), seeded([]string{chatKey, other}, arrived("M1")...)); err != nil {
+		if err := s.Write(t.Context(), seeded([]string{windowtest.ChatKey, other}, arrived("M1")...)); err != nil {
 			t.Fatal(err)
 		}
 		if err := s.Write(t.Context(), func(q *coredb.Queries) error {
@@ -145,29 +110,29 @@ func TestANewStateForgetsTheChatsItNoLongerAssigns(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		first, err := stated("", paid(7, chatKey, other))
+		first, err := windowtest.State("", windowtest.Paid(7, windowtest.ChatKey, other))
 		if err != nil {
 			t.Fatal(err)
 		}
-		next, err := stated(`"7"`, paid(8, chatKey))
+		next, err := windowtest.State(`"7"`, windowtest.Paid(8, windowtest.ChatKey))
 		if err != nil {
 			t.Fatal(err)
 		}
-		windows := syncOf(s, httpstub.New(t, first, next).Transport, host{token: "t"})
+		windows := syncOf(s, httpstub.New(t, first, next).Transport, windowtest.Host{Token: "t"})
 		if _, err := windows.Refresh(t.Context()); err != nil {
 			t.Fatal(err)
 		}
 		if err := windows.plan(t.Context(), both, 7); err != nil {
 			t.Fatal(err)
 		}
-		if got := queued(t, s); !slices.Equal(got, []string{chatKey, other}) {
+		if got := queued(t, s); !slices.Equal(got, []string{windowtest.ChatKey, other}) {
 			t.Fatalf("the chats with a window waiting are %q; want both", got)
 		}
 		if _, err := windows.Refresh(t.Context()); err != nil {
 			t.Fatal(err)
 		}
-		if got := queued(t, s); !slices.Equal(got, []string{chatKey}) {
-			t.Errorf("the chats with a window waiting are %q; want chatKey's alone", got)
+		if got := queued(t, s); !slices.Equal(got, []string{windowtest.ChatKey}) {
+			t.Errorf("the chats with a window waiting are %q; want windowtest.ChatKey's alone", got)
 		}
 		var chats []coredb.PlannedChatsRow
 		if err := s.Read(t.Context(), func(q *coredb.Queries) (err error) {
@@ -177,8 +142,8 @@ func TestANewStateForgetsTheChatsItNoLongerAssigns(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, chat := range chats {
-			if planned := chat.LiveFrom.Valid; planned != (chat.Key == chatKey) {
-				t.Errorf("chat %s planned: %t; want only chatKey's", chat.Key, planned)
+			if planned := chat.LiveFrom.Valid; planned != (chat.Key == windowtest.ChatKey) {
+				t.Errorf("chat %s planned: %t; want only windowtest.ChatKey's", chat.Key, planned)
 			}
 		}
 	})
@@ -190,11 +155,11 @@ func TestARefusedChatPlansAgainOnceNewerStateListsIt(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		s := coreSQLite.Open(t)
-		if err := s.Write(t.Context(), seeded([]string{chatKey}, arrived("M1")...)); err != nil {
+		if err := s.Write(t.Context(), seeded([]string{windowtest.ChatKey}, arrived("M1")...)); err != nil {
 			t.Fatal(err)
 		}
-		windows := syncOf(s, httpstub.New(t).Transport, host{token: "t"})
-		keys := `["` + chatKey + `"]`
+		windows := syncOf(s, httpstub.New(t).Transport, windowtest.Host{Token: "t"})
+		keys := `["` + windowtest.ChatKey + `"]`
 		if err := windows.plan(t.Context(), keys, 7); err != nil {
 			t.Fatal(err)
 		}
@@ -203,7 +168,7 @@ func TestARefusedChatPlansAgainOnceNewerStateListsIt(t *testing.T) {
 			chats, err = q.PlannedChats(t.Context(), keys)
 			return err
 		}); err != nil || len(chats) != 1 {
-			t.Fatalf("PlannedChats = %v, %v; want chatKey's chat", chats, err)
+			t.Fatalf("PlannedChats = %v, %v; want windowtest.ChatKey's chat", chats, err)
 		}
 		if err := windows.refuseChat(t.Context(), chats[0].ID, 7); !errors.Is(err, errNotAssigned) {
 			t.Fatalf("refuseChat = %v; want errNotAssigned", err)
@@ -211,7 +176,7 @@ func TestARefusedChatPlansAgainOnceNewerStateListsIt(t *testing.T) {
 		for _, tc := range []struct {
 			version uint64
 			want    []string
-		}{{7, nil}, {7, nil}, {8, []string{chatKey}}} {
+		}{{7, nil}, {7, nil}, {8, []string{windowtest.ChatKey}}} {
 			if err := windows.plan(t.Context(), keys, tc.version); err != nil {
 				t.Fatal(err)
 			}
