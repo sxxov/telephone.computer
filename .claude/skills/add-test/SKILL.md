@@ -1,6 +1,6 @@
 ---
 name: add-test
-description: Write a test of product code: a Go unit or server test that fakes time, HTTP, SQLite or OpenAI or proves content does not leak, a golden the apps read, a Kotlin or Swift unit test, an Android snapshot (L3). Use for every change that needs a test, and first for every bug fix. A test of our tooling (an analyzer, a Kotlin rule, an arch test, a tool's own): the `add-tool-test` recipe. Replay (V2-27), iOS snapshot and accessibility (V2-24), system (V4-09) and journey (V3-09) tests have no template yet.
+description: Write a test of product code: a Go unit or server test that fakes time, HTTP, SQLite or OpenAI or proves content does not leak, a golden the apps read, a Kotlin or Swift unit test. Use for every change that needs a test, and first for every bug fix. A snapshot of a component or screen (L3): the `add-snapshot-test` recipe. A test of our tooling (an analyzer, a Kotlin rule, an arch test, a tool's own): the `add-tool-test` recipe. Replay (V2-27), accessibility (V2-24), system (V4-09) and journey (V3-09) tests have no template yet.
 ---
 
 # Add a test
@@ -44,8 +44,6 @@ description: Write a test of product code: a Go unit or server test that fakes t
   Turbine) and `ios/Packages/CoreClient/Tests/CoreClientTests/WireTests.swift#sendDecodesTheCoresAnswer` (Swift Testing)
   read what `tools/codegen/dispatch_test.go#TestWireBytesTheAppsDecode` and
   `core/store/diff_test.go#TestTheGoldenHoldsEachDiffTheAppsApply` write.
-- Android L3, Roborazzi: `android/build-logic/src/main/kotlin/PreviewSnapshotsConvention.kt`;
-  `mise run test:android-l3`.
 
 ## Done when
 - The test fails without the change and passes with it, and `mise run check` (client tests too) passes within 30 s.
