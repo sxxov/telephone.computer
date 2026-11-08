@@ -86,6 +86,9 @@ nonisolated extension ShapeStyle where Self == Color {
     public static var inverseAction: Color { Palette.inverseAction }
     // What stands for content still arriving: ink's colour at 10% in light and 14% in dark, over any surface.
     public static var skeletonInk: Color { Palette.skeletonInk }
+    /// On the person's own bubble (accent.mine), where ink's would vanish on the near-black light bubble: the bubble's
+    /// ink (text.onMine) at 16%, the share iOS's placeholder redaction draws a text's own ink at.
+    public static var skeletonOnMine: Color { Palette.skeletonOnMine }
     /// Inset hairlines inside a list, and dividers: decoration only.
     public static var lineSeparator: Color { Palette.lineSeparator }
     // State layers: pressed, chosen and disabled, one look each.
@@ -179,6 +182,7 @@ nonisolated private enum Palette {
     static let inverseOnSurface = dynamic(light: rgb(0xF2F2F2), dark: rgb(0x303030))
     static let inverseAction = dynamic(light: rgb(0xC6C6C6), dark: rgb(0x5E5E5E))
     static let skeletonInk = dynamic(light: rgb(0x000000, 0.1), dark: rgb(0xFFFFFF, 0.14))
+    static let skeletonOnMine = dynamic(light: rgb(0xFFFFFF, 0.16), dark: rgb(0xEDEDED, 0.16))
     static let lineSeparator = dynamic(light: rgb(0x3C3C3C, 0.29), dark: rgb(0x545454, 0.65))
     static let statePressed = dynamic(light: rgb(0xD8D8D8), dark: rgb(0x3A3A3A))
     static let statePressedOnAccent = dynamic(light: rgb(0xFFFFFF, 0.16), dark: rgb(0x0A0A0A, 0.16))
@@ -384,6 +388,25 @@ nonisolated public enum Tokens {
         public static let quoteBar: CGFloat = 3
         /// The width of the history ring's arms, at the default text size.
         public static let ringArm: CGFloat = 2.5
+    }
+
+    /// How many of a thing a component draws, the same on both platforms.
+    nonisolated public enum Count {
+        /// The emoji a message's reactions show under its bubble, the most used first (CH-6); past one reaction, how many
+        /// follows them.
+        public static let reactionsShown = 3
+        /// The lines the message field grows to before its words scroll.
+        public static let composerLines = 6
+        /// The option rows the reply sheet's skeleton draws while its suggestions are written.
+        public static let skeletonOptions = 3
+    }
+
+    /// What a component draws at as a share of another of its sizes.
+    nonisolated public enum Share {
+        // A letter avatar's face, as shares of the avatar's size: its initials, and the symbol it shows for a name with no
+        // letters (a phone number).
+        public static let monogramInitials: CGFloat = 0.4
+        public static let monogramSymbol: CGFloat = 0.45
     }
 
     /// Springs, as Compose's spring(dampingRatio, stiffness) takes them, for a mass of 1; SwiftUI draws the same spring.

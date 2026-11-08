@@ -1,4 +1,5 @@
-# The design tokens (RFC 6.5): the colours, type roles, spacing, radii and springs both apps draw with, written once.
+# The design tokens (RFC 6.5): the colours, type roles, lengths, counts, shares and springs both apps draw with,
+# written once.
 # `mise run gen` turns them into DesignSystem's Tokens.swift and designsystem's Tokens.kt (tools/codegen/tokens). The
 # values are the owner's, moved unchanged from v1's theme (packages/client/messenger/src/ui/theme); changing one is a
 # design change, which the art director passes.
@@ -123,6 +124,9 @@ color:
   # What stands for content still arriving: ink's colour at 10% in light and 14% in dark, over any surface.
   skeleton:
     ink: {ios: {light: [0, 0.1], dark: [255, 0.14]}, android: {light: [23, 0.1], dark: [237, 0.14]}}
+    # On the person's own bubble (accent.mine), where ink's would vanish on the near-black light bubble: the bubble's
+    # ink (text.onMine) at 16%, the share iOS's placeholder redaction draws a text's own ink at.
+    onMine: {light: [255, 0.16], dark: [237, 0.16]}
   line:
     # Inset hairlines inside a list, and dividers: decoration only.
     separator: {ios: {light: [60, 0.29], dark: [84, 0.65]}, android: {light: 202, dark: 51}}
@@ -141,6 +145,9 @@ color:
     # A disabled control's fill, opaque: quieter than every enabled control, and in light as far from the page as
     # from white.
     disabledFill: {ios: {light: 249, dark: 20}, android: {light: 247, dark: 20}}
+    # Android: a disabled control's fill on the conversation's canvas (an empty Send): in light the canvas's quiet
+    # fill, as the controls beside it are, where disabledFill would stand lighter than the canvas; in dark disabledFill.
+    disabledOnCanvas: {android: {light: 217, dark: 20}}
     # The band behind a selected message in Android's selection mode (C137): the inset grey in light; in dark a faint
     # lift from the black page, below the bubble and the reactions capsule.
     selectedBand: {light: 226, dark: 18}
@@ -372,6 +379,24 @@ size:
   quoteBar: 3
   # The width of the history ring's arms, at the default text size.
   ringArm: {ios: 2.5, android: 3}
+
+# How many of a thing a component draws, the same on both platforms.
+count:
+  # The emoji a message's reactions show under its bubble, the most used first (CH-6); past one reaction, how many
+  # follows them.
+  reactionsShown: 3
+  # The lines the message field grows to before its words scroll.
+  composerLines: 6
+  # The option rows the reply sheet's skeleton draws while its suggestions are written.
+  skeletonOptions: 3
+
+# What a component draws at as a share of another of its sizes.
+share:
+  # A letter avatar's face, as shares of the avatar's size: its initials, and the symbol it shows for a name with no
+  # letters (a phone number).
+  monogram:
+    initials: 0.4
+    symbol: 0.45
 
 # Springs, as Compose's spring(dampingRatio, stiffness) takes them, for a mass of 1; SwiftUI draws the same spring.
 # The system animates its own controls; what the design system animates uses these, and Reduce Motion swaps them for a

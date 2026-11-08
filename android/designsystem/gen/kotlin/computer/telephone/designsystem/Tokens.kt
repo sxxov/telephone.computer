@@ -97,6 +97,9 @@ class TokenColors internal constructor(
     val inverseAction: Color,
     // What stands for content still arriving: ink's colour at 10% in light and 14% in dark, over any surface.
     val skeletonInk: Color,
+    // On the person's own bubble (accent.mine), where ink's would vanish on the near-black light bubble: the bubble's
+    // ink (text.onMine) at 16%, the share iOS's placeholder redaction draws a text's own ink at.
+    val skeletonOnMine: Color,
     // Inset hairlines inside a list, and dividers: decoration only.
     val lineSeparator: Color,
     // Android: a boundary a person must see, as an outlined field's or button's (Material's outline role). Its floor is
@@ -113,6 +116,9 @@ class TokenColors internal constructor(
     // A disabled control's fill, opaque: quieter than every enabled control, and in light as far from the page as
     // from white.
     val stateDisabledFill: Color,
+    // Android: a disabled control's fill on the conversation's canvas (an empty Send): in light the canvas's quiet
+    // fill, as the controls beside it are, where disabledFill would stand lighter than the canvas; in dark disabledFill.
+    val stateDisabledOnCanvas: Color,
     // The band behind a selected message in Android's selection mode (C137): the inset grey in light; in dark a faint
     // lift from the black page, below the bubble and the reactions capsule.
     val stateSelectedBand: Color,
@@ -196,12 +202,14 @@ object Tokens {
             inverseOnSurface = Color(0xFFF2F2F2),
             inverseAction = Color(0xFFC6C6C6),
             skeletonInk = Color(0xFF171717).copy(alpha = 0.1f),
+            skeletonOnMine = Color(0xFFFFFFFF).copy(alpha = 0.16f),
             lineSeparator = Color(0xFFCACACA),
             lineOutline = Color(0xFF737373),
             statePressed = Color(0xFF171717).copy(alpha = 0.1f),
             statePressedOnAccent = Color(0xFFFFFFFF).copy(alpha = 0.1f),
             stateSelected = Color(0xFFD8D8D8),
             stateDisabledFill = Color(0xFFF7F7F7),
+            stateDisabledOnCanvas = Color(0xFFD9D9D9),
             stateSelectedBand = Color(0xFFE2E2E2),
             scrimModal = Color(0xFF000000).copy(alpha = 0.32f),
             scrimMedia = Color(0xFF000000).copy(alpha = 0.55f),
@@ -270,12 +278,14 @@ object Tokens {
             inverseOnSurface = Color(0xFF303030),
             inverseAction = Color(0xFF5E5E5E),
             skeletonInk = Color(0xFFEDEDED).copy(alpha = 0.14f),
+            skeletonOnMine = Color(0xFFEDEDED).copy(alpha = 0.16f),
             lineSeparator = Color(0xFF333333),
             lineOutline = Color(0xFF8A8A8A),
             statePressed = Color(0xFFEDEDED).copy(alpha = 0.1f),
             statePressedOnAccent = Color(0xFF0A0A0A).copy(alpha = 0.1f),
             stateSelected = Color(0xFF3A3A3A),
             stateDisabledFill = Color(0xFF141414),
+            stateDisabledOnCanvas = Color(0xFF141414),
             stateSelectedBand = Color(0xFF121212),
             scrimModal = Color(0xFF000000).copy(alpha = 0.5f),
             scrimMedia = Color(0xFF000000).copy(alpha = 0.55f),
@@ -483,6 +493,25 @@ object Tokens {
         val quoteBar = 3.dp
         // The width of the history ring's arms, at the default text size.
         val ringArm = 3.dp
+    }
+
+    // How many of a thing a component draws, the same on both platforms.
+    object Count {
+        // The emoji a message's reactions show under its bubble, the most used first (CH-6); past one reaction, how many
+        // follows them.
+        val reactionsShown = 3
+        // The lines the message field grows to before its words scroll.
+        val composerLines = 6
+        // The option rows the reply sheet's skeleton draws while its suggestions are written.
+        val skeletonOptions = 3
+    }
+
+    // What a component draws at as a share of another of its sizes.
+    object Share {
+        // A letter avatar's face, as shares of the avatar's size: its initials, and the symbol it shows for a name with no
+        // letters (a phone number).
+        val monogramInitials = 0.4f
+        val monogramSymbol = 0.45f
     }
 
     // Springs, as Compose's spring(dampingRatio, stiffness) takes them, for a mass of 1; SwiftUI draws the same spring.
