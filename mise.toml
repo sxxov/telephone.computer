@@ -178,7 +178,7 @@ run = "go run ./tools/generate --check"
 description = "Write the fake timeline stream both timeline spikes play (tools/faketimeline) to FAKE_TIMELINE, at the tool's other defaults: the ObserveTimeline updates of a group chat as core/store writes and observes it, length-delimited"
 run = "go run ./tools/faketimeline -o $FAKE_TIMELINE"
 
-# The timeline spike (V2-21): XcodeGen writes its project into .build/ios-spikes, and the Release build is measured
+# The timeline spike: XcodeGen writes its project into .build/ios-spikes, and the Release build is measured
 # there. All six measurements take about 15 minutes; pass
 # -only-testing:TimelineSpikeUITests/TimelineSpikeTests/<test> after -- to run one, about 3. Each test's numbers are in
 # its result bundle: the metrics, and the attachments TIMELINE-HITCHES and TIMELINE-JUMPS.

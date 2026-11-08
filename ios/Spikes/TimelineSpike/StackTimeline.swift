@@ -6,7 +6,7 @@ import SwiftUI
 /// (defaultScrollAnchor), and its one position (scrollPosition) holds the bottom edge from the first rows and with each
 /// new row while at the bottom, or else the row at the viewport's bottom once the user scrolls, so the row on screen
 /// stays as rows arrive elsewhere. Changes animate on the glide spring (C150). It is the timeline spike's second
-/// candidate (V2-21), which the spike did not choose; it stays here so the measurements can be run again.
+/// candidate, which the spike did not choose; it stays here so the measurements can be run again.
 struct StackTimeline<Row: Identifiable & Equatable, Cell: View>: View where Row.ID: Sendable {
     let rows: [Row]
     /// Where the harness reads the rows' places, while the meter is on.

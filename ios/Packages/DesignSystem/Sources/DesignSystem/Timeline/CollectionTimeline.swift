@@ -5,7 +5,7 @@ import UIKit
 /// CollectionTimeline is a conversation's rows in a UICollectionView: a diffable data source keyed by row, each cell
 /// SwiftUI through UIHostingConfiguration, sized by its content, oldest at the top and never inverted (RFC 6.4). It
 /// is the one writer of its scroll position, chosen over a SwiftUI LazyVStack by the timeline spike's measurements
-/// (V2-21, ios/Spikes):
+/// (ios/Spikes):
 /// - it shows its feed's updates, applying each one's changes as the core states them;
 /// - it opens at the newest row, the first snapshot whole;
 /// - a change that lands outside the viewport moves nothing visible: it applies without animation, and the content

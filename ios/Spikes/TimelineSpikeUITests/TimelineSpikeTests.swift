@@ -1,6 +1,6 @@
 import XCTest
 
-/// The timeline spike's measurements (V2-21), each run once per candidate list on the fake stream:
+/// The timeline spike's measurements, each run once per candidate list on the fake stream:
 /// - flings: XCTest's scroll, hitch, CPU and memory metrics over fast flings through the loaded chat (as many rows as
 ///   tools/faketimeline's spikeRows), and again while the stream plays. The Simulator records no hitches for XCTest,
 ///   so the app's frame pacer counts them too, attached to the result as TIMELINE-HITCHES <list> <stream>;

@@ -2,7 +2,7 @@ import CoreClient
 import DesignSystem
 import SwiftUI
 
-/// The timeline spike (V2-21): one conversation over the fake stream, in the list the environment names, measured by
+/// The timeline spike: one conversation over the fake stream, in the list the environment names, measured by
 /// the UI tests beside it. Its environment, which the UI tests set:
 /// - TIMELINE_LIST: collection (CollectionTimeline, the default) or stack (StackTimeline);
 /// - TIMELINE_STREAM: live (one update per interval, the default) or preload (every update at once, then scroll);
