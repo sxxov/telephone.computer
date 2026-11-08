@@ -941,7 +941,9 @@ enforce:
     without arguments;
   - a crash reported as its frames alone: Fly's process is a monitor that, once hardened, starts the server from its
     own binary, the one process product code starts, and logs what the runtime prints of the server's crash as one
-    `crashed` line of the last goroutine's frames under a constant type;
+    `crashed` line of the last goroutine's frames under a constant type. The monitor holds Fly's whole environment,
+    every secret included, and loads it into `server/config`'s Config as the server does; the security engineer
+    accepts this, since the monitor is as undumpable as the server and the machine has no swap;
   - Sentry gets only the fields `server/sentry` builds from the logger's report: no request, body, header, user or
     local variable (§7.10).
 - **TLS** terminates at Fly's edge, which is an accepted transit point. Terminating TLS in the binary (a Fly TCP
