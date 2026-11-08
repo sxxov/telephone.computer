@@ -72,6 +72,13 @@ type Client struct {
 // them on, it fails, and there is no client, unless the binary was built with -trimpath (harden.Trimmed): a report
 // names each frame's file as the build printed it.
 func New(reports config.Reports, httpClient *http.Client, logger *slog.Logger) (*Client, error) {
+	return start(reports, httpClient, logger, harden.Trimmed)
+}
+
+// start is New, with trimmed checking the build.
+func start(
+	reports config.Reports, httpClient *http.Client, logger *slog.Logger, trimmed func() error,
+) (*Client, error) {
 	c := &Client{
 		reports: reports, http: httpClient, logger: logger,
 		queue: make(chan logging.Report, queueSize), done: make(chan struct{}), queued: map[string]time.Time{},
@@ -81,7 +88,7 @@ func New(reports config.Reports, httpClient *http.Client, logger *slog.Logger) (
 		close(c.done)
 		return c, nil
 	}
-	if err := harden.Trimmed(); err != nil {
+	if err := trimmed(); err != nil {
 		return nil, err
 	}
 	go c.send()

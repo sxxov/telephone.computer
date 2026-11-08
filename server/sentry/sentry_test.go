@@ -192,6 +192,17 @@ func TestAfterSentryAsksForNoMoreNothingIsSentUntilItsTime(t *testing.T) {
 	}
 }
 
+// With SENTRY_DSN set, a binary built without -trimpath gets no client: New fails with harden.Trimmed's refusal, so
+// no report names where the building machine keeps each file.
+func TestWithADSNABuildWithoutTrimpathGetsNoClient(t *testing.T) {
+	t.Parallel()
+	refusal := errors.New("built without -trimpath")
+	reports, err := sentry.Untrimmed(project, httpstub.New(t), logging.New(logtest.New(t)), refusal)
+	if reports != nil || !errors.Is(err, refusal) {
+		t.Errorf("a build without -trimpath got a client: %t, with %v; want none, and %v", reports != nil, err, refusal)
+	}
+}
+
 // Without SENTRY_DSN the client sends nothing, and closes at once. It never fails to start, whatever the build.
 func TestWithoutADSNNothingIsSent(t *testing.T) {
 	t.Parallel()
