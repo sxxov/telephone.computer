@@ -64,6 +64,7 @@ type checker struct {
 	own     bool             // in server/logging, whose handlers pass on the records its logger made
 	harness bool             // in the tests' shared helpers (scope.Harness), which may build a Spec as a test does
 	held    *holds.Finder    // of the owned types (decoded.go), through the fields reflection reaches
+	named   *holds.Finder    // of logging.Name alone, likewise (checkGenerated)
 	index   *given.Index     // given's, of the files outside tests and generated code, which says what is called
 }
 
@@ -73,7 +74,7 @@ func run(pass *analysis.Pass) (any, error) {
 	}
 	c := &checker{
 		pass: pass, own: scope.Under(pass.Pkg.Path(), loggingPath), harness: scope.Under(pass.Pkg.Path(), scope.Harness...),
-		held: holds.New(isOwned, holds.Reflected),
+		held: holds.New(isOwned, holds.Reflected), named: holds.New(isName, holds.Reflected),
 	}
 	if slog := reached(pass.Pkg, slogPath, map[*types.Package]bool{}); slog != nil {
 		if logger, ok := slog.Scope().Lookup("Logger").(*types.TypeName); ok {

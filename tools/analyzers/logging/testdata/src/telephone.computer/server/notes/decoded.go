@@ -95,6 +95,26 @@ func Reached(d decoder, n logging.Name, names map[logging.Name]int) (any, error)
 	return pointed() // want `converts \*logging.Name, which holds a logging.Name, to any`
 }
 
+// decodeInto is generic over what it fills: each term of its constraint's type set is what a decoder may be given.
+func decodeInto[P *logging.Name](b []byte, p P) {
+	_ = json.Unmarshal(b, p) // want `converts P, which holds a logging.Name, to any`
+}
+
+// decodeEither may be given a pointer to a string, or to a Name.
+func decodeEither[P *string | *logging.Name](b []byte, p P) {
+	_ = json.Unmarshal(b, p) // want `converts P, which holds a logging.Name, to any`
+}
+
+// decodeEmbedded's constraint embeds one that names the Name.
+func decodeEmbedded[P interface{ named }](b []byte, p P) {
+	_ = json.Unmarshal(b, p) // want `converts P, which holds a logging.Name, to any`
+}
+
+type named interface{ ~*logging.Name }
+
+// decodeText is given only a pointer to a string.
+func decodeText[P *string](b []byte, p P) { _ = json.Unmarshal(b, p) }
+
 type stringer struct{ n *logging.Name }
 
 func (s stringer) String() string { return string(*s.n) }

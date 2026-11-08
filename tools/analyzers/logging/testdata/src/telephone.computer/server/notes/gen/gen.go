@@ -8,6 +8,7 @@ import (
 	"log/slog"
 
 	"telephone.computer/server/logging"
+	"telephone.computer/server/notes/kinds"
 )
 
 func Log(logger *slog.Logger, text string) {
@@ -18,3 +19,13 @@ func Log(logger *slog.Logger, text string) {
 type DueRow struct {
 	Kind logging.Name // want `a generated file types a value as logging.Name`
 }
+
+// KindRow's override names an alias of a Name, and a struct that holds one, of another package's.
+type KindRow struct {
+	Kind    kinds.Kind    // want `a generated file types a value as logging.Name`
+	Labeled kinds.Labeled // want `a generated file types a value as logging.Name`
+	Plain   kinds.Plain
+}
+
+// Due returns the package's own rows, which its declarations are reported in.
+func Due() []DueRow { return nil }
