@@ -91,15 +91,13 @@ func (s *Sync) planChat(ctx context.Context, chat coredb.PlannedChatsRow, zone *
 	}
 }
 
-// whole is rows without the parts of its last message, unless they are all it holds.
+// whole is rows without the parts of its last message (store.Messages), unless that message is all they hold.
 func whole(rows []coredb.Message) []coredb.Message {
-	last := rows[len(rows)-1].SourceID
-	for i := len(rows) - 1; i > 0; i-- {
-		if rows[i-1].SourceID != last {
-			return rows[:i]
-		}
+	messages := store.Messages(rows)
+	if len(messages) == 1 {
+		return rows
 	}
-	return rows
+	return rows[:len(rows)-len(messages[len(messages)-1])]
 }
 
 // queue writes w as an upload row of chat's, due at now.
