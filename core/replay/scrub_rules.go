@@ -98,9 +98,13 @@ var sizeSuffixes = []string{"length", "size", "bytes"}
 // maxSize bounds a kept size: 100 GB, past every file WhatsApp carries.
 const maxSize = 1e11
 
+// maxToken bounds a kept token's length, in bytes (tokenForm).
+const maxToken = 40
+
 var (
-	idName    = regexp.MustCompile(`(ID|Id|JID|Jid)s?($|[A-Z_])|^id$`)
-	tokenForm = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.:-]{0,39}$`)
+	idName = regexp.MustCompile(`(ID|Id|JID|Jid)s?($|[A-Z_])|^id$`)
+	// tokenForm is a kept token: a letter or digit, then up to maxToken-1 letters, digits and _.:-.
+	tokenForm = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.:-]{0,` + strconv.Itoa(maxToken-1) + `}$`)
 	mimeForm  = regexp.MustCompile(`^[a-z]+/[a-z0-9.+-]+(; ?[a-z]+=[a-z0-9.-]+)*$`)
 	// longRun is a run of digits text maps as a number (minDigitRun), which no
 	// kept token may hold.
