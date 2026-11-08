@@ -98,10 +98,12 @@ func exchange(req *apiv1.UploadWindowRequest, res httpstub.Response) (httpstub.E
 }
 
 // host answers the platform host's calls as the app does, through the generated client: the session token, or none,
-// or a keychain it cannot read; and the device's time zone, UTC unless it names one.
+// or a keychain it cannot read, or, as no app should, an answer with no outcome; and the device's time zone, UTC
+// unless it names one.
 type host struct {
 	token  string // "" for none
 	locked bool
+	unset  bool
 	zone   string
 }
 
@@ -112,6 +114,8 @@ func (h host) client() corev1.PlatformHostService {
 			switch {
 			case h.locked:
 				return nil, errLocked
+			case h.unset:
+				return proto.Marshal(&corev1.ReadSecretResponse{})
 			case h.token == "":
 				return proto.Marshal(&corev1.ReadSecretResponse{
 					Outcome: &corev1.ReadSecretResponse_Missing_{Missing: &corev1.ReadSecretResponse_Missing{}},

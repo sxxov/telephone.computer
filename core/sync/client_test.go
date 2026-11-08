@@ -8,6 +8,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
 	"telephone.computer/shared/httpstub"
@@ -46,6 +47,9 @@ func TestTheClientCallsWithTheSessionWithinItsDeadline(t *testing.T) {
 		"signed out, nothing is sent": {host: host{}, want: ErrSignedOut},
 		"a keychain that cannot be read fails the call, and is not signed out": {
 			host: host{token: "t", locked: true}, want: errLocked,
+		},
+		"an answer with no outcome fails the call, and is not signed out": {
+			host: host{token: "t", unset: true}, want: errNoOutcome,
 		},
 		"a server that does not answer is given up at the deadline": {
 			host: host{token: "t"}, exchanges: []httpstub.Exchange{httpstub.Hung(acknowledged)}, want: errDeadline,
@@ -111,6 +115,24 @@ func TestTheClientCallsAServerOverTLSAloneButADevBuildsOnItsHost(t *testing.T) {
 	_, err := NewClient(httpstub.New(t).Transport, "http://localhost:8080", host{}.client())
 	if (err == nil) != devServer {
 		t.Errorf("NewClient over plain http to localhost = %v; want it built only in a dev build (%v)", err, devServer)
+	}
+}
+
+func TestTheClientReadsNoAnswerOverItsBound(t *testing.T) {
+	t.Parallel()
+	req := upload("3EB0A1")
+	// Bytes no answer decodes from, so a client that read them would fail otherwise.
+	long, err := exchange(req, httpstub.Response{Status: http.StatusOK,
+		Header: http.Header{"Content-Type": {"application/proto"}}, Body: make([]byte, answerBytesMax+1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, err := NewClient(httpstub.New(t, long).Transport, server, host{token: "t"}.client())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.UploadWindow(t.Context(), req); connect.CodeOf(err) != connect.CodeResourceExhausted {
+		t.Errorf("an answer of %d bytes = %v; want it unread, as resource exhausted", answerBytesMax+1, err)
 	}
 }
 

@@ -23,6 +23,10 @@ import (
 // host cannot read is the host's own error, never this one.
 var ErrSignedOut = errors.New("the device is signed out: the keychain holds no session token")
 
+// errNoOutcome fails a call whose read of the session token the host answered with no outcome, neither the token nor
+// its absence.
+var errNoOutcome = errors.New("the host's answer to the session token's read has no outcome")
+
 const (
 	// callOverhead is what every call is allowed beyond its own work: a connection, TLS, the server's quick answer, and
 	// a slow network's round trips.
@@ -30,6 +34,10 @@ const (
 	// uplinkBytesMin is the slowest uplink, in bytes a second, over which the device still waits for an upload to
 	// arrive: 1 Mbit/s, a weak mobile uplink. A window with all its media then takes about two minutes.
 	uplinkBytesMin = 125_000
+	// answerBytesMax bounds the body of an answer the client reads. The longest is GetState's, whose chat keys and
+	// members run to some hundreds of kilobytes for a user with thousands of chats assigned one by one; the bound holds
+	// several times that, and keeps a broken server from making the core read without end.
+	answerBytesMax = 4 << 20
 )
 
 // Client is the core's server client: the Connect clients generated from schema/api, over one HTTP client, each call
@@ -42,7 +50,8 @@ type Client struct {
 // NewClient returns the client of the server at baseURL (StartRequest.server_url) over transport, which is
 // shared/direct's in the core and the strict stub's in tests. It calls a server servable allows alone, and follows no
 // redirect: Connect would send the request again, the window and the session token with it, wherever one pointed,
-// over plain http too. Each call reads the session token through host, within its own deadline.
+// over plain http too. It reads no answer over answerBytesMax, and each call reads the session token through host,
+// within its own deadline.
 func NewClient(transport http.RoundTripper, baseURL string, host corev1.PlatformHostService) (*Client, error) {
 	if err := servable(baseURL, devServer); err != nil {
 		return nil, err
@@ -50,7 +59,7 @@ func NewClient(transport http.RoundTripper, baseURL string, host corev1.Platform
 	hc := &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error {
 		return http.ErrUseLastResponse
 	}}
-	opts := connect.WithInterceptors(session(host))
+	opts := connect.WithClientOptions(connect.WithInterceptors(session(host)), connect.WithReadMaxBytes(answerBytesMax))
 	return &Client{chat: apiv1connect.NewChatServiceClient(hc, baseURL, opts)}, nil
 }
 
@@ -97,8 +106,9 @@ func (c *Client) UploadWindow(ctx context.Context, req *apiv1.UploadWindowReques
 }
 
 // session sets each call's Authorization to the session token, read from the host's keychain within the call's own
-// deadline. A keychain that holds none fails the call with ErrSignedOut before it is sent; one that cannot be read,
-// such as before the device's first unlock, fails it with the host's error.
+// deadline. A keychain that holds none (Missing) fails the call with ErrSignedOut before it is sent; one that cannot be
+// read, such as before the device's first unlock, fails it with the host's error, and an answer with no outcome with
+// errNoOutcome. Only Missing signs the device out.
 func session(host corev1.PlatformHostService) connect.UnaryInterceptorFunc {
 	return func(next connect.UnaryFunc) connect.UnaryFunc {
 		return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
@@ -106,12 +116,14 @@ func session(host corev1.PlatformHostService) connect.UnaryInterceptorFunc {
 			if err != nil {
 				return nil, fmt.Errorf("read the session token: %w", err)
 			}
-			found := read.GetFound()
-			if found == nil {
+			switch outcome := read.GetOutcome().(type) {
+			case *corev1.ReadSecretResponse_Found_:
+				req.Header().Set("Authorization", "Bearer "+outcome.Found.GetValue())
+				return next(ctx, req)
+			case *corev1.ReadSecretResponse_Missing_:
 				return nil, ErrSignedOut
 			}
-			req.Header().Set("Authorization", "Bearer "+found.GetValue())
-			return next(ctx, req)
+			return nil, errNoOutcome
 		}
 	}
 }
