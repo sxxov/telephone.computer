@@ -16,7 +16,7 @@ func Observe[R corev1.ObservedRow, U corev1.ObservedResponse[R]](ctx context.Con
 	var sent []R
 	for first := true; ; first = false {
 		// Taken before the read: a commit after this point wakes the next read even if this read already saw it.
-		commit := s.nextCommit()
+		commit := s.NextCommit()
 		var rows []R
 		if err := s.Read(ctx, func(q *coredb.Queries) (err error) {
 			rows, err = read(ctx, q)

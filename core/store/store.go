@@ -87,8 +87,8 @@ func (s *Store) Read(ctx context.Context, fn func(*coredb.Queries) error) error 
 	return s.file.Read(ctx, func(tx *sql.Tx) error { return fn(coredb.New(tx)) })
 }
 
-// nextCommit is closed when the next write commits.
-func (s *Store) nextCommit() <-chan struct{} {
+// NextCommit is closed when the next write commits: an observed query, or the memory windows (core/sync), waits on it.
+func (s *Store) NextCommit() <-chan struct{} {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.commit
