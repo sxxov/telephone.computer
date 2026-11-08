@@ -60,6 +60,14 @@ func (tmpl *Template[T]) Open(t testing.TB) T {
 	return db
 }
 
+// Schema returns a copy of the template opened with Mattn, not by the template's opener: the file the product makes at
+// start, for a tool's test to read its schema, such as an arch test over a store whose migrations call a function only
+// the product's connections have. The test closes it when it ends.
+func (tmpl *Template[T]) Schema(t testing.TB) *sql.DB {
+	t.Helper()
+	return (&Template[*sql.DB]{open: Mattn, bytes: tmpl.bytes}).Open(t)
+}
+
 // Mattn opens path with mattn/go-sqlite3 and its defaults, and migrates nothing. It is the opener of tests whose code
 // has no opener of its own: shared's packages, which both products use, and the tools.
 func Mattn(_ context.Context, path string) (*sql.DB, error) {

@@ -3,11 +3,14 @@ package sqlitetest
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"errors"
 	"io/fs"
 	"strings"
 	"testing"
 	"testing/fstest"
+
+	"github.com/mattn/go-sqlite3"
 
 	"telephone.computer/shared/sqltx"
 )
@@ -79,6 +82,40 @@ func TestAMigratedFileHoldsWhatItsMigrationsMade(t *testing.T) {
 	var seeds int
 	if err := Migrated(t, seeded).QueryRow(`SELECT count(*) FROM seed`).Scan(&seeds); err != nil || seeds != 1 {
 		t.Errorf("the migrated file holds %d seeds (%v); want its migration's one", seeds, err)
+	}
+}
+
+// sevens' connections have seven(), as a product's connections have functions of their own that a migration may call,
+// such as the core's searchtext_index.
+var sevens = &sqlite3.SQLiteDriver{ConnectHook: func(conn *sqlite3.SQLiteConn) error {
+	return conn.RegisterFunc("seven", func() int64 { return 7 }, true)
+}}
+
+type sevensConnector string
+
+func (c sevensConnector) Connect(context.Context) (driver.Conn, error) { return sevens.Open(string(c)) }
+
+func (sevensConnector) Driver() driver.Driver { return sevens }
+
+// withSeven opens path with sevens and applies a migration that calls seven().
+func withSeven(ctx context.Context, path string) (*sql.DB, error) {
+	db := sql.OpenDB(sevensConnector(path))
+	if _, err := sqltx.Up(ctx, db, fstest.MapFS{"0001_baseline.sql": {Data: []byte(
+		"CREATE TABLE t (x INTEGER NOT NULL); INSERT INTO t VALUES (seven());")}}); err != nil {
+		return nil, errors.Join(err, db.Close())
+	}
+	return db, nil
+}
+
+func TestASchemaIsTheFileItsOpenerMadeOpenedWithoutTheOpenersFunctions(t *testing.T) {
+	t.Parallel()
+	db := New(withSeven).Schema(t)
+	var x int
+	if err := db.QueryRow(`SELECT x FROM t`).Scan(&x); err != nil || x != 7 {
+		t.Errorf("the schema's row is %d (%v); want the opener's migration's 7", x, err)
+	}
+	if err := db.QueryRow(`SELECT seven()`).Scan(&x); err == nil {
+		t.Error("the schema's connection has the opener's function; want Mattn's, which has none")
 	}
 }
 

@@ -20,6 +20,7 @@ import (
 
 	_ "telephone.computer/core/api/gen/core/v1" // registers the enums a tag may name
 	corestore "telephone.computer/core/store"
+	serverstore "telephone.computer/server/store"
 	"telephone.computer/server/store/control"
 	"telephone.computer/server/store/tenant"
 	_ "telephone.computer/shared/gen/api/v1"
@@ -31,10 +32,17 @@ import (
 )
 
 // databases are every database's migrations, by their directory, which sqlc.yaml names as the database's schema.
-var databases = map[string]fs.FS{
-	"server/store/control": control.Migrations,
-	"server/store/tenant":  tenant.Migrations,
-	"core/store":           corestore.Migrations,
+var databases = map[string]database{
+	"server/store/control": {control.Migrations, sqlitetest.New(serverstore.OpenControl).Schema},
+	"server/store/tenant":  {tenant.Migrations, sqlitetest.New(serverstore.OpenTenant).Schema},
+	"core/store":           {corestore.Migrations, sqlitetest.New(corestore.Open).Schema},
+}
+
+// A database is its migrations, and its schema: the file its product's opener makes of them at start, whose
+// connections have the functions a migration may call.
+type database struct {
+	migrations fs.FS
+	schema     func(testing.TB) *sql.DB
 }
 
 // migrationName is a migration's file name: its four-digit number, then lower-case words, as in 0001_baseline.sql.
@@ -92,22 +100,22 @@ func read(t *testing.T, name string) []byte {
 	return b
 }
 
-// Each database's files are named and in turn, it migrates from empty, and its enum columns match their enums. Every
-// directory holding a store's SQL files is one of the databases. It reads sqlc.yaml from the repository's root
-// (fixture.Outside); the store directories it globs there are rechecked by the gate's uncached run.
+// Each database's files are named and in turn, it migrates from empty as its product opens it, and its enum columns
+// match their enums. Every directory holding a store's SQL files is one of the databases. It reads sqlc.yaml from the
+// repository's root (fixture.Outside); the store directories it globs there are rechecked by the gate's uncached run.
 func TestEveryDatabaseMigratesFromEmptyWithEnumColumnsThatMatchTheirEnums(t *testing.T) {
 	t.Parallel()
 	if got, want := storeDirs(t, "../.."), slices.Sorted(maps.Keys(databases)); !slices.Equal(got, want) {
 		t.Errorf("the stores' SQL files are in %v, but the databases are %v: add the new one to databases", got, want)
 	}
 	config := read(t, fixture.Outside(t, "sqlc.yaml"))
-	for dir, migrations := range databases {
+	for dir, d := range databases {
 		t.Run(dir, func(t *testing.T) {
 			t.Parallel()
-			for _, problem := range fileProblems(t, migrations) {
+			for _, problem := range fileProblems(t, d.migrations) {
 				t.Error(problem)
 			}
-			for _, problem := range problems(t, sqlitetest.Migrated(t, migrations), config, dir) {
+			for _, problem := range problems(t, d.schema(t), config, dir) {
 				t.Error(problem)
 			}
 		})
