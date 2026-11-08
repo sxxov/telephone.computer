@@ -15,9 +15,10 @@ import (
 const LandedWithin = 2 * ControlEvery
 
 // ErrNotLanded is why Landed refuses: no copy of control.db holding the write landed in the bucket within LandedWithin,
-// which it names. The change stands, and the retry waits as long again.
-var ErrNotLanded = fmt.Errorf("the server's backup has not caught up with this change within %s, and the change "+
-	"stands: call again", LandedWithin)
+// which it names in seconds, a number, since a Connect error's text holds only constants of basic types. The change
+// stands, and the retry waits as long again.
+var ErrNotLanded = fmt.Errorf("the server's backup has not caught up with this change within %d seconds, and the "+
+	"change stands: call again", int64(LandedWithin/time.Second))
 
 // Landed returns once a copy of control.db holding every write committed before the call has landed in the bucket. A
 // write that removes access answers only then, so that a restore, which goes back by up to a pass, never brings the

@@ -197,12 +197,14 @@ func (t *texts) sentinel(expr ast.Expr) *types.Var {
 	return v
 }
 
-// constant reports whether expr is constant text: a constant, a sentinel, errors.New of constant text, fmt.Errorf
-// whose format and operands are all constant text, or a variable given only those. A slice, such as fmt.Errorf's
-// operands spread, never is, nor is a nil expr.
+// constant reports whether expr is constant text: a constant of a basic type (one of another type may have an Error or
+// a String method, which may return anything), a sentinel, errors.New of constant text, fmt.Errorf whose format and
+// operands are all constant text, or a variable given only those. A slice, such as fmt.Errorf's operands spread,
+// never is, nor is a nil expr.
 func (t *texts) constant(expr ast.Expr) bool {
 	expr = ast.Unparen(expr)
-	if tv, ok := t.pass.TypesInfo.Types[expr]; ok && tv.Value != nil || t.sentinel(expr) != nil {
+	tv, ok := t.pass.TypesInfo.Types[expr]
+	if _, basic := types.Unalias(tv.Type).(*types.Basic); ok && tv.Value != nil && basic || t.sentinel(expr) != nil {
 		return true
 	}
 	switch expr := expr.(type) {

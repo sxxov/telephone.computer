@@ -131,7 +131,8 @@ func TestLandedRefusesWhileTheBucketTakesNoCopy(t *testing.T) {
 		if waited := time.Since(asked); waited != replica.LandedWithin {
 			t.Errorf("Landed refused after %v; want %v", waited, replica.LandedWithin)
 		}
-		if !strings.Contains(err.Error(), "within "+replica.LandedWithin.String()+",") {
+		seconds := strconv.FormatInt(int64(replica.LandedWithin/time.Second), 10)
+		if !strings.Contains(err.Error(), "within "+seconds+" seconds,") {
 			t.Errorf("Landed refused with %q; want it to say how long it waited, %v", err, replica.LandedWithin)
 		}
 		impatient, cancel := context.WithTimeout(ctx, time.Second)

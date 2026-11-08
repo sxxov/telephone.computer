@@ -155,6 +155,30 @@ func Parameters(chat string, whys []error) []error {
 	}
 }
 
+// lastChat is what a request last named, which a method may read.
+var lastChat string
+
+type why int
+
+func (why) Error() string { return lastChat }
+
+type label int
+
+func (label) String() string { return lastChat }
+
+type count int
+
+// Typed makes errors of constants whose types are no basic type: a method of one may return anything.
+func Typed(chat string) []error {
+	lastChat = chat
+	return []error{
+		connect.NewError(connect.CodeUnavailable, why(1)),                     // want `connect.NewError's error is text`
+		connect.NewError(connect.CodeUnavailable, fmt.Errorf("%s", label(1))), // want `connect.NewError's error is text`
+		connect.NewError(connect.CodeUnavailable, fmt.Errorf("%d", count(1))), // want `connect.NewError's error is text`
+		connect.NewError(connect.CodeUnavailable, fmt.Errorf("%d", int(count(1)))),
+	}
+}
+
 // landing keeps an error in a field, which is no sentinel: a value of its own, not one every Connect error shares.
 type landing struct{ answer error }
 
