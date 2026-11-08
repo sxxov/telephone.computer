@@ -64,6 +64,7 @@ func run(pass *analysis.Pass) (any, error) {
 		}
 	}
 	checkTexts(pass, files)
+	checkKept(pass, files)
 	return nil, nil
 }
 
@@ -78,13 +79,20 @@ func check(pass *analysis.Pass, spec *ast.ValueSpec) {
 				"it with connect.NewError in the call that returns it", name.Name)
 		}
 	}
+	once := map[*ast.FuncLit]bool{} // the literals a sync function runs once, keeping what they return (onces)
 	for _, value := range spec.Values {
 		ast.Inspect(value, func(node ast.Node) bool {
 			switch node := node.(type) {
 			case *ast.FuncLit:
-				return false // made when it runs, by the call that runs it
+				return once[node] // else made when it runs, by the call that runs it
 			case *ast.CallExpr:
-				if fn := typeutil.Callee(pass.TypesInfo, node); constructors[names.Full(fn)] {
+				fn := typeutil.Callee(pass.TypesInfo, node)
+				for _, arg := range node.Args {
+					if lit, ok := ast.Unparen(arg).(*ast.FuncLit); ok && onces[names.Full(fn)] {
+						once[lit] = true
+					}
+				}
+				if constructors[names.Full(fn)] {
 					pass.Reportf(node.Pos(), "connect.%s here makes one error that every call shares: keep a plain "+
 						"sentinel, and wrap it with connect.NewError in the call that returns it", fn.Name())
 				}

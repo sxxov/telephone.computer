@@ -9,7 +9,9 @@ import (
 // newErr holds connect.NewError, so what each call of it carries no rule sees.
 var newErr = connect.NewError // want `connect.NewError taken as a value makes a Connect error whose text no rule sees`
 
-func build(f func(connect.Code, error) *connect.Error, why error) error { return f(connect.CodeUnavailable, why) }
+func build(f func(connect.Code, error) *connect.Error, why error) error {
+	return f(connect.CodeUnavailable, why)
+}
 
 // Values takes the constructors as values, and calls one through parentheses, which is still a call.
 func Values(chat string) []error {
