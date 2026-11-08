@@ -1,0 +1,160 @@
+import SwiftUI
+
+/// SuggestionGroup is a message worth replying to with its replies under it (SU-2): one unlabelled group that holds
+/// the message, then a real reply if the source links one, then two suggestions, the first in full with its own Send
+/// and the second fading into the group, which opens the reply sheet. Tapping a suggestion's words fills the composer;
+/// nothing sends by itself. While the suggestions are still arriving, their rows are skeletons at their final size.
+/// The group and its rows are the bubble's, not floating controls, so they are not glass (R-3).
+public struct SuggestionGroup: View {
+    private let message: MessageBody
+    private let realReply: Quote.Content?
+    private let suggestions: [String]?
+    private let onInsert: (String) -> Void
+    private let onSend: (String) -> Void
+    private let onMore: () -> Void
+    @StandaloneHit private var hit
+
+    /// suggestions is nil while they are still arriving; the group draws the first two.
+    public init(
+        text: String,
+        time: String,
+        sender: String? = nil,
+        realReply: Quote.Content? = nil,
+        suggestions: [String]?,
+        onInsert: @escaping (String) -> Void,
+        onSend: @escaping (String) -> Void,
+        onMore: @escaping () -> Void
+    ) {
+        message = MessageBody(
+            text: text, time: time, mine: false, status: nil, sender: sender, quote: nil, edited: false,
+            deleted: false, memory: .none, onMemories: nil, fills: true)
+        self.realReply = realReply
+        self.suggestions = suggestions
+        self.onInsert = onInsert
+        self.onSend = onSend
+        self.onMore = onMore
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: Tokens.Space.x0_5) {
+            message
+                .padding(.vertical, Tokens.Layout.bubblePadV - Tokens.Space.x1_5)
+                .padding(.horizontal, Tokens.Layout.bubblePadH - Tokens.Space.x1_5)
+                .padding(.bottom, Tokens.Space.x1)
+            if let realReply {
+                Quote(realReply, on: .bubble)
+                    .clipShape(rowShape(last: false))
+            }
+            if let suggestions {
+                if let first = suggestions.first {
+                    row(first, last: suggestions.count < 2, sends: true, placeholder: false)
+                }
+                if suggestions.count > 1 {
+                    row(suggestions[1], last: true, sends: false, placeholder: false)
+                        .mask {
+                            LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                        }
+                }
+            } else {
+                row(SuggestionRowSkeleton.text, last: false, sends: true, placeholder: true)
+                row(SuggestionRowSkeleton.text, last: true, sends: false, placeholder: true)
+            }
+        }
+        .padding(Tokens.Space.x1_5)
+        .background(.surfaceConversationBubble, in: .rect(cornerRadius: Tokens.Radius.inlineCard))
+        // The group is as wide as a bubble may be: the row less the room a bubble leaves on its far side.
+        .padding(.trailing, Tokens.Layout.bubbleFarSide)
+        .padding(.top, Tokens.Layout.bubbleBetweenRuns)
+    }
+
+    /// One suggestion: its words fill the composer on a tap, and the first has its own Send; the second opens the
+    /// reply sheet. A placeholder row stands for one still arriving: its words a skeleton, and its Send kept out of
+    /// sight in its place.
+    private func row(_ words: String, last: Bool, sends: Bool, placeholder: Bool) -> some View {
+        HStack(alignment: .center, spacing: Tokens.Space.x2) {
+            Text(words)
+                .font(Tokens.Typography.body)
+                .foregroundStyle(.textPrimary)
+                .lineLimit(sends ? nil : 2)
+                .padding(.vertical, Tokens.Space.x2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .skeleton(placeholder)
+            if sends {
+                Button {
+                    onSend(words)
+                } label: {
+                    Image(systemName: "arrow.up.circle.fill")
+                        .font(Tokens.Typography.body)
+                        .imageScale(.large)
+                        .foregroundStyle(.accentFill)
+                        .frame(width: hit, height: hit)
+                        .contentShape(.circle)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Send")
+                .standaloneIconButton()
+                .opacity(placeholder ? 0 : 1)
+            }
+        }
+        .padding(.leading, Tokens.Space.x3)
+        .padding(.trailing, sends ? 0 : Tokens.Space.x3)
+        .frame(minHeight: hit)
+        .background(.surfaceConversationReply, in: rowShape(last: last))
+        .contentShape(rowShape(last: last))
+        .onTapGesture {
+            if sends { onInsert(words) } else { onMore() }
+        }
+        .accessibilityAddTraits(.isButton)
+        .allowsHitTesting(!placeholder)
+        .accessibilityHidden(placeholder)
+    }
+
+    /// A row's corners: tight where it touches another, and concentric with the group at its bottom.
+    private func rowShape(last: Bool) -> UnevenRoundedRectangle {
+        let tight = Tokens.Radius.inlineCardJoined
+        let bottom = last ? Tokens.Radius.inlineCardInner : tight
+        return UnevenRoundedRectangle(
+            topLeadingRadius: tight, bottomLeadingRadius: bottom, bottomTrailingRadius: bottom,
+            topTrailingRadius: tight, style: .continuous)
+    }
+}
+
+/// What a suggestion row stands for while it arrives: a typical suggestion's length.
+enum SuggestionRowSkeleton {
+    static let text = "A suggested reply of a typical length"
+}
+
+#if DEBUG
+    struct SuggestionGroupBoard: BoardSource {
+        var board: Board {
+            Board(page: .conversation) {
+                Sample("Two suggestions: the first with Send, the second fading into the sheet") {
+                    SuggestionGroup(
+                        text: "Are we still on for lunch tomorrow?", time: "09:38",
+                        suggestions: ["Yes! 12:15 at the usual place?", "Can we push it to Friday instead?"],
+                        onInsert: { _ in }, onSend: { _ in }, onMore: {}
+                    )
+                    .padding(.horizontal, Tokens.Layout.screenMarginList)
+                }
+                Sample("A real reply first, in a group") {
+                    SuggestionGroup(
+                        text: "Can someone pick up the cake?", time: "18:06", sender: "Daniel",
+                        realReply: .init(sender: "You replied", text: "I'll get it on the way"),
+                        suggestions: ["I'll grab candles too", "What time should I be there?"],
+                        onInsert: { _ in }, onSend: { _ in }, onMore: {}
+                    )
+                    .padding(.horizontal, Tokens.Layout.screenMarginList)
+                }
+                Sample("Suggestions still arriving") {
+                    SuggestionGroup(
+                        text: "Did you see the email from the landlord?", time: "20:14", suggestions: nil,
+                        onInsert: { _ in }, onSend: { _ in }, onMore: {}
+                    )
+                    .padding(.horizontal, Tokens.Layout.screenMarginList)
+                }
+            }
+        }
+    }
+
+    #Preview("Suggestions") { SuggestionGroupBoard() }
+#endif

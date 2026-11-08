@@ -237,6 +237,16 @@ depends = ["build:core:ios", "build:ios:project"]
 env = { TELEPHONE_SERVER = "http://localhost:{{env.DEV_SERVER_PORT}}" }
 run = "{{vars.xcodebuild_ios}} TELEPHONE_SERVER=$TELEPHONE_SERVER"
 
+# The design system's catalogue boards as images (RFC 9.3): the catalogue app (ios/catalogue.yml) hosts the tests,
+# since Liquid Glass and the system's controls draw only in an app's window, so they run on the Simulator rather than
+# in a package test.
+[tasks."test:ios-l3"]
+description = "iOS L3 on the iPhone 17 Simulator (RFC 9.1): every design system board in light, dark and the largest text against its image in ios/Packages/DesignSystem/Catalogue/Tests/__Snapshots__; TEST_RUNNER_SNAPSHOT_TESTING_RECORD=all rewrites them"
+run = [
+  "xcodegen generate --quiet --spec ios/catalogue.yml --use-cache --cache-path .build/ios-catalogue/xcodegen.cache",
+  "xcodebuild test -quiet -project ios/Catalogue.xcodeproj -scheme Catalogue -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath .build/ios-catalogue",
+]
+
 [tasks."test:ios-l6"]
 description = "iOS L6 (RFC 9.1) on the Simulator: the core binding through gomobile's glue; the device journeys join it"
 depends = ["test:core-binding:ios"]

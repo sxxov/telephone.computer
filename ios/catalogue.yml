@@ -1,0 +1,47 @@
+# The design system's catalogue (RFC 6.5): an app of every board, to browse on a Simulator or a phone, and its
+# snapshot tests (RFC 9.3, L3), which draw each board in the app's window, the only place Liquid Glass and the system's
+# controls draw. XcodeGen writes Catalogue.xcodeproj from this file, ignored as the app's project is. It is apart from
+# project.yml because it needs no bound core, and it is a debug build alone, as the boards are.
+name: Catalogue
+options:
+  deploymentTarget:
+    iOS: "26.0"
+settings:
+  base:
+    ARCHS: arm64
+    SWIFT_VERSION: "6.0"
+    SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+packages:
+  DesignSystem:
+    path: Packages/DesignSystem
+  # The snapshot tests' library, pinned exactly: the project is generated, so no resolved file is committed.
+  SnapshotTesting:
+    url: https://github.com/pointfreeco/swift-snapshot-testing
+    exactVersion: 1.19.7
+targets:
+  Catalogue:
+    type: application
+    platform: iOS
+    sources: [Packages/DesignSystem/Catalogue/App]
+    dependencies:
+      - package: DesignSystem
+    scheme:
+      testTargets: [CatalogueSnapshots]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: computer.telephone.catalogue
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Catalogue
+        TARGETED_DEVICE_FAMILY: "1"
+  CatalogueSnapshots:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Packages/DesignSystem/Catalogue/Tests]
+    dependencies:
+      - target: Catalogue
+      - package: SnapshotTesting
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: computer.telephone.catalogue.snapshots
+        GENERATE_INFOPLIST_FILE: YES

@@ -1,0 +1,25 @@
+import SwiftUI
+
+/// UnreadBadge is a chat's or a Space's unread count: the number on the accent (C135), or on the quiet grey for a muted
+/// chat, as WhatsApp greys a muted chat's count. It grows with the text from its least height.
+public struct UnreadBadge: View {
+    private let count: Int
+    private let muted: Bool
+    @ScaledMetric(relativeTo: .footnote) private var height = Tokens.Size.count
+
+    public init(_ count: Int, muted: Bool = false) {
+        self.count = count
+        self.muted = muted
+    }
+
+    public var body: some View {
+        Text(count, format: .number)
+            .font(Tokens.Typography.captionStrong)
+            .monospacedDigit()
+            .foregroundStyle(muted ? .textSecondary : .textOnAccent)
+            .padding(.horizontal, Tokens.Space.x1_5)
+            .frame(minWidth: height, minHeight: height)
+            .background(muted ? .contentAvatarFill : .accentFill, in: .capsule)
+            .accessibilityLabel("\(count) unread")
+    }
+}
