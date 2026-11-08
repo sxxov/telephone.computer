@@ -61,7 +61,10 @@ func TestSentTakesAnEventOnlyWhenItHoldsWhatItMustAndNothingItMayNot(t *testing.
 		refused string // what the refusal says; empty when the envelope is taken
 	}{
 		"an event server/sentry sends": {send: func(ctx context.Context, client *http.Client) error {
-			reports := sentry.New(sentrytest.Project, client, logging.New(io.Discard))
+			reports, err := sentry.New(sentrytest.Project, client, logging.New(io.Discard))
+			if err != nil {
+				return err
+			}
 			logging.NewReporting(io.Discard, reports).Error("server stopped")
 			return reports.Close(ctx)
 		}},

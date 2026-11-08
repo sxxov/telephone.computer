@@ -88,7 +88,10 @@ func TestAFailedCallReachesSentryWithoutItsContent(t *testing.T) {
 			for _, want := range tc.events {
 				events = append(events, sent(taken, want...))
 			}
-			reports := sentry.New(project, httpstub.New(t, events...), logging.New(log))
+			reports, err := sentry.New(project, httpstub.New(t, events...), logging.New(log))
+			if err != nil {
+				t.Fatal(err)
+			}
 			authorized := connect.UnaryInterceptorFunc(func(next connect.UnaryFunc) connect.UnaryFunc {
 				return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
 					req.Header().Set("Authorization", "Bearer "+logtest.Sentinel)
@@ -116,7 +119,10 @@ func TestAReportLikeOneQueuedWithinEveryIsDropped(t *testing.T) {
 		log := logtest.New(t)
 		up := httpstub.New(t, sent(taken, tag("set", store.ControlName)), sent(taken, tag("set", replica.TenantsSet)),
 			sent(taken, tag("set", store.ControlName)))
-		reports := sentry.New(project, up, logging.New(log))
+		reports, err := sentry.New(project, up, logging.New(log))
+		if err != nil {
+			t.Fatal(err)
+		}
 		logger := logging.NewReporting(log, reports)
 		for range 3 {
 			logger.Error("replica pass failed", logging.Attr.Set(store.ControlName))
@@ -159,7 +165,10 @@ func TestAfterSentryAsksForNoMoreNothingIsSentUntilItsTime(t *testing.T) {
 				}
 				// The dropped report, were it sent meanwhile, would pass neither exchange's check, which fails the test.
 				up := httpstub.New(t, sent(limited, tag("kind", "refused")), sent(taken, tag("kind", "sent")))
-				reports := sentry.New(project, up, logging.New(log))
+				reports, err := sentry.New(project, up, logging.New(log))
+				if err != nil {
+					t.Fatal(err)
+				}
 				logger := logging.NewReporting(log, reports)
 				logger.Error("deferred work panicked", logging.Attr.Kind("refused"))
 				synctest.Wait() // until the client has sent it
@@ -183,11 +192,14 @@ func TestAfterSentryAsksForNoMoreNothingIsSentUntilItsTime(t *testing.T) {
 	}
 }
 
-// Without SENTRY_DSN the client sends nothing, and closes at once.
+// Without SENTRY_DSN the client sends nothing, and closes at once. It never fails to start, whatever the build.
 func TestWithoutADSNNothingIsSent(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		reports := sentry.New(config.Reports{}, httpstub.New(t), logging.New(logtest.New(t)))
+		reports, err := sentry.New(config.Reports{}, httpstub.New(t), logging.New(logtest.New(t)))
+		if err != nil {
+			t.Fatal(err)
+		}
 		logging.NewReporting(io.Discard, reports).Error("server stopped")
 		if err := reports.Close(t.Context()); err != nil || reports.On() {
 			t.Errorf("an unset DSN closed with %v, on: %v; want nil, and off", err, reports.On())

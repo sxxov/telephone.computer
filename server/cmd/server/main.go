@@ -18,7 +18,6 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"runtime/debug"
 	"slices"
 	"sync"
 	"syscall"
@@ -56,23 +55,11 @@ const reportsTimeout = (killTimeout - drainTimeout) / 2
 
 func main() { os.Exit(start(os.Args[1:], os.Getenv, nil)) }
 
-// trimmed fails unless the binary, whose build information debug.ReadBuildInfo gives as info and ok, was built with
-// -trimpath, as server/Dockerfile and mise's GOFLAGS build it. Only such a build prints each frame's file as its import
-// path: one built without it, as `go run` builds it outside mise, prints where the machine that built it keeps each
-// file, under a user's home, which every panic's and crash's report would carry to Sentry.
-func trimmed(info *debug.BuildInfo, ok bool) error {
-	if ok && slices.Contains(info.Settings, debug.BuildSetting{Key: "-trimpath", Value: "true"}) {
-		return nil
-	}
-	return errors.New("SENTRY_DSN is set, but the binary was built without -trimpath: its reports would name where " +
-		"this machine keeps each file")
-}
-
 // start runs the binary as args say, with its configuration from getenv, and returns its exit code. Without args, as
 // Fly starts it, it is the monitor: once hardened, so never as root, it runs the server and reports its crash (watch),
 // for as long as sentry.Timeout lets the report take. With the one argument serving, it is the server: it keeps its
 // crash output for the monitor (keepCrashes), then runs, telling ready, unless nil, its address once it is listening.
-// Either refuses to boot with error reports on from a build without -trimpath (trimmed).
+// Either refuses to boot when its error reports cannot start (sentry.New), as from a build without -trimpath.
 func start(args []string, getenv func(string) string, ready func(net.Addr)) int {
 	logs, filter, err := harden.Output() // only the logger writes to stderr
 	if err != nil {
@@ -90,13 +77,13 @@ func start(args []string, getenv func(string) string, ready func(net.Addr)) int 
 	if err == nil {
 		cfg, err = config.Load(getenv)
 	}
-	if err == nil && cfg.Reports.On() {
-		err = trimmed(debug.ReadBuildInfo())
-	}
 	if err == nil {
 		err = harden.Process(cfg.DataDir)
 	}
-	reports := sentry.New(cfg.Reports, &http.Client{Transport: direct.Transport()}, logger)
+	var reports *sentry.Client
+	if err == nil {
+		reports, err = sentry.New(cfg.Reports, &http.Client{Transport: direct.Transport()}, logger)
+	}
 	code, sending := 0, reportsTimeout
 	if err == nil {
 		if !reports.On() && server {
@@ -117,11 +104,13 @@ func start(args []string, getenv func(string) string, ready func(net.Addr)) int 
 		logger.Error("server stopped", logging.Attr.Err(err))
 		code = max(code, 1)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), sending)
-	if closeErr := reports.Close(ctx); closeErr != nil {
-		logger.Warn("error reports not all sent", logging.Attr.Err(closeErr))
+	if reports != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), sending)
+		if closeErr := reports.Close(ctx); closeErr != nil {
+			logger.Warn("error reports not all sent", logging.Attr.Err(closeErr))
+		}
+		cancel()
 	}
-	cancel()
 	return code
 }
 

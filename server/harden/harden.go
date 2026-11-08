@@ -22,6 +22,9 @@
 //
 // Output, called before Process and anything else at boot, leaves standard error to the logger alone and reduces
 // whatever else writes to standard output or error to a constant line.
+//
+// Trimmed, which server/sentry's New calls when error reports are on, fails unless the binary was built with -trimpath,
+// so that a report names each frame's file by its import path.
 package harden
 
 import (

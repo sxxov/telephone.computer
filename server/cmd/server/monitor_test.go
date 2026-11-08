@@ -185,7 +185,10 @@ func TestACrashIsReportedAsItsFramesAlone(t *testing.T) {
 			log, serverLog := logtest.New(t), logtest.New(t)
 			sent := sentrytest.Judged(sentrytest.Project, leaks, sentrytest.Taken, onlyFrames,
 				slices.Concat(event, tc.event)...)
-			reports := sentry.New(sentrytest.Project, httpstub.New(t, sent), logging.New(log))
+			reports, err := sentry.New(sentrytest.Project, httpstub.New(t, sent), logging.New(log))
+			if err != nil {
+				t.Fatal(err)
+			}
 			code, err := runServer(t.Context(), test, name, t.TempDir(), t.TempDir(), serverLog,
 				logging.NewReporting(log, reports))
 			if err != nil || code != 2 {
@@ -223,7 +226,10 @@ func TestAStopSignalReachesTheServer(t *testing.T) {
 	t.Cleanup(func() { os.Args[0] = name })
 	log, serverLog := logtest.New(t), logtest.New(t)
 	// httpstub.New(t) with no exchange fails the test if anything is sent
-	reports := sentry.New(sentrytest.Project, httpstub.New(t), logging.New(log))
+	reports, err := sentry.New(sentrytest.Project, httpstub.New(t), logging.New(log))
+	if err != nil {
+		t.Fatal(err)
+	}
 	go func() {
 		select {
 		case <-serverLog.Seen(`"msg":"serving"`):

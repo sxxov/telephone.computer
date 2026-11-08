@@ -29,6 +29,7 @@ import (
 	"time"
 
 	"telephone.computer/server/config"
+	"telephone.computer/server/harden"
 	"telephone.computer/server/logging"
 	"telephone.computer/shared/direct"
 )
@@ -67,8 +68,10 @@ type Client struct {
 }
 
 // New returns a client sending to the project reports names, through httpClient, logging what it fails to send to
-// logger, which should not report to it. With reports off (no SENTRY_DSN), it sends nothing and starts nothing.
-func New(reports config.Reports, httpClient *http.Client, logger *slog.Logger) *Client {
+// logger, which should not report to it. With reports off (no SENTRY_DSN), it sends nothing and starts nothing. With
+// them on, it fails, and there is no client, unless the binary was built with -trimpath (harden.Trimmed): a report
+// names each frame's file as the build printed it.
+func New(reports config.Reports, httpClient *http.Client, logger *slog.Logger) (*Client, error) {
 	c := &Client{
 		reports: reports, http: httpClient, logger: logger,
 		queue: make(chan logging.Report, queueSize), done: make(chan struct{}), queued: map[string]time.Time{},
@@ -76,10 +79,13 @@ func New(reports config.Reports, httpClient *http.Client, logger *slog.Logger) *
 	if !c.On() {
 		c.closed = true
 		close(c.done)
-		return c
+		return c, nil
+	}
+	if err := harden.Trimmed(); err != nil {
+		return nil, err
 	}
 	go c.send()
-	return c
+	return c, nil
 }
 
 // On reports whether c sends reports: whether its project's reports are on.
