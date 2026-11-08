@@ -185,10 +185,22 @@ func sendOutcome(ctx context.Context, q *coredb.Queries, send eventRef, ms *brid
 }
 
 // readTo is the user's read up to a part, on any device: the chat's unread count and mark, and the status of the
-// parts they received up to it.
+// parts they received up to it. What is left unread is what the chat received after the part (coredb's UnreadAfter);
+// a part the chat does not hold reads it all.
 func readTo(ctx context.Context, q *coredb.Queries, chat int64, message, part string) error {
-	if err := q.ReadChatTo(ctx, coredb.ReadChatToParams{ChatID: chat, SourceID: sourceID(message),
-		Part: part}); err != nil {
+	var unread int64
+	at, err := q.PartPosition(ctx, coredb.PartPositionParams{ChatID: chat, SourceID: sourceID(message), Part: part})
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+	case err != nil:
+		return err
+	default:
+		unread, err = q.UnreadAfter(ctx, coredb.UnreadAfterParams{ChatID: chat, SortTs: at.SortTs, Seq: at.Seq})
+		if err != nil {
+			return err
+		}
+	}
+	if err := q.ReadChat(ctx, coredb.ReadChatParams{Unread: unread, ID: chat}); err != nil {
 		return err
 	}
 	return q.ReadPartsTo(ctx, coredb.ReadPartsToParams{ChatID: chat, FromMe: false, SourceID: sourceID(message),
@@ -225,10 +237,8 @@ func (a *arrivals) add(part *database.Message, fromMe bool) {
 	}
 }
 
-// unread is how many new messages the write added, the one place that decides what the unread count counts: a
-// message the user received, no older than the chat's newest before the write, of which the chat held no part before
-// it. A message counts once whatever its parts, as a Meta album sends one; reactions, edits, deletes and bridgev2's
-// notices add no part, so they never count. coredb's ReadChatTo recounts from a read point by the same rule.
+// unread is how many new messages the write added, by the rule coredb's UnreadAfter owns: a message the user received,
+// no older than the chat's newest before the write, of which the chat held no part before it, once whatever its parts.
 func (a *arrivals) unread(ctx context.Context, q *coredb.Queries, chat, activity int64) (int64, error) {
 	var n int64
 	for id, r := range a.received {

@@ -480,6 +480,29 @@ func (q *Queries) NoteMessages(ctx context.Context, arg NoteMessagesParams) erro
 	return err
 }
 
+const partPosition = `-- name: PartPosition :one
+SELECT sort_ts, seq FROM message WHERE chat_id = ? AND source_id = ? AND part = ?
+`
+
+type PartPositionParams struct {
+	ChatID   int64
+	SourceID sql.NullString
+	Part     string
+}
+
+type PartPositionRow struct {
+	SortTs int64
+	Seq    int64
+}
+
+// PartPosition is where a chat's message part sits in its timeline.
+func (q *Queries) PartPosition(ctx context.Context, arg PartPositionParams) (PartPositionRow, error) {
+	row := q.db.QueryRowContext(ctx, partPosition, arg.ChatID, arg.SourceID, arg.Part)
+	var i PartPositionRow
+	err := row.Scan(&i.SortTs, &i.Seq)
+	return i, err
+}
+
 const person = `-- name: Person :one
 SELECT network, id, name, pn, avatar, display_name FROM person WHERE network = ? AND id = ?
 `
@@ -518,26 +541,18 @@ func (q *Queries) PinChat(ctx context.Context, id int64) error {
 	return err
 }
 
-const readChatTo = `-- name: ReadChatTo :exec
-UPDATE chat SET marked_unread = 0, unread = (
-  SELECT count(DISTINCT m.source_id) FROM message AS m JOIN message AS t ON t.chat_id = m.chat_id
-  WHERE m.chat_id = chat.id AND NOT m.from_me AND t.source_id = ?1 AND t.part = ?2
-    AND m.source_id <> t.source_id AND (m.sort_ts, m.seq) > (t.sort_ts, t.seq)
-)
-WHERE id = ?3
+const readChat = `-- name: ReadChat :exec
+UPDATE chat SET marked_unread = 0, unread = ? WHERE id = ?
 `
 
-type ReadChatToParams struct {
-	SourceID sql.NullString
-	Part     string
-	ChatID   int64
+type ReadChatParams struct {
+	Unread int64
+	ID     int64
 }
 
-// ReadChatTo is a chat read up to one of its message parts, as its user read it on any device: it is no longer marked
-// unread, and its unread count is the messages it received after that one's, each once whatever its parts, as
-// core/bridge's arrivals count them. A part it does not hold reads it all.
-func (q *Queries) ReadChatTo(ctx context.Context, arg ReadChatToParams) error {
-	_, err := q.db.ExecContext(ctx, readChatTo, arg.SourceID, arg.Part, arg.ChatID)
+// ReadChat is a chat read on any device: it is no longer marked unread, and its unread count is what is left unread.
+func (q *Queries) ReadChat(ctx context.Context, arg ReadChatParams) error {
+	_, err := q.db.ExecContext(ctx, readChat, arg.Unread, arg.ID)
 	return err
 }
 
@@ -977,6 +992,31 @@ func (q *Queries) TimelinePosition(ctx context.Context, arg TimelinePositionPara
 	var i TimelinePositionRow
 	err := row.Scan(&i.SortTs, &i.Seq)
 	return i, err
+}
+
+const unreadAfter = `-- name: UnreadAfter :one
+SELECT count(DISTINCT m.source_id) FROM message AS m
+WHERE m.chat_id = ?1 AND NOT m.from_me AND (m.sort_ts, m.seq) > (?2, ?3) AND NOT EXISTS (
+  SELECT 1 FROM message AS o WHERE o.chat_id = m.chat_id AND o.source_id = m.source_id
+    AND (o.sort_ts, o.seq) <= (?2, ?3)
+)
+`
+
+type UnreadAfterParams struct {
+	ChatID int64
+	SortTs int64
+	Seq    int64
+}
+
+// UnreadAfter is the one rule of a chat's unread count: the messages it received after a position in its timeline,
+// each once whatever its parts, as a Meta album sends one. A message counts when the user received it rather than
+// sent it, and the chat holds none of its parts at or before the position: one with a part there is one the user saw.
+// Reactions, edits, deletes and bridgev2's notices add no part, so they never count.
+func (q *Queries) UnreadAfter(ctx context.Context, arg UnreadAfterParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, unreadAfter, arg.ChatID, arg.SortTs, arg.Seq)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
 }
 
 const untagChat = `-- name: UntagChat :exec

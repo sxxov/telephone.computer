@@ -94,16 +94,24 @@ SELECT count(*) FROM message WHERE chat_id = ? AND source_id = ?;
 -- name: ChatActivity :one
 SELECT sort_ts FROM chat WHERE id = ?;
 
--- ReadChatTo is a chat read up to one of its message parts, as its user read it on any device: it is no longer marked
--- unread, and its unread count is the messages it received after that one's, each once whatever its parts, as
--- core/bridge's arrivals count them. A part it does not hold reads it all.
--- name: ReadChatTo :exec
-UPDATE chat SET marked_unread = 0, unread = (
-  SELECT count(DISTINCT m.source_id) FROM message AS m JOIN message AS t ON t.chat_id = m.chat_id
-  WHERE m.chat_id = chat.id AND NOT m.from_me AND t.source_id = @source_id AND t.part = @part
-    AND m.source_id <> t.source_id AND (m.sort_ts, m.seq) > (t.sort_ts, t.seq)
-)
-WHERE id = @chat_id;
+-- UnreadAfter is the one rule of a chat's unread count: the messages it received after a position in its timeline,
+-- each once whatever its parts, as a Meta album sends one. A message counts when the user received it rather than
+-- sent it, and the chat holds none of its parts at or before the position: one with a part there is one the user saw.
+-- Reactions, edits, deletes and bridgev2's notices add no part, so they never count.
+-- name: UnreadAfter :one
+SELECT count(DISTINCT m.source_id) FROM message AS m
+WHERE m.chat_id = @chat_id AND NOT m.from_me AND (m.sort_ts, m.seq) > (@sort_ts, @seq) AND NOT EXISTS (
+  SELECT 1 FROM message AS o WHERE o.chat_id = m.chat_id AND o.source_id = m.source_id
+    AND (o.sort_ts, o.seq) <= (@sort_ts, @seq)
+);
+
+-- PartPosition is where a chat's message part sits in its timeline.
+-- name: PartPosition :one
+SELECT sort_ts, seq FROM message WHERE chat_id = ? AND source_id = ? AND part = ?;
+
+-- ReadChat is a chat read on any device: it is no longer marked unread, and its unread count is what is left unread.
+-- name: ReadChat :exec
+UPDATE chat SET marked_unread = 0, unread = ? WHERE id = ?;
 
 -- ReadPartsTo moves a chat's parts, the user's own or those they received, up to one of its parts to status read
 -- when their status is one of the two given.
