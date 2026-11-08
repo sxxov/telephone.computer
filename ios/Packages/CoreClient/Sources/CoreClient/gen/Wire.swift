@@ -44,6 +44,15 @@ extension Date: ProtoMessage {
     }
 }
 
+/// delimited splits a stream of messages, each after its length as a varint, as Go's protodelim writes them: each
+/// message's bytes in order, for its codec or a transport to read. A length past the stream's end fails as malformed.
+public func delimited(_ data: Data) throws -> [Data] {
+    var r = ProtoReader(data)
+    var messages: [Data] = []
+    while !r.atEnd { messages.append(Data(try r.lengthDelimited())) }
+    return messages
+}
+
 /// ProtoReader decodes the protobuf wire format the core's Go types encode.
 struct ProtoReader {
     private var bytes: ArraySlice<UInt8>
@@ -51,6 +60,8 @@ struct ProtoReader {
     init(_ data: Data) { bytes = ArraySlice(data) }
 
     init(_ bytes: ArraySlice<UInt8>) { self.bytes = bytes }
+
+    var atEnd: Bool { bytes.isEmpty }
 
     mutating func next() throws -> (field: Int, wire: Int)? {
         if bytes.isEmpty { return nil }
@@ -62,13 +73,13 @@ struct ProtoReader {
         switch wire {
         case 0: _ = try varint()
         case 1: try drop(8)
-        case 2: _ = try length()
+        case 2: _ = try lengthDelimited()
         case 5: try drop(4)
         default: throw CoreAPIError.malformed("wire type \(wire)")
         }
     }
 
-    mutating func string() throws -> String { String(decoding: try length(), as: UTF8.self) }
+    mutating func string() throws -> String { String(decoding: try lengthDelimited(), as: UTF8.self) }
     mutating func bool() throws -> Bool { try varint() != 0 }
     mutating func int32() throws -> Int32 { Int32(truncatingIfNeeded: try varint()) }
     mutating func int64() throws -> Int64 { Int64(bitPattern: try varint()) }
@@ -82,7 +93,7 @@ struct ProtoReader {
     }
 
     mutating func message<T: ProtoMessage>(_: T.Type) throws -> T {
-        var r = ProtoReader(try length())
+        var r = ProtoReader(try lengthDelimited())
         return try T(proto: &r)
     }
 
@@ -97,7 +108,7 @@ struct ProtoReader {
         throw CoreAPIError.malformed("varint")
     }
 
-    private mutating func length() throws -> ArraySlice<UInt8> {
+    mutating func lengthDelimited() throws -> ArraySlice<UInt8> {
         let count = try varint()
         guard count <= UInt64(bytes.count) else { throw CoreAPIError.malformed("length") }
         defer { bytes = bytes.dropFirst(Int(count)) }

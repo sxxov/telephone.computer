@@ -85,6 +85,14 @@ struct Transport: CoreTransport {
     }
 }
 
+/// The golden's stream is two messages after their lengths, as Go's protodelim writes them: the changes update, then
+/// the time zone answer. A stream cut short of its last length fails.
+@Test func aDelimitedStreamSplitsIntoItsMessages() throws {
+    let stream = try Golden.wire("delimited")
+    #expect(try delimited(stream) == [Golden.wire("changes"), Golden.wire("time_zone")])
+    #expect(throws: CoreAPIError.malformed("length")) { try delimited(stream.dropLast()) }
+}
+
 @Test func aChangeOutsideTheRowsFailsDecoding() {
     let response = ObserveTimelineResponse(changes: [.update(.init(row: 0))])
     #expect(throws: CoreAPIError.malformed("core.v1.RowChange row")) { try Observed(response) }
