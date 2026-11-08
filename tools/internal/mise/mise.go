@@ -15,7 +15,8 @@ import (
 )
 
 // Task is one task as mise reads it. File is set for a task that runs a file, whether mise.toml names it or it sits
-// in a task folder.
+// in a task folder. Env is each entry of the task's env table as KEY=value, its templates unrendered, as mise.toml
+// writes them.
 type Task struct {
 	Name        string    `json:"name"`
 	Description string    `json:"description"`
@@ -24,6 +25,7 @@ type Task struct {
 	Run         []Command `json:"run"`
 	File        string    `json:"file"`
 	Hide        bool      `json:"hide"`
+	Env         []string  `json:"env"`
 }
 
 // Command is one entry of a task's run: a shell script, or the other tasks it runs.
@@ -77,6 +79,21 @@ func Tasks(ctx context.Context, dir string, env []string) (map[string]Task, erro
 		}
 	}
 	return tasks, nil
+}
+
+// Env returns the environment dir's configuration sets, [env] among it, by name, as mise renders it (mise env --json):
+// what every task's environment starts from, before the task's own env table. env is added to the environment, as for
+// Tasks, which keys a cached result on no file mise reads alike.
+func Env(ctx context.Context, dir string, env []string) (map[string]string, error) {
+	out, err := command.Output(ctx, command.Spec{Dir: dir, Env: env}, "mise", "env", "--json")
+	if err != nil {
+		return nil, fmt.Errorf("in %s: %w", dir, err)
+	}
+	var vars map[string]string
+	if err := json.Unmarshal(out, &vars); err != nil {
+		return nil, fmt.Errorf("mise env in %s: %w", dir, err)
+	}
+	return vars, nil
 }
 
 // label is a task's node in mise tasks deps --dot: `    3 [ label = "check:android"]`.

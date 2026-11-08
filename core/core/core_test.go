@@ -9,9 +9,9 @@ import (
 	corev1 "telephone.computer/core/api/gen/core/v1"
 )
 
-// Start opens core.sqlite in a data directory that exists, and fails when the directory does not exist, or, opening
-// nothing, when the server it names is not one the core may call.
-func TestStartFailsOnAMissingDirectoryOrAServerOverPlainHTTP(t *testing.T) {
+// Start opens core.sqlite in a data directory that exists, whether or not it names our server, and fails, opening
+// nothing, when the directory does not exist.
+func TestStartFailsWhenTheDataDirectoryDoesNotExist(t *testing.T) {
 	t.Parallel()
 	existing := func(t *testing.T) string { return t.TempDir() }
 	for name, tc := range map[string]struct {
@@ -19,10 +19,9 @@ func TestStartFailsOnAMissingDirectoryOrAServerOverPlainHTTP(t *testing.T) {
 		server  string
 		started bool
 	}{
-		"an existing directory":    {dir: existing, started: true},
-		"a missing directory":      {dir: func(t *testing.T) string { return filepath.Join(t.TempDir(), "missing") }},
-		"our server":               {dir: existing, server: "https://api.telephone.test", started: true},
-		"a server over plain http": {dir: existing, server: "http://api.telephone.test"},
+		"an existing directory": {dir: existing, started: true},
+		"a missing directory":   {dir: func(t *testing.T) string { return filepath.Join(t.TempDir(), "missing") }},
+		"our server":            {dir: existing, server: "https://api.telephone.test", started: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

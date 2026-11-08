@@ -101,14 +101,10 @@ var Server = Configuration{
 // client's recording build sets. It alone compiles a network's recorder tap, so the checks read the taps through it.
 var Recorder = Configuration{Name: "recorder", Tags: []string{scope.RecorderTag}, Modules: []string{"core"}}
 
-// DevServer is a dev app's build of the core: the host's, with core/sync's devserver tag, with which the core may call
-// a server on the host's loopback over plain http.
-var DevServer = Configuration{Name: "devserver", Tags: []string{"devserver"}, Modules: []string{"core"}}
-
 // Configurations are the builds check:lint and check:analyzers load, so that every file a product builds is checked as
-// it is built: Host, Server, Recorder and DevServer. A file no configuration builds is analysed by nothing, which
-// check:analyzers refuses.
-var Configurations = []Configuration{Host, Server, Recorder, DevServer}
+// it is built: Host, Server and Recorder. A file no configuration builds is analysed by nothing, which check:analyzers
+// refuses.
+var Configurations = []Configuration{Host, Server, Recorder}
 
 // Tested are the builds check:test runs the tests of: those this machine runs, Host and Recorder. The server's Linux
 // build is tested as the host's.

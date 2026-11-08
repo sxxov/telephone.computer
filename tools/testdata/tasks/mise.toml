@@ -1,7 +1,7 @@
 # Tasks for tools/tasks_test.go's rules, which read them through mise: a want mark (# want, then a quoted pattern) on a
-# task's header names the problem a rule must report for that task, and a task without one must have none. A mark on
-# another line names what the dependency verification check must report there, which reads this file's text; android/
-# holds the Gradle files it reads, marked the same way.
+# task's header names the problem a rule must report for that task, and a task without one must have none; one on
+# [env]'s header names a problem with [env] itself. A mark on another line names what the dependency verification check
+# must report there, which reads this file's text; android/ holds the Gradle files it reads, marked the same way.
 
 [tasks."emulator:plain"] # want "starts an emulator without -no-snapshot: emulator -avd capture -no-window"
 run = "emulator -avd capture -no-window"
@@ -84,5 +84,35 @@ run = "gradle -p android --write-verification-metadata sha256 help"
 [tasks."gradle:write-metadata-short"] # want "loosens Gradle's dependency verification: -M"
 run = "./gradlew -M sha256 help"
 
-[env]
+[tasks."dev:local"]
+env = { TELEPHONE_SERVER = "http://localhost:{{env.DEV_SERVER_PORT}}" }
+run = "xcodebuild build TELEPHONE_SERVER=$TELEPHONE_SERVER"
+
+[tasks."dev:emulator"]
+env = { TELEPHONE_SERVER = "http://10.0.2.2:{{env.DEV_SERVER_PORT}}" }
+run = "adb devices"
+
+[tasks."dev:loopback"]
+run = "TELEPHONE_SERVER=http://[::1]:8787 xcodebuild build"
+
+[tasks."dev:lan"] # want "points TELEPHONE_SERVER at http://192\.168\.1\.22:8787: a dev task points it at this Mac's loopback or 10\.0\.2\.2 alone"
+env = { TELEPHONE_SERVER = "http://192.168.1.22:8787" }
+run = "adb devices"
+
+[tasks."dev:lookalike"] # want "points TELEPHONE_SERVER at http://localhost\.example"
+run = "xcodebuild build TELEPHONE_SERVER=http://localhost.example"
+
+[tasks."build:elsewhere"] # want "overrides TELEPHONE_SERVER: only a dev:\* task may, to the local server"
+env = { TELEPHONE_SERVER = "https://elsewhere.example" }
+run = "adb devices"
+
+[tasks."build:inline"] # want "overrides TELEPHONE_SERVER"
+run = "xcodebuild build 'TELEPHONE_SERVER=http://localhost:8787'"
+
+[tasks."build:passes-it-on"]
+run = "xcodebuild build TELEPHONE_SERVER=${TELEPHONE_SERVER}"
+
+[env] # want "\[env\]'s TELEPHONE_SERVER, http://staging\.example, is not https"
 JAVA_TOOL_OPTIONS = "-Dorg.gradle.dependency.verification=lenient" # want "names org\.gradle\.dependency\.verification"
+TELEPHONE_SERVER = "http://staging.example"
+DEV_SERVER_PORT = "8787"

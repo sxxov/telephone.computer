@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"io/fs"
+	"net/netip"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -376,6 +378,84 @@ func oneLiners(tasks map[string]mise.Task) []problem {
 	return found
 }
 
+// serverVariable names the server an app build talks to: [env]'s, staging-v3, or a dev task's own.
+const serverVariable = "TELEPHONE_SERVER"
+
+// envReference is a template a task's env value names [env] by, which mise renders when the task runs.
+var envReference = regexp.MustCompile(`\{\{\s*env\.(\w+)\s*\}\}`)
+
+// emulatorHost is the address at which an Android emulator reaches this Mac's loopback.
+var emulatorHost = netip.AddrFrom4([4]byte{10, 0, 2, 2})
+
+// serverStaysTLS: [env]'s TELEPHONE_SERVER is https, and only a dev:* task overrides it, in its env table or on a run
+// line, and only to the local server: this Mac's loopback, by name or by address, or the Android emulator's alias for
+// it (emulatorHost). The core trusts the URL Start is given (RFC 8.3), and its net/http is outside both iOS's App
+// Transport Security and Android's cleartext policy, so this is the one rule that keeps a build's calls off plain
+// http. A run line that passes $TELEPHONE_SERVER on overrides nothing. env is [env] as mise renders it (mise.Env), and
+// renders the dev tasks' references to it. A problem with [env] names no task.
+func serverStaysTLS(env map[string]string, tasks map[string]mise.Task) []problem {
+	var found []problem
+	if u, err := url.Parse(env[serverVariable]); err != nil || u.Scheme != "https" || u.Host == "" {
+		found = append(found, problem{"", fmt.Sprintf("[env]'s %s, %s, is not https", serverVariable,
+			env[serverVariable])})
+	}
+	for name, task := range tasks {
+		var overrides []string
+		for _, entry := range task.Env {
+			if value, ok := strings.CutPrefix(entry, serverVariable+"="); ok {
+				overrides = append(overrides, value)
+			}
+		}
+		for _, script := range scripts(task) {
+			for _, word := range strings.Fields(script) {
+				value, ok := strings.CutPrefix(strings.Trim(word, `"'`), serverVariable+"=")
+				value = strings.Trim(value, `"'`)
+				if ok && value != "$"+serverVariable && value != "${"+serverVariable+"}" {
+					overrides = append(overrides, value)
+				}
+			}
+		}
+		for _, value := range overrides {
+			if !strings.HasPrefix(name, "dev:") {
+				found = append(found, problem{name, "overrides " + serverVariable + ": only a dev:* task may, " +
+					"to the local server"})
+			} else if !local(envReference.ReplaceAllStringFunc(value, func(ref string) string {
+				return env[envReference.FindStringSubmatch(ref)[1]]
+			})) {
+				found = append(found, problem{name, "points " + serverVariable + " at " + value + ": a dev task " +
+					"points it at this Mac's loopback or 10.0.2.2 alone"})
+			}
+		}
+	}
+	return found
+}
+
+// local is whether raw is a URL of this Mac's loopback, by name or by address, or of emulatorHost.
+func local(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return false
+	}
+	if u.Hostname() == "localhost" {
+		return true
+	}
+	addr, err := netip.ParseAddr(u.Hostname())
+	return err == nil && (addr.Unmap().IsLoopback() || addr == emulatorHost)
+}
+
+// Every app build talks to our server over https but a dev task's, which talks to the local server (serverStaysTLS).
+// It reads mise.toml's [env] and tasks through mise.
+func TestEveryBuildTalksToTheServerOverTLSButTheDevTasks(t *testing.T) {
+	all := tasks(t)
+	env, err := mise.Env(t.Context(), "..", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range serverStaysTLS(env, all) {
+		t.Errorf("mise.toml: task %q %s", p.task, p.msg)
+	}
+}
+
 func TestTasksKeepTheRules(t *testing.T) {
 	all := tasks(t)
 	for _, rule := range taskRules {
@@ -417,6 +497,11 @@ func TestTaskRulesOnTheFixture(t *testing.T) {
 		if err != nil {
 			return nil, err
 		}
+		env, err := mise.Env(t.Context(), dir, mise.Isolated(dir))
+		if err != nil {
+			return nil, err
+		}
+		problems = append(problems, serverStaysTLS(env, all)...)
 		for _, rule := range taskRules {
 			problems = append(problems, rule(all)...)
 		}
@@ -428,8 +513,8 @@ func TestTaskRulesOnTheFixture(t *testing.T) {
 	fixture.Lint(t, filepath.Join("testdata", "tasks"), driver.HashWant, nil, lint)
 }
 
-// headers are the line of each task's [tasks.<name>] header in a mise.toml, where its marks sit: mise reads the
-// tasks, and says nothing of lines.
+// headers are the line of each task's [tasks.<name>] header in a mise.toml, where its marks sit, and, under "", the
+// [env] header's, where a problem that names no task sits: mise reads the tasks, and says nothing of lines.
 func headers(t *testing.T, path string) map[string]int {
 	t.Helper()
 	src, err := os.ReadFile(path)
@@ -438,6 +523,9 @@ func headers(t *testing.T, path string) map[string]int {
 	}
 	lines := map[string]int{}
 	for i, line := range strings.Split(string(src), "\n") {
+		if strings.HasPrefix(line, "[env]") {
+			lines[""] = i + 1
+		}
 		if name, ok := strings.CutPrefix(line, "[tasks."); ok {
 			name, _, _ = strings.Cut(name, "]")
 			lines[strings.Trim(name, `"`)] = i + 1

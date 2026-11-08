@@ -100,7 +100,7 @@ func TestRefreshKeepsTheStateAndNamesItsETag(t *testing.T) {
 		}
 		s := coreSQLite.Open(t)
 		for i, e := range []httpstub.Exchange{first, unchanged} {
-			got, err := syncOf(t, s, httpstub.New(t, e).Transport, host{token: "t"}).Refresh(t.Context())
+			got, err := syncOf(s, httpstub.New(t, e).Transport, host{token: "t"}).Refresh(t.Context())
 			if err != nil || !slices.Equal(got.keys, []string{chatKey}) || got.version != 7 {
 				t.Errorf("refresh %d = %+v, %v; want chatKey's chat at version 7", i+1, got, err)
 			}
@@ -153,7 +153,7 @@ func TestANewStateForgetsTheChatsItNoLongerAssigns(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		windows := syncOf(t, s, httpstub.New(t, first, next).Transport, host{token: "t"})
+		windows := syncOf(s, httpstub.New(t, first, next).Transport, host{token: "t"})
 		if _, err := windows.Refresh(t.Context()); err != nil {
 			t.Fatal(err)
 		}
@@ -193,7 +193,7 @@ func TestARefusedChatPlansAgainOnceNewerStateListsIt(t *testing.T) {
 		if err := s.Write(t.Context(), seeded([]string{chatKey}, arrived("M1")...)); err != nil {
 			t.Fatal(err)
 		}
-		windows := syncOf(t, s, httpstub.New(t).Transport, host{token: "t"})
+		windows := syncOf(s, httpstub.New(t).Transport, host{token: "t"})
 		keys := `["` + chatKey + `"]`
 		if err := windows.plan(t.Context(), keys, 7); err != nil {
 			t.Fatal(err)

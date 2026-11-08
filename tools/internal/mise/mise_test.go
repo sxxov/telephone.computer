@@ -100,6 +100,35 @@ run = "true"
 	}
 }
 
+// Env is [env] as mise renders it, a template naming an earlier entry included, and a task's Env is its own table as
+// written, its template unrendered.
+func TestEnv(t *testing.T) {
+	root := t.TempDir()
+	fixture.Write(t, root, map[string]string{"repo/mise.toml": `[env]
+PORT = "8787"
+URL = "http://localhost:{{env.PORT}}"
+
+[tasks.dev]
+env = { URL = "http://10.0.2.2:{{env.PORT}}" }
+run = "true"
+`})
+	repo := filepath.Join(root, "repo")
+	env, err := mise.Env(t.Context(), repo, mise.Isolated(repo))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if env["PORT"] != "8787" || env["URL"] != "http://localhost:8787" {
+		t.Errorf("Env = %v; want PORT 8787 and URL http://localhost:8787", env)
+	}
+	tasks, err := mise.Tasks(t.Context(), repo, mise.Isolated(repo))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := tasks["dev"].Env; !slices.Equal(got, []string{"URL=http://10.0.2.2:{{env.PORT}}"}) {
+		t.Errorf("dev's Env = %q; want its table as written", got)
+	}
+}
+
 // Isolated is what lets mise read a tree checked out below another configuration: that tree's tasks alone, trusted.
 func TestIsolated(t *testing.T) {
 	root := t.TempDir()

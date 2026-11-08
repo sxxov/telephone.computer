@@ -65,16 +65,9 @@ func New(host corev1.PlatformHostService) *Core {
 
 // Start opens core.sqlite in the request's data directory, migrating it to this build's schema. The directory must
 // exist. A second Start fails, so the process keeps one writer. When the request names our server, Start makes the
-// memory windows, which upload to it; the lifecycle runs them. A server the core may not call (coresync.NewClient)
-// fails Start before it opens anything.
+// memory windows, which upload to it; the lifecycle runs them. The request is trusted (RFC §8.3), its server's URL
+// with it (coresync.NewClient).
 func (c *Core) Start(ctx context.Context, req *corev1.StartRequest) (*corev1.StartResponse, error) {
-	var client *coresync.Client
-	if url := req.GetServerUrl(); url != "" {
-		var err error
-		if client, err = coresync.NewClient(c.transport, url, c.host); err != nil {
-			return nil, fmt.Errorf("start: %w", err)
-		}
-	}
 	s, err := store.Open(ctx, filepath.Join(req.GetDataDirectory(), "core.sqlite"))
 	if err != nil {
 		return nil, fmt.Errorf("start: %w", err)
@@ -82,8 +75,8 @@ func (c *Core) Start(ctx context.Context, req *corev1.StartRequest) (*corev1.Sta
 	if !c.store.CompareAndSwap(nil, s) {
 		return nil, errors.Join(errors.New("start: the core has already started"), s.Close())
 	}
-	if client != nil {
-		c.windows.Store(coresync.New(s, client, c.host))
+	if url := req.GetServerUrl(); url != "" {
+		c.windows.Store(coresync.New(s, coresync.NewClient(c.transport, url, c.host), c.host))
 	}
 	return &corev1.StartResponse{}, nil
 }

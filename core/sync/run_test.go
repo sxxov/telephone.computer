@@ -24,7 +24,7 @@ func running(t *testing.T, s *store.Store, exchanges ...httpstub.Exchange) (wind
 	stop func(),
 ) {
 	stub = httpstub.New(t, exchanges...)
-	windows = syncOf(t, s, stub.Transport, host{token: "t"})
+	windows = syncOf(s, stub.Transport, host{token: "t"})
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
 	go func() {
@@ -166,7 +166,7 @@ func TestARefusalReadsTheStateAgainBeforeTheNextUpload(t *testing.T) {
 		uploadURL := server + apiv1connect.ChatServiceUploadWindowProcedure
 		stub := httpstub.New(t, first, httpstub.Checked(http.MethodPost, uploadURL,
 			func(http.Header, []byte) error { return nil }, refusal), lapsed)
-		windows := syncOf(t, s, stub.Transport, host{token: "t"})
+		windows := syncOf(s, stub.Transport, host{token: "t"})
 		ctx, cancel := context.WithCancel(t.Context())
 		done := make(chan struct{})
 		go func() {
