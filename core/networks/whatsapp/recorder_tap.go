@@ -166,8 +166,8 @@ func (c capture) OnMatrixEvent(event any, _ time.Duration, err error) {
 
 // matrixEventName names a Matrix event's type in lower case, without its package ("matrixmessage"). bridgev2 declares
 // some events as aliases of one generic type (MatrixRoomMeta, MatrixEventBase), whose name they would share, so each
-// of those is named by its alias. With its type arguments a name would be no kept token (at most 40 letters, digits
-// and _.:-), and the scrub would rewrite it as text. A generic event bridgev2 adds after a bump is named by its generic
+// of those is named by its alias. With its type arguments a name would be no kept token (core/replay's tokenForm and
+// maxToken), and the scrub would rewrite it as text. A generic event bridgev2 adds after a bump is named by its generic
 // type until it is listed here.
 func matrixEventName(event any) string {
 	switch event.(type) {
