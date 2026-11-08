@@ -28,12 +28,14 @@ type Sync struct {
 	host   corev1.PlatformHostService
 	// turn holds a token while a pass runs. It is a channel, so a pass waiting for one ends with its context.
 	turn chan struct{}
+	// kick holds a token while a Kick waits for Run.
+	kick chan struct{}
 }
 
 // New returns the memory windows of core.sqlite, uploaded through client. host names the device's time zone, in which
 // a window's day ends.
 func New(s *store.Store, client *Client, host corev1.PlatformHostService) *Sync {
-	return &Sync{store: s, client: client, host: host, turn: make(chan struct{}, 1)}
+	return &Sync{store: s, client: client, host: host, turn: make(chan struct{}, 1), kick: make(chan struct{}, 1)}
 }
 
 // Pass plans the new messages of chats, by chat key the chats assigned to an active Space of the user's, then uploads

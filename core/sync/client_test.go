@@ -29,6 +29,13 @@ func (b *bearers) RoundTrip(req *http.Request) (*http.Response, error) {
 	return b.next.RoundTrip(req)
 }
 
+// requests counts the requests passed on so far.
+func (b *bearers) requests() int {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return len(b.seen)
+}
+
 // hanging is a server that never answers: each request waits until its context ends.
 type hanging struct{}
 
