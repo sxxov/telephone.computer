@@ -16,3 +16,11 @@ type Spec struct {
 type AnyRequest interface {
 	Spec() Spec
 }
+
+// Request is a unary request, whose Spec it keeps in an unexported field.
+type Request[T any] struct {
+	Msg  *T
+	spec Spec
+}
+
+func (r *Request[T]) Spec() Spec { return r.spec }

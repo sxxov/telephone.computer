@@ -7,6 +7,8 @@
 //     records its logger made, may give a record another record's message;
 //   - a logging.Name, which Attr.Kind and Attr.Set log and an error report keeps as a tag, is converted only from a
 //     constant, so it names what the code chose and never a user or a sender;
+//   - no decoder or scanner writes a Name, a Spec or a record (decoded.go): none, nor a pointer, map or slice that holds
+//     one, is converted to an interface, and no generated file types a value as a Name;
 //   - a connect.Spec, whose procedure Attr.Procedure logs and an error report names its transaction by, is Connect's
 //     own: none is built, converted or has a field written, but in the tests' shared helpers (scope.Harness), which
 //     hand a gate the Spec a test's call would carry;
@@ -77,10 +79,15 @@ func run(pass *analysis.Pass) (any, error) {
 		}
 	}
 	for _, file := range pass.Files {
-		if scope.GeneratedFile(pass, file) || scope.TestFile(pass, file) {
+		if scope.GeneratedFile(pass, file) {
+			c.checkGenerated(file)
+			continue
+		}
+		if scope.TestFile(pass, file) {
 			continue
 		}
 		ast.PreorderStack(file, nil, func(node ast.Node, stack []ast.Node) bool {
+			c.checkConverted(node, stack)
 			switch node := node.(type) {
 			case *ast.SelectorExpr:
 				c.checkSelector(node, stack)
