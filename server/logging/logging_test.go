@@ -244,14 +244,6 @@ func TestNoAttrTakesARequestURLOrText(t *testing.T) {
 	}
 }
 
-//go:noinline
-func stack(_ string, n int) []byte {
-	if n > 0 {
-		return stack(logtest.Sentinel, n-1)
-	}
-	return debug.Stack()
-}
-
 // net/http logs a panic it recovers with the client's address, the value and the stack: "http: panic serving", or
 // "http2: panic serving" from its HTTP/2 server. HTTPErrors turns either into a panic line with the frames alone.
 func TestAPanicNetHTTPRecoversIsLoggedAsItsFramesAlone(t *testing.T) {
@@ -262,8 +254,8 @@ func TestAPanicNetHTTPRecoversIsLoggedAsItsFramesAlone(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				out := logtest.New(t)
 				httpLog := slog.NewLogLogger(HTTPErrors(New(out)), slog.LevelError)
-				httpLog.Printf("%s10.0.0.1:5: %s\n%s", prefix, logtest.Sentinel, stack(logtest.Sentinel, 0))
-				logtest.Clean(t, out, `"msg":"`+Panicked+`","frames":["`, `"telephone.computer/server/logging.stack `)
+				httpLog.Printf("%s10.0.0.1:5: %s\n%s", prefix, logtest.Sentinel, debug.Stack())
+				logtest.Clean(t, out, `"msg":"`+Panicked+`","frames":["runtime/debug.Stack `)
 				if strings.Contains(out.String(), "10.0.0.1") {
 					t.Errorf("the log holds the client's address:\n%s", out)
 				}
