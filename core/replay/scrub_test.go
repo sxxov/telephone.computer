@@ -14,6 +14,7 @@ import (
 	"go.mau.fi/whatsmeow/proto/waCert"
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/proto/waHistorySync"
+	"go.mau.fi/whatsmeow/proto/waSyncAction"
 	"go.mau.fi/whatsmeow/types"
 	"google.golang.org/protobuf/proto"
 )
@@ -332,6 +333,31 @@ func TestPhoneNumbersAndUsernamesAreIDs(t *testing.T) {
 		if rule := integerRule(field{name: name}, 60123456789, 1<<63-1); rule != mapID {
 			t.Errorf("60123456789 in %s is %q, not an id", name, rule)
 		}
+	}
+}
+
+// An integer whose field's name does not say what it holds goes by its path. DataSharingContext's intData is a bag
+// of integers under string keys, so it can carry an id or a phone number: a nine-digit one maps as an id does. A
+// customer's last order and a business's open-hours snapshot are times: each is rebased as createdAt beside it is.
+func TestAnIntegerWhoseNameHidesAnIDOrATimeGoesByItsPath(t *testing.T) {
+	t.Parallel()
+	const planted = 601234567
+	scrubber := NewScrubber(testKey, testBase)
+	parameters := scrubber.Scrub(&waE2E.ContextInfo_DataSharingContext_Parameters{IntData: proto.Int64(planted)})
+	intData := parameters.(*waE2E.ContextInfo_DataSharingContext_Parameters).GetIntData()
+	if id := scrubber.integer(planted, field{name: "senderFbid"}, math.MaxInt64); intData != id || id == planted {
+		t.Errorf("intData %d became %d, not %d as an id maps", planted, intData, id)
+	}
+	customer := scrubber.Scrub(&waSyncAction.CustomerDataAction{
+		LastOrder: proto.Int64(planted), CreatedAt: proto.Int64(planted),
+	}).(*waSyncAction.CustomerDataAction)
+	business := scrubber.Scrub(&waE2E.ContextInfo_BusinessInteractionPills_UnauthenticatedBusinessMetadata{
+		BusinessIsOpenSnapshotMS: proto.Int64(planted),
+	}).(*waE2E.ContextInfo_BusinessInteractionPills_UnauthenticatedBusinessMetadata)
+	created := customer.GetCreatedAt()
+	if created == planted || customer.GetLastOrder() != created || business.GetBusinessIsOpenSnapshotMS() != created {
+		t.Errorf("%d became %d in lastOrder and %d in businessIsOpenSnapshotMS, not %d as in createdAt", planted,
+			customer.GetLastOrder(), business.GetBusinessIsOpenSnapshotMS(), created)
 	}
 }
 

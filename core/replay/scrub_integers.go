@@ -7,6 +7,7 @@ import (
 
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/proto/waHistorySync"
+	"go.mau.fi/whatsmeow/proto/waSyncAction"
 )
 
 // zeroedPaths are integers to zero whose field's name does not say so.
@@ -18,6 +19,34 @@ var zeroedPaths = map[string]bool{
 	// tell the phone's total message count, and its gaps the messages in
 	// chats the recording does not hold. Nothing reads it.
 	fieldPath(&waHistorySync.HistorySyncMsg{}, "msgOrderID"): true,
+}
+
+// idPaths are integers to map as ids whose field's name does not say so.
+var idPaths = map[string]bool{
+	// A bag of integers under string keys, for the data a business asks to
+	// share: any one of them can be an id or a phone number.
+	fieldPath(&waE2E.ContextInfo_DataSharingContext_Parameters{}, "intData"): true,
+}
+
+// timePaths are integers holding an absolute time whose field's name does
+// not say so.
+var timePaths = map[string]bool{
+	// When the customer last ordered, beside createdAt and modifiedAt.
+	fieldPath(&waSyncAction.CustomerDataAction{}, "lastOrder"): true,
+	// When the business's opening hours were read, in milliseconds.
+	fieldPath(&waE2E.ContextInfo_BusinessInteractionPills_UnauthenticatedBusinessMetadata{},
+		"businessIsOpenSnapshotMS"): true,
+}
+
+// isIDField marks an integer id, by its path or its name.
+func isIDField(f field) bool {
+	return idPaths[f.path] || isIDName(f.name)
+}
+
+// isTimeField marks an integer that holds an absolute time, by its path or
+// its name.
+func isTimeField(f field) bool {
+	return timePaths[f.path] || isTimestampName(f.name)
 }
 
 // isZeroed marks integers that are content: money, calendar parts and the
@@ -41,9 +70,9 @@ func integerRule(f field, n int64, limit uint64) treatment {
 		return ""
 	case isZeroed(f):
 		return zeroValue
-	case isIDName(f.name):
+	case isIDField(f):
 		return mapID
-	case isTimestampName(f.name) && (n >= 1e8 || n <= -1e8):
+	case isTimeField(f) && (n >= 1e8 || n <= -1e8):
 		return rebaseTime
 	case limit < 1<<31-1 || !readsAsRealTime(n):
 		return ""
@@ -62,7 +91,7 @@ func unsignedRule(f field, n uint64, limit uint64) treatment {
 		return integerRule(f, int64(n), limit)
 	case isZeroed(f):
 		return zeroValue
-	case isIDName(f.name):
+	case isIDField(f):
 		return mapID
 	}
 	return ""
