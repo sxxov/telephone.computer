@@ -443,6 +443,12 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - with the contracts engineer: codegen's read limit counts a `string.uuid` as 36 bytes, and `services_test` takes its
     routes from codegen rather than building each by hand;
   - `add-test` names `authztest` and `apitest.Admitted` beside `replicatest`.
+
+  From the chief architect's ruling on V2-23's tokens (2026-11-08), with the contracts engineer, the schema commit
+  first: a Space's colour is an enum in `schema/api`, stored as RFC §8.2 describes. `tools/codegen/tokens` refuses a
+  `color.content.space` key the enum's stored names lack and an enum case with no token, and generates each app's
+  lookup from case to fill and ink. Until the owner says who picks a Space's colour, the creator picks it and the
+  server gives a new Space the first one when none is chosen.
 - **Done when.** L4 tests cover every SP-6 rule, including that the last owner cannot leave.
 
 ### V2-40 · Prove the Go pipeline with a paid eval run
@@ -527,9 +533,11 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 
   The chief architect's ruling on its review (2026-11-08): one engine, in a new `tools/internal/given`, answers what
   each local variable, unexported function's parameter and function's result is given, and which variables may be
-  given anything. Each analyzer supplies its trust test for a leaf and what an open variable counts as. Built by this
-  ticket after V2-32 merges, converting `sensitive`'s errs.go and flow.go and connecterror's text.go in one effort, with
-  the security engineer blocking. This ticket merges only with the engine.
+  given anything. Each analyzer supplies its trust test for a leaf and what an open variable counts as, and the walk
+  reports the leaf it found, since content's message names the field. Built by this ticket after V2-32 merges,
+  converting in one effort the files V2-32 leaves (`sensitive`'s index.go, clean.go, spread.go and taint.go),
+  connecterror's text.go and content's opaque.go and held.go, with the security engineer blocking. This ticket merges
+  only with the engine.
 - **Done when.** The analyzer reports each escape 0009 names, and `mise run check` passes on today's code.
 
 ### V2-42 · Report a real crash to Sentry with frames only
