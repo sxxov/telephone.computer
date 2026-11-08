@@ -123,30 +123,29 @@ func (f *flow) into(x ast.Expr, m mark) {
 	f.fill(t, m, map[types.Type]bool{})
 }
 
-// text says a value of type t may hold text: a string, a byte or a rune, an interface, or a value that holds one.
+// text says a value of type t may hold text: a string, a byte or a rune, an interface, or a value that holds one, in
+// what scope.Elements finds of t, through named types and type parameters.
 func text(t types.Type, seen map[types.Type]bool) bool {
-	if seen[t] {
-		return false
-	}
-	seen[t] = true
-	switch u := t.Underlying().(type) {
-	case *types.Basic:
-		return !names.Number(u) && u.Info()&types.IsBoolean == 0 && u.Kind() != types.UnsafePointer
-	case *types.Pointer:
-		return text(u.Elem(), seen)
-	case *types.Slice:
-		return text(u.Elem(), seen)
-	case *types.Array:
-		return text(u.Elem(), seen)
-	case *types.Chan:
-		return text(u.Elem(), seen)
-	case *types.Map:
-		return text(u.Key(), seen) || text(u.Elem(), seen)
-	case *types.Interface:
-		return true
-	case *types.Struct:
-		for field := range u.Fields() {
-			if text(field.Type(), seen) {
+	for _, held := range scope.Elements(t) {
+		if seen[held] {
+			continue
+		}
+		seen[held] = true
+		switch u := held.(type) {
+		case *types.Basic:
+			if !names.Number(u) && !names.Boolean(u) && u.Kind() != types.UnsafePointer {
+				return true
+			}
+		case *types.Interface:
+			return true
+		case *types.Struct:
+			for field := range u.Fields() {
+				if text(field.Type(), seen) {
+					return true
+				}
+			}
+		default: // a named type or a type parameter, through what it stands for
+			if text(held.Underlying(), seen) {
 				return true
 			}
 		}
@@ -154,30 +153,24 @@ func text(t types.Type, seen map[types.Type]bool) bool {
 	return false
 }
 
-// fill marks the package's struct fields that a value of type t holds and that may hold text.
+// fill marks the package's struct fields that a value of type t holds and that may hold text: in what scope.Elements
+// finds of t, through named types.
 func (f *flow) fill(t types.Type, m mark, seen map[types.Type]bool) {
-	if seen[t] {
-		return
-	}
-	seen[t] = true
-	switch u := t.Underlying().(type) {
-	case *types.Pointer:
-		f.fill(u.Elem(), m, seen)
-	case *types.Slice:
-		f.fill(u.Elem(), m, seen)
-	case *types.Array:
-		f.fill(u.Elem(), m, seen)
-	case *types.Chan:
-		f.fill(u.Elem(), m, seen)
-	case *types.Map:
-		f.fill(u.Key(), m, seen)
-		f.fill(u.Elem(), m, seen)
-	case *types.Struct:
-		for field := range u.Fields() {
-			if field.Pkg() == f.pass.Pkg && text(field.Type(), map[types.Type]bool{}) {
-				f.markField(field, m)
+	for _, held := range scope.Elements(t) {
+		if seen[held] {
+			continue
+		}
+		seen[held] = true
+		switch u := held.(type) {
+		case *types.Named:
+			f.fill(u.Underlying(), m, seen)
+		case *types.Struct:
+			for field := range u.Fields() {
+				if field.Pkg() == f.pass.Pkg && text(field.Type(), map[types.Type]bool{}) {
+					f.markField(field, m)
+				}
+				f.fill(field.Type(), m, seen)
 			}
-			f.fill(field.Type(), m, seen)
 		}
 	}
 }

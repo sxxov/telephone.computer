@@ -7,6 +7,7 @@ import (
 	"golang.org/x/tools/go/types/typeutil"
 
 	"telephone.computer/tools/internal/names"
+	"telephone.computer/tools/internal/scope"
 )
 
 // What the flow rule (flow.go) says a value holds, from what it marked.
@@ -138,8 +139,8 @@ func fieldName(sel *types.Selection) string {
 	return typeName(sel.Recv()) + "." + sel.Obj().Name()
 }
 
-// holds is what a value of type t holds through the fields the rule marked: a struct's, through pointers, slices,
-// arrays, maps and channels.
+// holds is what a value of type t holds through the fields the rule marked: a struct's, in what scope.Elements finds
+// of t, through named types.
 func (f *flow) holds(t types.Type) mark {
 	if m, ok := f.held[t]; ok {
 		return m
@@ -150,37 +151,28 @@ func (f *flow) holds(t types.Type) mark {
 }
 
 func (f *flow) holdsIn(t types.Type, seen map[types.Type]bool) mark {
-	if t == nil || seen[t] {
-		return 0
-	}
-	seen[t] = true
-	switch u := types.Unalias(t).(type) {
-	case *types.Tuple:
-		var m mark
-		for v := range u.Variables() {
+	var m mark
+	if tuple, ok := t.(*types.Tuple); ok {
+		for v := range tuple.Variables() {
 			m |= f.holdsIn(v.Type(), seen)
 		}
 		return m
-	case *types.Pointer:
-		return f.holdsIn(u.Elem(), seen)
-	case *types.Slice:
-		return f.holdsIn(u.Elem(), seen)
-	case *types.Array:
-		return f.holdsIn(u.Elem(), seen)
-	case *types.Chan:
-		return f.holdsIn(u.Elem(), seen)
-	case *types.Map:
-		return f.holdsIn(u.Key(), seen) | f.holdsIn(u.Elem(), seen)
-	case *types.Named:
-		return f.holdsIn(u.Underlying(), seen)
-	case *types.Struct:
-		var m mark
-		for field := range u.Fields() {
-			m |= f.fields[field.Origin()] | f.holdsIn(field.Type(), seen)
-		}
-		return m
 	}
-	return 0
+	for _, held := range scope.Elements(t) {
+		if seen[held] {
+			continue
+		}
+		seen[held] = true
+		switch u := held.(type) {
+		case *types.Named:
+			m |= f.holdsIn(u.Underlying(), seen)
+		case *types.Struct:
+			for field := range u.Fields() {
+				m |= f.fields[field.Origin()] | f.holdsIn(field.Type(), seen)
+			}
+		}
+	}
+	return m
 }
 
 // resultType is the type of call's i'th result.

@@ -18,15 +18,11 @@ func mine(obj types.Object) bool {
 }
 
 // holdsError says a value of type t may hold an error: an error, a type that implements error, an interface that
-// may hold one (error, any, or one with an Error method), a tuple, pointer, slice, array, map or channel of one, or a
-// struct of the content path's with such a field. Another package's struct is not looked into.
+// may hold one (error, any, or one with an Error method), a tuple or what scope.Elements finds of one, or a struct
+// with such a field, through the content path's named types. Another package's struct is not looked into.
 func (e *errs) holdsError(t types.Type) bool { return holdsError(t, map[types.Type]bool{}) }
 
 func holdsError(t types.Type, seen map[types.Type]bool) bool {
-	if t == nil || seen[t] {
-		return false
-	}
-	seen[t] = true
 	if tuple, ok := t.(*types.Tuple); ok {
 		for v := range tuple.Variables() {
 			if holdsError(v.Type(), seen) {
@@ -35,33 +31,33 @@ func holdsError(t types.Type, seen map[types.Type]bool) bool {
 		}
 		return false
 	}
-	if types.Implements(t, errorFace) || types.Implements(types.NewPointer(t), errorFace) {
-		return true
-	}
-	switch u := types.Unalias(t).(type) {
-	case *types.Pointer:
-		return holdsError(u.Elem(), seen)
-	case *types.Slice:
-		return holdsError(u.Elem(), seen)
-	case *types.Array:
-		return holdsError(u.Elem(), seen)
-	case *types.Chan:
-		return holdsError(u.Elem(), seen)
-	case *types.Map:
-		return holdsError(u.Key(), seen) || holdsError(u.Elem(), seen)
-	case *types.Named:
-		if !mine(u.Obj()) {
-			_, face := u.Underlying().(*types.Interface)
-			return face && u.Underlying().(*types.Interface).Empty()
+	for _, held := range scope.Elements(t) {
+		if seen[held] {
+			continue
 		}
-	}
-	switch u := t.Underlying().(type) {
-	case *types.Interface:
-		return u.Empty()
-	case *types.Struct:
-		for field := range u.Fields() {
-			if holdsError(field.Type(), seen) {
+		seen[held] = true
+		if types.Implements(held, errorFace) || types.Implements(types.NewPointer(held), errorFace) {
+			return true
+		}
+		switch u := held.(type) {
+		case *types.Named:
+			face, ok := u.Underlying().(*types.Interface)
+			if mine(u.Obj()) && holdsError(u.Underlying(), seen) || !mine(u.Obj()) && ok && face.Empty() {
 				return true
+			}
+		case *types.TypeParam:
+			if holdsError(u.Underlying(), seen) {
+				return true
+			}
+		case *types.Interface:
+			if u.Empty() {
+				return true
+			}
+		case *types.Struct:
+			for field := range u.Fields() {
+				if holdsError(field.Type(), seen) {
+					return true
+				}
 			}
 		}
 	}
