@@ -49,12 +49,6 @@ func run(pass *analysis.Pass) (any, error) {
 	if !scope.Product(pass) {
 		return nil, nil
 	}
-	var files []*ast.File
-	for _, file := range pass.Files {
-		if scope.CodeFile(pass, file) {
-			files = append(files, file)
-		}
-	}
 	info := pass.TypesInfo
 	walk := &given.Walk{ // what a value holds of a Connect error (kept.go)
 		Index:  pass.ResultOf[given.Analyzer].(*given.Index),
@@ -62,6 +56,7 @@ func run(pass *analysis.Pass) (any, error) {
 		Leaf:   func(x ast.Expr) bool { return maker(info, x) == nil },
 		Open:   true,
 	}
+	files := walk.Files() // the package's own code
 	for _, file := range files {
 		for _, decl := range file.Decls {
 			gen, ok := decl.(*ast.GenDecl)

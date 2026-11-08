@@ -91,17 +91,13 @@ func run(pass *analysis.Pass) (any, error) {
 			c.handler, _ = handler.Type().Underlying().(*types.Interface)
 		}
 	}
-	var files []*ast.File
 	for _, file := range pass.Files {
-		switch {
-		case scope.GeneratedFile(pass, file):
+		if scope.GeneratedFile(pass, file) {
 			c.checkGenerated(file)
-		case scope.CodeFile(pass, file):
-			files = append(files, file)
 		}
 	}
 	c.index = pass.ResultOf[given.Analyzer].(*given.Index)
-	for _, file := range files {
+	for _, file := range c.index.Files() { // the package's own code
 		ast.PreorderStack(file, nil, func(node ast.Node, stack []ast.Node) bool {
 			c.checkConverted(node, stack)
 			switch node := node.(type) {
