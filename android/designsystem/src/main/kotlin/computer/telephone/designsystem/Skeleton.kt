@@ -1,0 +1,106 @@
+package computer.telephone.designsystem
+
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
+
+// Skeleton draws its content as a skeleton while it is still arriving (C146), as iOS's placeholder redaction does: the
+// content keeps its own layout, so it is at its final size, and each line of words is a bar of the skeleton's ink.
+// Every text a component draws through SkeletonText, or with Modifier.skeleton, takes part; the component hides its
+// marks and pictures itself.
+@Composable
+internal fun Skeleton(
+    active: Boolean,
+    content: @Composable () -> Unit,
+) {
+    CompositionLocalProvider(localSkeleton provides active, content = content)
+}
+
+// Whether the content is inside an active Skeleton.
+@Composable
+@ReadOnlyComposable
+internal fun skeletonActive(): Boolean = localSkeleton.current
+
+// SkeletonText is a component's text: the system's Text, at most lines.last lines and, past them, an ellipsis, and at
+// least lines.first, so a row keeps its height; inside an active Skeleton, a bar in place of each line.
+@Composable
+internal fun SkeletonText(
+    text: String,
+    style: TextStyle,
+    color: Color,
+    modifier: Modifier = Modifier,
+    lines: IntRange = 1..Int.MAX_VALUE,
+) {
+    val laid = remember { Laid() }
+    Text(
+        text = text,
+        style = style,
+        color = color,
+        minLines = lines.first,
+        maxLines = lines.last,
+        overflow = TextOverflow.Ellipsis,
+        onTextLayout = { laid.value = it },
+        modifier = modifier.skeleton(skeletonActive(), laid, TelephoneTheme.colors.skeletonInk),
+    )
+}
+
+// skeleton draws a text, whose layout laid holds, as a bar for each of its lines while active, which says nothing to
+// accessibility.
+internal fun Modifier.skeleton(
+    active: Boolean,
+    laid: Laid,
+    ink: Color,
+): Modifier =
+    if (active) {
+        clearAndSetSemantics {}.drawWithContent { laid.value?.let { bars(it, ink) } }
+    } else {
+        this
+    }
+
+// A text's last layout, which its modifiers read: set while it measures, so it is no state to recompose on.
+internal class Laid {
+    var value: TextLayoutResult? = null
+}
+
+// Whether the content is still arriving, which Skeleton provides.
+private val localSkeleton = compositionLocalOf { false }
+
+// One bar for each line, across its words and a little shorter than the line, so the bars of two lines stand apart.
+private fun DrawScope.bars(
+    layout: TextLayoutResult,
+    ink: Color,
+) {
+    for (line in 0 until layout.lineCount) {
+        val top = layout.getLineTop(line)
+        val height = layout.getLineBottom(line) - top
+        val inset = height * BAR_INSET
+        val left = layout.getLineLeft(line)
+        val right = layout.getLineRight(line)
+        if (right > left) {
+            val bar = height - 2 * inset
+            drawRoundRect(
+                color = ink,
+                topLeft = Offset(left, top + inset),
+                size = Size(right - left, bar),
+                cornerRadius = CornerRadius(bar / 2),
+            )
+        }
+    }
+}
+
+// The share of a line's height left clear above and below its bar.
+private const val BAR_INSET = 0.2f

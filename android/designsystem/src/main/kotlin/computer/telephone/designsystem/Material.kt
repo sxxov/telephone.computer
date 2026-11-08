@@ -1,16 +1,15 @@
 package computer.telephone.designsystem
 
-import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 
-// Material 3 Expressive in the tokens (schema/design/tokens.yaml): its colour roles, type scale, corners and motion,
-// so every system component draws the owner's values. Material has more roles than the design, so several of its roles
-// take one token; none keeps Material's own value, whose tinted greys the design does not use (R-2, C135).
+// Material 3 Expressive in the tokens (schema/design/tokens.yaml): its colour roles, type scale and corners, and in
+// Motion.kt its motion, so every system component draws the owner's values. Material has more roles than the design,
+// so several of its roles take one token; none keeps Material's own value, whose tinted greys the design does not use
+// (R-2, C135).
 
 // materialColors gives each of Material's colour roles one appearance's token:
 // - primary, secondary and tertiary are the accent, and their containers the highlight step: one monochrome accent;
@@ -18,15 +17,15 @@ import androidx.compose.material3.Typography
 // - the surface containers are the ladder's steps: a scrolled top app bar and the navigation bar on surfaceContainer
 //   (the bar step); a bottom sheet, and Material 3 Expressive's grouped menus, on surfaceContainerLow (the sheet,
 //   surface.modal.base); a dialog on surfaceContainerHigh (floating); a filled field on surfaceContainerHighest (the
-//   inset). Where Material's choice is not the design's, designsystem's component sets the token itself (V2-23):
-//   - a menu and a RichTooltip on surface.modal.base;
-//   - the search field on surface.screen.inset, not the search bar's surfaceContainerHigh;
-//   - a card on surface.screen.raised (surface.modal.raised in a sheet), never the filled card's
-//     surfaceContainerHighest;
+//   inset). Where Material's choice is not the design's, designsystem's component sets the token itself:
+//   - a menu (Menu) on surface.modal.base;
+//   - the search field (SearchField) on surface.screen.inset, not the search bar's surfaceContainerHigh;
+//   - a card (RaisedCard, Callout) on surface.screen.raised, or surface.modal.raised in a sheet, never the filled
+//     card's surfaceContainerHighest;
 // - error is the destructive red, outline line.outline (a boundary a person must see, at 3:1), and outlineVariant the
 //   separator;
-// - scrim is the modal scrim, but Material's sheet and dialog replace its alpha with their own 0.32, so a sheet or
-//   dialog passes scrimColor = scrimModal itself.
+// - scrim is the modal scrim, but Material's sheet draws its own at 0.32, so Sheet passes scrimModal itself, and a
+//   dialog's dim is its window's (the theme's backgroundDimAmount, 0.6), so Alert sets the window's to scrimModal's.
 internal fun materialColors(c: TokenColors) =
     ColorScheme(
         primary = c.accentFill,
@@ -128,19 +127,3 @@ internal val materialShapes =
             extraExtraLarge = RoundedCornerShape(materialExtraExtraLarge),
         )
     }
-
-// TelephoneMotion is Material 3 Expressive's motion scheme from the tokens' springs: spatial ones move position and
-// size, effects ones fade colour and opacity.
-internal object TelephoneMotion : MotionScheme {
-    override fun <T> defaultSpatialSpec(): FiniteAnimationSpec<T> = Tokens.Motion.spatialDefault()
-
-    override fun <T> fastSpatialSpec(): FiniteAnimationSpec<T> = Tokens.Motion.spatialFast()
-
-    override fun <T> slowSpatialSpec(): FiniteAnimationSpec<T> = Tokens.Motion.spatialSlow()
-
-    override fun <T> defaultEffectsSpec(): FiniteAnimationSpec<T> = Tokens.Motion.effectsDefault()
-
-    override fun <T> fastEffectsSpec(): FiniteAnimationSpec<T> = Tokens.Motion.effectsFast()
-
-    override fun <T> slowEffectsSpec(): FiniteAnimationSpec<T> = Tokens.Motion.effectsSlow()
-}

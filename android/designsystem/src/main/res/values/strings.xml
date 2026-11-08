@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What designsystem's components say: their notices and what they tell accessibility. The same words as the iOS
+     components'. -->
+<resources>
+    <string name="ds_status_sending">Sending</string>
+    <string name="ds_status_sent">Sent</string>
+    <string name="ds_status_delivered">Delivered</string>
+    <string name="ds_status_read">Read</string>
+    <string name="ds_status_not_sent">Not sent</string>
+    <string name="ds_retry">Not sent. Retry</string>
+    <string name="ds_memories">Memories</string>
+    <string name="ds_deleted_mine">You deleted this message</string>
+    <string name="ds_deleted_theirs">This message was deleted</string>
+    <string name="ds_edited">Edited %1$s</string>
+    <string name="ds_attach">Attach</string>
+    <string name="ds_send">Send</string>
+    <string name="ds_message">Message</string>
+    <string name="ds_cancel_reply">Cancel reply</string>
+    <plurals name="ds_suggested_replies">
+        <item quantity="one">%1$s suggested reply</item>
+        <item quantity="other">%1$s suggested replies</item>
+    </plurals>
+    <string name="ds_show_fewer">Show fewer</string>
+    <string name="ds_ask">Ask…</string>
+    <string name="ds_history">History</string>
+    <string name="ds_history_value">%1$s of %2$s messages on this phone</string>
+    <string name="ds_unread">%1$s unread</string>
+    <string name="ds_muted">Muted</string>
+    <string name="ds_pinned">Pinned</string>
+    <string name="ds_search">Search</string>
+</resources>

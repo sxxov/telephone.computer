@@ -279,7 +279,7 @@ env = { TELEPHONE_SERVER = "http://10.0.2.2:{{env.DEV_SERVER_PORT}}" }
 run = "gradle --no-daemon -p android :app:launchDebug"
 
 [tasks."test:android-l3"]
-description = "Android L3 on the JVM (RFC 9.1): Roborazzi compares every feature module's previews with its src/test/snapshots; gradle -p android recordRoborazziDebug rewrites them"
+description = "Android L3 on the JVM (RFC 9.1): Roborazzi compares the previews of designsystem and every feature module with their src/test/snapshots; gradle -p android recordRoborazziDebug rewrites them"
 run = "gradle --no-daemon -p android verifyRoborazziDebug"
 
 # A jank harness refuses a busy host, which would time the host's other work: quiet-host reads the load beside the

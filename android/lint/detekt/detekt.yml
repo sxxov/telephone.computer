@@ -35,7 +35,7 @@ naming:
     ignoreAnnotated: ['Composable']
 style:
   UnusedPrivateMember:
-    ignoreAnnotated: ['Preview', 'PreviewLightDark']
+    ignoreAnnotated: ['Preview', 'PreviewLightDark', 'BoardPreviews']
 # PrintOrLog owns printStackTrace on any receiver; this rule only sees it on a catch's own parameter.
 exceptions:
   PrintStackTrace:

@@ -1,0 +1,138 @@
+package computer.telephone.designsystem
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+
+// Composer is the bottom of a conversation (CH-8): Attach, the message field and Send. The field is the canvas's quiet
+// fill and grows line by line as the words do, up to six, keeping the corner it has at one line. Send is off while the
+// field is empty, and sending is always a tap on it; the composer has no refine button (SU-3). A swipe to reply raises
+// the field's focus through focus (C151).
+@Composable
+fun Composer(
+    state: TextFieldState,
+    onAttach: () -> Unit,
+    onSend: () -> Unit,
+    modifier: Modifier = Modifier,
+    focus: FocusRequester? = null,
+) {
+    val colors = TelephoneTheme.colors
+    val canSend = state.text.isNotBlank()
+    Row(
+        modifier = modifier.padding(horizontal = Tokens.Space.x3),
+        horizontalArrangement = Arrangement.spacedBy(Tokens.Space.x2),
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        FilledIconButton(
+            onClick = onAttach,
+            modifier = Modifier.size(Tokens.Size.hit),
+            colors =
+                IconButtonDefaults.filledIconButtonColors(
+                    containerColor = colors.surfaceConversationQuiet,
+                    contentColor = colors.textPrimary,
+                ),
+        ) {
+            Icon(Symbols.add, contentDescription = stringResource(R.string.ds_attach))
+        }
+        TextField(
+            state = state,
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .heightIn(min = Tokens.Size.hit)
+                    .then(focus?.let { Modifier.focusRequester(it) } ?: Modifier),
+            textStyle = Tokens.Typography.body,
+            placeholder = { Text(stringResource(R.string.ds_message), style = Tokens.Typography.body) },
+            lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 1, maxHeightInLines = MOST_LINES),
+            shape = RoundedCornerShape(Tokens.Size.hit / 2),
+            colors = quietFieldColors(colors.surfaceConversationQuiet),
+            contentPadding =
+                TextFieldDefaults.contentPaddingWithoutLabel(
+                    start = Tokens.Space.x4,
+                    top = Tokens.Space.x3,
+                    end = Tokens.Space.x4,
+                    bottom = Tokens.Space.x3,
+                ),
+        )
+        FilledIconButton(
+            onClick = onSend,
+            enabled = canSend,
+            modifier = Modifier.size(Tokens.Size.hit),
+            colors =
+                IconButtonDefaults.filledIconButtonColors(
+                    containerColor = colors.accentFill,
+                    contentColor = colors.textOnAccent,
+                    disabledContainerColor = colors.stateDisabledFill,
+                    disabledContentColor = colors.textDisabled,
+                ),
+        ) {
+            Icon(Symbols.arrowUpward, contentDescription = stringResource(R.string.ds_send))
+        }
+    }
+}
+
+// The most lines the field grows to before it scrolls.
+private const val MOST_LINES = 6
+
+// A field on a quiet fill: no indicator line, the accent's cursor, and the secondary placeholder.
+@Composable
+internal fun quietFieldColors(fill: Color) =
+    TelephoneTheme.colors.let { colors ->
+        TextFieldDefaults.colors(
+            focusedContainerColor = fill,
+            unfocusedContainerColor = fill,
+            disabledContainerColor = fill,
+            focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent,
+            disabledIndicatorColor = Color.Transparent,
+            focusedTextColor = colors.textPrimary,
+            unfocusedTextColor = colors.textPrimary,
+            cursorColor = colors.accentFill,
+            focusedPlaceholderColor = colors.textSecondary,
+            unfocusedPlaceholderColor = colors.textSecondary,
+            focusedLeadingIconColor = colors.textSecondary,
+            unfocusedLeadingIconColor = colors.textSecondary,
+        )
+    }
+
+@BoardPreviews
+@Composable
+private fun ComposerPreview() {
+    Board(Page.Conversation) {
+        Sample("Empty: Send is off") {
+            Composer(rememberTextFieldState(), onAttach = {}, onSend = {})
+        }
+        Sample("A word: Send is on") {
+            Composer(rememberTextFieldState("On my way"), onAttach = {}, onSend = {})
+        }
+        Sample("Grown to three lines") {
+            Composer(
+                rememberTextFieldState(
+                    "I'll pick up the cake on the way, and the candles if the shop still has them. " +
+                        "Anything else we need?",
+                ),
+                onAttach = {},
+                onSend = {},
+            )
+        }
+    }
+}
