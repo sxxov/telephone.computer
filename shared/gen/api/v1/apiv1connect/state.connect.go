@@ -41,7 +41,9 @@ const (
 // StateServiceClient is a client for the api.v1.StateService service.
 type StateServiceClient interface {
 	// GetState returns the caller's user-level state. Clients call it with HTTP GET and the last ETag, and an
-	// unchanged state answers 304 Not Modified. The ETag is the state_version, quoted.
+	// unchanged state answers 304 Not Modified. The ETag changes whenever the answer does, a Space's paid period ending
+	// included, with no new state_version. Cache-Control's max-age is how long the answer holds, counted from when it
+	// arrives: never past the earliest end of a paid period it counts.
 	GetState(context.Context, *v1.GetStateRequest) (*v1.GetStateResponse, error)
 }
 
@@ -83,7 +85,9 @@ func (c *stateServiceClient) GetState(ctx context.Context, req *v1.GetStateReque
 // StateServiceHandler is an implementation of the api.v1.StateService service.
 type StateServiceHandler interface {
 	// GetState returns the caller's user-level state. Clients call it with HTTP GET and the last ETag, and an
-	// unchanged state answers 304 Not Modified. The ETag is the state_version, quoted.
+	// unchanged state answers 304 Not Modified. The ETag changes whenever the answer does, a Space's paid period ending
+	// included, with no new state_version. Cache-Control's max-age is how long the answer holds, counted from when it
+	// arrives: never past the earliest end of a paid period it counts.
 	GetState(context.Context, *v1.GetStateRequest) (*v1.GetStateResponse, error)
 }
 

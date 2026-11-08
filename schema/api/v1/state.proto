@@ -9,7 +9,9 @@ import "privacy/v1/privacy.proto";
 // StateService serves the user-level state every device of a user shares (RFC §7.8).
 service StateService {
   // GetState returns the caller's user-level state. Clients call it with HTTP GET and the last ETag, and an
-  // unchanged state answers 304 Not Modified. The ETag is the state_version, quoted.
+  // unchanged state answers 304 Not Modified. The ETag changes whenever the answer does, a Space's paid period ending
+  // included, with no new state_version. Cache-Control's max-age is how long the answer holds, counted from when it
+  // arrives: never past the earliest end of a paid period it counts.
   rpc GetState(GetStateRequest) returns (GetStateResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
@@ -27,4 +29,16 @@ message GetStateResponse {
   string user_id = 2 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
   // The Spaces the caller is a member of, oldest first.
   repeated Space spaces = 3;
+  // The caller's chats the server processes at now (C153), as it decides each upload: a device uploads these alone.
+  FundedChats funded = 4;
+}
+
+// FundedChats is the chats of the caller's that a Space of theirs paid for now has assigned.
+message FundedChats {
+  // Whether the caller's Select All is on in a Space paid for now: then every chat of theirs is funded, and keys is
+  // empty.
+  bool select_all = 1;
+  // The chats the caller assigned one by one to a Space paid for now, by chat key (shared/chatkey), sorted and each
+  // once.
+  repeated string keys = 2 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
 }

@@ -70,7 +70,9 @@ type GetStateResponse struct {
 	// The caller's user id, as Spaces name their members.
 	UserId string `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
 	// The Spaces the caller is a member of, oldest first.
-	Spaces        []*Space `protobuf:"bytes,3,rep,name=spaces,proto3" json:"spaces,omitempty"`
+	Spaces []*Space `protobuf:"bytes,3,rep,name=spaces,proto3" json:"spaces,omitempty"`
+	// The caller's chats the server processes at now (C153), as it decides each upload: a device uploads these alone.
+	Funded        *FundedChats `protobuf:"bytes,4,opt,name=funded,proto3" json:"funded,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -126,16 +128,85 @@ func (x *GetStateResponse) GetSpaces() []*Space {
 	return nil
 }
 
+func (x *GetStateResponse) GetFunded() *FundedChats {
+	if x != nil {
+		return x.Funded
+	}
+	return nil
+}
+
+// FundedChats is the chats of the caller's that a Space of theirs paid for now has assigned.
+type FundedChats struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Whether the caller's Select All is on in a Space paid for now: then every chat of theirs is funded, and keys is
+	// empty.
+	SelectAll bool `protobuf:"varint,1,opt,name=select_all,json=selectAll,proto3" json:"select_all,omitempty"`
+	// The chats the caller assigned one by one to a Space paid for now, by chat key (shared/chatkey), sorted and each
+	// once.
+	Keys          []string `protobuf:"bytes,2,rep,name=keys,proto3" json:"keys,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FundedChats) Reset() {
+	*x = FundedChats{}
+	mi := &file_api_v1_state_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FundedChats) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FundedChats) ProtoMessage() {}
+
+func (x *FundedChats) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_state_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FundedChats.ProtoReflect.Descriptor instead.
+func (*FundedChats) Descriptor() ([]byte, []int) {
+	return file_api_v1_state_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *FundedChats) GetSelectAll() bool {
+	if x != nil {
+		return x.SelectAll
+	}
+	return false
+}
+
+func (x *FundedChats) GetKeys() []string {
+	if x != nil {
+		return x.Keys
+	}
+	return nil
+}
+
 var File_api_v1_state_proto protoreflect.FileDescriptor
 
 const file_api_v1_state_proto_rawDesc = "" +
 	"\n" +
 	"\x12api/v1/state.proto\x12\x06api.v1\x1a\x12api/v1/space.proto\x1a\x18privacy/v1/privacy.proto\"\x11\n" +
-	"\x0fGetStateRequest\"}\n" +
+	"\x0fGetStateRequest\"\xaa\x01\n" +
 	"\x10GetStateResponse\x12#\n" +
 	"\rstate_version\x18\x01 \x01(\x04R\fstateVersion\x12\x1d\n" +
 	"\auser_id\x18\x02 \x01(\tB\x04\x88\xb5\x18\x02R\x06userId\x12%\n" +
-	"\x06spaces\x18\x03 \x03(\v2\r.api.v1.SpaceR\x06spaces2R\n" +
+	"\x06spaces\x18\x03 \x03(\v2\r.api.v1.SpaceR\x06spaces\x12+\n" +
+	"\x06funded\x18\x04 \x01(\v2\x13.api.v1.FundedChatsR\x06funded\"F\n" +
+	"\vFundedChats\x12\x1d\n" +
+	"\n" +
+	"select_all\x18\x01 \x01(\bR\tselectAll\x12\x18\n" +
+	"\x04keys\x18\x02 \x03(\tB\x04\x88\xb5\x18\x02R\x04keys2R\n" +
 	"\fStateService\x12B\n" +
 	"\bGetState\x12\x17.api.v1.GetStateRequest\x1a\x18.api.v1.GetStateResponse\"\x03\x90\x02\x01B}\n" +
 	"\n" +
@@ -154,21 +225,23 @@ func file_api_v1_state_proto_rawDescGZIP() []byte {
 	return file_api_v1_state_proto_rawDescData
 }
 
-var file_api_v1_state_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
+var file_api_v1_state_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
 var file_api_v1_state_proto_goTypes = []any{
 	(*GetStateRequest)(nil),  // 0: api.v1.GetStateRequest
 	(*GetStateResponse)(nil), // 1: api.v1.GetStateResponse
-	(*Space)(nil),            // 2: api.v1.Space
+	(*FundedChats)(nil),      // 2: api.v1.FundedChats
+	(*Space)(nil),            // 3: api.v1.Space
 }
 var file_api_v1_state_proto_depIdxs = []int32{
-	2, // 0: api.v1.GetStateResponse.spaces:type_name -> api.v1.Space
-	0, // 1: api.v1.StateService.GetState:input_type -> api.v1.GetStateRequest
-	1, // 2: api.v1.StateService.GetState:output_type -> api.v1.GetStateResponse
-	2, // [2:3] is the sub-list for method output_type
-	1, // [1:2] is the sub-list for method input_type
-	1, // [1:1] is the sub-list for extension type_name
-	1, // [1:1] is the sub-list for extension extendee
-	0, // [0:1] is the sub-list for field type_name
+	3, // 0: api.v1.GetStateResponse.spaces:type_name -> api.v1.Space
+	2, // 1: api.v1.GetStateResponse.funded:type_name -> api.v1.FundedChats
+	0, // 2: api.v1.StateService.GetState:input_type -> api.v1.GetStateRequest
+	1, // 3: api.v1.StateService.GetState:output_type -> api.v1.GetStateResponse
+	3, // [3:4] is the sub-list for method output_type
+	2, // [2:3] is the sub-list for method input_type
+	2, // [2:2] is the sub-list for extension type_name
+	2, // [2:2] is the sub-list for extension extendee
+	0, // [0:2] is the sub-list for field type_name
 }
 
 func init() { file_api_v1_state_proto_init() }
@@ -183,7 +256,7 @@ func file_api_v1_state_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_api_v1_state_proto_rawDesc), len(file_api_v1_state_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   2,
+			NumMessages:   3,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
