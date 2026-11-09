@@ -307,3 +307,55 @@ struct Placement {
         anchor = visible.first { !keys.removed.contains($0) }
     }
 }
+
+#if DEBUG
+    struct CollectionTimelineBoard: BoardSource {
+        /// The room a conversation gives the list between its bars; a board has no screen to fill.
+        private static let screenRoom: CGFloat = 360
+
+        var board: Board {
+            Board(page: .conversation) {
+                Sample("A chat taller than its room opens at the newest row, every row drawn") {
+                    CollectionTimeline(feed: Self.feed(Self.chat), cell: Self.bubble)
+                        .frame(height: Self.screenRoom)
+                }
+                Sample("A chat shorter than its room starts at the top") {
+                    CollectionTimeline(feed: Self.feed(Array(Self.chat.prefix(2))), cell: Self.bubble)
+                        .frame(height: Self.screenRoom)
+                }
+            }
+        }
+
+        private static let chat: [TimelineRow] = [
+            .sample("Are we still on for lunch tomorrow?"),
+            .sample("Yes! 12:15 at the usual place?", fromMe: true),
+            .sample("Perfect. Can you book a table by the window?"),
+            .sample("Booked, under my name", fromMe: true),
+            .sample("I might be ten minutes late, the train is slow today"),
+            .sample("Order me the soup if they have it"),
+            .sample("No rush, I'll order the drinks", fromMe: true, status: .delivered),
+            .sample("You're the best"),
+            .sample("Bringing the book you lent me", fromMe: true, status: .sent),
+        ]
+
+        /// Each row's place in a run of one sender's rows, where it is in one, given here as the core will give it with
+        /// the row: the two rows the friend sends one after the other are a run's first and last.
+        private static let runs: [String: Bubble.Run] = [
+            "I might be ten minutes late, the train is slow today": .first,
+            "Order me the soup if they have it": .last,
+        ]
+
+        private static func bubble(_ row: TimelineRow) -> Bubble {
+            Bubble(row, time: "09:41", run: runs[row.key] ?? .alone)
+        }
+
+        /// A feed that has sent the rows whole, as the core's first snapshot does.
+        private static func feed(_ rows: [TimelineRow]) -> TimelineFeed<TimelineRow> {
+            let feed = TimelineFeed<TimelineRow>()
+            feed.send(.snapshot(rows))
+            return feed
+        }
+    }
+
+    #Preview("CollectionTimeline") { CollectionTimelineBoard() }
+#endif

@@ -18,6 +18,7 @@
                 CatalogueBoard("Callout", CalloutBoard()),
                 CatalogueBoard("EmptyState", EmptyStateBoard()),
                 CatalogueBoard("ActionButton", ActionButtonBoard()),
+                CatalogueBoard("CollectionTimeline", CollectionTimelineBoard()),
                 CatalogueBoard("Bubble", BubbleBoard()),
                 CatalogueBoard("BubbleSkeleton", BubbleSkeletonBoard()),
                 CatalogueBoard("TimelineNote", TimelineNoteBoard()),
