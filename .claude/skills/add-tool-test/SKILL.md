@@ -9,7 +9,7 @@ description: Write a test of our tooling: a Go analyzer, a Kotlin rule, an arch 
 1. A bug fix or a new rule starts here: mark what the test must find, and watch it fail.
 2. Analyzer: `analysistest`, `// want` marks in `testdata/src/<pkg>`; build-excluded files: `tools/driver/marks.go`.
    A run that must fail: `analysistest.Run` with a recording `analysistest.Testing` (`shared/logtest#T`), over a
-   second root (`testdata/<case>/src`), asserting the error it records; `tools/analyzers/logging/core_test.go`.
+   second root (`testdata/<case>/src`), asserting the error it records.
 3. Arch test, a rule over the repository's files: a `tools/` package of tests only, each rule with cases that fail.
 4. A tool's own test: files by `tools/internal/fixture/fixture.go#Write`, a repository by `fixture.Repo`, a linter's
    fixture by `tools/internal/fixture/lint.go#Lint`, generated code from a go.work testdata (`tools/analyzers/content`).
@@ -25,6 +25,7 @@ description: Write a test of our tooling: a Go analyzer, a Kotlin rule, an arch 
 ## Reference
 - `tools/analyzers/nosleep/nosleep_test.go#TestNoSleep`; with build-excluded files,
   `tools/analyzers/newmc/newmc_test.go#TestFixtures`. `tools/storecheck`: the arch test.
+- `tools/analyzers/logging/core_test.go#TestTheCoreRuleFailsWhenSharedLoggingHasNoErr`: a run that must fail.
 - Kotlin rules: `android/lint/findings` and `tools/kotlinrules_test.go#TestKotlinRulesFindTheMarks`.
 - `tools/drill/build_test.go#TestADrillRehearsesHEADsCommitThroughout`: a tool's own test against the real tool, flyctl
   at its pin, run offline; the remote commands go to `fixture.Runner`.

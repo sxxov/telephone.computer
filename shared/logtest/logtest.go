@@ -2,8 +2,9 @@
 // sentinel: a boundary's test sends the sentinel as content, then proves it reaches neither the response (Holds) nor
 // the log (New and Clean), in any form (C21).
 //
-// T is the test a harness piece fails in the harness's own tests: hand it to the piece in place of the test, and read
-// what the piece reported, and when, from End.
+// T is the test that a harness piece fails in the harness's own tests, or that a run that must fail fails, such as an
+// analyzer's run through analysistest.Run: hand it over in place of the test, and read what was reported, and when,
+// from End.
 package logtest
 
 import (
@@ -186,8 +187,9 @@ func (w *Writer) String() string {
 	return w.text.String()
 }
 
-// T is the test a harness piece fails, in the harness's own tests: it keeps what the piece reports through Error or
-// Errorf instead of failing, and holds its cleanups until End. Every other method is the embedded test's.
+// T is the test a harness piece fails, in the harness's own tests, or a run that must fail, such as an analyzer's
+// through analysistest.Run, whose Testing it is: it keeps what is reported through Error or Errorf instead of
+// failing, and holds its cleanups until End. Every other method is the embedded test's.
 type T struct {
 	testing.TB
 	mu       sync.Mutex
