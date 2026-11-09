@@ -36,3 +36,5 @@ description: Write a test of our tooling: a Go analyzer, a Kotlin rule, an arch 
 
 ## Anti-patterns
 - A test of a test runner, a shell script, a deploy wizard or a linter's built-in rule (RFC §9.4): test what we wrote.
+- A runner of ours in `tools/` (`tools/uncached`) is a tool: test what it selects and the commands it builds, through
+  `fixture.Runner`, never by running the tests it runs.

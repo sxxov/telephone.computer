@@ -19,9 +19,11 @@ description: Review a branch before it merges for a second implementation, a gua
 5. Each type, enum, route, limit or row that `schema/`, a `gen` folder, sqlc or a Go constant owns: a copy anywhere
    but its declaration is item 4, restated in a message or comment too; fix: use or name it. A limit (RFC §8.4) is any
    Go constant of ours, or bare literal in `core/`, `server/` or `shared/`, bounding a size, count, time or rate (a
-   timeout, interval, window, backoff or cap); a literal's fix: a constant in its owning package. An upstream default
-   prose only describes is none; one our code computes with gets one constant of ours. An upstream export is named where
-   the copying package imports or links it, else in its comment (`tools/binaries/main.go#sqliteMagic`).
+   timeout, interval, window, backoff or cap); a literal's fix: a constant in its owning package. A limit a
+   `mise.toml` task passes on its `run` line is the task's: a tool's copy is item 4; fix: the task passes it to the tool
+   as a flag. An upstream default prose only describes is none; one our code computes with gets one constant of ours.
+   An upstream export is named where the copying package imports or links it, else in its comment
+   (`tools/binaries/main.go#sqliteMagic`).
 6. With other diff files for the same gate, look in each for a second copy of what this branch adds (item 2). The
    branch that merges later converts, so write it against this branch only when the prompt's order merges it later.
 7. In the commits file (each hash, then its files, oldest first), each of these lands alone, before what needs it: a
