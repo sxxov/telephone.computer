@@ -69,9 +69,7 @@ final class StackPlaces: FrameReader {
     var geometry: ScrollGeometry?
     var scrolling = false
 
-    func tick(_ tick: Tick) {}
-
-    func frame(at tick: Tick) -> TimelineFrame? {
+    func frame(at time: CFTimeInterval) -> TimelineFrame? {
         guard let geometry else { return nil }
         let top = geometry.contentOffset.y + geometry.contentInsets.top
         let bottom = geometry.visibleRect.maxY - geometry.contentInsets.bottom
@@ -81,7 +79,7 @@ final class StackPlaces: FrameReader {
             visible[id] = TimelineFrame.Place(standing: frame.minY...frame.maxY, drawn: frame.minY...frame.maxY)
         }
         return TimelineFrame(
-            time: tick.start, rows: visible, viewport: top...bottom, drawnViewport: top...bottom, scrolling: scrolling,
+            time: time, rows: visible, viewport: top...bottom, drawnViewport: top...bottom, scrolling: scrolling,
             glided: 0, blank: 0, atBottom: geometry.contentOffset.y >= highest - 1,
             content: geometry.contentSize.height)
     }
