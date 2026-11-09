@@ -18,5 +18,8 @@ func TestLogging(t *testing.T) {
 		"telephone.computer/core/client",
 		"telephone.computer/core/client/gen",
 		"telephone.computer/shared/errs",
+		"telephone.computer/core/bridge",
+		"telephone.computer/server/logs",
+		"telephone.computer/tools/run",
 	)
 }

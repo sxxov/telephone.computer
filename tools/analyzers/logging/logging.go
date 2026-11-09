@@ -19,8 +19,10 @@
 //     method is called.
 //
 // In code the core runs, core/ and shared/ but shared/logging, tests included, it holds an error to being logged by
-// its class alone (core.go). The log package and slog's package-level logging functions are depguard's and
-// forbidigo's to refuse (.golangci.yml).
+// its class alone (core.go). In all product code, tests aside, it holds bridgev2's logger to the one
+// core/bridge/log.go builds, which drops each event's text and fields: no other zerolog logger that writes or hooks
+// (zerolog.go). The log package and slog's package-level logging functions are depguard's and forbidigo's to refuse
+// (.golangci.yml).
 package logging
 
 import (
@@ -38,13 +40,16 @@ import (
 )
 
 // Analyzer reports, in server/ and shared/, a log message that is no constant, a logging.Name made from a value, a
-// connect.Spec the code built, and the logger handed to a dependency; and in code the core runs, a way round logging
-// an error by its class alone (core.go).
+// connect.Spec the code built, and the logger handed to a dependency; in code the core runs, a way round logging an
+// error by its class alone (core.go); and in product code, a zerolog logger built or hooked outside bridge.Zerolog
+// (zerolog.go).
 var Analyzer = &analysis.Analyzer{
 	Name: "logging",
 	Doc: "reports, in server/ and shared/, a log message that is no constant, a logging.Name made from a value, a " +
-		"connect.Spec the code built, and the logger handed to a dependency, which logs text of its own; and in code " +
-		"the core runs, logging.Attrs.Err selected or reached through an interface, which logs an error's text",
+		"connect.Spec the code built, and the logger handed to a dependency, which logs text of its own; in code " +
+		"the core runs, logging.Attrs.Err selected or reached through an interface, which logs an error's text; and " +
+		"in product code, a zerolog logger given a writer or a hook outside bridge.Zerolog, which drops what " +
+		"bridgev2 logs",
 	Run:      run,
 	Requires: []*analysis.Analyzer{given.Analyzer},
 }
@@ -73,6 +78,9 @@ type checker struct {
 }
 
 func run(pass *analysis.Pass) (any, error) {
+	if scope.Product(pass) {
+		checkZerolog(pass)
+	}
 	if coreRuns(pass.Pkg.Path()) {
 		if err := checkErrText(pass); err != nil {
 			return nil, err

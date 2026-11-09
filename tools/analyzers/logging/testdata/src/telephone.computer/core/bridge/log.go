@@ -1,0 +1,16 @@
+// Package bridge is laid out as core/bridge is. Its log.go builds bridgev2's logger, which drops every event's text
+// and fields, with zerolog.New: the rule leaves this file that call alone.
+package bridge
+
+import (
+	"io"
+
+	"github.com/rs/zerolog"
+)
+
+func Zerolog(w io.Writer) zerolog.Logger { return zerolog.New(w) }
+
+// Hooked hands a hook each event's message, which the file's call of New does not make right.
+func Hooked(w io.Writer, hook zerolog.Hook) zerolog.Logger {
+	return Zerolog(w).Hook(hook) // want `\(github.com/rs/zerolog.Logger\).Hook hands each hook every event's level and message text`
+}
