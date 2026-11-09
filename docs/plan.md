@@ -77,7 +77,6 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V2-49 | Generate SwiftLint's custom rules from named fragments | tooling-engineer | — | G4 | todo |
 | V2-50 | Refuse a tools test path that climbs out of its module | tooling-engineer | — | G4 | todo |
 | V2-51 | Name the timeline test and the jank harness in add-test | test-architect | V2-22 | G3 | todo |
-| V2-52 | Give each row that shows a person its initials | core-engineer | V2-23 | G3 | in progress |
 | V2-54 | Refuse a connection on the content path by its type | tooling-engineer | V2-32 | G4 | todo |
 | V2-55 | Name each type role's text style once, in the tokens | contracts-engineer | V2-23 | G3 | todo |
 | V2-57 | Compile the iOS packages in the gate | tooling-engineer | — | G3 | todo |
@@ -90,10 +89,14 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V2-66 | Rebuild the search index in bounded steps | core-engineer | V2-02 | G4 | todo |
 | V2-67 | Bound the reply sheet's message | chat-ux-engineer | V2-23 | G3 | todo |
 | V2-68 | Keep bridgev2's read position from every source | mautrix-engineer | V2-02 (sending the PR: O-2) | G2a | todo |
+| V2-69 | Clear deleted text from the phone's WAL | core-engineer | V2-02 | G4 | todo |
+| V2-70 | Serve the inbox from the core | core-engineer | V2-02 | G4 | todo |
+| V2-71 | Serve a chat's bar from the core | core-engineer | V2-70 | G4 | todo |
+| V2-72 | Serve contacts from the core | core-engineer | V2-70 | G4 | todo |
 | V3-01 | Build the iOS app shell | ios-engineer | V2-25 | G4 | todo |
 | V3-02 | Sign in on iOS | ftue-growth-specialist | V3-01, V2-12 | G4 | todo |
 | V3-03 | Link a network on iOS | ftue-growth-specialist | V3-01, V2-05 | G4 | todo |
-| V3-04 | Build the chats list on iOS | chat-ux-engineer | V3-01 | G4 | todo |
+| V3-04 | Build the chats list on iOS | chat-ux-engineer | V3-01, V2-70 | G4 | todo |
 | V3-05 | Build the conversation on iOS | chat-ux-engineer | V3-04, V2-07, V2-23 | G4 | todo |
 | V3-06 | Show suggestions and memory marks on iOS | chat-ux-engineer | V3-05, V2-19, V2-20 | G4 | todo |
 | V3-07 | Write the reference modules and recipes | agent-efficiency-consultant | V3-03, V3-05, V2-19 | G4 | todo |
@@ -323,9 +326,10 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   the defect replays, once the fake serves their event kinds. A chat's first read covering every unread message moved
   to V2-68, a carried bridgev2 patch, and the account's own ids to V2-65 (the chief architect's ruling on item 12).
 
-  For the product steward, from part 2: sending from this app marks earlier messages read in the core but tells the
-  network nothing, and a later read sends no receipt for them. Does a notification quick-reply also send read
-  receipts on WhatsApp for iOS (C150)? And is a read the network refuses retried?
+  From part 2: sending from this app marks earlier messages read in the core but tells the network nothing. The
+  product steward found no reliable evidence on whether a WhatsApp for iOS notification quick-reply sends read
+  receipts, so it is the owner's call: (a) as Beeper, any send marks the chat read and sends receipts per PU-4, or
+  (b) a quick reply leaves it unread. (a) holds provisionally. Retrying a refused read is V2-68's.
 - **Done when.** Replay cases for the seven defects on our side (§1.2) pass, and lint shows no forbidden call.
 
 ### V2-28 · Fix the history hot loop upstream
@@ -374,6 +378,66 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 - **Done when.** A replay or L1 case shows a chat's first read sending receipts for every unread message, two
   back-to-back reads lose none, and the patch is listed with its PR text.
 
+  From the product steward's parity check (2026-11-09): WhatsApp probably sends a read it couldn't send once the phone
+  is back online, about 75% sure. whatsmeow's `MarkRead` sends once, and mautrix-whatsapp only logs a failure, so the
+  retry is ours: a read the network hasn't accepted goes out when the login reconnects. Whether it survives an app
+  restart waits on the owner's force-quit test. For sends, mautrix-whatsapp's `ImplicitReadReceipts` makes bridgev2
+  send a receipt up to each event the user sends (portal.go:891), once sends go through `QueueMatrixEvent` (V2-04).
+  Whether a notification quick-reply does the same is the owner's call.
+
+### V2-69 · Clear deleted text from the phone's WAL
+**Role** core-engineer · **With** security-engineer (blocking), android-engineer · **RFC** [§5.4](architecture/rfc-v3.md#54-storage-on-the-device)
+- **Goal.** Once a deletion the user asked for finishes, no page of core.sqlite or its WAL holds the deleted text.
+- **Notes.** From product.md's T12 (security, after V2-02 part 2): `secure_delete` zeroes freed pages, but the WAL holds
+  a message's text in the frames of every write to a page that held it, and the core never closes its store, so those
+  frames survive restarts. After a chat's or an account's deletion, run `PRAGMA wal_checkpoint(TRUNCATE)`. Set
+  `journal_size_limit` on the writer through a connect hook only the writer uses; today one ConnectHook serves the
+  readers too, and mattn's DSN has no parameter for it. Test with the store kept open between the write and the delete,
+  scanning the file and the WAL. Also a test that reads Android's backup rules, which nothing tests yet (the Android
+  engineer).
+- **Done when.** The scan finds no sentinel in core.sqlite or its WAL after a deletion, with the store open
+  throughout, and T12's pending items shrink to what lies below SQLite.
+
+### V2-70 · Serve the inbox from the core
+**Role** core-engineer · **With** contracts-engineer (`MessageSummary`), product-steward · **RFC** [§5.5](architecture/rfc-v3.md#55-the-api-the-apps-use) [§8.4](architecture/rfc-v3.md#84-derived-values-have-one-owner)
+- **Goal.** `ObserveInbox` serves the chat list from core.sqlite, so V3-04 draws only what the core sends.
+- **Notes.** From V2-52, which this folds in: the core serves only `ObserveTimeline`, so no row carried `initials`.
+  `initials` is ready at c747ae8f6 (`core/store/initials.go`, grapheme clusters through `uax29/v2`, MIT), and lands
+  with this read, its first caller. Proposal 0015 (docs/proposals/0015-inbox-read.md, branch
+  worktree-agent-ace02d607d7ffb0a2) has the design; the chief architect's rulings (2026-11-10), in commit order:
+  1. the contracts engineer's `MessageSummary` in schema/core/v1, alone: `sender_name`, `from_me`, `text`, a closed
+     media kind, and `deleted` (text empty), used by `InboxPreview.Message` and `TimelineRow.Quote.Message`; status
+     stays beside it in the inbox; one core/store function derives the kind from `media_json`;
+  2. `chatkey.AccountKey(network, loginID)` beside `Of`, with its own digest domain, computed and never stored;
+  3. an observed read takes `now` and returns its next clock instant, and `store.Observe` wakes on a commit, the
+     context's end or that instant; `ObserveTimeline` converts in the same commit;
+  4. the read, with `initials(title)` set beside `Title`, and the network name from a lookup `core.ObserveInbox` builds
+     from its connectors (`GetName().DisplayName`), with no column.
+  The product steward's parity answers:
+  - CH-1's network badge shows even with one network linked.
+  - A timed mute's glyph goes when the mute ends, with no new message.
+  - The media kinds, provisional until the owner's phone check: photo, video, voice note (with its length), audio,
+    document (its file name), sticker, GIF, contact (its name), location, live location, view-once and poll (its
+    question). A caption replaces the word, and each app draws its own glyph and word. mautrix delivers a contact as
+    a `text/vcard` file and a poll as text or a poll-start event, so the kind reads those.
+  - "This message was deleted", or "You deleted this message" for your own.
+  Initials or WhatsApp's silhouette is the owner's call; until they answer, the read keeps initials (V2-23's look).
+- **Done when.** A row test per case sets title, initials, preview kind and muted, a timed mute ends with no new
+  commit, and the iOS chat list's preview reads the row.
+
+### V2-71 · Serve a chat's bar from the core
+**Role** core-engineer · **With** contracts-engineer · **RFC** [§5.5](architecture/rfc-v3.md#55-the-api-the-apps-use)
+- **Goal.** `ObserveChat` serves the conversation bar, its avatar's initials included.
+- **Notes.** The chief architect's ruling on proposal 0015: `ChatRow` gains `initials` in this read's schema commit,
+  filled by `initials`, never before a read fills it. It follows V2-70's shape and clock instant.
+- **Done when.** A row test sets the bar's title, initials and status, and the app's bar reads them.
+
+### V2-72 · Serve contacts from the core
+**Role** core-engineer · **With** contracts-engineer · **RFC** [§5.5](architecture/rfc-v3.md#55-the-api-the-apps-use)
+- **Goal.** `ObserveContacts` serves the contact picker, its avatars' initials included.
+- **Notes.** As V2-71: `ContactRow` gains `initials` in this read's schema commit, filled by `initials`.
+- **Done when.** A row test sets each contact's name and initials, and the picker reads them.
+
 ### V2-56 · Bump mautrix-whatsapp to v0.2610.0 with replays
 **Role** mautrix-engineer · **With** security-engineer (blocking: the lockfiles and the scrubber), product-steward · **RFC** [§5.3](architecture/rfc-v3.md#53-networks-mautrix-bridgev2-is-the-one-layer) [§9.2](architecture/rfc-v3.md#92-record-and-replay-replaces-the-hand-written-fake)
 - **Goal.** The core runs upstream's current WhatsApp connector, proven on the seed replays.
@@ -407,6 +471,13 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - push registration through `PushableNetworkAPI`: WhatsApp's web push pointed at the relay, and
     `DeviceService.SetPushRegistration`;
   - the carried patch from V2-28.
+
+  From the chief architect's ruling on proposal 0015 (2026-11-10): set `private_chat_portal_meta: true`, so a DM
+  takes its ghost's name and avatar and follows a rename (`Ghost.updateDMPortals`), with a test that a renamed ghost
+  renames its DM's row. The displayname template is ours, since upstream's default puts the push name before the
+  number and never uses the saved name. CH-2 rules: the saved name first; otherwise the number with "~" and the
+  person's own name; "~" and the name alone when the number is hidden; a business's name when nothing is saved. The
+  title changes live when the contact is saved (the product steward).
 
   The probe is a function of the login, the only thing the network package adds to the lifecycle (RFC §5.6).
   whatsmeow has no public keepalive call, so it may need an upstream change. With V2-27's player, V2-06's half-open
@@ -961,13 +1032,6 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   recipe, or split the harness into a recipe of its own if it passes 60 lines.
 - **Done when.** `mise run check:recipes` passes, and each template names V2-22's files as its reference.
 
-### V2-52 · Give each row that shows a person its initials
-**Role** core-engineer · **With** chat-ux-engineer · **RFC** [§6.4](architecture/rfc-v3.md#64-the-chat-timeline)
-- **Goal.** Avatar and SpaceTile draw the initials the core sends, so the two apps can't derive them differently.
-- **Notes.** From V2-23's conformance review: V2-23 adds an `initials` field to the rows that carry a person, and its
-  previews pass values. The core fills it from the person's display name, once, beside the code that sets the name.
-  Cover names with one word, with emoji, in scripts without case, and empty.
-- **Done when.** Each row's `initials` is set in the core's tests for those cases, and neither app computes initials.
 
 ### V2-54 · Refuse a connection on the content path by its type
 **Role** tooling-engineer · **With** security-engineer (blocking) · **RFC** [§7.4](architecture/rfc-v3.md#74-content-handling-and-isolation)
@@ -1270,10 +1334,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - a shared group two logins of one network are in is one chat today, owned by the first login, so erasing either
     takes or leaves the other's history. The chief architect's ruling on per-login chats feeds this design (V2-02's
     security review);
-  - on the phone, `secure_delete` zeroes freed pages, but core.sqlite keeps them until the next checkpoint, and the
-    WAL keeps the first write's frames, through restarts, since a killed app never closes the store. After a deletion
-    the user asks for (a chat, an account), run `PRAGMA wal_checkpoint(TRUNCATE)`, and set `journal_size_limit` on the
-    writer through its connect hook. product.md's T12 records the residue (V2-02's second security review).
+  - on the phone, an account's erase runs V2-69's checkpoint, so no deleted text stays in core.sqlite or its WAL
+    (product.md's T12).
 - **Done when.** An L5 test kills the host at each step of a deletion and restores from the bucket; once the deletion
   has answered, the account stays gone.
 
