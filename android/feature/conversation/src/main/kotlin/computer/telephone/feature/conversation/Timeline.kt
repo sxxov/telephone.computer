@@ -1,6 +1,7 @@
 package computer.telephone.feature.conversation
 
 import android.text.format.DateFormat
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.imeNestedScroll
@@ -48,7 +49,9 @@ fun CoreAPI.timelineRows(request: ObserveTimelineRequest): Flow<List<TimelineRow
 
 // Timeline draws a chat's rows, newest at the bottom (RFC 6.4), each as designsystem's Bubble in its place in its
 // sender's run. The list is laid out from the bottom up, so the newest row is its first item, and the list keeps the
-// row at the bottom of the view where it is while rows arrive, leave or change above or below it. A row that moves in
+// row at the bottom of the view where it is while rows arrive, leave or change above or below it. A chat too short to
+// fill the view starts at the top, under the bar, as WhatsApp's does, so a send takes the room below its newest row
+// and nothing visible moves; once the rows fill the view the list stands at the newest. A row that moves in
 // view moves through the list's own item animation. One effect alone writes the scroll position, for the list's whole
 // life: when a new newest row arrives while the person is at the newest, or is their own send, the list glides to it,
 // so the new row slides up from the composer and nothing moves in a single frame. A row that arrives during the glide
@@ -80,6 +83,7 @@ internal fun Timeline(
         modifier = modifier.imeNestedScroll(),
         state = state,
         reverseLayout = true,
+        verticalArrangement = Arrangement.Top,
         contentPadding = PaddingValues(horizontal = Tokens.Layout.screenMarginList, vertical = Tokens.Space.x2),
     ) {
         itemsIndexed(

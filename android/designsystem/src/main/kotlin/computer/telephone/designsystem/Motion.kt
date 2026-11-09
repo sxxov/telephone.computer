@@ -93,8 +93,10 @@ private fun <T> AnimatedContentTransitionScope<T>.transition(motion: SwitchMotio
 // at it exactly, and until then at an estimate from the items in view; whenever a frame's layout moves that aim (the
 // list lays the item out, or a new first item arrives during the glide) it re-aims from where it is, at the speed it
 // has, so the motion neither jumps nor stalls, as a glide on iOS adds to one under way. The person's own scroll catches
-// the glide where it is, and the glide returns. The list's own animateScrollToItem rises on a far stiffer spring.
+// the glide where it is, and the glide returns. A list that cannot scroll toward its start, being there or too short to
+// fill its view, has nowhere to glide. The list's own animateScrollToItem rises on a far stiffer spring.
 suspend fun LazyListState.glideToStart() {
+    if (!canScrollBackward) return
     try {
         scroll {
             val motion = AnimationState(0f)

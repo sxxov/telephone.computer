@@ -80,6 +80,28 @@ class TimelineTest {
         assertTrue("the send ends in view", top("send") != null)
     }
 
+    // A chat too short to fill the view starts at the top, under the bar, as WhatsApp's does (C150).
+    @Test
+    fun aShortChatStartsAtTheTop() {
+        rows = List(SHORT) { row("m$it") }
+        show()
+        val list = compose.onNodeWithTag(LIST).fetchSemanticsNode().boundsInRoot
+        val above = top("m0")!! - list.top
+        val below = list.bottom - (top("m${SHORT - 1}")!! + height("m${SHORT - 1}"))
+        assertTrue("the rows begin $above px from the top and end $below px from the bottom", above < below)
+    }
+
+    // A send in a short chat takes the room below the newest row, so nothing in view moves (CH-12).
+    @Test
+    fun aSendInAShortChatMovesNothingInView() {
+        rows = List(SHORT) { row("m$it") }
+        show()
+        val inView = List(SHORT) { "m$it" }
+        val frames = watch(inView) { rows = rows + row("send", mine = true, status = MessageStatus.PENDING) }
+        frames.assertStill()
+        assertTrue("the send ends below the newest row", top("send")!! > top("m${SHORT - 1}")!!)
+    }
+
     @Test
     fun olderRowsLoadedAboveLeaveTheViewStill() {
         show()
@@ -207,6 +229,9 @@ class TimelineTest {
         // The frames a rise runs before a second row arrives, and the frames after it that keep the rise's speed.
         const val RISE = 5
         const val SPAN = 2
+
+        // A chat whose rows fill a third of the view at most.
+        const val SHORT = 3
 
         fun row(
             key: String,
