@@ -11,6 +11,14 @@
 // Nor does product code, a main package's included, make an http.Client without a Transport: one sends through
 // net/http's default transport, which takes its proxy from the environment, so a request body could go wherever
 // HTTP_PROXY names. Every client carries shared/direct's.
+//
+// A message's markup enters once too: markup.Of is the sanitizer, the one place a network's formatted_body is read,
+// and a row's markup column takes only the markup.HTML it returns. HTML.Scan is exported for database/sql alone, which
+// reads a row's markup back for sqlc's code; anywhere else it makes markup Of never saw (checkMarkup). Outside
+// generated code, tests included, no code selects it, called or as a value; no value whose methods include it, a
+// *markup.HTML, goes to an interface or a type parameter, as row.Scan(&h) gives database/sql one that calls it as a
+// sql.Scanner; and no such type is a type argument. Reflection that reaches a struct's markup field and takes its
+// address is a matter for review.
 package validateonce
 
 import (
@@ -26,18 +34,19 @@ import (
 
 	"telephone.computer/tools/internal/names"
 	"telephone.computer/tools/internal/scope"
+	"telephone.computer/tools/internal/slots"
 )
 
 // Analyzer reports, in product code, protovalidate outside the boundaries; JSON decoding into a type of ours outside
 // the boundaries and the test harness, which decodes its own fixture files where they enter; reading the environment
 // outside server/config and main packages, TMPDIR through a temporary file or folder made without a folder outside the
-// harness too, whose files outlive a test; and anywhere, an http.Client made without a Transport and a constant path
-// that leads into /proc.
+// harness too, whose files outlive a test; and anywhere, an http.Client made without a Transport, a constant path
+// that leads into /proc, and outside generated code, markup made through HTML.Scan rather than markup.Of.
 var Analyzer = &analysis.Analyzer{
 	Name: "validateonce",
 	Doc: "reports protovalidate outside the boundaries, JSON decoding into product types outside them and the " +
 		"harness, reading the environment outside server/config and main packages, an http.Client without a " +
-		"Transport, and constant paths into /proc",
+		"Transport, constant paths into /proc, and markup.HTML's Scan reached outside generated code",
 	Run: run,
 }
 
@@ -107,8 +116,53 @@ func run(pass *analysis.Pass) (any, error) {
 			return true
 		})
 		checkProc(pass, file)
+		checkMarkup(pass, file)
 	}
 	return nil, nil
+}
+
+// markupScan is the full name (tools/internal/names) of core/bridge/markup's HTML.Scan, which database/sql calls to
+// read a row's markup back.
+const markupScan = "(*" + scope.Root + "/core/bridge/markup.HTML).Scan"
+
+const markupOf = "markup enters through markup.Of, the sanitizer, and only sqlc's code under gen/ reads a row's back"
+
+// checkMarkup reports, in file unless it is generated, each selection of HTML.Scan, called or as a value; each
+// conversion to an interface or a type parameter of a value whose methods include it (slots.Converted), such as &h
+// given to database/sql's Rows.Scan; and each type argument whose methods include it, which no value shows.
+func checkMarkup(pass *analysis.Pass, file *ast.File) {
+	if scope.GeneratedFile(pass, file) {
+		return
+	}
+	ast.PreorderStack(file, nil, func(node ast.Node, stack []ast.Node) bool {
+		if id, ok := node.(*ast.Ident); ok {
+			if fn, ok := pass.TypesInfo.Uses[id].(*types.Func); ok && names.Full(fn.Origin()) == markupScan {
+				pass.Reportf(id.Pos(), "HTML.Scan makes markup that markup.Of never saw: %s", markupOf)
+			}
+			for arg := range pass.TypesInfo.Instances[id].TypeArgs.Types() {
+				if scans(arg) {
+					pass.Reportf(id.Pos(), "instantiates %s with %s, whose methods include HTML.Scan, which its code "+
+						"could call: %s", id.Name, types.TypeString(arg, types.RelativeTo(pass.Pkg)), markupOf)
+				}
+			}
+		}
+		for _, place := range slots.Converted(pass.TypesInfo, node, stack) {
+			if scans(place.From) {
+				pass.Reportf(node.Pos(), "converts %s, whose methods include HTML.Scan, to %s, through which database/sql "+
+					"or a type assertion calls it: %s", types.TypeString(place.From, types.RelativeTo(pass.Pkg)),
+					types.TypeString(place.To, types.RelativeTo(pass.Pkg)), markupOf)
+			}
+		}
+		return true
+	})
+}
+
+// scans reports whether the methods of a value of type t include HTML.Scan: a *markup.HTML's do, a markup.HTML's,
+// which a copy cannot be scanned into, do not.
+func scans(t types.Type) bool {
+	obj, _, _ := types.LookupFieldOrMethod(t, false, nil, "Scan")
+	fn, ok := obj.(*types.Func)
+	return ok && names.Full(fn.Origin()) == markupScan
 }
 
 // client is net/http's client type, and transport the field it sends through.

@@ -64,7 +64,8 @@ func (h HTML) Value() (driver.Value, error) { return h.html, nil }
 // errNotText is a markup column that holds no text.
 var errNotText = errors.New("markup: the column holds no text")
 
-// Scan reads a row's markup, for database/sql alone: Of wrote it.
+// Scan reads a row's markup, for database/sql alone: Of wrote it. Outside generated code, where sqlc's code reads
+// rows, tools/analyzers/validateonce refuses a call of it, and a *HTML given to database/sql or any interface.
 func (h *HTML) Scan(src any) error {
 	switch text := src.(type) {
 	case string:

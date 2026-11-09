@@ -12,6 +12,8 @@ func TestValidateOnce(t *testing.T) {
 	t.Parallel()
 	analysistest.Run(t, analysistest.TestData(), validateonce.Analyzer,
 		"telephone.computer/core/start",
+		"telephone.computer/core/notes",
+		"telephone.computer/core/notes/gen",
 		"telephone.computer/server/api",
 		"telephone.computer/server/cmd/serve",
 		"telephone.computer/server/config",
