@@ -48,6 +48,30 @@ func List(ctx context.Context, dir string, env []string, tests bool, patterns ..
 	return list[Package](ctx, dir, env, ListArgs(PackageFields, tests, false, patterns...)...)
 }
 
+// MatchedPackage is a package that a pattern matches, as `go list -json` reports it: its import path, its folder, and
+// the names of its test files in that folder, those of its own package and those of its external test package.
+type MatchedPackage struct {
+	ImportPath, Dir           string
+	TestGoFiles, XTestGoFiles []string
+}
+
+// Matched runs `go list` in dir with env added to the environment, and returns the packages patterns match, each
+// with the test files go test would compile in that build: go list's folder rules, file names, build constraints and
+// module boundaries, applied once. A package that does not load is listed with what go list could read of it.
+func Matched(ctx context.Context, dir string, env []string, patterns ...string) ([]MatchedPackage, error) {
+	packages, err := list[listed](ctx, dir, env, ListArgs(listedFields, false, true, patterns...)...)
+	if err != nil {
+		return nil, err
+	}
+	var tested []MatchedPackage
+	for _, pkg := range packages {
+		if !pkg.DepOnly {
+			tested = append(tested, pkg.MatchedPackage)
+		}
+	}
+	return tested, nil
+}
+
 // Unread is a Go file of ours that no lint or analyzer reads.
 type Unread struct {
 	// File is slash-separated and relative to the root; Line is its package clause's.
@@ -117,16 +141,16 @@ func Unanalysed(ctx context.Context, root string, configurations []Configuration
 	return unread, nil
 }
 
-// listed is what Unanalysed reads of a package `go list -deps -test` reports. DepOnly is set on a package the build
-// links that no pattern matches; Module.Replace on one of a module a go.mod or go.work replaces, with no Version when
-// it replaces it with a folder.
+// listed is what Unanalysed and Matched read of a package `go list -deps` reports: a matched package's view, then
+// the rest. DepOnly is set on a package the build links that no pattern matches; Module.Replace on one of a module a
+// go.mod or go.work replaces, with no Version when it replaces it with a folder.
 type listed struct {
-	Dir     string
+	MatchedPackage
 	DepOnly bool
 	Module  *struct {
 		Replace *struct{ Version string }
 	}
-	GoFiles, CgoFiles, TestGoFiles, XTestGoFiles []string
+	GoFiles, CgoFiles []string
 }
 
 // ours reports whether the package is code we hold as our own, which a check must read. Its folder is inside the
@@ -141,7 +165,7 @@ func (p listed) ours(root string) bool {
 }
 
 // listedFields are listed's fields, as ListArgs takes them.
-const listedFields = "Dir,DepOnly,Module,GoFiles,CgoFiles,TestGoFiles,XTestGoFiles"
+const listedFields = "ImportPath,Dir,DepOnly,Module,GoFiles,CgoFiles,TestGoFiles,XTestGoFiles"
 
 // packageLine is the line of the package clause of the Go file at path, or 1 when none can be read.
 func packageLine(path string) int {

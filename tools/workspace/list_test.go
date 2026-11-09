@@ -1,6 +1,7 @@
 package workspace_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -141,6 +142,50 @@ func TestListFailsOnAnUnloadablePackage(t *testing.T) {
 	if packages, err := workspace.List(t.Context(), dir, driver.FixtureEnv(), false, "."); err == nil ||
 		!strings.Contains(err.Error(), "example.test/broken/missing") {
 		t.Fatalf("List = %v, %v; want an error naming the missing package", packages, err)
+	}
+}
+
+// Matched returns the packages the patterns match, and not those they link, each with its test files in this build: a
+// test file for another GOOS, one whose constraint fails, a folder go list skips and a nested module are left out, and
+// a package that does not load is still listed.
+func TestMatched(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	fixture.Write(t, dir, map[string]string{
+		"go.mod":                    "module example.test/m\n\ngo 1.27.0\n",
+		"a/a.go":                    "package a\n",
+		"a/a_test.go":               "package a\n",
+		"a/x_test.go":               "package a_test\n",
+		"a/never_test.go":           "//go:build never\n\npackage a\n",
+		"b/b.go":                    "package b\n\nimport _ \"example.test/m/a\"\n",
+		"broken/broken.go":          "package broken\n\nimport _ \"example.test/m/missing\"\n",
+		"broken/broken_test.go":     "package broken\n",
+		"testdata/t/t_test.go":      "package t\n",
+		"_hidden/h_test.go":         "package h\n",
+		"nested/go.mod":             "module example.test/nested\n\ngo 1.27.0\n",
+		"nested/n_test.go":          "package n\n",
+		"a/ignored_windows_test.go": "package a\n",
+	})
+	packages, err := workspace.Matched(t.Context(), dir, driver.FixtureEnv(), "./...")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, pkg := range packages {
+		got = append(got, fmt.Sprintf("%s in %s: %v %v", pkg.ImportPath, filepath.Base(pkg.Dir), pkg.TestGoFiles,
+			pkg.XTestGoFiles))
+	}
+	want := []string{
+		"example.test/m/a in a: [a_test.go] [x_test.go]",
+		"example.test/m/b in b: [] []",
+		"example.test/m/broken in broken: [broken_test.go] []",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("Matched(./...) =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	if packages, err := workspace.Matched(t.Context(), dir, driver.FixtureEnv(), "./b"); err != nil ||
+		len(packages) != 1 || packages[0].ImportPath != "example.test/m/b" {
+		t.Errorf("Matched(./b) = %v, %v; want b alone, not the a it links", packages, err)
 	}
 }
 
