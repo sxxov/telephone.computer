@@ -4,6 +4,7 @@ package whatsapp
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"slices"
@@ -201,11 +202,22 @@ func notified(recording []byte) (inline, uploaded *events.Message, chunk *events
 	return inline, uploaded, chunk, nil
 }
 
-// pointAt points a history notification at an upload, as the phone names the chunk it uploaded.
-func pointAt(notice *waE2E.HistorySyncNotification, upload whatsmeow.UploadResponse) {
-	notice.DirectPath, notice.MediaKey = proto.String(upload.DirectPath), upload.MediaKey
-	notice.FileSHA256, notice.FileEncSHA256 = upload.FileSHA256, upload.FileEncSHA256
-	notice.FileLength = proto.Uint64(upload.FileLength)
+// upload puts chunk on the client's media host, as the phone uploads a history chunk, and points notice at it, as the
+// phone names the chunk it uploaded. It returns the upload's direct path.
+func upload(ctx context.Context, client *whatsmeow.Client, chunk *events.HistorySync,
+	notice *waE2E.HistorySyncNotification) (string, error) {
+	blob, err := replay.EncodeHistory(chunk.Data)
+	if err != nil {
+		return "", err
+	}
+	uploaded, err := client.Upload(ctx, blob, whatsmeow.MediaHistory)
+	if err != nil {
+		return "", err
+	}
+	notice.DirectPath, notice.MediaKey = proto.String(uploaded.DirectPath), uploaded.MediaKey
+	notice.FileSHA256, notice.FileEncSHA256 = uploaded.FileSHA256, uploaded.FileEncSHA256
+	notice.FileLength = proto.Uint64(uploaded.FileLength)
+	return uploaded.DirectPath, nil
 }
 
 // recordedLines describes each line of a recording by its kind and type, a failure with what failed and its error's
@@ -247,12 +259,13 @@ func historyIDs(chunk *events.HistorySync) []string {
 // host, and recorded after the notification, decoded and scrubbed under the recording's key: none of its
 // conversations' or messages' ids survive. A chunk the host no longer holds is recorded as a failure of its kind, and a
 // chunk inline in its notification is not fetched. Nor is the chunk of a notification from anyone but the account
-// itself, which whatsmeow and the connector both ignore. The phone uploads the pairing-history case's chunk to the fake.
+// itself, which whatsmeow and the connector both ignore. Once the bridge stops, a fetch is canceled at once, so a stop
+// waits on no fetch. The phone uploads the pairing-history case's chunk to the fake.
 func TestAHistoryNotificationsChunkIsFetchedAndRecordedAfterIt(t *testing.T) {
 	t.Parallel()
 	for name, test := range map[string]struct {
-		inline, gone, fromOther bool
-		want                    []string
+		inline, gone, fromOther, stopped bool
+		want                             []string
 	}{
 		"on the media host": {
 			want: []string{"event *events.Message", "history_chunk *events.HistorySync with every conversation"}},
@@ -260,6 +273,8 @@ func TestAHistoryNotificationsChunkIsFetchedAndRecordedAfterIt(t *testing.T) {
 			want: []string{"event *events.Message", "history_chunk *replay.Failure history_chunk media_gone"}},
 		"inline":            {inline: true, want: []string{"event *events.Message"}},
 		"from someone else": {fromOther: true, want: []string{"event *events.Message"}},
+		"once the bridge stops": {stopped: true,
+			want: []string{"event *events.Message", "history_chunk *replay.Failure history_chunk canceled"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -277,6 +292,9 @@ func TestAHistoryNotificationsChunkIsFetchedAndRecordedAfterIt(t *testing.T) {
 					t.Fatal(err)
 				}
 				hook := wa.NewMC(nil, &wa.WhatsAppClient{Main: connector, Client: client})
+				bridge, stop := context.WithCancel(context.Background()) // the bridge's background, as the connector sets it
+				defer stop()
+				client.BackgroundEventCtx = bridge
 				if err := client.Connect(); err != nil {
 					t.Fatal(err)
 				}
@@ -286,20 +304,19 @@ func TestAHistoryNotificationsChunkIsFetchedAndRecordedAfterIt(t *testing.T) {
 				}
 				message := inline
 				if !test.inline {
-					blob, err := replay.EncodeHistory(chunk.Data)
-					if err != nil {
-						t.Fatal(err)
-					}
-					upload, err := client.Upload(t.Context(), blob, whatsmeow.MediaHistory)
+					notice := uploaded.Message.GetProtocolMessage().GetHistorySyncNotification()
+					directPath, err := upload(t.Context(), client, chunk, notice)
 					if err != nil {
 						t.Fatal(err)
 					}
 					if test.gone {
-						server.Expire(upload.DirectPath)
+						server.Expire(directPath)
 					}
-					pointAt(uploaded.Message.GetProtocolMessage().GetHistorySyncNotification(), upload)
 					uploaded.Info.IsFromMe = !test.fromOther
 					message = uploaded
+				}
+				if test.stopped {
+					stop()
 				}
 				hook.OnWhatsAppEvent(message)
 				report := tap.Close()

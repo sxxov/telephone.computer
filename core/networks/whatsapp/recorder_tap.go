@@ -184,9 +184,11 @@ func (c capture) OnWhatsAppEvent(event any) {
 // recordHistoryChunk fetches the chunk a history notification names with whatsmeow's Download and records it decoded as
 // whatsmeow's DownloadHistorySync decodes it, without what that stores (push names, LID mappings); or it records why it
 // could not, by the error's kind. It runs in the dispatch, before the connector saves the notification for its own
-// download, so the chunk is still on WhatsApp's media host: a recorder build downloads each chunk twice.
+// download, so the chunk is still on WhatsApp's media host: a recorder build downloads each chunk twice. The fetch runs
+// under the client's BackgroundEventCtx, which the connector sets to the bridge's background context, so a stopping
+// bridge cancels it at once rather than waiting on the dispatch.
 func (c capture) recordHistoryChunk(notice *waE2E.HistorySyncNotification) {
-	ctx, cancel := context.WithTimeout(context.Background(), historyFetchLimit)
+	ctx, cancel := context.WithTimeout(c.client.BackgroundEventCtx, historyFetchLimit)
 	defer cancel()
 	blob, err := c.client.Download(ctx, notice)
 	if err == nil {
