@@ -21,6 +21,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -35,7 +36,6 @@ import (
 
 	"github.com/coder/websocket"
 	_ "github.com/mattn/go-sqlite3" // the "sqlite3" driver a linked device's store opens
-	"go.mau.fi/libsignal/logger"
 	"go.mau.fi/util/ptr"
 	"go.mau.fi/whatsmeow"
 	waBinary "go.mau.fi/whatsmeow/binary"
@@ -47,6 +47,8 @@ import (
 	"go.mau.fi/whatsmeow/util/keys"
 	waLog "go.mau.fi/whatsmeow/util/log"
 	"google.golang.org/protobuf/proto"
+
+	"telephone.computer/core/networks/whatsapp/libsignallog"
 )
 
 // MediaHost is the media host the fake names in its answers: a name no resolver knows, which only the fake's HTTP
@@ -65,18 +67,10 @@ const (
 var root = keys.NewKeyPair()
 
 // setUp sets, once for the rest of the process, what whatsmeow and libsignal read from package variables: whatsmeow
-// trusts the test root, and libsignal logs to quiet. libsignal asks its user to set its logger before first use
-// (logger.Setup); unset, it sets its default on first use, unguarded, which races between parallel tests.
+// trusts the test root, and libsignal logs through the core's route to a logger that drops every line. libsignal asks
+// its user to set its logger before first use; unset, it sets its default on first use, unguarded, which races between
+// parallel tests.
 var setUp sync.Once
-
-// quiet is libsignal's logger in a process that runs the fake: it drops every line.
-type quiet struct{}
-
-func (quiet) Debug(string, string)   {}
-func (quiet) Info(string, string)    {}
-func (quiet) Warning(string, string) {}
-func (quiet) Error(string, string)   {}
-func (quiet) Configure(string)       {}
 
 // Server is one fake of WhatsApp's servers: its chat socket and its media host.
 type Server struct {
@@ -110,8 +104,7 @@ func New(t testing.TB) *Server {
 	}
 	setUp.Do(func() {
 		whatsmeow.WACertPubKey = *root.Pub
-		var logs logger.Loggable = quiet{}
-		logger.Setup(&logs)
+		libsignallog.Setup(slog.New(slog.DiscardHandler))
 	})
 	ctx, cancel := context.WithCancel(context.Background())
 	s := &Server{t: t, ctx: ctx, intermediate: keys.NewKeyPair(), static: keys.NewKeyPair(), chatPath: chat.Path,
