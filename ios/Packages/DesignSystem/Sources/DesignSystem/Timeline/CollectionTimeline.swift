@@ -42,8 +42,9 @@ public struct CollectionTimeline<Row: ObservedRow, Cell: View>: UIViewRepresenta
         var cell: ((Row) -> Cell)?
         private var view: AnchoredCollectionView?
         private var source: UICollectionViewDiffableDataSource<Int, String>?
+        /// The feed the list shows. Its rows are the snapshot's items, in order: each update reaches the feed's rows
+        /// before the snapshot, so a cell reads its row at its index path.
         private weak var feed: TimelineFeed<Row>?
-        private var rows: [String: Row] = [:]
         /// The row at the top, before which a change inserts the rows it puts at the top.
         private var first: String?
         /// The list's glides to the bottom, which UIKit does not count as scrolling.
@@ -57,8 +58,8 @@ public struct CollectionTimeline<Row: ObservedRow, Cell: View>: UIViewRepresenta
             view.delegate = self
             view.glide = glide
             view.willDrag = { [weak self] in self?.catchGlides() }
-            let registration = RowRegistration<String> { [weak self] cell, _, id in
-                guard let self, let row = rows[id], let draw = self.cell else { return }
+            let registration = RowRegistration<String> { [weak self] cell, path, _ in
+                guard let self, let row = feed?.rows[path.item], let draw = self.cell else { return }
                 cell.contentConfiguration = UIHostingConfiguration { draw(row) }.margins(.all, 0)
             }
             source = UICollectionViewDiffableDataSource(collectionView: view) { view, path, id in
@@ -98,7 +99,6 @@ public struct CollectionTimeline<Row: ObservedRow, Cell: View>: UIViewRepresenta
             guard let source else { return }
             switch update {
             case .snapshot(let all):
-                rows = Dictionary(all.map { ($0.key, $0) }, uniquingKeysWith: { _, last in last })
                 first = all.first?.key
                 var snapshot = RowSnapshot()
                 snapshot.appendSections([0])
@@ -116,19 +116,14 @@ public struct CollectionTimeline<Row: ObservedRow, Cell: View>: UIViewRepresenta
             }
         }
 
-        /// Applies one change to the rows and to the snapshot, as the core states it.
+        /// Applies one change to the snapshot, as the core states it.
         private func apply(_ change: RowChange, rows changed: [Row], to snapshot: inout RowSnapshot) {
             switch change {
             case .insert(let insert):
-                let row = changed[Int(insert.row)]
-                rows[row.key] = row
-                place(row.key, after: insert.afterKey, in: &snapshot)
+                place(changed[Int(insert.row)].key, after: insert.afterKey, in: &snapshot)
             case .update(let update):
-                let row = changed[Int(update.row)]
-                rows[row.key] = row
-                snapshot.reconfigureItems([row.key])
+                snapshot.reconfigureItems([changed[Int(update.row)].key])
             case .remove(let remove):
-                rows[remove.key] = nil
                 if first == remove.key { first = nil }
                 snapshot.deleteItems([remove.key])
                 if first == nil { first = snapshot.itemIdentifiers.first }
