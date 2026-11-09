@@ -31,8 +31,9 @@ description: Write a test of product code: a Go unit or server test that fakes t
 5. Swift: Swift Testing's `@Test` and `#expect`. Code that waits takes a `Clock`; its test passes a test clock.
 6. A helper that fakes time, HTTP, a database or the LLM, or that a second package's tests need, goes in a harness
    package (`tools/internal/scope/scope.go#Harness`); a store's in `<store>/<store>test`. Only tests import one; its
-   own test uses `logtest.T`. Setup that one package's tests share stays beside them, takes no `testing.TB` and
-   returns an error, so `mise run audit` counts no helper.
+   own test uses `logtest.T`. Setup that one package's tests share stays beside them; it may take the test's
+   `*testing.T` and fail it, but never calls `t.Helper()`, which marks a harness helper, so `mise run audit` counts
+   none.
 
 ## Reference
 - `shared/testsamples/sample_test.go#TestSampleL1AStaleStateIsAskedForAgain`: L1, the clock and the strict stub.
