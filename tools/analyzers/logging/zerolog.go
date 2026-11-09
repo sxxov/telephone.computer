@@ -9,6 +9,7 @@ import (
 
 	"telephone.computer/tools/internal/names"
 	"telephone.computer/tools/internal/scope"
+	"telephone.computer/tools/internal/slots"
 )
 
 // bridgev2's logger is built in core/bridge/log.go alone (bridge.Zerolog), which logs each event's level through the
@@ -66,7 +67,7 @@ func checkZerolog(pass *analysis.Pass) {
 					}
 				}
 			}
-			for _, place := range converted(pass.TypesInfo, node, stack) {
+			for _, place := range slots.Converted(pass.TypesInfo, node, stack) {
 				if fn := zerologMethod(place.From); fn != nil {
 					pass.Reportf(node.Pos(), "converts %s, whose methods include %s, to %s, through which code could "+
 						"call it by another name: %s", short(place.From), fn.FullName(), short(place.To), oneLogger)

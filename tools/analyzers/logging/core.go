@@ -8,13 +8,14 @@ import (
 	"golang.org/x/tools/go/analysis"
 
 	"telephone.computer/tools/internal/scope"
+	"telephone.computer/tools/internal/slots"
 )
 
 // What code the core runs logs of an error: its class alone (logging.Attr.ErrClass), never its text (Attr.Err),
 // which can name a person, as whatsmeow's JIDs do. In core/ and shared/, but shared/logging, which defines Err, tests
 // included and generated code aside, this is the whole refusal of Err, by its type rather than its name: any selection
 // of Attrs's Err method, however the package or the type is named, through a type that embeds Attrs too; any
-// conversion of a value whose methods include it to an interface or a type parameter (converted), whose method set a
+// conversion of a value whose methods include it to an interface or a type parameter (slots.Converted), whose method set a
 // type assertion could give Err back from; and any type argument whose methods include it, which a generic body could
 // reach Err through as well.
 
@@ -52,7 +53,7 @@ func checkErrText(pass *analysis.Pass) error {
 					}
 				}
 			}
-			for _, place := range converted(pass.TypesInfo, node, stack) {
+			for _, place := range slots.Converted(pass.TypesInfo, node, stack) {
 				if method(place.From, "Err") == errText {
 					pass.Reportf(node.Pos(), "converts %s, whose methods include logging.Attrs.Err, to %s, through which "+
 						"code the core runs could log an error's text: log its class, with logging.Attr.ErrClass",
