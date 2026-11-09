@@ -9,12 +9,14 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
 
 	coredb "telephone.computer/core/store/gen"
+	"telephone.computer/shared/digest"
 	"telephone.computer/shared/logtest"
 	"telephone.computer/shared/searchtext"
 )
@@ -211,6 +213,112 @@ func TestAMessagesOldTextLeavesTheFileAndItsWAL(t *testing.T) {
 				}
 			})
 		})
+	}
+}
+
+// indexCorpus is the text whose IndexText output the latest search migration names: each kind of run IndexText
+// writes, Chinese of one, two and more characters, alone, between other text and beside it; text it leaves as it is,
+// with diacritics, other scripts, emoji, punctuation and runs of white space; and none.
+var indexCorpus = []string{
+	"", "Meeting at 3pm", "Jumpa di kafé esok", "é combining", "  two  spaces\tand a tab\nand a line ",
+	"明", "明天", "明天见", "你好世界", "明天meeting见", "kafé明天, 3pm。", "很好！👍", "𠀀𠀁 beyond the BMP",
+	"こんにちは", "안녕하세요", "Привет", "https://example.com/明天?q=1",
+}
+
+// indexDigests are the lines a search migration names the index's words by, each with its digest's domain: what
+// IndexText writes, and the tokens FTS5 makes of that.
+var indexDigests = []struct {
+	domain digest.Domain
+	line   *regexp.Regexp
+}{
+	{digest.IndexText, regexp.MustCompile(`(?m)^-- IndexText digest: ([0-9a-f]+)$`)},
+	{digest.IndexTokens, regexp.MustCompile(`(?m)^-- FTS5 tokens digest: ([0-9a-f]+)$`)},
+}
+
+// tokens are the tokens FTS5 makes of each of written with searchtext.Tokenizer, in order: what fts5vocab lists of a
+// scratch table that indexes them, in a scratch database in dir opened through core.sqlite's own driver, and so
+// through the SQLite the store links.
+func tokens(ctx context.Context, dir string, written []string) (_ []any, err error) {
+	db := open(filepath.Join(dir, "scratch.sqlite"), "")
+	defer func() { err = errors.Join(err, db.Close()) }()
+	if _, err := db.ExecContext(ctx, fmt.Sprintf("CREATE VIRTUAL TABLE corpus USING fts5 (text, tokenize = '%s')",
+		searchtext.Tokenizer)); err != nil {
+		return nil, err
+	}
+	for i, text := range written {
+		if _, err := db.ExecContext(ctx, "INSERT INTO corpus (rowid, text) VALUES (?, ?)", i+1, text); err != nil {
+			return nil, err
+		}
+	}
+	if _, err := db.ExecContext(ctx, "CREATE VIRTUAL TABLE terms USING fts5vocab (corpus, instance)"); err != nil {
+		return nil, err
+	}
+	rows, err := db.QueryContext(ctx, "SELECT doc, term FROM terms ORDER BY doc, offset")
+	if err != nil {
+		return nil, err
+	}
+	each := make([][]string, len(written))
+	for rows.Next() {
+		var doc int
+		var term string
+		if err := rows.Scan(&doc, &term); err != nil {
+			return nil, errors.Join(err, rows.Close())
+		}
+		each[doc-1] = append(each[doc-1], term)
+	}
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return nil, err
+	}
+	made := make([]any, len(each))
+	for i, terms := range each {
+		made[i] = append([]string{}, terms...) // a text with no tokens is an empty list
+	}
+	return made, nil
+}
+
+// message_fts's triggers give FTS5's 'delete' command the words a row was indexed with, which they make again from its
+// text: if those words changed, a delete would leave the indexed ones behind or corrupt the index. IndexText makes
+// them, and then FTS5's tokenizer, which comes with SQLite, so a go-sqlite3 bump could change them as well. So the
+// latest migration that makes message_fts names, by their digests, what IndexText writes for indexCorpus and the tokens
+// FTS5 makes of that, and a change to either fails here until a new migration makes the index anew and names the new
+// ones.
+func TestTheLatestSearchMigrationNamesTheWordsTheIndexMakesOfText(t *testing.T) {
+	t.Parallel()
+	written := make([]string, len(indexCorpus))
+	for i, text := range indexCorpus {
+		written[i] = searchtext.IndexText(text)
+	}
+	made, err := tokens(t.Context(), t.TempDir(), written)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[digest.Domain]string{
+		digest.IndexText:   digest.Sum(digest.IndexText, written),
+		digest.IndexTokens: digest.Sum(digest.IndexTokens, made),
+	}
+	names, err := fs.Glob(Migrations, "*.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var latest, body string
+	for _, name := range names {
+		b, err := fs.ReadFile(Migrations, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(b), "CREATE VIRTUAL TABLE message_fts ") {
+			latest, body = name, string(b)
+		}
+	}
+	for _, d := range indexDigests {
+		var named string
+		if found := d.line.FindStringSubmatch(body); found != nil {
+			named = found[1]
+		}
+		if named != want[d.domain] {
+			t.Errorf("%s, the latest migration that makes message_fts, names the %s digest %q, and it is now %s: add a "+
+				"migration that makes the index anew, as it names them", latest, d.domain, named, want[d.domain])
+		}
 	}
 }
 

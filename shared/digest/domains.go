@@ -38,4 +38,12 @@ const (
 	// StateAnswer names one answer of GetState's by its deterministic protobuf encoding, in hex (server/state): its
 	// ETag.
 	StateAnswer Domain = "state_answer.v1"
+	// IndexText is what shared/searchtext's IndexText writes for a fixed corpus (core/store's indexCorpus): the latest
+	// migration that makes core.sqlite's search index names it, so a change to what IndexText writes makes the index
+	// anew.
+	IndexText Domain = "index_text.v1"
+	// IndexTokens is the tokens SQLite's FTS5 makes, with searchtext.Tokenizer, of what IndexText writes for the same
+	// corpus: the latest migration that makes the search index names it too, so a SQLite that tokenizes otherwise, as
+	// a go-sqlite3 bump could bring, makes the index anew.
+	IndexTokens Domain = "index_tokens.v1"
 )
