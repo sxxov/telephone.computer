@@ -1,7 +1,9 @@
 // Package sensitive holds raw content on the server: message text, media, and anything that may echo them, such as
 // an upstream error body. It holds the server's secrets too: a credential a request carries, or a key from its
-// configuration. A value prints, logs and encodes as [redacted] however it is reached: through fmt, log, log/slog,
-// encoding/json or an encoding.TextMarshaler, directly or inside another value. encoding/gob refuses it.
+// configuration. The core holds one kind here: an Err, for an error bridgev2 returns, which can quote a network's
+// text and ids, on its way to the apps. A value prints, logs and encodes as [redacted] however it is reached: through
+// fmt, log, log/slog, encoding/json or an encoding.TextMarshaler, directly or inside another value. encoding/gob
+// refuses it.
 //
 // Wrapping is allowed anywhere. The only ways back are RevealText, RevealMedia and RevealSecret. They are functions,
 // not methods, so that no interface or type constraint can reach them: every unwrap names one of them. No method of
@@ -129,9 +131,10 @@ func RevealSecret(secret Secret) string {
 func (secret Secret) Len() int { return len(RevealSecret(secret)) }
 
 // Err is an error that may quote raw content: one that a dependency, the standard library or an upstream returned to
-// the content path, such as a decoder's, which can quote its input. It prints, logs and encodes as Redacted,
-// however it is reached, and has no Unwrap: errors.Is and errors.As still see the error it wraps, so a caller can
-// tell a deadline from a refusal without its text ever reaching a log. The zero Err wraps nothing.
+// the content path, such as a decoder's, which can quote its input, or that bridgev2 returned to the core. It prints,
+// logs and encodes as Redacted, however it is reached, and has no Unwrap: errors.Is and errors.As still see the error
+// it wraps, so a caller can tell a deadline from a refusal without its text ever reaching a log. The zero Err wraps
+// nothing.
 type Err struct {
 	redacted
 	// wrapped is a closure for the reasons Text's reveal is: an error of a value type, such as xml.UnmarshalError,

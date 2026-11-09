@@ -1,6 +1,7 @@
 package bridge
 
 import (
+	"errors"
 	"reflect"
 	"testing"
 
@@ -12,7 +13,9 @@ import (
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	coredb "telephone.computer/core/store/gen"
+	"telephone.computer/shared/chatkey"
 	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/sensitive"
 	"telephone.computer/shared/sqlitetest"
 )
 
@@ -155,6 +158,42 @@ func TestAReadInThisAppReadsTheChatAndReachesTheNetwork(t *testing.T) {
 				t.Errorf("statuses %v, %d unread; want %v, %d", statuses, got.chat.Unread, tc.statuses, tc.unread)
 			}
 		})
+	}
+}
+
+// A read bridgev2 fails on returns an error whose text is a constant, since bridgev2's can quote what it was handed,
+// the network's ids among it; errors.Is still sees bridgev2's error and the cause it wraps.
+func TestAReadBridgev2FailsOnReturnsNoneOfItsText(t *testing.T) {
+	t.Parallel()
+	s, upstream := coreSQLite.Open(t), sqlitetest.Empty.Open(t)
+	b, err := start(t.Context(), s, upstream, &network{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(b.bridge.Stop)
+	// A chat whose portal bridgev2 has yet to load, so it looks it up in its database, which is closed.
+	var chat int64
+	if err := s.Write(t.Context(), func(q *coredb.Queries) error {
+		account, err := q.Account(t.Context(), coredb.AccountParams{Network: testNetwork, LoginID: string(login)})
+		if err != nil {
+			return err
+		}
+		chat, err = q.UpsertChat(t.Context(), coredb.UpsertChatParams{Key: chatkey.Of(testNetwork, string(login),
+			logtest.Sentinel), AccountID: account, Capabilities: "{}"})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := upstream.Close(); err != nil {
+		t.Fatal(err)
+	}
+	closed := upstream.PingContext(t.Context())
+	err = b.matrix.Read(t.Context(), chat, logtest.Sentinel, "", at(1))
+	if want := "read: " + sensitive.Redacted; err == nil || err.Error() != want {
+		t.Fatalf("Read returned %v, want %s", err, want)
+	}
+	if !errors.Is(err, bridgev2.ErrDatabaseError) || !errors.Is(err, closed) {
+		t.Errorf("errors.Is sees neither bridgev2's error nor its cause (%v) in Read's", closed)
 	}
 }
 
