@@ -12,7 +12,7 @@ import (
 )
 
 // An Err hands its error back only into a target of a concrete type the caller names, such as the *url.Error an HTTP
-// client's failure holds, which server/logging logs as its operation and cause. An interface names no type: it would
+// client's failure holds, which shared/logging logs as its operation and cause. An interface names no type: it would
 // take whichever error in the chain first has its methods, and that error's text prints the content the Err hides. An
 // interface the Err itself fits takes the Err.
 func TestErrHandsItsErrorOnlyToAConcreteTarget(t *testing.T) {
