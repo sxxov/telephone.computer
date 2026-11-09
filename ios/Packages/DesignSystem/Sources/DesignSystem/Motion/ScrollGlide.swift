@@ -44,7 +44,7 @@ public final class ScrollGlide: NSObject {
         glides.append(Glide(began: nil, distance: distance))
         guard link == nil else { return }
         let link = CADisplayLink(target: self, selector: #selector(frame))
-        link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
+        link.preferredFrameRateRange = .motion
         link.add(to: .main, forMode: .common)
         self.link = link
     }

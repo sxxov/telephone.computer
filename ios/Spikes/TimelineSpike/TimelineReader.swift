@@ -79,7 +79,7 @@ final class Sampler: NSObject {
     func start() {
         guard link == nil else { return }
         let link = CADisplayLink(target: self, selector: #selector(tick))
-        link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
+        link.preferredFrameRateRange = .motion
         link.add(to: .main, forMode: .common)
         self.link = link
         let observer = CFRunLoopObserverCreateWithHandler(
