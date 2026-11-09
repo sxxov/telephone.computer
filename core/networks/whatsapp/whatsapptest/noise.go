@@ -124,14 +124,20 @@ func (s *Server) handshake(frames *frameConn) (cipher.AEAD, cipher.AEAD, *waWa6.
 	return send, receive, &payload, err
 }
 
+// certificateValidity is how long either side of the handshake the fake's certificates are valid, which whatsmeow's
+// handshake checks: wide enough that a client's clock a little off from the fake's still trusts them.
+const certificateValidity = time.Hour
+
 // certificate is the chain the client checks against whatsmeow.WACertPubKey: an intermediate the test root signs,
-// and a leaf, signed by the intermediate, naming the server's static key, each valid for an hour either side of now.
+// and a leaf, signed by the intermediate, naming the server's static key, each valid certificateValidity either side
+// of now.
 func (s *Server) certificate() []byte {
 	now := time.Now()
+	notBefore, notAfter := uint64(now.Add(-certificateValidity).Unix()), uint64(now.Add(certificateValidity).Unix())
 	details := func(serial, issuer uint32, key *[32]byte) []byte {
 		encoded, err := proto.Marshal(&waCert.CertChain_NoiseCertificate_Details{
 			Serial: proto.Uint32(serial), IssuerSerial: proto.Uint32(issuer), Key: key[:],
-			NotBefore: proto.Uint64(uint64(now.Add(-time.Hour).Unix())), NotAfter: proto.Uint64(uint64(now.Add(time.Hour).Unix())),
+			NotBefore: proto.Uint64(notBefore), NotAfter: proto.Uint64(notAfter),
 		})
 		if err != nil {
 			s.t.Errorf("whatsapptest: %v", err)

@@ -22,9 +22,13 @@ import (
 // user is the account every case's device is linked to.
 const user = "15550000001"
 
+// unread is how many dispatched events a case's channel holds before the case reads them: more than any case
+// dispatches, because a full channel would block whatsmeow's dispatch.
+const unread = 1024
+
 // dispatched is every event client dispatches, in order, for a case to wait on.
 func dispatched(client *whatsmeow.Client) <-chan any {
-	seen := make(chan any, 1024)
+	seen := make(chan any, unread)
 	client.AddEventHandler(func(event any) { seen <- event })
 	return seen
 }

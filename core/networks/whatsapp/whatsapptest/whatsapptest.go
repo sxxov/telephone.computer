@@ -24,6 +24,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -51,6 +52,15 @@ import (
 // client reaches.
 const MediaHost = "mmg.whatsapp.invalid"
 
+// What the fake answers a client that asks for its media hosts: how long the client may keep the hosts and their
+// auth before asking again, longer than any case runs, so each client asks once; and one upload bucket, as one host
+// keeps every upload.
+const (
+	mediaHostsTTL = time.Hour
+	mediaAuthTTL  = time.Hour
+	mediaBuckets  = 1
+)
+
 // root is the process's one test root key, which signs every fake's certificate chain.
 var root = keys.NewKeyPair()
 
@@ -74,6 +84,7 @@ type Server struct {
 	http                 *httptest.Server
 	ctx                  context.Context
 	intermediate, static *keys.KeyPair
+	chatPath             string // socket.URL's path, where the fake serves the chat socket
 
 	mu       sync.Mutex
 	sessions map[*session]struct{}
@@ -93,13 +104,17 @@ type session struct {
 // New starts a fake WhatsApp for t, on t's in-memory network, and closes it, and every socket open to it, when t ends.
 func New(t testing.TB) *Server {
 	t.Helper()
+	chat, err := url.Parse(socket.URL)
+	if err != nil {
+		t.Fatalf("whatsapptest: whatsmeow's socket.URL: %v", err)
+	}
 	setUp.Do(func() {
 		whatsmeow.WACertPubKey = *root.Pub
 		var logs logger.Loggable = quiet{}
 		logger.Setup(&logs)
 	})
 	ctx, cancel := context.WithCancel(context.Background())
-	s := &Server{t: t, ctx: ctx, intermediate: keys.NewKeyPair(), static: keys.NewKeyPair(),
+	s := &Server{t: t, ctx: ctx, intermediate: keys.NewKeyPair(), static: keys.NewKeyPair(), chatPath: chat.Path,
 		sessions: map[*session]struct{}{}, files: map[string][]byte{}, gone: map[string]bool{}}
 	s.http = httptest.NewTestServer(t, http.HandlerFunc(s.serveHTTP))
 	t.Cleanup(func() {
@@ -210,7 +225,7 @@ func (s *Server) closeSocket(conn *websocket.Conn) {
 
 func (s *Server) serveHTTP(writer http.ResponseWriter, request *http.Request) {
 	switch {
-	case request.URL.Path == "/ws/chat":
+	case request.URL.Path == s.chatPath:
 		s.serveSocket(writer, request)
 	case request.Method == http.MethodPost && strings.HasPrefix(request.URL.Path, "/mms/"):
 		s.upload(writer, request)
@@ -308,11 +323,13 @@ func (s *Server) answer(query *waBinary.Node) waBinary.Node {
 	switch query.Attrs["xmlns"] {
 	case "w:m":
 		result.Content = []waBinary.Node{{Tag: "media_conn",
-			Attrs:   waBinary.Attrs{"auth": "whatsapptest", "ttl": "3600", "auth_ttl": "3600", "max_buckets": "1"},
+			Attrs: waBinary.Attrs{"auth": "whatsapptest", "ttl": strconv.Itoa(int(mediaHostsTTL.Seconds())),
+				"auth_ttl": strconv.Itoa(int(mediaAuthTTL.Seconds())), "max_buckets": strconv.Itoa(mediaBuckets)},
 			Content: []waBinary.Node{{Tag: "host", Attrs: waBinary.Attrs{"hostname": MediaHost}}}}}
 	case "encrypt":
-		if query.Attrs["type"] == "get" {
-			result.Content = []waBinary.Node{{Tag: "count", Attrs: waBinary.Attrs{"value": "50"}}}
+		if query.Attrs["type"] == "get" { // a full batch on the server, so the client uploads none
+			count := waBinary.Attrs{"value": strconv.Itoa(whatsmeow.WantedPreKeyCount)}
+			result.Content = []waBinary.Node{{Tag: "count", Attrs: count}}
 		}
 	case "usync":
 		users := []waBinary.Node{}
