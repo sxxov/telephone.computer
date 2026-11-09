@@ -36,6 +36,7 @@ import (
 	"github.com/coder/websocket"
 	_ "github.com/mattn/go-sqlite3" // the "sqlite3" driver a linked device's store opens
 	"go.mau.fi/libsignal/logger"
+	"go.mau.fi/util/ptr"
 	"go.mau.fi/whatsmeow"
 	waBinary "go.mau.fi/whatsmeow/binary"
 	"go.mau.fi/whatsmeow/proto/waAdv"
@@ -292,7 +293,7 @@ func (s *Server) session(open *session) error {
 		switch node.Tag {
 		case "iq":
 			if node.Attrs["type"] == "get" || node.Attrs["type"] == "set" {
-				answer = ptr(s.answer(node))
+				answer = ptr.Ptr(s.answer(node))
 			}
 		case "message":
 			answer = &waBinary.Node{Tag: "ack", Attrs: waBinary.Attrs{
@@ -306,8 +307,6 @@ func (s *Server) session(open *session) error {
 		}
 	}
 }
-
-func ptr(node waBinary.Node) *waBinary.Node { return &node }
 
 // greet logs a linked device in. A device with no identity yet, which would need the phone to pair it, is refused.
 func (s *Server) greet(transport *noiseTransport, payload *waWa6.ClientPayload) error {
