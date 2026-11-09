@@ -157,11 +157,13 @@ custom_rules:
     severity: error
 
   # Motion is DesignSystem's Motion folder's: one content switch animates what changes (RFC 6.4), so neither a feature
-  # module nor the rest of DesignSystem animates on its own.
+  # module nor the rest of DesignSystem animates on its own, and a spike measures the app under the app's own motion.
+  # The timeline spike's SwiftUI list is the control it measures against, animated as SwiftUI's own list is, so it is
+  # exempt by name; the exemption goes with the control.
   ad_hoc_animation:
     name: Ad-hoc animation
-    included: [/Packages/Features/, /Packages/DesignSystem/]
-    excluded: /Packages/DesignSystem/Sources/DesignSystem/Motion/
+    included: [/Packages/Features/, /Packages/DesignSystem/, /Spikes/]
+    excluded: [/Packages/DesignSystem/Sources/DesignSystem/Motion/, /Spikes/TimelineSpike/StackTimeline\.swift]
     regex: \b(withAnimation|withTransaction|PhaseAnimator|KeyframeAnimator|UIViewPropertyAnimator|CABasicAnimation|CASpringAnimation)\b|\bUIView\.animate\b|\.(animation|transition|transaction|phaseAnimator|keyframeAnimator)\b
     excluded_match_kinds: *code
     message: Motion comes from DesignSystem's Motion (ContentSwitch, ScrollGlide), never its own animation (RFC 6.4)

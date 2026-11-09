@@ -21,10 +21,11 @@ import (
 const swiftLintConfig = "ios/.swiftlint.yml"
 
 // The SwiftLint configuration, ios/.swiftlint.yml, reports each literal and system style in testdata/swiftlint's
-// feature module, and each animation outside DesignSystem's Motion folder, at its want mark, and nothing else: not
-// DesignSystem's own values and styles, not its Motion folder's animation, not a comment or a string, not what a
-// feature may write. The fixture is linted in a copy with the configuration beside it, as check:swiftlint lints ios/,
-// because SwiftLint lints only the configuration's own included folders.
+// feature module, and each animation outside DesignSystem's Motion folder, a spike's too, at its want mark, and nothing
+// else: not DesignSystem's own values and styles, not its Motion folder's animation, not the timeline spike's control
+// list's, not a comment or a string, not what a feature may write. The fixture is linted in a copy with the
+// configuration beside it, as check:swiftlint lints ios/, because SwiftLint lints only the configuration's own included
+// folders.
 func TestSwiftLintRulesOnTheFixture(t *testing.T) {
 	t.Parallel()
 	config := fixture.Outside(t, swiftLintConfig)

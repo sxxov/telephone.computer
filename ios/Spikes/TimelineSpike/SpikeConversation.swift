@@ -44,15 +44,17 @@ final class TimelineModel {
 }
 
 /// SpikeConversation is a conversation as RFC 6.4 lays it out: the timeline, and under it one bottom inset holding
-/// the design system's reply sheet and composer, which the keyboard raises. The sheet's toggle is the spike's own; the
-/// app opens the sheet from a suggestion.
+/// the design system's reply sheet or the strip it shrinks to, and the composer, which the keyboard raises. The sheet
+/// and the strip switch through ContentSwitch, as the app's do, so the inset changes under the app's own motion. The
+/// sheet's toggle is the spike's own; the app opens the sheet from a suggestion.
 struct SpikeConversation: View {
     let setup: Setup
     @State private var model: TimelineModel
     @State private var draft = ""
     @State private var ask = ""
-    /// The row the reply sheet answers, while it is open: the newest from someone else when it opened.
-    @State private var replying: TimelineRow?
+    /// What the reply shows: the sheet, or the strip it shrinks to, each for the row it answers (the newest from
+    /// someone else when the sheet first opened), or nothing.
+    @State private var reply = Reply.none
     @FocusState private var typing: Bool
 
     init(setup: Setup) {
@@ -92,12 +94,31 @@ struct SpikeConversation: View {
         .init("Can I call you later?", source: "From 3 memories · Family"),
     ]
 
+    private enum Reply: Hashable {
+        case none
+        case sheet(TimelineRow)
+        case strip(TimelineRow)
+    }
+
     private var bottom: some View {
-        VStack(spacing: Tokens.Space.x2) {
-            if let replying {
-                ReplySheet(
-                    message: replying, time: Self.time(replying), options: Self.options, ask: $ask,
-                    onPick: { draft = $0.text }, onCollapse: toggleSheet)
+        VStack(spacing: 0) {
+            ContentSwitch(reply, motion: .rise) { shown in
+                switch shown {
+                case .none:
+                    EmptyView()
+                case .sheet(let row):
+                    ReplySheet(
+                        message: row, time: Self.time(row), options: Self.options, ask: $ask,
+                        onPick: { draft = $0.text }, onCollapse: toggleSheet
+                    )
+                    .padding(.bottom, Tokens.Space.x2)
+                case .strip(let row):
+                    ReplyStrip(
+                        quote: .init(senderName: row.senderName, fromMe: row.fromMe, text: row.text),
+                        suggestions: Self.options.count, onOpen: toggleSheet, onClose: closeReply
+                    )
+                    .padding(.bottom, Tokens.Space.x2)
+                }
             }
             HStack(spacing: 0) {
                 Button("Suggestions", systemImage: "sparkles", action: toggleSheet)
@@ -138,11 +159,28 @@ struct SpikeConversation: View {
         }
     }
 
+    /// The suggestions button shrinks an open sheet to its strip, and otherwise opens the sheet: for the strip's row,
+    /// or for the newest row from someone else.
     private func toggleSheet() {
-        changeInset(replying == nil ? "sheet-open" : "sheet-close")
-        let rows = model.feed.rows
-        let next = replying == nil ? (rows.last(where: { !$0.fromMe }) ?? rows.last) : nil
-        withAnimation(.spring(Tokens.Motion.spatialDefault)) { replying = next }
+        switch reply {
+        case .sheet(let row):
+            changeInset("sheet-close")
+            reply = .strip(row)
+        case .strip(let row):
+            changeInset("sheet-open")
+            reply = .sheet(row)
+        case .none:
+            let rows = model.feed.rows
+            guard let row = rows.last(where: { !$0.fromMe }) ?? rows.last else { return }
+            changeInset("sheet-open")
+            reply = .sheet(row)
+        }
+    }
+
+    /// Closing the strip ends the reply.
+    private func closeReply() {
+        changeInset("strip-close")
+        reply = .none
     }
 
     /// Holds the stream back while the viewport changes, so the meter judges the change alone.
