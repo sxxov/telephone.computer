@@ -77,16 +77,18 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V2-49 | Generate SwiftLint's custom rules from named fragments | tooling-engineer | — | G4 | todo |
 | V2-50 | Refuse a tools test path that climbs out of its module | tooling-engineer | — | G4 | todo |
 | V2-51 | Name the timeline test and the jank harness in add-test | test-architect | V2-22 | G3 | todo |
-| V2-52 | Give each row that shows a person its initials | core-engineer | V2-23 | G3 | todo |
-| V2-53 | Rerun a tools test when the packages it loads change | tooling-engineer | — | G4 | todo |
+| V2-52 | Give each row that shows a person its initials | core-engineer | V2-23 | G3 | in progress |
 | V2-54 | Refuse a connection on the content path by its type | tooling-engineer | V2-32 | G4 | todo |
 | V2-55 | Name each type role's text style once, in the tokens | contracts-engineer | V2-23 | G3 | todo |
 | V2-57 | Compile the iOS packages in the gate | tooling-engineer | — | G3 | todo |
 | V2-58 | Send each timeline row's run from the core | core-engineer | V2-23 | G3 | todo |
 | V2-59 | Rebuild the sensitive flow rule as backward walks on given | tooling-engineer | — | G4 | todo |
 | V2-61 | Fail a design system view with no board | tooling-engineer | V2-21 | G3 | todo |
-| V2-62 | Prove the logging analyzer's failing run, and refuse Attrs as a map key | tooling-engineer | — | G4 | todo |
 | V2-63 | Check the server URL each app build produces | tooling-engineer | — | G4 | todo |
+| V2-64 | Rerun a test whose go list input changed | tooling-engineer | — | G4 | todo |
+| V2-65 | Read the owner's ids from the messages they sent | core-engineer | V2-02 | G2a | todo |
+| V2-66 | Rebuild the search index in bounded steps | core-engineer | V2-02 | G4 | todo |
+| V2-67 | Bound the reply sheet's message | chat-ux-engineer | V2-23 | G3 | todo |
 | V3-01 | Build the iOS app shell | ios-engineer | V2-25 | G4 | todo |
 | V3-02 | Sign in on iOS | ftue-growth-specialist | V3-01, V2-12 | G4 | todo |
 | V3-03 | Link a network on iOS | ftue-growth-specialist | V3-01, V2-05 | G4 | todo |
@@ -308,7 +310,11 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   core, `ErrorReason` mapped to a closed set, `secure_delete=on` with a scan test, `IndexText`'s output pinned to the
   latest search migration, `markup.HTML.Scan` refused outside gen/, and the narrower `shared/logging` exclusion. Also
   left: a chat's first read covers every unread message, through bridgev2's read state. Then the defect replays, once
-  the fake serves their event kinds.
+  the fake serves their event kinds. The account's own ids moved to V2-65 (the chief architect's ruling on item 12).
+
+  For the product steward, from part 2: sending from this app marks earlier messages read in the core but tells the
+  network nothing, and a later read sends no receipt for them. Does a notification quick-reply also send read
+  receipts on WhatsApp for iOS (C150)? And is a read the network refuses retried?
 - **Done when.** Replay cases for the seven defects on our side (§1.2) pass, and lint shows no forbidden call.
 
 ### V2-28 · Fix the history hot loop upstream
@@ -616,20 +622,6 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   a `@Preview`, without which Roborazzi's scanner never draws it. Each lands with its retroactive fix and marked cases.
 - **Done when.** Both checks fail a board-less public view in a marked case, and pass on main.
 
-### V2-62 · Prove the logging analyzer's failing run, and refuse Attrs as a map key
-**Role** tooling-engineer · **With** security-engineer · **RFC** [§10.3](architecture/rfc-v3.md#103-the-rule-ladder)
-- **Goal.** The Attr.Err refusal proves its run fails when it can't find Err, and catches Attrs converted as a map key.
-- **Notes.**
-  - The chief architect's ruling on V2-41's conformance PROPOSE (2026-11-09):
-    - `TestTheCoreRuleFailsWhenSharedLoggingHasNoErr` becomes `analysistest.Run` with a recording
-      `analysistest.Testing`, run over a second testdata root whose shared/logging has an Attrs with no Err.
-    - The `add-tool-test` recipe's step 2 names that form, in the same commit.
-  - From V2-41's security review:
-    - tools/internal/slots has no case for a map index's key, so `m[logging.Attr] = true` with a `map[any]bool` passes.
-    - The testdata comment at core/client/errs_test.go:11 still says forbidigo holds the rule.
-- **Done when.** The converted test fails on a run that drops the error. The map-key case is marked, and `mise run check`
-  passes on main.
-
 ### V2-63 · Check the server URL each app build produces
 **Role** tooling-engineer · **With** security-engineer (blocking) · **RFC** [§10.3](architecture/rfc-v3.md#103-the-rule-ladder)
 - **Goal.** No app build talks to the server over plain http except a dev build over loopback.
@@ -640,6 +632,61 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   `varsTemplate`'s `[^}%]*` stops at a `}` or `%` inside a template's own string, so such a template is neither filled
   in nor refused. Find each template by its close, then refuse any that names `vars`.
 - **Done when.** A marked case of each build type fails on a plain http URL from any input, and main passes.
+
+### V2-64 · Rerun a test whose go list input changed
+**Role** tooling-engineer · **RFC** [§10.3](architecture/rfc-v3.md#103-the-rule-ladder)
+- **Goal.** No tools test passes on a cached result after a file it reads through go list changed.
+- **Notes.** V2-53 (merged at 2928e8ed) reruns, uncached, only the tests that call `packages.Load`. Its probe found
+  the rest of the class: tests that run go list over testdata are just as stale. tools/workspace's `TestList` misses
+  an in-place edit, since go list only stats the folder, and an analysistest test misses a new fixture file.
+  `tools/uncached`'s `Loading` doc names the gap. Also: the lint fixture accepts a line that has an extra gofmt
+  finding beside the expected one, so each line's findings should match its marks exactly.
+- **Done when.** An in-place testdata edit and a new fixture file each make the next `mise run check` rerun the test
+  that reads them, and a fixture line with one unmarked finding fails.
+
+### V2-65 · Read the owner's ids from the messages they sent
+**Role** core-engineer · **RFC** [§5.4](architecture/rfc-v3.md#54-storage-on-the-device) [§8.4](architecture/rfc-v3.md#84-derived-values-have-one-owner)
+- **Goal.** A chat's `self` comes from the rows bridgev2 already marked as the owner's, with no second copy stored.
+- **Notes.** The chief architect's ruling on V2-02's item 12 (2026-11-09):
+  - Main replaced InsertAccount with `Account(network, login_id)`, so nothing writes `account.self_id`, which V2-11's
+    memory windows read.
+  - bridgev2 gives no own id per login, but every message row has `sender` and `from_me`, bridgev2's own decision
+    (core/bridge/write.go). `schema/api/v1/chat.proto`'s `self` is the distinct non-empty `sender` of the chat's
+    `from_me` rows. A phone-number id and a LID both show up, and a chat the owner never wrote in has none, rightly.
+  - Add that query in core/store/queries.sql, and fill `req.Self` from it in core/store/window.go's `Read`.
+  - Drop `a.self_id` and the `JOIN account` from DueUploads.
+  - A migration, numbered after V2-02 part 2's 0007, drops `account.self_id`.
+  - Add no index unless a measured upload is slow.
+  - V2-11's tests seed `from_me` rows instead of `self_id`.
+  - The commit body cites the ruling.
+- **Done when.** A window's `self` holds every id the owner sent from, an unwritten chat's is empty, and no `self_id`
+  remains.
+
+### V2-66 · Rebuild the search index in bounded steps
+**Role** core-engineer · **With** security-engineer · **RFC** [§5.4](architecture/rfc-v3.md#54-storage-on-the-device)
+- **Goal.** A change to the search index never re-indexes a phone's whole history at startup.
+- **Notes.** From V2-02's second security review: migrations 0004 and 0007 each re-index every message, which costs
+  nothing while no shipped file holds history. research/2026-10-03 rules out an unbounded rebuild at startup. Once
+  files with history exist, a change to IndexText rebuilds in bounded, resumable steps, and search stays correct
+  meanwhile.
+- **Done when.** A migration test over a large file shows startup bounded, and an interrupted rebuild resumes.
+
+### V2-67 · Bound the reply sheet's message
+**Role** chat-ux-engineer · **With** art-director, contracts-engineer (the count token) · **RFC** [§6.5](architecture/rfc-v3.md#65-design-system)
+- **Goal.** The composer stays visible whatever message the reply sheet answers (SU-3).
+- **Notes.** From V2-21's round 2: ReplySheet has no height limit. A 718 pt message pushed the composer off-screen and
+  squeezed the list to 0, which makes the spike's jump test flaky when the newest message is long. The art director's
+  design (2026-11-09) goes in ReplySheet itself on both platforms (C139), never in a screen:
+  1. The message clamps to a line-count token (4 lines of its body type) and ends in an ellipsis.
+     - VoiceOver and TalkBack read the whole text.
+     - Tapping it shrinks the sheet to the reply strip.
+     - A real reply keeps the quote's own limit.
+  2. The sheet never exceeds the room between the conversation bar and the composer, which the screen proposes as the
+     bottom inset.
+     - Past that height, the options scroll inside the sheet, with the header and Ask pinned.
+     - Drag-to-shrink follows each platform's nested scroll.
+- **Done when.** A board with a long message shows the composer on both platforms at the largest text, and the art
+  director passes it.
 
 ### V2-42 · Report a real crash to Sentry with frames only
 **Role** server-engineer · **With** security-engineer (blocking), tooling-engineer (the `processes` exemption) · **RFC** [§7.4](architecture/rfc-v3.md#74-content-handling-and-isolation) [§7.10](architecture/rfc-v3.md#710-deployment-and-operations)
@@ -709,11 +756,17 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   `LazyVStack`, on the generated fake diff stream. The stream has 10,000 mixed rows, prepends, inserts and sends,
   plus the keyboard and the reply sheet. Measure with XCTest scroll metrics.
 
-  In review at f1f6f1323: the collection view, on numbers. The exact jump meter finds 0 jumps on the stream. While
-  it plays, the collection takes 1.96 s of CPU against the stack's 5.98 s, and 63.8 MB against 86.5 MB. Left: while
-  the stream plays, both lists miss the jank budget (the collection hitches 474 times over 10,984 frames), which is
-  not yet shown to be the host. Apply only each change set rather than the whole snapshot, then measure again on a
-  quiet host. CollectionTimeline has no catalogue board, so no snapshot covers it.
+  The collection view leads on numbers: while the stream plays, it takes 1.96 s of CPU against the stack's 5.98 s, and
+  63.8 MB against 86.5 MB. Round 2 applies only each update's changes, glides frame by frame through Motion, reads
+  the meter from the view tree, and adds CollectionTimelineBoard (the art director passed it). Its jump test fails:
+  11 moves of 0.5–0.8 pt during glides. The chief architect's P5 ruling (2026-11-09) keeps the offset written after
+  layout. Left, on a quiet host:
+  - the meter samples after Core Animation's commit, to tell the list from two display links;
+  - the `invalidationContext` variant, run once;
+  - three runs each, then the fling tables.
+  If the moves persist, the systems debugger traces them and the device-lab engineer runs the test on a device.
+  The board's sample 1 gains two rows from one sender, with their run given as preview values (art director's
+  minor).
 - **Done when.** One implementation is chosen with numbers, and no visible row moves without animation.
 
 ### V2-22 · Spike the Android timeline
@@ -732,6 +785,11 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   From the chief architect's ruling on V2-21 (2026-11-09): the scroll glide is a Motion primitive (RFC §6.4). Android's
   twin goes here: designsystem's own glide, which moves a list to where it stands on `spatialGlide`, and the detekt
   rule's matching ban on ad-hoc animation outside Motion, with marked cases.
+
+  The art director's major on V2-21's board (2026-11-09): R-12 asks for one structure, but a short chat starts at the
+  top on iOS and at the bottom on Android (`reverseLayout` with no arrangement). Once the product steward confirms
+  what WhatsApp on iOS does (C150), the fix is `verticalArrangement = Arrangement.Top`, and the chief architect has
+  RFC §6.4 name the alignment, since `defaultScrollAnchor(.bottom)` also bottom-aligns short content.
 - **Done when.** Jank is within the platform budget on the same stream.
 
 ### V2-24 · Generate snapshots from previews
@@ -877,18 +935,6 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   previews pass values. The core fills it from the person's display name, once, beside the code that sets the name.
   Cover names with one word, with emoji, in scripts without case, and empty.
 - **Done when.** Each row's `initials` is set in the core's tests for those cases, and neither app computes initials.
-
-### V2-53 · Rerun a tools test when the packages it loads change
-**Role** tooling-engineer · **RFC** [§10.3](architecture/rfc-v3.md#103-the-rule-ladder)
-- **Goal.** `mise run check` never passes a tools test on a result cached before the code it reads changed.
-- **Notes.** From V2-32's round 4: reimpl's `TestBoundsMatchShared` loads `shared/` through `go list`, which `go test`
-  does not track as the test's input, so a cached pass hid that `DefaultDial` was missing from `reimpl.Bounds`. Only
-  the gate, which runs uncached, would have caught it. Find every tools test that loads packages or reads files
-  outside its own testdata this way, and make each an input `go test` tracks, or run them uncached in `check`.
-  From V2-11's tooling review: tools/analyzers/sensitive's `TestTheNamedFunctionsAreDeclared` has the same gap. The
-  fix proposed there: one helper that reads each loaded package's files inside the test process, as `fixture.Outside`
-  does for mise.toml.
-- **Done when.** Changing a loaded package without touching the test makes the next `mise run check` rerun it.
 
 ### V2-54 · Refuse a connection on the content path by its type
 **Role** tooling-engineer · **With** security-engineer (blocking) · **RFC** [§7.4](architecture/rfc-v3.md#74-content-handling-and-isolation)
@@ -1190,7 +1236,11 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
     when a new state's user differs from the held one (V2-11's security review);
   - a shared group two logins of one network are in is one chat today, owned by the first login, so erasing either
     takes or leaves the other's history. The chief architect's ruling on per-login chats feeds this design (V2-02's
-    security review).
+    security review);
+  - on the phone, `secure_delete` zeroes freed pages, but core.sqlite keeps them until the next checkpoint, and the
+    WAL keeps the first write's frames, through restarts, since a killed app never closes the store. After a deletion
+    the user asks for (a chat, an account), run `PRAGMA wal_checkpoint(TRUNCATE)`, and set `journal_size_limit` on the
+    writer through its connect hook. product.md's T12 records the residue (V2-02's second security review).
 - **Done when.** An L5 test kills the host at each step of a deletion and restores from the bucket; once the deletion
   has answered, the account stays gone.
 
