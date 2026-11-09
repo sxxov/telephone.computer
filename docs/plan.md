@@ -89,6 +89,7 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V2-65 | Read the owner's ids from the messages they sent | core-engineer | V2-02 | G2a | todo |
 | V2-66 | Rebuild the search index in bounded steps | core-engineer | V2-02 | G4 | todo |
 | V2-67 | Bound the reply sheet's message | chat-ux-engineer | V2-23 | G3 | todo |
+| V2-68 | Keep bridgev2's read position from every source | mautrix-engineer | V2-02 (sending the PR: O-2) | G2a | todo |
 | V3-01 | Build the iOS app shell | ios-engineer | V2-25 | G4 | todo |
 | V3-02 | Sign in on iOS | ftue-growth-specialist | V3-01, V2-12 | G4 | todo |
 | V3-03 | Link a network on iOS | ftue-growth-specialist | V3-01, V2-05 | G4 | todo |
@@ -236,10 +237,19 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
     testdata of every package whose tests import `core/replay`.
 
   Landed at 1df765c7: the player, its goldens, the recorder framework and the scrubber. At 296d75c3: the tap in
-  `core/networks/whatsapp`, `newmc` in `analyzers.All`, the panic-constant lint and the recorder build. Slice 2 is in
-  review: the Noise-level fake in `core/replay/whatsapptest`, which clients reach through whatsmeow's public HTTP-client
-  setters, since `socket.URL` is a constant. Left: devclient (slice 3), then the fake as the player (slice 4), and the
-  synthetic message-secret keys. At close, the security engineer extends product.md's T8 text to goldens.
+  `core/networks/whatsapp`, `newmc` in `analyzers.All`, the panic-constant lint and the recorder build. At 687e692e:
+  slice 2, the Noise-level fake in `core/networks/whatsapp/whatsapptest`, which clients reach through whatsmeow's
+  public HTTP-client setters, since `socket.URL` is a constant. The tap fetches history only for the account's own
+  notifications, under the bridge's background context. Left: devclient (slice 3), then the fake as the player
+  (slice 4), and the synthetic message-secret keys. At close, the security engineer extends product.md's T8 text to
+  goldens.
+
+  Slice 3 starts with slice 2's reviews:
+  - name whatsmeow's and mautrix-whatsapp's history rule (message.go:888, handlewhatsapp.go:332) in the tap's
+    comment, and the mautrix engineer decides whether the tap also checks `Backfill.Enabled`;
+  - a `logtest.Line(level, msg)` in the harness replaces `core/bridge/upstreamtest`, converting the other three
+    hand-written log lines in the same effort (rule of two);
+  - review_test's doubled-key stamp repeats a key taken from the stamp itself.
 
   The chief architect's ruling (2026-11-09): the fake becomes the player, because the player has no permitted way to
   hand events to mautrix-whatsapp (`handleWAEvent` is unexported, and `DispatchEvent` is banned). An upstream export
@@ -300,17 +310,18 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   From the chief architect's ruling on V2-27's player (2026-11-09): each defect replay runs against the Noise-level
   fake's socket, never through `Play`'s handoff or `DispatchEvent`. The cases are recorded once devclient lands
   (V2-27 slice 3). Each case's test lands when the fake serves its event kinds, with no skips. L1 tests of the Matrix
-  side at bridgev2's seams go ahead meanwhile. The core's startup calls libsignal's `logger.Setup` once, routed to the
-  allowlisted logger, because libsignal's default logger prints Info and above to stdout (the mautrix engineer's
-  review of V2-27 slice 2).
+  side at bridgev2's seams go ahead meanwhile. The core's startup calls `libsignallog.Setup`
+  (`core/networks/whatsapp/libsignallog`) once, routed to the allowlisted logger, before any login connects, because
+  libsignal's default logger prints Info and above to stdout. Nothing outside tests calls it yet, so the change that
+  first starts the connector does (the mautrix engineer's reviews of V2-27 slice 2).
 
   Merged at b82298cc: the Matrix side over bridgev2 (rows, receipts, profiles, markup, search deletes, unread through
   `UnreadAfter`), `shared/logging`, `core/bridge/bridgetest`, and the forbidigo ban on `Attr.Err` under `core/` and
   `shared/`. Left, on a fresh branch: `Read` returns a core error with constant text, a ban on building loggers in
   core, `ErrorReason` mapped to a closed set, `secure_delete=on` with a scan test, `IndexText`'s output pinned to the
-  latest search migration, `markup.HTML.Scan` refused outside gen/, and the narrower `shared/logging` exclusion. Also
-  left: a chat's first read covers every unread message, through bridgev2's read state. Then the defect replays, once
-  the fake serves their event kinds. The account's own ids moved to V2-65 (the chief architect's ruling on item 12).
+  latest search migration, `markup.HTML.Scan` refused outside gen/, and the narrower `shared/logging` exclusion. Then
+  the defect replays, once the fake serves their event kinds. A chat's first read covering every unread message moved
+  to V2-68, a carried bridgev2 patch, and the account's own ids to V2-65 (the chief architect's ruling on item 12).
 
   For the product steward, from part 2: sending from this app marks earlier messages read in the core but tells the
   network nothing, and a later read sends no receipt for them. Does a notification quick-reply also send read
@@ -342,6 +353,27 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
     RFC §5.3's steps first.
 - **Done when.** The replay case passes with the patch, and the patch is listed with its PR link (or "awaiting O-2").
 
+### V2-68 · Keep bridgev2's read position from every source
+**Role** mautrix-engineer · **With** security-engineer, product-steward · **RFC** [§5.3](architecture/rfc-v3.md#53-networks-mautrix-bridgev2-is-the-one-layer)
+- **Goal.** A chat's first read in this app tells the network about every message the user hadn't read, through
+  bridgev2's own read state.
+- **Notes.** From V2-02 part 2: its `startRead` wrote bridgev2's `user_portal` row itself, copying portal.go's receipt
+  bookkeeping outside the portal's event lock. With a non-zero `PortalEventBuffer`, two back-to-back reads then lose
+  receipts (handlematrix.go:297). The independent mautrix engineer's review (2026-11-09) found no designed way in
+  mautrix v0.31.0 or v0.32.0: bridgev2 writes `LastRead` only after relaying a Matrix receipt, never for the user's
+  reads on other devices (`handleRemoteReadReceipt`, portal.go:3808-3884) or backfill's mark-read. AGENTS.md says
+  never wrap, so the lead dropped it from V2-02. By V2-28's route, as its first carried patch in
+  `third_party/patches/`:
+  - when `handleRemoteReadReceipt` handles a receipt whose sender `IsFromMe`, set the source login's
+    `user_portal.LastRead` to `readUpTo` if it is later, inside the portal's event loop, as `callReadReceiptHandler`
+    already does; do the same when a backfill marks the room read;
+  - mautrix-whatsapp, with a bridgev2 field such as `FetchMessagesResponse.MarkReadUpTo`: report a backfilled chat's
+    read position from its unread count, since backfill.go:502 marks a chat read only when nothing in it is unread.
+  The PR text goes on the owner's upstream batch (O-2). Then V2-02's first-read test lands on the patch. The product
+  steward's read-receipt answers on V2-02's card shape the test.
+- **Done when.** A replay or L1 case shows a chat's first read sending receipts for every unread message, two
+  back-to-back reads lose none, and the patch is listed with its PR text.
+
 ### V2-56 · Bump mautrix-whatsapp to v0.2610.0 with replays
 **Role** mautrix-engineer · **With** security-engineer (blocking: the lockfiles and the scrubber), product-steward · **RFC** [§5.3](architecture/rfc-v3.md#53-networks-mautrix-bridgev2-is-the-one-layer) [§9.2](architecture/rfc-v3.md#92-record-and-replay-replaces-the-hand-written-fake)
 - **Goal.** The core runs upstream's current WhatsApp connector, proven on the seed replays.
@@ -365,7 +397,7 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
     on, `max_batches: -1`);
   - the keepalive probe with a 3 s deadline;
   - the recorder tap;
-  - at startup, `whatsapp.LogLibsignal` called once beside `bridge.Zerolog`, before any login connects, since
+  - at startup, `libsignallog.Setup` called once beside `bridge.Zerolog`, before any login connects, since
     libsignal's default logger prints Info and above to stdout (V2-02). The network's constructor calls it, so no
     WhatsApp bridge exists without it, and a lifecycle test asserts libsignal's logger is ours after start (V2-02's
     security review);
@@ -908,7 +940,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   (the module-prefix lookbehind, the free-function prefix, the one-argument matcher, the no-interpolation literal) into
   a generated file SwiftLint reads. `mise run gen --check` is the drift check, and the SwiftLint fixtures prove the
   rules unchanged. These regexes already match brackets three deep: a rule that needs more parsing comes as a
-  SwiftSyntax proposal, not a longer regex.
+  SwiftSyntax proposal, not a longer regex. One such case, from V2-21's conformance review: ad_hoc_animation can't see
+  a CADisplayLink that moves a scroll offset outside Motion/, as ScrollGlide does inside it.
 - **Done when.** Each fragment appears once in source, and every SwiftLint fixture mark still holds.
 
 ### V2-50 · Refuse a tools test path that climbs out of its module
