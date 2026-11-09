@@ -1,6 +1,7 @@
 package whatsapptest
 
 import (
+	"bytes"
 	"context"
 	"crypto/cipher"
 	"crypto/ecdh"
@@ -32,8 +33,8 @@ type closed struct{ error }
 
 func (c closed) Unwrap() error { return c.error }
 
-// noiseState is the server's handshake: whatsmeow's, and beside it the chaining key, which whatsmeow keeps unexported
-// and its Finish splits only as the client does. Each mix updates it as whatsmeow's MixIntoKey does.
+// noiseState is the server's handshake: whatsmeow's, and beside it a copy of the chaining key, NoiseHandshake's
+// unexported salt, which its Finish splits only as the client does. Each mix updates it as MixIntoKey does.
 type noiseState struct {
 	*socket.NoiseHandshake
 	salt []byte
@@ -45,13 +46,9 @@ func newNoiseState() *noiseState {
 	return state
 }
 
+// mix mixes the secret that private and the client's public key share into both keys: whatsmeow's and the chaining
+// key beside it. The secret is computed once, here, as whatsmeow's MixSharedSecretIntoKey computes it.
 func (state *noiseState) mix(private *[32]byte, public []byte) error {
-	if len(public) != len(private) {
-		return errors.New("the client's key is not a Curve25519 key")
-	}
-	if err := state.MixSharedSecretIntoKey(*private, [32]byte(public)); err != nil {
-		return err
-	}
 	key, err := ecdh.X25519().NewPrivateKey(private[:])
 	if err != nil {
 		return err
@@ -61,12 +58,15 @@ func (state *noiseState) mix(private *[32]byte, public []byte) error {
 		return err
 	}
 	secret, err := key.ECDH(peer)
+	if err != nil {
+		return err
+	}
 	state.salt = hkdfutil.SHA256(secret, state.salt, nil, 32)
-	return err
+	return state.MixIntoKey(secret)
 }
 
-// split gives the transport keys, as whatsmeow's Finish does: the client writes with the first and reads with the
-// second, so the server sends with the second.
+// split gives the transport keys, as whatsmeow's NoiseHandshake.Finish does: the client writes with the first and
+// reads with the second, so the server sends with the second.
 func (state *noiseState) split() (send, receive cipher.AEAD, err error) {
 	keys := hkdfutil.SHA256(nil, state.salt, nil, 64)
 	if send, err = gcmutil.Prepare(keys[32:]); err != nil {
@@ -138,10 +138,6 @@ func (s *Server) certificate() []byte {
 		}
 		return encoded
 	}
-	sign := func(signer *keys.KeyPair, message []byte) []byte {
-		signature := ecc.CalculateSignature(ecc.NewDjbECPrivateKey(*signer.Priv), message)
-		return signature[:]
-	}
 	intermediate := details(1, whatsmeow.WACertIssuerSerial, s.intermediate.Pub)
 	leaf := details(2, 1, s.static.Pub)
 	chain, err := proto.Marshal(&waCert.CertChain{
@@ -154,8 +150,15 @@ func (s *Server) certificate() []byte {
 	return chain
 }
 
+// sign is signer's signature of the parts, one after another, as whatsmeow checks a certificate's and a linked
+// device's.
+func sign(signer *keys.KeyPair, parts ...[]byte) []byte {
+	signature := ecc.CalculateSignature(ecc.NewDjbECPrivateKey(*signer.Priv), bytes.Join(parts, nil))
+	return signature[:]
+}
+
 // frameConn reads and writes WhatsApp's frames on the websocket: a 3-byte length before each, and the client's
-// connection header before its first.
+// connection header before its first. It is the server's side of whatsmeow's socket.FrameSocket.
 type frameConn struct {
 	conn      *websocket.Conn
 	ctx       context.Context
@@ -248,7 +251,7 @@ func (transport *noiseTransport) write(node waBinary.Node) error {
 	return transport.frames.write(sealed)
 }
 
-// noiseIV is a frame's nonce, its counter big-endian at the end, as whatsmeow's socket package makes it.
+// noiseIV is a frame's nonce, its counter big-endian at the end, a copy of whatsmeow's unexported socket.generateIV.
 func noiseIV(count uint32) []byte {
 	iv := make([]byte, 12)
 	binary.BigEndian.PutUint32(iv[8:], count)

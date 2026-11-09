@@ -7,7 +7,7 @@
 // no device (Linked's are linked already) and holds nothing back for an offline sync.
 //
 // whatsmeow checks the chain against whatsmeow.WACertPubKey, a package variable. The first New of a process sets it,
-// once, to the public half of one fixed test root key, so no test swaps it under another's handshake. A client
+// once, to the public half of the process's one test root key, so no test swaps it under another's handshake. A client
 // reaches the fake through the HTTP clients Linked gives it, for its socket and its media alike: whatsmeow's
 // socket.URL is a constant, so the URL stays WhatsApp's. Only tests import this package: a process that imports it
 // trusts the test root, and no release build does.
@@ -16,7 +16,6 @@
 package whatsapptest
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -35,7 +34,6 @@ import (
 
 	"github.com/coder/websocket"
 	_ "github.com/mattn/go-sqlite3" // the "sqlite3" driver a linked device's store opens
-	"go.mau.fi/libsignal/ecc"
 	"go.mau.fi/libsignal/logger"
 	"go.mau.fi/whatsmeow"
 	waBinary "go.mau.fi/whatsmeow/binary"
@@ -44,7 +42,6 @@ import (
 	"go.mau.fi/whatsmeow/socket"
 	"go.mau.fi/whatsmeow/store/sqlstore"
 	"go.mau.fi/whatsmeow/types"
-	"go.mau.fi/whatsmeow/util/hkdfutil"
 	"go.mau.fi/whatsmeow/util/keys"
 	waLog "go.mau.fi/whatsmeow/util/log"
 	"google.golang.org/protobuf/proto"
@@ -54,14 +51,8 @@ import (
 // client reaches.
 const MediaHost = "mmg.whatsapp.invalid"
 
-// root is the one test root key: its private half is derived from a fixed label, clamped as an X25519 key is.
-var root = func() *keys.KeyPair {
-	private := [32]byte(hkdfutil.SHA256([]byte("whatsapptest: the fake's root key"), nil, nil, 32))
-	private[0] &= 248
-	private[31] &= 127
-	private[31] |= 64
-	return keys.NewKeyPairFromPrivateKey(private)
-}()
+// root is the process's one test root key, which signs every fake's certificate chain.
+var root = keys.NewKeyPair()
 
 // setUp sets, once for the rest of the process, what whatsmeow and libsignal read from package variables: whatsmeow
 // trusts the test root, and libsignal logs to quiet. libsignal asks its user to set its logger before first use
@@ -160,10 +151,6 @@ func linkedBy(phone, device *keys.KeyPair) (*waAdv.ADVSignedDeviceIdentity, erro
 	})
 	if err != nil {
 		return nil, err
-	}
-	sign := func(signer *keys.KeyPair, parts ...[]byte) []byte {
-		signature := ecc.CalculateSignature(ecc.NewDjbECPrivateKey(*signer.Priv), bytes.Join(parts, nil))
-		return signature[:]
 	}
 	return &waAdv.ADVSignedDeviceIdentity{
 		Details:             details,
