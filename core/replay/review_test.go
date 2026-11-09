@@ -57,30 +57,32 @@ var reviewedLists = []string{"kept-fields.golden", "size-fields.golden", "struct
 // (a network's, testdata/<network>/..., or a case's, testdata/<case>/...) without the Approver's stamp for its bytes,
 // and a file at the top that is not one of lists, the files there made from no recording, which would escape the
 // stamp: a golden takes any name. Output made from a recording is stamped whichever test writes it. A stamp is a file
-// the sweep would pass over too, so a stamp with no file beside it, or one that is not exactly a stamp, is a problem.
+// the sweep would pass over too, so each is held to CheckReviewed for the file beside it, a reviewed list's as any
+// other's, and one with no file beside it is a problem. A file in a folder needs a stamp, which is checked as a stamp.
 func unstampedOutput(testdata string, lists []string) ([]string, error) {
 	var problems []string
 	err := filepath.WalkDir(testdata, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil || entry.IsDir() {
 			return err
 		}
-		if filepath.Ext(path) == layout.StampSuffix {
+		switch {
+		case filepath.Ext(path) == layout.StampSuffix:
 			covered := strings.TrimSuffix(path, layout.StampSuffix)
 			if _, err := os.Stat(covered); err != nil {
 				problems = append(problems, path+": a stamp with no file beside it")
-			} else if _, err := readStamp(covered); err != nil {
+			} else if err := CheckReviewed(covered); err != nil {
 				problems = append(problems, err.Error())
 			}
-			return nil
-		}
-		if filepath.Dir(path) == filepath.Clean(testdata) {
+		case filepath.Dir(path) == filepath.Clean(testdata):
 			if !slices.Contains(lists, entry.Name()) {
 				problems = append(problems, path+": output made from a recording goes in a folder under testdata")
 			}
-			return nil
-		}
-		if err := CheckReviewed(path); err != nil {
-			problems = append(problems, err.Error())
+		default:
+			if _, err := os.Stat(path + layout.StampSuffix); errors.Is(err, fs.ErrNotExist) {
+				problems = append(problems, path+": no review stamp beside it: run the review tool")
+			} else if err != nil {
+				return err
+			}
 		}
 		return nil
 	})
@@ -89,26 +91,34 @@ func unstampedOutput(testdata string, lists []string) ([]string, error) {
 
 // Output made from a recording is held to the Approver's stamp by where it sits, not by the test that writes it: an
 // unstamped or stale golden in a folder under testdata fails, as does any file at the top that is no reviewed list,
-// a golden or not. So does a file under a stamp's name: one with no file beside it, one with a field no stamp has,
-// and one with more after its stamp.
+// a golden or not. So does a file under a stamp's name that is not exactly what the review tool writes: one with no
+// file beside it, one with a field no stamp has, one with more after its stamp, and one with a key twice, whose
+// decoder keeps the last. A reviewed list's stamp is checked as any other: one for bytes the list no longer holds
+// fails. Each stamp but the stale ones covers a file of the stamped golden's bytes, so it fails for its own fault.
 func TestEveryReplayGoldenCarriesTheApproversStamp(t *testing.T) {
 	t.Parallel()
 	testdata := t.TempDir()
-	stamped, unstamped := filepath.Join(testdata, "whatsapp", "a.golden"), filepath.Join(testdata, "whatsapp", "deep", "b.golden")
-	stale, stray := filepath.Join(testdata, "whatsapp", "c.golden"), filepath.Join(testdata, "d.golden")
-	strayText, list := filepath.Join(testdata, "e.txt"), filepath.Join(testdata, reviewedLists[0])
-	orphan := filepath.Join(testdata, "whatsapp", "f.golden"+layout.StampSuffix)
-	widened, trailed := list+layout.StampSuffix, filepath.Join(testdata, reviewedLists[1])+layout.StampSuffix
-	err := errors.Join(os.MkdirAll(filepath.Dir(unstamped), 0o755), os.WriteFile(stamped, []byte("a\n"), 0o600),
-		os.WriteFile(unstamped, []byte("b\n"), 0o600), os.WriteFile(stale, []byte("c\n"), 0o600),
-		os.WriteFile(stray, []byte("d\n"), 0o600), os.WriteFile(strayText, []byte("e\n"), 0o600),
-		os.WriteFile(list, nil, 0o600), os.WriteFile(filepath.Join(testdata, reviewedLists[1]), nil, 0o600))
+	at := func(parts ...string) string { return filepath.Join(append([]string{testdata}, parts...)...) }
+	stamped, unstamped, stale := at("whatsapp", "a.golden"), at("whatsapp", "deep", "b.golden"), at("whatsapp", "c.golden")
+	stray, strayText, doubled := at("d.golden"), at("e.txt"), at("whatsapp", "g.golden")
+	widened, trailed, staleList := at(reviewedLists[0]), at(reviewedLists[1]), at(reviewedLists[2])
+	orphan := at("whatsapp", "f.golden"+layout.StampSuffix)
+	err := os.MkdirAll(filepath.Dir(unstamped), 0o755)
+	for _, path := range []string{stamped, unstamped, stale, stray, strayText, doubled, widened, trailed, staleList} {
+		err = errors.Join(err, os.WriteFile(path, []byte("a\n"), 0o600))
+	}
 	err = errors.Join(err, ApproveOutput(stamped, Approver), ApproveOutput(stale, Approver),
-		os.WriteFile(stale, []byte("c, changed\n"), 0o600))
+		ApproveOutput(staleList, Approver), os.WriteFile(stale, []byte("c\n"), 0o600),
+		os.WriteFile(staleList, []byte("a list, changed\n"), 0o600))
 	stamp, readErr := os.ReadFile(stamped + layout.StampSuffix)
-	err = errors.Join(err, readErr, os.WriteFile(orphan, stamp, 0o600),
-		os.WriteFile(widened, []byte(`{"digest": "a", "reviewer": "security-engineer", "reviewed": "2026-11-03", "f": "g"}`), 0o600),
-		os.WriteFile(trailed, append(slices.Clone(stamp), "h\n"...), 0o600))
+	var fields map[string]any
+	err = errors.Join(err, readErr, json.Unmarshal(stamp, &fields))
+	fields["f"] = "g"
+	wide, wideErr := json.Marshal(fields)
+	err = errors.Join(err, wideErr, os.WriteFile(orphan, stamp, 0o600),
+		os.WriteFile(widened+layout.StampSuffix, wide, 0o600),
+		os.WriteFile(trailed+layout.StampSuffix, append(slices.Clone(stamp), "h\n"...), 0o600),
+		os.WriteFile(doubled+layout.StampSuffix, append([]byte(`{"reviewer": "anyone",`), stamp[1:]...), 0o600))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,13 +127,13 @@ func TestEveryReplayGoldenCarriesTheApproversStamp(t *testing.T) {
 		t.Fatal(err)
 	}
 	joined := strings.Join(problems, "\n")
-	for _, want := range []string{unstamped, stale, stray, strayText, orphan, widened, trailed} {
+	for _, want := range []string{unstamped, stale, stray, strayText, orphan, widened, trailed, doubled, staleList} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("found no problem with %s", want)
 		}
 	}
-	if len(problems) != 7 {
-		t.Errorf("found %q; want one problem for each of the seven", problems)
+	if len(problems) != 9 {
+		t.Errorf("found %q; want one problem for each of the nine", problems)
 	}
 }
 
@@ -401,14 +411,14 @@ func TestAStampForUFFFDDoesNotCoverAByteThatIsNotUTF8(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stamp, err := json.Marshal(Stamp{Digest: reviewed, Reviewer: Approver, Reviewed: "2026-11-03"})
+	stamp, err := encodeStamp(Stamp{Digest: reviewed, Reviewer: Approver, Reviewed: "2026-11-03"})
 	err = errors.Join(err, os.WriteFile(path+layout.StampSuffix, stamp, 0o600))
 	for _, invalid := range []byte{0xfe, 0xff} {
 		if err := errors.Join(err, os.WriteFile(path, append(bytes.Clone(recording), invalid), 0o600)); err != nil {
 			t.Fatal(err)
 		}
-		if CheckReviewed(path) == nil {
-			t.Errorf("the stamp for a recording ending in U+FFFD passed one ending in the byte %#x", invalid)
+		if err := CheckReviewed(path); err == nil || !strings.Contains(err.Error(), "not UTF-8") {
+			t.Errorf("the stamp for a recording ending in U+FFFD passed one ending in the byte %#x: %v", invalid, err)
 		}
 	}
 }
@@ -434,15 +444,15 @@ func TestOnlyTheSecurityEngineersDatedStampPasses(t *testing.T) {
 		{Reviewer: Approver},
 	} {
 		stamp.Digest = review.Digest
-		encoded, err := json.Marshal(stamp)
+		encoded, err := encodeStamp(stamp)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if err := os.WriteFile(path+layout.StampSuffix, encoded, 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if CheckReviewed(path) == nil {
-			t.Errorf("a stamp by %q on %q passed", stamp.Reviewer, stamp.Reviewed)
+		if err := CheckReviewed(path); err == nil || !strings.Contains(err.Error(), "is stamped by") {
+			t.Errorf("a stamp by %q on %q passed: %v", stamp.Reviewer, stamp.Reviewed, err)
 		}
 	}
 }

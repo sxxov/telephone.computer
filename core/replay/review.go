@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"maps"
 	"os"
@@ -269,11 +268,20 @@ func ApproveOutput(path, reviewer string) error {
 
 // writeStamp writes the stamp of the file at path, whose digest is sum, beside it, dated today in UTC.
 func writeStamp(path, sum, reviewer string) error {
-	stamp, err := json.MarshalIndent(Stamp{Digest: sum, Reviewer: reviewer, Reviewed: time.Now().UTC().Format(time.DateOnly)}, "", "  ")
+	stamp, err := encodeStamp(Stamp{Digest: sum, Reviewer: reviewer, Reviewed: time.Now().UTC().Format(time.DateOnly)})
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path+layout.StampSuffix, append(stamp, '\n'), 0o644)
+	return os.WriteFile(path+layout.StampSuffix, stamp, 0o644)
+}
+
+// encodeStamp is a stamp's file as the review tool writes it: the Stamp, indented, and a newline.
+func encodeStamp(stamp Stamp) ([]byte, error) {
+	encoded, err := json.MarshalIndent(stamp, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	return append(encoded, '\n'), nil
 }
 
 // checkReport refuses the recording at path if its recorder report is missing
@@ -294,21 +302,24 @@ func checkReport(path string) error {
 	return nil
 }
 
-// readStamp reads the stamp of the file at path, beside it: one Stamp, with no other field and nothing after it, so a
-// stamp's file holds nothing the review tool did not write.
+// readStamp reads the stamp of the file at path, beside it: exactly the bytes the review tool writes for the Stamp it
+// decodes to (encodeStamp), so a stamp's file holds nothing the tool did not write: no other field, no key twice
+// (whose decoder keeps the last), nothing after it.
 func readStamp(path string) (Stamp, error) {
 	raw, err := os.ReadFile(path + layout.StampSuffix)
 	if err != nil {
 		return Stamp{}, err
 	}
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.DisallowUnknownFields()
 	var stamp Stamp
-	if err := decoder.Decode(&stamp); err != nil {
+	if err := json.Unmarshal(raw, &stamp); err != nil {
 		return Stamp{}, fmt.Errorf("replay: %s is no stamp: %w", path+layout.StampSuffix, err)
 	}
-	if _, err := decoder.Token(); !errors.Is(err, io.EOF) {
-		return Stamp{}, fmt.Errorf("replay: %s holds more than a stamp", path+layout.StampSuffix)
+	written, err := encodeStamp(stamp)
+	if err != nil {
+		return Stamp{}, err
+	}
+	if !bytes.Equal(raw, written) {
+		return Stamp{}, fmt.Errorf("replay: %s is not a stamp as the review tool writes one", path+layout.StampSuffix)
 	}
 	return stamp, nil
 }
