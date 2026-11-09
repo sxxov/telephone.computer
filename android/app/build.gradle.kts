@@ -37,7 +37,7 @@ android {
 // TIMELINE_ASSET.
 // launchDebug installs the debug app on the device ANDROID_SERIAL names and opens it, for dev:android.
 androidComponents {
-    onVariants(selector().withBuildType("benchmark")) { variant ->
+    onVariants(selector().withBuildType(BENCHMARK)) { variant ->
         variant.sources.assets?.addStaticSourceDirectory(timeline.parent)
         variant.buildConfigFields?.put("TIMELINE_ASSET", BuildConfigField("String", "\"${timeline.name}\"", null))
     }

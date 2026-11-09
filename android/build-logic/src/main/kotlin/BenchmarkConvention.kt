@@ -7,8 +7,8 @@ import org.gradle.kotlin.dsl.configure
 
 // The build type a jank run measures, the app's (ApplicationConvention) and this module's alike, and the app's id
 // suffix there: a run reinstalls the app it measures, uninstalling it first, so the suffix keeps that off every other
-// build of the app.
-internal const val BENCHMARK = "benchmark"
+// build of the app. The build type is public, since the app's build script adds the harness's stream to it by name.
+const val BENCHMARK = "benchmark"
 internal const val BENCHMARK_SUFFIX = ".benchmark"
 
 // A Macrobenchmark module: a test APK that drives the app's benchmark build from its own process, as a person would,
@@ -16,7 +16,8 @@ internal const val BENCHMARK_SUFFIX = ".benchmark"
 // profileable; this module's build type of the same name runs against it, and no other variant is built. The test
 // learns the app's id from the APK it installs, as its BuildConfig's TARGET_APPLICATION_ID. AGP's testedApplicationId
 // would not do: a self-instrumenting test, as Macrobenchmark's is, is its own instrumentation's target, so AGP gives
-// this module's id there. An id without BENCHMARK_SUFFIX fails the build before anything is installed.
+// this module's id there. An id without BENCHMARK_SUFFIX, or an empty suffix, which every id ends with, fails the
+// build before anything is installed.
 class BenchmarkConvention : Plugin<Project> {
     override fun apply(target: Project) =
         with(target) {
@@ -42,7 +43,7 @@ class BenchmarkConvention : Plugin<Project> {
                             val built = checkNotNull(loader.load(apks)) { "the tested build listed no APK" }
                             // CompilationMode.Full reinstalls the app it measures, uninstalling it first, which wipes
                             // its data: only the benchmark build type's own id suffix keeps that off an app in use.
-                            check(built.applicationId.endsWith(BENCHMARK_SUFFIX)) {
+                            check(BENCHMARK_SUFFIX.isNotEmpty() && built.applicationId.endsWith(BENCHMARK_SUFFIX)) {
                                 "the jank run would reinstall and uninstall another app"
                             }
                             BuildConfigField("String", "\"${built.applicationId}\"", null)
