@@ -52,9 +52,8 @@ import (
 // client reaches.
 const MediaHost = "mmg.whatsapp.invalid"
 
-// What the fake answers a client that asks for its media hosts: how long the client may keep the hosts and their
-// auth before asking again, longer than any case runs, so each client asks once; and one upload bucket, as one host
-// keeps every upload.
+// What the fake answers a client asking for its media hosts: how long it may keep the hosts and their auth, longer
+// than any case runs, so it asks once; and one upload bucket, as one host keeps every upload.
 const (
 	mediaHostsTTL = time.Hour
 	mediaAuthTTL  = time.Hour
@@ -216,9 +215,12 @@ func (s *Server) closeSessions() {
 	}
 }
 
-// closeSocket closes conn, which the client may have closed first.
+// closeSocket closes conn, which the client may have closed first, or dropped: then the socket closes all the same,
+// though the alert that announces its close has no peer left to write to, a write's error.
 func (s *Server) closeSocket(conn *websocket.Conn) {
-	if err := conn.CloseNow(); err != nil && !errors.Is(err, net.ErrClosed) {
+	err := conn.CloseNow()
+	var alert *net.OpError
+	if err != nil && !errors.Is(err, net.ErrClosed) && (!errors.As(err, &alert) || alert.Op != "write") {
 		s.t.Errorf("whatsapptest: closing a socket: %v", err)
 	}
 }

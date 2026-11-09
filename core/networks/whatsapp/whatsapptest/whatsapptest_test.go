@@ -56,6 +56,7 @@ func TestALinkedClientRunsWhatsmeowsOwnCodeAgainstTheFake(t *testing.T) {
 		"its media goes up and comes back":           {then: mediaGoesUpAndComesBack},
 		"it reconnects once the network is back":     {then: reconnectsOnceTheNetworkIsBack},
 		"it gives up a silent socket and reconnects": {then: givesUpASilentSocketAndReconnects},
+		"a socket its client drops fails nothing":    {then: dropsItsSocket},
 		"a socket that breaks the protocol fails the test": {then: breaksTheProtocol,
 			reported: []string{"broke the protocol", "no WhatsApp connection header"}},
 	} {
@@ -139,6 +140,21 @@ func givesUpASilentSocketAndReconnects(t *testing.T, server *Server, client *wha
 	if !client.IsLoggedIn() {
 		t.Error("the client reconnected but is not logged in")
 	}
+}
+
+// A second socket, no whatsmeow client's, is dropped by its client without a close, as a lost connection drops one,
+// while the fake waits for its handshake; the fake closes it too, as the network goes away, before it has read the
+// drop.
+func dropsItsSocket(t *testing.T, server *Server, _ *whatsmeow.Client, _ <-chan any) {
+	conn, _, err := websocket.Dial(t.Context(), socket.URL, &websocket.DialOptions{HTTPClient: server.http.Client()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := conn.CloseNow(); err != nil {
+		t.Fatal(err)
+	}
+	server.SetOffline(true)
+	synctest.Wait()
 }
 
 // A second socket, no whatsmeow client's, sends a frame without WhatsApp's connection header.
