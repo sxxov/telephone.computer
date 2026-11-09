@@ -690,10 +690,14 @@ The highest-risk screen is built first, as a measured spike (gate G3).
 - **iOS candidates:**
   - a `UICollectionView` with a diffable data source and SwiftUI cells (`UIHostingConfiguration`), the expected winner
     for prepending without a jump;
-  - SwiftUI `ScrollView` + `LazyVStack` with `defaultScrollAnchor(.bottom)` and `scrollPosition`.
+  - SwiftUI `ScrollView` + `LazyVStack` with `defaultScrollAnchor(.bottom, for: .initialOffset)`,
+    `defaultScrollAnchor(.top, for: .alignment)` and `scrollPosition`.
 
   The list is never inverted, so the system scroll edge, status-bar tap and bar insets work unchanged.
-- **Android:** `LazyColumn(reverseLayout = true)`, stable keys, `Modifier.animateItem()`.
+- **Android:** `LazyColumn(reverseLayout = true, verticalArrangement = Arrangement.Top)`, stable keys,
+  `Modifier.animateItem()`.
+- **A short chat**, one shorter than the list's room, starts at the top, under its date chip and notices, as
+  WhatsApp's does (C150); a longer one opens at its newest row. Both platforms.
 - **Rules for no jumps:**
   - stable ids;
   - heights from content only;
