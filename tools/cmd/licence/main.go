@@ -10,8 +10,9 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"strings"
+	"slices"
 
+	"telephone.computer/tools/internal/command"
 	"telephone.computer/tools/licence"
 	"telephone.computer/tools/workspace"
 )
@@ -30,7 +31,7 @@ func main() {
 	env := workspace.Server.With("GOOS="+*goos, "GOARCH="+*goarch).Env
 	if *dryRun {
 		args := workspace.ListArgs(workspace.PackageFields, false, false, patterns...)
-		fmt.Printf("%s go %s\n", strings.Join(env, " "), strings.Join(args, " "))
+		fmt.Println(command.Line(slices.Concat(env, []string{"go"}, args)...))
 		for _, rule := range licence.Server {
 			fmt.Printf("forbid %s (%s): %s\n", rule.Module, rule.Licence, rule.Why)
 		}

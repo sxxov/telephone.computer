@@ -72,10 +72,12 @@ func TestTaskSteps(t *testing.T) {
 func TestDescribe(t *testing.T) {
 	got := steps.Describe([]steps.Step{
 		{Name: "check", Args: []string{"mise", "run", "check"}},
+		{Name: "race", Args: []string{"go", "test", "-race", "-run", "^(TestA|TestB)$", "./..."}},
 		{Name: "android", Task: "test:android-l3"},
 		{Name: "shrink", Check: func(string) error { return nil }},
 	})
-	want := "check: mise run check\nandroid: mise run test:android-l3, once the task exists\nshrink: in process\n"
+	want := "check: mise run check\nrace: go test -race -run '^(TestA|TestB)$' ./...\n" +
+		"android: mise run test:android-l3, once the task exists\nshrink: in process\n"
 	if got != want {
 		t.Fatalf("Describe =\n%s\nwant\n%s", got, want)
 	}

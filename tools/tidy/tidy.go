@@ -97,7 +97,7 @@ func (t Tidy) module(m module, modules []module, gowork string) ([]string, error
 		return nil, nil
 	case t.DryRun:
 		if len(edits) > 0 {
-			t.say("tidy: %s: go mod edit %s\n", m.dir, strings.Join(edits, " "))
+			t.say("tidy: %s: %s\n", m.dir, command.Line(slices.Concat([]string{"go", "mod", "edit"}, edits)...))
 		}
 		t.say("tidy: %s: GOWORK=off go mod tidy\n", m.dir)
 		return nil, nil
@@ -119,7 +119,7 @@ func (t Tidy) replaces(m module, modules []module, gowork string) ([]string, err
 	dir := filepath.Join(t.Root, filepath.FromSlash(m.dir))
 	if t.Verbose {
 		args := workspace.ListArgs(workspace.PackageFields, true, false, "./...")
-		t.say("tidy: %s: %s go %s\n", m.dir, workspace.Env(gowork), strings.Join(args, " "))
+		t.say("tidy: %s: %s\n", m.dir, command.Line(slices.Concat([]string{workspace.Env(gowork), "go"}, args)...))
 	}
 	packages, err := workspace.List(context.Background(), dir, []string{workspace.Env(gowork)}, true, "./...")
 	if err != nil {
@@ -230,7 +230,8 @@ func (t Tidy) goOut(dir, gowork string, args ...string) (string, error) {
 		if err != nil {
 			rel = dir
 		}
-		t.say("tidy: %s: %s go %s\n", filepath.ToSlash(rel), workspace.Env(gowork), strings.Join(args, " "))
+		t.say("tidy: %s: %s\n", filepath.ToSlash(rel),
+			command.Line(slices.Concat([]string{workspace.Env(gowork), "go"}, args)...))
 	}
 	err := command.Run(context.Background(), spec, "go", args...)
 	return out.String(), err

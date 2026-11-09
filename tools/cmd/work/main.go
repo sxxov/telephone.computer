@@ -13,7 +13,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"strings"
+	"slices"
 
 	"telephone.computer/tools/internal/command"
 	"telephone.computer/tools/workspace"
@@ -46,7 +46,7 @@ func main() {
 	for _, build := range workspace.Builds(configurations, modules) {
 		args := workspace.Expand(flag.Args(), build.Patterns)
 		if *dryRun || *verbose {
-			fmt.Println(strings.Join(append(append([]string{}, build.Env...), args...), " "))
+			fmt.Println(command.Line(slices.Concat(build.Env, args)...))
 			if *dryRun {
 				continue
 			}

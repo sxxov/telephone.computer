@@ -19,7 +19,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
-	"strings"
+	"slices"
 	"syscall"
 
 	"telephone.computer/tools/internal/command"
@@ -63,7 +63,8 @@ func deploy(ctx context.Context, repo string, opts Options, out io.Writer, run c
 	}
 	_, _ = fmt.Fprintf(out, "deploy: main at %s, %s\n", commit.Label(), commit.Subject)
 	if opts.DryRun {
-		_, _ = fmt.Fprintf(out, "deploy: would export it and run there: fly %s\n", strings.Join(args, " "))
+		_, _ = fmt.Fprintf(out, "deploy: would export it and run there: %s\n",
+			command.Line(slices.Concat([]string{"fly"}, args)...))
 		return nil
 	}
 	return commit.Export(repo, func(tree string) error {

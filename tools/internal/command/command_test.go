@@ -13,6 +13,26 @@ import (
 	"telephone.computer/tools/internal/fixture"
 )
 
+// A shell reads Line's line back as the words it was given, each that needs it quoted: an empty word, a space, a
+// quote, a pipe in a regular expression, a variable and a glob; a plain word and an environment's pair stay bare.
+func TestLineIsWhatAShellReadsBack(t *testing.T) {
+	t.Parallel()
+	words := []string{"GOWORK=go.work", "go", "test", "-run", "^(TestA|TestB)$", "", "a b", "it's", `a"b`, "$HOME",
+		"*", "./tools/audit/reimpl"}
+	line := command.Line(words...)
+	if want := "GOWORK=go.work go test -run '^(TestA|TestB)$' '' 'a b' 'it'\\''s' 'a\"b' '$HOME' '*' " +
+		"./tools/audit/reimpl"; line != want {
+		t.Errorf("Line = %s; want %s", line, want)
+	}
+	out, err := command.Output(t.Context(), command.Spec{}, "sh", "-c", `printf '%s\0' `+line)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Split(strings.TrimSuffix(string(out), "\x00"), "\x00"); !slices.Equal(got, words) {
+		t.Errorf("sh read %q back from %s; want %q", got, line, words)
+	}
+}
+
 // Local is the list git itself gives for the variables that point it at a repository.
 func TestLocalIsGits(t *testing.T) {
 	t.Parallel()

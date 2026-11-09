@@ -87,7 +87,7 @@ func Describe(steps []Step) string {
 		case step.Task != "":
 			fmt.Fprintf(&b, "%s: mise run %s, once the task exists\n", step.Name, step.Task)
 		default:
-			fmt.Fprintf(&b, "%s: %s\n", step.Name, strings.Join(step.Args, " "))
+			fmt.Fprintf(&b, "%s: %s\n", step.Name, command.Line(step.Args...))
 		}
 	}
 	return b.String()
