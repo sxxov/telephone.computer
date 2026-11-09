@@ -1,11 +1,33 @@
 // Package names says what the syntax and the types an analyzer or audit metric sees name: the identifier an
-// expression names, an object's full name, the named type a type stands for, and whether a type is a bool or a number.
+// expression names, the name a file gives an import, an object's full name, the named type a type stands for, and
+// whether a type is a bool or a number.
 package names
 
 import (
 	"go/ast"
 	"go/types"
+	"path"
+	"strconv"
 )
+
+// Binding returns the name file gives the package at importPath, the path's last element when the import names none,
+// or dot when it imports it with a dot; "" and false when file does not import it, or imports it blank.
+func Binding(file *ast.File, importPath string) (local string, dot bool) {
+	for _, spec := range file.Imports {
+		if p, err := strconv.Unquote(spec.Path.Value); err != nil || p != importPath {
+			continue
+		}
+		switch {
+		case spec.Name == nil:
+			return path.Base(importPath), false
+		case spec.Name.Name == ".":
+			return "", true
+		case spec.Name.Name != "_":
+			return spec.Name.Name, false
+		}
+	}
+	return "", false
+}
 
 // Ident is the identifier an expression names, through parentheses, a selector (a package qualifier, a field or a
 // method) and a generic function's instantiation, or nil. For a call, it is the identifier of the function it calls.

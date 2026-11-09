@@ -182,3 +182,29 @@ func TestNamed(t *testing.T) {
 		}
 	}
 }
+
+// A file binds an import to its path's last element, to the name it gives it, or to a dot, the path written as an
+// interpreted or a raw string; a blank import, and a file that does not import it, bind nothing.
+func TestBinding(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, imports, local string
+		dot                  bool
+	}{
+		{"by the path's last element", `import "example.com/a/pkg"`, "pkg", false},
+		{"by a name", `import p "example.com/a/pkg"`, "p", false},
+		{"written as a raw string", "import p `example.com/a/pkg`", "p", false},
+		{"with a dot", `import . "example.com/a/pkg"`, "", true},
+		{"blank", `import _ "example.com/a/pkg"`, "", false},
+		{"blank, then by a name", "import (\n\t_ \"example.com/a/pkg\"\n\tq \"example.com/a/pkg\"\n)", "q", false},
+		{"not at all", `import "example.com/a/other"`, "", false},
+	} {
+		file, err := parser.ParseFile(token.NewFileSet(), "x.go", "package x\n\n"+tc.imports+"\n", parser.ImportsOnly)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if local, dot := names.Binding(file, "example.com/a/pkg"); local != tc.local || dot != tc.dot {
+			t.Errorf("%s: Binding = %q, %v; want %q, %v", tc.name, local, dot, tc.local, tc.dot)
+		}
+	}
+}

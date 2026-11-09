@@ -13,10 +13,8 @@ import (
 	"go/parser"
 	"go/token"
 	"go/types"
-	"path"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 
 	"golang.org/x/tools/go/analysis"
@@ -63,7 +61,7 @@ func run(pass *analysis.Pass) (any, error) {
 
 // check reports file's writes to the hook. typed says whether pass.TypesInfo covers file.
 func check(pass *analysis.Pass, file *ast.File, name string, typed bool) {
-	local, dot := binding(file)
+	local, dot := names.Binding(file, Connector)
 	if local == "" && !dot {
 		return
 	}
@@ -121,22 +119,4 @@ func check(pass *analysis.Pass, file *ast.File, name string, typed bool) {
 		}
 		return true
 	})
-}
-
-// binding returns the name file gives the connector package, or dot when it imports it with a dot.
-func binding(file *ast.File) (local string, dot bool) {
-	for _, spec := range file.Imports {
-		if p, err := strconv.Unquote(spec.Path.Value); err != nil || p != Connector {
-			continue
-		}
-		switch {
-		case spec.Name == nil:
-			return path.Base(Connector), false
-		case spec.Name.Name == ".":
-			return "", true
-		case spec.Name.Name != "_":
-			return spec.Name.Name, false
-		}
-	}
-	return "", false
 }
