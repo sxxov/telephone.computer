@@ -50,10 +50,14 @@ type Store struct {
 }
 
 // Open opens the core.sqlite at path, creating it if need be, and migrates it (sqltx.Open). WAL with
-// synchronous=NORMAL keeps every commit through a process kill; secure_delete=FAST zeroes deleted text where that
-// costs no extra write. The readers open the file read-only, once the writer has made it WAL.
+// synchronous=NORMAL keeps every commit through a process kill; secure_delete=on zeroes deleted text as its pages are
+// freed, a long text's overflow pages and the search index's included, which FAST leaves on the freelist as they were.
+// Deleted text still stays a while, as WAL keeps it: in the file, until the next checkpoint (SQLite's, at 1000 WAL
+// pages, or Close's) writes the zeroed pages over it; and in the WAL, in the frame of every write to a page that held
+// it, the write that put it there and any later one, such as a status change on its row, until SQLite writes over
+// them or Close removes the WAL. The readers open the file read-only, once the writer has made it WAL.
 func Open(ctx context.Context, path string) (*Store, error) {
-	writer := open(path, fmt.Sprintf("_journal_mode=WAL&_synchronous=NORMAL&_foreign_keys=on&_secure_delete=fast"+
+	writer := open(path, fmt.Sprintf("_journal_mode=WAL&_synchronous=NORMAL&_foreign_keys=on&_secure_delete=on"+
 		"&_txlock=immediate&_busy_timeout=%d", busyTimeout))
 	readers := open(path, fmt.Sprintf("mode=ro&_query_only=on&_busy_timeout=%d", busyTimeout))
 	readers.SetMaxOpenConns(readConns)

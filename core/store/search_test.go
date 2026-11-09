@@ -6,6 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -105,20 +108,24 @@ func indexed(ctx context.Context, s *Store) (string, error) {
 	return all.String(), err
 }
 
+// oldTextChanges take a message's text away, given its rowid: a delete, a delete for everyone, which empties it, and
+// an edit. The message's source id is m1.
+var oldTextChanges = map[string]func(*coredb.Queries, int64) error{
+	"deleted": func(q *coredb.Queries, rowid int64) error { return q.DeleteMessage(context.Background(), rowid) },
+	"deleted for everyone": func(q *coredb.Queries, _ int64) error {
+		return q.DeletePart(context.Background(), coredb.DeletePartParams{ChatID: seedChatID,
+			SourceID: sql.NullString{String: "m1", Valid: true}})
+	},
+	"edited": func(q *coredb.Queries, rowid int64) error {
+		return q.EditMessage(context.Background(), coredb.EditMessageParams{Text: "other words", Rowid: rowid})
+	},
+}
+
 // A message deleted, emptied as a delete for everyone empties it, or edited leaves no copy of its old words in the
 // index's segments, where a plain delete would keep them until a merge.
 func TestAMessagesOldWordsLeaveTheSearchIndexFile(t *testing.T) {
 	t.Parallel()
-	for name, change := range map[string]func(*coredb.Queries, int64) error{
-		"deleted": func(q *coredb.Queries, rowid int64) error { return q.DeleteMessage(context.Background(), rowid) },
-		"deleted for everyone": func(q *coredb.Queries, _ int64) error {
-			return q.DeletePart(context.Background(), coredb.DeletePartParams{ChatID: seedChatID,
-				SourceID: sql.NullString{String: "m1", Valid: true}})
-		},
-		"edited": func(q *coredb.Queries, rowid int64) error {
-			return q.EditMessage(context.Background(), coredb.EditMessageParams{Text: "other words", Rowid: rowid})
-		},
-	} {
+	for name, change := range oldTextChanges {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
@@ -140,6 +147,67 @@ func TestAMessagesOldWordsLeaveTheSearchIndexFile(t *testing.T) {
 				after, err := indexed(t.Context(), s)
 				if form, holds := logtest.Holds(after); err != nil || holds {
 					t.Errorf("the index still holds the message's old words (%s), %v", form, err)
+				}
+			})
+		})
+	}
+}
+
+// holds reports whether the file at path holds the sentinel, in any form logtest finds; a file that is not there
+// holds nothing.
+func holds(path string) (string, bool, error) {
+	b, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", false, nil
+	} else if err != nil {
+		return "", false, err
+	}
+	form, held := logtest.Holds(string(b))
+	return form, held, nil
+}
+
+// A message's old text leaves core.sqlite's bytes once it is deleted, deleted for everyone or edited: each page that
+// held it, the text's own and the search index's, is zeroed as it is freed (secure_delete), so the WAL takes zeroed
+// pages alone, and the file once they are checkpointed into it. The text is longer than a page, so it spills onto
+// overflow pages, which secure_delete=fast frees as they were. The file holds the text first, from a checkpoint, so
+// the scan is seen to find it. What this leaves, Open says: the file until the checkpoint, and the WAL frames of every
+// write to a page that held the text, of which this test's close and reopen left none.
+func TestAMessagesOldTextLeavesTheFileAndItsWAL(t *testing.T) {
+	t.Parallel()
+	for name, change := range oldTextChanges {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				path := filepath.Join(t.TempDir(), "core.sqlite")
+				s, err := Open(t.Context(), path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				said := message("alice", 1000, strings.Repeat(logtest.Sentinel+" ", 200))
+				said.SourceID = sql.NullString{String: "m1", Valid: true}
+				var rowids []int64
+				// Closing checkpoints the WAL into the file, and removes it.
+				if err := errors.Join(s.Write(t.Context(), seeded(&rowids, said)), s.Close()); err != nil {
+					t.Fatal(err)
+				}
+				if _, held, err := holds(path); err != nil || !held {
+					t.Fatalf("the file holds none of the message to begin with (%v)", err)
+				}
+				if s, err = Open(t.Context(), path); err != nil {
+					t.Fatal(err)
+				}
+				if err := s.Write(t.Context(), func(q *coredb.Queries) error { return change(q, rowids[0]) }); err != nil {
+					t.Fatal(err)
+				}
+				// Until a checkpoint the file keeps its pages as they were, and the WAL holds the pages that replace them.
+				if form, held, err := holds(path + "-wal"); err != nil || held {
+					t.Errorf("the WAL holds the old text (%s), %v", form, err)
+				}
+				if err := s.Close(); err != nil {
+					t.Fatal(err)
+				}
+				if form, held, err := holds(path); err != nil || held {
+					t.Errorf("after a checkpoint, the file holds the old text (%s), %v", form, err)
 				}
 			})
 		})
