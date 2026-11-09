@@ -23,12 +23,12 @@ final class AnchoredCollectionView: UICollectionView {
     override func layoutSubviews() {
         if bounds.height != height {
             let edge = held.flatMap { $0.offset == contentOffset.y ? $0.edge : nil } ?? contentOffset.y + height
-            contentOffset.y = min(max(edge - bounds.height, -adjustedContentInset.top), bottom)
+            contentOffset.y = min(max(edge - bounds.height, -adjustedContentInset.top), bottomOffset)
             held = (edge, contentOffset.y)
         }
         height = bounds.height
         super.layoutSubviews()
-        let target = bottom + (settling ? 0 : glide?.trailing ?? 0)
+        let target = bottomOffset + (settling ? 0 : glide?.trailing ?? 0)
         if pinned, !isTracking, !isDecelerating, abs(contentOffset.y - target) > 0.5 {
             contentOffset.y = target
             super.layoutSubviews()
@@ -52,8 +52,12 @@ final class AnchoredCollectionView: UICollectionView {
     override func setContentOffset(_ offset: CGPoint, animated: Bool) {
         if !holding { super.setContentOffset(offset, animated: animated) }
     }
+}
 
-    private var bottom: CGFloat {
+extension UIScrollView {
+    /// The offset at which the content's end meets the viewport's bottom, above the bottom inset: where a list at
+    /// the bottom stands. Content shorter than the viewport stands at the top.
+    public var bottomOffset: CGFloat {
         max(-adjustedContentInset.top, contentSize.height - bounds.height + adjustedContentInset.bottom)
     }
 }

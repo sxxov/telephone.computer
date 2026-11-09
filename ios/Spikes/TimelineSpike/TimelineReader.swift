@@ -135,10 +135,10 @@ final class CollectionReader: FrameReader {
     func send(_ update: () -> Void) {
         guard let view = view ?? find() else { return update() }
         let before = trailing
-        let wasAtBottom = view.contentOffset.y - before >= Self.bottom(of: view) - 1
+        let wasAtBottom = view.contentOffset.y - before >= view.bottomOffset - 1
         update()
         guard wasAtBottom else { return }
-        let distance = view.contentOffset.y - Self.bottom(of: view) - before
+        let distance = view.contentOffset.y - view.bottomOffset - before
         if abs(distance) > 0.5 {
             glides.append(Glide(began: nil, distance: distance))
             glided += distance
@@ -174,13 +174,8 @@ final class CollectionReader: FrameReader {
         return TimelineFrame(
             time: tick.start, rows: rows, viewport: viewport, drawnViewport: drawnViewport,
             scrolling: view.isTracking || view.isDecelerating, glided: glided,
-            blank: blank(in: view, drawnViewport), atBottom: model.minY - trailing >= Self.bottom(of: view) - 1,
+            blank: blank(in: view, drawnViewport), atBottom: model.minY - trailing >= view.bottomOffset - 1,
             content: view.contentSize.height)
-    }
-
-    private static func bottom(of view: UIScrollView) -> CGFloat {
-        let inset = view.adjustedContentInset
-        return max(-inset.top, view.contentSize.height - view.bounds.height + inset.bottom)
     }
 
     /// The list in the window: the collection view whose accessibility identifier is "timeline".

@@ -190,7 +190,7 @@ public struct CollectionTimeline<Row: ObservedRow, Cell: View>: UIViewRepresenta
             guard let view else { return }
             let start = view.contentOffset.y
             settleAtBottom()
-            glide.glide(view, from: start, to: bottomOffset)
+            glide.glide(view, from: start, to: view.bottomOffset)
         }
 
         /// A drag that starts while the list glides catches it where it is drawn, and the drag moves the rows from
@@ -209,8 +209,8 @@ public struct CollectionTimeline<Row: ObservedRow, Cell: View>: UIViewRepresenta
             defer { view.settling = false }
             for _ in 0..<8 {
                 view.layoutIfNeeded()
-                if abs(view.contentOffset.y - bottomOffset) < 0.5 { return }
-                view.contentOffset.y = bottomOffset
+                if abs(view.contentOffset.y - view.bottomOffset) < 0.5 { return }
+                view.contentOffset.y = view.bottomOffset
             }
         }
 
@@ -231,16 +231,10 @@ public struct CollectionTimeline<Row: ObservedRow, Cell: View>: UIViewRepresenta
             view?.pinned = atBottom
         }
 
-        private var bottomOffset: CGFloat {
-            guard let view else { return 0 }
-            let inset = view.adjustedContentInset
-            return max(-inset.top, view.contentSize.height - view.bounds.height + inset.bottom)
-        }
-
         /// The list stands at the bottom, its glides done.
         private var atBottom: Bool {
             guard let view else { return true }
-            return view.contentOffset.y - glide.trailing >= bottomOffset - 1
+            return view.contentOffset.y - glide.trailing >= view.bottomOffset - 1
         }
 
         /// The ids of the rows drawn on screen now, or in the list's glides over the next 1/30 s (four frames at the
