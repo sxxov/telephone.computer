@@ -126,7 +126,8 @@ var errUnnamedSend = errors.New("bridgev2 named no part for a send the network t
 // sendOutcome records what became of a send from this device, as bridgev2's message status says. A send the network
 // took takes the network's message and part ids, from the event id bridgev2 names its part by, the one this side
 // generates for it (outgoing_message_re_id), and is sent. One it refused fails, for now or for good, with the reason's
-// code alone: the status's message and error can quote the network's text. Any other status changes nothing.
+// code alone (reasonOf): the status's message and error can quote the network's text. Any other status changes
+// nothing.
 func sendOutcome(ctx context.Context, q *coredb.Queries, send eventRef, ms *bridgev2.MessageStatus,
 	named id.EventID,
 ) error {
@@ -151,8 +152,23 @@ func sendOutcome(ctx context.Context, q *coredb.Queries, send eventRef, ms *brid
 	default:
 		return nil
 	}
-	return q.FailPart(ctx, coredb.FailPartParams{Status: failed, Failure: string(ms.ErrorReason), Rowid: send.rowid,
-		ChatID: send.chat, Pending: pending, Waiting: waiting})
+	return q.FailPart(ctx, coredb.FailPartParams{Status: failed, Failure: string(reasonOf(ms.ErrorReason)),
+		Rowid: send.rowid, ChatID: send.chat, Pending: pending, Waiting: waiting})
+}
+
+// reasonOf is why a send failed as its row keeps it: one of mautrix's reason codes, the closed set the apps know. A
+// connector may set any string as the reason, which could quote the network's text, so any other is the generic
+// code; so is none. The switch names every code mautrix declares, so the exhaustive lint fails on one it adds until it
+// is listed here.
+func reasonOf(reason event.MessageStatusReason) event.MessageStatusReason {
+	switch reason {
+	case event.MessageStatusGenericError, event.MessageStatusUnsupported, event.MessageStatusUndecryptable,
+		event.MessageStatusTooOld, event.MessageStatusNetworkError, event.MessageStatusNoPermission,
+		event.MessageStatusBridgeUnavailable:
+		return reason
+	default:
+		return event.MessageStatusGenericError
+	}
 }
 
 // readTo is the user's read up to a part, on any device: the chat's unread count and mark, and the status of the

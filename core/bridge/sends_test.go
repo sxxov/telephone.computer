@@ -50,7 +50,8 @@ func pending(n int, body string) coredb.Message {
 
 // A send from this device ends as bridgev2 reports it: the network took it, and its row takes the network's message id
 // and is sent; or the network refused it, for now or for good, and its row fails with the reason's code alone, never
-// the text of the network's error or of bridgev2's message.
+// the text of the network's error or of bridgev2's message. A reason that is none of mautrix's codes is the generic
+// code.
 func TestASendFromThisDeviceEndsAsTheNetworkAnswered(t *testing.T) {
 	t.Parallel()
 	refused := errors.New("refused " + logtest.Sentinel)
@@ -80,6 +81,16 @@ func TestASendFromThisDeviceEndsAsTheNetworkAnswered(t *testing.T) {
 			want: with(pending(9, "hello"), func(m *coredb.Message) {
 				m.Status, m.Failure = corev1.MessageStatus_MESSAGE_STATUS_FAILED_PERMANENT,
 					string(event.MessageStatusUnsupported)
+			}),
+		},
+		"the network refuses it, with a reason no code names": {
+			send: func(*bridgev2.MatrixMessage) (*bridgev2.MatrixMessageResponse, error) {
+				return nil, bridgev2.MessageStatus{Status: event.MessageStatusFail, InternalError: refused,
+					ErrorReason: event.MessageStatusReason("refused " + logtest.Sentinel), IsCertain: true}
+			},
+			want: with(pending(9, "hello"), func(m *coredb.Message) {
+				m.Status, m.Failure = corev1.MessageStatus_MESSAGE_STATUS_FAILED_PERMANENT,
+					string(event.MessageStatusGenericError)
 			}),
 		},
 	} {
