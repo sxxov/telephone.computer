@@ -14,6 +14,7 @@ import (
 	waLog "go.mau.fi/whatsmeow/util/log"
 
 	"telephone.computer/core/bridge"
+	"telephone.computer/core/bridge/upstreamtest"
 	"telephone.computer/shared/logging"
 	"telephone.computer/shared/logtest"
 )
@@ -27,13 +28,8 @@ func TestWhatsmeowsLinesKeepNoneOfTheirText(t *testing.T) {
 		log := waLog.Zerolog(bridge.Zerolog(logging.New(out))).Sub("Client")
 		log.Warnf("Failed to decrypt message from %s", logtest.Sentinel+"@s.whatsapp.net")
 		log.Errorf("Error handling receipt: %v", errors.New(logtest.Sentinel))
-		logtest.Clean(t, out, upstream("WARN"), upstream("ERROR"))
+		logtest.Clean(t, out, upstreamtest.Line("WARN"), upstreamtest.Line("ERROR"))
 	})
-}
-
-// upstream is a line of an upstream library's at a level, as bridge.Zerolog writes it.
-func upstream(level string) string {
-	return `"level":"` + level + `","msg":"bridgev2 or a network logged; its text and fields are dropped"}`
 }
 
 // libsignal prints every line it logs to stdout until its logger is set up. Through LogLibsignal, a line keeps its
@@ -71,7 +67,7 @@ func TestLibsignalsLinesKeepTheirLevelAloneAndReachNoStdout(t *testing.T) {
 		if _, err := serialize.NewProtoBufSerializer().SignalMessage.Deserialize(nil); err == nil {
 			t.Fatal("libsignal read a signal message of no bytes")
 		}
-		logtest.Clean(t, out, upstream("INFO"), upstream("WARN"), upstream("ERROR"))
+		logtest.Clean(t, out, upstreamtest.Line("INFO"), upstreamtest.Line("WARN"), upstreamtest.Line("ERROR"))
 		if lines := strings.Count(out.String(), "\n"); lines != 4 {
 			t.Errorf("%d lines; want one each for Info, Warning and both Errors, and none for Debug:\n%s", lines,
 				out.String())

@@ -1,4 +1,4 @@
-package bridge
+package bridge_test
 
 import (
 	"errors"
@@ -6,6 +6,8 @@ import (
 	"testing"
 	"testing/synctest"
 
+	"telephone.computer/core/bridge"
+	"telephone.computer/core/bridge/upstreamtest"
 	"telephone.computer/shared/logging"
 	"telephone.computer/shared/logtest"
 )
@@ -16,14 +18,13 @@ func TestUpstreamLinesKeepTheirLevelAlone(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		out := logtest.New(t)
-		log := Zerolog(logging.New(out)).With().Str("portal_id", logtest.Sentinel).Logger()
+		log := bridge.Zerolog(logging.New(out)).With().Str("portal_id", logtest.Sentinel).Logger()
 		log.Debug().Str("event_id", logtest.Sentinel).Msg("below the least level")
 		log.Error().Err(errors.New(logtest.Sentinel)).Str("event_id", logtest.Sentinel).Msg("Failed to send")
 		log.Warn().Msgf("Got receipt from %s", logtest.Sentinel)
 		log.Info().Msg(logtest.Sentinel)
 		log.Log().Msg(logtest.Sentinel)
-		line := func(level string) string { return `"level":"` + level + `","msg":"` + upstreamMessage + `"}` }
-		logtest.Clean(t, out, line("ERROR"), line("WARN"), line("INFO"))
+		logtest.Clean(t, out, upstreamtest.Line("ERROR"), upstreamtest.Line("WARN"), upstreamtest.Line("INFO"))
 		if lines := strings.Count(out.String(), "\n"); lines != 4 {
 			t.Errorf("%d lines; want one each for Error, Warn, Info and no level, and none for Debug:\n%s", lines,
 				out.String())
