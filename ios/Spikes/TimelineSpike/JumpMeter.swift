@@ -27,6 +27,8 @@ import Observation
 final class JumpMeter {
     private(set) var summary = "measuring"
     private(set) var incidents: [String] = []
+    /// No finger moves the list: no drag, and no deceleration after one. It changes only when that does.
+    private(set) var resting = true
 
     @ObservationIgnored private var last: TimelineFrame?
     /// How many updates the harness has applied.
@@ -92,6 +94,7 @@ final class JumpMeter {
             tally.scrolls.append("\(Int((frame.content - frame.viewport.upperBound).rounded())) pt in \(elapsed) ms")
         }
         if frame.scrolling { scrolled = frame.time }
+        if resting == frame.scrolling { resting = !frame.scrolling }
     }
 
     /// Judges the motion of the rows the open window leaves alone, from one frame to the next.

@@ -118,6 +118,10 @@ struct SpikeConversation: View {
                 .accessibilityIdentifier("stream")
             Text(setup.pacer.summary)
                 .accessibilityIdentifier("pacer")
+            if let meter = setup.meter {
+                Text(meter.resting ? "at rest" : "scrolling")
+                    .accessibilityIdentifier("motion")
+            }
             if let meter = setup.meter, !meter.incidents.isEmpty {
                 Text(meter.incidents.joined(separator: " | "))
                     .lineLimit(1)

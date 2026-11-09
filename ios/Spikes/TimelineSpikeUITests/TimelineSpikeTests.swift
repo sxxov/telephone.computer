@@ -48,19 +48,43 @@ final class TimelineSpikeTests: XCTestCase {
             XCTOSSignpostMetric.scrollingAndDecelerationMetric, XCTHitchMetric(application: app),
             XCTCPUMetric(application: app), XCTMemoryMetric(application: app),
         ]
+        // Paces the journey: two seconds of the loaded chat at rest, or of the stream, before the flings.
         sleep(2)
         let before = pacer(app)
         measure(metrics: metrics, options: options) {
             for _ in 0..<5 { timeline.swipeDown(velocity: .fast) }
             for _ in 0..<5 { timeline.swipeUp(velocity: .fast) }
         }
-        sleep(2)
+        // The pacer publishes once a second: two publications after the flings count the frames they drew.
+        for _ in 0..<2 { waitForChange(of: app.staticTexts["pacer"]) }
         let after = pacer(app)
         let hitches = XCTAttachment(
             string: "hitches \(after[0] - before[0]) late \(after[1] - before[1]) ms frames \(after[2] - before[2])")
         hitches.name = "TIMELINE-HITCHES \(list) \(stream)"
         hitches.lifetime = .keepAlways
         add(hitches)
+    }
+
+    /// Waits until the meter has counted a window of a kind, which it does once the window closes.
+    private func waitForWindow(_ kind: String, in meter: XCUIElement) {
+        let counted = NSPredicate(format: "label CONTAINS %@", "; \(kind) ")
+        let done = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: counted, object: meter)], timeout: 20)
+        XCTAssertEqual(done, .completed, "the meter counted no \(kind) window")
+    }
+
+    /// Waits until no finger moves the list, its drags and their decelerations done.
+    private func waitForRest(_ app: XCUIApplication) {
+        let resting = NSPredicate(format: "label == %@", "at rest")
+        let motion = app.staticTexts["motion"]
+        let done = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: resting, object: motion)], timeout: 20)
+        XCTAssertEqual(done, .completed, "the list never came to rest")
+    }
+
+    /// Waits until a readout's label changes from what it is now.
+    private func waitForChange(of readout: XCUIElement) {
+        let changed = NSPredicate(format: "label != %@", readout.label)
+        let done = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: changed, object: readout)], timeout: 10)
+        XCTAssertEqual(done, .completed, "the readout did not change")
     }
 
     /// The frame pacer's hitch count, hitch time in milliseconds and frame count so far.
@@ -72,25 +96,31 @@ final class TimelineSpikeTests: XCTestCase {
     @discardableResult
     private func jumps(list: String) -> String {
         let (app, timeline) = launch(list: list, stream: "live", meter: true, interval: 100)
+        let meter = app.staticTexts["meter"]
+        // Paces the journey: twelve seconds of the stream at the bottom.
         sleep(12)
         timeline.swipeDown()
         timeline.swipeDown()
+        // Paces the journey: twelve seconds of the stream while the user reads history.
         sleep(12)
         for _ in 0..<4 { timeline.swipeUp(velocity: .fast) }
-        sleep(3)
+        waitForRest(app)
         app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue == %@", "Message")).firstMatch
             .tap()
-        sleep(3)
-        let keyboard = app.keyboards.count > 0
+        let keyboard = app.keyboards.firstMatch.waitForExistence(timeout: 10)
+        // Each change of the viewport holds the stream back, so the meter judges it alone; the next update that comes
+        // closes its window, which the summary then counts.
+        waitForWindow("keyboard-up", in: meter)
         app.buttons["suggestions"].tap()
-        sleep(3)
+        waitForWindow("sheet-open", in: meter)
         app.buttons["suggestions"].tap()
-        sleep(3)
+        waitForWindow("sheet-close", in: meter)
         // The composer's field takes a return as a new line, so a drag down the list into the keyboard hides it, as
         // the keyboard's interactive dismissal does.
         timeline.swipeDown()
-        sleep(3)
-        let label = app.staticTexts["meter"].label
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 10))
+        waitForRest(app)
+        let label = meter.label
         let incidents = app.staticTexts["incidents"]
         let summary = XCTAttachment(
             string: "keyboard=\(keyboard): \(label)\n" + (incidents.exists ? incidents.label : "no incidents"))
