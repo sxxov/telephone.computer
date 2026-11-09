@@ -156,20 +156,24 @@ feature/sample/Backticks.kt:18: RawColor: `Color`.Red makes a colour: take it fr
 feature/sample/Backticks.kt:19: RawColor: `colorResource`(R.color.page) makes a colour: take it from MaterialTheme.colorScheme
 feature/sample/Backticks.kt:20: RawFont: FontFamily(...) makes a font: take a type style from MaterialTheme.typography
 feature/sample/Backticks.kt:27: PlatformCheck: `Build`.VERSION checks the platform: designsystem absorbs the difference
-feature/sample/Motion.kt:16: AdHocAnimation: animateFloatAsState animates ad hoc: animate through designsystem's motion
-feature/sample/Motion.kt:17: AdHocAnimation: animateColorAsState animates ad hoc: animate through designsystem's motion
-feature/sample/Motion.kt:18: AdHocAnimation: animateIntAsState animates ad hoc: animate through designsystem's motion
-feature/sample/Motion.kt:19: AdHocAnimation: Animatable animates ad hoc: animate through designsystem's motion
-feature/sample/Motion.kt:20: AdHocAnimation: updateTransition animates ad hoc: animate through designsystem's motion
-feature/sample/Motion.kt:21: AdHocAnimation: rememberTransition animates ad hoc: animate through designsystem's motion
-feature/sample/Motion.kt:22: AdHocAnimation: rememberInfiniteTransition animates ad hoc: animate through designsystem's motion
-feature/sample/Motion.kt:24: AdHocAnimation: animate animates ad hoc: animate through designsystem's motion
-feature/sample/Motion.kt:25: AdHocAnimation: animateDecay animates ad hoc: animate through designsystem's motion
-feature/sample/Motion.kt:27: AdHocAnimation: AnimatedVisibility animates ad hoc: animate through designsystem's motion
-feature/sample/Motion.kt:30: AdHocAnimation: AnimatedContent animates ad hoc: animate through designsystem's motion
-feature/sample/Motion.kt:33: AdHocAnimation: Crossfade animates ad hoc: animate through designsystem's motion
-feature/sample/Motion.kt:36: AdHocAnimation: animateContentSize animates ad hoc: animate through designsystem's motion
+feature/sample/Motion.kt:18: AdHocAnimation: animateFloatAsState animates ad hoc: animate through designsystem's motion
+feature/sample/Motion.kt:19: AdHocAnimation: animateColorAsState animates ad hoc: animate through designsystem's motion
+feature/sample/Motion.kt:20: AdHocAnimation: animateIntAsState animates ad hoc: animate through designsystem's motion
+feature/sample/Motion.kt:21: AdHocAnimation: Animatable animates ad hoc: animate through designsystem's motion
+feature/sample/Motion.kt:22: AdHocAnimation: updateTransition animates ad hoc: animate through designsystem's motion
+feature/sample/Motion.kt:23: AdHocAnimation: rememberTransition animates ad hoc: animate through designsystem's motion
+feature/sample/Motion.kt:24: AdHocAnimation: rememberInfiniteTransition animates ad hoc: animate through designsystem's motion
+feature/sample/Motion.kt:26: AdHocAnimation: animate animates ad hoc: animate through designsystem's motion
+feature/sample/Motion.kt:27: AdHocAnimation: animateDecay animates ad hoc: animate through designsystem's motion
+feature/sample/Motion.kt:29: AdHocAnimation: AnimatedVisibility animates ad hoc: animate through designsystem's motion
+feature/sample/Motion.kt:32: AdHocAnimation: AnimatedContent animates ad hoc: animate through designsystem's motion
+feature/sample/Motion.kt:35: AdHocAnimation: Crossfade animates ad hoc: animate through designsystem's motion
+feature/sample/Motion.kt:38: AdHocAnimation: animateContentSize animates ad hoc: animate through designsystem's motion
 feature/sample/Motion.kt:3: AdHocAnimation: import androidx.compose.animation.* animates ad hoc: animate through designsystem's motion
+feature/sample/Motion.kt:45: AdHocAnimation: animateScrollToItem animates ad hoc: animate through designsystem's motion
+feature/sample/Motion.kt:46: AdHocAnimation: animateScrollBy animates ad hoc: animate through designsystem's motion
+feature/sample/Motion.kt:47: AdHocAnimation: animateScrollTo animates ad hoc: animate through designsystem's motion
+feature/sample/Motion.kt:48: AdHocAnimation: animateScrollToPage animates ad hoc: animate through designsystem's motion
 feature/sample/Motion.kt:4: AdHocAnimation: import androidx.compose.animation.core.animateFloatAsState animates ad hoc: animate through designsystem's motion
 feature/sample/Motion.kt:5: AdHocAnimation: import androidx.compose.animation.fadeIn animates ad hoc: animate through designsystem's motion
 feature/sample/Numbers.kt:13: RawNumber: 2f is a number: take it from designsystem's tokens, or a limit from the core

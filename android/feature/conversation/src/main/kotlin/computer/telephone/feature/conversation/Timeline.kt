@@ -11,9 +11,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -26,15 +25,15 @@ import computer.telephone.coreclient.applyTo
 import computer.telephone.designsystem.Bubble
 import computer.telephone.designsystem.BubbleRun
 import computer.telephone.designsystem.Tokens
-import computer.telephone.designsystem.riseToStart
-import kotlinx.coroutines.CancellationException
+import computer.telephone.designsystem.glideToStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.runningFold
-import kotlinx.coroutines.isActive
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
@@ -50,9 +49,10 @@ fun CoreAPI.timelineRows(request: ObserveTimelineRequest): Flow<List<TimelineRow
 // Timeline draws a chat's rows, newest at the bottom (RFC 6.4), each as designsystem's Bubble in its place in its
 // sender's run. The list is laid out from the bottom up, so the newest row is its first item, and the list keeps the
 // row at the bottom of the view where it is while rows arrive, leave or change above or below it. A row that moves in
-// view moves through the list's own item animation. One effect alone writes the scroll position: when a new newest row
-// arrives while the person is at the newest, or is their own send, the list rises to it, so the new row slides up from
-// the composer and nothing moves in a single frame. Each bubble sets the room above itself, so the list adds none.
+// view moves through the list's own item animation. One effect alone writes the scroll position, for the list's whole
+// life: when a new newest row arrives while the person is at the newest, or is their own send, the list glides to it,
+// so the new row slides up from the composer and nothing moves in a single frame. A row that arrives during the glide
+// is the glide's to follow. Each bubble sets the room above itself, so the list adds none.
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun Timeline(
@@ -62,25 +62,19 @@ internal fun Timeline(
     val state = rememberLazyListState()
     // Whether the newest row is in view and at rest, as the list was last laid out.
     val atNewest by remember(state) { derivedStateOf { !state.canScrollBackward } }
-    // Whether the list is rising to a newest row, so a row that arrives during the rise is followed too.
-    var rising by remember { mutableStateOf(false) }
     val newest = rows.lastOrNull()
-    val follow = atNewest || rising || newest.isOwnSend()
-    val count = rows.size
+    val arrival by rememberUpdatedState(Arrival(newest?.key, atNewest || newest.isOwnSend(), rows.size))
     val time = rememberTimeFormat()
-    LaunchedEffect(newest?.key) {
-        if (!follow) return@LaunchedEffect
-        rising = true
-        try {
-            // The list first lays the new row out below the view, keeping what is in view where it was; then it rises.
-            snapshotFlow { state.layoutInfo.totalItemsCount }.first { it == count }
-            state.riseToStart()
-            rising = false
-        } catch (stopped: CancellationException) {
-            // A newer row took the rise over, and keeps rising; otherwise the person took the list, which stops it.
-            if (!isActive) throw stopped
-            rising = false
-        }
+    LaunchedEffect(state) {
+        snapshotFlow { arrival }
+            .distinctUntilChangedBy { it.key }
+            .filter { it.follow }
+            .collect { followed ->
+                // The list first lays the new row out below the view, keeping what is in view where it was; then it
+                // glides.
+                snapshotFlow { state.layoutInfo.totalItemsCount }.first { it == followed.count }
+                state.glideToStart()
+            }
     }
     LazyColumn(
         modifier = modifier.imeNestedScroll(),
@@ -102,6 +96,14 @@ internal fun Timeline(
         }
     }
 }
+
+// Arrival is the newest row as the list last took it: its key, whether the list follows it, and how many rows the list
+// lays out with it.
+private data class Arrival(
+    val key: String?,
+    val follow: Boolean,
+    val count: Int,
+)
 
 // isOwnSend: the row is a send from this device, written from the tap and not yet handed to the network.
 private fun TimelineRow?.isOwnSend() = this != null && fromMe && status == MessageStatus.PENDING

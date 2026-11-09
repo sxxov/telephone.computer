@@ -11,3 +11,6 @@ fun <T> ContentSwitch(
 ) {
     AnimatedContent(value, transitionSpec = { fadeIn() togetherWith fadeOut() }) { content(it) }
 }
+
+// A list's glide, the one scroll that animates.
+suspend fun LazyListState.glideToStart() = animateScrollBy(-firstVisibleItemScrollOffset.toFloat(), spatialGlide())

@@ -55,6 +55,21 @@ class TimelineTest {
         assertTrue("the second row ends in view, below the first", top("second")!! > top("first")!!)
     }
 
+    // The rise takes the second row on at the speed it has, as iOS's glide adds a glide to a running one: it neither
+    // stops for a frame nor starts again from rest.
+    @Test
+    fun aRowArrivingDuringARiseKeepsItsSpeed() {
+        show()
+        compose.runOnUiThread { rows = rows + row("first") }
+        val before = List(RISE) { compose.mainClock.advanceTimeByFrame().let { top("m29")!! } }
+        compose.runOnUiThread { rows = rows + row("second") }
+        val after = List(SPAN) { compose.mainClock.advanceTimeByFrame().let { top("m29")!! } }
+        val speed = before[RISE - 2] - before[RISE - 1]
+        val steps = (listOf(before.last()) + after).zipWithNext { was, now -> was - now }
+        assertTrue("the rise had begun", speed > 0)
+        assertTrue("the rise moved $speed px a frame, then $steps once the second row came", steps.all { it >= speed })
+    }
+
     @Test
     fun aSendRisesIntoView() {
         show()
@@ -188,6 +203,10 @@ class TimelineTest {
     private companion object {
         const val LIST = "list"
         const val FRAMES = 120
+
+        // The frames a rise runs before a second row arrives, and the frames after it that keep the rise's speed.
+        const val RISE = 5
+        const val SPAN = 2
 
         fun row(
             key: String,

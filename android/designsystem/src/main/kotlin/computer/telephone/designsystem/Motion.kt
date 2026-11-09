@@ -17,10 +17,15 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.MotionScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
+import kotlin.math.abs
 
 // Motion is designsystem's, and this file's alone: detekt's AdHocAnimation finds Compose's animation APIs anywhere
-// else, in a feature module or the rest of designsystem (RFC 6.4). The system animates its own components through
-// TelephoneMotion, and a list animates its own rows (Modifier.animateItem), so neither comes through ContentSwitch.
+// else, in a feature module or the rest of designsystem (RFC 6.4), a list's animated scrolls included, since a list's
+// scroll animates by glideToStart alone. The system animates its own components through TelephoneMotion, and a list
+// animates its own rows (Modifier.animateItem), so neither comes through ContentSwitch.
 
 // TelephoneMotion is Material 3 Expressive's motion scheme from the tokens' springs: spatial ones move position and
 // size, effects ones fade colour and opacity.
@@ -82,33 +87,41 @@ private fun <T> AnimatedContentTransitionScope<T>.transition(motion: SwitchMotio
         SizeTransform(clip = false) { _, _ -> Tokens.Motion.spatialDefault() }
 }
 
-// riseToStart scrolls a list back to rest at its first item on the glide spring, the one a send rises on (C150), so a
-// list laid out from the bottom up rises to its newest row. Where that item is laid out, the spring aims at it exactly.
-// Until then it aims at an estimate from the items in view, and re-aims at the item once the list lays it out, keeping
-// its speed, so the motion neither jumps nor stalls. The list's own animateScrollToItem does the same on a far stiffer
-// spring.
-suspend fun LazyListState.riseToStart() {
-    scroll {
-        val motion = AnimationState(0f)
-        var exact = distanceToStart()
-        var target = exact ?: estimatedDistanceToStart()
-        var scrolled = 0f
-        do {
-            var reaimed = false
-            motion.animateTo(target, Tokens.Motion.spatialGlide(), sequentialAnimation = true) {
-                scrolled += scrollBy(value - scrolled)
-                if (exact == null) {
-                    distanceToStart()?.let {
-                        exact = scrolled + it
-                        target = scrolled + it
+// glideToStart is a list's glide, the one scroll that animates (RFC 6.4) and the twin of iOS's ScrollGlide: it brings
+// a list to rest at its first item on the glide spring, the one a send rises on (C150), so a list laid out from the
+// bottom up rises to its newest row. It follows the start to where it stands. Where the first item is laid out it aims
+// at it exactly, and until then at an estimate from the items in view; whenever a frame's layout moves that aim (the
+// list lays the item out, or a new first item arrives during the glide) it re-aims from where it is, at the speed it
+// has, so the motion neither jumps nor stalls, as a glide on iOS adds to one under way. The person's own scroll catches
+// the glide where it is, and the glide returns. The list's own animateScrollToItem rises on a far stiffer spring.
+suspend fun LazyListState.glideToStart() {
+    try {
+        scroll {
+            val motion = AnimationState(0f)
+            var target = distanceToStart() ?: estimatedDistanceToStart()
+            var scrolled = 0f
+            do {
+                var reaimed = false
+                motion.animateTo(target, Tokens.Motion.spatialGlide(), sequentialAnimation = true) {
+                    scrolled += scrollBy(value - scrolled)
+                    val aim = scrolled + (distanceToStart() ?: estimatedDistanceToStart())
+                    if (abs(aim - target) > ROUNDING) {
+                        target = aim
                         reaimed = true
                         cancelAnimation()
                     }
                 }
-            }
-        } while (reaimed)
+            } while (reaimed)
+        }
+    } catch (caught: CancellationException) {
+        // The person's scroll took the list from the glide. Anything else cancels whoever asked for it.
+        if (!currentCoroutineContext().isActive) throw caught
     }
 }
+
+// How far a glide's aim may move without a re-aim: the list lays its items out on whole pixels, so its distances are
+// rounded by up to one.
+private const val ROUNDING = 1f
 
 // The scroll that brings the first item to rest at the start, when the list has laid it out. An item past the start
 // has a negative offset, so the scroll back to it is that offset.

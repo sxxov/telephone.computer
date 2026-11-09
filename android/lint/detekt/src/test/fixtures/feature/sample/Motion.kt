@@ -12,6 +12,8 @@ fun Motion(
     target: Float,
     rows: List<String>,
     state: LazyListState,
+    scroll: ScrollState,
+    pager: PagerState,
 ) {
     val alpha by animateFloatAsState(if (open) target else 0f) // want "^AdHocAnimation: animateFloatAsState animates ad hoc"
     val tint by animateColorAsState(MaterialTheme.colorScheme.primary) // want "^AdHocAnimation: animateColorAsState "
@@ -34,9 +36,15 @@ fun Motion(
         Text("$shown")
     }
     Box(Modifier.animateContentSize()) // want "^AdHocAnimation: animateContentSize "
-    // The list's own item animation and its scrolling are the list's.
+    // The list's own item animation is the list's, and its scroll moves on designsystem's glide alone.
     LazyColumn(state = state) {
         items(rows, key = { it }) { Text(it, Modifier.animateItem()) }
     }
-    LaunchedEffect(rows) { state.animateScrollToItem(0) }
+    LaunchedEffect(rows) {
+        state.glideToStart()
+        state.animateScrollToItem(0) // want "^AdHocAnimation: animateScrollToItem "
+        state.animateScrollBy(target) // want "^AdHocAnimation: animateScrollBy "
+        scroll.animateScrollTo(0) // want "^AdHocAnimation: animateScrollTo "
+        pager.animateScrollToPage(0) // want "^AdHocAnimation: animateScrollToPage "
+    }
 }

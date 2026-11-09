@@ -12,10 +12,11 @@ import org.jetbrains.kotlin.psi.KtCallExpression
 import org.jetbrains.kotlin.psi.KtElement
 import org.jetbrains.kotlin.psi.KtImportDirective
 
-// AdHocAnimation: motion is designsystem's Motion.kt's, one content switch over AnimatedContent (RFC 6.4), so a feature
-// module and the rest of designsystem import nothing from Compose's animation packages and call none of their APIs, as
-// iOS's feature modules and DesignSystem outside its Motion folder call no withAnimation. detekt.yml says where it
-// applies. A list's own item animation (Modifier.animateItem) and its scrolling are the list's, not ad hoc.
+// AdHocAnimation: motion is designsystem's Motion.kt's, one content switch over AnimatedContent and one glide of a
+// list's scroll (RFC 6.4), so a feature module and the rest of designsystem import nothing from Compose's animation
+// packages and call none of their APIs or the lists' animated scrolls, as iOS's feature modules and DesignSystem
+// outside its Motion folder call no withAnimation and animate no scroll. detekt.yml says where it applies. A list's own
+// item animation (Modifier.animateItem) is the list's, not ad hoc.
 class AdHocAnimation(
     config: Config,
 ) : Rule(config) {
@@ -66,6 +67,11 @@ class AdHocAnimation(
                 "AnimatedVisibility",
                 "AnimatedContent",
                 "Crossfade",
+                // A scroll that animates on its own spring, not the glide's.
+                "animateScrollBy",
+                "animateScrollTo",
+                "animateScrollToItem",
+                "animateScrollToPage",
             )
     }
 }
