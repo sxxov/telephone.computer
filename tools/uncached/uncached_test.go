@@ -84,15 +84,17 @@ func TestLoadingFindsTheTestsThatLoadPackages(t *testing.T) {
 	}
 }
 
+// loadingRun is the go test command a run over module builds, with a -timeout of 2 minutes.
+var loadingRun = []string{"go", "test", "-count=1", "-timeout=2m0s", "-run",
+	"^(TestDirect|TestDot|TestInAnotherFile|TestRaw|TestThroughAHelper|TestThroughAVar)$", "m", "m/a", "m/dot", "m/raw"}
+
 // The loading tests run in one go test, uncached, by their names and their packages' import paths, with the -timeout
 // the task passes; -dry-run prints that command and runs nothing. With no -timeout, or no loading test, nothing runs.
 func TestRunsTheLoadingTestsUncached(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	fixture.Write(t, dir, module)
-	want := []string{"go", "test", "-count=1", "-timeout=2m0s", "-run",
-		"^(TestDirect|TestDot|TestInAnotherFile|TestRaw|TestThroughAHelper|TestThroughAVar)$", "m", "m/a", "m/dot",
-		"m/raw"}
+	want := loadingRun
 	for _, tc := range []struct {
 		name            string
 		dryRun, verbose bool
@@ -141,15 +143,27 @@ func TestRunsTheLoadingTestsUncached(t *testing.T) {
 	}
 }
 
-// A failing go test fails the run.
+// failing is record (fixture.Runner), which then fails each command, as go test exits when a test fails.
+func failing(record command.Runner) command.Runner {
+	return func(ctx context.Context, spec command.Spec, name string, args ...string) error {
+		if err := record(ctx, spec, name, args...); err != nil {
+			return err
+		}
+		return errors.New("exit status 1")
+	}
+}
+
+// A failing go test fails the run, which ran it once, as it built it.
 func TestAFailingTestFailsTheRun(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	fixture.Write(t, dir, module)
-	failing := func(context.Context, command.Spec, string, ...string) error { return errors.New("exit status 1") }
+	var ran []fixture.Ran
 	var out strings.Builder
-	r := Run{Dir: dir, Env: driver.FixtureEnv(), Patterns: []string{"./..."}, Timeout: time.Minute}
-	if code := r.run(t.Context(), failing, &out, &out); code != 1 {
-		t.Errorf("run with a failing go test = %d (%s); want 1", code, out.String())
+	r := Run{Dir: dir, Env: driver.FixtureEnv(), Patterns: []string{"./..."}, Timeout: 2 * time.Minute}
+	if code := r.run(t.Context(), failing(fixture.Runner(t, &ran)), &out, &out); code != 1 || len(ran) != 1 ||
+		!slices.Equal(ran[0].Args, loadingRun) || ran[0].Dir != dir {
+		t.Errorf("run with a failing go test = %d (%s), running %v; want 1, running %q in %s once", code, out.String(),
+			ran, loadingRun, dir)
 	}
 }
