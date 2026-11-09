@@ -164,7 +164,7 @@ custom_rules:
     name: Ad-hoc animation
     included: [/Packages/Features/, /Packages/DesignSystem/, /Spikes/]
     excluded: [/Packages/DesignSystem/Sources/DesignSystem/Motion/, /Spikes/TimelineSpike/StackTimeline\.swift]
-    regex: \b(withAnimation|withTransaction|PhaseAnimator|KeyframeAnimator|UIViewPropertyAnimator|CABasicAnimation|CASpringAnimation)\b|\bUIView\.animate\b|\.(animation|transition|transaction|phaseAnimator|keyframeAnimator)\b
+    regex: \b(withAnimation|withTransaction|PhaseAnimator|KeyframeAnimator|UIViewPropertyAnimator|CABasicAnimation|CASpringAnimation|CAKeyframeAnimation|CATransition|CAAnimationGroup)\b|\bUIView\.(animate|animateKeyframes)\b|\.(animation|transition|transaction|phaseAnimator|keyframeAnimator)\b
     excluded_match_kinds: *code
     message: Motion comes from DesignSystem's Motion (ContentSwitch, ScrollGlide), never its own animation (RFC 6.4)
     severity: error

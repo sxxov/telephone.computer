@@ -41,5 +41,9 @@ struct Motion: View {
         fade.startAnimation()
         view.layer.add(CABasicAnimation(keyPath: "opacity"), forKey: "fade") // want "never its own animation"
         view.layer.add(CASpringAnimation(keyPath: "position"), forKey: "move") // want "never its own animation"
+        UIView.animateKeyframes(withDuration: duration, delay: 0) {} // want "never its own animation"
+        view.layer.add(CAKeyframeAnimation(keyPath: "position"), forKey: "path") // want "never its own animation"
+        view.layer.add(CATransition(), forKey: "swap") // want "never its own animation"
+        view.layer.add(CAAnimationGroup(), forKey: "both") // want "never its own animation"
     }
 }
