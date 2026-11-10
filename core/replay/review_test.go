@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -112,13 +113,16 @@ func TestEveryReplayGoldenCarriesTheApproversStamp(t *testing.T) {
 		os.WriteFile(staleList, []byte("a list, changed\n"), 0o600))
 	stamp, readErr := os.ReadFile(stamped + layout.StampSuffix)
 	var fields map[string]any
-	err = errors.Join(err, readErr, json.Unmarshal(stamp, &fields))
+	if err = errors.Join(err, readErr, json.Unmarshal(stamp, &fields)); err != nil {
+		t.Fatal(err)
+	}
+	key, keyErr := json.Marshal(slices.Sorted(maps.Keys(fields))[0]) // a key of the stamp's, which doubled has twice
 	fields["f"] = "g"
 	wide, wideErr := json.Marshal(fields)
-	err = errors.Join(err, wideErr, os.WriteFile(orphan, stamp, 0o600),
+	err = errors.Join(keyErr, wideErr, os.WriteFile(orphan, stamp, 0o600),
 		os.WriteFile(widened+layout.StampSuffix, wide, 0o600),
 		os.WriteFile(trailed+layout.StampSuffix, append(slices.Clone(stamp), "h\n"...), 0o600),
-		os.WriteFile(doubled+layout.StampSuffix, append([]byte(`{"reviewer": "anyone",`), stamp[1:]...), 0o600))
+		os.WriteFile(doubled+layout.StampSuffix, slices.Concat([]byte("{"), key, []byte(`:"g",`), stamp[1:]), 0o600))
 	if err != nil {
 		t.Fatal(err)
 	}
