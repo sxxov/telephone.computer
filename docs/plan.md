@@ -878,21 +878,21 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 - **Notes.** `LazyColumn(reverseLayout = true)` with `animateItem()`, `imePadding()` and `imeNestedScroll()`. Measure
   with Macrobenchmark `FrameTimingMetric`.
 
-  Merged at dbe873b6 and 704dea83: the timeline, the jank harness on the fake stream, the benchmark build's own app
-  id, the check that the measured APK's id ends in `BENCHMARK_SUFFIX` (`CompilationMode.Full()` reinstalls it), and
-  the desugar_jdk_libs licence row. V2-23 converted the timeline to its components and merged at 92e1e9a6; the art
-  director passed it. Left: the check also requires `BENCHMARK_SUFFIX.isNotEmpty()` (security), and `BENCHMARK`
-  becomes public so `android/app/build.gradle.kts` names it (conformance); then the jank run on the converted
-  timeline, on a quiet host. `TimelineJankBenchmark` compiles but has not run since the conversion.
+  Merged at dbe873b6, 704dea83 and 47b2a512. V2-23 converted the timeline to its components (92e1e9a6), and the art
+  director passed it. Merged pieces:
+  - the timeline;
+  - the jank harness on the fake stream;
+  - the benchmark build's own app id, named from the build logic;
+  - the check that the measured APK's id ends in a non-empty `BENCHMARK_SUFFIX`;
+  - the desugar_jdk_libs licence row;
+  - designsystem's glide, with detekt's ban on every other animated scroll;
+  - a short chat that starts at the top (`Arrangement.Top`, RFC §6.4).
 
-  From the chief architect's ruling on V2-21 (2026-11-09): the scroll glide is a Motion primitive (RFC §6.4). Android's
-  twin goes here: designsystem's own glide, which moves a list to where it stands on `spatialGlide`, and the detekt
-  rule's matching ban on ad-hoc animation outside Motion, with marked cases.
-
-  The art director's major on V2-21's board (2026-11-09): R-12 asks for one structure, but a short chat starts at the
-  top on iOS and at the bottom on Android (`reverseLayout` with no arrangement). Once the product steward confirms
-  what WhatsApp on iOS does (C150), the fix is `verticalArrangement = Arrangement.Top`, and the chief architect has
-  RFC §6.4 name the alignment, since `defaultScrollAnchor(.bottom)` also bottom-aligns short content.
+  Left, in one quiet window (load under 4, or a phone):
+  - the jank run on the converted timeline (`mise run test:android-jank`, 5–10 minutes). `TimelineJankBenchmark`
+    compiles but has not run since the conversion.
+  - the art director's two motion recordings before the owner sees the flow: a send in a short chat, and the send
+    that first fills the view.
 - **Done when.** Jank is within the platform budget on the same stream.
 
 ### V2-24 · Generate snapshots from previews
@@ -900,6 +900,10 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 - **Goal.** Every preview is a snapshot test, so no test asserts a pixel.
 - **Notes.** Roborazzi on the JVM per merge; swift-snapshot-testing nightly and on demand. Accessibility audits at the
   default and largest text. The changed images are what the art director reviews.
+
+  From V2-22's last round: ConversationScreen's and ChatsScreen's previews use `@PreviewLightDark`, so the
+  conversation has no largest-text image (RFC §9.1's L3 row). Either move them to `@BoardPreviews`, or have the
+  `add-snapshot-test` recipe say how a feature screen differs. Settle it with the chief architect.
 - **Done when.** Changing a token produces a reviewed snapshot diff on both platforms.
 
 ### V2-25 · Pass G2a and G3, then re-plan
@@ -1029,7 +1033,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 - **Notes.** From V2-22's conformance review: `add-test` has no template for a Robolectric Compose test stepped frame
   by frame on `mainClock` (V2-22's `TimelineTest`) or for the Macrobenchmark jank harness (`TimelineJankBenchmark`
   with `BenchmarkConvention`, its app id read from the app's APK into BuildConfig). Add both by the `add-recipe`
-  recipe, or split the harness into a recipe of its own if it passes 60 lines.
+  recipe, or split the harness into a recipe of its own if it passes 60 lines. Since 5c8a37ea, `TimelineTest` also
+  asserts the glide's speed in px per frame. The template covers that step.
 - **Done when.** `mise run check:recipes` passes, and each template names V2-22's files as its reference.
 
 
@@ -1126,6 +1131,9 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - swipe to reply (C151), long-press, ticks, quotes, and one draft per chat;
   - the history ring and its drawer;
   - behaviour driven by capabilities.
+
+  From the art director's pass on V2-22: neither spike draws a day chip. This ticket owns iOS's, and V3-11 owns
+  Android's.
 - **Done when.** Rows CH-1…CH-8, CH-12 and CH-13 are evidenced on the Simulator and the owner's iPhone build, and the
   art director passed it.
 
@@ -1193,6 +1201,11 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 - **Goal.** The same slice on Android, one milestone behind, on the same core API.
 - **Notes.** Follow the recipes from V3-07. Material 3 Expressive with predictive back. Data at rest follows C102:
   `allowBackup=false` and data extraction rules. The same parity checklist, and Android journeys.
+
+  From V2-22's spike:
+  - the day chip (the art director's minor; V3-05 has iOS's);
+  - Attach, which does nothing yet;
+  - a failed send's retry, since the spike's row has no `onRetry`.
 
   From V1-18's security review:
   - The app adds `INTERNET`. mise.toml's rule refuses a server URL that is not https, because Android's cleartext
