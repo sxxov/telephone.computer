@@ -36,6 +36,7 @@ import (
 	"telephone.computer/tools/internal/given"
 	"telephone.computer/tools/internal/holds"
 	"telephone.computer/tools/internal/names"
+	"telephone.computer/tools/internal/reach"
 	"telephone.computer/tools/internal/scope"
 )
 
@@ -93,7 +94,7 @@ func run(pass *analysis.Pass) (any, error) {
 		pass: pass, own: scope.Under(pass.Pkg.Path(), loggingPath), harness: scope.Under(pass.Pkg.Path(), scope.Harness...),
 		held: holds.New(isOwned, holds.Reflected, holds.Through), named: holds.New(isName, holds.Reflected, holds.Through),
 	}
-	if slog := reached(pass.Pkg, slogPath, map[*types.Package]bool{}); slog != nil {
+	if slog := reach.Imported(pass.Pkg, slogPath); slog != nil {
 		if logger, ok := slog.Scope().Lookup("Logger").(*types.TypeName); ok {
 			c.logger, _ = logger.Type().(*types.Named)
 		}
@@ -138,22 +139,6 @@ func run(pass *analysis.Pass) (any, error) {
 		})
 	}
 	return nil, nil
-}
-
-// reached finds the package at path among pkg and the packages it imports, directly or not, or nil.
-func reached(pkg *types.Package, path string, seen map[*types.Package]bool) *types.Package {
-	if pkg.Path() == path {
-		return pkg
-	}
-	seen[pkg] = true
-	for _, imported := range pkg.Imports() {
-		if !seen[imported] {
-			if found := reached(imported, path, seen); found != nil {
-				return found
-			}
-		}
-	}
-	return nil
 }
 
 // is reports whether t is, or points to, the type pkgPath.name.

@@ -1,7 +1,8 @@
 # 0016 · tools/internal/reach finds where code can call a refused method
 
-**Status.** Proposed. **Author.** Mautrix engineer, for the delivery lead. **Ticket.** V2-02, part 2, round 3
-(A1, A2, C3, C4).
+**Status.** Accepted (a) by the delivery lead in-session, 2026-11-10: one preparatory commit, so reach lands with
+checkErrText as its first caller. **Author.** Mautrix engineer, for the delivery lead. **Ticket.** V2-02, part 2,
+round 3 (A1, A2, C3, C4).
 
 ## Problem
 
