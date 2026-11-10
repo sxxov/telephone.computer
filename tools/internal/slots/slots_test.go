@@ -55,3 +55,39 @@ func TestEachPlaceAValueGoesHasTheTypeItGivesIt(t *testing.T) {
 	t.Parallel()
 	analysistest.Run(t, analysistest.TestData(), analyzer, "places")
 }
+
+// converting reports, for each call of a function named give, each conversion of what it returns (slots.Converted):
+// "converts" and the conversion's types, or "converts to no place of any type".
+var converting = &analysis.Analyzer{
+	Name: "convertedtest",
+	Doc:  "reports where what give returns is converted to a place of any type",
+	Run: func(pass *analysis.Pass) (any, error) {
+		for _, file := range pass.Files {
+			ast.PreorderStack(file, nil, func(node ast.Node, stack []ast.Node) bool {
+				call, ok := node.(*ast.CallExpr)
+				if !ok {
+					return true
+				}
+				if fn, ok := typeutil.Callee(pass.TypesInfo, call).(*types.Func); !ok || fn.Name() != "give" {
+					return true
+				}
+				var each []string
+				for _, place := range slots.Converted(pass.TypesInfo, call, stack) {
+					each = append(each, types.TypeString(place.From, types.RelativeTo(pass.Pkg))+" to "+
+						types.TypeString(place.To, types.RelativeTo(pass.Pkg)))
+				}
+				if each == nil {
+					each = []string{"to no place of any type"}
+				}
+				pass.Reportf(call.Pos(), "converts %s", strings.Join(each, ", "))
+				return true
+			})
+		}
+		return nil, nil
+	},
+}
+
+func TestAValueIsConvertedWhereItGoesToAPlaceOfAnyType(t *testing.T) {
+	t.Parallel()
+	analysistest.Run(t, analysistest.TestData(), converting, "conversions")
+}
