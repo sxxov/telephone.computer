@@ -2,12 +2,12 @@ package bridge_test
 
 import (
 	"errors"
+	"log/slog"
 	"strings"
 	"testing"
 	"testing/synctest"
 
 	"telephone.computer/core/bridge"
-	"telephone.computer/core/bridge/upstreamtest"
 	"telephone.computer/shared/logging"
 	"telephone.computer/shared/logtest"
 )
@@ -24,7 +24,9 @@ func TestUpstreamLinesKeepTheirLevelAlone(t *testing.T) {
 		log.Warn().Msgf("Got receipt from %s", logtest.Sentinel)
 		log.Info().Msg(logtest.Sentinel)
 		log.Log().Msg(logtest.Sentinel)
-		logtest.Clean(t, out, upstreamtest.Line("ERROR"), upstreamtest.Line("WARN"), upstreamtest.Line("INFO"))
+		logtest.Clean(t, out, logtest.Line(slog.LevelError, bridge.UpstreamMessage)+"}",
+			logtest.Line(slog.LevelWarn, bridge.UpstreamMessage)+"}",
+			logtest.Line(slog.LevelInfo, bridge.UpstreamMessage)+"}")
 		if lines := strings.Count(out.String(), "\n"); lines != 4 {
 			t.Errorf("%d lines; want one each for Error, Warn, Info and no level, and none for Debug:\n%s", lines,
 				out.String())

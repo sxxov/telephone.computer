@@ -2,13 +2,13 @@ package whatsapp
 
 import (
 	"errors"
+	"log/slog"
 	"testing"
 	"testing/synctest"
 
 	waLog "go.mau.fi/whatsmeow/util/log"
 
 	"telephone.computer/core/bridge"
-	"telephone.computer/core/bridge/upstreamtest"
 	"telephone.computer/shared/logging"
 	"telephone.computer/shared/logtest"
 )
@@ -22,6 +22,7 @@ func TestWhatsmeowsLinesKeepNoneOfTheirText(t *testing.T) {
 		log := waLog.Zerolog(bridge.Zerolog(logging.New(out))).Sub("Client")
 		log.Warnf("Failed to decrypt message from %s", logtest.Sentinel+"@s.whatsapp.net")
 		log.Errorf("Error handling receipt: %v", errors.New(logtest.Sentinel))
-		logtest.Clean(t, out, upstreamtest.Line("WARN"), upstreamtest.Line("ERROR"))
+		logtest.Clean(t, out, logtest.Line(slog.LevelWarn, bridge.UpstreamMessage)+"}",
+			logtest.Line(slog.LevelError, bridge.UpstreamMessage)+"}")
 	})
 }

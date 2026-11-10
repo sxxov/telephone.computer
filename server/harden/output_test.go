@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"sync"
 	"testing"
@@ -64,5 +65,5 @@ func TestOutputLeavesStandardErrorToTheLogger(t *testing.T) {
 	if err = errors.Join(err, copyErr, stderr.Close()); err != nil {
 		t.Fatal(err)
 	}
-	logtest.Clean(t, log, `"level":"INFO","msg":"serving"}`, `"level":"WARN","msg":"`+dropped+`","bytes":`)
+	logtest.Clean(t, log, logtest.Line(slog.LevelInfo, "serving")+"}", logtest.Line(slog.LevelWarn, dropped)+`,"bytes":`)
 }

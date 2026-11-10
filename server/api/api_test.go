@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -475,7 +476,8 @@ func TestHealthzServesTheMarkerFromTheVolume(t *testing.T) {
 
 	markerErr = nil
 	mux.ServeHTTP(gone{httptest.NewRecorder()}, httptest.NewRequest(http.MethodGet, "/healthz", nil))
-	if !strings.Contains(out.String(), `"level":"INFO","msg":"healthz client went away","err":"connection reset"`) {
+	if !strings.Contains(out.String(),
+		logtest.Line(slog.LevelInfo, "healthz client went away")+`,"err":"connection reset"`) {
 		t.Errorf("a client gone before the answer is not logged at the handler's level:\n%s", out.String())
 	}
 }

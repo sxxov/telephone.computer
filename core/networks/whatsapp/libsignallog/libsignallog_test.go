@@ -3,6 +3,7 @@ package libsignallog
 import (
 	"bytes"
 	"errors"
+	"log/slog"
 	"os"
 	"strings"
 	"sync"
@@ -12,7 +13,7 @@ import (
 	signal "go.mau.fi/libsignal/logger"
 	"go.mau.fi/libsignal/serialize"
 
-	"telephone.computer/core/bridge/upstreamtest"
+	"telephone.computer/core/bridge"
 	"telephone.computer/shared/logging"
 	"telephone.computer/shared/logtest"
 )
@@ -52,7 +53,9 @@ func TestLibsignalsLinesKeepTheirLevelAloneAndReachNoStdout(t *testing.T) {
 		if _, err := serialize.NewProtoBufSerializer().SignalMessage.Deserialize(nil); err == nil {
 			t.Fatal("libsignal read a signal message of no bytes")
 		}
-		logtest.Clean(t, out, upstreamtest.Line("INFO"), upstreamtest.Line("WARN"), upstreamtest.Line("ERROR"))
+		logtest.Clean(t, out, logtest.Line(slog.LevelInfo, bridge.UpstreamMessage)+"}",
+			logtest.Line(slog.LevelWarn, bridge.UpstreamMessage)+"}",
+			logtest.Line(slog.LevelError, bridge.UpstreamMessage)+"}")
 		if lines := strings.Count(out.String(), "\n"); lines != 4 {
 			t.Errorf("%d lines; want one each for Info, Warning and both Errors, and none for Debug:\n%s", lines,
 				out.String())

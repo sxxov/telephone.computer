@@ -10,7 +10,9 @@ package logtest
 import (
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 	"sync"
@@ -146,6 +148,21 @@ func clean(t testing.TB, w *Writer, problem string) {
 		holding.WriteString(text)
 	}
 	t.Errorf("logtest: %s, %s, in:\n%s", problem, form, strings.TrimSuffix(holding.String(), "\n"))
+}
+
+// Line is how a line of the JSON log the core and the server write goes on after its time: its level and its message,
+// as slog's JSON handler writes them, the level by its String and the message as JSON with no HTML escapes. A test
+// waits for it with Clean or Seen, followed by what it proves comes next: "}" for a line with no attributes, or the
+// first attribute's key.
+func Line(level slog.Level, msg string) string {
+	var quoted strings.Builder
+	encoder := json.NewEncoder(&quoted)
+	encoder.SetEscapeHTML(false)
+	if err := encoder.Encode(msg); err != nil {
+		panic(err) // a string always encodes, and a strings.Builder takes every write
+	}
+	return `"` + slog.LevelKey + `":"` + level.String() + `","` + slog.MessageKey + `":` +
+		strings.TrimSuffix(quoted.String(), "\n")
 }
 
 // Writer keeps everything written to it, from any goroutine: a server's ErrorLog (log.New), a slog handler's output,

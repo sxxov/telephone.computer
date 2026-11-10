@@ -161,7 +161,7 @@ func TestACrashIsReportedAsItsFramesAlone(t *testing.T) {
 	t.Parallel()
 	test := t.Name() // the test each case's server runs as, not the case's
 	asServer(test)
-	crashed := `"level":"ERROR","msg":"` + logging.Crashed + `","panic":"` + logging.CrashType + `","frames":`
+	crashed := logtest.Line(slog.LevelError, logging.Crashed) + `,"panic":"` + logging.CrashType + `","frames":`
 	event := []string{
 		`"logentry":{"formatted":"` + logging.Crashed + `"}`, `"exception":{"values":[{"type":"` + logging.CrashType + `"`,
 	}

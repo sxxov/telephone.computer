@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -53,17 +54,19 @@ func TestEachAlertFiresPastItsLimit(t *testing.T) {
 				tenants: ago(alert.TenantsLag - alert.Every + time.Second), deferred: alert.DeferredAge + time.Second,
 			},
 			log: []string{
-				fmt.Sprintf(`"level":"ERROR","msg":%q,"percent":%d}`, alert.DiskFull, alert.DiskPercent+1),
-				fmt.Sprintf(`"level":"ERROR","msg":%q,"set":%q,"age_s":%d}`, alert.Lags, store.ControlName,
+				logtest.Line(slog.LevelError, alert.DiskFull) + fmt.Sprintf(`,"percent":%d}`, alert.DiskPercent+1),
+				logtest.Line(slog.LevelError, alert.Lags) + fmt.Sprintf(`,"set":%q,"age_s":%d}`, store.ControlName,
 					(alert.ControlLag+time.Second)/time.Second),
-				fmt.Sprintf(`"level":"ERROR","msg":%q,"set":%q,"age_s":%d}`, alert.Lags, replica.TenantsSet,
+				logtest.Line(slog.LevelError, alert.Lags) + fmt.Sprintf(`,"set":%q,"age_s":%d}`, replica.TenantsSet,
 					(alert.TenantsLag+time.Second)/time.Second),
-				fmt.Sprintf(`"level":"ERROR","msg":%q,"age_s":%d}`, alert.Late, (alert.DeferredAge+time.Second)/time.Second),
+				logtest.Line(slog.LevelError, alert.Late) + fmt.Sprintf(`,"age_s":%d}`,
+					(alert.DeferredAge+time.Second)/time.Second),
 			},
 		},
 		"a disk that cannot be read": {
 			state: state{diskErr: errors.New("statfs /data: input/output error")},
-			log:   []string{`"level":"ERROR","msg":"data volume use unreadable","err":"statfs /data: input/output error"}`},
+			log: []string{logtest.Line(slog.LevelError, "data volume use unreadable") +
+				`,"err":"statfs /data: input/output error"}`},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

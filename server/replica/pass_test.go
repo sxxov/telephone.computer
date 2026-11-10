@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"slices"
 	"strings"
@@ -108,7 +109,7 @@ func TestAControlPassSlowerThanItsIntervalIsAnError(t *testing.T) {
 				if err := errors.Join(volume(t.Context(), dir), r.Sync(t.Context())); err != nil {
 					t.Fatal(err)
 				}
-				line := fmt.Sprintf(`"level":"ERROR","msg":%q,"set":%q`, replica.SlowPass, store.ControlName)
+				line := logtest.Line(slog.LevelError, replica.SlowPass) + fmt.Sprintf(`,"set":%q`, store.ControlName)
 				if got := strings.Count(log.String(), line); got != 1 && tc.slow || got != 0 && !tc.slow {
 					t.Errorf("a pass whose put took %v logged %d slow passes, want slow %t:\n%s", tc.put, got, tc.slow, log)
 				}

@@ -167,6 +167,20 @@ func TestCleanWaitsForTheLinesThatProveItsSink(t *testing.T) {
 	})
 }
 
+// Line is what slog's JSON handler writes for a line's level and message, whatever the message holds: quotes, a
+// backslash, HTML's <, > and &, a control character and letters beyond ASCII; and at a level between slog's names.
+func TestLineIsWhatSlogsJSONHandlerWrites(t *testing.T) {
+	t.Parallel()
+	const msg = "a \"quoted\" \\ <b> & c\n\x01 é 中"
+	for _, level := range []slog.Level{slog.LevelDebug, slog.LevelInfo, slog.LevelWarn, slog.LevelError, slog.LevelError + 2} {
+		var w Writer
+		slog.New(slog.NewJSONHandler(&w, &slog.HandlerOptions{Level: slog.LevelDebug})).Log(t.Context(), level, msg)
+		if line := Line(level, msg); !strings.Contains(w.String(), line+"}") {
+			t.Errorf("Line(%v) = %s; slog wrote %s", level, line, w.String())
+		}
+	}
+}
+
 // Clean fails the test once, quoting only the lines that hold the sentinel, whether the log holds it at Clean or the
 // server writes it as it closes, in a cleanup made after the log.
 func TestCleanFailsALogThatEverHoldsTheSentinel(t *testing.T) {
