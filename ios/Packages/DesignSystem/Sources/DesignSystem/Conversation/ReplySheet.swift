@@ -141,7 +141,7 @@ public struct ReplySheet: View {
                 Sample("A real reply, and the options still arriving") {
                     ReplySheet(
                         message: .sample("Can someone pick up the cake?") { $0.senderName = "Daniel" }, time: "18:06",
-                        realReply: .init(fromMe: true, text: "I'll get it on the way"),
+                        realReply: .init(summary: .sample("I'll get it on the way", fromMe: true)),
                         options: nil, ask: .constant("make it shorter"), onPick: { _ in }, onCollapse: {})
                 }
             }

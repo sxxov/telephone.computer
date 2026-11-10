@@ -402,41 +402,29 @@ data class InboxRow(
 sealed interface InboxPreview {
     // Message is the newest message.
     data class Message(
-        // The sender's name in a group; empty in a direct chat and for the user's own messages.
-        val senderName: String = "",
-        // Set when this account sent it.
-        val fromMe: Boolean = false,
-        // Its text, or a media message's caption.
-        val text: String = "",
+        // The message, whose sender_name is its sender's in a group, and empty in a direct chat.
+        val summary: MessageSummary,
         // Where it stands; for the user's own, its ticks.
         val status: MessageStatus,
     ) : InboxPreview {
-        override fun toString(): String = "Message(senderName=[redacted], fromMe=${fromMe}, text=[redacted], status=${status})"
-
         companion object : ProtoCodec<InboxPreview.Message> {
             override fun read(r: ProtoReader): InboxPreview.Message {
-                var senderName = ""
-                var fromMe = false
-                var text = ""
+                var summary: MessageSummary? = null
                 var status: MessageStatus? = null
                 while (true) {
                     val tag = r.next() ?: break
                     when (tag ushr 3) {
-                        1 -> senderName = r.string()
-                        2 -> fromMe = r.bool()
-                        3 -> text = r.string()
-                        4 -> status = r.enumValue(MessageStatus.entries)
+                        1 -> summary = r.message(MessageSummary)
+                        2 -> status = r.enumValue(MessageStatus.entries)
                         else -> r.skip(tag)
                     }
                 }
-                return InboxPreview.Message(senderName = senderName, fromMe = fromMe, text = text, status = required(status, "core.v1.InboxPreview.Message.status"))
+                return InboxPreview.Message(summary = required(summary, "core.v1.InboxPreview.Message.summary"), status = required(status, "core.v1.InboxPreview.Message.status"))
             }
 
             override fun write(w: ProtoWriter, value: InboxPreview.Message) {
-                w.string(1, value.senderName)
-                w.bool(2, value.fromMe)
-                w.string(3, value.text)
-                w.enumValue(4, value.status)
+                w.message(1, value.summary, MessageSummary)
+                w.enumValue(2, value.status)
             }
         }
     }

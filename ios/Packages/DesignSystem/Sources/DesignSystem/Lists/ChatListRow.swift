@@ -86,7 +86,7 @@ public struct ChatListRow: View {
     /// The last message: the person's own ticks before it, and in a group who sent it.
     private var previewLine: some View {
         HStack(alignment: .firstTextBaseline, spacing: 0) {
-            if case .message(let message) = chat.preview, message.fromMe {
+            if case .message(let message) = chat.preview, message.summary.fromMe {
                 MessageStatusMark(message.status, on: .page)
             }
             Text(verbatim: previewText)
@@ -98,7 +98,8 @@ public struct ChatListRow: View {
 
     private var previewText: String {
         guard case .message(let message) = chat.preview else { return "" }
-        return message.senderName.isEmpty ? message.text : "\(message.senderName): \(message.text)"
+        let summary = message.summary
+        return summary.senderName.isEmpty ? summary.text : "\(summary.senderName): \(summary.text)"
     }
 
     /// The mute and pin marks and the unread count. A chat still arriving has none to stand in for.
@@ -141,7 +142,7 @@ extension InboxPreview.Message {
     static func sample(
         _ text: String, fromMe: Bool = false, status: MessageStatus = .read, senderName: String = ""
     ) -> InboxPreview.Message {
-        InboxPreview.Message(senderName: senderName, fromMe: fromMe, text: text, status: status)
+        InboxPreview.Message(summary: .sample(text, senderName: senderName, fromMe: fromMe), status: status)
     }
 }
 

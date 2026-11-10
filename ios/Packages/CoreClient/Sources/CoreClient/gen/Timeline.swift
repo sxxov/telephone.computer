@@ -3,6 +3,37 @@
 
 import Foundation
 
+/// MediaKind is what a message carries besides text, as the source's chat list names it: the product steward's list,
+/// provisional until the owner's phone check.
+public enum MediaKind: Int32, CaseIterable, Hashable, Sendable, ProtoEnum {
+    /// Text alone.
+    case none = 1
+    /// A photo.
+    case photo = 2
+    /// A video.
+    case video = 3
+    /// A voice note recorded in the chat, with its length.
+    case voice = 4
+    /// An audio file.
+    case audio = 5
+    /// A document, shown by its file name.
+    case document = 6
+    /// A sticker.
+    case sticker = 7
+    /// A GIF.
+    case gif = 8
+    /// A contact card, shown by the contact's name.
+    case contact = 9
+    /// A location.
+    case location = 10
+    /// A live location.
+    case liveLocation = 11
+    /// A photo or video that opens once.
+    case viewOnce = 12
+    /// A poll, shown by its question.
+    case poll = 13
+}
+
 /// MemoryMark is whether a message shows that it has memories (ME-4).
 public enum MemoryMark: Int32, CaseIterable, Hashable, Sendable, ProtoEnum {
     /// The chat is in no Space: no mark, and no room kept for one.
@@ -83,17 +114,11 @@ public struct TimelineRow: ObservedRow {
 
         /// Message is the quoted message.
         public struct Message: Hashable, Sendable {
-            /// Its sender's display name, resolved by the core. Empty when from_me is set.
-            public var senderName: String
-            /// Set when this account sent it.
-            public var fromMe: Bool
-            /// Its text, or a media message's caption.
-            public var text: String
+            /// The quoted message, whose sender_name is its sender's.
+            public var summary: MessageSummary
 
-            public init(senderName: String = "", fromMe: Bool = false, text: String = "") {
-                self.senderName = senderName
-                self.fromMe = fromMe
-                self.text = text
+            public init(summary: MessageSummary) {
+                self.summary = summary
             }
         }
     }
@@ -109,6 +134,34 @@ public struct TimelineRow: ObservedRow {
             self.emoji = emoji
             self.count = count
         }
+    }
+}
+
+/// MessageSummary is a message in one line, as the chat list's preview and a reply's quote draw it. Each app draws the
+/// kind's glyph, and its own word for the kind where text is empty; the core sends no copy.
+public struct MessageSummary: Hashable, Sendable {
+    /// Its sender's display name, resolved by the core, where the field that holds the summary says it names one. Empty
+    /// when from_me is set.
+    public var senderName: String
+    /// Set when this account sent it.
+    public var fromMe: Bool
+    /// What the line shows: the text, or a media message's caption; with no caption, a document's file name, a contact's
+    /// name or a poll's question. Empty when deleted is set, and for media with none of these.
+    public var text: String
+    /// What it carries besides text.
+    public var mediaKind: MediaKind
+    /// A voice note's length, in milliseconds; 0 for every other kind.
+    public var durationMs: UInt32
+    /// Set when the sender deleted it for everyone: text is then empty, and media_kind is MEDIA_KIND_NONE.
+    public var deleted: Bool
+
+    public init(senderName: String = "", fromMe: Bool = false, text: String = "", mediaKind: MediaKind, durationMs: UInt32 = 0, deleted: Bool = false) {
+        self.senderName = senderName
+        self.fromMe = fromMe
+        self.text = text
+        self.mediaKind = mediaKind
+        self.durationMs = durationMs
+        self.deleted = deleted
     }
 }
 
@@ -188,30 +241,18 @@ extension TimelineRow.Quote: ProtoMessage {
 
 extension TimelineRow.Quote.Message: ProtoMessage {
     init(proto r: inout ProtoReader) throws {
-        var senderName: String = ""
-        var fromMe: Bool = false
-        var text: String = ""
+        var summary: MessageSummary? = nil
         while let tag = try r.next() {
             switch tag.field {
-            case 1: senderName = try r.string()
-            case 2: fromMe = try r.bool()
-            case 3: text = try r.string()
+            case 1: summary = try r.message(MessageSummary.self)
             default: try r.skip(tag.wire)
             }
         }
-        self.init(senderName: senderName, fromMe: fromMe, text: text)
+        self.init(summary: try required(summary, "core.v1.TimelineRow.Quote.Message.summary"))
     }
 
     func write(to w: inout ProtoWriter) {
-        w.string(1, senderName)
-        w.bool(2, fromMe)
-        w.string(3, text)
-    }
-}
-
-extension TimelineRow.Quote.Message: Redacting {
-    public var customMirror: Mirror {
-        Mirror(self, children: ["senderName": Redacted(), "fromMe": fromMe, "text": Redacted()], displayStyle: .struct)
+        w.message(1, summary)
     }
 }
 
@@ -238,5 +279,43 @@ extension TimelineRow.Reaction: ProtoMessage {
 extension TimelineRow.Reaction: Redacting {
     public var customMirror: Mirror {
         Mirror(self, children: ["emoji": Redacted(), "count": count], displayStyle: .struct)
+    }
+}
+
+extension MessageSummary: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        var senderName: String = ""
+        var fromMe: Bool = false
+        var text: String = ""
+        var mediaKind: MediaKind? = nil
+        var durationMs: UInt32 = 0
+        var deleted: Bool = false
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: senderName = try r.string()
+            case 2: fromMe = try r.bool()
+            case 3: text = try r.string()
+            case 4: mediaKind = try r.enumValue(MediaKind.self)
+            case 5: durationMs = try r.uint32()
+            case 6: deleted = try r.bool()
+            default: try r.skip(tag.wire)
+            }
+        }
+        self.init(senderName: senderName, fromMe: fromMe, text: text, mediaKind: try required(mediaKind, "core.v1.MessageSummary.media_kind"), durationMs: durationMs, deleted: deleted)
+    }
+
+    func write(to w: inout ProtoWriter) {
+        w.string(1, senderName)
+        w.bool(2, fromMe)
+        w.string(3, text)
+        w.enumValue(4, mediaKind)
+        w.uint32(5, durationMs)
+        w.bool(6, deleted)
+    }
+}
+
+extension MessageSummary: Redacting {
+    public var customMirror: Mirror {
+        Mirror(self, children: ["senderName": Redacted(), "fromMe": fromMe, "text": Redacted(), "mediaKind": mediaKind, "durationMs": durationMs, "deleted": deleted], displayStyle: .struct)
     }
 }

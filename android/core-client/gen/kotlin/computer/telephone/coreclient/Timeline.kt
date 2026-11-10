@@ -5,6 +5,37 @@ package computer.telephone.coreclient
 
 import java.time.Instant
 
+// MediaKind is what a message carries besides text, as the source's chat list names it: the product steward's list,
+// provisional until the owner's phone check.
+enum class MediaKind(override val number: Int) : ProtoEnum {
+    // Text alone.
+    NONE(1),
+    // A photo.
+    PHOTO(2),
+    // A video.
+    VIDEO(3),
+    // A voice note recorded in the chat, with its length.
+    VOICE(4),
+    // An audio file.
+    AUDIO(5),
+    // A document, shown by its file name.
+    DOCUMENT(6),
+    // A sticker.
+    STICKER(7),
+    // A GIF.
+    GIF(8),
+    // A contact card, shown by the contact's name.
+    CONTACT(9),
+    // A location.
+    LOCATION(10),
+    // A live location.
+    LIVE_LOCATION(11),
+    // A photo or video that opens once.
+    VIEW_ONCE(12),
+    // A poll, shown by its question.
+    POLL(13),
+}
+
 // MemoryMark is whether a message shows that it has memories (ME-4).
 enum class MemoryMark(override val number: Int) : ProtoEnum {
     // The chat is in no Space: no mark, and no room kept for one.
@@ -68,36 +99,24 @@ data class TimelineRow(
     sealed interface Quote {
         // Message is the quoted message.
         data class Message(
-            // Its sender's display name, resolved by the core. Empty when from_me is set.
-            val senderName: String = "",
-            // Set when this account sent it.
-            val fromMe: Boolean = false,
-            // Its text, or a media message's caption.
-            val text: String = "",
+            // The quoted message, whose sender_name is its sender's.
+            val summary: MessageSummary,
         ) : Quote {
-            override fun toString(): String = "Message(senderName=[redacted], fromMe=${fromMe}, text=[redacted])"
-
             companion object : ProtoCodec<TimelineRow.Quote.Message> {
                 override fun read(r: ProtoReader): TimelineRow.Quote.Message {
-                    var senderName = ""
-                    var fromMe = false
-                    var text = ""
+                    var summary: MessageSummary? = null
                     while (true) {
                         val tag = r.next() ?: break
                         when (tag ushr 3) {
-                            1 -> senderName = r.string()
-                            2 -> fromMe = r.bool()
-                            3 -> text = r.string()
+                            1 -> summary = r.message(MessageSummary)
                             else -> r.skip(tag)
                         }
                     }
-                    return TimelineRow.Quote.Message(senderName = senderName, fromMe = fromMe, text = text)
+                    return TimelineRow.Quote.Message(summary = required(summary, "core.v1.TimelineRow.Quote.Message.summary"))
                 }
 
                 override fun write(w: ProtoWriter, value: TimelineRow.Quote.Message) {
-                    w.string(1, value.senderName)
-                    w.bool(2, value.fromMe)
-                    w.string(3, value.text)
+                    w.message(1, value.summary, MessageSummary)
                 }
             }
         }
@@ -204,6 +223,60 @@ data class TimelineRow(
             w.bool(9, value.edited)
             w.bool(10, value.deleted)
             w.enumValue(11, value.memory)
+        }
+    }
+}
+
+// MessageSummary is a message in one line, as the chat list's preview and a reply's quote draw it. Each app draws the
+// kind's glyph, and its own word for the kind where text is empty; the core sends no copy.
+data class MessageSummary(
+    // Its sender's display name, resolved by the core, where the field that holds the summary says it names one. Empty
+    // when from_me is set.
+    val senderName: String = "",
+    // Set when this account sent it.
+    val fromMe: Boolean = false,
+    // What the line shows: the text, or a media message's caption; with no caption, a document's file name, a contact's
+    // name or a poll's question. Empty when deleted is set, and for media with none of these.
+    val text: String = "",
+    // What it carries besides text.
+    val mediaKind: MediaKind,
+    // A voice note's length, in milliseconds; 0 for every other kind.
+    val durationMs: Int = 0,
+    // Set when the sender deleted it for everyone: text is then empty, and media_kind is MEDIA_KIND_NONE.
+    val deleted: Boolean = false,
+) {
+    override fun toString(): String = "MessageSummary(senderName=[redacted], fromMe=${fromMe}, text=[redacted], mediaKind=${mediaKind}, durationMs=${durationMs}, deleted=${deleted})"
+
+    companion object : ProtoCodec<MessageSummary> {
+        override fun read(r: ProtoReader): MessageSummary {
+            var senderName = ""
+            var fromMe = false
+            var text = ""
+            var mediaKind: MediaKind? = null
+            var durationMs = 0
+            var deleted = false
+            while (true) {
+                val tag = r.next() ?: break
+                when (tag ushr 3) {
+                    1 -> senderName = r.string()
+                    2 -> fromMe = r.bool()
+                    3 -> text = r.string()
+                    4 -> mediaKind = r.enumValue(MediaKind.entries)
+                    5 -> durationMs = r.uint32()
+                    6 -> deleted = r.bool()
+                    else -> r.skip(tag)
+                }
+            }
+            return MessageSummary(senderName = senderName, fromMe = fromMe, text = text, mediaKind = required(mediaKind, "core.v1.MessageSummary.media_kind"), durationMs = durationMs, deleted = deleted)
+        }
+
+        override fun write(w: ProtoWriter, value: MessageSummary) {
+            w.string(1, value.senderName)
+            w.bool(2, value.fromMe)
+            w.string(3, value.text)
+            w.enumValue(4, value.mediaKind)
+            w.uint32(5, value.durationMs)
+            w.bool(6, value.deleted)
         }
     }
 }

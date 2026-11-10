@@ -183,14 +183,10 @@ message InboxPreview {
 
   // Message is the newest message.
   message Message {
-    // The sender's name in a group; empty in a direct chat and for the user's own messages.
-    string sender_name = 1 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
-    // Set when this account sent it.
-    bool from_me = 2;
-    // Its text, or a media message's caption.
-    string text = 3 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
+    // The message, whose sender_name is its sender's in a group, and empty in a direct chat.
+    MessageSummary summary = 1;
     // Where it stands; for the user's own, its ticks.
-    MessageStatus status = 4;
+    MessageStatus status = 2;
   }
 
   // Empty says the chat has no message on the phone.

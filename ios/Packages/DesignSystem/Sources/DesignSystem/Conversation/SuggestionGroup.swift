@@ -141,7 +141,7 @@ enum SuggestionRowSkeleton {
                 Sample("A real reply first, in a group") {
                     SuggestionGroup(
                         message: .sample("Can someone pick up the cake?") { $0.senderName = "Daniel" }, time: "18:06",
-                        realReply: .init(fromMe: true, text: "I'll get it on the way"),
+                        realReply: .init(summary: .sample("I'll get it on the way", fromMe: true)),
                         suggestions: ["I'll grab candles too", "What time should I be there?"],
                         onInsert: { _ in }, onSend: { _ in }, onMore: {}
                     )

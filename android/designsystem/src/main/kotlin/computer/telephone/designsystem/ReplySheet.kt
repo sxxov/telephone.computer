@@ -178,7 +178,7 @@ private fun ReplySheetPreview() {
                 ReplyTarget(
                     sampleRow("Can someone pick up the cake?").copy(senderName = "Daniel"),
                     "18:06",
-                    realReply = TimelineRow.Quote.Message(fromMe = true, text = "I'll get it on the way"),
+                    realReply = TimelineRow.Quote.Message(sampleSummary("I'll get it on the way", fromMe = true)),
                 ),
                 options = null,
                 rememberTextFieldState("make it shorter"),

@@ -210,19 +210,13 @@ public enum InboxPreview: Hashable, Sendable {
 
     /// Message is the newest message.
     public struct Message: Hashable, Sendable {
-        /// The sender's name in a group; empty in a direct chat and for the user's own messages.
-        public var senderName: String
-        /// Set when this account sent it.
-        public var fromMe: Bool
-        /// Its text, or a media message's caption.
-        public var text: String
+        /// The message, whose sender_name is its sender's in a group, and empty in a direct chat.
+        public var summary: MessageSummary
         /// Where it stands; for the user's own, its ticks.
         public var status: MessageStatus
 
-        public init(senderName: String = "", fromMe: Bool = false, text: String = "", status: MessageStatus) {
-            self.senderName = senderName
-            self.fromMe = fromMe
-            self.text = text
+        public init(summary: MessageSummary, status: MessageStatus) {
+            self.summary = summary
             self.status = status
         }
     }
@@ -522,32 +516,20 @@ extension InboxPreview: ProtoMessage {
 
 extension InboxPreview.Message: ProtoMessage {
     init(proto r: inout ProtoReader) throws {
-        var senderName: String = ""
-        var fromMe: Bool = false
-        var text: String = ""
+        var summary: MessageSummary? = nil
         var status: MessageStatus? = nil
         while let tag = try r.next() {
             switch tag.field {
-            case 1: senderName = try r.string()
-            case 2: fromMe = try r.bool()
-            case 3: text = try r.string()
-            case 4: status = try r.enumValue(MessageStatus.self)
+            case 1: summary = try r.message(MessageSummary.self)
+            case 2: status = try r.enumValue(MessageStatus.self)
             default: try r.skip(tag.wire)
             }
         }
-        self.init(senderName: senderName, fromMe: fromMe, text: text, status: try required(status, "core.v1.InboxPreview.Message.status"))
+        self.init(summary: try required(summary, "core.v1.InboxPreview.Message.summary"), status: try required(status, "core.v1.InboxPreview.Message.status"))
     }
 
     func write(to w: inout ProtoWriter) {
-        w.string(1, senderName)
-        w.bool(2, fromMe)
-        w.string(3, text)
-        w.enumValue(4, status)
-    }
-}
-
-extension InboxPreview.Message: Redacting {
-    public var customMirror: Mirror {
-        Mirror(self, children: ["senderName": Redacted(), "fromMe": fromMe, "text": Redacted(), "status": status], displayStyle: .struct)
+        w.message(1, summary)
+        w.enumValue(2, status)
     }
 }

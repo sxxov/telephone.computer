@@ -90,7 +90,9 @@ private fun ReplyStripPreview() {
     Board(Page.Conversation) {
         Sample("Replying, with three suggestions") {
             ReplyStrip(
-                TimelineRow.Quote.Message(senderName = "Aisyah Rahman", text = "Are we still on for lunch tomorrow?"),
+                TimelineRow.Quote.Message(
+                    sampleSummary("Are we still on for lunch tomorrow?", senderName = "Aisyah Rahman"),
+                ),
                 onOpen = {},
                 onClose = {},
                 suggestions = 3,
@@ -98,7 +100,7 @@ private fun ReplyStripPreview() {
         }
         Sample("Replying, with none") {
             ReplyStrip(
-                TimelineRow.Quote.Message(fromMe = true, text = "I'll be there at 12:15"),
+                TimelineRow.Quote.Message(sampleSummary("I'll be there at 12:15", fromMe = true)),
                 onOpen = {},
                 onClose = {},
             )

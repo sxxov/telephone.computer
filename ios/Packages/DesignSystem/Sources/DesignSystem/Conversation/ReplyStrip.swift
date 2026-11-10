@@ -67,12 +67,13 @@ public struct ReplyStrip: View {
             Board(page: .conversation) {
                 Sample("Replying, with three suggestions") {
                     ReplyStrip(
-                        quote: .init(senderName: "Aisyah Rahman", text: "Are we still on for lunch tomorrow?"),
+                        quote: .init(
+                            summary: .sample("Are we still on for lunch tomorrow?", senderName: "Aisyah Rahman")),
                         suggestions: 3, onOpen: {}, onClose: {})
                 }
                 Sample("Replying, with none") {
                     ReplyStrip(
-                        quote: .init(fromMe: true, text: "I'll be there at 12:15"), onOpen: {}, onClose: {})
+                        quote: .init(summary: .sample("I'll be there at 12:15", fromMe: true)), onOpen: {}, onClose: {})
                 }
             }
         }

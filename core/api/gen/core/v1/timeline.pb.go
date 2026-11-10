@@ -23,6 +23,103 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// MediaKind is what a message carries besides text, as the source's chat list names it: the product steward's list,
+// provisional until the owner's phone check.
+type MediaKind int32
+
+const (
+	MediaKind_MEDIA_KIND_UNSPECIFIED MediaKind = 0
+	// Text alone.
+	MediaKind_MEDIA_KIND_NONE MediaKind = 1
+	// A photo.
+	MediaKind_MEDIA_KIND_PHOTO MediaKind = 2
+	// A video.
+	MediaKind_MEDIA_KIND_VIDEO MediaKind = 3
+	// A voice note recorded in the chat, with its length.
+	MediaKind_MEDIA_KIND_VOICE MediaKind = 4
+	// An audio file.
+	MediaKind_MEDIA_KIND_AUDIO MediaKind = 5
+	// A document, shown by its file name.
+	MediaKind_MEDIA_KIND_DOCUMENT MediaKind = 6
+	// A sticker.
+	MediaKind_MEDIA_KIND_STICKER MediaKind = 7
+	// A GIF.
+	MediaKind_MEDIA_KIND_GIF MediaKind = 8
+	// A contact card, shown by the contact's name.
+	MediaKind_MEDIA_KIND_CONTACT MediaKind = 9
+	// A location.
+	MediaKind_MEDIA_KIND_LOCATION MediaKind = 10
+	// A live location.
+	MediaKind_MEDIA_KIND_LIVE_LOCATION MediaKind = 11
+	// A photo or video that opens once.
+	MediaKind_MEDIA_KIND_VIEW_ONCE MediaKind = 12
+	// A poll, shown by its question.
+	MediaKind_MEDIA_KIND_POLL MediaKind = 13
+)
+
+// Enum value maps for MediaKind.
+var (
+	MediaKind_name = map[int32]string{
+		0:  "MEDIA_KIND_UNSPECIFIED",
+		1:  "MEDIA_KIND_NONE",
+		2:  "MEDIA_KIND_PHOTO",
+		3:  "MEDIA_KIND_VIDEO",
+		4:  "MEDIA_KIND_VOICE",
+		5:  "MEDIA_KIND_AUDIO",
+		6:  "MEDIA_KIND_DOCUMENT",
+		7:  "MEDIA_KIND_STICKER",
+		8:  "MEDIA_KIND_GIF",
+		9:  "MEDIA_KIND_CONTACT",
+		10: "MEDIA_KIND_LOCATION",
+		11: "MEDIA_KIND_LIVE_LOCATION",
+		12: "MEDIA_KIND_VIEW_ONCE",
+		13: "MEDIA_KIND_POLL",
+	}
+	MediaKind_value = map[string]int32{
+		"MEDIA_KIND_UNSPECIFIED":   0,
+		"MEDIA_KIND_NONE":          1,
+		"MEDIA_KIND_PHOTO":         2,
+		"MEDIA_KIND_VIDEO":         3,
+		"MEDIA_KIND_VOICE":         4,
+		"MEDIA_KIND_AUDIO":         5,
+		"MEDIA_KIND_DOCUMENT":      6,
+		"MEDIA_KIND_STICKER":       7,
+		"MEDIA_KIND_GIF":           8,
+		"MEDIA_KIND_CONTACT":       9,
+		"MEDIA_KIND_LOCATION":      10,
+		"MEDIA_KIND_LIVE_LOCATION": 11,
+		"MEDIA_KIND_VIEW_ONCE":     12,
+		"MEDIA_KIND_POLL":          13,
+	}
+)
+
+func (x MediaKind) Enum() *MediaKind {
+	p := new(MediaKind)
+	*p = x
+	return p
+}
+
+func (x MediaKind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (MediaKind) Descriptor() protoreflect.EnumDescriptor {
+	return file_core_v1_timeline_proto_enumTypes[0].Descriptor()
+}
+
+func (MediaKind) Type() protoreflect.EnumType {
+	return &file_core_v1_timeline_proto_enumTypes[0]
+}
+
+func (x MediaKind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use MediaKind.Descriptor instead.
+func (MediaKind) EnumDescriptor() ([]byte, []int) {
+	return file_core_v1_timeline_proto_rawDescGZIP(), []int{0}
+}
+
 // MemoryMark is whether a message shows that it has memories (ME-4).
 type MemoryMark int32
 
@@ -64,11 +161,11 @@ func (x MemoryMark) String() string {
 }
 
 func (MemoryMark) Descriptor() protoreflect.EnumDescriptor {
-	return file_core_v1_timeline_proto_enumTypes[0].Descriptor()
+	return file_core_v1_timeline_proto_enumTypes[1].Descriptor()
 }
 
 func (MemoryMark) Type() protoreflect.EnumType {
-	return &file_core_v1_timeline_proto_enumTypes[0]
+	return &file_core_v1_timeline_proto_enumTypes[1]
 }
 
 func (x MemoryMark) Number() protoreflect.EnumNumber {
@@ -77,7 +174,7 @@ func (x MemoryMark) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use MemoryMark.Descriptor instead.
 func (MemoryMark) EnumDescriptor() ([]byte, []int) {
-	return file_core_v1_timeline_proto_rawDescGZIP(), []int{0}
+	return file_core_v1_timeline_proto_rawDescGZIP(), []int{1}
 }
 
 // MessageStatus is where a message stands, from the tap to the recipient reading it.
@@ -140,11 +237,11 @@ func (x MessageStatus) String() string {
 }
 
 func (MessageStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_core_v1_timeline_proto_enumTypes[1].Descriptor()
+	return file_core_v1_timeline_proto_enumTypes[2].Descriptor()
 }
 
 func (MessageStatus) Type() protoreflect.EnumType {
-	return &file_core_v1_timeline_proto_enumTypes[1]
+	return &file_core_v1_timeline_proto_enumTypes[2]
 }
 
 func (x MessageStatus) Number() protoreflect.EnumNumber {
@@ -153,7 +250,7 @@ func (x MessageStatus) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use MessageStatus.Descriptor instead.
 func (MessageStatus) EnumDescriptor() ([]byte, []int) {
-	return file_core_v1_timeline_proto_rawDescGZIP(), []int{1}
+	return file_core_v1_timeline_proto_rawDescGZIP(), []int{2}
 }
 
 // TimelineRow is one message as the conversation draws it. It carries everything its cell needs, so the first frame
@@ -293,6 +390,100 @@ func (x *TimelineRow) GetMemory() MemoryMark {
 	return MemoryMark_MEMORY_MARK_UNSPECIFIED
 }
 
+// MessageSummary is a message in one line, as the chat list's preview and a reply's quote draw it. Each app draws the
+// kind's glyph, and its own word for the kind where text is empty; the core sends no copy.
+type MessageSummary struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Its sender's display name, resolved by the core, where the field that holds the summary says it names one. Empty
+	// when from_me is set.
+	SenderName string `protobuf:"bytes,1,opt,name=sender_name,json=senderName,proto3" json:"sender_name,omitempty"`
+	// Set when this account sent it.
+	FromMe bool `protobuf:"varint,2,opt,name=from_me,json=fromMe,proto3" json:"from_me,omitempty"`
+	// What the line shows: the text, or a media message's caption; with no caption, a document's file name, a contact's
+	// name or a poll's question. Empty when deleted is set, and for media with none of these.
+	Text string `protobuf:"bytes,3,opt,name=text,proto3" json:"text,omitempty"`
+	// What it carries besides text.
+	MediaKind MediaKind `protobuf:"varint,4,opt,name=media_kind,json=mediaKind,proto3,enum=core.v1.MediaKind" json:"media_kind,omitempty"`
+	// A voice note's length, in milliseconds; 0 for every other kind.
+	DurationMs uint32 `protobuf:"varint,5,opt,name=duration_ms,json=durationMs,proto3" json:"duration_ms,omitempty"`
+	// Set when the sender deleted it for everyone: text is then empty, and media_kind is MEDIA_KIND_NONE.
+	Deleted       bool `protobuf:"varint,6,opt,name=deleted,proto3" json:"deleted,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MessageSummary) Reset() {
+	*x = MessageSummary{}
+	mi := &file_core_v1_timeline_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MessageSummary) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MessageSummary) ProtoMessage() {}
+
+func (x *MessageSummary) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_timeline_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MessageSummary.ProtoReflect.Descriptor instead.
+func (*MessageSummary) Descriptor() ([]byte, []int) {
+	return file_core_v1_timeline_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *MessageSummary) GetSenderName() string {
+	if x != nil {
+		return x.SenderName
+	}
+	return ""
+}
+
+func (x *MessageSummary) GetFromMe() bool {
+	if x != nil {
+		return x.FromMe
+	}
+	return false
+}
+
+func (x *MessageSummary) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *MessageSummary) GetMediaKind() MediaKind {
+	if x != nil {
+		return x.MediaKind
+	}
+	return MediaKind_MEDIA_KIND_UNSPECIFIED
+}
+
+func (x *MessageSummary) GetDurationMs() uint32 {
+	if x != nil {
+		return x.DurationMs
+	}
+	return 0
+}
+
+func (x *MessageSummary) GetDeleted() bool {
+	if x != nil {
+		return x.Deleted
+	}
+	return false
+}
+
 // Quote is the message a reply quotes, or that it replies to none.
 type TimelineRow_Quote struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -309,7 +500,7 @@ type TimelineRow_Quote struct {
 
 func (x *TimelineRow_Quote) Reset() {
 	*x = TimelineRow_Quote{}
-	mi := &file_core_v1_timeline_proto_msgTypes[1]
+	mi := &file_core_v1_timeline_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -321,7 +512,7 @@ func (x *TimelineRow_Quote) String() string {
 func (*TimelineRow_Quote) ProtoMessage() {}
 
 func (x *TimelineRow_Quote) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_timeline_proto_msgTypes[1]
+	mi := &file_core_v1_timeline_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -391,7 +582,7 @@ type TimelineRow_Reaction struct {
 
 func (x *TimelineRow_Reaction) Reset() {
 	*x = TimelineRow_Reaction{}
-	mi := &file_core_v1_timeline_proto_msgTypes[2]
+	mi := &file_core_v1_timeline_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -403,7 +594,7 @@ func (x *TimelineRow_Reaction) String() string {
 func (*TimelineRow_Reaction) ProtoMessage() {}
 
 func (x *TimelineRow_Reaction) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_timeline_proto_msgTypes[2]
+	mi := &file_core_v1_timeline_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -436,19 +627,15 @@ func (x *TimelineRow_Reaction) GetCount() uint32 {
 // Message is the quoted message.
 type TimelineRow_Quote_Message struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Its sender's display name, resolved by the core. Empty when from_me is set.
-	SenderName string `protobuf:"bytes,1,opt,name=sender_name,json=senderName,proto3" json:"sender_name,omitempty"`
-	// Set when this account sent it.
-	FromMe bool `protobuf:"varint,2,opt,name=from_me,json=fromMe,proto3" json:"from_me,omitempty"`
-	// Its text, or a media message's caption.
-	Text          string `protobuf:"bytes,3,opt,name=text,proto3" json:"text,omitempty"`
+	// The quoted message, whose sender_name is its sender's.
+	Summary       *MessageSummary `protobuf:"bytes,1,opt,name=summary,proto3" json:"summary,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *TimelineRow_Quote_Message) Reset() {
 	*x = TimelineRow_Quote_Message{}
-	mi := &file_core_v1_timeline_proto_msgTypes[3]
+	mi := &file_core_v1_timeline_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -460,7 +647,7 @@ func (x *TimelineRow_Quote_Message) String() string {
 func (*TimelineRow_Quote_Message) ProtoMessage() {}
 
 func (x *TimelineRow_Quote_Message) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_timeline_proto_msgTypes[3]
+	mi := &file_core_v1_timeline_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -476,25 +663,11 @@ func (*TimelineRow_Quote_Message) Descriptor() ([]byte, []int) {
 	return file_core_v1_timeline_proto_rawDescGZIP(), []int{0, 0, 0}
 }
 
-func (x *TimelineRow_Quote_Message) GetSenderName() string {
+func (x *TimelineRow_Quote_Message) GetSummary() *MessageSummary {
 	if x != nil {
-		return x.SenderName
+		return x.Summary
 	}
-	return ""
-}
-
-func (x *TimelineRow_Quote_Message) GetFromMe() bool {
-	if x != nil {
-		return x.FromMe
-	}
-	return false
-}
-
-func (x *TimelineRow_Quote_Message) GetText() string {
-	if x != nil {
-		return x.Text
-	}
-	return ""
+	return nil
 }
 
 // Empty says the message replies to none.
@@ -506,7 +679,7 @@ type TimelineRow_Quote_Empty struct {
 
 func (x *TimelineRow_Quote_Empty) Reset() {
 	*x = TimelineRow_Quote_Empty{}
-	mi := &file_core_v1_timeline_proto_msgTypes[4]
+	mi := &file_core_v1_timeline_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -518,7 +691,7 @@ func (x *TimelineRow_Quote_Empty) String() string {
 func (*TimelineRow_Quote_Empty) ProtoMessage() {}
 
 func (x *TimelineRow_Quote_Empty) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_timeline_proto_msgTypes[4]
+	mi := &file_core_v1_timeline_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -538,7 +711,7 @@ var File_core_v1_timeline_proto protoreflect.FileDescriptor
 
 const file_core_v1_timeline_proto_rawDesc = "" +
 	"\n" +
-	"\x16core/v1/timeline.proto\x12\acore.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x18privacy/v1/privacy.proto\"\xeb\x05\n" +
+	"\x16core/v1/timeline.proto\x12\acore.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x18privacy/v1/privacy.proto\"\xc4\x05\n" +
 	"\vTimelineRow\x12\x16\n" +
 	"\x03key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\x03key\x12%\n" +
 	"\vsender_name\x18\x02 \x01(\tB\x04\x88\xb5\x18\x01R\n" +
@@ -552,20 +725,43 @@ const file_core_v1_timeline_proto_rawDesc = "" +
 	"\x06edited\x18\t \x01(\bR\x06edited\x12\x18\n" +
 	"\adeleted\x18\n" +
 	" \x01(\bR\adeleted\x12+\n" +
-	"\x06memory\x18\v \x01(\x0e2\x13.core.v1.MemoryMarkR\x06memory\x1a\xf8\x01\n" +
+	"\x06memory\x18\v \x01(\x0e2\x13.core.v1.MemoryMarkR\x06memory\x1a\xd1\x01\n" +
 	"\x05Quote\x12>\n" +
 	"\amessage\x18\x01 \x01(\v2\".core.v1.TimelineRow.Quote.MessageH\x00R\amessage\x128\n" +
-	"\x05empty\x18\x02 \x01(\v2 .core.v1.TimelineRow.Quote.EmptyH\x00R\x05empty\x1ac\n" +
-	"\aMessage\x12%\n" +
-	"\vsender_name\x18\x01 \x01(\tB\x04\x88\xb5\x18\x01R\n" +
-	"senderName\x12\x17\n" +
-	"\afrom_me\x18\x02 \x01(\bR\x06fromMe\x12\x18\n" +
-	"\x04text\x18\x03 \x01(\tB\x04\x88\xb5\x18\x01R\x04text\x1a\a\n" +
+	"\x05empty\x18\x02 \x01(\v2 .core.v1.TimelineRow.Quote.EmptyH\x00R\x05empty\x1a<\n" +
+	"\aMessage\x121\n" +
+	"\asummary\x18\x01 \x01(\v2\x17.core.v1.MessageSummaryR\asummary\x1a\a\n" +
 	"\x05EmptyB\a\n" +
 	"\x05quote\x1a<\n" +
 	"\bReaction\x12\x1a\n" +
 	"\x05emoji\x18\x01 \x01(\tB\x04\x88\xb5\x18\x01R\x05emoji\x12\x14\n" +
-	"\x05count\x18\x02 \x01(\rR\x05count*p\n" +
+	"\x05count\x18\x02 \x01(\rR\x05count\"\xd8\x01\n" +
+	"\x0eMessageSummary\x12%\n" +
+	"\vsender_name\x18\x01 \x01(\tB\x04\x88\xb5\x18\x01R\n" +
+	"senderName\x12\x17\n" +
+	"\afrom_me\x18\x02 \x01(\bR\x06fromMe\x12\x18\n" +
+	"\x04text\x18\x03 \x01(\tB\x04\x88\xb5\x18\x01R\x04text\x121\n" +
+	"\n" +
+	"media_kind\x18\x04 \x01(\x0e2\x12.core.v1.MediaKindR\tmediaKind\x12\x1f\n" +
+	"\vduration_ms\x18\x05 \x01(\rR\n" +
+	"durationMs\x12\x18\n" +
+	"\adeleted\x18\x06 \x01(\bR\adeleted*\xd7\x02\n" +
+	"\tMediaKind\x12\x1a\n" +
+	"\x16MEDIA_KIND_UNSPECIFIED\x10\x00\x12\x13\n" +
+	"\x0fMEDIA_KIND_NONE\x10\x01\x12\x14\n" +
+	"\x10MEDIA_KIND_PHOTO\x10\x02\x12\x14\n" +
+	"\x10MEDIA_KIND_VIDEO\x10\x03\x12\x14\n" +
+	"\x10MEDIA_KIND_VOICE\x10\x04\x12\x14\n" +
+	"\x10MEDIA_KIND_AUDIO\x10\x05\x12\x17\n" +
+	"\x13MEDIA_KIND_DOCUMENT\x10\x06\x12\x16\n" +
+	"\x12MEDIA_KIND_STICKER\x10\a\x12\x12\n" +
+	"\x0eMEDIA_KIND_GIF\x10\b\x12\x16\n" +
+	"\x12MEDIA_KIND_CONTACT\x10\t\x12\x17\n" +
+	"\x13MEDIA_KIND_LOCATION\x10\n" +
+	"\x12\x1c\n" +
+	"\x18MEDIA_KIND_LIVE_LOCATION\x10\v\x12\x18\n" +
+	"\x14MEDIA_KIND_VIEW_ONCE\x10\f\x12\x13\n" +
+	"\x0fMEDIA_KIND_POLL\x10\r*p\n" +
 	"\n" +
 	"MemoryMark\x12\x1b\n" +
 	"\x17MEMORY_MARK_UNSPECIFIED\x10\x00\x12\x14\n" +
@@ -596,31 +792,35 @@ func file_core_v1_timeline_proto_rawDescGZIP() []byte {
 	return file_core_v1_timeline_proto_rawDescData
 }
 
-var file_core_v1_timeline_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_core_v1_timeline_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
+var file_core_v1_timeline_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
+var file_core_v1_timeline_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_core_v1_timeline_proto_goTypes = []any{
-	(MemoryMark)(0),                   // 0: core.v1.MemoryMark
-	(MessageStatus)(0),                // 1: core.v1.MessageStatus
-	(*TimelineRow)(nil),               // 2: core.v1.TimelineRow
-	(*TimelineRow_Quote)(nil),         // 3: core.v1.TimelineRow.Quote
-	(*TimelineRow_Reaction)(nil),      // 4: core.v1.TimelineRow.Reaction
-	(*TimelineRow_Quote_Message)(nil), // 5: core.v1.TimelineRow.Quote.Message
-	(*TimelineRow_Quote_Empty)(nil),   // 6: core.v1.TimelineRow.Quote.Empty
-	(*timestamppb.Timestamp)(nil),     // 7: google.protobuf.Timestamp
+	(MediaKind)(0),                    // 0: core.v1.MediaKind
+	(MemoryMark)(0),                   // 1: core.v1.MemoryMark
+	(MessageStatus)(0),                // 2: core.v1.MessageStatus
+	(*TimelineRow)(nil),               // 3: core.v1.TimelineRow
+	(*MessageSummary)(nil),            // 4: core.v1.MessageSummary
+	(*TimelineRow_Quote)(nil),         // 5: core.v1.TimelineRow.Quote
+	(*TimelineRow_Reaction)(nil),      // 6: core.v1.TimelineRow.Reaction
+	(*TimelineRow_Quote_Message)(nil), // 7: core.v1.TimelineRow.Quote.Message
+	(*TimelineRow_Quote_Empty)(nil),   // 8: core.v1.TimelineRow.Quote.Empty
+	(*timestamppb.Timestamp)(nil),     // 9: google.protobuf.Timestamp
 }
 var file_core_v1_timeline_proto_depIdxs = []int32{
-	7, // 0: core.v1.TimelineRow.sent_at:type_name -> google.protobuf.Timestamp
-	1, // 1: core.v1.TimelineRow.status:type_name -> core.v1.MessageStatus
-	3, // 2: core.v1.TimelineRow.quote:type_name -> core.v1.TimelineRow.Quote
-	4, // 3: core.v1.TimelineRow.reactions:type_name -> core.v1.TimelineRow.Reaction
-	0, // 4: core.v1.TimelineRow.memory:type_name -> core.v1.MemoryMark
-	5, // 5: core.v1.TimelineRow.Quote.message:type_name -> core.v1.TimelineRow.Quote.Message
-	6, // 6: core.v1.TimelineRow.Quote.empty:type_name -> core.v1.TimelineRow.Quote.Empty
-	7, // [7:7] is the sub-list for method output_type
-	7, // [7:7] is the sub-list for method input_type
-	7, // [7:7] is the sub-list for extension type_name
-	7, // [7:7] is the sub-list for extension extendee
-	0, // [0:7] is the sub-list for field type_name
+	9, // 0: core.v1.TimelineRow.sent_at:type_name -> google.protobuf.Timestamp
+	2, // 1: core.v1.TimelineRow.status:type_name -> core.v1.MessageStatus
+	5, // 2: core.v1.TimelineRow.quote:type_name -> core.v1.TimelineRow.Quote
+	6, // 3: core.v1.TimelineRow.reactions:type_name -> core.v1.TimelineRow.Reaction
+	1, // 4: core.v1.TimelineRow.memory:type_name -> core.v1.MemoryMark
+	0, // 5: core.v1.MessageSummary.media_kind:type_name -> core.v1.MediaKind
+	7, // 6: core.v1.TimelineRow.Quote.message:type_name -> core.v1.TimelineRow.Quote.Message
+	8, // 7: core.v1.TimelineRow.Quote.empty:type_name -> core.v1.TimelineRow.Quote.Empty
+	4, // 8: core.v1.TimelineRow.Quote.Message.summary:type_name -> core.v1.MessageSummary
+	9, // [9:9] is the sub-list for method output_type
+	9, // [9:9] is the sub-list for method input_type
+	9, // [9:9] is the sub-list for extension type_name
+	9, // [9:9] is the sub-list for extension extendee
+	0, // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_core_v1_timeline_proto_init() }
@@ -628,7 +828,7 @@ func file_core_v1_timeline_proto_init() {
 	if File_core_v1_timeline_proto != nil {
 		return
 	}
-	file_core_v1_timeline_proto_msgTypes[1].OneofWrappers = []any{
+	file_core_v1_timeline_proto_msgTypes[2].OneofWrappers = []any{
 		(*TimelineRow_Quote_Message_)(nil),
 		(*TimelineRow_Quote_Empty_)(nil),
 	}
@@ -637,8 +837,8 @@ func file_core_v1_timeline_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_core_v1_timeline_proto_rawDesc), len(file_core_v1_timeline_proto_rawDesc)),
-			NumEnums:      2,
-			NumMessages:   5,
+			NumEnums:      3,
+			NumMessages:   6,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

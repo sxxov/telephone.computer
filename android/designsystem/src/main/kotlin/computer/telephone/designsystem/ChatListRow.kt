@@ -109,12 +109,13 @@ internal fun sampleChat(
         initials = initials,
     )
 
-// A preview of someone's message, or with fromMe, of the person's own.
+// A preview of someone's message, or with fromMe, of the person's own; senderName names who sent it in a group.
 internal fun samplePreview(
     text: String,
     fromMe: Boolean = false,
     status: MessageStatus = MessageStatus.READ,
-): InboxPreview.Message = InboxPreview.Message(fromMe = fromMe, text = text, status = status)
+    senderName: String = "",
+): InboxPreview.Message = InboxPreview.Message(sampleSummary(text, senderName, fromMe), status)
 
 @Composable
 private fun Time(
@@ -137,13 +138,14 @@ private fun LastMessage(
     modifier: Modifier = Modifier,
 ) {
     val message = preview as? InboxPreview.Message
+    val summary = message?.summary
     Row(modifier) {
-        if (message != null && message.fromMe) MessageStatusMark(message.status, MarkSurface.Page)
+        if (message != null && message.summary.fromMe) MessageStatusMark(message.status, MarkSurface.Page)
         SkeletonText(
             when {
-                message == null -> ""
-                message.senderName.isEmpty() -> message.text
-                else -> "${message.senderName}: ${message.text}"
+                summary == null -> ""
+                summary.senderName.isEmpty() -> summary.text
+                else -> "${summary.senderName}: ${summary.text}"
             },
             Tokens.Typography.supporting,
             TelephoneTheme.colors.textSecondary,
@@ -228,7 +230,7 @@ private val states =
             samplePreview("Are we still on for lunch tomorrow? I can book the place near the station"),
         ).copy(unread = 3) to "09:41",
         sampleChat("Wei Jie", "WJ", samplePreview("Sent you the slides", fromMe = true)) to "Yesterday",
-        sampleChat("Family", "F", samplePreview("Dinner at 7, don't be late").copy(senderName = "Mum"))
+        sampleChat("Family", "F", samplePreview("Dinner at 7, don't be late", senderName = "Mum"))
             .copy(kind = ChatKind.GROUP, unread = 12, muted = true) to "Tuesday",
         sampleChat("+60 12-345 6789", "", samplePreview("Thanks!", fromMe = true, MessageStatus.DELIVERED))
             .copy(pinned = true) to "08/11/2026",

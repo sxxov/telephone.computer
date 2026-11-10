@@ -295,7 +295,7 @@ private fun GroupSample() {
         )
         Bubble(
             sampleRow("On it", fromMe = true).copy(
-                quote = TimelineRow.Quote.Message(senderName = "Mum", text = "Dinner at 7, don't be late"),
+                quote = TimelineRow.Quote.Message(sampleSummary("Dinner at 7, don't be late", senderName = "Mum")),
                 edited = true,
             ),
             "18:05",
@@ -303,7 +303,7 @@ private fun GroupSample() {
         Bubble(
             sampleRow("Can someone pick up the cake? 🎂").copy(
                 senderName = "Daniel",
-                quote = TimelineRow.Quote.Message(fromMe = true, text = "On it"),
+                quote = TimelineRow.Quote.Message(sampleSummary("On it", fromMe = true)),
             ),
             "18:06",
         )

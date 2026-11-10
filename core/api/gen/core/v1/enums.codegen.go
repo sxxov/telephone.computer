@@ -94,6 +94,29 @@ func (x SyncState) Value() (driver.Value, error) { return storedValue(x, syncSta
 // Scan sets x from its stored name.
 func (x *SyncState) Scan(src any) error { return scanStored(x, src, syncStateStored) }
 
+// mediaKindStored is each MediaKind case's stored name, as the CHECK in enums.sql lists them.
+var mediaKindStored = map[MediaKind]string{
+	MediaKind_MEDIA_KIND_NONE:          "none",
+	MediaKind_MEDIA_KIND_PHOTO:         "photo",
+	MediaKind_MEDIA_KIND_VIDEO:         "video",
+	MediaKind_MEDIA_KIND_VOICE:         "voice",
+	MediaKind_MEDIA_KIND_AUDIO:         "audio",
+	MediaKind_MEDIA_KIND_DOCUMENT:      "document",
+	MediaKind_MEDIA_KIND_STICKER:       "sticker",
+	MediaKind_MEDIA_KIND_GIF:           "gif",
+	MediaKind_MEDIA_KIND_CONTACT:       "contact",
+	MediaKind_MEDIA_KIND_LOCATION:      "location",
+	MediaKind_MEDIA_KIND_LIVE_LOCATION: "live_location",
+	MediaKind_MEDIA_KIND_VIEW_ONCE:     "view_once",
+	MediaKind_MEDIA_KIND_POLL:          "poll",
+}
+
+// Value is x's stored name.
+func (x MediaKind) Value() (driver.Value, error) { return storedValue(x, mediaKindStored) }
+
+// Scan sets x from its stored name.
+func (x *MediaKind) Scan(src any) error { return scanStored(x, src, mediaKindStored) }
+
 // memoryMarkStored is each MemoryMark case's stored name, as the CHECK in enums.sql lists them.
 var memoryMarkStored = map[MemoryMark]string{
 	MemoryMark_MEMORY_MARK_NONE:    "none",

@@ -31,7 +31,7 @@ public struct Quote: View {
             VStack(alignment: .leading, spacing: 0) {
                 sender
                     .font(Tokens.Typography.captionStrong)
-                Text(verbatim: quote.text)
+                Text(verbatim: quote.summary.text)
                     .font(Tokens.Typography.caption)
             }
             .lineLimit(1)
@@ -50,7 +50,7 @@ public struct Quote: View {
 
     /// Who sent the quoted message: You, for the person's own.
     private var sender: Text {
-        quote.fromMe ? Text("You") : Text(verbatim: quote.senderName)
+        quote.summary.fromMe ? Text("You") : Text(verbatim: quote.summary.senderName)
     }
 
     private var fill: Color {

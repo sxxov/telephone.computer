@@ -133,6 +133,13 @@ extension TimelineRow {
     }
 }
 
+extension MessageSummary {
+    /// A message in one line, of text alone, as the boards' quotes and previews build theirs.
+    static func sample(_ text: String, senderName: String = "", fromMe: Bool = false) -> MessageSummary {
+        MessageSummary(senderName: senderName, fromMe: fromMe, text: text, mediaKind: .none)
+    }
+}
+
 /// What a message shows inside its bubble, a suggestion group or the reply sheet: the sender's name, the quote, the
 /// words and, at the bottom-right, its meta. The words end with an invisible copy of the meta, so the meta takes the
 /// last line's end when it has room and a line of its own when it has not, and the words' first wrap is their final
@@ -335,13 +342,14 @@ struct ReactionsCapsule: View {
                             }, time: "18:02", run: .last)
                         Bubble(
                             .sample("On it", fromMe: true) {
-                                $0.quote = .message(.init(senderName: "Mum", text: "Dinner at 7, don't be late"))
+                                $0.quote = .message(
+                                    .init(summary: .sample("Dinner at 7, don't be late", senderName: "Mum")))
                                 $0.edited = true
                             }, time: "18:05")
                         Bubble(
                             .sample("Can someone pick up the cake? 🎂") {
                                 $0.senderName = "Daniel"
-                                $0.quote = .message(.init(fromMe: true, text: "On it"))
+                                $0.quote = .message(.init(summary: .sample("On it", fromMe: true)))
                             }, time: "18:06")
                     }
                     .padding(.horizontal, Tokens.Layout.screenMarginList)

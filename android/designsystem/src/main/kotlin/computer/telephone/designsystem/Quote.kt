@@ -19,6 +19,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import computer.telephone.coreclient.MediaKind
+import computer.telephone.coreclient.MessageSummary
 import computer.telephone.coreclient.TimelineRow
 
 // Quote is a quoted message (CH-5): a bar at its leading edge and the sender, or You for the person's own, and a line
@@ -57,14 +59,14 @@ fun Quote(
                 .padding(horizontal = Tokens.Space.x2, vertical = Tokens.Space.x1),
         ) {
             Text(
-                if (quote.fromMe) stringResource(R.string.ds_you) else quote.senderName,
+                if (quote.summary.fromMe) stringResource(R.string.ds_you) else quote.summary.senderName,
                 style = Tokens.Typography.captionStrong,
                 color = ink,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                quote.text,
+                quote.summary.text,
                 style = Tokens.Typography.caption,
                 color = ink,
                 maxLines = 1,
@@ -86,3 +88,10 @@ enum class QuoteSurface {
     // The reply strip, which is its fill: none of its own.
     Strip,
 }
+
+// A message in one line, of text alone, as the boards' quotes and previews build theirs.
+internal fun sampleSummary(
+    text: String,
+    senderName: String = "",
+    fromMe: Boolean = false,
+): MessageSummary = MessageSummary(senderName = senderName, fromMe = fromMe, text = text, mediaKind = MediaKind.NONE)

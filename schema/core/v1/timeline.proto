@@ -41,12 +41,8 @@ message TimelineRow {
 
     // Message is the quoted message.
     message Message {
-      // Its sender's display name, resolved by the core. Empty when from_me is set.
-      string sender_name = 1 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
-      // Set when this account sent it.
-      bool from_me = 2;
-      // Its text, or a media message's caption.
-      string text = 3 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
+      // The quoted message, whose sender_name is its sender's.
+      MessageSummary summary = 1;
     }
 
     // Empty says the message replies to none.
@@ -60,6 +56,57 @@ message TimelineRow {
     // How many people reacted with it.
     uint32 count = 2;
   }
+}
+
+// MessageSummary is a message in one line, as the chat list's preview and a reply's quote draw it. Each app draws the
+// kind's glyph, and its own word for the kind where text is empty; the core sends no copy.
+message MessageSummary {
+  // Its sender's display name, resolved by the core, where the field that holds the summary says it names one. Empty
+  // when from_me is set.
+  string sender_name = 1 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
+  // Set when this account sent it.
+  bool from_me = 2;
+  // What the line shows: the text, or a media message's caption; with no caption, a document's file name, a contact's
+  // name or a poll's question. Empty when deleted is set, and for media with none of these.
+  string text = 3 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
+  // What it carries besides text.
+  MediaKind media_kind = 4;
+  // A voice note's length, in milliseconds; 0 for every other kind.
+  uint32 duration_ms = 5;
+  // Set when the sender deleted it for everyone: text is then empty, and media_kind is MEDIA_KIND_NONE.
+  bool deleted = 6;
+}
+
+// MediaKind is what a message carries besides text, as the source's chat list names it: the product steward's list,
+// provisional until the owner's phone check.
+enum MediaKind {
+  MEDIA_KIND_UNSPECIFIED = 0;
+  // Text alone.
+  MEDIA_KIND_NONE = 1;
+  // A photo.
+  MEDIA_KIND_PHOTO = 2;
+  // A video.
+  MEDIA_KIND_VIDEO = 3;
+  // A voice note recorded in the chat, with its length.
+  MEDIA_KIND_VOICE = 4;
+  // An audio file.
+  MEDIA_KIND_AUDIO = 5;
+  // A document, shown by its file name.
+  MEDIA_KIND_DOCUMENT = 6;
+  // A sticker.
+  MEDIA_KIND_STICKER = 7;
+  // A GIF.
+  MEDIA_KIND_GIF = 8;
+  // A contact card, shown by the contact's name.
+  MEDIA_KIND_CONTACT = 9;
+  // A location.
+  MEDIA_KIND_LOCATION = 10;
+  // A live location.
+  MEDIA_KIND_LIVE_LOCATION = 11;
+  // A photo or video that opens once.
+  MEDIA_KIND_VIEW_ONCE = 12;
+  // A poll, shown by its question.
+  MEDIA_KIND_POLL = 13;
 }
 
 // MemoryMark is whether a message shows that it has memories (ME-4).
