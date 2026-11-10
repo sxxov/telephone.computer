@@ -3,8 +3,8 @@
 // queries a session sends, an ack for each message, and a media host that keeps uploads and serves them back. It runs
 // on httptest's in-memory network, so a test runs it inside a synctest bubble, where a keepalive's 30 s pass at once.
 // Its controls take the network away (SetOffline) and leave a socket open but silent (Silence), the half-open socket
-// whatsmeow must give up on, so a test covers connect, half-open and reconnect paths. It has no phone yet: it pairs
-// no device (Linked's are linked already) and holds nothing back for an offline sync.
+// whatsmeow must give up on, so a test covers connect, half-open and reconnect paths. Its Phone pairs a companion by
+// pairing code; Linked's are linked already. It holds nothing back for an offline sync.
 //
 // whatsmeow checks the chain against whatsmeow.WACertPubKey, a package variable. The first New of a process sets it,
 // once, to the public half of the process's one test root key, so no test swaps it under another's handshake. A client
@@ -26,7 +26,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -35,18 +34,13 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
-	_ "github.com/mattn/go-sqlite3" // the "sqlite3" driver a linked device's store opens
+	_ "github.com/mattn/go-sqlite3" // the "sqlite3" driver a device's store opens
 	"go.mau.fi/util/ptr"
 	"go.mau.fi/whatsmeow"
 	waBinary "go.mau.fi/whatsmeow/binary"
-	"go.mau.fi/whatsmeow/proto/waAdv"
-	"go.mau.fi/whatsmeow/proto/waWa6"
 	"go.mau.fi/whatsmeow/socket"
-	"go.mau.fi/whatsmeow/store/sqlstore"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/util/keys"
-	waLog "go.mau.fi/whatsmeow/util/log"
-	"google.golang.org/protobuf/proto"
 
 	"telephone.computer/core/networks/whatsapp/libsignallog"
 )
@@ -82,6 +76,7 @@ type Server struct {
 
 	mu       sync.Mutex
 	sessions map[*session]struct{}
+	phone    *Phone // the phone that pairs a companion asking to, or nil
 	offline  bool
 	files    map[string][]byte
 	gone     map[string]bool
@@ -116,56 +111,6 @@ func New(t testing.TB) *Server {
 		s.running.Wait()
 	})
 	return s
-}
-
-// Linked is a whatsmeow client of a companion device that user's phone linked: it logs in on connecting, and reaches
-// the fake for its socket and its media. Its device is stored as pairing leaves it, in whatsmeow's own store on a
-// SQLite file in the test's temporary folder. It is disconnected when the test ends, before the fake closes.
-func (s *Server) Linked(user string) *whatsmeow.Client {
-	s.t.Helper()
-	container, err := sqlstore.New(s.ctx, "sqlite3", "file:"+filepath.Join(s.t.TempDir(), "device.sqlite")+
-		"?_foreign_keys=on", waLog.Noop)
-	if err != nil {
-		s.t.Fatalf("whatsapptest: %v", err)
-	}
-	s.t.Cleanup(func() {
-		if err := container.Close(); err != nil {
-			s.t.Errorf("whatsapptest: %v", err)
-		}
-	})
-	device := container.NewDevice()
-	jid := types.NewADJID(user, 0, 1)
-	device.ID = &jid
-	if device.Account, err = linkedBy(keys.NewKeyPair(), device.IdentityKey); err == nil {
-		err = container.PutDevice(s.ctx, device)
-	}
-	if err != nil {
-		s.t.Fatalf("whatsapptest: %v", err)
-	}
-	client := whatsmeow.NewClient(device, waLog.Noop)
-	client.SetWebsocketHTTPClient(s.http.Client())
-	client.SetPreLoginHTTPClient(s.http.Client())
-	client.SetMediaHTTPClient(s.http.Client())
-	s.t.Cleanup(client.Disconnect)
-	return client
-}
-
-// linkedBy is the identity a phone signs for a companion device it links, as pairing leaves it in the device's
-// store: the device's details, signed by the phone's identity key, then countersigned by the device's (whatsmeow's
-// pair.go checks the one and makes the other).
-func linkedBy(phone, device *keys.KeyPair) (*waAdv.ADVSignedDeviceIdentity, error) {
-	details, err := proto.Marshal(&waAdv.ADVDeviceIdentity{
-		RawID: proto.Uint32(1), Timestamp: proto.Uint64(uint64(time.Now().Unix())), KeyIndex: proto.Uint32(1),
-	})
-	if err != nil {
-		return nil, err
-	}
-	return &waAdv.ADVSignedDeviceIdentity{
-		Details:             details,
-		AccountSignatureKey: phone.Pub[:],
-		AccountSignature:    sign(phone, whatsmeow.AdvAccountSignaturePrefix, details, device.Pub[:]),
-		DeviceSignature:     sign(device, whatsmeow.AdvDeviceSignaturePrefix, details, device.Pub[:], phone.Pub[:]),
-	}, nil
 }
 
 // SetOffline takes WhatsApp's side of the network away: it closes every open socket and refuses new ones until it is
@@ -285,8 +230,19 @@ func (s *Server) session(open *session) error {
 		var answer *waBinary.Node
 		switch node.Tag {
 		case "iq":
-			if node.Attrs["type"] == "get" || node.Attrs["type"] == "set" {
+			switch node.Attrs["type"] {
+			case "get", "set":
+				if node.Attrs["xmlns"] == "md" {
+					if err := s.phoneOf().register(transport, node); err != nil {
+						return err
+					}
+					continue
+				}
 				answer = ptr.Ptr(s.answer(node))
+			case "result":
+				if _, signed := node.GetOptionalChildByTag("pair-device-sign"); signed {
+					answer = &waBinary.Node{Tag: "stream:error", Attrs: waBinary.Attrs{"code": loginAgain}}
+				}
 			}
 		case "message":
 			answer = &waBinary.Node{Tag: "ack", Attrs: waBinary.Attrs{
@@ -301,19 +257,11 @@ func (s *Server) session(open *session) error {
 	}
 }
 
-// greet logs a linked device in. A device with no identity yet, which would need the phone to pair it, is refused.
-func (s *Server) greet(transport *noiseTransport, payload *waWa6.ClientPayload) error {
-	if payload.GetDevicePairingData() != nil {
-		return errors.New("a device that is not linked asked to pair: the fake has no phone to pair it")
-	}
-	return transport.write(waBinary.Node{Tag: "success", Attrs: waBinary.Attrs{"t": strconv.FormatInt(time.Now().Unix(), 10)}})
-}
-
 // answer answers one info query: the media hosts, the prekey count, each user's devices (none), an app state
 // collection with nothing new, a keepalive or passive mode with an empty result, and anything else as not
 // implemented, as WhatsApp answers a query it does not know.
 func (s *Server) answer(query *waBinary.Node) waBinary.Node {
-	result := waBinary.Node{Tag: "iq", Attrs: waBinary.Attrs{"id": query.Attrs["id"], "type": "result", "from": types.ServerJID}}
+	result := resultOf(query)
 	switch query.Attrs["xmlns"] {
 	case "w:m":
 		result.Content = []waBinary.Node{{Tag: "media_conn",
@@ -346,6 +294,12 @@ func (s *Server) answer(query *waBinary.Node) waBinary.Node {
 		return queryError(result, "501", "feature-not-implemented")
 	}
 	return result
+}
+
+// resultOf is the empty result of query, from WhatsApp's server.
+func resultOf(query *waBinary.Node) waBinary.Node {
+	return waBinary.Node{Tag: "iq",
+		Attrs: waBinary.Attrs{"id": query.Attrs["id"], "type": "result", "from": types.ServerJID}}
 }
 
 func queryError(result waBinary.Node, code, text string) waBinary.Node {
