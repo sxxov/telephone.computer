@@ -11,6 +11,8 @@ const (
 	ChatKey Domain = "chat_key.v1"
 	// CanonicalChat names the conversation every participant shares (chatkey.CanonicalID).
 	CanonicalChat Domain = "canonical_chat.v1"
+	// AccountKey names one linked account: a login on a network (chatkey.AccountKey).
+	AccountKey Domain = "account_key.v1"
 	// WindowKey names one window of messages (window.Key).
 	WindowKey Domain = "window_key.v1"
 	// Migration names one migration file's SQL, as shared/sqltx records it once applied.

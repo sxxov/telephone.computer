@@ -101,6 +101,32 @@ func TestCanonicalIDSharesOnlyPortalsWithNoReceiver(t *testing.T) {
 	}
 }
 
+// An account key is one login's own: the same for that login on each call, and no other login's, no other network's
+// and no chat key.
+func TestAnAccountKeyNamesOneLoginOnOneNetwork(t *testing.T) {
+	t.Parallel()
+	// sha256 of "account_key.v1", a NUL, then ["whatsapp","60123456789"].
+	const pinned = "7d687833f234bec70ad92f1749d3e60fe6e1dca81aa115ea71e7f53cd90adbaa"
+	key := AccountKey("whatsapp", "60123456789")
+	for name, tc := range map[string]struct {
+		other string
+		same  bool
+	}{
+		"the digest of its network and login":     {other: pinned, same: true},
+		"the same login again, as after a relink": {other: AccountKey("whatsapp", "60123456789"), same: true},
+		"another login on the network":            {other: AccountKey("whatsapp", "60198765432")},
+		"the same login id on another network":    {other: AccountKey("instagram", "60123456789")},
+		"a chat key of the same ids":              {other: Of("whatsapp", "60123456789", "")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if (key == tc.other) != tc.same {
+				t.Errorf("AccountKey = %s, and %s: same %t, want %t", key, tc.other, key == tc.other, tc.same)
+			}
+		})
+	}
+}
+
 // A shared portal on any network is named alike on every member's account, and by no member's chat key.
 func TestASharedPortalIsNamedAlikeOnEveryAccount(t *testing.T) {
 	t.Parallel()

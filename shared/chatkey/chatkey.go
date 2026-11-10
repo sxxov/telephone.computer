@@ -1,7 +1,8 @@
 // Package chatkey names chats the same way on the phone and on the server. Its inputs are bridgev2's identities: the
-// network's id, the user login's id and the portal's id.
+// network's id, the user login's id and the portal's id. It names the linked accounts the chats belong to too
+// (AccountKey), as the core API does.
 //
-// Chat keys and canonical ids are personal data. They are SHA-256 hashes of account and conversation ids with no
+// Account keys, chat keys and canonical ids are personal data. They are SHA-256 hashes of account and conversation ids with no
 // secret key, so anyone who knows an account id can reverse one by hashing candidate phone numbers. They identify the
 // people a user chats with: never log them or send them to Sentry (NF-12). Window keys digest them too, with message
 // ids that can count up or encode a time, so they are identifiers alike.
@@ -14,6 +15,14 @@ import "telephone.computer/shared/digest"
 // ever filled; it stays so that keys keep the values both former implementations agreed on.
 func Of(network, accountID, conversationID string) string {
 	return digest.Sum(digest.ChatKey, []any{network, accountID, nil, conversationID})
+}
+
+// AccountKey is the account key: one login on one network, as the core API's account_key names it in the inbox's
+// rows, Logout and ObserveSyncStatus. It is the digest of [network, loginID] under a domain of its own, so it is
+// never a chat key. Like a chat key it stays the same through a relink, and a key an app still holds never names
+// another account. It is computed, never stored: the core finds an account by the key of each of its account rows.
+func AccountKey(network, loginID string) string {
+	return digest.Sum(digest.AccountKey, []any{network, loginID})
 }
 
 // CanonicalID is the conversation every participant shares, so members of one group on different accounts share its
