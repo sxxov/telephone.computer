@@ -66,7 +66,7 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V2-20 | Tell devices about changes | server-engineer | V2-13, V2-29 | G4 | in progress |
 | V2-21 | Spike the iOS timeline | chat-ux-engineer | V2-06 | G3 | in progress |
 | V2-22 | Spike the Android timeline | chat-ux-engineer | V2-06 | G3 | in progress |
-| V2-24 | Generate snapshots from previews | app-test-engineer | V2-23 | G3 | todo |
+| V2-24 | Generate snapshots from previews | app-test-engineer | V2-23 | G3 | in progress |
 | V2-25 | Pass G2a and G3, then re-plan | delivery-lead | V2-05, V2-06, V2-07, V2-08, V2-09, V2-28, V2-21, V2-22, V2-23, V2-24 | **G2a, G3** | todo |
 | V2-26 | Prove the wake path without the Apple account | core-engineer | V2-03, V2-06, V2-12, V2-20, V2-33 | G2b prep | todo |
 | V2-44 | Pin what the core ships with `go work sync` | tooling-engineer | — | G2a | in progress |
@@ -90,9 +90,10 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V2-67 | Bound the reply sheet's message | chat-ux-engineer | V2-23 | G3 | todo |
 | V2-68 | Keep bridgev2's read position from every source | mautrix-engineer | V2-02 (sending the PR: O-2) | G2a | todo |
 | V2-69 | Clear deleted text from the phone's WAL | core-engineer | V2-02 | G4 | todo |
-| V2-70 | Serve the inbox from the core | core-engineer | V2-02 | G4 | todo |
+| V2-70 | Serve the inbox from the core | core-engineer | V2-02 | G4 | in progress |
 | V2-71 | Serve a chat's bar from the core | core-engineer | V2-70 | G4 | todo |
 | V2-72 | Serve contacts from the core | core-engineer | V2-70 | G4 | todo |
+| V2-73 | Give the reply strip the core's quote | core-engineer | V2-23 | G4 | todo |
 | V3-01 | Build the iOS app shell | ios-engineer | V2-25 | G4 | todo |
 | V3-02 | Sign in on iOS | ftue-growth-specialist | V3-01, V2-12 | G4 | todo |
 | V3-03 | Link a network on iOS | ftue-growth-specialist | V3-01, V2-05 | G4 | todo |
@@ -438,6 +439,22 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 - **Notes.** As V2-71: `ContactRow` gains `initials` in this read's schema commit, filled by `initials`.
 - **Done when.** A row test sets each contact's name and initials, and the picker reads them.
 
+### V2-73 · Give the reply strip the core's quote
+**Role** core-engineer · **With** chat-ux-engineer, contracts-engineer · **RFC** [§8.2](architecture/rfc-v3.md#82-database) [§8.4](architecture/rfc-v3.md#84-derived-values-have-one-owner)
+- **Goal.** No app builds a quote. The core decides what a photo, a deleted or an edited message quotes as, and how
+  its sender is named.
+- **Notes.** The chief architect's ruling on V2-21's conformance review (2026-11-10):
+  - The core composes `TimelineRow.Quote.Message` once, in core/store's timeline composition, which composes no quote
+    yet.
+  - The same composition serves a row's quoted reply and the reply strip. The strip's quote arrives in the core's
+    answer for the message being replied to, together with its suggestions.
+  - ReplyStrip's init stays as it is on both platforms; only its callers change.
+  - Order: the schema commit, then the core's composition, then both platforms' callers.
+  - It touches `timeline.go`, as V2-58 does, so sequence the two.
+  - V2-21's spike builds one by hand (`SpikeConversation.swift`). That code goes when G3 deletes the spike's
+    controls.
+- **Done when.** A core test composes each kind of quote, and no Swift or Kotlin code builds a `Quote.Message`.
+
 ### V2-56 · Bump mautrix-whatsapp to v0.2610.0 with replays
 **Role** mautrix-engineer · **With** security-engineer (blocking: the lockfiles and the scrubber), product-steward · **RFC** [§5.3](architecture/rfc-v3.md#53-networks-mautrix-bridgev2-is-the-one-layer) [§9.2](architecture/rfc-v3.md#92-record-and-replay-replaces-the-hand-written-fake)
 - **Goal.** The core runs upstream's current WhatsApp connector, proven on the seed replays.
@@ -448,7 +465,9 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   panic-recovery fixes), util v0.11.0 and v26.10's behaviour: block/unblock, quoted-reply fill, undecryptable resends
   only as edits, mute not bridged while app-state sync fails, and a fix for "delete for me" in DMs. On its own branch.
   The product steward gets a summary of the behaviour changes. If V2-02 merges first, this converts its code;
-  otherwise V2-02 rebases onto it.
+  otherwise V2-02 rebases onto it. Security's review of the bump also greps the packages the core links for
+  `Logger.Output`, `Logger.Hook`, zerolog/log calls and `exzerolog.SetupDefaults`, which our zerolog rule cannot see
+  (V3-07 makes it a recipe step).
 - **Done when.** Every seed replay passes on the new pins, the scrubber's lists are re-reviewed, and the product
   steward has the summary.
 
@@ -860,16 +879,27 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   plus the keyboard and the reply sheet. Measure with XCTest scroll metrics.
 
   The collection view leads on numbers: while the stream plays, it takes 1.96 s of CPU against the stack's 5.98 s, and
-  63.8 MB against 86.5 MB. Round 2 applies only each update's changes, glides frame by frame through Motion, reads
-  the meter from the view tree, and adds CollectionTimelineBoard (the art director passed it). Its jump test fails:
-  11 moves of 0.5–0.8 pt during glides. The chief architect's P5 ruling (2026-11-09) keeps the offset written after
-  layout. Left, on a quiet host:
+  63.8 MB against 86.5 MB.
+
+  Rounds 2 and 2b merged at 228e2098; the art director passed the board. They brought:
+  - only each update's changes applied;
+  - a frame-by-frame glide through Motion;
+  - the meter, which reads trailing from the view tree with no copy of the spring;
+  - one bottom offset and one frame rate;
+  - rows drawn from the feed;
+  - the reply's sheet and strip switched through ContentSwitch;
+  - CollectionTimelineBoard, with a run.
+
+  Its jump test fails: 11 moves of 0.5–0.8 pt during glides. The chief architect's P5 ruling (2026-11-09) keeps the
+  offset written after layout.
+
+  Left, in one quiet window (load under 4):
   - the meter samples after Core Animation's commit, to tell the list from two display links;
   - the `invalidationContext` variant, run once;
-  - three runs each, then the fling tables.
+  - three runs each, then the fling tables. `sheet-close` now measures sheet to strip.
+  - the art director's recordings of the reply switching (none to sheet, sheet to strip and back, a drag down), at
+    the default and the largest text, with the rows held still through each change.
   If the moves persist, the systems debugger traces them and the device-lab engineer runs the test on a device.
-  The board's sample 1 gains two rows from one sender, with their run given as preview values (art director's
-  minor).
 - **Done when.** One implementation is chosen with numbers, and no visible row moves without animation.
 
 ### V2-22 · Spike the Android timeline
@@ -893,6 +923,7 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
     compiles but has not run since the conversion.
   - the art director's two motion recordings before the owner sees the flow: a send in a short chat, and the send
     that first fills the view.
+  - the reply sheet shrinking to its strip, recorded beside V2-21's, so the art director can rule on R-12.
 - **Done when.** Jank is within the platform budget on the same stream.
 
 ### V2-24 · Generate snapshots from previews
@@ -1160,6 +1191,9 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - `add-server-method` gets a step: if the method reads an input no §8.3 row covers (an outside service's token, a
     webhook), stop and write a proposal. Once it is decided, the §8.3 row and the `scope.Boundaries` entry land
     first, in their own commit.
+  - `upstream-patch` (or a bump recipe of its own) gets a step from V2-02's security review. On each bump of
+    mautrix, whatsmeow, libsignal or util, grep the packages the core links for `Logger.Output`, `Logger.Hook`,
+    zerolog/log calls and `exzerolog.SetupDefaults`, because the zerolog rule reads only our own code.
 - **Done when.** The names-exist test passes, and a fresh agent adds a trivial core query by following its recipe
   alone.
 
