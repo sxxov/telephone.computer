@@ -63,7 +63,7 @@ func main() {
 	verbose := flag.Bool("verbose", false, "print every step's output, not only a failed step's")
 	flag.Bool("yes", false, "accepted for the tools' common contract; the nightly never prompts")
 	flag.Parse()
-	gitDir, err := git.Output("", "rev-parse", "--path-format=absolute", "--git-common-dir")
+	gitDir, err := git.CommonDir("")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "nightly: finding the git folder:", err)
 		os.Exit(2)

@@ -28,6 +28,12 @@ func Run(dir string, args ...string) error {
 	return err
 }
 
+// CommonDir is the absolute path of the git folder that dir's repository shares across its worktrees
+// (--git-common-dir): the main checkout's .git, from the main checkout or any worktree.
+func CommonDir(dir string) (string, error) {
+	return Output(dir, "rev-parse", "--path-format=absolute", "--git-common-dir")
+}
+
 // NoTestdata is the pathspec that leaves out every file under a testdata folder, where tests keep their fixtures and
 // the go command builds nothing a package does not link.
 const NoTestdata = ":(exclude,glob)**/testdata/**"

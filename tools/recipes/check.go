@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 
+	"telephone.computer/tools/internal/frontmatter"
 	"telephone.computer/tools/internal/mise"
 )
 
@@ -137,7 +138,7 @@ func (c *checker) recipe(dir string) error {
 	if n := lineCount(text); n > maxLines {
 		c.report(file, 0, "has %d lines; a recipe has at most %d", n, maxLines)
 	}
-	front, ok := frontmatter(text)
+	front, _, ok := frontmatter.Parse(text)
 	switch {
 	case !ok:
 		c.report(file, 1, "does not start with --- frontmatter (name, description)")
@@ -161,7 +162,7 @@ func (c *checker) recipe(dir string) error {
 // role checks a role file's frontmatter lists its tools: a role without a tools line loads every tool, and each
 // tool's schema rides on every call it makes. The roles in everyTool are exempt.
 func (c *checker) role(file, text string) {
-	front, ok := frontmatter(text)
+	front, _, ok := frontmatter.Parse(text)
 	switch {
 	case !ok:
 		c.report(file, 1, "does not start with --- frontmatter (name, description, tools)")
@@ -267,22 +268,4 @@ func namesAPath(text string) bool {
 		}
 	}
 	return false
-}
-
-// frontmatter reads the key: value lines between the opening --- and the next ---.
-func frontmatter(text string) (map[string]string, bool) {
-	lines := strings.Split(text, "\n")
-	if len(lines) == 0 || strings.TrimSpace(lines[0]) != "---" {
-		return nil, false
-	}
-	front := map[string]string{}
-	for _, l := range lines[1:] {
-		if strings.TrimSpace(l) == "---" {
-			return front, true
-		}
-		if k, v, ok := strings.Cut(l, ":"); ok {
-			front[strings.TrimSpace(k)] = strings.TrimSpace(v)
-		}
-	}
-	return nil, false
 }

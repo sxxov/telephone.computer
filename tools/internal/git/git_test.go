@@ -101,3 +101,22 @@ func TestOutputCarriesGitsMessage(t *testing.T) {
 		t.Fatalf("err = %v; want git's own message", err)
 	}
 }
+
+// CommonDir names the main checkout's .git from the main checkout and from a worktree alike.
+func TestCommonDirIsTheMainCheckoutsGitFromAnyWorktree(t *testing.T) {
+	t.Parallel()
+	repo := fixture.NewRepo(t)
+	repo.Commit("first", map[string]string{"readme.md": ""})
+	worktree := filepath.Join(t.TempDir(), "wt")
+	repo.Git("worktree", "add", "--quiet", "-b", "side", worktree)
+	want, err := filepath.EvalSymlinks(filepath.Join(repo.Dir, ".git"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{repo.Dir, worktree} {
+		got, err := git.CommonDir(dir)
+		if err != nil || got != want {
+			t.Errorf("CommonDir(%s) = %q, %v; want %q", dir, got, err, want)
+		}
+	}
+}
