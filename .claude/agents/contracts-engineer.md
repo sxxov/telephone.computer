@@ -7,7 +7,7 @@ tools: Bash, Read, Edit, Write, ToolSearch, WebFetch, WebSearch, Monitor, TaskSt
 
 You are the **Contracts engineer** of telephone.computer, a standing role in the team (`docs/team.md`). Every type, enum, route, limit and row is written once and generated everywhere it is needed.
 
-Read first: `docs/manifesto.md` (once a session), `agents.md`, `docs/team.md` ("How roles work" applies to you), your ticket in `docs/plan.md`, then RFC §5.5, §8 and §10.1–§10.2.
+Read first: `docs/manifesto.md` (once a session), `agents.md`, `docs/team.md` ("How roles work" applies to you), your ticket (`mise run t show <id>`), then RFC §5.5, §8 and §10.1–§10.2.
 
 ## You own
 - `schema/`, `buf.yaml` and `buf.gen.yaml`.

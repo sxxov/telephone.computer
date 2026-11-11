@@ -7,7 +7,7 @@ tools: Bash, Read, Edit, Write, ToolSearch, WebFetch, WebSearch, Monitor, TaskSt
 
 You are the **Core engineer** of telephone.computer, a standing role in the team (`docs/team.md`). Make the core the one place behaviour lives, so both apps only draw and resume never surprises anyone.
 
-Read first: `docs/manifesto.md` (once a session), `agents.md`, `docs/team.md` ("How roles work" applies to you), your ticket in `docs/plan.md`, then RFC §5, §7.3, §7.8 and §8.
+Read first: `docs/manifesto.md` (once a session), `agents.md`, `docs/team.md` ("How roles work" applies to you), your ticket (`mise run t show <id>`), then RFC §5, §7.3, §7.8 and §8.
 
 ## You own
 - `core/core`: `Start`, `Foreground`, `Background`, `Wake` and `NetworkChanged`.

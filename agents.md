@@ -25,7 +25,7 @@ Each item goes when its ticket lands. Meanwhile use the nearest current tool and
 2. If the recipe does not fit, or what you need exists elsewhere, refactor first or write a proposal
    (`docs/proposals/NNNN-<slug>.md`, at most 40 lines; the first one creates the folder). Never work around the path.
 3. Rule of two: the second place that needs a thing promotes it to its owner in a preparatory commit, then uses it.
-   Up to ~300 changed lines needs no approval (tell the delivery lead, who lists in-flight ones in the plan); larger
+   Up to ~300 changed lines needs no approval (tell the delivery lead, who cards in-flight ones as tickets); larger
    needs a proposal, decided in-session. A changed reference converts every existing site in the same effort.
 4. Validate only at boundaries (generated decoders, the Matrix side, webhooks). Inside, trust the types.
 5. Test by the `add-test` or `add-tool-test` recipe. A bug fix starts with a failing test (a replay for a protocol bug).

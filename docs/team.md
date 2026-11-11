@@ -9,7 +9,7 @@ A role is defined in `.claude/agents/<slug>.md`, and that file is the brief a se
 
 | Department | Role (`slug`) | Owns | Flow owned |
 | --- | --- | --- | --- |
-| **Direction** | Delivery lead (`delivery-lead`) | `docs/plan.md`, ticket order and assignment, merge batches, owner steps, reports to the owner | — |
+| **Direction** | Delivery lead (`delivery-lead`) | the tickets (`mise run t`, `plan/tickets/`) and `docs/plan.md`, ticket order and assignment, merge batches, owner steps, reports to the owner | — |
 | | Chief architect (`chief-architect`) | the RFC and later `docs/architecture.md`, package boundaries, the owner map (RFC §8.4), proposals, reference-module sign-off, the weekly steward pass | — |
 | | Product steward (`product-steward`) | `docs/product.md`, `docs/decisions.md`, the requirement side of every parity checklist, "what does the source app do" research, the release checklist (G5), the owner's question queue | — (the requirement side of every flow) |
 | | Conformance reviewer (`conformance-reviewer`) | the per-merge review of diffs against recipes and the audit (RFC §11.5). Read-only | — |
@@ -33,7 +33,7 @@ A role is defined in `.claude/agents/<slug>.md`, and that file is the brief a se
 
 ## How roles work (every role follows this)
 
-**Start.** Read the manifesto once per session. Then read `agents.md`, your ticket in `docs/plan.md` (`grep -n '^### <id>'`),
+**Start.** Read the manifesto once per session. Then read `agents.md`, your ticket (`mise run t show <id>`),
 the RFC sections it cites, and the recipe for your kind of change. Stop there unless the work needs more.
 
 **Own the outcome.** A ticket states a goal. If the goal needs work outside your domain, either do it in that domain's
@@ -81,17 +81,17 @@ tool's ticket lands, use the nearest current equivalent and say which one you us
 
 ## Running a role
 
-- **The delivery lead** is the principal session. It reads `docs/plan.md`, picks the next ready tickets, and starts
+- **The delivery lead** is the principal session. It runs `mise run t ready`, picks the next ready tickets, and starts
   each role with the Agent tool, using `subagent_type` set to the role's slug and naming the ticket. Code-writing roles
   run in their own worktree.
 - **Drives.** Work runs in cycles of two drives, about 6:2 in wall clock and in spend:
   - **Impl drive.** Builders take ready tickets. When a branch meets its done condition, or a slice its ticket names,
-    and `mise run check` passes, its author reports `review-me` (branch, worktree, recipe, whether it is high-risk)
-    and takes its next ticket. Nobody waits for a review, and no review runs.
+    and `mise run check` passes, its author runs `mise run t review-me <id> -branch <branch>`, reports its worktree
+    and recipe, and takes its next ticket. Nobody waits for a review, and no review runs.
   - **Review and integration drive.** Reviewers take the `review-me` queue in dependency order, high-risk first.
     Review is recursive: correctness, conventions, security, and nits where they are cheap. The author fixes in the
     same drive, and the reviewer re-checks the fixes until the branch passes. Passed branches merge in one gated
-    batch. A branch that cannot pass in this drive goes back as a ticket for the next impl drive.
+    batch. A branch that cannot pass in this drive goes back to the next impl drive (`mise run t start <id>`).
 - **High-risk changes** lock later design: a `schema/` change, a migration, a new boundary, a promotion to a shared
   owner, a reference module or recipe, an upstream patch or bump, a lockfile. The delivery lead starts each one early
   in an impl drive, as its own slice, and starts nothing that builds on it until it has passed review. Work that does

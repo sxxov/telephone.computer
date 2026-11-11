@@ -11,21 +11,22 @@ tickets are deleted, so "how far along is the sprint" took a script over the pla
 
 ## Proposal
 
-`tools/tickets` (Go, ~400 lines, tested by `add-tool-test`), run as `mise run t <verb>`:
-- **Storage.** One Markdown file per ticket in `plan/tickets/<id>.md`, and one per owner step in `plan/owner/`.
-  Frontmatter: id, title, role, with, needs, gate, risk (high or normal), status (todo, in-progress, review-me,
-  blocked, done), branch, verdict path, closing commit. The body is today's Goal, Notes and Done when.
-- **History.** A done ticket keeps its file with its closing commit, so progress and scope growth are one command.
+`tools/tickets` (Go, tested by `add-tool-test`), run as `mise run t <verb>`:
+- **Storage.** One Markdown file per ticket or owner step in `plan/tickets/<id>.md`. Frontmatter: id, title, kind
+  (ticket, gate or owner), sprint, role, with, needs, gate, risk (high), status (todo, in-progress, review-me,
+  blocked, done, dropped; an owner step is open or done), rank (the plan's order), branch, verdict path, opened,
+  closed and the closing commit. The body is the Goal, Notes and Done when. A done ticket keeps its file, so progress
+  and scope growth are one command. The tool refuses a file it cannot trust.
 - **One writer.** The tool always writes the main checkout's `plan/`, even from a worktree. Each write replaces one
   file, so nothing conflicts. The lead commits `plan/` once per drive.
-- **Verbs.** Every verb takes `--json`.
-  - `t ready` lists tickets whose needs are met and whose high-risk needs have passed review.
-  - `t show`, `t new`, and `t start <id> <branch>`.
+- **Verbs.** Every verb takes `-json`.
+  - `t ready` lists tickets to do whose needs are closed, so a high-risk need's dependents wait for its review.
+  - `t list`, `t show`, `t new`, `t set <id> key=value`, and `t start <id> -branch <b>`.
   - `t review-me <id>` is run by the author; `t verdict <id> <file>` by the lead; then `t done <id> <commit>`.
-  - `t drive` gives the review queue, high-risk first, and the drive ratio so far.
-  - `t progress [gate]` gives progress by gate.
-- `docs/plan.md` keeps only "How to use this file". After a compaction, the lead resumes from `t drive` and `t ready`.
-- Migration: a one-off script turns the table and the `### <id>` sections into files, in one commit.
+  - `t drive` gives the review queue, high-risk first, then what is in progress or blocked.
+  - `t progress` counts by gate and by sprint, with the tickets opened after the sprint began.
+- `docs/plan.md` keeps the how-to, duties and sprints. After a compaction, the lead resumes from `t drive`.
+- Migration: a one-off script turned the table, the sections and the plan's history into files, in one commit.
 
 ## Alternatives
 
@@ -36,5 +37,4 @@ tickets are deleted, so "how far along is the sprint" took a script over the pla
   risk or review state, and its ready list can't hold a high-risk change's dependents. It is a Node tool in a Go repo.
   It is the fallback if this is declined.
 
-**Cost.** One tooling-engineer ticket of about one impl drive, plus the migration commit. "Delete a done ticket"
-becomes "close it".
+**Cost.** One tooling-engineer ticket (V2-75) and the migration commit. "Delete a done ticket" becomes "close it".

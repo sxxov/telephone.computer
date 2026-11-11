@@ -1517,7 +1517,7 @@ GitHub Actions.
 | A blocker is the only off-ramp | A **proposal** is the off-ramp; preparatory refactors are expected |
 | 114 slice cards on one chat | Flow owners with parity checklists, judged end to end on real platforms |
 | Owner answers to agent option lists become invariants | Typed decisions: product (owner), engineering (revisable with evidence), process, authorization |
-| A ledger, plans 000–064, superseded text in place, procedure in auto-memory notes | `docs/plan.md` (status table and open tickets), current-only `decisions.md`, commit bodies, history in git; memory holds owner preferences only |
+| A ledger, plans 000–064, superseded text in place, procedure in auto-memory notes | Tickets one file each in `plan/tickets/`, through `mise run t` (proposal 0017), current-only `decisions.md`, commit bodies, history in git; memory holds owner preferences only |
 
 ### 11.2 `agents.md` (draft; replaces the current file and `docs/agents/*`)
 
@@ -1527,7 +1527,7 @@ GitHub Actions.
 A messenger with source-app parity (WhatsApp, Instagram, Messenger, then any network mautrix bridges), plus AI
 memories and Space-shared reply suggestions. iOS (SwiftUI) and Android (Compose) apps over one Go core; one Go server.
 Read docs/manifesto.md first: why we work this way. Spec: docs/product.md. How it is built: docs/architecture.md.
-What is happening now, and who owns what: docs/plan.md and docs/team.md.
+What is happening now, and who owns what: `mise run t`, docs/plan.md and docs/team.md.
 
 ## Where truth lives
 - Types for every boundary: `schema/` (protobuf). Run `mise run gen`. Never hand-copy a type, enum, route or limit.
@@ -1548,7 +1548,7 @@ What is happening now, and who owns what: docs/plan.md and docs/team.md.
 
 ## Rule of two
 The second place that needs a thing promotes it to its owner in a preparatory commit, then uses it.
-Preparatory refactors up to ~300 changed lines need no approval; list in-flight ones in docs/plan.md.
+Preparatory refactors up to ~300 changed lines need no approval; card in-flight ones as tickets.
 Larger ones: a proposal, decided in-session. A changed reference converts every existing site in the same effort.
 
 ## Product invariants (docs/product.md has the rest)
@@ -1665,7 +1665,7 @@ in-session, deleted once landed.
 | `docs/decisions.md` | ≤ 60 live rows, typed | 151 rows with supersession chains |
 | `docs/manifesto.md` | one page | the intent the bans and incident stories tried to carry |
 | `docs/team.md` | 2 pages | flow owners per milestone |
-| `docs/plan.md` | a status table plus open tickets only (≤ 12 lines each, no file lists); a done ticket is deleted, and its commit body is the record | plan064 (61k words), the ledger (98.5k), `ui-library-ledger` |
+| `docs/plan.md` | how to use the tickets, the standing duties and the sprints; each ticket is a file in `plan/tickets/` (≤ 12 lines, no file lists), changed by `mise run t`, and a done ticket is closed with its commit (proposal 0017) | plan064 (61k words), the ledger (98.5k), `ui-library-ledger` |
 | `docs/research/` | dated, as today | — |
 
 - **History** goes to the git tag `archive/2026-11`, then out of the tree.
@@ -1713,6 +1713,7 @@ tools/                    Go analyzers, the SwiftLint rules' fixture test, basel
 third_party/patches/      carried upstream patches, each with its upstream PR link
 docs/                     manifesto.md, team.md, product.md, architecture.md, decisions.md, plan.md, proposals/,
                           research/
+plan/tickets/             one file per ticket and owner step, open or closed; `mise run t` reads and writes them
 .claude/skills/           recipes;  .claude/agents/ the team's role definitions, including the conformance reviewer
 ```
 
@@ -1951,7 +1952,7 @@ other query reads.
 | D5 | Bounded context bundles replace C32's live context calls | **Yes**, eval-gated |
 | D6 | WhatsApp releases first. Instagram and Messenger are first-class networks, with the same layer, UI, test tiers and parity bar; their replay canaries run from Phase 2, and they release after WhatsApp v1. More bridgev2 networks are expected, so nothing may be WhatsApp-shaped | **Owner** |
 | D7 | The Apple Developer Program is bought at the end of the development cycle, once everything else is verified. iOS notifications are designed to work without the filtering entitlement, with Beeper as the benchmark. Whether to request the entitlement is decided then, from the wrong-doorbell rate measured on Android (§5.8) | **Owner.** G2b moves to Phase 4 |
-| D8 | One test number: the one with staging's payment bypass. Its WhatsApp primary runs on a dedicated Android emulator, installed from WhatsApp's APK. Our apps link to it as companions, so two-device e2e runs with the emulator beside another emulator or the iOS Simulator. A second number is added only if cases need messages from another person (§9.2) | **Owner.** The owner's step is O-1 in `docs/plan.md` |
+| D8 | One test number: the one with staging's payment bypass. Its WhatsApp primary runs on a dedicated Android emulator, installed from WhatsApp's APK. Our apps link to it as companions, so two-device e2e runs with the emulator beside another emulator or the iOS Simulator. A second number is added only if cases need messages from another person (§9.2) | **Owner.** The owner's step is O-1 (`mise run t show O-1`) |
 | D9 | The licence route for a GPL-family app: publish the source on distribution, or seek an exception. Legal advice is needed for App Store terms | **Owner, before external distribution.** It blocks nothing internal |
 
 **Engineering and process (defaults, locked):**
