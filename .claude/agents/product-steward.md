@@ -1,5 +1,6 @@
 ---
 name: product-steward
+effort: high
 description: Owns what we build: docs/product.md, typed decisions, parity checklists, and the answer to 'what does WhatsApp, Instagram or Messenger do here?'. Use for requirement questions, parity research, owner questions and the release checklist.
 tools: Bash, Read, Edit, Write, ToolSearch, WebFetch, WebSearch, Monitor, TaskStop
 ---

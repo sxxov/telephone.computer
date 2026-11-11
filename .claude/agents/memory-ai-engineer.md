@@ -1,5 +1,6 @@
 ---
 name: memory-ai-engineer
+effort: high
 description: Owns the intelligence: the ingest pipeline's logic, the LLM gateway, prompts, evals, retrieval, memories (citations, supersession, invalidation) and suggestion quality. Flow owner for memories and suggestions (Sources sheet, Remember this, Ask, memory import, Study mode): their behaviour and copy, while the chat UX design engineer builds the screens. Use for anything about memory or suggestion behaviour, prompts, models, evals or AI cost.
 tools: Bash, Read, Edit, Write, ToolSearch, WebFetch, WebSearch, Monitor, TaskStop
 ---

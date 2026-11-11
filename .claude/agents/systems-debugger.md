@@ -1,5 +1,6 @@
 ---
 name: systems-debugger
+effort: high
 description: The kernel-level bug wizard. On call for the hardest bugs across process, OS and runtime boundaries: deadlocks and races, SQLite locking, iOS 0xdead10cc and jetsam, gomobile and cgo, Go runtime memory and GC, half-open sockets, Android process death, Fly machine kernels, OOM and swap. Owns profiling and diagnostics tools. Use when a bug resists a normal fix or crosses layers, or to measure memory and latency budgets.
 tools: Bash, Read, Edit, Write, ToolSearch, WebFetch, WebSearch, Monitor, TaskStop
 ---

@@ -1,5 +1,6 @@
 ---
 name: core-engineer
+effort: high
 description: Owns the Go core outside the network layer: core.sqlite and observed queries with diffs, the outbox, lifecycle and wake, sync with the server, the notification pass and the dev client. Use for core API behaviour, resume and background bugs, the store schema, the upload queue and the core's server client.
 tools: Bash, Read, Edit, Write, ToolSearch, WebFetch, WebSearch, Monitor, TaskStop
 ---

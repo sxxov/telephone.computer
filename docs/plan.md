@@ -6,6 +6,8 @@ What happens next, and who does it. The [RFC](architecture/rfc-v3.md) is locked 
 **How to use this file.**
 - The delivery lead takes tickets in table order (ids are names, not order) once their **Needs** are done, and starts each with its **Role**.
   Tickets in different domains run in parallel.
+- Work runs in impl drives and review drives, about 6:2 ([team.md](team.md), "Running a role"). A branch waiting for
+  its review drive has the status `review-me`. A high-risk change's dependents start once it has passed review.
 - **A ticket is a goal, not a fence.** If the right fix lies outside it, do it through the owning role. If the ticket
   is wrong, say so in your report.
 - A done ticket is deleted from this file. Its commit subject is the ticket's title, and its commit body (Why / Change /
@@ -69,6 +71,7 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V2-24 | Generate snapshots from previews | app-test-engineer | V2-23 | G3 | in progress |
 | V2-25 | Pass G2a and G3, then re-plan | delivery-lead | V2-05, V2-06, V2-07, V2-08, V2-09, V2-28, V2-21, V2-22, V2-23, V2-24 | **G2a, G3** | todo |
 | V2-26 | Prove the wake path without the Apple account | core-engineer | V2-03, V2-06, V2-12, V2-20, V2-33 | G2b prep | todo |
+| V2-74 | Limit heavy builds by a lock, and remove merged worktrees | tooling-engineer | — | — | todo |
 | V2-44 | Pin what the core ships with `go work sync` | tooling-engineer | — | G2a | in progress |
 | V2-45 | Make the doorbell a sensitive identifier | core-engineer | V2-20 (its `Doorbell` message) | G2b prep | todo |
 | V2-46 | Report the goroutine that crashed, and every signal death | server-engineer | V2-42 | G5 | todo |
@@ -454,6 +457,20 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - V2-21's spike builds one by hand (`SpikeConversation.swift`). That code goes when G3 deletes the spike's
     controls.
 - **Done when.** A core test composes each kind of quote, and no Swift or Kotlin code builds a `Quote.Message`.
+
+### V2-74 · Limit heavy builds by a lock, and remove merged worktrees
+**Role** tooling-engineer · **With** device-lab-engineer · **RFC** [§10](architecture/rfc-v3.md#10-tooling)
+- **Goal.** The Mac stays usable with every ready ticket running, and nobody pauses agents by message.
+- **Notes.**
+  - In the sprint to 2026-11-10, the lead sent about 40 messages pausing or resuming builders for disk, load or swap.
+    It ran about 240 `df`, `du` and load checks, and builders ran another 550.
+  - A heavy job (Gradle, xcodebuild, an emulator start, `go test` over the workspace, the gate) takes a slot from one
+    machine-wide counting lock, like the gate's own lock. It waits when the slots are taken or free disk is under a
+    floor, and it says what it waits for.
+  - Slot count and disk floor are constants in the tool, measured on this Mac and stated in the commit body.
+  - A merged branch's worktree is removed, with its build output, by the step that merges it.
+- **Done when.** Six builders started at once queue their heavy jobs instead of filling the disk. A merge leaves no
+  worktree behind.
 
 ### V2-56 · Bump mautrix-whatsapp to v0.2610.0 with replays
 **Role** mautrix-engineer · **With** security-engineer (blocking: the lockfiles and the scrubber), product-steward · **RFC** [§5.3](architecture/rfc-v3.md#53-networks-mautrix-bridgev2-is-the-one-layer) [§9.2](architecture/rfc-v3.md#92-record-and-replay-replaces-the-hand-written-fake)

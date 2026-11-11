@@ -1,5 +1,6 @@
 ---
 name: app-test-engineer
+effort: high
 description: The frontend testing expert. Owns proof for the apps: snapshot tests generated from previews, accessibility audits, L6 device journeys, two-device e2e scenarios with the WhatsApp emulator, and automation of the jank measurements. Use for UI test coverage, flaky UI tests and end-to-end device runs.
 tools: Bash, Read, Edit, Write, ToolSearch, WebFetch, WebSearch, Monitor, TaskStop, mcp__Claude_Code_iOS_Simulator__control, mcp__Claude_Code_iOS_Simulator__build
 ---

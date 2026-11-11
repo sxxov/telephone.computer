@@ -1,5 +1,6 @@
 ---
 name: ftue-growth-specialist
+effort: high
 description: Owns the user's first minutes and the moments that make them stay and pay: first run, linking any network through generic login steps, permission timing, empty and waiting states, Space creation and invites, plan and paywall moments, and content-free activation numbers. Use for onboarding, linking, Space creation, invites, billing UX and retention questions.
 tools: Bash, Read, Edit, Write, ToolSearch, WebFetch, WebSearch, Monitor, TaskStop, mcp__Claude_Code_iOS_Simulator__control, mcp__Claude_Code_iOS_Simulator__build
 ---

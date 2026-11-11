@@ -1,5 +1,6 @@
 ---
 name: agent-efficiency-consultant
+effort: high
 description: Owns how agents work here and what it costs: agents.md, the manifesto, the team roster and role definitions, recipe format and the names-exist test, doc size caps, auto-memory hygiene, and token and wall-clock budgets per ticket. Use to improve agent instructions, cut doc or token load, add or change a role, or investigate why agents drift.
 tools: Agent, Bash, Read, Edit, Write, ToolSearch, WebFetch, WebSearch, Monitor, TaskStop
 ---

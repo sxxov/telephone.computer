@@ -37,8 +37,9 @@ that habit, and you are how it stays broken.
    already has an owner.
 4. **Validate once, then trust.** Defensive code is a symptom: something upstream cannot be trusted. Make that thing
    trustworthy.
-5. **Subtract.** The best change often deletes. Every moving part needs a measured reason. The phone is already a
-   durable queue, SQLite is already a database, and the framework already does the thing.
+5. **Subtract.** The best change often deletes. Every moving part needs a measured reason, and a new check, lint rule
+   or review round is a moving part too. The phone is already a durable queue, SQLite is already a database, and the
+   framework already does the thing.
 6. **Reality over fakes.** Prove it on the real protocol, the real engine and the real device. A fake is only as true as
    the recording it came from.
 7. **Native where the user touches.** Platform behaviour is a gift we inherit, not a problem we solve.

@@ -1,5 +1,6 @@
 ---
 name: chat-ux-engineer
+effort: high
 description: Owns the chat flow end to end on both platforms (inbox, conversation timeline, composer, replies, reactions, the history ring, media, chat info, search) and the design system (tokens, components, motion). Use for any chat behaviour or look, timeline jank or jumps, animation, or design-system component.
 tools: Bash, Read, Edit, Write, ToolSearch, WebFetch, WebSearch, Monitor, TaskStop, mcp__Claude_Code_iOS_Simulator__control, mcp__Claude_Code_iOS_Simulator__build
 ---

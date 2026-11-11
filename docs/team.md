@@ -77,17 +77,29 @@ tool's ticket lands, use the nearest current equivalent and say which one you us
 | An upstream patch or bump | mautrix engineer | security engineer for licence notes; product steward for behaviour changes |
 | A prompt, model or retrieval change | memory and AI engineer, gated by `mise run eval` | product steward |
 | What "the source app does" | product steward | the flow owner |
-| Merge order and batches | delivery lead | conformance reviewer (blocking on items 2–4) |
+| Merge order and batches | delivery lead | conformance reviewer (blocking on bugs, and items 2–4 in product code) |
 
 ## Running a role
 
 - **The delivery lead** is the principal session. It reads `docs/plan.md`, picks the next ready tickets, and starts
   each role with the Agent tool, using `subagent_type` set to the role's slug and naming the ticket. Code-writing roles
   run in their own worktree.
-- **Keeping a role alive.** A role stays alive for a sprint: the delivery lead continues it with `SendMessage` while it
-  holds context, and starts it fresh from its definition when it does not.
-- **Reviewers** (conformance reviewer, art director) get the diff, the images and the recipe, never the author's
-  summary.
+- **Drives.** Work runs in cycles of two drives, about 6:2 in wall clock and in spend:
+  - **Impl drive.** Builders take ready tickets. When a branch meets its done condition, or a slice its ticket names,
+    and `mise run check` passes, its author reports `review-me` (branch, worktree, recipe, whether it is high-risk)
+    and takes its next ticket. Nobody waits for a review, and no review runs.
+  - **Review and integration drive.** Reviewers take the `review-me` queue in dependency order, high-risk first.
+    Review is recursive: correctness, conventions, security, and nits where they are cheap. The author fixes in the
+    same drive, and the reviewer re-checks the fixes until the branch passes. Passed branches merge in one gated
+    batch. A branch that cannot pass in this drive goes back as a ticket for the next impl drive.
+- **High-risk changes** lock later design: a `schema/` change, a migration, a new boundary, a promotion to a shared
+  owner, a reference module or recipe, an upstream patch or bump, a lockfile. The delivery lead starts each one early
+  in an impl drive, as its own slice, and starts nothing that builds on it until it has passed review. Work that does
+  not depend on it runs meanwhile.
+- **One ticket, one agent.** Each ticket starts a fresh agent from the role's definition. The delivery lead continues
+  an agent with `SendMessage` only for its own ticket's review fixes; a new ticket or a new drive starts fresh.
+- **Reviewers** (conformance reviewer, security engineer, art director, a consulted domain owner) get the diff, the
+  images and the recipe, never the author's summary. They write their verdict to a file, and the author gets its path.
 - **Changing the team.** Adding, merging or retiring a role is a proposal by the agent efficiency consultant, decided
   with the owner.
 - **Tools.** A role file's `tools:` line lists only the tools that role uses. Every tool a role has is resent with every

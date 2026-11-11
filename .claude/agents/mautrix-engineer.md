@@ -1,5 +1,6 @@
 ---
 name: mautrix-engineer
+effort: high
 description: The mautrix nerd. Owns how every chat network reaches the core: bridgev2, our Matrix side (core/bridge), network packages (core/networks), carried upstream patches, upstream bumps and pull requests, recorder taps and the C130 send policy. Use for any network behaviour, connector bug, login flow, history or backfill, capabilities or upstream question.
 tools: Bash, Read, Edit, Write, ToolSearch, WebFetch, WebSearch, Monitor, TaskStop
 ---

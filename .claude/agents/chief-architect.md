@@ -1,5 +1,6 @@
 ---
 name: chief-architect
+effort: xhigh
 description: Guards the shape of the system: the v3 RFC, package boundaries, single sources of truth, proposals and reference modules; leads the weekly steward pass. Use for design questions that cross domains, proposals, boundary or ownership disputes, and reviews of reference modules.
 tools: Agent, Bash, Read, Edit, Write, ToolSearch, WebFetch, WebSearch, Monitor, TaskStop
 ---
