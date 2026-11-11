@@ -122,6 +122,10 @@ run = "go run ./tools/tidy"
 description = "The audit's metrics and carried patches (--diff: what moved since the fork from main; --shrink --yes)"
 run = "go run ./tools/cmd/audit"
 
+[tasks.t]
+description = "The plan's tickets and owner steps, one file each in the main checkout's plan/tickets (tools/tickets): list, ready, show, new, start, review-me, verdict, done, set, drive, progress; -json"
+run = "go run ./tools/tickets"
+
 [tasks.gate]
 description = "The merge gate: machine lock, main plus the named branches rebased, check, baselines only shrink, then at once the Go tests uncached and Android L3 (-merge -yes fast-forwards main on green)"
 run = "go run ./tools/gate"
