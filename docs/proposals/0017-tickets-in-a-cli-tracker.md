@@ -1,7 +1,7 @@
 # 0017 · Tickets live in a small CLI tracker, not in one plan file
 
-**Status.** Proposed 2026-11-11, for the owner. **Author.** The owner's session, for the delivery lead and the agent
-efficiency consultant.
+**Status.** Accepted 2026-11-11 by the owner; V2-75 builds it. **Author.** The owner's session, for the delivery
+lead and the agent efficiency consultant.
 
 ## Problem
 

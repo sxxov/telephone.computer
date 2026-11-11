@@ -72,6 +72,7 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V2-25 | Pass G2a and G3, then re-plan | delivery-lead | V2-05, V2-06, V2-07, V2-08, V2-09, V2-28, V2-21, V2-22, V2-23, V2-24 | **G2a, G3** | todo |
 | V2-26 | Prove the wake path without the Apple account | core-engineer | V2-03, V2-06, V2-12, V2-20, V2-33 | G2b prep | todo |
 | V2-74 | Limit heavy builds by a lock, and remove merged worktrees | tooling-engineer | — | — | todo |
+| V2-75 | Keep tickets in a CLI tracker, not in one plan file | tooling-engineer | — | — | in progress |
 | V2-44 | Pin what the core ships with `go work sync` | tooling-engineer | — | G2a | in progress |
 | V2-45 | Make the doorbell a sensitive identifier | core-engineer | V2-20 (its `Doorbell` message) | G2b prep | todo |
 | V2-46 | Report the goroutine that crashed, and every signal death | server-engineer | V2-42 | G5 | todo |
@@ -471,6 +472,21 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - A merged branch's worktree is removed, with its build output, by the step that merges it.
 - **Done when.** Six builders started at once queue their heavy jobs instead of filling the disk. A merge leaves no
   worktree behind.
+
+### V2-75 · Keep tickets in a CLI tracker, not in one plan file
+**Role** tooling-engineer · **With** delivery-lead, agent-efficiency-consultant · **RFC** [§11.7](architecture/rfc-v3.md#117-docs-and-memory)
+- **Goal.** Each role reads and changes one ticket by command. Progress and scope growth are one command, not a
+  script over the plan's history.
+- **Notes.**
+  - Proposal [0017](proposals/0017-tickets-in-a-cli-tracker.md), accepted by the owner on 2026-11-11.
+  - `mise run t` writes one Markdown file per ticket or owner step, in the main checkout's `plan/tickets/`, even
+    when run from a worktree.
+  - Every ticket that has left the plan comes back from git history as a closed ticket, with its closing commit.
+  - Every role file, recipe and doc that points at the plan's table or `### <id>` sections converts in the same
+    change.
+  - High-risk: it changes how every role finds its ticket.
+- **Done when.** `docs/plan.md` holds no ticket. `mise run t progress` gives Sprint 2's numbers by gate, and
+  `mise run t ready` lists what can start.
 
 ### V2-56 · Bump mautrix-whatsapp to v0.2610.0 with replays
 **Role** mautrix-engineer · **With** security-engineer (blocking: the lockfiles and the scrubber), product-steward · **RFC** [§5.3](architecture/rfc-v3.md#53-networks-mautrix-bridgev2-is-the-one-layer) [§9.2](architecture/rfc-v3.md#92-record-and-replay-replaces-the-hand-written-fake)
