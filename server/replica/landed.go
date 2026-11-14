@@ -3,6 +3,7 @@ package replica
 import (
 	"context"
 	"fmt"
+	"maps"
 	"time"
 
 	"connectrpc.com/connect"
@@ -39,9 +40,9 @@ func (r *Replica) Landed(ctx context.Context) error {
 	defer cancel()
 	for {
 		r.mu.Lock()
-		landed, passed := r.status.Passes[store.ControlName].ThroughPass, r.passed
+		landed, passed := r.status.after(store.ControlName, after), r.passed
 		r.mu.Unlock()
-		if landed > after {
+		if landed {
 			return nil
 		}
 		select {
@@ -53,6 +54,18 @@ func (r *Replica) Landed(ctx context.Context) error {
 			return connect.NewError(connect.CodeUnavailable, ErrNotLanded)
 		}
 	}
+}
+
+// Passes counts each set's passes begun since the boot, by set name.
+type Passes map[logging.Name]int
+
+// Begun counts each set's passes begun so far. A pass that begins later reads every file after every write committed
+// before the call, so once Status.Holds says so, the bucket holds them: passes are counted, not timed, as Landed's are,
+// so no clock reading inside a transaction decides it.
+func (r *Replica) Begun() Passes {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return maps.Clone(r.begun)
 }
 
 // begin counts a pass of the set named name as begun, before it reads any file, and returns its number.
