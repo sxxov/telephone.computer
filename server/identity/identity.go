@@ -12,13 +12,20 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"log/slog"
+	"strings"
 
 	"telephone.computer/server/identity/idtoken"
+	"telephone.computer/shared/digest"
 	"telephone.computer/shared/sqltx"
 )
 
 // tokenBytes is the size of a session token and of a push endpoint's secret: 256 random bits.
 const tokenBytes = 32
+
+// EmailDigest is how control.db keeps an email address: the digest of it in lower case, which an invite to it and
+// its owner's sign-in share. Providers and inviters write the part before the @ in any case, and no provider this
+// server offers tells two addresses apart by it.
+func EmailDigest(address string) string { return digest.Sum(digest.Email, strings.ToLower(address)) }
 
 // PushRoute is where the server takes web pushes (RFC §7.7): a push endpoint is the server's public URL, PushRoute and
 // the endpoint's secret, and the push relay mounts it.

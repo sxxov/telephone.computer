@@ -35,11 +35,12 @@ var ContentPath = []string{Root + "/server/ingest", Root + "/server/llm"}
 // Encoders are the request encoder and the secrets' consumers, the one place a revealed value may go as it is
 // (tools/analyzers/sensitive), whose bodies hand it only to other packages' functions: server/llm's functions that
 // write a request's body, whose output holds the content it was given, and the one function per secret that uses it:
-// the API key into a request's header, the bucket's key into the storage client's signer, and a sign-in's ID token,
-// its nonce and the development key into the token's check.
+// the API key into a request's header, the bucket's key into the storage client's signer, a sign-in's ID token, its
+// nonce and the development key into the token's check, and an invite link's token into the digest control.db finds
+// the link by.
 var Encoders = []string{
 	Root + "/server/llm.encode", Root + "/server/llm.encodeForm", Root + "/server/llm.authorize",
-	Root + "/server/replica.credentials", Root + "/server/identity/idtoken.verify",
+	Root + "/server/replica.credentials", Root + "/server/identity/idtoken.verify", Root + "/server/identity.LinkDigest",
 }
 
 // Sender is the one function that sends what the request encoder wrote, to OpenAI.
@@ -56,7 +57,7 @@ var SecretReaders = []string{Root + "/server/identity", Root + "/server/llm", Ro
 
 // SecretFields are the packages that issue or check a credential a schema message carries, so they may use a field
 // that declares SENSITIVITY_SECRET (tools/analyzers/content): server/identity, which checks a sign-in's ID token and
-// nonce and issues its session token. The other secret readers use a key from the server's configuration, never a
+// nonce and issues its session token, and issues and checks a Space's invite link. The other secret readers use a key from the server's configuration, never a
 // field.
 var SecretFields = []string{Root + "/server/identity"}
 
