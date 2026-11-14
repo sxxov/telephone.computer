@@ -87,8 +87,8 @@ func TestLoadReadsTheStores(t *testing.T) {
 			},
 		},
 	}
-	if !reflect.DeepEqual(got.Billing, want) || !slices.Equal(lengths[2:], []int{len(appStoreKey), len(playKey)}) {
-		t.Errorf("Load reads %+v with keys of %v bytes, want %+v", got.Billing, lengths[2:], want)
+	if !reflect.DeepEqual(got.Billing, want) || !slices.Equal(lengths[2:4], []int{len(appStoreKey), len(playKey)}) {
+		t.Errorf("Load reads %+v with keys of %v bytes, want %+v", got.Billing, lengths[2:4], want)
 	}
 	off, err := Load(with(nil))
 	if err != nil || !reflect.DeepEqual(off.Billing, Billing{}) {
