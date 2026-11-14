@@ -124,3 +124,28 @@ ON CONFLICT (user_id) DO UPDATE SET version = max(excluded.version, state_versio
 
 -- name: StateVersion :one
 SELECT version FROM state_versions WHERE user_id = @user_id;
+
+-- name: SpacePlan :one
+SELECT plan FROM spaces WHERE id = @id;
+
+-- name: SpaceUsage :one
+-- The messages a Space funded in the period that began at period, 0 before its first.
+SELECT CAST(coalesce((SELECT messages FROM space_usage WHERE space_id = @space_id AND period = @period), 0) AS INTEGER)
+AS messages;
+
+-- name: CountSpaceUsage :exec
+-- Counts messages a window processed against its funding Space's period. A Space deleted since counts nothing.
+INSERT INTO space_usage (space_id, period, messages)
+SELECT @space_id, @period, @messages WHERE EXISTS (SELECT 1 FROM spaces WHERE id = @space_id)
+ON CONFLICT (space_id, period) DO UPDATE SET messages = space_usage.messages + excluded.messages;
+
+-- name: WindowCommitted :one
+-- When a window's effects were applied, in Unix milliseconds, 0 while they are not.
+SELECT CAST(coalesce((SELECT committed_at FROM committed_windows WHERE user_id = @user_id AND window_key = @window_key),
+  0) AS INTEGER) AS committed_at;
+
+-- name: CommitWindow :execrows
+-- Records a window's effects as applied, in the transaction that applies them. A window applied already writes no row,
+-- so its effects are applied again by no retry, replay or restore.
+INSERT INTO committed_windows (user_id, window_key, committed_at) VALUES (@user_id, @window_key, @committed_at)
+ON CONFLICT (user_id, window_key) DO NOTHING;

@@ -7,5 +7,5 @@ import "embed"
 
 // Migrations are a tenant file's numbered SQL files, for sqltx.Up.
 //
-//go:embed *.sql
+//go:embed [0-9]*.sql
 var Migrations embed.FS

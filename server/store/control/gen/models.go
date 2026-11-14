@@ -10,6 +10,12 @@ import (
 	api "telephone.computer/shared/gen/api/v1"
 )
 
+type CommittedWindow struct {
+	UserID      string
+	WindowKey   string
+	CommittedAt int64
+}
+
 type Deferred struct {
 	ID         int64
 	Kind       string
@@ -78,6 +84,12 @@ type SpaceMember struct {
 	Role           api.Role
 	JoinedAt       int64
 	SelectAllSince int64
+}
+
+type SpaceUsage struct {
+	SpaceID  string
+	Period   int64
+	Messages int64
 }
 
 type StateVersion struct {

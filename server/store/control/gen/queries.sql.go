@@ -166,6 +166,45 @@ func (q *Queries) ClaimDeferred(ctx context.Context, arg ClaimDeferredParams) (i
 	return result.RowsAffected()
 }
 
+const commitWindow = `-- name: CommitWindow :execrows
+INSERT INTO committed_windows (user_id, window_key, committed_at) VALUES (?1, ?2, ?3)
+ON CONFLICT (user_id, window_key) DO NOTHING
+`
+
+type CommitWindowParams struct {
+	UserID      string
+	WindowKey   string
+	CommittedAt int64
+}
+
+// Records a window's effects as applied, in the transaction that applies them. A window applied already writes no row,
+// so its effects are applied again by no retry, replay or restore.
+func (q *Queries) CommitWindow(ctx context.Context, arg CommitWindowParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, commitWindow, arg.UserID, arg.WindowKey, arg.CommittedAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const countSpaceUsage = `-- name: CountSpaceUsage :exec
+INSERT INTO space_usage (space_id, period, messages)
+SELECT ?1, ?2, ?3 WHERE EXISTS (SELECT 1 FROM spaces WHERE id = ?1)
+ON CONFLICT (space_id, period) DO UPDATE SET messages = space_usage.messages + excluded.messages
+`
+
+type CountSpaceUsageParams struct {
+	SpaceID  string
+	Period   int64
+	Messages int64
+}
+
+// Counts messages a window processed against its funding Space's period. A Space deleted since counts nothing.
+func (q *Queries) CountSpaceUsage(ctx context.Context, arg CountSpaceUsageParams) error {
+	_, err := q.db.ExecContext(ctx, countSpaceUsage, arg.SpaceID, arg.Period, arg.Messages)
+	return err
+}
+
 const deferredSummary = `-- name: DeferredSummary :one
 SELECT
   CAST(coalesce((SELECT min(due_at) FROM deferred), 0) AS INTEGER) AS next_due_at,
@@ -484,6 +523,35 @@ func (q *Queries) SpaceExists(ctx context.Context, id string) (bool, error) {
 	return held, err
 }
 
+const spacePlan = `-- name: SpacePlan :one
+SELECT plan FROM spaces WHERE id = ?1
+`
+
+func (q *Queries) SpacePlan(ctx context.Context, id string) (api.Plan, error) {
+	row := q.db.QueryRowContext(ctx, spacePlan, id)
+	var plan api.Plan
+	err := row.Scan(&plan)
+	return plan, err
+}
+
+const spaceUsage = `-- name: SpaceUsage :one
+SELECT CAST(coalesce((SELECT messages FROM space_usage WHERE space_id = ?1 AND period = ?2), 0) AS INTEGER)
+AS messages
+`
+
+type SpaceUsageParams struct {
+	SpaceID string
+	Period  int64
+}
+
+// The messages a Space funded in the period that began at period, 0 before its first.
+func (q *Queries) SpaceUsage(ctx context.Context, arg SpaceUsageParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, spaceUsage, arg.SpaceID, arg.Period)
+	var messages int64
+	err := row.Scan(&messages)
+	return messages, err
+}
+
 const stateVersion = `-- name: StateVersion :one
 SELECT version FROM state_versions WHERE user_id = ?1
 `
@@ -585,4 +653,22 @@ func (q *Queries) UserDevices(ctx context.Context, userID string) ([]UserDevices
 		return nil, err
 	}
 	return items, nil
+}
+
+const windowCommitted = `-- name: WindowCommitted :one
+SELECT CAST(coalesce((SELECT committed_at FROM committed_windows WHERE user_id = ?1 AND window_key = ?2),
+  0) AS INTEGER) AS committed_at
+`
+
+type WindowCommittedParams struct {
+	UserID    string
+	WindowKey string
+}
+
+// When a window's effects were applied, in Unix milliseconds, 0 while they are not.
+func (q *Queries) WindowCommitted(ctx context.Context, arg WindowCommittedParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, windowCommitted, arg.UserID, arg.WindowKey)
+	var committed_at int64
+	err := row.Scan(&committed_at)
+	return committed_at, err
 }
