@@ -14,6 +14,7 @@ import (
 	"golang.org/x/mod/modfile"
 
 	"telephone.computer/tools/internal/command"
+	"telephone.computer/tools/internal/scope"
 	"telephone.computer/tools/workspace"
 )
 
@@ -29,7 +30,7 @@ type module struct{ dir, path string }
 
 // Run tidies each go.work in works (relative to Root) and returns 0 when all is tidy (or now tidied), 1 when -check
 // found something to change, 2 when tidy could not run.
-func (t Tidy) Run(works []string) int {
+func (t Tidy) Run(ctx context.Context, works []string) int {
 	root, _, err := workspace.Resolve(t.Root, "")
 	if err != nil {
 		t.say("tidy: %v\n", err)
@@ -38,7 +39,7 @@ func (t Tidy) Run(works []string) int {
 	t.Root = root
 	var problems []string
 	for _, work := range works {
-		found, err := t.workspace(work)
+		found, err := t.workspace(ctx, work)
 		if err != nil {
 			t.say("tidy: %s: %v\n", work, err)
 			return 2
@@ -49,13 +50,13 @@ func (t Tidy) Run(works []string) int {
 		t.say("%s\n", problem)
 	}
 	if len(problems) > 0 {
-		t.say("tidy: run `mise run tidy` and commit go.mod, go.sum and go.work.sum\n")
+		t.say("tidy: run `mise run tidy` and commit go.mod, go.sum, go.work and go.work.sum\n")
 		return 1
 	}
 	return 0
 }
 
-func (t Tidy) workspace(work string) ([]string, error) {
+func (t Tidy) workspace(ctx context.Context, work string) ([]string, error) {
 	modules, err := t.modules(work)
 	if err != nil {
 		return nil, err
@@ -66,7 +67,7 @@ func (t Tidy) workspace(work string) ([]string, error) {
 	}
 	var problems []string
 	for _, m := range modules {
-		found, err := t.module(m, modules, gowork)
+		found, err := t.module(ctx, m, modules, gowork)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", m.dir, err)
 		}
@@ -75,12 +76,16 @@ func (t Tidy) workspace(work string) ([]string, error) {
 	if len(problems) > 0 {
 		return problems, nil // a go.mod to fix first: the module graph may not load until it is
 	}
-	return t.workSum(gowork)
+	if problems, err = t.sync(ctx, work, gowork, modules); err != nil {
+		return nil, err
+	}
+	sums, err := t.workSum(ctx, gowork)
+	return append(problems, sums...), err
 }
 
 // module puts m's replaces to workspace modules right, then tidies it, or with -check reports what it would change.
-func (t Tidy) module(m module, modules []module, gowork string) ([]string, error) {
-	edits, err := t.replaces(m, modules, gowork)
+func (t Tidy) module(ctx context.Context, m module, modules []module, gowork string) ([]string, error) {
+	edits, err := t.replaces(ctx, m, modules, gowork)
 	if err != nil {
 		return nil, err
 	}
@@ -90,7 +95,7 @@ func (t Tidy) module(m module, modules []module, gowork string) ([]string, error
 		return []string{fmt.Sprintf("%s/go.mod: replaces to workspace modules are not what it imports: %s",
 			m.dir, strings.Join(edits, " "))}, nil
 	case t.Check:
-		out, err := t.goOut(dir, "off", "mod", "tidy", "-diff")
+		out, err := t.goOut(ctx, dir, "off", "mod", "tidy", "-diff")
 		if err != nil {
 			return []string{fmt.Sprintf("%s: go mod tidy would change go.mod or go.sum:\n%s", m.dir, out)}, nil
 		}
@@ -103,11 +108,11 @@ func (t Tidy) module(m module, modules []module, gowork string) ([]string, error
 		return nil, nil
 	}
 	if len(edits) > 0 {
-		if out, err := t.goOut(dir, "", append([]string{"mod", "edit"}, edits...)...); err != nil {
+		if out, err := t.goOut(ctx, dir, "", append([]string{"mod", "edit"}, edits...)...); err != nil {
 			return nil, fmt.Errorf("%w\n%s", err, out)
 		}
 	}
-	if out, err := t.goOut(dir, "off", "mod", "tidy"); err != nil {
+	if out, err := t.goOut(ctx, dir, "off", "mod", "tidy"); err != nil {
 		return nil, fmt.Errorf("%w\n%s", err, out)
 	}
 	return nil, nil
@@ -115,13 +120,13 @@ func (t Tidy) module(m module, modules []module, gowork string) ([]string, error
 
 // replaces returns the go mod edit flags that make m's replaces to workspace modules exactly those it imports, tests
 // included.
-func (t Tidy) replaces(m module, modules []module, gowork string) ([]string, error) {
+func (t Tidy) replaces(ctx context.Context, m module, modules []module, gowork string) ([]string, error) {
 	dir := filepath.Join(t.Root, filepath.FromSlash(m.dir))
 	if t.Verbose {
 		args := workspace.ListArgs(workspace.PackageFields, true, false, "./...")
 		t.say("tidy: %s: %s\n", m.dir, command.Line(slices.Concat([]string{workspace.Env(gowork), "go"}, args)...))
 	}
-	packages, err := workspace.List(context.Background(), dir, []string{workspace.Env(gowork)}, true, "./...")
+	packages, err := workspace.List(ctx, dir, []string{workspace.Env(gowork)}, true, "./...")
 	if err != nil {
 		return nil, err
 	}
@@ -168,7 +173,7 @@ func (t Tidy) replaces(m module, modules []module, gowork string) ([]string, err
 
 // workSum lists the workspace's whole module graph, which makes the go command add any sum it lacks to go.work.sum,
 // and reports, under -check, a go.work.sum that had to grow.
-func (t Tidy) workSum(gowork string) ([]string, error) {
+func (t Tidy) workSum(ctx context.Context, gowork string) ([]string, error) {
 	sum := workspace.Sum(gowork)
 	before, err := os.ReadFile(sum)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -178,7 +183,7 @@ func (t Tidy) workSum(gowork string) ([]string, error) {
 		t.say("tidy: go list -m all, to complete %s\n", filepath.Base(sum))
 		return nil, nil
 	}
-	if out, err := t.goOut(filepath.Dir(gowork), gowork, "list", "-m", "all"); err != nil {
+	if out, err := t.goOut(ctx, filepath.Dir(gowork), gowork, "list", "-m", "all"); err != nil {
 		return nil, fmt.Errorf("%w\n%s", err, out)
 	}
 	after, err := os.ReadFile(sum)
@@ -219,7 +224,7 @@ func (t Tidy) modules(work string) ([]module, error) {
 }
 
 // goOut runs go in dir with GOWORK set to gowork (unchanged when empty) and returns its combined output.
-func (t Tidy) goOut(dir, gowork string, args ...string) (string, error) {
+func (t Tidy) goOut(ctx context.Context, dir, gowork string, args ...string) (string, error) {
 	var out bytes.Buffer
 	spec := command.Spec{Dir: dir, Stdout: &out, Stderr: &out}
 	if gowork != "" {
@@ -227,13 +232,13 @@ func (t Tidy) goOut(dir, gowork string, args ...string) (string, error) {
 	}
 	if t.Verbose {
 		rel, err := filepath.Rel(t.Root, dir)
-		if err != nil {
+		if err != nil || scope.Within(filepath.ToSlash(rel), "..") { // such as sync's copy of the workspace
 			rel = dir
 		}
 		t.say("tidy: %s: %s\n", filepath.ToSlash(rel),
 			command.Line(slices.Concat([]string{workspace.Env(gowork), "go"}, args)...))
 	}
-	err := command.Run(context.Background(), spec, "go", args...)
+	err := command.Run(ctx, spec, "go", args...)
 	return out.String(), err
 }
 

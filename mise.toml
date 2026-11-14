@@ -111,11 +111,11 @@ description = "Fail on what switches a linter off in one place, which the linter
 run = "go run ./tools/suppressions"
 
 [tasks."check:tidy"]
-description = "Fail when tidy (tools/tidy) would change a workspace module's go.mod or go.sum, or go.work.sum lacked a sum"
+description = "Fail when tidy (tools/tidy) would change a workspace module's go.mod or go.sum, go work sync would make a module require a version other than the workspace builds it with (as when a bump in tools moves the core), or go.work.sum lacked a sum"
 run = "go run ./tools/tidy -check"
 
 [tasks.tidy]
-description = "Tidy every workspace module (a replace to each workspace module it imports, then go mod tidy) and complete go.work.sum"
+description = "Tidy every workspace module (a replace to each workspace module it imports, then go mod tidy), make each require what the workspace builds it with (go work sync), and complete go.work.sum"
 run = "go run ./tools/tidy"
 
 [tasks.audit]

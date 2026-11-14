@@ -10,15 +10,21 @@ import (
 	"telephone.computer/tools/internal/fixture"
 )
 
-// repo writes a workspace of two modules, a and b, where b's own go.mod says nothing of a; b imports a when imports.
-// Tidy runs the go command offline, as in driver.FixtureEnv; it names the workspace itself where it needs one.
-func repo(t *testing.T, imports bool) string {
+// offline makes the go command run offline, as in driver.FixtureEnv, and returns a new folder for a repository. Tidy
+// names the workspace itself where it needs one.
+func offline(t *testing.T) string {
 	t.Helper()
 	for _, entry := range driver.FixtureEnv() {
 		key, value, _ := strings.Cut(entry, "=")
 		t.Setenv(key, value)
 	}
-	root := t.TempDir()
+	return t.TempDir()
+}
+
+// repo writes a workspace of two modules, a and b, where b's own go.mod says nothing of a; b imports a when imports.
+func repo(t *testing.T, imports bool) string {
+	t.Helper()
+	root := offline(t)
 	files := map[string]string{
 		"go.work":     "go 1.27.0\n\nuse (\n\t./a\n\t./b\n)\n",
 		"a/go.mod":    "module example.test/a\n\ngo 1.27.0\n",
@@ -48,7 +54,7 @@ func run(t *testing.T, root string, tidy Tidy) (int, string) {
 	t.Helper()
 	var out strings.Builder
 	tidy.Root, tidy.Out = root, &out
-	return tidy.Run([]string{"go.work"}), out.String()
+	return tidy.Run(t.Context(), []string{"go.work"}), out.String()
 }
 
 // A module that imports another workspace module only through a test gets the replace and the require it needs.
