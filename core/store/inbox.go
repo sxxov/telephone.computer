@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"google.golang.org/protobuf/types/known/timestamppb"
+	"maunium.net/go/mautrix/bridgev2/database"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	coredb "telephone.computer/core/store/gen"
@@ -30,8 +31,13 @@ var inboxFilters = map[corev1.InboxFilter]coredb.InboxParams{
 // chat's timed mute ends by the clock, so the list changes then with no write.
 func (s *Store) ObserveInbox(ctx context.Context, req *corev1.ObserveInboxRequest, networks map[string]string,
 	send func(*corev1.ObserveInboxResponse) error) error {
+	noStatus, err := corev1.MessageStatus_MESSAGE_STATUS_UNKNOWN.Value()
+	if err != nil {
+		return err
+	}
 	params := inboxFilters[req.Filter]
-	params.Limit = inboxLimit
+	params.DirectKind, params.SpaceKind = string(database.RoomTypeDM), string(database.RoomTypeSpace)
+	params.NoStatus, params.Limit = noStatus.(string), inboxLimit
 	return Observe(ctx, s, func(ctx context.Context, q *coredb.Queries, now time.Time) ([]*corev1.InboxRow,
 		time.Time, error) {
 		chats, err := q.Inbox(ctx, params)

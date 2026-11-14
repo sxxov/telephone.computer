@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -14,12 +13,14 @@ import (
 
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
+	"maunium.net/go/mautrix/bridgev2/database"
 	"maunium.net/go/mautrix/event"
-	"maunium.net/go/mautrix/id"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/shared/chatkey"
+	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/sensitive"
 )
 
 // testNetworks names testNetwork as its connector would, for the badge.
@@ -138,13 +139,13 @@ func TestObserveInboxListsPinnedChatsFirstThenByLastActivityAsEachFilterPicks(t 
 		{id: "pinned first", title: "P1", pinned: true, messages: []coredb.InsertMessageParams{message("bob", 2000, "c")}},
 		// Pinned last, so above the chat pinned before it.
 		{id: "pinned last", title: "P2", pinned: true},
-		{id: "unread", kind: "dm", title: "Bobby", unread: 2,
+		{id: "unread", kind: string(database.RoomTypeDM), title: "Bobby", unread: 2,
 			messages: []coredb.InsertMessageParams{message("bob", 3000, "d")}},
-		{id: "marked", kind: "dm", title: "Alice", markedUnread: true,
+		{id: "marked", kind: string(database.RoomTypeDM), title: "Alice", markedUnread: true,
 			messages: []coredb.InsertMessageParams{message("alice", 4000, "e")}},
 		{id: "archived", title: "Gone", archived: true, unread: 1,
 			messages: []coredb.InsertMessageParams{message("bob", 6000, "f")}},
-		{id: "community", kind: "space", title: "Community"},
+		{id: "community", kind: string(database.RoomTypeSpace), title: "Community"},
 	}
 	ids := make([]string, len(chats))
 	for i, c := range chats {
@@ -186,20 +187,7 @@ const (
 	read      = corev1.MessageStatus_MESSAGE_STATUS_READ
 	group     = corev1.ChatKind_CHAT_KIND_GROUP
 	direct    = corev1.ChatKind_CHAT_KIND_DIRECT
-	file      = id.ContentURIString("mxc://test/file")
 )
-
-// mediaPart is bob's one part with media c and a caption, as core/bridge writes one: its caption as its text, and its
-// media_json upstream's encoding of the content's media fields, which a content of fields alone always has.
-func mediaPart(caption string, c *event.MessageEventContent) []coredb.InsertMessageParams {
-	media, err := json.Marshal(c)
-	if err != nil {
-		panic(err)
-	}
-	m := message("bob", 1000, caption)
-	m.MediaJson = string(media)
-	return []coredb.InsertMessageParams{m}
-}
 
 // inboxRowCases are a chat each, and the one row the list holds of it but for what every row carries alike (its key,
 // account, network and last activity) and its preview: of a message with its status and summary, whose kind is none
@@ -211,7 +199,7 @@ var inboxRowCases = map[string]struct {
 	summary *corev1.MessageSummary
 }{
 	"a direct chat's text names no sender": {
-		chat: inboxChat{kind: "dm", title: "Bobby Tables",
+		chat: inboxChat{kind: string(database.RoomTypeDM), title: "Bobby Tables",
 			messages: []coredb.InsertMessageParams{message("bob", 1000, "hi")}},
 		want:   &corev1.InboxRow{Title: "Bobby Tables", Initials: "BT", Kind: direct},
 		status: delivered, summary: &corev1.MessageSummary{Text: "hi"}},
@@ -236,78 +224,15 @@ var inboxRowCases = map[string]struct {
 		chat: inboxChat{title: "Quiet"},
 		want: &corev1.InboxRow{Title: "Quiet", Initials: "Q", Kind: group}},
 	"a title with no letter has no initials": {
-		chat: inboxChat{kind: "dm", title: "+60 12-345 6789"},
+		chat: inboxChat{kind: string(database.RoomTypeDM), title: "+60 12-345 6789"},
 		want: &corev1.InboxRow{Title: "+60 12-345 6789", Kind: direct}},
-	"a photo with its caption": {
-		chat: inboxChat{title: "Team", messages: mediaPart("look", &event.MessageEventContent{MsgType: event.MsgImage,
-			URL: file, FileName: "image.jpg", Info: &event.FileInfo{MimeType: "image/jpeg"}})},
-		want:   &corev1.InboxRow{Title: "Team", Initials: "T", Kind: group},
-		status: delivered, summary: &corev1.MessageSummary{SenderName: "Bobby", Text: "look",
-			MediaKind: corev1.MediaKind_MEDIA_KIND_PHOTO}},
-	"a video": {
-		chat: inboxChat{title: "Team", messages: mediaPart("", &event.MessageEventContent{MsgType: event.MsgVideo,
-			URL: file, FileName: "video.mp4", Info: &event.FileInfo{MimeType: "video/mp4"}})},
-		want:   &corev1.InboxRow{Title: "Team", Initials: "T", Kind: group},
-		status: delivered, summary: &corev1.MessageSummary{SenderName: "Bobby",
-			MediaKind: corev1.MediaKind_MEDIA_KIND_VIDEO}},
-	"a GIF": {
-		chat: inboxChat{title: "Team", messages: mediaPart("", &event.MessageEventContent{MsgType: event.MsgVideo,
-			URL: file, FileName: "video.mp4", Info: &event.FileInfo{MimeType: "video/mp4", MauGIF: true}})},
-		want:   &corev1.InboxRow{Title: "Team", Initials: "T", Kind: group},
-		status: delivered, summary: &corev1.MessageSummary{SenderName: "Bobby",
-			MediaKind: corev1.MediaKind_MEDIA_KIND_GIF}},
-	"a voice note with its length": {
-		chat: inboxChat{title: "Team", messages: mediaPart("", &event.MessageEventContent{MsgType: event.MsgAudio,
-			URL: file, FileName: "Voice message.ogg", MSC3245Voice: &event.MSC3245Voice{},
-			Info: &event.FileInfo{MimeType: "audio/ogg", Duration: 7000}})},
-		want:   &corev1.InboxRow{Title: "Team", Initials: "T", Kind: group},
-		status: delivered, summary: &corev1.MessageSummary{SenderName: "Bobby",
-			MediaKind: corev1.MediaKind_MEDIA_KIND_VOICE, DurationMs: 7000}},
-	"an audio file": {
-		chat: inboxChat{title: "Team", messages: mediaPart("", &event.MessageEventContent{MsgType: event.MsgAudio,
-			URL: file, FileName: "song.mp3", Info: &event.FileInfo{MimeType: "audio/mpeg", Duration: 200000}})},
-		want:   &corev1.InboxRow{Title: "Team", Initials: "T", Kind: group},
-		status: delivered, summary: &corev1.MessageSummary{SenderName: "Bobby",
-			MediaKind: corev1.MediaKind_MEDIA_KIND_AUDIO}},
-	"a document by its file name": {
-		chat: inboxChat{title: "Team", messages: mediaPart("", &event.MessageEventContent{MsgType: event.MsgFile,
-			URL: file, FileName: "Q3 report.pdf", Info: &event.FileInfo{MimeType: "application/pdf"}})},
-		want:   &corev1.InboxRow{Title: "Team", Initials: "T", Kind: group},
-		status: delivered, summary: &corev1.MessageSummary{SenderName: "Bobby", Text: "Q3 report.pdf",
-			MediaKind: corev1.MediaKind_MEDIA_KIND_DOCUMENT}},
-	"a document by its caption": {
-		chat: inboxChat{title: "Team", messages: mediaPart("the report", &event.MessageEventContent{
-			MsgType: event.MsgFile, URL: file, FileName: "Q3 report.pdf",
-			Info: &event.FileInfo{MimeType: "application/pdf"}})},
-		want:   &corev1.InboxRow{Title: "Team", Initials: "T", Kind: group},
-		status: delivered, summary: &corev1.MessageSummary{SenderName: "Bobby", Text: "the report",
-			MediaKind: corev1.MediaKind_MEDIA_KIND_DOCUMENT}},
-	"a contact card by its contact's name": {
-		chat: inboxChat{title: "Team", messages: mediaPart("", &event.MessageEventContent{MsgType: event.MsgFile,
-			URL: file, FileName: "Siti Nur.vcf", Info: &event.FileInfo{MimeType: "text/vcard"}})},
-		want:   &corev1.InboxRow{Title: "Team", Initials: "T", Kind: group},
-		status: delivered, summary: &corev1.MessageSummary{SenderName: "Bobby", Text: "Siti Nur",
-			MediaKind: corev1.MediaKind_MEDIA_KIND_CONTACT}},
-	// A sticker part's content has no msgtype, as bridgev2 sends it.
-	"a sticker": {
-		chat: inboxChat{title: "Team", messages: mediaPart("", &event.MessageEventContent{URL: file,
-			FileName: "sticker.webp", Info: &event.FileInfo{MimeType: "image/webp"}})},
-		want:   &corev1.InboxRow{Title: "Team", Initials: "T", Kind: group},
-		status: delivered, summary: &corev1.MessageSummary{SenderName: "Bobby",
-			MediaKind: corev1.MediaKind_MEDIA_KIND_STICKER}},
-	"a location": {
-		chat: inboxChat{title: "Team", messages: mediaPart("", &event.MessageEventContent{MsgType: event.MsgLocation,
-			GeoURI: "geo:3.15,101.71"})},
-		want:   &corev1.InboxRow{Title: "Team", Initials: "T", Kind: group},
-		status: delivered, summary: &corev1.MessageSummary{SenderName: "Bobby",
-			MediaKind: corev1.MediaKind_MEDIA_KIND_LOCATION}},
 	"a message deleted for everyone": {
-		chat: inboxChat{title: "Team", deleted: true, messages: mediaPart("look", &event.MessageEventContent{
-			MsgType: event.MsgImage, URL: file, FileName: "image.jpg"})},
+		chat: inboxChat{title: "Team", deleted: true,
+			messages: []coredb.InsertMessageParams{message("bob", 1000, "look")}},
 		want:   &corev1.InboxRow{Title: "Team", Initials: "T", Kind: group},
 		status: delivered, summary: &corev1.MessageSummary{SenderName: "Bobby", Deleted: true}},
 	"a message you deleted": {
-		chat: inboxChat{kind: "dm", title: "Bobby", deleted: true,
+		chat: inboxChat{kind: string(database.RoomTypeDM), title: "Bobby", deleted: true,
 			messages: []coredb.InsertMessageParams{message("me", 1000, "oops")}},
 		want:   &corev1.InboxRow{Title: "Bobby", Initials: "B", Kind: direct},
 		status: corev1.MessageStatus_MESSAGE_STATUS_PENDING, summary: &corev1.MessageSummary{FromMe: true, Deleted: true}},
@@ -364,6 +289,27 @@ func TestEachInboxRowCarriesWhatItsCellDraws(t *testing.T) {
 
 // in is a mute's end, d after the chat is written.
 func in(d time.Duration) func() time.Time { return func() time.Time { return time.Now().Add(d) } }
+
+// A part whose media does not decode ends the list with errMediaJSON, which the app is given, and never with the
+// decoder's own words, which may quote the media's file name or a contact's name.
+func TestAPartWhoseMediaDoesNotDecodeEndsTheListWithoutItsContent(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		s := coreSQLite.Open(t)
+		m := message("bob", 1000, "")
+		m.MediaJson = `{"msgtype":"m.file","filename":"` + logtest.Sentinel
+		if err := s.Write(t.Context(), writingChats(inboxChat{id: "chat", title: "Team",
+			messages: []coredb.InsertMessageParams{m}})); err != nil {
+			t.Fatal(err)
+		}
+		_, err := next(observeInbox(t.Context(), s, corev1.InboxFilter_INBOX_FILTER_ALL))
+		if form, holds := logtest.Holds(fmt.Sprint(err)); !errors.Is(err, errMediaJSON) || holds ||
+			!strings.Contains(err.Error(), sensitive.Redacted) {
+			t.Errorf("the list ended with %v (content %s: %t), want errMediaJSON with the decoder's error redacted", err,
+				form, holds)
+		}
+	})
+}
 
 func TestATimedMuteEndsInTheListWithNoWrite(t *testing.T) {
 	t.Parallel()

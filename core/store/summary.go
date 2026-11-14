@@ -2,13 +2,20 @@ package store
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"mime"
-	"path"
+	"strings"
 
 	"maunium.net/go/mautrix/event"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
+	"telephone.computer/shared/sensitive"
 )
+
+// errMediaJSON is a part's media_json that does not decode. It wraps the decoder's error as sensitive, since that
+// may quote the media's file name or a contact's name, so the app is told only this.
+var errMediaJSON = errors.New("a message part's media does not decode")
 
 // summaryOf is a message part in one line, as MessageSummary carries it, from its row: its sender's name (none for
 // the user's own), its text, and its media as media_json holds it. The read that shows it decides whose name
@@ -16,9 +23,7 @@ import (
 // part's caption); with neither, a document shows its file name and a contact card its contact's name. mediaKind is
 // the one place a part's kind is worked out, so every read that shows one calls this.
 func summaryOf(senderName string, fromMe bool, text, mediaJSON string, deleted bool) (*corev1.MessageSummary, error) {
-	if fromMe {
-		senderName = ""
-	}
+	senderName = senderNameOf(senderName, fromMe)
 	if deleted {
 		return &corev1.MessageSummary{SenderName: senderName, FromMe: fromMe, Deleted: true,
 			MediaKind: corev1.MediaKind_MEDIA_KIND_NONE}, nil
@@ -63,15 +68,15 @@ func mediaKind(mediaJSON string) (media, error) {
 	}
 	var c event.MessageEventContent
 	if err := json.Unmarshal([]byte(mediaJSON), &c); err != nil {
-		return media{}, err
+		return media{}, fmt.Errorf("%w: %w", errMediaJSON, sensitive.NewErr(err))
 	}
 	class := c.GetCapMsgType()
 	switch {
 	case class == event.CapMsgVoice:
-		return media{kind: corev1.MediaKind_MEDIA_KIND_VOICE, durationMs: uint32(max(c.GetInfo().Duration, 0))}, nil
+		return media{kind: corev1.MediaKind_MEDIA_KIND_VOICE, durationMs: uint32(c.GetInfo().Duration)}, nil
 	case class == event.MsgFile && vcard(c.GetInfo().MimeType):
-		name := c.GetFileName()
-		return media{kind: corev1.MediaKind_MEDIA_KIND_CONTACT, name: name[:len(name)-len(path.Ext(name))]}, nil
+		return media{kind: corev1.MediaKind_MEDIA_KIND_CONTACT,
+			name: strings.TrimSuffix(c.GetFileName(), ".vcf")}, nil
 	case class == event.MsgFile:
 		return media{kind: corev1.MediaKind_MEDIA_KIND_DOCUMENT, name: c.GetFileName()}, nil
 	case c.MsgType == event.MsgLocation:
