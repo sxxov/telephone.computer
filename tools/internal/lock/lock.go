@@ -1,5 +1,6 @@
-// Package lock is the machine-wide lock heavy runs take, so two gates or nightlies queue instead of overloading the
-// Mac. It is an flock on one file: the kernel drops it when its holder exits, however it exits, so no lock goes stale.
+// Package lock holds the machine-wide locks: the one the gate and the nightly take, so two of them queue instead of
+// overloading the Mac, and the slots every heavy job takes (Heavy). Each is an flock on a file: the kernel drops it
+// when its holder exits, however it exits, so no lock goes stale.
 package lock
 
 import (
@@ -15,8 +16,11 @@ import (
 // of every worktree queue on one file.
 const File = "gate.lock"
 
-// Lock is a held lock.
-type Lock struct{ file *os.File }
+// Lock is a held lock. Path is its file; a slot held further up the process tree has no file of its own.
+type Lock struct {
+	Path string
+	file *os.File
+}
 
 // Acquire takes the lock at path, blocking while another process holds it. Before it blocks, it calls waiting with
 // what the holder wrote about itself. Once it holds the lock it writes holder in its place.
@@ -36,26 +40,37 @@ func Acquire(path, holder string, waiting func(holder string)) (*Lock, error) {
 	if err != nil {
 		return nil, errors.Join(fmt.Errorf("lock %s: %w", path, err), file.Close())
 	}
+	return claim(file, path, holder)
+}
+
+// claim writes holder into the lock file it has just locked.
+func claim(file *os.File, path, holder string) (*Lock, error) {
 	if err := file.Truncate(0); err != nil {
 		return nil, errors.Join(err, file.Close())
 	}
 	if _, err := file.WriteAt([]byte(holder+"\n"), 0); err != nil {
 		return nil, errors.Join(err, file.Close())
 	}
-	return &Lock{file: file}, nil
+	return &Lock{Path: path, file: file}, nil
 }
 
-// Release clears the holder and lets the next waiter in.
+// Release clears the holder and lets the next waiter in. A slot held further up is that holder's to release.
 func (l *Lock) Release() error {
+	if l.file == nil {
+		return nil
+	}
 	return errors.Join(l.file.Truncate(0), syscall.Flock(int(l.file.Fd()), syscall.LOCK_UN), l.file.Close())
 }
 
 // Holder describes this process for the lock file: its pid, when it took the lock, its folder and its command.
-func Holder() string {
+func Holder() string { return HolderOf(os.Args) }
+
+// HolderOf describes this process as Holder does, as running command, such as the job a wrapper runs.
+func HolderOf(command []string) string {
 	dir, err := os.Getwd()
 	if err != nil {
 		dir = "?"
 	}
 	return fmt.Sprintf("pid %d since %s in %s: %s", os.Getpid(), time.Now().Format(time.TimeOnly), dir,
-		strings.Join(os.Args, " "))
+		strings.Join(command, " "))
 }

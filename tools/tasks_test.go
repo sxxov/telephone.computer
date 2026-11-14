@@ -36,7 +36,8 @@ func tasks(t *testing.T) map[string]mise.Task {
 }
 
 // Every tool that guards a merge is switched on: mise run check runs every check: task (checkRunsEveryCheckTask), each
-// task below runs its tool or its tests, and the gate, the nightly and the audit are tasks. deploy:staging runs
+// task below runs its tool or its tests, a heavy one in a slot (tools/heavy), and the gate, the nightly, the audit and
+// heavy itself are tasks. deploy:staging runs
 // tools/deploy, which ships main's commit alone, never a bare fly deploy of the folder it runs in.
 func TestEveryCheckIsSwitchedOn(t *testing.T) {
 	all := tasks(t)
@@ -51,9 +52,9 @@ func TestEveryCheckIsSwitchedOn(t *testing.T) {
 		"check:fmt":             "go run ./tools/cmd/work golangci-lint fmt --diff {modules}",
 		"check:lint":            "go run ./tools/cmd/work -configurations golangci-lint run --allow-serial-runners {patterns}",
 		"check:vet":             "go vet work",
-		"check:test":            "go run ./tools/cmd/work -tested go test -timeout=2m {patterns}",
+		"check:test":            "go run ./tools/heavy go run ./tools/cmd/work -tested go test -timeout=2m {patterns}",
 		"check:test-loaded":     "go run ./tools/uncached -timeout=2m",
-		"test:race":             "go run ./tools/cmd/work -tested go test -race -count=1 -timeout=10m {patterns}",
+		"test:race":             "go run ./tools/heavy go run ./tools/cmd/work -tested go test -race -count=1 -timeout=10m {patterns}",
 		"check:analyzers":       "go run ./tools/cmd/analyze",
 		"check:analyzers-v1":    "go run ./tools/cmd/analyze -v1",
 		"check:audit":           "go run ./tools/cmd/audit",
@@ -64,12 +65,13 @@ func TestEveryCheckIsSwitchedOn(t *testing.T) {
 		"check:swiftlint":       "swiftlint lint --strict --quiet --config ios/.swiftlint.yml",
 		"check:swift-format":    "swift format lint --strict --recursive --parallel ios",
 		"check:ktlint":          "ktlint --relative 'android/**/*.kt*' '!**/build/**' '!**/gen/**' '!**/fixtures/**'",
-		"check:android":         "gradle --no-daemon -p android :lint:detekt:detekt :lint:detekt:check :lint:konsist:check :app:lintDebug :core-client:test",
-		"check:core-client-ios": "swift test --package-path ios/Packages/CoreClient",
-		"test:android-l3":       "gradle --no-daemon -p android verifyRoborazziDebug",
+		"check:android":         "go run ./tools/heavy gradle --no-daemon -p android :lint:detekt:detekt :lint:detekt:check :lint:konsist:check :app:lintDebug :core-client:test",
+		"check:core-client-ios": "go run ./tools/heavy swift test --package-path ios/Packages/CoreClient",
+		"test:android-l3":       "go run ./tools/heavy gradle --no-daemon -p android verifyRoborazziDebug",
 		"tidy":                  "go run ./tools/tidy",
 		"audit":                 "go run ./tools/cmd/audit",
 		"gate":                  "go run ./tools/gate",
+		"heavy":                 "go run ./tools/heavy",
 		"nightly":               "go run ./tools/nightly",
 		"deploy:staging":        "go run ./tools/deploy",
 	} {
@@ -369,13 +371,61 @@ func goTestsStopWhenHung(tasks map[string]mise.Task) []problem {
 	return found
 }
 
+// heavyPrograms are the programs whose run is a heavy job, as their first word names them: each takes the Mac's cores
+// and gigabytes of its memory, and what does not fit in memory goes to swap, on the builds' disk.
+var heavyPrograms = []string{"gradle", "gradlew", "xcodebuild", "emulator", "gomobile"}
+
+// heavyPairs are a program and the subcommand that makes its run a heavy job: go test, as check:test runs it over the
+// workspace, and a Swift package's build.
+var heavyPairs = [][2]string{{"go", "test"}, {"swift", "test"}, {"swift", "build"}}
+
+// heavyJobsTakeASlot: every heavy job a task runs runs through tools/heavy, which waits for one of the machine's slots
+// and for the disk's floor, so six builders queue their builds instead of filling the disk. A heavy program counts
+// where a program sits: a command's first word, or the word after --, as in mise exec -- gradle; elsewhere it is an
+// argument, such as the package go build -o bin/ golang.org/x/mobile/cmd/gomobile builds. A heavy pair counts
+// anywhere, as a wrapper runs it. vars is [vars] as mise renders it (mise.Vars): a task's {{vars.NAME}} counts as the
+// command it names.
+func heavyJobsTakeASlot(vars map[string]string, tasks map[string]mise.Task) []problem {
+	var found []problem
+	for name, task := range tasks {
+		var lines []string
+		for _, script := range scripts(task) {
+			lines = append(lines, rendered(script, varsReference, vars))
+		}
+		for _, words := range commands(lines) {
+			heavy := -1
+			for i, word := range words {
+				if (i == 0 || words[i-1] == "--" || strings.HasSuffix(words[i-1], "/tools/heavy")) &&
+					slices.Contains(heavyPrograms, filepath.Base(word)) {
+					heavy = i
+					break
+				}
+			}
+			for i := range len(words) - 1 {
+				if slices.Contains(heavyPairs, [2]string{filepath.Base(words[i]), words[i+1]}) && heavy < 0 {
+					heavy = i
+				}
+			}
+			wrapper := slices.IndexFunc(words, func(word string) bool { return strings.HasSuffix(word, "/tools/heavy") })
+			if heavy >= 0 && (wrapper < 0 || wrapper > heavy) {
+				found = append(found, problem{name, "runs a heavy job outside a slot: write go run ./tools/heavy " +
+					strings.Join(words[heavy:], " ")})
+			}
+		}
+	}
+	return found
+}
+
 // emulatorsSaveNoSnapshot: every task that starts an emulator passes -no-snapshot. An AVD with
-// fastboot.forceFastBoot=yes (telephone-capture-36) otherwise saves a new 3.8 GB snapshot each time it exits.
+// fastboot.forceFastBoot=yes (telephone-capture-36) otherwise saves a new 3.8 GB snapshot each time it exits. The
+// emulator is a heavy job, so it is a later word of tools/heavy's command.
 func emulatorsSaveNoSnapshot(tasks map[string]mise.Task) []problem {
 	var found []problem
 	for name, task := range tasks {
 		for _, words := range commands(scripts(task)) {
-			if filepath.Base(words[0]) == "emulator" && !slices.Contains(words[1:], "-no-snapshot") {
+			at := slices.IndexFunc(words, func(word string) bool { return filepath.Base(word) == "emulator" })
+			if at >= 0 && !slices.Contains(words[at+1:], "-no-snapshot") {
+				words = words[at:]
 				found = append(found, problem{name,
 					fmt.Sprintf("starts an emulator without -no-snapshot: %s", strings.Join(words, " "))})
 			}
@@ -580,10 +630,17 @@ func TestEveryBuildTalksToTheServerOverTLSButTheDevTasks(t *testing.T) {
 
 func TestTasksKeepTheRules(t *testing.T) {
 	all := tasks(t)
+	vars, err := mise.Vars(t.Context(), "..", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, rule := range taskRules {
 		for _, p := range rule(all) {
 			t.Errorf("task %s %s", p.task, p.msg)
 		}
+	}
+	for _, p := range heavyJobsTakeASlot(vars, all) {
+		t.Errorf("task %s %s", p.task, p.msg)
 	}
 }
 
@@ -633,6 +690,7 @@ func TestTaskRulesOnTheFixture(t *testing.T) {
 			return nil, err
 		}
 		problems = append(problems, serverStaysTLS(env, vars, all)...)
+		problems = append(problems, heavyJobsTakeASlot(vars, all)...)
 		for _, rule := range taskRules {
 			problems = append(problems, rule(all)...)
 		}

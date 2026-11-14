@@ -4,13 +4,13 @@
 # must report there, which reads this file's text; android/ holds the Gradle files it reads, marked the same way.
 
 [tasks."emulator:plain"] # want "starts an emulator without -no-snapshot: emulator -avd capture -no-window"
-run = "emulator -avd capture -no-window"
+run = "go run ./tools/heavy emulator -avd capture -no-window"
 
 [tasks."emulator:no-snapshot"]
-run = "A=1 emulator -avd capture -no-snapshot && adb wait-for-device"
+run = "A=1 go run ./tools/heavy emulator -avd capture -no-snapshot && adb wait-for-device"
 
 [tasks."emulator:in-an-array"] # want "starts an emulator without -no-snapshot"
-run = ["adb kill-server", "$ANDROID_HOME/emulator/emulator -avd capture"]
+run = ["adb kill-server", "go run ./tools/heavy $ANDROID_HOME/emulator/emulator -avd capture"]
 
 [tasks.adb]
 run = "adb devices"
@@ -39,78 +39,78 @@ go run ./tools/gate
 run = "go run ./tools/gate"
 
 [tasks."test:unbounded"] # want "runs go test without -timeout, a stop for hung tests: go test -count=1 \./\.\.\."
-run = "go vet ./... && go test -count=1 ./..."
+run = "go vet ./... && go run ./tools/heavy go test -count=1 ./..."
 
 [tasks."test:bounded"]
-run = "go test -timeout=2m ./... && go test -race -timeout 10m ./... && go run ./tools/cmd/work -tested go test -timeout=2m {patterns}"
+run = "go run ./tools/heavy go test -timeout=2m ./... && go run ./tools/heavy go test -race -timeout 10m ./... && go run ./tools/heavy go run ./tools/cmd/work -tested go test -timeout=2m {patterns}"
 
 [tasks."test:wrapped"] # want "runs go test without -timeout, a stop for hung tests: go test \{patterns\}"
-run = "go run ./tools/cmd/work -tested go test {patterns}"
+run = "go run ./tools/heavy go run ./tools/cmd/work -tested go test {patterns}"
 
 [tasks.check]
 depends = ["check:*"]
 
 [tasks."check:client:ios"] # want "is a check task that check's check:\* never runs: name it with one colon, such as check:client-ios"
-run = "swift test"
+run = "go run ./tools/heavy swift test"
 
 [tasks."check:client/ios"] # want "is a check task that mise run check never runs: check's depends must reach it"
-run = "swift test"
+run = "go run ./tools/heavy swift test"
 
 [tasks."check:client-ios"]
-run = "swift test"
+run = "go run ./tools/heavy swift test"
 
 [tasks."test:client:ios"]
-run = "swift test"
+run = "go run ./tools/heavy swift test"
 
 [tasks.gradle]
-run = "gradle --no-daemon -p android :app:assembleDebug && grep -F verification android/gradle.properties"
+run = "go run ./tools/heavy gradle --no-daemon -p android :app:assembleDebug && grep -F verification android/gradle.properties"
 
 [tasks."gradle:lenient"]
-run = "gradle --no-daemon -p android -Dorg.gradle.dependency.verification=lenient :app:assembleDebug" # want "names org\.gradle\.dependency\.verification, which a task's flags or environment would pass to Gradle"
+run = "go run ./tools/heavy gradle --no-daemon -p android -Dorg.gradle.dependency.verification=lenient :app:assembleDebug" # want "names org\.gradle\.dependency\.verification, which a task's flags or environment would pass to Gradle"
 
 [tasks."gradle:opts"]
-run = "GRADLE_OPTS=-Dorg.gradle.dependency.verification=off gradle -p android help" # want "names org\.gradle\.dependency\.verification"
+run = "GRADLE_OPTS=-Dorg.gradle.dependency.verification=off go run ./tools/heavy gradle -p android help" # want "names org\.gradle\.dependency\.verification"
 
 [tasks."gradle:env"]
 env = { JAVA_OPTS = "-Dorg.gradle.dependency.verification=off" } # want "names org\.gradle\.dependency\.verification"
-run = "gradle -p android help"
+run = "go run ./tools/heavy gradle -p android help"
 
 [tasks."gradle:off"] # want "loosens Gradle's dependency verification: -F"
-run = "mise exec -- gradle -p android -F off help"
+run = "go run ./tools/heavy mise exec -- gradle -p android -F off help"
 
 [tasks."gradle:write-metadata"] # want "loosens Gradle's dependency verification: --write-verification-metadata"
-run = "gradle -p android --write-verification-metadata sha256 help"
+run = "go run ./tools/heavy gradle -p android --write-verification-metadata sha256 help"
 
 [tasks."gradle:write-metadata-short"] # want "loosens Gradle's dependency verification: -M"
-run = "./gradlew -M sha256 help"
+run = "go run ./tools/heavy ./gradlew -M sha256 help"
 
 [tasks."dev:local"]
 env = { TELEPHONE_SERVER = "http://localhost:{{env.DEV_SERVER_PORT}}" }
-run = "xcodebuild build TELEPHONE_SERVER=$TELEPHONE_SERVER"
+run = "go run ./tools/heavy xcodebuild build TELEPHONE_SERVER=$TELEPHONE_SERVER"
 
 [tasks."dev:emulator"] # want "points TELEPHONE_SERVER at http://10\.0\.2\.2:\{\{env\.DEV_SERVER_PORT\}\}: a dev task points it at this Mac's loopback alone"
 env = { TELEPHONE_SERVER = "http://10.0.2.2:{{env.DEV_SERVER_PORT}}" }
 run = "adb devices"
 
 [tasks."dev:loopback"]
-run = "TELEPHONE_SERVER=http://[::1]:8787 xcodebuild build"
+run = "TELEPHONE_SERVER=http://[::1]:8787 go run ./tools/heavy xcodebuild build"
 
 [tasks."dev:lan"] # want "points TELEPHONE_SERVER at http://192\.168\.1\.22:8787: a dev task points it at this Mac's loopback alone"
 env = { TELEPHONE_SERVER = "http://192.168.1.22:8787" }
 run = "adb devices"
 
 [tasks."dev:lookalike"] # want "points TELEPHONE_SERVER at http://localhost\.example"
-run = "xcodebuild build TELEPHONE_SERVER=http://localhost.example"
+run = "go run ./tools/heavy xcodebuild build TELEPHONE_SERVER=http://localhost.example"
 
 [tasks."build:elsewhere"] # want "overrides TELEPHONE_SERVER: only a dev:\* task may, to the local server"
 env = { TELEPHONE_SERVER = "https://elsewhere.example" }
 run = "adb devices"
 
 [tasks."build:inline"] # want "overrides TELEPHONE_SERVER"
-run = "xcodebuild build 'TELEPHONE_SERVER=http://localhost:8787'"
+run = "go run ./tools/heavy xcodebuild build 'TELEPHONE_SERVER=http://localhost:8787'"
 
 [tasks."build:passes-it-on"]
-run = "xcodebuild build TELEPHONE_SERVER=${TELEPHONE_SERVER}"
+run = "go run ./tools/heavy xcodebuild build TELEPHONE_SERVER=${TELEPHONE_SERVER}"
 
 [tasks."build:through-vars"] # want "overrides TELEPHONE_SERVER: only a dev:\* task may"
 run = "{{vars.build_local}} -quiet"
@@ -138,9 +138,43 @@ run = "adb devices"
 [tasks."build:vars-statement"] # want "names \[vars\] in a template the rule cannot fill in, \{% if vars\.lan %\}"
 run = "{% if vars.lan %}xcodebuild build{% endif %}"
 
+[tasks."heavy:bare"] # want "runs a heavy job outside a slot: write go run \./tools/heavy gradle -p android :app:assembleDebug"
+run = "gradle -p android :app:assembleDebug"
+
+[tasks."heavy:later"] # want "runs a heavy job outside a slot: write go run \./tools/heavy xcodebuild test -quiet"
+run = "adb devices && xcodebuild test -quiet"
+
+[tasks."heavy:wrapper-elsewhere"] # want "runs a heavy job outside a slot: write go run \./tools/heavy go test -timeout=2m \./\.\.\."
+run = "go run ./tools/heavy go vet ./... && go test -timeout=2m ./..."
+
+[tasks."heavy:in-an-array"] # want "runs a heavy job outside a slot: write go run \./tools/heavy swift build"
+run = ["go run ./tools/heavy swift test", "swift build"]
+
+[tasks."heavy:bind"] # want "runs a heavy job outside a slot: write go run \./tools/heavy gomobile bind \./core/api"
+run = "PATH=.build/core/bin:$PATH gomobile bind ./core/api"
+
+[tasks."heavy:through-vars"] # want "runs a heavy job outside a slot: write go run \./tools/heavy xcodebuild build -quiet"
+run = "{{vars.bare}} -quiet"
+
+[tasks."heavy:after-exec"] # want "runs a heavy job outside a slot: write go run \./tools/heavy gradle -p android help"
+run = "mise exec -- gradle -p android help"
+
+[tasks."heavy:builds-a-heavy-program"]
+run = "go build -o .build/core/bin/ golang.org/x/mobile/cmd/gomobile golang.org/x/mobile/cmd/gobind"
+
+[tasks."heavy:bind-wrapped"]
+run = "touch .build/core/ios.bind && PATH=.build/core/bin:$PATH go run ./tools/heavy gomobile bind ./core/api"
+
+[tasks."heavy:light"]
+run = "swift format lint --strict ios && go vet ./... && xcodegen generate --spec ios/project.yml"
+
+[tasks.heavy]
+run = "go run ./tools/heavy"
+
 # What a task names by {{vars.NAME}} in a run line or an env value, which mise renders, an earlier var included.
 [vars]
-build = "xcodebuild build"
+bare = "xcodebuild build"
+build = "go run ./tools/heavy xcodebuild build"
 lan = "http://192.168.1.22:8787"
 build_lan = "{{vars.build}} TELEPHONE_SERVER={{vars.lan}}"
 build_local = "{{vars.build}} TELEPHONE_SERVER=http://localhost:8787"

@@ -1,0 +1,74 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"time"
+
+	"telephone.computer/tools/internal/command"
+	"telephone.computer/tools/internal/lock"
+	"telephone.computer/tools/internal/steps"
+)
+
+// Options are heavy's flags.
+type Options struct{ DryRun, Verbose bool }
+
+// Job runs one heavy command in a slot.
+type Job struct {
+	Slots lock.Heavy
+	// Out takes heavy's own lines, apart from the command's output.
+	Out io.Writer
+	Run command.Runner
+}
+
+// Do runs args in a slot and returns the command's exit code, or 2 when heavy could not run it. The command gets
+// heavy's input and output, and lock.HeldVar naming its slot, so a heavy job it starts runs in that slot too.
+func (j Job) Do(ctx context.Context, args []string, opts Options) int {
+	if len(args) == 0 {
+		j.say("heavy: no command; usage: heavy [-dry-run] [-verbose] [-yes] command [args...]\n")
+		return 2
+	}
+	if opts.DryRun {
+		if j.Slots.Held != "" {
+			j.say("heavy: run in %s: %s\n", j.Slots.Held, command.Line(args...))
+		} else {
+			j.say("heavy: take one of %d slots in %s, once %s is free, then run: %s\n", j.Slots.Count, j.Slots.Dir,
+				lock.GiB(j.Slots.Floor), command.Line(args...))
+		}
+		return 0
+	}
+	start := time.Now()
+	waited := false
+	held, err := j.Slots.Take(lock.HolderOf(args), func(reason string) {
+		waited = true
+		j.say("heavy: %s waits for %s\n", args[0], reason)
+	})
+	if err != nil {
+		j.say("heavy: %v\n", err)
+		return 2
+	}
+	if waited || opts.Verbose {
+		j.say("heavy: %s runs in %s after %s\n", args[0], held.Path, steps.Since(start))
+	}
+	spec := command.Spec{Env: []string{lock.HeldVar + "=" + held.Path}, Stdin: os.Stdin, Stdout: os.Stdout,
+		Stderr: os.Stderr}
+	err = j.Run(ctx, spec, args[0], args[1:]...)
+	if releaseErr := held.Release(); releaseErr != nil {
+		j.say("heavy: releasing %s: %v\n", held.Path, releaseErr)
+	}
+	var failed *command.Error
+	switch {
+	case err == nil:
+		return 0
+	case errors.As(err, &failed) && failed.ExitCode() >= 0:
+		return failed.ExitCode()
+	default:
+		j.say("heavy: %v\n", err)
+		return 2
+	}
+}
+
+func (j Job) say(format string, args ...any) { _, _ = fmt.Fprintf(j.Out, format, args...) }

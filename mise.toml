@@ -44,9 +44,16 @@ FAKE_TIMELINE = "{{config_root}}/.build/faketimeline/timeline.pb"
 [vars]
 # build:ios and dev:ios build the one scheme alike. Each run line passes TELEPHONE_SERVER from its environment, since
 # mise expands $VARIABLES here when it loads this file, before [env].
-xcodebuild_ios = "xcodebuild build -quiet -project ios/Telephone.xcodeproj -scheme Telephone -destination 'generic/platform=iOS Simulator' -derivedDataPath .build/ios"
+xcodebuild_ios = "go run ./tools/heavy xcodebuild build -quiet -project ios/Telephone.xcodeproj -scheme Telephone -destination 'generic/platform=iOS Simulator' -derivedDataPath .build/ios"
 # The Simulator every iOS test task runs on.
 ios_simulator = "-destination 'platform=iOS Simulator,name=iPhone 17'"
+
+# A heavy job (Gradle, xcodebuild, a gomobile bind, a Swift package's build, an emulator, go test over the workspace)
+# runs through tools/heavy, which waits for one of the machine's slots and for free disk over its floor, and says what
+# it waits for; tools/tasks_test.go holds every task to it. A job a task does not run: mise run heavy -- <command>.
+[tasks.heavy]
+description = "Run a heavy command in one of the machine's slots, waiting while all are held or free disk is under the floor (tools/heavy): mise run heavy -- gradle -p android :feature:chat:test"
+run = "go run ./tools/heavy"
 
 [tasks.check]
 description = "The per-commit check: every check:* task"
@@ -70,7 +77,7 @@ run = "go vet work"
 [tasks."check:test"]
 description = "Test every package in the Go workspace, in each build this machine tests (workspace.Tested), stopping a hung package after 2 minutes (the test cache selects what reruns)"
 depends = ["check:buf"]
-run = "go run ./tools/cmd/work -tested go test -timeout=2m {patterns}"
+run = "go run ./tools/heavy go run ./tools/cmd/work -tested go test -timeout=2m {patterns}"
 
 [tasks."check:test-loaded"]
 description = "Rerun uncached each tools test that loads packages through go/packages, which go list reads outside what go test tracks as the test's input, so check:test's cache would keep a pass from before they changed (tools/uncached), stopping a hung package after 2 minutes as check:test does"
@@ -80,7 +87,7 @@ run = "go run ./tools/uncached -timeout=2m"
 [tasks."test:race"]
 description = "Test every package in the Go workspace uncached under the race detector, in each build this machine tests (workspace.Tested), as the nightly does, stopping a hung package after 10 minutes"
 depends = ["check:buf"]
-run = "go run ./tools/cmd/work -tested go test -race -count=1 -timeout=10m {patterns}"
+run = "go run ./tools/heavy go run ./tools/cmd/work -tested go test -race -count=1 -timeout=10m {patterns}"
 
 [tasks."check:lint"]
 description = "Run golangci-lint (.golangci.yml) over go.work's modules, once per build the checks load (workspace.Configurations), each run waiting for golangci-lint's machine-wide lock while another worktree's holds it"
@@ -189,12 +196,12 @@ run = "go run ./tools/faketimeline -o $FAKE_TIMELINE"
 [tasks."test:timeline-spike:ios"]
 description = "Measure the timeline spike's two candidate lists over the fake stream on the iPhone 17 Simulator (ios/Spikes): XCTest's scroll, CPU and memory metrics, the app's frame pacer, and its jump meter, on a quiet host"
 depends = ["quiet-host", "build:fake-timeline"]
-run = "mkdir -p .build/ios-spikes && xcodegen generate --quiet --spec ios/Spikes/project.yml --project .build/ios-spikes && xcodebuild test -project .build/ios-spikes/Spikes.xcodeproj -scheme TimelineSpike {{vars.ios_simulator}} -derivedDataPath .build/ios-spikes/derived"
+run = "mkdir -p .build/ios-spikes && xcodegen generate --quiet --spec ios/Spikes/project.yml --project .build/ios-spikes && go run ./tools/heavy xcodebuild test -project .build/ios-spikes/Spikes.xcodeproj -scheme TimelineSpike {{vars.ios_simulator}} -derivedDataPath .build/ios-spikes/derived"
 
 # The generated Swift client's tests. The Kotlin client's run in check:android's Gradle build, so check starts one.
 [tasks."check:core-client-ios"]
 description = "Build the generated Swift client (ios/Packages/CoreClient) with the installed Xcode toolchain, and test it"
-run = "swift test --package-path ios/Packages/CoreClient"
+run = "go run ./tools/heavy swift test --package-path ios/Packages/CoreClient"
 
 # The bound core (RFC §5.5): gomobile binds core/api alone, at core/go.mod's x/mobile. gomobile finds gobind on PATH, so
 # both are built from that pin. Each bind passes $GOFLAGS as flags, because gomobile sets its own GOFLAGS for iOS.
@@ -223,7 +230,7 @@ description = "Bind the core into .build/core/Core.xcframework: arm64 for device
 extends = "bind"
 # The xcframework's Info.plist carries the stamp.
 outputs = [".build/core/Core.xcframework/Info.plist"]
-run = "touch .build/core/ios.bind && PATH={{config_root}}/.build/core/bin:$PATH gomobile bind -target=ios/arm64,iossimulator/arm64 $GOFLAGS -o .build/core/Core.xcframework ./core/api && touch -r .build/core/ios.bind .build/core/Core.xcframework/Info.plist"
+run = "touch .build/core/ios.bind && PATH={{config_root}}/.build/core/bin:$PATH go run ./tools/heavy gomobile bind -target=ios/arm64,iossimulator/arm64 $GOFLAGS -o .build/core/Core.xcframework ./core/api && touch -r .build/core/ios.bind .build/core/Core.xcframework/Info.plist"
 
 # Android devices with 16 KB memory pages load only a native library whose segments are 16 KB-aligned, and NDK 27's
 # linker aligns them to 4 KB unless asked, so the bind passes it max-page-size through Go's external linker flags.
@@ -234,13 +241,13 @@ description = "Bind the core into .build/core/core.aar: arm64 for phones and the
 extends = "bind"
 outputs = [".build/core/core.aar"]
 env = { ANDROID_NDK_HOME = "{{env.ANDROID_HOME}}/ndk/{{env.ANDROID_NDK_VERSION}}" }
-run = "touch .build/core/android.bind && PATH={{config_root}}/.build/core/bin:$PATH gomobile bind -target=android/arm64 -androidapi=$ANDROID_MIN_SDK -javapkg=computer.telephone.core $GOFLAGS -ldflags=-extldflags=-Wl,-z,max-page-size=16384 -o .build/core/core.aar ./core/api && touch -r .build/core/android.bind .build/core/core.aar"
+run = "touch .build/core/android.bind && PATH={{config_root}}/.build/core/bin:$PATH go run ./tools/heavy gomobile bind -target=android/arm64 -androidapi=$ANDROID_MIN_SDK -javapkg=computer.telephone.core $GOFLAGS -ldflags=-extldflags=-Wl,-z,max-page-size=16384 -o .build/core/core.aar ./core/api && touch -r .build/core/android.bind .build/core/core.aar"
 
 [tasks."test:core-binding:ios"]
 description = "Run ios/Packages/CoreBinding's tests on the iPhone 17 Simulator: the Go core through Core.xcframework"
 depends = ["build:core:ios"]
 dir = "ios/Packages/CoreBinding"
-run = "xcodebuild test -quiet -scheme CoreBinding {{vars.ios_simulator}} -derivedDataPath {{config_root}}/.build/ios-core-binding"
+run = "go run {{config_root}}/tools/heavy xcodebuild test -quiet -scheme CoreBinding {{vars.ios_simulator}} -derivedDataPath {{config_root}}/.build/ios-core-binding"
 
 # The iOS app (ios/project.yml, RFC 6.2). XcodeGen writes the project, which is never committed, and xcodebuild keeps
 # its derived data in .build/ios.
@@ -266,7 +273,7 @@ run = "{{vars.xcodebuild_ios}} TELEPHONE_SERVER=$TELEPHONE_SERVER"
 description = "iOS L3 on the iPhone 17 Simulator (RFC 9.1): every design system board in light, dark and the largest text against its image in ios/Packages/DesignSystem/Catalogue/Tests/__Snapshots__; TEST_RUNNER_SNAPSHOT_TESTING_RECORD=all rewrites them"
 run = [
   "xcodegen generate --quiet --spec ios/catalogue.yml --use-cache --cache-path .build/ios-catalogue/xcodegen.cache",
-  "xcodebuild test -quiet -project ios/Catalogue.xcodeproj -scheme Catalogue {{vars.ios_simulator}} -derivedDataPath .build/ios-catalogue",
+  "go run ./tools/heavy xcodebuild test -quiet -project ios/Catalogue.xcodeproj -scheme Catalogue {{vars.ios_simulator}} -derivedDataPath .build/ios-catalogue",
 ]
 
 [tasks."test:ios-l6"]
@@ -284,7 +291,7 @@ run = "swift format lint --strict --recursive --parallel ios"
 [tasks."test:core-binding:android"]
 description = "Run android/core-binding's tests on the device ANDROID_SERIAL names: the Go core through core.aar"
 depends = ["build:core:android"]
-run = "gradle --no-daemon -p android :core-binding:connectedDebugAndroidTest"
+run = "go run ./tools/heavy gradle --no-daemon -p android :core-binding:connectedDebugAndroidTest"
 
 # The Android app (RFC 6.2): one Gradle build in android/ of app, core-client, core-binding, designsystem, feature/*
 # and lint/, every version in android/gradle/libs.versions.toml and the modules' conventions in android/build-logic.
@@ -292,17 +299,17 @@ run = "gradle --no-daemon -p android :core-binding:connectedDebugAndroidTest"
 [tasks."build:android"]
 description = "Build the debug Android app (android/app) over the core build:core:android binds, against TELEPHONE_SERVER (staging-v3)"
 depends = ["build:core:android"]
-run = "gradle --no-daemon -p android :app:assembleDebug"
+run = "go run ./tools/heavy gradle --no-daemon -p android :app:assembleDebug"
 
 [tasks."dev:android"]
 description = "Install the debug Android app on the device ANDROID_SERIAL names and open it, against the local server, mise run dev:server on DEV_SERVER_PORT, which adb reverse carries from the device's loopback to this Mac's"
 depends = ["build:core:android"]
 env = { TELEPHONE_SERVER = "http://localhost:{{env.DEV_SERVER_PORT}}" }
-run = "adb -s $ANDROID_SERIAL reverse tcp:$DEV_SERVER_PORT tcp:$DEV_SERVER_PORT && gradle --no-daemon -p android :app:launchDebug"
+run = "adb -s $ANDROID_SERIAL reverse tcp:$DEV_SERVER_PORT tcp:$DEV_SERVER_PORT && go run ./tools/heavy gradle --no-daemon -p android :app:launchDebug"
 
 [tasks."test:android-l3"]
 description = "Android L3 on the JVM (RFC 9.1): Roborazzi compares the previews of designsystem and every feature module with their src/test/snapshots; gradle -p android recordRoborazziDebug rewrites them"
-run = "gradle --no-daemon -p android verifyRoborazziDebug"
+run = "go run ./tools/heavy gradle --no-daemon -p android verifyRoborazziDebug"
 
 # A jank harness refuses a busy host, which would time the host's other work: quiet-host reads the load beside the
 # harness's builds, before their own work adds to it.
@@ -313,7 +320,7 @@ run = "go run ./tools/quiethost"
 [tasks."test:android-jank"]
 description = "The timeline jank harness on the device ANDROID_SERIAL names (RFC 9.3): Macrobenchmark's FrameTimingMetric over the app's benchmark build, which plays the fake timeline stream (build:fake-timeline); refuses a host whose load is over quiethost's limit (quiet-host); results in android/benchmark/build/outputs/connected_android_test_additional_output"
 depends = ["quiet-host", "build:core:android", "build:fake-timeline"]
-run = "gradle --no-daemon -p android :benchmark:connectedBenchmarkAndroidTest"
+run = "go run ./tools/heavy gradle --no-daemon -p android :benchmark:connectedBenchmarkAndroidTest"
 
 [tasks."test:android-l6"]
 description = "Android L6 on the device ANDROID_SERIAL names (RFC 9.1): the core binding through gomobile's glue; the device journeys join it"
@@ -326,7 +333,7 @@ run = "ktlint --relative 'android/**/*.kt*' '!**/build/**' '!**/gen/**' '!**/fix
 [tasks."check:android"]
 description = "Run detekt and Android Lint over the Android build, the tests of its own detekt and Konsist rules (android/lint) and the generated Kotlin client's (android/core-client); Lint reads the bound core's library too"
 depends = ["build:core:android"]
-run = "gradle --no-daemon -p android :lint:detekt:detekt :lint:detekt:check :lint:konsist:check :app:lintDebug :core-client:test"
+run = "go run ./tools/heavy gradle --no-daemon -p android :lint:detekt:detekt :lint:detekt:check :lint:konsist:check :app:lintDebug :core-client:test"
 
 [tasks."check:buf"]
 description = "Lint schema/, then fail on a change that breaks the schema this branch started from"
@@ -334,8 +341,8 @@ run = ["buf lint", "go run ./tools/breaking"]
 
 # The WhatsApp primary emulator: the device lab engineer's commands from tools/devices/README.md.
 [tasks."wa-primary:start"]
-description = "Start the test number's WhatsApp primary headless on emulator-5584; it blocks, so run it in the background"
-run = "emulator -avd telephone-wa-primary -port 5584 -no-snapshot -no-boot-anim -crash-report-mode never -no-window"
+description = "Start the test number's WhatsApp primary headless on emulator-5584, holding a heavy slot while it runs, as its memory is a build's; it blocks, so run it in the background"
+run = "go run ./tools/heavy emulator -avd telephone-wa-primary -port 5584 -no-snapshot -no-boot-anim -crash-report-mode never -no-window"
 
 [tasks."wa-primary:stop"]
 description = "Shut the WhatsApp primary down cleanly and wait until the emulator exits"
