@@ -40,8 +40,9 @@ func (s chatService) UploadWindow(ctx context.Context, req *v1.UploadWindowReque
 // UploadWindowRequest is api.v1.UploadWindowRequest as a handler receives it.
 type UploadWindowRequest struct {
 	// shared/window's Key of the chat key, the kind and each message part's source (message id, part id, revision), in
-	// window order. The server computes it again from the request and refuses a mismatch. A network's message ids can
-	// count up or encode a time, so keys of one chat can be linked: it is an identifier.
+	// window order, by which the device keeps the window. The server keys the window by its own Key of what the request
+	// carries, so this one decides nothing there. A network's message ids can count up or encode a time, so keys of one
+	// chat can be linked: it is an identifier.
 	WindowKey string
 	// The chat, by its key (shared/chatkey.Of).
 	ChatKey string

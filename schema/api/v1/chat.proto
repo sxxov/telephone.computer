@@ -33,8 +33,9 @@ enum WindowKind {
 // who is who in them.
 message UploadWindowRequest {
   // shared/window's Key of the chat key, the kind and each message part's source (message id, part id, revision), in
-  // window order. The server computes it again from the request and refuses a mismatch. A network's message ids can
-  // count up or encode a time, so keys of one chat can be linked: it is an identifier.
+  // window order, by which the device keeps the window. The server keys the window by its own Key of what the request
+  // carries, so this one decides nothing there. A network's message ids can count up or encode a time, so keys of one
+  // chat can be linked: it is an identifier.
   string window_key = 1 [
     (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
     (buf.validate.field).string = {

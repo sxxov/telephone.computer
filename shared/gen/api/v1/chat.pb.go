@@ -85,8 +85,9 @@ func (WindowKind) EnumDescriptor() ([]byte, []int) {
 type UploadWindowRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// shared/window's Key of the chat key, the kind and each message part's source (message id, part id, revision), in
-	// window order. The server computes it again from the request and refuses a mismatch. A network's message ids can
-	// count up or encode a time, so keys of one chat can be linked: it is an identifier.
+	// window order, by which the device keeps the window. The server keys the window by its own Key of what the request
+	// carries, so this one decides nothing there. A network's message ids can count up or encode a time, so keys of one
+	// chat can be linked: it is an identifier.
 	WindowKey string `protobuf:"bytes,1,opt,name=window_key,json=windowKey,proto3" json:"window_key,omitempty"`
 	// The chat, by its key (shared/chatkey.Of).
 	ChatKey string     `protobuf:"bytes,2,opt,name=chat_key,json=chatKey,proto3" json:"chat_key,omitempty"`
