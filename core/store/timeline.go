@@ -21,19 +21,21 @@ var newest = coredb.TimelinePositionRow{SortTs: math.MaxInt64, Seq: math.MaxInt6
 // ObserveTimeline streams the window of a chat's timeline that req names, as ChatService.ObserveTimeline does: up to
 // req.Limit rows in time order, the newest or those around the anchor row, as a snapshot and then keyed changes. An
 // anchored window stays where the anchor was when it opened, even if the anchor goes; an anchor the chat lacks opens
-// the newest rows.
+// the newest rows. Only a write changes a timeline's rows, never the clock.
 func (s *Store) ObserveTimeline(ctx context.Context, req *corev1.ObserveTimelineRequest,
 	send func(*corev1.ObserveTimelineResponse) error) error {
 	var anchor *coredb.TimelinePositionRow
-	return Observe(ctx, s, func(ctx context.Context, q *coredb.Queries) ([]*corev1.TimelineRow, error) {
+	return Observe(ctx, s, func(ctx context.Context, q *coredb.Queries, _ time.Time) ([]*corev1.TimelineRow,
+		time.Time, error) {
 		if anchor == nil {
 			position, err := anchorPosition(ctx, q, req.ChatKey, req.AnchorKey)
 			if err != nil {
-				return nil, err
+				return nil, time.Time{}, err
 			}
 			anchor = position
 		}
-		return timelineWindow(ctx, q, req.ChatKey, *anchor, int64(req.Limit))
+		rows, err := timelineWindow(ctx, q, req.ChatKey, *anchor, int64(req.Limit))
+		return rows, time.Time{}, err
 	}, corev1.NewObserveTimelineResponse, send)
 }
 

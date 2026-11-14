@@ -108,40 +108,50 @@ func keysOf(rowids []int64) []string {
 	return out
 }
 
-// observed is one thing an observed timeline did: send an update, or end with an error before ctx ended.
-type observed struct {
-	update *corev1.ObserveTimelineResponse
+// observed is one thing an observed query did: send an update, or end with an error before ctx ended.
+type observed[U any] struct {
+	update U
 	err    error
 }
 
-// observe runs ObserveTimeline until ctx ends, and hands over each update it sends, then the error it ended with.
-func observe(ctx context.Context, s *Store, req *corev1.ObserveTimelineRequest) <-chan observed {
-	out := make(chan observed)
+// observing runs an observed query until ctx ends, and hands over each update it sends, then the error it ended with.
+func observing[U any](ctx context.Context,
+	run func(ctx context.Context, send func(U) error) error) <-chan observed[U] {
+	out := make(chan observed[U])
 	go func() {
-		err := s.ObserveTimeline(ctx, req, func(response *corev1.ObserveTimelineResponse) error {
+		err := run(ctx, func(update U) error {
 			select {
-			case out <- observed{update: response}:
+			case out <- observed[U]{update: update}:
 				return nil
 			case <-ctx.Done():
 				return ctx.Err()
 			}
 		})
 		select {
-		case out <- observed{err: fmt.Errorf("ObserveTimeline ended: %w", err)}:
+		case out <- observed[U]{err: fmt.Errorf("the observed query ended: %w", err)}:
 		case <-ctx.Done():
 		}
 	}()
 	return out
 }
 
+// observe runs ObserveTimeline as observing does.
+func observe(ctx context.Context, s *Store,
+	req *corev1.ObserveTimelineRequest) <-chan observed[*corev1.ObserveTimelineResponse] {
+	return observing(ctx, func(ctx context.Context, send func(*corev1.ObserveTimelineResponse) error) error {
+		return s.ObserveTimeline(ctx, req, send)
+	})
+}
+
 // next is the observer's next update, or why none came within the deadline. In a bubble the deadline passes only
 // once every goroutine in it waits, so it reports an update that will never come, at once.
-func next(updates <-chan observed) (*corev1.ObserveTimelineResponse, error) {
+func next[U any](updates <-chan observed[U]) (U, error) {
 	select {
 	case o := <-updates:
 		return o.update, o.err
 	case <-time.After(5 * time.Second):
-		return nil, errors.New("no update within 5 s")
+		var none U
+		return none, errors.New("no update within 5 s")
 	}
 }
 
@@ -296,7 +306,7 @@ func TestEveryCommittedWriteReachesEveryObserverAtOnce(t *testing.T) {
 		if err := s.Write(t.Context(), seedChat); err != nil {
 			t.Fatal(err)
 		}
-		observers := []<-chan observed{
+		observers := []<-chan observed[*corev1.ObserveTimelineResponse]{
 			observe(t.Context(), s, &corev1.ObserveTimelineRequest{ChatKey: seedKey, Limit: 10}),
 			observe(t.Context(), s, &corev1.ObserveTimelineRequest{ChatKey: seedKey, Limit: 10}),
 		}
