@@ -169,7 +169,7 @@ func (t Tidy) replaces(m module, modules []module, gowork string) ([]string, err
 // workSum lists the workspace's whole module graph, which makes the go command add any sum it lacks to go.work.sum,
 // and reports, under -check, a go.work.sum that had to grow.
 func (t Tidy) workSum(gowork string) ([]string, error) {
-	sum := strings.TrimSuffix(gowork, ".work") + ".work.sum"
+	sum := workspace.Sum(gowork)
 	before, err := os.ReadFile(sum)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, err
