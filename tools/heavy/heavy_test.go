@@ -5,15 +5,18 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	"telephone.computer/shared/logtest"
 	"telephone.computer/tools/internal/command"
+	"telephone.computer/tools/internal/fixture"
 	"telephone.computer/tools/internal/lock"
 )
 
@@ -94,7 +97,7 @@ func TestSixBuildersQueueForTheSlots(t *testing.T) {
 	if c.most > lock.Slots {
 		t.Errorf("%d jobs ran at once; the slots allow %d", c.most, lock.Slots)
 	}
-	if !strings.Contains(c.said, "heavy: gradle waits for a slot: all 3 held, by pid ") {
+	if !strings.Contains(c.said, "heavy: gradle waits for a slot: all "+strconv.Itoa(lock.Slots)+" held, by pid ") {
 		t.Errorf("no builder said what it waited for:\n%s", c.said)
 	}
 }
@@ -166,6 +169,58 @@ func TestAJobInASlotRunsInIt(t *testing.T) {
 	}
 }
 
+// A job stopped while it waits, by Ctrl-C or by mise stopping its task, stops at once, runs nothing, and exits as a
+// shell does for the signal.
+func TestAStoppedWaitExitsAtOnce(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		heavy := slots(t, disk(100<<30))
+		for range lock.Slots {
+			if _, err := heavy.Take(t.Context(), "a builder", nil); err != nil {
+				t.Fatal(err)
+			}
+		}
+		run := func(context.Context, command.Spec, string, ...string) error {
+			t.Error("a stopped job ran its command")
+			return nil
+		}
+		ctx, stop := context.WithCancelCause(t.Context())
+		out := &logtest.Writer{}
+		code := make(chan int)
+		go func() { code <- Job{Slots: heavy, Out: out, Run: run}.Do(ctx, []string{"gradle"}, Options{}) }()
+		<-out.Seen("heavy: gradle waits for a slot")
+		stop(command.Stopped{Signal: syscall.SIGTERM})
+		if got := <-code; got != 128+int(syscall.SIGTERM) {
+			t.Fatalf("exit %d; want 143, as a shell reports SIGTERM:\n%s", got, out.String())
+		}
+		if !strings.Contains(out.String(), "heavy: gradle stopped by terminated while it waited") {
+			t.Errorf("heavy did not say it stopped:\n%s", out.String())
+		}
+	})
+}
+
+// A running command that heavy is stopped by SIGTERM gets the SIGTERM, cleans up, and frees its slot when it exits.
+func TestAStoppedCommandCleansUp(t *testing.T) {
+	t.Parallel()
+	heavy := slots(t, disk(100<<30))
+	args, ready, cleaned := fixture.TrapsTerm(t)
+	ctx, stop := context.WithCancelCause(t.Context())
+	var out strings.Builder
+	code := make(chan int)
+	go func() { code <- Job{Slots: heavy, Out: &out, Run: command.Run}.Do(ctx, args, Options{}) }()
+	ready()
+	stop(command.Stopped{Signal: syscall.SIGTERM})
+	if got := <-code; got != 128+int(syscall.SIGTERM) {
+		t.Errorf("exit %d; want 143, as a shell reports SIGTERM:\n%s", got, out.String())
+	}
+	if !cleaned() {
+		t.Error("the command was not let clean up")
+	}
+	if data, err := os.ReadFile(filepath.Join(heavy.Dir, "slot-0.lock")); err != nil || len(data) != 0 {
+		t.Errorf("after the command, its slot says %q, %v; want it free", data, err)
+	}
+}
+
 // heavy exits as the command did, so a task fails as its command does.
 func TestTheCommandsExitIsHeavys(t *testing.T) {
 	t.Parallel()
@@ -191,7 +246,8 @@ func TestDryRunTakesNoSlot(t *testing.T) {
 	if code := job.Do(t.Context(), []string{"gradle", "-p", "android"}, Options{DryRun: true}); code != 0 {
 		t.Fatalf("exit %d", code)
 	}
-	want := "heavy: take one of 3 slots in " + heavy.Dir + ", once " + lock.GiB(lock.Floor) + " is free, then run: gradle -p android\n"
+	want := "heavy: take one of " + strconv.Itoa(lock.Slots) + " slots in " + heavy.Dir + ", once " +
+		lock.GiB(lock.Floor) + " is free, then run: gradle -p android\n"
 	if out.String() != want {
 		t.Errorf("dry run said %q; want %q", out.String(), want)
 	}

@@ -95,9 +95,23 @@ func Line(words ...string) string {
 // (fixture.Runner).
 type Runner func(ctx context.Context, spec Spec, name string, args ...string) error
 
-// Run runs name with args as spec says, and waits for it.
+// Stopped is why a context ended when a signal stopped the process that runs a command, as context.Cause gives it:
+// Run passes the signal on, so the command shuts down as it would have had the signal reached it alone.
+type Stopped struct{ Signal os.Signal }
+
+func (s Stopped) Error() string { return "stopped by " + s.Signal.String() }
+
+// Run runs name with args as spec says, and waits for it. When ctx ends, Run kills the command; when it ended for a
+// Stopped, Run sends the command that signal instead, and waits for it to exit.
 func Run(ctx context.Context, spec Spec, name string, args ...string) error {
 	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.Cancel = func() error {
+		var stopped Stopped
+		if errors.As(context.Cause(ctx), &stopped) {
+			return cmd.Process.Signal(stopped.Signal)
+		}
+		return cmd.Process.Kill()
+	}
 	cmd.Dir, cmd.Env, cmd.Stdin, cmd.Stdout = spec.Dir, append(Environ(), spec.Env...), spec.Stdin, spec.Stdout
 	var stderr bytes.Buffer
 	cmd.Stderr = spec.Stderr

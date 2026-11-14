@@ -30,10 +30,16 @@ func main() {
 		fmt.Fprintln(os.Stderr, "heavy: finding the git folder:", err)
 		os.Exit(2)
 	}
-	// An interrupt stops the command with heavy, so no job runs on outside a slot.
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	// The first interrupt, terminate or hang-up stops a wait at once, and goes on to a running command, which heavy
+	// waits for, so no job runs on outside its slot and none is killed mid-write. A second one ends heavy itself.
+	ctx, stop := context.WithCancelCause(context.Background())
+	signals := make(chan os.Signal, 1)
+	signal.Notify(signals, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	go func() {
+		caught := <-signals
+		signal.Stop(signals)
+		stop(command.Stopped{Signal: caught})
+	}()
 	job := Job{Slots: lock.Machine(gitDir), Out: os.Stderr, Run: command.Run}
-	code := job.Do(ctx, flag.Args(), opts)
-	stop()
-	os.Exit(code)
+	os.Exit(job.Do(ctx, flag.Args(), opts))
 }

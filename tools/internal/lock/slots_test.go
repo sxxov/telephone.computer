@@ -1,6 +1,7 @@
 package lock_test
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -36,18 +37,18 @@ func TestAJobBeyondTheSlotsWaits(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		heavy := slots(t, 2, plenty())
-		first, err := heavy.Take("first", nil)
+		first, err := heavy.Take(t.Context(), "first", nil)
 		if err != nil {
 			t.Fatal(err)
 		}
-		second, err := heavy.Take("second", nil)
+		second, err := heavy.Take(t.Context(), "second", nil)
 		if err != nil {
 			t.Fatal(err)
 		}
 		told := make(chan string, 10)
 		taken := make(chan *lock.Lock)
 		go func() {
-			third, err := heavy.Take("third", func(reason string) { told <- reason })
+			third, err := heavy.Take(t.Context(), "third", func(reason string) { told <- reason })
 			if err != nil {
 				t.Error(err)
 			}
@@ -90,7 +91,7 @@ func TestAJobWaitsForTheDiskFloor(t *testing.T) {
 		told := make(chan string, 10)
 		taken := make(chan *lock.Lock)
 		go func() {
-			held, err := heavy.Take("job", func(reason string) { told <- reason })
+			held, err := heavy.Take(t.Context(), "job", func(reason string) { told <- reason })
 			if err != nil {
 				t.Error(err)
 			}
@@ -120,12 +121,39 @@ func TestAJobWaitsForTheDiskFloor(t *testing.T) {
 	})
 }
 
+// A waiting job stops waiting when its context ends, as when Ctrl-C or mise stops it, and takes no slot.
+func TestAStoppedWaitTakesNoSlot(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		heavy := slots(t, 1, plenty())
+		holder, err := heavy.Take(t.Context(), "holder", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx, stop := context.WithCancel(t.Context())
+		told := make(chan string, 1)
+		taken := make(chan error)
+		go func() {
+			_, err := heavy.Take(ctx, "waiter", func(reason string) { told <- reason })
+			taken <- err
+		}()
+		<-told
+		stop()
+		if err := <-taken; !errors.Is(err, context.Canceled) {
+			t.Fatalf("a stopped wait returned %v; want context.Canceled", err)
+		}
+		if err := holder.Release(); err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
 // A process that runs in a slot, such as a gate's step, takes that one, never waiting for a second.
 func TestAJobInASlotRunsInIt(t *testing.T) {
 	t.Parallel()
 	heavy := slots(t, 0, plenty())
 	heavy.Held = "/repo/.git/heavy/slot-1.lock"
-	held, err := heavy.Take("step", func(reason string) { t.Errorf("waited for %s", reason) })
+	held, err := heavy.Take(t.Context(), "step", func(reason string) { t.Errorf("waited for %s", reason) })
 	if err != nil || held.Path != heavy.Held {
 		t.Fatalf("Take = %+v, %v; want the slot it runs in", held, err)
 	}

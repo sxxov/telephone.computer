@@ -1,6 +1,7 @@
 package lock
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -56,9 +57,9 @@ func Machine(gitDir string) Heavy {
 
 // Take takes a slot for holder, waiting while none is free or the disk is under the floor. It calls waiting with what
 // it waits for, a slot or the disk, when that changes, and every 5 minutes while only the holders or the free bytes
-// do. A process that already runs in a slot (Held) gets that one at once. The lock's Path is the slot, for HeldVar in
-// what the holder starts.
-func (h Heavy) Take(holder string, waiting func(reason string)) (*Lock, error) {
+// do. It stops waiting when ctx is done, and returns ctx's error. A process that already runs in a slot (Held) gets
+// that one at once. The lock's Path is the slot, for HeldVar in what the holder starts.
+func (h Heavy) Take(ctx context.Context, holder string, waiting func(reason string)) (*Lock, error) {
 	if h.Held != "" {
 		return &Lock{Path: h.Held}, nil
 	}
@@ -77,7 +78,11 @@ func (h Heavy) Take(holder string, waiting func(reason string)) (*Lock, error) {
 			waiting(reason)
 			told, at = reason, time.Now()
 		}
-		time.Sleep(h.Poll)
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(h.Poll):
+		}
 	}
 }
 

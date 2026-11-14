@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -55,7 +56,10 @@ func (g Gate) Run(branches []string, opts Options) int {
 	if err != nil {
 		return g.fail(err)
 	}
-	slot, err := g.Slots.Take(lock.Holder(), func(reason string) { g.say("gate: waiting for %s\n", reason) })
+	// The gate catches no signal: one ends it where it waits, and the kernel drops its lock.
+	slot, err := g.Slots.Take(context.Background(), lock.Holder(), func(reason string) {
+		g.say("gate: waiting for %s\n", reason)
+	})
 	if err != nil {
 		code := g.fail(err)
 		if err := held.Release(); err != nil {

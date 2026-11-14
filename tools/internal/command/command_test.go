@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 
 	"telephone.computer/tools/internal/command"
@@ -113,5 +114,23 @@ func TestOutputReadsStdinInDir(t *testing.T) {
 	}
 	if !command.Installed("sh") || command.Installed("no-such-program-here") {
 		t.Fatal("Installed is wrong about sh or a missing program")
+	}
+}
+
+// A command whose context ended for a Stopped gets that signal, not a kill, and Run waits while it cleans up.
+func TestAStoppedCommandGetsTheSignal(t *testing.T) {
+	t.Parallel()
+	args, ready, cleaned := fixture.TrapsTerm(t)
+	ctx, stop := context.WithCancelCause(t.Context())
+	done := make(chan error)
+	go func() { done <- command.Run(ctx, command.Spec{}, args[0], args[1:]...) }()
+	ready()
+	stop(command.Stopped{Signal: syscall.SIGTERM})
+	err := <-done
+	if !cleaned() {
+		t.Fatalf("the command was not let clean up; Run returned %v", err)
+	}
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("Run returned %v; want the stop's context.Canceled, though the command exited 0", err)
 	}
 }

@@ -358,7 +358,7 @@ func TestTheGateRunsItsStepsInAHeavySlot(t *testing.T) {
 	g := gate(r.Dir, nil, steps.Step{Name: "in the slot", Args: []string{
 		"sh", "-c", `test "$` + lock.HeldVar + `" = "` + slot + `"`,
 	}})
-	builder, err := g.Slots.Take("a builder's gradle", nil)
+	builder, err := g.Slots.Take(t.Context(), "a builder's gradle", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

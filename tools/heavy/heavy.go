@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"syscall"
 	"time"
 
 	"telephone.computer/tools/internal/command"
@@ -25,7 +26,9 @@ type Job struct {
 }
 
 // Do runs args in a slot and returns the command's exit code, or 2 when heavy could not run it. The command gets
-// heavy's input and output, and lock.HeldVar naming its slot, so a heavy job it starts runs in that slot too.
+// heavy's input and output, and lock.HeldVar naming its slot, so a heavy job it starts runs in that slot too. When ctx
+// ends for a command.Stopped, a job still waiting stops waiting, a running command gets the signal and heavy waits
+// for it to exit, and either way heavy exits as a shell does for that signal, 128 plus its number.
 func (j Job) Do(ctx context.Context, args []string, opts Options) int {
 	if len(args) == 0 {
 		j.say("heavy: no command; usage: heavy [-dry-run] [-verbose] [-yes] command [args...]\n")
@@ -42,10 +45,14 @@ func (j Job) Do(ctx context.Context, args []string, opts Options) int {
 	}
 	start := time.Now()
 	waited := false
-	held, err := j.Slots.Take(lock.HolderOf(args), func(reason string) {
+	held, err := j.Slots.Take(ctx, lock.HolderOf(args), func(reason string) {
 		waited = true
 		j.say("heavy: %s waits for %s\n", args[0], reason)
 	})
+	if code, ok := stopped(ctx); ok {
+		j.say("heavy: %s %v while it waited\n", args[0], context.Cause(ctx))
+		return code
+	}
 	if err != nil {
 		j.say("heavy: %v\n", err)
 		return 2
@@ -60,6 +67,9 @@ func (j Job) Do(ctx context.Context, args []string, opts Options) int {
 		j.say("heavy: releasing %s: %v\n", held.Path, releaseErr)
 	}
 	var failed *command.Error
+	if code, ok := stopped(ctx); ok {
+		return code
+	}
 	switch {
 	case err == nil:
 		return 0
@@ -69,6 +79,19 @@ func (j Job) Do(ctx context.Context, args []string, opts Options) int {
 		j.say("heavy: %v\n", err)
 		return 2
 	}
+}
+
+// stopped returns the exit code for the signal that stopped heavy, when one did: 128 plus its number, as a shell
+// reports a command a signal ended.
+func stopped(ctx context.Context) (int, bool) {
+	var stop command.Stopped
+	if !errors.As(context.Cause(ctx), &stop) {
+		return 0, false
+	}
+	if number, ok := stop.Signal.(syscall.Signal); ok {
+		return 128 + int(number), true
+	}
+	return 1, true
 }
 
 func (j Job) say(format string, args ...any) { _, _ = fmt.Fprintf(j.Out, format, args...) }
