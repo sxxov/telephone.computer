@@ -37,8 +37,14 @@ type content struct {
 }
 
 // contentOf reads a part's Matrix content. A media part's text and markup are its caption's; its media is the
-// content's media fields in upstream's own encoding, which name the network's media by content URI.
+// content's media fields in upstream's own encoding, which name the network's media by content URI, with the voice
+// mark that upstream's GetCapMsgType classes a voice note by. A location is media too, kept by its geo URI and its
+// thumbnail's info; like a photo with no caption, it has no text, since its body is the connector's fallback.
 func contentOf(c *event.MessageEventContent) (content, error) {
+	if c.MsgType == event.MsgLocation {
+		media, err := json.Marshal(&event.MessageEventContent{MsgType: c.MsgType, GeoURI: c.GeoURI, Info: c.Info})
+		return content{media: string(media)}, err
+	}
 	if c.URL == "" && c.File == nil {
 		var formatted markup.HTML
 		if c.Format == event.FormatHTML && c.FormattedBody != "" {
@@ -47,7 +53,7 @@ func contentOf(c *event.MessageEventContent) (content, error) {
 		return content{text: c.Body, markup: formatted}, nil
 	}
 	media, err := json.Marshal(&event.MessageEventContent{MsgType: c.MsgType, URL: c.URL, File: c.File, Info: c.Info,
-		FileName: c.GetFileName()})
+		FileName: c.GetFileName(), MSC3245Voice: c.MSC3245Voice})
 	if err != nil {
 		return content{}, err
 	}
