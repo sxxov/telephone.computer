@@ -92,3 +92,26 @@ func (c *Core) ObserveTimeline(ctx context.Context, req *corev1.ObserveTimelineR
 	}
 	return s.ObserveTimeline(ctx, req, send)
 }
+
+// ObserveInbox sends the complete first snapshot of the chat list from core.sqlite, then its keyed changes as writes
+// commit and as timed mutes end, until ctx ends. Each row's network is named as the connector the core runs for it
+// names itself.
+func (c *Core) ObserveInbox(ctx context.Context, req *corev1.ObserveInboxRequest,
+	send func(*corev1.ObserveInboxResponse) error,
+) error {
+	s := c.store.Load()
+	if s == nil {
+		return ErrNotStarted
+	}
+	return s.ObserveInbox(ctx, req, c.networkNames(), send)
+}
+
+// networkNames is each network the core runs, by its id, named by its connector (bridgev2's BridgeName): the one
+// source of a network's name, which ships with the build. It is empty while the core links no network.
+func (c *Core) networkNames() map[string]string {
+	if c.bridge == nil {
+		return nil
+	}
+	name := c.bridge.Network.GetName()
+	return map[string]string{name.NetworkID: name.DisplayName}
+}

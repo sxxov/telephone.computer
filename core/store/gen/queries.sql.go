@@ -561,6 +561,108 @@ func (q *Queries) ForgetUploads(ctx context.Context, chatID int64) error {
 	return err
 }
 
+const inbox = `-- name: Inbox :many
+SELECT c.key, c.kind = 'dm' AS direct, c.title, c.avatar, c.pinned_rank IS NOT NULL AS pinned, c.archived,
+  c.muted_until, c.unread, c.marked_unread, c.sort_ts, a.network, a.login_id, m.rowid IS NOT NULL AS has_message,
+  coalesce(m.from_me, 0) AS from_me, coalesce(m.text, '') AS text, coalesce(m.media_json, '') AS media_json,
+  coalesce(m.status, 'unknown') AS status, coalesce(m.deleted, 0) AS deleted,
+  coalesce(p.display_name, '') AS sender_name
+FROM chat AS c
+JOIN account AS a ON a.id = c.account_id
+LEFT JOIN message AS m ON m.rowid = (
+  SELECT n.rowid FROM message AS n WHERE n.chat_id = c.id ORDER BY n.sort_ts DESC, n.seq DESC LIMIT 1
+)
+LEFT JOIN person AS p ON p.network = a.network AND p.id = m.sender
+WHERE c.kind <> 'space' AND c.archived = ?1
+  AND (NOT CAST(?2 AS BOOLEAN) OR c.unread > 0 OR c.marked_unread)
+  AND (NOT CAST(?3 AS BOOLEAN) OR c.kind <> 'dm')
+ORDER BY c.pinned_rank IS NULL, c.pinned_rank, c.sort_ts DESC, c.id DESC
+LIMIT ?4
+`
+
+type InboxParams struct {
+	Archived   bool
+	UnreadOnly bool
+	GroupsOnly bool
+	Limit      int64
+}
+
+type InboxRow struct {
+	Key          string
+	Direct       bool
+	Title        string
+	Avatar       string
+	Pinned       bool
+	Archived     bool
+	MutedUntil   int64
+	Unread       int64
+	MarkedUnread bool
+	SortTs       int64
+	Network      string
+	LoginID      string
+	HasMessage   bool
+	FromMe       bool
+	Text         string
+	MediaJson    string
+	Status       core.MessageStatus
+	Deleted      bool
+	SenderName   string
+}
+
+// Inbox is the chat list, as InboxService.ObserveInbox orders it: the pinned chats first, by their rank, then the
+// rest by last activity, each with its account and its newest message part, if it has one. A chat is direct when it
+// is with one person (bridgev2's RoomTypeDM). The list holds the archived chats or the rest, as archived says; with
+// unread_only, only those with unread messages or marked unread; with groups_only, only those not direct. A space (a
+// WhatsApp community) holds chats and is no chat of the list. A chat without a message has has_message clear, and its
+// message columns are their types' zero, its status unknown.
+func (q *Queries) Inbox(ctx context.Context, arg InboxParams) ([]InboxRow, error) {
+	rows, err := q.db.QueryContext(ctx, inbox,
+		arg.Archived,
+		arg.UnreadOnly,
+		arg.GroupsOnly,
+		arg.Limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []InboxRow
+	for rows.Next() {
+		var i InboxRow
+		if err := rows.Scan(
+			&i.Key,
+			&i.Direct,
+			&i.Title,
+			&i.Avatar,
+			&i.Pinned,
+			&i.Archived,
+			&i.MutedUntil,
+			&i.Unread,
+			&i.MarkedUnread,
+			&i.SortTs,
+			&i.Network,
+			&i.LoginID,
+			&i.HasMessage,
+			&i.FromMe,
+			&i.Text,
+			&i.MediaJson,
+			&i.Status,
+			&i.Deleted,
+			&i.SenderName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertMessage = `-- name: InsertMessage :one
 INSERT INTO message (
   chat_id, source_id, part, sort_ts, seq, sender, from_me, text, markup, reply_to, media_json, status, command_id

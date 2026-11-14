@@ -64,20 +64,31 @@ func keys(list []*corev1.TimelineRow) []string {
 
 // describe writes an update's changes as short words, for exact expectations.
 func describe(update *corev1.ObserveTimelineResponse) string {
-	if update.GetSnapshot() {
-		return "snapshot " + strings.Join(keys(update.GetRows()), " ")
+	return describeNamed(update.GetSnapshot(), keys(update.GetRows()), update.GetChanges(),
+		func(key string) string { return key })
+}
+
+// describeNamed writes an update's changes as describe does, from its parts: whether it is a snapshot, its rows'
+// keys and its changes, with each key written as name gives it.
+func describeNamed(snapshot bool, rowKeys []string, changes []*corev1.RowChange, name func(key string) string) string {
+	if snapshot {
+		names := make([]string, len(rowKeys))
+		for i, key := range rowKeys {
+			names[i] = name(key)
+		}
+		return "snapshot " + strings.Join(names, " ")
 	}
-	words := make([]string, len(update.GetChanges()))
-	for i, change := range update.GetChanges() {
+	words := make([]string, len(changes))
+	for i, change := range changes {
 		switch change := change.Change.(type) {
 		case *corev1.RowChange_Insert_:
-			words[i] = fmt.Sprintf("insert %s after %q", update.GetRows()[change.Insert.Row].Key, change.Insert.AfterKey)
+			words[i] = fmt.Sprintf("insert %s after %q", name(rowKeys[change.Insert.Row]), name(change.Insert.AfterKey))
 		case *corev1.RowChange_Update_:
-			words[i] = "update " + update.GetRows()[change.Update.Row].Key
+			words[i] = "update " + name(rowKeys[change.Update.Row])
 		case *corev1.RowChange_Remove_:
-			words[i] = "remove " + change.Remove.Key
+			words[i] = "remove " + name(change.Remove.Key)
 		case *corev1.RowChange_Move_:
-			words[i] = fmt.Sprintf("move %s after %q", change.Move.Key, change.Move.AfterKey)
+			words[i] = fmt.Sprintf("move %s after %q", name(change.Move.Key), name(change.Move.AfterKey))
 		}
 	}
 	return strings.Join(words, ", ")

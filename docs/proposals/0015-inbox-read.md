@@ -1,7 +1,8 @@
 # 0015 · The core's inbox read, and the initials its rows carry
 
-**Status.** Proposed 2026-11-09. **Author.** Core engineer, for the chief architect (design) and the product steward
-(behaviour). **Ticket.** The inbox read's, which V2-52 folds into; its first commit is c747ae8f6 (`initials`).
+**Status.** Accepted 2026-11-10 by the chief architect: points 1, 3, 5 and 6 as proposed, 2 with a lookup the core
+builds from its connectors, 4 as V2-03's. The steward's answers are on V2-70's card. **Author.** Core engineer, for
+the chief architect (design) and the product steward (behaviour). **Ticket.** V2-70, which V2-52 folds into.
 
 ## Problem
 

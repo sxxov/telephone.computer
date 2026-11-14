@@ -5,10 +5,69 @@ import (
 	"errors"
 	"path/filepath"
 	"testing"
+	"testing/synctest"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
+	coredb "telephone.computer/core/store/gen"
+	"telephone.computer/shared/chatkey"
 	"telephone.computer/shared/httpstub"
+	"telephone.computer/shared/sqlitetest"
 )
+
+// The chat list comes from the store Start opened, and names a chat's network as the connector the core runs for it
+// names itself; a chat of a network the core runs no connector for has no name.
+func TestTheInboxNamesEachChatsNetworkByTheConnectorTheCoreRuns(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		c, br, err := started(sqlitetest.Empty.Open(t), nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer br.Stop()
+		request := &corev1.ObserveInboxRequest{Filter: corev1.InboxFilter_INBOX_FILTER_ALL}
+		if err := c.ObserveInbox(t.Context(), request, nil); !errors.Is(err, ErrNotStarted) {
+			t.Fatalf("ObserveInbox before Start: %v, want ErrNotStarted", err)
+		}
+		if _, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir()}); err != nil {
+			t.Fatal(err)
+		}
+		running := br.Network.GetName()
+		if err := c.store.Load().Write(t.Context(), func(q *coredb.Queries) error {
+			for _, network := range []string{running.NetworkID, "othernet"} {
+				account, err := q.Account(t.Context(), coredb.AccountParams{Network: network, LoginID: "login"})
+				if err != nil {
+					return err
+				}
+				if _, err := q.UpsertChat(t.Context(), coredb.UpsertChatParams{Key: chatkey.Of(network, "login", "c"),
+					AccountID: account, Title: network, Capabilities: "{}"}); err != nil {
+					return err
+				}
+			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		names := map[string]string{}
+		err = c.ObserveInbox(ctx, request, func(response *corev1.ObserveInboxResponse) error {
+			for _, row := range response.GetRows() {
+				names[row.Title] = row.NetworkName
+			}
+			cancel()
+			return nil
+		})
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("ObserveInbox ended with %v, want context.Canceled", err)
+		}
+		want := map[string]string{running.NetworkID: running.DisplayName, "othernet": ""}
+		if len(names) != len(want) || names[running.NetworkID] != want[running.NetworkID] || names["othernet"] != "" {
+			t.Errorf("network names by chat %v, want %v", names, want)
+		}
+		if err := c.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+}
 
 // Start opens core.sqlite in a data directory that exists, whether or not it names our server, and fails, opening
 // nothing, when the directory does not exist.

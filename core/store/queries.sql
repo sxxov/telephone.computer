@@ -227,6 +227,30 @@ WHERE c.key = @chat_key AND (m.sort_ts, m.seq) > (@sort_ts, @seq)
 ORDER BY m.sort_ts, m.seq
 LIMIT @limit;
 
+-- Inbox is the chat list, as InboxService.ObserveInbox orders it: the pinned chats first, by their rank, then the
+-- rest by last activity, each with its account and its newest message part, if it has one. A chat is direct when it
+-- is with one person (bridgev2's RoomTypeDM). The list holds the archived chats or the rest, as archived says; with
+-- unread_only, only those with unread messages or marked unread; with groups_only, only those not direct. A space (a
+-- WhatsApp community) holds chats and is no chat of the list. A chat without a message has has_message clear, and its
+-- message columns are their types' zero, its status unknown.
+-- name: Inbox :many
+SELECT c.key, c.kind = 'dm' AS direct, c.title, c.avatar, c.pinned_rank IS NOT NULL AS pinned, c.archived,
+  c.muted_until, c.unread, c.marked_unread, c.sort_ts, a.network, a.login_id, m.rowid IS NOT NULL AS has_message,
+  coalesce(m.from_me, 0) AS from_me, coalesce(m.text, '') AS text, coalesce(m.media_json, '') AS media_json,
+  coalesce(m.status, 'unknown') AS status, coalesce(m.deleted, 0) AS deleted,
+  coalesce(p.display_name, '') AS sender_name
+FROM chat AS c
+JOIN account AS a ON a.id = c.account_id
+LEFT JOIN message AS m ON m.rowid = (
+  SELECT n.rowid FROM message AS n WHERE n.chat_id = c.id ORDER BY n.sort_ts DESC, n.seq DESC LIMIT 1
+)
+LEFT JOIN person AS p ON p.network = a.network AND p.id = m.sender
+WHERE c.kind <> 'space' AND c.archived = @archived
+  AND (NOT CAST(@unread_only AS BOOLEAN) OR c.unread > 0 OR c.marked_unread)
+  AND (NOT CAST(@groups_only AS BOOLEAN) OR c.kind <> 'dm')
+ORDER BY c.pinned_rank IS NULL, c.pinned_rank, c.sort_ts DESC, c.id DESC
+LIMIT @limit;
+
 -- SearchMessages finds the messages matching a searchtext.Plan, newest first: match is its Match, and confirm its
 -- Confirm as a JSON array of strings, each of which a message's text must contain.
 -- name: SearchMessages :many
