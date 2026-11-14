@@ -62,10 +62,12 @@ type Kind int
 const (
 	// Selected is a selection of the method: a call, a method value or a method expression.
 	Selected Kind = iota + 1
-	// Instantiated is a type argument whose method set has the method, which the generic body can call.
+	// Instantiated is a type argument whose method set, or its pointer's, has the method: the generic body can call it,
+	// on a variable of the type argument's whose address it takes too, as sql.Null[T].Scan scans into &n.V.
 	Instantiated
 	// Converted is a value whose method set has the method, converted to an interface or a type parameter, from which
-	// a type assertion or a generic body can call it.
+	// a type assertion or a generic body can call it. The converted copy has no address, so a method that takes a
+	// pointer is out of its reach.
 	Converted
 )
 
@@ -79,9 +81,10 @@ type Use struct {
 }
 
 // Uses yields each Use in file of any of methods, matched by their Origin: a selection (a call, a method value or a
-// method expression, through embedding, on a generic type's instance too), a type argument whose method set has one,
-// and a value whose method set has one converted to an interface or a type parameter (slots.Converted). A method set
-// is a value's, so a copy of a type whose method takes a pointer has none of it.
+// method expression, through embedding, on a generic type's instance too), a type argument whose method set or its
+// pointer's has one, and a value whose method set has one converted to an interface or a type parameter
+// (slots.Converted). A converted value's method set is a copy's, so a value of a type whose method takes a pointer has
+// none of it.
 func Uses(info *types.Info, file *ast.File, methods ...*types.Func) iter.Seq[Use] {
 	return func(yield func(Use) bool) {
 		more := true
@@ -99,13 +102,13 @@ func Uses(info *types.Info, file *ast.File, methods ...*types.Func) iter.Seq[Use
 			}
 			if id, ok := node.(*ast.Ident); ok { // a type argument, which no value shows
 				for arg := range info.Instances[id].TypeArgs.Types() {
-					if fn := among(arg, methods); fn != nil {
+					if fn := among(arg, true, methods); fn != nil {
 						found = append(found, Use{Kind: Instantiated, At: id, Method: fn, Type: arg})
 					}
 				}
 			}
 			for _, place := range slots.Converted(info, node, stack) {
-				if fn := among(place.From, methods); fn != nil {
+				if fn := among(place.From, false, methods); fn != nil {
 					found = append(found, Use{Kind: Converted, At: node, Method: fn, Type: place.From, To: place.To})
 				}
 			}
@@ -119,10 +122,11 @@ func Uses(info *types.Info, file *ast.File, methods ...*types.Func) iter.Seq[Use
 	}
 }
 
-// among is the first of methods in the method set of a value of type t, or nil.
-func among(t types.Type, methods []*types.Func) *types.Func {
+// among is the first of methods in the method set of a value of type t, or nil; when addressable, of a variable of
+// type t, whose address code can take, so a method that takes a pointer counts.
+func among(t types.Type, addressable bool, methods []*types.Func) *types.Func {
 	for _, method := range methods {
-		obj, _, _ := types.LookupFieldOrMethod(t, false, method.Pkg(), method.Name())
+		obj, _, _ := types.LookupFieldOrMethod(t, addressable, method.Pkg(), method.Name())
 		if fn, ok := obj.(*types.Func); ok && fn.Origin() == method {
 			return method
 		}

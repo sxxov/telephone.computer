@@ -39,13 +39,13 @@ func Selected(t methods.T, p *methods.P, g methods.G[int]) {
 	_ = value
 }
 
-// Instantiated: a type argument whose method set has one, which no value shows. A copy of P has no Pointer, which
-// takes a pointer.
+// Instantiated: a type argument whose method set or its pointer's has one, which no value shows. P has Pointer, which
+// takes a pointer, because the body can take a variable's address.
 func Instantiated() {
 	_ = generic[methods.T]         // want `instantiates generic with methods.T, which has Value`
 	_ = generic[*methods.P]        // want `instantiates generic with \*methods.P, which has Pointer`
 	_ = generic[methods.G[string]] // want `instantiates generic with methods.G\[string\], which has Get`
-	_ = generic[methods.P]
+	_ = generic[methods.P]         // want `instantiates generic with methods.P, which has Pointer`
 	_ = generic[shadows]
 }
 

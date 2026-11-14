@@ -23,6 +23,6 @@ func Errors(logger *slog.Logger, err error) {
 	logger.Error("failed", logging.Attr.ErrClass(err))
 	logger.Error("failed", logging.Attr.Err(err)) // want `selects logging.Attrs.Err, whose error text code the core runs never logs`
 	var face errer = logging.Attr                 // want `converts logging.Attrs, whose methods include logging.Attrs.Err, to client.errer`
-	_ = asserted[logging.Attrs](err)              // want `instantiates asserted with logging.Attrs, whose methods include logging.Attrs.Err`
+	_ = asserted[logging.Attrs](err)              // want `instantiates asserted with logging.Attrs, whose methods or its pointer's include logging.Attrs.Err`
 	_ = face
 }

@@ -24,7 +24,17 @@ func Scanned(row *sql.Row) markup.HTML {
 
 func into[T sql.Scanner](t T, src any) error { return t.Scan(src) }
 
-// As a type argument, which no value shows, through which the body calls Scan.
-func Instantiated() {
-	_ = into[*markup.HTML] // want `instantiates into with \*telephone.computer/core/bridge/markup.HTML, whose methods include HTML.Scan`
+func scanInto[T any](row *sql.Row) T {
+	var v T
+	_ = row.Scan(&v)
+	return v
+}
+
+// As a type argument, which no value shows, through which the body calls Scan: a pointer, or a markup.HTML itself,
+// whose variable the body scans into by its address, as sql.Null[T].Scan scans into &n.V.
+func Instantiated(row *sql.Row) {
+	_ = into[*markup.HTML]         // want `instantiates into with \*telephone.computer/core/bridge/markup.HTML, whose methods or its pointer's include HTML.Scan`
+	_ = scanInto[markup.HTML](row) // want `instantiates scanInto with telephone.computer/core/bridge/markup.HTML, whose methods or its pointer's include HTML.Scan`
+	var n sql.Null[markup.HTML]    // want `instantiates Null with telephone.computer/core/bridge/markup.HTML, whose methods or its pointer's include HTML.Scan`
+	_ = row.Scan(&n)
 }

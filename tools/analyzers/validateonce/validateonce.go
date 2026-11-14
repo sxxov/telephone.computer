@@ -146,8 +146,8 @@ func checkMarkup(pass *analysis.Pass, file *ast.File, scan *types.Func) {
 		case reach.Selected:
 			pass.Reportf(use.At.Pos(), "HTML.Scan makes markup that markup.Of never saw: %s", markupOf)
 		case reach.Instantiated:
-			pass.Reportf(use.At.Pos(), "instantiates %s with %s, whose methods include HTML.Scan, which its code could "+
-				"call: %s", use.At, name(use.Type), markupOf)
+			pass.Reportf(use.At.Pos(), "instantiates %s with %s, whose methods or its pointer's include HTML.Scan, which "+
+				"its code could call: %s", use.At, name(use.Type), markupOf)
 		case reach.Converted:
 			pass.Reportf(use.At.Pos(), "converts %s, whose methods include HTML.Scan, to %s, through which database/sql "+
 				"or a type assertion calls it: %s", name(use.Type), name(use.To), markupOf)

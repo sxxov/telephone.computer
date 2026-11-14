@@ -39,8 +39,8 @@ func checkErrText(pass *analysis.Pass) error {
 				pass.Reportf(use.At.Pos(), "selects logging.Attrs.Err, whose error text code the core runs never logs: "+
 					"log the error's class, with logging.Attr.ErrClass")
 			case reach.Instantiated:
-				pass.Reportf(use.At.Pos(), "instantiates %s with %s, whose methods include logging.Attrs.Err, which its "+
-					"code could reach: log an error's class, with logging.Attr.ErrClass", use.At, short(use.Type))
+				pass.Reportf(use.At.Pos(), "instantiates %s with %s, whose methods or its pointer's include logging.Attrs.Err, "+
+					"which its code could reach: log an error's class, with logging.Attr.ErrClass", use.At, short(use.Type))
 			case reach.Converted:
 				pass.Reportf(use.At.Pos(), "converts %s, whose methods include logging.Attrs.Err, to %s, through which "+
 					"code the core runs could log an error's text: log its class, with logging.Attr.ErrClass",
