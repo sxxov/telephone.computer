@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"telephone.computer/tools/codegen/tokens"
+	"telephone.computer/tools/internal/files"
 )
 
 // tokenFiles are the design tokens (RFC 6.5), each file and where its output goes. schema/design/tokens.yaml generates
@@ -37,12 +38,12 @@ func tokensInto(dir string) error {
 		if err != nil {
 			return err
 		}
-		files, err := tokens.Generate(file.source, src, file.out)
+		generated, err := tokens.Generate(file.source, src, file.out)
 		if err != nil {
 			return err
 		}
-		for _, path := range slices.Sorted(maps.Keys(files)) {
-			if err := writeFile(filepath.Join(dir, path), files[path]); err != nil {
+		for _, path := range slices.Sorted(maps.Keys(generated)) {
+			if err := files.Write(filepath.Join(dir, path), generated[path]); err != nil {
 				return err
 			}
 		}

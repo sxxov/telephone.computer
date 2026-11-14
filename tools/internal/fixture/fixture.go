@@ -2,21 +2,18 @@
 package fixture
 
 import (
-	"os"
 	"path/filepath"
 	"testing"
+
+	"telephone.computer/tools/internal/files"
 )
 
-// Write writes files, slash-separated paths relative to root mapped to their contents, under root, making folders as
-// needed. A file that exists is replaced. It fails the test on any error.
-func Write(t testing.TB, root string, files map[string]string) {
+// Write writes contents, slash-separated paths relative to root mapped to their contents, under root, as files.Write
+// does: making folders as needed, and replacing a file that exists. It fails the test on any error.
+func Write(t testing.TB, root string, contents map[string]string) {
 	t.Helper()
-	for name, content := range files {
-		path := filepath.Join(root, filepath.FromSlash(name))
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+	for name, content := range contents {
+		if err := files.Write(filepath.Join(root, filepath.FromSlash(name)), []byte(content)); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -14,6 +14,7 @@ import (
 
 	"telephone.computer/server/config"
 	"telephone.computer/tools/internal/command"
+	"telephone.computer/tools/internal/files"
 	"telephone.computer/tools/internal/git"
 	"telephone.computer/tools/internal/scope"
 )
@@ -92,7 +93,7 @@ func generate(dir string) (err error) {
 	if err != nil {
 		return err
 	}
-	if err := writeFile(filepath.Join(dir, envExample), []byte(config.Example())); err != nil {
+	if err := files.Write(filepath.Join(dir, envExample), []byte(config.Example())); err != nil {
 		return err
 	}
 	return tokensInto(dir)
@@ -115,7 +116,7 @@ func sqlcInto(dir string) (err error) {
 	}
 	for _, rel := range inputs {
 		if !scope.InGen(rel) {
-			if err := copyFile(rel, filepath.Join(work, rel)); err != nil {
+			if err := files.Copy(rel, filepath.Join(work, rel)); err != nil {
 				return err
 			}
 		}
@@ -131,7 +132,7 @@ func sqlcInto(dir string) (err error) {
 		if err != nil || !scope.InGen(filepath.ToSlash(rel)) {
 			return err
 		}
-		return copyFile(p, filepath.Join(dir, rel))
+		return files.Copy(p, filepath.Join(dir, rel))
 	})
 }
 
@@ -139,21 +140,6 @@ func sqlcInto(dir string) (err error) {
 // output shown.
 func shown(dir string, env ...string) command.Spec {
 	return command.Spec{Dir: dir, Env: env, Stdout: os.Stdout, Stderr: os.Stderr}
-}
-
-func copyFile(from, to string) error {
-	b, err := os.ReadFile(from)
-	if err != nil {
-		return err
-	}
-	return writeFile(to, b)
-}
-
-func writeFile(to string, b []byte) error {
-	if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
-		return err
-	}
-	return os.WriteFile(to, b, 0o644)
 }
 
 // genFiles lists the tree's files under any gen/ directory.

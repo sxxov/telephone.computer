@@ -21,6 +21,7 @@ import (
 	"path/filepath"
 
 	"telephone.computer/core/store"
+	"telephone.computer/tools/internal/files"
 )
 
 // The spikes' stream, the flags' defaults: the chat of mixed rows that RFC 13's track U plays, from one seed, written
@@ -60,7 +61,7 @@ func main() {
 		os.Exit(1)
 	}
 	if !*dryRun {
-		if err := writeFile(*out, file.Bytes()); err != nil {
+		if err := files.Write(*out, file.Bytes()); err != nil {
 			fmt.Fprintln(os.Stderr, "faketimeline:", err)
 			os.Exit(1)
 		}
@@ -81,13 +82,6 @@ func generate(ctx context.Context, seed uint64, rows int) (_ []Frame, err error)
 	}
 	defer func() { err = errors.Join(err, s.Close()) }()
 	return Generate(ctx, s, seed, rows)
-}
-
-func writeFile(path string, b []byte) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	return os.WriteFile(path, b, 0o644)
 }
 
 // summarize prints how many updates of each kind the stream holds, and where it went.
