@@ -35,7 +35,7 @@ func (r Report) Time() time.Time { return r.time }
 // Message is the line's message, a constant.
 func (r Report) Message() string { return r.message }
 
-// Transaction is the Connect procedure the line was logged in, or empty.
+// Transaction is the Connect procedure or the plain route the line was logged in, or empty.
 func (r Report) Transaction() string { return r.transaction }
 
 // Tags are the names the line holds, by key: an error code, a deferred row's kind, a replicated set.

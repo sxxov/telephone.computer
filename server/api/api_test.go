@@ -370,6 +370,39 @@ func TestNoCallReadsMoreThanEveryServiceShares(t *testing.T) {
 	}
 }
 
+// A plain route a request without a session reaches reads at most its body limit, refusing a larger body as the
+// handler reads it, and is logged by its pattern, its status and its duration: never its path or query, which carry
+// the sentinel here as a web push endpoint's carries its secret.
+func TestAPlainRouteReadsItsLimitAndIsLoggedByItsPattern(t *testing.T) {
+	t.Parallel()
+	log := logtest.New(t)
+	mux := api.NewMux(logging.New(log), apitest.Open)
+	const limit = 16
+	mux.Route("POST /drop/{secret}", limit, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, err := io.Copy(io.Discard, r.Body); err != nil {
+			w.WriteHeader(http.StatusRequestEntityTooLarge)
+			return
+		}
+		w.WriteHeader(http.StatusCreated)
+	}))
+	ts := apitest.Serve(mux, logging.New(log))
+	for body, want := range map[string]int{
+		strings.Repeat("a", limit): http.StatusCreated, strings.Repeat("a", limit+1): http.StatusRequestEntityTooLarge,
+	} {
+		res, err := ts.Client().Post(ts.URL+"/drop/"+logtest.Sentinel+"?q="+logtest.Sentinel, "text/plain",
+			strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := res.Body.Close(); err != nil || res.StatusCode != want {
+			t.Errorf("a body of %d bytes answered %s, %v; want %d", len(body), res.Status, err, want)
+		}
+	}
+	ts.Close()
+	logtest.Clean(t, log, `"msg":"route","route":"POST /drop/{secret}","status":201,"ms":`,
+		`"msg":"route","route":"POST /drop/{secret}","status":413,"ms":`)
+}
+
 func TestHealthzServesTheMarkerFromTheVolume(t *testing.T) {
 	t.Parallel()
 	boot := time.Date(2026, 11, 4, 9, 0, 0, 0, time.UTC)

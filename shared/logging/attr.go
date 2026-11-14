@@ -90,6 +90,15 @@ func (Attrs) Procedure(spec connect.Spec) slog.Attr {
 	return attr("procedure", slog.StringValue(spec.Procedure), asTransaction)
 }
 
+// Route is a plain route's pattern, such as POST /push/{secret}: the route the code serves, never the request's path,
+// which may carry a secret. An error report names its transaction by it, as by a call's procedure.
+func (Attrs) Route(pattern Name) slog.Attr {
+	return attr("route", slog.StringValue(string(pattern)), asTransaction)
+}
+
+// Status is the HTTP status a plain route answered.
+func (Attrs) Status(code int) slog.Attr { return attr("status", slog.IntValue(code), asExtra) }
+
 // Code is a Connect error code.
 func (Attrs) Code(code connect.Code) slog.Attr {
 	return attr("code", slog.StringValue(code.String()), asTag)

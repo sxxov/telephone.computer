@@ -63,14 +63,15 @@ var errInternal = errors.New("internal error")
 
 // Mux routes every request: the Connect services and the plain routes.
 type Mux struct {
-	mux  *http.ServeMux
-	opts []connect.HandlerOption
+	mux    *http.ServeMux
+	opts   []connect.HandlerOption
+	logger *slog.Logger
 }
 
 // NewMux returns a Mux with no routes, whose services admit each call through gate, such as session.Gate,
 // and log through logger. The context gate returns is the one the call runs in.
 func NewMux(logger *slog.Logger, gate connect.RequestGateFunc) *Mux {
-	return &Mux{mux: http.NewServeMux(), opts: []connect.HandlerOption{
+	return &Mux{mux: http.NewServeMux(), logger: logger, opts: []connect.HandlerOption{
 		connect.WithRequestGate(admitted(logger, gate)),
 		connect.WithInterceptors(callLog(logger)),
 		connect.WithRecover(recovered(logger)),
@@ -89,8 +90,34 @@ func Mount[S any](m *Mux, newHandler func(S, ...connect.HandlerOption) (string, 
 	m.mux.Handle(newHandler(srv, m.opts...))
 }
 
-// Handle serves a plain route, such as GET /healthz or a store's webhook.
+// Handle serves a plain route that reads no body, such as GET /healthz.
 func (m *Mux) Handle(pattern string, h http.Handler) { m.mux.Handle(pattern, h) }
+
+// Route serves a plain route that a request without a session reaches with a body, such as a chat app's web push or
+// a store's webhook: h reads the body through http.MaxBytesReader, at most bodyBytesMax bytes, and each request is
+// logged by pattern, with its status and duration, never by its URL, whose path may carry a secret, as a web push
+// endpoint's does. pattern is the code's own constant, which h's PathValue reads from.
+func (m *Mux) Route(pattern logging.Name, bodyBytesMax int64, h http.Handler) {
+	m.mux.Handle(string(pattern), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		r.Body = http.MaxBytesReader(w, r.Body, bodyBytesMax)
+		answered := &status{ResponseWriter: w, code: http.StatusOK}
+		h.ServeHTTP(answered, r)
+		m.logger.InfoContext(r.Context(), "route", logging.Attr.Route(pattern),
+			logging.Attr.Status(answered.code), logging.Attr.Elapsed(time.Since(start)))
+	}))
+}
+
+// status is a response, keeping the status it was answered with.
+type status struct {
+	http.ResponseWriter
+	code int
+}
+
+func (s *status) WriteHeader(code int) {
+	s.code = code
+	s.ResponseWriter.WriteHeader(code)
+}
 
 func (m *Mux) ServeHTTP(w http.ResponseWriter, r *http.Request) { m.mux.ServeHTTP(w, r) }
 
