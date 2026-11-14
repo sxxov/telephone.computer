@@ -24,7 +24,8 @@ const (
 )
 
 // MediaKind is what a message carries besides text, as the source's chat list names it: the product steward's list,
-// provisional until the owner's phone check.
+// provisional until the owner's phone check. It holds only the kinds the core reads from what mautrix's connectors
+// mark; a live location, view-once media and a poll each join it with the read that sets it.
 type MediaKind int32
 
 const (
@@ -49,12 +50,6 @@ const (
 	MediaKind_MEDIA_KIND_CONTACT MediaKind = 9
 	// A location.
 	MediaKind_MEDIA_KIND_LOCATION MediaKind = 10
-	// A live location.
-	MediaKind_MEDIA_KIND_LIVE_LOCATION MediaKind = 11
-	// A photo or video that opens once.
-	MediaKind_MEDIA_KIND_VIEW_ONCE MediaKind = 12
-	// A poll, shown by its question.
-	MediaKind_MEDIA_KIND_POLL MediaKind = 13
 )
 
 // Enum value maps for MediaKind.
@@ -71,25 +66,19 @@ var (
 		8:  "MEDIA_KIND_GIF",
 		9:  "MEDIA_KIND_CONTACT",
 		10: "MEDIA_KIND_LOCATION",
-		11: "MEDIA_KIND_LIVE_LOCATION",
-		12: "MEDIA_KIND_VIEW_ONCE",
-		13: "MEDIA_KIND_POLL",
 	}
 	MediaKind_value = map[string]int32{
-		"MEDIA_KIND_UNSPECIFIED":   0,
-		"MEDIA_KIND_NONE":          1,
-		"MEDIA_KIND_PHOTO":         2,
-		"MEDIA_KIND_VIDEO":         3,
-		"MEDIA_KIND_VOICE":         4,
-		"MEDIA_KIND_AUDIO":         5,
-		"MEDIA_KIND_DOCUMENT":      6,
-		"MEDIA_KIND_STICKER":       7,
-		"MEDIA_KIND_GIF":           8,
-		"MEDIA_KIND_CONTACT":       9,
-		"MEDIA_KIND_LOCATION":      10,
-		"MEDIA_KIND_LIVE_LOCATION": 11,
-		"MEDIA_KIND_VIEW_ONCE":     12,
-		"MEDIA_KIND_POLL":          13,
+		"MEDIA_KIND_UNSPECIFIED": 0,
+		"MEDIA_KIND_NONE":        1,
+		"MEDIA_KIND_PHOTO":       2,
+		"MEDIA_KIND_VIDEO":       3,
+		"MEDIA_KIND_VOICE":       4,
+		"MEDIA_KIND_AUDIO":       5,
+		"MEDIA_KIND_DOCUMENT":    6,
+		"MEDIA_KIND_STICKER":     7,
+		"MEDIA_KIND_GIF":         8,
+		"MEDIA_KIND_CONTACT":     9,
+		"MEDIA_KIND_LOCATION":    10,
 	}
 )
 
@@ -399,8 +388,8 @@ type MessageSummary struct {
 	SenderName string `protobuf:"bytes,1,opt,name=sender_name,json=senderName,proto3" json:"sender_name,omitempty"`
 	// Set when this account sent it.
 	FromMe bool `protobuf:"varint,2,opt,name=from_me,json=fromMe,proto3" json:"from_me,omitempty"`
-	// What the line shows: the text, or a media message's caption; with no caption, a document's file name, a contact's
-	// name or a poll's question. Empty when deleted is set, and for media with none of these.
+	// What the line shows: the text, or a media message's caption; with no caption, a document's file name or a
+	// contact's name. Empty when deleted is set, and for media with none of these.
 	Text string `protobuf:"bytes,3,opt,name=text,proto3" json:"text,omitempty"`
 	// What it carries besides text.
 	MediaKind MediaKind `protobuf:"varint,4,opt,name=media_kind,json=mediaKind,proto3,enum=core.v1.MediaKind" json:"media_kind,omitempty"`
@@ -745,7 +734,7 @@ const file_core_v1_timeline_proto_rawDesc = "" +
 	"media_kind\x18\x04 \x01(\x0e2\x12.core.v1.MediaKindR\tmediaKind\x12\x1f\n" +
 	"\vduration_ms\x18\x05 \x01(\rR\n" +
 	"durationMs\x12\x18\n" +
-	"\adeleted\x18\x06 \x01(\bR\adeleted*\xd7\x02\n" +
+	"\adeleted\x18\x06 \x01(\bR\adeleted*\x8a\x02\n" +
 	"\tMediaKind\x12\x1a\n" +
 	"\x16MEDIA_KIND_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fMEDIA_KIND_NONE\x10\x01\x12\x14\n" +
@@ -758,10 +747,7 @@ const file_core_v1_timeline_proto_rawDesc = "" +
 	"\x0eMEDIA_KIND_GIF\x10\b\x12\x16\n" +
 	"\x12MEDIA_KIND_CONTACT\x10\t\x12\x17\n" +
 	"\x13MEDIA_KIND_LOCATION\x10\n" +
-	"\x12\x1c\n" +
-	"\x18MEDIA_KIND_LIVE_LOCATION\x10\v\x12\x18\n" +
-	"\x14MEDIA_KIND_VIEW_ONCE\x10\f\x12\x13\n" +
-	"\x0fMEDIA_KIND_POLL\x10\r*p\n" +
+	"*p\n" +
 	"\n" +
 	"MemoryMark\x12\x1b\n" +
 	"\x17MEMORY_MARK_UNSPECIFIED\x10\x00\x12\x14\n" +

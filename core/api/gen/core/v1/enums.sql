@@ -15,7 +15,7 @@ CHECK (<column> IN ('phone_number', 'username', 'password', 'email', 'code', 'te
 CHECK (<column> IN ('connecting', 'syncing', 'connected', 'waiting_for_network', 'reconnecting', 'logged_out', 'paused') /* enum core.v1.SyncState */)
 
 -- core.v1.MediaKind
-CHECK (<column> IN ('none', 'photo', 'video', 'voice', 'audio', 'document', 'sticker', 'gif', 'contact', 'location', 'live_location', 'view_once', 'poll') /* enum core.v1.MediaKind */)
+CHECK (<column> IN ('none', 'photo', 'video', 'voice', 'audio', 'document', 'sticker', 'gif', 'contact', 'location') /* enum core.v1.MediaKind */)
 
 -- core.v1.MemoryMark
 CHECK (<column> IN ('none', 'pending', 'marked') /* enum core.v1.MemoryMark */)

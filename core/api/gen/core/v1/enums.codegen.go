@@ -96,19 +96,16 @@ func (x *SyncState) Scan(src any) error { return scanStored(x, src, syncStateSto
 
 // mediaKindStored is each MediaKind case's stored name, as the CHECK in enums.sql lists them.
 var mediaKindStored = map[MediaKind]string{
-	MediaKind_MEDIA_KIND_NONE:          "none",
-	MediaKind_MEDIA_KIND_PHOTO:         "photo",
-	MediaKind_MEDIA_KIND_VIDEO:         "video",
-	MediaKind_MEDIA_KIND_VOICE:         "voice",
-	MediaKind_MEDIA_KIND_AUDIO:         "audio",
-	MediaKind_MEDIA_KIND_DOCUMENT:      "document",
-	MediaKind_MEDIA_KIND_STICKER:       "sticker",
-	MediaKind_MEDIA_KIND_GIF:           "gif",
-	MediaKind_MEDIA_KIND_CONTACT:       "contact",
-	MediaKind_MEDIA_KIND_LOCATION:      "location",
-	MediaKind_MEDIA_KIND_LIVE_LOCATION: "live_location",
-	MediaKind_MEDIA_KIND_VIEW_ONCE:     "view_once",
-	MediaKind_MEDIA_KIND_POLL:          "poll",
+	MediaKind_MEDIA_KIND_NONE:     "none",
+	MediaKind_MEDIA_KIND_PHOTO:    "photo",
+	MediaKind_MEDIA_KIND_VIDEO:    "video",
+	MediaKind_MEDIA_KIND_VOICE:    "voice",
+	MediaKind_MEDIA_KIND_AUDIO:    "audio",
+	MediaKind_MEDIA_KIND_DOCUMENT: "document",
+	MediaKind_MEDIA_KIND_STICKER:  "sticker",
+	MediaKind_MEDIA_KIND_GIF:      "gif",
+	MediaKind_MEDIA_KIND_CONTACT:  "contact",
+	MediaKind_MEDIA_KIND_LOCATION: "location",
 }
 
 // Value is x's stored name.

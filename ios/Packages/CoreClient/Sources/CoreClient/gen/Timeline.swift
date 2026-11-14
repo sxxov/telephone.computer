@@ -4,7 +4,8 @@
 import Foundation
 
 /// MediaKind is what a message carries besides text, as the source's chat list names it: the product steward's list,
-/// provisional until the owner's phone check.
+/// provisional until the owner's phone check. It holds only the kinds the core reads from what mautrix's connectors
+/// mark; a live location, view-once media and a poll each join it with the read that sets it.
 public enum MediaKind: Int32, CaseIterable, Hashable, Sendable, ProtoEnum {
     /// Text alone.
     case none = 1
@@ -26,12 +27,6 @@ public enum MediaKind: Int32, CaseIterable, Hashable, Sendable, ProtoEnum {
     case contact = 9
     /// A location.
     case location = 10
-    /// A live location.
-    case liveLocation = 11
-    /// A photo or video that opens once.
-    case viewOnce = 12
-    /// A poll, shown by its question.
-    case poll = 13
 }
 
 /// MemoryMark is whether a message shows that it has memories (ME-4).
@@ -145,8 +140,8 @@ public struct MessageSummary: Hashable, Sendable {
     public var senderName: String
     /// Set when this account sent it.
     public var fromMe: Bool
-    /// What the line shows: the text, or a media message's caption; with no caption, a document's file name, a contact's
-    /// name or a poll's question. Empty when deleted is set, and for media with none of these.
+    /// What the line shows: the text, or a media message's caption; with no caption, a document's file name or a
+    /// contact's name. Empty when deleted is set, and for media with none of these.
     public var text: String
     /// What it carries besides text.
     public var mediaKind: MediaKind

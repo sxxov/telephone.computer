@@ -6,7 +6,8 @@ package computer.telephone.coreclient
 import java.time.Instant
 
 // MediaKind is what a message carries besides text, as the source's chat list names it: the product steward's list,
-// provisional until the owner's phone check.
+// provisional until the owner's phone check. It holds only the kinds the core reads from what mautrix's connectors
+// mark; a live location, view-once media and a poll each join it with the read that sets it.
 enum class MediaKind(override val number: Int) : ProtoEnum {
     // Text alone.
     NONE(1),
@@ -28,12 +29,6 @@ enum class MediaKind(override val number: Int) : ProtoEnum {
     CONTACT(9),
     // A location.
     LOCATION(10),
-    // A live location.
-    LIVE_LOCATION(11),
-    // A photo or video that opens once.
-    VIEW_ONCE(12),
-    // A poll, shown by its question.
-    POLL(13),
 }
 
 // MemoryMark is whether a message shows that it has memories (ME-4).
@@ -235,8 +230,8 @@ data class MessageSummary(
     val senderName: String = "",
     // Set when this account sent it.
     val fromMe: Boolean = false,
-    // What the line shows: the text, or a media message's caption; with no caption, a document's file name, a contact's
-    // name or a poll's question. Empty when deleted is set, and for media with none of these.
+    // What the line shows: the text, or a media message's caption; with no caption, a document's file name or a
+    // contact's name. Empty when deleted is set, and for media with none of these.
     val text: String = "",
     // What it carries besides text.
     val mediaKind: MediaKind,
