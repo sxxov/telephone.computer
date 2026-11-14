@@ -121,17 +121,24 @@ func TestTheVerbsTakeATicketThroughADrive(t *testing.T) {
 	if err := step("new", "-kind", "owner", "-needed-by", "V2-10", "Add an uptime check"); err != nil {
 		t.Fatal(err)
 	}
-	for _, refused := range [][]string{{"review-me", "V2-10"}, {"done", "V2-10"}, {"start", "V2-99"},
-		{"set", "V2-10", "status=waiting"}, {"set", "V2-10", "colour=red"}, {"fly", "V2-10"}} {
+	for _, refused := range [][]string{{"set", "V2-10", "id=V2-09"}, {"review-me", "V2-10"}, {"done", "V2-10"},
+		{"start", "V2-99"}, {"set", "V2-10", "status=waiting"}, {"set", "V2-10", "colour=red"}, {"fly", "V2-10"}} {
 		if err := step(refused...); !errors.Is(err, errRefused) {
 			t.Errorf("%v = %v, want it refused", refused, err)
 		}
+	}
+	if err := step("fly"); err == nil || !strings.Contains(err.Error(), `unknown verb "fly"`) {
+		t.Errorf("fly = %v, want an unknown verb", err)
 	}
 	for _, ok := range [][]string{{"start", "V2-10", "-branch", "tickets-cli"}, {"review-me", "V2-10"},
 		{"verdict", "V2-10", "reviews/tickets-cli.verdict"}, {"done", "V2-10", "50ed6c2d7"}} {
 		if err := step(ok...); err != nil {
 			t.Fatalf("%v: %v", ok, err)
 		}
+	}
+	// Closing a closed ticket again, a day later, keeps the day it closed.
+	if err := run(root, []string{"done", "V2-10", "50ed6c2d7"}, "2026-11-12", &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
 	}
 	src, err := os.ReadFile(filepath.Join(root, Dir, "V2-10.md"))
 	if err != nil {
