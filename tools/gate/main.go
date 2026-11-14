@@ -1,7 +1,9 @@
 // Command gate is the merge gate (RFC 9.1, 10.2). It takes the machine-wide lock, so two gates queue instead of
-// racing, then builds a tree of main with the named branches' commits rebased onto it, one after another, and runs
-// the gate's steps there. With -merge -yes, and only when every step passed, it fast-forwards main to that tree in the
-// same command. With no branch it gates the current branch, and never merges.
+// racing, and one of the machine's heavy slots (tools/heavy), which its steps run in. Then it builds a tree of main
+// with the named branches' commits rebased onto it, one after another, and runs the gate's steps there. With -merge
+// -yes, and only when every step passed, it fast-forwards main to that tree in the same command, and removes the
+// merged branches' worktrees with their build output, keeping one still in use. With no branch it gates the current
+// branch, and never merges.
 //
 //	gate [-dry-run] [-verbose] [-merge] [-yes] [-base main] [branches...]
 //
@@ -56,6 +58,7 @@ func main() {
 		Repo:  ".",
 		Tree:  filepath.Join(gitDir, "gate-tree"),
 		Lock:  filepath.Join(gitDir, lock.File),
+		Slots: lock.Machine(gitDir),
 		Base:  *base,
 		Steps: Steps(*base),
 		Out:   os.Stdout,

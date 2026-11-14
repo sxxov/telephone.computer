@@ -9,10 +9,12 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"telephone.computer/shared/logtest"
 	"telephone.computer/tools/internal/command"
 	"telephone.computer/tools/internal/fixture"
+	"telephone.computer/tools/internal/lock"
 	"telephone.computer/tools/internal/steps"
 )
 
@@ -35,11 +37,14 @@ func branch(r *fixture.Repo, name, file, content string) {
 	r.Git("switch", "--quiet", "main")
 }
 
+// gate is a gate of the repository in dir, with one heavy slot of its own and no disk floor.
 func gate(dir string, out *strings.Builder, stepList ...steps.Step) Gate {
 	return Gate{
-		Repo:  dir,
-		Tree:  filepath.Join(dir, ".git", "gate-tree"),
-		Lock:  filepath.Join(dir, ".git", "gate.lock"),
+		Repo: dir,
+		Tree: filepath.Join(dir, ".git", "gate-tree"),
+		Lock: filepath.Join(dir, ".git", "gate.lock"),
+		Slots: lock.Heavy{Dir: filepath.Join(dir, ".git", "heavy"), Count: 1, Free: lock.Free,
+			Poll: 10 * time.Millisecond},
 		Base:  "main",
 		Steps: stepList,
 		Out:   out,
@@ -190,7 +195,7 @@ func TestDryRunTouchesNothing(t *testing.T) {
 	if code := g.Run([]string{"one"}, Options{DryRun: true, Merge: true, Yes: true}); code != 0 {
 		t.Fatalf("exit %d", code)
 	}
-	for _, path := range []string{g.Tree, g.Lock} {
+	for _, path := range []string{g.Tree, g.Lock, g.Slots.Dir} {
 		if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
 			t.Errorf("dry run made %s", path)
 		}
@@ -340,5 +345,120 @@ func TestTwoGatesQueue(t *testing.T) {
 	close(release)
 	if a, b := <-codes, <-codes; a != 0 || b != 0 || overlapped.Load() != 0 {
 		t.Fatalf("codes %d %d, %d overlaps:\n%s\n%s", a, b, overlapped.Load(), first.String(), waiting.String())
+	}
+}
+
+// The gate waits for a heavy slot, saying who holds it, and runs its steps in it: a heavy task a step runs finds the
+// slot in its environment (lock.HeldVar), and so takes no second one.
+func TestTheGateRunsItsStepsInAHeavySlot(t *testing.T) {
+	t.Parallel()
+	r := repo(t)
+	branch(r, "one", "b.txt", "b\n")
+	slot := filepath.Join(r.Dir, ".git", "heavy", "slot-0.lock")
+	g := gate(r.Dir, nil, steps.Step{Name: "in the slot", Args: []string{
+		"sh", "-c", `test "$` + lock.HeldVar + `" = "` + slot + `"`,
+	}})
+	builder, err := g.Slots.Take("a builder's gradle", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waiting := &logtest.Writer{}
+	g.Out = waiting
+	code := make(chan int)
+	go func() { code <- g.Run([]string{"one"}, Options{}) }()
+	<-waiting.Seen("gate: waiting for a slot: all 1 held, by a builder's gradle")
+	if err := builder.Release(); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-code; got != 0 {
+		t.Fatalf("exit %d; want the step to find its slot:\n%s", got, waiting.String())
+	}
+}
+
+// worktreeOf checks out branch in a worktree of r's in a folder of its own, and returns the folder as git names it,
+// through no symbolic link.
+func worktreeOf(t *testing.T, r *fixture.Repo, branch string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), branch)
+	r.Git("worktree", "add", "--quiet", path, branch)
+	real, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return real
+}
+
+// A merge removes the worktree of each branch it merged, build output and all, and says so. A branch merged without
+// -yes, or not merged at all, keeps its worktree.
+func TestAMergeRemovesTheMergedBranchesWorktrees(t *testing.T) {
+	t.Parallel()
+	r := repo(t)
+	commit(r, ".gitignore", ".build/\n")
+	branch(r, "one", "b.txt", "b\n")
+	branch(r, "two", "c.txt", "c\n")
+	one, two := worktreeOf(t, r, "one"), worktreeOf(t, r, "two")
+	fixture.Write(t, one, map[string]string{".build/core/core.aar": "built"})
+	var out strings.Builder
+	if code := gate(r.Dir, &out, passes("check")).Run([]string{"two"}, Options{Merge: true}); code != 0 {
+		t.Fatalf("exit %d:\n%s", code, out.String())
+	}
+	if _, err := os.Stat(two); err != nil {
+		t.Fatalf("a merge without -yes removed two's worktree: %v", err)
+	}
+	out.Reset()
+	if code := gate(r.Dir, &out, passes("check")).Run([]string{"one"}, Options{Merge: true, Yes: true}); code != 0 {
+		t.Fatalf("exit %d:\n%s", code, out.String())
+	}
+	if _, err := os.Stat(one); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("one's worktree is still there after one merged: %v\n%s", err, out.String())
+	}
+	if !strings.Contains(out.String(), "gate: removed "+one+", where one was\n") {
+		t.Errorf("the gate did not say it removed one's worktree:\n%s", out.String())
+	}
+	if list := r.Git("worktree", "list", "--porcelain"); strings.Contains(list, "branch refs/heads/one") {
+		t.Errorf("git still lists one's worktree:\n%s", list)
+	}
+	if _, err := os.Stat(two); err != nil {
+		t.Errorf("merging one removed two's worktree: %v", err)
+	}
+}
+
+// A merge keeps a merged branch's worktree that is still in use, and says why: one git has locked, as Claude Code
+// locks a running agent's; one with work not committed; one whose branch moved on during the gate; and the main
+// checkout.
+func TestAMergeKeepsTheWorktreesInUse(t *testing.T) {
+	t.Parallel()
+	r := repo(t)
+	for _, name := range []string{"locked", "dirty", "moved", "main-checkout"} {
+		branch(r, name, name+".txt", name+"\n")
+	}
+	locked, dirty, moved := worktreeOf(t, r, "locked"), worktreeOf(t, r, "dirty"), worktreeOf(t, r, "moved")
+	r.Git("worktree", "lock", "--reason", "claude agent a1 (pid 1)", locked)
+	fixture.Write(t, dirty, map[string]string{"notes.txt": "not committed"})
+	r.Git("switch", "--quiet", "main-checkout")
+	movesOn := steps.Step{Name: "the author commits meanwhile", Check: func(string) error {
+		r.Git("-C", moved, "commit", "--quiet", "--allow-empty", "--message", "More")
+		return nil
+	}}
+	var out strings.Builder
+	code := gate(r.Dir, &out, movesOn).Run([]string{"locked", "dirty", "moved", "main-checkout"},
+		Options{Merge: true, Yes: true})
+	if code != 0 {
+		t.Fatalf("exit %d:\n%s", code, out.String())
+	}
+	for _, path := range []string{locked, dirty, moved} {
+		if _, err := os.Stat(path); err != nil {
+			t.Errorf("the gate removed %s, which is in use: %v", path, err)
+		}
+	}
+	for _, want := range []string{
+		"gate: kept " + locked + ", on locked: git has it locked: claude agent a1 (pid 1)\n",
+		"gate: kept " + dirty + ", on dirty: ",
+		"gate: kept " + moved + ", on moved: its branch moved since the gate took it\n",
+		", on main-checkout: it is the main checkout\n",
+	} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("the gate did not say %q:\n%s", want, out.String())
+		}
 	}
 }
