@@ -68,6 +68,9 @@ func (s *Service) SignIn(ctx context.Context, req apiv1server.SignInRequest) (*a
 		if err != nil {
 			return err
 		}
+		if err := s.keepEmail(ctx, q, user, who.Email, now); err != nil {
+			return err
+		}
 		return q.AddDevice(ctx, controldb.AddDeviceParams{
 			ID: uuid.NewString(), UserID: user, Session: digest.Sum(digest.Session, token),
 			Platform: req.Device.Platform, Model: req.Device.Model, SignedInAt: now.UnixMilli(),
@@ -77,6 +80,20 @@ func (s *Service) SignIn(ctx context.Context, req apiv1server.SignInRequest) (*a
 		return nil, err
 	}
 	return &apiv1.SignInResponse{SessionToken: token}, nil
+}
+
+// keepEmail keeps the digest of the email user signed in with now, or none when their provider verified none, and moves
+// their state version when it changes: the invites GetState shows them follow it (SP-5).
+func (s *Service) keepEmail(ctx context.Context, q *controldb.Queries, user, email string, now time.Time) error {
+	kept := ""
+	if email != "" {
+		kept = EmailDigest(email)
+	}
+	changed, err := q.SetUserEmail(ctx, controldb.SetUserEmailParams{ID: user, EmailDigest: kept})
+	if err != nil || changed == 0 {
+		return err
+	}
+	return q.BumpStateVersion(ctx, controldb.BumpStateVersionParams{UserID: user, Now: now.UnixMicro()})
 }
 
 // SignOut signs the calling device out, as Revoke does another.

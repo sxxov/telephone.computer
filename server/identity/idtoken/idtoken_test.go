@@ -216,6 +216,41 @@ func TestEveryCheckRefusesATokenThatFailsIt(t *testing.T) {
 	}
 }
 
+// A token's email is the identity's when its provider says it verified it, in Google's form (a bool) or Apple's (a
+// string), and no email otherwise.
+func TestAnIdentityCarriesTheEmailItsProviderVerified(t *testing.T) {
+	t.Parallel()
+	const address = "Ana@Example.com"
+	for name, tc := range map[string]struct {
+		verified any // nil leaves the claim out
+		want     string
+	}{
+		"verified, as Google writes it":   {true, address},
+		"verified, as Apple writes it":    {"true", address},
+		"unverified, as Google writes it": {false, ""},
+		"unverified, as Apple writes it":  {"false", ""},
+		"with no word on whether it was":  {nil, ""},
+		"with a claim in neither form":    {"yes", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				keys := published(http.StatusOK, keySet(map[string]*rsa.PrivateKey{"k1": k1}))
+				change := map[string]any{"email": address, "email_verified": tc.verified}
+				token, _, err := checkCase{change: change}.signed(time.Now())
+				if err != nil {
+					t.Fatal(err)
+				}
+				who, err := newChecker(t, keys).Check(t.Context(), apiv1.Provider_PROVIDER_GOOGLE,
+					sensitive.NewSecret(token), sensitive.NewSecret(nonce), time.Now())
+				if err != nil || who.Email != tc.want {
+					t.Errorf("Check = %+v, %v; want the email %q", who, err, tc.want)
+				}
+			})
+		})
+	}
+}
+
 // An identity holds until its Until, and refuses at a later clock reading as Check refuses an expired token:
 // Unauthenticated, saying the token has expired.
 func TestAnIdentityIsRefusedOncePastItsTime(t *testing.T) {

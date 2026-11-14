@@ -77,6 +77,9 @@ type Identity struct {
 	Nonce string
 	// Until is when the token stops passing the checks, so no copy of it could sign in after.
 	Until time.Time
+	// Email is the account's email address, when the provider says it verified it; empty otherwise. An invite by email
+	// is matched to it (SP-5).
+	Email string
 }
 
 // ValidAt refuses the token, as Check refuses an expired one, once now is past Until: a later clock reading than
@@ -143,7 +146,19 @@ func (c *Checker) Offered() []apiv1.Provider {
 // claims are the claims Check reads.
 type claims struct {
 	jwt.Claims
-	Nonce string `json:"nonce"`
+	Nonce         string   `json:"nonce"`
+	Email         string   `json:"email,omitempty"`
+	EmailVerified verified `json:"email_verified,omitempty"`
+}
+
+// verified is an email_verified claim: true when the provider verified the token's email. Google writes it as a JSON
+// bool, and Apple as the string "true" or "false"; any other value is false.
+type verified bool
+
+// UnmarshalJSON reads either form.
+func (v *verified) UnmarshalJSON(b []byte) error {
+	*v = verified(string(b) == "true" || string(b) == `"true"`)
+	return nil
 }
 
 // Check returns who token names, when it passes every check for provider at now, as the token of the device that
@@ -199,7 +214,11 @@ func verify(ctx context.Context, prov provider, token, nonce sensitive.Secret, n
 	if aged := cl.IssuedAt.Time().Add(MaxAge); aged.Before(until) {
 		until = aged
 	}
-	return Identity{Subject: cl.Subject, Nonce: cl.Nonce, Until: until}, nil
+	who := Identity{Subject: cl.Subject, Nonce: cl.Nonce, Until: until}
+	if cl.EmailVerified {
+		who.Email = cl.Email
+	}
+	return who, nil
 }
 
 // refusal is Check's refusal for go-jose's refusal of a token's claims. Check expects an audience and a time alone, so
@@ -226,6 +245,12 @@ func refused(why error) error { return connect.NewError(connect.CodeUnauthentica
 // SignDev returns a dev provider token for subject, signed with key, issued at now, carrying the digest of nonce: what
 // the dev client, e2e tests and gate G1 sign in with on a dev or staging server.
 func SignDev(key []byte, subject, nonce string, now time.Time) (string, error) {
+	return SignDevWith(key, subject, "", nonce, now)
+}
+
+// SignDevWith is SignDev, vouching too for email as verified unless it is empty, as Google and Apple vouch for an
+// account's: what an invite by email is matched to.
+func SignDevWith(key []byte, subject, email, nonce string, now time.Time) (string, error) {
 	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.HS256, Key: key}, (&jose.SignerOptions{}).WithType("JWT"))
 	if err != nil {
 		return "", err
@@ -235,7 +260,7 @@ func SignDev(key []byte, subject, nonce string, now time.Time) (string, error) {
 			Issuer: DevIssuer, Audience: jwt.Audience{DevAudience}, Subject: subject,
 			IssuedAt: jwt.NewNumericDate(now), Expiry: jwt.NewNumericDate(now.Add(MaxAge)),
 		},
-		Nonce: digest.Sum(digest.SignInNonce, nonce),
+		Nonce: digest.Sum(digest.SignInNonce, nonce), Email: email, EmailVerified: email != "",
 	}).Serialize()
 }
 
