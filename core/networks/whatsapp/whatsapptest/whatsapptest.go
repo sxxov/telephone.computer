@@ -9,7 +9,9 @@
 // whatsmeow checks the chain against whatsmeow.WACertPubKey, a package variable. The first New of a process sets it,
 // once, to the public half of the process's one test root key, so no test swaps it under another's handshake. A client
 // reaches the fake through the HTTP clients Linked gives it, for its socket and its media alike: whatsmeow's
-// socket.URL is a constant, so the URL stays WhatsApp's. Only tests import this package: a process that imports it
+// socket.URL is a constant, so the URL stays WhatsApp's. A bridge reaches it through Settings, which its Matrix side
+// gives bridgev2, for those and for web.whatsapp.com's page that names the web client's version. Only tests import
+// this package: a process that imports it
 // trusts the test root, and no release build does.
 //
 // A client that breaks the protocol fails the test the fake was made in; a socket that closes does not.
@@ -73,6 +75,7 @@ type Server struct {
 	ctx                  context.Context
 	intermediate, static *keys.KeyPair
 	chatPath             string // socket.URL's path, where the fake serves the chat socket
+	webHost              string // socket.Origin's host, where the fake serves the web client's page
 
 	mu       sync.Mutex
 	sessions map[*session]struct{}
@@ -81,6 +84,7 @@ type Server struct {
 	files    map[string][]byte
 	gone     map[string]bool
 	uploads  int
+	visits   int // how many times a client fetched the web client's page
 	running  sync.WaitGroup
 }
 
@@ -97,13 +101,17 @@ func New(t testing.TB) *Server {
 	if err != nil {
 		t.Fatalf("whatsapptest: whatsmeow's socket.URL: %v", err)
 	}
+	web, err := url.Parse(socket.Origin)
+	if err != nil {
+		t.Fatalf("whatsapptest: whatsmeow's socket.Origin: %v", err)
+	}
 	setUp.Do(func() {
 		whatsmeow.WACertPubKey = *root.Pub
 		libsignallog.Setup(slog.New(slog.DiscardHandler))
 	})
 	ctx, cancel := context.WithCancel(context.Background())
 	s := &Server{t: t, ctx: ctx, intermediate: keys.NewKeyPair(), static: keys.NewKeyPair(), chatPath: chat.Path,
-		sessions: map[*session]struct{}{}, files: map[string][]byte{}, gone: map[string]bool{}}
+		webHost: web.Host, sessions: map[*session]struct{}{}, files: map[string][]byte{}, gone: map[string]bool{}}
 	s.http = httptest.NewTestServer(t, http.HandlerFunc(s.serveHTTP))
 	t.Cleanup(func() {
 		s.SetOffline(true)
@@ -168,6 +176,8 @@ func (s *Server) serveHTTP(writer http.ResponseWriter, request *http.Request) {
 	switch {
 	case request.URL.Path == s.chatPath:
 		s.serveSocket(writer, request)
+	case request.Method == http.MethodGet && request.Host == s.webHost && request.URL.Path == "/":
+		s.serveWeb(writer)
 	case request.Method == http.MethodPost && strings.HasPrefix(request.URL.Path, "/mms/"):
 		s.upload(writer, request)
 	default:
