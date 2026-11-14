@@ -105,7 +105,7 @@ type (
 func wireParticipants(in []Participant) []wireParticipant {
 	out := make([]wireParticipant, len(in))
 	for i, p := range in {
-		out[i] = wireParticipant(p)
+		out[i] = wireParticipant{ID: p.ID, Name: sensitive.RevealText(p.Name), Self: p.Self}
 	}
 	return out
 }

@@ -61,8 +61,8 @@ type ExtractInput struct {
 // Participant is a sender as a call lists it.
 type Participant struct {
 	ID string
-	// Name is the display name the device knows, or "".
-	Name string
+	// Name is the display name the device knows, or empty: content, since a participant names themselves.
+	Name sensitive.Text
 	// Self says the participant is the chat's owner.
 	Self bool
 }

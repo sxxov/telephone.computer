@@ -105,7 +105,7 @@ func (c *extractCase) check() error {
 func participants(in []participant) []llm.Participant {
 	out := make([]llm.Participant, len(in))
 	for i, p := range in {
-		out[i] = llm.Participant{ID: p.ID, Name: p.Name, Self: p.Self}
+		out[i] = llm.Participant{ID: p.ID, Name: sensitive.NewText(p.Name), Self: p.Self}
 	}
 	return out
 }

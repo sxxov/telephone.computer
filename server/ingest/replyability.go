@@ -95,7 +95,7 @@ func replyEntries(w Window, messages []folded) ([]replyEntry, []llm.Participant,
 	}
 	var owners []llm.Participant
 	for _, id := range w.Self {
-		if w.Names[id] != "" {
+		if w.Names[id].Len() > 0 {
 			owners = append(owners, participants.of(id))
 		}
 	}

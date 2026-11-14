@@ -49,7 +49,8 @@ func text(s string) []ingest.Part { return []ingest.Part{{Text: sensitive.NewTex
 // owner's reply, and a document no model reads.
 func sample() ingest.Window {
 	return ingest.Window{Tenant: "t1", Key: "w1", ChatKey: "chat-1", Remember: "m1",
-		Names: map[string]string{aisha: "Aisha", me: "Daniel"}, Self: []string{me},
+		Names: map[string]sensitive.Text{aisha: sensitive.NewText("Aisha"), me: sensitive.NewText("Daniel")},
+		Self:  []string{me},
 		Messages: []ingest.Message{
 			{ID: "m1", Revision: "r1", SentAt: at(30), Sender: aisha, Parts: text(`Dinner at <b>Rasa</b> & 明天见 "7pm"?`)},
 			{ID: "m2", Revision: "r1", SentAt: at(31), Sender: aisha, Parts: []ingest.Part{{Text: sensitive.NewText("menu"),

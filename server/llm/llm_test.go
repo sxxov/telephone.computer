@@ -33,8 +33,9 @@ func v1Requests() ([]string, error) {
 }
 
 var (
-	participants = []llm.Participant{{ID: "p1", Name: "Aisha"}, {ID: "p2", Name: "Daniel", Self: true}}
-	messages     = []llm.Message{
+	participants = []llm.Participant{{ID: "p1", Name: sensitive.NewText("Aisha")},
+		{ID: "p2", Name: sensitive.NewText("Daniel"), Self: true}}
+	messages = []llm.Message{
 		{ID: "s1", SentAt: "2026-10-03T09:30:00.000Z", Sender: "p1",
 			Text: sensitive.NewText("Dinner at <b>Rasa</b> & 明天见 \"7pm\"\n?")},
 		{ID: "s2", SentAt: "2026-10-03T09:32:00.000Z", Sender: "p2", Text: sensitive.NewText("ok"), ReplyTo: "s1",

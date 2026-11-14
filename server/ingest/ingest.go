@@ -32,8 +32,9 @@ type Window struct {
 	// Context is the window's context bundle (C32): the messages before it and the ones it quotes. Replyability reads
 	// them before its targets; nothing is extracted from them, and their media is not read.
 	Context []Message
-	// Names are the participants' display names by sender id, as the device knows them.
-	Names map[string]string
+	// Names are the participants' display names by sender id, as the device knows them: content, since they go into
+	// the prompts.
+	Names map[string]sensitive.Text
 	// Self are the owner's own sender ids.
 	Self []string
 	// Remember is the id of the message Remember this asks to keep (ME-5), or "".

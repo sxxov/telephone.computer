@@ -24,7 +24,10 @@ func incoming(n int) []folded {
 // takes another call, which repeats the eight messages before it.
 func TestReplyabilityCallsReadTheContextAndSplitByTargets(t *testing.T) {
 	t.Parallel()
-	w := Window{Names: map[string]string{"b": "Daniel"}, Self: []string{"b"}}
+	w := Window{Names: map[string]sensitive.Text{"b": sensitive.NewText("Daniel")}, Self: []string{"b"}}
+	owner := func(p llm.Participant) bool {
+		return p.ID == "p2" && p.Self && sensitive.RevealText(p.Name) == "Daniel"
+	}
 	for name, tc := range map[string]struct {
 		messages []folded
 		// targets and messages per call
@@ -49,7 +52,7 @@ func TestReplyabilityCallsReadTheContextAndSplitByTargets(t *testing.T) {
 				t.Errorf("calls of %v targets and %v messages, want %v and %v", targets, shown, tc.targets, tc.shown)
 			}
 			if first.Targets[0] != "s2" || first.Messages[0].ID != "s1" ||
-				!slices.Contains(first.Participants, llm.Participant{ID: "p2", Name: "Daniel", Self: true}) {
+				!slices.ContainsFunc(first.Participants, owner) {
 				t.Errorf("first call %+v, want s1 read as context, s2 first classified, and the owner listed", first)
 			}
 		})
