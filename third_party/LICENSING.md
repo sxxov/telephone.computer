@@ -22,8 +22,9 @@ Checked on 2026-11-03 against the licence files of the revisions v1's `go.mod` p
 Each Go module's `go.mod` and `go.sum` (`replace` lines included), the workspace's `go.work` and `go.work.sum`, and
 each app's dependency lock files are the record of exact revisions. This file copies no version. The release check
 builds the inventory from what each build links, never from one `go.mod` alone. The apps' Go is `./core/api`, which
-gomobile binds in workspace mode. There, every v3 module's requirements decide the core's versions, so a version can
-be above what `core/go.mod` names. The inventory is the output of
+gomobile binds in workspace mode, where the highest version any v3 module requires wins. `mise run check:tidy` fails
+when `go work sync` would make a module require another version than the workspace builds it with, so `core/go.mod`
+names what the apps link (`tools/tidy/sync.go`); the listing below stays the record. The inventory is the output of
 `go list -deps -f '{{with .Module}}{{.Path}} {{.Version}}{{end}}' ./core/api`. It runs from the repository root, with
 the bind's `GOFLAGS`, once with `GOOS=ios` and once with `GOOS=android`. To that output it adds gomobile's bind runtime
 (`golang.org/x/mobile`, at `core/go.mod`'s pin). The server's inventory is listed the same way from `./server/...`.
