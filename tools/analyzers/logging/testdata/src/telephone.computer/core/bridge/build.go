@@ -7,6 +7,7 @@ import (
 	"github.com/rs/zerolog"
 	zlog "github.com/rs/zerolog/log"
 	"go.mau.fi/zeroconfig"
+	"maunium.net/go/mautrix/bridgev2/bridgeconfig"
 )
 
 // Any other file builds no zerolog logger that writes or hooks: none given a writer, by New or Output, nor a hook, nor
@@ -20,6 +21,15 @@ func Build(hook zerolog.Hook) {
 	var config zeroconfig.Config             // want `go.mau.fi/zeroconfig.Config compiles a logger that writes files`
 	_, _ = config.Compile()                  // want `\(\*go.mau.fi/zeroconfig.Config\).Compile compiles a logger`
 	_ = zerolog.Nop().Level(0)
+}
+
+// compiles has Compile's method, which a *zeroconfig.Config converted to it would be called by.
+type compiles interface{ Compile() (any, error) }
+
+// A zeroconfig.Config reached through another package's field names no zeroconfig, but converted it can be compiled.
+func Reached(config *bridgeconfig.Config) {
+	var c compiles = &config.Logging // want `converts \*zeroconfig.Config, whose methods include \(\*go.mau.fi/zeroconfig.Config\).Compile, to bridge.compiles`
+	_ = c
 }
 
 // outputs has Output's method, which a zerolog.Logger converted to it would be called by.
@@ -37,5 +47,5 @@ func output[T interface{ Output(w io.Writer) T }](t T) T { return t.Output(os.St
 
 // A logger as a type argument, which no conversion shows, reaches Output through the body's code.
 func Instantiated() {
-	_ = output(zerolog.Nop()) // want `instantiates output with zerolog.Logger, whose methods include \(github.com/rs/zerolog.Logger\).Output` `converts zerolog.Logger, whose methods include .*, to T`
+	_ = output(zerolog.Nop()) // want `instantiates output with zerolog.Logger, whose methods or its pointer's include \(github.com/rs/zerolog.Logger\).Output` `converts zerolog.Logger, whose methods include .*, to T`
 }

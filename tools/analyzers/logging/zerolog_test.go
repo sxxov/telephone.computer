@@ -12,19 +12,26 @@ import (
 	"telephone.computer/tools/internal/scope"
 )
 
-// The run on a package that reaches a zerolog whose Logger has no Hook, as after a rename, fails rather than refusing
-// nothing; the run on one that reaches no zerolog passes. Both are in a second root, and logtest.T keeps what the run
-// reports instead of failing the test.
-func TestTheZerologRuleFailsWhenZerologHasNoHook(t *testing.T) {
+// The run on a package that reaches a zerolog with no New and no Logger.Hook, and a zeroconfig with no Config.Compile,
+// as after renames, fails with each rather than refusing nothing; the run on one that reaches neither passes. Both are
+// in a second root, and logtest.T keeps what the run reports instead of failing the test.
+func TestTheZerologRuleFailsWhenWhatItRefusesIsMissing(t *testing.T) {
 	t.Parallel()
 	run := &logtest.T{TB: t}
-	analysistest.Run(run, filepath.Join(analysistest.TestData(), "nohook"), Analyzer,
+	analysistest.Run(run, filepath.Join(analysistest.TestData(), "missing"), Analyzer,
 		scope.Root+"/core/bridge", scope.Root+"/core/alone")
 	reports := run.End()
-	want := zerologPath + " declares no Logger.Hook: " + reach.ErrNoMethod.Error()
-	if len(reports) != 1 || !strings.Contains(reports[0], scope.Root+"/core/bridge: ") ||
-		!strings.HasSuffix(reports[0], want) {
-		t.Errorf("the run over a zerolog with no Logger.Hook reported %q; want one report, core/bridge's: %s",
-			reports, want)
+	if len(reports) != 1 || !strings.Contains(reports[0], scope.Root+"/core/bridge: ") {
+		t.Fatalf("the run over a zerolog and a zeroconfig missing what the rule refuses reported %q; want one report, "+
+			"core/bridge's", reports)
+	}
+	for _, missing := range []string{
+		zerologPath + " declares no New",
+		zerologPath + " declares no Logger.Hook",
+		zeroconfigPath + " declares no Config.Compile",
+	} {
+		if want := missing + ": " + reach.ErrNoMethod.Error(); !strings.Contains(reports[0], want) {
+			t.Errorf("the run reported %q; want it to say %s", reports[0], want)
+		}
 	}
 }
