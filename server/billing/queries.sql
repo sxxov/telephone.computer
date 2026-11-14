@@ -63,3 +63,7 @@ WHERE id = CAST(@space_id AS TEXT) AND plan != coalesce((
   SELECT s.plan FROM store_subscriptions AS s WHERE s.space_id = CAST(@space_id AS TEXT)
   ORDER BY s.access_until DESC, s.said_at DESC LIMIT 1
 ), plan);
+
+-- name: EndGrants :many
+-- Ends every grant with no end at a time, and returns the Spaces they paid for.
+UPDATE entitlements SET until = CAST(@now AS INTEGER) WHERE until IS NULL RETURNING space_id;

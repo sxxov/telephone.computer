@@ -258,28 +258,53 @@ func TestRestoreAnswersTheCallersPurchasesAndLinksNone(t *testing.T) {
 	})
 }
 
-// A Space a grant with no end pays for keeps it when a purchase pays for it too, and takes the purchase's plan.
-func TestAGrantWithNoEndKeepsPayingForItsSpace(t *testing.T) {
+// A Space a grant with no end pays for, as the payment bypass gives, keeps it when a purchase pays for it too, and
+// takes the purchase's plan. Once the grants end, with the bypass off, each Space is paid for as its subscriptions say:
+// family until its purchase's end, work not at all, and every member's state version moves.
+func TestAGrantWithNoEndPaysForItsSpaceUntilTheGrantsEnd(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		now := time.Now()
 		b, err := newBench(t.Context(), func() *sqltx.File { return control.Open(t) },
 			httpstub.New(t, appleAnswers(apple1, product, ana)(now)...))
+		if err == nil {
+			err = b.f.Write(t.Context(), func(tx *sql.Tx) error {
+				return errors.Join(controldb.New(tx).GrantEntitlement(t.Context(), family),
+					controldb.New(tx).GrantEntitlement(t.Context(), work))
+			})
+		}
+		if err == nil {
+			_, err = b.s.VerifyPurchase(b.ana, apiv1server.VerifyPurchaseRequest{
+				SpaceId: family, Purchase: appleBought(apple1, product, ana, signed)(now),
+			})
+		}
 		if err != nil {
-			t.Fatal(err)
-		}
-		if err := b.f.Write(t.Context(), func(tx *sql.Tx) error {
-			return controldb.New(tx).GrantEntitlement(t.Context(), family)
-		}); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := b.s.VerifyPurchase(b.ana, apiv1server.VerifyPurchaseRequest{
-			SpaceId: family, Purchase: appleBought(apple1, product, ana, signed)(now),
-		}); err != nil {
 			t.Fatal(err)
 		}
 		if paid, err := b.paid(t.Context(), ana, family); err != nil || paid != "PLAN_TEAM endless" {
 			t.Errorf("family is %q, %v; want Team, with no end", paid, err)
+		}
+		time.Sleep(time.Hour)
+		before, err := b.versions(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ended, err := b.s.EndGrants(t.Context()); err != nil || ended != 2 {
+			t.Errorf("EndGrants ends %d, %v; want both grants", ended, err)
+		}
+		fam, ferr := b.paid(t.Context(), ana, family)
+		wrk, werr := b.paid(t.Context(), ana, work)
+		if want := fmt.Sprintf("PLAN_TEAM until %d", now.Add(month).UnixMilli()); fam != want || wrk != "PLAN_PERSONAL unpaid" ||
+			ferr != nil || werr != nil {
+			t.Errorf("family is %q, %v, and work %q, %v; want %q and unpaid", fam, ferr, wrk, werr, want)
+		}
+		if after, err := b.versions(t.Context()); err != nil || after[0] <= before[0] || after[1] <= before[1] ||
+			after[2] != before[2] {
+			t.Errorf("ending the grants moves the state versions from %v to %v, %v; want ana's and ben's on", before,
+				after, err)
+		}
+		if ended, err := b.s.EndGrants(t.Context()); err != nil || ended != 0 {
+			t.Errorf("EndGrants again ends %d, %v; want none", ended, err)
 		}
 	})
 }

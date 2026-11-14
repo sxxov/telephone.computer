@@ -146,6 +146,16 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger, ready func
 	tokens := idtoken.New(cfg.Identity, restoredAt, client, logger)
 	logger.Info("identity", logging.Attr.Offered(tokens.Offered()))
 	bills := billing.New(cfg.Billing, data.Control, billing.AppleRoots(), client, logger)
+	if !cfg.PaymentBypass {
+		// Whatever the bypass paid for while it was on is paid for as the stores say from now.
+		ended, err := bills.EndGrants(ctx)
+		if err != nil {
+			return err
+		}
+		if ended > 0 {
+			logger.Info("grants ended", logging.Attr.Ended(ended))
+		}
+	}
 	mux := services.Mux(data.Control, tokens, bills, copies.Landed, cfg, logger)
 	mux.Handle("GET /healthz", api.Healthz(data.Marker, boot, func() string { return copies.Status().String() }, logger))
 

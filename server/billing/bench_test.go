@@ -153,23 +153,36 @@ func (b *bench) paid(ctx context.Context, user, space string) (string, error) {
 func (b *bench) state(ctx context.Context, store apiv1.Store, ref string) (string, error) {
 	var out strings.Builder
 	err := b.f.Read(ctx, func(tx *sql.Tx) error {
-		q := controldb.New(tx)
 		row, err := billingdb.New(tx).StoreSubscription(ctx, billingdb.StoreSubscriptionParams{Store: store, Ref: ref})
 		if err != nil {
 			return err
 		}
 		fmt.Fprintf(&out, "%s %s until %d said %d space %s", row.Plan, row.Status, row.AccessUntil, row.SaidAt,
 			row.SpaceID.String)
-		for _, user := range []string{ana, ben, eve} {
-			v, err := q.StateVersion(ctx, user)
+		return nil
+	})
+	if err != nil {
+		return "", err
+	}
+	versions, err := b.versions(ctx)
+	fmt.Fprintf(&out, " %d %d %d", versions[0], versions[1], versions[2])
+	return out.String(), err
+}
+
+// versions are the state versions of ana, ben and eve, 0 for none.
+func (b *bench) versions(ctx context.Context) ([3]int64, error) {
+	var out [3]int64
+	err := b.f.Read(ctx, func(tx *sql.Tx) error {
+		for i, user := range []string{ana, ben, eve} {
+			v, err := controldb.New(tx).StateVersion(ctx, user)
 			if err != nil && !errors.Is(err, sql.ErrNoRows) {
 				return err
 			}
-			fmt.Fprintf(&out, " %d", v)
+			out[i] = v
 		}
 		return nil
 	})
-	return out.String(), err
+	return out, err
 }
 
 // rechecks are the rechecks control.db holds, each as its key and when it is due, in Unix milliseconds.

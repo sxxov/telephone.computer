@@ -11,6 +11,34 @@ import (
 	api "telephone.computer/shared/gen/api/v1"
 )
 
+const endGrants = `-- name: EndGrants :many
+UPDATE entitlements SET until = CAST(?1 AS INTEGER) WHERE until IS NULL RETURNING space_id
+`
+
+// Ends every grant with no end at a time, and returns the Spaces they paid for.
+func (q *Queries) EndGrants(ctx context.Context, now int64) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, endGrants, now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var space_id string
+		if err := rows.Scan(&space_id); err != nil {
+			return nil, err
+		}
+		items = append(items, space_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const entitleSpace = `-- name: EntitleSpace :execrows
 INSERT INTO entitlements (space_id, until)
 SELECT space_id, max(access_until) FROM store_subscriptions WHERE space_id = CAST(?1 AS TEXT) GROUP BY space_id

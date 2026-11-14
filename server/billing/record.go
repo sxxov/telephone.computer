@@ -52,7 +52,7 @@ func record(ctx context.Context, tx *sql.Tx, f fact, now time.Time) (billingdb.S
 		return row, err == nil, err
 	}
 	if row.SpaceID.Valid {
-		if err := entitle(ctx, tx, row.SpaceID.String, now); err != nil {
+		if _, err := entitle(ctx, tx, row.SpaceID.String, now); err != nil {
 			return row, false, err
 		}
 	}
@@ -89,22 +89,48 @@ func link(ctx context.Context, tx *sql.Tx, row *billingdb.StoreSubscription, spa
 		return err
 	}
 	row.SpaceID = sql.NullString{String: space, Valid: true}
-	return entitle(ctx, tx, space, now)
+	_, err = entitle(ctx, tx, space, now)
+	return err
 }
 
 // entitle sets, in tx at now, how long space is paid for and its plan from the subscriptions that pay for it, and
-// moves its members' state versions when either changed. A grant with no end keeps paying for it.
-func entitle(ctx context.Context, tx *sql.Tx, space string, now time.Time) error {
+// moves its members' state versions when either changed, reporting whether it did. A grant with no end keeps paying
+// for it.
+func entitle(ctx context.Context, tx *sql.Tx, space string, now time.Time) (bool, error) {
 	q := billingdb.New(tx)
 	until, err := q.EntitleSpace(ctx, space)
 	if err != nil {
-		return err
+		return false, err
 	}
 	planned, err := q.PlanSpace(ctx, space)
 	if err != nil || until+planned == 0 {
-		return err
+		return false, err
 	}
-	return authz.BumpMembers(ctx, tx, space, now)
+	return true, authz.BumpMembers(ctx, tx, space, now)
+}
+
+// EndGrants ends every grant with no end, which only the payment bypass gives, for a server whose bypass is off: each
+// Space a grant paid for is paid for until now, then as its subscriptions say, and its members' state versions move.
+// It returns how many it ended.
+func (s *Service) EndGrants(ctx context.Context) (int, error) {
+	var ended []string
+	err := s.control.Write(ctx, func(tx *sql.Tx) (err error) {
+		now := time.Now()
+		if ended, err = billingdb.New(tx).EndGrants(ctx, now.UnixMilli()); err != nil {
+			return err
+		}
+		for _, space := range ended {
+			moved, err := entitle(ctx, tx, space, now)
+			if err == nil && !moved {
+				err = authz.BumpMembers(ctx, tx, space, now)
+			}
+			if err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	return len(ended), err
 }
 
 // Recheck asks the store about the subscription key names, once its paid period has ended, and records the answer: a

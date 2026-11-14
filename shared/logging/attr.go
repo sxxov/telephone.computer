@@ -133,6 +133,9 @@ func (Attrs) Erased(n int) slog.Attr { return attr("erased", slog.IntValue(n), u
 // Applied is a count of migrations applied.
 func (Attrs) Applied(n int) slog.Attr { return attr("applied", slog.IntValue(n), unreported) }
 
+// Ended is a count of grants with no end that were ended.
+func (Attrs) Ended(n int) slog.Attr { return attr("ended", slog.IntValue(n), unreported) }
+
 // Kind is a deferred row's kind.
 func (Attrs) Kind(kind Name) slog.Attr { return attr("kind", slog.StringValue(string(kind)), asTag) }
 
