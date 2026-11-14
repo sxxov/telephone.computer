@@ -53,6 +53,13 @@ const (
 
 var googleKey = mustKey(rsa.GenerateKey(rand.Reader, 2048))
 
+// Each type go-jose's json encodes when the tests and the stores' clients sign, a JWS header with an x5c chain and JWT
+// claims of strings, numbers and booleans, is encoded once at init, outside every synctest bubble. Its encoder cache
+// builds an entry behind a sync.WaitGroup, as encoding/json did before Go moved it to sync.OnceValue: a first build
+// inside a bubble ties that WaitGroup to the bubble, and a parallel test that meets the half-built entry from outside
+// it, or from another bubble, crashes the test binary.
+var _ = signed(map[string]any{}) + pushToken(time.Unix(0, 0), pushAudience)
+
 // stores turns both stores on, with the tests' keys, selling Team and Company on the App Store and Personal and Team
 // on Play.
 var stores = config.Billing{
