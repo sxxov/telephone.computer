@@ -59,9 +59,9 @@ func Of(root, work string) ([]string, error) {
 	}
 	modules := make([]string, 0, len(parsed.Use))
 	for _, use := range parsed.Use {
-		dir := path.Join(path.Dir(work), filepath.ToSlash(use.Path))
-		if path.IsAbs(filepath.ToSlash(use.Path)) || scope.Within(dir, "..") {
-			return nil, fmt.Errorf("%s: %s is outside the repository", file, use.Path)
+		dir, err := Folder(work, use.Path)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", file, err)
 		}
 		modules = append(modules, dir)
 	}
@@ -69,6 +69,18 @@ func Of(root, work string) ([]string, error) {
 		return nil, fmt.Errorf("%s uses no module", file)
 	}
 	return modules, nil
+}
+
+// Folder returns the folder that rel names in the go.mod or go.work file at file (slash-separated, relative to the
+// root), relative to the root as Modules returns them: rel joined to file's folder. It refuses an absolute rel, and one
+// outside the root, which a copy of the repository would find beside itself.
+func Folder(file, rel string) (string, error) {
+	slashed := filepath.ToSlash(rel)
+	dir := path.Join(path.Dir(file), slashed)
+	if path.IsAbs(slashed) || scope.Within(dir, "..") {
+		return "", fmt.Errorf("%s is outside the repository", rel)
+	}
+	return dir, nil
 }
 
 // Patterns returns one package pattern per module, such as ./core/..., for go list, go vet and golangci-lint. The

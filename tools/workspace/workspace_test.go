@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"golang.org/x/mod/modfile"
@@ -52,6 +53,35 @@ func TestOf(t *testing.T) {
 	got, err := workspace.Of(root, "packages/go.work")
 	if want := []string{"packages/client/runtime/go"}; err != nil || !slices.Equal(got, want) {
 		t.Fatalf("Of = %v, %v; want %v", got, err, want)
+	}
+}
+
+// Folder joins a folder a go.mod or go.work names to the file's own, and refuses one outside the repository.
+func TestFolder(t *testing.T) {
+	cases := []struct {
+		file, rel, want string
+		fails           bool
+	}{
+		{"go.work", "./core", "core", false},
+		{"packages/go.work", "./client/runtime/go", "packages/client/runtime/go", false},
+		{"core/go.mod", "../shared", "shared", false},
+		{"go.work", "./..x", "..x", false},
+		{"go.work", "..", "", true},
+		{"go.work", "../elsewhere", "", true},
+		{"core/go.mod", "../../elsewhere", "", true},
+		{"go.work", "/abs/olute", "", true},
+	}
+	for _, tc := range cases {
+		got, err := workspace.Folder(tc.file, tc.rel)
+		if tc.fails {
+			if err == nil || !strings.Contains(err.Error(), "outside the repository") {
+				t.Errorf("Folder(%q, %q) = %q, %v; want an error outside the repository", tc.file, tc.rel, got, err)
+			}
+			continue
+		}
+		if err != nil || got != tc.want {
+			t.Errorf("Folder(%q, %q) = %q, %v; want %q", tc.file, tc.rel, got, err, tc.want)
+		}
 	}
 }
 
