@@ -1,0 +1,475 @@
+package chats_test
+
+import (
+	"bytes"
+	"context"
+	"database/sql"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"os"
+	"path/filepath"
+	"sync"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"connectrpc.com/connect"
+
+	"telephone.computer/server/api/apitest"
+	"telephone.computer/server/api/gen/api/v1/apiv1server"
+	"telephone.computer/server/chats"
+	"telephone.computer/server/config"
+	"telephone.computer/server/llm"
+	"telephone.computer/server/replica"
+	"telephone.computer/server/spaces"
+	"telephone.computer/server/store"
+	controldb "telephone.computer/server/store/control/gen"
+	"telephone.computer/server/store/storetest"
+	tenantdb "telephone.computer/server/store/tenant/gen"
+	"telephone.computer/shared/chatkey"
+	apiv1 "telephone.computer/shared/gen/api/v1"
+	"telephone.computer/shared/gen/api/v1/apiv1connect"
+	"telephone.computer/shared/httpstub"
+	"telephone.computer/shared/killtest"
+	"telephone.computer/shared/logging"
+	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/sensitive"
+	"telephone.computer/shared/sqltx"
+	"telephone.computer/shared/window"
+)
+
+const (
+	luna       = "gpt-6-luna"
+	embedModel = "text-embedding-3-small"
+	user       = "00000000-0000-4000-8000-000000000001"
+	space      = "00000000-0000-4000-8000-00000000000a"
+	aisha, me  = "aisha@s.whatsapp.net", "me@s.whatsapp.net"
+)
+
+var chat = chatkey.Of("testnet", "login", "a")
+
+// The model's answers to the test window: one memory of its one message, which needs a reply.
+const (
+	memory = `{"memories":[{"content":"Aisha asked Daniel to dinner at Rasa.","sourceRefIds":["s1"],` +
+		`"speakerRef":"p1","subjectRef":null,"supersedesIds":[],"calendar":[]}]}`
+	replyable = `{"targets":[{"id":"s1","replyable":true}]}`
+)
+
+// made is what the model is asked, once, for the test window: the query's embedding, the extraction, the memory's
+// embedding and the replyability. The two Responses calls are told apart by extraction's output schema.
+func made(t testing.TB) []httpstub.Exchange {
+	extracts := func(want bool) func(http.Header, []byte) error {
+		return func(_ http.Header, body []byte) error {
+			if bytes.Contains(body, []byte("sourceRefIds")) != want {
+				return errors.New("another task's request")
+			}
+			return nil
+		}
+	}
+	vector := httpstub.Embeddings(t, embedModel, 1, llm.EmbeddingDims)
+	return []httpstub.Exchange{
+		httpstub.Checked(http.MethodPost, httpstub.EmbeddingsURL, extracts(false), vector),
+		httpstub.Checked(http.MethodPost, httpstub.ResponsesURL, extracts(true), httpstub.Answer(t, luna, memory)),
+		httpstub.Checked(http.MethodPost, httpstub.EmbeddingsURL, extracts(false), vector),
+		httpstub.Checked(http.MethodPost, httpstub.ResponsesURL, extracts(false), httpstub.Answer(t, luna, replyable)),
+	}
+}
+
+// upload is the test window of text from Aisha to the owner, as the device keys it, waiting wait.
+func upload(text string, wait time.Duration, ids ...string) apiv1server.UploadWindowRequest {
+	if len(ids) == 0 {
+		ids = []string{"m1"}
+	}
+	req := apiv1server.UploadWindowRequest{ChatKey: chat, Kind: apiv1.WindowKind_WINDOW_KIND_LIVE,
+		Participants: []apiv1server.Participant{
+			{Id: aisha, Name: sensitive.NewText("Aisha")}, {Id: me, Name: sensitive.NewText("Daniel")},
+		},
+		Self: []string{me}, WaitMs: uint32(wait / time.Millisecond)}
+	for i, id := range ids {
+		req.Messages = append(req.Messages, apiv1server.WindowMessage{Id: id, Sender: aisha,
+			SentAt: time.Date(2026, 10, 3, 9, 30+i, 0, 0, time.UTC),
+			Parts:  []apiv1server.WindowPart{{Text: sensitive.NewText(text)}}})
+	}
+	req.WindowKey = chats.Key(req)
+	return req
+}
+
+// host is the server's data directory as a test boots it, and its replica in the directory bucket.
+type host struct {
+	dir     string
+	control *sqltx.File
+	tenants *store.Tenants
+	copies  *replica.Replica
+	booted  time.Time
+}
+
+// boot opens the data directory dir as the server does (store.Open), with its replica in bucket, closing control.db
+// when t ends.
+func boot(t testing.TB, dir, bucket string) *host {
+	booted := time.Now()
+	data, err := store.Open(context.Background(), dir, booted, func(context.Context, string) error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := data.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	copies := replica.New(config.Replica{Dir: bucket}, dir, logging.New(io.Discard))
+	return &host{dir: dir, control: data.Control, tenants: store.NewTenants(dir), copies: copies, booted: booted}
+}
+
+// land runs a pass of each set, so the bucket holds every change made so far.
+func (h *host) land(t testing.TB) {
+	if err := h.copies.Sync(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// serve is ChatService over h, booted when h was, asking the model through client and logging to log.
+func (h *host) serve(client *http.Client, log *logtest.Writer) *chats.Service {
+	models := llm.New(client, sensitive.NewSecret("key"), func(context.Context, llm.Usage) {})
+	return chats.New(h.control, h.tenants, h.booted, models, h.copies, logging.New(log))
+}
+
+// signedIn signs the test user in on a new device, with chat assigned to a paid Personal Space of theirs, and returns
+// the context an upload of theirs runs in once the gate admits it.
+func (h *host) signedIn(t testing.TB) context.Context {
+	ctx := context.Background()
+	token, _, err := storetest.SignedIn(ctx, h.control, user, apiv1.Provider_PROVIDER_DEV)
+	if err != nil {
+		t.Fatal(err)
+	}
+	admitted, err := apitest.Admitted(ctx, h.control, apiv1connect.SpaceServiceCreateProcedure, token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := spaces.New(h.control, func(context.Context) error { return nil }, true).Create(admitted,
+		apiv1server.SpaceServiceCreateRequest{SpaceId: space, Name: "Family", Plan: apiv1.Plan_PLAN_PERSONAL,
+			Chats: apiv1server.Chats{Keys: []string{chat}}}); err != nil {
+		t.Fatal(err)
+	}
+	admitted, err = apitest.Admitted(ctx, h.control, apiv1connect.ChatServiceUploadWindowProcedure, token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return admitted
+}
+
+// used counts messages the test Space funded this period, as windows before did.
+func (h *host) used(t testing.TB, messages int64) {
+	ctx := context.Background()
+	if err := h.control.Write(ctx, func(tx *sql.Tx) error {
+		return controldb.New(tx).CountSpaceUsage(ctx, controldb.CountSpaceUsageParams{SpaceID: space,
+			Period: thisPeriod(), Messages: messages})
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// thisPeriod is when the usage period now holds in began, in Unix milliseconds.
+func thisPeriod() int64 {
+	start, _ := chats.Period(time.Now())
+	return start.UnixMilli()
+}
+
+// usage is the messages the test Space funded this period.
+func (h *host) usage(t testing.TB) int64 {
+	var used int64
+	if err := h.control.Read(context.Background(), func(tx *sql.Tx) (err error) {
+		used, err = controldb.New(tx).SpaceUsage(context.Background(), controldb.SpaceUsageParams{SpaceID: space,
+			Period: thisPeriod()})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return used
+}
+
+// committed says whether control.db holds the test window's effects as applied.
+func (h *host) committed(t testing.TB) bool {
+	var at int64
+	if err := h.control.Read(context.Background(), func(tx *sql.Tx) (err error) {
+		at, err = controldb.New(tx).WindowCommitted(context.Background(), controldb.WindowCommittedParams{
+			UserID: user, WindowKey: chats.Key(upload("", 0))})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return at > 0
+}
+
+// summarised fails t unless res is the test window's: one memory, its message replyable, with the receipt or not.
+func summarised(t testing.TB, res *apiv1.UploadWindowResponse, err error, receipt bool) {
+	if err != nil || res.GetSummary().GetMemories() != 1 || len(res.GetSummary().GetReplyable()) != 1 ||
+		res.GetSummary().GetReplyable()[0] != "m1" || (res.GetReceipt() != nil) != receipt ||
+		(!receipt && res.GetPending().GetRetryAfterMs() < 1000) {
+		t.Errorf("UploadWindow = %v, %v; want one memory, m1 replyable, and the receipt %v (else a retry of 1s or more)",
+			res, err, receipt)
+	}
+}
+
+// Uploads of one window, racing from two devices or after its receipt, ask the model once and count its message once,
+// and racers reserve it once, so the Space's last message admits both; the receipt is given only once the bucket holds
+// the window, and until then the summary comes with a retry. The model answers once every upload is waiting, so racers
+// overlap.
+func TestUploadsOfOneWindowMakeItOnce(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		racing int
+		used   int64
+	}{
+		"one upload, then another":                        {racing: 1},
+		"two devices racing, then another":                {racing: 2},
+		"two devices racing for the Space's last message": {racing: 2, used: 49_999},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				log := logtest.New(t)
+				h := boot(t, t.TempDir(), t.TempDir())
+				ctx := h.signedIn(t)
+				h.used(t, tc.used)
+				open := make(chan struct{})
+				s := h.serve(&http.Client{Transport: late{httpstub.New(t, made(t)...).Transport, open}}, log)
+				var uploads sync.WaitGroup
+				for range tc.racing {
+					uploads.Go(func() {
+						res, err := s.UploadWindow(ctx, upload("Dinner at Rasa at 7?", window.WaitMax))
+						summarised(t, res, err, false)
+					})
+				}
+				synctest.Wait() // every upload is admitted or joined, and waits
+				close(open)
+				uploads.Wait()
+				h.land(t)
+				res, err := s.UploadWindow(ctx, upload("Dinner at Rasa at 7?", 0))
+				summarised(t, res, err, true)
+				if used := h.usage(t); used != tc.used+1 {
+					t.Errorf("the Space funded %d messages, want the window's one more than %d", used, tc.used)
+				}
+			})
+		})
+	}
+}
+
+// late is a network that holds each request until open is closed.
+type late struct {
+	next http.RoundTripper
+	open <-chan struct{}
+}
+
+func (l late) RoundTrip(req *http.Request) (*http.Response, error) {
+	<-l.open
+	return l.next.RoundTrip(req)
+}
+
+// An upload that waits for nothing is answered pending at once, never under a second, and its run goes on without it.
+func TestAnUploadThatDoesNotWaitIsPending(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		log := logtest.New(t)
+		h := boot(t, t.TempDir(), t.TempDir())
+		ctx := h.signedIn(t)
+		s := h.serve(httpstub.New(t, made(t)...), log)
+		res, err := s.UploadWindow(ctx, upload("Dinner at Rasa at 7?", 0))
+		if err != nil || res.GetPending().GetRetryAfterMs() < 1000 || res.GetSummary() != nil {
+			t.Errorf("UploadWindow = %v, %v; want pending, a retry of 1s or more, and no summary yet", res, err)
+		}
+		synctest.Wait()
+		h.land(t)
+		res, err = s.UploadWindow(ctx, upload("Dinner at Rasa at 7?", 0))
+		summarised(t, res, err, true)
+	})
+}
+
+// A window past what its funding Space has left this period is refused before any model call, with a Retry-After of
+// when the period resets; and one past the bytes the server holds in memory at once, with a short one.
+func TestAdmissionRefusesWithWhenToRetry(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		used   int64
+		change func(*apiv1server.UploadWindowRequest)
+		code   connect.Code
+		why    error
+		after  string
+	}{
+		// the bubble's clock is at 2000-01-01, so the period resets 31 days on
+		"past the quota": {used: 49_999, code: connect.CodeResourceExhausted, why: chats.ErrQuota, after: "2678400"},
+		"past the byte budget": {change: func(req *apiv1server.UploadWindowRequest) {
+			req.Messages[1].Parts[0].Media = apiv1server.WindowMedia{Type: "image/png",
+				Data: sensitive.NewMedia(make([]byte, 3*window.MediaBytesMax+1))}
+		}, code: connect.CodeResourceExhausted, why: chats.ErrBusy, after: "5"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				log := logtest.New(t)
+				h := boot(t, t.TempDir(), t.TempDir())
+				ctx := h.signedIn(t)
+				h.used(t, tc.used)
+				s := h.serve(httpstub.New(t), log)
+				req := upload("Dinner at Rasa at 7?", window.WaitMax, "m1", "m2")
+				if tc.change != nil {
+					tc.change(&req)
+				}
+				_, err := s.UploadWindow(ctx, req)
+				var refused *connect.Error
+				if !errors.As(err, &refused) || refused.Code() != tc.code || !errors.Is(err, tc.why) ||
+					refused.Meta().Get("Retry-After") != tc.after {
+					t.Errorf("UploadWindow = %v; want %v, %v, Retry-After %q", err, tc.code, tc.why, tc.after)
+				}
+			})
+		})
+	}
+}
+
+// A window the model's spend limit stops is kept on the device, with C143's retry, and neither the answer nor the log
+// holds its text, which the provider's error echoes.
+func TestASpendLimitKeepsTheWindow(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		log := logtest.New(t)
+		h := boot(t, t.TempDir(), t.TempDir())
+		ctx := h.signedIn(t)
+		s := h.serve(httpstub.New(t, httpstub.Checked(http.MethodPost, httpstub.EmbeddingsURL,
+			func(http.Header, []byte) error { return nil },
+			httpstub.JSON(t, http.StatusTooManyRequests, map[string]any{"error": map[string]any{
+				"code": "insufficient_quota", "message": logtest.Sentinel}}))), log)
+		res, err := s.UploadWindow(ctx, upload(logtest.Sentinel, window.WaitMax))
+		if form, holds := logtest.Holds(res.String()); err != nil || holds ||
+			res.GetPending().GetRetryAfterMs() != 30_000 || res.GetSummary() != nil {
+			t.Errorf("UploadWindow = %v, %v, holding the content %s; want pending for 30s, without it", res, err, form)
+		}
+		if used := h.usage(t); used != 0 {
+			t.Errorf("the Space funded %d messages, want none", used)
+		}
+		logtest.Clean(t, log, logtest.Line(slog.LevelWarn, chats.WaitsForSpend)+`,"err"`)
+	})
+}
+
+// A restart between the tenant and the control transactions loses nothing and counts nothing twice: the next upload
+// applies the window's effects from its receipt, without asking the model. The child dies while control.db's write
+// lock is held elsewhere, once the control transaction has given up on it after the tenant one committed. A later
+// restart gives the receipt once each file has had a pass since its boot.
+func TestARestartBetweenTheTwoTransactionsAppliesTheReceipt(t *testing.T) {
+	t.Parallel()
+	dir, bucket := t.TempDir(), t.TempDir()
+	killtest.Killed(t, dir, func(t testing.TB, dir string) {
+		h := boot(t, dir, t.TempDir())
+		ctx := h.signedIn(t)
+		locked, err := sql.Open("sqlite", filepath.Join(dir, store.ControlName))
+		if err != nil {
+			t.Fatal(err)
+		}
+		lock, err := locked.Conn(ctx)
+		if err == nil {
+			_, err = lock.ExecContext(ctx, "BEGIN IMMEDIATE")
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		log := logtest.New(t)
+		s := h.serve(httpstub.New(t, made(t)...), log)
+		if _, err := s.UploadWindow(ctx, upload("Dinner at Rasa at 7?", 0)); err != nil {
+			t.Fatal(err)
+		}
+		<-log.Seen(logtest.Line(slog.LevelError, chats.NotProcessed) + `,"err_class"`)
+	})
+	h := boot(t, dir, bucket)
+	ctx := h.signedIn(t)
+	if !h.hasReceipt(t) || h.committed(t) {
+		t.Fatal("the child did not die between the tenant transaction and the control one")
+	}
+	s := h.serve(httpstub.New(t), logtest.New(t))
+	res, err := s.UploadWindow(ctx, upload("Dinner at Rasa at 7?", window.WaitMax))
+	summarised(t, res, err, false)
+	h.land(t)
+	res, err = s.UploadWindow(ctx, upload("Dinner at Rasa at 7?", 0))
+	summarised(t, res, err, true)
+	if used := h.usage(t); used != 1 {
+		t.Errorf("the Space funded %d messages, want the window's one", used)
+	}
+
+	h.booted = time.Now().Add(time.Millisecond) // the next boot, after every commit
+	h.copies = replica.New(config.Replica{Dir: bucket}, dir, logging.New(io.Discard))
+	again := h.serve(httpstub.New(t), logtest.New(t))
+	res, err = again.UploadWindow(ctx, upload("Dinner at Rasa at 7?", window.WaitMax))
+	summarised(t, res, err, false)
+	h.land(t)
+	res, err = again.UploadWindow(ctx, upload("Dinner at Rasa at 7?", 0))
+	summarised(t, res, err, true)
+}
+
+// hasReceipt says whether the test user's tenant file holds the test window's receipt.
+func (h *host) hasReceipt(t testing.TB) bool {
+	ctx := context.Background()
+	f, release, err := h.tenants.Open(ctx, user)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := release(); err != nil {
+			t.Error(err)
+		}
+	}()
+	err = f.Read(ctx, func(tx *sql.Tx) error {
+		_, err := tenantdb.New(tx).Receipt(ctx, chats.Key(upload("", 0)))
+		return err
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return false
+	} else if err != nil {
+		t.Fatal(err)
+	}
+	return true
+}
+
+// A restore whose tenant copy is older than control.db's makes the window again, from the model, and counts it once:
+// control.db's committed_windows remembers it was counted.
+func TestARestoreOfAnOlderTenantFileMakesTheWindowAgain(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		log := logtest.New(t)
+		bucket := t.TempDir()
+		h := boot(t, t.TempDir(), bucket)
+		ctx := h.signedIn(t)
+		h.hasReceipt(t) // the tenant file, made before any window
+		h.land(t)
+		copied := filepath.Join(bucket, filepath.FromSlash(replica.TenantKey(user)))
+		older, err := os.ReadFile(copied)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := h.serve(httpstub.New(t, made(t)...), log)
+		res, err := s.UploadWindow(ctx, upload("Dinner at Rasa at 7?", window.WaitMax))
+		summarised(t, res, err, false)
+		h.land(t)
+
+		// the host is lost, and the bucket's tenant copy is one from before the window, beside control.db's after it
+		if err := os.WriteFile(copied, older, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		restored := t.TempDir()
+		if _, err := replica.New(config.Replica{Dir: bucket}, restored, logging.New(io.Discard)).Restore(ctx); err != nil {
+			t.Fatal(err)
+		}
+		h = boot(t, restored, bucket)
+		ctx = h.signedIn(t)
+		if !h.committed(t) || h.hasReceipt(t) {
+			t.Fatal("the restore did not bring back control.db with the window and the tenant file without it")
+		}
+		s = h.serve(httpstub.New(t, made(t)...), log)
+		res, err = s.UploadWindow(ctx, upload("Dinner at Rasa at 7?", window.WaitMax))
+		summarised(t, res, err, false)
+		h.land(t)
+		res, err = s.UploadWindow(ctx, upload("Dinner at Rasa at 7?", 0))
+		summarised(t, res, err, true)
+		if used := h.usage(t); used != 1 {
+			t.Errorf("the Space funded %d messages, want the window's one, counted once", used)
+		}
+	})
+}
