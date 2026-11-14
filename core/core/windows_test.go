@@ -60,7 +60,7 @@ func states(n int, failLast bool, sentAt time.Time, answers []*apiv1.UploadWindo
 		Parts: []*apiv1.WindowPart{{Text: "hi"}}}}
 	history := apiv1.WindowKind_WINDOW_KIND_HISTORY
 	req := &apiv1.UploadWindowRequest{ChatKey: windowtest.ChatKey, Kind: history, Messages: messages,
-		WindowKey: window.Key(windowtest.ChatKey, history, window.Sources(messages))}
+		WindowKey: window.Key(windowtest.ChatKey, history, window.Sources(messages, window.Uploaded))}
 	for _, res := range answers {
 		e, err := windowtest.Refuse(req, connect.CodeUnavailable, nil)
 		if res != nil {

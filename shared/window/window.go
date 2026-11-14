@@ -21,17 +21,27 @@ type Source struct {
 }
 
 // Sources is what a window of messages carries, in window order: each part of each message, at the message's revision.
-// The device keys a window by the Sources of the messages it uploads, and the server by those of the messages it
-// receives, so both key it alike.
-func Sources(messages []*apiv1.WindowMessage) []Source {
+// carried reads what one message carries, however its side holds it: Uploaded for the apiv1.WindowMessage the device
+// sends, the server's handler type through its own. The device keys a window by the Sources of the messages it uploads,
+// and the server by those of the messages it receives, so both key it alike.
+func Sources[M any](messages []M, carried func(M) (id, revision string, parts []string)) []Source {
 	var sources []Source
 	for _, message := range messages {
-		for _, part := range message.GetParts() {
-			sources = append(sources, Source{MessageID: message.GetId(), PartID: part.GetId(),
-				Revision: message.GetRevision()})
+		id, revision, parts := carried(message)
+		for _, part := range parts {
+			sources = append(sources, Source{MessageID: id, PartID: part, Revision: revision})
 		}
 	}
 	return sources
+}
+
+// Uploaded is what a message the device uploads carries, for Sources: its id, its revision and its parts' ids, in
+// order.
+func Uploaded(message *apiv1.WindowMessage) (id, revision string, parts []string) {
+	for _, part := range message.GetParts() {
+		parts = append(parts, part.GetId())
+	}
+	return message.GetId(), message.GetRevision(), parts
 }
 
 // Key is the window_key: the digest of the chat key, the kind by its stored name (api.v1.WindowKind's, as Value

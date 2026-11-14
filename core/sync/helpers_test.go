@@ -103,7 +103,7 @@ func wires(lines ...line) []*apiv1.WindowMessage {
 // keyed is req as a window of windowtest.ChatKey's chat: keyed as shared/window keys the messages it carries.
 func keyed(req *apiv1.UploadWindowRequest) *apiv1.UploadWindowRequest {
 	req.ChatKey = windowtest.ChatKey
-	req.WindowKey = window.Key(windowtest.ChatKey, req.Kind, window.Sources(req.Messages))
+	req.WindowKey = window.Key(windowtest.ChatKey, req.Kind, window.Sources(req.Messages, window.Uploaded))
 	return req
 }
 

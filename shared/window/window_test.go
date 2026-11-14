@@ -75,7 +75,7 @@ func TestSourcesAreEachPartAtItsMessagesRevision(t *testing.T) {
 		{MessageID: "3EB0A1", PartID: "1", Revision: "2"}, {MessageID: "3EB0A1", PartID: "2", Revision: "2"},
 		{MessageID: "3EB0A2"},
 	}
-	if got := Sources(messages); !slices.Equal(got, want) {
+	if got := Sources(messages, Uploaded); !slices.Equal(got, want) {
 		t.Errorf("Sources = %+v, want %+v", got, want)
 	}
 }

@@ -121,7 +121,7 @@ func queue(ctx context.Context, q *coredb.Queries, chat coredb.PlannedChatsRow, 
 		return err
 	}
 	return q.InsertUpload(ctx, coredb.InsertUploadParams{
-		WindowKey: window.Key(chat.Key, w.kind, window.Sources(store.WindowMessages(w.rows))), ChatID: chat.ID,
+		WindowKey: window.Key(chat.Key, w.kind, window.Sources(store.WindowMessages(w.rows), window.Uploaded)), ChatID: chat.ID,
 		Kind: w.kind, Rowids: string(b), FirstTs: w.rows[0].SortTs, NextAt: now,
 	})
 }

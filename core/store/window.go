@@ -78,7 +78,7 @@ func (s *Store) Window(ctx context.Context, u coredb.DueUploadsRow) (*apiv1.Uplo
 		}
 		messages := WindowMessages(rows)
 		req = &apiv1.UploadWindowRequest{
-			WindowKey: window.Key(u.ChatKey, u.Kind, window.Sources(messages)), ChatKey: u.ChatKey, Kind: u.Kind,
+			WindowKey: window.Key(u.ChatKey, u.Kind, window.Sources(messages, window.Uploaded)), ChatKey: u.ChatKey, Kind: u.Kind,
 			Messages: messages, Context: WindowMessages(bundle), Participants: participants,
 		}
 		if u.SelfID != "" {
