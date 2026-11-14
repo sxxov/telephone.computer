@@ -17,6 +17,7 @@ import (
 	"strings"
 
 	"telephone.computer/tools/internal/git"
+	"telephone.computer/tools/internal/scope"
 )
 
 var (
@@ -32,8 +33,7 @@ func main() {
 	verbose := flag.Bool("verbose", false, "print every link checked")
 	flag.Bool("yes", false, "accepted for the tools' common contract; this command never prompts")
 	flag.Parse()
-	// Tracked files alone: a checkout may hold untracked, unignored folders of other tools' notes.
-	files, err := git.Tracked(".", "*.md")
+	files, err := markdown(".")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "links:", err)
 		os.Exit(2)
@@ -45,6 +45,13 @@ func main() {
 		return
 	}
 	os.Exit(run(".", files, *verbose, os.Stdout, os.Stderr))
+}
+
+// markdown lists the Markdown files the check reads in the repository at root: tracked ones alone, since a checkout may
+// hold untracked, unignored folders of other tools' notes, and none of a patched copy's (scope.Patched), whose links
+// upstream wrote.
+func markdown(root string) ([]string, error) {
+	return git.Tracked(root, "*.md", ":(exclude)"+scope.Patched)
 }
 
 func run(root string, files []string, verbose bool, stdout, stderr io.Writer) int {

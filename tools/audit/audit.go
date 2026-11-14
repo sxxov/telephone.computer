@@ -4,10 +4,6 @@
 package audit
 
 import (
-	"os"
-	"path/filepath"
-	"strings"
-
 	"golang.org/x/tools/go/analysis"
 
 	"telephone.computer/tools/audit/catchall"
@@ -28,25 +24,4 @@ var All = []*analysis.Analyzer{
 	reimpl.Analyzer,
 	sizes.Analyzer,
 	validation.Analyzer,
-}
-
-// Patches is the folder of carried upstream patches (third_party/LICENSING.md).
-const Patches = "third_party/patches"
-
-// CarriedPatches returns the patch files carried under root's Patches folder; a missing folder carries none.
-func CarriedPatches(root string) ([]string, error) {
-	entries, err := os.ReadDir(filepath.Join(root, Patches))
-	if os.IsNotExist(err) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	var patches []string
-	for _, entry := range entries {
-		if !entry.IsDir() && strings.HasSuffix(entry.Name(), ".patch") {
-			patches = append(patches, entry.Name())
-		}
-	}
-	return patches, nil
 }

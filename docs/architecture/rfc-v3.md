@@ -368,6 +368,7 @@ core/                         Go module telephone.computer/core
               the network taps plug into (recorder tag), and the scrubber
   cmd/devclient/  a Mac CLI over the same core: link by pairing code, record (recorder tag), receive, upload (G1, debugging)
 third_party/patches/          upstream patches we carry, each with its upstream PR link; the audit counts them
+third_party/gen/              each patched module: upstream plus its patches, generated (§5.3)
 shared/                       Go module used by core and server: generated server-API types, searchtext, chat key,
                               digests, `sensitive` types, limits
 ```
@@ -440,7 +441,11 @@ messages, edits, redactions, reactions, read receipts, typing and tags. bridgev2
   1. a replay case that reproduces it;
   2. the fix;
   3. an upstream pull request, which the owner authorizes because it is publication;
-  4. a carried patch in `third_party/patches/` until the pull request merges.
+  4. a carried patch, `third_party/patches/<module>/NNNN-<slug>.patch` (the pull request's text, then its diff), until
+     the bump to the first release that holds the merged pull request. `mise run gen` applies a module's patches to its
+     copy at `core/go.mod`'s version, committed in `third_party/gen/<module>/`, which `core/go.mod` replaces the
+     module with; `check:gen` holds the copy to upstream plus the patches, and no lint reads it. The copy and its
+     replace go with the module's last patch.
 
   The patch count is an audit metric that only shrinks.
 - **Every upstream bump** (whatsmeow, mautrix-go, any connector) re-runs the replays, and its changelog is read.
@@ -1711,6 +1716,7 @@ evals/                    Go module: datasets, graders and the runner (`mise run
 tools/                    Go analyzers, the SwiftLint rules' fixture test, baselines, audit, codegen plugin, gate lock,
                           quarantine.json (the recorder and scrubber live in core/replay)
 third_party/patches/      carried upstream patches, each with its upstream PR link
+third_party/gen/          each patched module: upstream plus its patches, generated (§5.3)
 docs/                     manifesto.md, team.md, product.md, architecture.md, decisions.md, plan.md, proposals/,
                           research/
 plan/tickets/             one file per ticket and owner step, open or closed; `mise run t` reads and writes them

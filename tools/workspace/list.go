@@ -85,8 +85,9 @@ type Unread struct {
 
 // Unanalysed returns the Go files of ours that the builds of configurations, over the root go.work's modules, leave
 // unread: the hand-written ones in folders that no build compiles, tests included, and any that a build or its tests
-// link from a package of ours no pattern matches, gen/ or not. Generated code in gen/ (scope.InGen), which check:gen
-// holds to its generators, is not hand-written; the go command builds nothing under testdata/ that no package links.
+// link from a package of ours no pattern matches, gen/ or not, but for the patched copies of upstream modules
+// (scope.Patched), which are upstream's code. Generated code in gen/ (scope.InGen), which check:gen holds to its
+// generators, is not hand-written; the go command builds nothing under testdata/ that no package links.
 func Unanalysed(ctx context.Context, root string, configurations []Configuration, folders ...string) ([]Unread, error) {
 	dir, gowork, err := Resolve(root, Default)
 	if err != nil {
@@ -119,7 +120,7 @@ func Unanalysed(ctx context.Context, root string, configurations []Configuration
 	var unread []Unread
 	for path := range linked {
 		rel, err := filepath.Rel(dir, path)
-		if file := filepath.ToSlash(rel); err == nil && !compiled[path] {
+		if file := filepath.ToSlash(rel); err == nil && !compiled[path] && !scope.Within(file, scope.Patched) {
 			unread = append(unread, Unread{File: file, Line: packageLine(path), Linked: true})
 		}
 	}
@@ -157,8 +158,8 @@ type listed struct {
 // repository's root: go.work's modules, testdata/, vendor/ and a folder a module is replaced with there all are, and
 // so is a symlink to a folder outside it, since go list names a package by the path it reached it through. Or it is in
 // a module replaced with a folder outside the root, which the repository builds as it would its own. The standard
-// library and the module cache are outside. A patched copy under third_party/ will be ours; the proposal that lands it
-// names it in scope.
+// library and the module cache are outside. A patched copy of an upstream module (scope.Patched) is in the root, but
+// the patches it carries are what is ours there, not upstream's code (proposal 0018); Unanalysed leaves it out.
 func (p listed) ours(root string) bool {
 	return scope.Within(filepath.ToSlash(p.Dir), filepath.ToSlash(root)) ||
 		p.Module != nil && p.Module.Replace != nil && p.Module.Replace.Version == ""

@@ -88,6 +88,40 @@ func TestUnanalysedReplacedOutsideTheRoot(t *testing.T) {
 	}
 }
 
+// A module a go.mod replaces with its patched copy in scope.Patched is upstream's code, which check:gen holds to
+// upstream and the patches we carry, so no check is to read it; the same module replaced from elsewhere in the root is
+// reported.
+func TestUnanalysedLeavesPatchedCopiesOut(t *testing.T) {
+	t.Parallel()
+	for name, test := range map[string]struct {
+		folder string
+		want   []workspace.Unread
+	}{
+		"a patched copy is not reported": {folder: "third_party/gen/upstream"},
+		"a copy outside it is":           {folder: "third_party/upstream", want: []workspace.Unread{{File: "third_party/upstream/upstream.go", Line: 2, Linked: true}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			root, err := filepath.EvalSymlinks(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			fixture.Write(t, root, map[string]string{
+				"go.work":                    "go 1.27.0\n\nuse ./core\n",
+				"core/go.mod":                "module telephone.computer/core\n\ngo 1.27.0\n\nrequire example.com/upstream v0.0.0\n\nreplace example.com/upstream => ../" + test.folder + "\n",
+				"core/core.go":               "package core\n\nimport _ \"example.com/upstream\"\n",
+				test.folder + "/go.mod":      "module example.com/upstream\n\ngo 1.27.0\n",
+				test.folder + "/upstream.go": "// Package upstream is upstream's.\npackage upstream\n",
+			})
+			fixture.RepoIn(t, root).Git("add", "--all")
+			unread, err := workspace.Unanalysed(t.Context(), root, nil, "core")
+			if err != nil || !slices.Equal(unread, test.want) {
+				t.Fatalf("Unanalysed = %v, %v; want %v", unread, err, test.want)
+			}
+		})
+	}
+}
+
 // A file only the recorder build compiles, such as a network's tap, is read by the checks' builds
 // (workspace.Configurations), and by no other: the host's build alone leaves it unbuilt.
 func TestTheRecorderBuildReadsWhatOnlyItCompiles(t *testing.T) {

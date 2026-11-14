@@ -177,11 +177,11 @@ description = "Rehearse losing staging-v3's host on machines, volumes and a buck
 run = "go run ./tools/drill"
 
 [tasks.gen]
-description = "Generate every gen/ directory from schema/ (buf), the SQL (sqlc) and the design tokens (tools/codegen/tokens); --check writes nothing, fails on drift"
+description = "Generate every gen/ directory from schema/ (buf), the SQL (sqlc), the design tokens (tools/codegen/tokens) and the carried patches (third_party/patches, onto their modules); --check writes nothing, fails on drift"
 run = "go run ./tools/generate"
 
 [tasks."check:gen"]
-description = "Fail when any gen/ directory differs from what schema/, the SQL and the design tokens generate"
+description = "Fail when any gen/ directory differs from what schema/, the SQL, the design tokens and the carried patches generate"
 run = "go run ./tools/generate --check"
 
 # The stream both apps' timeline spikes play (RFC 13, track U), where their test targets read it.

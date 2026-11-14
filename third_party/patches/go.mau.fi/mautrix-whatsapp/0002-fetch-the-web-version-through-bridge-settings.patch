@@ -1,0 +1,46 @@
+Subject: [PATCH] connector: fetch the web version number through the bridge's HTTP client settings
+
+Upstream: not sent. The pull request below is the owner's to send (O-2). It applies unchanged to main at bd0a26cedb64.
+
+The first connect fetches web.whatsapp.com's version number over an `http.Client` of its own, with a plain
+`net.Dialer`, so it skips the bridge's HTTP client settings that #1016 gave whatsmeow's clients. Where the bridge's
+dialer is the only way out (a device whose resolver answers NXDOMAIN, as in #1016), the fetch fails and the bridge
+logs in with its hardcoded version. A bridge whose settings point at a test server still reaches the real
+web.whatsapp.com.
+
+This builds the fetch's client from `GetHTTPClientSettings()`, keeping its 5 s TLS and response header timeouts and its
+10 s overall timeout. The settings' dialer replaces the fixed 5 s dial timeout; the overall timeout still bounds it.
+Like before, the fetch uses no proxy unless the settings name one.
+---
+--- a/pkg/connector/connector.go
++++ b/pkg/connector/connector.go
+@@ -20,8 +20,6 @@
+ 	"context"
+ 	"encoding/hex"
+ 	"fmt"
+-	"net"
+-	"net/http"
+ 	"strings"
+ 	"sync"
+ 	"sync/atomic"
+@@ -204,15 +202,11 @@
+ func (wa *WhatsAppConnector) onFirstClientConnect() {
+ 	wa.Bridge.Log.Debug().Msg("Fetching latest WhatsApp web version number")
+ 	ctx := wa.Bridge.BackgroundCtx
+-	ver, err := whatsmeow.GetLatestVersion(ctx, &http.Client{
+-		Transport: &http.Transport{
+-			DialContext:           (&net.Dialer{Timeout: 5 * time.Second}).DialContext,
+-			TLSHandshakeTimeout:   5 * time.Second,
+-			ResponseHeaderTimeout: 5 * time.Second,
+-			ForceAttemptHTTP2:     true,
+-		},
+-		Timeout: 10 * time.Second,
+-	})
++	ver, err := whatsmeow.GetLatestVersion(ctx, wa.Bridge.GetHTTPClientSettings().
++		WithTLSHandshakeTimeout(5*time.Second).
++		WithResponseHeaderTimeout(5*time.Second).
++		WithGlobalTimeout(10*time.Second).
++		Compile())
+ 	if err != nil {
+ 		wa.Bridge.Log.Err(err).Msg("Failed to get latest WhatsApp web version number")
+ 	} else {

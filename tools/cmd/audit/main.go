@@ -17,6 +17,7 @@ import (
 	"telephone.computer/tools/audit"
 	"telephone.computer/tools/internal/findings"
 	"telephone.computer/tools/internal/git"
+	"telephone.computer/tools/internal/scope"
 	"telephone.computer/tools/workspace"
 )
 
@@ -48,11 +49,11 @@ func main() {
 		opts.Diff = mergeBase
 	}
 	code := check.Run(".", flag.Args(), opts, os.Stdout, os.Stderr)
-	if patches, err := audit.CarriedPatches("."); err != nil {
+	if patches, err := scope.CarriedPatches("."); err != nil {
 		fmt.Fprintln(os.Stderr, "audit:", err)
 		code = max(code, 2)
 	} else if !opts.DryRun {
-		fmt.Printf("audit: %d carried patches in %s\n", len(patches), audit.Patches)
+		fmt.Printf("audit: %d carried patches in %s\n", len(patches), scope.Patches)
 	}
 	os.Exit(code)
 }

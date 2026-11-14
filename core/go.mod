@@ -59,3 +59,5 @@ tool (
 )
 
 replace telephone.computer/shared => ../shared
+
+replace go.mau.fi/mautrix-whatsapp => ../third_party/gen/go.mau.fi/mautrix-whatsapp

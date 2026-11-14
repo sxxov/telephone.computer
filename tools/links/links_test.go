@@ -57,6 +57,21 @@ func TestRun(t *testing.T) {
 	}
 }
 
+// The check reads tracked Markdown, but none in a patched copy of an upstream module, whose links upstream wrote.
+func TestTheCheckReadsNoPatchedCopy(t *testing.T) {
+	t.Parallel()
+	repo := fixture.NewRepo(t)
+	repo.Commit("files", map[string]string{
+		"readme.md":    "ours\n",
+		"guide/one.md": "ours\n",
+		"third_party/gen/example.com/up/README.md": "[gone](gone.md)\n",
+	})
+	fixture.Write(t, repo.Dir, map[string]string{"untracked.md": "a note\n"})
+	if files, err := markdown(repo.Dir); err != nil || !slices.Equal(files, []string{"guide/one.md", "readme.md"}) {
+		t.Fatalf("markdown = %v, %v; want ours alone, tracked", files, err)
+	}
+}
+
 // A tracked symlink is not read: the file it reaches is checked where it is, and its links, read from the symlink's
 // folder, would name files that are not there.
 func TestRunReadsNoSymlink(t *testing.T) {
