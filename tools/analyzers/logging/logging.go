@@ -80,7 +80,9 @@ type checker struct {
 
 func run(pass *analysis.Pass) (any, error) {
 	if scope.Product(pass) {
-		checkZerolog(pass)
+		if err := checkZerolog(pass); err != nil {
+			return nil, err
+		}
 	}
 	if coreRuns(pass.Pkg.Path()) {
 		if err := checkErrText(pass); err != nil {

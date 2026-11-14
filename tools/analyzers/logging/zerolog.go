@@ -1,6 +1,7 @@
 package logging
 
 import (
+	"fmt"
 	"go/ast"
 	"go/types"
 	"path/filepath"
@@ -8,32 +9,32 @@ import (
 	"golang.org/x/tools/go/analysis"
 
 	"telephone.computer/tools/internal/names"
+	"telephone.computer/tools/internal/reach"
 	"telephone.computer/tools/internal/scope"
-	"telephone.computer/tools/internal/slots"
 )
 
 // bridgev2's logger is built in core/bridge/log.go alone (bridge.Zerolog), which logs each event's level through the
 // core's logger and drops its message and fields, where event ids and JIDs sit (C21). In product code, tests and
-// generated code aside, this rule refuses, by their objects however a package is named, what would build another or
-// hand an event's text on: zerolog.New and Logger.Output, which give a logger a writer, but Zerolog's own call of New;
-// Logger.Hook, which hands each hook every event's level and message text, whatever the writer; and anything of
-// zerolog/log, whose global logger writes to stderr, or of go.mau.fi/zeroconfig, which compiles a logger that writes
-// files and journald. As with Attrs.Err (core.go), a value whose methods include Output or Hook is converted to no
-// interface or type parameter, nor is it a type argument, through which code could call them by another name. A test
-// may build a logger, to capture what bridgev2 logs, and a tool, outside product code, is no part of the apps.
+// generated code aside, this rule refuses what would build another or hand an event's text on: zerolog.New and
+// Logger.Output, which give a logger a writer, but Zerolog's own call of New; Logger.Hook, which hands each hook every
+// event's level and message text, whatever the writer; and anything of zerolog/log, whose global logger writes to
+// stderr, or of go.mau.fi/zeroconfig, which compiles a logger that writes files and journald. It knows them by their
+// objects in the packages the code reaches, however a package is named, and fails when it reaches zerolog and finds
+// one of New, Output or Hook not there, which would leave it refusing nothing. As with Attrs.Err (core.go), each place
+// code can call Output or Hook counts (reach.Uses): a selection, a type argument whose methods include one, and such a
+// value converted to an interface or a type parameter, through which code could call it by another name. A test may
+// build a logger, to capture what bridgev2 logs, and a tool, outside product code, is no part of the apps.
 
 const zerologPath = "github.com/rs/zerolog"
 
-// zerologRefused are zerolog's functions and methods that open bridgev2's logger to an event's text, by their full
-// names (tools/internal/names), each with what it does.
-var zerologRefused = map[string]string{
-	zerologPath + ".New":                  "gives a logger a writer",
-	"(" + zerologPath + ".Logger).Output": "gives a logger a writer",
-	"(" + zerologPath + ".Logger).Hook":   "hands each hook every event's level and message text",
-}
+// zerologNew is what zerolog.New does, which only Zerolog may call.
+const zerologNew = "gives a logger a writer"
 
-// zerologMethods are the names of zerologRefused's methods, which a value's methods could include.
-var zerologMethods = []string{"Output", "Hook"}
+// zerologMethods are zerolog.Logger's methods that open bridgev2's logger to an event's text, each with what it does.
+var zerologMethods = []struct{ name, what string }{
+	{"Output", "gives a logger a writer"},
+	{"Hook", "hands each hook every event's level and message text"},
+}
 
 // zerologPackages are the packages no object of which product code uses, each with what it does.
 var zerologPackages = map[string]string{
@@ -41,67 +42,84 @@ var zerologPackages = map[string]string{
 	"go.mau.fi/zeroconfig": "compiles a logger that writes files and journald",
 }
 
-// zerologOwn is the one file that builds bridgev2's logger, and the one function it may call to.
-const zerologOwn, zerologOwnFile, zerologOwnCall = scope.Root + "/core/bridge", "log.go", zerologPath + ".New"
+// zerologOwn is the one file that builds bridgev2's logger, which may call New.
+const zerologOwn, zerologOwnFile = scope.Root + "/core/bridge", "log.go"
 
 const oneLogger = "bridgev2's logger is bridge.Zerolog's, which drops each event's text and fields; build no other"
 
-// checkZerolog reports, in pass's files but tests and generated ones, each use of what zerologRefused and
-// zerologPackages name, but Zerolog's call of New in its own file, and each conversion to an interface or a type
-// parameter, and each type argument, of a type whose methods include one of zerologRefused's.
-func checkZerolog(pass *analysis.Pass) {
+// checkZerolog reports, in pass's code files (scope.CodeFile), each use of zerolog.New but Zerolog's in its own file,
+// of an object of zerologPackages, and each place code can call one of zerologMethods (reach.Uses). It fails when the
+// package reaches zerolog but finds New or one of zerologMethods not there.
+func checkZerolog(pass *analysis.Pass) error {
+	var newFn *types.Func
+	var methods []*types.Func
+	what := map[*types.Func]string{}
+	if zerolog := reach.Imported(pass.Pkg, zerologPath); zerolog != nil {
+		var ok bool
+		if newFn, ok = zerolog.Scope().Lookup("New").(*types.Func); !ok {
+			return fmt.Errorf("%s declares no New: %w", zerologPath, reach.ErrNoMethod)
+		}
+		for _, m := range zerologMethods {
+			fn, err := reach.Method(pass.Pkg, zerologPath, "Logger", m.name)
+			if err != nil {
+				return err
+			}
+			methods = append(methods, fn)
+			what[fn] = m.what
+		}
+	}
+	packages := map[*types.Package]string{}
+	for path, does := range zerologPackages {
+		if pkg := reach.Imported(pass.Pkg, path); pkg != nil {
+			packages[pkg] = does
+		}
+	}
 	for _, file := range pass.Files {
-		if scope.TestFile(pass, file) || scope.GeneratedFile(pass, file) {
+		if !scope.CodeFile(pass, file) {
 			continue
 		}
 		own := pass.Pkg.Path() == zerologOwn && filepath.Base(pass.Fset.File(file.Pos()).Name()) == zerologOwnFile
-		ast.PreorderStack(file, nil, func(node ast.Node, stack []ast.Node) bool {
+		ast.Inspect(file, func(node ast.Node) bool {
 			if id, ok := node.(*ast.Ident); ok {
-				if what, name := refusedZerolog(pass.TypesInfo.Uses[id]); what != "" && (!own || name != zerologOwnCall) {
-					pass.Reportf(id.Pos(), "%s %s: %s", name, what, oneLogger)
-				}
-				for arg := range pass.TypesInfo.Instances[id].TypeArgs.Types() { // a type argument, which no value shows
-					if fn := zerologMethod(arg); fn != nil {
-						pass.Reportf(id.Pos(), "instantiates %s with %s, whose methods include %s, which its code could "+
-							"call: %s", id.Name, short(arg), fn.FullName(), oneLogger)
-					}
-				}
-			}
-			for _, place := range slots.Converted(pass.TypesInfo, node, stack) {
-				if fn := zerologMethod(place.From); fn != nil {
-					pass.Reportf(node.Pos(), "converts %s, whose methods include %s, to %s, through which code could "+
-						"call it by another name: %s", short(place.From), fn.FullName(), short(place.To), oneLogger)
-				}
+				checkZerologObject(pass, id, newFn, own, packages)
 			}
 			return true
 		})
-	}
-}
-
-// refusedZerolog is what obj does and its full name, when product code may not use it, or "".
-func refusedZerolog(obj types.Object) (what, name string) {
-	if obj == nil || obj.Pkg() == nil {
-		return "", ""
-	}
-	if fn, ok := obj.(*types.Func); ok {
-		obj = fn.Origin()
-	}
-	name = names.Full(obj)
-	if what, ok := zerologPackages[obj.Pkg().Path()]; ok {
-		if name == "" { // such as a field of a struct no type of the package's names
-			name = obj.Pkg().Path() + "." + obj.Name()
-		}
-		return what, name
-	}
-	return zerologRefused[name], name
-}
-
-// zerologMethod is the first of zerologRefused's methods in the method set of a value of type t, or nil.
-func zerologMethod(t types.Type) *types.Func {
-	for _, name := range zerologMethods {
-		if fn := method(t, name); fn != nil && zerologRefused[names.Full(fn.Origin())] != "" {
-			return fn
+		for use := range reach.Uses(pass.TypesInfo, file, methods...) {
+			switch use.Kind {
+			case reach.Selected:
+				pass.Reportf(use.At.Pos(), "%s %s: %s", use.Method.FullName(), what[use.Method], oneLogger)
+			case reach.Instantiated:
+				pass.Reportf(use.At.Pos(), "instantiates %s with %s, whose methods include %s, which its code could "+
+					"call: %s", use.At, short(use.Type), use.Method.FullName(), oneLogger)
+			case reach.Converted:
+				pass.Reportf(use.At.Pos(), "converts %s, whose methods include %s, to %s, through which code could "+
+					"call it by another name: %s", short(use.Type), use.Method.FullName(), short(use.To), oneLogger)
+			}
 		}
 	}
 	return nil
+}
+
+// checkZerologObject reports id when it uses newFn outside Zerolog's own file, or an object of one of packages.
+func checkZerologObject(
+	pass *analysis.Pass, id *ast.Ident, newFn *types.Func, own bool, packages map[*types.Package]string,
+) {
+	obj := pass.TypesInfo.Uses[id]
+	if obj == nil || obj.Pkg() == nil {
+		return
+	}
+	if obj == newFn && !own {
+		pass.Reportf(id.Pos(), "%s %s: %s", newFn.FullName(), zerologNew, oneLogger)
+	}
+	if does, ok := packages[obj.Pkg()]; ok {
+		if fn, ok := obj.(*types.Func); ok {
+			obj = fn.Origin()
+		}
+		name := names.Full(obj)
+		if name == "" { // such as a field of a struct no type of the package's names
+			name = obj.Pkg().Path() + "." + obj.Name()
+		}
+		pass.Reportf(id.Pos(), "%s %s: %s", name, does, oneLogger)
+	}
 }

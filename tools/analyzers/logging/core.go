@@ -1,8 +1,6 @@
 package logging
 
 import (
-	"go/types"
-
 	"golang.org/x/tools/go/analysis"
 
 	"telephone.computer/tools/internal/reach"
@@ -51,11 +49,4 @@ func checkErrText(pass *analysis.Pass) error {
 		}
 	}
 	return nil
-}
-
-// method is the method named name in the method set of a value of type t, promoted through embedded fields, or nil.
-func method(t types.Type, name string) *types.Func {
-	obj, _, _ := types.LookupFieldOrMethod(t, false, nil, name)
-	found, _ := obj.(*types.Func)
-	return found
 }

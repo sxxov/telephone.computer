@@ -17,8 +17,9 @@
 // reads a row's markup back for sqlc's code; anywhere else it makes markup Of never saw (checkMarkup). Outside
 // generated code, tests included, no code selects it, called or as a value; no value whose methods include it, a
 // *markup.HTML, goes to an interface or a type parameter, as row.Scan(&h) gives database/sql one that calls it as a
-// sql.Scanner; and no such type is a type argument. Reflection that reaches a struct's markup field and takes its
-// address is a matter for review.
+// sql.Scanner; and no such type is a type argument. It knows Scan by its object in the markup package the code
+// reaches, and fails when the code reaches markup and finds no HTML.Scan there, which would leave it refusing nothing.
+// Reflection that reaches a struct's markup field and takes its address is a matter for review.
 package validateonce
 
 import (
@@ -33,8 +34,8 @@ import (
 	"golang.org/x/tools/go/types/typeutil"
 
 	"telephone.computer/tools/internal/names"
+	"telephone.computer/tools/internal/reach"
 	"telephone.computer/tools/internal/scope"
-	"telephone.computer/tools/internal/slots"
 )
 
 // Analyzer reports, in product code, protovalidate outside the boundaries; JSON decoding into a type of ours outside
@@ -87,6 +88,10 @@ func run(pass *analysis.Pass) (any, error) {
 	main := strings.TrimSuffix(pass.Pkg.Name(), "_test") == "main"
 	readsEnvironment := scope.Under(pass.Pkg.Path(), scope.Config) || main
 	readsTemporary := readsEnvironment || scope.Under(pass.Pkg.Path(), scope.Harness...)
+	scan, err := reach.Method(pass.Pkg, markupPath, "HTML", "Scan")
+	if err != nil {
+		return nil, err
+	}
 	for _, file := range pass.Files {
 		given := map[*ast.Ident]bool{} // the temporary functions called with a folder
 		ast.Inspect(file, func(node ast.Node) bool {
@@ -116,53 +121,38 @@ func run(pass *analysis.Pass) (any, error) {
 			return true
 		})
 		checkProc(pass, file)
-		checkMarkup(pass, file)
+		if scan != nil {
+			checkMarkup(pass, file, scan)
+		}
 	}
 	return nil, nil
 }
 
-// markupScan is the full name (tools/internal/names) of core/bridge/markup's HTML.Scan, which database/sql calls to
-// read a row's markup back.
-const markupScan = "(*" + scope.Root + "/core/bridge/markup.HTML).Scan"
+// markupPath is core/bridge/markup, whose HTML.Scan database/sql calls to read a row's markup back.
+const markupPath = scope.Root + "/core/bridge/markup"
 
 const markupOf = "markup enters through markup.Of, the sanitizer, and only sqlc's code under gen/ reads a row's back"
 
-// checkMarkup reports, in file unless it is generated, each selection of HTML.Scan, called or as a value; each
-// conversion to an interface or a type parameter of a value whose methods include it (slots.Converted), such as &h
-// given to database/sql's Rows.Scan; and each type argument whose methods include it, which no value shows.
-func checkMarkup(pass *analysis.Pass, file *ast.File) {
+// checkMarkup reports, in file unless it is generated, each place code can call scan, HTML.Scan (reach.Uses): a
+// selection, called or as a value; a value whose methods include it converted to an interface or a type parameter,
+// such as &h given to database/sql's Rows.Scan; and a type argument whose methods include it, which no value shows.
+func checkMarkup(pass *analysis.Pass, file *ast.File, scan *types.Func) {
 	if scope.GeneratedFile(pass, file) {
 		return
 	}
-	ast.PreorderStack(file, nil, func(node ast.Node, stack []ast.Node) bool {
-		if id, ok := node.(*ast.Ident); ok {
-			if fn, ok := pass.TypesInfo.Uses[id].(*types.Func); ok && names.Full(fn.Origin()) == markupScan {
-				pass.Reportf(id.Pos(), "HTML.Scan makes markup that markup.Of never saw: %s", markupOf)
-			}
-			for arg := range pass.TypesInfo.Instances[id].TypeArgs.Types() {
-				if scans(arg) {
-					pass.Reportf(id.Pos(), "instantiates %s with %s, whose methods include HTML.Scan, which its code "+
-						"could call: %s", id.Name, types.TypeString(arg, types.RelativeTo(pass.Pkg)), markupOf)
-				}
-			}
+	name := func(t types.Type) string { return types.TypeString(t, types.RelativeTo(pass.Pkg)) }
+	for use := range reach.Uses(pass.TypesInfo, file, scan) {
+		switch use.Kind {
+		case reach.Selected:
+			pass.Reportf(use.At.Pos(), "HTML.Scan makes markup that markup.Of never saw: %s", markupOf)
+		case reach.Instantiated:
+			pass.Reportf(use.At.Pos(), "instantiates %s with %s, whose methods include HTML.Scan, which its code could "+
+				"call: %s", use.At, name(use.Type), markupOf)
+		case reach.Converted:
+			pass.Reportf(use.At.Pos(), "converts %s, whose methods include HTML.Scan, to %s, through which database/sql "+
+				"or a type assertion calls it: %s", name(use.Type), name(use.To), markupOf)
 		}
-		for _, place := range slots.Converted(pass.TypesInfo, node, stack) {
-			if scans(place.From) {
-				pass.Reportf(node.Pos(), "converts %s, whose methods include HTML.Scan, to %s, through which database/sql "+
-					"or a type assertion calls it: %s", types.TypeString(place.From, types.RelativeTo(pass.Pkg)),
-					types.TypeString(place.To, types.RelativeTo(pass.Pkg)), markupOf)
-			}
-		}
-		return true
-	})
-}
-
-// scans reports whether the methods of a value of type t include HTML.Scan: a *markup.HTML's do, a markup.HTML's,
-// which a copy cannot be scanned into, do not.
-func scans(t types.Type) bool {
-	obj, _, _ := types.LookupFieldOrMethod(t, false, nil, "Scan")
-	fn, ok := obj.(*types.Func)
-	return ok && names.Full(fn.Origin()) == markupScan
+	}
 }
 
 // client is net/http's client type, and transport the field it sends through.

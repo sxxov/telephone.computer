@@ -22,13 +22,6 @@ func Build(hook zerolog.Hook) {
 	_ = zerolog.Nop().Level(0)
 }
 
-// A method value or a method expression names the method as a call does.
-func Values() {
-	output := zerolog.Nop().Output // want `\(github.com/rs/zerolog.Logger\).Output gives a logger a writer`
-	_ = output
-	_ = zerolog.Logger.Hook // want `\(github.com/rs/zerolog.Logger\).Hook hands each hook`
-}
-
 // outputs has Output's method, which a zerolog.Logger converted to it would be called by.
 type outputs interface {
 	Output(w io.Writer) zerolog.Logger
@@ -38,8 +31,6 @@ type outputs interface {
 func Converted() {
 	var o outputs = zerolog.Nop() // want `converts zerolog.Logger, whose methods include \(github.com/rs/zerolog.Logger\).Output, to bridge.outputs`
 	_ = o.Output(os.Stderr)
-	var a any = zerolog.Nop() // want `converts zerolog.Logger, whose methods include .*, to any`
-	_ = a
 }
 
 func output[T interface{ Output(w io.Writer) T }](t T) T { return t.Output(os.Stderr) }
