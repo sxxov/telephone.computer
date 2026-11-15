@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -112,6 +113,70 @@ func assigned(ctx context.Context, tx *sql.Tx, space, owner, chat string, at int
 	return err
 }
 
+// checkCase is an action an actor asks for, and the Grant it is admitted with, or the code and reason it is refused.
+type checkCase struct {
+	actor  string
+	action authz.Action
+	r      authz.Resource
+	want   grant
+	code   connect.Code
+	why    error
+}
+
+// checkCases are each action admitted and refused, by its rule.
+var checkCases = map[string]checkCase{
+	"the owner reads her chat assigned one by one": {ana, authz.ReadMemories, authz.Resource{Space: family, Owner: ana, Chat: shared},
+		grant{Space: family, Role: apiv1.Role_ROLE_OWNER}, 0, nil},
+	"a member reads another's assigned chat": {ben, authz.ReadMemories, authz.Resource{Space: family, Owner: ana, Chat: shared},
+		grant{Space: family, Role: apiv1.Role_ROLE_MEMBER}, 0, nil},
+	"a member is refused another's unassigned chat": {ben, authz.ReadMemories, authz.Resource{Space: family, Owner: ana, Chat: kept},
+		grant{}, connect.CodePermissionDenied, authz.ErrNotShared},
+	"Select All shares every chat of its owner's": {ana, authz.ReadMemories, authz.Resource{Space: work, Owner: ana, Chat: kept},
+		grant{Space: work, Role: apiv1.Role_ROLE_OWNER, SelectAll: true}, 0, nil},
+	"one who is no member reads nothing": {eve, authz.ReadMemories, authz.Resource{Space: family, Owner: ana, Chat: shared},
+		grant{}, connect.CodePermissionDenied, authz.ErrNotShared},
+	"a chat is read through its owner's Space alone": {ben, authz.ReadMemories, authz.Resource{Space: family, Owner: ana, Chat: bens},
+		grant{}, connect.CodePermissionDenied, authz.ErrNotShared},
+	"an assignment shares a chat through its own Space alone": {ana, authz.ReadMemories, authz.Resource{Space: family, Owner: ben, Chat: bens},
+		grant{}, connect.CodePermissionDenied, authz.ErrNotShared},
+	"a Space not paid for shares nothing": {ben, authz.ReadMemories, authz.Resource{Space: unpaid, Owner: ben, Chat: bens},
+		grant{}, connect.CodePermissionDenied, authz.ErrNotShared},
+	"a lapsed Space shares nothing": {ben, authz.ReadMemories, authz.Resource{Space: lapsed, Owner: ben, Chat: bens},
+		grant{}, connect.CodePermissionDenied, authz.ErrNotShared},
+	"a chat is processed for the paid Space it was assigned to first": {ana, authz.Process, authz.Resource{Chat: shared},
+		grant{Space: work, Role: apiv1.Role_ROLE_OWNER, SelectAll: true}, 0, nil},
+	"Select All funds a chat assigned nowhere else": {ana, authz.Process, authz.Resource{Chat: kept},
+		grant{Space: work, Role: apiv1.Role_ROLE_OWNER, SelectAll: true}, 0, nil},
+	"a chat in no paid Space is not processed": {ben, authz.Process, authz.Resource{Chat: bens},
+		grant{}, connect.CodePermissionDenied, authz.ErrNotFunded},
+	"a chat assigned nowhere is not processed": {eve, authz.Process, authz.Resource{Chat: kept},
+		grant{}, connect.CodePermissionDenied, authz.ErrNotFunded},
+	"a new id may be created": {eve, authz.Create, authz.Resource{Space: "space-new"},
+		grant{Space: "space-new"}, 0, nil},
+	"its owner may create a Space again": {ana, authz.Create, authz.Resource{Space: family},
+		grant{Space: family, Role: apiv1.Role_ROLE_OWNER}, 0, nil},
+	"a member may not create its Space again": {ben, authz.Create, authz.Resource{Space: family},
+		grant{}, connect.CodeAlreadyExists, authz.ErrSpaceTaken},
+	"another's Space id is taken": {eve, authz.Create, authz.Resource{Space: family},
+		grant{}, connect.CodeAlreadyExists, authz.ErrSpaceTaken},
+	"a member assigns": {ben, authz.Assign, authz.Resource{Space: family},
+		grant{Space: family, Role: apiv1.Role_ROLE_MEMBER}, 0, nil},
+	"one who is no member does not assign": {eve, authz.Assign, authz.Resource{Space: family},
+		grant{}, connect.CodePermissionDenied, authz.ErrNotMember},
+	"a Space that does not exist is one the actor is no member of": {eve, authz.Assign, authz.Resource{Space: "space-none"},
+		grant{}, connect.CodePermissionDenied, authz.ErrNotMember},
+	"a member sets Select All, and sees it": {ana, authz.SetSelectAll, authz.Resource{Space: work},
+		grant{Space: work, Role: apiv1.Role_ROLE_OWNER, SelectAll: true}, 0, nil},
+	"one who is no member does not set Select All": {eve, authz.SetSelectAll, authz.Resource{Space: work},
+		grant{}, connect.CodePermissionDenied, authz.ErrNotMember},
+	"the owner changes the plan": {ana, authz.ChangePlan, authz.Resource{Space: family},
+		grant{Space: family, Role: apiv1.Role_ROLE_OWNER}, 0, nil},
+	"a member does not change the plan": {ben, authz.ChangePlan, authz.Resource{Space: family},
+		grant{}, connect.CodePermissionDenied, authz.ErrNotOwner},
+	"one who is no member does not change the plan": {eve, authz.ChangePlan, authz.Resource{Space: family},
+		grant{}, connect.CodePermissionDenied, authz.ErrNotMember},
+}
+
 // Each action is admitted exactly when its rule holds, with the Grant it acts through, and refused otherwise with the
 // code and reason the rule names, quoting nothing of what it was asked.
 func TestCheckAdmitsEachActionOnlyWhenItsRuleHolds(t *testing.T) {
@@ -120,59 +185,7 @@ func TestCheckAdmitsEachActionOnlyWhenItsRuleHolds(t *testing.T) {
 	if _, err := spaces(t.Context(), f); err != nil {
 		t.Fatal(err)
 	}
-	for name, tc := range map[string]struct {
-		actor  string
-		action authz.Action
-		r      authz.Resource
-		want   grant
-		code   connect.Code
-		why    error
-	}{
-		"the owner reads her chat assigned one by one": {ana, authz.ReadMemories, authz.Resource{Space: family, Owner: ana, Chat: shared},
-			grant{Space: family, Role: apiv1.Role_ROLE_OWNER}, 0, nil},
-		"a member reads another's assigned chat": {ben, authz.ReadMemories, authz.Resource{Space: family, Owner: ana, Chat: shared},
-			grant{Space: family, Role: apiv1.Role_ROLE_MEMBER}, 0, nil},
-		"a member is refused another's unassigned chat": {ben, authz.ReadMemories, authz.Resource{Space: family, Owner: ana, Chat: kept},
-			grant{}, connect.CodePermissionDenied, authz.ErrNotShared},
-		"Select All shares every chat of its owner's": {ana, authz.ReadMemories, authz.Resource{Space: work, Owner: ana, Chat: kept},
-			grant{Space: work, Role: apiv1.Role_ROLE_OWNER, SelectAll: true}, 0, nil},
-		"one who is no member reads nothing": {eve, authz.ReadMemories, authz.Resource{Space: family, Owner: ana, Chat: shared},
-			grant{}, connect.CodePermissionDenied, authz.ErrNotShared},
-		"a chat is read through its owner's Space alone": {ben, authz.ReadMemories, authz.Resource{Space: family, Owner: ana, Chat: bens},
-			grant{}, connect.CodePermissionDenied, authz.ErrNotShared},
-		"an assignment shares a chat through its own Space alone": {ana, authz.ReadMemories, authz.Resource{Space: family, Owner: ben, Chat: bens},
-			grant{}, connect.CodePermissionDenied, authz.ErrNotShared},
-		"a Space not paid for shares nothing": {ben, authz.ReadMemories, authz.Resource{Space: unpaid, Owner: ben, Chat: bens},
-			grant{}, connect.CodePermissionDenied, authz.ErrNotShared},
-		"a lapsed Space shares nothing": {ben, authz.ReadMemories, authz.Resource{Space: lapsed, Owner: ben, Chat: bens},
-			grant{}, connect.CodePermissionDenied, authz.ErrNotShared},
-		"a chat is processed for the paid Space it was assigned to first": {ana, authz.Process, authz.Resource{Chat: shared},
-			grant{Space: work, Role: apiv1.Role_ROLE_OWNER, SelectAll: true}, 0, nil},
-		"Select All funds a chat assigned nowhere else": {ana, authz.Process, authz.Resource{Chat: kept},
-			grant{Space: work, Role: apiv1.Role_ROLE_OWNER, SelectAll: true}, 0, nil},
-		"a chat in no paid Space is not processed": {ben, authz.Process, authz.Resource{Chat: bens},
-			grant{}, connect.CodePermissionDenied, authz.ErrNotFunded},
-		"a chat assigned nowhere is not processed": {eve, authz.Process, authz.Resource{Chat: kept},
-			grant{}, connect.CodePermissionDenied, authz.ErrNotFunded},
-		"a new id may be created": {eve, authz.Create, authz.Resource{Space: "space-new"},
-			grant{Space: "space-new"}, 0, nil},
-		"its owner may create a Space again": {ana, authz.Create, authz.Resource{Space: family},
-			grant{Space: family, Role: apiv1.Role_ROLE_OWNER}, 0, nil},
-		"a member may not create its Space again": {ben, authz.Create, authz.Resource{Space: family},
-			grant{}, connect.CodeAlreadyExists, authz.ErrSpaceTaken},
-		"another's Space id is taken": {eve, authz.Create, authz.Resource{Space: family},
-			grant{}, connect.CodeAlreadyExists, authz.ErrSpaceTaken},
-		"a member assigns": {ben, authz.Assign, authz.Resource{Space: family},
-			grant{Space: family, Role: apiv1.Role_ROLE_MEMBER}, 0, nil},
-		"one who is no member does not assign": {eve, authz.Assign, authz.Resource{Space: family},
-			grant{}, connect.CodePermissionDenied, authz.ErrNotMember},
-		"a Space that does not exist is one the actor is no member of": {eve, authz.Assign, authz.Resource{Space: "space-none"},
-			grant{}, connect.CodePermissionDenied, authz.ErrNotMember},
-		"a member sets Select All, and sees it": {ana, authz.SetSelectAll, authz.Resource{Space: work},
-			grant{Space: work, Role: apiv1.Role_ROLE_OWNER, SelectAll: true}, 0, nil},
-		"one who is no member does not set Select All": {eve, authz.SetSelectAll, authz.Resource{Space: work},
-			grant{}, connect.CodePermissionDenied, authz.ErrNotMember},
-	} {
+	for name, tc := range checkCases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			got, err := authztest.Check(t.Context(), f, tc.actor, tc.action, tc.r)
@@ -380,5 +393,39 @@ func TestSpacesShowsAUserTheirOwn(t *testing.T) {
 	}
 	if evesView, err := view(eve); err != nil || len(evesView) != 0 {
 		t.Errorf("eve sees %v, %v; want no Space", evesView, err)
+	}
+}
+
+// BumpMembers moves every member's state version of a Space to now, or past what it was, and no one else's.
+func TestBumpMembersMovesEveryMembersStateVersion(t *testing.T) {
+	t.Parallel()
+	f := control.Open(t)
+	if _, err := spaces(t.Context(), f); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	for range 2 {
+		if err := f.Write(t.Context(), func(tx *sql.Tx) error {
+			return authz.BumpMembers(t.Context(), tx, family, now)
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := map[string]int64{}
+	if err := f.Read(t.Context(), func(tx *sql.Tx) error {
+		for _, user := range []string{ana, ben, eve} {
+			v, err := controldb.New(tx).StateVersion(t.Context(), user)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return err
+			}
+			got[user] = v
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]int64{ana: now.UnixMicro() + 1, ben: now.UnixMicro() + 1, eve: 0}
+	if !maps.Equal(got, want) {
+		t.Errorf("two bumps leave the state versions %v; want ana's and ben's one past now, eve none: %v", got, want)
 	}
 }

@@ -72,7 +72,7 @@ func (s *Service) RevokeInvite(ctx context.Context, req apiv1server.RevokeInvite
 					return err
 				}
 			}
-			return authz.BumpMembers(ctx, tx, g)
+			return authz.BumpMembers(ctx, tx, g.Space(), g.At())
 		})
 	if err != nil {
 		return nil, err
@@ -110,7 +110,7 @@ func (s *Service) RevokeLink(ctx context.Context, req apiv1server.RevokeLinkRequ
 			if err != nil || n == 0 {
 				return err
 			}
-			return authz.BumpMembers(ctx, tx, g)
+			return authz.BumpMembers(ctx, tx, g.Space(), g.At())
 		})
 	if err != nil {
 		return nil, err
@@ -175,7 +175,7 @@ func (s *Service) RequestToJoin(ctx context.Context, req apiv1server.SpaceServic
 		if err != nil || n == 0 {
 			return err
 		}
-		return authz.BumpMembers(ctx, tx, g)
+		return authz.BumpMembers(ctx, tx, g.Space(), g.At())
 	})
 	if err != nil {
 		return nil, err
@@ -222,7 +222,7 @@ func (s *Service) admit(ctx context.Context, q *controldb.Queries, tx *sql.Tx, g
 	if err := q.TakeInvites(ctx, controldb.TakeInvitesParams{SpaceID: g.Space(), UserID: user}); err != nil {
 		return err
 	}
-	return authz.BumpMembers(ctx, tx, g)
+	return authz.BumpMembers(ctx, tx, g.Space(), g.At())
 }
 
 // DeclineJoinRequest drops the request, and answers once the bucket holds that.
@@ -235,7 +235,7 @@ func (s *Service) DeclineJoinRequest(ctx context.Context, req apiv1server.Declin
 			if err != nil || n == 0 {
 				return err
 			}
-			return authz.BumpMembers(ctx, tx, g)
+			return authz.BumpMembers(ctx, tx, g.Space(), g.At())
 		})
 	if err != nil {
 		return nil, err

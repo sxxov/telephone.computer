@@ -3,6 +3,7 @@ package authz
 import (
 	"context"
 	"database/sql"
+	"time"
 
 	authzdb "telephone.computer/server/authz/internal/gen"
 	"telephone.computer/server/store/control"
@@ -79,16 +80,18 @@ func TurnSelectAll(ctx context.Context, tx *sql.Tx, g Grant, on bool) (bool, err
 	return n > 0, err
 }
 
-// BumpMembers moves the state version of every member of g's Space to g's instant, in the transaction that changed
-// what GetState shows them all. A change that removes a member bumps before it, so they learn of it too.
-func BumpMembers(ctx context.Context, tx *sql.Tx, g Grant) error {
-	members, err := authzdb.New(tx).MemberIDs(ctx, g.d.space)
+// BumpMembers moves the state version of every member of space to at, in the transaction that changed what GetState
+// shows them all: an admitted action's, with its Grant's Space and instant, or billing's, as a store changes how long
+// the Space is paid for. A change that removes a member bumps before it, so they learn of it too. It decides
+// nothing.
+func BumpMembers(ctx context.Context, tx *sql.Tx, space string, at time.Time) error {
+	members, err := authzdb.New(tx).MemberIDs(ctx, space)
 	if err != nil {
 		return err
 	}
 	q := controldb.New(tx)
 	for _, user := range members {
-		if err := control.BumpState(ctx, q, user, g.d.at); err != nil {
+		if err := control.BumpState(ctx, q, user, at); err != nil {
 			return err
 		}
 	}

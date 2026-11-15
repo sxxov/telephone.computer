@@ -47,7 +47,7 @@ func (s *Service) RemoveMember(ctx context.Context, req apiv1server.RemoveMember
 
 // drop takes user out of g's Space, moving every member's state version first, so user's moves too.
 func drop(ctx context.Context, tx *sql.Tx, g authz.Grant, user string) error {
-	if err := authz.BumpMembers(ctx, tx, g); err != nil {
+	if err := authz.BumpMembers(ctx, tx, g.Space(), g.At()); err != nil {
 		return err
 	}
 	_, err := authz.DropMember(ctx, tx, g, user)
@@ -93,7 +93,7 @@ func (s *Service) Delete(ctx context.Context, req apiv1server.SpaceServiceDelete
 ) {
 	err := s.removing(ctx, authz.Delete, authz.Resource{Space: req.SpaceId},
 		func(_ *controldb.Queries, tx *sql.Tx, g authz.Grant) error {
-			if err := authz.BumpMembers(ctx, tx, g); err != nil {
+			if err := authz.BumpMembers(ctx, tx, g.Space(), g.At()); err != nil {
 				return err
 			}
 			_, err := authz.DeleteSpace(ctx, tx, g)

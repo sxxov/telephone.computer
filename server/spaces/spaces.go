@@ -62,7 +62,7 @@ func (s *Service) act(ctx context.Context, action authz.Action, r authz.Resource
 		if err != nil || !changed {
 			return err
 		}
-		return authz.BumpMembers(ctx, tx, g)
+		return authz.BumpMembers(ctx, tx, g.Space(), g.At())
 	})
 }
 

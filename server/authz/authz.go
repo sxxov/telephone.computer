@@ -31,7 +31,7 @@ import (
 )
 
 // Action is what an actor asks to do. Each is admitted by one rule of SP-6's (docs/product.md), which its comment
-// states. Changing the plan is billing's, and arrives with it.
+// states.
 type Action int
 
 const (
@@ -77,6 +77,9 @@ const (
 	TransferOwnership
 	// Delete deletes Resource.Space: its owner alone may.
 	Delete
+	// ChangePlan has a store purchase pay for Resource.Space, which sets its plan: its owner alone, who holds the
+	// store subscription, may (SP-6).
+	ChangePlan
 	// SeeUsage sees Resource.Space's plan, seats and members: its owner or an admin may, read-only.
 	SeeUsage
 	// ManageHistory pauses, resumes or continues Resource.Space's memory import (HI-3): its owner or an admin may.
@@ -181,7 +184,7 @@ func decide(ctx context.Context, tx *sql.Tx, actor string, action Action, r Reso
 		return joining(ctx, q, actor, action, r, now)
 	case Leave, RemoveMember, SetRole, TransferOwnership:
 		return membersRole(ctx, q, actor, action, r)
-	case Delete:
+	case Delete, ChangePlan:
 		return owner(ctx, q, actor, r.Space)
 	}
 	panic("authz: no such action")
