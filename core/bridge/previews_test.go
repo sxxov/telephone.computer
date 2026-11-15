@@ -94,7 +94,14 @@ func TestEachMediaPartThisSideWritesPreviewsInTheListAsItsKind(t *testing.T) {
 	for name, tc := range previewCases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			b := wrote(t, tc.evtType, tc.content)
+			b, err := start(t.Context(), coreSQLite.Open(t), sqlitetest.Empty.Open(t), &network{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(b.bridge.Stop)
+			if err := b.wrote(t.Context(), tc.evtType, tc.content); err != nil {
+				t.Fatal(err)
+			}
 			got, err := previewOf(t.Context(), b.store)
 			if err != nil {
 				t.Fatal(err)
@@ -111,7 +118,14 @@ func TestEachMediaPartThisSideWritesPreviewsInTheListAsItsKind(t *testing.T) {
 // whose link no one has checked, and markup reaches a row only through the one sanitizer, so the media drops it.
 func TestALocationKeepsItsPlaceInItsMediaAndNotInItsText(t *testing.T) {
 	t.Parallel()
-	b := wrote(t, event.EventMessage, previewCases["a location"].content)
+	b, err := start(t.Context(), coreSQLite.Open(t), sqlitetest.Empty.Open(t), &network{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(b.bridge.Stop)
+	if err := b.wrote(t.Context(), event.EventMessage, previewCases["a location"].content); err != nil {
+		t.Fatal(err)
+	}
 	content, text, err := partOf(t.Context(), b)
 	if err != nil {
 		t.Fatal(err)
@@ -127,9 +141,16 @@ func TestALocationKeepsItsPlaceInItsMediaAndNotInItsText(t *testing.T) {
 func TestAVoiceNoteKeepsItsAudioAndANegativeLengthAsNone(t *testing.T) {
 	t.Parallel()
 	for ms, want := range map[int]int{7000: 7000, -1000: 0} {
-		b := wrote(t, event.EventMessage, func(uri id.ContentURIString) *event.MessageEventContent {
+		b, err := start(t.Context(), coreSQLite.Open(t), sqlitetest.Empty.Open(t), &network{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(b.bridge.Stop)
+		if err := b.wrote(t.Context(), event.EventMessage, func(uri id.ContentURIString) *event.MessageEventContent {
 			return voiceNote(uri, ms)
-		})
+		}); err != nil {
+			t.Fatal(err)
+		}
 		content, _, err := partOf(t.Context(), b)
 		if err != nil {
 			t.Fatal(err)
@@ -142,29 +163,21 @@ func TestAVoiceNoteKeepsItsAudioAndANegativeLengthAsNone(t *testing.T) {
 	}
 }
 
-// wrote is this side once the network has sent a message of one part in the case's chat, a message part unless an
-// event type is named. content is the part's, given a content URI that names the network's media.
-func wrote(t *testing.T, evtType event.Type, content func(uri id.ContentURIString) *event.MessageEventContent,
-) *bridged {
-	t.Helper()
-	b, err := start(t.Context(), coreSQLite.Open(t), sqlitetest.Empty.Open(t), &network{})
+// wrote has the network send a message of one part in the case's chat, a message part unless an event type is
+// named. content is the part's, given a content URI that names the network's media.
+func (b *bridged) wrote(ctx context.Context, evtType event.Type,
+	content func(uri id.ContentURIString) *event.MessageEventContent,
+) error {
+	uri, err := b.bridge.Matrix.GenerateContentURI(ctx, networkid.MediaID("media-1"))
 	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(b.bridge.Stop)
-	uri, err := b.bridge.Matrix.GenerateContentURI(t.Context(), networkid.MediaID("media-1"))
-	if err != nil {
-		t.Fatal(err)
+		return err
 	}
 	if evtType.Type == "" {
 		evtType = event.EventMessage
 	}
-	if err := b.send(&simplevent.PreConvertedMessage{EventMeta: in(dm, bridgev2.RemoteEventMessage, alice, 1),
+	return b.send(&simplevent.PreConvertedMessage{EventMeta: in(dm, bridgev2.RemoteEventMessage, alice, 1),
 		ID: "m1", Data: &bridgev2.ConvertedMessage{Parts: []*bridgev2.ConvertedMessagePart{{Type: evtType,
-			Content: content(uri)}}}}); err != nil {
-		t.Fatal(err)
-	}
-	return b
+			Content: content(uri)}}}})
 }
 
 // partOf is the media and the text of the case chat's one part, as this side wrote them.
