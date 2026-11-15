@@ -210,34 +210,33 @@ func TestShapesTheAPIRefuses(t *testing.T) {
 	}
 }
 
-// The server's own types take no content or secret, however they bound it: good's withheld fields, each declared, are
-// refused there, and its identifiers and NONE pass. A field that declares nothing is left to the declaration check,
-// which reports it already, and an empty prefix names no file.
+// The server's own types hold no content or secret, however deep: queued's messages that hold one by a field of
+// their own, through another file's message, or by a message field declared content are refused, and so is a value
+// of any shape, whatever its field declares. Identifiers, a message of them and an instant pass, and an empty prefix
+// names no file.
 func TestTheServersOwnTypesHoldNoContentOrSecret(t *testing.T) {
 	t.Parallel()
+	queued, err := Queued(schema(t), prefix("queued"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	var found []string
-	for _, field := range Queued(check(t, "good"), prefix("good")) {
-		name := field.Name
-		if field.Secret {
-			name += " secret"
-		}
-		found = append(found, name)
+	for _, q := range queued {
+		found = append(found, q.Name+" "+q.Field+": "+q.Why)
 	}
 	want := []string{
-		"sensitivity.good.v1.Message.body", "sensitivity.good.v1.Message.media", "sensitivity.good.v1.Message.caption",
-		"sensitivity.good.v1.Message.reply_text", "sensitivity.good.v1.Message.lines",
-		"sensitivity.good.v1.Message.notes", "sensitivity.good.v1.Message.token secret",
+		"sensitivity.queued.v1.Text sensitivity.queued.v1.Text.body: content",
+		"sensitivity.queued.v1.Credential sensitivity.queued.v1.Credential.token: a secret",
+		"sensitivity.queued.v1.Imported sensitivity.good.v1.Message.body: content",
+		"sensitivity.queued.v1.Declared sensitivity.queued.v1.Declared.plain: content",
+		"sensitivity.queued.v1.Anything sensitivity.queued.v1.Anything.value: a google.protobuf.Any, which holds a " +
+			"value of any shape",
 	}
 	if !slices.Equal(found, want) {
 		t.Errorf("refused as queued\n%s\nwant\n%s", strings.Join(found, "\n"), strings.Join(want, "\n"))
 	}
-	for _, field := range Queued(check(t, "bad"), prefix("bad")) {
-		if field.Level == "" {
-			t.Errorf("%s declares nothing, but is refused as queued too", field.Name)
-		}
-	}
-	if got := Queued(check(t, "good"), ""); len(got) > 0 {
-		t.Errorf("an empty prefix refused %d fields, want none", len(got))
+	if none, err := Queued(schema(t), ""); err != nil || len(none) > 0 {
+		t.Errorf("an empty prefix refused %d messages (%v), want none", len(none), err)
 	}
 }
 
@@ -253,8 +252,8 @@ func TestReport(t *testing.T) {
 		"bad":                    {"bad", "", "31" + fail},
 		"good":                   {"good", "", ""},
 		"good bad":               {"good bad", "", "21" + fail},
-		"good, queued":           {"good", prefix("good"), "7" + fail},
-		"good, queued elsewhere": {"good", prefix("bad"), ""},
+		"good, queued":           {"good", prefix("good"), "1" + fail},
+		"good, queued elsewhere": {"good", "elsewhere/", ""},
 	} {
 		var prefixes []string
 		for _, fixture := range strings.Fields(tc.fixtures) {

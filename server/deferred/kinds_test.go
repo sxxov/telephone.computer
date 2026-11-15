@@ -3,17 +3,27 @@ package deferred
 import (
 	"strings"
 	"testing"
+	"unicode"
 
 	"google.golang.org/protobuf/reflect/protoreflect"
 
 	serverv1 "telephone.computer/server/gen/server/v1"
 )
 
-// payloadOf is the name of the payload message a kind names: the kind's name without its enum's prefix, in the
-// message's case, as DEFERRED_KIND_DOORBELL names Doorbell.
+// payloadOf is the name of the payload message a kind names: the kind's name without its enum's prefix (the enum's
+// name in UPPER_SNAKE, as tools/codegen's caseName drops it), in the message's case, as DEFERRED_KIND_DOORBELL names
+// Doorbell.
 func payloadOf(kind protoreflect.EnumValueDescriptor) protoreflect.Name {
+	var prefix strings.Builder
+	for i, r := range string(kind.Parent().Name()) {
+		if i > 0 && unicode.IsUpper(r) {
+			prefix.WriteByte('_')
+		}
+		prefix.WriteRune(unicode.ToUpper(r))
+	}
+	prefix.WriteByte('_')
 	var name strings.Builder
-	for word := range strings.SplitSeq(strings.TrimPrefix(string(kind.Name()), "DEFERRED_KIND_"), "_") {
+	for word := range strings.SplitSeq(strings.TrimPrefix(string(kind.Name()), prefix.String()), "_") {
 		name.WriteString(word[:1] + strings.ToLower(word[1:]))
 	}
 	return protoreflect.Name(name.String())

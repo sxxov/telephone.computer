@@ -1,0 +1,47 @@
+syntax = "proto3";
+
+// tools/sensitivity's test input, never a queue: the server's own types as a queue's payloads might hold them. Every
+// field declares a sensitivity, so only the queued rule refuses any of them.
+package sensitivity.queued.v1;
+
+import "google/protobuf/any.proto";
+import "google/protobuf/timestamp.proto";
+import "privacy/v1/privacy.proto";
+import "sensitivity/good/v1/api.proto";
+
+// Plain holds an identifier alone.
+message Plain {
+  string id = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+}
+
+// Passes holds an identifier, a message of identifiers and an instant: what a payload may hold.
+message Passes {
+  string id = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  Plain plain = 2;
+  google.protobuf.Timestamp at = 3;
+}
+
+// Text is content by a field of its own.
+message Text {
+  string body = 1 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
+}
+
+// Credential is a secret by a field of its own.
+message Credential {
+  string token = 1 [(privacy.v1.sensitivity) = SENSITIVITY_SECRET];
+}
+
+// Imported holds content through another file's message, whose field declares it.
+message Imported {
+  sensitivity.good.v1.Message message = 1;
+}
+
+// Declared holds a message of identifiers by a field that declares itself content.
+message Declared {
+  Plain plain = 1 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
+}
+
+// Anything holds a value of any shape, however its field declares it.
+message Anything {
+  google.protobuf.Any value = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+}

@@ -1,0 +1,64 @@
+package main
+
+import (
+	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/types/descriptorpb"
+
+	privacyv1 "telephone.computer/shared/gen/privacy/v1"
+	"telephone.computer/tools/internal/privacy"
+)
+
+// Queue is a message of the server's own types that holds what its queue and rows never keep.
+type Queue struct {
+	File string
+	// Name is the message's full name.
+	Name string
+	// Field is the first such field it holds (privacy.Find), by its full name: its own, or one of a message it holds,
+	// in any file.
+	Field string
+	// Why says what that field is.
+	Why string
+}
+
+// anyShape are the well-known types that hold a value of any shape, which no field's declaration can describe, so a
+// queued message holds none of them, whatever the field declares.
+var anyShape = map[protoreflect.FullName]bool{
+	"google.protobuf.Any": true, "google.protobuf.Struct": true, "google.protobuf.Value": true,
+	"google.protobuf.ListValue": true,
+}
+
+// Queued returns each message of the files under prefix that holds, by a field of its own or of any message it holds
+// however deep (privacy.Find), a field that declares content or a secret, or a level this build does not know, or that
+// holds a value of any shape (anyShape): the server's own types, which its queue and rows hold, take neither (C21). A
+// text field that declares nothing is left to the declaration check, which reports it already. An empty prefix names
+// no file.
+func Queued(set *descriptorpb.FileDescriptorSet, prefix string) ([]Queue, error) {
+	if prefix == "" {
+		return nil, nil
+	}
+	var found []Queue
+	err := visit(set, []string{prefix}, func(file string, message protoreflect.MessageDescriptor) {
+		if fd := privacy.Find(message, refused); fd != nil {
+			found = append(found, Queue{File: file, Name: string(message.FullName()), Field: string(fd.FullName()),
+				Why: why(fd)})
+		}
+	})
+	return found, err
+}
+
+// refused reports whether a queued message may not hold fd: it declares content or a secret, or a level this build
+// does not know, or it holds a value of any shape.
+func refused(fd protoreflect.FieldDescriptor) bool {
+	if held := privacy.Message(fd); held != nil && anyShape[held.FullName()] {
+		return true
+	}
+	return privacy.Withheld(fd) && privacy.Level(fd) != privacyv1.Sensitivity_SENSITIVITY_UNSPECIFIED
+}
+
+// why says what a refused field is.
+func why(fd protoreflect.FieldDescriptor) string {
+	if held := privacy.Message(fd); held != nil && anyShape[held.FullName()] {
+		return "a " + string(held.FullName()) + ", which holds a value of any shape"
+	}
+	return withheld(privacy.Secret(fd))
+}

@@ -124,9 +124,13 @@ func report(set *descriptorpb.FileDescriptorSet, prefixes []string, shapesPrefix
 				"inside a value would name its key", field.File, field.Name, withheld(field.Secret)))
 		}
 	}
-	for _, field := range Queued(fields, queuedPrefix) {
-		missing = append(missing, fmt.Sprintf("%s: %s is %s, which the server's queue and rows never hold (C21)",
-			field.File, field.Name, withheld(field.Secret)))
+	queued, err := Queued(set, queuedPrefix)
+	if err != nil {
+		return err
+	}
+	for _, q := range queued {
+		missing = append(missing, fmt.Sprintf("%s: %s holds %s (%s): the server's queue and rows hold neither content, "+
+			"a secret nor a value of any shape (C21)", q.File, q.Name, q.Field, q.Why))
 	}
 	for _, r := range reaches {
 		missing = append(missing, fmt.Sprintf("%s: %s declares %s, which can read %s %s", r.File, r.Name,
@@ -149,8 +153,6 @@ type Field struct {
 	File, Name, Kind string
 	// Level is the enum value the field declares, such as SENSITIVITY_CONTENT, or empty when it declares none.
 	Level string
-	// Withheld is content or a secret (privacy.Withheld), as a field that declares nothing is too.
-	Withheld bool
 	// Secret is a secret (privacy.Secret), held to content's rules.
 	Secret bool
 	// Rules are the protovalidate rules a field that is content or a secret (privacy.Withheld) declares beyond its size,
@@ -160,19 +162,6 @@ type Field struct {
 	// checks each value, and names a violation inside one by its key (field["<key>"]), in a path that reaches the
 	// client.
 	Keyed bool
-}
-
-// Queued returns the fields under prefix that declare content or a secret, or a level this build does not know: the
-// server's own types, which its queue and rows hold, take neither (C21). A field that declares nothing is reported as
-// that already. An empty prefix names no file.
-func Queued(fields []Field, prefix string) []Field {
-	var found []Field
-	for _, field := range fields {
-		if prefix != "" && strings.HasPrefix(field.File, prefix) && field.Withheld && field.Level != "" {
-			found = append(found, field)
-		}
-	}
-	return found
 }
 
 // withheld names what a withheld field is, as the report says it.
@@ -253,7 +242,7 @@ func Check(set *descriptorpb.FileDescriptorSet, prefixes ...string) ([]Field, er
 				field.Level = level.String()
 			}
 			if privacy.Withheld(fd) {
-				field.Withheld, field.Secret = true, privacy.Secret(fd)
+				field.Secret = privacy.Secret(fd)
 				rules := proto.GetExtension(fd.Options(), validate.E_Field).(*validate.FieldRules)
 				// A message rule can read every field of its message, this one among them.
 				field.Rules = append(contentRules(rules.ProtoReflect(), "(buf.validate.field)"), messageRules(message)...)
