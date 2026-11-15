@@ -15,6 +15,7 @@ import (
 
 	"golang.org/x/tools/go/analysis"
 
+	"telephone.computer/tools/internal/holds"
 	"telephone.computer/tools/internal/names"
 	"telephone.computer/tools/internal/reach"
 	"telephone.computer/tools/internal/scope"
@@ -69,8 +70,14 @@ func run(pass *analysis.Pass) (any, error) {
 }
 
 // connections are net's connections, net.Conn, net.PacketConn and net.Listener, as the package a pass is over reaches
-// them.
-type connections []*types.Interface
+// them, and what finds them in the types values hold.
+type connections struct {
+	conns []*types.Interface
+	// held finds a connection a value is, holds through its elements, or returns, through named types too, but not
+	// in a struct's fields: a struct is reported where its field is read, and *http.Transport, whose dialer fields
+	// return a connection, is what the content path sends its requests with.
+	held *holds.Finder
+}
 
 // reached is the connections in the net that pkg reaches through its imports, or nil when it reaches none: each
 // connection has a method that returns a net.Addr, so a package that reaches no net holds no connection.
@@ -81,29 +88,30 @@ type connections []*types.Interface
 // type that implements only an interface nothing names, such as a *net.TCPListener with no net.Listener loaded, is
 // not found. The content path reaches net/http, which names net.Conn and net.Listener, and each of net's concrete
 // packet connections is a net.Conn too.
-func reached(pkg *types.Package) connections {
+func reached(pkg *types.Package) *connections {
 	net := reach.Imported(pkg, "net")
 	if net == nil {
 		return nil
 	}
-	var conns connections
+	c := &connections{}
 	for _, name := range []string{"Conn", "PacketConn", "Listener"} {
 		if conn, ok := net.Scope().Lookup(name).(*types.TypeName); ok {
-			conns = append(conns, conn.Type().Underlying().(*types.Interface))
+			c.conns = append(c.conns, conn.Type().Underlying().(*types.Interface))
 		}
 	}
-	return conns
+	c.held = holds.New(c.connection, func(*types.Var) bool { return false }, holds.Through).Returning()
+	return c
 }
 
 // reported reports node when it is a value of a connective type, once: a call is reported by its function, which
 // names the dialer, unless that is no value (a conversion or a builtin); and what lies inside a reported value is
 // not reported again.
-func (conns connections) reported(pass *analysis.Pass, node ast.Node) bool {
+func (c *connections) reported(pass *analysis.Pass, node ast.Node) bool {
 	expr, ok := node.(ast.Expr)
-	if !ok || !conns.value(pass.TypesInfo, expr) {
+	if !ok || !c.value(pass.TypesInfo, expr) {
 		return false
 	}
-	if call, ok := expr.(*ast.CallExpr); ok && conns.value(pass.TypesInfo, call.Fun) {
+	if call, ok := expr.(*ast.CallExpr); ok && c.value(pass.TypesInfo, call.Fun) {
 		return false
 	}
 	qualifier := func(pkg *types.Package) string { return pkg.Name() }
@@ -113,48 +121,22 @@ func (conns connections) reported(pass *analysis.Pass, node ast.Node) bool {
 	return true
 }
 
-// value reports whether expr is a value of a connective type.
-func (conns connections) value(info *types.Info, expr ast.Expr) bool {
+// value reports whether expr is a value of a connective type: a connection, a value that holds one or a function that
+// returns one (held); a tuple, a call's results or a comma-ok, when one of its parts is.
+func (c *connections) value(info *types.Info, expr ast.Expr) bool {
 	tv, ok := info.Types[expr]
-	return ok && tv.IsValue() && conns.connective(tv.Type, map[types.Type]bool{})
-}
-
-// connective reports whether a value of type t is a connection, or holds one through pointers, slices, arrays,
-// channels and maps (scope.Elements), or is a function that returns a connective value; a tuple, a call's results or a
-// comma-ok, is connective when one of its values is. Seen stops a function type that returns itself.
-func (conns connections) connective(t types.Type, seen map[types.Type]bool) bool {
-	if seen[t] {
-		return false
-	}
-	seen[t] = true
-	if tuple, ok := t.(*types.Tuple); ok {
-		for v := range tuple.Variables() {
-			if conns.connective(v.Type(), seen) {
-				return true
-			}
-		}
-		return false
-	}
-	for _, held := range scope.Elements(t) {
-		if conns.connection(held) {
-			return true
-		}
-		if sig, ok := held.Underlying().(*types.Signature); ok && conns.connective(sig.Results(), seen) {
-			return true
-		}
-	}
-	return false
+	return ok && tv.IsValue() && c.held.In(tv.Type) != nil
 }
 
 // connection reports whether t, or a pointer to it, implements one of the connections, as a concrete connection such
 // as *tls.Conn does, or a struct field that holds one by value, whose methods are its address's.
-func (conns connections) connection(t types.Type) bool {
+func (c *connections) connection(t types.Type) bool {
 	candidates := []types.Type{t}
 	if _, pointer := t.Underlying().(*types.Pointer); !pointer && !types.IsInterface(t) {
 		candidates = append(candidates, types.NewPointer(t))
 	}
 	for _, candidate := range candidates {
-		for _, conn := range conns {
+		for _, conn := range c.conns {
 			if types.Implements(candidate, conn) {
 				return true
 			}

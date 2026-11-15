@@ -1,7 +1,7 @@
 // Package holds says whether a value of a type is, or holds, a target type: through a pointer's, a slice's, an
 // array's, a channel's or a map's elements (scope.Elements), a struct's fields, an interface's embedded types and a
-// tuple's parts, at any depth, a named type through its underlying type. An analyzer that asks what a value may carry
-// asks it, with its own target, field rule and named-type rule.
+// tuple's parts, and, when asked (Returning), a function's results, at any depth, a named type through its underlying
+// type. An analyzer that asks what a value may carry asks it, with its own target, field rule and named-type rule.
 package holds
 
 import (
@@ -16,6 +16,8 @@ type Finder struct {
 	field  func(*types.Var) bool
 	named  func(*types.Named) bool
 	found  map[types.Type]types.Type
+	// results says a function holds what its results hold (Returning).
+	results bool
 }
 
 // New returns a Finder of the types target reports, which looks into the struct fields field reports and into the
@@ -23,6 +25,13 @@ type Finder struct {
 // one.
 func New(target func(types.Type) bool, field func(*types.Var) bool, named func(*types.Named) bool) *Finder {
 	return &Finder{target: target, field: field, named: named, found: map[types.Type]types.Type{}}
+}
+
+// Returning has f look into a function's results too, so a function value holds what it returns, as a dialer holds
+// the connection it dials, and returns f. Ask it before f answers anything, since f remembers its answers.
+func (f *Finder) Returning() *Finder {
+	f.results = true
+	return f
 }
 
 // Every is the field rule that looks into every field.
@@ -87,6 +96,10 @@ func (f *Finder) holds(t types.Type, seen map[types.Type]bool) types.Type {
 	case *types.Tuple:
 		for v := range u.Variables() {
 			parts = append(parts, v.Type())
+		}
+	case *types.Signature:
+		if f.results {
+			parts = append(parts, u.Results())
 		}
 	}
 	for _, part := range parts {

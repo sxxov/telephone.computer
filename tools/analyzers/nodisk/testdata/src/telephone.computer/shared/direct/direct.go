@@ -33,6 +33,16 @@ func Dialer() func(context.Context, string, string) (net.Conn, error) { return (
 
 func Conns() []net.Conn { return nil }
 
+// Peers and DialFunc hold and return a connection under a name of their own.
+type (
+	Peers    []net.Conn
+	DialFunc func() (net.Conn, error)
+)
+
+var Peered Peers
+
+var Dialing DialFunc
+
 var Accepted chan net.Conn
 
 var Pool struct{ Conn net.Conn }

@@ -22,6 +22,8 @@ func Handed(ctx context.Context) {
 	_ = direct.Pool.Conn                        // want `direct.Pool.Conn \(net.Conn\) is a connection`
 	_, _ = direct.Held.TLS.Write(nil)           // want `direct.Held.TLS \(tls.Conn\) is a connection`
 	_ = append(direct.Conns(), conn)            // want `append\(direct.Conns\(\), conn\) \(\[\]net.Conn\) is a connection`
+	_ = direct.Peered                           // want `direct.Peered \(direct.Peers\) is a connection`
+	_ = direct.Dialing                          // want `direct.Dialing \(direct.DialFunc\) is a connection`
 }
 
 // Hijacked takes the socket a request came in on, from net/http itself.
