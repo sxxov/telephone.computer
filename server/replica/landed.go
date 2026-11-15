@@ -4,8 +4,6 @@ import (
 	"context"
 	"fmt"
 	"maps"
-	"os"
-	"path/filepath"
 	"time"
 
 	"connectrpc.com/connect"
@@ -117,8 +115,7 @@ var ErrNotHeld = fmt.Errorf("the server's backup did not take this change within
 func (r *Replica) Hold(ctx context.Context, user string) error {
 	copying, cancel := context.WithTimeout(ctx, LandedWithin)
 	defer cancel()
-	tmp := filepath.Join(r.dir, TmpName)
-	err := os.MkdirAll(tmp, 0o700)
+	tmp, err := r.snapshots()
 	if err == nil {
 		_, err = r.copy(copying, tmp, TenantKey(user))
 	}

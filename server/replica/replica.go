@@ -255,8 +255,8 @@ func (r *Replica) pass(ctx context.Context, s set) error {
 			changed = append(changed, key)
 		}
 	}
-	tmp := filepath.Join(r.dir, TmpName)
-	if err := os.MkdirAll(tmp, 0o700); err != nil {
+	tmp, err := r.snapshots()
+	if err != nil {
 		return err
 	}
 	var (
@@ -383,4 +383,11 @@ func each(ctx context.Context, keys []string, workers int, fn func(key string) (
 		return copied, fmt.Errorf("%d of %d failed, the first: %w", failed, len(keys), err)
 	}
 	return copied, nil
+}
+
+// snapshots is the directory where a copy's snapshots wait for their PUT, TmpName in the data directory, made if need
+// be.
+func (r *Replica) snapshots() (string, error) {
+	tmp := filepath.Join(r.dir, TmpName)
+	return tmp, os.MkdirAll(tmp, 0o700)
 }
