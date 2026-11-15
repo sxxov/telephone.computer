@@ -8,17 +8,20 @@ description: Start the conformance reviews of a review drive's `review-me` branc
 ## Steps
 1. Take the drive's `review-me` branches in the order `mise run t drive` gives: high-risk first, then the plan's.
    Skip a branch whose files (`git diff --name-only main...<branch>`) are all Markdown under `docs/` or `.claude/`.
-2. Once `git -C <worktree> status --short` prints nothing, write the inputs, unread, to a folder `<dir>`:
-   `git diff main...<branch> --output=<dir>/<branch>.diff`, `mise -C <worktree> run audit --diff > <dir>/<branch>.audit`
-   and `git log --reverse --format=%h --name-only main..<branch> --output=<dir>/<branch>.commits`.
+2. Once `git -C <worktree> status --short` prints nothing, write the inputs, unread, to a folder `<dir>`, leaving out
+   the generated copies, which `mise run check:gen` holds to upstream plus the patches the diff keeps:
+   `git diff main...<branch> --output=<dir>/<branch>.diff -- . ':!third_party/gen'`,
+   `mise -C <worktree> run audit --diff > <dir>/<branch>.audit` and
+   `git log --reverse --format=%h --name-only main..<branch> --output=<dir>/<branch>.commits -- . ':!third_party/gen'`.
 3. Start the role (Agent tool, `subagent_type` `conformance-reviewer`) with only this prompt: "Run the
    `review-conformance` recipe. Diff: <file>. Commits: <file>. Audit: <file>. Worktree: <path>. Kind of change: the
    <name> recipe (or RFC §<n> while it has none). Same drive: <the other branches' diff files, or none>, merging in
    this order: <the branches, this one included>. Verdict: <dir>/<branch>.verdict." Never add the author's report, the
    ticket's text or a commit message.
 4. BLOCK: run `mise run t verdict <id> <verdict file>`, and send the author only that path. The author fixes in this
-   drive. Then write the fixes alone (`git diff <reviewed tip>..<branch> --output=<dir>/<branch>.r<n>.diff`) and
-   continue the same reviewer with only: "Re-check. Delta: <file>. Verdict: <the verdict file>." Repeat until PASS.
+   drive. Then write the fixes alone, less the copies as in step 2
+   (`git diff <reviewed tip>..<branch> --output=<dir>/<branch>.r<n>.diff -- . ':!third_party/gen'`), and continue
+   the same reviewer with only: "Re-check. Delta: <file>. Verdict: <the verdict file>." Repeat until PASS.
 5. Only a branch with a PASS, or skipped in step 1, joins the drive's gate batch. Close each merged one with
    `mise run t done <id> <commit>`. One still blocked when the drive ends goes back with `mise run t start <id>`.
 6. PROPOSE lines, and NIT lines the author left, wait for the steward pass at the end of the drive. Never send them
