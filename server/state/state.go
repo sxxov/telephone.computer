@@ -63,6 +63,7 @@ func (s *Service) GetState(ctx context.Context, _ apiv1server.GetStateRequest) (
 		}
 		answer := &apiv1.GetStateResponse{
 			StateVersion: uint64(version), UserId: user, Spaces: view.Spaces, Funded: view.Funded,
+			Invitations: view.Invitations,
 		}
 		etag, err := ETag(answer)
 		if err != nil {
@@ -95,7 +96,8 @@ func ETag(answer *apiv1.GetStateResponse) (string, error) {
 }
 
 // cacheControl keeps an answer out of every shared cache, and has a device hold it for MaxAge, or until until, the
-// earliest end of a paid period it counts, should that come sooner: in whole seconds rounded down, so never past it.
+// earliest end of a paid period, an invite or a link it counts, should that come sooner: in whole seconds rounded
+// down, so never past it.
 func cacheControl(now, until time.Time) string {
 	age := MaxAge
 	if !until.IsZero() {

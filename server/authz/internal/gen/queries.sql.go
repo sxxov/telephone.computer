@@ -12,6 +12,73 @@ import (
 	api "telephone.computer/shared/gen/api/v1"
 )
 
+const addMember = `-- name: AddMember :execrows
+INSERT INTO space_members (space_id, user_id, role, joined_at) VALUES (?1, ?2, ?3, ?4)
+ON CONFLICT (space_id, user_id) DO NOTHING
+`
+
+type AddMemberParams struct {
+	SpaceID  string
+	UserID   string
+	Role     api.Role
+	JoinedAt int64
+}
+
+// Adds a member. One who is a member already keeps their role, and no row is written.
+func (q *Queries) AddMember(ctx context.Context, arg AddMemberParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, addMember,
+		arg.SpaceID,
+		arg.UserID,
+		arg.Role,
+		arg.JoinedAt,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const assignChat = `-- name: AssignChat :execrows
+INSERT INTO space_assignments (space_id, owner_id, chat_key, assigned_at)
+VALUES (?1, ?2, ?3, ?4)
+ON CONFLICT (space_id, owner_id, chat_key) DO NOTHING
+`
+
+type AssignChatParams struct {
+	SpaceID    string
+	OwnerID    string
+	ChatKey    string
+	AssignedAt int64
+}
+
+// Assigns a member's chat to a Space. A chat assigned already keeps the time it was first assigned, and no row is
+// written.
+func (q *Queries) AssignChat(ctx context.Context, arg AssignChatParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, assignChat,
+		arg.SpaceID,
+		arg.OwnerID,
+		arg.ChatKey,
+		arg.AssignedAt,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const deleteSpace = `-- name: DeleteSpace :execrows
+DELETE FROM spaces WHERE id = ?1
+`
+
+// Deletes a Space, and through the cascade its members, assignments, invites, link, requests and entitlement.
+func (q *Queries) DeleteSpace(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteSpace, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const funding = `-- name: Funding :many
 WITH paid AS (
   SELECT m.space_id, m.select_all_since, e.until FROM space_members AS m
@@ -76,6 +143,203 @@ func (q *Queries) Funding(ctx context.Context, arg FundingParams) ([]FundingRow,
 	return items, nil
 }
 
+const invitations = `-- name: Invitations :many
+SELECT i.id, i.space_id, s.name, i.expires_at FROM space_invites AS i
+JOIN spaces AS s ON s.id = i.space_id
+JOIN users AS u ON u.email_digest = i.email_digest
+WHERE u.id = ?1 AND u.email_digest != '' AND i.expires_at > CAST(?2 AS INTEGER)
+  AND NOT EXISTS (SELECT 1 FROM space_members AS m WHERE m.space_id = i.space_id AND m.user_id = u.id)
+ORDER BY i.invited_at, i.id
+`
+
+type InvitationsParams struct {
+	UserID string
+	Now    int64
+}
+
+type InvitationsRow struct {
+	ID        string
+	SpaceID   string
+	Name      string
+	ExpiresAt int64
+}
+
+// The live invites to the email a user last signed in with, to Spaces they are no member of, oldest first.
+func (q *Queries) Invitations(ctx context.Context, arg InvitationsParams) ([]InvitationsRow, error) {
+	rows, err := q.db.QueryContext(ctx, invitations, arg.UserID, arg.Now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []InvitationsRow
+	for rows.Next() {
+		var i InvitationsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.SpaceID,
+			&i.Name,
+			&i.ExpiresAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const managedInvites = `-- name: ManagedInvites :many
+SELECT i.space_id, i.id, i.email, i.expires_at FROM space_invites AS i
+JOIN space_members AS m ON m.space_id = i.space_id
+WHERE m.user_id = ?1 AND m.role IN ('owner', 'admin') AND i.expires_at > CAST(?2 AS INTEGER)
+ORDER BY i.space_id, i.invited_at, i.id
+`
+
+type ManagedInvitesParams struct {
+	UserID string
+	Now    int64
+}
+
+type ManagedInvitesRow struct {
+	SpaceID   string
+	ID        string
+	Email     string
+	ExpiresAt int64
+}
+
+// The live invites by email of each Space a user is its owner or an admin of, oldest first.
+func (q *Queries) ManagedInvites(ctx context.Context, arg ManagedInvitesParams) ([]ManagedInvitesRow, error) {
+	rows, err := q.db.QueryContext(ctx, managedInvites, arg.UserID, arg.Now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ManagedInvitesRow
+	for rows.Next() {
+		var i ManagedInvitesRow
+		if err := rows.Scan(
+			&i.SpaceID,
+			&i.ID,
+			&i.Email,
+			&i.ExpiresAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const managedJoinRequests = `-- name: ManagedJoinRequests :many
+SELECT r.space_id, r.user_id, r.requested_at FROM space_join_requests AS r
+JOIN space_members AS m ON m.space_id = r.space_id
+WHERE m.user_id = ?1 AND m.role IN ('owner', 'admin')
+ORDER BY r.space_id, r.requested_at, r.user_id
+`
+
+// The requests to join waiting in each Space a user is its owner or an admin of, oldest first.
+func (q *Queries) ManagedJoinRequests(ctx context.Context, userID string) ([]SpaceJoinRequest, error) {
+	rows, err := q.db.QueryContext(ctx, managedJoinRequests, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SpaceJoinRequest
+	for rows.Next() {
+		var i SpaceJoinRequest
+		if err := rows.Scan(&i.SpaceID, &i.UserID, &i.RequestedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const managedLinks = `-- name: ManagedLinks :many
+SELECT l.space_id, l.expires_at FROM space_links AS l
+JOIN space_members AS m ON m.space_id = l.space_id
+WHERE m.user_id = ?1 AND m.role IN ('owner', 'admin') AND l.expires_at > CAST(?2 AS INTEGER)
+`
+
+type ManagedLinksParams struct {
+	UserID string
+	Now    int64
+}
+
+type ManagedLinksRow struct {
+	SpaceID   string
+	ExpiresAt int64
+}
+
+// The live invite link of each Space a user is its owner or an admin of.
+func (q *Queries) ManagedLinks(ctx context.Context, arg ManagedLinksParams) ([]ManagedLinksRow, error) {
+	rows, err := q.db.QueryContext(ctx, managedLinks, arg.UserID, arg.Now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ManagedLinksRow
+	for rows.Next() {
+		var i ManagedLinksRow
+		if err := rows.Scan(&i.SpaceID, &i.ExpiresAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const memberIDs = `-- name: MemberIDs :many
+SELECT user_id FROM space_members WHERE space_id = ?1 ORDER BY user_id
+`
+
+// The users who are members of a Space.
+func (q *Queries) MemberIDs(ctx context.Context, spaceID string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, memberIDs, spaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var user_id string
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const membership = `-- name: Membership :one
 SELECT role, select_all_since FROM space_members WHERE space_id = ?1 AND user_id = ?2
 `
@@ -96,6 +360,118 @@ func (q *Queries) Membership(ctx context.Context, arg MembershipParams) (Members
 	var i MembershipRow
 	err := row.Scan(&i.Role, &i.SelectAllSince)
 	return i, err
+}
+
+const removeMember = `-- name: RemoveMember :execrows
+DELETE FROM space_members WHERE space_id = ?1 AND user_id = ?2
+`
+
+type RemoveMemberParams struct {
+	SpaceID string
+	UserID  string
+}
+
+// Takes a member out, and their assignments with them (the cascade).
+func (q *Queries) RemoveMember(ctx context.Context, arg RemoveMemberParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, removeMember, arg.SpaceID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const selectAllOff = `-- name: SelectAllOff :execrows
+UPDATE space_members SET select_all_since = 0
+WHERE space_id = ?1 AND user_id = ?2 AND select_all_since != 0
+`
+
+type SelectAllOffParams struct {
+	SpaceID string
+	UserID  string
+}
+
+// Turns a member's Select All off. No row is written when it is off.
+func (q *Queries) SelectAllOff(ctx context.Context, arg SelectAllOffParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, selectAllOff, arg.SpaceID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const selectAllOn = `-- name: SelectAllOn :execrows
+UPDATE space_members SET select_all_since = ?1
+WHERE space_id = ?2 AND user_id = ?3 AND select_all_since = 0
+`
+
+type SelectAllOnParams struct {
+	Since   int64
+	SpaceID string
+	UserID  string
+}
+
+// Turns a member's Select All on. One that is on already keeps the time it was turned on, and no row is written.
+func (q *Queries) SelectAllOn(ctx context.Context, arg SelectAllOnParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, selectAllOn, arg.Since, arg.SpaceID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const setRole = `-- name: SetRole :execrows
+UPDATE space_members SET role = ?1 WHERE space_id = ?2 AND user_id = ?3 AND role != ?1
+`
+
+type SetRoleParams struct {
+	Role    api.Role
+	SpaceID string
+	UserID  string
+}
+
+// Gives a member a role. No row is written when they hold it already, or are no member.
+func (q *Queries) SetRole(ctx context.Context, arg SetRoleParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setRole, arg.Role, arg.SpaceID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const spaceSeats = `-- name: SpaceSeats :one
+SELECT s.plan, (SELECT count(*) FROM space_members AS m WHERE m.space_id = s.id) AS members
+FROM spaces AS s WHERE s.id = ?1
+`
+
+type SpaceSeatsRow struct {
+	Plan    api.Plan
+	Members int64
+}
+
+// A Space's plan, and how many members it has, which the plan's seats cap (BI-3): what Usage shows too.
+func (q *Queries) SpaceSeats(ctx context.Context, spaceID string) (SpaceSeatsRow, error) {
+	row := q.db.QueryRowContext(ctx, spaceSeats, spaceID)
+	var i SpaceSeatsRow
+	err := row.Scan(&i.Plan, &i.Members)
+	return i, err
+}
+
+const unassignChat = `-- name: UnassignChat :execrows
+DELETE FROM space_assignments WHERE space_id = ?1 AND owner_id = ?2 AND chat_key = ?3
+`
+
+type UnassignChatParams struct {
+	SpaceID string
+	OwnerID string
+	ChatKey string
+}
+
+func (q *Queries) UnassignChat(ctx context.Context, arg UnassignChatParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, unassignChat, arg.SpaceID, arg.OwnerID, arg.ChatKey)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const userAssignments = `-- name: UserAssignments :many
@@ -174,7 +550,7 @@ func (q *Queries) UserSpaceMembers(ctx context.Context, userID string) ([]UserSp
 }
 
 const userSpaces = `-- name: UserSpaces :many
-SELECT s.id, s.name, s.plan, m.role, m.select_all_since
+SELECT s.id, s.name, s.plan, s.color, s.history_paused, s.history_continued_at, m.role, m.select_all_since
 FROM space_members AS m
 JOIN spaces AS s ON s.id = m.space_id
 WHERE m.user_id = ?1
@@ -182,11 +558,14 @@ ORDER BY s.created_at, s.id
 `
 
 type UserSpacesRow struct {
-	ID             string
-	Name           string
-	Plan           api.Plan
-	Role           api.Role
-	SelectAllSince int64
+	ID                 string
+	Name               string
+	Plan               api.Plan
+	Color              api.SpaceColor
+	HistoryPaused      bool
+	HistoryContinuedAt int64
+	Role               api.Role
+	SelectAllSince     int64
 }
 
 // The Spaces a user is a member of, oldest first, each with the user's role and Select All. Which are paid for is
@@ -204,6 +583,9 @@ func (q *Queries) UserSpaces(ctx context.Context, userID string) ([]UserSpacesRo
 			&i.ID,
 			&i.Name,
 			&i.Plan,
+			&i.Color,
+			&i.HistoryPaused,
+			&i.HistoryContinuedAt,
 			&i.Role,
 			&i.SelectAllSince,
 		); err != nil {

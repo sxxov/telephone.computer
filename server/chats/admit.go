@@ -65,14 +65,14 @@ func (s *Service) admit(ctx context.Context, user string, req apiv1server.Upload
 	applied bool,
 ) (*flight, error) {
 	key := flightKey{user, req.WindowKey}
-	r := reservation{space: g.Space, bytes: size(req)}
+	r := reservation{space: g.Space(), bytes: size(req)}
 	if !applied {
 		r.messages = int64(len(req.Messages))
 	}
 	start, next := Period(g.At())
 	for {
 		s.mu.Lock()
-		f, seen := s.flights[key], s.released[g.Space]
+		f, seen := s.flights[key], s.released[g.Space()]
 		s.mu.Unlock()
 		if f != nil {
 			return f, nil
@@ -80,7 +80,7 @@ func (s *Service) admit(ctx context.Context, user string, req apiv1server.Upload
 		var used, quota int64
 		if !applied {
 			var err error
-			if used, quota, err = s.usage(ctx, g.Space, start); err != nil {
+			if used, quota, err = s.usage(ctx, g.Space(), start); err != nil {
 				return nil, err
 			}
 		}

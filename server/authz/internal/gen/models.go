@@ -3,3 +3,9 @@
 //   sqlc v1.31.1
 
 package authzdb
+
+type SpaceJoinRequest struct {
+	SpaceID     string
+	UserID      string
+	RequestedAt int64
+}

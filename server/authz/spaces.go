@@ -15,20 +15,25 @@ import (
 // View is what a user sees of the Spaces they are a member of at an instant, as GetState answers it.
 type View struct {
 	// Spaces is each Space, oldest first: with every member and the user's role, the chats the user assigned to it one
-	// by one, their Select All, and its paid period while it is paid for.
+	// by one, their Select All, its paid period while it is paid for, its colour and memory import, and, to its owner
+	// and admins, its live invites and link and its pending join requests.
 	Spaces []*apiv1.Space
+	// Invitations is the live invites to the email the user last signed in with, to Spaces they are no member of.
+	Invitations []*apiv1.Invitation
 	// Funded is what Check admits Process for at that instant: Select All, when the user's is on in a Space paid for,
 	// or else the chats they assigned one by one to one.
 	Funded *apiv1.FundedChats
-	// Until is the earliest end of a paid period the view counts, zero when none it counts has an end.
+	// Until is the earliest instant the view changes with no write: the end of a paid period, an invite or a link it
+	// counts; zero when none it counts has an end.
 	Until time.Time
 	// At is the instant Spaces read the clock at, which the view holds at.
 	At time.Time
 }
 
-// Spaces returns what user sees now of the Spaces they are a member of, reading through tx, at the instant it reads
-// the clock. It decides nothing: a member sees their Spaces' members and their own assignments alone, and which
-// Spaces are paid for, and what they fund, are the rows of Funding that Check reads too.
+// Spaces returns what user sees now of the Spaces they are a member of, and the invites to them, reading through tx,
+// at the instant it reads the clock. It decides nothing: a member sees their Spaces' members and their own
+// assignments alone, an owner or admin the invites and requests too, and which Spaces are paid for, and what they
+// fund, are the rows of Funding that Check reads too.
 func Spaces(ctx context.Context, tx *sql.Tx, user string) (View, error) {
 	now := time.Now()
 	q := authzdb.New(tx)
@@ -51,9 +56,18 @@ func Spaces(ctx context.Context, tx *sql.Tx, user string) (View, error) {
 	v := View{Spaces: make([]*apiv1.Space, 0, len(rows)), Funded: &apiv1.FundedChats{}, At: now}
 	byID := make(map[string]*apiv1.Space, len(rows))
 	for _, row := range rows {
-		s := &apiv1.Space{Id: row.ID, Name: row.Name, Plan: row.Plan, Role: row.Role, SelectAll: row.SelectAllSince > 0}
+		s := &apiv1.Space{
+			Id: row.ID, Name: row.Name, Plan: row.Plan, Color: row.Color, Role: row.Role,
+			SelectAll: row.SelectAllSince > 0, History: &apiv1.HistoryImport{Paused: row.HistoryPaused},
+		}
+		if row.HistoryContinuedAt > 0 {
+			s.History.ContinuedAt = timestamppb.New(time.UnixMilli(row.HistoryContinuedAt))
+		}
 		v.Spaces = append(v.Spaces, s)
 		byID[row.ID] = s
+	}
+	if err := v.managed(ctx, q, user, now, byID); err != nil {
+		return View{}, err
 	}
 	for _, m := range members {
 		byID[m.SpaceID].Members = append(byID[m.SpaceID].Members, &apiv1.SpaceMember{
@@ -72,11 +86,7 @@ func Spaces(ctx context.Context, tx *sql.Tx, user string) (View, error) {
 		// the Space's own row: it is paid for now
 		paid := &apiv1.Entitlement{}
 		if row.Until.Valid {
-			until := time.UnixMilli(row.Until.Int64)
-			paid.Until = timestamppb.New(until)
-			if v.Until.IsZero() || until.Before(v.Until) {
-				v.Until = until
-			}
+			paid.Until = v.ends(row.Until.Int64)
 		}
 		byID[row.SpaceID].Entitlement = paid
 		v.Funded.SelectAll = v.Funded.SelectAll || funds(row, "") // the row funds every chat, a chat named by none too
@@ -85,5 +95,56 @@ func Spaces(ctx context.Context, tx *sql.Tx, user string) (View, error) {
 		slices.Sort(keys)
 		v.Funded.Keys = slices.Compact(keys)
 	}
+	invitations, err := q.Invitations(ctx, authzdb.InvitationsParams{UserID: user, Now: now.UnixMilli()})
+	if err != nil {
+		return View{}, err
+	}
+	for _, i := range invitations {
+		v.Invitations = append(v.Invitations, &apiv1.Invitation{
+			Id: i.ID, SpaceId: i.SpaceID, SpaceName: i.Name, ExpiresAt: v.ends(i.ExpiresAt),
+		})
+	}
 	return v, nil
+}
+
+// managed adds to each Space in byID that user is its owner or an admin of its live invites and link and its pending
+// join requests, as they stand at now.
+func (v *View) managed(ctx context.Context, q *authzdb.Queries, user string, now time.Time,
+	byID map[string]*apiv1.Space,
+) error {
+	invites, err := q.ManagedInvites(ctx, authzdb.ManagedInvitesParams{UserID: user, Now: now.UnixMilli()})
+	if err != nil {
+		return err
+	}
+	for _, i := range invites {
+		byID[i.SpaceID].Invites = append(byID[i.SpaceID].Invites, &apiv1.SpaceInvite{
+			Id: i.ID, Email: i.Email, ExpiresAt: v.ends(i.ExpiresAt),
+		})
+	}
+	links, err := q.ManagedLinks(ctx, authzdb.ManagedLinksParams{UserID: user, Now: now.UnixMilli()})
+	if err != nil {
+		return err
+	}
+	for _, l := range links {
+		byID[l.SpaceID].LinkExpiresAt = v.ends(l.ExpiresAt)
+	}
+	requests, err := q.ManagedJoinRequests(ctx, user)
+	if err != nil {
+		return err
+	}
+	for _, r := range requests {
+		byID[r.SpaceID].JoinRequests = append(byID[r.SpaceID].JoinRequests, &apiv1.SpaceJoinRequest{
+			UserId: r.UserID, RequestedAt: timestamppb.New(time.UnixMilli(r.RequestedAt)),
+		})
+	}
+	return nil
+}
+
+// ends is an instant the view stops holding at, in Unix milliseconds, which it counts toward Until.
+func (v *View) ends(at int64) *timestamppb.Timestamp {
+	until := time.UnixMilli(at)
+	if v.Until.IsZero() || until.Before(v.Until) {
+		v.Until = until
+	}
+	return timestamppb.New(until)
 }

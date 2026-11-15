@@ -1,15 +1,17 @@
 // Package spaces serves SpaceService over control.db (RFC §7.6). Each call is one write transaction: authz.Check
-// decides it, the call makes its change, and the caller's state version moves to now when the change shows in their
-// GetState. A call that removes access, Unassign and turning Select All off, answers only once the bucket holds a copy
-// of control.db with the change (RFC §7.2), waiting outside the transaction; a retry changes nothing and waits again.
-// Members read the memories of a chat through authz alone, so a removal holds from its commit on (SP-4).
+// decides it, the call makes its change, through authz's writes for membership and assignments, and the state version
+// of everyone whose GetState shows the change moves to now: a change to a Space's membership, roles, name, invites or
+// memory import moves every member's, and a change to the caller's own assignments theirs alone. A call that removes
+// access (Unassign, turning Select All off, RevokeInvite, RevokeLink, DeclineJoinRequest, Leave, RemoveMember, Delete)
+// answers only once the bucket holds a copy of control.db with the change (RFC §7.2), waiting outside the
+// transaction; a retry changes nothing and waits again. Members read the memories of a chat through authz alone, so a
+// removal holds from its commit on (SP-4).
 package spaces
 
 import (
 	"context"
 	"database/sql"
 	"errors"
-	"time"
 
 	"connectrpc.com/connect"
 
@@ -22,8 +24,8 @@ import (
 )
 
 // ErrSelectAll is why Unassign refuses while the caller's Select All is on in the Space. Taking a chat out of Select
-// All leaves the caller's other chats assigned one by one (RFC §7.6), and until the server knows the caller's chats it
-// has none to list, so for now the caller turns Select All off first.
+// All leaves the caller's other chats assigned one by one (RFC §7.6, C55), and until devices register the caller's
+// chats (ChatService.RegisterChats) the server has none to list, so for now the caller turns Select All off first.
 var ErrSelectAll = errors.New("the caller's Select All shares every chat of theirs in that Space: turn it off, then " +
 	"take chats out")
 
@@ -44,68 +46,113 @@ func New(control *sqltx.File, landed func(context.Context) error, paymentBypass 
 	return &Service{control: control, landed: landed, paymentBypass: paymentBypass}
 }
 
+// act runs change in one write transaction, as the caller, once Check grants them action on r; change reports whether
+// it changed what every member of the Space sees, whose state versions then move to the grant's instant.
+func (s *Service) act(ctx context.Context, action authz.Action, r authz.Resource,
+	change func(q *controldb.Queries, tx *sql.Tx, g authz.Grant) (bool, error),
+) error {
+	user := session.CallerOf(ctx).User
+	return s.control.Write(ctx, func(tx *sql.Tx) error {
+		g, err := authz.Check(ctx, tx, user, action, r)
+		if err != nil {
+			return err
+		}
+		changed, err := change(controldb.New(tx), tx, g)
+		if err != nil || !changed {
+			return err
+		}
+		return authz.BumpMembers(ctx, tx, g)
+	})
+}
+
+// removing is act for a call that removes access: it answers once the bucket holds the change, and a retry that
+// changes nothing waits again. change bumps before it removes anyone, so they learn of it too.
+func (s *Service) removing(ctx context.Context, action authz.Action, r authz.Resource,
+	change func(q *controldb.Queries, tx *sql.Tx, g authz.Grant) error,
+) error {
+	user := session.CallerOf(ctx).User
+	err := s.control.Write(ctx, func(tx *sql.Tx) error {
+		g, err := authz.Check(ctx, tx, user, action, r)
+		if err != nil {
+			return err
+		}
+		return change(controldb.New(tx), tx, g)
+	})
+	if err != nil {
+		return err
+	}
+	return s.landed(ctx)
+}
+
 // Create makes the Space, with the caller as its owner and its first selection, or changes nothing when the caller
 // made it already.
 func (s *Service) Create(ctx context.Context, req apiv1server.SpaceServiceCreateRequest) (
 	*apiv1.SpaceServiceCreateResponse, error,
 ) {
-	user := session.CallerOf(ctx).User
-	err := s.control.Write(ctx, func(tx *sql.Tx) error {
-		g, err := authz.Check(ctx, tx, user, authz.Create, authz.Resource{Space: req.SpaceId})
-		if err != nil || g.Role == apiv1.Role_ROLE_OWNER {
-			return err
-		}
-		now := g.At()
-		q := controldb.New(tx)
-		if err := q.AddSpace(ctx, controldb.AddSpaceParams{
-			ID: req.SpaceId, Name: req.Name, Plan: req.Plan, CreatedAt: now.UnixMilli(),
-		}); err != nil {
-			return err
-		}
-		if err := q.AddMember(ctx, controldb.AddMemberParams{
-			SpaceID: req.SpaceId, UserID: user, Role: apiv1.Role_ROLE_OWNER, JoinedAt: now.UnixMilli(),
-		}); err != nil {
-			return err
-		}
-		if _, err := assign(ctx, q, req.SpaceId, user, req.Chats.Keys, now); err != nil {
-			return err
-		}
-		if req.SelectAll {
-			if _, err := q.SelectAllOn(ctx, controldb.SelectAllOnParams{
-				SpaceID: req.SpaceId, UserID: user, Since: now.UnixMilli(),
+	err := s.act(ctx, authz.Create, authz.Resource{Space: req.SpaceId},
+		func(q *controldb.Queries, tx *sql.Tx, g authz.Grant) (bool, error) {
+			if g.Role() == apiv1.Role_ROLE_OWNER {
+				return false, nil
+			}
+			color := req.Color
+			if color == apiv1.SpaceColor_SPACE_COLOR_UNSPECIFIED {
+				color = apiv1.SpaceColor_SPACE_COLOR_BLUE
+			}
+			if err := q.AddSpace(ctx, controldb.AddSpaceParams{
+				ID: req.SpaceId, Name: req.Name, Plan: req.Plan, Color: color, CreatedAt: g.At().UnixMilli(),
 			}); err != nil {
-				return err
+				return false, err
 			}
-		}
-		if s.paymentBypass {
-			if err := q.GrantEntitlement(ctx, req.SpaceId); err != nil {
-				return err
+			user := session.CallerOf(ctx).User
+			if _, err := authz.AddMember(ctx, tx, g, user, apiv1.Role_ROLE_OWNER); err != nil {
+				return false, err
 			}
-		}
-		return bump(ctx, q, user, now)
-	})
+			if _, err := authz.AssignChats(ctx, tx, g, req.Chats.Keys); err != nil {
+				return false, err
+			}
+			if req.SelectAll {
+				if _, err := authz.TurnSelectAll(ctx, tx, g, true); err != nil {
+					return false, err
+				}
+			}
+			if s.paymentBypass {
+				if err := q.GrantEntitlement(ctx, req.SpaceId); err != nil {
+					return false, err
+				}
+			}
+			return true, nil
+		})
 	if err != nil {
 		return nil, err
 	}
 	return &apiv1.SpaceServiceCreateResponse{}, nil
 }
 
+// Update renames the Space, and recolours it when the request names a colour.
+func (s *Service) Update(ctx context.Context, req apiv1server.SpaceServiceUpdateRequest) (
+	*apiv1.SpaceServiceUpdateResponse, error,
+) {
+	err := s.act(ctx, authz.Update, authz.Resource{Space: req.SpaceId},
+		func(q *controldb.Queries, _ *sql.Tx, g authz.Grant) (bool, error) {
+			renamed, err := q.RenameSpace(ctx, controldb.RenameSpaceParams{ID: g.Space(), Name: req.Name})
+			if err != nil || req.Color == apiv1.SpaceColor_SPACE_COLOR_UNSPECIFIED {
+				return renamed > 0, err
+			}
+			recoloured, err := q.RecolorSpace(ctx, controldb.RecolorSpaceParams{ID: g.Space(), Color: req.Color})
+			return renamed+recoloured > 0, err
+		})
+	if err != nil {
+		return nil, err
+	}
+	return &apiv1.SpaceServiceUpdateResponse{}, nil
+}
+
 // Assign assigns the request's chats of the caller's to the Space.
 func (s *Service) Assign(ctx context.Context, req apiv1server.SpaceServiceAssignRequest) (
 	*apiv1.SpaceServiceAssignResponse, error,
 ) {
-	user := session.CallerOf(ctx).User
-	err := s.control.Write(ctx, func(tx *sql.Tx) error {
-		g, err := authz.Check(ctx, tx, user, authz.Assign, authz.Resource{Space: req.SpaceId})
-		if err != nil {
-			return err
-		}
-		q := controldb.New(tx)
-		changed, err := assign(ctx, q, req.SpaceId, user, req.Chats.Keys, g.At())
-		if err != nil || !changed {
-			return err
-		}
-		return bump(ctx, q, user, g.At())
+	err := s.own(ctx, authz.Assign, req.SpaceId, func(tx *sql.Tx, g authz.Grant) (bool, error) {
+		return authz.AssignChats(ctx, tx, g, req.Chats.Keys)
 	})
 	if err != nil {
 		return nil, err
@@ -117,28 +164,11 @@ func (s *Service) Assign(ctx context.Context, req apiv1server.SpaceServiceAssign
 func (s *Service) Unassign(ctx context.Context, req apiv1server.SpaceServiceUnassignRequest) (
 	*apiv1.SpaceServiceUnassignResponse, error,
 ) {
-	user := session.CallerOf(ctx).User
-	err := s.control.Write(ctx, func(tx *sql.Tx) error {
-		g, err := authz.Check(ctx, tx, user, authz.Assign, authz.Resource{Space: req.SpaceId})
-		if err != nil {
-			return err
+	err := s.own(ctx, authz.Assign, req.SpaceId, func(tx *sql.Tx, g authz.Grant) (bool, error) {
+		if g.SelectAll() {
+			return false, connect.NewError(connect.CodeFailedPrecondition, ErrSelectAll)
 		}
-		if g.SelectAll {
-			return connect.NewError(connect.CodeFailedPrecondition, ErrSelectAll)
-		}
-		q := controldb.New(tx)
-		changed := false
-		for _, chat := range req.Chats.Keys {
-			n, err := q.UnassignChat(ctx, controldb.UnassignChatParams{SpaceID: req.SpaceId, OwnerID: user, ChatKey: chat})
-			if err != nil {
-				return err
-			}
-			changed = changed || n > 0
-		}
-		if !changed {
-			return nil
-		}
-		return bump(ctx, q, user, g.At())
+		return authz.UnassignChats(ctx, tx, g, req.Chats.Keys)
 	})
 	if err == nil {
 		err = s.landed(ctx)
@@ -153,25 +183,8 @@ func (s *Service) Unassign(ctx context.Context, req apiv1server.SpaceServiceUnas
 func (s *Service) SetSelectAll(ctx context.Context, req apiv1server.SetSelectAllRequest) (
 	*apiv1.SetSelectAllResponse, error,
 ) {
-	user := session.CallerOf(ctx).User
-	err := s.control.Write(ctx, func(tx *sql.Tx) error {
-		g, err := authz.Check(ctx, tx, user, authz.SetSelectAll, authz.Resource{Space: req.SpaceId})
-		if err != nil {
-			return err
-		}
-		q := controldb.New(tx)
-		var n int64
-		if req.On {
-			n, err = q.SelectAllOn(ctx, controldb.SelectAllOnParams{
-				SpaceID: req.SpaceId, UserID: user, Since: g.At().UnixMilli(),
-			})
-		} else {
-			n, err = q.SelectAllOff(ctx, controldb.SelectAllOffParams{SpaceID: req.SpaceId, UserID: user})
-		}
-		if err != nil || n == 0 {
-			return err
-		}
-		return bump(ctx, q, user, g.At())
+	err := s.own(ctx, authz.SetSelectAll, req.SpaceId, func(tx *sql.Tx, g authz.Grant) (bool, error) {
+		return authz.TurnSelectAll(ctx, tx, g, req.On)
 	})
 	if err == nil && !req.On {
 		err = s.landed(ctx)
@@ -182,23 +195,23 @@ func (s *Service) SetSelectAll(ctx context.Context, req apiv1server.SetSelectAll
 	return &apiv1.SetSelectAllResponse{}, nil
 }
 
-// assign assigns chats of owner's to space at now, reporting whether any was not assigned before.
-func assign(ctx context.Context, q *controldb.Queries, space, owner string, chats []string, now time.Time) (
-	changed bool, err error,
-) {
-	for _, chat := range chats {
-		n, err := q.AssignChat(ctx, controldb.AssignChatParams{
-			SpaceID: space, OwnerID: owner, ChatKey: chat, AssignedAt: now.UnixMilli(),
-		})
+// own runs change, a change to the caller's own assignments in space that action grants, in one write transaction,
+// moving the caller's state version alone when it changes anything: no other member's GetState shows it.
+func (s *Service) own(ctx context.Context, action authz.Action, space string,
+	change func(tx *sql.Tx, g authz.Grant) (bool, error),
+) error {
+	user := session.CallerOf(ctx).User
+	return s.control.Write(ctx, func(tx *sql.Tx) error {
+		g, err := authz.Check(ctx, tx, user, action, authz.Resource{Space: space})
 		if err != nil {
-			return false, err
+			return err
 		}
-		changed = changed || n > 0
-	}
-	return changed, nil
-}
-
-// bump moves user's state version to now, in the transaction that changed what GetState answers them.
-func bump(ctx context.Context, q *controldb.Queries, user string, now time.Time) error {
-	return q.BumpStateVersion(ctx, controldb.BumpStateVersionParams{UserID: user, Now: now.UnixMicro()})
+		changed, err := change(tx, g)
+		if err != nil || !changed {
+			return err
+		}
+		return controldb.New(tx).BumpStateVersion(ctx, controldb.BumpStateVersionParams{
+			UserID: user, Now: g.At().UnixMicro(),
+		})
+	})
 }

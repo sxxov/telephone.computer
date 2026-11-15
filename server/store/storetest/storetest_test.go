@@ -133,7 +133,7 @@ func TestPaidUntilEndsASpacesPaidPeriod(t *testing.T) {
 	const space = "00000000-0000-4000-8000-00000000000a"
 	if err := f.Write(ctx, func(tx *sql.Tx) error {
 		return controldb.New(tx).AddSpace(ctx, controldb.AddSpaceParams{
-			ID: space, Name: "Family", Plan: apiv1.Plan_PLAN_TEAM, CreatedAt: 1,
+			ID: space, Name: "Family", Plan: apiv1.Plan_PLAN_TEAM, Color: apiv1.SpaceColor_SPACE_COLOR_BLUE, CreatedAt: 1,
 		})
 	}); err != nil {
 		t.Fatal(err)

@@ -162,7 +162,7 @@ func (s *Service) make(ctx context.Context, f *sqltx.File, w work, g authz.Grant
 		}
 	}
 	o := outcome{summary: &apiv1.WindowSummary{Memories: uint32(len(result.Memories)), Replyable: result.Replyable},
-		space: g.Space, messages: int64(len(fresh))}
+		space: g.Space(), messages: int64(len(fresh))}
 	err := f.Write(ctx, func(tx *sql.Tx) error {
 		q := tenantdb.New(tx)
 		for _, m := range result.Memories {
@@ -179,7 +179,7 @@ func (s *Service) make(ctx context.Context, f *sqltx.File, w work, g authz.Grant
 		}
 		o.committed = commitTime()
 		if err := q.AddReceipt(ctx, tenantdb.AddReceiptParams{
-			WindowKey: w.Key, ChatKey: w.ChatKey, Kind: w.kind, SpaceID: g.Space,
+			WindowKey: w.Key, ChatKey: w.ChatKey, Kind: w.kind, SpaceID: g.Space(),
 			Messages: int64(len(fresh)), Memories: int64(len(result.Memories)), CommittedAt: o.committed,
 		}); err != nil {
 			return err

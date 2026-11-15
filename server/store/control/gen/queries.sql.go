@@ -37,35 +37,35 @@ func (q *Queries) AddDevice(ctx context.Context, arg AddDeviceParams) error {
 	return err
 }
 
-const addMember = `-- name: AddMember :exec
-INSERT INTO space_members (space_id, user_id, role, joined_at) VALUES (?1, ?2, ?3, ?4)
+const addJoinRequest = `-- name: AddJoinRequest :execrows
+INSERT INTO space_join_requests (space_id, user_id, requested_at) VALUES (?1, ?2, ?3)
+ON CONFLICT (space_id, user_id) DO NOTHING
 `
 
-type AddMemberParams struct {
-	SpaceID  string
-	UserID   string
-	Role     api.Role
-	JoinedAt int64
+type AddJoinRequestParams struct {
+	SpaceID     string
+	UserID      string
+	RequestedAt int64
 }
 
-func (q *Queries) AddMember(ctx context.Context, arg AddMemberParams) error {
-	_, err := q.db.ExecContext(ctx, addMember,
-		arg.SpaceID,
-		arg.UserID,
-		arg.Role,
-		arg.JoinedAt,
-	)
-	return err
+// Asks to join a Space. Asking again keeps the time of the first request, and no row is written.
+func (q *Queries) AddJoinRequest(ctx context.Context, arg AddJoinRequestParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, addJoinRequest, arg.SpaceID, arg.UserID, arg.RequestedAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const addSpace = `-- name: AddSpace :exec
-INSERT INTO spaces (id, name, plan, created_at) VALUES (?1, ?2, ?3, ?4)
+INSERT INTO spaces (id, name, plan, color, created_at) VALUES (?1, ?2, ?3, ?4, ?5)
 `
 
 type AddSpaceParams struct {
 	ID        string
 	Name      string
 	Plan      api.Plan
+	Color     api.SpaceColor
 	CreatedAt int64
 }
 
@@ -75,6 +75,7 @@ func (q *Queries) AddSpace(ctx context.Context, arg AddSpaceParams) error {
 		arg.ID,
 		arg.Name,
 		arg.Plan,
+		arg.Color,
 		arg.CreatedAt,
 	)
 	return err
@@ -101,34 +102,6 @@ func (q *Queries) AddUser(ctx context.Context, arg AddUserParams) error {
 		arg.CreatedAt,
 	)
 	return err
-}
-
-const assignChat = `-- name: AssignChat :execrows
-INSERT INTO space_assignments (space_id, owner_id, chat_key, assigned_at)
-VALUES (?1, ?2, ?3, ?4)
-ON CONFLICT (space_id, owner_id, chat_key) DO NOTHING
-`
-
-type AssignChatParams struct {
-	SpaceID    string
-	OwnerID    string
-	ChatKey    string
-	AssignedAt int64
-}
-
-// Assigns a member's chat to a Space. A chat assigned already keeps the time it was first assigned, and no row is
-// written.
-func (q *Queries) AssignChat(ctx context.Context, arg AssignChatParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, assignChat,
-		arg.SpaceID,
-		arg.OwnerID,
-		arg.ChatKey,
-		arg.AssignedAt,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
 }
 
 const bumpStateVersion = `-- name: BumpStateVersion :exec
@@ -185,6 +158,20 @@ func (q *Queries) CommitWindow(ctx context.Context, arg CommitWindowParams) (int
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const continueHistory = `-- name: ContinueHistory :exec
+UPDATE spaces SET history_continued_at = ?1 WHERE id = ?2
+`
+
+type ContinueHistoryParams struct {
+	At int64
+	ID string
+}
+
+func (q *Queries) ContinueHistory(ctx context.Context, arg ContinueHistoryParams) error {
+	_, err := q.db.ExecContext(ctx, continueHistory, arg.At, arg.ID)
+	return err
 }
 
 const countSpaceUsage = `-- name: CountSpaceUsage :exec
@@ -251,6 +238,23 @@ func (q *Queries) DeletedUsers(ctx context.Context) ([]string, error) {
 		return nil, err
 	}
 	return items, nil
+}
+
+const dropJoinRequest = `-- name: DropJoinRequest :execrows
+DELETE FROM space_join_requests WHERE space_id = ?1 AND user_id = ?2
+`
+
+type DropJoinRequestParams struct {
+	SpaceID string
+	UserID  string
+}
+
+func (q *Queries) DropJoinRequest(ctx context.Context, arg DropJoinRequestParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, dropJoinRequest, arg.SpaceID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const dueDeferred = `-- name: DueDeferred :many
@@ -330,6 +334,78 @@ func (q *Queries) GrantEntitlement(ctx context.Context, spaceID string) error {
 	return err
 }
 
+const invite = `-- name: Invite :exec
+INSERT INTO space_invites (id, space_id, email, email_digest, invited_at, expires_at)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+ON CONFLICT (space_id, email_digest) DO UPDATE SET
+  email = excluded.email, invited_at = excluded.invited_at, expires_at = excluded.expires_at
+`
+
+type InviteParams struct {
+	ID          string
+	SpaceID     string
+	Email       string
+	EmailDigest string
+	InvitedAt   int64
+	ExpiresAt   int64
+}
+
+// Invites an address to a Space until expires_at. Inviting it again renews the invite, which keeps its id.
+func (q *Queries) Invite(ctx context.Context, arg InviteParams) error {
+	_, err := q.db.ExecContext(ctx, invite,
+		arg.ID,
+		arg.SpaceID,
+		arg.Email,
+		arg.EmailDigest,
+		arg.InvitedAt,
+		arg.ExpiresAt,
+	)
+	return err
+}
+
+const linkSpace = `-- name: LinkSpace :one
+SELECT s.id, s.name FROM space_links AS l JOIN spaces AS s ON s.id = l.space_id
+WHERE l.token = ?1 AND l.expires_at > CAST(?2 AS INTEGER)
+`
+
+type LinkSpaceParams struct {
+	Token string
+	Now   int64
+}
+
+type LinkSpaceRow struct {
+	ID   string
+	Name string
+}
+
+// The Space a live invite link is for, by the digest of its token.
+func (q *Queries) LinkSpace(ctx context.Context, arg LinkSpaceParams) (LinkSpaceRow, error) {
+	row := q.db.QueryRowContext(ctx, linkSpace, arg.Token, arg.Now)
+	var i LinkSpaceRow
+	err := row.Scan(&i.ID, &i.Name)
+	return i, err
+}
+
+const liveInvite = `-- name: LiveInvite :one
+SELECT i.space_id FROM space_invites AS i
+JOIN users AS u ON u.email_digest = i.email_digest
+WHERE i.id = ?1 AND u.id = ?2 AND u.email_digest != '' AND i.expires_at > CAST(?3 AS INTEGER)
+`
+
+type LiveInviteParams struct {
+	ID     string
+	UserID string
+	Now    int64
+}
+
+// The Space of a live invite to the email a user last signed in with.
+func (q *Queries) LiveInvite(ctx context.Context, arg LiveInviteParams) (string, error) {
+	row := q.db.QueryRowContext(ctx, liveInvite, arg.ID, arg.UserID, arg.Now)
+	var space_id string
+	err := row.Scan(&space_id)
+	return space_id, err
+}
+
 const logDeletion = `-- name: LogDeletion :exec
 INSERT INTO deletion_log (user_id, deleted_at) VALUES (?, ?) ON CONFLICT (user_id) DO NOTHING
 `
@@ -343,6 +419,24 @@ type LogDeletionParams struct {
 func (q *Queries) LogDeletion(ctx context.Context, arg LogDeletionParams) error {
 	_, err := q.db.ExecContext(ctx, logDeletion, arg.UserID, arg.DeletedAt)
 	return err
+}
+
+const pauseHistory = `-- name: PauseHistory :execrows
+UPDATE spaces SET history_paused = ?1 WHERE id = ?2 AND history_paused != ?1
+`
+
+type PauseHistoryParams struct {
+	Paused bool
+	ID     string
+}
+
+// Pauses or resumes a Space's memory import. No row is written when it is so already.
+func (q *Queries) PauseHistory(ctx context.Context, arg PauseHistoryParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, pauseHistory, arg.Paused, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const pushTokenHeldElsewhere = `-- name: PushTokenHeldElsewhere :one
@@ -363,6 +457,23 @@ func (q *Queries) PushTokenHeldElsewhere(ctx context.Context, arg PushTokenHeldE
 	var held bool
 	err := row.Scan(&held)
 	return held, err
+}
+
+const recolorSpace = `-- name: RecolorSpace :execrows
+UPDATE spaces SET color = ?1 WHERE id = ?2 AND color != ?1
+`
+
+type RecolorSpaceParams struct {
+	Color api.SpaceColor
+	ID    string
+}
+
+func (q *Queries) RecolorSpace(ctx context.Context, arg RecolorSpaceParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, recolorSpace, arg.Color, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const releasePushToken = `-- name: ReleasePushToken :exec
@@ -390,6 +501,23 @@ func (q *Queries) ReleasePushToken(ctx context.Context, arg ReleasePushTokenPara
 	return err
 }
 
+const renameSpace = `-- name: RenameSpace :execrows
+UPDATE spaces SET name = ?1 WHERE id = ?2 AND name != ?1
+`
+
+type RenameSpaceParams struct {
+	Name string
+	ID   string
+}
+
+func (q *Queries) RenameSpace(ctx context.Context, arg RenameSpaceParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, renameSpace, arg.Name, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const revokeDevice = `-- name: RevokeDevice :exec
 DELETE FROM devices WHERE id = ?1 AND user_id = ?2
 `
@@ -403,6 +531,51 @@ type RevokeDeviceParams struct {
 func (q *Queries) RevokeDevice(ctx context.Context, arg RevokeDeviceParams) error {
 	_, err := q.db.ExecContext(ctx, revokeDevice, arg.ID, arg.UserID)
 	return err
+}
+
+const revokeInvite = `-- name: RevokeInvite :many
+DELETE FROM space_invites WHERE id = ?1 AND space_id = ?2 RETURNING email_digest
+`
+
+type RevokeInviteParams struct {
+	ID      string
+	SpaceID string
+}
+
+// Withdraws an invite of a Space, answering the digest of the address it was to: none when it has gone already.
+func (q *Queries) RevokeInvite(ctx context.Context, arg RevokeInviteParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, revokeInvite, arg.ID, arg.SpaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var email_digest string
+		if err := rows.Scan(&email_digest); err != nil {
+			return nil, err
+		}
+		items = append(items, email_digest)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const revokeLink = `-- name: RevokeLink :execrows
+DELETE FROM space_links WHERE space_id = ?1
+`
+
+func (q *Queries) RevokeLink(ctx context.Context, spaceID string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, revokeLink, spaceID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const scheduleDeferred = `-- name: ScheduleDeferred :exec
@@ -429,45 +602,6 @@ func (q *Queries) ScheduleDeferred(ctx context.Context, arg ScheduleDeferredPara
 	return err
 }
 
-const selectAllOff = `-- name: SelectAllOff :execrows
-UPDATE space_members SET select_all_since = 0
-WHERE space_id = ?1 AND user_id = ?2 AND select_all_since != 0
-`
-
-type SelectAllOffParams struct {
-	SpaceID string
-	UserID  string
-}
-
-// Turns a member's Select All off. No row is written when it is off.
-func (q *Queries) SelectAllOff(ctx context.Context, arg SelectAllOffParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, selectAllOff, arg.SpaceID, arg.UserID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
-}
-
-const selectAllOn = `-- name: SelectAllOn :execrows
-UPDATE space_members SET select_all_since = ?1
-WHERE space_id = ?2 AND user_id = ?3 AND select_all_since = 0
-`
-
-type SelectAllOnParams struct {
-	Since   int64
-	SpaceID string
-	UserID  string
-}
-
-// Turns a member's Select All on. One that is on already keeps the time it was turned on, and no row is written.
-func (q *Queries) SelectAllOn(ctx context.Context, arg SelectAllOnParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, selectAllOn, arg.Since, arg.SpaceID, arg.UserID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
-}
-
 const sessionDevice = `-- name: SessionDevice :one
 SELECT id, user_id FROM devices WHERE session = ?1
 `
@@ -483,6 +617,23 @@ func (q *Queries) SessionDevice(ctx context.Context, session string) (SessionDev
 	var i SessionDeviceRow
 	err := row.Scan(&i.ID, &i.UserID)
 	return i, err
+}
+
+const setLink = `-- name: SetLink :exec
+INSERT INTO space_links (space_id, token, expires_at) VALUES (?1, ?2, ?3)
+ON CONFLICT (space_id) DO UPDATE SET token = excluded.token, expires_at = excluded.expires_at
+`
+
+type SetLinkParams struct {
+	SpaceID   string
+	Token     string
+	ExpiresAt int64
+}
+
+// Gives a Space its invite link, replacing the one before.
+func (q *Queries) SetLink(ctx context.Context, arg SetLinkParams) error {
+	_, err := q.db.ExecContext(ctx, setLink, arg.SpaceID, arg.Token, arg.ExpiresAt)
+	return err
 }
 
 const setPushRegistration = `-- name: SetPushRegistration :execrows
@@ -506,6 +657,24 @@ func (q *Queries) SetPushRegistration(ctx context.Context, arg SetPushRegistrati
 		arg.Secret,
 		arg.DeviceID,
 	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const setUserEmail = `-- name: SetUserEmail :execrows
+UPDATE users SET email_digest = ?1 WHERE id = ?2 AND email_digest != ?1
+`
+
+type SetUserEmailParams struct {
+	EmailDigest string
+	ID          string
+}
+
+// Keeps the digest of the email a user signed in with, or none. No row is written when it is the one kept already.
+func (q *Queries) SetUserEmail(ctx context.Context, arg SetUserEmailParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setUserEmail, arg.EmailDigest, arg.ID)
 	if err != nil {
 		return 0, err
 	}
@@ -563,6 +732,23 @@ func (q *Queries) StateVersion(ctx context.Context, userID string) (int64, error
 	return version, err
 }
 
+const takeInvites = `-- name: TakeInvites :exec
+DELETE FROM space_invites
+WHERE space_id = ?1
+  AND email_digest = (SELECT u.email_digest FROM users AS u WHERE u.id = ?2 AND u.email_digest != '')
+`
+
+type TakeInvitesParams struct {
+	SpaceID string
+	UserID  string
+}
+
+// Drops a Space's invites to the email a user last signed in with, once they are a member.
+func (q *Queries) TakeInvites(ctx context.Context, arg TakeInvitesParams) error {
+	_, err := q.db.ExecContext(ctx, takeInvites, arg.SpaceID, arg.UserID)
+	return err
+}
+
 const takeSignInNonce = `-- name: TakeSignInNonce :execrows
 INSERT INTO sign_in_nonces (nonce, expires_at) VALUES (?1, ?2) ON CONFLICT (nonce) DO NOTHING
 `
@@ -575,24 +761,6 @@ type TakeSignInNonceParams struct {
 // Records the nonce of a token signing in. No row is written when a token carrying it signed in before.
 func (q *Queries) TakeSignInNonce(ctx context.Context, arg TakeSignInNonceParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, takeSignInNonce, arg.Nonce, arg.ExpiresAt)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
-}
-
-const unassignChat = `-- name: UnassignChat :execrows
-DELETE FROM space_assignments WHERE space_id = ?1 AND owner_id = ?2 AND chat_key = ?3
-`
-
-type UnassignChatParams struct {
-	SpaceID string
-	OwnerID string
-	ChatKey string
-}
-
-func (q *Queries) UnassignChat(ctx context.Context, arg UnassignChatParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, unassignChat, arg.SpaceID, arg.OwnerID, arg.ChatKey)
 	if err != nil {
 		return 0, err
 	}
@@ -645,6 +813,34 @@ func (q *Queries) UserDevices(ctx context.Context, userID string) ([]UserDevices
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const usersByEmail = `-- name: UsersByEmail :many
+SELECT id FROM users WHERE email_digest = ?1 AND email_digest != ''
+`
+
+// The users who last signed in with an email, by its digest: none while nobody did.
+func (q *Queries) UsersByEmail(ctx context.Context, emailDigest string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, usersByEmail, emailDigest)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err

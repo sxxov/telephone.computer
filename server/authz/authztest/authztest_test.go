@@ -36,16 +36,19 @@ func shared(ctx context.Context, f *sqltx.File) error {
 				return err
 			}
 		}
-		err := q.AddSpace(ctx, controldb.AddSpaceParams{ID: family, Name: "Family", Plan: apiv1.Plan_PLAN_TEAM})
+		err := q.AddSpace(ctx, controldb.AddSpaceParams{
+			ID: family, Name: "Family", Plan: apiv1.Plan_PLAN_TEAM, Color: apiv1.SpaceColor_SPACE_COLOR_BLUE,
+		})
 		if err != nil {
 			return err
 		}
-		err = q.AddMember(ctx, controldb.AddMemberParams{SpaceID: family, UserID: "ana", Role: apiv1.Role_ROLE_OWNER})
-		if err != nil {
+		// no product code but authz's writes adds a member or an assignment
+		if _, err := tx.ExecContext(ctx, "INSERT INTO space_members (space_id, user_id, role, joined_at) "+
+			"VALUES (?, 'ana', 'owner', 0)", family); err != nil {
 			return err
 		}
-		assigned := controldb.AssignChatParams{SpaceID: family, OwnerID: "ana", ChatKey: chat}
-		if _, err := q.AssignChat(ctx, assigned); err != nil {
+		if _, err := tx.ExecContext(ctx, "INSERT INTO space_assignments (space_id, owner_id, chat_key, assigned_at) "+
+			"VALUES (?, 'ana', ?, 0)", family, chat); err != nil {
 			return err
 		}
 		return q.GrantEntitlement(ctx, family)
@@ -62,7 +65,7 @@ func TestCheckAnswersAsAuthzDoes(t *testing.T) {
 	}
 	r := authz.Resource{Space: family, Owner: "ana", Chat: chat}
 	g, err := authztest.Check(ctx, f, "ana", authz.ReadMemories, r)
-	if err != nil || g.Space != family || g.Role != apiv1.Role_ROLE_OWNER || g.SelectAll {
+	if err != nil || g.Space() != family || g.Role() != apiv1.Role_ROLE_OWNER || g.SelectAll() {
 		t.Errorf("ana's read = %+v, %v; want it granted through %s, as its owner", g, err, family)
 	}
 	_, err = authztest.Check(ctx, f, "eve", authz.ReadMemories, r)

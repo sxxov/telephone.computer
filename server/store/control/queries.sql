@@ -84,33 +84,10 @@ ON CONFLICT (device_id) DO UPDATE SET gateway = excluded.gateway, token = exclud
 
 -- name: AddSpace :exec
 -- Adds a Space under an id authz.Check found no Space holds.
-INSERT INTO spaces (id, name, plan, created_at) VALUES (@id, @name, @plan, @created_at);
+INSERT INTO spaces (id, name, plan, color, created_at) VALUES (@id, @name, @plan, @color, @created_at);
 
 -- name: SpaceExists :one
 SELECT EXISTS (SELECT 1 FROM spaces WHERE id = @id) AS held;
-
--- name: AddMember :exec
-INSERT INTO space_members (space_id, user_id, role, joined_at) VALUES (@space_id, @user_id, @role, @joined_at);
-
--- name: AssignChat :execrows
--- Assigns a member's chat to a Space. A chat assigned already keeps the time it was first assigned, and no row is
--- written.
-INSERT INTO space_assignments (space_id, owner_id, chat_key, assigned_at)
-VALUES (@space_id, @owner_id, @chat_key, @assigned_at)
-ON CONFLICT (space_id, owner_id, chat_key) DO NOTHING;
-
--- name: UnassignChat :execrows
-DELETE FROM space_assignments WHERE space_id = @space_id AND owner_id = @owner_id AND chat_key = @chat_key;
-
--- name: SelectAllOn :execrows
--- Turns a member's Select All on. One that is on already keeps the time it was turned on, and no row is written.
-UPDATE space_members SET select_all_since = @since
-WHERE space_id = @space_id AND user_id = @user_id AND select_all_since = 0;
-
--- name: SelectAllOff :execrows
--- Turns a member's Select All off. No row is written when it is off.
-UPDATE space_members SET select_all_since = 0
-WHERE space_id = @space_id AND user_id = @user_id AND select_all_since != 0;
 
 -- name: GrantEntitlement :exec
 -- Gives a Space a paid period with no end, as the payment bypass does each new Space. A Space paid for already keeps its
@@ -149,3 +126,68 @@ SELECT CAST(coalesce((SELECT committed_at FROM committed_windows WHERE user_id =
 -- so its effects are applied again by no retry, replay or restore.
 INSERT INTO committed_windows (user_id, window_key, committed_at) VALUES (@user_id, @window_key, @committed_at)
 ON CONFLICT (user_id, window_key) DO NOTHING;
+
+-- name: SetUserEmail :execrows
+-- Keeps the digest of the email a user signed in with, or none. No row is written when it is the one kept already.
+UPDATE users SET email_digest = @email_digest WHERE id = @id AND email_digest != @email_digest;
+
+-- name: UsersByEmail :many
+-- The users who last signed in with an email, by its digest: none while nobody did.
+SELECT id FROM users WHERE email_digest = @email_digest AND email_digest != '';
+
+-- name: RenameSpace :execrows
+UPDATE spaces SET name = @name WHERE id = @id AND name != @name;
+
+-- name: RecolorSpace :execrows
+UPDATE spaces SET color = @color WHERE id = @id AND color != @color;
+
+-- name: PauseHistory :execrows
+-- Pauses or resumes a Space's memory import. No row is written when it is so already.
+UPDATE spaces SET history_paused = @paused WHERE id = @id AND history_paused != @paused;
+
+-- name: ContinueHistory :exec
+UPDATE spaces SET history_continued_at = @at WHERE id = @id;
+
+-- name: Invite :exec
+-- Invites an address to a Space until expires_at. Inviting it again renews the invite, which keeps its id.
+INSERT INTO space_invites (id, space_id, email, email_digest, invited_at, expires_at)
+VALUES (@id, @space_id, @email, @email_digest, @invited_at, @expires_at)
+ON CONFLICT (space_id, email_digest) DO UPDATE SET
+  email = excluded.email, invited_at = excluded.invited_at, expires_at = excluded.expires_at;
+
+-- name: RevokeInvite :many
+-- Withdraws an invite of a Space, answering the digest of the address it was to: none when it has gone already.
+DELETE FROM space_invites WHERE id = @id AND space_id = @space_id RETURNING email_digest;
+
+-- name: LiveInvite :one
+-- The Space of a live invite to the email a user last signed in with.
+SELECT i.space_id FROM space_invites AS i
+JOIN users AS u ON u.email_digest = i.email_digest
+WHERE i.id = @id AND u.id = @user_id AND u.email_digest != '' AND i.expires_at > CAST(@now AS INTEGER);
+
+-- name: TakeInvites :exec
+-- Drops a Space's invites to the email a user last signed in with, once they are a member.
+DELETE FROM space_invites
+WHERE space_id = @space_id
+  AND email_digest = (SELECT u.email_digest FROM users AS u WHERE u.id = @user_id AND u.email_digest != '');
+
+-- name: SetLink :exec
+-- Gives a Space its invite link, replacing the one before.
+INSERT INTO space_links (space_id, token, expires_at) VALUES (@space_id, @token, @expires_at)
+ON CONFLICT (space_id) DO UPDATE SET token = excluded.token, expires_at = excluded.expires_at;
+
+-- name: RevokeLink :execrows
+DELETE FROM space_links WHERE space_id = @space_id;
+
+-- name: LinkSpace :one
+-- The Space a live invite link is for, by the digest of its token.
+SELECT s.id, s.name FROM space_links AS l JOIN spaces AS s ON s.id = l.space_id
+WHERE l.token = @token AND l.expires_at > CAST(@now AS INTEGER);
+
+-- name: AddJoinRequest :execrows
+-- Asks to join a Space. Asking again keeps the time of the first request, and no row is written.
+INSERT INTO space_join_requests (space_id, user_id, requested_at) VALUES (@space_id, @user_id, @requested_at)
+ON CONFLICT (space_id, user_id) DO NOTHING;
+
+-- name: DropJoinRequest :execrows
+DELETE FROM space_join_requests WHERE space_id = @space_id AND user_id = @user_id;

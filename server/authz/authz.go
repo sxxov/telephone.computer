@@ -2,13 +2,16 @@
 // per request, inside the transaction that acts on the decision, so no change to membership or assignment can slip
 // between them; Spaces is what a user sees of their own, with what is funded of theirs. Each reads the clock once,
 // itself, so no caller hands either an instant, and says which it read: the Grant's At, the View's At. Whether a
-// Space is paid for, and what it funds, is decided once, by the Funding query, which both read at that instant. No
-// other package reads space_members or space_assignments: the queries that read them are this package's own
-// (queries.sql), generated into internal/gen, so Go's internal rule lets no other package call them; and
-// tools/authzcheck asks SQLite which tables each other control.db query reads. The other packages write them, each
-// write behind a Check, stamped with its Grant's At, and learn of a write only how many rows it changed.
+// Space is paid for, and what it funds, is decided once, by the Funding query, which both read at that instant.
 //
-// A refusal is a *connect.Error made for its call: PermissionDenied, or AlreadyExists for a Space id that is someone
+// No other package reads or writes space_members or space_assignments: the queries that touch them are this package's
+// own (queries.sql), generated into internal/gen, so Go's internal rule lets no other package call them; and
+// tools/authzcheck asks SQLite which tables each other control.db query reads. Every write to them is a function here
+// that takes the Grant of the action it carries out (writes.go). A Grant holds its decision by a pointer only Check
+// sets, so the zero Grant, the only one another package can write, holds none: no package but this one can grant.
+//
+// A refusal is a *connect.Error made for its call: PermissionDenied for a role or membership the action needs,
+// FailedPrecondition for a state of the Space that must change first, or AlreadyExists for a Space id that is someone
 // else's. It says what would change the answer, and quotes nothing beyond the action. A Space that does not exist is
 // refused as one the actor is no member of.
 package authz
@@ -27,7 +30,8 @@ import (
 	apiv1 "telephone.computer/shared/gen/api/v1"
 )
 
-// Action is what an actor asks to do. The SP-6 actions that need a role arrive with the methods that take them.
+// Action is what an actor asks to do. Each is admitted by one rule of SP-6's (docs/product.md), which its comment
+// states. Changing the plan is billing's, and arrives with it.
 type Action int
 
 const (
@@ -45,29 +49,87 @@ const (
 	Assign
 	// SetSelectAll turns the actor's Select All in Resource.Space on or off: any member may.
 	SetSelectAll
+	// Update renames or recolours Resource.Space: its owner or an admin may.
+	Update
+	// Invite invites people to Resource.Space by email: its owner or an admin may, while it is paid for (SP-5).
+	Invite
+	// ManageInvites revokes an invite, makes or revokes the invite link, or declines a join request in Resource.Space:
+	// its owner or an admin may.
+	ManageInvites
+	// AcceptJoinRequest makes Resource.Member a member of Resource.Space: its owner or an admin may, while the Space has
+	// a free seat (BI-3). The Grant's Target is Resource.Member's role, unset while they are no member.
+	AcceptJoinRequest
+	// Join makes the actor a member of Resource.Space, by an invite the caller checked: while it has a free seat
+	// (BI-3). A member already is granted with their role.
+	Join
+	// RequestToJoin asks to join Resource.Space, through a link the caller checked: anyone may. A member already is
+	// granted with their role.
+	RequestToJoin
+	// Leave takes the actor out of Resource.Space: any member but the owner, who transfers ownership or deletes it
+	// first (SP-6: the last owner cannot leave).
+	Leave
+	// RemoveMember takes Resource.Member out of Resource.Space: its owner or an admin may remove a member, the owner
+	// alone an admin, and no one the owner. One who is no member is granted, with Target unset.
+	RemoveMember
+	// SetRole makes Resource.Member an admin or a member: the owner alone may, of a member other than the owner.
+	SetRole
+	// TransferOwnership makes Resource.Member the owner of Resource.Space: the owner alone may, to a member.
+	TransferOwnership
+	// Delete deletes Resource.Space: its owner alone may.
+	Delete
+	// SeeUsage sees Resource.Space's plan, seats and members: its owner or an admin may, read-only.
+	SeeUsage
+	// ManageHistory pauses, resumes or continues Resource.Space's memory import (HI-3): its owner or an admin may.
+	ManageHistory
 )
 
-// Resource is what an action acts on: a Space, and for a chat's actions the chat, by its owner and chat key.
+// Resource is what an action acts on: a Space; for a chat's actions the chat, by its owner and chat key; and for a
+// member's actions the member, by user id.
 type Resource struct {
 	Space       string
 	Owner, Chat string
+	Member      string
 }
 
-// Grant is what an admitted action may act through, and when it was admitted.
-type Grant struct {
-	// Space is the Space the action acts in; for Process, the funding Space.
-	Space string
-	// Role is the actor's role there, unset when Create admits an id no Space holds yet.
-	Role apiv1.Role
-	// SelectAll is whether the actor's Select All is on there.
-	SelectAll bool
-	// at is the instant Check decided at.
-	at time.Time
+// Grant is what an admitted action may act through, and when it was admitted. Only Check makes one that holds a
+// decision; the zero Grant, the only one another package can write, holds none, so its getters answer nothing and no
+// write can act through it.
+type Grant struct{ d *decision }
+
+// decision is what Check decided, and when.
+type decision struct {
+	actor     string
+	space     string
+	role      apiv1.Role
+	selectAll bool
+	target    apiv1.Role
+	at        time.Time
 }
+
+// Space is the Space the action acts in; for Process, the funding Space.
+func (g Grant) Space() string { return g.decided().space }
+
+// Role is the actor's role there, unset when they are no member: Create of an id no Space holds yet, Join or
+// RequestToJoin by one who is no member yet.
+func (g Grant) Role() apiv1.Role { return g.decided().role }
+
+// SelectAll is whether the actor's Select All is on there.
+func (g Grant) SelectAll() bool { return g.decided().selectAll }
+
+// Target is the role of the member a member's action names (Resource.Member), unset while they are no member.
+func (g Grant) Target() apiv1.Role { return g.decided().target }
 
 // At is the instant Check decided at, which the writes acting on its decision stamp their rows and the state version
 // with. Only Check sets it, so a Grant made anywhere else has none.
-func (g Grant) At() time.Time { return g.at }
+func (g Grant) At() time.Time { return g.decided().at }
+
+// decided is g's decision, the zero one for the zero Grant.
+func (g Grant) decided() decision {
+	if g.d == nil {
+		return decision{}
+	}
+	return *g.d
+}
 
 // Why an action is refused. Each refusal wraps one in a *connect.Error of its own.
 var (
@@ -76,6 +138,13 @@ var (
 		"assigned it there, or the Space is not paid for")
 	ErrNotFunded  = errors.New("the chat is in no paid Space of the caller's: assign it to one, or renew one")
 	ErrSpaceTaken = errors.New("a Space with that id is someone else's: make a new id")
+	ErrNotManager = errors.New("only the Space's owner or an admin may do that")
+	ErrNotOwner   = errors.New("only the Space's owner may do that")
+	ErrOwnerStays = errors.New("the Space's owner cannot leave or be removed, and keeps their role: transfer " +
+		"ownership to another member, or delete the Space")
+	ErrNotPaid = errors.New("the Space is not paid for: invite once its plan is active")
+	ErrNoSeat  = errors.New("the Space's plan has no free seat: its owner upgrades it, or removes a member")
+	ErrNoSuch  = errors.New("that person is not a member of the Space")
 )
 
 // Check decides whether actor may do action on r now, reading through tx, the transaction that then acts on the
@@ -83,62 +152,153 @@ var (
 // database's.
 func Check(ctx context.Context, tx *sql.Tx, actor string, action Action, r Resource) (Grant, error) {
 	now := time.Now()
-	g, err := decide(ctx, tx, actor, action, r, now)
+	d, err := decide(ctx, tx, actor, action, r, now)
 	if err != nil {
 		return Grant{}, err
 	}
-	g.at = now
-	return g, nil
+	d.actor, d.at = actor, now
+	return Grant{&d}, nil
 }
 
 // decide is Check's decision at now.
-func decide(ctx context.Context, tx *sql.Tx, actor string, action Action, r Resource, now time.Time) (Grant, error) {
+func decide(ctx context.Context, tx *sql.Tx, actor string, action Action, r Resource, now time.Time) (decision, error) {
 	q := authzdb.New(tx)
 	switch action {
-	case ReadMemories:
-		rows, err := q.Funding(ctx, authzdb.FundingParams{UserID: r.Owner, Now: now.UnixMilli()})
-		if err != nil {
-			return Grant{}, err
-		}
-		if !slices.ContainsFunc(rows, func(row authzdb.FundingRow) bool {
-			return row.SpaceID == r.Space && funds(row, r.Chat)
-		}) {
-			return Grant{}, connect.NewError(connect.CodePermissionDenied, ErrNotShared)
-		}
-		g, err := membership(ctx, q, actor, r.Space)
-		if errors.Is(err, ErrNotMember) {
-			return Grant{}, connect.NewError(connect.CodePermissionDenied, ErrNotShared)
-		}
-		return g, err
-	case Process:
-		rows, err := q.Funding(ctx, authzdb.FundingParams{UserID: actor, Now: now.UnixMilli()})
-		if err != nil {
-			return Grant{}, err
-		}
-		first := slices.IndexFunc(rows, func(row authzdb.FundingRow) bool { return funds(row, r.Chat) })
-		if first < 0 {
-			return Grant{}, connect.NewError(connect.CodePermissionDenied, ErrNotFunded)
-		}
-		return membership(ctx, q, actor, rows[first].SpaceID)
+	case ReadMemories, Process:
+		return funded(ctx, q, actor, action, r, now)
 	case Create:
 		g, err := membership(ctx, q, actor, r.Space)
 		switch {
-		case err == nil && g.Role == apiv1.Role_ROLE_OWNER:
+		case err == nil && g.role == apiv1.Role_ROLE_OWNER:
 			return g, nil
 		case errors.Is(err, ErrNotMember):
 			exists, err := controldb.New(tx).SpaceExists(ctx, r.Space)
 			if err != nil || exists {
-				return Grant{}, refused(err, connect.CodeAlreadyExists, ErrSpaceTaken)
+				return decision{}, refused(err, connect.CodeAlreadyExists, ErrSpaceTaken)
 			}
-			return Grant{Space: r.Space}, nil
+			return decision{space: r.Space}, nil
 		case err == nil:
-			return Grant{}, connect.NewError(connect.CodeAlreadyExists, ErrSpaceTaken)
+			return decision{}, connect.NewError(connect.CodeAlreadyExists, ErrSpaceTaken)
 		}
-		return Grant{}, err
+		return decision{}, err
 	case Assign, SetSelectAll:
 		return membership(ctx, q, actor, r.Space)
+	case Update, ManageInvites, SeeUsage, ManageHistory:
+		return manager(ctx, q, actor, r.Space)
+	case Invite, AcceptJoinRequest, Join, RequestToJoin:
+		return joining(ctx, q, actor, action, r, now)
+	case Leave, RemoveMember, SetRole, TransferOwnership:
+		return membersRole(ctx, q, actor, action, r)
+	case Delete:
+		return owner(ctx, q, actor, r.Space)
 	}
 	panic("authz: no such action")
+}
+
+// funded decides ReadMemories and Process: what the Spaces paid for at now fund.
+func funded(ctx context.Context, q *authzdb.Queries, actor string, action Action, r Resource, now time.Time) (decision,
+	error,
+) {
+	if action == ReadMemories {
+		rows, err := q.Funding(ctx, authzdb.FundingParams{UserID: r.Owner, Now: now.UnixMilli()})
+		if err != nil {
+			return decision{}, err
+		}
+		if !slices.ContainsFunc(rows, func(row authzdb.FundingRow) bool {
+			return row.SpaceID == r.Space && funds(row, r.Chat)
+		}) {
+			return decision{}, connect.NewError(connect.CodePermissionDenied, ErrNotShared)
+		}
+		g, err := membership(ctx, q, actor, r.Space)
+		if errors.Is(err, ErrNotMember) {
+			return decision{}, connect.NewError(connect.CodePermissionDenied, ErrNotShared)
+		}
+		return g, err
+	}
+	rows, err := q.Funding(ctx, authzdb.FundingParams{UserID: actor, Now: now.UnixMilli()})
+	if err != nil {
+		return decision{}, err
+	}
+	first := slices.IndexFunc(rows, func(row authzdb.FundingRow) bool { return funds(row, r.Chat) })
+	if first < 0 {
+		return decision{}, connect.NewError(connect.CodePermissionDenied, ErrNotFunded)
+	}
+	return membership(ctx, q, actor, rows[first].SpaceID)
+}
+
+// joining decides the actions that bring someone in: Invite, AcceptJoinRequest, Join and RequestToJoin.
+func joining(ctx context.Context, q *authzdb.Queries, actor string, action Action, r Resource, now time.Time) (decision,
+	error,
+) {
+	if action == Invite {
+		g, err := manager(ctx, q, actor, r.Space)
+		if err != nil {
+			return decision{}, err
+		}
+		rows, err := q.Funding(ctx, authzdb.FundingParams{UserID: actor, Now: now.UnixMilli()})
+		if err != nil {
+			return decision{}, err
+		}
+		if !slices.ContainsFunc(rows, func(row authzdb.FundingRow) bool { return row.OfSpace && row.SpaceID == g.space }) {
+			return decision{}, connect.NewError(connect.CodeFailedPrecondition, ErrNotPaid)
+		}
+		return g, nil
+	}
+	if action == AcceptJoinRequest {
+		g, err := manager(ctx, q, actor, r.Space)
+		if err != nil {
+			return decision{}, err
+		}
+		if g.target, err = role(ctx, q, r.Space, r.Member); err != nil || g.target != apiv1.Role_ROLE_UNSPECIFIED {
+			return g, err
+		}
+		return g, seat(ctx, q, r.Space)
+	}
+	g, err := membership(ctx, q, actor, r.Space)
+	if !errors.Is(err, ErrNotMember) {
+		return g, err
+	}
+	g = decision{space: r.Space}
+	if action == Join {
+		return g, seat(ctx, q, r.Space)
+	}
+	return g, nil
+}
+
+// membersRole decides the actions that take someone out or change a role: Leave, RemoveMember, SetRole and
+// TransferOwnership.
+func membersRole(ctx context.Context, q *authzdb.Queries, actor string, action Action, r Resource) (decision, error) {
+	if action == Leave {
+		g, err := membership(ctx, q, actor, r.Space)
+		if err == nil && g.role == apiv1.Role_ROLE_OWNER {
+			return decision{}, connect.NewError(connect.CodeFailedPrecondition, ErrOwnerStays)
+		}
+		return g, err
+	}
+	check := owner
+	if action == RemoveMember {
+		check = manager
+	}
+	g, err := check(ctx, q, actor, r.Space)
+	if err != nil {
+		return decision{}, err
+	}
+	if g.target, err = role(ctx, q, r.Space, r.Member); err != nil {
+		return decision{}, err
+	}
+	switch {
+	case action == RemoveMember && g.target == apiv1.Role_ROLE_OWNER:
+		return decision{}, connect.NewError(connect.CodeFailedPrecondition, ErrOwnerStays)
+	case action == RemoveMember && g.target == apiv1.Role_ROLE_ADMIN && g.role != apiv1.Role_ROLE_OWNER:
+		return decision{}, connect.NewError(connect.CodePermissionDenied, ErrNotOwner)
+	case action == RemoveMember:
+		return g, nil
+	case g.target == apiv1.Role_ROLE_UNSPECIFIED:
+		return decision{}, connect.NewError(connect.CodeFailedPrecondition, ErrNoSuch)
+	case action == SetRole && g.target == apiv1.Role_ROLE_OWNER:
+		return decision{}, connect.NewError(connect.CodeFailedPrecondition, ErrOwnerStays)
+	}
+	return g, nil
 }
 
 // funds reports whether a row of Funding funds chat, by the row's kind: a Space's own row funds every chat while its
@@ -150,13 +310,67 @@ func funds(row authzdb.FundingRow, chat string) bool {
 	return row.ChatKey == chat
 }
 
-// membership is actor's Grant in space, refusing one who is no member.
-func membership(ctx context.Context, q *authzdb.Queries, actor, space string) (Grant, error) {
+// membership is actor's decision in space, refusing one who is no member.
+func membership(ctx context.Context, q *authzdb.Queries, actor, space string) (decision, error) {
 	m, err := q.Membership(ctx, authzdb.MembershipParams{SpaceID: space, UserID: actor})
 	if err != nil {
-		return Grant{}, refused(err, connect.CodePermissionDenied, ErrNotMember)
+		return decision{}, refused(err, connect.CodePermissionDenied, ErrNotMember)
 	}
-	return Grant{Space: space, Role: m.Role, SelectAll: m.SelectAllSince > 0}, nil
+	return decision{space: space, role: m.Role, selectAll: m.SelectAllSince > 0}, nil
+}
+
+// manager is actor's decision in space, refusing one who is neither its owner nor an admin.
+func manager(ctx context.Context, q *authzdb.Queries, actor, space string) (decision, error) {
+	g, err := membership(ctx, q, actor, space)
+	if err == nil && g.role != apiv1.Role_ROLE_OWNER && g.role != apiv1.Role_ROLE_ADMIN {
+		return decision{}, connect.NewError(connect.CodePermissionDenied, ErrNotManager)
+	}
+	return g, err
+}
+
+// owner is actor's decision in space, refusing one who is not its owner.
+func owner(ctx context.Context, q *authzdb.Queries, actor, space string) (decision, error) {
+	g, err := membership(ctx, q, actor, space)
+	if err == nil && g.role != apiv1.Role_ROLE_OWNER {
+		return decision{}, connect.NewError(connect.CodePermissionDenied, ErrNotOwner)
+	}
+	return g, err
+}
+
+// role is user's role in space, unset while they are no member.
+func role(ctx context.Context, q *authzdb.Queries, space, user string) (apiv1.Role, error) {
+	m, err := q.Membership(ctx, authzdb.MembershipParams{SpaceID: space, UserID: user})
+	if errors.Is(err, sql.ErrNoRows) {
+		return apiv1.Role_ROLE_UNSPECIFIED, nil
+	}
+	return m.Role, err
+}
+
+// seat refuses a newcomer to space while its members fill its plan's seats (BI-3), as they may after a downgrade.
+func seat(ctx context.Context, q *authzdb.Queries, space string) error {
+	s, err := q.SpaceSeats(ctx, space)
+	if err != nil {
+		return err
+	}
+	if n := Seats(s.Plan); n > 0 && s.Members >= int64(n) {
+		return connect.NewError(connect.CodeFailedPrecondition, ErrNoSeat)
+	}
+	return nil
+}
+
+// Seats is how many members plan allows, its owner among them (BI-1, BI-3); 0 for Enterprise, whose seats an
+// operator provisions, which caps none yet.
+func Seats(plan apiv1.Plan) int {
+	switch plan {
+	case apiv1.Plan_PLAN_PERSONAL:
+		return 1
+	case apiv1.Plan_PLAN_TEAM:
+		return 10
+	case apiv1.Plan_PLAN_COMPANY:
+		return 100
+	case apiv1.Plan_PLAN_ENTERPRISE, apiv1.Plan_PLAN_UNSPECIFIED:
+	}
+	return 0
 }
 
 // refused is a lookup's refusal: why, under code, when it found no row, or the database's error.
