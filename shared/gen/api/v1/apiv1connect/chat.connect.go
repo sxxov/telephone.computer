@@ -33,6 +33,9 @@ const (
 // reflection-formatted method names, remove the leading slash and convert the remaining slash to a
 // period.
 const (
+	// ChatServiceRegisterChatsProcedure is the fully-qualified name of the ChatService's RegisterChats
+	// RPC.
+	ChatServiceRegisterChatsProcedure = "/api.v1.ChatService/RegisterChats"
 	// ChatServiceUploadWindowProcedure is the fully-qualified name of the ChatService's UploadWindow
 	// RPC.
 	ChatServiceUploadWindowProcedure = "/api.v1.ChatService/UploadWindow"
@@ -40,6 +43,11 @@ const (
 
 // ChatServiceClient is a client for the api.v1.ChatService service.
 type ChatServiceClient interface {
+	// RegisterChats tells the server chats one of the caller's linked accounts holds, by key: Select All covers each
+	// from then on (C55), and server changes to a chat reach the caller's devices and those of others who share it.
+	// Registering a chat again changes nothing. A staging server with the payment bypass (BI-8) checks the account's own
+	// id against it, which then pays for the Spaces the caller creates; the server keeps none of it.
+	RegisterChats(context.Context, *v1.RegisterChatsRequest) (*v1.RegisterChatsResponse, error)
 	// UploadWindow hands the server one window of a chat's messages, which it turns into memories apart from the call
 	// (RFC §7.3). The chat must be assigned to an active Space of the caller's; otherwise PermissionDenied. Uploading a
 	// window again is always safe: it joins the server's run of it, or is answered from its receipt. The server does not
@@ -58,6 +66,13 @@ func NewChatServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 	baseURL = strings.TrimRight(baseURL, "/")
 	chatServiceMethods := v1.File_api_v1_chat_proto.Services().ByName("ChatService").Methods()
 	return &chatServiceClient{
+		registerChats: connect.NewClient[v1.RegisterChatsRequest, v1.RegisterChatsResponse](
+			httpClient,
+			baseURL+ChatServiceRegisterChatsProcedure,
+			connect.WithSchema(chatServiceMethods.ByName("RegisterChats")),
+			connect.WithIdempotency(connect.IdempotencyIdempotent),
+			connect.WithClientOptions(opts...),
+		),
 		uploadWindow: connect.NewClient[v1.UploadWindowRequest, v1.UploadWindowResponse](
 			httpClient,
 			baseURL+ChatServiceUploadWindowProcedure,
@@ -70,7 +85,17 @@ func NewChatServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 
 // chatServiceClient implements ChatServiceClient.
 type chatServiceClient struct {
-	uploadWindow *connect.Client[v1.UploadWindowRequest, v1.UploadWindowResponse]
+	registerChats *connect.Client[v1.RegisterChatsRequest, v1.RegisterChatsResponse]
+	uploadWindow  *connect.Client[v1.UploadWindowRequest, v1.UploadWindowResponse]
+}
+
+// RegisterChats calls api.v1.ChatService.RegisterChats.
+func (c *chatServiceClient) RegisterChats(ctx context.Context, req *v1.RegisterChatsRequest) (*v1.RegisterChatsResponse, error) {
+	response, err := c.registerChats.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
 }
 
 // UploadWindow calls api.v1.ChatService.UploadWindow.
@@ -84,6 +109,11 @@ func (c *chatServiceClient) UploadWindow(ctx context.Context, req *v1.UploadWind
 
 // ChatServiceHandler is an implementation of the api.v1.ChatService service.
 type ChatServiceHandler interface {
+	// RegisterChats tells the server chats one of the caller's linked accounts holds, by key: Select All covers each
+	// from then on (C55), and server changes to a chat reach the caller's devices and those of others who share it.
+	// Registering a chat again changes nothing. A staging server with the payment bypass (BI-8) checks the account's own
+	// id against it, which then pays for the Spaces the caller creates; the server keeps none of it.
+	RegisterChats(context.Context, *v1.RegisterChatsRequest) (*v1.RegisterChatsResponse, error)
 	// UploadWindow hands the server one window of a chat's messages, which it turns into memories apart from the call
 	// (RFC §7.3). The chat must be assigned to an active Space of the caller's; otherwise PermissionDenied. Uploading a
 	// window again is always safe: it joins the server's run of it, or is answered from its receipt. The server does not
@@ -98,6 +128,13 @@ type ChatServiceHandler interface {
 // and JSON codecs. They also support gzip compression.
 func NewChatServiceHandler(svc ChatServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
 	chatServiceMethods := v1.File_api_v1_chat_proto.Services().ByName("ChatService").Methods()
+	chatServiceRegisterChatsHandler := connect.NewUnaryHandlerSimple(
+		ChatServiceRegisterChatsProcedure,
+		svc.RegisterChats,
+		connect.WithSchema(chatServiceMethods.ByName("RegisterChats")),
+		connect.WithIdempotency(connect.IdempotencyIdempotent),
+		connect.WithHandlerOptions(opts...),
+	)
 	chatServiceUploadWindowHandler := connect.NewUnaryHandlerSimple(
 		ChatServiceUploadWindowProcedure,
 		svc.UploadWindow,
@@ -107,6 +144,8 @@ func NewChatServiceHandler(svc ChatServiceHandler, opts ...connect.HandlerOption
 	)
 	return "/api.v1.ChatService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
+		case ChatServiceRegisterChatsProcedure:
+			chatServiceRegisterChatsHandler.ServeHTTP(w, r)
 		case ChatServiceUploadWindowProcedure:
 			chatServiceUploadWindowHandler.ServeHTTP(w, r)
 		default:
@@ -117,6 +156,10 @@ func NewChatServiceHandler(svc ChatServiceHandler, opts ...connect.HandlerOption
 
 // UnimplementedChatServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedChatServiceHandler struct{}
+
+func (UnimplementedChatServiceHandler) RegisterChats(context.Context, *v1.RegisterChatsRequest) (*v1.RegisterChatsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("api.v1.ChatService.RegisterChats is not implemented"))
+}
 
 func (UnimplementedChatServiceHandler) UploadWindow(context.Context, *v1.UploadWindowRequest) (*v1.UploadWindowResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("api.v1.ChatService.UploadWindow is not implemented"))

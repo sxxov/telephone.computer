@@ -708,6 +708,156 @@ func (x *WindowSummary) GetReplyable() []string {
 	return nil
 }
 
+// RegisterChatsRequest is chats of one of the caller's linked accounts.
+type RegisterChatsRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The chats, each once; an account with more registers them over several calls.
+	Chats []*RegisteredChat `protobuf:"bytes,1,rep,name=chats,proto3" json:"chats,omitempty"`
+	// The account's own id at its network, as bridgev2 names the login: a WhatsApp account's is its phone number in
+	// international form, digits alone. Only a build for a staging server, which the core's build configuration knows,
+	// sends it, for the payment bypass (BI-8); every other build sends it empty, so it never reaches production. A server
+	// reads it only with the bypass on.
+	AccountId     string `protobuf:"bytes,2,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RegisterChatsRequest) Reset() {
+	*x = RegisterChatsRequest{}
+	mi := &file_api_v1_chat_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RegisterChatsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RegisterChatsRequest) ProtoMessage() {}
+
+func (x *RegisterChatsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_chat_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RegisterChatsRequest.ProtoReflect.Descriptor instead.
+func (*RegisterChatsRequest) Descriptor() ([]byte, []int) {
+	return file_api_v1_chat_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *RegisterChatsRequest) GetChats() []*RegisteredChat {
+	if x != nil {
+		return x.Chats
+	}
+	return nil
+}
+
+func (x *RegisterChatsRequest) GetAccountId() string {
+	if x != nil {
+		return x.AccountId
+	}
+	return ""
+}
+
+// RegisteredChat is one chat of an account, as shared/chatkey names it.
+type RegisteredChat struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// chatkey.Of: the chat as this account sees it.
+	ChatKey string `protobuf:"bytes,1,opt,name=chat_key,json=chatKey,proto3" json:"chat_key,omitempty"`
+	// chatkey.CanonicalID: the conversation every participant shares.
+	CanonicalId   string `protobuf:"bytes,2,opt,name=canonical_id,json=canonicalId,proto3" json:"canonical_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RegisteredChat) Reset() {
+	*x = RegisteredChat{}
+	mi := &file_api_v1_chat_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RegisteredChat) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RegisteredChat) ProtoMessage() {}
+
+func (x *RegisteredChat) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_chat_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RegisteredChat.ProtoReflect.Descriptor instead.
+func (*RegisteredChat) Descriptor() ([]byte, []int) {
+	return file_api_v1_chat_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *RegisteredChat) GetChatKey() string {
+	if x != nil {
+		return x.ChatKey
+	}
+	return ""
+}
+
+func (x *RegisteredChat) GetCanonicalId() string {
+	if x != nil {
+		return x.CanonicalId
+	}
+	return ""
+}
+
+// RegisterChatsResponse is empty.
+type RegisterChatsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RegisterChatsResponse) Reset() {
+	*x = RegisterChatsResponse{}
+	mi := &file_api_v1_chat_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RegisterChatsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RegisterChatsResponse) ProtoMessage() {}
+
+func (x *RegisterChatsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_chat_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RegisterChatsResponse.ProtoReflect.Descriptor instead.
+func (*RegisterChatsResponse) Descriptor() ([]byte, []int) {
+	return file_api_v1_chat_proto_rawDescGZIP(), []int{11}
+}
+
 var File_api_v1_chat_proto protoreflect.FileDescriptor
 
 const file_api_v1_chat_proto_rawDesc = "" +
@@ -753,14 +903,23 @@ const file_api_v1_chat_proto_rawDesc = "" +
 	"\x0eretry_after_ms\x18\x01 \x01(\rB\b\xbaH\x05*\x03(\xe8\aR\fretryAfterMs\"O\n" +
 	"\rWindowSummary\x12\x1a\n" +
 	"\bmemories\x18\x01 \x01(\rR\bmemories\x12\"\n" +
-	"\treplyable\x18\x02 \x03(\tB\x04\x88\xb5\x18\x02R\treplyable*n\n" +
+	"\treplyable\x18\x02 \x03(\tB\x04\x88\xb5\x18\x02R\treplyable\"~\n" +
+	"\x14RegisterChatsRequest\x129\n" +
+	"\x05chats\x18\x01 \x03(\v2\x16.api.v1.RegisteredChatB\v\xbaH\b\x92\x01\x05\b\x01\x10\xe8\aR\x05chats\x12+\n" +
+	"\n" +
+	"account_id\x18\x02 \x01(\tB\f\xbaH\x05r\x03\x18\x80\x01\x88\xb5\x18\x02R\taccountId\"\x84\x01\n" +
+	"\x0eRegisteredChat\x124\n" +
+	"\bchat_key\x18\x01 \x01(\tB\x19\xbaH\x12r\x102\v^[0-9a-f]*$\x98\x01@\x88\xb5\x18\x02R\achatKey\x12<\n" +
+	"\fcanonical_id\x18\x02 \x01(\tB\x19\xbaH\x12r\x102\v^[0-9a-f]*$\x98\x01@\x88\xb5\x18\x02R\vcanonicalId\"\x17\n" +
+	"\x15RegisterChatsResponse*n\n" +
 	"\n" +
 	"WindowKind\x12\x1b\n" +
 	"\x17WINDOW_KIND_UNSPECIFIED\x10\x00\x12\x14\n" +
 	"\x10WINDOW_KIND_LIVE\x10\x01\x12\x17\n" +
 	"\x13WINDOW_KIND_HISTORY\x10\x02\x12\x14\n" +
-	"\x10WINDOW_KIND_EDIT\x10\x032]\n" +
-	"\vChatService\x12N\n" +
+	"\x10WINDOW_KIND_EDIT\x10\x032\xb0\x01\n" +
+	"\vChatService\x12Q\n" +
+	"\rRegisterChats\x12\x1c.api.v1.RegisterChatsRequest\x1a\x1d.api.v1.RegisterChatsResponse\"\x03\x90\x02\x02\x12N\n" +
 	"\fUploadWindow\x12\x1b.api.v1.UploadWindowRequest\x1a\x1c.api.v1.UploadWindowResponse\"\x03\x90\x02\x02B|\n" +
 	"\n" +
 	"com.api.v1B\tChatProtoP\x01Z*telephone.computer/shared/gen/api/v1;apiv1\xa2\x02\x03AXX\xaa\x02\x06Api.V1\xca\x02\x06Api\\V1\xe2\x02\x12Api\\V1\\GPBMetadata\xea\x02\aApi::V1b\x06proto3"
@@ -778,7 +937,7 @@ func file_api_v1_chat_proto_rawDescGZIP() []byte {
 }
 
 var file_api_v1_chat_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_api_v1_chat_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_api_v1_chat_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
 var file_api_v1_chat_proto_goTypes = []any{
 	(WindowKind)(0),               // 0: api.v1.WindowKind
 	(*UploadWindowRequest)(nil),   // 1: api.v1.UploadWindowRequest
@@ -790,26 +949,32 @@ var file_api_v1_chat_proto_goTypes = []any{
 	(*WindowReceipt)(nil),         // 7: api.v1.WindowReceipt
 	(*WindowPending)(nil),         // 8: api.v1.WindowPending
 	(*WindowSummary)(nil),         // 9: api.v1.WindowSummary
-	(*timestamppb.Timestamp)(nil), // 10: google.protobuf.Timestamp
+	(*RegisterChatsRequest)(nil),  // 10: api.v1.RegisterChatsRequest
+	(*RegisteredChat)(nil),        // 11: api.v1.RegisteredChat
+	(*RegisterChatsResponse)(nil), // 12: api.v1.RegisterChatsResponse
+	(*timestamppb.Timestamp)(nil), // 13: google.protobuf.Timestamp
 }
 var file_api_v1_chat_proto_depIdxs = []int32{
 	0,  // 0: api.v1.UploadWindowRequest.kind:type_name -> api.v1.WindowKind
 	2,  // 1: api.v1.UploadWindowRequest.messages:type_name -> api.v1.WindowMessage
 	2,  // 2: api.v1.UploadWindowRequest.context:type_name -> api.v1.WindowMessage
 	5,  // 3: api.v1.UploadWindowRequest.participants:type_name -> api.v1.Participant
-	10, // 4: api.v1.WindowMessage.sent_at:type_name -> google.protobuf.Timestamp
+	13, // 4: api.v1.WindowMessage.sent_at:type_name -> google.protobuf.Timestamp
 	3,  // 5: api.v1.WindowMessage.parts:type_name -> api.v1.WindowPart
 	4,  // 6: api.v1.WindowPart.media:type_name -> api.v1.WindowMedia
 	7,  // 7: api.v1.UploadWindowResponse.receipt:type_name -> api.v1.WindowReceipt
 	8,  // 8: api.v1.UploadWindowResponse.pending:type_name -> api.v1.WindowPending
 	9,  // 9: api.v1.UploadWindowResponse.summary:type_name -> api.v1.WindowSummary
-	1,  // 10: api.v1.ChatService.UploadWindow:input_type -> api.v1.UploadWindowRequest
-	6,  // 11: api.v1.ChatService.UploadWindow:output_type -> api.v1.UploadWindowResponse
-	11, // [11:12] is the sub-list for method output_type
-	10, // [10:11] is the sub-list for method input_type
-	10, // [10:10] is the sub-list for extension type_name
-	10, // [10:10] is the sub-list for extension extendee
-	0,  // [0:10] is the sub-list for field type_name
+	11, // 10: api.v1.RegisterChatsRequest.chats:type_name -> api.v1.RegisteredChat
+	10, // 11: api.v1.ChatService.RegisterChats:input_type -> api.v1.RegisterChatsRequest
+	1,  // 12: api.v1.ChatService.UploadWindow:input_type -> api.v1.UploadWindowRequest
+	12, // 13: api.v1.ChatService.RegisterChats:output_type -> api.v1.RegisterChatsResponse
+	6,  // 14: api.v1.ChatService.UploadWindow:output_type -> api.v1.UploadWindowResponse
+	13, // [13:15] is the sub-list for method output_type
+	11, // [11:13] is the sub-list for method input_type
+	11, // [11:11] is the sub-list for extension type_name
+	11, // [11:11] is the sub-list for extension extendee
+	0,  // [0:11] is the sub-list for field type_name
 }
 
 func init() { file_api_v1_chat_proto_init() }
@@ -827,7 +992,7 @@ func file_api_v1_chat_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_api_v1_chat_proto_rawDesc), len(file_api_v1_chat_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   9,
+			NumMessages:   12,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

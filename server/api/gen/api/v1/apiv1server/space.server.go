@@ -9,6 +9,7 @@ import (
 	http "net/http"
 	v1 "telephone.computer/shared/gen/api/v1"
 	apiv1connect "telephone.computer/shared/gen/api/v1/apiv1connect"
+	sensitive "telephone.computer/shared/sensitive"
 )
 
 // SpaceServer is api.v1.SpaceService as its handlers see it. Each request arrives as a plain struct whose
@@ -18,21 +19,78 @@ type SpaceServer interface {
 	// Create makes a Space under the id the caller chose, with the caller as its owner and its first selection: the
 	// chats it names, Select All, or both. Calling it again with the same id answers the Space as it stands and changes
 	// nothing, so a retry never makes a second Space; an id another person's Space holds answers AlreadyExists. A Space
-	// is paid for through the stores; a dev or staging server with the payment bypass on entitles each at once.
+	// is paid for through the stores; on a staging server whose payment bypass lists an account its owner registered
+	// (BI-8, ChatService.RegisterChats), at once.
 	Create(ctx context.Context, req SpaceServiceCreateRequest) (*v1.SpaceServiceCreateResponse, error)
+	// Update renames a Space, and recolours its icon when the request names a colour: its owner or an admin may. Every
+	// member sees the change.
+	Update(ctx context.Context, req SpaceServiceUpdateRequest) (*v1.SpaceServiceUpdateResponse, error)
 	// Assign adds chats of the caller's to a Space the caller is a member of: its members may read their memories while
 	// the Space is paid for. A chat assigned already stays as it was.
 	Assign(ctx context.Context, req SpaceServiceAssignRequest) (*v1.SpaceServiceAssignResponse, error)
-	// Unassign takes chats of the caller's out of a Space. Members lose their memories at once (SP-4), and the call
-	// answers once the server's backup holds the change, so a restore never brings the access back; a backup that has
-	// not caught up answers Unavailable, and the change stands. Taking a chat out of Select All will leave the rest
-	// assigned one by one, but until the server knows the caller's chats it has none to list: while Select All covers
-	// the chats it answers FailedPrecondition and changes nothing, so turn Select All off first.
+	// Unassign takes chats of the caller's out of a Space: members lose their memories at once (SP-4). While the
+	// caller's Select All is on there, it answers FailedPrecondition, and the caller turns Select All off first: taking
+	// one chat out of Select All freezes it into the list of the caller's other chats (C55), which the server learns of
+	// once devices register them (ChatService.RegisterChats).
 	Unassign(ctx context.Context, req SpaceServiceUnassignRequest) (*v1.SpaceServiceUnassignResponse, error)
 	// SetSelectAll turns Select All on or off for the caller in a Space (C55): while it is on, every chat the caller
-	// registers is assigned. Turning it off takes back the chats it covered that are not assigned one by one, and
-	// answers as Unassign does.
+	// registers is assigned. Turning it off takes back the chats it covered that are not assigned one by one.
 	SetSelectAll(ctx context.Context, req SetSelectAllRequest) (*v1.SetSelectAllResponse, error)
+	// Invite invites people to a Space by email (SP-5): its owner or an admin may, while the Space is paid for, so the
+	// app invites once its plan activates. Each invite is for the Space alone, grants nothing until the person it names
+	// joins, and lasts 14 days; inviting an address again renews it. The server emails each address once, and the person
+	// sees the invite in GetState once they sign in with that address.
+	Invite(ctx context.Context, req SpaceServiceInviteRequest) (*v1.SpaceServiceInviteResponse, error)
+	// RevokeInvite withdraws an invite by email: its Space's owner or an admin may. Revoking one that has gone already
+	// changes nothing.
+	RevokeInvite(ctx context.Context, req RevokeInviteRequest) (*v1.RevokeInviteResponse, error)
+	// CreateLink makes a Space's invite link (SP-5), with which anyone may ask to join: its owner or an admin may. It
+	// lasts 14 days, and a new one replaces the one before, which stops working. The server keeps only the token's
+	// digest, so it answers the token once.
+	CreateLink(ctx context.Context, req CreateLinkRequest) (*v1.CreateLinkResponse, error)
+	// RevokeLink stops a Space's invite link working: its owner or an admin may. Requests it brought stay pending.
+	RevokeLink(ctx context.Context, req RevokeLinkRequest) (*v1.RevokeLinkResponse, error)
+	// Join accepts an invite: the caller joins its Space as a member, if they signed in with the address it was sent to,
+	// the invite is live, and the Space has a free seat (BI-3). A member already is answered as joined.
+	Join(ctx context.Context, req SpaceServiceJoinRequest) (*v1.SpaceServiceJoinResponse, error)
+	// RequestToJoin asks, through a live invite link, to join its Space, and answers the Space's id and name. The
+	// request waits for the Space's owner or an admin, who see it in GetState. Asking again changes nothing, and a
+	// member already is answered with the Space alone.
+	RequestToJoin(ctx context.Context, req SpaceServiceRequestToJoinRequest) (*v1.SpaceServiceRequestToJoinResponse, error)
+	// AcceptJoinRequest makes the person who asked a member: the Space's owner or an admin may, while it has a free
+	// seat (BI-3). Accepting one who joined already changes nothing.
+	AcceptJoinRequest(ctx context.Context, req AcceptJoinRequestRequest) (*v1.AcceptJoinRequestResponse, error)
+	// DeclineJoinRequest drops a pending request: the Space's owner or an admin may. Declining one that has gone
+	// already changes nothing.
+	DeclineJoinRequest(ctx context.Context, req DeclineJoinRequestRequest) (*v1.DeclineJoinRequestResponse, error)
+	// Leave takes the caller out of a Space, with their assignments: its members lose the memories of the caller's
+	// chats, and the caller theirs (SP-4). The owner cannot leave: they transfer ownership or delete the Space first,
+	// and Leave answers FailedPrecondition. Leaving a Space the caller is no member of changes nothing.
+	Leave(ctx context.Context, req LeaveRequest) (*v1.LeaveResponse, error)
+	// RemoveMember takes a member out of a Space, as Leave would: its owner or an admin may remove a member, and only the
+	// owner an admin. No one removes the owner. Removing one who has gone already changes nothing.
+	RemoveMember(ctx context.Context, req RemoveMemberRequest) (*v1.RemoveMemberResponse, error)
+	// SetRole makes a member an admin or a member again: the Space's owner alone may (SP-6). The owner's role changes
+	// only through TransferOwnership.
+	SetRole(ctx context.Context, req SetRoleRequest) (*v1.SetRoleResponse, error)
+	// TransferOwnership makes another member the Space's owner, and the caller an admin: the owner alone may. The store
+	// subscription stays the caller's (RFC §7.7): the new owner subscribes, the old cancels, and the Space runs through
+	// the period paid for.
+	TransferOwnership(ctx context.Context, req TransferOwnershipRequest) (*v1.TransferOwnershipResponse, error)
+	// Delete deletes a Space, with its members, assignments, invites and requests: its owner alone may. Members keep
+	// their own memories (BI-6). Once it is deleted, every call naming it answers as for a Space the caller is no member
+	// of, PermissionDenied, a retry of Delete among them.
+	Delete(ctx context.Context, req SpaceServiceDeleteRequest) (*v1.SpaceServiceDeleteResponse, error)
+	// Usage returns a Space's plan, seats and members: its owner or an admin may see them, read-only (SP-6).
+	Usage(ctx context.Context, req UsageRequest) (*v1.UsageResponse, error)
+	// PauseHistory pauses a Space's memory import (HI-3): its owner or an admin may. Live messages are still memorised;
+	// every member's devices see the pause in GetState.
+	PauseHistory(ctx context.Context, req PauseHistoryRequest) (*v1.PauseHistoryResponse, error)
+	// ResumeHistory resumes a Space's memory import after PauseHistory: its owner or an admin may.
+	ResumeHistory(ctx context.Context, req ResumeHistoryRequest) (*v1.ResumeHistoryResponse, error)
+	// ContinueHistory lets a Space's memory import go past the gift and half the period's messages, where it pauses
+	// itself (HI-3, C134), for the rest of the period: its owner or an admin may.
+	ContinueHistory(ctx context.Context, req ContinueHistoryRequest) (*v1.ContinueHistoryResponse, error)
 }
 
 // NewSpaceServiceHandler serves srv over Connect, at the path it returns. Its codecs fail a request that
@@ -48,6 +106,10 @@ func (s spaceService) Create(ctx context.Context, req *v1.SpaceServiceCreateRequ
 	return s.srv.Create(ctx, fromSpaceServiceCreateRequest(req))
 }
 
+func (s spaceService) Update(ctx context.Context, req *v1.SpaceServiceUpdateRequest) (*v1.SpaceServiceUpdateResponse, error) {
+	return s.srv.Update(ctx, fromSpaceServiceUpdateRequest(req))
+}
+
 func (s spaceService) Assign(ctx context.Context, req *v1.SpaceServiceAssignRequest) (*v1.SpaceServiceAssignResponse, error) {
 	return s.srv.Assign(ctx, fromSpaceServiceAssignRequest(req))
 }
@@ -58,6 +120,74 @@ func (s spaceService) Unassign(ctx context.Context, req *v1.SpaceServiceUnassign
 
 func (s spaceService) SetSelectAll(ctx context.Context, req *v1.SetSelectAllRequest) (*v1.SetSelectAllResponse, error) {
 	return s.srv.SetSelectAll(ctx, fromSetSelectAllRequest(req))
+}
+
+func (s spaceService) Invite(ctx context.Context, req *v1.SpaceServiceInviteRequest) (*v1.SpaceServiceInviteResponse, error) {
+	return s.srv.Invite(ctx, fromSpaceServiceInviteRequest(req))
+}
+
+func (s spaceService) RevokeInvite(ctx context.Context, req *v1.RevokeInviteRequest) (*v1.RevokeInviteResponse, error) {
+	return s.srv.RevokeInvite(ctx, fromRevokeInviteRequest(req))
+}
+
+func (s spaceService) CreateLink(ctx context.Context, req *v1.CreateLinkRequest) (*v1.CreateLinkResponse, error) {
+	return s.srv.CreateLink(ctx, fromCreateLinkRequest(req))
+}
+
+func (s spaceService) RevokeLink(ctx context.Context, req *v1.RevokeLinkRequest) (*v1.RevokeLinkResponse, error) {
+	return s.srv.RevokeLink(ctx, fromRevokeLinkRequest(req))
+}
+
+func (s spaceService) Join(ctx context.Context, req *v1.SpaceServiceJoinRequest) (*v1.SpaceServiceJoinResponse, error) {
+	return s.srv.Join(ctx, fromSpaceServiceJoinRequest(req))
+}
+
+func (s spaceService) RequestToJoin(ctx context.Context, req *v1.SpaceServiceRequestToJoinRequest) (*v1.SpaceServiceRequestToJoinResponse, error) {
+	return s.srv.RequestToJoin(ctx, fromSpaceServiceRequestToJoinRequest(req))
+}
+
+func (s spaceService) AcceptJoinRequest(ctx context.Context, req *v1.AcceptJoinRequestRequest) (*v1.AcceptJoinRequestResponse, error) {
+	return s.srv.AcceptJoinRequest(ctx, fromAcceptJoinRequestRequest(req))
+}
+
+func (s spaceService) DeclineJoinRequest(ctx context.Context, req *v1.DeclineJoinRequestRequest) (*v1.DeclineJoinRequestResponse, error) {
+	return s.srv.DeclineJoinRequest(ctx, fromDeclineJoinRequestRequest(req))
+}
+
+func (s spaceService) Leave(ctx context.Context, req *v1.LeaveRequest) (*v1.LeaveResponse, error) {
+	return s.srv.Leave(ctx, fromLeaveRequest(req))
+}
+
+func (s spaceService) RemoveMember(ctx context.Context, req *v1.RemoveMemberRequest) (*v1.RemoveMemberResponse, error) {
+	return s.srv.RemoveMember(ctx, fromRemoveMemberRequest(req))
+}
+
+func (s spaceService) SetRole(ctx context.Context, req *v1.SetRoleRequest) (*v1.SetRoleResponse, error) {
+	return s.srv.SetRole(ctx, fromSetRoleRequest(req))
+}
+
+func (s spaceService) TransferOwnership(ctx context.Context, req *v1.TransferOwnershipRequest) (*v1.TransferOwnershipResponse, error) {
+	return s.srv.TransferOwnership(ctx, fromTransferOwnershipRequest(req))
+}
+
+func (s spaceService) Delete(ctx context.Context, req *v1.SpaceServiceDeleteRequest) (*v1.SpaceServiceDeleteResponse, error) {
+	return s.srv.Delete(ctx, fromSpaceServiceDeleteRequest(req))
+}
+
+func (s spaceService) Usage(ctx context.Context, req *v1.UsageRequest) (*v1.UsageResponse, error) {
+	return s.srv.Usage(ctx, fromUsageRequest(req))
+}
+
+func (s spaceService) PauseHistory(ctx context.Context, req *v1.PauseHistoryRequest) (*v1.PauseHistoryResponse, error) {
+	return s.srv.PauseHistory(ctx, fromPauseHistoryRequest(req))
+}
+
+func (s spaceService) ResumeHistory(ctx context.Context, req *v1.ResumeHistoryRequest) (*v1.ResumeHistoryResponse, error) {
+	return s.srv.ResumeHistory(ctx, fromResumeHistoryRequest(req))
+}
+
+func (s spaceService) ContinueHistory(ctx context.Context, req *v1.ContinueHistoryRequest) (*v1.ContinueHistoryResponse, error) {
+	return s.srv.ContinueHistory(ctx, fromContinueHistoryRequest(req))
 }
 
 // SpaceServiceCreateRequest is api.v1.SpaceServiceCreateRequest as a handler receives it.
@@ -72,6 +202,8 @@ type SpaceServiceCreateRequest struct {
 	Chats Chats
 	// Whether to turn the caller's Select All on.
 	SelectAll bool
+	// The icon's colour; unset gives the first, blue.
+	Color v1.SpaceColor
 }
 
 func fromSpaceServiceCreateRequest(m *v1.SpaceServiceCreateRequest) SpaceServiceCreateRequest {
@@ -81,6 +213,7 @@ func fromSpaceServiceCreateRequest(m *v1.SpaceServiceCreateRequest) SpaceService
 		Plan:      m.GetPlan(),
 		Chats:     fromChats(m.GetChats()),
 		SelectAll: m.GetSelectAll(),
+		Color:     m.GetColor(),
 	}
 }
 
@@ -95,6 +228,23 @@ func fromChats(m *v1.Chats) Chats {
 		r.Keys = append(r.Keys, v)
 	}
 	return r
+}
+
+// SpaceServiceUpdateRequest is api.v1.SpaceServiceUpdateRequest as a handler receives it.
+type SpaceServiceUpdateRequest struct {
+	SpaceId string
+	// As SpaceServiceCreateRequest's.
+	Name string
+	// Unset keeps the colour it has.
+	Color v1.SpaceColor
+}
+
+func fromSpaceServiceUpdateRequest(m *v1.SpaceServiceUpdateRequest) SpaceServiceUpdateRequest {
+	return SpaceServiceUpdateRequest{
+		SpaceId: m.GetSpaceId(),
+		Name:    m.GetName(),
+		Color:   m.GetColor(),
+	}
 }
 
 // SpaceServiceAssignRequest is api.v1.SpaceServiceAssignRequest as a handler receives it.
@@ -133,5 +283,216 @@ func fromSetSelectAllRequest(m *v1.SetSelectAllRequest) SetSelectAllRequest {
 	return SetSelectAllRequest{
 		SpaceId: m.GetSpaceId(),
 		On:      m.GetOn(),
+	}
+}
+
+// SpaceServiceInviteRequest is api.v1.SpaceServiceInviteRequest as a handler receives it.
+type SpaceServiceInviteRequest struct {
+	SpaceId string
+	// At most a Company plan's seats.
+	Emails []string
+}
+
+func fromSpaceServiceInviteRequest(m *v1.SpaceServiceInviteRequest) SpaceServiceInviteRequest {
+	r := SpaceServiceInviteRequest{
+		SpaceId: m.GetSpaceId(),
+	}
+	for _, v := range m.GetEmails() {
+		r.Emails = append(r.Emails, v)
+	}
+	return r
+}
+
+// RevokeInviteRequest is api.v1.RevokeInviteRequest as a handler receives it.
+type RevokeInviteRequest struct {
+	SpaceId string
+	// An id GetState showed.
+	InviteId string
+}
+
+func fromRevokeInviteRequest(m *v1.RevokeInviteRequest) RevokeInviteRequest {
+	return RevokeInviteRequest{
+		SpaceId:  m.GetSpaceId(),
+		InviteId: m.GetInviteId(),
+	}
+}
+
+// CreateLinkRequest is api.v1.CreateLinkRequest as a handler receives it.
+type CreateLinkRequest struct {
+	SpaceId string
+}
+
+func fromCreateLinkRequest(m *v1.CreateLinkRequest) CreateLinkRequest {
+	return CreateLinkRequest{
+		SpaceId: m.GetSpaceId(),
+	}
+}
+
+// RevokeLinkRequest is api.v1.RevokeLinkRequest as a handler receives it.
+type RevokeLinkRequest struct {
+	SpaceId string
+}
+
+func fromRevokeLinkRequest(m *v1.RevokeLinkRequest) RevokeLinkRequest {
+	return RevokeLinkRequest{
+		SpaceId: m.GetSpaceId(),
+	}
+}
+
+// SpaceServiceJoinRequest is api.v1.SpaceServiceJoinRequest as a handler receives it.
+type SpaceServiceJoinRequest struct {
+	// An Invitation's id from the caller's GetState.
+	InviteId string
+}
+
+func fromSpaceServiceJoinRequest(m *v1.SpaceServiceJoinRequest) SpaceServiceJoinRequest {
+	return SpaceServiceJoinRequest{
+		InviteId: m.GetInviteId(),
+	}
+}
+
+// SpaceServiceRequestToJoinRequest is api.v1.SpaceServiceRequestToJoinRequest as a handler receives it.
+type SpaceServiceRequestToJoinRequest struct {
+	// CreateLinkResponse's token.
+	Token sensitive.Secret
+}
+
+func fromSpaceServiceRequestToJoinRequest(m *v1.SpaceServiceRequestToJoinRequest) SpaceServiceRequestToJoinRequest {
+	return SpaceServiceRequestToJoinRequest{
+		Token: sensitive.NewSecret(m.GetToken()),
+	}
+}
+
+// AcceptJoinRequestRequest is api.v1.AcceptJoinRequestRequest as a handler receives it.
+type AcceptJoinRequestRequest struct {
+	SpaceId string
+	UserId  string
+}
+
+func fromAcceptJoinRequestRequest(m *v1.AcceptJoinRequestRequest) AcceptJoinRequestRequest {
+	return AcceptJoinRequestRequest{
+		SpaceId: m.GetSpaceId(),
+		UserId:  m.GetUserId(),
+	}
+}
+
+// DeclineJoinRequestRequest is api.v1.DeclineJoinRequestRequest as a handler receives it.
+type DeclineJoinRequestRequest struct {
+	SpaceId string
+	UserId  string
+}
+
+func fromDeclineJoinRequestRequest(m *v1.DeclineJoinRequestRequest) DeclineJoinRequestRequest {
+	return DeclineJoinRequestRequest{
+		SpaceId: m.GetSpaceId(),
+		UserId:  m.GetUserId(),
+	}
+}
+
+// LeaveRequest is api.v1.LeaveRequest as a handler receives it.
+type LeaveRequest struct {
+	SpaceId string
+}
+
+func fromLeaveRequest(m *v1.LeaveRequest) LeaveRequest {
+	return LeaveRequest{
+		SpaceId: m.GetSpaceId(),
+	}
+}
+
+// RemoveMemberRequest is api.v1.RemoveMemberRequest as a handler receives it.
+type RemoveMemberRequest struct {
+	SpaceId string
+	UserId  string
+}
+
+func fromRemoveMemberRequest(m *v1.RemoveMemberRequest) RemoveMemberRequest {
+	return RemoveMemberRequest{
+		SpaceId: m.GetSpaceId(),
+		UserId:  m.GetUserId(),
+	}
+}
+
+// SetRoleRequest is api.v1.SetRoleRequest as a handler receives it.
+type SetRoleRequest struct {
+	SpaceId string
+	UserId  string
+	// Admin or member: a Space's one owner changes only through TransferOwnership.
+	Role v1.Role
+}
+
+func fromSetRoleRequest(m *v1.SetRoleRequest) SetRoleRequest {
+	return SetRoleRequest{
+		SpaceId: m.GetSpaceId(),
+		UserId:  m.GetUserId(),
+		Role:    m.GetRole(),
+	}
+}
+
+// TransferOwnershipRequest is api.v1.TransferOwnershipRequest as a handler receives it.
+type TransferOwnershipRequest struct {
+	SpaceId string
+	UserId  string
+}
+
+func fromTransferOwnershipRequest(m *v1.TransferOwnershipRequest) TransferOwnershipRequest {
+	return TransferOwnershipRequest{
+		SpaceId: m.GetSpaceId(),
+		UserId:  m.GetUserId(),
+	}
+}
+
+// SpaceServiceDeleteRequest is api.v1.SpaceServiceDeleteRequest as a handler receives it.
+type SpaceServiceDeleteRequest struct {
+	SpaceId string
+}
+
+func fromSpaceServiceDeleteRequest(m *v1.SpaceServiceDeleteRequest) SpaceServiceDeleteRequest {
+	return SpaceServiceDeleteRequest{
+		SpaceId: m.GetSpaceId(),
+	}
+}
+
+// UsageRequest is api.v1.UsageRequest as a handler receives it.
+type UsageRequest struct {
+	SpaceId string
+}
+
+func fromUsageRequest(m *v1.UsageRequest) UsageRequest {
+	return UsageRequest{
+		SpaceId: m.GetSpaceId(),
+	}
+}
+
+// PauseHistoryRequest is api.v1.PauseHistoryRequest as a handler receives it.
+type PauseHistoryRequest struct {
+	SpaceId string
+}
+
+func fromPauseHistoryRequest(m *v1.PauseHistoryRequest) PauseHistoryRequest {
+	return PauseHistoryRequest{
+		SpaceId: m.GetSpaceId(),
+	}
+}
+
+// ResumeHistoryRequest is api.v1.ResumeHistoryRequest as a handler receives it.
+type ResumeHistoryRequest struct {
+	SpaceId string
+}
+
+func fromResumeHistoryRequest(m *v1.ResumeHistoryRequest) ResumeHistoryRequest {
+	return ResumeHistoryRequest{
+		SpaceId: m.GetSpaceId(),
+	}
+}
+
+// ContinueHistoryRequest is api.v1.ContinueHistoryRequest as a handler receives it.
+type ContinueHistoryRequest struct {
+	SpaceId string
+}
+
+func fromContinueHistoryRequest(m *v1.ContinueHistoryRequest) ContinueHistoryRequest {
+	return ContinueHistoryRequest{
+		SpaceId: m.GetSpaceId(),
 	}
 }

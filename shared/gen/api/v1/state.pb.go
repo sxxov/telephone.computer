@@ -73,7 +73,9 @@ type GetStateResponse struct {
 	// The Spaces the caller is a member of, oldest first.
 	Spaces []*Space `protobuf:"bytes,3,rep,name=spaces,proto3" json:"spaces,omitempty"`
 	// The caller's chats the server processes at now (C153), as it decides each upload: a device uploads these alone.
-	Funded        *FundedChats `protobuf:"bytes,4,opt,name=funded,proto3" json:"funded,omitempty"`
+	Funded *FundedChats `protobuf:"bytes,4,opt,name=funded,proto3" json:"funded,omitempty"`
+	// The live invites to the email the caller last signed in with, to Spaces they are not a member of, oldest first.
+	Invitations   []*Invitation `protobuf:"bytes,5,rep,name=invitations,proto3" json:"invitations,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -132,6 +134,13 @@ func (x *GetStateResponse) GetSpaces() []*Space {
 func (x *GetStateResponse) GetFunded() *FundedChats {
 	if x != nil {
 		return x.Funded
+	}
+	return nil
+}
+
+func (x *GetStateResponse) GetInvitations() []*Invitation {
+	if x != nil {
+		return x.Invitations
 	}
 	return nil
 }
@@ -198,12 +207,13 @@ var File_api_v1_state_proto protoreflect.FileDescriptor
 const file_api_v1_state_proto_rawDesc = "" +
 	"\n" +
 	"\x12api/v1/state.proto\x12\x06api.v1\x1a\x12api/v1/space.proto\x1a\x18privacy/v1/privacy.proto\"\x11\n" +
-	"\x0fGetStateRequest\"\xaa\x01\n" +
+	"\x0fGetStateRequest\"\xe0\x01\n" +
 	"\x10GetStateResponse\x12#\n" +
 	"\rstate_version\x18\x01 \x01(\x04R\fstateVersion\x12\x1d\n" +
 	"\auser_id\x18\x02 \x01(\tB\x04\x88\xb5\x18\x02R\x06userId\x12%\n" +
 	"\x06spaces\x18\x03 \x03(\v2\r.api.v1.SpaceR\x06spaces\x12+\n" +
-	"\x06funded\x18\x04 \x01(\v2\x13.api.v1.FundedChatsR\x06funded\"F\n" +
+	"\x06funded\x18\x04 \x01(\v2\x13.api.v1.FundedChatsR\x06funded\x124\n" +
+	"\vinvitations\x18\x05 \x03(\v2\x12.api.v1.InvitationR\vinvitations\"F\n" +
 	"\vFundedChats\x12\x1d\n" +
 	"\n" +
 	"select_all\x18\x01 \x01(\bR\tselectAll\x12\x18\n" +
@@ -232,17 +242,19 @@ var file_api_v1_state_proto_goTypes = []any{
 	(*GetStateResponse)(nil), // 1: api.v1.GetStateResponse
 	(*FundedChats)(nil),      // 2: api.v1.FundedChats
 	(*Space)(nil),            // 3: api.v1.Space
+	(*Invitation)(nil),       // 4: api.v1.Invitation
 }
 var file_api_v1_state_proto_depIdxs = []int32{
 	3, // 0: api.v1.GetStateResponse.spaces:type_name -> api.v1.Space
 	2, // 1: api.v1.GetStateResponse.funded:type_name -> api.v1.FundedChats
-	0, // 2: api.v1.StateService.GetState:input_type -> api.v1.GetStateRequest
-	1, // 3: api.v1.StateService.GetState:output_type -> api.v1.GetStateResponse
-	3, // [3:4] is the sub-list for method output_type
-	2, // [2:3] is the sub-list for method input_type
-	2, // [2:2] is the sub-list for extension type_name
-	2, // [2:2] is the sub-list for extension extendee
-	0, // [0:2] is the sub-list for field type_name
+	4, // 2: api.v1.GetStateResponse.invitations:type_name -> api.v1.Invitation
+	0, // 3: api.v1.StateService.GetState:input_type -> api.v1.GetStateRequest
+	1, // 4: api.v1.StateService.GetState:output_type -> api.v1.GetStateResponse
+	4, // [4:5] is the sub-list for method output_type
+	3, // [3:4] is the sub-list for method input_type
+	3, // [3:3] is the sub-list for extension type_name
+	3, // [3:3] is the sub-list for extension extendee
+	0, // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_api_v1_state_proto_init() }

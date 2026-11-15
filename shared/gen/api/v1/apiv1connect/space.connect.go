@@ -35,6 +35,8 @@ const (
 const (
 	// SpaceServiceCreateProcedure is the fully-qualified name of the SpaceService's Create RPC.
 	SpaceServiceCreateProcedure = "/api.v1.SpaceService/Create"
+	// SpaceServiceUpdateProcedure is the fully-qualified name of the SpaceService's Update RPC.
+	SpaceServiceUpdateProcedure = "/api.v1.SpaceService/Update"
 	// SpaceServiceAssignProcedure is the fully-qualified name of the SpaceService's Assign RPC.
 	SpaceServiceAssignProcedure = "/api.v1.SpaceService/Assign"
 	// SpaceServiceUnassignProcedure is the fully-qualified name of the SpaceService's Unassign RPC.
@@ -42,6 +44,49 @@ const (
 	// SpaceServiceSetSelectAllProcedure is the fully-qualified name of the SpaceService's SetSelectAll
 	// RPC.
 	SpaceServiceSetSelectAllProcedure = "/api.v1.SpaceService/SetSelectAll"
+	// SpaceServiceInviteProcedure is the fully-qualified name of the SpaceService's Invite RPC.
+	SpaceServiceInviteProcedure = "/api.v1.SpaceService/Invite"
+	// SpaceServiceRevokeInviteProcedure is the fully-qualified name of the SpaceService's RevokeInvite
+	// RPC.
+	SpaceServiceRevokeInviteProcedure = "/api.v1.SpaceService/RevokeInvite"
+	// SpaceServiceCreateLinkProcedure is the fully-qualified name of the SpaceService's CreateLink RPC.
+	SpaceServiceCreateLinkProcedure = "/api.v1.SpaceService/CreateLink"
+	// SpaceServiceRevokeLinkProcedure is the fully-qualified name of the SpaceService's RevokeLink RPC.
+	SpaceServiceRevokeLinkProcedure = "/api.v1.SpaceService/RevokeLink"
+	// SpaceServiceJoinProcedure is the fully-qualified name of the SpaceService's Join RPC.
+	SpaceServiceJoinProcedure = "/api.v1.SpaceService/Join"
+	// SpaceServiceRequestToJoinProcedure is the fully-qualified name of the SpaceService's
+	// RequestToJoin RPC.
+	SpaceServiceRequestToJoinProcedure = "/api.v1.SpaceService/RequestToJoin"
+	// SpaceServiceAcceptJoinRequestProcedure is the fully-qualified name of the SpaceService's
+	// AcceptJoinRequest RPC.
+	SpaceServiceAcceptJoinRequestProcedure = "/api.v1.SpaceService/AcceptJoinRequest"
+	// SpaceServiceDeclineJoinRequestProcedure is the fully-qualified name of the SpaceService's
+	// DeclineJoinRequest RPC.
+	SpaceServiceDeclineJoinRequestProcedure = "/api.v1.SpaceService/DeclineJoinRequest"
+	// SpaceServiceLeaveProcedure is the fully-qualified name of the SpaceService's Leave RPC.
+	SpaceServiceLeaveProcedure = "/api.v1.SpaceService/Leave"
+	// SpaceServiceRemoveMemberProcedure is the fully-qualified name of the SpaceService's RemoveMember
+	// RPC.
+	SpaceServiceRemoveMemberProcedure = "/api.v1.SpaceService/RemoveMember"
+	// SpaceServiceSetRoleProcedure is the fully-qualified name of the SpaceService's SetRole RPC.
+	SpaceServiceSetRoleProcedure = "/api.v1.SpaceService/SetRole"
+	// SpaceServiceTransferOwnershipProcedure is the fully-qualified name of the SpaceService's
+	// TransferOwnership RPC.
+	SpaceServiceTransferOwnershipProcedure = "/api.v1.SpaceService/TransferOwnership"
+	// SpaceServiceDeleteProcedure is the fully-qualified name of the SpaceService's Delete RPC.
+	SpaceServiceDeleteProcedure = "/api.v1.SpaceService/Delete"
+	// SpaceServiceUsageProcedure is the fully-qualified name of the SpaceService's Usage RPC.
+	SpaceServiceUsageProcedure = "/api.v1.SpaceService/Usage"
+	// SpaceServicePauseHistoryProcedure is the fully-qualified name of the SpaceService's PauseHistory
+	// RPC.
+	SpaceServicePauseHistoryProcedure = "/api.v1.SpaceService/PauseHistory"
+	// SpaceServiceResumeHistoryProcedure is the fully-qualified name of the SpaceService's
+	// ResumeHistory RPC.
+	SpaceServiceResumeHistoryProcedure = "/api.v1.SpaceService/ResumeHistory"
+	// SpaceServiceContinueHistoryProcedure is the fully-qualified name of the SpaceService's
+	// ContinueHistory RPC.
+	SpaceServiceContinueHistoryProcedure = "/api.v1.SpaceService/ContinueHistory"
 )
 
 // SpaceServiceClient is a client for the api.v1.SpaceService service.
@@ -49,21 +94,78 @@ type SpaceServiceClient interface {
 	// Create makes a Space under the id the caller chose, with the caller as its owner and its first selection: the
 	// chats it names, Select All, or both. Calling it again with the same id answers the Space as it stands and changes
 	// nothing, so a retry never makes a second Space; an id another person's Space holds answers AlreadyExists. A Space
-	// is paid for through the stores; a dev or staging server with the payment bypass on entitles each at once.
+	// is paid for through the stores; on a staging server whose payment bypass lists an account its owner registered
+	// (BI-8, ChatService.RegisterChats), at once.
 	Create(context.Context, *v1.SpaceServiceCreateRequest) (*v1.SpaceServiceCreateResponse, error)
+	// Update renames a Space, and recolours its icon when the request names a colour: its owner or an admin may. Every
+	// member sees the change.
+	Update(context.Context, *v1.SpaceServiceUpdateRequest) (*v1.SpaceServiceUpdateResponse, error)
 	// Assign adds chats of the caller's to a Space the caller is a member of: its members may read their memories while
 	// the Space is paid for. A chat assigned already stays as it was.
 	Assign(context.Context, *v1.SpaceServiceAssignRequest) (*v1.SpaceServiceAssignResponse, error)
-	// Unassign takes chats of the caller's out of a Space. Members lose their memories at once (SP-4), and the call
-	// answers once the server's backup holds the change, so a restore never brings the access back; a backup that has
-	// not caught up answers Unavailable, and the change stands. Taking a chat out of Select All will leave the rest
-	// assigned one by one, but until the server knows the caller's chats it has none to list: while Select All covers
-	// the chats it answers FailedPrecondition and changes nothing, so turn Select All off first.
+	// Unassign takes chats of the caller's out of a Space: members lose their memories at once (SP-4). While the
+	// caller's Select All is on there, it answers FailedPrecondition, and the caller turns Select All off first: taking
+	// one chat out of Select All freezes it into the list of the caller's other chats (C55), which the server learns of
+	// once devices register them (ChatService.RegisterChats).
 	Unassign(context.Context, *v1.SpaceServiceUnassignRequest) (*v1.SpaceServiceUnassignResponse, error)
 	// SetSelectAll turns Select All on or off for the caller in a Space (C55): while it is on, every chat the caller
-	// registers is assigned. Turning it off takes back the chats it covered that are not assigned one by one, and
-	// answers as Unassign does.
+	// registers is assigned. Turning it off takes back the chats it covered that are not assigned one by one.
 	SetSelectAll(context.Context, *v1.SetSelectAllRequest) (*v1.SetSelectAllResponse, error)
+	// Invite invites people to a Space by email (SP-5): its owner or an admin may, while the Space is paid for, so the
+	// app invites once its plan activates. Each invite is for the Space alone, grants nothing until the person it names
+	// joins, and lasts 14 days; inviting an address again renews it. The server emails each address once, and the person
+	// sees the invite in GetState once they sign in with that address.
+	Invite(context.Context, *v1.SpaceServiceInviteRequest) (*v1.SpaceServiceInviteResponse, error)
+	// RevokeInvite withdraws an invite by email: its Space's owner or an admin may. Revoking one that has gone already
+	// changes nothing.
+	RevokeInvite(context.Context, *v1.RevokeInviteRequest) (*v1.RevokeInviteResponse, error)
+	// CreateLink makes a Space's invite link (SP-5), with which anyone may ask to join: its owner or an admin may. It
+	// lasts 14 days, and a new one replaces the one before, which stops working. The server keeps only the token's
+	// digest, so it answers the token once.
+	CreateLink(context.Context, *v1.CreateLinkRequest) (*v1.CreateLinkResponse, error)
+	// RevokeLink stops a Space's invite link working: its owner or an admin may. Requests it brought stay pending.
+	RevokeLink(context.Context, *v1.RevokeLinkRequest) (*v1.RevokeLinkResponse, error)
+	// Join accepts an invite: the caller joins its Space as a member, if they signed in with the address it was sent to,
+	// the invite is live, and the Space has a free seat (BI-3). A member already is answered as joined.
+	Join(context.Context, *v1.SpaceServiceJoinRequest) (*v1.SpaceServiceJoinResponse, error)
+	// RequestToJoin asks, through a live invite link, to join its Space, and answers the Space's id and name. The
+	// request waits for the Space's owner or an admin, who see it in GetState. Asking again changes nothing, and a
+	// member already is answered with the Space alone.
+	RequestToJoin(context.Context, *v1.SpaceServiceRequestToJoinRequest) (*v1.SpaceServiceRequestToJoinResponse, error)
+	// AcceptJoinRequest makes the person who asked a member: the Space's owner or an admin may, while it has a free
+	// seat (BI-3). Accepting one who joined already changes nothing.
+	AcceptJoinRequest(context.Context, *v1.AcceptJoinRequestRequest) (*v1.AcceptJoinRequestResponse, error)
+	// DeclineJoinRequest drops a pending request: the Space's owner or an admin may. Declining one that has gone
+	// already changes nothing.
+	DeclineJoinRequest(context.Context, *v1.DeclineJoinRequestRequest) (*v1.DeclineJoinRequestResponse, error)
+	// Leave takes the caller out of a Space, with their assignments: its members lose the memories of the caller's
+	// chats, and the caller theirs (SP-4). The owner cannot leave: they transfer ownership or delete the Space first,
+	// and Leave answers FailedPrecondition. Leaving a Space the caller is no member of changes nothing.
+	Leave(context.Context, *v1.LeaveRequest) (*v1.LeaveResponse, error)
+	// RemoveMember takes a member out of a Space, as Leave would: its owner or an admin may remove a member, and only the
+	// owner an admin. No one removes the owner. Removing one who has gone already changes nothing.
+	RemoveMember(context.Context, *v1.RemoveMemberRequest) (*v1.RemoveMemberResponse, error)
+	// SetRole makes a member an admin or a member again: the Space's owner alone may (SP-6). The owner's role changes
+	// only through TransferOwnership.
+	SetRole(context.Context, *v1.SetRoleRequest) (*v1.SetRoleResponse, error)
+	// TransferOwnership makes another member the Space's owner, and the caller an admin: the owner alone may. The store
+	// subscription stays the caller's (RFC §7.7): the new owner subscribes, the old cancels, and the Space runs through
+	// the period paid for.
+	TransferOwnership(context.Context, *v1.TransferOwnershipRequest) (*v1.TransferOwnershipResponse, error)
+	// Delete deletes a Space, with its members, assignments, invites and requests: its owner alone may. Members keep
+	// their own memories (BI-6). Once it is deleted, every call naming it answers as for a Space the caller is no member
+	// of, PermissionDenied, a retry of Delete among them.
+	Delete(context.Context, *v1.SpaceServiceDeleteRequest) (*v1.SpaceServiceDeleteResponse, error)
+	// Usage returns a Space's plan, seats and members: its owner or an admin may see them, read-only (SP-6).
+	Usage(context.Context, *v1.UsageRequest) (*v1.UsageResponse, error)
+	// PauseHistory pauses a Space's memory import (HI-3): its owner or an admin may. Live messages are still memorised;
+	// every member's devices see the pause in GetState.
+	PauseHistory(context.Context, *v1.PauseHistoryRequest) (*v1.PauseHistoryResponse, error)
+	// ResumeHistory resumes a Space's memory import after PauseHistory: its owner or an admin may.
+	ResumeHistory(context.Context, *v1.ResumeHistoryRequest) (*v1.ResumeHistoryResponse, error)
+	// ContinueHistory lets a Space's memory import go past the gift and half the period's messages, where it pauses
+	// itself (HI-3, C134), for the rest of the period: its owner or an admin may.
+	ContinueHistory(context.Context, *v1.ContinueHistoryRequest) (*v1.ContinueHistoryResponse, error)
 }
 
 // NewSpaceServiceClient constructs a client for the api.v1.SpaceService service. By default, it
@@ -81,6 +183,13 @@ func NewSpaceServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			httpClient,
 			baseURL+SpaceServiceCreateProcedure,
 			connect.WithSchema(spaceServiceMethods.ByName("Create")),
+			connect.WithIdempotency(connect.IdempotencyIdempotent),
+			connect.WithClientOptions(opts...),
+		),
+		update: connect.NewClient[v1.SpaceServiceUpdateRequest, v1.SpaceServiceUpdateResponse](
+			httpClient,
+			baseURL+SpaceServiceUpdateProcedure,
+			connect.WithSchema(spaceServiceMethods.ByName("Update")),
 			connect.WithIdempotency(connect.IdempotencyIdempotent),
 			connect.WithClientOptions(opts...),
 		),
@@ -105,20 +214,164 @@ func NewSpaceServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithIdempotency(connect.IdempotencyIdempotent),
 			connect.WithClientOptions(opts...),
 		),
+		invite: connect.NewClient[v1.SpaceServiceInviteRequest, v1.SpaceServiceInviteResponse](
+			httpClient,
+			baseURL+SpaceServiceInviteProcedure,
+			connect.WithSchema(spaceServiceMethods.ByName("Invite")),
+			connect.WithClientOptions(opts...),
+		),
+		revokeInvite: connect.NewClient[v1.RevokeInviteRequest, v1.RevokeInviteResponse](
+			httpClient,
+			baseURL+SpaceServiceRevokeInviteProcedure,
+			connect.WithSchema(spaceServiceMethods.ByName("RevokeInvite")),
+			connect.WithIdempotency(connect.IdempotencyIdempotent),
+			connect.WithClientOptions(opts...),
+		),
+		createLink: connect.NewClient[v1.CreateLinkRequest, v1.CreateLinkResponse](
+			httpClient,
+			baseURL+SpaceServiceCreateLinkProcedure,
+			connect.WithSchema(spaceServiceMethods.ByName("CreateLink")),
+			connect.WithClientOptions(opts...),
+		),
+		revokeLink: connect.NewClient[v1.RevokeLinkRequest, v1.RevokeLinkResponse](
+			httpClient,
+			baseURL+SpaceServiceRevokeLinkProcedure,
+			connect.WithSchema(spaceServiceMethods.ByName("RevokeLink")),
+			connect.WithIdempotency(connect.IdempotencyIdempotent),
+			connect.WithClientOptions(opts...),
+		),
+		join: connect.NewClient[v1.SpaceServiceJoinRequest, v1.SpaceServiceJoinResponse](
+			httpClient,
+			baseURL+SpaceServiceJoinProcedure,
+			connect.WithSchema(spaceServiceMethods.ByName("Join")),
+			connect.WithIdempotency(connect.IdempotencyIdempotent),
+			connect.WithClientOptions(opts...),
+		),
+		requestToJoin: connect.NewClient[v1.SpaceServiceRequestToJoinRequest, v1.SpaceServiceRequestToJoinResponse](
+			httpClient,
+			baseURL+SpaceServiceRequestToJoinProcedure,
+			connect.WithSchema(spaceServiceMethods.ByName("RequestToJoin")),
+			connect.WithIdempotency(connect.IdempotencyIdempotent),
+			connect.WithClientOptions(opts...),
+		),
+		acceptJoinRequest: connect.NewClient[v1.AcceptJoinRequestRequest, v1.AcceptJoinRequestResponse](
+			httpClient,
+			baseURL+SpaceServiceAcceptJoinRequestProcedure,
+			connect.WithSchema(spaceServiceMethods.ByName("AcceptJoinRequest")),
+			connect.WithIdempotency(connect.IdempotencyIdempotent),
+			connect.WithClientOptions(opts...),
+		),
+		declineJoinRequest: connect.NewClient[v1.DeclineJoinRequestRequest, v1.DeclineJoinRequestResponse](
+			httpClient,
+			baseURL+SpaceServiceDeclineJoinRequestProcedure,
+			connect.WithSchema(spaceServiceMethods.ByName("DeclineJoinRequest")),
+			connect.WithIdempotency(connect.IdempotencyIdempotent),
+			connect.WithClientOptions(opts...),
+		),
+		leave: connect.NewClient[v1.LeaveRequest, v1.LeaveResponse](
+			httpClient,
+			baseURL+SpaceServiceLeaveProcedure,
+			connect.WithSchema(spaceServiceMethods.ByName("Leave")),
+			connect.WithIdempotency(connect.IdempotencyIdempotent),
+			connect.WithClientOptions(opts...),
+		),
+		removeMember: connect.NewClient[v1.RemoveMemberRequest, v1.RemoveMemberResponse](
+			httpClient,
+			baseURL+SpaceServiceRemoveMemberProcedure,
+			connect.WithSchema(spaceServiceMethods.ByName("RemoveMember")),
+			connect.WithIdempotency(connect.IdempotencyIdempotent),
+			connect.WithClientOptions(opts...),
+		),
+		setRole: connect.NewClient[v1.SetRoleRequest, v1.SetRoleResponse](
+			httpClient,
+			baseURL+SpaceServiceSetRoleProcedure,
+			connect.WithSchema(spaceServiceMethods.ByName("SetRole")),
+			connect.WithIdempotency(connect.IdempotencyIdempotent),
+			connect.WithClientOptions(opts...),
+		),
+		transferOwnership: connect.NewClient[v1.TransferOwnershipRequest, v1.TransferOwnershipResponse](
+			httpClient,
+			baseURL+SpaceServiceTransferOwnershipProcedure,
+			connect.WithSchema(spaceServiceMethods.ByName("TransferOwnership")),
+			connect.WithIdempotency(connect.IdempotencyIdempotent),
+			connect.WithClientOptions(opts...),
+		),
+		delete: connect.NewClient[v1.SpaceServiceDeleteRequest, v1.SpaceServiceDeleteResponse](
+			httpClient,
+			baseURL+SpaceServiceDeleteProcedure,
+			connect.WithSchema(spaceServiceMethods.ByName("Delete")),
+			connect.WithIdempotency(connect.IdempotencyIdempotent),
+			connect.WithClientOptions(opts...),
+		),
+		usage: connect.NewClient[v1.UsageRequest, v1.UsageResponse](
+			httpClient,
+			baseURL+SpaceServiceUsageProcedure,
+			connect.WithSchema(spaceServiceMethods.ByName("Usage")),
+			connect.WithIdempotency(connect.IdempotencyIdempotent),
+			connect.WithClientOptions(opts...),
+		),
+		pauseHistory: connect.NewClient[v1.PauseHistoryRequest, v1.PauseHistoryResponse](
+			httpClient,
+			baseURL+SpaceServicePauseHistoryProcedure,
+			connect.WithSchema(spaceServiceMethods.ByName("PauseHistory")),
+			connect.WithIdempotency(connect.IdempotencyIdempotent),
+			connect.WithClientOptions(opts...),
+		),
+		resumeHistory: connect.NewClient[v1.ResumeHistoryRequest, v1.ResumeHistoryResponse](
+			httpClient,
+			baseURL+SpaceServiceResumeHistoryProcedure,
+			connect.WithSchema(spaceServiceMethods.ByName("ResumeHistory")),
+			connect.WithIdempotency(connect.IdempotencyIdempotent),
+			connect.WithClientOptions(opts...),
+		),
+		continueHistory: connect.NewClient[v1.ContinueHistoryRequest, v1.ContinueHistoryResponse](
+			httpClient,
+			baseURL+SpaceServiceContinueHistoryProcedure,
+			connect.WithSchema(spaceServiceMethods.ByName("ContinueHistory")),
+			connect.WithIdempotency(connect.IdempotencyIdempotent),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // spaceServiceClient implements SpaceServiceClient.
 type spaceServiceClient struct {
-	create       *connect.Client[v1.SpaceServiceCreateRequest, v1.SpaceServiceCreateResponse]
-	assign       *connect.Client[v1.SpaceServiceAssignRequest, v1.SpaceServiceAssignResponse]
-	unassign     *connect.Client[v1.SpaceServiceUnassignRequest, v1.SpaceServiceUnassignResponse]
-	setSelectAll *connect.Client[v1.SetSelectAllRequest, v1.SetSelectAllResponse]
+	create             *connect.Client[v1.SpaceServiceCreateRequest, v1.SpaceServiceCreateResponse]
+	update             *connect.Client[v1.SpaceServiceUpdateRequest, v1.SpaceServiceUpdateResponse]
+	assign             *connect.Client[v1.SpaceServiceAssignRequest, v1.SpaceServiceAssignResponse]
+	unassign           *connect.Client[v1.SpaceServiceUnassignRequest, v1.SpaceServiceUnassignResponse]
+	setSelectAll       *connect.Client[v1.SetSelectAllRequest, v1.SetSelectAllResponse]
+	invite             *connect.Client[v1.SpaceServiceInviteRequest, v1.SpaceServiceInviteResponse]
+	revokeInvite       *connect.Client[v1.RevokeInviteRequest, v1.RevokeInviteResponse]
+	createLink         *connect.Client[v1.CreateLinkRequest, v1.CreateLinkResponse]
+	revokeLink         *connect.Client[v1.RevokeLinkRequest, v1.RevokeLinkResponse]
+	join               *connect.Client[v1.SpaceServiceJoinRequest, v1.SpaceServiceJoinResponse]
+	requestToJoin      *connect.Client[v1.SpaceServiceRequestToJoinRequest, v1.SpaceServiceRequestToJoinResponse]
+	acceptJoinRequest  *connect.Client[v1.AcceptJoinRequestRequest, v1.AcceptJoinRequestResponse]
+	declineJoinRequest *connect.Client[v1.DeclineJoinRequestRequest, v1.DeclineJoinRequestResponse]
+	leave              *connect.Client[v1.LeaveRequest, v1.LeaveResponse]
+	removeMember       *connect.Client[v1.RemoveMemberRequest, v1.RemoveMemberResponse]
+	setRole            *connect.Client[v1.SetRoleRequest, v1.SetRoleResponse]
+	transferOwnership  *connect.Client[v1.TransferOwnershipRequest, v1.TransferOwnershipResponse]
+	delete             *connect.Client[v1.SpaceServiceDeleteRequest, v1.SpaceServiceDeleteResponse]
+	usage              *connect.Client[v1.UsageRequest, v1.UsageResponse]
+	pauseHistory       *connect.Client[v1.PauseHistoryRequest, v1.PauseHistoryResponse]
+	resumeHistory      *connect.Client[v1.ResumeHistoryRequest, v1.ResumeHistoryResponse]
+	continueHistory    *connect.Client[v1.ContinueHistoryRequest, v1.ContinueHistoryResponse]
 }
 
 // Create calls api.v1.SpaceService.Create.
 func (c *spaceServiceClient) Create(ctx context.Context, req *v1.SpaceServiceCreateRequest) (*v1.SpaceServiceCreateResponse, error) {
 	response, err := c.create.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// Update calls api.v1.SpaceService.Update.
+func (c *spaceServiceClient) Update(ctx context.Context, req *v1.SpaceServiceUpdateRequest) (*v1.SpaceServiceUpdateResponse, error) {
+	response, err := c.update.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
 	}
@@ -152,26 +405,236 @@ func (c *spaceServiceClient) SetSelectAll(ctx context.Context, req *v1.SetSelect
 	return nil, err
 }
 
+// Invite calls api.v1.SpaceService.Invite.
+func (c *spaceServiceClient) Invite(ctx context.Context, req *v1.SpaceServiceInviteRequest) (*v1.SpaceServiceInviteResponse, error) {
+	response, err := c.invite.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// RevokeInvite calls api.v1.SpaceService.RevokeInvite.
+func (c *spaceServiceClient) RevokeInvite(ctx context.Context, req *v1.RevokeInviteRequest) (*v1.RevokeInviteResponse, error) {
+	response, err := c.revokeInvite.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// CreateLink calls api.v1.SpaceService.CreateLink.
+func (c *spaceServiceClient) CreateLink(ctx context.Context, req *v1.CreateLinkRequest) (*v1.CreateLinkResponse, error) {
+	response, err := c.createLink.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// RevokeLink calls api.v1.SpaceService.RevokeLink.
+func (c *spaceServiceClient) RevokeLink(ctx context.Context, req *v1.RevokeLinkRequest) (*v1.RevokeLinkResponse, error) {
+	response, err := c.revokeLink.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// Join calls api.v1.SpaceService.Join.
+func (c *spaceServiceClient) Join(ctx context.Context, req *v1.SpaceServiceJoinRequest) (*v1.SpaceServiceJoinResponse, error) {
+	response, err := c.join.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// RequestToJoin calls api.v1.SpaceService.RequestToJoin.
+func (c *spaceServiceClient) RequestToJoin(ctx context.Context, req *v1.SpaceServiceRequestToJoinRequest) (*v1.SpaceServiceRequestToJoinResponse, error) {
+	response, err := c.requestToJoin.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// AcceptJoinRequest calls api.v1.SpaceService.AcceptJoinRequest.
+func (c *spaceServiceClient) AcceptJoinRequest(ctx context.Context, req *v1.AcceptJoinRequestRequest) (*v1.AcceptJoinRequestResponse, error) {
+	response, err := c.acceptJoinRequest.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// DeclineJoinRequest calls api.v1.SpaceService.DeclineJoinRequest.
+func (c *spaceServiceClient) DeclineJoinRequest(ctx context.Context, req *v1.DeclineJoinRequestRequest) (*v1.DeclineJoinRequestResponse, error) {
+	response, err := c.declineJoinRequest.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// Leave calls api.v1.SpaceService.Leave.
+func (c *spaceServiceClient) Leave(ctx context.Context, req *v1.LeaveRequest) (*v1.LeaveResponse, error) {
+	response, err := c.leave.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// RemoveMember calls api.v1.SpaceService.RemoveMember.
+func (c *spaceServiceClient) RemoveMember(ctx context.Context, req *v1.RemoveMemberRequest) (*v1.RemoveMemberResponse, error) {
+	response, err := c.removeMember.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// SetRole calls api.v1.SpaceService.SetRole.
+func (c *spaceServiceClient) SetRole(ctx context.Context, req *v1.SetRoleRequest) (*v1.SetRoleResponse, error) {
+	response, err := c.setRole.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// TransferOwnership calls api.v1.SpaceService.TransferOwnership.
+func (c *spaceServiceClient) TransferOwnership(ctx context.Context, req *v1.TransferOwnershipRequest) (*v1.TransferOwnershipResponse, error) {
+	response, err := c.transferOwnership.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// Delete calls api.v1.SpaceService.Delete.
+func (c *spaceServiceClient) Delete(ctx context.Context, req *v1.SpaceServiceDeleteRequest) (*v1.SpaceServiceDeleteResponse, error) {
+	response, err := c.delete.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// Usage calls api.v1.SpaceService.Usage.
+func (c *spaceServiceClient) Usage(ctx context.Context, req *v1.UsageRequest) (*v1.UsageResponse, error) {
+	response, err := c.usage.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// PauseHistory calls api.v1.SpaceService.PauseHistory.
+func (c *spaceServiceClient) PauseHistory(ctx context.Context, req *v1.PauseHistoryRequest) (*v1.PauseHistoryResponse, error) {
+	response, err := c.pauseHistory.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// ResumeHistory calls api.v1.SpaceService.ResumeHistory.
+func (c *spaceServiceClient) ResumeHistory(ctx context.Context, req *v1.ResumeHistoryRequest) (*v1.ResumeHistoryResponse, error) {
+	response, err := c.resumeHistory.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// ContinueHistory calls api.v1.SpaceService.ContinueHistory.
+func (c *spaceServiceClient) ContinueHistory(ctx context.Context, req *v1.ContinueHistoryRequest) (*v1.ContinueHistoryResponse, error) {
+	response, err := c.continueHistory.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // SpaceServiceHandler is an implementation of the api.v1.SpaceService service.
 type SpaceServiceHandler interface {
 	// Create makes a Space under the id the caller chose, with the caller as its owner and its first selection: the
 	// chats it names, Select All, or both. Calling it again with the same id answers the Space as it stands and changes
 	// nothing, so a retry never makes a second Space; an id another person's Space holds answers AlreadyExists. A Space
-	// is paid for through the stores; a dev or staging server with the payment bypass on entitles each at once.
+	// is paid for through the stores; on a staging server whose payment bypass lists an account its owner registered
+	// (BI-8, ChatService.RegisterChats), at once.
 	Create(context.Context, *v1.SpaceServiceCreateRequest) (*v1.SpaceServiceCreateResponse, error)
+	// Update renames a Space, and recolours its icon when the request names a colour: its owner or an admin may. Every
+	// member sees the change.
+	Update(context.Context, *v1.SpaceServiceUpdateRequest) (*v1.SpaceServiceUpdateResponse, error)
 	// Assign adds chats of the caller's to a Space the caller is a member of: its members may read their memories while
 	// the Space is paid for. A chat assigned already stays as it was.
 	Assign(context.Context, *v1.SpaceServiceAssignRequest) (*v1.SpaceServiceAssignResponse, error)
-	// Unassign takes chats of the caller's out of a Space. Members lose their memories at once (SP-4), and the call
-	// answers once the server's backup holds the change, so a restore never brings the access back; a backup that has
-	// not caught up answers Unavailable, and the change stands. Taking a chat out of Select All will leave the rest
-	// assigned one by one, but until the server knows the caller's chats it has none to list: while Select All covers
-	// the chats it answers FailedPrecondition and changes nothing, so turn Select All off first.
+	// Unassign takes chats of the caller's out of a Space: members lose their memories at once (SP-4). While the
+	// caller's Select All is on there, it answers FailedPrecondition, and the caller turns Select All off first: taking
+	// one chat out of Select All freezes it into the list of the caller's other chats (C55), which the server learns of
+	// once devices register them (ChatService.RegisterChats).
 	Unassign(context.Context, *v1.SpaceServiceUnassignRequest) (*v1.SpaceServiceUnassignResponse, error)
 	// SetSelectAll turns Select All on or off for the caller in a Space (C55): while it is on, every chat the caller
-	// registers is assigned. Turning it off takes back the chats it covered that are not assigned one by one, and
-	// answers as Unassign does.
+	// registers is assigned. Turning it off takes back the chats it covered that are not assigned one by one.
 	SetSelectAll(context.Context, *v1.SetSelectAllRequest) (*v1.SetSelectAllResponse, error)
+	// Invite invites people to a Space by email (SP-5): its owner or an admin may, while the Space is paid for, so the
+	// app invites once its plan activates. Each invite is for the Space alone, grants nothing until the person it names
+	// joins, and lasts 14 days; inviting an address again renews it. The server emails each address once, and the person
+	// sees the invite in GetState once they sign in with that address.
+	Invite(context.Context, *v1.SpaceServiceInviteRequest) (*v1.SpaceServiceInviteResponse, error)
+	// RevokeInvite withdraws an invite by email: its Space's owner or an admin may. Revoking one that has gone already
+	// changes nothing.
+	RevokeInvite(context.Context, *v1.RevokeInviteRequest) (*v1.RevokeInviteResponse, error)
+	// CreateLink makes a Space's invite link (SP-5), with which anyone may ask to join: its owner or an admin may. It
+	// lasts 14 days, and a new one replaces the one before, which stops working. The server keeps only the token's
+	// digest, so it answers the token once.
+	CreateLink(context.Context, *v1.CreateLinkRequest) (*v1.CreateLinkResponse, error)
+	// RevokeLink stops a Space's invite link working: its owner or an admin may. Requests it brought stay pending.
+	RevokeLink(context.Context, *v1.RevokeLinkRequest) (*v1.RevokeLinkResponse, error)
+	// Join accepts an invite: the caller joins its Space as a member, if they signed in with the address it was sent to,
+	// the invite is live, and the Space has a free seat (BI-3). A member already is answered as joined.
+	Join(context.Context, *v1.SpaceServiceJoinRequest) (*v1.SpaceServiceJoinResponse, error)
+	// RequestToJoin asks, through a live invite link, to join its Space, and answers the Space's id and name. The
+	// request waits for the Space's owner or an admin, who see it in GetState. Asking again changes nothing, and a
+	// member already is answered with the Space alone.
+	RequestToJoin(context.Context, *v1.SpaceServiceRequestToJoinRequest) (*v1.SpaceServiceRequestToJoinResponse, error)
+	// AcceptJoinRequest makes the person who asked a member: the Space's owner or an admin may, while it has a free
+	// seat (BI-3). Accepting one who joined already changes nothing.
+	AcceptJoinRequest(context.Context, *v1.AcceptJoinRequestRequest) (*v1.AcceptJoinRequestResponse, error)
+	// DeclineJoinRequest drops a pending request: the Space's owner or an admin may. Declining one that has gone
+	// already changes nothing.
+	DeclineJoinRequest(context.Context, *v1.DeclineJoinRequestRequest) (*v1.DeclineJoinRequestResponse, error)
+	// Leave takes the caller out of a Space, with their assignments: its members lose the memories of the caller's
+	// chats, and the caller theirs (SP-4). The owner cannot leave: they transfer ownership or delete the Space first,
+	// and Leave answers FailedPrecondition. Leaving a Space the caller is no member of changes nothing.
+	Leave(context.Context, *v1.LeaveRequest) (*v1.LeaveResponse, error)
+	// RemoveMember takes a member out of a Space, as Leave would: its owner or an admin may remove a member, and only the
+	// owner an admin. No one removes the owner. Removing one who has gone already changes nothing.
+	RemoveMember(context.Context, *v1.RemoveMemberRequest) (*v1.RemoveMemberResponse, error)
+	// SetRole makes a member an admin or a member again: the Space's owner alone may (SP-6). The owner's role changes
+	// only through TransferOwnership.
+	SetRole(context.Context, *v1.SetRoleRequest) (*v1.SetRoleResponse, error)
+	// TransferOwnership makes another member the Space's owner, and the caller an admin: the owner alone may. The store
+	// subscription stays the caller's (RFC §7.7): the new owner subscribes, the old cancels, and the Space runs through
+	// the period paid for.
+	TransferOwnership(context.Context, *v1.TransferOwnershipRequest) (*v1.TransferOwnershipResponse, error)
+	// Delete deletes a Space, with its members, assignments, invites and requests: its owner alone may. Members keep
+	// their own memories (BI-6). Once it is deleted, every call naming it answers as for a Space the caller is no member
+	// of, PermissionDenied, a retry of Delete among them.
+	Delete(context.Context, *v1.SpaceServiceDeleteRequest) (*v1.SpaceServiceDeleteResponse, error)
+	// Usage returns a Space's plan, seats and members: its owner or an admin may see them, read-only (SP-6).
+	Usage(context.Context, *v1.UsageRequest) (*v1.UsageResponse, error)
+	// PauseHistory pauses a Space's memory import (HI-3): its owner or an admin may. Live messages are still memorised;
+	// every member's devices see the pause in GetState.
+	PauseHistory(context.Context, *v1.PauseHistoryRequest) (*v1.PauseHistoryResponse, error)
+	// ResumeHistory resumes a Space's memory import after PauseHistory: its owner or an admin may.
+	ResumeHistory(context.Context, *v1.ResumeHistoryRequest) (*v1.ResumeHistoryResponse, error)
+	// ContinueHistory lets a Space's memory import go past the gift and half the period's messages, where it pauses
+	// itself (HI-3, C134), for the rest of the period: its owner or an admin may.
+	ContinueHistory(context.Context, *v1.ContinueHistoryRequest) (*v1.ContinueHistoryResponse, error)
 }
 
 // NewSpaceServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -185,6 +648,13 @@ func NewSpaceServiceHandler(svc SpaceServiceHandler, opts ...connect.HandlerOpti
 		SpaceServiceCreateProcedure,
 		svc.Create,
 		connect.WithSchema(spaceServiceMethods.ByName("Create")),
+		connect.WithIdempotency(connect.IdempotencyIdempotent),
+		connect.WithHandlerOptions(opts...),
+	)
+	spaceServiceUpdateHandler := connect.NewUnaryHandlerSimple(
+		SpaceServiceUpdateProcedure,
+		svc.Update,
+		connect.WithSchema(spaceServiceMethods.ByName("Update")),
 		connect.WithIdempotency(connect.IdempotencyIdempotent),
 		connect.WithHandlerOptions(opts...),
 	)
@@ -209,16 +679,169 @@ func NewSpaceServiceHandler(svc SpaceServiceHandler, opts ...connect.HandlerOpti
 		connect.WithIdempotency(connect.IdempotencyIdempotent),
 		connect.WithHandlerOptions(opts...),
 	)
+	spaceServiceInviteHandler := connect.NewUnaryHandlerSimple(
+		SpaceServiceInviteProcedure,
+		svc.Invite,
+		connect.WithSchema(spaceServiceMethods.ByName("Invite")),
+		connect.WithHandlerOptions(opts...),
+	)
+	spaceServiceRevokeInviteHandler := connect.NewUnaryHandlerSimple(
+		SpaceServiceRevokeInviteProcedure,
+		svc.RevokeInvite,
+		connect.WithSchema(spaceServiceMethods.ByName("RevokeInvite")),
+		connect.WithIdempotency(connect.IdempotencyIdempotent),
+		connect.WithHandlerOptions(opts...),
+	)
+	spaceServiceCreateLinkHandler := connect.NewUnaryHandlerSimple(
+		SpaceServiceCreateLinkProcedure,
+		svc.CreateLink,
+		connect.WithSchema(spaceServiceMethods.ByName("CreateLink")),
+		connect.WithHandlerOptions(opts...),
+	)
+	spaceServiceRevokeLinkHandler := connect.NewUnaryHandlerSimple(
+		SpaceServiceRevokeLinkProcedure,
+		svc.RevokeLink,
+		connect.WithSchema(spaceServiceMethods.ByName("RevokeLink")),
+		connect.WithIdempotency(connect.IdempotencyIdempotent),
+		connect.WithHandlerOptions(opts...),
+	)
+	spaceServiceJoinHandler := connect.NewUnaryHandlerSimple(
+		SpaceServiceJoinProcedure,
+		svc.Join,
+		connect.WithSchema(spaceServiceMethods.ByName("Join")),
+		connect.WithIdempotency(connect.IdempotencyIdempotent),
+		connect.WithHandlerOptions(opts...),
+	)
+	spaceServiceRequestToJoinHandler := connect.NewUnaryHandlerSimple(
+		SpaceServiceRequestToJoinProcedure,
+		svc.RequestToJoin,
+		connect.WithSchema(spaceServiceMethods.ByName("RequestToJoin")),
+		connect.WithIdempotency(connect.IdempotencyIdempotent),
+		connect.WithHandlerOptions(opts...),
+	)
+	spaceServiceAcceptJoinRequestHandler := connect.NewUnaryHandlerSimple(
+		SpaceServiceAcceptJoinRequestProcedure,
+		svc.AcceptJoinRequest,
+		connect.WithSchema(spaceServiceMethods.ByName("AcceptJoinRequest")),
+		connect.WithIdempotency(connect.IdempotencyIdempotent),
+		connect.WithHandlerOptions(opts...),
+	)
+	spaceServiceDeclineJoinRequestHandler := connect.NewUnaryHandlerSimple(
+		SpaceServiceDeclineJoinRequestProcedure,
+		svc.DeclineJoinRequest,
+		connect.WithSchema(spaceServiceMethods.ByName("DeclineJoinRequest")),
+		connect.WithIdempotency(connect.IdempotencyIdempotent),
+		connect.WithHandlerOptions(opts...),
+	)
+	spaceServiceLeaveHandler := connect.NewUnaryHandlerSimple(
+		SpaceServiceLeaveProcedure,
+		svc.Leave,
+		connect.WithSchema(spaceServiceMethods.ByName("Leave")),
+		connect.WithIdempotency(connect.IdempotencyIdempotent),
+		connect.WithHandlerOptions(opts...),
+	)
+	spaceServiceRemoveMemberHandler := connect.NewUnaryHandlerSimple(
+		SpaceServiceRemoveMemberProcedure,
+		svc.RemoveMember,
+		connect.WithSchema(spaceServiceMethods.ByName("RemoveMember")),
+		connect.WithIdempotency(connect.IdempotencyIdempotent),
+		connect.WithHandlerOptions(opts...),
+	)
+	spaceServiceSetRoleHandler := connect.NewUnaryHandlerSimple(
+		SpaceServiceSetRoleProcedure,
+		svc.SetRole,
+		connect.WithSchema(spaceServiceMethods.ByName("SetRole")),
+		connect.WithIdempotency(connect.IdempotencyIdempotent),
+		connect.WithHandlerOptions(opts...),
+	)
+	spaceServiceTransferOwnershipHandler := connect.NewUnaryHandlerSimple(
+		SpaceServiceTransferOwnershipProcedure,
+		svc.TransferOwnership,
+		connect.WithSchema(spaceServiceMethods.ByName("TransferOwnership")),
+		connect.WithIdempotency(connect.IdempotencyIdempotent),
+		connect.WithHandlerOptions(opts...),
+	)
+	spaceServiceDeleteHandler := connect.NewUnaryHandlerSimple(
+		SpaceServiceDeleteProcedure,
+		svc.Delete,
+		connect.WithSchema(spaceServiceMethods.ByName("Delete")),
+		connect.WithIdempotency(connect.IdempotencyIdempotent),
+		connect.WithHandlerOptions(opts...),
+	)
+	spaceServiceUsageHandler := connect.NewUnaryHandlerSimple(
+		SpaceServiceUsageProcedure,
+		svc.Usage,
+		connect.WithSchema(spaceServiceMethods.ByName("Usage")),
+		connect.WithIdempotency(connect.IdempotencyIdempotent),
+		connect.WithHandlerOptions(opts...),
+	)
+	spaceServicePauseHistoryHandler := connect.NewUnaryHandlerSimple(
+		SpaceServicePauseHistoryProcedure,
+		svc.PauseHistory,
+		connect.WithSchema(spaceServiceMethods.ByName("PauseHistory")),
+		connect.WithIdempotency(connect.IdempotencyIdempotent),
+		connect.WithHandlerOptions(opts...),
+	)
+	spaceServiceResumeHistoryHandler := connect.NewUnaryHandlerSimple(
+		SpaceServiceResumeHistoryProcedure,
+		svc.ResumeHistory,
+		connect.WithSchema(spaceServiceMethods.ByName("ResumeHistory")),
+		connect.WithIdempotency(connect.IdempotencyIdempotent),
+		connect.WithHandlerOptions(opts...),
+	)
+	spaceServiceContinueHistoryHandler := connect.NewUnaryHandlerSimple(
+		SpaceServiceContinueHistoryProcedure,
+		svc.ContinueHistory,
+		connect.WithSchema(spaceServiceMethods.ByName("ContinueHistory")),
+		connect.WithIdempotency(connect.IdempotencyIdempotent),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/api.v1.SpaceService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case SpaceServiceCreateProcedure:
 			spaceServiceCreateHandler.ServeHTTP(w, r)
+		case SpaceServiceUpdateProcedure:
+			spaceServiceUpdateHandler.ServeHTTP(w, r)
 		case SpaceServiceAssignProcedure:
 			spaceServiceAssignHandler.ServeHTTP(w, r)
 		case SpaceServiceUnassignProcedure:
 			spaceServiceUnassignHandler.ServeHTTP(w, r)
 		case SpaceServiceSetSelectAllProcedure:
 			spaceServiceSetSelectAllHandler.ServeHTTP(w, r)
+		case SpaceServiceInviteProcedure:
+			spaceServiceInviteHandler.ServeHTTP(w, r)
+		case SpaceServiceRevokeInviteProcedure:
+			spaceServiceRevokeInviteHandler.ServeHTTP(w, r)
+		case SpaceServiceCreateLinkProcedure:
+			spaceServiceCreateLinkHandler.ServeHTTP(w, r)
+		case SpaceServiceRevokeLinkProcedure:
+			spaceServiceRevokeLinkHandler.ServeHTTP(w, r)
+		case SpaceServiceJoinProcedure:
+			spaceServiceJoinHandler.ServeHTTP(w, r)
+		case SpaceServiceRequestToJoinProcedure:
+			spaceServiceRequestToJoinHandler.ServeHTTP(w, r)
+		case SpaceServiceAcceptJoinRequestProcedure:
+			spaceServiceAcceptJoinRequestHandler.ServeHTTP(w, r)
+		case SpaceServiceDeclineJoinRequestProcedure:
+			spaceServiceDeclineJoinRequestHandler.ServeHTTP(w, r)
+		case SpaceServiceLeaveProcedure:
+			spaceServiceLeaveHandler.ServeHTTP(w, r)
+		case SpaceServiceRemoveMemberProcedure:
+			spaceServiceRemoveMemberHandler.ServeHTTP(w, r)
+		case SpaceServiceSetRoleProcedure:
+			spaceServiceSetRoleHandler.ServeHTTP(w, r)
+		case SpaceServiceTransferOwnershipProcedure:
+			spaceServiceTransferOwnershipHandler.ServeHTTP(w, r)
+		case SpaceServiceDeleteProcedure:
+			spaceServiceDeleteHandler.ServeHTTP(w, r)
+		case SpaceServiceUsageProcedure:
+			spaceServiceUsageHandler.ServeHTTP(w, r)
+		case SpaceServicePauseHistoryProcedure:
+			spaceServicePauseHistoryHandler.ServeHTTP(w, r)
+		case SpaceServiceResumeHistoryProcedure:
+			spaceServiceResumeHistoryHandler.ServeHTTP(w, r)
+		case SpaceServiceContinueHistoryProcedure:
+			spaceServiceContinueHistoryHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -232,6 +855,10 @@ func (UnimplementedSpaceServiceHandler) Create(context.Context, *v1.SpaceService
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("api.v1.SpaceService.Create is not implemented"))
 }
 
+func (UnimplementedSpaceServiceHandler) Update(context.Context, *v1.SpaceServiceUpdateRequest) (*v1.SpaceServiceUpdateResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("api.v1.SpaceService.Update is not implemented"))
+}
+
 func (UnimplementedSpaceServiceHandler) Assign(context.Context, *v1.SpaceServiceAssignRequest) (*v1.SpaceServiceAssignResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("api.v1.SpaceService.Assign is not implemented"))
 }
@@ -242,4 +869,72 @@ func (UnimplementedSpaceServiceHandler) Unassign(context.Context, *v1.SpaceServi
 
 func (UnimplementedSpaceServiceHandler) SetSelectAll(context.Context, *v1.SetSelectAllRequest) (*v1.SetSelectAllResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("api.v1.SpaceService.SetSelectAll is not implemented"))
+}
+
+func (UnimplementedSpaceServiceHandler) Invite(context.Context, *v1.SpaceServiceInviteRequest) (*v1.SpaceServiceInviteResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("api.v1.SpaceService.Invite is not implemented"))
+}
+
+func (UnimplementedSpaceServiceHandler) RevokeInvite(context.Context, *v1.RevokeInviteRequest) (*v1.RevokeInviteResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("api.v1.SpaceService.RevokeInvite is not implemented"))
+}
+
+func (UnimplementedSpaceServiceHandler) CreateLink(context.Context, *v1.CreateLinkRequest) (*v1.CreateLinkResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("api.v1.SpaceService.CreateLink is not implemented"))
+}
+
+func (UnimplementedSpaceServiceHandler) RevokeLink(context.Context, *v1.RevokeLinkRequest) (*v1.RevokeLinkResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("api.v1.SpaceService.RevokeLink is not implemented"))
+}
+
+func (UnimplementedSpaceServiceHandler) Join(context.Context, *v1.SpaceServiceJoinRequest) (*v1.SpaceServiceJoinResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("api.v1.SpaceService.Join is not implemented"))
+}
+
+func (UnimplementedSpaceServiceHandler) RequestToJoin(context.Context, *v1.SpaceServiceRequestToJoinRequest) (*v1.SpaceServiceRequestToJoinResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("api.v1.SpaceService.RequestToJoin is not implemented"))
+}
+
+func (UnimplementedSpaceServiceHandler) AcceptJoinRequest(context.Context, *v1.AcceptJoinRequestRequest) (*v1.AcceptJoinRequestResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("api.v1.SpaceService.AcceptJoinRequest is not implemented"))
+}
+
+func (UnimplementedSpaceServiceHandler) DeclineJoinRequest(context.Context, *v1.DeclineJoinRequestRequest) (*v1.DeclineJoinRequestResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("api.v1.SpaceService.DeclineJoinRequest is not implemented"))
+}
+
+func (UnimplementedSpaceServiceHandler) Leave(context.Context, *v1.LeaveRequest) (*v1.LeaveResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("api.v1.SpaceService.Leave is not implemented"))
+}
+
+func (UnimplementedSpaceServiceHandler) RemoveMember(context.Context, *v1.RemoveMemberRequest) (*v1.RemoveMemberResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("api.v1.SpaceService.RemoveMember is not implemented"))
+}
+
+func (UnimplementedSpaceServiceHandler) SetRole(context.Context, *v1.SetRoleRequest) (*v1.SetRoleResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("api.v1.SpaceService.SetRole is not implemented"))
+}
+
+func (UnimplementedSpaceServiceHandler) TransferOwnership(context.Context, *v1.TransferOwnershipRequest) (*v1.TransferOwnershipResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("api.v1.SpaceService.TransferOwnership is not implemented"))
+}
+
+func (UnimplementedSpaceServiceHandler) Delete(context.Context, *v1.SpaceServiceDeleteRequest) (*v1.SpaceServiceDeleteResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("api.v1.SpaceService.Delete is not implemented"))
+}
+
+func (UnimplementedSpaceServiceHandler) Usage(context.Context, *v1.UsageRequest) (*v1.UsageResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("api.v1.SpaceService.Usage is not implemented"))
+}
+
+func (UnimplementedSpaceServiceHandler) PauseHistory(context.Context, *v1.PauseHistoryRequest) (*v1.PauseHistoryResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("api.v1.SpaceService.PauseHistory is not implemented"))
+}
+
+func (UnimplementedSpaceServiceHandler) ResumeHistory(context.Context, *v1.ResumeHistoryRequest) (*v1.ResumeHistoryResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("api.v1.SpaceService.ResumeHistory is not implemented"))
+}
+
+func (UnimplementedSpaceServiceHandler) ContinueHistory(context.Context, *v1.ContinueHistoryRequest) (*v1.ContinueHistoryResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("api.v1.SpaceService.ContinueHistory is not implemented"))
 }

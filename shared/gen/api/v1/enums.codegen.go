@@ -144,3 +144,19 @@ func (x Role) Value() (driver.Value, error) { return storedValue(x, roleStored) 
 
 // Scan sets x from its stored name.
 func (x *Role) Scan(src any) error { return scanStored(x, src, roleStored) }
+
+// spaceColorStored is each SpaceColor case's stored name, as the CHECK in enums.sql lists them.
+var spaceColorStored = map[SpaceColor]string{
+	SpaceColor_SPACE_COLOR_BLUE:   "blue",
+	SpaceColor_SPACE_COLOR_ORANGE: "orange",
+	SpaceColor_SPACE_COLOR_GREEN:  "green",
+	SpaceColor_SPACE_COLOR_PURPLE: "purple",
+	SpaceColor_SPACE_COLOR_PINK:   "pink",
+	SpaceColor_SPACE_COLOR_TEAL:   "teal",
+}
+
+// Value is x's stored name.
+func (x SpaceColor) Value() (driver.Value, error) { return storedValue(x, spaceColorStored) }
+
+// Scan sets x from its stored name.
+func (x *SpaceColor) Scan(src any) error { return scanStored(x, src, spaceColorStored) }

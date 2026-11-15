@@ -17,6 +17,11 @@ import (
 // content is sensitive.Text or sensitive.Media, and whose secrets are sensitive.Secret, never as the proto
 // message. Headers travel in the context (connect.CallInfoForHandlerContext).
 type ChatServer interface {
+	// RegisterChats tells the server chats one of the caller's linked accounts holds, by key: Select All covers each
+	// from then on (C55), and server changes to a chat reach the caller's devices and those of others who share it.
+	// Registering a chat again changes nothing. A staging server with the payment bypass (BI-8) checks the account's own
+	// id against it, which then pays for the Spaces the caller creates; the server keeps none of it.
+	RegisterChats(ctx context.Context, req RegisterChatsRequest) (*v1.RegisterChatsResponse, error)
 	// UploadWindow hands the server one window of a chat's messages, which it turns into memories apart from the call
 	// (RFC §7.3). The chat must be assigned to an active Space of the caller's; otherwise PermissionDenied. Uploading a
 	// window again is always safe: it joins the server's run of it, or is answered from its receipt. The server does not
@@ -33,8 +38,48 @@ func NewChatServiceHandler(srv ChatServer, opts ...connect.HandlerOption) (strin
 
 type chatService struct{ srv ChatServer }
 
+func (s chatService) RegisterChats(ctx context.Context, req *v1.RegisterChatsRequest) (*v1.RegisterChatsResponse, error) {
+	return s.srv.RegisterChats(ctx, fromRegisterChatsRequest(req))
+}
+
 func (s chatService) UploadWindow(ctx context.Context, req *v1.UploadWindowRequest) (*v1.UploadWindowResponse, error) {
 	return s.srv.UploadWindow(ctx, fromUploadWindowRequest(req))
+}
+
+// RegisterChatsRequest is api.v1.RegisterChatsRequest as a handler receives it.
+type RegisterChatsRequest struct {
+	// The chats, each once; an account with more registers them over several calls.
+	Chats []RegisteredChat
+	// The account's own id at its network, as bridgev2 names the login: a WhatsApp account's is its phone number in
+	// international form, digits alone. Only a build for a staging server, which the core's build configuration knows,
+	// sends it, for the payment bypass (BI-8); every other build sends it empty, so it never reaches production. A server
+	// reads it only with the bypass on.
+	AccountId string
+}
+
+func fromRegisterChatsRequest(m *v1.RegisterChatsRequest) RegisterChatsRequest {
+	r := RegisterChatsRequest{
+		AccountId: m.GetAccountId(),
+	}
+	for _, v := range m.GetChats() {
+		r.Chats = append(r.Chats, fromRegisteredChat(v))
+	}
+	return r
+}
+
+// RegisteredChat is api.v1.RegisteredChat as a handler receives it.
+type RegisteredChat struct {
+	// chatkey.Of: the chat as this account sees it.
+	ChatKey string
+	// chatkey.CanonicalID: the conversation every participant shares.
+	CanonicalId string
+}
+
+func fromRegisteredChat(m *v1.RegisteredChat) RegisteredChat {
+	return RegisteredChat{
+		ChatKey:     m.GetChatKey(),
+		CanonicalId: m.GetCanonicalId(),
+	}
 }
 
 // UploadWindowRequest is api.v1.UploadWindowRequest as a handler receives it.

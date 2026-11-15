@@ -87,6 +87,7 @@ type Role int32
 const (
 	Role_ROLE_UNSPECIFIED Role = 0
 	// Holds the store subscription: changes the plan and roles, removes admins, transfers ownership, deletes the Space.
+	// A Space has one.
 	Role_ROLE_OWNER Role = 1
 	// Invites, accepts or declines join requests, removes members, and sees usage and seats.
 	Role_ROLE_ADMIN  Role = 2
@@ -136,6 +137,69 @@ func (Role) EnumDescriptor() ([]byte, []int) {
 	return file_api_v1_space_proto_rawDescGZIP(), []int{1}
 }
 
+// SpaceColor is the colour of a Space's icon (C135): each case's fill and ink are schema/design/tokens.yaml's
+// color.content.space token of its stored name. Until the owner says who picks it, its creator does.
+type SpaceColor int32
+
+const (
+	SpaceColor_SPACE_COLOR_UNSPECIFIED SpaceColor = 0
+	SpaceColor_SPACE_COLOR_BLUE        SpaceColor = 1
+	SpaceColor_SPACE_COLOR_ORANGE      SpaceColor = 2
+	SpaceColor_SPACE_COLOR_GREEN       SpaceColor = 3
+	SpaceColor_SPACE_COLOR_PURPLE      SpaceColor = 4
+	SpaceColor_SPACE_COLOR_PINK        SpaceColor = 5
+	SpaceColor_SPACE_COLOR_TEAL        SpaceColor = 6
+)
+
+// Enum value maps for SpaceColor.
+var (
+	SpaceColor_name = map[int32]string{
+		0: "SPACE_COLOR_UNSPECIFIED",
+		1: "SPACE_COLOR_BLUE",
+		2: "SPACE_COLOR_ORANGE",
+		3: "SPACE_COLOR_GREEN",
+		4: "SPACE_COLOR_PURPLE",
+		5: "SPACE_COLOR_PINK",
+		6: "SPACE_COLOR_TEAL",
+	}
+	SpaceColor_value = map[string]int32{
+		"SPACE_COLOR_UNSPECIFIED": 0,
+		"SPACE_COLOR_BLUE":        1,
+		"SPACE_COLOR_ORANGE":      2,
+		"SPACE_COLOR_GREEN":       3,
+		"SPACE_COLOR_PURPLE":      4,
+		"SPACE_COLOR_PINK":        5,
+		"SPACE_COLOR_TEAL":        6,
+	}
+)
+
+func (x SpaceColor) Enum() *SpaceColor {
+	p := new(SpaceColor)
+	*p = x
+	return p
+}
+
+func (x SpaceColor) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (SpaceColor) Descriptor() protoreflect.EnumDescriptor {
+	return file_api_v1_space_proto_enumTypes[2].Descriptor()
+}
+
+func (SpaceColor) Type() protoreflect.EnumType {
+	return &file_api_v1_space_proto_enumTypes[2]
+}
+
+func (x SpaceColor) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use SpaceColor.Descriptor instead.
+func (SpaceColor) EnumDescriptor() ([]byte, []int) {
+	return file_api_v1_space_proto_rawDescGZIP(), []int{2}
+}
+
 // Space is one of the caller's Spaces, as GetState returns it.
 type Space struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -153,7 +217,17 @@ type Space struct {
 	// The caller's chats assigned to it one by one, by chat key.
 	Chats []string `protobuf:"bytes,7,rep,name=chats,proto3" json:"chats,omitempty"`
 	// Whether the caller's Select All is on in it: then every chat the caller registers is assigned too.
-	SelectAll     bool `protobuf:"varint,8,opt,name=select_all,json=selectAll,proto3" json:"select_all,omitempty"`
+	SelectAll bool `protobuf:"varint,8,opt,name=select_all,json=selectAll,proto3" json:"select_all,omitempty"`
+	// Its live invites by email, oldest first, shown to its owner and admins alone.
+	Invites []*SpaceInvite `protobuf:"bytes,9,rep,name=invites,proto3" json:"invites,omitempty"`
+	// The requests to join through its link that wait for an answer, oldest first, shown to its owner and admins alone.
+	JoinRequests []*SpaceJoinRequest `protobuf:"bytes,10,rep,name=join_requests,json=joinRequests,proto3" json:"join_requests,omitempty"`
+	// When its invite link stops working, shown to its owner and admins alone; unset while it has no live link.
+	LinkExpiresAt *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=link_expires_at,json=linkExpiresAt,proto3" json:"link_expires_at,omitempty"`
+	// Its memory import, which every member's devices follow (HI-3).
+	History *HistoryImport `protobuf:"bytes,12,opt,name=history,proto3" json:"history,omitempty"`
+	// Its icon's colour, which every member sees.
+	Color         SpaceColor `protobuf:"varint,13,opt,name=color,proto3,enum=api.v1.SpaceColor" json:"color,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -242,6 +316,41 @@ func (x *Space) GetSelectAll() bool {
 		return x.SelectAll
 	}
 	return false
+}
+
+func (x *Space) GetInvites() []*SpaceInvite {
+	if x != nil {
+		return x.Invites
+	}
+	return nil
+}
+
+func (x *Space) GetJoinRequests() []*SpaceJoinRequest {
+	if x != nil {
+		return x.JoinRequests
+	}
+	return nil
+}
+
+func (x *Space) GetLinkExpiresAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.LinkExpiresAt
+	}
+	return nil
+}
+
+func (x *Space) GetHistory() *HistoryImport {
+	if x != nil {
+		return x.History
+	}
+	return nil
+}
+
+func (x *Space) GetColor() SpaceColor {
+	if x != nil {
+		return x.Color
+	}
+	return SpaceColor_SPACE_COLOR_UNSPECIFIED
 }
 
 // Entitlement is how long a Space is paid for.
@@ -351,6 +460,250 @@ func (x *SpaceMember) GetJoinedAt() *timestamppb.Timestamp {
 	return nil
 }
 
+// SpaceInvite is a live invite by email, as the Space's owner and admins see it.
+type SpaceInvite struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// What RevokeInvite takes.
+	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// The address it was sent to, as the inviter wrote it.
+	Email         string                 `protobuf:"bytes,2,opt,name=email,proto3" json:"email,omitempty"`
+	ExpiresAt     *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SpaceInvite) Reset() {
+	*x = SpaceInvite{}
+	mi := &file_api_v1_space_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SpaceInvite) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SpaceInvite) ProtoMessage() {}
+
+func (x *SpaceInvite) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_space_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SpaceInvite.ProtoReflect.Descriptor instead.
+func (*SpaceInvite) Descriptor() ([]byte, []int) {
+	return file_api_v1_space_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *SpaceInvite) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *SpaceInvite) GetEmail() string {
+	if x != nil {
+		return x.Email
+	}
+	return ""
+}
+
+func (x *SpaceInvite) GetExpiresAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ExpiresAt
+	}
+	return nil
+}
+
+// SpaceJoinRequest is a request to join through a Space's link that waits for its owner or an admin.
+type SpaceJoinRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Who asked: what AcceptJoinRequest and DeclineJoinRequest take.
+	UserId        string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	RequestedAt   *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=requested_at,json=requestedAt,proto3" json:"requested_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SpaceJoinRequest) Reset() {
+	*x = SpaceJoinRequest{}
+	mi := &file_api_v1_space_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SpaceJoinRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SpaceJoinRequest) ProtoMessage() {}
+
+func (x *SpaceJoinRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_space_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SpaceJoinRequest.ProtoReflect.Descriptor instead.
+func (*SpaceJoinRequest) Descriptor() ([]byte, []int) {
+	return file_api_v1_space_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *SpaceJoinRequest) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
+func (x *SpaceJoinRequest) GetRequestedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.RequestedAt
+	}
+	return nil
+}
+
+// Invitation is a live invite to the email the caller signed in with, as GetState shows it to them.
+type Invitation struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// What Join takes.
+	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// The Space it invites to, which the caller is not a member of yet.
+	SpaceId       string                 `protobuf:"bytes,2,opt,name=space_id,json=spaceId,proto3" json:"space_id,omitempty"`
+	SpaceName     string                 `protobuf:"bytes,3,opt,name=space_name,json=spaceName,proto3" json:"space_name,omitempty"`
+	ExpiresAt     *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Invitation) Reset() {
+	*x = Invitation{}
+	mi := &file_api_v1_space_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Invitation) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Invitation) ProtoMessage() {}
+
+func (x *Invitation) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_space_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Invitation.ProtoReflect.Descriptor instead.
+func (*Invitation) Descriptor() ([]byte, []int) {
+	return file_api_v1_space_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *Invitation) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *Invitation) GetSpaceId() string {
+	if x != nil {
+		return x.SpaceId
+	}
+	return ""
+}
+
+func (x *Invitation) GetSpaceName() string {
+	if x != nil {
+		return x.SpaceName
+	}
+	return ""
+}
+
+func (x *Invitation) GetExpiresAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ExpiresAt
+	}
+	return nil
+}
+
+// HistoryImport is where a Space's memory import stands (HI-3): what its members' importers obey.
+type HistoryImport struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Whether its owner or an admin paused it (PauseHistory).
+	Paused bool `protobuf:"varint,1,opt,name=paused,proto3" json:"paused,omitempty"`
+	// When its owner or an admin last let it go past the history share (ContinueHistory): it does for the rest of the
+	// period that holds this time. Unset when they never have.
+	ContinuedAt   *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=continued_at,json=continuedAt,proto3" json:"continued_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HistoryImport) Reset() {
+	*x = HistoryImport{}
+	mi := &file_api_v1_space_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HistoryImport) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HistoryImport) ProtoMessage() {}
+
+func (x *HistoryImport) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_space_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HistoryImport.ProtoReflect.Descriptor instead.
+func (*HistoryImport) Descriptor() ([]byte, []int) {
+	return file_api_v1_space_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *HistoryImport) GetPaused() bool {
+	if x != nil {
+		return x.Paused
+	}
+	return false
+}
+
+func (x *HistoryImport) GetContinuedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ContinuedAt
+	}
+	return nil
+}
+
 // Chats is chats of the caller's, by chat key (shared/chatkey). More than one call holds is Select All's.
 type Chats struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -361,7 +714,7 @@ type Chats struct {
 
 func (x *Chats) Reset() {
 	*x = Chats{}
-	mi := &file_api_v1_space_proto_msgTypes[3]
+	mi := &file_api_v1_space_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -373,7 +726,7 @@ func (x *Chats) String() string {
 func (*Chats) ProtoMessage() {}
 
 func (x *Chats) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_space_proto_msgTypes[3]
+	mi := &file_api_v1_space_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -386,7 +739,7 @@ func (x *Chats) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Chats.ProtoReflect.Descriptor instead.
 func (*Chats) Descriptor() ([]byte, []int) {
-	return file_api_v1_space_proto_rawDescGZIP(), []int{3}
+	return file_api_v1_space_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *Chats) GetKeys() []string {
@@ -408,14 +761,16 @@ type SpaceServiceCreateRequest struct {
 	// The caller's chats to assign, unless Select All alone.
 	Chats *Chats `protobuf:"bytes,4,opt,name=chats,proto3" json:"chats,omitempty"`
 	// Whether to turn the caller's Select All on.
-	SelectAll     bool `protobuf:"varint,5,opt,name=select_all,json=selectAll,proto3" json:"select_all,omitempty"`
+	SelectAll bool `protobuf:"varint,5,opt,name=select_all,json=selectAll,proto3" json:"select_all,omitempty"`
+	// The icon's colour; unset gives the first, blue.
+	Color         SpaceColor `protobuf:"varint,6,opt,name=color,proto3,enum=api.v1.SpaceColor" json:"color,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *SpaceServiceCreateRequest) Reset() {
 	*x = SpaceServiceCreateRequest{}
-	mi := &file_api_v1_space_proto_msgTypes[4]
+	mi := &file_api_v1_space_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -427,7 +782,7 @@ func (x *SpaceServiceCreateRequest) String() string {
 func (*SpaceServiceCreateRequest) ProtoMessage() {}
 
 func (x *SpaceServiceCreateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_space_proto_msgTypes[4]
+	mi := &file_api_v1_space_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -440,7 +795,7 @@ func (x *SpaceServiceCreateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SpaceServiceCreateRequest.ProtoReflect.Descriptor instead.
 func (*SpaceServiceCreateRequest) Descriptor() ([]byte, []int) {
-	return file_api_v1_space_proto_rawDescGZIP(), []int{4}
+	return file_api_v1_space_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *SpaceServiceCreateRequest) GetSpaceId() string {
@@ -478,6 +833,13 @@ func (x *SpaceServiceCreateRequest) GetSelectAll() bool {
 	return false
 }
 
+func (x *SpaceServiceCreateRequest) GetColor() SpaceColor {
+	if x != nil {
+		return x.Color
+	}
+	return SpaceColor_SPACE_COLOR_UNSPECIFIED
+}
+
 // SpaceServiceCreateResponse is empty: the caller chose the Space's id, and GetState returns the Space.
 type SpaceServiceCreateResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -487,7 +849,7 @@ type SpaceServiceCreateResponse struct {
 
 func (x *SpaceServiceCreateResponse) Reset() {
 	*x = SpaceServiceCreateResponse{}
-	mi := &file_api_v1_space_proto_msgTypes[5]
+	mi := &file_api_v1_space_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -499,7 +861,7 @@ func (x *SpaceServiceCreateResponse) String() string {
 func (*SpaceServiceCreateResponse) ProtoMessage() {}
 
 func (x *SpaceServiceCreateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_space_proto_msgTypes[5]
+	mi := &file_api_v1_space_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -512,7 +874,107 @@ func (x *SpaceServiceCreateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SpaceServiceCreateResponse.ProtoReflect.Descriptor instead.
 func (*SpaceServiceCreateResponse) Descriptor() ([]byte, []int) {
-	return file_api_v1_space_proto_rawDescGZIP(), []int{5}
+	return file_api_v1_space_proto_rawDescGZIP(), []int{9}
+}
+
+// SpaceServiceUpdateRequest names a Space, its new name, and its new colour.
+type SpaceServiceUpdateRequest struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	SpaceId string                 `protobuf:"bytes,1,opt,name=space_id,json=spaceId,proto3" json:"space_id,omitempty"`
+	// As SpaceServiceCreateRequest's.
+	Name string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	// Unset keeps the colour it has.
+	Color         SpaceColor `protobuf:"varint,3,opt,name=color,proto3,enum=api.v1.SpaceColor" json:"color,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SpaceServiceUpdateRequest) Reset() {
+	*x = SpaceServiceUpdateRequest{}
+	mi := &file_api_v1_space_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SpaceServiceUpdateRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SpaceServiceUpdateRequest) ProtoMessage() {}
+
+func (x *SpaceServiceUpdateRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_space_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SpaceServiceUpdateRequest.ProtoReflect.Descriptor instead.
+func (*SpaceServiceUpdateRequest) Descriptor() ([]byte, []int) {
+	return file_api_v1_space_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *SpaceServiceUpdateRequest) GetSpaceId() string {
+	if x != nil {
+		return x.SpaceId
+	}
+	return ""
+}
+
+func (x *SpaceServiceUpdateRequest) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *SpaceServiceUpdateRequest) GetColor() SpaceColor {
+	if x != nil {
+		return x.Color
+	}
+	return SpaceColor_SPACE_COLOR_UNSPECIFIED
+}
+
+// SpaceServiceUpdateResponse is empty.
+type SpaceServiceUpdateResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SpaceServiceUpdateResponse) Reset() {
+	*x = SpaceServiceUpdateResponse{}
+	mi := &file_api_v1_space_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SpaceServiceUpdateResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SpaceServiceUpdateResponse) ProtoMessage() {}
+
+func (x *SpaceServiceUpdateResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_space_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SpaceServiceUpdateResponse.ProtoReflect.Descriptor instead.
+func (*SpaceServiceUpdateResponse) Descriptor() ([]byte, []int) {
+	return file_api_v1_space_proto_rawDescGZIP(), []int{11}
 }
 
 // SpaceServiceAssignRequest names a Space and chats of the caller's to assign to it.
@@ -526,7 +988,7 @@ type SpaceServiceAssignRequest struct {
 
 func (x *SpaceServiceAssignRequest) Reset() {
 	*x = SpaceServiceAssignRequest{}
-	mi := &file_api_v1_space_proto_msgTypes[6]
+	mi := &file_api_v1_space_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -538,7 +1000,7 @@ func (x *SpaceServiceAssignRequest) String() string {
 func (*SpaceServiceAssignRequest) ProtoMessage() {}
 
 func (x *SpaceServiceAssignRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_space_proto_msgTypes[6]
+	mi := &file_api_v1_space_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -551,7 +1013,7 @@ func (x *SpaceServiceAssignRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SpaceServiceAssignRequest.ProtoReflect.Descriptor instead.
 func (*SpaceServiceAssignRequest) Descriptor() ([]byte, []int) {
-	return file_api_v1_space_proto_rawDescGZIP(), []int{6}
+	return file_api_v1_space_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *SpaceServiceAssignRequest) GetSpaceId() string {
@@ -577,7 +1039,7 @@ type SpaceServiceAssignResponse struct {
 
 func (x *SpaceServiceAssignResponse) Reset() {
 	*x = SpaceServiceAssignResponse{}
-	mi := &file_api_v1_space_proto_msgTypes[7]
+	mi := &file_api_v1_space_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -589,7 +1051,7 @@ func (x *SpaceServiceAssignResponse) String() string {
 func (*SpaceServiceAssignResponse) ProtoMessage() {}
 
 func (x *SpaceServiceAssignResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_space_proto_msgTypes[7]
+	mi := &file_api_v1_space_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -602,7 +1064,7 @@ func (x *SpaceServiceAssignResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SpaceServiceAssignResponse.ProtoReflect.Descriptor instead.
 func (*SpaceServiceAssignResponse) Descriptor() ([]byte, []int) {
-	return file_api_v1_space_proto_rawDescGZIP(), []int{7}
+	return file_api_v1_space_proto_rawDescGZIP(), []int{13}
 }
 
 // SpaceServiceUnassignRequest names a Space and chats of the caller's to take out of it.
@@ -616,7 +1078,7 @@ type SpaceServiceUnassignRequest struct {
 
 func (x *SpaceServiceUnassignRequest) Reset() {
 	*x = SpaceServiceUnassignRequest{}
-	mi := &file_api_v1_space_proto_msgTypes[8]
+	mi := &file_api_v1_space_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -628,7 +1090,7 @@ func (x *SpaceServiceUnassignRequest) String() string {
 func (*SpaceServiceUnassignRequest) ProtoMessage() {}
 
 func (x *SpaceServiceUnassignRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_space_proto_msgTypes[8]
+	mi := &file_api_v1_space_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -641,7 +1103,7 @@ func (x *SpaceServiceUnassignRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SpaceServiceUnassignRequest.ProtoReflect.Descriptor instead.
 func (*SpaceServiceUnassignRequest) Descriptor() ([]byte, []int) {
-	return file_api_v1_space_proto_rawDescGZIP(), []int{8}
+	return file_api_v1_space_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *SpaceServiceUnassignRequest) GetSpaceId() string {
@@ -667,7 +1129,7 @@ type SpaceServiceUnassignResponse struct {
 
 func (x *SpaceServiceUnassignResponse) Reset() {
 	*x = SpaceServiceUnassignResponse{}
-	mi := &file_api_v1_space_proto_msgTypes[9]
+	mi := &file_api_v1_space_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -679,7 +1141,7 @@ func (x *SpaceServiceUnassignResponse) String() string {
 func (*SpaceServiceUnassignResponse) ProtoMessage() {}
 
 func (x *SpaceServiceUnassignResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_space_proto_msgTypes[9]
+	mi := &file_api_v1_space_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -692,7 +1154,7 @@ func (x *SpaceServiceUnassignResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SpaceServiceUnassignResponse.ProtoReflect.Descriptor instead.
 func (*SpaceServiceUnassignResponse) Descriptor() ([]byte, []int) {
-	return file_api_v1_space_proto_rawDescGZIP(), []int{9}
+	return file_api_v1_space_proto_rawDescGZIP(), []int{15}
 }
 
 // SetSelectAllRequest turns the caller's Select All in a Space on or off.
@@ -706,7 +1168,7 @@ type SetSelectAllRequest struct {
 
 func (x *SetSelectAllRequest) Reset() {
 	*x = SetSelectAllRequest{}
-	mi := &file_api_v1_space_proto_msgTypes[10]
+	mi := &file_api_v1_space_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -718,7 +1180,7 @@ func (x *SetSelectAllRequest) String() string {
 func (*SetSelectAllRequest) ProtoMessage() {}
 
 func (x *SetSelectAllRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_space_proto_msgTypes[10]
+	mi := &file_api_v1_space_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -731,7 +1193,7 @@ func (x *SetSelectAllRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetSelectAllRequest.ProtoReflect.Descriptor instead.
 func (*SetSelectAllRequest) Descriptor() ([]byte, []int) {
-	return file_api_v1_space_proto_rawDescGZIP(), []int{10}
+	return file_api_v1_space_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *SetSelectAllRequest) GetSpaceId() string {
@@ -757,7 +1219,7 @@ type SetSelectAllResponse struct {
 
 func (x *SetSelectAllResponse) Reset() {
 	*x = SetSelectAllResponse{}
-	mi := &file_api_v1_space_proto_msgTypes[11]
+	mi := &file_api_v1_space_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -769,7 +1231,7 @@ func (x *SetSelectAllResponse) String() string {
 func (*SetSelectAllResponse) ProtoMessage() {}
 
 func (x *SetSelectAllResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_space_proto_msgTypes[11]
+	mi := &file_api_v1_space_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -782,14 +1244,1536 @@ func (x *SetSelectAllResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetSelectAllResponse.ProtoReflect.Descriptor instead.
 func (*SetSelectAllResponse) Descriptor() ([]byte, []int) {
-	return file_api_v1_space_proto_rawDescGZIP(), []int{11}
+	return file_api_v1_space_proto_rawDescGZIP(), []int{17}
+}
+
+// SpaceServiceInviteRequest names a Space and the addresses to invite to it.
+type SpaceServiceInviteRequest struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	SpaceId string                 `protobuf:"bytes,1,opt,name=space_id,json=spaceId,proto3" json:"space_id,omitempty"`
+	// At most a Company plan's seats.
+	Emails        []string `protobuf:"bytes,2,rep,name=emails,proto3" json:"emails,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SpaceServiceInviteRequest) Reset() {
+	*x = SpaceServiceInviteRequest{}
+	mi := &file_api_v1_space_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SpaceServiceInviteRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SpaceServiceInviteRequest) ProtoMessage() {}
+
+func (x *SpaceServiceInviteRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_space_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SpaceServiceInviteRequest.ProtoReflect.Descriptor instead.
+func (*SpaceServiceInviteRequest) Descriptor() ([]byte, []int) {
+	return file_api_v1_space_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *SpaceServiceInviteRequest) GetSpaceId() string {
+	if x != nil {
+		return x.SpaceId
+	}
+	return ""
+}
+
+func (x *SpaceServiceInviteRequest) GetEmails() []string {
+	if x != nil {
+		return x.Emails
+	}
+	return nil
+}
+
+// SpaceServiceInviteResponse is empty: GetState shows the Space's invites to its owner and admins.
+type SpaceServiceInviteResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SpaceServiceInviteResponse) Reset() {
+	*x = SpaceServiceInviteResponse{}
+	mi := &file_api_v1_space_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SpaceServiceInviteResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SpaceServiceInviteResponse) ProtoMessage() {}
+
+func (x *SpaceServiceInviteResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_space_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SpaceServiceInviteResponse.ProtoReflect.Descriptor instead.
+func (*SpaceServiceInviteResponse) Descriptor() ([]byte, []int) {
+	return file_api_v1_space_proto_rawDescGZIP(), []int{19}
+}
+
+// RevokeInviteRequest names a Space and one of its invites by email.
+type RevokeInviteRequest struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	SpaceId string                 `protobuf:"bytes,1,opt,name=space_id,json=spaceId,proto3" json:"space_id,omitempty"`
+	// An id GetState showed.
+	InviteId      string `protobuf:"bytes,2,opt,name=invite_id,json=inviteId,proto3" json:"invite_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RevokeInviteRequest) Reset() {
+	*x = RevokeInviteRequest{}
+	mi := &file_api_v1_space_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RevokeInviteRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RevokeInviteRequest) ProtoMessage() {}
+
+func (x *RevokeInviteRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_space_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RevokeInviteRequest.ProtoReflect.Descriptor instead.
+func (*RevokeInviteRequest) Descriptor() ([]byte, []int) {
+	return file_api_v1_space_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *RevokeInviteRequest) GetSpaceId() string {
+	if x != nil {
+		return x.SpaceId
+	}
+	return ""
+}
+
+func (x *RevokeInviteRequest) GetInviteId() string {
+	if x != nil {
+		return x.InviteId
+	}
+	return ""
+}
+
+// RevokeInviteResponse is empty.
+type RevokeInviteResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RevokeInviteResponse) Reset() {
+	*x = RevokeInviteResponse{}
+	mi := &file_api_v1_space_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RevokeInviteResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RevokeInviteResponse) ProtoMessage() {}
+
+func (x *RevokeInviteResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_space_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RevokeInviteResponse.ProtoReflect.Descriptor instead.
+func (*RevokeInviteResponse) Descriptor() ([]byte, []int) {
+	return file_api_v1_space_proto_rawDescGZIP(), []int{21}
+}
+
+// CreateLinkRequest names the Space to make an invite link for.
+type CreateLinkRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SpaceId       string                 `protobuf:"bytes,1,opt,name=space_id,json=spaceId,proto3" json:"space_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateLinkRequest) Reset() {
+	*x = CreateLinkRequest{}
+	mi := &file_api_v1_space_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateLinkRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateLinkRequest) ProtoMessage() {}
+
+func (x *CreateLinkRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_space_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateLinkRequest.ProtoReflect.Descriptor instead.
+func (*CreateLinkRequest) Descriptor() ([]byte, []int) {
+	return file_api_v1_space_proto_rawDescGZIP(), []int{22}
+}
+
+func (x *CreateLinkRequest) GetSpaceId() string {
+	if x != nil {
+		return x.SpaceId
+	}
+	return ""
+}
+
+// CreateLinkResponse is the link's token, which the app puts in the link it shares.
+type CreateLinkResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Whoever holds it may ask to join (RequestToJoin) until the link expires or is replaced or revoked.
+	Token         string                 `protobuf:"bytes,1,opt,name=token,proto3" json:"token,omitempty"`
+	ExpiresAt     *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateLinkResponse) Reset() {
+	*x = CreateLinkResponse{}
+	mi := &file_api_v1_space_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateLinkResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateLinkResponse) ProtoMessage() {}
+
+func (x *CreateLinkResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_space_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateLinkResponse.ProtoReflect.Descriptor instead.
+func (*CreateLinkResponse) Descriptor() ([]byte, []int) {
+	return file_api_v1_space_proto_rawDescGZIP(), []int{23}
+}
+
+func (x *CreateLinkResponse) GetToken() string {
+	if x != nil {
+		return x.Token
+	}
+	return ""
+}
+
+func (x *CreateLinkResponse) GetExpiresAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ExpiresAt
+	}
+	return nil
+}
+
+// RevokeLinkRequest names the Space whose invite link to stop.
+type RevokeLinkRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SpaceId       string                 `protobuf:"bytes,1,opt,name=space_id,json=spaceId,proto3" json:"space_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RevokeLinkRequest) Reset() {
+	*x = RevokeLinkRequest{}
+	mi := &file_api_v1_space_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RevokeLinkRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RevokeLinkRequest) ProtoMessage() {}
+
+func (x *RevokeLinkRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_space_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RevokeLinkRequest.ProtoReflect.Descriptor instead.
+func (*RevokeLinkRequest) Descriptor() ([]byte, []int) {
+	return file_api_v1_space_proto_rawDescGZIP(), []int{24}
+}
+
+func (x *RevokeLinkRequest) GetSpaceId() string {
+	if x != nil {
+		return x.SpaceId
+	}
+	return ""
+}
+
+// RevokeLinkResponse is empty.
+type RevokeLinkResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RevokeLinkResponse) Reset() {
+	*x = RevokeLinkResponse{}
+	mi := &file_api_v1_space_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RevokeLinkResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RevokeLinkResponse) ProtoMessage() {}
+
+func (x *RevokeLinkResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_space_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RevokeLinkResponse.ProtoReflect.Descriptor instead.
+func (*RevokeLinkResponse) Descriptor() ([]byte, []int) {
+	return file_api_v1_space_proto_rawDescGZIP(), []int{25}
+}
+
+// SpaceServiceJoinRequest names the invite the caller accepts.
+type SpaceServiceJoinRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// An Invitation's id from the caller's GetState.
+	InviteId      string `protobuf:"bytes,1,opt,name=invite_id,json=inviteId,proto3" json:"invite_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SpaceServiceJoinRequest) Reset() {
+	*x = SpaceServiceJoinRequest{}
+	mi := &file_api_v1_space_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SpaceServiceJoinRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SpaceServiceJoinRequest) ProtoMessage() {}
+
+func (x *SpaceServiceJoinRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_space_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SpaceServiceJoinRequest.ProtoReflect.Descriptor instead.
+func (*SpaceServiceJoinRequest) Descriptor() ([]byte, []int) {
+	return file_api_v1_space_proto_rawDescGZIP(), []int{26}
+}
+
+func (x *SpaceServiceJoinRequest) GetInviteId() string {
+	if x != nil {
+		return x.InviteId
+	}
+	return ""
+}
+
+// SpaceServiceJoinResponse is empty: GetState returns the Space joined.
+type SpaceServiceJoinResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SpaceServiceJoinResponse) Reset() {
+	*x = SpaceServiceJoinResponse{}
+	mi := &file_api_v1_space_proto_msgTypes[27]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SpaceServiceJoinResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SpaceServiceJoinResponse) ProtoMessage() {}
+
+func (x *SpaceServiceJoinResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_space_proto_msgTypes[27]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SpaceServiceJoinResponse.ProtoReflect.Descriptor instead.
+func (*SpaceServiceJoinResponse) Descriptor() ([]byte, []int) {
+	return file_api_v1_space_proto_rawDescGZIP(), []int{27}
+}
+
+// SpaceServiceRequestToJoinRequest is the token of the invite link the caller followed.
+type SpaceServiceRequestToJoinRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// CreateLinkResponse's token.
+	Token         string `protobuf:"bytes,1,opt,name=token,proto3" json:"token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SpaceServiceRequestToJoinRequest) Reset() {
+	*x = SpaceServiceRequestToJoinRequest{}
+	mi := &file_api_v1_space_proto_msgTypes[28]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SpaceServiceRequestToJoinRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SpaceServiceRequestToJoinRequest) ProtoMessage() {}
+
+func (x *SpaceServiceRequestToJoinRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_space_proto_msgTypes[28]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SpaceServiceRequestToJoinRequest.ProtoReflect.Descriptor instead.
+func (*SpaceServiceRequestToJoinRequest) Descriptor() ([]byte, []int) {
+	return file_api_v1_space_proto_rawDescGZIP(), []int{28}
+}
+
+func (x *SpaceServiceRequestToJoinRequest) GetToken() string {
+	if x != nil {
+		return x.Token
+	}
+	return ""
+}
+
+// SpaceServiceRequestToJoinResponse is the Space the link is for.
+type SpaceServiceRequestToJoinResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SpaceId       string                 `protobuf:"bytes,1,opt,name=space_id,json=spaceId,proto3" json:"space_id,omitempty"`
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SpaceServiceRequestToJoinResponse) Reset() {
+	*x = SpaceServiceRequestToJoinResponse{}
+	mi := &file_api_v1_space_proto_msgTypes[29]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SpaceServiceRequestToJoinResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SpaceServiceRequestToJoinResponse) ProtoMessage() {}
+
+func (x *SpaceServiceRequestToJoinResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_space_proto_msgTypes[29]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SpaceServiceRequestToJoinResponse.ProtoReflect.Descriptor instead.
+func (*SpaceServiceRequestToJoinResponse) Descriptor() ([]byte, []int) {
+	return file_api_v1_space_proto_rawDescGZIP(), []int{29}
+}
+
+func (x *SpaceServiceRequestToJoinResponse) GetSpaceId() string {
+	if x != nil {
+		return x.SpaceId
+	}
+	return ""
+}
+
+func (x *SpaceServiceRequestToJoinResponse) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+// AcceptJoinRequestRequest names a Space and who asked to join it.
+type AcceptJoinRequestRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SpaceId       string                 `protobuf:"bytes,1,opt,name=space_id,json=spaceId,proto3" json:"space_id,omitempty"`
+	UserId        string                 `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AcceptJoinRequestRequest) Reset() {
+	*x = AcceptJoinRequestRequest{}
+	mi := &file_api_v1_space_proto_msgTypes[30]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AcceptJoinRequestRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AcceptJoinRequestRequest) ProtoMessage() {}
+
+func (x *AcceptJoinRequestRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_space_proto_msgTypes[30]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AcceptJoinRequestRequest.ProtoReflect.Descriptor instead.
+func (*AcceptJoinRequestRequest) Descriptor() ([]byte, []int) {
+	return file_api_v1_space_proto_rawDescGZIP(), []int{30}
+}
+
+func (x *AcceptJoinRequestRequest) GetSpaceId() string {
+	if x != nil {
+		return x.SpaceId
+	}
+	return ""
+}
+
+func (x *AcceptJoinRequestRequest) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
+// AcceptJoinRequestResponse is empty.
+type AcceptJoinRequestResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AcceptJoinRequestResponse) Reset() {
+	*x = AcceptJoinRequestResponse{}
+	mi := &file_api_v1_space_proto_msgTypes[31]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AcceptJoinRequestResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AcceptJoinRequestResponse) ProtoMessage() {}
+
+func (x *AcceptJoinRequestResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_space_proto_msgTypes[31]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AcceptJoinRequestResponse.ProtoReflect.Descriptor instead.
+func (*AcceptJoinRequestResponse) Descriptor() ([]byte, []int) {
+	return file_api_v1_space_proto_rawDescGZIP(), []int{31}
+}
+
+// DeclineJoinRequestRequest names a Space and who asked to join it.
+type DeclineJoinRequestRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SpaceId       string                 `protobuf:"bytes,1,opt,name=space_id,json=spaceId,proto3" json:"space_id,omitempty"`
+	UserId        string                 `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeclineJoinRequestRequest) Reset() {
+	*x = DeclineJoinRequestRequest{}
+	mi := &file_api_v1_space_proto_msgTypes[32]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeclineJoinRequestRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeclineJoinRequestRequest) ProtoMessage() {}
+
+func (x *DeclineJoinRequestRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_space_proto_msgTypes[32]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeclineJoinRequestRequest.ProtoReflect.Descriptor instead.
+func (*DeclineJoinRequestRequest) Descriptor() ([]byte, []int) {
+	return file_api_v1_space_proto_rawDescGZIP(), []int{32}
+}
+
+func (x *DeclineJoinRequestRequest) GetSpaceId() string {
+	if x != nil {
+		return x.SpaceId
+	}
+	return ""
+}
+
+func (x *DeclineJoinRequestRequest) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
+// DeclineJoinRequestResponse is empty.
+type DeclineJoinRequestResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeclineJoinRequestResponse) Reset() {
+	*x = DeclineJoinRequestResponse{}
+	mi := &file_api_v1_space_proto_msgTypes[33]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeclineJoinRequestResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeclineJoinRequestResponse) ProtoMessage() {}
+
+func (x *DeclineJoinRequestResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_space_proto_msgTypes[33]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeclineJoinRequestResponse.ProtoReflect.Descriptor instead.
+func (*DeclineJoinRequestResponse) Descriptor() ([]byte, []int) {
+	return file_api_v1_space_proto_rawDescGZIP(), []int{33}
+}
+
+// LeaveRequest names the Space the caller leaves.
+type LeaveRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SpaceId       string                 `protobuf:"bytes,1,opt,name=space_id,json=spaceId,proto3" json:"space_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LeaveRequest) Reset() {
+	*x = LeaveRequest{}
+	mi := &file_api_v1_space_proto_msgTypes[34]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LeaveRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LeaveRequest) ProtoMessage() {}
+
+func (x *LeaveRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_space_proto_msgTypes[34]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LeaveRequest.ProtoReflect.Descriptor instead.
+func (*LeaveRequest) Descriptor() ([]byte, []int) {
+	return file_api_v1_space_proto_rawDescGZIP(), []int{34}
+}
+
+func (x *LeaveRequest) GetSpaceId() string {
+	if x != nil {
+		return x.SpaceId
+	}
+	return ""
+}
+
+// LeaveResponse is empty.
+type LeaveResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LeaveResponse) Reset() {
+	*x = LeaveResponse{}
+	mi := &file_api_v1_space_proto_msgTypes[35]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LeaveResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LeaveResponse) ProtoMessage() {}
+
+func (x *LeaveResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_space_proto_msgTypes[35]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LeaveResponse.ProtoReflect.Descriptor instead.
+func (*LeaveResponse) Descriptor() ([]byte, []int) {
+	return file_api_v1_space_proto_rawDescGZIP(), []int{35}
+}
+
+// RemoveMemberRequest names a Space and the member to take out of it.
+type RemoveMemberRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SpaceId       string                 `protobuf:"bytes,1,opt,name=space_id,json=spaceId,proto3" json:"space_id,omitempty"`
+	UserId        string                 `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RemoveMemberRequest) Reset() {
+	*x = RemoveMemberRequest{}
+	mi := &file_api_v1_space_proto_msgTypes[36]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RemoveMemberRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RemoveMemberRequest) ProtoMessage() {}
+
+func (x *RemoveMemberRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_space_proto_msgTypes[36]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RemoveMemberRequest.ProtoReflect.Descriptor instead.
+func (*RemoveMemberRequest) Descriptor() ([]byte, []int) {
+	return file_api_v1_space_proto_rawDescGZIP(), []int{36}
+}
+
+func (x *RemoveMemberRequest) GetSpaceId() string {
+	if x != nil {
+		return x.SpaceId
+	}
+	return ""
+}
+
+func (x *RemoveMemberRequest) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
+// RemoveMemberResponse is empty.
+type RemoveMemberResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RemoveMemberResponse) Reset() {
+	*x = RemoveMemberResponse{}
+	mi := &file_api_v1_space_proto_msgTypes[37]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RemoveMemberResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RemoveMemberResponse) ProtoMessage() {}
+
+func (x *RemoveMemberResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_space_proto_msgTypes[37]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RemoveMemberResponse.ProtoReflect.Descriptor instead.
+func (*RemoveMemberResponse) Descriptor() ([]byte, []int) {
+	return file_api_v1_space_proto_rawDescGZIP(), []int{37}
+}
+
+// SetRoleRequest names a Space, one of its members and the role to give them.
+type SetRoleRequest struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	SpaceId string                 `protobuf:"bytes,1,opt,name=space_id,json=spaceId,proto3" json:"space_id,omitempty"`
+	UserId  string                 `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	// Admin or member: a Space's one owner changes only through TransferOwnership.
+	Role          Role `protobuf:"varint,3,opt,name=role,proto3,enum=api.v1.Role" json:"role,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetRoleRequest) Reset() {
+	*x = SetRoleRequest{}
+	mi := &file_api_v1_space_proto_msgTypes[38]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetRoleRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetRoleRequest) ProtoMessage() {}
+
+func (x *SetRoleRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_space_proto_msgTypes[38]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetRoleRequest.ProtoReflect.Descriptor instead.
+func (*SetRoleRequest) Descriptor() ([]byte, []int) {
+	return file_api_v1_space_proto_rawDescGZIP(), []int{38}
+}
+
+func (x *SetRoleRequest) GetSpaceId() string {
+	if x != nil {
+		return x.SpaceId
+	}
+	return ""
+}
+
+func (x *SetRoleRequest) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
+func (x *SetRoleRequest) GetRole() Role {
+	if x != nil {
+		return x.Role
+	}
+	return Role_ROLE_UNSPECIFIED
+}
+
+// SetRoleResponse is empty.
+type SetRoleResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetRoleResponse) Reset() {
+	*x = SetRoleResponse{}
+	mi := &file_api_v1_space_proto_msgTypes[39]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetRoleResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetRoleResponse) ProtoMessage() {}
+
+func (x *SetRoleResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_space_proto_msgTypes[39]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetRoleResponse.ProtoReflect.Descriptor instead.
+func (*SetRoleResponse) Descriptor() ([]byte, []int) {
+	return file_api_v1_space_proto_rawDescGZIP(), []int{39}
+}
+
+// TransferOwnershipRequest names a Space and the member to make its owner.
+type TransferOwnershipRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SpaceId       string                 `protobuf:"bytes,1,opt,name=space_id,json=spaceId,proto3" json:"space_id,omitempty"`
+	UserId        string                 `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TransferOwnershipRequest) Reset() {
+	*x = TransferOwnershipRequest{}
+	mi := &file_api_v1_space_proto_msgTypes[40]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TransferOwnershipRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TransferOwnershipRequest) ProtoMessage() {}
+
+func (x *TransferOwnershipRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_space_proto_msgTypes[40]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TransferOwnershipRequest.ProtoReflect.Descriptor instead.
+func (*TransferOwnershipRequest) Descriptor() ([]byte, []int) {
+	return file_api_v1_space_proto_rawDescGZIP(), []int{40}
+}
+
+func (x *TransferOwnershipRequest) GetSpaceId() string {
+	if x != nil {
+		return x.SpaceId
+	}
+	return ""
+}
+
+func (x *TransferOwnershipRequest) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
+// TransferOwnershipResponse is empty.
+type TransferOwnershipResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TransferOwnershipResponse) Reset() {
+	*x = TransferOwnershipResponse{}
+	mi := &file_api_v1_space_proto_msgTypes[41]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TransferOwnershipResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TransferOwnershipResponse) ProtoMessage() {}
+
+func (x *TransferOwnershipResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_space_proto_msgTypes[41]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TransferOwnershipResponse.ProtoReflect.Descriptor instead.
+func (*TransferOwnershipResponse) Descriptor() ([]byte, []int) {
+	return file_api_v1_space_proto_rawDescGZIP(), []int{41}
+}
+
+// SpaceServiceDeleteRequest names the Space to delete.
+type SpaceServiceDeleteRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SpaceId       string                 `protobuf:"bytes,1,opt,name=space_id,json=spaceId,proto3" json:"space_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SpaceServiceDeleteRequest) Reset() {
+	*x = SpaceServiceDeleteRequest{}
+	mi := &file_api_v1_space_proto_msgTypes[42]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SpaceServiceDeleteRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SpaceServiceDeleteRequest) ProtoMessage() {}
+
+func (x *SpaceServiceDeleteRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_space_proto_msgTypes[42]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SpaceServiceDeleteRequest.ProtoReflect.Descriptor instead.
+func (*SpaceServiceDeleteRequest) Descriptor() ([]byte, []int) {
+	return file_api_v1_space_proto_rawDescGZIP(), []int{42}
+}
+
+func (x *SpaceServiceDeleteRequest) GetSpaceId() string {
+	if x != nil {
+		return x.SpaceId
+	}
+	return ""
+}
+
+// SpaceServiceDeleteResponse is empty.
+type SpaceServiceDeleteResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SpaceServiceDeleteResponse) Reset() {
+	*x = SpaceServiceDeleteResponse{}
+	mi := &file_api_v1_space_proto_msgTypes[43]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SpaceServiceDeleteResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SpaceServiceDeleteResponse) ProtoMessage() {}
+
+func (x *SpaceServiceDeleteResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_space_proto_msgTypes[43]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SpaceServiceDeleteResponse.ProtoReflect.Descriptor instead.
+func (*SpaceServiceDeleteResponse) Descriptor() ([]byte, []int) {
+	return file_api_v1_space_proto_rawDescGZIP(), []int{43}
+}
+
+// UsageRequest names the Space whose usage to see.
+type UsageRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SpaceId       string                 `protobuf:"bytes,1,opt,name=space_id,json=spaceId,proto3" json:"space_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UsageRequest) Reset() {
+	*x = UsageRequest{}
+	mi := &file_api_v1_space_proto_msgTypes[44]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UsageRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UsageRequest) ProtoMessage() {}
+
+func (x *UsageRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_space_proto_msgTypes[44]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UsageRequest.ProtoReflect.Descriptor instead.
+func (*UsageRequest) Descriptor() ([]byte, []int) {
+	return file_api_v1_space_proto_rawDescGZIP(), []int{44}
+}
+
+func (x *UsageRequest) GetSpaceId() string {
+	if x != nil {
+		return x.SpaceId
+	}
+	return ""
+}
+
+// UsageResponse is a Space's plan and seats. The period's memorised messages join it with the usage they count.
+type UsageResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Plan  Plan                   `protobuf:"varint,1,opt,name=plan,proto3,enum=api.v1.Plan" json:"plan,omitempty"`
+	// How many members the plan allows, the owner among them (BI-3); 0 for a plan an operator provisions.
+	Seats uint32 `protobuf:"varint,2,opt,name=seats,proto3" json:"seats,omitempty"`
+	// How many members it has, which may be more than its seats after a downgrade: then no one may join (BI-3).
+	Members       uint32 `protobuf:"varint,3,opt,name=members,proto3" json:"members,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UsageResponse) Reset() {
+	*x = UsageResponse{}
+	mi := &file_api_v1_space_proto_msgTypes[45]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UsageResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UsageResponse) ProtoMessage() {}
+
+func (x *UsageResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_space_proto_msgTypes[45]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UsageResponse.ProtoReflect.Descriptor instead.
+func (*UsageResponse) Descriptor() ([]byte, []int) {
+	return file_api_v1_space_proto_rawDescGZIP(), []int{45}
+}
+
+func (x *UsageResponse) GetPlan() Plan {
+	if x != nil {
+		return x.Plan
+	}
+	return Plan_PLAN_UNSPECIFIED
+}
+
+func (x *UsageResponse) GetSeats() uint32 {
+	if x != nil {
+		return x.Seats
+	}
+	return 0
+}
+
+func (x *UsageResponse) GetMembers() uint32 {
+	if x != nil {
+		return x.Members
+	}
+	return 0
+}
+
+// PauseHistoryRequest names the Space whose memory import to pause.
+type PauseHistoryRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SpaceId       string                 `protobuf:"bytes,1,opt,name=space_id,json=spaceId,proto3" json:"space_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PauseHistoryRequest) Reset() {
+	*x = PauseHistoryRequest{}
+	mi := &file_api_v1_space_proto_msgTypes[46]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PauseHistoryRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PauseHistoryRequest) ProtoMessage() {}
+
+func (x *PauseHistoryRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_space_proto_msgTypes[46]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PauseHistoryRequest.ProtoReflect.Descriptor instead.
+func (*PauseHistoryRequest) Descriptor() ([]byte, []int) {
+	return file_api_v1_space_proto_rawDescGZIP(), []int{46}
+}
+
+func (x *PauseHistoryRequest) GetSpaceId() string {
+	if x != nil {
+		return x.SpaceId
+	}
+	return ""
+}
+
+// PauseHistoryResponse is empty.
+type PauseHistoryResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PauseHistoryResponse) Reset() {
+	*x = PauseHistoryResponse{}
+	mi := &file_api_v1_space_proto_msgTypes[47]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PauseHistoryResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PauseHistoryResponse) ProtoMessage() {}
+
+func (x *PauseHistoryResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_space_proto_msgTypes[47]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PauseHistoryResponse.ProtoReflect.Descriptor instead.
+func (*PauseHistoryResponse) Descriptor() ([]byte, []int) {
+	return file_api_v1_space_proto_rawDescGZIP(), []int{47}
+}
+
+// ResumeHistoryRequest names the Space whose memory import to resume.
+type ResumeHistoryRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SpaceId       string                 `protobuf:"bytes,1,opt,name=space_id,json=spaceId,proto3" json:"space_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ResumeHistoryRequest) Reset() {
+	*x = ResumeHistoryRequest{}
+	mi := &file_api_v1_space_proto_msgTypes[48]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResumeHistoryRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResumeHistoryRequest) ProtoMessage() {}
+
+func (x *ResumeHistoryRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_space_proto_msgTypes[48]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResumeHistoryRequest.ProtoReflect.Descriptor instead.
+func (*ResumeHistoryRequest) Descriptor() ([]byte, []int) {
+	return file_api_v1_space_proto_rawDescGZIP(), []int{48}
+}
+
+func (x *ResumeHistoryRequest) GetSpaceId() string {
+	if x != nil {
+		return x.SpaceId
+	}
+	return ""
+}
+
+// ResumeHistoryResponse is empty.
+type ResumeHistoryResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ResumeHistoryResponse) Reset() {
+	*x = ResumeHistoryResponse{}
+	mi := &file_api_v1_space_proto_msgTypes[49]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResumeHistoryResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResumeHistoryResponse) ProtoMessage() {}
+
+func (x *ResumeHistoryResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_space_proto_msgTypes[49]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResumeHistoryResponse.ProtoReflect.Descriptor instead.
+func (*ResumeHistoryResponse) Descriptor() ([]byte, []int) {
+	return file_api_v1_space_proto_rawDescGZIP(), []int{49}
+}
+
+// ContinueHistoryRequest names the Space whose memory import to let go past the history share.
+type ContinueHistoryRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SpaceId       string                 `protobuf:"bytes,1,opt,name=space_id,json=spaceId,proto3" json:"space_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ContinueHistoryRequest) Reset() {
+	*x = ContinueHistoryRequest{}
+	mi := &file_api_v1_space_proto_msgTypes[50]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ContinueHistoryRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ContinueHistoryRequest) ProtoMessage() {}
+
+func (x *ContinueHistoryRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_space_proto_msgTypes[50]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ContinueHistoryRequest.ProtoReflect.Descriptor instead.
+func (*ContinueHistoryRequest) Descriptor() ([]byte, []int) {
+	return file_api_v1_space_proto_rawDescGZIP(), []int{50}
+}
+
+func (x *ContinueHistoryRequest) GetSpaceId() string {
+	if x != nil {
+		return x.SpaceId
+	}
+	return ""
+}
+
+// ContinueHistoryResponse is empty.
+type ContinueHistoryResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ContinueHistoryResponse) Reset() {
+	*x = ContinueHistoryResponse{}
+	mi := &file_api_v1_space_proto_msgTypes[51]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ContinueHistoryResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ContinueHistoryResponse) ProtoMessage() {}
+
+func (x *ContinueHistoryResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_space_proto_msgTypes[51]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ContinueHistoryResponse.ProtoReflect.Descriptor instead.
+func (*ContinueHistoryResponse) Descriptor() ([]byte, []int) {
+	return file_api_v1_space_proto_rawDescGZIP(), []int{51}
 }
 
 var File_api_v1_space_proto protoreflect.FileDescriptor
 
 const file_api_v1_space_proto_rawDesc = "" +
 	"\n" +
-	"\x12api/v1/space.proto\x12\x06api.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x18privacy/v1/privacy.proto\"\x9c\x02\n" +
+	"\x12api/v1/space.proto\x12\x06api.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x18privacy/v1/privacy.proto\"\xa9\x04\n" +
 	"\x05Space\x12\x14\n" +
 	"\x02id\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\x02id\x12\x18\n" +
 	"\x04name\x18\x02 \x01(\tB\x04\x88\xb5\x18\x02R\x04name\x12 \n" +
@@ -799,24 +2783,55 @@ const file_api_v1_space_proto_rawDesc = "" +
 	"\amembers\x18\x06 \x03(\v2\x13.api.v1.SpaceMemberR\amembers\x12\x1a\n" +
 	"\x05chats\x18\a \x03(\tB\x04\x88\xb5\x18\x02R\x05chats\x12\x1d\n" +
 	"\n" +
-	"select_all\x18\b \x01(\bR\tselectAll\"?\n" +
+	"select_all\x18\b \x01(\bR\tselectAll\x12-\n" +
+	"\ainvites\x18\t \x03(\v2\x13.api.v1.SpaceInviteR\ainvites\x12=\n" +
+	"\rjoin_requests\x18\n" +
+	" \x03(\v2\x18.api.v1.SpaceJoinRequestR\fjoinRequests\x12B\n" +
+	"\x0flink_expires_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\rlinkExpiresAt\x12/\n" +
+	"\ahistory\x18\f \x01(\v2\x15.api.v1.HistoryImportR\ahistory\x12(\n" +
+	"\x05color\x18\r \x01(\x0e2\x12.api.v1.SpaceColorR\x05color\"?\n" +
 	"\vEntitlement\x120\n" +
 	"\x05until\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x05until\"\x87\x01\n" +
 	"\vSpaceMember\x12\x1d\n" +
 	"\auser_id\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\x06userId\x12 \n" +
 	"\x04role\x18\x02 \x01(\x0e2\f.api.v1.RoleR\x04role\x127\n" +
-	"\tjoined_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\bjoinedAt\"B\n" +
+	"\tjoined_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\bjoinedAt\"z\n" +
+	"\vSpaceInvite\x12\x14\n" +
+	"\x02id\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\x02id\x12\x1a\n" +
+	"\x05email\x18\x02 \x01(\tB\x04\x88\xb5\x18\x02R\x05email\x129\n" +
+	"\n" +
+	"expires_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"p\n" +
+	"\x10SpaceJoinRequest\x12\x1d\n" +
+	"\auser_id\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\x06userId\x12=\n" +
+	"\frequested_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\vrequestedAt\"\xa3\x01\n" +
+	"\n" +
+	"Invitation\x12\x14\n" +
+	"\x02id\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\x02id\x12\x1f\n" +
+	"\bspace_id\x18\x02 \x01(\tB\x04\x88\xb5\x18\x02R\aspaceId\x12#\n" +
+	"\n" +
+	"space_name\x18\x03 \x01(\tB\x04\x88\xb5\x18\x02R\tspaceName\x129\n" +
+	"\n" +
+	"expires_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"f\n" +
+	"\rHistoryImport\x12\x16\n" +
+	"\x06paused\x18\x01 \x01(\bR\x06paused\x12=\n" +
+	"\fcontinued_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\vcontinuedAt\"B\n" +
 	"\x05Chats\x129\n" +
-	"\x04keys\x18\x01 \x03(\tB%\xbaH\x1e\x92\x01\x1b\b\x01\x10\xe8\a\x18\x01\"\x12r\x102\v^[0-9a-f]*$\x98\x01@\x88\xb5\x18\x02R\x04keys\"\xd2\x02\n" +
+	"\x04keys\x18\x01 \x03(\tB%\xbaH\x1e\x92\x01\x1b\b\x01\x10\xe8\a\x18\x01\"\x12r\x102\v^[0-9a-f]*$\x98\x01@\x88\xb5\x18\x02R\x04keys\"\x86\x03\n" +
 	"\x19SpaceServiceCreateRequest\x12'\n" +
 	"\bspace_id\x18\x01 \x01(\tB\f\xbaH\x05r\x03\xb0\x01\x01\x88\xb5\x18\x02R\aspaceId\x12!\n" +
 	"\x04name\x18\x02 \x01(\tB\r\xbaH\x06r\x04\x10\x01\x18@\x88\xb5\x18\x02R\x04name\x12.\n" +
 	"\x04plan\x18\x03 \x01(\x0e2\f.api.v1.PlanB\f\xbaH\t\x82\x01\x06\x18\x01\x18\x02\x18\x03R\x04plan\x12#\n" +
 	"\x05chats\x18\x04 \x01(\v2\r.api.v1.ChatsR\x05chats\x12\x1d\n" +
 	"\n" +
-	"select_all\x18\x05 \x01(\bR\tselectAll:u\xbaHr\x1ap\n" +
+	"select_all\x18\x05 \x01(\bR\tselectAll\x122\n" +
+	"\x05color\x18\x06 \x01(\x0e2\x12.api.v1.SpaceColorB\b\xbaH\x05\x82\x01\x02\x10\x01R\x05color:u\xbaHr\x1ap\n" +
 	"\x0fspace.selection\x129a Space starts with at least one chat, or with Select All\x1a\"this.select_all || has(this.chats)\"\x1c\n" +
-	"\x1aSpaceServiceCreateResponse\"q\n" +
+	"\x1aSpaceServiceCreateResponse\"\x9b\x01\n" +
+	"\x19SpaceServiceUpdateRequest\x12'\n" +
+	"\bspace_id\x18\x01 \x01(\tB\f\xbaH\x05r\x03\xb0\x01\x01\x88\xb5\x18\x02R\aspaceId\x12!\n" +
+	"\x04name\x18\x02 \x01(\tB\r\xbaH\x06r\x04\x10\x01\x18@\x88\xb5\x18\x02R\x04name\x122\n" +
+	"\x05color\x18\x03 \x01(\x0e2\x12.api.v1.SpaceColorB\b\xbaH\x05\x82\x01\x02\x10\x01R\x05color\"\x1c\n" +
+	"\x1aSpaceServiceUpdateResponse\"q\n" +
 	"\x19SpaceServiceAssignRequest\x12'\n" +
 	"\bspace_id\x18\x01 \x01(\tB\f\xbaH\x05r\x03\xb0\x01\x01\x88\xb5\x18\x02R\aspaceId\x12+\n" +
 	"\x05chats\x18\x02 \x01(\v2\r.api.v1.ChatsB\x06\xbaH\x03\xc8\x01\x01R\x05chats\"\x1c\n" +
@@ -828,7 +2843,75 @@ const file_api_v1_space_proto_rawDesc = "" +
 	"\x13SetSelectAllRequest\x12'\n" +
 	"\bspace_id\x18\x01 \x01(\tB\f\xbaH\x05r\x03\xb0\x01\x01\x88\xb5\x18\x02R\aspaceId\x12\x0e\n" +
 	"\x02on\x18\x02 \x01(\bR\x02on\"\x16\n" +
-	"\x14SetSelectAllResponse*e\n" +
+	"\x14SetSelectAllResponse\"w\n" +
+	"\x19SpaceServiceInviteRequest\x12'\n" +
+	"\bspace_id\x18\x01 \x01(\tB\f\xbaH\x05r\x03\xb0\x01\x01\x88\xb5\x18\x02R\aspaceId\x121\n" +
+	"\x06emails\x18\x02 \x03(\tB\x19\xbaH\x12\x92\x01\x0f\b\x01\x10d\x18\x01\"\ar\x05\x18\xfe\x01`\x01\x88\xb5\x18\x02R\x06emails\"\x1c\n" +
+	"\x1aSpaceServiceInviteResponse\"i\n" +
+	"\x13RevokeInviteRequest\x12'\n" +
+	"\bspace_id\x18\x01 \x01(\tB\f\xbaH\x05r\x03\xb0\x01\x01\x88\xb5\x18\x02R\aspaceId\x12)\n" +
+	"\tinvite_id\x18\x02 \x01(\tB\f\xbaH\x05r\x03\xb0\x01\x01\x88\xb5\x18\x02R\binviteId\"\x16\n" +
+	"\x14RevokeInviteResponse\"<\n" +
+	"\x11CreateLinkRequest\x12'\n" +
+	"\bspace_id\x18\x01 \x01(\tB\f\xbaH\x05r\x03\xb0\x01\x01\x88\xb5\x18\x02R\aspaceId\"k\n" +
+	"\x12CreateLinkResponse\x12\x1a\n" +
+	"\x05token\x18\x01 \x01(\tB\x04\x88\xb5\x18\x04R\x05token\x129\n" +
+	"\n" +
+	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"<\n" +
+	"\x11RevokeLinkRequest\x12'\n" +
+	"\bspace_id\x18\x01 \x01(\tB\f\xbaH\x05r\x03\xb0\x01\x01\x88\xb5\x18\x02R\aspaceId\"\x14\n" +
+	"\x12RevokeLinkResponse\"D\n" +
+	"\x17SpaceServiceJoinRequest\x12)\n" +
+	"\tinvite_id\x18\x01 \x01(\tB\f\xbaH\x05r\x03\xb0\x01\x01\x88\xb5\x18\x02R\binviteId\"\x1a\n" +
+	"\x18SpaceServiceJoinResponse\"G\n" +
+	" SpaceServiceRequestToJoinRequest\x12#\n" +
+	"\x05token\x18\x01 \x01(\tB\r\xbaH\x06r\x04\x10\x01\x18@\x88\xb5\x18\x04R\x05token\"^\n" +
+	"!SpaceServiceRequestToJoinResponse\x12\x1f\n" +
+	"\bspace_id\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\aspaceId\x12\x18\n" +
+	"\x04name\x18\x02 \x01(\tB\x04\x88\xb5\x18\x02R\x04name\"j\n" +
+	"\x18AcceptJoinRequestRequest\x12'\n" +
+	"\bspace_id\x18\x01 \x01(\tB\f\xbaH\x05r\x03\xb0\x01\x01\x88\xb5\x18\x02R\aspaceId\x12%\n" +
+	"\auser_id\x18\x02 \x01(\tB\f\xbaH\x05r\x03\xb0\x01\x01\x88\xb5\x18\x02R\x06userId\"\x1b\n" +
+	"\x19AcceptJoinRequestResponse\"k\n" +
+	"\x19DeclineJoinRequestRequest\x12'\n" +
+	"\bspace_id\x18\x01 \x01(\tB\f\xbaH\x05r\x03\xb0\x01\x01\x88\xb5\x18\x02R\aspaceId\x12%\n" +
+	"\auser_id\x18\x02 \x01(\tB\f\xbaH\x05r\x03\xb0\x01\x01\x88\xb5\x18\x02R\x06userId\"\x1c\n" +
+	"\x1aDeclineJoinRequestResponse\"7\n" +
+	"\fLeaveRequest\x12'\n" +
+	"\bspace_id\x18\x01 \x01(\tB\f\xbaH\x05r\x03\xb0\x01\x01\x88\xb5\x18\x02R\aspaceId\"\x0f\n" +
+	"\rLeaveResponse\"e\n" +
+	"\x13RemoveMemberRequest\x12'\n" +
+	"\bspace_id\x18\x01 \x01(\tB\f\xbaH\x05r\x03\xb0\x01\x01\x88\xb5\x18\x02R\aspaceId\x12%\n" +
+	"\auser_id\x18\x02 \x01(\tB\f\xbaH\x05r\x03\xb0\x01\x01\x88\xb5\x18\x02R\x06userId\"\x16\n" +
+	"\x14RemoveMemberResponse\"\x8e\x01\n" +
+	"\x0eSetRoleRequest\x12'\n" +
+	"\bspace_id\x18\x01 \x01(\tB\f\xbaH\x05r\x03\xb0\x01\x01\x88\xb5\x18\x02R\aspaceId\x12%\n" +
+	"\auser_id\x18\x02 \x01(\tB\f\xbaH\x05r\x03\xb0\x01\x01\x88\xb5\x18\x02R\x06userId\x12,\n" +
+	"\x04role\x18\x03 \x01(\x0e2\f.api.v1.RoleB\n" +
+	"\xbaH\a\x82\x01\x04\x18\x02\x18\x03R\x04role\"\x11\n" +
+	"\x0fSetRoleResponse\"j\n" +
+	"\x18TransferOwnershipRequest\x12'\n" +
+	"\bspace_id\x18\x01 \x01(\tB\f\xbaH\x05r\x03\xb0\x01\x01\x88\xb5\x18\x02R\aspaceId\x12%\n" +
+	"\auser_id\x18\x02 \x01(\tB\f\xbaH\x05r\x03\xb0\x01\x01\x88\xb5\x18\x02R\x06userId\"\x1b\n" +
+	"\x19TransferOwnershipResponse\"D\n" +
+	"\x19SpaceServiceDeleteRequest\x12'\n" +
+	"\bspace_id\x18\x01 \x01(\tB\f\xbaH\x05r\x03\xb0\x01\x01\x88\xb5\x18\x02R\aspaceId\"\x1c\n" +
+	"\x1aSpaceServiceDeleteResponse\"7\n" +
+	"\fUsageRequest\x12'\n" +
+	"\bspace_id\x18\x01 \x01(\tB\f\xbaH\x05r\x03\xb0\x01\x01\x88\xb5\x18\x02R\aspaceId\"a\n" +
+	"\rUsageResponse\x12 \n" +
+	"\x04plan\x18\x01 \x01(\x0e2\f.api.v1.PlanR\x04plan\x12\x14\n" +
+	"\x05seats\x18\x02 \x01(\rR\x05seats\x12\x18\n" +
+	"\amembers\x18\x03 \x01(\rR\amembers\">\n" +
+	"\x13PauseHistoryRequest\x12'\n" +
+	"\bspace_id\x18\x01 \x01(\tB\f\xbaH\x05r\x03\xb0\x01\x01\x88\xb5\x18\x02R\aspaceId\"\x16\n" +
+	"\x14PauseHistoryResponse\"?\n" +
+	"\x14ResumeHistoryRequest\x12'\n" +
+	"\bspace_id\x18\x01 \x01(\tB\f\xbaH\x05r\x03\xb0\x01\x01\x88\xb5\x18\x02R\aspaceId\"\x17\n" +
+	"\x15ResumeHistoryResponse\"A\n" +
+	"\x16ContinueHistoryRequest\x12'\n" +
+	"\bspace_id\x18\x01 \x01(\tB\f\xbaH\x05r\x03\xb0\x01\x01\x88\xb5\x18\x02R\aspaceId\"\x19\n" +
+	"\x17ContinueHistoryResponse*e\n" +
 	"\x04Plan\x12\x14\n" +
 	"\x10PLAN_UNSPECIFIED\x10\x00\x12\x11\n" +
 	"\rPLAN_PERSONAL\x10\x01\x12\r\n" +
@@ -841,12 +2924,41 @@ const file_api_v1_space_proto_rawDesc = "" +
 	"ROLE_OWNER\x10\x01\x12\x0e\n" +
 	"\n" +
 	"ROLE_ADMIN\x10\x02\x12\x0f\n" +
-	"\vROLE_MEMBER\x10\x032\xe6\x02\n" +
+	"\vROLE_MEMBER\x10\x03*\xb2\x01\n" +
+	"\n" +
+	"SpaceColor\x12\x1b\n" +
+	"\x17SPACE_COLOR_UNSPECIFIED\x10\x00\x12\x14\n" +
+	"\x10SPACE_COLOR_BLUE\x10\x01\x12\x16\n" +
+	"\x12SPACE_COLOR_ORANGE\x10\x02\x12\x15\n" +
+	"\x11SPACE_COLOR_GREEN\x10\x03\x12\x16\n" +
+	"\x12SPACE_COLOR_PURPLE\x10\x04\x12\x14\n" +
+	"\x10SPACE_COLOR_PINK\x10\x05\x12\x14\n" +
+	"\x10SPACE_COLOR_TEAL\x10\x062\xa0\x0e\n" +
 	"\fSpaceService\x12T\n" +
 	"\x06Create\x12!.api.v1.SpaceServiceCreateRequest\x1a\".api.v1.SpaceServiceCreateResponse\"\x03\x90\x02\x02\x12T\n" +
+	"\x06Update\x12!.api.v1.SpaceServiceUpdateRequest\x1a\".api.v1.SpaceServiceUpdateResponse\"\x03\x90\x02\x02\x12T\n" +
 	"\x06Assign\x12!.api.v1.SpaceServiceAssignRequest\x1a\".api.v1.SpaceServiceAssignResponse\"\x03\x90\x02\x02\x12Z\n" +
 	"\bUnassign\x12#.api.v1.SpaceServiceUnassignRequest\x1a$.api.v1.SpaceServiceUnassignResponse\"\x03\x90\x02\x02\x12N\n" +
-	"\fSetSelectAll\x12\x1b.api.v1.SetSelectAllRequest\x1a\x1c.api.v1.SetSelectAllResponse\"\x03\x90\x02\x02B}\n" +
+	"\fSetSelectAll\x12\x1b.api.v1.SetSelectAllRequest\x1a\x1c.api.v1.SetSelectAllResponse\"\x03\x90\x02\x02\x12O\n" +
+	"\x06Invite\x12!.api.v1.SpaceServiceInviteRequest\x1a\".api.v1.SpaceServiceInviteResponse\x12N\n" +
+	"\fRevokeInvite\x12\x1b.api.v1.RevokeInviteRequest\x1a\x1c.api.v1.RevokeInviteResponse\"\x03\x90\x02\x02\x12C\n" +
+	"\n" +
+	"CreateLink\x12\x19.api.v1.CreateLinkRequest\x1a\x1a.api.v1.CreateLinkResponse\x12H\n" +
+	"\n" +
+	"RevokeLink\x12\x19.api.v1.RevokeLinkRequest\x1a\x1a.api.v1.RevokeLinkResponse\"\x03\x90\x02\x02\x12N\n" +
+	"\x04Join\x12\x1f.api.v1.SpaceServiceJoinRequest\x1a .api.v1.SpaceServiceJoinResponse\"\x03\x90\x02\x02\x12i\n" +
+	"\rRequestToJoin\x12(.api.v1.SpaceServiceRequestToJoinRequest\x1a).api.v1.SpaceServiceRequestToJoinResponse\"\x03\x90\x02\x02\x12]\n" +
+	"\x11AcceptJoinRequest\x12 .api.v1.AcceptJoinRequestRequest\x1a!.api.v1.AcceptJoinRequestResponse\"\x03\x90\x02\x02\x12`\n" +
+	"\x12DeclineJoinRequest\x12!.api.v1.DeclineJoinRequestRequest\x1a\".api.v1.DeclineJoinRequestResponse\"\x03\x90\x02\x02\x129\n" +
+	"\x05Leave\x12\x14.api.v1.LeaveRequest\x1a\x15.api.v1.LeaveResponse\"\x03\x90\x02\x02\x12N\n" +
+	"\fRemoveMember\x12\x1b.api.v1.RemoveMemberRequest\x1a\x1c.api.v1.RemoveMemberResponse\"\x03\x90\x02\x02\x12?\n" +
+	"\aSetRole\x12\x16.api.v1.SetRoleRequest\x1a\x17.api.v1.SetRoleResponse\"\x03\x90\x02\x02\x12]\n" +
+	"\x11TransferOwnership\x12 .api.v1.TransferOwnershipRequest\x1a!.api.v1.TransferOwnershipResponse\"\x03\x90\x02\x02\x12T\n" +
+	"\x06Delete\x12!.api.v1.SpaceServiceDeleteRequest\x1a\".api.v1.SpaceServiceDeleteResponse\"\x03\x90\x02\x02\x129\n" +
+	"\x05Usage\x12\x14.api.v1.UsageRequest\x1a\x15.api.v1.UsageResponse\"\x03\x90\x02\x02\x12N\n" +
+	"\fPauseHistory\x12\x1b.api.v1.PauseHistoryRequest\x1a\x1c.api.v1.PauseHistoryResponse\"\x03\x90\x02\x02\x12Q\n" +
+	"\rResumeHistory\x12\x1c.api.v1.ResumeHistoryRequest\x1a\x1d.api.v1.ResumeHistoryResponse\"\x03\x90\x02\x02\x12W\n" +
+	"\x0fContinueHistory\x12\x1e.api.v1.ContinueHistoryRequest\x1a\x1f.api.v1.ContinueHistoryResponse\"\x03\x90\x02\x02B}\n" +
 	"\n" +
 	"com.api.v1B\n" +
 	"SpaceProtoP\x01Z*telephone.computer/shared/gen/api/v1;apiv1\xa2\x02\x03AXX\xaa\x02\x06Api.V1\xca\x02\x06Api\\V1\xe2\x02\x12Api\\V1\\GPBMetadata\xea\x02\aApi::V1b\x06proto3"
@@ -863,50 +2975,141 @@ func file_api_v1_space_proto_rawDescGZIP() []byte {
 	return file_api_v1_space_proto_rawDescData
 }
 
-var file_api_v1_space_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_api_v1_space_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_api_v1_space_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
+var file_api_v1_space_proto_msgTypes = make([]protoimpl.MessageInfo, 52)
 var file_api_v1_space_proto_goTypes = []any{
-	(Plan)(0),                            // 0: api.v1.Plan
-	(Role)(0),                            // 1: api.v1.Role
-	(*Space)(nil),                        // 2: api.v1.Space
-	(*Entitlement)(nil),                  // 3: api.v1.Entitlement
-	(*SpaceMember)(nil),                  // 4: api.v1.SpaceMember
-	(*Chats)(nil),                        // 5: api.v1.Chats
-	(*SpaceServiceCreateRequest)(nil),    // 6: api.v1.SpaceServiceCreateRequest
-	(*SpaceServiceCreateResponse)(nil),   // 7: api.v1.SpaceServiceCreateResponse
-	(*SpaceServiceAssignRequest)(nil),    // 8: api.v1.SpaceServiceAssignRequest
-	(*SpaceServiceAssignResponse)(nil),   // 9: api.v1.SpaceServiceAssignResponse
-	(*SpaceServiceUnassignRequest)(nil),  // 10: api.v1.SpaceServiceUnassignRequest
-	(*SpaceServiceUnassignResponse)(nil), // 11: api.v1.SpaceServiceUnassignResponse
-	(*SetSelectAllRequest)(nil),          // 12: api.v1.SetSelectAllRequest
-	(*SetSelectAllResponse)(nil),         // 13: api.v1.SetSelectAllResponse
-	(*timestamppb.Timestamp)(nil),        // 14: google.protobuf.Timestamp
+	(Plan)(0),                                 // 0: api.v1.Plan
+	(Role)(0),                                 // 1: api.v1.Role
+	(SpaceColor)(0),                           // 2: api.v1.SpaceColor
+	(*Space)(nil),                             // 3: api.v1.Space
+	(*Entitlement)(nil),                       // 4: api.v1.Entitlement
+	(*SpaceMember)(nil),                       // 5: api.v1.SpaceMember
+	(*SpaceInvite)(nil),                       // 6: api.v1.SpaceInvite
+	(*SpaceJoinRequest)(nil),                  // 7: api.v1.SpaceJoinRequest
+	(*Invitation)(nil),                        // 8: api.v1.Invitation
+	(*HistoryImport)(nil),                     // 9: api.v1.HistoryImport
+	(*Chats)(nil),                             // 10: api.v1.Chats
+	(*SpaceServiceCreateRequest)(nil),         // 11: api.v1.SpaceServiceCreateRequest
+	(*SpaceServiceCreateResponse)(nil),        // 12: api.v1.SpaceServiceCreateResponse
+	(*SpaceServiceUpdateRequest)(nil),         // 13: api.v1.SpaceServiceUpdateRequest
+	(*SpaceServiceUpdateResponse)(nil),        // 14: api.v1.SpaceServiceUpdateResponse
+	(*SpaceServiceAssignRequest)(nil),         // 15: api.v1.SpaceServiceAssignRequest
+	(*SpaceServiceAssignResponse)(nil),        // 16: api.v1.SpaceServiceAssignResponse
+	(*SpaceServiceUnassignRequest)(nil),       // 17: api.v1.SpaceServiceUnassignRequest
+	(*SpaceServiceUnassignResponse)(nil),      // 18: api.v1.SpaceServiceUnassignResponse
+	(*SetSelectAllRequest)(nil),               // 19: api.v1.SetSelectAllRequest
+	(*SetSelectAllResponse)(nil),              // 20: api.v1.SetSelectAllResponse
+	(*SpaceServiceInviteRequest)(nil),         // 21: api.v1.SpaceServiceInviteRequest
+	(*SpaceServiceInviteResponse)(nil),        // 22: api.v1.SpaceServiceInviteResponse
+	(*RevokeInviteRequest)(nil),               // 23: api.v1.RevokeInviteRequest
+	(*RevokeInviteResponse)(nil),              // 24: api.v1.RevokeInviteResponse
+	(*CreateLinkRequest)(nil),                 // 25: api.v1.CreateLinkRequest
+	(*CreateLinkResponse)(nil),                // 26: api.v1.CreateLinkResponse
+	(*RevokeLinkRequest)(nil),                 // 27: api.v1.RevokeLinkRequest
+	(*RevokeLinkResponse)(nil),                // 28: api.v1.RevokeLinkResponse
+	(*SpaceServiceJoinRequest)(nil),           // 29: api.v1.SpaceServiceJoinRequest
+	(*SpaceServiceJoinResponse)(nil),          // 30: api.v1.SpaceServiceJoinResponse
+	(*SpaceServiceRequestToJoinRequest)(nil),  // 31: api.v1.SpaceServiceRequestToJoinRequest
+	(*SpaceServiceRequestToJoinResponse)(nil), // 32: api.v1.SpaceServiceRequestToJoinResponse
+	(*AcceptJoinRequestRequest)(nil),          // 33: api.v1.AcceptJoinRequestRequest
+	(*AcceptJoinRequestResponse)(nil),         // 34: api.v1.AcceptJoinRequestResponse
+	(*DeclineJoinRequestRequest)(nil),         // 35: api.v1.DeclineJoinRequestRequest
+	(*DeclineJoinRequestResponse)(nil),        // 36: api.v1.DeclineJoinRequestResponse
+	(*LeaveRequest)(nil),                      // 37: api.v1.LeaveRequest
+	(*LeaveResponse)(nil),                     // 38: api.v1.LeaveResponse
+	(*RemoveMemberRequest)(nil),               // 39: api.v1.RemoveMemberRequest
+	(*RemoveMemberResponse)(nil),              // 40: api.v1.RemoveMemberResponse
+	(*SetRoleRequest)(nil),                    // 41: api.v1.SetRoleRequest
+	(*SetRoleResponse)(nil),                   // 42: api.v1.SetRoleResponse
+	(*TransferOwnershipRequest)(nil),          // 43: api.v1.TransferOwnershipRequest
+	(*TransferOwnershipResponse)(nil),         // 44: api.v1.TransferOwnershipResponse
+	(*SpaceServiceDeleteRequest)(nil),         // 45: api.v1.SpaceServiceDeleteRequest
+	(*SpaceServiceDeleteResponse)(nil),        // 46: api.v1.SpaceServiceDeleteResponse
+	(*UsageRequest)(nil),                      // 47: api.v1.UsageRequest
+	(*UsageResponse)(nil),                     // 48: api.v1.UsageResponse
+	(*PauseHistoryRequest)(nil),               // 49: api.v1.PauseHistoryRequest
+	(*PauseHistoryResponse)(nil),              // 50: api.v1.PauseHistoryResponse
+	(*ResumeHistoryRequest)(nil),              // 51: api.v1.ResumeHistoryRequest
+	(*ResumeHistoryResponse)(nil),             // 52: api.v1.ResumeHistoryResponse
+	(*ContinueHistoryRequest)(nil),            // 53: api.v1.ContinueHistoryRequest
+	(*ContinueHistoryResponse)(nil),           // 54: api.v1.ContinueHistoryResponse
+	(*timestamppb.Timestamp)(nil),             // 55: google.protobuf.Timestamp
 }
 var file_api_v1_space_proto_depIdxs = []int32{
 	0,  // 0: api.v1.Space.plan:type_name -> api.v1.Plan
-	3,  // 1: api.v1.Space.entitlement:type_name -> api.v1.Entitlement
+	4,  // 1: api.v1.Space.entitlement:type_name -> api.v1.Entitlement
 	1,  // 2: api.v1.Space.role:type_name -> api.v1.Role
-	4,  // 3: api.v1.Space.members:type_name -> api.v1.SpaceMember
-	14, // 4: api.v1.Entitlement.until:type_name -> google.protobuf.Timestamp
-	1,  // 5: api.v1.SpaceMember.role:type_name -> api.v1.Role
-	14, // 6: api.v1.SpaceMember.joined_at:type_name -> google.protobuf.Timestamp
-	0,  // 7: api.v1.SpaceServiceCreateRequest.plan:type_name -> api.v1.Plan
-	5,  // 8: api.v1.SpaceServiceCreateRequest.chats:type_name -> api.v1.Chats
-	5,  // 9: api.v1.SpaceServiceAssignRequest.chats:type_name -> api.v1.Chats
-	5,  // 10: api.v1.SpaceServiceUnassignRequest.chats:type_name -> api.v1.Chats
-	6,  // 11: api.v1.SpaceService.Create:input_type -> api.v1.SpaceServiceCreateRequest
-	8,  // 12: api.v1.SpaceService.Assign:input_type -> api.v1.SpaceServiceAssignRequest
-	10, // 13: api.v1.SpaceService.Unassign:input_type -> api.v1.SpaceServiceUnassignRequest
-	12, // 14: api.v1.SpaceService.SetSelectAll:input_type -> api.v1.SetSelectAllRequest
-	7,  // 15: api.v1.SpaceService.Create:output_type -> api.v1.SpaceServiceCreateResponse
-	9,  // 16: api.v1.SpaceService.Assign:output_type -> api.v1.SpaceServiceAssignResponse
-	11, // 17: api.v1.SpaceService.Unassign:output_type -> api.v1.SpaceServiceUnassignResponse
-	13, // 18: api.v1.SpaceService.SetSelectAll:output_type -> api.v1.SetSelectAllResponse
-	15, // [15:19] is the sub-list for method output_type
-	11, // [11:15] is the sub-list for method input_type
-	11, // [11:11] is the sub-list for extension type_name
-	11, // [11:11] is the sub-list for extension extendee
-	0,  // [0:11] is the sub-list for field type_name
+	5,  // 3: api.v1.Space.members:type_name -> api.v1.SpaceMember
+	6,  // 4: api.v1.Space.invites:type_name -> api.v1.SpaceInvite
+	7,  // 5: api.v1.Space.join_requests:type_name -> api.v1.SpaceJoinRequest
+	55, // 6: api.v1.Space.link_expires_at:type_name -> google.protobuf.Timestamp
+	9,  // 7: api.v1.Space.history:type_name -> api.v1.HistoryImport
+	2,  // 8: api.v1.Space.color:type_name -> api.v1.SpaceColor
+	55, // 9: api.v1.Entitlement.until:type_name -> google.protobuf.Timestamp
+	1,  // 10: api.v1.SpaceMember.role:type_name -> api.v1.Role
+	55, // 11: api.v1.SpaceMember.joined_at:type_name -> google.protobuf.Timestamp
+	55, // 12: api.v1.SpaceInvite.expires_at:type_name -> google.protobuf.Timestamp
+	55, // 13: api.v1.SpaceJoinRequest.requested_at:type_name -> google.protobuf.Timestamp
+	55, // 14: api.v1.Invitation.expires_at:type_name -> google.protobuf.Timestamp
+	55, // 15: api.v1.HistoryImport.continued_at:type_name -> google.protobuf.Timestamp
+	0,  // 16: api.v1.SpaceServiceCreateRequest.plan:type_name -> api.v1.Plan
+	10, // 17: api.v1.SpaceServiceCreateRequest.chats:type_name -> api.v1.Chats
+	2,  // 18: api.v1.SpaceServiceCreateRequest.color:type_name -> api.v1.SpaceColor
+	2,  // 19: api.v1.SpaceServiceUpdateRequest.color:type_name -> api.v1.SpaceColor
+	10, // 20: api.v1.SpaceServiceAssignRequest.chats:type_name -> api.v1.Chats
+	10, // 21: api.v1.SpaceServiceUnassignRequest.chats:type_name -> api.v1.Chats
+	55, // 22: api.v1.CreateLinkResponse.expires_at:type_name -> google.protobuf.Timestamp
+	1,  // 23: api.v1.SetRoleRequest.role:type_name -> api.v1.Role
+	0,  // 24: api.v1.UsageResponse.plan:type_name -> api.v1.Plan
+	11, // 25: api.v1.SpaceService.Create:input_type -> api.v1.SpaceServiceCreateRequest
+	13, // 26: api.v1.SpaceService.Update:input_type -> api.v1.SpaceServiceUpdateRequest
+	15, // 27: api.v1.SpaceService.Assign:input_type -> api.v1.SpaceServiceAssignRequest
+	17, // 28: api.v1.SpaceService.Unassign:input_type -> api.v1.SpaceServiceUnassignRequest
+	19, // 29: api.v1.SpaceService.SetSelectAll:input_type -> api.v1.SetSelectAllRequest
+	21, // 30: api.v1.SpaceService.Invite:input_type -> api.v1.SpaceServiceInviteRequest
+	23, // 31: api.v1.SpaceService.RevokeInvite:input_type -> api.v1.RevokeInviteRequest
+	25, // 32: api.v1.SpaceService.CreateLink:input_type -> api.v1.CreateLinkRequest
+	27, // 33: api.v1.SpaceService.RevokeLink:input_type -> api.v1.RevokeLinkRequest
+	29, // 34: api.v1.SpaceService.Join:input_type -> api.v1.SpaceServiceJoinRequest
+	31, // 35: api.v1.SpaceService.RequestToJoin:input_type -> api.v1.SpaceServiceRequestToJoinRequest
+	33, // 36: api.v1.SpaceService.AcceptJoinRequest:input_type -> api.v1.AcceptJoinRequestRequest
+	35, // 37: api.v1.SpaceService.DeclineJoinRequest:input_type -> api.v1.DeclineJoinRequestRequest
+	37, // 38: api.v1.SpaceService.Leave:input_type -> api.v1.LeaveRequest
+	39, // 39: api.v1.SpaceService.RemoveMember:input_type -> api.v1.RemoveMemberRequest
+	41, // 40: api.v1.SpaceService.SetRole:input_type -> api.v1.SetRoleRequest
+	43, // 41: api.v1.SpaceService.TransferOwnership:input_type -> api.v1.TransferOwnershipRequest
+	45, // 42: api.v1.SpaceService.Delete:input_type -> api.v1.SpaceServiceDeleteRequest
+	47, // 43: api.v1.SpaceService.Usage:input_type -> api.v1.UsageRequest
+	49, // 44: api.v1.SpaceService.PauseHistory:input_type -> api.v1.PauseHistoryRequest
+	51, // 45: api.v1.SpaceService.ResumeHistory:input_type -> api.v1.ResumeHistoryRequest
+	53, // 46: api.v1.SpaceService.ContinueHistory:input_type -> api.v1.ContinueHistoryRequest
+	12, // 47: api.v1.SpaceService.Create:output_type -> api.v1.SpaceServiceCreateResponse
+	14, // 48: api.v1.SpaceService.Update:output_type -> api.v1.SpaceServiceUpdateResponse
+	16, // 49: api.v1.SpaceService.Assign:output_type -> api.v1.SpaceServiceAssignResponse
+	18, // 50: api.v1.SpaceService.Unassign:output_type -> api.v1.SpaceServiceUnassignResponse
+	20, // 51: api.v1.SpaceService.SetSelectAll:output_type -> api.v1.SetSelectAllResponse
+	22, // 52: api.v1.SpaceService.Invite:output_type -> api.v1.SpaceServiceInviteResponse
+	24, // 53: api.v1.SpaceService.RevokeInvite:output_type -> api.v1.RevokeInviteResponse
+	26, // 54: api.v1.SpaceService.CreateLink:output_type -> api.v1.CreateLinkResponse
+	28, // 55: api.v1.SpaceService.RevokeLink:output_type -> api.v1.RevokeLinkResponse
+	30, // 56: api.v1.SpaceService.Join:output_type -> api.v1.SpaceServiceJoinResponse
+	32, // 57: api.v1.SpaceService.RequestToJoin:output_type -> api.v1.SpaceServiceRequestToJoinResponse
+	34, // 58: api.v1.SpaceService.AcceptJoinRequest:output_type -> api.v1.AcceptJoinRequestResponse
+	36, // 59: api.v1.SpaceService.DeclineJoinRequest:output_type -> api.v1.DeclineJoinRequestResponse
+	38, // 60: api.v1.SpaceService.Leave:output_type -> api.v1.LeaveResponse
+	40, // 61: api.v1.SpaceService.RemoveMember:output_type -> api.v1.RemoveMemberResponse
+	42, // 62: api.v1.SpaceService.SetRole:output_type -> api.v1.SetRoleResponse
+	44, // 63: api.v1.SpaceService.TransferOwnership:output_type -> api.v1.TransferOwnershipResponse
+	46, // 64: api.v1.SpaceService.Delete:output_type -> api.v1.SpaceServiceDeleteResponse
+	48, // 65: api.v1.SpaceService.Usage:output_type -> api.v1.UsageResponse
+	50, // 66: api.v1.SpaceService.PauseHistory:output_type -> api.v1.PauseHistoryResponse
+	52, // 67: api.v1.SpaceService.ResumeHistory:output_type -> api.v1.ResumeHistoryResponse
+	54, // 68: api.v1.SpaceService.ContinueHistory:output_type -> api.v1.ContinueHistoryResponse
+	47, // [47:69] is the sub-list for method output_type
+	25, // [25:47] is the sub-list for method input_type
+	25, // [25:25] is the sub-list for extension type_name
+	25, // [25:25] is the sub-list for extension extendee
+	0,  // [0:25] is the sub-list for field type_name
 }
 
 func init() { file_api_v1_space_proto_init() }
@@ -919,8 +3122,8 @@ func file_api_v1_space_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_api_v1_space_proto_rawDesc), len(file_api_v1_space_proto_rawDesc)),
-			NumEnums:      2,
-			NumMessages:   12,
+			NumEnums:      3,
+			NumMessages:   52,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

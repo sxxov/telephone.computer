@@ -8,13 +8,23 @@ import "privacy/v1/privacy.proto";
 
 // SpaceService manages Spaces (RFC §7.6): paid groups whose members read the memories of the chats each member
 // assigns, never their raw messages (SP-3). Every call is authorized through server/authz, in the transaction that
-// makes its change. GetState returns the caller's Spaces.
+// makes its change, and SP-6 decides who may make it: a call the caller's role does not allow answers
+// PermissionDenied. GetState returns the caller's Spaces. A call that removes access (Unassign, turning Select All off,
+// RevokeInvite, RevokeLink, DeclineJoinRequest, Leave, RemoveMember, Delete) answers once the server's backup holds the
+// change, so a restore never brings the access back; a backup that has not caught up answers Unavailable, the change
+// stands, and a retry waits again.
 service SpaceService {
   // Create makes a Space under the id the caller chose, with the caller as its owner and its first selection: the
   // chats it names, Select All, or both. Calling it again with the same id answers the Space as it stands and changes
   // nothing, so a retry never makes a second Space; an id another person's Space holds answers AlreadyExists. A Space
-  // is paid for through the stores; a dev or staging server with the payment bypass on entitles each at once.
+  // is paid for through the stores; on a staging server whose payment bypass lists an account its owner registered
+  // (BI-8, ChatService.RegisterChats), at once.
   rpc Create(SpaceServiceCreateRequest) returns (SpaceServiceCreateResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+  // Update renames a Space, and recolours its icon when the request names a colour: its owner or an admin may. Every
+  // member sees the change.
+  rpc Update(SpaceServiceUpdateRequest) returns (SpaceServiceUpdateResponse) {
     option idempotency_level = IDEMPOTENT;
   }
   // Assign adds chats of the caller's to a Space the caller is a member of: its members may read their memories while
@@ -22,18 +32,101 @@ service SpaceService {
   rpc Assign(SpaceServiceAssignRequest) returns (SpaceServiceAssignResponse) {
     option idempotency_level = IDEMPOTENT;
   }
-  // Unassign takes chats of the caller's out of a Space. Members lose their memories at once (SP-4), and the call
-  // answers once the server's backup holds the change, so a restore never brings the access back; a backup that has
-  // not caught up answers Unavailable, and the change stands. Taking a chat out of Select All will leave the rest
-  // assigned one by one, but until the server knows the caller's chats it has none to list: while Select All covers
-  // the chats it answers FailedPrecondition and changes nothing, so turn Select All off first.
+  // Unassign takes chats of the caller's out of a Space: members lose their memories at once (SP-4). While the
+  // caller's Select All is on there, it answers FailedPrecondition, and the caller turns Select All off first: taking
+  // one chat out of Select All freezes it into the list of the caller's other chats (C55), which the server learns of
+  // once devices register them (ChatService.RegisterChats).
   rpc Unassign(SpaceServiceUnassignRequest) returns (SpaceServiceUnassignResponse) {
     option idempotency_level = IDEMPOTENT;
   }
   // SetSelectAll turns Select All on or off for the caller in a Space (C55): while it is on, every chat the caller
-  // registers is assigned. Turning it off takes back the chats it covered that are not assigned one by one, and
-  // answers as Unassign does.
+  // registers is assigned. Turning it off takes back the chats it covered that are not assigned one by one.
   rpc SetSelectAll(SetSelectAllRequest) returns (SetSelectAllResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+  // Invite invites people to a Space by email (SP-5): its owner or an admin may, while the Space is paid for, so the
+  // app invites once its plan activates. Each invite is for the Space alone, grants nothing until the person it names
+  // joins, and lasts 14 days; inviting an address again renews it. The server emails each address once, and the person
+  // sees the invite in GetState once they sign in with that address.
+  rpc Invite(SpaceServiceInviteRequest) returns (SpaceServiceInviteResponse);
+  // RevokeInvite withdraws an invite by email: its Space's owner or an admin may. Revoking one that has gone already
+  // changes nothing.
+  rpc RevokeInvite(RevokeInviteRequest) returns (RevokeInviteResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+  // CreateLink makes a Space's invite link (SP-5), with which anyone may ask to join: its owner or an admin may. It
+  // lasts 14 days, and a new one replaces the one before, which stops working. The server keeps only the token's
+  // digest, so it answers the token once.
+  rpc CreateLink(CreateLinkRequest) returns (CreateLinkResponse);
+  // RevokeLink stops a Space's invite link working: its owner or an admin may. Requests it brought stay pending.
+  rpc RevokeLink(RevokeLinkRequest) returns (RevokeLinkResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+  // Join accepts an invite: the caller joins its Space as a member, if they signed in with the address it was sent to,
+  // the invite is live, and the Space has a free seat (BI-3). A member already is answered as joined.
+  rpc Join(SpaceServiceJoinRequest) returns (SpaceServiceJoinResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+  // RequestToJoin asks, through a live invite link, to join its Space, and answers the Space's id and name. The
+  // request waits for the Space's owner or an admin, who see it in GetState. Asking again changes nothing, and a
+  // member already is answered with the Space alone.
+  rpc RequestToJoin(SpaceServiceRequestToJoinRequest) returns (SpaceServiceRequestToJoinResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+  // AcceptJoinRequest makes the person who asked a member: the Space's owner or an admin may, while it has a free
+  // seat (BI-3). Accepting one who joined already changes nothing.
+  rpc AcceptJoinRequest(AcceptJoinRequestRequest) returns (AcceptJoinRequestResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+  // DeclineJoinRequest drops a pending request: the Space's owner or an admin may. Declining one that has gone
+  // already changes nothing.
+  rpc DeclineJoinRequest(DeclineJoinRequestRequest) returns (DeclineJoinRequestResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+  // Leave takes the caller out of a Space, with their assignments: its members lose the memories of the caller's
+  // chats, and the caller theirs (SP-4). The owner cannot leave: they transfer ownership or delete the Space first,
+  // and Leave answers FailedPrecondition. Leaving a Space the caller is no member of changes nothing.
+  rpc Leave(LeaveRequest) returns (LeaveResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+  // RemoveMember takes a member out of a Space, as Leave would: its owner or an admin may remove a member, and only the
+  // owner an admin. No one removes the owner. Removing one who has gone already changes nothing.
+  rpc RemoveMember(RemoveMemberRequest) returns (RemoveMemberResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+  // SetRole makes a member an admin or a member again: the Space's owner alone may (SP-6). The owner's role changes
+  // only through TransferOwnership.
+  rpc SetRole(SetRoleRequest) returns (SetRoleResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+  // TransferOwnership makes another member the Space's owner, and the caller an admin: the owner alone may. The store
+  // subscription stays the caller's (RFC §7.7): the new owner subscribes, the old cancels, and the Space runs through
+  // the period paid for.
+  rpc TransferOwnership(TransferOwnershipRequest) returns (TransferOwnershipResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+  // Delete deletes a Space, with its members, assignments, invites and requests: its owner alone may. Members keep
+  // their own memories (BI-6). Once it is deleted, every call naming it answers as for a Space the caller is no member
+  // of, PermissionDenied, a retry of Delete among them.
+  rpc Delete(SpaceServiceDeleteRequest) returns (SpaceServiceDeleteResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+  // Usage returns a Space's plan, seats and members: its owner or an admin may see them, read-only (SP-6).
+  rpc Usage(UsageRequest) returns (UsageResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+  // PauseHistory pauses a Space's memory import (HI-3): its owner or an admin may. Live messages are still memorised;
+  // every member's devices see the pause in GetState.
+  rpc PauseHistory(PauseHistoryRequest) returns (PauseHistoryResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+  // ResumeHistory resumes a Space's memory import after PauseHistory: its owner or an admin may.
+  rpc ResumeHistory(ResumeHistoryRequest) returns (ResumeHistoryResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+  // ContinueHistory lets a Space's memory import go past the gift and half the period's messages, where it pauses
+  // itself (HI-3, C134), for the rest of the period: its owner or an admin may.
+  rpc ContinueHistory(ContinueHistoryRequest) returns (ContinueHistoryResponse) {
     option idempotency_level = IDEMPOTENT;
   }
 }
@@ -52,10 +145,23 @@ enum Plan {
 enum Role {
   ROLE_UNSPECIFIED = 0;
   // Holds the store subscription: changes the plan and roles, removes admins, transfers ownership, deletes the Space.
+  // A Space has one.
   ROLE_OWNER = 1;
   // Invites, accepts or declines join requests, removes members, and sees usage and seats.
   ROLE_ADMIN = 2;
   ROLE_MEMBER = 3;
+}
+
+// SpaceColor is the colour of a Space's icon (C135): each case's fill and ink are schema/design/tokens.yaml's
+// color.content.space token of its stored name. Until the owner says who picks it, its creator does.
+enum SpaceColor {
+  SPACE_COLOR_UNSPECIFIED = 0;
+  SPACE_COLOR_BLUE = 1;
+  SPACE_COLOR_ORANGE = 2;
+  SPACE_COLOR_GREEN = 3;
+  SPACE_COLOR_PURPLE = 4;
+  SPACE_COLOR_PINK = 5;
+  SPACE_COLOR_TEAL = 6;
 }
 
 // Space is one of the caller's Spaces, as GetState returns it.
@@ -75,6 +181,16 @@ message Space {
   repeated string chats = 7 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
   // Whether the caller's Select All is on in it: then every chat the caller registers is assigned too.
   bool select_all = 8;
+  // Its live invites by email, oldest first, shown to its owner and admins alone.
+  repeated SpaceInvite invites = 9;
+  // The requests to join through its link that wait for an answer, oldest first, shown to its owner and admins alone.
+  repeated SpaceJoinRequest join_requests = 10;
+  // When its invite link stops working, shown to its owner and admins alone; unset while it has no live link.
+  google.protobuf.Timestamp link_expires_at = 11;
+  // Its memory import, which every member's devices follow (HI-3).
+  HistoryImport history = 12;
+  // Its icon's colour, which every member sees.
+  SpaceColor color = 13;
 }
 
 // Entitlement is how long a Space is paid for.
@@ -88,6 +204,41 @@ message SpaceMember {
   string user_id = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
   Role role = 2;
   google.protobuf.Timestamp joined_at = 3;
+}
+
+// SpaceInvite is a live invite by email, as the Space's owner and admins see it.
+message SpaceInvite {
+  // What RevokeInvite takes.
+  string id = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  // The address it was sent to, as the inviter wrote it.
+  string email = 2 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  google.protobuf.Timestamp expires_at = 3;
+}
+
+// SpaceJoinRequest is a request to join through a Space's link that waits for its owner or an admin.
+message SpaceJoinRequest {
+  // Who asked: what AcceptJoinRequest and DeclineJoinRequest take.
+  string user_id = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  google.protobuf.Timestamp requested_at = 2;
+}
+
+// Invitation is a live invite to the email the caller signed in with, as GetState shows it to them.
+message Invitation {
+  // What Join takes.
+  string id = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  // The Space it invites to, which the caller is not a member of yet.
+  string space_id = 2 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  string space_name = 3 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  google.protobuf.Timestamp expires_at = 4;
+}
+
+// HistoryImport is where a Space's memory import stands (HI-3): what its members' importers obey.
+message HistoryImport {
+  // Whether its owner or an admin paused it (PauseHistory).
+  bool paused = 1;
+  // When its owner or an admin last let it go past the history share (ContinueHistory): it does for the rest of the
+  // period that holds this time. Unset when they never have.
+  google.protobuf.Timestamp continued_at = 2;
 }
 
 // Chats is chats of the caller's, by chat key (shared/chatkey). More than one call holds is Select All's.
@@ -136,10 +287,33 @@ message SpaceServiceCreateRequest {
   Chats chats = 4;
   // Whether to turn the caller's Select All on.
   bool select_all = 5;
+  // The icon's colour; unset gives the first, blue.
+  SpaceColor color = 6 [(buf.validate.field).enum.defined_only = true];
 }
 
 // SpaceServiceCreateResponse is empty: the caller chose the Space's id, and GetState returns the Space.
 message SpaceServiceCreateResponse {}
+
+// SpaceServiceUpdateRequest names a Space, its new name, and its new colour.
+message SpaceServiceUpdateRequest {
+  string space_id = 1 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).string.uuid = true
+  ];
+  // As SpaceServiceCreateRequest's.
+  string name = 2 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).string = {
+      min_len: 1
+      max_len: 64
+    }
+  ];
+  // Unset keeps the colour it has.
+  SpaceColor color = 3 [(buf.validate.field).enum.defined_only = true];
+}
+
+// SpaceServiceUpdateResponse is empty.
+message SpaceServiceUpdateResponse {}
 
 // SpaceServiceAssignRequest names a Space and chats of the caller's to assign to it.
 message SpaceServiceAssignRequest {
@@ -176,3 +350,252 @@ message SetSelectAllRequest {
 
 // SetSelectAllResponse is empty.
 message SetSelectAllResponse {}
+
+// SpaceServiceInviteRequest names a Space and the addresses to invite to it.
+message SpaceServiceInviteRequest {
+  string space_id = 1 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).string.uuid = true
+  ];
+  // At most a Company plan's seats.
+  repeated string emails = 2 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).repeated = {
+      min_items: 1
+      max_items: 100
+      unique: true
+      items: {
+        string: {
+          email: true
+          max_len: 254
+        }
+      }
+    }
+  ];
+}
+
+// SpaceServiceInviteResponse is empty: GetState shows the Space's invites to its owner and admins.
+message SpaceServiceInviteResponse {}
+
+// RevokeInviteRequest names a Space and one of its invites by email.
+message RevokeInviteRequest {
+  string space_id = 1 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).string.uuid = true
+  ];
+  // An id GetState showed.
+  string invite_id = 2 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).string.uuid = true
+  ];
+}
+
+// RevokeInviteResponse is empty.
+message RevokeInviteResponse {}
+
+// CreateLinkRequest names the Space to make an invite link for.
+message CreateLinkRequest {
+  string space_id = 1 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).string.uuid = true
+  ];
+}
+
+// CreateLinkResponse is the link's token, which the app puts in the link it shares.
+message CreateLinkResponse {
+  // Whoever holds it may ask to join (RequestToJoin) until the link expires or is replaced or revoked.
+  string token = 1 [(privacy.v1.sensitivity) = SENSITIVITY_SECRET];
+  google.protobuf.Timestamp expires_at = 2;
+}
+
+// RevokeLinkRequest names the Space whose invite link to stop.
+message RevokeLinkRequest {
+  string space_id = 1 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).string.uuid = true
+  ];
+}
+
+// RevokeLinkResponse is empty.
+message RevokeLinkResponse {}
+
+// SpaceServiceJoinRequest names the invite the caller accepts.
+message SpaceServiceJoinRequest {
+  // An Invitation's id from the caller's GetState.
+  string invite_id = 1 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).string.uuid = true
+  ];
+}
+
+// SpaceServiceJoinResponse is empty: GetState returns the Space joined.
+message SpaceServiceJoinResponse {}
+
+// SpaceServiceRequestToJoinRequest is the token of the invite link the caller followed.
+message SpaceServiceRequestToJoinRequest {
+  // CreateLinkResponse's token.
+  string token = 1 [
+    (privacy.v1.sensitivity) = SENSITIVITY_SECRET,
+    (buf.validate.field).string = {
+      min_len: 1
+      max_len: 64
+    }
+  ];
+}
+
+// SpaceServiceRequestToJoinResponse is the Space the link is for.
+message SpaceServiceRequestToJoinResponse {
+  string space_id = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  string name = 2 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+}
+
+// AcceptJoinRequestRequest names a Space and who asked to join it.
+message AcceptJoinRequestRequest {
+  string space_id = 1 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).string.uuid = true
+  ];
+  string user_id = 2 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).string.uuid = true
+  ];
+}
+
+// AcceptJoinRequestResponse is empty.
+message AcceptJoinRequestResponse {}
+
+// DeclineJoinRequestRequest names a Space and who asked to join it.
+message DeclineJoinRequestRequest {
+  string space_id = 1 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).string.uuid = true
+  ];
+  string user_id = 2 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).string.uuid = true
+  ];
+}
+
+// DeclineJoinRequestResponse is empty.
+message DeclineJoinRequestResponse {}
+
+// LeaveRequest names the Space the caller leaves.
+message LeaveRequest {
+  string space_id = 1 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).string.uuid = true
+  ];
+}
+
+// LeaveResponse is empty.
+message LeaveResponse {}
+
+// RemoveMemberRequest names a Space and the member to take out of it.
+message RemoveMemberRequest {
+  string space_id = 1 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).string.uuid = true
+  ];
+  string user_id = 2 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).string.uuid = true
+  ];
+}
+
+// RemoveMemberResponse is empty.
+message RemoveMemberResponse {}
+
+// SetRoleRequest names a Space, one of its members and the role to give them.
+message SetRoleRequest {
+  string space_id = 1 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).string.uuid = true
+  ];
+  string user_id = 2 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).string.uuid = true
+  ];
+  // Admin or member: a Space's one owner changes only through TransferOwnership.
+  Role role = 3 [(buf.validate.field).enum = {
+    in: [2, 3]
+  }];
+}
+
+// SetRoleResponse is empty.
+message SetRoleResponse {}
+
+// TransferOwnershipRequest names a Space and the member to make its owner.
+message TransferOwnershipRequest {
+  string space_id = 1 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).string.uuid = true
+  ];
+  string user_id = 2 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).string.uuid = true
+  ];
+}
+
+// TransferOwnershipResponse is empty.
+message TransferOwnershipResponse {}
+
+// SpaceServiceDeleteRequest names the Space to delete.
+message SpaceServiceDeleteRequest {
+  string space_id = 1 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).string.uuid = true
+  ];
+}
+
+// SpaceServiceDeleteResponse is empty.
+message SpaceServiceDeleteResponse {}
+
+// UsageRequest names the Space whose usage to see.
+message UsageRequest {
+  string space_id = 1 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).string.uuid = true
+  ];
+}
+
+// UsageResponse is a Space's plan and seats. The period's memorised messages join it with the usage they count.
+message UsageResponse {
+  Plan plan = 1;
+  // How many members the plan allows, the owner among them (BI-3); 0 for a plan an operator provisions.
+  uint32 seats = 2;
+  // How many members it has, which may be more than its seats after a downgrade: then no one may join (BI-3).
+  uint32 members = 3;
+}
+
+// PauseHistoryRequest names the Space whose memory import to pause.
+message PauseHistoryRequest {
+  string space_id = 1 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).string.uuid = true
+  ];
+}
+
+// PauseHistoryResponse is empty.
+message PauseHistoryResponse {}
+
+// ResumeHistoryRequest names the Space whose memory import to resume.
+message ResumeHistoryRequest {
+  string space_id = 1 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).string.uuid = true
+  ];
+}
+
+// ResumeHistoryResponse is empty.
+message ResumeHistoryResponse {}
+
+// ContinueHistoryRequest names the Space whose memory import to let go past the history share.
+message ContinueHistoryRequest {
+  string space_id = 1 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).string.uuid = true
+  ];
+}
+
+// ContinueHistoryResponse is empty.
+message ContinueHistoryResponse {}

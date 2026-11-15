@@ -121,6 +121,15 @@ func (c *Client) UploadWindow(ctx context.Context, req *apiv1.UploadWindowReques
 	return c.chat.UploadWindow(ctx, req)
 }
 
+// RegisterChats tells the server chats one of the user's linked accounts holds (RFC §7.6), within callOverhead.
+func (c *Client) RegisterChats(ctx context.Context, req *apiv1.RegisterChatsRequest) (*apiv1.RegisterChatsResponse,
+	error,
+) {
+	ctx, cancel := context.WithTimeout(ctx, callOverhead)
+	defer cancel()
+	return c.chat.RegisterChats(ctx, req)
+}
+
 // session sets each call's Authorization to the session token, read from the host's keychain within the call's own
 // deadline. A keychain that holds none (Missing) fails the call with ErrSignedOut before it is sent; one that cannot be
 // read, such as before the device's first unlock, fails it with the host's error, and an answer with no outcome with

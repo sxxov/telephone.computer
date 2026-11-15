@@ -6,9 +6,17 @@ import "buf/validate/validate.proto";
 import "google/protobuf/timestamp.proto";
 import "privacy/v1/privacy.proto";
 
-// ChatService takes in the device's chats (RFC §7.3, §7.9): windows of their messages, from which the server makes
-// memories. The device is the durable queue: it keeps each window until the server's receipt.
+// ChatService takes in the device's chats (RFC §7.3, §7.9): their keys, and windows of their messages, from which the
+// server makes memories. The device is the durable queue: it keeps each window until the server's receipt.
 service ChatService {
+  // RegisterChats tells the server chats one of the caller's linked accounts holds, by key: Select All covers each
+  // from then on (C55), and server changes to a chat reach the caller's devices and those of others who share it.
+  // Registering a chat again changes nothing. A staging server with the payment bypass (BI-8) checks the account's own
+  // id against it, which then pays for the Spaces the caller creates; the server keeps none of it.
+  rpc RegisterChats(RegisterChatsRequest) returns (RegisterChatsResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+
   // UploadWindow hands the server one window of a chat's messages, which it turns into memories apart from the call
   // (RFC §7.3). The chat must be assigned to an active Space of the caller's; otherwise PermissionDenied. Uploading a
   // window again is always safe: it joins the server's run of it, or is answered from its receipt. The server does not
@@ -206,3 +214,43 @@ message WindowSummary {
   // The incoming messages that need a reply (SU-1), by message id, in window order.
   repeated string replyable = 2 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
 }
+
+// RegisterChatsRequest is chats of one of the caller's linked accounts.
+message RegisterChatsRequest {
+  // The chats, each once; an account with more registers them over several calls.
+  repeated RegisteredChat chats = 1 [(buf.validate.field).repeated = {
+    min_items: 1
+    max_items: 1000
+  }];
+  // The account's own id at its network, as bridgev2 names the login: a WhatsApp account's is its phone number in
+  // international form, digits alone. Only a build for a staging server, which the core's build configuration knows,
+  // sends it, for the payment bypass (BI-8); every other build sends it empty, so it never reaches production. A server
+  // reads it only with the bypass on.
+  string account_id = 2 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).string.max_len = 128
+  ];
+}
+
+// RegisteredChat is one chat of an account, as shared/chatkey names it.
+message RegisteredChat {
+  // chatkey.Of: the chat as this account sees it.
+  string chat_key = 1 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).string = {
+      len: 64
+      pattern: "^[0-9a-f]*$"
+    }
+  ];
+  // chatkey.CanonicalID: the conversation every participant shares.
+  string canonical_id = 2 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).string = {
+      len: 64
+      pattern: "^[0-9a-f]*$"
+    }
+  ];
+}
+
+// RegisterChatsResponse is empty.
+message RegisterChatsResponse {}

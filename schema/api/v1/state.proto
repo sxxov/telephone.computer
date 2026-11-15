@@ -33,6 +33,8 @@ message GetStateResponse {
   repeated Space spaces = 3;
   // The caller's chats the server processes at now (C153), as it decides each upload: a device uploads these alone.
   FundedChats funded = 4;
+  // The live invites to the email the caller last signed in with, to Spaces they are not a member of, oldest first.
+  repeated Invitation invitations = 5;
 }
 
 // FundedChats is the chats of the caller's that a Space of theirs paid for now has assigned.

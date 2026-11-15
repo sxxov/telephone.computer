@@ -25,3 +25,6 @@ CHECK (<column> IN ('personal', 'team', 'company', 'enterprise') /* enum api.v1.
 
 -- api.v1.Role
 CHECK (<column> IN ('owner', 'admin', 'member') /* enum api.v1.Role */)
+
+-- api.v1.SpaceColor
+CHECK (<column> IN ('blue', 'orange', 'green', 'purple', 'pink', 'teal') /* enum api.v1.SpaceColor */)
