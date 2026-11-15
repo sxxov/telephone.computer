@@ -56,6 +56,16 @@ silently.
 4. **Doubts and criticism:** what worries you, and what you would change.
 5. **Next:** what you would do next, and what you need from whom.
 
+**Hand off.** If you stop with the ticket unfinished, or with a review still to come, also write a hand-off file,
+`<ticket>.handoff.md` in the drive's folder your brief names, at most 40 lines. A fresh agent of your role starts from
+it in place of your session, so write what it could not learn from the diff:
+1. **State:** the branch, the worktree, the tip, what is committed and what is not, which checks passed and which
+   never ran.
+2. **Decisions:** what you chose and why, and what a reviewer or the lead ruled.
+3. **Dead ends:** what you tried that did not work, and why, so nobody tries it again.
+4. **Next step:** the first thing to do, with the exact command or file.
+An agent that starts from a hand-off file reads it before the code, and replaces it when it stops.
+
 **Continuity.** Sessions do not persist, so a role's memory is its artefacts: code, recipes, reference modules, replay
 cases, checklists, baselines. Keep them true. A private diary does not count, and neither does a ledger.
 
@@ -103,7 +113,8 @@ tool's ticket lands, use the nearest current equivalent and say which one you us
   - A builder hands in at the first slice that stands on its own. Near 150 tool calls it commits, reports what is
     left, and stops.
   - The delivery lead continues an author for one round of review fixes. A second round, a host hold or a usage
-    stop starts a fresh agent of the same role with the ticket, the branch, the worktree and the verdict's path.
+    stop starts a fresh agent of the same role with the ticket, the branch, the worktree, the verdict's path and
+    the last agent's hand-off file ("Hand off", above).
 - **Reviewers** (conformance reviewer, security engineer, art director, a consulted domain owner) get the diff, the
   images and the recipe, never the author's summary. They write their verdict to a file, and the author gets its path.
   Each branch gets its own fresh reviewer, continued only for that branch's re-checks. Never queue a second branch

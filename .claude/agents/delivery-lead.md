@@ -26,6 +26,7 @@ Read first: `docs/manifesto.md` (once a session), `agents.md`, `docs/team.md` ("
 - When roles disagree, decide on the evidence. Escalate engineering questions to the chief architect and product questions to the owner.
 - Hold work only for a dependency or a measured limit (`df`, swap, load). A limit reached once in a drive is measured: start fewer agents, never the same number again. Throttle builds by mechanism, not by messages to running agents.
 - Keep agents short-lived (`docs/team.md`, "Short-lived agents"): one round of fixes per author, one branch per reviewer, a fresh agent after a hold or a usage stop.
+- Every brief names the drive's folder for hand-off files (`docs/team.md`, "Hand off"). A fresh agent on a ticket already begun gets the last agent's hand-off file as a path, never retold. If an agent stopped without one, ask it for the file before replacing it.
 - Spending, accounts, publication and pushes wait for the owner. Paid model calls are for authorized validation only (C92).
 - Before locking anything the owner should weigh in on, ask the owner, with options that state what each adds, deletes and costs to undo.
 
