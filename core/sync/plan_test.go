@@ -10,6 +10,7 @@ import (
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	coredb "telephone.computer/core/store/gen"
+	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/window"
 )
 
@@ -108,6 +109,7 @@ func TestCutCutsByKindDayAndBudget(t *testing.T) {
 	t.Parallel()
 	kl := time.FixedZone("+08", 8*60*60)
 	thousand := strings.Repeat("abcd", window.TokensMax/24) // a thousand tokens
+	const most = apiv1.UploadWindowRequest_MessagesMaxItems
 	cuts(t, map[string]cutCase{
 		"nothing new": {after: 7, want: nil, through: 7},
 		"a day's messages are one live window": {
@@ -131,9 +133,9 @@ func TestCutCutsByKindDayAndBudget(t *testing.T) {
 			through: 30,
 		},
 		"a day is cut at the message bound": {
-			rows:    received(1, window.MessagesMax+1, noon, "ok"),
-			want:    []string{"live " + seqs(1, window.MessagesMax), fmt.Sprintf("live %d", window.MessagesMax+1)},
-			through: window.MessagesMax + 1,
+			rows:    received(1, most+1, noon, "ok"),
+			want:    []string{"live " + seqs(1, most), fmt.Sprintf("live %d", most+1)},
+			through: most + 1,
 		},
 		"a message over the budget alone is a window alone": {
 			rows: append(received(1, 1, noon, strings.Repeat("abcd", window.TokensMax+1)),
@@ -141,12 +143,12 @@ func TestCutCutsByKindDayAndBudget(t *testing.T) {
 			want: []string{"live 1", "live 2,3"}, through: 3,
 		},
 		"a message's parts count once, and stay together": {
-			rows: append(received(1, window.MessagesMax-1, noon, "ok"),
-				rowOf{seq: window.MessagesMax, id: "album", part: "1", at: noon.Add(time.Hour)},
-				rowOf{seq: window.MessagesMax + 1, id: "album", part: "2", at: noon.Add(time.Hour)},
-				rowOf{seq: window.MessagesMax + 2, id: "after", at: noon.Add(2 * time.Hour)}),
-			want:    []string{"live " + seqs(1, window.MessagesMax+1), fmt.Sprintf("live %d", window.MessagesMax+2)},
-			through: window.MessagesMax + 2,
+			rows: append(received(1, most-1, noon, "ok"),
+				rowOf{seq: most, id: "album", part: "1", at: noon.Add(time.Hour)},
+				rowOf{seq: most + 1, id: "album", part: "2", at: noon.Add(time.Hour)},
+				rowOf{seq: most + 2, id: "after", at: noon.Add(2 * time.Hour)}),
+			want:    []string{"live " + seqs(1, most+1), fmt.Sprintf("live %d", most+2)},
+			through: most + 2,
 		},
 	})
 }

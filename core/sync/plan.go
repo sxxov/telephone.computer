@@ -143,8 +143,9 @@ type cutWindow struct {
 //
 // The rest are cut in timeline order. A message sent at or after liveFrom, when the chat's planning began, is live, and
 // one sent before it is history; a window holds one kind, and messages of one day in zone. Within those, a window takes
-// messages until the next would pass window.MessagesMax or window.TokensMax, so a busy day is cut into several; a
-// message over the budget alone is a window alone, whose text the server truncates.
+// messages until the next would pass the request's count (apiv1.UploadWindowRequest_MessagesMaxItems) or
+// window.TokensMax, so a busy day is cut into several; a message over the budget alone is a window alone, whose text
+// the server truncates.
 func cut(rows []coredb.Message, after int64, liveFrom time.Time, zone *time.Location) ([]cutWindow, int64) {
 	through, read := after, 0
 	for _, row := range rows {
@@ -179,7 +180,7 @@ func cut(rows []coredb.Message, after int64, liveFrom time.Time, zone *time.Loca
 		y, m, d := sent.In(zone).Date()
 		on := time.Date(y, m, d, 0, 0, 0, 0, zone)
 		last := len(windows) - 1
-		if last < 0 || windows[last].kind != kind || !on.Equal(day) || count == window.MessagesMax ||
+		if last < 0 || windows[last].kind != kind || !on.Equal(day) || count == apiv1.UploadWindowRequest_MessagesMaxItems ||
 			count > 0 && tokens+cost > window.TokensMax {
 			windows = append(windows, cutWindow{kind: kind})
 			last, day, count, tokens = last+1, on, 0, 0

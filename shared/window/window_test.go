@@ -3,11 +3,6 @@ package window
 import (
 	"slices"
 	"testing"
-	"time"
-
-	"buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
-	"google.golang.org/protobuf/proto"
-	"google.golang.org/protobuf/reflect/protoreflect"
 
 	apiv1 "telephone.computer/shared/gen/api/v1"
 )
@@ -104,39 +99,12 @@ func TestTokensCountsEachScriptFromAbove(t *testing.T) {
 	}
 }
 
-// The server API states the window's bounds in its protovalidate rules, which only literals can spell; each is the
-// constant here, so the planner and the server's admission bound the same window.
-func TestTheAPIsBoundsAreTheWindowsOwn(t *testing.T) {
+// The context bundle holds up to ContextMessages messages before the window's first, then each message the window
+// quotes that it does not hold, at most one a message: the schema's count for it is the two together.
+func TestTheContextHoldsTheMessagesBeforeAndEachQuote(t *testing.T) {
 	t.Parallel()
-	request := (&apiv1.UploadWindowRequest{}).ProtoReflect().Descriptor()
-	media := (&apiv1.WindowMedia{}).ProtoReflect().Descriptor()
-	part := (&apiv1.WindowPart{}).ProtoReflect().Descriptor()
-	participant := (&apiv1.Participant{}).ProtoReflect().Descriptor()
-	rules := func(md protoreflect.MessageDescriptor, field protoreflect.Name) *validate.FieldRules {
-		fd := md.Fields().ByName(field)
-		if fd == nil {
-			t.Fatalf("%s has no field %s", md.FullName(), field)
-		}
-		return proto.GetExtension(fd.Options(), validate.E_Field).(*validate.FieldRules)
-	}
-	for name, tc := range map[string]struct {
-		got  uint64
-		want int
-	}{
-		"messages":     {rules(request, "messages").GetRepeated().GetMaxItems(), MessagesMax},
-		"context":      {rules(request, "context").GetRepeated().GetMaxItems(), ContextMessages + MessagesMax},
-		"participants": {rules(request, "participants").GetRepeated().GetMaxItems(), ParticipantsMax},
-		"self":         {rules(request, "self").GetRepeated().GetMaxItems(), ParticipantsMax},
-		"media":        {rules(media, "data").GetBytes().GetMaxLen(), MediaBytesMax},
-		"text":         {rules(part, "text").GetString().GetMaxLen(), TextMax},
-		"name":         {rules(participant, "name").GetString().GetMaxLen(), NameMax},
-		"wait":         {uint64(rules(request, "wait_ms").GetUint32().GetLte()), int(WaitMax / time.Millisecond)},
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			if tc.got != uint64(tc.want) {
-				t.Errorf("the schema bounds %s at %d, want %d", name, tc.got, tc.want)
-			}
-		})
+	if got, want := apiv1.UploadWindowRequest_ContextMaxItems,
+		ContextMessages+apiv1.UploadWindowRequest_MessagesMaxItems; got != want {
+		t.Errorf("the schema bounds the context at %d, want %d", got, want)
 	}
 }

@@ -2,6 +2,6 @@
 package window
 
 const (
-	MessagesMax     = 500
+	TokensMax       = 24_000
 	ContextMessages = 8
 )

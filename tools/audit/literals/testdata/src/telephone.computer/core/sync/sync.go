@@ -14,7 +14,7 @@ func Bad(status api.Status, n int) (string, bool) {
 		return "/api.v1.StateService/GetState", true // want `spells out api.StateServiceGetStateProcedure`
 	}
 	_ = api.Status(3)             // want `converts a literal to a generated enum`
-	_ = n > 500                   // want `spells out window.MessagesMax`
+	_ = n > 24_000                // want `spells out window.TokensMax`
 	return "STATUS_SENT", n == 2 // want `spells out api.Status_STATUS_SENT`
 }
 
@@ -22,7 +22,7 @@ func Good(status api.Status, n int) (string, bool) {
 	if status == api.Status_STATUS_SENT {
 		return api.StateServiceGetStateProcedure, true
 	}
-	_ = n > window.MessagesMax
+	_ = n > window.TokensMax
 	_ = n > 8 // below the floor: an everyday number, though ContextMessages is 8
 	return "sent", status != api.Status_STATUS_UNSPECIFIED
 }

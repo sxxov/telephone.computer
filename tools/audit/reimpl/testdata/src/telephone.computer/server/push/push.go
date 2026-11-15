@@ -5,7 +5,7 @@ import (
 	"unicode"
 )
 
-const MessagesMax = 400 // want `declares MessagesMax again: use shared/window's`
+const TokensMax = 400 // want `declares TokensMax again: use shared/window's`
 
 const mediaCap = 16 * 1024 * 1024 // want `spells out the 16 MiB media bound`
 

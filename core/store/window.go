@@ -35,7 +35,7 @@ func Messages(rows []coredb.Message) [][]coredb.Message {
 
 // WindowMessages composes rows, in timeline order, as a memory window carries them: each message's parts together, at
 // the revision of its last edit, its time in milliseconds, or "" as first sent, each part's text shortened to
-// window.TextMax. window.Sources of them keys the window.
+// apiv1.WindowPart_TextMaxLen. window.Sources of them keys the window.
 func WindowMessages(rows []coredb.Message) []*apiv1.WindowMessage {
 	var out []*apiv1.WindowMessage
 	for _, message := range Messages(rows) {
@@ -44,7 +44,7 @@ func WindowMessages(rows []coredb.Message) []*apiv1.WindowMessage {
 		parts := make([]*apiv1.WindowPart, len(message))
 		for i, part := range message {
 			edited = max(edited, part.EditedTs)
-			parts[i] = &apiv1.WindowPart{Id: part.Part, Text: shortened(part.Text, window.TextMax)}
+			parts[i] = &apiv1.WindowPart{Id: part.Part, Text: shortened(part.Text, apiv1.WindowPart_TextMaxLen)}
 		}
 		m := &apiv1.WindowMessage{Id: head.SourceID.String, SentAt: timestamppb.New(time.UnixMilli(head.SortTs)),
 			Sender: head.Sender, ReplyTo: head.ReplyTo, Parts: parts}
@@ -160,7 +160,7 @@ func shortened(text string, n int) string {
 }
 
 // participantsOf names each sender of rows that the device has a name for, by id, the name shortened to
-// window.NameMax.
+// apiv1.Participant_NameMaxLen.
 func participantsOf(ctx context.Context, q *coredb.Queries, chatID int64, rows []coredb.Message,
 ) ([]*apiv1.Participant, error) {
 	var senders []string
@@ -180,7 +180,7 @@ func participantsOf(ctx context.Context, q *coredb.Queries, chatID int64, rows [
 	var out []*apiv1.Participant
 	for _, name := range names {
 		if name.DisplayName != "" {
-			out = append(out, &apiv1.Participant{Id: name.ID, Name: shortened(name.DisplayName, window.NameMax)})
+			out = append(out, &apiv1.Participant{Id: name.ID, Name: shortened(name.DisplayName, apiv1.Participant_NameMaxLen)})
 		}
 	}
 	return out, nil

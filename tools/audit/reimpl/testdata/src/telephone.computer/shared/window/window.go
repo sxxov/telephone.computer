@@ -5,7 +5,7 @@ import "unicode"
 
 // Its own bounds, the media bound spelled out where it is declared, and its own key are not counted.
 const (
-	MessagesMax   = 500
+	TokensMax     = 24_000
 	MediaBytesMax = 16 << 20
 )
 

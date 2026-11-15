@@ -40,11 +40,7 @@ const (
 var Bounds = map[string]string{
 	"ContextMessages": windowPkg,
 	"MediaBytesMax":   windowPkg,
-	"MessagesMax":     windowPkg,
-	"NameMax":         windowPkg,
-	"ParticipantsMax": windowPkg,
 	"QueryMaxLength":  searchtextPkg,
-	"TextMax":         windowPkg,
 	"TokensMax":       windowPkg,
 	"WaitMax":         windowPkg,
 }

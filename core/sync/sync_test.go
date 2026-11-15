@@ -27,7 +27,6 @@ import (
 	"telephone.computer/shared/httpstub"
 	"telephone.computer/shared/logtest"
 	"telephone.computer/shared/sqlitetest"
-	"telephone.computer/shared/window"
 )
 
 // The device is the durable queue: a window the server accepted outlives the server's restart, which loses its run,
@@ -431,15 +430,16 @@ func TestSignOutForgetsEveryWindowAndPlan(t *testing.T) {
 // A window carries text and names within the API's bounds: the core shortens a longer one to its first characters.
 func TestAWindowShortensTextAndNamesToTheAPIsBounds(t *testing.T) {
 	t.Parallel()
+	const textMax, nameMax = apiv1.WindowPart_TextMaxLen, apiv1.Participant_NameMaxLen
 	synctest.Test(t, func(t *testing.T) {
 		s := coreSQLite.Open(t)
-		long := line{id: "M1", at: time.Now(), sender: alice, text: strings.Repeat("é", window.TextMax+1)}
+		long := line{id: "M1", at: time.Now(), sender: alice, text: strings.Repeat("é", textMax+1)}
 		if err := s.Write(t.Context(), seeded([]string{windowtest.ChatKey}, long)); err != nil {
 			t.Fatal(err)
 		}
 		if err := s.Write(t.Context(), func(q *coredb.Queries) error {
 			return q.SetPerson(t.Context(), coredb.SetPersonParams{Network: testNetwork, ID: alice,
-				Name: strings.Repeat("名", window.NameMax+1)})
+				Name: strings.Repeat("名", nameMax+1)})
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -449,9 +449,9 @@ func TestAWindowShortensTextAndNamesToTheAPIsBounds(t *testing.T) {
 				return err
 			}
 			text, name := req.GetMessages()[0].GetParts()[0].GetText(), req.GetParticipants()[0].GetName()
-			if text != strings.Repeat("é", window.TextMax) || name != strings.Repeat("名", window.NameMax) {
+			if text != strings.Repeat("é", textMax) || name != strings.Repeat("名", nameMax) {
 				return fmt.Errorf("the window carries %d characters of text and %d of name, want %d and %d",
-					utf8.RuneCountInString(text), utf8.RuneCountInString(name), window.TextMax, window.NameMax)
+					utf8.RuneCountInString(text), utf8.RuneCountInString(name), textMax, nameMax)
 			}
 			return nil
 		}

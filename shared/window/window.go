@@ -78,33 +78,17 @@ func Tokens(text string) int {
 	return (ascii+3)/4 + other
 }
 
-// MessagesMax bounds one window's messages. The token budget alone would admit thousands of short messages ("ok", a
-// sticker), and Chinese text runs near one token a character, so the count also bounds one upload, the processed rows
-// one tenant transaction writes and the quota one window reserves.
-const MessagesMax = 500
-
 // TokensMax is one window's budget of message tokens: about 24,000 tokens of messages is one extraction call with
 // room for the prompt, the context bundle and prior memories, so the server never splits a window and a busier day
 // is cut into more windows.
 const TokensMax = 24_000
 
-// MediaBytesMax bounds the media one window carries. The server holds a window's media only in memory, never on disk,
-// and admits windows against a RAM budget of this much per window in flight. 16 MiB is WhatsApp's own cap for a
-// photo, so every photo fits; a larger attachment, a video or a document, is never uploaded, and media past the bound
-// is cut into the next window.
-const MediaBytesMax = 16 << 20
-
-// ParticipantsMax bounds the participants and self ids one window names: WhatsApp's group member cap.
-const ParticipantsMax = 1024
-
-// TextMax bounds one part's text, in characters (code points): WhatsApp's own longest message. The core shortens a
-// longer text, which another network may send, to it.
-const TextMax = 65_536
-
-// NameMax bounds the name a window gives a participant, in characters (code points). WhatsApp's own profile names hold
-// 25, and the names it shows for contacts come from the phone's address book, which sets no limit; this holds any real
-// name, and the core shortens a longer one to it.
-const NameMax = 256
+// MediaBytesMax bounds the media one window carries: the most one file may hold (WindowMedia's data), so the largest
+// file fills a window alone. The server holds a window's media only in memory, never on disk, and admits windows
+// against a RAM budget of this much per window in flight. 16 MiB is WhatsApp's own cap for a photo, so every photo
+// fits; a larger attachment, a video or a document, is never uploaded, and media past the bound is cut into the next
+// window. The schema's protovalidate rules state the window's other bounds, which code reads from apiv1's constants.
+const MediaBytesMax = apiv1.WindowMedia_DataMaxLen
 
 // WaitMax bounds how long an upload may wait for its window's processing (wait_ms): the longest the server holds the
 // call open before it answers.
