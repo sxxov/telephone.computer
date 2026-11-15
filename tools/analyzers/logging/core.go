@@ -15,10 +15,9 @@ import (
 // assertion could give Err back from; and a type argument whose methods include it, which a generic body could reach
 // Err through as well.
 
-// coreRuns reports whether a package at path runs in the core: core/, and shared/, whose code cannot know whether the
-// core or the server called it.
+// coreRuns reports whether a package at path runs in the core (scope.CoreRuns), but shared/logging, which defines Err.
 func coreRuns(path string) bool {
-	return scope.Under(path, scope.Root+"/core", scope.Root+"/shared") && !scope.Under(path, loggingPath)
+	return scope.Under(path, scope.CoreRuns...) && !scope.Under(path, loggingPath)
 }
 
 // checkErrText reports, in pass's files but generated ones, each place code can call logging.Attrs.Err (reach.Uses).
