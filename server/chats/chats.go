@@ -31,13 +31,14 @@
 // writes is stamped from the Grant's At, the instant the call was admitted, never a device's time.
 //
 // A message at a later revision than one processed (an edit, ME-3) is fresh, and its run first invalidates the
-// memories citing an earlier revision, which stay as history, so extraction makes them again from the new text; one at
-// an earlier revision is left out.
-// Remember is a window of one message, keyed apart (RememberKey), that keeps its message however it was processed and
-// answers the memories it made. DeleteSource, ClearMemories and MemoryService's Delete delete memories whole, in one
-// tenant transaction each, and answer once the file's WAL is truncated into it and the bucket holds the file
-// (replica.Hold); they take no lane, since the file's one writer orders each against a window's commit, which leaves
-// out a memory citing a deleted message.
+// memories citing an earlier revision, which stay as history, making current again what they alone superseded
+// (invalidate), so extraction makes them again from the new text; one at an earlier revision is left out.
+// Remember is a window of one message, keyed apart (RememberKey), that keeps its message however it was processed at
+// its own revision and answers the memories it made, from its receipt once it ran. DeleteSource, ClearMemories and
+// MemoryService's Delete delete memories whole, in one tenant transaction each, making current again what those
+// memories alone superseded (forget), and answer once the file's WAL is truncated into it and the bucket holds the
+// file (replica.Hold); they take no lane, since the file's one writer orders each against a window's commit, which
+// leaves out a memory citing a deleted message.
 // MemoryService (Memories) reads the caller's own memories, which no Space decides.
 package chats
 

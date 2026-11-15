@@ -645,6 +645,28 @@ func (q *Queries) ReceiptReplyable(ctx context.Context, windowKey string) ([]str
 	return items, nil
 }
 
+const reinstate = `-- name: Reinstate :exec
+UPDATE memories SET active = 1
+WHERE id IN (/*SLICE:ids*/?) AND NOT EXISTS (SELECT 1 FROM supersessions s WHERE s.superseded_id = memories.id)
+`
+
+// Turns memories, by id, active again, each that no memory supersedes: once those that superseded it are deleted, or
+// invalidated (Unsupersede).
+func (q *Queries) Reinstate(ctx context.Context, ids []string) error {
+	query := reinstate
+	var queryParams []interface{}
+	if len(ids) > 0 {
+		for _, v := range ids {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:ids*/?", strings.Repeat(",?", len(ids))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:ids*/?", "NULL", 1)
+	}
+	_, err := q.db.ExecContext(ctx, query, queryParams...)
+	return err
+}
+
 const replacedBy = `-- name: ReplacedBy :many
 SELECT superseded_id, memory_id FROM supersessions WHERE superseded_id IN (/*SLICE:ids*/?)
 ORDER BY superseded_id, memory_id
@@ -706,6 +728,68 @@ func (q *Queries) Supersede(ctx context.Context, arg SupersedeParams) (int64, er
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const supersededBy = `-- name: SupersededBy :many
+SELECT DISTINCT superseded_id FROM supersessions WHERE memory_id IN (/*SLICE:ids*/?) ORDER BY superseded_id
+`
+
+// The prior memories that memories superseded, by the superseding ones' ids, each once.
+func (q *Queries) SupersededBy(ctx context.Context, ids []string) ([]string, error) {
+	query := supersededBy
+	var queryParams []interface{}
+	if len(ids) > 0 {
+		for _, v := range ids {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:ids*/?", strings.Repeat(",?", len(ids))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var superseded_id string
+		if err := rows.Scan(&superseded_id); err != nil {
+			return nil, err
+		}
+		items = append(items, superseded_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const unsupersede = `-- name: Unsupersede :exec
+DELETE FROM supersessions WHERE EXISTS (
+  SELECT 1 FROM memories m
+  WHERE m.id IN (/*SLICE:ids*/?) AND m.id IN (supersessions.memory_id, supersessions.superseded_id)
+)
+`
+
+// Drops every supersession memories, by id, take part in, either way, as an edit invalidates them: such a memory
+// replaces nothing, and Reinstate, which reaches only what a supersession names, never makes it current again.
+func (q *Queries) Unsupersede(ctx context.Context, ids []string) error {
+	query := unsupersede
+	var queryParams []interface{}
+	if len(ids) > 0 {
+		for _, v := range ids {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:ids*/?", strings.Repeat(",?", len(ids))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:ids*/?", "NULL", 1)
+	}
+	_, err := q.db.ExecContext(ctx, query, queryParams...)
+	return err
 }
 
 const windowMemories = `-- name: WindowMemories :many

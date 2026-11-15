@@ -35,7 +35,7 @@ func (s *Service) DeleteSource(ctx context.Context, req apiv1server.DeleteSource
 		if err != nil {
 			return err
 		}
-		return q.DeleteMemories(ctx, ids)
+		return forget(ctx, q, ids)
 	})
 	if err != nil {
 		return nil, err
@@ -56,11 +56,42 @@ func (s *Service) ClearMemories(ctx context.Context, req apiv1server.ClearMemori
 	return &apiv1.ClearMemoriesResponse{}, nil
 }
 
+// forget deletes the memories ids names, through q, and makes current again each memory one of them superseded that no
+// memory left supersedes: a delete invalidates only the memories citing what it deletes (ME-3), so what one of them
+// replaced, citing none of it, is replaced no more. A memory goes whole: its row, its citations and its
+// supersessions, and secure_delete zeroes its bytes.
+func forget(ctx context.Context, q *tenantdb.Queries, ids []string) error {
+	replaced, err := q.SupersededBy(ctx, ids)
+	if err != nil {
+		return err
+	}
+	if err := q.DeleteMemories(ctx, ids); err != nil {
+		return err
+	}
+	return q.Reinstate(ctx, replaced)
+}
+
+// invalidate turns the memories ids names inactive, through q, as an edit of a message they cite does (ME-3): they
+// stay, as history, but take part in no supersession (Unsupersede), so each memory one of them superseded that no
+// memory left supersedes is current again, as forget makes it, and no later delete makes one of them current. They
+// turn inactive last, as one of them may have superseded another.
+func invalidate(ctx context.Context, q *tenantdb.Queries, ids []string) error {
+	replaced, err := q.SupersededBy(ctx, ids)
+	if err != nil {
+		return err
+	}
+	if err := q.Unsupersede(ctx, ids); err != nil {
+		return err
+	}
+	if err := q.Reinstate(ctx, replaced); err != nil {
+		return err
+	}
+	return q.Invalidate(ctx, ids)
+}
+
 // erase deletes from user's tenant file in one transaction, change's, truncates the WAL into the file (scrub), then
 // returns once the bucket holds the file (replica.Hold), so that neither the disk nor a restore keeps what it deleted.
-// A memory goes whole: its row, its citations and its supersessions, and secure_delete zeroes its bytes. A memory it
-// superseded stays superseded, with no replacement to name. It takes no lane: the file's one writer orders it against
-// a window's commit, which leaves out what it deleted.
+// It takes no lane: the file's one writer orders it against a window's commit, which leaves out what it deleted.
 func (s *Service) erase(ctx context.Context, user string, change func(*tenantdb.Queries) error) error {
 	f, release, err := s.tenants.Open(ctx, user)
 	if err != nil {

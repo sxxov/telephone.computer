@@ -77,6 +77,24 @@ DELETE FROM memories WHERE id IN (sqlc.slice(ids));
 -- retrieval leaves them out.
 UPDATE memories SET active = 0 WHERE id IN (sqlc.slice(ids));
 
+-- name: Unsupersede :exec
+-- Drops every supersession memories, by id, take part in, either way, as an edit invalidates them: such a memory
+-- replaces nothing, and Reinstate, which reaches only what a supersession names, never makes it current again.
+DELETE FROM supersessions WHERE EXISTS (
+  SELECT 1 FROM memories m
+  WHERE m.id IN (sqlc.slice(ids)) AND m.id IN (supersessions.memory_id, supersessions.superseded_id)
+);
+
+-- name: SupersededBy :many
+-- The prior memories that memories superseded, by the superseding ones' ids, each once.
+SELECT DISTINCT superseded_id FROM supersessions WHERE memory_id IN (sqlc.slice(ids)) ORDER BY superseded_id;
+
+-- name: Reinstate :exec
+-- Turns memories, by id, active again, each that no memory supersedes: once those that superseded it are deleted, or
+-- invalidated (Unsupersede).
+UPDATE memories SET active = 1
+WHERE id IN (sqlc.slice(ids)) AND NOT EXISTS (SELECT 1 FROM supersessions s WHERE s.superseded_id = memories.id);
+
 -- name: ClearChat :exec
 -- Deletes every memory of a chat.
 DELETE FROM memories WHERE chat_key = @chat_key;

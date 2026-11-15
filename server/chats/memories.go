@@ -70,7 +70,7 @@ func (m Memories) Delete(ctx context.Context, req apiv1server.MemoryServiceDelet
 	*apiv1.MemoryServiceDeleteResponse, error,
 ) {
 	if err := m.s.erase(ctx, session.CallerOf(ctx).User, func(q *tenantdb.Queries) error {
-		return q.DeleteMemories(ctx, []string{req.Id})
+		return forget(ctx, q, []string{req.Id})
 	}); err != nil {
 		return nil, err
 	}

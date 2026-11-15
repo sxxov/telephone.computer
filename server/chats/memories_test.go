@@ -26,9 +26,9 @@ import (
 	"telephone.computer/shared/window"
 )
 
-// edit is the test window of text as an edit cuts it, its message at revision.
-func edit(text, revision string) apiv1server.UploadWindowRequest {
-	req := upload(text, window.WaitMax)
+// edit is the test window of text as an edit cuts it, its message (upload's ids) at revision.
+func edit(text, revision string, ids ...string) apiv1server.UploadWindowRequest {
+	req := upload(text, window.WaitMax, ids...)
 	req.Kind, req.Messages[0].Revision = apiv1.WindowKind_WINDOW_KIND_EDIT, revision
 	req.WindowKey = chats.Key(req)
 	return req
@@ -58,6 +58,22 @@ func citing(t testing.TB, s *chats.Service, ctx context.Context, id string) []*a
 		t.Fatal(err)
 	}
 	return res.GetMemories()
+}
+
+// currents says whether each of the test chat's memories citing message id is current, by what it cites (cited).
+func currents(t testing.TB, s *chats.Service, ctx context.Context, id string) map[string]bool {
+	out := map[string]bool{}
+	for _, m := range citing(t, s, ctx, id) {
+		out[strings.Join(cited([]*apiv1.Memory{m}), " ")] = m.GetCurrent()
+	}
+	return out
+}
+
+// deleteSource deletes the test chat's messages ids through DeleteSource, failing t should it fail.
+func deleteSource(t testing.TB, s *chats.Service, ctx context.Context, ids ...string) {
+	if _, err := s.DeleteSource(ctx, apiv1server.DeleteSourceRequest{ChatKey: chat, MessageIds: ids}); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // cited are the messages the memories cite, each as its id@revision, in order: what tells the tests' memories apart
@@ -99,9 +115,7 @@ func TestADeletedSourceTakesItsMemoriesFromTheFileAndTheBucket(t *testing.T) {
 				t.Fatalf("%s holds none of the memory to begin with (%v)", p, err)
 			}
 		}
-		if _, err := s.DeleteSource(ctx, apiv1server.DeleteSourceRequest{ChatKey: chat, MessageIds: []string{"m1"}}); err != nil {
-			t.Fatal(err)
-		}
+		deleteSource(t, s, ctx, "m1")
 		for _, p := range []string{path, wal, copied} {
 			if form, held, err := logtest.FileHolds(p); err != nil || held {
 				t.Errorf("once DeleteSource answers, %s holds the memory (%s), %v", p, form, err)
@@ -150,15 +164,103 @@ func TestADeletedMessageLeavesAWindowsContext(t *testing.T) {
 		h := boot(t, t.TempDir(), t.TempDir())
 		ctx := h.signedIn(t)
 		s := h.serve(&http.Client{Transport: unshown{t, httpstub.New(t, made(t)...).Transport}}, log)
-		if _, err := s.DeleteSource(ctx, apiv1server.DeleteSourceRequest{ChatKey: chat, MessageIds: []string{"m0"}}); err != nil {
-			t.Fatal(err)
-		}
+		deleteSource(t, s, ctx, "m0")
 		req := upload("Dinner at Rasa at 7?", window.WaitMax)
 		req.Context = []apiv1server.WindowMessage{{Id: "m0", Sender: aisha,
 			SentAt: time.Date(2026, 10, 3, 9, 29, 0, 0, time.UTC),
 			Parts:  []apiv1server.WindowPart{{Text: sensitive.NewText("My code is " + logtest.Sentinel)}}}}
 		req.WindowKey = chats.Key(req)
 		summarisedAs(t, s, ctx, req, 1)
+	})
+}
+
+// A delete takes only the memories citing what it deletes: a memory one of them superseded, citing none of it, is
+// current again, replaced by nothing, and a later window's extraction is shown it.
+func TestADeleteMakesWhatItsMemoriesSupersededCurrentAgain(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		log := logtest.New(t)
+		h := boot(t, t.TempDir(), t.TempDir())
+		ctx := h.signedIn(t)
+		const first = "Dinner at Rasa at 7."
+		shown := func(body []byte) error {
+			if !bytes.Contains(body, []byte(first)) {
+				return errors.New("the extraction is not shown the first memory")
+			}
+			return nil
+		}
+		s := h.serve(httpstub.New(t, slices.Concat(makes(t, "Dinner at Rasa at 7?", first, nil),
+			makes(t, "Moved to 8.", "Dinner at Rasa at 8.", nil, "m1"),
+			makes(t, "Lunch tomorrow?", "Lunch tomorrow.", shown))...), log)
+		summarisedAs(t, s, ctx, upload("Dinner at Rasa at 7?", window.WaitMax, "m1"), 1)
+		summarisedAs(t, s, ctx, upload("Moved to 8.", window.WaitMax, "m2"), 1)
+		if replaced := citing(t, s, ctx, "m1"); len(replaced) != 1 || len(replaced[0].GetReplacedBy()) != 1 {
+			t.Fatalf("m1 is cited by %v; want one memory, replaced by the second window's", replaced)
+		}
+		deleteSource(t, s, ctx, "m2")
+		if current := citing(t, s, ctx, "m1"); len(current) != 1 || len(current[0].GetReplacedBy()) != 0 {
+			t.Errorf("m1 is cited by %v; want one memory, replaced by nothing", current)
+		}
+		summarisedAs(t, s, ctx, upload("Lunch tomorrow?", window.WaitMax, "m3"), 1)
+	})
+}
+
+// An edit takes only the memories citing the old text out of what is current: a memory one of them superseded, citing
+// none of it, is current again, replaced by nothing, and the edit's extraction is shown it.
+func TestAnEditMakesWhatItsOldMemoriesSupersededCurrentAgain(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		log := logtest.New(t)
+		h := boot(t, t.TempDir(), t.TempDir())
+		ctx := h.signedIn(t)
+		const first, revision = "Dinner at Rasa at 7.", "1759483860000"
+		shown := func(body []byte) error {
+			if !bytes.Contains(body, []byte(first)) {
+				return errors.New("the extraction is not shown the first memory")
+			}
+			return nil
+		}
+		s := h.serve(httpstub.New(t, slices.Concat(makes(t, "Dinner at Rasa at 7?", first, nil),
+			makes(t, "Moved to 8.", "Dinner at Rasa at 8.", nil, "m1"),
+			makes(t, "Moved to 9.", "Dinner at Rasa at 9.", shown))...), log)
+		summarisedAs(t, s, ctx, upload("Dinner at Rasa at 7?", window.WaitMax, "m1"), 1)
+		summarisedAs(t, s, ctx, upload("Moved to 8.", window.WaitMax, "m2"), 1)
+		summarisedAs(t, s, ctx, edit("Moved to 9.", revision, "m2"), 1)
+		if current := citing(t, s, ctx, "m1"); len(current) != 1 || !current[0].GetCurrent() ||
+			len(current[0].GetReplacedBy()) != 0 {
+			t.Errorf("m1 is cited by %v; want one memory, current, replaced by nothing", current)
+		}
+		current, want := currents(t, s, ctx, "m2"), map[string]bool{"m2@": false, "m2@" + revision: true}
+		if !maps.Equal(current, want) {
+			t.Errorf("m2's memories, by what they cite, are current %v; want %v", current, want)
+		}
+	})
+}
+
+// A memory an edit invalidated stays so: once the memory that superseded it is deleted, it is not current again. A
+// delete of the edited message takes it with the edit's.
+func TestAMemoryAnEditInvalidatedStaysSoPastADelete(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		log := logtest.New(t)
+		h := boot(t, t.TempDir(), t.TempDir())
+		ctx := h.signedIn(t)
+		const revision = "1759483860000"
+		s := h.serve(httpstub.New(t, slices.Concat(makes(t, "Dinner at Rasa at 7?", "Dinner at Rasa at 7.", nil),
+			makes(t, "Moved to 8.", "Dinner at Rasa at 8.", nil, "m1"),
+			makes(t, "Dinner at Rasa at 7:30?", "Dinner at Rasa at 7:30.", nil))...), log)
+		summarisedAs(t, s, ctx, upload("Dinner at Rasa at 7?", window.WaitMax, "m1"), 1)
+		summarisedAs(t, s, ctx, upload("Moved to 8.", window.WaitMax, "m2"), 1)
+		summarisedAs(t, s, ctx, edit("Dinner at Rasa at 7:30?", revision, "m1"), 1)
+		deleteSource(t, s, ctx, "m2")
+		current, want := currents(t, s, ctx, "m1"), map[string]bool{"m1@": false, "m1@" + revision: true}
+		if !maps.Equal(current, want) {
+			t.Errorf("m1's memories, by what they cite, are current %v; want %v", current, want)
+		}
+		deleteSource(t, s, ctx, "m1")
+		if left := citing(t, s, ctx, "m1"); len(left) != 0 {
+			t.Errorf("the deleted message is cited by %v, want none: the old text's memory too", cited(left))
+		}
 	})
 }
 
@@ -175,9 +277,7 @@ func TestADeleteRacingAWindowLeavesNoMemoryOfIt(t *testing.T) {
 		var uploads sync.WaitGroup
 		uploads.Go(func() { summarisedAs(t, s, ctx, upload("Dinner at Rasa at 7?", window.WaitMax), 0) })
 		synctest.Wait() // the run has read the file, and waits for the model
-		if _, err := s.DeleteSource(ctx, apiv1server.DeleteSourceRequest{ChatKey: chat, MessageIds: []string{"m1"}}); err != nil {
-			t.Fatal(err)
-		}
+		deleteSource(t, s, ctx, "m1")
 		close(open)
 		uploads.Wait()
 		if left := citing(t, s, ctx, "m1"); len(left) != 0 {
@@ -208,10 +308,7 @@ func TestAnEditMakesItsMemoriesAgainFromTheNewText(t *testing.T) {
 		summarisedAs(t, s, ctx, upload("Dinner at Rasa at 7?", window.WaitMax), 1)
 		summarisedAs(t, s, ctx, edit("Dinner at Rasa at 8?", revision), 1)
 		summarisedAs(t, s, ctx, history("Dinner at Rasa at 7?"), 0)
-		current := map[string]bool{}
-		for _, m := range citing(t, s, ctx, "m1") {
-			current[strings.Join(cited([]*apiv1.Memory{m}), " ")] = m.GetCurrent()
-		}
+		current := currents(t, s, ctx, "m1")
 		if want := map[string]bool{"m1@": false, "m1@" + revision: true}; !maps.Equal(current, want) {
 			t.Errorf("m1's memories, by what they cite, are current %v; want %v: the old text's kept, the edit's current",
 				current, want)
@@ -290,10 +387,7 @@ func TestARememberOfAnEditedMessagesOldTextMakesNothing(t *testing.T) {
 		if err != nil || len(res.GetMemories()) != 0 {
 			t.Errorf("Remember of the old text = %v, %v; want no memory", res, err)
 		}
-		current := map[string]bool{}
-		for _, m := range citing(t, s, ctx, "m1") {
-			current[strings.Join(cited([]*apiv1.Memory{m}), " ")] = m.GetCurrent()
-		}
+		current := currents(t, s, ctx, "m1")
 		if want := map[string]bool{"m1@": false, "m1@" + revision: true}; !maps.Equal(current, want) {
 			t.Errorf("m1's memories, by what they cite, are current %v; want %v: the edit's alone current", current, want)
 		}

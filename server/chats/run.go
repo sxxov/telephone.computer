@@ -91,7 +91,7 @@ func (s *Service) enter(ctx context.Context, k laneKey) (func(), error) {
 // still answers it: remembered), or else by the pipeline and the tenant transaction; then the control transaction.
 // Before the pipeline, a write invalidates the memories citing an earlier revision of a message the window holds at a
 // later one (an edit, ME-3): they stay, as history, inactive, so extraction is not shown them as priors and makes them
-// again from the new text.
+// again from the new text, and what they alone superseded is current again (invalidate), which it is shown.
 func (s *Service) process(ctx context.Context, w work, g authz.Grant) (outcome, error) {
 	f, release, err := s.tenants.Open(ctx, w.Tenant)
 	if err != nil {
@@ -122,7 +122,7 @@ func (s *Service) process(ctx context.Context, w work, g authz.Grant) (outcome, 
 	}
 	if len(edited) > 0 {
 		if err := f.Write(ctx, func(tx *sql.Tx) error {
-			return tenantdb.New(tx).Invalidate(ctx, edited)
+			return invalidate(ctx, tenantdb.New(tx), edited)
 		}); err != nil {
 			return outcome{}, err
 		}
