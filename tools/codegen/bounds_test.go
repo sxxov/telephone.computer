@@ -1,0 +1,55 @@
+package main
+
+import (
+	"strings"
+	"testing"
+
+	"buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
+	"google.golang.org/protobuf/encoding/prototext"
+
+	"telephone.computer/shared/goldentest"
+)
+
+// boundsSchema states a bound of each kind: text by its length, a repeated message by its count, an unsigned and a
+// signed number by their ranges, and a nested message's text, with a rule that states no number (a pattern) beside
+// them. The fixture's BoundedRequest states the rest, which bounds.codegen.go beside it holds.
+const boundsSchema = `message_type { name: "Note" ` +
+	`field { name: "text" json_name: "text" number: 1 label: LABEL_OPTIONAL type: TYPE_STRING` +
+	` options { [buf.validate.field] { string { min_len: 1 max_len: 4096 pattern: "^.*$" } } } }` +
+	`field { name: "parts" json_name: "parts" number: 2 label: LABEL_REPEATED type: TYPE_MESSAGE` +
+	` type_name: ".t.v1.Note.Part" options { [buf.validate.field] { repeated { max_items: 8 } } } }` +
+	`field { name: "wait_ms" json_name: "waitMs" number: 3 label: LABEL_OPTIONAL type: TYPE_UINT32` +
+	` options { [buf.validate.field] { uint32 { lte: 30000 } } } }` +
+	`field { name: "offset" json_name: "offset" number: 4 label: LABEL_OPTIONAL type: TYPE_INT64` +
+	` options { [buf.validate.field] { int64 { gt: -5 lt: 5 } } } }` +
+	`nested_type { name: "Part" field { name: "id" json_name: "id" number: 1 label: LABEL_OPTIONAL type: TYPE_STRING` +
+	` options { [buf.validate.field] { string { len: 64 } } } } } }`
+
+// Each bound a message's rules state is a Go constant, named for its message, field and rule, so callers read the
+// schema's number and never copy it. testdata/bounds.txt holds what it writes.
+func TestEachBoundIsAConstant(t *testing.T) {
+	t.Parallel()
+	gen := plugin(t, boundsSchema)
+	goBounds(gen, generated(gen))
+	var golden strings.Builder
+	golden.WriteString("== Go\n")
+	for _, f := range gen.Response().File {
+		golden.WriteString(f.GetContent())
+	}
+	goldentest.Check(t, "testdata/bounds.txt", []byte(golden.String()))
+}
+
+// A timestamp's or a duration's range is a message, which no number literal spells, so it is no bound; the rules
+// beside it still are.
+func TestATimestampsRangeIsNoBound(t *testing.T) {
+	t.Parallel()
+	rules := &validate.FieldRules{}
+	if err := prototext.Unmarshal([]byte(`repeated { max_items: 2 items { timestamp { gt { seconds: 1 } } } }`),
+		rules); err != nil {
+		t.Fatal(err)
+	}
+	bounds := ruleBounds(nil, rules, "", "")
+	if len(bounds) != 1 || bounds[0].rule != "max_items" || bounds[0].literal() != "2" {
+		t.Errorf("bounds = %+v; want only repeated.max_items, 2", bounds)
+	}
+}

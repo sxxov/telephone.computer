@@ -50,6 +50,14 @@ plugins:
     strategy: all
     types: [api.v1]
     exclude_types: [privacy.v1]
+  # Each length, count and range the protovalidate rules state, as a constant beside its message's Go type, which
+  # callers read instead of a copy of the number.
+  - local: protoc-gen-telephone
+    out: shared/gen
+    opt: lang=go-bounds
+    strategy: all
+    types: [api.v1]
+    exclude_types: [privacy.v1]
   # One package, shared/gen/api/all, that imports every Go package of the server API, for the tools that read its
   # descriptors from the registry (the content analyzer). privacy.v1 is left out, as above: it is no API.
   - local: protoc-gen-telephone

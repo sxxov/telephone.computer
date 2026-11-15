@@ -36,3 +36,8 @@ plugins:
     out: tools/codegen/fixture/gen
     opt: lang=sql
     strategy: all
+  # Its bounds, as for api.v1, which the bounds test reads.
+  - local: protoc-gen-telephone
+    out: tools/codegen/fixture/gen
+    opt: lang=go-bounds
+    strategy: all
