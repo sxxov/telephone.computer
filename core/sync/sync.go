@@ -88,12 +88,13 @@ func (s *Sync) Pass(ctx context.Context, assigned Assigned, foreground bool) (ti
 	return due, nil
 }
 
-// zone is the device's time zone, which the host names within hostDeadline, outside any transaction. A zone the
-// core's database does not know cuts days in UTC: it moves where a day's windows end, and loses nothing.
-func (s *Sync) zone(ctx context.Context) (*time.Location, error) {
+// Zone is the device's time zone, where the core ends a day: a memory window's, and a timeline run's. host names it
+// within hostDeadline; call it outside any transaction. A zone the core's database does not know is UTC: it moves
+// where a day ends, and loses nothing.
+func Zone(ctx context.Context, host corev1.PlatformHostService) (*time.Location, error) {
 	ctx, cancel := context.WithTimeout(ctx, hostDeadline)
 	defer cancel()
-	res, err := s.host.TimeZone(ctx, &corev1.TimeZoneRequest{})
+	res, err := host.TimeZone(ctx, &corev1.TimeZoneRequest{})
 	if err != nil {
 		return nil, fmt.Errorf("read the time zone: %w", err)
 	}

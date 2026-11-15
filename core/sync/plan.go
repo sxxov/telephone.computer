@@ -19,7 +19,7 @@ const planBatch = 2000
 // plan cuts the new messages of the chats of keys, the most recently active first, into upload rows, each due at
 // once, as the state under etag assigns them. It reads the time zone first, since no host call waits inside a write.
 func (s *Sync) plan(ctx context.Context, keys, etag string) error {
-	zone, err := s.zone(ctx)
+	zone, err := Zone(ctx, s.host)
 	if err != nil {
 		return err
 	}
