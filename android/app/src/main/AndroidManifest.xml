@@ -6,6 +6,7 @@
          rules exclude everything for the Android versions that read them, and allowBackup covers the rest.
          tools:targetApi is the newest API level an attribute here needs: 33, for predictive back. -->
     <application
+        android:name=".TelephoneApplication"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:enableOnBackInvokedCallback="true"
