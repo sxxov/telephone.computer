@@ -19,14 +19,15 @@ import (
 // as file:line: Rule: message; this holds that list to the fixtures' marks.
 func TestKotlinRulesFindTheMarks(t *testing.T) {
 	t.Parallel()
-	sets, err := ruleSets(filepath.Join("..", "android", "lint"))
+	lint := filepath.Join(fixture.RepositoryRoot(t), "android", "lint")
+	sets, err := ruleSets(lint)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, set := range sets {
 		t.Run(set, func(t *testing.T) {
 			t.Parallel()
-			dir := filepath.Join("..", "android", "lint", set, "src", "test")
+			dir := filepath.Join(lint, set, "src", "test")
 			// The list is what the rules found over these fixtures, so it is read from the repository (fixture.Outside),
 			// not from the copy. The fixtures, a folder Lint walks, stay where they are.
 			list := fixture.Outside(t, "android/lint/"+set+"/src/test/findings.txt")

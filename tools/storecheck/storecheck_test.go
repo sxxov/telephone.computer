@@ -106,7 +106,8 @@ func read(t *testing.T, name string) []byte {
 // repository's root (fixture.Outside); the store directories it globs there are rechecked by the gate's uncached run.
 func TestEveryDatabaseMigratesFromEmptyWithEnumColumnsThatMatchTheirEnums(t *testing.T) {
 	t.Parallel()
-	if got, want := storeDirs(t, "../.."), slices.Sorted(maps.Keys(databases)); !slices.Equal(got, want) {
+	got, want := storeDirs(t, fixture.RepositoryRoot(t)), slices.Sorted(maps.Keys(databases))
+	if !slices.Equal(got, want) {
 		t.Errorf("the stores' SQL files are in %v, but the databases are %v: add the new one to databases", got, want)
 	}
 	config := read(t, fixture.Outside(t, "sqlc.yaml"))
