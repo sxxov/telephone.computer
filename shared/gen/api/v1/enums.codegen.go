@@ -105,48 +105,6 @@ func (x Provider) Value() (driver.Value, error) { return storedValue(x, provider
 // Scan sets x from its stored name.
 func (x *Provider) Scan(src any) error { return scanStored(x, src, providerStored) }
 
-// storeStored is each Store case's stored name, as the CHECK in enums.sql lists them.
-var storeStored = map[Store]string{
-	Store_STORE_APP_STORE:   "app_store",
-	Store_STORE_GOOGLE_PLAY: "google_play",
-}
-
-// Value is x's stored name.
-func (x Store) Value() (driver.Value, error) { return storedValue(x, storeStored) }
-
-// Scan sets x from its stored name.
-func (x *Store) Scan(src any) error { return scanStored(x, src, storeStored) }
-
-// subscriptionStatusStored is each SubscriptionStatus case's stored name, as the CHECK in enums.sql lists them.
-var subscriptionStatusStored = map[SubscriptionStatus]string{
-	SubscriptionStatus_SUBSCRIPTION_STATUS_ACTIVE:   "active",
-	SubscriptionStatus_SUBSCRIPTION_STATUS_GRACE:    "grace",
-	SubscriptionStatus_SUBSCRIPTION_STATUS_LAPSED:   "lapsed",
-	SubscriptionStatus_SUBSCRIPTION_STATUS_REFUNDED: "refunded",
-	SubscriptionStatus_SUBSCRIPTION_STATUS_REVOKED:  "revoked",
-}
-
-// Value is x's stored name.
-func (x SubscriptionStatus) Value() (driver.Value, error) {
-	return storedValue(x, subscriptionStatusStored)
-}
-
-// Scan sets x from its stored name.
-func (x *SubscriptionStatus) Scan(src any) error { return scanStored(x, src, subscriptionStatusStored) }
-
-// windowKindStored is each WindowKind case's stored name, as the CHECK in enums.sql lists them.
-var windowKindStored = map[WindowKind]string{
-	WindowKind_WINDOW_KIND_LIVE:    "live",
-	WindowKind_WINDOW_KIND_HISTORY: "history",
-	WindowKind_WINDOW_KIND_EDIT:    "edit",
-}
-
-// Value is x's stored name.
-func (x WindowKind) Value() (driver.Value, error) { return storedValue(x, windowKindStored) }
-
-// Scan sets x from its stored name.
-func (x *WindowKind) Scan(src any) error { return scanStored(x, src, windowKindStored) }
-
 // planStored is each Plan case's stored name, as the CHECK in enums.sql lists them.
 var planStored = map[Plan]string{
 	Plan_PLAN_PERSONAL:   "personal",
@@ -189,3 +147,45 @@ func (x SpaceColor) Value() (driver.Value, error) { return storedValue(x, spaceC
 
 // Scan sets x from its stored name.
 func (x *SpaceColor) Scan(src any) error { return scanStored(x, src, spaceColorStored) }
+
+// storeStored is each Store case's stored name, as the CHECK in enums.sql lists them.
+var storeStored = map[Store]string{
+	Store_STORE_APP_STORE:   "app_store",
+	Store_STORE_GOOGLE_PLAY: "google_play",
+}
+
+// Value is x's stored name.
+func (x Store) Value() (driver.Value, error) { return storedValue(x, storeStored) }
+
+// Scan sets x from its stored name.
+func (x *Store) Scan(src any) error { return scanStored(x, src, storeStored) }
+
+// subscriptionStatusStored is each SubscriptionStatus case's stored name, as the CHECK in enums.sql lists them.
+var subscriptionStatusStored = map[SubscriptionStatus]string{
+	SubscriptionStatus_SUBSCRIPTION_STATUS_ACTIVE:   "active",
+	SubscriptionStatus_SUBSCRIPTION_STATUS_GRACE:    "grace",
+	SubscriptionStatus_SUBSCRIPTION_STATUS_LAPSED:   "lapsed",
+	SubscriptionStatus_SUBSCRIPTION_STATUS_REFUNDED: "refunded",
+	SubscriptionStatus_SUBSCRIPTION_STATUS_REVOKED:  "revoked",
+}
+
+// Value is x's stored name.
+func (x SubscriptionStatus) Value() (driver.Value, error) {
+	return storedValue(x, subscriptionStatusStored)
+}
+
+// Scan sets x from its stored name.
+func (x *SubscriptionStatus) Scan(src any) error { return scanStored(x, src, subscriptionStatusStored) }
+
+// windowKindStored is each WindowKind case's stored name, as the CHECK in enums.sql lists them.
+var windowKindStored = map[WindowKind]string{
+	WindowKind_WINDOW_KIND_LIVE:    "live",
+	WindowKind_WINDOW_KIND_HISTORY: "history",
+	WindowKind_WINDOW_KIND_EDIT:    "edit",
+}
+
+// Value is x's stored name.
+func (x WindowKind) Value() (driver.Value, error) { return storedValue(x, windowKindStored) }
+
+// Scan sets x from its stored name.
+func (x *WindowKind) Scan(src any) error { return scanStored(x, src, windowKindStored) }

@@ -17,15 +17,6 @@ CHECK (<column> IN ('done', 'working', 'needs_user', 'failing') /* enum api.v1.S
 -- api.v1.Provider
 CHECK (<column> IN ('apple', 'google', 'dev') /* enum api.v1.Provider */)
 
--- api.v1.Store
-CHECK (<column> IN ('app_store', 'google_play') /* enum api.v1.Store */)
-
--- api.v1.SubscriptionStatus
-CHECK (<column> IN ('active', 'grace', 'lapsed', 'refunded', 'revoked') /* enum api.v1.SubscriptionStatus */)
-
--- api.v1.WindowKind
-CHECK (<column> IN ('live', 'history', 'edit') /* enum api.v1.WindowKind */)
-
 -- api.v1.Plan
 CHECK (<column> IN ('personal', 'team', 'company', 'enterprise') /* enum api.v1.Plan */)
 
@@ -34,3 +25,12 @@ CHECK (<column> IN ('owner', 'admin', 'member') /* enum api.v1.Role */)
 
 -- api.v1.SpaceColor
 CHECK (<column> IN ('blue', 'orange', 'green', 'purple', 'pink', 'teal') /* enum api.v1.SpaceColor */)
+
+-- api.v1.Store
+CHECK (<column> IN ('app_store', 'google_play') /* enum api.v1.Store */)
+
+-- api.v1.SubscriptionStatus
+CHECK (<column> IN ('active', 'grace', 'lapsed', 'refunded', 'revoked') /* enum api.v1.SubscriptionStatus */)
+
+-- api.v1.WindowKind
+CHECK (<column> IN ('live', 'history', 'edit') /* enum api.v1.WindowKind */)

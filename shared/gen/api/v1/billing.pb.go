@@ -7,10 +7,13 @@
 package apiv1
 
 import (
+	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	sync "sync"
+	_ "telephone.computer/shared/gen/privacy/v1"
 	unsafe "unsafe"
 )
 
@@ -137,11 +140,355 @@ func (SubscriptionStatus) EnumDescriptor() ([]byte, []int) {
 	return file_api_v1_billing_proto_rawDescGZIP(), []int{1}
 }
 
+// Purchase is a store's proof of a purchase, as the store's library hands it to the app.
+type Purchase struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Store Store                  `protobuf:"varint,1,opt,name=store,proto3,enum=api.v1.Store" json:"store,omitempty"`
+	// For the App Store, the transaction's JWS (StoreKit's jwsRepresentation), which Apple signed with its chain, about
+	// 4 KiB; for Google Play, the purchase token, a few hundred characters. The server checks it with the store, so the
+	// bound only keeps a request small.
+	Proof         string `protobuf:"bytes,2,opt,name=proof,proto3" json:"proof,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Purchase) Reset() {
+	*x = Purchase{}
+	mi := &file_api_v1_billing_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Purchase) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Purchase) ProtoMessage() {}
+
+func (x *Purchase) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_billing_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Purchase.ProtoReflect.Descriptor instead.
+func (*Purchase) Descriptor() ([]byte, []int) {
+	return file_api_v1_billing_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *Purchase) GetStore() Store {
+	if x != nil {
+		return x.Store
+	}
+	return Store_STORE_UNSPECIFIED
+}
+
+func (x *Purchase) GetProof() string {
+	if x != nil {
+		return x.Proof
+	}
+	return ""
+}
+
+// Subscription is one store subscription of the caller's, as its store last told the server.
+type Subscription struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Store Store                  `protobuf:"varint,1,opt,name=store,proto3,enum=api.v1.Store" json:"store,omitempty"`
+	// The plan it pays for.
+	Plan   Plan               `protobuf:"varint,2,opt,name=plan,proto3,enum=api.v1.Plan" json:"plan,omitempty"`
+	Status SubscriptionStatus `protobuf:"varint,3,opt,name=status,proto3,enum=api.v1.SubscriptionStatus" json:"status,omitempty"`
+	// When its access ends, or ended.
+	AccessUntil *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=access_until,json=accessUntil,proto3" json:"access_until,omitempty"`
+	// The Space it pays for; empty while it pays for none.
+	SpaceId       string `protobuf:"bytes,5,opt,name=space_id,json=spaceId,proto3" json:"space_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Subscription) Reset() {
+	*x = Subscription{}
+	mi := &file_api_v1_billing_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Subscription) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Subscription) ProtoMessage() {}
+
+func (x *Subscription) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_billing_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Subscription.ProtoReflect.Descriptor instead.
+func (*Subscription) Descriptor() ([]byte, []int) {
+	return file_api_v1_billing_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *Subscription) GetStore() Store {
+	if x != nil {
+		return x.Store
+	}
+	return Store_STORE_UNSPECIFIED
+}
+
+func (x *Subscription) GetPlan() Plan {
+	if x != nil {
+		return x.Plan
+	}
+	return Plan_PLAN_UNSPECIFIED
+}
+
+func (x *Subscription) GetStatus() SubscriptionStatus {
+	if x != nil {
+		return x.Status
+	}
+	return SubscriptionStatus_SUBSCRIPTION_STATUS_UNSPECIFIED
+}
+
+func (x *Subscription) GetAccessUntil() *timestamppb.Timestamp {
+	if x != nil {
+		return x.AccessUntil
+	}
+	return nil
+}
+
+func (x *Subscription) GetSpaceId() string {
+	if x != nil {
+		return x.SpaceId
+	}
+	return ""
+}
+
+// VerifyPurchaseRequest is a purchase, and the Space of the caller's it is to pay for.
+type VerifyPurchaseRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SpaceId       string                 `protobuf:"bytes,1,opt,name=space_id,json=spaceId,proto3" json:"space_id,omitempty"`
+	Purchase      *Purchase              `protobuf:"bytes,2,opt,name=purchase,proto3" json:"purchase,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *VerifyPurchaseRequest) Reset() {
+	*x = VerifyPurchaseRequest{}
+	mi := &file_api_v1_billing_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VerifyPurchaseRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VerifyPurchaseRequest) ProtoMessage() {}
+
+func (x *VerifyPurchaseRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_billing_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VerifyPurchaseRequest.ProtoReflect.Descriptor instead.
+func (*VerifyPurchaseRequest) Descriptor() ([]byte, []int) {
+	return file_api_v1_billing_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *VerifyPurchaseRequest) GetSpaceId() string {
+	if x != nil {
+		return x.SpaceId
+	}
+	return ""
+}
+
+func (x *VerifyPurchaseRequest) GetPurchase() *Purchase {
+	if x != nil {
+		return x.Purchase
+	}
+	return nil
+}
+
+// VerifyPurchaseResponse is the subscription, paying for the Space.
+type VerifyPurchaseResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Subscription  *Subscription          `protobuf:"bytes,1,opt,name=subscription,proto3" json:"subscription,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *VerifyPurchaseResponse) Reset() {
+	*x = VerifyPurchaseResponse{}
+	mi := &file_api_v1_billing_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VerifyPurchaseResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VerifyPurchaseResponse) ProtoMessage() {}
+
+func (x *VerifyPurchaseResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_billing_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VerifyPurchaseResponse.ProtoReflect.Descriptor instead.
+func (*VerifyPurchaseResponse) Descriptor() ([]byte, []int) {
+	return file_api_v1_billing_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *VerifyPurchaseResponse) GetSubscription() *Subscription {
+	if x != nil {
+		return x.Subscription
+	}
+	return nil
+}
+
+// RestoreRequest is the purchases the store's library holds for the caller. A person holds a handful of Space
+// subscriptions, so 25 covers everyone; the app sends any more in further calls.
+type RestoreRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Purchases     []*Purchase            `protobuf:"bytes,1,rep,name=purchases,proto3" json:"purchases,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RestoreRequest) Reset() {
+	*x = RestoreRequest{}
+	mi := &file_api_v1_billing_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RestoreRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RestoreRequest) ProtoMessage() {}
+
+func (x *RestoreRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_billing_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RestoreRequest.ProtoReflect.Descriptor instead.
+func (*RestoreRequest) Descriptor() ([]byte, []int) {
+	return file_api_v1_billing_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *RestoreRequest) GetPurchases() []*Purchase {
+	if x != nil {
+		return x.Purchases
+	}
+	return nil
+}
+
+// RestoreResponse is the caller's subscriptions among the purchases, in the order sent.
+type RestoreResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Subscriptions []*Subscription        `protobuf:"bytes,1,rep,name=subscriptions,proto3" json:"subscriptions,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RestoreResponse) Reset() {
+	*x = RestoreResponse{}
+	mi := &file_api_v1_billing_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RestoreResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RestoreResponse) ProtoMessage() {}
+
+func (x *RestoreResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_billing_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RestoreResponse.ProtoReflect.Descriptor instead.
+func (*RestoreResponse) Descriptor() ([]byte, []int) {
+	return file_api_v1_billing_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *RestoreResponse) GetSubscriptions() []*Subscription {
+	if x != nil {
+		return x.Subscriptions
+	}
+	return nil
+}
+
 var File_api_v1_billing_proto protoreflect.FileDescriptor
 
 const file_api_v1_billing_proto_rawDesc = "" +
 	"\n" +
-	"\x14api/v1/billing.proto\x12\x06api.v1*J\n" +
+	"\x14api/v1/billing.proto\x12\x06api.v1\x1a\x12api/v1/space.proto\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x18privacy/v1/privacy.proto\"b\n" +
+	"\bPurchase\x120\n" +
+	"\x05store\x18\x01 \x01(\x0e2\r.api.v1.StoreB\v\xbaH\b\xc8\x01\x01\x82\x01\x02\x10\x01R\x05store\x12$\n" +
+	"\x05proof\x18\x02 \x01(\tB\x0e\xbaH\ar\x05\x10\x01\x18\x80@\x88\xb5\x18\x02R\x05proof\"\xe9\x01\n" +
+	"\fSubscription\x12#\n" +
+	"\x05store\x18\x01 \x01(\x0e2\r.api.v1.StoreR\x05store\x12 \n" +
+	"\x04plan\x18\x02 \x01(\x0e2\f.api.v1.PlanR\x04plan\x122\n" +
+	"\x06status\x18\x03 \x01(\x0e2\x1a.api.v1.SubscriptionStatusR\x06status\x12=\n" +
+	"\faccess_until\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\vaccessUntil\x12\x1f\n" +
+	"\bspace_id\x18\x05 \x01(\tB\x04\x88\xb5\x18\x02R\aspaceId\"v\n" +
+	"\x15VerifyPurchaseRequest\x12'\n" +
+	"\bspace_id\x18\x01 \x01(\tB\f\xbaH\x05r\x03\xb0\x01\x01\x88\xb5\x18\x02R\aspaceId\x124\n" +
+	"\bpurchase\x18\x02 \x01(\v2\x10.api.v1.PurchaseB\x06\xbaH\x03\xc8\x01\x01R\bpurchase\"R\n" +
+	"\x16VerifyPurchaseResponse\x128\n" +
+	"\fsubscription\x18\x01 \x01(\v2\x14.api.v1.SubscriptionR\fsubscription\"L\n" +
+	"\x0eRestoreRequest\x12:\n" +
+	"\tpurchases\x18\x01 \x03(\v2\x10.api.v1.PurchaseB\n" +
+	"\xbaH\a\x92\x01\x04\b\x01\x10\x19R\tpurchases\"M\n" +
+	"\x0fRestoreResponse\x12:\n" +
+	"\rsubscriptions\x18\x01 \x03(\v2\x14.api.v1.SubscriptionR\rsubscriptions*J\n" +
 	"\x05Store\x12\x15\n" +
 	"\x11STORE_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fSTORE_APP_STORE\x10\x01\x12\x15\n" +
@@ -152,7 +499,10 @@ const file_api_v1_billing_proto_rawDesc = "" +
 	"\x19SUBSCRIPTION_STATUS_GRACE\x10\x02\x12\x1e\n" +
 	"\x1aSUBSCRIPTION_STATUS_LAPSED\x10\x03\x12 \n" +
 	"\x1cSUBSCRIPTION_STATUS_REFUNDED\x10\x04\x12\x1f\n" +
-	"\x1bSUBSCRIPTION_STATUS_REVOKED\x10\x05B\x7f\n" +
+	"\x1bSUBSCRIPTION_STATUS_REVOKED\x10\x052\xa7\x01\n" +
+	"\x0eBillingService\x12T\n" +
+	"\x0eVerifyPurchase\x12\x1d.api.v1.VerifyPurchaseRequest\x1a\x1e.api.v1.VerifyPurchaseResponse\"\x03\x90\x02\x02\x12?\n" +
+	"\aRestore\x12\x16.api.v1.RestoreRequest\x1a\x17.api.v1.RestoreResponse\"\x03\x90\x02\x02B\x7f\n" +
 	"\n" +
 	"com.api.v1B\fBillingProtoP\x01Z*telephone.computer/shared/gen/api/v1;apiv1\xa2\x02\x03AXX\xaa\x02\x06Api.V1\xca\x02\x06Api\\V1\xe2\x02\x12Api\\V1\\GPBMetadata\xea\x02\aApi::V1b\x06proto3"
 
@@ -169,16 +519,38 @@ func file_api_v1_billing_proto_rawDescGZIP() []byte {
 }
 
 var file_api_v1_billing_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
+var file_api_v1_billing_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_api_v1_billing_proto_goTypes = []any{
-	(Store)(0),              // 0: api.v1.Store
-	(SubscriptionStatus)(0), // 1: api.v1.SubscriptionStatus
+	(Store)(0),                     // 0: api.v1.Store
+	(SubscriptionStatus)(0),        // 1: api.v1.SubscriptionStatus
+	(*Purchase)(nil),               // 2: api.v1.Purchase
+	(*Subscription)(nil),           // 3: api.v1.Subscription
+	(*VerifyPurchaseRequest)(nil),  // 4: api.v1.VerifyPurchaseRequest
+	(*VerifyPurchaseResponse)(nil), // 5: api.v1.VerifyPurchaseResponse
+	(*RestoreRequest)(nil),         // 6: api.v1.RestoreRequest
+	(*RestoreResponse)(nil),        // 7: api.v1.RestoreResponse
+	(Plan)(0),                      // 8: api.v1.Plan
+	(*timestamppb.Timestamp)(nil),  // 9: google.protobuf.Timestamp
 }
 var file_api_v1_billing_proto_depIdxs = []int32{
-	0, // [0:0] is the sub-list for method output_type
-	0, // [0:0] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	0,  // 0: api.v1.Purchase.store:type_name -> api.v1.Store
+	0,  // 1: api.v1.Subscription.store:type_name -> api.v1.Store
+	8,  // 2: api.v1.Subscription.plan:type_name -> api.v1.Plan
+	1,  // 3: api.v1.Subscription.status:type_name -> api.v1.SubscriptionStatus
+	9,  // 4: api.v1.Subscription.access_until:type_name -> google.protobuf.Timestamp
+	2,  // 5: api.v1.VerifyPurchaseRequest.purchase:type_name -> api.v1.Purchase
+	3,  // 6: api.v1.VerifyPurchaseResponse.subscription:type_name -> api.v1.Subscription
+	2,  // 7: api.v1.RestoreRequest.purchases:type_name -> api.v1.Purchase
+	3,  // 8: api.v1.RestoreResponse.subscriptions:type_name -> api.v1.Subscription
+	4,  // 9: api.v1.BillingService.VerifyPurchase:input_type -> api.v1.VerifyPurchaseRequest
+	6,  // 10: api.v1.BillingService.Restore:input_type -> api.v1.RestoreRequest
+	5,  // 11: api.v1.BillingService.VerifyPurchase:output_type -> api.v1.VerifyPurchaseResponse
+	7,  // 12: api.v1.BillingService.Restore:output_type -> api.v1.RestoreResponse
+	11, // [11:13] is the sub-list for method output_type
+	9,  // [9:11] is the sub-list for method input_type
+	9,  // [9:9] is the sub-list for extension type_name
+	9,  // [9:9] is the sub-list for extension extendee
+	0,  // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_api_v1_billing_proto_init() }
@@ -186,19 +558,21 @@ func file_api_v1_billing_proto_init() {
 	if File_api_v1_billing_proto != nil {
 		return
 	}
+	file_api_v1_space_proto_init()
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_api_v1_billing_proto_rawDesc), len(file_api_v1_billing_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   0,
+			NumMessages:   6,
 			NumExtensions: 0,
-			NumServices:   0,
+			NumServices:   1,
 		},
 		GoTypes:           file_api_v1_billing_proto_goTypes,
 		DependencyIndexes: file_api_v1_billing_proto_depIdxs,
 		EnumInfos:         file_api_v1_billing_proto_enumTypes,
+		MessageInfos:      file_api_v1_billing_proto_msgTypes,
 	}.Build()
 	File_api_v1_billing_proto = out.File
 	file_api_v1_billing_proto_goTypes = nil

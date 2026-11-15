@@ -30,7 +30,6 @@ var readBytesMax = map[string]int{
 	apiv1connect.DeviceServiceReportSetupProcedure:         2218,
 	apiv1connect.AuthServiceSignInProcedure:                25848,
 	apiv1connect.AuthServiceSignOutProcedure:               2,
-	apiv1connect.ChatServiceRegisterChatsProcedure:         804795,
 	apiv1connect.SpaceServiceCreateProcedure:               388727,
 	apiv1connect.SpaceServiceUpdateProcedure:               661,
 	apiv1connect.SpaceServiceAssignProcedure:               388250,
@@ -53,6 +52,9 @@ var readBytesMax = map[string]int{
 	apiv1connect.SpaceServicePauseHistoryProcedure:         231,
 	apiv1connect.SpaceServiceResumeHistoryProcedure:        231,
 	apiv1connect.SpaceServiceContinueHistoryProcedure:      231,
+	apiv1connect.BillingServiceVerifyPurchaseProcedure:     49437,
+	apiv1connect.BillingServiceRestoreProcedure:            1229889,
+	apiv1connect.ChatServiceRegisterChatsProcedure:         804795,
 	apiv1connect.StateServiceGetStateProcedure:             2,
 }
 

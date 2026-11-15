@@ -2,6 +2,35 @@ syntax = "proto3";
 
 package api.v1;
 
+import "api/v1/space.proto";
+import "buf/validate/validate.proto";
+import "google/protobuf/timestamp.proto";
+import "privacy/v1/privacy.proto";
+
+// BillingService has a store purchase pay for a Space (RFC §7.7). Spaces are sold through the App Store and Google
+// Play only, one subscription per Space (BI-1): the app buys through the store's library, naming the caller as the
+// payer, then hands the store's proof here. After that, the stores' notifications and the server's own rechecks keep
+// the Space's entitlement current, and GetState shows it.
+service BillingService {
+  // VerifyPurchase checks a purchase with its store and has it pay for a Space the caller owns: only the owner, who
+  // holds the store subscription, changes what a Space is paid as (SP-6), and the Space's plan becomes the purchase's;
+  // anyone else, a member or not, answers PermissionDenied. Calling it again changes nothing. A proof that does not
+  // pass, a purchase of another app or of no product the server sells, or one made for another person, answers
+  // InvalidArgument. A purchase that pays for another Space, or a Space another live purchase pays for, answers
+  // FailedPrecondition; so does a payment the store has not taken yet: call again once the store's library reports
+  // the purchase. The store out of reach answers Unavailable.
+  rpc VerifyPurchase(VerifyPurchaseRequest) returns (VerifyPurchaseResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+  // Restore checks again, with their stores, purchases the store's library still holds for the caller (BI-7), as
+  // after a reinstall, and answers where each of the caller's stands. It has none pay for a Space it did not already.
+  // A purchase that is not the caller's, or that the store does not know, is left out; the store out of reach answers
+  // Unavailable.
+  rpc Restore(RestoreRequest) returns (RestoreResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+}
+
 // Store is the app store that bills a Space's subscription (BI-1): Spaces are sold through the App Store and Google
 // Play only.
 enum Store {
@@ -24,4 +53,62 @@ enum SubscriptionStatus {
   SUBSCRIPTION_STATUS_REFUNDED = 4;
   // The store took it back other than by a refund, such as Family Sharing's access withdrawn.
   SUBSCRIPTION_STATUS_REVOKED = 5;
+}
+
+// Purchase is a store's proof of a purchase, as the store's library hands it to the app.
+message Purchase {
+  Store store = 1 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).enum.defined_only = true
+  ];
+  // For the App Store, the transaction's JWS (StoreKit's jwsRepresentation), which Apple signed with its chain, about
+  // 4 KiB; for Google Play, the purchase token, a few hundred characters. The server checks it with the store, so the
+  // bound only keeps a request small.
+  string proof = 2 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).string = {
+      min_len: 1
+      max_len: 8192
+    }
+  ];
+}
+
+// Subscription is one store subscription of the caller's, as its store last told the server.
+message Subscription {
+  Store store = 1;
+  // The plan it pays for.
+  Plan plan = 2;
+  SubscriptionStatus status = 3;
+  // When its access ends, or ended.
+  google.protobuf.Timestamp access_until = 4;
+  // The Space it pays for; empty while it pays for none.
+  string space_id = 5 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+}
+
+// VerifyPurchaseRequest is a purchase, and the Space of the caller's it is to pay for.
+message VerifyPurchaseRequest {
+  string space_id = 1 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).string.uuid = true
+  ];
+  Purchase purchase = 2 [(buf.validate.field).required = true];
+}
+
+// VerifyPurchaseResponse is the subscription, paying for the Space.
+message VerifyPurchaseResponse {
+  Subscription subscription = 1;
+}
+
+// RestoreRequest is the purchases the store's library holds for the caller. A person holds a handful of Space
+// subscriptions, so 25 covers everyone; the app sends any more in further calls.
+message RestoreRequest {
+  repeated Purchase purchases = 1 [(buf.validate.field).repeated = {
+    min_items: 1
+    max_items: 25
+  }];
+}
+
+// RestoreResponse is the caller's subscriptions among the purchases, in the order sent.
+message RestoreResponse {
+  repeated Subscription subscriptions = 1;
 }
