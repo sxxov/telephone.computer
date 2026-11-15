@@ -115,7 +115,7 @@ func (s *Service) process(ctx context.Context, w work, g authz.Grant) (outcome, 
 		if err != nil || found {
 			return err
 		}
-		if fresh, err = unprocessed(ctx, q, w.Window); err != nil {
+		if fresh, w.Context, err = unprocessed(ctx, q, w.Window); err != nil {
 			return err
 		}
 		edited, err = superseded(ctx, q, w.ChatKey, fresh)

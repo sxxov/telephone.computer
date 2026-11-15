@@ -16,21 +16,27 @@ import (
 
 // unprocessed are the window's messages, in order, that are not deleted and were processed at no revision as late as
 // theirs: a message at an earlier revision than one processed, from a device that has not seen the edit, is left out.
-// A Remember's message is kept however it was processed, unless it is deleted.
-func unprocessed(ctx context.Context, q *tenantdb.Queries, w ingest.Window) ([]ingest.Message, error) {
+// A Remember's message is kept however it was processed, unless it is deleted. read is the window's context bundle
+// without its deleted messages, which a device that has not seen the delete still carries: nothing is extracted from
+// them, but the model reads them, so they go too (RFC §7.3).
+func unprocessed(ctx context.Context, q *tenantdb.Queries, w ingest.Window) (fresh, read []ingest.Message,
+	err error,
+) {
 	ids := make([]string, len(w.Messages))
 	for i, m := range w.Messages {
 		ids[i] = m.ID
 	}
 	done, err := q.Processed(ctx, tenantdb.ProcessedParams{ChatKey: w.ChatKey, Ids: ids})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
+	}
+	for _, m := range w.Context {
+		ids = append(ids, m.ID)
 	}
 	deleted, err := q.Deleted(ctx, tenantdb.DeletedParams{ChatKey: w.ChatKey, Ids: ids})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	var fresh []ingest.Message
 	for _, m := range w.Messages {
 		if !slices.Contains(deleted, m.ID) && (m.ID == w.Remember ||
 			!slices.ContainsFunc(done, func(p tenantdb.ProcessedRow) bool {
@@ -39,7 +45,12 @@ func unprocessed(ctx context.Context, q *tenantdb.Queries, w ingest.Window) ([]i
 			fresh = append(fresh, m)
 		}
 	}
-	return fresh, nil
+	for _, m := range w.Context {
+		if !slices.Contains(deleted, m.ID) {
+			read = append(read, m)
+		}
+	}
+	return fresh, read, nil
 }
 
 // superseded are the ids of the chat's memories citing a message of fresh at an earlier revision than fresh holds it

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"maps"
 	"net/http"
 	"path/filepath"
@@ -23,6 +24,7 @@ import (
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/httpstub"
 	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/sensitive"
 	"telephone.computer/shared/window"
 )
 
@@ -156,6 +158,45 @@ func TestADeletedSourceTakesItsMemoriesFromTheFileAndTheBucket(t *testing.T) {
 		if used := h.usage(t); used != 1 {
 			t.Errorf("the Space funded %d messages, want the first window's one", used)
 		}
+	})
+}
+
+// unshown passes each request to the model on to next, failing t on one whose body holds the sentinel.
+type unshown struct {
+	t    testing.TB
+	next http.RoundTripper
+}
+
+func (u unshown) RoundTrip(req *http.Request) (*http.Response, error) {
+	body, err := io.ReadAll(req.Body)
+	if err != nil {
+		return nil, err
+	}
+	if form, held := logtest.Holds(string(body)); held {
+		u.t.Errorf("the model is shown the sentinel (%s) at %s", form, req.URL)
+	}
+	req.Body = io.NopCloser(bytes.NewReader(body))
+	return u.next.RoundTrip(req)
+}
+
+// A deleted message a window carries in its context bundle, from a device that has not seen the delete, is not shown
+// to the model: the run drops it from the context as from the messages.
+func TestADeletedMessageLeavesAWindowsContext(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		log := logtest.New(t)
+		h := boot(t, t.TempDir(), t.TempDir())
+		ctx := h.signedIn(t)
+		s := h.serve(&http.Client{Transport: unshown{t, httpstub.New(t, made(t)...).Transport}}, log)
+		if _, err := s.DeleteSource(ctx, apiv1server.DeleteSourceRequest{ChatKey: chat, MessageIds: []string{"m0"}}); err != nil {
+			t.Fatal(err)
+		}
+		req := upload("Dinner at Rasa at 7?", window.WaitMax)
+		req.Context = []apiv1server.WindowMessage{{Id: "m0", Sender: aisha,
+			SentAt: time.Date(2026, 10, 3, 9, 29, 0, 0, time.UTC),
+			Parts:  []apiv1server.WindowPart{{Text: sensitive.NewText("My code is " + logtest.Sentinel)}}}}
+		req.WindowKey = chats.Key(req)
+		summarisedAs(t, s, ctx, req, 1)
 	})
 }
 

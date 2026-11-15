@@ -15,7 +15,8 @@
 //
 // The run is detached from the call (context.WithoutCancel, with processTimeout), and serialized per (user, chat), so
 // a window reads the processed set and the deleted messages that every window before it in the chat wrote. It drops
-// the messages already processed or deleted, runs ingest.Process over the rest, and commits one tenant transaction (the
+// the messages already processed or deleted, and the deleted ones from its context bundle, runs ingest.Process over
+// the rest, and commits one tenant transaction (the
 // memories, their citations and supersessions, a processed row per message and the receipt), then one control
 // transaction, idempotent on committed_windows (the usage). No transaction spans a model call. A run that finds the
 // receipt applies the control transaction from it without asking the model: after a crash between the two, or a
