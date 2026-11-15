@@ -126,8 +126,10 @@ func sold(name string) (apiv1.Plan, bool) {
 // underscores.
 var appID = regexp.MustCompile(`^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)+$`)
 
-// privateKey parses a PKCS #8 PEM private key, as the stores' consoles give one out.
-func privateKey(v string) (any, error) {
+// PrivateKey parses a PKCS #8 PEM private key, as the stores' consoles give one out. Load checks each store key with
+// it, and that the key is its store's kind, so a key a Config holds always parses: server/billing parses it again for
+// each use, so no parsed key outlives the call.
+func PrivateKey(v string) (any, error) {
 	block, _ := pem.Decode([]byte(v))
 	if block == nil || block.Type != "PRIVATE KEY" {
 		return nil, errors.New("not a PKCS #8 PEM private key")
@@ -178,7 +180,7 @@ var storeVars = []variable{
 		doc: "That key's .p8 file, whole, when APP_STORE_BUNDLE_ID is set: a PKCS #8 PEM of a P-256 key, a secret.",
 		set: func(c *Config, v string) error {
 			c.Billing.AppStore.Key = sensitive.NewSecret(v)
-			key, err := privateKey(v)
+			key, err := PrivateKey(v)
 			if k, ok := key.(*ecdsa.PrivateKey); err == nil && (!ok || k.Curve != elliptic.P256()) {
 				err = errors.New("not a P-256 key")
 			}
@@ -207,7 +209,7 @@ var storeVars = []variable{
 				return err
 			}
 			c.Billing.Play.Account, c.Billing.Play.Key = account.ClientEmail, sensitive.NewSecret(account.PrivateKey)
-			key, err := privateKey(account.PrivateKey)
+			key, err := PrivateKey(account.PrivateKey)
 			if _, ok := key.(*rsa.PrivateKey); err == nil && (!ok || account.Type != "service_account" ||
 				!strings.Contains(account.ClientEmail, "@")) {
 				err = errors.New("not a service account's RSA key")

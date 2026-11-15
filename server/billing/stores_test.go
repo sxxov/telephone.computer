@@ -327,3 +327,23 @@ func TestPlayAccessFailuresAndPrintingTheClient(t *testing.T) {
 		}
 	})
 }
+
+// A store key that does not parse, or is not its store's kind, is refused with parseKey's one error, so nothing of
+// what the parser said reaches a client. Load makes both unreachable; the refusal stays one constant if it does not.
+func TestAKeyThatDoesNotParseIsRefusedWithOneError(t *testing.T) {
+	t.Parallel()
+	der, err := x509.MarshalPKCS8PrivateKey(playKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	broken := sensitive.NewSecret(string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der[:len(der)/2]})))
+	for name, secret := range map[string]sensitive.Secret{
+		"not PEM":      sensitive.NewSecret(logtest.Sentinel),
+		"not PKCS #8":  broken,
+		"another kind": secretPEM(playKey),
+	} {
+		if _, err := parseKey[*ecdsa.PrivateKey](secret); err != errKey {
+			t.Errorf("%s: parseKey = %v; want %v", name, err, errKey)
+		}
+	}
+}
