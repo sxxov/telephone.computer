@@ -3,7 +3,6 @@ package chats_test
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"io"
 	"maps"
@@ -18,7 +17,6 @@ import (
 
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	"telephone.computer/server/chats"
-	"telephone.computer/server/llm"
 	"telephone.computer/server/replica"
 	"telephone.computer/server/store"
 	apiv1 "telephone.computer/shared/gen/api/v1"
@@ -27,42 +25,6 @@ import (
 	"telephone.computer/shared/sensitive"
 	"telephone.computer/shared/window"
 )
-
-// makes is what the model is asked, once, for a window whose messages say said: the query's embedding, an extraction
-// that writes one memory, content, of the window's first message, that memory's embedding, and the replyability. The
-// extraction is told apart from another window's by holding said, and passes check too unless it is nil; the other
-// three calls are alike for every window, and take any window's.
-func makes(t testing.TB, said, content string, check func(body []byte) error) []httpstub.Exchange {
-	answer, err := json.Marshal(map[string]any{"memories": []any{map[string]any{
-		"content": content, "sourceRefIds": []string{"s1"}, "speakerRef": "p1", "subjectRef": nil,
-		"supersedesIds": []string{}, "calendar": []any{},
-	}}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	other := func(_ http.Header, body []byte) error {
-		if bytes.Contains(body, []byte("sourceRefIds")) {
-			return errors.New("an extraction")
-		}
-		return nil
-	}
-	extraction := func(_ http.Header, body []byte) error {
-		if !bytes.Contains(body, []byte("sourceRefIds")) || !bytes.Contains(body, []byte(said)) {
-			return errors.New("another task, or another window's extraction")
-		}
-		if check != nil {
-			return check(body)
-		}
-		return nil
-	}
-	vector := httpstub.Embeddings(t, embedModel, 1, llm.EmbeddingDims)
-	return []httpstub.Exchange{
-		httpstub.Checked(http.MethodPost, httpstub.EmbeddingsURL, other, vector),
-		httpstub.Checked(http.MethodPost, httpstub.ResponsesURL, extraction, httpstub.Answer(t, luna, string(answer))),
-		httpstub.Checked(http.MethodPost, httpstub.EmbeddingsURL, other, vector),
-		httpstub.Checked(http.MethodPost, httpstub.ResponsesURL, other, httpstub.Answer(t, luna, replyable)),
-	}
-}
 
 // edit is the test window of text as an edit cuts it, its message at revision.
 func edit(text, revision string) apiv1server.UploadWindowRequest {
@@ -338,26 +300,6 @@ func TestARememberOfAnEditedMessagesOldTextMakesNothing(t *testing.T) {
 	})
 }
 
-// keepsNothing is what the model is asked, once, for a window it finds nothing in to keep: the query's embedding, an
-// extraction that writes no memory, and the replyability.
-func keepsNothing(t testing.TB) []httpstub.Exchange {
-	extracts := func(want bool) func(http.Header, []byte) error {
-		return func(_ http.Header, body []byte) error {
-			if bytes.Contains(body, []byte("sourceRefIds")) != want {
-				return errors.New("another task's request")
-			}
-			return nil
-		}
-	}
-	return []httpstub.Exchange{
-		httpstub.Checked(http.MethodPost, httpstub.EmbeddingsURL, extracts(false),
-			httpstub.Embeddings(t, embedModel, 1, llm.EmbeddingDims)),
-		httpstub.Checked(http.MethodPost, httpstub.ResponsesURL, extracts(true),
-			httpstub.Answer(t, luna, `{"memories":[]}`)),
-		httpstub.Checked(http.MethodPost, httpstub.ResponsesURL, extracts(false), httpstub.Answer(t, luna, replyable)),
-	}
-}
-
 // A Remember whose run made no memory, because the model kept nothing, answers none when asked again, without the
 // model, and counts its message once.
 func TestARememberThatKeptNothingAsksTheModelOnce(t *testing.T) {
@@ -366,7 +308,7 @@ func TestARememberThatKeptNothingAsksTheModelOnce(t *testing.T) {
 		log := logtest.New(t)
 		h := boot(t, t.TempDir(), t.TempDir())
 		ctx := h.signedIn(t)
-		s := h.serve(httpstub.New(t, keepsNothing(t)...), log)
+		s := h.serve(httpstub.New(t, makes(t, "", "", nil)...), log)
 		w := upload("Ok.", 0)
 		req := apiv1server.RememberRequest{ChatKey: chat, Message: w.Messages[0], Participants: w.Participants,
 			Self: w.Self}

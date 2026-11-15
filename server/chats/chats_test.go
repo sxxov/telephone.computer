@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -50,31 +51,57 @@ const (
 
 var chat = chatkey.Of("testnet", "login", "a")
 
-// The model's answers to the test window: one memory of its one message, which needs a reply.
-const (
-	memory = `{"memories":[{"content":"Aisha asked Daniel to dinner at Rasa.","sourceRefIds":["s1"],` +
-		`"speakerRef":"p1","subjectRef":null,"supersedesIds":[],"calendar":[]}]}`
-	replyable = `{"targets":[{"id":"s1","replyable":true}]}`
-)
+// The model's answer to the test window's replyability: its one message needs a reply.
+const replyable = `{"targets":[{"id":"s1","replyable":true}]}`
 
-// made is what the model is asked, once, for the test window: the query's embedding, the extraction, the memory's
-// embedding and the replyability. The two Responses calls are told apart by extraction's output schema.
+// made is what the model is asked, once, for the test window: makes' calls for one memory of its one message.
 func made(t testing.TB) []httpstub.Exchange {
-	extracts := func(want bool) func(http.Header, []byte) error {
-		return func(_ http.Header, body []byte) error {
-			if bytes.Contains(body, []byte("sourceRefIds")) != want {
-				return errors.New("another task's request")
-			}
-			return nil
+	return makes(t, "", "Aisha asked Daniel to dinner at Rasa.", nil)
+}
+
+// makes is what the model is asked, once, for a window whose messages say said: the query's embedding, an extraction
+// that writes one memory, content, of the window's first message, superseding the prior memories the extraction was
+// shown under the refs supersedes, that memory's embedding, and the replyability. With content "", the extraction
+// writes no memory, and nothing is embedded for it. The extraction is told apart from another window's by holding
+// said, and passes check too unless it is nil; the other calls are alike for every window, and take any window's.
+func makes(t testing.TB, said, content string, check func(body []byte) error, supersedes ...string,
+) []httpstub.Exchange {
+	memories := []any{}
+	if content != "" {
+		memories = append(memories, map[string]any{
+			"content": content, "sourceRefIds": []string{"s1"}, "speakerRef": "p1", "subjectRef": nil,
+			"supersedesIds": append([]string{}, supersedes...), "calendar": []any{},
+		})
+	}
+	answer, err := json.Marshal(map[string]any{"memories": memories})
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := func(_ http.Header, body []byte) error {
+		if bytes.Contains(body, []byte("sourceRefIds")) {
+			return errors.New("an extraction")
 		}
+		return nil
+	}
+	extraction := func(_ http.Header, body []byte) error {
+		if !bytes.Contains(body, []byte("sourceRefIds")) || !bytes.Contains(body, []byte(said)) {
+			return errors.New("another task, or another window's extraction")
+		}
+		if check != nil {
+			return check(body)
+		}
+		return nil
 	}
 	vector := httpstub.Embeddings(t, embedModel, 1, llm.EmbeddingDims)
-	return []httpstub.Exchange{
-		httpstub.Checked(http.MethodPost, httpstub.EmbeddingsURL, extracts(false), vector),
-		httpstub.Checked(http.MethodPost, httpstub.ResponsesURL, extracts(true), httpstub.Answer(t, luna, memory)),
-		httpstub.Checked(http.MethodPost, httpstub.EmbeddingsURL, extracts(false), vector),
-		httpstub.Checked(http.MethodPost, httpstub.ResponsesURL, extracts(false), httpstub.Answer(t, luna, replyable)),
+	exchanges := []httpstub.Exchange{
+		httpstub.Checked(http.MethodPost, httpstub.EmbeddingsURL, other, vector),
+		httpstub.Checked(http.MethodPost, httpstub.ResponsesURL, extraction, httpstub.Answer(t, luna, string(answer))),
 	}
+	if content != "" {
+		exchanges = append(exchanges, httpstub.Checked(http.MethodPost, httpstub.EmbeddingsURL, other, vector))
+	}
+	return append(exchanges,
+		httpstub.Checked(http.MethodPost, httpstub.ResponsesURL, other, httpstub.Answer(t, luna, replyable)))
 }
 
 // upload is the test window of text from Aisha to the owner, as the device keys it, waiting wait.
