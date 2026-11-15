@@ -24,6 +24,7 @@ func Handed(ctx context.Context) {
 	_ = append(direct.Conns(), conn)            // want `append\(direct.Conns\(\), conn\) \(\[\]net.Conn\) is a connection`
 	_ = direct.Peered                           // want `direct.Peered \(direct.Peers\) is a connection`
 	_ = direct.Dialing                          // want `direct.Dialing \(direct.DialFunc\) is a connection`
+	_ = &direct.Bound{}                         // want `&direct.Bound{} \(\*direct.Bound\) is a connection`
 }
 
 // Hijacked takes the socket a request came in on, from net/http itself.
@@ -31,9 +32,11 @@ func Hijacked(w http.ResponseWriter) {
 	_, _, _ = w.(http.Hijacker).Hijack() // want `w.\(http.Hijacker\).Hijack \(.*net.Conn.*\) is a connection`
 }
 
-// Unconnected holds no connection: a function type that returns itself, and a LocalAddr that is not net.Conn's.
+// Unconnected holds no connection: a function type that returns itself, a LocalAddr that is not net.Conn's and an
+// Addr that is not net.Listener's.
 func Unconnected() {
 	var again direct.Redial
 	_ = again
 	_ = direct.Addressed{}.LocalAddr()
+	_ = direct.Located{}.Addr("log")
 }

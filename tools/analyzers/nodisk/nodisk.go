@@ -69,36 +69,32 @@ func run(pass *analysis.Pass) (any, error) {
 	return nil, nil
 }
 
-// connections are net's connections, net.Conn, net.PacketConn and net.Listener, as the package a pass is over reaches
-// them, and what finds them in the types values hold.
+// connections find net's connections, a net.Conn, a net.PacketConn or a net.Listener, by the net.Addr their methods
+// name, in the types values hold.
 type connections struct {
-	conns []*types.Interface
+	// addr is net.Addr in the net the package a pass is over reaches.
+	addr types.Type
 	// held finds a connection a value is, holds through its elements, or returns, through named types too, but not
 	// in a struct's fields: a struct is reported where its field is read, and *http.Transport, whose dialer fields
 	// return a connection, is what the content path sends its requests with.
 	held *holds.Finder
 }
 
-// reached is the connections in the net that pkg reaches through its imports, or nil when it reaches none: each
-// connection has a method that returns a net.Addr, so a package that reaches no net holds no connection.
-//
-// Loaded from export data, as the check loads a package's dependencies, a net that pkg reaches only through other
-// packages holds just the objects they name, so it may lack one of the three; then no value pkg holds has that type.
-// A concrete connection is found through an interface that a package loaded names. Those are the gap: a concrete
-// type that implements only an interface nothing names, such as a *net.TCPListener with no net.Listener loaded, is
-// not found. The content path reaches net/http, which names net.Conn and net.Listener, and each of net's concrete
-// packet connections is a net.Conn too.
+// reached is what finds the connections in the net that pkg reaches through its imports, or nil when that net holds
+// no net.Addr. Loaded from export data, as the check loads a package's dependencies, a net that pkg reaches only
+// through other packages holds just the objects they name, so it may lack net.Conn, net.PacketConn or net.Listener.
+// It never lacks net.Addr while it holds a connection: each connection's methods name it, so a type that has them
+// brings it.
 func reached(pkg *types.Package) *connections {
 	net := reach.Imported(pkg, "net")
 	if net == nil {
 		return nil
 	}
-	c := &connections{}
-	for _, name := range []string{"Conn", "PacketConn", "Listener"} {
-		if conn, ok := net.Scope().Lookup(name).(*types.TypeName); ok {
-			c.conns = append(c.conns, conn.Type().Underlying().(*types.Interface))
-		}
+	addr, ok := net.Scope().Lookup("Addr").(*types.TypeName)
+	if !ok {
+		return nil
 	}
+	c := &connections{addr: addr.Type()}
 	c.held = holds.New(c.connection, func(*types.Var) bool { return false }, holds.Through).Returning()
 	return c
 }
@@ -128,16 +124,16 @@ func (c *connections) value(info *types.Info, expr ast.Expr) bool {
 	return ok && tv.IsValue() && c.held.In(tv.Type) != nil
 }
 
-// connection reports whether t, or a pointer to it, implements one of the connections, as a concrete connection such
-// as *tls.Conn does, or a struct field that holds one by value, whose methods are its address's.
+// connection reports whether t, or a pointer to it, is a connection: it has a connection's LocalAddr() net.Addr, as
+// net.Conn, net.PacketConn and each concrete connection such as *tls.Conn or *net.UDPConn do, or a listener's
+// Addr() net.Addr. A pointer's methods count for a struct field that holds a connection by value.
 func (c *connections) connection(t types.Type) bool {
-	candidates := []types.Type{t}
-	if _, pointer := t.Underlying().(*types.Pointer); !pointer && !types.IsInterface(t) {
-		candidates = append(candidates, types.NewPointer(t))
-	}
-	for _, candidate := range candidates {
-		for _, conn := range c.conns {
-			if types.Implements(candidate, conn) {
+	for _, name := range []string{"LocalAddr", "Addr"} {
+		method, _, _ := types.LookupFieldOrMethod(t, true, nil, name)
+		if method, ok := method.(*types.Func); ok {
+			signature := method.Signature()
+			if signature.Params().Len() == 0 && signature.Results().Len() == 1 &&
+				types.Identical(signature.Results().At(0).Type(), c.addr) {
 				return true
 			}
 		}

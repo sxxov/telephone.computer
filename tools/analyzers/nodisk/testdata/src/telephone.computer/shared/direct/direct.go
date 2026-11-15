@@ -57,3 +57,14 @@ type Redial func() Redial
 type Addressed struct{}
 
 func (Addressed) LocalAddr() string { return "" }
+
+// Bound has a listener's Addr and nothing more, which makes it a connection: a connection is what names net.Addr
+// so, whichever of net's interfaces a package loaded.
+type Bound struct{}
+
+func (*Bound) Addr() net.Addr { return nil }
+
+// Located has an Addr that returns a net.Addr, but not a listener's: it takes a host.
+type Located struct{}
+
+func (Located) Addr(host string) net.Addr { return nil }
