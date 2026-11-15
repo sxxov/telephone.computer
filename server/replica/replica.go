@@ -66,6 +66,8 @@ const (
 	TmpName = ".replica-tmp"
 	// failedName ends the name of the file, beside a set's marker, listing the keys its last pass failed to copy.
 	failedName = ".failed"
+	// Failed is the message of a pass, or a Hold, that failed to copy, logged at Error.
+	Failed = "replication failed"
 	// SlowPass is the message of a pass slower than its set allows, which the restore drill finds in the log.
 	SlowPass = "replication pass slower than its interval"
 )
@@ -151,7 +153,7 @@ func (r *Replica) Run(ctx context.Context) {
 			defer ticker.Stop()
 			for {
 				if err := r.pass(ctx, s); err != nil && ctx.Err() == nil {
-					r.logger.Error("replication failed", logging.Attr.Set(s.name), logging.Attr.Err(err))
+					r.logger.Error(Failed, logging.Attr.Set(s.name), logging.Attr.Err(err))
 				}
 				if !r.tick(ctx, s, ticker) {
 					return

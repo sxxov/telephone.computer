@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"os"
+	"path/filepath"
 	"time"
 
 	"connectrpc.com/connect"
@@ -98,4 +100,34 @@ func (r *Replica) tick(ctx context.Context, s set, ticker *time.Ticker) bool {
 	case <-asked:
 	}
 	return true
+}
+
+// ErrNotHeld is why Hold refuses: the bucket did not take the copy of a user's tenant file within LandedWithin. The
+// change stands, and a retry copies the file again.
+var ErrNotHeld = fmt.Errorf("the server's backup did not take this change within %d seconds, and the change stands: "+
+	"call again", int64(LandedWithin/time.Second))
+
+// Hold returns once the bucket holds every write committed to user's tenant file before the call: it copies the file
+// now, as a pass would, rather than leaving it to the next tenant pass, up to TenantsEvery away. A call that deletes
+// content answers only then, so that a restore never brings the content back (RFC §7.2). The copy holds the key's
+// lock, so it follows any pass or erasure of the file in flight, and a file erased already is nothing to hold. When the
+// copy fails, or takes over LandedWithin, Hold logs why and returns a *connect.Error made for the call, Unavailable,
+// wrapping ErrNotHeld: the change stands, and a retry copies the file again. It returns ctx's error should ctx end
+// first.
+func (r *Replica) Hold(ctx context.Context, user string) error {
+	copying, cancel := context.WithTimeout(ctx, LandedWithin)
+	defer cancel()
+	tmp := filepath.Join(r.dir, TmpName)
+	err := os.MkdirAll(tmp, 0o700)
+	if err == nil {
+		_, err = r.copy(copying, tmp, TenantKey(user))
+	}
+	switch {
+	case err == nil:
+		return nil
+	case ctx.Err() != nil:
+		return ctx.Err()
+	}
+	r.logger.ErrorContext(ctx, Failed, logging.Attr.Set(TenantsSet), logging.Attr.Err(err))
+	return connect.NewError(connect.CodeUnavailable, ErrNotHeld)
 }
