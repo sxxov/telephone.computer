@@ -65,7 +65,7 @@ func TestEveryCheckIsSwitchedOn(t *testing.T) {
 		"check:swiftlint":       "swiftlint lint --strict --quiet --config ios/.swiftlint.yml",
 		"check:swift-format":    "swift format lint --strict --recursive --parallel ios",
 		"check:ktlint":          "ktlint --relative 'android/**/*.kt*' '!**/build/**' '!**/gen/**' '!**/fixtures/**'",
-		"check:android":         "go run ./tools/heavy gradle --no-daemon -p android :lint:detekt:detekt :lint:detekt:check :lint:konsist:check :app:lintDebug :core-client:test",
+		"check:android":         "go run ./tools/heavy gradle --no-daemon -p android :lint:detekt:detekt :lint:detekt:check :lint:konsist:check :app:lintDebug :core-client:test :app:testDebugUnitTest",
 		"check:core-client-ios": "go run ./tools/heavy swift test --package-path ios/Packages/CoreClient",
 		"test:android-l3":       "go run ./tools/heavy gradle --no-daemon -p android verifyRoborazziDebug",
 		"tidy":                  "go run ./tools/tidy",
