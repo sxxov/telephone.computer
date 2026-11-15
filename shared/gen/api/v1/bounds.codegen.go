@@ -136,6 +136,10 @@ const (
 	UploadWindowRequest_ParticipantsMaxItems = 1024
 	// UploadWindowRequest_SelfMaxItems is the (buf.validate.field).repeated.max_items of self.
 	UploadWindowRequest_SelfMaxItems = 1024
+	// UploadWindowRequest_SelfItemsMinLen is the (buf.validate.field).repeated.items.string.min_len of self.
+	UploadWindowRequest_SelfItemsMinLen = 1
+	// UploadWindowRequest_SelfItemsMaxLen is the (buf.validate.field).repeated.items.string.max_len of self.
+	UploadWindowRequest_SelfItemsMaxLen = 256
 	// UploadWindowRequest_WaitMsLte is the (buf.validate.field).uint32.lte of wait_ms.
 	UploadWindowRequest_WaitMsLte = 30000
 )
@@ -238,6 +242,10 @@ const (
 	RememberRequest_ParticipantsMaxItems = 1024
 	// RememberRequest_SelfMaxItems is the (buf.validate.field).repeated.max_items of self.
 	RememberRequest_SelfMaxItems = 1024
+	// RememberRequest_SelfItemsMinLen is the (buf.validate.field).repeated.items.string.min_len of self.
+	RememberRequest_SelfItemsMinLen = 1
+	// RememberRequest_SelfItemsMaxLen is the (buf.validate.field).repeated.items.string.max_len of self.
+	RememberRequest_SelfItemsMaxLen = 256
 )
 
 // ClearMemoriesRequest's bounds, as its fields' protovalidate rules state them.

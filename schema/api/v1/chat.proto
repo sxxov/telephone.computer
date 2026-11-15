@@ -110,7 +110,15 @@ message UploadWindowRequest {
   // The owner's own sender ids in this chat: their login's, from any of their devices, within the same cap.
   repeated string self = 7 [
     (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
-    (buf.validate.field).repeated.max_items = 1024
+    (buf.validate.field).repeated = {
+      max_items: 1024
+      items: {
+        string: {
+          min_len: 1
+          max_len: 256
+        }
+      }
+    }
   ];
   // How long the call may wait for the window's processing to finish, in milliseconds: core/sync's liveWait for a live
   // window in the foreground, so its answer carries the summary; 0 to be answered once the window is accepted. At most
@@ -337,7 +345,15 @@ message RememberRequest {
   // The owner's own sender ids in this chat: their login's, from any of their devices.
   repeated string self = 5 [
     (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
-    (buf.validate.field).repeated.max_items = 1024
+    (buf.validate.field).repeated = {
+      max_items: 1024
+      items: {
+        string: {
+          min_len: 1
+          max_len: 256
+        }
+      }
+    }
   ];
 }
 
