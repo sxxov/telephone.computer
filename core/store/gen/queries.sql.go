@@ -1575,7 +1575,7 @@ func (q *Queries) StartPlan(ctx context.Context, arg StartPlanParams) error {
 }
 
 const timelineAfter = `-- name: TimelineAfter :many
-SELECT m.rowid, m.sort_ts, m.seq, m.from_me, m.text, m.status, coalesce(p.display_name, '') AS sender_name
+SELECT m.rowid, m.sort_ts, m.seq, m.sender, m.from_me, m.text, m.status, coalesce(p.display_name, '') AS sender_name
 FROM chat AS c
 JOIN account AS a ON a.id = c.account_id
 JOIN message AS m ON m.chat_id = c.id
@@ -1596,6 +1596,7 @@ type TimelineAfterRow struct {
 	Rowid      int64
 	SortTs     int64
 	Seq        int64
+	Sender     string
 	FromMe     bool
 	Text       string
 	Status     core.MessageStatus
@@ -1621,6 +1622,7 @@ func (q *Queries) TimelineAfter(ctx context.Context, arg TimelineAfterParams) ([
 			&i.Rowid,
 			&i.SortTs,
 			&i.Seq,
+			&i.Sender,
 			&i.FromMe,
 			&i.Text,
 			&i.Status,
@@ -1640,7 +1642,7 @@ func (q *Queries) TimelineAfter(ctx context.Context, arg TimelineAfterParams) ([
 }
 
 const timelineAtOrBefore = `-- name: TimelineAtOrBefore :many
-SELECT m.rowid, m.sort_ts, m.seq, m.from_me, m.text, m.status, coalesce(p.display_name, '') AS sender_name
+SELECT m.rowid, m.sort_ts, m.seq, m.sender, m.from_me, m.text, m.status, coalesce(p.display_name, '') AS sender_name
 FROM chat AS c
 JOIN account AS a ON a.id = c.account_id
 JOIN message AS m ON m.chat_id = c.id
@@ -1661,6 +1663,7 @@ type TimelineAtOrBeforeRow struct {
 	Rowid      int64
 	SortTs     int64
 	Seq        int64
+	Sender     string
 	FromMe     bool
 	Text       string
 	Status     core.MessageStatus
@@ -1687,6 +1690,7 @@ func (q *Queries) TimelineAtOrBefore(ctx context.Context, arg TimelineAtOrBefore
 			&i.Rowid,
 			&i.SortTs,
 			&i.Seq,
+			&i.Sender,
 			&i.FromMe,
 			&i.Text,
 			&i.Status,

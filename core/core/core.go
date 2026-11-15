@@ -82,7 +82,8 @@ func (c *Core) Start(ctx context.Context, req *corev1.StartRequest) (*corev1.Sta
 }
 
 // ObserveTimeline sends the complete first snapshot of the chat's window from core.sqlite, then its keyed changes as
-// writes commit, until ctx ends.
+// writes commit, until ctx ends. It reads the device's time zone from the host once, as it opens, and ends each run's
+// day there.
 func (c *Core) ObserveTimeline(ctx context.Context, req *corev1.ObserveTimelineRequest,
 	send func(*corev1.ObserveTimelineResponse) error,
 ) error {
@@ -90,7 +91,11 @@ func (c *Core) ObserveTimeline(ctx context.Context, req *corev1.ObserveTimelineR
 	if s == nil {
 		return ErrNotStarted
 	}
-	return s.ObserveTimeline(ctx, req, send)
+	zone, err := coresync.Zone(ctx, c.host)
+	if err != nil {
+		return err
+	}
+	return s.ObserveTimeline(ctx, req, zone, send)
 }
 
 // ObserveInbox sends the complete first snapshot of the chat list from core.sqlite, then its keyed changes as writes

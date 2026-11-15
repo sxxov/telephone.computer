@@ -12,14 +12,8 @@ import (
 	"telephone.computer/core/api"
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/core"
+	"telephone.computer/core/sync/windowtest"
 )
-
-// host answers no platform host method: the core calls none yet.
-type host struct{}
-
-func (host) Call(method string, _ []byte) ([]byte, error) {
-	return nil, errors.New("no platform host method " + method)
-}
 
 // event is one call the core made on a Sink: an answer, or the end.
 type event struct {
@@ -109,7 +103,7 @@ func TestSinks(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
-				bound, s := api.NewCore(host{}), make(sink, 4)
+				bound, s := api.NewCore(windowtest.Host{}), make(sink, 4)
 				if c.subscribe {
 					bound.Subscribe(c.method, c.request, s)
 				} else {
@@ -143,7 +137,7 @@ func TestSinks(t *testing.T) {
 func TestABackgroundSentBeforeAForegroundNeverOutlastsIt(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		bound := api.NewCore(host{})
+		bound := api.NewCore(windowtest.Host{})
 		call := func(method string, request proto.Message) sink {
 			s := make(sink, 2)
 			bound.Call(method, encode(request), s)
@@ -179,7 +173,7 @@ func TestASubscriptionEndsWithNoErrorWhenTheAppCancels(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	synctest.Test(t, func(t *testing.T) {
-		bound, started := api.NewCore(host{}), make(sink, 4)
+		bound, started := api.NewCore(windowtest.Host{}), make(sink, 4)
 		bound.Call(corev1.LifecycleServiceStartProcedure, encode(&corev1.StartRequest{DataDirectory: dir}), started)
 		if e, ok := started.await(); !ok || e.done {
 			t.Fatalf("Start's first event %+v (%t); want its answer", e, ok)

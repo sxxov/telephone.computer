@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -135,11 +136,17 @@ func observing[U any](ctx context.Context,
 	return out
 }
 
-// observe runs ObserveTimeline as observing does.
+// observe is observeIn on a device in UTC.
 func observe(ctx context.Context, s *Store,
 	req *corev1.ObserveTimelineRequest) <-chan observed[*corev1.ObserveTimelineResponse] {
+	return observeIn(ctx, s, req, time.UTC)
+}
+
+// observeIn runs ObserveTimeline in zone as observing does.
+func observeIn(ctx context.Context, s *Store, req *corev1.ObserveTimelineRequest,
+	zone *time.Location) <-chan observed[*corev1.ObserveTimelineResponse] {
 	return observing(ctx, func(ctx context.Context, send func(*corev1.ObserveTimelineResponse) error) error {
-		return s.ObserveTimeline(ctx, req, send)
+		return s.ObserveTimeline(ctx, req, zone, send)
 	})
 }
 
@@ -295,6 +302,137 @@ func TestObserveTimelineKeepsAnAnchoredWindowWhereItOpenedWhenTheAnchorGoes(t *t
 		want := fmt.Sprintf(`remove %s, insert %s after ""`, rowKey(all[4]), rowKey(all[2]))
 		if update, err := next(updates); err != nil || describe(update) != want {
 			t.Errorf("got %q (%v), want %q", describe(update), err, want)
+		}
+	})
+}
+
+// on is a time on 8 November 2026 in UTC, the day that ends at 16:00 in Kuala Lumpur.
+func on(hour, minute int) int64 {
+	return time.Date(2026, 11, 8, hour, minute, 0, 0, time.UTC).UnixMilli()
+}
+
+// runsOf are the rows' places in their runs, in order, in short words: "first last alone".
+func runsOf(list []*corev1.TimelineRow) string {
+	words := make([]string, len(list))
+	for i, row := range list {
+		words[i] = strings.ToLower(strings.TrimPrefix(row.GetRun().String(), "RUN_POSITION_"))
+	}
+	return strings.Join(words, " ")
+}
+
+func TestObserveTimelineRunsOneSendersMessagesOnOneDay(t *testing.T) {
+	t.Parallel()
+	kualaLumpur, err := time.LoadLocation("Asia/Kuala_Lumpur")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, tc := range map[string]struct {
+		messages []coredb.InsertMessageParams
+		zone     *time.Location
+		anchor   int    // the index of the anchor message, or -1 for none
+		limit    uint32 // the window; 0 for every message
+		want     string
+	}{
+		"one sender's messages run, the person's own apart": {
+			messages: []coredb.InsertMessageParams{message("alice", on(9, 0), "a"), message("alice", on(9, 1), "b"),
+				message("alice", on(9, 2), "c"), message("me", on(9, 3), "d"), message("me", on(9, 4), "e"),
+				message("bob", on(9, 5), "f")},
+			zone: time.UTC, anchor: -1, want: "first middle last first last alone",
+		},
+		"two senders with one name run apart": {
+			messages: []coredb.InsertMessageParams{message("alice", on(9, 0), "a"), message("alicia", on(9, 1), "b"),
+				message("alicia", on(9, 2), "c"), message("alice", on(9, 3), "d")},
+			zone: time.UTC, anchor: -1, want: "alone first last alone",
+		},
+		"midnight in the device's zone ends a run": {
+			messages: []coredb.InsertMessageParams{message("bob", on(15, 58), "a"), message("bob", on(15, 59), "b"),
+				message("bob", on(16, 0), "c"), message("bob", on(16, 1), "d")},
+			zone: kualaLumpur, anchor: -1, want: "first last first last",
+		},
+		"midnight in another zone does not": {
+			messages: []coredb.InsertMessageParams{message("bob", on(15, 59), "a"), message("bob", on(16, 0), "b")},
+			zone:     time.UTC, anchor: -1, want: "first last",
+		},
+		"the rows just outside the window join its edges": {
+			messages: []coredb.InsertMessageParams{message("bob", on(9, 0), "a"), message("bob", on(9, 1), "b"),
+				message("bob", on(9, 2), "c"), message("bob", on(9, 3), "d"), message("bob", on(9, 4), "e")},
+			zone: time.UTC, anchor: 2, limit: 3, want: "middle middle middle",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				s := coreSQLite.Open(t)
+				var rowids []int64
+				if err := s.Write(t.Context(), func(q *coredb.Queries) error {
+					if err := seeded(&rowids, tc.messages...)(q); err != nil {
+						return err
+					}
+					// Alicia shares Alice's name.
+					return q.SetPerson(context.Background(), coredb.SetPersonParams{Network: testNetwork, ID: "alicia",
+						Name: "Alice"})
+				}); err != nil {
+					t.Fatal(err)
+				}
+				req := &corev1.ObserveTimelineRequest{ChatKey: seedKey, Limit: tc.limit}
+				if tc.limit == 0 {
+					req.Limit = uint32(len(rowids))
+				}
+				if tc.anchor >= 0 {
+					req.AnchorKey = rowKey(rowids[tc.anchor])
+				}
+				snapshot, err := next(observeIn(t.Context(), s, req, tc.zone))
+				if got := runsOf(snapshot.GetRows()); err != nil || got != tc.want {
+					t.Errorf("runs %q (%v), want %q", got, err, tc.want)
+				}
+			})
+		})
+	}
+}
+
+// A message that arrives or goes beside a row updates that row's run, so the screen redraws its corners and its name.
+func TestObserveTimelineUpdatesTheRunsBesideARowThatArrivesOrGoes(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		s := coreSQLite.Open(t)
+		var rowids []int64
+		if err := s.Write(t.Context(), seeded(&rowids, message("bob", on(9, 0), "a"),
+			message("bob", on(9, 1), "b"))); err != nil {
+			t.Fatal(err)
+		}
+		a, b := rowKey(rowids[0]), rowKey(rowids[1])
+		updates := observe(t.Context(), s, &corev1.ObserveTimelineRequest{ChatKey: seedKey, Limit: 10})
+		if snapshot, err := next(updates); err != nil || runsOf(snapshot.GetRows()) != "first last" {
+			t.Fatalf("snapshot runs %q (%v), want first and last", runsOf(snapshot.GetRows()), err)
+		}
+		steps := []struct {
+			name  string
+			write func(*coredb.Queries) error
+			want  func() string // once the write has committed
+			runs  string
+		}{
+			{"the same sender's next message", inserting(&rowids, message("bob", on(9, 2), "c")), func() string {
+				return fmt.Sprintf(`update %s, insert %s after %q`, b, rowKey(rowids[2]), b)
+			}, "first middle last"},
+			{"a run's middle goes", func(q *coredb.Queries) error {
+				return q.DeleteMessage(context.Background(), rowids[1])
+			}, func() string { return "remove " + b }, "first last"},
+			{"another sender between", inserting(&rowids, message("alice", on(9, 1), "x")), func() string {
+				return fmt.Sprintf(`update %s, insert %s after %q, update %s`, a, rowKey(rowids[3]), a, rowKey(rowids[2]))
+			}, "alone alone alone"},
+		}
+		for _, step := range steps {
+			if err := s.Write(t.Context(), step.write); err != nil {
+				t.Fatalf("%s: %v", step.name, err)
+			}
+			if update, err := next(updates); err != nil || describe(update) != step.want() {
+				t.Errorf("%s: got %q (%v), want %q", step.name, describe(update), err, step.want())
+			}
+			// A window opened now holds the runs the update leaves.
+			snapshot, err := next(observe(t.Context(), s, &corev1.ObserveTimelineRequest{ChatKey: seedKey, Limit: 10}))
+			if got := runsOf(snapshot.GetRows()); err != nil || got != step.runs {
+				t.Errorf("%s: runs %q (%v), want %q", step.name, got, err, step.runs)
+			}
 		}
 	})
 }

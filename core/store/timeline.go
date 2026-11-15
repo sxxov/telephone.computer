@@ -21,8 +21,9 @@ var newest = coredb.TimelinePositionRow{SortTs: math.MaxInt64, Seq: math.MaxInt6
 // ObserveTimeline streams the window of a chat's timeline that req names, as ChatService.ObserveTimeline does: up to
 // req.Limit rows in time order, the newest or those around the anchor row, as a snapshot and then keyed changes. An
 // anchored window stays where the anchor was when it opened, even if the anchor goes; an anchor the chat lacks opens
-// the newest rows. Only a write changes a timeline's rows, never the clock.
-func (s *Store) ObserveTimeline(ctx context.Context, req *corev1.ObserveTimelineRequest,
+// the newest rows. zone is the device's time zone, where a run's day ends. Only a write changes a timeline's rows,
+// never the clock.
+func (s *Store) ObserveTimeline(ctx context.Context, req *corev1.ObserveTimelineRequest, zone *time.Location,
 	send func(*corev1.ObserveTimelineResponse) error) error {
 	var anchor *coredb.TimelinePositionRow
 	return Observe(ctx, s, func(ctx context.Context, q *coredb.Queries, _ time.Time) ([]*corev1.TimelineRow,
@@ -34,7 +35,7 @@ func (s *Store) ObserveTimeline(ctx context.Context, req *corev1.ObserveTimeline
 			}
 			anchor = position
 		}
-		rows, err := timelineWindow(ctx, q, req.ChatKey, *anchor, int64(req.Limit))
+		rows, err := timelineWindow(ctx, q, req.ChatKey, *anchor, int64(req.Limit), zone)
 		return rows, time.Time{}, err
 	}, corev1.NewObserveTimelineResponse, send)
 }
@@ -55,29 +56,36 @@ func anchorPosition(ctx context.Context, q *coredb.Queries, chatKey, anchorKey s
 }
 
 // timelineWindow reads up to limit rows of a chat in time order around anchor: about half at or before it and half
-// after, taking more from one side where the other runs out.
+// after, taking more from one side where the other runs out. It reads a row more on each side than the window holds,
+// where the chat has one, so each row's run is decided beside its neighbours and the window's edges cut no run.
 func timelineWindow(ctx context.Context, q *coredb.Queries, chatKey string, anchor coredb.TimelinePositionRow,
-	limit int64) ([]*corev1.TimelineRow, error) {
+	limit int64, zone *time.Location) ([]*corev1.TimelineRow, error) {
 	older, err := q.TimelineAtOrBefore(ctx, coredb.TimelineAtOrBeforeParams{ChatKey: chatKey, SortTs: anchor.SortTs,
-		Seq: anchor.Seq, Limit: limit})
+		Seq: anchor.Seq, Limit: limit + 1})
 	if err != nil {
 		return nil, err
 	}
 	var newer []coredb.TimelineAfterRow
 	if anchor != newest {
 		if newer, err = q.TimelineAfter(ctx, coredb.TimelineAfterParams{ChatKey: chatKey, SortTs: anchor.SortTs,
-			Seq: anchor.Seq, Limit: limit}); err != nil {
+			Seq: anchor.Seq, Limit: limit + 1}); err != nil {
 			return nil, err
 		}
 	}
 	newerTaken := min(int64(len(newer)), limit-min(int64(len(older)), (limit+1)/2))
-	older = older[:min(int64(len(older)), limit-newerTaken)]
-	rows := make([]*corev1.TimelineRow, 0, len(older)+int(newerTaken))
+	olderTaken := min(int64(len(older)), limit-newerTaken)
+	// read is every row read, in time order: the window, from its index from, between its neighbours.
+	read := make([]coredb.TimelineAtOrBeforeRow, 0, len(older)+len(newer))
 	for _, row := range slices.Backward(older) {
-		rows = append(rows, timelineRow(row))
+		read = append(read, row)
 	}
-	for _, row := range newer[:newerTaken] {
-		rows = append(rows, timelineRow(coredb.TimelineAtOrBeforeRow(row)))
+	for _, row := range newer {
+		read = append(read, coredb.TimelineAtOrBeforeRow(row))
+	}
+	from := int64(len(older)) - olderTaken
+	rows := make([]*corev1.TimelineRow, olderTaken+newerTaken)
+	for i := range rows {
+		rows[i] = timelineRow(read, int(from)+i, zone)
 	}
 	return rows, nil
 }
@@ -94,14 +102,37 @@ func RowidOf(key string) (int64, bool) {
 	return rowid, err == nil && rowKey(rowid) == key
 }
 
-// timelineRow is a message as the conversation draws it, keyed by its rowid. The store holds no message's quote,
-// reactions or edits yet, and the server sends no memories, so every row quotes none and has no memory mark. Each
-// stands alone in its run until the core decides runs.
-func timelineRow(row coredb.TimelineAtOrBeforeRow) *corev1.TimelineRow {
+// timelineRow is the message read[i] as the conversation draws it, keyed by its rowid, in its place in its run among
+// the rows beside it in zone. The store holds no message's quote, reactions or edits yet, and the server sends no
+// memories, so every row quotes none and has no memory mark.
+func timelineRow(read []coredb.TimelineAtOrBeforeRow, i int, zone *time.Location) *corev1.TimelineRow {
+	row := read[i]
 	return &corev1.TimelineRow{Key: rowKey(row.Rowid), SenderName: senderNameOf(row.SenderName, row.FromMe),
 		FromMe: row.FromMe, Text: row.Text, SentAt: timestamppb.New(time.UnixMilli(row.SortTs)), Status: row.Status,
 		Quote:  &corev1.TimelineRow_Quote{Quote: &corev1.TimelineRow_Quote_Empty_{Empty: &corev1.TimelineRow_Quote_Empty{}}},
-		Memory: corev1.MemoryMark_MEMORY_MARK_NONE, Run: corev1.RunPosition_RUN_POSITION_ALONE}
+		Memory: corev1.MemoryMark_MEMORY_MARK_NONE,
+		Run:    runPosition(i > 0 && joined(read[i-1], row, zone), i+1 < len(read) && joined(row, read[i+1], zone))}
+}
+
+// joined says that two rows side by side are in one run, as WhatsApp runs them (C150): one sender sent both, by the
+// network's id for them and never their name, which two people may share, on one day in zone.
+func joined(a, b coredb.TimelineAtOrBeforeRow, zone *time.Location) bool {
+	ay, am, ad := time.UnixMilli(a.SortTs).In(zone).Date()
+	by, bm, bd := time.UnixMilli(b.SortTs).In(zone).Date()
+	return a.Sender == b.Sender && ay == by && am == bm && ad == bd
+}
+
+// runPosition is the place in its run of a row that joins the row above it, the one below, both or neither.
+func runPosition(above, below bool) corev1.RunPosition {
+	switch {
+	case above && below:
+		return corev1.RunPosition_RUN_POSITION_MIDDLE
+	case above:
+		return corev1.RunPosition_RUN_POSITION_LAST
+	case below:
+		return corev1.RunPosition_RUN_POSITION_FIRST
+	}
+	return corev1.RunPosition_RUN_POSITION_ALONE
 }
 
 // senderNameOf is the name a message shows for its sender, as every read that names one gives it: the sender's display

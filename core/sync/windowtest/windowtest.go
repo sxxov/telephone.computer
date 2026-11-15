@@ -45,31 +45,34 @@ type Host struct {
 
 // Client is h through the generated client, as the core calls the app.
 func (h Host) Client() corev1.PlatformHostService {
-	return corev1.NewPlatformHostServiceClient(func(procedure string, _ []byte) ([]byte, error) {
-		switch procedure {
-		case corev1.PlatformHostServiceReadSecretProcedure:
-			switch {
-			case h.Locked:
-				return nil, ErrLocked
-			case h.Unset:
-				return proto.Marshal(&corev1.ReadSecretResponse{})
-			case h.Token == "":
-				return proto.Marshal(&corev1.ReadSecretResponse{
-					Outcome: &corev1.ReadSecretResponse_Missing_{Missing: &corev1.ReadSecretResponse_Missing{}},
-				})
-			}
+	return corev1.NewPlatformHostServiceClient(h.Call)
+}
+
+// Call answers a platform host method as the app's host does across the binding, encoded.
+func (h Host) Call(procedure string, _ []byte) ([]byte, error) {
+	switch procedure {
+	case corev1.PlatformHostServiceReadSecretProcedure:
+		switch {
+		case h.Locked:
+			return nil, ErrLocked
+		case h.Unset:
+			return proto.Marshal(&corev1.ReadSecretResponse{})
+		case h.Token == "":
 			return proto.Marshal(&corev1.ReadSecretResponse{
-				Outcome: &corev1.ReadSecretResponse_Found_{Found: &corev1.ReadSecretResponse_Found{Value: h.Token}},
+				Outcome: &corev1.ReadSecretResponse_Missing_{Missing: &corev1.ReadSecretResponse_Missing{}},
 			})
-		case corev1.PlatformHostServiceTimeZoneProcedure:
-			zone := h.Zone
-			if zone == "" {
-				zone = "UTC"
-			}
-			return proto.Marshal(&corev1.TimeZoneResponse{Name: zone})
 		}
-		return nil, fmt.Errorf("the tests' host does not answer %s", procedure)
-	})
+		return proto.Marshal(&corev1.ReadSecretResponse{
+			Outcome: &corev1.ReadSecretResponse_Found_{Found: &corev1.ReadSecretResponse_Found{Value: h.Token}},
+		})
+	case corev1.PlatformHostServiceTimeZoneProcedure:
+		zone := h.Zone
+		if zone == "" {
+			zone = "UTC"
+		}
+		return proto.Marshal(&corev1.TimeZoneResponse{Name: zone})
+	}
+	return nil, fmt.Errorf("the tests' host does not answer %s", procedure)
 }
 
 // Receipt is the server's answer that it has made the window's memories.

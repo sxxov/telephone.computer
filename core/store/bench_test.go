@@ -47,7 +47,7 @@ var errFirstUpdate = errors.New("the first update arrived")
 
 // firstSnapshot observes the chat's newest rows and returns at its first update, which it checks is a full snapshot.
 func firstSnapshot(s *Store, limit uint32) error {
-	err := s.ObserveTimeline(context.Background(), &corev1.ObserveTimelineRequest{ChatKey: seedKey, Limit: limit},
+	err := s.ObserveTimeline(context.Background(), &corev1.ObserveTimelineRequest{ChatKey: seedKey, Limit: limit}, time.UTC,
 		func(response *corev1.ObserveTimelineResponse) error {
 			if !response.Snapshot || len(response.Rows) != int(limit) {
 				return fmt.Errorf("first update: snapshot %v with %d rows", response.Snapshot, len(response.Rows))
@@ -117,7 +117,7 @@ func BenchmarkTimelineReadAgainWithNoChange(b *testing.B) {
 	read := func() []*corev1.TimelineRow {
 		var rows []*corev1.TimelineRow
 		if err := s.Read(context.Background(), func(q *coredb.Queries) (err error) {
-			rows, err = timelineWindow(context.Background(), q, seedKey, newest, 50)
+			rows, err = timelineWindow(context.Background(), q, seedKey, newest, 50, time.UTC)
 			return err
 		}); err != nil {
 			b.Fatal(err)

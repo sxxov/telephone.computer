@@ -207,7 +207,7 @@ WHERE c.key = @chat_key AND m.rowid = @rowid;
 -- TimelineAtOrBefore is a chat's rows at or before a position, newest first: with the largest position, its newest
 -- rows.
 -- name: TimelineAtOrBefore :many
-SELECT m.rowid, m.sort_ts, m.seq, m.from_me, m.text, m.status, coalesce(p.display_name, '') AS sender_name
+SELECT m.rowid, m.sort_ts, m.seq, m.sender, m.from_me, m.text, m.status, coalesce(p.display_name, '') AS sender_name
 FROM chat AS c
 JOIN account AS a ON a.id = c.account_id
 JOIN message AS m ON m.chat_id = c.id
@@ -218,7 +218,7 @@ LIMIT @limit;
 
 -- TimelineAfter is a chat's rows after a position, oldest first.
 -- name: TimelineAfter :many
-SELECT m.rowid, m.sort_ts, m.seq, m.from_me, m.text, m.status, coalesce(p.display_name, '') AS sender_name
+SELECT m.rowid, m.sort_ts, m.seq, m.sender, m.from_me, m.text, m.status, coalesce(p.display_name, '') AS sender_name
 FROM chat AS c
 JOIN account AS a ON a.id = c.account_id
 JOIN message AS m ON m.chat_id = c.id

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"time"
 
 	"google.golang.org/protobuf/encoding/protodelim"
 	"google.golang.org/protobuf/proto"
@@ -66,7 +67,8 @@ var errEnough = errors.New("observed enough")
 // what the chat's ObserveTimeline sent meanwhile: a snapshot of its newest rows, then an update for each event, which
 // is one Store.Write. Each event is written once the update before it has come, so each update is one event's, as
 // Observe takes the commits that land during a read together. Every event changes a row of a window that holds the
-// whole chat, so every write brings its update. The same seed writes the same chat and frames.
+// whole chat, so every write brings its update. The same seed writes the same chat and frames, its runs' days ended in
+// UTC.
 func Generate(ctx context.Context, s *store.Store, seed uint64, rows int) ([]Frame, error) {
 	g := newGenerator(s, seed, rows)
 	if err := s.Write(ctx, g.seed(ctx)); err != nil {
@@ -74,7 +76,7 @@ func Generate(ctx context.Context, s *store.Store, seed uint64, rows int) ([]Fra
 	}
 	var frames []Frame
 	kind := Snapshot
-	err := s.ObserveTimeline(ctx, &corev1.ObserveTimelineRequest{ChatKey: chatKey, Limit: g.limit},
+	err := s.ObserveTimeline(ctx, &corev1.ObserveTimelineRequest{ChatKey: chatKey, Limit: g.limit}, time.UTC,
 		func(update *corev1.ObserveTimelineResponse) error {
 			frames = append(frames, Frame{kind, update})
 			var more bool
@@ -96,7 +98,7 @@ func Generate(ctx context.Context, s *store.Store, seed uint64, rows int) ([]Fra
 // latest returns the snapshot a fresh ObserveTimeline of the chat sends first: its newest rows, up to limit, in order.
 func latest(ctx context.Context, s *store.Store, limit uint32) ([]*corev1.TimelineRow, error) {
 	var rows []*corev1.TimelineRow
-	err := s.ObserveTimeline(ctx, &corev1.ObserveTimelineRequest{ChatKey: chatKey, Limit: limit},
+	err := s.ObserveTimeline(ctx, &corev1.ObserveTimelineRequest{ChatKey: chatKey, Limit: limit}, time.UTC,
 		func(snapshot *corev1.ObserveTimelineResponse) error {
 			rows = snapshot.Rows
 			return errEnough
