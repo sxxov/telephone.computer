@@ -23,7 +23,9 @@ import (
 // returns their findings once each, in file order, with files relative to dir. A package that does not load is an
 // error, never a pass.
 func Run(dir string, env []string, analyzers []*analysis.Analyzer, patterns ...string) ([]baselines.Finding, error) {
-	config := &packages.Config{Mode: packages.LoadSyntax, Tests: true, Dir: dir, Env: append(os.Environ(), env...)}
+	// NeedModule gives each pass its package's module (analysis.Pass.Module), which a rule about the module reads.
+	mode := packages.LoadSyntax | packages.NeedModule
+	config := &packages.Config{Mode: mode, Tests: true, Dir: dir, Env: append(os.Environ(), env...)}
 	pkgs, err := packages.Load(config, patterns...)
 	if err != nil {
 		return nil, err

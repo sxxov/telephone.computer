@@ -13,6 +13,7 @@ import (
 	"telephone.computer/tools/analyzers/logging"
 	"telephone.computer/tools/analyzers/networkname"
 	"telephone.computer/tools/analyzers/newmc"
+	"telephone.computer/tools/analyzers/noclimb"
 	"telephone.computer/tools/analyzers/nodisk"
 	"telephone.computer/tools/analyzers/nodocs"
 	"telephone.computer/tools/analyzers/nosleep"
@@ -34,6 +35,7 @@ var All = []*analysis.Analyzer{
 	logging.Analyzer,
 	networkname.Analyzer,
 	newmc.Analyzer,
+	noclimb.Analyzer,
 	nodisk.Analyzer,
 	nodocs.Analyzer,
 	nosleep.Analyzer,

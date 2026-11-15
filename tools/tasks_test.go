@@ -28,7 +28,7 @@ var separator = regexp.MustCompile(`&&|\|\||;|\|`)
 func tasks(t *testing.T) map[string]mise.Task {
 	t.Helper()
 	fixture.Outside(t, "mise.toml")
-	all, err := mise.Tasks(t.Context(), "..", nil)
+	all, err := mise.Tasks(t.Context(), fixture.RepositoryRoot(t), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +41,7 @@ func tasks(t *testing.T) map[string]mise.Task {
 // tools/deploy, which ships main's commit alone, never a bare fly deploy of the folder it runs in.
 func TestEveryCheckIsSwitchedOn(t *testing.T) {
 	all := tasks(t)
-	missed, err := checkRunsEveryCheckTask(t.Context(), "..", nil, all)
+	missed, err := checkRunsEveryCheckTask(t.Context(), fixture.RepositoryRoot(t), nil, all)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -607,11 +607,11 @@ func projectServer(node *yaml.Node) []baselines.Finding {
 // TestDependencyVerificationStaysStrict does, and keys its cached result on serverScript (fixture.Outside).
 func TestEveryBuildTalksToTheServerOverTLSButTheDevTasks(t *testing.T) {
 	all := tasks(t)
-	env, err := mise.Env(t.Context(), "..", nil)
+	env, err := mise.Env(t.Context(), fixture.RepositoryRoot(t), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	vars, err := mise.Vars(t.Context(), "..", nil)
+	vars, err := mise.Vars(t.Context(), fixture.RepositoryRoot(t), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -619,7 +619,8 @@ func TestEveryBuildTalksToTheServerOverTLSButTheDevTasks(t *testing.T) {
 		t.Errorf("mise.toml: task %q %s", p.task, p.msg)
 	}
 	fixture.Outside(t, serverScript)
-	found, err := appsTakeTheServer("..", func(path string) string { return fixture.Outside(t, path) })
+	outside := func(path string) string { return fixture.Outside(t, path) }
+	found, err := appsTakeTheServer(fixture.RepositoryRoot(t), outside)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -630,7 +631,7 @@ func TestEveryBuildTalksToTheServerOverTLSButTheDevTasks(t *testing.T) {
 
 func TestTasksKeepTheRules(t *testing.T) {
 	all := tasks(t)
-	vars, err := mise.Vars(t.Context(), "..", nil)
+	vars, err := mise.Vars(t.Context(), fixture.RepositoryRoot(t), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -649,7 +650,8 @@ func TestTasksKeepTheRules(t *testing.T) {
 // could mise.toml's environment, a gradle.properties, build code or the metadata's configuration (verificationLoosened).
 // It reads mise.toml and the metadata through fixture.Outside, and walks android/ at the repository's root.
 func TestDependencyVerificationStaysStrict(t *testing.T) {
-	found, err := verificationLoosened("..", func(path string) string { return fixture.Outside(t, path) })
+	outside := func(path string) string { return fixture.Outside(t, path) }
+	found, err := verificationLoosened(fixture.RepositoryRoot(t), outside)
 	if err != nil {
 		t.Fatal(err)
 	}
