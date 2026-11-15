@@ -476,6 +476,30 @@ func (q *Queries) RecolorSpace(ctx context.Context, arg RecolorSpaceParams) (int
 	return result.RowsAffected()
 }
 
+const registerChat = `-- name: RegisterChat :exec
+INSERT INTO chats (owner_id, chat_key, canonical_id, registered_at)
+VALUES (?1, ?2, ?3, ?4)
+ON CONFLICT (owner_id, chat_key) DO NOTHING
+`
+
+type RegisterChatParams struct {
+	OwnerID      string
+	ChatKey      string
+	CanonicalID  string
+	RegisteredAt int64
+}
+
+// Registers a chat of a user's. One registered already keeps its first registration, and no row is written.
+func (q *Queries) RegisterChat(ctx context.Context, arg RegisterChatParams) error {
+	_, err := q.db.ExecContext(ctx, registerChat,
+		arg.OwnerID,
+		arg.ChatKey,
+		arg.CanonicalID,
+		arg.RegisteredAt,
+	)
+	return err
+}
+
 const releasePushToken = `-- name: ReleasePushToken :exec
 DELETE FROM push_registrations
 WHERE gateway = ?1 AND token = ?2 AND device_id != ?3

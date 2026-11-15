@@ -191,3 +191,9 @@ ON CONFLICT (space_id, user_id) DO NOTHING;
 
 -- name: DropJoinRequest :execrows
 DELETE FROM space_join_requests WHERE space_id = @space_id AND user_id = @user_id;
+
+-- name: RegisterChat :exec
+-- Registers a chat of a user's. One registered already keeps its first registration, and no row is written.
+INSERT INTO chats (owner_id, chat_key, canonical_id, registered_at)
+VALUES (@owner_id, @chat_key, @canonical_id, @registered_at)
+ON CONFLICT (owner_id, chat_key) DO NOTHING;
