@@ -770,7 +770,7 @@ The highest-risk screen is built first, as a measured spike (gate G3).
 - store webhooks and billing;
 - the push relay and the APNs and FCM senders;
 - invite email;
-- a one-minute ticker over a `deferred` table.
+- a ticker over a `deferred` table, which runs each row as it falls due.
 
 There are no worker app, relay app, deploy CLI or VM pool: one `fly.toml`, one Dockerfile stage producing a static
 binary, `fly deploy`.

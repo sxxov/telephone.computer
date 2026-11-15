@@ -1,7 +1,8 @@
 // Package deferred runs the work that must outlive a request (RFC §7.3): each row of control.db's deferred table is a
-// kind of work, a key and a due time. A ticker runs what is due once a minute, so an idle server makes one query a
-// minute, which also tells how late the queue runs (Ticker.Age). Work is scheduled with the generated ScheduleDeferred, inside the transaction that decides it, and a
-// restart loses nothing, since the rows are the queue.
+// kind of work, a key and a due time. A ticker runs each row as it falls due: it reads when the earliest work is due
+// at each commit to control.db, at that time, and at least once a minute, so an idle server makes one query a minute,
+// which also tells how late the queue runs (Ticker.Age). Work is scheduled with the generated ScheduleDeferred, inside
+// the transaction that decides it, and a restart loses nothing, since the rows are the queue.
 package deferred
 
 import (
@@ -20,7 +21,7 @@ import (
 	"telephone.computer/shared/sqltx"
 )
 
-// Interval is how often the ticker runs.
+// Interval is the longest the ticker waits between reads: how often an idle server reads the queue.
 const Interval = time.Minute
 
 // errNoHandler fails a row whose kind no handler runs: a handler not wired in. The row stays, so the work runs once a
@@ -45,8 +46,9 @@ type Ticker struct {
 	control  *sqltx.File
 	handlers map[serverv1.DeferredKind]Handler
 	logger   *slog.Logger
-	// firstDue is when the oldest work first fell due, in Unix milliseconds, as the last tick read it; 0 for none.
-	firstDue atomic.Int64
+	// firstDue is when the oldest work first fell due, and nextDue when the earliest work is due, in Unix
+	// milliseconds, as the last tick read them; 0 for none.
+	firstDue, nextDue atomic.Int64
 }
 
 // New returns a Ticker over control.db that runs each kind of work with its handler.
@@ -54,21 +56,37 @@ func New(control *sqltx.File, handlers map[serverv1.DeferredKind]Handler, logger
 	return &Ticker{control: control, handlers: handlers, logger: logger}
 }
 
-// Run ticks every Interval until ctx ends, then returns once the tick in progress has recorded its outcome. A tick cut
-// short by ctx ending is not a failure: the work it did not claim stays due.
+// Run ticks at once, then again at the next commit to control.db, when the earliest work falls due, or after Interval,
+// whichever comes first, until ctx ends; it returns once the tick in progress has recorded its outcome. It takes the
+// commit signal before each tick reads, so a commit during a tick, its own claims included, brings one more read and
+// none is missed: a burst of commits costs one read for each tick it spans. A tick cut short by ctx ending is not a
+// failure: the work it did not claim stays due.
 func (t *Ticker) Run(ctx context.Context) {
-	ticker := time.NewTicker(Interval)
-	defer ticker.Stop()
+	timer := time.NewTimer(Interval)
+	defer timer.Stop()
 	for {
+		commit := t.control.NextCommit()
+		if err := t.Tick(ctx); err != nil && ctx.Err() == nil {
+			t.logger.Error("deferred tick failed", logging.Attr.Err(err))
+		}
+		timer.Reset(t.wait(time.Now()))
 		select {
 		case <-ctx.Done():
 			return
-		case <-ticker.C:
-			if err := t.Tick(ctx); err != nil && ctx.Err() == nil {
-				t.logger.Error("deferred tick failed", logging.Attr.Err(err))
-			}
+		case <-timer.C:
+		case <-commit:
 		}
 	}
+}
+
+// wait is how long Run waits before its next read, at the latest: until the earliest work falls due, as the last tick
+// read it, or Interval.
+func (t *Ticker) wait(now time.Time) time.Duration {
+	next := t.nextDue.Load()
+	if next == 0 {
+		return Interval
+	}
+	return min(max(time.UnixMilli(next).Sub(now), 0), Interval)
 }
 
 // Age is how long ago the oldest work in the queue first fell due, as of the last tick: how late the queue runs. It is
@@ -94,6 +112,7 @@ func (t *Ticker) Tick(ctx context.Context) error {
 		return err
 	}
 	t.firstDue.Store(summary.FirstDueAt)
+	t.nextDue.Store(summary.NextDueAt)
 	if summary.NextDueAt == 0 || summary.NextDueAt > time.Now().UnixMilli() {
 		return nil
 	}

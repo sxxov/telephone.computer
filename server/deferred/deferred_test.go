@@ -10,7 +10,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -247,36 +246,63 @@ func TestTheQueueAgesWhileItsOldestWorkKeepsFailing(t *testing.T) {
 	})
 }
 
-// Run ticks once every Interval, so an idle server queries control.db once a minute, and returns when its context ends.
-func TestRunTicksOnceAnInterval(t *testing.T) {
+// Run runs work as it falls due, at once when a commit to control.db schedules it, and reads at least once an Interval,
+// so an idle server queries control.db once a minute: work a second handle on the file schedules, whose commit the
+// ticker is not told of, runs at that read. Run returns when its context ends.
+func TestRunRunsWorkAsItFallsDue(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		db := control.Open(t)
-		if err := scheduleIn(t.Context(), db, controldb.ScheduleDeferredParams{
-			Kind: doorbell, Key: "k", DueAt: time.Now().Add(Interval / 2).UnixMilli(), Payload: []byte{},
-		}); err != nil {
-			t.Fatal(err)
+		path := filepath.Join(t.TempDir(), "control.db")
+		var handles [2]*sqltx.File // the server's, and another process's
+		for i := range handles {
+			f, err := store.OpenControl(t.Context(), path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() {
+				if err := f.Close(); err != nil {
+					t.Error(err)
+				}
+			})
+			handles[i] = f
 		}
-		var ran atomic.Int32
-		ticker := New(db, map[serverv1.DeferredKind]Handler{doorbell: func(context.Context, string, []byte) error {
-			ran.Add(1)
+		db, other := handles[0], handles[1]
+		schedule := func(f *sqltx.File, key string, after time.Duration) {
+			if err := scheduleIn(t.Context(), f, controldb.ScheduleDeferredParams{
+				Kind: doorbell, Key: key, DueAt: time.Now().Add(after).UnixMilli(), Payload: []byte{},
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var mu sync.Mutex
+		var ran []string
+		ticker := New(db, map[serverv1.DeferredKind]Handler{doorbell: func(_ context.Context, key string, _ []byte) error {
+			mu.Lock()
+			defer mu.Unlock()
+			ran = append(ran, key)
 			return nil
 		}}, slog.New(slog.DiscardHandler))
+		ranAfter := func(wait time.Duration, want ...string) {
+			time.Sleep(wait)
+			synctest.Wait()
+			mu.Lock()
+			defer mu.Unlock()
+			if !slices.Equal(ran, want) {
+				t.Fatalf("after %v more, the ticker ran %q, want %q", wait, ran, want)
+			}
+		}
+		schedule(db, "halfway", Interval/2)
 		ctx, stop := context.WithCancel(t.Context())
 		var running sync.WaitGroup
 		running.Go(func() { ticker.Run(ctx) })
 
-		// The work is due halfway through the first interval, and runs at its end.
-		for _, step := range []struct {
-			wait time.Duration
-			ran  int32
-		}{{Interval - time.Millisecond, 0}, {time.Millisecond, 1}} {
-			time.Sleep(step.wait)
-			synctest.Wait()
-			if got := ran.Load(); got != step.ran {
-				t.Fatalf("after %v more the work ran %d times, want %d", step.wait, got, step.ran)
-			}
-		}
+		ranAfter(Interval/2 - time.Millisecond)
+		ranAfter(time.Millisecond, "halfway")
+		schedule(db, "committed", 0)
+		ranAfter(0, "halfway", "committed")
+		schedule(other, "elsewhere", 0)
+		ranAfter(Interval-time.Millisecond, "halfway", "committed")
+		ranAfter(time.Millisecond, "halfway", "committed", "elsewhere")
 		stop()
 		running.Wait()
 	})
