@@ -153,12 +153,17 @@ func (d *Data) migrateTenants(ctx context.Context, dir string) error {
 // openFile opens the SQLite file at path, creating it if it does not exist, and applies its migrations (sqltx.Open),
 // returning how many it applied. The writer has WAL, so readers never block it nor it them; a busy timeout, for the
 // replicator's checkpoints; foreign keys; synchronous FULL, so a committed transaction survives losing the host, since
-// the device's acknowledgement is a committed row (RFC §7.3); and BEGIN IMMEDIATE, so a transaction that reads before
-// it writes never fails to upgrade its lock. The readers open the file read-only, once the writer has made it WAL,
-// with the same busy timeout.
+// the device's acknowledgement is a committed row (RFC §7.3); secure_delete, so a deleted row's bytes, a deleted
+// memory's text or a revoked session's digest, are zeroed as their pages are freed or rewritten, and the WAL takes
+// zeroed pages alone, the file once they are checkpointed into it (the file holds the old page until then, and the WAL
+// any frame written before the delete, until a checkpoint's later writes reuse it); and BEGIN IMMEDIATE, so a
+// transaction that reads before it writes never fails to upgrade its lock. The readers open the file read-only, once
+// the writer has made it WAL, with the same busy timeout. The bucket's copies are VACUUM INTO snapshots, which hold no
+// freed page.
 func openFile(ctx context.Context, path string, migrations fs.FS) (*sqltx.File, int, error) {
 	w, err := sql.Open("sqlite", fmt.Sprintf("file:%s?_pragma=journal_mode(WAL)&_pragma=busy_timeout(%d)"+
-		"&_pragma=foreign_keys(1)&_pragma=synchronous(FULL)&_txlock=immediate", path, busyTimeout))
+		"&_pragma=foreign_keys(1)&_pragma=synchronous(FULL)&_pragma=secure_delete(1)&_txlock=immediate", path,
+		busyTimeout))
 	if err != nil {
 		return nil, 0, err
 	}
