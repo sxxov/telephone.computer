@@ -16,7 +16,8 @@ import (
 
 // unprocessed are the window's messages, in order, that are not deleted and were processed at no revision as late as
 // theirs: a message at an earlier revision than one processed, from a device that has not seen the edit, is left out.
-// A Remember's message is kept however it was processed, unless it is deleted. read is the window's context bundle
+// A Remember's message is kept however it was processed at its own revision, unless it is deleted or was processed at
+// a later one: its old text, which an edit invalidated, makes no memory again (C10). read is the window's context bundle
 // without its deleted messages, which a device that has not seen the delete still carries: nothing is extracted from
 // them, but the model reads them, so they go too (RFC §7.3).
 func unprocessed(ctx context.Context, q *tenantdb.Queries, w ingest.Window) (fresh, read []ingest.Message,
@@ -38,10 +39,14 @@ func unprocessed(ctx context.Context, q *tenantdb.Queries, w ingest.Window) (fre
 		return nil, nil, err
 	}
 	for _, m := range w.Messages {
-		if !slices.Contains(deleted, m.ID) && (m.ID == w.Remember ||
-			!slices.ContainsFunc(done, func(p tenantdb.ProcessedRow) bool {
-				return p.MessageID == m.ID && !before(p.Revision, m.Revision)
-			})) {
+		// a revision processed as late as m's, or for a Remember's message, one later than its own
+		stale := func(p tenantdb.ProcessedRow) bool {
+			if m.ID == w.Remember {
+				return p.MessageID == m.ID && before(m.Revision, p.Revision)
+			}
+			return p.MessageID == m.ID && !before(p.Revision, m.Revision)
+		}
+		if !slices.Contains(deleted, m.ID) && !slices.ContainsFunc(done, stale) {
 			fresh = append(fresh, m)
 		}
 	}

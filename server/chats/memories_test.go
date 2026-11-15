@@ -309,6 +309,35 @@ func TestRememberKeepsAMessageOnceUntilItsMemoryIsDeleted(t *testing.T) {
 	})
 }
 
+// A Remember of a message at an earlier revision than one processed, from a device that has not seen the edit, asks
+// the model nothing and makes no memory of the old text, as a window of it would.
+func TestARememberOfAnEditedMessagesOldTextMakesNothing(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		log := logtest.New(t)
+		h := boot(t, t.TempDir(), t.TempDir())
+		ctx := h.signedIn(t)
+		const revision = "1759483860000"
+		s := h.serve(httpstub.New(t, slices.Concat(makes(t, "Dinner at Rasa at 7?", "Dinner at 7.", nil),
+			makes(t, "Dinner at Rasa at 8?", "Dinner at 8.", nil))...), log)
+		summarisedAs(t, s, ctx, upload("Dinner at Rasa at 7?", window.WaitMax), 1)
+		summarisedAs(t, s, ctx, edit("Dinner at Rasa at 8?", revision), 1)
+		w := upload("Dinner at Rasa at 7?", 0)
+		res, err := s.Remember(ctx, apiv1server.RememberRequest{ChatKey: chat, Message: w.Messages[0],
+			Participants: w.Participants, Self: w.Self})
+		if err != nil || len(res.GetMemories()) != 0 {
+			t.Errorf("Remember of the old text = %v, %v; want no memory", res, err)
+		}
+		current := map[string]bool{}
+		for _, m := range citing(t, s, ctx, "m1") {
+			current[strings.Join(cited([]*apiv1.Memory{m}), " ")] = m.GetCurrent()
+		}
+		if want := map[string]bool{"m1@": false, "m1@" + revision: true}; !maps.Equal(current, want) {
+			t.Errorf("m1's memories, by what they cite, are current %v; want %v: the edit's alone current", current, want)
+		}
+	})
+}
+
 // keepsNothing is what the model is asked, once, for a window it finds nothing in to keep: the query's embedding, an
 // extraction that writes no memory, and the replyability.
 func keepsNothing(t testing.TB) []httpstub.Exchange {
