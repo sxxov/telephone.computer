@@ -106,8 +106,9 @@ func TestEachMediaPartThisSideWritesPreviewsInTheListAsItsKind(t *testing.T) {
 	}
 }
 
-// A location's name and address are in its body alone, so its media keeps them; its text, which the timeline shows
-// and search indexes, stays empty, as a photo's with no caption does.
+// A location's name, address and link are in its body, so its media keeps that; its text, which the timeline shows
+// and search indexes, stays empty, as a photo's with no caption does. Its formatted body is the network's raw markup,
+// whose link no one has checked, and markup reaches a row only through the one sanitizer, so the media drops it.
 func TestALocationKeepsItsPlaceInItsMediaAndNotInItsText(t *testing.T) {
 	t.Parallel()
 	b := wrote(t, event.EventMessage, previewCases["a location"].content)
@@ -115,10 +116,9 @@ func TestALocationKeepsItsPlaceInItsMediaAndNotInItsText(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if text != "" || content.Body != klccBody || content.Format != event.FormatHTML ||
-		content.FormattedBody != klccFormatted || content.GeoURI != "geo:3.15790,101.71200" ||
-		content.Info.GetThumbnailInfo().Width != 100 {
-		t.Errorf("text %q, media %+v; want no text and the pin's place, link and thumbnail", text, content)
+	if text != "" || content.Body != klccBody || content.Format != "" || content.FormattedBody != "" ||
+		content.GeoURI != "geo:3.15790,101.71200" || content.Info.GetThumbnailInfo().Width != 100 {
+		t.Errorf("text %q, media %+v; want no text, the pin's place and thumbnail, and no markup", text, content)
 	}
 }
 
