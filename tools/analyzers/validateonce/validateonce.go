@@ -6,7 +6,9 @@
 // No product code names a constant path that leads into /proc, where it reads what the rules keep it from with no
 // function they list: /proc/self/environ is the environment, past the one read server/config makes; /proc/self/mem is
 // any Go memory, a shared/sensitive value's hidden content included; and another process's entries are its secrets.
-// /dev/fd and /dev/core lead there too. A need comes by proposal; a path built at run time is a matter for review.
+// /dev/fd and /dev/core lead there too, and so do /dev/stdin, /dev/stdout and /dev/stderr, whose last two are also the
+// device's log in the core (tools/analyzers/nostdio). A need comes by proposal; a path built at run time is a matter
+// for review.
 //
 // Nor does product code, a main package's included, make an http.Client without a Transport: one sends through
 // net/http's default transport, which takes its proxy from the environment, so a request body could go wherever
@@ -218,9 +220,9 @@ func markGiven(pass *analysis.Pass, call *ast.CallExpr, given map[*ast.Ident]boo
 	}
 }
 
-// procfs are the folders that lead into /proc: /proc itself, and /dev/fd and /dev/core, symlinks into it, past which a
-// .. climbs inside /proc rather than back to /dev.
-var procfs = []string{"/proc", "/dev/fd", "/dev/core"}
+// procfs are the paths that lead into /proc: /proc itself, and /dev/fd and /dev/core, symlinks into it, past which a
+// .. climbs inside /proc rather than back to /dev; and Linux's symlinks to the standard descriptors in /proc/self/fd.
+var procfs = []string{"/proc", "/dev/fd", "/dev/core", "/dev/stdin", "/dev/stdout", "/dev/stderr"}
 
 // checkProc reports each constant path that leads into /proc (intoProc), written as a literal, a named constant, a sum
 // of constants, or the leading constant arguments of filepath.Join or path.Join. A path built at run time is a matter

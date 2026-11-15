@@ -17,6 +17,7 @@ import (
 	"telephone.computer/tools/analyzers/nodisk"
 	"telephone.computer/tools/analyzers/nodocs"
 	"telephone.computer/tools/analyzers/nosleep"
+	"telephone.computer/tools/analyzers/nostdio"
 	"telephone.computer/tools/analyzers/nosuppress"
 	"telephone.computer/tools/analyzers/nounsafe"
 	"telephone.computer/tools/analyzers/recorderpanic"
@@ -39,6 +40,7 @@ var All = []*analysis.Analyzer{
 	nodisk.Analyzer,
 	nodocs.Analyzer,
 	nosleep.Analyzer,
+	nostdio.Analyzer,
 	nosuppress.Analyzer,
 	nounsafe.Analyzer,
 	recorderpanic.Analyzer,
