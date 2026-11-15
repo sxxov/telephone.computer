@@ -78,8 +78,7 @@ struct SpikeConversation: View {
         }
     }
 
-    /// Each row is the design system's Bubble, alone: runs of one sender's messages come from the core, and
-    /// would be passed here as the bubble's run.
+    /// Each row is the design system's Bubble, in the place in its sender's run that the core gives the row.
     private func bubble(_ row: TimelineRow) -> Bubble {
         Bubble(row, time: Self.time(row))
     }

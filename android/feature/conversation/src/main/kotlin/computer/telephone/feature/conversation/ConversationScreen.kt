@@ -152,9 +152,12 @@ private val sampleRows =
         sample("a", "Ana", "Has everyone finished the last chapter?", "2026-11-08T08:58:00Z"),
         sample("b", "", "Almost, two pages left", "2026-11-08T09:02:00Z", MessageStatus.READ),
         sample("c", "Ben", "Same. No spoilers please", "2026-11-08T09:05:00Z"),
-        sample("d", "", "Thursday at seven still works for me", "2026-11-08T09:41:00Z", MessageStatus.DELIVERED),
-        sample("e", "", "The café on the corner?", "2026-11-08T09:41:30Z", MessageStatus.FAILED_RETRYABLE),
-        sample("f", "", "I'll bring snacks", "2026-11-08T09:42:00Z", MessageStatus.PENDING),
+        sample("d", "", "Thursday at seven still works for me", "2026-11-08T09:41:00Z", MessageStatus.DELIVERED)
+            .copy(run = RunPosition.FIRST),
+        sample("e", "", "The café on the corner?", "2026-11-08T09:41:30Z", MessageStatus.FAILED_RETRYABLE)
+            .copy(run = RunPosition.MIDDLE),
+        sample("f", "", "I'll bring snacks", "2026-11-08T09:42:00Z", MessageStatus.PENDING)
+            .copy(run = RunPosition.LAST),
     )
 
 private fun sample(

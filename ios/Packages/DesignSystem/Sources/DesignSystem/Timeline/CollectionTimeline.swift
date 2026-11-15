@@ -321,22 +321,15 @@ struct Placement {
             .sample("Yes! 12:15 at the usual place?", fromMe: true),
             .sample("Perfect. Can you book a table by the window?"),
             .sample("Booked, under my name", fromMe: true),
-            .sample("I might be ten minutes late, the train is slow today"),
-            .sample("Order me the soup if they have it"),
+            .sample("I might be ten minutes late, the train is slow today", run: .first),
+            .sample("Order me the soup if they have it", run: .last),
             .sample("No rush, I'll order the drinks", fromMe: true, status: .delivered),
             .sample("You're the best"),
             .sample("Bringing the book you lent me", fromMe: true, status: .sent),
         ]
 
-        /// Each row's place in a run of one sender's rows, where it is in one, given here as the core will give it with
-        /// the row: the two rows the friend sends one after the other are a run's first and last.
-        private static let runs: [String: Bubble.Run] = [
-            "I might be ten minutes late, the train is slow today": .first,
-            "Order me the soup if they have it": .last,
-        ]
-
         private static func bubble(_ row: TimelineRow) -> Bubble {
-            Bubble(row, time: "09:41", run: runs[row.key] ?? .alone)
+            Bubble(row, time: "09:41")
         }
 
         /// A feed that has sent the rows whole, as the core's first snapshot does.

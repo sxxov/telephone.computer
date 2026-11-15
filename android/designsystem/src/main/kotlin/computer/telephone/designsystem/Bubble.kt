@@ -28,8 +28,8 @@ import java.time.Instant
 
 // Bubble is one message in the timeline, as WhatsApp draws it (C150): an incoming one on the bubble step, lighter than
 // the canvas (R-1), the person's own on the accent's mine role with its own ink (C135). row is the message as the core
-// gives it, and time its time as the timeline formats it ("09:41"). run is its place in a run of one sender's
-// messages, which the timeline works out (BubbleRun.of). Its corners are round, and tight (Radius.bubbleJoined) on the
+// gives it, and time its time as the timeline formats it ("09:41"). The row's run is its place in a run of one sender's
+// messages, which the core decides. Its corners are round, and tight (Radius.bubbleJoined) on the
 // sender's side where it touches the bubble above or below; the top one of a run's first is the run's tail. Inside: the
 // sender's name in a group, on a run's first bubble alone; the quote of a reply; the words; and at the bottom end the
 // time, the person's own status mark and the memory mark, on the words' last line when they fit there. Its reactions
@@ -41,11 +41,11 @@ fun Bubble(
     row: TimelineRow,
     time: String,
     modifier: Modifier = Modifier,
-    run: BubbleRun = BubbleRun.Alone,
     actions: BubbleActions = BubbleActions(),
 ) {
     val colors = TelephoneTheme.colors
     val mine = row.fromMe
+    val run = row.run
     BesideFarSide(
         mine = mine,
         modifier =
@@ -68,7 +68,7 @@ fun Bubble(
                 onMemories = actions.onMemories,
                 modifier =
                     Modifier
-                        .background(if (mine) colors.accentMine else colors.surfaceConversationBubble, run.shape(mine))
+                        .background(if (mine) colors.accentMine else colors.surfaceConversationBubble, row.bubbleShape)
                         .padding(horizontal = Tokens.Layout.bubblePadH, vertical = Tokens.Layout.bubblePadV),
             )
             if (row.reactions.isNotEmpty()) {
@@ -85,52 +85,31 @@ class BubbleActions(
     val onRetry: (() -> Unit)? = null,
 )
 
-// Where a bubble is in a run of one sender's messages.
-enum class BubbleRun {
-    Alone,
-    First,
-    Middle,
-    Last,
-    ;
+private val RunPosition.startsRun get() = this == RunPosition.ALONE || this == RunPosition.FIRST
+private val RunPosition.endsRun get() = this == RunPosition.ALONE || this == RunPosition.LAST
 
-    internal val startsRun get() = this == Alone || this == First
-    internal val endsRun get() = this == Alone || this == Last
-
-    companion object {
-        // The place of a bubble that joins the one above it, the one below, both or neither: the timeline decides
-        // which join, from their senders and times.
-        fun of(
-            joinsAbove: Boolean,
-            joinsBelow: Boolean,
-        ): BubbleRun =
-            when {
-                joinsAbove && joinsBelow -> Middle
-                joinsAbove -> Last
-                joinsBelow -> First
-                else -> Alone
-            }
-    }
-
-    // The bubble's corners: round, and tight on the sender's side at the top (the run's tail, or the bubble above)
-    // and at the bottom while another of the run follows.
-    internal fun shape(mine: Boolean): RoundedCornerShape {
+// The row's bubble's corners: round, and tight on the sender's side at the top (the run's tail, or the bubble above)
+// and at the bottom while another of the run follows.
+private val TimelineRow.bubbleShape: RoundedCornerShape
+    get() {
         val round = Tokens.Radius.bubble
         val tight = Tokens.Radius.bubbleJoined
-        val bottom = if (endsRun) round else tight
-        return if (mine) {
+        val bottom = if (run.endsRun) round else tight
+        return if (fromMe) {
             RoundedCornerShape(topStart = round, topEnd = tight, bottomEnd = bottom, bottomStart = round)
         } else {
             RoundedCornerShape(topStart = tight, topEnd = round, bottomEnd = round, bottomStart = bottom)
         }
     }
-}
 
 // A message row of text with nothing else, as a skeleton stands in for one and as the boards build theirs: no quote,
-// no reactions and no memory mark, sent at the epoch, whose time the bubble does not read.
+// no reactions and no memory mark, sent at the epoch, whose time the bubble does not read, alone in its run unless run
+// says otherwise.
 internal fun sampleRow(
     text: String,
     fromMe: Boolean = false,
     status: MessageStatus = MessageStatus.READ,
+    run: RunPosition = RunPosition.ALONE,
 ): TimelineRow =
     TimelineRow(
         key = text,
@@ -140,7 +119,7 @@ internal fun sampleRow(
         status = status,
         quote = TimelineRow.Quote.Empty,
         memory = MemoryMark.NONE,
-        run = RunPosition.ALONE,
+        run = run,
     )
 
 // A row as wide as the timeline with the bubble on its side, offered all of it but the far side (Layout.bubbleFarSide),
@@ -249,12 +228,12 @@ private fun BubblePreview() {
 @Composable
 private fun RunSample() {
     Column(Modifier.padding(horizontal = Tokens.Layout.screenMarginList)) {
-        Bubble(sampleRow("Are we still on for lunch?"), "09:38", run = BubbleRun.First)
-        Bubble(sampleRow("I can book the place near the station, they open at noon"), "09:38", run = BubbleRun.Last)
-        Bubble(sampleRow("Yes!", fromMe = true), "09:40", run = BubbleRun.First)
-        Bubble(sampleRow("Book it", fromMe = true, MessageStatus.DELIVERED), "09:40", run = BubbleRun.Middle)
-        Bubble(sampleRow("I'll be there at 12:15", fromMe = true, MessageStatus.SENT), "09:41", run = BubbleRun.Middle)
-        Bubble(sampleRow("Bringing the book", fromMe = true, MessageStatus.PENDING), "09:41", run = BubbleRun.Last)
+        Bubble(sampleRow("Are we still on for lunch?", run = RunPosition.FIRST), "09:38")
+        Bubble(sampleRow("I can book the place near the station, they open at noon", run = RunPosition.LAST), "09:38")
+        Bubble(sampleRow("Yes!", fromMe = true, run = RunPosition.FIRST), "09:40")
+        Bubble(sampleRow("Book it", fromMe = true, MessageStatus.DELIVERED, RunPosition.MIDDLE), "09:40")
+        Bubble(sampleRow("I'll be there at 12:15", fromMe = true, MessageStatus.SENT, RunPosition.MIDDLE), "09:41")
+        Bubble(sampleRow("Bringing the book", fromMe = true, MessageStatus.PENDING, RunPosition.LAST), "09:41")
     }
 }
 
@@ -286,14 +265,14 @@ private fun StatusSample() {
 @Composable
 private fun GroupSample() {
     Column(Modifier.padding(horizontal = Tokens.Layout.screenMarginList)) {
-        Bubble(sampleRow("Dinner at 7").copy(senderName = "Mum"), "18:02", run = BubbleRun.First)
+        Bubble(sampleRow("Dinner at 7").copy(senderName = "Mum", run = RunPosition.FIRST), "18:02")
         Bubble(
             sampleRow("Don't be late").copy(
                 senderName = "Mum",
                 reactions = listOf(TimelineRow.Reaction("👍", count = 3), TimelineRow.Reaction("❤️", count = 1)),
+                run = RunPosition.LAST,
             ),
             "18:02",
-            run = BubbleRun.Last,
         )
         Bubble(
             sampleRow("On it", fromMe = true).copy(
