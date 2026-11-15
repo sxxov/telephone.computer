@@ -74,6 +74,13 @@ type connections []*types.Interface
 
 // reached is the connections in the net that pkg reaches through its imports, or nil when it reaches none: each
 // connection has a method that returns a net.Addr, so a package that reaches no net holds no connection.
+//
+// Loaded from export data, as the check loads a package's dependencies, a net that pkg reaches only through other
+// packages holds just the objects they name, so it may lack one of the three; then no value pkg holds has that type.
+// A concrete connection is found through an interface that a package loaded names. Those are the gap: a concrete
+// type that implements only an interface nothing names, such as a *net.TCPListener with no net.Listener loaded, is
+// not found. The content path reaches net/http, which names net.Conn and net.Listener, and each of net's concrete
+// packet connections is a net.Conn too.
 func reached(pkg *types.Package) connections {
 	net := reach.Imported(pkg, "net")
 	if net == nil {
@@ -81,7 +88,9 @@ func reached(pkg *types.Package) connections {
 	}
 	var conns connections
 	for _, name := range []string{"Conn", "PacketConn", "Listener"} {
-		conns = append(conns, net.Scope().Lookup(name).Type().Underlying().(*types.Interface))
+		if conn, ok := net.Scope().Lookup(name).(*types.TypeName); ok {
+			conns = append(conns, conn.Type().Underlying().(*types.Interface))
+		}
 	}
 	return conns
 }
