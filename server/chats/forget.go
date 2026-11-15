@@ -1,0 +1,76 @@
+package chats
+
+import (
+	"context"
+	"database/sql"
+	"slices"
+
+	"telephone.computer/server/api/gen/api/v1/apiv1server"
+	"telephone.computer/server/identity/session"
+	tenantdb "telephone.computer/server/store/tenant/gen"
+	apiv1 "telephone.computer/shared/gen/api/v1"
+)
+
+// DeleteSource records the request's messages as deleted and deletes every memory of the caller's citing one, in one
+// tenant transaction (RFC §7.3), and answers once the bucket holds it (erase). A window that still carries one drops
+// it: before its pipeline, from deleted_sources, or as it commits (make). The rows are stamped with the server's clock
+// as it writes them.
+func (s *Service) DeleteSource(ctx context.Context, req apiv1server.DeleteSourceRequest) (
+	*apiv1.DeleteSourceResponse, error,
+) {
+	err := s.erase(ctx, session.CallerOf(ctx).User, func(q *tenantdb.Queries) error {
+		at := commitTime()
+		for _, id := range req.MessageIds {
+			if err := q.AddDeleted(ctx, tenantdb.AddDeletedParams{
+				ChatKey: req.ChatKey, MessageID: id, DeletedAt: at,
+			}); err != nil {
+				return err
+			}
+		}
+		cited, err := q.Citing(ctx, tenantdb.CitingParams{ChatKey: req.ChatKey, Ids: req.MessageIds})
+		if err != nil {
+			return err
+		}
+		var ids []string
+		for _, c := range cited {
+			if !slices.Contains(ids, c.MemoryID) {
+				ids = append(ids, c.MemoryID)
+			}
+		}
+		return q.DeleteMemories(ctx, ids)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &apiv1.DeleteSourceResponse{}, nil
+}
+
+// ClearMemories deletes every memory of the caller's chat (ME-6), and answers once the bucket holds it (erase). The
+// processed set stays, so the chat's messages processed before make no memory again.
+func (s *Service) ClearMemories(ctx context.Context, req apiv1server.ClearMemoriesRequest) (
+	*apiv1.ClearMemoriesResponse, error,
+) {
+	if err := s.erase(ctx, session.CallerOf(ctx).User, func(q *tenantdb.Queries) error {
+		return q.ClearChat(ctx, req.ChatKey)
+	}); err != nil {
+		return nil, err
+	}
+	return &apiv1.ClearMemoriesResponse{}, nil
+}
+
+// erase deletes from user's tenant file in one transaction, change's, then returns once the bucket holds the file
+// (replica.Hold), so that a restore never brings back what it deleted. A memory goes whole: its row, its citations
+// and its supersessions, and secure_delete zeroes its bytes. A memory it superseded stays superseded, with no
+// replacement to name. It takes no lane: the file's one writer orders it against a window's commit, which leaves out
+// what it deleted.
+func (s *Service) erase(ctx context.Context, user string, change func(*tenantdb.Queries) error) error {
+	f, release, err := s.tenants.Open(ctx, user)
+	if err != nil {
+		return err
+	}
+	defer s.let(ctx, release)
+	if err := f.Write(ctx, func(tx *sql.Tx) error { return change(tenantdb.New(tx)) }); err != nil {
+		return err
+	}
+	return s.copies.Hold(ctx, user)
+}

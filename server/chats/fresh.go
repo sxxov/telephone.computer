@@ -1,0 +1,109 @@
+package chats
+
+import (
+	"context"
+	"maps"
+	"slices"
+	"strings"
+
+	"telephone.computer/server/ingest"
+	tenantdb "telephone.computer/server/store/tenant/gen"
+)
+
+// What a window's run keeps of what it carries and of what the model made, read in its lane through the tenant file:
+// the messages neither processed at a revision as late nor deleted, the memories an edit's old text made, and the new
+// memories that cite no message deleted meanwhile.
+
+// unprocessed are the window's messages, in order, that are not deleted and were processed at no revision as late as
+// theirs: a message at an earlier revision than one processed, from a device that has not seen the edit, is left out.
+// A Remember's message is kept however it was processed, unless it is deleted.
+func unprocessed(ctx context.Context, q *tenantdb.Queries, w ingest.Window) ([]ingest.Message, error) {
+	ids := make([]string, len(w.Messages))
+	for i, m := range w.Messages {
+		ids[i] = m.ID
+	}
+	done, err := q.Processed(ctx, tenantdb.ProcessedParams{ChatKey: w.ChatKey, Ids: ids})
+	if err != nil {
+		return nil, err
+	}
+	deleted, err := q.Deleted(ctx, tenantdb.DeletedParams{ChatKey: w.ChatKey, Ids: ids})
+	if err != nil {
+		return nil, err
+	}
+	var fresh []ingest.Message
+	for _, m := range w.Messages {
+		if !slices.Contains(deleted, m.ID) && (m.ID == w.Remember ||
+			!slices.ContainsFunc(done, func(p tenantdb.ProcessedRow) bool {
+				return p.MessageID == m.ID && !before(p.Revision, m.Revision)
+			})) {
+			fresh = append(fresh, m)
+		}
+	}
+	return fresh, nil
+}
+
+// superseded are the ids of the chat's memories citing a message of fresh at an earlier revision than fresh holds it
+// at: an edit's old text.
+func superseded(ctx context.Context, q *tenantdb.Queries, chat string, fresh []ingest.Message) ([]string, error) {
+	revisions := map[string]string{}
+	for _, m := range fresh {
+		if m.Revision != "" {
+			revisions[m.ID] = m.Revision
+		}
+	}
+	if len(revisions) == 0 {
+		return nil, nil
+	}
+	cited, err := q.Citing(ctx, tenantdb.CitingParams{ChatKey: chat, Ids: slices.Collect(maps.Keys(revisions))})
+	if err != nil {
+		return nil, err
+	}
+	var stale []string
+	for _, c := range cited {
+		if before(c.Revision, revisions[c.MessageID]) && !slices.Contains(stale, c.MemoryID) {
+			stale = append(stale, c.MemoryID)
+		}
+	}
+	return stale, nil
+}
+
+// before says whether revision a of a message is earlier than b. A revision is the time of the message's last edit in
+// milliseconds, in decimal, or "" as first sent, which is earliest; so a shorter number is earlier, once any leading
+// zeros go, and one as long compares as text.
+func before(a, b string) bool {
+	a, b = strings.TrimLeft(a, "0"), strings.TrimLeft(b, "0")
+	if len(a) != len(b) {
+		return len(a) < len(b)
+	}
+	return a < b
+}
+
+// remembered says whether the tenant file holds memories a Remember keyed key made.
+func remembered(ctx context.Context, q *tenantdb.Queries, key string) (bool, error) {
+	ids, err := q.WindowMemories(ctx, key)
+	return len(ids) > 0, err
+}
+
+// undeleted are the memories of made that cite no message of the chat that is deleted, in order.
+func undeleted(ctx context.Context, q *tenantdb.Queries, chat string, made []ingest.Memory) ([]ingest.Memory, error) {
+	var cited []string
+	for _, m := range made {
+		for _, source := range m.Sources {
+			cited = append(cited, source.Message)
+		}
+	}
+	if len(cited) == 0 {
+		return made, nil
+	}
+	deleted, err := q.Deleted(ctx, tenantdb.DeletedParams{ChatKey: chat, Ids: cited})
+	if err != nil || len(deleted) == 0 {
+		return made, err
+	}
+	var kept []ingest.Memory
+	for _, m := range made {
+		if !slices.ContainsFunc(m.Sources, func(s ingest.Source) bool { return slices.Contains(deleted, s.Message) }) {
+			kept = append(kept, m)
+		}
+	}
+	return kept, nil
+}

@@ -28,6 +28,15 @@
 // (replica.Begun), and a later pass of each that copied all it tried holds the window (replica.Status.Holds). A window
 // whose rows committed before the boot is held once each set has had such a pass since the boot. Every row the run
 // writes is stamped from the Grant's At, the instant the call was admitted, never a device's time.
+//
+// A message at a later revision than one processed (an edit, ME-3) is fresh, and its run first invalidates the
+// memories citing an earlier revision, which stay as history, so extraction makes them again from the new text; one at
+// an earlier revision is left out.
+// Remember is a window of one message, keyed apart (RememberKey), that keeps its message however it was processed and
+// answers the memories it made. DeleteSource, ClearMemories and MemoryService's Delete delete memories whole, in one
+// tenant transaction each, and answer once the bucket holds the file (replica.Hold); they take no lane, since the
+// file's one writer orders each against a window's commit, which leaves out a memory citing a deleted message.
+// MemoryService (Memories) reads the caller's own memories, which no Space decides.
 package chats
 
 import (
@@ -148,18 +157,8 @@ func (s *Service) UploadWindow(ctx context.Context, req apiv1server.UploadWindow
 	req.WindowKey = Key(req)
 	user := session.CallerOf(ctx).User
 	key := flightKey{user, req.WindowKey}
-	var g authz.Grant
-	var committed int64
-	if err := s.control.Read(ctx, func(tx *sql.Tx) (err error) {
-		g, err = authz.Check(ctx, tx, user, authz.Process, authz.Resource{Owner: user, Chat: req.ChatKey})
-		if err != nil {
-			return err
-		}
-		committed, err = controldb.New(tx).WindowCommitted(ctx, controldb.WindowCommittedParams{
-			UserID: user, WindowKey: req.WindowKey,
-		})
-		return err
-	}); err != nil {
+	g, committed, err := s.granted(ctx, user, req.ChatKey, req.WindowKey)
+	if err != nil {
 		return nil, err
 	}
 	if committed > 0 {
@@ -176,7 +175,7 @@ func (s *Service) UploadWindow(ctx context.Context, req apiv1server.UploadWindow
 		}
 		// a window whose landing this process does not know runs again: its run finds the receipt and counts one
 	}
-	f, err := s.admit(ctx, user, req, g, committed > 0)
+	f, err := s.admit(ctx, user, req, "", g, committed > 0)
 	if err != nil {
 		return nil, err
 	}
@@ -266,12 +265,33 @@ func pending(after time.Duration) *apiv1.UploadWindowResponse {
 	}}}
 }
 
-// exhausted is a ResourceExhausted refusal for why, which asks the device to upload again after after: Retry-After in
-// whole seconds, rounded up, and never under one (direct.RetryAfter is what the core reads it with).
+// exhausted is a ResourceExhausted refusal for why, which asks the device to upload again after after.
 func exhausted(why error, after time.Duration) error {
-	err := connect.NewError(connect.CodeResourceExhausted, why)
+	return retried(connect.CodeResourceExhausted, why, after)
+}
+
+// retried is an error of code for why, which asks the device to call again after after: Retry-After in whole seconds,
+// rounded up, and never under one (direct.RetryAfter is what the core reads it with).
+func retried(code connect.Code, why error, after time.Duration) error {
+	err := connect.NewError(code, why)
 	err.Meta().Set("Retry-After", strconv.FormatInt(max(1, int64((after+time.Second-1)/time.Second)), 10))
 	return err
+}
+
+// granted is authz.Check's Process grant for user's chat, which names its funding Space (C48), and when control.db
+// applied the effects of user's window keyed key, in Unix milliseconds, or 0 if it has not.
+func (s *Service) granted(ctx context.Context, user, chat, key string) (g authz.Grant, committed int64, err error) {
+	err = s.control.Read(ctx, func(tx *sql.Tx) (err error) {
+		g, err = authz.Check(ctx, tx, user, authz.Process, authz.Resource{Owner: user, Chat: chat})
+		if err != nil {
+			return err
+		}
+		committed, err = controldb.New(tx).WindowCommitted(ctx, controldb.WindowCommittedParams{
+			UserID: user, WindowKey: key,
+		})
+		return err
+	})
+	return g, committed, err
 }
 
 // receipt reads user's receipt of the window keyed key from their tenant file, with what it summarises, and whether

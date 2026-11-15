@@ -60,9 +60,10 @@ type reservation struct {
 // its bytes against the budget, and starts its run. A window whose effects were applied already (applied) reserves no
 // messages: making it again counts none. The Space's usage is read outside the lock, and admitted against only while
 // no run of the Space has released its reservation since: a run counts its messages, then releases them, so a read
-// begun before a commit and checked after its release would count them in neither, and is read again.
-func (s *Service) admit(ctx context.Context, user string, req apiv1server.UploadWindowRequest, g authz.Grant,
-	applied bool,
+// begun before a commit and checked after its release would count them in neither, and is read again. remember, unless
+// "", is the id of the one message a Remember asks the run to keep (ingest.Window's Remember).
+func (s *Service) admit(ctx context.Context, user string, req apiv1server.UploadWindowRequest, remember string,
+	g authz.Grant, applied bool,
 ) (*flight, error) {
 	key := flightKey{user, req.WindowKey}
 	r := reservation{space: g.Space(), bytes: size(req)}
@@ -91,7 +92,9 @@ func (s *Service) admit(ctx context.Context, user string, req apiv1server.Upload
 		case errors.Is(err, ErrQuota):
 			return nil, exhausted(ErrQuota, next.Sub(g.At()))
 		case made:
-			go s.run(context.WithoutCancel(ctx), key, f, pipelined(user, req), g, r)
+			w := pipelined(user, req)
+			w.Remember = remember
+			go s.run(context.WithoutCancel(ctx), key, f, w, g, r)
 		}
 		return f, err
 	}

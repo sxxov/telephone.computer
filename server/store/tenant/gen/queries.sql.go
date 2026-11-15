@@ -72,6 +72,23 @@ func (q *Queries) AddCitation(ctx context.Context, arg AddCitationParams) error 
 	return err
 }
 
+const addDeleted = `-- name: AddDeleted :exec
+INSERT INTO deleted_sources (chat_key, message_id, deleted_at) VALUES (?1, ?2, ?3)
+ON CONFLICT (chat_key, message_id) DO NOTHING
+`
+
+type AddDeletedParams struct {
+	ChatKey   string
+	MessageID string
+	DeletedAt int64
+}
+
+// Records a chat's message as deleted, from when it first was.
+func (q *Queries) AddDeleted(ctx context.Context, arg AddDeletedParams) error {
+	_, err := q.db.ExecContext(ctx, addDeleted, arg.ChatKey, arg.MessageID, arg.DeletedAt)
+	return err
+}
+
 const addMemory = `-- name: AddMemory :exec
 INSERT INTO memories (id, chat_key, window_key, content, speaker, subject, source_start, source_end, vector, model,
   prompt, created_at)
@@ -192,6 +209,162 @@ func (q *Queries) AddSupersession(ctx context.Context, arg AddSupersessionParams
 	return err
 }
 
+const chatPage = `-- name: ChatPage :many
+SELECT id FROM memories
+WHERE chat_key = ?1 AND (created_at < ?2 OR (created_at = ?2 AND id < ?3))
+ORDER BY created_at DESC, id DESC LIMIT ?4
+`
+
+type ChatPageParams struct {
+	ChatKey   string
+	CreatedAt int64
+	ID        string
+	Limit     int64
+}
+
+// A page of a chat's memories, by id, newest first: those before the cursor (created_at, id).
+func (q *Queries) ChatPage(ctx context.Context, arg ChatPageParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, chatPage,
+		arg.ChatKey,
+		arg.CreatedAt,
+		arg.ID,
+		arg.Limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const citations = `-- name: Citations :many
+SELECT memory_id, message_id, revision FROM citations WHERE memory_id IN (/*SLICE:ids*/?)
+ORDER BY memory_id, message_id
+`
+
+// The messages memories cite, by the memories' ids.
+func (q *Queries) Citations(ctx context.Context, ids []string) ([]Citation, error) {
+	query := citations
+	var queryParams []interface{}
+	if len(ids) > 0 {
+		for _, v := range ids {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:ids*/?", strings.Repeat(",?", len(ids))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Citation
+	for rows.Next() {
+		var i Citation
+		if err := rows.Scan(&i.MemoryID, &i.MessageID, &i.Revision); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const citing = `-- name: Citing :many
+SELECT c.memory_id, c.message_id, c.revision FROM citations c JOIN memories m ON m.id = c.memory_id
+WHERE m.chat_key = ?1 AND c.message_id IN (/*SLICE:ids*/?)
+`
+
+type CitingParams struct {
+	ChatKey string
+	Ids     []string
+}
+
+// The chat's memories that cite any of its messages, by id, each with the message and the revision it read.
+func (q *Queries) Citing(ctx context.Context, arg CitingParams) ([]Citation, error) {
+	query := citing
+	var queryParams []interface{}
+	queryParams = append(queryParams, arg.ChatKey)
+	if len(arg.Ids) > 0 {
+		for _, v := range arg.Ids {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:ids*/?", strings.Repeat(",?", len(arg.Ids))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Citation
+	for rows.Next() {
+		var i Citation
+		if err := rows.Scan(&i.MemoryID, &i.MessageID, &i.Revision); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const clearChat = `-- name: ClearChat :exec
+DELETE FROM memories WHERE chat_key = ?1
+`
+
+// Deletes every memory of a chat.
+func (q *Queries) ClearChat(ctx context.Context, chatKey string) error {
+	_, err := q.db.ExecContext(ctx, clearChat, chatKey)
+	return err
+}
+
+const deleteMemories = `-- name: DeleteMemories :exec
+DELETE FROM memories WHERE id IN (/*SLICE:ids*/?)
+`
+
+// Deletes memories, by id, with their citations and their supersessions either way.
+func (q *Queries) DeleteMemories(ctx context.Context, ids []string) error {
+	query := deleteMemories
+	var queryParams []interface{}
+	if len(ids) > 0 {
+		for _, v := range ids {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:ids*/?", strings.Repeat(",?", len(ids))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:ids*/?", "NULL", 1)
+	}
+	_, err := q.db.ExecContext(ctx, query, queryParams...)
+	return err
+}
+
 const deleted = `-- name: Deleted :many
 SELECT message_id FROM deleted_sources WHERE chat_key = ?1 AND message_id IN (/*SLICE:ids*/?)
 `
@@ -226,6 +399,81 @@ func (q *Queries) Deleted(ctx context.Context, arg DeletedParams) ([]string, err
 			return nil, err
 		}
 		items = append(items, message_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const invalidate = `-- name: Invalidate :exec
+UPDATE memories SET active = 0 WHERE id IN (/*SLICE:ids*/?)
+`
+
+// Turns memories, by id, inactive, as an edit of a message they cite does (ME-3): they stay, as history, but ordinary
+// retrieval leaves them out.
+func (q *Queries) Invalidate(ctx context.Context, ids []string) error {
+	query := invalidate
+	var queryParams []interface{}
+	if len(ids) > 0 {
+		for _, v := range ids {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:ids*/?", strings.Repeat(",?", len(ids))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:ids*/?", "NULL", 1)
+	}
+	_, err := q.db.ExecContext(ctx, query, queryParams...)
+	return err
+}
+
+const memories = `-- name: Memories :many
+SELECT id, chat_key, source_start, source_end, created_at, active FROM memories WHERE id IN (/*SLICE:ids*/?)
+`
+
+type MemoriesRow struct {
+	ID          string
+	ChatKey     string
+	SourceStart int64
+	SourceEnd   int64
+	CreatedAt   int64
+	Active      bool
+}
+
+// Memories, by id, as the API shows them: no vector, and no content yet (server/chats' composed).
+func (q *Queries) Memories(ctx context.Context, ids []string) ([]MemoriesRow, error) {
+	query := memories
+	var queryParams []interface{}
+	if len(ids) > 0 {
+		for _, v := range ids {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:ids*/?", strings.Repeat(",?", len(ids))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MemoriesRow
+	for rows.Next() {
+		var i MemoriesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ChatKey,
+			&i.SourceStart,
+			&i.SourceEnd,
+			&i.CreatedAt,
+			&i.Active,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err
@@ -341,6 +589,50 @@ func (q *Queries) ReceiptReplyable(ctx context.Context, windowKey string) ([]str
 	return items, nil
 }
 
+const replacedBy = `-- name: ReplacedBy :many
+SELECT superseded_id, memory_id FROM supersessions WHERE superseded_id IN (/*SLICE:ids*/?)
+ORDER BY superseded_id, memory_id
+`
+
+type ReplacedByRow struct {
+	SupersededID string
+	MemoryID     string
+}
+
+// The memories that superseded memories, by the superseded ones' ids.
+func (q *Queries) ReplacedBy(ctx context.Context, ids []string) ([]ReplacedByRow, error) {
+	query := replacedBy
+	var queryParams []interface{}
+	if len(ids) > 0 {
+		for _, v := range ids {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:ids*/?", strings.Repeat(",?", len(ids))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ReplacedByRow
+	for rows.Next() {
+		var i ReplacedByRow
+		if err := rows.Scan(&i.SupersededID, &i.MemoryID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const supersede = `-- name: Supersede :execrows
 UPDATE memories SET active = 0 WHERE id = ?1 AND chat_key = ?2
 `
@@ -358,4 +650,32 @@ func (q *Queries) Supersede(ctx context.Context, arg SupersedeParams) (int64, er
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const windowMemories = `-- name: WindowMemories :many
+SELECT id FROM memories WHERE window_key = ?1 ORDER BY rowid
+`
+
+// The memories a window made, by id, as it wrote them.
+func (q *Queries) WindowMemories(ctx context.Context, windowKey string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, windowMemories, windowKey)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

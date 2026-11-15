@@ -47,3 +47,50 @@ VALUES (@window_key, @chat_key, @kind, @space_id, @messages, @memories, @committ
 
 -- name: AddReceiptReplyable :exec
 INSERT INTO receipt_replyable (window_key, position, message_id) VALUES (@window_key, @position, @message_id);
+
+-- name: AddDeleted :exec
+-- Records a chat's message as deleted, from when it first was.
+INSERT INTO deleted_sources (chat_key, message_id, deleted_at) VALUES (@chat_key, @message_id, @deleted_at)
+ON CONFLICT (chat_key, message_id) DO NOTHING;
+
+-- name: Citing :many
+-- The chat's memories that cite any of its messages, by id, each with the message and the revision it read.
+SELECT c.memory_id, c.message_id, c.revision FROM citations c JOIN memories m ON m.id = c.memory_id
+WHERE m.chat_key = @chat_key AND c.message_id IN (sqlc.slice(ids));
+
+-- name: DeleteMemories :exec
+-- Deletes memories, by id, with their citations and their supersessions either way.
+DELETE FROM memories WHERE id IN (sqlc.slice(ids));
+
+-- name: Invalidate :exec
+-- Turns memories, by id, inactive, as an edit of a message they cite does (ME-3): they stay, as history, but ordinary
+-- retrieval leaves them out.
+UPDATE memories SET active = 0 WHERE id IN (sqlc.slice(ids));
+
+-- name: ClearChat :exec
+-- Deletes every memory of a chat.
+DELETE FROM memories WHERE chat_key = @chat_key;
+
+-- name: ChatPage :many
+-- A page of a chat's memories, by id, newest first: those before the cursor (created_at, id).
+SELECT id FROM memories
+WHERE chat_key = @chat_key AND (created_at < @created_at OR (created_at = @created_at AND id < @id))
+ORDER BY created_at DESC, id DESC LIMIT @limit;
+
+-- name: WindowMemories :many
+-- The memories a window made, by id, as it wrote them.
+SELECT id FROM memories WHERE window_key = @window_key ORDER BY rowid;
+
+-- name: Memories :many
+-- Memories, by id, as the API shows them: no vector, and no content yet (server/chats' composed).
+SELECT id, chat_key, source_start, source_end, created_at, active FROM memories WHERE id IN (sqlc.slice(ids));
+
+-- name: Citations :many
+-- The messages memories cite, by the memories' ids.
+SELECT memory_id, message_id, revision FROM citations WHERE memory_id IN (sqlc.slice(ids))
+ORDER BY memory_id, message_id;
+
+-- name: ReplacedBy :many
+-- The memories that superseded memories, by the superseded ones' ids.
+SELECT superseded_id, memory_id FROM supersessions WHERE superseded_id IN (sqlc.slice(ids))
+ORDER BY superseded_id, memory_id;

@@ -48,6 +48,8 @@ func (s *Service) run(ctx context.Context, key flightKey, f *flight, w work, g a
 		o, err = s.process(ctx, w, g)
 	}
 	switch kind := llm.KindOf(err); {
+	case err == nil && w.Remember != "":
+		// a Remember's answer copies the file to the bucket itself (replica.Hold), and keeps no landing
 	case err == nil:
 		begun = s.copies.Begun()
 	case kind == llm.SpendLimited:
@@ -85,8 +87,11 @@ func (s *Service) enter(ctx context.Context, k laneKey) (func(), error) {
 	}
 }
 
-// process makes the window in its lane: from the receipt, when the tenant file holds one, or else by the pipeline and
-// the tenant transaction; then the control transaction.
+// process makes the window in its lane: from the receipt, when the tenant file holds one (for a Remember, the memories
+// it made), or else by the pipeline and the tenant transaction; then the control transaction. Before the pipeline, a
+// write invalidates the memories citing an earlier revision of a message the window holds at a later one (an edit,
+// ME-3): they stay, as history, inactive, so extraction is not shown them as priors and makes them again from the new
+// text.
 func (s *Service) process(ctx context.Context, w work, g authz.Grant) (outcome, error) {
 	f, release, err := s.tenants.Open(ctx, w.Tenant)
 	if err != nil {
@@ -96,15 +101,34 @@ func (s *Service) process(ctx context.Context, w work, g authz.Grant) (outcome, 
 	var o outcome
 	var found bool
 	var fresh []ingest.Message
+	var edited []string
 	if err := f.Read(ctx, func(tx *sql.Tx) (err error) {
 		q := tenantdb.New(tx)
-		if o, found, err = readReceipt(ctx, q, w.Key); err != nil || found {
+		if w.Remember != "" {
+			// what a Remember made counts its one message, should control.db not have it yet
+			if found, err = remembered(ctx, q, w.Key); found {
+				o = outcome{space: g.Space(), messages: 1}
+			}
+		} else {
+			o, found, err = readReceipt(ctx, q, w.Key)
+		}
+		if err != nil || found {
 			return err
 		}
-		fresh, err = unprocessed(ctx, q, w.Window)
+		if fresh, err = unprocessed(ctx, q, w.Window); err != nil {
+			return err
+		}
+		edited, err = superseded(ctx, q, w.ChatKey, fresh)
 		return err
 	}); err != nil {
 		return outcome{}, err
+	}
+	if len(edited) > 0 {
+		if err := f.Write(ctx, func(tx *sql.Tx) error {
+			return tenantdb.New(tx).Invalidate(ctx, edited)
+		}); err != nil {
+			return outcome{}, err
+		}
 	}
 	if !found {
 		if o, err = s.make(ctx, f, w, g, fresh); err != nil {
@@ -116,34 +140,12 @@ func (s *Service) process(ctx context.Context, w work, g authz.Grant) (outcome, 
 	return o, err
 }
 
-// unprocessed are the window's messages neither processed at their revision nor deleted, in order.
-func unprocessed(ctx context.Context, q *tenantdb.Queries, w ingest.Window) ([]ingest.Message, error) {
-	ids := make([]string, len(w.Messages))
-	for i, m := range w.Messages {
-		ids[i] = m.ID
-	}
-	done, err := q.Processed(ctx, tenantdb.ProcessedParams{ChatKey: w.ChatKey, Ids: ids})
-	if err != nil {
-		return nil, err
-	}
-	deleted, err := q.Deleted(ctx, tenantdb.DeletedParams{ChatKey: w.ChatKey, Ids: ids})
-	if err != nil {
-		return nil, err
-	}
-	var fresh []ingest.Message
-	for _, m := range w.Messages {
-		if !slices.Contains(deleted, m.ID) && !slices.ContainsFunc(done, func(p tenantdb.ProcessedRow) bool {
-			return p.MessageID == m.ID && p.Revision == m.Revision
-		}) {
-			fresh = append(fresh, m)
-		}
-	}
-	return fresh, nil
-}
-
 // make runs the pipeline over the window's fresh messages, unless there are none, and commits the tenant transaction:
 // the memories, a processed row per fresh message and the receipt. A window the model failed for good (it refused, or
-// answered unusably twice) is committed as failed, with no memory, so it is not tried again.
+// answered unusably twice) is committed as failed, with no memory, so it is not tried again. A memory citing a message
+// DeleteSource named while the pipeline ran is left out: the delete commits first and the window drops it, or the
+// window commits first and the delete then deletes it (RFC §7.3), since the file's one writer orders the two. A
+// Remember writes no receipt: the memories it made, by its key, are its record.
 func (s *Service) make(ctx context.Context, f *sqltx.File, w work, g authz.Grant, fresh []ingest.Message) (
 	outcome, error,
 ) {
@@ -161,11 +163,16 @@ func (s *Service) make(ctx context.Context, f *sqltx.File, w work, g authz.Grant
 			return outcome{}, err
 		}
 	}
-	o := outcome{summary: &apiv1.WindowSummary{Memories: uint32(len(result.Memories)), Replyable: result.Replyable},
-		space: g.Space(), messages: int64(len(fresh))}
+	o := outcome{summary: &apiv1.WindowSummary{Replyable: result.Replyable}, space: g.Space(),
+		messages: int64(len(fresh))}
 	err := f.Write(ctx, func(tx *sql.Tx) error {
 		q := tenantdb.New(tx)
-		for _, m := range result.Memories {
+		kept, err := undeleted(ctx, q, w.ChatKey, result.Memories)
+		if err != nil {
+			return err
+		}
+		o.summary.Memories = uint32(len(kept))
+		for _, m := range kept {
 			if err := addMemory(ctx, q, w.Window, result, m, g.At()); err != nil {
 				return err
 			}
@@ -178,9 +185,12 @@ func (s *Service) make(ctx context.Context, f *sqltx.File, w work, g authz.Grant
 			}
 		}
 		o.committed = commitTime()
+		if w.Remember != "" {
+			return nil
+		}
 		if err := q.AddReceipt(ctx, tenantdb.AddReceiptParams{
 			WindowKey: w.Key, ChatKey: w.ChatKey, Kind: w.kind, SpaceID: g.Space(),
-			Messages: int64(len(fresh)), Memories: int64(len(result.Memories)), CommittedAt: o.committed,
+			Messages: int64(len(fresh)), Memories: int64(len(kept)), CommittedAt: o.committed,
 		}); err != nil {
 			return err
 		}

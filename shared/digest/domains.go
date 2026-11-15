@@ -15,6 +15,9 @@ const (
 	AccountKey Domain = "account_key.v1"
 	// WindowKey names one window of messages (window.Key).
 	WindowKey Domain = "window_key.v1"
+	// RememberKey names one Remember this of one message at one revision (server/chats): its run, and the window_key of
+	// the memories it makes, which no window's key equals.
+	RememberKey Domain = "remember_key.v1"
 	// Migration names one migration file's SQL, as shared/sqltx records it once applied.
 	Migration Domain = "migration.v1"
 	// SignInNonce is what a device asks an identity provider to put in its ID token as the nonce: the digest of the
