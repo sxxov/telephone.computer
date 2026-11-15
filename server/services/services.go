@@ -27,10 +27,10 @@ import (
 // Mux returns a mux serving every Connect service over control, admitting each call through session.Gate and logging
 // to logger: AuthService and DeviceService, checking ID tokens with tokens and giving push endpoints under cfg's
 // PublicURL (identity.New); StateService; SpaceService, under cfg's PaymentBypass (spaces.New); BillingService through
-// bills, which serves the stores' webhooks too; and ChatService, not served yet (unserved), until the server wires
-// server/chats' Service. landed waits for the bucket to hold control.db's writes so far, before a call that removes
-// access answers. Each service mounts through its generated server package (api.Mount). The other plain routes, such
-// as /healthz, are the caller's to add.
+// bills, which serves the stores' webhooks too; and ChatService and MemoryService, not served yet (unserved), until
+// the server wires server/chats' Service. landed waits for the bucket to hold control.db's writes so far, before a
+// call that removes access answers. Each service mounts through its generated server package (api.Mount). The other
+// plain routes, such as /healthz, are the caller's to add.
 func Mux(control *sqltx.File, tokens *idtoken.Checker, bills *billing.Service, landed func(context.Context) error,
 	cfg config.Config, logger *slog.Logger,
 ) *api.Mux {
@@ -43,21 +43,54 @@ func Mux(control *sqltx.File, tokens *idtoken.Checker, bills *billing.Service, l
 		apiv1server.SpaceServer(spaces.New(control, landed, cfg.PaymentBypass)))
 	api.Mount(mux, apiv1server.NewBillingServiceHandler, apiv1server.BillingServer(bills))
 	api.Mount(mux, apiv1server.NewChatServiceHandler, apiv1server.ChatServer(unserved{}))
+	api.Mount(mux, apiv1server.NewMemoryServiceHandler, apiv1server.MemoryServer(unserved{}))
 	mux.Handle(http.MethodPost+" "+billing.ApplePath, http.HandlerFunc(bills.AppleWebhook))
 	mux.Handle(http.MethodPost+" "+billing.GooglePath, http.HandlerFunc(bills.GoogleWebhook))
 	return mux
 }
 
-// unserved is ChatService until the memory pipeline serves it: it refuses each call the gate admits as Unimplemented.
-// The core keeps a window refused so and uploads it again later, and registers its chats again.
+// unserved is ChatService and MemoryService until the memory pipeline serves them: it refuses each call the gate
+// admits as Unimplemented. The core keeps a window refused so and uploads it again later, and registers its chats
+// again.
 type unserved struct{}
 
 func (unserved) UploadWindow(context.Context, apiv1server.UploadWindowRequest) (*apiv1.UploadWindowResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.ErrUnsupported)
+	return nil, refused()
 }
 
 func (unserved) RegisterChats(context.Context, apiv1server.RegisterChatsRequest) (*apiv1.RegisterChatsResponse,
 	error,
 ) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.ErrUnsupported)
+	return nil, refused()
 }
+
+func (unserved) DeleteSource(context.Context, apiv1server.DeleteSourceRequest) (*apiv1.DeleteSourceResponse, error) {
+	return nil, refused()
+}
+
+func (unserved) Remember(context.Context, apiv1server.RememberRequest) (*apiv1.RememberResponse, error) {
+	return nil, refused()
+}
+
+func (unserved) ClearMemories(context.Context, apiv1server.ClearMemoriesRequest) (*apiv1.ClearMemoriesResponse,
+	error,
+) {
+	return nil, refused()
+}
+
+func (unserved) List(context.Context, apiv1server.MemoryServiceListRequest) (*apiv1.MemoryServiceListResponse, error) {
+	return nil, refused()
+}
+
+func (unserved) BySources(context.Context, apiv1server.BySourcesRequest) (*apiv1.BySourcesResponse, error) {
+	return nil, refused()
+}
+
+func (unserved) Delete(context.Context, apiv1server.MemoryServiceDeleteRequest) (*apiv1.MemoryServiceDeleteResponse,
+	error,
+) {
+	return nil, refused()
+}
+
+// refused is unserved's refusal of a call: one of its own, since a *connect.Error carries metadata.
+func refused() error { return connect.NewError(connect.CodeUnimplemented, errors.ErrUnsupported) }

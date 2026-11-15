@@ -96,6 +96,30 @@ const (
 	RestoreRequest_PurchasesMaxItems = 25
 )
 
+// MemoryServiceListRequest's bounds, as its fields' protovalidate rules state them.
+const (
+	// MemoryServiceListRequest_ChatKeyLen is the (buf.validate.field).string.len of chat_key.
+	MemoryServiceListRequest_ChatKeyLen = 64
+	// MemoryServiceListRequest_LimitGte is the (buf.validate.field).uint32.gte of limit.
+	MemoryServiceListRequest_LimitGte = 1
+	// MemoryServiceListRequest_LimitLte is the (buf.validate.field).uint32.lte of limit.
+	MemoryServiceListRequest_LimitLte = 200
+)
+
+// BySourcesRequest's bounds, as its fields' protovalidate rules state them.
+const (
+	// BySourcesRequest_ChatKeyLen is the (buf.validate.field).string.len of chat_key.
+	BySourcesRequest_ChatKeyLen = 64
+	// BySourcesRequest_MessageIdsMinItems is the (buf.validate.field).repeated.min_items of message_ids.
+	BySourcesRequest_MessageIdsMinItems = 1
+	// BySourcesRequest_MessageIdsMaxItems is the (buf.validate.field).repeated.max_items of message_ids.
+	BySourcesRequest_MessageIdsMaxItems = 500
+	// BySourcesRequest_MessageIdsItemsMinLen is the (buf.validate.field).repeated.items.string.min_len of message_ids.
+	BySourcesRequest_MessageIdsItemsMinLen = 1
+	// BySourcesRequest_MessageIdsItemsMaxLen is the (buf.validate.field).repeated.items.string.max_len of message_ids.
+	BySourcesRequest_MessageIdsItemsMaxLen = 256
+)
+
 // UploadWindowRequest's bounds, as its fields' protovalidate rules state them.
 const (
 	// UploadWindowRequest_WindowKeyLen is the (buf.validate.field).string.len of window_key.
@@ -188,4 +212,36 @@ const (
 	RegisteredChat_ChatKeyLen = 64
 	// RegisteredChat_CanonicalIdLen is the (buf.validate.field).string.len of canonical_id.
 	RegisteredChat_CanonicalIdLen = 64
+)
+
+// DeleteSourceRequest's bounds, as its fields' protovalidate rules state them.
+const (
+	// DeleteSourceRequest_ChatKeyLen is the (buf.validate.field).string.len of chat_key.
+	DeleteSourceRequest_ChatKeyLen = 64
+	// DeleteSourceRequest_MessageIdsMinItems is the (buf.validate.field).repeated.min_items of message_ids.
+	DeleteSourceRequest_MessageIdsMinItems = 1
+	// DeleteSourceRequest_MessageIdsMaxItems is the (buf.validate.field).repeated.max_items of message_ids.
+	DeleteSourceRequest_MessageIdsMaxItems = 500
+	// DeleteSourceRequest_MessageIdsItemsMinLen is the (buf.validate.field).repeated.items.string.min_len of message_ids.
+	DeleteSourceRequest_MessageIdsItemsMinLen = 1
+	// DeleteSourceRequest_MessageIdsItemsMaxLen is the (buf.validate.field).repeated.items.string.max_len of message_ids.
+	DeleteSourceRequest_MessageIdsItemsMaxLen = 256
+)
+
+// RememberRequest's bounds, as its fields' protovalidate rules state them.
+const (
+	// RememberRequest_ChatKeyLen is the (buf.validate.field).string.len of chat_key.
+	RememberRequest_ChatKeyLen = 64
+	// RememberRequest_ContextMaxItems is the (buf.validate.field).repeated.max_items of context.
+	RememberRequest_ContextMaxItems = 508
+	// RememberRequest_ParticipantsMaxItems is the (buf.validate.field).repeated.max_items of participants.
+	RememberRequest_ParticipantsMaxItems = 1024
+	// RememberRequest_SelfMaxItems is the (buf.validate.field).repeated.max_items of self.
+	RememberRequest_SelfMaxItems = 1024
+)
+
+// ClearMemoriesRequest's bounds, as its fields' protovalidate rules state them.
+const (
+	// ClearMemoriesRequest_ChatKeyLen is the (buf.validate.field).string.len of chat_key.
+	ClearMemoriesRequest_ChatKeyLen = 64
 )

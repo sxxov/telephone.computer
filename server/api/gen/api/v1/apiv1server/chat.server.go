@@ -24,9 +24,29 @@ type ChatServer interface {
 	RegisterChats(ctx context.Context, req RegisterChatsRequest) (*v1.RegisterChatsResponse, error)
 	// UploadWindow hands the server one window of a chat's messages, which it turns into memories apart from the call
 	// (RFC §7.3). The chat must be assigned to an active Space of the caller's; otherwise PermissionDenied. Uploading a
-	// window again is always safe: it joins the server's run of it, or is answered from its receipt. The server does not
-	// serve it yet.
+	// window again is always safe: it joins the server's run of it, or is answered from its receipt. A message at a later
+	// revision than the server processed it at (an edit) invalidates the memories citing it at an earlier one, and is
+	// extracted again (ME-3); one at an earlier revision, from a device that has not seen the edit, is skipped. A message
+	// DeleteSource named is skipped. The server does not serve it yet.
 	UploadWindow(ctx context.Context, req UploadWindowRequest) (*v1.UploadWindowResponse, error)
+	// DeleteSource tells the server that messages of a chat of the caller's were deleted (ME-3): every memory of the
+	// caller's citing one of them goes, at once and for good, and no window that still carries one makes a memory of it.
+	// It needs no Space, since it only takes away. It answers once the server's backup holds the change, so a restore
+	// never brings those memories back; a backup that has not taken it answers Unavailable, and the change stands.
+	// Calling it again is always safe. The server does not serve it yet.
+	DeleteSource(ctx context.Context, req DeleteSourceRequest) (*v1.DeleteSourceResponse, error)
+	// Remember makes memories of one message the caller asked to keep (Remember this, ME-5), whether or not a window
+	// processed it before, and answers them, so the app can offer Undo (MemoryService.Delete). The chat must be assigned
+	// to an active Space of the caller's (C153); otherwise PermissionDenied. It counts one message against the funding
+	// Space's quota, and refuses as UploadWindow's admission does: ResourceExhausted, with a Retry-After header. A run
+	// the server could not finish answers Unavailable, with the header too. Calling it again for the message at the same
+	// revision joins its run, or answers the memories it made without making more; once they are deleted, it makes them
+	// again and counts nothing. It answers once the server's backup holds them; a backup that has not taken them answers
+	// Unavailable, and a retry answers them. The server does not serve it yet.
+	Remember(ctx context.Context, req RememberRequest) (*v1.RememberResponse, error)
+	// ClearMemories deletes every memory of a chat of the caller's (ME-6), and answers as DeleteSource does. The
+	// messages processed before are not processed again; later ones are. The server does not serve it yet.
+	ClearMemories(ctx context.Context, req ClearMemoriesRequest) (*v1.ClearMemoriesResponse, error)
 }
 
 // NewChatServiceHandler serves srv over Connect, at the path it returns. Its codecs fail a request that
@@ -44,6 +64,18 @@ func (s chatService) RegisterChats(ctx context.Context, req *v1.RegisterChatsReq
 
 func (s chatService) UploadWindow(ctx context.Context, req *v1.UploadWindowRequest) (*v1.UploadWindowResponse, error) {
 	return s.srv.UploadWindow(ctx, fromUploadWindowRequest(req))
+}
+
+func (s chatService) DeleteSource(ctx context.Context, req *v1.DeleteSourceRequest) (*v1.DeleteSourceResponse, error) {
+	return s.srv.DeleteSource(ctx, fromDeleteSourceRequest(req))
+}
+
+func (s chatService) Remember(ctx context.Context, req *v1.RememberRequest) (*v1.RememberResponse, error) {
+	return s.srv.Remember(ctx, fromRememberRequest(req))
+}
+
+func (s chatService) ClearMemories(ctx context.Context, req *v1.ClearMemoriesRequest) (*v1.ClearMemoriesResponse, error) {
+	return s.srv.ClearMemories(ctx, fromClearMemoriesRequest(req))
 }
 
 // RegisterChatsRequest is api.v1.RegisterChatsRequest as a handler receives it.
@@ -213,5 +245,66 @@ func fromParticipant(m *v1.Participant) Participant {
 	return Participant{
 		Id:   m.GetId(),
 		Name: sensitive.NewText(m.GetName()),
+	}
+}
+
+// DeleteSourceRequest is api.v1.DeleteSourceRequest as a handler receives it.
+type DeleteSourceRequest struct {
+	// The chat, by its key (shared/chatkey.Of).
+	ChatKey string
+	// The network's message ids, as WindowMessage names them: at most UploadWindowRequest's messages.
+	MessageIds []string
+}
+
+func fromDeleteSourceRequest(m *v1.DeleteSourceRequest) DeleteSourceRequest {
+	r := DeleteSourceRequest{
+		ChatKey: m.GetChatKey(),
+	}
+	for _, v := range m.GetMessageIds() {
+		r.MessageIds = append(r.MessageIds, v)
+	}
+	return r
+}
+
+// RememberRequest is api.v1.RememberRequest as a handler receives it.
+type RememberRequest struct {
+	// The chat, by its key (shared/chatkey.Of).
+	ChatKey string
+	// The message, at the revision the caller sees.
+	Message WindowMessage
+	// Its context bundle, as a window's (UploadWindowRequest.context).
+	Context []WindowMessage
+	// Who sent the message and its context, each sender once, with the name the device shows for them.
+	Participants []Participant
+	// The owner's own sender ids in this chat: their login's, from any of their devices.
+	Self []string
+}
+
+func fromRememberRequest(m *v1.RememberRequest) RememberRequest {
+	r := RememberRequest{
+		ChatKey: m.GetChatKey(),
+		Message: fromWindowMessage(m.GetMessage()),
+	}
+	for _, v := range m.GetContext() {
+		r.Context = append(r.Context, fromWindowMessage(v))
+	}
+	for _, v := range m.GetParticipants() {
+		r.Participants = append(r.Participants, fromParticipant(v))
+	}
+	for _, v := range m.GetSelf() {
+		r.Self = append(r.Self, v)
+	}
+	return r
+}
+
+// ClearMemoriesRequest is api.v1.ClearMemoriesRequest as a handler receives it.
+type ClearMemoriesRequest struct {
+	// The chat, by its key (shared/chatkey.Of).
+	ChatKey string
+}
+
+func fromClearMemoriesRequest(m *v1.ClearMemoriesRequest) ClearMemoriesRequest {
+	return ClearMemoriesRequest{
+		ChatKey: m.GetChatKey(),
 	}
 }

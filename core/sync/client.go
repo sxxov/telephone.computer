@@ -35,6 +35,8 @@ const (
 	// uplinkBytesMin is the slowest uplink, in bytes a second, over which the device still waits for an upload to
 	// arrive: 1 Mbit/s, a weak mobile uplink. A window with all its media then takes about two minutes.
 	uplinkBytesMin = 125_000
+	// rememberWait is an interactive call's deadline (RFC §7.3): Remember waits for the model, which a retry joins.
+	rememberWait = time.Minute
 	// answerBytesMax bounds the body of an answer the client reads. The longest is GetState's, whose chat keys and
 	// members run to some hundreds of kilobytes for a user with thousands of chats assigned one by one; the bound holds
 	// several times that, and keeps a broken server from making the core read without end.
@@ -128,6 +130,33 @@ func (c *Client) RegisterChats(ctx context.Context, req *apiv1.RegisterChatsRequ
 	ctx, cancel := context.WithTimeout(ctx, callOverhead)
 	defer cancel()
 	return c.chat.RegisterChats(ctx, req)
+}
+
+// DeleteSource tells the server messages of a chat were deleted (RFC §7.3), within callOverhead: the server's own
+// work is one write and a copy of the user's file to its backup.
+func (c *Client) DeleteSource(ctx context.Context, req *apiv1.DeleteSourceRequest) (*apiv1.DeleteSourceResponse,
+	error,
+) {
+	ctx, cancel := context.WithTimeout(ctx, callOverhead)
+	defer cancel()
+	return c.chat.DeleteSource(ctx, req)
+}
+
+// Remember asks the server to remember one message (ME-5), within rememberWait: an interactive call's deadline (RFC
+// §7.3), and its bytes at uplinkBytesMin.
+func (c *Client) Remember(ctx context.Context, req *apiv1.RememberRequest) (*apiv1.RememberResponse, error) {
+	ctx, cancel := context.WithTimeout(ctx, rememberWait+time.Duration(proto.Size(req))*time.Second/uplinkBytesMin)
+	defer cancel()
+	return c.chat.Remember(ctx, req)
+}
+
+// ClearMemories asks the server to delete a chat's memories (ME-6), within callOverhead.
+func (c *Client) ClearMemories(ctx context.Context, req *apiv1.ClearMemoriesRequest) (*apiv1.ClearMemoriesResponse,
+	error,
+) {
+	ctx, cancel := context.WithTimeout(ctx, callOverhead)
+	defer cancel()
+	return c.chat.ClearMemories(ctx, req)
 }
 
 // session sets each call's Authorization to the session token, read from the host's keychain within the call's own

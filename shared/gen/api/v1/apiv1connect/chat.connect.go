@@ -39,6 +39,14 @@ const (
 	// ChatServiceUploadWindowProcedure is the fully-qualified name of the ChatService's UploadWindow
 	// RPC.
 	ChatServiceUploadWindowProcedure = "/api.v1.ChatService/UploadWindow"
+	// ChatServiceDeleteSourceProcedure is the fully-qualified name of the ChatService's DeleteSource
+	// RPC.
+	ChatServiceDeleteSourceProcedure = "/api.v1.ChatService/DeleteSource"
+	// ChatServiceRememberProcedure is the fully-qualified name of the ChatService's Remember RPC.
+	ChatServiceRememberProcedure = "/api.v1.ChatService/Remember"
+	// ChatServiceClearMemoriesProcedure is the fully-qualified name of the ChatService's ClearMemories
+	// RPC.
+	ChatServiceClearMemoriesProcedure = "/api.v1.ChatService/ClearMemories"
 )
 
 // ChatServiceClient is a client for the api.v1.ChatService service.
@@ -50,9 +58,29 @@ type ChatServiceClient interface {
 	RegisterChats(context.Context, *v1.RegisterChatsRequest) (*v1.RegisterChatsResponse, error)
 	// UploadWindow hands the server one window of a chat's messages, which it turns into memories apart from the call
 	// (RFC §7.3). The chat must be assigned to an active Space of the caller's; otherwise PermissionDenied. Uploading a
-	// window again is always safe: it joins the server's run of it, or is answered from its receipt. The server does not
-	// serve it yet.
+	// window again is always safe: it joins the server's run of it, or is answered from its receipt. A message at a later
+	// revision than the server processed it at (an edit) invalidates the memories citing it at an earlier one, and is
+	// extracted again (ME-3); one at an earlier revision, from a device that has not seen the edit, is skipped. A message
+	// DeleteSource named is skipped. The server does not serve it yet.
 	UploadWindow(context.Context, *v1.UploadWindowRequest) (*v1.UploadWindowResponse, error)
+	// DeleteSource tells the server that messages of a chat of the caller's were deleted (ME-3): every memory of the
+	// caller's citing one of them goes, at once and for good, and no window that still carries one makes a memory of it.
+	// It needs no Space, since it only takes away. It answers once the server's backup holds the change, so a restore
+	// never brings those memories back; a backup that has not taken it answers Unavailable, and the change stands.
+	// Calling it again is always safe. The server does not serve it yet.
+	DeleteSource(context.Context, *v1.DeleteSourceRequest) (*v1.DeleteSourceResponse, error)
+	// Remember makes memories of one message the caller asked to keep (Remember this, ME-5), whether or not a window
+	// processed it before, and answers them, so the app can offer Undo (MemoryService.Delete). The chat must be assigned
+	// to an active Space of the caller's (C153); otherwise PermissionDenied. It counts one message against the funding
+	// Space's quota, and refuses as UploadWindow's admission does: ResourceExhausted, with a Retry-After header. A run
+	// the server could not finish answers Unavailable, with the header too. Calling it again for the message at the same
+	// revision joins its run, or answers the memories it made without making more; once they are deleted, it makes them
+	// again and counts nothing. It answers once the server's backup holds them; a backup that has not taken them answers
+	// Unavailable, and a retry answers them. The server does not serve it yet.
+	Remember(context.Context, *v1.RememberRequest) (*v1.RememberResponse, error)
+	// ClearMemories deletes every memory of a chat of the caller's (ME-6), and answers as DeleteSource does. The
+	// messages processed before are not processed again; later ones are. The server does not serve it yet.
+	ClearMemories(context.Context, *v1.ClearMemoriesRequest) (*v1.ClearMemoriesResponse, error)
 }
 
 // NewChatServiceClient constructs a client for the api.v1.ChatService service. By default, it uses
@@ -80,6 +108,27 @@ func NewChatServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithIdempotency(connect.IdempotencyIdempotent),
 			connect.WithClientOptions(opts...),
 		),
+		deleteSource: connect.NewClient[v1.DeleteSourceRequest, v1.DeleteSourceResponse](
+			httpClient,
+			baseURL+ChatServiceDeleteSourceProcedure,
+			connect.WithSchema(chatServiceMethods.ByName("DeleteSource")),
+			connect.WithIdempotency(connect.IdempotencyIdempotent),
+			connect.WithClientOptions(opts...),
+		),
+		remember: connect.NewClient[v1.RememberRequest, v1.RememberResponse](
+			httpClient,
+			baseURL+ChatServiceRememberProcedure,
+			connect.WithSchema(chatServiceMethods.ByName("Remember")),
+			connect.WithIdempotency(connect.IdempotencyIdempotent),
+			connect.WithClientOptions(opts...),
+		),
+		clearMemories: connect.NewClient[v1.ClearMemoriesRequest, v1.ClearMemoriesResponse](
+			httpClient,
+			baseURL+ChatServiceClearMemoriesProcedure,
+			connect.WithSchema(chatServiceMethods.ByName("ClearMemories")),
+			connect.WithIdempotency(connect.IdempotencyIdempotent),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -87,6 +136,9 @@ func NewChatServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 type chatServiceClient struct {
 	registerChats *connect.Client[v1.RegisterChatsRequest, v1.RegisterChatsResponse]
 	uploadWindow  *connect.Client[v1.UploadWindowRequest, v1.UploadWindowResponse]
+	deleteSource  *connect.Client[v1.DeleteSourceRequest, v1.DeleteSourceResponse]
+	remember      *connect.Client[v1.RememberRequest, v1.RememberResponse]
+	clearMemories *connect.Client[v1.ClearMemoriesRequest, v1.ClearMemoriesResponse]
 }
 
 // RegisterChats calls api.v1.ChatService.RegisterChats.
@@ -107,6 +159,33 @@ func (c *chatServiceClient) UploadWindow(ctx context.Context, req *v1.UploadWind
 	return nil, err
 }
 
+// DeleteSource calls api.v1.ChatService.DeleteSource.
+func (c *chatServiceClient) DeleteSource(ctx context.Context, req *v1.DeleteSourceRequest) (*v1.DeleteSourceResponse, error) {
+	response, err := c.deleteSource.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// Remember calls api.v1.ChatService.Remember.
+func (c *chatServiceClient) Remember(ctx context.Context, req *v1.RememberRequest) (*v1.RememberResponse, error) {
+	response, err := c.remember.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// ClearMemories calls api.v1.ChatService.ClearMemories.
+func (c *chatServiceClient) ClearMemories(ctx context.Context, req *v1.ClearMemoriesRequest) (*v1.ClearMemoriesResponse, error) {
+	response, err := c.clearMemories.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // ChatServiceHandler is an implementation of the api.v1.ChatService service.
 type ChatServiceHandler interface {
 	// RegisterChats tells the server chats one of the caller's linked accounts holds, by key: Select All covers each
@@ -116,9 +195,29 @@ type ChatServiceHandler interface {
 	RegisterChats(context.Context, *v1.RegisterChatsRequest) (*v1.RegisterChatsResponse, error)
 	// UploadWindow hands the server one window of a chat's messages, which it turns into memories apart from the call
 	// (RFC §7.3). The chat must be assigned to an active Space of the caller's; otherwise PermissionDenied. Uploading a
-	// window again is always safe: it joins the server's run of it, or is answered from its receipt. The server does not
-	// serve it yet.
+	// window again is always safe: it joins the server's run of it, or is answered from its receipt. A message at a later
+	// revision than the server processed it at (an edit) invalidates the memories citing it at an earlier one, and is
+	// extracted again (ME-3); one at an earlier revision, from a device that has not seen the edit, is skipped. A message
+	// DeleteSource named is skipped. The server does not serve it yet.
 	UploadWindow(context.Context, *v1.UploadWindowRequest) (*v1.UploadWindowResponse, error)
+	// DeleteSource tells the server that messages of a chat of the caller's were deleted (ME-3): every memory of the
+	// caller's citing one of them goes, at once and for good, and no window that still carries one makes a memory of it.
+	// It needs no Space, since it only takes away. It answers once the server's backup holds the change, so a restore
+	// never brings those memories back; a backup that has not taken it answers Unavailable, and the change stands.
+	// Calling it again is always safe. The server does not serve it yet.
+	DeleteSource(context.Context, *v1.DeleteSourceRequest) (*v1.DeleteSourceResponse, error)
+	// Remember makes memories of one message the caller asked to keep (Remember this, ME-5), whether or not a window
+	// processed it before, and answers them, so the app can offer Undo (MemoryService.Delete). The chat must be assigned
+	// to an active Space of the caller's (C153); otherwise PermissionDenied. It counts one message against the funding
+	// Space's quota, and refuses as UploadWindow's admission does: ResourceExhausted, with a Retry-After header. A run
+	// the server could not finish answers Unavailable, with the header too. Calling it again for the message at the same
+	// revision joins its run, or answers the memories it made without making more; once they are deleted, it makes them
+	// again and counts nothing. It answers once the server's backup holds them; a backup that has not taken them answers
+	// Unavailable, and a retry answers them. The server does not serve it yet.
+	Remember(context.Context, *v1.RememberRequest) (*v1.RememberResponse, error)
+	// ClearMemories deletes every memory of a chat of the caller's (ME-6), and answers as DeleteSource does. The
+	// messages processed before are not processed again; later ones are. The server does not serve it yet.
+	ClearMemories(context.Context, *v1.ClearMemoriesRequest) (*v1.ClearMemoriesResponse, error)
 }
 
 // NewChatServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -142,12 +241,39 @@ func NewChatServiceHandler(svc ChatServiceHandler, opts ...connect.HandlerOption
 		connect.WithIdempotency(connect.IdempotencyIdempotent),
 		connect.WithHandlerOptions(opts...),
 	)
+	chatServiceDeleteSourceHandler := connect.NewUnaryHandlerSimple(
+		ChatServiceDeleteSourceProcedure,
+		svc.DeleteSource,
+		connect.WithSchema(chatServiceMethods.ByName("DeleteSource")),
+		connect.WithIdempotency(connect.IdempotencyIdempotent),
+		connect.WithHandlerOptions(opts...),
+	)
+	chatServiceRememberHandler := connect.NewUnaryHandlerSimple(
+		ChatServiceRememberProcedure,
+		svc.Remember,
+		connect.WithSchema(chatServiceMethods.ByName("Remember")),
+		connect.WithIdempotency(connect.IdempotencyIdempotent),
+		connect.WithHandlerOptions(opts...),
+	)
+	chatServiceClearMemoriesHandler := connect.NewUnaryHandlerSimple(
+		ChatServiceClearMemoriesProcedure,
+		svc.ClearMemories,
+		connect.WithSchema(chatServiceMethods.ByName("ClearMemories")),
+		connect.WithIdempotency(connect.IdempotencyIdempotent),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/api.v1.ChatService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case ChatServiceRegisterChatsProcedure:
 			chatServiceRegisterChatsHandler.ServeHTTP(w, r)
 		case ChatServiceUploadWindowProcedure:
 			chatServiceUploadWindowHandler.ServeHTTP(w, r)
+		case ChatServiceDeleteSourceProcedure:
+			chatServiceDeleteSourceHandler.ServeHTTP(w, r)
+		case ChatServiceRememberProcedure:
+			chatServiceRememberHandler.ServeHTTP(w, r)
+		case ChatServiceClearMemoriesProcedure:
+			chatServiceClearMemoriesHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -163,4 +289,16 @@ func (UnimplementedChatServiceHandler) RegisterChats(context.Context, *v1.Regist
 
 func (UnimplementedChatServiceHandler) UploadWindow(context.Context, *v1.UploadWindowRequest) (*v1.UploadWindowResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("api.v1.ChatService.UploadWindow is not implemented"))
+}
+
+func (UnimplementedChatServiceHandler) DeleteSource(context.Context, *v1.DeleteSourceRequest) (*v1.DeleteSourceResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("api.v1.ChatService.DeleteSource is not implemented"))
+}
+
+func (UnimplementedChatServiceHandler) Remember(context.Context, *v1.RememberRequest) (*v1.RememberResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("api.v1.ChatService.Remember is not implemented"))
+}
+
+func (UnimplementedChatServiceHandler) ClearMemories(context.Context, *v1.ClearMemoriesRequest) (*v1.ClearMemoriesResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("api.v1.ChatService.ClearMemories is not implemented"))
 }

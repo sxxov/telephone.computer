@@ -1,0 +1,141 @@
+syntax = "proto3";
+
+package api.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/timestamp.proto";
+import "privacy/v1/privacy.proto";
+
+// MemoryService reads and deletes the caller's own memories (RFC §7.9): what the server made of the caller's chats,
+// each citing the messages it came from (C10). It reads only the caller's own, so it needs no Space: a Space's expiry
+// never takes away its members' memories (ME-7).
+service MemoryService {
+  // List returns a chat's memories, newest first, a page at a time: those no longer current too, superseded or
+  // invalidated by an edit (ME-2, ME-3). It changes nothing, but its request names a chat, so it is POSTed, never a
+  // GET. The server does not serve it yet.
+  rpc List(MemoryServiceListRequest) returns (MemoryServiceListResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+  // BySources returns the memories of a chat that cite any of the messages named, oldest first: a message's memory
+  // mark and its memories (ME-4). It changes nothing, and is POSTed as List is. The server does not serve it yet.
+  rpc BySources(BySourcesRequest) returns (BySourcesResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+  // Delete deletes one of the caller's memories for good (ME-6), and Remember's Undo. A memory that is gone already
+  // changes nothing. It answers once the server's backup holds the change, so a restore never brings the memory back;
+  // a backup that has not taken it answers Unavailable, and the change stands. The server does not serve it yet.
+  rpc Delete(MemoryServiceDeleteRequest) returns (MemoryServiceDeleteResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+}
+
+// Memory is one memory (C10): what the model wrote of a chat's messages, citing them. It never changes: a source's
+// delete deletes it, and a newer memory may supersede it, or a source's edit invalidate it, which leaves it as history
+// (ME-3).
+message Memory {
+  // A random UUID.
+  string id = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  // Its chat, by its key (shared/chatkey.Of).
+  string chat_key = 2 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  // What the model wrote, which may quote the messages it cites.
+  string content = 3 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
+  // The messages it cites, each at the revision it read, in no order.
+  repeated MemorySource sources = 4;
+  // When the first message it cites was sent, and just after the last was.
+  google.protobuf.Timestamp source_start = 5;
+  google.protobuf.Timestamp source_end = 6;
+  // When it was made.
+  google.protobuf.Timestamp created_at = 7;
+  // The memories that superseded it, by id: none while it is current. The app shows a superseded memory with what
+  // replaced it (ME-2).
+  repeated string replaced_by = 8 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  // Whether ordinary retrieval uses it: false once a newer memory supersedes it, or an edit of a message it cites
+  // invalidates it, as the edit's new text is extracted again (ME-3). The app shows one that is not current struck
+  // through (ME-2).
+  bool current = 9;
+}
+
+// MemorySource is one message a memory cites, at the revision it read.
+message MemorySource {
+  // The network's message id.
+  string message_id = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  // As WindowMessage's revision: empty for the message as first sent.
+  string revision = 2 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
+}
+
+// MemoryServiceListRequest asks for a page of a chat's memories.
+message MemoryServiceListRequest {
+  // The chat, by its key (shared/chatkey.Of).
+  string chat_key = 1 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).string = {
+      len: 64
+      pattern: "^[0-9a-f]*$"
+    }
+  ];
+  // The last memory of the page before, to list those after it; unset for the first page.
+  MemoryCursor after = 2;
+  // At most how many memories to return.
+  uint32 limit = 3 [(buf.validate.field).uint32 = {
+    gte: 1
+    lte: 200
+  }];
+}
+
+// MemoryCursor is where a page of memories ended: its last memory's created_at and id.
+message MemoryCursor {
+  google.protobuf.Timestamp created_at = 1 [(buf.validate.field).required = true];
+  string id = 2 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).string.uuid = true
+  ];
+}
+
+// MemoryServiceListResponse is one page of a chat's memories.
+message MemoryServiceListResponse {
+  // Newest first: fewer than the limit on the last page.
+  repeated Memory memories = 1;
+}
+
+// BySourcesRequest names messages of one chat.
+message BySourcesRequest {
+  // The chat, by its key (shared/chatkey.Of).
+  string chat_key = 1 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).string = {
+      len: 64
+      pattern: "^[0-9a-f]*$"
+    }
+  ];
+  // The network's message ids: at most UploadWindowRequest's messages.
+  repeated string message_ids = 2 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).repeated = {
+      min_items: 1
+      max_items: 500
+      items: {
+        string: {
+          min_len: 1
+          max_len: 256
+        }
+      }
+    }
+  ];
+}
+
+// BySourcesResponse is the memories citing the messages named.
+message BySourcesResponse {
+  // Oldest first, each once however many of the messages it cites.
+  repeated Memory memories = 1;
+}
+
+// MemoryServiceDeleteRequest names the memory to delete.
+message MemoryServiceDeleteRequest {
+  string id = 1 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).string.uuid = true
+  ];
+}
+
+// MemoryServiceDeleteResponse is empty: the server's backup holds the delete.
+message MemoryServiceDeleteResponse {}

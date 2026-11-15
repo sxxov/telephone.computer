@@ -862,11 +862,314 @@ func (*RegisterChatsResponse) Descriptor() ([]byte, []int) {
 	return file_api_v1_chat_proto_rawDescGZIP(), []int{11}
 }
 
+// DeleteSourceRequest names messages of one chat that were deleted: for everyone, or from the caller's phone.
+type DeleteSourceRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The chat, by its key (shared/chatkey.Of).
+	ChatKey string `protobuf:"bytes,1,opt,name=chat_key,json=chatKey,proto3" json:"chat_key,omitempty"`
+	// The network's message ids, as WindowMessage names them: at most UploadWindowRequest's messages.
+	MessageIds    []string `protobuf:"bytes,2,rep,name=message_ids,json=messageIds,proto3" json:"message_ids,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteSourceRequest) Reset() {
+	*x = DeleteSourceRequest{}
+	mi := &file_api_v1_chat_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteSourceRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteSourceRequest) ProtoMessage() {}
+
+func (x *DeleteSourceRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_chat_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteSourceRequest.ProtoReflect.Descriptor instead.
+func (*DeleteSourceRequest) Descriptor() ([]byte, []int) {
+	return file_api_v1_chat_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *DeleteSourceRequest) GetChatKey() string {
+	if x != nil {
+		return x.ChatKey
+	}
+	return ""
+}
+
+func (x *DeleteSourceRequest) GetMessageIds() []string {
+	if x != nil {
+		return x.MessageIds
+	}
+	return nil
+}
+
+// DeleteSourceResponse is empty: the server's backup holds the delete.
+type DeleteSourceResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteSourceResponse) Reset() {
+	*x = DeleteSourceResponse{}
+	mi := &file_api_v1_chat_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteSourceResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteSourceResponse) ProtoMessage() {}
+
+func (x *DeleteSourceResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_chat_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteSourceResponse.ProtoReflect.Descriptor instead.
+func (*DeleteSourceResponse) Descriptor() ([]byte, []int) {
+	return file_api_v1_chat_proto_rawDescGZIP(), []int{13}
+}
+
+// RememberRequest is the message to remember, with what it is read with, as a window carries them.
+type RememberRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The chat, by its key (shared/chatkey.Of).
+	ChatKey string `protobuf:"bytes,1,opt,name=chat_key,json=chatKey,proto3" json:"chat_key,omitempty"`
+	// The message, at the revision the caller sees.
+	Message *WindowMessage `protobuf:"bytes,2,opt,name=message,proto3" json:"message,omitempty"`
+	// Its context bundle, as a window's (UploadWindowRequest.context).
+	Context []*WindowMessage `protobuf:"bytes,3,rep,name=context,proto3" json:"context,omitempty"`
+	// Who sent the message and its context, each sender once, with the name the device shows for them.
+	Participants []*Participant `protobuf:"bytes,4,rep,name=participants,proto3" json:"participants,omitempty"`
+	// The owner's own sender ids in this chat: their login's, from any of their devices.
+	Self          []string `protobuf:"bytes,5,rep,name=self,proto3" json:"self,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RememberRequest) Reset() {
+	*x = RememberRequest{}
+	mi := &file_api_v1_chat_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RememberRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RememberRequest) ProtoMessage() {}
+
+func (x *RememberRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_chat_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RememberRequest.ProtoReflect.Descriptor instead.
+func (*RememberRequest) Descriptor() ([]byte, []int) {
+	return file_api_v1_chat_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *RememberRequest) GetChatKey() string {
+	if x != nil {
+		return x.ChatKey
+	}
+	return ""
+}
+
+func (x *RememberRequest) GetMessage() *WindowMessage {
+	if x != nil {
+		return x.Message
+	}
+	return nil
+}
+
+func (x *RememberRequest) GetContext() []*WindowMessage {
+	if x != nil {
+		return x.Context
+	}
+	return nil
+}
+
+func (x *RememberRequest) GetParticipants() []*Participant {
+	if x != nil {
+		return x.Participants
+	}
+	return nil
+}
+
+func (x *RememberRequest) GetSelf() []string {
+	if x != nil {
+		return x.Self
+	}
+	return nil
+}
+
+// RememberResponse is what Remember made.
+type RememberResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The memories made of the message, or none when the model found nothing in it to keep.
+	Memories      []*Memory `protobuf:"bytes,1,rep,name=memories,proto3" json:"memories,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RememberResponse) Reset() {
+	*x = RememberResponse{}
+	mi := &file_api_v1_chat_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RememberResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RememberResponse) ProtoMessage() {}
+
+func (x *RememberResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_chat_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RememberResponse.ProtoReflect.Descriptor instead.
+func (*RememberResponse) Descriptor() ([]byte, []int) {
+	return file_api_v1_chat_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *RememberResponse) GetMemories() []*Memory {
+	if x != nil {
+		return x.Memories
+	}
+	return nil
+}
+
+// ClearMemoriesRequest names the chat whose memories go.
+type ClearMemoriesRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The chat, by its key (shared/chatkey.Of).
+	ChatKey       string `protobuf:"bytes,1,opt,name=chat_key,json=chatKey,proto3" json:"chat_key,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ClearMemoriesRequest) Reset() {
+	*x = ClearMemoriesRequest{}
+	mi := &file_api_v1_chat_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ClearMemoriesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ClearMemoriesRequest) ProtoMessage() {}
+
+func (x *ClearMemoriesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_chat_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ClearMemoriesRequest.ProtoReflect.Descriptor instead.
+func (*ClearMemoriesRequest) Descriptor() ([]byte, []int) {
+	return file_api_v1_chat_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *ClearMemoriesRequest) GetChatKey() string {
+	if x != nil {
+		return x.ChatKey
+	}
+	return ""
+}
+
+// ClearMemoriesResponse is empty: the server's backup holds the change.
+type ClearMemoriesResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ClearMemoriesResponse) Reset() {
+	*x = ClearMemoriesResponse{}
+	mi := &file_api_v1_chat_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ClearMemoriesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ClearMemoriesResponse) ProtoMessage() {}
+
+func (x *ClearMemoriesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_chat_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ClearMemoriesResponse.ProtoReflect.Descriptor instead.
+func (*ClearMemoriesResponse) Descriptor() ([]byte, []int) {
+	return file_api_v1_chat_proto_rawDescGZIP(), []int{17}
+}
+
 var File_api_v1_chat_proto protoreflect.FileDescriptor
 
 const file_api_v1_chat_proto_rawDesc = "" +
 	"\n" +
-	"\x11api/v1/chat.proto\x12\x06api.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x18privacy/v1/privacy.proto\"\xc1\x03\n" +
+	"\x11api/v1/chat.proto\x12\x06api.v1\x1a\x1bbuf/validate/validate.proto\x1a\x13api/v1/memory.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x18privacy/v1/privacy.proto\"\xc1\x03\n" +
 	"\x13UploadWindowRequest\x128\n" +
 	"\n" +
 	"window_key\x18\x01 \x01(\tB\x19\xbaH\x12r\x102\v^[0-9a-f]*$\x98\x01@\x88\xb5\x18\x02R\twindowKey\x124\n" +
@@ -915,16 +1218,35 @@ const file_api_v1_chat_proto_rawDesc = "" +
 	"\x0eRegisteredChat\x124\n" +
 	"\bchat_key\x18\x01 \x01(\tB\x19\xbaH\x12r\x102\v^[0-9a-f]*$\x98\x01@\x88\xb5\x18\x02R\achatKey\x12<\n" +
 	"\fcanonical_id\x18\x02 \x01(\tB\x19\xbaH\x12r\x102\v^[0-9a-f]*$\x98\x01@\x88\xb5\x18\x02R\vcanonicalId\"\x17\n" +
-	"\x15RegisterChatsResponse*n\n" +
+	"\x15RegisterChatsResponse\"\x86\x01\n" +
+	"\x13DeleteSourceRequest\x124\n" +
+	"\bchat_key\x18\x01 \x01(\tB\x19\xbaH\x12r\x102\v^[0-9a-f]*$\x98\x01@\x88\xb5\x18\x02R\achatKey\x129\n" +
+	"\vmessage_ids\x18\x02 \x03(\tB\x18\xbaH\x11\x92\x01\x0e\b\x01\x10\xf4\x03\"\ar\x05\x10\x01\x18\x80\x02\x88\xb5\x18\x02R\n" +
+	"messageIds\"\x16\n" +
+	"\x14DeleteSourceResponse\"\xa3\x02\n" +
+	"\x0fRememberRequest\x124\n" +
+	"\bchat_key\x18\x01 \x01(\tB\x19\xbaH\x12r\x102\v^[0-9a-f]*$\x98\x01@\x88\xb5\x18\x02R\achatKey\x127\n" +
+	"\amessage\x18\x02 \x01(\v2\x15.api.v1.WindowMessageB\x06\xbaH\x03\xc8\x01\x01R\amessage\x12:\n" +
+	"\acontext\x18\x03 \x03(\v2\x15.api.v1.WindowMessageB\t\xbaH\x06\x92\x01\x03\x10\xfc\x03R\acontext\x12B\n" +
+	"\fparticipants\x18\x04 \x03(\v2\x13.api.v1.ParticipantB\t\xbaH\x06\x92\x01\x03\x10\x80\bR\fparticipants\x12!\n" +
+	"\x04self\x18\x05 \x03(\tB\r\xbaH\x06\x92\x01\x03\x10\x80\b\x88\xb5\x18\x02R\x04self\">\n" +
+	"\x10RememberResponse\x12*\n" +
+	"\bmemories\x18\x01 \x03(\v2\x0e.api.v1.MemoryR\bmemories\"L\n" +
+	"\x14ClearMemoriesRequest\x124\n" +
+	"\bchat_key\x18\x01 \x01(\tB\x19\xbaH\x12r\x102\v^[0-9a-f]*$\x98\x01@\x88\xb5\x18\x02R\achatKey\"\x17\n" +
+	"\x15ClearMemoriesResponse*n\n" +
 	"\n" +
 	"WindowKind\x12\x1b\n" +
 	"\x17WINDOW_KIND_UNSPECIFIED\x10\x00\x12\x14\n" +
 	"\x10WINDOW_KIND_LIVE\x10\x01\x12\x17\n" +
 	"\x13WINDOW_KIND_HISTORY\x10\x02\x12\x14\n" +
-	"\x10WINDOW_KIND_EDIT\x10\x032\xb0\x01\n" +
+	"\x10WINDOW_KIND_EDIT\x10\x032\x97\x03\n" +
 	"\vChatService\x12Q\n" +
 	"\rRegisterChats\x12\x1c.api.v1.RegisterChatsRequest\x1a\x1d.api.v1.RegisterChatsResponse\"\x03\x90\x02\x02\x12N\n" +
-	"\fUploadWindow\x12\x1b.api.v1.UploadWindowRequest\x1a\x1c.api.v1.UploadWindowResponse\"\x03\x90\x02\x02B|\n" +
+	"\fUploadWindow\x12\x1b.api.v1.UploadWindowRequest\x1a\x1c.api.v1.UploadWindowResponse\"\x03\x90\x02\x02\x12N\n" +
+	"\fDeleteSource\x12\x1b.api.v1.DeleteSourceRequest\x1a\x1c.api.v1.DeleteSourceResponse\"\x03\x90\x02\x02\x12B\n" +
+	"\bRemember\x12\x17.api.v1.RememberRequest\x1a\x18.api.v1.RememberResponse\"\x03\x90\x02\x02\x12Q\n" +
+	"\rClearMemories\x12\x1c.api.v1.ClearMemoriesRequest\x1a\x1d.api.v1.ClearMemoriesResponse\"\x03\x90\x02\x02B|\n" +
 	"\n" +
 	"com.api.v1B\tChatProtoP\x01Z*telephone.computer/shared/gen/api/v1;apiv1\xa2\x02\x03AXX\xaa\x02\x06Api.V1\xca\x02\x06Api\\V1\xe2\x02\x12Api\\V1\\GPBMetadata\xea\x02\aApi::V1b\x06proto3"
 
@@ -941,7 +1263,7 @@ func file_api_v1_chat_proto_rawDescGZIP() []byte {
 }
 
 var file_api_v1_chat_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_api_v1_chat_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_api_v1_chat_proto_msgTypes = make([]protoimpl.MessageInfo, 18)
 var file_api_v1_chat_proto_goTypes = []any{
 	(WindowKind)(0),               // 0: api.v1.WindowKind
 	(*UploadWindowRequest)(nil),   // 1: api.v1.UploadWindowRequest
@@ -956,29 +1278,46 @@ var file_api_v1_chat_proto_goTypes = []any{
 	(*RegisterChatsRequest)(nil),  // 10: api.v1.RegisterChatsRequest
 	(*RegisteredChat)(nil),        // 11: api.v1.RegisteredChat
 	(*RegisterChatsResponse)(nil), // 12: api.v1.RegisterChatsResponse
-	(*timestamppb.Timestamp)(nil), // 13: google.protobuf.Timestamp
+	(*DeleteSourceRequest)(nil),   // 13: api.v1.DeleteSourceRequest
+	(*DeleteSourceResponse)(nil),  // 14: api.v1.DeleteSourceResponse
+	(*RememberRequest)(nil),       // 15: api.v1.RememberRequest
+	(*RememberResponse)(nil),      // 16: api.v1.RememberResponse
+	(*ClearMemoriesRequest)(nil),  // 17: api.v1.ClearMemoriesRequest
+	(*ClearMemoriesResponse)(nil), // 18: api.v1.ClearMemoriesResponse
+	(*timestamppb.Timestamp)(nil), // 19: google.protobuf.Timestamp
+	(*Memory)(nil),                // 20: api.v1.Memory
 }
 var file_api_v1_chat_proto_depIdxs = []int32{
 	0,  // 0: api.v1.UploadWindowRequest.kind:type_name -> api.v1.WindowKind
 	2,  // 1: api.v1.UploadWindowRequest.messages:type_name -> api.v1.WindowMessage
 	2,  // 2: api.v1.UploadWindowRequest.context:type_name -> api.v1.WindowMessage
 	5,  // 3: api.v1.UploadWindowRequest.participants:type_name -> api.v1.Participant
-	13, // 4: api.v1.WindowMessage.sent_at:type_name -> google.protobuf.Timestamp
+	19, // 4: api.v1.WindowMessage.sent_at:type_name -> google.protobuf.Timestamp
 	3,  // 5: api.v1.WindowMessage.parts:type_name -> api.v1.WindowPart
 	4,  // 6: api.v1.WindowPart.media:type_name -> api.v1.WindowMedia
 	7,  // 7: api.v1.UploadWindowResponse.receipt:type_name -> api.v1.WindowReceipt
 	8,  // 8: api.v1.UploadWindowResponse.pending:type_name -> api.v1.WindowPending
 	9,  // 9: api.v1.UploadWindowResponse.summary:type_name -> api.v1.WindowSummary
 	11, // 10: api.v1.RegisterChatsRequest.chats:type_name -> api.v1.RegisteredChat
-	10, // 11: api.v1.ChatService.RegisterChats:input_type -> api.v1.RegisterChatsRequest
-	1,  // 12: api.v1.ChatService.UploadWindow:input_type -> api.v1.UploadWindowRequest
-	12, // 13: api.v1.ChatService.RegisterChats:output_type -> api.v1.RegisterChatsResponse
-	6,  // 14: api.v1.ChatService.UploadWindow:output_type -> api.v1.UploadWindowResponse
-	13, // [13:15] is the sub-list for method output_type
-	11, // [11:13] is the sub-list for method input_type
-	11, // [11:11] is the sub-list for extension type_name
-	11, // [11:11] is the sub-list for extension extendee
-	0,  // [0:11] is the sub-list for field type_name
+	2,  // 11: api.v1.RememberRequest.message:type_name -> api.v1.WindowMessage
+	2,  // 12: api.v1.RememberRequest.context:type_name -> api.v1.WindowMessage
+	5,  // 13: api.v1.RememberRequest.participants:type_name -> api.v1.Participant
+	20, // 14: api.v1.RememberResponse.memories:type_name -> api.v1.Memory
+	10, // 15: api.v1.ChatService.RegisterChats:input_type -> api.v1.RegisterChatsRequest
+	1,  // 16: api.v1.ChatService.UploadWindow:input_type -> api.v1.UploadWindowRequest
+	13, // 17: api.v1.ChatService.DeleteSource:input_type -> api.v1.DeleteSourceRequest
+	15, // 18: api.v1.ChatService.Remember:input_type -> api.v1.RememberRequest
+	17, // 19: api.v1.ChatService.ClearMemories:input_type -> api.v1.ClearMemoriesRequest
+	12, // 20: api.v1.ChatService.RegisterChats:output_type -> api.v1.RegisterChatsResponse
+	6,  // 21: api.v1.ChatService.UploadWindow:output_type -> api.v1.UploadWindowResponse
+	14, // 22: api.v1.ChatService.DeleteSource:output_type -> api.v1.DeleteSourceResponse
+	16, // 23: api.v1.ChatService.Remember:output_type -> api.v1.RememberResponse
+	18, // 24: api.v1.ChatService.ClearMemories:output_type -> api.v1.ClearMemoriesResponse
+	20, // [20:25] is the sub-list for method output_type
+	15, // [15:20] is the sub-list for method input_type
+	15, // [15:15] is the sub-list for extension type_name
+	15, // [15:15] is the sub-list for extension extendee
+	0,  // [0:15] is the sub-list for field type_name
 }
 
 func init() { file_api_v1_chat_proto_init() }
@@ -986,6 +1325,7 @@ func file_api_v1_chat_proto_init() {
 	if File_api_v1_chat_proto != nil {
 		return
 	}
+	file_api_v1_memory_proto_init()
 	file_api_v1_chat_proto_msgTypes[5].OneofWrappers = []any{
 		(*UploadWindowResponse_Receipt)(nil),
 		(*UploadWindowResponse_Pending)(nil),
@@ -996,7 +1336,7 @@ func file_api_v1_chat_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_api_v1_chat_proto_rawDesc), len(file_api_v1_chat_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   12,
+			NumMessages:   18,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
