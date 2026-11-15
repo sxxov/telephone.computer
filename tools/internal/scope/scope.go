@@ -38,12 +38,14 @@ var ContentPath = []string{Root + "/server/ingest", Root + "/server/llm"}
 // the API key into a request's header, the bucket's key into the storage client's signer, an ID token (a sign-in's or
 // a Pub/Sub push's) and the development key into the token's decoding, a sign-in's nonce into its digest, an invite
 // link's token into the digest control.db finds the link by, the stores' keys into their signers, and a store API's
-// token into a request's header, and the FCM service account's key into its parser.
+// token into a request's header, the FCM service account's key into its parser, and a push token's echoed
+// challenge into its constant-time comparison.
 var Encoders = []string{
 	Root + "/server/llm.encode", Root + "/server/llm.encodeForm", Root + "/server/llm.authorize",
 	Root + "/server/replica.credentials", Root + "/server/identity/idtoken.verify",
 	"(" + Root + "/server/identity/idtoken.provider).decode", Root + "/server/identity.LinkDigest",
 	Root + "/server/billing.parseKey", Root + "/server/billing.authorize", Root + "/server/push/fcm.parseKey",
+	Root + "/server/identity.echoes",
 }
 
 // Sender is the one function that sends what the request encoder wrote, to OpenAI.

@@ -14,6 +14,7 @@ import (
 	"telephone.computer/server/billing"
 	"telephone.computer/server/config"
 	"telephone.computer/server/identity/idtoken"
+	"telephone.computer/server/push"
 	"telephone.computer/server/replica/replicatest"
 	"telephone.computer/server/services"
 	"telephone.computer/server/store"
@@ -68,7 +69,8 @@ func TestSeedGivesTheDevUserTheirSpaceOnce(t *testing.T) {
 	logger := logging.New(io.Discard)
 	tokens := idtoken.New(config.Identity{DevKey: sensitive.NewSecret(string(key))}, time.Time{}, nil, logger)
 	bills := billing.New(config.Billing{}, f, nil, nil, nil, logger)
-	ts := apitest.Serve(services.Mux(f, tokens, bills, (&replicatest.Landing{}).Landed, serving, logger), logger)
+	ts := apitest.Serve(services.Mux(f, tokens, bills, (&replicatest.Landing{}).Landed, serving, push.Gateways{}, logger),
+		logger)
 	t.Cleanup(ts.Close)
 
 	var out strings.Builder

@@ -11,6 +11,7 @@ import (
 
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	"telephone.computer/server/identity/session"
+	"telephone.computer/server/push"
 	controldb "telephone.computer/server/store/control/gen"
 	"telephone.computer/shared/digest"
 	apiv1 "telephone.computer/shared/gen/api/v1"
@@ -64,42 +65,41 @@ func (s *Service) revoke(ctx context.Context, user, device string) error {
 	return s.landed(ctx)
 }
 
-// errTokenElsewhere refuses a gateway token another user's device holds: whoever sends it may not hold the device, and
-// the token may ring only one. The holder's sign-out frees it.
-var errTokenElsewhere = errors.New("another account's device holds this push token: sign that account out on this " +
-	"device, then set the registration again")
+// errUnproven ends the write of a call whose device has not proven it holds the token: nothing is written, and the
+// call sends a challenge instead.
+var errUnproven = errors.New("the device has not proven it holds this push token")
 
-// SetPushRegistration sets where the server rings the calling device, and returns its new web push endpoint, whose
-// secret control.db keeps only as a digest. The gateway token leaves the caller's other devices that held it, since it
-// rings one device: the last to set it. Another user's device that holds it keeps it, and the call is refused with
-// FailedPrecondition, changing nothing. A device signed out while the call ran gets session.NotSignedIn, as the gate
-// answers.
+// errStaleChallenge refuses an echo that matches no challenge sent to the token for the device in the last minute.
+var errStaleChallenge = errors.New("this challenge is not the one sent to this push token in the last minute: " +
+	"set the registration again without it")
+
+// SetPushRegistration sets where the server rings the calling device once the device has proven it holds the gateway
+// token, and gives the login it names a new web push endpoint, whose secret control.db keeps only as a digest. A
+// device that has not proven the token is sent a challenge doorbell, outside any transaction, and answered unproven;
+// it proves the token by echoing the challenge. A proven token leaves every other device that held it, another
+// account's included, with their logins' endpoints (RFC §7.7), and a token change keeps the device's endpoints. A
+// device signed out while the call ran gets session.NotSignedIn, as the gate answers.
 func (s *Service) SetPushRegistration(ctx context.Context, req apiv1server.SetPushRegistrationRequest) (
 	*apiv1.SetPushRegistrationResponse, error,
 ) {
 	caller := session.CallerOf(ctx)
+	echoed := req.Challenge.Len() > 0 && s.challenges.take(caller.Device, req.Gateway, req.Token, req.Challenge)
 	secret, err := newToken()
 	if err != nil {
 		return nil, err
 	}
 	err = s.control.Write(ctx, func(tx *sql.Tx) error {
 		q := controldb.New(tx)
-		if err := q.ReleasePushToken(ctx, controldb.ReleasePushTokenParams{
-			Gateway: req.Gateway, Token: req.Token, DeviceID: caller.Device, UserID: caller.User,
+		if !echoed {
+			return provenOrNot(ctx, q, caller.Device, req, secret)
+		}
+		if err := q.TakePushToken(ctx, controldb.TakePushTokenParams{
+			Gateway: req.Gateway, Token: req.Token, DeviceID: caller.Device,
 		}); err != nil {
 			return err
 		}
-		held, err := q.PushTokenHeldElsewhere(ctx, controldb.PushTokenHeldElsewhereParams{
-			Gateway: req.Gateway, Token: req.Token, DeviceID: caller.Device,
-		})
-		if err != nil {
-			return err
-		}
-		if held {
-			return connect.NewError(connect.CodeFailedPrecondition, errTokenElsewhere)
-		}
 		set, err := q.SetPushRegistration(ctx, controldb.SetPushRegistrationParams{
-			Gateway: req.Gateway, Token: req.Token, Secret: digest.Sum(digest.PushSecret, secret), DeviceID: caller.Device,
+			DeviceID: caller.Device, Gateway: req.Gateway, Token: req.Token,
 		})
 		if err != nil {
 			return err
@@ -107,12 +107,68 @@ func (s *Service) SetPushRegistration(ctx context.Context, req apiv1server.SetPu
 		if set == 0 {
 			return session.NotSignedIn()
 		}
-		return nil
+		return setLogin(ctx, q, caller.Device, req.Login, secret)
 	})
-	if err != nil {
+	switch {
+	case errors.Is(err, errUnproven) && req.Challenge.Len() > 0:
+		return nil, connect.NewError(connect.CodeFailedPrecondition, errStaleChallenge)
+	case errors.Is(err, errUnproven):
+		err = s.challenge(ctx, caller.Device, req.Gateway, req.Token)
+		if err != nil {
+			return nil, err
+		}
+		return &apiv1.SetPushRegistrationResponse{}, nil
+	case err != nil:
 		return nil, err
+	case req.Login == "":
+		return &apiv1.SetPushRegistrationResponse{Proven: true}, nil
 	}
-	return &apiv1.SetPushRegistrationResponse{Endpoint: s.pushURL + secret}, nil
+	return &apiv1.SetPushRegistrationResponse{Proven: true, Endpoint: s.pushURL + secret}, nil
+}
+
+// provenOrNot gives the login a new endpoint when device holds the token already, proven by an earlier call, and
+// returns errUnproven when it does not. A device signed out meanwhile gets session.NotSignedIn, and no challenge.
+func provenOrNot(ctx context.Context, q *controldb.Queries, device string,
+	req apiv1server.SetPushRegistrationRequest, secret string,
+) error {
+	proven, err := q.PushTokenProven(ctx, controldb.PushTokenProvenParams{
+		DeviceID: device, Gateway: req.Gateway, Token: req.Token,
+	})
+	if err != nil || proven {
+		return errors.Join(err, setLogin(ctx, q, device, req.Login, secret))
+	}
+	signedIn, err := q.DeviceSignedIn(ctx, device)
+	switch {
+	case err != nil:
+		return err
+	case !signedIn:
+		return session.NotSignedIn()
+	}
+	return errUnproven
+}
+
+// setLogin gives login on device, whose registration the write has found or set, an endpoint with secret, replacing
+// the one before; a call that names no login sets none.
+func setLogin(ctx context.Context, q *controldb.Queries, device, login, secret string) error {
+	if login == "" {
+		return nil
+	}
+	return q.SetPushLogin(ctx, controldb.SetPushLoginParams{
+		DeviceID: device, Login: login, Secret: digest.Sum(digest.PushSecret, secret),
+	})
+}
+
+// challenge sends token a challenge doorbell for device. A token the gateway refuses, or one of a gateway the server
+// rings nothing through, is refused with FailedPrecondition.
+func (s *Service) challenge(ctx context.Context, device string, gateway apiv1.PushGateway, token string) error {
+	switch err := s.challenges.send(ctx, device, gateway, token); {
+	case errors.Is(err, push.ErrGone):
+		return connect.NewError(connect.CodeFailedPrecondition, push.ErrGone)
+	case errors.Is(err, push.ErrNoGateway):
+		return connect.NewError(connect.CodeFailedPrecondition, push.ErrNoGateway)
+	default:
+		return err
+	}
 }
 
 // ReportSetup logs each step of the calling device's setup that is failing or stuck, by step and state alone.

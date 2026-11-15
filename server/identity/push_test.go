@@ -1,0 +1,341 @@
+package identity_test
+
+import (
+	"context"
+	"encoding/base64"
+	"io"
+	"net/http"
+	"strings"
+	"sync"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"connectrpc.com/connect"
+
+	"telephone.computer/server/api/apitest"
+	"telephone.computer/server/api/gen/api/v1/apiv1server"
+	"telephone.computer/server/identity"
+	"telephone.computer/server/identity/session"
+	"telephone.computer/server/push"
+	"telephone.computer/server/push/fcm/fcmtest"
+	"telephone.computer/server/replica/replicatest"
+	apiv1 "telephone.computer/shared/gen/api/v1"
+	"telephone.computer/shared/gen/api/v1/apiv1connect"
+	"telephone.computer/shared/httpstub"
+	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/sensitive"
+	"telephone.computer/shared/sqltx"
+)
+
+// delivered is a send FCM takes.
+func delivered() httpstub.Exchange { return fcmtest.Send(http.StatusOK, fcmtest.Delivered) }
+
+// ringing returns identity over f, logging to log, whose challenges go through FCM, which answers sends in turn; and
+// FCM's stub, which fcmtest.Rung reads.
+func ringing(t *testing.T, f *sqltx.File, log io.Writer, sends ...httpstub.Exchange) (*identity.Service, *http.Client) {
+	sender, client := fcmtest.New(t, sends...)
+	return serveLanding(f, log, (&replicatest.Landing{}).Landed, push.Gateways{FCM: sender}), client
+}
+
+// set calls SetPushRegistration as the device whose session token is held, for its FCM token, naming login, echoing
+// challenge; it returns the device's id and the answer.
+func set(ctx context.Context, s *identity.Service, held, token, login, challenge string) (
+	string, *apiv1.SetPushRegistrationResponse, error,
+) {
+	ctx, err := apitest.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceSetPushRegistrationProcedure, held)
+	if err != nil {
+		return "", nil, err
+	}
+	res, err := s.SetPushRegistration(ctx, apiv1server.SetPushRegistrationRequest{
+		Gateway: apiv1.PushGateway_PUSH_GATEWAY_FCM, Token: token, Login: login,
+		Challenge: sensitive.NewSecret(challenge),
+	})
+	return session.CallerOf(ctx).Device, res, err
+}
+
+// challenged is the challenge FCM last rang token with, under the challenges' own collapse key, or "" for none.
+func challenged(t *testing.T, client *http.Client, token string) string {
+	last := ""
+	for _, rang := range fcmtest.Rung(t, client) {
+		if rang.Token == token {
+			if rang.Collapse != "challenge" || rang.Doorbell.GetLogin() != "" {
+				t.Errorf("a challenge rang under %q naming login %q, want its own collapse key and no login",
+					rang.Collapse, rang.Doorbell.GetLogin())
+			}
+			last = rang.Doorbell.GetChallenge()
+		}
+	}
+	return last
+}
+
+// prove sets the FCM token of the device whose session token is held, as a device does: a call that sends the token a
+// challenge, then the challenge echoed, naming login. It returns the device's id and the login's endpoint.
+func prove(ctx context.Context, t *testing.T, s *identity.Service, client *http.Client, held, token, login string) (
+	string, string, error,
+) {
+	if _, res, err := set(ctx, s, held, token, login, ""); err != nil || res.GetProven() || res.GetEndpoint() != "" {
+		t.Fatalf("the first call = %v, %v; want unproven, with no endpoint", res, err)
+	}
+	device, res, err := set(ctx, s, held, token, login, challenged(t, client, token))
+	if err == nil && !res.GetProven() {
+		t.Fatalf("the echo = %v; want proven", res)
+	}
+	return device, res.GetEndpoint(), err
+}
+
+// secretOf is the secret of an endpoint the server gave, or fails the test.
+func secretOf(t *testing.T, endpoint string) string {
+	secret, ok := strings.CutPrefix(endpoint, publicURL+identity.PushRoute)
+	if !ok || len(secret) != base64.RawURLEncoding.EncodedLen(identity.TokenBytes) || strings.Contains(secret, "/") {
+		t.Errorf("an endpoint is %q, want the server's push route and a secret of TokenBytes", endpoint)
+	}
+	return secret
+}
+
+// A token rings a device only once the device proves it holds it: the first call sends the token a challenge and
+// writes nothing, and the echo sets the registration and gives the login its endpoint. Later calls on the proven
+// token send no challenge: each gives its login a new endpoint, replacing that login's alone. control.db keeps each
+// endpoint's secret only as a digest.
+func TestATokenRingsADeviceOnlyOnceProven(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		log := logtest.New(t)
+		f := control.Open(t)
+		s, fcm := ringing(t, f, log, delivered())
+		ctx := t.Context()
+		held, err := signIn(ctx, s, "ana", 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, res, err := set(ctx, s, held, "fcm-1", "login-a", ""); err != nil || res.GetProven() {
+			t.Fatalf("the first call = %v, %v; want unproven", res, err)
+		}
+		if n, err := count(f, "push_registrations", "1"); err != nil || n != 0 {
+			t.Fatalf("an unproven call left %d registrations, %v; want none", n, err)
+		}
+		device, first, err := set(ctx, s, held, "fcm-1", "login-a", challenged(t, fcm, "fcm-1"))
+		if err != nil || !first.GetProven() {
+			t.Fatalf("the echo = %v, %v; want proven", first, err)
+		}
+		_, again, err := set(ctx, s, held, "fcm-1", "login-a", "")
+		if err != nil || !again.GetProven() {
+			t.Fatalf("a call on the proven token = %v, %v; want proven, with no challenge", again, err)
+		}
+		_, other, err := set(ctx, s, held, "fcm-1", "login-b", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, none, err := set(ctx, s, held, "fcm-1", "", "")
+		if err != nil || !none.GetProven() || none.GetEndpoint() != "" {
+			t.Fatalf("a call naming no login = %v, %v; want proven, with no endpoint", none, err)
+		}
+		secrets := []string{secretOf(t, first.GetEndpoint()), secretOf(t, again.GetEndpoint()),
+			secretOf(t, other.GetEndpoint())}
+		if secrets[0] == secrets[1] || secrets[1] == secrets[2] {
+			t.Errorf("endpoints %q; want a new one each call", secrets)
+		}
+		rows, err := dump(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, secret := range secrets {
+			if strings.Contains(rows, secret) {
+				t.Errorf("control.db holds an endpoint's secret:\n%s", rows)
+			}
+		}
+		if n, err := count(f, "push_logins", "device_id = ?", device); err != nil || n != 2 {
+			t.Errorf("the device has %d logins' endpoints, %v; want one for each login", n, err)
+		}
+		if rung := fcmtest.Rung(t, fcm); len(rung) != 1 {
+			t.Errorf("FCM rang %d doorbells, want the one challenge", len(rung))
+		}
+	})
+}
+
+// A proven token rings one device, the last to prove it: it leaves every other device that held it, another
+// account's included, with their logins' endpoints. A call that does not prove it changes nothing: one without a
+// challenge sends one, and one with a challenge sent to no one is refused with FailedPrecondition. A token change keeps
+// the device's endpoints.
+func TestAProvenTokenLeavesEveryOtherDevice(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		log := logtest.New(t)
+		f := control.Open(t)
+		s, fcm := ringing(t, f, log, delivered(), delivered(), delivered(), delivered())
+		ctx := t.Context()
+		old, err := signIn(ctx, s, "ana", 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		restored, err := signIn(ctx, s, "ana", 2)
+		if err != nil {
+			t.Fatal(err)
+		}
+		eve, err := signIn(ctx, s, "eve", 3)
+		if err != nil {
+			t.Fatal(err)
+		}
+		oldID, _, err := prove(ctx, t, s, fcm, old, "fcm-1", "login-a")
+		if err != nil {
+			t.Fatal(err)
+		}
+		before, err := dump(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, res, err := set(ctx, s, eve, "fcm-1", "login-e", "not the challenge"); err == nil ||
+			connect.CodeOf(err) != connect.CodeFailedPrecondition || res != nil {
+			t.Fatalf("eve echoing a challenge she was not sent = %v, %v; want FailedPrecondition", res, err)
+		}
+		if after, err := dump(f); err != nil || after != before {
+			t.Errorf("the refused call changed control.db, %v:\n%s\nwant\n%s", err, after, before)
+		}
+		restoredID, _, err := prove(ctx, t, s, fcm, restored, "fcm-1", "login-a")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, table := range []string{"push_registrations", "push_logins"} {
+			if n, err := count(f, table, "device_id = ?", oldID); err != nil || n != 0 {
+				t.Errorf("the old device keeps %d rows of %s, %v; want its token gone to the new one", n, table, err)
+			}
+		}
+		if _, _, err := prove(ctx, t, s, fcm, restored, "fcm-2", ""); err != nil {
+			t.Fatal(err)
+		}
+		if n, err := count(f, "push_logins", "device_id = ?", restoredID); err != nil || n != 1 {
+			t.Errorf("after a token change, the device has %d logins' endpoints, %v; want its one kept", n, err)
+		}
+		eveID, _, err := prove(ctx, t, s, fcm, eve, "fcm-2", "login-e")
+		if err != nil {
+			t.Fatalf("eve proving the token = %v, want it taken from ana's device", err)
+		}
+		if n, err := count(f, "push_registrations", "token = 'fcm-2' AND device_id = ?", eveID); err != nil || n != 1 {
+			t.Errorf("eve's device has %d registrations of the token, %v; want 1", n, err)
+		}
+		if n, err := count(f, "push_registrations", "device_id = ?", restoredID); err != nil || n != 0 {
+			t.Errorf("ana's device keeps %d registrations, %v; want the token gone to eve's", n, err)
+		}
+	})
+}
+
+// A token is sent one challenge per 10 s: a call within 10 s of the last sends none, and that one serves. Its echo is
+// taken for a minute, and once: a later echo is refused with FailedPrecondition, and the device calls again without one.
+func TestAChallengeIsPacedAndHeldForAMinute(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		log := logtest.New(t)
+		f := control.Open(t)
+		s, fcm := ringing(t, f, log, delivered(), delivered())
+		ctx := t.Context()
+		held, err := signIn(ctx, s, "ana", 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for range 2 {
+			if _, res, err := set(ctx, s, held, "fcm-1", "", ""); err != nil || res.GetProven() {
+				t.Fatalf("a call = %v, %v; want unproven", res, err)
+			}
+			time.Sleep(10*time.Second - time.Millisecond)
+		}
+		if rung := fcmtest.Rung(t, fcm); len(rung) != 1 {
+			t.Fatalf("two calls 10 s apart less a millisecond rang %d challenges, want 1", len(rung))
+		}
+		first := challenged(t, fcm, "fcm-1")
+		time.Sleep(time.Minute)
+		if _, res, err := set(ctx, s, held, "fcm-1", "", first); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+			t.Fatalf("echoing a challenge a minute old = %v, %v; want FailedPrecondition", res, err)
+		}
+		if _, _, err := prove(ctx, t, s, fcm, held, "fcm-1", ""); err != nil {
+			t.Fatal(err)
+		}
+		if _, res, err := set(ctx, s, held, "fcm-2", "", first); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+			t.Fatalf("echoing a spent challenge for another token = %v, %v; want FailedPrecondition", res, err)
+		}
+	})
+}
+
+// A token the gateway refuses, or of a gateway the server rings nothing through, is refused with FailedPrecondition,
+// and the device may call again at once.
+func TestATokenNoGatewayTakesIsRefused(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		log := logtest.New(t)
+		f := control.Open(t)
+		s, _ := ringing(t, f, log, fcmtest.Send(http.StatusNotFound, fcmtest.Unregistered), delivered())
+		ctx := t.Context()
+		held, err := signIn(ctx, s, "ana", 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, res, err := set(ctx, s, held, "fcm-gone", "", ""); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+			t.Fatalf("a token no install takes = %v, %v; want FailedPrecondition", res, err)
+		}
+		if _, res, err := set(ctx, s, held, "fcm-gone", "", ""); err != nil || res.GetProven() {
+			t.Fatalf("calling again at once = %v, %v; want a challenge sent", res, err)
+		}
+		apns, err := apitest.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceSetPushRegistrationProcedure, held)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.SetPushRegistration(apns, apiv1server.SetPushRegistrationRequest{
+			Gateway: apiv1.PushGateway_PUSH_GATEWAY_APNS, Token: "apns-1",
+		}); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+			t.Fatalf("an APNs token = %v; want FailedPrecondition, since the server rings nothing through APNs", err)
+		}
+	})
+}
+
+// A device revoked while it proves its token keeps no registration: whichever write commits first, the registration
+// goes with the device, or is refused for want of one.
+func TestARevokeRacingAPushRegistrationLeavesNone(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		log := logtest.New(t)
+		f := control.Open(t)
+		s, fcm := ringing(t, f, log, delivered())
+		ctx := t.Context()
+		phone, err := signIn(ctx, s, "ana", 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lost, err := signIn(ctx, s, "ana", 2)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lostID, res, err := set(ctx, s, lost, "fcm-lost", "login-a", "")
+		if err != nil || res.GetProven() {
+			t.Fatalf("the first call = %v, %v; want unproven", res, err)
+		}
+		challenge := challenged(t, fcm, "fcm-lost")
+		phoneCtx, err := apitest.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceRevokeProcedure, phone)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lostCtx, err := apitest.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceSetPushRegistrationProcedure, lost)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var racers sync.WaitGroup
+		racers.Go(func() {
+			if _, err := s.Revoke(phoneCtx, apiv1server.DeviceServiceRevokeRequest{DeviceId: lostID}); err != nil {
+				t.Errorf("Revoke = %v", err)
+			}
+		})
+		racers.Go(func() {
+			_, err := s.SetPushRegistration(lostCtx, apiv1server.SetPushRegistrationRequest{
+				Gateway: apiv1.PushGateway_PUSH_GATEWAY_FCM, Token: "fcm-lost", Login: "login-a",
+				Challenge: sensitive.NewSecret(challenge),
+			})
+			if err != nil && connect.CodeOf(err) != connect.CodeUnauthenticated {
+				t.Errorf("SetPushRegistration = %v, want success or Unauthenticated", err)
+			}
+		})
+		racers.Wait()
+		for _, table := range []string{"push_registrations", "push_logins"} {
+			if n, err := count(f, table, "1"); err != nil || n != 0 {
+				t.Errorf("control.db keeps %d rows of %s, %v; want none", n, table, err)
+			}
+		}
+	})
+}

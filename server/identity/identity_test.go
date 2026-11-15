@@ -22,6 +22,7 @@ import (
 	"telephone.computer/server/identity"
 	"telephone.computer/server/identity/idtoken"
 	"telephone.computer/server/identity/session"
+	"telephone.computer/server/push"
 	"telephone.computer/server/replica/replicatest"
 	"telephone.computer/server/store"
 	apiv1 "telephone.computer/shared/gen/api/v1"
@@ -47,15 +48,17 @@ var devIdentity = config.Identity{DevKey: sensitive.NewSecret(string(devKey))}
 const publicURL = "https://server.test"
 
 // serve returns identity over f, offering the dev provider, logging to log, over a bucket that holds every write at
-// once.
+// once. It rings no device: ringing does.
 func serve(f *sqltx.File, log io.Writer) *identity.Service {
-	return serveLanding(f, log, (&replicatest.Landing{}).Landed)
+	return serveLanding(f, log, (&replicatest.Landing{}).Landed, push.Gateways{})
 }
 
-// serveLanding is serve, waiting on landed for the bucket.
-func serveLanding(f *sqltx.File, log io.Writer, landed func(context.Context) error) *identity.Service {
+// serveLanding is serve, waiting on landed for the bucket, and sending challenges through gateways.
+func serveLanding(f *sqltx.File, log io.Writer, landed func(context.Context) error,
+	gateways push.Gateways,
+) *identity.Service {
 	logger := logging.New(log)
-	return identity.New(f, idtoken.New(devIdentity, time.Time{}, nil, logger), landed, publicURL, logger)
+	return identity.New(f, idtoken.New(devIdentity, time.Time{}, nil, logger), landed, publicURL, gateways, logger)
 }
 
 // signInAs is the request of a device signing in as the dev account subject, with nonce. The subject holds the
@@ -98,7 +101,7 @@ func devices(ctx context.Context, s *identity.Service, held string) ([]*apiv1.De
 func dump(f *sqltx.File) (string, error) {
 	var b strings.Builder
 	err := f.Read(context.Background(), func(tx *sql.Tx) error {
-		for _, table := range []string{"users", "devices", "push_registrations", "sign_in_nonces"} {
+		for _, table := range []string{"users", "devices", "push_registrations", "push_logins", "sign_in_nonces"} {
 			if err := dumpTable(&b, tx, table); err != nil {
 				return err
 			}
@@ -133,19 +136,6 @@ func dumpTable(b *strings.Builder, tx *sql.Tx, table string) error {
 		b.WriteString("\n")
 	}
 	return errors.Join(rows.Err(), rows.Close())
-}
-
-// register sets the FCM token of the device whose session token is held, and returns the device's id and its new
-// endpoint.
-func register(ctx context.Context, s *identity.Service, held, token string) (device, endpoint string, err error) {
-	ctx, err = apitest.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceSetPushRegistrationProcedure, held)
-	if err != nil {
-		return "", "", err
-	}
-	res, err := s.SetPushRegistration(ctx, apiv1server.SetPushRegistrationRequest{
-		Gateway: apiv1.PushGateway_PUSH_GATEWAY_FCM, Token: token,
-	})
-	return session.CallerOf(ctx).Device, res.GetEndpoint(), err
 }
 
 // count is how many rows of table in f match where.
@@ -383,7 +373,7 @@ func TestSignInRefusesATokenThatDoesNotPass(t *testing.T) {
 				offered := devIdentity
 				offered.Google = []string{"client-1"}
 				tokens := idtoken.New(offered, time.Time{}, google, logger)
-				s := identity.New(f, tokens, (&replicatest.Landing{}).Landed, publicURL, logger)
+				s := identity.New(f, tokens, (&replicatest.Landing{}).Landed, publicURL, push.Gateways{}, logger)
 				req, err := signInAs("ana", nonce(1))
 				if err != nil {
 					t.Fatal(err)
@@ -448,7 +438,7 @@ func TestRevokeSignsADeviceOutAtOnce(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		log := logtest.New(t)
 		f := control.Open(t)
-		s := serve(f, log)
+		s, fcm := ringing(t, f, log, delivered())
 		ctx := t.Context()
 		phone, err := signIn(ctx, s, "ana", 1)
 		if err != nil {
@@ -462,16 +452,10 @@ func TestRevokeSignsADeviceOutAtOnce(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		lostCtx, err := apitest.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceSetPushRegistrationProcedure, lost)
+		lostID, _, err := prove(ctx, t, s, fcm, lost, "fcm-lost", "login-a")
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := s.SetPushRegistration(lostCtx, apiv1server.SetPushRegistrationRequest{
-			Gateway: apiv1.PushGateway_PUSH_GATEWAY_APNS, Token: "apns-lost",
-		}); err != nil {
-			t.Fatal(err)
-		}
-		lostID := session.CallerOf(lostCtx).Device
 
 		benCtx, err := apitest.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceRevokeProcedure, ben)
 		if err != nil {
@@ -502,6 +486,9 @@ func TestRevokeSignsADeviceOutAtOnce(t *testing.T) {
 		if n, err := count(f, "push_registrations", "device_id = ?", lostID); err != nil || n != 0 {
 			t.Errorf("the revoked device keeps %d push registrations, %v; want none", n, err)
 		}
+		if n, err := count(f, "push_logins", "device_id = ?", lostID); err != nil || n != 0 {
+			t.Errorf("the revoked device keeps %d logins' endpoints, %v; want none", n, err)
+		}
 	})
 }
 
@@ -517,7 +504,7 @@ func TestARevocationAnswersOnceTheBucketHoldsIt(t *testing.T) {
 			landing  replicatest.Landing
 			sessions []string // whose sessions must be refused while the call waits
 		)
-		s := serveLanding(f, log, landing.Landed)
+		s := serveLanding(f, log, landing.Landed, push.Gateways{})
 		landing.During(func() {
 			for _, gone := range sessions {
 				_, err := apitest.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, gone)
@@ -564,159 +551,6 @@ func TestARevocationAnswersOnceTheBucketHoldsIt(t *testing.T) {
 		sessions = []string{laptop}
 		if _, err := s.SignOut(out, apiv1server.SignOutRequest{}); err != nil || landing.Calls() != 3 {
 			t.Errorf("SignOut = %v after %d waits; want an answer after its own", err, landing.Calls())
-		}
-	})
-}
-
-// A device revoked while it sets its push registration keeps none: whichever write commits first, the registration
-// goes with the device, or is refused for want of one.
-func TestARevokeRacingAPushRegistrationLeavesNone(t *testing.T) {
-	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		log := logtest.New(t)
-		f := control.Open(t)
-		s := serve(f, log)
-		ctx := t.Context()
-		phone, err := signIn(ctx, s, "ana", 1)
-		if err != nil {
-			t.Fatal(err)
-		}
-		lost, err := signIn(ctx, s, "ana", 2)
-		if err != nil {
-			t.Fatal(err)
-		}
-		phoneCtx, err := apitest.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceRevokeProcedure, phone)
-		if err != nil {
-			t.Fatal(err)
-		}
-		lostCtx, err := apitest.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceSetPushRegistrationProcedure, lost)
-		if err != nil {
-			t.Fatal(err)
-		}
-		lostID := session.CallerOf(lostCtx).Device
-		var racers sync.WaitGroup
-		racers.Go(func() {
-			if _, err := s.Revoke(phoneCtx, apiv1server.DeviceServiceRevokeRequest{DeviceId: lostID}); err != nil {
-				t.Errorf("Revoke = %v", err)
-			}
-		})
-		racers.Go(func() {
-			_, err := s.SetPushRegistration(lostCtx, apiv1server.SetPushRegistrationRequest{
-				Gateway: apiv1.PushGateway_PUSH_GATEWAY_FCM, Token: "fcm-lost",
-			})
-			if err != nil && connect.CodeOf(err) != connect.CodeUnauthenticated {
-				t.Errorf("SetPushRegistration = %v, want success or Unauthenticated", err)
-			}
-		})
-		racers.Wait()
-		if n, err := count(f, "push_registrations", "1"); err != nil || n != 0 {
-			t.Errorf("control.db keeps %d push registrations, %v; want none", n, err)
-		}
-	})
-}
-
-// A gateway token rings one device, the last to set it, and each call gives a new endpoint whose secret control.db
-// keeps only as a digest.
-func TestAPushTokenRingsTheLastDeviceToSetIt(t *testing.T) {
-	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		log := logtest.New(t)
-		f := control.Open(t)
-		s := serve(f, log)
-		ctx := t.Context()
-		old, err := signIn(ctx, s, "ana", 1)
-		if err != nil {
-			t.Fatal(err)
-		}
-		restored, err := signIn(ctx, s, "ana", 2)
-		if err != nil {
-			t.Fatal(err)
-		}
-		oldID, first, err := register(ctx, s, old, "fcm-1")
-		if err != nil {
-			t.Fatal(err)
-		}
-		_, second, err := register(ctx, s, old, "fcm-1")
-		if err != nil {
-			t.Fatal(err)
-		}
-		newID, third, err := register(ctx, s, restored, "fcm-1")
-		if err != nil {
-			t.Fatal(err)
-		}
-		var secrets []string
-		for _, endpoint := range []string{first, second, third} {
-			secret, ok := strings.CutPrefix(endpoint, publicURL+identity.PushRoute)
-			if !ok || len(secret) != base64.RawURLEncoding.EncodedLen(identity.TokenBytes) || strings.Contains(secret, "/") {
-				t.Errorf("an endpoint is %q, want the server's push route and a secret of TokenBytes", endpoint)
-			}
-			secrets = append(secrets, secret)
-		}
-		if first == second || second == third {
-			t.Errorf("endpoints %q, %q, %q; want a new one each call", first, second, third)
-		}
-		rows, err := dump(f)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, secret := range secrets {
-			if strings.Contains(rows, secret) {
-				t.Errorf("control.db holds an endpoint's secret:\n%s", rows)
-			}
-		}
-		if n, err := count(f, "push_registrations", "device_id = ?", oldID); err != nil || n != 0 {
-			t.Errorf("the old device keeps %d registrations, %v; want its token gone to the new one", n, err)
-		}
-		if n, err := count(f, "push_registrations", "device_id = ? AND token = 'fcm-1'", newID); err != nil || n != 1 {
-			t.Errorf("the new device has %d registrations of the token, %v; want 1", n, err)
-		}
-	})
-}
-
-// A gateway token another user's device holds stays there: whoever sends it may not hold the phone it rings, so the
-// call is refused with FailedPrecondition and changes nothing. Once its holder signs out, the token is free.
-func TestAPushTokenIsNotTakenFromAnotherUser(t *testing.T) {
-	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		log := logtest.New(t)
-		f := control.Open(t)
-		s := serve(f, log)
-		ctx := t.Context()
-		ana, err := signIn(ctx, s, "ana", 1)
-		if err != nil {
-			t.Fatal(err)
-		}
-		eve, err := signIn(ctx, s, "eve", 2)
-		if err != nil {
-			t.Fatal(err)
-		}
-		anaID, _, err := register(ctx, s, ana, "fcm-ana")
-		if err != nil {
-			t.Fatal(err)
-		}
-		before, err := dump(f)
-		if err != nil {
-			t.Fatal(err)
-		}
-		_, _, err = register(ctx, s, eve, "fcm-ana")
-		if connect.CodeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), "sign that account out") {
-			t.Fatalf("eve setting ana's token = %v, want FailedPrecondition saying how to free it", err)
-		}
-		if after, err := dump(f); err != nil || after != before {
-			t.Errorf("the refused call changed control.db, %v:\n%s\nwant\n%s", err, after, before)
-		}
-		if n, err := count(f, "push_registrations", "device_id = ? AND token = 'fcm-ana'", anaID); err != nil || n != 1 {
-			t.Errorf("ana's device keeps %d registrations of her token, %v; want 1", n, err)
-		}
-		out, err := apitest.Admitted(ctx, s.Control(), apiv1connect.AuthServiceSignOutProcedure, ana)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := s.SignOut(out, apiv1server.SignOutRequest{}); err != nil {
-			t.Fatal(err)
-		}
-		if _, _, err := register(ctx, s, eve, "fcm-ana"); err != nil {
-			t.Errorf("eve setting the token once ana signed out = %v, want it set", err)
 		}
 	})
 }

@@ -241,6 +241,18 @@ func (q *Queries) DeletedUsers(ctx context.Context) ([]string, error) {
 	return items, nil
 }
 
+const deviceSignedIn = `-- name: DeviceSignedIn :one
+SELECT EXISTS (SELECT 1 FROM devices WHERE id = ?1) AS signed_in
+`
+
+// Whether the device is still signed in.
+func (q *Queries) DeviceSignedIn(ctx context.Context, id string) (bool, error) {
+	row := q.db.QueryRowContext(ctx, deviceSignedIn, id)
+	var signed_in bool
+	err := row.Scan(&signed_in)
+	return signed_in, err
+}
+
 const dropJoinRequest = `-- name: DropJoinRequest :execrows
 DELETE FROM space_join_requests WHERE space_id = ?1 AND user_id = ?2
 `
@@ -440,24 +452,24 @@ func (q *Queries) PauseHistory(ctx context.Context, arg PauseHistoryParams) (int
 	return result.RowsAffected()
 }
 
-const pushTokenHeldElsewhere = `-- name: PushTokenHeldElsewhere :one
+const pushTokenProven = `-- name: PushTokenProven :one
 SELECT EXISTS (
-  SELECT 1 FROM push_registrations WHERE gateway = ?1 AND token = ?2 AND device_id != ?3
-) AS held
+  SELECT 1 FROM push_registrations WHERE device_id = ?1 AND gateway = ?2 AND token = ?3
+) AS proven
 `
 
-type PushTokenHeldElsewhereParams struct {
+type PushTokenProvenParams struct {
+	DeviceID string
 	Gateway  api.PushGateway
 	Token    string
-	DeviceID string
 }
 
-// Whether a device other than this one holds the gateway token.
-func (q *Queries) PushTokenHeldElsewhere(ctx context.Context, arg PushTokenHeldElsewhereParams) (bool, error) {
-	row := q.db.QueryRowContext(ctx, pushTokenHeldElsewhere, arg.Gateway, arg.Token, arg.DeviceID)
-	var held bool
-	err := row.Scan(&held)
-	return held, err
+// Whether the device holds the gateway token, having proven it.
+func (q *Queries) PushTokenProven(ctx context.Context, arg PushTokenProvenParams) (bool, error) {
+	row := q.db.QueryRowContext(ctx, pushTokenProven, arg.DeviceID, arg.Gateway, arg.Token)
+	var proven bool
+	err := row.Scan(&proven)
+	return proven, err
 }
 
 const recolorSpace = `-- name: RecolorSpace :execrows
@@ -497,31 +509,6 @@ func (q *Queries) RegisterChat(ctx context.Context, arg RegisterChatParams) erro
 		arg.ChatKey,
 		arg.CanonicalID,
 		arg.RegisteredAt,
-	)
-	return err
-}
-
-const releasePushToken = `-- name: ReleasePushToken :exec
-DELETE FROM push_registrations
-WHERE gateway = ?1 AND token = ?2 AND device_id != ?3
-  AND device_id IN (SELECT id FROM devices WHERE user_id = ?4)
-`
-
-type ReleasePushTokenParams struct {
-	Gateway  api.PushGateway
-	Token    string
-	DeviceID string
-	UserID   string
-}
-
-// Takes a gateway token from the user's other devices, so it rings only the device that sets it now. Another user's
-// device keeps it.
-func (q *Queries) ReleasePushToken(ctx context.Context, arg ReleasePushTokenParams) error {
-	_, err := q.db.ExecContext(ctx, releasePushToken,
-		arg.Gateway,
-		arg.Token,
-		arg.DeviceID,
-		arg.UserID,
 	)
 	return err
 }
@@ -661,27 +648,40 @@ func (q *Queries) SetLink(ctx context.Context, arg SetLinkParams) error {
 	return err
 }
 
+const setPushLogin = `-- name: SetPushLogin :exec
+INSERT INTO push_logins (device_id, login, secret) VALUES (?1, ?2, ?3)
+ON CONFLICT (device_id, login) DO UPDATE SET secret = excluded.secret
+`
+
+type SetPushLoginParams struct {
+	DeviceID string
+	Login    string
+	Secret   string
+}
+
+// Gives a login on a device a new endpoint, replacing the one before. The write that calls it has just found or set
+// the device's registration, and control.db has one writer, so the row it references is there.
+func (q *Queries) SetPushLogin(ctx context.Context, arg SetPushLoginParams) error {
+	_, err := q.db.ExecContext(ctx, setPushLogin, arg.DeviceID, arg.Login, arg.Secret)
+	return err
+}
+
 const setPushRegistration = `-- name: SetPushRegistration :execrows
-INSERT INTO push_registrations (device_id, gateway, token, secret)
-SELECT d.id, ?1, ?2, ?3 FROM devices AS d WHERE d.id = ?4
-ON CONFLICT (device_id) DO UPDATE SET gateway = excluded.gateway, token = excluded.token, secret = excluded.secret
+INSERT INTO push_registrations (device_id, gateway, token)
+SELECT d.id, ?1, ?2 FROM devices AS d WHERE d.id = ?3
+ON CONFLICT (device_id) DO UPDATE SET gateway = excluded.gateway, token = excluded.token
 `
 
 type SetPushRegistrationParams struct {
 	Gateway  api.PushGateway
 	Token    string
-	Secret   string
 	DeviceID string
 }
 
-// Sets a device's push registration. No row is written when the device has been signed out.
+// Sets the token a device proved it holds, keeping its logins' endpoints. No row is written when the device has been
+// signed out.
 func (q *Queries) SetPushRegistration(ctx context.Context, arg SetPushRegistrationParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, setPushRegistration,
-		arg.Gateway,
-		arg.Token,
-		arg.Secret,
-		arg.DeviceID,
-	)
+	result, err := q.db.ExecContext(ctx, setPushRegistration, arg.Gateway, arg.Token, arg.DeviceID)
 	if err != nil {
 		return 0, err
 	}
@@ -771,6 +771,22 @@ type TakeInvitesParams struct {
 // Drops a Space's invites to the email a user last signed in with, once they are a member.
 func (q *Queries) TakeInvites(ctx context.Context, arg TakeInvitesParams) error {
 	_, err := q.db.ExecContext(ctx, takeInvites, arg.SpaceID, arg.UserID)
+	return err
+}
+
+const takePushToken = `-- name: TakePushToken :exec
+DELETE FROM push_registrations WHERE gateway = ?1 AND token = ?2 AND device_id != ?3
+`
+
+type TakePushTokenParams struct {
+	Gateway  api.PushGateway
+	Token    string
+	DeviceID string
+}
+
+// Takes a proven gateway token from every other device that held it, any user's, and their logins' endpoints with it.
+func (q *Queries) TakePushToken(ctx context.Context, arg TakePushTokenParams) error {
+	_, err := q.db.ExecContext(ctx, takePushToken, arg.Gateway, arg.Token, arg.DeviceID)
 	return err
 }
 

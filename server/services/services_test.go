@@ -12,6 +12,7 @@ import (
 	"telephone.computer/server/billing"
 	"telephone.computer/server/config"
 	"telephone.computer/server/identity/idtoken"
+	"telephone.computer/server/push"
 	"telephone.computer/server/replica/replicatest"
 	"telephone.computer/server/services"
 	"telephone.computer/server/store"
@@ -32,7 +33,7 @@ func TestEveryServiceOfTheAPIIsMountedBehindTheGate(t *testing.T) {
 	f := control.Open(t)
 	mux := services.Mux(f, idtoken.New(config.Identity{}, time.Time{}, nil, logger),
 		billing.New(config.Billing{}, f, nil, nil, nil, logger), (&replicatest.Landing{}).Landed,
-		config.Config{PublicURL: "https://server.test"}, logger)
+		config.Config{PublicURL: "https://server.test"}, push.Gateways{}, logger)
 	ts := apitest.Serve(mux, logger)
 	t.Cleanup(ts.Close)
 	all := procedure.All()

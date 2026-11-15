@@ -16,6 +16,7 @@ import (
 
 	"telephone.computer/server/identity/idtoken"
 	"telephone.computer/shared/digest"
+	"telephone.computer/server/push"
 	"telephone.computer/shared/sqltx"
 )
 
@@ -40,16 +41,21 @@ type Service struct {
 	landed func(context.Context) error
 	// pushURL is the start of every web push endpoint: the server's public URL and PushRoute.
 	pushURL string
-	logger  *slog.Logger
+	// challenges are the challenge doorbells sent to push tokens not yet proven.
+	challenges *challenges
+	logger     *slog.Logger
 }
 
 // New returns the Service over control, which checks ID tokens with tokens, waits on landed before a sign-out answers,
-// and gives web push endpoints under publicURL, the server's URL as devices reach it, with no path, as config.Load
-// keeps it.
+// gives web push endpoints under publicURL, the server's URL as devices reach it, with no path, as config.Load keeps
+// it, and sends push tokens their challenges through gateways.
 func New(control *sqltx.File, tokens *idtoken.Checker, landed func(context.Context) error, publicURL string,
-	logger *slog.Logger,
+	gateways push.Gateways, logger *slog.Logger,
 ) *Service {
-	return &Service{control: control, tokens: tokens, landed: landed, pushURL: publicURL + PushRoute, logger: logger}
+	return &Service{
+		control: control, tokens: tokens, landed: landed, pushURL: publicURL + PushRoute,
+		challenges: newChallenges(gateways), logger: logger,
+	}
 }
 
 // newToken returns tokenBytes random bytes as the device holds them.

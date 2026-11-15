@@ -53,11 +53,18 @@ type Entitlement struct {
 	Until   sql.NullInt64
 }
 
+type PushLogin struct {
+	DeviceID string
+	Login    string
+	Secret   string
+	RungAt   int64
+}
+
 type PushRegistration struct {
 	DeviceID string
 	Gateway  api.PushGateway
 	Token    string
-	Secret   string
+	RungAt   int64
 }
 
 type SchemaMigration struct {

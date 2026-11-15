@@ -18,6 +18,7 @@ import (
 	"telephone.computer/server/identity"
 	"telephone.computer/server/identity/idtoken"
 	"telephone.computer/server/identity/session"
+	"telephone.computer/server/push"
 	"telephone.computer/server/spaces"
 	"telephone.computer/server/state"
 	apiv1 "telephone.computer/shared/gen/api/v1"
@@ -25,17 +26,17 @@ import (
 )
 
 // Mux returns a mux serving every Connect service over control, admitting each call through session.Gate and logging
-// to logger: AuthService and DeviceService, checking ID tokens with tokens and giving push endpoints under cfg's
-// PublicURL (identity.New); StateService; SpaceService, under cfg's PaymentBypass (spaces.New); BillingService through
-// bills, which serves the stores' webhooks too; and ChatService and MemoryService, not served yet (unserved), until
-// the server wires server/chats' Service. landed waits for the bucket to hold control.db's writes so far, before a
-// call that removes access answers. Each service mounts through its generated server package (api.Mount). The other
-// plain routes, such as /healthz, are the caller's to add.
+// to logger: AuthService and DeviceService, checking ID tokens with tokens, giving push endpoints under cfg's
+// PublicURL and sending push tokens their challenges through gateways (identity.New); StateService; SpaceService, under
+// cfg's PaymentBypass (spaces.New); BillingService through bills, which serves the stores' webhooks too; and
+// ChatService and MemoryService, not served yet (unserved), until the server wires server/chats' Service. landed waits
+// for the bucket to hold control.db's writes so far, before a call that removes access answers. Each service mounts
+// through its generated server package (api.Mount). The other plain routes, such as /healthz, are the caller's to add.
 func Mux(control *sqltx.File, tokens *idtoken.Checker, bills *billing.Service, landed func(context.Context) error,
-	cfg config.Config, logger *slog.Logger,
+	cfg config.Config, gateways push.Gateways, logger *slog.Logger,
 ) *api.Mux {
 	mux := api.NewMux(logger, session.Gate(control))
-	ids := identity.New(control, tokens, landed, cfg.PublicURL, logger)
+	ids := identity.New(control, tokens, landed, cfg.PublicURL, gateways, logger)
 	api.Mount(mux, apiv1server.NewAuthServiceHandler, apiv1server.AuthServer(ids))
 	api.Mount(mux, apiv1server.NewDeviceServiceHandler, apiv1server.DeviceServer(ids))
 	api.Mount(mux, apiv1server.NewStateServiceHandler, apiv1server.StateServer(state.New(control)))

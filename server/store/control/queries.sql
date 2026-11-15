@@ -63,24 +63,32 @@ SELECT id, platform, model, signed_in_at FROM devices WHERE user_id = @user_id O
 -- Signs a user's device out: its session ends with the row, and its push registration goes with it.
 DELETE FROM devices WHERE id = @id AND user_id = @user_id;
 
--- name: ReleasePushToken :exec
--- Takes a gateway token from the user's other devices, so it rings only the device that sets it now. Another user's
--- device keeps it.
-DELETE FROM push_registrations
-WHERE gateway = @gateway AND token = @token AND device_id != @device_id
-  AND device_id IN (SELECT id FROM devices WHERE user_id = @user_id);
-
--- name: PushTokenHeldElsewhere :one
--- Whether a device other than this one holds the gateway token.
+-- name: PushTokenProven :one
+-- Whether the device holds the gateway token, having proven it.
 SELECT EXISTS (
-  SELECT 1 FROM push_registrations WHERE gateway = @gateway AND token = @token AND device_id != @device_id
-) AS held;
+  SELECT 1 FROM push_registrations WHERE device_id = @device_id AND gateway = @gateway AND token = @token
+) AS proven;
+
+-- name: DeviceSignedIn :one
+-- Whether the device is still signed in.
+SELECT EXISTS (SELECT 1 FROM devices WHERE id = @id) AS signed_in;
+
+-- name: TakePushToken :exec
+-- Takes a proven gateway token from every other device that held it, any user's, and their logins' endpoints with it.
+DELETE FROM push_registrations WHERE gateway = @gateway AND token = @token AND device_id != @device_id;
 
 -- name: SetPushRegistration :execrows
--- Sets a device's push registration. No row is written when the device has been signed out.
-INSERT INTO push_registrations (device_id, gateway, token, secret)
-SELECT d.id, @gateway, @token, @secret FROM devices AS d WHERE d.id = @device_id
-ON CONFLICT (device_id) DO UPDATE SET gateway = excluded.gateway, token = excluded.token, secret = excluded.secret;
+-- Sets the token a device proved it holds, keeping its logins' endpoints. No row is written when the device has been
+-- signed out.
+INSERT INTO push_registrations (device_id, gateway, token)
+SELECT d.id, @gateway, @token FROM devices AS d WHERE d.id = @device_id
+ON CONFLICT (device_id) DO UPDATE SET gateway = excluded.gateway, token = excluded.token;
+
+-- name: SetPushLogin :exec
+-- Gives a login on a device a new endpoint, replacing the one before. The write that calls it has just found or set
+-- the device's registration, and control.db has one writer, so the row it references is there.
+INSERT INTO push_logins (device_id, login, secret) VALUES (@device_id, @login, @secret)
+ON CONFLICT (device_id, login) DO UPDATE SET secret = excluded.secret;
 
 -- name: AddSpace :exec
 -- Adds a Space under an id authz.Check found no Space holds.

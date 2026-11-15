@@ -31,6 +31,8 @@ import (
 	serverv1 "telephone.computer/server/gen/server/v1"
 	"telephone.computer/server/harden"
 	"telephone.computer/server/identity/idtoken"
+	"telephone.computer/server/push"
+	"telephone.computer/server/push/fcm"
 	"telephone.computer/server/replica"
 	"telephone.computer/server/sentry"
 	"telephone.computer/server/services"
@@ -157,7 +159,11 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger, ready func
 			logger.Info("grants ended", logging.Attr.Ended(ended))
 		}
 	}
-	mux := services.Mux(data.Control, tokens, bills, copies.Landed, cfg, logger)
+	gateways, err := gatewaysOf(cfg)
+	if err != nil {
+		return err
+	}
+	mux := services.Mux(data.Control, tokens, bills, copies.Landed, cfg, gateways, logger)
 	mux.Handle("GET /healthz", api.Healthz(data.Marker, boot, func() string { return copies.Status().String() }, logger))
 
 	listener, err := net.Listen("tcp", cfg.Addr)
@@ -196,4 +202,14 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger, ready func
 		err = errors.Join(err, served)
 	}
 	return err
+}
+
+// gatewaysOf returns the push gateways cfg configures: FCM's sender when FCM_SERVICE_ACCOUNT is set, which reaches
+// Google directly, never through a proxy the environment names.
+func gatewaysOf(cfg config.Config) (push.Gateways, error) {
+	if !cfg.FCM.On() {
+		return push.Gateways{}, nil
+	}
+	sender, err := fcm.New(cfg.FCM, &http.Client{Transport: direct.Transport()})
+	return push.Gateways{FCM: sender}, err
 }
