@@ -18,7 +18,8 @@ import (
 const largeChat = 50_000
 
 // seedLargeChat writes seedKey's chat with largeChat messages from four senders, the user among them, as history
-// arrives: a transaction per thousand. It returns how long the writes took.
+// arrives: a transaction per thousand. Every fifth replies to the message three before it. It returns how long the
+// writes took.
 func seedLargeChat(s *Store) (time.Duration, error) {
 	began := time.Now()
 	if err := s.Write(context.Background(), seedChat); err != nil {
@@ -33,6 +34,9 @@ func seedLargeChat(s *Store) (time.Duration, error) {
 				fmt.Sprintf("message %d of a long chat, about as long as most", i))
 			// A network message id as long as WhatsApp's.
 			m.SourceID = sql.NullString{String: fmt.Sprintf("3EB0%016X", i), Valid: true}
+			if i%5 == 4 {
+				m.ReplyTo = fmt.Sprintf("3EB0%016X", i-3)
+			}
 			messages = append(messages, m)
 		}
 		var rowids []int64

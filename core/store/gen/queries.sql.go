@@ -305,7 +305,7 @@ func (q *Queries) DeleteMessage(ctx context.Context, rowid int64) error {
 }
 
 const deletePart = `-- name: DeletePart :exec
-UPDATE message SET deleted = 1, text = '', markup = '', media_json = '', quote_sender = '', quote_from_me = 0,
+UPDATE message SET deleted = 1, text = '', markup = '', media_json = '', reply_to = '', quote_sender = '', quote_from_me = 0,
   quote_text = '', quote_media_json = ''
 WHERE chat_id = ? AND source_id = ? AND part = ?
 `
@@ -316,8 +316,8 @@ type DeletePartParams struct {
 	Part     string
 }
 
-// DeletePart deletes a message part for everyone: its row stays, without its content or its copy of the message it
-// replied to.
+// DeletePart deletes a message part for everyone: its row stays without its content, the message it replied to,
+// or its copy of that message.
 func (q *Queries) DeletePart(ctx context.Context, arg DeletePartParams) error {
 	_, err := q.db.ExecContext(ctx, deletePart, arg.ChatID, arg.SourceID, arg.Part)
 	return err
@@ -1225,6 +1225,67 @@ func (q *Queries) PlannedChats(ctx context.Context, keys string) ([]PlannedChats
 	return items, nil
 }
 
+const quotedParts = `-- name: QuotedParts :many
+SELECT m.source_id, m.from_me, m.text, m.media_json, m.deleted, coalesce(p.display_name, '') AS sender_name
+FROM message AS m
+JOIN chat AS c ON c.id = m.chat_id
+JOIN account AS a ON a.id = c.account_id
+LEFT JOIN person AS p ON p.network = a.network AND p.id = m.sender
+WHERE m.rowid IN (
+  SELECT (
+    SELECT f.rowid FROM message AS f WHERE f.chat_id = (SELECT k.id FROM chat AS k WHERE k.key = ?1)
+    AND f.source_id = j.value ORDER BY f.part LIMIT 1
+  ) FROM json_each(CAST(?2 AS TEXT)) AS j
+)
+`
+
+type QuotedPartsParams struct {
+	ChatKey string
+	Ids     string
+}
+
+type QuotedPartsRow struct {
+	SourceID   sql.NullString
+	FromMe     bool
+	Text       string
+	MediaJson  string
+	Deleted    bool
+	SenderName string
+}
+
+// QuotedParts is the part that a reply to each of ids, a JSON array of network ids, quotes in a chat, with the name
+// of its sender: the message's first part, as bridgev2's GetFirstPartByID finds it, deleted or not. An id whose
+// message the chat lacks has no row.
+func (q *Queries) QuotedParts(ctx context.Context, arg QuotedPartsParams) ([]QuotedPartsRow, error) {
+	rows, err := q.db.QueryContext(ctx, quotedParts, arg.ChatKey, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []QuotedPartsRow
+	for rows.Next() {
+		var i QuotedPartsRow
+		if err := rows.Scan(
+			&i.SourceID,
+			&i.FromMe,
+			&i.Text,
+			&i.MediaJson,
+			&i.Deleted,
+			&i.SenderName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const readChat = `-- name: ReadChat :exec
 UPDATE chat SET marked_unread = 0, unread = ? WHERE id = ?
 `
@@ -1670,7 +1731,8 @@ func (q *Queries) StartPlan(ctx context.Context, arg StartPlanParams) error {
 }
 
 const timelineAfter = `-- name: TimelineAfter :many
-SELECT m.rowid, m.sort_ts, m.seq, m.sender, m.from_me, m.text, m.status, coalesce(p.display_name, '') AS sender_name
+SELECT m.rowid, m.sort_ts, m.seq, m.sender, m.from_me, m.text, m.media_json, m.deleted, m.reply_to, m.status,
+  coalesce(p.display_name, '') AS sender_name
 FROM chat AS c
 JOIN account AS a ON a.id = c.account_id
 JOIN message AS m ON m.chat_id = c.id
@@ -1694,6 +1756,9 @@ type TimelineAfterRow struct {
 	Sender     string
 	FromMe     bool
 	Text       string
+	MediaJson  string
+	Deleted    bool
+	ReplyTo    string
 	Status     core.MessageStatus
 	SenderName string
 }
@@ -1720,6 +1785,9 @@ func (q *Queries) TimelineAfter(ctx context.Context, arg TimelineAfterParams) ([
 			&i.Sender,
 			&i.FromMe,
 			&i.Text,
+			&i.MediaJson,
+			&i.Deleted,
+			&i.ReplyTo,
 			&i.Status,
 			&i.SenderName,
 		); err != nil {
@@ -1737,7 +1805,8 @@ func (q *Queries) TimelineAfter(ctx context.Context, arg TimelineAfterParams) ([
 }
 
 const timelineAtOrBefore = `-- name: TimelineAtOrBefore :many
-SELECT m.rowid, m.sort_ts, m.seq, m.sender, m.from_me, m.text, m.status, coalesce(p.display_name, '') AS sender_name
+SELECT m.rowid, m.sort_ts, m.seq, m.sender, m.from_me, m.text, m.media_json, m.deleted, m.reply_to, m.status,
+  coalesce(p.display_name, '') AS sender_name
 FROM chat AS c
 JOIN account AS a ON a.id = c.account_id
 JOIN message AS m ON m.chat_id = c.id
@@ -1761,6 +1830,9 @@ type TimelineAtOrBeforeRow struct {
 	Sender     string
 	FromMe     bool
 	Text       string
+	MediaJson  string
+	Deleted    bool
+	ReplyTo    string
 	Status     core.MessageStatus
 	SenderName string
 }
@@ -1788,6 +1860,9 @@ func (q *Queries) TimelineAtOrBefore(ctx context.Context, arg TimelineAtOrBefore
 			&i.Sender,
 			&i.FromMe,
 			&i.Text,
+			&i.MediaJson,
+			&i.Deleted,
+			&i.ReplyTo,
 			&i.Status,
 			&i.SenderName,
 		); err != nil {

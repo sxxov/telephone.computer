@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"math"
 	"slices"
@@ -83,15 +84,47 @@ func timelineWindow(ctx context.Context, q *coredb.Queries, chatKey string, anch
 		read = append(read, coredb.TimelineAtOrBeforeRow(row))
 	}
 	from := int64(len(older)) - olderTaken
+	var replyTo []string
+	for _, row := range read[from : from+olderTaken+newerTaken] {
+		if row.ReplyTo != "" {
+			replyTo = append(replyTo, row.ReplyTo)
+		}
+	}
+	quoted, err := quotedParts(ctx, q, chatKey, replyTo)
+	if err != nil {
+		return nil, err
+	}
 	rows := make([]*corev1.TimelineRow, olderTaken+newerTaken)
 	for i := range rows {
-		drawn, err := timelineRow(read, int(from)+i, zone)
+		drawn, err := timelineRow(read, int(from)+i, zone, quoted)
 		if err != nil {
 			return nil, err
 		}
 		rows[i] = drawn
 	}
 	return rows, nil
+}
+
+// quotedParts is the part that a reply to each of ids, the network ids a window's replies reply to, quotes, by that
+// id, read in one query for the whole window. An id whose message the chat lacks has none.
+func quotedParts(ctx context.Context, q *coredb.Queries, chatKey string,
+	ids []string) (map[string]coredb.QuotedPartsRow, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	encoded, err := json.Marshal(ids)
+	if err != nil {
+		return nil, err
+	}
+	parts, err := q.QuotedParts(ctx, coredb.QuotedPartsParams{ChatKey: chatKey, Ids: string(encoded)})
+	if err != nil {
+		return nil, err
+	}
+	quoted := make(map[string]coredb.QuotedPartsRow, len(parts))
+	for _, part := range parts {
+		quoted[part.SourceID.String] = part
+	}
+	return quoted, nil
 }
 
 // rowKey is the key of the message whose rowid this is, in a timeline's rows and as its anchor.
@@ -107,19 +140,25 @@ func RowidOf(key string) (int64, bool) {
 }
 
 // timelineRow is the message read[i] as the conversation draws it, keyed by its rowid, in its place in its run among
-// the rows beside it in zone, with its own line, summaryOf's, which the reply strip draws. The timeline reads no media
-// yet, so the line is the row's text. The store holds no message's quote, reactions or edits yet, and the server sends
-// no memories, so every row quotes none and has no memory mark.
-func timelineRow(read []coredb.TimelineAtOrBeforeRow, i int, zone *time.Location) (*corev1.TimelineRow, error) {
+// the rows beside it in zone: with its own line, which the reply strip draws while the user replies to it, and its
+// quote, from quoted, which its bubble draws. Both are summaryOf's line, so a quote reads the same in the strip and in
+// the reply once sent. Each is read as the phone holds it now, so an edit, a deletion, a new name or a quoted message
+// that arrives late shows in the next pass. The store holds no message's reactions yet, and the server sends no
+// memories, so no row has a reaction or a memory mark.
+func timelineRow(read []coredb.TimelineAtOrBeforeRow, i int, zone *time.Location,
+	quoted map[string]coredb.QuotedPartsRow) (*corev1.TimelineRow, error) {
 	row := read[i]
-	summary, err := summaryOf(row.SenderName, row.FromMe, row.Text, "", false)
+	summary, err := summaryOf(row.SenderName, row.FromMe, row.Text, row.MediaJson, row.Deleted)
+	if err != nil {
+		return nil, err
+	}
+	quote, err := quoteOf(row.ReplyTo, quoted)
 	if err != nil {
 		return nil, err
 	}
 	return &corev1.TimelineRow{Key: rowKey(row.Rowid), SenderName: senderNameOf(row.SenderName, row.FromMe),
 		FromMe: row.FromMe, Text: row.Text, SentAt: timestamppb.New(time.UnixMilli(row.SortTs)), Status: row.Status,
-		Quote:  &corev1.TimelineRow_Quote{Quote: &corev1.TimelineRow_Quote_Empty_{Empty: &corev1.TimelineRow_Quote_Empty{}}},
-		Memory: corev1.MemoryMark_MEMORY_MARK_NONE, Summary: summary,
+		Quote: quote, Deleted: row.Deleted, Memory: corev1.MemoryMark_MEMORY_MARK_NONE, Summary: summary,
 		Run: runPosition(i > 0 && joined(read[i-1], row, zone), i+1 < len(read) && joined(row, read[i+1], zone))}, nil
 }
 
@@ -142,6 +181,28 @@ func runPosition(above, below bool) corev1.RunPosition {
 		return corev1.RunPosition_RUN_POSITION_FIRST
 	}
 	return corev1.RunPosition_RUN_POSITION_ALONE
+}
+
+// quoteOf is what the bubble of a reply to the message replyTo names quotes, from the parts quoted holds: the part's
+// line; unknown while the phone does not hold the message, so the bubble keeps a quote's height until it arrives; and
+// none for a reply to none or to a message deleted for everyone, as WhatsApp drops that quote. A reply deleted for
+// everyone replies to none, since DeletePart clears it.
+func quoteOf(replyTo string, quoted map[string]coredb.QuotedPartsRow) (*corev1.TimelineRow_Quote, error) {
+	part, held := quoted[replyTo]
+	switch {
+	case replyTo == "" || held && part.Deleted:
+		return &corev1.TimelineRow_Quote{Quote: &corev1.TimelineRow_Quote_Empty_{Empty: &corev1.TimelineRow_Quote_Empty{}}},
+			nil
+	case !held:
+		return &corev1.TimelineRow_Quote{Quote: &corev1.TimelineRow_Quote_Unknown_{
+			Unknown: &corev1.TimelineRow_Quote_Unknown{}}}, nil
+	}
+	summary, err := summaryOf(part.SenderName, part.FromMe, part.Text, part.MediaJson, false)
+	if err != nil {
+		return nil, err
+	}
+	return &corev1.TimelineRow_Quote{Quote: &corev1.TimelineRow_Quote_Message_{
+		Message: &corev1.TimelineRow_Quote_Message{Summary: summary}}}, nil
 }
 
 // senderNameOf is the name a message shows for its sender, as every read that names one gives it: the sender's display
