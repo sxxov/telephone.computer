@@ -106,8 +106,9 @@ func SignedIn(ctx context.Context, f *sqltx.File, user string, provider apiv1.Pr
 	})
 }
 
-// PaidUntil pays for space, in control.db open as f, until until, as billing will: no product code ends a paid period
-// yet. It moves no member's state version, so a test calls it before reading the state it changes.
+// PaidUntil pays for space, in control.db open as f, until until, as server/billing does on a store's word, but with no
+// store: for the tests of what a paid period opens, such as authz's and GetState's, which are not billing's. It moves
+// no member's state version, so a test calls it before reading the state it changes.
 func PaidUntil(ctx context.Context, f *sqltx.File, space string, until time.Time) error {
 	return f.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, "INSERT INTO entitlements (space_id, until) VALUES (?, ?) "+
