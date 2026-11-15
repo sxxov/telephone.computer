@@ -233,16 +233,16 @@ func TestARestartedServerAnswersFromItsNewStub(t *testing.T) {
 	}
 }
 
-// The stub keeps when each request came, its URL and the Authorization it carried, which no exchange matches, whether
-// or not an exchange took it.
+// The stub keeps when each request came, its URL, the Authorization it carried, which no exchange matches, and its
+// body, whether or not an exchange took it.
 func TestTheStubKeepsWhatEachRequestWasSentWith(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		stubbed := &logtest.T{TB: t}
-		client := New(stubbed, exchange("GET", api, "", 200, ""))
+		client := New(stubbed, exchange("POST", api, "one", 200, ""))
 		start := time.Now()
 		for _, authorization := range []string{"Bearer one", "", "Bearer two"} {
-			req, err := http.NewRequestWithContext(t.Context(), "GET", api, nil)
+			req, err := http.NewRequestWithContext(t.Context(), "POST", api, strings.NewReader("one"))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -256,8 +256,9 @@ func TestTheStubKeepsWhatEachRequestWasSentWith(t *testing.T) {
 			}
 			time.Sleep(time.Minute)
 		}
-		want := []Sent{{At: start, URL: api, Authorization: "Bearer one"}, {At: start.Add(time.Minute), URL: api},
-			{At: start.Add(2 * time.Minute), URL: api, Authorization: "Bearer two"}}
+		want := []Sent{{At: start, URL: api, Authorization: "Bearer one", Body: "one"},
+			{At: start.Add(time.Minute), URL: api, Body: "one"},
+			{At: start.Add(2 * time.Minute), URL: api, Authorization: "Bearer two", Body: "one"}}
 		if got := SentTo(client); !slices.Equal(got, want) {
 			t.Errorf("SentTo = %v; want %v", got, want)
 		}

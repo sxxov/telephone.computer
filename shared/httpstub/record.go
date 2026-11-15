@@ -59,8 +59,8 @@ func recordTo(t testing.TB, file string, next http.RoundTripper) *http.Client {
 }
 
 func (r *recorder) RoundTrip(req *http.Request) (*http.Response, error) {
-	r.keep(req)
 	body, err := read(req.Body)
+	r.keep(req, body)
 	if err != nil {
 		return nil, err
 	}

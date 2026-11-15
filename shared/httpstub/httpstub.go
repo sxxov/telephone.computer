@@ -135,12 +135,14 @@ func New(t testing.TB, exchanges ...Exchange) *http.Client {
 	return &http.Client{Transport: s}
 }
 
-// Sent is one request a client of New or Cassette was sent: when, to which URL, and its Authorization header, which no
-// exchange matches, so a test reads the credential its code sends here.
+// Sent is one request a client of New or Cassette was sent: when, to which URL, its Authorization header, which no
+// exchange matches, so a test reads the credential its code sends here, and its body, so a test reads what its code
+// sent that differs on every send, such as a random challenge.
 type Sent struct {
 	At            time.Time
 	URL           string
 	Authorization string
+	Body          string
 }
 
 // SentTo is each request c was sent so far, in order, whether or not an exchange took it. c is a client New or
@@ -159,10 +161,12 @@ type keeping struct {
 	sent   []Sent
 }
 
-func (k *keeping) keep(req *http.Request) {
+func (k *keeping) keep(req *http.Request, body []byte) {
 	k.keptMu.Lock()
 	defer k.keptMu.Unlock()
-	k.sent = append(k.sent, Sent{At: time.Now(), URL: req.URL.String(), Authorization: req.Header.Get("Authorization")})
+	k.sent = append(k.sent, Sent{
+		At: time.Now(), URL: req.URL.String(), Authorization: req.Header.Get("Authorization"), Body: string(body),
+	})
 }
 
 func (k *keeping) kept() []Sent {
@@ -179,8 +183,8 @@ type stub struct {
 }
 
 func (s *stub) RoundTrip(req *http.Request) (*http.Response, error) {
-	s.keep(req)
 	body, err := read(req.Body)
+	s.keep(req, body)
 	if err != nil {
 		return nil, err
 	}

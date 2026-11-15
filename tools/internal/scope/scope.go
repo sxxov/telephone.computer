@@ -38,12 +38,12 @@ var ContentPath = []string{Root + "/server/ingest", Root + "/server/llm"}
 // the API key into a request's header, the bucket's key into the storage client's signer, an ID token (a sign-in's or
 // a Pub/Sub push's) and the development key into the token's decoding, a sign-in's nonce into its digest, an invite
 // link's token into the digest control.db finds the link by, the stores' keys into their signers, and a store API's
-// token into a request's header.
+// token into a request's header, and the FCM service account's key into its parser.
 var Encoders = []string{
 	Root + "/server/llm.encode", Root + "/server/llm.encodeForm", Root + "/server/llm.authorize",
 	Root + "/server/replica.credentials", Root + "/server/identity/idtoken.verify",
 	"(" + Root + "/server/identity/idtoken.provider).decode", Root + "/server/identity.LinkDigest",
-	Root + "/server/billing.parseKey", Root + "/server/billing.authorize",
+	Root + "/server/billing.parseKey", Root + "/server/billing.authorize", Root + "/server/push/fcm.parseKey",
 }
 
 // Sender is the one function that sends what the request encoder wrote, to OpenAI.
@@ -158,15 +158,16 @@ var Cgo []string
 // files a test's output is held to (the fake clock is the standard library's testing/synctest), the server's data
 // directories built as the server opens them, the server's API served as the server serves it, the replica's wait for a
 // landed copy, authz's answer as a handler asks for it, the networks' seed cases a replay reads, the fake of WhatsApp's
-// servers a linked client connects to, the check of an envelope server/sentry sends, bridgev2's own Bridge over a test
-// network connector, our server as the core's memory windows meet it, and the app as the core meets it. They alone hold
-// the tests' shared helpers, and they decode their own fixture files, which is where those enter.
+// servers a linked client connects to, the check of an envelope server/sentry sends, FCM as the FCM sender meets it and
+// the doorbells it rang, bridgev2's own Bridge over a test network connector, our server as the core's memory windows
+// meet it, and the app as the core meets it. They alone hold the tests' shared helpers, and they decode their own fixture
+// files, which is where those enter.
 var Harness = []string{
 	Root + "/shared/sqlitetest", Root + "/shared/httpstub", Root + "/shared/logtest", Root + "/shared/killtest",
 	Root + "/shared/goldentest", Root + "/server/store/storetest", Root + "/server/api/apitest",
 	Root + "/server/replica/replicatest", Root + "/server/authz/authztest", Replay + "/replaytest",
 	Networks + "/whatsapp/whatsapptest", Root + "/server/sentry/sentrytest", Root + "/core/bridge/bridgetest",
-	Root + "/core/sync/windowtest", Root + "/core/host/hosttest",
+	Root + "/core/sync/windowtest", Root + "/core/host/hosttest", Root + "/server/push/fcm/fcmtest",
 }
 
 // Sinks are the packages that print or keep what they are given, each with the packages inside it (Under): fmt, log
