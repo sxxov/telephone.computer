@@ -15,8 +15,8 @@ import (
 	"strings"
 
 	"telephone.computer/server/identity/idtoken"
-	"telephone.computer/shared/digest"
 	"telephone.computer/server/push"
+	"telephone.computer/shared/digest"
 	"telephone.computer/shared/sqltx"
 )
 
@@ -29,8 +29,8 @@ const tokenBytes = 32
 func EmailDigest(address string) string { return digest.Sum(digest.Email, strings.ToLower(address)) }
 
 // PushRoute is where the server takes web pushes (RFC §7.7): a push endpoint is the server's public URL, PushRoute and
-// the endpoint's secret, and the push relay mounts it.
-const PushRoute = "/push/"
+// the endpoint's secret, and the push relay mounts it (push.Route).
+const PushRoute = push.Path
 
 // Service serves AuthService and DeviceService over control.db.
 type Service struct {

@@ -81,13 +81,35 @@ func handler(f *sqltx.File, run func(key string) (first bool)) map[serverv1.Defe
 	}}
 }
 
+// newTicker is New's Ticker over f, or fails the test. The cases schedule doorbells alone, so every other kind's
+// handler fails: a case that ran one would say so.
+func newTicker(t *testing.T, f *sqltx.File, handlers map[serverv1.DeferredKind]Handler, logger *slog.Logger) *Ticker {
+	handlers = maps.Clone(handlers)
+	handlers[serverv1.DeferredKind_DEFERRED_KIND_STORE_RECHECK] = func(context.Context, string, []byte) error {
+		return errors.New("no case schedules a store recheck")
+	}
+	ticker, err := New(f, handlers, logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ticker
+}
+
+// A Ticker runs every kind of work, so New refuses handlers that leave a kind out, naming it.
+func TestNewRefusesAKindWithoutAHandler(t *testing.T) {
+	t.Parallel()
+	_, err := New(control.Open(t), map[serverv1.DeferredKind]Handler{}, slog.New(slog.DiscardHandler))
+	if err == nil || !strings.Contains(err.Error(), doorbell.String()) {
+		t.Fatalf("New without a doorbell handler = %v, want an error naming the kind", err)
+	}
+}
+
 // ticking are TestATickRunsDueWorkAndKeepsWhatFailed's cases.
 var ticking = map[string]struct {
-	work      []work
-	unhandled bool // the ticker has no handler
-	ticks     []tick
-	left      map[string]int64 // each key left, with its attempts
-	log       []string         // lines the log holds; none when it stays empty
+	work  []work
+	ticks []tick
+	left  map[string]int64 // each key left, with its attempts
+	log   []string         // lines the log holds; none when it stays empty
 }{
 	"due work runs once and goes": {
 		work:  []work{{"ok:due", -time.Second}, {"ok:later", time.Minute}},
@@ -105,12 +127,6 @@ var ticking = map[string]struct {
 		left: map[string]int64{"fail:1": 4},
 		log: []string{
 			`"msg":"deferred work failed","kind":"DEFERRED_KIND_DOORBELL","attempts":4,"err":"the gateway is down"`,
-		},
-	},
-	"work without a handler stays": {
-		work: []work{{keyed, 0}}, unhandled: true, ticks: []tick{{0, nil}}, left: map[string]int64{keyed: 1},
-		log: []string{
-			`"msg":"deferred work failed","kind":"DEFERRED_KIND_DOORBELL","attempts":1,"err":"no handler for this kind"`,
 		},
 	},
 	// The panic fails only its own work: the tick goes on to the next, and the panicked work runs again after its
@@ -152,15 +168,11 @@ func TestATickRunsDueWorkAndKeepsWhatFailed(t *testing.T) {
 				}
 				var ran, all []string // the keys the tick runs, and every tick
 				log := logtest.New(t)
-				handlers := handler(db, func(key string) bool {
+				ticker := newTicker(t, db, handler(db, func(key string) bool {
 					first := !slices.Contains(all, key)
 					ran, all = append(ran, key), append(all, key)
 					return first
-				})
-				if tc.unhandled {
-					handlers = nil
-				}
-				ticker := New(db, handlers, logging.New(log))
+				}), logging.New(log))
 
 				start := time.Now()
 				for _, tick := range tc.ticks {
@@ -218,7 +230,7 @@ func TestTheQueueAgesWhileItsOldestWorkKeepsFailing(t *testing.T) {
 				Kind: doorbell, Key: key, DueAt: time.Now().Add(after).UnixMilli(), Payload: []byte{},
 			})
 		}
-		ticker := New(db, handler(db, func(string) bool { return true }), logging.New(logtest.New(t)))
+		ticker := newTicker(t, db, handler(db, func(string) bool { return true }), logging.New(logtest.New(t)))
 		if err := errors.Join(schedule("ok:later", 3*time.Hour), ticker.Tick(t.Context())); err != nil {
 			t.Fatal(err)
 		}
@@ -276,7 +288,9 @@ func TestRunRunsWorkAsItFallsDue(t *testing.T) {
 		}
 		var mu sync.Mutex
 		var ran []string
-		ticker := New(db, map[serverv1.DeferredKind]Handler{doorbell: func(_ context.Context, key string, _ []byte) error {
+		ticker := newTicker(t, db, map[serverv1.DeferredKind]Handler{doorbell: func(_ context.Context, key string,
+			_ []byte,
+		) error {
 			mu.Lock()
 			defer mu.Unlock()
 			ran = append(ran, key)
@@ -337,7 +351,9 @@ func TestWorkIsClaimedBeforeItsHandlerRuns(t *testing.T) {
 		}
 		var dueNow, dueAfterBackoff []controldb.DueDeferredRow
 		var readErr error
-		ticker := New(db, map[serverv1.DeferredKind]Handler{doorbell: func(ctx context.Context, _ string, _ []byte) error {
+		ticker := newTicker(t, db, map[serverv1.DeferredKind]Handler{doorbell: func(ctx context.Context, _ string,
+			_ []byte,
+		) error {
 			dueNow, readErr = due(ctx, restarted, time.Now())
 			if readErr == nil {
 				dueAfterBackoff, readErr = due(ctx, restarted, time.Now().Add(Backoff(1)))
@@ -367,7 +383,7 @@ func TestATickDrainsMoreThanABatch(t *testing.T) {
 			}
 		}
 		ran := 0
-		ticker := New(db, map[serverv1.DeferredKind]Handler{doorbell: func(context.Context, string, []byte) error {
+		ticker := newTicker(t, db, map[serverv1.DeferredKind]Handler{doorbell: func(context.Context, string, []byte) error {
 			ran++
 			return nil
 		}}, slog.New(slog.DiscardHandler))
@@ -403,7 +419,7 @@ func TestWorkScheduledWhileItRunsIsKept(t *testing.T) {
 			}
 			return nil
 		}
-		ticker := New(db, map[serverv1.DeferredKind]Handler{doorbell: run}, slog.New(slog.DiscardHandler))
+		ticker := newTicker(t, db, map[serverv1.DeferredKind]Handler{doorbell: run}, slog.New(slog.DiscardHandler))
 
 		var ticking sync.WaitGroup
 		var tickErr error

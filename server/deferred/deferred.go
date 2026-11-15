@@ -9,6 +9,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"log/slog"
 	"reflect"
 	"sync/atomic"
@@ -23,11 +24,6 @@ import (
 
 // Interval is the longest the ticker waits between reads: how often an idle server reads the queue.
 const Interval = time.Minute
-
-// errNoHandler fails a row whose kind no handler runs: a handler not wired in. The row stays, so the work runs once a
-// binary that wires one does. A kind the binary does not know cannot be stored: deferred's CHECK holds kind to the
-// binary's own, and sqltx.Up refuses a binary older than its database.
-var errNoHandler = errors.New("no handler for this kind")
 
 // errPanicked fails a row whose handler panicked, in place of the panic's value.
 var errPanicked = errors.New("the handler panicked")
@@ -51,9 +47,18 @@ type Ticker struct {
 	firstDue, nextDue atomic.Int64
 }
 
-// New returns a Ticker over control.db that runs each kind of work with its handler.
-func New(control *sqltx.File, handlers map[serverv1.DeferredKind]Handler, logger *slog.Logger) *Ticker {
-	return &Ticker{control: control, handlers: handlers, logger: logger}
+// New returns a Ticker over control.db that runs each kind of work with its handler. It fails unless every kind has
+// one, so a row always does: deferred's CHECK holds a row's kind to the binary's own, and sqltx.Up refuses a binary
+// older than its database.
+func New(control *sqltx.File, handlers map[serverv1.DeferredKind]Handler, logger *slog.Logger) (*Ticker, error) {
+	kinds := serverv1.DeferredKind_DEFERRED_KIND_UNSPECIFIED.Descriptor().Values()
+	for i := range kinds.Len() {
+		kind := serverv1.DeferredKind(kinds.Get(i).Number())
+		if _, ok := handlers[kind]; !ok && kind != serverv1.DeferredKind_DEFERRED_KIND_UNSPECIFIED {
+			return nil, fmt.Errorf("deferred: no handler for %s", kind)
+		}
+	}
+	return &Ticker{control: control, handlers: handlers, logger: logger}, nil
 }
 
 // Run ticks at once, then again at the next commit to control.db, when the earliest work falls due, or after Interval,
@@ -152,12 +157,7 @@ func (t *Ticker) run(ctx context.Context, row controldb.DueDeferredRow, now time
 	if err != nil || claimed == 0 {
 		return err
 	}
-	if handler := t.handlers[row.Kind]; handler != nil {
-		err = t.call(ctx, handler, row)
-	} else {
-		err = errNoHandler
-	}
-	if err == nil {
+	if err = t.call(ctx, t.handlers[row.Kind], row); err == nil {
 		done := context.WithoutCancel(ctx)
 		return t.control.Write(done, func(tx *sql.Tx) error { return controldb.New(tx).FinishDeferred(done, row.ID) })
 	}

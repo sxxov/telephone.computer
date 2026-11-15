@@ -1,0 +1,170 @@
+package push
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"net/http"
+	"time"
+
+	"google.golang.org/protobuf/proto"
+
+	serverv1 "telephone.computer/server/gen/server/v1"
+	controldb "telephone.computer/server/store/control/gen"
+	"telephone.computer/shared/digest"
+	apiv1 "telephone.computer/shared/gen/api/v1"
+	"telephone.computer/shared/logging"
+	"telephone.computer/shared/sqltx"
+)
+
+// Pace is the least time between two doorbells to one device for one login, or for the server's changes (RFC §7.8).
+const Pace = 10 * time.Second
+
+// collapseServer is the collapse key of the server's own doorbells. A login's is collapseLogin and its reference, which
+// never holds a colon, so no two collapse keys of a device are the same, nor any the challenge's.
+const (
+	collapseServer = "server"
+	collapseLogin  = "login:"
+)
+
+// Ring schedules a doorbell for device naming login, or for the server's own changes when login is empty, in the
+// caller's transaction, so a restart loses none (proposal 0019). A doorbell not yet claimed absorbs it. Otherwise one
+// is scheduled Pace after the last one's due time, or now, whichever is later, and that time becomes the last one's.
+// A doorbell in flight, or backing off, is replaced by a new row that keeps when it first fell due, so a change
+// committed while one is sent gets one of its own, and one that keeps failing still ages into the deferred-queue
+// alert. A device with no registration, or a login with no endpoint on it, has nothing to ring.
+func Ring(ctx context.Context, q *controldb.Queries, device, login string, now time.Time) error {
+	var rungAt int64
+	var err error
+	if login == "" {
+		rungAt, err = q.DeviceRungAt(ctx, device)
+	} else {
+		rungAt, err = q.LoginRungAt(ctx, controldb.LoginRungAtParams{DeviceID: device, Login: login})
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	payload, err := proto.MarshalOptions{Deterministic: true}.Marshal(&serverv1.Doorbell{DeviceId: device, Login: login})
+	if err != nil {
+		return err
+	}
+	due := max(now.UnixMilli(), rungAt+Pace.Milliseconds())
+	scheduled, err := q.ScheduleDeferredOnce(ctx, controldb.ScheduleDeferredOnceParams{
+		Kind: serverv1.DeferredKind_DEFERRED_KIND_DOORBELL, Key: device + "/" + login, DueAt: due, Payload: payload,
+	})
+	if err != nil || scheduled == 0 {
+		return err
+	}
+	if login == "" {
+		return q.SetDeviceRungAt(ctx, controldb.SetDeviceRungAtParams{DeviceID: device, RungAt: due})
+	}
+	return q.SetLoginRungAt(ctx, controldb.SetLoginRungAtParams{DeviceID: device, Login: login, RungAt: due})
+}
+
+// RingUser rings each of user's registered devices for the server's own changes, in the transaction that changed what
+// GetState answers them.
+func RingUser(ctx context.Context, q *controldb.Queries, user string, now time.Time) error {
+	devices, err := q.RegisteredDevices(ctx, user)
+	if err != nil {
+		return err
+	}
+	for _, device := range devices {
+		if err := Ring(ctx, q, device, "", now); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Bells sends the doorbells Ring scheduled, and relays web pushes into them.
+type Bells struct {
+	control  *sqltx.File
+	gateways Gateways
+}
+
+// NewBells returns Bells over control.db, rung through gateways.
+func NewBells(control *sqltx.File, gateways Gateways) *Bells {
+	return &Bells{control: control, gateways: gateways}
+}
+
+// Send is the doorbell's deferred handler: it rings the device's registration, under the login's collapse key or the
+// server's, with a doorbell that names the login alone. A device whose registration has gone has nothing to ring. A
+// token the gateway takes no install with is dropped with its registration, and its logins' endpoints with it, unless
+// the device has set another since. Any other failure keeps the doorbell, to retry; so does a payload that does not
+// decode, which ages into the deferred-queue alert.
+func (b *Bells) Send(ctx context.Context, _ string, payload []byte) error {
+	var bell serverv1.Doorbell
+	if err := proto.Unmarshal(payload, &bell); err != nil {
+		return err
+	}
+	var reg controldb.PushRegistrationOfRow
+	err := b.control.Read(ctx, func(tx *sql.Tx) (err error) {
+		reg, err = controldb.New(tx).PushRegistrationOf(ctx, bell.DeviceId)
+		return err
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	collapse := collapseServer
+	if bell.Login != "" {
+		collapse = collapseLogin + bell.Login
+	}
+	err = b.gateways.Send(ctx, reg.Gateway, reg.Token, collapse, &apiv1.Doorbell{Login: bell.Login})
+	if !errors.Is(err, ErrGone) {
+		return err
+	}
+	return b.control.Write(ctx, func(tx *sql.Tx) error {
+		return controldb.New(tx).DropPushToken(ctx, controldb.DropPushTokenParams{
+			DeviceID: bell.DeviceId, Gateway: reg.Gateway, Token: reg.Token,
+		})
+	})
+}
+
+// Path is where the server takes web pushes: a login's endpoint is the server's public URL, Path and the endpoint's
+// secret.
+const Path = "/push/"
+
+// Route is the push relay's route, which a chat app's web push reaches without a session (RFC §8.3's Web push row).
+const Route logging.Name = "POST " + Path + "{secret}"
+
+// RelayBytesMax bounds the body the relay is sent, which it drops unread: a web push's payload, at most 4096 bytes
+// (RFC 8291), and its encryption's overhead.
+const RelayBytesMax = 8 << 10
+
+// retryAfter is how long a chat app waits to push again when the relay cannot take a push: about a write's wait.
+const retryAfter = "10"
+
+// Relay is the push relay: it looks the secret in the path up by its digest, then rings the doorbell of the login whose
+// endpoint it is, keeping nothing of the push and reading none of it. It answers 201, as a push service does (RFC
+// 8030); 410 for a secret no endpoint holds, so the chat app stops pushing to it; and 503 with a Retry-After when it
+// cannot take the push.
+func (b *Bells) Relay() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ctx, secret := r.Context(), digest.Sum(digest.PushSecret, r.PathValue("secret"))
+		var login controldb.PushLoginBySecretRow
+		err := b.control.Read(ctx, func(tx *sql.Tx) (err error) {
+			login, err = controldb.New(tx).PushLoginBySecret(ctx, secret)
+			return err
+		})
+		if err == nil {
+			err = b.control.Write(ctx, func(tx *sql.Tx) error {
+				return Ring(ctx, controldb.New(tx), login.DeviceID, login.Login, time.Now())
+			})
+		}
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
+			w.WriteHeader(http.StatusGone)
+		case err != nil:
+			w.Header().Set("Retry-After", retryAfter)
+			w.WriteHeader(http.StatusServiceUnavailable)
+		default:
+			w.WriteHeader(http.StatusCreated)
+		}
+	})
+}

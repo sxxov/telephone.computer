@@ -16,6 +16,7 @@ import (
 	"telephone.computer/server/alert"
 	"telephone.computer/server/config"
 	"telephone.computer/server/deferred"
+	serverv1 "telephone.computer/server/gen/server/v1"
 	"telephone.computer/server/replica"
 	"telephone.computer/server/store"
 	"telephone.computer/shared/logging"
@@ -126,7 +127,13 @@ func TestRunChecksEveryEveryFromItsStart(t *testing.T) {
 				logger := logging.New(log)
 				dir := filepath.Join(t.TempDir(), "unmounted")
 				copies := replica.New(config.Replica{Dir: t.TempDir()}, dir, logger)
-				ticker := deferred.New(control.Open(t), nil, logger)
+				ticker, err := deferred.New(control.Open(t), map[serverv1.DeferredKind]deferred.Handler{
+					serverv1.DeferredKind_DEFERRED_KIND_DOORBELL:      func(context.Context, string, []byte) error { return nil },
+					serverv1.DeferredKind_DEFERRED_KIND_STORE_RECHECK: func(context.Context, string, []byte) error { return nil },
+				}, logger)
+				if err != nil {
+					t.Fatal(err)
+				}
 				time.Sleep(time.Hour) // the replica was made an hour before Run starts
 				ctx, cancel := context.WithCancel(t.Context())
 				ran := make(chan struct{})

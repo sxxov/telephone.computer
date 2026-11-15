@@ -1,6 +1,8 @@
 package billing
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -129,9 +131,15 @@ func TestTheStoreIsAskedAboutASubscriptionWhenItsPeriodEnds(t *testing.T) {
 					t.Fatal(err)
 				}
 				time.Sleep(time.Until(later))
-				ticker := deferred.New(b.f, map[serverv1.DeferredKind]deferred.Handler{
+				ticker, err := deferred.New(b.f, map[serverv1.DeferredKind]deferred.Handler{
 					serverv1.DeferredKind_DEFERRED_KIND_STORE_RECHECK: b.s.Recheck,
+					serverv1.DeferredKind_DEFERRED_KIND_DOORBELL: func(context.Context, string, []byte) error {
+						return errors.New("a purchase rings no device")
+					},
 				}, logging.New(io.Discard))
+				if err != nil {
+					t.Fatal(err)
+				}
 				if err := ticker.Tick(t.Context()); err != nil {
 					t.Fatal(err)
 				}

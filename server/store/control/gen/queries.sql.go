@@ -241,6 +241,18 @@ func (q *Queries) DeletedUsers(ctx context.Context) ([]string, error) {
 	return items, nil
 }
 
+const deviceRungAt = `-- name: DeviceRungAt :one
+SELECT rung_at FROM push_registrations WHERE device_id = ?1
+`
+
+// When the doorbell for the server's own changes to a device was last due.
+func (q *Queries) DeviceRungAt(ctx context.Context, deviceID string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, deviceRungAt, deviceID)
+	var rung_at int64
+	err := row.Scan(&rung_at)
+	return rung_at, err
+}
+
 const deviceSignedIn = `-- name: DeviceSignedIn :one
 SELECT EXISTS (SELECT 1 FROM devices WHERE id = ?1) AS signed_in
 `
@@ -268,6 +280,23 @@ func (q *Queries) DropJoinRequest(ctx context.Context, arg DropJoinRequestParams
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const dropPushToken = `-- name: DropPushToken :exec
+DELETE FROM push_registrations WHERE device_id = ?1 AND gateway = ?2 AND token = ?3
+`
+
+type DropPushTokenParams struct {
+	DeviceID string
+	Gateway  api.PushGateway
+	Token    string
+}
+
+// Drops a device's registration once its gateway takes no install with the token, unless the device has set another
+// since; its logins' endpoints go with it.
+func (q *Queries) DropPushToken(ctx context.Context, arg DropPushTokenParams) error {
+	_, err := q.db.ExecContext(ctx, dropPushToken, arg.DeviceID, arg.Gateway, arg.Token)
+	return err
 }
 
 const dueDeferred = `-- name: DueDeferred :many
@@ -434,6 +463,23 @@ func (q *Queries) LogDeletion(ctx context.Context, arg LogDeletionParams) error 
 	return err
 }
 
+const loginRungAt = `-- name: LoginRungAt :one
+SELECT rung_at FROM push_logins WHERE device_id = ?1 AND login = ?2
+`
+
+type LoginRungAtParams struct {
+	DeviceID string
+	Login    string
+}
+
+// When the doorbell for a login on a device was last due.
+func (q *Queries) LoginRungAt(ctx context.Context, arg LoginRungAtParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, loginRungAt, arg.DeviceID, arg.Login)
+	var rung_at int64
+	err := row.Scan(&rung_at)
+	return rung_at, err
+}
+
 const pauseHistory = `-- name: PauseHistory :execrows
 UPDATE spaces SET history_paused = ?1 WHERE id = ?2 AND history_paused != ?1
 `
@@ -450,6 +496,40 @@ func (q *Queries) PauseHistory(ctx context.Context, arg PauseHistoryParams) (int
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const pushLoginBySecret = `-- name: PushLoginBySecret :one
+SELECT device_id, login FROM push_logins WHERE secret = ?1
+`
+
+type PushLoginBySecretRow struct {
+	DeviceID string
+	Login    string
+}
+
+// The login whose web push endpoint's secret has this digest: the push relay's one lookup.
+func (q *Queries) PushLoginBySecret(ctx context.Context, secret string) (PushLoginBySecretRow, error) {
+	row := q.db.QueryRowContext(ctx, pushLoginBySecret, secret)
+	var i PushLoginBySecretRow
+	err := row.Scan(&i.DeviceID, &i.Login)
+	return i, err
+}
+
+const pushRegistrationOf = `-- name: PushRegistrationOf :one
+SELECT gateway, token FROM push_registrations WHERE device_id = ?1
+`
+
+type PushRegistrationOfRow struct {
+	Gateway api.PushGateway
+	Token   string
+}
+
+// Where a device is rung.
+func (q *Queries) PushRegistrationOf(ctx context.Context, deviceID string) (PushRegistrationOfRow, error) {
+	row := q.db.QueryRowContext(ctx, pushRegistrationOf, deviceID)
+	var i PushRegistrationOfRow
+	err := row.Scan(&i.Gateway, &i.Token)
+	return i, err
 }
 
 const pushTokenProven = `-- name: PushTokenProven :one
@@ -511,6 +591,34 @@ func (q *Queries) RegisterChat(ctx context.Context, arg RegisterChatParams) erro
 		arg.RegisteredAt,
 	)
 	return err
+}
+
+const registeredDevices = `-- name: RegisteredDevices :many
+SELECT p.device_id FROM push_registrations AS p JOIN devices AS d ON d.id = p.device_id WHERE d.user_id = ?1
+`
+
+// A user's devices that the server rings.
+func (q *Queries) RegisteredDevices(ctx context.Context, userID string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, registeredDevices, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var device_id string
+		if err := rows.Scan(&device_id); err != nil {
+			return nil, err
+		}
+		items = append(items, device_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const renameSpace = `-- name: RenameSpace :execrows
@@ -614,6 +722,36 @@ func (q *Queries) ScheduleDeferred(ctx context.Context, arg ScheduleDeferredPara
 	return err
 }
 
+const scheduleDeferredOnce = `-- name: ScheduleDeferredOnce :execrows
+INSERT OR REPLACE INTO deferred (kind, key, due_at, first_due_at, payload)
+SELECT ?1, ?2, ?3,
+  coalesce((SELECT d.first_due_at FROM deferred AS d WHERE d.kind = ?1 AND d.key = ?2), ?3), ?4
+WHERE NOT EXISTS (SELECT 1 FROM deferred AS d WHERE d.kind = ?1 AND d.key = ?2 AND d.attempts = 0)
+`
+
+type ScheduleDeferredOnceParams struct {
+	Kind    server.DeferredKind
+	Key     string
+	DueAt   int64
+	Payload []byte
+}
+
+// Schedules work unless the same kind and key is pending and not yet claimed, which then serves for it. Work already
+// claimed, in flight or backing off, is replaced by a row with a new id, so the ticker, which finishes work by id,
+// keeps the new row; it keeps when the work first fell due, so work that keeps failing ages.
+func (q *Queries) ScheduleDeferredOnce(ctx context.Context, arg ScheduleDeferredOnceParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, scheduleDeferredOnce,
+		arg.Kind,
+		arg.Key,
+		arg.DueAt,
+		arg.Payload,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const sessionDevice = `-- name: SessionDevice :one
 SELECT id, user_id FROM devices WHERE session = ?1
 `
@@ -631,6 +769,20 @@ func (q *Queries) SessionDevice(ctx context.Context, session string) (SessionDev
 	return i, err
 }
 
+const setDeviceRungAt = `-- name: SetDeviceRungAt :exec
+UPDATE push_registrations SET rung_at = ?1 WHERE device_id = ?2
+`
+
+type SetDeviceRungAtParams struct {
+	RungAt   int64
+	DeviceID string
+}
+
+func (q *Queries) SetDeviceRungAt(ctx context.Context, arg SetDeviceRungAtParams) error {
+	_, err := q.db.ExecContext(ctx, setDeviceRungAt, arg.RungAt, arg.DeviceID)
+	return err
+}
+
 const setLink = `-- name: SetLink :exec
 INSERT INTO space_links (space_id, token, expires_at) VALUES (?1, ?2, ?3)
 ON CONFLICT (space_id) DO UPDATE SET token = excluded.token, expires_at = excluded.expires_at
@@ -645,6 +797,21 @@ type SetLinkParams struct {
 // Gives a Space its invite link, replacing the one before.
 func (q *Queries) SetLink(ctx context.Context, arg SetLinkParams) error {
 	_, err := q.db.ExecContext(ctx, setLink, arg.SpaceID, arg.Token, arg.ExpiresAt)
+	return err
+}
+
+const setLoginRungAt = `-- name: SetLoginRungAt :exec
+UPDATE push_logins SET rung_at = ?1 WHERE device_id = ?2 AND login = ?3
+`
+
+type SetLoginRungAtParams struct {
+	RungAt   int64
+	DeviceID string
+	Login    string
+}
+
+func (q *Queries) SetLoginRungAt(ctx context.Context, arg SetLoginRungAtParams) error {
+	_, err := q.db.ExecContext(ctx, setLoginRungAt, arg.RungAt, arg.DeviceID, arg.Login)
 	return err
 }
 

@@ -165,6 +165,8 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger, ready func
 	}
 	mux := services.Mux(data.Control, tokens, bills, copies.Landed, cfg, gateways, logger)
 	mux.Handle("GET /healthz", api.Healthz(data.Marker, boot, func() string { return copies.Status().String() }, logger))
+	bells := push.NewBells(data.Control, gateways)
+	mux.Route(push.Route, push.RelayBytesMax, bells.Relay())
 
 	listener, err := net.Listen("tcp", cfg.Addr)
 	if err != nil {
@@ -176,9 +178,13 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger, ready func
 	defer wg.Wait()
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	ticker := deferred.New(data.Control, map[serverv1.DeferredKind]deferred.Handler{
+	ticker, err := deferred.New(data.Control, map[serverv1.DeferredKind]deferred.Handler{
+		serverv1.DeferredKind_DEFERRED_KIND_DOORBELL:      bells.Send,
 		serverv1.DeferredKind_DEFERRED_KIND_STORE_RECHECK: bills.Recheck,
 	}, logger)
+	if err != nil {
+		return err
+	}
 	wg.Go(func() { ticker.Run(ctx) })
 	wg.Go(func() { copies.Run(ctx) })
 	wg.Go(func() { alert.Run(ctx, cfg.DataDir, copies, ticker, logger) })

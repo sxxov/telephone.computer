@@ -205,3 +205,43 @@ DELETE FROM space_join_requests WHERE space_id = @space_id AND user_id = @user_i
 INSERT INTO chats (owner_id, chat_key, canonical_id, registered_at)
 VALUES (@owner_id, @chat_key, @canonical_id, @registered_at)
 ON CONFLICT (owner_id, chat_key) DO NOTHING;
+
+-- name: ScheduleDeferredOnce :execrows
+-- Schedules work unless the same kind and key is pending and not yet claimed, which then serves for it. Work already
+-- claimed, in flight or backing off, is replaced by a row with a new id, so the ticker, which finishes work by id,
+-- keeps the new row; it keeps when the work first fell due, so work that keeps failing ages.
+INSERT OR REPLACE INTO deferred (kind, key, due_at, first_due_at, payload)
+SELECT @kind, @key, @due_at,
+  coalesce((SELECT d.first_due_at FROM deferred AS d WHERE d.kind = @kind AND d.key = @key), @due_at), @payload
+WHERE NOT EXISTS (SELECT 1 FROM deferred AS d WHERE d.kind = @kind AND d.key = @key AND d.attempts = 0);
+
+-- name: DeviceRungAt :one
+-- When the doorbell for the server's own changes to a device was last due.
+SELECT rung_at FROM push_registrations WHERE device_id = @device_id;
+
+-- name: SetDeviceRungAt :exec
+UPDATE push_registrations SET rung_at = @rung_at WHERE device_id = @device_id;
+
+-- name: LoginRungAt :one
+-- When the doorbell for a login on a device was last due.
+SELECT rung_at FROM push_logins WHERE device_id = @device_id AND login = @login;
+
+-- name: SetLoginRungAt :exec
+UPDATE push_logins SET rung_at = @rung_at WHERE device_id = @device_id AND login = @login;
+
+-- name: RegisteredDevices :many
+-- A user's devices that the server rings.
+SELECT p.device_id FROM push_registrations AS p JOIN devices AS d ON d.id = p.device_id WHERE d.user_id = @user_id;
+
+-- name: PushLoginBySecret :one
+-- The login whose web push endpoint's secret has this digest: the push relay's one lookup.
+SELECT device_id, login FROM push_logins WHERE secret = @secret;
+
+-- name: PushRegistrationOf :one
+-- Where a device is rung.
+SELECT gateway, token FROM push_registrations WHERE device_id = @device_id;
+
+-- name: DropPushToken :exec
+-- Drops a device's registration once its gateway takes no install with the token, unless the device has set another
+-- since; its logins' endpoints go with it.
+DELETE FROM push_registrations WHERE device_id = @device_id AND gateway = @gateway AND token = @token;
