@@ -92,8 +92,8 @@ type Resource struct {
 }
 
 // Grant is what an admitted action may act through, and when it was admitted. Only Check makes one that holds a
-// decision; the zero Grant, the only one another package can write, holds none, so its getters answer nothing and no
-// write can act through it.
+// decision; the zero Grant, the only one another package can write, holds none, so its getters and every write fail on
+// nil through it. A caller reads a Grant only once Check returned no error.
 type Grant struct{ d *decision }
 
 // decision is what Check decided, and when.
@@ -107,29 +107,21 @@ type decision struct {
 }
 
 // Space is the Space the action acts in; for Process, the funding Space.
-func (g Grant) Space() string { return g.decided().space }
+func (g Grant) Space() string { return g.d.space }
 
 // Role is the actor's role there, unset when they are no member: Create of an id no Space holds yet, Join or
 // RequestToJoin by one who is no member yet.
-func (g Grant) Role() apiv1.Role { return g.decided().role }
+func (g Grant) Role() apiv1.Role { return g.d.role }
 
 // SelectAll is whether the actor's Select All is on there.
-func (g Grant) SelectAll() bool { return g.decided().selectAll }
+func (g Grant) SelectAll() bool { return g.d.selectAll }
 
 // Target is the role of the member a member's action names (Resource.Member), unset while they are no member.
-func (g Grant) Target() apiv1.Role { return g.decided().target }
+func (g Grant) Target() apiv1.Role { return g.d.target }
 
 // At is the instant Check decided at, which the writes acting on its decision stamp their rows and the state version
-// with. Only Check sets it, so a Grant made anywhere else has none.
-func (g Grant) At() time.Time { return g.decided().at }
-
-// decided is g's decision, the zero one for the zero Grant.
-func (g Grant) decided() decision {
-	if g.d == nil {
-		return decision{}
-	}
-	return *g.d
-}
+// with.
+func (g Grant) At() time.Time { return g.d.at }
 
 // Why an action is refused. Each refusal wraps one in a *connect.Error of its own.
 var (

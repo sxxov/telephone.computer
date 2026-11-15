@@ -25,9 +25,9 @@ import (
 // Mux returns a mux serving every Connect service over control, admitting each call through session.Gate and logging
 // to logger: AuthService and DeviceService, checking ID tokens with tokens and giving push endpoints under cfg's
 // PublicURL (identity.New); StateService; SpaceService, under cfg's PaymentBypass (spaces.New); and ChatService, not
-// served yet (unserved), until the server wires server/chats' Service. landed waits for the bucket to hold control.db's writes so far, before a call that removes
-// access answers. Each service mounts through its generated server package (api.Mount). The plain routes, such as
-// /healthz, are the caller's to add.
+// served yet (unserved), until the server wires server/chats' Service. landed waits for the bucket to hold
+// control.db's writes so far, before a call that removes access answers. Each service mounts through its generated
+// server package (api.Mount). The plain routes, such as /healthz, are the caller's to add.
 func Mux(control *sqltx.File, tokens *idtoken.Checker, landed func(context.Context) error, cfg config.Config,
 	logger *slog.Logger,
 ) *api.Mux {

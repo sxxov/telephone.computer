@@ -290,7 +290,7 @@ func decided(g authz.Grant) grant {
 }
 
 // Check and Spaces each read the clock themselves, and say the instant they read: an hour into the bubble, the
-// present. A refusal grants nothing, at no instant.
+// present.
 func TestADecisionSaysTheInstantItWasMadeAt(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -301,11 +301,7 @@ func TestADecisionSaysTheInstantItWasMadeAt(t *testing.T) {
 		time.Sleep(time.Hour)
 		if g, err := authztest.Check(ctx, f, ana, authz.Process, authz.Resource{Chat: kept}); err != nil ||
 			!g.At().Equal(time.Now()) {
-			t.Errorf("Check granted %+v at %v, %v; want it granted at the present, %v", g, g.At(), err, time.Now())
-		}
-		if g, err := authztest.Check(ctx, f, eve, authz.Process, authz.Resource{Chat: kept}); err == nil ||
-			!g.At().IsZero() {
-			t.Errorf("Check answered eve %+v at %v, %v; want a refusal, at no instant", g, g.At(), err)
+			t.Errorf("Check granted ana %+v, %v; want it granted at the present, %v", g, err, time.Now())
 		}
 		if v, err := authztest.Spaces(ctx, f, ana); err != nil || !v.At.Equal(time.Now()) {
 			t.Errorf("Spaces showed ana her view at %v, %v; want the present, %v", v.At, err, time.Now())
