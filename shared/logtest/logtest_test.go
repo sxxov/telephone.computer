@@ -6,6 +6,8 @@ import (
 	"io"
 	"log"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -145,6 +147,33 @@ func TestHoldsFindsTheSentinelInEveryForm(t *testing.T) {
 			t.Parallel()
 			if form, holds := Holds(tc.text); holds != tc.holds {
 				t.Errorf("Holds(%s) = %q, %t; want %t", tc.text, form, holds, tc.holds)
+			}
+		})
+	}
+}
+
+// FileHolds finds the sentinel among a file's bytes as Holds finds it in text, and in no file that does not exist.
+func TestFileHoldsReadsTheFilesBytes(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	for name, tc := range map[string]struct {
+		bytes []byte // nil for no file
+		holds bool
+	}{
+		"a page holding it":     {append(make([]byte, 4096), Sentinel...), true},
+		"a page of zeros":       {make([]byte, 4096), false},
+		"a file that is absent": {nil, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			path := filepath.Join(dir, name)
+			if tc.bytes != nil {
+				if err := os.WriteFile(path, tc.bytes, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if form, holds, err := FileHolds(path); err != nil || holds != tc.holds {
+				t.Errorf("FileHolds = %q, %t, %v; want %t", form, holds, err, tc.holds)
 			}
 		})
 	}

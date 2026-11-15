@@ -3,8 +3,6 @@ package store_test
 import (
 	"database/sql"
 	"errors"
-	"io/fs"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -13,18 +11,6 @@ import (
 	"telephone.computer/server/store/storetest"
 	"telephone.computer/shared/logtest"
 )
-
-// holds reads the file at path, and says whether it holds the sentinel, in which form: no file holds nothing.
-func holds(path string) (string, bool, error) {
-	b, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return "", false, nil
-	} else if err != nil {
-		return "", false, err
-	}
-	form, held := logtest.Holds(string(b))
-	return form, held, nil
-}
 
 // A deleted row's bytes leave a tenant file: each page that held them is zeroed as it is freed (secure_delete), so the
 // WAL takes zeroed pages alone, and the file once they are checkpointed into it. The text is longer than a page, so
@@ -41,7 +27,7 @@ func TestADeletedRowLeavesTheTenantFileAndItsWAL(t *testing.T) {
 	if err := errors.Join(storetest.AddRows(t.Context(), f, strings.Repeat(logtest.Sentinel+" ", 200)), f.Close()); err != nil {
 		t.Fatal(err)
 	}
-	if _, held, err := holds(path); err != nil || !held {
+	if _, held, err := logtest.FileHolds(path); err != nil || !held {
 		t.Fatalf("the file holds none of the row to begin with (%v)", err)
 	}
 	if f, err = store.OpenTenant(t.Context(), path); err != nil {
@@ -54,13 +40,13 @@ func TestADeletedRowLeavesTheTenantFileAndItsWAL(t *testing.T) {
 		t.Fatal(err)
 	}
 	wal, _ := store.SideFiles(path)
-	if form, held, err := holds(wal); err != nil || held {
+	if form, held, err := logtest.FileHolds(wal); err != nil || held {
 		t.Errorf("the WAL holds the deleted row (%s), %v", form, err)
 	}
 	if err := f.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if form, held, err := holds(path); err != nil || held {
+	if form, held, err := logtest.FileHolds(path); err != nil || held {
 		t.Errorf("after a checkpoint, the file holds the deleted row (%s), %v", form, err)
 	}
 }

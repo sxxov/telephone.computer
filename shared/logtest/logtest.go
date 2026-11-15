@@ -11,8 +11,11 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -100,6 +103,19 @@ func Holds(text string) (form string, ok bool) {
 		}
 	}
 	return "", false
+}
+
+// FileHolds reports whether the file at path holds the sentinel, and in which form, as Holds finds it in the file's
+// bytes: a database's, or its WAL's, after a delete. No file holds nothing.
+func FileHolds(path string) (form string, ok bool, err error) {
+	b, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", false, nil
+	} else if err != nil {
+		return "", false, err
+	}
+	form, ok = Holds(string(b))
+	return form, ok, nil
 }
 
 // New returns a Writer for the log of the code under test, which t checks for the sentinel when it ends. Make it before

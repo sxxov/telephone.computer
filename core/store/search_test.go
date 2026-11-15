@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -155,19 +154,6 @@ func TestAMessagesOldWordsLeaveTheSearchIndexFile(t *testing.T) {
 	}
 }
 
-// holds reports whether the file at path holds the sentinel, in any form logtest finds; a file that is not there
-// holds nothing.
-func holds(path string) (string, bool, error) {
-	b, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return "", false, nil
-	} else if err != nil {
-		return "", false, err
-	}
-	form, held := logtest.Holds(string(b))
-	return form, held, nil
-}
-
 // A message's old text leaves core.sqlite's bytes once it is deleted, deleted for everyone or edited: each page that
 // held it, the text's own and the search index's, is zeroed as it is freed (secure_delete), so the WAL takes zeroed
 // pages alone, and the file once they are checkpointed into it. The text is longer than a page, so it spills onto
@@ -192,7 +178,7 @@ func TestAMessagesOldTextLeavesTheFileAndItsWAL(t *testing.T) {
 				if err := errors.Join(s.Write(t.Context(), seeded(&rowids, said)), s.Close()); err != nil {
 					t.Fatal(err)
 				}
-				if _, held, err := holds(path); err != nil || !held {
+				if _, held, err := logtest.FileHolds(path); err != nil || !held {
 					t.Fatalf("the file holds none of the message to begin with (%v)", err)
 				}
 				if s, err = Open(t.Context(), path); err != nil {
@@ -202,13 +188,13 @@ func TestAMessagesOldTextLeavesTheFileAndItsWAL(t *testing.T) {
 					t.Fatal(err)
 				}
 				// Until a checkpoint the file keeps its pages as they were, and the WAL holds the pages that replace them.
-				if form, held, err := holds(path + "-wal"); err != nil || held {
+				if form, held, err := logtest.FileHolds(path + "-wal"); err != nil || held {
 					t.Errorf("the WAL holds the old text (%s), %v", form, err)
 				}
 				if err := s.Close(); err != nil {
 					t.Fatal(err)
 				}
-				if form, held, err := holds(path); err != nil || held {
+				if form, held, err := logtest.FileHolds(path); err != nil || held {
 					t.Errorf("after a checkpoint, the file holds the old text (%s), %v", form, err)
 				}
 			})
