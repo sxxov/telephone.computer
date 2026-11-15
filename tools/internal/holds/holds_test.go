@@ -65,3 +65,16 @@ func TestATypeHoldsWhatItsPartsHold(t *testing.T) {
 	t.Parallel()
 	analysistest.Run(t, analysistest.TestData(), analyzer, "kinds")
 }
+
+// A Finder remembers its answers, so Returning, which changes what it answers, refuses a Finder that has answered.
+func TestReturningRefusesAFinderThatAnswered(t *testing.T) {
+	t.Parallel()
+	finder := holds.New(func(types.Type) bool { return false }, holds.Every, holds.Through)
+	_ = finder.In(types.Typ[types.Int])
+	defer func() {
+		if recover() == nil {
+			t.Fatal("Returning after In did not panic")
+		}
+	}()
+	finder.Returning()
+}

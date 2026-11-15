@@ -28,8 +28,12 @@ func New(target func(types.Type) bool, field func(*types.Var) bool, named func(*
 }
 
 // Returning has f look into a function's results too, so a function value holds what it returns, as a dialer holds
-// the connection it dials, and returns f. Ask it before f answers anything, since f remembers its answers.
+// the connection it dials, and returns f. It panics once f has answered anything: f remembers its answers, which
+// would then still be the ones that looked into no results.
 func (f *Finder) Returning() *Finder {
+	if len(f.found) > 0 {
+		panic("holds: Returning after the Finder answered")
+	}
 	f.results = true
 	return f
 }
