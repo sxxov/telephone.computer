@@ -5,14 +5,15 @@ import (
 	"testing"
 
 	"buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
+	"google.golang.org/protobuf/compiler/protogen"
 	"google.golang.org/protobuf/encoding/prototext"
 
 	"telephone.computer/shared/goldentest"
 )
 
-// boundsSchema states a bound of each kind: text by its length, a repeated message by its count, an unsigned and a
-// signed number by their ranges, and a nested message's text, with a rule that states no number (a pattern) beside
-// them. The fixture's BoundedRequest states the rest, which bounds.codegen.go beside it holds.
+// boundsSchema states a bound of each kind the apps' types hold: text by its length, a repeated message by its count,
+// an unsigned and a signed number by their ranges, and a nested message's text, with a rule that states no number (a
+// pattern) beside them. The fixture's BoundedRequest states the rest, which bounds.codegen.go beside it holds.
 const boundsSchema = `message_type { name: "Note" ` +
 	`field { name: "text" json_name: "text" number: 1 label: LABEL_OPTIONAL type: TYPE_STRING` +
 	` options { [buf.validate.field] { string { min_len: 1 max_len: 4096 pattern: "^.*$" } } } }` +
@@ -25,9 +26,9 @@ const boundsSchema = `message_type { name: "Note" ` +
 	`nested_type { name: "Part" field { name: "id" json_name: "id" number: 1 label: LABEL_OPTIONAL type: TYPE_STRING` +
 	` options { [buf.validate.field] { string { len: 64 } } } } } }`
 
-// Each bound a message's rules state is a Go constant, named for its message, field and rule, so callers read the
-// schema's number and never copy it. testdata/bounds.txt holds what it writes.
-func TestEachBoundIsAConstant(t *testing.T) {
+// Each bound a message's rules state is a constant in Go, Swift and Kotlin, named for its message, field and rule, so
+// callers read the schema's number and never copy it. testdata/bounds.txt holds what each language writes.
+func TestEachBoundIsAConstantInEveryLanguage(t *testing.T) {
 	t.Parallel()
 	gen := plugin(t, boundsSchema)
 	goBounds(gen, generated(gen))
@@ -36,7 +37,49 @@ func TestEachBoundIsAConstant(t *testing.T) {
 	for _, f := range gen.Response().File {
 		golden.WriteString(f.GetContent())
 	}
+	note := generated(gen)[0].Messages[0]
+	var swiftOut, kotlinOut strings.Builder
+	for _, m := range append([]*protogen.Message{note}, note.Messages...) {
+		swiftBounds(&swiftOut, m)
+		kotlinBounds(&kotlinOut, m, "        ")
+	}
+	golden.WriteString("== Swift\n" + swiftOut.String() + "== Kotlin\n" + kotlinOut.String())
 	goldentest.Check(t, "testdata/bounds.txt", []byte(golden.String()))
+
+	// Each app's file holds its bounds: Swift's in an extension of the struct, Kotlin's in the companion object.
+	apps := plugin(t, boundsSchema)
+	if err := emit(apps, generated(apps), swift{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := emit(apps, generated(apps), kotlin{pkg: "p"}); err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]string{}
+	for _, f := range apps.Response().File {
+		out[f.GetName()] = f.GetContent()
+	}
+	for name, want := range map[string]string{
+		"T.swift":       "extension Note.Part {\n    /// The (buf.validate.field).string.len of id.\n    public static let idLen: Int = 64\n}",
+		"kotlin/p/T.kt": "    companion object : ProtoCodec<Note> {\n        // The (buf.validate.field).string.min_len of text.\n",
+	} {
+		if !strings.Contains(out[name], want) {
+			t.Errorf("%s lacks %q:\n%s", name, want, out[name])
+		}
+	}
+}
+
+// Kotlin's Int and Long are signed, so a bound an unsigned field states past them fails Kotlin's output, naming it.
+func TestKotlinRefusesABoundItsTypeCannotHold(t *testing.T) {
+	t.Parallel()
+	gen := plugin(t, `message_type { name: "M" field { name: "n" json_name: "n" number: 1 label: LABEL_OPTIONAL`+
+		` type: TYPE_UINT32 options { [buf.validate.field] { uint32 { lte: 4294967295 } } } } }`)
+	err := emit(gen, generated(gen), kotlin{pkg: "p"})
+	if want := "t.v1.M.n: its uint32.lte, 4294967295, is past Kotlin's Int"; err == nil || err.Error() != want {
+		t.Errorf("kotlin: %v; want %q", err, want)
+	}
+	if err := emit(gen, generated(gen), swift{}); err != nil {
+		t.Errorf("swift: %v; want UInt32 to hold it", err)
+	}
 }
 
 // A timestamp's or a duration's range is a message, which no number literal spells, so it is no bound; the rules

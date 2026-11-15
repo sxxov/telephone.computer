@@ -28,6 +28,9 @@ func (k kotlin) inPackage(body string) string {
 }
 
 func (k kotlin) file(a *api, f *protogen.File) (string, string, error) {
+	if err := eachMessage(f.Messages, kotlinFits); err != nil {
+		return "", "", err
+	}
 	var b strings.Builder
 	for _, e := range f.Enums {
 		kotlinEnum(&b, e, "")
@@ -117,6 +120,7 @@ func kotlinType(b *strings.Builder, a *api, m *protogen.Message, in, parent stri
 		return
 	}
 	fmt.Fprintf(b, "\n%s    companion object : ProtoCodec<%s> {\n", in, codec)
+	kotlinBounds(b, m, in+"        ")
 	kotlinCodec(b, m, in+"        ")
 	fmt.Fprintf(b, "%s    }\n%s}\n", in, in)
 }

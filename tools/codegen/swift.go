@@ -39,6 +39,7 @@ func (swift) file(a *api, f *protogen.File) (string, string, error) {
 	err := eachMessage(f.Messages, func(m *protogen.Message) error {
 		if !a.dropped(m) {
 			swiftCodec(&b, m)
+			swiftBounds(&b, m)
 		}
 		if redacts(m) {
 			swiftRedacting(&b, m)

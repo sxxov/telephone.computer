@@ -24,3 +24,41 @@ const (
 	// Note_Part_IdLen is the (buf.validate.field).string.len of id.
 	Note_Part_IdLen = 64
 )
+== Swift
+
+extension Note {
+    /// The (buf.validate.field).string.min_len of text.
+    public static let textMinLen: Int = 1
+    /// The (buf.validate.field).string.max_len of text.
+    public static let textMaxLen: Int = 4096
+    /// The (buf.validate.field).repeated.max_items of parts.
+    public static let partsMaxItems: Int = 8
+    /// The (buf.validate.field).uint32.lte of wait_ms.
+    public static let waitMsLte: UInt32 = 30000
+    /// The (buf.validate.field).int64.gt of offset.
+    public static let offsetGt: Int64 = -5
+    /// The (buf.validate.field).int64.lt of offset.
+    public static let offsetLt: Int64 = 5
+}
+
+extension Note.Part {
+    /// The (buf.validate.field).string.len of id.
+    public static let idLen: Int = 64
+}
+== Kotlin
+        // The (buf.validate.field).string.min_len of text.
+        const val TEXT_MIN_LEN: Int = 1
+        // The (buf.validate.field).string.max_len of text.
+        const val TEXT_MAX_LEN: Int = 4096
+        // The (buf.validate.field).repeated.max_items of parts.
+        const val PARTS_MAX_ITEMS: Int = 8
+        // The (buf.validate.field).uint32.lte of wait_ms.
+        const val WAIT_MS_LTE: Int = 30000
+        // The (buf.validate.field).int64.gt of offset.
+        const val OFFSET_GT: Long = -5
+        // The (buf.validate.field).int64.lt of offset.
+        const val OFFSET_LT: Long = 5
+
+        // The (buf.validate.field).string.len of id.
+        const val ID_LEN: Int = 64
+

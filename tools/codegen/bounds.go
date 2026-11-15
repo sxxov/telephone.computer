@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"math"
 	"path"
 	"strings"
 
@@ -12,13 +13,14 @@ import (
 )
 
 // bound is one length, count or range a field's protovalidate rules state, which code reads as a generated constant
-// instead of a copy: messages' repeated.max_items is UploadWindowRequest_MessagesMaxItems in Go.
+// instead of a copy: messages' repeated.max_items is UploadWindowRequest_MessagesMaxItems in Go, messagesMaxItems in
+// Swift and MESSAGES_MAX_ITEMS in Kotlin.
 type bound struct {
 	field *protogen.Field
 	rule  string // the rule's name in snake case, items_ before a repeated field's items' rule: max_items, items_max_len
 	path  string // where the schema states it: repeated.max_items, repeated.items.string.max_len
 	value protoreflect.Value
-	count bool // a length or a count; else a range on the field's own values
+	count bool // a length or a count, an Int in the apps; else a range on the field's own values, of the field's type
 }
 
 // boundRules are the rules a bound comes from: the lengths and counts of text, bytes and repeated fields, and the
@@ -68,7 +70,7 @@ func camel(rule string) string {
 	return strings.ToUpper(s[:1]) + s[1:]
 }
 
-// literal is a bound's value as a number literal.
+// literal is a bound's value as a number literal, which Go, Swift and Kotlin all read.
 func (b bound) literal() string { return fmt.Sprint(b.value.Interface()) }
 
 // doc says where the schema states b, for the comment on its constant after "is the" or "The".
@@ -105,4 +107,64 @@ func goBounds(gen *protogen.Plugin, files []*protogen.File) {
 			return nil
 		})
 	}
+}
+
+// swiftBounds writes m's bounds as static constants in an extension of its struct: a length or a count as an Int, a
+// range as the field's own type.
+func swiftBounds(b *strings.Builder, m *protogen.Message) {
+	bounds := boundsOf(m)
+	if len(bounds) == 0 {
+		return
+	}
+	fmt.Fprintf(b, "\nextension %s {\n", typeName(m.Desc))
+	for _, x := range bounds {
+		t := "Int"
+		if !x.count {
+			t = scalars[x.field.Desc.Kind()].swift
+		}
+		fmt.Fprintf(b, "    /// The %s\n    public static let %s%s: %s = %s\n", x.doc(), x.field.Desc.JSONName(),
+			camel(x.rule), t, x.literal())
+	}
+	b.WriteString("}\n")
+}
+
+// kotlinBounds writes m's bounds as constants in its companion object: a length or a count as an Int, a range as the
+// field's own type, which kotlinFits checks holds it.
+func kotlinBounds(b *strings.Builder, m *protogen.Message, in string) {
+	bounds := boundsOf(m)
+	for _, x := range bounds {
+		fmt.Fprintf(b, "%s// The %s\n%sconst val %s_%s: %s = %s\n", in, x.doc(), in,
+			strings.ToUpper(string(x.field.Desc.Name())), strings.ToUpper(x.rule), x.kotlin(), x.literal())
+	}
+	if len(bounds) > 0 {
+		b.WriteString("\n")
+	}
+}
+
+// kotlin is the Kotlin type of b's constant.
+func (b bound) kotlin() string {
+	if b.count {
+		return "Int"
+	}
+	return scalars[b.field.Desc.Kind()].kotlin
+}
+
+// kotlinFits fails on a bound of m that its Kotlin type cannot hold: Kotlin's Int and Long are signed, so an unsigned
+// bound may pass them, as a uint32's past Int's range.
+func kotlinFits(m *protogen.Message) error {
+	for _, x := range boundsOf(m) {
+		most := uint64(math.MaxInt32)
+		if x.kotlin() == "Long" {
+			most = math.MaxInt64
+		}
+		v, unsigned := x.value.Interface().(uint64)
+		if u, ok := x.value.Interface().(uint32); ok {
+			v, unsigned = uint64(u), true
+		}
+		if unsigned && v > most {
+			return fmt.Errorf("%s: its %s, %s, is past Kotlin's %s", x.field.Desc.FullName(), x.path, x.literal(),
+				x.kotlin())
+		}
+	}
+	return nil
 }
