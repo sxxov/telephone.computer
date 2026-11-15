@@ -20,6 +20,7 @@ import (
 
 	_ "telephone.computer/core/api/gen/core/v1" // registers the enums a tag may name
 	corestore "telephone.computer/core/store"
+	_ "telephone.computer/server/gen/server/v1" // registers the server's own enums, such as the deferred table's kinds
 	serverstore "telephone.computer/server/store"
 	"telephone.computer/server/store/control"
 	"telephone.computer/server/store/tenant"

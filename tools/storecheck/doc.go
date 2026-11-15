@@ -3,5 +3,6 @@
 // without a gap, since shared/sqltx numbers them by their order; each database migrates from empty; every enum CHECK
 // in the schema it ends with lists exactly the names its enum's generated Value stores; and sqlc.yaml overrides each
 // such column to the enum's Go type, so the rows sqlc generates carry the enum. A migration copies the CHECK from the
-// enums.sql that tools/codegen generates beside each schema package's Go types.
+// enums.sql that tools/codegen generates beside each schema package's Go types: shared/gen's for the server API,
+// core/api/gen's for the core API, and server/gen's for the server's own types.
 package storecheck

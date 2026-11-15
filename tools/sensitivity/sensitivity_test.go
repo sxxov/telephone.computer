@@ -210,26 +210,65 @@ func TestShapesTheAPIRefuses(t *testing.T) {
 	}
 }
 
+// The server's own types take no content or secret, however they bound it: good's withheld fields, each declared, are
+// refused there, and its identifiers and NONE pass. A field that declares nothing is left to the declaration check,
+// which reports it already, and an empty prefix names no file.
+func TestTheServersOwnTypesHoldNoContentOrSecret(t *testing.T) {
+	t.Parallel()
+	var found []string
+	for _, field := range Queued(check(t, "good"), prefix("good")) {
+		name := field.Name
+		if field.Secret {
+			name += " secret"
+		}
+		found = append(found, name)
+	}
+	want := []string{
+		"sensitivity.good.v1.Message.body", "sensitivity.good.v1.Message.media", "sensitivity.good.v1.Message.caption",
+		"sensitivity.good.v1.Message.reply_text", "sensitivity.good.v1.Message.lines",
+		"sensitivity.good.v1.Message.notes", "sensitivity.good.v1.Message.token secret",
+	}
+	if !slices.Equal(found, want) {
+		t.Errorf("refused as queued\n%s\nwant\n%s", strings.Join(found, "\n"), strings.Join(want, "\n"))
+	}
+	for _, field := range Queued(check(t, "bad"), prefix("bad")) {
+		if field.Level == "" {
+			t.Errorf("%s declares nothing, but is refused as queued too", field.Name)
+		}
+	}
+	if got := Queued(check(t, "good"), ""); len(got) > 0 {
+		t.Errorf("an empty prefix refused %d fields, want none", len(got))
+	}
+}
+
 // The command's verdict: the bad sample fails naming each field and each shape, the good one passes, and the two
 // checked together fail on the bad one's fields, as the command checks the server's and the core's trees together.
-// The first fixture plays the server API, whose shapes alone are checked.
+// The first fixture plays the server API, whose shapes alone are checked; checked as the server's own types, the good
+// one fails on its content and secret.
 func TestReport(t *testing.T) {
 	t.Parallel()
-	const fail = " fields without a sensitivity, or rules or shapes that can echo content or a secret"
-	for fixtures, want := range map[string]string{"bad": "31" + fail, "good": "", "good bad": "21" + fail} {
+	const fail = " fields without a sensitivity, rules or shapes that can echo content or a secret, or content or " +
+		"secrets the server would queue"
+	for name, tc := range map[string]struct{ fixtures, queued, want string }{
+		"bad":                    {"bad", "", "31" + fail},
+		"good":                   {"good", "", ""},
+		"good bad":               {"good bad", "", "21" + fail},
+		"good, queued":           {"good", prefix("good"), "7" + fail},
+		"good, queued elsewhere": {"good", prefix("bad"), ""},
+	} {
 		var prefixes []string
-		for _, fixture := range strings.Fields(fixtures) {
+		for _, fixture := range strings.Fields(tc.fixtures) {
 			prefixes = append(prefixes, prefix(fixture))
 		}
 		var out strings.Builder
-		err := report(schema(t), prefixes, prefixes[0], true, &out)
-		if want == "" && err != nil || want != "" && (err == nil || !strings.Contains(err.Error(), want)) {
-			t.Errorf("%s: report error = %v, want %q", fixtures, err, want)
+		err := report(schema(t), prefixes, prefixes[0], tc.queued, true, &out)
+		if tc.want == "" && err != nil || tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)) {
+			t.Errorf("%s: report error = %v, want %q", name, err, tc.want)
 		}
-		for _, fixture := range strings.Fields(fixtures) {
+		for _, fixture := range strings.Fields(tc.fixtures) {
 			body := prefix(fixture) + "v1/api.proto sensitivity." + fixture + ".v1.Message.body"
 			if !strings.Contains(out.String(), body) {
-				t.Errorf("%s: -verbose printed %q, want every checked field", fixtures, out.String())
+				t.Errorf("%s: -verbose printed %q, want every checked field", name, out.String())
 			}
 		}
 	}

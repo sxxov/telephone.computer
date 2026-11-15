@@ -146,7 +146,7 @@ description = "Fail if the server's build links a module that tools/licence forb
 run = "go run ./tools/cmd/licence ./server/..."
 
 [tasks."check:sensitivity"]
-description = "Fail on a string or bytes field of the server API, the core API or the route table that declares no sensitivity (tools/sensitivity)"
+description = "Fail on a string or bytes field of the server API, the core API, the route table or the server's own types that declares no sensitivity, and on content or a secret in the server's own types (tools/sensitivity)"
 run = "go run ./tools/sensitivity"
 
 [tasks."check:recipes"]

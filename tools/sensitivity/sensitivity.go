@@ -1,8 +1,12 @@
-// Command sensitivity fails when a field of the server API, the core API or the route table that holds text does not
-// declare how sensitive it is. It builds the repository's buf workspace into descriptors, and checks every field in the
-// api/, core/ and routes/ files that holds text, as tools/internal/privacy decides it (privacy.Text): a string or bytes
-// field, repeated or not; a map with a string or bytes key or value; and the well-known types that wrap or hold
-// strings. An unset option, or its zero (SENSITIVITY_UNSPECIFIED), fails.
+// Command sensitivity fails when a field of the server API, the core API, the route table or the server's own types
+// that holds text does not declare how sensitive it is. It builds the repository's buf workspace into descriptors, and
+// checks every field in the api/, core/, routes/ and server/ files that holds text, as tools/internal/privacy decides
+// it (privacy.Text): a string or bytes field, repeated or not; a map with a string or bytes key or value; and the
+// well-known types that wrap or hold strings. An unset option, or its zero (SENSITIVITY_UNSPECIFIED), fails.
+//
+// It also fails any field of the server's own types (the -queued files) that is content or a secret, whatever its
+// rules: those types are what control.db's queue and rows hold, such as a deferred row's payload, which never hold
+// raw content (C21) or a credential.
 //
 // It also fails a field that is content or a secret (privacy.Withheld) whose protovalidate rules do more than bound its
 // size. The server's interceptor runs every rule on every request, and a violation travels back to the client and into
@@ -22,7 +26,7 @@
 // the server API spells an optional scalar as proto3's optional field, never as a wrapper message, and any other type
 // waits for a reason to admit it.
 //
-//	sensitivity [-dry-run] [-verbose] [-yes] [-prefix api/,core/,routes/] [-shapes api/]
+//	sensitivity [-dry-run] [-verbose] [-yes] [-prefix api/,core/,routes/,server/] [-shapes api/] [-queued server/]
 package main
 
 import (
@@ -53,9 +57,12 @@ func main() {
 	dryRun := flag.Bool("dry-run", false, "print the buf command and the files checked, and run nothing")
 	verbose := flag.Bool("verbose", false, "print every checked field and its sensitivity")
 	flag.Bool("yes", false, "accepted for the tools' common contract; this command never prompts")
-	prefix := flag.String("prefix", "api/,core/,routes/", "check the schema files whose path starts with any of these")
+	prefix := flag.String("prefix", "api/,core/,routes/,server/",
+		"check the schema files whose path starts with any of these")
 	shapes := flag.String("shapes", "api/", "check the shapes of the schema files whose path starts with this: the "+
 		"server API's, whose generated server package has no type for a shape Shapes refuses")
+	queued := flag.String("queued", "server/", "refuse content and secrets in the checked schema files whose path "+
+		"starts with this: the server's own types, which its queue and rows hold")
 	flag.Parse()
 	prefixes := strings.Split(*prefix, ",")
 	if *dryRun {
@@ -65,7 +72,7 @@ func main() {
 	}
 	set, err := build(".")
 	if err == nil {
-		err = report(set, prefixes, *shapes, *verbose, os.Stdout)
+		err = report(set, prefixes, *shapes, *queued, *verbose, os.Stdout)
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "sensitivity:", err)
@@ -83,8 +90,9 @@ func build(dir string) (*descriptorpb.FileDescriptorSet, error) {
 	return set, proto.Unmarshal(out, set)
 }
 
-// report checks the files under prefixes, and the shapes of those under shapesPrefix, and says what it found.
-func report(set *descriptorpb.FileDescriptorSet, prefixes []string, shapesPrefix string, verbose bool,
+// report checks the files under prefixes, the shapes of those under shapesPrefix, and that those under queuedPrefix
+// hold no content or secret (Queued), and says what it found.
+func report(set *descriptorpb.FileDescriptorSet, prefixes []string, shapesPrefix, queuedPrefix string, verbose bool,
 	stdout io.Writer,
 ) error {
 	fields, err := Check(set, prefixes...)
@@ -116,6 +124,10 @@ func report(set *descriptorpb.FileDescriptorSet, prefixes []string, shapesPrefix
 				"inside a value would name its key", field.File, field.Name, withheld(field.Secret)))
 		}
 	}
+	for _, field := range Queued(fields, queuedPrefix) {
+		missing = append(missing, fmt.Sprintf("%s: %s is %s, which the server's queue and rows never hold (C21)",
+			field.File, field.Name, withheld(field.Secret)))
+	}
 	for _, r := range reaches {
 		missing = append(missing, fmt.Sprintf("%s: %s declares %s, which can read %s %s", r.File, r.Name,
 			r.Rule, withheld(r.Secret), r.Withheld))
@@ -124,8 +136,8 @@ func report(set *descriptorpb.FileDescriptorSet, prefixes []string, shapesPrefix
 		missing = append(missing, fmt.Sprintf("%s: %s %s", shape.File, shape.Name, shape.Why))
 	}
 	if len(missing) > 0 {
-		return fmt.Errorf("%d fields without a sensitivity, or rules or shapes that can echo content or a secret:\n%s",
-			len(missing), strings.Join(missing, "\n"))
+		return fmt.Errorf("%d fields without a sensitivity, rules or shapes that can echo content or a secret, or "+
+			"content or secrets the server would queue:\n%s", len(missing), strings.Join(missing, "\n"))
 	}
 	_, _ = fmt.Fprintf(stdout, "sensitivity: %d fields in %s, each declares one\n", len(fields),
 		strings.Join(prefixes, " and "))
@@ -137,6 +149,8 @@ type Field struct {
 	File, Name, Kind string
 	// Level is the enum value the field declares, such as SENSITIVITY_CONTENT, or empty when it declares none.
 	Level string
+	// Withheld is content or a secret (privacy.Withheld), as a field that declares nothing is too.
+	Withheld bool
 	// Secret is a secret (privacy.Secret), held to content's rules.
 	Secret bool
 	// Rules are the protovalidate rules a field that is content or a secret (privacy.Withheld) declares beyond its size,
@@ -146,6 +160,19 @@ type Field struct {
 	// checks each value, and names a violation inside one by its key (field["<key>"]), in a path that reaches the
 	// client.
 	Keyed bool
+}
+
+// Queued returns the fields under prefix that declare content or a secret, or a level this build does not know: the
+// server's own types, which its queue and rows hold, take neither (C21). A field that declares nothing is reported as
+// that already. An empty prefix names no file.
+func Queued(fields []Field, prefix string) []Field {
+	var found []Field
+	for _, field := range fields {
+		if prefix != "" && strings.HasPrefix(field.File, prefix) && field.Withheld && field.Level != "" {
+			found = append(found, field)
+		}
+	}
+	return found
 }
 
 // withheld names what a withheld field is, as the report says it.
@@ -226,7 +253,7 @@ func Check(set *descriptorpb.FileDescriptorSet, prefixes ...string) ([]Field, er
 				field.Level = level.String()
 			}
 			if privacy.Withheld(fd) {
-				field.Secret = privacy.Secret(fd)
+				field.Withheld, field.Secret = true, privacy.Secret(fd)
 				rules := proto.GetExtension(fd.Options(), validate.E_Field).(*validate.FieldRules)
 				// A message rule can read every field of its message, this one among them.
 				field.Rules = append(contentRules(rules.ProtoReflect(), "(buf.validate.field)"), messageRules(message)...)
