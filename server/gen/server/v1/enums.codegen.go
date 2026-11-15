@@ -37,7 +37,8 @@ func scanStored[E ~int32](x *E, src any, names map[E]string) error {
 
 // deferredKindStored is each DeferredKind case's stored name, as the CHECK in enums.sql lists them.
 var deferredKindStored = map[DeferredKind]string{
-	DeferredKind_DEFERRED_KIND_DOORBELL: "doorbell",
+	DeferredKind_DEFERRED_KIND_DOORBELL:      "doorbell",
+	DeferredKind_DEFERRED_KIND_STORE_RECHECK: "store_recheck",
 }
 
 // Value is x's stored name.

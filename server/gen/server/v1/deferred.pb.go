@@ -16,6 +16,7 @@ import (
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
 	sync "sync"
+	v1 "telephone.computer/shared/gen/api/v1"
 	_ "telephone.computer/shared/gen/privacy/v1"
 	unsafe "unsafe"
 )
@@ -36,6 +37,8 @@ const (
 	DeferredKind_DEFERRED_KIND_UNSPECIFIED DeferredKind = 0
 	// A content-free doorbell to one device (RFC §7.8).
 	DeferredKind_DEFERRED_KIND_DOORBELL DeferredKind = 1
+	// A paying store subscription's recheck once its paid period ends (RFC §7.7): its store is asked where it stands.
+	DeferredKind_DEFERRED_KIND_STORE_RECHECK DeferredKind = 2
 )
 
 // Enum value maps for DeferredKind.
@@ -43,10 +46,12 @@ var (
 	DeferredKind_name = map[int32]string{
 		0: "DEFERRED_KIND_UNSPECIFIED",
 		1: "DEFERRED_KIND_DOORBELL",
+		2: "DEFERRED_KIND_STORE_RECHECK",
 	}
 	DeferredKind_value = map[string]int32{
-		"DEFERRED_KIND_UNSPECIFIED": 0,
-		"DEFERRED_KIND_DOORBELL":    1,
+		"DEFERRED_KIND_UNSPECIFIED":   0,
+		"DEFERRED_KIND_DOORBELL":      1,
+		"DEFERRED_KIND_STORE_RECHECK": 2,
 	}
 )
 
@@ -133,17 +138,77 @@ func (x *Doorbell) GetLogin() string {
 	return ""
 }
 
+// StoreRecheck is a store recheck's work: the subscription to ask its store about, by the store's name for it.
+type StoreRecheck struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The store that bills it.
+	Store v1.Store `protobuf:"varint,1,opt,name=store,proto3,enum=api.v1.Store" json:"store,omitempty"`
+	// Apple's original transaction id, or the Play purchase token: a purchase's name at its store, which the server
+	// keeps to ask the store again (store_subscriptions.ref).
+	Ref           string `protobuf:"bytes,2,opt,name=ref,proto3" json:"ref,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StoreRecheck) Reset() {
+	*x = StoreRecheck{}
+	mi := &file_server_v1_deferred_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StoreRecheck) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StoreRecheck) ProtoMessage() {}
+
+func (x *StoreRecheck) ProtoReflect() protoreflect.Message {
+	mi := &file_server_v1_deferred_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StoreRecheck.ProtoReflect.Descriptor instead.
+func (*StoreRecheck) Descriptor() ([]byte, []int) {
+	return file_server_v1_deferred_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *StoreRecheck) GetStore() v1.Store {
+	if x != nil {
+		return x.Store
+	}
+	return v1.Store(0)
+}
+
+func (x *StoreRecheck) GetRef() string {
+	if x != nil {
+		return x.Ref
+	}
+	return ""
+}
+
 var File_server_v1_deferred_proto protoreflect.FileDescriptor
 
 const file_server_v1_deferred_proto_rawDesc = "" +
 	"\n" +
-	"\x18server/v1/deferred.proto\x12\tserver.v1\x1a\x18privacy/v1/privacy.proto\"I\n" +
+	"\x18server/v1/deferred.proto\x12\tserver.v1\x1a\x14api/v1/billing.proto\x1a\x18privacy/v1/privacy.proto\"I\n" +
 	"\bDoorbell\x12!\n" +
 	"\tdevice_id\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\bdeviceId\x12\x1a\n" +
-	"\x05login\x18\x02 \x01(\tB\x04\x88\xb5\x18\x02R\x05login*I\n" +
+	"\x05login\x18\x02 \x01(\tB\x04\x88\xb5\x18\x02R\x05login\"K\n" +
+	"\fStoreRecheck\x12#\n" +
+	"\x05store\x18\x01 \x01(\x0e2\r.api.v1.StoreR\x05store\x12\x16\n" +
+	"\x03ref\x18\x02 \x01(\tB\x04\x88\xb5\x18\x02R\x03ref*j\n" +
 	"\fDeferredKind\x12\x1d\n" +
 	"\x19DEFERRED_KIND_UNSPECIFIED\x10\x00\x12\x1a\n" +
-	"\x16DEFERRED_KIND_DOORBELL\x10\x01B\x95\x01\n" +
+	"\x16DEFERRED_KIND_DOORBELL\x10\x01\x12\x1f\n" +
+	"\x1bDEFERRED_KIND_STORE_RECHECK\x10\x02B\x95\x01\n" +
 	"\rcom.server.v1B\rDeferredProtoP\x01Z0telephone.computer/server/gen/server/v1;serverv1\xa2\x02\x03SXX\xaa\x02\tServer.V1\xca\x02\tServer\\V1\xe2\x02\x15Server\\V1\\GPBMetadata\xea\x02\n" +
 	"Server::V1b\x06proto3"
 
@@ -160,17 +225,20 @@ func file_server_v1_deferred_proto_rawDescGZIP() []byte {
 }
 
 var file_server_v1_deferred_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_server_v1_deferred_proto_msgTypes = make([]protoimpl.MessageInfo, 1)
+var file_server_v1_deferred_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
 var file_server_v1_deferred_proto_goTypes = []any{
-	(DeferredKind)(0), // 0: server.v1.DeferredKind
-	(*Doorbell)(nil),  // 1: server.v1.Doorbell
+	(DeferredKind)(0),    // 0: server.v1.DeferredKind
+	(*Doorbell)(nil),     // 1: server.v1.Doorbell
+	(*StoreRecheck)(nil), // 2: server.v1.StoreRecheck
+	(v1.Store)(0),        // 3: api.v1.Store
 }
 var file_server_v1_deferred_proto_depIdxs = []int32{
-	0, // [0:0] is the sub-list for method output_type
-	0, // [0:0] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	3, // 0: server.v1.StoreRecheck.store:type_name -> api.v1.Store
+	1, // [1:1] is the sub-list for method output_type
+	1, // [1:1] is the sub-list for method input_type
+	1, // [1:1] is the sub-list for extension type_name
+	1, // [1:1] is the sub-list for extension extendee
+	0, // [0:1] is the sub-list for field type_name
 }
 
 func init() { file_server_v1_deferred_proto_init() }
@@ -184,7 +252,7 @@ func file_server_v1_deferred_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_server_v1_deferred_proto_rawDesc), len(file_server_v1_deferred_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   1,
+			NumMessages:   2,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -6,6 +6,7 @@ syntax = "proto3";
 // secrets here (C21).
 package server.v1;
 
+import "api/v1/billing.proto";
 import "privacy/v1/privacy.proto";
 
 // DeferredKind is a kind of work in control.db's deferred table (RFC §7.3), which server/deferred runs with that
@@ -15,6 +16,8 @@ enum DeferredKind {
   DEFERRED_KIND_UNSPECIFIED = 0;
   // A content-free doorbell to one device (RFC §7.8).
   DEFERRED_KIND_DOORBELL = 1;
+  // A paying store subscription's recheck once its paid period ends (RFC §7.7): its store is asked where it stands.
+  DEFERRED_KIND_STORE_RECHECK = 2;
 }
 
 // Doorbell is a doorbell's work: the device to ring, and the login it names.
@@ -24,4 +27,13 @@ message Doorbell {
   // The opaque reference the core minted for the login whose push rang (RFC §5.8), which the device's core connects;
   // empty for the server's own changes, which name no login.
   string login = 2 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+}
+
+// StoreRecheck is a store recheck's work: the subscription to ask its store about, by the store's name for it.
+message StoreRecheck {
+  // The store that bills it.
+  api.v1.Store store = 1;
+  // Apple's original transaction id, or the Play purchase token: a purchase's name at its store, which the server
+  // keeps to ask the store again (store_subscriptions.ref).
+  string ref = 2 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
 }
