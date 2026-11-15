@@ -145,7 +145,7 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger, ready func
 	client := &http.Client{Transport: direct.Transport()}
 	tokens := idtoken.New(cfg.Identity, restoredAt, client, logger)
 	logger.Info("identity", logging.Attr.Offered(tokens.Offered()))
-	bills := billing.New(cfg.Billing, data.Control, billing.AppleRoots(), client, logger)
+	bills := billing.New(cfg.Billing, data.Control, tokens, billing.AppleRoots(), client, logger)
 	if !cfg.PaymentBypass {
 		// Whatever the bypass paid for while it was on is paid for as the stores say from now.
 		ended, err := bills.EndGrants(ctx)

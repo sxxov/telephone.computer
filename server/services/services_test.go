@@ -31,7 +31,7 @@ func TestEveryServiceOfTheAPIIsMountedBehindTheGate(t *testing.T) {
 	logger := logging.New(io.Discard)
 	f := control.Open(t)
 	mux := services.Mux(f, idtoken.New(config.Identity{}, time.Time{}, nil, logger),
-		billing.New(config.Billing{}, f, nil, nil, logger), (&replicatest.Landing{}).Landed,
+		billing.New(config.Billing{}, f, nil, nil, nil, logger), (&replicatest.Landing{}).Landed,
 		config.Config{PublicURL: "https://server.test"}, logger)
 	ts := apitest.Serve(mux, logger)
 	t.Cleanup(ts.Close)

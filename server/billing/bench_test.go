@@ -88,7 +88,9 @@ type bench struct {
 // newBench makes a bench in the bubble or test whose ctx it is, opening control.db through open.
 func newBench(ctx context.Context, open func() *sqltx.File, client *http.Client) (*bench, error) {
 	b := &bench{f: open()}
-	b.s = New(stores, b.f, trusted.Roots(), client, logging.New(io.Discard))
+	logger := logging.New(io.Discard)
+	tokens := idtoken.New(config.Identity{}, time.Time{}, client, logger)
+	b.s = New(stores, b.f, tokens, trusted.Roots(), client, logger)
 	calls := map[string]*context.Context{ana: &b.ana, ben: &b.ben, eve: new(context.Context)}
 	for _, user := range []string{ana, ben, eve} {
 		token, _, err := storetest.SignedIn(ctx, b.f, user, apiv1.Provider_PROVIDER_APPLE)

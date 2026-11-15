@@ -12,9 +12,11 @@ import (
 
 	"telephone.computer/server/config"
 	"telephone.computer/server/identity/idtoken"
+	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/httpstub"
 	"telephone.computer/shared/logging"
 	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/sensitive"
 )
 
 // The Play push subscription's audience and the service account it pushes as.
@@ -22,6 +24,9 @@ const (
 	pushAudience = "https://staging.telephone.test/webhooks/google"
 	pushAccount  = "rtdn-push@telephone-test.iam.gserviceaccount.com"
 )
+
+// play is the Play push subscription.
+var play = config.Play{PushAudience: pushAudience, PushAccount: pushAccount}
 
 // pushClaims are the claims of a Pub/Sub push token that passes, issued now, as Google documents them.
 func pushClaims(now time.Time) map[string]any {
@@ -85,12 +90,37 @@ func TestPushesPassOnlyWithPubSubsTokenForTheSubscription(t *testing.T) {
 				if !errors.Is(tc.want, idtoken.ErrMalformed) {
 					keys = append(keys, published(http.StatusOK, keySet(map[string]*rsa.PrivateKey{"k1": k1})))
 				}
-				pushes := idtoken.NewPushes(config.Play{PushAudience: pushAudience, PushAccount: pushAccount},
-					httpstub.New(t, keys...), logging.New(logtest.New(t)))
-				if err := pushes.Check(t.Context(), header, now); !errors.Is(err, tc.want) {
+				pushes := idtoken.New(config.Identity{}, time.Time{}, httpstub.New(t, keys...), logging.New(logtest.New(t))).
+					Pushes(play)
+				if err := pushes.Check(t.Context(), http.Header{"Authorization": {header}}, now); !errors.Is(err, tc.want) {
 					t.Errorf("Check = %v, want %v", err, tc.want)
 				}
 			})
 		})
 	}
+}
+
+// A push and a Google sign-in check their tokens with one copy of Google's keys: the stub answers one fetch, and would
+// fail a second.
+func TestPushesAndGoogleSignInsShareOneFetchOfGooglesKeys(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		tokens := newChecker(t, published(http.StatusOK, keySet(map[string]*rsa.PrivateKey{"k1": k1})))
+		now := time.Now()
+		push, err := sign(jose.RS256, k1, "k1", pushClaims(now))
+		if err == nil {
+			err = tokens.Pushes(play).Check(t.Context(), http.Header{"Authorization": {"Bearer " + push}}, now)
+		}
+		if err != nil {
+			t.Fatalf("the push = %v; want it to pass", err)
+		}
+		signIn, err := sign(jose.RS256, k1, "k1", good())
+		if err == nil {
+			_, err = tokens.Check(t.Context(), apiv1.Provider_PROVIDER_GOOGLE, sensitive.NewSecret(signIn),
+				sensitive.NewSecret(nonce), now)
+		}
+		if err != nil {
+			t.Errorf("the sign-in after the push = %v; want it to pass on the keys the push fetched", err)
+		}
+	})
 }

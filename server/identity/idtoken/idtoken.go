@@ -94,6 +94,9 @@ func (i Identity) ValidAt(now time.Time) error {
 // Checker checks the tokens of the providers a server offers.
 type Checker struct {
 	providers map[apiv1.Provider]provider
+	// google is Google's published keys, which its sign-in tokens and Pub/Sub's push tokens (Pushes) share, fetched
+	// once a check needs them.
+	google *keySet
 	// issuedAfter, unless zero, is the earliest issue time a token may carry: one issued earlier may have signed in on
 	// the host before a restore, which lost its nonce.
 	issuedAfter time.Time
@@ -104,17 +107,21 @@ type provider struct {
 	audiences jwt.Audience
 	algorithm jose.SignatureAlgorithm
 	// key fetches the public key a token names; or, when nil, the provider signs with secret, the development
-	// provider's key, which stays a Secret in the Checker until verify reveals it.
+	// provider's key, which stays a Secret in the Checker until decode reveals it.
 	key    func(ctx context.Context, kid string) (any, error)
 	secret sensitive.Secret
 }
 
 // New returns a Checker for the providers cfg offers, which fetches Apple's and Google's keys through client and logs
-// a fetch that fails through logger. Unless restored is zero, the time the data directory was last restored from its
-// backup (replica.RestoredAt), it refuses every token issued before then, give or take the leeway: the lost host may
-// have taken its nonce after the last copy, so the restored server would take it again (RFC §7.2).
+// a fetch that fails through logger. It holds Google's keys whether or not it offers Google sign-in, for Pushes.
+// Unless restored is zero, the time the data directory was last restored from its backup (replica.RestoredAt), it
+// refuses every token issued before then, give or take the leeway: the lost host may have taken its nonce after the
+// last copy, so the restored server would take it again (RFC §7.2).
 func New(cfg config.Identity, restored time.Time, client *http.Client, logger *slog.Logger) *Checker {
-	c := &Checker{providers: map[apiv1.Provider]provider{}}
+	c := &Checker{
+		providers: map[apiv1.Provider]provider{},
+		google:    newKeySet(apiv1.Provider_PROVIDER_GOOGLE, GoogleKeys, client, logger),
+	}
 	if !restored.IsZero() {
 		c.issuedAfter = restored.Add(leeway)
 	}
@@ -125,9 +132,8 @@ func New(cfg config.Identity, restored time.Time, client *http.Client, logger *s
 		}
 	}
 	if len(cfg.Google) > 0 {
-		keys := newKeySet(apiv1.Provider_PROVIDER_GOOGLE, GoogleKeys, client, logger)
 		c.providers[apiv1.Provider_PROVIDER_GOOGLE] = provider{
-			issuers: googleIssuers, audiences: cfg.Google, algorithm: jose.RS256, key: keys.key,
+			issuers: googleIssuers, audiences: cfg.Google, algorithm: jose.RS256, key: c.google.key,
 		}
 	}
 	if cfg.DevKey.Len() > 0 {
@@ -175,25 +181,14 @@ func (c *Checker) Check(ctx context.Context, p apiv1.Provider, token, nonce sens
 }
 
 // verify is Check's check of a token of a provider the server offers, at now, which refuses one issued before
-// issuedAfter (the Checker's). It is the sign-in's secrets' one consumer (scope.Encoders), the one place the package
-// reveals the token, the nonce and the development provider's key.
+// issuedAfter (the Checker's). It is the nonce's one consumer (scope.Encoders), the one place the package reveals it.
 func verify(ctx context.Context, prov provider, token, nonce sensitive.Secret, now, issuedAfter time.Time) (Identity,
 	error) {
-	tok, err := jwt.ParseSigned(sensitive.RevealSecret(token), []jose.SignatureAlgorithm{prov.algorithm})
-	if err != nil || len(tok.Headers) != 1 {
-		return Identity{}, refused(ErrMalformed)
-	}
-	var key any
-	if prov.key == nil {
-		key = []byte(sensitive.RevealSecret(prov.secret))
-	} else if key, err = prov.key(ctx, tok.Headers[0].KeyID); err != nil {
-		return Identity{}, err
-	}
 	var cl claims
-	if tok.Claims(key, &cl) != nil {
-		return Identity{}, refused(ErrSignature)
-	}
-	if err := prov.registered(cl.Claims, now); err != nil {
+	switch err := prov.decode(ctx, token, now, &cl, &cl.Claims); {
+	case errors.Is(err, ErrUnavailable):
+		return Identity{}, ErrUnavailable
+	case err != nil:
 		return Identity{}, refused(err)
 	}
 	made := digest.Sum(digest.SignInNonce, sensitive.RevealSecret(nonce))
@@ -216,9 +211,33 @@ func verify(ctx context.Context, prov provider, token, nonce sensitive.Secret, n
 	return who, nil
 }
 
+// decode decodes token's claims into into, whose registered claims are base, once its signature verifies with the
+// provider's key and its registered claims pass at now (registered): the steps a sign-in's and a push's tokens share.
+// Its error is the Err value that refuses the token, or ErrUnavailable while the provider's keys are out of reach. It
+// is the ID tokens' and the development provider's key's one consumer (scope.Encoders), the one place the package
+// reveals them.
+func (p provider) decode(ctx context.Context, token sensitive.Secret, now time.Time, into any, base *jwt.Claims) error {
+	tok, err := jwt.ParseSigned(sensitive.RevealSecret(token), []jose.SignatureAlgorithm{p.algorithm})
+	if err != nil || len(tok.Headers) != 1 {
+		return ErrMalformed
+	}
+	var key any
+	if p.key == nil {
+		key = []byte(sensitive.RevealSecret(p.secret))
+	} else if key, err = p.key(ctx, tok.Headers[0].KeyID); errors.Is(err, ErrUnavailable) {
+		return ErrUnavailable
+	} else if err != nil {
+		return ErrUnknownKey
+	}
+	if tok.Claims(key, into) != nil {
+		return ErrSignature
+	}
+	return p.registered(*base, now)
+}
+
 // registered is the Err value that refuses the registered claims of a token whose signature verified, unless its
-// issuer is the provider's and its audience and time claims hold at now, an expiry among them: the checks a
-// sign-in's and a push's tokens share. It is nil when they pass.
+// issuer is the provider's and its audience and time claims hold at now, an expiry among them. It is nil when they
+// pass.
 func (p provider) registered(cl jwt.Claims, now time.Time) error {
 	if !slices.Contains(p.issuers, cl.Issuer) {
 		return ErrIssuer

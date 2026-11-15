@@ -219,7 +219,7 @@ func TestWebhooksRefuseWhatTheStoreDidNotSend(t *testing.T) {
 			})
 		})
 	}
-	off := New(config.Billing{}, control.Open(t), nil, nil, logging.New(io.Discard))
+	off := New(config.Billing{}, control.Open(t), nil, nil, nil, logging.New(io.Discard))
 	b := &bench{s: off}
 	if got := []int{b.post(off.AppleWebhook, nil, ""), b.post(off.GoogleWebhook, nil, "")}; !slices.Equal(got,
 		[]int{http.StatusServiceUnavailable, http.StatusServiceUnavailable}) {

@@ -3,7 +3,6 @@ package idtoken
 import (
 	"context"
 	"errors"
-	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -12,7 +11,7 @@ import (
 	"github.com/go-jose/go-jose/v4/jwt"
 
 	"telephone.computer/server/config"
-	apiv1 "telephone.computer/shared/gen/api/v1"
+	"telephone.computer/shared/sensitive"
 )
 
 // ErrPushAccount is why a push token from Google does not pass: it names another service account than the push
@@ -21,19 +20,18 @@ var ErrPushAccount = errors.New("the push token is not from the push subscriptio
 
 // Pushes checks the token Pub/Sub signs each push to an authenticated push subscription with: a Google ID token whose
 // audience is the subscription's and whose email is the service account the subscription pushes as. Google signs it
-// with the keys it signs sign-in tokens with, which Pushes fetches as Checker does.
+// with the keys it signs sign-in tokens with.
 type Pushes struct {
 	provider provider
 	account  string
 }
 
-// NewPushes returns the check of the pushes of the Play push subscription cfg names, which fetches Google's keys
-// through client and logs a fetch that fails through logger.
-func NewPushes(cfg config.Play, client *http.Client, logger *slog.Logger) *Pushes {
-	keys := newKeySet(apiv1.Provider_PROVIDER_GOOGLE, GoogleKeys, client, logger)
+// Pushes returns the check of the pushes of the Play push subscription cfg names, through c's copy of Google's keys,
+// which a Google sign-in shares.
+func (c *Checker) Pushes(cfg config.Play) *Pushes {
 	return &Pushes{
 		provider: provider{
-			issuers: googleIssuers, audiences: jwt.Audience{cfg.PushAudience}, algorithm: jose.RS256, key: keys.key,
+			issuers: googleIssuers, audiences: jwt.Audience{cfg.PushAudience}, algorithm: jose.RS256, key: c.google.key,
 		},
 		account: cfg.PushAccount,
 	}
@@ -46,27 +44,16 @@ type pushClaims struct {
 	EmailVerified bool   `json:"email_verified"`
 }
 
-// Check reports whether authorization, the value of a push's Authorization header, carries Pub/Sub's token for the
-// subscription at now. Its error is one of the Err values, ErrUnavailable among them, or, for a key the fresh set of
-// Google's keys lacks, a refusal wrapping ErrUnknownKey.
-func (p *Pushes) Check(ctx context.Context, authorization string, now time.Time) error {
-	token, ok := strings.CutPrefix(authorization, "Bearer ")
+// Check reports whether a push's header carries Pub/Sub's token for the subscription at now, as a bearer token in
+// its Authorization: a credential, so it is a Secret from the moment Check reads it until decode reveals it. Its error
+// is one of the Err values, ErrUnavailable among them.
+func (p *Pushes) Check(ctx context.Context, header http.Header, now time.Time) error {
+	token, ok := strings.CutPrefix(header.Get("Authorization"), "Bearer ")
 	if !ok {
 		return ErrMalformed
 	}
-	tok, err := jwt.ParseSigned(token, []jose.SignatureAlgorithm{p.provider.algorithm})
-	if err != nil || len(tok.Headers) != 1 {
-		return ErrMalformed
-	}
-	key, err := p.provider.key(ctx, tok.Headers[0].KeyID)
-	if err != nil {
-		return err
-	}
 	var cl pushClaims
-	if tok.Claims(key, &cl) != nil {
-		return ErrSignature
-	}
-	if err := p.provider.registered(cl.Claims, now); err != nil {
+	if err := p.provider.decode(ctx, sensitive.NewSecret(token), now, &cl, &cl.Claims); err != nil {
 		return err
 	}
 	if cl.IssuedAt == nil {

@@ -72,7 +72,7 @@ func (s *Service) GoogleWebhook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := time.Now()
-	if err := s.pushes.Check(ctx, r.Header.Get("Authorization"), now); err != nil {
+	if err := s.pushes.Check(ctx, r.Header, now); err != nil {
 		status := http.StatusUnauthorized
 		if errors.Is(err, idtoken.ErrUnavailable) {
 			status = http.StatusServiceUnavailable

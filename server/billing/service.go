@@ -52,8 +52,10 @@ type Service struct {
 }
 
 // New returns the Service for the stores cfg turns on. It trusts roots as the App Store's (AppleRoots, or a test's
-// own), calls the stores' APIs and fetches Google's keys through client, and logs through logger.
-func New(cfg config.Billing, control *sqltx.File, roots *x509.CertPool, client *http.Client, logger *slog.Logger,
+// own), checks Play's pushes with tokens' copy of Google's keys (idtoken.Checker's Pushes), calls the stores' APIs
+// through client, and logs through logger.
+func New(cfg config.Billing, control *sqltx.File, tokens *idtoken.Checker, roots *x509.CertPool, client *http.Client,
+	logger *slog.Logger,
 ) *Service {
 	s := &Service{control: control, products: cfg.Products, logger: logger}
 	if a := cfg.AppStore; a.BundleID != "" {
@@ -63,7 +65,7 @@ func New(cfg config.Billing, control *sqltx.File, roots *x509.CertPool, client *
 	if p := cfg.Play; p.PackageName != "" {
 		s.play = &play{packageName: p.PackageName}
 		s.playAPI = &playAPI{client: client, packageName: p.PackageName, account: p.Account, key: p.Key}
-		s.pushes = idtoken.NewPushes(p, client, logger)
+		s.pushes = tokens.Pushes(p)
 	}
 	return s
 }
