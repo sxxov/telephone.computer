@@ -121,7 +121,7 @@ func (l link) args(format func(f *protogen.Field, i int) string) string {
 func swiftDeepLink(m *protogen.Message, links []link) string {
 	var format, parse strings.Builder
 	for _, l := range links {
-		value := "." + swiftName(l.field.Desc.JSONName())
+		value := "." + swiftSealedCase(l.field)
 		pattern := "case " + value
 		if !payloadless(l.field) {
 			pattern += "(let v)"

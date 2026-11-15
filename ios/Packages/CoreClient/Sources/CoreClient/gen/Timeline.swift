@@ -8,7 +8,7 @@ import Foundation
 /// mark; a live location, view-once media and a poll each join it with the read that sets it.
 public enum MediaKind: Int32, CaseIterable, Hashable, Sendable, ProtoEnum {
     /// Text alone.
-    case none = 1
+    case noMediaKind = 1
     /// A photo.
     case photo = 2
     /// A video.
@@ -32,7 +32,7 @@ public enum MediaKind: Int32, CaseIterable, Hashable, Sendable, ProtoEnum {
 /// MemoryMark is whether a message shows that it has memories (ME-4).
 public enum MemoryMark: Int32, CaseIterable, Hashable, Sendable, ProtoEnum {
     /// The chat is in no Space: no mark, and no room kept for one.
-    case none = 1
+    case noMemoryMark = 1
     /// The chat is in a Space and the message's memories are still being read: room kept for the mark, so it moves no
     /// line when it arrives.
     case pending = 2

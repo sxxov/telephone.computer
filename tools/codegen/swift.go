@@ -58,7 +58,7 @@ func swiftEnum(b *strings.Builder, e *protogen.Enum, in string) {
 		lang.Doc(string(e.Comments.Leading), in, "///")+in, e.Desc.Name())
 	for _, v := range cases(e) {
 		fmt.Fprintf(b, "%s%s    case %s = %d\n", lang.Doc(string(v.Comments.Leading), in+"    ", "///"), in,
-			swiftName(lowerCamel(caseName(e, v))), v.Desc.Number())
+			swiftCase(string(e.Desc.Name()), lowerCamel(caseName(e, v))), v.Desc.Number())
 	}
 	fmt.Fprintf(b, "%s}\n", in)
 }
@@ -80,7 +80,7 @@ func swiftType(b *strings.Builder, a *api, m *protogen.Message, in string) {
 			if payloadless(f) {
 				payload = ""
 			}
-			fmt.Fprintf(b, "%s%s    case %s%s\n", lang.Doc(string(caseDoc(f)), in+"    ", "///"), in, swiftName(f.Desc.JSONName()), payload)
+			fmt.Fprintf(b, "%s%s    case %s%s\n", lang.Doc(string(caseDoc(f)), in+"    ", "///"), in, swiftSealedCase(f), payload)
 		}
 	} else {
 		fmt.Fprintf(b, "\n%s%spublic struct %s: %s {\n", lang.Doc(string(m.Comments.Leading), in, "///"), in, name, conform)
@@ -153,7 +153,7 @@ func swiftCodec(b *strings.Builder, m *protogen.Message) {
 	if sealed(m.Desc) {
 		b.WriteString("        var value: Self? = nil\n")
 		for _, f := range m.Fields {
-			n, num := swiftName(f.Desc.JSONName()), f.Desc.Number()
+			n, num := swiftSealedCase(f), f.Desc.Number()
 			if payloadless(f) {
 				reads = append(reads, fmt.Sprintf("case %d: try r.skip(tag.wire); value = .%s", num, n))
 				writes = append(writes, fmt.Sprintf("case .%s: w.empty(%d)", n, num))
@@ -237,4 +237,19 @@ func swiftName(s string) string {
 		return "`" + s + "`"
 	}
 	return s
+}
+
+// swiftCase is the name of a case of the Swift enum named enum. A case named none, which Optional also has, takes
+// "no" and the enum's name instead (MemoryMark's is noMemoryMark), so .none on an optional of the enum is never
+// ambiguous.
+func swiftCase(enum, name string) string {
+	if name == "none" {
+		return "no" + enum
+	}
+	return swiftName(name)
+}
+
+// swiftSealedCase is the case a sealed message's field becomes.
+func swiftSealedCase(f *protogen.Field) string {
+	return swiftCase(string(f.Parent.Desc.Name()), f.Desc.JSONName())
 }

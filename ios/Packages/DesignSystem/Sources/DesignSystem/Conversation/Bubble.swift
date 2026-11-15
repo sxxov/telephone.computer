@@ -127,7 +127,7 @@ extension TimelineRow {
     ) -> TimelineRow {
         var row = TimelineRow(
             key: text, fromMe: fromMe, text: text, sentAt: Date(timeIntervalSince1970: 0), status: status,
-            quote: .empty, memory: MemoryMark.none)
+            quote: .empty, memory: .noMemoryMark)
         change(&row)
         return row
     }
@@ -136,7 +136,7 @@ extension TimelineRow {
 extension MessageSummary {
     /// A message in one line, of text alone, as the boards' quotes and previews build theirs.
     static func sample(_ text: String, senderName: String = "", fromMe: Bool = false) -> MessageSummary {
-        MessageSummary(senderName: senderName, fromMe: fromMe, text: text, mediaKind: .none)
+        MessageSummary(senderName: senderName, fromMe: fromMe, text: text, mediaKind: .noMediaKind)
     }
 }
 
@@ -209,7 +209,7 @@ struct MessageBody: View {
     }
 
     private var metaText: Text {
-        row.memory == MemoryMark.none ? Text(verbatim: label) : Text("\(memoryGlyph)\(label)")
+        row.memory == .noMemoryMark ? Text(verbatim: label) : Text("\(memoryGlyph)\(label)")
     }
 
     private var statusRoom: Text {
@@ -219,7 +219,7 @@ struct MessageBody: View {
     private var meta: some View {
         HStack(spacing: 0) {
             switch row.memory {
-            case .none:
+            case .noMemoryMark:
                 EmptyView()
             case .pending:
                 memoryGlyph.hidden()

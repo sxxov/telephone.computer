@@ -255,6 +255,41 @@ func TestEnumsAreClosedAndCasesLoseTheirPrefix(t *testing.T) {
 	}
 }
 
+// A Swift case named none, of an enum or a sealed message, takes "no" and its enum's name, so .none on an optional of
+// it can only mean Optional.none. Kotlin, whose optionals are null, keeps NONE.
+func TestNoSwiftCaseIsNamedLikeOptionalNone(t *testing.T) {
+	t.Parallel()
+	gen := plugin(t, `enum_type { name: "MemoryMark" value { name: "MEMORY_MARK_UNSPECIFIED" number: 0 }`+
+		` value { name: "MEMORY_MARK_NONE" number: 1 } }`+
+		` message_type { name: "Reply"`+
+		` field { name: "none" json_name: "none" number: 1 label: LABEL_OPTIONAL type: TYPE_MESSAGE type_name: ".t.v1.Reply.None" oneof_index: 0 }`+
+		` field { name: "quote" json_name: "quote" number: 2 label: LABEL_OPTIONAL type: TYPE_MESSAGE type_name: ".t.v1.Reply.Quote" oneof_index: 0 }`+
+		` nested_type { name: "None" } nested_type { name: "Quote" } oneof_decl { name: "reply" } }`)
+	if err := emit(gen, generated(gen), swift{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := emit(gen, generated(gen), kotlin{pkg: "p"}); err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]string{}
+	for _, f := range gen.Response().File {
+		out[f.GetName()] = f.GetContent()
+	}
+	for _, want := range []string{
+		"public enum MemoryMark: Int32, CaseIterable, Hashable, Sendable, ProtoEnum {\n    case noMemoryMark = 1\n}",
+		"public enum Reply: Hashable, Sendable {\n    case noReply\n",
+		"case 1: try r.skip(tag.wire); value = .noReply",
+		"case .noReply: w.empty(1)",
+	} {
+		if !strings.Contains(out["T.swift"], want) {
+			t.Errorf("T.swift lacks %q:\n%s", want, out["T.swift"])
+		}
+	}
+	if want := "    NONE(1),\n"; !strings.Contains(out["kotlin/p/T.kt"], want) {
+		t.Errorf("T.kt lacks %q:\n%s", want, out["kotlin/p/T.kt"])
+	}
+}
+
 // The apps' printers show a field only when it declares NONE, or holds no text and declares nothing. Every other field
 // prints as shared/sensitive's Redacted, as its types do on the server: content, an identifier, text that declares
 // nothing, and a level this build does not know. The Swift runtime's Redacted prints the same text. A struct or data
