@@ -272,10 +272,8 @@ func TestAnIdentityIsRefusedOncePastItsTime(t *testing.T) {
 func TestAnUnexpectedClaimsRefusalIsMalformed(t *testing.T) {
 	t.Parallel()
 	for _, refused := range []error{jwt.ErrInvalidID, fmt.Errorf("%w: %s", jwt.ErrInvalidClaims, logtest.Sentinel)} {
-		err := idtoken.Refusal(refused)
-		if want := connect.NewError(connect.CodeUnauthenticated, idtoken.ErrMalformed); !errors.Is(err,
-			idtoken.ErrMalformed) || connect.CodeOf(err) != connect.CodeUnauthenticated || err.Error() != want.Error() {
-			t.Errorf("Refusal(%v) = %v, want %v", refused, err, want)
+		if err := idtoken.Refusal(refused); err != idtoken.ErrMalformed {
+			t.Errorf("Refusal(%v) = %v, want %v", refused, err, idtoken.ErrMalformed)
 		}
 	}
 }

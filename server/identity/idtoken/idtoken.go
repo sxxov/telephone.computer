@@ -193,16 +193,11 @@ func verify(ctx context.Context, prov provider, token, nonce sensitive.Secret, n
 	if tok.Claims(key, &cl) != nil {
 		return Identity{}, refused(ErrSignature)
 	}
-	if !slices.Contains(prov.issuers, cl.Issuer) {
-		return Identity{}, refused(ErrIssuer)
-	}
-	if err := cl.ValidateWithLeeway(jwt.Expected{AnyAudience: prov.audiences, Time: now}, leeway); err != nil {
-		return Identity{}, refusal(err)
+	if err := prov.registered(cl.Claims, now); err != nil {
+		return Identity{}, refused(err)
 	}
 	made := digest.Sum(digest.SignInNonce, sensitive.RevealSecret(nonce))
 	switch {
-	case cl.Expiry == nil:
-		return Identity{}, refused(ErrExpired)
 	case cl.IssuedAt == nil || now.After(cl.IssuedAt.Time().Add(MaxAge)) || !cl.IssuedAt.Time().After(issuedAfter):
 		return Identity{}, refused(ErrIssuedAt)
 	case subtle.ConstantTimeCompare([]byte(cl.Nonce), []byte(made)) != 1:
@@ -221,21 +216,37 @@ func verify(ctx context.Context, prov provider, token, nonce sensitive.Secret, n
 	return who, nil
 }
 
-// refusal is Check's refusal for go-jose's refusal of a token's claims. Check expects an audience and a time alone, so
+// registered is the Err value that refuses the registered claims of a token whose signature verified, unless its
+// issuer is the provider's and its audience and time claims hold at now, an expiry among them: the checks a
+// sign-in's and a push's tokens share. It is nil when they pass.
+func (p provider) registered(cl jwt.Claims, now time.Time) error {
+	if !slices.Contains(p.issuers, cl.Issuer) {
+		return ErrIssuer
+	}
+	if err := cl.ValidateWithLeeway(jwt.Expected{AnyAudience: p.audiences, Time: now}, leeway); err != nil {
+		return refusal(err)
+	}
+	if cl.Expiry == nil {
+		return ErrExpired
+	}
+	return nil
+}
+
+// refusal is the Err value for go-jose's refusal of a token's claims. A check expects an audience and a time alone, so
 // go-jose refuses for no other reason; one a later go-jose adds is ErrMalformed's, a token this server does not read,
 // and none of go-jose's text reaches the client.
 func refusal(err error) error {
 	switch {
 	case errors.Is(err, jwt.ErrInvalidAudience):
-		return refused(ErrAudience)
+		return ErrAudience
 	case errors.Is(err, jwt.ErrNotValidYet):
-		return refused(ErrNotYetValid)
+		return ErrNotYetValid
 	case errors.Is(err, jwt.ErrExpired):
-		return refused(ErrExpired)
+		return ErrExpired
 	case errors.Is(err, jwt.ErrIssuedInTheFuture):
-		return refused(ErrIssuedAt)
+		return ErrIssuedAt
 	default:
-		return refused(ErrMalformed)
+		return ErrMalformed
 	}
 }
 

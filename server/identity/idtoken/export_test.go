@@ -9,5 +9,5 @@ const (
 	KeysBytesMax = keysBytesMax
 )
 
-// Refusal is the refusal Check answers for go-jose's refusal of a token's claims.
+// Refusal is the Err value a check refuses with for go-jose's refusal of a token's claims.
 var Refusal = refusal
