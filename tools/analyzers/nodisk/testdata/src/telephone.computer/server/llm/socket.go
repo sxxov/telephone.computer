@@ -9,7 +9,8 @@ import (
 )
 
 // Dialed opens a socket of any network, past net/http's requests, by textproto's dialer or a transport's: called,
-// taken as a value, or set, and through a struct that embeds a transport too.
+// taken as a value, or set, and through a struct that embeds a transport too. A transport's dialers are refused by
+// their type, functions that return a connection, wherever the value is used.
 func Dialed(ctx context.Context) {
 	_, _ = textproto.Dial("unixgram", "/dev/log") // want `net/textproto.Dial writes a file or opens a socket`
 	dial := textproto.Dial                        // want `net/textproto.Dial writes a file or opens a socket`
@@ -17,21 +18,21 @@ func Dialed(ctx context.Context) {
 	_ = dial
 
 	t := direct.Transport()
-	_, _ = t.DialContext(ctx, "unix", "/run/log.sock") // want `net/http.Transport.DialContext writes a file or opens a socket`
-	dialContext := t.DialContext                       // want `net/http.Transport.DialContext writes a file or opens a socket`
-	t.DialContext = dialContext                        // want `net/http.Transport.DialContext writes a file or opens a socket`
-	_, _ = t.Dial("unix", "/run/log.sock")             // want `net/http.Transport.Dial writes a file or opens a socket`
-	plain := t.Dial                                    // want `net/http.Transport.Dial writes a file or opens a socket`
-	t.Dial = plain                                     // want `net/http.Transport.Dial writes a file or opens a socket`
-	_, _ = t.DialTLSContext(ctx, "tcp", "log:443")     // want `net/http.Transport.DialTLSContext writes a file or opens a socket`
-	tlsContext := t.DialTLSContext                     // want `net/http.Transport.DialTLSContext writes a file or opens a socket`
-	t.DialTLSContext = tlsContext                      // want `net/http.Transport.DialTLSContext writes a file or opens a socket`
-	_, _ = t.DialTLS("tcp", "log:443")                 // want `net/http.Transport.DialTLS writes a file or opens a socket`
-	tls := t.DialTLS                                   // want `net/http.Transport.DialTLS writes a file or opens a socket`
-	t.DialTLS = tls                                    // want `net/http.Transport.DialTLS writes a file or opens a socket`
-	_ = &http.Transport{DialContext: dialContext}      // want `net/http.Transport.DialContext writes a file or opens a socket`
+	_, _ = t.DialContext(ctx, "unix", "/run/log.sock") // want `t.DialContext \(.*\) is a connection`
+	dialContext := t.DialContext                       // want `t.DialContext \(.*\) is a connection`
+	t.DialContext = dialContext                        // want `t.DialContext \(.*\) is a connection` `dialContext \(.*\) is a connection`
+	_, _ = t.Dial("unix", "/run/log.sock")             // want `t.Dial \(.*\) is a connection`
+	plain := t.Dial                                    // want `t.Dial \(.*\) is a connection`
+	t.Dial = plain                                     // want `t.Dial \(.*\) is a connection` `plain \(.*\) is a connection`
+	_, _ = t.DialTLSContext(ctx, "tcp", "log:443")     // want `t.DialTLSContext \(.*\) is a connection`
+	tlsContext := t.DialTLSContext                     // want `t.DialTLSContext \(.*\) is a connection`
+	t.DialTLSContext = tlsContext                      // want `t.DialTLSContext \(.*\) is a connection` `tlsContext \(.*\) is a connection`
+	_, _ = t.DialTLS("tcp", "log:443")                 // want `t.DialTLS \(.*\) is a connection`
+	tls := t.DialTLS                                   // want `t.DialTLS \(.*\) is a connection`
+	t.DialTLS = tls                                    // want `t.DialTLS \(.*\) is a connection` `tls \(.*\) is a connection`
+	_ = &http.Transport{DialContext: dialContext}      // want `dialContext \(.*\) is a connection`
 	wrapped := struct{ *http.Transport }{t}
-	_, _ = wrapped.DialContext(ctx, "unix", "/run/log.sock") // want `net/http.Transport.DialContext writes a file or opens a socket`
+	_, _ = wrapped.DialContext(ctx, "unix", "/run/log.sock") // want `wrapped.DialContext \(.*\) is a connection`
 }
 
 // Listened opens a socket that is no request, by net/http's listeners: the package's and a server's.
