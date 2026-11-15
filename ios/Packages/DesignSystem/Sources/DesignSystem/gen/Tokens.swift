@@ -427,6 +427,9 @@ nonisolated public enum Tokens {
         public static let composerLines = 6
         /// The option rows the reply sheet's skeleton draws while its suggestions are written.
         public static let skeletonOptions = 3
+        /// The lines of body type the reply sheet shows of the message it answers, the last ending in an ellipsis, so the
+        /// composer stays in view whatever the message's length.
+        public static let sheetMessageLines = 4
     }
 
     /// What a component draws at as a share of another of its sizes.
