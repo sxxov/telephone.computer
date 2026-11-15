@@ -50,3 +50,41 @@ func TestADeletedRowLeavesTheTenantFileAndItsWAL(t *testing.T) {
 		t.Errorf("after a checkpoint, the file holds the deleted row (%s), %v", form, err)
 	}
 }
+
+// A row written and deleted while the file stays open leaves the WAL only once it is checkpointed: secure_delete zeroes
+// the pages the delete writes, and the WAL keeps the insert's frames before them until a checkpoint (sqltx's
+// Checkpoint), which copies the zeroed pages into the file and truncates the WAL.
+func TestACheckpointTakesADeletedRowsFramesFromTheWAL(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "tenant.db")
+	f, err := store.OpenTenant(t.Context(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := f.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	if err := storetest.AddRows(t.Context(), f, strings.Repeat(logtest.Sentinel+" ", 200)); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Write(t.Context(), func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(t.Context(), "DELETE FROM rows")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	wal, _ := store.SideFiles(path)
+	if _, held, err := logtest.FileHolds(wal); err != nil || !held {
+		t.Fatalf("before the checkpoint, the WAL holds none of the deleted row (%v)", err)
+	}
+	if err := f.Checkpoint(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{path, wal} {
+		if form, held, err := logtest.FileHolds(p); err != nil || held {
+			t.Errorf("after the checkpoint, %s holds the deleted row (%s), %v", p, form, err)
+		}
+	}
+}

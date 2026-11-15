@@ -3,12 +3,17 @@ package chats
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"slices"
+
+	"connectrpc.com/connect"
 
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	"telephone.computer/server/identity/session"
 	tenantdb "telephone.computer/server/store/tenant/gen"
 	apiv1 "telephone.computer/shared/gen/api/v1"
+	"telephone.computer/shared/logging"
+	"telephone.computer/shared/sqltx"
 )
 
 // DeleteSource records the request's messages as deleted and deletes every memory of the caller's citing one, in one
@@ -58,11 +63,11 @@ func (s *Service) ClearMemories(ctx context.Context, req apiv1server.ClearMemori
 	return &apiv1.ClearMemoriesResponse{}, nil
 }
 
-// erase deletes from user's tenant file in one transaction, change's, then returns once the bucket holds the file
-// (replica.Hold), so that a restore never brings back what it deleted. A memory goes whole: its row, its citations
-// and its supersessions, and secure_delete zeroes its bytes. A memory it superseded stays superseded, with no
-// replacement to name. It takes no lane: the file's one writer orders it against a window's commit, which leaves out
-// what it deleted.
+// erase deletes from user's tenant file in one transaction, change's, truncates the WAL into the file (scrub), then
+// returns once the bucket holds the file (replica.Hold), so that neither the disk nor a restore keeps what it deleted.
+// A memory goes whole: its row, its citations and its supersessions, and secure_delete zeroes its bytes. A memory it
+// superseded stays superseded, with no replacement to name. It takes no lane: the file's one writer orders it against
+// a window's commit, which leaves out what it deleted.
 func (s *Service) erase(ctx context.Context, user string, change func(*tenantdb.Queries) error) error {
 	f, release, err := s.tenants.Open(ctx, user)
 	if err != nil {
@@ -72,5 +77,30 @@ func (s *Service) erase(ctx context.Context, user string, change func(*tenantdb.
 	if err := f.Write(ctx, func(tx *sql.Tx) error { return change(tenantdb.New(tx)) }); err != nil {
 		return err
 	}
+	if err := s.scrub(ctx, f); err != nil {
+		return err
+	}
 	return s.copies.Hold(ctx, user)
+}
+
+// ErrNotScrubbed is why a delete answers Unavailable when the tenant file's WAL, which can hold the deleted rows'
+// earlier frames until it is truncated, was not: the change stands, and a retry truncates it again.
+var ErrNotScrubbed = errors.New("the server could not yet clear this change from its disk, and the change stands: " +
+	"call again")
+
+// scrub copies f's WAL into the file and truncates it (sqltx's Checkpoint), so the frames a deleted row was written in
+// leave the disk with the delete: secure_delete zeroes only the pages the delete writes, and a WAL keeps the frames
+// before them until a checkpoint, which a file held open by a window's run, for its model calls, may not have for
+// minutes. When it does not finish, scrub logs why and returns Unavailable, wrapping ErrNotScrubbed, made for the
+// call; ctx's error should ctx end first.
+func (s *Service) scrub(ctx context.Context, f *sqltx.File) error {
+	err := f.Checkpoint(ctx)
+	switch {
+	case err == nil:
+		return nil
+	case ctx.Err() != nil:
+		return ctx.Err()
+	}
+	s.logger.ErrorContext(ctx, NotScrubbed, logging.Attr.Err(err))
+	return connect.NewError(connect.CodeUnavailable, ErrNotScrubbed)
 }

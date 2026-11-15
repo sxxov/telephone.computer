@@ -34,8 +34,9 @@
 // an earlier revision is left out.
 // Remember is a window of one message, keyed apart (RememberKey), that keeps its message however it was processed and
 // answers the memories it made. DeleteSource, ClearMemories and MemoryService's Delete delete memories whole, in one
-// tenant transaction each, and answer once the bucket holds the file (replica.Hold); they take no lane, since the
-// file's one writer orders each against a window's commit, which leaves out a memory citing a deleted message.
+// tenant transaction each, and answer once the file's WAL is truncated into it and the bucket holds the file
+// (replica.Hold); they take no lane, since the file's one writer orders each against a window's commit, which leaves
+// out a memory citing a deleted message.
 // MemoryService (Memories) reads the caller's own memories, which no Space decides.
 package chats
 
@@ -100,6 +101,8 @@ const (
 	NotProcessed = "a window was not processed"
 	// NotClosed is a tenant file that did not close, logged at Error.
 	NotClosed = "a tenant file did not close"
+	// NotScrubbed is a tenant file whose WAL a delete did not truncate (scrub), logged at Error.
+	NotScrubbed = "a deleted row's WAL was not truncated"
 )
 
 // Service serves ChatService.

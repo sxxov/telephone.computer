@@ -110,7 +110,9 @@ func cited(memories []*apiv1.Memory) []string {
 
 // A deleted source takes the memories citing it from the tenant file's bytes, its WAL's and the bucket's copy before
 // the call answers, and a later window that carries the message asks the model nothing. The memory holds the
-// sentinel, as a memory may quote what it cites; the file stays open from the delete to the WAL's scan.
+// sentinel, as a memory may quote what it cites. The file stays open from before the upload until the scans, as a
+// window's run in flight holds it, so the memory is in the WAL, never checkpointed into the file, when the delete
+// commits.
 func TestADeletedSourceTakesItsMemoriesFromTheFileAndTheBucket(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -119,24 +121,24 @@ func TestADeletedSourceTakesItsMemoriesFromTheFileAndTheBucket(t *testing.T) {
 		h := boot(t, t.TempDir(), bucket)
 		ctx := h.signedIn(t)
 		s := h.serve(httpstub.New(t, makes(t, "Dinner at Rasa at 7?", "Aisha's code is "+logtest.Sentinel, nil)...), log)
+		_, release, err := h.tenants.Open(ctx, user)
+		if err != nil {
+			t.Fatal(err)
+		}
 		summarisedAs(t, s, ctx, upload("Dinner at Rasa at 7?", window.WaitMax), 1)
 		h.land(t)
 		path := store.TenantPath(h.dir, user)
 		wal, _ := store.SideFiles(path)
 		copied := filepath.Join(bucket, filepath.FromSlash(replica.TenantKey(user)))
-		for _, p := range []string{path, copied} {
+		for _, p := range []string{wal, copied} {
 			if _, held, err := logtest.FileHolds(p); err != nil || !held {
 				t.Fatalf("%s holds none of the memory to begin with (%v)", p, err)
 			}
 		}
-		_, release, err := h.tenants.Open(ctx, user)
-		if err != nil {
-			t.Fatal(err)
-		}
 		if _, err := s.DeleteSource(ctx, apiv1server.DeleteSourceRequest{ChatKey: chat, MessageIds: []string{"m1"}}); err != nil {
 			t.Fatal(err)
 		}
-		for _, p := range []string{wal, copied} {
+		for _, p := range []string{path, wal, copied} {
 			if form, held, err := logtest.FileHolds(p); err != nil || held {
 				t.Errorf("once DeleteSource answers, %s holds the memory (%s), %v", p, form, err)
 			}
@@ -145,7 +147,7 @@ func TestADeletedSourceTakesItsMemoriesFromTheFileAndTheBucket(t *testing.T) {
 			t.Fatal(err)
 		}
 		if form, held, err := logtest.FileHolds(path); err != nil || held {
-			t.Errorf("after a checkpoint, the file holds the memory (%s), %v", form, err)
+			t.Errorf("once the file is closed, it holds the memory (%s), %v", form, err)
 		}
 		if left := citing(t, s, ctx, "m1"); len(left) != 0 {
 			t.Errorf("the deleted message is cited by %v, want none", cited(left))

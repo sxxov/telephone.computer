@@ -156,7 +156,8 @@ func (d *Data) migrateTenants(ctx context.Context, dir string) error {
 // the device's acknowledgement is a committed row (RFC §7.3); secure_delete, so a deleted row's bytes, a deleted
 // memory's text or a revoked session's digest, are zeroed as their pages are freed or rewritten, and the WAL takes
 // zeroed pages alone, the file once they are checkpointed into it (the file holds the old page until then, and the WAL
-// any frame written before the delete, until a checkpoint's later writes reuse it); and BEGIN IMMEDIATE, so a
+// any frame written before the delete, until a checkpoint truncates it, which a call that deletes content runs before
+// it answers: sqltx's Checkpoint); and BEGIN IMMEDIATE, so a
 // transaction that reads before it writes never fails to upgrade its lock. The readers open the file read-only, once
 // the writer has made it WAL, with the same busy timeout. The bucket's copies are VACUUM INTO snapshots, which hold no
 // freed page.
