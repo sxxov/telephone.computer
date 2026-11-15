@@ -87,7 +87,7 @@ tool's ticket lands, use the nearest current equivalent and say which one you us
 - **Drives.** Work runs in cycles of two drives, about 6:2 in wall clock and in spend:
   - **Impl drive.** Builders take ready tickets. When a branch meets its done condition, or a slice its ticket names,
     and `mise run check` passes, its author runs `mise run t review-me <id> -branch <branch>`, reports its worktree
-    and recipe, and takes its next ticket. Nobody waits for a review, and no review runs.
+    and recipe, and stops; a fresh agent takes the next ticket. Nobody waits for a review, and no review runs.
   - **Review and integration drive.** Reviewers take the `review-me` queue in dependency order, high-risk first.
     Review is recursive: correctness, conventions, security, and nits where they are cheap. The author fixes in the
     same drive, and the reviewer re-checks the fixes until the branch passes. Passed branches merge in one gated
@@ -98,8 +98,19 @@ tool's ticket lands, use the nearest current equivalent and say which one you us
   not depend on it runs meanwhile.
 - **One ticket, one agent.** Each ticket starts a fresh agent from the role's definition. The delivery lead continues
   an agent with `SendMessage` only for its own ticket's review fixes; a new ticket or a new drive starts fresh.
+- **Short-lived agents.** Every call an agent makes resends all it has read and done, so a long-lived agent costs
+  more with each step. On 2026-11-15, seven agents past 150 tool calls were 72% of 41 agents' input.
+  - A builder hands in at the first slice that stands on its own. Near 150 tool calls it commits, reports what is
+    left, and stops.
+  - The delivery lead continues an author for one round of review fixes. A second round, a host hold or a usage
+    stop starts a fresh agent of the same role with the ticket, the branch, the worktree and the verdict's path.
 - **Reviewers** (conformance reviewer, security engineer, art director, a consulted domain owner) get the diff, the
   images and the recipe, never the author's summary. They write their verdict to a file, and the author gets its path.
+  Each branch gets its own fresh reviewer, continued only for that branch's re-checks. Never queue a second branch
+  to a running reviewer.
+- **Slots.** The host sets how many agents build at once: as many as it has held without reaching the disk floor or
+  filling swap. The delivery lead starts that many, starts the next ready ticket as each one finishes, and lowers
+  the number for the rest of the drive the first time a limit is reached. Reviewers that only read are not counted.
 - **Changing the team.** Adding, merging or retiring a role is a proposal by the agent efficiency consultant, decided
   with the owner.
 - **Tools.** A role file's `tools:` line lists only the tools that role uses. Every tool a role has is resent with every
