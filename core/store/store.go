@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
-	"sync"
 
 	"github.com/mattn/go-sqlite3"
 
@@ -44,10 +43,6 @@ func open(path, query string) *sql.DB {
 // Store is an open core.sqlite: one writer connection and a pool of WAL readers.
 type Store struct {
 	file *sqltx.File
-
-	mu sync.Mutex
-	// commit is closed by the next commit, and replaced.
-	commit chan struct{}
 }
 
 // Open opens the core.sqlite at path, creating it if need be, and migrates it (sqltx.Open). WAL with
@@ -67,7 +62,7 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("migrate core.sqlite: %w", err)
 	}
-	return &Store{file: file, commit: make(chan struct{})}, nil
+	return &Store{file: file}, nil
 }
 
 // Close closes the readers, then the writer, which checkpoints the WAL into the file.
@@ -76,19 +71,7 @@ func (s *Store) Close() error { return s.file.Close() }
 // Write runs fn in a transaction on the writer and commits it, then wakes every observed query. Writes run one at a
 // time. An error from fn rolls the transaction back, and Write returns it.
 func (s *Store) Write(ctx context.Context, fn func(*coredb.Queries) error) error {
-	if err := s.file.Write(ctx, func(tx *sql.Tx) error { return fn(coredb.New(tx)) }); err != nil {
-		return err
-	}
-	s.committed()
-	return nil
-}
-
-// committed wakes every observed query, after a commit.
-func (s *Store) committed() {
-	s.mu.Lock()
-	close(s.commit)
-	s.commit = make(chan struct{})
-	s.mu.Unlock()
+	return s.file.Write(ctx, func(tx *sql.Tx) error { return fn(coredb.New(tx)) })
 }
 
 // ErrNotScrubbed is why Erase failed once its change had committed: the WAL was not truncated, as a reader or a writer
@@ -102,12 +85,7 @@ var ErrNotScrubbed = errors.New("store: the delete stands, but the WAL may still
 // from fn rolls the transaction back, and Erase returns it; one from the checkpoint wraps ErrNotScrubbed.
 func (s *Store) Erase(ctx context.Context, fn func(*coredb.Queries) error) error {
 	err := s.file.Erase(ctx, func(tx *sql.Tx) error { return fn(coredb.New(tx)) })
-	switch {
-	case err == nil:
-		s.committed()
-		return nil
-	case errors.Is(err, sqltx.ErrNotTruncated):
-		s.committed()
+	if errors.Is(err, sqltx.ErrNotTruncated) {
 		return fmt.Errorf("%w: %w", ErrNotScrubbed, err)
 	}
 	return err
@@ -120,8 +98,4 @@ func (s *Store) Read(ctx context.Context, fn func(*coredb.Queries) error) error 
 }
 
 // NextCommit is closed when the next write commits: an observed query, or the memory windows (core/sync), waits on it.
-func (s *Store) NextCommit() <-chan struct{} {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.commit
-}
+func (s *Store) NextCommit() <-chan struct{} { return s.file.NextCommit() }

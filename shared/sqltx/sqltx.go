@@ -16,11 +16,16 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"sync"
 )
 
 // File is one open SQLite file: its writer connection and its read pool.
 type File struct {
 	writer, readers *sql.DB
+
+	mu sync.Mutex
+	// commit is closed by the next commit, and replaced.
+	commit chan struct{}
 }
 
 // Open takes the writer and the read pool of one SQLite file, which the caller has opened (sql.Open and sql.OpenDB
@@ -33,13 +38,33 @@ func Open(ctx context.Context, writer, readers *sql.DB, migrations fs.FS) (*File
 	if err != nil {
 		return nil, 0, errors.Join(err, readers.Close(), writer.Close())
 	}
-	return &File{writer: writer, readers: readers}, applied, nil
+	return &File{writer: writer, readers: readers, commit: make(chan struct{})}, applied, nil
 }
 
 // Write runs fn in a transaction on the writer and commits it unless fn fails (Write): one unit of work, which waits
-// for the writer's transaction before it.
+// for the writer's transaction before it. A commit closes the channel NextCommit gave out.
 func (f *File) Write(ctx context.Context, fn func(*sql.Tx) error) error {
-	return Write(ctx, f.writer, fn)
+	if err := Write(ctx, f.writer, fn); err != nil {
+		return err
+	}
+	f.committed()
+	return nil
+}
+
+// committed closes the channel NextCommit gave out, after a commit, and hands out a new one.
+func (f *File) committed() {
+	f.mu.Lock()
+	close(f.commit)
+	f.commit = make(chan struct{})
+	f.mu.Unlock()
+}
+
+// NextCommit is closed when the next Write or Erase commits. A reader that takes it before it reads, then waits on it, misses
+// no commit after its read: the core's observed queries and memory windows, and the server's deferred ticker.
+func (f *File) NextCommit() <-chan struct{} {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.commit
 }
 
 // Read runs fn in a read transaction on the read pool (Read), so every query fn makes reads the same commit. It never
@@ -71,13 +96,16 @@ func (f *File) Checkpoint(ctx context.Context) error {
 var ErrNotTruncated = errors.New("sqltx: the change committed, but the WAL was not truncated")
 
 // Erase is Write for a change that deletes content: it commits fn, then truncates the WAL (Checkpoint), so no frame
-// of a write of what fn deleted stays on disk once it returns. An error from fn rolls the transaction back, and Erase
-// returns it; one from the checkpoint wraps ErrNotTruncated.
+// of a write of what fn deleted stays on disk once it returns. Only then does it close the channel NextCommit gave
+// out, so no reader it wakes holds the WAL the checkpoint waits for. An error from fn rolls the transaction back, and
+// Erase returns it; one from the checkpoint wraps ErrNotTruncated.
 func (f *File) Erase(ctx context.Context, fn func(*sql.Tx) error) error {
 	if err := Write(ctx, f.writer, fn); err != nil {
 		return err
 	}
-	if err := f.Checkpoint(ctx); err != nil {
+	err := f.Checkpoint(ctx)
+	f.committed()
+	if err != nil {
 		return fmt.Errorf("%w: %w", ErrNotTruncated, err)
 	}
 	return nil

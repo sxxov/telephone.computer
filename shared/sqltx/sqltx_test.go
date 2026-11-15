@@ -55,6 +55,46 @@ func TestAUnitOfWorkCommitsWholeOrNotAtAll(t *testing.T) {
 	}
 }
 
+// The channel NextCommit gives out closes at the next commit, and only then: a write that fails, or a read, leaves it
+// open. Each commit hands out a new one.
+func TestNextCommitClosesAtTheNextCommitOnly(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "test.db")
+	writer, werr := sqlitetest.Mattn(t.Context(), path)
+	readers, rerr := sqlitetest.Mattn(t.Context(), path)
+	if err := errors.Join(werr, rerr); err != nil {
+		t.Fatal(err)
+	}
+	f, _, err := sqltx.Open(t.Context(), writer, readers, files("0001_t.sql", "CREATE TABLE t (n INTEGER);"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = f.Close() })
+	insert := func(tx *sql.Tx) error {
+		_, err := tx.Exec("INSERT INTO t VALUES (1)")
+		return err
+	}
+	closed := func(c <-chan struct{}) bool {
+		select {
+		case <-c:
+			return true
+		default:
+			return false
+		}
+	}
+	commit := f.NextCommit()
+	failed := f.Write(t.Context(), func(tx *sql.Tx) error { return errors.Join(insert(tx), errFailed) })
+	if err := f.Read(t.Context(), insert); !errors.Is(failed, errFailed) || err != nil || closed(commit) {
+		t.Fatalf("after a failed write (%v) and a read (%v), the channel is closed: %t", failed, err, closed(commit))
+	}
+	if err := f.Write(t.Context(), insert); err != nil || !closed(commit) {
+		t.Fatalf("after a commit (%v), the channel is open", err)
+	}
+	if closed(f.NextCommit()) {
+		t.Error("the channel after the commit is already closed")
+	}
+}
+
 // Open migrates the file through the writer, so the readers see what the migration made, and counts what it applied.
 // Close, and an Open whose migration fails, close both handles.
 func TestOpenMigratesTheFileOrClosesBothHandles(t *testing.T) {
@@ -93,9 +133,10 @@ func TestOpenMigratesTheFileOrClosesBothHandles(t *testing.T) {
 	}
 }
 
-// Erase commits its change and truncates the WAL, on a file opened as the stores open theirs but with no busy wait.
-// A change that fails rolls back and is not ErrNotTruncated; one that
-// commits while a reader holds the WAL stands, and Erase says the WAL was not truncated.
+// Erase commits its change and truncates the WAL, on a file opened as the stores open theirs but with no busy wait,
+// and only then closes the channel NextCommit gave out: a reader it wakes finds the WAL truncated already. A change
+// that fails rolls back, is not ErrNotTruncated and leaves the channel open; one that commits while a reader holds the
+// WAL stands, Erase says the WAL was not truncated, and the channel closes all the same.
 func TestEraseCommitsThenTruncatesTheWAL(t *testing.T) {
 	t.Parallel()
 	insert := func(tx *sql.Tx) error {
@@ -103,19 +144,18 @@ func TestEraseCommitsThenTruncatesTheWAL(t *testing.T) {
 		return err
 	}
 	for name, tc := range map[string]struct {
-		change    func(*sql.Tx) error
-		holdRead  bool
-		err       error
-		want      int
-		truncated bool
+		change   func(*sql.Tx) error
+		holdRead bool
+		err      error
 	}{
-		"a change that commits": {insert, false, nil, 1, true},
+		"a change that commits": {insert, false, nil},
 		"a change that fails": {func(tx *sql.Tx) error { return errors.Join(insert(tx), errFailed) },
-			false, errFailed, 0, false},
-		"a change while a reader holds the WAL": {insert, true, sqltx.ErrNotTruncated, 1, false},
+			false, errFailed},
+		"a change while a reader holds the WAL": {insert, true, sqltx.ErrNotTruncated},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
+			committed, truncated := !errors.Is(tc.err, errFailed), tc.err == nil
 			path := filepath.Join(t.TempDir(), "test.db")
 			writer, werr := sql.Open("sqlite3", "file:"+path+"?_journal_mode=WAL&_busy_timeout=0")
 			readers, rerr := sql.Open("sqlite3", "file:"+path+"?mode=ro&_busy_timeout=0")
@@ -127,34 +167,48 @@ func TestEraseCommitsThenTruncatesTheWAL(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Cleanup(func() { _ = f.Close() })
+			walSize := func() int { wal, _ := os.ReadFile(path + "-wal"); return len(wal) }
 			if err := f.Write(t.Context(), func(tx *sql.Tx) error { _, err := tx.Exec("DELETE FROM t"); return err }); err != nil {
 				t.Fatal(err)
 			}
 			if tc.holdRead {
-				var n int
 				tx, err := readers.BeginTx(t.Context(), nil)
 				if err == nil {
-					err = tx.QueryRow("SELECT count(*) FROM t").Scan(&n)
+					err = tx.QueryRow("SELECT count(*) FROM t").Scan(new(int))
 				}
 				if err != nil {
 					t.Fatal(err)
 				}
 				defer func() { _ = tx.Rollback() }()
 			}
+			commit, woke := f.NextCommit(), make(chan int, 1)
+			go func() {
+				select {
+				case <-commit:
+					woke <- walSize()
+				case <-t.Context().Done():
+				}
+			}()
 			err = f.Erase(t.Context(), tc.change)
 			if !errors.Is(err, tc.err) || (tc.err == nil) != (err == nil) ||
-				(tc.err != sqltx.ErrNotTruncated && errors.Is(err, sqltx.ErrNotTruncated)) {
+				errors.Is(err, sqltx.ErrNotTruncated) != (committed && !truncated) {
 				t.Fatalf("Erase = %v, want %v", err, tc.err)
 			}
-			if n, err := rows(readers); err != nil || n != tc.want {
-				t.Errorf("t holds %d rows, %v; want %d", n, err, tc.want)
+			if n, err := rows(readers); err != nil || (n == 1) != committed {
+				t.Errorf("t holds %d rows, %v; want the change committed: %t", n, err, committed)
 			}
-			wal, err := os.Stat(path + "-wal")
-			if err != nil {
-				t.Fatal(err)
+			if size := walSize(); (size == 0) != truncated {
+				t.Errorf("the WAL holds %d bytes; want it truncated: %t", size, truncated)
 			}
-			if (wal.Size() == 0) != tc.truncated {
-				t.Errorf("the WAL holds %d bytes; want it truncated: %t", wal.Size(), tc.truncated)
+			select {
+			case <-commit:
+				if size := <-woke; !committed || (truncated && size != 0) {
+					t.Errorf("a reader woke (the change committed: %t) while the WAL held %d bytes", committed, size)
+				}
+			default:
+				if committed {
+					t.Error("Erase returned with the channel still open")
+				}
 			}
 		})
 	}
