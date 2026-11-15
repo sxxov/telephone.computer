@@ -46,7 +46,7 @@ const (
 	shared = scope.Root + "/shared"
 	core   = scope.Root + "/core"
 	server = scope.Root + "/server"
-	tools  = scope.Root + "/tools"
+	tools  = scope.Tools
 	evals  = scope.Root + "/evals"
 )
 

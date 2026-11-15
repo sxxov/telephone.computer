@@ -98,6 +98,9 @@ func Product(pass *analysis.Pass) bool {
 	return Under(pass.Pkg.Path(), Products...)
 }
 
+// Tools is the import path of the tools module, which holds the development tools and never ships.
+const Tools = Root + "/tools"
+
 // Config is the import path of server/config, which reads the server's environment once, at boot, into one typed
 // Config (RFC 8.3). Besides it, only a main package reads the environment.
 const Config = Root + "/server/config"
