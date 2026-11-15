@@ -26,6 +26,11 @@ const (
 	Session Domain = "session.v1"
 	// PushSecret is the secret in a device's web push endpoint, as control.db keeps it.
 	PushSecret Domain = "push_secret.v1"
+	// Email is an email address in lower case, as control.db matches an invite to the address its invitee signed in
+	// with. It is personal data: an unkeyed SHA-256, which hashing candidate addresses reverses.
+	Email Domain = "email.v1"
+	// InviteLink is the token in a Space's invite link, as control.db keeps it.
+	InviteLink Domain = "invite_link.v1"
 	// PromptRevision names one prompt file's bytes (server/llm): evals, extraction results and the suggestion cache's
 	// keys cite it.
 	PromptRevision Domain = "prompt_revision.v1"

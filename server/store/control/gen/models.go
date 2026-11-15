@@ -10,6 +10,13 @@ import (
 	api "telephone.computer/shared/gen/api/v1"
 )
 
+type Chat struct {
+	OwnerID      string
+	ChatKey      string
+	CanonicalID  string
+	RegisteredAt int64
+}
+
 type CommittedWindow struct {
 	UserID      string
 	WindowKey   string
@@ -65,10 +72,13 @@ type SignInNonce struct {
 }
 
 type Space struct {
-	ID        string
-	Name      string
-	Plan      api.Plan
-	CreatedAt int64
+	ID                 string
+	Name               string
+	Plan               api.Plan
+	CreatedAt          int64
+	Color              api.SpaceColor
+	HistoryPaused      bool
+	HistoryContinuedAt int64
 }
 
 type SpaceAssignment struct {
@@ -76,6 +86,27 @@ type SpaceAssignment struct {
 	OwnerID    string
 	ChatKey    string
 	AssignedAt int64
+}
+
+type SpaceInvite struct {
+	ID          string
+	SpaceID     string
+	Email       string
+	EmailDigest string
+	InvitedAt   int64
+	ExpiresAt   int64
+}
+
+type SpaceJoinRequest struct {
+	SpaceID     string
+	UserID      string
+	RequestedAt int64
+}
+
+type SpaceLink struct {
+	SpaceID   string
+	Token     string
+	ExpiresAt int64
 }
 
 type SpaceMember struct {
@@ -98,8 +129,9 @@ type StateVersion struct {
 }
 
 type User struct {
-	ID        string
-	Provider  api.Provider
-	Subject   string
-	CreatedAt int64
+	ID          string
+	Provider    api.Provider
+	Subject     string
+	CreatedAt   int64
+	EmailDigest string
 }

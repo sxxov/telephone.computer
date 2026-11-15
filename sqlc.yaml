@@ -61,6 +61,10 @@ sql:
             go_type: { import: telephone.computer/shared/gen/api/v1, type: Plan }
           - column: space_members.role
             go_type: { import: telephone.computer/shared/gen/api/v1, type: Role }
+          - column: spaces.color
+            go_type: { import: telephone.computer/shared/gen/api/v1, type: SpaceColor }
+          - column: spaces.history_paused
+            go_type: bool
   # A tenant file (RFC §7.2). Its boolean columns are INTEGER in a STRICT table, read and written as bool.
   - engine: sqlite
     schema: [server/store/tenant, shared/sqltx/schema.sql]
