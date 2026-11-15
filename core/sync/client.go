@@ -116,8 +116,7 @@ func maxAge(header http.Header) time.Duration {
 func (c *Client) UploadWindow(ctx context.Context, req *apiv1.UploadWindowRequest) (*apiv1.UploadWindowResponse,
 	error,
 ) {
-	deadline := callOverhead + time.Duration(req.GetWaitMs())*time.Millisecond +
-		time.Duration(proto.Size(req))*time.Second/uplinkBytesMin
+	deadline := callOverhead + time.Duration(req.GetWaitMs())*time.Millisecond + uplink(req)
 	ctx, cancel := context.WithTimeout(ctx, deadline)
 	defer cancel()
 	return c.chat.UploadWindow(ctx, req)
@@ -132,20 +131,20 @@ func (c *Client) RegisterChats(ctx context.Context, req *apiv1.RegisterChatsRequ
 	return c.chat.RegisterChats(ctx, req)
 }
 
-// DeleteSource tells the server messages of a chat were deleted (RFC §7.3), within callOverhead: the server's own
-// work is one write and a copy of the user's file to its backup.
+// DeleteSource tells the server messages of a chat were deleted (RFC §7.3), within callOverhead and its bytes at
+// uplinkBytesMin: the server's own work is one write and a copy of the user's file to its backup.
 func (c *Client) DeleteSource(ctx context.Context, req *apiv1.DeleteSourceRequest) (*apiv1.DeleteSourceResponse,
 	error,
 ) {
-	ctx, cancel := context.WithTimeout(ctx, callOverhead)
+	ctx, cancel := context.WithTimeout(ctx, callOverhead+uplink(req))
 	defer cancel()
 	return c.chat.DeleteSource(ctx, req)
 }
 
-// Remember asks the server to remember one message (ME-5), within rememberWait: an interactive call's deadline (RFC
-// §7.3), and its bytes at uplinkBytesMin.
+// Remember asks the server to remember one message (ME-5), within callOverhead, rememberWait (an interactive call's
+// deadline, RFC §7.3) and its bytes at uplinkBytesMin.
 func (c *Client) Remember(ctx context.Context, req *apiv1.RememberRequest) (*apiv1.RememberResponse, error) {
-	ctx, cancel := context.WithTimeout(ctx, rememberWait+time.Duration(proto.Size(req))*time.Second/uplinkBytesMin)
+	ctx, cancel := context.WithTimeout(ctx, callOverhead+rememberWait+uplink(req))
 	defer cancel()
 	return c.chat.Remember(ctx, req)
 }
@@ -157,6 +156,11 @@ func (c *Client) ClearMemories(ctx context.Context, req *apiv1.ClearMemoriesRequ
 	ctx, cancel := context.WithTimeout(ctx, callOverhead)
 	defer cancel()
 	return c.chat.ClearMemories(ctx, req)
+}
+
+// uplink is how long req's bytes take at uplinkBytesMin.
+func uplink(req proto.Message) time.Duration {
+	return time.Duration(proto.Size(req)) * time.Second / uplinkBytesMin
 }
 
 // session sets each call's Authorization to the session token, read from the host's keychain within the call's own
