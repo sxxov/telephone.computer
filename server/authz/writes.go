@@ -5,6 +5,7 @@ import (
 	"database/sql"
 
 	authzdb "telephone.computer/server/authz/internal/gen"
+	"telephone.computer/server/store/control"
 	controldb "telephone.computer/server/store/control/gen"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 )
@@ -85,9 +86,9 @@ func BumpMembers(ctx context.Context, tx *sql.Tx, g Grant) error {
 	if err != nil {
 		return err
 	}
-	q, now := controldb.New(tx), g.d.at.UnixMicro()
+	q := controldb.New(tx)
 	for _, user := range members {
-		if err := q.BumpStateVersion(ctx, controldb.BumpStateVersionParams{UserID: user, Now: now}); err != nil {
+		if err := control.BumpState(ctx, q, user, g.d.at); err != nil {
 			return err
 		}
 	}

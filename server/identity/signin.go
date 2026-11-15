@@ -12,6 +12,7 @@ import (
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	"telephone.computer/server/identity/idtoken"
 	"telephone.computer/server/identity/session"
+	"telephone.computer/server/store/control"
 	controldb "telephone.computer/server/store/control/gen"
 	"telephone.computer/shared/digest"
 	apiv1 "telephone.computer/shared/gen/api/v1"
@@ -93,7 +94,7 @@ func (s *Service) keepEmail(ctx context.Context, q *controldb.Queries, user, ema
 	if err != nil || changed == 0 {
 		return err
 	}
-	return q.BumpStateVersion(ctx, controldb.BumpStateVersionParams{UserID: user, Now: now.UnixMicro()})
+	return control.BumpState(ctx, q, user, now)
 }
 
 // SignOut signs the calling device out, as Revoke does another.

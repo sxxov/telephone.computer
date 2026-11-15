@@ -18,6 +18,7 @@ import (
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	"telephone.computer/server/authz"
 	"telephone.computer/server/identity/session"
+	"telephone.computer/server/store/control"
 	controldb "telephone.computer/server/store/control/gen"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/sqltx"
@@ -210,8 +211,6 @@ func (s *Service) own(ctx context.Context, action authz.Action, space string,
 		if err != nil || !changed {
 			return err
 		}
-		return controldb.New(tx).BumpStateVersion(ctx, controldb.BumpStateVersionParams{
-			UserID: user, Now: g.At().UnixMicro(),
-		})
+		return control.BumpState(ctx, controldb.New(tx), user, g.At())
 	})
 }

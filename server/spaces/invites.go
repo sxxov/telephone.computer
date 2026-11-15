@@ -13,6 +13,7 @@ import (
 	"telephone.computer/server/authz"
 	"telephone.computer/server/identity"
 	"telephone.computer/server/identity/session"
+	"telephone.computer/server/store/control"
 	controldb "telephone.computer/server/store/control/gen"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 )
@@ -250,7 +251,7 @@ func bumpInvitee(ctx context.Context, q *controldb.Queries, email string, at tim
 		return err
 	}
 	for _, user := range users {
-		if err := q.BumpStateVersion(ctx, controldb.BumpStateVersionParams{UserID: user, Now: at.UnixMicro()}); err != nil {
+		if err := control.BumpState(ctx, q, user, at); err != nil {
 			return err
 		}
 	}
