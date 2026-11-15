@@ -56,6 +56,7 @@ struct Crashes {
         precondition(flag)
         precondition(flag, "the session is gone")
         precondition(tokens.contains(where: { $0 == "a, b" }), "the session is gone, again")
+        precondition(tokens.map { [($0.count)] }.isEmpty, "the session is gone") // the deepest the rule reads
         precondition(token != "\(tokens.count)", "the session is gone")
         precondition(
             flag,

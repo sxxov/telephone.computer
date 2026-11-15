@@ -1,7 +1,7 @@
 // Command generate runs every code generator (buf generate, sqlc, the server's .env.example from server/config, the
-// design tokens: the apps' from schema/design, and the tokens generator's fixture, then the patched copies of upstream
-// modules), writing the gen/ directories. With --check it writes nothing and fails when any gen/ directory differs
-// from what the generators would write now.
+// design tokens: the apps' from schema/design, and the tokens generator's fixture, then SwiftLint's custom rules from
+// tools/codegen/swiftlint and the patched copies of upstream modules), writing the gen/ directories. With --check it
+// writes nothing and fails when any gen/ directory differs from what the generators would write now.
 package main
 
 import (
@@ -64,8 +64,8 @@ var templates = []string{
 	"buf.gen.yaml", "buf.gen.core.yaml", "buf.gen.server.yaml", "tools/codegen/fixture/buf.gen.yaml",
 }
 
-// generate runs every generator, buf, sqlc, .env.example, the tokens, then the patched copies, rooting their output at
-// dir, or in the tree when dir is empty.
+// generate runs every generator, buf, sqlc, .env.example, the tokens, SwiftLint's rules, then the patched copies,
+// rooting their output at dir, or in the tree when dir is empty.
 func generate(dir string) (err error) {
 	// buf.gen.yaml runs tools/codegen as protoc-gen-telephone from PATH. It is built before buf runs: it links the
 	// option types in shared/gen, which buf's clean deletes before any plugin starts.
@@ -100,6 +100,9 @@ func generate(dir string) (err error) {
 		return err
 	}
 	if err := tokensInto(dir); err != nil {
+		return err
+	}
+	if err := swiftLintInto(dir); err != nil {
 		return err
 	}
 	return patchedInto(dir)
