@@ -77,6 +77,9 @@ func made(t testing.TB) []httpstub.Exchange {
 	}
 }
 
+// waitMax is the longest an upload may wait for its window's processing, as the schema bounds wait_ms.
+const waitMax = apiv1.UploadWindowRequest_WaitMsLte * time.Millisecond
+
 // upload is the test window of text from Aisha to the owner, as the device keys it, waiting wait.
 func upload(text string, wait time.Duration, ids ...string) apiv1server.UploadWindowRequest {
 	if len(ids) == 0 {
@@ -238,7 +241,7 @@ func TestUploadsOfOneWindowMakeItOnce(t *testing.T) {
 				var uploads sync.WaitGroup
 				for range tc.racing {
 					uploads.Go(func() {
-						res, err := s.UploadWindow(ctx, upload("Dinner at Rasa at 7?", window.WaitMax))
+						res, err := s.UploadWindow(ctx, upload("Dinner at Rasa at 7?", waitMax))
 						summarised(t, res, err, false)
 					})
 				}
@@ -312,7 +315,7 @@ func TestAdmissionRefusesWithWhenToRetry(t *testing.T) {
 				ctx := h.signedIn(t)
 				h.used(t, tc.used)
 				s := h.serve(httpstub.New(t), log)
-				req := upload("Dinner at Rasa at 7?", window.WaitMax, "m1", "m2")
+				req := upload("Dinner at Rasa at 7?", waitMax, "m1", "m2")
 				if tc.change != nil {
 					tc.change(&req)
 				}
@@ -339,7 +342,7 @@ func TestASpendLimitKeepsTheWindow(t *testing.T) {
 			func(http.Header, []byte) error { return nil },
 			httpstub.JSON(t, http.StatusTooManyRequests, map[string]any{"error": map[string]any{
 				"code": "insufficient_quota", "message": logtest.Sentinel}}))), log)
-		res, err := s.UploadWindow(ctx, upload(logtest.Sentinel, window.WaitMax))
+		res, err := s.UploadWindow(ctx, upload(logtest.Sentinel, waitMax))
 		if form, holds := logtest.Holds(res.String()); err != nil || holds ||
 			res.GetPending().GetRetryAfterMs() != 30_000 || res.GetSummary() != nil {
 			t.Errorf("UploadWindow = %v, %v, holding the content %s; want pending for 30s, without it", res, err, form)
@@ -385,7 +388,7 @@ func TestARestartBetweenTheTwoTransactionsAppliesTheReceipt(t *testing.T) {
 		t.Fatal("the child did not die between the tenant transaction and the control one")
 	}
 	s := h.serve(httpstub.New(t), logtest.New(t))
-	res, err := s.UploadWindow(ctx, upload("Dinner at Rasa at 7?", window.WaitMax))
+	res, err := s.UploadWindow(ctx, upload("Dinner at Rasa at 7?", waitMax))
 	summarised(t, res, err, false)
 	h.land(t)
 	res, err = s.UploadWindow(ctx, upload("Dinner at Rasa at 7?", 0))
@@ -397,7 +400,7 @@ func TestARestartBetweenTheTwoTransactionsAppliesTheReceipt(t *testing.T) {
 	h.booted = time.Now().Add(time.Millisecond) // the next boot, after every commit
 	h.copies = replica.New(config.Replica{Dir: bucket}, dir, logging.New(io.Discard))
 	again := h.serve(httpstub.New(t), logtest.New(t))
-	res, err = again.UploadWindow(ctx, upload("Dinner at Rasa at 7?", window.WaitMax))
+	res, err = again.UploadWindow(ctx, upload("Dinner at Rasa at 7?", waitMax))
 	summarised(t, res, err, false)
 	h.land(t)
 	res, err = again.UploadWindow(ctx, upload("Dinner at Rasa at 7?", 0))
@@ -445,7 +448,7 @@ func TestARestoreOfAnOlderTenantFileMakesTheWindowAgain(t *testing.T) {
 			t.Fatal(err)
 		}
 		s := h.serve(httpstub.New(t, made(t)...), log)
-		res, err := s.UploadWindow(ctx, upload("Dinner at Rasa at 7?", window.WaitMax))
+		res, err := s.UploadWindow(ctx, upload("Dinner at Rasa at 7?", waitMax))
 		summarised(t, res, err, false)
 		h.land(t)
 
@@ -463,7 +466,7 @@ func TestARestoreOfAnOlderTenantFileMakesTheWindowAgain(t *testing.T) {
 			t.Fatal("the restore did not bring back control.db with the window and the tenant file without it")
 		}
 		s = h.serve(httpstub.New(t, made(t)...), log)
-		res, err = s.UploadWindow(ctx, upload("Dinner at Rasa at 7?", window.WaitMax))
+		res, err = s.UploadWindow(ctx, upload("Dinner at Rasa at 7?", waitMax))
 		summarised(t, res, err, false)
 		h.land(t)
 		res, err = s.UploadWindow(ctx, upload("Dinner at Rasa at 7?", 0))
