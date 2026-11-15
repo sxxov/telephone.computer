@@ -32,6 +32,8 @@ type A = *T
 
 var V int
 
+const C = 1
+
 func G[E any](e E) E { return e }
 
 func F() {
@@ -99,6 +101,7 @@ func TestFull(t *testing.T) {
 	embedded, _, _ := types.LookupFieldOrMethod(pkg.Scope().Lookup("W").Type(), false, pkg, "g")
 	var none *types.Func
 	var noType *types.TypeName
+	var noConst *types.Const
 	for _, tc := range []struct {
 		name string
 		obj  types.Object
@@ -108,6 +111,8 @@ func TestFull(t *testing.T) {
 		{"a method", method, "(telephone.computer/x.T).M"},
 		{"a package-level variable", pkg.Scope().Lookup("V"), "telephone.computer/x.V"},
 		{"a local variable", local, ""},
+		{"a package-level constant", pkg.Scope().Lookup("C"), "telephone.computer/x.C"},
+		{"a predeclared constant", types.Universe.Lookup("true"), ""},
 		{"a type", pkg.Scope().Lookup("T"), "telephone.computer/x.T"},
 		{"an alias", pkg.Scope().Lookup("A"), "telephone.computer/x.A"},
 		{"a local type", localType, ""},
@@ -119,6 +124,7 @@ func TestFull(t *testing.T) {
 		{"a predeclared type", types.Universe.Lookup("error"), ""},
 		{"no function", none, ""},
 		{"no type", noType, ""},
+		{"no constant", noConst, ""},
 		{"nothing", nil, ""},
 	} {
 		if got := names.Full(tc.obj); got != tc.want {

@@ -102,6 +102,10 @@ func Product(pass *analysis.Pass) bool {
 // Tools is the import path of the tools module, which holds the development tools and never ships.
 const Tools = Root + "/tools"
 
+// CoreRuns are the modules whose code the core runs, which the apps' binds link: the core, and the shared module,
+// whose code cannot know whether the core or the server called it.
+var CoreRuns = []string{Root + "/core", Root + "/shared"}
+
 // Config is the import path of server/config, which reads the server's environment once, at boot, into one typed
 // Config (RFC 8.3). Besides it, only a main package reads the environment.
 const Config = Root + "/server/config"

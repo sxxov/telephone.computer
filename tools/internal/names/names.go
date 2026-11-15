@@ -46,8 +46,8 @@ func Ident(expr ast.Expr) *ast.Ident {
 }
 
 // Full is the full name of a function, such as os.Getenv or (*os.File).Name, of a package-level variable, such as
-// net/http.DefaultClient, of a package-level type, such as net/http.Client, or of a field of a package-level struct
-// type, such as net/http.Response.Body, or "" for any other object and for none.
+// net/http.DefaultClient, or constant, such as syscall.Stderr, of a package-level type, such as net/http.Client, or of a
+// field of a package-level struct type, such as net/http.Response.Body, or "" for any other object and for none.
 func Full(obj types.Object) string {
 	switch obj := obj.(type) {
 	case *types.Func:
@@ -62,6 +62,10 @@ func Full(obj types.Object) string {
 			return packageLevel(obj)
 		}
 	case *types.TypeName:
+		if obj != nil {
+			return packageLevel(obj)
+		}
+	case *types.Const:
 		if obj != nil {
 			return packageLevel(obj)
 		}
