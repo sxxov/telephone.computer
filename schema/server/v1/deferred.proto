@@ -1,0 +1,27 @@
+syntax = "proto3";
+
+// What the server keeps for itself in control.db, which no client sends or reads. It is generated under server/ alone,
+// never into shared/gen, so the core links none of it. Its stored names and payloads outlive the binary that wrote
+// them, so buf breaking holds it as it does the server API. It is a queue's, so tools/sensitivity refuses content and
+// secrets here (C21).
+package server.v1;
+
+import "privacy/v1/privacy.proto";
+
+// DeferredKind is a kind of work in control.db's deferred table (RFC §7.3), which server/deferred runs with that
+// kind's handler. Each kind's payload is the message named as the kind is, without its prefix (DEFERRED_KIND_DOORBELL
+// is Doorbell), which the row holds as protobuf binary. A new kind brings the migration that rebuilds deferred's CHECK.
+enum DeferredKind {
+  DEFERRED_KIND_UNSPECIFIED = 0;
+  // A content-free doorbell to one device (RFC §7.8).
+  DEFERRED_KIND_DOORBELL = 1;
+}
+
+// Doorbell is a doorbell's work: the device to ring, and the login it names.
+message Doorbell {
+  // The device's id.
+  string device_id = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  // The opaque reference the core minted for the login whose push rang (RFC §5.8), which the device's core connects;
+  // empty for the server's own changes, which name no login.
+  string login = 2 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+}

@@ -58,9 +58,11 @@ func run(check bool) (err error) {
 	return nil
 }
 
-// templates are buf's generation templates: the server API's, then the core API's and the codegen fixture's, whose
-// inputs leave privacy/v1/privacy.proto an import.
-var templates = []string{"buf.gen.yaml", "buf.gen.core.yaml", "tools/codegen/fixture/buf.gen.yaml"}
+// templates are buf's generation templates: the server API's, then the core API's, the server's own types' and the
+// codegen fixture's, whose inputs leave privacy/v1/privacy.proto an import.
+var templates = []string{
+	"buf.gen.yaml", "buf.gen.core.yaml", "buf.gen.server.yaml", "tools/codegen/fixture/buf.gen.yaml",
+}
 
 // generate runs every generator, buf, sqlc, .env.example, the tokens, then the patched copies, rooting their output at
 // dir, or in the tree when dir is empty.

@@ -1,0 +1,35 @@
+# The server's own stored types (schema/server: the deferred table's kinds and payloads), which only the server links:
+# Go types, stored names and CHECKs under server/gen, never in shared/gen, so the core imports none of them. No Connect,
+# client or analyzer output, since no client sends or reads them. Its input is schema/server alone, so
+# privacy/v1/privacy.proto is an import, as in buf.gen.core.yaml: nothing writes a second privacy.pb.go, and the .pb.go
+# keep their (privacy.v1.sensitivity) options. Paths are from the repository root; `mise run gen` runs it after
+# buf.gen.yaml.
+version: v2
+clean: true
+managed:
+  enabled: true
+  override:
+    - file_option: go_package_prefix
+      value: telephone.computer/shared/gen
+    - file_option: go_package_prefix
+      path: server
+      value: telephone.computer/server/gen
+inputs:
+  - directory: schema
+    paths: [schema/server]
+plugins:
+  - local: [go, tool, protoc-gen-go]
+    out: server/gen
+    opt: paths=source_relative
+    types: [server.v1]
+  # Each enum's stored names and CHECK, as for api.v1.
+  - local: protoc-gen-telephone
+    out: server/gen
+    opt: lang=go-stored
+    strategy: all
+    types: [server.v1]
+  - local: protoc-gen-telephone
+    out: server/gen
+    opt: lang=sql
+    strategy: all
+    types: [server.v1]
