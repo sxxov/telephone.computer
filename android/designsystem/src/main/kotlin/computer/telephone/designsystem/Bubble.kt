@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.constrainHeight
 import computer.telephone.coreclient.MemoryMark
 import computer.telephone.coreclient.MessageStatus
+import computer.telephone.coreclient.RunPosition
 import computer.telephone.coreclient.TimelineRow
 import java.time.Instant
 
@@ -139,6 +140,7 @@ internal fun sampleRow(
         status = status,
         quote = TimelineRow.Quote.Empty,
         memory = MemoryMark.NONE,
+        run = RunPosition.ALONE,
     )
 
 // A row as wide as the timeline with the bubble on its side, offered all of it but the far side (Layout.bubbleFarSide),

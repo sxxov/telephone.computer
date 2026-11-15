@@ -3,6 +3,18 @@
 
 import Foundation
 
+/// RunPosition is where a message stands in its run: alone, or first, in the middle or last of several.
+public enum RunPosition: Int32, CaseIterable, Hashable, Sendable, ProtoEnum {
+    /// Neither the message before it nor the one after is the same sender's on the same day.
+    case alone = 1
+    /// The message after it joins it; the one before does not.
+    case first = 2
+    /// The messages before and after it both join it.
+    case middle = 3
+    /// The message before it joins it; the one after does not.
+    case last = 4
+}
+
 /// MediaKind is what a message carries besides text, as the source's chat list names it: the product steward's list,
 /// provisional until the owner's phone check. It holds only the kinds the core reads from what mautrix's connectors
 /// mark; a live location, view-once media and a poll each join it with the read that sets it.
@@ -85,8 +97,12 @@ public struct TimelineRow: ObservedRow {
     public var deleted: Bool
     /// The message's memory mark (ME-4).
     public var memory: MemoryMark
+    /// Where the message stands in its run, the messages one sender sent in a row on one day in the device's time zone,
+    /// which the conversation draws joined (C150). The core decides it from the sender's identity, never a name, and
+    /// from the messages beside it, including those just outside the observed window.
+    public var run: RunPosition
 
-    public init(key: String = "", senderName: String = "", fromMe: Bool = false, text: String = "", sentAt: Date, status: MessageStatus, quote: TimelineRow.Quote, reactions: [TimelineRow.Reaction] = [], edited: Bool = false, deleted: Bool = false, memory: MemoryMark) {
+    public init(key: String = "", senderName: String = "", fromMe: Bool = false, text: String = "", sentAt: Date, status: MessageStatus, quote: TimelineRow.Quote, reactions: [TimelineRow.Reaction] = [], edited: Bool = false, deleted: Bool = false, memory: MemoryMark, run: RunPosition) {
         self.key = key
         self.senderName = senderName
         self.fromMe = fromMe
@@ -98,6 +114,7 @@ public struct TimelineRow: ObservedRow {
         self.edited = edited
         self.deleted = deleted
         self.memory = memory
+        self.run = run
     }
 
     /// Quote is the message a reply quotes, or that it replies to none.
@@ -173,6 +190,7 @@ extension TimelineRow: ProtoMessage {
         var edited: Bool = false
         var deleted: Bool = false
         var memory: MemoryMark? = nil
+        var run: RunPosition? = nil
         while let tag = try r.next() {
             switch tag.field {
             case 1: key = try r.string()
@@ -186,10 +204,11 @@ extension TimelineRow: ProtoMessage {
             case 9: edited = try r.bool()
             case 10: deleted = try r.bool()
             case 11: memory = try r.enumValue(MemoryMark.self)
+            case 12: run = try r.enumValue(RunPosition.self)
             default: try r.skip(tag.wire)
             }
         }
-        self.init(key: key, senderName: senderName, fromMe: fromMe, text: text, sentAt: try required(sentAt, "core.v1.TimelineRow.sent_at"), status: try required(status, "core.v1.TimelineRow.status"), quote: try required(quote, "core.v1.TimelineRow.quote"), reactions: reactions, edited: edited, deleted: deleted, memory: try required(memory, "core.v1.TimelineRow.memory"))
+        self.init(key: key, senderName: senderName, fromMe: fromMe, text: text, sentAt: try required(sentAt, "core.v1.TimelineRow.sent_at"), status: try required(status, "core.v1.TimelineRow.status"), quote: try required(quote, "core.v1.TimelineRow.quote"), reactions: reactions, edited: edited, deleted: deleted, memory: try required(memory, "core.v1.TimelineRow.memory"), run: try required(run, "core.v1.TimelineRow.run"))
     }
 
     func write(to w: inout ProtoWriter) {
@@ -204,12 +223,13 @@ extension TimelineRow: ProtoMessage {
         w.bool(9, edited)
         w.bool(10, deleted)
         w.enumValue(11, memory)
+        w.enumValue(12, run)
     }
 }
 
 extension TimelineRow: Redacting {
     public var customMirror: Mirror {
-        Mirror(self, children: ["key": Redacted(), "senderName": Redacted(), "fromMe": fromMe, "text": Redacted(), "sentAt": sentAt, "status": status, "quote": quote, "reactions": reactions, "edited": edited, "deleted": deleted, "memory": memory], displayStyle: .struct)
+        Mirror(self, children: ["key": Redacted(), "senderName": Redacted(), "fromMe": fromMe, "text": Redacted(), "sentAt": sentAt, "status": status, "quote": quote, "reactions": reactions, "edited": edited, "deleted": deleted, "memory": memory, "run": run], displayStyle: .struct)
     }
 }
 

@@ -95,12 +95,13 @@ func RowidOf(key string) (int64, bool) {
 }
 
 // timelineRow is a message as the conversation draws it, keyed by its rowid. The store holds no message's quote,
-// reactions or edits yet, and the server sends no memories, so every row quotes none and has no memory mark.
+// reactions or edits yet, and the server sends no memories, so every row quotes none and has no memory mark. Each
+// stands alone in its run until the core decides runs.
 func timelineRow(row coredb.TimelineAtOrBeforeRow) *corev1.TimelineRow {
 	return &corev1.TimelineRow{Key: rowKey(row.Rowid), SenderName: senderNameOf(row.SenderName, row.FromMe),
 		FromMe: row.FromMe, Text: row.Text, SentAt: timestamppb.New(time.UnixMilli(row.SortTs)), Status: row.Status,
 		Quote:  &corev1.TimelineRow_Quote{Quote: &corev1.TimelineRow_Quote_Empty_{Empty: &corev1.TimelineRow_Quote_Empty{}}},
-		Memory: corev1.MemoryMark_MEMORY_MARK_NONE}
+		Memory: corev1.MemoryMark_MEMORY_MARK_NONE, Run: corev1.RunPosition_RUN_POSITION_ALONE}
 }
 
 // senderNameOf is the name a message shows for its sender, as every read that names one gives it: the sender's display

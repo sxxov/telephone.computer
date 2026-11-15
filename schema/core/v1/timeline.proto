@@ -30,6 +30,10 @@ message TimelineRow {
   bool deleted = 10;
   // The message's memory mark (ME-4).
   MemoryMark memory = 11;
+  // Where the message stands in its run, the messages one sender sent in a row on one day in the device's time zone,
+  // which the conversation draws joined (C150). The core decides it from the sender's identity, never a name, and
+  // from the messages beside it, including those just outside the observed window.
+  RunPosition run = 12;
 
   // Quote is the message a reply quotes, or that it replies to none.
   message Quote {
@@ -56,6 +60,19 @@ message TimelineRow {
     // How many people reacted with it.
     uint32 count = 2;
   }
+}
+
+// RunPosition is where a message stands in its run: alone, or first, in the middle or last of several.
+enum RunPosition {
+  RUN_POSITION_UNSPECIFIED = 0;
+  // Neither the message before it nor the one after is the same sender's on the same day.
+  RUN_POSITION_ALONE = 1;
+  // The message after it joins it; the one before does not.
+  RUN_POSITION_FIRST = 2;
+  // The messages before and after it both join it.
+  RUN_POSITION_MIDDLE = 3;
+  // The message before it joins it; the one after does not.
+  RUN_POSITION_LAST = 4;
 }
 
 // MessageSummary is a message in one line, as the chat list's preview and a reply's quote draw it. Each app draws the

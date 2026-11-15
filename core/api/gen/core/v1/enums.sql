@@ -14,6 +14,9 @@ CHECK (<column> IN ('phone_number', 'username', 'password', 'email', 'code', 'te
 -- core.v1.SyncState
 CHECK (<column> IN ('connecting', 'syncing', 'connected', 'waiting_for_network', 'reconnecting', 'logged_out', 'paused') /* enum core.v1.SyncState */)
 
+-- core.v1.RunPosition
+CHECK (<column> IN ('alone', 'first', 'middle', 'last') /* enum core.v1.RunPosition */)
+
 -- core.v1.MediaKind
 CHECK (<column> IN ('none', 'photo', 'video', 'voice', 'audio', 'document', 'sticker', 'gif', 'contact', 'location') /* enum core.v1.MediaKind */)
 

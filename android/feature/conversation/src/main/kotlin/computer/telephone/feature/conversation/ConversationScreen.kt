@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import computer.telephone.coreclient.MemoryMark
 import computer.telephone.coreclient.MessageStatus
+import computer.telephone.coreclient.RunPosition
 import computer.telephone.coreclient.TimelineRow
 import computer.telephone.designsystem.Composer
 import computer.telephone.designsystem.ContentSwitch
@@ -171,4 +172,5 @@ private fun sample(
     status = status,
     quote = TimelineRow.Quote.Empty,
     memory = MemoryMark.NONE,
+    run = RunPosition.ALONE,
 )

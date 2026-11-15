@@ -94,6 +94,20 @@ func (x SyncState) Value() (driver.Value, error) { return storedValue(x, syncSta
 // Scan sets x from its stored name.
 func (x *SyncState) Scan(src any) error { return scanStored(x, src, syncStateStored) }
 
+// runPositionStored is each RunPosition case's stored name, as the CHECK in enums.sql lists them.
+var runPositionStored = map[RunPosition]string{
+	RunPosition_RUN_POSITION_ALONE:  "alone",
+	RunPosition_RUN_POSITION_FIRST:  "first",
+	RunPosition_RUN_POSITION_MIDDLE: "middle",
+	RunPosition_RUN_POSITION_LAST:   "last",
+}
+
+// Value is x's stored name.
+func (x RunPosition) Value() (driver.Value, error) { return storedValue(x, runPositionStored) }
+
+// Scan sets x from its stored name.
+func (x *RunPosition) Scan(src any) error { return scanStored(x, src, runPositionStored) }
+
 // mediaKindStored is each MediaKind case's stored name, as the CHECK in enums.sql lists them.
 var mediaKindStored = map[MediaKind]string{
 	MediaKind_MEDIA_KIND_NONE:     "none",

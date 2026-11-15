@@ -5,6 +5,18 @@ package computer.telephone.coreclient
 
 import java.time.Instant
 
+// RunPosition is where a message stands in its run: alone, or first, in the middle or last of several.
+enum class RunPosition(override val number: Int) : ProtoEnum {
+    // Neither the message before it nor the one after is the same sender's on the same day.
+    ALONE(1),
+    // The message after it joins it; the one before does not.
+    FIRST(2),
+    // The messages before and after it both join it.
+    MIDDLE(3),
+    // The message before it joins it; the one after does not.
+    LAST(4),
+}
+
 // MediaKind is what a message carries besides text, as the source's chat list names it: the product steward's list,
 // provisional until the owner's phone check. It holds only the kinds the core reads from what mautrix's connectors
 // mark; a live location, view-once media and a poll each join it with the read that sets it.
@@ -87,8 +99,12 @@ data class TimelineRow(
     val deleted: Boolean = false,
     // The message's memory mark (ME-4).
     val memory: MemoryMark,
+    // Where the message stands in its run, the messages one sender sent in a row on one day in the device's time zone,
+    // which the conversation draws joined (C150). The core decides it from the sender's identity, never a name, and
+    // from the messages beside it, including those just outside the observed window.
+    val run: RunPosition,
 ) : ObservedRow {
-    override fun toString(): String = "TimelineRow(key=[redacted], senderName=[redacted], fromMe=${fromMe}, text=[redacted], sentAt=${sentAt}, status=${status}, quote=${quote}, reactions=${reactions}, edited=${edited}, deleted=${deleted}, memory=${memory})"
+    override fun toString(): String = "TimelineRow(key=[redacted], senderName=[redacted], fromMe=${fromMe}, text=[redacted], sentAt=${sentAt}, status=${status}, quote=${quote}, reactions=${reactions}, edited=${edited}, deleted=${deleted}, memory=${memory}, run=${run})"
 
     // Quote is the message a reply quotes, or that it replies to none.
     sealed interface Quote {
@@ -186,6 +202,7 @@ data class TimelineRow(
             var edited = false
             var deleted = false
             var memory: MemoryMark? = null
+            var run: RunPosition? = null
             while (true) {
                 val tag = r.next() ?: break
                 when (tag ushr 3) {
@@ -200,10 +217,11 @@ data class TimelineRow(
                     9 -> edited = r.bool()
                     10 -> deleted = r.bool()
                     11 -> memory = r.enumValue(MemoryMark.entries)
+                    12 -> run = r.enumValue(RunPosition.entries)
                     else -> r.skip(tag)
                 }
             }
-            return TimelineRow(key = key, senderName = senderName, fromMe = fromMe, text = text, sentAt = required(sentAt, "core.v1.TimelineRow.sent_at"), status = required(status, "core.v1.TimelineRow.status"), quote = required(quote, "core.v1.TimelineRow.quote"), reactions = reactions, edited = edited, deleted = deleted, memory = required(memory, "core.v1.TimelineRow.memory"))
+            return TimelineRow(key = key, senderName = senderName, fromMe = fromMe, text = text, sentAt = required(sentAt, "core.v1.TimelineRow.sent_at"), status = required(status, "core.v1.TimelineRow.status"), quote = required(quote, "core.v1.TimelineRow.quote"), reactions = reactions, edited = edited, deleted = deleted, memory = required(memory, "core.v1.TimelineRow.memory"), run = required(run, "core.v1.TimelineRow.run"))
         }
 
         override fun write(w: ProtoWriter, value: TimelineRow) {
@@ -218,6 +236,7 @@ data class TimelineRow(
             w.bool(9, value.edited)
             w.bool(10, value.deleted)
             w.enumValue(11, value.memory)
+            w.enumValue(12, value.run)
         }
     }
 }

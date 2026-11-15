@@ -28,10 +28,11 @@ func row(key, text string) *corev1.TimelineRow {
 		Status: corev1.MessageStatus_MESSAGE_STATUS_SENT})
 }
 
-// unquoted gives r what the core gives every row today: no quote and no memory mark.
+// unquoted gives r what the core gives every row today: no quote, no memory mark, and alone in its run.
 func unquoted(r *corev1.TimelineRow) *corev1.TimelineRow {
 	r.Quote = &corev1.TimelineRow_Quote{Quote: &corev1.TimelineRow_Quote_Empty_{Empty: &corev1.TimelineRow_Quote_Empty{}}}
 	r.Memory = corev1.MemoryMark_MEMORY_MARK_NONE
+	r.Run = corev1.RunPosition_RUN_POSITION_ALONE
 	return r
 }
 

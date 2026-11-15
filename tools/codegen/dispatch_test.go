@@ -61,7 +61,7 @@ func changes() *corev1.ObserveTimelineResponse {
 			Key: "a", SenderName: "A", SentAt: timestamppb.New(time.Unix(1234, 5)),
 			Status: corev1.MessageStatus_MESSAGE_STATUS_SENT, FromMe: true,
 			Quote:  &corev1.TimelineRow_Quote{Quote: &corev1.TimelineRow_Quote_Empty_{Empty: &corev1.TimelineRow_Quote_Empty{}}},
-			Memory: corev1.MemoryMark_MEMORY_MARK_NONE,
+			Memory: corev1.MemoryMark_MEMORY_MARK_NONE, Run: corev1.RunPosition_RUN_POSITION_ALONE,
 		}},
 		Changes: []*corev1.RowChange{
 			{Change: &corev1.RowChange_Insert_{Insert: &corev1.RowChange_Insert{Row: 0, AfterKey: "b"}}},

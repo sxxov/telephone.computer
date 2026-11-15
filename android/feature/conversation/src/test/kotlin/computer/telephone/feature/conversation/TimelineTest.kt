@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToIndex
 import computer.telephone.coreclient.MemoryMark
 import computer.telephone.coreclient.MessageStatus
+import computer.telephone.coreclient.RunPosition
 import computer.telephone.coreclient.TimelineRow
 import computer.telephone.designsystem.TelephoneTheme
 import org.junit.Assert.assertEquals
@@ -245,6 +246,7 @@ class TimelineTest {
             status = status,
             quote = TimelineRow.Quote.Empty,
             memory = MemoryMark.NONE,
+            run = RunPosition.ALONE,
         )
     }
 }
