@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"slices"
 
 	"connectrpc.com/connect"
 
@@ -32,15 +31,9 @@ func (s *Service) DeleteSource(ctx context.Context, req apiv1server.DeleteSource
 				return err
 			}
 		}
-		cited, err := q.Citing(ctx, tenantdb.CitingParams{ChatKey: req.ChatKey, Ids: req.MessageIds})
+		ids, err := q.CitingMemories(ctx, tenantdb.CitingMemoriesParams{ChatKey: req.ChatKey, Ids: req.MessageIds})
 		if err != nil {
 			return err
-		}
-		var ids []string
-		for _, c := range cited {
-			if !slices.Contains(ids, c.MemoryID) {
-				ids = append(ids, c.MemoryID)
-			}
 		}
 		return q.DeleteMemories(ctx, ids)
 	})

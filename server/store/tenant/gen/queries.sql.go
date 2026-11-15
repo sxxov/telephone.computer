@@ -335,6 +335,51 @@ func (q *Queries) Citing(ctx context.Context, arg CitingParams) ([]Citation, err
 	return items, nil
 }
 
+const citingMemories = `-- name: CitingMemories :many
+SELECT DISTINCT c.memory_id FROM citations c JOIN memories m ON m.id = c.memory_id
+WHERE m.chat_key = ?1 AND c.message_id IN (/*SLICE:ids*/?) ORDER BY c.memory_id
+`
+
+type CitingMemoriesParams struct {
+	ChatKey string
+	Ids     []string
+}
+
+// The chat's memories that cite any of its messages, by id, each once.
+func (q *Queries) CitingMemories(ctx context.Context, arg CitingMemoriesParams) ([]string, error) {
+	query := citingMemories
+	var queryParams []interface{}
+	queryParams = append(queryParams, arg.ChatKey)
+	if len(arg.Ids) > 0 {
+		for _, v := range arg.Ids {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:ids*/?", strings.Repeat(",?", len(arg.Ids))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var memory_id string
+		if err := rows.Scan(&memory_id); err != nil {
+			return nil, err
+		}
+		items = append(items, memory_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const clearChat = `-- name: ClearChat :exec
 DELETE FROM memories WHERE chat_key = ?1
 `

@@ -49,15 +49,9 @@ func (m Memories) List(ctx context.Context, req apiv1server.MemoryServiceListReq
 func (m Memories) BySources(ctx context.Context, req apiv1server.BySourcesRequest) (*apiv1.BySourcesResponse, error) {
 	var citing []*apiv1.Memory
 	err := m.s.read(ctx, session.CallerOf(ctx).User, func(q *tenantdb.Queries) error {
-		cited, err := q.Citing(ctx, tenantdb.CitingParams{ChatKey: req.ChatKey, Ids: req.MessageIds})
+		ids, err := q.CitingMemories(ctx, tenantdb.CitingMemoriesParams{ChatKey: req.ChatKey, Ids: req.MessageIds})
 		if err != nil {
 			return err
-		}
-		var ids []string
-		for _, c := range cited {
-			if !slices.Contains(ids, c.MemoryID) {
-				ids = append(ids, c.MemoryID)
-			}
 		}
 		citing, err = composed(ctx, q, ids)
 		return err
