@@ -87,11 +87,11 @@ func (s *Service) enter(ctx context.Context, k laneKey) (func(), error) {
 	}
 }
 
-// process makes the window in its lane: from the receipt, when the tenant file holds one (for a Remember, the memories
-// it made), or else by the pipeline and the tenant transaction; then the control transaction. Before the pipeline, a
-// write invalidates the memories citing an earlier revision of a message the window holds at a later one (an edit,
-// ME-3): they stay, as history, inactive, so extraction is not shown them as priors and makes them again from the new
-// text.
+// process makes the window in its lane: from the receipt, when the tenant file holds one (for a Remember, one that
+// still answers it: remembered), or else by the pipeline and the tenant transaction; then the control transaction.
+// Before the pipeline, a write invalidates the memories citing an earlier revision of a message the window holds at a
+// later one (an edit, ME-3): they stay, as history, inactive, so extraction is not shown them as priors and makes them
+// again from the new text.
 func (s *Service) process(ctx context.Context, w work, g authz.Grant) (outcome, error) {
 	f, release, err := s.tenants.Open(ctx, w.Tenant)
 	if err != nil {
@@ -105,10 +105,7 @@ func (s *Service) process(ctx context.Context, w work, g authz.Grant) (outcome, 
 	if err := f.Read(ctx, func(tx *sql.Tx) (err error) {
 		q := tenantdb.New(tx)
 		if w.Remember != "" {
-			// what a Remember made counts its one message, should control.db not have it yet
-			if found, err = remembered(ctx, q, w.Key); found {
-				o = outcome{space: g.Space(), messages: 1}
-			}
+			o, _, found, err = remembered(ctx, q, w.Key)
 		} else {
 			o, found, err = readReceipt(ctx, q, w.Key)
 		}
@@ -145,7 +142,7 @@ func (s *Service) process(ctx context.Context, w work, g authz.Grant) (outcome, 
 // answered unusably twice) is committed as failed, with no memory, so it is not tried again. A memory citing a message
 // DeleteSource named while the pipeline ran is left out: the delete commits first and the window drops it, or the
 // window commits first and the delete then deletes it (RFC §7.3), since the file's one writer orders the two. A
-// Remember writes no receipt: the memories it made, by its key, are its record.
+// Remember's receipt replaces its earlier run's, every memory of which was deleted.
 func (s *Service) make(ctx context.Context, f *sqltx.File, w work, g authz.Grant, fresh []ingest.Message) (
 	outcome, error,
 ) {
@@ -186,7 +183,9 @@ func (s *Service) make(ctx context.Context, f *sqltx.File, w work, g authz.Grant
 		}
 		o.committed = commitTime()
 		if w.Remember != "" {
-			return nil
+			if err := q.DropReceipt(ctx, w.Key); err != nil {
+				return err
+			}
 		}
 		if err := q.AddReceipt(ctx, tenantdb.AddReceiptParams{
 			WindowKey: w.Key, ChatKey: w.ChatKey, Kind: w.kind, SpaceID: g.Space(),

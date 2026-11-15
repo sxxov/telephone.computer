@@ -19,26 +19,27 @@ import (
 // failure did, answers Unavailable.
 var ErrNotRemembered = errors.New("the server could not make the memory now: call again after Retry-After")
 
-// Remember runs the request's message as a window of its own, keyed by RememberKey, through UploadWindow's admission,
-// flight and lane, with ingest's Remember naming it, so the model is asked to keep it however it was processed before
-// (ME-5). It waits for the run, as long as the call may (RFC §7.3's interactive deadline is the client's), and answers
-// the memories it made once the bucket holds them. A call again for the message at the same revision joins the run in
-// flight, or answers what it made without asking the model; once those memories are deleted, it asks again, and
+// Remember runs the request's message as a live window of its own, keyed by RememberKey, through UploadWindow's
+// admission, flight and lane, with ingest's Remember naming it, so the model is asked to keep it however it was
+// processed before (ME-5). It waits for the run, as long as the call may (RFC §7.3's interactive deadline is the
+// client's), and answers the memories it made once the bucket holds them. A Remember writes a receipt, as a window
+// does, so a call again for the message at the same revision joins the run in flight, or answers what it made, none
+// included, without asking the model; only once every memory it made is deleted does it ask again (remembered), and
 // committed_windows counts its message once.
 func (s *Service) Remember(ctx context.Context, req apiv1server.RememberRequest) (*apiv1.RememberResponse, error) {
 	user := session.CallerOf(ctx).User
 	window := apiv1server.UploadWindowRequest{WindowKey: RememberKey(req.ChatKey, req.Message), ChatKey: req.ChatKey,
-		Messages: []apiv1server.WindowMessage{req.Message}, Context: req.Context, Participants: req.Participants,
-		Self: req.Self}
+		Kind: apiv1.WindowKind_WINDOW_KIND_LIVE, Messages: []apiv1server.WindowMessage{req.Message},
+		Context: req.Context, Participants: req.Participants, Self: req.Self}
 	g, committed, err := s.granted(ctx, user, req.ChatKey, window.WindowKey)
 	if err != nil {
 		return nil, err
 	}
-	made, err := s.made(ctx, user, window.WindowKey)
+	made, found, err := s.made(ctx, user, window.WindowKey)
 	if err != nil {
 		return nil, err
 	}
-	if len(made) == 0 {
+	if !found {
 		f, err := s.admit(ctx, user, window, req.Message.Id, g, committed > 0)
 		if err != nil {
 			return nil, err
@@ -52,7 +53,7 @@ func (s *Service) Remember(ctx context.Context, req apiv1server.RememberRequest)
 			return nil, retried(connect.CodeUnavailable, ErrNotRemembered,
 				time.Duration(o.failed.GetPending().GetRetryAfterMs())*time.Millisecond)
 		}
-		if made, err = s.made(ctx, user, window.WindowKey); err != nil {
+		if made, _, err = s.made(ctx, user, window.WindowKey); err != nil {
 			return nil, err
 		}
 	}
@@ -68,17 +69,18 @@ func RememberKey(chat string, message apiv1server.WindowMessage) string {
 	return digest.Sum(digest.RememberKey, []any{chat, message.Id, message.Revision})
 }
 
-// made is what user's Remember keyed key made, as the API shows it.
-func (s *Service) made(ctx context.Context, user, key string) ([]*apiv1.Memory, error) {
-	var made []*apiv1.Memory
-	err := s.read(ctx, user, func(q *tenantdb.Queries) error {
-		ids, err := q.WindowMemories(ctx, key)
-		if err == nil {
-			made, err = composed(ctx, q, ids)
+// made is what user's Remember keyed key made, as the API shows it, and whether that answers it (remembered).
+func (s *Service) made(ctx context.Context, user, key string) (made []*apiv1.Memory, found bool, err error) {
+	err = s.read(ctx, user, func(q *tenantdb.Queries) error {
+		_, ids, ok, err := remembered(ctx, q, key)
+		if err != nil {
+			return err
 		}
+		found = ok
+		made, err = composed(ctx, q, ids)
 		return err
 	})
-	return made, err
+	return made, found, err
 }
 
 // read reads user's tenant file in one transaction, fn's.

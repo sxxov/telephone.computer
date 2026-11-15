@@ -45,6 +45,11 @@ ON CONFLICT (chat_key, message_id, revision) DO NOTHING;
 INSERT INTO receipts (window_key, chat_key, kind, space_id, messages, memories, committed_at)
 VALUES (@window_key, @chat_key, @kind, @space_id, @messages, @memories, @committed_at);
 
+-- name: DropReceipt :exec
+-- Deletes a window's receipt, with its replyable messages: a Remember's, every memory of which was deleted, before it
+-- runs again.
+DELETE FROM receipts WHERE window_key = @window_key;
+
 -- name: AddReceiptReplyable :exec
 INSERT INTO receipt_replyable (window_key, position, message_id) VALUES (@window_key, @position, @message_id);
 

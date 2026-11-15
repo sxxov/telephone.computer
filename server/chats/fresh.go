@@ -89,10 +89,18 @@ func before(a, b string) bool {
 	return a < b
 }
 
-// remembered says whether the tenant file holds memories a Remember keyed key made.
-func remembered(ctx context.Context, q *tenantdb.Queries, key string) (bool, error) {
-	ids, err := q.WindowMemories(ctx, key)
-	return len(ids) > 0, err
+// remembered reads the receipt of the Remember keyed key through q, with the memories it made, and says whether they
+// answer it: it ran, and made none, or not every one it made is deleted. Once each is (Undo), it runs again.
+func remembered(ctx context.Context, q *tenantdb.Queries, key string) (o outcome, made []string, found bool,
+	err error,
+) {
+	if o, found, err = readReceipt(ctx, q, key); err != nil || !found {
+		return o, nil, false, err
+	}
+	if made, err = q.WindowMemories(ctx, key); err != nil {
+		return o, nil, false, err
+	}
+	return o, made, o.summary.Memories == 0 || len(made) > 0, nil
 }
 
 // undeleted are the memories of made that cite no message of the chat that is deleted, in order.

@@ -409,6 +409,17 @@ func (q *Queries) Deleted(ctx context.Context, arg DeletedParams) ([]string, err
 	return items, nil
 }
 
+const dropReceipt = `-- name: DropReceipt :exec
+DELETE FROM receipts WHERE window_key = ?1
+`
+
+// Deletes a window's receipt, with its replyable messages: a Remember's, every memory of which was deleted, before it
+// runs again.
+func (q *Queries) DropReceipt(ctx context.Context, windowKey string) error {
+	_, err := q.db.ExecContext(ctx, dropReceipt, windowKey)
+	return err
+}
+
 const invalidate = `-- name: Invalidate :exec
 UPDATE memories SET active = 0 WHERE id IN (/*SLICE:ids*/?)
 `

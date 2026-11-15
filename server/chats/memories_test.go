@@ -309,6 +309,49 @@ func TestRememberKeepsAMessageOnceUntilItsMemoryIsDeleted(t *testing.T) {
 	})
 }
 
+// keepsNothing is what the model is asked, once, for a window it finds nothing in to keep: the query's embedding, an
+// extraction that writes no memory, and the replyability.
+func keepsNothing(t testing.TB) []httpstub.Exchange {
+	extracts := func(want bool) func(http.Header, []byte) error {
+		return func(_ http.Header, body []byte) error {
+			if bytes.Contains(body, []byte("sourceRefIds")) != want {
+				return errors.New("another task's request")
+			}
+			return nil
+		}
+	}
+	return []httpstub.Exchange{
+		httpstub.Checked(http.MethodPost, httpstub.EmbeddingsURL, extracts(false),
+			httpstub.Embeddings(t, embedModel, 1, llm.EmbeddingDims)),
+		httpstub.Checked(http.MethodPost, httpstub.ResponsesURL, extracts(true),
+			httpstub.Answer(t, luna, `{"memories":[]}`)),
+		httpstub.Checked(http.MethodPost, httpstub.ResponsesURL, extracts(false), httpstub.Answer(t, luna, replyable)),
+	}
+}
+
+// A Remember whose run made no memory, because the model kept nothing, answers none when asked again, without the
+// model, and counts its message once.
+func TestARememberThatKeptNothingAsksTheModelOnce(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		log := logtest.New(t)
+		h := boot(t, t.TempDir(), t.TempDir())
+		ctx := h.signedIn(t)
+		s := h.serve(httpstub.New(t, keepsNothing(t)...), log)
+		w := upload("Ok.", 0)
+		req := apiv1server.RememberRequest{ChatKey: chat, Message: w.Messages[0], Participants: w.Participants,
+			Self: w.Self}
+		for i := range 3 {
+			if res, err := s.Remember(ctx, req); err != nil || len(res.GetMemories()) != 0 {
+				t.Fatalf("Remember %d = %v, %v; want no memory", i+1, res, err)
+			}
+		}
+		if used := h.usage(t); used != 1 {
+			t.Errorf("the Space funded %d messages, want the one remembered, once", used)
+		}
+	})
+}
+
 // List pages through a chat's memories, newest first, and ClearMemories deletes every one of them.
 func TestListPagesThroughAChatsMemoriesUntilTheyAreCleared(t *testing.T) {
 	t.Parallel()
