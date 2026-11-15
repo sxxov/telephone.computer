@@ -2,7 +2,9 @@ package bridge
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"reflect"
 	"testing"
 
 	"google.golang.org/protobuf/proto"
@@ -17,9 +19,24 @@ import (
 	"telephone.computer/shared/sqlitetest"
 )
 
-// previewCases are a part each, as mautrix's connectors convert one (mautrix-whatsapp's msgconv, v0.2609.0), and
-// the kind, length and text of the chat list's preview of it once this side has written it. uri names the part's
-// media.
+// The parts below are as mautrix-whatsapp's msgconv (v0.2609.0) converts one. A part with no caption has an empty
+// body, since msgconv takes the body from the file name before it names the file; a sticker has no file name.
+
+// klcc is a location's body and formatted body, which msgconv makes from the pin's name, address and map link.
+const (
+	klccBody      = "Location: KLCC\nJalan Ampang\nhttps://maps.google.com/?q=3.15790,101.71200"
+	klccFormatted = `Location: <a href="https://maps.google.com/?q=3.15790,101.71200">KLCC</a><br>Jalan Ampang`
+)
+
+// voiceNote is a voice note of a length, with its waveform, as msgconv converts one.
+func voiceNote(uri id.ContentURIString, ms int) *event.MessageEventContent {
+	return &event.MessageEventContent{MsgType: event.MsgAudio, FileName: "Voice message.ogg", URL: uri,
+		Info: &event.FileInfo{MimeType: "audio/ogg; codecs=opus", Duration: ms}, MSC3245Voice: &event.MSC3245Voice{},
+		MSC1767Audio: &event.MSC1767Audio{Duration: ms, Waveform: []int{0, 12, 40, 7}}}
+}
+
+// previewCases are a part each, and the kind, length and text of the chat list's preview of it once this side has
+// written it. uri names the part's media.
 var previewCases = map[string]struct {
 	evtType event.Type
 	content func(uri id.ContentURIString) *event.MessageEventContent
@@ -30,33 +47,45 @@ var previewCases = map[string]struct {
 			Info: &event.FileInfo{MimeType: "image/jpeg"}}
 	}, want: &corev1.MessageSummary{Text: "look", MediaKind: corev1.MediaKind_MEDIA_KIND_PHOTO}},
 	"a video": {content: func(uri id.ContentURIString) *event.MessageEventContent {
-		return &event.MessageEventContent{MsgType: event.MsgVideo, Body: "video.mp4", FileName: "video.mp4", URL: uri,
+		return &event.MessageEventContent{MsgType: event.MsgVideo, FileName: "video.mp4", URL: uri,
 			Info: &event.FileInfo{MimeType: "video/mp4", Duration: 9000}}
 	}, want: &corev1.MessageSummary{MediaKind: corev1.MediaKind_MEDIA_KIND_VIDEO}},
+	// msgconv sends a GIF's mark in the part's extra, which this side does not read into the content yet; this is the
+	// mark as the content holds it.
+	"a GIF": {content: func(uri id.ContentURIString) *event.MessageEventContent {
+		return &event.MessageEventContent{MsgType: event.MsgVideo, FileName: "video.mp4", URL: uri,
+			Info: &event.FileInfo{MimeType: "video/mp4", Duration: 2000, MauGIF: true}}
+	}, want: &corev1.MessageSummary{MediaKind: corev1.MediaKind_MEDIA_KIND_GIF}},
 	"a voice note with its length": {content: func(uri id.ContentURIString) *event.MessageEventContent {
-		return &event.MessageEventContent{MsgType: event.MsgAudio, Body: "Voice message.ogg",
-			FileName: "Voice message.ogg", URL: uri, Info: &event.FileInfo{MimeType: "audio/ogg", Duration: 7000},
-			MSC1767Audio: &event.MSC1767Audio{Duration: 7000}, MSC3245Voice: &event.MSC3245Voice{}}
+		return voiceNote(uri, 7000)
 	}, want: &corev1.MessageSummary{MediaKind: corev1.MediaKind_MEDIA_KIND_VOICE, DurationMs: 7000}},
+	"a voice note of a negative length": {content: func(uri id.ContentURIString) *event.MessageEventContent {
+		return voiceNote(uri, -1000)
+	}, want: &corev1.MessageSummary{MediaKind: corev1.MediaKind_MEDIA_KIND_VOICE}},
 	"an audio file": {content: func(uri id.ContentURIString) *event.MessageEventContent {
-		return &event.MessageEventContent{MsgType: event.MsgAudio, Body: "audio.mp3", FileName: "audio.mp3", URL: uri,
-			Info: &event.FileInfo{MimeType: "audio/mpeg", Duration: 200000}}
+		return &event.MessageEventContent{MsgType: event.MsgAudio, FileName: "audio.mp3", URL: uri,
+			Info:         &event.FileInfo{MimeType: "audio/mpeg", Duration: 200000},
+			MSC1767Audio: &event.MSC1767Audio{Duration: 200000}}
 	}, want: &corev1.MessageSummary{MediaKind: corev1.MediaKind_MEDIA_KIND_AUDIO}},
 	"a document by its file name": {content: func(uri id.ContentURIString) *event.MessageEventContent {
-		return &event.MessageEventContent{MsgType: event.MsgFile, Body: "Q3 report.pdf", FileName: "Q3 report.pdf",
-			URL: uri, Info: &event.FileInfo{MimeType: "application/pdf"}}
+		return &event.MessageEventContent{MsgType: event.MsgFile, FileName: "Q3 report.pdf", URL: uri,
+			Info: &event.FileInfo{MimeType: "application/pdf"}}
 	}, want: &corev1.MessageSummary{Text: "Q3 report.pdf", MediaKind: corev1.MediaKind_MEDIA_KIND_DOCUMENT}},
+	"a document by its caption": {content: func(uri id.ContentURIString) *event.MessageEventContent {
+		return &event.MessageEventContent{MsgType: event.MsgFile, Body: "the report", FileName: "Q3 report.pdf",
+			URL: uri, Info: &event.FileInfo{MimeType: "application/pdf"}}
+	}, want: &corev1.MessageSummary{Text: "the report", MediaKind: corev1.MediaKind_MEDIA_KIND_DOCUMENT}},
 	"a contact card by its contact's name": {content: func(uri id.ContentURIString) *event.MessageEventContent {
 		return &event.MessageEventContent{MsgType: event.MsgFile, Body: "Siti Nur.vcf", FileName: "Siti Nur.vcf",
 			URL: uri, Info: &event.FileInfo{MimeType: "text/vcard"}}
 	}, want: &corev1.MessageSummary{Text: "Siti Nur", MediaKind: corev1.MediaKind_MEDIA_KIND_CONTACT}},
 	"a sticker": {evtType: event.EventSticker, content: func(uri id.ContentURIString) *event.MessageEventContent {
-		return &event.MessageEventContent{Body: "sticker.webp", FileName: "sticker.webp", URL: uri,
-			Info: &event.FileInfo{MimeType: "image/webp"}}
+		return &event.MessageEventContent{URL: uri, Info: &event.FileInfo{MimeType: "image/webp"}}
 	}, want: &corev1.MessageSummary{MediaKind: corev1.MediaKind_MEDIA_KIND_STICKER}},
-	"a location": {content: func(id.ContentURIString) *event.MessageEventContent {
-		return &event.MessageEventContent{MsgType: event.MsgLocation, GeoURI: "geo:3.15790,101.71200",
-			Body: "Location: KLCC\nKuala Lumpur\nhttps://maps.google.com/?q=3.15790,101.71200"}
+	"a location": {content: func(uri id.ContentURIString) *event.MessageEventContent {
+		return &event.MessageEventContent{MsgType: event.MsgLocation, GeoURI: "geo:3.15790,101.71200", Body: klccBody,
+			Format: event.FormatHTML, FormattedBody: klccFormatted, Info: &event.FileInfo{ThumbnailURL: uri,
+				ThumbnailInfo: &event.FileInfo{MimeType: "image/jpeg", Width: 100, Height: 100}}}
 	}, want: &corev1.MessageSummary{MediaKind: corev1.MediaKind_MEDIA_KIND_LOCATION}},
 }
 
@@ -65,24 +94,7 @@ func TestEachMediaPartThisSideWritesPreviewsInTheListAsItsKind(t *testing.T) {
 	for name, tc := range previewCases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			b, err := start(t.Context(), coreSQLite.Open(t), sqlitetest.Empty.Open(t), &network{})
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(b.bridge.Stop)
-			uri, err := b.bridge.Matrix.GenerateContentURI(t.Context(), networkid.MediaID("media-1"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			evtType := tc.evtType
-			if evtType.Type == "" {
-				evtType = event.EventMessage
-			}
-			if err := b.send(&simplevent.PreConvertedMessage{EventMeta: in(dm, bridgev2.RemoteEventMessage, alice, 1),
-				ID: "m1", Data: &bridgev2.ConvertedMessage{Parts: []*bridgev2.ConvertedMessagePart{{Type: evtType,
-					Content: tc.content(uri)}}}}); err != nil {
-				t.Fatal(err)
-			}
+			b := wrote(t, tc.evtType, tc.content)
 			got, err := previewOf(t.Context(), b.store)
 			if err != nil {
 				t.Fatal(err)
@@ -92,6 +104,83 @@ func TestEachMediaPartThisSideWritesPreviewsInTheListAsItsKind(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A location's name and address are in its body alone, so its media keeps them; its text, which the timeline shows
+// and search indexes, stays empty, as a photo's with no caption does.
+func TestALocationKeepsItsPlaceInItsMediaAndNotInItsText(t *testing.T) {
+	t.Parallel()
+	b := wrote(t, event.EventMessage, previewCases["a location"].content)
+	content, text, err := partOf(t.Context(), b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text != "" || content.Body != klccBody || content.Format != event.FormatHTML ||
+		content.FormattedBody != klccFormatted || content.GeoURI != "geo:3.15790,101.71200" ||
+		content.Info.GetThumbnailInfo().Width != 100 {
+		t.Errorf("text %q, media %+v; want no text and the pin's place, link and thumbnail", text, content)
+	}
+}
+
+// A voice note's media keeps its audio as upstream marks it: its length and its waveform. A negative length, which
+// no network means, is kept as none, beside the waveform.
+func TestAVoiceNoteKeepsItsAudioAndANegativeLengthAsNone(t *testing.T) {
+	t.Parallel()
+	for ms, want := range map[int]int{7000: 7000, -1000: 0} {
+		b := wrote(t, event.EventMessage, func(uri id.ContentURIString) *event.MessageEventContent {
+			return voiceNote(uri, ms)
+		})
+		content, _, err := partOf(t.Context(), b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if content.MSC3245Voice == nil || content.Info.Duration != want || content.MSC1767Audio == nil ||
+			content.MSC1767Audio.Duration != want || !reflect.DeepEqual(content.MSC1767Audio.Waveform, []int{0, 12, 40, 7}) {
+			t.Errorf("a voice note of %d ms: media %+v, audio %+v; want the voice mark, %d ms and the waveform", ms,
+				content, content.MSC1767Audio, want)
+		}
+	}
+}
+
+// wrote is this side once the network has sent a message of one part in the case's chat, a message part unless an
+// event type is named. content is the part's, given a content URI that names the network's media.
+func wrote(t *testing.T, evtType event.Type, content func(uri id.ContentURIString) *event.MessageEventContent,
+) *bridged {
+	t.Helper()
+	b, err := start(t.Context(), coreSQLite.Open(t), sqlitetest.Empty.Open(t), &network{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(b.bridge.Stop)
+	uri, err := b.bridge.Matrix.GenerateContentURI(t.Context(), networkid.MediaID("media-1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if evtType.Type == "" {
+		evtType = event.EventMessage
+	}
+	if err := b.send(&simplevent.PreConvertedMessage{EventMeta: in(dm, bridgev2.RemoteEventMessage, alice, 1),
+		ID: "m1", Data: &bridgev2.ConvertedMessage{Parts: []*bridgev2.ConvertedMessagePart{{Type: evtType,
+			Content: content(uri)}}}}); err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// partOf is the media and the text of the case chat's one part, as this side wrote them.
+func partOf(ctx context.Context, b *bridged) (*event.MessageEventContent, string, error) {
+	got, err := b.read(ctx, dm)
+	if err != nil {
+		return nil, "", err
+	}
+	if len(got.parts) != 1 {
+		return nil, "", errors.New("the chat holds no one part")
+	}
+	var content event.MessageEventContent
+	if err := json.Unmarshal([]byte(got.parts[0].MediaJson), &content); err != nil {
+		return nil, "", err
+	}
+	return &content, got.parts[0].Text, nil
 }
 
 // errPreviewed ends an observed inbox once its first update has come.

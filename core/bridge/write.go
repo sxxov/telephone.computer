@@ -38,11 +38,14 @@ type content struct {
 
 // contentOf reads a part's Matrix content. A media part's text and markup are its caption's; its media is the
 // content's media fields in upstream's own encoding, which name the network's media by content URI, with the voice
-// mark that upstream's GetCapMsgType classes a voice note by. A location is media too, kept by its geo URI and its
-// thumbnail's info; like a photo with no caption, it has no text, since its body is the connector's fallback.
+// mark that upstream's GetCapMsgType classes a voice note by and its audio (length and waveform). A location is media
+// too: its geo URI, its thumbnail's info, and its body and formatted body, the one place a connector puts the pin's
+// name and address. It has no text, like a photo with no caption, so that fallback reaches neither the timeline's text
+// nor search. A negative length, which no network means, is kept as none (lengthless).
 func contentOf(c *event.MessageEventContent) (content, error) {
 	if c.MsgType == event.MsgLocation {
-		media, err := json.Marshal(&event.MessageEventContent{MsgType: c.MsgType, GeoURI: c.GeoURI, Info: c.Info})
+		media, err := json.Marshal(&event.MessageEventContent{MsgType: c.MsgType, GeoURI: c.GeoURI,
+			Info: lengthless(c.Info), Body: c.Body, Format: c.Format, FormattedBody: c.FormattedBody})
 		return content{media: string(media)}, err
 	}
 	if c.URL == "" && c.File == nil {
@@ -52,8 +55,12 @@ func contentOf(c *event.MessageEventContent) (content, error) {
 		}
 		return content{text: c.Body, markup: formatted}, nil
 	}
-	media, err := json.Marshal(&event.MessageEventContent{MsgType: c.MsgType, URL: c.URL, File: c.File, Info: c.Info,
-		FileName: c.GetFileName(), MSC3245Voice: c.MSC3245Voice})
+	audio := c.MSC1767Audio
+	if audio != nil && audio.Duration < 0 {
+		audio = &event.MSC1767Audio{Waveform: audio.Waveform}
+	}
+	media, err := json.Marshal(&event.MessageEventContent{MsgType: c.MsgType, URL: c.URL, File: c.File,
+		Info: lengthless(c.Info), FileName: c.GetFileName(), MSC1767Audio: audio, MSC3245Voice: c.MSC3245Voice})
 	if err != nil {
 		return content{}, err
 	}
@@ -62,6 +69,17 @@ func contentOf(c *event.MessageEventContent) (content, error) {
 		formatted = markup.Of(caption)
 	}
 	return content{text: c.GetCaption(), markup: formatted, media: string(media)}, nil
+}
+
+// lengthless is info with a negative length kept as none, and info itself otherwise. bridgev2 keeps the content it
+// passed, so a copy takes the change.
+func lengthless(info *event.FileInfo) *event.FileInfo {
+	if info == nil || info.Duration >= 0 {
+		return info
+	}
+	none := *info
+	none.Duration = 0
+	return &none
 }
 
 // errNoChat is a part for a chat whose row is gone, such as one the user deleted while bridgev2 kept its portal.
