@@ -63,8 +63,10 @@ message UploadWindowRequest {
     (buf.validate.field).required = true,
     (buf.validate.field).enum.defined_only = true
   ];
-  // The window's messages, in timeline order: at most shared/window's MessagesMax, and within its TokensMax and
-  // MediaBytesMax.
+  // The window's messages, in timeline order, within shared/window's TokensMax and MediaBytesMax. The token budget
+  // alone would admit thousands of short messages ("ok", a sticker), and Chinese text runs near one token a character,
+  // so the count also bounds one upload, the processed rows one tenant transaction writes and the quota one window
+  // reserves.
   repeated WindowMessage messages = 4 [(buf.validate.field).repeated = {
     min_items: 1
     max_items: 500
@@ -72,15 +74,17 @@ message UploadWindowRequest {
   // The context bundle: up to shared/window's ContextMessages messages before the first, then each message the window
   // quotes that it does not hold, in timeline order. Nothing is extracted from them, and they carry no media.
   repeated WindowMessage context = 5 [(buf.validate.field).repeated.max_items = 508];
-  // Who sent the messages and their context, each sender once, with the name the device shows for them.
+  // Who sent the messages and their context, each sender once, with the name the device shows for them: at most
+  // WhatsApp's group member cap.
   repeated Participant participants = 6 [(buf.validate.field).repeated.max_items = 1024];
-  // The owner's own sender ids in this chat: their login's, from any of their devices.
+  // The owner's own sender ids in this chat: their login's, from any of their devices, within the same cap.
   repeated string self = 7 [
     (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
     (buf.validate.field).repeated.max_items = 1024
   ];
   // How long the call may wait for the window's processing to finish, in milliseconds: core/sync's liveWait for a live
-  // window in the foreground, so its answer carries the summary; 0 to be answered once the window is accepted.
+  // window in the foreground, so its answer carries the summary; 0 to be answered once the window is accepted. At most
+  // the longest the server holds the call open before it answers.
   uint32 wait_ms = 8 [(buf.validate.field).uint32.lte = 30000];
 }
 

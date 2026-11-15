@@ -92,18 +92,22 @@ type UploadWindowRequest struct {
 	// The chat, by its key (shared/chatkey.Of).
 	ChatKey string
 	Kind    v1.WindowKind
-	// The window's messages, in timeline order: at most shared/window's MessagesMax, and within its TokensMax and
-	// MediaBytesMax.
+	// The window's messages, in timeline order, within shared/window's TokensMax and MediaBytesMax. The token budget
+	// alone would admit thousands of short messages ("ok", a sticker), and Chinese text runs near one token a character,
+	// so the count also bounds one upload, the processed rows one tenant transaction writes and the quota one window
+	// reserves.
 	Messages []WindowMessage
 	// The context bundle: up to shared/window's ContextMessages messages before the first, then each message the window
 	// quotes that it does not hold, in timeline order. Nothing is extracted from them, and they carry no media.
 	Context []WindowMessage
-	// Who sent the messages and their context, each sender once, with the name the device shows for them.
+	// Who sent the messages and their context, each sender once, with the name the device shows for them: at most
+	// WhatsApp's group member cap.
 	Participants []Participant
-	// The owner's own sender ids in this chat: their login's, from any of their devices.
+	// The owner's own sender ids in this chat: their login's, from any of their devices, within the same cap.
 	Self []string
 	// How long the call may wait for the window's processing to finish, in milliseconds: core/sync's liveWait for a live
-	// window in the foreground, so its answer carries the summary; 0 to be answered once the window is accepted.
+	// window in the foreground, so its answer carries the summary; 0 to be answered once the window is accepted. At most
+	// the longest the server holds the call open before it answers.
 	WaitMs uint32
 }
 
