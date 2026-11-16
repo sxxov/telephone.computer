@@ -17,6 +17,11 @@ const (
 	devFlag      = "dev"
 )
 
+// readerFlags are the flags of tools/serverurl a read may pass, each by its name: devFlag, and those that leave its
+// verdict and exit alone. Any other, -dry-run or -h (each exits 0 on a refused product) or a flag a later change adds,
+// makes the read one the lint refuses, so a renamed flag fails closed.
+var readerFlags = []string{devFlag, "verbose", "yes"}
+
 // buildConfigs is where the Android app's variants' generated BuildConfig.java lie, a folder each by variant, under the
 // package of the app's namespace (android/app/build.gradle.kts).
 const buildConfigs = "android/app/build/generated/source/buildConfig/%s/computer/telephone/app/BuildConfig.java"
@@ -70,12 +75,19 @@ func appSteps(words []string) ([]appStep, string) {
 		return gradleSteps(args)
 	}
 	var steps []appStep
+	msg := ""
 	for _, arg := range args {
 		if !strings.HasPrefix(arg, "-") {
 			steps = append(steps, appStep{product: arg, reads: true})
+			continue
+		}
+		if name, _, _ := strings.Cut(strings.TrimLeft(arg, "-"), "="); !slices.Contains(readerFlags, name) &&
+			msg == "" {
+			msg = "passes " + arg + " to tools/serverurl, which may then pass a product it refuses: pass it -dev, " +
+				"-verbose or -yes alone"
 		}
 	}
-	return steps, ""
+	return steps, msg
 }
 
 // xcodebuildSteps are what xcodebuild does with args to the iOS app: its scheme, Telephone, builds the app's
@@ -154,7 +166,7 @@ func passesDev(words []string) bool {
 // that installs it, so a refused build never runs: write the BuildConfig alone first (generate<Variant>BuildConfig).
 // The installing command rebuilds what changed from the task's own environment, so no run line gives one command its
 // own TELEPHONE_SERVER, which the read would not see; a run line may pass $TELEPHONE_SERVER on, as xcodebuild needs.
-// Only a dev:* task passes -dev, which allows loopback. vars is [vars] as mise renders it (mise.Vars): a task's
+// Only a dev:* task passes -dev, which allows loopback, and a read passes no flag but readerFlags. vars is [vars] as mise renders it (mise.Vars): a task's
 // {{vars.NAME}} counts as what it names (varsFilledIn).
 func appBuildsReadTheirServer(vars map[string]string, tasks map[string]mise.Task) []problem {
 	var found []problem

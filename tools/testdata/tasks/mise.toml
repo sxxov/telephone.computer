@@ -192,6 +192,21 @@ run = "{{vars.build_local}} -quiet"
 [tasks."dev:through-vars"] # want "sets TELEPHONE_SERVER on a run line, TELEPHONE_SERVER=http://192\.168\.1\.22:8787"
 run = "{{ vars.build_lan }}"
 
+[tasks."build:dry-run"] # want "passes -dry-run to tools/serverurl, which may then pass a product it refuses: pass it -dev, -verbose or -yes alone"
+run = "go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/serverurl -dry-run android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
+
+[tasks."build:dry-run-set"] # want "passes --dry-run=true to tools/serverurl, which may then pass a product it refuses"
+run = "go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/serverurl -verbose --dry-run=true android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
+
+[tasks."build:help"] # want "passes -h to tools/serverurl, which may then pass a product it refuses"
+run = "go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/serverurl -h android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
+
+[tasks."build:after-the-flags"] # want "passes -- to tools/serverurl, which may then pass a product it refuses"
+run = "go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/serverurl -- android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
+
+[tasks."build:verbose"]
+run = "go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/serverurl -verbose -yes android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
+
 [tasks."android:no-leading-colon"] # want "builds the app \(android/app/build/generated/source/buildConfig/release/computer/telephone/app/BuildConfig\.java\) but never reads"
 run = "go run ./tools/heavy gradle -p android app:assembleRelease"
 
