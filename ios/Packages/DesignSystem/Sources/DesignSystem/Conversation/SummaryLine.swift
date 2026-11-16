@@ -7,28 +7,35 @@ import SwiftUI
 /// its place. preview writes it as the chat list's preview does: the sender's name first, where the core names one,
 /// and before the person's own message the room its status mark takes (MessageStatusMark.room), which the caller
 /// draws the mark over, so a second line wraps to the leading edge. The glyphs are in the text, so a line of media is
-/// as tall as a line of words, and the caller sets its font, ink and lines.
-/// A voice note's length is the line's news, so where the whole line does not fit, it is the glyph and the length.
+/// as tall as a line of words; the caller sets its font and ink, and lines, which it always takes, ending the last in
+/// an ellipsis. A voice note's length is the line's news, so where the whole line overflows its lines, it is the glyph
+/// and the length.
 public struct SummaryLine: View {
     private let summary: MessageSummary
     private let preview: Bool
+    private let lines: Int
 
-    public init(_ summary: MessageSummary, preview: Bool = false) {
+    public init(_ summary: MessageSummary, preview: Bool = false, lines: Int = 1) {
         self.summary = summary
         self.preview = preview
+        self.lines = lines
     }
 
     public var body: some View {
         Group {
             if summary.mediaKind == .voice && !summary.deleted {
-                ViewThatFits(in: .horizontal) {
-                    line(words)
-                    line(Text(verbatim: length))
+                WithinLines {
+                    Text(verbatim: " ").hidden()
+                    ViewThatFits(in: .vertical) {
+                        line(words).lineLimit(nil)
+                        line(Text(verbatim: length))
+                    }
                 }
             } else {
                 line(words)
             }
         }
+        .lineLimit(lines, reservesSpace: true)
         // At the default scale a tall glyph (a document's) stands past the line and makes it taller than words alone.
         .imageScale(.small)
     }
@@ -91,6 +98,32 @@ public struct SummaryLine: View {
         case .location: "mappin"
         }
     }
+}
+
+/// A voice note's line held to its lines. Its parts: a hidden space, as tall as the lines it reserves, and the choice
+/// between the whole line, with no limit, and the glyph and the length. The choice is offered the lines' height, so the
+/// whole line is drawn where it fits there, as Android's tests the whole line against its lines; and the line is as
+/// tall as its lines, whichever it draws.
+private struct WithinLines: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let height = linesHeight(proposal, subviews)
+        let chosen = subviews[1].sizeThatFits(ProposedViewSize(width: proposal.width, height: height + Self.tolerance))
+        return CGSize(width: chosen.width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let height = linesHeight(proposal, subviews)
+        subviews[0].place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: nil))
+        subviews[1].place(
+            at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: height + Self.tolerance))
+    }
+
+    private func linesHeight(_ proposal: ProposedViewSize, _ subviews: Subviews) -> CGFloat {
+        subviews[0].sizeThatFits(ProposedViewSize(width: proposal.width, height: nil)).height
+    }
+
+    /// Less than a line's difference, which a text's height can carry from rounding.
+    private static let tolerance: CGFloat = 0.5
 }
 
 extension Text {

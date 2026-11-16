@@ -88,14 +88,13 @@ public struct ChatListRow: View {
     private var previewLine: some View {
         Group {
             if case .message(let message) = chat.preview {
-                SummaryLine(message.summary, preview: true)
+                SummaryLine(message.summary, preview: true, lines: 2)
             } else {
-                Text(verbatim: "")
+                Text(verbatim: "").lineLimit(2, reservesSpace: true)
             }
         }
         .font(Tokens.Typography.supporting)
         .foregroundStyle(.textSecondary)
-        .lineLimit(2, reservesSpace: true)
         .overlay(alignment: .topLeading) {
             if case .message(let message) = chat.preview, message.summary.fromMe {
                 MessageStatusMark(message.status, on: .page)
