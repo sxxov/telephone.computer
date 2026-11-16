@@ -9,7 +9,8 @@
 // x and y, which no constant is.
 //
 // A variable whose every value the package does not show is open: one whose address is taken (by & or a method's
-// pointer receiver), a receiver, an exported field, a parameter of an exported function or method, of a function or
+// pointer receiver, but a call of a buffer's method that keeps no pointer to it), a buffer whose write method is taken
+// as a value or called as a method expression, a receiver, an exported field, a parameter of an exported function or method, of a function or
 // method taken as a value or method expression, or of a function literal not called in place. An unexported method's
 // parameters are given what its direct calls, and each call of an interface method of its name, give them: no other
 // package can call it.
@@ -197,8 +198,8 @@ func (x *Index) record(file *ast.File) {
 				x.openParams(fn)
 			}
 		case *ast.SelectorExpr:
-			if x.addressed(node) {
-				x.opened(node.X) // the method is handed &X
+			if x.addressed(node) && !x.keeping(node) || x.writer(node) {
+				x.opened(node.X) // the method is handed &X, or writes into X what no recorded call shows
 			}
 		case *ast.AssignStmt:
 			x.assignAll(node)
@@ -337,6 +338,23 @@ func (x *Index) addressed(sel *ast.SelectorExpr) bool {
 	_, ptr := s.Obj().(*types.Func).Signature().Recv().Type().(*types.Pointer)
 	_, already := x.info.TypeOf(sel.X).Underlying().(*types.Pointer)
 	return ptr && !already && !types.IsInterface(x.info.TypeOf(sel.X))
+}
+
+// keeping reports whether sel is called, and is a buffer's method that keeps no pointer to it (keeps).
+func (x *Index) keeping(sel *ast.SelectorExpr) bool {
+	fn, ok := x.info.Selections[sel].Obj().(*types.Func)
+	return ok && x.called[sel.Sel] && ofBuffer(fn, keeps)
+}
+
+// writer reports whether sel is a buffer's write method taken as a value, whose calls write into the buffer what no
+// call the index records shows.
+func (x *Index) writer(sel *ast.SelectorExpr) bool {
+	s := x.info.Selections[sel]
+	if s == nil || s.Kind() != types.MethodVal || x.called[sel.Sel] {
+		return false
+	}
+	fn, ok := s.Obj().(*types.Func)
+	return ok && writesInto(fn)
 }
 
 // opened marks each variable and field expr is reached through as one that may be given anything.

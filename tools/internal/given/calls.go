@@ -50,6 +50,9 @@ func (x *Index) recordCall(call *ast.CallExpr) {
 		switch s := x.info.Selections[sel]; {
 		case s != nil && s.Kind() == types.MethodExpr:
 			x.openParams(fn)
+			if ofBuffer(fn, writes) && len(call.Args) > 0 { // it writes into its first argument unrecorded
+				x.opened(call.Args[0])
+			}
 			return
 		case s != nil && writesInto(fn): // a buffer's write method writes its arguments into the buffer
 			for _, arg := range call.Args {
@@ -69,10 +72,22 @@ var Buffers = []string{"bytes.Buffer", "strings.Builder"}
 // writes are the names of a buffer's methods that write what they are given into it, ReadFrom what it reads.
 var writes = []string{"Write", "WriteByte", "WriteRune", "WriteString", "ReadFrom"}
 
+// keeps are the names of a buffer's methods that neither hand out its storage nor take a writer of the code's, so that
+// one called on a buffer held as a value, which takes its address, keeps no pointer to it: its writes, Grow, Reset,
+// Truncate, Len, Cap, Available, String, WriteTo and the Read and Unread methods. Bytes, AvailableBuffer and Next hand
+// out a slice that shares the buffer's storage.
+var keeps = append([]string{
+	"Grow", "Reset", "Truncate", "Len", "Cap", "Available", "String", "WriteTo", "Read", "ReadByte", "ReadBytes",
+	"ReadRune", "ReadString", "UnreadByte", "UnreadRune",
+}, writes...)
+
 // writesInto reports whether fn is one of a buffer's write methods, promoted from an embedded buffer too.
-func writesInto(fn *types.Func) bool {
+func writesInto(fn *types.Func) bool { return ofBuffer(fn, writes) }
+
+// ofBuffer reports whether fn is a buffer's method named one of among, promoted from an embedded buffer too.
+func ofBuffer(fn *types.Func, among []string) bool {
 	recv := fn.Signature().Recv()
-	if recv == nil || !slices.Contains(writes, fn.Name()) {
+	if recv == nil || !slices.Contains(among, fn.Name()) {
 		return false
 	}
 	named := names.Named(recv.Type())

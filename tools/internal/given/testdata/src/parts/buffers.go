@@ -37,13 +37,37 @@ func Buffered(chat string) {
 	check(e)
 }
 
-// Held: a buffer held as a value is opened by its methods, which take its address, so check trusts none of what it
+// Held: a buffer held as a value, whose methods take its address, stays tracked through a call of a method that keeps
+// no pointer to it, promoted ones too. Bytes hands out its storage, which opens it, so check trusts none of what it
 // holds; lenient follows what it is written.
 func Held(chat string) {
 	var b strings.Builder
-	b.WriteString(strconv.Quote(chat)) // want `lenient is given strconv.Quote\(chat\)`
-	check(b)                           // want `check is given b`
+	b.WriteString(strconv.Quote(chat)) // want `check is given strconv.Quote\(chat\)` `lenient is given strconv.Quote\(chat\)`
+	b.Grow(b.Len())
+	_ = b.String()
+	check(b)
 	lenient(b)
+	var j journal
+	j.WriteString(strconv.Quote(chat)) // want `check is given strconv.Quote\(chat\)`
+	j.Reset()
+	check(j)
+	var o bytes.Buffer
+	o.WriteString(strconv.Quote(chat)) // want `lenient is given strconv.Quote\(chat\)`
+	_ = o.Bytes()
+	check(o) // want `check is given o`
+	lenient(o)
+}
+
+// Taken: a buffer whose write method is taken as a value, or called as a method expression, is written what no call
+// the index records shows, so check trusts none of what it holds.
+func Taken(chat string) {
+	p := new(bytes.Buffer)
+	write := p.WriteString
+	write(strconv.Quote(chat))
+	check(p) // want `check is given p`
+	m := new(bytes.Buffer)
+	(*bytes.Buffer).WriteString(m, strconv.Quote(chat))
+	check(m) // want `check is given m`
 }
 
 // quote writes into the buffer it is handed, which its caller's argument is given.
