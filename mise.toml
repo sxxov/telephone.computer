@@ -52,6 +52,10 @@ xcodebuild_ios = "go run ./tools/heavy xcodebuild build -quiet -project ios/Tele
 ios_product = ".build/ios/Build/Products/Debug-iphonesimulator/Telephone.app/Info.plist"
 android_debug_product = "android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
 android_benchmark_product = "android/app/build/generated/source/buildConfig/benchmark/computer/telephone/app/BuildConfig.java"
+# dev:android installs the debug APK that build wrote, the one it read, with adb, and opens the app by its id,
+# android/app/build.gradle.kts's applicationId and its suffix: a second Gradle run would build the app again unread.
+android_debug_apk = "android/app/build/outputs/apk/debug/app-debug.apk"
+android_debug_id = "computer.telephone.messenger.v3"
 # The Simulator every iOS test task runs on.
 ios_simulator = "-destination 'platform=iOS Simulator,name=iPhone 17'"
 
@@ -311,13 +315,13 @@ description = "Build the debug Android app (android/app) over the core build:cor
 depends = ["build:core:android"]
 run = "rm -f {{vars.android_debug_product}} && go run ./tools/heavy gradle --no-daemon -p android :app:assembleDebug && go run ./tools/serverurl {{vars.android_debug_product}}"
 
-# Each task that installs an app build writes its BuildConfig alone and reads its server (tools/serverurl) first, so a
-# build that carries a server it may not never runs.
+# Each task that installs an app build reads its server (tools/serverurl) first, so a build that carries a server it
+# may not never runs.
 [tasks."dev:android"]
 description = "Install the debug Android app on the device ANDROID_SERIAL names and open it, against the local server, mise run dev:server on DEV_SERVER_PORT, which adb reverse carries from the device's loopback to this Mac's; it fails first unless the build carries that or staging-v3 (tools/serverurl -dev)"
 depends = ["build:core:android"]
 env = { TELEPHONE_SERVER = "http://localhost:{{env.DEV_SERVER_PORT}}" }
-run = "rm -f {{vars.android_debug_product}} && go run ./tools/heavy gradle --no-daemon -p android :app:generateDebugBuildConfig && go run ./tools/serverurl -dev {{vars.android_debug_product}} && adb -s $ANDROID_SERIAL reverse tcp:$DEV_SERVER_PORT tcp:$DEV_SERVER_PORT && go run ./tools/heavy gradle --no-daemon -p android :app:launchDebug"
+run = "rm -f {{vars.android_debug_product}} {{vars.android_debug_apk}} && go run ./tools/heavy gradle --no-daemon -p android :app:assembleDebug && go run ./tools/serverurl -dev {{vars.android_debug_product}} && adb -s $ANDROID_SERIAL reverse tcp:$DEV_SERVER_PORT tcp:$DEV_SERVER_PORT && adb -s $ANDROID_SERIAL install -r {{vars.android_debug_apk}} && adb -s $ANDROID_SERIAL shell monkey -p {{vars.android_debug_id}} -c android.intent.category.LAUNCHER 1"
 
 [tasks."test:android-l3"]
 description = "Android L3 on the JVM (RFC 9.1): Roborazzi compares the previews of designsystem and every feature module with their src/test/snapshots; gradle -p android recordRoborazziDebug rewrites them"

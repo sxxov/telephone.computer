@@ -35,22 +35,10 @@ android {
 // release, under its own id. Its src/benchmark adds the activity that plays the fake timeline stream into the
 // conversation, and here it gets that stream: mise.toml's FAKE_TIMELINE, an asset of the folder it is in, by the name
 // TIMELINE_ASSET.
-// launchDebug installs the debug app on the device ANDROID_SERIAL names and opens it, for dev:android.
 androidComponents {
     onVariants(selector().withBuildType(BENCHMARK)) { variant ->
         variant.sources.assets?.addStaticSourceDirectory(timeline.parent)
         variant.buildConfigFields?.put("TIMELINE_ASSET", BuildConfigField("String", "\"${timeline.name}\"", null))
-    }
-    val adb = sdkComponents.adb
-    onVariants(selector().withBuildType("debug")) { variant ->
-        val app = variant.applicationId
-        tasks.register<Exec>("launchDebug") {
-            dependsOn("installDebug")
-            executable(adb.get().asFile)
-            argumentProviders.add {
-                listOf("shell", "monkey", "-p", app.get(), "-c", "android.intent.category.LAUNCHER", "1")
-            }
-        }
     }
 }
 
