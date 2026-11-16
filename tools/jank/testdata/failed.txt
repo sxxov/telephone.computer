@@ -1,0 +1,80 @@
+INSTRUMENTATION_STATUS: class=computer.telephone.benchmark.Nope
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=
+computer.telephone.benchmark.Nope:
+INSTRUMENTATION_STATUS: test=initializationError
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=computer.telephone.benchmark.Nope
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stack=java.lang.RuntimeException: Failed loading specified test class 'computer.telephone.benchmark.Nope'
+	at androidx.test.internal.runner.DirectTestLoader.doCreateRunner(DirectTestLoader.java:50)
+	at androidx.test.internal.runner.TestLoader.getRunnersFor(TestLoader.java:64)
+	at androidx.test.internal.runner.TestRequestBuilder.build(TestRequestBuilder.java:842)
+	at androidx.test.runner.AndroidJUnitRunner.buildRequest(AndroidJUnitRunner.java:672)
+	at androidx.test.runner.AndroidJUnitRunner.onStart(AndroidJUnitRunner.java:453)
+	at android.app.Instrumentation$InstrumentationThread.run(Instrumentation.java:2597)
+Caused by: java.lang.ClassNotFoundException: computer.telephone.benchmark.Nope
+	at java.lang.Class.classForName(Native Method)
+	at java.lang.Class.forName(Class.java:597)
+	at androidx.test.internal.runner.DirectTestLoader.doCreateRunner(DirectTestLoader.java:44)
+	... 5 more
+Caused by: java.lang.ClassNotFoundException: Didn't find class "computer.telephone.benchmark.Nope" on path: DexPathList[[zip file "/data/app/~~igHVXYZrKkuGaMUN-Sn8mg==/computer.telephone.benchmark-dbRGVbXK4tnX7WD5YuM_Pw==/base.apk"],nativeLibraryDirectories=[/data/app/~~igHVXYZrKkuGaMUN-Sn8mg==/computer.telephone.benchmark-dbRGVbXK4tnX7WD5YuM_Pw==/lib/arm64, /data/app/~~igHVXYZrKkuGaMUN-Sn8mg==/computer.telephone.benchmark-dbRGVbXK4tnX7WD5YuM_Pw==/base.apk!/lib/arm64-v8a, /system/lib64, /system_ext/lib64]]
+	at dalvik.system.BaseDexClassLoader.findClass(BaseDexClassLoader.java:259)
+	at java.lang.ClassLoader.loadClass(ClassLoader.java:637)
+	at java.lang.ClassLoader.loadClass(ClassLoader.java:573)
+	... 8 more
+
+INSTRUMENTATION_STATUS: stream=
+Error in initializationError(computer.telephone.benchmark.Nope):
+java.lang.RuntimeException: Failed loading specified test class 'computer.telephone.benchmark.Nope'
+	at androidx.test.internal.runner.DirectTestLoader.doCreateRunner(DirectTestLoader.java:50)
+	at androidx.test.internal.runner.TestLoader.getRunnersFor(TestLoader.java:64)
+	at androidx.test.internal.runner.TestRequestBuilder.build(TestRequestBuilder.java:842)
+	at androidx.test.runner.AndroidJUnitRunner.buildRequest(AndroidJUnitRunner.java:672)
+	at androidx.test.runner.AndroidJUnitRunner.onStart(AndroidJUnitRunner.java:453)
+	at android.app.Instrumentation$InstrumentationThread.run(Instrumentation.java:2597)
+Caused by: java.lang.ClassNotFoundException: computer.telephone.benchmark.Nope
+	at java.lang.Class.classForName(Native Method)
+	at java.lang.Class.forName(Class.java:597)
+	at androidx.test.internal.runner.DirectTestLoader.doCreateRunner(DirectTestLoader.java:44)
+	... 5 more
+Caused by: java.lang.ClassNotFoundException: Didn't find class "computer.telephone.benchmark.Nope" on path: DexPathList[[zip file "/data/app/~~igHVXYZrKkuGaMUN-Sn8mg==/computer.telephone.benchmark-dbRGVbXK4tnX7WD5YuM_Pw==/base.apk"],nativeLibraryDirectories=[/data/app/~~igHVXYZrKkuGaMUN-Sn8mg==/computer.telephone.benchmark-dbRGVbXK4tnX7WD5YuM_Pw==/lib/arm64, /data/app/~~igHVXYZrKkuGaMUN-Sn8mg==/computer.telephone.benchmark-dbRGVbXK4tnX7WD5YuM_Pw==/base.apk!/lib/arm64-v8a, /system/lib64, /system_ext/lib64]]
+	at dalvik.system.BaseDexClassLoader.findClass(BaseDexClassLoader.java:259)
+	at java.lang.ClassLoader.loadClass(ClassLoader.java:637)
+	at java.lang.ClassLoader.loadClass(ClassLoader.java:573)
+	... 8 more
+
+INSTRUMENTATION_STATUS: test=initializationError
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_RESULT: stream=
+
+Time: 0.076
+There was 1 failure:
+1) initializationError(computer.telephone.benchmark.Nope)
+java.lang.RuntimeException: Failed loading specified test class 'computer.telephone.benchmark.Nope'
+	at androidx.test.internal.runner.DirectTestLoader.doCreateRunner(DirectTestLoader.java:50)
+	at androidx.test.internal.runner.TestLoader.getRunnersFor(TestLoader.java:64)
+	at androidx.test.internal.runner.TestRequestBuilder.build(TestRequestBuilder.java:842)
+	at androidx.test.runner.AndroidJUnitRunner.buildRequest(AndroidJUnitRunner.java:672)
+	at androidx.test.runner.AndroidJUnitRunner.onStart(AndroidJUnitRunner.java:453)
+	at android.app.Instrumentation$InstrumentationThread.run(Instrumentation.java:2597)
+Caused by: java.lang.ClassNotFoundException: computer.telephone.benchmark.Nope
+	at java.lang.Class.classForName(Native Method)
+	at java.lang.Class.forName(Class.java:597)
+	at androidx.test.internal.runner.DirectTestLoader.doCreateRunner(DirectTestLoader.java:44)
+	... 5 more
+Caused by: java.lang.ClassNotFoundException: Didn't find class "computer.telephone.benchmark.Nope" on path: DexPathList[[zip file "/data/app/~~igHVXYZrKkuGaMUN-Sn8mg==/computer.telephone.benchmark-dbRGVbXK4tnX7WD5YuM_Pw==/base.apk"],nativeLibraryDirectories=[/data/app/~~igHVXYZrKkuGaMUN-Sn8mg==/computer.telephone.benchmark-dbRGVbXK4tnX7WD5YuM_Pw==/lib/arm64, /data/app/~~igHVXYZrKkuGaMUN-Sn8mg==/computer.telephone.benchmark-dbRGVbXK4tnX7WD5YuM_Pw==/base.apk!/lib/arm64-v8a, /system/lib64, /system_ext/lib64]]
+	at dalvik.system.BaseDexClassLoader.findClass(BaseDexClassLoader.java:259)
+	at java.lang.ClassLoader.loadClass(ClassLoader.java:637)
+	at java.lang.ClassLoader.loadClass(ClassLoader.java:573)
+	... 8 more
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+
+
+INSTRUMENTATION_CODE: -1

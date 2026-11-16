@@ -1,0 +1,106 @@
+INSTRUMENTATION_STATUS: class=computer.telephone.benchmark.TimelineJankBenchmark
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=
+computer.telephone.benchmark.TimelineJankBenchmark:
+INSTRUMENTATION_STATUS: test=theTimelineOverTheStream
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: additionalTestOutputFile_TimelineJankBenchmark_theTimelineOverTheStream_iter000_2026-11-16-10-56-33.perfetto-trace=/sdcard/Android/media/computer.telephone.benchmark/additional_test_output/TimelineJankBenchmark_theTimelineOverTheStream_iter000_2026-11-16-10-56-33.perfetto-trace
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: class=computer.telephone.benchmark.TimelineJankBenchmark
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stack=androidx.test.uiautomator.StaleObjectException
+	at androidx.test.uiautomator.UiObject2.getAccessibilityNodeInfo(UiObject2.java:1042)
+	at androidx.test.uiautomator.UiObject2.getVisibleBounds(UiObject2.java:327)
+	at computer.telephone.benchmark.TimelineJankBenchmark.waitForBottom$lambda$0(TimelineJankBenchmark.kt:106)
+	at computer.telephone.benchmark.TimelineJankBenchmark$$ExternalSyntheticLambda2.apply(D8$$SyntheticClass:0)
+	at androidx.test.uiautomator.WaitMixin.wait(WaitMixin.java:40)
+	at androidx.test.uiautomator.WaitMixin.wait(WaitMixin.java:34)
+	at androidx.test.uiautomator.UiObject2.wait(UiObject2.java:248)
+	at computer.telephone.benchmark.TimelineJankBenchmark.waitForBottom(TimelineJankBenchmark.kt:106)
+	at computer.telephone.benchmark.TimelineJankBenchmark.theTimelineOverTheStream$lambda$1(TimelineJankBenchmark.kt:85)
+	at computer.telephone.benchmark.TimelineJankBenchmark$$ExternalSyntheticLambda1.invoke(D8$$SyntheticClass:0)
+	at androidx.benchmark.macro.MacrobenchmarkPhaseKt.runPhase$lambda$1$2(MacrobenchmarkPhase.kt:122)
+	at androidx.benchmark.macro.MacrobenchmarkPhaseKt.$r8$lambda$PeMUoW7LqzsiQZmYNvxqFTq6pxk(Unknown Source:0)
+	at androidx.benchmark.macro.MacrobenchmarkPhaseKt$$ExternalSyntheticLambda0.invoke(D8$$SyntheticClass:0)
+	at androidx.benchmark.perfetto.PerfettoCaptureWrapper.record(PerfettoCaptureWrapper.kt:216)
+	at androidx.benchmark.perfetto.PerfettoCaptureWrapper.record$default(PerfettoCaptureWrapper.kt:173)
+	at androidx.benchmark.macro.MacrobenchmarkPhaseKt.runPhase(MacrobenchmarkPhase.kt:103)
+	at androidx.benchmark.macro.MacrobenchmarkKt.macrobenchmark$lambda$3(Macrobenchmark.kt:304)
+	at androidx.benchmark.macro.MacrobenchmarkKt$$ExternalSyntheticLambda2.invoke(D8$$SyntheticClass:0)
+	at androidx.benchmark.TraceProcessorExtensions.runServer(TraceProcessorExtensions.kt:152)
+	at androidx.benchmark.TraceProcessorExtensions.runServer$default(TraceProcessorExtensions.kt:149)
+	at androidx.benchmark.macro.MacrobenchmarkKt.macrobenchmark(Macrobenchmark.kt:296)
+	at androidx.benchmark.macro.MacrobenchmarkKt.macrobenchmarkWithStartupMode(Macrobenchmark.kt:435)
+	at androidx.benchmark.macro.junit4.MacrobenchmarkRule.measureRepeated(MacrobenchmarkRule.kt:87)
+	at computer.telephone.benchmark.TimelineJankBenchmark.theTimelineOverTheStream(TimelineJankBenchmark.kt:59)
+
+INSTRUMENTATION_STATUS: stream=
+Error in theTimelineOverTheStream(computer.telephone.benchmark.TimelineJankBenchmark):
+androidx.test.uiautomator.StaleObjectException
+	at androidx.test.uiautomator.UiObject2.getAccessibilityNodeInfo(UiObject2.java:1042)
+	at androidx.test.uiautomator.UiObject2.getVisibleBounds(UiObject2.java:327)
+	at computer.telephone.benchmark.TimelineJankBenchmark.waitForBottom$lambda$0(TimelineJankBenchmark.kt:106)
+	at computer.telephone.benchmark.TimelineJankBenchmark$$ExternalSyntheticLambda2.apply(D8$$SyntheticClass:0)
+	at androidx.test.uiautomator.WaitMixin.wait(WaitMixin.java:40)
+	at androidx.test.uiautomator.WaitMixin.wait(WaitMixin.java:34)
+	at androidx.test.uiautomator.UiObject2.wait(UiObject2.java:248)
+	at computer.telephone.benchmark.TimelineJankBenchmark.waitForBottom(TimelineJankBenchmark.kt:106)
+	at computer.telephone.benchmark.TimelineJankBenchmark.theTimelineOverTheStream$lambda$1(TimelineJankBenchmark.kt:85)
+	at computer.telephone.benchmark.TimelineJankBenchmark$$ExternalSyntheticLambda1.invoke(D8$$SyntheticClass:0)
+	at androidx.benchmark.macro.MacrobenchmarkPhaseKt.runPhase$lambda$1$2(MacrobenchmarkPhase.kt:122)
+	at androidx.benchmark.macro.MacrobenchmarkPhaseKt.$r8$lambda$PeMUoW7LqzsiQZmYNvxqFTq6pxk(Unknown Source:0)
+	at androidx.benchmark.macro.MacrobenchmarkPhaseKt$$ExternalSyntheticLambda0.invoke(D8$$SyntheticClass:0)
+	at androidx.benchmark.perfetto.PerfettoCaptureWrapper.record(PerfettoCaptureWrapper.kt:216)
+	at androidx.benchmark.perfetto.PerfettoCaptureWrapper.record$default(PerfettoCaptureWrapper.kt:173)
+	at androidx.benchmark.macro.MacrobenchmarkPhaseKt.runPhase(MacrobenchmarkPhase.kt:103)
+	at androidx.benchmark.macro.MacrobenchmarkKt.macrobenchmark$lambda$3(Macrobenchmark.kt:304)
+	at androidx.benchmark.macro.MacrobenchmarkKt$$ExternalSyntheticLambda2.invoke(D8$$SyntheticClass:0)
+	at androidx.benchmark.TraceProcessorExtensions.runServer(TraceProcessorExtensions.kt:152)
+	at androidx.benchmark.TraceProcessorExtensions.runServer$default(TraceProcessorExtensions.kt:149)
+	at androidx.benchmark.macro.MacrobenchmarkKt.macrobenchmark(Macrobenchmark.kt:296)
+	at androidx.benchmark.macro.MacrobenchmarkKt.macrobenchmarkWithStartupMode(Macrobenchmark.kt:435)
+	at androidx.benchmark.macro.junit4.MacrobenchmarkRule.measureRepeated(MacrobenchmarkRule.kt:87)
+	at computer.telephone.benchmark.TimelineJankBenchmark.theTimelineOverTheStream(TimelineJankBenchmark.kt:59)
+
+INSTRUMENTATION_STATUS: test=theTimelineOverTheStream
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_RESULT: stream=
+
+Time: 66.35
+There was 1 failure:
+1) theTimelineOverTheStream(computer.telephone.benchmark.TimelineJankBenchmark)
+androidx.test.uiautomator.StaleObjectException
+	at androidx.test.uiautomator.UiObject2.getAccessibilityNodeInfo(UiObject2.java:1042)
+	at androidx.test.uiautomator.UiObject2.getVisibleBounds(UiObject2.java:327)
+	at computer.telephone.benchmark.TimelineJankBenchmark.waitForBottom$lambda$0(TimelineJankBenchmark.kt:106)
+	at computer.telephone.benchmark.TimelineJankBenchmark$$ExternalSyntheticLambda2.apply(D8$$SyntheticClass:0)
+	at androidx.test.uiautomator.WaitMixin.wait(WaitMixin.java:40)
+	at androidx.test.uiautomator.WaitMixin.wait(WaitMixin.java:34)
+	at androidx.test.uiautomator.UiObject2.wait(UiObject2.java:248)
+	at computer.telephone.benchmark.TimelineJankBenchmark.waitForBottom(TimelineJankBenchmark.kt:106)
+	at computer.telephone.benchmark.TimelineJankBenchmark.theTimelineOverTheStream$lambda$1(TimelineJankBenchmark.kt:85)
+	at computer.telephone.benchmark.TimelineJankBenchmark$$ExternalSyntheticLambda1.invoke(D8$$SyntheticClass:0)
+	at androidx.benchmark.macro.MacrobenchmarkPhaseKt.runPhase$lambda$1$2(MacrobenchmarkPhase.kt:122)
+	at androidx.benchmark.macro.MacrobenchmarkPhaseKt.$r8$lambda$PeMUoW7LqzsiQZmYNvxqFTq6pxk(Unknown Source:0)
+	at androidx.benchmark.macro.MacrobenchmarkPhaseKt$$ExternalSyntheticLambda0.invoke(D8$$SyntheticClass:0)
+	at androidx.benchmark.perfetto.PerfettoCaptureWrapper.record(PerfettoCaptureWrapper.kt:216)
+	at androidx.benchmark.perfetto.PerfettoCaptureWrapper.record$default(PerfettoCaptureWrapper.kt:173)
+	at androidx.benchmark.macro.MacrobenchmarkPhaseKt.runPhase(MacrobenchmarkPhase.kt:103)
+	at androidx.benchmark.macro.MacrobenchmarkKt.macrobenchmark$lambda$3(Macrobenchmark.kt:304)
+	at androidx.benchmark.macro.MacrobenchmarkKt$$ExternalSyntheticLambda2.invoke(D8$$SyntheticClass:0)
+	at androidx.benchmark.TraceProcessorExtensions.runServer(TraceProcessorExtensions.kt:152)
+	at androidx.benchmark.TraceProcessorExtensions.runServer$default(TraceProcessorExtensions.kt:149)
+	at androidx.benchmark.macro.MacrobenchmarkKt.macrobenchmark(Macrobenchmark.kt:296)
+	at androidx.benchmark.macro.MacrobenchmarkKt.macrobenchmarkWithStartupMode(Macrobenchmark.kt:435)
+	at androidx.benchmark.macro.junit4.MacrobenchmarkRule.measureRepeated(MacrobenchmarkRule.kt:87)
+	at computer.telephone.benchmark.TimelineJankBenchmark.theTimelineOverTheStream(TimelineJankBenchmark.kt:59)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+
+
+INSTRUMENTATION_CODE: -1

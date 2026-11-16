@@ -1,0 +1,25 @@
+INSTRUMENTATION_STATUS: class=computer.telephone.benchmark.TimelineJankBenchmark
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=
+computer.telephone.benchmark.TimelineJankBenchmark:
+INSTRUMENTATION_STATUS: test=theTimelineOverTheStream
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: additionalTestOutputFile_TimelineJankBenchmark_theTimelineOverTheStream_iter000_2026-11-16-10-56-33.perfetto-trace=/sdcard/Android/media/computer.telephone.benchmark/additional_test_output/TimelineJankBenchmark_theTimelineOverTheStream_iter000_2026-11-16-10-56-33.perfetto-trace
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: class=computer.telephone.benchmark.TimelineJankBenchmark
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=theTimelineOverTheStream
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_RESULT: stream=
+
+Time: 66.35
+
+OK (1 test)
+
+
+INSTRUMENTATION_CODE: -1

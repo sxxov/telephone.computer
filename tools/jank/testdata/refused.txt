@@ -1,0 +1,4 @@
+onError: commandError=true message=Invalid userId -2
+Activity manager (activity) commands:
+  help
+      Print this help text.

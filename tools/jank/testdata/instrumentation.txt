@@ -1,0 +1,1 @@
+instrumentation:computer.telephone.benchmark/androidx.test.runner.AndroidJUnitRunner (target=computer.telephone.benchmark)
