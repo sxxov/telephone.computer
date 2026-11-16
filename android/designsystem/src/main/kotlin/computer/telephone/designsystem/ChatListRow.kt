@@ -18,9 +18,11 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import computer.telephone.coreclient.ChatKind
 import computer.telephone.coreclient.InboxPreview
 import computer.telephone.coreclient.InboxRow
+import computer.telephone.coreclient.MediaKind
 import computer.telephone.coreclient.MessageStatus
 import java.time.Instant
 
@@ -138,19 +140,14 @@ private fun LastMessage(
     modifier: Modifier = Modifier,
 ) {
     val message = preview as? InboxPreview.Message
-    val summary = message?.summary
+    val style = Tokens.Typography.supporting.copy(color = TelephoneTheme.colors.textSecondary)
     Row(modifier) {
         if (message != null && message.summary.fromMe) MessageStatusMark(message.status, MarkSurface.Page)
-        SkeletonText(
-            when {
-                summary == null -> ""
-                summary.senderName.isEmpty() -> summary.text
-                else -> "${summary.senderName}: ${summary.text}"
-            },
-            Tokens.Typography.supporting,
-            TelephoneTheme.colors.textSecondary,
-            lines = 2..2,
-        )
+        if (message != null) {
+            SummaryLine(message.summary, style, withSender = true, lines = 2..2)
+        } else {
+            SkeletonText(AnnotatedString(""), style, lines = 2..2)
+        }
     }
 }
 
@@ -202,6 +199,7 @@ private fun ChatListRowPreview() {
             Rows(null)
         }
         Sample("Sending, and failed") { Rows(sending) }
+        Sample("Media and deleted: a photo in a group, the person's own voice note, a deleted message") { Rows(media) }
     }
 }
 
@@ -244,4 +242,26 @@ private val sending =
             "NI",
             samplePreview("See you", fromMe = true, MessageStatus.FAILED_RETRYABLE),
         ) to "09:12",
+    )
+
+private val media =
+    listOf(
+        sampleChat(
+            "Family",
+            "F",
+            InboxPreview.Message(sampleSummary("", senderName = "Mum", kind = MediaKind.PHOTO), MessageStatus.READ),
+        ).copy(kind = ChatKind.GROUP) to "09:30",
+        sampleChat(
+            "Wei Jie",
+            "WJ",
+            InboxPreview.Message(
+                sampleSummary("", fromMe = true, kind = MediaKind.VOICE, durationMs = 7_000),
+                MessageStatus.DELIVERED,
+            ),
+        ) to "09:28",
+        sampleChat(
+            "Daniel",
+            "D",
+            InboxPreview.Message(sampleSummary("").copy(deleted = true), MessageStatus.READ),
+        ) to "Yesterday",
     )

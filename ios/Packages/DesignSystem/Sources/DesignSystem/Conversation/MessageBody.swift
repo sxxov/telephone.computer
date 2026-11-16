@@ -53,17 +53,12 @@ struct MessageBody: View {
         text
             .font(Tokens.Typography.body)
             .foregroundStyle(row.fromMe ? .textOnMine : .textPrimary)
-            .accessibilityLabel(row.deleted ? Text(notice) : Text(verbatim: row.text))
-    }
-
-    private var notice: String {
-        row.fromMe ? "You deleted this message" : "This message was deleted"
+            .accessibilityLabel(row.deleted ? .deletedNotice(fromMe: row.fromMe) : Text(verbatim: row.text))
     }
 
     private var words: Text {
         guard row.deleted else { return Text(verbatim: row.text) }
-        return Text("\(Image(systemName: "nosign")) \(notice)")
-            .italic()
+        return .deleted(fromMe: row.fromMe)
             .foregroundStyle(row.fromMe ? .textOnMineSecondary : .textSecondary)
     }
 

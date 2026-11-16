@@ -65,14 +65,7 @@ fun Quote(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                quote.summary.text,
-                style = Tokens.Typography.caption,
-                color = ink,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            SummaryLine(quote.summary, Tokens.Typography.caption.copy(color = ink), Modifier.fillMaxWidth())
         }
     }
 }
@@ -89,9 +82,12 @@ enum class QuoteSurface {
     Strip,
 }
 
-// A message in one line, of text alone, as the boards' quotes and previews build theirs.
+// A message in one line, as the boards' quotes and previews build theirs: of text alone unless a kind is given.
 internal fun sampleSummary(
     text: String,
     senderName: String = "",
     fromMe: Boolean = false,
-): MessageSummary = MessageSummary(senderName = senderName, fromMe = fromMe, text = text, mediaKind = MediaKind.NONE)
+    kind: MediaKind = MediaKind.NONE,
+    durationMs: Int = 0,
+): MessageSummary =
+    MessageSummary(senderName = senderName, fromMe = fromMe, text = text, mediaKind = kind, durationMs = durationMs)

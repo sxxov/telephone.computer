@@ -31,7 +31,7 @@ public struct Quote: View {
             VStack(alignment: .leading, spacing: 0) {
                 sender
                     .font(Tokens.Typography.captionStrong)
-                Text(verbatim: quote.summary.text)
+                SummaryLine(quote.summary)
                     .font(Tokens.Typography.caption)
             }
             .lineLimit(1)

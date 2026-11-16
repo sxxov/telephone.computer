@@ -11,6 +11,15 @@
     <string name="ds_deleted_mine">You deleted this message</string>
     <string name="ds_deleted_theirs">This message was deleted</string>
     <string name="ds_you">You</string>
+    <string name="ds_kind_photo">Photo</string>
+    <string name="ds_kind_video">Video</string>
+    <string name="ds_kind_voice">Voice message (%1$s)</string>
+    <string name="ds_kind_audio">Audio</string>
+    <string name="ds_kind_document">Document</string>
+    <string name="ds_kind_sticker">Sticker</string>
+    <string name="ds_kind_gif">GIF</string>
+    <string name="ds_kind_contact">Contact</string>
+    <string name="ds_kind_location">Location</string>
     <string name="ds_edited">Edited %1$s</string>
     <string name="ds_attach">Attach</string>
     <string name="ds_send">Send</string>

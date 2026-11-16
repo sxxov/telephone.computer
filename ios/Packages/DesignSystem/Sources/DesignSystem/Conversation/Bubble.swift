@@ -116,13 +116,6 @@ extension TimelineRow {
     }
 }
 
-extension MessageSummary {
-    /// A message in one line, of text alone, as the boards' quotes and previews build theirs.
-    static func sample(_ text: String, senderName: String = "", fromMe: Bool = false) -> MessageSummary {
-        MessageSummary(senderName: senderName, fromMe: fromMe, text: text, mediaKind: .noMediaKind)
-    }
-}
-
 /// A message's reactions under its bubble (CH-6): the first emoji used, as many as `Count.reactionsShown`, and past one
 /// reaction, how many.
 struct ReactionsCapsule: View {

@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.text.InlineTextContent
-import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,15 +18,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.Placeholder
-import androidx.compose.ui.text.PlaceholderVerticalAlign
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.LayoutDirection
 import computer.telephone.coreclient.MemoryMark
@@ -87,31 +80,16 @@ private fun Words(
     lines: Int,
 ) {
     val colors = TelephoneTheme.colors
-    val notice = stringResource(if (row.fromMe) R.string.ds_deleted_mine else R.string.ds_deleted_theirs)
+    val notice = deletedNotice(row.fromMe)
     val text =
         buildAnnotatedString {
-            if (row.deleted) {
-                withStyle(SpanStyle(color = quiet, fontStyle = FontStyle.Italic)) {
-                    appendInlineContent(DELETED)
-                    append(' ')
-                    append(notice)
-                }
-            } else {
-                append(row.text)
-            }
+            if (row.deleted) appendDeleted(notice, quiet) else append(row.text)
         }
-    val em = Tokens.Typography.body.fontSize
     Text(
         text = text,
         style = Tokens.Typography.body,
         color = if (row.fromMe) colors.textOnMine else colors.textPrimary,
-        inlineContent =
-            mapOf(
-                DELETED to
-                    InlineTextContent(Placeholder(em, em, PlaceholderVerticalAlign.TextCenter)) {
-                        Icon(Symbols.block, contentDescription = null, tint = quiet)
-                    },
-            ),
+        inlineContent = deletedGlyph(Tokens.Typography.body.fontSize, quiet),
         maxLines = lines,
         overflow = TextOverflow.Ellipsis,
         onTextLayout = { laid.value = it },
@@ -261,6 +239,5 @@ private fun BubbleColumn(
     }
 }
 
-private const val DELETED = "deleted"
 private const val NO_BREAK_SPACE = '\u00A0'
 private const val NARROW_NO_BREAK_SPACE = '\u202F'

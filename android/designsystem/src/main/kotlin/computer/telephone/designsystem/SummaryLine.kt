@@ -1,0 +1,210 @@
+package computer.telephone.designsystem
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.TextUnit
+import computer.telephone.coreclient.MediaKind
+import computer.telephone.coreclient.MessageSummary
+
+// SummaryLine is a message in one run of text, as the core's MessageSummary carries it and as WhatsApp writes it in the
+// chat list's preview and a reply's quote (C150): a media message's glyph before its caption, or before the app's word
+// for its kind where it has none; a voice note's length; and for a message deleted for everyone, the notice in its
+// place. withSender puts the sender's name first, where the core names one, as a group's preview does. The glyphs are
+// in the text, an em square on its line's centre, so a line of media is as tall as a line of words; the caller sets
+// its type and ink (style, with its colour) and lines, and inside an active Skeleton each line is a bar.
+@Composable
+fun SummaryLine(
+    summary: MessageSummary,
+    style: TextStyle,
+    modifier: Modifier = Modifier,
+    withSender: Boolean = false,
+    lines: IntRange = 1..1,
+) {
+    val glyph = if (summary.deleted) Symbols.block else glyphOf(summary.mediaKind)
+    val words = wordsOf(summary)
+    val notice = deletedNotice(summary.fromMe)
+    val text =
+        buildAnnotatedString {
+            if (withSender && summary.senderName.isNotEmpty()) {
+                append(summary.senderName)
+                append(": ")
+            }
+            when {
+                summary.deleted -> {
+                    appendDeleted(notice, style.color)
+                }
+
+                glyph != null -> {
+                    appendInlineContent(GLYPH)
+                    append(' ')
+                    append(words)
+                }
+
+                else -> {
+                    append(words)
+                }
+            }
+        }
+    SkeletonText(
+        text,
+        style,
+        modifier,
+        lines = lines,
+        inlineContent = glyph?.let { mapOf(GLYPH to inlineGlyph(it, style.fontSize, style.color)) }.orEmpty(),
+    )
+}
+
+// The notice a message deleted for everyone shows in place of its words: "You deleted this message" for the person's
+// own.
+@Composable
+internal fun deletedNotice(fromMe: Boolean): String =
+    stringResource(if (fromMe) R.string.ds_deleted_mine else R.string.ds_deleted_theirs)
+
+// The notice after its glyph, in italics and in ink, as the bubble, the preview and a quote write it; deletedGlyph is
+// the inline content that draws its glyph.
+internal fun AnnotatedString.Builder.appendDeleted(
+    notice: String,
+    ink: Color,
+) {
+    withStyle(SpanStyle(color = ink, fontStyle = FontStyle.Italic)) {
+        appendInlineContent(GLYPH)
+        append(' ')
+        append(notice)
+    }
+}
+
+// The inline content of a text with appendDeleted's notice: its glyph, an em of the text's type, in ink.
+internal fun deletedGlyph(
+    em: TextUnit,
+    ink: Color,
+): Map<String, InlineTextContent> = mapOf(GLYPH to inlineGlyph(Symbols.block, em, ink))
+
+// A glyph inside a line of text: an em square of the line's type on its centre, in ink.
+private fun inlineGlyph(
+    symbol: ImageVector,
+    em: TextUnit,
+    ink: Color,
+): InlineTextContent =
+    InlineTextContent(Placeholder(em, em, PlaceholderVerticalAlign.TextCenter)) {
+        Icon(symbol, contentDescription = null, tint = ink)
+    }
+
+// The caption, file name or contact's name the core sends, or with none, the kind's word. A voice note has no caption:
+// its word and its length.
+@Composable
+private fun wordsOf(summary: MessageSummary): String {
+    if (summary.mediaKind != MediaKind.VOICE && summary.text.isNotEmpty()) return summary.text
+    return when (summary.mediaKind) {
+        MediaKind.NONE -> summary.text
+        MediaKind.PHOTO -> stringResource(R.string.ds_kind_photo)
+        MediaKind.VIDEO -> stringResource(R.string.ds_kind_video)
+        MediaKind.VOICE -> stringResource(R.string.ds_kind_voice, lengthOf(summary.durationMs))
+        MediaKind.AUDIO -> stringResource(R.string.ds_kind_audio)
+        MediaKind.DOCUMENT -> stringResource(R.string.ds_kind_document)
+        MediaKind.STICKER -> stringResource(R.string.ds_kind_sticker)
+        MediaKind.GIF -> stringResource(R.string.ds_kind_gif)
+        MediaKind.CONTACT -> stringResource(R.string.ds_kind_contact)
+        MediaKind.LOCATION -> stringResource(R.string.ds_kind_location)
+    }
+}
+
+// A voice note's length as the source writes it, minutes and two-digit seconds ("0:07"), to the nearest second.
+private fun lengthOf(durationMs: Int): String {
+    val seconds = (durationMs + MS_PER_SECOND / 2) / MS_PER_SECOND
+    return "%d:%02d".format(seconds / SECONDS_PER_MINUTE, seconds % SECONDS_PER_MINUTE)
+}
+
+// The kind's glyph, or none for text alone.
+private fun glyphOf(kind: MediaKind): ImageVector? =
+    when (kind) {
+        MediaKind.NONE -> null
+        MediaKind.PHOTO -> Symbols.photoCamera
+        MediaKind.VIDEO -> Symbols.videocam
+        MediaKind.VOICE -> Symbols.mic
+        MediaKind.AUDIO -> Symbols.headphones
+        MediaKind.DOCUMENT -> Symbols.description
+        MediaKind.STICKER -> Symbols.sticker
+        MediaKind.GIF -> Symbols.gifBox
+        MediaKind.CONTACT -> Symbols.person
+        MediaKind.LOCATION -> Symbols.locationOn
+    }
+
+@BoardPreviews
+@Composable
+private fun SummaryLinePreview() {
+    Board(Page.Screen) {
+        Sample("Each kind with no caption: its glyph and its word") {
+            Lines(
+                MediaKind.entries
+                    .filter { it != MediaKind.NONE && it != MediaKind.VOICE }
+                    .map { sampleSummary("", kind = it) },
+            )
+        }
+        Sample("A caption, a file name and a contact's name in place of the word; a voice note's length") {
+            Lines(
+                listOf(
+                    sampleSummary("look at this view", kind = MediaKind.PHOTO),
+                    sampleSummary("Quarterly report.pdf", kind = MediaKind.DOCUMENT),
+                    sampleSummary("Aisyah Rahman", kind = MediaKind.CONTACT),
+                    sampleSummary("", kind = MediaKind.VOICE, durationMs = 7_000),
+                    sampleSummary("", kind = MediaKind.VOICE, durationMs = 192_000),
+                ),
+            )
+        }
+        Sample("Deleted for everyone: someone's, and the person's own") {
+            Lines(listOf(sampleSummary("").copy(deleted = true), sampleSummary("", fromMe = true).copy(deleted = true)))
+        }
+        Sample("In a group, after the sender's name; words alone, where the core names no sender") {
+            Lines(
+                listOf(
+                    sampleSummary("", senderName = "Mum", kind = MediaKind.PHOTO),
+                    sampleSummary("Dinner at 7, don't be late", senderName = "Mum"),
+                    sampleSummary("Dinner at 7, don't be late"),
+                ),
+                withSender = true,
+            )
+        }
+    }
+}
+
+// Lines in the chat list's preview type, one under another.
+@Composable
+private fun Lines(
+    summaries: List<MessageSummary>,
+    withSender: Boolean = false,
+) {
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = Tokens.Layout.screenMarginList),
+        verticalArrangement = Arrangement.spacedBy(Tokens.Space.x2),
+    ) {
+        summaries.forEach {
+            SummaryLine(
+                it,
+                Tokens.Typography.supporting.copy(color = TelephoneTheme.colors.textSecondary),
+                withSender = withSender,
+            )
+        }
+    }
+}
+
+private const val GLYPH = "glyph"
+private const val MS_PER_SECOND = 1000
+private const val SECONDS_PER_MINUTE = 60

@@ -1,5 +1,6 @@
 package computer.telephone.designsystem
 
+import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -15,6 +16,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
@@ -61,14 +63,26 @@ internal fun SkeletonText(
     modifier: Modifier = Modifier,
     lines: IntRange = 1..Int.MAX_VALUE,
 ) {
+    SkeletonText(AnnotatedString(text), style.copy(color = color), modifier, lines)
+}
+
+// SkeletonText of a styled text, in its style's colour, with what its inline content names drawn in its place.
+@Composable
+internal fun SkeletonText(
+    text: AnnotatedString,
+    style: TextStyle,
+    modifier: Modifier = Modifier,
+    lines: IntRange = 1..Int.MAX_VALUE,
+    inlineContent: Map<String, InlineTextContent> = emptyMap(),
+) {
     val laid = remember { Laid() }
     Text(
         text = text,
         style = style,
-        color = color,
         minLines = lines.first,
         maxLines = lines.last,
         overflow = TextOverflow.Ellipsis,
+        inlineContent = inlineContent,
         onTextLayout = { laid.value = it },
         modifier = modifier.skeleton(skeletonActive(), laid, skeletonInk()),
     )

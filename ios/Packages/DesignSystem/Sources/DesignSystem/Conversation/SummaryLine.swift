@@ -1,0 +1,146 @@
+import CoreClient
+import SwiftUI
+
+/// SummaryLine is a message in one run of text, as the core's MessageSummary carries it and as WhatsApp writes it in
+/// the chat list's preview and a reply's quote (C150): a media message's glyph before its caption, or before the app's
+/// word for its kind where it has none; a voice note's length; and for a message deleted for everyone, the notice in
+/// its place. withSender puts the sender's name first, where the core names one, as a group's preview does. The glyphs
+/// are in the text, so a line of media is as tall as a line of words, and the caller sets its font, ink and lines.
+public struct SummaryLine: View {
+    private let summary: MessageSummary
+    private let withSender: Bool
+
+    public init(_ summary: MessageSummary, withSender: Bool = false) {
+        self.summary = summary
+        self.withSender = withSender
+    }
+
+    public var body: some View {
+        if withSender && !summary.senderName.isEmpty {
+            Text("\(Text(verbatim: summary.senderName)): \(content)")
+        } else {
+            content
+        }
+    }
+
+    private var content: Text {
+        if summary.deleted {
+            return .deleted(fromMe: summary.fromMe)
+        }
+        guard let glyph = Self.glyph(summary.mediaKind) else {
+            return Text(verbatim: summary.text)
+        }
+        return Text("\(Image(systemName: glyph)) \(words)")
+    }
+
+    /// The caption, file name or contact's name the core sends, or with none, the kind's word. A voice note has no
+    /// caption: its word and its length.
+    private var words: Text {
+        if summary.mediaKind != .voice && !summary.text.isEmpty {
+            return Text(verbatim: summary.text)
+        }
+        return switch summary.mediaKind {
+        case .noMediaKind: Text(verbatim: summary.text)
+        case .photo: Text("Photo")
+        case .video: Text("Video")
+        case .voice:
+            Text(
+                "Voice message (\(Duration.milliseconds(summary.durationMs).formatted(.time(pattern: .minuteSecond))))")
+        case .audio: Text("Audio")
+        case .document: Text("Document")
+        case .sticker: Text("Sticker")
+        case .gif: Text("GIF")
+        case .contact: Text("Contact")
+        case .location: Text("Location")
+        }
+    }
+
+    /// The kind's glyph, or none for text alone.
+    private static func glyph(_ kind: MediaKind) -> String? {
+        switch kind {
+        case .noMediaKind: nil
+        case .photo: "camera.fill"
+        case .video: "video.fill"
+        case .voice: "mic.fill"
+        case .audio: "headphones"
+        case .document: "doc.fill"
+        case .sticker: "face.smiling"
+        case .gif: "play.rectangle.fill"
+        case .contact: "person.fill"
+        case .location: "mappin.and.ellipse"
+        }
+    }
+}
+
+extension Text {
+    /// The notice a message deleted for everyone shows in place of its words: "You deleted this message" for the
+    /// person's own.
+    static func deletedNotice(fromMe: Bool) -> Text {
+        fromMe ? Text("You deleted this message") : Text("This message was deleted")
+    }
+
+    /// The notice after its glyph, in italics, as the bubble, the preview and a quote write it.
+    static func deleted(fromMe: Bool) -> Text {
+        Text("\(Image(systemName: "nosign")) \(deletedNotice(fromMe: fromMe))").italic()
+    }
+}
+
+extension MessageSummary {
+    /// A message in one line, as the boards' quotes and previews build theirs: of text alone unless a kind is given.
+    nonisolated static func sample(
+        _ text: String, senderName: String = "", fromMe: Bool = false, kind: MediaKind = .noMediaKind,
+        durationMs: UInt32 = 0, deleted: Bool = false
+    ) -> MessageSummary {
+        MessageSummary(
+            senderName: senderName, fromMe: fromMe, text: text, mediaKind: kind, durationMs: durationMs,
+            deleted: deleted)
+    }
+}
+
+#if DEBUG
+    struct SummaryLineBoard: BoardSource {
+        var board: Board {
+            Board(page: .screen) {
+                Sample("Each kind with no caption: its glyph and its word") {
+                    lines(
+                        MediaKind.allCases.filter { $0 != .noMediaKind && $0 != .voice }.map {
+                            .sample("", kind: $0)
+                        })
+                }
+                Sample("A caption, a file name and a contact's name in place of the word; a voice note's length") {
+                    lines([
+                        .sample("look at this view", kind: .photo),
+                        .sample("Quarterly report.pdf", kind: .document),
+                        .sample("Aisyah Rahman", kind: .contact),
+                        .sample("", kind: .voice, durationMs: 7_000),
+                        .sample("", kind: .voice, durationMs: 192_000),
+                    ])
+                }
+                Sample("Deleted for everyone: someone's, and the person's own") {
+                    lines([.sample("", deleted: true), .sample("", fromMe: true, deleted: true)])
+                }
+                Sample("In a group, after the sender's name; words alone, where the core names no sender") {
+                    lines(
+                        [
+                            .sample("", senderName: "Mum", kind: .photo),
+                            .sample("Dinner at 7, don't be late", senderName: "Mum"),
+                            .sample("Dinner at 7, don't be late"),
+                        ], withSender: true)
+                }
+            }
+        }
+
+        /// Lines in the chat list's preview type, one under another.
+        private func lines(_ summaries: [MessageSummary], withSender: Bool = false) -> some View {
+            VStack(alignment: .leading, spacing: Tokens.Space.x2) {
+                ForEach(summaries, id: \.self) { SummaryLine($0, withSender: withSender) }
+            }
+            .font(Tokens.Typography.supporting)
+            .foregroundStyle(.textSecondary)
+            .padding(.horizontal, Tokens.Layout.screenMarginList)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    #Preview("SummaryLine") { SummaryLineBoard() }
+#endif

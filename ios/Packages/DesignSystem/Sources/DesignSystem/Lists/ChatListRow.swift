@@ -89,17 +89,17 @@ public struct ChatListRow: View {
             if case .message(let message) = chat.preview, message.summary.fromMe {
                 MessageStatusMark(message.status, on: .page)
             }
-            Text(verbatim: previewText)
-                .font(Tokens.Typography.supporting)
-                .foregroundStyle(.textSecondary)
-                .lineLimit(2, reservesSpace: true)
+            Group {
+                if case .message(let message) = chat.preview {
+                    SummaryLine(message.summary, withSender: true)
+                } else {
+                    Text(verbatim: "")
+                }
+            }
+            .font(Tokens.Typography.supporting)
+            .foregroundStyle(.textSecondary)
+            .lineLimit(2, reservesSpace: true)
         }
-    }
-
-    private var previewText: String {
-        guard case .message(let message) = chat.preview else { return "" }
-        let summary = message.summary
-        return summary.senderName.isEmpty ? summary.text : "\(summary.senderName): \(summary.text)"
     }
 
     /// The mute and pin marks and the unread count. A chat still arriving has none to stand in for.
@@ -205,6 +205,32 @@ extension InboxPreview.Message {
                                 "Nur Iman", initials: "NI",
                                 .message(.sample("See you", fromMe: true, status: .failedRetryable))),
                             time: "09:12")
+                    }
+                    .padding(.horizontal, Tokens.Layout.screenMarginList)
+                    .background(.surfacePlain)
+                }
+                Sample("Media and deleted: a photo in a group, the person's own voice note, a deleted message") {
+                    VStack(spacing: 0) {
+                        ChatListRow(
+                            .sample(
+                                "Family", initials: "F",
+                                .message(.init(summary: .sample("", senderName: "Mum", kind: .photo), status: .read))
+                            ) { $0.kind = .group }, time: "09:30")
+                        Divider()
+                        ChatListRow(
+                            .sample(
+                                "Wei Jie", initials: "WJ",
+                                .message(
+                                    .init(
+                                        summary: .sample("", fromMe: true, kind: .voice, durationMs: 7_000),
+                                        status: .delivered))),
+                            time: "09:28")
+                        Divider()
+                        ChatListRow(
+                            .sample(
+                                "Daniel", initials: "D",
+                                .message(.init(summary: .sample("", deleted: true), status: .read))),
+                            time: "Yesterday")
                     }
                     .padding(.horizontal, Tokens.Layout.screenMarginList)
                     .background(.surfacePlain)
