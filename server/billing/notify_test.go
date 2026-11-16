@@ -99,7 +99,7 @@ func TestAppleNotificationsMoveTheSubscriptionAndItsSpace(t *testing.T) {
 			before = after
 		}
 		rechecks, err := b.rechecks(t.Context())
-		want := fmt.Sprintf("STORE_APP_STORE/%s at %d", apple1, now.Add(70*day).UnixMilli())
+		want := fmt.Sprintf("app_store/%s at %d", apple1, now.Add(70*day).UnixMilli())
 		if err != nil || len(rechecks) != 1 || rechecks[0] != want {
 			t.Errorf("rechecks %q, %v; want the last paying step's, %q", rechecks, err, want)
 		}

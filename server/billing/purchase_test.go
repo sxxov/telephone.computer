@@ -85,7 +85,7 @@ func TestAPurchasePaysForItsOwnersSpaceOnce(t *testing.T) {
 			t.Errorf("the purchase, verified twice, leaves %q; want %q twice", states, bumped)
 		}
 		rechecks, err := b.rechecks(t.Context())
-		want = fmt.Sprintf("STORE_APP_STORE/%s at %d", apple1, expires.UnixMilli())
+		want = fmt.Sprintf("app_store/%s at %d", apple1, expires.UnixMilli())
 		if err != nil || !slices.Equal(rechecks, []string{want}) {
 			t.Errorf("rechecks %q, %v; want %q", rechecks, err, want)
 		}

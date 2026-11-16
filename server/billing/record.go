@@ -4,8 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"strings"
 	"time"
+
+	"google.golang.org/protobuf/proto"
 
 	"telephone.computer/server/authz"
 	billingdb "telephone.computer/server/billing/gen"
@@ -14,9 +15,26 @@ import (
 	apiv1 "telephone.computer/shared/gen/api/v1"
 )
 
-// recheckKey is the key of a subscription's recheck: its store's enum name and its ref, which holds no slash before
-// the store's name ends.
-func recheckKey(store apiv1.Store, ref string) string { return store.String() + "/" + ref }
+// schedule schedules, in tx, the recheck of the subscription in row when its access ends: the deferred work that asks
+// its store about it then, so a renewal whose notification never came is not lost, and a renewal that never happened
+// lapses it. Its payload names the subscription. Its key, one per subscription so scheduling it again replaces it, is
+// the store's stored name, as every stored copy of a Store, and the ref; the handler reads only the payload.
+func schedule(ctx context.Context, tx *sql.Tx, row billingdb.StoreSubscription) error {
+	store, err := row.Store.Value()
+	if err != nil {
+		return err
+	}
+	payload, err := proto.MarshalOptions{Deterministic: true}.Marshal(&serverv1.StoreRecheck{
+		Store: row.Store, Ref: row.Ref,
+	})
+	if err != nil {
+		return err
+	}
+	return controldb.New(tx).ScheduleDeferred(ctx, controldb.ScheduleDeferredParams{
+		Kind: serverv1.DeferredKind_DEFERRED_KIND_STORE_RECHECK, Key: store.(string) + "/" + row.Ref,
+		DueAt: row.AccessUntil, Payload: payload,
+	})
+}
 
 // record writes what f says, in tx at now: the subscription, unless its store said something newer before; then the
 // entitlement and plan of the Space it pays for, bumping its members' state versions when either changed; and, while
@@ -54,10 +72,7 @@ func record(ctx context.Context, tx *sql.Tx, f fact, now time.Time) (billingdb.S
 		}
 	}
 	if paying(row.Status) && row.AccessUntil > now.UnixMilli() {
-		err = controldb.New(tx).ScheduleDeferred(ctx, controldb.ScheduleDeferredParams{
-			Kind: serverv1.DeferredKind_DEFERRED_KIND_STORE_RECHECK, Key: recheckKey(row.Store, row.Ref),
-			DueAt: row.AccessUntil, Payload: []byte{},
-		})
+		err = schedule(ctx, tx, row)
 	}
 	return row, err == nil, err
 }
@@ -131,14 +146,17 @@ func (s *Service) EndGrants(ctx context.Context) (int, error) {
 	return len(ended), err
 }
 
-// Recheck asks the store about the subscription key names, once its paid period has ended, and records the answer: a
-// renewal whose notification never came, or a lapse. A subscription renewed or stopped since, or gone with its payer's
-// account, needs nothing. One its store knows no more, or whose payment is pending, lapses; a store out of reach, or
-// turned off, is asked again with deferred's backoff, and the deferred-queue age alert finds one that stays so. A
-// product no longer sold keeps the plan it paid for.
-func (s *Service) Recheck(ctx context.Context, key string, _ []byte) error {
-	name, ref, _ := strings.Cut(key, "/")
-	store := apiv1.Store(apiv1.Store_value[name])
+// Recheck asks the store about the subscription its StoreRecheck payload names, once its paid period has ended, and
+// records the answer: a renewal whose notification never came, or a lapse. A subscription renewed or stopped since, or
+// gone with its payer's account, needs nothing. One its store knows no more, or whose payment is pending, lapses; a
+// store out of reach, or turned off, is asked again with deferred's backoff, and the deferred-queue age alert finds one
+// that stays so. A product no longer sold keeps the plan it paid for.
+func (s *Service) Recheck(ctx context.Context, _ string, payload []byte) error {
+	var work serverv1.StoreRecheck
+	if err := proto.Unmarshal(payload, &work); err != nil {
+		return err
+	}
+	store, ref := work.GetStore(), work.GetRef()
 	now := time.Now()
 	var row billingdb.StoreSubscription
 	err := s.control.Read(ctx, func(tx *sql.Tx) (err error) {
