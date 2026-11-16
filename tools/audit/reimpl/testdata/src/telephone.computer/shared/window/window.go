@@ -7,6 +7,7 @@ import "unicode"
 const (
 	TokensMax     = 24_000
 	MediaBytesMax = 16 << 20
+	WaitMax       = 30_000
 )
 
 func windowKey(id string) string { return id }

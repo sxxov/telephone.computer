@@ -4,6 +4,7 @@
 package window
 
 import (
+	"time"
 	"unicode/utf8"
 
 	"telephone.computer/shared/digest"
@@ -88,6 +89,10 @@ const TokensMax = 24_000
 // fits; a larger attachment, a video or a document, is never uploaded, and media past the bound is cut into the next
 // window. The schema's protovalidate rules state the window's other bounds, which code reads from apiv1's constants.
 const MediaBytesMax = apiv1.WindowMedia_DataMaxLen
+
+// WaitMax is the longest an upload may wait for its window's processing, as a Duration: the schema's bound on wait_ms,
+// the longest the server holds the call open before it answers.
+const WaitMax = apiv1.UploadWindowRequest_WaitMsLte * time.Millisecond
 
 // ContextMessages is how many messages before a target the model reads with it, the former classifier's eight: a
 // window's or a suggestion target's context bundle carries at most this many, and the server's prompts are sized for

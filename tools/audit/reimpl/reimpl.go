@@ -42,6 +42,7 @@ var Bounds = map[string]string{
 	"MediaBytesMax":   windowPkg,
 	"QueryMaxLength":  searchtextPkg,
 	"TokensMax":       windowPkg,
+	"WaitMax":         windowPkg,
 }
 
 // MediaBytes is the 16 MiB media bound, however it is spelled.

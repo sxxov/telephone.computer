@@ -16,6 +16,7 @@ import (
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
 	"telephone.computer/shared/httpstub"
 	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/window"
 )
 
 // bearers is the Authorization each request stub was sent carried.
@@ -113,8 +114,8 @@ func TestACallThatNeedsNoSessionCarriesNone(t *testing.T) {
 // A live upload in the foreground waits for its summary no longer than the API lets a call wait.
 func TestALiveUploadWaitsWithinTheAPIsBound(t *testing.T) {
 	t.Parallel()
-	if most := apiv1.UploadWindowRequest_WaitMsLte * time.Millisecond; liveWait > most {
-		t.Errorf("a live upload waits %v, longer than the API's bound, %v", liveWait, most)
+	if liveWait > window.WaitMax {
+		t.Errorf("a live upload waits %v, longer than the API's bound, %v", liveWait, window.WaitMax)
 	}
 }
 

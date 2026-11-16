@@ -15,7 +15,7 @@ import (
 
 const (
 	// liveWait is how long a live upload in the foreground waits for its processing (RFC §7.3), so its summary
-	// arrives in the answer: within the request's bound (apiv1.UploadWindowRequest_WaitMsLte).
+	// arrives in the answer: within the request's bound (window.WaitMax).
 	liveWait = 20 * time.Second
 	// backoffMin is the wait after a window's first failed upload, which doubles with each failure in a row up to
 	// backoffMax.
