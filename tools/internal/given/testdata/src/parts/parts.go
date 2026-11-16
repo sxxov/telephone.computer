@@ -10,6 +10,7 @@ import (
 
 func check(any)   {}
 func lenient(any) {}
+func leaves(any)  {}
 
 // trusted is a leaf the test trusts.
 func trusted() error { return nil }
@@ -248,8 +249,12 @@ func Ranged(errs []error) {
 	}
 }
 
-// Diamond: d0 to d29 each join the next twice; a walk that did not keep what it decided would take 2^30 steps.
-func Diamond() { check(d0()) }
+// Diamond: d0 to d29 each join the next twice; a walk or a fold that did not keep what it decided would take 2^30
+// steps.
+func Diamond() {
+	leaves(d0())
+	check(d0())
+}
 
 func d0() error  { return errors.Join(d1(), d1()) }
 func d1() error  { return errors.Join(d2(), d2()) }

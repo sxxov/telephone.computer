@@ -8,16 +8,16 @@ import (
 )
 
 // Walk is one analyzer's walk over an Index: it follows a value back through what the index says the value is given,
-// to its leaves, and asks the analyzer whether it trusts each.
+// to its leaves, and folds over each (Leaves) or asks the analyzer whether it trusts each (Untrusted).
 //
 // A constant is a leaf whole. At each other value, Follow, when set, may name the operands the walk follows in the
 // value's place, inside the walk's own visiting set: a conversion's operand, say, or Operands. It returns false to
 // leave the value to the walk, which then follows a function's variable, or one of the package's unexported fields,
 // through each value it is given, and a call of one of the package's functions, or of a function literal called in
 // place, through each of its returns. An open variable (Opened), and one given a value no expression shows, may hold
-// what the package does not show, which the walk trusts only when Open is set; it follows the values the package shows
-// either way. Anything else is a leaf, which Leaf says it trusts or not; nil holds nothing. A cycle of values given
-// each other adds no leaf.
+// what the package does not show: unless Open is set, the expression that names it is a leaf, which the walk does not
+// trust; it follows the values the package shows either way. Anything else is a leaf, which Leaf says it trusts or
+// not; nil holds nothing. A cycle of values given each other adds no leaf.
 type Walk struct {
 	*Index
 	Follow func(ast.Expr) ([]ast.Expr, bool)
@@ -32,70 +32,104 @@ type node struct {
 	result int
 }
 
-// memo is what a walk has decided. A verdict is kept once no cycle back to a value still being decided bears on it:
-// low is the least depth a cycle came back to below the value being decided.
+// leaf is one leaf a walk reaches: an expression it does not follow, or, hidden, the expression that names a value
+// the package does not show, which a walk that is not Open does not trust.
+type leaf struct {
+	expr   ast.Expr
+	hidden bool
+}
+
+// memo is what a walk has decided: each value's leaves, in the order the walk reaches them, each once. They are kept
+// once no cycle back to a value still being decided bears on them: low is the least depth a cycle came back to below
+// the value being decided.
 type memo struct {
-	decided  map[node]ast.Expr
+	decided  map[node][]leaf
 	visiting map[node]int
 	low      int
 }
 
 const unreached = int(^uint(0) >> 1)
 
-// Untrusted is where x reaches a value the walk does not trust, or nil when it reaches none: a leaf Leaf does not
-// trust, the expression that names an open variable (unless Open), or the one that names a variable or a call given
-// a value no expression shows.
-func (w *Walk) Untrusted(x ast.Expr) ast.Expr {
-	if w.memo == nil {
-		w.memo = &memo{decided: map[node]ast.Expr{}, visiting: map[node]int{}, low: unreached}
-	}
-	return w.untrusted(value{x, -1})
+// Leaves calls yield with each leaf x reaches, once each, in the order the walk reaches them: a constant whole, an
+// expression the walk does not follow, and unless Open the expression that names an open variable or a variable or a
+// call given a value no expression shows. It asks Leaf nothing.
+func (w *Walk) Leaves(x ast.Expr, yield func(ast.Expr)) {
+	seen := map[ast.Expr]bool{}
+	w.fold(x, func(l leaf) bool {
+		if !seen[l.expr] {
+			seen[l.expr] = true
+			yield(l.expr)
+		}
+		return true
+	})
 }
 
-func (w *Walk) untrusted(v value) ast.Expr {
+// Untrusted is where x reaches a value the walk does not trust, or nil when it reaches none: the first of its leaves
+// (Leaves) that names a value the package does not show, or that Leaf does not trust.
+func (w *Walk) Untrusted(x ast.Expr) ast.Expr {
+	var at ast.Expr
+	w.fold(x, func(l leaf) bool {
+		if l.hidden || !w.Leaf(l.expr) {
+			at = l.expr
+		}
+		return at == nil
+	})
+	return at
+}
+
+// fold hands add each leaf x reaches, until add returns false.
+func (w *Walk) fold(x ast.Expr, add func(leaf) bool) {
+	if w.memo == nil {
+		w.memo = &memo{decided: map[node][]leaf{}, visiting: map[node]int{}, low: unreached}
+	}
+	w.leaves(value{x, -1}, add)
+}
+
+// leaves hands add each leaf v reaches, and reports whether add took every one.
+func (w *Walk) leaves(v value, add func(leaf) bool) bool {
 	x := ast.Unparen(v.expr)
 	switch tv := w.info.Types[x]; {
 	case tv.IsNil():
-		return nil
+		return true
 	case tv.Value != nil: // a constant, whole: what it is made of, such as a conversion's operand, it no longer is
-		return pick(!w.Leaf(x), x)
+		return add(leaf{x, false})
 	}
 	if w.Follow != nil {
 		if operands, ok := w.Follow(x); ok {
 			for _, operand := range operands {
-				if at := w.untrusted(value{operand, -1}); at != nil {
-					return at
+				if !w.leaves(value{operand, -1}, add) {
+					return false
 				}
 			}
-			return nil
+			return true
 		}
 	}
 	switch x := x.(type) {
 	case *ast.Ident:
 		if obj, ok := w.info.ObjectOf(x).(*types.Var); ok && !obj.IsField() && obj.Pkg() == w.pkg &&
 			obj.Parent() != w.pkg.Scope() {
-			return w.variable(x, obj)
+			return w.variable(x, obj, add)
 		}
 	case *ast.SelectorExpr:
 		if sel := w.info.Selections[x]; sel != nil && sel.Kind() == types.FieldVal {
 			if field := sel.Obj().(*types.Var).Origin(); field.Pkg() == w.pkg {
-				return w.variable(x, field)
+				return w.variable(x, field, add)
 			}
 		}
 	case *ast.CallExpr:
 		if key := w.callee(x); key != nil {
-			return w.all(x, node{key, v.result}, w.results(key, v.result))
+			return w.all(x, node{key, v.result}, w.results(key, v.result), add)
 		}
 	}
-	return pick(!w.Leaf(x), x)
+	return add(leaf{x, false})
 }
 
-// variable is where v, which x names, reaches an untrusted value, or nil.
-func (w *Walk) variable(x ast.Expr, v *types.Var) ast.Expr {
+// variable hands add the leaves v, which x names, reaches.
+func (w *Walk) variable(x ast.Expr, v *types.Var, add func(leaf) bool) bool {
 	if !w.Open && w.Opened(v) {
-		return x
+		return add(leaf{x, true})
 	}
-	return w.all(x, node{v, -1}, w.values[v])
+	return w.all(x, node{v, -1}, w.values[v], add)
 }
 
 // callee is the function literal call calls in place, or the package's function it calls, by its origin, or nil.
@@ -124,41 +158,50 @@ func (w *Walk) results(key any, result int) []value {
 	return values
 }
 
-// all is where one of values, all that key is given or returns, is untrusted, or nil; x is where a value no
-// expression shows is. One being decided counts as trusted: a cycle adds no leaf.
-func (w *Walk) all(x ast.Expr, key node, values []value) ast.Expr {
+// all hands add the leaves values, all that key is given or returns, reach; x names a value no expression shows. One
+// being decided adds none: a cycle adds no leaf.
+func (w *Walk) all(x ast.Expr, key node, values []value, add func(leaf) bool) bool {
 	m := w.memo
-	if at, ok := m.decided[key]; ok {
-		return at
+	if decided, ok := m.decided[key]; ok {
+		return each(decided, add)
 	}
 	if depth, ok := m.visiting[key]; ok {
 		m.low = min(m.low, depth)
-		return nil
+		return true
 	}
 	depth, outer := len(m.visiting), m.low
 	m.visiting[key], m.low = depth, unreached
-	var at ast.Expr
-	for _, v := range values {
-		if v.expr == nil { // a value no expression shows, which an Open walk trusts as it does an open variable's
-			at = pick(!w.Open, x)
-		} else {
-			at = w.untrusted(v)
+	var found []leaf
+	seen := map[leaf]bool{}
+	collect := func(l leaf) bool {
+		if !seen[l] {
+			seen[l] = true
+			found = append(found, l)
 		}
-		if at != nil {
-			break
+		return true
+	}
+	for _, v := range values {
+		switch {
+		case v.expr != nil:
+			w.leaves(v, collect)
+		case !w.Open: // a value no expression shows, which an Open walk trusts as it does an open variable's
+			collect(leaf{x, true})
 		}
 	}
 	delete(m.visiting, key)
-	if at != nil || m.low >= depth { // no cycle back to a value below this one bears on it
-		m.decided[key], m.low = at, unreached
+	if m.low >= depth { // no cycle back to a value below this one bears on it
+		m.decided[key], m.low = found, unreached
 	}
 	m.low = min(m.low, outer)
-	return at
+	return each(found, add)
 }
 
-func pick(untrusted bool, x ast.Expr) ast.Expr {
-	if untrusted {
-		return x
+// each hands add each of leaves, and reports whether it took every one.
+func each(leaves []leaf, add func(leaf) bool) bool {
+	for _, l := range leaves {
+		if !add(l) {
+			return false
+		}
 	}
-	return nil
+	return true
 }
