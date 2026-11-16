@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"math"
+	"slices"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -14,6 +16,7 @@ import (
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	"telephone.computer/server/authz"
 	"telephone.computer/server/authz/authztest"
+	serverv1 "telephone.computer/server/gen/server/v1"
 	"telephone.computer/server/replica/replicatest"
 	"telephone.computer/server/spaces"
 	"telephone.computer/server/store"
@@ -131,6 +134,54 @@ func TestAnUnassignedChatIsRefusedAndAnAssignedOneAdmitted(t *testing.T) {
 	}
 	if _, err := s.Unassign(ana, unassignB); connect.CodeOf(err) != connect.CodeUnavailable || l.Calls() != 3 {
 		t.Errorf("the retry = %v after %d waits; want it to wait again, as the first did", err, l.Calls())
+	}
+}
+
+// Unassigning a chat rings the doorbell of each device its owner registered, in the write that unassigns it, so they
+// learn of it without asking (RFC §7.8); it rings no device unregistered, nor anyone else's.
+func TestUnassigningAChatRingsEachRegisteredDevice(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	f := control.Open(t)
+	s := spaces.New(f, (&replicatest.Landing{}).Landed, true)
+	ana, err := signedIn(ctx, f, "ana", apiv1.Provider_PROVIDER_DEV)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Create(ana, create(chatA)); err != nil {
+		t.Fatal(err)
+	}
+	phone, err := storetest.Registered(ctx, f, "ana", "fcm-phone")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tablet, err := storetest.Registered(ctx, f, "ana", "fcm-tablet")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := storetest.Registered(ctx, f, "ben", "fcm-ben"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Unassign(ana, apiv1server.SpaceServiceUnassignRequest{SpaceId: space, Chats: keys(chatA)}); err != nil {
+		t.Fatal(err)
+	}
+	var rung []string
+	if err := f.Read(ctx, func(tx *sql.Tx) error {
+		due, err := controldb.New(tx).DueDeferred(ctx, controldb.DueDeferredParams{DueAt: math.MaxInt64, Limit: 10})
+		for _, row := range due {
+			if row.Kind == serverv1.DeferredKind_DEFERRED_KIND_DOORBELL {
+				rung = append(rung, row.Key)
+			}
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(rung)
+	want := []string{phone + "/", tablet + "/"}
+	slices.Sort(want)
+	if !slices.Equal(rung, want) {
+		t.Errorf("Unassign rang %v; want the server's doorbell of ana's registered devices alone: %v", rung, want)
 	}
 }
 
