@@ -39,12 +39,11 @@ func (x *Index) recordCall(call *ast.CallExpr) {
 		}
 		return
 	}
-	if names.Full(fn) == "errors.As" && len(call.Args) == 2 { // it writes into target what err's chain holds
-		if target, ok := ast.Unparen(call.Args[1]).(*ast.UnaryExpr); ok && target.Op == token.AND {
-			x.kept[target] = true
+	if i, ok := Destination(x.info, call); ok && i < len(call.Args) {
+		x.destination(call, fn, i)
+		if fn.Pkg() != x.pkg {
+			return
 		}
-		x.give(&ast.StarExpr{X: call.Args[1]}, value{call.Args[0], -1}, false)
-		return
 	}
 	if sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr); ok {
 		switch s := x.info.Selections[sel]; {
@@ -63,6 +62,25 @@ func (x *Index) recordCall(call *ast.CallExpr) {
 	}
 	for _, target := range x.reached(fn) {
 		x.call(call, target)
+	}
+}
+
+// destination records what call, of fn, writes into its i'th argument (Destination): what its other arguments and its
+// receiver hold. Another package's function keeps no pointer to its target, so &target opens nothing, as a buffer's
+// own methods do not.
+func (x *Index) destination(call *ast.CallExpr, fn *types.Func, i int) {
+	target := call.Args[i]
+	if addr, ok := ast.Unparen(target).(*ast.UnaryExpr); ok && addr.Op == token.AND && fn.Pkg() != x.pkg {
+		x.kept[addr] = true
+	}
+	from := slices.Delete(slices.Clone(call.Args), i, i+1)
+	if sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr); ok {
+		if s := x.info.Selections[sel]; s != nil && s.Kind() == types.MethodVal {
+			from = append(from, sel.X)
+		}
+	}
+	for _, v := range from {
+		x.give(&ast.StarExpr{X: target}, value{v, -1}, false)
 	}
 }
 

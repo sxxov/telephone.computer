@@ -68,7 +68,7 @@ type Index struct {
 	methods map[string][]*types.Func
 	called  map[*ast.Ident]bool // the identifiers that name a call's function, or method
 	inPlace map[*ast.FuncLit]bool
-	kept    map[*ast.UnaryExpr]bool // the &target errors.As writes what it finds into, which keeps no pointer
+	kept    map[*ast.UnaryExpr]bool // the &target another package's call writes into (Destination), keeping no pointer
 }
 
 func run(pass *analysis.Pass) (any, error) {
