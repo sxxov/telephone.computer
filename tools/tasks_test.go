@@ -660,34 +660,6 @@ func projectServer(node *yaml.Node) []baselines.Finding {
 	return found
 }
 
-// Every app build talks to our server over https but a dev task's, which talks to the local server (serverStaysTLS),
-// and each app takes it from TELEPHONE_SERVER alone (appsTakeTheServer). It reads mise.toml's [env], [vars] and tasks
-// through mise, and ios/project.yml through fixture.Outside; it walks android/ at the repository's root, as
-// TestDependencyVerificationStaysStrict does, and keys its cached result on serverScript (fixture.Outside).
-func TestEveryBuildTalksToTheServerOverTLSButTheDevTasks(t *testing.T) {
-	all := tasks(t)
-	env, err := mise.Env(t.Context(), fixture.RepositoryRoot(t), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	vars, err := mise.Vars(t.Context(), fixture.RepositoryRoot(t), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, p := range serverStaysTLS(env, vars, all) {
-		t.Errorf("mise.toml: task %q %s", p.task, p.msg)
-	}
-	fixture.Outside(t, serverScript)
-	outside := func(path string) string { return fixture.Outside(t, path) }
-	found, err := appsTakeTheServer(fixture.RepositoryRoot(t), outside)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, f := range found {
-		t.Errorf("%s: %s", f.Pos, f.Message)
-	}
-}
-
 func TestTasksKeepTheRules(t *testing.T) {
 	all := tasks(t)
 	vars, err := mise.Vars(t.Context(), fixture.RepositoryRoot(t), nil)
@@ -752,6 +724,11 @@ func TestTaskRulesOnTheFixture(t *testing.T) {
 		if err != nil {
 			return nil, err
 		}
+		ids, err := appIDsHeld(vars, file)
+		if err != nil {
+			return nil, err
+		}
+		found = append(found, ids...)
 		problems = append(problems, serverStaysTLS(env, vars, all)...)
 		for _, rule := range varsRules {
 			problems = append(problems, rule(vars, all)...)

@@ -2,11 +2,15 @@ package tools_test
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
+	"testing"
 
+	"telephone.computer/tools/baselines"
+	"telephone.computer/tools/internal/fixture"
 	"telephone.computer/tools/internal/mise"
 )
 
@@ -499,4 +503,88 @@ func deleted(steps [][]appStep, path string) []int {
 func stale(product string) string {
 	return "builds the app (" + product + ") over the one an earlier build left: delete it first, rm -f " + product +
 		", so tools/serverurl never reads an old one"
+}
+
+// appIDs are the [vars] that copy a package id from the Android build, which an install opens or runs by: each var's
+// script, and the settings of it whose literals, joined, make the id. The debug app's is its applicationId and suffix
+// (no build type of the debug build adds one). The harness's, a test module's, is its namespace, so long as its
+// script names no applicationId, which would replace it.
+var appIDs = []struct {
+	name, script string
+	settings     []string
+}{
+	{"android_debug_id", "android/app/build.gradle.kts", []string{"applicationId", "applicationIdSuffix"}},
+	{"android_jank_id", "android/benchmark/build.gradle.kts", []string{"namespace"}},
+}
+
+// idSetting is a script's line that sets one of a module's ids to a literal.
+var idSetting = regexp.MustCompile(`^\s*(applicationId|applicationIdSuffix|namespace)\s*=\s*"([^"]*)"\s*(?://.*)?$`)
+
+// appIDsHeld: each id [vars] copies from the Android build (appIDs) is what the build sets, so a renamed app fails the
+// check, not an install that opens or runs nothing. A finding sits at the script's first line of the id, or its first
+// line when it sets none. vars is [vars] as mise renders it, and file gives a script's path from the repository's root.
+func appIDsHeld(vars map[string]string, file func(path string) string) ([]baselines.Finding, error) {
+	var found []baselines.Finding
+	for _, id := range appIDs {
+		src, err := os.ReadFile(file(id.script))
+		if err != nil {
+			return nil, err
+		}
+		set, line := map[string]string{}, 1
+		for i, text := range strings.Split(string(src), "\n") {
+			m := idSetting.FindStringSubmatch(text)
+			switch {
+			case m != nil && slices.Contains(id.settings, m[1]):
+				if len(set) == 0 {
+					line = i + 1
+				}
+				set[m[1]] += m[2]
+			case !slices.Contains(id.settings, "applicationId") && strings.Contains(text, "applicationId"):
+				found = append(found, at(id.script, i+1, "names applicationId, which replaces the namespace "+id.name+
+					" copies: the harness's id is its namespace alone"))
+			}
+		}
+		want := ""
+		for _, setting := range id.settings {
+			want += set[setting]
+		}
+		if want == "" || vars[id.name] != want {
+			found = append(found, at(id.script, line, fmt.Sprintf("sets the id %q by %s, but mise.toml's [vars] "+
+				"copies it as %s = %q: make them one", want, strings.Join(id.settings, " and "), id.name, vars[id.name])))
+		}
+	}
+	return found, nil
+}
+
+// Every app build talks to our server over https but a dev task's, which talks to the local server (serverStaysTLS),
+// and each app takes it from TELEPHONE_SERVER alone (appsTakeTheServer); the ids an install opens or runs by are the
+// build's (appIDsHeld). It reads mise.toml's [env], [vars] and tasks through mise, and ios/project.yml and the ids'
+// scripts through fixture.Outside; it walks android/ at the repository's root, as
+// TestDependencyVerificationStaysStrict does, and keys its cached result on serverScript (fixture.Outside).
+func TestEveryBuildTalksToTheServerOverTLSButTheDevTasks(t *testing.T) {
+	all := tasks(t)
+	env, err := mise.Env(t.Context(), fixture.RepositoryRoot(t), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	vars, err := mise.Vars(t.Context(), fixture.RepositoryRoot(t), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range serverStaysTLS(env, vars, all) {
+		t.Errorf("mise.toml: task %q %s", p.task, p.msg)
+	}
+	fixture.Outside(t, serverScript)
+	outside := func(path string) string { return fixture.Outside(t, path) }
+	found, err := appsTakeTheServer(fixture.RepositoryRoot(t), outside)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids, err := appIDsHeld(vars, outside)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range append(found, ids...) {
+		t.Errorf("%s: %s", f.Pos, f.Message)
+	}
 }

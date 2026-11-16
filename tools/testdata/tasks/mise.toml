@@ -415,6 +415,8 @@ fresh_debug = "rm -f android/app/build/generated/source/buildConfig/debug/comput
 install_debug = "adb -s $ANDROID_SERIAL install -r android/app/build/outputs/apk/debug/app-debug.apk"
 fresh_benchmark = "rm -f android/app/build/generated/source/buildConfig/benchmark/computer/telephone/app/BuildConfig.java"
 fresh_app = "rm -rf .build/ios/Build/Products/Debug-iphonesimulator/Telephone.app"
+android_debug_id = "computer.telephone.messenger"
+android_jank_id = "computer.telephone.benchmark"
 
 [env] # want "\[env\]'s TELEPHONE_SERVER, http://staging\.example, is not https"
 JAVA_TOOL_OPTIONS = "-Dorg.gradle.dependency.verification=lenient" # want "names org\.gradle\.dependency\.verification"
