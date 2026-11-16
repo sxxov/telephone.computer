@@ -291,6 +291,24 @@ func (mc *MessageConverter) ToMatrix(
 			cm.ReplyToUser = waid.MakeUserID(lid)
 		}
 		// TODO set reply to room
+		if quote := mc.convertQuotedMessage(ctx, contextInfo.GetQuotedMessage()); quote != nil {
+			quoteSender := lid
+			if quoteSender.IsEmpty() {
+				quoteSender = pcp
+			}
+			replyQuote := &ReplyQuote{Content: quote}
+			if !quoteSender.IsEmpty() {
+				var err error
+				replyQuote.Sender, _, err = mc.getBasicUserInfo(ctx, quoteSender)
+				if err != nil {
+					zerolog.Ctx(ctx).Err(err).Stringer("jid", quoteSender).Msg("Failed to get quoted message sender info")
+				}
+			}
+			if part.Extra == nil {
+				part.Extra = map[string]any{}
+			}
+			part.Extra[ReplyQuoteKey] = replyQuote
+		}
 	}
 	if contextInfo.GetIsForwarded() {
 		hasCaption := part.Content.FileName != "" && part.Content.FileName != part.Content.Body
