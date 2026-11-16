@@ -220,7 +220,7 @@ func (q *Queries) StoreEventSeen(ctx context.Context, arg StoreEventSeenParams) 
 }
 
 const storeSubscription = `-- name: StoreSubscription :one
-SELECT store, ref, user_id, product, "plan", status, access_until, period_start, said_at, space_id FROM store_subscriptions WHERE store = ?1 AND ref = ?2
+SELECT store, ref, user_id, product, "plan", status, access_until, period_start, said_at, space_id, recheck_key FROM store_subscriptions WHERE store = ?1 AND ref = ?2
 `
 
 type StoreSubscriptionParams struct {
@@ -242,6 +242,7 @@ func (q *Queries) StoreSubscription(ctx context.Context, arg StoreSubscriptionPa
 		&i.PeriodStart,
 		&i.SaidAt,
 		&i.SpaceID,
+		&i.RecheckKey,
 	)
 	return i, err
 }

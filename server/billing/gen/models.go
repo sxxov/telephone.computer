@@ -21,4 +21,5 @@ type StoreSubscription struct {
 	PeriodStart int64
 	SaidAt      int64
 	SpaceID     sql.NullString
+	RecheckKey  string
 }
