@@ -9,13 +9,14 @@ import (
 
 	"telephone.computer/shared/logtest"
 	"telephone.computer/tools/analyzers/validateonce"
+	"telephone.computer/tools/internal/fixture"
 	"telephone.computer/tools/internal/reach"
 	"telephone.computer/tools/internal/scope"
 )
 
 func TestValidateOnce(t *testing.T) {
 	t.Parallel()
-	analysistest.Run(t, analysistest.TestData(), validateonce.Analyzer,
+	analysistest.Run(t, fixture.Listed(t, analysistest.TestData()), validateonce.Analyzer,
 		"telephone.computer/core/start",
 		"telephone.computer/core/notes",
 		"telephone.computer/core/notes/gen",
@@ -36,7 +37,7 @@ func TestValidateOnce(t *testing.T) {
 func TestTheMarkupRuleFailsWhenMarkupHasNoScan(t *testing.T) {
 	t.Parallel()
 	run := &logtest.T{TB: t}
-	analysistest.Run(run, filepath.Join(analysistest.TestData(), "noscan"), validateonce.Analyzer,
+	analysistest.Run(run, fixture.Listed(t, filepath.Join(analysistest.TestData(), "noscan")), validateonce.Analyzer,
 		scope.Root+"/core/notes", scope.Root+"/core/alone")
 	reports := run.End()
 	want := scope.Root + "/core/bridge/markup declares no HTML.Scan: " + reach.ErrNoMethod.Error()

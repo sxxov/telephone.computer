@@ -9,6 +9,7 @@ import (
 	"golang.org/x/tools/go/analysis/analysistest"
 	"golang.org/x/tools/go/types/typeutil"
 
+	"telephone.computer/tools/internal/fixture"
 	"telephone.computer/tools/internal/given"
 )
 
@@ -108,5 +109,5 @@ func callee(pass *analysis.Pass, node ast.Node) string {
 
 func TestTheWalkReachesEveryLeafAValueIsGiven(t *testing.T) {
 	t.Parallel()
-	analysistest.Run(t, analysistest.TestData(), analyzer, "flow", "parts")
+	analysistest.Run(t, fixture.Listed(t, analysistest.TestData()), analyzer, "flow", "parts")
 }

@@ -11,11 +11,12 @@ import (
 	"telephone.computer/tools/analyzers/nodisk"
 	"telephone.computer/tools/baselines"
 	"telephone.computer/tools/driver"
+	"telephone.computer/tools/internal/fixture"
 )
 
 func TestNoDisk(t *testing.T) {
 	t.Parallel()
-	analysistest.Run(t, analysistest.TestData(), nodisk.Analyzer,
+	analysistest.Run(t, fixture.Listed(t, analysistest.TestData()), nodisk.Analyzer,
 		"telephone.computer/server/api",
 		"telephone.computer/server/ingest",
 		"telephone.computer/server/llm",
@@ -56,7 +57,7 @@ func TestNoDiskOnExportData(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			found, err := driver.Run(filepath.Join("testdata", "exported"), driver.FixtureEnv("-mod=mod"),
+			found, err := driver.Run(fixture.Listed(t, filepath.Join("testdata", "exported")), driver.FixtureEnv("-mod=mod"),
 				[]*analysis.Analyzer{nodisk.Analyzer}, c.pattern)
 			if err != nil {
 				t.Fatal(err)

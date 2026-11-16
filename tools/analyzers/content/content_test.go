@@ -5,6 +5,8 @@ import (
 
 	"golang.org/x/tools/go/analysis/analysistest"
 
+	"telephone.computer/tools/internal/fixture"
+
 	// The codegen fixture's messages, which the test packages use, so the registry holds their real descriptors.
 	_ "telephone.computer/tools/codegen/fixture/gen/fixture/v1"
 )
@@ -32,7 +34,7 @@ func TestTheCoreAPIIsJudgedByItsDeclaredSensitivity(t *testing.T) {
 // The test packages are a module (testdata/go.mod and go.work) that imports the codegen fixture's generated Go.
 func TestContent(t *testing.T) {
 	t.Parallel()
-	analysistest.Run(t, analysistest.TestData(), Analyzer,
+	analysistest.Run(t, fixture.Listed(t, analysistest.TestData()), Analyzer,
 		"telephone.computer/server/notes",
 		"telephone.computer/server/notes/gen",
 		"telephone.computer/server/identity",

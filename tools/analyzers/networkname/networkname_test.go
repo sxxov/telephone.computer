@@ -6,11 +6,12 @@ import (
 	"golang.org/x/tools/go/analysis/analysistest"
 
 	"telephone.computer/tools/analyzers/networkname"
+	"telephone.computer/tools/internal/fixture"
 )
 
 func TestNetworkName(t *testing.T) {
 	t.Parallel()
-	analysistest.Run(t, analysistest.TestData(), networkname.Analyzer,
+	analysistest.Run(t, fixture.Listed(t, analysistest.TestData()), networkname.Analyzer,
 		"telephone.computer/core/sync",
 		"telephone.computer/core/networks/whatsapp",
 		"telephone.computer/shared/gen/api",

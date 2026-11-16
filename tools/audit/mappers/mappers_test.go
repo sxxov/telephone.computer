@@ -6,10 +6,11 @@ import (
 	"golang.org/x/tools/go/analysis/analysistest"
 
 	"telephone.computer/tools/audit/mappers"
+	"telephone.computer/tools/internal/fixture"
 )
 
 func TestMappers(t *testing.T) {
 	t.Parallel()
-	analysistest.Run(t, analysistest.TestData(), mappers.Analyzer,
+	analysistest.Run(t, fixture.Listed(t, analysistest.TestData()), mappers.Analyzer,
 		"telephone.computer/server/convert", "telephone.computer/shared/gen/api", "telephone.computer/core/store")
 }

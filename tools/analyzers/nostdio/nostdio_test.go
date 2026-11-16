@@ -6,11 +6,12 @@ import (
 	"golang.org/x/tools/go/analysis/analysistest"
 
 	"telephone.computer/tools/analyzers/nostdio"
+	"telephone.computer/tools/internal/fixture"
 )
 
 func TestNoStdio(t *testing.T) {
 	t.Parallel()
-	analysistest.Run(t, analysistest.TestData(), nostdio.Analyzer,
+	analysistest.Run(t, fixture.Listed(t, analysistest.TestData()), nostdio.Analyzer,
 		"telephone.computer/core/chat",
 		"telephone.computer/core/cmd/tool",
 		"telephone.computer/core/api/gen/core",

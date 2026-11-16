@@ -6,10 +6,11 @@ import (
 	"golang.org/x/tools/go/analysis/analysistest"
 
 	"telephone.computer/tools/audit/validation"
+	"telephone.computer/tools/internal/fixture"
 )
 
 func TestValidation(t *testing.T) {
 	t.Parallel()
-	analysistest.Run(t, analysistest.TestData(), validation.Analyzer,
+	analysistest.Run(t, fixture.Listed(t, analysistest.TestData()), validation.Analyzer,
 		"telephone.computer/core/sync", "telephone.computer/server/api")
 }

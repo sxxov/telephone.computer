@@ -11,6 +11,7 @@ import (
 	"golang.org/x/tools/go/analysis/analysistest"
 
 	"telephone.computer/shared/logtest"
+	"telephone.computer/tools/internal/fixture"
 	"telephone.computer/tools/internal/reach"
 )
 
@@ -63,7 +64,7 @@ func describe(pkg *types.Package, use reach.Use) string {
 
 func TestUsesFindsEachPlaceCodeCanCallARefusedMethod(t *testing.T) {
 	t.Parallel()
-	analysistest.Run(t, analysistest.TestData(), analyzer, "uses")
+	analysistest.Run(t, fixture.Listed(t, analysistest.TestData()), analyzer, "uses")
 }
 
 // The run on a package that reaches a methods whose T.Value is renamed fails rather than refusing nothing; the run
@@ -72,7 +73,7 @@ func TestUsesFindsEachPlaceCodeCanCallARefusedMethod(t *testing.T) {
 func TestMethodFailsWhereThePackageReachedHasNoSuchMethod(t *testing.T) {
 	t.Parallel()
 	run := &logtest.T{TB: t}
-	analysistest.Run(run, filepath.Join(analysistest.TestData(), "missing"), analyzer, "uses", "alone")
+	analysistest.Run(run, fixture.Listed(t, filepath.Join(analysistest.TestData(), "missing")), analyzer, "uses", "alone")
 	reports := run.End()
 	want := "methods declares no T.Value: " + reach.ErrNoMethod.Error()
 	if len(reports) != 1 || !strings.Contains(reports[0], "uses: ") || !strings.HasSuffix(reports[0], want) {

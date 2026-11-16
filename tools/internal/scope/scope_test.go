@@ -11,6 +11,7 @@ import (
 	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/analysis/analysistest"
 
+	"telephone.computer/tools/internal/fixture"
 	"telephone.computer/tools/internal/scope"
 )
 
@@ -102,7 +103,7 @@ var probe = &analysis.Analyzer{
 // test as an unexpected diagnostic.
 func TestGeneratedFile(t *testing.T) {
 	t.Parallel()
-	analysistest.Run(t, analysistest.TestData(), probe,
+	analysistest.Run(t, fixture.Listed(t, analysistest.TestData()), probe,
 		"telephone.computer/server/spoof", "telephone.computer/server/cgo", "telephone.computer/shared/gen/api")
 }
 

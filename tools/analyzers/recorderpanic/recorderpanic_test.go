@@ -7,6 +7,7 @@ import (
 	"golang.org/x/tools/go/analysis"
 
 	"telephone.computer/tools/driver"
+	"telephone.computer/tools/internal/fixture"
 	"telephone.computer/tools/internal/scope"
 )
 
@@ -17,7 +18,7 @@ import (
 // panic in a file every build compiles are not the recorder's.
 func TestFixture(t *testing.T) {
 	t.Parallel()
-	dir := filepath.Join("testdata", "core")
+	dir := fixture.Listed(t, filepath.Join("testdata", "core"))
 	marks, err := driver.ReadMarks(dir, ".go", driver.SlashWant)
 	if err != nil {
 		t.Fatal(err)

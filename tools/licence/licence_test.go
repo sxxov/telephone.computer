@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"telephone.computer/tools/driver"
+	"telephone.computer/tools/internal/fixture"
 	"telephone.computer/tools/licence"
 	"telephone.computer/tools/workspace"
 )
@@ -20,7 +21,8 @@ func TestServerBuild(t *testing.T) {
 	} {
 		t.Run(tc.fixture, func(t *testing.T) {
 			t.Parallel()
-			packages, err := workspace.List(t.Context(), tc.fixture, driver.FixtureEnv("-mod=mod"), false, "./...")
+			packages, err := workspace.List(t.Context(), fixture.Listed(t, tc.fixture), driver.FixtureEnv("-mod=mod"),
+				false, "./...")
 			if err != nil {
 				t.Fatal(err)
 			}

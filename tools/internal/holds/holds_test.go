@@ -8,6 +8,7 @@ import (
 	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/analysis/analysistest"
 
+	"telephone.computer/tools/internal/fixture"
 	"telephone.computer/tools/internal/holds"
 )
 
@@ -63,7 +64,7 @@ func run(pass *analysis.Pass) (any, error) {
 
 func TestATypeHoldsWhatItsPartsHold(t *testing.T) {
 	t.Parallel()
-	analysistest.Run(t, analysistest.TestData(), analyzer, "kinds")
+	analysistest.Run(t, fixture.Listed(t, analysistest.TestData()), analyzer, "kinds")
 }
 
 // A Finder remembers its answers, so Returning, which changes what it answers, refuses a Finder that has answered.

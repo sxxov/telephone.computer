@@ -10,6 +10,7 @@ import (
 	"golang.org/x/tools/go/analysis/analysistest"
 	"golang.org/x/tools/go/types/typeutil"
 
+	"telephone.computer/tools/internal/fixture"
 	"telephone.computer/tools/internal/slots"
 )
 
@@ -53,7 +54,7 @@ func run(pass *analysis.Pass) (any, error) {
 
 func TestEachPlaceAValueGoesHasTheTypeItGivesIt(t *testing.T) {
 	t.Parallel()
-	analysistest.Run(t, analysistest.TestData(), analyzer, "places")
+	analysistest.Run(t, fixture.Listed(t, analysistest.TestData()), analyzer, "places")
 }
 
 // converting reports, for each call of a function named give, each conversion of what it returns (slots.Converted):
@@ -89,5 +90,5 @@ var converting = &analysis.Analyzer{
 
 func TestAValueIsConvertedWhereItGoesToAPlaceOfAnyType(t *testing.T) {
 	t.Parallel()
-	analysistest.Run(t, analysistest.TestData(), converting, "conversions")
+	analysistest.Run(t, fixture.Listed(t, analysistest.TestData()), converting, "conversions")
 }

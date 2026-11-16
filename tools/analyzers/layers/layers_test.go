@@ -9,12 +9,13 @@ import (
 
 	"telephone.computer/tools/analyzers/layers"
 	"telephone.computer/tools/driver"
+	"telephone.computer/tools/internal/fixture"
 	"telephone.computer/tools/internal/scope"
 )
 
 func TestLayers(t *testing.T) {
 	t.Parallel()
-	analysistest.Run(t, analysistest.TestData(), layers.Analyzer,
+	analysistest.Run(t, fixture.Listed(t, analysistest.TestData()), layers.Analyzer,
 		"telephone.computer/shared/limits",
 		"telephone.computer/core/store",
 		"telephone.computer/server/authz",
@@ -43,7 +44,7 @@ func TestTheRecorderFixtureFindsTheSameInEitherBuild(t *testing.T) {
 	for _, tags := range []string{"", scope.RecorderTag} {
 		t.Run("tags="+tags, func(t *testing.T) {
 			t.Parallel()
-			dir := filepath.Join("testdata", "recorder")
+			dir := fixture.Listed(t, filepath.Join("testdata", "recorder"))
 			marks, err := driver.ReadMarks(dir, ".go", driver.SlashWant)
 			if err != nil {
 				t.Fatal(err)

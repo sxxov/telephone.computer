@@ -6,9 +6,10 @@ import (
 	"golang.org/x/tools/go/analysis/analysistest"
 
 	"telephone.computer/tools/audit/literals"
+	"telephone.computer/tools/internal/fixture"
 )
 
 func TestLiterals(t *testing.T) {
 	t.Parallel()
-	analysistest.Run(t, analysistest.TestData(), literals.Analyzer, "telephone.computer/core/sync")
+	analysistest.Run(t, fixture.Listed(t, analysistest.TestData()), literals.Analyzer, "telephone.computer/core/sync")
 }

@@ -6,11 +6,12 @@ import (
 	"golang.org/x/tools/go/analysis/analysistest"
 
 	"telephone.computer/tools/analyzers/nounsafe"
+	"telephone.computer/tools/internal/fixture"
 )
 
 func TestNoUnsafe(t *testing.T) {
 	t.Parallel()
-	analysistest.Run(t, analysistest.TestData(), nounsafe.Analyzer,
+	analysistest.Run(t, fixture.Listed(t, analysistest.TestData()), nounsafe.Analyzer,
 		"telephone.computer/server/api",
 		"telephone.computer/server/store",
 		"telephone.computer/server/spoof",

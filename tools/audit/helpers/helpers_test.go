@@ -6,10 +6,11 @@ import (
 	"golang.org/x/tools/go/analysis/analysistest"
 
 	"telephone.computer/tools/audit/helpers"
+	"telephone.computer/tools/internal/fixture"
 )
 
 func TestHelpers(t *testing.T) {
 	t.Parallel()
-	analysistest.Run(t, analysistest.TestData(), helpers.Analyzer, "telephone.computer/core/store",
+	analysistest.Run(t, fixture.Listed(t, analysistest.TestData()), helpers.Analyzer, "telephone.computer/core/store",
 		"telephone.computer/shared/sqlitetest", "telephone.computer/tools/internal/fixture")
 }

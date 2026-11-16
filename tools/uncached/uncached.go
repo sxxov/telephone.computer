@@ -29,12 +29,9 @@ const packagesPath = "golang.org/x/tools/go/packages"
 // through a dot import (names.Binding), or names a declaration in its package's test files that loads, as a
 // sync.OnceValues of a Load does. Code outside the test files is not followed.
 //
-// Not picked, though go list leaves them stale the same way: the tests that run go list over their own testdata.
-// go test sees an edit to a file the test's process reads, as analysistest's go/packages parses each file of a
-// package it loads. It does not see an edit to a file only go list reads, as a workspace.List over testdata leaves
-// it (tools/workspace's TestList), nor a file added to a testdata package that analysistest loads
-// (tools/analyzers/nosleep's TestNoSleep). It sees only an entry added to or removed from the folder go list runs
-// in, which os/exec stats.
+// Not picked: the tests that run go list over their own testdata, as analysistest.Run and workspace.List do. They
+// name each folder they hand go list through fixture.Listed, which keys go test's cached result on every file
+// there, so they rerun when one changes without running uncached; tools/analyzers/listed holds them to it.
 func Loading(ctx context.Context, dir string, env []string, patterns ...string) (map[string][]string, error) {
 	packages, err := workspace.Matched(ctx, dir, env, patterns...)
 	if err != nil {

@@ -8,6 +8,7 @@ import (
 
 	"telephone.computer/tools/analyzers/noclimb"
 	"telephone.computer/tools/driver"
+	"telephone.computer/tools/internal/fixture"
 )
 
 // TestNoClimb runs the analyzer through the check's own driver, which gives each pass its module, on a fixture tools
@@ -17,7 +18,7 @@ func TestNoClimb(t *testing.T) {
 	for _, module := range []string{"tools", "core"} {
 		t.Run(module, func(t *testing.T) {
 			t.Parallel()
-			dir := filepath.Join("testdata", module)
+			dir := fixture.Listed(t, filepath.Join("testdata", module))
 			marks, err := driver.ReadMarks(dir, ".go", driver.SlashWant)
 			if err != nil {
 				t.Fatal(err)

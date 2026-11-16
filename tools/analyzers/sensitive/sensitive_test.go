@@ -10,12 +10,13 @@ import (
 	"golang.org/x/tools/go/packages"
 
 	"telephone.computer/tools/analyzers/sensitive"
+	"telephone.computer/tools/internal/fixture"
 	"telephone.computer/tools/internal/scope"
 )
 
 func TestSensitive(t *testing.T) {
 	t.Parallel()
-	analysistest.Run(t, analysistest.TestData(), sensitive.Analyzer,
+	analysistest.Run(t, fixture.Listed(t, analysistest.TestData()), sensitive.Analyzer,
 		"telephone.computer/server/api",
 		"telephone.computer/server/identity/idtoken",
 		"telephone.computer/server/identity/session",

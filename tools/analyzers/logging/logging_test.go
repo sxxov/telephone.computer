@@ -6,11 +6,12 @@ import (
 	"golang.org/x/tools/go/analysis/analysistest"
 
 	"telephone.computer/tools/analyzers/logging"
+	"telephone.computer/tools/internal/fixture"
 )
 
 func TestLogging(t *testing.T) {
 	t.Parallel()
-	analysistest.Run(t, analysistest.TestData(), logging.Analyzer,
+	analysistest.Run(t, fixture.Listed(t, analysistest.TestData()), logging.Analyzer,
 		"telephone.computer/server/notes",
 		"telephone.computer/server/notes/gen",
 		"telephone.computer/shared/logging",

@@ -8,6 +8,7 @@ import (
 	"golang.org/x/tools/go/analysis/analysistest"
 
 	"telephone.computer/shared/logtest"
+	"telephone.computer/tools/internal/fixture"
 	"telephone.computer/tools/internal/reach"
 	"telephone.computer/tools/internal/scope"
 )
@@ -18,7 +19,7 @@ import (
 func TestTheZerologRuleFailsWhenWhatItRefusesIsMissing(t *testing.T) {
 	t.Parallel()
 	run := &logtest.T{TB: t}
-	analysistest.Run(run, filepath.Join(analysistest.TestData(), "missing"), Analyzer,
+	analysistest.Run(run, fixture.Listed(t, filepath.Join(analysistest.TestData(), "missing")), Analyzer,
 		scope.Root+"/core/bridge", scope.Root+"/core/alone")
 	reports := run.End()
 	if len(reports) != 1 || !strings.Contains(reports[0], scope.Root+"/core/bridge: ") {
