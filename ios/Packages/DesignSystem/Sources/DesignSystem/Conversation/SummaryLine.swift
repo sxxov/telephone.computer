@@ -6,6 +6,7 @@ import SwiftUI
 /// word for its kind where it has none; a voice note's length; and for a message deleted for everyone, the notice in
 /// its place. withSender puts the sender's name first, where the core names one, as a group's preview does. The glyphs
 /// are in the text, so a line of media is as tall as a line of words, and the caller sets its font, ink and lines.
+/// A voice note's length is the line's news, so where the whole line does not fit, it is the glyph and the length.
 public struct SummaryLine: View {
     private let summary: MessageSummary
     private let withSender: Bool
@@ -17,17 +18,27 @@ public struct SummaryLine: View {
 
     public var body: some View {
         Group {
-            if withSender && !summary.senderName.isEmpty {
-                Text("\(Text(verbatim: summary.senderName)): \(content)")
+            if summary.mediaKind == .voice && !summary.deleted {
+                ViewThatFits(in: .horizontal) {
+                    line(words)
+                    line(Text(verbatim: length))
+                }
             } else {
-                content
+                line(words)
             }
         }
         // At the default scale a tall glyph (a document's) stands past the line and makes it taller than words alone.
         .imageScale(.small)
     }
 
-    private var content: Text {
+    /// The line with words after its glyph, and in a group the sender's name first.
+    private func line(_ words: Text) -> Text {
+        let content = content(words)
+        guard withSender && !summary.senderName.isEmpty else { return content }
+        return Text("\(Text(verbatim: summary.senderName)): \(content)")
+    }
+
+    private func content(_ words: Text) -> Text {
         if summary.deleted {
             return .deleted(fromMe: summary.fromMe)
         }
@@ -35,6 +46,11 @@ public struct SummaryLine: View {
             return Text(verbatim: summary.text)
         }
         return Text("\(Image(systemName: glyph)) \(words)")
+    }
+
+    /// A voice note's length as the source writes it, minutes and two-digit seconds ("0:07").
+    private var length: String {
+        Duration.milliseconds(summary.durationMs).formatted(.time(pattern: .minuteSecond))
     }
 
     /// The caption, file name or contact's name the core sends, or with none, the kind's word. A voice note has no
@@ -47,9 +63,7 @@ public struct SummaryLine: View {
         case .noMediaKind: Text(verbatim: summary.text)
         case .photo: Text("Photo")
         case .video: Text("Video")
-        case .voice:
-            Text(
-                "Voice message (\(Duration.milliseconds(summary.durationMs).formatted(.time(pattern: .minuteSecond))))")
+        case .voice: Text("Voice message (\(length))")
         case .audio: Text("Audio")
         case .document: Text("Document")
         case .sticker: Text("Sticker")

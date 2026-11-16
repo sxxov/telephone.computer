@@ -7,10 +7,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.Placeholder
@@ -19,6 +22,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.TextUnit
 import computer.telephone.coreclient.MediaKind
@@ -29,7 +33,8 @@ import computer.telephone.coreclient.MessageSummary
 // for its kind where it has none; a voice note's length; and for a message deleted for everyone, the notice in its
 // place. withSender puts the sender's name first, where the core names one, as a group's preview does. The glyphs are
 // in the text, an em square on its line's centre, so a line of media is as tall as a line of words; the caller sets
-// its type and ink (style, with its colour) and lines, and inside an active Skeleton each line is a bar.
+// its type and ink (style, with its colour) and lines, and inside an active Skeleton each line is a bar. A voice note's
+// length is the line's news, so where the whole line overflows its lines, it is the glyph and the length.
 @Composable
 fun SummaryLine(
     summary: MessageSummary,
@@ -39,9 +44,9 @@ fun SummaryLine(
     lines: IntRange = 1..1,
 ) {
     val glyph = if (summary.deleted) Symbols.block else glyphOf(summary.mediaKind)
-    val words = wordsOf(summary)
     val notice = deletedNotice(summary.fromMe)
-    val text =
+    val inline = glyph?.let { mapOf(GLYPH to inlineGlyph(it, style.fontSize, style.color)) }.orEmpty()
+    val line = { words: String ->
         buildAnnotatedString {
             if (withSender && summary.senderName.isNotEmpty()) {
                 append(summary.senderName)
@@ -63,13 +68,39 @@ fun SummaryLine(
                 }
             }
         }
-    SkeletonText(
-        text,
-        style,
-        modifier,
-        lines = lines,
-        inlineContent = glyph?.let { mapOf(GLYPH to inlineGlyph(it, style.fontSize, style.color)) }.orEmpty(),
-    )
+    }
+    if (summary.mediaKind != MediaKind.VOICE || summary.deleted) {
+        SkeletonText(line(wordsOf(summary)), style, modifier, lines = lines, inlineContent = inline)
+        return
+    }
+    // The whole line where it fits, else the glyph and the length, chosen in the one measure pass from the whole line's
+    // own layout, so no frame draws it cut short.
+    val whole = line(wordsOf(summary))
+    val laid = remember { Laid() }
+    Layout(
+        contents =
+            listOf(
+                {
+                    Text(
+                        whole,
+                        style = style,
+                        minLines = lines.first,
+                        maxLines = lines.last,
+                        overflow = TextOverflow.Ellipsis,
+                        inlineContent = inline,
+                        onTextLayout = { laid.value = it },
+                        modifier = Modifier.skeleton(skeletonActive(), laid, skeletonInk()),
+                    )
+                },
+                { SkeletonText(line(lengthOf(summary.durationMs)), style, lines = lines, inlineContent = inline) },
+            ),
+        modifier = modifier,
+    ) { (wholeLine, glyphAndLength), constraints ->
+        val placeable =
+            wholeLine.first().measure(constraints).takeUnless { laid.value?.hasVisualOverflow == true }
+                ?: glyphAndLength.first().measure(constraints)
+        layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+    }
 }
 
 // The notice a message deleted for everyone shows in place of its words: "You deleted this message" for the person's
