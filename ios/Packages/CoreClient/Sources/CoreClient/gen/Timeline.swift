@@ -101,8 +101,11 @@ public struct TimelineRow: ObservedRow {
     /// which the conversation draws joined (C150). The core decides it from the sender's identity, never a name, and
     /// from the messages beside it, including those just outside the observed window.
     public var run: RunPosition
+    /// The message in one line, as a reply to it quotes it, whose sender_name is its sender's: the reply strip draws it
+    /// while the user replies to this message.
+    public var summary: MessageSummary
 
-    public init(key: String = "", senderName: String = "", fromMe: Bool = false, text: String = "", sentAt: Date, status: MessageStatus, quote: TimelineRow.Quote, reactions: [TimelineRow.Reaction] = [], edited: Bool = false, deleted: Bool = false, memory: MemoryMark, run: RunPosition) {
+    public init(key: String = "", senderName: String = "", fromMe: Bool = false, text: String = "", sentAt: Date, status: MessageStatus, quote: TimelineRow.Quote, reactions: [TimelineRow.Reaction] = [], edited: Bool = false, deleted: Bool = false, memory: MemoryMark, run: RunPosition, summary: MessageSummary) {
         self.key = key
         self.senderName = senderName
         self.fromMe = fromMe
@@ -115,14 +118,19 @@ public struct TimelineRow: ObservedRow {
         self.deleted = deleted
         self.memory = memory
         self.run = run
+        self.summary = summary
     }
 
-    /// Quote is the message a reply quotes, or that it replies to none.
+    /// Quote is the message a reply quotes, that the phone does not hold it, or that the message shows no quote.
     public enum Quote: Hashable, Sendable {
         /// Message is the quoted message.
         case message(Message)
-        /// Empty says the message replies to none.
+        /// Empty says the message shows no quote: it replies to none, the message it replied to was deleted for everyone,
+        /// or it was itself deleted for everyone.
         case empty
+        /// Unknown says the message replies to one the phone does not hold yet. The bubble keeps a quote's height, with no
+        /// text, so the quote fills in place, without moving a line, once the message arrives as Message.
+        case unknown
 
         /// Message is the quoted message.
         public struct Message: Hashable, Sendable {
@@ -191,6 +199,7 @@ extension TimelineRow: ProtoMessage {
         var deleted: Bool = false
         var memory: MemoryMark? = nil
         var run: RunPosition? = nil
+        var summary: MessageSummary? = nil
         while let tag = try r.next() {
             switch tag.field {
             case 1: key = try r.string()
@@ -205,10 +214,11 @@ extension TimelineRow: ProtoMessage {
             case 10: deleted = try r.bool()
             case 11: memory = try r.enumValue(MemoryMark.self)
             case 12: run = try r.enumValue(RunPosition.self)
+            case 13: summary = try r.message(MessageSummary.self)
             default: try r.skip(tag.wire)
             }
         }
-        self.init(key: key, senderName: senderName, fromMe: fromMe, text: text, sentAt: try required(sentAt, "core.v1.TimelineRow.sent_at"), status: try required(status, "core.v1.TimelineRow.status"), quote: try required(quote, "core.v1.TimelineRow.quote"), reactions: reactions, edited: edited, deleted: deleted, memory: try required(memory, "core.v1.TimelineRow.memory"), run: try required(run, "core.v1.TimelineRow.run"))
+        self.init(key: key, senderName: senderName, fromMe: fromMe, text: text, sentAt: try required(sentAt, "core.v1.TimelineRow.sent_at"), status: try required(status, "core.v1.TimelineRow.status"), quote: try required(quote, "core.v1.TimelineRow.quote"), reactions: reactions, edited: edited, deleted: deleted, memory: try required(memory, "core.v1.TimelineRow.memory"), run: try required(run, "core.v1.TimelineRow.run"), summary: try required(summary, "core.v1.TimelineRow.summary"))
     }
 
     func write(to w: inout ProtoWriter) {
@@ -224,12 +234,13 @@ extension TimelineRow: ProtoMessage {
         w.bool(10, deleted)
         w.enumValue(11, memory)
         w.enumValue(12, run)
+        w.message(13, summary)
     }
 }
 
 extension TimelineRow: Redacting {
     public var customMirror: Mirror {
-        Mirror(self, children: ["key": Redacted(), "senderName": Redacted(), "fromMe": fromMe, "text": Redacted(), "sentAt": sentAt, "status": status, "quote": quote, "reactions": reactions, "edited": edited, "deleted": deleted, "memory": memory, "run": run], displayStyle: .struct)
+        Mirror(self, children: ["key": Redacted(), "senderName": Redacted(), "fromMe": fromMe, "text": Redacted(), "sentAt": sentAt, "status": status, "quote": quote, "reactions": reactions, "edited": edited, "deleted": deleted, "memory": memory, "run": run, "summary": summary], displayStyle: .struct)
     }
 }
 
@@ -240,6 +251,7 @@ extension TimelineRow.Quote: ProtoMessage {
             switch tag.field {
             case 1: value = .message(try r.message(TimelineRow.Quote.Message.self))
             case 2: try r.skip(tag.wire); value = .empty
+            case 3: try r.skip(tag.wire); value = .unknown
             default: try r.skip(tag.wire)
             }
         }
@@ -250,6 +262,7 @@ extension TimelineRow.Quote: ProtoMessage {
         switch self {
         case .message(let v): w.message(1, v)
         case .empty: w.empty(2)
+        case .unknown: w.empty(3)
         }
     }
 }

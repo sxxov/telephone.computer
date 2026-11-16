@@ -20,8 +20,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.constrainHeight
+import computer.telephone.coreclient.MediaKind
 import computer.telephone.coreclient.MemoryMark
 import computer.telephone.coreclient.MessageStatus
+import computer.telephone.coreclient.MessageSummary
 import computer.telephone.coreclient.RunPosition
 import computer.telephone.coreclient.TimelineRow
 import java.time.Instant
@@ -120,6 +122,7 @@ internal fun sampleRow(
         quote = TimelineRow.Quote.Empty,
         memory = MemoryMark.NONE,
         run = run,
+        summary = MessageSummary(fromMe = fromMe, text = text, mediaKind = MediaKind.NONE),
     )
 
 // A row as wide as the timeline with the bubble on its side, offered all of it but the far side (Layout.bubbleFarSide),

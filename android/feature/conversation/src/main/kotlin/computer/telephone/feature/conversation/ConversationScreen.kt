@@ -23,8 +23,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewLightDark
+import computer.telephone.coreclient.MediaKind
 import computer.telephone.coreclient.MemoryMark
 import computer.telephone.coreclient.MessageStatus
+import computer.telephone.coreclient.MessageSummary
 import computer.telephone.coreclient.RunPosition
 import computer.telephone.coreclient.TimelineRow
 import computer.telephone.designsystem.Composer
@@ -199,4 +201,5 @@ private fun sample(
     quote = TimelineRow.Quote.Empty,
     memory = MemoryMark.NONE,
     run = RunPosition.ALONE,
+    summary = MessageSummary(senderName = sender, fromMe = sender.isEmpty(), text = text, mediaKind = MediaKind.NONE),
 )

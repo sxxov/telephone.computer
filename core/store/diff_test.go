@@ -28,8 +28,11 @@ func row(key, text string) *corev1.TimelineRow {
 		Status: corev1.MessageStatus_MESSAGE_STATUS_SENT})
 }
 
-// unquoted gives r what the core gives every row today: no quote, no memory mark, and alone in its run.
+// unquoted gives r what the core gives a row of text alone that replies to none: no quote, no memory mark, alone in
+// its run, and its own line, of its sender and text. A line with no media cannot fail to compose, so summaryOf's
+// error is always nil.
 func unquoted(r *corev1.TimelineRow) *corev1.TimelineRow {
+	r.Summary, _ = summaryOf(r.SenderName, r.FromMe, r.Text, "", false)
 	r.Quote = &corev1.TimelineRow_Quote{Quote: &corev1.TimelineRow_Quote_Empty_{Empty: &corev1.TimelineRow_Quote_Empty{}}}
 	r.Memory = corev1.MemoryMark_MEMORY_MARK_NONE
 	r.Run = corev1.RunPosition_RUN_POSITION_ALONE

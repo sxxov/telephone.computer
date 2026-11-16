@@ -34,13 +34,17 @@ message TimelineRow {
   // which the conversation draws joined (C150). The core decides it from the sender's identity, never a name, and
   // from the messages beside it, including those just outside the observed window.
   RunPosition run = 12;
+  // The message in one line, as a reply to it quotes it, whose sender_name is its sender's: the reply strip draws it
+  // while the user replies to this message.
+  MessageSummary summary = 13;
 
-  // Quote is the message a reply quotes, or that it replies to none.
+  // Quote is the message a reply quotes, that the phone does not hold it, or that the message shows no quote.
   message Quote {
     // The quote.
     oneof quote {
       Message message = 1;
       Empty empty = 2;
+      Unknown unknown = 3;
     }
 
     // Message is the quoted message.
@@ -49,8 +53,13 @@ message TimelineRow {
       MessageSummary summary = 1;
     }
 
-    // Empty says the message replies to none.
+    // Empty says the message shows no quote: it replies to none, the message it replied to was deleted for everyone,
+    // or it was itself deleted for everyone.
     message Empty {}
+
+    // Unknown says the message replies to one the phone does not hold yet. The bubble keeps a quote's height, with no
+    // text, so the quote fills in place, without moving a line, once the message arrives as Message.
+    message Unknown {}
   }
 
   // Reaction is one emoji people reacted to the message with.

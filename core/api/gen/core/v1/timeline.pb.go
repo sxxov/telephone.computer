@@ -331,7 +331,10 @@ type TimelineRow struct {
 	// Where the message stands in its run, the messages one sender sent in a row on one day in the device's time zone,
 	// which the conversation draws joined (C150). The core decides it from the sender's identity, never a name, and
 	// from the messages beside it, including those just outside the observed window.
-	Run           RunPosition `protobuf:"varint,12,opt,name=run,proto3,enum=core.v1.RunPosition" json:"run,omitempty"`
+	Run RunPosition `protobuf:"varint,12,opt,name=run,proto3,enum=core.v1.RunPosition" json:"run,omitempty"`
+	// The message in one line, as a reply to it quotes it, whose sender_name is its sender's: the reply strip draws it
+	// while the user replies to this message.
+	Summary       *MessageSummary `protobuf:"bytes,13,opt,name=summary,proto3" json:"summary,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -450,6 +453,13 @@ func (x *TimelineRow) GetRun() RunPosition {
 	return RunPosition_RUN_POSITION_UNSPECIFIED
 }
 
+func (x *TimelineRow) GetSummary() *MessageSummary {
+	if x != nil {
+		return x.Summary
+	}
+	return nil
+}
+
 // MessageSummary is a message in one line, as the chat list's preview and a reply's quote draw it. Each app draws the
 // kind's glyph, and its own word for the kind where text is empty; the core sends no copy.
 type MessageSummary struct {
@@ -544,7 +554,7 @@ func (x *MessageSummary) GetDeleted() bool {
 	return false
 }
 
-// Quote is the message a reply quotes, or that it replies to none.
+// Quote is the message a reply quotes, that the phone does not hold it, or that the message shows no quote.
 type TimelineRow_Quote struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The quote.
@@ -553,6 +563,7 @@ type TimelineRow_Quote struct {
 	//
 	//	*TimelineRow_Quote_Message_
 	//	*TimelineRow_Quote_Empty_
+	//	*TimelineRow_Quote_Unknown_
 	Quote         isTimelineRow_Quote_Quote `protobuf_oneof:"quote"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -613,6 +624,15 @@ func (x *TimelineRow_Quote) GetEmpty() *TimelineRow_Quote_Empty {
 	return nil
 }
 
+func (x *TimelineRow_Quote) GetUnknown() *TimelineRow_Quote_Unknown {
+	if x != nil {
+		if x, ok := x.Quote.(*TimelineRow_Quote_Unknown_); ok {
+			return x.Unknown
+		}
+	}
+	return nil
+}
+
 type isTimelineRow_Quote_Quote interface {
 	isTimelineRow_Quote_Quote()
 }
@@ -625,9 +645,15 @@ type TimelineRow_Quote_Empty_ struct {
 	Empty *TimelineRow_Quote_Empty `protobuf:"bytes,2,opt,name=empty,proto3,oneof"`
 }
 
+type TimelineRow_Quote_Unknown_ struct {
+	Unknown *TimelineRow_Quote_Unknown `protobuf:"bytes,3,opt,name=unknown,proto3,oneof"`
+}
+
 func (*TimelineRow_Quote_Message_) isTimelineRow_Quote_Quote() {}
 
 func (*TimelineRow_Quote_Empty_) isTimelineRow_Quote_Quote() {}
+
+func (*TimelineRow_Quote_Unknown_) isTimelineRow_Quote_Quote() {}
 
 // Reaction is one emoji people reacted to the message with.
 type TimelineRow_Reaction struct {
@@ -730,7 +756,8 @@ func (x *TimelineRow_Quote_Message) GetSummary() *MessageSummary {
 	return nil
 }
 
-// Empty says the message replies to none.
+// Empty says the message shows no quote: it replies to none, the message it replied to was deleted for everyone,
+// or it was itself deleted for everyone.
 type TimelineRow_Quote_Empty struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -767,11 +794,49 @@ func (*TimelineRow_Quote_Empty) Descriptor() ([]byte, []int) {
 	return file_core_v1_timeline_proto_rawDescGZIP(), []int{0, 0, 1}
 }
 
+// Unknown says the message replies to one the phone does not hold yet. The bubble keeps a quote's height, with no
+// text, so the quote fills in place, without moving a line, once the message arrives as Message.
+type TimelineRow_Quote_Unknown struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TimelineRow_Quote_Unknown) Reset() {
+	*x = TimelineRow_Quote_Unknown{}
+	mi := &file_core_v1_timeline_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TimelineRow_Quote_Unknown) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TimelineRow_Quote_Unknown) ProtoMessage() {}
+
+func (x *TimelineRow_Quote_Unknown) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_timeline_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TimelineRow_Quote_Unknown.ProtoReflect.Descriptor instead.
+func (*TimelineRow_Quote_Unknown) Descriptor() ([]byte, []int) {
+	return file_core_v1_timeline_proto_rawDescGZIP(), []int{0, 0, 2}
+}
+
 var File_core_v1_timeline_proto protoreflect.FileDescriptor
 
 const file_core_v1_timeline_proto_rawDesc = "" +
 	"\n" +
-	"\x16core/v1/timeline.proto\x12\acore.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x18privacy/v1/privacy.proto\"\xec\x05\n" +
+	"\x16core/v1/timeline.proto\x12\acore.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x18privacy/v1/privacy.proto\"\xea\x06\n" +
 	"\vTimelineRow\x12\x16\n" +
 	"\x03key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\x03key\x12%\n" +
 	"\vsender_name\x18\x02 \x01(\tB\x04\x88\xb5\x18\x01R\n" +
@@ -786,13 +851,16 @@ const file_core_v1_timeline_proto_rawDesc = "" +
 	"\adeleted\x18\n" +
 	" \x01(\bR\adeleted\x12+\n" +
 	"\x06memory\x18\v \x01(\x0e2\x13.core.v1.MemoryMarkR\x06memory\x12&\n" +
-	"\x03run\x18\f \x01(\x0e2\x14.core.v1.RunPositionR\x03run\x1a\xd1\x01\n" +
+	"\x03run\x18\f \x01(\x0e2\x14.core.v1.RunPositionR\x03run\x121\n" +
+	"\asummary\x18\r \x01(\v2\x17.core.v1.MessageSummaryR\asummary\x1a\x9c\x02\n" +
 	"\x05Quote\x12>\n" +
 	"\amessage\x18\x01 \x01(\v2\".core.v1.TimelineRow.Quote.MessageH\x00R\amessage\x128\n" +
-	"\x05empty\x18\x02 \x01(\v2 .core.v1.TimelineRow.Quote.EmptyH\x00R\x05empty\x1a<\n" +
+	"\x05empty\x18\x02 \x01(\v2 .core.v1.TimelineRow.Quote.EmptyH\x00R\x05empty\x12>\n" +
+	"\aunknown\x18\x03 \x01(\v2\".core.v1.TimelineRow.Quote.UnknownH\x00R\aunknown\x1a<\n" +
 	"\aMessage\x121\n" +
 	"\asummary\x18\x01 \x01(\v2\x17.core.v1.MessageSummaryR\asummary\x1a\a\n" +
-	"\x05EmptyB\a\n" +
+	"\x05Empty\x1a\t\n" +
+	"\aUnknownB\a\n" +
 	"\x05quote\x1a<\n" +
 	"\bReaction\x12\x1a\n" +
 	"\x05emoji\x18\x01 \x01(\tB\x04\x88\xb5\x18\x01R\x05emoji\x12\x14\n" +
@@ -857,7 +925,7 @@ func file_core_v1_timeline_proto_rawDescGZIP() []byte {
 }
 
 var file_core_v1_timeline_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_core_v1_timeline_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_core_v1_timeline_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_core_v1_timeline_proto_goTypes = []any{
 	(RunPosition)(0),                  // 0: core.v1.RunPosition
 	(MediaKind)(0),                    // 1: core.v1.MediaKind
@@ -869,24 +937,27 @@ var file_core_v1_timeline_proto_goTypes = []any{
 	(*TimelineRow_Reaction)(nil),      // 7: core.v1.TimelineRow.Reaction
 	(*TimelineRow_Quote_Message)(nil), // 8: core.v1.TimelineRow.Quote.Message
 	(*TimelineRow_Quote_Empty)(nil),   // 9: core.v1.TimelineRow.Quote.Empty
-	(*timestamppb.Timestamp)(nil),     // 10: google.protobuf.Timestamp
+	(*TimelineRow_Quote_Unknown)(nil), // 10: core.v1.TimelineRow.Quote.Unknown
+	(*timestamppb.Timestamp)(nil),     // 11: google.protobuf.Timestamp
 }
 var file_core_v1_timeline_proto_depIdxs = []int32{
-	10, // 0: core.v1.TimelineRow.sent_at:type_name -> google.protobuf.Timestamp
+	11, // 0: core.v1.TimelineRow.sent_at:type_name -> google.protobuf.Timestamp
 	3,  // 1: core.v1.TimelineRow.status:type_name -> core.v1.MessageStatus
 	6,  // 2: core.v1.TimelineRow.quote:type_name -> core.v1.TimelineRow.Quote
 	7,  // 3: core.v1.TimelineRow.reactions:type_name -> core.v1.TimelineRow.Reaction
 	2,  // 4: core.v1.TimelineRow.memory:type_name -> core.v1.MemoryMark
 	0,  // 5: core.v1.TimelineRow.run:type_name -> core.v1.RunPosition
-	1,  // 6: core.v1.MessageSummary.media_kind:type_name -> core.v1.MediaKind
-	8,  // 7: core.v1.TimelineRow.Quote.message:type_name -> core.v1.TimelineRow.Quote.Message
-	9,  // 8: core.v1.TimelineRow.Quote.empty:type_name -> core.v1.TimelineRow.Quote.Empty
-	5,  // 9: core.v1.TimelineRow.Quote.Message.summary:type_name -> core.v1.MessageSummary
-	10, // [10:10] is the sub-list for method output_type
-	10, // [10:10] is the sub-list for method input_type
-	10, // [10:10] is the sub-list for extension type_name
-	10, // [10:10] is the sub-list for extension extendee
-	0,  // [0:10] is the sub-list for field type_name
+	5,  // 6: core.v1.TimelineRow.summary:type_name -> core.v1.MessageSummary
+	1,  // 7: core.v1.MessageSummary.media_kind:type_name -> core.v1.MediaKind
+	8,  // 8: core.v1.TimelineRow.Quote.message:type_name -> core.v1.TimelineRow.Quote.Message
+	9,  // 9: core.v1.TimelineRow.Quote.empty:type_name -> core.v1.TimelineRow.Quote.Empty
+	10, // 10: core.v1.TimelineRow.Quote.unknown:type_name -> core.v1.TimelineRow.Quote.Unknown
+	5,  // 11: core.v1.TimelineRow.Quote.Message.summary:type_name -> core.v1.MessageSummary
+	12, // [12:12] is the sub-list for method output_type
+	12, // [12:12] is the sub-list for method input_type
+	12, // [12:12] is the sub-list for extension type_name
+	12, // [12:12] is the sub-list for extension extendee
+	0,  // [0:12] is the sub-list for field type_name
 }
 
 func init() { file_core_v1_timeline_proto_init() }
@@ -897,6 +968,7 @@ func file_core_v1_timeline_proto_init() {
 	file_core_v1_timeline_proto_msgTypes[2].OneofWrappers = []any{
 		(*TimelineRow_Quote_Message_)(nil),
 		(*TimelineRow_Quote_Empty_)(nil),
+		(*TimelineRow_Quote_Unknown_)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -904,7 +976,7 @@ func file_core_v1_timeline_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_core_v1_timeline_proto_rawDesc), len(file_core_v1_timeline_proto_rawDesc)),
 			NumEnums:      4,
-			NumMessages:   6,
+			NumMessages:   7,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

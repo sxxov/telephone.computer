@@ -103,10 +103,13 @@ data class TimelineRow(
     // which the conversation draws joined (C150). The core decides it from the sender's identity, never a name, and
     // from the messages beside it, including those just outside the observed window.
     val run: RunPosition,
+    // The message in one line, as a reply to it quotes it, whose sender_name is its sender's: the reply strip draws it
+    // while the user replies to this message.
+    val summary: MessageSummary,
 ) : ObservedRow {
-    override fun toString(): String = "TimelineRow(key=[redacted], senderName=[redacted], fromMe=${fromMe}, text=[redacted], sentAt=${sentAt}, status=${status}, quote=${quote}, reactions=${reactions}, edited=${edited}, deleted=${deleted}, memory=${memory}, run=${run})"
+    override fun toString(): String = "TimelineRow(key=[redacted], senderName=[redacted], fromMe=${fromMe}, text=[redacted], sentAt=${sentAt}, status=${status}, quote=${quote}, reactions=${reactions}, edited=${edited}, deleted=${deleted}, memory=${memory}, run=${run}, summary=${summary})"
 
-    // Quote is the message a reply quotes, or that it replies to none.
+    // Quote is the message a reply quotes, that the phone does not hold it, or that the message shows no quote.
     sealed interface Quote {
         // Message is the quoted message.
         data class Message(
@@ -132,8 +135,13 @@ data class TimelineRow(
             }
         }
 
-        // Empty says the message replies to none.
+        // Empty says the message shows no quote: it replies to none, the message it replied to was deleted for everyone,
+        // or it was itself deleted for everyone.
         data object Empty : Quote
+
+        // Unknown says the message replies to one the phone does not hold yet. The bubble keeps a quote's height, with no
+        // text, so the quote fills in place, without moving a line, once the message arrives as Message.
+        data object Unknown : Quote
 
         companion object : ProtoCodec<TimelineRow.Quote> {
             override fun read(r: ProtoReader): TimelineRow.Quote {
@@ -143,6 +151,7 @@ data class TimelineRow(
                     when (tag ushr 3) {
                         1 -> value = r.message(TimelineRow.Quote.Message)
                         2 -> { r.skip(tag); value = TimelineRow.Quote.Empty }
+                        3 -> { r.skip(tag); value = TimelineRow.Quote.Unknown }
                         else -> r.skip(tag)
                     }
                 }
@@ -153,6 +162,7 @@ data class TimelineRow(
                 when (value) {
                     is TimelineRow.Quote.Message -> w.message(1, value, TimelineRow.Quote.Message)
                     TimelineRow.Quote.Empty -> w.empty(2)
+                    TimelineRow.Quote.Unknown -> w.empty(3)
                 }
             }
         }
@@ -203,6 +213,7 @@ data class TimelineRow(
             var deleted = false
             var memory: MemoryMark? = null
             var run: RunPosition? = null
+            var summary: MessageSummary? = null
             while (true) {
                 val tag = r.next() ?: break
                 when (tag ushr 3) {
@@ -218,10 +229,11 @@ data class TimelineRow(
                     10 -> deleted = r.bool()
                     11 -> memory = r.enumValue(MemoryMark.entries)
                     12 -> run = r.enumValue(RunPosition.entries)
+                    13 -> summary = r.message(MessageSummary)
                     else -> r.skip(tag)
                 }
             }
-            return TimelineRow(key = key, senderName = senderName, fromMe = fromMe, text = text, sentAt = required(sentAt, "core.v1.TimelineRow.sent_at"), status = required(status, "core.v1.TimelineRow.status"), quote = required(quote, "core.v1.TimelineRow.quote"), reactions = reactions, edited = edited, deleted = deleted, memory = required(memory, "core.v1.TimelineRow.memory"), run = required(run, "core.v1.TimelineRow.run"))
+            return TimelineRow(key = key, senderName = senderName, fromMe = fromMe, text = text, sentAt = required(sentAt, "core.v1.TimelineRow.sent_at"), status = required(status, "core.v1.TimelineRow.status"), quote = required(quote, "core.v1.TimelineRow.quote"), reactions = reactions, edited = edited, deleted = deleted, memory = required(memory, "core.v1.TimelineRow.memory"), run = required(run, "core.v1.TimelineRow.run"), summary = required(summary, "core.v1.TimelineRow.summary"))
         }
 
         override fun write(w: ProtoWriter, value: TimelineRow) {
@@ -237,6 +249,7 @@ data class TimelineRow(
             w.bool(10, value.deleted)
             w.enumValue(11, value.memory)
             w.enumValue(12, value.run)
+            w.message(13, value.summary, MessageSummary)
         }
     }
 }

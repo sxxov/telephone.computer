@@ -85,7 +85,11 @@ func timelineWindow(ctx context.Context, q *coredb.Queries, chatKey string, anch
 	from := int64(len(older)) - olderTaken
 	rows := make([]*corev1.TimelineRow, olderTaken+newerTaken)
 	for i := range rows {
-		rows[i] = timelineRow(read, int(from)+i, zone)
+		drawn, err := timelineRow(read, int(from)+i, zone)
+		if err != nil {
+			return nil, err
+		}
+		rows[i] = drawn
 	}
 	return rows, nil
 }
@@ -103,15 +107,20 @@ func RowidOf(key string) (int64, bool) {
 }
 
 // timelineRow is the message read[i] as the conversation draws it, keyed by its rowid, in its place in its run among
-// the rows beside it in zone. The store holds no message's quote, reactions or edits yet, and the server sends no
-// memories, so every row quotes none and has no memory mark.
-func timelineRow(read []coredb.TimelineAtOrBeforeRow, i int, zone *time.Location) *corev1.TimelineRow {
+// the rows beside it in zone, with its own line, summaryOf's, which the reply strip draws. The timeline reads no media
+// yet, so the line is the row's text. The store holds no message's quote, reactions or edits yet, and the server sends
+// no memories, so every row quotes none and has no memory mark.
+func timelineRow(read []coredb.TimelineAtOrBeforeRow, i int, zone *time.Location) (*corev1.TimelineRow, error) {
 	row := read[i]
+	summary, err := summaryOf(row.SenderName, row.FromMe, row.Text, "", false)
+	if err != nil {
+		return nil, err
+	}
 	return &corev1.TimelineRow{Key: rowKey(row.Rowid), SenderName: senderNameOf(row.SenderName, row.FromMe),
 		FromMe: row.FromMe, Text: row.Text, SentAt: timestamppb.New(time.UnixMilli(row.SortTs)), Status: row.Status,
 		Quote:  &corev1.TimelineRow_Quote{Quote: &corev1.TimelineRow_Quote_Empty_{Empty: &corev1.TimelineRow_Quote_Empty{}}},
-		Memory: corev1.MemoryMark_MEMORY_MARK_NONE,
-		Run:    runPosition(i > 0 && joined(read[i-1], row, zone), i+1 < len(read) && joined(row, read[i+1], zone))}
+		Memory: corev1.MemoryMark_MEMORY_MARK_NONE, Summary: summary,
+		Run: runPosition(i > 0 && joined(read[i-1], row, zone), i+1 < len(read) && joined(row, read[i+1], zone))}, nil
 }
 
 // joined says that two rows side by side are in one run, as WhatsApp runs them (C150): one sender sent both, by the

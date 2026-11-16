@@ -110,7 +110,7 @@ extension TimelineRow {
     ) -> TimelineRow {
         var row = TimelineRow(
             key: text, fromMe: fromMe, text: text, sentAt: Date(timeIntervalSince1970: 0), status: status,
-            quote: .empty, memory: .noMemoryMark, run: run)
+            quote: .empty, memory: .noMemoryMark, run: run, summary: .sample(text, fromMe: fromMe))
         change(&row)
         return row
     }

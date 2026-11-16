@@ -1,7 +1,9 @@
 package computer.telephone.feature.conversation
 
+import computer.telephone.coreclient.MediaKind
 import computer.telephone.coreclient.MemoryMark
 import computer.telephone.coreclient.MessageStatus
+import computer.telephone.coreclient.MessageSummary
 import computer.telephone.coreclient.RunPosition
 import computer.telephone.coreclient.TimelineRow
 import java.time.Instant
@@ -22,4 +24,5 @@ internal fun row(
     quote = TimelineRow.Quote.Empty,
     memory = MemoryMark.NONE,
     run = RunPosition.ALONE,
+    summary = MessageSummary(fromMe = mine, text = text, mediaKind = MediaKind.NONE),
 )
