@@ -10,6 +10,7 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"telephone.computer/core/host/hosttest"
 	"telephone.computer/core/store"
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/core/sync/windowtest"
@@ -65,7 +66,7 @@ func TestRefreshKeepsTheStateAndNamesItsETag(t *testing.T) {
 		}
 		s := coreSQLite.Open(t)
 		for i, e := range []httpstub.Exchange{first, unchanged} {
-			got, err := syncOf(s, httpstub.New(t, e).Transport, windowtest.Host{Token: "t"}).Refresh(t.Context())
+			got, err := syncOf(s, httpstub.New(t, e).Transport, hosttest.Host{Token: "t"}).Refresh(t.Context())
 			if err != nil || !slices.Equal(got.keys, []string{windowtest.ChatKey}) || got.etag != tag {
 				t.Errorf("refresh %d = %+v, %v; want windowtest.ChatKey's chat under the ETag %s", i+1, got, err, tag)
 			}
@@ -134,7 +135,7 @@ func TestANewStateForgetsWhatItNoLongerAssigns(t *testing.T) {
 				if err := errors.Join(err1, err2, err3); err != nil {
 					t.Fatal(err)
 				}
-				windows := syncOf(s, httpstub.New(t, first, next).Transport, windowtest.Host{Token: "t"})
+				windows := syncOf(s, httpstub.New(t, first, next).Transport, hosttest.Host{Token: "t"})
 				if _, err := windows.Refresh(t.Context()); err != nil {
 					t.Fatal(err)
 				}
@@ -195,7 +196,7 @@ func TestARefusedChatPlansAgainOnceAnotherAnswerFundsIt(t *testing.T) {
 			t.Fatal(err)
 		}
 		windows := syncOf(s, httpstub.New(t, first, refused, unchanged, again, acknowledged).Transport,
-			windowtest.Host{Token: "t"})
+			hosttest.Host{Token: "t"})
 		for range 3 {
 			assigned, err := windows.Refresh(t.Context())
 			if err != nil {

@@ -10,6 +10,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
+	"telephone.computer/core/host/hosttest"
 	"telephone.computer/core/store"
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/core/sync/windowtest"
@@ -47,7 +48,7 @@ var errDeadline = context.DeadlineExceeded
 var unanswered = &apiv1.UploadWindowResponse{}
 
 // syncOf is the memory windows of s, uploaded to the server over transport, as the device signed in as h.
-func syncOf(s *store.Store, transport http.RoundTripper, h windowtest.Host) *Sync {
+func syncOf(s *store.Store, transport http.RoundTripper, h hosttest.Host) *Sync {
 	return New(s, NewClient(transport, windowtest.Server, h.Client()), h.Client())
 }
 

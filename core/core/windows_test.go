@@ -16,6 +16,7 @@ import (
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/bridge/bridgetest"
+	"telephone.computer/core/host/hosttest"
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/core/sync/windowtest"
 	apiv1 "telephone.computer/shared/gen/api/v1"
@@ -168,7 +169,7 @@ func TestTheLifecycleDrivesTheMemoryWindows(t *testing.T) {
 					t.Fatal(err)
 				}
 				stub := httpstub.New(t, exchanges...)
-				c, br, err := started(sqlitetest.Empty.Open(t), windowtest.Host{Token: "t"}.Client(), stub.Transport, a, b)
+				c, br, err := started(sqlitetest.Empty.Open(t), hosttest.Host{Token: "t"}.Client(), stub.Transport, a, b)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -213,7 +214,7 @@ func TestAWakesPassLeavesTheTurnFree(t *testing.T) {
 		exchanges[1] = httpstub.Hung(exchanges[1])
 		stub := httpstub.New(t, exchanges...)
 		dir := t.TempDir()
-		c, br, err := started(sqlitetest.Empty.Open(t), windowtest.Host{Token: "t"}.Client(), stub.Transport, a, b)
+		c, br, err := started(sqlitetest.Empty.Open(t), hosttest.Host{Token: "t"}.Client(), stub.Transport, a, b)
 		if err != nil {
 			t.Fatal(err)
 		}

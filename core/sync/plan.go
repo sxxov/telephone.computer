@@ -7,6 +7,7 @@ import (
 	"slices"
 	"time"
 
+	"telephone.computer/core/host"
 	"telephone.computer/core/store"
 	coredb "telephone.computer/core/store/gen"
 	apiv1 "telephone.computer/shared/gen/api/v1"
@@ -19,7 +20,7 @@ const planBatch = 2000
 // plan cuts the new messages of the chats of keys, the most recently active first, into upload rows, each due at
 // once, as the state under etag assigns them. It reads the time zone first, since no host call waits inside a write.
 func (s *Sync) plan(ctx context.Context, keys, etag string) error {
-	zone, err := Zone(ctx, s.host)
+	zone, err := host.Zone(ctx, s.host)
 	if err != nil {
 		return err
 	}

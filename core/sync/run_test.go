@@ -11,6 +11,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	"telephone.computer/core/host/hosttest"
 	"telephone.computer/core/store"
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/core/sync/windowtest"
@@ -38,7 +39,7 @@ func running(t *testing.T, s *store.Store, kicks int, exchanges ...httpstub.Exch
 		reads = append(reads, unchanged)
 	}
 	stub = httpstub.New(t, append(reads, exchanges...)...)
-	windows = syncOf(s, stub.Transport, windowtest.Host{Token: "t"})
+	windows = syncOf(s, stub.Transport, hosttest.Host{Token: "t"})
 	return windows, stub, started(t, windows)
 }
 
@@ -197,7 +198,7 @@ func TestARefusalReadsTheStateAgainBeforeTheNextUpload(t *testing.T) {
 		uploadURL := windowtest.Server + apiv1connect.ChatServiceUploadWindowProcedure
 		stub := httpstub.New(t, first, httpstub.Checked(http.MethodPost, uploadURL,
 			func(http.Header, []byte) error { return nil }, refusal), lapsed)
-		windows := syncOf(s, stub.Transport, windowtest.Host{Token: "t"})
+		windows := syncOf(s, stub.Transport, hosttest.Host{Token: "t"})
 		stop := started(t, windows)
 		time.Sleep(time.Hour)
 		synctest.Wait()
@@ -244,7 +245,7 @@ func TestAFailedReadPassesNothingAndReadsAgainAfterBackoffMin(t *testing.T) {
 		stub := httpstub.New(t, first, httpstub.Checked(http.MethodPost,
 			windowtest.Server+apiv1connect.ChatServiceUploadWindowProcedure,
 			func(http.Header, []byte) error { return nil }, refusal), failed, lapsed)
-		stop := started(t, syncOf(s, stub.Transport, windowtest.Host{Token: "t"}))
+		stop := started(t, syncOf(s, stub.Transport, hosttest.Host{Token: "t"}))
 		time.Sleep(time.Hour)
 		synctest.Wait()
 		stop()
@@ -315,7 +316,7 @@ func TestRunReadsTheStateAgainOnceItsMaxAgePasses(t *testing.T) {
 				}
 				start := time.Now()
 				stub := httpstub.New(t, exchanges...)
-				windows := syncOf(s, stub.Transport, windowtest.Host{Token: "t"})
+				windows := syncOf(s, stub.Transport, hosttest.Host{Token: "t"})
 				stop := started(t, windows)
 				time.Sleep(time.Hour)
 				synctest.Wait()

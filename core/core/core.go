@@ -13,6 +13,7 @@ import (
 	"maunium.net/go/mautrix/bridgev2"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
+	"telephone.computer/core/host"
 	"telephone.computer/core/store"
 	coresync "telephone.computer/core/sync"
 )
@@ -91,7 +92,7 @@ func (c *Core) ObserveTimeline(ctx context.Context, req *corev1.ObserveTimelineR
 	if s == nil {
 		return ErrNotStarted
 	}
-	zone, err := coresync.Zone(ctx, c.host)
+	zone, err := host.Zone(ctx, c.host)
 	if err != nil {
 		return err
 	}

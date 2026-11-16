@@ -3,22 +3,16 @@ package sync
 import (
 	"context"
 	"errors"
-	"fmt"
 	"sync/atomic"
 	"time"
-	_ "time/tzdata" // the zones the device names: iOS has no zoneinfo Go can read
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/store"
 	coredb "telephone.computer/core/store/gen"
 )
 
-const (
-	// passUploads bounds the uploads of one pass, so new live messages are planned between a backlog's uploads.
-	passUploads = 8
-	// hostDeadline bounds a call to the host that answers from memory, such as its time zone.
-	hostDeadline = 5 * time.Second
-)
+// passUploads bounds the uploads of one pass, so new live messages are planned between a backlog's uploads.
+const passUploads = 8
 
 // Sync is the core's memory windows (RFC §5.7): it plans the new messages of each chat the server takes windows of
 // into upload rows in core.sqlite, and uploads each window until the server's receipt. The rows are the queue, so a
@@ -86,20 +80,4 @@ func (s *Sync) Pass(ctx context.Context, assigned Assigned, foreground bool) (ti
 		due = floor
 	}
 	return due, nil
-}
-
-// Zone is the device's time zone, where the core ends a day: a memory window's, and a timeline run's. host names it
-// within hostDeadline; call it outside any transaction. A zone the core's database does not know is UTC: it moves
-// where a day ends, and loses nothing.
-func Zone(ctx context.Context, host corev1.PlatformHostService) (*time.Location, error) {
-	ctx, cancel := context.WithTimeout(ctx, hostDeadline)
-	defer cancel()
-	res, err := host.TimeZone(ctx, &corev1.TimeZoneRequest{})
-	if err != nil {
-		return nil, fmt.Errorf("read the time zone: %w", err)
-	}
-	if zone, err := time.LoadLocation(res.GetName()); err == nil {
-		return zone, nil
-	}
-	return time.UTC, nil
 }

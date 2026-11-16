@@ -10,8 +10,8 @@ import (
 	"time"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
+	"telephone.computer/core/host/hosttest"
 	coredb "telephone.computer/core/store/gen"
-	"telephone.computer/core/sync/windowtest"
 	"telephone.computer/shared/chatkey"
 	"telephone.computer/shared/httpstub"
 	"telephone.computer/shared/sqlitetest"
@@ -111,7 +111,7 @@ func TestStartFailsWhenTheDataDirectoryDoesNotExist(t *testing.T) {
 // The timeline comes from the core.sqlite that Start opened, and only after Start; a second Start fails.
 func TestAStartedCoreObservesItsStoreAndStartsOnce(t *testing.T) {
 	t.Parallel()
-	c := New(windowtest.Host{}.Client(), nil)
+	c := New(hosttest.Host{}.Client(), nil)
 	request := &corev1.ObserveTimelineRequest{ChatKey: "c", Limit: 50}
 	if err := c.ObserveTimeline(t.Context(), request, nil); !errors.Is(err, ErrNotStarted) {
 		t.Fatalf("ObserveTimeline before Start: %v, want ErrNotStarted", err)
@@ -148,7 +148,7 @@ func TestAStartedCoreObservesItsStoreAndStartsOnce(t *testing.T) {
 // minute apart, either side of midnight in Kuala Lumpur, stand alone.
 func TestObserveTimelineEndsARunsDayInTheHostsZone(t *testing.T) {
 	t.Parallel()
-	c := New(windowtest.Host{Zone: "Asia/Kuala_Lumpur"}.Client(), nil)
+	c := New(hosttest.Host{Zone: "Asia/Kuala_Lumpur"}.Client(), nil)
 	if _, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir()}); err != nil {
 		t.Fatal(err)
 	}
