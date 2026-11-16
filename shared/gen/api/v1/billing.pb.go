@@ -30,7 +30,9 @@ type Store int32
 
 const (
 	Store_STORE_UNSPECIFIED Store = 0
-	Store_STORE_APP_STORE   Store = 1
+	// Apple's App Store, bought through StoreKit on iOS.
+	Store_STORE_APP_STORE Store = 1
+	// Google Play, bought through Play Billing on Android.
 	Store_STORE_GOOGLE_PLAY Store = 2
 )
 
@@ -143,7 +145,8 @@ func (SubscriptionStatus) EnumDescriptor() ([]byte, []int) {
 // Purchase is a store's proof of a purchase, as the store's library hands it to the app.
 type Purchase struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	Store Store                  `protobuf:"varint,1,opt,name=store,proto3,enum=api.v1.Store" json:"store,omitempty"`
+	// The store that took the payment, whose library handed over the proof.
+	Store Store `protobuf:"varint,1,opt,name=store,proto3,enum=api.v1.Store" json:"store,omitempty"`
 	// For the App Store, the transaction's JWS (StoreKit's jwsRepresentation), which Apple signed with its chain, about
 	// 4 KiB; for Google Play, the purchase token, a few hundred characters. The server checks it with the store, so the
 	// bound only keeps a request small.
@@ -199,9 +202,11 @@ func (x *Purchase) GetProof() string {
 // Subscription is one store subscription of the caller's, as its store last told the server.
 type Subscription struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	Store Store                  `protobuf:"varint,1,opt,name=store,proto3,enum=api.v1.Store" json:"store,omitempty"`
+	// The store that bills it.
+	Store Store `protobuf:"varint,1,opt,name=store,proto3,enum=api.v1.Store" json:"store,omitempty"`
 	// The plan it pays for.
-	Plan   Plan               `protobuf:"varint,2,opt,name=plan,proto3,enum=api.v1.Plan" json:"plan,omitempty"`
+	Plan Plan `protobuf:"varint,2,opt,name=plan,proto3,enum=api.v1.Plan" json:"plan,omitempty"`
+	// Where it stands, as its store last told the server.
 	Status SubscriptionStatus `protobuf:"varint,3,opt,name=status,proto3,enum=api.v1.SubscriptionStatus" json:"status,omitempty"`
 	// When its access ends, or ended.
 	AccessUntil *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=access_until,json=accessUntil,proto3" json:"access_until,omitempty"`

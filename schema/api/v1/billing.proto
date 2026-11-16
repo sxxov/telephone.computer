@@ -35,7 +35,9 @@ service BillingService {
 // Play only.
 enum Store {
   STORE_UNSPECIFIED = 0;
+  // Apple's App Store, bought through StoreKit on iOS.
   STORE_APP_STORE = 1;
+  // Google Play, bought through Play Billing on Android.
   STORE_GOOGLE_PLAY = 2;
 }
 
@@ -57,6 +59,7 @@ enum SubscriptionStatus {
 
 // Purchase is a store's proof of a purchase, as the store's library hands it to the app.
 message Purchase {
+  // The store that took the payment, whose library handed over the proof.
   Store store = 1 [
     (buf.validate.field).required = true,
     (buf.validate.field).enum.defined_only = true
@@ -75,9 +78,11 @@ message Purchase {
 
 // Subscription is one store subscription of the caller's, as its store last told the server.
 message Subscription {
+  // The store that bills it.
   Store store = 1;
   // The plan it pays for.
   Plan plan = 2;
+  // Where it stands, as its store last told the server.
   SubscriptionStatus status = 3;
   // When its access ends, or ended.
   google.protobuf.Timestamp access_until = 4;

@@ -62,6 +62,7 @@ func fromVerifyPurchaseRequest(m *v1.VerifyPurchaseRequest) VerifyPurchaseReques
 
 // Purchase is api.v1.Purchase as a handler receives it.
 type Purchase struct {
+	// The store that took the payment, whose library handed over the proof.
 	Store v1.Store
 	// For the App Store, the transaction's JWS (StoreKit's jwsRepresentation), which Apple signed with its chain, about
 	// 4 KiB; for Google Play, the purchase token, a few hundred characters. The server checks it with the store, so the
