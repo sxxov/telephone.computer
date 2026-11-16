@@ -45,12 +45,18 @@ type content struct {
 // reaches neither the timeline's text nor search. A negative length, which no network means, is kept as none
 // (lengthless).
 func contentOf(c *event.MessageEventContent) (content, error) {
+	return contentAs(c, c.URL != "" || c.File != nil)
+}
+
+// contentAs is contentOf for content whose media, when hasMedia says it has some, may name none: a reply's copy of
+// the message it replies to carries the media's kind and caption without the media.
+func contentAs(c *event.MessageEventContent, hasMedia bool) (content, error) {
 	if c.MsgType == event.MsgLocation {
 		media, err := json.Marshal(&event.MessageEventContent{MsgType: c.MsgType, GeoURI: c.GeoURI,
 			Info: lengthless(c.Info), Body: c.Body})
 		return content{media: string(media)}, err
 	}
-	if c.URL == "" && c.File == nil {
+	if !hasMedia {
 		var formatted markup.HTML
 		if c.Format == event.FormatHTML && c.FormattedBody != "" {
 			formatted = markup.Of(c.FormattedBody)
@@ -83,6 +89,56 @@ func lengthless(info *event.FileInfo) *event.FileInfo {
 	none.Duration = 0
 	return &none
 }
+
+// QuoteKey is the extra content key under which a connector puts a reply's copy of the message it replies to, as its
+// network carried it with the reply. A carried patch in third_party/patches adds it until upstream takes it.
+const QuoteKey = "fi.mau.reply_quote"
+
+// quoteCopy is a reply's copy of the message it replies to, in the connector's encoding: its sender's Matrix user and
+// its content, with the media's kind, info and caption but no media.
+type quoteCopy struct {
+	Sender  id.UserID                  `json:"sender"`
+	Content *event.MessageEventContent `json:"content"`
+}
+
+// quoted is a reply's copy of the message it replies to, as its row holds it: its sender, a person on the network or
+// the user, and its content.
+type quoted struct {
+	sender string
+	fromMe bool
+	body   content
+}
+
+// quotedOf is the copy of its target that a reply carries in extra, its event's extra content, or none. The copy is
+// the connector's, read here at the Matrix side's boundary: one that does not decode is none, so the reply still
+// arrives, and quotes its target once the phone holds it. Its sender is the user, a ghost, or no one this side knows.
+func quotedOf(extra map[string]any) (quoted, error) {
+	raw, ok := extra[QuoteKey]
+	if !ok {
+		return quoted{}, nil
+	}
+	encoded, err := json.Marshal(raw)
+	if err != nil {
+		return quoted{}, nil
+	}
+	var c quoteCopy
+	if err := json.Unmarshal(encoded, &c); err != nil || c.Content == nil {
+		return quoted{}, nil
+	}
+	body, err := contentAs(c.Content, c.Content.MsgType.IsMedia() || c.Content.MsgType == stickerType)
+	if err != nil {
+		return quoted{}, err
+	}
+	if c.Sender == UserID {
+		return quoted{fromMe: true, body: body}, nil
+	}
+	sender, _ := ghostOf(c.Sender)
+	return quoted{sender: string(sender), body: body}, nil
+}
+
+// stickerType is a sticker's message type in a copy, which carries no event type: the one upstream's connectors give
+// a sticker they send (event.MessageType of event.EventSticker).
+var stickerType = event.MessageType(event.EventSticker.Type)
 
 // errNoChat is a part for a chat whose row is gone, such as one the user deleted while bridgev2 kept its portal.
 var errNoChat = errors.New("no such chat")
@@ -246,9 +302,13 @@ func arrivalsIn(ctx context.Context, q *coredb.Queries, chat int64) (arrivals, e
 // insert writes a message part bridgev2 sent, unless the chat holds it already, and counts it. fromMe is bridgev2's
 // decision that the user's own login sent it, from this device or another.
 func (a *arrivals) insert(ctx context.Context, q *coredb.Queries, meta *database.Message, c *event.MessageEventContent,
-	fromMe bool,
+	extra map[string]any, fromMe bool,
 ) error {
 	body, err := contentOf(c)
+	if err != nil {
+		return err
+	}
+	quote, err := quotedOf(extra)
 	if err != nil {
 		return err
 	}
@@ -259,7 +319,8 @@ func (a *arrivals) insert(ctx context.Context, q *coredb.Queries, meta *database
 	_, err = q.InsertMessage(ctx, coredb.InsertMessageParams{ChatID: a.chat, SourceID: sourceID(meta.ID),
 		Part: string(meta.PartID), SortTs: meta.Timestamp.UnixMilli(), Sender: string(meta.SenderID), FromMe: fromMe,
 		Text: body.text, Markup: body.markup, ReplyTo: string(meta.ReplyTo.MessageID), MediaJson: body.media,
-		Status: status})
+		Status: status, QuoteSender: quote.sender, QuoteFromMe: quote.fromMe, QuoteText: quote.body.text,
+		QuoteMediaJson: quote.body.media})
 	if errors.Is(err, sql.ErrNoRows) {
 		// No row came back: the chat, which exists, holds the part already.
 		return nil

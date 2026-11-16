@@ -3,6 +3,7 @@ package bridge
 import (
 	"cmp"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,6 +19,7 @@ import (
 
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/shared/chatkey"
+	"telephone.computer/shared/sensitive"
 )
 
 // errNoMedia fails a media call: media reaches the apps from the network on demand, through content URIs this side
@@ -91,7 +93,7 @@ func (i *intent) SendMessage(ctx context.Context, room id.RoomID, evtType event.
 			if err != nil {
 				return err
 			}
-			if err := arrived.insert(ctx, q, meta, parsed, i.user); err != nil {
+			if err := arrived.insert(ctx, q, meta, parsed, content.Raw, i.user); err != nil {
 				return err
 			}
 			return arrived.note(ctx, q)
@@ -359,7 +361,38 @@ func (i *intent) MuteRoom(ctx context.Context, room id.RoomID, until time.Time) 
 	})
 }
 
-// GetEvent has no events to answer: rooms here keep rows, not events.
-func (i *intent) GetEvent(context.Context, id.RoomID, id.EventID) (*event.Event, error) {
-	return nil, fmt.Errorf("get event: %w", errors.ErrUnsupported)
+// GetEvent answers a message part's event from its row, as a connector fetches the message a reply replies to, to
+// send the reply with a copy of it: its content, read back from the row as contentOf wrote it, a media part's caption
+// or file name as its body. Rooms here keep rows, not events, so no other event is found, nor a part
+// the chat no longer holds, nor one deleted for everyone, which keeps no content.
+func (i *intent) GetEvent(ctx context.Context, room id.RoomID, evtID id.EventID) (*event.Event, error) {
+	chat, ok := chatOf(room)
+	target, isPart := eventOf(evtID)
+	if !ok || !isPart || target.kind != partEvent || target.chat != chat {
+		return nil, nil
+	}
+	var row coredb.PartContentRow
+	err := i.c.store.Read(ctx, func(q *coredb.Queries) error {
+		var err error
+		row, err = q.PartContent(ctx, coredb.PartContentParams{ChatID: chat, SourceID: sourceID(target.message),
+			Part: target.part})
+		return err
+	})
+	if errors.Is(err, sql.ErrNoRows) || err == nil && row.Deleted {
+		return nil, nil
+	} else if err != nil {
+		return nil, fmt.Errorf("get event: %w", err)
+	}
+	c := &event.MessageEventContent{MsgType: event.MsgText}
+	if row.MediaJson != "" {
+		if err := json.Unmarshal([]byte(row.MediaJson), c); err != nil {
+			return nil, fmt.Errorf("get event: %w", sensitive.NewErr(err))
+		}
+	}
+	c.Body = cmp.Or(row.Text, c.FileName, c.Body)
+	if formatted := row.Markup.String(); formatted != "" {
+		c.Format, c.FormattedBody = event.FormatHTML, formatted
+	}
+	return &event.Event{Type: event.EventMessage, RoomID: room, ID: evtID,
+		Content: event.Content{Parsed: c}}, nil
 }
