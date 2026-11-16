@@ -108,3 +108,11 @@ func TestTheContextHoldsTheMessagesBeforeAndEachQuote(t *testing.T) {
 		t.Errorf("the schema bounds the context at %d, want %d", got, want)
 	}
 }
+
+// The owner's own sender ids are within the cap on a window's participants, as the schema says.
+func TestTheOwnersIDsAreWithinTheParticipantsCap(t *testing.T) {
+	t.Parallel()
+	if got, want := apiv1.UploadWindowRequest_SelfMaxItems, apiv1.UploadWindowRequest_ParticipantsMaxItems; got != want {
+		t.Errorf("the schema bounds self at %d, want participants' %d", got, want)
+	}
+}
