@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -34,8 +35,8 @@ func ended(c *Core, br *bridgetest.Bridge) error {
 
 // states is the server answering n reads of its state: the first with a state at version 1 whose one Space, paid for
 // with no end, assigns windowtest.ChatKey's chat, and each after it, which names that state's ETag, with Not Modified,
-// but the last when failLast, which fails; then the uploads of seeded(sentAt)'s window, answered in turn from answers,
-// each with its answer, or, when it is nil, as Unavailable.
+// but the last when failLast, which fails; then the uploads of seeded("alice", sentAt)'s window, answered in turn from
+// answers, each with its answer, or, when it is nil, as Unavailable.
 func states(n int, failLast bool, sentAt time.Time, answers []*apiv1.UploadWindowResponse) ([]httpstub.Exchange, error) {
 	var out []httpstub.Exchange
 	paid := windowtest.Paid(1, windowtest.ChatKey)
@@ -75,10 +76,10 @@ func states(n int, failLast bool, sentAt time.Time, answers []*apiv1.UploadWindo
 	return out, nil
 }
 
-// seeded writes an account, the chat keyed windowtest.ChatKey, and its one message, M1, sent at, which is history to
-// the chat's first plan. The account's own id is unset, as the core leaves it until its bridge records one, so the
-// window names none (core/sync's tests cover one that does).
-func seeded(at time.Time) func(*coredb.Queries) error {
+// seeded writes an account, the chat keyed windowtest.ChatKey, and one message from sender sent at each of at, M1
+// first, which are history to the chat's first plan. The account's own id is unset, as the core leaves it until its
+// bridge records one, so the window names none (core/sync's tests cover one that does).
+func seeded(sender string, at ...time.Time) func(*coredb.Queries) error {
 	return func(q *coredb.Queries) error {
 		ctx := context.Background()
 		account, err := q.Account(ctx, coredb.AccountParams{Network: "testnet", LoginID: "l"})
@@ -90,10 +91,14 @@ func seeded(at time.Time) func(*coredb.Queries) error {
 		if err != nil {
 			return err
 		}
-		_, err = q.InsertMessage(ctx, coredb.InsertMessageParams{ChatID: chat, Sender: "alice", Text: "hi",
-			SourceID: sql.NullString{String: "M1", Valid: true}, SortTs: at.UnixMilli(),
-			Status: corev1.MessageStatus_MESSAGE_STATUS_DELIVERED})
-		return err
+		for i, sent := range at {
+			if _, err := q.InsertMessage(ctx, coredb.InsertMessageParams{ChatID: chat, Sender: sender, Text: "hi",
+				SourceID: sql.NullString{String: "M" + strconv.Itoa(i+1), Valid: true}, SortTs: sent.UnixMilli(),
+				Status: corev1.MessageStatus_MESSAGE_STATUS_DELIVERED}); err != nil {
+				return err
+			}
+		}
+		return nil
 	}
 }
 
@@ -180,7 +185,7 @@ func TestTheLifecycleDrivesTheMemoryWindows(t *testing.T) {
 				if _, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir(), ServerUrl: url}); err != nil {
 					t.Fatal(errors.Join(err, ended(c, br)))
 				}
-				errs := []error{c.store.Load().Write(t.Context(), seeded(sentAt))}
+				errs := []error{c.store.Load().Write(t.Context(), seeded("alice", sentAt))}
 				for _, s := range tc.steps {
 					time.Sleep(time.Until(a.start.Add(s.at)))
 					errs = append(errs, s.run(c, a, b))
@@ -221,7 +226,7 @@ func TestAWakesPassLeavesTheTurnFree(t *testing.T) {
 		if _, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: dir, ServerUrl: windowtest.Server}); err != nil {
 			t.Fatal(errors.Join(err, ended(c, br)))
 		}
-		errs := []error{c.store.Load().Write(t.Context(), seeded(sentAt))}
+		errs := []error{c.store.Load().Write(t.Context(), seeded("alice", sentAt))}
 		woken := make(chan error, 1)
 		// A doorbell that names no login runs the pass at once.
 		go func() { woken <- wake(c, `{"login":"none"}`, time.Minute) }()

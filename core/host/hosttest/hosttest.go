@@ -14,13 +14,17 @@ import (
 // ErrLocked is a keychain the app cannot read, as before the device's first unlock.
 var ErrLocked = errors.New("the keychain is locked")
 
+// ErrNoZone is a host that does not answer TimeZone, as an app that has not implemented it.
+var ErrNoZone = errors.New("the host does not answer TimeZone")
+
 // Host answers the platform host's calls as the app does: the session token, or none, or a keychain it cannot read,
-// or, as no app should, an answer with no outcome; and the device's time zone, UTC unless it names one.
+// or, as no app should, an answer with no outcome; and the device's time zone, UTC unless it names one, or no answer.
 type Host struct {
 	Token  string // "" for none
 	Locked bool
 	Unset  bool
 	Zone   string
+	NoZone bool
 }
 
 // Client is h through the generated client, as the core calls the app.
@@ -46,6 +50,9 @@ func (h Host) Call(procedure string, _ []byte) ([]byte, error) {
 			Outcome: &corev1.ReadSecretResponse_Found_{Found: &corev1.ReadSecretResponse_Found{Value: h.Token}},
 		})
 	case corev1.PlatformHostServiceTimeZoneProcedure:
+		if h.NoZone {
+			return nil, ErrNoZone
+		}
 		zone := h.Zone
 		if zone == "" {
 			zone = "UTC"

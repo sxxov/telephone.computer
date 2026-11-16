@@ -12,6 +12,7 @@ import (
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/host/hosttest"
 	coredb "telephone.computer/core/store/gen"
+	"telephone.computer/core/sync/windowtest"
 	"telephone.computer/shared/chatkey"
 	"telephone.computer/shared/httpstub"
 	"telephone.computer/shared/sqlitetest"
@@ -145,52 +146,50 @@ func TestAStartedCoreObservesItsStoreAndStartsOnce(t *testing.T) {
 }
 
 // The timeline ends a run's day at midnight in the zone the host names, not in UTC: two of one sender's messages a
-// minute apart, either side of midnight in Kuala Lumpur, stand alone.
+// minute apart, either side of midnight in Kuala Lumpur, stand alone. A host that names no zone still opens the
+// timeline, in UTC, where the two are one run.
 func TestObserveTimelineEndsARunsDayInTheHostsZone(t *testing.T) {
 	t.Parallel()
-	c := New(hosttest.Host{Zone: "Asia/Kuala_Lumpur"}.Client(), nil)
-	if _, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir()}); err != nil {
-		t.Fatal(err)
-	}
-	s := c.store.Load()
-	t.Cleanup(func() {
-		if err := s.Close(); err != nil {
-			t.Error(err)
-		}
-	})
+	alone, first, last := corev1.RunPosition_RUN_POSITION_ALONE, corev1.RunPosition_RUN_POSITION_FIRST,
+		corev1.RunPosition_RUN_POSITION_LAST
 	midnight := time.Date(2026, 11, 9, 0, 0, 0, 0, time.FixedZone("MYT", 8*60*60))
-	if err := s.Write(t.Context(), func(q *coredb.Queries) error {
-		account, err := q.Account(t.Context(), coredb.AccountParams{Network: "testnet", LoginID: "login"})
-		if err != nil {
-			return err
-		}
-		chat, err := q.UpsertChat(t.Context(), coredb.UpsertChatParams{Key: "c", AccountID: account, Capabilities: "{}"})
-		if err != nil {
-			return err
-		}
-		for _, sent := range []time.Time{midnight.Add(-time.Minute), midnight} {
-			if _, err := q.InsertMessage(t.Context(), coredb.InsertMessageParams{ChatID: chat, Sender: "bob",
-				SortTs: sent.UnixMilli(), Status: corev1.MessageStatus_MESSAGE_STATUS_DELIVERED}); err != nil {
-				return err
+	for name, tc := range map[string]struct {
+		host hosttest.Host
+		want []corev1.RunPosition
+	}{
+		"in Kuala Lumpur":     {host: hosttest.Host{Zone: "Asia/Kuala_Lumpur"}, want: []corev1.RunPosition{alone, alone}},
+		"naming no zone, UTC": {host: hosttest.Host{NoZone: true}, want: []corev1.RunPosition{first, last}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			c := New(tc.host.Client(), nil)
+			if _, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir()}); err != nil {
+				t.Fatal(err)
 			}
-		}
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
+			s := c.store.Load()
+			t.Cleanup(func() {
+				if err := s.Close(); err != nil {
+					t.Error(err)
+				}
+			})
+			if err := s.Write(t.Context(), seeded("bob", midnight.Add(-time.Minute), midnight)); err != nil {
+				t.Fatal(err)
+			}
 
-	ctx, cancel := context.WithCancel(t.Context())
-	var runs []corev1.RunPosition
-	err := c.ObserveTimeline(ctx, &corev1.ObserveTimelineRequest{ChatKey: "c", Limit: 50},
-		func(response *corev1.ObserveTimelineResponse) error {
-			for _, row := range response.GetRows() {
-				runs = append(runs, row.GetRun())
+			ctx, cancel := context.WithCancel(t.Context())
+			var runs []corev1.RunPosition
+			err := c.ObserveTimeline(ctx, &corev1.ObserveTimelineRequest{ChatKey: windowtest.ChatKey, Limit: 50},
+				func(response *corev1.ObserveTimelineResponse) error {
+					for _, row := range response.GetRows() {
+						runs = append(runs, row.GetRun())
+					}
+					cancel()
+					return nil
+				})
+			if !errors.Is(err, context.Canceled) || !slices.Equal(runs, tc.want) {
+				t.Errorf("ObserveTimeline ended with %v after the runs %v; want context.Canceled after %v", err, runs,
+					tc.want)
 			}
-			cancel()
-			return nil
 		})
-	alone := corev1.RunPosition_RUN_POSITION_ALONE
-	if !errors.Is(err, context.Canceled) || !slices.Equal(runs, []corev1.RunPosition{alone, alone}) {
-		t.Errorf("ObserveTimeline ended with %v after the runs %v; want context.Canceled after two alone", err, runs)
 	}
 }

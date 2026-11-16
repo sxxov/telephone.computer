@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"sync/atomic"
+	"time"
 
 	"maunium.net/go/mautrix/bridgev2"
 
@@ -85,6 +86,10 @@ func (c *Core) Start(ctx context.Context, req *corev1.StartRequest) (*corev1.Sta
 // ObserveTimeline sends the complete first snapshot of the chat's window from core.sqlite, then its keyed changes as
 // writes commit, until ctx ends. It reads the device's time zone from the host once, as it opens, and ends each run's
 // day there.
+//
+// A host that cannot name the zone opens the timeline in UTC, never fails it: a run's corners are only drawn, and the
+// rows are read again at every open, so a wrong zone moves where a run's day ends until the screen opens the chat
+// again, and loses nothing. The error goes unlogged, since the core has no logger yet; it carries no content.
 func (c *Core) ObserveTimeline(ctx context.Context, req *corev1.ObserveTimelineRequest,
 	send func(*corev1.ObserveTimelineResponse) error,
 ) error {
@@ -94,7 +99,7 @@ func (c *Core) ObserveTimeline(ctx context.Context, req *corev1.ObserveTimelineR
 	}
 	zone, err := host.Zone(ctx, c.host)
 	if err != nil {
-		return err
+		zone = time.UTC
 	}
 	return s.ObserveTimeline(ctx, req, zone, send)
 }

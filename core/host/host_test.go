@@ -1,6 +1,7 @@
 package host_test
 
 import (
+	"errors"
 	"testing"
 
 	"telephone.computer/core/host"
@@ -25,5 +26,13 @@ func TestZoneIsTheZoneTheHostNames(t *testing.T) {
 				t.Errorf("Zone = %v, %v; want %s", zone, err, tc.want)
 			}
 		})
+	}
+}
+
+// Zone fails when the host does not answer, and leaves the fallback to its caller.
+func TestZoneFailsWhenTheHostDoesNotAnswer(t *testing.T) {
+	t.Parallel()
+	if zone, err := host.Zone(t.Context(), hosttest.Host{NoZone: true}.Client()); !errors.Is(err, hosttest.ErrNoZone) {
+		t.Errorf("Zone = %v, %v; want hosttest.ErrNoZone", zone, err)
 	}
 }

@@ -8,15 +8,20 @@ import computer.telephone.coreclient.ObserveTimelineRequest
 import computer.telephone.coreclient.Observed
 import computer.telephone.coreclient.SendRequest
 import computer.telephone.coreclient.StartRequest
+import computer.telephone.coreclient.TimeZoneResponse
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.ZoneId
 
 // These run the real Go core, bound into core.aar, on a device: the seam gomobile adds. AndroidJUnitRunner runs
 // JUnit 4.
 class GoCoreTransportTest {
-    private val core = CoreAPIClient(GoCoreTransport(FakePlatformHost()))
+    // The host names the device's time zone, as the app does: the core reads it each time a timeline opens.
+    private val host =
+        FakePlatformHost().apply { onTimeZone = { TimeZoneResponse(name = ZoneId.systemDefault().id) } }
+    private val core = CoreAPIClient(GoCoreTransport(host))
     private val dataDirectory =
         InstrumentationRegistry
             .getInstrumentation()

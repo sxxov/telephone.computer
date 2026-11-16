@@ -17,6 +17,7 @@ func TestHostAnswersAsItsFieldsSay(t *testing.T) {
 		missing bool
 		err     error
 		zone    string
+		zoneErr error
 	}{
 		"signed in":            {host: hosttest.Host{Token: "t"}, token: "t", zone: "UTC"},
 		"signed out":           {host: hosttest.Host{}, missing: true, zone: "UTC"},
@@ -24,6 +25,7 @@ func TestHostAnswersAsItsFieldsSay(t *testing.T) {
 		"no outcome":           {host: hosttest.Host{Token: "t", Unset: true}, zone: "UTC"},
 		"in a zone it names":   {host: hosttest.Host{Token: "t", Zone: "Asia/Kuala_Lumpur"}, token: "t", zone: "Asia/Kuala_Lumpur"},
 		"signed out elsewhere": {host: hosttest.Host{Zone: "Europe/London"}, missing: true, zone: "Europe/London"},
+		"naming no zone":       {host: hosttest.Host{Token: "t", NoZone: true}, token: "t", zoneErr: hosttest.ErrNoZone},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -33,8 +35,8 @@ func TestHostAnswersAsItsFieldsSay(t *testing.T) {
 				t.Errorf("ReadSecret = %v, %v; want token %q, missing %t, error %v", read, err, tc.token, tc.missing, tc.err)
 			}
 			zone, err := client.TimeZone(t.Context(), &corev1.TimeZoneRequest{})
-			if err != nil || zone.GetName() != tc.zone {
-				t.Errorf("TimeZone = %v, %v; want %s", zone, err, tc.zone)
+			if !errors.Is(err, tc.zoneErr) || zone.GetName() != tc.zone {
+				t.Errorf("TimeZone = %v, %v; want %q, error %v", zone, err, tc.zone, tc.zoneErr)
 			}
 		})
 	}
