@@ -11,11 +11,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
@@ -24,17 +26,25 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Constraints
 import computer.telephone.coreclient.TimelineRow
 
 // ReplySheet takes over from a suggestion group, with the composer still under it (SU-3): the message, any real reply,
 // three options each with the line that says where it came from, and the Ask field, which asks for options of the
-// person's own. A tap on its grabber, or the conversation's drag, shrinks it into the reply strip (actions.onCollapse);
-// a tap on an option fills the composer (actions.onInsert). Its panel is the bubble step, its options the reply step,
-// as the group's are. While the options are still arriving (null), their rows are skeletons at their final size. ask
-// is the Ask field's words.
+// person's own. A tap on its grabber or on the message shrinks it into the reply strip (actions.onCollapse); a tap on
+// an option fills the composer (actions.onInsert). Its panel is the bubble step, its options the reply step, as the
+// group's are. While the options are still arriving (null), their rows are skeletons at their final size. ask is the
+// Ask field's words.
+//
+// The sheet keeps to the room its screen offers it, the room between the conversation bar and the composer, so the
+// composer stays in view whatever it answers: the message takes at most Count.sheetMessageLines lines, a real reply its
+// quote's one, and once the options outgrow what the room leaves them they scroll inside the sheet, with the message
+// above and Ask below them where they are.
 @Composable
 fun ReplySheet(
     target: ReplyTarget,
@@ -44,47 +54,110 @@ fun ReplySheet(
     modifier: Modifier = Modifier,
 ) {
     val colors = TelephoneTheme.colors
-    Column(
+    SheetColumn(
         modifier =
             modifier
                 .background(
                     colors.surfaceConversationBubble,
                     RoundedCornerShape(topStart = Tokens.Radius.sheet, topEnd = Tokens.Radius.sheet),
                 ).padding(start = Tokens.Space.x1_5, end = Tokens.Space.x1_5, bottom = Tokens.Space.x3),
-        verticalArrangement = Arrangement.spacedBy(Tokens.Space.x0_5),
-    ) {
-        Grabber(actions.onCollapse)
+        header = { SheetHeader(target, actions.onCollapse) },
+        options = {
+            Column(
+                Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(top = Tokens.Space.x0_5),
+                verticalArrangement = Arrangement.spacedBy(Tokens.Space.x0_5),
+            ) {
+                Skeleton(active = options == null) {
+                    val rows =
+                        options ?: List(Tokens.Count.skeletonOptions) { ReplyOption(SKELETON_REPLY, SKELETON_SOURCE) }
+                    rows.forEachIndexed { index, option -> OptionRow(option, last = index == rows.lastIndex, actions) }
+                }
+            }
+        },
+        ask = {
+            TextField(
+                state = ask,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = Tokens.Size.hit)
+                        .padding(top = Tokens.Space.x2 + Tokens.Space.x0_5),
+                textStyle = Tokens.Typography.body,
+                placeholder = { Text(stringResource(R.string.ds_ask), style = Tokens.Typography.body) },
+                lineLimits = TextFieldLineLimits.SingleLine,
+                shape = CircleShape,
+                colors = quietFieldColors(colors.surfaceConversationReply),
+            )
+        },
+    )
+}
+
+// The sheet's head, which stays put while the options scroll: the grabber, the message held to its lines, and any real
+// reply. A tap on the grabber or the message shrinks the sheet (onCollapse).
+@Composable
+private fun SheetHeader(
+    target: ReplyTarget,
+    onCollapse: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(Tokens.Space.x0_5)) {
+        Grabber(onCollapse)
         MessageBody(
             target.message,
             target.time,
-            fills = true,
-            modifier =
-                Modifier.padding(
-                    start = Tokens.Layout.bubblePadH - Tokens.Space.x1_5,
-                    end = Tokens.Layout.bubblePadH - Tokens.Space.x1_5,
-                    bottom = Tokens.Layout.bubblePadV,
-                ),
-        )
-        target.realReply?.let { Quote(it, on = QuoteSurface.Bubble, modifier = Modifier.fillMaxWidth()) }
-        Skeleton(active = options == null) {
-            val rows = options ?: List(Tokens.Count.skeletonOptions) { ReplyOption(SKELETON_REPLY, SKELETON_SOURCE) }
-            rows.forEachIndexed { index, option -> OptionRow(option, last = index == rows.lastIndex, actions) }
-        }
-        TextField(
-            state = ask,
+            place = BodyPlace.Sheet,
             modifier =
                 Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = Tokens.Size.hit)
-                    .padding(top = Tokens.Space.x2),
-            textStyle = Tokens.Typography.body,
-            placeholder = { Text(stringResource(R.string.ds_ask), style = Tokens.Typography.body) },
-            lineLimits = TextFieldLineLimits.SingleLine,
-            shape = CircleShape,
-            colors = quietFieldColors(colors.surfaceConversationReply),
+                    .clickable(
+                        onClickLabel = stringResource(R.string.ds_show_fewer),
+                        role = Role.Button,
+                        onClick = onCollapse,
+                    ).padding(
+                        start = Tokens.Layout.bubblePadH - Tokens.Space.x1_5,
+                        end = Tokens.Layout.bubblePadH - Tokens.Space.x1_5,
+                        bottom = Tokens.Layout.bubblePadV,
+                    ),
         )
+        target.realReply?.let { Quote(it, on = QuoteSurface.Bubble, modifier = Modifier.fillMaxWidth()) }
     }
 }
+
+// The sheet's three parts in the room its constraints give it, top to bottom: Ask at its own height first, so it is
+// always whole; the header in what is left, cut at its foot if even that is short; and the options, at their own
+// height while the rest holds them, and otherwise in the rest, where they scroll. Unbounded, each part takes its own
+// height.
+@Composable
+private fun SheetColumn(
+    modifier: Modifier,
+    header: @Composable () -> Unit,
+    options: @Composable () -> Unit,
+    ask: @Composable () -> Unit,
+) {
+    Layout(
+        contents = listOf({ Box(Modifier.clipToBounds()) { header() } }, options, ask),
+        modifier = modifier,
+    ) { (headerSlot, optionsSlot, askSlot), constraints ->
+        val free = constraints.copy(minHeight = 0)
+        val placedAsk = askSlot.single().measure(free)
+        val placedHeader = headerSlot.single().measure(free.shrunkBy(placedAsk.height))
+        val placedOptions = optionsSlot.single().measure(free.shrunkBy(placedAsk.height + placedHeader.height))
+        val height =
+            (placedHeader.height + placedOptions.height + placedAsk.height)
+                .coerceIn(constraints.minHeight, constraints.maxHeight)
+        val widest = maxOf(placedHeader.width, placedOptions.width, placedAsk.width)
+        val width = widest.coerceIn(constraints.minWidth, constraints.maxWidth)
+        layout(width, height) {
+            placedHeader.placeRelative(0, 0)
+            placedOptions.placeRelative(0, placedHeader.height)
+            placedAsk.placeRelative(0, height - placedAsk.height)
+        }
+    }
+}
+
+// Constraints whose height is what is left of these once used is taken, and unbounded where these are.
+private fun Constraints.shrunkBy(used: Int): Constraints =
+    if (hasBoundedHeight) copy(maxHeight = (maxHeight - used).coerceAtLeast(0)) else this
 
 // One suggested reply, and where it came from ("From 2 memories · Family").
 data class ReplyOption(
@@ -185,5 +258,29 @@ private fun ReplySheetPreview() {
                 actions,
             )
         }
+        Sample("A long message: four lines of it, the options scrolling, the composer in view") {
+            Column(Modifier.height(PHONE_ROOM), verticalArrangement = Arrangement.Bottom) {
+                ReplySheet(
+                    ReplyTarget(sampleRow(LONG_MESSAGE).copy(senderName = "Daniel"), "18:06"),
+                    listOf(
+                        ReplyOption("Yes, let's do Saturday at ten by the lake", "From 2 memories · Family"),
+                        ReplyOption("I'll bring the cake and the candles", "From 1 memory · Family"),
+                        ReplyOption("Can we talk about it tonight?", "From 3 memories · Family"),
+                    ),
+                    rememberTextFieldState(),
+                    actions,
+                    Modifier.weight(1f, fill = false),
+                )
+                Composer(rememberTextFieldState(), onAttach = {}, onSend = {})
+            }
+        }
     }
 }
+
+// A message far longer than the sheet shows of it.
+private const val LONG_MESSAGE =
+    "So here is the plan for Saturday, as far as I have it. We meet at the station at nine, take the train to the " +
+        "lake, and walk round to the café on the far side, which opens at ten. Ana brings the blanket, Ben the " +
+        "games, and I'll have the tickets on my phone. If it rains we go to the museum instead and have lunch " +
+        "there. Mum wants to know whether anyone can bring the cake, because she can't carry it on the train, and " +
+        "whether we should book the table by the window again, like last year. Let me know by Thursday evening."

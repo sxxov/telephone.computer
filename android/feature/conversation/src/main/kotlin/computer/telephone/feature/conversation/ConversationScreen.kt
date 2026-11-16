@@ -1,11 +1,9 @@
 package computer.telephone.feature.conversation
 
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
@@ -23,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import computer.telephone.coreclient.MemoryMark
 import computer.telephone.coreclient.MessageStatus
@@ -30,6 +29,8 @@ import computer.telephone.coreclient.RunPosition
 import computer.telephone.coreclient.TimelineRow
 import computer.telephone.designsystem.Composer
 import computer.telephone.designsystem.ContentSwitch
+import computer.telephone.designsystem.ConversationColumn
+import computer.telephone.designsystem.LARGEST_FONT_SCALE
 import computer.telephone.designsystem.ReplyActions
 import computer.telephone.designsystem.ReplySheet
 import computer.telephone.designsystem.ReplyTarget
@@ -40,12 +41,13 @@ import java.time.format.DateTimeFormatter
 
 // ConversationScreen is one chat: its timeline over the bottom inset, which is the reply sheet and the composer as one
 // (RFC 6.4). The inset rides on the keyboard (imePadding), so the timeline shrinks in the same frame as the keyboard
-// rises, and the timeline's own drag hides the keyboard (imeNestedScroll). Until the first snapshot arrives, rows is
-// null and the timeline draws nothing, so its first frame is complete. The reply sheet shows while sheetOpen, which its
-// owner sets: suggestions once they reach the screen (SU-3), the jank harness until then. It replies to the newest
-// message from someone else as it opens, and keeps that message while it is open. Its view model, attaching and
-// sending come with the slice; until then Attach does nothing. The jank harness drives this screen through the tags
-// the harness finds it by.
+// rises, and the timeline's own drag hides the keyboard (imeNestedScroll). The sheet is offered the room between the
+// bar and the composer, which it keeps to, so the composer stays in view whatever the sheet answers. Until the first
+// snapshot arrives, rows is null and the timeline draws nothing, so its first frame is complete. The reply sheet shows
+// while sheetOpen, which its owner sets: suggestions once they reach the screen (SU-3), the jank harness until then.
+// It replies to the newest message from someone else as it opens, and keeps that message while it is open. Its view
+// model, attaching and sending come with the slice; until then Attach does nothing. The jank harness drives this
+// screen through the tags the harness finds it by.
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 fun ConversationScreen(
@@ -68,9 +70,13 @@ fun ConversationScreen(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.surfaceBarConversation),
             )
         },
-        bottomBar = {
-            Column(Modifier.navigationBarsPadding().imePadding()) {
+    ) { bars ->
+        ConversationColumn(
+            timeline = { if (rows != null) Timeline(rows, Modifier.fillMaxSize().testTag(TIMELINE)) },
+            reply = {
                 ContentSwitch(target) { message -> if (message != null) Sheet(message, time, composer) }
+            },
+            composer = {
                 Composer(
                     state = composer,
                     onAttach = {},
@@ -80,19 +86,14 @@ fun ConversationScreen(
                     },
                     modifier = Modifier.padding(vertical = Tokens.Space.x1).testTag(COMPOSER),
                 )
-            }
-        },
-    ) { bars ->
-        if (rows != null) {
-            Timeline(
-                rows,
+            },
+            modifier =
                 Modifier
                     .fillMaxSize()
                     .padding(bars)
                     .consumeWindowInsets(bars)
-                    .testTag(TIMELINE),
-            )
-        }
+                    .imePadding(),
+        )
     }
 }
 
@@ -135,6 +136,28 @@ private fun ConversationScreenSheetPreview() {
         ConversationScreen(title = SAMPLE_TITLE, rows = sampleRows, sheetOpen = true, onSend = {})
     }
 }
+
+// The reply sheet over a long message at the largest text: the message cut at its lines, the options scrolling in the
+// room the bar and the composer leave, the composer in view.
+@PreviewLightDark
+@Preview(name = "LargestText", fontScale = LARGEST_FONT_SCALE)
+@Composable
+private fun ConversationScreenLongSheetPreview() {
+    TelephoneTheme {
+        ConversationScreen(
+            title = SAMPLE_TITLE,
+            rows = sampleRows + sample("g", "Ana", LONG_MESSAGE, "2026-11-08T09:43:00Z"),
+            sheetOpen = true,
+            onSend = {},
+        )
+    }
+}
+
+private const val LONG_MESSAGE =
+    "So here is the plan for Saturday, as far as I have it. We meet at the station at nine, take the train to the " +
+        "lake, and walk round to the café on the far side, which opens at ten. Ana brings the blanket, Ben the " +
+        "games, and I'll have the tickets on my phone. If it rains we go to the museum instead and have lunch " +
+        "there. Let me know by Thursday evening whether that works for everyone."
 
 // Before the first snapshot: the bars alone, and no timeline.
 @PreviewLightDark

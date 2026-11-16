@@ -8,6 +8,9 @@
     public enum Catalogue {
         /// A board's width: an iPhone 17's.
         public static let width: CGFloat = 402
+        /// The room a conversation gives its bottom inset on an iPhone 17 with the keyboard down: its height less the
+        /// status bar, the conversation bar and the home indicator. A sample of what fills that room is this tall.
+        static let room: CGFloat = 724
 
         public static var boards: [CatalogueBoard] {
             [

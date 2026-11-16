@@ -55,7 +55,7 @@ fun SuggestionGroup(
         MessageBody(
             target.message,
             target.time,
-            fills = true,
+            place = BodyPlace.Group,
             modifier =
                 Modifier
                     .padding(

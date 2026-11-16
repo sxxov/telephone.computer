@@ -11,6 +11,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 
 // The catalogue (RFC 6.5): every component's preview is its board, the states it takes on the surface it sits on, in
 // light, dark and the largest text, which Roborazzi snapshots (src/test/snapshots) for the art director to judge. The
@@ -23,6 +24,10 @@ internal annotation class BoardPreviews
 // A board's phone: a Pixel 9's width and density, and the room to grow down past its height, so a board's snapshot,
 // which is as tall as its samples, is never cut at the phone's height even at the largest text.
 private const val BOARD_DEVICE = "spec:width=412dp,height=4000dp,dpi=420"
+
+// The room a conversation gives its bottom inset on the board's phone, a Pixel 9, with the keyboard down: its height
+// less the status bar, the conversation bar and the gesture bar. A sample of what fills that room is this tall.
+internal val PHONE_ROOM = 775.dp
 
 // The largest font scale the system's settings offer, which Android 14 and later scale nonlinearly. The boards draw
 // at it, and so does a feature screen's preview or test of the largest text.

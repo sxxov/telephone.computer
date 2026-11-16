@@ -27,6 +27,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.ResolvedTextDirection
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.LayoutDirection
@@ -37,14 +38,14 @@ import kotlin.math.floor
 
 // MessageBody is what a message shows inside its bubble, a suggestion group or the reply sheet: the sender's name, the
 // quote, the words and, at the bottom end, its meta, which WordsAndMeta lays out. time is its time as the timeline
-// formats it. fills makes it as wide as its container, as in a suggestion group and the reply sheet, so its meta takes
-// the container's end as a bubble's does. As a skeleton, the person's own message draws its bars in skeleton.onMine.
+// formats it. place is where it sits, which sets its width and its lines. As a skeleton, the person's own message draws
+// its bars in skeleton.onMine.
 @Composable
 internal fun MessageBody(
     row: TimelineRow,
     time: String,
     modifier: Modifier = Modifier,
-    fills: Boolean = false,
+    place: BodyPlace = BodyPlace.Bubble,
     onMemories: () -> Unit = {},
 ) {
     val colors = TelephoneTheme.colors
@@ -52,7 +53,7 @@ internal fun MessageBody(
     val label = (if (row.edited) stringResource(R.string.ds_edited, time) else time).replace(' ', NO_BREAK_SPACE)
     val laid = remember { Laid() }
     SkeletonInk(if (row.fromMe) colors.skeletonOnMine else colors.skeletonInk) {
-        BubbleColumn(fills = fills, modifier = modifier.semantics(mergeDescendants = true) {}) {
+        BubbleColumn(fills = place.fills, modifier = modifier.semantics(mergeDescendants = true) {}) {
             if (row.senderName.isNotEmpty()) {
                 SkeletonText(row.senderName, Tokens.Typography.captionStrong, quiet, lines = 1..1)
             }
@@ -70,7 +71,7 @@ internal fun MessageBody(
             }
             WordsAndMeta(
                 laid = laid,
-                words = { Words(row, quiet, laid) },
+                words = { Words(row, quiet, laid, place.lines) },
                 meta = { Meta(row, label, quiet, onMemories) },
             )
         }
@@ -83,6 +84,7 @@ private fun Words(
     row: TimelineRow,
     quiet: Color,
     laid: Laid,
+    lines: Int,
 ) {
     val colors = TelephoneTheme.colors
     val notice = stringResource(if (row.fromMe) R.string.ds_deleted_mine else R.string.ds_deleted_theirs)
@@ -110,6 +112,8 @@ private fun Words(
                         Icon(Symbols.block, contentDescription = null, tint = quiet)
                     },
             ),
+        maxLines = lines,
+        overflow = TextOverflow.Ellipsis,
         onTextLayout = { laid.value = it },
         modifier = Modifier.skeleton(skeletonActive(), laid, skeletonInk()),
     )
@@ -151,7 +155,7 @@ private fun WordsAndMeta(
 
 // A text's lines as WordsAndMeta lays them, in pixels: the left edge of the leftmost, the widest's width and the
 // last's; and endFree, whether the last line reads the way the layout does, so the room at its end is where the meta
-// sits.
+// sits, which a last line cut short by an ellipsis leaves none of.
 private class Lines(
     val left: Int,
     val widest: Int,
@@ -174,7 +178,7 @@ private fun lines(
         left = left,
         widest = (right - left).coerceAtMost(width),
         last = ceil(text.getLineRight(end) - text.getLineLeft(end)).toInt(),
-        endFree = rtl == (direction == LayoutDirection.Rtl),
+        endFree = rtl == (direction == LayoutDirection.Rtl) && !text.hasVisualOverflow,
     )
 }
 

@@ -3,9 +3,14 @@ import SwiftUI
 
 /// ReplySheet takes over from a suggestion group, with the composer still under it (SU-3): the message, any real reply,
 /// three options each with the line that says where it came from, and the Ask field, which asks for options of the
-/// person's own. A tap on its grabber, or the conversation's drag, shrinks it into the reply strip. Its panel is the
-/// bubble step, its options the reply step, as the group's are; only the Ask field floats, on Liquid Glass (R-3). While
-/// the options are still arriving, their rows are skeletons at their final size.
+/// person's own. A tap on its grabber or on the message shrinks it into the reply strip. Its panel is the bubble step,
+/// its options the reply step, as the group's are; only the Ask field floats, on Liquid Glass (R-3). While the options
+/// are still arriving, their rows are skeletons at their final size.
+///
+/// The sheet keeps to the height its screen offers it, the room between the conversation bar and the composer, so the
+/// composer stays in view whatever it answers: the message takes at most `Count.sheetMessageLines` lines, a real reply
+/// its quote's one, and once the options outgrow what the room leaves them they scroll inside the sheet, with the
+/// message above and Ask below them where they are.
 public struct ReplySheet: View {
     /// One suggested reply, and where it came from ("From 2 memories · Family").
     public struct Option: Hashable, Sendable {
@@ -38,7 +43,8 @@ public struct ReplySheet: View {
         onPick: @escaping (Option) -> Void,
         onCollapse: @escaping () -> Void
     ) {
-        self.message = MessageBody(row: message, time: time, onMemories: nil, fills: true)
+        self.message = MessageBody(
+            row: message, time: time, onMemories: nil, fills: true, lines: Tokens.Count.sheetMessageLines)
         self.realReply = realReply
         self.options = options
         _ask = ask
@@ -47,17 +53,32 @@ public struct ReplySheet: View {
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: Tokens.Space.x0_5) {
-            grabber
-            message
-                .padding(.horizontal, Tokens.Layout.bubblePadH - Tokens.Space.x1_5)
-                .padding(.bottom, Tokens.Layout.bubblePadV)
-            if let realReply {
-                Quote(realReply, on: .bubble)
+        SheetColumn {
+            VStack(alignment: .leading, spacing: Tokens.Space.x0_5) {
+                grabber
+                Button(action: onCollapse) {
+                    message
+                        .padding(.horizontal, Tokens.Layout.bubblePadH - Tokens.Space.x1_5)
+                        .padding(.bottom, Tokens.Layout.bubblePadV)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Shows fewer")
+                if let realReply {
+                    Quote(realReply, on: .bubble)
+                }
             }
-            ForEach(Array(rows.enumerated()), id: \.offset) { index, option in
-                row(option, last: index == rows.count - 1, placeholder: options == nil)
+            .frame(maxHeight: .infinity, alignment: .top)
+            .clipped()
+            ScrollView {
+                VStack(spacing: Tokens.Space.x0_5) {
+                    ForEach(Array(rows.enumerated()), id: \.offset) { index, option in
+                        row(option, last: index == rows.count - 1, placeholder: options == nil)
+                    }
+                }
+                .padding(.top, Tokens.Space.x0_5)
             }
+            .scrollBounceBehavior(.basedOnSize)
             TextField("Ask…", text: $ask)
                 .font(Tokens.Typography.body)
                 .foregroundStyle(.textPrimary)
@@ -65,7 +86,7 @@ public struct ReplySheet: View {
                 .padding(.vertical, Tokens.Space.x2)
                 .frame(minHeight: hit)
                 .glassEffect(.regular.interactive(), in: .capsule)
-                .padding(.top, Tokens.Space.x2)
+                .padding(.top, Tokens.Space.x2 + Tokens.Space.x0_5)
         }
         .padding(.horizontal, Tokens.Space.x1_5)
         .padding(.bottom, Tokens.Space.x3)
@@ -73,6 +94,42 @@ public struct ReplySheet: View {
             .surfaceConversationBubble,
             in: UnevenRoundedRectangle(
                 topLeadingRadius: Tokens.Radius.sheet, topTrailingRadius: Tokens.Radius.sheet, style: .continuous))
+    }
+
+    /// The sheet's three parts in the height it is offered, top to bottom: Ask at its own height first, so it is always
+    /// whole; the header in what is left, cut at its foot if even that is short; and the options, at their own height
+    /// while the rest holds them, and otherwise in the rest, where they scroll. Offered no height, each part takes its
+    /// own.
+    private struct SheetColumn: Layout {
+        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+            let heights = self.heights(proposal, subviews)
+            let width =
+                subviews.map { $0.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil)).width }
+                .max() ?? 0
+            return CGSize(width: proposal.width ?? width, height: heights.reduce(0, +))
+        }
+
+        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+            let heights = self.heights(ProposedViewSize(width: bounds.width, height: bounds.height), subviews)
+            var top = bounds.minY
+            for (subview, height) in zip(subviews, heights) {
+                subview.place(
+                    at: CGPoint(x: bounds.minX, y: top), proposal: ProposedViewSize(width: bounds.width, height: height)
+                )
+                top += height
+            }
+        }
+
+        /// The header's, the options' and Ask's heights in the height offered.
+        private func heights(_ proposal: ProposedViewSize, _ subviews: Subviews) -> [CGFloat] {
+            let own = subviews.map { $0.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil)).height }
+            var left = proposal.height ?? .infinity
+            let ask = own[2]
+            left = max(0, left - ask)
+            let header = min(own[0], left)
+            left -= header
+            return [header, min(own[1], left), ask]
+        }
     }
 
     private var rows: [Option] {
@@ -144,8 +201,31 @@ public struct ReplySheet: View {
                         realReply: .init(summary: .sample("I'll get it on the way", fromMe: true)),
                         options: nil, ask: .constant("make it shorter"), onPick: { _ in }, onCollapse: {})
                 }
+                Sample("A long message: four lines of it, the options scrolling, the composer in view") {
+                    VStack(spacing: 0) {
+                        ReplySheet(
+                            message: .sample(Self.long) { $0.senderName = "Daniel" }, time: "18:06",
+                            options: [
+                                .init("Yes, let's do Saturday at ten by the lake", source: "From 2 memories · Family"),
+                                .init("I'll bring the cake and the candles", source: "From 1 memory · Family"),
+                                .init("Can we talk about it tonight?", source: "From 3 memories · Family"),
+                            ],
+                            ask: .constant(""), onPick: { _ in }, onCollapse: {})
+                        Composer(text: .constant(""), onAttach: {}, onSend: {})
+                    }
+                    .frame(height: Catalogue.room, alignment: .bottom)
+                }
             }
         }
+
+        /// A message far longer than the sheet shows of it.
+        private static let long = """
+            So here is the plan for Saturday, as far as I have it. We meet at the station at nine, take the train to \
+            the lake, and walk round to the café on the far side, which opens at ten. Ana brings the blanket, Ben the \
+            games, and I'll have the tickets on my phone. If it rains we go to the museum instead and have lunch \
+            there. Mum wants to know whether anyone can bring the cake, because she can't carry it on the train, and \
+            whether we should book the table by the window again, like last year. Let me know by Thursday evening.
+            """
     }
 
     #Preview("ReplySheet") { ReplySheetBoard() }
