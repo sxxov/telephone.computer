@@ -2,6 +2,7 @@ package billing
 
 import (
 	"fmt"
+	"net/http"
 	"strings"
 	"sync"
 	"testing"
@@ -76,7 +77,7 @@ func TestAppleNotificationsMoveTheSubscriptionAndItsSpace(t *testing.T) {
 					"gracePeriodExpiresDate": now.Add(step.grace).UnixMilli()}
 			}
 			body := appleBody(step.id, step.kind, step.subtype, now.Add(step.at), tx, renewal, 0)
-			if status := b.post(b.s.AppleWebhook, body, ""); status != 200 {
+			if status := b.post(b.s.AppleWebhook, body, ""); status != http.StatusOK {
 				t.Fatalf("%s: the webhook answers %d, want 200", step.name, status)
 			}
 			after, err := b.state(t.Context(), apiv1.Store_STORE_APP_STORE, apple1)
@@ -170,7 +171,7 @@ func TestPlayNotificationsMoveTheSubscriptionAndItsSpace(t *testing.T) {
 				n = map[string]any{"packageName": packageName, "voidedPurchaseNotification": map[string]any{
 					"purchaseToken": purchaseToken, "orderId": "GPA.1", "productType": 1, "refundType": 1}}
 			}
-			if status := b.post(b.s.GoogleWebhook, mustPush(step.id, n), pushToken(now, pushAudience)); status != 200 {
+			if status := b.post(b.s.GoogleWebhook, mustPush(step.id, n), pushToken(now, pushAudience)); status != http.StatusOK {
 				t.Fatalf("%s: the webhook answers %d, want 200", step.name, status)
 			}
 			after, err := b.state(t.Context(), apiv1.Store_STORE_GOOGLE_PLAY, purchaseToken)
@@ -216,7 +217,7 @@ func TestAPlayUpgradePaysForTheSpaceOfThePurchaseItReplaces(t *testing.T) {
 		}
 		for i, token := range []string{upgraded, purchaseToken} {
 			push := mustPush(fmt.Sprint("u", i), PlayChanged(packageName, token, []int{4, 13}[i]))
-			if status := b.post(b.s.GoogleWebhook, push, pushToken(now, pushAudience)); status != 200 {
+			if status := b.post(b.s.GoogleWebhook, push, pushToken(now, pushAudience)); status != http.StatusOK {
 				t.Fatalf("push %d answers %d, want 200", i, status)
 			}
 		}

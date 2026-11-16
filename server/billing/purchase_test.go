@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"testing"
 	"testing/synctest"
@@ -167,7 +168,7 @@ func playBought(time.Time) apiv1server.Purchase { return googlePlay(purchaseToke
 func playAnswers(status int, state string) func(time.Time) []httpstub.Exchange {
 	return func(now time.Time) []httpstub.Exchange {
 		body := ""
-		if status == 200 {
+		if status == http.StatusOK {
 			body = playBody(state, "team", ana, now.Add(month), nil)
 		}
 		return []httpstub.Exchange{tokenExchange(now, "ya29.a"), purchaseRead(purchaseToken, status, body)}
