@@ -168,7 +168,7 @@ func (q *Queries) ChatKind(ctx context.Context, id int64) (string, error) {
 }
 
 const chatParts = `-- name: ChatParts :many
-SELECT rowid, chat_id, source_id, part, sort_ts, seq, sender, from_me, text, markup, reply_to, media_json, status, failure, edited_ts, deleted, command_id FROM message WHERE chat_id = ? ORDER BY sort_ts, seq
+SELECT rowid, chat_id, source_id, part, sort_ts, seq, sender, from_me, text, markup, reply_to, media_json, status, failure, edited_ts, deleted, command_id, quote_sender, quote_from_me, quote_text, quote_media_json FROM message WHERE chat_id = ? ORDER BY sort_ts, seq
 `
 
 // ChatParts are a chat's message parts, oldest first.
@@ -199,6 +199,10 @@ func (q *Queries) ChatParts(ctx context.Context, chatID int64) ([]Message, error
 			&i.EditedTs,
 			&i.Deleted,
 			&i.CommandID,
+			&i.QuoteSender,
+			&i.QuoteFromMe,
+			&i.QuoteText,
+			&i.QuoteMediaJson,
 		); err != nil {
 			return nil, err
 		}
@@ -301,7 +305,8 @@ func (q *Queries) DeleteMessage(ctx context.Context, rowid int64) error {
 }
 
 const deletePart = `-- name: DeletePart :exec
-UPDATE message SET deleted = 1, text = '', markup = '', media_json = ''
+UPDATE message SET deleted = 1, text = '', markup = '', media_json = '', quote_sender = '', quote_from_me = 0,
+  quote_text = '', quote_media_json = ''
 WHERE chat_id = ? AND source_id = ? AND part = ?
 `
 
@@ -311,7 +316,8 @@ type DeletePartParams struct {
 	Part     string
 }
 
-// DeletePart deletes a message part for everyone: its row stays, without its content.
+// DeletePart deletes a message part for everyone: its row stays, without its content or its copy of the message it
+// replied to.
 func (q *Queries) DeletePart(ctx context.Context, arg DeletePartParams) error {
 	_, err := q.db.ExecContext(ctx, deletePart, arg.ChatID, arg.SourceID, arg.Part)
 	return err
@@ -671,29 +677,34 @@ func (q *Queries) Inbox(ctx context.Context, arg InboxParams) ([]InboxRow, error
 
 const insertMessage = `-- name: InsertMessage :one
 INSERT INTO message (
-  chat_id, source_id, part, sort_ts, seq, sender, from_me, text, markup, reply_to, media_json, status, command_id
+  chat_id, source_id, part, sort_ts, seq, sender, from_me, text, markup, reply_to, media_json, status, command_id,
+  quote_sender, quote_from_me, quote_text, quote_media_json
 )
 SELECT
   c.id, ?1, ?2, ?3, c.last_seq + 1, ?4, ?5, ?6, ?7, ?8, ?9,
-  ?10, ?11
-FROM chat AS c WHERE c.id = ?12
+  ?10, ?11, ?12, ?13, ?14, ?15
+FROM chat AS c WHERE c.id = ?16
 ON CONFLICT (chat_id, source_id, part) DO NOTHING
 RETURNING rowid
 `
 
 type InsertMessageParams struct {
-	SourceID  sql.NullString
-	Part      string
-	SortTs    int64
-	Sender    string
-	FromMe    bool
-	Text      string
-	Markup    markup.HTML
-	ReplyTo   string
-	MediaJson string
-	Status    core.MessageStatus
-	CommandID sql.NullString
-	ChatID    int64
+	SourceID       sql.NullString
+	Part           string
+	SortTs         int64
+	Sender         string
+	FromMe         bool
+	Text           string
+	Markup         markup.HTML
+	ReplyTo        string
+	MediaJson      string
+	Status         core.MessageStatus
+	CommandID      sql.NullString
+	QuoteSender    string
+	QuoteFromMe    bool
+	QuoteText      string
+	QuoteMediaJson string
+	ChatID         int64
 }
 
 // InsertMessage writes a message part with its chat's next seq, which message_seq then records on the chat. A part
@@ -711,6 +722,10 @@ func (q *Queries) InsertMessage(ctx context.Context, arg InsertMessageParams) (i
 		arg.MediaJson,
 		arg.Status,
 		arg.CommandID,
+		arg.QuoteSender,
+		arg.QuoteFromMe,
+		arg.QuoteText,
+		arg.QuoteMediaJson,
 		arg.ChatID,
 	)
 	var rowid int64
@@ -760,7 +775,7 @@ func (q *Queries) MarkChatUnread(ctx context.Context, arg MarkChatUnreadParams) 
 }
 
 const messagesBefore = `-- name: MessagesBefore :many
-SELECT rowid, chat_id, source_id, part, sort_ts, seq, sender, from_me, text, markup, reply_to, media_json, status, failure, edited_ts, deleted, command_id FROM message
+SELECT rowid, chat_id, source_id, part, sort_ts, seq, sender, from_me, text, markup, reply_to, media_json, status, failure, edited_ts, deleted, command_id, quote_sender, quote_from_me, quote_text, quote_media_json FROM message
 WHERE chat_id = ?1 AND (sort_ts, seq) < (?2, ?3) AND source_id IS NOT NULL AND NOT deleted
 ORDER BY sort_ts DESC, seq DESC
 LIMIT ?4
@@ -806,6 +821,10 @@ func (q *Queries) MessagesBefore(ctx context.Context, arg MessagesBeforeParams) 
 			&i.EditedTs,
 			&i.Deleted,
 			&i.CommandID,
+			&i.QuoteSender,
+			&i.QuoteFromMe,
+			&i.QuoteText,
+			&i.QuoteMediaJson,
 		); err != nil {
 			return nil, err
 		}
@@ -821,7 +840,7 @@ func (q *Queries) MessagesBefore(ctx context.Context, arg MessagesBeforeParams) 
 }
 
 const messagesByID = `-- name: MessagesByID :many
-SELECT rowid, chat_id, source_id, part, sort_ts, seq, sender, from_me, text, markup, reply_to, media_json, status, failure, edited_ts, deleted, command_id FROM message
+SELECT rowid, chat_id, source_id, part, sort_ts, seq, sender, from_me, text, markup, reply_to, media_json, status, failure, edited_ts, deleted, command_id, quote_sender, quote_from_me, quote_text, quote_media_json FROM message
 WHERE chat_id = ?1 AND source_id IN (SELECT value FROM json_each(CAST(?2 AS TEXT))) AND NOT deleted
 ORDER BY sort_ts, seq
 `
@@ -859,6 +878,10 @@ func (q *Queries) MessagesByID(ctx context.Context, arg MessagesByIDParams) ([]M
 			&i.EditedTs,
 			&i.Deleted,
 			&i.CommandID,
+			&i.QuoteSender,
+			&i.QuoteFromMe,
+			&i.QuoteText,
+			&i.QuoteMediaJson,
 		); err != nil {
 			return nil, err
 		}
@@ -874,7 +897,7 @@ func (q *Queries) MessagesByID(ctx context.Context, arg MessagesByIDParams) ([]M
 }
 
 const messagesOf = `-- name: MessagesOf :many
-SELECT rowid, chat_id, source_id, part, sort_ts, seq, sender, from_me, text, markup, reply_to, media_json, status, failure, edited_ts, deleted, command_id FROM message WHERE rowid IN (SELECT value FROM json_each(CAST(?1 AS TEXT))) AND chat_id = ?2
+SELECT rowid, chat_id, source_id, part, sort_ts, seq, sender, from_me, text, markup, reply_to, media_json, status, failure, edited_ts, deleted, command_id, quote_sender, quote_from_me, quote_text, quote_media_json FROM message WHERE rowid IN (SELECT value FROM json_each(CAST(?1 AS TEXT))) AND chat_id = ?2
 `
 
 type MessagesOfParams struct {
@@ -910,6 +933,10 @@ func (q *Queries) MessagesOf(ctx context.Context, arg MessagesOfParams) ([]Messa
 			&i.EditedTs,
 			&i.Deleted,
 			&i.CommandID,
+			&i.QuoteSender,
+			&i.QuoteFromMe,
+			&i.QuoteText,
+			&i.QuoteMediaJson,
 		); err != nil {
 			return nil, err
 		}
@@ -925,7 +952,7 @@ func (q *Queries) MessagesOf(ctx context.Context, arg MessagesOfParams) ([]Messa
 }
 
 const messagesToPlan = `-- name: MessagesToPlan :many
-SELECT rowid, chat_id, source_id, part, sort_ts, seq, sender, from_me, text, markup, reply_to, media_json, status, failure, edited_ts, deleted, command_id FROM message WHERE chat_id = ?1 AND seq > ?2 ORDER BY seq LIMIT ?3
+SELECT rowid, chat_id, source_id, part, sort_ts, seq, sender, from_me, text, markup, reply_to, media_json, status, failure, edited_ts, deleted, command_id, quote_sender, quote_from_me, quote_text, quote_media_json FROM message WHERE chat_id = ?1 AND seq > ?2 ORDER BY seq LIMIT ?3
 `
 
 type MessagesToPlanParams struct {
@@ -963,6 +990,10 @@ func (q *Queries) MessagesToPlan(ctx context.Context, arg MessagesToPlanParams) 
 			&i.EditedTs,
 			&i.Deleted,
 			&i.CommandID,
+			&i.QuoteSender,
+			&i.QuoteFromMe,
+			&i.QuoteText,
+			&i.QuoteMediaJson,
 		); err != nil {
 			return nil, err
 		}
@@ -1018,6 +1049,36 @@ type NoteMessagesParams struct {
 func (q *Queries) NoteMessages(ctx context.Context, arg NoteMessagesParams) error {
 	_, err := q.db.ExecContext(ctx, noteMessages, arg.Unread, arg.SortTs, arg.ID)
 	return err
+}
+
+const partContent = `-- name: PartContent :one
+SELECT text, markup, media_json, deleted FROM message WHERE chat_id = ? AND source_id = ? AND part = ?
+`
+
+type PartContentParams struct {
+	ChatID   int64
+	SourceID sql.NullString
+	Part     string
+}
+
+type PartContentRow struct {
+	Text      string
+	Markup    markup.HTML
+	MediaJson string
+	Deleted   bool
+}
+
+// PartContent is a message part's content, and whether it was deleted for everyone.
+func (q *Queries) PartContent(ctx context.Context, arg PartContentParams) (PartContentRow, error) {
+	row := q.db.QueryRowContext(ctx, partContent, arg.ChatID, arg.SourceID, arg.Part)
+	var i PartContentRow
+	err := row.Scan(
+		&i.Text,
+		&i.Markup,
+		&i.MediaJson,
+		&i.Deleted,
+	)
+	return i, err
 }
 
 const partPosition = `-- name: PartPosition :one

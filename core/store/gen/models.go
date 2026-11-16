@@ -41,23 +41,27 @@ type Chat struct {
 }
 
 type Message struct {
-	Rowid     int64
-	ChatID    int64
-	SourceID  sql.NullString
-	Part      string
-	SortTs    int64
-	Seq       int64
-	Sender    string
-	FromMe    bool
-	Text      string
-	Markup    markup.HTML
-	ReplyTo   string
-	MediaJson string
-	Status    core.MessageStatus
-	Failure   string
-	EditedTs  int64
-	Deleted   bool
-	CommandID sql.NullString
+	Rowid          int64
+	ChatID         int64
+	SourceID       sql.NullString
+	Part           string
+	SortTs         int64
+	Seq            int64
+	Sender         string
+	FromMe         bool
+	Text           string
+	Markup         markup.HTML
+	ReplyTo        string
+	MediaJson      string
+	Status         core.MessageStatus
+	Failure        string
+	EditedTs       int64
+	Deleted        bool
+	CommandID      sql.NullString
+	QuoteSender    string
+	QuoteFromMe    bool
+	QuoteText      string
+	QuoteMediaJson string
 }
 
 type MessageFt struct {

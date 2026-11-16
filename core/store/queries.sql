@@ -123,11 +123,12 @@ WHERE message.chat_id = @chat_id AND message.from_me = @from_me AND message.stat
 -- the chat already holds is kept as it is, and no row is returned.
 -- name: InsertMessage :one
 INSERT INTO message (
-  chat_id, source_id, part, sort_ts, seq, sender, from_me, text, markup, reply_to, media_json, status, command_id
+  chat_id, source_id, part, sort_ts, seq, sender, from_me, text, markup, reply_to, media_json, status, command_id,
+  quote_sender, quote_from_me, quote_text, quote_media_json
 )
 SELECT
   c.id, @source_id, @part, @sort_ts, c.last_seq + 1, @sender, @from_me, @text, @markup, @reply_to, @media_json,
-  @status, @command_id
+  @status, @command_id, @quote_sender, @quote_from_me, @quote_text, @quote_media_json
 FROM chat AS c WHERE c.id = @chat_id
 ON CONFLICT (chat_id, source_id, part) DO NOTHING
 RETURNING rowid;
@@ -137,10 +138,16 @@ RETURNING rowid;
 UPDATE message SET text = @text, markup = @markup, media_json = @media_json, edited_ts = @edited_ts
 WHERE chat_id = @chat_id AND source_id = @source_id AND part = @part;
 
--- DeletePart deletes a message part for everyone: its row stays, without its content.
+-- DeletePart deletes a message part for everyone: its row stays, without its content or its copy of the message it
+-- replied to.
 -- name: DeletePart :exec
-UPDATE message SET deleted = 1, text = '', markup = '', media_json = ''
+UPDATE message SET deleted = 1, text = '', markup = '', media_json = '', quote_sender = '', quote_from_me = 0,
+  quote_text = '', quote_media_json = ''
 WHERE chat_id = ? AND source_id = ? AND part = ?;
+
+-- PartContent is a message part's content, and whether it was deleted for everyone.
+-- name: PartContent :one
+SELECT text, markup, media_json, deleted FROM message WHERE chat_id = ? AND source_id = ? AND part = ?;
 
 -- SetPartStatus moves a message part to status when its status is was: a status only moves forward.
 -- name: SetPartStatus :exec
