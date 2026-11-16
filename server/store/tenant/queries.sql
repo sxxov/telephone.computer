@@ -73,27 +73,25 @@ WHERE m.chat_key = @chat_key AND c.message_id IN (sqlc.slice(ids)) ORDER BY c.me
 DELETE FROM memories WHERE id IN (sqlc.slice(ids));
 
 -- name: Invalidate :exec
--- Turns memories, by id, inactive, as an edit of a message they cite does (ME-3): they stay, as history, but ordinary
--- retrieval leaves them out.
-UPDATE memories SET active = 0 WHERE id IN (sqlc.slice(ids));
+-- Turns memories, by id, inactive for good, as an edit of a message they cite does (ME-3): they stay, as history, but
+-- ordinary retrieval leaves them out, and Reinstate never makes them current again.
+UPDATE memories SET active = 0, invalidated = 1 WHERE id IN (sqlc.slice(ids));
 
 -- name: Unsupersede :exec
--- Drops every supersession memories, by id, take part in, either way, as an edit invalidates them: such a memory
--- replaces nothing, and Reinstate, which reaches only what a supersession names, never makes it current again.
-DELETE FROM supersessions WHERE EXISTS (
-  SELECT 1 FROM memories m
-  WHERE m.id IN (sqlc.slice(ids)) AND m.id IN (supersessions.memory_id, supersessions.superseded_id)
-);
+-- Drops the supersessions in which memories, by id, replace another, as an edit invalidates them: such a memory
+-- replaces nothing. Those in which another replaces one of them stay, its Replaced by (ME-2).
+DELETE FROM supersessions WHERE memory_id IN (sqlc.slice(ids));
 
 -- name: SupersededBy :many
 -- The prior memories that memories superseded, by the superseding ones' ids, each once.
 SELECT DISTINCT superseded_id FROM supersessions WHERE memory_id IN (sqlc.slice(ids)) ORDER BY superseded_id;
 
 -- name: Reinstate :exec
--- Turns memories, by id, active again, each that no memory supersedes: once those that superseded it are deleted, or
--- invalidated (Unsupersede).
+-- Turns memories, by id, active again, each that no memory supersedes and no edit invalidated: once those that
+-- superseded it are deleted, or invalidated (Unsupersede).
 UPDATE memories SET active = 1
-WHERE id IN (sqlc.slice(ids)) AND NOT EXISTS (SELECT 1 FROM supersessions s WHERE s.superseded_id = memories.id);
+WHERE id IN (sqlc.slice(ids)) AND invalidated = 0
+  AND NOT EXISTS (SELECT 1 FROM supersessions s WHERE s.superseded_id = memories.id);
 
 -- name: ClearChat :exec
 -- Deletes every memory of a chat.

@@ -246,8 +246,8 @@ func TestAnEditMakesWhatItsOldMemoriesSupersededCurrentAgain(t *testing.T) {
 	})
 }
 
-// A memory an edit invalidated stays so: once the memory that superseded it is deleted, it is not current again. A
-// delete of the edited message takes it with the edit's.
+// A memory an edit invalidated keeps what superseded it, shown as superseded by it, and stays inactive: once that is
+// deleted, it is not current again, but invalidated. A delete of the edited message takes it with the edit's.
 func TestAMemoryAnEditInvalidatedStaysSoPastADelete(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -261,10 +261,21 @@ func TestAMemoryAnEditInvalidatedStaysSoPastADelete(t *testing.T) {
 		summarisedAs(t, s, ctx, upload("Dinner at Rasa at 7?", window.WaitMax, "m1"), 1)
 		summarisedAs(t, s, ctx, upload("Moved to 8.", window.WaitMax, "m2"), 1)
 		summarisedAs(t, s, ctx, edit("Dinner at Rasa at 7:30?", revision, "m1"), 1)
-		deleteSource(t, s, ctx, "m2")
-		got, want := states(t, s, ctx, "m1"), map[string]apiv1.MemoryState{"m1@": invalidated, "m1@" + revision: current}
+		got, want := states(t, s, ctx, "m1"), map[string]apiv1.MemoryState{"m1@": superseded, "m1@" + revision: current}
 		if !maps.Equal(got, want) {
-			t.Errorf("m1's memories, by what they cite, are %v; want %v", got, want)
+			t.Errorf("once m1 is edited, its memories, by what they cite, are %v; want %v", got, want)
+		}
+		later := citing(t, s, ctx, "m2")
+		for _, m := range citing(t, s, ctx, "m1") {
+			if m.GetState() == superseded && (len(later) != 1 ||
+				!slices.Equal(m.GetReplacedBy(), []string{later[0].GetId()})) {
+				t.Errorf("m1's old memory is replaced by %v; want m2's memory, %v", m.GetReplacedBy(), later)
+			}
+		}
+		deleteSource(t, s, ctx, "m2")
+		got, want = states(t, s, ctx, "m1"), map[string]apiv1.MemoryState{"m1@": invalidated, "m1@" + revision: current}
+		if !maps.Equal(got, want) {
+			t.Errorf("once m2 is deleted, m1's memories, by what they cite, are %v; want %v", got, want)
 		}
 		deleteSource(t, s, ctx, "m1")
 		if left := citing(t, s, ctx, "m1"); len(left) != 0 {

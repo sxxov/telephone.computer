@@ -504,11 +504,11 @@ func (q *Queries) Extant(ctx context.Context, ids []string) ([]string, error) {
 }
 
 const invalidate = `-- name: Invalidate :exec
-UPDATE memories SET active = 0 WHERE id IN (/*SLICE:ids*/?)
+UPDATE memories SET active = 0, invalidated = 1 WHERE id IN (/*SLICE:ids*/?)
 `
 
-// Turns memories, by id, inactive, as an edit of a message they cite does (ME-3): they stay, as history, but ordinary
-// retrieval leaves them out.
+// Turns memories, by id, inactive for good, as an edit of a message they cite does (ME-3): they stay, as history, but
+// ordinary retrieval leaves them out, and Reinstate never makes them current again.
 func (q *Queries) Invalidate(ctx context.Context, ids []string) error {
 	query := invalidate
 	var queryParams []interface{}
@@ -685,11 +685,12 @@ func (q *Queries) ReceiptReplyable(ctx context.Context, windowKey string) ([]str
 
 const reinstate = `-- name: Reinstate :exec
 UPDATE memories SET active = 1
-WHERE id IN (/*SLICE:ids*/?) AND NOT EXISTS (SELECT 1 FROM supersessions s WHERE s.superseded_id = memories.id)
+WHERE id IN (/*SLICE:ids*/?) AND invalidated = 0
+  AND NOT EXISTS (SELECT 1 FROM supersessions s WHERE s.superseded_id = memories.id)
 `
 
-// Turns memories, by id, active again, each that no memory supersedes: once those that superseded it are deleted, or
-// invalidated (Unsupersede).
+// Turns memories, by id, active again, each that no memory supersedes and no edit invalidated: once those that
+// superseded it are deleted, or invalidated (Unsupersede).
 func (q *Queries) Reinstate(ctx context.Context, ids []string) error {
 	query := reinstate
 	var queryParams []interface{}
@@ -807,14 +808,11 @@ func (q *Queries) SupersededBy(ctx context.Context, ids []string) ([]string, err
 }
 
 const unsupersede = `-- name: Unsupersede :exec
-DELETE FROM supersessions WHERE EXISTS (
-  SELECT 1 FROM memories m
-  WHERE m.id IN (/*SLICE:ids*/?) AND m.id IN (supersessions.memory_id, supersessions.superseded_id)
-)
+DELETE FROM supersessions WHERE memory_id IN (/*SLICE:ids*/?)
 `
 
-// Drops every supersession memories, by id, take part in, either way, as an edit invalidates them: such a memory
-// replaces nothing, and Reinstate, which reaches only what a supersession names, never makes it current again.
+// Drops the supersessions in which memories, by id, replace another, as an edit invalidates them: such a memory
+// replaces nothing. Those in which another replaces one of them stay, its Replaced by (ME-2).
 func (q *Queries) Unsupersede(ctx context.Context, ids []string) error {
 	query := unsupersede
 	var queryParams []interface{}

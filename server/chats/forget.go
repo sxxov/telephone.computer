@@ -71,10 +71,11 @@ func forget(ctx context.Context, q *tenantdb.Queries, ids []string) error {
 	return q.Reinstate(ctx, replaced)
 }
 
-// invalidate turns the memories ids names inactive, through q, as an edit of a message they cite does (ME-3): they
-// stay, as history, but take part in no supersession (Unsupersede), so each memory one of them superseded that no
-// memory left supersedes is current again, as forget makes it, and no later delete makes one of them current. They
-// turn inactive last, as one of them may have superseded another.
+// invalidate turns the memories ids names inactive for good, through q, as an edit of a message they cite does (ME-3):
+// they stay, as history, and replace nothing (Unsupersede), so each memory one of them superseded that no memory left
+// supersedes is current again, as forget makes it. A memory that superseded one of them keeps doing so, which the app
+// shows as its Replaced by (ME-2); a later delete of it leaves that one inactive, as Reinstate passes over what an edit
+// invalidated.
 func invalidate(ctx context.Context, q *tenantdb.Queries, ids []string) error {
 	replaced, err := q.SupersededBy(ctx, ids)
 	if err != nil {
@@ -83,10 +84,10 @@ func invalidate(ctx context.Context, q *tenantdb.Queries, ids []string) error {
 	if err := q.Unsupersede(ctx, ids); err != nil {
 		return err
 	}
-	if err := q.Reinstate(ctx, replaced); err != nil {
+	if err := q.Invalidate(ctx, ids); err != nil {
 		return err
 	}
-	return q.Invalidate(ctx, ids)
+	return q.Reinstate(ctx, replaced)
 }
 
 // erase deletes from user's tenant file in one transaction, change's, truncates the WAL into the file (scrub), then
