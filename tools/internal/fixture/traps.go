@@ -20,7 +20,8 @@ const trapsTerm = `trap 'echo cleaned > "$1"; exit 0' TERM; echo ready > "$2"; w
 // The ready fifo is open to read before the command starts, so neither end's open waits for the other. On macOS a
 // blocking open of a fifo can miss its other end for good: a signal that reaches the reader as it wakes (a child's
 // SIGCHLD, say) restarts its open, and a writer that has written and closed meanwhile never comes back. It is opened
-// read-write, as macOS allows, so that it opens at once and never reads end-of-file before the command writes.
+// read-write, as macOS and Linux both allow (POSIX leaves it undefined), so that it opens at once and never reads
+// end-of-file before the command writes.
 func TrapsTerm(t testing.TB) (args []string, ready func(), cleaned func() bool) {
 	t.Helper()
 	dir := t.TempDir()

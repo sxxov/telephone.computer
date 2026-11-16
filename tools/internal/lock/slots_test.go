@@ -110,7 +110,7 @@ func TestAWaiterNamesAHolderOnceItHasNamedItself(t *testing.T) {
 		taken := make(chan *lock.Lock, 1)
 		go func() {
 			held, err := heavy.Take(t.Context(), "waiter", func(reason string) { told <- reason })
-			if err != nil {
+			if err != nil && !errors.Is(err, context.Canceled) { // the bubble's end cancels a waiter a failure left
 				t.Error(err)
 			}
 			taken <- held
