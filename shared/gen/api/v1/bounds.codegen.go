@@ -36,6 +36,66 @@ const (
 	SignInRequest_NonceMaxLen = 128
 )
 
+// Chats's bounds, as its fields' protovalidate rules state them.
+const (
+	// Chats_KeysMinItems is the (buf.validate.field).repeated.min_items of keys.
+	Chats_KeysMinItems = 1
+	// Chats_KeysMaxItems is the (buf.validate.field).repeated.max_items of keys.
+	Chats_KeysMaxItems = 1000
+	// Chats_KeysItemsLen is the (buf.validate.field).repeated.items.string.len of keys.
+	Chats_KeysItemsLen = 64
+)
+
+// SpaceServiceCreateRequest's bounds, as its fields' protovalidate rules state them.
+const (
+	// SpaceServiceCreateRequest_NameMinLen is the (buf.validate.field).string.min_len of name.
+	SpaceServiceCreateRequest_NameMinLen = 1
+	// SpaceServiceCreateRequest_NameMaxLen is the (buf.validate.field).string.max_len of name.
+	SpaceServiceCreateRequest_NameMaxLen = 64
+)
+
+// SpaceServiceUpdateRequest's bounds, as its fields' protovalidate rules state them.
+const (
+	// SpaceServiceUpdateRequest_NameMinLen is the (buf.validate.field).string.min_len of name.
+	SpaceServiceUpdateRequest_NameMinLen = 1
+	// SpaceServiceUpdateRequest_NameMaxLen is the (buf.validate.field).string.max_len of name.
+	SpaceServiceUpdateRequest_NameMaxLen = 64
+)
+
+// SpaceServiceInviteRequest's bounds, as its fields' protovalidate rules state them.
+const (
+	// SpaceServiceInviteRequest_EmailsMinItems is the (buf.validate.field).repeated.min_items of emails.
+	SpaceServiceInviteRequest_EmailsMinItems = 1
+	// SpaceServiceInviteRequest_EmailsMaxItems is the (buf.validate.field).repeated.max_items of emails.
+	SpaceServiceInviteRequest_EmailsMaxItems = 100
+	// SpaceServiceInviteRequest_EmailsItemsMaxLen is the (buf.validate.field).repeated.items.string.max_len of emails.
+	SpaceServiceInviteRequest_EmailsItemsMaxLen = 254
+)
+
+// SpaceServiceRequestToJoinRequest's bounds, as its fields' protovalidate rules state them.
+const (
+	// SpaceServiceRequestToJoinRequest_TokenMinLen is the (buf.validate.field).string.min_len of token.
+	SpaceServiceRequestToJoinRequest_TokenMinLen = 1
+	// SpaceServiceRequestToJoinRequest_TokenMaxLen is the (buf.validate.field).string.max_len of token.
+	SpaceServiceRequestToJoinRequest_TokenMaxLen = 64
+)
+
+// Purchase's bounds, as its fields' protovalidate rules state them.
+const (
+	// Purchase_ProofMinLen is the (buf.validate.field).string.min_len of proof.
+	Purchase_ProofMinLen = 1
+	// Purchase_ProofMaxLen is the (buf.validate.field).string.max_len of proof.
+	Purchase_ProofMaxLen = 8192
+)
+
+// RestoreRequest's bounds, as its fields' protovalidate rules state them.
+const (
+	// RestoreRequest_PurchasesMinItems is the (buf.validate.field).repeated.min_items of purchases.
+	RestoreRequest_PurchasesMinItems = 1
+	// RestoreRequest_PurchasesMaxItems is the (buf.validate.field).repeated.max_items of purchases.
+	RestoreRequest_PurchasesMaxItems = 25
+)
+
 // UploadWindowRequest's bounds, as its fields' protovalidate rules state them.
 const (
 	// UploadWindowRequest_WindowKeyLen is the (buf.validate.field).string.len of window_key.
@@ -128,48 +188,4 @@ const (
 	RegisteredChat_ChatKeyLen = 64
 	// RegisteredChat_CanonicalIdLen is the (buf.validate.field).string.len of canonical_id.
 	RegisteredChat_CanonicalIdLen = 64
-)
-
-// Chats's bounds, as its fields' protovalidate rules state them.
-const (
-	// Chats_KeysMinItems is the (buf.validate.field).repeated.min_items of keys.
-	Chats_KeysMinItems = 1
-	// Chats_KeysMaxItems is the (buf.validate.field).repeated.max_items of keys.
-	Chats_KeysMaxItems = 1000
-	// Chats_KeysItemsLen is the (buf.validate.field).repeated.items.string.len of keys.
-	Chats_KeysItemsLen = 64
-)
-
-// SpaceServiceCreateRequest's bounds, as its fields' protovalidate rules state them.
-const (
-	// SpaceServiceCreateRequest_NameMinLen is the (buf.validate.field).string.min_len of name.
-	SpaceServiceCreateRequest_NameMinLen = 1
-	// SpaceServiceCreateRequest_NameMaxLen is the (buf.validate.field).string.max_len of name.
-	SpaceServiceCreateRequest_NameMaxLen = 64
-)
-
-// SpaceServiceUpdateRequest's bounds, as its fields' protovalidate rules state them.
-const (
-	// SpaceServiceUpdateRequest_NameMinLen is the (buf.validate.field).string.min_len of name.
-	SpaceServiceUpdateRequest_NameMinLen = 1
-	// SpaceServiceUpdateRequest_NameMaxLen is the (buf.validate.field).string.max_len of name.
-	SpaceServiceUpdateRequest_NameMaxLen = 64
-)
-
-// SpaceServiceInviteRequest's bounds, as its fields' protovalidate rules state them.
-const (
-	// SpaceServiceInviteRequest_EmailsMinItems is the (buf.validate.field).repeated.min_items of emails.
-	SpaceServiceInviteRequest_EmailsMinItems = 1
-	// SpaceServiceInviteRequest_EmailsMaxItems is the (buf.validate.field).repeated.max_items of emails.
-	SpaceServiceInviteRequest_EmailsMaxItems = 100
-	// SpaceServiceInviteRequest_EmailsItemsMaxLen is the (buf.validate.field).repeated.items.string.max_len of emails.
-	SpaceServiceInviteRequest_EmailsItemsMaxLen = 254
-)
-
-// SpaceServiceRequestToJoinRequest's bounds, as its fields' protovalidate rules state them.
-const (
-	// SpaceServiceRequestToJoinRequest_TokenMinLen is the (buf.validate.field).string.min_len of token.
-	SpaceServiceRequestToJoinRequest_TokenMinLen = 1
-	// SpaceServiceRequestToJoinRequest_TokenMaxLen is the (buf.validate.field).string.max_len of token.
-	SpaceServiceRequestToJoinRequest_TokenMaxLen = 64
 )
