@@ -37,14 +37,14 @@ var ContentPath = []string{Root + "/server/ingest", Root + "/server/llm"}
 // write a request's body, whose output holds the content it was given, and the one function per secret that uses it:
 // the API key into a request's header, the bucket's key into the storage client's signer, an ID token (a sign-in's or
 // a Pub/Sub push's) and the development key into the token's decoding, a sign-in's nonce into its digest, an invite
-// link's token into the digest control.db finds the link by, the App Store key into its signer, and a store API's
-// token into a request's header, the FCM service account's key into its parser, a Google service account's key into
-// its parser, and a push token's echoed challenge into its constant-time comparison.
+// link's token into the digest control.db finds the link by, the App Store key into its signer, a store API's token
+// and FCM's access token into a request's header, a Google service account's key into its parser, and a push token's
+// echoed challenge into its constant-time comparison.
 var Encoders = []string{
 	Root + "/server/llm.encode", Root + "/server/llm.encodeForm", Root + "/server/llm.authorize",
 	Root + "/server/replica.credentials", Root + "/server/identity/idtoken.verify",
 	"(" + Root + "/server/identity/idtoken.provider).decode", Root + "/server/identity.LinkDigest",
-	Root + "/server/billing.parseKey", Root + "/server/billing.authorize", Root + "/server/push/fcm.parseKey",
+	Root + "/server/billing.parseKey", Root + "/server/billing.authorize", Root + "/server/push/fcm.authorize",
 	Root + "/server/google.parseKey", Root + "/server/identity.echoes",
 }
 
@@ -59,8 +59,8 @@ var Answers = []string{"(*" + Root + "/server/llm.Gateway).Extract", "(*" + Root
 // (sensitive.RevealSecret). server/identity checks the sign-in providers' ID tokens and issues and checks sessions;
 // server/llm sends OpenAI its API key; server/replica signs the bucket's requests with its key; server/billing signs
 // its requests to the App Store Server API with the owner's App Store Connect key, and sends Play the access token
-// server/google gives for the Play service account; server/push/fcm signs its token requests with the FCM service
-// account's key; server/google signs a service account's assertions with its key.
+// server/google gives for the Play service account; server/push/fcm sends FCM the access token server/google gives for
+// the FCM service account; server/google signs a service account's assertions with its key.
 var SecretReaders = []string{
 	Root + "/server/identity", Root + "/server/llm", Root + "/server/replica", Root + "/server/billing",
 	Root + "/server/push/fcm", Root + "/server/google",
@@ -124,7 +124,7 @@ const Config = Root + "/server/config"
 // Boundaries are the packages that validate what enters: a call's session header and the Connect interceptor, the
 // store webhooks' decoders, the identity providers' tokens, the server's environment, the bucket's listing that a
 // restore reads, OpenAI's answers (server/llm checks each against its schema, the memory contract and the call it
-// answers), Google's answers to the FCM sender (server/push/fcm), Google's token endpoint's answers (server/google),
+// answers), FCM's answers to a send (server/push/fcm), Google's token endpoint's answers (server/google),
 // the kernel's answers on the machine and the build (server/harden checks the process's uids and gids, the swap and
 // the binary's build information (Trimmed) at boot, server/alert the data volume's blocks), the Matrix side, a
 // recording (Replay checks its format version, its listed types and, in review, every value against the scrubber's

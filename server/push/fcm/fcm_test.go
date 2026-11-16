@@ -1,15 +1,15 @@
 package fcm_test
 
 import (
-	"context"
 	"crypto/rsa"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
 	"slices"
+	"strings"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"github.com/go-jose/go-jose/v4"
@@ -20,6 +20,7 @@ import (
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/httpstub"
 	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/sensitive"
 )
 
 const (
@@ -37,11 +38,7 @@ func sender(t *testing.T, exchanges ...func(*rsa.PublicKey) httpstub.Exchange) (
 		stubbed = append(stubbed, e(pub))
 	}
 	client := httpstub.New(t, stubbed...)
-	s, err := fcm.New(cfg, client)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return s, client
+	return fcm.New(cfg, client), client
 }
 
 // granted is the token endpoint's exchange: it takes only a JWT-bearer assertion that the service account's key
@@ -90,34 +87,27 @@ func sent(token string, status int, body string) func(*rsa.PublicKey) httpstub.E
 
 const delivered = fcmtest.Delivered
 
-// A send rings the token with the doorbell alone, under its collapse key, at high priority, as the service account:
-// one token exchange serves every send until shortly before the token expires, when the next send exchanges anew.
+// A send rings the token with the doorbell alone, under its collapse key, at high priority, with an access token the
+// service account is given for FCM's scope: one exchange serves the sends after it.
 func TestSendRingsTheTokenAsTheServiceAccount(t *testing.T) {
 	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		s, client := sender(t, granted("ya29.first", time.Hour), sent("tok-1", http.StatusOK, delivered),
-			sent("tok-2", http.StatusOK, delivered), granted("ya29.second", time.Hour),
-			sent("tok-1", http.StatusOK, delivered))
-		bell := &apiv1.Doorbell{Login: "abc"}
-		for _, step := range []struct {
-			wait  time.Duration
-			token string
-		}{{0, "tok-1"}, {55*time.Minute - time.Second, "tok-2"}, {time.Second, "tok-1"}} {
-			time.Sleep(step.wait)
-			if err := s.Send(t.Context(), step.token, "abc", bell); err != nil {
-				t.Fatalf("after %v more, Send = %v", step.wait, err)
-			}
+	s, client := sender(t, granted("ya29.first", time.Hour), sent("tok-1", http.StatusOK, delivered),
+		sent("tok-2", http.StatusOK, delivered))
+	bell := &apiv1.Doorbell{Login: "abc"}
+	for _, token := range []string{"tok-1", "tok-2"} {
+		if err := s.Send(t.Context(), token, "abc", bell); err != nil {
+			t.Fatalf("Send to %s = %v", token, err)
 		}
-		var auth []string
-		for _, req := range httpstub.SentTo(client) {
-			if req.URL == sendURL {
-				auth = append(auth, req.Authorization)
-			}
+	}
+	var auth []string
+	for _, req := range httpstub.SentTo(client) {
+		if req.URL == sendURL {
+			auth = append(auth, req.Authorization)
 		}
-		if want := []string{"Bearer ya29.first", "Bearer ya29.first", "Bearer ya29.second"}; !slices.Equal(auth, want) {
-			t.Errorf("the sends carried %q, want %q", auth, want)
-		}
-	})
+	}
+	if want := []string{"Bearer ya29.first", "Bearer ya29.first"}; !slices.Equal(auth, want) {
+		t.Errorf("the sends carried %q, want %q", auth, want)
+	}
 }
 
 // gone is FCM's answer of a 400 whose BadRequest detail names fields, holding the sentinel in its message.
@@ -169,42 +159,57 @@ func TestASendTellsATokenNoInstallTakesFromARefusal(t *testing.T) {
 	}
 }
 
-// A send FCM refuses as unauthorized drops the access token, so the next send exchanges for a new one.
-func TestAnUnauthorizedSendExchangesAnew(t *testing.T) {
+// A send FCM refuses as unauthorized drops the access token, so the next send exchanges for a new one. A forbidden
+// send, as a token of another sender's project answers, is about the device's token, so the access token is kept.
+func TestOnlyAnUnauthorizedSendExchangesAnew(t *testing.T) {
 	t.Parallel()
-	s, _ := sender(t, granted("ya29.revoked", time.Hour), sent("tok-1", http.StatusUnauthorized, logtest.Sentinel),
-		granted("ya29.new", time.Hour), sent("tok-1", http.StatusOK, delivered))
-	bell := &apiv1.Doorbell{Login: "abc"}
-	if err := s.Send(t.Context(), "tok-1", "abc", bell); err == nil || errors.Is(err, fcm.ErrGone) {
-		t.Fatalf("the unauthorized Send = %v, want an error that is not ErrGone", err)
-	}
-	if err := s.Send(t.Context(), "tok-1", "abc", bell); err != nil {
-		t.Fatalf("the next Send = %v", err)
-	}
-}
-
-// An answer from the token endpoint that holds no access token, or no lifetime past the renewal margin, is refused
-// whole, quoting nothing, and nothing is sent.
-func TestATokenAnswerWithoutATokenSendsNothing(t *testing.T) {
-	t.Parallel()
-	for name, answer := range map[string]httpstub.Response{
-		"no token":        {Status: http.StatusOK, Body: httpstub.Body(`{"expires_in":3599,"note":"` + logtest.Sentinel + `"}`)},
-		"no lifetime":     {Status: http.StatusOK, Body: httpstub.Body(`{"access_token":"` + logtest.Sentinel + `"}`)},
-		"not JSON":        {Status: http.StatusOK, Body: httpstub.Body(logtest.Sentinel)},
-		"a refused grant": {Status: http.StatusBadRequest, Body: httpstub.Body(`{"error":"` + logtest.Sentinel + `"}`)},
+	for name, tc := range map[string]struct {
+		status int
+		next   []func(*rsa.PublicKey) httpstub.Exchange
+	}{
+		"unauthorized": {http.StatusUnauthorized, []func(*rsa.PublicKey) httpstub.Exchange{
+			granted("ya29.new", time.Hour), sent("tok-1", http.StatusOK, delivered)}},
+		"forbidden": {http.StatusForbidden, []func(*rsa.PublicKey) httpstub.Exchange{
+			sent("tok-1", http.StatusOK, delivered)}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			s, _ := sender(t, func(*rsa.PublicKey) httpstub.Exchange {
-				return httpstub.Checked(http.MethodPost, tokenURI, func(http.Header, []byte) error { return nil }, answer)
-			})
-			err := s.Send(context.Background(), "tok-1", "abc", &apiv1.Doorbell{Login: "abc"})
-			if err == nil {
-				t.Fatal("Send succeeded without an access token")
+			s, _ := sender(t, append([]func(*rsa.PublicKey) httpstub.Exchange{granted("ya29.first", time.Hour),
+				sent("tok-1", tc.status, logtest.Sentinel)}, tc.next...)...)
+			bell := &apiv1.Doorbell{Login: "abc"}
+			if err := s.Send(t.Context(), "tok-1", "abc", bell); err == nil || errors.Is(err, fcm.ErrGone) {
+				t.Fatalf("the refused Send = %v, want an error that is not ErrGone", err)
 			}
-			if form, holds := logtest.Holds(err.Error()); holds {
-				t.Errorf("the error quotes the answer, %s: %v", form, err)
+			if err := s.Send(t.Context(), "tok-1", "abc", bell); err != nil {
+				t.Fatalf("the next Send = %v", err)
 			}
 		})
+	}
+}
+
+// Printing a Sender after a send, in any of fmt's forms or as JSON, shows neither its access token nor any part of the
+// service account's key.
+func TestPrintingASenderShowsNoCredential(t *testing.T) {
+	t.Parallel()
+	cfg, pub := fcmtest.Config(t)
+	client := httpstub.New(t, granted("ya29."+logtest.Sentinel, time.Hour)(pub), sent("tok-1", http.StatusOK, delivered)(pub))
+	s := fcm.New(cfg, client)
+	if err := s.Send(t.Context(), "tok-1", "abc", &apiv1.Doorbell{Login: "abc"}); err != nil {
+		t.Fatal(err)
+	}
+	// Sender has no exported field, so it is marshalled as a field of a value that holds it, as a log attribute's would.
+	encoded, err := json.Marshal(struct{ Sender *fcm.Sender }{s})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, printed := range []string{fmt.Sprintf("%v", s), fmt.Sprintf("%+v", s), fmt.Sprintf("%#v", s), string(encoded)} {
+		if form, holds := logtest.Holds(printed); holds {
+			t.Errorf("printing a Sender shows its access token, %s: %s", form, printed)
+		}
+		for line := range strings.Lines(sensitive.RevealSecret(cfg.Account.Key)) {
+			if strings.Contains(printed, strings.TrimSpace(line)) {
+				t.Errorf("printing a Sender shows the key's PEM line %q: %s", line, printed)
+			}
+		}
 	}
 }

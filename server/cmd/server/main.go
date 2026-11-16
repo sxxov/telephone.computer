@@ -159,10 +159,7 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger, ready func
 			logger.Info("grants ended", logging.Attr.Ended(ended))
 		}
 	}
-	gateways, err := gatewaysOf(cfg)
-	if err != nil {
-		return err
-	}
+	gateways := gatewaysOf(cfg)
 	mux := services.Mux(data.Control, tokens, bills, copies.Landed, cfg, gateways, logger)
 	mux.Handle("GET /healthz", api.Healthz(data.Marker, boot, func() string { return copies.Status().String() }, logger))
 	bells := push.NewBells(data.Control, gateways)
@@ -217,10 +214,9 @@ func listen(ctx context.Context, srv *http.Server, listener net.Listener, logger
 
 // gatewaysOf returns the push gateways cfg configures: FCM's sender when FCM_SERVICE_ACCOUNT is set, which reaches
 // Google directly, never through a proxy the environment names.
-func gatewaysOf(cfg config.Config) (push.Gateways, error) {
+func gatewaysOf(cfg config.Config) push.Gateways {
 	if !cfg.FCM.On() {
-		return push.Gateways{}, nil
+		return push.Gateways{}
 	}
-	sender, err := fcm.New(cfg.FCM, &http.Client{Transport: direct.Transport()})
-	return push.Gateways{FCM: sender}, err
+	return push.Gateways{FCM: fcm.New(cfg.FCM, &http.Client{Transport: direct.Transport()})}
 }

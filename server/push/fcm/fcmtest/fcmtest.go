@@ -16,6 +16,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"telephone.computer/server/config"
+	"telephone.computer/server/google"
 	"telephone.computer/server/push/fcm"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/httpstub"
@@ -25,7 +26,7 @@ import (
 // Project and TokenURI are the stubbed service account's Firebase project and token endpoint, and SendURL its sends'.
 const (
 	Project  = "telephone-computer"
-	TokenURI = fcm.TokenURI
+	TokenURI = google.TokenURI
 	SendURL  = fcm.Endpoint + Project + "/messages:send"
 )
 
@@ -70,11 +71,7 @@ func New(t testing.TB, sends ...httpstub.Exchange) (*fcm.Sender, *http.Client) {
 		func(http.Header, []byte) error { return nil }, httpstub.Response{Status: http.StatusOK, Body: httpstub.Body(
 			`{"access_token":"ya29.stub","expires_in":3599,"token_type":"Bearer"}`)})}, sends...)
 	client := httpstub.New(t, exchanges...)
-	s, err := fcm.New(cfg, client)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return s, client
+	return fcm.New(cfg, client), client
 }
 
 // Rang is one doorbell a Sender sent: the token it rang, its collapse key, and the doorbell.

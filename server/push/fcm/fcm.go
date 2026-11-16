@@ -1,42 +1,31 @@
 // Package fcm is the server's one client of Firebase Cloud Messaging's HTTP v1 API (RFC §7.7): it rings an Android
-// device's FCM token with a doorbell, as the Firebase project's service account. It is a boundary (RFC §8.3), since
-// two answers enter here. Google's token endpoint answers with an access token, refused whole unless it holds one and
-// its lifetime, and kept until shortly before it expires. A send answers with a status: a 404, or a 400 whose error
-// detail names the field message.token, says no install takes the token (ErrGone), and any other refusal is an error,
-// so the work that sent it backs off and retries. A refusal quotes nothing of an answer.
+// device's FCM token with a doorbell, with the access tokens server/google gives the Firebase project's service
+// account. It is a boundary (RFC §8.3), since a send's answer enters here: a 404, or a 400 whose error detail names the
+// field message.token, says no install takes the token (ErrGone), and any other refusal is an error, so the work that
+// sent it backs off and retries. A refusal quotes nothing of an answer.
 package fcm
 
 import (
 	"bytes"
 	"context"
-	"crypto/rsa"
-	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
-	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
-	"strings"
-	"sync"
 	"time"
 
-	"github.com/go-jose/go-jose/v4"
-	"github.com/go-jose/go-jose/v4/jwt"
 	"google.golang.org/protobuf/proto"
 
 	"telephone.computer/server/config"
+	"telephone.computer/server/google"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/sensitive"
 )
 
 // Endpoint is FCM's HTTP v1 API; a project's sends go to <Endpoint><project>/messages:send.
 const Endpoint = "https://fcm.googleapis.com/v1/projects/"
-
-// TokenURI is Google's token endpoint, which gives the service account's access tokens.
-const TokenURI = "https://oauth2.googleapis.com/token"
 
 // Scope is the access a token is asked for: sending messages, and nothing else.
 const Scope = "https://www.googleapis.com/auth/firebase.messaging"
@@ -45,14 +34,11 @@ const Scope = "https://www.googleapis.com/auth/firebase.messaging"
 // mautrix-whatsapp decodes as an object.
 const PayloadKey = "doorbell"
 
-// How the sender talks to Google. A request waits requestTimeout at most and reads answerBytesMax of an answer at
-// most. An assertion is valid for assertionLifetime, the most Google takes, and an access token is renewed
-// renewBefore its expiry, so none is sent as it expires.
+// How the sender talks to FCM: a send, its token's exchange included, waits requestTimeout at most, and reads
+// answerBytesMax of an answer at most.
 const (
-	requestTimeout    = 10 * time.Second
-	answerBytesMax    = 64 << 10
-	assertionLifetime = time.Hour
-	renewBefore       = 5 * time.Minute
+	requestTimeout = 10 * time.Second
+	answerBytesMax = 64 << 10
 )
 
 // ErrGone says no install takes the token: the app was uninstalled, or the token was never one FCM issued. The
@@ -61,50 +47,14 @@ var ErrGone = errors.New("no install takes this FCM token")
 
 // Sender rings FCM tokens as one Firebase project's service account.
 type Sender struct {
-	project, email, tokenURI string
-	signer                   jose.Signer
-	client                   *http.Client
-
-	// mu is held through a token exchange: a send that needs the token meanwhile waits for it, and never exchanges
-	// beside it.
-	mu      sync.Mutex
-	access  string
-	expires time.Time // when access must be renewed; zero before the first exchange that succeeded
+	project string
+	client  *http.Client
+	tokens  *google.Tokens
 }
 
-// New returns a Sender for the project fcm configures, which reaches Google through client. config.Load has refused
-// a key file whose key is not RSA in PEM-encoded PKCS #8, so New fails only on a Config that Load did not make.
-func New(fcm config.FCM, client *http.Client) (*Sender, error) {
-	key, err := parseKey(fcm.Account.Key)
-	if err != nil {
-		return nil, err
-	}
-	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.RS256, Key: key},
-		(&jose.SignerOptions{}).WithType("JWT"))
-	if err != nil {
-		return nil, fmt.Errorf("fcm: %w", err)
-	}
-	return &Sender{
-		project: fcm.ProjectID, email: fcm.Account.Email, tokenURI: TokenURI, signer: signer, client: client,
-	}, nil
-}
-
-// parseKey is the service account's key's one consumer (scope.Encoders): it reads the RSA key from its PEM-encoded
-// PKCS #8, which the signer then holds. Its errors name no part of the key.
-func parseKey(secret sensitive.Secret) (*rsa.PrivateKey, error) {
-	block, _ := pem.Decode([]byte(sensitive.RevealSecret(secret)))
-	if block == nil {
-		return nil, errors.New("fcm: no PEM-encoded key")
-	}
-	parsed, err := x509.ParsePKCS8PrivateKey(block.Bytes)
-	if err != nil {
-		return nil, errors.New("fcm: the key is not PKCS #8")
-	}
-	key, ok := parsed.(*rsa.PrivateKey)
-	if !ok {
-		return nil, errors.New("fcm: the key is not RSA")
-	}
-	return key, nil
+// New returns a Sender for the project fcm configures, which reaches Google through client.
+func New(fcm config.FCM, client *http.Client) *Sender {
+	return &Sender{project: fcm.ProjectID, client: client, tokens: google.New(fcm.Account, Scope, client)}
 }
 
 // message is a send's body, as FCM's HTTP v1 API takes it.
@@ -125,7 +75,7 @@ type message struct {
 func (s *Sender) Send(ctx context.Context, token, collapse string, bell *apiv1.Doorbell) error {
 	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
 	defer cancel()
-	access, err := s.token(ctx)
+	access, err := s.tokens.Token(ctx)
 	if err != nil {
 		return err
 	}
@@ -146,7 +96,7 @@ func (s *Sender) Send(ctx context.Context, token, collapse string, bell *apiv1.D
 	if err != nil {
 		return err
 	}
-	req.Header.Set("Authorization", "Bearer "+access)
+	authorize(req, access)
 	req.Header.Set("Content-Type", "application/json")
 	status, answer, err := s.do(req)
 	switch {
@@ -157,9 +107,17 @@ func (s *Sender) Send(ctx context.Context, token, collapse string, bell *apiv1.D
 	case status == http.StatusNotFound, status == http.StatusBadRequest && namesToken(answer):
 		return ErrGone
 	case status == http.StatusUnauthorized:
-		s.forget(access)
+		// Only a 401 is about our bearer: a 403 (SENDER_ID_MISMATCH) is about the token a device gave, so it keeps
+		// the access token held.
+		s.tokens.Forget()
 	}
 	return fmt.Errorf("fcm: a send answered %d", status)
+}
+
+// authorize gives req access, the service account's access token, as its Authorization header. It is the token's one
+// consumer (scope.Encoders), the one place fcm reveals a secret.
+func authorize(req *http.Request, access sensitive.Secret) {
+	req.Header.Set("Authorization", "Bearer "+sensitive.RevealSecret(access))
 }
 
 // detail is one detail of a refusal: its type, and, in a google.rpc.BadRequest, the fields the request got wrong.
@@ -194,56 +152,6 @@ func namesToken(answer []byte) bool {
 		}
 	}
 	return false
-}
-
-// token returns an access token, exchanging a new assertion for one when there is none or it is due for renewal.
-func (s *Sender) token(ctx context.Context) (string, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	now := time.Now()
-	if s.access != "" && now.Before(s.expires) {
-		return s.access, nil
-	}
-	assertion, err := jwt.Signed(s.signer).Claims(jwt.Claims{
-		Issuer: s.email, Audience: jwt.Audience{s.tokenURI},
-		IssuedAt: jwt.NewNumericDate(now), Expiry: jwt.NewNumericDate(now.Add(assertionLifetime)),
-	}).Claims(map[string]any{"scope": Scope}).Serialize()
-	if err != nil {
-		return "", err
-	}
-	form := url.Values{"grant_type": {"urn:ietf:params:oauth:grant-type:jwt-bearer"}, "assertion": {assertion}}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.tokenURI, strings.NewReader(form.Encode()))
-	if err != nil {
-		return "", err
-	}
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	status, answer, err := s.do(req)
-	if err != nil {
-		return "", err
-	}
-	if status != http.StatusOK {
-		return "", fmt.Errorf("fcm: the token endpoint answered %d", status)
-	}
-	var granted struct {
-		AccessToken string `json:"access_token"`
-		ExpiresIn   int64  `json:"expires_in"`
-	}
-	decoded := json.Unmarshal(answer, &granted)
-	lifetime := time.Duration(granted.ExpiresIn) * time.Second
-	if decoded != nil || granted.AccessToken == "" || lifetime <= renewBefore {
-		return "", errors.New("fcm: the token endpoint's answer holds no access token and lifetime")
-	}
-	s.access, s.expires = granted.AccessToken, now.Add(lifetime-renewBefore)
-	return s.access, nil
-}
-
-// forget drops access, which FCM refused, unless a later exchange has replaced it, so the next send exchanges anew.
-func (s *Sender) forget(access string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.access == access {
-		s.access = ""
-	}
 }
 
 // do sends req and reads its answer's status and, at most answerBytesMax of it, its body.
