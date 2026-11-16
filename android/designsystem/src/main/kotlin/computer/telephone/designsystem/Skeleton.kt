@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
@@ -100,6 +101,12 @@ internal fun Modifier.skeleton(
     } else {
         this
     }
+
+// readAsOne makes a component one node for a screen reader, its words read together. As a skeleton it is no node at
+// all, as iOS hides a skeleton (accessibilityHidden): its words are bars, so the node would be a stop that says
+// nothing.
+internal fun Modifier.readAsOne(skeleton: Boolean): Modifier =
+    if (skeleton) clearAndSetSemantics {} else semantics(mergeDescendants = true) {}
 
 // A text's last layout, which its modifiers read: set while it measures, so it is no state to recompose on.
 internal class Laid {

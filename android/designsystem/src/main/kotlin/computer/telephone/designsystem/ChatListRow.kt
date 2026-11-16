@@ -19,7 +19,6 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.LayoutDirection
 import computer.telephone.coreclient.ChatKind
@@ -48,7 +47,7 @@ fun ChatListRow(
     // At the largest text the time and the marks go under the name, so the name and the preview keep the row's width.
     val stacked = largestText()
     Row(
-        modifier = modifier.padding(vertical = Tokens.Layout.rowPaddingV).semantics(mergeDescendants = true) {},
+        modifier = modifier.padding(vertical = Tokens.Layout.rowPaddingV).readAsOne(placeholder),
         horizontalArrangement = Arrangement.spacedBy(Tokens.Layout.rowLeadingGap),
         verticalAlignment = Alignment.CenterVertically,
     ) {

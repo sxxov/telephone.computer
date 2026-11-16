@@ -17,7 +17,6 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.ResolvedTextDirection
@@ -46,7 +45,7 @@ internal fun MessageBody(
     val label = (if (row.edited) stringResource(R.string.ds_edited, time) else time).replace(' ', NO_BREAK_SPACE)
     val laid = remember { Laid() }
     SkeletonInk(if (row.fromMe) colors.skeletonOnMine else colors.skeletonInk) {
-        BubbleColumn(fills = place.fills, modifier = modifier.semantics(mergeDescendants = true) {}) {
+        BubbleColumn(fills = place.fills, modifier = modifier.readAsOne(skeletonActive())) {
             if (row.senderName.isNotEmpty()) {
                 SkeletonText(row.senderName, Tokens.Typography.captionStrong, quiet, lines = 1..1)
             }
