@@ -204,6 +204,21 @@ run = "go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./too
 [tasks."build:after-the-flags"] # want "passes -- to tools/serverurl, which may then pass a product it refuses"
 run = "go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/serverurl -- android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
 
+[tasks."dev:android-read-then-semicolon"] # want "joins tools/serverurl's read into its run line by ;, which runs on past a refusal: join that line's commands with && alone"
+run = "go run ./tools/heavy gradle -p android :app:generateDebugBuildConfig && go run ./tools/serverurl -dev android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java; go run ./tools/heavy gradle -p android :app:launchDebug"
+
+[tasks."dev:android-read-or-true"] # want "joins tools/serverurl's read into its run line by \|\|, which runs on past a refusal"
+run = "go run ./tools/heavy gradle -p android :app:generateDebugBuildConfig && go run ./tools/serverurl -dev android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java || true && go run ./tools/heavy gradle -p android :app:launchDebug"
+
+[tasks."dev:android-read-piped"] # want "joins tools/serverurl's read into its run line by \|, which runs on past a refusal"
+run = "go run ./tools/heavy gradle -p android :app:generateDebugBuildConfig && go run ./tools/serverurl -dev android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java | tee .build/serverurl.log && go run ./tools/heavy gradle -p android :app:launchDebug"
+
+[tasks."dev:android-read-in-the-background"] # want "joins tools/serverurl's read into its run line by &, which runs on past a refusal"
+run = "go run ./tools/heavy gradle -p android :app:generateDebugBuildConfig && go run ./tools/serverurl -dev android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java & go run ./tools/heavy gradle :app:launchDebug"
+
+[tasks."dev:android-or-before-the-read"] # want "joins tools/serverurl's read into its run line by \|\|, which runs on past a refusal"
+run = "adb devices || go run ./tools/heavy gradle -p android :app:generateDebugBuildConfig && go run ./tools/serverurl -dev android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java && go run ./tools/heavy gradle -p android :app:launchDebug"
+
 [tasks."build:verbose"]
 run = "go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/serverurl -verbose -yes android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
 

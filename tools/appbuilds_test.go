@@ -149,6 +149,16 @@ func buildConfig(variant string) string {
 	return fmt.Sprintf(buildConfigs, strings.ToLower(variant[:1])+variant[1:])
 }
 
+// joiner is what joins two commands in a run line: && runs the next only if the last succeeded, and ||, ;, | and &
+// run it whatever the last did, or what a pipe's last command did. A line of several lines is oneLiners' problem.
+var joiner = regexp.MustCompile(`&&|\|\||[;|&]`)
+
+// reads is whether words, a command's, read a product's server with tools/serverurl.
+func reads(words []string) bool {
+	steps, _ := appSteps(words)
+	return slices.ContainsFunc(steps, func(step appStep) bool { return step.reads })
+}
+
 // passesDev is whether words, a command's, run tools/serverurl with devFlag.
 func passesDev(words []string) bool {
 	at := slices.IndexFunc(words, func(word string) bool { return strings.HasSuffix(word, serverReader) })
@@ -164,6 +174,7 @@ func passesDev(words []string) bool {
 // Info.plist under xcodebuild's -derivedDataPath or the BuildConfig.java of each variant Gradle builds, after the
 // last command that wrote it; and when the task installs the build on a device or the Simulator, before the command
 // that installs it, so a refused build never runs: write the BuildConfig alone first (generate<Variant>BuildConfig).
+// A run line that reads joins its commands with && alone (joiner), so a refusal stops the rest of it.
 // The installing command rebuilds what changed from the task's own environment, so no run line gives one command its
 // own TELEPHONE_SERVER, which the read would not see; a run line may pass $TELEPHONE_SERVER on, as xcodebuild needs.
 // Only a dev:* task passes -dev, which allows loopback, and a read passes no flag but readerFlags. vars is [vars] as mise renders it (mise.Vars): a task's
@@ -182,6 +193,16 @@ func appBuildsReadTheirServer(vars map[string]string, tasks map[string]mise.Task
 					found = append(found, problem{name, "sets " + serverVariable + " on a run line, " + word + ", which " +
 						"one command sees alone: set it in the task's env table, which tools/serverurl's read shares"})
 				}
+			}
+		}
+		for _, line := range lines {
+			if !slices.ContainsFunc(commands([]string{line}), reads) {
+				continue
+			}
+			joins := joiner.FindAllString(line, -1)
+			if at := slices.IndexFunc(joins, func(j string) bool { return j != "&&" }); at >= 0 {
+				found = append(found, problem{name, "joins tools/serverurl's read into its run line by " + joins[at] +
+					", which runs on past a refusal: join that line's commands with && alone"})
 			}
 		}
 		var steps [][]appStep
