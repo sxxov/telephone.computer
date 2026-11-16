@@ -102,3 +102,58 @@ func TestWorkScheduledBeforeKindsWereAnEnumSurvivesTheirMigration(t *testing.T) 
 		t.Errorf("after the migration deferred holds %+v, want %+v", got, want)
 	}
 }
+
+// A subscription's delete, by its payer's cascade too, deletes its recheck and no other work. Over every migration, so
+// a later one that rebuilds deferred or store_subscriptions and loses the trigger fails here.
+func TestARecheckGoesWithItsSubscription(t *testing.T) {
+	t.Parallel()
+	f, err := store.OpenControl(t.Context(), filepath.Join(t.TempDir(), "control.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = f.Close() })
+	if err := f.Write(t.Context(), func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(t.Context(), `
+			INSERT INTO users (id, provider, subject, created_at) VALUES ('u1', 'apple', 's1', 0), ('u2', 'apple', 's2', 0);
+			INSERT INTO store_subscriptions (store, ref, user_id, product, plan, status, access_until, period_start, said_at)
+			VALUES ('google_play', 'token-1', 'u1', 'p', 'team', 'active', 9000, 0, 0),
+				('app_store', 'original-2', 'u2', 'p', 'team', 'active', 9000, 0, 0);`)
+		if err != nil {
+			return err
+		}
+		for _, d := range []controldb.ScheduleDeferredParams{
+			{Kind: serverv1.DeferredKind_DEFERRED_KIND_STORE_RECHECK, Key: "google_play/token-1"},
+			{Kind: serverv1.DeferredKind_DEFERRED_KIND_STORE_RECHECK, Key: "app_store/original-2"},
+			{Kind: serverv1.DeferredKind_DEFERRED_KIND_DOORBELL, Key: "google_play/token-1"},
+		} {
+			d.DueAt, d.Payload = 9000, []byte{}
+			if err := controldb.New(tx).ScheduleDeferred(t.Context(), d); err != nil {
+				return err
+			}
+		}
+		_, err = tx.ExecContext(t.Context(), "DELETE FROM users WHERE id = 'u1'")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	if err := f.Read(t.Context(), func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(t.Context(), "SELECT kind || ' ' || key FROM deferred ORDER BY id")
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var work string
+			if err := rows.Scan(&work); err != nil {
+				return errors.Join(err, rows.Close())
+			}
+			got = append(got, work)
+		}
+		return errors.Join(rows.Err(), rows.Close())
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"store_recheck app_store/original-2", "doorbell google_play/token-1"}; !slices.Equal(got, want) {
+		t.Errorf("after u1's account goes, deferred holds %q, want %q", got, want)
+	}
+}
