@@ -34,8 +34,9 @@ struct MessageBody: View {
             }
             if let lines {
                 ClampedWords {
-                    wordsText(Text("\(words)\(metaRoom)")).lineLimit(lines)
-                    wordsText(Text("\(words)\(metaRoom)")).hidden()
+                    wordsText(Text("\(words)\(metaRoom)"))
+                    wordsText(words).lineLimit(lines).hidden()
+                    wordsText(words).hidden()
                     metaRoom.hidden()
                 }
             } else {
@@ -147,26 +148,35 @@ struct BubbleColumn: Layout {
     }
 }
 
-/// Words held to a number of lines: the words with the meta's room after them at their limit, then, hidden, the same
-/// text with no limit, and the meta's room alone. While the words and the room fit in the lines, the meta sits at the
-/// end of their last line; once the limit cuts them, the ellipsis takes the room, so the room's own line follows them,
-/// for the meta to sit on. SwiftUI tells a layout nothing of a text's lines, so the hidden copy, the same runs in the
-/// same fonts, is how it learns whether the text was cut.
+/// Words held to a number of lines. Its parts: the words with the meta's room after them, as drawn; then, hidden, the
+/// words alone at the limit, the words alone with no limit, and the meta's room alone. Whether the limit cuts the words
+/// is the words' own question, so the room never decides it: a message whose words end flush on the last line is whole,
+/// its room, and so its meta, on a line of its own, as a bubble's is. Uncut, the words and their room take their own
+/// height. Cut, they are offered the height of the words at the limit, which ends their last line in an ellipsis in the
+/// words' own colour, and the room's own line follows, for the meta to sit on. SwiftUI tells a layout nothing of a
+/// text's lines, so the hidden copies, the same runs in the same fonts, are how it learns whether the words were cut.
 struct ClampedWords: Layout {
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let offer = ProposedViewSize(width: proposal.width, height: nil)
-        let words = subviews[0].sizeThatFits(offer)
-        guard subviews[1].sizeThatFits(offer).height > words.height + Self.tolerance else { return words }
-        let room = subviews[2].sizeThatFits(offer)
-        return CGSize(width: max(words.width, room.width), height: words.height + room.height)
+        guard let limited = cut(offer, subviews) else { return subviews[0].sizeThatFits(offer) }
+        let room = subviews[3].sizeThatFits(offer)
+        return CGSize(width: max(limited.width, room.width), height: limited.height + room.height)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         let offer = ProposedViewSize(width: bounds.width, height: nil)
-        let words = subviews[0].sizeThatFits(offer)
-        subviews[0].place(at: bounds.origin, proposal: offer)
+        let limited = cut(offer, subviews)
+        let drawn = ProposedViewSize(width: bounds.width, height: limited.map { $0.height + Self.tolerance })
+        subviews[0].place(at: bounds.origin, proposal: drawn)
         subviews[1].place(at: bounds.origin, proposal: offer)
-        subviews[2].place(at: CGPoint(x: bounds.minX, y: bounds.minY + words.height), proposal: offer)
+        subviews[2].place(at: bounds.origin, proposal: offer)
+        subviews[3].place(at: CGPoint(x: bounds.minX, y: bounds.minY + (limited?.height ?? 0)), proposal: offer)
+    }
+
+    /// The words' size at the limit, if the limit cuts them; nil if they are whole within it.
+    private func cut(_ offer: ProposedViewSize, _ subviews: Subviews) -> CGSize? {
+        let limited = subviews[1].sizeThatFits(offer)
+        return subviews[2].sizeThatFits(offer).height > limited.height + Self.tolerance ? limited : nil
     }
 
     /// Less than a line's difference, which a text's height can carry from rounding.
