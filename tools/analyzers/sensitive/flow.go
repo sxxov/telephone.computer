@@ -7,6 +7,7 @@ import (
 	"maps"
 	"slices"
 
+	"telephone.computer/tools/internal/given"
 	"telephone.computer/tools/internal/names"
 	"telephone.computer/tools/internal/scope"
 )
@@ -83,8 +84,9 @@ var destinations = map[string]int{
 	"io.ReadAtLeast": 1, "unicode/utf8.EncodeRune": 0,
 }
 
-// buffers are the in-memory types whose methods may take a revealed value, which their value then holds.
-var buffers = []string{"bytes.Buffer", "strings.Builder"}
+// buffers are the in-memory buffer types (given.Buffers), whose methods may take a revealed value, which their value
+// then holds.
+var buffers = given.Buffers
 
 // answerBody is the field an OpenAI answer is read from.
 const answerBody = "net/http.Response.Body"

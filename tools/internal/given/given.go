@@ -4,8 +4,9 @@
 // return to a named result), what each tracked parameter is given (by each call), what each of the package's
 // unexported struct fields is given (by each store and literal), and what each function, and each function literal
 // called in place, returns. A write into part of a variable counts as a value given to it: a field store, an index
-// store (a map's key too), a send, append or copy into it, and what a function writes through a parameter, which its
-// caller's argument is given. x op= y and x++ give x a value made of x and y, which no constant is.
+// store (a map's key too), a send, append or copy into it, what a buffer's write method is handed (Buffers), and what
+// a function writes through a parameter, which its caller's argument is given. x op= y and x++ give x a value made of
+// x and y, which no constant is.
 //
 // A variable whose every value the package does not show is open: one whose address is taken (by & or a method's
 // pointer receiver), a receiver, an exported field, a parameter of an exported function or method, of a function or

@@ -1,5 +1,6 @@
 // Package parts gives check and lenient values through writes into parts of variables, a write through a parameter,
-// errors.As, named results a deferred call may set, methods, a type switch, a range and a diamond of calls.
+// errors.As, named results a deferred call may set, methods, a type switch, a range, a diamond of calls and a
+// buffer's write methods.
 package parts
 
 import (

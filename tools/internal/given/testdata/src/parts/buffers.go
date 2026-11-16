@@ -1,0 +1,54 @@
+package parts
+
+import (
+	"bytes"
+	"strconv"
+	"strings"
+	"unicode"
+)
+
+// Buffered: a buffer's write methods write into it: Write, WriteByte, WriteRune, WriteString and ReadFrom, through
+// a pointer, a parameter, a field and an embedded buffer. Its other methods write nothing into it.
+func Buffered(chat string) {
+	p := new(bytes.Buffer)
+	p.WriteString(strconv.Quote(chat)) // want `check is given strconv.Quote\(chat\)`
+	check(p)
+	w := new(bytes.Buffer)
+	w.Write([]byte(strconv.Quote(chat))) // want `check is given strconv.Quote\(chat\)`
+	check(w)
+	r := new(strings.Builder)
+	r.WriteRune(unicode.ToUpper(0x61)) // want `check is given unicode.ToUpper\(0x61\)`
+	check(r)
+	f := new(bytes.Buffer)
+	f.ReadFrom(strings.NewReader(chat)) // want `check is given strings.NewReader\(chat\)`
+	check(f)
+	g := new(bytes.Buffer)
+	g.Grow(len(chat))
+	g.Reset()
+	check(g)
+	q := new(bytes.Buffer)
+	quote(q, chat)
+	check(q)
+	s := sink{out: new(strings.Builder)}
+	s.out.WriteByte(strconv.Quote(chat)[0]) // want `check is given strconv.Quote\(chat\)`
+	check(s.out)
+	e := &journal{}
+	e.WriteString(strconv.Quote(chat)) // want `check is given strconv.Quote\(chat\)`
+	check(e)
+}
+
+// Held: a buffer held as a value is opened by its methods, which take its address, so check trusts none of what it
+// holds; lenient follows what it is written.
+func Held(chat string) {
+	var b strings.Builder
+	b.WriteString(strconv.Quote(chat)) // want `lenient is given strconv.Quote\(chat\)`
+	check(b)                           // want `check is given b`
+	lenient(b)
+}
+
+// quote writes into the buffer it is handed, which its caller's argument is given.
+func quote(to *bytes.Buffer, chat string) { to.WriteString(strconv.Quote(chat)) } // want `check is given strconv.Quote\(chat\)`
+
+type sink struct{ out *strings.Builder }
+
+type journal struct{ bytes.Buffer }

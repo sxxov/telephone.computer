@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"slices"
 
 	"golang.org/x/tools/go/types/typeutil"
 
@@ -46,14 +47,36 @@ func (x *Index) recordCall(call *ast.CallExpr) {
 		return
 	}
 	if sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr); ok {
-		if s := x.info.Selections[sel]; s != nil && s.Kind() == types.MethodExpr {
+		switch s := x.info.Selections[sel]; {
+		case s != nil && s.Kind() == types.MethodExpr:
 			x.openParams(fn)
+			return
+		case s != nil && writesInto(fn): // a buffer's write method writes its arguments into the buffer
+			for _, arg := range call.Args {
+				x.give(sel.X, value{arg, -1}, true)
+			}
 			return
 		}
 	}
 	for _, target := range x.reached(fn) {
 		x.call(call, target)
 	}
+}
+
+// Buffers are the in-memory buffer types, whose write methods (writesInto) hold what they are given in the buffer.
+var Buffers = []string{"bytes.Buffer", "strings.Builder"}
+
+// writes are the names of a buffer's methods that write what they are given into it, ReadFrom what it reads.
+var writes = []string{"Write", "WriteByte", "WriteRune", "WriteString", "ReadFrom"}
+
+// writesInto reports whether fn is one of a buffer's write methods, promoted from an embedded buffer too.
+func writesInto(fn *types.Func) bool {
+	recv := fn.Signature().Recv()
+	if recv == nil || !slices.Contains(writes, fn.Name()) {
+		return false
+	}
+	named := names.Named(recv.Type())
+	return named != nil && slices.Contains(Buffers, names.Full(named.Obj()))
 }
 
 // reached are the functions a call of fn may run that the index tracks: fn's origin, or for one of the package's
@@ -216,7 +239,7 @@ func (x *Index) Opened(v *types.Var) bool {
 }
 
 // Written is what the package writes into a part of v: through a field, an index, a slice, a dereference or a send,
-// by append or copy, or through a parameter v was handed to.
+// by append or copy, by a buffer's write method, or through a parameter v was handed to.
 func (x *Index) Written(v *types.Var) []ast.Expr { return x.written[v] }
 
 // Late reports whether v is a named result a function literal assigns or addresses, which a deferred call may set

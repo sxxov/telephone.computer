@@ -19,16 +19,16 @@ func c09(s string) { log.Print(s) } // want `passes content field fixture.v1.Ech
 type c10 struct{ logf func(string, ...any) }
 
 // Reviewed is the ways round the sink rule a security review tried in the core. A literal called in place, a method's
-// receiver, a helper's parameter (in the helper) and the control are reported. The rest are gaps the rule leaves in
-// the core, which the threat model holds: a closure through a local, a builder, a local struct's field, a sink's
-// function value, standard error, a secret as numbers and a logger in a field.
+// receiver, a helper's parameter (in the helper), a builder written to and the control are reported. The rest are
+// gaps the rule leaves in the core, which the threat model holds: a closure through a local, a local struct's field, a
+// sink's function value, standard error, a secret as numbers and a logger in a field.
 func Reviewed(r *fixturev1.EchoRequest, c *fixturev1.Credential, z zerolog.Logger, k c10) {
 	log.Print(func() string { return r.Text }()) // want `passes content field fixture.v1.EchoRequest.text to log.Print`
 	get := func() string { return r.GetText() }
 	log.Print(get()) // C02 a closure through a local
 	var b strings.Builder
 	b.WriteString(r.Text)
-	log.Print(b.String())                             // C03 a builder written to
+	log.Print(b.String())                             // want `passes content field fixture.v1.EchoRequest.text to log.Print, through b`
 	log.Print(bytes.NewBufferString(r.Text).String()) // want `passes content field fixture.v1.EchoRequest.text to log.Print`
 	x := c01{s: r.Text}
 	log.Print(x.s) // C05 a local struct's field
