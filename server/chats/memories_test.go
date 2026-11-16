@@ -3,8 +3,10 @@ package chats_test
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"errors"
 	"io"
+	"log/slog"
 	"maps"
 	"net/http"
 	"path/filepath"
@@ -14,6 +16,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"connectrpc.com/connect"
 
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	"telephone.computer/server/chats"
@@ -114,32 +118,118 @@ func TestADeletedSourceTakesItsMemoriesFromTheFileAndTheBucket(t *testing.T) {
 		}
 		summarisedAs(t, s, ctx, upload("Dinner at Rasa at 7?", window.WaitMax), 1)
 		h.land(t)
-		path := store.TenantPath(h.dir, user)
-		wal, _ := store.SideFiles(path)
-		copied := filepath.Join(bucket, filepath.FromSlash(replica.TenantKey(user)))
-		for _, p := range []string{wal, copied} {
-			if _, held, err := logtest.FileHolds(p); err != nil || !held {
-				t.Fatalf("%s holds none of the memory to begin with (%v)", p, err)
-			}
-		}
+		path, wal, copied := h.files(bucket)
+		holds(t, true, "to begin with", wal, copied)
 		deleteSource(t, s, ctx, "m1")
-		for _, p := range []string{path, wal, copied} {
-			if form, held, err := logtest.FileHolds(p); err != nil || held {
-				t.Errorf("once DeleteSource answers, %s holds the memory (%s), %v", p, form, err)
-			}
-		}
+		holds(t, false, "once DeleteSource answers", path, wal, copied)
 		if err := release(); err != nil {
 			t.Fatal(err)
 		}
-		if form, held, err := logtest.FileHolds(path); err != nil || held {
-			t.Errorf("once the file is closed, it holds the memory (%s), %v", form, err)
-		}
+		holds(t, false, "once the file is closed", path)
 		if left := citing(t, s, ctx, "m1"); len(left) != 0 {
 			t.Errorf("the deleted message is cited by %v, want none", cited(left))
 		}
 		summarisedAs(t, s, ctx, history("Dinner at Rasa at 7?"), 0)
 		if used := h.usage(t); used != 1 {
 			t.Errorf("the Space funded %d messages, want the first window's one", used)
+		}
+	})
+}
+
+// files are the paths of the test user's tenant file, its WAL, and its copy in bucket.
+func (h *host) files(bucket string) (path, wal, copied string) {
+	path = store.TenantPath(h.dir, user)
+	wal, _ = store.SideFiles(path)
+	return path, wal, filepath.Join(bucket, filepath.FromSlash(replica.TenantKey(user)))
+}
+
+// holds fails t unless each of paths holds the sentinel, in any form, if held, or holds none of it if not, when is
+// how far the test has got.
+func holds(t testing.TB, held bool, when string, paths ...string) {
+	for _, p := range paths {
+		if form, ok, err := logtest.FileHolds(p); err != nil || ok != held {
+			t.Errorf("%s, %s holds the sentinel: %t (%s), %v; want %t", when, p, ok, form, err, held)
+		}
+	}
+}
+
+// An edit keeps the old text's memory, as history, in the tenant file and the bucket's copy, and a delete of the
+// message then takes it from the file's bytes, its WAL's and the bucket's copy before the call answers. The old
+// memory holds the sentinel, and the file stays open throughout, as in the test above.
+func TestADeleteTakesAnEditsOldMemoryFromTheFileAndTheBucket(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		log := logtest.New(t)
+		bucket := t.TempDir()
+		h := boot(t, t.TempDir(), bucket)
+		ctx := h.signedIn(t)
+		s := h.serve(httpstub.New(t, slices.Concat(
+			makes(t, "Dinner at Rasa at 7?", "Aisha's code is "+logtest.Sentinel, nil),
+			makes(t, "Dinner at Rasa at 8?", "Aisha changed her code.", nil))...), log)
+		_, release, err := h.tenants.Open(ctx, user)
+		if err != nil {
+			t.Fatal(err)
+		}
+		summarisedAs(t, s, ctx, upload("Dinner at Rasa at 7?", window.WaitMax), 1)
+		summarisedAs(t, s, ctx, edit("Dinner at Rasa at 8?", "1759483860000"), 1)
+		h.land(t)
+		path, wal, copied := h.files(bucket)
+		holds(t, true, "once the edit is in the bucket", wal, copied)
+		deleteSource(t, s, ctx, "m1")
+		holds(t, false, "once DeleteSource answers", path, wal, copied)
+		if err := release(); err != nil {
+			t.Fatal(err)
+		}
+		holds(t, false, "once the file is closed", path)
+	})
+}
+
+// A delete whose WAL a reader holds past the busy timeout, so that it is not truncated, answers Unavailable and logs
+// NotScrubbed, and the change stands; once the reader is gone, the delete again truncates the WAL, which then holds
+// none of the memory. The file stays open throughout, as in the tests above.
+func TestADeleteThatCannotTruncateTheWALAnswersUnavailable(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		log := logtest.New(t)
+		bucket := t.TempDir()
+		h := boot(t, t.TempDir(), bucket)
+		ctx := h.signedIn(t)
+		s := h.serve(httpstub.New(t, makes(t, "Dinner at Rasa at 7?", "Aisha's code is "+logtest.Sentinel, nil)...),
+			log)
+		_, release, err := h.tenants.Open(ctx, user)
+		if err != nil {
+			t.Fatal(err)
+		}
+		summarisedAs(t, s, ctx, upload("Dinner at Rasa at 7?", window.WaitMax), 1)
+		path, wal, _ := h.files(bucket)
+		reader, err := sql.Open("sqlite", "file:"+path+"?mode=ro")
+		if err != nil {
+			t.Fatal(err)
+		}
+		tx, err := reader.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+		var memories int
+		if err == nil {
+			err = tx.QueryRowContext(ctx, "SELECT count(*) FROM memories").Scan(&memories) // takes its snapshot
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = s.DeleteSource(ctx, apiv1server.DeleteSourceRequest{ChatKey: chat, MessageIds: []string{"m1"}})
+		if connect.CodeOf(err) != connect.CodeUnavailable || !errors.Is(err, chats.ErrNotScrubbed) {
+			t.Fatalf("DeleteSource with a reader on the WAL = %v; want Unavailable, %v", err, chats.ErrNotScrubbed)
+		}
+		<-log.Seen(logtest.Line(slog.LevelError, chats.NotScrubbed))
+		if left := citing(t, s, ctx, "m1"); len(left) != 0 {
+			t.Errorf("the deleted message is cited by %v, want none: the change stands", cited(left))
+		}
+		holds(t, true, "while the reader holds the WAL", wal)
+		if err := errors.Join(tx.Rollback(), reader.Close()); err != nil {
+			t.Fatal(err)
+		}
+		deleteSource(t, s, ctx, "m1")
+		holds(t, false, "once DeleteSource is retried", path, wal)
+		if err := release(); err != nil {
+			t.Fatal(err)
 		}
 	})
 }
