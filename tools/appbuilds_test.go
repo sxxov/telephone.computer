@@ -1,0 +1,245 @@
+package tools_test
+
+import (
+	"fmt"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+
+	"telephone.computer/tools/internal/mise"
+)
+
+// serverReader is the tool that reads the server an app build's product carries (tools/serverurl), as a command's word
+// names it, and devFlag its flag that allows this Mac's loopback, a dev build's alone.
+const (
+	serverReader = "/tools/serverurl"
+	devFlag      = "dev"
+)
+
+// buildConfigs is where the Android app's variants' generated BuildConfig.java lie, a folder each by variant, under the
+// package of the app's namespace (android/app/build.gradle.kts).
+const buildConfigs = "android/app/build/generated/source/buildConfig/%s/computer/telephone/app/BuildConfig.java"
+
+// serverVariable is the variable a task gives an app build its server by: [env]'s, or a dev task's env table's.
+const serverVariable = "TELEPHONE_SERVER"
+
+// appTasks are the Gradle tasks that build the Android app, each capturing the variant it builds: in the app's project,
+// with or without the leading colon, or, unqualified, in every project, the app's included; the benchmark module's
+// connected run builds and installs the app's benchmark variant. installs says it puts the build on a device, where it
+// runs. One that captures no variant builds every variant.
+var appTasks = []struct {
+	task     *regexp.Regexp
+	installs bool
+}{
+	{regexp.MustCompile(`^(?::?app:)?(?:assemble|bundle)([A-Z]\w*)?$`), false},
+	{regexp.MustCompile(`^(?::?app:)?build()$`), false},
+	{regexp.MustCompile(`^(?::?app:)?(?:install|launch)([A-Z]\w*)?$`), true},
+	{regexp.MustCompile(`^(?::?(?:app|benchmark):)?connected([A-Z]\w*)?AndroidTest$`), true},
+}
+
+// configWriter is the Gradle task that writes a variant's BuildConfig.java alone, building nothing else.
+var configWriter = regexp.MustCompile(`^(?::?app:)?generate([A-Z]\w*)BuildConfig$`)
+
+// appStep is what a command does to a product of an app build: writes it, builds the app from it, installs the app
+// where it runs, or reads the server it carries.
+type appStep struct {
+	product                         string
+	writes, builds, installs, reads bool
+}
+
+// appSteps are what words, a command's, do to the apps' products, and the problem with how they name them, if any. A
+// word counts without the quotes around it.
+func appSteps(words []string) ([]appStep, string) {
+	words = slices.Clone(words)
+	for i, word := range words {
+		words[i] = strings.Trim(word, `"'`)
+	}
+	program := slices.IndexFunc(words, func(word string) bool {
+		return slices.Contains([]string{"xcodebuild", "gradle", "gradlew"}, filepath.Base(word)) ||
+			strings.HasSuffix(word, serverReader)
+	})
+	if program < 0 {
+		return nil, ""
+	}
+	args := words[program+1:]
+	switch filepath.Base(words[program]) {
+	case "xcodebuild":
+		return xcodebuildSteps(args)
+	case "gradle", "gradlew":
+		return gradleSteps(args)
+	}
+	var steps []appStep
+	for _, arg := range args {
+		if !strings.HasPrefix(arg, "-") {
+			steps = append(steps, appStep{product: arg, reads: true})
+		}
+	}
+	return steps, ""
+}
+
+// xcodebuildSteps are what xcodebuild does with args to the iOS app: its scheme, Telephone, builds the app's
+// Info.plist under the derived data folder, by configuration (Debug unless named) and platform; test installs it on
+// the Simulator, where it runs. The app's project or target named otherwise builds it where no path is known.
+func xcodebuildSteps(args []string) ([]appStep, string) {
+	flag := func(name, otherwise string) string {
+		if at := slices.Index(args, name); at >= 0 && at+1 < len(args) {
+			return args[at+1]
+		}
+		return otherwise
+	}
+	if flag("-scheme", "") != "Telephone" {
+		if flag("-target", "") == "Telephone" || filepath.Base(flag("-project", "")) == "Telephone.xcodeproj" {
+			return nil, "builds the app other than by -scheme Telephone, so no path names its product for " +
+				"tools/serverurl"
+		}
+		return nil, ""
+	}
+	derived := flag("-derivedDataPath", "")
+	if derived == "" {
+		return nil, "builds the app without -derivedDataPath, so no path names its product for tools/serverurl"
+	}
+	platform := "iphoneos"
+	if strings.Contains(strings.Join(args, " "), "iOS Simulator") {
+		platform = "iphonesimulator"
+	}
+	product := fmt.Sprintf("%s/Build/Products/%s-%s/Telephone.app/Info.plist", derived, flag("-configuration", "Debug"),
+		platform)
+	return []appStep{{product: product, writes: true, builds: true, installs: slices.Contains(args, "test")}}, ""
+}
+
+// gradleSteps are what gradle's task names in args do to the Android app's variants' BuildConfig.java (appTasks,
+// configWriter).
+func gradleSteps(args []string) ([]appStep, string) {
+	var steps []appStep
+	for _, arg := range args {
+		if m := configWriter.FindStringSubmatch(arg); m != nil {
+			steps = append(steps, appStep{product: buildConfig(m[1]), writes: true})
+		}
+		for _, app := range appTasks {
+			m := app.task.FindStringSubmatch(arg)
+			switch {
+			case m == nil:
+			case m[1] == "":
+				return nil, "builds every variant of the app with " + arg + ": name the variant, so tools/serverurl " +
+					"reads its product"
+			default:
+				steps = append(steps, appStep{product: buildConfig(m[1]), writes: true, builds: true,
+					installs: app.installs})
+			}
+		}
+	}
+	return steps, ""
+}
+
+// buildConfig is the generated BuildConfig.java of the variant a Gradle task spells as variant, as Debug for debug.
+func buildConfig(variant string) string {
+	return fmt.Sprintf(buildConfigs, strings.ToLower(variant[:1])+variant[1:])
+}
+
+// passesDev is whether words, a command's, run tools/serverurl with devFlag.
+func passesDev(words []string) bool {
+	at := slices.IndexFunc(words, func(word string) bool { return strings.HasSuffix(word, serverReader) })
+	return at >= 0 && slices.ContainsFunc(words[at+1:], func(word string) bool {
+		flag, _, _ := strings.Cut(strings.TrimLeft(word, "-"), "=")
+		return strings.HasPrefix(word, "-") && flag == devFlag
+	})
+}
+
+// appBuildsReadTheirServer: every task that builds an app reads the server its product carries with tools/serverurl,
+// which refuses all but [env]'s https server and, for a dev build, loopback: whatever input put a URL in the build, the
+// product holds it. These are what that check cannot see itself. It reads the product the build wrote, the built
+// Info.plist under xcodebuild's -derivedDataPath or the BuildConfig.java of each variant Gradle builds, after the
+// last command that wrote it; and when the task installs the build on a device or the Simulator, before the command
+// that installs it, so a refused build never runs: write the BuildConfig alone first (generate<Variant>BuildConfig).
+// The installing command rebuilds what changed from the task's own environment, so no run line gives one command its
+// own TELEPHONE_SERVER, which the read would not see; a run line may pass $TELEPHONE_SERVER on, as xcodebuild needs.
+// Only a dev:* task passes -dev, which allows loopback. vars is [vars] as mise renders it (mise.Vars): a task's
+// {{vars.NAME}} counts as what it names (varsFilledIn).
+func appBuildsReadTheirServer(vars map[string]string, tasks map[string]mise.Task) []problem {
+	var found []problem
+	for name, task := range tasks {
+		var lines []string
+		for _, script := range scripts(task) {
+			line := rendered(script, varsReference, vars)
+			lines = append(lines, line)
+			for _, word := range strings.Fields(line) {
+				word = strings.Trim(word, `"'`)
+				value, ok := strings.CutPrefix(word, serverVariable+"=")
+				if value = strings.Trim(value, `"'`); ok && value != "$"+serverVariable && value != "${"+serverVariable+"}" {
+					found = append(found, problem{name, "sets " + serverVariable + " on a run line, " + word + ", which " +
+						"one command sees alone: set it in the task's env table, which tools/serverurl's read shares"})
+				}
+			}
+		}
+		var steps [][]appStep
+		for _, words := range commands(lines) {
+			step, msg := appSteps(words)
+			if msg != "" {
+				found = append(found, problem{name, msg})
+			}
+			if passesDev(words) && !strings.HasPrefix(name, "dev:") {
+				found = append(found, problem{name, "passes -" + devFlag + " to tools/serverurl: only a dev:* task " +
+					"builds against this Mac's loopback"})
+			}
+			steps = append(steps, step)
+		}
+		found = append(found, unreadProducts(name, steps)...)
+	}
+	return found
+}
+
+// unreadProducts are the problems with a task's steps, a list per command in order. Each product a command builds is
+// read after the last command that writes it without installing it; and, when a command installs it, between the last
+// such write before the first install and that install.
+func unreadProducts(task string, steps [][]appStep) []problem {
+	var built []string
+	for _, command := range steps {
+		for _, step := range command {
+			if step.builds && !slices.Contains(built, step.product) {
+				built = append(built, step.product)
+			}
+		}
+	}
+	var found []problem
+	for _, product := range built {
+		var writes, reads []int
+		installed := -1
+		for i, command := range steps {
+			for _, step := range command {
+				switch {
+				case step.product != product:
+				case step.installs:
+					if installed < 0 {
+						installed = i
+					}
+				case step.writes:
+					writes = append(writes, i)
+				case step.reads:
+					reads = append(reads, i)
+				}
+			}
+		}
+		readBetween := func(after, before int) bool {
+			return slices.ContainsFunc(reads, func(r int) bool { return after < r && r < before })
+		}
+		last, beforeInstall := -1, -1
+		for _, w := range writes {
+			last = w
+			if installed < 0 || w < installed {
+				beforeInstall = w
+			}
+		}
+		never := "builds the app (" + product + ") but never reads its server with tools/serverurl after building it last"
+		switch {
+		case len(reads) == 0 || installed < 0 && !readBetween(last, len(steps)):
+			found = append(found, problem{task, never})
+		case installed >= 0 && (beforeInstall < 0 || !readBetween(beforeInstall, installed)):
+			found = append(found, problem{task, "installs the app (" + product + ") before tools/serverurl reads its " +
+				"server: write it alone first, then read it, then install it"})
+		case last > installed && !readBetween(last, len(steps)):
+			found = append(found, problem{task, never})
+		}
+	}
+	return found
+}

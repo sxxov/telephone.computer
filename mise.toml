@@ -31,9 +31,10 @@ ANDROID_MIN_SDK = "24"
 # keeps it, under a user's home, as server/Dockerfile's build does: a traceback's frames carry the files to logs and
 # Sentry (shared/traceback), and the core's binds take these flags too.
 GOFLAGS = "-tags=sqlite_fts5 -trimpath"
-# The server an app build talks to: staging-v3. dev:ios and dev:android point it at the local server instead. The core
-# trusts the URL it is given (RFC 8.3), so its https rule is here: tools/tasks_test.go holds this to https, and lets
-# only a dev:* task override it, and only to loopback: dev:android reaches this Mac's through adb reverse.
+# The server an app build talks to: staging-v3. dev:ios and dev:android point it at the local server instead, which
+# dev:android reaches this Mac's loopback for through adb reverse. The core trusts the URL it is given (RFC 8.3), so
+# each task that builds an app reads the server the build carries with tools/serverurl, which refuses all but this one,
+# over https, and in a dev:* task's build loopback; tools/tasks_test.go holds every app build to it.
 TELEPHONE_SERVER = "https://telephone-computer-staging-v3.fly.dev"
 # The port the local server (dev:server) listens on, on this Mac.
 DEV_SERVER_PORT = "8787"
@@ -259,15 +260,15 @@ description = "Generate ios/Telephone.xcodeproj and its Info.plist from ios/proj
 run = "xcodegen generate --quiet --spec ios/project.yml --use-cache --cache-path .build/ios/xcodegen.cache"
 
 [tasks."build:ios"]
-description = "Build the iOS app for the Simulator, against TELEPHONE_SERVER (staging-v3)"
+description = "Build the iOS app for the Simulator, against TELEPHONE_SERVER (staging-v3), then fail unless the built app carries it (tools/serverurl)"
 depends = ["build:core:ios", "build:ios:project"]
-run = "{{vars.xcodebuild_ios}} TELEPHONE_SERVER=$TELEPHONE_SERVER"
+run = "{{vars.xcodebuild_ios}} TELEPHONE_SERVER=$TELEPHONE_SERVER && go run ./tools/serverurl .build/ios/Build/Products/Debug-iphonesimulator/Telephone.app/Info.plist"
 
 [tasks."dev:ios"]
-description = "Build the iOS app for the Simulator against the local server, mise run dev:server on DEV_SERVER_PORT"
+description = "Build the iOS app for the Simulator against the local server, mise run dev:server on DEV_SERVER_PORT, then fail unless the built app carries it or staging-v3 (tools/serverurl -dev)"
 depends = ["build:core:ios", "build:ios:project"]
 env = { TELEPHONE_SERVER = "http://localhost:{{env.DEV_SERVER_PORT}}" }
-run = "{{vars.xcodebuild_ios}} TELEPHONE_SERVER=$TELEPHONE_SERVER"
+run = "{{vars.xcodebuild_ios}} TELEPHONE_SERVER=$TELEPHONE_SERVER && go run ./tools/serverurl -dev .build/ios/Build/Products/Debug-iphonesimulator/Telephone.app/Info.plist"
 
 # The design system's catalogue boards as images (RFC 9.3): the catalogue app (ios/catalogue.yml) hosts the tests,
 # since Liquid Glass and the system's controls draw only in an app's window, so they run on the Simulator rather than
@@ -300,15 +301,17 @@ run = "go run ./tools/heavy gradle --no-daemon -p android :core-binding:connecte
 # and lint/, every version in android/gradle/libs.versions.toml and the modules' conventions in android/build-logic.
 # Each run is a single-use daemon, so no Gradle process stays resident; the configuration and build caches stay warm.
 [tasks."build:android"]
-description = "Build the debug Android app (android/app) over the core build:core:android binds, against TELEPHONE_SERVER (staging-v3)"
+description = "Build the debug Android app (android/app) over the core build:core:android binds, against TELEPHONE_SERVER (staging-v3), then fail unless the build carries it (tools/serverurl)"
 depends = ["build:core:android"]
-run = "go run ./tools/heavy gradle --no-daemon -p android :app:assembleDebug"
+run = "go run ./tools/heavy gradle --no-daemon -p android :app:assembleDebug && go run ./tools/serverurl android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
 
+# Each task that installs an app build writes its BuildConfig alone and reads its server (tools/serverurl) first, so a
+# build that carries a server it may not never runs.
 [tasks."dev:android"]
-description = "Install the debug Android app on the device ANDROID_SERIAL names and open it, against the local server, mise run dev:server on DEV_SERVER_PORT, which adb reverse carries from the device's loopback to this Mac's"
+description = "Install the debug Android app on the device ANDROID_SERIAL names and open it, against the local server, mise run dev:server on DEV_SERVER_PORT, which adb reverse carries from the device's loopback to this Mac's; it fails first unless the build carries that or staging-v3 (tools/serverurl -dev)"
 depends = ["build:core:android"]
 env = { TELEPHONE_SERVER = "http://localhost:{{env.DEV_SERVER_PORT}}" }
-run = "adb -s $ANDROID_SERIAL reverse tcp:$DEV_SERVER_PORT tcp:$DEV_SERVER_PORT && go run ./tools/heavy gradle --no-daemon -p android :app:launchDebug"
+run = "go run ./tools/heavy gradle --no-daemon -p android :app:generateDebugBuildConfig && go run ./tools/serverurl -dev android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java && adb -s $ANDROID_SERIAL reverse tcp:$DEV_SERVER_PORT tcp:$DEV_SERVER_PORT && go run ./tools/heavy gradle --no-daemon -p android :app:launchDebug"
 
 [tasks."test:android-l3"]
 description = "Android L3 on the JVM (RFC 9.1): Roborazzi compares the previews of designsystem and every feature module with their src/test/snapshots; gradle -p android recordRoborazziDebug rewrites them"
@@ -321,9 +324,9 @@ description = "Fail, in one line, while this host's one-minute load average is o
 run = "go run ./tools/quiethost"
 
 [tasks."test:android-jank"]
-description = "The timeline jank harness on the device ANDROID_SERIAL names (RFC 9.3): Macrobenchmark's FrameTimingMetric over the app's benchmark build, which plays the fake timeline stream (build:fake-timeline); refuses a host whose load is over quiethost's limit (quiet-host); results in android/benchmark/build/outputs/connected_android_test_additional_output"
+description = "The timeline jank harness on the device ANDROID_SERIAL names (RFC 9.3): Macrobenchmark's FrameTimingMetric over the app's benchmark build, which plays the fake timeline stream (build:fake-timeline); refuses a host whose load is over quiethost's limit (quiet-host), and a build that does not carry TELEPHONE_SERVER (tools/serverurl); results in android/benchmark/build/outputs/connected_android_test_additional_output"
 depends = ["quiet-host", "build:core:android", "build:fake-timeline"]
-run = "go run ./tools/heavy gradle --no-daemon -p android :benchmark:connectedBenchmarkAndroidTest"
+run = "go run ./tools/heavy gradle --no-daemon -p android :app:generateBenchmarkBuildConfig && go run ./tools/serverurl android/app/build/generated/source/buildConfig/benchmark/computer/telephone/app/BuildConfig.java && go run ./tools/heavy gradle --no-daemon -p android :benchmark:connectedBenchmarkAndroidTest"
 
 [tasks."test:android-l6"]
 description = "Android L6 on the device ANDROID_SERIAL names (RFC 9.1): the core binding through gomobile's glue; the device journeys join it"
