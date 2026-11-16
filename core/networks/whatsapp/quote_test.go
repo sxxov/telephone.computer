@@ -74,6 +74,13 @@ func TestAReplyCarriesItsTargetsQuotedCopy(t *testing.T) {
 				FileName: "Voice message.ogg", Info: &event.FileInfo{MimeType: "audio/ogg; codecs=opus", Duration: 7000},
 				MSC1767Audio: &event.MSC1767Audio{Duration: 7000, Waveform: []int{}}, MSC3245Voice: &event.MSC3245Voice{}},
 		},
+		"a captioned document, wrapped as WhatsApp sends one": {
+			quoted: &waE2E.Message{DocumentWithCaptionMessage: &waE2E.FutureProofMessage{Message: &waE2E.Message{
+				DocumentMessage: &waE2E.DocumentMessage{Caption: proto.String(quoted.GetConversation()),
+					FileName: proto.String("notes.pdf"), Mimetype: proto.String("application/pdf")}}}},
+			want: &event.MessageEventContent{MsgType: event.MsgFile, Body: quoted.GetConversation(),
+				FileName: "notes.pdf", Info: &event.FileInfo{MimeType: "application/pdf"}},
+		},
 		"an empty copy": {quoted: &waE2E.Message{Conversation: proto.String("")}},
 		"a poll":        {quoted: &waE2E.Message{PollCreationMessage: &waE2E.PollCreationMessage{}}},
 	} {

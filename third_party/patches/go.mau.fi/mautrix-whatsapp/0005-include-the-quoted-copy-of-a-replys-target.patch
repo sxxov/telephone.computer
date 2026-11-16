@@ -1,6 +1,7 @@
 Subject: [PATCH] msgconv/from-whatsapp: include the quoted copy of a reply's target
 
-Upstream: not sent. The pull request below is the owner's to send (O-2).
+Upstream: not sent. The pull request below is the owner's to send (O-2). It applies to main at bd0a26cedb64 with
+patch's fuzz on the import hunk (main also imports cmp and whatsmeow/store), and pkg/msgconv builds there.
 
 A WhatsApp reply carries a copy of the message it replies to (`ContextInfo.QuotedMessage`, with `Participant` as its
 sender), and the official apps draw the quote from that copy, so the quote shows even when the phone never had the
@@ -9,10 +10,11 @@ than the backfill window, or sent before the device was linked) loses its quote:
 `m.in_reply_to`.
 
 This adds the copy to the reply's content under `fi.mau.reply_quote`: the quoted sender's Matrix ID and the quoted
-message as Matrix content. Text keeps its formatting; media keeps its type, info and caption, but not the media itself,
-which is not downloaded or uploaded; a location keeps its name and geo URI; a contact card is a `text/vcard` file
-named after the contact. An empty quote, which the bridge itself sent before #963, and other message types add
-nothing. It is the reverse direction of #963's `com.beeper.quote`, and is added whether the target is bridged or not,
+message as Matrix content. A wrapped quote (view-once, ephemeral, a captioned document) is unwrapped first. Text keeps
+its formatting; media keeps its type, info and caption, but not the media itself, which is not downloaded or uploaded;
+a location keeps its name and geo URI; a contact card is a `text/vcard` file named after the contact. An empty
+quote, which the bridge itself sent before #963, and other message types (polls, contact arrays, events, templates)
+add nothing. It is the reverse direction of #963's `com.beeper.quote`, and is added whether the target is bridged or not,
 since the converter cannot know; a client uses it only when it cannot find the target.
 
 Alternative considered: a `ReplyToQuote` field on bridgev2's `ConvertedMessage`, which `applyRelationMeta` would put
@@ -21,7 +23,15 @@ in `m.in_reply_to` as `com.beeper.quote`. That is the more Matrix-shaped place, 
 ---
 --- a/pkg/msgconv/from-whatsapp.go
 +++ b/pkg/msgconv/from-whatsapp.go
-@@ -291,6 +291,24 @@
+@@ -31,6 +31,7 @@
+ 	"go.mau.fi/whatsmeow"
+ 	"go.mau.fi/whatsmeow/proto/waE2E"
+ 	"go.mau.fi/whatsmeow/types"
++	"go.mau.fi/whatsmeow/types/events"
+ 	_ "golang.org/x/image/webp"
+ 	"maunium.net/go/mautrix/bridgev2"
+ 	"maunium.net/go/mautrix/bridgev2/networkid"
+@@ -291,6 +292,24 @@
  			cm.ReplyToUser = waid.MakeUserID(lid)
  		}
  		// TODO set reply to room
@@ -46,35 +56,11 @@ in `m.in_reply_to` as `com.beeper.quote`. That is the more Matrix-shaped place, 
  	}
  	if contextInfo.GetIsForwarded() {
  		hasCaption := part.Content.FileName != "" && part.Content.FileName != part.Content.Body
---- /dev/null
-+++ b/pkg/msgconv/wa-quote.go
-@@ -0,0 +1,97 @@
-+// mautrix-whatsapp - A Matrix-WhatsApp puppeting bridge.
-+// Copyright (C) 2026 Tulir Asokan
-+//
-+// This program is free software: you can redistribute it and/or modify
-+// it under the terms of the GNU Affero General Public License as published by
-+// the Free Software Foundation, either version 3 of the License, or
-+// (at your option) any later version.
-+//
-+// This program is distributed in the hope that it will be useful,
-+// but WITHOUT ANY WARRANTY; without even the implied warranty of
-+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-+// GNU Affero General Public License for more details.
-+//
-+// You should have received a copy of the GNU Affero General Public License
-+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
-+
-+package msgconv
-+
-+import (
-+	"context"
-+	"fmt"
-+
-+	"go.mau.fi/whatsmeow/proto/waE2E"
-+	"maunium.net/go/mautrix/event"
-+	"maunium.net/go/mautrix/id"
-+)
+@@ -321,4 +340,78 @@
+ 	}
+ 
+ 	return cm
++}
 +
 +// ReplyQuoteKey is the extra content key for the copy of the replied-to message that a WhatsApp reply carries.
 +const ReplyQuoteKey = "fi.mau.reply_quote"
@@ -89,12 +75,15 @@ in `m.in_reply_to` as `com.beeper.quote`. That is the more Matrix-shaped place, 
 +
 +// convertQuotedMessage converts the quoted copy of a message to Matrix content: the text, or the media's type, info
 +// and caption without the media itself. It returns nil for an empty quote (which the bridge itself used to send) or
-+// a message type that has no simple representation.
++// a message type that has no simple representation. A wrapped message (view-once, ephemeral or a captioned document)
++// is unwrapped first.
 +func (mc *MessageConverter) convertQuotedMessage(ctx context.Context, msg *waE2E.Message) *event.MessageEventContent {
++	if msg == nil {
++		return nil
++	}
++	msg = (&events.Message{RawMessage: msg}).UnwrapRaw().Message
 +	var mediaMsg MediaMessage
 +	switch {
-+	case msg == nil:
-+		return nil
 +	case msg.Conversation != nil, msg.ExtendedTextMessage != nil:
 +		content := &event.MessageEventContent{MsgType: event.MsgText, Body: msg.GetConversation()}
 +		if len(msg.GetExtendedTextMessage().GetText()) > 0 {
@@ -145,4 +134,4 @@ in `m.in_reply_to` as `com.beeper.quote`. That is the more Matrix-shaped place, 
 +		prepared.Body = prepared.FileName
 +	}
 +	return prepared.MessageEventContent
-+}
+ }
