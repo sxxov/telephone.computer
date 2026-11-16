@@ -16,28 +16,38 @@ import java.util.IdentityHashMap
 internal class StrippingHandler(
     private val previous: Thread.UncaughtExceptionHandler,
 ) : Thread.UncaughtExceptionHandler {
-    // Copying runs the classes' constructors, which may fail in any way, as they may once memory has run out; then the
-    // handler hands on a StrippedThrowable alone, still with no message.
+    // What goes on when copying fails, made with the handler: a StrippedThrowable with no frames, the original's
+    // included, so handing it on allocates nothing.
+    private val standIn = StrippedThrowable().apply { stackTrace = emptyArray() }
+
+    // Every uncaught throwable reaches the previous handler, which reports the crash and ends the process. Copying
+    // reads the original and runs classes' constructors, which may throw anything, as an allocation does once memory
+    // has run out; then the stand-in goes on, which the catch reaches without allocating.
     override fun uncaughtException(
         thread: Thread,
         throwable: Throwable,
     ) {
-        val copy = runCatching { Copies().of(throwable) }.getOrNull()
-        previous.uncaughtException(thread, copy ?: StrippedThrowable())
+        val copy =
+            try {
+                Copies().of(throwable)
+            } catch (ignored: Throwable) {
+                null
+            }
+        previous.uncaughtException(thread, copy ?: standIn)
     }
 
     companion object {
-        // install puts a StrippingHandler in front of the process's default handler. The app calls it before any code
-        // of its own runs.
+        // install puts a StrippingHandler in front of the process's default handler, which the platform sets in every
+        // app process before any of its code runs. The app calls it before any code of its own runs.
         fun install() {
-            val previous = Thread.getDefaultUncaughtExceptionHandler() ?: return
-            Thread.setDefaultUncaughtExceptionHandler(StrippingHandler(previous))
+            val platform = checkNotNull(Thread.getDefaultUncaughtExceptionHandler())
+            Thread.setDefaultUncaughtExceptionHandler(StrippingHandler(platform))
         }
     }
 }
 
 // StrippedThrowable stands in for an uncaught throwable whose class makes no copy that says only its name, so the crash
-// report names this class over the original's frames.
+// report names this class over the original's frames; or, where copying fails, over none.
 internal class StrippedThrowable : Throwable()
 
 // Copies makes one uncaught throwable's copies, each original's once, so a throwable that two others hold is one copy.

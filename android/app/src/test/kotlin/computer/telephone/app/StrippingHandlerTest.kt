@@ -3,6 +3,7 @@ package computer.telephone.app
 import org.junit.jupiter.api.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
@@ -51,7 +52,60 @@ private class QuotingException(
 // A message its no-arg constructor sets, which a copy may not say.
 private class NotedException : Exception("noted")
 
+// A cause that cannot be read, as nothing can be allocated once memory has run out.
+private class UnreadableException : Exception() {
+    override val cause: Throwable
+        get() = throw OutOfMemoryError()
+}
+
+// What reaches the process's default handler from a thread crashing on its own, once install has run in front of a
+// platform handler that records it. The handler the test found is put back.
+private fun installedAndCrashed(): Throwable {
+    val found = Thread.getDefaultUncaughtExceptionHandler()
+    val handed = mutableListOf<Throwable>()
+    try {
+        Thread.setDefaultUncaughtExceptionHandler { _, thrown -> handed += thrown }
+        StrippingHandler.install()
+        val crashing = Thread { SENTINEL.toInt() }
+        crashing.start()
+        crashing.join()
+    } finally {
+        Thread.setDefaultUncaughtExceptionHandler(found)
+    }
+    return handed.single()
+}
+
 class StrippingHandlerTest {
+    @Test
+    fun installHandsACrashOnToThePlatformsHandlerStripped() {
+        val handed = installedAndCrashed()
+
+        assertIs<NumberFormatException>(handed)
+        assertNull(handed.message)
+    }
+
+    @Test
+    fun installWithNoPlatformHandlerFails() {
+        val found = Thread.getDefaultUncaughtExceptionHandler()
+        try {
+            Thread.setDefaultUncaughtExceptionHandler(null)
+            assertFailsWith<IllegalStateException> { StrippingHandler.install() }
+        } finally {
+            Thread.setDefaultUncaughtExceptionHandler(found)
+        }
+    }
+
+    @Test
+    fun whenCopyingFailsAStandInWithNoFramesIsHandedOn() {
+        val copy = handedOn(UnreadableException())
+
+        assertIs<StrippedThrowable>(copy)
+        assertNull(copy.message)
+        assertNull(copy.cause)
+        assertTrue(copy.stackTrace.isEmpty())
+        assertTrue(copy.suppressed.isEmpty())
+    }
+
     @Test
     fun aThreadsCrashOnAQuotingLibraryExceptionIsHandedOnWithItsClassAndFramesAlone() {
         val handed = mutableListOf<Pair<Thread, Throwable>>()
