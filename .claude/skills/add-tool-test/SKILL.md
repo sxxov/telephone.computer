@@ -8,17 +8,18 @@ description: Write a test of our tooling: a Go analyzer, a Kotlin rule, an arch 
 ## Steps
 1. A bug fix or a new rule starts here: mark what the test must find, and watch it fail.
 2. Analyzer: `analysistest`, `// want` marks in `testdata/src/<pkg>`; build-excluded files: `tools/driver/marks.go`,
-   one mark for each finding on a line. Name the folder through `tools/internal/fixture/listed.go#Listed`.
+   whose line holds a mark for each finding there: `// want "a" // want "b"`.
    A run that must fail: `analysistest.Run` with a recording `analysistest.Testing` (`shared/logtest#T`), over a
    second root (`testdata/<case>/src`), asserting the error it records.
-3. Arch test, a rule over the repository's files: a `tools/` package of tests only, each rule with cases that fail.
-4. A tool's own test: files by `tools/internal/fixture/fixture.go#Write`, a repository by `fixture.Repo`, a linter's
+3. A test that hands go list a folder of its testdata (`analysistest.Run`, `tools/workspace/list.go#List`,
+   `tools/driver/driver.go#Run`): name the folder through `tools/internal/fixture/listed.go#Listed`, which
+   `tools/analyzers/listed` enforces.
+4. Arch test, a rule over the repository's files: a `tools/` package of tests only, each rule with cases that fail.
+5. A tool's own test: files by `tools/internal/fixture/fixture.go#Write`, a repository by `fixture.Repo`, a linter's
    fixture by `tools/internal/fixture/lint.go#Lint`, generated code from a go.work testdata (`tools/analyzers/content`).
    A file outside `tools/` by `tools/internal/fixture/outside.go#Outside`; only the gate rechecks a folder it walks.
    Packages it loads through go/packages: call `packages.Load` in its test files, where
    `tools/uncached/uncached.go#Loading` finds the test for `mise run check:test-loaded` to rerun uncached.
-   A folder of its testdata that it hands go list (`tools/workspace/list.go#List`, `tools/driver/driver.go#Run`):
-   through `fixture.Listed`, as `tools/analyzers/listed` holds it to.
    A command it can't run, such as a remote `fly deploy`: the tool takes a `tools/internal/command/command.go#Runner`,
    and the test gives it `tools/internal/fixture/runner.go#Runner`, which records each command and runs none.
    A tool that parses a command's output: wrap that Runner in a func that, once a command is recorded, writes its
