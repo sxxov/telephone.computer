@@ -43,6 +43,7 @@ file leaves the tree.
 | `packages/client/messenger/modules/connector-runtime/go/mobile/bridgev2_defaults.yaml` (the `bridge:` and `backfill:` sections, reindented) | `maunium.net/go/mautrix`, `bridgev2/matrix/mxmain/example-config.yaml` | v0.31.0 | MPL-2.0 |
 | `third_party/gen/go.mau.fi/mautrix-whatsapp/`: every file of the module but its dotfiles, `LICENSE` and `LICENSE.exceptions` kept, which `mise run gen` copies | `go.mau.fi/mautrix-whatsapp`, the whole module | `core/go.mod`'s requirement | AGPL-3.0 |
 | `third_party/gen/go.mau.fi/mautrix-whatsapp/pkg/connector/connector.go` and `proxy.go`, changed by `third_party/patches/go.mau.fi/mautrix-whatsapp/0001-build-whatsmeow-http-clients-from-bridge-settings.patch` and `0002-fetch-the-web-version-through-bridge-settings.patch` | `go.mau.fi/mautrix-whatsapp`, `pkg/connector/` | `core/go.mod`'s requirement | AGPL-3.0 |
+| `third_party/gen/go.mau.fi/mautrix-whatsapp/pkg/connector/login.go`, changed by `third_party/patches/go.mau.fi/mautrix-whatsapp/0003-wait-for-pair-success-after-an-early-515.patch`, a backport of upstream's 7a0b4b5 | `go.mau.fi/mautrix-whatsapp`, `pkg/connector/` | `core/go.mod`'s requirement | AGPL-3.0 |
 
 ## MPL-2.0 files we carry or change
 
