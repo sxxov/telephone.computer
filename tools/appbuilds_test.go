@@ -56,10 +56,7 @@ type appStep struct {
 // appSteps are what words, a command's, do to the apps' products, and the problem with how they name them, if any. A
 // word counts without the quotes around it.
 func appSteps(words []string) ([]appStep, string) {
-	words = slices.Clone(words)
-	for i, word := range words {
-		words[i] = strings.Trim(word, `"'`)
-	}
+	words = unquoted(words)
 	program := slices.IndexFunc(words, func(word string) bool {
 		return slices.Contains([]string{"xcodebuild", "gradle", "gradlew"}, filepath.Base(word)) ||
 			strings.HasSuffix(word, serverReader)
@@ -75,19 +72,42 @@ func appSteps(words []string) ([]appStep, string) {
 		return gradleSteps(args)
 	}
 	var steps []appStep
-	msg := ""
+	var msgs []string
 	for _, arg := range args {
-		if !strings.HasPrefix(arg, "-") {
+		switch {
+		case !literal.MatchString(arg):
+			msgs = append(msgs, "passes "+arg+" to tools/serverurl, which is not a literal flag or path: write each "+
+				"as it is")
+		case !strings.HasPrefix(arg, "-"):
 			steps = append(steps, appStep{product: arg, reads: true})
-			continue
-		}
-		if name, _, _ := strings.Cut(strings.TrimLeft(arg, "-"), "="); !slices.Contains(readerFlags, name) &&
-			msg == "" {
-			msg = "passes " + arg + " to tools/serverurl, which may then pass a product it refuses: pass it -dev, " +
-				"-verbose or -yes alone"
+		case !slices.Contains(readerFlags, flagName(arg)):
+			msgs = append(msgs, "passes "+arg+" to tools/serverurl, which may then pass a product it refuses: pass "+
+				"it -dev, -verbose or -yes alone")
 		}
 	}
-	return steps, msg
+	if len(msgs) == 0 {
+		return steps, ""
+	}
+	return steps, msgs[0]
+}
+
+// literal is a word of a tools/serverurl read that the shell passes on as it is, a flag or a path: no expansion, glob
+// or quote inside it can turn it into another flag, -dev for one.
+var literal = regexp.MustCompile(`^[\w./=-]+$`)
+
+// unquoted are words with the quotes around each trimmed, as the shell passes them on.
+func unquoted(words []string) []string {
+	words = slices.Clone(words)
+	for i, word := range words {
+		words[i] = strings.Trim(word, `"'`)
+	}
+	return words
+}
+
+// flagName is the name of the flag arg sets, as Go's flag package reads it: without its dashes and any =value.
+func flagName(arg string) string {
+	name, _, _ := strings.Cut(strings.TrimLeft(arg, "-"), "=")
+	return name
 }
 
 // xcodebuildSteps are what xcodebuild does with args to the iOS app: its scheme, Telephone, builds the app's
@@ -159,12 +179,12 @@ func reads(words []string) bool {
 	return slices.ContainsFunc(steps, func(step appStep) bool { return step.reads })
 }
 
-// passesDev is whether words, a command's, run tools/serverurl with devFlag.
+// passesDev is whether words, a command's, run tools/serverurl with devFlag, each word read as appSteps reads it.
 func passesDev(words []string) bool {
+	words = unquoted(words)
 	at := slices.IndexFunc(words, func(word string) bool { return strings.HasSuffix(word, serverReader) })
 	return at >= 0 && slices.ContainsFunc(words[at+1:], func(word string) bool {
-		flag, _, _ := strings.Cut(strings.TrimLeft(word, "-"), "=")
-		return strings.HasPrefix(word, "-") && flag == devFlag
+		return strings.HasPrefix(word, "-") && flagName(word) == devFlag
 	})
 }
 

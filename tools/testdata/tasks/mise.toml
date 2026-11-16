@@ -213,11 +213,23 @@ run = "go run ./tools/heavy gradle -p android :app:generateDebugBuildConfig && g
 [tasks."dev:android-read-piped"] # want "joins tools/serverurl's read into its run line by \|, which runs on past a refusal"
 run = "go run ./tools/heavy gradle -p android :app:generateDebugBuildConfig && go run ./tools/serverurl -dev android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java | tee .build/serverurl.log && go run ./tools/heavy gradle -p android :app:launchDebug"
 
-[tasks."dev:android-read-in-the-background"] # want "joins tools/serverurl's read into its run line by &, which runs on past a refusal"
+[tasks."dev:android-read-in-the-background"] # want "joins tools/serverurl's read into its run line by &, which runs on past a refusal" # want "passes & to tools/serverurl, which is not a literal flag or path"
 run = "go run ./tools/heavy gradle -p android :app:generateDebugBuildConfig && go run ./tools/serverurl -dev android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java & go run ./tools/heavy gradle :app:launchDebug"
 
 [tasks."dev:android-or-before-the-read"] # want "joins tools/serverurl's read into its run line by \|\|, which runs on past a refusal"
 run = "adb devices || go run ./tools/heavy gradle -p android :app:generateDebugBuildConfig && go run ./tools/serverurl -dev android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java && go run ./tools/heavy gradle -p android :app:launchDebug"
+
+[tasks."build:quoted-dev"] # want "passes -dev to tools/serverurl: only a dev:\* task builds against this Mac's loopback"
+run = "go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/serverurl '-dev' android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
+
+[tasks."build:quoted-reader"] # want "passes -dev to tools/serverurl: only a dev:\* task"
+run = "go run ./tools/heavy gradle -p android :app:assembleDebug && go run \"./tools/serverurl\" -dev android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
+
+[tasks."build:flags-by-expansion"] # want "passes \$FLAGS to tools/serverurl, which is not a literal flag or path: write each as it is"
+run = "go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/serverurl $FLAGS android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
+
+[tasks."build:quote-inside-a-flag"] # want "passes -d.e.v to tools/serverurl, which is not a literal flag or path"
+run = "go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/serverurl -d\"e\"v android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
 
 [tasks."build:verbose"]
 run = "go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/serverurl -verbose -yes android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
