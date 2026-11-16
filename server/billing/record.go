@@ -17,15 +17,11 @@ import (
 
 // schedule schedules, in tx, the recheck of the subscription in row when its access ends: the deferred work that asks
 // its store about it then, so a renewal whose notification never came is not lost, and a renewal that never happened
-// lapses it. Its payload names the subscription. Its key, one per subscription so scheduling it again replaces it, is
-// the store's stored name, as every stored copy of a Store, and the ref; the handler reads only the payload. The
-// control.db trigger store_subscription_recheck builds the same key to delete the recheck with its subscription, and
-// so with its payer's account, which a Play ref, a purchase token, must not outlive.
+// lapses it. Its payload names the subscription. Its key is the row's recheck_key, one per subscription so scheduling
+// it again replaces it; the handler reads only the payload. The control.db trigger store_subscription_recheck deletes
+// the recheck by the same column with its subscription, and so with its payer's account, which a Play ref, a purchase
+// token, must not outlive.
 func schedule(ctx context.Context, tx *sql.Tx, row billingdb.StoreSubscription) error {
-	store, err := row.Store.Value()
-	if err != nil {
-		return err
-	}
 	payload, err := proto.MarshalOptions{Deterministic: true}.Marshal(&serverv1.StoreRecheck{
 		Store: row.Store, Ref: row.Ref,
 	})
@@ -33,8 +29,8 @@ func schedule(ctx context.Context, tx *sql.Tx, row billingdb.StoreSubscription) 
 		return err
 	}
 	return controldb.New(tx).ScheduleDeferred(ctx, controldb.ScheduleDeferredParams{
-		Kind: serverv1.DeferredKind_DEFERRED_KIND_STORE_RECHECK, Key: store.(string) + "/" + row.Ref,
-		DueAt: row.AccessUntil, Payload: payload,
+		Kind: serverv1.DeferredKind_DEFERRED_KIND_STORE_RECHECK, Key: row.RecheckKey, DueAt: row.AccessUntil,
+		Payload: payload,
 	})
 }
 

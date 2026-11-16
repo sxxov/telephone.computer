@@ -56,6 +56,21 @@ func (e *erasing) RoundTrip(req *http.Request) (*http.Response, error) {
 	return e.next.RoundTrip(req)
 }
 
+// erase erases ana's account in b's control.db, whose WAL is wal, as account deletion will: it deletes her users row.
+// When claimed, a recheck has claimed her subscription's deferred row, writing it, token and all, to the WAL, so it
+// fails t first if the WAL holds none of the token: the positive control for the last scan, which must find none.
+func erase(t *testing.T, b *bench, wal string, claimed bool) func(context.Context) error {
+	return func(ctx context.Context) error {
+		if _, held, err := logtest.FileHolds(wal); claimed && (err != nil || !held) {
+			t.Errorf("before the erasure, the WAL holds none of the token the recheck claimed (%v)", err)
+		}
+		return b.f.Write(ctx, func(tx *sql.Tx) error {
+			_, err := tx.ExecContext(ctx, "DELETE FROM users WHERE id = ?", ana)
+			return err
+		})
+	}
+}
+
 // Erasing an account takes its Play purchase token out of control.db: its subscription goes, and its recheck with it,
 // in the erasure's transaction, so once control.db is checkpointed neither the file nor its WAL holds the token. A
 // recheck asking Play while the account goes writes nothing back, and one waiting to ask again goes too.
@@ -91,12 +106,8 @@ func TestErasingAnAccountLeavesNoCopyOfItsPurchaseToken(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				client.erase = func(ctx context.Context) error {
-					return b.f.Write(ctx, func(tx *sql.Tx) error {
-						_, err := tx.ExecContext(ctx, "DELETE FROM users WHERE id = ?", ana)
-						return err
-					})
-				}
+				wal, _ := store.SideFiles(path)
+				client.erase = erase(t, b, wal, tc.status != 0)
 				if _, err := b.s.VerifyPurchase(b.ana, apiv1server.VerifyPurchaseRequest{
 					SpaceId: family, Purchase: googlePlay(secretToken),
 				}); err != nil {
@@ -126,7 +137,6 @@ func TestErasingAnAccountLeavesNoCopyOfItsPurchaseToken(t *testing.T) {
 				if err := b.f.Checkpoint(t.Context()); err != nil {
 					t.Fatal(err)
 				}
-				wal, _ := store.SideFiles(path)
 				for _, p := range []string{path, wal} {
 					if form, held, err := logtest.FileHolds(p); err != nil || held {
 						t.Errorf("after the erasure, %s holds the token (%s), %v", filepath.Base(p), form, err)

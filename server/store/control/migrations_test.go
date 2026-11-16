@@ -13,6 +13,7 @@ import (
 	"telephone.computer/server/store"
 	"telephone.computer/server/store/control"
 	controldb "telephone.computer/server/store/control/gen"
+	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/sqlitetest"
 	"telephone.computer/shared/sqltx"
 )
@@ -112,19 +113,26 @@ func TestARecheckGoesWithItsSubscription(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = f.Close() })
+	var gone, kept string
 	if err := f.Write(t.Context(), func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(t.Context(), `
-			INSERT INTO users (id, provider, subject, created_at) VALUES ('u1', 'apple', 's1', 0), ('u2', 'apple', 's2', 0);
+			INSERT INTO users (id, provider, subject, created_at) VALUES ('u1', ?1, 's1', 0), ('u2', ?1, 's2', 0);
 			INSERT INTO store_subscriptions (store, ref, user_id, product, plan, status, access_until, period_start, said_at)
-			VALUES ('google_play', 'token-1', 'u1', 'p', 'team', 'active', 9000, 0, 0),
-				('app_store', 'original-2', 'u2', 'p', 'team', 'active', 9000, 0, 0);`)
+			VALUES (?2, 'token-1', 'u1', 'p', ?4, ?5, 9000, 0, 0), (?3, 'original-2', 'u2', 'p', ?4, ?5, 9000, 0, 0);`,
+			apiv1.Provider_PROVIDER_APPLE, apiv1.Store_STORE_GOOGLE_PLAY, apiv1.Store_STORE_APP_STORE, apiv1.Plan_PLAN_TEAM,
+			apiv1.SubscriptionStatus_SUBSCRIPTION_STATUS_ACTIVE)
+		if err == nil {
+			err = tx.QueryRowContext(t.Context(), `SELECT
+				(SELECT recheck_key FROM store_subscriptions WHERE user_id = 'u1'),
+				(SELECT recheck_key FROM store_subscriptions WHERE user_id = 'u2')`).Scan(&gone, &kept)
+		}
 		if err != nil {
 			return err
 		}
 		for _, d := range []controldb.ScheduleDeferredParams{
-			{Kind: serverv1.DeferredKind_DEFERRED_KIND_STORE_RECHECK, Key: "google_play/token-1"},
-			{Kind: serverv1.DeferredKind_DEFERRED_KIND_STORE_RECHECK, Key: "app_store/original-2"},
-			{Kind: serverv1.DeferredKind_DEFERRED_KIND_DOORBELL, Key: "google_play/token-1"},
+			{Kind: serverv1.DeferredKind_DEFERRED_KIND_STORE_RECHECK, Key: gone},
+			{Kind: serverv1.DeferredKind_DEFERRED_KIND_STORE_RECHECK, Key: kept},
+			{Kind: serverv1.DeferredKind_DEFERRED_KIND_DOORBELL, Key: gone},
 		} {
 			d.DueAt, d.Payload = 9000, []byte{}
 			if err := controldb.New(tx).ScheduleDeferred(t.Context(), d); err != nil {
@@ -136,24 +144,28 @@ func TestARecheckGoesWithItsSubscription(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	var got []string
+	var got []controldb.Deferred
 	if err := f.Read(t.Context(), func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(t.Context(), "SELECT kind || ' ' || key FROM deferred ORDER BY id")
+		rows, err := tx.QueryContext(t.Context(), "SELECT kind, key FROM deferred ORDER BY id")
 		if err != nil {
 			return err
 		}
 		for rows.Next() {
-			var work string
-			if err := rows.Scan(&work); err != nil {
+			var d controldb.Deferred
+			if err := rows.Scan(&d.Kind, &d.Key); err != nil {
 				return errors.Join(err, rows.Close())
 			}
-			got = append(got, work)
+			got = append(got, d)
 		}
 		return errors.Join(rows.Err(), rows.Close())
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"store_recheck app_store/original-2", "doorbell google_play/token-1"}; !slices.Equal(got, want) {
-		t.Errorf("after u1's account goes, deferred holds %q, want %q", got, want)
+	want := []controldb.Deferred{
+		{Kind: serverv1.DeferredKind_DEFERRED_KIND_STORE_RECHECK, Key: kept},
+		{Kind: serverv1.DeferredKind_DEFERRED_KIND_DOORBELL, Key: gone},
+	}
+	if !slices.EqualFunc(got, want, func(a, b controldb.Deferred) bool { return a.Kind == b.Kind && a.Key == b.Key }) {
+		t.Errorf("after u1's account goes, deferred holds %+v, want %+v", got, want)
 	}
 }
