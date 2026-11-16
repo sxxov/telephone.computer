@@ -32,6 +32,17 @@ class PreviewSnapshotsConvention : Plugin<Project> {
                     // The namespace is the module's package, set by its build script or convention after this runs.
                     packages.set(provider { listOfNotNull(library.namespace) })
                     includePrivatePreviews.set(true)
+                    // At the API level the app targets, as every other JVM test here runs, so a snapshot never draws a
+                    // platform the app does not target and the host keeps one Robolectric jar. The tie has a cost: a
+                    // bump of android-sdk fails L3 until Robolectric ships that API, then re-records every image for
+                    // the art director. The plugin's default map (API 33, Pixel4a) is a convention, which put would
+                    // drop whole and Gradle 9.8 has no insert to extend, so its Pixel4a qualifiers are restated.
+                    robolectricConfig.set(
+                        mapOf(
+                            "sdk" to "[${libs.version("android-sdk")}]",
+                            "qualifiers" to "RobolectricDeviceQualifiers.Pixel4a",
+                        ),
+                    )
                 }
             }
             dependencies {

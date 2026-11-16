@@ -22,7 +22,8 @@ description: Snapshot a design system component or a feature screen (L3): its bo
 
 ## Reference
 - Android: `android/build-logic/src/main/kotlin/PreviewSnapshotsConvention.kt`, the scanner's test, whose images are
-  each module's, as `android/designsystem/src/test/snapshots`;
+  each module's, as `android/designsystem/src/test/snapshots`, drawn at the catalogue's `android-sdk`: a bump of it
+  fails L3 until Robolectric ships that API, then re-records every image for the art director;
   `android/designsystem/src/main/kotlin/computer/telephone/designsystem/Board.kt#BoardPreviews`, the three variants
   on a Pixel's width, each board one image.
 - iOS: `ios/Packages/DesignSystem/Catalogue/Tests/BoardSnapshotTests.swift#BoardSnapshotTests`: each sample alone,
