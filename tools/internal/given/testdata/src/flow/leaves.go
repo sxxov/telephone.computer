@@ -36,3 +36,49 @@ func looped(n int) error {
 	}
 	return looped(n - 1)
 }
+
+// Swapped: a cycle of two variables, each given a leaf, reaches both leaves from either.
+func Swapped(chat string) {
+	a := strconv.Quote(chat)     // want `leaves reaches strconv.Quote\(chat\)` `leaves reaches strconv.Quote\(chat\)`
+	b := strconv.Itoa(len(chat)) // want `leaves reaches strconv.Itoa\(len\(chat\)\)` `leaves reaches strconv.Itoa\(len\(chat\)\)`
+	for range chat {
+		a, b = b, a
+	}
+	leaves(a)
+	leaves(b)
+}
+
+// Doubled: e0 to e29 each join the next twice, down to one leaf; a fold that kept a leaf once for each path to it
+// would hold 2^30.
+func Doubled() { leaves(e0()) }
+
+func e0() error  { return errors.Join(e1(), e1()) }
+func e1() error  { return errors.Join(e2(), e2()) }
+func e2() error  { return errors.Join(e3(), e3()) }
+func e3() error  { return errors.Join(e4(), e4()) }
+func e4() error  { return errors.Join(e5(), e5()) }
+func e5() error  { return errors.Join(e6(), e6()) }
+func e6() error  { return errors.Join(e7(), e7()) }
+func e7() error  { return errors.Join(e8(), e8()) }
+func e8() error  { return errors.Join(e9(), e9()) }
+func e9() error  { return errors.Join(e10(), e10()) }
+func e10() error { return errors.Join(e11(), e11()) }
+func e11() error { return errors.Join(e12(), e12()) }
+func e12() error { return errors.Join(e13(), e13()) }
+func e13() error { return errors.Join(e14(), e14()) }
+func e14() error { return errors.Join(e15(), e15()) }
+func e15() error { return errors.Join(e16(), e16()) }
+func e16() error { return errors.Join(e17(), e17()) }
+func e17() error { return errors.Join(e18(), e18()) }
+func e18() error { return errors.Join(e19(), e19()) }
+func e19() error { return errors.Join(e20(), e20()) }
+func e20() error { return errors.Join(e21(), e21()) }
+func e21() error { return errors.Join(e22(), e22()) }
+func e22() error { return errors.Join(e23(), e23()) }
+func e23() error { return errors.Join(e24(), e24()) }
+func e24() error { return errors.Join(e25(), e25()) }
+func e25() error { return errors.Join(e26(), e26()) }
+func e26() error { return errors.Join(e27(), e27()) }
+func e27() error { return errors.Join(e28(), e28()) }
+func e28() error { return errors.Join(e29(), e29()) }
+func e29() error { return strconv.ErrRange } // want `leaves reaches strconv.ErrRange`
