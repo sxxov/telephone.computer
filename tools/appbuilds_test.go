@@ -47,16 +47,19 @@ var appTasks = []struct {
 var configWriter = regexp.MustCompile(`^(?::?app:)?generate([A-Z]\w*)BuildConfig$`)
 
 // appStep is what a command does to a product of an app build: writes it, builds the app from it, installs the app
-// where it runs, or reads the server it carries.
+// where it runs, or reads the server it carries; or deletes the file or folder product names, and what lies under it.
 type appStep struct {
-	product                         string
-	writes, builds, installs, reads bool
+	product                                  string
+	writes, builds, installs, reads, deletes bool
 }
 
 // appSteps are what words, a command's, do to the apps' products, and the problem with how they name them, if any. A
 // word counts without the quotes around it.
 func appSteps(words []string) ([]appStep, string) {
 	words = unquoted(words)
+	if len(words) > 0 && words[0] == "rm" {
+		return deleteSteps(words[1:]), ""
+	}
 	program := slices.IndexFunc(words, func(word string) bool {
 		return slices.Contains([]string{"xcodebuild", "gradle", "gradlew"}, filepath.Base(word)) ||
 			strings.HasSuffix(word, serverReader)
@@ -89,6 +92,18 @@ func appSteps(words []string) ([]appStep, string) {
 		return steps, ""
 	}
 	return steps, msgs[0]
+}
+
+// deleteSteps are what rm does with args: deletes each literal path, file or folder, it names. A path the shell
+// expands, a glob's or a variable's, deletes nothing the lint can name.
+func deleteSteps(args []string) []appStep {
+	var steps []appStep
+	for _, arg := range args {
+		if !strings.HasPrefix(arg, "-") && literal.MatchString(arg) {
+			steps = append(steps, appStep{product: filepath.Clean(arg), deletes: true})
+		}
+	}
+	return steps
 }
 
 // literal is a word of a tools/serverurl read that the shell passes on as it is, a flag or a path: no expansion, glob
@@ -299,7 +314,8 @@ func appBuildsReadTheirServer(vars map[string]string, tasks map[string]mise.Task
 
 // unreadProducts are the problems with a task's steps, a list per command in order. Each product a command builds is
 // read after the last command that writes it without installing it; and, when a command installs it, between the last
-// such write before the first install and that install.
+// such write before the first install and that install. The write that read follows is the first since the product
+// was last deleted, so a build that writes it elsewhere leaves none for the read, which then refuses.
 func unreadProducts(task string, steps [][]appStep) []problem {
 	var built []string
 	for _, command := range steps {
@@ -311,11 +327,15 @@ func unreadProducts(task string, steps [][]appStep) []problem {
 	}
 	var found []problem
 	for _, product := range built {
-		var writes, reads []int
+		var writes, reads, deletes []int
 		installed := -1
 		for i, command := range steps {
 			for _, step := range command {
 				switch {
+				case step.deletes:
+					if step.product == product || strings.HasPrefix(product, step.product+"/") {
+						deletes = append(deletes, i)
+					}
 				case step.product != product:
 				case step.installs:
 					if installed < 0 {
@@ -331,7 +351,7 @@ func unreadProducts(task string, steps [][]appStep) []problem {
 		readBetween := func(after, before int) bool {
 			return slices.ContainsFunc(reads, func(r int) bool { return after < r && r < before })
 		}
-		last, beforeInstall := -1, -1
+		last, beforeInstall := -1, -1 // the last write, and the last before the first install, or of all
 		for _, w := range writes {
 			last = w
 			if installed < 0 || w < installed {
@@ -347,7 +367,24 @@ func unreadProducts(task string, steps [][]appStep) []problem {
 				"server: write it alone first, then read it, then install it"})
 		case last > installed && !readBetween(last, len(steps)):
 			found = append(found, problem{task, never})
+		case !deletedBefore(writes, deletes, beforeInstall):
+			found = append(found, problem{task, "builds the app (" + product + ") over the one an earlier build " +
+				"left: delete it first, rm -f " + product + ", so tools/serverurl never reads an old one"})
 		}
 	}
 	return found
+}
+
+// deletedBefore is whether a command deletes the product between relied, the write a read relies on, and the write
+// before it, both among writes, the commands that write it, so the read finds what relied wrote or nothing (deletes).
+func deletedBefore(writes, deletes []int, relied int) bool {
+	at := slices.Index(writes, relied)
+	if at < 0 {
+		return true // no write to rely on, which is another problem
+	}
+	previous := -1
+	if at > 0 {
+		previous = writes[at-1]
+	}
+	return slices.ContainsFunc(deletes, func(d int) bool { return previous < d && d < relied })
 }
