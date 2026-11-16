@@ -72,7 +72,8 @@ public struct CollectionTimeline<Row: ObservedRow, Cell: View>: UIViewRepresenta
         /// One full-width row per item, as tall as its content; the estimate is a one-line bubble. Each row sets the
         /// room above itself, so the list adds none between them; it keeps the screen's margin at its sides.
         private static func layout() -> UICollectionViewLayout {
-            let estimate = UIFont.preferredFont(forTextStyle: .body).lineHeight * 2 + Tokens.Space.x5
+            let line = UIFont.preferredFont(forTextStyle: Tokens.UIKitTextStyle.body).lineHeight
+            let estimate = line * 2 + Tokens.Space.x5
             let size = NSCollectionLayoutSize(
                 widthDimension: .fractionalWidth(1), heightDimension: .estimated(estimate))
             let group = NSCollectionLayoutGroup.vertical(

@@ -32,7 +32,7 @@ public struct Callout: View {
     private let action: Action?
     /// The glyph column, a standalone icon wide, so the words start in one place in every callout, whatever the
     /// glyph's width.
-    @ScaledMetric(relativeTo: .body) private var glyphColumn = Tokens.Size.iconStandalone
+    @ScaledMetric(relativeTo: Tokens.TextStyle.body) private var glyphColumn = Tokens.Size.iconStandalone
     @Environment(\.dynamicTypeSize) private var textSize
 
     public init(tone: Tone = .plain, symbol: String, title: String? = nil, message: String, action: Action? = nil) {

@@ -7,7 +7,7 @@ public struct Pill: View {
     private let count: Int?
     private let selected: Bool
     private let action: () -> Void
-    @ScaledMetric(relativeTo: .subheadline) private var height = Tokens.Size.pill
+    @ScaledMetric(relativeTo: Tokens.TextStyle.smallButton) private var height = Tokens.Size.pill
 
     /// count is the filter's unread count, left out at none.
     public init(_ label: String, count: Int? = nil, selected: Bool, action: @escaping () -> Void) {
@@ -47,7 +47,7 @@ public struct PillBar<Pills: View>: View {
     private let onAdd: () -> Void
     private let addLabel: String
     @ViewBuilder private let pills: Pills
-    @ScaledMetric(relativeTo: .subheadline) private var height = Tokens.Size.pill
+    @ScaledMetric(relativeTo: Tokens.TextStyle.smallButton) private var height = Tokens.Size.pill
 
     public init(addLabel: String, onAdd: @escaping () -> Void, @ViewBuilder pills: () -> Pills) {
         self.addLabel = addLabel

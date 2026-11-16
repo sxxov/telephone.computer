@@ -9,8 +9,8 @@ public struct HistoryRing: View {
     private let total: Int
     private let loaded: Int
     private let loading: Int
-    @ScaledMetric(relativeTo: .body) private var diameter = Tokens.Size.iconStandalone
-    @ScaledMetric(relativeTo: .body) private var arm = Tokens.Size.ringArm
+    @ScaledMetric(relativeTo: Tokens.TextStyle.body) private var diameter = Tokens.Size.iconStandalone
+    @ScaledMetric(relativeTo: Tokens.TextStyle.body) private var arm = Tokens.Size.ringArm
 
     /// total is every message of the chat the source can load; loaded what is on the phone; loading what is found
     /// and on its way.

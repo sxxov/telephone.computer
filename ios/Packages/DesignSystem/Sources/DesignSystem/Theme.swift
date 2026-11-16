@@ -40,14 +40,14 @@ extension View {
 /// with the text up to the largest standard size and no further, as the button's glyph is.
 @propertyWrapper
 struct StandaloneHit: DynamicProperty {
-    @ScaledMetric(relativeTo: .body) private var scaled = Tokens.Size.hit
+    @ScaledMetric(relativeTo: Tokens.TextStyle.body) private var scaled = Tokens.Size.hit
     @Environment(\.dynamicTypeSize) private var textSize
 
     var wrappedValue: CGFloat {
         textSize > .xxxLarge ? Self.largest : scaled
     }
 
-    private static let largest = UIFontMetrics(forTextStyle: .body).scaledValue(
+    private static let largest = UIFontMetrics(forTextStyle: Tokens.UIKitTextStyle.body).scaledValue(
         for: Tokens.Size.hit, compatibleWith: UITraitCollection(preferredContentSizeCategory: .extraExtraExtraLarge))
 }
 

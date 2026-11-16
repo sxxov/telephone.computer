@@ -19,8 +19,10 @@ public struct MessageStatusMark: View {
     private let surface: Surface
     // The ems of Typography.micro's and supporting's text styles, grown with the text from their sizes at the default
     // text size.
-    @ScaledMetric(relativeTo: .caption2) private var microEm = MessageStatusMark.em(.caption2)
-    @ScaledMetric(relativeTo: .subheadline) private var supportingEm = MessageStatusMark.em(.subheadline)
+    @ScaledMetric(relativeTo: Tokens.TextStyle.micro) private var microEm = MessageStatusMark.em(
+        Tokens.UIKitTextStyle.micro)
+    @ScaledMetric(relativeTo: Tokens.TextStyle.supporting) private var supportingEm = MessageStatusMark.em(
+        Tokens.UIKitTextStyle.supporting)
 
     public init(_ status: MessageStatus, on surface: Surface) {
         self.status = status

@@ -5,7 +5,7 @@ import SwiftUI
 public struct UnreadBadge: View {
     private let count: Int
     private let muted: Bool
-    @ScaledMetric(relativeTo: .footnote) private var height = Tokens.Size.count
+    @ScaledMetric(relativeTo: Tokens.TextStyle.caption) private var height = Tokens.Size.count
 
     public init(_ count: Int, muted: Bool = false) {
         self.count = count
