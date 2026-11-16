@@ -21,6 +21,8 @@ import (
 	"github.com/go-jose/go-jose/v4"
 	"github.com/go-jose/go-jose/v4/jwt"
 
+	"telephone.computer/server/config"
+	"telephone.computer/server/google"
 	"telephone.computer/shared/httpstub"
 	"telephone.computer/shared/logtest"
 	"telephone.computer/shared/sensitive"
@@ -60,7 +62,8 @@ func appStoreClient(client *http.Client) *appStoreAPI {
 }
 
 func playClient(client *http.Client) *playAPI {
-	return &playAPI{client: client, packageName: packageName, account: account, key: secretPEM(playKey)}
+	account := config.ServiceAccount{Email: account, Key: secretPEM(playKey)}
+	return &playAPI{client: client, packageName: packageName, tokens: google.New(account, playScope, client)}
 }
 
 // The App Store Server API's token is a JWT the App Store Connect key signs, naming the key, its issuer and the app,
@@ -186,7 +189,7 @@ func playAssertion(now time.Time) string {
 
 // tokenExchange is Google's token endpoint giving access for the assertion the account signs at now.
 func tokenExchange(now time.Time, access string) httpstub.Exchange {
-	return httpstub.Post(GoogleTokens,
+	return httpstub.Post(google.TokenURI,
 		"assertion="+playAssertion(now)+"&grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer",
 		httpstub.Response{Status: 200, Body: httpstub.Body(
 			`{"access_token":"` + access + `","expires_in":3599,"token_type":"Bearer"}`)})
@@ -301,7 +304,7 @@ func TestPlayPurchaseReadsThatFail(t *testing.T) {
 func TestPlayAccessFailuresAndPrintingTheClient(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		refused := httpstub.Post(GoogleTokens,
+		refused := httpstub.Post(google.TokenURI,
 			"assertion="+playAssertion(time.Now())+"&grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer",
 			httpstub.Response{Status: 400, Body: httpstub.Body(`{"error":"invalid_grant"}`)})
 		empty := tokenExchange(time.Now(), "")

@@ -18,6 +18,7 @@ import (
 	"telephone.computer/server/authz"
 	billingdb "telephone.computer/server/billing/gen"
 	"telephone.computer/server/config"
+	"telephone.computer/server/google"
 	"telephone.computer/server/identity/idtoken"
 	"telephone.computer/server/identity/session"
 	apiv1 "telephone.computer/shared/gen/api/v1"
@@ -64,7 +65,7 @@ func New(cfg config.Billing, control *sqltx.File, tokens *idtoken.Checker, roots
 	}
 	if p := cfg.Play; p.PackageName != "" {
 		s.play = &play{packageName: p.PackageName}
-		s.playAPI = &playAPI{client: client, packageName: p.PackageName, account: p.Account.Email, key: p.Account.Key}
+		s.playAPI = &playAPI{client: client, packageName: p.PackageName, tokens: google.New(p.Account, playScope, client)}
 		s.pushes = tokens.Pushes(p)
 	}
 	return s
