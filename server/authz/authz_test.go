@@ -73,7 +73,7 @@ func spaces(ctx context.Context, f *sqltx.File) (workEnds time.Time, err error) 
 					return err
 				}
 			}
-			if err := member(ctx, tx, m.space, m.user, m.role, int64(i)); err != nil {
+			if err := authztest.Member(ctx, tx, m.space, m.user, m.role, int64(i)); err != nil {
 				return err
 			}
 		}
@@ -97,13 +97,6 @@ func spaces(ctx context.Context, f *sqltx.File) (workEnds time.Time, err error) 
 	workEnds = time.UnixMilli(start.Add(workPaidFor).UnixMilli())
 	return workEnds, errors.Join(
 		storetest.PaidUntil(ctx, f, lapsed, start.Add(-time.Hour)), storetest.PaidUntil(ctx, f, work, workEnds))
-}
-
-// member adds user to space as role, as no product code but authz's writes may: a fixture.
-func member(ctx context.Context, tx *sql.Tx, space, user string, role apiv1.Role, joined int64) error {
-	_, err := tx.ExecContext(ctx, "INSERT INTO space_members (space_id, user_id, role, joined_at) VALUES (?, ?, ?, ?)",
-		space, user, role, joined)
-	return err
 }
 
 // assigned assigns owner's chat to space at at, as no product code but authz's writes may: a fixture.

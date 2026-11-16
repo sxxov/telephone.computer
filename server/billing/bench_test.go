@@ -18,6 +18,7 @@ import (
 
 	"telephone.computer/server/api/apitest"
 	"telephone.computer/server/authz"
+	"telephone.computer/server/authz/authztest"
 	billingdb "telephone.computer/server/billing/gen"
 	"telephone.computer/server/config"
 	serverv1 "telephone.computer/server/gen/server/v1"
@@ -118,9 +119,7 @@ func newBench(ctx context.Context, open func() *sqltx.File, client *http.Client)
 					return err
 				}
 			}
-			// no product code but authz's writes adds a member
-			if _, err := tx.ExecContext(ctx, "INSERT INTO space_members (space_id, user_id, role, joined_at) "+
-				"VALUES (?, ?, ?, ?)", m.space, m.user, m.role, i); err != nil {
+			if err := authztest.Member(ctx, tx, m.space, m.user, m.role, int64(i)); err != nil {
 				return err
 			}
 		}

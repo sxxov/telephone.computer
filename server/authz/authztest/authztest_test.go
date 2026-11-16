@@ -42,11 +42,10 @@ func shared(ctx context.Context, f *sqltx.File) error {
 		if err != nil {
 			return err
 		}
-		// no product code but authz's writes adds a member or an assignment
-		if _, err := tx.ExecContext(ctx, "INSERT INTO space_members (space_id, user_id, role, joined_at) "+
-			"VALUES (?, 'ana', 'owner', 0)", family); err != nil {
+		if err := authztest.Member(ctx, tx, family, "ana", apiv1.Role_ROLE_OWNER, 0); err != nil {
 			return err
 		}
+		// no product code but authz's writes adds an assignment
 		if _, err := tx.ExecContext(ctx, "INSERT INTO space_assignments (space_id, owner_id, chat_key, assigned_at) "+
 			"VALUES (?, 'ana', ?, 0)", family, chat); err != nil {
 			return err
