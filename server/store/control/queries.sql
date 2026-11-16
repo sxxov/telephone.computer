@@ -229,6 +229,7 @@ WHERE NOT EXISTS (SELECT 1 FROM deferred AS d WHERE d.kind = @kind AND d.key = @
 SELECT rung_at FROM push_registrations WHERE device_id = @device_id;
 
 -- name: SetDeviceRungAt :exec
+-- Records when the doorbell for the server's own changes to a device was last due.
 UPDATE push_registrations SET rung_at = @rung_at WHERE device_id = @device_id;
 
 -- name: LoginRungAt :one
@@ -236,6 +237,7 @@ UPDATE push_registrations SET rung_at = @rung_at WHERE device_id = @device_id;
 SELECT rung_at FROM push_logins WHERE device_id = @device_id AND login = @login;
 
 -- name: SetLoginRungAt :exec
+-- Records when the doorbell for a login on a device was last due.
 UPDATE push_logins SET rung_at = @rung_at WHERE device_id = @device_id AND login = @login;
 
 -- name: RegisteredDevices :many

@@ -799,6 +799,7 @@ type SetDeviceRungAtParams struct {
 	DeviceID string
 }
 
+// Records when the doorbell for the server's own changes to a device was last due.
 func (q *Queries) SetDeviceRungAt(ctx context.Context, arg SetDeviceRungAtParams) error {
 	_, err := q.db.ExecContext(ctx, setDeviceRungAt, arg.RungAt, arg.DeviceID)
 	return err
@@ -831,6 +832,7 @@ type SetLoginRungAtParams struct {
 	Login    string
 }
 
+// Records when the doorbell for a login on a device was last due.
 func (q *Queries) SetLoginRungAt(ctx context.Context, arg SetLoginRungAtParams) error {
 	_, err := q.db.ExecContext(ctx, setLoginRungAt, arg.RungAt, arg.DeviceID, arg.Login)
 	return err
