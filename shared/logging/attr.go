@@ -2,12 +2,12 @@ package logging
 
 import (
 	"errors"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/url"
 	"reflect"
 	"runtime/debug"
-	"strconv"
 	"time"
 
 	"connectrpc.com/connect"
@@ -138,14 +138,13 @@ func (Attrs) Applied(n int) slog.Attr { return attr("applied", slog.IntValue(n),
 // Ended is a count of grants with no end that were ended.
 func (Attrs) Ended(n int) slog.Attr { return attr("ended", slog.IntValue(n), unreported) }
 
-// Kind is a deferred row's kind (server.v1's DeferredKind, which shared/ cannot import), by its value's name. A value
-// the enum does not declare is logged by its number.
-func (Attrs) Kind(kind protoreflect.Enum) slog.Attr {
-	name := strconv.Itoa(int(kind.Number()))
-	if value := kind.Descriptor().Values().ByNumber(kind.Number()); value != nil {
-		name = string(value.Name())
-	}
-	return attr("kind", slog.StringValue(name), asTag)
+// Kind is a deferred row's kind (server.v1's DeferredKind, which shared/ cannot import), by its enum name as its
+// generated String gives it.
+func (Attrs) Kind(kind interface {
+	protoreflect.Enum
+	fmt.Stringer
+}) slog.Attr {
+	return attr("kind", slog.StringValue(kind.String()), asTag)
 }
 
 // Set is the name of files the replica copies together, such as control.db or tenant files.
