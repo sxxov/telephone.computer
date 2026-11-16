@@ -17,7 +17,9 @@ pair, so connectors and clients share one shape. Nothing changes for a connector
 
 It also fixes the sender of a target built from `ReplyToUser`/`ReplyToLogin`: when `ReplyToLogin` names no login (a
 connector may set it for any user whose login ID it can derive, as mautrix-whatsapp does from a phone number), the
-sender was left empty in a portal without a receiver; it now falls back to `ReplyToUser`'s ghost.
+sender was left empty in a portal without a receiver; it now falls back to `ReplyToUser`'s ghost. A target whose
+`ReplyToUser` is empty (a connector that cannot name the sender) keeps no sender, rather than getting the ghost with
+an empty ID, which `GetGhostByID` would create in the database.
 
 The new key's name is a proposal. On main, crypto/encryptmegolm.go clears `BeeperQuote` from the unencrypted
 `m.relates_to`; it should clear `BeeperQuoteSender` with it.
@@ -43,7 +45,7 @@ The new key's name is a proposal. On main, crypto/encryptmegolm.go clears `Beepe
  					}
 -				} else {
 +				}
-+				if replyTo.SenderMXID == "" {
++				if replyTo.SenderMXID == "" && currentMsg.ReplyToUser != "" {
  					ghost, err := portal.Bridge.GetGhostByID(ctx, currentMsg.ReplyToUser)
  					if err != nil {
  						log.Err(err).

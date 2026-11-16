@@ -170,6 +170,23 @@ func TestAReplyToAMessageDeletedForEveryoneKeepsNoCopy(t *testing.T) {
 	}
 }
 
+// A copy whose sender the network did not name makes bridgev2 no ghost: there is no one to name.
+func TestACopyWithNoSenderMakesNoGhost(t *testing.T) {
+	t.Parallel()
+	b, err := start(t.Context(), coreSQLite.Open(t), sqlitetest.Empty.Open(t), &network{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(b.bridge.Stop)
+	if err := b.send(carrying(dm, me, 2, carried{bridgev2.EventSender{}, text("hi")})); err != nil {
+		t.Fatal(err)
+	}
+	ghost, err := b.bridge.GetExistingGhostByID(t.Context(), "")
+	if err != nil || ghost != nil {
+		t.Errorf("bridgev2 holds %+v (%v); want no ghost without an id", ghost, err)
+	}
+}
+
 // stored is a media copy's content as a row's quote_media_json holds it.
 func stored(t *testing.T, c *event.MessageEventContent) string {
 	media, err := json.Marshal(c)

@@ -2839,7 +2839,7 @@ func (portal *Portal) getRelationMeta(
 						replyTo.SenderMXID = userLogin.UserMXID
 					}
 				}
-				if replyTo.SenderMXID == "" {
+				if replyTo.SenderMXID == "" && currentMsg.ReplyToUser != "" {
 					ghost, err := portal.Bridge.GetGhostByID(ctx, currentMsg.ReplyToUser)
 					if err != nil {
 						log.Err(err).
