@@ -25,7 +25,7 @@ fun dimensions(gap: Float) {
 fun colours() {
     listOf(
         // A colour's number is a number too, so a colour written as one is found twice.
-        Color(0xFF000000), // want "^(RawColor: Color\(0xFF000000\) makes a colour|RawNumber: 0xFF000000 is a number)"
+        Color(0xFF000000), // want "^RawColor: Color\(0xFF000000\) makes" // want "^RawNumber: 0xFF000000 is a number"
         Color.Red, // want "^RawColor: Color.Red "
         Color.hsv(0f, 0f, 0f), // want "^RawColor: "
         androidx.compose.ui.graphics.Color.Red, // want "^RawColor: androidx.compose.ui.graphics.Color.Red "

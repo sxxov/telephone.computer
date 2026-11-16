@@ -2,3 +2,4 @@ first line
 second # want "bad thing"
 third
 fourth # want "other.*thing"
+fifth # want "thing" # want "other thing"

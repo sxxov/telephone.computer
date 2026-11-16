@@ -9,7 +9,7 @@ import (
 	"syscall"
 )
 
-func Spoof()  { // want "gofmt: File is not properly formatted"
+func Spoof()  { // want "gofmt: File is not properly formatted" // want "goimports: File is not properly formatted"
 	_ = exec.Command("true")
 	_, _, _ = syscall.RawSyscall(syscall.SYS_GETPID, 0, 0, 0) // want "forbidigo: .*a raw system call can start a process"
 }

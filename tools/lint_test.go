@@ -72,18 +72,23 @@ func refusedImports(dir string) (int, error) {
 		return 0, err
 	}
 	marked := 0
-	for at, pattern := range marks {
+	for at, patterns := range marks {
 		file, _, _ := strings.Cut(at, ":")
-		if !strings.HasSuffix(file, "_test.go") && strings.Contains(pattern.String(), "content-path") {
-			marked++
+		for _, pattern := range patterns {
+			if !strings.HasSuffix(file, "_test.go") && strings.Contains(pattern.String(), "content-path") {
+				marked++
+			}
 		}
 	}
 	return marked, nil
 }
 
-// lintIn runs golangci-lint over patterns in dir with env added, as check:lint does, and returns its issues.
+// lintIn runs golangci-lint over patterns in dir with env added, as check:lint does, and returns its issues: every
+// one, though check:lint shows only the first at a line (--uniq-by-line), so that each line's findings meet its marks
+// one to one.
 func lintIn(t *testing.T, dir string, env, patterns []string) ([]baselines.Finding, error) {
-	args := append([]string{"run", "--allow-parallel-runners", "--output.json.path=stdout"}, patterns...)
+	args := append([]string{"run", "--allow-parallel-runners", "--uniq-by-line=false", "--output.json.path=stdout"},
+		patterns...)
 	out, err := command.Output(t.Context(), command.Spec{Dir: dir, Env: env},
 		"golangci-lint", args...)
 	var failed *command.Error
