@@ -98,30 +98,37 @@ fun ReplySheet(
 }
 
 // The sheet's head, which stays put while the options scroll: the grabber, the message held to its lines, and any real
-// reply. A tap on the grabber or the message shrinks the sheet (onCollapse).
+// reply. A tap on the grabber or the message shrinks the sheet (onCollapse). The two are one target, which TalkBack
+// reads as the message: apart, each is under the 48 dp a touch target needs, and they sit too close for either to grow
+// to it.
 @Composable
 private fun SheetHeader(
     target: ReplyTarget,
     onCollapse: () -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(Tokens.Space.x0_5)) {
-        Grabber(onCollapse)
-        MessageBody(
-            target.message,
-            target.time,
-            place = BodyPlace.Sheet,
-            modifier =
-                Modifier
-                    .clickable(
-                        onClickLabel = stringResource(R.string.ds_show_fewer),
-                        role = Role.Button,
-                        onClick = onCollapse,
-                    ).padding(
+    val gap = Arrangement.spacedBy(Tokens.Space.x0_5)
+    Column(verticalArrangement = gap) {
+        Column(
+            Modifier.clickable(
+                onClickLabel = stringResource(R.string.ds_show_fewer),
+                role = Role.Button,
+                onClick = onCollapse,
+            ),
+            verticalArrangement = gap,
+        ) {
+            Grabber()
+            MessageBody(
+                target.message,
+                target.time,
+                place = BodyPlace.Sheet,
+                modifier =
+                    Modifier.padding(
                         start = Tokens.Layout.bubblePadH - Tokens.Space.x1_5,
                         end = Tokens.Layout.bubblePadH - Tokens.Space.x1_5,
                         bottom = Tokens.Layout.bubblePadV,
                     ),
-        )
+            )
+        }
         target.realReply?.let { Quote(it, on = QuoteSurface.Bubble, modifier = Modifier.fillMaxWidth()) }
     }
 }
@@ -165,18 +172,13 @@ data class ReplyOption(
     val source: String,
 )
 
-// The sheet's own grabber, which shrinks it into the strip on a tap.
+// The sheet's own grabber, which shrinks it into the strip on a tap, with the message (SheetHeader).
 @Composable
-private fun Grabber(onCollapse: () -> Unit) {
+private fun Grabber() {
     Box(
         Modifier
             .fillMaxWidth()
-            .height(Tokens.Size.hit / 2)
-            .clickable(
-                onClickLabel = stringResource(R.string.ds_show_fewer),
-                role = Role.Button,
-                onClick = onCollapse,
-            ),
+            .height(Tokens.Size.hit / 2),
         contentAlignment = Alignment.Center,
     ) {
         Box(

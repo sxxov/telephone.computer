@@ -45,7 +45,8 @@ internal fun MessageBody(
     val label = (if (row.edited) stringResource(R.string.ds_edited, time) else time).replace(' ', NO_BREAK_SPACE)
     val laid = remember { Laid() }
     SkeletonInk(if (row.fromMe) colors.skeletonOnMine else colors.skeletonInk) {
-        BubbleColumn(fills = place.fills, modifier = modifier.readAsOne(skeletonActive())) {
+        val node = if (place.ownNode) Modifier.readAsOne(skeletonActive()) else Modifier
+        BubbleColumn(fills = place.fills, modifier = modifier.then(node)) {
             if (row.senderName.isNotEmpty()) {
                 SkeletonText(row.senderName, Tokens.Typography.captionStrong, quiet, lines = 1..1)
             }
