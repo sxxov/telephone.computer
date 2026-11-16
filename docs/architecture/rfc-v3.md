@@ -1404,8 +1404,8 @@ gate per batch, so the lock does not queue lanes for hours (the sibling's lesson
 
 ### 9.3 UI verification
 
-- **Snapshots, not assertions.** Snapshot tests are generated from previews: Roborazzi or Paparazzi on the JVM,
-  swift-snapshot-testing on iOS. **No test asserts a padding, colour or dp value.**
+- **Snapshots, not assertions.** Snapshot tests are generated from previews: Roborazzi on the JVM, at the API level
+  the app targets, swift-snapshot-testing on iOS. **No test asserts a padding, colour or dp value.**
 - **Accessibility audits** (`performAccessibilityAudit()`, ATF) run at default and largest text and catch clipping,
   contrast and small targets.
 - **Motion and resume** are state machines tested at L1 with fake time (§9.4). Real transitions are covered at L6,
