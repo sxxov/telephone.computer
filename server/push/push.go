@@ -20,11 +20,13 @@ import (
 // Pace is the least time between two doorbells to one device for one login, or for the server's changes (RFC §7.8).
 const Pace = 10 * time.Second
 
-// collapseServer is the collapse key of the server's own doorbells. A login's is collapseLogin and its reference, which
-// never holds a colon, so no two collapse keys of a device are the same, nor any the challenge's.
+// The collapse keys of a device's doorbells: collapseServer for the server's own, collapseLogin and its reference for
+// a login's, and CollapseChallenge for a challenge (server/identity). A reference never holds a colon, so no two
+// collapse keys of a device are the same.
 const (
-	collapseServer = "server"
-	collapseLogin  = "login:"
+	collapseServer    = "server"
+	collapseLogin     = "login:"
+	CollapseChallenge = "challenge"
 )
 
 // Ring schedules a doorbell for device naming login, or for the server's own changes when login is empty, in the

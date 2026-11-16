@@ -19,10 +19,6 @@ const (
 	challengeFor   = time.Minute
 )
 
-// collapseChallenge is the collapse key of a challenge doorbell. No other doorbell's is: push's are "server" and
-// "login:" with a login's reference.
-const collapseChallenge = "challenge"
-
 // sentTo is a gateway token a challenge was sent to.
 type sentTo struct {
 	gateway apiv1.PushGateway
@@ -69,7 +65,7 @@ func (c *challenges) send(ctx context.Context, gateway apiv1.PushGateway, token 
 	}
 	c.sent[key] = ours
 	c.mu.Unlock()
-	err = c.gateways.Send(ctx, gateway, token, collapseChallenge, &apiv1.Doorbell{Challenge: ours.value})
+	err = c.gateways.Send(ctx, gateway, token, push.CollapseChallenge, &apiv1.Doorbell{Challenge: ours.value})
 	if err != nil {
 		c.mu.Lock()
 		if c.sent[key] == ours {
