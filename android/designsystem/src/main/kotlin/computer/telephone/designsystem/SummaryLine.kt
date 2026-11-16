@@ -7,13 +7,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.layout.MultiContentMeasurePolicy
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.Placeholder
@@ -22,8 +26,8 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.TextUnit
 import computer.telephone.coreclient.MediaKind
 import computer.telephone.coreclient.MessageSummary
@@ -76,34 +80,54 @@ fun SummaryLine(
         SkeletonText(line(wordsOf(summary)), style, modifier, lines = lines, inlineContent = inline)
         return
     }
-    // The whole line where it fits, else the glyph and the length, chosen in the one measure pass from the whole line's
-    // own layout, so no frame draws it cut short.
     val whole = line(wordsOf(summary))
-    val laid = remember { Laid() }
     Layout(
         contents =
             listOf(
-                {
-                    Text(
-                        whole,
-                        style = style,
-                        minLines = lines.first,
-                        maxLines = lines.last,
-                        overflow = TextOverflow.Ellipsis,
-                        inlineContent = inline,
-                        onTextLayout = { laid.value = it },
-                        modifier = Modifier.skeleton(skeletonActive(), laid, skeletonInk()),
-                    )
-                },
+                { SkeletonText(whole, style, lines = lines, inlineContent = inline) },
+                { SkeletonText(whole, style, lines = lines.first..Int.MAX_VALUE, inlineContent = inline) },
                 { SkeletonText(line(lengthOf(summary.durationMs)), style, lines = lines, inlineContent = inline) },
             ),
         modifier = modifier,
-    ) { (wholeLine, glyphAndLength), constraints ->
-        val placeable =
-            wholeLine.first().measure(constraints).takeUnless { laid.value?.hasVisualOverflow == true }
-                ?: glyphAndLength.first().measure(constraints)
-        layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+        measurePolicy = WholeOrLength,
+    )
+}
+
+// A voice note's line: the whole line where its lines hold it, else the glyph and the length. Its parts: the whole line
+// at the lines, the whole line with no limit, never drawn, and the glyph and the length. Where the second is taller,
+// the lines cut the whole line. Chosen in the one measure pass, so no frame draws it cut short. Asked its own size
+// (a bubble asks how wide its parts would be), it is the whole line's.
+private object WholeOrLength : MultiContentMeasurePolicy {
+    override fun MeasureScope.measure(
+        measurables: List<List<Measurable>>,
+        constraints: Constraints,
+    ): MeasureResult {
+        val (limited, unlimited, glyphAndLength) = measurables
+        val wholeLine = limited.single().measure(constraints)
+        val uncut = unlimited.single().measure(constraints.copy(maxHeight = Constraints.Infinity))
+        val placeable = if (uncut.height > wholeLine.height) glyphAndLength.single().measure(constraints) else wholeLine
+        return layout(placeable.width, placeable.height) { placeable.place(0, 0) }
     }
+
+    override fun IntrinsicMeasureScope.minIntrinsicWidth(
+        measurables: List<List<IntrinsicMeasurable>>,
+        height: Int,
+    ): Int = measurables.first().single().minIntrinsicWidth(height)
+
+    override fun IntrinsicMeasureScope.maxIntrinsicWidth(
+        measurables: List<List<IntrinsicMeasurable>>,
+        height: Int,
+    ): Int = measurables.first().single().maxIntrinsicWidth(height)
+
+    override fun IntrinsicMeasureScope.minIntrinsicHeight(
+        measurables: List<List<IntrinsicMeasurable>>,
+        width: Int,
+    ): Int = measurables.first().single().minIntrinsicHeight(width)
+
+    override fun IntrinsicMeasureScope.maxIntrinsicHeight(
+        measurables: List<List<IntrinsicMeasurable>>,
+        width: Int,
+    ): Int = measurables.first().single().maxIntrinsicHeight(width)
 }
 
 // The notice a message deleted for everyone shows in place of its words: "You deleted this message" for the person's
