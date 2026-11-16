@@ -2838,7 +2838,8 @@ func (portal *Portal) getRelationMeta(
 					} else if userLogin != nil {
 						replyTo.SenderMXID = userLogin.UserMXID
 					}
-				} else {
+				}
+				if replyTo.SenderMXID == "" {
 					ghost, err := portal.Bridge.GetGhostByID(ctx, currentMsg.ReplyToUser)
 					if err != nil {
 						log.Err(err).
@@ -2875,6 +2876,15 @@ func (portal *Portal) getRelationMeta(
 	return
 }
 
+func applyReplyQuote(ctx context.Context, content *event.MessageEventContent, replyTo *database.Message, quote *event.MessageEventContent) {
+	if quote == nil || replyTo == nil || content.RelatesTo.GetReplyTo() == "" {
+		return
+	}
+	if err := content.RelatesTo.InReplyTo.SetQuote(replyTo.SenderMXID, quote); err != nil {
+		zerolog.Ctx(ctx).Err(err).Msg("Failed to marshal reply quote")
+	}
+}
+
 func (portal *Portal) applyRelationMeta(ctx context.Context, content *event.MessageEventContent, replyTo, threadRoot, prevThreadEvent *database.Message) {
 	if content.Mentions == nil {
 		content.Mentions = &event.Mentions{}
@@ -2902,15 +2912,6 @@ func (portal *Portal) applyRelationMeta(ctx context.Context, content *event.Mess
 			}
 		}
 		content.Mentions.Add(replyTo.SenderMXID)
-	}
-}
-
-func applyReplyQuote(ctx context.Context, content *event.MessageEventContent, replyTo *database.Message, quote *event.MessageEventContent) {
-	if quote == nil || replyTo == nil || content.RelatesTo.GetReplyTo() == "" {
-		return
-	}
-	if err := content.RelatesTo.InReplyTo.SetQuote(replyTo.SenderMXID, quote); err != nil {
-		zerolog.Ctx(ctx).Err(err).Msg("Failed to marshal reply quote")
 	}
 }
 

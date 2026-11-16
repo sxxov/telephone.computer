@@ -1,6 +1,7 @@
 package bridge
 
 import (
+	"cmp"
 	"encoding/json"
 	"reflect"
 	"slices"
@@ -30,6 +31,7 @@ func TestAReplyKeepsTheCopyOfItsTargetItCarries(t *testing.T) {
 		return func(m *coredb.Message) { m.QuoteSender, m.QuoteText = string(alice.Sender), text }
 	}
 	for name, tc := range map[string]struct {
+		chat    networkid.PortalKey // dm when zero
 		from    bridgev2.EventSender
 		copied  carried
 		history bool
@@ -67,6 +69,11 @@ func TestAReplyKeepsTheCopyOfItsTargetItCarries(t *testing.T) {
 				m.QuoteMediaJson = sticker
 			}),
 		},
+		"a copy in a group, of a contact the network also names by a login they lack": {
+			chat: family, from: me, copied: carried{bridgev2.EventSender{Sender: alice.Sender, SenderLogin: "alice"},
+				text("hi")},
+			want: with(reply, fromAlice("hi")),
+		},
 		"a copy whose sender the network did not name": {
 			from: me, copied: carried{bridgev2.EventSender{}, text("hi")},
 			want: with(reply, func(m *coredb.Message) { m.QuoteText = "hi" }),
@@ -82,7 +89,7 @@ func TestAReplyKeepsTheCopyOfItsTargetItCarries(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			got := replyArrives(t, tc.from, tc.copied, tc.history, tc.then...)
+			got := replyArrives(t, cmp.Or(tc.chat, dm), tc.from, tc.copied, tc.history, tc.then...)
 			if want := []coredb.Message{tc.want}; !reflect.DeepEqual(got, want) {
 				t.Errorf("parts %+v; want %+v", got, want)
 			}
@@ -107,7 +114,7 @@ func TestAMessageDeletedForEveryoneLeavesNoCopyInItsReplies(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			got := replyArrives(t, me, carried{alice, text("hi")}, false, sent(dm, "m1", alice, 1, text("hi")),
+			got := replyArrives(t, dm, me, carried{alice, text("hi")}, false, sent(dm, "m1", alice, 1, text("hi")),
 				sent(dm, "m3", alice, 3, text("bye")), removed(dm, tc.deleted, alice, 4))
 			i := slices.IndexFunc(got, func(m coredb.Message) bool { return m.SourceID == sourceID("m2") })
 			if i < 0 || !reflect.DeepEqual(got[i], tc.want) {
@@ -135,10 +142,10 @@ type carried struct {
 
 // replyArrives is the parts of a chat in which a sender's reply m2, to a message m1 the chat lacks, arrived at their
 // second time, live or in history, carrying its copy of m1; then the network sent the events then.
-func replyArrives(t *testing.T, from bridgev2.EventSender, copied carried, history bool,
+func replyArrives(t *testing.T, chat networkid.PortalKey, from bridgev2.EventSender, copied carried, history bool,
 	then ...bridgev2.RemoteEvent,
 ) []coredb.Message {
-	converted := quoting("m1", sent(dm, "m2", from, 2, text("hello"))).Data
+	converted := quoting("m1", sent(chat, "m2", from, 2, text("hello"))).Data
 	converted.ReplyToUser, converted.ReplyToLogin = copied.by.Sender, copied.by.SenderLogin
 	converted.ReplyToQuote = copied.content
 	n := &network{}
@@ -148,10 +155,10 @@ func replyArrives(t *testing.T, from bridgev2.EventSender, copied carried, histo
 		n.history = bridgev2.FetchMessagesResponse{Messages: []*bridgev2.BackfillMessage{{ID: "m2", Sender: from,
 			Timestamp: at(2), ConvertedMessage: converted}}}
 		// The chat is made, and backfilled, as the network syncs it.
-		events = append(events, resynced(dm, 0, bridgev2.ChatInfo{CanBackfill: true}))
+		events = append(events, resynced(chat, 0, bridgev2.ChatInfo{CanBackfill: true}))
 	} else {
 		events = append(events, &simplevent.PreConvertedMessage{
-			EventMeta: in(dm, bridgev2.RemoteEventMessage, from, 2), ID: "m2", Data: converted})
+			EventMeta: in(chat, bridgev2.RemoteEventMessage, from, 2), ID: "m2", Data: converted})
 	}
 	b, err := start(t.Context(), coreSQLite.Open(t), sqlitetest.Empty.Open(t), n)
 	if err != nil {
@@ -161,7 +168,7 @@ func replyArrives(t *testing.T, from bridgev2.EventSender, copied carried, histo
 	if err := b.send(append(events, then...)...); err != nil {
 		t.Fatal(err)
 	}
-	got, err := b.read(t.Context(), dm)
+	got, err := b.read(t.Context(), chat)
 	if err != nil {
 		t.Fatal(err)
 	}
