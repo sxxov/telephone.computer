@@ -60,10 +60,10 @@ var Answers = []string{"(*" + Root + "/server/llm.Gateway).Extract", "(*" + Root
 // server/llm sends OpenAI its API key; server/replica signs the bucket's requests with its key; server/billing signs
 // its requests to the stores' APIs with the owner's App Store Connect and Play service account keys, and sends Play
 // the access token Google's token endpoint gives for the latter; server/push/fcm signs its token requests with the FCM
-// service account's key.
+// service account's key; server/google signs a service account's assertions with its key.
 var SecretReaders = []string{
 	Root + "/server/identity", Root + "/server/llm", Root + "/server/replica", Root + "/server/billing",
-	Root + "/server/push/fcm",
+	Root + "/server/push/fcm", Root + "/server/google",
 }
 
 // SecretFields are the packages that issue or check a credential a schema message carries, so they may use a field
@@ -124,16 +124,16 @@ const Config = Root + "/server/config"
 // Boundaries are the packages that validate what enters: a call's session header and the Connect interceptor, the
 // store webhooks' decoders, the identity providers' tokens, the server's environment, the bucket's listing that a
 // restore reads, OpenAI's answers (server/llm checks each against its schema, the memory contract and the call it
-// answers), Google's answers to the FCM sender (server/push/fcm), the kernel's answers on the machine and the build
-// (server/harden checks the process's uids and gids, the swap and the binary's build information (Trimmed) at boot,
-// server/alert the data volume's blocks), the Matrix side, a recording (Replay checks its format version, its listed
-// types and, in review, every value against the scrubber's rules), and generated code (RFC 8.3). The push relay
-// (server/push) is a boundary that decodes nothing, so it is not listed: it looks the secret in its path up by digest,
-// and drops its body unread.
+// answers), Google's answers to the FCM sender (server/push/fcm), Google's token endpoint's answers (server/google),
+// the kernel's answers on the machine and the build (server/harden checks the process's uids and gids, the swap and
+// the binary's build information (Trimmed) at boot, server/alert the data volume's blocks), the Matrix side, a
+// recording (Replay checks its format version, its listed types and, in review, every value against the scrubber's
+// rules), and generated code (RFC 8.3). The push relay (server/push) is a boundary that decodes nothing, so it is not
+// listed: it looks the secret in its path up by digest, and drops its body unread.
 var Boundaries = []string{
 	Root + "/server/identity/session", Root + "/server/api", Root + "/server/billing", Root + "/server/identity/idtoken",
-	Config, Root + "/server/replica", Root + "/server/llm", Root + "/server/push/fcm", Root + "/server/harden",
-	Root + "/server/alert", Root + "/core/bridge", Replay, Root + "/shared/gen",
+	Config, Root + "/server/replica", Root + "/server/llm", Root + "/server/push/fcm", Root + "/server/google",
+	Root + "/server/harden", Root + "/server/alert", Root + "/core/bridge", Replay, Root + "/shared/gen",
 }
 
 // Networks is the import path of core/networks, which holds a package per network (RFC 5.3): the only code that
