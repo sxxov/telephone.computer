@@ -292,24 +292,7 @@ func (mc *MessageConverter) ToMatrix(
 			cm.ReplyToUser = waid.MakeUserID(lid)
 		}
 		// TODO set reply to room
-		if quote := mc.convertQuotedMessage(ctx, contextInfo.GetQuotedMessage()); quote != nil {
-			quoteSender := lid
-			if quoteSender.IsEmpty() {
-				quoteSender = pcp
-			}
-			replyQuote := &ReplyQuote{Content: quote}
-			if !quoteSender.IsEmpty() {
-				var err error
-				replyQuote.Sender, _, err = mc.getBasicUserInfo(ctx, quoteSender)
-				if err != nil {
-					zerolog.Ctx(ctx).Err(err).Stringer("jid", quoteSender).Msg("Failed to get quoted message sender info")
-				}
-			}
-			if part.Extra == nil {
-				part.Extra = map[string]any{}
-			}
-			part.Extra[ReplyQuoteKey] = replyQuote
-		}
+		cm.ReplyToQuote = mc.convertQuotedMessage(ctx, contextInfo.GetQuotedMessage())
 	}
 	if contextInfo.GetIsForwarded() {
 		hasCaption := part.Content.FileName != "" && part.Content.FileName != part.Content.Body
@@ -342,21 +325,11 @@ func (mc *MessageConverter) ToMatrix(
 	return cm
 }
 
-// ReplyQuoteKey is the extra content key for the copy of the replied-to message that a WhatsApp reply carries.
-const ReplyQuoteKey = "fi.mau.reply_quote"
-
-// ReplyQuote is the copy of the replied-to message that a WhatsApp reply carries (ContextInfo.QuotedMessage), which
-// official clients render the quote from. It lets clients render the quote even when the replied-to message was never
-// bridged, e.g. because it's older than the backfill window.
-type ReplyQuote struct {
-	Sender  id.UserID                  `json:"sender,omitempty"`
-	Content *event.MessageEventContent `json:"content"`
-}
-
-// convertQuotedMessage converts the quoted copy of a message to Matrix content: the text, or the media's type, info
-// and caption without the media itself. It returns nil for an empty quote (which the bridge itself used to send) or
-// a message type that has no simple representation. A wrapped message (view-once, ephemeral or a captioned document)
-// is unwrapped first.
+// convertQuotedMessage converts the copy of the replied-to message that a WhatsApp reply carries
+// (ContextInfo.QuotedMessage), which official clients render the quote from, to Matrix content: the text with its
+// mentions, or the media's type, info and caption without the media itself. It returns nil for an empty quote (which
+// the bridge itself used to send) or a message type that has no simple representation. A wrapped message (view-once,
+// ephemeral or a captioned document) is unwrapped first.
 func (mc *MessageConverter) convertQuotedMessage(ctx context.Context, msg *waE2E.Message) *event.MessageEventContent {
 	if msg == nil {
 		return nil
@@ -372,7 +345,9 @@ func (mc *MessageConverter) convertQuotedMessage(ctx context.Context, msg *waE2E
 		if content.Body == "" {
 			return nil
 		}
+		content.Mentions = &event.Mentions{}
 		mc.parseFormatting(content, false, false)
+		mc.addMentions(ctx, msg.GetExtendedTextMessage().GetContextInfo().GetMentionedJID(), content)
 		return content
 	case msg.ImageMessage != nil:
 		mediaMsg = msg.ImageMessage
@@ -413,5 +388,7 @@ func (mc *MessageConverter) convertQuotedMessage(ctx context.Context, msg *waE2E
 	if prepared.Body == "" {
 		prepared.Body = prepared.FileName
 	}
+	prepared.Mentions = &event.Mentions{}
+	mc.addMentions(ctx, prepared.ContextInfo.GetMentionedJID(), prepared.MessageEventContent)
 	return prepared.MessageEventContent
 }

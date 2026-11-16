@@ -93,7 +93,7 @@ func (i *intent) SendMessage(ctx context.Context, room id.RoomID, evtType event.
 			if err != nil {
 				return err
 			}
-			if err := arrived.insert(ctx, q, meta, parsed, content.Raw, i.user); err != nil {
+			if err := arrived.insert(ctx, q, meta, parsed, i.user); err != nil {
 				return err
 			}
 			return arrived.note(ctx, q)

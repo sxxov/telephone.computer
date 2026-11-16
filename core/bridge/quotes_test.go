@@ -16,7 +16,7 @@ import (
 
 // A reply keeps the copy of its target that it carries, whether it arrives live or in history: its sender, a contact
 // or the user, and its content as a part's own would be held, a media copy's kind and caption without the media. A
-// copy that does not decode is none, and the reply still arrives. A reply deleted for everyone keeps no copy.
+// copy whose sender the network did not name keeps no sender. A reply deleted for everyone keeps no copy.
 func TestAReplyKeepsTheCopyOfItsTargetItCarries(t *testing.T) {
 	t.Parallel()
 	photo := stored(t, &event.MessageEventContent{MsgType: event.MsgImage, FileName: "image.jpg",
@@ -29,64 +29,58 @@ func TestAReplyKeepsTheCopyOfItsTargetItCarries(t *testing.T) {
 	}
 	for name, tc := range map[string]struct {
 		from    bridgev2.EventSender
-		sender  any // the copy's sender, as the connector gives it
-		content any // the copy's content, as the connector gives it
+		copied  carried
 		history bool
-		removed bool
+		then    []bridgev2.RemoteEvent
 		want    coredb.Message
 	}{
 		"a copy of a contact's text": {
-			from: me, sender: ghostID(alice.Sender), content: text("hi"),
+			from: me, copied: carried{alice, text("hi")},
 			want: with(reply, fromAlice("hi")),
 		},
 		"a copy of formatted text keeps its text": {
-			from: me, sender: ghostID(alice.Sender), content: &event.MessageEventContent{MsgType: event.MsgText,
-				Body: "bold", Format: event.FormatHTML, FormattedBody: "<b>bold</b>"},
+			from: me, copied: carried{alice, &event.MessageEventContent{MsgType: event.MsgText, Body: "bold",
+				Format: event.FormatHTML, FormattedBody: "<b>bold</b>"}},
 			want: with(reply, fromAlice("bold")),
 		},
 		"a copy of the user's own message": {
-			from: alice, sender: UserID, content: text("hi"),
+			from: alice, copied: carried{me, text("hi")},
 			want: with(received("m2", 2, "hello"), func(m *coredb.Message) {
 				m.ReplyTo, m.QuoteFromMe, m.QuoteText = "m1", true, "hi"
 			}),
 		},
 		"a copy of a photo keeps its kind and caption": {
-			from: me, sender: ghostID(alice.Sender), content: &event.MessageEventContent{MsgType: event.MsgImage,
-				Body: "look", FileName: "image.jpg", Info: &event.FileInfo{MimeType: "image/jpeg"}},
+			from: me, copied: carried{alice, &event.MessageEventContent{MsgType: event.MsgImage, Body: "look",
+				FileName: "image.jpg", Info: &event.FileInfo{MimeType: "image/jpeg"}}},
 			want: with(reply, func(m *coredb.Message) {
 				fromAlice("look")(m)
 				m.QuoteMediaJson = photo
 			}),
 		},
 		"a copy of a sticker keeps its kind": {
-			from: me, sender: ghostID(alice.Sender), content: &event.MessageEventContent{MsgType: event.CapMsgSticker,
-				Body: "sticker.webp", FileName: "sticker.webp", Info: &event.FileInfo{MimeType: "image/webp"}},
+			from: me, copied: carried{alice, &event.MessageEventContent{MsgType: event.CapMsgSticker,
+				Body: "sticker.webp", FileName: "sticker.webp", Info: &event.FileInfo{MimeType: "image/webp"}}},
 			want: with(reply, func(m *coredb.Message) {
 				m.QuoteSender = string(alice.Sender)
 				m.QuoteMediaJson = sticker
 			}),
 		},
-		"a copy from no one this side knows": {
-			from: me, sender: "@someone:example.org", content: text("hi"),
+		"a copy whose sender the network did not name": {
+			from: me, copied: carried{bridgev2.EventSender{}, text("hi")},
 			want: with(reply, func(m *coredb.Message) { m.QuoteText = "hi" }),
 		},
-		"a copy that does not decode is none": {
-			from: me, sender: ghostID(alice.Sender), content: "hi",
-			want: reply,
-		},
 		"a copy in history": {
-			from: me, sender: ghostID(alice.Sender), content: text("hi"), history: true,
+			from: me, copied: carried{alice, text("hi")}, history: true,
 			want: with(reply, fromAlice("hi")),
 		},
 		"a reply deleted for everyone keeps no copy": {
-			from: me, sender: ghostID(alice.Sender), content: text("hi"), removed: true,
+			from: me, copied: carried{alice, text("hi")}, then: []bridgev2.RemoteEvent{removed(dm, "m2", me, 3)},
 			want: with(own("m2", 2, ""), func(m *coredb.Message) { m.ReplyTo, m.Deleted = "m1", true }),
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			got := replyArrives(t, tc.from, map[string]any{"sender": tc.sender, "content": tc.content}, tc.history,
-				tc.removed)
+			got := replyArrives(t, tc.from, tc.copied, tc.history, tc.then...)
 			if want := []coredb.Message{tc.want}; !reflect.DeepEqual(got, want) {
 				t.Errorf("parts %+v; want %+v", got, want)
 			}
@@ -103,12 +97,21 @@ func stored(t *testing.T, c *event.MessageEventContent) string {
 	return string(media)
 }
 
+// carried is the copy of its target that a reply carries, as a connector converts it: who sent the target, and its
+// content.
+type carried struct {
+	by      bridgev2.EventSender
+	content *event.MessageEventContent
+}
+
 // replyArrives is the parts of a chat in which a sender's reply m2, to a message m1 the chat lacks, arrived at their
-// second time, live or in history, with carried as its copy of m1; then, if deleted, was deleted for everyone.
-func replyArrives(t *testing.T, from bridgev2.EventSender, carried map[string]any, history, deleted bool,
+// second time, live or in history, carrying its copy of m1; then the network sent the events then.
+func replyArrives(t *testing.T, from bridgev2.EventSender, copied carried, history bool,
+	then ...bridgev2.RemoteEvent,
 ) []coredb.Message {
 	converted := quoting("m1", sent(dm, "m2", from, 2, text("hello"))).Data
-	converted.Parts[0].Extra = map[string]any{QuoteKey: carried}
+	converted.ReplyToUser, converted.ReplyToLogin = copied.by.Sender, copied.by.SenderLogin
+	converted.ReplyToQuote = copied.content
 	n := &network{}
 	var events []bridgev2.RemoteEvent
 	if history {
@@ -121,15 +124,12 @@ func replyArrives(t *testing.T, from bridgev2.EventSender, carried map[string]an
 		events = append(events, &simplevent.PreConvertedMessage{
 			EventMeta: in(dm, bridgev2.RemoteEventMessage, from, 2), ID: "m2", Data: converted})
 	}
-	if deleted {
-		events = append(events, removed(dm, "m2", from, 3))
-	}
 	b, err := start(t.Context(), coreSQLite.Open(t), sqlitetest.Empty.Open(t), n)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(b.bridge.Stop)
-	if err := b.send(events...); err != nil {
+	if err := b.send(append(events, then...)...); err != nil {
 		t.Fatal(err)
 	}
 	got, err := b.read(t.Context(), dm)

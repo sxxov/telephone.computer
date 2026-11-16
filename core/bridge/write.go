@@ -90,17 +90,6 @@ func lengthless(info *event.FileInfo) *event.FileInfo {
 	return &none
 }
 
-// QuoteKey is the extra content key under which a connector puts a reply's copy of the message it replies to, as its
-// network carried it with the reply. A carried patch in third_party/patches adds it until upstream takes it.
-const QuoteKey = "fi.mau.reply_quote"
-
-// quoteCopy is a reply's copy of the message it replies to, in the connector's encoding: its sender's Matrix user and
-// its content, with the media's kind, info and caption but no media.
-type quoteCopy struct {
-	Sender  id.UserID                  `json:"sender"`
-	Content *event.MessageEventContent `json:"content"`
-}
-
 // quoted is a reply's copy of the message it replies to, as its row holds it: its sender, a person on the network or
 // the user, and its content.
 type quoted struct {
@@ -109,30 +98,27 @@ type quoted struct {
 	body   content
 }
 
-// quotedOf is the copy of its target that a reply carries in extra, its event's extra content, or none. The copy is
-// the connector's, read here at the Matrix side's boundary: one that does not decode is none, so the reply still
-// arrives, and quotes its target once the phone holds it. Its sender is the user, a ghost, or no one this side knows.
-func quotedOf(extra map[string]any) (quoted, error) {
-	raw, ok := extra[QuoteKey]
-	if !ok {
+// quotedOf is the copy of its target that a reply's content carries, or none: the one its network sent with it, which
+// bridgev2 puts in m.in_reply_to with its sender (a carried patch in third_party/patches until upstream takes it). It
+// is read here at the Matrix side's boundary: one that does not decode is none, so the reply still arrives, and quotes
+// its target once the phone holds it. Its sender is the user, a ghost, or no one this side knows.
+func quotedOf(c *event.MessageEventContent) (quoted, error) {
+	if c.RelatesTo == nil {
 		return quoted{}, nil
 	}
-	encoded, err := json.Marshal(raw)
-	if err != nil {
+	reply := c.RelatesTo.InReplyTo
+	copied, err := reply.GetQuote()
+	if err != nil || copied == nil {
 		return quoted{}, nil
 	}
-	var c quoteCopy
-	if err := json.Unmarshal(encoded, &c); err != nil || c.Content == nil {
-		return quoted{}, nil
-	}
-	body, err := contentAs(c.Content, c.Content.MsgType.IsMedia())
+	body, err := contentAs(copied, copied.MsgType.IsMedia())
 	if err != nil {
 		return quoted{}, err
 	}
-	if c.Sender == UserID {
+	if reply.BeeperQuoteSender == UserID {
 		return quoted{fromMe: true, body: body}, nil
 	}
-	sender, _ := ghostOf(c.Sender)
+	sender, _ := ghostOf(reply.BeeperQuoteSender)
 	return quoted{sender: string(sender), body: body}, nil
 }
 
@@ -298,13 +284,13 @@ func arrivalsIn(ctx context.Context, q *coredb.Queries, chat int64) (arrivals, e
 // insert writes a message part bridgev2 sent, unless the chat holds it already, and counts it. fromMe is bridgev2's
 // decision that the user's own login sent it, from this device or another.
 func (a *arrivals) insert(ctx context.Context, q *coredb.Queries, meta *database.Message, c *event.MessageEventContent,
-	extra map[string]any, fromMe bool,
+	fromMe bool,
 ) error {
 	body, err := contentOf(c)
 	if err != nil {
 		return err
 	}
-	quote, err := quotedOf(extra)
+	quote, err := quotedOf(c)
 	if err != nil {
 		return err
 	}

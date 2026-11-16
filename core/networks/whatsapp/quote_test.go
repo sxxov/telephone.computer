@@ -6,7 +6,6 @@ import (
 	"testing"
 	"testing/synctest"
 
-	"go.mau.fi/mautrix-whatsapp/pkg/msgconv"
 	"go.mau.fi/mautrix-whatsapp/pkg/waid"
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/proto/waE2E"
@@ -18,7 +17,6 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
-	"telephone.computer/core/bridge"
 	"telephone.computer/core/networks/whatsapp/whatsapptest"
 	"telephone.computer/core/replay"
 	"telephone.computer/core/replay/replaytest"
@@ -27,6 +25,12 @@ import (
 // absentTarget is the phone-sends case's reply whose target the recording never holds: the reply alone tells what it
 // quotes, as a reply whose target is older than the phone's history does.
 const absentTarget = "00E4036F33ED57546E99BB3B35494857"
+
+// The account's own number and LID, as its device knows them once paired.
+var (
+	ownPN  = types.NewJID("15550100001", types.DefaultUserServer)
+	ownLID = types.NewJID("200000000000001", types.HiddenUserServer)
+)
 
 // recordedReply is the phone-sends case's reply to the message whose id is target.
 func recordedReply(t *testing.T, target string) *events.Message {
@@ -44,68 +48,98 @@ func recordedReply(t *testing.T, target string) *events.Message {
 	return nil
 }
 
-// A WhatsApp reply's converted part carries the copy of its target that the reply holds, the sender as the ghost the
-// target's own sender is and the content as Matrix content, so the core can draw the quote with no target. A media
-// copy keeps its kind and caption, or its file name, never the media; an empty copy, which the bridge itself sent
-// before upstream filled its quotes, and a kind with no simple form carry none.
+// A WhatsApp reply converts with the copy of its target that it holds, as Matrix content, for bridgev2 to carry to
+// the core with the target's sender, so the core can draw the quote with no target. A text copy keeps its mentions,
+// by the mentioned person's name. A media copy keeps its kind and caption, or its file name, never the media; an empty
+// copy, which the bridge itself sent before upstream filled its quotes, and a kind with no simple form carry none.
 func TestAReplyCarriesItsTargetsQuotedCopy(t *testing.T) {
-	if msgconv.ReplyQuoteKey != bridge.QuoteKey {
-		t.Fatalf("the connector carries the copy under %q; the core reads it under %q", msgconv.ReplyQuoteKey,
-			bridge.QuoteKey)
-	}
 	recorded := recordedReply(t, absentTarget)
 	quoted := recorded.Message.GetExtendedTextMessage().GetContextInfo().GetQuotedMessage()
+	mentioned := types.NewJID("15550100002", types.DefaultUserServer)
 	for name, tc := range map[string]struct {
 		quoted *waE2E.Message
-		want   *event.MessageEventContent
+		want   func(mentioned id.UserID) *event.MessageEventContent
 	}{
-		"text, as recorded": {
-			quoted: quoted,
-			want:   &event.MessageEventContent{MsgType: event.MsgText, Body: quoted.GetConversation()},
+		"text, as recorded": {quoted: quoted, want: func(id.UserID) *event.MessageEventContent {
+			return &event.MessageEventContent{MsgType: event.MsgText, Body: quoted.GetConversation(),
+				Mentions: &event.Mentions{}}
+		}},
+		"text that mentions someone": {
+			quoted: &waE2E.Message{ExtendedTextMessage: &waE2E.ExtendedTextMessage{Text: proto.String("hi @15550100002"),
+				ContextInfo: &waE2E.ContextInfo{MentionedJID: []string{mentioned.String()}}}},
+			want: func(user id.UserID) *event.MessageEventContent {
+				return &event.MessageEventContent{MsgType: event.MsgText, Body: "hi Bob", Format: event.FormatHTML,
+					FormattedBody: `hi <a href="` + user.URI().MatrixToURL() + `">Bob</a>`,
+					Mentions:      &event.Mentions{UserIDs: []id.UserID{user}}}
+			},
 		},
 		"a photo with a caption": {
 			quoted: &waE2E.Message{ImageMessage: &waE2E.ImageMessage{Caption: proto.String(quoted.GetConversation()),
 				Mimetype: proto.String("image/jpeg"), JPEGThumbnail: []byte{0xff, 0xd8}}},
-			want: &event.MessageEventContent{MsgType: event.MsgImage, Body: quoted.GetConversation(),
-				FileName: "image.jpg", Info: &event.FileInfo{MimeType: "image/jpeg"}},
+			want: func(id.UserID) *event.MessageEventContent {
+				return &event.MessageEventContent{MsgType: event.MsgImage, Body: quoted.GetConversation(),
+					FileName: "image.jpg", Info: &event.FileInfo{MimeType: "image/jpeg"}, Mentions: &event.Mentions{}}
+			},
 		},
 		"a voice note": {
 			quoted: &waE2E.Message{AudioMessage: &waE2E.AudioMessage{PTT: proto.Bool(true), Seconds: proto.Uint32(7),
 				Mimetype: proto.String("audio/ogg; codecs=opus")}},
-			want: &event.MessageEventContent{MsgType: event.MsgAudio, Body: "Voice message.ogg",
-				FileName: "Voice message.ogg", Info: &event.FileInfo{MimeType: "audio/ogg; codecs=opus", Duration: 7000},
-				MSC1767Audio: &event.MSC1767Audio{Duration: 7000, Waveform: []int{}}, MSC3245Voice: &event.MSC3245Voice{}},
+			want: func(id.UserID) *event.MessageEventContent {
+				return &event.MessageEventContent{MsgType: event.MsgAudio, Body: "Voice message.ogg",
+					FileName: "Voice message.ogg", Info: &event.FileInfo{MimeType: "audio/ogg; codecs=opus",
+						Duration: 7000}, Mentions: &event.Mentions{},
+					MSC1767Audio: &event.MSC1767Audio{Duration: 7000, Waveform: []int{}}, MSC3245Voice: &event.MSC3245Voice{}}
+			},
 		},
 		"a captioned document, wrapped as WhatsApp sends one": {
 			quoted: &waE2E.Message{DocumentWithCaptionMessage: &waE2E.FutureProofMessage{Message: &waE2E.Message{
 				DocumentMessage: &waE2E.DocumentMessage{Caption: proto.String(quoted.GetConversation()),
 					FileName: proto.String("notes.pdf"), Mimetype: proto.String("application/pdf")}}}},
-			want: &event.MessageEventContent{MsgType: event.MsgFile, Body: quoted.GetConversation(),
-				FileName: "notes.pdf", Info: &event.FileInfo{MimeType: "application/pdf"}},
+			want: func(id.UserID) *event.MessageEventContent {
+				return &event.MessageEventContent{MsgType: event.MsgFile, Body: quoted.GetConversation(),
+					FileName: "notes.pdf", Info: &event.FileInfo{MimeType: "application/pdf"}, Mentions: &event.Mentions{}}
+			},
 		},
 		"an empty copy": {quoted: &waE2E.Message{Conversation: proto.String("")}},
 		"a poll":        {quoted: &waE2E.Message{PollCreationMessage: &waE2E.PollCreationMessage{}}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				converted, sender := convertReply(t, recorded, tc.quoted)
-				if converted.ReplyTo == nil || len(converted.Parts) != 1 {
-					t.Fatalf("converted %+v; want one part replying to its target", converted)
+				r := convertReply(t, recorded, tc.quoted, "")
+				ghost, err := r.bridge.GetGhostByID(t.Context(), waid.MakeUserID(mentioned))
+				if err != nil {
+					t.Fatal(err)
 				}
-				got, carried := converted.Parts[0].Extra[msgconv.ReplyQuoteKey].(*msgconv.ReplyQuote)
-				if tc.want == nil {
-					if carried {
-						t.Errorf("carried %+v; want no copy", got)
-					}
-					return
-				}
+				ghost.UpdateName(t.Context(), "Bob")
+				converted := r.convert(t)
 				switch {
-				case !carried:
-					t.Errorf("extra %+v; want the quoted copy", converted.Parts[0].Extra)
-				case got.Sender != sender:
-					t.Errorf("the copy's sender is %s; want %s, the target's sender's ghost", got.Sender, sender)
-				case !equalJSON(t, got.Content, tc.want):
-					t.Errorf("the copy is %+v; want %+v", got.Content, tc.want)
+				case converted.ReplyTo == nil || len(converted.Parts) != 1:
+					t.Fatalf("converted %+v; want one part replying to its target", converted)
+				case tc.want == nil && converted.ReplyToQuote != nil:
+					t.Errorf("carried %+v; want no copy", converted.ReplyToQuote)
+				case tc.want == nil:
+				case !equalJSON(t, converted.ReplyToQuote, tc.want(ghost.Intent.GetMXID())):
+					t.Errorf("the copy is %+v; want %+v", converted.ReplyToQuote, tc.want(ghost.Intent.GetMXID()))
+				}
+			})
+		})
+	}
+}
+
+// A reply that quotes the user's own message, by their LID as WhatsApp now names its senders, names their login as
+// the target's sender, which bridgev2 resolves to the user: the device knows its own LID's number from pairing.
+func TestAQuoteOfTheUsersOwnMessageNamesTheirLogin(t *testing.T) {
+	recorded := recordedReply(t, absentTarget)
+	quoted := recorded.Message.GetExtendedTextMessage().GetContextInfo().GetQuotedMessage()
+	for name, participant := range map[string]types.JID{"by LID": ownLID, "by number": ownPN} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				converted := convertReply(t, recorded, quoted, participant.String()).convert(t)
+				if want := waid.MakeUserLoginID(ownPN); converted.ReplyToLogin != want {
+					t.Errorf("the target's login is %q; want %q, the user's", converted.ReplyToLogin, want)
+				}
+				if converted.ReplyToQuote == nil {
+					t.Error("the reply carries no copy")
 				}
 			})
 		})
@@ -125,33 +159,45 @@ func equalJSON(t *testing.T, got, want *event.MessageEventContent) bool {
 	return bytes.Equal(g, w)
 }
 
-// convertReply is a recorded reply with quoted as the copy it carries, converted by mautrix-whatsapp under bridgev2 and
-// the core's Matrix side, and the ghost of the copy's sender, the reply's participant. It fails t if either logged an
-// error.
-func convertReply(t *testing.T, recorded *events.Message, quoted *waE2E.Message) (*bridgev2.ConvertedMessage,
-	id.UserID,
-) {
+// reply is a recorded reply, with its quoted copy and participant as a case sets them, ready to convert by
+// mautrix-whatsapp under bridgev2 and the core's Matrix side.
+type reply struct {
+	bridge  *bridgev2.Bridge
+	convert func(t *testing.T) *bridgev2.ConvertedMessage
+}
+
+// convertReply is a recorded reply with quoted as the copy it carries and, unless empty, participant as its target's
+// sender, on a device paired as the account ownPN and ownLID. Its convert fails t if bridgev2 or the connector logged
+// an error.
+func convertReply(t *testing.T, recorded *events.Message, quoted *waE2E.Message, participant string) reply {
 	br, network, logged := startBridge(t, whatsapptest.New(t))
 	// bridgev2's loops start in goroutines of their own; once each waits, Stop can end them.
 	synctest.Wait()
-	reply := proto.Clone(recorded.Message).(*waE2E.Message)
-	reply.GetExtendedTextMessage().GetContextInfo().QuotedMessage = quoted
-	ctx := t.Context()
-	portal, err := br.GetPortalByKey(ctx, networkid.PortalKey{ID: waid.MakePortalID(recorded.Info.Chat)})
-	if err != nil {
-		t.Fatal(err)
+	msg := proto.Clone(recorded.Message).(*waE2E.Message)
+	contextInfo := msg.GetExtendedTextMessage().GetContextInfo()
+	contextInfo.QuotedMessage = quoted
+	if participant != "" {
+		contextInfo.Participant = proto.String(participant)
 	}
-	// A device never paired, which knows no LID's number, as the account's own store may not.
 	device := network.DeviceStore.NewDevice()
 	device.LIDs = network.DeviceStore.LIDMap
-	converted := network.MsgConv.ToMatrix(ctx, portal, whatsmeow.NewClient(device, nil), br.Bot, reply, reply,
-		&recorded.Info, false, false, nil)
-	participant, err := types.ParseJID(reply.GetExtendedTextMessage().GetContextInfo().GetParticipant())
-	if err != nil {
-		t.Fatal(err)
+	device.ID, device.LID = &ownPN, ownLID
+	convert := func(t *testing.T) *bridgev2.ConvertedMessage {
+		ctx := t.Context()
+		// The mapping pairing stores (whatsmeow's StoreLIDPNMapping).
+		if err := device.LIDs.PutLIDMapping(ctx, ownLID, ownPN); err != nil {
+			t.Fatal(err)
+		}
+		portal, err := br.GetPortalByKey(ctx, networkid.PortalKey{ID: waid.MakePortalID(recorded.Info.Chat)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		converted := network.MsgConv.ToMatrix(ctx, portal, whatsmeow.NewClient(device, nil), br.Bot, msg, msg,
+			&recorded.Info, false, false, nil)
+		if errs := logged.String(); errs != "" {
+			t.Errorf("bridgev2 or the connector logged errors: %s", errs)
+		}
+		return converted
 	}
-	if errs := logged.String(); errs != "" {
-		t.Errorf("bridgev2 or the connector logged errors: %s", errs)
-	}
-	return converted, br.Matrix.GhostIntent(waid.MakeUserID(participant)).GetMXID()
+	return reply{bridge: br, convert: convert}
 }
