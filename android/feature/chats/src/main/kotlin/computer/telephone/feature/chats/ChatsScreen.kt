@@ -7,7 +7,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.tooling.preview.PreviewLightDark
+import computer.telephone.designsystem.ScreenPreviews
 import computer.telephone.designsystem.TelephoneTheme
 
 // ChatsScreen is the list of chats. For now it is the screen's frame alone: its view model and rows come with the
@@ -20,7 +20,7 @@ fun ChatsScreen() {
     }
 }
 
-@PreviewLightDark
+@ScreenPreviews
 @Composable
 private fun ChatsScreenPreview() {
     TelephoneTheme { ChatsScreen() }

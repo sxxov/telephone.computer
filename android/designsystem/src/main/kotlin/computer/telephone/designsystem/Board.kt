@@ -21,16 +21,28 @@ import androidx.compose.ui.unit.dp
 @Preview(name = "LargestText", device = BOARD_DEVICE, fontScale = LARGEST_FONT_SCALE)
 internal annotation class BoardPreviews
 
-// A board's phone: a Pixel 9's width and density, and the room to grow down past its height, so a board's snapshot,
-// which is as tall as its samples, is never cut at the phone's height even at the largest text.
+// A feature screen's previews: the same three variants as a board's, each on the whole phone, since a screen fills the
+// phone and scrolls rather than growing past it. Every feature screen's preview takes it, so each screen has its
+// largest-text image too.
+@Preview(name = "Light", device = SCREEN_DEVICE)
+@Preview(name = "Dark", device = SCREEN_DEVICE, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "LargestText", device = SCREEN_DEVICE, fontScale = LARGEST_FONT_SCALE)
+annotation class ScreenPreviews
+
+// A board's phone: a Pixel 8's width and density, our emulators' phone, and the room to grow down past its height, so
+// a board's snapshot, which is as tall as its samples, is never cut at the phone's height even at the largest text.
 private const val BOARD_DEVICE = "spec:width=412dp,height=4000dp,dpi=420"
 
-// The room a conversation gives its bottom inset on the board's phone, a Pixel 9, with the keyboard down: its height
-// less the status bar, the conversation bar and the gesture bar. A sample of what fills that room is this tall.
+// A screen's phone: a Pixel 8, our emulators' phone (1080x2400 px at 420 dpi), so a screen's image is what the
+// emulator shows.
+private const val SCREEN_DEVICE = "spec:width=412dp,height=915dp,dpi=420"
+
+// The room a conversation gives its bottom inset on a phone with the keyboard down: its height less the status bar,
+// the conversation bar and the gesture bar. A sample of what fills that room is this tall.
 internal val PHONE_ROOM = 775.dp
 
-// The largest font scale the system's settings offer, which Android 14 and later scale nonlinearly. The boards draw
-// at it, and so does a feature screen's preview or test of the largest text.
+// The largest font scale the system's settings offer, which Android 14 and later scale nonlinearly. The boards and
+// screens' previews draw at it, and so does a feature screen's test of the largest text.
 const val LARGEST_FONT_SCALE = 2f
 
 // The surface a board's samples sit on, as their screen draws it.

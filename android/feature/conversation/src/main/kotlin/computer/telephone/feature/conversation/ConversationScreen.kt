@@ -21,8 +21,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
-import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.tooling.preview.PreviewLightDark
 import computer.telephone.coreclient.ChatCapabilities
 import computer.telephone.coreclient.ChatKind
 import computer.telephone.coreclient.ChatRow
@@ -35,10 +33,10 @@ import computer.telephone.coreclient.TimelineRow
 import computer.telephone.designsystem.Composer
 import computer.telephone.designsystem.ContentSwitch
 import computer.telephone.designsystem.ConversationColumn
-import computer.telephone.designsystem.LARGEST_FONT_SCALE
 import computer.telephone.designsystem.ReplyActions
 import computer.telephone.designsystem.ReplySheet
 import computer.telephone.designsystem.ReplyTarget
+import computer.telephone.designsystem.ScreenPreviews
 import computer.telephone.designsystem.TelephoneTheme
 import computer.telephone.designsystem.Tokens
 import java.time.Instant
@@ -126,7 +124,7 @@ const val TIMELINE = "timeline"
 const val COMPOSER = "composer"
 
 // A group chat: others' rows under their senders' names, and the person's own in each state a send passes through.
-@PreviewLightDark
+@ScreenPreviews
 @Composable
 private fun ConversationScreenPreview() {
     TelephoneTheme {
@@ -135,7 +133,7 @@ private fun ConversationScreenPreview() {
 }
 
 // The reply sheet open over the composer, replying to the newest message from someone else, its options arriving.
-@PreviewLightDark
+@ScreenPreviews
 @Composable
 private fun ConversationScreenSheetPreview() {
     TelephoneTheme {
@@ -145,8 +143,7 @@ private fun ConversationScreenSheetPreview() {
 
 // The reply sheet over a long message at the largest text: the message cut at its lines, the options scrolling in the
 // room the bar and the composer leave, the composer in view.
-@PreviewLightDark
-@Preview(name = "LargestText", fontScale = LARGEST_FONT_SCALE)
+@ScreenPreviews
 @Composable
 private fun ConversationScreenLongSheetPreview() {
     TelephoneTheme {
@@ -166,7 +163,7 @@ private const val LONG_MESSAGE =
         "there. Let me know by Thursday evening whether that works for everyone."
 
 // Before the first snapshot: the bars alone, and no timeline.
-@PreviewLightDark
+@ScreenPreviews
 @Composable
 private fun ConversationScreenWaitingPreview() {
     TelephoneTheme {

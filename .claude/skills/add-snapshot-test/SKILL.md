@@ -9,7 +9,8 @@ description: Snapshot a design system component or a feature screen (L3): its bo
 1. Write the component's board on both platforms, sample for sample: each state it takes, on the surface it sits on,
    titled by what it shows. Build its rows from the core's generated types, never a copy of their fields.
 2. Android: a `private` preview in the component's file under `@BoardPreviews`, drawing `Board(Page.<Surface>)` of
-   `Sample`s. Roborazzi's scanner finds every preview in the module's package, so nothing lists it.
+   `Sample`s. Roborazzi's scanner finds every preview in the module's package, so nothing lists it. A feature
+   screen's preview is under `@ScreenPreviews` instead, drawing the screen in `TelephoneTheme` on the whole phone.
 3. iOS: in the component's file, under `#if DEBUG`, a `struct <Name>Board: BoardSource` whose `board` is a
    `Board(page:)` of `Sample`s, and on one line `#Preview("<Name>") { <Name>Board() }`. List it in `Catalogue.boards`,
    in the order a person meets it; `tools/catalogue` fails until you do.
@@ -25,7 +26,9 @@ description: Snapshot a design system component or a feature screen (L3): its bo
   each module's, as `android/designsystem/src/test/snapshots`, drawn at the catalogue's `android-sdk`: a bump of it
   fails L3 until Robolectric ships that API, then re-records every image for the art director;
   `android/designsystem/src/main/kotlin/computer/telephone/designsystem/Board.kt#BoardPreviews`, the three variants
-  on a Pixel's width, each board one image.
+  on a Pixel 8's width, each board one image;
+  `android/designsystem/src/main/kotlin/computer/telephone/designsystem/Board.kt#ScreenPreviews`, the same on the
+  whole Pixel 8, our emulators' phone, each screen one image.
 - iOS: `ios/Packages/DesignSystem/Catalogue/Tests/BoardSnapshotTests.swift#BoardSnapshotTests`: each sample alone,
   measured in the catalogue app's window, the only place Liquid Glass draws, at `perceptualPrecision` 0.98, named
   `<Board>.<n>-<variant>.png`. `ios/catalogue.yml` builds the app and its test target, swift-snapshot-testing pinned
@@ -40,3 +43,5 @@ description: Snapshot a design system component or a feature screen (L3): its bo
 - A preview of a component outside its board: make the state a sample on the board.
 - A sample taller than the window at the largest text: split it; each iOS sample draws alone.
 - A lower precision, or a re-record to make a run pass: find what moved, and fix it at its component or token.
+- A preview under any annotation but `@BoardPreviews` or `@ScreenPreviews` (`@PreviewLightDark`, its own
+  `fontScale`): it skips a variant.
