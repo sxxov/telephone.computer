@@ -125,7 +125,7 @@ func quotedOf(extra map[string]any) (quoted, error) {
 	if err := json.Unmarshal(encoded, &c); err != nil || c.Content == nil {
 		return quoted{}, nil
 	}
-	body, err := contentAs(c.Content, c.Content.MsgType.IsMedia() || c.Content.MsgType == stickerType)
+	body, err := contentAs(c.Content, c.Content.MsgType.IsMedia())
 	if err != nil {
 		return quoted{}, err
 	}
@@ -135,10 +135,6 @@ func quotedOf(extra map[string]any) (quoted, error) {
 	sender, _ := ghostOf(c.Sender)
 	return quoted{sender: string(sender), body: body}, nil
 }
-
-// stickerType is a sticker's message type in a copy, which carries no event type: the one upstream's connectors give
-// a sticker they send (event.MessageType of event.EventSticker).
-var stickerType = event.MessageType(event.EventSticker.Type)
 
 // errNoChat is a part for a chat whose row is gone, such as one the user deleted while bridgev2 kept its portal.
 var errNoChat = errors.New("no such chat")

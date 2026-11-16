@@ -19,11 +19,10 @@ import (
 // copy that does not decode is none, and the reply still arrives. A reply deleted for everyone keeps no copy.
 func TestAReplyKeepsTheCopyOfItsTargetItCarries(t *testing.T) {
 	t.Parallel()
-	photo, err := json.Marshal(&event.MessageEventContent{MsgType: event.MsgImage, FileName: "image.jpg",
+	photo := stored(t, &event.MessageEventContent{MsgType: event.MsgImage, FileName: "image.jpg",
 		Info: &event.FileInfo{MimeType: "image/jpeg"}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	sticker := stored(t, &event.MessageEventContent{MsgType: event.CapMsgSticker, FileName: "sticker.webp",
+		Info: &event.FileInfo{MimeType: "image/webp"}})
 	reply := with(own("m2", 2, "hello"), func(m *coredb.Message) { m.ReplyTo = "m1" })
 	fromAlice := func(text string) func(*coredb.Message) {
 		return func(m *coredb.Message) { m.QuoteSender, m.QuoteText = string(alice.Sender), text }
@@ -56,7 +55,15 @@ func TestAReplyKeepsTheCopyOfItsTargetItCarries(t *testing.T) {
 				Body: "look", FileName: "image.jpg", Info: &event.FileInfo{MimeType: "image/jpeg"}},
 			want: with(reply, func(m *coredb.Message) {
 				fromAlice("look")(m)
-				m.QuoteMediaJson = string(photo)
+				m.QuoteMediaJson = photo
+			}),
+		},
+		"a copy of a sticker keeps its kind": {
+			from: me, sender: ghostID(alice.Sender), content: &event.MessageEventContent{MsgType: event.CapMsgSticker,
+				Body: "sticker.webp", FileName: "sticker.webp", Info: &event.FileInfo{MimeType: "image/webp"}},
+			want: with(reply, func(m *coredb.Message) {
+				m.QuoteSender = string(alice.Sender)
+				m.QuoteMediaJson = sticker
 			}),
 		},
 		"a copy from no one this side knows": {
@@ -85,6 +92,15 @@ func TestAReplyKeepsTheCopyOfItsTargetItCarries(t *testing.T) {
 			}
 		})
 	}
+}
+
+// stored is a media copy's content as a row's quote_media_json holds it.
+func stored(t *testing.T, c *event.MessageEventContent) string {
+	media, err := json.Marshal(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(media)
 }
 
 // replyArrives is the parts of a chat in which a sender's reply m2, to a message m1 the chat lacks, arrived at their
