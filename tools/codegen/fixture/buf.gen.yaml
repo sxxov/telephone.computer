@@ -36,7 +36,8 @@ plugins:
     out: tools/codegen/fixture/gen
     opt: lang=sql
     strategy: all
-  # Its bounds, as for api.v1, which the bounds test reads.
+  # Its bounds, as for api.v1. BoundedRequest's are the kinds tools/codegen's bounds test leaves out, and only
+  # `gen --check` holds them.
   - local: protoc-gen-telephone
     out: tools/codegen/fixture/gen
     opt: lang=go-bounds
