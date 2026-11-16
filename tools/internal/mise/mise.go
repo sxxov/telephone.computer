@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strings"
 
 	"telephone.computer/tools/internal/command"
 )
@@ -87,6 +88,18 @@ func Tasks(ctx context.Context, dir string, env []string) (map[string]Task, erro
 // is part of what it returns. As for Tasks, go test keys a cached result on no file mise reads.
 func Env(ctx context.Context, dir string, env []string) (map[string]string, error) {
 	return listed(ctx, dir, env, "env")
+}
+
+// Setting returns the value file, a configuration file in dir, gives key, such as env.NAME, as file alone holds it
+// (mise config get -f): whatever a mise.local.toml, a MISE_ENV profile or a parent's configuration sets beside it, and
+// unrendered, a string's text as written and any other value as TOML. A file or a key it lacks fails. env is added to
+// the environment, as for Tasks.
+func Setting(ctx context.Context, dir string, env []string, file, key string) (string, error) {
+	out, err := command.Output(ctx, command.Spec{Dir: dir, Env: env}, "mise", "config", "get", "-f", file, key)
+	if err != nil {
+		return "", fmt.Errorf("in %s: %w", dir, err)
+	}
+	return strings.TrimRight(string(out), "\n"), nil
 }
 
 // Vars returns the vars dir's configuration sets, [vars] among them, by name, as mise renders them (mise vars --json):

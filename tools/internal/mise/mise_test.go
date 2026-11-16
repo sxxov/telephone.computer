@@ -157,6 +157,31 @@ run = "{{vars.build_local}}"
 	}
 }
 
+// Setting is a key as the one file holds it, whatever a mise.local.toml or a MISE_ENV profile beside it sets, a
+// template unrendered and a table as TOML; a key or a file it lacks is an error.
+func TestSetting(t *testing.T) {
+	root := t.TempDir()
+	fixture.Write(t, root, map[string]string{
+		"repo/mise.toml":       "[env]\nURL = \"https://a.example\"\nPORT = \"{{env.HOME}}\"\nT = { value = \"x\" }\n",
+		"repo/mise.local.toml": "[env]\nURL = \"https://local.example\"\n",
+		"repo/mise.p.toml":     "[env]\nURL = \"https://profile.example\"\n",
+	})
+	repo := filepath.Join(root, "repo")
+	env := append(mise.Isolated(repo), "MISE_ENV=p")
+	for key, want := range map[string]string{"env.URL": "https://a.example", "env.PORT": "{{env.HOME}}",
+		"env.T": `value = "x"`} {
+		if got, err := mise.Setting(t.Context(), repo, env, "mise.toml", key); err != nil || got != want {
+			t.Errorf("Setting(%s) = %q, %v; want %q", key, got, err, want)
+		}
+	}
+	if got, err := mise.Setting(t.Context(), repo, env, "mise.toml", "env.MISSING"); err == nil {
+		t.Errorf("Setting(env.MISSING) = %q; want an error", got)
+	}
+	if got, err := mise.Setting(t.Context(), repo, env, "missing.toml", "env.URL"); err == nil {
+		t.Errorf("Setting in a missing file = %q; want an error", got)
+	}
+}
+
 // Isolated is what lets mise read a tree checked out below another configuration: that tree's tasks alone, trusted.
 func TestIsolated(t *testing.T) {
 	root := t.TempDir()
