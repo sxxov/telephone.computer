@@ -18,7 +18,7 @@ import (
 // a slice, a dereference, a unary operand, a literal's elements, append's operands and those of errors.Join and
 // fmt.Errorf; another builtin's result holds nothing, and recover's is a leaf. Their leaves' trust test trusts a
 // constant of a type with no methods and a call of trusted. check trusts no open variable, and lenient every one. It
-// also reports each leaf check's walk reaches from what a call of leaves is given.
+// also reports each leaf check's walk reaches from what a call of leaves is given, and which are hidden.
 var analyzer = &analysis.Analyzer{
 	Name:     "giventest",
 	Doc:      "reports where what check and lenient are given reaches an untrusted value",
@@ -80,8 +80,8 @@ func run(pass *analysis.Pass) (any, error) {
 			}
 			call, ok := node.(*ast.CallExpr)
 			if ok && callee(pass, call) == "leaves" && len(call.Args) == 1 {
-				walks["check"].Leaves(call.Args[0], func(leaf ast.Expr) {
-					pass.Reportf(leaf.Pos(), "leaves reaches %s", types.ExprString(leaf))
+				walks["check"].Leaves(call.Args[0], func(leaf ast.Expr, hidden bool) {
+					pass.Reportf(leaf.Pos(), "leaves reaches %s%s", types.ExprString(leaf), map[bool]string{true: ", hidden"}[hidden])
 				})
 			}
 			if walk, judged := walks[callee(pass, node)]; ok && judged && len(call.Args) == 1 {

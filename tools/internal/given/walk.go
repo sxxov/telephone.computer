@@ -15,8 +15,8 @@ import (
 // leave the value to the walk, which then follows a function's variable, or one of the package's unexported fields,
 // through each value it is given, and a call of one of the package's functions, or of a function literal called in
 // place, through each of its returns. An open variable (Opened), and one given a value no expression shows, may hold
-// what the package does not show: unless Open is set, the expression that names it is a leaf, which the walk does not
-// trust; it follows the values the package shows either way. Anything else is a leaf, which Leaf says it trusts or
+// what the package does not show: unless Open is set, the expression that names it is a hidden leaf, which the walk does
+// not trust; it follows the values the package shows either way, after that leaf. Anything else is a leaf, which Leaf says it trusts or
 // not; nil holds nothing. A cycle of values given each other adds no leaf.
 type Walk struct {
 	*Index
@@ -51,14 +51,15 @@ type memo struct {
 const unreached = int(^uint(0) >> 1)
 
 // Leaves calls yield with each leaf x reaches, once each, in the order the walk reaches them: a constant whole, an
-// expression the walk does not follow, and unless Open the expression that names an open variable or a variable or a
-// call given a value no expression shows. It asks Leaf nothing.
-func (w *Walk) Leaves(x ast.Expr, yield func(ast.Expr)) {
-	seen := map[ast.Expr]bool{}
+// expression the walk does not follow, and unless Open, hidden, the expression that names an open variable or a
+// variable or a call given a value no expression shows. A hidden leaf may hold what the package does not show, so a
+// caller that trusts one does so by name. It asks Leaf nothing.
+func (w *Walk) Leaves(x ast.Expr, yield func(leaf ast.Expr, hidden bool)) {
+	seen := map[leaf]bool{}
 	w.fold(x, func(l leaf) bool {
-		if !seen[l.expr] {
-			seen[l.expr] = true
-			yield(l.expr)
+		if !seen[l] {
+			seen[l] = true
+			yield(l.expr, l.hidden)
 		}
 		return true
 	})
@@ -124,10 +125,10 @@ func (w *Walk) leaves(v value, add func(leaf) bool) bool {
 	return add(leaf{x, false})
 }
 
-// variable hands add the leaves v, which x names, reaches.
+// variable hands add the leaves v, which x names, reaches: unless Open, first x, hidden, when v is open.
 func (w *Walk) variable(x ast.Expr, v *types.Var, add func(leaf) bool) bool {
-	if !w.Open && w.Opened(v) {
-		return add(leaf{x, true})
+	if !w.Open && w.Opened(v) && !add(leaf{x, true}) {
+		return false
 	}
 	return w.all(x, node{v, -1}, w.values[v], add)
 }

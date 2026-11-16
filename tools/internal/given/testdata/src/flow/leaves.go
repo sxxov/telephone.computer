@@ -17,15 +17,26 @@ func Every(chat string, err error) {
 		why = nil
 	}
 	check(errors.Join(why, err))
-	leaves(errors.Join(why, err, why, fmt.Errorf("refused %d", 3))) // want `leaves reaches err` `leaves reaches "refused %d"` `leaves reaches 3`
+	leaves(errors.Join(why, err, why, fmt.Errorf("refused %d", 3))) // want `leaves reaches err, hidden` `leaves reaches "refused %d"` `leaves reaches 3`
 }
 
 // Counted: a range's index is a value no expression shows, whose name is a leaf.
 func Counted(errs []error) {
 	for i := range errs {
-		leaves(i) // want `leaves reaches i`
+		leaves(i) // want `leaves reaches i, hidden`
 	}
 }
+
+// Shown: an open variable's name is a hidden leaf, and the fold goes on through what the package shows it is given.
+// check stops at the hidden leaf, the first it does not trust.
+func Shown(chat string) {
+	quoted := strconv.Quote(chat) // want `leaves reaches strconv.Quote\(chat\)$`
+	keep(&quoted)
+	leaves(quoted) // want `leaves reaches quoted, hidden`
+	check(quoted)  // want `check is given quoted`
+}
+
+func keep(*string) {}
 
 // Looped: a cycle of calls adds no leaf, and the fold ends.
 func Looped(n int) { leaves(looped(n)) }
