@@ -222,7 +222,7 @@ run = "adb devices || go run ./tools/heavy gradle -p android :app:generateDebugB
 [tasks."build:quoted-dev"] # want "passes -dev to tools/serverurl: only a dev:\* task builds against this Mac's loopback"
 run = "go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/serverurl '-dev' android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
 
-[tasks."build:quoted-reader"] # want "passes -dev to tools/serverurl: only a dev:\* task"
+[tasks."build:quoted-reader"] # want "passes -dev to tools/serverurl: only a dev:\* task" # want "names tools/serverurl in a command other than its read, go run \./tools/serverurl first: go run .\./tools/serverurl. -dev"
 run = "go run ./tools/heavy gradle -p android :app:assembleDebug && go run \"./tools/serverurl\" -dev android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
 
 [tasks."build:flags-by-expansion"] # want "passes \$FLAGS to tools/serverurl, which is not a literal flag or path: write each as it is"
@@ -233,6 +233,27 @@ run = "go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./too
 
 [tasks."build:verbose"]
 run = "go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/serverurl -verbose -yes android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
+
+[tasks."build:read-echoed"] # want "names tools/serverurl in a command other than its read, go run \./tools/serverurl first: echo go run \./tools/serverurl android/"
+run = "go run ./tools/heavy gradle -p android :app:assembleDebug && echo go run ./tools/serverurl android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
+
+[tasks."build:read-negated"] # want "names tools/serverurl in a command other than its read, go run \./tools/serverurl first: ! go run"
+run = "go run ./tools/heavy gradle -p android :app:assembleDebug && ! go run ./tools/serverurl android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
+
+[tasks."build:read-in-a-string"] # want "names tools/serverurl in a command other than its read, go run \./tools/serverurl first: echo .a && go run"
+run = "go run ./tools/heavy gradle -p android :app:assembleDebug && echo 'a && go run ./tools/serverurl android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java && b'"
+
+[tasks."build:read-in-a-comment"] # want "names tools/serverurl in a comment, which runs nothing: # && go run"
+run = "go run ./tools/heavy gradle -p android :app:assembleDebug # && go run ./tools/serverurl android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
+
+[tasks."build:read-with-its-own-path"] # want "names tools/serverurl in a command other than its read, go run \./tools/serverurl first: PATH=/tmp/fake:\$PATH go run"
+run = "go run ./tools/heavy gradle -p android :app:assembleDebug && PATH=/tmp/fake:$PATH go run ./tools/serverurl android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
+
+[tasks."build:read-of-a-lookalike"] # want "names tools/serverurl in a command other than its read, go run \./tools/serverurl first: go run \./x/tools/serverurl"
+run = "go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./x/tools/serverurl android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
+
+[tasks."build:read-through-heavy"] # want "names tools/serverurl in a command other than its read, go run \./tools/serverurl first: go run \./tools/heavy go run"
+run = "go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/heavy go run ./tools/serverurl android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
 
 [tasks."android:no-leading-colon"] # want "builds the app \(android/app/build/generated/source/buildConfig/release/computer/telephone/app/BuildConfig\.java\) but never reads"
 run = "go run ./tools/heavy gradle -p android app:assembleRelease"

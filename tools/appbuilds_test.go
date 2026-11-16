@@ -173,6 +173,57 @@ func buildConfig(variant string) string {
 // run it whatever the last did, or what a pipe's last command did. A line of several lines is oneLiners' problem.
 var joiner = regexp.MustCompile(`&&|\|\||[;|&]`)
 
+// reader is the words a read starts with, its program: tools/serverurl, by go run from the repository's root.
+var reader = []string{"go", "run", "." + serverReader}
+
+// shellCommands are the commands of a run line as sh splits it, each as written, its quotes kept: at each joiner (&&,
+// ||, ;, | or &) outside quotes and escapes; and the comment it ends in, from a # that starts a word, or "".
+func shellCommands(line string) (commands []string, comment string) {
+	start, quote := 0, byte(0)
+	for i := 0; i < len(line); i++ {
+		switch c := line[i]; {
+		case quote != 0:
+			if c == quote {
+				quote = 0
+			} else if c == '\\' && quote == '"' {
+				i++
+			}
+		case c == '\\':
+			i++
+		case c == '\'' || c == '"' || c == '`':
+			quote = c
+		case c == '#' && (i == 0 || strings.ContainsRune(" \t;&|(", rune(line[i-1]))):
+			return append(commands, line[start:i]), line[i:]
+		case c == ';' || c == '|' || c == '&':
+			commands = append(commands, line[start:i])
+			if i+1 < len(line) && line[i+1] == c && c != ';' {
+				i++
+			}
+			start = i + 1
+		}
+	}
+	return append(commands, line[start:]), ""
+}
+
+// readsAsWritten are the problems with how a run line names tools/serverurl: only a command of its own, whose first
+// words are reader, reads, so a mention anywhere else, an echo's, a !'s, a string's, a comment's, one after a
+// variable set for it or one of a look-alike path, is one the lint might count as a read that stops nothing.
+func readsAsWritten(line string) []string {
+	var msgs []string
+	cmds, comment := shellCommands(line)
+	if strings.Contains(comment, serverReader) {
+		msgs = append(msgs, "names tools/serverurl in a comment, which runs nothing: "+comment)
+	}
+	for _, cmd := range cmds {
+		words := strings.Fields(cmd)
+		if strings.Contains(cmd, serverReader) && (len(words) < len(reader) || !slices.Equal(words[:len(reader)], reader)) {
+			msgs = append(msgs, "names tools/serverurl in a command other than its read, "+strings.Join(reader, " ")+
+				" first: "+strings.TrimSpace(cmd))
+		}
+	}
+	return msgs
+}
+
 // reads is whether words, a command's, read a product's server with tools/serverurl.
 func reads(words []string) bool {
 	steps, _ := appSteps(words)
@@ -194,7 +245,8 @@ func passesDev(words []string) bool {
 // Info.plist under xcodebuild's -derivedDataPath or the BuildConfig.java of each variant Gradle builds, after the
 // last command that wrote it; and when the task installs the build on a device or the Simulator, before the command
 // that installs it, so a refused build never runs: write the BuildConfig alone first (generate<Variant>BuildConfig).
-// A run line that reads joins its commands with && alone (joiner), so a refusal stops the rest of it.
+// A run line that reads joins its commands with && alone (joiner), so a refusal stops the rest of it, and names
+// tools/serverurl only in a read, a command of its own that starts go run ./tools/serverurl (readsAsWritten).
 // The installing command rebuilds what changed from the task's own environment, so no run line gives one command its
 // own TELEPHONE_SERVER, which the read would not see; a run line may pass $TELEPHONE_SERVER on, as xcodebuild needs.
 // Only a dev:* task passes -dev, which allows loopback, and a read passes no flag but readerFlags. vars is [vars] as mise renders it (mise.Vars): a task's
@@ -216,6 +268,9 @@ func appBuildsReadTheirServer(vars map[string]string, tasks map[string]mise.Task
 			}
 		}
 		for _, line := range lines {
+			for _, msg := range readsAsWritten(line) {
+				found = append(found, problem{name, msg})
+			}
 			if !slices.ContainsFunc(commands([]string{line}), reads) {
 				continue
 			}
