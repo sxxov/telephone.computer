@@ -472,9 +472,52 @@ var envReference = regexp.MustCompile(`\{\{\s*env\.(\w+)\s*\}\}`)
 // varsReference is a template a task's run line or env value names [vars] by, which mise renders when the task runs.
 var varsReference = regexp.MustCompile(`\{\{\s*vars\.(\w+)\s*\}\}`)
 
-// varsTemplate is any template that names vars, an expression ({{ }}) or a statement ({% %}), up to its close: one
-// with a filter, an index or a test, which varsReference does not fill in.
-var varsTemplate = regexp.MustCompile(`\{[{%][^}%]*\bvars\b[^}%]*[}%]\}`)
+// varsWord is vars as a word of a template, as a template names [vars].
+var varsWord = regexp.MustCompile(`\bvars\b`)
+
+// varsTemplates are the templates in text that name vars (varsWord): one with a filter, an index or a test, which
+// varsReference does not fill in. A template is an expression ({{ }}) or a statement ({% %}), from its open to its
+// close outside its strings, which Tera quotes with ", ' or `; one with no close runs to text's end.
+func varsTemplates(text string) []string {
+	var found []string
+	for {
+		open := strings.Index(text, "{{")
+		if statement := strings.Index(text, "{%"); statement >= 0 && (open < 0 || statement < open) {
+			open = statement
+		}
+		if open < 0 {
+			return found
+		}
+		end := templateEnd(text, open)
+		if template := text[open:end]; varsWord.MatchString(template) {
+			found = append(found, template)
+		}
+		text = text[end:]
+	}
+}
+
+// templateEnd is where the template that opens at open in text ends: after its close, }} or %} as it opened, outside
+// its strings; or text's end when it has none.
+func templateEnd(text string, open int) int {
+	closer := "}}"
+	if text[open+1] == '%' {
+		closer = "%}"
+	}
+	quote := byte(0)
+	for i := open + 2; i < len(text); i++ {
+		switch c := text[i]; {
+		case quote != 0:
+			if c == quote {
+				quote = 0
+			}
+		case c == '"' || c == '\'' || c == '`':
+			quote = c
+		case strings.HasPrefix(text[i:], closer):
+			return i + len(closer)
+		}
+	}
+	return len(text)
+}
 
 // rendered is text with each of reference's templates in it filled in from values by the name it captures.
 func rendered(text string, reference *regexp.Regexp, values map[string]string) string {
@@ -501,7 +544,7 @@ func serverStaysTLS(env, vars map[string]string, tasks map[string]mise.Task) []p
 	}
 	for name, task := range tasks {
 		for _, text := range append(slices.Clone(task.Env), scripts(task)...) {
-			for _, left := range varsTemplate.FindAllString(rendered(text, varsReference, vars), -1) {
+			for _, left := range varsTemplates(rendered(text, varsReference, vars)) {
 				found = append(found, problem{name, "names [vars] in a template the rule cannot fill in, " + left +
 					": write {{vars.NAME}}"})
 			}

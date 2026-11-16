@@ -138,6 +138,18 @@ run = "adb devices"
 [tasks."build:vars-statement"] # want "names \[vars\] in a template the rule cannot fill in, \{% if vars\.lan %\}"
 run = "{% if vars.lan %}xcodebuild build{% endif %}"
 
+[tasks."build:brace-in-a-string"] # want "names \[vars\] in a template the rule cannot fill in, \{\{ vars\.build_lan \| replace\(from=.\}., to=..\) \}\}"
+run = '{{ vars.build_lan | replace(from="}", to="") }}'
+
+[tasks."build:percent-in-a-string"] # want "names \[vars\] in a template the rule cannot fill in, \{% set url = vars\.lan ~ .%. %\}"
+run = "{% set url = vars.lan ~ '%' %}adb devices"
+
+[tasks."build:close-in-a-string"] # want "names \[vars\] in a template the rule cannot fill in, \{\{ .\}\}. ~ vars\.lan \}\}"
+run = '{{ "}}" ~ vars.lan }}'
+
+[tasks."build:unclosed"] # want "names \[vars\] in a template the rule cannot fill in, \{\{ vars\.lan adb devices: write"
+run = "{{ vars.lan adb devices"
+
 [tasks."heavy:bare"] # want "runs a heavy job outside a slot: write go run \./tools/heavy gradle -p android :app:assembleDebug"
 run = "gradle -p android :app:assembleDebug"
 
