@@ -1,7 +1,7 @@
 // Package storetest builds the server's data directories for the tests of what reads and copies them: control.db and
 // tenant files, opened as the server opens them (store.OpenControl, store.OpenTenant). A tenant file it writes holds a
-// rows table of text rows, which Rows reads back. SignedIn adds the users a handler's test calls as, and PaidUntil
-// ends a Space's paid period.
+// rows table of text rows, which Rows reads back. SignedIn adds the users a handler's test calls as, Registered a device
+// the server rings, and PaidUntil ends a Space's paid period.
 package storetest
 
 import (
@@ -104,6 +104,21 @@ func SignedIn(ctx context.Context, f *sqltx.File, user string, provider apiv1.Pr
 			ID: device, UserID: user, Session: digest.Sum(digest.Session, token),
 			Platform: apiv1.Platform_PLATFORM_IOS, Model: "iPhone18,1",
 		})
+	})
+}
+
+// Registered adds user to control.db, open as f, signed in on a device of their own whose push registration is token
+// at FCM, as a SetPushRegistration that proved the token sets it, and returns the device's id.
+func Registered(ctx context.Context, f *sqltx.File, user, token string) (device string, err error) {
+	_, device, err = SignedIn(ctx, f, user, apiv1.Provider_PROVIDER_DEV)
+	if err != nil {
+		return "", err
+	}
+	return device, f.Write(ctx, func(tx *sql.Tx) error {
+		_, err := controldb.New(tx).SetPushRegistration(ctx, controldb.SetPushRegistrationParams{
+			DeviceID: device, Gateway: apiv1.PushGateway_PUSH_GATEWAY_FCM, Token: token,
+		})
+		return err
 	})
 }
 

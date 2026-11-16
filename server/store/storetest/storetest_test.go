@@ -121,6 +121,35 @@ func TestSignedInGivesASessionTheGateAdmits(t *testing.T) {
 	}
 }
 
+// Registered signs a user in on a new device, which the server rings at the FCM token it was given.
+func TestRegisteredRingsTheNewDeviceAtItsToken(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	f, err := store.OpenControl(ctx, filepath.Join(t.TempDir(), store.ControlName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = f.Close() })
+	device, err := storetest.Registered(ctx, f, users[0], "fcm-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var reg controldb.PushRegistrationOfRow
+	var devices []string
+	err = f.Read(ctx, func(tx *sql.Tx) (err error) {
+		q := controldb.New(tx)
+		if reg, err = q.PushRegistrationOf(ctx, device); err != nil {
+			return err
+		}
+		devices, err = q.RegisteredDevices(ctx, users[0])
+		return err
+	})
+	want := controldb.PushRegistrationOfRow{Gateway: apiv1.PushGateway_PUSH_GATEWAY_FCM, Token: "fcm-1"}
+	if err != nil || reg != want || !slices.Equal(devices, []string{device}) {
+		t.Errorf("Registered left %+v and devices %v, %v; want %+v on %s alone", reg, devices, err, want, device)
+	}
+}
+
 // PaidUntil gives a Space a paid period that ends when it says, and moves the end of one it has.
 func TestPaidUntilEndsASpacesPaidPeriod(t *testing.T) {
 	t.Parallel()

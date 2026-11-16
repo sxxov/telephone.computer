@@ -51,16 +51,10 @@ func refused(status int) httpstub.Exchange { return fcmtest.Send(status, logtest
 // registered signs user's device in to f and registers it, as a proven SetPushRegistration does: its FCM token is
 // "fcm-" and user, and login has the endpoint whose secret is secret. It returns the device's id.
 func registered(t *testing.T, f *sqltx.File, user string) string {
-	_, device, err := storetest.SignedIn(t.Context(), f, user, apiv1.Provider_PROVIDER_DEV)
+	device, err := storetest.Registered(t.Context(), f, user, "fcm-"+user)
 	if err == nil {
 		err = f.Write(t.Context(), func(tx *sql.Tx) error {
-			q := controldb.New(tx)
-			if _, err := q.SetPushRegistration(t.Context(), controldb.SetPushRegistrationParams{
-				DeviceID: device, Gateway: apiv1.PushGateway_PUSH_GATEWAY_FCM, Token: "fcm-" + user,
-			}); err != nil {
-				return err
-			}
-			return q.SetPushLogin(t.Context(), controldb.SetPushLoginParams{
+			return controldb.New(tx).SetPushLogin(t.Context(), controldb.SetPushLoginParams{
 				DeviceID: device, Login: login, Secret: digest.Sum(digest.PushSecret, secret+user),
 				SetAt: time.Now().UnixMilli(),
 			})
