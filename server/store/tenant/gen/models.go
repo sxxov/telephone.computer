@@ -34,6 +34,7 @@ type Memory struct {
 	Prompt      string
 	CreatedAt   int64
 	Active      bool
+	Invalidated bool
 }
 
 type Processed struct {
