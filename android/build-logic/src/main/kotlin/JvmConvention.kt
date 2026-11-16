@@ -11,14 +11,20 @@ class JvmConvention : Plugin<Project> {
         with(target) {
             pluginManager.apply("org.jetbrains.kotlin.jvm")
             configureKotlin()
-            tasks.withType<Test>().configureEach {
-                useJUnitPlatform()
-            }
-            dependencies {
-                "testImplementation"(kotlin("test"))
-                "testImplementation"(platform(libs.library("junit-bom")))
-                "testImplementation"(libs.library("junit-jupiter"))
-                "testRuntimeOnly"(libs.library("junit-platform-launcher"))
-            }
+            testOnJUnit5()
         }
+}
+
+// testOnJUnit5 runs a module's tests on the JVM under JUnit 5, with kotlin.test's assertions. Only the Kotlin JVM
+// plugin adds kotlin.test's JUnit 5 artifact, so an Android module's tests take @Test from org.junit.jupiter.api.
+internal fun Project.testOnJUnit5() {
+    tasks.withType<Test>().configureEach {
+        useJUnitPlatform()
+    }
+    dependencies {
+        "testImplementation"(kotlin("test"))
+        "testImplementation"(platform(libs.library("junit-bom")))
+        "testImplementation"(libs.library("junit-jupiter"))
+        "testRuntimeOnly"(libs.library("junit-platform-launcher"))
+    }
 }
