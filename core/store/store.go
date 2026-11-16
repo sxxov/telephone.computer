@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"database/sql/driver"
+	"errors"
 	"fmt"
 	"net/url"
 	"sync"
@@ -52,10 +53,10 @@ type Store struct {
 // Open opens the core.sqlite at path, creating it if need be, and migrates it (sqltx.Open). WAL with
 // synchronous=NORMAL keeps every commit through a process kill; secure_delete=on zeroes deleted text as its pages are
 // freed, a long text's overflow pages and the search index's included, which FAST leaves on the freelist as they were.
-// Deleted text still stays a while, as WAL keeps it: in the file, until the next checkpoint (SQLite's, at 1000 WAL
-// pages, or Close's) writes the zeroed pages over it; and in the WAL, in the frame of every write to a page that held
-// it, the write that put it there and any later one, such as a status change on its row, until SQLite writes over
-// them or Close removes the WAL. The readers open the file read-only, once the writer has made it WAL.
+// WAL keeps deleted text a while even so: in the file, until a checkpoint writes the zeroed pages over it; and in the
+// WAL, in the frame of every write to a page that held it, the write that put it there and any later one, such as a
+// status change on its row, until SQLite writes over them. So a delete goes through Erase, whose checkpoint does both.
+// The readers open the file read-only, once the writer has made it WAL.
 func Open(ctx context.Context, path string) (*Store, error) {
 	writer := open(path, fmt.Sprintf("_journal_mode=WAL&_synchronous=NORMAL&_foreign_keys=on&_secure_delete=on"+
 		"&_txlock=immediate&_busy_timeout=%d", busyTimeout))
@@ -78,10 +79,36 @@ func (s *Store) Write(ctx context.Context, fn func(*coredb.Queries) error) error
 	if err := s.file.Write(ctx, func(tx *sql.Tx) error { return fn(coredb.New(tx)) }); err != nil {
 		return err
 	}
+	s.committed()
+	return nil
+}
+
+// committed wakes every observed query, after a commit.
+func (s *Store) committed() {
 	s.mu.Lock()
 	close(s.commit)
 	s.commit = make(chan struct{})
 	s.mu.Unlock()
+}
+
+// ErrNotScrubbed is why Erase failed once its change had committed: the WAL was not truncated, as a reader or a writer
+// held it past the busy timeout (sqltx.ErrCheckpointBusy) or ctx ended, so it may still hold what the change deleted.
+// The change stands; the next Erase truncates the WAL, or the last connection's Close removes it.
+var ErrNotScrubbed = errors.New("store: the delete stands, but the WAL may still hold what it deleted")
+
+// Erase is Write for a change that deletes content, such as a message's text: it commits fn, then truncates the WAL
+// (sqltx's Checkpoint) before it wakes the observed queries, whose reads the checkpoint would wait for. By the time it
+// returns the file holds the deleted content's pages zeroed, and no frame of a write of it stays in the WAL. An error
+// from fn rolls the transaction back, and Erase returns it; one from the checkpoint wraps ErrNotScrubbed.
+func (s *Store) Erase(ctx context.Context, fn func(*coredb.Queries) error) error {
+	if err := s.file.Write(ctx, func(tx *sql.Tx) error { return fn(coredb.New(tx)) }); err != nil {
+		return err
+	}
+	err := s.file.Checkpoint(ctx)
+	s.committed()
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrNotScrubbed, err)
+	}
 	return nil
 }
 
