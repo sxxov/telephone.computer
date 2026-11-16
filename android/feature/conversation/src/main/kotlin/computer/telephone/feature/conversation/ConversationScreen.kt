@@ -84,7 +84,7 @@ fun ConversationScreen(
                         onSend(composer.text.toString())
                         composer.clearText()
                     },
-                    modifier = Modifier.padding(vertical = Tokens.Space.x1).testTag(COMPOSER),
+                    modifier = Modifier.padding(bottom = Tokens.Space.x1).testTag(COMPOSER),
                 )
             },
             modifier =

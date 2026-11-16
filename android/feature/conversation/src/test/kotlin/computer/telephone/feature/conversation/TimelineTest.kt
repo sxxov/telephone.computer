@@ -10,10 +10,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToIndex
-import computer.telephone.coreclient.MemoryMark
 import computer.telephone.coreclient.MessageStatus
-import computer.telephone.coreclient.RunPosition
-import computer.telephone.coreclient.TimelineRow
 import computer.telephone.designsystem.TelephoneTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -21,7 +18,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import java.time.Instant
 import kotlin.math.abs
 
 // The timeline's motion, frame by frame on the test clock: no row in view moves more than half its height in one
@@ -233,20 +229,5 @@ class TimelineTest {
 
         // A chat whose rows fill a third of the view at most.
         const val SHORT = 3
-
-        fun row(
-            key: String,
-            mine: Boolean = false,
-            status: MessageStatus = MessageStatus.READ,
-        ) = TimelineRow(
-            key = key,
-            fromMe = mine,
-            text = key,
-            sentAt = Instant.EPOCH,
-            status = status,
-            quote = TimelineRow.Quote.Empty,
-            memory = MemoryMark.NONE,
-            run = RunPosition.ALONE,
-        )
     }
 }

@@ -43,8 +43,9 @@ final class TimelineModel {
     }
 }
 
-/// SpikeConversation is a conversation as RFC 6.4 lays it out: the timeline, and under it one bottom inset holding
-/// the design system's reply sheet or the strip it shrinks to, and the composer, which the keyboard raises. The sheet
+/// SpikeConversation is a conversation as RFC 6.4 lays it out, in the design system's ConversationColumn: the timeline,
+/// and under it one bottom inset holding the reply sheet or the strip it shrinks to, and the composer, which the
+/// keyboard raises. The sheet
 /// and the strip switch through ContentSwitch, as the app's do, so the inset changes under the app's own motion. The
 /// sheet's toggle is the spike's own; the app opens the sheet from a suggestion.
 struct SpikeConversation: View {
@@ -63,12 +64,17 @@ struct SpikeConversation: View {
     }
 
     var body: some View {
-        timeline
-            .safeAreaInset(edge: .bottom, spacing: 0) { bottom }
-            .background(Color.surfaceConversationCanvas)
-            .overlay(alignment: .top) { readout }
-            .task { await model.observe() }
-            .onChange(of: typing) { _, typing in changeInset(typing ? "keyboard-up" : "keyboard-down") }
+        ConversationColumn {
+            timeline
+        } reply: {
+            replyView
+        } composer: {
+            composerRow
+        }
+        .background(Color.surfaceConversationCanvas)
+        .overlay(alignment: .top) { readout }
+        .task { await model.observe() }
+        .onChange(of: typing) { _, typing in changeInset(typing ? "keyboard-up" : "keyboard-down") }
     }
 
     @ViewBuilder private var timeline: some View {
@@ -99,33 +105,32 @@ struct SpikeConversation: View {
         case strip(TimelineRow)
     }
 
-    private var bottom: some View {
-        VStack(spacing: 0) {
-            ContentSwitch(reply, motion: .rise) { shown in
-                switch shown {
-                case .none:
-                    EmptyView()
-                case .sheet(let row):
-                    ReplySheet(
-                        message: row, time: Self.time(row), options: Self.options, ask: $ask,
-                        onPick: { draft = $0.text }, onCollapse: toggleSheet
-                    )
-                    .padding(.bottom, Tokens.Space.x2)
-                case .strip(let row):
-                    ReplyStrip(
-                        quote: .init(senderName: row.senderName, fromMe: row.fromMe, text: row.text),
-                        suggestions: Self.options.count, onOpen: toggleSheet, onClose: closeReply
-                    )
-                    .padding(.bottom, Tokens.Space.x2)
-                }
+    private var replyView: some View {
+        ContentSwitch(reply, motion: .rise) { shown in
+            switch shown {
+            case .none:
+                EmptyView()
+            case .sheet(let row):
+                ReplySheet(
+                    message: row, time: Self.time(row), options: Self.options, ask: $ask,
+                    onPick: { draft = $0.text }, onCollapse: toggleSheet
+                )
+            case .strip(let row):
+                ReplyStrip(
+                    quote: .init(senderName: row.senderName, fromMe: row.fromMe, text: row.text),
+                    suggestions: Self.options.count, onOpen: toggleSheet, onClose: closeReply
+                )
             }
-            HStack(spacing: 0) {
-                Button("Suggestions", systemImage: "sparkles", action: toggleSheet)
-                    .labelStyle(.iconOnly)
-                    .padding(.leading, Tokens.Space.x3)
-                    .accessibilityIdentifier("suggestions")
-                Composer(text: $draft, focus: $typing, onAttach: {}, onSend: { draft = "" })
-            }
+        }
+    }
+
+    private var composerRow: some View {
+        HStack(spacing: 0) {
+            Button("Suggestions", systemImage: "sparkles", action: toggleSheet)
+                .labelStyle(.iconOnly)
+                .padding(.leading, Tokens.Space.x3)
+                .accessibilityIdentifier("suggestions")
+            Composer(text: $draft, focus: $typing, onAttach: {}, onSend: { draft = "" })
         }
         .padding(.bottom, Tokens.Space.x2)
     }
