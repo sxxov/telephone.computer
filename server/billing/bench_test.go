@@ -49,7 +49,7 @@ const (
 
 // The Play push subscription's audience and account, and the key Google signs its push tokens with.
 const (
-	pushAudience = "https://server.test/webhooks/google"
+	pushAudience = "https://server.test" + GooglePath
 	pushAccount  = "rtdn-push@telephone-test.iam.gserviceaccount.com"
 )
 

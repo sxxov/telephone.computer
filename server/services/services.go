@@ -43,8 +43,8 @@ func Mux(control *sqltx.File, tokens *idtoken.Checker, bills *billing.Service, l
 		apiv1server.SpaceServer(spaces.New(control, landed, cfg.PaymentBypass)))
 	api.Mount(mux, apiv1server.NewBillingServiceHandler, apiv1server.BillingServer(bills))
 	api.Mount(mux, apiv1server.NewChatServiceHandler, apiv1server.ChatServer(unserved{}))
-	mux.Handle("POST /webhooks/apple", http.HandlerFunc(bills.AppleWebhook))
-	mux.Handle("POST /webhooks/google", http.HandlerFunc(bills.GoogleWebhook))
+	mux.Handle(http.MethodPost+" "+billing.ApplePath, http.HandlerFunc(bills.AppleWebhook))
+	mux.Handle(http.MethodPost+" "+billing.GooglePath, http.HandlerFunc(bills.GoogleWebhook))
 	return mux
 }
 

@@ -23,7 +23,14 @@ const webhookBytesMax = 64 << 10
 // and Pub/Sub's, 7.
 const eventsKept = 30 * 24 * time.Hour
 
-// AppleWebhook serves POST /webhooks/apple, an App Store Server Notification v2. It answers 200 once the notification
+// The paths the stores' webhooks are served at, by POST: the store consoles name them, and PLAY_PUSH_AUDIENCE ends in
+// GooglePath.
+const (
+	ApplePath  = "/webhooks/apple"
+	GooglePath = "/webhooks/google"
+)
+
+// AppleWebhook serves POST ApplePath, an App Store Server Notification v2. It answers 200 once the notification
 // is applied, or when it changes nothing here, so Apple sends it no more; 400 for a body that is not one, 413 for one
 // over webhookBytesMax, 401 for one Apple did not sign; and 503 while the App Store is off or control.db cannot take
 // it, which Apple sends again later.
@@ -61,7 +68,7 @@ func (s *Service) AppleWebhook(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// GoogleWebhook serves POST /webhooks/google, a Pub/Sub push of a Play Real-time Developer Notification. It answers
+// GoogleWebhook serves POST GooglePath, a Pub/Sub push of a Play Real-time Developer Notification. It answers
 // as AppleWebhook does, 401 for a push without Pub/Sub's token for the subscription, and 503 too while Google's keys,
 // or the Play Developer API that the purchase is read from, are out of reach; Pub/Sub pushes it again later.
 func (s *Service) GoogleWebhook(w http.ResponseWriter, r *http.Request) {
