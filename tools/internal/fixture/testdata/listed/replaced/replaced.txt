@@ -1,0 +1,1 @@
+A folder that main's go.work replaces a module with.

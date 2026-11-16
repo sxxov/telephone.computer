@@ -1,0 +1,8 @@
+go 1.27.0
+
+use (
+	.
+	../used
+)
+
+replace example.test/replaced => ../replaced

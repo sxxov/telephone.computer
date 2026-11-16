@@ -7,19 +7,20 @@ import (
 	"strings"
 	"testing"
 
+	"telephone.computer/shared/killtest"
 	"telephone.computer/tools/internal/command"
 	"telephone.computer/tools/internal/fixture"
 )
 
-// listedChild is set in the environment of the test binary that TestListedOpensEveryFolder runs, which calls Listed.
-const listedChild = "FIXTURE_LISTED_CHILD"
-
-// Listed opens each folder at or under its own, as the log that go test keys a cached result on records it: so an
-// entry edited, added or removed in any of them reruns the test. The test runs its own binary with that log, the
-// test.testlogfile flag go test passes, and reads the folders the binary opened.
-func TestListedOpensEveryFolder(t *testing.T) {
-	dir := filepath.Join("testdata", "lint")
-	if os.Getenv(listedChild) != "" {
+// Listed opens each folder at or under its own, and under each folder its go.mod and go.work point go list to, as the
+// log that go test keys a cached result on records it: so an entry edited, added or removed in any of them reruns the
+// test. main's go.mod replaces a module with dep, whose own replaces one with next; its go.work uses used and replaces
+// one with replaced. It leaves out the folder nothing names, a replace by version, the test's own folder (fixture,
+// which holds it) and the repository's root (outside the module). The test runs its own binary with that log, the
+// test.testlogfile flag go test passes, and reads what the binary opened.
+func TestListedOpensEveryFolderGoListReads(t *testing.T) {
+	dir := filepath.Join("testdata", "listed", "main")
+	if _, ok := killtest.ChildOf(t.Name()); ok {
 		if got := fixture.Listed(t, dir); got != dir {
 			t.Errorf("Listed returned %s; want %s", got, dir)
 		}
@@ -27,8 +28,8 @@ func TestListedOpensEveryFolder(t *testing.T) {
 	}
 	t.Parallel()
 	log := filepath.Join(t.TempDir(), "log")
-	if _, err := command.Output(t.Context(), command.Spec{Env: []string{listedChild + "=1"}}, os.Args[0],
-		"-test.run=^TestListedOpensEveryFolder$", "-test.testlogfile="+log); err != nil {
+	args := append([]string{"-test.testlogfile=" + log}, killtest.ChildArgs(t.Name())...)
+	if _, err := command.Output(t.Context(), command.Spec{}, os.Args[0], args...); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(log)
@@ -38,12 +39,17 @@ func TestListedOpensEveryFolder(t *testing.T) {
 	var opened []string
 	for line := range strings.Lines(string(data)) {
 		if name, ok := strings.CutPrefix(strings.TrimSuffix(line, "\n"), "open "); ok {
-			opened = append(opened, filepath.Clean(name))
+			opened = append(opened, filepath.ToSlash(filepath.Clean(name)))
 		}
 	}
-	for _, folder := range []string{dir, filepath.Join(dir, "sub")} {
-		if !slices.Contains(opened, folder) {
-			t.Errorf("Listed left %s unopened; it opened %q", folder, opened)
-		}
+	slices.Sort(opened)
+	opened = slices.Compact(opened)
+	want := []string{
+		"testdata/listed/dep", "testdata/listed/dep/go.mod", "testdata/listed/dep/pkg",
+		"testdata/listed/main", "testdata/listed/main/go.mod", "testdata/listed/main/go.work", "testdata/listed/main/sub",
+		"testdata/listed/next", "testdata/listed/replaced", "testdata/listed/used", "testdata/listed/used/go.mod",
+	}
+	if !slices.Equal(opened, want) {
+		t.Errorf("Listed opened\n%s\nwant\n%s", strings.Join(opened, "\n"), strings.Join(want, "\n"))
 	}
 }

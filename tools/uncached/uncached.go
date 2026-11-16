@@ -30,8 +30,10 @@ const packagesPath = "golang.org/x/tools/go/packages"
 // sync.OnceValues of a Load does. Code outside the test files is not followed.
 //
 // Not picked: the tests that run go list over their own testdata, as analysistest.Run and workspace.List do. They
-// name each folder they hand go list through fixture.Listed, which keys go test's cached result on every file
-// there, so they rerun when one changes without running uncached; tools/analyzers/listed holds them to it.
+// name each folder they hand go list through fixture.Listed, which keys go test's cached result on every file there
+// and in each folder of the module that a go.mod or go.work there replaces a module with or uses, so they rerun when
+// one changes without running uncached; tools/analyzers/listed holds them to it. Still unkeyed: a file go list reads
+// above the folder, such as a go.mod there, and the module that holds the test, which a go.work may use.
 func Loading(ctx context.Context, dir string, env []string, patterns ...string) (map[string][]string, error) {
 	packages, err := workspace.Matched(ctx, dir, env, patterns...)
 	if err != nil {

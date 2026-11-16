@@ -1,0 +1,1 @@
+A folder that dep's go.mod, reached from main's, replaces a module with.
