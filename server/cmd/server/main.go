@@ -188,8 +188,13 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger, ready func
 	wg.Go(func() { ticker.Run(ctx) })
 	wg.Go(func() { copies.Run(ctx) })
 	wg.Go(func() { alert.Run(ctx, cfg.DataDir, copies, ticker, logger) })
+	return listen(ctx, api.NewServer(mux, logger), listener, logger, ready)
+}
 
-	srv := api.NewServer(mux, logger)
+// listen serves srv on listener until ctx ends, then lets in-flight calls finish within drainTimeout. ready, unless
+// nil, is told the address once the server is listening.
+func listen(ctx context.Context, srv *http.Server, listener net.Listener, logger *slog.Logger, ready func(net.Addr),
+) error {
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(listener) }()
 	logger.Info("serving", logging.Attr.Listen(listener.Addr()))
@@ -203,7 +208,7 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger, ready func
 	}
 	drain, cancelDrain := context.WithTimeout(context.WithoutCancel(ctx), drainTimeout)
 	defer cancelDrain()
-	err = srv.Shutdown(drain)
+	err := srv.Shutdown(drain)
 	if served := <-served; !errors.Is(served, http.ErrServerClosed) {
 		err = errors.Join(err, served)
 	}
