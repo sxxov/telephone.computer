@@ -219,14 +219,16 @@ func TestAProvenTokenLeavesEveryOtherDevice(t *testing.T) {
 	})
 }
 
-// A token is sent one challenge per 10 s: a call within 10 s of the last sends none, and that one serves. Its echo is
-// taken for a minute, and once: a later echo is refused with FailedPrecondition, and the device calls again without one.
+// A token is sent one challenge per 10 s: a call within 10 s of the last sends none, and that one serves, whichever
+// device asked for it. Its echo is taken for a minute, and once: a later echo is refused with FailedPrecondition, and the
+// device calls again without one. A device whose call came within 10 s of another's, which knew the token, proves it
+// by echoing the challenge the other's call sent, so no caller keeps the token's holder from proving it.
 func TestAChallengeIsPacedAndHeldForAMinute(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		log := logtest.New(t)
 		f := control.Open(t)
-		s, fcm := ringing(t, f, log, delivered(), delivered())
+		s, fcm := ringing(t, f, log, delivered(), delivered(), delivered())
 		ctx := t.Context()
 		held, err := signIn(ctx, s, "ana", 1)
 		if err != nil {
@@ -251,6 +253,32 @@ func TestAChallengeIsPacedAndHeldForAMinute(t *testing.T) {
 		}
 		if _, res, err := set(ctx, s, held, "fcm-2", "", first); connect.CodeOf(err) != connect.CodeFailedPrecondition {
 			t.Fatalf("echoing a spent challenge for another token = %v, %v; want FailedPrecondition", res, err)
+		}
+
+		holder, err := signIn(ctx, s, "ben", 2)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, res, err := set(ctx, s, held, "fcm-3", "", ""); err != nil || res.GetProven() {
+			t.Fatalf("the call of a device that knows the token = %v, %v; want unproven", res, err)
+		}
+		time.Sleep(5 * time.Second)
+		if _, res, err := set(ctx, s, holder, "fcm-3", "", ""); err != nil || res.GetProven() {
+			t.Fatalf("the holder's call 5 s later = %v, %v; want unproven, with no challenge of its own", res, err)
+		}
+		if rung := fcmtest.Rung(t, fcm); len(rung) != 3 {
+			t.Fatalf("FCM rang %d challenges, want 3: the holder's call within 10 s sends none", len(rung))
+		}
+		sent := challenged(t, fcm, "fcm-3")
+		holderID, res, err := set(ctx, s, holder, "fcm-3", "", sent)
+		if err != nil || !res.GetProven() {
+			t.Fatalf("the holder echoing the challenge the other call sent = %v, %v; want proven", res, err)
+		}
+		if n, err := count(f, "push_registrations", "token = 'fcm-3' AND device_id = ?", holderID); err != nil || n != 1 {
+			t.Errorf("the holder's device has %d registrations of the token, %v; want 1", n, err)
+		}
+		if _, res, err := set(ctx, s, held, "fcm-3", "", sent); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+			t.Errorf("the other device echoing the spent challenge = %v, %v; want FailedPrecondition", res, err)
 		}
 	})
 }

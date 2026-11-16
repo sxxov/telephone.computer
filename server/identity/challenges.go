@@ -29,10 +29,10 @@ type sentTo struct {
 	token   string
 }
 
-// challenge is one sent: the device that asked for it, what it holds, and when it was sent.
+// challenge is one sent: what it holds, and when it was sent.
 type challenge struct {
-	device, value string
-	at            time.Time
+	value string
+	at    time.Time
 }
 
 // challenges are the challenge doorbells sent to tokens whose devices have not proven they hold them (RFC §7.7). They
@@ -50,17 +50,17 @@ func newChallenges(gateways push.Gateways) *challenges {
 	return &challenges{gateways: gateways, sent: map[sentTo]challenge{}}
 }
 
-// send sends token a challenge for device, unless one was sent to it within challengeEvery, which serves instead, for
-// whichever device asked for it. It returns push.ErrNoGateway for a gateway the server rings nothing through, and
+// send sends token a challenge, unless one was sent to it within challengeEvery, which serves instead, whichever device
+// asked for it. It returns push.ErrNoGateway for a gateway the server rings nothing through, and
 // push.ErrGone for a token the gateway refuses. The challenge is kept before it is sent, so two calls at once send one,
 // and dropped when the send fails, so the device may ask again at once.
-func (c *challenges) send(ctx context.Context, device string, gateway apiv1.PushGateway, token string) error {
+func (c *challenges) send(ctx context.Context, gateway apiv1.PushGateway, token string) error {
 	value, err := newToken()
 	if err != nil {
 		return err
 	}
 	key, now := sentTo{gateway, token}, time.Now()
-	ours := challenge{device: device, value: value, at: now}
+	ours := challenge{value: value, at: now}
 	c.mu.Lock()
 	c.forget(now)
 	if last, ok := c.sent[key]; ok && now.Sub(last.at) < challengeEvery {
@@ -80,15 +80,16 @@ func (c *challenges) send(ctx context.Context, device string, gateway apiv1.Push
 	return err
 }
 
-// take reports whether echoed is the challenge sent to token for device within challengeFor, and spends it, so an echo
-// proves the token once.
-func (c *challenges) take(device string, gateway apiv1.PushGateway, token string, echoed sensitive.Secret) bool {
+// take reports whether echoed is the challenge sent to token within challengeFor, and spends it, so an echo proves the
+// token once. Any device may echo it, whichever asked for it: only the token's install receives it, so an echo proves
+// the caller holds the token.
+func (c *challenges) take(gateway apiv1.PushGateway, token string, echoed sensitive.Secret) bool {
 	key := sentTo{gateway, token}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.forget(time.Now())
 	sent, ok := c.sent[key]
-	if !ok || sent.device != device || !echoes(echoed, sent.value) {
+	if !ok || !echoes(echoed, sent.value) {
 		return false
 	}
 	delete(c.sent, key)

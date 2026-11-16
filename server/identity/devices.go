@@ -69,7 +69,7 @@ func (s *Service) revoke(ctx context.Context, user, device string) error {
 // call sends a challenge instead.
 var errUnproven = errors.New("the device has not proven it holds this push token")
 
-// errStaleChallenge refuses an echo that matches no challenge sent to the token for the device in the last minute.
+// errStaleChallenge refuses an echo that matches no challenge sent to the token in the last minute.
 var errStaleChallenge = errors.New("this challenge is not the one sent to this push token in the last minute: " +
 	"set the registration again without it")
 
@@ -83,7 +83,7 @@ func (s *Service) SetPushRegistration(ctx context.Context, req apiv1server.SetPu
 	*apiv1.SetPushRegistrationResponse, error,
 ) {
 	caller := session.CallerOf(ctx)
-	echoed := req.Challenge.Len() > 0 && s.challenges.take(caller.Device, req.Gateway, req.Token, req.Challenge)
+	echoed := req.Challenge.Len() > 0 && s.challenges.take(req.Gateway, req.Token, req.Challenge)
 	secret, err := newToken()
 	if err != nil {
 		return nil, err
@@ -113,7 +113,7 @@ func (s *Service) SetPushRegistration(ctx context.Context, req apiv1server.SetPu
 	case errors.Is(err, errUnproven) && req.Challenge.Len() > 0:
 		return nil, connect.NewError(connect.CodeFailedPrecondition, errStaleChallenge)
 	case errors.Is(err, errUnproven):
-		err = s.challenge(ctx, caller.Device, req.Gateway, req.Token)
+		err = s.challenge(ctx, req.Gateway, req.Token)
 		if err != nil {
 			return nil, err
 		}
@@ -158,10 +158,10 @@ func setLogin(ctx context.Context, q *controldb.Queries, device, login, secret s
 	})
 }
 
-// challenge sends token a challenge doorbell for device. A token the gateway refuses, or one of a gateway the server
+// challenge sends token a challenge doorbell. A token the gateway refuses, or one of a gateway the server
 // rings nothing through, is refused with FailedPrecondition.
-func (s *Service) challenge(ctx context.Context, device string, gateway apiv1.PushGateway, token string) error {
-	switch err := s.challenges.send(ctx, device, gateway, token); {
+func (s *Service) challenge(ctx context.Context, gateway apiv1.PushGateway, token string) error {
+	switch err := s.challenges.send(ctx, gateway, token); {
 	case errors.Is(err, push.ErrGone):
 		return connect.NewError(connect.CodeFailedPrecondition, push.ErrGone)
 	case errors.Is(err, push.ErrNoGateway):
