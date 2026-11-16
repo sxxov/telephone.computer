@@ -266,6 +266,37 @@ nonisolated public enum Tokens {
         public static let tabLabelStrong = Font.system(.subheadline, weight: .bold)
     }
 
+    /// The text style each type role grows with under Dynamic Type, for a length that grows with the role's
+    /// text, as @ScaledMetric(relativeTo: Tokens.TextStyle.body) does. A role at a fixed size has none.
+    nonisolated public enum TextStyle {
+        public static let screenTitle = Font.TextStyle.largeTitle
+        public static let heading = Font.TextStyle.title2
+        public static let sectionHeader = Font.TextStyle.title3
+        public static let rowTitle = Font.TextStyle.body
+        public static let body = Font.TextStyle.body
+        public static let supporting = Font.TextStyle.subheadline
+        public static let button = Font.TextStyle.headline
+        public static let smallButton = Font.TextStyle.subheadline
+        public static let caption = Font.TextStyle.footnote
+        public static let micro = Font.TextStyle.caption2
+        public static let tabLabel = Font.TextStyle.subheadline
+    }
+
+    /// The same text styles as UIKit names them, for UIFontMetrics and UIFont.preferredFont.
+    nonisolated public enum UIKitTextStyle {
+        public static let screenTitle = UIFont.TextStyle.largeTitle
+        public static let heading = UIFont.TextStyle.title2
+        public static let sectionHeader = UIFont.TextStyle.title3
+        public static let rowTitle = UIFont.TextStyle.body
+        public static let body = UIFont.TextStyle.body
+        public static let supporting = UIFont.TextStyle.subheadline
+        public static let button = UIFont.TextStyle.headline
+        public static let smallButton = UIFont.TextStyle.subheadline
+        public static let caption = UIFont.TextStyle.footnote
+        public static let micro = UIFont.TextStyle.caption2
+        public static let tabLabel = UIFont.TextStyle.subheadline
+    }
+
     /// The spacing scale, in points on iOS and dp on Android: 4 to the unit, each step named for its units, so x3 is 12.
     /// The layout roles below are drawn from it.
     nonisolated public enum Space {

@@ -70,10 +70,44 @@ func swift(name string, families []family) string {
 			}
 		}
 		b.WriteString("    }\n")
+		if f.key == "typography" {
+			b.WriteString(swiftTextStyles(f.tokens))
+		}
 	}
 	b.WriteString("}\n")
 	b.WriteString(swiftHelpers)
 	return b.String()
+}
+
+// swiftTextStyles writes the text style each type role grows with, in SwiftUI's terms and UIKit's, so a length that
+// grows with a role's text names the role and never restates its style. A role at a fixed size grows with none.
+func swiftTextStyles(roles []token) string {
+	var swiftUI, uiKit strings.Builder
+	for _, t := range roles {
+		if v, ok := t.value[ios].(iosType); ok && v.size == 0 {
+			fmt.Fprintf(&swiftUI, "        public static let %s = Font.TextStyle.%s\n", t.name, v.style)
+			fmt.Fprintf(&uiKit, "        public static let %s = UIFont.TextStyle.%s\n", t.name, uiKitStyle(v.style))
+		}
+	}
+	if swiftUI.Len() == 0 {
+		return ""
+	}
+	return "\n    /// The text style each type role grows with under Dynamic Type, for a length that grows with the role's\n" +
+		"    /// text, as @ScaledMetric(relativeTo: Tokens.TextStyle.body) does. A role at a fixed size has none.\n" +
+		"    nonisolated public enum TextStyle {\n" + swiftUI.String() + "    }\n\n" +
+		"    /// The same text styles as UIKit names them, for UIFontMetrics and UIFont.preferredFont.\n" +
+		"    nonisolated public enum UIKitTextStyle {\n" + uiKit.String() + "    }\n"
+}
+
+// uiKitStyle is a SwiftUI text style as UIKit names it: the same name, but for two.
+func uiKitStyle(style string) string {
+	switch style {
+	case "title":
+		return "title1"
+	case "caption":
+		return "caption1"
+	}
+	return style
 }
 
 // strongDoc says what a type role's strong variant is: a heavier weight, or the same font where the role's weight is

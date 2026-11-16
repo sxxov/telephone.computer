@@ -33,9 +33,31 @@ nonisolated public enum Tokens {
         public static let body = Font.system(.body, weight: .regular)
         /// body with its emphasis: a heavier weight, the same size.
         public static let bodyStrong = Font.system(.body, weight: .semibold)
+        /// Styles UIKit names apart from SwiftUI: caption1 and title1.
+        public static let note = Font.system(.caption, weight: .regular)
+        /// note with its emphasis: a heavier weight, the same size.
+        public static let noteStrong = Font.system(.caption, weight: .semibold)
+        public static let title = Font.system(.title, weight: .bold)
+        /// title with its emphasis: the same font, as title's weight is its emphasis already.
+        public static let titleStrong = Font.system(.title, weight: .bold)
         public static let display = Font.system(size: 60, weight: .bold)
         /// display with its emphasis: the same font, as display's weight is its emphasis already.
         public static let displayStrong = Font.system(size: 60, weight: .bold)
+    }
+
+    /// The text style each type role grows with under Dynamic Type, for a length that grows with the role's
+    /// text, as @ScaledMetric(relativeTo: Tokens.TextStyle.body) does. A role at a fixed size has none.
+    nonisolated public enum TextStyle {
+        public static let body = Font.TextStyle.body
+        public static let note = Font.TextStyle.caption
+        public static let title = Font.TextStyle.title
+    }
+
+    /// The same text styles as UIKit names them, for UIFontMetrics and UIFont.preferredFont.
+    nonisolated public enum UIKitTextStyle {
+        public static let body = UIFont.TextStyle.body
+        public static let note = UIFont.TextStyle.caption1
+        public static let title = UIFont.TextStyle.title1
     }
 
     nonisolated public enum Space {

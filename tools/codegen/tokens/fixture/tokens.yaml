@@ -26,6 +26,11 @@ typography:
   body:
     ios: {style: body, weight: regular, strong: semibold}
     android: {size: 16, leading: 24, weight: 400, strong: 500, tracking: 0.5, break: paragraph}
+  # Styles UIKit names apart from SwiftUI: caption1 and title1.
+  note:
+    ios: {style: caption, weight: regular, strong: semibold}
+  title:
+    ios: {style: title, weight: bold, strong: bold}
   display:
     ios: {size: 60, weight: bold, strong: bold}
     android: {size: 57, leading: 64, weight: 400, strong: 500, tracking: -0.25, break: heading}
