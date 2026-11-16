@@ -17,7 +17,6 @@ func TestListers(t *testing.T) {
 	analysistest.RunWithSuggestedFixes(t, analysistest.TestData(), nil, "p")      // want `name a folder go list reads through fixture.Listed`
 	_, _ = driver.Run(filepath.Join("testdata", "m"), nil, nil, "./...")          // want `name a folder go list reads through fixture.Listed`
 	_, _ = ws.List(t.Context(), "testdata/m", nil, false, ".")                    // want `name a folder go list reads through fixture.Listed`
-	_, _ = ws.Matched(t.Context(), t.TempDir(), nil, "./...")                     // want `name a folder go list reads through fixture.Listed`
 	_, _ = ws.Unanalysed(t.Context(), (filepath.Join("testdata", "r")), nil, "c") // want `name a folder go list reads through fixture.Listed`
 
 	analysistest.Run(t, fixture.Listed(t, analysistest.TestData()), nil, "p")
@@ -27,6 +26,17 @@ func TestListers(t *testing.T) {
 	_, _ = ws.Matched(t.Context(), (fixture.Listed(t, t.TempDir())), nil, "./...")
 	_, _ = ws.Unanalysed(t.Context(), fixture.Listed(t, filepath.Join("testdata", "r")), nil, "c")
 	_, _ = ws.Folder("testdata/m/go.mod", ".") // no lister
+}
+
+// A t.TempDir folder is outside the module, so go test keys on nothing there: it needs no Listed, from T or TB, or
+// through a variable every assignment gives one. A folder only derived from one, as a path joined to it, is not one.
+func TestTempDir(t *testing.T) {
+	_, _ = ws.Matched(t.Context(), t.TempDir(), nil, "./...")
+	var tb testing.TB = t
+	_, _ = ws.Matched(t.Context(), tb.TempDir(), nil, "./...")
+	temp := t.TempDir()
+	_, _ = driver.Run(temp, nil, nil, "./...")
+	_, _ = driver.Run(filepath.Join(temp, "m"), nil, nil, "./...") // want `name a folder go list reads through fixture.Listed`
 }
 
 // A variable is held when every assignment gives it a call to Listed: given one, or two; given one then something else,

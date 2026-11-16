@@ -144,7 +144,7 @@ func TestTheRecorderBuildReadsWhatOnlyItCompiles(t *testing.T) {
 			{File: "core/networks/tapped/other.go", Line: 3}, {File: "core/networks/tapped/tap.go", Line: 3},
 		}},
 	} {
-		unread, err := workspace.Unanalysed(t.Context(), fixture.Listed(t, root), tc.builds, "core")
+		unread, err := workspace.Unanalysed(t.Context(), root, tc.builds, "core")
 		if slices.SortFunc(unread, func(a, b workspace.Unread) int { return strings.Compare(a.File, b.File) }); err != nil ||
 			!slices.Equal(unread, tc.want) {
 			t.Errorf("Unanalysed in %d builds = %v, %v; want %v", len(tc.builds), unread, err, tc.want)
@@ -173,7 +173,7 @@ func TestListFailsOnAnUnloadablePackage(t *testing.T) {
 		"go.mod":  "module example.test/broken\n\ngo 1.27.0\n",
 		"main.go": "package broken\n\nimport _ \"example.test/broken/missing\"\n",
 	})
-	if packages, err := workspace.List(t.Context(), fixture.Listed(t, dir), driver.FixtureEnv(), false, "."); err == nil ||
+	if packages, err := workspace.List(t.Context(), dir, driver.FixtureEnv(), false, "."); err == nil ||
 		!strings.Contains(err.Error(), "example.test/broken/missing") {
 		t.Fatalf("List = %v, %v; want an error naming the missing package", packages, err)
 	}
@@ -200,7 +200,7 @@ func TestMatched(t *testing.T) {
 		"nested/n_test.go":          "package n\n",
 		"a/ignored_windows_test.go": "package a\n",
 	})
-	packages, err := workspace.Matched(t.Context(), fixture.Listed(t, dir), driver.FixtureEnv(), "./...")
+	packages, err := workspace.Matched(t.Context(), dir, driver.FixtureEnv(), "./...")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -217,7 +217,7 @@ func TestMatched(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Errorf("Matched(./...) =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
-	if packages, err := workspace.Matched(t.Context(), fixture.Listed(t, dir), driver.FixtureEnv(), "./b"); err != nil ||
+	if packages, err := workspace.Matched(t.Context(), dir, driver.FixtureEnv(), "./b"); err != nil ||
 		len(packages) != 1 || packages[0].ImportPath != "example.test/m/b" {
 		t.Errorf("Matched(./b) = %v, %v; want b alone, not the a it links", packages, err)
 	}

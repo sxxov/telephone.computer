@@ -1,6 +1,7 @@
 // Package listed reports a folder that a test hands go list without naming it through fixture.Listed. go list reads
 // the folder in a process of its own, outside what go test keys a cached result on, so without Listed the test would
-// pass from its cache after an edit to a file only go list reads, or a file added to a package it loads.
+// pass from its cache after an edit to a file only go list reads, or a file added to a package it loads. A t.TempDir
+// folder is outside the module, where go test keys on nothing, so it needs no Listed.
 package listed
 
 import (
@@ -15,7 +16,8 @@ import (
 )
 
 // Analyzer reports, in a _test.go file, the folder argument of a call to a lister that is neither a call to
-// fixture.Listed nor a variable that every assignment in the package's test files gives a call to it.
+// fixture.Listed or a testing TempDir (keyed) nor a variable that every assignment in the package's test files gives
+// such a call.
 var Analyzer = &analysis.Analyzer{
 	Name: "listed",
 	Doc: "reports a folder a test hands go list not named through fixture.Listed: go test would keep the test's " +
@@ -61,7 +63,7 @@ func run(pass *analysis.Pass) (any, error) {
 			if id, ok := folder.(*ast.Ident); ok && held[pass.TypesInfo.ObjectOf(id)] {
 				return true
 			}
-			if !isListed(pass, folder) {
+			if !keyed(pass, folder) {
 				pass.Reportf(folder.Pos(), "name a folder go list reads through fixture.Listed, so that go test reruns "+
 					"the test when a file in it changes")
 			}
@@ -71,7 +73,7 @@ func run(pass *analysis.Pass) (any, error) {
 	return nil, nil
 }
 
-// heldVariables are the variables of files that every assignment there gives a call to fixture.Listed: a variable
+// heldVariables are the variables of files that every assignment there gives a keyed call: a variable
 // also given anything else, or given one value of several that a call returns, is not held.
 func heldVariables(pass *analysis.Pass, files []*ast.File) map[types.Object]bool {
 	held := map[types.Object]bool{}
@@ -86,7 +88,7 @@ func heldVariables(pass *analysis.Pass, files []*ast.File) map[types.Object]bool
 				continue
 			}
 			was, seen := held[obj]
-			held[obj] = len(lhs) == len(rhs) && isListed(pass, rhs[i]) && (!seen || was)
+			held[obj] = len(lhs) == len(rhs) && keyed(pass, rhs[i]) && (!seen || was)
 		}
 	}
 	for _, file := range files {
@@ -109,8 +111,17 @@ func heldVariables(pass *analysis.Pass, files []*ast.File) map[types.Object]bool
 	return held
 }
 
-// isListed reports whether expr is a call to fixture.Listed.
-func isListed(pass *analysis.Pass, expr ast.Expr) bool {
+// keyed reports whether expr is a call to fixture.Listed, or to the TempDir of testing's T, B, F or TB: a folder
+// outside the module, which go test keys on nothing in.
+func keyed(pass *analysis.Pass, expr ast.Expr) bool {
 	call, ok := ast.Unparen(expr).(*ast.CallExpr)
-	return ok && names.Full(typeutil.Callee(pass.TypesInfo, call)) == listed
+	if !ok {
+		return false
+	}
+	callee := typeutil.Callee(pass.TypesInfo, call)
+	if names.Full(callee) == listed {
+		return true
+	}
+	fn, ok := callee.(*types.Func)
+	return ok && fn.Name() == "TempDir" && fn.Pkg() != nil && fn.Pkg().Path() == "testing"
 }

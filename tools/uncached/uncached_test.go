@@ -69,7 +69,7 @@ func TestLoadingFindsTheTestsThatLoadPackages(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	fixture.Write(t, dir, module)
-	got, err := Loading(t.Context(), fixture.Listed(t, dir), driver.FixtureEnv(), "./...")
+	got, err := Loading(t.Context(), dir, driver.FixtureEnv(), "./...")
 	if err != nil {
 		t.Fatal(err)
 	}
