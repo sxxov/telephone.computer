@@ -68,13 +68,18 @@ func (h Heavy) Take(ctx context.Context, holder string, waiting func(reason stri
 	}
 	var told string
 	var at time.Time
+	unnamedBefore := false
 	for {
-		held, reason, err := h.try(holder)
+		held, reason, unnamed, err := h.try(holder)
 		if held != nil || err != nil {
 			return held, err
 		}
+		// A holder names itself just after it takes its slot and clears its name just before it frees it, so a slot
+		// with no name is most likely changing hands: say who holds the slots once they are named, or a poll later.
+		hold := unnamed && !unnamedBefore
+		unnamedBefore = unnamed
 		kind, _, _ := strings.Cut(reason, ":")
-		if was, _, _ := strings.Cut(told, ":"); (kind != was || time.Since(at) >= retell) && waiting != nil {
+		if was, _, _ := strings.Cut(told, ":"); !hold && (kind != was || time.Since(at) >= retell) && waiting != nil {
 			waiting(reason)
 			told, at = reason, time.Now()
 		}
@@ -86,37 +91,41 @@ func (h Heavy) Take(ctx context.Context, holder string, waiting func(reason stri
 	}
 }
 
-// try takes a free slot, or says why it could not.
-func (h Heavy) try(holder string) (*Lock, string, error) {
+// try takes a free slot, or says why it could not, and whether a slot it found held had no holder's name in it.
+func (h Heavy) try(holder string) (held *Lock, reason string, unnamed bool, err error) {
 	free, err := h.Free(h.Dir)
 	if err != nil {
-		return nil, "", err
+		return nil, "", false, err
 	}
 	if free < h.Floor {
-		return nil, fmt.Sprintf("disk: %s free, under the %s floor", GiB(free), GiB(h.Floor)), nil
+		return nil, fmt.Sprintf("disk: %s free, under the %s floor", GiB(free), GiB(h.Floor)), false, nil
 	}
 	holders := make([]string, 0, h.Count)
 	for i := range h.Count {
 		path := filepath.Join(h.Dir, "slot-"+strconv.Itoa(i)+".lock")
 		file, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o644)
 		if err != nil {
-			return nil, "", err
+			return nil, "", false, err
 		}
 		err = syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
 		if err == nil {
 			held, err := claim(file, path, holder)
-			return held, "", err
+			return held, "", false, err
 		}
 		if !errors.Is(err, syscall.EWOULDBLOCK) {
-			return nil, "", errors.Join(fmt.Errorf("lock %s: %w", path, err), file.Close())
+			return nil, "", false, errors.Join(fmt.Errorf("lock %s: %w", path, err), file.Close())
 		}
 		current, _ := os.ReadFile(path)
-		holders = append(holders, strings.TrimSpace(string(current)))
+		name := strings.TrimSpace(string(current))
+		if name == "" {
+			name, unnamed = "an unnamed holder", true
+		}
+		holders = append(holders, name)
 		if err := file.Close(); err != nil {
-			return nil, "", err
+			return nil, "", false, err
 		}
 	}
-	return nil, fmt.Sprintf("a slot: all %d held, by %s", h.Count, strings.Join(holders, "; ")), nil
+	return nil, fmt.Sprintf("a slot: all %d held, by %s", h.Count, strings.Join(holders, "; ")), unnamed, nil
 }
 
 // Free returns the bytes free to this user on the disk that holds dir, as df's Avail column counts them.

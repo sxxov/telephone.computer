@@ -5,8 +5,10 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -75,6 +77,81 @@ func TestAJobBeyondTheSlotsWaits(t *testing.T) {
 			t.Errorf("the waiter was told again, with nothing changed: %q", <-told)
 		}
 		if err := errors.Join(second.Release(), third.Release()); err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
+// lockByHand flocks slot i of heavy and writes nothing in it, as a holder is between taking its slot and naming itself
+// in it, or between clearing its name and freeing it. It returns the file, to name a holder in and to close.
+func lockByHand(t *testing.T, heavy lock.Heavy, i int) *os.File {
+	t.Helper()
+	if err := os.MkdirAll(heavy.Dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	file, err := os.OpenFile(filepath.Join(heavy.Dir, "slot-"+strconv.Itoa(i)+".lock"), os.O_RDWR|os.O_CREATE, 0o644)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		t.Fatal(err)
+	}
+	return file
+}
+
+// A waiter that finds a holder not yet named looks again before it says who holds the slots, so it never names an
+// empty holder: a holder names itself just after it takes its slot.
+func TestAWaiterNamesAHolderOnceItHasNamedItself(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		heavy := slots(t, 1, plenty())
+		holder := lockByHand(t, heavy, 0)
+		told := make(chan string, 10)
+		taken := make(chan *lock.Lock, 1)
+		go func() {
+			held, err := heavy.Take(t.Context(), "waiter", func(reason string) { told <- reason })
+			if err != nil {
+				t.Error(err)
+			}
+			taken <- held
+		}()
+		synctest.Wait()
+		if len(told) != 0 {
+			t.Fatalf("the waiter was told %q before the holder named itself", <-told)
+		}
+		if _, err := holder.WriteString("first\n"); err != nil {
+			t.Fatal(err)
+		}
+		if reason := <-told; reason != "a slot: all 1 held, by first" {
+			t.Fatalf("a poll later, the waiter was told %q", reason)
+		}
+		if err := holder.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if err := (<-taken).Release(); err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
+// A holder still unnamed a poll later is said to be unnamed, so a waiter never waits without saying why.
+func TestAWaiterSaysAHolderStayedUnnamed(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		heavy := slots(t, 2, plenty())
+		unnamed := lockByHand(t, heavy, 0)
+		named, err := heavy.Take(t.Context(), "second", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		told := make(chan string, 10)
+		ctx, stop := context.WithCancel(t.Context())
+		go func() { _, _ = heavy.Take(ctx, "waiter", func(reason string) { told <- reason }) }()
+		if reason := <-told; reason != "a slot: all 2 held, by an unnamed holder; second" {
+			t.Fatalf("the waiter was told %q", reason)
+		}
+		stop()
+		if err := errors.Join(unnamed.Close(), named.Release()); err != nil {
 			t.Fatal(err)
 		}
 	})
