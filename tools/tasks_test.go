@@ -53,7 +53,7 @@ func TestEveryCheckIsSwitchedOn(t *testing.T) {
 		"check:lint":            "go run ./tools/cmd/work -configurations golangci-lint run --allow-serial-runners {patterns}",
 		"check:vet":             "go vet work",
 		"check:test":            "go run ./tools/heavy go run ./tools/cmd/work -tested go test -timeout=2m {patterns}",
-		"check:test-loaded":     "go run ./tools/uncached -timeout=2m",
+		"check:test-loaded":     "go run ./tools/heavy go run ./tools/uncached -timeout=2m",
 		"test:race":             "go run ./tools/heavy go run ./tools/cmd/work -tested go test -race -count=1 -timeout=10m {patterns}",
 		"check:analyzers":       "go run ./tools/cmd/analyze",
 		"check:analyzers-v1":    "go run ./tools/cmd/analyze -v1",
@@ -379,12 +379,16 @@ var heavyPrograms = []string{"gradle", "gradlew", "xcodebuild", "emulator", "gom
 // workspace, and a Swift package's build.
 var heavyPairs = [][2]string{{"go", "test"}, {"swift", "test"}, {"swift", "build"}}
 
+// heavyTools are our tools that run a heavy job themselves, out of the task's words, as go run names them:
+// tools/uncached runs go test.
+var heavyTools = []string{"/tools/uncached"}
+
 // heavyJobsTakeASlot: every heavy job a task runs runs through tools/heavy, which waits for one of the machine's slots
 // and for the disk's floor, so six builders queue their builds instead of filling the disk. A heavy program counts
 // where a program sits: a command's first word, or the word after --, as in mise exec -- gradle; elsewhere it is an
 // argument, such as the package go build -o bin/ golang.org/x/mobile/cmd/gomobile builds. A heavy pair counts
-// anywhere, as a wrapper runs it. vars is [vars] as mise renders it (mise.Vars): a task's {{vars.NAME}} counts as the
-// command it names.
+// anywhere, as a wrapper runs it, and so does go run of a heavy tool. vars is [vars] as mise renders it (mise.Vars): a
+// task's {{vars.NAME}} counts as the command it names.
 func heavyJobsTakeASlot(vars map[string]string, tasks map[string]mise.Task) []problem {
 	var found []problem
 	for name, task := range tasks {
@@ -403,6 +407,12 @@ func heavyJobsTakeASlot(vars map[string]string, tasks map[string]mise.Task) []pr
 			}
 			for i := range len(words) - 1 {
 				if slices.Contains(heavyPairs, [2]string{filepath.Base(words[i]), words[i+1]}) && heavy < 0 {
+					heavy = i
+				}
+			}
+			for i := range len(words) - 2 {
+				if filepath.Base(words[i]) == "go" && words[i+1] == "run" && heavy < 0 &&
+					slices.ContainsFunc(heavyTools, func(tool string) bool { return strings.HasSuffix(words[i+2], tool) }) {
 					heavy = i
 				}
 			}

@@ -159,6 +159,12 @@ run = "{{vars.bare}} -quiet"
 [tasks."heavy:after-exec"] # want "runs a heavy job outside a slot: write go run \./tools/heavy gradle -p android help"
 run = "mise exec -- gradle -p android help"
 
+[tasks."heavy:tool"] # want "runs a heavy job outside a slot: write go run \./tools/heavy go run \./tools/uncached -timeout=2m"
+run = "go run ./tools/uncached -timeout=2m"
+
+[tasks."heavy:tool-wrapped"]
+run = "go run ./tools/heavy go run ./tools/uncached -timeout=2m"
+
 [tasks."heavy:builds-a-heavy-program"]
 run = "go build -o .build/core/bin/ golang.org/x/mobile/cmd/gomobile golang.org/x/mobile/cmd/gobind"
 
