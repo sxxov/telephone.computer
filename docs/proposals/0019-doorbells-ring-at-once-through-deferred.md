@@ -24,7 +24,7 @@ commits loses it.
    breaking hold it, and `tools/sensitivity` refuses CONTENT and SECRET there. Each kind's payload is its own message,
    paired by name, in deterministic binary (`Doorbell {device_id, login}`, both IDENTIFIER). `deferred.New` fails
    unless every kind has a handler, so `errNoHandler` goes.
-4. **Control migration 0010** rebuilds `deferred` with the CHECK, and `push_registrations` with `rung_at`, without
+4. **Control migration 0010** rebuilds `deferred` with the CHECK; **0012**, `push_registrations` with `rung_at`, without
    `secret` (none is proven); `push_logins (device_id, login, secret UNIQUE, rung_at)` holds each login's endpoint.
 5. **Challenges stay in memory**, as `SetPushRegistration`'s comment promises, for a minute, one per 10 s per token,
    sent outside the transaction. A proven token moves by `ON CONFLICT (device_id) DO UPDATE`, so a token change keeps
