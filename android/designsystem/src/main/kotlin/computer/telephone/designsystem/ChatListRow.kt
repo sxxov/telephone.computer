@@ -12,13 +12,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.LayoutDirection
 import computer.telephone.coreclient.ChatKind
 import computer.telephone.coreclient.InboxPreview
 import computer.telephone.coreclient.InboxRow
@@ -203,6 +206,10 @@ private fun ChatListRowPreview() {
         }
         Sample("Sending, and failed") { Rows(sending) }
         Sample("Media and deleted: a photo in a group, the person's own voice note, a deleted message") { Rows(media) }
+        Sample("The person's own in right-to-left words; then a right-to-left layout") {
+            Rows(rightToLeft)
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) { Rows(inRightToLeft) }
+        }
     }
 }
 
@@ -268,3 +275,20 @@ private val media =
             InboxPreview.Message(sampleSummary("").copy(deleted = true), MessageStatus.READ),
         ) to "Yesterday",
     )
+
+private val rightToLeft =
+    listOf(
+        sampleChat("Daniel", "D", samplePreview("נתראה מחר בבוקר", fromMe = true)) to "09:20",
+        sampleChat(
+            "Nur Iman",
+            "NI",
+            samplePreview(
+                "هل ما زلنا على موعد الغداء غدًا؟ يمكنني حجز المكان القريب من المحطة",
+                fromMe = true,
+                MessageStatus.DELIVERED,
+            ),
+        ) to "09:12",
+    )
+
+private val inRightToLeft =
+    listOf(sampleChat("Wei Jie", "WJ", samplePreview("Sent you the slides", fromMe = true)) to "Yesterday")

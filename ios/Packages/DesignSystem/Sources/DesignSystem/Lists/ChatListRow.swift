@@ -235,6 +235,30 @@ extension InboxPreview.Message {
                     .padding(.horizontal, Tokens.Layout.screenMarginList)
                     .background(.surfacePlain)
                 }
+                Sample("The person's own in right-to-left words; then a right-to-left layout") {
+                    VStack(spacing: 0) {
+                        ChatListRow(
+                            .sample("Daniel", initials: "D", .message(.sample("נתראה מחר בבוקר", fromMe: true))),
+                            time: "09:20")
+                        Divider()
+                        ChatListRow(
+                            .sample(
+                                "Nur Iman", initials: "NI",
+                                .message(
+                                    .sample(
+                                        "هل ما زلنا على موعد الغداء غدًا؟ يمكنني حجز المكان القريب من المحطة",
+                                        fromMe: true, status: .delivered))),
+                            time: "09:12")
+                        Divider()
+                        ChatListRow(
+                            .sample("Wei Jie", initials: "WJ", .message(.sample("Sent you the slides", fromMe: true))),
+                            time: "Yesterday"
+                        )
+                        .environment(\.layoutDirection, .rightToLeft)
+                    }
+                    .padding(.horizontal, Tokens.Layout.screenMarginList)
+                    .background(.surfacePlain)
+                }
             }
         }
     }

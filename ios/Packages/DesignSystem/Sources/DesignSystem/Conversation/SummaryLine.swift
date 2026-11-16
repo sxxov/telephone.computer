@@ -14,6 +14,7 @@ public struct SummaryLine: View {
     private let summary: MessageSummary
     private let preview: Bool
     private let lines: Int
+    @Environment(\.layoutDirection) private var direction
 
     public init(_ summary: MessageSummary, preview: Bool = false, lines: Int = 1) {
         self.summary = summary
@@ -40,12 +41,17 @@ public struct SummaryLine: View {
         .imageScale(.small)
     }
 
-    /// The line with words after its glyph, and in a preview the sender's name, or the status mark's room, first.
+    /// The line with words after its glyph, and in a preview the sender's name, or the status mark's room, first. The
+    /// room opens with the layout's direction mark: a paragraph takes the direction of its first strong letter, so
+    /// without it the person's own Hebrew in a left-to-right layout would set the room at the right, away from the
+    /// mark, which the caller draws at the leading edge. Android's Text takes the layout's direction already.
     private func line(_ words: Text) -> Text {
         let content = content(words)
         guard preview else { return content }
         let named = summary.senderName.isEmpty ? content : Text("\(Text(verbatim: summary.senderName)): \(content)")
-        return summary.fromMe ? Text("\(MessageStatusMark.room)\(named)") : named
+        guard summary.fromMe else { return named }
+        let mark = Text(verbatim: direction == .rightToLeft ? "\u{200F}" : "\u{200E}")
+        return Text("\(mark)\(MessageStatusMark.room)\(named)")
     }
 
     private func content(_ words: Text) -> Text {
