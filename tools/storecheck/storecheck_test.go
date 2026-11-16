@@ -160,8 +160,11 @@ type column struct {
 	listed    []string
 }
 
-// enumColumns returns every column of db's schema whose CHECK lists names.
-func enumColumns(t *testing.T, db *sql.DB) []column {
+// A statement is one of a schema's: the name of what it makes, and its SQL as written, comments included.
+type statement struct{ name, sql string }
+
+// statements returns every statement of db's schema: its tables, indexes, views and triggers.
+func statements(t *testing.T, db *sql.DB) []statement {
 	t.Helper()
 	rows, err := db.Query(`SELECT name, sql FROM sqlite_schema WHERE sql IS NOT NULL ORDER BY name`)
 	if err != nil {
@@ -172,32 +175,77 @@ func enumColumns(t *testing.T, db *sql.DB) []column {
 			t.Error(err)
 		}
 	}()
-	var columns []column
+	var out []statement
 	for rows.Next() {
-		var table, ddl string
-		if err := rows.Scan(&table, &ddl); err != nil {
+		var s statement
+		if err := rows.Scan(&s.name, &s.sql); err != nil {
 			t.Fatal(err)
 		}
-		for _, m := range check.FindAllStringSubmatch(ddl, -1) {
-			var listed []string
-			for _, v := range strings.Split(m[2], ",") {
-				listed = append(listed, strings.Trim(strings.TrimSpace(v), "'"))
-			}
-			columns = append(columns, column{key: table + "." + m[1], enum: m[3], listed: listed})
-		}
+		out = append(out, s)
 	}
 	if err := rows.Err(); err != nil {
 		t.Fatal(err)
 	}
+	return out
+}
+
+// enumColumns returns every column of the schema whose CHECK lists names.
+func enumColumns(schema []statement) []column {
+	var columns []column
+	for _, s := range schema {
+		for _, m := range check.FindAllStringSubmatch(s.sql, -1) {
+			var listed []string
+			for _, v := range strings.Split(m[2], ",") {
+				listed = append(listed, strings.Trim(strings.TrimSpace(v), "'"))
+			}
+			columns = append(columns, column{key: s.name + "." + m[1], enum: m[3], listed: listed})
+		}
+	}
 	return columns
 }
 
+// literal is a name a statement compares with an enum column, tagged with its enum, as a trigger's body does:
+// kind = 'doorbell' /* enum server.v1.DeferredKind */.
+var literal = regexp.MustCompile(`'([^']*)'\s*/\*\s*enum\s+([\w.]+)\s*\*/`)
+
+// tag is any enum tag, which a CHECK's list or a literal must hold.
+var tag = regexp.MustCompile(`/\*\s*enum\b`)
+
+// literalProblems reports each tagged name of the schema that its enum's generated Value does not store, and each
+// statement holding a tag that follows neither a CHECK's list nor a quoted name, which nothing would compare.
+func literalProblems(schema []statement) []string {
+	var out []string
+	for _, s := range schema {
+		held := len(literal.FindAllString(s.sql, -1))
+		for _, m := range check.FindAllStringSubmatch(s.sql, -1) {
+			if m[3] != "" {
+				held++
+			}
+		}
+		if held != len(tag.FindAllString(s.sql, -1)) {
+			out = append(out, s.name+": an enum tag follows neither a CHECK's list nor a quoted name: tag the name itself")
+		}
+		for _, m := range literal.FindAllStringSubmatch(s.sql, -1) {
+			want, err := storedNames(m[2])
+			switch {
+			case err != nil:
+				out = append(out, fmt.Sprintf("%s: '%s': %v", s.name, m[1], err))
+			case !slices.Contains(want, m[1]):
+				out = append(out, fmt.Sprintf("%s: '%s' is no name %s stores %v", s.name, m[1], m[2], want))
+			}
+		}
+	}
+	return out
+}
+
 // problems reports each column whose CHECK names no enum this test links, or lists other names than the enum's
-// generated Value stores, and each column sqlc's rows do not carry as its enum.
+// generated Value stores, each tagged name its enum does not store, and each column sqlc's rows do not carry as its
+// enum.
 func problems(t *testing.T, db *sql.DB, config []byte, dir string) []string {
 	t.Helper()
-	columns := enumColumns(t, db)
-	var out []string
+	schema := statements(t, db)
+	columns := enumColumns(schema)
+	out := literalProblems(schema)
 	for _, c := range columns {
 		want, err := storedNames(c.enum)
 		switch {
@@ -322,6 +370,32 @@ func TestEnumColumnsFailWhenStaleUntaggedUnknownOrNotCarried(t *testing.T) {
 			db := sqlitetest.Migrated(t, fstest.MapFS{"0001_baseline.sql": {Data: []byte(
 				"CREATE TABLE items (key TEXT PRIMARY KEY, kind TEXT NOT NULL " + tc.check + ") STRICT;")}})
 			if got := strings.Join(problems(t, db, []byte(tc.config), "test/store"), "\n"); got != tc.want {
+				t.Errorf("got  %s\nwant %s", got, tc.want)
+			}
+		})
+	}
+}
+
+// A name tagged with its enum, as a trigger's body tags a name it compares with an enum column, is one the enum's
+// generated Value stores; a stale or mistagged name fails, and so does a tag that tags no name.
+func TestTaggedNamesFailWhenNotTheirEnums(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct{ where, want string }{
+		"a stored name": {"kind = 'two_words' /* enum fixture.v1.Kind */", ""},
+		"a stale name": {"kind = 'three' /* enum fixture.v1.Kind */",
+			"items_gone: 'three' is no name fixture.v1.Kind stores [a two_words]"},
+		"a mistagged name": {"kind = 'two_words' /* enum fixture.v1.Nope */",
+			"items_gone: 'two_words': the tag names fixture.v1.Nope, which is no enum this test links"},
+		"a tag on no name": {"kind = upper('two_words') /* enum fixture.v1.Kind */",
+			"items_gone: an enum tag follows neither a CHECK's list nor a quoted name: tag the name itself"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			db := sqlitetest.Migrated(t, fstest.MapFS{"0001_baseline.sql": {Data: []byte(
+				"CREATE TABLE items (key TEXT PRIMARY KEY, kind TEXT NOT NULL) STRICT;\n" +
+					"CREATE TABLE gone (kind TEXT NOT NULL) STRICT;\n" +
+					"CREATE TRIGGER items_gone AFTER DELETE ON items BEGIN DELETE FROM gone WHERE " + tc.where + "; END;")}})
+			if got := strings.Join(problems(t, db, []byte("sql: []"), "test/store"), "\n"); got != tc.want {
 				t.Errorf("got  %s\nwant %s", got, tc.want)
 			}
 		})
