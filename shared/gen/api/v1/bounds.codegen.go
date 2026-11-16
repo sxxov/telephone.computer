@@ -22,6 +22,14 @@ const (
 	SetPushRegistrationRequest_ChallengeMaxLen = 64
 )
 
+// Doorbell's bounds, as its fields' protovalidate rules state them.
+const (
+	// Doorbell_LoginMaxLen is the (buf.validate.field).string.max_len of login.
+	Doorbell_LoginMaxLen = 43
+	// Doorbell_ChallengeMaxLen is the (buf.validate.field).string.max_len of challenge.
+	Doorbell_ChallengeMaxLen = 64
+)
+
 // ReportSetupRequest's bounds, as its fields' protovalidate rules state them.
 const (
 	// ReportSetupRequest_FactsMaxItems is the (buf.validate.field).repeated.max_items of facts.

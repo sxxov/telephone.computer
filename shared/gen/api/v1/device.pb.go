@@ -688,10 +688,11 @@ func (x *SetPushRegistrationResponse) GetProven() bool {
 type Doorbell struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The login whose network pushed, by the reference the device gave it (SetPushRegistrationRequest.login): wake that
-	// login alone. Empty for the server's own changes: read GetState and GetChatState again.
+	// login alone. Empty for the server's own changes: read GetState and GetChatState again. Bounded as the reference
+	// the device gave, so the core checks what the OS delivered against the same rules.
 	Login string `protobuf:"bytes,1,opt,name=login,proto3" json:"login,omitempty"`
 	// Set only on the challenge doorbell that SetPushRegistration sends a token the device has not proven it holds:
-	// call SetPushRegistration again with it.
+	// call SetPushRegistration again with it. Bounded as SetPushRegistrationRequest.challenge, which echoes it.
 	Challenge     string `protobuf:"bytes,2,opt,name=challenge,proto3" json:"challenge,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -921,10 +922,10 @@ const file_api_v1_device_proto_rawDesc = "" +
 	"\tchallenge\x18\x04 \x01(\tB\v\xbaH\x04r\x02\x18@\x88\xb5\x18\x04R\tchallenge\"W\n" +
 	"\x1bSetPushRegistrationResponse\x12 \n" +
 	"\bendpoint\x18\x01 \x01(\tB\x04\x88\xb5\x18\x04R\bendpoint\x12\x16\n" +
-	"\x06proven\x18\x02 \x01(\bR\x06proven\"J\n" +
-	"\bDoorbell\x12\x1a\n" +
-	"\x05login\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\x05login\x12\"\n" +
-	"\tchallenge\x18\x02 \x01(\tB\x04\x88\xb5\x18\x04R\tchallenge\"\xc6\x01\n" +
+	"\x06proven\x18\x02 \x01(\bR\x06proven\"j\n" +
+	"\bDoorbell\x123\n" +
+	"\x05login\x18\x01 \x01(\tB\x1d\xbaH\x16r\x14\x18+2\x10^[A-Za-z0-9_-]*$\x88\xb5\x18\x02R\x05login\x12)\n" +
+	"\tchallenge\x18\x02 \x01(\tB\v\xbaH\x04r\x02\x18@\x88\xb5\x18\x04R\tchallenge\"\xc6\x01\n" +
 	"\tSetupFact\x122\n" +
 	"\x04step\x18\x01 \x01(\x0e2\x11.api.v1.SetupStepB\v\xbaH\b\xc8\x01\x01\x82\x01\x02\x10\x01R\x04step\x125\n" +
 	"\x05state\x18\x02 \x01(\x0e2\x12.api.v1.SetupStateB\v\xbaH\b\xc8\x01\x01\x82\x01\x02\x10\x01R\x05state\x128\n" +
