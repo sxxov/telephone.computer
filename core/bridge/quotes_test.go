@@ -124,6 +124,52 @@ func TestAMessageDeletedForEveryoneLeavesNoCopyInItsReplies(t *testing.T) {
 	}
 }
 
+// A reply that arrives after its target was deleted for everyone keeps no copy of it, live or in a gap fill of
+// history the reply predates: what the target's sender deleted never reaches the device again.
+func TestAReplyToAMessageDeletedForEveryoneKeepsNoCopy(t *testing.T) {
+	t.Parallel()
+	for name, history := range map[string]bool{"live": false, "in history": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			n := &network{}
+			b, err := start(t.Context(), coreSQLite.Open(t), sqlitetest.Empty.Open(t), n)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(b.bridge.Stop)
+			if err := b.send(sent(dm, "m1", alice, 1, text("hi")), removed(dm, "m1", alice, 3)); err != nil {
+				t.Fatal(err)
+			}
+			reply := carrying(dm, me, 4, carried{alice, text("hi")})
+			if history {
+				// The reply, sent before the delete, comes in the history the network fills the gap with.
+				reply = carrying(dm, me, 2, carried{alice, text("hi")})
+				n.history = bridgev2.FetchMessagesResponse{Messages: []*bridgev2.BackfillMessage{{ID: "m2", Sender: me,
+					Timestamp: at(2), ConvertedMessage: reply.Data}}}
+				resync := resynced(dm, 5, bridgev2.ChatInfo{CanBackfill: true})
+				resync.LatestMessageTS = at(5)
+				err = b.send(resync)
+			} else {
+				err = b.send(reply)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := b.read(t.Context(), dm)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := with(own("m2", 2, "hello"), func(m *coredb.Message) {
+				m.ReplyTo, m.SortTs = "m1", reply.Timestamp.UnixMilli()
+			})
+			i := slices.IndexFunc(got.parts, func(m coredb.Message) bool { return m.SourceID == sourceID("m2") })
+			if i < 0 || !reflect.DeepEqual(got.parts[i], want) {
+				t.Errorf("parts %+v; want the reply %+v", got.parts, want)
+			}
+		})
+	}
+}
+
 // stored is a media copy's content as a row's quote_media_json holds it.
 func stored(t *testing.T, c *event.MessageEventContent) string {
 	media, err := json.Marshal(c)
@@ -140,14 +186,22 @@ type carried struct {
 	content *event.MessageEventContent
 }
 
+// carrying is a sender's reply m2 "hello", at their nth time, to the message m1, carrying its copy of m1.
+func carrying(chat networkid.PortalKey, from bridgev2.EventSender, n int,
+	copied carried,
+) *simplevent.PreConvertedMessage {
+	reply := quoting("m1", sent(chat, "m2", from, n, text("hello")))
+	reply.Data.ReplyToUser, reply.Data.ReplyToLogin = copied.by.Sender, copied.by.SenderLogin
+	reply.Data.ReplyToQuote = copied.content
+	return reply
+}
+
 // replyArrives is the parts of a chat in which a sender's reply m2, to a message m1 the chat lacks, arrived at their
 // second time, live or in history, carrying its copy of m1; then the network sent the events then.
 func replyArrives(t *testing.T, chat networkid.PortalKey, from bridgev2.EventSender, copied carried, history bool,
 	then ...bridgev2.RemoteEvent,
 ) []coredb.Message {
-	converted := quoting("m1", sent(chat, "m2", from, 2, text("hello"))).Data
-	converted.ReplyToUser, converted.ReplyToLogin = copied.by.Sender, copied.by.SenderLogin
-	converted.ReplyToQuote = copied.content
+	converted := carrying(chat, from, 2, copied).Data
 	n := &network{}
 	var events []bridgev2.RemoteEvent
 	if history {

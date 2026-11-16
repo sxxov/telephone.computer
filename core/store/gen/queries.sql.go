@@ -584,6 +584,23 @@ func (q *Queries) ForgetUploads(ctx context.Context, chatID int64) error {
 	return err
 }
 
+const holdsDeleted = `-- name: HoldsDeleted :one
+SELECT EXISTS (SELECT 1 FROM message WHERE chat_id = ? AND source_id = ? AND deleted)
+`
+
+type HoldsDeletedParams struct {
+	ChatID   int64
+	SourceID sql.NullString
+}
+
+// HoldsDeleted reports whether a chat holds a message deleted for everyone: a part of it is a tombstone.
+func (q *Queries) HoldsDeleted(ctx context.Context, arg HoldsDeletedParams) (bool, error) {
+	row := q.db.QueryRowContext(ctx, holdsDeleted, arg.ChatID, arg.SourceID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const inbox = `-- name: Inbox :many
 SELECT c.key, c.kind = ?1 AS direct, c.title, c.avatar, c.pinned_rank IS NOT NULL AS pinned, c.archived,
   c.muted_until, c.unread, c.marked_unread, c.sort_ts, a.network, a.login_id, m.rowid IS NOT NULL AS has_message,

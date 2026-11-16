@@ -299,6 +299,18 @@ func (a *arrivals) insert(ctx context.Context, q *coredb.Queries, meta *database
 	if err != nil {
 		return err
 	}
+	if quote != (quoted{}) {
+		// A reply to a message the chat holds deleted for everyone, live or in history that fills a gap after the
+		// delete, keeps no copy of it, as redact leaves the replies that came before.
+		gone, err := q.HoldsDeleted(ctx, coredb.HoldsDeletedParams{ChatID: a.chat,
+			SourceID: sourceID(meta.ReplyTo.MessageID)})
+		if err != nil {
+			return err
+		}
+		if gone {
+			quote = quoted{}
+		}
+	}
 	status := corev1.MessageStatus_MESSAGE_STATUS_DELIVERED
 	if fromMe {
 		status = corev1.MessageStatus_MESSAGE_STATUS_SENT

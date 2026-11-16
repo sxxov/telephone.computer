@@ -151,6 +151,10 @@ WHERE chat_id = ? AND source_id = ? AND part = ?;
 UPDATE message SET quote_sender = '', quote_from_me = 0, quote_text = '', quote_media_json = ''
 WHERE chat_id = @chat_id AND reply_to = @reply_to;
 
+-- HoldsDeleted reports whether a chat holds a message deleted for everyone: a part of it is a tombstone.
+-- name: HoldsDeleted :one
+SELECT EXISTS (SELECT 1 FROM message WHERE chat_id = ? AND source_id = ? AND deleted);
+
 -- PartContent is a message part's content, and whether it was deleted for everyone.
 -- name: PartContent :one
 SELECT text, markup, media_json, deleted FROM message WHERE chat_id = ? AND source_id = ? AND part = ?;
