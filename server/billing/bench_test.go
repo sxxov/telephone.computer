@@ -67,8 +67,9 @@ var _ = signed(map[string]any{}) + pushToken(time.Unix(0, 0), pushAudience)
 var stores = config.Billing{
 	AppStore: config.AppStore{BundleID: bundle, KeyID: keyID, IssuerID: issuerID, Key: secretPEM(appStoreKey)},
 	Play: config.Play{
-		PackageName: packageName, Account: account, Key: secretPEM(playKey), PushAudience: pushAudience,
-		PushAccount: pushAccount,
+		PackageName: packageName, Account: config.ServiceAccount{Email: account, Key: secretPEM(playKey)},
+		PushAudience: pushAudience,
+		PushAccount:  pushAccount,
 	},
 	Products: config.Products{
 		AppStore: map[string]apiv1.Plan{product: apiv1.Plan_PLAN_TEAM, "space1.company": apiv1.Plan_PLAN_COMPANY},

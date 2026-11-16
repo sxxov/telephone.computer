@@ -2,9 +2,7 @@ package config
 
 import (
 	"crypto/rsa"
-	"crypto/x509"
 	"encoding/json"
-	"encoding/pem"
 	"errors"
 	"net/url"
 	"path"
@@ -16,14 +14,48 @@ import (
 
 // The outside services the server reports to and rings devices through, as their variables configure them.
 
-// FCM is a Firebase project's service account, as the key file Google gives for it holds it: the server signs its
-// token requests with the key, as the account, and sends doorbells to the project.
+// ServiceAccount is a Google service account the server calls Google's APIs as: Play's Developer API (Billing's
+// Play) and FCM's. Its tokens come from Google's token endpoint, for assertions its key signs (server/google).
+type ServiceAccount struct {
+	// Email is the account's address, which its tokens are issued to: an identifier.
+	Email string
+	// Key is its private key, a PKCS #8 PEM of an RSA key. Only server/google reveals it.
+	Key sensitive.Secret
+}
+
+// keyFile is what Load reads of a service account's JSON key file, as the Google Cloud console gives one out.
+type keyFile struct {
+	Type        string `json:"type"`
+	ProjectID   string `json:"project_id"`
+	ClientEmail string `json:"client_email"`
+	PrivateKey  string `json:"private_key"`
+}
+
+// parseServiceAccount reads a service account's key file, and the project it names. It refuses a file that is not a
+// service account's, names no address, or holds no RSA key that PrivateKey parses: the one check of a Google key, so
+// that every key a ServiceAccount holds signs.
+func parseServiceAccount(v string) (ServiceAccount, string, error) {
+	var file keyFile
+	if err := json.Unmarshal([]byte(v), &file); err != nil {
+		return ServiceAccount{}, "", err
+	}
+	key, err := PrivateKey(file.PrivateKey)
+	if _, ok := key.(*rsa.PrivateKey); err == nil && (!ok || file.Type != "service_account" ||
+		!strings.Contains(file.ClientEmail, "@")) {
+		err = errors.New("not a service account's RSA key")
+	}
+	if err != nil {
+		return ServiceAccount{}, "", err
+	}
+	return ServiceAccount{Email: file.ClientEmail, Key: sensitive.NewSecret(file.PrivateKey)}, file.ProjectID, nil
+}
+
+// FCM is the Firebase project the server sends doorbells to, and the service account it sends them as.
 type FCM struct {
-	// ProjectID is the Firebase project; ClientEmail is the service account's address, which its tokens are issued to;
-	// TokenURI is where they are issued, Google's token endpoint.
-	ProjectID, ClientEmail, TokenURI string
-	// PrivateKey is the service account's RSA key, PEM-encoded PKCS #8. Only server/push/fcm reveals it.
-	PrivateKey sensitive.Secret
+	// ProjectID is the Firebase project.
+	ProjectID string
+	// Account is the service account, which FCM's HTTP v1 API takes tokens of.
+	Account ServiceAccount
 }
 
 // On reports whether the server rings devices through FCM: whether FCM_SERVICE_ACCOUNT is set.
@@ -33,38 +65,16 @@ func (f FCM) On() bool { return f.ProjectID != "" }
 // not ending with a hyphen.
 var fcmProject = regexp.MustCompile(`^[a-z][a-z0-9-]{4,28}[a-z0-9]$`)
 
-// parseFCM reads a service account's key file, refusing one that is not a service account's, names no project or
-// address, issues its tokens anywhere but over https, or holds no RSA key in PEM-encoded PKCS #8.
-func parseFCM(keyFile string) (FCM, error) {
-	var file struct {
-		Type        string `json:"type"`
-		ProjectID   string `json:"project_id"`
-		ClientEmail string `json:"client_email"`
-		TokenURI    string `json:"token_uri"`
-		PrivateKey  string `json:"private_key"`
+// parseFCM reads FCM's service account from its key file, which must also name a project.
+func parseFCM(v string) (FCM, error) {
+	account, project, err := parseServiceAccount(v)
+	if err == nil && !fcmProject.MatchString(project) {
+		err = errors.New("not a Google Cloud project's id")
 	}
-	if err := json.Unmarshal([]byte(keyFile), &file); err != nil {
-		return FCM{}, err
-	}
-	block, _ := pem.Decode([]byte(file.PrivateKey))
-	if block == nil || block.Type != "PRIVATE KEY" {
-		return FCM{}, errors.New("no PEM-encoded private key")
-	}
-	key, err := x509.ParsePKCS8PrivateKey(block.Bytes)
 	if err != nil {
 		return FCM{}, err
 	}
-	_, isRSA := key.(*rsa.PrivateKey)
-	token, err := url.Parse(file.TokenURI)
-	if err != nil || !isRSA || file.Type != "service_account" ||
-		!fcmProject.MatchString(file.ProjectID) || !strings.Contains(file.ClientEmail, "@") || token.Scheme != "https" ||
-		token.Host == "" {
-		return FCM{}, errors.New("not a service account's key file")
-	}
-	return FCM{
-		ProjectID: file.ProjectID, ClientEmail: file.ClientEmail, TokenURI: file.TokenURI,
-		PrivateKey: sensitive.NewSecret(file.PrivateKey),
-	}, nil
+	return FCM{ProjectID: project, Account: account}, nil
 }
 
 // Reports is the Sentry project that error reports go to, from SENTRY_DSN: its envelope endpoint and the public key

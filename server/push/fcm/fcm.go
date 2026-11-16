@@ -35,6 +35,9 @@ import (
 // Endpoint is FCM's HTTP v1 API; a project's sends go to <Endpoint><project>/messages:send.
 const Endpoint = "https://fcm.googleapis.com/v1/projects/"
 
+// TokenURI is Google's token endpoint, which gives the service account's access tokens.
+const TokenURI = "https://oauth2.googleapis.com/token"
+
 // Scope is the access a token is asked for: sending messages, and nothing else.
 const Scope = "https://www.googleapis.com/auth/firebase.messaging"
 
@@ -72,7 +75,7 @@ type Sender struct {
 // New returns a Sender for the project fcm configures, which reaches Google through client. config.Load has refused
 // a key file whose key is not RSA in PEM-encoded PKCS #8, so New fails only on a Config that Load did not make.
 func New(fcm config.FCM, client *http.Client) (*Sender, error) {
-	key, err := parseKey(fcm.PrivateKey)
+	key, err := parseKey(fcm.Account.Key)
 	if err != nil {
 		return nil, err
 	}
@@ -82,7 +85,7 @@ func New(fcm config.FCM, client *http.Client) (*Sender, error) {
 		return nil, fmt.Errorf("fcm: %w", err)
 	}
 	return &Sender{
-		project: fcm.ProjectID, email: fcm.ClientEmail, tokenURI: fcm.TokenURI, signer: signer, client: client,
+		project: fcm.ProjectID, email: fcm.Account.Email, tokenURI: TokenURI, signer: signer, client: client,
 	}, nil
 }
 

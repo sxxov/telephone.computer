@@ -3,7 +3,6 @@ package config
 import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
-	"crypto/rsa"
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
@@ -48,11 +47,8 @@ type AppStore struct {
 type Play struct {
 	// PackageName is the app's package name; empty while Google Play is off.
 	PackageName string
-	// Account is the service account's email, an identifier.
-	Account string
-	// Key is the service account's private key, a PKCS #8 PEM of an RSA key, which signs its token requests. Only
-	// server/billing reveals it.
-	Key sensitive.Secret
+	// Account is the service account the API is asked as.
+	Account ServiceAccount
 	// PushAudience is the audience the push subscription's OIDC tokens name, as the subscription sets it, and
 	// PushAccount the service account it pushes as: a push whose token names other is not the subscription's.
 	PushAudience, PushAccount string
@@ -137,13 +133,6 @@ func PrivateKey(v string) (any, error) {
 	return x509.ParsePKCS8PrivateKey(block.Bytes)
 }
 
-// serviceAccount is what Load reads of a Google service account's JSON key.
-type serviceAccount struct {
-	Type        string `json:"type"`
-	ClientEmail string `json:"client_email"`
-	PrivateKey  string `json:"private_key"`
-}
-
 var storeVars = []variable{
 	{
 		// The examples of the stores' apps are empty, so .env.example loads with billing off, needing no keys.
@@ -203,17 +192,8 @@ var storeVars = []variable{
 		name: "PLAY_SERVICE_ACCOUNT_KEY", example: "", needed: onPlay,
 		doc: "The JSON key, whole, of the service account the Play Developer API is asked as, when PLAY_PACKAGE_NAME " +
 			"is set: the Play Console grants it the app's financial data. A secret.",
-		set: func(c *Config, v string) error {
-			var account serviceAccount
-			if err := json.Unmarshal([]byte(v), &account); err != nil {
-				return err
-			}
-			c.Billing.Play.Account, c.Billing.Play.Key = account.ClientEmail, sensitive.NewSecret(account.PrivateKey)
-			key, err := PrivateKey(account.PrivateKey)
-			if _, ok := key.(*rsa.PrivateKey); err == nil && (!ok || account.Type != "service_account" ||
-				!strings.Contains(account.ClientEmail, "@")) {
-				err = errors.New("not a service account's RSA key")
-			}
+		set: func(c *Config, v string) (err error) {
+			c.Billing.Play.Account, _, err = parseServiceAccount(v)
 			return err
 		},
 	},

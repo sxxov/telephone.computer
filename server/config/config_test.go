@@ -1,12 +1,6 @@
 package config
 
 import (
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
-	"crypto/rsa"
-	"crypto/x509"
-	"encoding/json"
 	"encoding/pem"
 	"fmt"
 	"maps"
@@ -53,37 +47,13 @@ func with(more map[string]string) func(string) string {
 // which may not reveal them, can know of them.
 func withoutSecrets(c Config) (Config, []int) {
 	lengths := []int{
-		c.Identity.DevKey.Len(), c.Replica.SecretAccessKey.Len(), c.Billing.AppStore.Key.Len(), c.Billing.Play.Key.Len(),
-		c.FCM.PrivateKey.Len(),
+		c.Identity.DevKey.Len(), c.Replica.SecretAccessKey.Len(), c.Billing.AppStore.Key.Len(), c.Billing.Play.Account.Key.Len(),
+		c.FCM.Account.Key.Len(),
 	}
 	c.Identity.DevKey, c.Replica.SecretAccessKey = sensitive.Secret{}, sensitive.Secret{}
-	c.Billing.AppStore.Key, c.Billing.Play.Key, c.FCM.PrivateKey = sensitive.Secret{}, sensitive.Secret{}, sensitive.Secret{}
+	c.Billing.AppStore.Key, c.Billing.Play.Account.Key, c.FCM.Account.Key = sensitive.Secret{}, sensitive.Secret{},
+		sensitive.Secret{}
 	return c, lengths
-}
-
-// fcmKeyFile is the key file of a Firebase project's service account, as Google gives it, holding a new RSA key,
-// with fields set over it; and the key, PEM-encoded.
-func fcmKeyFile(t *testing.T, fields map[string]any) (keyFile, key string) {
-	rsaKey, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatal(err)
-	}
-	der, err := x509.MarshalPKCS8PrivateKey(rsaKey)
-	if err != nil {
-		t.Fatal(err)
-	}
-	key = string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
-	file := map[string]any{
-		"type": "service_account", "project_id": "telephone-computer", "private_key_id": "0a1b",
-		"private_key": key, "client_email": "doorbells@telephone-computer.iam.gserviceaccount.com",
-		"client_id": "1", "token_uri": "https://oauth2.googleapis.com/token",
-	}
-	maps.Copy(file, fields)
-	b, err := json.Marshal(file)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(b), key
 }
 
 func TestLoadReadsEveryVariable(t *testing.T) {
@@ -169,13 +139,12 @@ func TestPrintingOrLoggingAConfigurationShowsNoSecret(t *testing.T) {
 	block, _ := pem.Decode([]byte(appStoreKey))
 	block.Headers = map[string]string{"Comment": logtest.Sentinel}
 	marked := string(pem.EncodeToMemory(block))
-	keyFile, key := fcmKeyFile(t, nil)
 	c, err := Load(func(name string) string {
 		return over(over(bucket, stores), map[string]string{
 			"DEV_SIGN_IN_KEY": logtest.Sentinel, "AWS_SECRET_ACCESS_KEY": "tsec_" + logtest.Sentinel,
 			"APP_STORE_KEY":            marked,
-			"PLAY_SERVICE_ACCOUNT_KEY": serviceAccountKey("service_account", "b@x.iam.gserviceaccount.com", playKey),
-			"FCM_SERVICE_ACCOUNT":      keyFile,
+			"PLAY_SERVICE_ACCOUNT_KEY": serviceAccountKey(map[string]string{"client_email": "b@x.iam.gserviceaccount.com"}),
+			"FCM_SERVICE_ACCOUNT":      serviceAccountKey(nil),
 		})[name]
 	})
 	if err != nil {
@@ -186,11 +155,8 @@ func TestPrintingOrLoggingAConfigurationShowsNoSecret(t *testing.T) {
 	if form, holds := logtest.Holds(printed); holds {
 		t.Errorf("printing the configuration shows a secret, %s: %s", form, printed)
 	}
-	if strings.Contains(printed, "PRIVATE KEY") {
-		t.Errorf("printing the configuration shows a store's key: %s", printed)
-	}
-	if body := strings.Split(key, "\n")[1]; strings.Contains(printed, body) {
-		t.Errorf("printing the configuration shows the FCM key: %s", printed)
+	if body := strings.Split(playKey, "\n")[1]; strings.Contains(printed, "PRIVATE KEY") || strings.Contains(printed, body) {
+		t.Errorf("printing the configuration shows a key: %s", printed)
 	}
 	logging.New(log).Info("configured", "config", c, "identity", c.Identity, "replica", c.Replica,
 		"key", c.Identity.DevKey, "secret", c.Replica.SecretAccessKey, "billing", c.Billing, "fcm", c.FCM)
@@ -292,9 +258,13 @@ func TestLoadNamesAValueThatDoesNotParseWithoutTheValue(t *testing.T) {
 		{"a package name of one word", "PLAY_PACKAGE_NAME", logtest.Sentinel},
 		{"a service account key that is not JSON", "PLAY_SERVICE_ACCOUNT_KEY", logtest.Sentinel},
 		{"a service account holding an EC key", "PLAY_SERVICE_ACCOUNT_KEY",
-			serviceAccountKey("service_account", logtest.Sentinel+"@x.iam.gserviceaccount.com", appStoreKey)},
+			serviceAccountKey(map[string]string{
+				"client_email": logtest.Sentinel + "@x.iam.gserviceaccount.com", "private_key": appStoreKey,
+			})},
 		{"a user's key, not a service account's", "PLAY_SERVICE_ACCOUNT_KEY",
-			serviceAccountKey("authorized_user", logtest.Sentinel+"@x.iam.gserviceaccount.com", playKey)},
+			serviceAccountKey(map[string]string{
+				"type": "authorized_user", "client_email": logtest.Sentinel + "@x.iam.gserviceaccount.com",
+			})},
 		{"a push account that is no email", "PLAY_PUSH_ACCOUNT", logtest.Sentinel},
 		{"products that are not JSON", "STORE_PRODUCTS", logtest.Sentinel},
 		{"a store the server has not", "STORE_PRODUCTS", `{"stripe": {"` + logtest.Sentinel + `": "team"}}`},
@@ -323,45 +293,32 @@ func TestLoadNamesAValueThatDoesNotParseWithoutTheValue(t *testing.T) {
 	}
 }
 
-// A service account's key file loads as the FCM sender's project, address, token endpoint and key. One it could not
+// A service account's key file loads as the FCM sender's project, address and key. One it could not
 // sign with or send as fails the boot by its variable's name, never quoting the file, which holds the key.
 func TestLoadReadsOnlyAKeyFileTheFCMSenderCanUse(t *testing.T) {
 	t.Parallel()
-	keyFile, key := fcmKeyFile(t, nil)
-	loaded, err := Load(with(map[string]string{"FCM_SERVICE_ACCOUNT": keyFile}))
+	loaded, err := Load(with(map[string]string{"FCM_SERVICE_ACCOUNT": serviceAccountKey(nil)}))
 	c, lengths := withoutSecrets(loaded)
 	want := FCM{
-		ProjectID: "telephone-computer", ClientEmail: "doorbells@telephone-computer.iam.gserviceaccount.com",
-		TokenURI: "https://oauth2.googleapis.com/token",
+		ProjectID: "telephone-test", Account: ServiceAccount{Email: "billing@telephone-test.iam.gserviceaccount.com"},
 	}
-	if err != nil || !reflect.DeepEqual(c.FCM, want) || lengths[4] != len(key) {
-		t.Fatalf("Load = %+v with a key of %d bytes, %v; want %+v with %d", c.FCM, lengths[4], err, want, len(key))
+	if err != nil || !reflect.DeepEqual(c.FCM, want) || lengths[4] != len(playKey) {
+		t.Fatalf("Load = %+v with a key of %d bytes, %v; want %+v with %d", c.FCM, lengths[4], err, want, len(playKey))
 	}
-	ec, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	der, err := x509.MarshalPKCS8PrivateKey(ec)
-	if err != nil {
-		t.Fatal(err)
-	}
-	notRSA := string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
 	for _, tc := range []struct {
 		why    string
-		fields map[string]any
+		fields map[string]string
 	}{
-		{"another account's type", map[string]any{"type": "authorized_user", "client_id": logtest.Sentinel}},
-		{"no project", map[string]any{"project_id": "", "client_id": logtest.Sentinel}},
-		{"a project id Google never issues", map[string]any{"project_id": "Telephone_" + logtest.Sentinel}},
-		{"no address", map[string]any{"client_email": "", "client_id": logtest.Sentinel}},
-		{"tokens over plain HTTP", map[string]any{"token_uri": "http://" + logtest.Sentinel + ".test/token"}},
-		{"no key", map[string]any{"private_key": logtest.Sentinel}},
-		{"a key that is not RSA", map[string]any{"private_key": notRSA, "client_id": logtest.Sentinel}},
+		{"another account's type", map[string]string{"type": "authorized_user", "client_id": logtest.Sentinel}},
+		{"no project", map[string]string{"project_id": "", "client_id": logtest.Sentinel}},
+		{"a project id Google never issues", map[string]string{"project_id": "Telephone_" + logtest.Sentinel}},
+		{"no address", map[string]string{"client_email": "", "client_id": logtest.Sentinel}},
+		{"no key", map[string]string{"private_key": logtest.Sentinel}},
+		{"a key that is not RSA", map[string]string{"private_key": appStoreKey, "client_id": logtest.Sentinel}},
 	} {
 		t.Run(tc.why, func(t *testing.T) {
 			t.Parallel()
-			keyFile, _ := fcmKeyFile(t, tc.fields)
-			_, err := Load(with(map[string]string{"FCM_SERVICE_ACCOUNT": keyFile}))
+			_, err := Load(with(map[string]string{"FCM_SERVICE_ACCOUNT": serviceAccountKey(tc.fields)}))
 			if err == nil || !strings.Contains(err.Error(), "FCM_SERVICE_ACCOUNT does not parse") {
 				t.Fatalf("Load = %v, want FCM_SERVICE_ACCOUNT named as not parsing", err)
 			}

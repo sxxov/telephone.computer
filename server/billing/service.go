@@ -64,7 +64,7 @@ func New(cfg config.Billing, control *sqltx.File, tokens *idtoken.Checker, roots
 	}
 	if p := cfg.Play; p.PackageName != "" {
 		s.play = &play{packageName: p.PackageName}
-		s.playAPI = &playAPI{client: client, packageName: p.PackageName, account: p.Account, key: p.Key}
+		s.playAPI = &playAPI{client: client, packageName: p.PackageName, account: p.Account.Email, key: p.Account.Key}
 		s.pushes = tokens.Pushes(p)
 	}
 	return s

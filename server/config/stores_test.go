@@ -8,6 +8,7 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
+	"maps"
 	"reflect"
 	"slices"
 	"testing"
@@ -37,13 +38,16 @@ var appStoreKey, playKey = func() (string, string) {
 	return pkcs8(ec), pkcs8(r)
 }()
 
-// serviceAccountKey is a service account's JSON key of kind for email holding key, as the Google Cloud console gives
-// one out.
-func serviceAccountKey(kind, email, key string) string {
-	b, err := json.Marshal(map[string]string{
-		"type": kind, "project_id": "telephone-test", "private_key_id": "0123", "private_key": key,
-		"client_email": email, "client_id": "1", "token_uri": "https://oauth2.googleapis.com/token",
-	})
+// serviceAccountKey is a service account's JSON key, as the Google Cloud console gives one out: billing's account in
+// project telephone-test holding playKey, with fields set over it.
+func serviceAccountKey(fields map[string]string) string {
+	file := map[string]string{
+		"type": "service_account", "project_id": "telephone-test", "private_key_id": "0123", "private_key": playKey,
+		"client_email": "billing@telephone-test.iam.gserviceaccount.com", "client_id": "1",
+		"token_uri": "https://oauth2.googleapis.com/token",
+	}
+	maps.Copy(file, fields)
+	b, err := json.Marshal(file)
 	if err != nil {
 		panic(err)
 	}
@@ -54,11 +58,10 @@ func serviceAccountKey(kind, email, key string) string {
 var stores = map[string]string{
 	"APP_STORE_BUNDLE_ID": "computer.telephone.app", "APP_STORE_KEY_ID": "2X9R4HXF34",
 	"APP_STORE_ISSUER_ID": "57246542-96fe-1a63-e053-0824d011072a", "APP_STORE_KEY": appStoreKey,
-	"PLAY_PACKAGE_NAME": "computer.telephone.app",
-	"PLAY_SERVICE_ACCOUNT_KEY": serviceAccountKey("service_account", "billing@telephone-test.iam.gserviceaccount.com",
-		playKey),
-	"PLAY_PUSH_AUDIENCE": "https://telephone-computer-staging-v3.fly.dev/webhooks/google",
-	"PLAY_PUSH_ACCOUNT":  "rtdn-push@telephone-test.iam.gserviceaccount.com",
+	"PLAY_PACKAGE_NAME":        "computer.telephone.app",
+	"PLAY_SERVICE_ACCOUNT_KEY": serviceAccountKey(nil),
+	"PLAY_PUSH_AUDIENCE":       "https://telephone-computer-staging-v3.fly.dev/webhooks/google",
+	"PLAY_PUSH_ACCOUNT":        "rtdn-push@telephone-test.iam.gserviceaccount.com",
 	"STORE_PRODUCTS": `{"app_store": {"space1.personal": "personal", "space1.team": "team"},
 		"google_play": {"space1": {"personal": "personal", "company": "company"}}}`,
 }
@@ -76,7 +79,8 @@ func TestLoadReadsTheStores(t *testing.T) {
 			BundleID: "computer.telephone.app", KeyID: "2X9R4HXF34", IssuerID: "57246542-96fe-1a63-e053-0824d011072a",
 		},
 		Play: Play{
-			PackageName: "computer.telephone.app", Account: "billing@telephone-test.iam.gserviceaccount.com",
+			PackageName:  "computer.telephone.app",
+			Account:      ServiceAccount{Email: "billing@telephone-test.iam.gserviceaccount.com"},
 			PushAudience: "https://telephone-computer-staging-v3.fly.dev/webhooks/google",
 			PushAccount:  "rtdn-push@telephone-test.iam.gserviceaccount.com",
 		},

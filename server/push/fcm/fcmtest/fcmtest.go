@@ -25,7 +25,7 @@ import (
 // Project and TokenURI are the stubbed service account's Firebase project and token endpoint, and SendURL its sends'.
 const (
 	Project  = "telephone-computer"
-	TokenURI = "https://oauth2.googleapis.com/token"
+	TokenURI = fcm.TokenURI
 	SendURL  = fcm.Endpoint + Project + "/messages:send"
 )
 
@@ -41,8 +41,10 @@ func Config(t testing.TB) (config.FCM, *rsa.PublicKey) {
 		t.Fatal(err)
 	}
 	return config.FCM{
-		ProjectID: Project, ClientEmail: "doorbells@" + Project + ".iam.gserviceaccount.com", TokenURI: TokenURI,
-		PrivateKey: sensitive.NewSecret(string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))),
+		ProjectID: Project, Account: config.ServiceAccount{
+			Email: "doorbells@" + Project + ".iam.gserviceaccount.com",
+			Key:   sensitive.NewSecret(string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))),
+		},
 	}, &key.PublicKey
 }
 
