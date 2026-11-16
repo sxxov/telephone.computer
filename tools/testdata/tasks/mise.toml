@@ -120,6 +120,12 @@ env = { TELEPHONE_SERVER = "http://localhost:{{env.DEV_SERVER_PORT}}" }
 run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/serverurl -dev android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java && {{vars.install_debug}}"
 
 [tasks."test:jank"]
+run = "go run ./tools/heavy go run ./tools/jank -config android/app/build/generated/source/buildConfig/benchmark/computer/telephone/app/BuildConfig.java -app android/app/build/outputs/apk/benchmark/app-benchmark.apk -test android/benchmark/build/outputs/apk/benchmark/benchmark-benchmark.apk -id computer.telephone.benchmark -results android/benchmark/build/outputs/jank"
+
+[tasks."test:jank-unwrapped"] # want "runs a heavy job outside a slot: write go run \./tools/heavy go run \./tools/jank -id computer\.telephone\.benchmark"
+run = "go run ./tools/jank -id computer.telephone.benchmark"
+
+[tasks."test:jank-by-gradle"] # want "runs the app's tests on a device with Gradle's :benchmark:connectedBenchmarkAndroidTest, which builds and installs the app again after any read: run tools/jank"
 run = "{{vars.fresh_benchmark}} && go run ./tools/heavy gradle -p android :app:generateBenchmarkBuildConfig && go run ./tools/serverurl android/app/build/generated/source/buildConfig/benchmark/computer/telephone/app/BuildConfig.java && go run ./tools/heavy gradle -p android :benchmark:connectedBenchmarkAndroidTest"
 
 [tasks."android:unread"] # want "builds the app \(android/app/build/generated/source/buildConfig/release/computer/telephone/app/BuildConfig\.java\) but never reads its server"
@@ -131,8 +137,17 @@ run = "go run ./tools/heavy gradle -p android :app:assembleRelease && go run ./t
 [tasks."android:launch-then-read"] # want "installs the app \(android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig\.java\) before tools/serverurl reads its server: build it, read it, then install it"
 run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && {{vars.install_debug}} && go run ./tools/serverurl android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
 
-[tasks."android:jank-unread"] # want "builds the app \(android/app/build/generated/source/buildConfig/benchmark/computer/telephone/app/BuildConfig\.java\) but never reads"
+[tasks."android:jank-unread"] # want "runs the app's tests on a device with Gradle's connectedBenchmarkAndroidTest"
 run = "go run ./tools/heavy gradle -p android connectedBenchmarkAndroidTest"
+
+[tasks."android:connected-app"] # want "runs the app's tests on a device with Gradle's :app:connectedDebugAndroidTest"
+run = "go run ./tools/heavy gradle -p android :app:connectedDebugAndroidTest"
+
+[tasks."android:connected-everywhere"] # want "runs the app's tests on a device with Gradle's connectedCheck"
+run = "go run ./tools/heavy gradle -p android connectedCheck"
+
+[tasks."android:device-check"] # want "runs the app's tests on a device with Gradle's benchmark:deviceCheck"
+run = "go run ./tools/heavy gradle -p android benchmark:deviceCheck"
 
 [tasks."android:every-variant"] # want "builds every variant of the app with assemble: name the variant, so tools/serverurl reads its product"
 run = "go run ./tools/heavy gradle -p android assemble"

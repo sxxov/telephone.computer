@@ -56,6 +56,11 @@ android_benchmark_product = "android/app/build/generated/source/buildConfig/benc
 # android/app/build.gradle.kts's applicationId and its suffix: a second Gradle run would build the app again unread.
 android_debug_apk = "android/app/build/outputs/apk/debug/app-debug.apk"
 android_debug_id = "computer.telephone.messenger.v3"
+# test:android-jank installs the app's benchmark APK and the harness's test APK (android/benchmark), the ones the build
+# its read follows wrote, and runs the harness by its package, android/benchmark/build.gradle.kts's namespace.
+android_benchmark_apk = "android/app/build/outputs/apk/benchmark/app-benchmark.apk"
+android_jank_apk = "android/benchmark/build/outputs/apk/benchmark/benchmark-benchmark.apk"
+android_jank_id = "computer.telephone.benchmark"
 # The Simulator every iOS test task runs on.
 ios_simulator = "-destination 'platform=iOS Simulator,name=iPhone 17'"
 
@@ -334,9 +339,9 @@ description = "Fail, in one line, while this host's one-minute load average is o
 run = "go run ./tools/quiethost"
 
 [tasks."test:android-jank"]
-description = "The timeline jank harness on the device ANDROID_SERIAL names (RFC 9.3): Macrobenchmark's FrameTimingMetric over the app's benchmark build, which plays the fake timeline stream (build:fake-timeline); refuses a host whose load is over quiethost's limit (quiet-host), and a build that does not carry TELEPHONE_SERVER (tools/serverurl); results in android/benchmark/build/outputs/connected_android_test_additional_output"
+description = "The timeline jank harness on the device ANDROID_SERIAL names (RFC 9.3): Macrobenchmark's FrameTimingMetric over the app's benchmark build, which plays the fake timeline stream (build:fake-timeline); refuses a host whose load is over quiethost's limit (quiet-host), and a build that does not carry TELEPHONE_SERVER (tools/serverurl), which it installs with adb (tools/jank); results in android/benchmark/build/outputs/jank"
 depends = ["quiet-host", "build:core:android", "build:fake-timeline"]
-run = "rm -f {{vars.android_benchmark_product}} && go run ./tools/heavy gradle --no-daemon -p android :app:generateBenchmarkBuildConfig && go run ./tools/serverurl {{vars.android_benchmark_product}} && go run ./tools/heavy gradle --no-daemon -p android :benchmark:connectedBenchmarkAndroidTest"
+run = "go run ./tools/heavy go run ./tools/jank -config {{vars.android_benchmark_product}} -app {{vars.android_benchmark_apk}} -test {{vars.android_jank_apk}} -id {{vars.android_jank_id}} -results android/benchmark/build/outputs/jank"
 
 [tasks."test:android-l6"]
 description = "Android L6 on the device ANDROID_SERIAL names (RFC 9.1): the core binding through gomobile's glue; the device journeys join it"

@@ -68,12 +68,15 @@ func TestEveryCheckIsSwitchedOn(t *testing.T) {
 		"check:android":         "go run ./tools/heavy gradle --no-daemon -p android :lint:detekt:detekt :lint:detekt:check :lint:konsist:check :app:lintDebug :core-client:test :app:testDebugUnitTest",
 		"check:core-client-ios": "go run ./tools/heavy swift test --package-path ios/Packages/CoreClient",
 		"test:android-l3":       "go run ./tools/heavy gradle --no-daemon -p android verifyRoborazziDebug",
-		"tidy":                  "go run ./tools/tidy",
-		"audit":                 "go run ./tools/cmd/audit",
-		"gate":                  "go run ./tools/gate",
-		"heavy":                 "go run ./tools/heavy",
-		"nightly":               "go run ./tools/nightly",
-		"deploy:staging":        "go run ./tools/deploy",
+		"test:android-jank": "go run ./tools/heavy go run ./tools/jank -config {{vars.android_benchmark_product}} " +
+			"-app {{vars.android_benchmark_apk}} -test {{vars.android_jank_apk}} -id {{vars.android_jank_id}} " +
+			"-results android/benchmark/build/outputs/jank",
+		"tidy":           "go run ./tools/tidy",
+		"audit":          "go run ./tools/cmd/audit",
+		"gate":           "go run ./tools/gate",
+		"heavy":          "go run ./tools/heavy",
+		"nightly":        "go run ./tools/nightly",
+		"deploy:staging": "go run ./tools/deploy",
 	} {
 		if got := scripts(all[name]); !slices.Equal(got, []string{run}) {
 			t.Errorf("task %s runs %q; want %q", name, got, run)
@@ -380,8 +383,8 @@ var heavyPrograms = []string{"gradle", "gradlew", "xcodebuild", "emulator", "gom
 var heavyPairs = [][2]string{{"go", "test"}, {"swift", "test"}, {"swift", "build"}}
 
 // heavyTools are our tools that run a heavy job themselves, out of the task's words, as go run names them:
-// tools/uncached runs go test.
-var heavyTools = []string{"/tools/uncached"}
+// tools/uncached runs go test, and tools/jank Gradle.
+var heavyTools = []string{"/tools/uncached", "/tools/jank"}
 
 // heavyJobsTakeASlot: every heavy job a task runs runs through tools/heavy, which waits for one of the machine's slots
 // and for the disk's floor, so six builders queue their builds instead of filling the disk. A heavy program counts

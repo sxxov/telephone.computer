@@ -35,22 +35,25 @@ const apks = "android/app/build/outputs/apk/%s/app-%s.apk"
 var apkPath = regexp.MustCompile(`^android/app/build/outputs/apk/([a-z]\w*)/app-([a-z]\w*)\.apk$`)
 
 // appTasks are the Gradle tasks that build the Android app, each capturing the variant it builds: in the app's project,
-// with or without the leading colon, or, unqualified, in every project, the app's included; the benchmark module's
-// connected run builds and installs the app's benchmark variant. apk says it writes the variant's APK (apks), and
-// installs that it puts the build on a device, where it runs. One that captures no variant builds every variant.
+// with or without the leading colon, or, unqualified, in every project, the app's included. apk says it writes the
+// variant's APK (apks). One that captures no variant builds every variant.
 var appTasks = []struct {
-	task          *regexp.Regexp
-	apk, installs bool
+	task *regexp.Regexp
+	apk  bool
 }{
-	{regexp.MustCompile(`^(?::?app:)?assemble([A-Z]\w*)?$`), true, false},
-	{regexp.MustCompile(`^(?::?app:)?bundle([A-Z]\w*)?$`), false, false},
-	{regexp.MustCompile(`^(?::?app:)?build()$`), false, false},
-	{regexp.MustCompile(`^(?::?(?:app|benchmark):)?connected([A-Z]\w*)?AndroidTest$`), false, true},
+	{regexp.MustCompile(`^(?::?app:)?assemble([A-Z]\w*)?$`), true},
+	{regexp.MustCompile(`^(?::?app:)?bundle([A-Z]\w*)?$`), false},
+	{regexp.MustCompile(`^(?::?app:)?build()$`), false},
 }
 
 // gradleInstall is a Gradle task that installs the app on a device: a second Gradle run after the read builds the app
 // again, from whatever its build scripts, properties and environment say by then, and installs that unread build.
 var gradleInstall = regexp.MustCompile(`^(?::?app:)?(?:install|launch)([A-Z]\w*)?$`)
+
+// connectedRun is a Gradle task that runs the app's tests on a device, the app's own or the benchmark module's, which
+// targets the app: in either project, or, unqualified, in every project. It builds and installs the app in the same
+// run, so no read can come between them; tools/jank builds, reads, then installs with adb.
+var connectedRun = regexp.MustCompile(`^(?::?(?:app|benchmark):)?(?:connected\w*|deviceCheck)$`)
 
 // adbInstalls are the words of adb, adb shell pm's included, that install the APKs that follow them.
 var adbInstalls = []string{"install", "install-multiple", "install-multi-package"}
@@ -202,6 +205,10 @@ func gradleSteps(args []string) ([]appStep, string) {
 			return nil, "installs the app with Gradle's " + arg + ", which builds it again from whatever its inputs " +
 				"say by then: assemble it, read it, then adb install its APK"
 		}
+		if connectedRun.MatchString(arg) {
+			return nil, "runs the app's tests on a device with Gradle's " + arg + ", which builds and installs the " +
+				"app again after any read: run tools/jank, which installs the build its read saw, with adb"
+		}
 		if m := configWriter.FindStringSubmatch(arg); m != nil {
 			steps = append(steps, appStep{product: buildConfig(m[1]), writes: true})
 		}
@@ -213,7 +220,7 @@ func gradleSteps(args []string) ([]appStep, string) {
 				return nil, "builds every variant of the app with " + arg + ": name the variant, so tools/serverurl " +
 					"reads its product"
 			default:
-				step := appStep{product: buildConfig(m[1]), writes: true, builds: true, installs: app.installs}
+				step := appStep{product: buildConfig(m[1]), writes: true, builds: true}
 				if app.apk {
 					step.apk = apk(m[1])
 				}
@@ -336,9 +343,8 @@ func passesDev(words []string) bool {
 // Info.plist under xcodebuild's -derivedDataPath or the BuildConfig.java of each variant Gradle builds, after the
 // last command that wrote it, which a delete of it precedes; and when the task installs the build on a device or the
 // Simulator, before the command that installs it, so a refused build never runs. An Android install is adb's, of the
-// APK the build the read follows wrote: Gradle's install and launch tasks build the app again, unread (gradleInstall).
-// The benchmark module's connected run still builds and installs the app's benchmark build after the read, from
-// what its inputs then say: the one install of a build no read saw that the lint lets through.
+// APK the build the read follows wrote: Gradle's install and launch tasks build the app again, unread (gradleInstall),
+// and so do its connected test runs, the benchmark module's included (connectedRun), which tools/jank replaces.
 // A run line that deletes, builds, reads or installs a product joins its commands with && alone (joiner), so a failure
 // stops the rest of it; it names tools/serverurl only in a read, a command of its own that starts go run
 // ./tools/serverurl (readsAsWritten); and a step counts only where sh runs it, outside a string or a comment

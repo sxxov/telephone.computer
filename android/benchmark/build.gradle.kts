@@ -1,9 +1,7 @@
 // The jank harness (RFC 9.3): Macrobenchmark's FrameTimingMetric over the app's benchmark build, whose harness
 // activity plays the fake timeline stream into the conversation while this module scrolls it, raises the keyboard and
 // puts it away, and opens and closes the reply sheet. `mise run test:android-jank` runs it on the device
-// ANDROID_SERIAL names. On an emulator Macrobenchmark refuses to run unless told, and marks every result EMULATOR_:
-// an emulator's frame times are relative, not a phone's. It is told only when ANDROID_SERIAL names an emulator, so on
-// a phone every error it finds stands.
+// ANDROID_SERIAL names (tools/jank), with the runner's arguments, Macrobenchmark's on an emulator included.
 plugins {
     id("telephone.android.benchmark")
 }
@@ -11,12 +9,6 @@ plugins {
 android {
     namespace = "computer.telephone.benchmark"
     targetProjectPath = ":app"
-    defaultConfig {
-        val serial = providers.environmentVariable("ANDROID_SERIAL").orNull.orEmpty()
-        if (serial.startsWith("emulator-")) {
-            testInstrumentationRunnerArguments["androidx.benchmark.suppressErrors"] = "EMULATOR"
-        }
-    }
 }
 
 dependencies {
