@@ -3,8 +3,8 @@ import SwiftUI
 
 /// Quote is a quoted message (CH-5): a bar at its leading edge and the sender, or You for the person's own, and a line
 /// of what they said (SummaryLine), on a fill one step from what it sits in. A reply's quote in its bubble, the reply
-/// strip's and a real reply in the suggestions are all this. Each of its two lines keeps its height with no words, so a
-/// quote of a message the phone does not hold yet is as tall as the quote that replaces it.
+/// strip's and a real reply in the suggestions are all this. A quote of a message the phone does not hold yet is its
+/// placeholder (C146): a stand-in sender and line drawn as skeleton bars, as tall as the quote that replaces it.
 public struct Quote: View {
     /// What the quote sits in, which decides its colours.
     public enum Surface: Sendable {
@@ -16,22 +16,29 @@ public struct Quote: View {
         case glass
     }
 
-    /// The quoted message's line, or nil while the phone does not hold the message.
-    private let summary: MessageSummary?
+    /// The quoted message's line, or the stand-in while the phone does not hold the message.
+    private let summary: MessageSummary
+    /// Whether the phone does not hold the quoted message yet, so the quote is its skeleton.
+    private let placeholder: Bool
     private let surface: Surface
 
     /// summary is the quoted message in one line, as the core composes it.
     public init(_ summary: MessageSummary, on surface: Surface) {
         self.summary = summary
+        self.placeholder = false
         self.surface = surface
     }
 
     /// A reply's quote as the core sends it, or nil for Empty, which shows none. Unknown, a reply to a message the
-    /// phone does not hold yet, is the quote with no words, so the message's arrival fills it in place.
+    /// phone does not hold yet, is the quote's skeleton, so the message's arrival fills it in place.
     init?(_ quote: TimelineRow.Quote, on surface: Surface) {
         switch quote {
-        case .message(let message): summary = message.summary
-        case .unknown: summary = nil
+        case .message(let message):
+            summary = message.summary
+            placeholder = false
+        case .unknown:
+            summary = Self.standIn
+            placeholder = true
         case .empty: return nil
         }
         self.surface = surface
@@ -45,11 +52,12 @@ public struct Quote: View {
             VStack(alignment: .leading, spacing: 0) {
                 sender
                     .font(Tokens.Typography.captionStrong)
-                line
+                SummaryLine(summary)
                     .font(Tokens.Typography.caption)
             }
             .lineLimit(1, reservesSpace: true)
             .foregroundStyle(surface == .mine ? .textOnMine : .textPrimary)
+            .skeleton(placeholder)
             .padding(.horizontal, Tokens.Space.x2)
             .padding(.vertical, Tokens.Space.x1)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -64,21 +72,11 @@ public struct Quote: View {
 
     /// Who sent the quoted message: You, for the person's own.
     private var sender: Text {
-        guard let summary else { return Self.blank }
-        return summary.fromMe ? Text("You") : Text(verbatim: summary.senderName)
+        summary.fromMe ? Text("You") : Text(verbatim: summary.senderName)
     }
 
-    @ViewBuilder private var line: some View {
-        if let summary {
-            SummaryLine(summary)
-        } else {
-            Self.blank
-        }
-    }
-
-    /// A line with no words, at a line's height: a no-break space, since an empty text is laid out shorter than a line
-    /// even where it reserves one.
-    private static var blank: Text { Text(verbatim: "\u{00A0}") }
+    /// What a quote still arriving stands for: a sender and a line of a typical length, drawn as skeleton bars.
+    private static let standIn = MessageSummary.sample("A message of a few words", senderName: "Aisyah Rahman")
 
     private var fill: Color {
         switch surface {
@@ -99,7 +97,7 @@ public struct Quote: View {
                 Sample("A reply quoting a photo with no caption, as tall") {
                     reply(.message(.init(summary: .sample("", senderName: "Aisyah Rahman", kind: .photo))))
                 }
-                Sample("A reply to a message not on this phone yet: the quote at its height, with no words") {
+                Sample("A reply to a message not on this phone yet: the quote's skeleton, at its height") {
                     reply(.unknown)
                 }
                 Sample("Quotes of a voice note, a document, and the person's own sticker") {
