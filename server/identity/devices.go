@@ -154,7 +154,7 @@ func setLogin(ctx context.Context, q *controldb.Queries, device, login, secret s
 		return nil
 	}
 	return q.SetPushLogin(ctx, controldb.SetPushLoginParams{
-		DeviceID: device, Login: login, Secret: digest.Sum(digest.PushSecret, secret),
+		DeviceID: device, Login: login, Secret: digest.Sum(digest.PushSecret, secret), SetAt: time.Now().UnixMilli(),
 	})
 }
 

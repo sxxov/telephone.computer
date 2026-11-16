@@ -87,8 +87,8 @@ ON CONFLICT (device_id) DO UPDATE SET gateway = excluded.gateway, token = exclud
 -- name: SetPushLogin :exec
 -- Gives a login on a device a new endpoint, replacing the one before. The write that calls it has just found or set
 -- the device's registration, and control.db has one writer, so the row it references is there.
-INSERT INTO push_logins (device_id, login, secret) VALUES (@device_id, @login, @secret)
-ON CONFLICT (device_id, login) DO UPDATE SET secret = excluded.secret;
+INSERT INTO push_logins (device_id, login, secret, set_at) VALUES (@device_id, @login, @secret, @set_at)
+ON CONFLICT (device_id, login) DO UPDATE SET secret = excluded.secret, set_at = excluded.set_at;
 
 -- name: AddSpace :exec
 -- Adds a Space under an id authz.Check found no Space holds.

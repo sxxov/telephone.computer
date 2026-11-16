@@ -57,6 +57,7 @@ type PushLogin struct {
 	DeviceID string
 	Login    string
 	Secret   string
+	SetAt    int64
 	RungAt   int64
 }
 

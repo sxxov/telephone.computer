@@ -816,20 +816,26 @@ func (q *Queries) SetLoginRungAt(ctx context.Context, arg SetLoginRungAtParams) 
 }
 
 const setPushLogin = `-- name: SetPushLogin :exec
-INSERT INTO push_logins (device_id, login, secret) VALUES (?1, ?2, ?3)
-ON CONFLICT (device_id, login) DO UPDATE SET secret = excluded.secret
+INSERT INTO push_logins (device_id, login, secret, set_at) VALUES (?1, ?2, ?3, ?4)
+ON CONFLICT (device_id, login) DO UPDATE SET secret = excluded.secret, set_at = excluded.set_at
 `
 
 type SetPushLoginParams struct {
 	DeviceID string
 	Login    string
 	Secret   string
+	SetAt    int64
 }
 
 // Gives a login on a device a new endpoint, replacing the one before. The write that calls it has just found or set
 // the device's registration, and control.db has one writer, so the row it references is there.
 func (q *Queries) SetPushLogin(ctx context.Context, arg SetPushLoginParams) error {
-	_, err := q.db.ExecContext(ctx, setPushLogin, arg.DeviceID, arg.Login, arg.Secret)
+	_, err := q.db.ExecContext(ctx, setPushLogin,
+		arg.DeviceID,
+		arg.Login,
+		arg.Secret,
+		arg.SetAt,
+	)
 	return err
 }
 

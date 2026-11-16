@@ -62,6 +62,7 @@ func registered(t *testing.T, f *sqltx.File, user string) string {
 			}
 			return q.SetPushLogin(t.Context(), controldb.SetPushLoginParams{
 				DeviceID: device, Login: login, Secret: digest.Sum(digest.PushSecret, secret+user),
+				SetAt: time.Now().UnixMilli(),
 			})
 		})
 	}
