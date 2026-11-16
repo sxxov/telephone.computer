@@ -492,6 +492,23 @@ func (q *Queries) FailPart(ctx context.Context, arg FailPartParams) error {
 	return err
 }
 
+const forgetCopiesOf = `-- name: ForgetCopiesOf :exec
+UPDATE message SET quote_sender = '', quote_from_me = 0, quote_text = '', quote_media_json = ''
+WHERE chat_id = ?1 AND reply_to = ?2
+`
+
+type ForgetCopiesOfParams struct {
+	ChatID  int64
+	ReplyTo string
+}
+
+// ForgetCopiesOf clears every reply's copy of a message deleted for everyone, as DeletePart clears the message: what
+// its sender deleted leaves the device. It reads the chat's rows by message_timeline's chat_id, which a delete affords.
+func (q *Queries) ForgetCopiesOf(ctx context.Context, arg ForgetCopiesOfParams) error {
+	_, err := q.db.ExecContext(ctx, forgetCopiesOf, arg.ChatID, arg.ReplyTo)
+	return err
+}
+
 const forgetEveryPlan = `-- name: ForgetEveryPlan :exec
 DELETE FROM plan
 `

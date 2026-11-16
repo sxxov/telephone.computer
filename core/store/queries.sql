@@ -145,6 +145,12 @@ UPDATE message SET deleted = 1, text = '', markup = '', media_json = '', quote_s
   quote_text = '', quote_media_json = ''
 WHERE chat_id = ? AND source_id = ? AND part = ?;
 
+-- ForgetCopiesOf clears every reply's copy of a message deleted for everyone, as DeletePart clears the message: what
+-- its sender deleted leaves the device. It reads the chat's rows by message_timeline's chat_id, which a delete affords.
+-- name: ForgetCopiesOf :exec
+UPDATE message SET quote_sender = '', quote_from_me = 0, quote_text = '', quote_media_json = ''
+WHERE chat_id = @chat_id AND reply_to = @reply_to;
+
 -- PartContent is a message part's content, and whether it was deleted for everyone.
 -- name: PartContent :one
 SELECT text, markup, media_json, deleted FROM message WHERE chat_id = ? AND source_id = ? AND part = ?;

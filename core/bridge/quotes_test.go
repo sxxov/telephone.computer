@@ -3,9 +3,11 @@ package bridge
 import (
 	"encoding/json"
 	"reflect"
+	"slices"
 	"testing"
 
 	"maunium.net/go/mautrix/bridgev2"
+	"maunium.net/go/mautrix/bridgev2/networkid"
 	"maunium.net/go/mautrix/bridgev2/simplevent"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -83,6 +85,33 @@ func TestAReplyKeepsTheCopyOfItsTargetItCarries(t *testing.T) {
 			got := replyArrives(t, tc.from, tc.copied, tc.history, tc.then...)
 			if want := []coredb.Message{tc.want}; !reflect.DeepEqual(got, want) {
 				t.Errorf("parts %+v; want %+v", got, want)
+			}
+		})
+	}
+}
+
+// A message deleted for everyone leaves no copy of it on the device: a reply that carried one keeps none once its
+// target, which arrived after it, is deleted. A reply keeps its copy when another message is deleted.
+func TestAMessageDeletedForEveryoneLeavesNoCopyInItsReplies(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		deleted networkid.MessageID
+		want    coredb.Message
+	}{
+		"its target": {deleted: "m1", want: with(own("m2", 2, "hello"), func(m *coredb.Message) {
+			m.ReplyTo = "m1"
+		})},
+		"another message": {deleted: "m3", want: with(own("m2", 2, "hello"), func(m *coredb.Message) {
+			m.ReplyTo, m.QuoteSender, m.QuoteText = "m1", string(alice.Sender), "hi"
+		})},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			got := replyArrives(t, me, carried{alice, text("hi")}, false, sent(dm, "m1", alice, 1, text("hi")),
+				sent(dm, "m3", alice, 3, text("bye")), removed(dm, tc.deleted, alice, 4))
+			i := slices.IndexFunc(got, func(m coredb.Message) bool { return m.SourceID == sourceID("m2") })
+			if i < 0 || !reflect.DeepEqual(got[i], tc.want) {
+				t.Errorf("parts %+v; want the reply %+v", got, tc.want)
 			}
 		})
 	}

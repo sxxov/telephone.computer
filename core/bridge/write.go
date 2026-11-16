@@ -140,12 +140,17 @@ func editPart(ctx context.Context, q *coredb.Queries, target eventRef, c *event.
 		Part: target.part, Text: body.text, Markup: body.markup, MediaJson: body.media, EditedTs: editedMs})
 }
 
-// redact deletes what an event id names: a message part for everyone, or a reaction.
+// redact deletes what an event id names: a message part for everyone, with every reply's copy of its message, or a
+// reaction.
 func redact(ctx context.Context, q *coredb.Queries, target eventRef) error {
 	switch target.kind {
 	case partEvent:
-		return q.DeletePart(ctx, coredb.DeletePartParams{ChatID: target.chat, SourceID: sourceID(target.message),
-			Part: target.part})
+		if err := q.DeletePart(ctx, coredb.DeletePartParams{ChatID: target.chat, SourceID: sourceID(target.message),
+			Part: target.part}); err != nil {
+			return err
+		}
+		return q.ForgetCopiesOf(ctx, coredb.ForgetCopiesOfParams{ChatID: target.chat,
+			ReplyTo: string(target.message)})
 	case reactionEvent:
 		return q.DeleteReaction(ctx, coredb.DeleteReactionParams{ChatID: target.chat, SourceID: target.message,
 			Sender: target.sender, EmojiID: target.emoji})
