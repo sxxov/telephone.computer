@@ -11,13 +11,11 @@ import (
 	"telephone.computer/shared/sensitive"
 )
 
-// How challenges are paced and kept: a token is sent one at most each challengeEvery, and its echo is taken for
-// challengeFor after it was sent. A challenge is made as a session token is (newToken), 43 characters, which fits
+// How challenges are paced and kept: a challenge is one more doorbell, under its own collapse key, so a token is sent
+// one at most each push.Pace, the pace of any doorbell under one key; and its echo is taken for challengeFor after
+// it was sent. A challenge is made as a session token is (newToken), 43 characters, which fits
 // SetPushRegistrationRequest.challenge's 64.
-const (
-	challengeEvery = 10 * time.Second
-	challengeFor   = time.Minute
-)
+const challengeFor = time.Minute
 
 // sentTo is a gateway token a challenge was sent to.
 type sentTo struct {
@@ -46,7 +44,7 @@ func newChallenges(gateways push.Gateways) *challenges {
 	return &challenges{gateways: gateways, sent: map[sentTo]challenge{}}
 }
 
-// send sends token a challenge, unless one was sent to it within challengeEvery, which serves instead, whichever device
+// send sends token a challenge, unless one was sent to it within push.Pace, which serves instead, whichever device
 // asked for it. It returns push.ErrNoGateway for a gateway the server rings nothing through, and
 // push.ErrGone for a token the gateway refuses. The challenge is kept before it is sent, so two calls at once send one,
 // and dropped when the send fails, so the device may ask again at once.
@@ -59,7 +57,7 @@ func (c *challenges) send(ctx context.Context, gateway apiv1.PushGateway, token 
 	ours := challenge{value: value, at: now}
 	c.mu.Lock()
 	c.forget(now)
-	if last, ok := c.sent[key]; ok && now.Sub(last.at) < challengeEvery {
+	if last, ok := c.sent[key]; ok && now.Sub(last.at) < push.Pace {
 		c.mu.Unlock()
 		return nil
 	}
