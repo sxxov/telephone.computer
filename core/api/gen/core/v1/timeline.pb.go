@@ -318,7 +318,7 @@ type TimelineRow struct {
 	SentAt *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=sent_at,json=sentAt,proto3" json:"sent_at,omitempty"`
 	// Where the message stands; for this account's messages, its ticks.
 	Status MessageStatus `protobuf:"varint,6,opt,name=status,proto3,enum=core.v1.MessageStatus" json:"status,omitempty"`
-	// The message this one replies to, which its bubble quotes (CH-5), or none.
+	// The message this one replies to, which its bubble quotes (CH-5), as Quote says: its quote, none, or unknown yet.
 	Quote *TimelineRow_Quote `protobuf:"bytes,7,opt,name=quote,proto3" json:"quote,omitempty"`
 	// The emoji people reacted with, each once with how many did (CH-6); empty for none.
 	Reactions []*TimelineRow_Reaction `protobuf:"bytes,8,rep,name=reactions,proto3" json:"reactions,omitempty"`
@@ -554,7 +554,8 @@ func (x *MessageSummary) GetDeleted() bool {
 	return false
 }
 
-// Quote is the message a reply quotes, that the phone does not hold it, or that the message shows no quote.
+// Quote is the message a reply quotes, that the phone does not hold the message it replies to, or that the message
+// shows no quote.
 type TimelineRow_Quote struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The quote.

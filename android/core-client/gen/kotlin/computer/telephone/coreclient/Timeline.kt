@@ -89,7 +89,7 @@ data class TimelineRow(
     val sentAt: Instant,
     // Where the message stands; for this account's messages, its ticks.
     val status: MessageStatus,
-    // The message this one replies to, which its bubble quotes (CH-5), or none.
+    // The message this one replies to, which its bubble quotes (CH-5), as Quote says: its quote, none, or unknown yet.
     val quote: TimelineRow.Quote,
     // The emoji people reacted with, each once with how many did (CH-6); empty for none.
     val reactions: List<TimelineRow.Reaction> = emptyList(),
@@ -109,7 +109,8 @@ data class TimelineRow(
 ) : ObservedRow {
     override fun toString(): String = "TimelineRow(key=[redacted], senderName=[redacted], fromMe=${fromMe}, text=[redacted], sentAt=${sentAt}, status=${status}, quote=${quote}, reactions=${reactions}, edited=${edited}, deleted=${deleted}, memory=${memory}, run=${run}, summary=${summary})"
 
-    // Quote is the message a reply quotes, that the phone does not hold it, or that the message shows no quote.
+    // Quote is the message a reply quotes, that the phone does not hold the message it replies to, or that the message
+    // shows no quote.
     sealed interface Quote {
         // Message is the quoted message.
         data class Message(

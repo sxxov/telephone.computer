@@ -87,7 +87,7 @@ public struct TimelineRow: ObservedRow {
     public var sentAt: Date
     /// Where the message stands; for this account's messages, its ticks.
     public var status: MessageStatus
-    /// The message this one replies to, which its bubble quotes (CH-5), or none.
+    /// The message this one replies to, which its bubble quotes (CH-5), as Quote says: its quote, none, or unknown yet.
     public var quote: TimelineRow.Quote
     /// The emoji people reacted with, each once with how many did (CH-6); empty for none.
     public var reactions: [TimelineRow.Reaction]
@@ -121,7 +121,8 @@ public struct TimelineRow: ObservedRow {
         self.summary = summary
     }
 
-    /// Quote is the message a reply quotes, that the phone does not hold it, or that the message shows no quote.
+    /// Quote is the message a reply quotes, that the phone does not hold the message it replies to, or that the message
+    /// shows no quote.
     public enum Quote: Hashable, Sendable {
         /// Message is the quoted message.
         case message(Message)
