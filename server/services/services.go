@@ -45,8 +45,8 @@ func Mux(control *sqltx.File, tokens *idtoken.Checker, bills *billing.Service, l
 	api.Mount(mux, apiv1server.NewBillingServiceHandler, apiv1server.BillingServer(bills))
 	api.Mount(mux, apiv1server.NewChatServiceHandler, apiv1server.ChatServer(unserved{}))
 	api.Mount(mux, apiv1server.NewMemoryServiceHandler, apiv1server.MemoryServer(unserved{}))
-	mux.Handle(http.MethodPost+" "+billing.ApplePath, http.HandlerFunc(bills.AppleWebhook))
-	mux.Handle(http.MethodPost+" "+billing.GooglePath, http.HandlerFunc(bills.GoogleWebhook))
+	mux.Route(billing.AppleRoute, billing.WebhookBytesMax, http.HandlerFunc(bills.AppleWebhook))
+	mux.Route(billing.GoogleRoute, billing.WebhookBytesMax, http.HandlerFunc(bills.GoogleWebhook))
 	return mux
 }
 

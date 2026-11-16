@@ -15,9 +15,9 @@ import (
 	"telephone.computer/shared/logging"
 )
 
-// webhookBytesMax bounds a webhook's body, as v1 did: well above an App Store notification, which carries two signed
-// records with their chains, about 16 KiB, and above a Pub/Sub push.
-const webhookBytesMax = 64 << 10
+// WebhookBytesMax bounds a webhook's body, as v1 did: well above an App Store notification, which carries two signed
+// records with their chains, about 16 KiB, and above a Pub/Sub push. The webhooks' routes read it (api.Mux.Route).
+const WebhookBytesMax = 64 << 10
 
 // eventsKept is how long a notification's id is kept to recognise a redelivery: past Apple's retries, over 3 days,
 // and Pub/Sub's, 7.
@@ -30,9 +30,15 @@ const (
 	GooglePath = "/webhooks/google"
 )
 
-// AppleWebhook serves POST ApplePath, an App Store Server Notification v2. It answers 200 once the notification
+// The webhooks' routes, which the stores reach without a session, each with a body (api.Mux.Route).
+const (
+	AppleRoute  logging.Name = "POST " + ApplePath
+	GoogleRoute logging.Name = "POST " + GooglePath
+)
+
+// AppleWebhook serves AppleRoute, an App Store Server Notification v2. It answers 200 once the notification
 // is applied, or when it changes nothing here, so Apple sends it no more; 400 for a body that is not one, 413 for one
-// over webhookBytesMax, 401 for one Apple did not sign; and 503 while the App Store is off or control.db cannot take
+// over WebhookBytesMax, 401 for one Apple did not sign; and 503 while the App Store is off or control.db cannot take
 // it, which Apple sends again later.
 func (s *Service) AppleWebhook(w http.ResponseWriter, r *http.Request) {
 	const store = apiv1.Store_STORE_APP_STORE
@@ -40,7 +46,7 @@ func (s *Service) AppleWebhook(w http.ResponseWriter, r *http.Request) {
 		s.answer(r.Context(), w, store, http.StatusServiceUnavailable, errStoreOff)
 		return
 	}
-	body, status := read(w, r)
+	body, status := read(r)
 	var payload struct {
 		SignedPayload string `json:"signedPayload"`
 	}
@@ -68,7 +74,7 @@ func (s *Service) AppleWebhook(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// GoogleWebhook serves POST GooglePath, a Pub/Sub push of a Play Real-time Developer Notification. It answers
+// GoogleWebhook serves GoogleRoute, a Pub/Sub push of a Play Real-time Developer Notification. It answers
 // as AppleWebhook does, 401 for a push without Pub/Sub's token for the subscription, and 503 too while Google's keys,
 // or the Play Developer API that the purchase is read from, are out of reach; Pub/Sub pushes it again later.
 func (s *Service) GoogleWebhook(w http.ResponseWriter, r *http.Request) {
@@ -87,7 +93,7 @@ func (s *Service) GoogleWebhook(w http.ResponseWriter, r *http.Request) {
 		s.answer(ctx, w, store, status, err)
 		return
 	}
-	body, status := read(w, r)
+	body, status := read(r)
 	if status != 0 {
 		s.answer(ctx, w, store, status, ErrMalformed)
 		return
@@ -141,10 +147,10 @@ func (s *Service) apply(ctx context.Context, id string, f fact, now time.Time) (
 	return statusOf(err), err
 }
 
-// read reads a webhook's body, and the status that refuses it, or 0: 413 for one over webhookBytesMax, 400 for one cut
-// short.
-func read(w http.ResponseWriter, r *http.Request) ([]byte, int) {
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, webhookBytesMax))
+// read reads a webhook's body, which its route bounds at WebhookBytesMax, and the status that refuses it, or 0: 413 for
+// one over WebhookBytesMax, 400 for one cut short.
+func read(r *http.Request) ([]byte, int) {
+	body, err := io.ReadAll(r.Body)
 	var tooLong *http.MaxBytesError
 	switch {
 	case errors.As(err, &tooLong):

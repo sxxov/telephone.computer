@@ -16,6 +16,7 @@ import (
 	"github.com/go-jose/go-jose/v4"
 	"github.com/go-jose/go-jose/v4/jwt"
 
+	"telephone.computer/server/api"
 	"telephone.computer/server/api/apitest"
 	"telephone.computer/server/authz"
 	"telephone.computer/server/authz/authztest"
@@ -210,15 +211,20 @@ func (b *bench) rechecks(ctx context.Context) ([]string, error) {
 	return out, err
 }
 
+// webhookRoute is the route post serves a webhook at.
+const webhookRoute logging.Name = "POST /webhooks"
+
 // post sends body to a webhook of the bench's server as a store would, with authorization unless empty, and returns
-// the status it answers.
+// the status it answers. h serves it as the server's routes do, through api.Mux.Route with WebhookBytesMax.
 func (b *bench) post(h http.HandlerFunc, body []byte, authorization string) int {
+	mux := api.NewMux(logging.New(io.Discard), nil)
+	mux.Route(webhookRoute, WebhookBytesMax, h)
 	req := httptest.NewRequest(http.MethodPost, "https://server.test/webhooks", strings.NewReader(string(body)))
 	if authorization != "" {
 		req.Header.Set("Authorization", authorization)
 	}
 	w := httptest.NewRecorder()
-	h(w, req)
+	mux.ServeHTTP(w, req)
 	return w.Code
 }
 

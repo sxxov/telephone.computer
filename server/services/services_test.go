@@ -17,6 +17,7 @@ import (
 	"telephone.computer/server/services"
 	"telephone.computer/server/store"
 	"telephone.computer/shared/logging"
+	"telephone.computer/shared/logtest"
 	"telephone.computer/shared/procedure"
 	"telephone.computer/shared/sqlitetest"
 )
@@ -63,4 +64,28 @@ func TestEveryServiceOfTheAPIIsMountedBehindTheGate(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Both store webhooks are served as plain routes with a body (api.Mux.Route), each logged by its route pattern: with
+// the stores off, each answers 503, so the store sends it again later.
+func TestTheStoreWebhooksAreServedAsRoutes(t *testing.T) {
+	t.Parallel()
+	log := logtest.New(t)
+	logger := logging.New(log)
+	f := control.Open(t)
+	mux := services.Mux(f, idtoken.New(config.Identity{}, time.Time{}, nil, logger),
+		billing.New(config.Billing{}, f, nil, nil, nil, logger), (&replicatest.Landing{}).Landed,
+		config.Config{PublicURL: "https://server.test"}, push.Gateways{}, logger)
+	ts := apitest.ServeInMemory(t, mux, logger)
+	for _, path := range []string{billing.ApplePath, billing.GooglePath} {
+		res, err := ts.Client().Post(ts.URL+path, "application/json", strings.NewReader("{}"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := res.Body.Close(); err != nil || res.StatusCode != http.StatusServiceUnavailable {
+			t.Errorf("POST %s answers %s, %v; want 503 with the stores off", path, res.Status, err)
+		}
+	}
+	logtest.Clean(t, log, `"msg":"route","route":"POST /webhooks/apple","status":503`,
+		`"msg":"route","route":"POST /webhooks/google","status":503`)
 }
