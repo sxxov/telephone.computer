@@ -14,6 +14,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"io/fs"
 )
 
@@ -61,6 +62,23 @@ func (f *File) Checkpoint(ctx context.Context) error {
 	}
 	if busy != 0 {
 		return ErrCheckpointBusy
+	}
+	return nil
+}
+
+// ErrNotTruncated is why Erase failed once its change had committed: its Checkpoint did not finish, so the WAL may still
+// hold what the change deleted. The change stands, and a later Checkpoint truncates the WAL.
+var ErrNotTruncated = errors.New("sqltx: the change committed, but the WAL was not truncated")
+
+// Erase is Write for a change that deletes content: it commits fn, then truncates the WAL (Checkpoint), so no frame
+// of a write of what fn deleted stays on disk once it returns. An error from fn rolls the transaction back, and Erase
+// returns it; one from the checkpoint wraps ErrNotTruncated.
+func (f *File) Erase(ctx context.Context, fn func(*sql.Tx) error) error {
+	if err := Write(ctx, f.writer, fn); err != nil {
+		return err
+	}
+	if err := f.Checkpoint(ctx); err != nil {
+		return fmt.Errorf("%w: %w", ErrNotTruncated, err)
 	}
 	return nil
 }

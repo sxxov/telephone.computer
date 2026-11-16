@@ -3,6 +3,7 @@ package sqltx_test
 import (
 	"database/sql"
 	"errors"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -87,6 +88,73 @@ func TestOpenMigratesTheFileOrClosesBothHandles(t *testing.T) {
 			}
 			if writer.PingContext(t.Context()) == nil || readers.PingContext(t.Context()) == nil {
 				t.Error("a handle is still open")
+			}
+		})
+	}
+}
+
+// Erase commits its change and truncates the WAL, on a file opened as the stores open theirs but with no busy wait.
+// A change that fails rolls back and is not ErrNotTruncated; one that
+// commits while a reader holds the WAL stands, and Erase says the WAL was not truncated.
+func TestEraseCommitsThenTruncatesTheWAL(t *testing.T) {
+	t.Parallel()
+	insert := func(tx *sql.Tx) error {
+		_, err := tx.Exec("INSERT INTO t VALUES (1)")
+		return err
+	}
+	for name, tc := range map[string]struct {
+		change    func(*sql.Tx) error
+		holdRead  bool
+		err       error
+		want      int
+		truncated bool
+	}{
+		"a change that commits": {insert, false, nil, 1, true},
+		"a change that fails": {func(tx *sql.Tx) error { return errors.Join(insert(tx), errFailed) },
+			false, errFailed, 0, false},
+		"a change while a reader holds the WAL": {insert, true, sqltx.ErrNotTruncated, 1, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			path := filepath.Join(t.TempDir(), "test.db")
+			writer, werr := sql.Open("sqlite3", "file:"+path+"?_journal_mode=WAL&_busy_timeout=0")
+			readers, rerr := sql.Open("sqlite3", "file:"+path+"?mode=ro&_busy_timeout=0")
+			if err := errors.Join(werr, rerr); err != nil {
+				t.Fatal(err)
+			}
+			f, _, err := sqltx.Open(t.Context(), writer, readers, files("0001_t.sql", "CREATE TABLE t (n INTEGER);"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = f.Close() })
+			if err := f.Write(t.Context(), func(tx *sql.Tx) error { _, err := tx.Exec("DELETE FROM t"); return err }); err != nil {
+				t.Fatal(err)
+			}
+			if tc.holdRead {
+				var n int
+				tx, err := readers.BeginTx(t.Context(), nil)
+				if err == nil {
+					err = tx.QueryRow("SELECT count(*) FROM t").Scan(&n)
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer func() { _ = tx.Rollback() }()
+			}
+			err = f.Erase(t.Context(), tc.change)
+			if !errors.Is(err, tc.err) || (tc.err == nil) != (err == nil) ||
+				(tc.err != sqltx.ErrNotTruncated && errors.Is(err, sqltx.ErrNotTruncated)) {
+				t.Fatalf("Erase = %v, want %v", err, tc.err)
+			}
+			if n, err := rows(readers); err != nil || n != tc.want {
+				t.Errorf("t holds %d rows, %v; want %d", n, err, tc.want)
+			}
+			wal, err := os.Stat(path + "-wal")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if (wal.Size() == 0) != tc.truncated {
+				t.Errorf("the WAL holds %d bytes; want it truncated: %t", wal.Size(), tc.truncated)
 			}
 		})
 	}

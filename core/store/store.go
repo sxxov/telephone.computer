@@ -97,19 +97,20 @@ func (s *Store) committed() {
 var ErrNotScrubbed = errors.New("store: the delete stands, but the WAL may still hold what it deleted")
 
 // Erase is Write for a change that deletes content, such as a message's text: it commits fn, then truncates the WAL
-// (sqltx's Checkpoint) before it wakes the observed queries, whose reads the checkpoint would wait for. By the time it
+// (sqltx's Erase) before it wakes the observed queries, whose reads the checkpoint would wait for. By the time it
 // returns the file holds the deleted content's pages zeroed, and no frame of a write of it stays in the WAL. An error
 // from fn rolls the transaction back, and Erase returns it; one from the checkpoint wraps ErrNotScrubbed.
 func (s *Store) Erase(ctx context.Context, fn func(*coredb.Queries) error) error {
-	if err := s.file.Write(ctx, func(tx *sql.Tx) error { return fn(coredb.New(tx)) }); err != nil {
-		return err
-	}
-	err := s.file.Checkpoint(ctx)
-	s.committed()
-	if err != nil {
+	err := s.file.Erase(ctx, func(tx *sql.Tx) error { return fn(coredb.New(tx)) })
+	switch {
+	case err == nil:
+		s.committed()
+		return nil
+	case errors.Is(err, sqltx.ErrNotTruncated):
+		s.committed()
 		return fmt.Errorf("%w: %w", ErrNotScrubbed, err)
 	}
-	return nil
+	return err
 }
 
 // Read runs fn in a read transaction on a WAL reader, so every query fn makes reads the same commit. It never waits
