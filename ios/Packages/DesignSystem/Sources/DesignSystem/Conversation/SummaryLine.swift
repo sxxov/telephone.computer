@@ -82,10 +82,10 @@ public struct SummaryLine: View {
         case .voice: "mic.fill"
         case .audio: "headphones"
         case .document: "doc.fill"
-        case .sticker: "face.smiling"
+        case .sticker: "face.smiling.inverse"
         case .gif: "play.rectangle.fill"
         case .contact: "person.fill"
-        case .location: "location.fill"
+        case .location: "mappin"
         }
     }
 }
