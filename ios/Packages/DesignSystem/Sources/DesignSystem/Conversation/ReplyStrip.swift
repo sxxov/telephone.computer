@@ -5,16 +5,17 @@ import SwiftUI
 /// suggested replies when there are any, which reopens the reply sheet, and Close, which ends the reply. It is the only
 /// reply indicator, on Liquid Glass as every floating control is (R-3), in the shape of the message field.
 public struct ReplyStrip: View {
-    private let quote: TimelineRow.Quote.Message
+    private let quote: MessageSummary
     private let suggestions: Int
     private let onOpen: () -> Void
     private let onClose: () -> Void
     @StandaloneHit private var hit
     @FieldShape private var fieldShape
 
-    /// quote is the message replied to, and suggestions how many suggested replies it has: 0 shows no count.
+    /// quote is the message replied to, in the line the core composes for its row (TimelineRow.summary), and
+    /// suggestions how many suggested replies it has: 0 shows no count.
     public init(
-        quote: TimelineRow.Quote.Message, suggestions: Int = 0, onOpen: @escaping () -> Void,
+        quote: MessageSummary, suggestions: Int = 0, onOpen: @escaping () -> Void,
         onClose: @escaping () -> Void
     ) {
         self.quote = quote
@@ -67,13 +68,21 @@ public struct ReplyStrip: View {
             Board(page: .conversation) {
                 Sample("Replying, with three suggestions") {
                     ReplyStrip(
-                        quote: .init(
-                            summary: .sample("Are we still on for lunch tomorrow?", senderName: "Aisyah Rahman")),
+                        quote: .sample("Are we still on for lunch tomorrow?", senderName: "Aisyah Rahman"),
                         suggestions: 3, onOpen: {}, onClose: {})
                 }
                 Sample("Replying, with none") {
                     ReplyStrip(
-                        quote: .init(summary: .sample("I'll be there at 12:15", fromMe: true)), onOpen: {}, onClose: {})
+                        quote: .sample("I'll be there at 12:15", fromMe: true), onOpen: {}, onClose: {})
+                }
+                Sample("Replying to a photo with no caption, as tall as replying to words") {
+                    ReplyStrip(
+                        quote: .sample("", senderName: "Aisyah Rahman", kind: .photo), onOpen: {}, onClose: {})
+                }
+                Sample("Replying to the person's own voice note") {
+                    ReplyStrip(
+                        quote: .sample("", fromMe: true, kind: .voice, durationMs: 7_000), suggestions: 2,
+                        onOpen: {}, onClose: {})
                 }
             }
         }

@@ -22,6 +22,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import computer.telephone.coreclient.MessageSummary
 import computer.telephone.coreclient.TimelineRow
 
 // SuggestionGroup is a message worth replying to with its replies under it (SU-2): one unlabelled group that holds the
@@ -75,7 +76,7 @@ fun SuggestionGroup(
 data class ReplyTarget(
     val message: TimelineRow,
     val time: String,
-    val realReply: TimelineRow.Quote.Message? = null,
+    val realReply: MessageSummary? = null,
 )
 
 // What the person can do with suggested replies: fill the composer with one (onInsert), send the first of a group
@@ -171,7 +172,7 @@ private fun SuggestionGroupPreview() {
                 ReplyTarget(
                     sampleRow("Can someone pick up the cake?").copy(senderName = "Daniel"),
                     "18:06",
-                    realReply = TimelineRow.Quote.Message(sampleSummary("I'll get it on the way", fromMe = true)),
+                    realReply = sampleSummary("I'll get it on the way", fromMe = true),
                 ),
                 listOf("I'll grab candles too", "What time should I be there?"),
                 actions,

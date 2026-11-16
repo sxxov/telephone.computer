@@ -50,18 +50,15 @@ internal fun MessageBody(
             if (row.senderName.isNotEmpty()) {
                 SkeletonText(row.senderName, Tokens.Typography.captionStrong, quiet, lines = 1..1)
             }
-            val quote = row.quote
-            if (quote is TimelineRow.Quote.Message) {
-                Quote(
-                    quote,
-                    on = if (row.fromMe) QuoteSurface.Mine else QuoteSurface.Bubble,
-                    modifier =
-                        Modifier.padding(
-                            top = if (row.senderName.isEmpty()) Tokens.Space.x0 else Tokens.Layout.bubbleNameToQuote,
-                            bottom = Tokens.Layout.bubbleQuoteToText,
-                        ),
-                )
-            }
+            Quote(
+                row.quote,
+                on = if (row.fromMe) QuoteSurface.Mine else QuoteSurface.Bubble,
+                modifier =
+                    Modifier.padding(
+                        top = if (row.senderName.isEmpty()) Tokens.Space.x0 else Tokens.Layout.bubbleNameToQuote,
+                        bottom = Tokens.Layout.bubbleQuoteToText,
+                    ),
+            )
             WordsAndMeta(
                 laid = laid,
                 words = { Words(row, quiet, laid, place.lines) },

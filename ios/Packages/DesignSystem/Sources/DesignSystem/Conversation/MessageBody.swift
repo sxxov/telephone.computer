@@ -27,8 +27,8 @@ struct MessageBody: View {
                     .foregroundStyle(row.fromMe ? .textOnMineSecondary : .textSecondary)
                     .lineLimit(1)
             }
-            if case .message(let quote) = row.quote {
-                Quote(quote, on: row.fromMe ? .mine : .bubble)
+            if let quote = Quote(row.quote, on: row.fromMe ? .mine : .bubble) {
+                quote
                     .padding(.top, row.senderName.isEmpty ? 0 : Tokens.Layout.bubbleNameToQuote)
                     .padding(.bottom, Tokens.Layout.bubbleQuoteToText)
             }

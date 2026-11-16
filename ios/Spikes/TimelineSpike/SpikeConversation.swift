@@ -117,7 +117,7 @@ struct SpikeConversation: View {
                 )
             case .strip(let row):
                 ReplyStrip(
-                    quote: .init(summary: row.summary),
+                    quote: row.summary,
                     suggestions: Self.options.count, onOpen: toggleSheet, onClose: closeReply
                 )
             }

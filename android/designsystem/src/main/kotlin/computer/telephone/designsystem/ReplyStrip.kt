@@ -19,15 +19,17 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
-import computer.telephone.coreclient.TimelineRow
+import computer.telephone.coreclient.MediaKind
+import computer.telephone.coreclient.MessageSummary
 
 // ReplyStrip stands above the composer while the person replies to a message (SU-3): the quote, the count of suggested
 // replies when there are any, which reopens the reply sheet, and Close, which ends the reply. It is the only reply
-// indicator, on the canvas's quiet fill and in the shape of the message field. quote is the message replied to, and
-// suggestions how many suggested replies it has: 0 shows no count.
+// indicator, on the canvas's quiet fill and in the shape of the message field. quote is the message replied to, in the
+// line the core composes for its row (TimelineRow.summary), and suggestions how many suggested replies it has: 0 shows
+// no count.
 @Composable
 fun ReplyStrip(
-    quote: TimelineRow.Quote.Message,
+    quote: MessageSummary,
     onOpen: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
@@ -90,9 +92,7 @@ private fun ReplyStripPreview() {
     Board(Page.Conversation) {
         Sample("Replying, with three suggestions") {
             ReplyStrip(
-                TimelineRow.Quote.Message(
-                    sampleSummary("Are we still on for lunch tomorrow?", senderName = "Aisyah Rahman"),
-                ),
+                sampleSummary("Are we still on for lunch tomorrow?", senderName = "Aisyah Rahman"),
                 onOpen = {},
                 onClose = {},
                 suggestions = 3,
@@ -100,9 +100,24 @@ private fun ReplyStripPreview() {
         }
         Sample("Replying, with none") {
             ReplyStrip(
-                TimelineRow.Quote.Message(sampleSummary("I'll be there at 12:15", fromMe = true)),
+                sampleSummary("I'll be there at 12:15", fromMe = true),
                 onOpen = {},
                 onClose = {},
+            )
+        }
+        Sample("Replying to a photo with no caption, as tall as replying to words") {
+            ReplyStrip(
+                sampleSummary("", senderName = "Aisyah Rahman", kind = MediaKind.PHOTO),
+                onOpen = {},
+                onClose = {},
+            )
+        }
+        Sample("Replying to the person's own voice note") {
+            ReplyStrip(
+                sampleSummary("", fromMe = true, kind = MediaKind.VOICE, durationMs = 7_000),
+                onOpen = {},
+                onClose = {},
+                suggestions = 2,
             )
         }
     }

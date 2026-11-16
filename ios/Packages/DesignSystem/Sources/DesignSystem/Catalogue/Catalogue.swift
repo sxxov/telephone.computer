@@ -24,6 +24,7 @@
                 CatalogueBoard("ActionButton", ActionButtonBoard()),
                 CatalogueBoard("CollectionTimeline", CollectionTimelineBoard()),
                 CatalogueBoard("Bubble", BubbleBoard()),
+                CatalogueBoard("Quote", QuoteBoard()),
                 CatalogueBoard("BubbleSkeleton", BubbleSkeletonBoard()),
                 CatalogueBoard("TimelineNote", TimelineNoteBoard()),
                 CatalogueBoard("Suggestions", SuggestionGroupBoard()),

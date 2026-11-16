@@ -8,7 +8,7 @@ import SwiftUI
 /// The group and its rows are the bubble's, not floating controls, so they are not glass (R-3).
 public struct SuggestionGroup: View {
     private let message: MessageBody
-    private let realReply: TimelineRow.Quote.Message?
+    private let realReply: MessageSummary?
     private let suggestions: [String]?
     private let onInsert: (String) -> Void
     private let onSend: (String) -> Void
@@ -21,7 +21,7 @@ public struct SuggestionGroup: View {
     public init(
         message: TimelineRow,
         time: String,
-        realReply: TimelineRow.Quote.Message? = nil,
+        realReply: MessageSummary? = nil,
         suggestions: [String]?,
         onInsert: @escaping (String) -> Void,
         onSend: @escaping (String) -> Void,
@@ -141,7 +141,7 @@ enum SuggestionRowSkeleton {
                 Sample("A real reply first, in a group") {
                     SuggestionGroup(
                         message: .sample("Can someone pick up the cake?") { $0.senderName = "Daniel" }, time: "18:06",
-                        realReply: .init(summary: .sample("I'll get it on the way", fromMe: true)),
+                        realReply: .sample("I'll get it on the way", fromMe: true),
                         suggestions: ["I'll grab candles too", "What time should I be there?"],
                         onInsert: { _ in }, onSend: { _ in }, onMore: {}
                     )

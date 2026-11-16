@@ -34,7 +34,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.offset
-import computer.telephone.coreclient.TimelineRow
 
 // ReplySheet takes over from a suggestion group, with the composer still under it (SU-3): the message, any real reply,
 // three options each with the line that says where it came from, and the Ask field, which asks for options of the
@@ -252,7 +251,7 @@ private fun ReplySheetPreview() {
                 ReplyTarget(
                     sampleRow("Can someone pick up the cake?").copy(senderName = "Daniel"),
                     "18:06",
-                    realReply = TimelineRow.Quote.Message(sampleSummary("I'll get it on the way", fromMe = true)),
+                    realReply = sampleSummary("I'll get it on the way", fromMe = true),
                 ),
                 options = null,
                 rememberTextFieldState("make it shorter"),

@@ -16,11 +16,15 @@ public struct SummaryLine: View {
     }
 
     public var body: some View {
-        if withSender && !summary.senderName.isEmpty {
-            Text("\(Text(verbatim: summary.senderName)): \(content)")
-        } else {
-            content
+        Group {
+            if withSender && !summary.senderName.isEmpty {
+                Text("\(Text(verbatim: summary.senderName)): \(content)")
+            } else {
+                content
+            }
         }
+        // At the default scale a tall glyph (a document's) stands past the line and makes it taller than words alone.
+        .imageScale(.small)
     }
 
     private var content: Text {
@@ -67,7 +71,7 @@ public struct SummaryLine: View {
         case .sticker: "face.smiling"
         case .gif: "play.rectangle.fill"
         case .contact: "person.fill"
-        case .location: "mappin.and.ellipse"
+        case .location: "location.fill"
         }
     }
 }
