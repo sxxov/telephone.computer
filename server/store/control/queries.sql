@@ -84,6 +84,15 @@ INSERT INTO push_registrations (device_id, gateway, token)
 SELECT d.id, @gateway, @token FROM devices AS d WHERE d.id = @device_id
 ON CONFLICT (device_id) DO UPDATE SET gateway = excluded.gateway, token = excluded.token;
 
+-- name: EvictPushLogin :exec
+-- Deletes a device's endpoints of logins other than this one past the newest keep of them, so that setting this one
+-- leaves keep and one at most: a new login on a device at the cap replaces the endpoint set longest ago. Of two set in
+-- the same millisecond, the first login in order goes first.
+DELETE FROM push_logins WHERE rowid IN (
+  SELECT o.rowid FROM push_logins AS o WHERE o.device_id = @device_id AND o.login != @login
+  ORDER BY o.set_at DESC, o.login DESC LIMIT -1 OFFSET @keep
+);
+
 -- name: SetPushLogin :exec
 -- Gives a login on a device a new endpoint, replacing the one before. The write that calls it has just found or set
 -- the device's registration, and control.db has one writer, so the row it references is there.

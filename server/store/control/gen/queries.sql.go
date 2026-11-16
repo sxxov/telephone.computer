@@ -346,6 +346,27 @@ func (q *Queries) DueDeferred(ctx context.Context, arg DueDeferredParams) ([]Due
 	return items, nil
 }
 
+const evictPushLogin = `-- name: EvictPushLogin :exec
+DELETE FROM push_logins WHERE rowid IN (
+  SELECT o.rowid FROM push_logins AS o WHERE o.device_id = ?1 AND o.login != ?2
+  ORDER BY o.set_at DESC, o.login DESC LIMIT -1 OFFSET ?3
+)
+`
+
+type EvictPushLoginParams struct {
+	DeviceID string
+	Login    string
+	Keep     int64
+}
+
+// Deletes a device's endpoints of logins other than this one past the newest keep of them, so that setting this one
+// leaves keep and one at most: a new login on a device at the cap replaces the endpoint set longest ago. Of two set in
+// the same millisecond, the first login in order goes first.
+func (q *Queries) EvictPushLogin(ctx context.Context, arg EvictPushLoginParams) error {
+	_, err := q.db.ExecContext(ctx, evictPushLogin, arg.DeviceID, arg.Login, arg.Keep)
+	return err
+}
+
 const finishDeferred = `-- name: FinishDeferred :exec
 DELETE FROM deferred WHERE id = ?
 `

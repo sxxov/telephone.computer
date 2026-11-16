@@ -147,11 +147,22 @@ func provenOrNot(ctx context.Context, q *controldb.Queries, device string,
 	return errUnproven
 }
 
+// loginsMax is how many logins' endpoints a device keeps at most (SetPushRegistration's contract): one session can make
+// the server keep and ring only so many endpoints.
+const loginsMax = 3
+
 // setLogin gives login on device, whose registration the write has found or set, an endpoint with secret, replacing
-// the one before; a call that names no login sets none.
+// the one before; a call that names no login sets none. A new login on a device that keeps loginsMax already replaces
+// the endpoint set longest ago, which stops working, rather than being refused: nothing else removes a login's endpoint,
+// so a refusal would leave a device that relinks a chat app with no endpoint until it signs out.
 func setLogin(ctx context.Context, q *controldb.Queries, device, login, secret string) error {
 	if login == "" {
 		return nil
+	}
+	if err := q.EvictPushLogin(ctx, controldb.EvictPushLoginParams{
+		DeviceID: device, Login: login, Keep: loginsMax - 1,
+	}); err != nil {
+		return err
 	}
 	return q.SetPushLogin(ctx, controldb.SetPushLoginParams{
 		DeviceID: device, Login: login, Secret: digest.Sum(digest.PushSecret, secret), SetAt: time.Now().UnixMilli(),

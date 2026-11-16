@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -20,6 +21,7 @@ import (
 	"telephone.computer/server/push"
 	"telephone.computer/server/push/fcm/fcmtest"
 	"telephone.computer/server/replica/replicatest"
+	"telephone.computer/shared/digest"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
 	"telephone.computer/shared/httpstub"
@@ -280,6 +282,51 @@ func TestAChallengeIsPacedAndHeldForAMinute(t *testing.T) {
 		if _, res, err := set(ctx, s, held, "fcm-3", "", sent); connect.CodeOf(err) != connect.CodeFailedPrecondition {
 			t.Errorf("the other device echoing the spent challenge = %v, %v; want FailedPrecondition", res, err)
 		}
+	})
+}
+
+// A device keeps endpoints for three logins at most: a fourth login replaces the endpoint set longest ago, in the same
+// write, and that endpoint stops working. Giving a kept login a new endpoint evicts none, and makes it the newest.
+func TestADeviceKeepsThreeLoginsEndpoints(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		log := logtest.New(t)
+		f := control.Open(t)
+		s, fcm := ringing(t, f, log, delivered())
+		ctx := t.Context()
+		held, err := signIn(ctx, s, "ana", 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		device, first, err := prove(ctx, t, s, fcm, held, "fcm-1", "login-d")
+		if err != nil {
+			t.Fatal(err)
+		}
+		endpoints := map[string]string{"login-d": first}
+		kept := func(logins ...string) {
+			for login, endpoint := range endpoints {
+				n, err := count(f, "push_logins", "device_id = ? AND login = ? AND secret = ?", device, login,
+					digest.Sum(digest.PushSecret, secretOf(t, endpoint)))
+				if want := slices.Contains(logins, login); err != nil || (n == 1) != want {
+					t.Errorf("%s's endpoint is kept %d times, %v; want kept: %v", login, n, err, want)
+				}
+			}
+			if n, err := count(f, "push_logins", "device_id = ?", device); err != nil || n != len(logins) {
+				t.Errorf("the device keeps %d logins' endpoints, %v; want %d", n, err, len(logins))
+			}
+		}
+		for _, login := range []string{"login-c", "login-b", "login-a", "login-c", "login-e"} {
+			time.Sleep(time.Millisecond)
+			_, res, err := set(ctx, s, held, "fcm-1", login, "")
+			if err != nil || !res.GetProven() {
+				t.Fatalf("setting %s = %v, %v; want proven, with an endpoint", login, res, err)
+			}
+			endpoints[login] = res.GetEndpoint()
+			if login == "login-a" {
+				kept("login-c", "login-b", "login-a")
+			}
+		}
+		kept("login-c", "login-a", "login-e")
 	})
 }
 
