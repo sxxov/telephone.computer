@@ -32,5 +32,8 @@ CHECK (<column> IN ('app_store', 'google_play') /* enum api.v1.Store */)
 -- api.v1.SubscriptionStatus
 CHECK (<column> IN ('active', 'grace', 'lapsed', 'refunded', 'revoked') /* enum api.v1.SubscriptionStatus */)
 
+-- api.v1.MemoryState
+CHECK (<column> IN ('current', 'superseded', 'invalidated') /* enum api.v1.MemoryState */)
+
 -- api.v1.WindowKind
 CHECK (<column> IN ('live', 'history', 'edit') /* enum api.v1.WindowKind */)

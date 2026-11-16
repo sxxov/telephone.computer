@@ -24,6 +24,65 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// MemoryState is where a memory stands. The server always sets one of the defined values.
+type MemoryState int32
+
+const (
+	MemoryState_MEMORY_STATE_UNSPECIFIED MemoryState = 0
+	// Ordinary retrieval uses it.
+	MemoryState_MEMORY_STATE_CURRENT MemoryState = 1
+	// A newer memory replaced it, which replaced_by names: the app shows it struck through, with "Replaced by" and the
+	// newer memory's text, and ordinary retrieval leaves it out (ME-2). It stays superseded should an edit of a message
+	// it cites also invalidate it.
+	MemoryState_MEMORY_STATE_SUPERSEDED MemoryState = 2
+	// An edit of a message it cites invalidated it, and no memory replaces it: it is kept as history, ordinary retrieval
+	// leaves it out, and the edit's new text makes memories of its own (ME-3).
+	MemoryState_MEMORY_STATE_INVALIDATED MemoryState = 3
+)
+
+// Enum value maps for MemoryState.
+var (
+	MemoryState_name = map[int32]string{
+		0: "MEMORY_STATE_UNSPECIFIED",
+		1: "MEMORY_STATE_CURRENT",
+		2: "MEMORY_STATE_SUPERSEDED",
+		3: "MEMORY_STATE_INVALIDATED",
+	}
+	MemoryState_value = map[string]int32{
+		"MEMORY_STATE_UNSPECIFIED": 0,
+		"MEMORY_STATE_CURRENT":     1,
+		"MEMORY_STATE_SUPERSEDED":  2,
+		"MEMORY_STATE_INVALIDATED": 3,
+	}
+)
+
+func (x MemoryState) Enum() *MemoryState {
+	p := new(MemoryState)
+	*p = x
+	return p
+}
+
+func (x MemoryState) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (MemoryState) Descriptor() protoreflect.EnumDescriptor {
+	return file_api_v1_memory_proto_enumTypes[0].Descriptor()
+}
+
+func (MemoryState) Type() protoreflect.EnumType {
+	return &file_api_v1_memory_proto_enumTypes[0]
+}
+
+func (x MemoryState) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use MemoryState.Descriptor instead.
+func (MemoryState) EnumDescriptor() ([]byte, []int) {
+	return file_api_v1_memory_proto_rawDescGZIP(), []int{0}
+}
+
 // Memory is one memory (C10): what the model wrote of a chat's messages, citing them. It never changes: a source's
 // delete deletes it, and a newer memory may supersede it, or a source's edit invalidate it, which leaves it as history
 // (ME-3).
@@ -42,13 +101,10 @@ type Memory struct {
 	SourceEnd   *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=source_end,json=sourceEnd,proto3" json:"source_end,omitempty"`
 	// When it was made.
 	CreatedAt *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
-	// The memories that superseded it, by id: none while it is current. The app shows a superseded memory with what
-	// replaced it (ME-2).
+	// The memories that superseded it, by id: set only while its state is MEMORY_STATE_SUPERSEDED.
 	ReplacedBy []string `protobuf:"bytes,8,rep,name=replaced_by,json=replacedBy,proto3" json:"replaced_by,omitempty"`
-	// Whether ordinary retrieval uses it: false once a newer memory supersedes it, or an edit of a message it cites
-	// invalidates it, as the edit's new text is extracted again (ME-3). The app shows one that is not current struck
-	// through (ME-2).
-	Current       bool `protobuf:"varint,9,opt,name=current,proto3" json:"current,omitempty"`
+	// Whether ordinary retrieval uses it, and if not, why.
+	State         MemoryState `protobuf:"varint,9,opt,name=state,proto3,enum=api.v1.MemoryState" json:"state,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -139,11 +195,11 @@ func (x *Memory) GetReplacedBy() []string {
 	return nil
 }
 
-func (x *Memory) GetCurrent() bool {
+func (x *Memory) GetState() MemoryState {
 	if x != nil {
-		return x.Current
+		return x.State
 	}
-	return false
+	return MemoryState_MEMORY_STATE_UNSPECIFIED
 }
 
 // MemorySource is one message a memory cites, at the revision it read.
@@ -551,7 +607,7 @@ var File_api_v1_memory_proto protoreflect.FileDescriptor
 
 const file_api_v1_memory_proto_rawDesc = "" +
 	"\n" +
-	"\x13api/v1/memory.proto\x12\x06api.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x18privacy/v1/privacy.proto\"\x85\x03\n" +
+	"\x13api/v1/memory.proto\x12\x06api.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x18privacy/v1/privacy.proto\"\x96\x03\n" +
 	"\x06Memory\x12\x14\n" +
 	"\x02id\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\x02id\x12\x1f\n" +
 	"\bchat_key\x18\x02 \x01(\tB\x04\x88\xb5\x18\x02R\achatKey\x12\x1e\n" +
@@ -563,8 +619,8 @@ const file_api_v1_memory_proto_rawDesc = "" +
 	"\n" +
 	"created_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12%\n" +
 	"\vreplaced_by\x18\b \x03(\tB\x04\x88\xb5\x18\x02R\n" +
-	"replacedBy\x12\x18\n" +
-	"\acurrent\x18\t \x01(\bR\acurrent\"U\n" +
+	"replacedBy\x12)\n" +
+	"\x05state\x18\t \x01(\x0e2\x13.api.v1.MemoryStateR\x05state\"U\n" +
 	"\fMemorySource\x12#\n" +
 	"\n" +
 	"message_id\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\tmessageId\x12 \n" +
@@ -588,7 +644,12 @@ const file_api_v1_memory_proto_rawDesc = "" +
 	"\bmemories\x18\x01 \x03(\v2\x0e.api.v1.MemoryR\bmemories\":\n" +
 	"\x1aMemoryServiceDeleteRequest\x12\x1c\n" +
 	"\x02id\x18\x01 \x01(\tB\f\xbaH\x05r\x03\xb0\x01\x01\x88\xb5\x18\x02R\x02id\"\x1d\n" +
-	"\x1bMemoryServiceDeleteResponse2\x80\x02\n" +
+	"\x1bMemoryServiceDeleteResponse*\x80\x01\n" +
+	"\vMemoryState\x12\x1c\n" +
+	"\x18MEMORY_STATE_UNSPECIFIED\x10\x00\x12\x18\n" +
+	"\x14MEMORY_STATE_CURRENT\x10\x01\x12\x1b\n" +
+	"\x17MEMORY_STATE_SUPERSEDED\x10\x02\x12\x1c\n" +
+	"\x18MEMORY_STATE_INVALIDATED\x10\x032\x80\x02\n" +
 	"\rMemoryService\x12P\n" +
 	"\x04List\x12 .api.v1.MemoryServiceListRequest\x1a!.api.v1.MemoryServiceListResponse\"\x03\x90\x02\x02\x12E\n" +
 	"\tBySources\x12\x18.api.v1.BySourcesRequest\x1a\x19.api.v1.BySourcesResponse\"\x03\x90\x02\x02\x12V\n" +
@@ -608,39 +669,42 @@ func file_api_v1_memory_proto_rawDescGZIP() []byte {
 	return file_api_v1_memory_proto_rawDescData
 }
 
+var file_api_v1_memory_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_api_v1_memory_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
 var file_api_v1_memory_proto_goTypes = []any{
-	(*Memory)(nil),                      // 0: api.v1.Memory
-	(*MemorySource)(nil),                // 1: api.v1.MemorySource
-	(*MemoryServiceListRequest)(nil),    // 2: api.v1.MemoryServiceListRequest
-	(*MemoryCursor)(nil),                // 3: api.v1.MemoryCursor
-	(*MemoryServiceListResponse)(nil),   // 4: api.v1.MemoryServiceListResponse
-	(*BySourcesRequest)(nil),            // 5: api.v1.BySourcesRequest
-	(*BySourcesResponse)(nil),           // 6: api.v1.BySourcesResponse
-	(*MemoryServiceDeleteRequest)(nil),  // 7: api.v1.MemoryServiceDeleteRequest
-	(*MemoryServiceDeleteResponse)(nil), // 8: api.v1.MemoryServiceDeleteResponse
-	(*timestamppb.Timestamp)(nil),       // 9: google.protobuf.Timestamp
+	(MemoryState)(0),                    // 0: api.v1.MemoryState
+	(*Memory)(nil),                      // 1: api.v1.Memory
+	(*MemorySource)(nil),                // 2: api.v1.MemorySource
+	(*MemoryServiceListRequest)(nil),    // 3: api.v1.MemoryServiceListRequest
+	(*MemoryCursor)(nil),                // 4: api.v1.MemoryCursor
+	(*MemoryServiceListResponse)(nil),   // 5: api.v1.MemoryServiceListResponse
+	(*BySourcesRequest)(nil),            // 6: api.v1.BySourcesRequest
+	(*BySourcesResponse)(nil),           // 7: api.v1.BySourcesResponse
+	(*MemoryServiceDeleteRequest)(nil),  // 8: api.v1.MemoryServiceDeleteRequest
+	(*MemoryServiceDeleteResponse)(nil), // 9: api.v1.MemoryServiceDeleteResponse
+	(*timestamppb.Timestamp)(nil),       // 10: google.protobuf.Timestamp
 }
 var file_api_v1_memory_proto_depIdxs = []int32{
-	1,  // 0: api.v1.Memory.sources:type_name -> api.v1.MemorySource
-	9,  // 1: api.v1.Memory.source_start:type_name -> google.protobuf.Timestamp
-	9,  // 2: api.v1.Memory.source_end:type_name -> google.protobuf.Timestamp
-	9,  // 3: api.v1.Memory.created_at:type_name -> google.protobuf.Timestamp
-	3,  // 4: api.v1.MemoryServiceListRequest.after:type_name -> api.v1.MemoryCursor
-	9,  // 5: api.v1.MemoryCursor.created_at:type_name -> google.protobuf.Timestamp
-	0,  // 6: api.v1.MemoryServiceListResponse.memories:type_name -> api.v1.Memory
-	0,  // 7: api.v1.BySourcesResponse.memories:type_name -> api.v1.Memory
-	2,  // 8: api.v1.MemoryService.List:input_type -> api.v1.MemoryServiceListRequest
-	5,  // 9: api.v1.MemoryService.BySources:input_type -> api.v1.BySourcesRequest
-	7,  // 10: api.v1.MemoryService.Delete:input_type -> api.v1.MemoryServiceDeleteRequest
-	4,  // 11: api.v1.MemoryService.List:output_type -> api.v1.MemoryServiceListResponse
-	6,  // 12: api.v1.MemoryService.BySources:output_type -> api.v1.BySourcesResponse
-	8,  // 13: api.v1.MemoryService.Delete:output_type -> api.v1.MemoryServiceDeleteResponse
-	11, // [11:14] is the sub-list for method output_type
-	8,  // [8:11] is the sub-list for method input_type
-	8,  // [8:8] is the sub-list for extension type_name
-	8,  // [8:8] is the sub-list for extension extendee
-	0,  // [0:8] is the sub-list for field type_name
+	2,  // 0: api.v1.Memory.sources:type_name -> api.v1.MemorySource
+	10, // 1: api.v1.Memory.source_start:type_name -> google.protobuf.Timestamp
+	10, // 2: api.v1.Memory.source_end:type_name -> google.protobuf.Timestamp
+	10, // 3: api.v1.Memory.created_at:type_name -> google.protobuf.Timestamp
+	0,  // 4: api.v1.Memory.state:type_name -> api.v1.MemoryState
+	4,  // 5: api.v1.MemoryServiceListRequest.after:type_name -> api.v1.MemoryCursor
+	10, // 6: api.v1.MemoryCursor.created_at:type_name -> google.protobuf.Timestamp
+	1,  // 7: api.v1.MemoryServiceListResponse.memories:type_name -> api.v1.Memory
+	1,  // 8: api.v1.BySourcesResponse.memories:type_name -> api.v1.Memory
+	3,  // 9: api.v1.MemoryService.List:input_type -> api.v1.MemoryServiceListRequest
+	6,  // 10: api.v1.MemoryService.BySources:input_type -> api.v1.BySourcesRequest
+	8,  // 11: api.v1.MemoryService.Delete:input_type -> api.v1.MemoryServiceDeleteRequest
+	5,  // 12: api.v1.MemoryService.List:output_type -> api.v1.MemoryServiceListResponse
+	7,  // 13: api.v1.MemoryService.BySources:output_type -> api.v1.BySourcesResponse
+	9,  // 14: api.v1.MemoryService.Delete:output_type -> api.v1.MemoryServiceDeleteResponse
+	12, // [12:15] is the sub-list for method output_type
+	9,  // [9:12] is the sub-list for method input_type
+	9,  // [9:9] is the sub-list for extension type_name
+	9,  // [9:9] is the sub-list for extension extendee
+	0,  // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_api_v1_memory_proto_init() }
@@ -653,13 +717,14 @@ func file_api_v1_memory_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_api_v1_memory_proto_rawDesc), len(file_api_v1_memory_proto_rawDesc)),
-			NumEnums:      0,
+			NumEnums:      1,
 			NumMessages:   9,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
 		GoTypes:           file_api_v1_memory_proto_goTypes,
 		DependencyIndexes: file_api_v1_memory_proto_depIdxs,
+		EnumInfos:         file_api_v1_memory_proto_enumTypes,
 		MessageInfos:      file_api_v1_memory_proto_msgTypes,
 	}.Build()
 	File_api_v1_memory_proto = out.File

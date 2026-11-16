@@ -60,11 +60,18 @@ func citing(t testing.TB, s *chats.Service, ctx context.Context, id string) []*a
 	return res.GetMemories()
 }
 
-// currents says whether each of the test chat's memories citing message id is current, by what it cites (cited).
-func currents(t testing.TB, s *chats.Service, ctx context.Context, id string) map[string]bool {
-	out := map[string]bool{}
+// The states of a memory, as MemoryService shows them.
+const (
+	current     = apiv1.MemoryState_MEMORY_STATE_CURRENT
+	superseded  = apiv1.MemoryState_MEMORY_STATE_SUPERSEDED
+	invalidated = apiv1.MemoryState_MEMORY_STATE_INVALIDATED
+)
+
+// states is the state of each of the test chat's memories citing message id, by what it cites (cited).
+func states(t testing.TB, s *chats.Service, ctx context.Context, id string) map[string]apiv1.MemoryState {
+	out := map[string]apiv1.MemoryState{}
 	for _, m := range citing(t, s, ctx, id) {
-		out[strings.Join(cited([]*apiv1.Memory{m}), " ")] = m.GetCurrent()
+		out[strings.Join(cited([]*apiv1.Memory{m}), " ")] = m.GetState()
 	}
 	return out
 }
@@ -194,12 +201,14 @@ func TestADeleteMakesWhatItsMemoriesSupersededCurrentAgain(t *testing.T) {
 			makes(t, "Lunch tomorrow?", "Lunch tomorrow.", shown))...), log)
 		summarisedAs(t, s, ctx, upload("Dinner at Rasa at 7?", window.WaitMax, "m1"), 1)
 		summarisedAs(t, s, ctx, upload("Moved to 8.", window.WaitMax, "m2"), 1)
-		if replaced := citing(t, s, ctx, "m1"); len(replaced) != 1 || len(replaced[0].GetReplacedBy()) != 1 {
-			t.Fatalf("m1 is cited by %v; want one memory, replaced by the second window's", replaced)
+		if replaced := citing(t, s, ctx, "m1"); len(replaced) != 1 || replaced[0].GetState() != superseded ||
+			len(replaced[0].GetReplacedBy()) != 1 {
+			t.Fatalf("m1 is cited by %v; want one memory, superseded by the second window's", replaced)
 		}
 		deleteSource(t, s, ctx, "m2")
-		if current := citing(t, s, ctx, "m1"); len(current) != 1 || len(current[0].GetReplacedBy()) != 0 {
-			t.Errorf("m1 is cited by %v; want one memory, replaced by nothing", current)
+		if got := citing(t, s, ctx, "m1"); len(got) != 1 || got[0].GetState() != current ||
+			len(got[0].GetReplacedBy()) != 0 {
+			t.Errorf("m1 is cited by %v; want one memory, current, replaced by nothing", got)
 		}
 		summarisedAs(t, s, ctx, upload("Lunch tomorrow?", window.WaitMax, "m3"), 1)
 	})
@@ -226,13 +235,13 @@ func TestAnEditMakesWhatItsOldMemoriesSupersededCurrentAgain(t *testing.T) {
 		summarisedAs(t, s, ctx, upload("Dinner at Rasa at 7?", window.WaitMax, "m1"), 1)
 		summarisedAs(t, s, ctx, upload("Moved to 8.", window.WaitMax, "m2"), 1)
 		summarisedAs(t, s, ctx, edit("Moved to 9.", revision, "m2"), 1)
-		if current := citing(t, s, ctx, "m1"); len(current) != 1 || !current[0].GetCurrent() ||
-			len(current[0].GetReplacedBy()) != 0 {
-			t.Errorf("m1 is cited by %v; want one memory, current, replaced by nothing", current)
+		if got := citing(t, s, ctx, "m1"); len(got) != 1 || got[0].GetState() != current ||
+			len(got[0].GetReplacedBy()) != 0 {
+			t.Errorf("m1 is cited by %v; want one memory, current, replaced by nothing", got)
 		}
-		current, want := currents(t, s, ctx, "m2"), map[string]bool{"m2@": false, "m2@" + revision: true}
-		if !maps.Equal(current, want) {
-			t.Errorf("m2's memories, by what they cite, are current %v; want %v", current, want)
+		got, want := states(t, s, ctx, "m2"), map[string]apiv1.MemoryState{"m2@": invalidated, "m2@" + revision: current}
+		if !maps.Equal(got, want) {
+			t.Errorf("m2's memories, by what they cite, are %v; want %v", got, want)
 		}
 	})
 }
@@ -253,9 +262,9 @@ func TestAMemoryAnEditInvalidatedStaysSoPastADelete(t *testing.T) {
 		summarisedAs(t, s, ctx, upload("Moved to 8.", window.WaitMax, "m2"), 1)
 		summarisedAs(t, s, ctx, edit("Dinner at Rasa at 7:30?", revision, "m1"), 1)
 		deleteSource(t, s, ctx, "m2")
-		current, want := currents(t, s, ctx, "m1"), map[string]bool{"m1@": false, "m1@" + revision: true}
-		if !maps.Equal(current, want) {
-			t.Errorf("m1's memories, by what they cite, are current %v; want %v", current, want)
+		got, want := states(t, s, ctx, "m1"), map[string]apiv1.MemoryState{"m1@": invalidated, "m1@" + revision: current}
+		if !maps.Equal(got, want) {
+			t.Errorf("m1's memories, by what they cite, are %v; want %v", got, want)
 		}
 		deleteSource(t, s, ctx, "m1")
 		if left := citing(t, s, ctx, "m1"); len(left) != 0 {
@@ -336,10 +345,10 @@ func TestAnEditMakesItsMemoriesAgainFromTheNewText(t *testing.T) {
 		summarisedAs(t, s, ctx, upload("Dinner at Rasa at 7?", window.WaitMax), 1)
 		summarisedAs(t, s, ctx, edit("Dinner at Rasa at 8?", revision), 1)
 		summarisedAs(t, s, ctx, history("Dinner at Rasa at 7?"), 0)
-		current := currents(t, s, ctx, "m1")
-		if want := map[string]bool{"m1@": false, "m1@" + revision: true}; !maps.Equal(current, want) {
-			t.Errorf("m1's memories, by what they cite, are current %v; want %v: the old text's kept, the edit's current",
-				current, want)
+		got := states(t, s, ctx, "m1")
+		if want := map[string]apiv1.MemoryState{"m1@": invalidated, "m1@" + revision: current}; !maps.Equal(got, want) {
+			t.Errorf("m1's memories, by what they cite, are %v; want %v: the old text's kept, the edit's current", got,
+				want)
 		}
 		if used := h.usage(t); used != 2 {
 			t.Errorf("the Space funded %d messages, want the window's and the edit's", used)
@@ -415,9 +424,9 @@ func TestARememberOfAnEditedMessagesOldTextMakesNothing(t *testing.T) {
 		if err != nil || len(res.GetMemories()) != 0 {
 			t.Errorf("Remember of the old text = %v, %v; want no memory", res, err)
 		}
-		current := currents(t, s, ctx, "m1")
-		if want := map[string]bool{"m1@": false, "m1@" + revision: true}; !maps.Equal(current, want) {
-			t.Errorf("m1's memories, by what they cite, are current %v; want %v: the edit's alone current", current, want)
+		got := states(t, s, ctx, "m1")
+		if want := map[string]apiv1.MemoryState{"m1@": invalidated, "m1@" + revision: current}; !maps.Equal(got, want) {
+			t.Errorf("m1's memories, by what they cite, are %v; want %v: the edit's alone current", got, want)
 		}
 	})
 }

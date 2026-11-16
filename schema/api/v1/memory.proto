@@ -46,13 +46,24 @@ message Memory {
   google.protobuf.Timestamp source_end = 6;
   // When it was made.
   google.protobuf.Timestamp created_at = 7;
-  // The memories that superseded it, by id: none while it is current. The app shows a superseded memory with what
-  // replaced it (ME-2).
+  // The memories that superseded it, by id: set only while its state is MEMORY_STATE_SUPERSEDED.
   repeated string replaced_by = 8 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
-  // Whether ordinary retrieval uses it: false once a newer memory supersedes it, or an edit of a message it cites
-  // invalidates it, as the edit's new text is extracted again (ME-3). The app shows one that is not current struck
-  // through (ME-2).
-  bool current = 9;
+  // Whether ordinary retrieval uses it, and if not, why.
+  MemoryState state = 9;
+}
+
+// MemoryState is where a memory stands. The server always sets one of the defined values.
+enum MemoryState {
+  MEMORY_STATE_UNSPECIFIED = 0;
+  // Ordinary retrieval uses it.
+  MEMORY_STATE_CURRENT = 1;
+  // A newer memory replaced it, which replaced_by names: the app shows it struck through, with "Replaced by" and the
+  // newer memory's text, and ordinary retrieval leaves it out (ME-2). It stays superseded should an edit of a message
+  // it cites also invalidate it.
+  MEMORY_STATE_SUPERSEDED = 2;
+  // An edit of a message it cites invalidated it, and no memory replaces it: it is kept as history, ordinary retrieval
+  // leaves it out, and the edit's new text makes memories of its own (ME-3).
+  MEMORY_STATE_INVALIDATED = 3;
 }
 
 // MemorySource is one message a memory cites, at the revision it read.

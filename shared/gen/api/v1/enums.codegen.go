@@ -177,6 +177,19 @@ func (x SubscriptionStatus) Value() (driver.Value, error) {
 // Scan sets x from its stored name.
 func (x *SubscriptionStatus) Scan(src any) error { return scanStored(x, src, subscriptionStatusStored) }
 
+// memoryStateStored is each MemoryState case's stored name, as the CHECK in enums.sql lists them.
+var memoryStateStored = map[MemoryState]string{
+	MemoryState_MEMORY_STATE_CURRENT:     "current",
+	MemoryState_MEMORY_STATE_SUPERSEDED:  "superseded",
+	MemoryState_MEMORY_STATE_INVALIDATED: "invalidated",
+}
+
+// Value is x's stored name.
+func (x MemoryState) Value() (driver.Value, error) { return storedValue(x, memoryStateStored) }
+
+// Scan sets x from its stored name.
+func (x *MemoryState) Scan(src any) error { return scanStored(x, src, memoryStateStored) }
+
 // windowKindStored is each WindowKind case's stored name, as the CHECK in enums.sql lists them.
 var windowKindStored = map[WindowKind]string{
 	WindowKind_WINDOW_KIND_LIVE:    "live",
