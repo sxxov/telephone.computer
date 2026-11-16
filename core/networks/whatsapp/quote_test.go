@@ -13,8 +13,10 @@ import (
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
 	"google.golang.org/protobuf/proto"
+	"maunium.net/go/mautrix/bridgev2"
 	"maunium.net/go/mautrix/bridgev2/networkid"
 	"maunium.net/go/mautrix/event"
+	"maunium.net/go/mautrix/id"
 
 	"telephone.computer/core/bridge"
 	"telephone.computer/core/networks/whatsapp/whatsapptest"
@@ -86,22 +88,7 @@ func TestAReplyCarriesItsTargetsQuotedCopy(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				br, network, logged := startBridge(t, whatsapptest.New(t))
-				// bridgev2's loops start in goroutines of their own; once each waits, Stop can end them.
-				synctest.Wait()
-				reply := proto.Clone(recorded.Message).(*waE2E.Message)
-				reply.GetExtendedTextMessage().GetContextInfo().QuotedMessage = tc.quoted
-				ctx := t.Context()
-				portal, err := br.GetPortalByKey(ctx, networkid.PortalKey{ID: waid.MakePortalID(recorded.Info.Chat)})
-				if err != nil {
-					t.Fatal(err)
-				}
-				// A device never paired, which knows no LID's number, as the account's own store may not.
-				device := network.DeviceStore.NewDevice()
-				device.LIDs = network.DeviceStore.LIDMap
-				client := whatsmeow.NewClient(device, nil)
-				converted := network.MsgConv.ToMatrix(ctx, portal, client, br.Bot, reply, reply, &recorded.Info, false,
-					false, nil)
+				converted, sender := convertReply(t, recorded, tc.quoted)
 				if converted.ReplyTo == nil || len(converted.Parts) != 1 {
 					t.Fatalf("converted %+v; want one part replying to its target", converted)
 				}
@@ -112,11 +99,6 @@ func TestAReplyCarriesItsTargetsQuotedCopy(t *testing.T) {
 					}
 					return
 				}
-				participant, err := types.ParseJID(reply.GetExtendedTextMessage().GetContextInfo().GetParticipant())
-				if err != nil {
-					t.Fatal(err)
-				}
-				sender := br.Matrix.GhostIntent(waid.MakeUserID(participant)).GetMXID()
 				switch {
 				case !carried:
 					t.Errorf("extra %+v; want the quoted copy", converted.Parts[0].Extra)
@@ -124,9 +106,6 @@ func TestAReplyCarriesItsTargetsQuotedCopy(t *testing.T) {
 					t.Errorf("the copy's sender is %s; want %s, the target's sender's ghost", got.Sender, sender)
 				case !equalJSON(t, got.Content, tc.want):
 					t.Errorf("the copy is %+v; want %+v", got.Content, tc.want)
-				}
-				if errs := logged.String(); errs != "" {
-					t.Errorf("bridgev2 or the connector logged errors: %s", errs)
 				}
 			})
 		})
@@ -144,4 +123,35 @@ func equalJSON(t *testing.T, got, want *event.MessageEventContent) bool {
 		t.Fatal(err)
 	}
 	return bytes.Equal(g, w)
+}
+
+// convertReply is a recorded reply with quoted as the copy it carries, converted by mautrix-whatsapp under bridgev2 and
+// the core's Matrix side, and the ghost of the copy's sender, the reply's participant. It fails t if either logged an
+// error.
+func convertReply(t *testing.T, recorded *events.Message, quoted *waE2E.Message) (*bridgev2.ConvertedMessage,
+	id.UserID,
+) {
+	br, network, logged := startBridge(t, whatsapptest.New(t))
+	// bridgev2's loops start in goroutines of their own; once each waits, Stop can end them.
+	synctest.Wait()
+	reply := proto.Clone(recorded.Message).(*waE2E.Message)
+	reply.GetExtendedTextMessage().GetContextInfo().QuotedMessage = quoted
+	ctx := t.Context()
+	portal, err := br.GetPortalByKey(ctx, networkid.PortalKey{ID: waid.MakePortalID(recorded.Info.Chat)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A device never paired, which knows no LID's number, as the account's own store may not.
+	device := network.DeviceStore.NewDevice()
+	device.LIDs = network.DeviceStore.LIDMap
+	converted := network.MsgConv.ToMatrix(ctx, portal, whatsmeow.NewClient(device, nil), br.Bot, reply, reply,
+		&recorded.Info, false, false, nil)
+	participant, err := types.ParseJID(reply.GetExtendedTextMessage().GetContextInfo().GetParticipant())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if errs := logged.String(); errs != "" {
+		t.Errorf("bridgev2 or the connector logged errors: %s", errs)
+	}
+	return converted, br.Matrix.GhostIntent(waid.MakeUserID(participant)).GetMXID()
 }
