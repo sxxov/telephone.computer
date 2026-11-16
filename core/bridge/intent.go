@@ -41,7 +41,7 @@ func (i *intent) GetMXID() id.UserID { return i.mxid }
 func (i *intent) IsDoublePuppet() bool { return i.user }
 
 // SendMessage writes what bridgev2 sends to a room: a new message part, an edit, a reaction, or a redaction of a part
-// or a reaction. It answers the event id that names the row, which bridgev2 keeps and names it by again.
+// or a reaction, which erases. It answers the event id that names the row, which bridgev2 keeps and names it by again.
 func (i *intent) SendMessage(ctx context.Context, room id.RoomID, evtType event.Type, content *event.Content,
 	extra *bridgev2.MatrixSendExtra,
 ) (*mautrix.RespSendEvent, error) {
@@ -53,7 +53,11 @@ func (i *intent) SendMessage(ctx context.Context, room id.RoomID, evtType event.
 		extra = &bridgev2.MatrixSendExtra{}
 	}
 	evtID := otherEventID()
-	err := i.c.write(ctx, "send message", func(q *coredb.Queries) error {
+	write := i.c.write
+	if _, ok := content.Parsed.(*event.RedactionEventContent); ok {
+		write = i.c.erase
+	}
+	err := write(ctx, "send message", func(q *coredb.Queries) error {
 		switch parsed := content.Parsed.(type) {
 		case *event.RedactionEventContent:
 			if target, ok := eventOf(parsed.Redacts); ok && target.chat == chat {
@@ -308,13 +312,14 @@ func (i *intent) CreateRoom(ctx context.Context, req *mautrix.ReqCreateRoom) (id
 	return roomID(chat), nil
 }
 
-// DeleteRoom deletes a chat and its rows, as bridgev2 deletes its portal. A delete of only the room's ghosts keeps it.
+// DeleteRoom deletes a chat and its rows, as bridgev2 deletes its portal, and erases them. A delete of only the room's
+// ghosts keeps it.
 func (i *intent) DeleteRoom(ctx context.Context, room id.RoomID, puppetsOnly bool) error {
 	chat, ok := chatOf(room)
 	if !ok || puppetsOnly {
 		return nil
 	}
-	return i.c.write(ctx, "delete room", func(q *coredb.Queries) error { return q.DeleteChat(ctx, chat) })
+	return i.c.erase(ctx, "delete room", func(q *coredb.Queries) error { return q.DeleteChat(ctx, chat) })
 }
 
 // EnsureJoined has nothing to do: rooms here have no membership.

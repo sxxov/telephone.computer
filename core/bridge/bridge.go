@@ -290,6 +290,21 @@ func (c *Connector) write(ctx context.Context, what string, fn func(*coredb.Quer
 	return nil
 }
 
+// erase is write for a change that deletes content, such as a redaction's (store's Erase), which truncates the WAL
+// after it commits. A WAL left untruncated leaves the change standing: erase logs that and answers nil, since bridgev2
+// takes an error for a delete that did not happen, and the next erase truncates the WAL.
+func (c *Connector) erase(ctx context.Context, what string, fn func(*coredb.Queries) error) error {
+	err := c.store.Erase(ctx, fn)
+	if errors.Is(err, store.ErrNotScrubbed) {
+		c.log.ErrorContext(ctx, "a delete's WAL was not truncated", logging.Attr.ErrClass(err))
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("%s: %w", what, err)
+	}
+	return nil
+}
+
 // capabilities are a chat's room features in upstream's own encoding.
 func capabilities(features *event.RoomFeatures) (string, error) {
 	b, err := json.Marshal(features)
