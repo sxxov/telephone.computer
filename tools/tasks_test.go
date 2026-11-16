@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"io/fs"
+	"net/netip"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -11,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"gopkg.in/yaml.v3"
 
 	"telephone.computer/tools/baselines"
 	"telephone.computer/tools/driver"
@@ -539,6 +543,148 @@ func varsFilledIn(vars map[string]string, tasks map[string]mise.Task) []problem 
 	return found
 }
 
+// envReference is a template a task's env value names [env] by, which mise renders when the task runs.
+var envReference = regexp.MustCompile(`\{\{\s*env\.(\w+)\s*\}\}`)
+
+// serverStaysTLS: [env]'s TELEPHONE_SERVER is https, and only a dev:* task overrides it in its env table, and only to
+// the local server at loopback, by name or by address. An Android device reaches this Mac's loopback through adb
+// reverse, as dev:android sets up; the emulator's alias for it, 10.0.2.2, is on a phone whichever host on its network
+// has that address. The core trusts the URL Start is given (RFC 8.3), and its net/http is outside both iOS's App
+// Transport Security and Android's cleartext policy. tools/serverurl reads what a task's build carries
+// (appBuildsReadTheirServer); this rule and appsTakeTheServer hold the inputs too, so a build no task reads, Xcode's
+// or Android Studio's Run or a gradle command through mise run heavy, takes no other server from this repository. A
+// run line sets TELEPHONE_SERVER for no task, dev ones included (appBuildsReadTheirServer). env is [env] as mise
+// renders it (mise.Env), and renders the dev tasks' references to it. vars is [vars] as mise renders it (mise.Vars),
+// and fills in each task's references to it before its env table is read, so a URL in [vars] counts in each task
+// that names it (varsFilledIn). A problem with [env] names no task.
+func serverStaysTLS(env, vars map[string]string, tasks map[string]mise.Task) []problem {
+	var found []problem
+	if u, err := url.Parse(env[serverVariable]); err != nil || u.Scheme != "https" || u.Host == "" {
+		found = append(found, problem{"", fmt.Sprintf("[env]'s %s, %s, is not https", serverVariable,
+			env[serverVariable])})
+	}
+	for name, task := range tasks {
+		for _, entry := range task.Env {
+			value, ok := strings.CutPrefix(rendered(entry, varsReference, vars), serverVariable+"=")
+			switch {
+			case !ok:
+			case !strings.HasPrefix(name, "dev:"):
+				found = append(found, problem{name, "overrides " + serverVariable + ": only a dev:* task may, " +
+					"to the local server"})
+			case !local(rendered(value, envReference, env)):
+				found = append(found, problem{name, "points " + serverVariable + " at " + value + ": a dev task " +
+					"points it at this Mac's loopback alone"})
+			}
+		}
+	}
+	return found
+}
+
+// local is whether raw is a URL of loopback, by name or by address.
+func local(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return false
+	}
+	if u.Hostname() == "localhost" {
+		return true
+	}
+	addr, err := netip.ParseAddr(u.Hostname())
+	return err == nil && addr.Unmap().IsLoopback()
+}
+
+// serverField is the one line of the Android build that names SERVER_URL, in serverScript: BuildConfig's field, which
+// the app hands the core, read from serverVariable alone.
+const (
+	serverScript = "android/app/build.gradle.kts"
+	serverField  = `buildConfigField("String", "SERVER_URL", ` +
+		`"\"${providers.environmentVariable("` + serverVariable + `").get()}\"")`
+)
+
+// appsTakeTheServer: each app's build takes the server from TELEPHONE_SERVER alone, so a literal in it can't put a
+// build on plain http past serverStaysTLS, in a build no task reads. In ios/project.yml every TelephoneServer, the
+// Info.plist key the app reads, is exactly $(TELEPHONE_SERVER), and nothing sets TELEPHONE_SERVER, which xcodebuild
+// would take as a build setting. In the Android build's code (androidBuild) the one line that names SERVER_URL is
+// serverField, in serverScript: a field that build-logic's conventions set on a build type or a variant would override
+// defaultConfig's. It reads project.yml by the path file gives it, a path from root, and walks android/ under root.
+func appsTakeTheServer(root string, file func(path string) string) ([]baselines.Finding, error) {
+	src, err := os.ReadFile(file("ios/project.yml"))
+	if err != nil {
+		return nil, err
+	}
+	var project yaml.Node
+	if err := yaml.Unmarshal(src, &project); err != nil {
+		return nil, fmt.Errorf("ios/project.yml: %w", err)
+	}
+	found := projectServer(&project)
+	files, err := androidBuild(root)
+	if err != nil {
+		return nil, err
+	}
+	for _, f := range files {
+		for i, line := range f.lines {
+			if !f.properties && strings.Contains(line, "SERVER_URL") &&
+				(f.rel != serverScript || strings.TrimSpace(line) != serverField) {
+				found = append(found, at(f.rel, i+1, "names SERVER_URL but in the one field that reads "+
+					serverVariable+" alone, in "+serverScript+": "+serverField))
+			}
+		}
+	}
+	return found, nil
+}
+
+// projectServer finds, under node of ios/project.yml, each TelephoneServer other than $(TELEPHONE_SERVER) and each
+// TELEPHONE_SERVER key.
+func projectServer(node *yaml.Node) []baselines.Finding {
+	var found []baselines.Finding
+	want := "$(" + serverVariable + ")"
+	if node.Kind == yaml.MappingNode {
+		for pair := range slices.Chunk(node.Content, 2) {
+			key, value := pair[0], pair[1]
+			switch {
+			case key.Value == "TelephoneServer" && (value.Kind != yaml.ScalarNode || value.Value != want):
+				found = append(found, at("ios/project.yml", key.Line, "sets TelephoneServer to "+value.Value+
+					": an app takes it from "+want+" alone"))
+			case key.Value == serverVariable:
+				found = append(found, at("ios/project.yml", key.Line, "sets "+serverVariable+", which mise.toml's "+
+					"[env] and a dev task alone set"))
+			}
+		}
+	}
+	for _, child := range node.Content {
+		found = append(found, projectServer(child)...)
+	}
+	return found
+}
+
+// Every app build talks to our server over https but a dev task's, which talks to the local server (serverStaysTLS),
+// and each app takes it from TELEPHONE_SERVER alone (appsTakeTheServer). It reads mise.toml's [env], [vars] and tasks
+// through mise, and ios/project.yml through fixture.Outside; it walks android/ at the repository's root, as
+// TestDependencyVerificationStaysStrict does, and keys its cached result on serverScript (fixture.Outside).
+func TestEveryBuildTalksToTheServerOverTLSButTheDevTasks(t *testing.T) {
+	all := tasks(t)
+	env, err := mise.Env(t.Context(), fixture.RepositoryRoot(t), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	vars, err := mise.Vars(t.Context(), fixture.RepositoryRoot(t), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range serverStaysTLS(env, vars, all) {
+		t.Errorf("mise.toml: task %q %s", p.task, p.msg)
+	}
+	fixture.Outside(t, serverScript)
+	outside := func(path string) string { return fixture.Outside(t, path) }
+	found, err := appsTakeTheServer(fixture.RepositoryRoot(t), outside)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range found {
+		t.Errorf("%s: %s", f.Pos, f.Message)
+	}
+}
+
 func TestTasksKeepTheRules(t *testing.T) {
 	all := tasks(t)
 	vars, err := mise.Vars(t.Context(), fixture.RepositoryRoot(t), nil)
@@ -586,7 +732,16 @@ func TestTaskRulesOnTheFixture(t *testing.T) {
 		if err != nil {
 			return nil, err
 		}
+		apps, err := appsTakeTheServer(dir, file)
+		if err != nil {
+			return nil, err
+		}
+		found = append(found, apps...)
 		problems, err := checkRunsEveryCheckTask(t.Context(), dir, mise.Isolated(dir), all)
+		if err != nil {
+			return nil, err
+		}
+		env, err := mise.Env(t.Context(), dir, mise.Isolated(dir))
 		if err != nil {
 			return nil, err
 		}
@@ -594,6 +749,7 @@ func TestTaskRulesOnTheFixture(t *testing.T) {
 		if err != nil {
 			return nil, err
 		}
+		problems = append(problems, serverStaysTLS(env, vars, all)...)
 		for _, rule := range varsRules {
 			problems = append(problems, rule(vars, all)...)
 		}
@@ -608,8 +764,8 @@ func TestTaskRulesOnTheFixture(t *testing.T) {
 	fixture.Lint(t, filepath.Join("testdata", "tasks"), driver.HashWant, nil, lint)
 }
 
-// headers are the line of each task's [tasks.<name>] header in a mise.toml, where its marks sit: mise reads the tasks,
-// and says nothing of lines.
+// headers are the line of each task's [tasks.<name>] header in a mise.toml, where its marks sit, and, under "", the
+// [env] header's, where a problem that names no task sits: mise reads the tasks, and says nothing of lines.
 func headers(t *testing.T, path string) map[string]int {
 	t.Helper()
 	src, err := os.ReadFile(path)
@@ -618,6 +774,9 @@ func headers(t *testing.T, path string) map[string]int {
 	}
 	lines := map[string]int{}
 	for i, line := range strings.Split(string(src), "\n") {
+		if strings.HasPrefix(line, "[env]") {
+			lines[""] = i + 1
+		}
 		if name, ok := strings.CutPrefix(line, "[tasks."); ok {
 			name, _, _ = strings.Cut(name, "]")
 			lines[strings.Trim(name, `"`)] = i + 1

@@ -1,7 +1,7 @@
 # Tasks for tools/tasks_test.go's rules, which read them through mise: a want mark (# want, then a quoted pattern) on a
-# task's header names the problem a rule must report for that task, and a task without one must have none. A mark on
-# another line names what the dependency verification check must report there, which reads this file's text; android/
-# holds the Gradle files it reads, marked the same way.
+# task's header names the problem a rule must report for that task, and a task without one must have none; one on
+# [env]'s header names a problem with [env] itself. A mark on another line names what the dependency verification check
+# must report there, which reads this file's text; android/ holds the Gradle files it reads, marked the same way.
 
 [tasks."emulator:plain"] # want "starts an emulator without -no-snapshot: emulator -avd capture -no-window"
 run = "go run ./tools/heavy emulator -avd capture -no-window"
@@ -161,6 +161,37 @@ run = "go run ./tools/heavy xcodebuild build -scheme Telephone -destination 'gen
 [tasks."build:passes-it-on"]
 run = "go run ./tools/heavy xcodebuild build -scheme Telephone -destination 'generic/platform=iOS Simulator' -derivedDataPath .build/ios TELEPHONE_SERVER=${TELEPHONE_SERVER} && go run ./tools/serverurl .build/ios/Build/Products/Debug-iphonesimulator/Telephone.app/Info.plist"
 
+[tasks."dev:emulator"] # want "points TELEPHONE_SERVER at http://10\.0\.2\.2:\{\{env\.DEV_SERVER_PORT\}\}: a dev task points it at this Mac's loopback alone"
+env = { TELEPHONE_SERVER = "http://10.0.2.2:{{env.DEV_SERVER_PORT}}" }
+run = "adb devices"
+
+[tasks."dev:lan"] # want "points TELEPHONE_SERVER at http://192\.168\.1\.22:8787: a dev task points it at this Mac's loopback alone"
+env = { TELEPHONE_SERVER = "http://192.168.1.22:8787" }
+run = "adb devices"
+
+[tasks."dev:env-through-vars"] # want "points TELEPHONE_SERVER at http://192\.168\.1\.22:8787"
+env = { TELEPHONE_SERVER = "{{vars.lan}}" }
+run = "adb devices"
+
+[tasks."build:elsewhere"] # want "overrides TELEPHONE_SERVER: only a dev:\* task may, to the local server"
+env = { TELEPHONE_SERVER = "https://elsewhere.example" }
+run = "adb devices"
+
+[tasks."dev:loopback"] # want "sets TELEPHONE_SERVER on a run line, TELEPHONE_SERVER=http://\[::1\]:8787"
+run = "TELEPHONE_SERVER=http://[::1]:8787 go run ./tools/heavy xcodebuild build"
+
+[tasks."dev:lookalike"] # want "sets TELEPHONE_SERVER on a run line, TELEPHONE_SERVER=http://localhost\.example"
+run = "go run ./tools/heavy xcodebuild build TELEPHONE_SERVER=http://localhost.example"
+
+[tasks."build:inline"] # want "sets TELEPHONE_SERVER on a run line, TELEPHONE_SERVER=http://localhost:8787"
+run = "go run ./tools/heavy xcodebuild build 'TELEPHONE_SERVER=http://localhost:8787'"
+
+[tasks."build:through-vars"] # want "sets TELEPHONE_SERVER on a run line, TELEPHONE_SERVER=http://localhost:8787"
+run = "{{vars.build_local}} -quiet"
+
+[tasks."dev:through-vars"] # want "sets TELEPHONE_SERVER on a run line, TELEPHONE_SERVER=http://192\.168\.1\.22:8787"
+run = "{{ vars.build_lan }}"
+
 [tasks."android:no-leading-colon"] # want "builds the app \(android/app/build/generated/source/buildConfig/release/computer/telephone/app/BuildConfig\.java\) but never reads"
 run = "go run ./tools/heavy gradle -p android app:assembleRelease"
 
@@ -238,9 +269,10 @@ build = "go run ./tools/heavy xcodebuild build"
 lan = "http://192.168.1.22:8787"
 build_lan = "{{vars.build}} TELEPHONE_SERVER={{vars.lan}}"
 xcodebuild_app = "go run ./tools/heavy xcodebuild build -quiet -scheme Telephone -destination 'generic/platform=iOS Simulator' -derivedDataPath .build/ios"
+build_local = "{{vars.build}} TELEPHONE_SERVER=http://localhost:8787"
 read_dev = "go run ./tools/serverurl -dev"
 
-[env]
+[env] # want "\[env\]'s TELEPHONE_SERVER, http://staging\.example, is not https"
 JAVA_TOOL_OPTIONS = "-Dorg.gradle.dependency.verification=lenient" # want "names org\.gradle\.dependency\.verification"
-TELEPHONE_SERVER = "https://staging.example"
+TELEPHONE_SERVER = "http://staging.example"
 DEV_SERVER_PORT = "8787"
