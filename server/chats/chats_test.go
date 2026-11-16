@@ -261,7 +261,7 @@ func TestUploadsOfOneWindowMakeItOnce(t *testing.T) {
 				ctx := h.signedIn(t)
 				h.used(t, tc.used)
 				open := make(chan struct{})
-				s := h.serve(&http.Client{Transport: late{httpstub.New(t, made(t)...).Transport, open}}, log)
+				s := h.serve(&http.Client{Transport: late{httpstub.New(t, made(t)...).Transport, open, nil}}, log)
 				var uploads sync.WaitGroup
 				for range tc.racing {
 					uploads.Go(func() {
@@ -283,14 +283,27 @@ func TestUploadsOfOneWindowMakeItOnce(t *testing.T) {
 	}
 }
 
-// late is a network that holds each request until open is closed.
+// late is a network that holds each request whose body held matches (every request, when held is nil) until open is
+// closed, and passes every other request on to next at once.
 type late struct {
 	next http.RoundTripper
 	open <-chan struct{}
+	held func(body []byte) bool
 }
 
 func (l late) RoundTrip(req *http.Request) (*http.Response, error) {
-	<-l.open
+	if l.held == nil {
+		<-l.open
+		return l.next.RoundTrip(req)
+	}
+	body, err := io.ReadAll(req.Body)
+	if err != nil {
+		return nil, err
+	}
+	req.Body = io.NopCloser(bytes.NewReader(body))
+	if l.held(body) {
+		<-l.open
+	}
 	return l.next.RoundTrip(req)
 }
 

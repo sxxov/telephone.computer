@@ -140,9 +140,10 @@ func (s *Service) process(ctx context.Context, w work, g authz.Grant) (outcome, 
 // make runs the pipeline over the window's fresh messages, unless there are none, and commits the tenant transaction:
 // the memories, a processed row per fresh message and the receipt. A window the model failed for good (it refused, or
 // answered unusably twice) is committed as failed, with no memory, so it is not tried again. A memory citing a message
-// DeleteSource named while the pipeline ran is left out: the delete commits first and the window drops it, or the
-// window commits first and the delete then deletes it (RFC §7.3), since the file's one writer orders the two. A
-// Remember's receipt replaces its earlier run's, every memory of which was deleted.
+// DeleteSource named while the pipeline ran, or superseding a memory a delete took meanwhile, is left out (undeleted):
+// the delete commits first and the window drops it, or the window commits first and the delete then deletes it (RFC
+// §7.3), since the file's one writer orders the two. A Remember's receipt replaces its earlier run's, every memory of
+// which was deleted.
 func (s *Service) make(ctx context.Context, f *sqltx.File, w work, g authz.Grant, fresh []ingest.Message) (
 	outcome, error,
 ) {

@@ -109,6 +109,10 @@ ORDER BY created_at DESC, id DESC LIMIT @limit;
 -- The memories a window made, by id, as it wrote them.
 SELECT id FROM memories WHERE window_key = @window_key ORDER BY rowid;
 
+-- name: Extant :many
+-- Which memories, by id, the file holds.
+SELECT id FROM memories WHERE id IN (sqlc.slice(ids));
+
 -- name: Memories :many
 -- Memories, by id, as the API shows them: no vector, and no content yet (server/chats' composed).
 SELECT id, chat_key, source_start, source_end, created_at, active FROM memories WHERE id IN (sqlc.slice(ids));

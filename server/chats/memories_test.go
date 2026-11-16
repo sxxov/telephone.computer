@@ -273,7 +273,7 @@ func TestADeleteRacingAWindowLeavesNoMemoryOfIt(t *testing.T) {
 		h := boot(t, t.TempDir(), t.TempDir())
 		ctx := h.signedIn(t)
 		open := make(chan struct{})
-		s := h.serve(&http.Client{Transport: late{httpstub.New(t, made(t)...).Transport, open}}, log)
+		s := h.serve(&http.Client{Transport: late{httpstub.New(t, made(t)...).Transport, open, nil}}, log)
 		var uploads sync.WaitGroup
 		uploads.Go(func() { summarisedAs(t, s, ctx, upload("Dinner at Rasa at 7?", window.WaitMax), 0) })
 		synctest.Wait() // the run has read the file, and waits for the model
@@ -282,6 +282,34 @@ func TestADeleteRacingAWindowLeavesNoMemoryOfIt(t *testing.T) {
 		uploads.Wait()
 		if left := citing(t, s, ctx, "m1"); len(left) != 0 {
 			t.Errorf("the deleted message is cited by %v, want none", cited(left))
+		}
+	})
+}
+
+// A window whose memory supersedes a prior memory that a delete took while the model ran leaves that memory out: the
+// model wrote it having read the prior, which may quote the deleted message. The model answers only once the delete
+// has answered.
+func TestAMemorySupersedingOneDeletedMeanwhileIsLeftOut(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		log := logtest.New(t)
+		h := boot(t, t.TempDir(), t.TempDir())
+		ctx := h.signedIn(t)
+		first := h.serve(httpstub.New(t, makes(t, "Dinner at Rasa at 7?", "Dinner at Rasa at 7.", nil)...), log)
+		summarisedAs(t, first, ctx, upload("Dinner at Rasa at 7?", window.WaitMax, "m1"), 1)
+		open := make(chan struct{})
+		extraction := func(body []byte) bool { return bytes.Contains(body, []byte("sourceRefIds")) } // its output schema
+		s := h.serve(&http.Client{Transport: late{
+			httpstub.New(t, makes(t, "Moved to 8.", "Dinner at Rasa at 8.", nil, "m1")...).Transport, open, extraction,
+		}}, log)
+		var uploads sync.WaitGroup
+		uploads.Go(func() { summarisedAs(t, s, ctx, upload("Moved to 8.", window.WaitMax, "m2"), 0) })
+		synctest.Wait() // the run has shown the model the first memory, and waits for the extraction
+		deleteSource(t, s, ctx, "m1")
+		close(open)
+		uploads.Wait()
+		if left := citing(t, s, ctx, "m2"); len(left) != 0 {
+			t.Errorf("m2 is cited by %v, want none", cited(left))
 		}
 	})
 }

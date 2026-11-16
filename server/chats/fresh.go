@@ -108,24 +108,34 @@ func remembered(ctx context.Context, q *tenantdb.Queries, key string) (o outcome
 	return o, made, o.summary.Memories == 0 || len(made) > 0, nil
 }
 
-// undeleted are the memories of made that cite no message of the chat that is deleted, in order.
+// undeleted are the memories of made, in order, that cite no message of the chat that is deleted and supersede no
+// prior memory a delete took meanwhile: the model wrote such a one having read the prior, which may quote what was
+// deleted. Every prior the model is shown exists as the run reads it (llm refuses a supersession of any other), so
+// one gone at the commit was deleted since.
 func undeleted(ctx context.Context, q *tenantdb.Queries, chat string, made []ingest.Memory) ([]ingest.Memory, error) {
-	var cited []string
+	var cited, priors []string
 	for _, m := range made {
 		for _, source := range m.Sources {
 			cited = append(cited, source.Message)
 		}
+		priors = append(priors, m.Supersedes...)
 	}
-	if len(cited) == 0 {
-		return made, nil
+	var deleted, extant []string
+	var err error
+	if len(cited) > 0 {
+		if deleted, err = q.Deleted(ctx, tenantdb.DeletedParams{ChatKey: chat, Ids: cited}); err != nil {
+			return nil, err
+		}
 	}
-	deleted, err := q.Deleted(ctx, tenantdb.DeletedParams{ChatKey: chat, Ids: cited})
-	if err != nil || len(deleted) == 0 {
-		return made, err
+	if len(priors) > 0 {
+		if extant, err = q.Extant(ctx, priors); err != nil {
+			return nil, err
+		}
 	}
 	var kept []ingest.Memory
 	for _, m := range made {
-		if !slices.ContainsFunc(m.Sources, func(s ingest.Source) bool { return slices.Contains(deleted, s.Message) }) {
+		if !slices.ContainsFunc(m.Sources, func(s ingest.Source) bool { return slices.Contains(deleted, s.Message) }) &&
+			!slices.ContainsFunc(m.Supersedes, func(id string) bool { return !slices.Contains(extant, id) }) {
 			kept = append(kept, m)
 		}
 	}
