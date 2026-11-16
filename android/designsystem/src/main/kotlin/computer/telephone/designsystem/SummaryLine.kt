@@ -31,16 +31,18 @@ import computer.telephone.coreclient.MessageSummary
 // SummaryLine is a message in one run of text, as the core's MessageSummary carries it and as WhatsApp writes it in the
 // chat list's preview and a reply's quote (C150): a media message's glyph before its caption, or before the app's word
 // for its kind where it has none; a voice note's length; and for a message deleted for everyone, the notice in its
-// place. withSender puts the sender's name first, where the core names one, as a group's preview does. The glyphs are
-// in the text, an em square on its line's centre, so a line of media is as tall as a line of words; the caller sets
-// its type and ink (style, with its colour) and lines, and inside an active Skeleton each line is a bar. A voice note's
-// length is the line's news, so where the whole line overflows its lines, it is the glyph and the length.
+// place. preview writes it as the chat list's preview does: the sender's name first, where the core names one, and
+// before the person's own message the room its status mark takes (STATUS_ROOM), which the caller draws the mark over,
+// so a second line wraps to the leading edge. The glyphs are in the text, an em square on its line's centre, so a line
+// of media is as tall as a line of words; the caller sets its type and ink (style, with its colour) and lines, and
+// inside an active Skeleton each line is a bar. A voice note's length is the line's news, so where the whole line
+// overflows its lines, it is the glyph and the length.
 @Composable
 fun SummaryLine(
     summary: MessageSummary,
     style: TextStyle,
     modifier: Modifier = Modifier,
-    withSender: Boolean = false,
+    preview: Boolean = false,
     lines: IntRange = 1..1,
 ) {
     val glyph = if (summary.deleted) Symbols.block else glyphOf(summary.mediaKind)
@@ -48,7 +50,8 @@ fun SummaryLine(
     val inline = glyph?.let { mapOf(GLYPH to inlineGlyph(it, style.fontSize, style.color)) }.orEmpty()
     val line = { words: String ->
         buildAnnotatedString {
-            if (withSender && summary.senderName.isNotEmpty()) {
+            if (preview && summary.fromMe) append(STATUS_ROOM)
+            if (preview && summary.senderName.isNotEmpty()) {
                 append(summary.senderName)
                 append(": ")
             }
@@ -210,7 +213,7 @@ private fun SummaryLinePreview() {
                     sampleSummary("Dinner at 7, don't be late", senderName = "Mum"),
                     sampleSummary("Dinner at 7, don't be late"),
                 ),
-                withSender = true,
+                preview = true,
             )
         }
     }
@@ -220,7 +223,7 @@ private fun SummaryLinePreview() {
 @Composable
 private fun Lines(
     summaries: List<MessageSummary>,
-    withSender: Boolean = false,
+    preview: Boolean = false,
 ) {
     Column(
         Modifier.fillMaxWidth().padding(horizontal = Tokens.Layout.screenMarginList),
@@ -230,7 +233,7 @@ private fun Lines(
             SummaryLine(
                 it,
                 Tokens.Typography.supporting.copy(color = TelephoneTheme.colors.textSecondary),
-                withSender = withSender,
+                preview = preview,
             )
         }
     }

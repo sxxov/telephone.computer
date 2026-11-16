@@ -83,22 +83,23 @@ public struct ChatListRow: View {
             .foregroundStyle(chat.unread > 0 && !chat.muted ? .textPrimary : .textSecondary)
     }
 
-    /// The last message: the person's own ticks before it, and in a group who sent it.
+    /// The last message: the person's own ticks before it, and in a group who sent it. The ticks sit over the room
+    /// the line's first run keeps for them, so the line's second line wraps to the leading edge, under the ticks.
     private var previewLine: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 0) {
+        Group {
+            if case .message(let message) = chat.preview {
+                SummaryLine(message.summary, preview: true)
+            } else {
+                Text(verbatim: "")
+            }
+        }
+        .font(Tokens.Typography.supporting)
+        .foregroundStyle(.textSecondary)
+        .lineLimit(2, reservesSpace: true)
+        .overlay(alignment: .topLeading) {
             if case .message(let message) = chat.preview, message.summary.fromMe {
                 MessageStatusMark(message.status, on: .page)
             }
-            Group {
-                if case .message(let message) = chat.preview {
-                    SummaryLine(message.summary, withSender: true)
-                } else {
-                    Text(verbatim: "")
-                }
-            }
-            .font(Tokens.Typography.supporting)
-            .foregroundStyle(.textSecondary)
-            .lineLimit(2, reservesSpace: true)
         }
     }
 

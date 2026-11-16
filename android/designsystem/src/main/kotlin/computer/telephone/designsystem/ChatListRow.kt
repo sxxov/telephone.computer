@@ -133,7 +133,8 @@ private fun Time(
     )
 }
 
-// The last message: the person's own ticks before it, and in a group who sent it.
+// The last message: the person's own ticks before it, and in a group who sent it. The ticks sit over the room the
+// line's first run keeps for them, so the line's second line wraps to the leading edge, under the ticks.
 @Composable
 private fun LastMessage(
     preview: InboxPreview,
@@ -141,12 +142,14 @@ private fun LastMessage(
 ) {
     val message = preview as? InboxPreview.Message
     val style = Tokens.Typography.supporting.copy(color = TelephoneTheme.colors.textSecondary)
-    Row(modifier) {
-        if (message != null && message.summary.fromMe) MessageStatusMark(message.status, MarkSurface.Page)
+    Box(modifier) {
         if (message != null) {
-            SummaryLine(message.summary, style, withSender = true, lines = 2..2)
+            SummaryLine(message.summary, style, preview = true, lines = 2..2)
         } else {
             SkeletonText(AnnotatedString(""), style, lines = 2..2)
+        }
+        if (message != null && message.summary.fromMe) {
+            MessageStatusMark(message.status, MarkSurface.Page, Modifier.align(Alignment.TopStart))
         }
     }
 }

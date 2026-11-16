@@ -4,16 +4,18 @@ import SwiftUI
 /// SummaryLine is a message in one run of text, as the core's MessageSummary carries it and as WhatsApp writes it in
 /// the chat list's preview and a reply's quote (C150): a media message's glyph before its caption, or before the app's
 /// word for its kind where it has none; a voice note's length; and for a message deleted for everyone, the notice in
-/// its place. withSender puts the sender's name first, where the core names one, as a group's preview does. The glyphs
-/// are in the text, so a line of media is as tall as a line of words, and the caller sets its font, ink and lines.
+/// its place. preview writes it as the chat list's preview does: the sender's name first, where the core names one,
+/// and before the person's own message the room its status mark takes (MessageStatusMark.room), which the caller
+/// draws the mark over, so a second line wraps to the leading edge. The glyphs are in the text, so a line of media is
+/// as tall as a line of words, and the caller sets its font, ink and lines.
 /// A voice note's length is the line's news, so where the whole line does not fit, it is the glyph and the length.
 public struct SummaryLine: View {
     private let summary: MessageSummary
-    private let withSender: Bool
+    private let preview: Bool
 
-    public init(_ summary: MessageSummary, withSender: Bool = false) {
+    public init(_ summary: MessageSummary, preview: Bool = false) {
         self.summary = summary
-        self.withSender = withSender
+        self.preview = preview
     }
 
     public var body: some View {
@@ -31,11 +33,12 @@ public struct SummaryLine: View {
         .imageScale(.small)
     }
 
-    /// The line with words after its glyph, and in a group the sender's name first.
+    /// The line with words after its glyph, and in a preview the sender's name, or the status mark's room, first.
     private func line(_ words: Text) -> Text {
         let content = content(words)
-        guard withSender && !summary.senderName.isEmpty else { return content }
-        return Text("\(Text(verbatim: summary.senderName)): \(content)")
+        guard preview else { return content }
+        let named = summary.senderName.isEmpty ? content : Text("\(Text(verbatim: summary.senderName)): \(content)")
+        return summary.fromMe ? Text("\(MessageStatusMark.room)\(named)") : named
     }
 
     private func content(_ words: Text) -> Text {
@@ -143,15 +146,15 @@ extension MessageSummary {
                             .sample("", senderName: "Mum", kind: .photo),
                             .sample("Dinner at 7, don't be late", senderName: "Mum"),
                             .sample("Dinner at 7, don't be late"),
-                        ], withSender: true)
+                        ], preview: true)
                 }
             }
         }
 
         /// Lines in the chat list's preview type, one under another.
-        private func lines(_ summaries: [MessageSummary], withSender: Bool = false) -> some View {
+        private func lines(_ summaries: [MessageSummary], preview: Bool = false) -> some View {
             VStack(alignment: .leading, spacing: Tokens.Space.x2) {
-                ForEach(summaries, id: \.self) { SummaryLine($0, withSender: withSender) }
+                ForEach(summaries, id: \.self) { SummaryLine($0, preview: preview) }
             }
             .font(Tokens.Typography.supporting)
             .foregroundStyle(.textSecondary)
