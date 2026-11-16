@@ -6,19 +6,29 @@ package authztest
 import (
 	"context"
 	"database/sql"
+	"errors"
 
 	"telephone.computer/server/authz"
+	authzdb "telephone.computer/server/authz/internal/gen"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/sqltx"
 )
 
-// Member adds user to space as role, joined at joined in Unix milliseconds, in tx: a fixture, since no product code
-// but authz's writes adds a member.
+// Member adds user to space as role, joined at joined in Unix milliseconds, in tx, through authz's own AddMember: a
+// fixture, since no product code but authz's writes adds a member. A user who is a member already fails it, since
+// AddMember would keep their role and write nothing.
 func Member(ctx context.Context, tx *sql.Tx, space, user string, role apiv1.Role, joined int64) error {
-	_, err := tx.ExecContext(ctx, "INSERT INTO space_members (space_id, user_id, role, joined_at) VALUES (?, ?, ?, ?)",
-		space, user, role, joined)
+	n, err := authzdb.New(tx).AddMember(ctx, authzdb.AddMemberParams{
+		SpaceID: space, UserID: user, Role: role, JoinedAt: joined,
+	})
+	if err == nil && n == 0 {
+		err = errMember
+	}
 	return err
 }
+
+// errMember is Member's refusal of a user who is a member already.
+var errMember = errors.New("authztest: a member already")
 
 // Check runs authz.Check for actor's action on r in a read transaction of control.db, open as control, and returns
 // its Grant or its refusal.

@@ -92,3 +92,23 @@ func TestSpacesShowsAsAuthzDoes(t *testing.T) {
 		t.Errorf("eve sees %+v, %v; want no Space and nothing funded", v, err)
 	}
 }
+
+// Member refuses a user who is a member already, rather than keep their role and leave the fixture unwritten: ana
+// owns family, so adding her again as a member fails, and she still owns it.
+func TestMemberRefusesOneWhoIsAMemberAlready(t *testing.T) {
+	t.Parallel()
+	ctx, f := t.Context(), control.Open(t)
+	if err := shared(ctx, f); err != nil {
+		t.Fatal(err)
+	}
+	err := f.Write(ctx, func(tx *sql.Tx) error {
+		return authztest.Member(ctx, tx, family, "ana", apiv1.Role_ROLE_MEMBER, 1)
+	})
+	if err == nil {
+		t.Error("adding ana to family again succeeded; want it refused")
+	}
+	g, err := authztest.Check(ctx, f, "ana", authz.ReadMemories, authz.Resource{Space: family, Owner: "ana", Chat: chat})
+	if err != nil || g.Role() != apiv1.Role_ROLE_OWNER {
+		t.Errorf("ana's read = %+v, %v; want it granted as the owner she was", g, err)
+	}
+}
