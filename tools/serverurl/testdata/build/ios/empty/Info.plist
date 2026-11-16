@@ -1,0 +1,8 @@
+<!-- want "carries TelephoneServer : an app build talks to \[env\]'s TELEPHONE_SERVER, https://telephone-computer-staging-v3\.fly\.dev, over https" -->
+<!-- What xcodebuild writes for $(TELEPHONE_SERVER) when no task passed it the setting. -->
+<plist version="1.0">
+<dict>
+	<key>TelephoneServer</key>
+	<string></string>
+</dict>
+</plist>

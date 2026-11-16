@@ -1,0 +1,9 @@
+<!-- A build against staging-v3, as build:ios makes it: https, so nothing to find. -->
+<plist version="1.0">
+<dict>
+	<key>CFBundleIdentifier</key>
+	<string>computer.telephone.messenger.v3</string>
+	<key>TelephoneServer</key>
+	<string>https://telephone-computer-staging-v3.fly.dev</string>
+</dict>
+</plist>

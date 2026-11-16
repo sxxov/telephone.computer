@@ -1,0 +1,9 @@
+<!-- want "carries TelephoneServer http://telephone-computer-staging-v3\.fly\.dev: an app build talks to \[env\]'s TELEPHONE_SERVER, https://telephone-computer-staging-v3\.fly\.dev, over https; a dev build alone may talk to this Mac's loopback instead" -->
+<plist version="1.0">
+<dict>
+	<key>CFBundleIdentifier</key>
+	<string>computer.telephone.messenger.v3</string>
+	<key>TelephoneServer</key>
+	<string>http://telephone-computer-staging-v3.fly.dev</string>
+</dict>
+</plist>

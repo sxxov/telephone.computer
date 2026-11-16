@@ -1,0 +1,7 @@
+<!-- want "carries TelephoneServer http://localhost\.example: a dev build talks to \[env\]'s TELEPHONE_SERVER, https://telephone-computer-staging-v3\.fly\.dev, or to this Mac's loopback alone" -->
+<plist version="1.0">
+<dict>
+	<key>TelephoneServer</key>
+	<string>http://localhost.example</string>
+</dict>
+</plist>

@@ -1,0 +1,7 @@
+<!-- want "carries TelephoneServer http://localhost:8787: an app build talks to \[env\]'s TELEPHONE_SERVER, https://telephone-computer-staging-v3\.fly\.dev, over https" -->
+<plist version="1.0">
+<dict>
+	<key>TelephoneServer</key>
+	<string>http://localhost:8787</string>
+</dict>
+</plist>

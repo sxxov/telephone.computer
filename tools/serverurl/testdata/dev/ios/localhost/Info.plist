@@ -1,0 +1,7 @@
+<!-- dev:ios's build, against the local server on this Mac: allowed, so nothing to find. -->
+<plist version="1.0">
+<dict>
+	<key>TelephoneServer</key>
+	<string>http://localhost:8787</string>
+</dict>
+</plist>
