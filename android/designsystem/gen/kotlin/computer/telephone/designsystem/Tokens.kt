@@ -504,6 +504,9 @@ object Tokens {
         // The lines of body type the reply sheet shows of the message it answers, the last ending in an ellipsis, so the
         // composer stays in view whatever the message's length.
         val sheetMessageLines = 4
+        // The lines of body type the timeline keeps above the reply sheet, each in a bubble with the gap before a run, so a
+        // sheet that fills the room never leaves the timeline a sliver.
+        val timelineKeptLines = 1
     }
 
     // What a component draws at as a share of another of its sizes.
