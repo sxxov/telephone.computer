@@ -209,8 +209,8 @@ func (h *host) committed(t testing.TB) bool {
 func summarised(t testing.TB, res *apiv1.UploadWindowResponse, err error, receipt bool) {
 	if err != nil || res.GetSummary().GetMemories() != 1 || len(res.GetSummary().GetReplyable()) != 1 ||
 		res.GetSummary().GetReplyable()[0] != "m1" || (res.GetReceipt() != nil) != receipt ||
-		(!receipt && res.GetPending().GetRetryAfterMs() < 1000) {
-		t.Errorf("UploadWindow = %v, %v; want one memory, m1 replyable, and the receipt %v (else a retry of 1s or more)",
+		(!receipt && res.GetPending().GetRetryAfterMs() < apiv1.WindowPending_RetryAfterMsGte) {
+		t.Errorf("UploadWindow = %v, %v; want one memory, m1 replyable, and the receipt %v (else a retry the schema allows)",
 			res, err, receipt)
 	}
 }
@@ -279,8 +279,8 @@ func TestAnUploadThatDoesNotWaitIsPending(t *testing.T) {
 		ctx := h.signedIn(t)
 		s := h.serve(httpstub.New(t, made(t)...), log)
 		res, err := s.UploadWindow(ctx, upload("Dinner at Rasa at 7?", 0))
-		if err != nil || res.GetPending().GetRetryAfterMs() < 1000 || res.GetSummary() != nil {
-			t.Errorf("UploadWindow = %v, %v; want pending, a retry of 1s or more, and no summary yet", res, err)
+		if err != nil || res.GetPending().GetRetryAfterMs() < apiv1.WindowPending_RetryAfterMsGte || res.GetSummary() != nil {
+			t.Errorf("UploadWindow = %v, %v; want pending, a retry the schema allows, and no summary yet", res, err)
 		}
 		synctest.Wait()
 		h.land(t)
