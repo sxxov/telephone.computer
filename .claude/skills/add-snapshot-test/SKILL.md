@@ -1,6 +1,6 @@
 ---
 name: add-snapshot-test
-description: Snapshot a design system component or a feature screen (L3): its board drawn as images in light, dark and the largest text, by Roborazzi on Android and swift-snapshot-testing in the catalogue app on iOS. Use when a component or screen is added or its look changes, and to re-record images for the art director. Accessibility snapshots (V2-24) have no template yet.
+description: Snapshot a design system component's board or a feature screen (L3) as images in light, dark and the largest text, by Roborazzi on Android, which audits each image's accessibility too (ATF), and swift-snapshot-testing in the catalogue app on iOS, which snapshots boards only and audits nothing yet. Use when a component or screen is added or its look changes, when an audit fails, and to re-record images for the art director.
 ---
 
 # Snapshot a component
@@ -13,7 +13,8 @@ description: Snapshot a design system component or a feature screen (L3): its bo
    screen's preview is under `@ScreenPreviews` instead, drawing the screen in `TelephoneTheme` on the whole phone.
 3. iOS: in the component's file, under `#if DEBUG`, a `struct <Name>Board: BoardSource` whose `board` is a
    `Board(page:)` of `Sample`s, and on one line `#Preview("<Name>") { <Name>Board() }`. List it in `Catalogue.boards`,
-   in the order a person meets it; `tools/catalogue` fails until you do.
+   in the order a person meets it; `tools/catalogue` fails until you do. iOS snapshots the boards alone, and audits
+   nothing, until V2-24's iOS slice: a screen's preview there has no image yet.
 4. Record what changed, then run again to verify:
    - Android: `gradle -p android :designsystem:recordRoborazziDebug` (a feature: its module), then
      `mise run test:android-l3`;
@@ -28,7 +29,9 @@ description: Snapshot a design system component or a feature screen (L3): its bo
   `android/designsystem/src/main/kotlin/computer/telephone/designsystem/Board.kt#BoardPreviews`, the three variants
   on a Pixel 8's width, each board one image;
   `android/designsystem/src/main/kotlin/computer/telephone/designsystem/Board.kt#ScreenPreviews`, the same on the
-  whole Pixel 8, our emulators' phone, each screen one image.
+  whole Pixel 8, our emulators' phone, each screen one image;
+  `android/designsystem/src/testFixtures/kotlin/computer/telephone/designsystem/PreviewTester.kt#PreviewTester`,
+  each variant's snapshot and then ATF's audit of it, failing at its Error level (a missing label, a cut target).
 - iOS: `ios/Packages/DesignSystem/Catalogue/Tests/BoardSnapshotTests.swift#BoardSnapshotTests`: each sample alone,
   measured in the catalogue app's window, the only place Liquid Glass draws, at `perceptualPrecision` 0.98, named
   `<Board>.<n>-<variant>.png`. `ios/catalogue.yml` builds the app and its test target, swift-snapshot-testing pinned
@@ -45,3 +48,6 @@ description: Snapshot a design system component or a feature screen (L3): its bo
 - A lower precision, or a re-record to make a run pass: find what moved, and fix it at its component or token.
 - A preview under any annotation but `@BoardPreviews` or `@ScreenPreviews` (`@PreviewLightDark`, its own
   `fontScale`): it skips a variant.
+- An audit finding quieted by a suppression or a lower level, which `PreviewTester` does not take: fix the label or
+  target at its component, by that component's recipe. A finding ATF gets wrong is a proposal to the chief architect,
+  naming the check and the node.

@@ -10,6 +10,8 @@ plugins {
 
 android {
     namespace = "computer.telephone.designsystem"
+    // The test every snapshotted module's previews run through (PreviewTester).
+    testFixtures.enable = true
 }
 
 androidComponents {
@@ -21,4 +23,10 @@ androidComponents {
 
 dependencies {
     implementation(project(":core-client"))
+    // What PreviewTester draws with, and the audit it runs after each snapshot.
+    testFixturesImplementation(platform(libs.compose.bom))
+    testFixturesImplementation(libs.compose.ui.test.junit4)
+    testFixturesImplementation(libs.roborazzi.preview.scanner.support)
+    testFixturesImplementation(libs.composable.preview.scanner)
+    testFixturesImplementation(libs.roborazzi.accessibility.check)
 }

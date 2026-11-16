@@ -6,10 +6,12 @@ import org.gradle.api.Project
 import org.gradle.kotlin.dsl.configure
 import org.gradle.kotlin.dsl.dependencies
 import org.gradle.kotlin.dsl.getByType
+import org.gradle.kotlin.dsl.project
 
 // Snapshots of a Compose library's previews (L3, RFC 9.1): Roborazzi draws every preview in the module's own package on
-// the JVM, against the images in src/test/snapshots. designsystem and each feature module apply it, after the library
-// and Compose conventions.
+// the JVM, against the images in src/test/snapshots, and audits each drawing's accessibility through designsystem's
+// test fixture, PreviewTester. designsystem and each feature module apply it, after the library and Compose
+// conventions.
 class PreviewSnapshotsConvention : Plugin<Project> {
     @OptIn(ExperimentalRoborazziApi::class)
     override fun apply(target: Project) =
@@ -32,6 +34,10 @@ class PreviewSnapshotsConvention : Plugin<Project> {
                     // The namespace is the module's package, set by its build script or convention after this runs.
                     packages.set(provider { listOfNotNull(library.namespace) })
                     includePrivatePreviews.set(true)
+                    // Each variant's snapshot, then ATF's audit of it (designsystem's test fixture), over the previews
+                    // the options above find.
+                    testerQualifiedClassName.set("computer.telephone.designsystem.PreviewTester")
+                    useScanOptionParametersInTester.set(true)
                     // At the API level the app targets, as every other JVM test here runs, so a snapshot never draws a
                     // platform the app does not target and the host keeps one Robolectric jar. The tie has a cost: a
                     // bump of android-sdk fails L3 until Robolectric ships that API, then re-records every image for
@@ -51,6 +57,7 @@ class PreviewSnapshotsConvention : Plugin<Project> {
                 "testImplementation"(libs.library("compose-ui-test-junit4"))
                 "testImplementation"(libs.library("roborazzi-preview-scanner-support"))
                 "testImplementation"(libs.library("composable-preview-scanner"))
+                "testImplementation"(testFixtures(project(":designsystem")))
                 "debugImplementation"(libs.library("compose-ui-test-manifest"))
             }
         }

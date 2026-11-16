@@ -1,0 +1,59 @@
+package computer.telephone.designsystem
+
+import androidx.compose.ui.test.junit4.ComposeTestRule
+import androidx.compose.ui.test.onRoot
+import com.github.takahirom.roborazzi.AndroidComposePreviewTester
+import com.github.takahirom.roborazzi.ComposePreviewTester
+import com.github.takahirom.roborazzi.ComposePreviewTester.TestParameter.JUnit4TestParameter.AndroidPreviewJUnit4TestParameter
+import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
+import com.github.takahirom.roborazzi.RoborazziATFAccessibilityCheckOptions
+import com.github.takahirom.roborazzi.RoborazziATFAccessibilityChecker
+import com.github.takahirom.roborazzi.RoborazziComposeCaptureOption
+import com.github.takahirom.roborazzi.captureRoboImage
+import com.github.takahirom.roborazzi.checkRoboAccessibility
+
+// PreviewTester is the test Roborazzi generates for each variant of every preview (PreviewSnapshotsConvention): the
+// stock tester's snapshot against its image, then the Accessibility Test Framework's audit of the same drawing, while
+// the preview's activity still holds it, in light, dark and the largest text alike (RFC 9.3). It fails at ATF's Error
+// level, with no suppression: a node with no label, or a touch target cut below 48 dp. ATF judges a Compose text's
+// contrast from the image, and so only warns. It is designsystem's test fixture, so the feature modules, whose previews
+// draw through designsystem, test theirs with it too.
+@OptIn(ExperimentalRoborazziApi::class)
+class PreviewTester : ComposePreviewTester<AndroidPreviewJUnit4TestParameter> {
+    private val stock = AndroidComposePreviewTester()
+
+    override fun options() = stock.options()
+
+    override fun testParameters() = stock.testParameters()
+
+    override fun test(testParameter: AndroidPreviewJUnit4TestParameter) =
+        AndroidComposePreviewTester(AuditedCapture(testParameter.composeTestRule)).test(testParameter)
+
+    // The stock capture, with the audit after it, before the activity closes.
+    private class AuditedCapture(
+        private val rule: ComposeTestRule,
+    ) : AndroidComposePreviewTester.Capturer {
+        override fun capture(parameter: AndroidComposePreviewTester.CaptureParameter) =
+            parameter.preview.captureRoboImage(
+                parameter.filePath,
+                parameter.roborazziOptions,
+                parameter.roborazziComposeOptions
+                    .builder()
+                    .addOption(Audit(rule))
+                    .build(),
+            )
+    }
+
+    private class Audit(
+        private val rule: ComposeTestRule,
+    ) : RoborazziComposeCaptureOption {
+        override fun beforeCapture() = Unit
+
+        override fun afterCapture() = rule.onRoot().checkRoboAccessibility(AUDIT)
+    }
+
+    private companion object {
+        val AUDIT =
+            RoborazziATFAccessibilityCheckOptions(failureLevel = RoborazziATFAccessibilityChecker.CheckLevel.Error)
+    }
+}
