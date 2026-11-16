@@ -73,8 +73,8 @@ func appSteps(words []string) ([]appStep, string) {
 	if len(words) > 0 && words[0] == "rm" {
 		return deleteSteps(words[1:]), ""
 	}
-	if len(words) > 0 && words[0] == "adb" {
-		return adbSteps(words[1:])
+	if adb := slices.IndexFunc(words, func(word string) bool { return filepath.Base(word) == "adb" }); adb >= 0 {
+		return adbSteps(words[adb+1:])
 	}
 	program := slices.IndexFunc(words, func(word string) bool {
 		return slices.Contains([]string{"xcodebuild", "gradle", "gradlew"}, filepath.Base(word)) ||
@@ -290,10 +290,35 @@ func readsAsWritten(line string) []string {
 	return msgs
 }
 
+// appCommands are the words of each command lines run, split as sh splits them (shellCommands), without a comment and
+// without the variables set before a command's program, so a step in a string or a comment counts for nothing.
+func appCommands(lines []string) [][]string {
+	var all [][]string
+	for _, line := range lines {
+		cmds, _ := shellCommands(line)
+		for _, cmd := range cmds {
+			words := strings.Fields(cmd)
+			for len(words) > 0 && strings.Contains(words[0], "=") {
+				words = words[1:]
+			}
+			if len(words) > 0 {
+				all = append(all, words)
+			}
+		}
+	}
+	return all
+}
+
 // reads is whether words, a command's, read a product's server with tools/serverurl.
 func reads(words []string) bool {
 	steps, _ := appSteps(words)
 	return slices.ContainsFunc(steps, func(step appStep) bool { return step.reads })
+}
+
+// steps is whether words, a command's, do anything to an app build's product: delete, write, install or read it.
+func steps(words []string) bool {
+	steps, _ := appSteps(words)
+	return len(steps) > 0
 }
 
 // passesDev is whether words, a command's, run tools/serverurl with devFlag, each word read as appSteps reads it.
@@ -314,8 +339,10 @@ func passesDev(words []string) bool {
 // APK the build the read follows wrote: Gradle's install and launch tasks build the app again, unread (gradleInstall).
 // The benchmark module's connected run still builds and installs the app's benchmark build after the read, from
 // what its inputs then say: the one install of a build no read saw that the lint lets through.
-// A run line that reads joins its commands with && alone (joiner), so a refusal stops the rest of it, and names
-// tools/serverurl only in a read, a command of its own that starts go run ./tools/serverurl (readsAsWritten).
+// A run line that deletes, builds, reads or installs a product joins its commands with && alone (joiner), so a failure
+// stops the rest of it; it names tools/serverurl only in a read, a command of its own that starts go run
+// ./tools/serverurl (readsAsWritten); and a step counts only where sh runs it, outside a string or a comment
+// (appCommands).
 // No run line gives one command its own TELEPHONE_SERVER, which the read would not see; a run line may pass
 // $TELEPHONE_SERVER on, as xcodebuild needs. Only a dev:* task passes -dev, which allows loopback, and a read passes
 // no flag but readerFlags. vars is [vars] as mise renders it (mise.Vars): a task's {{vars.NAME}} counts as what it
@@ -340,17 +367,21 @@ func appBuildsReadTheirServer(vars map[string]string, tasks map[string]mise.Task
 			for _, msg := range readsAsWritten(line) {
 				found = append(found, problem{name, msg})
 			}
-			if !slices.ContainsFunc(commands([]string{line}), reads) {
-				continue
-			}
 			joins := joiner.FindAllString(line, -1)
-			if at := slices.IndexFunc(joins, func(j string) bool { return j != "&&" }); at >= 0 {
+			at := slices.IndexFunc(joins, func(j string) bool { return j != "&&" })
+			switch {
+			case at < 0:
+			case slices.ContainsFunc(appCommands([]string{line}), reads):
 				found = append(found, problem{name, "joins tools/serverurl's read into its run line by " + joins[at] +
 					", which runs on past a refusal: join that line's commands with && alone"})
+			case slices.ContainsFunc(appCommands([]string{line}), steps):
+				found = append(found, problem{name, "joins a step of an app build, a delete, a build, a read or an " +
+					"install, into its run line by " + joins[at] + ", which runs on past a failure: join that line's " +
+					"commands with && alone"})
 			}
 		}
 		var steps [][]appStep
-		for _, words := range commands(lines) {
+		for _, words := range appCommands(lines) {
 			step, msg := appSteps(words)
 			if msg != "" {
 				found = append(found, problem{name, msg})

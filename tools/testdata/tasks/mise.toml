@@ -213,7 +213,7 @@ run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assem
 [tasks."dev:android-read-piped"] # want "joins tools/serverurl's read into its run line by \|, which runs on past a refusal"
 run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/serverurl -dev android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java | tee .build/serverurl.log && {{vars.install_debug}}"
 
-[tasks."dev:android-read-in-the-background"] # want "joins tools/serverurl's read into its run line by &, which runs on past a refusal" # want "passes & to tools/serverurl, which is not a literal flag or path"
+[tasks."dev:android-read-in-the-background"] # want "joins tools/serverurl's read into its run line by &, which runs on past a refusal"
 run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/serverurl -dev android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java & {{vars.install_debug}}"
 
 [tasks."dev:android-or-before-the-read"] # want "joins tools/serverurl's read into its run line by \|\|, which runs on past a refusal"
@@ -240,10 +240,10 @@ run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assem
 [tasks."build:read-negated"] # want "names tools/serverurl in a command other than its read, go run \./tools/serverurl first: ! go run"
 run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && ! go run ./tools/serverurl android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
 
-[tasks."build:read-in-a-string"] # want "names tools/serverurl in a command other than its read, go run \./tools/serverurl first: echo .a && go run"
+[tasks."build:read-in-a-string"] # want "names tools/serverurl in a command other than its read, go run \./tools/serverurl first: echo .a && go run" # want "passes && to tools/serverurl, which is not a literal flag or path"
 run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && echo 'a && go run ./tools/serverurl android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java && b'"
 
-[tasks."build:read-in-a-comment"] # want "names tools/serverurl in a comment, which runs nothing: # && go run"
+[tasks."build:read-in-a-comment"] # want "names tools/serverurl in a comment, which runs nothing: # && go run" # want "builds the app \(android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig\.java\) but never reads its server"
 run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug # && go run ./tools/serverurl android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
 
 [tasks."build:read-with-its-own-path"] # want "names tools/serverurl in a command other than its read, go run \./tools/serverurl first: PATH=/tmp/fake:\$PATH go run"
@@ -306,6 +306,16 @@ run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assem
 [tasks."dev:android-installs-through-the-shell"] # want "installs /data/local/tmp/app\.apk with adb, which is no variant's APK of the app"
 env = { TELEPHONE_SERVER = "http://localhost:{{env.DEV_SERVER_PORT}}" }
 run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/serverurl -dev android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java && adb -s $ANDROID_SERIAL shell pm install -r /data/local/tmp/app.apk"
+
+[tasks."android:delete-that-may-not-run"] # want "joins a step of an app build, a delete, a build, a read or an install, into its run line by \|\|, which runs on past a failure: join that line's commands with && alone"
+run = ["true || rm -f android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java", "go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/serverurl android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"]
+
+[tasks."android:delete-in-a-string"] # want "builds the app \(android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig\.java\) over the one an earlier build left"
+run = "echo 'a && rm -f android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java && b' && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/serverurl android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
+
+[tasks."dev:android-installs-through-adbs-path"] # want "installs the app \(android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig\.java\) before tools/serverurl reads its server"
+env = { TELEPHONE_SERVER = "http://localhost:{{env.DEV_SERVER_PORT}}" }
+run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && $ANDROID_HOME/platform-tools/adb -s $ANDROID_SERIAL install -r android/app/build/outputs/apk/debug/app-debug.apk && go run ./tools/serverurl -dev android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
 
 [tasks."android:no-leading-colon"] # want "builds the app \(android/app/build/generated/source/buildConfig/release/computer/telephone/app/BuildConfig\.java\) but never reads"
 run = "go run ./tools/heavy gradle -p android app:assembleRelease"
