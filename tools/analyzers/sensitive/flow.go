@@ -25,7 +25,7 @@ import (
 // by their parameters, results and named results, and what they write through a parameter or the receiver back to
 // their callers' arguments; the function literals and functions passed for a function-typed parameter of a function
 // the package only calls; conversions, operators, indexing, slicing and composite literals, maps' keys too; copy and
-// append, into the slice they write; the destinations a decoder, errors.As or a Read method writes (destinations); the
+// append, into the slice they write; the destinations a decoder, errors.As or a Read method writes (given.Destination); the
 // functions of pure and computes, which hand back what they are given and run a function literal with it; and the
 // buffers. A bool is a fact, and so is a number no conversion of a revealed value made: a length, a count, an index,
 // a number parsed or decoded.
@@ -75,13 +75,6 @@ var pure = []string{
 var computes = []string{
 	"encoding/json.Marshal", "encoding/json.MarshalIndent", "encoding/json.Valid", "encoding/json.NewDecoder",
 	"errors.Is", "errors.Join", "errors.Unwrap",
-}
-
-// destinations are, by function, the argument a function writes into what its other arguments or its receiver hold.
-// Read and ReadAt methods write into their first.
-var destinations = map[string]int{
-	"encoding/json.Unmarshal": 1, "(*encoding/json.Decoder).Decode": 0, "errors.As": 1, "io.ReadFull": 1,
-	"io.ReadAtLeast": 1, "unicode/utf8.EncodeRune": 0,
 }
 
 // buffers are the in-memory buffer types (given.Buffers), whose methods may take a revealed value, which their value

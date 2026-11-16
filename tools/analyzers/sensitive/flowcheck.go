@@ -9,6 +9,7 @@ import (
 
 	"golang.org/x/tools/go/types/typeutil"
 
+	"telephone.computer/tools/internal/given"
 	"telephone.computer/tools/internal/names"
 	"telephone.computer/tools/internal/scope"
 )
@@ -312,7 +313,7 @@ func (f *flow) takes(call *ast.CallExpr, x ast.Expr) bool {
 	}
 	fn := typeutil.StaticCallee(info, call)
 	sel, _ := ast.Unparen(call.Fun).(*ast.SelectorExpr)
-	if i, ok := f.destination(fn, sel); ok {
+	if i, ok := given.Destination(info, call); ok {
 		return i < len(call.Args) && (x == call.Args[i] || f.stays(call.Args[i], true))
 	}
 	if sel != nil && (sel.Sel.Name == "Close" || sel.Sel.Name == "Error") && len(call.Args) == 0 && x == sel.X {
@@ -355,8 +356,7 @@ func (f *flow) allowedForeign(x ast.Expr, stack []ast.Node) bool {
 			return b.Name() != "print" && b.Name() != "println" && b.Name() != "panic"
 		}
 		fn := typeutil.StaticCallee(info, parent)
-		sel, _ := ast.Unparen(parent.Fun).(*ast.SelectorExpr)
-		if i, ok := f.destination(fn, sel); ok && i < len(parent.Args) && x == parent.Args[i] {
+		if i, ok := given.Destination(info, parent); ok && i < len(parent.Args) && x == parent.Args[i] {
 			return true // a destination is written, not read
 		}
 		if fn == nil {

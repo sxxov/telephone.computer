@@ -8,6 +8,7 @@ import (
 
 	"golang.org/x/tools/go/types/typeutil"
 
+	"telephone.computer/tools/internal/given"
 	"telephone.computer/tools/internal/names"
 )
 
@@ -171,7 +172,7 @@ func (f *flow) spreadCall(call *ast.CallExpr) {
 	}
 	fn := typeutil.StaticCallee(info, call)
 	sel, _ := ast.Unparen(call.Fun).(*ast.SelectorExpr)
-	if i, ok := f.destination(fn, sel); ok && i < len(call.Args) {
+	if i, ok := given.Destination(info, call); ok && i < len(call.Args) {
 		f.into(call.Args[i], f.given(call, i))
 	}
 	f.buffer(call)
@@ -220,21 +221,6 @@ func (f *flow) paramsOf(callee ast.Node) *types.Tuple {
 		}
 	}
 	return types.NewTuple()
-}
-
-// destination is the argument fn writes into (destinations), or a Read or ReadAt method's first.
-func (f *flow) destination(fn *types.Func, sel *ast.SelectorExpr) (int, bool) {
-	if fn != nil {
-		if i, ok := destinations[fn.FullName()]; ok {
-			return i, true
-		}
-	}
-	if sel != nil && (sel.Sel.Name == "Read" || sel.Sel.Name == "ReadAt") {
-		if s := f.pass.TypesInfo.Selections[sel]; s != nil && s.Kind() == types.MethodVal {
-			return 0, true
-		}
-	}
-	return 0, false
 }
 
 // given is what a call's arguments but the one at skip, and its receiver, hold.

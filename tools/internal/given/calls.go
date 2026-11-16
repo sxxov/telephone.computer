@@ -277,6 +277,29 @@ func (x *Index) Returns(lit *ast.FuncLit) []ast.Expr {
 	return all
 }
 
+// destinations are, by function, the argument a function writes into what its other arguments or its receiver hold.
+var destinations = map[string]int{
+	"encoding/json.Unmarshal": 1, "(*encoding/json.Decoder).Decode": 0, "errors.As": 1, "io.ReadFull": 1,
+	"io.ReadAtLeast": 1, "unicode/utf8.EncodeRune": 0,
+}
+
+// Destination is the argument call writes into what its other arguments or its receiver hold, and true: a decoder's,
+// errors.As's target, io's readers' buffer, utf8.EncodeRune's, or a Read or ReadAt method's first; or 0 and false for
+// another call. Each analyzer that follows what such a call writes asks it.
+func Destination(info *types.Info, call *ast.CallExpr) (int, bool) {
+	if fn := typeutil.StaticCallee(info, call); fn != nil {
+		if i, ok := destinations[fn.FullName()]; ok {
+			return i, true
+		}
+	}
+	if sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr); ok && (sel.Sel.Name == "Read" || sel.Sel.Name == "ReadAt") {
+		if s := info.Selections[sel]; s != nil && s.Kind() == types.MethodVal {
+			return 0, true
+		}
+	}
+	return 0, false
+}
+
 // Operands are the values errors.Join or fmt.Errorf makes its error of, the format included, and true; or nil and
 // false for another call. Each analyzer that follows an error's making through them asks it.
 func Operands(info *types.Info, call *ast.CallExpr) ([]ast.Expr, bool) {
