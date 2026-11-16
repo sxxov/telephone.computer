@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -175,11 +176,17 @@ func TestAStoppedWaitExitsAtOnce(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		heavy := slots(t, disk(100<<30))
+		var held []*lock.Lock
 		for range lock.Slots {
-			if _, err := heavy.Take(t.Context(), "a builder", nil); err != nil {
+			builder, err := heavy.Take(t.Context(), "a builder", nil)
+			if err != nil {
 				t.Fatal(err)
 			}
+			held = append(held, builder)
 		}
+		// A lock no one can reach any more is closed by the collector, and its slot freed: the builders hold theirs
+		// to the end, as a running build does, through a collection.
+		runtime.GC()
 		run := func(context.Context, command.Spec, string, ...string) error {
 			t.Error("a stopped job ran its command")
 			return nil
@@ -195,6 +202,11 @@ func TestAStoppedWaitExitsAtOnce(t *testing.T) {
 		}
 		if !strings.Contains(out.String(), "heavy: gradle stopped by terminated while it waited") {
 			t.Errorf("heavy did not say it stopped:\n%s", out.String())
+		}
+		for _, builder := range held {
+			if err := builder.Release(); err != nil {
+				t.Fatal(err)
+			}
 		}
 	})
 }
