@@ -20,12 +20,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import computer.telephone.coreclient.TimelineRow
@@ -158,13 +152,6 @@ internal fun replyRowShape(last: Boolean): RoundedCornerShape {
 
 // What a reply row stands for while it arrives: a typical suggestion's length.
 internal const val SKELETON_REPLY = "A suggested reply of a typical length"
-
-// The second suggestion fades into the group from its top to its bottom.
-private fun Modifier.fadeDown() =
-    graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {
-        drawContent()
-        drawRect(Brush.verticalGradient(listOf(Color.Black, Color.Transparent)), blendMode = BlendMode.DstIn)
-    }
 
 @BoardPreviews
 @Composable
