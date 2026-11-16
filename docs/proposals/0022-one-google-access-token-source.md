@@ -1,7 +1,7 @@
 # 0022 · One Google access-token source, in server/google, for billing and the FCM sender
 
-**Status.** Open, for the delivery lead (size) and the security engineer (blocking: secrets). **Author.** Server
-engineer. **Ticket.** V2-20, from its conformance review (fcm.go:197) and security review (NIT fcm.go:68).
+**Status.** Accepted with amendments by the chief architect 2026-11-16. **Author.** Server engineer. **Ticket.**
+V2-20, from its conformance review (fcm.go:197) and security review (NIT fcm.go:68).
 
 ## Problem
 Google's JWT-bearer exchange is written twice: `server/billing/stores.go` (`playAPI.access`, `assertion`) and
@@ -19,9 +19,8 @@ signer for the Sender's life, and its access token as a plain string, which `%+v
   margin; a 10 s timeout and a 64 KiB answer cap. Errors quote nothing; billing wraps them in ErrStoreUnavailable.
 - `google.TokenURI` replaces `billing.GoogleTokens` and `fcm.TokenURI`. fcm keeps its `Scope`, and reveals the token
   only in its own `authorize` (scope.Encoders), which closes the security NIT.
-- Scope: add server/google to SecretReaders and Boundaries; it reads Google's token answer. fcm stays in both, since
-  it still decodes a send's answer and sets the bearer. Update both analyzer testdata `want` lines and RFC §8.3's FCM
-  row, and add a Google token row.
+- Scope: server/google joins SecretReaders and Boundaries; fcm stays in both, since it still decodes a send's answer
+  and sets the bearer. Both analyzer `want` lines and RFC §8.3's FCM row change, and a Google token row joins.
 
 ## Cost (measured by function, insertions plus deletions)
 | Part | Lines |
@@ -37,4 +36,5 @@ signer for the Sender's life, and its access token as a plain string, which `%+v
 owner. (2) fcm.Sender on google.Tokens, fcm_test keeping only the send cases, RFC rows.
 
 **Considered.** Leaving both copies, which drift apart; moving fcm onto billing's playAPI, which makes billing own
-FCM's credential.
+FCM's credential; golang.org/x/oauth2/jwt, refused: a new dependency that holds the key as plain []byte in a
+long-lived Config and the token as a plain string, and whose RetrieveError quotes Google's answer.
