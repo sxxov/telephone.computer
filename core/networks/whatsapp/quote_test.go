@@ -48,13 +48,25 @@ func recordedReply(t *testing.T, target string) *events.Message {
 	return nil
 }
 
+// quotedSender is the user a recorded reply names as its target's sender: a contact, by their LID, as WhatsApp now
+// names senders.
+func quotedSender(t *testing.T, recorded *events.Message) networkid.UserID {
+	participant, err := types.ParseJID(recorded.Message.GetExtendedTextMessage().GetContextInfo().GetParticipant())
+	if err != nil || participant.Server != types.HiddenUserServer {
+		t.Fatalf("the recorded reply names its target's sender %v (%v); want a LID", participant, err)
+	}
+	return waid.MakeUserID(participant)
+}
+
 // A WhatsApp reply converts with the copy of its target that it holds, as Matrix content, for bridgev2 to carry to
-// the core with the target's sender, so the core can draw the quote with no target. A text copy keeps its mentions,
+// the core with the target's sender, a contact named by their LID as the reply names them, so the core can draw the
+// quote with no target. A text copy keeps its mentions,
 // by the mentioned person's name. A media copy keeps its kind and caption, or its file name, never the media; an empty
 // copy, which the bridge itself sent before upstream filled its quotes, and a kind with no simple form carry none.
 func TestAReplyCarriesItsTargetsQuotedCopy(t *testing.T) {
 	recorded := recordedReply(t, absentTarget)
 	quoted := recorded.Message.GetExtendedTextMessage().GetContextInfo().GetQuotedMessage()
+	sender := quotedSender(t, recorded)
 	mentioned := types.NewJID("15550100002", types.DefaultUserServer)
 	for name, tc := range map[string]struct {
 		quoted *waE2E.Message
@@ -115,6 +127,9 @@ func TestAReplyCarriesItsTargetsQuotedCopy(t *testing.T) {
 				switch {
 				case converted.ReplyTo == nil || len(converted.Parts) != 1:
 					t.Fatalf("converted %+v; want one part replying to its target", converted)
+				case converted.ReplyToUser != sender:
+					t.Errorf("the target's sender is %q; want %q, the contact the reply names", converted.ReplyToUser,
+						sender)
 				case tc.want == nil && converted.ReplyToQuote != nil:
 					t.Errorf("carried %+v; want no copy", converted.ReplyToQuote)
 				case tc.want == nil:
