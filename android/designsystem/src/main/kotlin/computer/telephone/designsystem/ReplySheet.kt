@@ -5,12 +5,14 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,7 +33,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.offset
 import computer.telephone.coreclient.TimelineRow
 
 // ReplySheet takes over from a suggestion group, with the composer still under it (SU-3): the message, any real reply,
@@ -44,7 +46,7 @@ import computer.telephone.coreclient.TimelineRow
 // The sheet keeps to the room its screen offers it, the room between the conversation bar and the composer, so the
 // composer stays in view whatever it answers: the message takes at most Count.sheetMessageLines lines, a real reply its
 // quote's one, and once the options outgrow what the room leaves them they scroll inside the sheet, with the message
-// above and Ask below them where they are.
+// above and Ask below them where they are, fading at their foot.
 @Composable
 fun ReplySheet(
     target: ReplyTarget,
@@ -63,9 +65,11 @@ fun ReplySheet(
                 ).padding(start = Tokens.Space.x1_5, end = Tokens.Space.x1_5, bottom = Tokens.Space.x3),
         header = { SheetHeader(target, actions.onCollapse) },
         options = {
+            val scroll = rememberScrollState()
             Column(
                 Modifier
-                    .verticalScroll(rememberScrollState())
+                    .fadeDown(Tokens.Space.x6) { scroll.canScrollForward }
+                    .verticalScroll(scroll)
                     .padding(top = Tokens.Space.x0_5),
                 verticalArrangement = Arrangement.spacedBy(Tokens.Space.x0_5),
             ) {
@@ -123,10 +127,10 @@ private fun SheetHeader(
     }
 }
 
-// The sheet's three parts in the room its constraints give it, top to bottom: Ask at its own height first, so it is
-// always whole; the header in what is left, cut at its foot if even that is short; and the options, at their own
-// height while the rest holds them, and otherwise in the rest, where they scroll. Unbounded, each part takes its own
-// height.
+// The sheet's three parts in the height its constraints bound it to, top to bottom: Ask at its own height first, so it
+// is always whole; the header in what is left, cut at its foot if even that is short; and the options, at their own
+// height while the rest holds them, and otherwise in the rest, where they scroll, fading at their foot while more of
+// them is below.
 @Composable
 private fun SheetColumn(
     modifier: Modifier,
@@ -140,8 +144,9 @@ private fun SheetColumn(
     ) { (headerSlot, optionsSlot, askSlot), constraints ->
         val free = constraints.copy(minHeight = 0)
         val placedAsk = askSlot.single().measure(free)
-        val placedHeader = headerSlot.single().measure(free.shrunkBy(placedAsk.height))
-        val placedOptions = optionsSlot.single().measure(free.shrunkBy(placedAsk.height + placedHeader.height))
+        val placedHeader = headerSlot.single().measure(free.offset(vertical = -placedAsk.height))
+        val placedOptions =
+            optionsSlot.single().measure(free.offset(vertical = -(placedAsk.height + placedHeader.height)))
         val height =
             (placedHeader.height + placedOptions.height + placedAsk.height)
                 .coerceIn(constraints.minHeight, constraints.maxHeight)
@@ -154,10 +159,6 @@ private fun SheetColumn(
         }
     }
 }
-
-// Constraints whose height is what is left of these once used is taken, and unbounded where these are.
-private fun Constraints.shrunkBy(used: Int): Constraints =
-    if (hasBoundedHeight) copy(maxHeight = (maxHeight - used).coerceAtLeast(0)) else this
 
 // One suggested reply, and where it came from ("From 2 memories · Family").
 data class ReplyOption(
@@ -258,24 +259,55 @@ private fun ReplySheetPreview() {
                 actions,
             )
         }
-        Sample("A long message: four lines of it, the options scrolling, the composer in view") {
-            Column(Modifier.height(PHONE_ROOM), verticalArrangement = Arrangement.Bottom) {
-                ReplySheet(
-                    ReplyTarget(sampleRow(LONG_MESSAGE).copy(senderName = "Daniel"), "18:06"),
-                    listOf(
-                        ReplyOption("Yes, let's do Saturday at ten by the lake", "From 2 memories · Family"),
-                        ReplyOption("I'll bring the cake and the candles", "From 1 memory · Family"),
-                        ReplyOption("Can we talk about it tonight?", "From 3 memories · Family"),
-                    ),
-                    rememberTextFieldState(),
-                    actions,
-                    Modifier.weight(1f, fill = false),
-                )
-                Composer(rememberTextFieldState(), onAttach = {}, onSend = {})
-            }
+        Sample("A long message in the conversation: four lines of it, the options scrolling and fading above Ask") {
+            LongSheetInConversation(actions)
+        }
+        Sample("Words that end flush on the fourth line: whole, the time on a line of its own") {
+            ReplySheet(
+                ReplyTarget(sampleRow(FLUSH_MESSAGE), "18:06"),
+                listOf(ReplyOption("Yes! 12:15 at the usual place?", "From 2 memories · Family")),
+                rememberTextFieldState(),
+                actions,
+            )
         }
     }
 }
+
+// The long message's sheet as the conversation lays it out, in the phone's room: the timeline's end, the sheet and the
+// composer.
+@Composable
+private fun LongSheetInConversation(actions: ReplyActions) {
+    ConversationColumn(
+        timeline = {
+            LazyColumn(
+                reverseLayout = true,
+                contentPadding =
+                    PaddingValues(horizontal = Tokens.Layout.screenMarginList, vertical = Tokens.Space.x2),
+            ) {
+                item { Bubble(sampleRow("OK", fromMe = true), "18:07") }
+            }
+        },
+        reply = {
+            ReplySheet(
+                ReplyTarget(sampleRow(LONG_MESSAGE).copy(senderName = "Daniel"), "18:06"),
+                listOf(
+                    ReplyOption("Yes, let's do Saturday at ten by the lake", "From 2 memories · Family"),
+                    ReplyOption("I'll bring the cake and the candles", "From 1 memory · Family"),
+                    ReplyOption("Can we talk about it tonight?", "From 3 memories · Family"),
+                ),
+                rememberTextFieldState(),
+                actions,
+            )
+        },
+        composer = { Composer(rememberTextFieldState(), onAttach = {}, onSend = {}) },
+        modifier = Modifier.height(PHONE_ROOM),
+    )
+}
+
+// A message whose words end flush on the sheet's fourth line on an iPhone, with no room left there for its time.
+private const val FLUSH_MESSAGE =
+    "Are we still on for lunch tomorrow? I can do any time after twelve, but I need to be back by two for the call " +
+        "with the bank about the flat, so somewhere near the office would be best for me"
 
 // A message far longer than the sheet shows of it.
 private const val LONG_MESSAGE =

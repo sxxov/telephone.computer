@@ -9,8 +9,8 @@ import SwiftUI
 ///
 /// The sheet keeps to the height its screen offers it, the room between the conversation bar and the composer, so the
 /// composer stays in view whatever it answers: the message takes at most `Count.sheetMessageLines` lines, a real reply
-/// its quote's one, and once the options outgrow what the room leaves them they scroll inside the sheet, with the
-/// message above and Ask below them where they are.
+/// its quote's one, and once the options outgrow what the room leaves them they scroll inside the sheet, under the
+/// message, which stays where it is, and on under Ask, their bar, whose glass softens their edge.
 public struct ReplySheet: View {
     /// One suggested reply, and where it came from ("From 2 memories · Family").
     public struct Option: Hashable, Sendable {
@@ -79,14 +79,8 @@ public struct ReplySheet: View {
                 .padding(.top, Tokens.Space.x0_5)
             }
             .scrollBounceBehavior(.basedOnSize)
-            TextField("Ask…", text: $ask)
-                .font(Tokens.Typography.body)
-                .foregroundStyle(.textPrimary)
-                .padding(.horizontal, Tokens.Space.x4)
-                .padding(.vertical, Tokens.Space.x2)
-                .frame(minHeight: hit)
-                .glassEffect(.regular.interactive(), in: .capsule)
-                .padding(.top, Tokens.Space.x2 + Tokens.Space.x0_5)
+            .safeAreaBar(edge: .bottom, spacing: 0) { askField }
+            .scrollEdgeEffectStyle(.soft, for: .bottom)
         }
         .padding(.horizontal, Tokens.Space.x1_5)
         .padding(.bottom, Tokens.Space.x3)
@@ -96,39 +90,50 @@ public struct ReplySheet: View {
                 topLeadingRadius: Tokens.Radius.sheet, topTrailingRadius: Tokens.Radius.sheet, style: .continuous))
     }
 
-    /// The sheet's three parts in the height it is offered, top to bottom: Ask at its own height first, so it is always
-    /// whole; the header in what is left, cut at its foot if even that is short; and the options, at their own height
-    /// while the rest holds them, and otherwise in the rest, where they scroll. Offered no height, each part takes its
-    /// own.
+    /// The Ask field, floating on Liquid Glass as the options' bar, so they scroll on under it with a soft edge.
+    private var askField: some View {
+        TextField("Ask…", text: $ask)
+            .font(Tokens.Typography.body)
+            .foregroundStyle(.textPrimary)
+            .padding(.horizontal, Tokens.Space.x4)
+            .padding(.vertical, Tokens.Space.x2)
+            .frame(minHeight: hit)
+            .glassEffect(.regular.interactive(), in: .capsule)
+            .padding(.top, Tokens.Space.x2 + Tokens.Space.x0_5)
+    }
+
+    /// The sheet's two parts in the height it is offered: the header at the top, whole while the room holds it and
+    /// otherwise cut at its foot, so Ask always is; and the options with Ask as their bar, at their own height while
+    /// the rest holds them, and otherwise in the rest, where they scroll on under Ask. Offered no height, each part
+    /// takes its own.
     private struct SheetColumn: Layout {
         func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
             let heights = self.heights(proposal, subviews)
             let width =
                 subviews.map { $0.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil)).width }
                 .max() ?? 0
-            return CGSize(width: proposal.width ?? width, height: heights.reduce(0, +))
+            return CGSize(width: proposal.width ?? width, height: heights.header + heights.options)
         }
 
         func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
             let heights = self.heights(ProposedViewSize(width: bounds.width, height: bounds.height), subviews)
-            var top = bounds.minY
-            for (subview, height) in zip(subviews, heights) {
-                subview.place(
-                    at: CGPoint(x: bounds.minX, y: top), proposal: ProposedViewSize(width: bounds.width, height: height)
-                )
-                top += height
-            }
+            let width = bounds.width
+            subviews[0].place(at: bounds.origin, proposal: ProposedViewSize(width: width, height: heights.header))
+            subviews[1].place(
+                at: CGPoint(x: bounds.minX, y: bounds.minY + heights.header),
+                proposal: ProposedViewSize(width: width, height: heights.options))
         }
 
-        /// The header's, the options' and Ask's heights in the height offered.
-        private func heights(_ proposal: ProposedViewSize, _ subviews: Subviews) -> [CGFloat] {
+        /// The header's height, and the options' with their bar, in the height offered. The options' least is their
+        /// bar's, which they take offered none.
+        private func heights(_ proposal: ProposedViewSize, _ subviews: Subviews) -> (
+            header: CGFloat, options: CGFloat
+        ) {
             let own = subviews.map { $0.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil)).height }
-            var left = proposal.height ?? .infinity
-            let ask = own[2]
-            left = max(0, left - ask)
-            let header = min(own[0], left)
-            left -= header
-            return [header, min(own[1], left), ask]
+            let least = subviews[1].sizeThatFits(ProposedViewSize(width: proposal.width, height: 0)).height
+            let room = proposal.height ?? .infinity
+            let header = min(own[0], max(0, room - least))
+            return (header, min(own[1], max(least, room - header)))
         }
     }
 
@@ -201,8 +206,15 @@ public struct ReplySheet: View {
                         realReply: .init(summary: .sample("I'll get it on the way", fromMe: true)),
                         options: nil, ask: .constant("make it shorter"), onPick: { _ in }, onCollapse: {})
                 }
-                Sample("A long message: four lines of it, the options scrolling, the composer in view") {
-                    VStack(spacing: 0) {
+                Sample("A long message in the conversation: four lines of it, the options scrolling under Ask") {
+                    ConversationColumn {
+                        // The timeline's end, over the inset: the person's reply to the message the sheet answers. As a
+                        // timeline's scroll view does, it takes whatever height the inset leaves it.
+                        Bubble(.sample("OK", fromMe: true), time: "18:07")
+                            .padding(.horizontal, Tokens.Layout.screenMarginList)
+                            .padding(.bottom, Tokens.Space.x2)
+                            .frame(minHeight: 0, maxHeight: .infinity, alignment: .bottom)
+                    } reply: {
                         ReplySheet(
                             message: .sample(Self.long) { $0.senderName = "Daniel" }, time: "18:06",
                             options: [
@@ -211,12 +223,25 @@ public struct ReplySheet: View {
                                 .init("Can we talk about it tonight?", source: "From 3 memories · Family"),
                             ],
                             ask: .constant(""), onPick: { _ in }, onCollapse: {})
+                    } composer: {
                         Composer(text: .constant(""), onAttach: {}, onSend: {})
                     }
-                    .frame(height: Catalogue.room, alignment: .bottom)
+                    .frame(height: Catalogue.room)
+                }
+                Sample("Words that end flush on the fourth line: whole, the time on a line of its own") {
+                    ReplySheet(
+                        message: .sample(Self.flush), time: "18:06",
+                        options: [.init("Yes! 12:15 at the usual place?", source: "From 2 memories · Family")],
+                        ask: .constant(""), onPick: { _ in }, onCollapse: {})
                 }
             }
         }
+
+        /// A message whose words end flush on the sheet's fourth line, with no room left there for its time.
+        private static let flush = """
+            Are we still on for lunch tomorrow? I can do any time after twelve, but I need to be back by two for the \
+            call with the bank about the flat, so somewhere near the office would be best for me
+            """
 
         /// A message far longer than the sheet shows of it.
         private static let long = """
