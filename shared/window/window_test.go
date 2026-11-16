@@ -116,3 +116,23 @@ func TestTheOwnersIDsAreWithinTheParticipantsCap(t *testing.T) {
 		t.Errorf("the schema bounds self at %d, want participants' %d", got, want)
 	}
 }
+
+// The calls that name a window's messages (DeleteSource and BySources) or carry one's context (Remember) bound them as
+// a window does.
+func TestTheCallsNamingAWindowsMessagesBoundThemAsAWindowDoes(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct{ got, want int }{
+		"deleted":      {apiv1.DeleteSourceRequest_MessageIdsMaxItems, apiv1.UploadWindowRequest_MessagesMaxItems},
+		"sources":      {apiv1.BySourcesRequest_MessageIdsMaxItems, apiv1.UploadWindowRequest_MessagesMaxItems},
+		"context":      {apiv1.RememberRequest_ContextMaxItems, apiv1.UploadWindowRequest_ContextMaxItems},
+		"participants": {apiv1.RememberRequest_ParticipantsMaxItems, apiv1.UploadWindowRequest_ParticipantsMaxItems},
+		"self":         {apiv1.RememberRequest_SelfMaxItems, apiv1.UploadWindowRequest_ParticipantsMaxItems},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if tc.got != tc.want {
+				t.Errorf("the schema bounds %s at %d, want a window's %d", name, tc.got, tc.want)
+			}
+		})
+	}
+}
