@@ -7,9 +7,11 @@ import (
 	"net/url"
 	"reflect"
 	"runtime/debug"
+	"strconv"
 	"time"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/reflect/protoreflect"
 
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/traceback"
@@ -136,8 +138,15 @@ func (Attrs) Applied(n int) slog.Attr { return attr("applied", slog.IntValue(n),
 // Ended is a count of grants with no end that were ended.
 func (Attrs) Ended(n int) slog.Attr { return attr("ended", slog.IntValue(n), unreported) }
 
-// Kind is a deferred row's kind.
-func (Attrs) Kind(kind Name) slog.Attr { return attr("kind", slog.StringValue(string(kind)), asTag) }
+// Kind is a deferred row's kind (server.v1's DeferredKind, which shared/ cannot import), by its value's name. A value
+// the enum does not declare is logged by its number.
+func (Attrs) Kind(kind protoreflect.Enum) slog.Attr {
+	name := strconv.Itoa(int(kind.Number()))
+	if value := kind.Descriptor().Values().ByNumber(kind.Number()); value != nil {
+		name = string(value.Name())
+	}
+	return attr("kind", slog.StringValue(name), asTag)
+}
 
 // Set is the name of files the replica copies together, such as control.db or tenant files.
 func (Attrs) Set(set Name) slog.Attr { return attr("set", slog.StringValue(string(set)), asTag) }

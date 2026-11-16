@@ -8,12 +8,14 @@ import (
 	"maps"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
 
+	serverv1 "telephone.computer/server/gen/server/v1"
 	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
 	"telephone.computer/shared/logging"
@@ -25,8 +27,13 @@ import (
 // control is control.db as the server opens it.
 var control = sqlitetest.New(store.OpenControl)
 
-// keyed is a key holding the sentinel. A key is an id, never content, but no log line names one either.
-const keyed = "key-" + logtest.Sentinel
+// doorbell is the kind every case schedules: deferred's CHECK holds a row to the binary's kinds, and the cases' work
+// differs by its key alone.
+const doorbell = serverv1.DeferredKind_DEFERRED_KIND_DOORBELL
+
+// keyed is a key holding the sentinel, whose work panics. A key is an id, never content, but no log line names one
+// either.
+const keyed = "boom:key-" + logtest.Sentinel
 
 // due reads the work due by at, through the ticker's own query.
 func due(ctx context.Context, f *sqltx.File, at time.Time) (rows []controldb.DueDeferredRow, err error) {
@@ -44,8 +51,8 @@ func scheduleIn(ctx context.Context, f *sqltx.File, work controldb.ScheduleDefer
 
 // work is a row a case schedules before its first tick, holding the sentinel as its payload.
 type work struct {
-	kind, key string
-	after     time.Duration // when it is due, from the start
+	key   string        // what its handler does to it, then a colon (see handler)
+	after time.Duration // when it is due, from the start
 }
 
 // tick is one of a case's ticks.
@@ -54,78 +61,76 @@ type tick struct {
 	ran  []string      // the keys it runs, in order
 }
 
-// handlers are the cases' handlers, each telling run the key it runs: recheck succeeds, email fails, boom panics with
-// its payload the first time it runs a key, and chain replaces b's work. No handler runs doorbell.
-func handlers(f *sqltx.File, run func(key string) (first bool)) map[logging.Name]Handler {
-	return map[logging.Name]Handler{
-		"recheck": func(_ context.Context, key string, _ []byte) error {
-			run(key)
-			return nil
-		},
-		"email": func(_ context.Context, key string, _ []byte) error {
-			run(key)
-			return errors.New("resend is down")
-		},
-		"boom": func(_ context.Context, key string, payload []byte) error {
-			if run(key) {
+// handler is the cases' handler, which tells run the key it runs, and then does what the key's prefix says: ok:
+// succeeds, fail: fails, boom: panics with its payload the first time it runs the key, and chain: replaces ok:b's work.
+func handler(f *sqltx.File, run func(key string) (first bool)) map[serverv1.DeferredKind]Handler {
+	return map[serverv1.DeferredKind]Handler{doorbell: func(ctx context.Context, key string, payload []byte) error {
+		first := run(key)
+		switch does, _, _ := strings.Cut(key, ":"); does {
+		case "fail":
+			return errors.New("the gateway is down")
+		case "boom":
+			if first {
 				panic(errors.New(string(payload)))
 			}
-			return nil
-		},
-		"chain": func(ctx context.Context, key string, _ []byte) error {
-			run(key)
+		case "chain":
 			return scheduleIn(ctx, f, controldb.ScheduleDeferredParams{
-				Kind: "recheck", Key: "b", DueAt: time.Now().Add(time.Minute).UnixMilli(), Payload: []byte{},
+				Kind: doorbell, Key: "ok:b", DueAt: time.Now().Add(time.Minute).UnixMilli(), Payload: []byte{},
 			})
-		},
-	}
+		}
+		return nil
+	}}
 }
 
 // ticking are TestATickRunsDueWorkAndKeepsWhatFailed's cases.
 var ticking = map[string]struct {
-	work  []work
-	ticks []tick
-	left  map[string]int64 // each key left, with its attempts
-	log   []string         // lines the log holds; none when it stays empty
+	work      []work
+	unhandled bool // the ticker has no handler
+	ticks     []tick
+	left      map[string]int64 // each key left, with its attempts
+	log       []string         // lines the log holds; none when it stays empty
 }{
 	"due work runs once and goes": {
-		work:  []work{{"recheck", "due", -time.Second}, {"recheck", "later", time.Minute}},
-		ticks: []tick{{0, []string{"due"}}, {0, nil}}, left: map[string]int64{"later": 0},
+		work:  []work{{"ok:due", -time.Second}, {"ok:later", time.Minute}},
+		ticks: []tick{{0, []string{"ok:due"}}, {0, nil}}, left: map[string]int64{"ok:later": 0},
 	},
 	// A tick a millisecond before each backoff ends runs nothing.
 	"failed work waits longer after each failure": {
-		work: []work{{"email", "invite-1", 0}},
+		work: []work{{"fail:1", 0}},
 		ticks: []tick{
-			{0, []string{"invite-1"}},
-			{Backoff(1) - time.Millisecond, nil}, {time.Millisecond, []string{"invite-1"}},
-			{Backoff(2) - time.Millisecond, nil}, {time.Millisecond, []string{"invite-1"}},
-			{Backoff(3) - time.Millisecond, nil}, {time.Millisecond, []string{"invite-1"}},
+			{0, []string{"fail:1"}},
+			{Backoff(1) - time.Millisecond, nil}, {time.Millisecond, []string{"fail:1"}},
+			{Backoff(2) - time.Millisecond, nil}, {time.Millisecond, []string{"fail:1"}},
+			{Backoff(3) - time.Millisecond, nil}, {time.Millisecond, []string{"fail:1"}},
 		},
-		left: map[string]int64{"invite-1": 4},
-		log:  []string{`"msg":"deferred work failed","kind":"email","attempts":4,"err":"resend is down"`},
+		left: map[string]int64{"fail:1": 4},
+		log: []string{
+			`"msg":"deferred work failed","kind":"DEFERRED_KIND_DOORBELL","attempts":4,"err":"the gateway is down"`,
+		},
 	},
-	// Its line names no kind: only the database holds it, and a logged name is one of the code's own.
 	"work without a handler stays": {
-		work: []work{{"doorbell", keyed, 0}}, ticks: []tick{{0, nil}}, left: map[string]int64{keyed: 1},
-		log: []string{`"msg":"deferred work failed","kind":"","attempts":1,"err":"no handler for this kind"`},
+		work: []work{{keyed, 0}}, unhandled: true, ticks: []tick{{0, nil}}, left: map[string]int64{keyed: 1},
+		log: []string{
+			`"msg":"deferred work failed","kind":"DEFERRED_KIND_DOORBELL","attempts":1,"err":"no handler for this kind"`,
+		},
 	},
 	// The panic fails only its own work: the tick goes on to the next, and the panicked work runs again after its
 	// backoff. The log has the panic's type and frames, but not its value.
 	"a panicking handler fails only its own work": {
-		work:  []work{{"boom", keyed, -2 * time.Second}, {"recheck", "next", -time.Second}},
-		ticks: []tick{{0, []string{keyed, "next"}}, {Backoff(1), []string{keyed}}}, left: map[string]int64{},
+		work:  []work{{keyed, -2 * time.Second}, {"ok:next", -time.Second}},
+		ticks: []tick{{0, []string{keyed, "ok:next"}}, {Backoff(1), []string{keyed}}}, left: map[string]int64{},
 		log: []string{
-			`"msg":"deferred work panicked","kind":"boom","panic":"*errors.errorString","frames":["`,
+			`"msg":"deferred work panicked","kind":"DEFERRED_KIND_DOORBELL","panic":"*errors.errorString","frames":["`,
 			// mise's GOFLAGS passes -trimpath, so a frame's file is its import path
 			` telephone.computer/server/deferred/deferred_test.go:`,
 			`"telephone.computer/server/deferred.(*Ticker).call telephone.computer/server/deferred/deferred.go:`,
-			`"msg":"deferred work failed","kind":"boom","attempts":1,"err":"the handler panicked"`,
+			`"msg":"deferred work failed","kind":"DEFERRED_KIND_DOORBELL","attempts":1,"err":"the handler panicked"`,
 		},
 	},
 	// Work replaced after the tick read it, here by the handler before it, is not run: its new row waits its turn.
 	"work replaced before its turn is not run": {
-		work:  []work{{"chain", "a", -2 * time.Second}, {"recheck", "b", -time.Second}},
-		ticks: []tick{{0, []string{"a"}}}, left: map[string]int64{"b": 0},
+		work:  []work{{"chain:a", -2 * time.Second}, {"ok:b", -time.Second}},
+		ticks: []tick{{0, []string{"chain:a"}}}, left: map[string]int64{"ok:b": 0},
 	},
 }
 
@@ -141,18 +146,22 @@ func TestATickRunsDueWorkAndKeepsWhatFailed(t *testing.T) {
 				db := control.Open(t)
 				for _, w := range tc.work {
 					if err := scheduleIn(t.Context(), db, controldb.ScheduleDeferredParams{
-						Kind: w.kind, Key: w.key, DueAt: time.Now().Add(w.after).UnixMilli(), Payload: []byte(logtest.Sentinel),
+						Kind: doorbell, Key: w.key, DueAt: time.Now().Add(w.after).UnixMilli(), Payload: []byte(logtest.Sentinel),
 					}); err != nil {
 						t.Fatal(err)
 					}
 				}
 				var ran, all []string // the keys the tick runs, and every tick
 				log := logtest.New(t)
-				ticker := New(db, handlers(db, func(key string) bool {
+				handlers := handler(db, func(key string) bool {
 					first := !slices.Contains(all, key)
 					ran, all = append(ran, key), append(all, key)
 					return first
-				}), logging.New(log))
+				})
+				if tc.unhandled {
+					handlers = nil
+				}
+				ticker := New(db, handlers, logging.New(log))
 
 				start := time.Now()
 				for _, tick := range tc.ticks {
@@ -205,19 +214,19 @@ func TestTheQueueAgesWhileItsOldestWorkKeepsFailing(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		db := control.Open(t)
-		schedule := func(kind, key string, after time.Duration) error {
+		schedule := func(key string, after time.Duration) error {
 			return scheduleIn(t.Context(), db, controldb.ScheduleDeferredParams{
-				Kind: kind, Key: key, DueAt: time.Now().Add(after).UnixMilli(), Payload: []byte{},
+				Kind: doorbell, Key: key, DueAt: time.Now().Add(after).UnixMilli(), Payload: []byte{},
 			})
 		}
-		ticker := New(db, handlers(db, func(string) bool { return true }), logging.New(logtest.New(t)))
-		if err := errors.Join(schedule("recheck", "later", 3*time.Hour), ticker.Tick(t.Context())); err != nil {
+		ticker := New(db, handler(db, func(string) bool { return true }), logging.New(logtest.New(t)))
+		if err := errors.Join(schedule("ok:later", 3*time.Hour), ticker.Tick(t.Context())); err != nil {
 			t.Fatal(err)
 		}
 		if age := ticker.Age(time.Now()); age != 0 {
 			t.Errorf("with only work due later, the age is %v, want 0", age)
 		}
-		if err := schedule("email", "invite", 0); err != nil {
+		if err := schedule("fail:1", 0); err != nil {
 			t.Fatal(err)
 		}
 		for range 90 {
@@ -229,7 +238,7 @@ func TestTheQueueAgesWhileItsOldestWorkKeepsFailing(t *testing.T) {
 		if age := ticker.Age(time.Now()); age != 90*Interval {
 			t.Errorf("after 90 intervals of failing, the age is %v, want %v", age, 90*Interval)
 		}
-		if err := errors.Join(schedule("email", "invite", 0), ticker.Tick(t.Context())); err != nil {
+		if err := errors.Join(schedule("fail:1", 0), ticker.Tick(t.Context())); err != nil {
 			t.Fatal(err)
 		}
 		if age := ticker.Age(time.Now()); age != 0 {
@@ -244,12 +253,12 @@ func TestRunTicksOnceAnInterval(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		db := control.Open(t)
 		if err := scheduleIn(t.Context(), db, controldb.ScheduleDeferredParams{
-			Kind: "recheck", Key: "k", DueAt: time.Now().Add(Interval / 2).UnixMilli(), Payload: []byte{},
+			Kind: doorbell, Key: "k", DueAt: time.Now().Add(Interval / 2).UnixMilli(), Payload: []byte{},
 		}); err != nil {
 			t.Fatal(err)
 		}
 		var ran atomic.Int32
-		ticker := New(db, map[logging.Name]Handler{"recheck": func(context.Context, string, []byte) error {
+		ticker := New(db, map[serverv1.DeferredKind]Handler{doorbell: func(context.Context, string, []byte) error {
 			ran.Add(1)
 			return nil
 		}}, slog.New(slog.DiscardHandler))
@@ -296,13 +305,13 @@ func TestWorkIsClaimedBeforeItsHandlerRuns(t *testing.T) {
 		}
 		db, restarted := handles[0], handles[1]
 		if err := scheduleIn(t.Context(), db, controldb.ScheduleDeferredParams{
-			Kind: "boom", Key: "user-1", DueAt: time.Now().Add(-time.Second).UnixMilli(), Payload: []byte{},
+			Kind: doorbell, Key: "device-1", DueAt: time.Now().Add(-time.Second).UnixMilli(), Payload: []byte{},
 		}); err != nil {
 			t.Fatal(err)
 		}
 		var dueNow, dueAfterBackoff []controldb.DueDeferredRow
 		var readErr error
-		ticker := New(db, map[logging.Name]Handler{"boom": func(ctx context.Context, _ string, _ []byte) error {
+		ticker := New(db, map[serverv1.DeferredKind]Handler{doorbell: func(ctx context.Context, _ string, _ []byte) error {
 			dueNow, readErr = due(ctx, restarted, time.Now())
 			if readErr == nil {
 				dueAfterBackoff, readErr = due(ctx, restarted, time.Now().Add(Backoff(1)))
@@ -326,13 +335,13 @@ func TestATickDrainsMoreThanABatch(t *testing.T) {
 		const n = 2*batch + 50
 		for i := range n {
 			if err := scheduleIn(t.Context(), db, controldb.ScheduleDeferredParams{
-				Kind: "recheck", Key: time.Duration(i).String(), DueAt: time.Now().UnixMilli(), Payload: []byte{},
+				Kind: doorbell, Key: time.Duration(i).String(), DueAt: time.Now().UnixMilli(), Payload: []byte{},
 			}); err != nil {
 				t.Fatal(err)
 			}
 		}
 		ran := 0
-		ticker := New(db, map[logging.Name]Handler{"recheck": func(context.Context, string, []byte) error {
+		ticker := New(db, map[serverv1.DeferredKind]Handler{doorbell: func(context.Context, string, []byte) error {
 			ran++
 			return nil
 		}}, slog.New(slog.DiscardHandler))
@@ -354,20 +363,21 @@ func TestWorkScheduledWhileItRunsIsKept(t *testing.T) {
 		db := control.Open(t)
 		schedule := func(payload string) error {
 			return scheduleIn(t.Context(), db, controldb.ScheduleDeferredParams{
-				Kind: "doorbell", Key: "user-1", DueAt: time.Now().Add(-time.Second).UnixMilli(), Payload: []byte(payload),
+				Kind: doorbell, Key: "device-1", DueAt: time.Now().Add(-time.Second).UnixMilli(), Payload: []byte(payload),
 			})
 		}
 		if err := schedule("old"); err != nil {
 			t.Fatal(err)
 		}
 		started, release := make(chan struct{}), make(chan struct{})
-		ticker := New(db, map[logging.Name]Handler{"doorbell": func(_ context.Context, _ string, payload []byte) error {
+		run := func(_ context.Context, _ string, payload []byte) error {
 			if string(payload) == "old" {
 				close(started)
 				<-release
 			}
 			return nil
-		}}, slog.New(slog.DiscardHandler))
+		}
+		ticker := New(db, map[serverv1.DeferredKind]Handler{doorbell: run}, slog.New(slog.DiscardHandler))
 
 		var ticking sync.WaitGroup
 		var tickErr error

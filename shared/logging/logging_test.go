@@ -21,6 +21,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/logtest"
 	"telephone.computer/shared/sensitive"
 	"telephone.computer/shared/traceback"
@@ -155,10 +156,11 @@ func TestAnErrorLineIsReportedWithoutItsErrorText(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var r reports
 		out := logtest.New(t)
-		logger := NewReporting(out, &r).With(Attr.Kind("email"), slog.String("user", logtest.Sentinel))
+		logger := NewReporting(out, &r).With(Attr.Kind(apiv1.PushGateway_PUSH_GATEWAY_FCM),
+			slog.String("user", logtest.Sentinel))
 		spec := connect.Spec{Procedure: "/api.v1.StateService/GetState"}
 		const file = "tenants/5f0c9a3e.db" // an error's text the log keeps, which may name a user
-		renamed := Attr.Kind("push")
+		renamed := Attr.Kind(apiv1.Platform_PLATFORM_IOS)
 		renamed.Key = logtest.Sentinel // a value passed where a key goes, onto a tag Attr made
 		logger.Warn("deferred work failed", Attr.Err(errors.New("resend is down")))
 		logger.Error("call failed", Attr.Procedure(spec), Attr.Code(connect.CodeInternal), Attr.Elapsed(1500*time.Millisecond),
@@ -169,9 +171,9 @@ func TestAnErrorLineIsReportedWithoutItsErrorText(t *testing.T) {
 		if len(r.got) != 2 {
 			t.Fatalf("%d reports, want one per Error line", len(r.got))
 		}
-		failed, panicked := r.got[0], r.got[1]
+		failed, panicked, fcm := r.got[0], r.got[1], apiv1.PushGateway_PUSH_GATEWAY_FCM.String()
 		if failed.Message() != "call failed" || failed.Transaction() != spec.Procedure ||
-			!maps.Equal(failed.Tags(), map[string]string{"kind": "email", "code": "internal"}) ||
+			!maps.Equal(failed.Tags(), map[string]string{"kind": fcm, "code": "internal"}) ||
 			!maps.Equal(failed.Extra(), map[string]int64{"ms": 1500}) || failed.Exception() != "" ||
 			len(failed.Frames()) != 0 || !failed.Time().Equal(time.Now()) {
 			t.Errorf("the failed call reported %+v", failed)

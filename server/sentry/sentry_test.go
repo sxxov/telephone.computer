@@ -164,23 +164,23 @@ func TestAfterSentryAsksForNoMoreNothingIsSentUntilItsTime(t *testing.T) {
 					limited.Header.Set("Retry-After", after)
 				}
 				// The dropped report, were it sent meanwhile, would pass neither exchange's check, which fails the test.
-				up := httpstub.New(t, sent(limited, tag("kind", "refused")), sent(taken, tag("kind", "sent")))
+				up := httpstub.New(t, sent(limited, tag("set", "refused")), sent(taken, tag("set", "sent")))
 				reports, err := sentry.New(project, up, logging.New(log))
 				if err != nil {
 					t.Fatal(err)
 				}
 				logger := logging.NewReporting(log, reports)
-				logger.Error("deferred work panicked", logging.Attr.Kind("refused"))
+				logger.Error("deferred work panicked", logging.Attr.Set("refused"))
 				synctest.Wait() // until the client has sent it
 				notSent := 1    // the refused report
 				if tc.wait > 0 {
 					time.Sleep(tc.wait - time.Second)
-					logger.Error("deferred work panicked", logging.Attr.Kind("dropped"))
+					logger.Error("deferred work panicked", logging.Attr.Set("dropped"))
 					synctest.Wait() // until the client has dropped it
 					time.Sleep(time.Second)
 					notSent++
 				}
-				logger.Error("deferred work panicked", logging.Attr.Kind("sent"))
+				logger.Error("deferred work panicked", logging.Attr.Set("sent"))
 				if err := reports.Close(t.Context()); err != nil {
 					t.Fatal(err)
 				}

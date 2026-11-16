@@ -20,6 +20,7 @@ import (
 	"telephone.computer/server/authz"
 	billingdb "telephone.computer/server/billing/gen"
 	"telephone.computer/server/config"
+	serverv1 "telephone.computer/server/gen/server/v1"
 	"telephone.computer/server/identity/idtoken"
 	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
@@ -191,7 +192,8 @@ func (b *bench) versions(ctx context.Context) ([3]int64, error) {
 func (b *bench) rechecks(ctx context.Context) ([]string, error) {
 	var out []string
 	err := b.f.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, "SELECT key, due_at FROM deferred WHERE kind = ? ORDER BY key", Recheck)
+		rows, err := tx.QueryContext(ctx, "SELECT key, due_at FROM deferred WHERE kind = ? ORDER BY key",
+			serverv1.DeferredKind_DEFERRED_KIND_STORE_RECHECK)
 		if err != nil {
 			return err
 		}

@@ -7,6 +7,7 @@ package controldb
 import (
 	"database/sql"
 
+	server "telephone.computer/server/gen/server/v1"
 	api "telephone.computer/shared/gen/api/v1"
 )
 
@@ -25,12 +26,12 @@ type CommittedWindow struct {
 
 type Deferred struct {
 	ID         int64
-	Kind       string
+	Kind       server.DeferredKind
 	Key        string
 	DueAt      int64
+	FirstDueAt int64
 	Attempts   int64
 	Payload    []byte
-	FirstDueAt int64
 }
 
 type DeletionLog struct {

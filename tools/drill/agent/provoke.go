@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"telephone.computer/server/alert"
+	serverv1 "telephone.computer/server/gen/server/v1"
 	"telephone.computer/server/replica"
 	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
@@ -41,8 +42,8 @@ const (
 // provoke does one step of making each alert fire on the server's machine (tools/drill's alerts phase):
 //   - slow grows control.db, so its next copy is slower than its interval;
 //   - late makes the replica's snapshot folder unusable to the server, so every copy fails and the copy falls behind,
-//     then schedules deferred work first due lateBy ago that no handler runs, a change the next pass fails to copy,
-//     and fills the volume past alert.DiskPercent;
+//     then schedules deferred work first due lateBy ago that fails each time it runs, a change the next pass fails
+//     to copy, and fills the volume past alert.DiskPercent;
 //   - undo makes the snapshot folder usable again, puts the late work off for a year, empties the volume of the
 //     filler, and waits until every change before it is in the bucket, so no pass is copying when the drill purges.
 //
@@ -69,7 +70,7 @@ func provoke(ctx context.Context, s server, step string) (synthetic.Provoked, er
 		}
 		return synthetic.Provoked{Did: []string{
 			"made the replica's snapshot folder unusable to the server",
-			fmt.Sprintf("scheduled work first due %s ago that no handler runs", lateBy),
+			fmt.Sprintf("scheduled work first due %s ago that fails each time it runs", lateBy),
 			fmt.Sprintf("filled the volume to %d%% with %d MiB", fullPercent, wrote>>20),
 		}}, err
 	case "undo":
@@ -110,7 +111,8 @@ func grow(ctx context.Context, path string) error {
 					return err
 				}
 				if err := q.ScheduleDeferred(ctx, controldb.ScheduleDeferredParams{
-					Kind: "drill-filler", Key: fmt.Sprint(j), DueAt: time.Now().AddDate(1, 0, 0).UnixMilli(),
+					Kind: serverv1.DeferredKind_DEFERRED_KIND_DOORBELL, Key: "drill-filler-" + fmt.Sprint(j),
+					DueAt:   time.Now().AddDate(1, 0, 0).UnixMilli(),
 					Payload: payload,
 				}); err != nil {
 					return err
@@ -125,9 +127,14 @@ func grow(ctx context.Context, path string) error {
 	return nil
 }
 
-// late is the work the late step schedules, which no handler runs, due at due.
+// late is the work the late step schedules, due at due: a doorbell that fails each time it runs, since the server wires
+// no doorbell handler yet and its payload would not decode in one, so it ages while it waits out its backoff, as work
+// that keeps failing does.
 func late(due time.Time) controldb.ScheduleDeferredParams {
-	return controldb.ScheduleDeferredParams{Kind: "drill-late", Key: "late", DueAt: due.UnixMilli(), Payload: []byte{}}
+	return controldb.ScheduleDeferredParams{
+		Kind: serverv1.DeferredKind_DEFERRED_KIND_DOORBELL, Key: "drill-late", DueAt: due.UnixMilli(),
+		Payload: []byte{0x0f}, // field 1 of wire type 7, which protobuf has not
+	}
 }
 
 // schedule schedules work in control.db at path, in a write of its own.

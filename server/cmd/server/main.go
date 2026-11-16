@@ -28,6 +28,7 @@ import (
 	"telephone.computer/server/billing"
 	"telephone.computer/server/config"
 	"telephone.computer/server/deferred"
+	serverv1 "telephone.computer/server/gen/server/v1"
 	"telephone.computer/server/harden"
 	"telephone.computer/server/identity/idtoken"
 	"telephone.computer/server/replica"
@@ -169,7 +170,9 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger, ready func
 	defer wg.Wait()
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	ticker := deferred.New(data.Control, map[logging.Name]deferred.Handler{billing.Recheck: bills.Recheck}, logger)
+	ticker := deferred.New(data.Control, map[serverv1.DeferredKind]deferred.Handler{
+		serverv1.DeferredKind_DEFERRED_KIND_STORE_RECHECK: bills.Recheck,
+	}, logger)
 	wg.Go(func() { ticker.Run(ctx) })
 	wg.Go(func() { copies.Run(ctx) })
 	wg.Go(func() { alert.Run(ctx, cfg.DataDir, copies, ticker, logger) })

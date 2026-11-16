@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"time"
 
+	serverv1 "telephone.computer/server/gen/server/v1"
 	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
 	"telephone.computer/shared/digest"
@@ -43,7 +44,7 @@ func (v Volume) Build(ctx context.Context, dir string) error {
 		q := controldb.New(tx)
 		for i := range v.Deferred {
 			err = errors.Join(err, q.ScheduleDeferred(ctx, controldb.ScheduleDeferredParams{
-				Kind: "storetest", Key: strconv.Itoa(i), DueAt: 1, Payload: []byte{},
+				Kind: serverv1.DeferredKind_DEFERRED_KIND_DOORBELL, Key: strconv.Itoa(i), DueAt: 1, Payload: []byte{},
 			}))
 		}
 		for _, user := range v.Deleted {

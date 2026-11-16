@@ -9,13 +9,10 @@ import (
 
 	"telephone.computer/server/authz"
 	billingdb "telephone.computer/server/billing/gen"
+	serverv1 "telephone.computer/server/gen/server/v1"
 	controldb "telephone.computer/server/store/control/gen"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 )
-
-// Recheck is the deferred work that asks a paying subscription's store about it once its paid period ends, keyed by
-// recheckKey: a renewal whose notification never came is not lost, and a renewal that never happened lapses it.
-const Recheck = "billing.recheck"
 
 // recheckKey is the key of a subscription's recheck: its store's enum name and its ref, which holds no slash before
 // the store's name ends.
@@ -58,7 +55,8 @@ func record(ctx context.Context, tx *sql.Tx, f fact, now time.Time) (billingdb.S
 	}
 	if paying(row.Status) && row.AccessUntil > now.UnixMilli() {
 		err = controldb.New(tx).ScheduleDeferred(ctx, controldb.ScheduleDeferredParams{
-			Kind: Recheck, Key: recheckKey(row.Store, row.Ref), DueAt: row.AccessUntil, Payload: []byte{},
+			Kind: serverv1.DeferredKind_DEFERRED_KIND_STORE_RECHECK, Key: recheckKey(row.Store, row.Ref),
+			DueAt: row.AccessUntil, Payload: []byte{},
 		})
 	}
 	return row, err == nil, err

@@ -13,6 +13,7 @@ import (
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	"telephone.computer/server/config"
 	"telephone.computer/server/deferred"
+	serverv1 "telephone.computer/server/gen/server/v1"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/httpstub"
 	"telephone.computer/shared/logging"
@@ -128,7 +129,9 @@ func TestTheStoreIsAskedAboutASubscriptionWhenItsPeriodEnds(t *testing.T) {
 					t.Fatal(err)
 				}
 				time.Sleep(time.Until(later))
-				ticker := deferred.New(b.f, map[logging.Name]deferred.Handler{Recheck: b.s.Recheck}, logging.New(io.Discard))
+				ticker := deferred.New(b.f, map[serverv1.DeferredKind]deferred.Handler{
+					serverv1.DeferredKind_DEFERRED_KIND_STORE_RECHECK: b.s.Recheck,
+				}, logging.New(io.Discard))
 				if err := ticker.Tick(t.Context()); err != nil {
 					t.Fatal(err)
 				}

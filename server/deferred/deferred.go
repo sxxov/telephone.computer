@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	serverv1 "telephone.computer/server/gen/server/v1"
 	controldb "telephone.computer/server/store/control/gen"
 	"telephone.computer/shared/backoff"
 	"telephone.computer/shared/logging"
@@ -22,8 +23,9 @@ import (
 // Interval is how often the ticker runs.
 const Interval = time.Minute
 
-// errNoHandler fails a row whose kind no handler runs: a binary older than its data, or a handler not wired in. The
-// row stays, so the work runs once a binary that knows the kind does.
+// errNoHandler fails a row whose kind no handler runs: a handler not wired in. The row stays, so the work runs once a
+// binary that wires one does. A kind the binary does not know cannot be stored: deferred's CHECK holds kind to the
+// binary's own, and sqltx.Up refuses a binary older than its database.
 var errNoHandler = errors.New("no handler for this kind")
 
 // errPanicked fails a row whose handler panicked, in place of the panic's value.
@@ -33,23 +35,22 @@ var errPanicked = errors.New("the handler panicked")
 // one tick without holding it all in memory.
 const batch = 100
 
-// A Handler does one kind of work for key. It runs outside any transaction, so it may call the network. When it
-// returns nil the row goes; an error keeps the row and runs it again later, each retry waiting longer.
+// A Handler does one kind of work for key, with the payload, the kind's message (schema/server/v1) in binary. It runs
+// outside any transaction, so it may call the network. When it returns nil the row goes; an error keeps the row and
+// runs it again later, each retry waiting longer.
 type Handler func(ctx context.Context, key string, payload []byte) error
 
 // Ticker runs due work.
 type Ticker struct {
 	control  *sqltx.File
-	handlers map[logging.Name]Handler
+	handlers map[serverv1.DeferredKind]Handler
 	logger   *slog.Logger
 	// firstDue is when the oldest work first fell due, in Unix milliseconds, as the last tick read it; 0 for none.
 	firstDue atomic.Int64
 }
 
-// New returns a Ticker over control.db that runs each kind of work with its handler. The kinds are the code's own
-// constants, so the log names a row's kind as its handler's is named here, and the kind of a row no handler runs, which
-// only the database holds, not at all.
-func New(control *sqltx.File, handlers map[logging.Name]Handler, logger *slog.Logger) *Ticker {
+// New returns a Ticker over control.db that runs each kind of work with its handler.
+func New(control *sqltx.File, handlers map[serverv1.DeferredKind]Handler, logger *slog.Logger) *Ticker {
 	return &Ticker{control: control, handlers: handlers, logger: logger}
 }
 
@@ -132,9 +133,8 @@ func (t *Ticker) run(ctx context.Context, row controldb.DueDeferredRow, now time
 	if err != nil || claimed == 0 {
 		return err
 	}
-	kind, handler := t.handler(row.Kind)
-	if handler != nil {
-		err = t.call(ctx, kind, handler, row)
+	if handler := t.handlers[row.Kind]; handler != nil {
+		err = t.call(ctx, handler, row)
 	} else {
 		err = errNoHandler
 	}
@@ -142,30 +142,19 @@ func (t *Ticker) run(ctx context.Context, row controldb.DueDeferredRow, now time
 		done := context.WithoutCancel(ctx)
 		return t.control.Write(done, func(tx *sql.Tx) error { return controldb.New(tx).FinishDeferred(done, row.ID) })
 	}
-	t.logger.Warn("deferred work failed", logging.Attr.Kind(kind), logging.Attr.Attempts(row.Attempts+1),
+	t.logger.Warn("deferred work failed", logging.Attr.Kind(row.Kind), logging.Attr.Attempts(row.Attempts+1),
 		logging.Attr.Err(err))
 	return nil
-}
-
-// handler returns the handler of a row's kind, and that kind as New was given it: a constant of the code's, where the
-// row's copy came from the database. A kind no handler runs gives "" and nil.
-func (t *Ticker) handler(kind string) (logging.Name, Handler) {
-	for name, handler := range t.handlers {
-		if string(name) == kind {
-			return name, handler
-		}
-	}
-	return "", nil
 }
 
 // call runs a row's handler where the job enters, as Connect does a call (RFC §7.4; scope.Recovers lists this
 // package): a panic fails only this row, which its claim has backed off like any failure, and the ticker goes on to the
 // next. The panic is logged as its type and the frames, never its value, which may quote the work's payload, a value
 // treated as hostile. A panic on a goroutine the handler starts is not caught.
-func (t *Ticker) call(ctx context.Context, kind logging.Name, handler Handler, row controldb.DueDeferredRow) (err error) {
+func (t *Ticker) call(ctx context.Context, handler Handler, row controldb.DueDeferredRow) (err error) {
 	defer func() {
 		if value := recover(); value != nil {
-			t.logger.Error("deferred work panicked", logging.Attr.Kind(kind),
+			t.logger.Error("deferred work panicked", logging.Attr.Kind(row.Kind),
 				logging.Attr.Panic(reflect.TypeOf(value)), logging.Attr.Stack())
 			err = errPanicked
 		}

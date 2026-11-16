@@ -8,6 +8,7 @@ package controldb
 import (
 	"context"
 
+	server "telephone.computer/server/gen/server/v1"
 	api "telephone.computer/shared/gen/api/v1"
 )
 
@@ -268,7 +269,7 @@ type DueDeferredParams struct {
 
 type DueDeferredRow struct {
 	ID       int64
-	Kind     string
+	Kind     server.DeferredKind
 	Key      string
 	Attempts int64
 	Payload  []byte
@@ -608,7 +609,7 @@ VALUES (?1, ?2, ?3, ?3, ?4)
 `
 
 type ScheduleDeferredParams struct {
-	Kind    string
+	Kind    server.DeferredKind
 	Key     string
 	DueAt   int64
 	Payload []byte

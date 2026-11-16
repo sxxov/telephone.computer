@@ -9,6 +9,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	serverv1 "telephone.computer/server/gen/server/v1"
 	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
 	"telephone.computer/shared/sqlitetest"
@@ -29,7 +30,7 @@ func TestAReadIsAnsweredWhileAWriteTransactionIsOpen(t *testing.T) {
 		schedule := func(key string) func(*sql.Tx) error {
 			return func(tx *sql.Tx) error {
 				return controldb.New(tx).ScheduleDeferred(t.Context(), controldb.ScheduleDeferredParams{
-					Kind: "recheck", Key: key, DueAt: 1, Payload: []byte{},
+					Kind: serverv1.DeferredKind_DEFERRED_KIND_DOORBELL, Key: key, DueAt: 1, Payload: []byte{},
 				})
 			}
 		}

@@ -1,0 +1,104 @@
+package control_test
+
+import (
+	"database/sql"
+	"errors"
+	"io/fs"
+	"path/filepath"
+	"slices"
+	"testing"
+	"testing/fstest"
+
+	serverv1 "telephone.computer/server/gen/server/v1"
+	"telephone.computer/server/store"
+	"telephone.computer/server/store/control"
+	controldb "telephone.computer/server/store/control/gen"
+	"telephone.computer/shared/sqlitetest"
+	"telephone.computer/shared/sqltx"
+)
+
+// before returns control.db's migrations that come before the named one.
+func before(t *testing.T, name string) fstest.MapFS {
+	names, err := fs.Glob(control.Migrations, "*.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := fstest.MapFS{}
+	for _, n := range names[:slices.Index(names, name)] {
+		body, err := fs.ReadFile(control.Migrations, n)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files[n] = &fstest.MapFile{Data: body}
+	}
+	return files
+}
+
+// Work scheduled while deferred's kind was free text is still there, column for column, once the kind is held to the
+// enum, and work scheduled after it takes an id none of it had.
+func TestWorkScheduledBeforeKindsWereAnEnumSurvivesTheirMigration(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "control.db")
+	old, err := sqlitetest.Mattn(t.Context(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sqltx.Up(t.Context(), old, before(t, "0010_deferred_kinds.sql")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := old.ExecContext(t.Context(),
+		`INSERT INTO deferred (id, kind, key, due_at, first_due_at, attempts, payload)
+		VALUES (3, ?, 'device-1', 2000, 1000, 2, x'0a01'), (7, ?, 'subscription-1', 5000, 5000, 0, x'')`,
+		serverv1.DeferredKind_DEFERRED_KIND_DOORBELL, serverv1.DeferredKind_DEFERRED_KIND_STORE_RECHECK,
+	); err != nil {
+		t.Fatal(err)
+	}
+	if err := old.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	f, err := store.OpenControl(t.Context(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = f.Close() })
+	if err := f.Write(t.Context(), func(tx *sql.Tx) error {
+		return controldb.New(tx).ScheduleDeferred(t.Context(), controldb.ScheduleDeferredParams{
+			Kind: serverv1.DeferredKind_DEFERRED_KIND_DOORBELL, Key: "device-2", DueAt: 9000, Payload: []byte{},
+		})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var got []controldb.Deferred
+	if err := f.Read(t.Context(), func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(t.Context(),
+			"SELECT id, kind, key, due_at, first_due_at, attempts, payload FROM deferred ORDER BY id")
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var d controldb.Deferred
+			if err := rows.Scan(&d.ID, &d.Kind, &d.Key, &d.DueAt, &d.FirstDueAt, &d.Attempts, &d.Payload); err != nil {
+				return errors.Join(err, rows.Close())
+			}
+			got = append(got, d)
+		}
+		return errors.Join(rows.Err(), rows.Close())
+	}); err != nil {
+		t.Fatal(err)
+	}
+	want := []controldb.Deferred{
+		{ID: 3, Kind: serverv1.DeferredKind_DEFERRED_KIND_DOORBELL, Key: "device-1", DueAt: 2000, FirstDueAt: 1000,
+			Attempts: 2, Payload: []byte{0x0a, 0x01}},
+		{ID: 7, Kind: serverv1.DeferredKind_DEFERRED_KIND_STORE_RECHECK, Key: "subscription-1", DueAt: 5000,
+			FirstDueAt: 5000, Payload: []byte{}},
+		{ID: 8, Kind: serverv1.DeferredKind_DEFERRED_KIND_DOORBELL, Key: "device-2", DueAt: 9000, FirstDueAt: 9000,
+			Payload: []byte{}},
+	}
+	if !slices.EqualFunc(got, want, func(a, b controldb.Deferred) bool {
+		return a.ID == b.ID && a.Kind == b.Kind && a.Key == b.Key && a.DueAt == b.DueAt && a.FirstDueAt == b.FirstDueAt &&
+			a.Attempts == b.Attempts && string(a.Payload) == string(b.Payload)
+	}) {
+		t.Errorf("after the migration deferred holds %+v, want %+v", got, want)
+	}
+}

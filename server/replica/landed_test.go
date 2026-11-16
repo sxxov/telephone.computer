@@ -16,6 +16,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	serverv1 "telephone.computer/server/gen/server/v1"
 	"telephone.computer/server/replica"
 	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
@@ -26,7 +27,7 @@ import (
 func write(ctx context.Context, f *sqltx.File, key string) error {
 	return f.Write(ctx, func(tx *sql.Tx) error {
 		return controldb.New(tx).ScheduleDeferred(ctx, controldb.ScheduleDeferredParams{
-			Kind: "landed", Key: key, DueAt: 1, Payload: []byte{},
+			Kind: serverv1.DeferredKind_DEFERRED_KIND_DOORBELL, Key: key, DueAt: 1, Payload: []byte{},
 		})
 	})
 }
