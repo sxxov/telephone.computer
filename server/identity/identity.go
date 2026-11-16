@@ -28,10 +28,6 @@ const tokenBytes = 32
 // server offers tells two addresses apart by it.
 func EmailDigest(address string) string { return digest.Sum(digest.Email, strings.ToLower(address)) }
 
-// PushRoute is where the server takes web pushes (RFC §7.7): a push endpoint is the server's public URL, PushRoute and
-// the endpoint's secret, and the push relay mounts it (push.Route).
-const PushRoute = push.Path
-
 // Service serves AuthService and DeviceService over control.db.
 type Service struct {
 	control *sqltx.File
@@ -39,7 +35,8 @@ type Service struct {
 	// landed returns once the bucket holds a copy of control.db with every write committed before it
 	// (replica.Landed), or refuses.
 	landed func(context.Context) error
-	// pushURL is the start of every web push endpoint: the server's public URL and PushRoute.
+	// pushURL is the start of every web push endpoint: the server's public URL and push.Path, which the push relay
+	// mounts.
 	pushURL string
 	// challenges are the challenge doorbells sent to push tokens not yet proven.
 	challenges *challenges
@@ -53,7 +50,7 @@ func New(control *sqltx.File, tokens *idtoken.Checker, landed func(context.Conte
 	gateways push.Gateways, logger *slog.Logger,
 ) *Service {
 	return &Service{
-		control: control, tokens: tokens, landed: landed, pushURL: publicURL + PushRoute,
+		control: control, tokens: tokens, landed: landed, pushURL: publicURL + push.Path,
 		challenges: newChallenges(gateways), logger: logger,
 	}
 }

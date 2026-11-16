@@ -88,7 +88,7 @@ func prove(ctx context.Context, t *testing.T, s *identity.Service, client *http.
 
 // secretOf is the secret of an endpoint the server gave, or fails the test.
 func secretOf(t *testing.T, endpoint string) string {
-	secret, ok := strings.CutPrefix(endpoint, publicURL+identity.PushRoute)
+	secret, ok := strings.CutPrefix(endpoint, publicURL+push.Path)
 	if !ok || len(secret) != base64.RawURLEncoding.EncodedLen(identity.TokenBytes) || strings.Contains(secret, "/") {
 		t.Errorf("an endpoint is %q, want the server's push route and a secret of TokenBytes", endpoint)
 	}
