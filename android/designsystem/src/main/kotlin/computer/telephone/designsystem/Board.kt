@@ -24,8 +24,9 @@ internal annotation class BoardPreviews
 // which is as tall as its samples, is never cut at the phone's height even at the largest text.
 private const val BOARD_DEVICE = "spec:width=412dp,height=4000dp,dpi=420"
 
-// The largest font scale the system's settings offer, which Android 14 and later scale nonlinearly.
-private const val LARGEST_FONT_SCALE = 2f
+// The largest font scale the system's settings offer, which Android 14 and later scale nonlinearly. The boards draw
+// at it, and so does a feature screen's preview or test of the largest text.
+const val LARGEST_FONT_SCALE = 2f
 
 // The surface a board's samples sit on, as their screen draws it.
 internal enum class Page {
