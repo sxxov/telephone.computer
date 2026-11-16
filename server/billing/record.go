@@ -18,7 +18,9 @@ import (
 // schedule schedules, in tx, the recheck of the subscription in row when its access ends: the deferred work that asks
 // its store about it then, so a renewal whose notification never came is not lost, and a renewal that never happened
 // lapses it. Its payload names the subscription. Its key, one per subscription so scheduling it again replaces it, is
-// the store's stored name, as every stored copy of a Store, and the ref; the handler reads only the payload.
+// the store's stored name, as every stored copy of a Store, and the ref; the handler reads only the payload. The
+// control.db trigger store_subscription_recheck builds the same key to delete the recheck with its subscription, and
+// so with its payer's account, which a Play ref, a purchase token, must not outlive.
 func schedule(ctx context.Context, tx *sql.Tx, row billingdb.StoreSubscription) error {
 	store, err := row.Store.Value()
 	if err != nil {
