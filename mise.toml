@@ -321,12 +321,13 @@ depends = ["build:core:android"]
 run = "rm -f {{vars.android_debug_product}} && go run ./tools/heavy gradle --no-daemon -p android :app:assembleDebug && go run ./tools/serverurl {{vars.android_debug_product}}"
 
 # Each task that installs an app build reads its server (tools/serverurl) first, so a build that carries a server it
-# may not never runs.
+# may not never runs. monkey opens the app; with system keys off, as a device without hardware keys has none, it
+# injects the launch rather than aborting.
 [tasks."dev:android"]
 description = "Install the debug Android app on the device ANDROID_SERIAL names and open it, against the local server, mise run dev:server on DEV_SERVER_PORT, which adb reverse carries from the device's loopback to this Mac's; it fails first unless the build carries that or staging-v3 (tools/serverurl -dev)"
 depends = ["build:core:android"]
 env = { TELEPHONE_SERVER = "http://localhost:{{env.DEV_SERVER_PORT}}" }
-run = "rm -f {{vars.android_debug_product}} {{vars.android_debug_apk}} && go run ./tools/heavy gradle --no-daemon -p android :app:assembleDebug && go run ./tools/serverurl -dev {{vars.android_debug_product}} && adb -s $ANDROID_SERIAL reverse tcp:$DEV_SERVER_PORT tcp:$DEV_SERVER_PORT && adb -s $ANDROID_SERIAL install -r {{vars.android_debug_apk}} && adb -s $ANDROID_SERIAL shell monkey -p {{vars.android_debug_id}} -c android.intent.category.LAUNCHER 1"
+run = "rm -f {{vars.android_debug_product}} {{vars.android_debug_apk}} && go run ./tools/heavy gradle --no-daemon -p android :app:assembleDebug && go run ./tools/serverurl -dev {{vars.android_debug_product}} && adb -s $ANDROID_SERIAL reverse tcp:$DEV_SERVER_PORT tcp:$DEV_SERVER_PORT && adb -s $ANDROID_SERIAL install -r {{vars.android_debug_apk}} && adb -s $ANDROID_SERIAL shell monkey --pct-syskeys 0 -p {{vars.android_debug_id}} -c android.intent.category.LAUNCHER 1"
 
 [tasks."test:android-l3"]
 description = "Android L3 on the JVM (RFC 9.1): Roborazzi compares the previews of designsystem and every feature module with their src/test/snapshots; gradle -p android recordRoborazziDebug rewrites them"
