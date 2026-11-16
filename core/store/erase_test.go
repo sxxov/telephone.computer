@@ -7,7 +7,9 @@ import (
 	"strings"
 	"testing"
 	"testing/synctest"
+	"time"
 
+	corev1 "telephone.computer/core/api/gen/core/v1"
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/shared/logtest"
 )
@@ -27,7 +29,8 @@ var textDeletes = map[string]func(*coredb.Queries, int64) error{
 // throughout, as the core keeps it. secure_delete zeroes the pages that held the text, its own and the search index's,
 // and Erase truncates the WAL, whose frames of the write that put the text there would otherwise keep it until SQLite
 // wrote over them. The text is longer than a page, so it spills onto overflow pages. The WAL holds the text first, so
-// the scan is seen to find it.
+// the scan is seen to find it. The chat is on show, as it is when a delete arrives: its observed query, which reads
+// between commits, holds no read the checkpoint waits for, and takes the delete once Erase returns.
 func TestADeletedMessagesTextLeavesTheFileAndItsWALAsEraseReturns(t *testing.T) {
 	t.Parallel()
 	for name, remove := range textDeletes {
@@ -53,8 +56,17 @@ func TestADeletedMessagesTextLeavesTheFileAndItsWALAsEraseReturns(t *testing.T) 
 				if _, held, err := logtest.FileHolds(path + "-wal"); err != nil || !held {
 					t.Fatalf("the WAL holds none of the message to begin with (%v)", err)
 				}
+				updates := observe(t.Context(), s, &corev1.ObserveTimelineRequest{ChatKey: seedKey, Limit: 10})
+				if _, err := next(updates); err != nil {
+					t.Fatal(err)
+				}
 				if err := s.Erase(t.Context(), func(q *coredb.Queries) error { return remove(q, rowids[0]) }); err != nil {
 					t.Fatal(err)
+				}
+				select {
+				case <-updates:
+				case <-time.After(5 * time.Second):
+					t.Error("the chat on show took nothing of the delete within 5 s")
 				}
 				for _, p := range []string{path, path + "-wal"} {
 					if form, held, err := logtest.FileHolds(p); err != nil || held {
