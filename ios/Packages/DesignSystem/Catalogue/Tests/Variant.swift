@@ -3,6 +3,10 @@ import SwiftUI
 import Testing
 import UIKit
 
+/// The snapshot suites, one after another: each sets the catalogue app's one key window's root controller, and the
+/// screens' suite suspends while a screen settles, so a suite running beside another would draw into its window.
+@Suite(.serialized) @MainActor enum Snapshots {}
+
 /// An appearance a snapshot is drawn in, by the name its image takes, and the text size it draws at: every board's
 /// sample and every screen is drawn in each of `all` (RFC 9.1, L3).
 struct Variant {
