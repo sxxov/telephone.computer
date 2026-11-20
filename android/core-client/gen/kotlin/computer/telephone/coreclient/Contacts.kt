@@ -15,7 +15,7 @@ enum class StartChatRefusal(override val number: Int) : ProtoEnum {
 data class StartChatRequest(
     // The login to start the chat on.
     val accountKey: String = "",
-    // The contact, as its row names it.
+    // The contact, as its row names it: their network id, often their phone number, so it is content.
     val contactKey: String = "",
 ) {
     override fun toString(): String = "StartChatRequest(accountKey=[redacted], contactKey=[redacted])"
@@ -189,7 +189,7 @@ data class ObserveContactsResponse(
 
 // ContactRow is one person the user may start a chat with.
 data class ContactRow(
-    // The contact's key, which StartChat takes.
+    // The contact's key, which StartChat takes: their network id, often their phone number, so it is content.
     override val key: String = "",
     // Their name, as the source names them (CH-2).
     val name: String = "",

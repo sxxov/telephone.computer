@@ -79,7 +79,7 @@ type StartChatRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The login to start the chat on.
 	AccountKey string `protobuf:"bytes,1,opt,name=account_key,json=accountKey,proto3" json:"account_key,omitempty"`
-	// The contact, as its row names it.
+	// The contact, as its row names it: their network id, often their phone number, so it is content.
 	ContactKey    string `protobuf:"bytes,2,opt,name=contact_key,json=contactKey,proto3" json:"contact_key,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -347,7 +347,7 @@ func (x *ObserveContactsResponse) GetChanges() []*RowChange {
 // ContactRow is one person the user may start a chat with.
 type ContactRow struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The contact's key, which StartChat takes.
+	// The contact's key, which StartChat takes: their network id, often their phone number, so it is content.
 	Key string `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
 	// Their name, as the source names them (CH-2).
 	Name string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
@@ -526,7 +526,7 @@ const file_core_v1_contacts_proto_rawDesc = "" +
 	"\x10StartChatRequest\x12%\n" +
 	"\vaccount_key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\n" +
 	"accountKey\x12%\n" +
-	"\vcontact_key\x18\x02 \x01(\tB\x04\x88\xb5\x18\x02R\n" +
+	"\vcontact_key\x18\x02 \x01(\tB\x04\x88\xb5\x18\x01R\n" +
 	"contactKey\"\x88\x02\n" +
 	"\x11StartChatResponse\x12>\n" +
 	"\astarted\x18\x01 \x01(\v2\".core.v1.StartChatResponse.StartedH\x00R\astarted\x12>\n" +
@@ -547,7 +547,7 @@ const file_core_v1_contacts_proto_rawDesc = "" +
 	"\achanges\x18\x03 \x03(\v2\x12.core.v1.RowChangeR\achanges\"\x9c\x01\n" +
 	"\n" +
 	"ContactRow\x12\x16\n" +
-	"\x03key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\x03key\x12\x18\n" +
+	"\x03key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x01R\x03key\x12\x18\n" +
 	"\x04name\x18\x02 \x01(\tB\x04\x88\xb5\x18\x01R\x04name\x12\x1c\n" +
 	"\x06detail\x18\x03 \x01(\tB\x04\x88\xb5\x18\x01R\x06detail\x12\x1c\n" +
 	"\x06avatar\x18\x04 \x01(\tB\x04\x88\xb5\x18\x02R\x06avatar\x12 \n" +

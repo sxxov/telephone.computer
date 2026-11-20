@@ -15,7 +15,7 @@ public enum StartChatRefusal: Int32, CaseIterable, Hashable, Sendable, ProtoEnum
 public struct StartChatRequest: Hashable, Sendable {
     /// The login to start the chat on.
     public var accountKey: String
-    /// The contact, as its row names it.
+    /// The contact, as its row names it: their network id, often their phone number, so it is content.
     public var contactKey: String
 
     public init(accountKey: String = "", contactKey: String = "") {
@@ -86,7 +86,7 @@ public struct ObserveContactsResponse: Hashable, Sendable, ObservedResponse {
 
 /// ContactRow is one person the user may start a chat with.
 public struct ContactRow: ObservedRow {
-    /// The contact's key, which StartChat takes.
+    /// The contact's key, which StartChat takes: their network id, often their phone number, so it is content.
     public var key: String
     /// Their name, as the source names them (CH-2).
     public var name: String

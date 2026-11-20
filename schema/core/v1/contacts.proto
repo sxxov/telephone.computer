@@ -19,8 +19,8 @@ service ContactService {
 message StartChatRequest {
   // The login to start the chat on.
   string account_key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
-  // The contact, as its row names it.
-  string contact_key = 2 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  // The contact, as its row names it: their network id, often their phone number, so it is content.
+  string contact_key = 2 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
 }
 
 // StartChatResponse is a new chat's closed outcome.
@@ -77,8 +77,8 @@ message ObserveContactsResponse {
 
 // ContactRow is one person the user may start a chat with.
 message ContactRow {
-  // The contact's key, which StartChat takes.
-  string key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  // The contact's key, which StartChat takes: their network id, often their phone number, so it is content.
+  string key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
   // Their name, as the source names them (CH-2).
   string name = 2 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
   // Their phone number or username, or empty.
