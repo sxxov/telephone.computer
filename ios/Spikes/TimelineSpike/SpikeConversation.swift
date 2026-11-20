@@ -93,10 +93,10 @@ struct SpikeConversation: View {
         row.sentAt.formatted(date: .omitted, time: .shortened)
     }
 
-    private static let options: [ReplySheet.Option] = [
-        .init("Sounds good, see you there", source: "From 2 memories · Family"),
-        .init("On my way", source: "From 1 memory · Family"),
-        .init("Can I call you later?", source: "From 3 memories · Family"),
+    private static let options: [ReplyOption] = [
+        .init(text: "Sounds good, see you there", memoryCount: 2, spaceName: "Family"),
+        .init(text: "On my way", memoryCount: 1, spaceName: "Family"),
+        .init(text: "Can I call you later?", memoryCount: 3, spaceName: "Family"),
     ]
 
     private enum Reply: Hashable {

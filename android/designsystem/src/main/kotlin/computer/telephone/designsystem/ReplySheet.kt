@@ -48,10 +48,12 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.offset
+import computer.telephone.coreclient.ReplyOption
 import kotlin.math.roundToInt
 
 // ReplySheet takes over from a suggestion group, with the composer still under it (SU-3): the message, any real reply,
@@ -111,7 +113,7 @@ fun ReplySheet(
             ) {
                 Skeleton(active = options == null) {
                     val rows =
-                        options ?: List(Tokens.Count.skeletonOptions) { ReplyOption(SKELETON_REPLY, SKELETON_SOURCE) }
+                        options ?: List(Tokens.Count.skeletonOptions) { ReplyOption(SKELETON_REPLY, SKELETON_MEMORIES) }
                     rows.forEachIndexed { index, option ->
                         val first = if (index == 0) Modifier.onSizeChanged { drag.firstRow = it.height } else Modifier
                         OptionRow(option, last = index == rows.lastIndex, actions, first)
@@ -315,12 +317,6 @@ private fun rememberSheetDrag(onCollapse: () -> Unit): SheetDrag {
 // Whether a reply sheet starts at its small size, as if dragged there: the board's way to draw that state.
 internal val LocalSheetShrunk = staticCompositionLocalOf { false }
 
-// One suggested reply, and where it came from ("From 2 memories · Family").
-data class ReplyOption(
-    val text: String,
-    val source: String,
-)
-
 // The sheet's own grabber, which shrinks it into the strip on a tap, with the message (SheetHeader).
 @Composable
 private fun Grabber() {
@@ -373,13 +369,26 @@ private fun OptionRow(
                 tint = colors.textSecondary,
                 modifier = Modifier.size(em).alpha(if (placeholder) 0f else 1f),
             )
-            SkeletonText(option.source, Tokens.Typography.caption, colors.textSecondary)
+            SkeletonText(sourceLine(option), Tokens.Typography.caption, colors.textSecondary)
         }
     }
 }
 
+// The line that says where an option came from ("From 2 memories · Family"), in this app's words from the core's count
+// and Space name, and with no Space where the option names none.
+@Composable
+private fun sourceLine(option: ReplyOption): String {
+    val memories =
+        pluralStringResource(R.plurals.ds_from_memories, option.memoryCount, formatCount(option.memoryCount))
+    return if (option.spaceName.isEmpty()) {
+        memories
+    } else {
+        stringResource(R.string.ds_memories_in_space, memories, option.spaceName)
+    }
+}
+
 // What the sheet shows while its options arrive: Count.skeletonOptions rows, each with a typical source line.
-private const val SKELETON_SOURCE = "From 2 memories"
+private const val SKELETON_MEMORIES = 2
 
 @BoardPreviews
 @Composable
@@ -390,9 +399,9 @@ private fun ReplySheetPreview() {
             ReplySheet(
                 ReplyTarget(sampleRow("Are we still on for lunch tomorrow?"), "09:38"),
                 listOf(
-                    ReplyOption("Yes! 12:15 at the usual place?", "From 2 memories · Family"),
-                    ReplyOption("Can we push it to Friday instead?", "From 1 memory · Family"),
-                    ReplyOption("Yes, I'll book the place near the station", "From 3 memories · Family"),
+                    ReplyOption("Yes! 12:15 at the usual place?", memoryCount = 2, spaceName = "Family"),
+                    ReplyOption("Can we push it to Friday instead?", memoryCount = 1, spaceName = "Family"),
+                    ReplyOption("Yes, I'll book the place near the station", memoryCount = 3, spaceName = "Family"),
                 ),
                 rememberTextFieldState(),
                 actions,
@@ -416,7 +425,7 @@ private fun ReplySheetPreview() {
         Sample("Words that end flush on the fourth line: whole, the time on a line of its own") {
             ReplySheet(
                 ReplyTarget(sampleRow(FLUSH_MESSAGE), "18:06"),
-                listOf(ReplyOption("Yes! 12:15 at the usual place?", "From 2 memories · Family")),
+                listOf(ReplyOption("Yes! 12:15 at the usual place?", memoryCount = 2, spaceName = "Family")),
                 rememberTextFieldState(),
                 actions,
             )
@@ -426,9 +435,9 @@ private fun ReplySheetPreview() {
                 ReplySheet(
                     ReplyTarget(sampleRow("Are we still on for lunch tomorrow?"), "09:38"),
                     listOf(
-                        ReplyOption("Yes! 12:15 at the usual place?", "From 2 memories · Family"),
-                        ReplyOption("Can we push it to Friday instead?", "From 1 memory · Family"),
-                        ReplyOption("Yes, I'll book the place near the station", "From 3 memories · Family"),
+                        ReplyOption("Yes! 12:15 at the usual place?", memoryCount = 2, spaceName = "Family"),
+                        ReplyOption("Can we push it to Friday instead?", memoryCount = 1, spaceName = "Family"),
+                        ReplyOption("Yes, I'll book the place near the station", memoryCount = 3, spaceName = "Family"),
                     ),
                     rememberTextFieldState(),
                     actions,
@@ -456,9 +465,9 @@ private fun LongSheetInConversation(actions: ReplyActions) {
             ReplySheet(
                 ReplyTarget(sampleRow(LONG_MESSAGE).copy(senderName = "Daniel"), "18:06"),
                 listOf(
-                    ReplyOption("Yes, let's do Saturday at ten by the lake", "From 2 memories · Family"),
-                    ReplyOption("I'll bring the cake and the candles", "From 1 memory · Family"),
-                    ReplyOption("Can we talk about it tonight?", "From 3 memories · Family"),
+                    ReplyOption("Yes, let's do Saturday at ten by the lake", memoryCount = 2, spaceName = "Family"),
+                    ReplyOption("I'll bring the cake and the candles", memoryCount = 1, spaceName = "Family"),
+                    ReplyOption("Can we talk about it tonight?", memoryCount = 3, spaceName = "Family"),
                 ),
                 rememberTextFieldState(),
                 actions,

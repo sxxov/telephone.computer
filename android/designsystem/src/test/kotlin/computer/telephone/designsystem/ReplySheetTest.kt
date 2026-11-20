@@ -14,6 +14,7 @@ import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
+import computer.telephone.coreclient.ReplyOption
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -52,7 +53,7 @@ class ReplySheetTest {
             TelephoneTheme {
                 ReplySheet(
                     ReplyTarget(sampleRow("Are we still on for lunch tomorrow?"), "09:38"),
-                    options = List(8) { ReplyOption("Option $it", "From 2 memories") },
+                    options = List(8) { ReplyOption("Option $it", memoryCount = 2) },
                     ask = rememberTextFieldState(),
                     actions = ReplyActions(onInsert = {}),
                     modifier = Modifier.heightIn(max = 480.dp).testTag(SHEET),
@@ -84,7 +85,7 @@ class ReplySheetTest {
             TelephoneTheme {
                 ReplySheet(
                     ReplyTarget(sampleRow("Are we still on for lunch tomorrow?"), "09:38"),
-                    options = List(8) { ReplyOption("Option $it", "From 2 memories") },
+                    options = List(8) { ReplyOption("Option $it", memoryCount = 2) },
                     ask = rememberTextFieldState(),
                     actions = ReplyActions(onInsert = {}, onCollapse = { collapsed++ }),
                     modifier = Modifier.heightIn(max = 480.dp).testTag(SHEET),

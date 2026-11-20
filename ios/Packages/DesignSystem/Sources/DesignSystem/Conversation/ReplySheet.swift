@@ -17,22 +17,11 @@ import SwiftUI
 /// One that ends past both, `Layout.sheetCollapseDrag` down in all, shrinks it into the reply strip. SwiftUI hands a
 /// scroll view's drag to no parent first, so a drag on the options scrolls them alone.
 public struct ReplySheet: View {
-    /// One suggested reply, and where it came from ("From 2 memories · Family").
-    public struct Option: Hashable, Sendable {
-        public var text: String
-        public var source: String
-
-        public init(_ text: String, source: String) {
-            self.text = text
-            self.source = source
-        }
-    }
-
     private let message: MessageBody
     private let realReply: MessageSummary?
-    private let options: [Option]?
+    private let options: [ReplyOption]?
     @Binding private var ask: String
-    private let onPick: (Option) -> Void
+    private let onPick: (ReplyOption) -> Void
     private let onCollapse: () -> Void
     @StandaloneHit private var hit
     /// The options' height, Ask's included, that the drag leaves them: nil while it has taken none.
@@ -49,9 +38,9 @@ public struct ReplySheet: View {
         message: TimelineRow,
         time: String,
         realReply: MessageSummary? = nil,
-        options: [Option]?,
+        options: [ReplyOption]?,
         ask: Binding<String>,
-        onPick: @escaping (Option) -> Void,
+        onPick: @escaping (ReplyOption) -> Void,
         onCollapse: @escaping () -> Void,
         shrunk: Bool = false
     ) {
@@ -211,10 +200,10 @@ public struct ReplySheet: View {
         }
     }
 
-    private var rows: [Option] {
+    private var rows: [ReplyOption] {
         options
             ?? Array(
-                repeating: Option(SuggestionRowSkeleton.text, source: "From 2 memories"),
+                repeating: ReplyOption(text: SuggestionRowSkeleton.text, memoryCount: 2),
                 count: Tokens.Count.skeletonOptions)
     }
 
@@ -232,7 +221,7 @@ public struct ReplySheet: View {
     }
 
     /// One option. A placeholder row stands for one still arriving: its words a skeleton, its mark kept out of sight.
-    private func row(_ option: Option, last: Bool, placeholder: Bool) -> some View {
+    private func row(_ option: ReplyOption, last: Bool, placeholder: Bool) -> some View {
         Button {
             onPick(option)
         } label: {
@@ -241,7 +230,7 @@ public struct ReplySheet: View {
                     .font(Tokens.Typography.body)
                     .foregroundStyle(.textPrimary)
                 Label {
-                    Text(option.source)
+                    Text(Self.source(option))
                 } icon: {
                     Image(systemName: "sparkle").opacity(placeholder ? 0 : 1)
                 }
@@ -257,6 +246,14 @@ public struct ReplySheet: View {
         }
         .buttonStyle(.plain)
         .allowsHitTesting(!placeholder)
+    }
+
+    /// The line that says where an option came from ("From 2 memories · Family"), in this app's words from the core's
+    /// count and Space name, and with no Space where the option names none.
+    static func source(_ option: ReplyOption) -> String {
+        let count = option.memoryCount.formatted()
+        let memories = option.memoryCount == 1 ? "From \(count) memory" : "From \(count) memories"
+        return option.spaceName.isEmpty ? memories : "\(memories) · \(option.spaceName)"
     }
 }
 
@@ -289,9 +286,10 @@ struct SheetDrag {
                     ReplySheet(
                         message: .sample("Are we still on for lunch tomorrow?"), time: "09:38",
                         options: [
-                            .init("Yes! 12:15 at the usual place?", source: "From 2 memories · Family"),
-                            .init("Can we push it to Friday instead?", source: "From 1 memory · Family"),
-                            .init("Yes, I'll book the place near the station", source: "From 3 memories · Family"),
+                            .init(text: "Yes! 12:15 at the usual place?", memoryCount: 2, spaceName: "Family"),
+                            .init(text: "Can we push it to Friday instead?", memoryCount: 1, spaceName: "Family"),
+                            .init(
+                                text: "Yes, I'll book the place near the station", memoryCount: 3, spaceName: "Family"),
                         ],
                         ask: .constant(""), onPick: { _ in }, onCollapse: {})
                 }
@@ -313,9 +311,11 @@ struct SheetDrag {
                         ReplySheet(
                             message: .sample(Self.long) { $0.senderName = "Daniel" }, time: "18:06",
                             options: [
-                                .init("Yes, let's do Saturday at ten by the lake", source: "From 2 memories · Family"),
-                                .init("I'll bring the cake and the candles", source: "From 1 memory · Family"),
-                                .init("Can we talk about it tonight?", source: "From 3 memories · Family"),
+                                .init(
+                                    text: "Yes, let's do Saturday at ten by the lake", memoryCount: 2,
+                                    spaceName: "Family"),
+                                .init(text: "I'll bring the cake and the candles", memoryCount: 1, spaceName: "Family"),
+                                .init(text: "Can we talk about it tonight?", memoryCount: 3, spaceName: "Family"),
                             ],
                             ask: .constant(""), onPick: { _ in }, onCollapse: {})
                     } composer: {
@@ -326,16 +326,17 @@ struct SheetDrag {
                 Sample("Words that end flush on the fourth line: whole, the time on a line of its own") {
                     ReplySheet(
                         message: .sample(Self.flush), time: "18:06",
-                        options: [.init("Yes! 12:15 at the usual place?", source: "From 2 memories · Family")],
+                        options: [.init(text: "Yes! 12:15 at the usual place?", memoryCount: 2, spaceName: "Family")],
                         ask: .constant(""), onPick: { _ in }, onCollapse: {})
                 }
                 Sample("Dragged down to its small size: the message, the first option and Ask, the rest under it") {
                     ReplySheet(
                         message: .sample("Are we still on for lunch tomorrow?"), time: "09:38",
                         options: [
-                            .init("Yes! 12:15 at the usual place?", source: "From 2 memories · Family"),
-                            .init("Can we push it to Friday instead?", source: "From 1 memory · Family"),
-                            .init("Yes, I'll book the place near the station", source: "From 3 memories · Family"),
+                            .init(text: "Yes! 12:15 at the usual place?", memoryCount: 2, spaceName: "Family"),
+                            .init(text: "Can we push it to Friday instead?", memoryCount: 1, spaceName: "Family"),
+                            .init(
+                                text: "Yes, I'll book the place near the station", memoryCount: 3, spaceName: "Family"),
                         ],
                         ask: .constant(""), onPick: { _ in }, onCollapse: {}, shrunk: true)
                 }
