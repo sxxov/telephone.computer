@@ -42,13 +42,8 @@ class PreviewSnapshotsConvention : Plugin<Project> {
                     // platform the app does not target and the host keeps one Robolectric jar. The tie has a cost: a
                     // bump of android-sdk fails L3 until Robolectric ships that API, then re-records every image for
                     // the art director. The plugin's default map (API 33, Pixel4a) is a convention, which put would
-                    // drop whole and Gradle 9.8 has no insert to extend, so its Pixel4a qualifiers are restated.
-                    robolectricConfig.set(
-                        mapOf(
-                            "sdk" to "[${libs.version("android-sdk")}]",
-                            "qualifiers" to "RobolectricDeviceQualifiers.Pixel4a",
-                        ),
-                    )
+                    // drop whole and Gradle 9.8 has no insert to extend, so the map is read and only its sdk replaced.
+                    robolectricConfig.set(robolectricConfig.get() + ("sdk" to "[${libs.version("android-sdk")}]"))
                 }
             }
             dependencies {

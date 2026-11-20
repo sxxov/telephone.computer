@@ -9,7 +9,6 @@ import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.RoborazziATFAccessibilityCheckOptions
 import com.github.takahirom.roborazzi.RoborazziATFAccessibilityChecker
 import com.github.takahirom.roborazzi.RoborazziComposeCaptureOption
-import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.checkRoboAccessibility
 
 // PreviewTester is the test Roborazzi generates for each variant of every preview (PreviewSnapshotsConvention): the
@@ -34,13 +33,14 @@ class PreviewTester : ComposePreviewTester<AndroidPreviewJUnit4TestParameter> {
         private val rule: ComposeTestRule,
     ) : AndroidComposePreviewTester.Capturer {
         override fun capture(parameter: AndroidComposePreviewTester.CaptureParameter) =
-            parameter.preview.captureRoboImage(
-                parameter.filePath,
-                parameter.roborazziOptions,
-                parameter.roborazziComposeOptions
-                    .builder()
-                    .addOption(Audit(rule))
-                    .build(),
+            AndroidComposePreviewTester.DefaultCapturer().capture(
+                parameter.copy(
+                    roborazziComposeOptions =
+                        parameter.roborazziComposeOptions
+                            .builder()
+                            .addOption(Audit(rule))
+                            .build(),
+                ),
             )
     }
 
