@@ -193,9 +193,9 @@ type passing struct {
 
 // literals tracks the parameters of each function literal not called in place whose every run the index sees, and
 // opens the rest's: what its parameters are given are what each call that runs it hands it. One handed to another
-// package's pure function (Pure), whose function arguments FuncArgs all names, is run with every value but a function
-// the call is handed, and its receiver. One handed to the package's function, or an unexported interface method's
-// each method, at a parameter each closes (closed), is run by that parameter's calls, with their arguments.
+// package's pure function (Pure), and no other function, is run with every value the call is handed, and its
+// receiver. One handed to the package's function, or an unexported interface method's each method, at a parameter
+// each closes (closed), is run by that parameter's calls, with their arguments.
 func (x *Index) literals() {
 	for _, lit := range x.lits {
 		params := x.info.TypeOf(lit).(*types.Signature).Params()
@@ -234,11 +234,15 @@ func (x *Index) runners(lit *ast.FuncLit) (pure []ast.Expr, calls []*ast.CallExp
 	case fn == nil || sel != nil && x.info.Selections[sel] != nil && x.info.Selections[sel].Kind() == types.MethodExpr:
 		return nil, nil, false
 	case fn.Pkg() != x.pkg:
-		if _, all := x.FuncArgs(at.call); !Pure(fn) || !all {
+		if !Pure(fn) {
 			return nil, nil, false
 		}
-		for _, arg := range at.call.Args {
-			if _, isFunc := x.info.TypeOf(arg).Underlying().(*types.Signature); !isFunc {
+		for i, arg := range at.call.Args {
+			_, isFunc := x.info.TypeOf(arg).Underlying().(*types.Signature)
+			switch {
+			case isFunc && i != at.index: // what another function yields, the literal may be run with too
+				return nil, nil, false
+			case !isFunc:
 				pure = append(pure, arg)
 			}
 		}
