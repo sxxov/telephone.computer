@@ -21,14 +21,11 @@ func Ticker(t testing.TB, control *sqltx.File, handlers map[serverv1.DeferredKin
 ) *deferred.Ticker {
 	t.Helper()
 	all := map[serverv1.DeferredKind]deferred.Handler{}
-	kinds := serverv1.DeferredKind_DEFERRED_KIND_UNSPECIFIED.Descriptor().Values()
-	for i := range kinds.Len() {
-		kind := serverv1.DeferredKind(kinds.Get(i).Number())
+	for kind := range deferred.Kinds() {
 		all[kind] = func(context.Context, string, []byte) error {
 			return fmt.Errorf("deferredtest: the case gave no handler for %s", kind)
 		}
 	}
-	delete(all, serverv1.DeferredKind_DEFERRED_KIND_UNSPECIFIED)
 	maps.Copy(all, handlers)
 	ticker, err := deferred.New(control, all, logger)
 	if err != nil {

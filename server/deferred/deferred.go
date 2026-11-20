@@ -10,6 +10,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"iter"
 	"log/slog"
 	"reflect"
 	"sync/atomic"
@@ -47,14 +48,25 @@ type Ticker struct {
 	firstDue, nextDue atomic.Int64
 }
 
+// Kinds yields every kind of work the binary knows, as the schema declares them: each needs a handler.
+func Kinds() iter.Seq[serverv1.DeferredKind] {
+	return func(yield func(serverv1.DeferredKind) bool) {
+		kinds := serverv1.DeferredKind_DEFERRED_KIND_UNSPECIFIED.Descriptor().Values()
+		for i := range kinds.Len() {
+			kind := serverv1.DeferredKind(kinds.Get(i).Number())
+			if kind != serverv1.DeferredKind_DEFERRED_KIND_UNSPECIFIED && !yield(kind) {
+				return
+			}
+		}
+	}
+}
+
 // New returns a Ticker over control.db that runs each kind of work with its handler. It fails unless every kind has
 // one, so a row always does: deferred's CHECK holds a row's kind to the binary's own, and sqltx.Up refuses a binary
 // older than its database.
 func New(control *sqltx.File, handlers map[serverv1.DeferredKind]Handler, logger *slog.Logger) (*Ticker, error) {
-	kinds := serverv1.DeferredKind_DEFERRED_KIND_UNSPECIFIED.Descriptor().Values()
-	for i := range kinds.Len() {
-		kind := serverv1.DeferredKind(kinds.Get(i).Number())
-		if _, ok := handlers[kind]; !ok && kind != serverv1.DeferredKind_DEFERRED_KIND_UNSPECIFIED {
+	for kind := range Kinds() {
+		if _, ok := handlers[kind]; !ok {
 			return nil, fmt.Errorf("deferred: no handler for %s", kind)
 		}
 	}
