@@ -92,14 +92,15 @@ var Buffers = []string{"bytes.Buffer", "strings.Builder"}
 // writes are the names of a buffer's methods that write what they are given into it, ReadFrom what it reads.
 var writes = []string{"Write", "WriteByte", "WriteRune", "WriteString", "ReadFrom"}
 
-// keeps are the names of a buffer's methods that neither hand out its storage nor take a writer of the code's, so that
-// one called on a buffer held as a value, which takes its address, keeps no pointer to it: its writes, Grow, Reset,
-// Truncate, Len, Cap, Available, String, WriteTo and the Read and Unread methods. Bytes, AvailableBuffer and Next hand
-// out a slice that shares the buffer's storage.
-var keeps = append([]string{
-	"Grow", "Reset", "Truncate", "Len", "Cap", "Available", "String", "WriteTo", "Read", "ReadByte", "ReadBytes",
-	"ReadRune", "ReadString", "UnreadByte", "UnreadRune",
-}, writes...)
+// keeps are the names of a buffer's methods that neither hand out its storage nor hand it to a reader or a writer of
+// the code's, so that one called on a buffer held as a value, which takes its address, keeps no pointer to it: its
+// writes but ReadFrom, Grow, Reset, Truncate, Len, Cap, Available, String and the Read and Unread methods. Bytes,
+// AvailableBuffer and Next hand out a slice that shares the buffer's storage, and ReadFrom and WriteTo hand it to an
+// io.Reader's Read or an io.Writer's Write, which may keep it.
+var keeps = []string{
+	"Write", "WriteByte", "WriteRune", "WriteString", "Grow", "Reset", "Truncate", "Len", "Cap", "Available", "String",
+	"Read", "ReadByte", "ReadBytes", "ReadRune", "ReadString", "UnreadByte", "UnreadRune",
+}
 
 // writesInto reports whether fn is one of a buffer's write methods, promoted from an embedded buffer too.
 func writesInto(fn *types.Func) bool { return ofBuffer(fn, writes) }

@@ -2,6 +2,7 @@ package parts
 
 import (
 	"bytes"
+	"io"
 	"strconv"
 	"strings"
 	"unicode"
@@ -38,8 +39,9 @@ func Buffered(chat string) {
 }
 
 // Held: a buffer held as a value, whose methods take its address, stays tracked through a call of a method that keeps
-// no pointer to it, promoted ones too. Bytes hands out its storage, which opens it, so check trusts none of what it
-// holds; lenient follows what it is written.
+// no pointer to it, promoted ones too. Bytes hands out its storage, and WriteTo and ReadFrom hand it to an io.Writer's
+// Write or an io.Reader's Read, which opens it, so check trusts none of what it holds; lenient follows what it is
+// written.
 func Held(chat string) {
 	var b strings.Builder
 	b.WriteString(strconv.Quote(chat)) // want `check is given strconv.Quote\(chat\)` `lenient is given strconv.Quote\(chat\)`
@@ -56,6 +58,12 @@ func Held(chat string) {
 	_ = o.Bytes()
 	check(o) // want `check is given o`
 	lenient(o)
+	var t bytes.Buffer
+	_, _ = t.WriteTo(io.Discard)
+	check(t) // want `check is given t`
+	var f bytes.Buffer
+	_, _ = f.ReadFrom(strings.NewReader(""))
+	check(f) // want `check is given f`
 }
 
 // Taken: a buffer whose write method is taken as a value, or called as a method expression, is written what no call
