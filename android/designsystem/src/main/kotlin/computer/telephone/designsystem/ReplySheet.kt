@@ -248,9 +248,10 @@ internal class SheetDrag(
     }
 
     // What is left of a drag down once the sheet and the options' scroll have taken theirs, which goes over. Returns
-    // it, all taken, so the options draw no overscroll.
+    // it, all taken, so the options draw no overscroll at their top; a drag up's rest stays theirs, for their foot's.
     fun post(left: Float): Float {
-        if (left > 0) over += left
+        if (left <= 0) return 0f
+        over += left
         return left
     }
 
