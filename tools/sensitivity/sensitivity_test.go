@@ -11,6 +11,7 @@ import (
 	"google.golang.org/protobuf/types/descriptorpb"
 
 	"telephone.computer/tools/internal/fixture"
+	"telephone.computer/tools/internal/protoset"
 )
 
 // workspace is the repository's buf workspace, built once, at the repository's root (fixture.RepositoryRoot). Its
@@ -34,7 +35,7 @@ func schema(t *testing.T) *descriptorpb.FileDescriptorSet {
 		t.Fatal(err)
 	}
 	root := fixture.RepositoryRoot(t)
-	workspace.once.Do(func() { workspace.set, workspace.err = build(root) })
+	workspace.once.Do(func() { workspace.set, workspace.err = protoset.Build(root) })
 	if workspace.err != nil {
 		t.Fatalf("%v (the test needs mise's buf on PATH: run it through mise)", workspace.err)
 	}

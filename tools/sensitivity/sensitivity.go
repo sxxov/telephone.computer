@@ -31,7 +31,6 @@ package main
 
 import (
 	"cmp"
-	"context"
 	"flag"
 	"fmt"
 	"io"
@@ -46,8 +45,8 @@ import (
 	"google.golang.org/protobuf/types/descriptorpb"
 
 	privacyv1 "telephone.computer/shared/gen/privacy/v1"
-	"telephone.computer/tools/internal/command"
 	"telephone.computer/tools/internal/privacy"
+	"telephone.computer/tools/internal/protoset"
 )
 
 // option is the field option every text or bytes field declares.
@@ -70,7 +69,7 @@ func main() {
 			strings.Join(prefixes, "*.proto and "), option)
 		return
 	}
-	set, err := build(".")
+	set, err := protoset.Build(".")
 	if err == nil {
 		err = report(set, prefixes, *shapes, *queued, *verbose, os.Stdout)
 	}
@@ -78,16 +77,6 @@ func main() {
 		fmt.Fprintln(os.Stderr, "sensitivity:", err)
 		os.Exit(1)
 	}
-}
-
-// build returns the schema buf builds in dir, its options decoded through the extensions this binary links.
-func build(dir string) (*descriptorpb.FileDescriptorSet, error) {
-	out, err := command.Output(context.Background(), command.Spec{Dir: dir}, "buf", "build", "-o", "-")
-	if err != nil {
-		return nil, err
-	}
-	set := new(descriptorpb.FileDescriptorSet)
-	return set, proto.Unmarshal(out, set)
 }
 
 // report checks the files under prefixes, the shapes of those under shapesPrefix, and that those under queuedPrefix
