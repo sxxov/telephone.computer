@@ -24,14 +24,14 @@ message ObserveSuggestionsResponse {
   // Set when rows replace the whole list.
   bool snapshot = 1;
   // The chat's reply targets for a snapshot; otherwise the rows that changes insert or update.
-  repeated Suggestions rows = 2;
+  repeated SuggestionRow rows = 2;
   // The changes, in order. Empty for a snapshot.
   repeated RowChange changes = 3;
 }
 
-// Suggestions is one message the chat's Space suggests replies to, and those replies, as the inline group and the reply
-// sheet draw them.
-message Suggestions {
+// SuggestionRow is one message the chat's Space suggests replies to, and those replies, as the inline group and the
+// reply sheet draw them.
+message SuggestionRow {
   // The key of the target's timeline row, so the conversation joins the group to the bubble it sits under.
   string key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
   // The message the options answer.
@@ -60,7 +60,8 @@ message Suggestions {
 
 // ReplyTarget is the message a reply answers, as the reply sheet draws it, and the real reply the source links to it.
 message ReplyTarget {
-  // The message, as the timeline draws it; its summary is the line the reply strip quotes.
+  // The message, as the timeline draws it, which updates whenever its timeline row does; its summary is the line the
+  // reply strip quotes.
   TimelineRow message = 1;
   // The reply the source links to the message, which the sheet draws as a quote before the options (SU-2); absent when
   // it has none.

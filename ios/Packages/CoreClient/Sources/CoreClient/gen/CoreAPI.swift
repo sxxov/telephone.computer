@@ -90,7 +90,7 @@ public protocol CoreAPI: Sendable {
     func forward(_ request: ForwardRequest) async throws -> ForwardResponse
     /// ObserveSuggestions streams one chat's reply targets with their options: a row for each message the options answer,
     /// and none while the chat has none.
-    func observeSuggestions(_ request: ObserveSuggestionsRequest) -> AsyncThrowingStream<Observed<Suggestions>, any Error>
+    func observeSuggestions(_ request: ObserveSuggestionsRequest) -> AsyncThrowingStream<Observed<SuggestionRow>, any Error>
 }
 
 /// CoreAPIClient calls the core through a transport, encoding each request and decoding each answer.
@@ -225,7 +225,7 @@ public struct CoreAPIClient: CoreAPI {
         try await transport.unary("/core.v1.MessageService/Forward", request, ForwardResponse.self)
     }
 
-    public func observeSuggestions(_ request: ObserveSuggestionsRequest) -> AsyncThrowingStream<Observed<Suggestions>, any Error> {
+    public func observeSuggestions(_ request: ObserveSuggestionsRequest) -> AsyncThrowingStream<Observed<SuggestionRow>, any Error> {
         transport.observe("/core.v1.SuggestionService/ObserveSuggestions", request, ObserveSuggestionsResponse.self)
     }
 }
@@ -327,8 +327,8 @@ public struct FakeCoreAPI: CoreAPI {
     public var onForward: @Sendable (ForwardRequest) async throws -> ForwardResponse = { _ in throw CoreAPIError.unimplemented("forward") }
     public func forward(_ request: ForwardRequest) async throws -> ForwardResponse { try await onForward(request) }
 
-    public var onObserveSuggestions: @Sendable (ObserveSuggestionsRequest) -> AsyncThrowingStream<Observed<Suggestions>, any Error> = { _ in .failed(CoreAPIError.unimplemented("observeSuggestions")) }
-    public func observeSuggestions(_ request: ObserveSuggestionsRequest) -> AsyncThrowingStream<Observed<Suggestions>, any Error> { onObserveSuggestions(request) }
+    public var onObserveSuggestions: @Sendable (ObserveSuggestionsRequest) -> AsyncThrowingStream<Observed<SuggestionRow>, any Error> = { _ in .failed(CoreAPIError.unimplemented("observeSuggestions")) }
+    public func observeSuggestions(_ request: ObserveSuggestionsRequest) -> AsyncThrowingStream<Observed<SuggestionRow>, any Error> { onObserveSuggestions(request) }
 }
 
 /// PlatformHostService is how the core reaches what only the app can do. The app answers it, the other way round from

@@ -74,7 +74,7 @@ type ObserveSuggestionsResponse struct {
 	// Set when rows replace the whole list.
 	Snapshot bool `protobuf:"varint,1,opt,name=snapshot,proto3" json:"snapshot,omitempty"`
 	// The chat's reply targets for a snapshot; otherwise the rows that changes insert or update.
-	Rows []*Suggestions `protobuf:"bytes,2,rep,name=rows,proto3" json:"rows,omitempty"`
+	Rows []*SuggestionRow `protobuf:"bytes,2,rep,name=rows,proto3" json:"rows,omitempty"`
 	// The changes, in order. Empty for a snapshot.
 	Changes       []*RowChange `protobuf:"bytes,3,rep,name=changes,proto3" json:"changes,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -118,7 +118,7 @@ func (x *ObserveSuggestionsResponse) GetSnapshot() bool {
 	return false
 }
 
-func (x *ObserveSuggestionsResponse) GetRows() []*Suggestions {
+func (x *ObserveSuggestionsResponse) GetRows() []*SuggestionRow {
 	if x != nil {
 		return x.Rows
 	}
@@ -132,34 +132,34 @@ func (x *ObserveSuggestionsResponse) GetChanges() []*RowChange {
 	return nil
 }
 
-// Suggestions is one message the chat's Space suggests replies to, and those replies, as the inline group and the reply
-// sheet draw them.
-type Suggestions struct {
+// SuggestionRow is one message the chat's Space suggests replies to, and those replies, as the inline group and the
+// reply sheet draw them.
+type SuggestionRow struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The key of the target's timeline row, so the conversation joins the group to the bubble it sits under.
 	Key string `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
 	// The message the options answer.
 	Target *ReplyTarget `protobuf:"bytes,2,opt,name=target,proto3" json:"target,omitempty"`
 	// The options, or that they are still arriving.
-	Options       *Suggestions_Options `protobuf:"bytes,3,opt,name=options,proto3" json:"options,omitempty"`
+	Options       *SuggestionRow_Options `protobuf:"bytes,3,opt,name=options,proto3" json:"options,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *Suggestions) Reset() {
-	*x = Suggestions{}
+func (x *SuggestionRow) Reset() {
+	*x = SuggestionRow{}
 	mi := &file_core_v1_suggestion_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *Suggestions) String() string {
+func (x *SuggestionRow) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*Suggestions) ProtoMessage() {}
+func (*SuggestionRow) ProtoMessage() {}
 
-func (x *Suggestions) ProtoReflect() protoreflect.Message {
+func (x *SuggestionRow) ProtoReflect() protoreflect.Message {
 	mi := &file_core_v1_suggestion_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -171,26 +171,26 @@ func (x *Suggestions) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use Suggestions.ProtoReflect.Descriptor instead.
-func (*Suggestions) Descriptor() ([]byte, []int) {
+// Deprecated: Use SuggestionRow.ProtoReflect.Descriptor instead.
+func (*SuggestionRow) Descriptor() ([]byte, []int) {
 	return file_core_v1_suggestion_proto_rawDescGZIP(), []int{2}
 }
 
-func (x *Suggestions) GetKey() string {
+func (x *SuggestionRow) GetKey() string {
 	if x != nil {
 		return x.Key
 	}
 	return ""
 }
 
-func (x *Suggestions) GetTarget() *ReplyTarget {
+func (x *SuggestionRow) GetTarget() *ReplyTarget {
 	if x != nil {
 		return x.Target
 	}
 	return nil
 }
 
-func (x *Suggestions) GetOptions() *Suggestions_Options {
+func (x *SuggestionRow) GetOptions() *SuggestionRow_Options {
 	if x != nil {
 		return x.Options
 	}
@@ -200,7 +200,8 @@ func (x *Suggestions) GetOptions() *Suggestions_Options {
 // ReplyTarget is the message a reply answers, as the reply sheet draws it, and the real reply the source links to it.
 type ReplyTarget struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The message, as the timeline draws it; its summary is the line the reply strip quotes.
+	// The message, as the timeline draws it, which updates whenever its timeline row does; its summary is the line the
+	// reply strip quotes.
 	Message *TimelineRow `protobuf:"bytes,1,opt,name=message,proto3" json:"message,omitempty"`
 	// The reply the source links to the message, which the sheet draws as a quote before the options (SU-2); absent when
 	// it has none.
@@ -319,33 +320,33 @@ func (x *ReplyOption) GetSpaceName() string {
 }
 
 // Options is the target's reply options, or that they are still arriving.
-type Suggestions_Options struct {
+type SuggestionRow_Options struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The options' state.
 	//
 	// Types that are valid to be assigned to Options:
 	//
-	//	*Suggestions_Options_Arriving_
-	//	*Suggestions_Options_Ready_
-	Options       isSuggestions_Options_Options `protobuf_oneof:"options"`
+	//	*SuggestionRow_Options_Arriving_
+	//	*SuggestionRow_Options_Ready_
+	Options       isSuggestionRow_Options_Options `protobuf_oneof:"options"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *Suggestions_Options) Reset() {
-	*x = Suggestions_Options{}
+func (x *SuggestionRow_Options) Reset() {
+	*x = SuggestionRow_Options{}
 	mi := &file_core_v1_suggestion_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *Suggestions_Options) String() string {
+func (x *SuggestionRow_Options) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*Suggestions_Options) ProtoMessage() {}
+func (*SuggestionRow_Options) ProtoMessage() {}
 
-func (x *Suggestions_Options) ProtoReflect() protoreflect.Message {
+func (x *SuggestionRow_Options) ProtoReflect() protoreflect.Message {
 	mi := &file_core_v1_suggestion_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -357,73 +358,73 @@ func (x *Suggestions_Options) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use Suggestions_Options.ProtoReflect.Descriptor instead.
-func (*Suggestions_Options) Descriptor() ([]byte, []int) {
+// Deprecated: Use SuggestionRow_Options.ProtoReflect.Descriptor instead.
+func (*SuggestionRow_Options) Descriptor() ([]byte, []int) {
 	return file_core_v1_suggestion_proto_rawDescGZIP(), []int{2, 0}
 }
 
-func (x *Suggestions_Options) GetOptions() isSuggestions_Options_Options {
+func (x *SuggestionRow_Options) GetOptions() isSuggestionRow_Options_Options {
 	if x != nil {
 		return x.Options
 	}
 	return nil
 }
 
-func (x *Suggestions_Options) GetArriving() *Suggestions_Options_Arriving {
+func (x *SuggestionRow_Options) GetArriving() *SuggestionRow_Options_Arriving {
 	if x != nil {
-		if x, ok := x.Options.(*Suggestions_Options_Arriving_); ok {
+		if x, ok := x.Options.(*SuggestionRow_Options_Arriving_); ok {
 			return x.Arriving
 		}
 	}
 	return nil
 }
 
-func (x *Suggestions_Options) GetReady() *Suggestions_Options_Ready {
+func (x *SuggestionRow_Options) GetReady() *SuggestionRow_Options_Ready {
 	if x != nil {
-		if x, ok := x.Options.(*Suggestions_Options_Ready_); ok {
+		if x, ok := x.Options.(*SuggestionRow_Options_Ready_); ok {
 			return x.Ready
 		}
 	}
 	return nil
 }
 
-type isSuggestions_Options_Options interface {
-	isSuggestions_Options_Options()
+type isSuggestionRow_Options_Options interface {
+	isSuggestionRow_Options_Options()
 }
 
-type Suggestions_Options_Arriving_ struct {
-	Arriving *Suggestions_Options_Arriving `protobuf:"bytes,1,opt,name=arriving,proto3,oneof"`
+type SuggestionRow_Options_Arriving_ struct {
+	Arriving *SuggestionRow_Options_Arriving `protobuf:"bytes,1,opt,name=arriving,proto3,oneof"`
 }
 
-type Suggestions_Options_Ready_ struct {
-	Ready *Suggestions_Options_Ready `protobuf:"bytes,2,opt,name=ready,proto3,oneof"`
+type SuggestionRow_Options_Ready_ struct {
+	Ready *SuggestionRow_Options_Ready `protobuf:"bytes,2,opt,name=ready,proto3,oneof"`
 }
 
-func (*Suggestions_Options_Arriving_) isSuggestions_Options_Options() {}
+func (*SuggestionRow_Options_Arriving_) isSuggestionRow_Options_Options() {}
 
-func (*Suggestions_Options_Ready_) isSuggestions_Options_Options() {}
+func (*SuggestionRow_Options_Ready_) isSuggestionRow_Options_Options() {}
 
 // Arriving says the options are still being made: the rows are skeletons at their final size.
-type Suggestions_Options_Arriving struct {
+type SuggestionRow_Options_Arriving struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *Suggestions_Options_Arriving) Reset() {
-	*x = Suggestions_Options_Arriving{}
+func (x *SuggestionRow_Options_Arriving) Reset() {
+	*x = SuggestionRow_Options_Arriving{}
 	mi := &file_core_v1_suggestion_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *Suggestions_Options_Arriving) String() string {
+func (x *SuggestionRow_Options_Arriving) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*Suggestions_Options_Arriving) ProtoMessage() {}
+func (*SuggestionRow_Options_Arriving) ProtoMessage() {}
 
-func (x *Suggestions_Options_Arriving) ProtoReflect() protoreflect.Message {
+func (x *SuggestionRow_Options_Arriving) ProtoReflect() protoreflect.Message {
 	mi := &file_core_v1_suggestion_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -435,13 +436,13 @@ func (x *Suggestions_Options_Arriving) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use Suggestions_Options_Arriving.ProtoReflect.Descriptor instead.
-func (*Suggestions_Options_Arriving) Descriptor() ([]byte, []int) {
+// Deprecated: Use SuggestionRow_Options_Arriving.ProtoReflect.Descriptor instead.
+func (*SuggestionRow_Options_Arriving) Descriptor() ([]byte, []int) {
 	return file_core_v1_suggestion_proto_rawDescGZIP(), []int{2, 0, 0}
 }
 
 // Ready holds the options, best first.
-type Suggestions_Options_Ready struct {
+type SuggestionRow_Options_Ready struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The options.
 	Options       []*ReplyOption `protobuf:"bytes,1,rep,name=options,proto3" json:"options,omitempty"`
@@ -449,20 +450,20 @@ type Suggestions_Options_Ready struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *Suggestions_Options_Ready) Reset() {
-	*x = Suggestions_Options_Ready{}
+func (x *SuggestionRow_Options_Ready) Reset() {
+	*x = SuggestionRow_Options_Ready{}
 	mi := &file_core_v1_suggestion_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *Suggestions_Options_Ready) String() string {
+func (x *SuggestionRow_Options_Ready) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*Suggestions_Options_Ready) ProtoMessage() {}
+func (*SuggestionRow_Options_Ready) ProtoMessage() {}
 
-func (x *Suggestions_Options_Ready) ProtoReflect() protoreflect.Message {
+func (x *SuggestionRow_Options_Ready) ProtoReflect() protoreflect.Message {
 	mi := &file_core_v1_suggestion_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -474,12 +475,12 @@ func (x *Suggestions_Options_Ready) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use Suggestions_Options_Ready.ProtoReflect.Descriptor instead.
-func (*Suggestions_Options_Ready) Descriptor() ([]byte, []int) {
+// Deprecated: Use SuggestionRow_Options_Ready.ProtoReflect.Descriptor instead.
+func (*SuggestionRow_Options_Ready) Descriptor() ([]byte, []int) {
 	return file_core_v1_suggestion_proto_rawDescGZIP(), []int{2, 0, 1}
 }
 
-func (x *Suggestions_Options_Ready) GetOptions() []*ReplyOption {
+func (x *SuggestionRow_Options_Ready) GetOptions() []*ReplyOption {
 	if x != nil {
 		return x.Options
 	}
@@ -492,18 +493,18 @@ const file_core_v1_suggestion_proto_rawDesc = "" +
 	"\n" +
 	"\x18core/v1/suggestion.proto\x12\acore.v1\x1a\x15core/v1/observe.proto\x1a\x16core/v1/timeline.proto\x1a\x18privacy/v1/privacy.proto\"<\n" +
 	"\x19ObserveSuggestionsRequest\x12\x1f\n" +
-	"\bchat_key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\achatKey\"\x90\x01\n" +
+	"\bchat_key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\achatKey\"\x92\x01\n" +
 	"\x1aObserveSuggestionsResponse\x12\x1a\n" +
-	"\bsnapshot\x18\x01 \x01(\bR\bsnapshot\x12(\n" +
-	"\x04rows\x18\x02 \x03(\v2\x14.core.v1.SuggestionsR\x04rows\x12,\n" +
-	"\achanges\x18\x03 \x03(\v2\x12.core.v1.RowChangeR\achanges\"\xe8\x02\n" +
-	"\vSuggestions\x12\x16\n" +
+	"\bsnapshot\x18\x01 \x01(\bR\bsnapshot\x12*\n" +
+	"\x04rows\x18\x02 \x03(\v2\x16.core.v1.SuggestionRowR\x04rows\x12,\n" +
+	"\achanges\x18\x03 \x03(\v2\x12.core.v1.RowChangeR\achanges\"\xf0\x02\n" +
+	"\rSuggestionRow\x12\x16\n" +
 	"\x03key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\x03key\x12,\n" +
-	"\x06target\x18\x02 \x01(\v2\x14.core.v1.ReplyTargetR\x06target\x126\n" +
-	"\aoptions\x18\x03 \x01(\v2\x1c.core.v1.Suggestions.OptionsR\aoptions\x1a\xda\x01\n" +
-	"\aOptions\x12C\n" +
-	"\barriving\x18\x01 \x01(\v2%.core.v1.Suggestions.Options.ArrivingH\x00R\barriving\x12:\n" +
-	"\x05ready\x18\x02 \x01(\v2\".core.v1.Suggestions.Options.ReadyH\x00R\x05ready\x1a\n" +
+	"\x06target\x18\x02 \x01(\v2\x14.core.v1.ReplyTargetR\x06target\x128\n" +
+	"\aoptions\x18\x03 \x01(\v2\x1e.core.v1.SuggestionRow.OptionsR\aoptions\x1a\xde\x01\n" +
+	"\aOptions\x12E\n" +
+	"\barriving\x18\x01 \x01(\v2'.core.v1.SuggestionRow.Options.ArrivingH\x00R\barriving\x12<\n" +
+	"\x05ready\x18\x02 \x01(\v2$.core.v1.SuggestionRow.Options.ReadyH\x00R\x05ready\x1a\n" +
 	"\n" +
 	"\bArriving\x1a7\n" +
 	"\x05Ready\x12.\n" +
@@ -537,28 +538,28 @@ func file_core_v1_suggestion_proto_rawDescGZIP() []byte {
 
 var file_core_v1_suggestion_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_core_v1_suggestion_proto_goTypes = []any{
-	(*ObserveSuggestionsRequest)(nil),    // 0: core.v1.ObserveSuggestionsRequest
-	(*ObserveSuggestionsResponse)(nil),   // 1: core.v1.ObserveSuggestionsResponse
-	(*Suggestions)(nil),                  // 2: core.v1.Suggestions
-	(*ReplyTarget)(nil),                  // 3: core.v1.ReplyTarget
-	(*ReplyOption)(nil),                  // 4: core.v1.ReplyOption
-	(*Suggestions_Options)(nil),          // 5: core.v1.Suggestions.Options
-	(*Suggestions_Options_Arriving)(nil), // 6: core.v1.Suggestions.Options.Arriving
-	(*Suggestions_Options_Ready)(nil),    // 7: core.v1.Suggestions.Options.Ready
-	(*RowChange)(nil),                    // 8: core.v1.RowChange
-	(*TimelineRow)(nil),                  // 9: core.v1.TimelineRow
-	(*MessageSummary)(nil),               // 10: core.v1.MessageSummary
+	(*ObserveSuggestionsRequest)(nil),      // 0: core.v1.ObserveSuggestionsRequest
+	(*ObserveSuggestionsResponse)(nil),     // 1: core.v1.ObserveSuggestionsResponse
+	(*SuggestionRow)(nil),                  // 2: core.v1.SuggestionRow
+	(*ReplyTarget)(nil),                    // 3: core.v1.ReplyTarget
+	(*ReplyOption)(nil),                    // 4: core.v1.ReplyOption
+	(*SuggestionRow_Options)(nil),          // 5: core.v1.SuggestionRow.Options
+	(*SuggestionRow_Options_Arriving)(nil), // 6: core.v1.SuggestionRow.Options.Arriving
+	(*SuggestionRow_Options_Ready)(nil),    // 7: core.v1.SuggestionRow.Options.Ready
+	(*RowChange)(nil),                      // 8: core.v1.RowChange
+	(*TimelineRow)(nil),                    // 9: core.v1.TimelineRow
+	(*MessageSummary)(nil),                 // 10: core.v1.MessageSummary
 }
 var file_core_v1_suggestion_proto_depIdxs = []int32{
-	2,  // 0: core.v1.ObserveSuggestionsResponse.rows:type_name -> core.v1.Suggestions
+	2,  // 0: core.v1.ObserveSuggestionsResponse.rows:type_name -> core.v1.SuggestionRow
 	8,  // 1: core.v1.ObserveSuggestionsResponse.changes:type_name -> core.v1.RowChange
-	3,  // 2: core.v1.Suggestions.target:type_name -> core.v1.ReplyTarget
-	5,  // 3: core.v1.Suggestions.options:type_name -> core.v1.Suggestions.Options
+	3,  // 2: core.v1.SuggestionRow.target:type_name -> core.v1.ReplyTarget
+	5,  // 3: core.v1.SuggestionRow.options:type_name -> core.v1.SuggestionRow.Options
 	9,  // 4: core.v1.ReplyTarget.message:type_name -> core.v1.TimelineRow
 	10, // 5: core.v1.ReplyTarget.real_reply:type_name -> core.v1.MessageSummary
-	6,  // 6: core.v1.Suggestions.Options.arriving:type_name -> core.v1.Suggestions.Options.Arriving
-	7,  // 7: core.v1.Suggestions.Options.ready:type_name -> core.v1.Suggestions.Options.Ready
-	4,  // 8: core.v1.Suggestions.Options.Ready.options:type_name -> core.v1.ReplyOption
+	6,  // 6: core.v1.SuggestionRow.Options.arriving:type_name -> core.v1.SuggestionRow.Options.Arriving
+	7,  // 7: core.v1.SuggestionRow.Options.ready:type_name -> core.v1.SuggestionRow.Options.Ready
+	4,  // 8: core.v1.SuggestionRow.Options.Ready.options:type_name -> core.v1.ReplyOption
 	0,  // 9: core.v1.SuggestionService.ObserveSuggestions:input_type -> core.v1.ObserveSuggestionsRequest
 	1,  // 10: core.v1.SuggestionService.ObserveSuggestions:output_type -> core.v1.ObserveSuggestionsResponse
 	10, // [10:11] is the sub-list for method output_type
@@ -577,8 +578,8 @@ func file_core_v1_suggestion_proto_init() {
 	file_core_v1_timeline_proto_init()
 	file_core_v1_suggestion_proto_msgTypes[3].OneofWrappers = []any{}
 	file_core_v1_suggestion_proto_msgTypes[5].OneofWrappers = []any{
-		(*Suggestions_Options_Arriving_)(nil),
-		(*Suggestions_Options_Ready_)(nil),
+		(*SuggestionRow_Options_Arriving_)(nil),
+		(*SuggestionRow_Options_Ready_)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{

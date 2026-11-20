@@ -18,28 +18,28 @@ public struct ObserveSuggestionsResponse: Hashable, Sendable, ObservedResponse {
     /// Set when rows replace the whole list.
     public var snapshot: Bool
     /// The chat's reply targets for a snapshot; otherwise the rows that changes insert or update.
-    public var rows: [Suggestions]
+    public var rows: [SuggestionRow]
     /// The changes, in order. Empty for a snapshot.
     public var changes: [RowChange]
 
-    public init(snapshot: Bool = false, rows: [Suggestions] = [], changes: [RowChange] = []) {
+    public init(snapshot: Bool = false, rows: [SuggestionRow] = [], changes: [RowChange] = []) {
         self.snapshot = snapshot
         self.rows = rows
         self.changes = changes
     }
 }
 
-/// Suggestions is one message the chat's Space suggests replies to, and those replies, as the inline group and the reply
-/// sheet draw them.
-public struct Suggestions: ObservedRow {
+/// SuggestionRow is one message the chat's Space suggests replies to, and those replies, as the inline group and the
+/// reply sheet draw them.
+public struct SuggestionRow: ObservedRow {
     /// The key of the target's timeline row, so the conversation joins the group to the bubble it sits under.
     public var key: String
     /// The message the options answer.
     public var target: ReplyTarget
     /// The options, or that they are still arriving.
-    public var options: Suggestions.Options
+    public var options: SuggestionRow.Options
 
-    public init(key: String = "", target: ReplyTarget, options: Suggestions.Options) {
+    public init(key: String = "", target: ReplyTarget, options: SuggestionRow.Options) {
         self.key = key
         self.target = target
         self.options = options
@@ -66,7 +66,8 @@ public struct Suggestions: ObservedRow {
 
 /// ReplyTarget is the message a reply answers, as the reply sheet draws it, and the real reply the source links to it.
 public struct ReplyTarget: Hashable, Sendable {
-    /// The message, as the timeline draws it; its summary is the line the reply strip quotes.
+    /// The message, as the timeline draws it, which updates whenever its timeline row does; its summary is the line the
+    /// reply strip quotes.
     public var message: TimelineRow
     /// The reply the source links to the message, which the sheet draws as a quote before the options (SU-2); absent when
     /// it has none.
@@ -121,12 +122,12 @@ extension ObserveSuggestionsRequest: Redacting {
 extension ObserveSuggestionsResponse: ProtoMessage {
     init(proto r: inout ProtoReader) throws {
         var snapshot: Bool = false
-        var rows: [Suggestions] = []
+        var rows: [SuggestionRow] = []
         var changes: [RowChange] = []
         while let tag = try r.next() {
             switch tag.field {
             case 1: snapshot = try r.bool()
-            case 2: rows.append(try r.message(Suggestions.self))
+            case 2: rows.append(try r.message(SuggestionRow.self))
             case 3: changes.append(try r.message(RowChange.self))
             default: try r.skip(tag.wire)
             }
@@ -141,20 +142,20 @@ extension ObserveSuggestionsResponse: ProtoMessage {
     }
 }
 
-extension Suggestions: ProtoMessage {
+extension SuggestionRow: ProtoMessage {
     init(proto r: inout ProtoReader) throws {
         var key: String = ""
         var target: ReplyTarget? = nil
-        var options: Suggestions.Options? = nil
+        var options: SuggestionRow.Options? = nil
         while let tag = try r.next() {
             switch tag.field {
             case 1: key = try r.string()
             case 2: target = try r.message(ReplyTarget.self)
-            case 3: options = try r.message(Suggestions.Options.self)
+            case 3: options = try r.message(SuggestionRow.Options.self)
             default: try r.skip(tag.wire)
             }
         }
-        self.init(key: key, target: try required(target, "core.v1.Suggestions.target"), options: try required(options, "core.v1.Suggestions.options"))
+        self.init(key: key, target: try required(target, "core.v1.SuggestionRow.target"), options: try required(options, "core.v1.SuggestionRow.options"))
     }
 
     func write(to w: inout ProtoWriter) {
@@ -164,23 +165,23 @@ extension Suggestions: ProtoMessage {
     }
 }
 
-extension Suggestions: Redacting {
+extension SuggestionRow: Redacting {
     public var customMirror: Mirror {
         Mirror(self, children: ["key": Redacted(), "target": target, "options": options], displayStyle: .struct)
     }
 }
 
-extension Suggestions.Options: ProtoMessage {
+extension SuggestionRow.Options: ProtoMessage {
     init(proto r: inout ProtoReader) throws {
         var value: Self? = nil
         while let tag = try r.next() {
             switch tag.field {
             case 1: try r.skip(tag.wire); value = .arriving
-            case 2: value = .ready(try r.message(Suggestions.Options.Ready.self))
+            case 2: value = .ready(try r.message(SuggestionRow.Options.Ready.self))
             default: try r.skip(tag.wire)
             }
         }
-        self = try required(value, "core.v1.Suggestions.Options.options")
+        self = try required(value, "core.v1.SuggestionRow.Options.options")
     }
 
     func write(to w: inout ProtoWriter) {
@@ -191,7 +192,7 @@ extension Suggestions.Options: ProtoMessage {
     }
 }
 
-extension Suggestions.Options.Ready: ProtoMessage {
+extension SuggestionRow.Options.Ready: ProtoMessage {
     init(proto r: inout ProtoReader) throws {
         var options: [ReplyOption] = []
         while let tag = try r.next() {

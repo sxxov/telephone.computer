@@ -93,7 +93,7 @@ interface CoreAPI {
     suspend fun forward(request: ForwardRequest): ForwardResponse
     // ObserveSuggestions streams one chat's reply targets with their options: a row for each message the options answer,
     // and none while the chat has none.
-    fun observeSuggestions(request: ObserveSuggestionsRequest): Flow<Observed<Suggestions>>
+    fun observeSuggestions(request: ObserveSuggestionsRequest): Flow<Observed<SuggestionRow>>
 }
 
 // CoreAPIClient calls the core through a transport, encoding each request and decoding each answer.
@@ -204,7 +204,7 @@ class CoreAPIClient(private val transport: CoreTransport) : CoreAPI {
     override suspend fun forward(request: ForwardRequest): ForwardResponse =
         transport.unary("/core.v1.MessageService/Forward", request, ForwardRequest, ForwardResponse)
 
-    override fun observeSuggestions(request: ObserveSuggestionsRequest): Flow<Observed<Suggestions>> =
+    override fun observeSuggestions(request: ObserveSuggestionsRequest): Flow<Observed<SuggestionRow>> =
         transport.observe("/core.v1.SuggestionService/ObserveSuggestions", request, ObserveSuggestionsRequest, ObserveSuggestionsResponse)
 }
 
@@ -334,9 +334,9 @@ class FakeCoreAPI : CoreAPI {
 
     override suspend fun forward(request: ForwardRequest): ForwardResponse = onForward(request)
 
-    var onObserveSuggestions: (ObserveSuggestionsRequest) -> Flow<Observed<Suggestions>> = { flow { throw CoreAPIException.Unimplemented("observeSuggestions") } }
+    var onObserveSuggestions: (ObserveSuggestionsRequest) -> Flow<Observed<SuggestionRow>> = { flow { throw CoreAPIException.Unimplemented("observeSuggestions") } }
 
-    override fun observeSuggestions(request: ObserveSuggestionsRequest): Flow<Observed<Suggestions>> = onObserveSuggestions(request)
+    override fun observeSuggestions(request: ObserveSuggestionsRequest): Flow<Observed<SuggestionRow>> = onObserveSuggestions(request)
 }
 
 // PlatformHostService is how the core reaches what only the app can do. The app answers it, the other way round from

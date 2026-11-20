@@ -468,7 +468,7 @@ func NewObserveContactsResponse(snapshot bool, rows []*ContactRow, changes []*Ro
 
 // NewObserveSuggestionsResponse is an update of ObserveSuggestions: a snapshot of rows, or changes whose inserts and updates
 // take their row from rows.
-func NewObserveSuggestionsResponse(snapshot bool, rows []*Suggestions, changes []*RowChange) *ObserveSuggestionsResponse {
+func NewObserveSuggestionsResponse(snapshot bool, rows []*SuggestionRow, changes []*RowChange) *ObserveSuggestionsResponse {
 	return &ObserveSuggestionsResponse{Snapshot: snapshot, Rows: rows, Changes: changes}
 }
 

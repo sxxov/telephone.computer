@@ -34,20 +34,20 @@ data class ObserveSuggestionsResponse(
     // Set when rows replace the whole list.
     override val snapshot: Boolean = false,
     // The chat's reply targets for a snapshot; otherwise the rows that changes insert or update.
-    override val rows: List<Suggestions> = emptyList(),
+    override val rows: List<SuggestionRow> = emptyList(),
     // The changes, in order. Empty for a snapshot.
     override val changes: List<RowChange> = emptyList(),
-) : ObservedResponse<Suggestions> {
+) : ObservedResponse<SuggestionRow> {
     companion object : ProtoCodec<ObserveSuggestionsResponse> {
         override fun read(r: ProtoReader): ObserveSuggestionsResponse {
             var snapshot = false
-            val rows = mutableListOf<Suggestions>()
+            val rows = mutableListOf<SuggestionRow>()
             val changes = mutableListOf<RowChange>()
             while (true) {
                 val tag = r.next() ?: break
                 when (tag ushr 3) {
                     1 -> snapshot = r.bool()
-                    2 -> rows += r.message(Suggestions)
+                    2 -> rows += r.message(SuggestionRow)
                     3 -> changes += r.message(RowChange)
                     else -> r.skip(tag)
                 }
@@ -57,23 +57,23 @@ data class ObserveSuggestionsResponse(
 
         override fun write(w: ProtoWriter, value: ObserveSuggestionsResponse) {
             w.bool(1, value.snapshot)
-            for (v in value.rows) w.message(2, v, Suggestions)
+            for (v in value.rows) w.message(2, v, SuggestionRow)
             for (v in value.changes) w.message(3, v, RowChange)
         }
     }
 }
 
-// Suggestions is one message the chat's Space suggests replies to, and those replies, as the inline group and the reply
-// sheet draw them.
-data class Suggestions(
+// SuggestionRow is one message the chat's Space suggests replies to, and those replies, as the inline group and the
+// reply sheet draw them.
+data class SuggestionRow(
     // The key of the target's timeline row, so the conversation joins the group to the bubble it sits under.
     override val key: String = "",
     // The message the options answer.
     val target: ReplyTarget,
     // The options, or that they are still arriving.
-    val options: Suggestions.Options,
+    val options: SuggestionRow.Options,
 ) : ObservedRow {
-    override fun toString(): String = "Suggestions(key=[redacted], target=${target}, options=${options})"
+    override fun toString(): String = "SuggestionRow(key=[redacted], target=${target}, options=${options})"
 
     // Options is the target's reply options, or that they are still arriving.
     sealed interface Options {
@@ -85,8 +85,8 @@ data class Suggestions(
             // The options.
             val options: List<ReplyOption> = emptyList(),
         ) : Options {
-            companion object : ProtoCodec<Suggestions.Options.Ready> {
-                override fun read(r: ProtoReader): Suggestions.Options.Ready {
+            companion object : ProtoCodec<SuggestionRow.Options.Ready> {
+                override fun read(r: ProtoReader): SuggestionRow.Options.Ready {
                     val options = mutableListOf<ReplyOption>()
                     while (true) {
                         val tag = r.next() ?: break
@@ -95,66 +95,67 @@ data class Suggestions(
                             else -> r.skip(tag)
                         }
                     }
-                    return Suggestions.Options.Ready(options = options)
+                    return SuggestionRow.Options.Ready(options = options)
                 }
 
-                override fun write(w: ProtoWriter, value: Suggestions.Options.Ready) {
+                override fun write(w: ProtoWriter, value: SuggestionRow.Options.Ready) {
                     for (v in value.options) w.message(1, v, ReplyOption)
                 }
             }
         }
 
-        companion object : ProtoCodec<Suggestions.Options> {
-            override fun read(r: ProtoReader): Suggestions.Options {
-                var value: Suggestions.Options? = null
+        companion object : ProtoCodec<SuggestionRow.Options> {
+            override fun read(r: ProtoReader): SuggestionRow.Options {
+                var value: SuggestionRow.Options? = null
                 while (true) {
                     val tag = r.next() ?: break
                     when (tag ushr 3) {
-                        1 -> { r.skip(tag); value = Suggestions.Options.Arriving }
-                        2 -> value = r.message(Suggestions.Options.Ready)
+                        1 -> { r.skip(tag); value = SuggestionRow.Options.Arriving }
+                        2 -> value = r.message(SuggestionRow.Options.Ready)
                         else -> r.skip(tag)
                     }
                 }
-                return required(value, "core.v1.Suggestions.Options.options")
+                return required(value, "core.v1.SuggestionRow.Options.options")
             }
 
-            override fun write(w: ProtoWriter, value: Suggestions.Options) {
+            override fun write(w: ProtoWriter, value: SuggestionRow.Options) {
                 when (value) {
-                    Suggestions.Options.Arriving -> w.empty(1)
-                    is Suggestions.Options.Ready -> w.message(2, value, Suggestions.Options.Ready)
+                    SuggestionRow.Options.Arriving -> w.empty(1)
+                    is SuggestionRow.Options.Ready -> w.message(2, value, SuggestionRow.Options.Ready)
                 }
             }
         }
     }
 
-    companion object : ProtoCodec<Suggestions> {
-        override fun read(r: ProtoReader): Suggestions {
+    companion object : ProtoCodec<SuggestionRow> {
+        override fun read(r: ProtoReader): SuggestionRow {
             var key = ""
             var target: ReplyTarget? = null
-            var options: Suggestions.Options? = null
+            var options: SuggestionRow.Options? = null
             while (true) {
                 val tag = r.next() ?: break
                 when (tag ushr 3) {
                     1 -> key = r.string()
                     2 -> target = r.message(ReplyTarget)
-                    3 -> options = r.message(Suggestions.Options)
+                    3 -> options = r.message(SuggestionRow.Options)
                     else -> r.skip(tag)
                 }
             }
-            return Suggestions(key = key, target = required(target, "core.v1.Suggestions.target"), options = required(options, "core.v1.Suggestions.options"))
+            return SuggestionRow(key = key, target = required(target, "core.v1.SuggestionRow.target"), options = required(options, "core.v1.SuggestionRow.options"))
         }
 
-        override fun write(w: ProtoWriter, value: Suggestions) {
+        override fun write(w: ProtoWriter, value: SuggestionRow) {
             w.string(1, value.key)
             w.message(2, value.target, ReplyTarget)
-            w.message(3, value.options, Suggestions.Options)
+            w.message(3, value.options, SuggestionRow.Options)
         }
     }
 }
 
 // ReplyTarget is the message a reply answers, as the reply sheet draws it, and the real reply the source links to it.
 data class ReplyTarget(
-    // The message, as the timeline draws it; its summary is the line the reply strip quotes.
+    // The message, as the timeline draws it, which updates whenever its timeline row does; its summary is the line the
+    // reply strip quotes.
     val message: TimelineRow,
     // The reply the source links to the message, which the sheet draws as a quote before the options (SU-2); absent when
     // it has none.
