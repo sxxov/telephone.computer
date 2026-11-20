@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -50,8 +51,8 @@ func TestObserveReadsAgainAtTheInstantTheClockChangesTheRows(t *testing.T) {
 		}
 
 		// Rows the clock no longer changes wait for a commit alone.
-		if update, err := next(updates); err == nil {
-			t.Errorf("got %q after the last instant, want nothing until a commit", describe(update))
+		if update, err := next(updates); !errors.Is(err, errNoUpdate) {
+			t.Errorf("got %q (%v) after the last instant, want nothing until a commit", describe(update), err)
 		}
 	})
 }

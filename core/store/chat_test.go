@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -139,8 +140,8 @@ func TestARenameRetitlesTheBarAndItsInitials(t *testing.T) {
 		if err := s.Write(t.Context(), writingChats(inboxChat{id: "other", title: "Others"})); err != nil {
 			t.Fatal(err)
 		}
-		if update, err := next(updates); err == nil {
-			t.Errorf("got %q for another chat's rename, want nothing", describeChat(update, "chat"))
+		if update, err := next(updates); !errors.Is(err, errNoUpdate) {
+			t.Errorf("got %q (%v) for another chat's rename, want nothing", describeChat(update, "chat"), err)
 		}
 		if err := s.Write(t.Context(), writingChats(inboxChat{id: "chat", title: "Night Shift"})); err != nil {
 			t.Fatal(err)
@@ -172,8 +173,8 @@ func TestATimedMuteEndsInTheBarWithNoWrite(t *testing.T) {
 			!time.Now().Equal(muted.Add(time.Hour)) {
 			t.Errorf("got %q (%v) at %v, want update chat, unmuted, at the hour", got, err, time.Since(muted))
 		}
-		if update, err := next(updates); err == nil {
-			t.Errorf("got %q once the mute ended, want nothing until a write", describeChat(update, "chat"))
+		if update, err := next(updates); !errors.Is(err, errNoUpdate) {
+			t.Errorf("got %q (%v) once the mute ended, want nothing until a write", describeChat(update, "chat"), err)
 		}
 	})
 }

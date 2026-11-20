@@ -339,8 +339,9 @@ func TestATimedMuteEndsInTheListWithNoWrite(t *testing.T) {
 				t.Errorf("at %v: got %q (%v) at %v, want %q, unmuted", step.ends, got, err, time.Since(muted), step.want)
 			}
 		}
-		if update, err := next(updates); err == nil {
-			t.Errorf("got %q once every mute ended, want nothing until a write", describeInbox(update, "short", "long"))
+		if update, err := next(updates); !errors.Is(err, errNoUpdate) {
+			t.Errorf("got %q (%v) once every mute ended, want nothing until a write",
+				describeInbox(update, "short", "long"), err)
 		}
 	})
 }

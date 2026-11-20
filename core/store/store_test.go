@@ -155,7 +155,7 @@ func observeIn(ctx context.Context, s *Store, req *corev1.ObserveTimelineRequest
 
 // next is the observer's next update, or why none came within the deadline or why the apps' decoders would refuse
 // it. In a bubble the deadline passes only once every goroutine in it waits, so it reports an update that will never
-// come, at once.
+// come, at once, as errNoUpdate, which a test that wants nothing requires.
 func next[U proto.Message](updates <-chan observed[U]) (U, error) {
 	select {
 	case o := <-updates:
@@ -168,9 +168,12 @@ func next[U proto.Message](updates <-chan observed[U]) (U, error) {
 		return o.update, nil
 	case <-time.After(5 * time.Second):
 		var none U
-		return none, errors.New("no update within 5 s")
+		return none, errNoUpdate
 	}
 }
+
+// errNoUpdate is next's when no update came within its deadline.
+var errNoUpdate = errors.New("no update within 5 s")
 
 // decodesAsTheAppsDo is why the apps' generated decoders would refuse m once it crosses the wire, or nil. They
 // require what tools/codegen's kotlinCodec and its Swift twin do: every singular message field not marked optional
