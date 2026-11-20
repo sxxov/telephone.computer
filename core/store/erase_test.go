@@ -56,7 +56,7 @@ func TestADeletedMessagesTextLeavesTheFileAndItsWALAsEraseReturns(t *testing.T) 
 				if _, held, err := logtest.FileHolds(path + "-wal"); err != nil || !held {
 					t.Fatalf("the WAL holds none of the message to begin with (%v)", err)
 				}
-				updates := observe(t.Context(), s, &corev1.ObserveTimelineRequest{ChatKey: seedKey, Limit: 10})
+				updates := observe(t, s, &corev1.ObserveTimelineRequest{ChatKey: seedKey, Limit: 10})
 				if _, err := next(updates); err != nil {
 					t.Fatal(err)
 				}

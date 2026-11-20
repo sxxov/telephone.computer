@@ -119,17 +119,25 @@ func keysOf(rowids []int64) []string {
 	return out
 }
 
-// observed is one thing an observed query did: send an update, or end with an error before ctx ended.
+// observed is one thing an observed query did: send an update, or end with an error before the test ended.
 type observed[U any] struct {
 	update U
 	err    error
 }
 
-// observing runs an observed query until ctx ends, and hands over each update it sends, then the error it ended with.
-func observing[U any](ctx context.Context,
-	run func(ctx context.Context, send func(U) error) error) <-chan observed[U] {
+// observing runs an observed query until the test ends, and hands over each update it sends, then the error it ended
+// with. The test's cleanup ends the query and waits for it before the cleanups registered earlier run, the store's
+// close among them, so none of its readers connects once the store has closed.
+func observing[U any](t testing.TB, run func(ctx context.Context, send func(U) error) error) <-chan observed[U] {
+	ctx, cancel := context.WithCancel(t.Context())
 	out := make(chan observed[U])
+	ended := make(chan struct{})
+	t.Cleanup(func() {
+		cancel()
+		<-ended
+	})
 	go func() {
+		defer close(ended)
 		err := run(ctx, func(update U) error {
 			select {
 			case out <- observed[U]{update: update}:
@@ -147,15 +155,15 @@ func observing[U any](ctx context.Context,
 }
 
 // observe is observeIn on a device in UTC.
-func observe(ctx context.Context, s *Store,
+func observe(t testing.TB, s *Store,
 	req *corev1.ObserveTimelineRequest) <-chan observed[*corev1.ObserveTimelineResponse] {
-	return observeIn(ctx, s, req, time.UTC)
+	return observeIn(t, s, req, time.UTC)
 }
 
 // observeIn runs ObserveTimeline in zone as observing does.
-func observeIn(ctx context.Context, s *Store, req *corev1.ObserveTimelineRequest,
+func observeIn(t testing.TB, s *Store, req *corev1.ObserveTimelineRequest,
 	zone *time.Location) <-chan observed[*corev1.ObserveTimelineResponse] {
-	return observing(ctx, func(ctx context.Context, send func(*corev1.ObserveTimelineResponse) error) error {
+	return observing(t, func(ctx context.Context, send func(*corev1.ObserveTimelineResponse) error) error {
 		return s.ObserveTimeline(ctx, req, zone, send)
 	})
 }
@@ -242,7 +250,7 @@ func TestObserveTimelineSendsTheNewestRowsThenKeyedChangesAsWritesCommit(t *test
 			t.Fatal(err)
 		}
 		two, three, four := rowids[1], rowids[2], rowids[3]
-		updates := observe(t.Context(), s, &corev1.ObserveTimelineRequest{ChatKey: seedKey, Limit: 3})
+		updates := observe(t, s, &corev1.ObserveTimelineRequest{ChatKey: seedKey, Limit: 3})
 
 		snapshot, err := next(updates)
 		if err != nil {
@@ -340,7 +348,7 @@ func TestObserveTimelineCentresAnAnchoredWindow(t *testing.T) {
 				if err := s.Write(t.Context(), seeded(&all, numbered(10)...)); err != nil {
 					t.Fatal(err)
 				}
-				snapshot, err := next(observe(t.Context(), s, &corev1.ObserveTimelineRequest{ChatKey: seedKey,
+				snapshot, err := next(observe(t, s, &corev1.ObserveTimelineRequest{ChatKey: seedKey,
 					AnchorKey: tc.anchor(all), Limit: tc.limit}))
 				got, want := keys(snapshot.GetRows()), keysOf(all[tc.from:tc.to])
 				if err != nil || !snapshot.GetSnapshot() || !slices.Equal(got, want) {
@@ -359,7 +367,7 @@ func TestObserveTimelineKeepsAnAnchoredWindowWhereItOpenedWhenTheAnchorGoes(t *t
 		if err := s.Write(t.Context(), seeded(&all, numbered(8)...)); err != nil {
 			t.Fatal(err)
 		}
-		updates := observe(t.Context(), s, &corev1.ObserveTimelineRequest{ChatKey: seedKey, AnchorKey: rowKey(all[4]),
+		updates := observe(t, s, &corev1.ObserveTimelineRequest{ChatKey: seedKey, AnchorKey: rowKey(all[4]),
 			Limit: 4})
 		if snapshot, err := next(updates); err != nil || !slices.Equal(keys(snapshot.GetRows()), keysOf(all[3:7])) {
 			t.Fatalf("snapshot %v (%v), want %v", keys(snapshot.GetRows()), err, keysOf(all[3:7]))
@@ -451,7 +459,7 @@ func TestObserveTimelineRunsOneSendersMessagesOnOneDay(t *testing.T) {
 				if tc.anchor >= 0 {
 					req.AnchorKey = rowKey(rowids[tc.anchor])
 				}
-				snapshot, err := next(observeIn(t.Context(), s, req, tc.zone))
+				snapshot, err := next(observeIn(t, s, req, tc.zone))
 				if got := runsOf(snapshot.GetRows()); err != nil || got != tc.want {
 					t.Errorf("runs %q (%v), want %q", got, err, tc.want)
 				}
@@ -471,7 +479,7 @@ func TestObserveTimelineUpdatesTheRunsBesideARowThatArrivesOrGoes(t *testing.T) 
 			t.Fatal(err)
 		}
 		a, b := rowKey(rowids[0]), rowKey(rowids[1])
-		updates := observe(t.Context(), s, &corev1.ObserveTimelineRequest{ChatKey: seedKey, Limit: 10})
+		updates := observe(t, s, &corev1.ObserveTimelineRequest{ChatKey: seedKey, Limit: 10})
 		if snapshot, err := next(updates); err != nil || runsOf(snapshot.GetRows()) != "first last" {
 			t.Fatalf("snapshot runs %q (%v), want first and last", runsOf(snapshot.GetRows()), err)
 		}
@@ -499,7 +507,7 @@ func TestObserveTimelineUpdatesTheRunsBesideARowThatArrivesOrGoes(t *testing.T) 
 				t.Errorf("%s: got %q (%v), want %q", step.name, describe(update), err, step.want())
 			}
 			// A window opened now holds the runs the update leaves.
-			snapshot, err := next(observe(t.Context(), s, &corev1.ObserveTimelineRequest{ChatKey: seedKey, Limit: 10}))
+			snapshot, err := next(observe(t, s, &corev1.ObserveTimelineRequest{ChatKey: seedKey, Limit: 10}))
 			if got := runsOf(snapshot.GetRows()); err != nil || got != step.runs {
 				t.Errorf("%s: runs %q (%v), want %q", step.name, got, err, step.runs)
 			}
@@ -515,8 +523,8 @@ func TestEveryCommittedWriteReachesEveryObserverAtOnce(t *testing.T) {
 			t.Fatal(err)
 		}
 		observers := []<-chan observed[*corev1.ObserveTimelineResponse]{
-			observe(t.Context(), s, &corev1.ObserveTimelineRequest{ChatKey: seedKey, Limit: 10}),
-			observe(t.Context(), s, &corev1.ObserveTimelineRequest{ChatKey: seedKey, Limit: 10}),
+			observe(t, s, &corev1.ObserveTimelineRequest{ChatKey: seedKey, Limit: 10}),
+			observe(t, s, &corev1.ObserveTimelineRequest{ChatKey: seedKey, Limit: 10}),
 		}
 		for _, updates := range observers {
 			if update, err := next(updates); err != nil || !update.GetSnapshot() || len(update.GetRows()) != 0 {

@@ -24,7 +24,7 @@ func TestObserveReadsAgainAtTheInstantTheClockChangesTheRows(t *testing.T) {
 			}
 			return rows("a:unmuted"), time.Time{}, nil
 		}
-		updates := observing(t.Context(), func(ctx context.Context,
+		updates := observing(t, func(ctx context.Context,
 			send func(*corev1.ObserveTimelineResponse) error) error {
 			return Observe(ctx, s, read, corev1.NewObserveTimelineResponse, send)
 		})

@@ -14,21 +14,21 @@ import (
 )
 
 // observeListed runs ObserveContacts on testNetwork's contacts as its connector listed them, as observing does.
-func observeListed(ctx context.Context, s *Store, limit uint32,
+func observeListed(t testing.TB, s *Store, limit uint32,
 	contacts ...Listed) <-chan observed[*corev1.ObserveContactsResponse] {
-	return observing(ctx, func(ctx context.Context, send func(*corev1.ObserveContactsResponse) error) error {
+	return observing(t, func(ctx context.Context, send func(*corev1.ObserveContactsResponse) error) error {
 		return s.ObserveContacts(ctx, testNetwork, contacts, limit, send)
 	})
 }
 
 // observeContacts is observeListed on contacts listed by id alone, so each is drawn from their person row.
-func observeContacts(ctx context.Context, s *Store, limit uint32,
+func observeContacts(t testing.TB, s *Store, limit uint32,
 	ids ...string) <-chan observed[*corev1.ObserveContactsResponse] {
 	contacts := make([]Listed, len(ids))
 	for i, id := range ids {
 		contacts[i] = Listed{ID: id}
 	}
-	return observeListed(ctx, s, limit, contacts...)
+	return observeListed(t, s, limit, contacts...)
 }
 
 // contactNames is each row's name, in order.
@@ -82,7 +82,7 @@ func TestEachContactRowCarriesWhatThePickerDraws(t *testing.T) {
 				}
 				listed := tc.listed
 				listed.ID = "contact"
-				snapshot, err := next(observeListed(t.Context(), s, 50, listed))
+				snapshot, err := next(observeListed(t, s, 50, listed))
 				if rows := snapshot.GetRows(); err != nil || !snapshot.GetSnapshot() || len(rows) != 1 {
 					t.Fatalf("got the snapshot %v (%v), want one row", snapshot, err)
 				}
@@ -114,7 +114,7 @@ func TestThePickerListsTheConnectorsContactsByNameToItsLimit(t *testing.T) {
 		}
 		listed := []string{"zed", "amy", "bob", "nameless", "carl", "unknown"}
 		for limit, want := range map[uint32][]string{50: {"amy", "Bob", "Zed"}, 2: {"amy", "Bob"}, 0: {}} {
-			snapshot, err := next(observeContacts(t.Context(), s, limit, listed...))
+			snapshot, err := next(observeContacts(t, s, limit, listed...))
 			if got := contactNames(snapshot.GetRows()); err != nil || !snapshot.GetSnapshot() ||
 				!slices.Equal(got, want) {
 				t.Errorf("limit %d: got the snapshot %v (%v), want %v", limit, got, err, want)
@@ -135,7 +135,7 @@ func TestARenameUpdatesTheContactAndTheirInitials(t *testing.T) {
 		)); err != nil {
 			t.Fatal(err)
 		}
-		updates := observeContacts(t.Context(), s, 50, "contact")
+		updates := observeContacts(t, s, 50, "contact")
 		snapshot, err := next(updates)
 		if err != nil || len(snapshot.GetRows()) != 1 {
 			t.Fatalf("got the snapshot %v (%v), want one row", snapshot, err)
@@ -165,7 +165,7 @@ func TestAContactListedTwiceIsListedOnce(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		s := coreSQLite.Open(t)
-		snapshot, err := next(observeListed(t.Context(), s, 50, Listed{ID: "amy", Name: "Amy"},
+		snapshot, err := next(observeListed(t, s, 50, Listed{ID: "amy", Name: "Amy"},
 			Listed{ID: "bob", Name: "Bob"}, Listed{ID: "amy", Name: "Amy Lim"}))
 		if got := keys(snapshot.GetRows()); err != nil || !slices.Equal(got, []string{"amy", "bob"}) ||
 			snapshot.GetRows()[0].Name != "Amy" {
@@ -194,11 +194,11 @@ func TestThePickerNamesAPersonAsTheInboxDoes(t *testing.T) {
 				if err := s.Write(t.Context(), writingPeople(person)); err != nil {
 					t.Fatal(err)
 				}
-				inbox, err := next(observeInbox(t.Context(), s, corev1.InboxFilter_INBOX_FILTER_ALL))
+				inbox, err := next(observeInbox(t, s, corev1.InboxFilter_INBOX_FILTER_ALL))
 				if err != nil || len(inbox.GetRows()) != 1 {
 					t.Fatalf("got the inbox %v (%v), want the one chat", inbox, err)
 				}
-				picker, err := next(observeContacts(t.Context(), s, 50, person.ID))
+				picker, err := next(observeContacts(t, s, 50, person.ID))
 				if err != nil || len(picker.GetRows()) != 1 {
 					t.Fatalf("got the picker %v (%v), want the one contact", picker, err)
 				}

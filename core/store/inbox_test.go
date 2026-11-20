@@ -109,9 +109,9 @@ func tag(ctx context.Context, q *coredb.Queries, id int64, c inboxChat) error {
 }
 
 // observeInbox runs ObserveInbox with testNetworks, as observing does.
-func observeInbox(ctx context.Context, s *Store,
+func observeInbox(t testing.TB, s *Store,
 	filter corev1.InboxFilter) <-chan observed[*corev1.ObserveInboxResponse] {
-	return observing(ctx, func(ctx context.Context, send func(*corev1.ObserveInboxResponse) error) error {
+	return observing(t, func(ctx context.Context, send func(*corev1.ObserveInboxResponse) error) error {
 		return s.ObserveInbox(ctx, &corev1.ObserveInboxRequest{Filter: filter}, testNetworks, send)
 	})
 }
@@ -169,7 +169,7 @@ func TestObserveInboxListsPinnedChatsFirstThenByLastActivityAsEachFilterPicks(t 
 				if err := s.Write(t.Context(), writingChats(chats...)); err != nil {
 					t.Fatal(err)
 				}
-				snapshot, err := next(observeInbox(t.Context(), s, tc.filter))
+				snapshot, err := next(observeInbox(t, s, tc.filter))
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -258,7 +258,7 @@ func TestEachInboxRowCarriesWhatItsCellDraws(t *testing.T) {
 				if err := s.Write(t.Context(), writingChats(tc.chat)); err != nil {
 					t.Fatal(err)
 				}
-				snapshot, err := next(observeInbox(t.Context(), s, corev1.InboxFilter_INBOX_FILTER_ALL))
+				snapshot, err := next(observeInbox(t, s, corev1.InboxFilter_INBOX_FILTER_ALL))
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -302,7 +302,7 @@ func TestAPartWhoseMediaDoesNotDecodeEndsTheListWithoutItsContent(t *testing.T) 
 			messages: []coredb.InsertMessageParams{m}})); err != nil {
 			t.Fatal(err)
 		}
-		_, err := next(observeInbox(t.Context(), s, corev1.InboxFilter_INBOX_FILTER_ALL))
+		_, err := next(observeInbox(t, s, corev1.InboxFilter_INBOX_FILTER_ALL))
 		if form, holds := logtest.Holds(fmt.Sprint(err)); !errors.Is(err, errMediaJSON) || holds ||
 			!strings.Contains(err.Error(), sensitive.Redacted) {
 			t.Errorf("the list ended with %v (content %s: %t), want errMediaJSON with the decoder's error redacted", err,
@@ -320,7 +320,7 @@ func TestATimedMuteEndsInTheListWithNoWrite(t *testing.T) {
 			inboxChat{id: "long", title: "Long", mutedUntil: in(8 * time.Hour)})); err != nil {
 			t.Fatal(err)
 		}
-		updates := observeInbox(t.Context(), s, corev1.InboxFilter_INBOX_FILTER_ALL)
+		updates := observeInbox(t, s, corev1.InboxFilter_INBOX_FILTER_ALL)
 		snapshot, err := next(updates)
 		if err != nil || !slices.EqualFunc(snapshot.GetRows(), []bool{true, true},
 			func(row *corev1.InboxRow, muted bool) bool { return row.Muted == muted }) {
@@ -355,7 +355,7 @@ func TestANewMessageTakesItsChatToTheTopOfTheList(t *testing.T) {
 		)); err != nil {
 			t.Fatal(err)
 		}
-		updates := observeInbox(t.Context(), s, corev1.InboxFilter_INBOX_FILTER_ALL)
+		updates := observeInbox(t, s, corev1.InboxFilter_INBOX_FILTER_ALL)
 		if snapshot, err := next(updates); err != nil || describeInbox(snapshot, "a", "b", "c") != "snapshot a b c" {
 			t.Fatalf("got %q (%v), want the snapshot a b c", describeInbox(snapshot, "a", "b", "c"), err)
 		}

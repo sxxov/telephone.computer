@@ -36,9 +36,12 @@ func (c connector) Connect(context.Context) (driver.Conn, error) { return sqlite
 
 func (connector) Driver() driver.Driver { return sqliteDriver }
 
-func open(path, query string) *sql.DB {
-	return sql.OpenDB(connector((&url.URL{Scheme: "file", Path: path, RawQuery: query}).String()))
+// connectorTo is the connector to the file at path with the query's parameters.
+func connectorTo(path, query string) connector {
+	return connector((&url.URL{Scheme: "file", Path: path, RawQuery: query}).String())
 }
+
+func open(path, query string) *sql.DB { return sql.OpenDB(connectorTo(path, query)) }
 
 // Store is an open core.sqlite: one writer connection and a pool of WAL readers.
 type Store struct {
@@ -53,9 +56,17 @@ type Store struct {
 // status change on its row, until SQLite writes over them. So a delete goes through Erase, whose checkpoint does both.
 // The readers open the file read-only, once the writer has made it WAL.
 func Open(ctx context.Context, path string) (*Store, error) {
+	return openReadingThrough(ctx, path, func(c driver.Connector) driver.Connector { return c })
+}
+
+// openReadingThrough is Open whose readers connect through what through makes of their connector: a test's way to
+// hold a reader's connect.
+func openReadingThrough(ctx context.Context, path string,
+	through func(driver.Connector) driver.Connector) (*Store, error) {
 	writer := open(path, fmt.Sprintf("_journal_mode=WAL&_synchronous=NORMAL&_foreign_keys=on&_secure_delete=on"+
 		"&_txlock=immediate&_busy_timeout=%d", busyTimeout))
-	readers := open(path, fmt.Sprintf("mode=ro&_query_only=on&_busy_timeout=%d", busyTimeout))
+	readers := sql.OpenDB(through(connectorTo(path, fmt.Sprintf("mode=ro&_query_only=on&_busy_timeout=%d",
+		busyTimeout))))
 	readers.SetMaxOpenConns(readConns)
 	readers.SetMaxIdleConns(readConns)
 	file, _, err := sqltx.Open(ctx, writer, readers, Migrations)

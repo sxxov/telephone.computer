@@ -17,8 +17,8 @@ import (
 )
 
 // observeChat runs ObserveChat on the inbox test chat with the id, with testNetworks, as observing does.
-func observeChat(ctx context.Context, s *Store, id string) <-chan observed[*corev1.ObserveChatResponse] {
-	return observing(ctx, func(ctx context.Context, send func(*corev1.ObserveChatResponse) error) error {
+func observeChat(t testing.TB, s *Store, id string) <-chan observed[*corev1.ObserveChatResponse] {
+	return observing(t, func(ctx context.Context, send func(*corev1.ObserveChatResponse) error) error {
 		return s.ObserveChat(ctx, &corev1.ObserveChatRequest{ChatKey: inboxKey(id)}, testNetworks, send)
 	})
 }
@@ -74,7 +74,7 @@ func TestTheChatsRowCarriesWhatItsBarDraws(t *testing.T) {
 				if err := s.Write(t.Context(), writingChats(tc.chat)); err != nil {
 					t.Fatal(err)
 				}
-				snapshot, err := next(observeChat(t.Context(), s, "chat"))
+				snapshot, err := next(observeChat(t, s, "chat"))
 				want := proto.CloneOf(tc.want)
 				want.Key, want.AccountKey = inboxKey("chat"), chatkey.AccountKey(testNetwork, "login")
 				want.NetworkName, want.Capabilities = "Test Network", &corev1.ChatCapabilities{}
@@ -96,11 +96,11 @@ func TestObserveChatSendsNoRowForAMissingChatOrOnceTheChatIsGone(t *testing.T) {
 		if err := s.Write(t.Context(), writingChats(inboxChat{id: "chat", title: "Team"})); err != nil {
 			t.Fatal(err)
 		}
-		if snapshot, err := next(observeChat(t.Context(), s, "missing")); err != nil ||
+		if snapshot, err := next(observeChat(t, s, "missing")); err != nil ||
 			describeChat(snapshot, "missing") != "snapshot " {
 			t.Errorf("a missing chat: got %v (%v), want a snapshot of no row", snapshot, err)
 		}
-		updates := observeChat(t.Context(), s, "chat")
+		updates := observeChat(t, s, "chat")
 		if snapshot, err := next(updates); err != nil || describeChat(snapshot, "chat") != "snapshot chat" {
 			t.Fatalf("got %v (%v), want a snapshot of the chat", snapshot, err)
 		}
@@ -133,7 +133,7 @@ func TestARenameRetitlesTheBarAndItsInitials(t *testing.T) {
 			inboxChat{id: "other", title: "Other"})); err != nil {
 			t.Fatal(err)
 		}
-		updates := observeChat(t.Context(), s, "chat")
+		updates := observeChat(t, s, "chat")
 		if _, err := next(updates); err != nil {
 			t.Fatal(err)
 		}
@@ -163,7 +163,7 @@ func TestATimedMuteEndsInTheBarWithNoWrite(t *testing.T) {
 			mutedUntil: in(time.Hour)})); err != nil {
 			t.Fatal(err)
 		}
-		updates := observeChat(t.Context(), s, "chat")
+		updates := observeChat(t, s, "chat")
 		if snapshot, err := next(updates); err != nil || len(snapshot.GetRows()) != 1 || !snapshot.GetRows()[0].Muted {
 			t.Fatalf("snapshot %v (%v), want the chat muted", snapshot.GetRows(), err)
 		}
