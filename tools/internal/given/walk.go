@@ -62,7 +62,8 @@ const unreached = int(^uint(0) >> 1)
 // expression the walk does not follow, with which of its results it is when it is a call that gives several (result
 // < 0 for its one value, or for every one), and unless Open, hidden, the expression that names an open variable or a
 // variable or a call given a value no expression shows. A hidden leaf may hold what the package does not show, so a
-// caller that trusts one does so by name. It asks Leaf nothing.
+// caller that trusts one does so by name. It asks Leaf nothing. The members of a cycle of values reach the same leaves,
+// in the order the walk reached them from the member it reached first, whichever member x names.
 func (w *Walk) Leaves(x ast.Expr, yield func(leaf ast.Expr, result int, hidden bool)) {
 	seen := map[leaf]bool{}
 	w.fold(x, func(l leaf) bool {
@@ -75,7 +76,8 @@ func (w *Walk) Leaves(x ast.Expr, yield func(leaf ast.Expr, result int, hidden b
 }
 
 // Untrusted is where x reaches a value the walk does not trust, or nil when it reaches none: the first of its leaves
-// (Leaves) that names a value the package does not show, or that Leaf does not trust.
+// (Leaves) that names a value the package does not show, or that Leaf does not trust. Within a cycle, that is the
+// first in the order of the member the walk reached first, so two members of one cycle name the same leaf.
 func (w *Walk) Untrusted(x ast.Expr) ast.Expr {
 	var at ast.Expr
 	w.fold(x, func(l leaf) bool {

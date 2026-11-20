@@ -112,3 +112,50 @@ func Whole(n int) {
 }
 
 func whole(n int) string { return strconv.Itoa(n) }
+
+// Ringed: c0 to c29 each join the next twice, and c29 joins c0 and one leaf, so every link sits in one cycle; a walk
+// that followed a cycle's member again on each path that reaches it while the cycle is open would follow 2^30.
+func Ringed() { leaves(c0()) }
+
+func c0() error  { return errors.Join(c1(), c1()) }
+func c1() error  { return errors.Join(c2(), c2()) }
+func c2() error  { return errors.Join(c3(), c3()) }
+func c3() error  { return errors.Join(c4(), c4()) }
+func c4() error  { return errors.Join(c5(), c5()) }
+func c5() error  { return errors.Join(c6(), c6()) }
+func c6() error  { return errors.Join(c7(), c7()) }
+func c7() error  { return errors.Join(c8(), c8()) }
+func c8() error  { return errors.Join(c9(), c9()) }
+func c9() error  { return errors.Join(c10(), c10()) }
+func c10() error { return errors.Join(c11(), c11()) }
+func c11() error { return errors.Join(c12(), c12()) }
+func c12() error { return errors.Join(c13(), c13()) }
+func c13() error { return errors.Join(c14(), c14()) }
+func c14() error { return errors.Join(c15(), c15()) }
+func c15() error { return errors.Join(c16(), c16()) }
+func c16() error { return errors.Join(c17(), c17()) }
+func c17() error { return errors.Join(c18(), c18()) }
+func c18() error { return errors.Join(c19(), c19()) }
+func c19() error { return errors.Join(c20(), c20()) }
+func c20() error { return errors.Join(c21(), c21()) }
+func c21() error { return errors.Join(c22(), c22()) }
+func c22() error { return errors.Join(c23(), c23()) }
+func c23() error { return errors.Join(c24(), c24()) }
+func c24() error { return errors.Join(c25(), c25()) }
+func c25() error { return errors.Join(c26(), c26()) }
+func c26() error { return errors.Join(c27(), c27()) }
+func c27() error { return errors.Join(c28(), c28()) }
+func c28() error { return errors.Join(c29(), c29()) }
+func c29() error { return errors.Join(c0(), strconv.ErrSyntax) } // want `leaves reaches strconv.ErrSyntax`
+
+// Judged: a cycle's members share the leaves of the one the walk reached first, in its order, so check, which stops
+// at the first leaf it does not trust, names a's leaf for b too.
+func Judged(chat string) {
+	a := strconv.Quote(chat) // want `check is given strconv.Quote\(chat\)` `check is given strconv.Quote\(chat\)`
+	b := strconv.Itoa(len(chat))
+	for range chat {
+		a, b = b, a
+	}
+	check(a)
+	check(b)
+}
