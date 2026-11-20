@@ -146,6 +146,8 @@ func TestObserveInboxListsPinnedChatsFirstThenByLastActivityAsEachFilterPicks(t 
 		{id: "archived", title: "Gone", archived: true, unread: 1,
 			messages: []coredb.InsertMessageParams{message("bob", 6000, "f")}},
 		{id: "community", kind: string(database.RoomTypeSpace), title: "Community"},
+		// No message, so no time: after every chat with activity, and its row carries none.
+		{id: "quiet", title: "Quiet"},
 	}
 	ids := make([]string, len(chats))
 	for i, c := range chats {
@@ -155,11 +157,11 @@ func TestObserveInboxListsPinnedChatsFirstThenByLastActivityAsEachFilterPicks(t 
 		filter corev1.InboxFilter
 		want   string
 	}{
-		"every chat": {corev1.InboxFilter_INBOX_FILTER_ALL, "pinned last, pinned first, new, marked, unread, old"},
+		"every chat": {corev1.InboxFilter_INBOX_FILTER_ALL, "pinned last, pinned first, new, marked, unread, old, quiet"},
 		"no filter at all": {corev1.InboxFilter_INBOX_FILTER_UNSPECIFIED,
-			"pinned last, pinned first, new, marked, unread, old"},
+			"pinned last, pinned first, new, marked, unread, old, quiet"},
 		"unread":   {corev1.InboxFilter_INBOX_FILTER_UNREAD, "marked, unread"},
-		"groups":   {corev1.InboxFilter_INBOX_FILTER_GROUPS, "pinned last, pinned first, new, old"},
+		"groups":   {corev1.InboxFilter_INBOX_FILTER_GROUPS, "pinned last, pinned first, new, old, quiet"},
 		"archived": {corev1.InboxFilter_INBOX_FILTER_ARCHIVED, "archived"},
 	} {
 		t.Run(name, func(t *testing.T) {
