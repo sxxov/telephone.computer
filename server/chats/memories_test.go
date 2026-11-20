@@ -27,6 +27,7 @@ import (
 	"telephone.computer/shared/httpstub"
 	"telephone.computer/shared/logtest"
 	"telephone.computer/shared/sensitive"
+	"telephone.computer/shared/sqltx"
 	"telephone.computer/shared/window"
 )
 
@@ -219,6 +220,9 @@ func TestADeleteThatCannotTruncateTheWALAnswersUnavailable(t *testing.T) {
 			t.Fatalf("DeleteSource with a reader on the WAL = %v; want Unavailable, %v", err, chats.ErrNotScrubbed)
 		}
 		<-log.Seen(logtest.Line(slog.LevelError, chats.NotScrubbed))
+		if !strings.Contains(log.String(), sqltx.ErrNotTruncated.Error()) {
+			t.Error("the checkpoint failure log does not say the delete committed before truncation failed")
+		}
 		if left := citing(t, s, ctx, "m1"); len(left) != 0 {
 			t.Errorf("the deleted message is cited by %v, want none: the change stands", cited(left))
 		}
