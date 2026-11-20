@@ -1,4 +1,4 @@
-# The design system's catalogue (RFC 6.5): an app of every board, to browse on a Simulator or a phone, and its
+# The design system's catalogue (RFC 6.5): an app of every board and feature screen's preview, to browse on a Simulator or a phone, and its
 # snapshot tests (RFC 9.3, L3), which draw each board and each feature screen's preview in the app's window, the only
 # place Liquid Glass and the system's controls draw. XcodeGen writes Catalogue.xcodeproj from this file, ignored as the
 # app's project is. It is apart from project.yml because it needs no bound core (a screen's preview draws from the
@@ -9,7 +9,7 @@ include:
 packages:
   DesignSystem:
     path: Packages/DesignSystem
-  # The feature screens, whose previews the snapshot tests draw on the whole phone; the app itself shows boards alone.
+  # The feature screens, whose previews the app shows and the snapshot tests draw on the whole phone.
   Features:
     path: Packages/Features
   # The snapshot tests' library, pinned exactly: the project is generated, so no resolved file is committed.
@@ -20,9 +20,11 @@ targets:
   Catalogue:
     type: application
     platform: iOS
-    sources: [Packages/DesignSystem/Catalogue/App]
+    # Pages holds what the app and its tests share: the feature screens' list and the variants.
+    sources: [Packages/DesignSystem/Catalogue/App, Packages/DesignSystem/Catalogue/Pages]
     dependencies:
       - package: DesignSystem
+      - package: Features
     scheme:
       testTargets: [CatalogueSnapshots]
     settings:
@@ -35,9 +37,11 @@ targets:
   CatalogueSnapshots:
     type: bundle.unit-test
     platform: iOS
-    sources: [Packages/DesignSystem/Catalogue/Tests]
+    sources: [Packages/DesignSystem/Catalogue/Tests, Packages/DesignSystem/Catalogue/Pages]
     dependencies:
       - target: Catalogue
+      # Each package it calls, linked by name: the app and its tests share them as frameworks, which link no further.
+      - package: DesignSystem
       - package: Features
       - package: SnapshotTesting
     settings:

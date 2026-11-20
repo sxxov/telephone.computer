@@ -12,13 +12,6 @@ extension Snapshots {
     /// SNAPSHOT_TESTING_RECORD (TEST_RUNNER_SNAPSHOT_TESTING_RECORD through xcodebuild) rewrites the images.
     @MainActor
     struct ScreenSnapshotTests {
-        /// Each feature screen's previews, by screen and state, in the order a person meets them. tools/catalogue fails
-        /// on a preview in ios/Packages/Features that this list leaves out.
-        static let screens = [
-            CatalogueScreen("InboxList", "TwoChats", InboxListTwoChats()),
-            CatalogueScreen("InboxList", "Failed", InboxListFailed()),
-        ]
-
         /// How many turns of the main run loop a screen may take to settle: a screen that is still changing after them
         /// fails, rather than being drawn half filled.
         private static let turns = 50
@@ -31,7 +24,7 @@ extension Snapshots {
             let window = try #require(scenes.first?.keyWindow)
             window.frame = window.screen.bounds
             var compared: Set<String> = []
-            for screen in Self.screens {
+            for screen in CatalogueScreen.all {
                 for variant in Variant.all {
                     let controller = UIHostingController(rootView: variant.sized(screen.view))
                     variant.apply(to: &controller.traitOverrides)
@@ -77,19 +70,5 @@ extension Snapshots {
             view.layoutIfNeeded()
             CATransaction.flush()
         }
-    }
-}
-
-/// One feature screen's preview, by its screen and the state it shows: the preview's own view, which the snapshot
-/// draws as the preview does.
-struct CatalogueScreen {
-    let screen: String
-    let state: String
-    let view: AnyView
-
-    init(_ screen: String, _ state: String, _ view: some View) {
-        self.screen = screen
-        self.state = state
-        self.view = AnyView(view)
     }
 }

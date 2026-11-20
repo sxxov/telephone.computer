@@ -1,0 +1,26 @@
+import Chats
+import SwiftUI
+
+/// One feature screen's preview, by its screen and the state it shows: the preview's own view, which the catalogue app
+/// shows, its snapshot draws and the accessibility audit opens, each as the preview does.
+struct CatalogueScreen: Identifiable {
+    let screen: String
+    let state: String
+    let view: AnyView
+
+    /// The name the catalogue app opens the screen by, `<Screen>.<State>`.
+    var id: String { "\(screen).\(state)" }
+
+    init(_ screen: String, _ state: String, _ view: some View) {
+        self.screen = screen
+        self.state = state
+        self.view = AnyView(view)
+    }
+
+    /// Each feature screen's previews, by screen and state, in the order a person meets them. tools/catalogue fails
+    /// on a preview in ios/Packages/Features that this list leaves out.
+    static let all = [
+        CatalogueScreen("InboxList", "TwoChats", InboxListTwoChats()),
+        CatalogueScreen("InboxList", "Failed", InboxListFailed()),
+    ]
+}

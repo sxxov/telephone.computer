@@ -29,8 +29,8 @@ var catalogues = []catalogue{
 	},
 	{
 		sources: "ios/Packages/Features",
-		file:    "ios/Packages/DesignSystem/Catalogue/Tests/ScreenSnapshotTests.swift",
-		list:    "ScreenSnapshotTests.screens",
+		file:    "ios/Packages/DesignSystem/Catalogue/Pages/Screens.swift",
+		list:    "CatalogueScreen.all",
 	},
 }
 
@@ -76,7 +76,7 @@ func problems(files map[string]string, c catalogue, list string) []string {
 func TestEachPreviewItsListLeavesOutIsReported(t *testing.T) {
 	t.Parallel()
 	boards := catalogue{list: "Catalogue.boards", file: "Catalogue.swift"}
-	screens := catalogue{list: "ScreenSnapshotTests.screens", file: "ScreenSnapshotTests.swift"}
+	screens := catalogue{list: "CatalogueScreen.all", file: "Screens.swift"}
 	list := `[CatalogueBoard("Bubble", BubbleBoard()), CatalogueBoard("Suggestions", SuggestionGroupBoard())]
 		[CatalogueScreen("InboxList", "TwoChats", InboxListTwoChats())]`
 	cases := []struct {
@@ -100,7 +100,7 @@ func TestEachPreviewItsListLeavesOutIsReported(t *testing.T) {
 		{
 			name: "a screen the list leaves out", catalogue: screens,
 			source: `#Preview("Failed") { InboxListFailed() }`,
-			want:   []string{"Board.swift:1: ScreenSnapshotTests.screens does not list InboxListFailed"},
+			want:   []string{"Board.swift:1: CatalogueScreen.all does not list InboxListFailed"},
 		},
 		{
 			name: "a component, not its board", catalogue: boards,
@@ -135,7 +135,7 @@ func TestEachPreviewItsListLeavesOutIsReported(t *testing.T) {
 }
 
 // Every preview in the design system shows its board alone, and the catalogue lists that board; every preview in the
-// feature screens shows one view of its own, and the screen snapshots list it: so the snapshot tests draw each.
+// feature screens shows one view of its own, and the catalogue's screens list it: so the snapshot tests draw each.
 func TestEveryPreviewIsListedForASnapshot(t *testing.T) {
 	t.Parallel()
 	for _, c := range catalogues {
