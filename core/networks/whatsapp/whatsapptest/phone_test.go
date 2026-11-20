@@ -67,3 +67,61 @@ func TestACompanionPairsWithThePhoneByCode(t *testing.T) {
 		})
 	}
 }
+
+// A new companion pairs with the fake's phone by QR code, as whatsmeow pairs with WhatsApp: it connects and is offered
+// a pairing, shows its codes, and the owner scans one. A rotation the server sends first has the companion pair under
+// a new secret, which its codes then hold, so a code scanned before the rotation links nothing; nor does a code the
+// fake did not offer. The fake reports nothing either way.
+func TestACompanionPairsWithThePhoneByQRCode(t *testing.T) {
+	t.Parallel()
+	for name, test := range map[string]struct {
+		rotate  bool
+		scanned func(shown, rotated string) string
+		linked  bool
+	}{
+		"the code as shown links it":                    {scanned: func(shown, _ string) string { return shown }, linked: true},
+		"the rotated code links it":                     {rotate: true, scanned: func(_, rotated string) string { return rotated }, linked: true},
+		"a code from before the rotation links nothing": {rotate: true, scanned: func(shown, _ string) string { return shown }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				checked := &logtest.T{TB: t}
+				server := New(checked)
+				phone := server.Phone(user)
+				client := server.Unlinked()
+				seen := dispatched(client)
+				if err := client.Connect(); err != nil {
+					t.Fatal(err)
+				}
+				shown := next[*events.QR](seen).Codes[0]
+				rotated := shown
+				if test.rotate {
+					if err := phone.RotateQR(); err != nil {
+						t.Fatal(err)
+					}
+					rotation := next[*events.RotateADVSecret](seen)
+					rotated = strings.Replace(shown, rotation.OldSecret, rotation.NewSecret, 1)
+				}
+				if err := phone.Scan(test.scanned(shown, rotated)); err != nil {
+					t.Fatal(err)
+				}
+				if test.linked {
+					paired := next[*events.PairSuccess](seen)
+					next[*events.Connected](seen)
+					if want := types.NewADJID(user, 0, 1); paired.ID != want || !client.IsLoggedIn() {
+						t.Errorf("paired as %v, logged in %t; want %v, logged in", paired.ID, client.IsLoggedIn(), want)
+					}
+				} else {
+					synctest.Wait()
+					if client.Store.ID != nil || client.IsLoggedIn() {
+						t.Errorf("a stale code linked the companion as %v", client.Store.ID)
+					}
+				}
+				if reported := checked.End(); len(reported) > 0 {
+					t.Errorf("the fake reported %q", reported)
+				}
+			})
+		})
+	}
+}
