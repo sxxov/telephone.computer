@@ -165,11 +165,8 @@ func (h *host) serve(client *http.Client, log *logtest.Writer) *chats.Service {
 // signedIn signs the test user in on a new device, with chat assigned to a paid Personal Space of theirs, and returns
 // the context an upload of theirs runs in once the gate admits it.
 func (h *host) signedIn(t testing.TB) context.Context {
+	upload, token := h.uploadDevice(t)
 	ctx := context.Background()
-	token, _, err := storetest.SignedIn(ctx, h.control, user, apiv1.Provider_PROVIDER_DEV)
-	if err != nil {
-		t.Fatal(err)
-	}
 	admitted, err := apitest.Admitted(ctx, h.control, apiv1connect.SpaceServiceCreateProcedure, token)
 	if err != nil {
 		t.Fatal(err)
@@ -179,11 +176,21 @@ func (h *host) signedIn(t testing.TB) context.Context {
 			Chats: apiv1server.Chats{Keys: []string{chat}}}); err != nil {
 		t.Fatal(err)
 	}
-	admitted, err = apitest.Admitted(ctx, h.control, apiv1connect.ChatServiceUploadWindowProcedure, token)
+	return upload
+}
+
+// uploadDevice signs in on another device and admits its UploadWindow call through the session gate.
+func (h *host) uploadDevice(t testing.TB) (context.Context, string) {
+	ctx := context.Background()
+	token, _, err := storetest.SignedIn(ctx, h.control, user, apiv1.Provider_PROVIDER_DEV)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return admitted
+	admitted, err := apitest.Admitted(ctx, h.control, apiv1connect.ChatServiceUploadWindowProcedure, token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return admitted, token
 }
 
 // used counts messages the test Space funded this period, as windows before did.
@@ -258,12 +265,17 @@ func TestUploadsOfOneWindowMakeItOnce(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				log := logtest.New(t)
 				h := boot(t, t.TempDir(), t.TempDir())
-				ctx := h.signedIn(t)
+				first := h.signedIn(t)
+				devices := []context.Context{first}
+				if tc.racing == 2 {
+					second, _ := h.uploadDevice(t)
+					devices = append(devices, second)
+				}
 				h.used(t, tc.used)
 				open := make(chan struct{})
 				s := h.serve(&http.Client{Transport: late{httpstub.New(t, made(t)...).Transport, open, nil}}, log)
 				var uploads sync.WaitGroup
-				for range tc.racing {
+				for _, ctx := range devices {
 					uploads.Go(func() {
 						res, err := s.UploadWindow(ctx, upload("Dinner at Rasa at 7?", window.WaitMax))
 						summarised(t, res, err, false)
@@ -273,7 +285,7 @@ func TestUploadsOfOneWindowMakeItOnce(t *testing.T) {
 				close(open)
 				uploads.Wait()
 				h.land(t)
-				res, err := s.UploadWindow(ctx, upload("Dinner at Rasa at 7?", 0))
+				res, err := s.UploadWindow(first, upload("Dinner at Rasa at 7?", 0))
 				summarised(t, res, err, true)
 				if used := h.usage(t); used != tc.used+1 {
 					t.Errorf("the Space funded %d messages, want the window's one more than %d", used, tc.used)
