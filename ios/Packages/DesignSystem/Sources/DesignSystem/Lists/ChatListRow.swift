@@ -8,15 +8,16 @@ import SwiftUI
 /// (C146): the skeleton row, at its final size. It is named apart from the core's ChatRow, which a screen imports too.
 public struct ChatListRow: View {
     private let chat: InboxRow
-    private let time: String
+    private let time: String?
     private let avatar: Image?
     private let placeholder: Bool
     @Environment(\.dynamicTypeSize) private var textSize
 
     /// chat is the chat as the core gives it, time its last activity as the chat list formats it ("09:41",
-    /// "Yesterday"), and avatar its picture, which the screen resolves. placeholder draws the row while its chat is
-    /// still arriving: its words and picture as skeleton shapes at their final size.
-    public init(_ chat: InboxRow, time: String, avatar: Image? = nil, placeholder: Bool = false) {
+    /// "Yesterday"), or nil for a chat with none, which shows no time, and avatar its picture, which the screen
+    /// resolves. placeholder draws the row while its chat is still arriving: its words and picture as skeleton shapes
+    /// at their final size.
+    public init(_ chat: InboxRow, time: String?, avatar: Image? = nil, placeholder: Bool = false) {
         self.chat = chat
         self.time = time
         self.avatar = avatar
@@ -77,10 +78,12 @@ public struct ChatListRow: View {
         .accessibilityElement(children: .combine)
     }
 
-    private var timeText: some View {
-        Text(time)
-            .font(Tokens.Typography.caption)
-            .foregroundStyle(chat.unread > 0 && !chat.muted ? .textPrimary : .textSecondary)
+    @ViewBuilder private var timeText: some View {
+        if let time {
+            Text(time)
+                .font(Tokens.Typography.caption)
+                .foregroundStyle(chat.unread > 0 && !chat.muted ? .textPrimary : .textSecondary)
+        }
     }
 
     /// The last message: the person's own ticks before it, and in a group who sent it. The ticks sit over the room
@@ -255,6 +258,23 @@ extension InboxPreview.Message {
                             time: "Yesterday"
                         )
                         .environment(\.layoutDirection, .rightToLeft)
+                    }
+                    .padding(.horizontal, Tokens.Layout.screenMarginList)
+                    .background(.surfacePlain)
+                }
+                Sample("A quiet chat, with no message and so no time; then one pinned") {
+                    // As the core sends one: no message and no last activity, so the list formats no time.
+                    VStack(spacing: 0) {
+                        ChatListRow(
+                            .sample("Aisyah Rahman", initials: "AR", .empty) { $0.lastActivityAt = nil },
+                            time: nil)
+                        Divider()
+                        ChatListRow(
+                            .sample("Book club", initials: "BC", .empty) {
+                                $0.kind = .group
+                                $0.pinned = true
+                                $0.lastActivityAt = nil
+                            }, time: nil)
                     }
                     .padding(.horizontal, Tokens.Layout.screenMarginList)
                     .background(.surfacePlain)

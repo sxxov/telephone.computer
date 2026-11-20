@@ -33,12 +33,12 @@ import java.time.Instant
 // mute and pin marks and the unread count after it. It is always as tall as two preview lines, so a row never changes
 // height as its preview does, and its placeholder is the same row with its words and picture still arriving (C146):
 // the skeleton row, at its final size. It is named apart from the core's ChatRow, which a screen imports too. chat is
-// the chat as the core gives it, time its last activity as the chat list formats it ("09:41", "Yesterday"), and picture
-// its avatar, which the screen resolves.
+// the chat as the core gives it, time its last activity as the chat list formats it ("09:41", "Yesterday"), or null for
+// a chat with none, which shows no time, and picture its avatar, which the screen resolves.
 @Composable
 fun ChatListRow(
     chat: InboxRow,
-    time: String,
+    time: String?,
     modifier: Modifier = Modifier,
     picture: Painter? = null,
     placeholder: Boolean = false,
@@ -61,7 +61,7 @@ fun ChatListRow(
                 if (stacked) {
                     SkeletonText(chat.title, Tokens.Typography.rowTitleStrong, colors.textPrimary, lines = 1..2)
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Time(chat, time)
+                        time?.let { Time(chat, it) }
                         Spacer(Modifier.weight(1f))
                         Marks(chat, placeholder)
                     }
@@ -74,7 +74,7 @@ fun ChatListRow(
                             modifier = Modifier.weight(1f).padding(end = Tokens.Space.x2),
                             lines = 1..1,
                         )
-                        Time(chat, time)
+                        time?.let { Time(chat, it) }
                     }
                 }
                 Row(verticalAlignment = Alignment.Top) {
@@ -209,13 +209,14 @@ private fun ChatListRowPreview() {
             Rows(rightToLeft)
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) { Rows(inRightToLeft) }
         }
+        Sample("A quiet chat, with no message and so no time; then one pinned") { Rows(quiet) }
     }
 }
 
 // Rows, each with its time, on the page's raised group, divided as the chat list divides them; null draws two skeleton
 // rows.
 @Composable
-private fun Rows(chats: List<Pair<InboxRow, String>>?) {
+private fun Rows(chats: List<Pair<InboxRow, String?>>?) {
     Column(
         Modifier
             .background(TelephoneTheme.colors.surfacePlain)
@@ -291,3 +292,11 @@ private val rightToLeft =
 
 private val inRightToLeft =
     listOf(sampleChat("Wei Jie", "WJ", samplePreview("Sent you the slides", fromMe = true)) to "Yesterday")
+
+// A chat with no activity, as the core sends one: no message and no last activity, so the list formats no time.
+private val quiet =
+    listOf(
+        sampleChat("Aisyah Rahman", "AR", InboxPreview.Empty).copy(lastActivityAt = null) to null,
+        sampleChat("Book club", "BC", InboxPreview.Empty)
+            .copy(kind = ChatKind.GROUP, pinned = true, lastActivityAt = null) to null,
+    )
