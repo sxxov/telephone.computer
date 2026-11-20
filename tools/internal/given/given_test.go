@@ -1,6 +1,7 @@
 package given_test
 
 import (
+	"fmt"
 	"go/ast"
 	"go/types"
 	"testing"
@@ -16,7 +17,7 @@ import (
 // analyzer reports each of the package's functions taken as a value, and where what a call of check or lenient is
 // given reaches a value the walk does not trust. Its walks follow a conversion to a type with no methods, an index,
 // a slice, a dereference, a unary operand, a literal's elements, append's operands and those of errors.Join and
-// fmt.Errorf; another builtin's result holds nothing, and recover's is a leaf. Their leaves' trust test trusts a
+// fmt.Errorf; another builtin's result holds nothing, and recover's is a leaf; a call of whole is a leaf whole. Their leaves' trust test trusts a
 // constant of a type with no methods and a call of trusted. check trusts no open variable, and lenient every one. It
 // also reports each leaf check's walk reaches from what a call of leaves is given, and which are hidden.
 var analyzer = &analysis.Analyzer{
@@ -48,6 +49,9 @@ func run(pass *analysis.Pass) (any, error) {
 			}
 			return elements, true
 		case *ast.CallExpr:
+			if callee(pass, x) == "whole" {
+				return []ast.Expr{x}, true
+			}
 			if tv := pass.TypesInfo.Types[x.Fun]; tv.IsType() && len(x.Args) == 1 {
 				return x.Args, transparent(tv.Type)
 			}
@@ -80,8 +84,13 @@ func run(pass *analysis.Pass) (any, error) {
 			}
 			call, ok := node.(*ast.CallExpr)
 			if ok && callee(pass, call) == "leaves" && len(call.Args) == 1 {
-				walks["check"].Leaves(call.Args[0], func(leaf ast.Expr, hidden bool) {
-					pass.Reportf(leaf.Pos(), "leaves reaches %s%s", types.ExprString(leaf), map[bool]string{true: ", hidden"}[hidden])
+				walks["check"].Leaves(call.Args[0], func(leaf ast.Expr, result int, hidden bool) {
+					var which string
+					if result >= 0 {
+						which = fmt.Sprintf(", result %d", result)
+					}
+					pass.Reportf(leaf.Pos(), "leaves reaches %s%s%s", types.ExprString(leaf), which,
+						map[bool]string{true: ", hidden"}[hidden])
 				})
 			}
 			if walk, judged := walks[callee(pass, node)]; ok && judged && len(call.Args) == 1 {

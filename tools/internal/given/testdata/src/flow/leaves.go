@@ -93,3 +93,22 @@ func e26() error { return errors.Join(e27(), e27()) }
 func e27() error { return errors.Join(e28(), e28()) }
 func e28() error { return errors.Join(e29(), e29()) }
 func e29() error { return strconv.ErrRange } // want `leaves reaches strconv.ErrRange`
+
+// Which: a leaf that is a call giving several values says which result it is, and a comma-ok's ok holds nothing.
+func Which(chat string, kept map[string]error) {
+	n, err := strconv.Atoi(chat) // want `leaves reaches strconv.Atoi\(chat\), result 0` `leaves reaches strconv.Atoi\(chat\), result 1`
+	leaves(n)
+	leaves(err)
+	_, ok := kept[chat]
+	leaves(ok)
+	why, found := kept[chat] // want `check is given kept`
+	leaves(found)
+	check(why)
+}
+
+// Whole: a value Follow names in its own place is a leaf, whatever the walk would follow through it.
+func Whole(n int) {
+	leaves(whole(n)) // want `leaves reaches whole\(n\)`
+}
+
+func whole(n int) string { return strconv.Itoa(n) }

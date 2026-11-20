@@ -10,8 +10,9 @@ import (
 // Walk is one analyzer's walk over an Index: it follows a value back through what the index says the value is given,
 // to its leaves, and folds over each (Leaves) or asks the analyzer whether it trusts each (Untrusted).
 //
-// A constant is a leaf whole. At each other value, Follow, when set, may name the operands the walk follows in the
-// value's place, inside the walk's own visiting set: a conversion's operand, say, or Operands. It returns false to
+// A constant is a leaf whole, and a comma-ok expression's second value, a bool it makes, holds nothing. At each other
+// value, Follow, when set, may name the operands the walk follows in the value's place, inside the walk's own visiting
+// set: a conversion's operand, say, or Operands; naming the value itself makes it a leaf. It returns false to
 // leave the value to the walk, which then follows a function's variable, or one of the package's unexported fields,
 // through each value it is given, and a call of one of the package's functions, or of a function literal called in
 // place, through each of its returns. An open variable (Opened), and one given a value no expression shows, may hold
@@ -32,10 +33,12 @@ type node struct {
 	result int
 }
 
-// leaf is one leaf a walk reaches: an expression it does not follow, or, hidden, the expression that names a value
-// the package does not show, which a walk that is not Open does not trust.
+// leaf is one leaf a walk reaches: an expression it does not follow, and which of a call's results (result < 0 for
+// its one value, or every one), or, hidden, the expression that names a value the package does not show, which a
+// walk that is not Open does not trust.
 type leaf struct {
 	expr   ast.Expr
+	result int
 	hidden bool
 }
 
@@ -51,15 +54,16 @@ type memo struct {
 const unreached = int(^uint(0) >> 1)
 
 // Leaves calls yield with each leaf x reaches, once each, in the order the walk reaches them: a constant whole, an
-// expression the walk does not follow, and unless Open, hidden, the expression that names an open variable or a
+// expression the walk does not follow, with which of its results it is when it is a call that gives several (result
+// < 0 for its one value, or for every one), and unless Open, hidden, the expression that names an open variable or a
 // variable or a call given a value no expression shows. A hidden leaf may hold what the package does not show, so a
 // caller that trusts one does so by name. It asks Leaf nothing.
-func (w *Walk) Leaves(x ast.Expr, yield func(leaf ast.Expr, hidden bool)) {
+func (w *Walk) Leaves(x ast.Expr, yield func(leaf ast.Expr, result int, hidden bool)) {
 	seen := map[leaf]bool{}
 	w.fold(x, func(l leaf) bool {
 		if !seen[l] {
 			seen[l] = true
-			yield(l.expr, l.hidden)
+			yield(l.expr, l.result, l.hidden)
 		}
 		return true
 	})
@@ -93,12 +97,18 @@ func (w *Walk) leaves(v value, add func(leaf) bool) bool {
 	case tv.IsNil():
 		return true
 	case tv.Value != nil: // a constant, whole: what it is made of, such as a conversion's operand, it no longer is
-		return add(leaf{x, false})
+		return add(leaf{x, -1, false})
+	case v.result > 0 && !isCall(x): // a comma-ok's ok
+		return true
 	}
 	if w.Follow != nil {
 		if operands, ok := w.Follow(x); ok {
 			for _, operand := range operands {
-				if !w.leaves(value{operand, -1}, add) {
+				if ast.Unparen(operand) == x {
+					if !add(leaf{x, v.result, false}) {
+						return false
+					}
+				} else if !w.leaves(value{operand, -1}, add) {
 					return false
 				}
 			}
@@ -122,12 +132,17 @@ func (w *Walk) leaves(v value, add func(leaf) bool) bool {
 			return w.all(x, node{key, v.result}, w.results(key, v.result), add)
 		}
 	}
-	return add(leaf{x, false})
+	return add(leaf{x, v.result, false})
+}
+
+func isCall(x ast.Expr) bool {
+	_, ok := x.(*ast.CallExpr)
+	return ok
 }
 
 // variable hands add the leaves v, which x names, reaches: unless Open, first x, hidden, when v is open.
 func (w *Walk) variable(x ast.Expr, v *types.Var, add func(leaf) bool) bool {
-	if !w.Open && w.Opened(v) && !add(leaf{x, true}) {
+	if !w.Open && w.Opened(v) && !add(leaf{x, -1, true}) {
 		return false
 	}
 	return w.all(x, node{v, -1}, w.values[v], add)
@@ -186,7 +201,7 @@ func (w *Walk) all(x ast.Expr, key node, values []value, add func(leaf) bool) bo
 		case v.expr != nil:
 			w.leaves(v, collect)
 		case !w.Open: // a value no expression shows, which an Open walk trusts as it does an open variable's
-			collect(leaf{x, true})
+			collect(leaf{x, key.result, true})
 		}
 	}
 	delete(m.visiting, key)
