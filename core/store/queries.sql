@@ -58,18 +58,20 @@ SELECT * FROM person WHERE network = ? AND id = ?;
 
 -- Contacts is the contacts a login's connector listed, a JSON array of {id, name, pn, avatar}, as the contact picker
 -- lists them. Each is drawn from their person row on the network where it has what the connector listed, since that
--- row follows them; else from the listing. They go by name whatever its case, then by id, so the order is total. A
+-- row follows them; else from the listing. A contact listed twice is listed once, as their first entry has them
+-- (min picks the row the other columns come from), so keys are unique. They go by name whatever its case, then by id, so the order is total. A
 -- contact with neither name nor number has nothing to draw.
 -- name: Contacts :many
 SELECT CAST(c.id AS TEXT) AS id, CAST(c.name AS TEXT) AS name, CAST(c.pn AS TEXT) AS pn,
   CAST(c.avatar AS TEXT) AS avatar, CAST(coalesce(nullif(c.name, ''), c.pn) AS TEXT) AS display_name
 FROM (
-  SELECT json_extract(j.value, '$.id') AS id,
+  SELECT json_extract(j.value, '$.id') AS id, min(j.key) AS entry,
     coalesce(nullif(p.name, ''), json_extract(j.value, '$.name'), '') AS name,
     coalesce(nullif(p.pn, ''), json_extract(j.value, '$.pn'), '') AS pn,
     coalesce(nullif(p.avatar, ''), json_extract(j.value, '$.avatar'), '') AS avatar
   FROM json_each(CAST(@contacts AS TEXT)) AS j
   LEFT JOIN person AS p ON p.network = @network AND p.id = json_extract(j.value, '$.id')
+  GROUP BY json_extract(j.value, '$.id')
 ) AS c
 WHERE coalesce(nullif(c.name, ''), c.pn) != ''
 ORDER BY display_name COLLATE NOCASE, c.id

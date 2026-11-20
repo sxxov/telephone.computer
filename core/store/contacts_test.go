@@ -158,3 +158,18 @@ func TestARenameUpdatesTheContactAndTheirInitials(t *testing.T) {
 		}
 	})
 }
+
+// A listing that names one contact twice, which bridgev2 does not rule out, lists them once, as its first entry has
+// them, so every row's key is unique, as Diff and the apps' lists require.
+func TestAContactListedTwiceIsListedOnce(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		s := coreSQLite.Open(t)
+		snapshot, err := next(observeListed(t.Context(), s, 50, Listed{ID: "amy", Name: "Amy"},
+			Listed{ID: "bob", Name: "Bob"}, Listed{ID: "amy", Name: "Amy Lim"}))
+		if got := keys(snapshot.GetRows()); err != nil || !slices.Equal(got, []string{"amy", "bob"}) ||
+			snapshot.GetRows()[0].Name != "Amy" {
+			t.Errorf("got the snapshot %v (%v), want amy, named Amy, then bob", snapshot.GetRows(), err)
+		}
+	})
+}
