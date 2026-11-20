@@ -94,12 +94,15 @@ public struct ContactRow: ObservedRow {
     public var detail: String
     /// Their avatar, as a media reference the core resolves, or empty for none.
     public var avatar: String
+    /// The letters of the contact's name their letter avatar shows when they have no picture, worked out by the core.
+    public var initials: String
 
-    public init(key: String = "", name: String = "", detail: String = "", avatar: String = "") {
+    public init(key: String = "", name: String = "", detail: String = "", avatar: String = "", initials: String = "") {
         self.key = key
         self.name = name
         self.detail = detail
         self.avatar = avatar
+        self.initials = initials
     }
 }
 
@@ -248,16 +251,18 @@ extension ContactRow: ProtoMessage {
         var name: String = ""
         var detail: String = ""
         var avatar: String = ""
+        var initials: String = ""
         while let tag = try r.next() {
             switch tag.field {
             case 1: key = try r.string()
             case 2: name = try r.string()
             case 3: detail = try r.string()
             case 4: avatar = try r.string()
+            case 5: initials = try r.string()
             default: try r.skip(tag.wire)
             }
         }
-        self.init(key: key, name: name, detail: detail, avatar: avatar)
+        self.init(key: key, name: name, detail: detail, avatar: avatar, initials: initials)
     }
 
     func write(to w: inout ProtoWriter) {
@@ -265,11 +270,12 @@ extension ContactRow: ProtoMessage {
         w.string(2, name)
         w.string(3, detail)
         w.string(4, avatar)
+        w.string(5, initials)
     }
 }
 
 extension ContactRow: Redacting {
     public var customMirror: Mirror {
-        Mirror(self, children: ["key": Redacted(), "name": Redacted(), "detail": Redacted(), "avatar": Redacted()], displayStyle: .struct)
+        Mirror(self, children: ["key": Redacted(), "name": Redacted(), "detail": Redacted(), "avatar": Redacted(), "initials": Redacted()], displayStyle: .struct)
     }
 }

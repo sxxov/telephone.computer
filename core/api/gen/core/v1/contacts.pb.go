@@ -354,7 +354,9 @@ type ContactRow struct {
 	// Their phone number or username, or empty.
 	Detail string `protobuf:"bytes,3,opt,name=detail,proto3" json:"detail,omitempty"`
 	// Their avatar, as a media reference the core resolves, or empty for none.
-	Avatar        string `protobuf:"bytes,4,opt,name=avatar,proto3" json:"avatar,omitempty"`
+	Avatar string `protobuf:"bytes,4,opt,name=avatar,proto3" json:"avatar,omitempty"`
+	// The letters of the contact's name their letter avatar shows when they have no picture, worked out by the core.
+	Initials      string `protobuf:"bytes,5,opt,name=initials,proto3" json:"initials,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -413,6 +415,13 @@ func (x *ContactRow) GetDetail() string {
 func (x *ContactRow) GetAvatar() string {
 	if x != nil {
 		return x.Avatar
+	}
+	return ""
+}
+
+func (x *ContactRow) GetInitials() string {
+	if x != nil {
+		return x.Initials
 	}
 	return ""
 }
@@ -535,13 +544,14 @@ const file_core_v1_contacts_proto_rawDesc = "" +
 	"\x17ObserveContactsResponse\x12\x1a\n" +
 	"\bsnapshot\x18\x01 \x01(\bR\bsnapshot\x12'\n" +
 	"\x04rows\x18\x02 \x03(\v2\x13.core.v1.ContactRowR\x04rows\x12,\n" +
-	"\achanges\x18\x03 \x03(\v2\x12.core.v1.RowChangeR\achanges\"z\n" +
+	"\achanges\x18\x03 \x03(\v2\x12.core.v1.RowChangeR\achanges\"\x9c\x01\n" +
 	"\n" +
 	"ContactRow\x12\x16\n" +
 	"\x03key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\x03key\x12\x18\n" +
 	"\x04name\x18\x02 \x01(\tB\x04\x88\xb5\x18\x01R\x04name\x12\x1c\n" +
 	"\x06detail\x18\x03 \x01(\tB\x04\x88\xb5\x18\x01R\x06detail\x12\x1c\n" +
-	"\x06avatar\x18\x04 \x01(\tB\x04\x88\xb5\x18\x02R\x06avatar*\x81\x01\n" +
+	"\x06avatar\x18\x04 \x01(\tB\x04\x88\xb5\x18\x02R\x06avatar\x12 \n" +
+	"\binitials\x18\x05 \x01(\tB\x04\x88\xb5\x18\x01R\binitials*\x81\x01\n" +
 	"\x10StartChatRefusal\x12\"\n" +
 	"\x1eSTART_CHAT_REFUSAL_UNSPECIFIED\x10\x00\x12%\n" +
 	"!START_CHAT_REFUSAL_NOT_ON_NETWORK\x10\x01\x12\"\n" +

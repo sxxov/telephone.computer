@@ -197,8 +197,10 @@ data class ContactRow(
     val detail: String = "",
     // Their avatar, as a media reference the core resolves, or empty for none.
     val avatar: String = "",
+    // The letters of the contact's name their letter avatar shows when they have no picture, worked out by the core.
+    val initials: String = "",
 ) : ObservedRow {
-    override fun toString(): String = "ContactRow(key=[redacted], name=[redacted], detail=[redacted], avatar=[redacted])"
+    override fun toString(): String = "ContactRow(key=[redacted], name=[redacted], detail=[redacted], avatar=[redacted], initials=[redacted])"
 
     companion object : ProtoCodec<ContactRow> {
         override fun read(r: ProtoReader): ContactRow {
@@ -206,6 +208,7 @@ data class ContactRow(
             var name = ""
             var detail = ""
             var avatar = ""
+            var initials = ""
             while (true) {
                 val tag = r.next() ?: break
                 when (tag ushr 3) {
@@ -213,10 +216,11 @@ data class ContactRow(
                     2 -> name = r.string()
                     3 -> detail = r.string()
                     4 -> avatar = r.string()
+                    5 -> initials = r.string()
                     else -> r.skip(tag)
                 }
             }
-            return ContactRow(key = key, name = name, detail = detail, avatar = avatar)
+            return ContactRow(key = key, name = name, detail = detail, avatar = avatar, initials = initials)
         }
 
         override fun write(w: ProtoWriter, value: ContactRow) {
@@ -224,6 +228,7 @@ data class ContactRow(
             w.string(2, value.name)
             w.string(3, value.detail)
             w.string(4, value.avatar)
+            w.string(5, value.initials)
         }
     }
 }

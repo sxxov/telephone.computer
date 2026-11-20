@@ -85,4 +85,6 @@ message ContactRow {
   string detail = 3 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
   // Their avatar, as a media reference the core resolves, or empty for none.
   string avatar = 4 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  // The letters of the contact's name their letter avatar shows when they have no picture, worked out by the core.
+  string initials = 5 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
 }
