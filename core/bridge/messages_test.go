@@ -2,6 +2,7 @@ package bridge
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"reflect"
 	"strconv"
@@ -68,6 +69,13 @@ func quoting(target networkid.MessageID, msg *simplevent.PreConvertedMessage) *s
 	return msg
 }
 
+// quotingPart is a message that quotes the part partID of another.
+func quotingPart(target networkid.MessageID, partID networkid.PartID,
+	msg *simplevent.PreConvertedMessage) *simplevent.PreConvertedMessage {
+	msg.Data.ReplyTo = &networkid.MessageOptionalPartID{MessageID: target, PartID: &partID}
+	return msg
+}
+
 // edited is a sender's edit of their message to a new text.
 func edited(key networkid.PortalKey, msg networkid.MessageID, sender bridgev2.EventSender, n int,
 	body string,
@@ -117,63 +125,80 @@ const (
 	statusRead      = corev1.MessageStatus_MESSAGE_STATUS_READ
 )
 
+// partCases are the parts network messages become: each case sends its events to the direct chat, whose parts are
+// then want, with unread messages unread.
+var partCases = map[string]struct {
+	events []bridgev2.RemoteEvent
+	want   []coredb.Message
+	unread int64
+}{
+	"a contact's message is received and unread": {
+		events: []bridgev2.RemoteEvent{sent(dm, "m1", alice, 1, text("hi"))},
+		want:   []coredb.Message{received("m1", 1, "hi")},
+		unread: 1,
+	},
+	"an album, one message in three parts, is one unread message": {
+		events: []bridgev2.RemoteEvent{album(dm, "m1", alice, 1, "a", "b", "c")},
+		want:   receivedAlbum("m1", 1, "a", "b", "c"),
+		unread: 1,
+	},
+	"a read leaves the albums after it one unread message each": {
+		events: []bridgev2.RemoteEvent{album(dm, "m1", alice, 1, "a", "b"), album(dm, "m2", alice, 2, "c", "d"),
+			readUpTo("m1", me, 3)},
+		want: append([]coredb.Message{with(received("m1", 1, "a"), func(m *coredb.Message) {
+			seen(m)
+			m.Part = string(albumPart(0))
+		}), with(received("m1", 1, "b"), func(m *coredb.Message) {
+			seen(m)
+			m.Part = string(albumPart(1))
+		})}, receivedAlbum("m2", 2, "c", "d")...),
+		unread: 1,
+	},
+	"the user's message from another device is theirs and sent": {
+		events: []bridgev2.RemoteEvent{sent(dm, "m1", me, 1, text("hi"))},
+		want:   []coredb.Message{own("m1", 1, "hi")},
+	},
+	"a reply names the message it quotes, and the user's reply reads the chat": {
+		events: []bridgev2.RemoteEvent{sent(dm, "m1", alice, 1, text("hi")),
+			quoting("m1", sent(dm, "m2", me, 2, text("hello")))},
+		want: []coredb.Message{with(received("m1", 1, "hi"), seen),
+			with(own("m2", 2, "hello"), func(m *coredb.Message) { m.ReplyTo = "m1" })},
+	},
+	"a reply that names a part of the message it quotes keeps the part": {
+		events: []bridgev2.RemoteEvent{album(dm, "m1", alice, 1, "a", "b"),
+			quotingPart("m1", albumPart(1), sent(dm, "m2", me, 2, text("hello")))},
+		want: []coredb.Message{with(received("m1", 1, "a"), func(m *coredb.Message) {
+			seen(m)
+			m.Part = string(albumPart(0))
+		}), with(received("m1", 1, "b"), func(m *coredb.Message) {
+			seen(m)
+			m.Part = string(albumPart(1))
+		}), with(own("m2", 2, "hello"), func(m *coredb.Message) {
+			m.ReplyTo, m.ReplyToPart = "m1", sql.NullString{String: string(albumPart(1)), Valid: true}
+		})},
+	},
+	"formatted text keeps only the markup the timeline draws": {
+		events: []bridgev2.RemoteEvent{sent(dm, "m1", alice, 1, &event.MessageEventContent{MsgType: event.MsgText,
+			Body: "bold", Format: event.FormatHTML, FormattedBody: `<b onclick="x()">bold</b><script>x()</script>`})},
+		want:   []coredb.Message{with(received("m1", 1, "bold"), func(m *coredb.Message) { m.Markup = markup.Of("<b>bold</b>") })},
+		unread: 1,
+	},
+	"an edit replaces the part's text": {
+		events: []bridgev2.RemoteEvent{sent(dm, "m1", alice, 1, text("hi")), edited(dm, "m1", alice, 2, "hello")},
+		want: []coredb.Message{with(received("m1", 1, "hello"),
+			func(m *coredb.Message) { m.EditedTs = at(2).UnixMilli() })},
+		unread: 1,
+	},
+	"a delete for everyone keeps the part without its content": {
+		events: []bridgev2.RemoteEvent{sent(dm, "m1", alice, 1, text("hi")), removed(dm, "m1", alice, 2)},
+		want:   []coredb.Message{with(received("m1", 1, ""), func(m *coredb.Message) { m.Deleted = true })},
+		unread: 1,
+	},
+}
+
 func TestNetworkMessagesBecomePartsOfTheirChat(t *testing.T) {
 	t.Parallel()
-	for name, tc := range map[string]struct {
-		events []bridgev2.RemoteEvent
-		want   []coredb.Message
-		unread int64
-	}{
-		"a contact's message is received and unread": {
-			events: []bridgev2.RemoteEvent{sent(dm, "m1", alice, 1, text("hi"))},
-			want:   []coredb.Message{received("m1", 1, "hi")},
-			unread: 1,
-		},
-		"an album, one message in three parts, is one unread message": {
-			events: []bridgev2.RemoteEvent{album(dm, "m1", alice, 1, "a", "b", "c")},
-			want:   receivedAlbum("m1", 1, "a", "b", "c"),
-			unread: 1,
-		},
-		"a read leaves the albums after it one unread message each": {
-			events: []bridgev2.RemoteEvent{album(dm, "m1", alice, 1, "a", "b"), album(dm, "m2", alice, 2, "c", "d"),
-				readUpTo("m1", me, 3)},
-			want: append([]coredb.Message{with(received("m1", 1, "a"), func(m *coredb.Message) {
-				seen(m)
-				m.Part = string(albumPart(0))
-			}), with(received("m1", 1, "b"), func(m *coredb.Message) {
-				seen(m)
-				m.Part = string(albumPart(1))
-			})}, receivedAlbum("m2", 2, "c", "d")...),
-			unread: 1,
-		},
-		"the user's message from another device is theirs and sent": {
-			events: []bridgev2.RemoteEvent{sent(dm, "m1", me, 1, text("hi"))},
-			want:   []coredb.Message{own("m1", 1, "hi")},
-		},
-		"a reply names the message it quotes, and the user's reply reads the chat": {
-			events: []bridgev2.RemoteEvent{sent(dm, "m1", alice, 1, text("hi")),
-				quoting("m1", sent(dm, "m2", me, 2, text("hello")))},
-			want: []coredb.Message{with(received("m1", 1, "hi"), seen),
-				with(own("m2", 2, "hello"), func(m *coredb.Message) { m.ReplyTo = "m1" })},
-		},
-		"formatted text keeps only the markup the timeline draws": {
-			events: []bridgev2.RemoteEvent{sent(dm, "m1", alice, 1, &event.MessageEventContent{MsgType: event.MsgText,
-				Body: "bold", Format: event.FormatHTML, FormattedBody: `<b onclick="x()">bold</b><script>x()</script>`})},
-			want:   []coredb.Message{with(received("m1", 1, "bold"), func(m *coredb.Message) { m.Markup = markup.Of("<b>bold</b>") })},
-			unread: 1,
-		},
-		"an edit replaces the part's text": {
-			events: []bridgev2.RemoteEvent{sent(dm, "m1", alice, 1, text("hi")), edited(dm, "m1", alice, 2, "hello")},
-			want: []coredb.Message{with(received("m1", 1, "hello"),
-				func(m *coredb.Message) { m.EditedTs = at(2).UnixMilli() })},
-			unread: 1,
-		},
-		"a delete for everyone keeps the part without its content": {
-			events: []bridgev2.RemoteEvent{sent(dm, "m1", alice, 1, text("hi")), removed(dm, "m1", alice, 2)},
-			want:   []coredb.Message{with(received("m1", 1, ""), func(m *coredb.Message) { m.Deleted = true })},
-			unread: 1,
-		},
-	} {
+	for name, tc := range partCases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			b, err := start(t.Context(), coreSQLite.Open(t), sqlitetest.Empty.Open(t), &network{})

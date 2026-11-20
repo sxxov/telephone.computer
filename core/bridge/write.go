@@ -8,6 +8,7 @@ import (
 
 	"maunium.net/go/mautrix/bridgev2"
 	"maunium.net/go/mautrix/bridgev2/database"
+	"maunium.net/go/mautrix/bridgev2/networkid"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
@@ -120,6 +121,15 @@ func quotedOf(c *event.MessageEventContent) (quoted, error) {
 	}
 	sender, _ := ghostOf(reply.BeeperQuoteSender)
 	return quoted{sender: string(sender), body: body}, nil
+}
+
+// replyToPart is the part of its target that a reply names, as its row keeps it: none, NULL, where bridgev2 names
+// none, so the reply quotes the target's first part, as GetFirstOrSpecificPartByID finds it.
+func replyToPart(part *networkid.PartID) sql.NullString {
+	if part == nil {
+		return sql.NullString{}
+	}
+	return sql.NullString{String: string(*part), Valid: true}
 }
 
 // errNoChat is a part for a chat whose row is gone, such as one the user deleted while bridgev2 kept its portal.
@@ -317,7 +327,8 @@ func (a *arrivals) insert(ctx context.Context, q *coredb.Queries, meta *database
 	}
 	_, err = q.InsertMessage(ctx, coredb.InsertMessageParams{ChatID: a.chat, SourceID: sourceID(meta.ID),
 		Part: string(meta.PartID), SortTs: meta.Timestamp.UnixMilli(), Sender: string(meta.SenderID), FromMe: fromMe,
-		Text: body.text, Markup: body.markup, ReplyTo: string(meta.ReplyTo.MessageID), MediaJson: body.media,
+		Text: body.text, Markup: body.markup, ReplyTo: string(meta.ReplyTo.MessageID),
+		ReplyToPart: replyToPart(meta.ReplyTo.PartID), MediaJson: body.media,
 		Status: status, QuoteSender: quote.sender, QuoteFromMe: quote.fromMe, QuoteText: quote.body.text,
 		QuoteMediaJson: quote.body.media})
 	if errors.Is(err, sql.ErrNoRows) {

@@ -62,6 +62,7 @@ type Message struct {
 	QuoteFromMe    bool
 	QuoteText      string
 	QuoteMediaJson string
+	ReplyToPart    sql.NullString
 }
 
 type MessageFt struct {

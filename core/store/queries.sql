@@ -144,12 +144,12 @@ WHERE message.chat_id = @chat_id AND message.from_me = @from_me AND message.stat
 -- the chat already holds is kept as it is, and no row is returned.
 -- name: InsertMessage :one
 INSERT INTO message (
-  chat_id, source_id, part, sort_ts, seq, sender, from_me, text, markup, reply_to, media_json, status, command_id,
-  quote_sender, quote_from_me, quote_text, quote_media_json
+  chat_id, source_id, part, sort_ts, seq, sender, from_me, text, markup, reply_to, reply_to_part, media_json, status,
+  command_id, quote_sender, quote_from_me, quote_text, quote_media_json
 )
 SELECT
-  c.id, @source_id, @part, @sort_ts, c.last_seq + 1, @sender, @from_me, @text, @markup, @reply_to, @media_json,
-  @status, @command_id, @quote_sender, @quote_from_me, @quote_text, @quote_media_json
+  c.id, @source_id, @part, @sort_ts, c.last_seq + 1, @sender, @from_me, @text, @markup, @reply_to, @reply_to_part,
+  @media_json, @status, @command_id, @quote_sender, @quote_from_me, @quote_text, @quote_media_json
 FROM chat AS c WHERE c.id = @chat_id
 ON CONFLICT (chat_id, source_id, part) DO NOTHING
 RETURNING rowid;
@@ -162,8 +162,8 @@ WHERE chat_id = @chat_id AND source_id = @source_id AND part = @part;
 -- DeletePart deletes a message part for everyone: its row stays without its content, the message it replied to,
 -- or its copy of that message.
 -- name: DeletePart :exec
-UPDATE message SET deleted = 1, text = '', markup = '', media_json = '', reply_to = '', quote_sender = '', quote_from_me = 0,
-  quote_text = '', quote_media_json = ''
+UPDATE message SET deleted = 1, text = '', markup = '', media_json = '', reply_to = '', reply_to_part = NULL,
+  quote_sender = '', quote_from_me = 0, quote_text = '', quote_media_json = ''
 WHERE chat_id = ? AND source_id = ? AND part = ?;
 
 -- ForgetCopiesOf clears every reply's copy of a message deleted for everyone, as DeletePart clears the message: what
@@ -245,8 +245,8 @@ WHERE c.key = @chat_key AND m.rowid = @rowid;
 -- TimelineAtOrBefore is a chat's rows at or before a position, newest first: with the largest position, its newest
 -- rows.
 -- name: TimelineAtOrBefore :many
-SELECT m.rowid, m.sort_ts, m.seq, m.sender, m.from_me, m.text, m.media_json, m.deleted, m.reply_to, m.status,
-  m.quote_sender, m.quote_from_me, m.quote_text, m.quote_media_json,
+SELECT m.rowid, m.sort_ts, m.seq, m.sender, m.from_me, m.text, m.media_json, m.deleted, m.reply_to, m.reply_to_part,
+  m.status, m.quote_sender, m.quote_from_me, m.quote_text, m.quote_media_json,
   coalesce(p.display_name, '') AS sender_name, coalesce(qp.display_name, '') AS quote_sender_name
 FROM chat AS c
 JOIN account AS a ON a.id = c.account_id
@@ -259,8 +259,8 @@ LIMIT @limit;
 
 -- TimelineAfter is a chat's rows after a position, oldest first.
 -- name: TimelineAfter :many
-SELECT m.rowid, m.sort_ts, m.seq, m.sender, m.from_me, m.text, m.media_json, m.deleted, m.reply_to, m.status,
-  m.quote_sender, m.quote_from_me, m.quote_text, m.quote_media_json,
+SELECT m.rowid, m.sort_ts, m.seq, m.sender, m.from_me, m.text, m.media_json, m.deleted, m.reply_to, m.reply_to_part,
+  m.status, m.quote_sender, m.quote_from_me, m.quote_text, m.quote_media_json,
   coalesce(p.display_name, '') AS sender_name, coalesce(qp.display_name, '') AS quote_sender_name
 FROM chat AS c
 JOIN account AS a ON a.id = c.account_id
@@ -271,21 +271,17 @@ WHERE c.key = @chat_key AND (m.sort_ts, m.seq) > (@sort_ts, @seq)
 ORDER BY m.sort_ts, m.seq
 LIMIT @limit;
 
--- QuotedParts is the part that a reply to each of ids, a JSON array of network ids, quotes in a chat, with the name
--- of its sender: the message's first part, as bridgev2's GetFirstPartByID finds it, deleted or not. An id whose
--- message the chat lacks has no row.
+-- QuotedParts are the parts a reply to each of ids, a JSON array of network ids, may quote in a chat, with the name
+-- of their sender: every part of each id's message, deleted or not, by id and then part, so an id's first part, as
+-- bridgev2's GetFirstPartByID finds it, comes first. An id whose message the chat lacks has no row.
 -- name: QuotedParts :many
-SELECT m.source_id, m.from_me, m.text, m.media_json, m.deleted, coalesce(p.display_name, '') AS sender_name
+SELECT m.source_id, m.part, m.from_me, m.text, m.media_json, m.deleted, coalesce(p.display_name, '') AS sender_name
 FROM message AS m
 JOIN chat AS c ON c.id = m.chat_id
 JOIN account AS a ON a.id = c.account_id
 LEFT JOIN person AS p ON p.network = a.network AND p.id = m.sender
-WHERE m.rowid IN (
-  SELECT (
-    SELECT f.rowid FROM message AS f WHERE f.chat_id = (SELECT k.id FROM chat AS k WHERE k.key = @chat_key)
-    AND f.source_id = j.value ORDER BY f.part LIMIT 1
-  ) FROM json_each(CAST(@ids AS TEXT)) AS j
-);
+WHERE c.key = @chat_key AND m.source_id IN (SELECT j.value FROM json_each(CAST(@ids AS TEXT)) AS j)
+ORDER BY m.source_id, m.part;
 
 -- Inbox is the chat list, as InboxService.ObserveInbox orders it: the pinned chats first, by their rank, then the
 -- rest by last activity, each with its account and its newest message part, if it has one. A chat is direct when its

@@ -223,7 +223,7 @@ func (q *Queries) ChatKind(ctx context.Context, id int64) (string, error) {
 }
 
 const chatParts = `-- name: ChatParts :many
-SELECT rowid, chat_id, source_id, part, sort_ts, seq, sender, from_me, text, markup, reply_to, media_json, status, failure, edited_ts, deleted, command_id, quote_sender, quote_from_me, quote_text, quote_media_json FROM message WHERE chat_id = ? ORDER BY sort_ts, seq
+SELECT rowid, chat_id, source_id, part, sort_ts, seq, sender, from_me, text, markup, reply_to, media_json, status, failure, edited_ts, deleted, command_id, quote_sender, quote_from_me, quote_text, quote_media_json, reply_to_part FROM message WHERE chat_id = ? ORDER BY sort_ts, seq
 `
 
 // ChatParts are a chat's message parts, oldest first.
@@ -258,6 +258,7 @@ func (q *Queries) ChatParts(ctx context.Context, chatID int64) ([]Message, error
 			&i.QuoteFromMe,
 			&i.QuoteText,
 			&i.QuoteMediaJson,
+			&i.ReplyToPart,
 		); err != nil {
 			return nil, err
 		}
@@ -425,8 +426,8 @@ func (q *Queries) DeleteMessage(ctx context.Context, rowid int64) error {
 }
 
 const deletePart = `-- name: DeletePart :exec
-UPDATE message SET deleted = 1, text = '', markup = '', media_json = '', reply_to = '', quote_sender = '', quote_from_me = 0,
-  quote_text = '', quote_media_json = ''
+UPDATE message SET deleted = 1, text = '', markup = '', media_json = '', reply_to = '', reply_to_part = NULL,
+  quote_sender = '', quote_from_me = 0, quote_text = '', quote_media_json = ''
 WHERE chat_id = ? AND source_id = ? AND part = ?
 `
 
@@ -831,13 +832,13 @@ func (q *Queries) Inbox(ctx context.Context, arg InboxParams) ([]InboxRow, error
 
 const insertMessage = `-- name: InsertMessage :one
 INSERT INTO message (
-  chat_id, source_id, part, sort_ts, seq, sender, from_me, text, markup, reply_to, media_json, status, command_id,
-  quote_sender, quote_from_me, quote_text, quote_media_json
+  chat_id, source_id, part, sort_ts, seq, sender, from_me, text, markup, reply_to, reply_to_part, media_json, status,
+  command_id, quote_sender, quote_from_me, quote_text, quote_media_json
 )
 SELECT
   c.id, ?1, ?2, ?3, c.last_seq + 1, ?4, ?5, ?6, ?7, ?8, ?9,
-  ?10, ?11, ?12, ?13, ?14, ?15
-FROM chat AS c WHERE c.id = ?16
+  ?10, ?11, ?12, ?13, ?14, ?15, ?16
+FROM chat AS c WHERE c.id = ?17
 ON CONFLICT (chat_id, source_id, part) DO NOTHING
 RETURNING rowid
 `
@@ -851,6 +852,7 @@ type InsertMessageParams struct {
 	Text           string
 	Markup         markup.HTML
 	ReplyTo        string
+	ReplyToPart    sql.NullString
 	MediaJson      string
 	Status         core.MessageStatus
 	CommandID      sql.NullString
@@ -873,6 +875,7 @@ func (q *Queries) InsertMessage(ctx context.Context, arg InsertMessageParams) (i
 		arg.Text,
 		arg.Markup,
 		arg.ReplyTo,
+		arg.ReplyToPart,
 		arg.MediaJson,
 		arg.Status,
 		arg.CommandID,
@@ -929,7 +932,7 @@ func (q *Queries) MarkChatUnread(ctx context.Context, arg MarkChatUnreadParams) 
 }
 
 const messagesBefore = `-- name: MessagesBefore :many
-SELECT rowid, chat_id, source_id, part, sort_ts, seq, sender, from_me, text, markup, reply_to, media_json, status, failure, edited_ts, deleted, command_id, quote_sender, quote_from_me, quote_text, quote_media_json FROM message
+SELECT rowid, chat_id, source_id, part, sort_ts, seq, sender, from_me, text, markup, reply_to, media_json, status, failure, edited_ts, deleted, command_id, quote_sender, quote_from_me, quote_text, quote_media_json, reply_to_part FROM message
 WHERE chat_id = ?1 AND (sort_ts, seq) < (?2, ?3) AND source_id IS NOT NULL AND NOT deleted
 ORDER BY sort_ts DESC, seq DESC
 LIMIT ?4
@@ -979,6 +982,7 @@ func (q *Queries) MessagesBefore(ctx context.Context, arg MessagesBeforeParams) 
 			&i.QuoteFromMe,
 			&i.QuoteText,
 			&i.QuoteMediaJson,
+			&i.ReplyToPart,
 		); err != nil {
 			return nil, err
 		}
@@ -994,7 +998,7 @@ func (q *Queries) MessagesBefore(ctx context.Context, arg MessagesBeforeParams) 
 }
 
 const messagesByID = `-- name: MessagesByID :many
-SELECT rowid, chat_id, source_id, part, sort_ts, seq, sender, from_me, text, markup, reply_to, media_json, status, failure, edited_ts, deleted, command_id, quote_sender, quote_from_me, quote_text, quote_media_json FROM message
+SELECT rowid, chat_id, source_id, part, sort_ts, seq, sender, from_me, text, markup, reply_to, media_json, status, failure, edited_ts, deleted, command_id, quote_sender, quote_from_me, quote_text, quote_media_json, reply_to_part FROM message
 WHERE chat_id = ?1 AND source_id IN (SELECT value FROM json_each(CAST(?2 AS TEXT))) AND NOT deleted
 ORDER BY sort_ts, seq
 `
@@ -1036,6 +1040,7 @@ func (q *Queries) MessagesByID(ctx context.Context, arg MessagesByIDParams) ([]M
 			&i.QuoteFromMe,
 			&i.QuoteText,
 			&i.QuoteMediaJson,
+			&i.ReplyToPart,
 		); err != nil {
 			return nil, err
 		}
@@ -1051,7 +1056,7 @@ func (q *Queries) MessagesByID(ctx context.Context, arg MessagesByIDParams) ([]M
 }
 
 const messagesOf = `-- name: MessagesOf :many
-SELECT rowid, chat_id, source_id, part, sort_ts, seq, sender, from_me, text, markup, reply_to, media_json, status, failure, edited_ts, deleted, command_id, quote_sender, quote_from_me, quote_text, quote_media_json FROM message WHERE rowid IN (SELECT value FROM json_each(CAST(?1 AS TEXT))) AND chat_id = ?2
+SELECT rowid, chat_id, source_id, part, sort_ts, seq, sender, from_me, text, markup, reply_to, media_json, status, failure, edited_ts, deleted, command_id, quote_sender, quote_from_me, quote_text, quote_media_json, reply_to_part FROM message WHERE rowid IN (SELECT value FROM json_each(CAST(?1 AS TEXT))) AND chat_id = ?2
 `
 
 type MessagesOfParams struct {
@@ -1091,6 +1096,7 @@ func (q *Queries) MessagesOf(ctx context.Context, arg MessagesOfParams) ([]Messa
 			&i.QuoteFromMe,
 			&i.QuoteText,
 			&i.QuoteMediaJson,
+			&i.ReplyToPart,
 		); err != nil {
 			return nil, err
 		}
@@ -1106,7 +1112,7 @@ func (q *Queries) MessagesOf(ctx context.Context, arg MessagesOfParams) ([]Messa
 }
 
 const messagesToPlan = `-- name: MessagesToPlan :many
-SELECT rowid, chat_id, source_id, part, sort_ts, seq, sender, from_me, text, markup, reply_to, media_json, status, failure, edited_ts, deleted, command_id, quote_sender, quote_from_me, quote_text, quote_media_json FROM message WHERE chat_id = ?1 AND seq > ?2 ORDER BY seq LIMIT ?3
+SELECT rowid, chat_id, source_id, part, sort_ts, seq, sender, from_me, text, markup, reply_to, media_json, status, failure, edited_ts, deleted, command_id, quote_sender, quote_from_me, quote_text, quote_media_json, reply_to_part FROM message WHERE chat_id = ?1 AND seq > ?2 ORDER BY seq LIMIT ?3
 `
 
 type MessagesToPlanParams struct {
@@ -1148,6 +1154,7 @@ func (q *Queries) MessagesToPlan(ctx context.Context, arg MessagesToPlanParams) 
 			&i.QuoteFromMe,
 			&i.QuoteText,
 			&i.QuoteMediaJson,
+			&i.ReplyToPart,
 		); err != nil {
 			return nil, err
 		}
@@ -1346,17 +1353,13 @@ func (q *Queries) PlannedChats(ctx context.Context, keys string) ([]PlannedChats
 }
 
 const quotedParts = `-- name: QuotedParts :many
-SELECT m.source_id, m.from_me, m.text, m.media_json, m.deleted, coalesce(p.display_name, '') AS sender_name
+SELECT m.source_id, m.part, m.from_me, m.text, m.media_json, m.deleted, coalesce(p.display_name, '') AS sender_name
 FROM message AS m
 JOIN chat AS c ON c.id = m.chat_id
 JOIN account AS a ON a.id = c.account_id
 LEFT JOIN person AS p ON p.network = a.network AND p.id = m.sender
-WHERE m.rowid IN (
-  SELECT (
-    SELECT f.rowid FROM message AS f WHERE f.chat_id = (SELECT k.id FROM chat AS k WHERE k.key = ?1)
-    AND f.source_id = j.value ORDER BY f.part LIMIT 1
-  ) FROM json_each(CAST(?2 AS TEXT)) AS j
-)
+WHERE c.key = ?1 AND m.source_id IN (SELECT j.value FROM json_each(CAST(?2 AS TEXT)) AS j)
+ORDER BY m.source_id, m.part
 `
 
 type QuotedPartsParams struct {
@@ -1366,6 +1369,7 @@ type QuotedPartsParams struct {
 
 type QuotedPartsRow struct {
 	SourceID   sql.NullString
+	Part       string
 	FromMe     bool
 	Text       string
 	MediaJson  string
@@ -1373,9 +1377,9 @@ type QuotedPartsRow struct {
 	SenderName string
 }
 
-// QuotedParts is the part that a reply to each of ids, a JSON array of network ids, quotes in a chat, with the name
-// of its sender: the message's first part, as bridgev2's GetFirstPartByID finds it, deleted or not. An id whose
-// message the chat lacks has no row.
+// QuotedParts are the parts a reply to each of ids, a JSON array of network ids, may quote in a chat, with the name
+// of their sender: every part of each id's message, deleted or not, by id and then part, so an id's first part, as
+// bridgev2's GetFirstPartByID finds it, comes first. An id whose message the chat lacks has no row.
 func (q *Queries) QuotedParts(ctx context.Context, arg QuotedPartsParams) ([]QuotedPartsRow, error) {
 	rows, err := q.db.QueryContext(ctx, quotedParts, arg.ChatKey, arg.Ids)
 	if err != nil {
@@ -1387,6 +1391,7 @@ func (q *Queries) QuotedParts(ctx context.Context, arg QuotedPartsParams) ([]Quo
 		var i QuotedPartsRow
 		if err := rows.Scan(
 			&i.SourceID,
+			&i.Part,
 			&i.FromMe,
 			&i.Text,
 			&i.MediaJson,
@@ -1851,8 +1856,8 @@ func (q *Queries) StartPlan(ctx context.Context, arg StartPlanParams) error {
 }
 
 const timelineAfter = `-- name: TimelineAfter :many
-SELECT m.rowid, m.sort_ts, m.seq, m.sender, m.from_me, m.text, m.media_json, m.deleted, m.reply_to, m.status,
-  m.quote_sender, m.quote_from_me, m.quote_text, m.quote_media_json,
+SELECT m.rowid, m.sort_ts, m.seq, m.sender, m.from_me, m.text, m.media_json, m.deleted, m.reply_to, m.reply_to_part,
+  m.status, m.quote_sender, m.quote_from_me, m.quote_text, m.quote_media_json,
   coalesce(p.display_name, '') AS sender_name, coalesce(qp.display_name, '') AS quote_sender_name
 FROM chat AS c
 JOIN account AS a ON a.id = c.account_id
@@ -1881,6 +1886,7 @@ type TimelineAfterRow struct {
 	MediaJson       string
 	Deleted         bool
 	ReplyTo         string
+	ReplyToPart     sql.NullString
 	Status          core.MessageStatus
 	QuoteSender     string
 	QuoteFromMe     bool
@@ -1915,6 +1921,7 @@ func (q *Queries) TimelineAfter(ctx context.Context, arg TimelineAfterParams) ([
 			&i.MediaJson,
 			&i.Deleted,
 			&i.ReplyTo,
+			&i.ReplyToPart,
 			&i.Status,
 			&i.QuoteSender,
 			&i.QuoteFromMe,
@@ -1937,8 +1944,8 @@ func (q *Queries) TimelineAfter(ctx context.Context, arg TimelineAfterParams) ([
 }
 
 const timelineAtOrBefore = `-- name: TimelineAtOrBefore :many
-SELECT m.rowid, m.sort_ts, m.seq, m.sender, m.from_me, m.text, m.media_json, m.deleted, m.reply_to, m.status,
-  m.quote_sender, m.quote_from_me, m.quote_text, m.quote_media_json,
+SELECT m.rowid, m.sort_ts, m.seq, m.sender, m.from_me, m.text, m.media_json, m.deleted, m.reply_to, m.reply_to_part,
+  m.status, m.quote_sender, m.quote_from_me, m.quote_text, m.quote_media_json,
   coalesce(p.display_name, '') AS sender_name, coalesce(qp.display_name, '') AS quote_sender_name
 FROM chat AS c
 JOIN account AS a ON a.id = c.account_id
@@ -1967,6 +1974,7 @@ type TimelineAtOrBeforeRow struct {
 	MediaJson       string
 	Deleted         bool
 	ReplyTo         string
+	ReplyToPart     sql.NullString
 	Status          core.MessageStatus
 	QuoteSender     string
 	QuoteFromMe     bool
@@ -2002,6 +2010,7 @@ func (q *Queries) TimelineAtOrBefore(ctx context.Context, arg TimelineAtOrBefore
 			&i.MediaJson,
 			&i.Deleted,
 			&i.ReplyTo,
+			&i.ReplyToPart,
 			&i.Status,
 			&i.QuoteSender,
 			&i.QuoteFromMe,

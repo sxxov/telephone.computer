@@ -44,6 +44,12 @@ func carrying(m coredb.InsertMessageParams, sender string, fromMe bool, text, me
 	return m
 }
 
+// naming is the reply m naming the part partID of the message it replies to, as a network may.
+func naming(m coredb.InsertMessageParams, partID string) coredb.InsertMessageParams {
+	m.ReplyToPart = sql.NullString{String: partID, Valid: true}
+	return m
+}
+
 // deleting deletes the message id's only part for everyone, as its sender did.
 func deleting(id string) func(*coredb.Queries) error {
 	return func(q *coredb.Queries) error {
@@ -124,6 +130,14 @@ var quoteCases = map[string]struct {
 		rows: []coredb.InsertMessageParams{part("alice", 1000, "the second", "q", "b", ""),
 			part("alice", 1000, "the first", "q", "a", ""), reply},
 		want: &corev1.MessageSummary{SenderName: "Alice", Text: "the first"},
+	},
+	"a message of several parts, the part its reply names, as bridgev2 finds it": {
+		rows: []coredb.InsertMessageParams{part("alice", 1000, "the first", "q", "a", ""),
+			part("alice", 1000, "the second", "q", "b", ""), naming(reply, "b")},
+		want: &corev1.MessageSummary{SenderName: "Alice", Text: "the second"},
+	},
+	"a part its reply names that the phone does not hold, none": {
+		rows: []coredb.InsertMessageParams{part("alice", 1000, "the first", "q", "a", ""), naming(reply, "c")},
 	},
 	"a message that arrives after its reply, once it arrives": {
 		rows:  []coredb.InsertMessageParams{reply},

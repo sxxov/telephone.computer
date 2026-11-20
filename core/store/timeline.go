@@ -105,10 +105,10 @@ func timelineWindow(ctx context.Context, q *coredb.Queries, chatKey string, anch
 	return rows, nil
 }
 
-// quotedParts is the part that a reply to each of ids, the network ids a window's replies reply to, quotes, by that
-// id, read in one query for the whole window. An id whose message the chat lacks has none.
+// quotedParts are the parts a reply to each of ids, the network ids a window's replies reply to, may quote, by that
+// id and in part order, read in one query for the whole window. An id whose message the chat lacks has none.
 func quotedParts(ctx context.Context, q *coredb.Queries, chatKey string,
-	ids []string) (map[string]coredb.QuotedPartsRow, error) {
+	ids []string) (map[string][]coredb.QuotedPartsRow, error) {
 	if len(ids) == 0 {
 		return nil, nil
 	}
@@ -120,9 +120,9 @@ func quotedParts(ctx context.Context, q *coredb.Queries, chatKey string,
 	if err != nil {
 		return nil, err
 	}
-	quoted := make(map[string]coredb.QuotedPartsRow, len(parts))
+	quoted := make(map[string][]coredb.QuotedPartsRow, len(ids))
 	for _, part := range parts {
-		quoted[part.SourceID.String] = part
+		quoted[part.SourceID.String] = append(quoted[part.SourceID.String], part)
 	}
 	return quoted, nil
 }
@@ -146,7 +146,7 @@ func RowidOf(key string) (int64, bool) {
 // name or a quoted message that arrives late shows in the next pass where quoteOf reads it. The store holds no message's reactions yet, and the server sends no
 // memories, so no row has a reaction or a memory mark.
 func timelineRow(read []coredb.TimelineAtOrBeforeRow, i int, zone *time.Location,
-	quoted map[string]coredb.QuotedPartsRow) (*corev1.TimelineRow, error) {
+	quoted map[string][]coredb.QuotedPartsRow) (*corev1.TimelineRow, error) {
 	row := read[i]
 	summary, err := summaryOf(row.SenderName, row.FromMe, row.Text, row.MediaJson, row.Deleted)
 	if err != nil {
@@ -185,13 +185,23 @@ func runPosition(above, below bool) corev1.RunPosition {
 
 // quoteOf is what the bubble of the reply row quotes, as WhatsApp on iOS draws it (C150): none for a reply to none or
 // to a message deleted for everyone, as WhatsApp drops that quote; else the copy of its target that the reply carried,
-// as sent, whether or not the phone holds the target, so the quote never waits on it; else the part quoted holds, as
-// the phone holds it now; else none, for a target the phone lacks and a reply that carried no copy. A reply deleted for
-// everyone replies to none, since DeletePart clears it. Whether WhatsApp shows an edit of the target is unobserved, so
-// a copy shows as sent until a device check decides; that case alone would change here.
+// as sent, whether or not the phone holds the target, so the quote never waits on it; else the part of it that quoted
+// holds, as the phone holds it now: the part the reply names, or its first where it names none, as bridgev2's
+// GetFirstOrSpecificPartByID finds it; else none, for a target the phone lacks and a reply that carried no copy. A
+// reply deleted for everyone replies to none, since DeletePart clears it. Whether WhatsApp shows an edit of the target
+// is unobserved, so a copy shows as sent until a device check decides; that case alone would change here.
 func quoteOf(row coredb.TimelineAtOrBeforeRow,
-	quoted map[string]coredb.QuotedPartsRow) (*corev1.TimelineRow_Quote, error) {
-	part, held := quoted[row.ReplyTo]
+	quoted map[string][]coredb.QuotedPartsRow) (*corev1.TimelineRow_Quote, error) {
+	parts := quoted[row.ReplyTo]
+	at := 0
+	if row.ReplyToPart.Valid {
+		at = slices.IndexFunc(parts, func(p coredb.QuotedPartsRow) bool { return p.Part == row.ReplyToPart.String })
+	}
+	held := at >= 0 && at < len(parts)
+	var part coredb.QuotedPartsRow
+	if held {
+		part = parts[at]
+	}
 	carried := row.QuoteSender != "" || row.QuoteFromMe || row.QuoteText != "" || row.QuoteMediaJson != ""
 	var summary *corev1.MessageSummary
 	var err error
