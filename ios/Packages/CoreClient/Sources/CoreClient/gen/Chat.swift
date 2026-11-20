@@ -76,8 +76,10 @@ public struct ChatRow: ObservedRow {
     public var typing: [Typist]
     /// What the source allows in this chat.
     public var capabilities: ChatCapabilities
+    /// The letters of the chat's name its letter avatar shows when it has no picture, worked out by the core.
+    public var initials: String
 
-    public init(key: String = "", title: String = "", avatar: String = "", accountKey: String = "", networkName: String = "", kind: ChatKind, muted: Bool = false, typing: [Typist] = [], capabilities: ChatCapabilities) {
+    public init(key: String = "", title: String = "", avatar: String = "", accountKey: String = "", networkName: String = "", kind: ChatKind, muted: Bool = false, typing: [Typist] = [], capabilities: ChatCapabilities, initials: String = "") {
         self.key = key
         self.title = title
         self.avatar = avatar
@@ -87,6 +89,7 @@ public struct ChatRow: ObservedRow {
         self.muted = muted
         self.typing = typing
         self.capabilities = capabilities
+        self.initials = initials
     }
 }
 
@@ -358,6 +361,7 @@ extension ChatRow: ProtoMessage {
         var muted: Bool = false
         var typing: [Typist] = []
         var capabilities: ChatCapabilities? = nil
+        var initials: String = ""
         while let tag = try r.next() {
             switch tag.field {
             case 1: key = try r.string()
@@ -369,10 +373,11 @@ extension ChatRow: ProtoMessage {
             case 7: muted = try r.bool()
             case 8: typing.append(try r.message(Typist.self))
             case 9: capabilities = try r.message(ChatCapabilities.self)
+            case 10: initials = try r.string()
             default: try r.skip(tag.wire)
             }
         }
-        self.init(key: key, title: title, avatar: avatar, accountKey: accountKey, networkName: networkName, kind: try required(kind, "core.v1.ChatRow.kind"), muted: muted, typing: typing, capabilities: try required(capabilities, "core.v1.ChatRow.capabilities"))
+        self.init(key: key, title: title, avatar: avatar, accountKey: accountKey, networkName: networkName, kind: try required(kind, "core.v1.ChatRow.kind"), muted: muted, typing: typing, capabilities: try required(capabilities, "core.v1.ChatRow.capabilities"), initials: initials)
     }
 
     func write(to w: inout ProtoWriter) {
@@ -385,12 +390,13 @@ extension ChatRow: ProtoMessage {
         w.bool(7, muted)
         for v in typing { w.message(8, v) }
         w.message(9, capabilities)
+        w.string(10, initials)
     }
 }
 
 extension ChatRow: Redacting {
     public var customMirror: Mirror {
-        Mirror(self, children: ["key": Redacted(), "title": Redacted(), "avatar": Redacted(), "accountKey": Redacted(), "networkName": networkName, "kind": kind, "muted": muted, "typing": typing, "capabilities": capabilities], displayStyle: .struct)
+        Mirror(self, children: ["key": Redacted(), "title": Redacted(), "avatar": Redacted(), "accountKey": Redacted(), "networkName": networkName, "kind": kind, "muted": muted, "typing": typing, "capabilities": capabilities, "initials": Redacted()], displayStyle: .struct)
     }
 }
 

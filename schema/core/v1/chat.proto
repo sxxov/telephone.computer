@@ -63,6 +63,8 @@ message ChatRow {
   repeated Typist typing = 8;
   // What the source allows in this chat.
   ChatCapabilities capabilities = 9;
+  // The letters of the chat's name its letter avatar shows when it has no picture, worked out by the core.
+  string initials = 10 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
 }
 
 // Typist is someone typing in a chat.

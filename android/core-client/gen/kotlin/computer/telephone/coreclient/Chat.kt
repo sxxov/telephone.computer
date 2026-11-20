@@ -110,8 +110,10 @@ data class ChatRow(
     val typing: List<Typist> = emptyList(),
     // What the source allows in this chat.
     val capabilities: ChatCapabilities,
+    // The letters of the chat's name its letter avatar shows when it has no picture, worked out by the core.
+    val initials: String = "",
 ) : ObservedRow {
-    override fun toString(): String = "ChatRow(key=[redacted], title=[redacted], avatar=[redacted], accountKey=[redacted], networkName=${networkName}, kind=${kind}, muted=${muted}, typing=${typing}, capabilities=${capabilities})"
+    override fun toString(): String = "ChatRow(key=[redacted], title=[redacted], avatar=[redacted], accountKey=[redacted], networkName=${networkName}, kind=${kind}, muted=${muted}, typing=${typing}, capabilities=${capabilities}, initials=[redacted])"
 
     companion object : ProtoCodec<ChatRow> {
         override fun read(r: ProtoReader): ChatRow {
@@ -124,6 +126,7 @@ data class ChatRow(
             var muted = false
             val typing = mutableListOf<Typist>()
             var capabilities: ChatCapabilities? = null
+            var initials = ""
             while (true) {
                 val tag = r.next() ?: break
                 when (tag ushr 3) {
@@ -136,10 +139,11 @@ data class ChatRow(
                     7 -> muted = r.bool()
                     8 -> typing += r.message(Typist)
                     9 -> capabilities = r.message(ChatCapabilities)
+                    10 -> initials = r.string()
                     else -> r.skip(tag)
                 }
             }
-            return ChatRow(key = key, title = title, avatar = avatar, accountKey = accountKey, networkName = networkName, kind = required(kind, "core.v1.ChatRow.kind"), muted = muted, typing = typing, capabilities = required(capabilities, "core.v1.ChatRow.capabilities"))
+            return ChatRow(key = key, title = title, avatar = avatar, accountKey = accountKey, networkName = networkName, kind = required(kind, "core.v1.ChatRow.kind"), muted = muted, typing = typing, capabilities = required(capabilities, "core.v1.ChatRow.capabilities"), initials = initials)
         }
 
         override fun write(w: ProtoWriter, value: ChatRow) {
@@ -152,6 +156,7 @@ data class ChatRow(
             w.bool(7, value.muted)
             for (v in value.typing) w.message(8, v, Typist)
             w.message(9, value.capabilities, ChatCapabilities)
+            w.string(10, value.initials)
         }
     }
 }

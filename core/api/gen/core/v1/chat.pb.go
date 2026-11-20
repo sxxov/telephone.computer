@@ -277,7 +277,9 @@ type ChatRow struct {
 	// Who is typing in the chat now, in the order they started.
 	Typing []*Typist `protobuf:"bytes,8,rep,name=typing,proto3" json:"typing,omitempty"`
 	// What the source allows in this chat.
-	Capabilities  *ChatCapabilities `protobuf:"bytes,9,opt,name=capabilities,proto3" json:"capabilities,omitempty"`
+	Capabilities *ChatCapabilities `protobuf:"bytes,9,opt,name=capabilities,proto3" json:"capabilities,omitempty"`
+	// The letters of the chat's name its letter avatar shows when it has no picture, worked out by the core.
+	Initials      string `protobuf:"bytes,10,opt,name=initials,proto3" json:"initials,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -373,6 +375,13 @@ func (x *ChatRow) GetCapabilities() *ChatCapabilities {
 		return x.Capabilities
 	}
 	return nil
+}
+
+func (x *ChatRow) GetInitials() string {
+	if x != nil {
+		return x.Initials
+	}
+	return ""
 }
 
 // Typist is someone typing in a chat.
@@ -1376,7 +1385,7 @@ const file_core_v1_chat_proto_rawDesc = "" +
 	"\x13ObserveChatResponse\x12\x1a\n" +
 	"\bsnapshot\x18\x01 \x01(\bR\bsnapshot\x12$\n" +
 	"\x04rows\x18\x02 \x03(\v2\x10.core.v1.ChatRowR\x04rows\x12,\n" +
-	"\achanges\x18\x03 \x03(\v2\x12.core.v1.RowChangeR\achanges\"\xd0\x02\n" +
+	"\achanges\x18\x03 \x03(\v2\x12.core.v1.RowChangeR\achanges\"\xf2\x02\n" +
 	"\aChatRow\x12\x16\n" +
 	"\x03key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\x03key\x12\x1a\n" +
 	"\x05title\x18\x02 \x01(\tB\x04\x88\xb5\x18\x01R\x05title\x12\x1c\n" +
@@ -1387,7 +1396,9 @@ const file_core_v1_chat_proto_rawDesc = "" +
 	"\x04kind\x18\x06 \x01(\x0e2\x11.core.v1.ChatKindR\x04kind\x12\x14\n" +
 	"\x05muted\x18\a \x01(\bR\x05muted\x12'\n" +
 	"\x06typing\x18\b \x03(\v2\x0f.core.v1.TypistR\x06typing\x12=\n" +
-	"\fcapabilities\x18\t \x01(\v2\x19.core.v1.ChatCapabilitiesR\fcapabilities\"\"\n" +
+	"\fcapabilities\x18\t \x01(\v2\x19.core.v1.ChatCapabilitiesR\fcapabilities\x12 \n" +
+	"\binitials\x18\n" +
+	" \x01(\tB\x04\x88\xb5\x18\x01R\binitials\"\"\n" +
 	"\x06Typist\x12\x18\n" +
 	"\x04name\x18\x01 \x01(\tB\x04\x88\xb5\x18\x01R\x04name\"\xec\x01\n" +
 	"\x10ChatCapabilities\x12\x12\n" +
