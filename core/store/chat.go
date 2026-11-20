@@ -35,12 +35,14 @@ func (s *Store) ObserveChat(ctx context.Context, req *corev1.ObserveChatRequest,
 }
 
 // chatRow is a chat as its conversation's bar draws it at now, as inboxRow draws it in the list: its title is the
-// chat's own and its initials are the title's, and it is muted while its mute has not ended. Who is typing and what
-// the source allows are not read yet, so a row names nobody typing and no capabilities.
+// chat's own and its initials are the title's, and it is muted while its mute has not ended. Its capabilities are
+// always present, since the apps' decoders require them, and allow nothing until the chat's room features are mapped
+// to them, so no screen offers an action the source may refuse. Nobody is typing until typing is kept.
 func chatRow(chat coredb.ChatBarRow, networks map[string]string, now time.Time) *corev1.ChatRow {
 	return &corev1.ChatRow{Key: chat.Key, Title: chat.Title, Initials: initials(chat.Title), Avatar: chat.Avatar,
 		AccountKey: chatkey.AccountKey(chat.Network, chat.LoginID), NetworkName: networks[chat.Network],
-		Kind: chatKind(chat.Direct), Muted: !muteEnd(chat.MutedUntil, now).IsZero()}
+		Kind: chatKind(chat.Direct), Muted: !muteEnd(chat.MutedUntil, now).IsZero(),
+		Capabilities: &corev1.ChatCapabilities{}}
 }
 
 // chatKind is a chat's kind as every read of a chat names it: direct for a chat with one person (bridgev2's

@@ -2,11 +2,13 @@ package store
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
 	"maunium.net/go/mautrix/bridgev2/database"
 	"maunium.net/go/mautrix/event"
 
@@ -34,6 +36,54 @@ func describeChat(update *corev1.ObserveChatResponse, id string) string {
 		}
 		return key
 	})
+}
+
+// decodesAsTheAppsDo is why the apps' generated decoders would refuse m once it crosses the wire, or nil. They
+// require what tools/codegen's kotlinCodec and its Swift twin do: every singular message field and enum field
+// present (proto3 omits a nil message and an enum's zero), and a case of every oneof, in every message m holds.
+func decodesAsTheAppsDo(m proto.Message) error {
+	b, err := proto.Marshal(m)
+	if err != nil {
+		return err
+	}
+	decoded := m.ProtoReflect().New().Interface()
+	if err := proto.Unmarshal(b, decoded); err != nil {
+		return err
+	}
+	return requiredPresent(decoded.ProtoReflect())
+}
+
+// requiredPresent is decodesAsTheAppsDo's walk over one decoded message and each message it holds.
+func requiredPresent(m protoreflect.Message) error {
+	fields := m.Descriptor().Fields()
+	for i := range fields.Len() {
+		f := fields.Get(i)
+		switch {
+		case f.IsMap():
+		case f.ContainingOneof() != nil && !f.ContainingOneof().IsSynthetic():
+			if m.WhichOneof(f.ContainingOneof()) == nil {
+				return fmt.Errorf("missing %s", f.ContainingOneof().FullName())
+			}
+		case f.IsList():
+			if f.Kind() == protoreflect.MessageKind {
+				list := m.Get(f).List()
+				for j := range list.Len() {
+					if err := requiredPresent(list.Get(j).Message()); err != nil {
+						return err
+					}
+				}
+			}
+			continue
+		case (f.Kind() == protoreflect.MessageKind || f.Kind() == protoreflect.EnumKind) && !m.Has(f):
+			return fmt.Errorf("missing %s", f.FullName())
+		}
+		if f.Kind() == protoreflect.MessageKind && m.Has(f) {
+			if err := requiredPresent(m.Get(f).Message()); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // chatRowCases are the bar's rows, each from one chat as the inbox tests write it; want leaves out the key, the
@@ -76,10 +126,13 @@ func TestTheChatsRowCarriesWhatItsBarDraws(t *testing.T) {
 				snapshot, err := next(observeChat(t.Context(), s, "chat"))
 				want := proto.CloneOf(tc.want)
 				want.Key, want.AccountKey = inboxKey("chat"), chatkey.AccountKey(testNetwork, "login")
-				want.NetworkName = "Test Network"
+				want.NetworkName, want.Capabilities = "Test Network", &corev1.ChatCapabilities{}
 				if rows := snapshot.GetRows(); err != nil || !snapshot.GetSnapshot() || len(rows) != 1 ||
 					!proto.Equal(rows[0], want) {
 					t.Errorf("got the snapshot %v (%v), want the one row %v", snapshot, err, want)
+				}
+				if err := decodesAsTheAppsDo(snapshot); err != nil {
+					t.Errorf("the apps' decoders refuse the snapshot: %v", err)
 				}
 			})
 		})
