@@ -20,7 +20,7 @@ struct MessageBody: View {
     @Environment(\.redactionReasons) private var redaction
 
     var body: some View {
-        BubbleColumn {
+        BubbleColumn(fills: fills) {
             if !row.senderName.isEmpty {
                 Text(row.senderName)
                     .font(Tokens.Typography.captionStrong)
@@ -122,12 +122,22 @@ struct MessageBody: View {
 }
 
 /// A bubble's column: as wide as its widest line, given the room its row leaves, and each part offered that width,
-/// so a quote spans the bubble while the words keep their own wrap.
+/// so a quote spans the bubble while the words keep their own wrap. A part counts at its own width, as Android's
+/// column counts its intrinsic one: the lesser of its width in the room and its width offered none, so a quote, which
+/// fills what it is offered, counts at its words' width, and a short reply's bubble hugs its words. A column that fills
+/// takes the whole room, as in a suggestion group and the reply sheet.
 struct BubbleColumn: Layout {
+    var fills = false
+
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let width =
-            subviews.map { $0.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil)).width }
+        let own =
+            subviews.map {
+                min(
+                    $0.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil)).width,
+                    $0.sizeThatFits(.unspecified).width)
+            }
             .max() ?? 0
+        let width = fills ? proposal.width ?? own : own
         let height = subviews.map { $0.sizeThatFits(ProposedViewSize(width: width, height: nil)).height }
             .reduce(0, +)
         return CGSize(width: width, height: height)

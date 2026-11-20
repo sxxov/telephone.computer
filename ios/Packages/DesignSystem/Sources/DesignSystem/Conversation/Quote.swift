@@ -46,9 +46,12 @@ public struct Quote: View {
 
     public var body: some View {
         HStack(spacing: 0) {
-            Rectangle()
+            // On glass, which has no fill to round it, the bar stands free of the quote's corners, inset by them, so
+            // the strip's own corner never cuts it at any text size, its ends round.
+            RoundedRectangle(cornerRadius: surface == .glass ? Tokens.Size.quoteBar / 2 : 0)
                 .fill(surface == .mine ? .textOnMineSecondary : .textSecondary)
                 .frame(width: Tokens.Size.quoteBar)
+                .padding(.vertical, surface == .glass ? Tokens.Radius.quote : 0)
             VStack(alignment: .leading, spacing: 0) {
                 sender
                     .font(Tokens.Typography.captionStrong)
