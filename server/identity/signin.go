@@ -126,8 +126,9 @@ var errNotYou = errors.New("the ID token does not name this account: sign in aga
 // the token's nonce, logs the deletion and deletes the users row, whose cascade signs every device out, ending its
 // session, with its push registrations, memberships and subscriptions (RFC §7.7); a Space owner is refused first
 // (authz.Depart). It answers once the bucket holds a copy with the deletion, waiting outside the write, so a restore
-// never brings the account back (RFC §7.2). The erasure of what the account left elsewhere is deferred: every boot
-// erases a logged deletion's tenant file, and re-queues each erasure not finished.
+// never brings the account back (RFC §7.2). The write also queues the erasure of what the account left elsewhere, its
+// tenant file last, with its chats read before the cascade takes them (Erasure); every boot erases a logged deletion's
+// tenant file and re-queues each erasure not finished.
 func (s *Service) DeleteAccount(ctx context.Context, req apiv1server.DeleteAccountRequest) (
 	*apiv1.DeleteAccountResponse, error,
 ) {
@@ -161,6 +162,9 @@ func (s *Service) DeleteAccount(ctx context.Context, req apiv1server.DeleteAccou
 		}
 		return authz.Depart(ctx, tx, user, func() error {
 			if err := q.LogDeletion(ctx, controldb.LogDeletionParams{UserID: user, DeletedAt: now.UnixMilli()}); err != nil {
+				return err
+			}
+			if err := queueErasure(ctx, q, user, now); err != nil {
 				return err
 			}
 			return q.DeleteUser(ctx, user)

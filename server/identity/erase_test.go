@@ -1,0 +1,211 @@
+package identity_test
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"io/fs"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"google.golang.org/protobuf/proto"
+
+	"telephone.computer/server/config"
+	"telephone.computer/server/deferred"
+	serverv1 "telephone.computer/server/gen/server/v1"
+	"telephone.computer/server/identity"
+	"telephone.computer/server/replica"
+	"telephone.computer/server/store"
+	"telephone.computer/shared/logging"
+	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/sqltx"
+)
+
+// chatKeys are the chats ana registered before her deletion.
+var chatKeys = []string{"whatsapp:1", "whatsapp:2"}
+
+// erasureCase is how ana's erasure meets the world: a window's upload holds her tenant file open across the deletion,
+// letting go a minute later; her file's first erase ends with its context; or her deletion was logged before
+// deletions queued their erasure, so only the boot's re-queue queues it.
+type erasureCase struct {
+	held, endsOnce, logged bool
+}
+
+var erasureCases = map[string]erasureCase{
+	"nothing in the way":                     {},
+	"an upload holds the tenant file":        {held: true},
+	"the first erase ends with its context":  {endsOnce: true},
+	"logged before erasure was queued":       {logged: true},
+	"held, ending once, and logged long ago": {held: true, endsOnce: true, logged: true},
+}
+
+// erasure is ana's erasure as control.db holds it: its row's payload, whether the row is there, and its finished mark.
+func erasure(t *testing.T, f *sqltx.File, user string) (*serverv1.Erasure, bool, int64) {
+	var payload []byte
+	var finished int64
+	err := f.Read(t.Context(), func(tx *sql.Tx) error {
+		if err := tx.QueryRowContext(t.Context(), `SELECT finished_at FROM deletion_log WHERE user_id = ?`,
+			user).Scan(&finished); err != nil {
+			return err
+		}
+		return tx.QueryRowContext(t.Context(), `SELECT payload FROM deferred WHERE kind = ? AND key = ?`,
+			serverv1.DeferredKind_DEFERRED_KIND_ERASURE, user).Scan(&payload)
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, false, finished
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	var e serverv1.Erasure
+	if err := proto.Unmarshal(payload, &e); err != nil {
+		t.Fatal(err)
+	}
+	return &e, true, finished
+}
+
+// deleted deletes ana's account: through DeleteAccount, or, when logged, as a deletion before erasure was queued
+// did, logging it and deleting her users row alone.
+func deleted(t *testing.T, s *identity.Service, phone, ana string, logged bool) {
+	if !logged {
+		if err := deleteAccount(t.Context(), s, phone, "ana", 2); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	if err := s.Control().Write(t.Context(), func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(t.Context(), `INSERT INTO deletion_log (user_id, deleted_at) VALUES (?, 1)`,
+			ana); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(t.Context(), `DELETE FROM users WHERE id = ?`, ana)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// eraser is the erasure's handler over f, tenants and copies' Erase, its first erase ending with its context when
+// endsOnce, in a ticker that runs it.
+func eraser(t *testing.T, f *sqltx.File, tenants *store.Tenants, copies *replica.Replica, endsOnce bool,
+	logger *slog.Logger,
+) *deferred.Ticker {
+	erase := copies.Erase
+	if endsOnce {
+		erase = func(ctx context.Context, user string) error {
+			erase = copies.Erase
+			return context.DeadlineExceeded
+		}
+	}
+	none := func(context.Context, string, []byte) error { return nil }
+	ticker, err := deferred.New(f, map[serverv1.DeferredKind]deferred.Handler{
+		serverv1.DeferredKind_DEFERRED_KIND_DOORBELL:      none,
+		serverv1.DeferredKind_DEFERRED_KIND_STORE_RECHECK: none,
+		serverv1.DeferredKind_DEFERRED_KIND_ERASURE: identity.NewErasure(f, tenants,
+			func(ctx context.Context, user string) error { return erase(ctx, user) }).Run,
+	}, logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ticker
+}
+
+// A deleted account's erasure runs as deferred work and finishes: it closes the tenant file to its holders, erases it
+// though the account has gone, and marks the deletion finished, its row going with it. An erase that fails, its
+// context's end included, is not done: the row stays, unfinished, until a retry erases. The boot's re-queue queues a
+// deletion logged before erasure was, and keeps a queued erasure's chats.
+func TestADeletedAccountsErasureFinishesThroughEveryFailure(t *testing.T) {
+	t.Parallel()
+	for name, c := range erasureCases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				log := logtest.New(t)
+				f := control.Open(t)
+				s := serve(f, log)
+				dir := t.TempDir()
+				if err := os.Mkdir(filepath.Join(dir, store.TenantsName), 0o700); err != nil {
+					t.Fatal(err)
+				}
+				tenants := store.NewTenants(dir)
+				copies := replica.New(config.Replica{Dir: t.TempDir()}, dir, logging.New(log))
+				phone, ana := signedUp(t, s, f)
+				_, release, err := tenants.Open(t.Context(), ana)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if c.held {
+					go func() {
+						time.Sleep(time.Minute)
+						_ = release()
+					}()
+				} else if err := release(); err != nil {
+					t.Fatal(err)
+				}
+				deleted(t, s, phone, ana, c.logged)
+				if err := identity.Requeue(t.Context(), f, []string{ana}, time.Now()); err != nil {
+					t.Fatal(err)
+				}
+				want := chatKeys
+				if c.logged {
+					want = nil
+				}
+				if e, queued, _ := erasure(t, f, ana); !queued || !slices.Equal(e.ChatKeys, want) {
+					t.Fatalf("queued %v with chats %v, want %v", queued, e.GetChatKeys(), want)
+				}
+				ticker := eraser(t, f, tenants, copies, c.endsOnce, logging.New(log))
+				if err := ticker.Tick(t.Context()); err != nil {
+					t.Fatal(err)
+				}
+				path := store.TenantPath(dir, ana)
+				if c.endsOnce {
+					if _, queued, finished := erasure(t, f, ana); !queued || finished != 0 {
+						t.Fatalf("after an erase that ended: queued %v, finished at %d", queued, finished)
+					}
+					time.Sleep(deferred.Backoff(1))
+					if err := ticker.Tick(t.Context()); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if _, queued, finished := erasure(t, f, ana); queued || finished == 0 {
+					t.Fatalf("queued %v, finished at %d: want finished and gone", queued, finished)
+				}
+				if _, err := os.Stat(path); !errors.Is(err, fs.ErrNotExist) {
+					t.Fatalf("the tenant file stayed: %v", err)
+				}
+				if _, _, err := tenants.Open(t.Context(), ana); !errors.Is(err, store.ErrClosed) {
+					t.Fatalf("Open after erasure: %v, want ErrClosed", err)
+				}
+			})
+		})
+	}
+}
+
+// signedUp signs ana in on her phone through s, registers chatKeys for her in f, and returns the phone's session and her id.
+func signedUp(t *testing.T, s *identity.Service, f *sqltx.File) (string, string) {
+	phone, err := signIn(t.Context(), s, "ana", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	user, err := userOf(t.Context(), s, phone)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Write(t.Context(), func(tx *sql.Tx) error {
+		for _, key := range chatKeys {
+			if _, err := tx.ExecContext(t.Context(), `INSERT INTO chats (owner_id, chat_key, canonical_id,
+				registered_at) VALUES (?, ?, ?, 1)`, user, key, key); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return phone, user
+}

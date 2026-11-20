@@ -121,6 +121,34 @@ func (q *Queries) BumpStateVersion(ctx context.Context, arg BumpStateVersionPara
 	return err
 }
 
+const chatKeysOf = `-- name: ChatKeysOf :many
+SELECT chat_key FROM chats WHERE owner_id = ? ORDER BY chat_key
+`
+
+// Every chat an account registered, by its key, for its erasure to capture before the deletion's cascade takes them.
+func (q *Queries) ChatKeysOf(ctx context.Context, ownerID string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, chatKeysOf, ownerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var chat_key string
+		if err := rows.Scan(&chat_key); err != nil {
+			return nil, err
+		}
+		items = append(items, chat_key)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const claimDeferred = `-- name: ClaimDeferred :execrows
 UPDATE deferred SET attempts = attempts + 1, due_at = ? WHERE id = ?
 `
@@ -385,6 +413,21 @@ DELETE FROM deferred WHERE id = ?
 
 func (q *Queries) FinishDeferred(ctx context.Context, id int64) error {
 	_, err := q.db.ExecContext(ctx, finishDeferred, id)
+	return err
+}
+
+const finishDeletion = `-- name: FinishDeletion :exec
+UPDATE deletion_log SET finished_at = ?1 WHERE user_id = ?2 AND finished_at = 0
+`
+
+type FinishDeletionParams struct {
+	FinishedAt int64
+	UserID     string
+}
+
+// Marks a deleted account's erasure finished, once its last step has run. Marking it again keeps the first time.
+func (q *Queries) FinishDeletion(ctx context.Context, arg FinishDeletionParams) error {
+	_, err := q.db.ExecContext(ctx, finishDeletion, arg.FinishedAt, arg.UserID)
 	return err
 }
 
@@ -783,6 +826,30 @@ func (q *Queries) ScheduleDeferredOnce(ctx context.Context, arg ScheduleDeferred
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const scheduleDeferredUnlessPending = `-- name: ScheduleDeferredUnlessPending :exec
+INSERT INTO deferred (kind, key, due_at, first_due_at, payload)
+VALUES (?1, ?2, ?3, ?3, ?4)
+ON CONFLICT (kind, key) DO NOTHING
+`
+
+type ScheduleDeferredUnlessPendingParams struct {
+	Kind    server.DeferredKind
+	Key     string
+	DueAt   int64
+	Payload []byte
+}
+
+// Schedules work unless the same kind and key is pending, claimed or not, which then stands with its payload.
+func (q *Queries) ScheduleDeferredUnlessPending(ctx context.Context, arg ScheduleDeferredUnlessPendingParams) error {
+	_, err := q.db.ExecContext(ctx, scheduleDeferredUnlessPending,
+		arg.Kind,
+		arg.Key,
+		arg.DueAt,
+		arg.Payload,
+	)
+	return err
 }
 
 const sessionDevice = `-- name: SessionDevice :one

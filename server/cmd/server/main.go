@@ -30,6 +30,7 @@ import (
 	"telephone.computer/server/deferred"
 	serverv1 "telephone.computer/server/gen/server/v1"
 	"telephone.computer/server/harden"
+	"telephone.computer/server/identity"
 	"telephone.computer/server/identity/idtoken"
 	"telephone.computer/server/push"
 	"telephone.computer/server/push/fcm"
@@ -144,6 +145,12 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger, ready func
 	defer func() { err = errors.Join(err, data.Close()) }()
 	logger.Info("migrated", logging.Attr.Files(data.Tenants), logging.Attr.Applied(data.Applied),
 		logging.Attr.Erased(data.Erased))
+	// Every erasure not finished runs again, from its first step: a restart or a restore may have cut it short.
+	if err := identity.Requeue(ctx, data.Control, data.Unfinished, boot); err != nil {
+		return err
+	}
+	// The server's one Tenants: an erasure closes a deleted user's file in it to every holder.
+	erasure := identity.NewErasure(data.Control, store.NewTenants(cfg.DataDir), copies.Erase)
 
 	client := &http.Client{Transport: direct.Transport()}
 	tokens := idtoken.New(cfg.Identity, restoredAt, client, logger)
@@ -178,10 +185,7 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger, ready func
 	ticker, err := deferred.New(data.Control, map[serverv1.DeferredKind]deferred.Handler{
 		serverv1.DeferredKind_DEFERRED_KIND_DOORBELL:      bells.Send,
 		serverv1.DeferredKind_DEFERRED_KIND_STORE_RECHECK: bills.Recheck,
-		// Nothing schedules an erasure yet: the next commit brings its steps.
-		serverv1.DeferredKind_DEFERRED_KIND_ERASURE: func(context.Context, string, []byte) error {
-			return errors.New("erasure is not built yet")
-		},
+		serverv1.DeferredKind_DEFERRED_KIND_ERASURE:       erasure.Run,
 	}, logger)
 	if err != nil {
 		return err

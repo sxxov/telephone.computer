@@ -35,6 +35,14 @@ SELECT user_id FROM deletion_log ORDER BY user_id;
 -- The deleted accounts whose erasure has not finished, for the boot to re-queue.
 SELECT user_id FROM deletion_log WHERE finished_at = 0 ORDER BY user_id;
 
+-- name: FinishDeletion :exec
+-- Marks a deleted account's erasure finished, once its last step has run. Marking it again keeps the first time.
+UPDATE deletion_log SET finished_at = @finished_at WHERE user_id = @user_id AND finished_at = 0;
+
+-- name: ChatKeysOf :many
+-- Every chat an account registered, by its key, for its erasure to capture before the deletion's cascade takes them.
+SELECT chat_key FROM chats WHERE owner_id = ? ORDER BY chat_key;
+
 -- name: DeleteUser :exec
 -- Deletes an account's users row, in the transaction that logs its deletion. The cascade takes the rest of what
 -- control.db holds of it: its devices with their sessions and push registrations, its memberships and their
@@ -224,6 +232,12 @@ DELETE FROM space_join_requests WHERE space_id = @space_id AND user_id = @user_i
 INSERT INTO chats (owner_id, chat_key, canonical_id, registered_at)
 VALUES (@owner_id, @chat_key, @canonical_id, @registered_at)
 ON CONFLICT (owner_id, chat_key) DO NOTHING;
+
+-- name: ScheduleDeferredUnlessPending :exec
+-- Schedules work unless the same kind and key is pending, claimed or not, which then stands with its payload.
+INSERT INTO deferred (kind, key, due_at, first_due_at, payload)
+VALUES (sqlc.arg(kind), sqlc.arg(key), sqlc.arg(due_at), sqlc.arg(due_at), sqlc.arg(payload))
+ON CONFLICT (kind, key) DO NOTHING;
 
 -- name: ScheduleDeferredOnce :execrows
 -- Schedules work unless the same kind and key is pending and not yet claimed, which then serves for it. Work already
