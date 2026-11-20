@@ -49,6 +49,9 @@ func TestABootErasesWhatARestoreBroughtBackOfADeletedUser(t *testing.T) {
 	if _, err := os.Stat(store.TenantPath(dir, kept)); err != nil {
 		t.Errorf("the file of a user who was not deleted: %v", err)
 	}
+	if !slices.Equal(data.Unfinished, []string{deleted, never}) {
+		t.Errorf("the boot reads the unfinished erasures as %q; want both deletions', whose steps no one ran", data.Unfinished)
+	}
 }
 
 // A deleted user's file the boot cannot erase fails it before it serves, so the next boot erases it.

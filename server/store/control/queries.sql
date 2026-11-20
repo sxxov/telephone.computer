@@ -31,6 +31,16 @@ INSERT INTO deletion_log (user_id, deleted_at) VALUES (?, ?) ON CONFLICT (user_i
 -- Every deleted account, for the boot to erase what a restore brought back.
 SELECT user_id FROM deletion_log ORDER BY user_id;
 
+-- name: UnfinishedDeletions :many
+-- The deleted accounts whose erasure has not finished, for the boot to re-queue.
+SELECT user_id FROM deletion_log WHERE finished_at = 0 ORDER BY user_id;
+
+-- name: DeleteUser :exec
+-- Deletes an account's users row, in the transaction that logs its deletion. The cascade takes the rest of what
+-- control.db holds of it: its devices with their sessions and push registrations, its memberships and their
+-- assignments, its subscriptions, windows and state.
+DELETE FROM users WHERE id = @id;
+
 -- name: TakeSignInNonce :execrows
 -- Records the nonce of a token signing in. No row is written when a token carrying it signed in before.
 INSERT INTO sign_in_nonces (nonce, expires_at) VALUES (@nonce, @expires_at) ON CONFLICT (nonce) DO NOTHING;

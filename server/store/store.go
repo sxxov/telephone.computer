@@ -54,15 +54,18 @@ type Data struct {
 	Tenants, Applied int
 	// Erased is how many tenant files of deleted accounts the boot erased: files a restore brought back.
 	Erased int
-	marker string
+	// Unfinished is each deleted account whose erasure has not finished, as the deletion log marks it, for the boot to
+	// re-queue its steps (RFC §7.7): a restart or a restore may have cut them short.
+	Unfinished []string
+	marker     string
 }
 
 // Erase erases a deleted user's tenant file: the bucket's copy of it, then the file (replica.Erase).
 type Erase func(ctx context.Context, user string) error
 
 // Open opens the data directory dir, which must exist: it writes the volume marker on the first boot, then opens and
-// migrates control.db, re-applies its deletion log, and migrates every tenant file, one after another. now is the
-// boot time, for the marker.
+// migrates control.db, re-applies its deletion log, reads which erasures are unfinished, and migrates every tenant
+// file, one after another. now is the boot time, for the marker.
 //
 // The deletion log is re-applied at every boot, so after any restore a deleted user's tenant file is erased before the
 // server serves (RFC §7.7): erase removes its copy, then the file, so a boot that dies between the two finds the file
@@ -104,11 +107,16 @@ func (d *Data) Close() error { return d.Control.Close() }
 // Marker returns the volume marker, read from the volume.
 func (d *Data) Marker() ([]byte, error) { return os.ReadFile(d.marker) }
 
-// eraseDeleted erases the tenant file of every deleted user that has one in the data directory dir.
+// eraseDeleted erases the tenant file of every deleted user that has one in the data directory dir, finished or not,
+// and keeps which erasures are unfinished.
 func (d *Data) eraseDeleted(ctx context.Context, dir string, erase Erase) error {
 	var users []string
 	if err := d.Control.Read(ctx, func(tx *sql.Tx) (err error) {
-		users, err = controldb.New(tx).DeletedUsers(ctx)
+		q := controldb.New(tx)
+		if users, err = q.DeletedUsers(ctx); err != nil {
+			return err
+		}
+		d.Unfinished, err = q.UnfinishedDeletions(ctx)
 		return err
 	}); err != nil {
 		return err

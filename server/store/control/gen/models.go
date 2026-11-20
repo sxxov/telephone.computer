@@ -35,8 +35,9 @@ type Deferred struct {
 }
 
 type DeletionLog struct {
-	UserID    string
-	DeletedAt int64
+	UserID     string
+	DeletedAt  int64
+	FinishedAt int64
 }
 
 type Device struct {

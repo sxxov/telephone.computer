@@ -213,6 +213,18 @@ func (q *Queries) DeferredSummary(ctx context.Context) (DeferredSummaryRow, erro
 	return i, err
 }
 
+const deleteUser = `-- name: DeleteUser :exec
+DELETE FROM users WHERE id = ?1
+`
+
+// Deletes an account's users row, in the transaction that logs its deletion. The cascade takes the rest of what
+// control.db holds of it: its devices with their sessions and push registrations, its memberships and their
+// assignments, its subscriptions, windows and state.
+func (q *Queries) DeleteUser(ctx context.Context, id string) error {
+	_, err := q.db.ExecContext(ctx, deleteUser, id)
+	return err
+}
+
 const deletedUsers = `-- name: DeletedUsers :many
 SELECT user_id FROM deletion_log ORDER BY user_id
 `
@@ -1002,6 +1014,34 @@ func (q *Queries) TakeSignInNonce(ctx context.Context, arg TakeSignInNonceParams
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const unfinishedDeletions = `-- name: UnfinishedDeletions :many
+SELECT user_id FROM deletion_log WHERE finished_at = 0 ORDER BY user_id
+`
+
+// The deleted accounts whose erasure has not finished, for the boot to re-queue.
+func (q *Queries) UnfinishedDeletions(ctx context.Context) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, unfinishedDeletions)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var user_id string
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const userBySubject = `-- name: UserBySubject :one

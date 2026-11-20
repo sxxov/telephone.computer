@@ -3,7 +3,10 @@ package authz
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"time"
+
+	"connectrpc.com/connect"
 
 	authzdb "telephone.computer/server/authz/internal/gen"
 	"telephone.computer/server/store/control"
@@ -92,6 +95,32 @@ func BumpMembers(ctx context.Context, tx *sql.Tx, space string, at time.Time) er
 	q := controldb.New(tx)
 	for _, user := range members {
 		if err := control.BumpState(ctx, q, user, at); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ErrOwner refuses deleting the account of a Space's owner (C126, ID-5): its members would be left with no owner, and
+// its store subscription with no one who can cancel it.
+var ErrOwner = errors.New("you own a Space: transfer it to another member, or delete it, before deleting your account")
+
+// Depart readies user's account for deletion through tx, the deletion's transaction: it refuses, FailedPrecondition
+// wrapping ErrOwner, while they own a Space, and otherwise moves the state of the members of every Space they are in,
+// at, before the deletion's cascade removes their memberships, so the others learn they left. It is the account's own
+// act, so it takes no Grant.
+func Depart(ctx context.Context, tx *sql.Tx, user string, at time.Time) error {
+	spaces, err := authzdb.New(tx).UserSpaces(ctx, user)
+	if err != nil {
+		return err
+	}
+	for _, s := range spaces {
+		if s.Role == apiv1.Role_ROLE_OWNER {
+			return connect.NewError(connect.CodeFailedPrecondition, ErrOwner)
+		}
+	}
+	for _, s := range spaces {
+		if err := BumpMembers(ctx, tx, s.ID, at); err != nil {
 			return err
 		}
 	}
