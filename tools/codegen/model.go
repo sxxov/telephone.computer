@@ -118,7 +118,7 @@ func check(m *protogen.Message) error {
 				f.Desc.JSONName())
 		}
 	}
-	if slices.ContainsFunc(m.Oneofs, func(o *protogen.Oneof) bool { return !o.Desc.IsSynthetic() }) && !sealed(m.Desc) {
+	if hasOneof(m) && !sealed(m.Desc) {
 		return fmt.Errorf("%s: a oneof must be the message's only member", m.Desc.FullName())
 	}
 	for _, f := range m.Fields {
@@ -171,6 +171,11 @@ var scalars = map[protoreflect.Kind]scalar{
 func sealed(m protoreflect.MessageDescriptor) bool {
 	return m.Oneofs().Len() == 1 && !m.Oneofs().Get(0).IsSynthetic() &&
 		m.Oneofs().Get(0).Fields().Len() == m.Fields().Len()
+}
+
+// hasOneof reports a message with a oneof of ours: an optional field's synthetic oneof is protobuf's.
+func hasOneof(m *protogen.Message) bool {
+	return slices.ContainsFunc(m.Oneofs, func(o *protogen.Oneof) bool { return !o.Desc.IsSynthetic() })
 }
 
 // optional reports a message or timestamp field that may be absent: Kotlin's nullable, Swift's optional, which decode

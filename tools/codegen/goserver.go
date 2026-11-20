@@ -158,7 +158,8 @@ func (s *server) request(m *protogen.Message) error {
 	}
 	s.seen[m] = true
 	g, name := s.g, m.GoIdent.GoName
-	if len(m.Oneofs) > 0 {
+	// An optional field's oneof is protobuf's, which the optional rule below refuses for what it is.
+	if hasOneof(m) {
 		return fmt.Errorf("%s: a oneof is not supported in a server request yet", m.Desc.FullName())
 	}
 	var fields, sets, loops []any
