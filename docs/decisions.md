@@ -1,7 +1,7 @@
 # Decisions
 
 The decisions in force, one sentence each. A superseded row is deleted, never chained, and its id is never reused; a
-new decision takes the next id, from C158. The text of every retired row is in the local git tag `archive/2026-11`
+new decision takes the next id, from C159. The text of every retired row is in the local git tag `archive/2026-11`
 (`git show archive/2026-11:docs/requirements/decisions.md`). Product detail lives in [product.md](product.md), and
 the architecture in [the RFC](architecture/rfc-v3.md), whose §16 overrides any older row.
 
@@ -71,6 +71,7 @@ whose call awaits the owner. "Also" lists retired rows whose content the row now
 | D15 | engineering | The calendar store is dropped, and C86's date rules stay in extraction. | Default, 2026-11-02 |
 | D16 | engineering | The mutability convention is dropped. | Default, 2026-11-02 |
 | D18 | engineering | The server runs in Fly's `sin`, the region nearest Malaysian users, instead of `nrt`. | Default, 2026-11-02; confirmed by the owner, 2026-11-03 |
+| C158 | engineering | A value a connector carries reaches core/bridge through a mautrix-go type, never a key private to one connector or patch. | Chief architect, 2026-11-16 (V2-88's ruling) |
 
 ## Process
 
