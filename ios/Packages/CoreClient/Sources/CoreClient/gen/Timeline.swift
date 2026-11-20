@@ -87,7 +87,7 @@ public struct TimelineRow: ObservedRow {
     public var sentAt: Date
     /// Where the message stands; for this account's messages, its ticks.
     public var status: MessageStatus
-    /// The message this one replies to, which its bubble quotes (CH-5), as Quote says: its quote, none, or unknown yet.
+    /// The message this one replies to, which its bubble quotes (CH-5), as Quote says: its quote, or none.
     public var quote: TimelineRow.Quote
     /// The emoji people reacted with, each once with how many did (CH-6); empty for none.
     public var reactions: [TimelineRow.Reaction]
@@ -121,17 +121,14 @@ public struct TimelineRow: ObservedRow {
         self.summary = summary
     }
 
-    /// Quote is the message a reply quotes, that the phone does not hold the message it replies to, or that the message
-    /// shows no quote.
+    /// Quote is the message a reply quotes, or that the message shows no quote.
     public enum Quote: Hashable, Sendable {
         /// Message is the quoted message.
         case message(Message)
         /// Empty says the message shows no quote: it replies to none, the message it replied to was deleted for everyone,
-        /// or it was itself deleted for everyone.
+        /// it was itself deleted for everyone, or the phone holds neither the message it replied to nor the copy of it the
+        /// reply carried.
         case empty
-        /// Unknown says the message replies to one the phone does not hold yet. The bubble keeps a quote's height, with no
-        /// text, so the quote fills in place, without moving a line, once the message arrives as Message.
-        case unknown
 
         /// Message is the quoted message.
         public struct Message: Hashable, Sendable {
@@ -252,7 +249,6 @@ extension TimelineRow.Quote: ProtoMessage {
             switch tag.field {
             case 1: value = .message(try r.message(TimelineRow.Quote.Message.self))
             case 2: try r.skip(tag.wire); value = .empty
-            case 3: try r.skip(tag.wire); value = .unknown
             default: try r.skip(tag.wire)
             }
         }
@@ -263,7 +259,6 @@ extension TimelineRow.Quote: ProtoMessage {
         switch self {
         case .message(let v): w.message(1, v)
         case .empty: w.empty(2)
-        case .unknown: w.empty(3)
         }
     }
 }

@@ -89,7 +89,7 @@ data class TimelineRow(
     val sentAt: Instant,
     // Where the message stands; for this account's messages, its ticks.
     val status: MessageStatus,
-    // The message this one replies to, which its bubble quotes (CH-5), as Quote says: its quote, none, or unknown yet.
+    // The message this one replies to, which its bubble quotes (CH-5), as Quote says: its quote, or none.
     val quote: TimelineRow.Quote,
     // The emoji people reacted with, each once with how many did (CH-6); empty for none.
     val reactions: List<TimelineRow.Reaction> = emptyList(),
@@ -109,8 +109,7 @@ data class TimelineRow(
 ) : ObservedRow {
     override fun toString(): String = "TimelineRow(key=[redacted], senderName=[redacted], fromMe=${fromMe}, text=[redacted], sentAt=${sentAt}, status=${status}, quote=${quote}, reactions=${reactions}, edited=${edited}, deleted=${deleted}, memory=${memory}, run=${run}, summary=${summary})"
 
-    // Quote is the message a reply quotes, that the phone does not hold the message it replies to, or that the message
-    // shows no quote.
+    // Quote is the message a reply quotes, or that the message shows no quote.
     sealed interface Quote {
         // Message is the quoted message.
         data class Message(
@@ -137,12 +136,9 @@ data class TimelineRow(
         }
 
         // Empty says the message shows no quote: it replies to none, the message it replied to was deleted for everyone,
-        // or it was itself deleted for everyone.
+        // it was itself deleted for everyone, or the phone holds neither the message it replied to nor the copy of it the
+        // reply carried.
         data object Empty : Quote
-
-        // Unknown says the message replies to one the phone does not hold yet. The bubble keeps a quote's height, with no
-        // text, so the quote fills in place, without moving a line, once the message arrives as Message.
-        data object Unknown : Quote
 
         companion object : ProtoCodec<TimelineRow.Quote> {
             override fun read(r: ProtoReader): TimelineRow.Quote {
@@ -152,7 +148,6 @@ data class TimelineRow(
                     when (tag ushr 3) {
                         1 -> value = r.message(TimelineRow.Quote.Message)
                         2 -> { r.skip(tag); value = TimelineRow.Quote.Empty }
-                        3 -> { r.skip(tag); value = TimelineRow.Quote.Unknown }
                         else -> r.skip(tag)
                     }
                 }
@@ -163,7 +158,6 @@ data class TimelineRow(
                 when (value) {
                     is TimelineRow.Quote.Message -> w.message(1, value, TimelineRow.Quote.Message)
                     TimelineRow.Quote.Empty -> w.empty(2)
-                    TimelineRow.Quote.Unknown -> w.empty(3)
                 }
             }
         }

@@ -20,7 +20,7 @@ message TimelineRow {
   google.protobuf.Timestamp sent_at = 5;
   // Where the message stands; for this account's messages, its ticks.
   MessageStatus status = 6;
-  // The message this one replies to, which its bubble quotes (CH-5), as Quote says: its quote, none, or unknown yet.
+  // The message this one replies to, which its bubble quotes (CH-5), as Quote says: its quote, or none.
   Quote quote = 7;
   // The emoji people reacted with, each once with how many did (CH-6); empty for none.
   repeated Reaction reactions = 8;
@@ -38,14 +38,17 @@ message TimelineRow {
   // while the user replies to this message.
   MessageSummary summary = 13;
 
-  // Quote is the message a reply quotes, that the phone does not hold the message it replies to, or that the message
-  // shows no quote.
+  // Quote is the message a reply quotes, or that the message shows no quote.
   message Quote {
+    // Unknown, a reply to a message the phone did not hold yet, drawn as a skeleton: the core draws the copy the reply
+    // carries in its place, or no quote, and never waits for the message.
+    reserved 3;
+    reserved "unknown";
+
     // The quote.
     oneof quote {
       Message message = 1;
       Empty empty = 2;
-      Unknown unknown = 3;
     }
 
     // Message is the quoted message.
@@ -55,12 +58,9 @@ message TimelineRow {
     }
 
     // Empty says the message shows no quote: it replies to none, the message it replied to was deleted for everyone,
-    // or it was itself deleted for everyone.
+    // it was itself deleted for everyone, or the phone holds neither the message it replied to nor the copy of it the
+    // reply carried.
     message Empty {}
-
-    // Unknown says the message replies to one the phone does not hold yet. The bubble keeps a quote's height, with no
-    // text, so the quote fills in place, without moving a line, once the message arrives as Message.
-    message Unknown {}
   }
 
   // Reaction is one emoji people reacted to the message with.
