@@ -202,6 +202,7 @@ func TestAProvenTokenLeavesEveryOtherDevice(t *testing.T) {
 				t.Errorf("the old device keeps %d rows of %s, %v; want its token gone to the new one", n, table, err)
 			}
 		}
+		<-time.After(push.Pace)
 		if _, _, err := prove(ctx, t, s, fcm, restored, "fcm-2", ""); err != nil {
 			t.Fatal(err)
 		}
@@ -261,6 +262,7 @@ func TestAChallengeIsPacedAndHeldForAMinute(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		<-time.After(push.Pace)
 		if _, res, err := set(ctx, s, held, "fcm-3", "", ""); err != nil || res.GetProven() {
 			t.Fatalf("the call of a device that knows the token = %v, %v; want unproven", res, err)
 		}
@@ -283,6 +285,48 @@ func TestAChallengeIsPacedAndHeldForAMinute(t *testing.T) {
 			t.Errorf("the other device echoing the spent challenge = %v, %v; want FailedPrecondition", res, err)
 		}
 	})
+}
+
+func TestOneDeviceSendsOneChallengeAcrossTokensPerPace(t *testing.T) {
+	t.Parallel()
+	for name, echo := range map[string]bool{"challenge pending": false, "challenge spent": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				log := logtest.New(t)
+				s, fcm := ringing(t, control.Open(t), log, delivered(), delivered())
+				ctx := t.Context()
+				held, err := signIn(ctx, s, "ana", 1)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, res, err := set(ctx, s, held, "fcm-1", "", ""); err != nil || res.GetProven() {
+					t.Fatalf("the first call = %v, %v; want unproven", res, err)
+				}
+				if echo {
+					_, res, err := set(ctx, s, held, "fcm-1", "", challenged(t, fcm, "fcm-1"))
+					if err != nil || !res.GetProven() {
+						t.Fatalf("the echo = %v, %v; want proven", res, err)
+					}
+				}
+				for _, token := range []string{"fcm-2", "fcm-3", "fcm-4"} {
+					if _, res, err := set(ctx, s, held, token, "", ""); err != nil || res.GetProven() {
+						t.Errorf("the call for %s = %v, %v; want unproven", token, res, err)
+					}
+				}
+				if rung := fcmtest.Rung(t, fcm); len(rung) != 1 {
+					t.Fatalf("FCM rang %d challenges within Pace, want 1", len(rung))
+				}
+				<-time.After(push.Pace)
+				if _, res, err := set(ctx, s, held, "fcm-4", "", ""); err != nil || res.GetProven() {
+					t.Fatalf("the call after Pace = %v, %v; want unproven", res, err)
+				}
+				if challenged(t, fcm, "fcm-4") == "" {
+					t.Error("the call after Pace sent no challenge")
+				}
+			})
+		})
+	}
 }
 
 // A device keeps endpoints for three logins at most: a fourth login replaces the endpoint set longest ago, in the same
@@ -349,6 +393,7 @@ func TestATokenNoGatewayTakesIsRefused(t *testing.T) {
 		if _, res, err := set(ctx, s, held, "fcm-gone", "", ""); err != nil || res.GetProven() {
 			t.Fatalf("calling again at once = %v, %v; want a challenge sent", res, err)
 		}
+		<-time.After(push.Pace)
 		apns, err := apitest.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceSetPushRegistrationProcedure, held)
 		if err != nil {
 			t.Fatal(err)

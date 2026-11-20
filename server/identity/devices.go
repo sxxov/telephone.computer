@@ -113,7 +113,7 @@ func (s *Service) SetPushRegistration(ctx context.Context, req apiv1server.SetPu
 	case errors.Is(err, errUnproven) && req.Challenge.Len() > 0:
 		return nil, connect.NewError(connect.CodeFailedPrecondition, errStaleChallenge)
 	case errors.Is(err, errUnproven):
-		err = s.challenge(ctx, req.Gateway, req.Token)
+		err = s.challenge(ctx, caller.Device, req.Gateway, req.Token)
 		if err != nil {
 			return nil, err
 		}
@@ -171,8 +171,8 @@ func setLogin(ctx context.Context, q *controldb.Queries, device, login, secret s
 
 // challenge sends token a challenge doorbell. A token the gateway refuses, or one of a gateway the server
 // rings nothing through, is refused with FailedPrecondition.
-func (s *Service) challenge(ctx context.Context, gateway apiv1.PushGateway, token string) error {
-	switch err := s.challenges.send(ctx, gateway, token); {
+func (s *Service) challenge(ctx context.Context, device string, gateway apiv1.PushGateway, token string) error {
+	switch err := s.challenges.send(ctx, device, gateway, token); {
 	case errors.Is(err, push.ErrGone):
 		return connect.NewError(connect.CodeFailedPrecondition, push.ErrGone)
 	case errors.Is(err, push.ErrNoGateway):

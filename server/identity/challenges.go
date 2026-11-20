@@ -11,10 +11,9 @@ import (
 	"telephone.computer/shared/sensitive"
 )
 
-// How challenges are paced and kept: a challenge is one more doorbell, under its own collapse key, so a token is sent
-// one at most each push.Pace, the pace of any doorbell under one key; and its echo is taken for challengeFor after
-// it was sent. A challenge is made as a session token is (newToken), 43 characters, which fits
-// SetPushRegistrationRequest.challenge's 64.
+// How challenges are paced and kept: a challenge is a doorbell under its own collapse key. It is paced by token and
+// by the asking device, and its echo is taken for challengeFor after it was sent. A challenge is made as a session
+// token is (newToken), 43 characters, which fits SetPushRegistrationRequest.challenge's 64.
 const challengeFor = time.Minute
 
 // sentTo is a gateway token a challenge was sent to.
@@ -36,38 +35,43 @@ type challenge struct {
 type challenges struct {
 	gateways push.Gateways
 
-	mu   sync.Mutex
-	sent map[sentTo]challenge
+	mu       sync.Mutex
+	sent     map[sentTo]challenge
+	byDevice map[string]time.Time
 }
 
 func newChallenges(gateways push.Gateways) *challenges {
-	return &challenges{gateways: gateways, sent: map[sentTo]challenge{}}
+	return &challenges{gateways: gateways, sent: map[sentTo]challenge{}, byDevice: map[string]time.Time{}}
 }
 
-// send sends token a challenge, unless one was sent to it within push.Pace, which serves instead, whichever device
-// asked for it. It returns push.ErrNoGateway for a gateway the server rings nothing through, and
-// push.ErrGone for a token the gateway refuses. The challenge is kept before it is sent, so two calls at once send one,
-// and dropped when the send fails, so the device may ask again at once.
-func (c *challenges) send(ctx context.Context, gateway apiv1.PushGateway, token string) error {
+// send sends token a challenge unless it received one within push.Pace or device asked for one that was sent within
+// push.Pace. The challenge is kept before the send to pace concurrent calls, and dropped if the send fails so the
+// device can ask again at once. Spending an echo leaves the asking device's pace in effect.
+func (c *challenges) send(ctx context.Context, device string, gateway apiv1.PushGateway, token string) error {
 	value, err := newToken()
 	if err != nil {
 		return err
 	}
+	c.mu.Lock()
 	key, now := sentTo{gateway, token}, time.Now()
 	ours := challenge{value: value, at: now}
-	c.mu.Lock()
 	c.forget(now)
-	if last, ok := c.sent[key]; ok && now.Sub(last.at) < push.Pace {
+	_, paced := c.byDevice[device]
+	if last, ok := c.sent[key]; paced || (ok && now.Sub(last.at) < push.Pace) {
 		c.mu.Unlock()
 		return nil
 	}
 	c.sent[key] = ours
+	c.byDevice[device] = now
 	c.mu.Unlock()
 	err = c.gateways.Send(ctx, gateway, token, push.CollapseChallenge, &apiv1.Doorbell{Challenge: ours.value})
 	if err != nil {
 		c.mu.Lock()
 		if c.sent[key] == ours {
 			delete(c.sent, key)
+		}
+		if c.byDevice[device].Equal(now) {
+			delete(c.byDevice, device)
 		}
 		c.mu.Unlock()
 	}
@@ -95,11 +99,16 @@ func echoes(echoed sensitive.Secret, sent string) bool {
 	return subtle.ConstantTimeCompare([]byte(sensitive.RevealSecret(echoed)), []byte(sent)) == 1
 }
 
-// forget drops every challenge sent challengeFor ago or more. c.mu is held.
+// forget drops expired echoes and device pacing entries. c.mu is held.
 func (c *challenges) forget(now time.Time) {
 	for key, sent := range c.sent {
 		if now.Sub(sent.at) >= challengeFor {
 			delete(c.sent, key)
+		}
+	}
+	for device, at := range c.byDevice {
+		if now.Sub(at) >= push.Pace {
+			delete(c.byDevice, device)
 		}
 	}
 }
