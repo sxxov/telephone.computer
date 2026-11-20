@@ -1,7 +1,7 @@
 package computer.telephone.designsystem
 
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.ComposeTestRule
-import androidx.compose.ui.test.onRoot
 import com.github.takahirom.roborazzi.AndroidComposePreviewTester
 import com.github.takahirom.roborazzi.ComposePreviewTester
 import com.github.takahirom.roborazzi.ComposePreviewTester.TestParameter.JUnit4TestParameter.AndroidPreviewJUnit4TestParameter
@@ -29,8 +29,8 @@ class PreviewTester : ComposePreviewTester<AndroidPreviewJUnit4TestParameter> {
     override fun test(testParameter: AndroidPreviewJUnit4TestParameter) =
         AndroidComposePreviewTester(AuditedCapture(testParameter.composeTestRule)).test(testParameter)
 
-    // The stock capture, with the audit after it, before the activity closes.
-    private class AuditedCapture(
+    // The stock capture, with the audit after it, before the activity closes. Public for PreviewTester's tests.
+    class AuditedCapture(
         private val rule: ComposeTestRule,
     ) : AndroidComposePreviewTester.Capturer {
         override fun capture(parameter: AndroidComposePreviewTester.CaptureParameter) =
@@ -49,7 +49,11 @@ class PreviewTester : ComposePreviewTester<AndroidPreviewJUnit4TestParameter> {
     ) : RoborazziComposeCaptureOption {
         override fun beforeCapture() = Unit
 
-        override fun afterCapture() = rule.onRoot().checkRoboAccessibility(AUDIT)
+        // Each Compose root on its own, as a popup or dialog draws in a root of its own beside the screen's.
+        override fun afterCapture() {
+            val roots = rule.onAllNodes(isRoot())
+            repeat(roots.fetchSemanticsNodes().size) { roots[it].checkRoboAccessibility(AUDIT) }
+        }
     }
 
     private companion object {

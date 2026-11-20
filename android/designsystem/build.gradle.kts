@@ -29,4 +29,6 @@ dependencies {
     testFixturesImplementation(libs.roborazzi.preview.scanner.support)
     testFixturesImplementation(libs.composable.preview.scanner)
     testFixturesImplementation(libs.roborazzi.accessibility.check)
+    // PreviewTester's own tests, which expect its audit to fail.
+    testImplementation(libs.roborazzi.accessibility.check)
 }
