@@ -19,12 +19,12 @@ struct BoardSnapshotTests {
         for board in Catalogue.boards {
             for index in 0..<board.sampleCount {
                 for variant in Variant.all {
-                    let sample = board.sample(index).environment(\.dynamicTypeSize, variant.text)
+                    let sample = variant.sized(board.sample(index))
                     let size = measured(sample, in: window)
                     assertSnapshot(
                         of: sample,
                         as: .image(
-                            drawHierarchyInKeyWindow: true, perceptualPrecision: 0.98,
+                            drawHierarchyInKeyWindow: true, perceptualPrecision: Variant.precision,
                             layout: .fixed(width: size.width, height: size.height), traits: variant.traits),
                         named: "\(index + 1)-\(variant.name)",
                         testName: board.name
@@ -37,8 +37,7 @@ struct BoardSnapshotTests {
     }
 
     /// A sample's size, measured in the window, as a screen's view is: the system's text field measures its words only
-    /// once it is in a window, so a sample measured apart would draw a grown composer at one line. The text size goes
-    /// through the environment, which reaches the view before it is measured, where the traits do not.
+    /// once it is in a window, so a sample measured apart would draw a grown composer at one line.
     private func measured(_ sample: some View, in window: UIWindow) -> CGSize {
         window.frame = window.screen.bounds
         let controller = UIHostingController(rootView: sample)

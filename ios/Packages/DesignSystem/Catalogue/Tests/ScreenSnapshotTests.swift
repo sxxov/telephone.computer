@@ -32,14 +32,14 @@ struct ScreenSnapshotTests {
         var compared: Set<String> = []
         for screen in Self.screens {
             for variant in Variant.all {
-                let controller = UIHostingController(rootView: screen.view.environment(\.dynamicTypeSize, variant.text))
-                controller.traitOverrides.userInterfaceStyle = variant.style
-                controller.traitOverrides.preferredContentSizeCategory = UIContentSizeCategory(variant.text)
+                let controller = UIHostingController(rootView: variant.sized(screen.view))
+                variant.apply(to: &controller.traitOverrides)
                 window.rootViewController = controller
                 let image = try await settled(controller.view, screen: "\(screen.screen).\(screen.state)")
                 window.rootViewController = nil
                 let name = "\(screen.state)-\(variant.name)"
-                assertSnapshot(of: image, as: .image(perceptualPrecision: 0.98), named: name, testName: screen.screen)
+                assertSnapshot(
+                    of: image, as: .image(perceptualPrecision: Variant.precision), named: name, testName: screen.screen)
                 compared.insert("\(screen.screen).\(name).png")
             }
         }

@@ -16,11 +16,24 @@ struct Variant {
         Variant(name: "largestText", style: .light, text: .accessibility5),
     ]
 
+    /// How near a drawing's pixels must be to its image's, one for every snapshot, so no suite loosens its own.
+    static let precision: Float = 0.98
+
+    /// The view at the variant's text size, through the environment, which reaches a view before it is measured, where
+    /// the traits do not.
+    func sized(_ view: some View) -> some View {
+        view.environment(\.dynamicTypeSize, text)
+    }
+
+    /// Sets the variant's appearance and text size on traits: a snapshot strategy's, or a controller's overrides.
+    func apply(to traits: inout some UIMutableTraits) {
+        traits.userInterfaceStyle = style
+        traits.preferredContentSizeCategory = UIContentSizeCategory(text)
+    }
+
+    /// The variant's traits, for a snapshot strategy that takes them.
     var traits: UITraitCollection {
-        UITraitCollection { traits in
-            traits.userInterfaceStyle = style
-            traits.preferredContentSizeCategory = UIContentSizeCategory(text)
-        }
+        UITraitCollection { apply(to: &$0) }
     }
 }
 
