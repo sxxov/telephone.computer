@@ -19,6 +19,7 @@ struct BoardSnapshotTests {
         for board in Catalogue.boards {
             for index in 0..<board.sampleCount {
                 for variant in Variant.all {
+                    let name = "\(index + 1)-\(variant.name)"
                     let sample = variant.sized(board.sample(index))
                     let size = measured(sample, in: window)
                     assertSnapshot(
@@ -26,14 +27,14 @@ struct BoardSnapshotTests {
                         as: .image(
                             drawHierarchyInKeyWindow: true, perceptualPrecision: Variant.precision,
                             layout: .fixed(width: size.width, height: size.height), traits: variant.traits),
-                        named: "\(index + 1)-\(variant.name)",
+                        named: name,
                         testName: board.name
                     )
-                    compared.insert("\(board.name).\(index + 1)-\(variant.name).png")
+                    compared.insert(imageName(board.name, name))
                 }
             }
         }
-        try expectNoImageLeftOver(compared: compared, suite: "BoardSnapshotTests")
+        try expectNoImageLeftOver(compared: compared)
     }
 
     /// A sample's size, measured in the window, as a screen's view is: the system's text field measures its words only

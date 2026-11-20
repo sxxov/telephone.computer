@@ -40,10 +40,10 @@ struct ScreenSnapshotTests {
                 let name = "\(screen.state)-\(variant.name)"
                 assertSnapshot(
                     of: image, as: .image(perceptualPrecision: Variant.precision), named: name, testName: screen.screen)
-                compared.insert("\(screen.screen).\(name).png")
+                compared.insert(imageName(screen.screen, name))
             }
         }
-        try expectNoImageLeftOver(compared: compared, suite: "ScreenSnapshotTests")
+        try expectNoImageLeftOver(compared: compared)
     }
 
     /// The view's drawing once it has stopped changing. A screen fills from the core's stream in a task, which starts
