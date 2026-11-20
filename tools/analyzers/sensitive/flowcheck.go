@@ -151,7 +151,7 @@ func (f *flow) allowed(x ast.Expr, m mark, stack []ast.Node, fn *types.Func) boo
 func (f *flow) returned(x ast.Expr, ret *ast.ReturnStmt, stack []ast.Node, fn *types.Func) bool {
 	for _, node := range slices.Backward(stack) {
 		if lit, ok := node.(*ast.FuncLit); ok {
-			return f.kept[lit]
+			return f.kept[lit] || f.known.Kept(lit)
 		}
 	}
 	if !f.open(fn) {
@@ -298,7 +298,7 @@ func (f *flow) takes(call *ast.CallExpr, x ast.Expr) bool {
 		return true // Error's text is followed in turn
 	}
 	if fn == nil {
-		return len(f.followed(call)) > 0
+		return len(f.known.Followed(call)) > 0
 	}
 	receiver := ""
 	if sel != nil {
@@ -310,14 +310,14 @@ func (f *flow) takes(call *ast.CallExpr, x ast.Expr) bool {
 	case f.encoder(fn), f.sender(fn), fn.Pkg() == f.pass.Pkg:
 		return true
 	case slices.Contains(buffers, receiver):
-		return isPure(fn) && f.stays(sel.X, true)
+		return given.Pure(fn) && f.stays(sel.X, true)
 	case fn.FullName() == "encoding/json.NewEncoder":
 		return slices.Contains(buffers, typeName(info.TypeOf(call.Args[0])))
 	case receiver == "encoding/json.Encoder":
 		return f.encodesInto(sel.X) != nil
 	}
-	_, followed := f.funcArgs(call)
-	return isPure(fn) && followed
+	_, followed := f.known.FuncArgs(call)
+	return given.Pure(fn) && followed
 }
 
 // allowedForeign says the foreign error x may go where its parent, the top of stack, takes it: where errs.go follows

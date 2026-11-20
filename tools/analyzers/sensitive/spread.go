@@ -190,15 +190,15 @@ func (f *flow) spreadCall(call *ast.CallExpr) {
 			f.write(sel.X, f.outs[recv], given.Reference(info.TypeOf(sel.X)))
 		}
 	}
-	for _, callee := range f.followed(call) {
+	for _, callee := range f.known.Followed(call) {
 		if params := f.paramsOf(callee); params.Len() > 0 {
 			for i, arg := range call.Args {
 				f.markVar(params.At(min(i, params.Len()-1)), f.taint(arg))
 			}
 		}
 	}
-	if fn != nil && fn.Pkg() != f.pass.Pkg && isPure(fn) { // a pure function runs what it is given with the rest
-		callees, _ := f.funcArgs(call)
+	if fn != nil && fn.Pkg() != f.pass.Pkg && given.Pure(fn) { // a pure function runs what it is given with the rest
+		callees, _ := f.known.FuncArgs(call)
 		for _, callee := range callees {
 			for p := range f.paramsOf(callee).Variables() {
 				f.markVar(p, f.given(call, -1))
@@ -237,20 +237,6 @@ func (f *flow) given(call *ast.CallExpr, skip int) mark {
 		}
 	}
 	return m
-}
-
-// followed are the function literals and declarations a call of a function-typed parameter may run, or none when one
-// of its callers passes something else.
-func (f *flow) followed(call *ast.CallExpr) []ast.Node {
-	ident, ok := ast.Unparen(call.Fun).(*ast.Ident)
-	if !ok {
-		return nil
-	}
-	v, ok := f.pass.TypesInfo.Uses[ident].(*types.Var)
-	if !ok || f.unknown[v] {
-		return nil
-	}
-	return f.callees[v]
 }
 
 // buffer marks the in-memory buffer a call writes a revealed value into: a buffer's own, or a JSON encoder's over one.

@@ -135,14 +135,3 @@ func (x *index) callee(call *ast.CallExpr) *types.Func {
 func (x *index) open(fn *types.Func) bool {
 	return fn == nil || fn.Exported() || x.values[fn.Origin()]
 }
-
-// args are the arguments call passes to the parameter at index, a variadic one's every argument.
-func args(call *ast.CallExpr, p param) []ast.Expr {
-	switch {
-	case p.index >= len(call.Args): // a variadic parameter given nothing
-		return nil
-	case p.variadic && !call.Ellipsis.IsValid():
-		return call.Args[p.index:]
-	}
-	return call.Args[p.index : p.index+1]
-}

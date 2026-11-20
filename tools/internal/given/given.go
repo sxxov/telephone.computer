@@ -77,15 +77,24 @@ type Index struct {
 	kept    map[*ast.UnaryExpr]bool // the &target another package's call writes into (Destination), keeping no pointer
 	// declares holds the identifier that declares each variable, or a type switch's binding for a clause's.
 	declares map[*types.Var]*ast.Ident
+	// decls holds each declared function with a body; paramOf, each tracked parameter's key in params; valuedVars, the
+	// variables used other than as a call's function; followed and keptLits, what Followed and Kept say (runs.go).
+	decls      map[*types.Func]*ast.FuncDecl
+	paramOf    map[*types.Var]any
+	valuedVars map[*types.Var]bool
+	followed   map[*types.Var][]ast.Node
+	keptLits   map[*ast.FuncLit]bool
 }
 
 func run(pass *analysis.Pass) (any, error) {
 	x := &Index{
 		info: pass.TypesInfo, pkg: pass.Pkg, values: map[*types.Var][]value{}, written: map[*types.Var][]ast.Expr{},
-		through: map[*types.Var][]ast.Expr{},
-		open:    map[*types.Var]bool{}, late: map[*types.Var]bool{}, returns: map[any][][]value{},
-		params: map[any][]*types.Var{}, recvs: map[*types.Func]*types.Var{}, methods: map[string][]*types.Func{}, called: map[*ast.Ident]bool{},
-		inPlace: map[*ast.FuncLit]bool{}, kept: map[*ast.UnaryExpr]bool{}, declares: map[*types.Var]*ast.Ident{},
+		through: map[*types.Var][]ast.Expr{}, open: map[*types.Var]bool{}, late: map[*types.Var]bool{},
+		returns: map[any][][]value{}, params: map[any][]*types.Var{}, recvs: map[*types.Func]*types.Var{},
+		methods: map[string][]*types.Func{}, called: map[*ast.Ident]bool{}, inPlace: map[*ast.FuncLit]bool{},
+		kept: map[*ast.UnaryExpr]bool{}, declares: map[*types.Var]*ast.Ident{}, decls: map[*types.Func]*ast.FuncDecl{},
+		paramOf: map[*types.Var]any{}, valuedVars: map[*types.Var]bool{}, followed: map[*types.Var][]ast.Node{},
+		keptLits: map[*ast.FuncLit]bool{},
 	}
 	for id, obj := range pass.TypesInfo.Defs {
 		if v, ok := obj.(*types.Var); ok {
@@ -107,6 +116,7 @@ func run(pass *analysis.Pass) (any, error) {
 	for _, file := range x.files {
 		x.record(file)
 	}
+	x.follow()
 	x.handBack()
 	return x, nil
 }
@@ -116,6 +126,9 @@ func (x *Index) declare(decl *ast.FuncDecl) {
 	fn, ok := x.info.Defs[decl.Name].(*types.Func)
 	if !ok {
 		return
+	}
+	if decl.Body != nil {
+		x.decls[fn] = decl
 	}
 	sig := fn.Signature()
 	if recv := sig.Recv(); recv != nil {
@@ -140,6 +153,7 @@ func (x *Index) track(key any, p *types.Var, open bool) {
 		x.open[p] = true
 	}
 	x.params[key] = append(x.params[key], p)
+	x.paramOf[p] = key
 	if _, ok := x.values[p]; !ok {
 		x.values[p] = []value{}
 	}

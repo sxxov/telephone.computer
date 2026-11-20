@@ -3,14 +3,12 @@ package sensitive
 import (
 	"go/ast"
 	"go/types"
-	"slices"
 
 	"telephone.computer/tools/internal/names"
 	"telephone.computer/tools/internal/scope"
 )
 
-// What the flow rule (flow.go) reads of a type or a function: which values hold text, which functions only compute,
-// and which reveal.
+// What the flow rule (flow.go) reads of a type or a function: which values hold text and which functions reveal.
 
 // typeName is the full name (names.Full) of the named type t stands for, through an alias and a pointer, or "".
 func typeName(t types.Type) string {
@@ -42,66 +40,6 @@ func root(info *types.Info, x ast.Expr) *types.Var {
 		return root(info, x.X)
 	}
 	return nil
-}
-
-// isPure says fn only computes: a function of a pure package that returns a value and takes no writer, or one of
-// computes. A function it takes is followed (funcArgs).
-func isPure(fn *types.Func) bool {
-	if slices.Contains(computes, fn.FullName()) {
-		return true
-	}
-	sig := fn.Signature()
-	if fn.Pkg() == nil || !slices.Contains(pure, fn.Pkg().Path()) || sig.Results().Len() == 0 {
-		return false
-	}
-	for p := range sig.Params().Variables() {
-		t := p.Type()
-		if slice, ok := t.(*types.Slice); ok && sig.Variadic() && p == sig.Params().At(sig.Params().Len()-1) {
-			t = slice.Elem()
-		}
-		if writes(t) {
-			return false
-		}
-	}
-	return true
-}
-
-// writes says a value of type t has a method that writes into it, so a function that takes one may.
-func writes(t types.Type) bool {
-	for _, name := range []string{"Write", "WriteAt", "WriteString", "WriteByte", "WriteRune"} {
-		if obj, _, _ := types.LookupFieldOrMethod(t, true, nil, name); obj != nil {
-			if _, ok := obj.(*types.Func); ok {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-// funcArgs are the functions a call of another package's function is given, to run with what it was given: function
-// literals and the package's declared functions. ok says each function it is given is one of these, or another
-// package's declared function, which takes nothing revealed from the package.
-func (f *flow) funcArgs(call *ast.CallExpr) (callees []ast.Node, ok bool) {
-	info := f.pass.TypesInfo
-	for _, arg := range call.Args {
-		if _, isFunc := info.TypeOf(arg).Underlying().(*types.Signature); !isFunc {
-			continue
-		}
-		if lit, isLit := ast.Unparen(arg).(*ast.FuncLit); isLit {
-			callees = append(callees, lit)
-			continue
-		}
-		fn, isFn := info.Uses[names.Ident(arg)].(*types.Func)
-		switch {
-		case !isFn || fn.Signature().Recv() != nil && fn.Pkg() == f.pass.Pkg: // a variable, or a method value
-			return nil, false
-		case fn.Pkg() == f.pass.Pkg && f.decls[fn.Origin()] != nil:
-			callees = append(callees, f.decls[fn.Origin()])
-		case fn.Pkg() == f.pass.Pkg:
-			return nil, false
-		}
-	}
-	return callees, true
 }
 
 // reveals says fn is a Reveal function the package may call (readers): what it returns is where the rule starts. A

@@ -6,6 +6,7 @@ import (
 
 	"golang.org/x/tools/go/types/typeutil"
 
+	"telephone.computer/tools/internal/given"
 	"telephone.computer/tools/internal/names"
 	"telephone.computer/tools/internal/scope"
 )
@@ -225,7 +226,7 @@ func (f *flow) result(x ast.Expr, i int) mark {
 		return 0
 	case fn == nil:
 		var m mark
-		for _, callee := range f.followed(call) {
+		for _, callee := range f.known.Followed(call) {
 			m |= f.calleeResult(callee, i)
 		}
 		return m
@@ -243,7 +244,7 @@ func (f *flow) result(x ast.Expr, i int) mark {
 			return r[i]
 		}
 		return 0
-	case !isPure(fn), f.holdsError(t) && fn.Pkg().Path() != "errors":
+	case !given.Pure(fn), f.holdsError(t) && fn.Pkg().Path() != "errors":
 		return 0
 	case names.Number(t): // a count, an index, a number parsed: a fact, unless made of numbers that are not
 		var m mark
@@ -255,7 +256,7 @@ func (f *flow) result(x ast.Expr, i int) mark {
 		return m
 	}
 	m := f.given(call, -1)
-	callees, _ := f.funcArgs(call)
+	callees, _ := f.known.FuncArgs(call)
 	for _, callee := range callees {
 		for i := range f.resultsOf(callee) {
 			m |= f.calleeResult(callee, i)

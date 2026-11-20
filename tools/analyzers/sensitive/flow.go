@@ -26,7 +26,7 @@ import (
 // their callers' arguments; the function literals and functions passed for a function-typed parameter of a function
 // the package only calls; conversions, operators, indexing, slicing and composite literals, maps' keys too; copy and
 // append, into the slice they write; the destinations a decoder, errors.As or a Read method writes (given.Destination); the
-// functions of pure and computes, which hand back what they are given and run a function literal with it; and the
+// functions given.Pure names, which hand back what they are given and run a function literal with it; and the
 // buffers. A bool is a fact, and so is a number no conversion of a revealed value made: a length, a count, an index,
 // a number parsed or decoded.
 //
@@ -63,20 +63,6 @@ const (
 	answered
 )
 
-// pure are the packages whose functions only compute: what one hands back from a revealed value is revealed too. A
-// function that returns nothing, or takes a writer, does more than compute (isPure).
-var pure = []string{
-	"bytes", "encoding/base64", "io", "maps", "math", "regexp", "slices", "strconv", "strings", "time", "unicode",
-	"unicode/utf16", "unicode/utf8",
-}
-
-// computes are other packages' functions that compute alike: a JSON decoder made over a revealed reader decodes
-// revealed values.
-var computes = []string{
-	"encoding/json.Marshal", "encoding/json.MarshalIndent", "encoding/json.Valid", "encoding/json.NewDecoder",
-	"errors.Is", "errors.Join", "errors.Unwrap",
-}
-
 // buffers are the in-memory buffer types (given.Buffers), whose methods may take a revealed value, which their value
 // then holds.
 var buffers = given.Buffers
@@ -96,11 +82,11 @@ type flow struct {
 	vars, fields, outs map[*types.Var]mark
 	returning          map[*types.Func][]mark
 	lits               map[*ast.FuncLit][]mark
-	// callees are what the calls of a function-typed parameter's function pass it: function literals and declarations.
-	// unknown says one passes something else. kept are the function literals only followed calls run.
-	callees map[*types.Var][]ast.Node
-	unknown map[*types.Var]bool
-	kept    map[*ast.FuncLit]bool
+	// known is what given's index shows of the package: what a call of a function-typed parameter runs
+	// (given.Index.Followed) and what another package's call is handed to run (given.Index.FuncArgs). kept are the
+	// function literals only followed calls run (given.Index.Kept), and those a pure function runs.
+	known *given.Index
+	kept  map[*ast.FuncLit]bool
 	// sources are each local variable's assignments, and what a range's value ranges over: for a JSON encoder's buffer
 	// and for what a local aliases. writing are the locals a write is going through, so an alias's cycle ends.
 	sources map[*types.Var][]ast.Expr
@@ -119,12 +105,11 @@ func checkFlow(x *index, e *errs) {
 	f := &flow{
 		index: x, errs: e, content: scope.Under(x.pass.Pkg.Path(), scope.ContentPath...), vars: map[*types.Var]mark{},
 		fields: map[*types.Var]mark{}, outs: map[*types.Var]mark{}, returning: map[*types.Func][]mark{},
-		lits: map[*ast.FuncLit][]mark{}, callees: map[*types.Var][]ast.Node{}, unknown: map[*types.Var]bool{},
+		lits: map[*ast.FuncLit][]mark{}, known: x.pass.ResultOf[given.Analyzer].(*given.Index),
 		kept: map[*ast.FuncLit]bool{}, sources: map[*types.Var][]ast.Expr{}, writing: map[*types.Var]bool{},
 		held: map[types.Type]mark{},
 	}
 	bodies := slices.SortedFunc(maps.Values(x.decls), func(a, b *ast.FuncDecl) int { return int(a.Pos() - b.Pos()) })
-	f.follow()
 	for f.changed = true; f.changed; {
 		f.changed = false
 		for _, decl := range bodies {
@@ -139,41 +124,6 @@ func checkFlow(x *index, e *errs) {
 	f.consuming = false
 	for _, decl := range bodies {
 		f.check(decl)
-	}
-}
-
-// follow finds what each function-typed parameter of an unexported function, used only by calling it, is given.
-func (f *flow) follow() {
-	for v, p := range f.params {
-		if _, ok := v.Type().Underlying().(*types.Signature); !ok || p.fn == nil {
-			continue
-		}
-		if f.open(p.fn) {
-			f.unknown[v] = true
-			continue
-		}
-		for _, call := range f.calls[p.fn.Origin()] {
-			for _, arg := range args(call, p) {
-				switch arg := ast.Unparen(arg).(type) {
-				case *ast.FuncLit:
-					f.callees[v] = append(f.callees[v], arg)
-				default:
-					fn, ok := f.pass.TypesInfo.ObjectOf(names.Ident(arg)).(*types.Func)
-					if decl := f.decls[fn]; ok && decl != nil && fn.Pkg() == f.pass.Pkg {
-						f.callees[v] = append(f.callees[v], decl)
-					} else {
-						f.unknown[v] = true
-					}
-				}
-			}
-		}
-	}
-	for v, callees := range f.callees {
-		for _, callee := range callees {
-			if lit, ok := callee.(*ast.FuncLit); ok && !f.unknown[v] {
-				f.kept[lit] = true
-			}
-		}
 	}
 }
 
