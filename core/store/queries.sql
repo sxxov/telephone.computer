@@ -56,6 +56,14 @@ ON CONFLICT (network, id) DO UPDATE SET pn = excluded.pn;
 -- name: Person :one
 SELECT * FROM person WHERE network = ? AND id = ?;
 
+-- Contacts is the people of a network with the ids, a JSON array, as the contact picker lists them: by name whatever
+-- its case, then by id, so the order is total. A person with neither name nor number has nothing to draw.
+-- name: Contacts :many
+SELECT p.id, p.name, p.pn, p.avatar, p.display_name FROM person AS p
+WHERE p.network = @network AND p.id IN (SELECT value FROM json_each(CAST(@ids AS TEXT))) AND p.display_name != ''
+ORDER BY p.display_name COLLATE NOCASE, p.id
+LIMIT @limit;
+
 -- PinChat pins a chat above its account's other pinned chats and takes it out of the archive. A pinned chat keeps its
 -- place.
 -- name: PinChat :exec

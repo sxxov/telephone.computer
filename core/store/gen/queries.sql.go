@@ -341,6 +341,58 @@ func (q *Queries) ChatReceipts(ctx context.Context, chatID int64) ([]Receipt, er
 	return items, nil
 }
 
+const contacts = `-- name: Contacts :many
+SELECT p.id, p.name, p.pn, p.avatar, p.display_name FROM person AS p
+WHERE p.network = ?1 AND p.id IN (SELECT value FROM json_each(CAST(?2 AS TEXT))) AND p.display_name != ''
+ORDER BY p.display_name COLLATE NOCASE, p.id
+LIMIT ?3
+`
+
+type ContactsParams struct {
+	Network string
+	Ids     string
+	Limit   int64
+}
+
+type ContactsRow struct {
+	ID          string
+	Name        string
+	Pn          string
+	Avatar      string
+	DisplayName string
+}
+
+// Contacts is the people of a network with the ids, a JSON array, as the contact picker lists them: by name whatever
+// its case, then by id, so the order is total. A person with neither name nor number has nothing to draw.
+func (q *Queries) Contacts(ctx context.Context, arg ContactsParams) ([]ContactsRow, error) {
+	rows, err := q.db.QueryContext(ctx, contacts, arg.Network, arg.Ids, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ContactsRow
+	for rows.Next() {
+		var i ContactsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Pn,
+			&i.Avatar,
+			&i.DisplayName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const deleteChat = `-- name: DeleteChat :exec
 DELETE FROM chat WHERE id = ?
 `

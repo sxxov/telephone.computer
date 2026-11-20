@@ -1,0 +1,138 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"testing"
+	"testing/synctest"
+
+	"google.golang.org/protobuf/proto"
+
+	corev1 "telephone.computer/core/api/gen/core/v1"
+	coredb "telephone.computer/core/store/gen"
+)
+
+// observeContacts runs ObserveContacts on testNetwork's people with the ids, as observing does.
+func observeContacts(ctx context.Context, s *Store, limit uint32,
+	ids ...string) <-chan observed[*corev1.ObserveContactsResponse] {
+	return observing(ctx, func(ctx context.Context, send func(*corev1.ObserveContactsResponse) error) error {
+		return s.ObserveContacts(ctx, testNetwork, ids, limit, send)
+	})
+}
+
+// contactNames is each row's name, in order.
+func contactNames(rows []*corev1.ContactRow) []string {
+	names := make([]string, len(rows))
+	for i, row := range rows {
+		names[i] = row.Name
+	}
+	return names
+}
+
+// contactRowCases are the picker's rows, each from one person of testNetwork's; want leaves out the key, the person's
+// id, which every case shares.
+var contactRowCases = map[string]struct {
+	person coredb.SetPersonParams
+	want   *corev1.ContactRow
+}{
+	"a saved contact, with their picture and number": {
+		person: coredb.SetPersonParams{Name: "Aisyah Rahman", Pn: "+60111", Avatar: "mxc://example/aisyah"},
+		want: &corev1.ContactRow{Name: "Aisyah Rahman", Initials: "AR", Detail: "+60111",
+			Avatar: "mxc://example/aisyah"}},
+	"a contact with a name and no number": {
+		person: coredb.SetPersonParams{Name: "Bobby"},
+		want:   &corev1.ContactRow{Name: "Bobby", Initials: "B"}},
+	"a contact known only by their number": {
+		person: coredb.SetPersonParams{Pn: "+60 12-345 6789"},
+		want:   &corev1.ContactRow{Name: "+60 12-345 6789"}},
+}
+
+func TestEachContactRowCarriesWhatThePickerDraws(t *testing.T) {
+	t.Parallel()
+	for name, tc := range contactRowCases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				s := coreSQLite.Open(t)
+				person := tc.person
+				person.Network, person.ID = testNetwork, "contact"
+				if err := s.Write(t.Context(), writingPeople(person)); err != nil {
+					t.Fatal(err)
+				}
+				snapshot, err := next(observeContacts(t.Context(), s, 0, "contact"))
+				if rows := snapshot.GetRows(); err != nil || !snapshot.GetSnapshot() || len(rows) != 1 {
+					t.Fatalf("got the snapshot %v (%v), want one row", snapshot, err)
+				}
+				want := proto.CloneOf(tc.want)
+				want.Key = "contact"
+				if got := snapshot.GetRows()[0]; !proto.Equal(got, want) {
+					t.Errorf("got the row %v, want %v", got, want)
+				}
+			})
+		})
+	}
+}
+
+// The picker lists the people the connector named, by name whatever its case, up to its limit; a person the
+// connector did not name, one of another network's, and one with neither name nor number are not listed.
+func TestThePickerListsTheConnectorsContactsByNameToItsLimit(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		s := coreSQLite.Open(t)
+		if err := s.Write(t.Context(), writingPeople(
+			coredb.SetPersonParams{Network: testNetwork, ID: "zed", Name: "Zed"},
+			coredb.SetPersonParams{Network: testNetwork, ID: "amy", Name: "amy"},
+			coredb.SetPersonParams{Network: testNetwork, ID: "bob", Name: "Bob"},
+			coredb.SetPersonParams{Network: testNetwork, ID: "nameless"},
+			coredb.SetPersonParams{Network: testNetwork, ID: "stranger", Name: "Al"},
+			coredb.SetPersonParams{Network: "othernet", ID: "carl", Name: "Carl"},
+		)); err != nil {
+			t.Fatal(err)
+		}
+		listed := []string{"zed", "amy", "bob", "nameless", "carl", "unknown"}
+		for limit, want := range map[uint32][]string{0: {"amy", "Bob", "Zed"}, 2: {"amy", "Bob"}} {
+			snapshot, err := next(observeContacts(t.Context(), s, limit, listed...))
+			if got := contactNames(snapshot.GetRows()); err != nil || !snapshot.GetSnapshot() ||
+				!slices.Equal(got, want) {
+				t.Errorf("limit %d: got the snapshot %v (%v), want %v", limit, got, err, want)
+			}
+		}
+	})
+}
+
+// A contact's rename reaches the picker as an update, their letters with it; a write to a person the picker does not
+// list sends it nothing.
+func TestARenameUpdatesTheContactAndTheirInitials(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		s := coreSQLite.Open(t)
+		if err := s.Write(t.Context(), writingPeople(
+			coredb.SetPersonParams{Network: testNetwork, ID: "contact", Name: "Bobby"},
+			coredb.SetPersonParams{Network: testNetwork, ID: "other", Name: "Other"},
+		)); err != nil {
+			t.Fatal(err)
+		}
+		updates := observeContacts(t.Context(), s, 0, "contact")
+		snapshot, err := next(updates)
+		if err != nil || len(snapshot.GetRows()) != 1 {
+			t.Fatalf("got the snapshot %v (%v), want one row", snapshot, err)
+		}
+		if err := s.Write(t.Context(), writingPeople(
+			coredb.SetPersonParams{Network: testNetwork, ID: "other", Name: "Others"})); err != nil {
+			t.Fatal(err)
+		}
+		if update, err := next(updates); !errors.Is(err, errNoUpdate) {
+			t.Errorf("got %v (%v) for another person's rename, want nothing", update, err)
+		}
+		if err := s.Write(t.Context(), writingPeople(
+			coredb.SetPersonParams{Network: testNetwork, ID: "contact", Name: "Robert Tan"})); err != nil {
+			t.Fatal(err)
+		}
+		update, err := next(updates)
+		if got := describeNamed(update.GetSnapshot(), keys(update.GetRows()), update.GetChanges(), func(k string) string { return k }); err != nil || got != "update contact" || len(update.GetRows()) != 1 ||
+			update.GetRows()[0].Name != "Robert Tan" || update.GetRows()[0].Initials != "RT" {
+			t.Errorf("got %q %v (%v), want update contact, named Robert Tan with RT", got, update.GetRows(), err)
+		}
+	})
+}
