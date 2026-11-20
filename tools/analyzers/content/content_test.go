@@ -24,6 +24,9 @@ func TestTheCoreAPIIsJudgedByItsDeclaredSensitivity(t *testing.T) {
 	for member, withheld := range map[string]bool{
 		core + "SendRequest.Text": true, core + "SendRequest.GetText": true, core + "WriteSecretRequest.Value": true,
 		core + "SendRequest.ChatKey": false,
+		// A contact's key is their network id, often their phone number, so no error or log may quote it.
+		core + "ContactRow.Key": true, core + "ContactRow.GetKey": true,
+		core + "StartChatRequest.ContactKey": true, core + "StartChatRequest.GetContactKey": true,
 	} {
 		if _, ok := index[member]; ok != withheld {
 			t.Errorf("%s is content or a secret: %t, want %t", member, ok, withheld)
