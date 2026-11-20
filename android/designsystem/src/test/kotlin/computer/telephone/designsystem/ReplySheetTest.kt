@@ -75,6 +75,39 @@ class ReplySheetTest {
         assertEquals(firstTop, first.getUnclippedBoundsInRoot().top)
     }
 
+    // SU-3: a drag that only shrinks the sheet leaves it a sheet; one that goes on past its small size, the collapse
+    // distance in all, turns it into the reply strip, on the options and on the message alike.
+    @Test
+    fun aDragPastTheSmallSizeCollapsesTheSheet() {
+        var collapsed = 0
+        compose.setContent {
+            TelephoneTheme {
+                ReplySheet(
+                    ReplyTarget(sampleRow("Are we still on for lunch tomorrow?"), "09:38"),
+                    options = List(8) { ReplyOption("Option $it", "From 2 memories") },
+                    ask = rememberTextFieldState(),
+                    actions = ReplyActions(onInsert = {}, onCollapse = { collapsed++ }),
+                    modifier = Modifier.heightIn(max = 480.dp).testTag(SHEET),
+                )
+            }
+        }
+        val tall = compose.onNodeWithTag(SHEET).getUnclippedBoundsInRoot().height
+        compose.onNodeWithText("Option 3").performTouchInput { swipeDown(startY = top, endY = top + 60f) }
+        compose.waitForIdle()
+        assertTrue(compose.onNodeWithTag(SHEET).getUnclippedBoundsInRoot().height < tall)
+        assertEquals(0, collapsed)
+
+        compose.onNodeWithText("Option 0").performTouchInput { swipeDown(startY = top, endY = top + 4000f) }
+        compose.waitForIdle()
+        assertEquals(1, collapsed)
+
+        compose.onNodeWithText("Are we still on for lunch tomorrow?").performTouchInput {
+            swipeDown(startY = top, endY = top + 4000f)
+        }
+        compose.waitForIdle()
+        assertEquals(2, collapsed)
+    }
+
     private val long = List(40) { "The plan for Saturday, sentence $it of many." }.joinToString(" ")
 }
 

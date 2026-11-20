@@ -1,5 +1,6 @@
 package computer.telephone.designsystem
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
@@ -49,6 +50,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.offset
 import kotlin.math.roundToInt
 
@@ -65,8 +67,9 @@ import kotlin.math.roundToInt
 // above and Ask below them where they are, fading at their foot.
 //
 // A drag down shrinks the sheet to its small size, the message, its first option and Ask, and the same drag then goes
-// on to scroll its options (SheetDrag); a drag up gives the sheet its height back before the options scroll on. Under
-// LocalSheetShrunk it starts at its small size, as the board draws it.
+// on to scroll its options (SheetDrag); a drag up gives the sheet its height back before the options scroll on. A drag
+// that ends past both, Layout.sheetCollapseDrag down in all, shrinks it into the reply strip (actions.onCollapse).
+// Under LocalSheetShrunk it starts at its small size, as the board draws it.
 @Composable
 fun ReplySheet(
     target: ReplyTarget,
@@ -77,8 +80,7 @@ fun ReplySheet(
 ) {
     val colors = TelephoneTheme.colors
     val scroll = rememberScrollState()
-    val shrunk = LocalSheetShrunk.current
-    val drag = remember { SheetDrag(shrunk) }
+    val drag = rememberSheetDrag(actions.onCollapse)
     SheetColumn(
         drag = drag,
         modifier =
@@ -93,8 +95,9 @@ fun ReplySheet(
                 target,
                 actions.onCollapse,
                 Modifier.draggable(
-                    rememberDraggableState { scroll.dispatchRawDelta(-(it - drag.take(it))) },
+                    rememberDraggableState { drag.onHeader(it, scroll) },
                     Orientation.Vertical,
+                    onDragStopped = { drag.onRelease() },
                 ),
             )
         },
@@ -213,6 +216,10 @@ private fun SheetColumn(
 // small size, where its options keep their first row. A drag down takes from the sheet first, and the options' scroll
 // gets what is left; a drag up gives the sheet its height back first. The options' scroll state stays the only writer
 // of their position: the nested scroll hands it the rest of a drag on them, and the header's drag its own rest.
+//
+// It also keeps the drag's travel, down less up, and how far it has gone past both the sheet and the scroll (over),
+// which a drag up gives back first. A drag that ends with some over and a travel of the collapse distance collapses the
+// sheet (release). A fling travels nothing: only the person's own drag counts.
 @Stable
 internal class SheetDrag(
     shrunk: Boolean,
@@ -224,6 +231,46 @@ internal class SheetDrag(
 
     // What the drag has taken from the sheet, in whole pixels, within its limit.
     fun taken(): Int = shrink.coerceIn(0f, limit.toFloat()).roundToInt()
+
+    private var travel = 0f
+    private var over = 0f
+
+    // What the sheet does when a drag on it ends; the sheet sets it.
+    var onRelease: () -> Unit = {}
+
+    // A drag by dy pixels (down is positive), before the options' scroll gets it: it counts toward the travel, and a
+    // drag up gives back what went over first. Returns what it took, over's and the sheet's.
+    fun pre(dy: Float): Float {
+        travel += dy
+        val back = if (dy < 0) maxOf(dy, -over) else 0f
+        over += back
+        return back + take(dy - back)
+    }
+
+    // What is left of a drag down once the sheet and the options' scroll have taken theirs, which goes over. Returns
+    // it, all taken, so the options draw no overscroll.
+    fun post(left: Float): Float {
+        if (left > 0) over += left
+        return left
+    }
+
+    // A drag by dy pixels on the header, which no scroll hands on: the sheet takes its part, then the options' scroll.
+    fun onHeader(
+        dy: Float,
+        scroll: ScrollState,
+    ) {
+        val rest = dy - pre(dy)
+        post(rest + scroll.dispatchRawDelta(-rest))
+    }
+
+    // Whether the drag that just ended collapses the sheet: past the sheet and the scroll, and collapse pixels down in
+    // all. It starts the next drag from nothing.
+    fun release(collapse: Float): Boolean {
+        val collapses = over > 0 && travel >= collapse
+        travel = 0f
+        over = 0f
+        return collapses
+    }
 
     // Takes what it can of a drag by dy pixels (down is positive) from the sheet's height, and returns what it took.
     fun take(dy: Float): Float {
@@ -238,8 +285,30 @@ internal class SheetDrag(
             override fun onPreScroll(
                 available: Offset,
                 source: NestedScrollSource,
-            ): Offset = if (source == NestedScrollSource.UserInput) Offset(0f, take(available.y)) else Offset.Zero
+            ): Offset = if (source == NestedScrollSource.UserInput) Offset(0f, pre(available.y)) else Offset.Zero
+
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource,
+            ): Offset = if (source == NestedScrollSource.UserInput) Offset(0f, post(available.y)) else Offset.Zero
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                onRelease()
+                return Velocity.Zero
+            }
         }
+}
+
+// The sheet's drag, which collapses it through onCollapse when a drag ends past its small size and the collapse
+// distance (Layout.sheetCollapseDrag). Under LocalSheetShrunk it starts at the small size.
+@Composable
+private fun rememberSheetDrag(onCollapse: () -> Unit): SheetDrag {
+    val shrunk = LocalSheetShrunk.current
+    val collapseAt = with(LocalDensity.current) { Tokens.Layout.sheetCollapseDrag.toPx() }
+    val drag = remember { SheetDrag(shrunk) }
+    drag.onRelease = { if (drag.release(collapseAt)) onCollapse() }
+    return drag
 }
 
 // Whether a reply sheet starts at its small size, as if dragged there: the board's way to draw that state.

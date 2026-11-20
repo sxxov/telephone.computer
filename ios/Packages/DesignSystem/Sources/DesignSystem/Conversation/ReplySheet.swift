@@ -14,7 +14,8 @@ import SwiftUI
 ///
 /// A drag down on its head, the grabber and the message, shrinks it to its small size, the message, its first option
 /// and Ask, and the same drag then goes on to scroll its options back (SheetDrag); a drag up gives it its height back.
-/// SwiftUI hands a scroll view's drag to no parent first, so a drag on the options scrolls them alone.
+/// One that ends past both, `Layout.sheetCollapseDrag` down in all, shrinks it into the reply strip. SwiftUI hands a
+/// scroll view's drag to no parent first, so a drag on the options scrolls them alone.
 public struct ReplySheet: View {
     /// One suggested reply, and where it came from ("From 2 memories · Family").
     public struct Option: Hashable, Sendable {
@@ -135,18 +136,26 @@ public struct ReplySheet: View {
 
     /// The head's drag: the sheet takes it first, down to its small size, and the options' scroll the rest, back from
     /// where it stood as the drag began. The drag is the only writer of their position while it lasts, since it is not
-    /// on them.
+    /// on them. One that ends past both collapses the sheet.
     private var shrinking: some Gesture {
         DragGesture()
             .onChanged { drag in
                 let begin = start ?? (shown.height, shown.offset)
                 start = begin
-                let split = SheetDrag(height: begin.height, small: shown.ask + shown.firstRow + Tokens.Space.x0_5)
-                    .split(drag.translation.height)
+                let split = sheetDrag(begin).split(drag.translation.height)
                 wanted = split.height
                 position.scrollTo(y: max(0, begin.offset - split.rest))
             }
-            .onEnded { _ in start = nil }
+            .onEnded { drag in
+                let begin = start ?? (shown.height, shown.offset)
+                start = nil
+                if sheetDrag(begin).collapses(drag.translation.height, scrolled: begin.offset) { onCollapse() }
+            }
+    }
+
+    /// The drag that began with the options at begin's height.
+    private func sheetDrag(_ begin: (height: CGFloat, offset: CGFloat)) -> SheetDrag {
+        SheetDrag(height: begin.height, small: shown.ask + shown.firstRow + Tokens.Space.x0_5)
     }
 
     /// The Ask field, floating on Liquid Glass as the options' bar, so they scroll on under it with a soft edge.
@@ -253,7 +262,8 @@ public struct ReplySheet: View {
 
 /// One drag of the reply sheet's head, split between the sheet and its options (SU-3): down, the sheet gives up height
 /// until its small size, and the options' scroll takes the rest; up, the sheet takes it all back, as far as its layout
-/// lets it. height is the options' height, Ask's included, as the drag began, and small the least the drag leaves.
+/// lets it. A drag that ends past both, and `Layout.sheetCollapseDrag` down in all, collapses the sheet. height is the
+/// options' height, Ask's included, as the drag began, and small the least the drag leaves.
 struct SheetDrag {
     let height: CGFloat
     let small: CGFloat
@@ -262,6 +272,12 @@ struct SheetDrag {
     func split(_ distance: CGFloat) -> (height: CGFloat, rest: CGFloat) {
         let taken = min(distance, max(0, height - small))
         return (height - taken, distance - taken)
+    }
+
+    /// Whether a drag that ends at distance points (down is positive) collapses the sheet, its options scrolled offset
+    /// points as it began: past what the sheet gives up and the scroll back takes, and the collapse distance in all.
+    func collapses(_ distance: CGFloat, scrolled offset: CGFloat) -> Bool {
+        distance > max(0, height - small) + max(0, offset) && distance >= Tokens.Layout.sheetCollapseDrag
     }
 }
 
