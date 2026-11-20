@@ -1,11 +1,13 @@
 // Package parts gives check and lenient values through writes into parts of variables, a write through a parameter,
 // errors.As and the other calls that write into a destination, named results a deferred call may set, methods, a type
-// switch, a range, a diamond of calls and a buffer's write methods.
+// switch, a range, a diamond of calls, a buffer's write methods, and a write through a local that aliases another
+// value: a field's map, a copied pointer handed down, a comma-ok's value.
 package parts
 
 import (
 	"errors"
 	"fmt"
+	"strconv"
 )
 
 func check(any)   {}
@@ -286,3 +288,52 @@ func d26() error { return errors.Join(d27(), d27()) }
 func d27() error { return errors.Join(d28(), d28()) }
 func d28() error { return errors.Join(d29(), d29()) }
 func d29() error { return trusted() }
+
+type cache struct{ seen map[string]bool }
+
+// Aliased: a write through a local into what it refers to is one through what the local was given: a field's map, or
+// a pointer copied.
+func (c *cache) aliased(chat string) {
+	m := c.seen
+	m[strconv.Quote(chat)] = true // want `check is given strconv.Quote\(chat\)`
+	for k := range c.seen {
+		check(k)
+	}
+	c.fill(new(string), chat)
+}
+
+func (c *cache) fill(p *string, chat string) {
+	q := p
+	*q = strconv.Quote(chat) // want `check is given strconv.Quote\(chat\)`
+	check(*p)
+}
+
+type deep struct{ ptr *string }
+
+// Handed: a copied pointer handed down two calls carries what the last writes through it back to what it was copied
+// from.
+func (d *deep) handed(chat string) {
+	q := d.ptr
+	d.mid(q, chat)
+	check(*d.ptr)
+}
+
+func (d *deep) mid(p *string, chat string) { d.inner(p, chat) }
+
+func (d *deep) inner(r *string, chat string) {
+	*r = strconv.Quote(chat) // want `check is given strconv.Quote\(chat\)`
+}
+
+type nested struct{ outer map[string]map[string]bool }
+
+// Found: a comma-ok's value aliases the element it was read from, as a plain index's does.
+func (n *nested) found(k, chat string) {
+	if inner, ok := n.outer[k]; ok {
+		inner[strconv.Quote(chat)] = true // want `check is given strconv.Quote\(chat\)`
+	}
+	for _, inner := range n.outer {
+		for key := range inner {
+			check(key)
+		}
+	}
+}

@@ -6,7 +6,63 @@ import (
 	"go/types"
 )
 
-// What a write through a variable reaches: what a value refers to, and which values a variable given another aliases.
+// What a write gives the variables and fields it is reached through, and what it reaches through a local that aliases
+// another value.
+
+// give records v given to target: a variable, a field, or what a pointer, slice, map or channel target refers to,
+// which is a write into part of each variable and field it is reached through (part).
+func (x *Index) give(target ast.Expr, v value, part bool) {
+	switch target := ast.Unparen(target).(type) {
+	case *ast.Ident:
+		if obj, ok := x.info.ObjectOf(target).(*types.Var); ok && target.Name != "_" && obj.Parent() != x.pkg.Scope() {
+			x.values[obj] = append(x.values[obj], v)
+			if part && v.expr != nil {
+				x.written[obj] = append(x.written[obj], v.expr)
+			}
+		}
+	case *ast.SelectorExpr:
+		if sel := x.info.Selections[target]; sel != nil && sel.Kind() == types.FieldVal {
+			field := sel.Obj().(*types.Var).Origin()
+			if field.Pkg() == x.pkg {
+				x.values[field] = append(x.values[field], v)
+			}
+			x.give(target.X, v, true)
+			if sel.Indirect() {
+				x.reach(target.X, v.expr)
+			}
+		}
+	case *ast.IndexExpr:
+		if _, isMap := x.info.TypeOf(target.X).Underlying().(*types.Map); isMap {
+			x.give(target.X, value{target.Index, -1}, true)
+			x.reach(target.X, target.Index)
+		}
+		x.give(target.X, v, true)
+		if Reference(x.info.TypeOf(target.X)) {
+			x.reach(target.X, v.expr)
+		}
+	case *ast.StarExpr:
+		x.give(target.X, v, true)
+		x.reach(target.X, v.expr)
+	case *ast.SliceExpr:
+		x.give(target.X, v, true)
+		if Reference(x.info.TypeOf(target.X)) {
+			x.reach(target.X, v.expr)
+		}
+	case *ast.UnaryExpr: // a write through &x writes x
+		if target.Op == token.AND {
+			x.give(target.X, v, part)
+		}
+	}
+}
+
+// reach records w written through target, a local, into what it refers to.
+func (x *Index) reach(target ast.Expr, w ast.Expr) {
+	if id, ok := ast.Unparen(target).(*ast.Ident); ok && w != nil {
+		if obj, ok := x.info.ObjectOf(id).(*types.Var); ok && id.Name != "_" && obj.Parent() != x.pkg.Scope() {
+			x.through[obj] = append(x.through[obj], w)
+		}
+	}
+}
 
 // Reference reports whether a value of type t refers to what a write through it changes: a pointer, slice, map or
 // channel.

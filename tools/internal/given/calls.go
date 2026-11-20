@@ -32,9 +32,11 @@ func (x *Index) recordCall(call *ast.CallExpr) {
 			case "append":
 				for _, arg := range call.Args[1:] {
 					x.give(call.Args[0], value{arg, -1}, true)
+					x.reach(call.Args[0], arg)
 				}
 			case "copy":
 				x.give(call.Args[0], value{call.Args[1], -1}, true)
+				x.reach(call.Args[0], call.Args[1])
 			}
 		}
 		return
@@ -228,12 +230,27 @@ func (x *Index) root(expr ast.Expr) *types.Var {
 }
 
 // handBack gives what a function writes through each tracked parameter to each value the parameter is given, as to
-// a call's argument &err or p, until none is given more: a function may write through its parameter what its callee
-// wrote through its own.
+// a call's argument &err or p, and what is written through a local into what it refers to to each variable, field or
+// element it aliases, until none is given more: a function may write through its parameter what its callee wrote
+// through its own, or through a local that aliases it.
 func (x *Index) handBack() {
-	done := map[[2]ast.Expr]bool{}
+	done, reached := map[[2]ast.Expr]bool{}, map[[2]ast.Expr]bool{} // each pass's pairs: only the alias pass reaches
 	for added := true; added; {
 		added = false
+		for v, ws := range x.through {
+			for _, w := range ws {
+				for _, src := range x.values[v] {
+					// a comma-ok's value aliases what it reads, as a plain index's does; its ok holds nothing
+					if src.expr == nil || src.result > 0 || !Aliases(x.info, src.expr) || reached[[2]ast.Expr{src.expr, w}] {
+						continue
+					}
+					reached[[2]ast.Expr{src.expr, w}] = true
+					x.give(src.expr, value{w, -1}, true)
+					x.reach(src.expr, w)
+					added = true
+				}
+			}
+		}
 		for _, params := range x.params {
 			for _, p := range params {
 				for _, w := range x.written[p] {

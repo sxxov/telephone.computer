@@ -8,6 +8,9 @@
 // a function writes through a parameter, which its caller's argument is given. x op= y and x++ give x a value made of
 // x and y, which no constant is.
 //
+// A write through a local into what it refers to (through a pointer, a map, a slice or a channel) is one through each
+// variable, field or element the local was given (Aliases) too: m := c.seen; m[k] = v gives c.seen the key k.
+//
 // A variable whose every value the package does not show is open: one whose address is taken (by & or a method's
 // pointer receiver, but a call of a buffer's method that keeps no pointer to it), a buffer whose write method is taken
 // as a value or called as a method expression, a receiver, an exported field, a parameter of an exported function or method, of a function or
@@ -54,8 +57,10 @@ type Index struct {
 	// values holds each tracked variable's values: a function's own variables, its tracked parameters and named
 	// results, and the package's unexported fields.
 	values map[*types.Var][]value
-	// written holds what is written into a part of each variable, which a write through a parameter hands back.
+	// written holds what is written into a part of each variable, which a write through a parameter hands back;
+	// through, what is written through each local into what it refers to, which reaches what the local aliases.
 	written map[*types.Var][]ast.Expr
+	through map[*types.Var][]ast.Expr
 	open    map[*types.Var]bool
 	// late holds the named results a function literal assigns or addresses, which a deferred call may set after any
 	// return.
@@ -74,7 +79,8 @@ type Index struct {
 func run(pass *analysis.Pass) (any, error) {
 	x := &Index{
 		info: pass.TypesInfo, pkg: pass.Pkg, values: map[*types.Var][]value{}, written: map[*types.Var][]ast.Expr{},
-		open: map[*types.Var]bool{}, late: map[*types.Var]bool{}, returns: map[any][][]value{},
+		through: map[*types.Var][]ast.Expr{},
+		open:    map[*types.Var]bool{}, late: map[*types.Var]bool{}, returns: map[any][][]value{},
 		params: map[any][]*types.Var{}, methods: map[string][]*types.Func{}, called: map[*ast.Ident]bool{},
 		inPlace: map[*ast.FuncLit]bool{}, kept: map[*ast.UnaryExpr]bool{},
 	}
@@ -231,6 +237,7 @@ func (x *Index) record(file *ast.File) {
 			x.give(node.X, value{&ast.BinaryExpr{X: node.X, OpPos: node.TokPos, Op: op, Y: one}, -1}, false)
 		case *ast.SendStmt:
 			x.give(node.Chan, value{node.Value, -1}, true)
+			x.reach(node.Chan, node.Value)
 		case *ast.CompositeLit:
 			x.literal(node)
 		case *ast.UnaryExpr:
@@ -292,41 +299,6 @@ func (x *Index) declared(id *ast.Ident) {
 
 // assign gives target v.
 func (x *Index) assign(target ast.Expr, v value, _ token.Token) { x.give(target, v, false) }
-
-// give records v given to target: a variable, a field, or what a pointer, slice, map or channel target refers to,
-// which is a write into part of each variable and field it is reached through (part).
-func (x *Index) give(target ast.Expr, v value, part bool) {
-	switch target := ast.Unparen(target).(type) {
-	case *ast.Ident:
-		if obj, ok := x.info.ObjectOf(target).(*types.Var); ok && target.Name != "_" && obj.Parent() != x.pkg.Scope() {
-			x.values[obj] = append(x.values[obj], v)
-			if part && v.expr != nil {
-				x.written[obj] = append(x.written[obj], v.expr)
-			}
-		}
-	case *ast.SelectorExpr:
-		if sel := x.info.Selections[target]; sel != nil && sel.Kind() == types.FieldVal {
-			field := sel.Obj().(*types.Var).Origin()
-			if field.Pkg() == x.pkg {
-				x.values[field] = append(x.values[field], v)
-			}
-			x.give(target.X, v, true)
-		}
-	case *ast.IndexExpr:
-		if _, isMap := x.info.TypeOf(target.X).Underlying().(*types.Map); isMap {
-			x.give(target.X, value{target.Index, -1}, true)
-		}
-		x.give(target.X, v, true)
-	case *ast.StarExpr:
-		x.give(target.X, v, true)
-	case *ast.SliceExpr:
-		x.give(target.X, v, true)
-	case *ast.UnaryExpr: // a write through &x writes x
-		if target.Op == token.AND {
-			x.give(target.X, v, part)
-		}
-	}
-}
 
 // addressed reports whether sel is a method handed its receiver's address: one with a pointer receiver selected on
 // a value that is no pointer.
