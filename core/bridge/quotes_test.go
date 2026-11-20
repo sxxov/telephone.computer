@@ -82,9 +82,9 @@ func TestAReplyKeepsTheCopyOfItsTargetItCarries(t *testing.T) {
 			from: me, copied: carried{alice, text("hi")}, history: true,
 			want: with(reply, fromAlice("hi")),
 		},
-		"a reply deleted for everyone keeps no copy": {
+		"a reply deleted for everyone keeps no copy and quotes nothing": {
 			from: me, copied: carried{alice, text("hi")}, then: []bridgev2.RemoteEvent{removed(dm, "m2", me, 3)},
-			want: with(own("m2", 2, ""), func(m *coredb.Message) { m.ReplyTo, m.Deleted = "m1", true }),
+			want: with(own("m2", 2, ""), func(m *coredb.Message) { m.Deleted = true }),
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
