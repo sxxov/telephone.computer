@@ -146,6 +146,15 @@ func count(f *sqltx.File, table, where string, args ...any) (n int, err error) {
 	return n, err
 }
 
+// version is the latest state version of the users that where picks, 0 before the first.
+func version(f *sqltx.File, where string, args ...any) (v int64, err error) {
+	err = f.Read(context.Background(), func(tx *sql.Tx) error {
+		return tx.QueryRowContext(context.Background(),
+			"SELECT coalesce(max(version), 0) FROM state_versions WHERE "+where, args...).Scan(&v)
+	})
+	return v, err
+}
+
 // A sign-in starts a session bound to a new device of the person the token names: the same person's second sign-in
 // adds a device to the same user, and another person gets a user of their own. control.db keeps neither the session
 // nor the provider's account id, only their digests.

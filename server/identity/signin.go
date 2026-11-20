@@ -159,7 +159,7 @@ func (s *Service) DeleteAccount(ctx context.Context, req apiv1server.DeleteAccou
 		case err != nil:
 			return err
 		}
-		return authz.Depart(ctx, tx, user, now, func() error {
+		return authz.Depart(ctx, tx, user, func() error {
 			if err := q.LogDeletion(ctx, controldb.LogDeletionParams{UserID: user, DeletedAt: now.UnixMilli()}); err != nil {
 				return err
 			}

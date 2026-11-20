@@ -46,13 +46,13 @@ func TestSignInKeepsTheEmailItsProviderVerified(t *testing.T) {
 				t.Fatalf("%s: %v", step.name, err)
 			}
 			var kept string
-			var version int64
 			if err := f.Read(ctx, func(tx *sql.Tx) error {
-				if err := tx.QueryRowContext(ctx, "SELECT email_digest FROM users").Scan(&kept); err != nil {
-					return err
-				}
-				return tx.QueryRowContext(ctx, "SELECT coalesce(max(version), 0) FROM state_versions").Scan(&version)
+				return tx.QueryRowContext(ctx, "SELECT email_digest FROM users").Scan(&kept)
 			}); err != nil {
+				t.Fatal(err)
+			}
+			version, err := version(f, "true")
+			if err != nil {
 				t.Fatal(err)
 			}
 			if kept != step.kept || (version != last) != step.moves {

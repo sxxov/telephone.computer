@@ -65,9 +65,8 @@ func join(ctx context.Context, f *sqltx.File, space, user string, role apiv1.Rol
 			ON CONFLICT (id) DO NOTHING`, space); err != nil {
 			return err
 		}
-		roles := map[apiv1.Role]string{apiv1.Role_ROLE_OWNER: "owner", apiv1.Role_ROLE_MEMBER: "member"}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO space_members (space_id, user_id, role, joined_at)
-			VALUES (?, ?, ?, 1)`, space, user, roles[role]); err != nil {
+			VALUES (?, ?, ?, 1)`, space, user, role); err != nil {
 			return err
 		}
 		_, err := tx.ExecContext(ctx, `INSERT INTO push_registrations (device_id, gateway, token)
@@ -93,15 +92,6 @@ func held(f *sqltx.File, user string) (int, error) {
 		n += m
 	}
 	return n, nil
-}
-
-// version is user's state version, 0 before their first.
-func version(ctx context.Context, f *sqltx.File, user string) (v int64, err error) {
-	err = f.Read(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, "SELECT coalesce(max(version), 0) FROM state_versions WHERE user_id = ?",
-			user).Scan(&v)
-	})
-	return v, err
 }
 
 // logged reports whether the deletion log names user.
@@ -158,7 +148,7 @@ func TestDeletingAnAccountSignsEveryDeviceOutAndLogsIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	seen, err := version(ctx, f, ben)
+	seen, err := version(f, "user_id = ?", ben)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -186,7 +176,7 @@ func TestDeletingAnAccountSignsEveryDeviceOutAndLogsIt(t *testing.T) {
 	if n, err := count(f, "deferred", "kind = 'doorbell'"); err != nil || n != 1 {
 		t.Errorf("the deletion scheduled %d doorbells (%v); want the other member's device's alone", n, err)
 	}
-	if v, err := version(ctx, f, ben); err != nil || v <= seen {
+	if v, err := version(f, "user_id = ?", ben); err != nil || v <= seen {
 		t.Errorf("the other member's state version = %d (%v); want past %d, so they learn the member left", v, err, seen)
 	}
 }
@@ -204,7 +194,7 @@ func TestADeletionIsRefusedUnlessTheTokenNamesTheCallerAndTheyOwnNoSpace(t *test
 	}{
 		{name: "another person's token", subject: "ben", code: connect.CodePermissionDenied},
 		{name: "a Space's owner", subject: "ana", role: apiv1.Role_ROLE_OWNER, code: connect.CodeFailedPrecondition,
-			why: authz.ErrOwner},
+			why: authz.ErrOwnerStays},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()

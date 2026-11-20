@@ -3,10 +3,7 @@ package authz
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"time"
-
-	"connectrpc.com/connect"
 
 	authzdb "telephone.computer/server/authz/internal/gen"
 	"telephone.computer/server/store/control"
@@ -101,29 +98,29 @@ func BumpMembers(ctx context.Context, tx *sql.Tx, space string, at time.Time) er
 	return nil
 }
 
-// ErrOwner refuses deleting the account of a Space's owner (C126, ID-5): its members would be left with no owner, and
-// its store subscription with no one who can cancel it.
-var ErrOwner = errors.New("you own a Space: transfer it to another member, or delete it, before deleting your account")
-
 // Depart deletes user's account through tx, the deletion's transaction, by calling leave, which removes their
-// memberships through the cascade: it refuses first, FailedPrecondition wrapping ErrOwner, while they own a Space, and
-// after leave moves the state of the members left in every Space they were in, at, so the others learn they left and
-// no doorbell rings a device the deletion removed. It is the account's own act, so it takes no Grant.
-func Depart(ctx context.Context, tx *sql.Tx, user string, at time.Time, leave func() error) error {
+// memberships through the cascade. Every Space they are in must grant them Leave first, so an owner is refused as
+// Leave refuses them, FailedPrecondition wrapping ErrOwnerStays, until they transfer the Space or delete it (C126,
+// ID-5). After leave it moves the state of the members left in each, at its Grant's instant, so the others learn they
+// left and no doorbell rings a device the deletion removed.
+func Depart(ctx context.Context, tx *sql.Tx, user string, leave func() error) error {
 	spaces, err := authzdb.New(tx).UserSpaces(ctx, user)
 	if err != nil {
 		return err
 	}
+	grants := make([]Grant, 0, len(spaces))
 	for _, s := range spaces {
-		if s.Role == apiv1.Role_ROLE_OWNER {
-			return connect.NewError(connect.CodeFailedPrecondition, ErrOwner)
+		g, err := Check(ctx, tx, user, Leave, Resource{Space: s.ID})
+		if err != nil {
+			return err
 		}
+		grants = append(grants, g)
 	}
 	if err := leave(); err != nil {
 		return err
 	}
-	for _, s := range spaces {
-		if err := BumpMembers(ctx, tx, s.ID, at); err != nil {
+	for _, g := range grants {
+		if err := BumpMembers(ctx, tx, g.Space(), g.At()); err != nil {
 			return err
 		}
 	}
