@@ -5,11 +5,48 @@ import (
 	"go/types"
 	"slices"
 
+	"golang.org/x/tools/go/types/typeutil"
+
 	"telephone.computer/tools/internal/names"
 )
 
 // What runs a function the package hands to a call: another package's pure function (Pure), which runs it with what
 // it was given, or a call of a function-typed parameter whose every run the index shows (Followed).
+
+// running is what the index finds of what runs the functions the package hands on. decls holds each declared function
+// with a body; paramOf, each tracked parameter's key in params; valuedVars, the variables used other than as a call's
+// function; followed and keptLits, what Followed and Kept say; lits, the literals not called in place; passed, the
+// call each literal is an argument of; varCalls, the calls through each variable.
+type running struct {
+	decls      map[*types.Func]*ast.FuncDecl
+	paramOf    map[*types.Var]any
+	valuedVars map[*types.Var]bool
+	followed   map[*types.Var][]ast.Node
+	keptLits   map[*ast.FuncLit]bool
+	lits       []*ast.FuncLit
+	passed     map[*ast.FuncLit]passing
+	varCalls   map[*types.Var][]*ast.CallExpr
+}
+
+func newRunning() running {
+	return running{
+		decls: map[*types.Func]*ast.FuncDecl{}, paramOf: map[*types.Var]any{}, valuedVars: map[*types.Var]bool{},
+		followed: map[*types.Var][]ast.Node{}, keptLits: map[*ast.FuncLit]bool{}, passed: map[*ast.FuncLit]passing{},
+		varCalls: map[*types.Var][]*ast.CallExpr{},
+	}
+}
+
+// handed notes the function literals call is handed, and call when it calls through a variable.
+func (x *Index) handed(call *ast.CallExpr) {
+	for i, arg := range call.Args {
+		if lit, ok := ast.Unparen(arg).(*ast.FuncLit); ok {
+			x.passed[lit] = passing{call, i}
+		}
+	}
+	if v, ok := typeutil.Callee(x.info, call).(*types.Var); ok {
+		x.varCalls[v] = append(x.varCalls[v], call)
+	}
+}
 
 // pure are the packages whose functions only compute: what one hands back is made of what it was given. A function
 // that returns nothing, or takes a writer, does more than compute (Pure).
@@ -146,6 +183,79 @@ func (x *Index) function(v value) ast.Node {
 		return x.decls[fn.Origin()]
 	}
 	return nil
+}
+
+// passing is the call a function literal is an argument of, and its place there.
+type passing struct {
+	call  *ast.CallExpr
+	index int
+}
+
+// literals tracks the parameters of each function literal not called in place whose every run the index sees, and
+// opens the rest's: what its parameters are given are what each call that runs it hands it. One handed to another
+// package's pure function (Pure), whose function arguments FuncArgs all names, is run with every value but a function
+// the call is handed, and its receiver. One handed to the package's function, or an unexported interface method's
+// each method, at a parameter each closes (closed), is run by that parameter's calls, with their arguments.
+func (x *Index) literals() {
+	for _, lit := range x.lits {
+		params := x.info.TypeOf(lit).(*types.Signature).Params()
+		pure, calls, ok := x.runners(lit)
+		for p := range params.Variables() {
+			if ok {
+				x.track(lit, p, false)
+			} else {
+				x.open[p] = true
+			}
+		}
+		if !ok {
+			continue
+		}
+		for _, call := range calls {
+			x.call(call, lit)
+		}
+		for _, v := range pure {
+			for _, p := range x.params[lit] {
+				x.values[p] = append(x.values[p], value{v, -1})
+			}
+		}
+	}
+}
+
+// runners are what runs lit, and true, when the index sees every run: the values a pure function runs it with, or the
+// calls that run it; or false.
+func (x *Index) runners(lit *ast.FuncLit) (pure []ast.Expr, calls []*ast.CallExpr, ok bool) {
+	at, passed := x.passed[lit]
+	if !passed {
+		return nil, nil, false
+	}
+	fn, _ := typeutil.Callee(x.info, at.call).(*types.Func)
+	sel, _ := ast.Unparen(at.call.Fun).(*ast.SelectorExpr)
+	switch {
+	case fn == nil || sel != nil && x.info.Selections[sel] != nil && x.info.Selections[sel].Kind() == types.MethodExpr:
+		return nil, nil, false
+	case fn.Pkg() != x.pkg:
+		if _, all := x.FuncArgs(at.call); !Pure(fn) || !all {
+			return nil, nil, false
+		}
+		for _, arg := range at.call.Args {
+			if _, isFunc := x.info.TypeOf(arg).Underlying().(*types.Signature); !isFunc {
+				pure = append(pure, arg)
+			}
+		}
+		if sel != nil && x.info.Selections[sel] != nil {
+			pure = append(pure, sel.X)
+		}
+		return pure, nil, true
+	}
+	targets := x.reached(fn)
+	for _, target := range targets {
+		params := x.params[target]
+		if len(params) == 0 || !x.closed(params[min(at.index, len(params)-1)]) {
+			return nil, nil, false
+		}
+		calls = append(calls, x.varCalls[params[min(at.index, len(params)-1)]]...)
+	}
+	return nil, calls, len(targets) > 0
 }
 
 // closed reports whether p, a tracked parameter of a function type, is given only what the package shows, and is used

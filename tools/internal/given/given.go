@@ -13,10 +13,12 @@
 //
 // A variable whose every value the package does not show is open: one whose address is taken (by & or a method's
 // pointer receiver, but a call of a buffer's method that keeps no pointer to it), a buffer whose write method is taken
-// as a value or called as a method expression, a receiver, an exported field, a parameter of an exported function or method, of a function or
-// method taken as a value or method expression, or of a function literal not called in place. A function's parameters
-// are given what its direct calls give them, and an unexported method's what each call of an interface method of its
-// name gives them too, as a method's receiver is given each value it is selected on: an open one may be given more.
+// as a value or called as a method expression, a receiver, an exported field, a parameter of an exported function or
+// method, of a function or method taken as a value or method expression, or of a function literal that runs other
+// than where the index sees it (runs.go). A function's parameters are given what its direct calls give them, and an
+// unexported method's what each call of an interface method of its name gives them too, as a method's receiver is
+// given each value it is selected on, and a function literal's what each call that runs it hands it (runs.go): an
+// open one may be given more.
 //
 // A walk (walk.go) follows a value back through what the index says it is given to its leaves.
 package given
@@ -77,13 +79,7 @@ type Index struct {
 	kept    map[*ast.UnaryExpr]bool // the &target another package's call writes into (Destination), keeping no pointer
 	// declares holds the identifier that declares each variable, or a type switch's binding for a clause's.
 	declares map[*types.Var]*ast.Ident
-	// decls holds each declared function with a body; paramOf, each tracked parameter's key in params; valuedVars, the
-	// variables used other than as a call's function; followed and keptLits, what Followed and Kept say (runs.go).
-	decls      map[*types.Func]*ast.FuncDecl
-	paramOf    map[*types.Var]any
-	valuedVars map[*types.Var]bool
-	followed   map[*types.Var][]ast.Node
-	keptLits   map[*ast.FuncLit]bool
+	running  // what runs the functions the package hands on (runs.go)
 }
 
 func run(pass *analysis.Pass) (any, error) {
@@ -92,9 +88,7 @@ func run(pass *analysis.Pass) (any, error) {
 		through: map[*types.Var][]ast.Expr{}, open: map[*types.Var]bool{}, late: map[*types.Var]bool{},
 		returns: map[any][][]value{}, params: map[any][]*types.Var{}, recvs: map[*types.Func]*types.Var{},
 		methods: map[string][]*types.Func{}, called: map[*ast.Ident]bool{}, inPlace: map[*ast.FuncLit]bool{},
-		kept: map[*ast.UnaryExpr]bool{}, declares: map[*types.Var]*ast.Ident{}, decls: map[*types.Func]*ast.FuncDecl{},
-		paramOf: map[*types.Var]any{}, valuedVars: map[*types.Var]bool{}, followed: map[*types.Var][]ast.Node{},
-		keptLits: map[*ast.FuncLit]bool{},
+		kept: map[*ast.UnaryExpr]bool{}, declares: map[*types.Var]*ast.Ident{}, running: newRunning(),
 	}
 	for id, obj := range pass.TypesInfo.Defs {
 		if v, ok := obj.(*types.Var); ok {
@@ -117,6 +111,7 @@ func run(pass *analysis.Pass) (any, error) {
 		x.record(file)
 	}
 	x.follow()
+	x.literals()
 	x.handBack()
 	return x, nil
 }
@@ -216,10 +211,8 @@ func (x *Index) record(file *ast.File) {
 				x.body(fn.Origin(), fn.Signature(), node.Type, node.Body)
 			}
 		case *ast.FuncLit:
-			if !x.inPlace[node] { // one called in place was tracked at its call
-				for p := range x.info.TypeOf(node).(*types.Signature).Params().Variables() {
-					x.open[p] = true
-				}
+			if !x.inPlace[node] { // one called in place was tracked at its call; the rest, once all are recorded
+				x.lits = append(x.lits, node)
 			}
 			x.lateIn(node.Body, node.Type)
 			x.body(node, x.info.TypeOf(node).(*types.Signature), node.Type, node.Body)

@@ -25,6 +25,7 @@ func (x *Index) recordCall(call *ast.CallExpr) {
 		x.call(call, lit)
 		return
 	}
+	x.handed(call)
 	fn, _ := typeutil.Callee(x.info, call).(*types.Func)
 	if fn == nil {
 		if b, ok := x.info.Uses[names.Ident(call.Fun)].(*types.Builtin); ok && len(call.Args) > 1 {
