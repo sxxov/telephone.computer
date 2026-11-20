@@ -97,6 +97,11 @@ func (s *Service) keepEmail(ctx context.Context, q *controldb.Queries, user, ema
 	return control.BumpState(ctx, q, user, now)
 }
 
+// DeleteAccount answers Unimplemented until the deletion transaction lands, in the commit after the schema's.
+func (s *Service) DeleteAccount(context.Context, apiv1server.DeleteAccountRequest) (*apiv1.DeleteAccountResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("account deletion is not served yet"))
+}
+
 // SignOut signs the calling device out, as Revoke does another.
 func (s *Service) SignOut(ctx context.Context, _ apiv1server.SignOutRequest) (*apiv1.SignOutResponse, error) {
 	caller := session.CallerOf(ctx)

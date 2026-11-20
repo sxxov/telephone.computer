@@ -22,6 +22,14 @@ service AuthService {
   rpc SignOut(SignOutRequest) returns (SignOutResponse) {
     option idempotency_level = IDEMPOTENT;
   }
+  // DeleteAccount deletes the caller's account, once a fresh ID token from the provider they signed up with names the
+  // same person (C126): every device signs out and every session ends in the transaction that logs the deletion, and
+  // the call answers once the server's backup holds it, so a restore never brings the account back. Their data is
+  // erased after the answer, by steps that resume across restarts. A token that does not pass answers as SignIn's does;
+  // one naming another person, or another provider's, answers PermissionDenied; an owner of a Space answers
+  // FailedPrecondition until they transfer it or delete it. Like SignOut, the deletion stands from its commit, so after
+  // Unavailable a retry is refused as signed out.
+  rpc DeleteAccount(DeleteAccountRequest) returns (DeleteAccountResponse);
 }
 
 // Provider is who vouches for the person signing in.
@@ -78,3 +86,32 @@ message SignOutRequest {}
 
 // SignOutResponse is empty.
 message SignOutResponse {}
+
+// DeleteAccountRequest re-confirms who is deleting the account: a fresh ID token from the provider the caller signed
+// up with, and the nonce behind it, checked as SignIn checks them.
+message DeleteAccountRequest {
+  Provider provider = 1 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).enum.defined_only = true
+  ];
+  // The ID token the provider's sign-in returned just now, naming the caller.
+  string id_token = 2 [
+    (privacy.v1.sensitivity) = SENSITIVITY_SECRET,
+    (buf.validate.field).string = {
+      min_len: 1
+      max_len: 4096
+    }
+  ];
+  // The nonce the device made for this sign-in, as SignInRequest's.
+  string nonce = 3 [
+    (privacy.v1.sensitivity) = SENSITIVITY_SECRET,
+    (buf.validate.field).string = {
+      // At least 128 bits, base64url.
+      min_len: 22
+      max_len: 128
+    }
+  ];
+}
+
+// DeleteAccountResponse is empty.
+message DeleteAccountResponse {}

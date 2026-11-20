@@ -276,6 +276,107 @@ func (*SignOutResponse) Descriptor() ([]byte, []int) {
 	return file_api_v1_auth_proto_rawDescGZIP(), []int{3}
 }
 
+// DeleteAccountRequest re-confirms who is deleting the account: a fresh ID token from the provider the caller signed
+// up with, and the nonce behind it, checked as SignIn checks them.
+type DeleteAccountRequest struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Provider Provider               `protobuf:"varint,1,opt,name=provider,proto3,enum=api.v1.Provider" json:"provider,omitempty"`
+	// The ID token the provider's sign-in returned just now, naming the caller.
+	IdToken string `protobuf:"bytes,2,opt,name=id_token,json=idToken,proto3" json:"id_token,omitempty"`
+	// The nonce the device made for this sign-in, as SignInRequest's.
+	Nonce         string `protobuf:"bytes,3,opt,name=nonce,proto3" json:"nonce,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteAccountRequest) Reset() {
+	*x = DeleteAccountRequest{}
+	mi := &file_api_v1_auth_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteAccountRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteAccountRequest) ProtoMessage() {}
+
+func (x *DeleteAccountRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_auth_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteAccountRequest.ProtoReflect.Descriptor instead.
+func (*DeleteAccountRequest) Descriptor() ([]byte, []int) {
+	return file_api_v1_auth_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *DeleteAccountRequest) GetProvider() Provider {
+	if x != nil {
+		return x.Provider
+	}
+	return Provider_PROVIDER_UNSPECIFIED
+}
+
+func (x *DeleteAccountRequest) GetIdToken() string {
+	if x != nil {
+		return x.IdToken
+	}
+	return ""
+}
+
+func (x *DeleteAccountRequest) GetNonce() string {
+	if x != nil {
+		return x.Nonce
+	}
+	return ""
+}
+
+// DeleteAccountResponse is empty.
+type DeleteAccountResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteAccountResponse) Reset() {
+	*x = DeleteAccountResponse{}
+	mi := &file_api_v1_auth_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteAccountResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteAccountResponse) ProtoMessage() {}
+
+func (x *DeleteAccountResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_auth_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteAccountResponse.ProtoReflect.Descriptor instead.
+func (*DeleteAccountResponse) Descriptor() ([]byte, []int) {
+	return file_api_v1_auth_proto_rawDescGZIP(), []int{5}
+}
+
 var File_api_v1_auth_proto protoreflect.FileDescriptor
 
 const file_api_v1_auth_proto_rawDesc = "" +
@@ -289,15 +390,21 @@ const file_api_v1_auth_proto_rawDesc = "" +
 	"\x0eSignInResponse\x12)\n" +
 	"\rsession_token\x18\x01 \x01(\tB\x04\x88\xb5\x18\x04R\fsessionToken\"\x10\n" +
 	"\x0eSignOutRequest\"\x11\n" +
-	"\x0fSignOutResponse*_\n" +
+	"\x0fSignOutResponse\"\xa2\x01\n" +
+	"\x14DeleteAccountRequest\x129\n" +
+	"\bprovider\x18\x01 \x01(\x0e2\x10.api.v1.ProviderB\v\xbaH\b\xc8\x01\x01\x82\x01\x02\x10\x01R\bprovider\x12)\n" +
+	"\bid_token\x18\x02 \x01(\tB\x0e\xbaH\ar\x05\x10\x01\x18\x80 \x88\xb5\x18\x04R\aidToken\x12$\n" +
+	"\x05nonce\x18\x03 \x01(\tB\x0e\xbaH\ar\x05\x10\x16\x18\x80\x01\x88\xb5\x18\x04R\x05nonce\"\x17\n" +
+	"\x15DeleteAccountResponse*_\n" +
 	"\bProvider\x12\x18\n" +
 	"\x14PROVIDER_UNSPECIFIED\x10\x00\x12\x12\n" +
 	"\x0ePROVIDER_APPLE\x10\x01\x12\x13\n" +
 	"\x0fPROVIDER_GOOGLE\x10\x02\x12\x10\n" +
-	"\fPROVIDER_DEV\x10\x032\x8d\x01\n" +
+	"\fPROVIDER_DEV\x10\x032\xdb\x01\n" +
 	"\vAuthService\x12=\n" +
 	"\x06SignIn\x12\x15.api.v1.SignInRequest\x1a\x16.api.v1.SignInResponse\"\x04\x80\xb5\x18\x01\x12?\n" +
-	"\aSignOut\x12\x16.api.v1.SignOutRequest\x1a\x17.api.v1.SignOutResponse\"\x03\x90\x02\x02B|\n" +
+	"\aSignOut\x12\x16.api.v1.SignOutRequest\x1a\x17.api.v1.SignOutResponse\"\x03\x90\x02\x02\x12L\n" +
+	"\rDeleteAccount\x12\x1c.api.v1.DeleteAccountRequest\x1a\x1d.api.v1.DeleteAccountResponseB|\n" +
 	"\n" +
 	"com.api.v1B\tAuthProtoP\x01Z*telephone.computer/shared/gen/api/v1;apiv1\xa2\x02\x03AXX\xaa\x02\x06Api.V1\xca\x02\x06Api\\V1\xe2\x02\x12Api\\V1\\GPBMetadata\xea\x02\aApi::V1b\x06proto3"
 
@@ -314,27 +421,32 @@ func file_api_v1_auth_proto_rawDescGZIP() []byte {
 }
 
 var file_api_v1_auth_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_api_v1_auth_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
+var file_api_v1_auth_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_api_v1_auth_proto_goTypes = []any{
-	(Provider)(0),             // 0: api.v1.Provider
-	(*SignInRequest)(nil),     // 1: api.v1.SignInRequest
-	(*SignInResponse)(nil),    // 2: api.v1.SignInResponse
-	(*SignOutRequest)(nil),    // 3: api.v1.SignOutRequest
-	(*SignOutResponse)(nil),   // 4: api.v1.SignOutResponse
-	(*DeviceDescription)(nil), // 5: api.v1.DeviceDescription
+	(Provider)(0),                 // 0: api.v1.Provider
+	(*SignInRequest)(nil),         // 1: api.v1.SignInRequest
+	(*SignInResponse)(nil),        // 2: api.v1.SignInResponse
+	(*SignOutRequest)(nil),        // 3: api.v1.SignOutRequest
+	(*SignOutResponse)(nil),       // 4: api.v1.SignOutResponse
+	(*DeleteAccountRequest)(nil),  // 5: api.v1.DeleteAccountRequest
+	(*DeleteAccountResponse)(nil), // 6: api.v1.DeleteAccountResponse
+	(*DeviceDescription)(nil),     // 7: api.v1.DeviceDescription
 }
 var file_api_v1_auth_proto_depIdxs = []int32{
 	0, // 0: api.v1.SignInRequest.provider:type_name -> api.v1.Provider
-	5, // 1: api.v1.SignInRequest.device:type_name -> api.v1.DeviceDescription
-	1, // 2: api.v1.AuthService.SignIn:input_type -> api.v1.SignInRequest
-	3, // 3: api.v1.AuthService.SignOut:input_type -> api.v1.SignOutRequest
-	2, // 4: api.v1.AuthService.SignIn:output_type -> api.v1.SignInResponse
-	4, // 5: api.v1.AuthService.SignOut:output_type -> api.v1.SignOutResponse
-	4, // [4:6] is the sub-list for method output_type
-	2, // [2:4] is the sub-list for method input_type
-	2, // [2:2] is the sub-list for extension type_name
-	2, // [2:2] is the sub-list for extension extendee
-	0, // [0:2] is the sub-list for field type_name
+	7, // 1: api.v1.SignInRequest.device:type_name -> api.v1.DeviceDescription
+	0, // 2: api.v1.DeleteAccountRequest.provider:type_name -> api.v1.Provider
+	1, // 3: api.v1.AuthService.SignIn:input_type -> api.v1.SignInRequest
+	3, // 4: api.v1.AuthService.SignOut:input_type -> api.v1.SignOutRequest
+	5, // 5: api.v1.AuthService.DeleteAccount:input_type -> api.v1.DeleteAccountRequest
+	2, // 6: api.v1.AuthService.SignIn:output_type -> api.v1.SignInResponse
+	4, // 7: api.v1.AuthService.SignOut:output_type -> api.v1.SignOutResponse
+	6, // 8: api.v1.AuthService.DeleteAccount:output_type -> api.v1.DeleteAccountResponse
+	6, // [6:9] is the sub-list for method output_type
+	3, // [3:6] is the sub-list for method input_type
+	3, // [3:3] is the sub-list for extension type_name
+	3, // [3:3] is the sub-list for extension extendee
+	0, // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_api_v1_auth_proto_init() }
@@ -350,7 +462,7 @@ func file_api_v1_auth_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_api_v1_auth_proto_rawDesc), len(file_api_v1_auth_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   4,
+			NumMessages:   6,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

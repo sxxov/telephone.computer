@@ -23,6 +23,14 @@ type AuthServer interface {
 	// SignOut ends the caller's session and signs its device out, as DeviceService.Revoke does another device, and
 	// answers as Revoke does. The session ends at once, so after Unavailable a retry is refused as signed out.
 	SignOut(ctx context.Context, req SignOutRequest) (*v1.SignOutResponse, error)
+	// DeleteAccount deletes the caller's account, once a fresh ID token from the provider they signed up with names the
+	// same person (C126): every device signs out and every session ends in the transaction that logs the deletion, and
+	// the call answers once the server's backup holds it, so a restore never brings the account back. Their data is
+	// erased after the answer, by steps that resume across restarts. A token that does not pass answers as SignIn's does;
+	// one naming another person, or another provider's, answers PermissionDenied; an owner of a Space answers
+	// FailedPrecondition until they transfer it or delete it. Like SignOut, the deletion stands from its commit, so after
+	// Unavailable a retry is refused as signed out.
+	DeleteAccount(ctx context.Context, req DeleteAccountRequest) (*v1.DeleteAccountResponse, error)
 }
 
 // NewAuthServiceHandler serves srv over Connect, at the path it returns. Its codecs fail a request that
@@ -40,6 +48,10 @@ func (s authService) SignIn(ctx context.Context, req *v1.SignInRequest) (*v1.Sig
 
 func (s authService) SignOut(ctx context.Context, req *v1.SignOutRequest) (*v1.SignOutResponse, error) {
 	return s.srv.SignOut(ctx, fromSignOutRequest(req))
+}
+
+func (s authService) DeleteAccount(ctx context.Context, req *v1.DeleteAccountRequest) (*v1.DeleteAccountResponse, error) {
+	return s.srv.DeleteAccount(ctx, fromDeleteAccountRequest(req))
 }
 
 // SignInRequest is api.v1.SignInRequest as a handler receives it.
@@ -83,4 +95,21 @@ type SignOutRequest struct{}
 
 func fromSignOutRequest(m *v1.SignOutRequest) SignOutRequest {
 	return SignOutRequest{}
+}
+
+// DeleteAccountRequest is api.v1.DeleteAccountRequest as a handler receives it.
+type DeleteAccountRequest struct {
+	Provider v1.Provider
+	// The ID token the provider's sign-in returned just now, naming the caller.
+	IdToken sensitive.Secret
+	// The nonce the device made for this sign-in, as SignInRequest's.
+	Nonce sensitive.Secret
+}
+
+func fromDeleteAccountRequest(m *v1.DeleteAccountRequest) DeleteAccountRequest {
+	return DeleteAccountRequest{
+		Provider: m.GetProvider(),
+		IdToken:  sensitive.NewSecret(m.GetIdToken()),
+		Nonce:    sensitive.NewSecret(m.GetNonce()),
+	}
 }

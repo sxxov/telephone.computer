@@ -37,6 +37,9 @@ const (
 	AuthServiceSignInProcedure = "/api.v1.AuthService/SignIn"
 	// AuthServiceSignOutProcedure is the fully-qualified name of the AuthService's SignOut RPC.
 	AuthServiceSignOutProcedure = "/api.v1.AuthService/SignOut"
+	// AuthServiceDeleteAccountProcedure is the fully-qualified name of the AuthService's DeleteAccount
+	// RPC.
+	AuthServiceDeleteAccountProcedure = "/api.v1.AuthService/DeleteAccount"
 )
 
 // AuthServiceClient is a client for the api.v1.AuthService service.
@@ -48,6 +51,14 @@ type AuthServiceClient interface {
 	// SignOut ends the caller's session and signs its device out, as DeviceService.Revoke does another device, and
 	// answers as Revoke does. The session ends at once, so after Unavailable a retry is refused as signed out.
 	SignOut(context.Context, *v1.SignOutRequest) (*v1.SignOutResponse, error)
+	// DeleteAccount deletes the caller's account, once a fresh ID token from the provider they signed up with names the
+	// same person (C126): every device signs out and every session ends in the transaction that logs the deletion, and
+	// the call answers once the server's backup holds it, so a restore never brings the account back. Their data is
+	// erased after the answer, by steps that resume across restarts. A token that does not pass answers as SignIn's does;
+	// one naming another person, or another provider's, answers PermissionDenied; an owner of a Space answers
+	// FailedPrecondition until they transfer it or delete it. Like SignOut, the deletion stands from its commit, so after
+	// Unavailable a retry is refused as signed out.
+	DeleteAccount(context.Context, *v1.DeleteAccountRequest) (*v1.DeleteAccountResponse, error)
 }
 
 // NewAuthServiceClient constructs a client for the api.v1.AuthService service. By default, it uses
@@ -74,13 +85,20 @@ func NewAuthServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithIdempotency(connect.IdempotencyIdempotent),
 			connect.WithClientOptions(opts...),
 		),
+		deleteAccount: connect.NewClient[v1.DeleteAccountRequest, v1.DeleteAccountResponse](
+			httpClient,
+			baseURL+AuthServiceDeleteAccountProcedure,
+			connect.WithSchema(authServiceMethods.ByName("DeleteAccount")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // authServiceClient implements AuthServiceClient.
 type authServiceClient struct {
-	signIn  *connect.Client[v1.SignInRequest, v1.SignInResponse]
-	signOut *connect.Client[v1.SignOutRequest, v1.SignOutResponse]
+	signIn        *connect.Client[v1.SignInRequest, v1.SignInResponse]
+	signOut       *connect.Client[v1.SignOutRequest, v1.SignOutResponse]
+	deleteAccount *connect.Client[v1.DeleteAccountRequest, v1.DeleteAccountResponse]
 }
 
 // SignIn calls api.v1.AuthService.SignIn.
@@ -101,6 +119,15 @@ func (c *authServiceClient) SignOut(ctx context.Context, req *v1.SignOutRequest)
 	return nil, err
 }
 
+// DeleteAccount calls api.v1.AuthService.DeleteAccount.
+func (c *authServiceClient) DeleteAccount(ctx context.Context, req *v1.DeleteAccountRequest) (*v1.DeleteAccountResponse, error) {
+	response, err := c.deleteAccount.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // AuthServiceHandler is an implementation of the api.v1.AuthService service.
 type AuthServiceHandler interface {
 	// SignIn checks a provider's ID token and signs the device in: it starts a session bound to a new device of the
@@ -110,6 +137,14 @@ type AuthServiceHandler interface {
 	// SignOut ends the caller's session and signs its device out, as DeviceService.Revoke does another device, and
 	// answers as Revoke does. The session ends at once, so after Unavailable a retry is refused as signed out.
 	SignOut(context.Context, *v1.SignOutRequest) (*v1.SignOutResponse, error)
+	// DeleteAccount deletes the caller's account, once a fresh ID token from the provider they signed up with names the
+	// same person (C126): every device signs out and every session ends in the transaction that logs the deletion, and
+	// the call answers once the server's backup holds it, so a restore never brings the account back. Their data is
+	// erased after the answer, by steps that resume across restarts. A token that does not pass answers as SignIn's does;
+	// one naming another person, or another provider's, answers PermissionDenied; an owner of a Space answers
+	// FailedPrecondition until they transfer it or delete it. Like SignOut, the deletion stands from its commit, so after
+	// Unavailable a retry is refused as signed out.
+	DeleteAccount(context.Context, *v1.DeleteAccountRequest) (*v1.DeleteAccountResponse, error)
 }
 
 // NewAuthServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -132,12 +167,20 @@ func NewAuthServiceHandler(svc AuthServiceHandler, opts ...connect.HandlerOption
 		connect.WithIdempotency(connect.IdempotencyIdempotent),
 		connect.WithHandlerOptions(opts...),
 	)
+	authServiceDeleteAccountHandler := connect.NewUnaryHandlerSimple(
+		AuthServiceDeleteAccountProcedure,
+		svc.DeleteAccount,
+		connect.WithSchema(authServiceMethods.ByName("DeleteAccount")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/api.v1.AuthService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case AuthServiceSignInProcedure:
 			authServiceSignInHandler.ServeHTTP(w, r)
 		case AuthServiceSignOutProcedure:
 			authServiceSignOutHandler.ServeHTTP(w, r)
+		case AuthServiceDeleteAccountProcedure:
+			authServiceDeleteAccountHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -153,4 +196,8 @@ func (UnimplementedAuthServiceHandler) SignIn(context.Context, *v1.SignInRequest
 
 func (UnimplementedAuthServiceHandler) SignOut(context.Context, *v1.SignOutRequest) (*v1.SignOutResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("api.v1.AuthService.SignOut is not implemented"))
+}
+
+func (UnimplementedAuthServiceHandler) DeleteAccount(context.Context, *v1.DeleteAccountRequest) (*v1.DeleteAccountResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("api.v1.AuthService.DeleteAccount is not implemented"))
 }

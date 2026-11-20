@@ -38,6 +38,10 @@ func (signIn) SignOut(context.Context, apiv1server.SignOutRequest) (*apiv1.SignO
 	return &apiv1.SignOutResponse{}, nil
 }
 
+func (signIn) DeleteAccount(context.Context, apiv1server.DeleteAccountRequest) (*apiv1.DeleteAccountResponse, error) {
+	return &apiv1.DeleteAccountResponse{}, nil
+}
+
 // A request that breaks the schema's rules is refused before its handler, through the generated handler, and neither
 // the refusal nor the log quotes it: SignIn's nonce is too short, and its token holds the sentinel.
 func TestABadRequestIsRefusedAtTheInterceptor(t *testing.T) {

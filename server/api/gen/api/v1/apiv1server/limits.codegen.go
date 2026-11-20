@@ -31,6 +31,7 @@ var readBytesMax = map[string]int{
 	apiv1connect.DeviceServiceReportSetupProcedure:         2218,
 	apiv1connect.AuthServiceSignInProcedure:                25848,
 	apiv1connect.AuthServiceSignOutProcedure:               2,
+	apiv1connect.AuthServiceDeleteAccountProcedure:         25406,
 	apiv1connect.SpaceServiceCreateProcedure:               388727,
 	apiv1connect.SpaceServiceUpdateProcedure:               661,
 	apiv1connect.SpaceServiceAssignProcedure:               388250,

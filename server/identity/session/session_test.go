@@ -95,6 +95,13 @@ func (h heard) SignOut(ctx context.Context, _ apiv1server.SignOutRequest) (*apiv
 	return &apiv1.SignOutResponse{}, nil
 }
 
+func (h heard) DeleteAccount(ctx context.Context, _ apiv1server.DeleteAccountRequest) (
+	*apiv1.DeleteAccountResponse, error,
+) {
+	h.hear(ctx)
+	return &apiv1.DeleteAccountResponse{}, nil
+}
+
 func (h heard) GetState(ctx context.Context, _ apiv1server.GetStateRequest) (*apiv1.GetStateResponse, error) {
 	h.hear(ctx)
 	return &apiv1.GetStateResponse{}, nil

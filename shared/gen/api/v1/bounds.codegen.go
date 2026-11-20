@@ -48,6 +48,18 @@ const (
 	SignInRequest_NonceMaxLen = 128
 )
 
+// DeleteAccountRequest's bounds, as its fields' protovalidate rules state them.
+const (
+	// DeleteAccountRequest_IdTokenMinLen is the (buf.validate.field).string.min_len of id_token.
+	DeleteAccountRequest_IdTokenMinLen = 1
+	// DeleteAccountRequest_IdTokenMaxLen is the (buf.validate.field).string.max_len of id_token.
+	DeleteAccountRequest_IdTokenMaxLen = 4096
+	// DeleteAccountRequest_NonceMinLen is the (buf.validate.field).string.min_len of nonce.
+	DeleteAccountRequest_NonceMinLen = 22
+	// DeleteAccountRequest_NonceMaxLen is the (buf.validate.field).string.max_len of nonce.
+	DeleteAccountRequest_NonceMaxLen = 128
+)
+
 // Chats's bounds, as its fields' protovalidate rules state them.
 const (
 	// Chats_KeysMinItems is the (buf.validate.field).repeated.min_items of keys.
