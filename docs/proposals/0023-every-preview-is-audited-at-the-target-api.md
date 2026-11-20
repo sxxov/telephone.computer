@@ -1,4 +1,4 @@
-# 0021 · Every Android preview is audited too, at the API the app targets, and screens have the largest text
+# 0023 · Every Android preview is audited too, at the API the app targets, and screens have the largest text
 
 **Status.** Accepted, amended, 2026-11-15 (chief architect; owner told, C152). **Author.** App test engineer, V2-24.
 
