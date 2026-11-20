@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
+	"telephone.computer/core/store"
 	coredb "telephone.computer/core/store/gen"
 )
 
@@ -14,8 +15,9 @@ var errSessionEnded = errors.New("the device's session ended while the state was
 
 // SignOut ends the device's session: it forgets every window, every chat's plan and the server's state (forget), then
 // deletes the session token from the host's keychain, so a later sign-in uploads none of this user's queue. Account
-// deletion ends the session alike, once the server has answered it. An error leaves the token as it was, and the
-// rows too unless the forget committed: signing out again finishes it.
+// deletion ends the session alike, once the server has answered it. A forget that committed but left the WAL
+// untruncated still deletes the token, and returns ErrNotScrubbed after; any other error leaves the token as it was,
+// and signing out again finishes it.
 func (s *Sync) SignOut(ctx context.Context) error {
 	return s.endSession(ctx, func() error {
 		_, err := s.host.DeleteSecret(ctx, &corev1.DeleteSecretRequest{Secret: corev1.Secret_SECRET_SESSION_TOKEN})
@@ -25,7 +27,7 @@ func (s *Sync) SignOut(ctx context.Context) error {
 
 // SignIn starts a session with token, the one our server's SignIn issued: it forgets everything of the last session's
 // as SignOut does, then writes token to the host's keychain, so the new session uploads none of the last one's queue,
-// even before it reads the new user's state. An error leaves the token as it was.
+// even before it reads the new user's state. Its errors are SignOut's.
 func (s *Sync) SignIn(ctx context.Context, token string) error {
 	return s.endSession(ctx, func() error {
 		_, err := s.host.WriteSecret(ctx,
@@ -45,14 +47,17 @@ func (s *Sync) endSession(ctx context.Context, keep func() error) error {
 	}
 	defer func() { <-s.turn }()
 	s.session.Add(1)
-	if err := s.forget(ctx); err != nil {
+	// ErrNotScrubbed: the forget committed and only the WAL's truncation failed, so the token changes all the same, or
+	// the next read of the state would plan for the user who left; the next Erase truncates the WAL.
+	err := s.forget(ctx)
+	if err != nil && !errors.Is(err, store.ErrNotScrubbed) {
 		return err
 	}
-	if err := keep(); err != nil {
-		return err
+	if kerr := keep(); kerr != nil {
+		return errors.Join(err, kerr)
 	}
 	s.Kick()
-	return nil
+	return err
 }
 
 // forget forgets every window, unsent, every chat's plan and the server's state, in one change: they are the user's

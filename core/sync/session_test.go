@@ -211,3 +211,49 @@ func TestTheHeldStateLeavesTheFileAndItsWALAsTheSessionEnds(t *testing.T) {
 		})
 	}
 }
+
+// A session ends even while a reader holds the WAL past the busy timeout: the forget commits, so the token changes,
+// and the session's end returns ErrNotScrubbed after, as the WAL may still hold the forgotten state until the next
+// Erase truncates it. Keeping the token would undo a sign-out: the next read of the state would plan for the user who
+// asked to leave. The read is held in real time, as SQLite's busy timeout waits outside Go's clock.
+func TestASessionEndsThoughAReaderHoldsTheWAL(t *testing.T) {
+	t.Parallel()
+	for name, tc := range sessionEnds {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := coreSQLite.Open(t)
+			first, err := windowtest.State("", windowtest.Paid(7, windowtest.ChatKey), time.Minute)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var kept []string
+			host := hosttest.Host{Token: "t", Keep: func(token string) error { kept = append(kept, token); return nil }}
+			windows := syncOf(s, httpstub.New(t, first).Transport, host)
+			if _, err := windows.Refresh(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			reading, release, read := make(chan struct{}), make(chan struct{}), make(chan error, 1)
+			go func() {
+				read <- s.Read(t.Context(), func(q *coredb.Queries) error {
+					_, err := q.ServerState(t.Context())
+					close(reading)
+					<-release
+					return err
+				})
+			}()
+			<-reading
+			err = tc.end(t.Context(), windows)
+			close(release)
+			if rerr := <-read; rerr != nil {
+				t.Fatal(rerr)
+			}
+			if !errors.Is(err, store.ErrNotScrubbed) || !slices.Equal(kept, []string{tc.token}) {
+				t.Errorf("the session's end = %v, the keychain taking %q; want ErrNotScrubbed, taking %q", err, kept,
+					tc.token)
+			}
+			if _, _, state, err := heldOf(t.Context(), s); err != nil || state {
+				t.Errorf("core.sqlite holds the state: %t (%v); want none", state, err)
+			}
+		})
+	}
+}
