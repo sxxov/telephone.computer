@@ -4,6 +4,11 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"slices"
+
+	"golang.org/x/tools/go/types/typeutil"
+
+	"telephone.computer/tools/internal/names"
 )
 
 // What a write gives the variables and fields it is reached through, and what it reaches through a local that aliases
@@ -62,6 +67,42 @@ func (x *Index) reach(target ast.Expr, w ast.Expr) {
 			x.through[obj] = append(x.through[obj], w)
 		}
 	}
+}
+
+// encode is a JSON encoder's method that writes what it is handed into the writer the encoder was made over.
+const encode = "(*encoding/json.Encoder).Encode"
+
+// encoded gives, once the files are recorded, the buffer each JSON encoder an Encode call is made on was made over
+// (encodesInto) each value the call is handed, as a buffer's write method does.
+func (x *Index) encoded() {
+	for _, call := range x.encodes {
+		if buf := x.encodesInto(ast.Unparen(call.Fun).(*ast.SelectorExpr).X); buf != nil {
+			for _, arg := range call.Args {
+				x.give(buf, value{arg, -1}, true)
+			}
+		}
+	}
+}
+
+// encodesInto is the buffer an encoder was made over, or nil: enc is json.NewEncoder(buf) of a buffer (Buffers), or a
+// local the package shows every value of (not Opened) whose sole value is one.
+func (x *Index) encodesInto(enc ast.Expr) ast.Expr {
+	enc = ast.Unparen(enc)
+	if id, ok := enc.(*ast.Ident); ok {
+		v, ok := x.info.Uses[id].(*types.Var)
+		if !ok || x.Opened(v) || len(x.values[v]) != 1 || x.values[v][0].expr == nil || x.values[v][0].result >= 0 {
+			return nil
+		}
+		enc = ast.Unparen(x.values[v][0].expr)
+	}
+	call, ok := enc.(*ast.CallExpr)
+	if !ok || len(call.Args) != 1 || names.Full(typeutil.StaticCallee(x.info, call)) != "encoding/json.NewEncoder" {
+		return nil
+	}
+	if named := names.Named(x.info.TypeOf(call.Args[0])); named != nil && slices.Contains(Buffers, names.Full(named.Obj())) {
+		return call.Args[0]
+	}
+	return nil
 }
 
 // selected gives the receiver of each method sel, a method's selection called or not, may run what sel selects it on.

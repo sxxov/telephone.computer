@@ -4,7 +4,8 @@
 // return to a named result), what each tracked parameter is given (by each call), what each of the package's
 // unexported struct fields is given (by each store and literal), and what each function, and each function literal
 // called in place, returns. A write into part of a variable counts as a value given to it: a field store, an index
-// store (a map's key too), a send, append or copy into it, what a buffer's write method is handed (Buffers), and what
+// store (a map's key too), a send, append or copy into it, what a buffer's write method or a JSON encoder over a
+// buffer is handed (Buffers, encoded), and what
 // a function writes through a parameter, which its caller's argument is given. x op= y and x++ give x a value made of
 // x and y, which no constant is.
 //
@@ -79,7 +80,8 @@ type Index struct {
 	kept    map[*ast.UnaryExpr]bool // the &target another package's call writes into (Destination), keeping no pointer
 	// declares holds the identifier that declares each variable, or a type switch's binding for a clause's.
 	declares map[*types.Var]*ast.Ident
-	running  // what runs the functions the package hands on (runs.go)
+	running                  // what runs the functions the package hands on (runs.go)
+	encodes  []*ast.CallExpr // the calls of a JSON encoder's Encode (encoded)
 }
 
 func run(pass *analysis.Pass) (any, error) {
@@ -112,6 +114,7 @@ func run(pass *analysis.Pass) (any, error) {
 	}
 	x.follow()
 	x.literals()
+	x.encoded()
 	x.handBack()
 	return x, nil
 }

@@ -56,6 +56,8 @@ func (x *Index) recordCall(call *ast.CallExpr) {
 				x.opened(call.Args[0])
 			}
 			return
+		case s != nil && fn.FullName() == encode: // into its encoder's buffer, once all are recorded (encoded)
+			x.encodes = append(x.encodes, call)
 		case s != nil && writesInto(fn): // a buffer's write method writes its arguments into the buffer
 			for _, arg := range call.Args {
 				x.give(sel.X, value{arg, -1}, true)
