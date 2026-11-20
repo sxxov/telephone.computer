@@ -13,6 +13,9 @@ import (
 	"testing/synctest"
 	"time"
 
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
+
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/shared/chatkey"
@@ -150,16 +153,73 @@ func observeIn(ctx context.Context, s *Store, req *corev1.ObserveTimelineRequest
 	})
 }
 
-// next is the observer's next update, or why none came within the deadline. In a bubble the deadline passes only
-// once every goroutine in it waits, so it reports an update that will never come, at once.
-func next[U any](updates <-chan observed[U]) (U, error) {
+// next is the observer's next update, or why none came within the deadline or why the apps' decoders would refuse
+// it. In a bubble the deadline passes only once every goroutine in it waits, so it reports an update that will never
+// come, at once.
+func next[U proto.Message](updates <-chan observed[U]) (U, error) {
 	select {
 	case o := <-updates:
-		return o.update, o.err
+		if o.err != nil {
+			return o.update, o.err
+		}
+		if err := decodesAsTheAppsDo(o.update); err != nil {
+			return o.update, fmt.Errorf("the apps' decoders refuse the update: %w", err)
+		}
+		return o.update, nil
 	case <-time.After(5 * time.Second):
 		var none U
 		return none, errors.New("no update within 5 s")
 	}
+}
+
+// decodesAsTheAppsDo is why the apps' generated decoders would refuse m once it crosses the wire, or nil. They
+// require what tools/codegen's kotlinCodec and its Swift twin do: every singular message field not marked optional
+// and every enum field present (proto3 omits a nil message and an enum's zero), and a case of every oneof, in every
+// message m holds.
+func decodesAsTheAppsDo(m proto.Message) error {
+	b, err := proto.Marshal(m)
+	if err != nil {
+		return err
+	}
+	decoded := m.ProtoReflect().New().Interface()
+	if err := proto.Unmarshal(b, decoded); err != nil {
+		return err
+	}
+	return requiredPresent(decoded.ProtoReflect())
+}
+
+// requiredPresent is decodesAsTheAppsDo's walk over one decoded message and each message it holds.
+func requiredPresent(m protoreflect.Message) error {
+	fields := m.Descriptor().Fields()
+	for i := range fields.Len() {
+		f := fields.Get(i)
+		switch {
+		case f.IsMap():
+		case f.ContainingOneof() != nil && !f.ContainingOneof().IsSynthetic():
+			if m.WhichOneof(f.ContainingOneof()) == nil {
+				return fmt.Errorf("missing %s", f.ContainingOneof().FullName())
+			}
+		case f.IsList():
+			if f.Kind() == protoreflect.MessageKind {
+				list := m.Get(f).List()
+				for j := range list.Len() {
+					if err := requiredPresent(list.Get(j).Message()); err != nil {
+						return err
+					}
+				}
+			}
+			continue
+		case (f.Kind() == protoreflect.MessageKind || f.Kind() == protoreflect.EnumKind) && !m.Has(f) &&
+			!f.HasOptionalKeyword():
+			return fmt.Errorf("missing %s", f.FullName())
+		}
+		if f.Kind() == protoreflect.MessageKind && m.Has(f) {
+			if err := requiredPresent(m.Get(f).Message()); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 func TestObserveTimelineSendsTheNewestRowsThenKeyedChangesAsWritesCommit(t *testing.T) {
