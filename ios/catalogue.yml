@@ -26,7 +26,7 @@ targets:
       - package: DesignSystem
       - package: Features
     scheme:
-      testTargets: [CatalogueSnapshots]
+      testTargets: [CatalogueSnapshots, CatalogueAudit]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: computer.telephone.catalogue
@@ -47,4 +47,18 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: computer.telephone.catalogue.snapshots
+        GENERATE_INFOPLIST_FILE: YES
+  # The accessibility audit (RFC 9.3): Xcode's audit runs only from a UI test, which launches the app on each board's
+  # page and each screen's preview in each variant. It compiles Pages, as the app does, for the lists and variants.
+  CatalogueAudit:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Packages/DesignSystem/Catalogue/Audit, Packages/DesignSystem/Catalogue/Pages]
+    dependencies:
+      - target: Catalogue
+      - package: DesignSystem
+      - package: Features
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: computer.telephone.catalogue.audit
         GENERATE_INFOPLIST_FILE: YES

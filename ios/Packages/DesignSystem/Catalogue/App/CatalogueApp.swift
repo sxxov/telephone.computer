@@ -3,28 +3,58 @@ import SwiftUI
 
 /// The catalogue app (RFC 6.5): every board of the design system and every feature screen's preview, to browse on a
 /// Simulator or a phone, and the window the snapshot tests draw them in, since Liquid Glass draws only in an app's
-/// window.
+/// window. Launched with `-page <name>`, it shows that page alone instead, as the accessibility audit opens it.
 @main
 struct CatalogueApp: App {
+    private let page = UserDefaults.standard.string(forKey: "page")
+
     var body: some Scene {
         WindowGroup {
-            NavigationStack {
-                List {
-                    Section("Boards") {
-                        ForEach(Catalogue.boards) { board in
-                            NavigationLink(board.name) { BoardPage(board: board) }
-                        }
-                    }
-                    Section("Screens") {
-                        ForEach(CatalogueScreen.all) { screen in
-                            NavigationLink(screen.id) { screen.view }
-                        }
+            if let page {
+                alone(page, in: UserDefaults.standard.string(forKey: "variant") ?? Variant.all[0].name)
+            } else {
+                catalogue
+            }
+        }
+    }
+
+    /// The catalogue to browse: every board, then every screen.
+    private var catalogue: some View {
+        NavigationStack {
+            List {
+                Section("Boards") {
+                    ForEach(Catalogue.boards) { board in
+                        NavigationLink(board.name) { BoardPage(board: board) }
                     }
                 }
-                .navigationTitle("Catalogue")
+                Section("Screens") {
+                    ForEach(CatalogueScreen.all) { screen in
+                        NavigationLink(screen.id) { screen.view }
+                    }
+                }
             }
-            .telephoneTheme()
+            .navigationTitle("Catalogue")
         }
+        .telephoneTheme()
+    }
+
+    /// One page alone, in one variant, by their names: a board's page by the board's name, or a screen's preview by
+    /// `<Screen>.<State>`, in the variant's appearance. Its text size is the launch's, by UIKit's own argument, so the
+    /// audit can change it to see the text follow. A name the catalogue does not hold stops the app, so the audit
+    /// cannot pass on a page it never opened.
+    private func alone(_ name: String, in variantName: String) -> some View {
+        guard let variant = Variant.all.first(where: { $0.name == variantName }) else {
+            preconditionFailure("The launch names no variant the catalogue holds")
+        }
+        let page: AnyView
+        if let board = Catalogue.boards.first(where: { $0.name == name }) {
+            page = AnyView(NavigationStack { BoardPage(board: board) }.telephoneTheme())
+        } else if let screen = CatalogueScreen.all.first(where: { $0.id == name }) {
+            page = screen.view
+        } else {
+            preconditionFailure("The launch names no board or screen the catalogue holds")
+        }
+        return page.preferredColorScheme(ColorScheme(variant.style))
     }
 }
 
