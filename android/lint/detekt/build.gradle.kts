@@ -25,20 +25,22 @@ tasks.test {
 val detektRun =
     tasks.register<JavaExec>("detekt") {
         val root = isolated.rootProject.projectDirectory
-        val excludes =
-            listOf("**/build/**", "**/.gradle/**", "**/.kotlin/**", "**/gen/**", "**/fixtures/**")
+        val sources =
+            fileTree(root) {
+                include("**/*.kt", "**/*.kts")
+                exclude("**/build/**", "**/.gradle/**", "**/.kotlin/**", "**/gen/**", "**/fixtures/**")
+            }
         val report = layout.buildDirectory.file("reports/detekt.txt")
-        inputs
-            .files(
-                fileTree(root) {
-                    include("**/*.kt", "**/*.kts").exclude(excludes)
-                },
-            ).withPathSensitivity(PathSensitivity.RELATIVE)
+        inputs.files(sources).withPathSensitivity(PathSensitivity.RELATIVE)
         inputs.file("detekt.yml").withPathSensitivity(PathSensitivity.RELATIVE)
         outputs.file(report)
         classpath(detekt, tasks.jar)
         mainClass = "io.gitlab.arturbosch.detekt.cli.Main"
-        args("--input", root.asFile, "--excludes", excludes.joinToString(","), "--config", file("detekt.yml"))
+        // Detekt walks directories before applying its excludes. Give it the Kotlin files Gradle selected.
+        argumentProviders.add(
+            CommandLineArgumentProvider { listOf("--input", sources.files.sorted().joinToString(",")) },
+        )
+        args("--config", file("detekt.yml"))
         args("--build-upon-default-config", "--report", "txt:${report.get().asFile}")
     }
 
