@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
 import computer.telephone.coreclient.MediaKind
 import computer.telephone.coreclient.MessageSummary
 import computer.telephone.coreclient.TimelineRow
@@ -33,9 +34,7 @@ fun Quote(
     QuoteBox(summary, on, modifier)
 }
 
-// A reply's quote as the core sends it; Empty shows none. Unknown, a reply to a message the phone does not hold yet, is
-// the quote's placeholder (C146): a stand-in sender and line as skeleton bars, at its height, so the message's arrival
-// fills it in place.
+// A reply's quote as the core sends it; Empty shows none.
 @Composable
 internal fun Quote(
     quote: TimelineRow.Quote,
@@ -44,18 +43,16 @@ internal fun Quote(
 ) {
     when (quote) {
         is TimelineRow.Quote.Message -> QuoteBox(quote.summary, on, modifier)
-        TimelineRow.Quote.Unknown -> QuoteBox(STAND_IN, on, modifier, placeholder = true)
         TimelineRow.Quote.Empty -> Unit
     }
 }
 
-// The quote of summary; as a placeholder, its words are skeleton bars, in the ink the person's own bubble needs.
+// The quote of summary, which TalkBack reads as one.
 @Composable
 private fun QuoteBox(
     summary: MessageSummary,
     on: QuoteSurface,
     modifier: Modifier,
-    placeholder: Boolean = false,
 ) {
     val colors = TelephoneTheme.colors
     val fill =
@@ -70,7 +67,7 @@ private fun QuoteBox(
             .height(IntrinsicSize.Min)
             .clip(RoundedCornerShape(Tokens.Radius.quote))
             .background(fill)
-            .readAsOne(placeholder || skeletonActive()),
+            .semantics(mergeDescendants = true) {},
     ) {
         Box(
             Modifier
@@ -78,22 +75,18 @@ private fun QuoteBox(
                 .fillMaxHeight()
                 .background(if (on == QuoteSurface.Mine) colors.textOnMineSecondary else colors.textSecondary),
         )
-        SkeletonInk(if (on == QuoteSurface.Mine) colors.skeletonOnMine else colors.skeletonInk) {
-            Skeleton(active = placeholder || skeletonActive()) {
-                Column(
-                    Modifier
-                        .weight(1f)
-                        .padding(horizontal = Tokens.Space.x2, vertical = Tokens.Space.x1),
-                ) {
-                    SkeletonText(
-                        if (summary.fromMe) stringResource(R.string.ds_you) else summary.senderName,
-                        Tokens.Typography.captionStrong,
-                        ink,
-                        lines = 1..1,
-                    )
-                    SummaryLine(summary, Tokens.Typography.caption.copy(color = ink), Modifier.fillMaxWidth())
-                }
-            }
+        Column(
+            Modifier
+                .weight(1f)
+                .padding(horizontal = Tokens.Space.x2, vertical = Tokens.Space.x1),
+        ) {
+            SkeletonText(
+                if (summary.fromMe) stringResource(R.string.ds_you) else summary.senderName,
+                Tokens.Typography.captionStrong,
+                ink,
+                lines = 1..1,
+            )
+            SummaryLine(summary, Tokens.Typography.caption.copy(color = ink), Modifier.fillMaxWidth())
         }
     }
 }
@@ -130,9 +123,6 @@ private fun QuotePreview() {
         Sample("A reply quoting a photo with no caption, as tall") {
             Reply(TimelineRow.Quote.Message(sampleSummary("", senderName = "Aisyah Rahman", kind = MediaKind.PHOTO)))
         }
-        Sample("A reply to a message not on this phone yet: the quote's skeleton, at its height") {
-            Reply(TimelineRow.Quote.Unknown)
-        }
         Sample("Quotes of a voice note, a document, and the person's own sticker") {
             Column(Modifier.padding(horizontal = Tokens.Layout.screenMarginList)) {
                 val voice = sampleSummary("", fromMe = true, kind = MediaKind.VOICE, durationMs = 7_000)
@@ -159,6 +149,3 @@ private fun Reply(quote: TimelineRow.Quote) {
         Bubble(sampleRow("Sounds good", fromMe = true).copy(quote = quote), "12:10")
     }
 }
-
-// What a quote still arriving stands for: a sender and a line of a typical length, drawn as skeleton bars.
-private val STAND_IN = sampleSummary("A message of a few words", senderName = "Aisyah Rahman")
