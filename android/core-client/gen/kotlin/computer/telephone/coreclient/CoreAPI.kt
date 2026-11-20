@@ -51,8 +51,8 @@ interface CoreAPI {
     suspend fun markRead(request: MarkReadRequest)
     // SetTyping tells the chat the user is typing, or has stopped, where the chat shows typing.
     suspend fun setTyping(request: SetTypingRequest)
-    // ObserveContacts streams a login's contacts that match a query, from the connector's contact list and user search,
-    // ordered by name. A query that is a phone number or a username the network knows brings that person too.
+    // ObserveContacts streams a login's contacts that match a query, ordered by name: the connector's contact list for
+    // no query, else its user search.
     fun observeContacts(request: ObserveContactsRequest): Flow<Observed<ContactRow>>
     // StartChat opens the chat with a contact, creating it on the network when there is none yet (bridgev2's
     // ResolveIdentifier with createChat). The picker then opens the conversation its outcome names.

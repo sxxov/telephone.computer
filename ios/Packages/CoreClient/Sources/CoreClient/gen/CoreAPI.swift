@@ -48,8 +48,8 @@ public protocol CoreAPI: Sendable {
     func markRead(_ request: MarkReadRequest) async throws
     /// SetTyping tells the chat the user is typing, or has stopped, where the chat shows typing.
     func setTyping(_ request: SetTypingRequest) async throws
-    /// ObserveContacts streams a login's contacts that match a query, from the connector's contact list and user search,
-    /// ordered by name. A query that is a phone number or a username the network knows brings that person too.
+    /// ObserveContacts streams a login's contacts that match a query, ordered by name: the connector's contact list for
+    /// no query, else its user search.
     func observeContacts(_ request: ObserveContactsRequest) -> AsyncThrowingStream<Observed<ContactRow>, any Error>
     /// StartChat opens the chat with a contact, creating it on the network when there is none yet (bridgev2's
     /// ResolveIdentifier with createChat). The picker then opens the conversation its outcome names.
