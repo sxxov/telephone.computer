@@ -17,6 +17,7 @@ import (
 
 	"telephone.computer/server/config"
 	"telephone.computer/server/deferred"
+	"telephone.computer/server/deferred/deferredtest"
 	serverv1 "telephone.computer/server/gen/server/v1"
 	"telephone.computer/server/identity"
 	"telephone.computer/server/replica"
@@ -102,17 +103,10 @@ func eraser(t *testing.T, f *sqltx.File, tenants *store.Tenants, copies *replica
 			return context.DeadlineExceeded
 		}
 	}
-	none := func(context.Context, string, []byte) error { return nil }
-	ticker, err := deferred.New(f, map[serverv1.DeferredKind]deferred.Handler{
-		serverv1.DeferredKind_DEFERRED_KIND_DOORBELL:      none,
-		serverv1.DeferredKind_DEFERRED_KIND_STORE_RECHECK: none,
+	return deferredtest.Ticker(t, f, map[serverv1.DeferredKind]deferred.Handler{
 		serverv1.DeferredKind_DEFERRED_KIND_ERASURE: identity.NewErasure(f, tenants,
 			func(ctx context.Context, user string) error { return erase(ctx, user) }).Run,
 	}, logger)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return ticker
 }
 
 // A deleted account's erasure runs as deferred work and finishes: it closes the tenant file to its holders, erases it

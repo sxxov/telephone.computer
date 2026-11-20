@@ -3,7 +3,6 @@ package push_test
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"io"
 	"maps"
 	"net/http"
@@ -17,6 +16,7 @@ import (
 	"telephone.computer/server/api"
 	"telephone.computer/server/api/apitest"
 	"telephone.computer/server/deferred"
+	"telephone.computer/server/deferred/deferredtest"
 	serverv1 "telephone.computer/server/gen/server/v1"
 	"telephone.computer/server/identity/session"
 	"telephone.computer/server/push"
@@ -79,18 +79,9 @@ func ringer(t *testing.T, f *sqltx.File, log io.Writer, sends ...httpstub.Exchan
 ) {
 	sender, client := fcmtest.New(t, sends...)
 	bells := push.NewBells(f, push.Gateways{FCM: sender})
-	ticker, err := deferred.New(f, map[serverv1.DeferredKind]deferred.Handler{
+	ticker := deferredtest.Ticker(t, f, map[serverv1.DeferredKind]deferred.Handler{
 		serverv1.DeferredKind_DEFERRED_KIND_DOORBELL: bells.Send,
-		serverv1.DeferredKind_DEFERRED_KIND_STORE_RECHECK: func(context.Context, string, []byte) error {
-			return errors.New("a doorbell schedules no store recheck")
-		},
-		serverv1.DeferredKind_DEFERRED_KIND_ERASURE: func(context.Context, string, []byte) error {
-			return errors.New("a doorbell schedules no erasure")
-		},
 	}, logging.New(log))
-	if err != nil {
-		t.Fatal(err)
-	}
 	return bells, ticker, client
 }
 
@@ -239,23 +230,14 @@ func TestARingDuringASendGetsItsOwnDoorbell(t *testing.T) {
 		f := control.Open(t)
 		device := registered(t, f, "ana")
 		bells, _, fcm := ringer(t, f, log, delivered(), delivered())
-		ticker, err := deferred.New(f, map[serverv1.DeferredKind]deferred.Handler{
+		ticker := deferredtest.Ticker(t, f, map[serverv1.DeferredKind]deferred.Handler{
 			serverv1.DeferredKind_DEFERRED_KIND_DOORBELL: func(ctx context.Context, key string, payload []byte) error {
 				if err := ring(ctx, f, device, login); err != nil { // the change, committed during the send
 					return err
 				}
 				return bells.Send(ctx, key, payload)
 			},
-			serverv1.DeferredKind_DEFERRED_KIND_STORE_RECHECK: func(context.Context, string, []byte) error {
-				return errors.New("a doorbell schedules no store recheck")
-			},
-			serverv1.DeferredKind_DEFERRED_KIND_ERASURE: func(context.Context, string, []byte) error {
-				return errors.New("a doorbell schedules no erasure")
-			},
 		}, logging.New(log))
-		if err != nil {
-			t.Fatal(err)
-		}
 		start := time.Now()
 		if err := ring(t.Context(), f, device, login); err != nil {
 			t.Fatal(err)

@@ -1,8 +1,6 @@
 package billing
 
 import (
-	"context"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -15,6 +13,7 @@ import (
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	"telephone.computer/server/config"
 	"telephone.computer/server/deferred"
+	"telephone.computer/server/deferred/deferredtest"
 	serverv1 "telephone.computer/server/gen/server/v1"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/httpstub"
@@ -37,11 +36,6 @@ type recheckCase struct {
 }
 
 // hourly is an App Store transaction bought by ana at start, active until an hour later, signed at signedAt.
-// refuses is the handler of a kind of deferred work a purchase never schedules: it fails the work as what.
-func refuses(what string) deferred.Handler {
-	return func(context.Context, string, []byte) error { return errors.New(what) }
-}
-
 func hourly(start, expires, signedAt time.Time) map[string]any {
 	return AppleTransaction(bundle, apple1, product, ana, start.Add(-time.Minute), expires, signedAt)
 }
@@ -136,14 +130,9 @@ func TestTheStoreIsAskedAboutASubscriptionWhenItsPeriodEnds(t *testing.T) {
 					t.Fatal(err)
 				}
 				time.Sleep(time.Until(later))
-				ticker, err := deferred.New(b.f, map[serverv1.DeferredKind]deferred.Handler{
+				ticker := deferredtest.Ticker(t, b.f, map[serverv1.DeferredKind]deferred.Handler{
 					serverv1.DeferredKind_DEFERRED_KIND_STORE_RECHECK: b.s.Recheck,
-					serverv1.DeferredKind_DEFERRED_KIND_DOORBELL:      refuses("a purchase rings no device"),
-					serverv1.DeferredKind_DEFERRED_KIND_ERASURE:       refuses("a purchase schedules no erasure"),
 				}, logging.New(io.Discard))
-				if err != nil {
-					t.Fatal(err)
-				}
 				if err := ticker.Tick(t.Context()); err != nil {
 					t.Fatal(err)
 				}

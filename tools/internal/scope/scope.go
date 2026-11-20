@@ -161,15 +161,16 @@ var Cgo []string
 // directories built as the server opens them, the server's API served as the server serves it, the replica's wait for a
 // landed copy, authz's answer as a handler asks for it, the networks' seed cases a replay reads, the fake of WhatsApp's
 // servers a linked client connects to, the check of an envelope server/sentry sends, FCM as the FCM sender meets it and
-// the doorbells it rang, bridgev2's own Bridge over a test network connector, our server as the core's memory windows
-// meet it, and the app as the core meets it. They alone hold the tests' shared helpers, and they decode their own fixture
-// files, which is where those enter.
+// the doorbells it rang, the deferred ticker with the kinds a case runs, bridgev2's own Bridge over a test network
+// connector, our server as the core's memory windows meet it, and the app as the core meets it. They alone hold the
+// tests' shared helpers, and they decode their own fixture files, which is where those enter.
 var Harness = []string{
 	Root + "/shared/sqlitetest", Root + "/shared/httpstub", Root + "/shared/logtest", Root + "/shared/killtest",
 	Root + "/shared/goldentest", Root + "/server/store/storetest", Root + "/server/api/apitest",
 	Root + "/server/replica/replicatest", Root + "/server/authz/authztest", Replay + "/replaytest",
 	Networks + "/whatsapp/whatsapptest", Root + "/server/sentry/sentrytest", Root + "/core/bridge/bridgetest",
 	Root + "/core/sync/windowtest", Root + "/core/host/hosttest", Root + "/server/push/fcm/fcmtest",
+	Root + "/server/deferred/deferredtest",
 }
 
 // Sinks are the packages that print or keep what they are given, each with the packages inside it (Under): fmt, log
