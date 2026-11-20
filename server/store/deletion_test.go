@@ -42,9 +42,9 @@ func TestABootErasesWhatARestoreBroughtBackOfADeletedUser(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = data.Close() })
-	if !slices.Equal(erased, []string{deleted}) || data.Erased != 1 || data.Tenants != 1 {
+	if !slices.Equal(erased, []string{deleted}) || data.Erased != 1 || data.Migrated != 1 {
 		t.Fatalf("the boot erased %q (%d files), migrating %d; want %s's file alone, then 1 file", erased, data.Erased,
-			data.Tenants, deleted)
+			data.Migrated, deleted)
 	}
 	if _, err := os.Stat(store.TenantPath(dir, kept)); err != nil {
 		t.Errorf("the file of a user who was not deleted: %v", err)

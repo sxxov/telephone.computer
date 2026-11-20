@@ -49,9 +49,12 @@ const readersMax = 4
 type Data struct {
 	// Control is control.db.
 	Control *sqltx.File
-	// Tenants is how many tenant files the boot migrated, and Applied how many migrations it applied to them and to
+	// Tenants are the data directory's tenant files, the server's one Tenants: whatever opens a tenant file takes it,
+	// so an erasure's Close closes the file to every holder.
+	Tenants *Tenants
+	// Migrated is how many tenant files the boot migrated, and Applied how many migrations it applied to them and to
 	// control.db.
-	Tenants, Applied int
+	Migrated, Applied int
 	// Erased is how many tenant files of deleted accounts the boot erased: files a restore brought back.
 	Erased int
 	// Unfinished is each deleted account whose erasure has not finished, as the deletion log marks it, for the boot to
@@ -85,6 +88,7 @@ func Open(ctx context.Context, dir string, now time.Time, erase Erase) (*Data, e
 	if err := d.migrateTenants(ctx, dir); err != nil {
 		return nil, errors.Join(err, d.Close())
 	}
+	d.Tenants = NewTenants(dir)
 	return d, nil
 }
 
@@ -152,7 +156,7 @@ func (d *Data) migrateTenants(ctx context.Context, dir string) error {
 		if err != nil {
 			return err
 		}
-		d.Tenants++
+		d.Migrated++
 		d.Applied += applied
 	}
 	return nil

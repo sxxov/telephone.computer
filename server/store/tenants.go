@@ -31,7 +31,8 @@ type held struct {
 // ErrClosed refuses to open a tenant file that Close closed for its user's erasure.
 var ErrClosed = errors.New("store: the tenant file is closed for its erasure")
 
-// NewTenants returns the tenant files of the data directory dir, none open yet.
+// NewTenants returns the tenant files of the data directory dir, none open yet. The server's one is Data's, which Open
+// makes; another is a test's, over a data directory it did not open.
 func NewTenants(dir string) *Tenants {
 	return &Tenants{dir: dir, files: map[string]*held{}, closed: map[string]bool{}}
 }

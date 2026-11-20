@@ -5,7 +5,6 @@ import (
 	"errors"
 	"io/fs"
 	"os"
-	"path/filepath"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -13,14 +12,20 @@ import (
 	"telephone.computer/server/store"
 )
 
-// held opens ana's tenant file in a new data directory's Tenants, and returns them, the file's path and the hold's
-// release.
+// held opens ana's tenant file in the Tenants store.Open hands back with a new data directory, the server's one, and
+// returns them, the file's path and the hold's release.
 func held(t *testing.T) (*store.Tenants, string, func() error) {
 	dir := t.TempDir()
-	if err := os.Mkdir(filepath.Join(dir, store.TenantsName), 0o700); err != nil {
+	data, err := store.Open(t.Context(), dir, boot, keep)
+	if err != nil {
 		t.Fatal(err)
 	}
-	tenants := store.NewTenants(dir)
+	t.Cleanup(func() {
+		if err := data.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	tenants := data.Tenants
 	_, release, err := tenants.Open(t.Context(), "ana")
 	if err != nil {
 		t.Fatal(err)

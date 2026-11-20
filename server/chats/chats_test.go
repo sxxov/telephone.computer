@@ -146,7 +146,7 @@ func boot(t testing.TB, dir, bucket string) *host {
 		}
 	})
 	copies := replica.New(config.Replica{Dir: bucket}, dir, logging.New(io.Discard))
-	return &host{dir: dir, control: data.Control, tenants: store.NewTenants(dir), copies: copies, booted: booted}
+	return &host{dir: dir, control: data.Control, tenants: data.Tenants, copies: copies, booted: booted}
 }
 
 // land runs a pass of each set, so the bucket holds every change made so far.

@@ -143,14 +143,15 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger, ready func
 		return err
 	}
 	defer func() { err = errors.Join(err, data.Close()) }()
-	logger.Info("migrated", logging.Attr.Files(data.Tenants), logging.Attr.Applied(data.Applied),
+	logger.Info("migrated", logging.Attr.Files(data.Migrated), logging.Attr.Applied(data.Applied),
 		logging.Attr.Erased(data.Erased))
 	// Every erasure not finished runs again, from its first step: a restart or a restore may have cut it short.
 	if err := identity.Requeue(ctx, data.Control, data.Unfinished, boot); err != nil {
 		return err
 	}
-	// The server's one Tenants: an erasure closes a deleted user's file in it to every holder.
-	erasure := identity.NewErasure(data.Control, store.NewTenants(cfg.DataDir), copies.Erase)
+	// The server's one Tenants, which server/chats takes too once it mounts: an erasure closes a deleted user's file in
+	// it to every holder.
+	erasure := identity.NewErasure(data.Control, data.Tenants, copies.Erase)
 
 	client := &http.Client{Transport: direct.Transport()}
 	tokens := idtoken.New(cfg.Identity, restoredAt, client, logger)

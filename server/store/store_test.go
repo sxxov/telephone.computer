@@ -140,8 +140,8 @@ func TestASecondBootAppliesNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = second.Close() })
-	if first.Tenants != 2 || first.Applied == 0 || second.Tenants != 2 || second.Applied != 0 {
+	if first.Migrated != 2 || first.Applied == 0 || second.Migrated != 2 || second.Applied != 0 {
 		t.Fatalf("boots migrated %d files applying %d, then %d applying %d; want 2 files, then nothing applied",
-			first.Tenants, first.Applied, second.Tenants, second.Applied)
+			first.Migrated, first.Applied, second.Migrated, second.Applied)
 	}
 }
