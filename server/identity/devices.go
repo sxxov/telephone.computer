@@ -177,6 +177,8 @@ func (s *Service) challenge(ctx context.Context, device string, gateway apiv1.Pu
 		return connect.NewError(connect.CodeFailedPrecondition, push.ErrGone)
 	case errors.Is(err, push.ErrNoGateway):
 		return connect.NewError(connect.CodeFailedPrecondition, push.ErrNoGateway)
+	case errors.Is(err, push.ErrForeign):
+		return connect.NewError(connect.CodeFailedPrecondition, push.ErrForeign)
 	default:
 		return err
 	}

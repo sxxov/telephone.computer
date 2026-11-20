@@ -406,6 +406,41 @@ func TestATokenNoGatewayTakesIsRefused(t *testing.T) {
 	})
 }
 
+func TestAChallengeToAnotherProjectsTokenIsRefused(t *testing.T) {
+	t.Parallel()
+	const mismatch = `{"error":{"code":403,"message":"` + logtest.Sentinel + `","status":"PERMISSION_DENIED",` +
+		`"details":[{"@type":"type.googleapis.com/google.firebase.fcm.v1.FcmError","errorCode":"SENDER_ID_MISMATCH"}]}}`
+	for name, tc := range map[string]struct {
+		status int
+		body   string
+		want   connect.Code
+	}{
+		"sender mismatch": {http.StatusForbidden, mismatch, connect.CodeFailedPrecondition},
+		"other 403":       {http.StatusForbidden, logtest.Sentinel, connect.CodeUnknown},
+		"other status":    {http.StatusInternalServerError, mismatch, connect.CodeUnknown},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				log := logtest.New(t)
+				s, _ := ringing(t, control.Open(t), log, fcmtest.Send(tc.status, tc.body))
+				ctx := t.Context()
+				held, err := signIn(ctx, s, "ana", 1)
+				if err != nil {
+					t.Fatal(err)
+				}
+				_, res, err := set(ctx, s, held, "fcm-foreign", "", "")
+				if err == nil || connect.CodeOf(err) != tc.want || res != nil {
+					t.Fatalf("the call = %v, %v; want %v", res, err, tc.want)
+				}
+				if form, holds := logtest.Holds(err.Error()); holds {
+					t.Errorf("the refusal quotes the answer, %s", form)
+				}
+			})
+		})
+	}
+}
+
 // A device revoked while it proves its token keeps no registration: whichever write commits first, the registration
 // goes with the device, or is refused for want of one.
 func TestARevokeRacingAPushRegistrationLeavesNone(t *testing.T) {

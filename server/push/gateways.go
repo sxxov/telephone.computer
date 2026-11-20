@@ -21,9 +21,12 @@ var ErrNoGateway = errors.New("the server rings no device through this push gate
 // ErrGone says the gateway takes no install with the token: the app was uninstalled, or the token never was one.
 var ErrGone = fcm.ErrGone
 
+// ErrForeign says the token belongs to a different sender's project.
+var ErrForeign = fcm.ErrForeign
+
 // Send rings token at gateway with bell, under collapse: a doorbell the gateway still holds for an offline device is
-// replaced by a later one under the same key. It returns ErrGone for a token no install takes, and ErrNoGateway for a
-// gateway the server rings nothing through.
+// replaced by a later one under the same key. It returns ErrGone for a token no install takes, ErrForeign for a
+// token from a different project, and ErrNoGateway for a gateway the server rings nothing through.
 func (g Gateways) Send(ctx context.Context, gateway apiv1.PushGateway, token, collapse string,
 	bell *apiv1.Doorbell,
 ) error {

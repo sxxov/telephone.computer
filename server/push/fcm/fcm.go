@@ -1,8 +1,9 @@
 // Package fcm is the server's one client of Firebase Cloud Messaging's HTTP v1 API (RFC §7.7): it rings an Android
 // device's FCM token with a doorbell, with the access tokens server/google gives the Firebase project's service
 // account. It is a boundary (RFC §8.3), since a send's answer enters here: a 404, or a 400 whose error detail names the
-// field message.token, says no install takes the token (ErrGone), and any other refusal is an error, so the work that
-// sent it backs off and retries. A refusal quotes nothing of an answer.
+// field message.token, says no install takes the token (ErrGone). A 403 with SENDER_ID_MISMATCH says the token
+// belongs to another project (ErrForeign). Work backs off and retries refusals other than ErrGone. A refusal quotes
+// nothing of an answer.
 package fcm
 
 import (
@@ -14,6 +15,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"time"
 
 	"google.golang.org/protobuf/proto"
@@ -45,6 +47,9 @@ const (
 // registration holding it is dropped.
 var ErrGone = errors.New("no install takes this FCM token")
 
+// ErrForeign says the FCM token belongs to a different sender's project.
+var ErrForeign = errors.New("this FCM token belongs to another sender's project")
+
 // Sender rings FCM tokens as one Firebase project's service account.
 type Sender struct {
 	project string
@@ -71,7 +76,7 @@ type message struct {
 
 // Send rings token with bell, at high priority so the device wakes at once, under collapse: a doorbell FCM still
 // holds for an offline device is replaced by a later one under the same key. It returns ErrGone when no install takes
-// the token.
+// the token, or ErrForeign when the token belongs to a different sender's project.
 func (s *Sender) Send(ctx context.Context, token, collapse string, bell *apiv1.Doorbell) error {
 	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
 	defer cancel()
@@ -104,11 +109,11 @@ func (s *Sender) Send(ctx context.Context, token, collapse string, bell *apiv1.D
 		return err
 	case status == http.StatusOK:
 		return nil
-	case status == http.StatusNotFound, status == http.StatusBadRequest && namesToken(answer):
+	case status == http.StatusNotFound, status == http.StatusBadRequest && slices.ContainsFunc(details(answer), namesToken):
 		return ErrGone
+	case status == http.StatusForbidden && slices.ContainsFunc(details(answer), senderMismatch):
+		return ErrForeign
 	case status == http.StatusUnauthorized:
-		// Only a 401 is about our bearer: a 403 (SENDER_ID_MISMATCH) is about the token a device gave, so it keeps
-		// the access token held.
 		s.tokens.Forget()
 	}
 	return fmt.Errorf("fcm: a send answered %d", status)
@@ -120,38 +125,44 @@ func authorize(req *http.Request, access sensitive.Secret) {
 	req.Header.Set("Authorization", "Bearer "+sensitive.RevealSecret(access))
 }
 
-// detail is one detail of a refusal: its type, and, in a google.rpc.BadRequest, the fields the request got wrong.
+// detail is one detail of a refusal: its type, a BadRequest's fields or an FcmError's code.
 type detail struct {
 	Type       string `json:"@type"`
+	ErrorCode  string `json:"errorCode"`
 	Violations []struct {
 		Field string `json:"field"`
 	} `json:"fieldViolations"`
 }
 
-// namesToken reports whether a 400's answer says the token is what FCM refused: a google.rpc.BadRequest detail
-// whose field violations all name message.token. Only that is read of the answer.
-func namesToken(answer []byte) bool {
+// details reads only the error details used to classify a refusal.
+func details(answer []byte) []detail {
 	var refused struct {
 		Error struct {
 			Details []detail `json:"details"`
 		} `json:"error"`
 	}
 	if json.Unmarshal(answer, &refused) != nil {
+		return nil
+	}
+	return refused.Error.Details
+}
+
+// namesToken reports whether a BadRequest detail's field violations all name message.token.
+func namesToken(d detail) bool {
+	if d.Type != "type.googleapis.com/google.rpc.BadRequest" || len(d.Violations) == 0 {
 		return false
 	}
-	for _, d := range refused.Error.Details {
-		if d.Type != "type.googleapis.com/google.rpc.BadRequest" || len(d.Violations) == 0 {
-			continue
-		}
-		token := true
-		for _, v := range d.Violations {
-			token = token && v.Field == "message.token"
-		}
-		if token {
-			return true
+	for _, v := range d.Violations {
+		if v.Field != "message.token" {
+			return false
 		}
 	}
-	return false
+	return true
+}
+
+// senderMismatch reports whether an FcmError detail says the token is for a different project.
+func senderMismatch(d detail) bool {
+	return d.Type == "type.googleapis.com/google.firebase.fcm.v1.FcmError" && d.ErrorCode == "SENDER_ID_MISMATCH"
 }
 
 // do sends req and reads its answer's status and, at most answerBytesMax of it, its body.
