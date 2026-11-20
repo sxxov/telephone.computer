@@ -33,8 +33,9 @@ A role is defined in `.claude/agents/<slug>.md`, and that file is the brief a se
 
 ## How roles work (every role follows this)
 
-**Start.** Read the manifesto once per session. Then read `agents.md`, your ticket (`mise run t show <id>`),
-the RFC sections it cites, and the recipe for your kind of change. Stop there unless the work needs more.
+**Start.** Read the manifesto once per session (`agents.md` is already loaded). Then read your ticket
+(`mise run t show <id>`), the RFC sections it cites by line range, and the recipe for your kind of change. Stop there
+unless the work needs more.
 
 **Own the outcome.** A ticket states a goal. If the goal needs work outside your domain, either do it in that domain's
 recipe and ask the owning role to review it, or hand it to that role through the delivery lead. Never route around a
@@ -57,7 +58,7 @@ silently.
 5. **Next:** what you would do next, and what you need from whom.
 
 **Hand off.** If you stop with the ticket unfinished, or with a review still to come, also write a hand-off file,
-`<ticket>.handoff.md` in the drive's folder your brief names, at most 40 lines. A fresh agent of your role starts from
+`<ticket>.handoff.md` in the folder your brief names, at most 40 lines. A fresh agent of your role starts from
 it in place of your session, so write what it could not learn from the diff:
 1. **State:** the branch, the worktree, the tip, what is committed and what is not, which checks passed and which
    never ran.
@@ -81,48 +82,51 @@ tool's ticket lands, use the nearest current equivalent and say which one you us
 | A schema change (API, core API, routes, tokens) | contracts engineer | the roles on both sides of the boundary |
 | A new table or migration | the owning domain's role | contracts engineer |
 | Anything touching raw content, logs or secrets | the owning role | security engineer (blocking review) |
-| A UI change | the flow owner | art director (blocking on critical and major findings) |
+| A flow's screens, before the owner sees them | the flow owner | art director (blocking on critical and major findings) |
 | A new lint rule, or a change to one | tooling engineer, by proposal | chief architect |
 | A reference module or recipe change | chief architect, by proposal | agent efficiency consultant, the domain's role |
 | An upstream patch or bump | mautrix engineer | security engineer for licence notes; product steward for behaviour changes |
 | A prompt, model or retrieval change | memory and AI engineer, gated by `mise run eval` | product steward |
 | What "the source app does" | product steward | the flow owner |
-| Merge order and batches | delivery lead | conformance reviewer (blocking on bugs, and items 2–4 in product code) |
+| Merge order | delivery lead | for a high-risk or content-path branch, its one reviewer (blocking on bugs, and items 2–4 in product code) |
 
 ## Running a role
 
 - **The delivery lead** is the principal session. It runs `mise run t ready`, picks the next ready tickets, and starts
   each role with the Agent tool, using `subagent_type` set to the role's slug and naming the ticket. Code-writing roles
   run in their own worktree.
-- **Drives.** Work runs in cycles of two drives, about 6:2 in wall clock and in spend:
-  - **Impl drive.** Builders take ready tickets. When a branch meets its done condition, or a slice its ticket names,
-    and `mise run check` passes, its author runs `mise run t review-me <id> -branch <branch>`, reports its worktree
-    and recipe, and stops; a fresh agent takes the next ticket. Nobody waits for a review, and no review runs.
-  - **Review and integration drive.** Reviewers take the `review-me` queue in dependency order, high-risk first.
-    Review is recursive: correctness, conventions, security, and nits where they are cheap. The author fixes in the
-    same drive, and the reviewer re-checks the fixes until the branch passes. Passed branches merge in one gated
-    batch. A branch that cannot pass in this drive goes back to the next impl drive (`mise run t start <id>`).
-- **High-risk changes** lock later design: a `schema/` change, a migration, a new boundary, a promotion to a shared
-  owner, a reference module or recipe, an upstream patch or bump, a lockfile. The delivery lead starts each one early
-  in an impl drive, as its own slice, and starts nothing that builds on it until it has passed review. Work that does
-  not depend on it runs meanwhile.
-- **One ticket, one agent.** Each ticket starts a fresh agent from the role's definition. The delivery lead continues
-  an agent with `SendMessage` only for its own ticket's review fixes; a new ticket or a new drive starts fresh.
-- **Short-lived agents.** Every call an agent makes resends all it has read and done, so a long-lived agent costs
-  more with each step. On 2026-11-15, seven agents past 150 tool calls were 72% of 41 agents' input.
-  - A builder hands in at the first slice that stands on its own. Near 150 tool calls it commits, reports what is
-    left, and stops.
-  - The delivery lead continues an author for one round of review fixes. A second round, a host hold or a usage
-    stop starts a fresh agent of the same role with the ticket, the branch, the worktree, the verdict's path and
-    the last agent's hand-off file ("Hand off", above).
-- **Reviewers** (conformance reviewer, security engineer, art director, a consulted domain owner) get the diff, the
-  images and the recipe, never the author's summary. They write their verdict to a file, and the author gets its path.
-  Each branch gets its own fresh reviewer, continued only for that branch's re-checks. Never queue a second branch
-  to a running reviewer.
-- **Slots.** The host sets how many agents build at once: as many as it has held without reaching the disk floor or
-  filling swap. The delivery lead starts that many, starts the next ready ticket as each one finishes, and lowers
-  the number for the rest of the drive the first time a limit is reached. Reviewers that only read are not counted.
+- **Cost is the budget** ([proposal 0021](proposals/0021-lean-execution.md)). Every call resends everything an agent
+  has read and done, so spend is calls × context. Targets per ticket: median ≤ $25, mean ≤ $40, at most three agents.
+- **One agent carries a ticket to green.** It builds, self-checks against its recipe and `mise run audit --diff`,
+  runs `mise run check`, and reports. The delivery lead continues the same agent (`SendMessage`) for its rebase and
+  its review fixes. A fresh agent of the role, started from the hand-off file ("Hand off", above), only when the
+  last one passed the soft line.
+- **Budgets by mechanism.** Builders stop hard at `maxTurns: 150`, reviewers at 40. At about 80 calls a builder
+  commits what stands, writes its hand-off and stops. A ticket that needs more is split by the delivery lead before
+  it starts, not after.
+- **Review only what locks design.** A branch whose ticket has `risk=high` (a `schema/` change, a migration, a new
+  boundary, a promotion to a shared owner, a reference module or recipe, an upstream patch or bump, a lockfile), or
+  whose diff touches content, logs, secrets or deletion, gets one review before it merges: one reviewer (the
+  security engineer for content paths, else the conformance reviewer, which also judges a boundary crossing), one
+  review and at most one re-check by that same reviewer. A bug or leak still open after it goes back to the same
+  author once more, and the lead checks that fix against the verdict line; anything else becomes a ticket. Every other branch merges on a green gate. Nothing
+  that builds on a high-risk change starts until it has merged.
+- **Merge continuously.** There are no drives. The author runs `mise run t review-me <id> -branch <branch>` when
+  `mise run check` passes; the lead gates and merges it as soon as the gate is free, one gate at a time, so no branch
+  waits long enough to need a rebase.
+- **The weekly sweep.** At the steward pass, one conformance reviewer reads the week's merged diff and audit
+  (`start-conformance-review`, "Weekly sweep"). Its findings become tickets or nothing; none starts mid-week.
+- **Flows, not tickets, meet the art director.** The flow owner asks for the art director once a flow's screens are
+  ready for the owner, with every changed snapshot at once, never per ticket.
+- **Intake.** Mid-sprint, a new ticket only for a gate blocker, a crash or data loss. Polish, nits and follow-ups go
+  into one batch ticket per flow; a chain of bugs in one area is one ticket for one agent.
+- **Reviewers** get the diff, the images and the recipe, never the author's summary. They write their verdict to a
+  file, and the author gets its path. One branch per reviewer.
+- **Slots.** At most four builders at once, each in a different domain where the ready list allows, so merges rarely
+  conflict. Lower it for the rest of the day the first time disk or swap runs short. Reviewers are not counted.
+- **Context.** Read the RFC and `docs/product.md` by section (`grep -n '^#'`, then a line range), never whole; read code
+  by range; filter searches and test output to what the change touches. A fresh agent's first call is about 10k
+  tokens; what it reads after that is carried on every call it makes.
 - **Changing the team.** Adding, merging or retiring a role is a proposal by the agent efficiency consultant, decided
   with the owner.
-- **Tools.** A role file's `tools:` line lists only the tools that role uses. Every tool a role has is resent with every
-  call it makes, and all of them together cost about 50k tokens a call.
+- **Tools.** A role file's `tools:` line lists only the tools that role uses; each one is resent with every call.

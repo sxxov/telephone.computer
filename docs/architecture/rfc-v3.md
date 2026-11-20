@@ -1621,7 +1621,9 @@ reference silently: it is the trigger for that proposal.
 
   Each metric has a shrink-only baseline, and a stale entry fails. It is the mechanical duplicate detector that
   reviewers, being language models, are not.
-- **The conformance reviewer** (`.claude/agents/conformance-reviewer.md`) runs **per merge**. It gets the diff, the
+- **The conformance reviewer** (`.claude/agents/conformance-reviewer.md`) runs on each high-risk branch before it
+  merges and as a weekly sweep of merged work ([proposal 0021](../proposals/0021-lean-execution.md); it ran **per
+  merge** until 2026-11-20). It gets the diff, the
   recipe and `mise run audit --diff`, never the author's summary, and answers:
   1. Did the change follow the recipe and its reference?
   2. Did it add a second implementation of anything?

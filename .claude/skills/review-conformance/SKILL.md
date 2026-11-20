@@ -1,6 +1,6 @@
 ---
 name: review-conformance
-description: Review a branch before it merges for a bug, a second implementation, a guard outside a boundary or a hand-written type, from its diff and the audit and never its author's summary; then re-check its fixes until it passes. Use as the conformance reviewer, on the delivery lead's prompt. To start a review: the `start-conformance-review` recipe.
+description: Review a branch before it merges for a bug, a second implementation, a guard outside a boundary or a hand-written type, from its diff and the audit and never its author's summary; then re-check its fixes once. Use as the conformance reviewer, on the delivery lead's prompt. To start a review: the `start-conformance-review` recipe.
 ---
 
 # Review a branch's conformance
@@ -23,7 +23,7 @@ description: Review a branch before it merges for a bug, a second implementation
    bounding a size, count, time or rate (a timeout, interval, window, backoff or cap); a literal's fix: a constant in
    its owning package. A limit a `mise.toml` task passes on its `run` line is the task's: a tool's copy is item 4;
    fix: the task passes it to the tool as a flag. An upstream default our code computes with gets one constant of ours.
-6. With other diff files for the same drive, look in each for a second copy of what this branch adds (item 2). The
+6. With other in-flight diff files, look in each for a second copy of what this branch adds (item 2). The
    branch that merges later converts, so write it against this branch only when the prompt's order merges it later.
 7. In the commits file (each hash, then its files, oldest first), each of these lands alone, before what needs it: a
    `schema/` change (RFC §8.1; its generated code, and a new service's unserved mount), a new boundary's row and

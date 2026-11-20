@@ -12,9 +12,10 @@ What happens next, and who does it. The [RFC](architecture/rfc-v3.md) is locked 
   - `mise run t drive` gives the review queue and what is in progress; `mise run t progress` counts each gate.
 - The delivery lead takes tickets in the plan's order (ids are names, not order) once their **needs** are closed,
   and starts each with its **role**. Tickets in different domains run in parallel.
-- Work runs in impl drives and review drives, about 6:2 ([team.md](team.md), "Running a role"). An author whose
-  branch is ready runs `mise run t review-me <id> -branch <branch>`. A high-risk change's dependents start once it has
-  passed review.
+- Work merges continuously, priced per ticket ([team.md](team.md), "Running a role"; proposal
+  [0021](proposals/0021-lean-execution.md)). An author whose branch is green runs `mise run t review-me <id> -branch
+  <branch>`; only a high-risk or content-path branch is reviewed before its gate. Its dependents start once it merges.
+- New tickets mid-sprint only for a gate blocker, a crash or data loss; the rest go to the flow's batch ticket.
 - **A ticket is a goal, not a fence.** If the right fix lies outside it, do it through the owning role. If the ticket
   is wrong, say so in your report.
 - A finished ticket is closed with `mise run t done <id> <commit>`, never deleted. Its commit subject is the ticket's
@@ -30,11 +31,11 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | Duty | Role |
 | --- | --- |
 | Steward pass: audit trend, open proposals, churn hotspots → tickets | chief-architect, with delivery-lead |
-| Conformance review of every merge | conformance-reviewer |
+| Weekly sweep of the week's merged diff | conformance-reviewer |
 | Upstream releases: changelog, bump, replays, carried-patch count | mautrix-engineer |
 | Eval regression and AI cost per 1,000 messages | memory-ai-engineer |
 | Gate p90, check time, flaky tests | test-architect, tooling-engineer |
-| Tokens and wall-clock per ticket; doc and recipe sizes | agent-efficiency-consultant |
+| Spend per ticket against proposal 0021's targets; doc and recipe sizes | agent-efficiency-consultant |
 | The WhatsApp primary emulator online at least every 10 days; host disk | device-lab-engineer |
 | Restore drill and staging hardening at each gate | server-engineer, security-engineer |
 | `mise run nightly` once a day | delivery-lead |

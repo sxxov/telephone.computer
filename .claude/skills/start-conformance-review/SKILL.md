@@ -1,41 +1,52 @@
 ---
 name: start-conformance-review
-description: Start the conformance reviews of a review drive's `review-me` branches: which branches skip it, the diff, commits and audit files to write, the reviewer's only prompt, the re-check prompt, and where each verdict goes. Use as the delivery lead, in each review and integration drive. To run one: the `review-conformance` recipe.
+description: Start the one review a high-risk or content-path `review-me` branch gets before its gate, and the weekly sweep of merged work: which branches are reviewed, the diff, commits and audit files to write, the reviewer's only prompt, the one re-check, and where each verdict goes. Use as the delivery lead. To run one: the `review-conformance` recipe.
 ---
 
-# Start a review drive's conformance reviews
+# Start a branch's review, or the weekly sweep
 
 ## Steps
-1. Take the drive's `review-me` branches in the order `mise run t drive` gives: high-risk first, then the plan's.
-   Skip a branch whose files (`git diff --name-only main...<branch>`) are all Markdown under `docs/` or `.claude/`.
+1. Take `review-me` branches in the order `mise run t drive` gives. Review only a branch whose ticket has
+   `risk=high`, or whose diff touches content paths, logs, secrets, deletion, the recorder or a lockfile; its reviewer
+   is the security engineer for those paths, else the conformance reviewer. Every other branch goes straight to
+   step 5.
 2. Once `git -C <worktree> status --short` prints nothing, write the inputs, unread, to a folder `<dir>`, leaving out
    the generated copies, which `mise run check:gen` holds to upstream plus the patches the diff keeps:
    `git diff main...<branch> --output=<dir>/<branch>.diff -- . ':!third_party/gen'`,
    `mise -C <worktree> run audit --diff > <dir>/<branch>.audit` and
    `git log --reverse --format=%h --name-only main..<branch> --output=<dir>/<branch>.commits -- . ':!third_party/gen'`.
-3. Start the role (Agent tool, `subagent_type` `conformance-reviewer`) with only this prompt: "Run the
+3. Start step 1's reviewer (Agent tool, `subagent_type` `conformance-reviewer` or `security-engineer`) with only
+   this prompt (the security engineer's adds: "Also judge custody: raw content, logs, secrets, deletion."): "Run the
    `review-conformance` recipe. Diff: <file>. Commits: <file>. Audit: <file>. Worktree: <path>. Kind of change: the
-   <name> recipe (or RFC §<n> while it has none). Same drive: <the other branches' diff files, or none>, merging in
-   this order: <the branches, this one included>. Verdict: <dir>/<branch>.verdict." Never add the author's report, the
-   ticket's text or a commit message.
-4. BLOCK: run `mise run t verdict <id> <verdict file>`, and send the author only that path. The author fixes in this
-   drive. Then write the fixes alone, less the copies as in step 2
+   <name> recipe (or RFC §<n> while it has none). In flight: <the other queued branches' diff files, or none>,
+   merging in this order: <the branches, this one included>. Verdict: <dir>/<branch>.verdict." Never add the author's
+   report, the ticket's text or a commit message. One reviewer per branch, never two side by side.
+4. BLOCK: run `mise run t verdict <id> <verdict file>`, and send the author (the same agent, continued) only that
+   path. Then write the fixes alone, less the copies as in step 2
    (`git diff <reviewed tip>..<branch> --output=<dir>/<branch>.r<n>.diff -- . ':!third_party/gen'`), and continue
-   the same reviewer with only: "Re-check. Delta: <file>. Verdict: <the verdict file>." Repeat until PASS.
-5. Only a branch with a PASS, or skipped in step 1, joins the drive's gate batch. Close each merged one with
-   `mise run t done <id> <commit>`. One still blocked when the drive ends goes back with `mise run t start <id>`.
-6. PROPOSE lines, and NIT lines the author left, wait for the steward pass at the end of the drive. Never send them
-   one at a time.
+   the same reviewer once with only: "Re-check. Delta: <file>. Verdict: <the verdict file>." There is no second
+   re-check: a bug or leak still open goes back to the author once more, and you check that fix against its verdict
+   line; anything else becomes a ticket.
+5. Gate and merge the branch as soon as the gate is free. Close it with `mise run t done <id> <commit>`.
+6. PROPOSE lines, and NIT lines the author left, wait for the weekly steward pass. Never send them one at a time.
+
+## Weekly sweep
+At the steward pass, with `<from>` the last sweep's commit, write `mise run audit --diff --base <from> >
+<dir>/sweep.audit`, then for each of `core`, `server`, `shared` and `schema` that changed, its product code alone:
+`git diff <from>..main --output=<dir>/sweep-<d>.diff -- <d> ':!*_test.go' ':!**/gen/**' ':!**/testdata/**'`.
+Start one conformance reviewer per file (`model: "sonnet"` on the call) with step 3's prompt, `In flight: none`, the
+worktree the main checkout, and verdict `<dir>/sweep-<d>.verdict`. Each finding becomes a ticket, a proposal or
+nothing at the steward pass; none blocks. `tools/` and tests are not swept (their findings are NIT lines).
 
 ## Reference
 - `.claude/skills/review-conformance/SKILL.md`: its steps 1, 6, 7 and 10 read step 3's and step 4's fields; change
   both in one commit.
 - `.claude/agents/conformance-reviewer.md`: the role step 3 starts.
-- `docs/team.md`: "Running a role" (the drives, high-risk changes).
+- `docs/team.md`: "Running a role" (what is reviewed, merging, the sweep); proposal 0021 (why).
 - `docs/architecture/rfc-v3.md`: §11.5 (the reviewer's inputs).
 
 ## Done when
 - The reviewer got step 3's prompt, or step 4's, with its fields filled in, and nothing else.
-- Each branch in a gate batch has a PASS, or step 1 skipped it.
+- Each merged branch had a PASS, or step 1 sent it straight to the gate; no branch had a second re-check.
 - Each author got a verdict file's path, never its findings retyped.
-- The drive's PROPOSE and NIT lines reached the steward pass together.
+- The week's PROPOSE and NIT lines, and the sweep's verdict, reached the steward pass together.

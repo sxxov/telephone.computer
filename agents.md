@@ -2,7 +2,7 @@
 
 A messenger with source-app parity (WhatsApp first, then Instagram, Messenger and any network mautrix bridges), plus AI
 memories and Space-shared reply suggestions: iOS (SwiftUI) and Android (Compose) apps over one Go core; one Go server.
-Read the [manifesto](docs/manifesto.md) once a session, then "How roles work" in [the team](docs/team.md).
+Read the [manifesto](docs/manifesto.md), then "How roles work" in [the team](docs/team.md). Read docs by section only.
 
 ## Not built yet
 Each item goes when its ticket lands. Meanwhile use the nearest current tool and name it in your report.
