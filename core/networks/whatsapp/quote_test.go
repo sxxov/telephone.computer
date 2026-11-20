@@ -214,5 +214,5 @@ func convertReply(t *testing.T, recorded *events.Message, quoted *waE2E.Message,
 		}
 		return converted
 	}
-	return reply{bridge: br, convert: convert}
+	return reply{bridge: br.Bridge, convert: convert}
 }

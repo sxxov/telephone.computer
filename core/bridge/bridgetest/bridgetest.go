@@ -1,7 +1,7 @@
 // Package bridgetest runs bridgev2's own Bridge in a test: the L1 shape for code that drives bridgev2. The Bridge is
-// upstream's, started as upstream starts one, over a test network connector and the Matrix side the test gives, with
-// nothing of ours between them. Each login's client is the test's own, so a case says what the network answers, and
-// reads what bridgev2 did through the Matrix side or the client.
+// upstream's, started as upstream starts one, over the network connector and the Matrix side the test gives, with
+// nothing of ours between them. Over a Network, each login's client is the test's own, so a case says what the network
+// answers, and reads what bridgev2 did through the Matrix side or the client.
 package bridgetest
 
 import (
@@ -14,6 +14,7 @@ import (
 	"go.mau.fi/util/dbutil"
 	"maunium.net/go/mautrix/bridgev2"
 	"maunium.net/go/mautrix/bridgev2/bridgeconfig"
+	"maunium.net/go/mautrix/bridgev2/commands"
 	"maunium.net/go/mautrix/bridgev2/database"
 	"maunium.net/go/mautrix/id"
 )
@@ -98,8 +99,9 @@ type Setup struct {
 	// DB is bridgev2's database, such as an empty file of shared/sqlitetest's. The bridge closes it when it stops.
 	DB *sql.DB
 	// Matrix is the Matrix side, which bridgev2 calls with what it bridges.
-	Matrix  bridgev2.MatrixConnector
-	Network *Network
+	Matrix bridgev2.MatrixConnector
+	// Network is the network connector: a Network, or a network's own, such as mautrix-whatsapp's.
+	Network bridgev2.NetworkConnector
 	// Config is bridgev2's config.
 	Config bridgeconfig.BridgeConfig
 	// Log is bridgev2's logger. The zero Logger logs nothing.
@@ -124,7 +126,7 @@ func Start(ctx context.Context, s Setup) (*Bridge, error) {
 	}
 	config := s.Config
 	b := &Bridge{Bridge: bridgev2.NewBridge("test", db, s.Log, &config, s.Matrix, s.Network,
-		func(*bridgev2.Bridge) bridgev2.CommandProcessor { return nil })}
+		commands.NewProcessor)}
 	if err := b.StartConnectors(ctx); err != nil {
 		b.Stop()
 		return nil, err

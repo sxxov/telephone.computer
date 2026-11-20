@@ -10,7 +10,6 @@ import (
 
 	"github.com/rs/zerolog"
 	"go.mau.fi/mautrix-whatsapp/pkg/connector"
-	"go.mau.fi/util/dbutil"
 	"go.mau.fi/util/exhttp"
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/types/events"
@@ -18,9 +17,9 @@ import (
 	"gopkg.in/yaml.v3"
 	"maunium.net/go/mautrix/bridgev2"
 	"maunium.net/go/mautrix/bridgev2/bridgeconfig"
-	"maunium.net/go/mautrix/bridgev2/commands"
 
 	"telephone.computer/core/bridge"
+	"telephone.computer/core/bridge/bridgetest"
 	"telephone.computer/core/networks/whatsapp/whatsapptest"
 	"telephone.computer/core/store"
 	"telephone.computer/shared/logging"
@@ -154,33 +153,28 @@ func (l *pairedLate) Infof(msg string, args ...any) {
 
 // startBridge starts bridgev2 over mautrix-whatsapp and the core's Matrix side, dialing server alone, and returns
 // what bridgev2, the connector and the core's Matrix side log at error level, such as a failed fetch.
-func startBridge(t *testing.T, server *whatsapptest.Server) (*bridgev2.Bridge, *connector.WhatsAppConnector,
+func startBridge(t *testing.T, server *whatsapptest.Server) (*bridgetest.Bridge, *connector.WhatsAppConnector,
 	*logtest.Writer,
 ) {
 	network := &connector.WhatsAppConnector{}
 	if err := yaml.Unmarshal([]byte(connector.ExampleConfig), &network.Config); err != nil {
 		t.Fatal(err)
 	}
-	db, err := dbutil.NewWithDB(upstreamSQLite.Open(t), "sqlite3")
+	logged := &logtest.Writer{}
+	br, err := bridgetest.Start(t.Context(), bridgetest.Setup{
+		DB:      upstreamSQLite.Open(t),
+		Matrix:  matrix{Connector: bridge.New(coreSQLite.Open(t), logging.New(logged)), dial: server.Settings()},
+		Network: network,
+		Config: bridgeconfig.BridgeConfig{CommandPrefix: "!wa", Permissions: bridgeconfig.PermissionConfig{
+			string(bridge.UserID): &bridgeconfig.Permissions{SendEvents: true, Login: true},
+		}},
+		Log:  zerolog.New(logged).Level(zerolog.ErrorLevel),
+		User: bridge.UserID,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	logged := &logtest.Writer{}
-	config := bridgeconfig.BridgeConfig{CommandPrefix: "!wa", Permissions: bridgeconfig.PermissionConfig{
-		string(bridge.UserID): &bridgeconfig.Permissions{SendEvents: true, Login: true},
-	}}
-	br := bridgev2.NewBridge("whatsapp", db, zerolog.New(logged).Level(zerolog.ErrorLevel), &config,
-		matrix{Connector: bridge.New(coreSQLite.Open(t), logging.New(logged)), dial: server.Settings()}, network,
-		func(br *bridgev2.Bridge) bridgev2.CommandProcessor { return commands.NewProcessor(br) })
-	if err := br.StartConnectors(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { // before the fake closes, so no login reconnects to a fake that is gone
-		br.Stop()
-		for _, ul := range br.GetAllCachedUserLogins() {
-			ul.BridgeState.Destroy()
-		}
-	})
+	t.Cleanup(br.Stop) // before the fake closes, so no login reconnects to a fake that is gone
 	return br, network, logged
 }
 
