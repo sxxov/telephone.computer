@@ -22,6 +22,7 @@ import (
 	"telephone.computer/server/identity"
 	"telephone.computer/server/replica"
 	"telephone.computer/server/store"
+	controldb "telephone.computer/server/store/control/gen"
 	"telephone.computer/shared/logging"
 	"telephone.computer/shared/logtest"
 	"telephone.computer/shared/sqltx"
@@ -80,12 +81,11 @@ func deleted(t *testing.T, s *identity.Service, phone, ana string, logged bool) 
 		return
 	}
 	if err := s.Control().Write(t.Context(), func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(t.Context(), `INSERT INTO deletion_log (user_id, deleted_at) VALUES (?, 1)`,
-			ana); err != nil {
+		q := controldb.New(tx)
+		if err := q.LogDeletion(t.Context(), controldb.LogDeletionParams{UserID: ana, DeletedAt: 1}); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(t.Context(), `DELETE FROM users WHERE id = ?`, ana)
-		return err
+		return q.DeleteUser(t.Context(), ana)
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -192,8 +192,9 @@ func signedUp(t *testing.T, s *identity.Service, f *sqltx.File) (string, string)
 	}
 	if err := f.Write(t.Context(), func(tx *sql.Tx) error {
 		for _, key := range chatKeys {
-			if _, err := tx.ExecContext(t.Context(), `INSERT INTO chats (owner_id, chat_key, canonical_id,
-				registered_at) VALUES (?, ?, ?, 1)`, user, key, key); err != nil {
+			if err := controldb.New(tx).RegisterChat(t.Context(), controldb.RegisterChatParams{
+				OwnerID: user, ChatKey: key, CanonicalID: key, RegisteredAt: 1,
+			}); err != nil {
 				return err
 			}
 		}
