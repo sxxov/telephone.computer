@@ -183,6 +183,9 @@ func TestDeletingAnAccountSignsEveryDeviceOutAndLogsIt(t *testing.T) {
 	if _, err := devices(ctx, s, other); err != nil {
 		t.Errorf("the other member's session = %v; want it live", err)
 	}
+	if n, err := count(f, "deferred", "kind = 'doorbell'"); err != nil || n != 1 {
+		t.Errorf("the deletion scheduled %d doorbells (%v); want the other member's device's alone", n, err)
+	}
 	if v, err := version(ctx, f, ben); err != nil || v <= seen {
 		t.Errorf("the other member's state version = %d (%v); want past %d, so they learn the member left", v, err, seen)
 	}
@@ -319,5 +322,43 @@ func TestSigningInAgainAfterADeletionMakesANewUser(t *testing.T) {
 	}
 	if ok, err := logged(ctx, f, user); err != nil || ok {
 		t.Errorf("the deletion log names the new user: %t (%v); want not", ok, err)
+	}
+}
+
+// A device signed out while its deletion ran answers as the gate does, and deletes nothing.
+func TestADeletionFromADeviceSignedOutMeanwhileIsRefusedAsSignedOut(t *testing.T) {
+	t.Parallel()
+	log := logtest.New(t)
+	f := control.Open(t)
+	ctx := t.Context()
+	s := serve(f, log)
+	phone, err := signIn(ctx, s, "ana", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	laptop, err := signIn(ctx, s, "ana", 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	phoneCtx, err := apitest.Admitted(ctx, s.Control(), apiv1connect.AuthServiceDeleteAccountProcedure, phone)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := apitest.Admitted(ctx, s.Control(), apiv1connect.AuthServiceSignOutProcedure, phone)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SignOut(out, apiv1server.SignOutRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	req, err := deleteAs("ana", nonce(3))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.DeleteAccount(phoneCtx, req); !errors.Is(err, session.ErrSignIn) {
+		t.Fatalf("DeleteAccount from a device signed out meanwhile = %v; want refused as signed out", err)
+	}
+	if _, err := devices(ctx, s, laptop); err != nil {
+		t.Errorf("the account's other session = %v; want it live, since nothing was deleted", err)
 	}
 }

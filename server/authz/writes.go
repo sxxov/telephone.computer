@@ -105,11 +105,11 @@ func BumpMembers(ctx context.Context, tx *sql.Tx, space string, at time.Time) er
 // its store subscription with no one who can cancel it.
 var ErrOwner = errors.New("you own a Space: transfer it to another member, or delete it, before deleting your account")
 
-// Depart readies user's account for deletion through tx, the deletion's transaction: it refuses, FailedPrecondition
-// wrapping ErrOwner, while they own a Space, and otherwise moves the state of the members of every Space they are in,
-// at, before the deletion's cascade removes their memberships, so the others learn they left. It is the account's own
-// act, so it takes no Grant.
-func Depart(ctx context.Context, tx *sql.Tx, user string, at time.Time) error {
+// Depart deletes user's account through tx, the deletion's transaction, by calling leave, which removes their
+// memberships through the cascade: it refuses first, FailedPrecondition wrapping ErrOwner, while they own a Space, and
+// after leave moves the state of the members left in every Space they were in, at, so the others learn they left and
+// no doorbell rings a device the deletion removed. It is the account's own act, so it takes no Grant.
+func Depart(ctx context.Context, tx *sql.Tx, user string, at time.Time, leave func() error) error {
 	spaces, err := authzdb.New(tx).UserSpaces(ctx, user)
 	if err != nil {
 		return err
@@ -118,6 +118,9 @@ func Depart(ctx context.Context, tx *sql.Tx, user string, at time.Time) error {
 		if s.Role == apiv1.Role_ROLE_OWNER {
 			return connect.NewError(connect.CodeFailedPrecondition, ErrOwner)
 		}
+	}
+	if err := leave(); err != nil {
+		return err
 	}
 	for _, s := range spaces {
 		if err := BumpMembers(ctx, tx, s.ID, at); err != nil {
