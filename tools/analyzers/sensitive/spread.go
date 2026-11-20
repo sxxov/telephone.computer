@@ -178,16 +178,25 @@ func (f *flow) spreadCall(call *ast.CallExpr) {
 	f.buffer(call)
 	if fn != nil && fn.Pkg() == f.pass.Pkg && !f.encoder(fn) && !f.sender(fn) {
 		sig := fn.Origin().Signature()
-		for i, arg := range call.Args {
+		args, recvArg := call.Args, ast.Expr(nil)
+		if sel != nil {
+			switch s := info.Selections[sel]; {
+			case s != nil && s.Kind() == types.MethodExpr && len(args) > 0: // the receiver comes first
+				args, recvArg = args[1:], args[0]
+			case s != nil && s.Kind() == types.MethodVal:
+				recvArg = sel.X
+			}
+		}
+		for i, arg := range args {
 			if params := sig.Params(); params.Len() > 0 {
 				p := params.At(min(i, params.Len()-1))
 				f.markVar(p, f.taint(arg))
 				f.write(arg, f.outs[p], given.Reference(info.TypeOf(arg)))
 			}
 		}
-		if recv := sig.Recv(); recv != nil && sel != nil {
-			f.markVar(recv, f.taint(sel.X))
-			f.write(sel.X, f.outs[recv], given.Reference(info.TypeOf(sel.X)))
+		if recv := sig.Recv(); recv != nil && recvArg != nil {
+			f.markVar(recv, f.taint(recvArg))
+			f.write(recvArg, f.outs[recv], given.Reference(info.TypeOf(recvArg)))
 		}
 	}
 	for _, callee := range f.known.Followed(call) {
