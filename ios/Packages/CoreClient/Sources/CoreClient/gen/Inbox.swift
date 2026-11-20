@@ -168,8 +168,9 @@ public struct InboxRow: ObservedRow {
     public var kind: ChatKind
     /// The newest message, or none.
     public var preview: InboxPreview
-    /// The chat's last activity, which orders the unpinned chats.
-    public var lastActivityAt: Date
+    /// The chat's last activity, which orders the unpinned chats; absent for a chat with none the phone knows, which
+    /// sorts after every chat with activity and shows no time.
+    public var lastActivityAt: Date?
     /// How many messages the user has not read.
     public var unread: UInt32
     /// The user marked the chat unread.
@@ -183,7 +184,7 @@ public struct InboxRow: ObservedRow {
     /// The letters of the chat's name its letter avatar shows when it has no picture, worked out by the core.
     public var initials: String
 
-    public init(key: String = "", title: String = "", avatar: String = "", accountKey: String = "", networkName: String = "", kind: ChatKind, preview: InboxPreview, lastActivityAt: Date, unread: UInt32 = 0, markedUnread: Bool = false, pinned: Bool = false, archived: Bool = false, muted: Bool = false, initials: String = "") {
+    public init(key: String = "", title: String = "", avatar: String = "", accountKey: String = "", networkName: String = "", kind: ChatKind, preview: InboxPreview, lastActivityAt: Date? = nil, unread: UInt32 = 0, markedUnread: Bool = false, pinned: Bool = false, archived: Bool = false, muted: Bool = false, initials: String = "") {
         self.key = key
         self.title = title
         self.avatar = avatar
@@ -466,7 +467,7 @@ extension InboxRow: ProtoMessage {
             default: try r.skip(tag.wire)
             }
         }
-        self.init(key: key, title: title, avatar: avatar, accountKey: accountKey, networkName: networkName, kind: try required(kind, "core.v1.InboxRow.kind"), preview: try required(preview, "core.v1.InboxRow.preview"), lastActivityAt: try required(lastActivityAt, "core.v1.InboxRow.last_activity_at"), unread: unread, markedUnread: markedUnread, pinned: pinned, archived: archived, muted: muted, initials: initials)
+        self.init(key: key, title: title, avatar: avatar, accountKey: accountKey, networkName: networkName, kind: try required(kind, "core.v1.InboxRow.kind"), preview: try required(preview, "core.v1.InboxRow.preview"), lastActivityAt: lastActivityAt, unread: unread, markedUnread: markedUnread, pinned: pinned, archived: archived, muted: muted, initials: initials)
     }
 
     func write(to w: inout ProtoWriter) {
@@ -477,7 +478,7 @@ extension InboxRow: ProtoMessage {
         w.string(5, networkName)
         w.enumValue(6, kind)
         w.message(7, preview)
-        w.message(8, lastActivityAt)
+        if let v = lastActivityAt { w.message(8, v) }
         w.uint32(9, unread)
         w.bool(10, markedUnread)
         w.bool(11, pinned)
@@ -489,7 +490,7 @@ extension InboxRow: ProtoMessage {
 
 extension InboxRow: Redacting {
     public var customMirror: Mirror {
-        Mirror(self, children: ["key": Redacted(), "title": Redacted(), "avatar": Redacted(), "accountKey": Redacted(), "networkName": networkName, "kind": kind, "preview": preview, "lastActivityAt": lastActivityAt, "unread": unread, "markedUnread": markedUnread, "pinned": pinned, "archived": archived, "muted": muted, "initials": Redacted()], displayStyle: .struct)
+        Mirror(self, children: ["key": Redacted(), "title": Redacted(), "avatar": Redacted(), "accountKey": Redacted(), "networkName": networkName, "kind": kind, "preview": preview, "lastActivityAt": lastActivityAt as Any, "unread": unread, "markedUnread": markedUnread, "pinned": pinned, "archived": archived, "muted": muted, "initials": Redacted()], displayStyle: .struct)
     }
 }
 

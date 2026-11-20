@@ -323,8 +323,9 @@ data class InboxRow(
     val kind: ChatKind,
     // The newest message, or none.
     val preview: InboxPreview,
-    // The chat's last activity, which orders the unpinned chats.
-    val lastActivityAt: Instant,
+    // The chat's last activity, which orders the unpinned chats; absent for a chat with none the phone knows, which
+    // sorts after every chat with activity and shows no time.
+    val lastActivityAt: Instant? = null,
     // How many messages the user has not read.
     val unread: Int = 0,
     // The user marked the chat unread.
@@ -376,7 +377,7 @@ data class InboxRow(
                     else -> r.skip(tag)
                 }
             }
-            return InboxRow(key = key, title = title, avatar = avatar, accountKey = accountKey, networkName = networkName, kind = required(kind, "core.v1.InboxRow.kind"), preview = required(preview, "core.v1.InboxRow.preview"), lastActivityAt = required(lastActivityAt, "core.v1.InboxRow.last_activity_at"), unread = unread, markedUnread = markedUnread, pinned = pinned, archived = archived, muted = muted, initials = initials)
+            return InboxRow(key = key, title = title, avatar = avatar, accountKey = accountKey, networkName = networkName, kind = required(kind, "core.v1.InboxRow.kind"), preview = required(preview, "core.v1.InboxRow.preview"), lastActivityAt = lastActivityAt, unread = unread, markedUnread = markedUnread, pinned = pinned, archived = archived, muted = muted, initials = initials)
         }
 
         override fun write(w: ProtoWriter, value: InboxRow) {
@@ -387,7 +388,7 @@ data class InboxRow(
             w.string(5, value.networkName)
             w.enumValue(6, value.kind)
             w.message(7, value.preview, InboxPreview)
-            w.message(8, value.lastActivityAt, TimestampCodec)
+            value.lastActivityAt?.let { w.message(8, it, TimestampCodec) }
             w.uint32(9, value.unread)
             w.bool(10, value.markedUnread)
             w.bool(11, value.pinned)

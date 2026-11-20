@@ -148,8 +148,9 @@ message InboxRow {
   ChatKind kind = 6;
   // The newest message, or none.
   InboxPreview preview = 7;
-  // The chat's last activity, which orders the unpinned chats.
-  google.protobuf.Timestamp last_activity_at = 8;
+  // The chat's last activity, which orders the unpinned chats; absent for a chat with none the phone knows, which
+  // sorts after every chat with activity and shows no time.
+  optional google.protobuf.Timestamp last_activity_at = 8;
   // How many messages the user has not read.
   uint32 unread = 9;
   // The user marked the chat unread.

@@ -788,8 +788,9 @@ type InboxRow struct {
 	Kind ChatKind `protobuf:"varint,6,opt,name=kind,proto3,enum=core.v1.ChatKind" json:"kind,omitempty"`
 	// The newest message, or none.
 	Preview *InboxPreview `protobuf:"bytes,7,opt,name=preview,proto3" json:"preview,omitempty"`
-	// The chat's last activity, which orders the unpinned chats.
-	LastActivityAt *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=last_activity_at,json=lastActivityAt,proto3" json:"last_activity_at,omitempty"`
+	// The chat's last activity, which orders the unpinned chats; absent for a chat with none the phone knows, which
+	// sorts after every chat with activity and shows no time.
+	LastActivityAt *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=last_activity_at,json=lastActivityAt,proto3,oneof" json:"last_activity_at,omitempty"`
 	// How many messages the user has not read.
 	Unread uint32 `protobuf:"varint,9,opt,name=unread,proto3" json:"unread,omitempty"`
 	// The user marked the chat unread.
@@ -1226,7 +1227,7 @@ const file_core_v1_inbox_proto_rawDesc = "" +
 	"\x14ObserveInboxResponse\x12\x1a\n" +
 	"\bsnapshot\x18\x01 \x01(\bR\bsnapshot\x12%\n" +
 	"\x04rows\x18\x02 \x03(\v2\x11.core.v1.InboxRowR\x04rows\x12,\n" +
-	"\achanges\x18\x03 \x03(\v2\x12.core.v1.RowChangeR\achanges\"\xf3\x03\n" +
+	"\achanges\x18\x03 \x03(\v2\x12.core.v1.RowChangeR\achanges\"\x8d\x04\n" +
 	"\bInboxRow\x12\x16\n" +
 	"\x03key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\x03key\x12\x1a\n" +
 	"\x05title\x18\x02 \x01(\tB\x04\x88\xb5\x18\x01R\x05title\x12\x1c\n" +
@@ -1235,15 +1236,16 @@ const file_core_v1_inbox_proto_rawDesc = "" +
 	"accountKey\x12'\n" +
 	"\fnetwork_name\x18\x05 \x01(\tB\x04\x88\xb5\x18\x03R\vnetworkName\x12%\n" +
 	"\x04kind\x18\x06 \x01(\x0e2\x11.core.v1.ChatKindR\x04kind\x12/\n" +
-	"\apreview\x18\a \x01(\v2\x15.core.v1.InboxPreviewR\apreview\x12D\n" +
-	"\x10last_activity_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\x0elastActivityAt\x12\x16\n" +
+	"\apreview\x18\a \x01(\v2\x15.core.v1.InboxPreviewR\apreview\x12I\n" +
+	"\x10last_activity_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampH\x00R\x0elastActivityAt\x88\x01\x01\x12\x16\n" +
 	"\x06unread\x18\t \x01(\rR\x06unread\x12#\n" +
 	"\rmarked_unread\x18\n" +
 	" \x01(\bR\fmarkedUnread\x12\x16\n" +
 	"\x06pinned\x18\v \x01(\bR\x06pinned\x12\x1a\n" +
 	"\barchived\x18\f \x01(\bR\barchived\x12\x14\n" +
 	"\x05muted\x18\r \x01(\bR\x05muted\x12 \n" +
-	"\binitials\x18\x0e \x01(\tB\x04\x88\xb5\x18\x01R\binitials\"\x80\x02\n" +
+	"\binitials\x18\x0e \x01(\tB\x04\x88\xb5\x18\x01R\binitialsB\x13\n" +
+	"\x11_last_activity_at\"\x80\x02\n" +
 	"\fInboxPreview\x129\n" +
 	"\amessage\x18\x01 \x01(\v2\x1d.core.v1.InboxPreview.MessageH\x00R\amessage\x123\n" +
 	"\x05empty\x18\x02 \x01(\v2\x1b.core.v1.InboxPreview.EmptyH\x00R\x05empty\x1al\n" +
@@ -1364,6 +1366,7 @@ func file_core_v1_inbox_proto_init() {
 		(*SetPinnedResponse_Queued_)(nil),
 		(*SetPinnedResponse_Refused_)(nil),
 	}
+	file_core_v1_inbox_proto_msgTypes[10].OneofWrappers = []any{}
 	file_core_v1_inbox_proto_msgTypes[11].OneofWrappers = []any{
 		(*InboxPreview_Message_)(nil),
 		(*InboxPreview_Empty_)(nil),
