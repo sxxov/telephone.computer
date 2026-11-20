@@ -42,13 +42,18 @@ type leaf struct {
 	hidden bool
 }
 
-// memo is what a walk has decided: each value's leaves, in the order the walk reaches them, each once. They are kept
-// once no cycle back to a value still being decided bears on them: low is the least depth a cycle came back to below
-// the value being decided.
+// memo is what a walk has decided: each value's leaves, in the order the walk reaches them, each once. A walk decides
+// values as Tarjan's algorithm finds a graph's cycles, so that it follows each value's values once, not once per path
+// that reaches it. reached numbers each value in the order the walk reaches it; visiting holds each value reached and
+// not yet decided, by its number; low is the least number a cycle came back to from the value being decided. One that
+// no cycle came back from below is decided with its cycle's members, the values reached after it still undecided:
+// each reaches what it reaches, and it them, so each is decided with its leaves.
 type memo struct {
 	decided  map[node][]leaf
 	visiting map[node]int
+	members  []node
 	low      int
+	reached  int
 }
 
 const unreached = int(^uint(0) >> 1)
@@ -175,18 +180,21 @@ func (w *Walk) results(key any, result int) []value {
 }
 
 // all hands add the leaves values, all that key is given or returns, reach; x names a value no expression shows. One
-// being decided adds none: a cycle adds no leaf.
+// reached and not yet decided adds none: a cycle adds no leaf, and a cycle's member hands its leaves to the value it
+// was reached from, which hands them on to the value the cycle came back to.
 func (w *Walk) all(x ast.Expr, key node, values []value, add func(leaf) bool) bool {
 	m := w.memo
 	if decided, ok := m.decided[key]; ok {
 		return each(decided, add)
 	}
-	if depth, ok := m.visiting[key]; ok {
-		m.low = min(m.low, depth)
+	if at, ok := m.visiting[key]; ok {
+		m.low = min(m.low, at)
 		return true
 	}
-	depth, outer := len(m.visiting), m.low
-	m.visiting[key], m.low = depth, unreached
+	at, outer, members := m.reached, m.low, len(m.members)
+	m.reached++
+	m.visiting[key], m.low = at, unreached
+	m.members = append(m.members, key)
 	var found []leaf
 	seen := map[leaf]bool{}
 	collect := func(l leaf) bool {
@@ -204,9 +212,12 @@ func (w *Walk) all(x ast.Expr, key node, values []value, add func(leaf) bool) bo
 			collect(leaf{x, key.result, true})
 		}
 	}
-	delete(m.visiting, key)
-	if m.low >= depth { // no cycle back to a value below this one bears on it
-		m.decided[key], m.low = found, unreached
+	if m.low >= at { // no cycle came back to a value reached before this one: it and its cycle's members are decided
+		for _, member := range m.members[members:] {
+			delete(m.visiting, member)
+			m.decided[member] = found
+		}
+		m.members, m.low = m.members[:members], unreached
 	}
 	m.low = min(m.low, outer)
 	return each(found, add)
