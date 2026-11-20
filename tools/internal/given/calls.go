@@ -67,10 +67,12 @@ func (x *Index) recordCall(call *ast.CallExpr) {
 
 // destination records what call, of fn, writes into its i'th argument (Destination): what its other arguments and its
 // receiver hold. Another package's function keeps no pointer to its target, so &target opens nothing, as a buffer's
-// own methods do not.
+// own methods do not; but a decoder's (decoders) does when what it can hold may run a method of the package's (runs),
+// which writes into it what no call the index records shows.
 func (x *Index) destination(call *ast.CallExpr, fn *types.Func, i int) {
 	target := call.Args[i]
-	if addr, ok := ast.Unparen(target).(*ast.UnaryExpr); ok && addr.Op == token.AND && fn.Pkg() != x.pkg {
+	if addr, ok := ast.Unparen(target).(*ast.UnaryExpr); ok && addr.Op == token.AND && fn.Pkg() != x.pkg &&
+		!x.decodes(fn, addr.X) {
 		x.kept[addr] = true
 	}
 	from := slices.Delete(slices.Clone(call.Args), i, i+1)
@@ -299,6 +301,51 @@ func (x *Index) Returns(lit *ast.FuncLit) []ast.Expr {
 var destinations = map[string]int{
 	"encoding/json.Unmarshal": 1, "(*encoding/json.Decoder).Decode": 0, "errors.As": 1, "io.ReadFull": 1,
 	"io.ReadAtLeast": 1, "unicode/utf8.EncodeRune": 0,
+}
+
+// decoders are the destinations' functions that run their target's UnmarshalJSON and UnmarshalText methods, and those
+// of what it holds.
+var decoders = []string{"encoding/json.Unmarshal", "(*encoding/json.Decoder).Decode"}
+
+// decodes reports whether fn is a decoder (decoders) and what into names may run a method of the package's (runs).
+func (x *Index) decodes(fn *types.Func, into ast.Expr) bool {
+	return slices.Contains(decoders, fn.FullName()) && x.runs(x.info.TypeOf(into), map[types.Type]bool{})
+}
+
+// runs reports whether a value of type t may run a method of the package's: t, or what it holds through pointers,
+// elements, keys and fields, is an interface, which may hold any, or has a method the package declares.
+func (x *Index) runs(t types.Type, seen map[types.Type]bool) bool {
+	t = types.Unalias(t)
+	if seen[t] {
+		return false
+	}
+	seen[t] = true
+	if named, ok := t.(*types.Named); ok {
+		for m := range named.Origin().Methods() {
+			if m.Pkg() == x.pkg {
+				return true
+			}
+		}
+	}
+	switch u := t.Underlying().(type) {
+	case *types.Interface:
+		return true
+	case *types.Pointer:
+		return x.runs(u.Elem(), seen)
+	case *types.Slice:
+		return x.runs(u.Elem(), seen)
+	case *types.Array:
+		return x.runs(u.Elem(), seen)
+	case *types.Map:
+		return x.runs(u.Key(), seen) || x.runs(u.Elem(), seen)
+	case *types.Struct:
+		for field := range u.Fields() {
+			if x.runs(field.Type(), seen) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // Destination is the argument call writes into what its other arguments or its receiver hold, and true: a decoder's,
