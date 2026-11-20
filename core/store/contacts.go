@@ -9,13 +9,9 @@ import (
 	coredb "telephone.computer/core/store/gen"
 )
 
-// contactsLimit is how many contacts the picker holds when its request names no limit; a contact past it is not
-// listed. It is as many as inboxLimit, the list the picker opens over.
-const contactsLimit = inboxLimit
-
 // ObserveContacts streams the people of the network whose ids are given, as ContactService.ObserveContacts does: a
-// snapshot of up to limit of them (contactsLimit when limit is 0) by name, then keyed changes as their rows change, a
-// rename or a new picture among them. The ids are the contacts the login's connector listed; each is a person row
+// snapshot of up to limit of them by name, then keyed changes as their rows change, a rename or a new picture among
+// them. The ids are the contacts the login's connector listed; each is a person row
 // bridgev2 writes through this store's Matrix side, so a contact is named by the one name rule (CH-2), and one with no
 // name or number yet is not listed, since the picker has nothing to draw for them.
 func (s *Store) ObserveContacts(ctx context.Context, network string, ids []string, limit uint32,
@@ -23,9 +19,6 @@ func (s *Store) ObserveContacts(ctx context.Context, network string, ids []strin
 	encoded, err := json.Marshal(ids)
 	if err != nil {
 		return err
-	}
-	if limit == 0 {
-		limit = contactsLimit
 	}
 	params := coredb.ContactsParams{Network: network, Ids: string(encoded), Limit: int64(limit)}
 	return Observe(ctx, s, func(ctx context.Context, q *coredb.Queries, _ time.Time) ([]*corev1.ContactRow,

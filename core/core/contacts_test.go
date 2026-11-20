@@ -97,7 +97,7 @@ func TestThePickerListsALoginsContactsAsItsConnectorNamesThem(t *testing.T) {
 		} {
 			ctx, cancel := context.WithCancel(t.Context())
 			var rows []*corev1.ContactRow
-			request := &corev1.ObserveContactsRequest{AccountKey: tc.account, Query: tc.query}
+			request := &corev1.ObserveContactsRequest{AccountKey: tc.account, Query: tc.query, Limit: 50}
 			err := c.ObserveContacts(ctx, request, func(response *corev1.ObserveContactsResponse) error {
 				rows = response.GetRows()
 				cancel()

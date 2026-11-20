@@ -60,7 +60,7 @@ func TestEachContactRowCarriesWhatThePickerDraws(t *testing.T) {
 				if err := s.Write(t.Context(), writingPeople(person)); err != nil {
 					t.Fatal(err)
 				}
-				snapshot, err := next(observeContacts(t.Context(), s, 0, "contact"))
+				snapshot, err := next(observeContacts(t.Context(), s, 50, "contact"))
 				if rows := snapshot.GetRows(); err != nil || !snapshot.GetSnapshot() || len(rows) != 1 {
 					t.Fatalf("got the snapshot %v (%v), want one row", snapshot, err)
 				}
@@ -74,7 +74,7 @@ func TestEachContactRowCarriesWhatThePickerDraws(t *testing.T) {
 	}
 }
 
-// The picker lists the people the connector named, by name whatever its case, up to its limit; a person the
+// The picker lists the people the connector named, by name whatever its case, up to its limit (none for a limit of 0); a person the
 // connector did not name, one of another network's, and one with neither name nor number are not listed.
 func TestThePickerListsTheConnectorsContactsByNameToItsLimit(t *testing.T) {
 	t.Parallel()
@@ -91,7 +91,7 @@ func TestThePickerListsTheConnectorsContactsByNameToItsLimit(t *testing.T) {
 			t.Fatal(err)
 		}
 		listed := []string{"zed", "amy", "bob", "nameless", "carl", "unknown"}
-		for limit, want := range map[uint32][]string{0: {"amy", "Bob", "Zed"}, 2: {"amy", "Bob"}} {
+		for limit, want := range map[uint32][]string{50: {"amy", "Bob", "Zed"}, 2: {"amy", "Bob"}, 0: {}} {
 			snapshot, err := next(observeContacts(t.Context(), s, limit, listed...))
 			if got := contactNames(snapshot.GetRows()); err != nil || !snapshot.GetSnapshot() ||
 				!slices.Equal(got, want) {
@@ -113,7 +113,7 @@ func TestARenameUpdatesTheContactAndTheirInitials(t *testing.T) {
 		)); err != nil {
 			t.Fatal(err)
 		}
-		updates := observeContacts(t.Context(), s, 0, "contact")
+		updates := observeContacts(t.Context(), s, 50, "contact")
 		snapshot, err := next(updates)
 		if err != nil || len(snapshot.GetRows()) != 1 {
 			t.Fatalf("got the snapshot %v (%v), want one row", snapshot, err)
