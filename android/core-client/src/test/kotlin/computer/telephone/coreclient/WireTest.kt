@@ -133,6 +133,15 @@ class WireTest {
         assertFailsWith<CoreAPIException.Malformed> { SendResponse.read(ProtoReader(ByteArray(0))) }
     }
 
+    // An optional message the core leaves out decodes as null and writes nothing.
+    @Test
+    fun aChatWithNoActivityDecodesWithNoTime() {
+        val row = InboxRow.read(ProtoReader(wire("inbox_row_no_activity")))
+        assertNull(row.lastActivityAt)
+        assertEquals("a", row.key)
+        assertContentEquals(wire("inbox_row_no_activity"), encode(row, InboxRow))
+    }
+
     @Test
     fun routesRoundTripThroughDeepLinks() {
         val conversation = Route.Conversation(chatKey = "a b/c")

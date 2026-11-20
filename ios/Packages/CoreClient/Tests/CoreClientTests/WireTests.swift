@@ -112,6 +112,15 @@ struct Transport: CoreTransport {
     #expect(throws: CoreAPIError.self) { try SendResponse(proto: &empty) }
 }
 
+/// An optional message the core leaves out decodes as nil and writes nothing.
+@Test func aChatWithNoActivityDecodesWithNoTime() throws {
+    var reader = try ProtoReader(Golden.wire("inbox_row_no_activity"))
+    let row = try InboxRow(proto: &reader)
+    #expect(row.lastActivityAt == nil)
+    #expect(row.key == "a")
+    #expect(try row.encoded() == Golden.wire("inbox_row_no_activity"))
+}
+
 @Test func routesRoundTripThroughDeepLinks() throws {
     let conversation = Route.conversation(.init(chatKey: "a b/c"))
     #expect(conversation.deepLink == "/chats/a%20b%2Fc")

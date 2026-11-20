@@ -90,6 +90,9 @@ func TestWireBytesTheAppsDecode(t *testing.T) {
 			Outcome: &corev1.ReadSecretResponse_Missing_{Missing: &corev1.ReadSecretResponse_Missing{}},
 		},
 		"time_zone": &corev1.TimeZoneResponse{Name: "UTC"},
+		// A chat with no activity the phone knows: no time, which the apps decode as none.
+		"inbox_row_no_activity": &corev1.InboxRow{Key: "a", Kind: corev1.ChatKind_CHAT_KIND_DIRECT,
+			Preview: &corev1.InboxPreview{Preview: &corev1.InboxPreview_Empty_{Empty: &corev1.InboxPreview_Empty{}}}},
 	}
 	lines := map[string]string{"delimited": delimitedHex(t, values["changes"], values["time_zone"])}
 	for name, m := range values {
