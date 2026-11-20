@@ -1852,11 +1852,13 @@ func (q *Queries) StartPlan(ctx context.Context, arg StartPlanParams) error {
 
 const timelineAfter = `-- name: TimelineAfter :many
 SELECT m.rowid, m.sort_ts, m.seq, m.sender, m.from_me, m.text, m.media_json, m.deleted, m.reply_to, m.status,
-  coalesce(p.display_name, '') AS sender_name
+  m.quote_sender, m.quote_from_me, m.quote_text, m.quote_media_json,
+  coalesce(p.display_name, '') AS sender_name, coalesce(qp.display_name, '') AS quote_sender_name
 FROM chat AS c
 JOIN account AS a ON a.id = c.account_id
 JOIN message AS m ON m.chat_id = c.id
 LEFT JOIN person AS p ON p.network = a.network AND p.id = m.sender
+LEFT JOIN person AS qp ON qp.network = a.network AND qp.id = m.quote_sender
 WHERE c.key = ?1 AND (m.sort_ts, m.seq) > (?2, ?3)
 ORDER BY m.sort_ts, m.seq
 LIMIT ?4
@@ -1870,17 +1872,22 @@ type TimelineAfterParams struct {
 }
 
 type TimelineAfterRow struct {
-	Rowid      int64
-	SortTs     int64
-	Seq        int64
-	Sender     string
-	FromMe     bool
-	Text       string
-	MediaJson  string
-	Deleted    bool
-	ReplyTo    string
-	Status     core.MessageStatus
-	SenderName string
+	Rowid           int64
+	SortTs          int64
+	Seq             int64
+	Sender          string
+	FromMe          bool
+	Text            string
+	MediaJson       string
+	Deleted         bool
+	ReplyTo         string
+	Status          core.MessageStatus
+	QuoteSender     string
+	QuoteFromMe     bool
+	QuoteText       string
+	QuoteMediaJson  string
+	SenderName      string
+	QuoteSenderName string
 }
 
 // TimelineAfter is a chat's rows after a position, oldest first.
@@ -1909,7 +1916,12 @@ func (q *Queries) TimelineAfter(ctx context.Context, arg TimelineAfterParams) ([
 			&i.Deleted,
 			&i.ReplyTo,
 			&i.Status,
+			&i.QuoteSender,
+			&i.QuoteFromMe,
+			&i.QuoteText,
+			&i.QuoteMediaJson,
 			&i.SenderName,
+			&i.QuoteSenderName,
 		); err != nil {
 			return nil, err
 		}
@@ -1926,11 +1938,13 @@ func (q *Queries) TimelineAfter(ctx context.Context, arg TimelineAfterParams) ([
 
 const timelineAtOrBefore = `-- name: TimelineAtOrBefore :many
 SELECT m.rowid, m.sort_ts, m.seq, m.sender, m.from_me, m.text, m.media_json, m.deleted, m.reply_to, m.status,
-  coalesce(p.display_name, '') AS sender_name
+  m.quote_sender, m.quote_from_me, m.quote_text, m.quote_media_json,
+  coalesce(p.display_name, '') AS sender_name, coalesce(qp.display_name, '') AS quote_sender_name
 FROM chat AS c
 JOIN account AS a ON a.id = c.account_id
 JOIN message AS m ON m.chat_id = c.id
 LEFT JOIN person AS p ON p.network = a.network AND p.id = m.sender
+LEFT JOIN person AS qp ON qp.network = a.network AND qp.id = m.quote_sender
 WHERE c.key = ?1 AND (m.sort_ts, m.seq) <= (?2, ?3)
 ORDER BY m.sort_ts DESC, m.seq DESC
 LIMIT ?4
@@ -1944,17 +1958,22 @@ type TimelineAtOrBeforeParams struct {
 }
 
 type TimelineAtOrBeforeRow struct {
-	Rowid      int64
-	SortTs     int64
-	Seq        int64
-	Sender     string
-	FromMe     bool
-	Text       string
-	MediaJson  string
-	Deleted    bool
-	ReplyTo    string
-	Status     core.MessageStatus
-	SenderName string
+	Rowid           int64
+	SortTs          int64
+	Seq             int64
+	Sender          string
+	FromMe          bool
+	Text            string
+	MediaJson       string
+	Deleted         bool
+	ReplyTo         string
+	Status          core.MessageStatus
+	QuoteSender     string
+	QuoteFromMe     bool
+	QuoteText       string
+	QuoteMediaJson  string
+	SenderName      string
+	QuoteSenderName string
 }
 
 // TimelineAtOrBefore is a chat's rows at or before a position, newest first: with the largest position, its newest
@@ -1984,7 +2003,12 @@ func (q *Queries) TimelineAtOrBefore(ctx context.Context, arg TimelineAtOrBefore
 			&i.Deleted,
 			&i.ReplyTo,
 			&i.Status,
+			&i.QuoteSender,
+			&i.QuoteFromMe,
+			&i.QuoteText,
+			&i.QuoteMediaJson,
 			&i.SenderName,
+			&i.QuoteSenderName,
 		); err != nil {
 			return nil, err
 		}

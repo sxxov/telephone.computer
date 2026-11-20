@@ -246,11 +246,13 @@ WHERE c.key = @chat_key AND m.rowid = @rowid;
 -- rows.
 -- name: TimelineAtOrBefore :many
 SELECT m.rowid, m.sort_ts, m.seq, m.sender, m.from_me, m.text, m.media_json, m.deleted, m.reply_to, m.status,
-  coalesce(p.display_name, '') AS sender_name
+  m.quote_sender, m.quote_from_me, m.quote_text, m.quote_media_json,
+  coalesce(p.display_name, '') AS sender_name, coalesce(qp.display_name, '') AS quote_sender_name
 FROM chat AS c
 JOIN account AS a ON a.id = c.account_id
 JOIN message AS m ON m.chat_id = c.id
 LEFT JOIN person AS p ON p.network = a.network AND p.id = m.sender
+LEFT JOIN person AS qp ON qp.network = a.network AND qp.id = m.quote_sender
 WHERE c.key = @chat_key AND (m.sort_ts, m.seq) <= (@sort_ts, @seq)
 ORDER BY m.sort_ts DESC, m.seq DESC
 LIMIT @limit;
@@ -258,11 +260,13 @@ LIMIT @limit;
 -- TimelineAfter is a chat's rows after a position, oldest first.
 -- name: TimelineAfter :many
 SELECT m.rowid, m.sort_ts, m.seq, m.sender, m.from_me, m.text, m.media_json, m.deleted, m.reply_to, m.status,
-  coalesce(p.display_name, '') AS sender_name
+  m.quote_sender, m.quote_from_me, m.quote_text, m.quote_media_json,
+  coalesce(p.display_name, '') AS sender_name, coalesce(qp.display_name, '') AS quote_sender_name
 FROM chat AS c
 JOIN account AS a ON a.id = c.account_id
 JOIN message AS m ON m.chat_id = c.id
 LEFT JOIN person AS p ON p.network = a.network AND p.id = m.sender
+LEFT JOIN person AS qp ON qp.network = a.network AND qp.id = m.quote_sender
 WHERE c.key = @chat_key AND (m.sort_ts, m.seq) > (@sort_ts, @seq)
 ORDER BY m.sort_ts, m.seq
 LIMIT @limit;

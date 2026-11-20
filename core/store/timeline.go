@@ -141,9 +141,9 @@ func RowidOf(key string) (int64, bool) {
 
 // timelineRow is the message read[i] as the conversation draws it, keyed by its rowid, in its place in its run among
 // the rows beside it in zone: with its own line, which the reply strip draws while the user replies to it, and its
-// quote, from quoted, which its bubble draws. Both are summaryOf's line, so a quote reads the same in the strip and in
-// the reply once sent. Each is read as the phone holds it now, so an edit, a deletion, a new name or a quoted message
-// that arrives late shows in the next pass. The store holds no message's reactions yet, and the server sends no
+// quote, from its copy or quoted, which its bubble draws (quoteOf). Both are summaryOf's line, so a quote reads the
+// same in the strip and in the reply once sent. Each is read as the phone holds it now, so an edit, a deletion, a new
+// name or a quoted message that arrives late shows in the next pass where quoteOf reads it. The store holds no message's reactions yet, and the server sends no
 // memories, so no row has a reaction or a memory mark.
 func timelineRow(read []coredb.TimelineAtOrBeforeRow, i int, zone *time.Location,
 	quoted map[string]coredb.QuotedPartsRow) (*corev1.TimelineRow, error) {
@@ -152,7 +152,7 @@ func timelineRow(read []coredb.TimelineAtOrBeforeRow, i int, zone *time.Location
 	if err != nil {
 		return nil, err
 	}
-	quote, err := quoteOf(row.ReplyTo, quoted)
+	quote, err := quoteOf(row, quoted)
 	if err != nil {
 		return nil, err
 	}
@@ -183,21 +183,27 @@ func runPosition(above, below bool) corev1.RunPosition {
 	return corev1.RunPosition_RUN_POSITION_ALONE
 }
 
-// quoteOf is what the bubble of a reply to the message replyTo names quotes, from the parts quoted holds: the part's
-// line; unknown while the phone does not hold the message, so the bubble keeps a quote's height until it arrives; and
-// none for a reply to none or to a message deleted for everyone, as WhatsApp drops that quote. A reply deleted for
-// everyone replies to none, since DeletePart clears it.
-func quoteOf(replyTo string, quoted map[string]coredb.QuotedPartsRow) (*corev1.TimelineRow_Quote, error) {
-	part, held := quoted[replyTo]
+// quoteOf is what the bubble of the reply row quotes, as WhatsApp on iOS draws it (C150): none for a reply to none or
+// to a message deleted for everyone, as WhatsApp drops that quote; else the copy of its target that the reply carried,
+// as sent, whether or not the phone holds the target, so the quote never waits on it; else the part quoted holds, as
+// the phone holds it now; else none, for a target the phone lacks and a reply that carried no copy. A reply deleted for
+// everyone replies to none, since DeletePart clears it. Whether WhatsApp shows an edit of the target is unobserved, so
+// a copy shows as sent until a device check decides; that case alone would change here.
+func quoteOf(row coredb.TimelineAtOrBeforeRow,
+	quoted map[string]coredb.QuotedPartsRow) (*corev1.TimelineRow_Quote, error) {
+	part, held := quoted[row.ReplyTo]
+	carried := row.QuoteSender != "" || row.QuoteFromMe || row.QuoteText != "" || row.QuoteMediaJson != ""
+	var summary *corev1.MessageSummary
+	var err error
 	switch {
-	case replyTo == "" || held && part.Deleted:
+	case row.ReplyTo == "" || held && part.Deleted || !carried && !held:
 		return &corev1.TimelineRow_Quote{Quote: &corev1.TimelineRow_Quote_Empty_{Empty: &corev1.TimelineRow_Quote_Empty{}}},
 			nil
-	case !held:
-		return &corev1.TimelineRow_Quote{Quote: &corev1.TimelineRow_Quote_Unknown_{
-			Unknown: &corev1.TimelineRow_Quote_Unknown{}}}, nil
+	case carried:
+		summary, err = summaryOf(row.QuoteSenderName, row.QuoteFromMe, row.QuoteText, row.QuoteMediaJson, false)
+	default:
+		summary, err = summaryOf(part.SenderName, part.FromMe, part.Text, part.MediaJson, false)
 	}
-	summary, err := summaryOf(part.SenderName, part.FromMe, part.Text, part.MediaJson, false)
 	if err != nil {
 		return nil, err
 	}

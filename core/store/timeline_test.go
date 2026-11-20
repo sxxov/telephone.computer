@@ -36,6 +36,14 @@ const voice = `{"msgtype":"m.audio","info":{"mimetype":"audio/ogg","duration":70
 // reply is the row each quote case observes: bob's answer to the message "q".
 var reply = part("bob", 9000, "Sounds good", "r", "", "q")
 
+// carrying is the reply m with the copy of its target that its network sent with it: from sender, or the user's own
+// where fromMe is set, with its text and the media media_json holds.
+func carrying(m coredb.InsertMessageParams, sender string, fromMe bool, text, mediaJSON string,
+) coredb.InsertMessageParams {
+	m.QuoteSender, m.QuoteFromMe, m.QuoteText, m.QuoteMediaJson = sender, fromMe, text, mediaJSON
+	return m
+}
+
 // deleting deletes the message id's only part for everyone, as its sender did.
 func deleting(id string) func(*coredb.Queries) error {
 	return func(q *coredb.Queries) error {
@@ -46,13 +54,12 @@ func deleting(id string) func(*coredb.Queries) error {
 
 // quoteCases are the quotes a reply shows. Each case writes the chat and its rows, the last of them the reply, then
 // its first write, if any, and opens its timeline; then it makes its later write, if any. The reply then quotes the
-// message whose line is want, with its kind none where want names none, in the snapshot or in the update. With no
-// want, it quotes a message the phone does not hold where unknown is set, and none where it is not.
+// message whose line is want, with its kind none where want names none, in the snapshot or in the update, and none
+// with no want.
 var quoteCases = map[string]struct {
 	rows         []coredb.InsertMessageParams
 	first, later func(*coredb.Queries) error
 	want         *corev1.MessageSummary
-	unknown      bool
 }{
 	"someone else's message, by their name": {
 		rows: []coredb.InsertMessageParams{part("alice", 1000, "Lunch at 12?", "q", "", ""), reply},
@@ -70,9 +77,48 @@ var quoteCases = map[string]struct {
 		rows: []coredb.InsertMessageParams{part("alice", 1000, "Lunch at 12?", "q", "", ""),
 			part("bob", 9000, "Sounds good", "r", "", "")},
 	},
-	"a message the phone does not hold, as unknown": {
-		rows:    []coredb.InsertMessageParams{reply},
-		unknown: true,
+	"a message the phone does not hold, with no copy, none": {
+		rows: []coredb.InsertMessageParams{reply},
+	},
+	"a message the phone does not hold, by the copy its reply carries": {
+		rows: []coredb.InsertMessageParams{carrying(reply, "alice", false, "Lunch at 12?", "")},
+		want: &corev1.MessageSummary{SenderName: "Alice", Text: "Lunch at 12?"},
+	},
+	"the user's own message the phone does not hold, by its copy, with no name": {
+		rows: []coredb.InsertMessageParams{carrying(reply, "", true, "I'll book", "")},
+		want: &corev1.MessageSummary{FromMe: true, Text: "I'll book"},
+	},
+	"a copy from someone the phone has no name for, with no name": {
+		rows: []coredb.InsertMessageParams{carrying(reply, "dave", false, "Who's in?", "")},
+		want: &corev1.MessageSummary{Text: "Who's in?"},
+	},
+	"a photo the phone does not hold, by its copy's kind alone": {
+		rows: []coredb.InsertMessageParams{carrying(reply, "alice", false, "", photo)},
+		want: &corev1.MessageSummary{SenderName: "Alice", MediaKind: corev1.MediaKind_MEDIA_KIND_PHOTO},
+	},
+	"a voice note the phone does not hold, by its copy's kind and length": {
+		rows: []coredb.InsertMessageParams{carrying(reply, "alice", false, "", voice)},
+		want: &corev1.MessageSummary{SenderName: "Alice", MediaKind: corev1.MediaKind_MEDIA_KIND_VOICE,
+			DurationMs: 7000},
+	},
+	"a message the phone holds, by the copy as sent": {
+		rows: []coredb.InsertMessageParams{part("alice", 1000, "Lunch at 12?", "q", "", ""),
+			carrying(reply, "alice", false, "Lunch at noon?", "")},
+		want: &corev1.MessageSummary{SenderName: "Alice", Text: "Lunch at noon?"},
+	},
+	"a quoted message its sender edits, with a copy, as sent until the device check": {
+		rows: []coredb.InsertMessageParams{part("alice", 1000, "Lunch at 12?", "q", "", ""),
+			carrying(reply, "alice", false, "Lunch at 12?", "")},
+		later: func(q *coredb.Queries) error {
+			return q.EditPart(context.Background(), coredb.EditPartParams{ChatID: seedChatID,
+				SourceID: sql.NullString{String: "q", Valid: true}, Part: "", Text: "Lunch at 1?", EditedTs: 9500})
+		},
+		want: &corev1.MessageSummary{SenderName: "Alice", Text: "Lunch at 12?"},
+	},
+	"a quoted message deleted for everyone, with a copy, none": {
+		rows: []coredb.InsertMessageParams{part("alice", 1000, "Lunch at 12?", "q", "", ""),
+			carrying(reply, "alice", false, "Lunch at 12?", "")},
+		later: deleting("q"),
 	},
 	"a message of several parts, its first part, as bridgev2 finds it": {
 		rows: []coredb.InsertMessageParams{part("alice", 1000, "the second", "q", "b", ""),
@@ -84,7 +130,7 @@ var quoteCases = map[string]struct {
 		later: inserting(new([]int64), part("alice", 1000, "Lunch at 12?", "q", "", "")),
 		want:  &corev1.MessageSummary{SenderName: "Alice", Text: "Lunch at 12?"},
 	},
-	"a quoted message its sender edits, as edited": {
+	"a quoted message its sender edits, with no copy, as edited": {
 		rows: []coredb.InsertMessageParams{part("alice", 1000, "Lunch at 12?", "q", "", ""), reply},
 		later: func(q *coredb.Queries) error {
 			return q.EditPart(context.Background(), coredb.EditPartParams{ChatID: seedChatID,
@@ -142,7 +188,7 @@ var quoteCases = map[string]struct {
 		},
 		want: &corev1.MessageSummary{SenderName: "Alice Tan", Text: "Lunch at 12?"},
 	},
-	"a message of the same id in another chat, as unknown": {
+	"a message of the same id in another chat, none": {
 		rows: []coredb.InsertMessageParams{reply},
 		first: func(q *coredb.Queries) error {
 			account, err := q.Account(context.Background(), coredb.AccountParams{Network: testNetwork, LoginID: "login"})
@@ -158,7 +204,6 @@ var quoteCases = map[string]struct {
 			elsewhere.ChatID = other
 			return inserting(new([]int64), elsewhere)(q)
 		},
-		unknown: true,
 	},
 }
 
@@ -166,7 +211,7 @@ var quoteCases = map[string]struct {
 // rows around the case's first row, where every later row, the reply among them, is read after the anchor.
 var quoteWindows = map[string]bool{"the newest rows": false, "the rows around the first": true}
 
-func TestATimelineRowQuotesThePartItRepliesToAsThePhoneHoldsItNow(t *testing.T) {
+func TestATimelineRowQuotesTheCopyItsReplyCarriedOrElseThePartAsThePhoneHoldsIt(t *testing.T) {
 	t.Parallel()
 	for name, c := range quoteCases {
 		for window, anchored := range quoteWindows {
@@ -193,6 +238,16 @@ func TestATimelineRowQuotesThePartItRepliesToAsThePhoneHoldsItNow(t *testing.T) 
 					if err != nil {
 						t.Fatal(err)
 					}
+					// The reply quotes as the snapshot drew it, unless the later write's update draws it again.
+					var quote *corev1.TimelineRow_Quote
+					quoteIn := func(update *corev1.ObserveTimelineResponse) {
+						for _, row := range update.GetRows() {
+							if row.Key == replyKey {
+								quote = row.Quote
+							}
+						}
+					}
+					quoteIn(update)
 					if c.later != nil {
 						if err := s.Write(t.Context(), c.later); err != nil {
 							t.Fatal(err)
@@ -200,18 +255,10 @@ func TestATimelineRowQuotesThePartItRepliesToAsThePhoneHoldsItNow(t *testing.T) 
 						if update, err = next(updates); err != nil {
 							t.Fatal(err)
 						}
-					}
-					var quote *corev1.TimelineRow_Quote
-					for _, row := range update.GetRows() {
-						if row.Key == replyKey {
-							quote = row.Quote
-						}
+						quoteIn(update)
 					}
 					want := &corev1.TimelineRow_Quote{Quote: &corev1.TimelineRow_Quote_Empty_{
 						Empty: &corev1.TimelineRow_Quote_Empty{}}}
-					if c.unknown {
-						want.Quote = &corev1.TimelineRow_Quote_Unknown_{Unknown: &corev1.TimelineRow_Quote_Unknown{}}
-					}
 					if summary := proto.CloneOf(c.want); summary != nil {
 						if summary.MediaKind == corev1.MediaKind_MEDIA_KIND_UNSPECIFIED {
 							summary.MediaKind = corev1.MediaKind_MEDIA_KIND_NONE
