@@ -178,6 +178,10 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger, ready func
 	ticker, err := deferred.New(data.Control, map[serverv1.DeferredKind]deferred.Handler{
 		serverv1.DeferredKind_DEFERRED_KIND_DOORBELL:      bells.Send,
 		serverv1.DeferredKind_DEFERRED_KIND_STORE_RECHECK: bills.Recheck,
+		// Nothing schedules an erasure yet: the next commit brings its steps.
+		serverv1.DeferredKind_DEFERRED_KIND_ERASURE: func(context.Context, string, []byte) error {
+			return errors.New("erasure is not built yet")
+		},
 	}, logger)
 	if err != nil {
 		return err

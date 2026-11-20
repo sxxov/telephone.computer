@@ -39,6 +39,7 @@ func scanStored[E ~int32](x *E, src any, names map[E]string) error {
 var deferredKindStored = map[DeferredKind]string{
 	DeferredKind_DEFERRED_KIND_DOORBELL:      "doorbell",
 	DeferredKind_DEFERRED_KIND_STORE_RECHECK: "store_recheck",
+	DeferredKind_DEFERRED_KIND_ERASURE:       "erasure",
 }
 
 // Value is x's stored name.

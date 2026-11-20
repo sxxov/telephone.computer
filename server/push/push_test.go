@@ -84,6 +84,9 @@ func ringer(t *testing.T, f *sqltx.File, log io.Writer, sends ...httpstub.Exchan
 		serverv1.DeferredKind_DEFERRED_KIND_STORE_RECHECK: func(context.Context, string, []byte) error {
 			return errors.New("a doorbell schedules no store recheck")
 		},
+		serverv1.DeferredKind_DEFERRED_KIND_ERASURE: func(context.Context, string, []byte) error {
+			return errors.New("a doorbell schedules no erasure")
+		},
 	}, logging.New(log))
 	if err != nil {
 		t.Fatal(err)
@@ -245,6 +248,9 @@ func TestARingDuringASendGetsItsOwnDoorbell(t *testing.T) {
 			},
 			serverv1.DeferredKind_DEFERRED_KIND_STORE_RECHECK: func(context.Context, string, []byte) error {
 				return errors.New("a doorbell schedules no store recheck")
+			},
+			serverv1.DeferredKind_DEFERRED_KIND_ERASURE: func(context.Context, string, []byte) error {
+				return errors.New("a doorbell schedules no erasure")
 			},
 		}, logging.New(log))
 		if err != nil {

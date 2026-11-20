@@ -88,6 +88,9 @@ func newTicker(t *testing.T, f *sqltx.File, handlers map[serverv1.DeferredKind]H
 	handlers[serverv1.DeferredKind_DEFERRED_KIND_STORE_RECHECK] = func(context.Context, string, []byte) error {
 		return errors.New("no case schedules a store recheck")
 	}
+	handlers[serverv1.DeferredKind_DEFERRED_KIND_ERASURE] = func(context.Context, string, []byte) error {
+		return errors.New("no case schedules an erasure")
+	}
 	ticker, err := New(f, handlers, logger)
 	if err != nil {
 		t.Fatal(err)

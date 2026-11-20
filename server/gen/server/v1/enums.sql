@@ -3,4 +3,4 @@
 -- the line and replaces <column>; tools/storecheck compares every tagged column with the enum.
 
 -- server.v1.DeferredKind
-CHECK (<column> IN ('doorbell', 'store_recheck') /* enum server.v1.DeferredKind */)
+CHECK (<column> IN ('doorbell', 'store_recheck', 'erasure') /* enum server.v1.DeferredKind */)

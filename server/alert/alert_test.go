@@ -130,6 +130,7 @@ func TestRunChecksEveryEveryFromItsStart(t *testing.T) {
 				ticker, err := deferred.New(control.Open(t), map[serverv1.DeferredKind]deferred.Handler{
 					serverv1.DeferredKind_DEFERRED_KIND_DOORBELL:      func(context.Context, string, []byte) error { return nil },
 					serverv1.DeferredKind_DEFERRED_KIND_STORE_RECHECK: func(context.Context, string, []byte) error { return nil },
+					serverv1.DeferredKind_DEFERRED_KIND_ERASURE:       func(context.Context, string, []byte) error { return nil },
 				}, logger)
 				if err != nil {
 					t.Fatal(err)

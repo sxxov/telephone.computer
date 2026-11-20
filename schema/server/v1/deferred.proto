@@ -18,6 +18,9 @@ enum DeferredKind {
   DEFERRED_KIND_DOORBELL = 1;
   // A paying store subscription's recheck once its paid period ends (RFC §7.7): its store is asked where it stands.
   DEFERRED_KIND_STORE_RECHECK = 2;
+  // A deleted account's erasure (RFC §7.7): what the deletion's transaction left, in RFC §7.7's order, then the tenant
+  // file. Its row goes once deletion_log marks the erasure finished.
+  DEFERRED_KIND_ERASURE = 3;
 }
 
 // Doorbell is a doorbell's work: the device to ring, and the login it names.
@@ -36,4 +39,14 @@ message StoreRecheck {
   // Apple's original transaction id, or the Play purchase token: a purchase's name at its store, which the server
   // keeps to ask the store again (store_subscriptions.ref).
   string ref = 2 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+}
+
+// Erasure is a deleted account's erasure: the account, and its chats as the deletion's transaction read them before its
+// cascade deleted them, which the tenant's chat epochs are keyed by. The boot erases a deleted account's tenant file
+// before it serves, so the chats are kept here, not read from the file.
+message Erasure {
+  // The deleted account's id: deletion_log.user_id.
+  string user_id = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  // Each chat the account registered, by its key (shared/chatkey), in order.
+  repeated string chat_keys = 2 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
 }

@@ -39,6 +39,9 @@ const (
 	DeferredKind_DEFERRED_KIND_DOORBELL DeferredKind = 1
 	// A paying store subscription's recheck once its paid period ends (RFC §7.7): its store is asked where it stands.
 	DeferredKind_DEFERRED_KIND_STORE_RECHECK DeferredKind = 2
+	// A deleted account's erasure (RFC §7.7): what the deletion's transaction left, in RFC §7.7's order, then the tenant
+	// file. Its row goes once deletion_log marks the erasure finished.
+	DeferredKind_DEFERRED_KIND_ERASURE DeferredKind = 3
 )
 
 // Enum value maps for DeferredKind.
@@ -47,11 +50,13 @@ var (
 		0: "DEFERRED_KIND_UNSPECIFIED",
 		1: "DEFERRED_KIND_DOORBELL",
 		2: "DEFERRED_KIND_STORE_RECHECK",
+		3: "DEFERRED_KIND_ERASURE",
 	}
 	DeferredKind_value = map[string]int32{
 		"DEFERRED_KIND_UNSPECIFIED":   0,
 		"DEFERRED_KIND_DOORBELL":      1,
 		"DEFERRED_KIND_STORE_RECHECK": 2,
+		"DEFERRED_KIND_ERASURE":       3,
 	}
 )
 
@@ -194,6 +199,63 @@ func (x *StoreRecheck) GetRef() string {
 	return ""
 }
 
+// Erasure is a deleted account's erasure: the account, and its chats as the deletion's transaction read them before its
+// cascade deleted them, which the tenant's chat epochs are keyed by. The boot erases a deleted account's tenant file
+// before it serves, so the chats are kept here, not read from the file.
+type Erasure struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The deleted account's id: deletion_log.user_id.
+	UserId string `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	// Each chat the account registered, by its key (shared/chatkey), in order.
+	ChatKeys      []string `protobuf:"bytes,2,rep,name=chat_keys,json=chatKeys,proto3" json:"chat_keys,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Erasure) Reset() {
+	*x = Erasure{}
+	mi := &file_server_v1_deferred_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Erasure) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Erasure) ProtoMessage() {}
+
+func (x *Erasure) ProtoReflect() protoreflect.Message {
+	mi := &file_server_v1_deferred_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Erasure.ProtoReflect.Descriptor instead.
+func (*Erasure) Descriptor() ([]byte, []int) {
+	return file_server_v1_deferred_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *Erasure) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
+func (x *Erasure) GetChatKeys() []string {
+	if x != nil {
+		return x.ChatKeys
+	}
+	return nil
+}
+
 var File_server_v1_deferred_proto protoreflect.FileDescriptor
 
 const file_server_v1_deferred_proto_rawDesc = "" +
@@ -204,11 +266,15 @@ const file_server_v1_deferred_proto_rawDesc = "" +
 	"\x05login\x18\x02 \x01(\tB\x04\x88\xb5\x18\x02R\x05login\"K\n" +
 	"\fStoreRecheck\x12#\n" +
 	"\x05store\x18\x01 \x01(\x0e2\r.api.v1.StoreR\x05store\x12\x16\n" +
-	"\x03ref\x18\x02 \x01(\tB\x04\x88\xb5\x18\x02R\x03ref*j\n" +
+	"\x03ref\x18\x02 \x01(\tB\x04\x88\xb5\x18\x02R\x03ref\"K\n" +
+	"\aErasure\x12\x1d\n" +
+	"\auser_id\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\x06userId\x12!\n" +
+	"\tchat_keys\x18\x02 \x03(\tB\x04\x88\xb5\x18\x02R\bchatKeys*\x85\x01\n" +
 	"\fDeferredKind\x12\x1d\n" +
 	"\x19DEFERRED_KIND_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x16DEFERRED_KIND_DOORBELL\x10\x01\x12\x1f\n" +
-	"\x1bDEFERRED_KIND_STORE_RECHECK\x10\x02B\x95\x01\n" +
+	"\x1bDEFERRED_KIND_STORE_RECHECK\x10\x02\x12\x19\n" +
+	"\x15DEFERRED_KIND_ERASURE\x10\x03B\x95\x01\n" +
 	"\rcom.server.v1B\rDeferredProtoP\x01Z0telephone.computer/server/gen/server/v1;serverv1\xa2\x02\x03SXX\xaa\x02\tServer.V1\xca\x02\tServer\\V1\xe2\x02\x15Server\\V1\\GPBMetadata\xea\x02\n" +
 	"Server::V1b\x06proto3"
 
@@ -225,15 +291,16 @@ func file_server_v1_deferred_proto_rawDescGZIP() []byte {
 }
 
 var file_server_v1_deferred_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_server_v1_deferred_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
+var file_server_v1_deferred_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
 var file_server_v1_deferred_proto_goTypes = []any{
 	(DeferredKind)(0),    // 0: server.v1.DeferredKind
 	(*Doorbell)(nil),     // 1: server.v1.Doorbell
 	(*StoreRecheck)(nil), // 2: server.v1.StoreRecheck
-	(v1.Store)(0),        // 3: api.v1.Store
+	(*Erasure)(nil),      // 3: server.v1.Erasure
+	(v1.Store)(0),        // 4: api.v1.Store
 }
 var file_server_v1_deferred_proto_depIdxs = []int32{
-	3, // 0: server.v1.StoreRecheck.store:type_name -> api.v1.Store
+	4, // 0: server.v1.StoreRecheck.store:type_name -> api.v1.Store
 	1, // [1:1] is the sub-list for method output_type
 	1, // [1:1] is the sub-list for method input_type
 	1, // [1:1] is the sub-list for extension type_name
@@ -252,7 +319,7 @@ func file_server_v1_deferred_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_server_v1_deferred_proto_rawDesc), len(file_server_v1_deferred_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   2,
+			NumMessages:   3,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
