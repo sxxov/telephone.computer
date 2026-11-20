@@ -10,6 +10,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import computer.telephone.coreclient.ChatCapabilities
+import computer.telephone.coreclient.ChatKind
+import computer.telephone.coreclient.ChatRow
 import computer.telephone.coreclient.CoreAPIClient
 import computer.telephone.coreclient.CoreTransport
 import computer.telephone.coreclient.ObserveTimelineRequest
@@ -43,7 +46,7 @@ class TimelineHarnessActivity : ComponentActivity() {
             TelephoneTheme {
                 val updates = remember { core.timelineRows(ObserveTimelineRequest()) }
                 val rows by updates.collectAsState(initial = null)
-                ConversationScreen(title = TITLE, rows = rows, sheetOpen = sheetOpen, onSend = {})
+                ConversationScreen(chat = CHAT, rows = rows, sheetOpen = sheetOpen, onSend = {})
             }
         }
     }
@@ -54,7 +57,7 @@ class TimelineHarnessActivity : ComponentActivity() {
     }
 
     private companion object {
-        const val TITLE = "Timeline"
+        val CHAT = ChatRow(title = "Timeline", kind = ChatKind.GROUP, capabilities = ChatCapabilities())
 
         // The stream's updates after its snapshot play out within one iteration of the benchmark's gestures.
         val INTERVAL = 40.milliseconds

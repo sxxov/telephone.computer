@@ -23,6 +23,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewLightDark
+import computer.telephone.coreclient.ChatCapabilities
+import computer.telephone.coreclient.ChatKind
+import computer.telephone.coreclient.ChatRow
 import computer.telephone.coreclient.MediaKind
 import computer.telephone.coreclient.MemoryMark
 import computer.telephone.coreclient.MessageStatus
@@ -41,7 +44,8 @@ import computer.telephone.designsystem.Tokens
 import java.time.Instant
 import java.time.format.DateTimeFormatter
 
-// ConversationScreen is one chat: its timeline over the bottom inset, which is the reply sheet and the composer as one
+// ConversationScreen is one chat: its bar, which draws chat, the row ObserveChat serves, and no title until that row
+// arrives; and its timeline over the bottom inset, which is the reply sheet and the composer as one
 // (RFC 6.4). The inset rides on the keyboard (imePadding), so the timeline shrinks in the same frame as the keyboard
 // rises, and the timeline's own drag hides the keyboard (imeNestedScroll). The sheet is offered the room between the
 // bar and the composer, which it keeps to, so the composer stays in view whatever the sheet answers. Until the first
@@ -53,7 +57,7 @@ import java.time.format.DateTimeFormatter
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 fun ConversationScreen(
-    title: String,
+    chat: ChatRow?,
     rows: List<TimelineRow>?,
     sheetOpen: Boolean,
     onSend: (String) -> Unit,
@@ -68,7 +72,7 @@ fun ConversationScreen(
         containerColor = colors.surfaceConversationCanvas,
         topBar = {
             TopAppBar(
-                title = { Text(title) },
+                title = { if (chat != null) Text(chat.title) },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.surfaceBarConversation),
             )
         },
@@ -126,7 +130,7 @@ const val COMPOSER = "composer"
 @Composable
 private fun ConversationScreenPreview() {
     TelephoneTheme {
-        ConversationScreen(title = SAMPLE_TITLE, rows = sampleRows, sheetOpen = false, onSend = {})
+        ConversationScreen(chat = sampleChat, rows = sampleRows, sheetOpen = false, onSend = {})
     }
 }
 
@@ -135,7 +139,7 @@ private fun ConversationScreenPreview() {
 @Composable
 private fun ConversationScreenSheetPreview() {
     TelephoneTheme {
-        ConversationScreen(title = SAMPLE_TITLE, rows = sampleRows, sheetOpen = true, onSend = {})
+        ConversationScreen(chat = sampleChat, rows = sampleRows, sheetOpen = true, onSend = {})
     }
 }
 
@@ -147,7 +151,7 @@ private fun ConversationScreenSheetPreview() {
 private fun ConversationScreenLongSheetPreview() {
     TelephoneTheme {
         ConversationScreen(
-            title = SAMPLE_TITLE,
+            chat = sampleChat,
             rows = sampleRows + sample("g", "Ana", LONG_MESSAGE, "2026-11-08T09:43:00Z"),
             sheetOpen = true,
             onSend = {},
@@ -166,11 +170,12 @@ private const val LONG_MESSAGE =
 @Composable
 private fun ConversationScreenWaitingPreview() {
     TelephoneTheme {
-        ConversationScreen(title = SAMPLE_TITLE, rows = null, sheetOpen = false, onSend = {})
+        ConversationScreen(chat = sampleChat, rows = null, sheetOpen = false, onSend = {})
     }
 }
 
-private const val SAMPLE_TITLE = "Book club"
+private val sampleChat =
+    ChatRow(title = "Book club", initials = "BC", kind = ChatKind.GROUP, capabilities = ChatCapabilities())
 
 private val sampleRows =
     listOf(
