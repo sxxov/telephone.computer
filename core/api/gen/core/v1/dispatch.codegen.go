@@ -17,6 +17,7 @@ type API interface {
 	ContactService
 	LifecycleService
 	MessageService
+	SuggestionService
 }
 
 // AccountService links chat apps and reports each login's connection. Logins are bridgev2's, for every network alike,
@@ -133,39 +134,47 @@ type MessageService interface {
 	Forward(ctx context.Context, req *ForwardRequest) (*ForwardResponse, error)
 }
 
+// SuggestionService serves the reply options a chat's Space suggests from its members' memories (SU-2 to SU-4).
+type SuggestionService interface {
+	// ObserveSuggestions streams one chat's reply targets with their options: a row for each message the options answer,
+	// and none while the chat has none.
+	ObserveSuggestions(ctx context.Context, req *ObserveSuggestionsRequest, send func(*ObserveSuggestionsResponse) error) error
+}
+
 // The procedure names of Call and Subscribe, as Connect spells them.
 const (
-	AccountServiceLoginFlowsProcedure        = "/core.v1.AccountService/LoginFlows"
-	AccountServiceStartLoginProcedure        = "/core.v1.AccountService/StartLogin"
-	AccountServiceSubmitLoginStepProcedure   = "/core.v1.AccountService/SubmitLoginStep"
-	AccountServiceCancelLoginProcedure       = "/core.v1.AccountService/CancelLogin"
-	AccountServiceLogoutProcedure            = "/core.v1.AccountService/Logout"
-	AccountServiceObserveLoginProcedure      = "/core.v1.AccountService/ObserveLogin"
-	AccountServiceObserveSyncStatusProcedure = "/core.v1.AccountService/ObserveSyncStatus"
-	InboxServiceObserveInboxProcedure        = "/core.v1.InboxService/ObserveInbox"
-	InboxServiceSetPinnedProcedure           = "/core.v1.InboxService/SetPinned"
-	InboxServiceSetArchivedProcedure         = "/core.v1.InboxService/SetArchived"
-	InboxServiceSetMutedProcedure            = "/core.v1.InboxService/SetMuted"
-	InboxServiceSetMarkedUnreadProcedure     = "/core.v1.InboxService/SetMarkedUnread"
-	ChatServiceObserveChatProcedure          = "/core.v1.ChatService/ObserveChat"
-	ChatServiceObserveTimelineProcedure      = "/core.v1.ChatService/ObserveTimeline"
-	ChatServiceSendProcedure                 = "/core.v1.ChatService/Send"
-	ChatServiceSendAttachmentProcedure       = "/core.v1.ChatService/SendAttachment"
-	ChatServiceMarkReadProcedure             = "/core.v1.ChatService/MarkRead"
-	ChatServiceSetTypingProcedure            = "/core.v1.ChatService/SetTyping"
-	ContactServiceObserveContactsProcedure   = "/core.v1.ContactService/ObserveContacts"
-	ContactServiceStartChatProcedure         = "/core.v1.ContactService/StartChat"
-	LifecycleServiceStartProcedure           = "/core.v1.LifecycleService/Start"
-	LifecycleServiceForegroundProcedure      = "/core.v1.LifecycleService/Foreground"
-	LifecycleServiceBackgroundProcedure      = "/core.v1.LifecycleService/Background"
-	LifecycleServiceWakeProcedure            = "/core.v1.LifecycleService/Wake"
-	LifecycleServiceNetworkChangedProcedure  = "/core.v1.LifecycleService/NetworkChanged"
-	MessageServiceRetryProcedure             = "/core.v1.MessageService/Retry"
-	MessageServiceReactProcedure             = "/core.v1.MessageService/React"
-	MessageServiceUnreactProcedure           = "/core.v1.MessageService/Unreact"
-	MessageServiceEditProcedure              = "/core.v1.MessageService/Edit"
-	MessageServiceDeleteProcedure            = "/core.v1.MessageService/Delete"
-	MessageServiceForwardProcedure           = "/core.v1.MessageService/Forward"
+	AccountServiceLoginFlowsProcedure            = "/core.v1.AccountService/LoginFlows"
+	AccountServiceStartLoginProcedure            = "/core.v1.AccountService/StartLogin"
+	AccountServiceSubmitLoginStepProcedure       = "/core.v1.AccountService/SubmitLoginStep"
+	AccountServiceCancelLoginProcedure           = "/core.v1.AccountService/CancelLogin"
+	AccountServiceLogoutProcedure                = "/core.v1.AccountService/Logout"
+	AccountServiceObserveLoginProcedure          = "/core.v1.AccountService/ObserveLogin"
+	AccountServiceObserveSyncStatusProcedure     = "/core.v1.AccountService/ObserveSyncStatus"
+	InboxServiceObserveInboxProcedure            = "/core.v1.InboxService/ObserveInbox"
+	InboxServiceSetPinnedProcedure               = "/core.v1.InboxService/SetPinned"
+	InboxServiceSetArchivedProcedure             = "/core.v1.InboxService/SetArchived"
+	InboxServiceSetMutedProcedure                = "/core.v1.InboxService/SetMuted"
+	InboxServiceSetMarkedUnreadProcedure         = "/core.v1.InboxService/SetMarkedUnread"
+	ChatServiceObserveChatProcedure              = "/core.v1.ChatService/ObserveChat"
+	ChatServiceObserveTimelineProcedure          = "/core.v1.ChatService/ObserveTimeline"
+	ChatServiceSendProcedure                     = "/core.v1.ChatService/Send"
+	ChatServiceSendAttachmentProcedure           = "/core.v1.ChatService/SendAttachment"
+	ChatServiceMarkReadProcedure                 = "/core.v1.ChatService/MarkRead"
+	ChatServiceSetTypingProcedure                = "/core.v1.ChatService/SetTyping"
+	ContactServiceObserveContactsProcedure       = "/core.v1.ContactService/ObserveContacts"
+	ContactServiceStartChatProcedure             = "/core.v1.ContactService/StartChat"
+	LifecycleServiceStartProcedure               = "/core.v1.LifecycleService/Start"
+	LifecycleServiceForegroundProcedure          = "/core.v1.LifecycleService/Foreground"
+	LifecycleServiceBackgroundProcedure          = "/core.v1.LifecycleService/Background"
+	LifecycleServiceWakeProcedure                = "/core.v1.LifecycleService/Wake"
+	LifecycleServiceNetworkChangedProcedure      = "/core.v1.LifecycleService/NetworkChanged"
+	MessageServiceRetryProcedure                 = "/core.v1.MessageService/Retry"
+	MessageServiceReactProcedure                 = "/core.v1.MessageService/React"
+	MessageServiceUnreactProcedure               = "/core.v1.MessageService/Unreact"
+	MessageServiceEditProcedure                  = "/core.v1.MessageService/Edit"
+	MessageServiceDeleteProcedure                = "/core.v1.MessageService/Delete"
+	MessageServiceForwardProcedure               = "/core.v1.MessageService/Forward"
+	SuggestionServiceObserveSuggestionsProcedure = "/core.v1.SuggestionService/ObserveSuggestions"
 )
 
 // UnimplementedAPI implements API with methods that fail with their procedure's name and errors.ErrUnsupported.
@@ -296,6 +305,10 @@ func (UnimplementedAPI) Forward(context.Context, *ForwardRequest) (*ForwardRespo
 	return nil, fmt.Errorf("%s: %w", MessageServiceForwardProcedure, errors.ErrUnsupported)
 }
 
+func (UnimplementedAPI) ObserveSuggestions(context.Context, *ObserveSuggestionsRequest, func(*ObserveSuggestionsResponse) error) error {
+	return fmt.Errorf("%s: %w", SuggestionServiceObserveSuggestionsProcedure, errors.ErrUnsupported)
+}
+
 // ErrUnknownProcedure is the error for a procedure name that no method of the right kind has.
 var ErrUnknownProcedure = errors.New("unknown procedure")
 
@@ -371,6 +384,8 @@ func Subscribe(ctx context.Context, api API, procedure string, request []byte, s
 		return stream(ctx, request, &ObserveTimelineRequest{}, api.ObserveTimeline, send)
 	case ContactServiceObserveContactsProcedure:
 		return stream(ctx, request, &ObserveContactsRequest{}, api.ObserveContacts, send)
+	case SuggestionServiceObserveSuggestionsProcedure:
+		return stream(ctx, request, &ObserveSuggestionsRequest{}, api.ObserveSuggestions, send)
 	}
 	return fmt.Errorf("%w %s", ErrUnknownProcedure, procedure)
 }
@@ -449,6 +464,12 @@ func NewObserveTimelineResponse(snapshot bool, rows []*TimelineRow, changes []*R
 // take their row from rows.
 func NewObserveContactsResponse(snapshot bool, rows []*ContactRow, changes []*RowChange) *ObserveContactsResponse {
 	return &ObserveContactsResponse{Snapshot: snapshot, Rows: rows, Changes: changes}
+}
+
+// NewObserveSuggestionsResponse is an update of ObserveSuggestions: a snapshot of rows, or changes whose inserts and updates
+// take their row from rows.
+func NewObserveSuggestionsResponse(snapshot bool, rows []*Suggestions, changes []*RowChange) *ObserveSuggestionsResponse {
+	return &ObserveSuggestionsResponse{Snapshot: snapshot, Rows: rows, Changes: changes}
 }
 
 // PlatformHostService is how the core reaches what only the app can do. The app answers it, the other way round from

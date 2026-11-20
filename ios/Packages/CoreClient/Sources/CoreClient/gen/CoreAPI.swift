@@ -88,6 +88,9 @@ public protocol CoreAPI: Sendable {
     func delete(_ request: DeleteRequest) async throws -> DeleteResponse
     /// Forward sends a copy of a message to one other chat (CN-5), as a new pending row there.
     func forward(_ request: ForwardRequest) async throws -> ForwardResponse
+    /// ObserveSuggestions streams one chat's reply targets with their options: a row for each message the options answer,
+    /// and none while the chat has none.
+    func observeSuggestions(_ request: ObserveSuggestionsRequest) -> AsyncThrowingStream<Observed<Suggestions>, any Error>
 }
 
 /// CoreAPIClient calls the core through a transport, encoding each request and decoding each answer.
@@ -221,6 +224,10 @@ public struct CoreAPIClient: CoreAPI {
     public func forward(_ request: ForwardRequest) async throws -> ForwardResponse {
         try await transport.unary("/core.v1.MessageService/Forward", request, ForwardResponse.self)
     }
+
+    public func observeSuggestions(_ request: ObserveSuggestionsRequest) -> AsyncThrowingStream<Observed<Suggestions>, any Error> {
+        transport.observe("/core.v1.SuggestionService/ObserveSuggestions", request, ObserveSuggestionsResponse.self)
+    }
 }
 
 /// FakeCoreAPI answers each call with its closure. A closure left unset fails with CoreAPIError.unimplemented.
@@ -319,6 +326,9 @@ public struct FakeCoreAPI: CoreAPI {
 
     public var onForward: @Sendable (ForwardRequest) async throws -> ForwardResponse = { _ in throw CoreAPIError.unimplemented("forward") }
     public func forward(_ request: ForwardRequest) async throws -> ForwardResponse { try await onForward(request) }
+
+    public var onObserveSuggestions: @Sendable (ObserveSuggestionsRequest) -> AsyncThrowingStream<Observed<Suggestions>, any Error> = { _ in .failed(CoreAPIError.unimplemented("observeSuggestions")) }
+    public func observeSuggestions(_ request: ObserveSuggestionsRequest) -> AsyncThrowingStream<Observed<Suggestions>, any Error> { onObserveSuggestions(request) }
 }
 
 /// PlatformHostService is how the core reaches what only the app can do. The app answers it, the other way round from

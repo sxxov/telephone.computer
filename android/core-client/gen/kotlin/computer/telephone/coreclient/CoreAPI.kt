@@ -91,6 +91,9 @@ interface CoreAPI {
     suspend fun delete(request: DeleteRequest): DeleteResponse
     // Forward sends a copy of a message to one other chat (CN-5), as a new pending row there.
     suspend fun forward(request: ForwardRequest): ForwardResponse
+    // ObserveSuggestions streams one chat's reply targets with their options: a row for each message the options answer,
+    // and none while the chat has none.
+    fun observeSuggestions(request: ObserveSuggestionsRequest): Flow<Observed<Suggestions>>
 }
 
 // CoreAPIClient calls the core through a transport, encoding each request and decoding each answer.
@@ -200,6 +203,9 @@ class CoreAPIClient(private val transport: CoreTransport) : CoreAPI {
 
     override suspend fun forward(request: ForwardRequest): ForwardResponse =
         transport.unary("/core.v1.MessageService/Forward", request, ForwardRequest, ForwardResponse)
+
+    override fun observeSuggestions(request: ObserveSuggestionsRequest): Flow<Observed<Suggestions>> =
+        transport.observe("/core.v1.SuggestionService/ObserveSuggestions", request, ObserveSuggestionsRequest, ObserveSuggestionsResponse)
 }
 
 // FakeCoreAPI answers each call with its function. A function left unset fails with CoreAPIException.Unimplemented.
@@ -327,6 +333,10 @@ class FakeCoreAPI : CoreAPI {
     var onForward: suspend (ForwardRequest) -> ForwardResponse = { throw CoreAPIException.Unimplemented("forward") }
 
     override suspend fun forward(request: ForwardRequest): ForwardResponse = onForward(request)
+
+    var onObserveSuggestions: (ObserveSuggestionsRequest) -> Flow<Observed<Suggestions>> = { flow { throw CoreAPIException.Unimplemented("observeSuggestions") } }
+
+    override fun observeSuggestions(request: ObserveSuggestionsRequest): Flow<Observed<Suggestions>> = onObserveSuggestions(request)
 }
 
 // PlatformHostService is how the core reaches what only the app can do. The app answers it, the other way round from
