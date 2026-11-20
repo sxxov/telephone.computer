@@ -1,13 +1,21 @@
 package main
 
 import (
+	"errors"
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
+
+	"google.golang.org/protobuf/reflect/protodesc"
+	"google.golang.org/protobuf/reflect/protoreflect"
+	"gopkg.in/yaml.v3"
 
 	"telephone.computer/tools/codegen/tokens"
 	"telephone.computer/tools/internal/files"
+	"telephone.computer/tools/internal/protoset"
 )
 
 // tokenFiles are the design tokens (RFC 6.5), each file and where its output goes. schema/design/tokens.yaml generates
@@ -19,7 +27,7 @@ var tokenFiles = []struct {
 	source string
 	out    tokens.Out
 }{
-	{"schema/design/tokens.yaml", tokens.Out{
+	{appTokens, tokens.Out{
 		Swift:   "ios/Packages/DesignSystem/Sources/DesignSystem/gen",
 		Android: "android/designsystem/gen",
 		Package: "computer.telephone.designsystem",
@@ -31,12 +39,24 @@ var tokenFiles = []struct {
 	}},
 }
 
-// tokensInto writes each tokens file's output, rooted at dir.
+// appTokens is the apps' tokens file, whose Space colours are spaceColor's cases.
+const appTokens = "schema/design/tokens.yaml"
+
+// spaceColor is the schema's enum of a Space's colours: each case but the unset one, which means blue, names an
+// appTokens color.content.space token by its lowercase suffix.
+const spaceColor protoreflect.FullName = "api.v1.SpaceColor"
+
+// tokensInto writes each tokens file's output, rooted at dir, once the apps' Space colours are spaceColor's cases.
 func tokensInto(dir string) error {
 	for _, file := range tokenFiles {
 		src, err := os.ReadFile(file.source)
 		if err != nil {
 			return err
+		}
+		if file.source == appTokens {
+			if err := sameSpaceColours(src); err != nil {
+				return err
+			}
 		}
 		generated, err := tokens.Generate(file.source, src, file.out)
 		if err != nil {
@@ -49,4 +69,57 @@ func tokensInto(dir string) error {
 		}
 	}
 	return nil
+}
+
+// sameSpaceColours fails naming each colour that only one of spaceColor, as buf builds it, and src's
+// color.content.space has.
+func sameSpaceColours(src []byte) error {
+	set, err := protoset.Build(".")
+	if err != nil {
+		return err
+	}
+	schema, err := protodesc.NewFiles(set)
+	if err != nil {
+		return err
+	}
+	found, err := schema.FindDescriptorByName(spaceColor)
+	if err != nil {
+		return err
+	}
+	enum, ok := found.(protoreflect.EnumDescriptor)
+	if !ok {
+		return fmt.Errorf("%s is not an enum", spaceColor)
+	}
+	cases := map[string]bool{}
+	const prefix = "SPACE_COLOR_"
+	for i := 1; i < enum.Values().Len(); i++ {
+		cases[strings.ToLower(strings.TrimPrefix(string(enum.Values().Get(i).Name()), prefix))] = true
+	}
+	var doc struct {
+		Color struct {
+			Content struct {
+				Space yaml.Node
+			}
+		}
+	}
+	if err := yaml.Unmarshal(src, &doc); err != nil {
+		return err
+	}
+	space := doc.Color.Content.Space
+	var errs []error
+	drawn := map[string]bool{}
+	for i := 0; i+1 < len(space.Content); i += 2 {
+		key := space.Content[i]
+		drawn[key.Value] = true
+		if !cases[key.Value] {
+			errs = append(errs, fmt.Errorf("%s:%d: color.content.space.%s: %q is not a %s",
+				appTokens, key.Line, key.Value, key.Value, enum.Name()))
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(cases)) {
+		if !drawn[name] {
+			errs = append(errs, fmt.Errorf("%s: color.content.space: %s %q has no token", appTokens, enum.Name(), name))
+		}
+	}
+	return errors.Join(errs...)
 }
