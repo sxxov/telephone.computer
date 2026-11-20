@@ -53,6 +53,12 @@ func pemOf(key any) string {
 	return string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
 }
 
+// Every test here runs in a synctest bubble, even one that never moves the clock. Signing an assertion builds
+// go-jose's process-wide JSON encoder cache, which hands a sync.WaitGroup created by its first caller to concurrent
+// ones. In Go 1.27.1, WaitGroup.Wait outside any bubble on a WaitGroup a bubble added to dereferences a nil bubble
+// (sync/waitgroup.go:174, runtime/synctest.go:451), so a parallel test outside a bubble crashes now and then. A Wait
+// from another bubble is safe. Unbubble a test only once the Go toolchain fixes that.
+
 // tokens is the service account's Tokens for scope, over a strict stub of the token endpoint answering exchanges.
 func tokens(t *testing.T, exchanges ...httpstub.Exchange) *google.Tokens {
 	account := config.ServiceAccount{Email: email, Key: sensitive.NewSecret(keyPEM)}
@@ -159,14 +165,16 @@ func TestCallsAtOnceShareOneExchange(t *testing.T) {
 // Forget drops the token held, after a call it paid for was refused, so the next call exchanges once more.
 func TestForgetMakesTheNextCallExchangeOnceMore(t *testing.T) {
 	t.Parallel()
-	tokens := tokens(t, granted("ya29.revoked", 3599), granted("ya29.new", 3599))
-	first := held(t, tokens)
-	tokens.Forget()
-	if second, third := held(t, tokens), held(t, tokens); first != "ya29.revoked" || second != "ya29.new" ||
-		third != "ya29.new" {
-		t.Errorf("Token gave %q, then after Forget %q and %q; want ya29.revoked, then ya29.new twice", first, second,
-			third)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		tokens := tokens(t, granted("ya29.revoked", 3599), granted("ya29.new", 3599))
+		first := held(t, tokens)
+		tokens.Forget()
+		if second, third := held(t, tokens), held(t, tokens); first != "ya29.revoked" || second != "ya29.new" ||
+			third != "ya29.new" {
+			t.Errorf("Token gave %q, then after Forget %q and %q; want ya29.revoked, then ya29.new twice", first,
+				second, third)
+		}
+	})
 }
 
 // An answer is refused whole unless it is a 200 of at most 64 KiB that decodes, holding a token of printable ASCII and
@@ -202,27 +210,30 @@ func TestAnAnswerWithoutATokenToHoldIsRefusedWhole(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			exchanges := tc.exchanges
-			if tc.key == "" {
-				exchanges = append(exchanges, granted("ya29.next", 3599))
-			}
-			account := config.ServiceAccount{Email: email, Key: sensitive.NewSecret(keyPEM)}
-			if tc.key != "" {
-				account.Key = sensitive.NewSecret(tc.key)
-			}
-			tokens := google.New(account, scope, httpstub.New(t, exchanges...))
-			token, err := tokens.Token(t.Context())
-			if err == nil || token.Len() != 0 {
-				t.Fatalf("Token = %d bytes, %v; want a refusal", token.Len(), err)
-			}
-			if form, holds := logtest.Holds(err.Error()); holds || strings.Contains(err.Error(), "PRIVATE KEY") {
-				t.Errorf("the refusal quotes the answer or the key, %s: %v", form, err)
-			}
-			if tc.key == "" {
-				if next := held(t, tokens); next != "ya29.next" {
-					t.Errorf("the next call gave %q; want a new exchange's ya29.next", next)
+			synctest.Test(t, func(t *testing.T) {
+				exchanges := tc.exchanges
+				if tc.key == "" {
+					exchanges = append(exchanges, granted("ya29.next", 3599))
 				}
-			}
+				account := config.ServiceAccount{Email: email, Key: sensitive.NewSecret(keyPEM)}
+				if tc.key != "" {
+					account.Key = sensitive.NewSecret(tc.key)
+				}
+				tokens := google.New(account, scope, httpstub.New(t, exchanges...))
+				token, err := tokens.Token(t.Context())
+				if err == nil || token.Len() != 0 {
+					t.Fatalf("Token = %d bytes, %v; want a refusal", token.Len(), err)
+				}
+				if form, holds := logtest.Holds(err.Error()); holds ||
+					strings.Contains(err.Error(), "PRIVATE KEY") {
+					t.Errorf("the refusal quotes the answer or the key, %s: %v", form, err)
+				}
+				if tc.key == "" {
+					if next := held(t, tokens); next != "ya29.next" {
+						t.Errorf("the next call gave %q; want a new exchange's ya29.next", next)
+					}
+				}
+			})
 		})
 	}
 }
@@ -231,23 +242,26 @@ func TestAnAnswerWithoutATokenToHoldIsRefusedWhole(t *testing.T) {
 // the key's PEM.
 func TestPrintingTokensShowsNoCredential(t *testing.T) {
 	t.Parallel()
-	tokens := tokens(t, granted("ya29."+logtest.Sentinel, 3599))
-	held(t, tokens)
-	// Tokens has no exported field, so it is marshalled as a field of a value that holds it, as a log attribute's would.
-	encoded, err := json.Marshal(struct{ Tokens *google.Tokens }{tokens})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, printed := range []string{
-		fmt.Sprintf("%v", tokens), fmt.Sprintf("%+v", tokens), fmt.Sprintf("%#v", tokens), string(encoded),
-	} {
-		if form, holds := logtest.Holds(printed); holds {
-			t.Errorf("printing Tokens shows the token, %s: %s", form, printed)
+	synctest.Test(t, func(t *testing.T) {
+		tokens := tokens(t, granted("ya29."+logtest.Sentinel, 3599))
+		held(t, tokens)
+		// Tokens has no exported field, so it is marshalled as a field of a value that holds it, as a log
+		// attribute's would.
+		encoded, err := json.Marshal(struct{ Tokens *google.Tokens }{tokens})
+		if err != nil {
+			t.Fatal(err)
 		}
-		for line := range strings.Lines(keyPEM) {
-			if strings.Contains(printed, strings.TrimSpace(line)) {
-				t.Errorf("printing Tokens shows the key's PEM line %q: %s", line, printed)
+		for _, printed := range []string{
+			fmt.Sprintf("%v", tokens), fmt.Sprintf("%+v", tokens), fmt.Sprintf("%#v", tokens), string(encoded),
+		} {
+			if form, holds := logtest.Holds(printed); holds {
+				t.Errorf("printing Tokens shows the token, %s: %s", form, printed)
+			}
+			for line := range strings.Lines(keyPEM) {
+				if strings.Contains(printed, strings.TrimSpace(line)) {
+					t.Errorf("printing Tokens shows the key's PEM line %q: %s", line, printed)
+				}
 			}
 		}
-	}
+	})
 }
