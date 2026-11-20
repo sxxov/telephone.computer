@@ -1,10 +1,21 @@
 package computer.telephone.designsystem
 
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -34,5 +45,37 @@ class ReplySheetTest {
         assertEquals(1, collapsed)
     }
 
+    // SU-3: a drag down shrinks the sheet to its small size first, then the same drag scrolls its options back.
+    @Test
+    fun aDragDownShrinksTheSheetThenScrollsItsOptions() {
+        compose.setContent {
+            TelephoneTheme {
+                ReplySheet(
+                    ReplyTarget(sampleRow("Are we still on for lunch tomorrow?"), "09:38"),
+                    options = List(8) { ReplyOption("Option $it", "From 2 memories") },
+                    ask = rememberTextFieldState(),
+                    actions = ReplyActions(onInsert = {}),
+                    modifier = Modifier.heightIn(max = 480.dp).testTag(SHEET),
+                )
+            }
+        }
+        val first = compose.onNodeWithText("Option 0")
+        val firstTop = first.getUnclippedBoundsInRoot().top
+        val tall = compose.onNodeWithTag(SHEET).getUnclippedBoundsInRoot().height
+        // A drag up on the expanded sheet scrolls its options forward, past their first row.
+        compose.onNodeWithText("Option 3").performTouchInput { swipeUp(startY = bottom, endY = top) }
+        compose.waitForIdle()
+        assertTrue(first.getUnclippedBoundsInRoot().top < firstTop)
+
+        compose.onNodeWithText("Option 3").performTouchInput { swipeDown(startY = top, endY = top + 4000f) }
+        compose.waitForIdle()
+        val small = compose.onNodeWithTag(SHEET).getUnclippedBoundsInRoot().height
+        assertTrue("shrunk: $small < $tall", small < tall)
+        // Its options scrolled back by the rest of the drag: the first option at the top again.
+        assertEquals(firstTop, first.getUnclippedBoundsInRoot().top)
+    }
+
     private val long = List(40) { "The plan for Saturday, sentence $it of many." }.joinToString(" ")
 }
+
+private const val SHEET = "sheet"

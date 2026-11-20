@@ -2,6 +2,9 @@ package computer.telephone.designsystem
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,16 +27,30 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.offset
+import kotlin.math.roundToInt
 
 // ReplySheet takes over from a suggestion group, with the composer still under it (SU-3): the message, any real reply,
 // three options each with the line that says where it came from, and the Ask field, which asks for options of the
@@ -46,6 +63,10 @@ import androidx.compose.ui.unit.offset
 // composer stays in view whatever it answers: the message takes at most Count.sheetMessageLines lines, a real reply its
 // quote's one, and once the options outgrow what the room leaves them they scroll inside the sheet, with the message
 // above and Ask below them where they are, fading at their foot.
+//
+// A drag down shrinks the sheet to its small size, the message, its first option and Ask, and the same drag then goes
+// on to scroll its options (SheetDrag); a drag up gives the sheet its height back before the options scroll on. Under
+// LocalSheetShrunk it starts at its small size, as the board draws it.
 @Composable
 fun ReplySheet(
     target: ReplyTarget,
@@ -55,16 +76,29 @@ fun ReplySheet(
     modifier: Modifier = Modifier,
 ) {
     val colors = TelephoneTheme.colors
+    val scroll = rememberScrollState()
+    val shrunk = LocalSheetShrunk.current
+    val drag = remember { SheetDrag(shrunk) }
     SheetColumn(
+        drag = drag,
         modifier =
             modifier
+                .nestedScroll(drag.connection)
                 .background(
                     colors.surfaceConversationBubble,
                     RoundedCornerShape(topStart = Tokens.Radius.sheet, topEnd = Tokens.Radius.sheet),
                 ).padding(start = Tokens.Space.x1_5, end = Tokens.Space.x1_5, bottom = Tokens.Space.x3),
-        header = { SheetHeader(target, actions.onCollapse) },
+        header = {
+            SheetHeader(
+                target,
+                actions.onCollapse,
+                Modifier.draggable(
+                    rememberDraggableState { scroll.dispatchRawDelta(-(it - drag.take(it))) },
+                    Orientation.Vertical,
+                ),
+            )
+        },
         options = {
-            val scroll = rememberScrollState()
             Column(
                 Modifier
                     .fadeDown(Tokens.Space.x6) { scroll.canScrollForward }
@@ -75,7 +109,10 @@ fun ReplySheet(
                 Skeleton(active = options == null) {
                     val rows =
                         options ?: List(Tokens.Count.skeletonOptions) { ReplyOption(SKELETON_REPLY, SKELETON_SOURCE) }
-                    rows.forEachIndexed { index, option -> OptionRow(option, last = index == rows.lastIndex, actions) }
+                    rows.forEachIndexed { index, option ->
+                        val first = if (index == 0) Modifier.onSizeChanged { drag.firstRow = it.height } else Modifier
+                        OptionRow(option, last = index == rows.lastIndex, actions, first)
+                    }
                 }
             }
         },
@@ -105,9 +142,10 @@ fun ReplySheet(
 private fun SheetHeader(
     target: ReplyTarget,
     onCollapse: () -> Unit,
+    modifier: Modifier,
 ) {
     val gap = Arrangement.spacedBy(Tokens.Space.x0_5)
-    Column(verticalArrangement = gap) {
+    Column(modifier, verticalArrangement = gap) {
         Column(
             Modifier.clickable(
                 onClickLabel = stringResource(R.string.ds_show_fewer),
@@ -136,9 +174,10 @@ private fun SheetHeader(
 // The sheet's three parts in the height its constraints bound it to, top to bottom: Ask at its own height first, so it
 // is always whole; the header in what is left, cut at its foot if even that is short; and the options, at their own
 // height while the rest holds them, and otherwise in the rest, where they scroll, fading at their foot while more of
-// them is below.
+// them is below. The options give up what the drag has taken (drag.shrink), down to their first row.
 @Composable
 private fun SheetColumn(
+    drag: SheetDrag,
     modifier: Modifier,
     header: @Composable () -> Unit,
     options: @Composable () -> Unit,
@@ -151,8 +190,12 @@ private fun SheetColumn(
         val free = constraints.copy(minHeight = 0)
         val placedAsk = askSlot.single().measure(free)
         val placedHeader = headerSlot.single().measure(free.offset(vertical = -placedAsk.height))
+        val room = free.offset(vertical = -(placedAsk.height + placedHeader.height))
+        val own = optionsSlot.single().maxIntrinsicHeight(room.maxWidth)
+        val natural = if (room.hasBoundedHeight) minOf(own, room.maxHeight) else own
+        drag.limit = (natural - drag.firstRow - Tokens.Space.x0_5.roundToPx()).coerceAtLeast(0)
         val placedOptions =
-            optionsSlot.single().measure(free.offset(vertical = -(placedAsk.height + placedHeader.height)))
+            optionsSlot.single().measure(room.copy(maxHeight = natural - drag.taken()))
         val height =
             (placedHeader.height + placedOptions.height + placedAsk.height)
                 .coerceIn(constraints.minHeight, constraints.maxHeight)
@@ -165,6 +208,42 @@ private fun SheetColumn(
         }
     }
 }
+
+// How far a drag has shrunk the reply sheet, in pixels, and how far it can (limit, which its layout sets): down to its
+// small size, where its options keep their first row. A drag down takes from the sheet first, and the options' scroll
+// gets what is left; a drag up gives the sheet its height back first. The options' scroll state stays the only writer
+// of their position: the nested scroll hands it the rest of a drag on them, and the header's drag its own rest.
+@Stable
+internal class SheetDrag(
+    shrunk: Boolean,
+) {
+    var shrink by mutableFloatStateOf(if (shrunk) Float.MAX_VALUE else 0f)
+        private set
+    var firstRow by mutableIntStateOf(0)
+    var limit = 0
+
+    // What the drag has taken from the sheet, in whole pixels, within its limit.
+    fun taken(): Int = shrink.coerceIn(0f, limit.toFloat()).roundToInt()
+
+    // Takes what it can of a drag by dy pixels (down is positive) from the sheet's height, and returns what it took.
+    fun take(dy: Float): Float {
+        val now = shrink.coerceIn(0f, limit.toFloat())
+        val taken = dy.coerceIn(-now, limit - now)
+        shrink = now + taken
+        return taken
+    }
+
+    val connection =
+        object : NestedScrollConnection {
+            override fun onPreScroll(
+                available: Offset,
+                source: NestedScrollSource,
+            ): Offset = if (source == NestedScrollSource.UserInput) Offset(0f, take(available.y)) else Offset.Zero
+        }
+}
+
+// Whether a reply sheet starts at its small size, as if dragged there: the board's way to draw that state.
+internal val LocalSheetShrunk = staticCompositionLocalOf { false }
 
 // One suggested reply, and where it came from ("From 2 memories · Family").
 data class ReplyOption(
@@ -195,6 +274,7 @@ private fun OptionRow(
     option: ReplyOption,
     last: Boolean,
     actions: ReplyActions,
+    modifier: Modifier = Modifier,
 ) {
     val colors = TelephoneTheme.colors
     val placeholder = skeletonActive()
@@ -204,7 +284,7 @@ private fun OptionRow(
                 .toDp()
         }
     Column(
-        Modifier
+        modifier
             .fillMaxWidth()
             .clip(replyRowShape(last))
             .background(colors.surfaceConversationReply)
@@ -270,6 +350,20 @@ private fun ReplySheetPreview() {
                 rememberTextFieldState(),
                 actions,
             )
+        }
+        Sample("Dragged down to its small size: the message, the first option and Ask, the rest scrolling under it") {
+            CompositionLocalProvider(LocalSheetShrunk provides true) {
+                ReplySheet(
+                    ReplyTarget(sampleRow("Are we still on for lunch tomorrow?"), "09:38"),
+                    listOf(
+                        ReplyOption("Yes! 12:15 at the usual place?", "From 2 memories · Family"),
+                        ReplyOption("Can we push it to Friday instead?", "From 1 memory · Family"),
+                        ReplyOption("Yes, I'll book the place near the station", "From 3 memories · Family"),
+                    ),
+                    rememberTextFieldState(),
+                    actions,
+                )
+            }
         }
     }
 }

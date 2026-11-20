@@ -11,6 +11,10 @@ import SwiftUI
 /// composer stays in view whatever it answers: the message takes at most `Count.sheetMessageLines` lines, a real reply
 /// its quote's one, and once the options outgrow what the room leaves them they scroll inside the sheet, under the
 /// message, which stays where it is, and on under Ask, their bar, whose glass softens their edge.
+///
+/// A drag down on its head, the grabber and the message, shrinks it to its small size, the message, its first option
+/// and Ask, and the same drag then goes on to scroll its options back (SheetDrag); a drag up gives it its height back.
+/// SwiftUI hands a scroll view's drag to no parent first, so a drag on the options scrolls them alone.
 public struct ReplySheet: View {
     /// One suggested reply, and where it came from ("From 2 memories · Family").
     public struct Option: Hashable, Sendable {
@@ -30,6 +34,12 @@ public struct ReplySheet: View {
     private let onPick: (Option) -> Void
     private let onCollapse: () -> Void
     @StandaloneHit private var hit
+    /// The options' height, Ask's included, that the drag leaves them: nil while it has taken none.
+    @State private var wanted: CGFloat?
+    /// The options' height and scroll offset as the drag started, and the heights it measures them by.
+    @State private var start: (height: CGFloat, offset: CGFloat)?
+    @State private var shown = Shown()
+    @State private var position = ScrollPosition(edge: .top)
 
     /// message is the message as the core gives it, and time its time as the timeline formats it. realReply is the
     /// reply the source links to it, if any, drawn as a quote. options is nil while they are still arriving. ask is the
@@ -41,7 +51,8 @@ public struct ReplySheet: View {
         options: [Option]?,
         ask: Binding<String>,
         onPick: @escaping (Option) -> Void,
-        onCollapse: @escaping () -> Void
+        onCollapse: @escaping () -> Void,
+        shrunk: Bool = false
     ) {
         self.message = MessageBody(
             row: message, time: time, onMemories: nil, fills: true, lines: Tokens.Count.sheetMessageLines)
@@ -50,10 +61,19 @@ public struct ReplySheet: View {
         _ask = ask
         self.onPick = onPick
         self.onCollapse = onCollapse
+        _wanted = State(initialValue: shrunk ? 0 : nil)
+    }
+
+    /// What the sheet has measured of its options: their height with Ask's, their offset, Ask's and their first row's.
+    private struct Shown {
+        var height: CGFloat = 0
+        var offset: CGFloat = 0
+        var ask: CGFloat = 0
+        var firstRow: CGFloat = 0
     }
 
     public var body: some View {
-        SheetColumn {
+        SheetColumn(wanted: wanted, small: shown.firstRow + Tokens.Space.x0_5) {
             VStack(alignment: .leading, spacing: Tokens.Space.x0_5) {
                 grabber
                 Button(action: onCollapse) {
@@ -70,17 +90,40 @@ public struct ReplySheet: View {
             }
             .frame(maxHeight: .infinity, alignment: .top)
             .clipped()
+            .gesture(shrinking)
             ScrollView {
                 VStack(spacing: Tokens.Space.x0_5) {
                     ForEach(Array(rows.enumerated()), id: \.offset) { index, option in
                         row(option, last: index == rows.count - 1, placeholder: options == nil)
+                            .onGeometryChange(for: CGFloat.self) {
+                                $0.size.height
+                            } action: {
+                                if index == 0 { shown.firstRow = $0 }
+                            }
                     }
                 }
                 .padding(.top, Tokens.Space.x0_5)
             }
+            .scrollPosition($position)
+            .onScrollGeometryChange(for: CGFloat.self) {
+                $0.contentOffset.y
+            } action: {
+                shown.offset = $1
+            }
             .scrollBounceBehavior(.basedOnSize)
-            .safeAreaBar(edge: .bottom, spacing: 0) { askField }
+            .safeAreaBar(edge: .bottom, spacing: 0) {
+                askField.onGeometryChange(for: CGFloat.self) {
+                    $0.size.height
+                } action: {
+                    shown.ask = $0
+                }
+            }
             .scrollEdgeEffectStyle(.soft, for: .bottom)
+            .onGeometryChange(for: CGFloat.self) {
+                $0.size.height
+            } action: {
+                shown.height = $0
+            }
         }
         .padding(.horizontal, Tokens.Space.x1_5)
         .padding(.bottom, Tokens.Space.x3)
@@ -88,6 +131,22 @@ public struct ReplySheet: View {
             .surfaceConversationBubble,
             in: UnevenRoundedRectangle(
                 topLeadingRadius: Tokens.Radius.sheet, topTrailingRadius: Tokens.Radius.sheet, style: .continuous))
+    }
+
+    /// The head's drag: the sheet takes it first, down to its small size, and the options' scroll the rest, back from
+    /// where it stood as the drag began. The drag is the only writer of their position while it lasts, since it is not
+    /// on them.
+    private var shrinking: some Gesture {
+        DragGesture()
+            .onChanged { drag in
+                let begin = start ?? (shown.height, shown.offset)
+                start = begin
+                let split = SheetDrag(height: begin.height, small: shown.ask + shown.firstRow + Tokens.Space.x0_5)
+                    .split(drag.translation.height)
+                wanted = split.height
+                position.scrollTo(y: max(0, begin.offset - split.rest))
+            }
+            .onEnded { _ in start = nil }
     }
 
     /// The Ask field, floating on Liquid Glass as the options' bar, so they scroll on under it with a soft edge.
@@ -107,6 +166,11 @@ public struct ReplySheet: View {
     /// the rest holds them, and otherwise in the rest, where they scroll on under Ask. Offered no height, each part
     /// takes its own.
     private struct SheetColumn: Layout {
+        /// The options' height, Ask's included, that a drag leaves them, and their first row's room, the least it
+        /// leaves.
+        var wanted: CGFloat?
+        var small: CGFloat
+
         func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
             let heights = self.heights(proposal, subviews)
             let width =
@@ -133,7 +197,8 @@ public struct ReplySheet: View {
             let least = subviews[1].sizeThatFits(ProposedViewSize(width: proposal.width, height: 0)).height
             let room = proposal.height ?? .infinity
             let header = min(own[0], max(0, room - least))
-            return (header, min(own[1], max(least, room - header)))
+            let natural = min(own[1], max(least, room - header))
+            return (header, min(natural, max(least + small, wanted ?? natural)))
         }
     }
 
@@ -186,6 +251,20 @@ public struct ReplySheet: View {
     }
 }
 
+/// One drag of the reply sheet's head, split between the sheet and its options (SU-3): down, the sheet gives up height
+/// until its small size, and the options' scroll takes the rest; up, the sheet takes it all back, as far as its layout
+/// lets it. height is the options' height, Ask's included, as the drag began, and small the least the drag leaves.
+struct SheetDrag {
+    let height: CGFloat
+    let small: CGFloat
+
+    /// The options' height after a drag by distance points (down is positive), and the rest, which scrolls them back.
+    func split(_ distance: CGFloat) -> (height: CGFloat, rest: CGFloat) {
+        let taken = min(distance, max(0, height - small))
+        return (height - taken, distance - taken)
+    }
+}
+
 #if DEBUG
     struct ReplySheetBoard: BoardSource {
         var board: Board {
@@ -233,6 +312,16 @@ public struct ReplySheet: View {
                         message: .sample(Self.flush), time: "18:06",
                         options: [.init("Yes! 12:15 at the usual place?", source: "From 2 memories · Family")],
                         ask: .constant(""), onPick: { _ in }, onCollapse: {})
+                }
+                Sample("Dragged down to its small size: the message, the first option and Ask, the rest under it") {
+                    ReplySheet(
+                        message: .sample("Are we still on for lunch tomorrow?"), time: "09:38",
+                        options: [
+                            .init("Yes! 12:15 at the usual place?", source: "From 2 memories · Family"),
+                            .init("Can we push it to Friday instead?", source: "From 1 memory · Family"),
+                            .init("Yes, I'll book the place near the station", source: "From 3 memories · Family"),
+                        ],
+                        ask: .constant(""), onPick: { _ in }, onCollapse: {}, shrunk: true)
                 }
             }
         }
