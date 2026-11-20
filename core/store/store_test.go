@@ -48,16 +48,23 @@ func seedChat(q *coredb.Queries) error {
 	if chat != seedChatID {
 		return fmt.Errorf("the seeded chat has id %d, want %d", chat, seedChatID)
 	}
-	for _, p := range []coredb.SetPersonParams{
-		{Network: testNetwork, ID: "alice", Pn: "+60111", Name: "Alice"},
-		{Network: testNetwork, ID: "bob", Name: "Bobby"},
-		{Network: testNetwork, ID: "carol", Pn: "+60123"},
-	} {
-		if err := q.SetPerson(context.Background(), p); err != nil {
-			return err
+	return writingPeople(
+		coredb.SetPersonParams{Network: testNetwork, ID: "alice", Pn: "+60111", Name: "Alice"},
+		coredb.SetPersonParams{Network: testNetwork, ID: "bob", Name: "Bobby"},
+		coredb.SetPersonParams{Network: testNetwork, ID: "carol", Pn: "+60123"},
+	)(q)
+}
+
+// writingPeople writes each person's whole profile, as the Matrix side does when bridgev2 updates a ghost.
+func writingPeople(people ...coredb.SetPersonParams) func(*coredb.Queries) error {
+	return func(q *coredb.Queries) error {
+		for _, p := range people {
+			if err := q.SetPerson(context.Background(), p); err != nil {
+				return err
+			}
 		}
+		return nil
 	}
-	return nil
 }
 
 // inserting writes the messages in order and appends their rowids to rowids.

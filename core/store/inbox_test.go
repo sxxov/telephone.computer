@@ -50,13 +50,11 @@ func writingChats(chats ...inboxChat) func(*coredb.Queries) error {
 		if err != nil {
 			return err
 		}
-		for _, p := range []coredb.SetPersonParams{
-			{Network: testNetwork, ID: "alice", Pn: "+60111", Name: "Alice"},
-			{Network: testNetwork, ID: "bob", Name: "Bobby"},
-		} {
-			if err := q.SetPerson(ctx, p); err != nil {
-				return err
-			}
+		if err := writingPeople(
+			coredb.SetPersonParams{Network: testNetwork, ID: "alice", Pn: "+60111", Name: "Alice"},
+			coredb.SetPersonParams{Network: testNetwork, ID: "bob", Name: "Bobby"},
+		)(q); err != nil {
+			return err
 		}
 		for _, c := range chats {
 			chat, err := q.UpsertChat(ctx, coredb.UpsertChatParams{Key: inboxKey(c.id), AccountID: account,

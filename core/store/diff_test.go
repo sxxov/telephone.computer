@@ -58,10 +58,11 @@ func randomRows(random *rand.Rand, n int) []*corev1.TimelineRow {
 	return out
 }
 
-func keys(list []*corev1.TimelineRow) []string {
+// keys is each row's key, in order.
+func keys[R corev1.ObservedRow](list []R) []string {
 	out := make([]string, len(list))
 	for i, row := range list {
-		out[i] = row.Key
+		out[i] = row.GetKey()
 	}
 	return out
 }
