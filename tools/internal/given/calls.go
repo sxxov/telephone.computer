@@ -14,7 +14,8 @@ import (
 // What calls give a package's parameters, and hand back through them, and what the index tells an analyzer.
 
 // recordCall records what call gives the parameters it reaches, and what append and copy write into their first
-// argument. A method expression's call hands the receiver first, so it opens the parameters instead.
+// argument. A method expression's call gives the receiver its first argument and the parameters the rest, but one of a
+// buffer's write methods, which writes into its first argument what no recorded call shows.
 func (x *Index) recordCall(call *ast.CallExpr) {
 	x.called[names.Ident(call.Fun)] = true
 	if lit, ok := ast.Unparen(call.Fun).(*ast.FuncLit); ok {
@@ -50,10 +51,18 @@ func (x *Index) recordCall(call *ast.CallExpr) {
 	}
 	if sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr); ok {
 		switch s := x.info.Selections[sel]; {
-		case s != nil && s.Kind() == types.MethodExpr:
-			x.openParams(fn)
-			if ofBuffer(fn, writes) && len(call.Args) > 0 { // it writes into its first argument unrecorded
+		case s != nil && s.Kind() == types.MethodExpr && ofBuffer(fn, writes):
+			if len(call.Args) > 0 {
 				x.opened(call.Args[0])
+			}
+			return
+		case s != nil && s.Kind() == types.MethodExpr:
+			args := x.args(call)
+			for _, target := range x.reached(fn) {
+				if recv := x.recvs[target]; recv != nil && len(args) > 0 {
+					x.values[recv] = append(x.values[recv], args[0])
+				}
+				x.hand(target, args[min(1, len(args)):])
 			}
 			return
 		case s != nil && fn.FullName() == encode: // into its encoder's buffer, once all are recorded (encoded)
@@ -68,6 +77,24 @@ func (x *Index) recordCall(call *ast.CallExpr) {
 	for _, target := range x.reached(fn) {
 		x.call(call, target)
 	}
+}
+
+// args are the values call hands its function: its arguments, or each result of the one call it is handed.
+func (x *Index) args(call *ast.CallExpr) []value {
+	if len(call.Args) == 1 {
+		if tuple, ok := x.info.TypeOf(call.Args[0]).(*types.Tuple); ok {
+			values := make([]value, tuple.Len())
+			for i := range values {
+				values[i] = value{call.Args[0], i}
+			}
+			return values
+		}
+	}
+	values := make([]value, len(call.Args))
+	for i, arg := range call.Args {
+		values[i] = value{arg, -1}
+	}
+	return values
 }
 
 // destination records what call, of fn, writes into its i'th argument (Destination): what its other arguments and its
@@ -91,35 +118,6 @@ func (x *Index) destination(call *ast.CallExpr, fn *types.Func, i int) {
 	}
 }
 
-// Buffers are the in-memory buffer types, whose write methods (writesInto) hold what they are given in the buffer.
-var Buffers = []string{"bytes.Buffer", "strings.Builder"}
-
-// writes are the names of a buffer's methods that write what they are given into it, ReadFrom what it reads.
-var writes = []string{"Write", "WriteByte", "WriteRune", "WriteString", "ReadFrom"}
-
-// keeps are the names of a buffer's methods that neither hand out its storage nor hand it to a reader or a writer of
-// the code's, so that one called on a buffer held as a value, which takes its address, keeps no pointer to it: its
-// writes but ReadFrom, Grow, Reset, Truncate, Len, Cap, Available, String and the Read and Unread methods. Bytes,
-// AvailableBuffer and Next hand out a slice that shares the buffer's storage, and ReadFrom and WriteTo hand it to an
-// io.Reader's Read or an io.Writer's Write, which may keep it.
-var keeps = []string{
-	"Write", "WriteByte", "WriteRune", "WriteString", "Grow", "Reset", "Truncate", "Len", "Cap", "Available", "String",
-	"Read", "ReadByte", "ReadBytes", "ReadRune", "ReadString", "UnreadByte", "UnreadRune",
-}
-
-// writesInto reports whether fn is one of a buffer's write methods, promoted from an embedded buffer too.
-func writesInto(fn *types.Func) bool { return ofBuffer(fn, writes) }
-
-// ofBuffer reports whether fn is a buffer's method named one of among, promoted from an embedded buffer too.
-func ofBuffer(fn *types.Func, among []string) bool {
-	recv := fn.Signature().Recv()
-	if recv == nil || !slices.Contains(among, fn.Name()) {
-		return false
-	}
-	named := names.Named(recv.Type())
-	return named != nil && slices.Contains(Buffers, names.Full(named.Obj()))
-}
-
 // reached are the functions a call of fn may run that the index tracks: fn's origin, or for one of the package's
 // unexported interface methods each of its methods of that name.
 func (x *Index) reached(fn *types.Func) []*types.Func {
@@ -132,23 +130,18 @@ func (x *Index) reached(fn *types.Func) []*types.Func {
 	return []*types.Func{fn.Origin()}
 }
 
-// call records what a call gives key's tracked parameters, a variadic one each of the rest, and each of another call's
-// results the one it fills.
-func (x *Index) call(call *ast.CallExpr, key any) {
+// call records what a call gives key's tracked parameters (args).
+func (x *Index) call(call *ast.CallExpr, key any) { x.hand(key, x.args(call)) }
+
+// hand gives key's tracked parameters args, in order, a variadic one each of the rest.
+func (x *Index) hand(key any, args []value) {
 	params := x.params[key]
-	if len(params) == 0 || len(call.Args) == 0 {
+	if len(params) == 0 {
 		return
 	}
-	if tuple, ok := x.info.TypeOf(call.Args[0]).(*types.Tuple); ok && len(call.Args) == 1 {
-		for i := range tuple.Len() {
-			p := params[min(i, len(params)-1)]
-			x.values[p] = append(x.values[p], value{call.Args[0], i})
-		}
-		return
-	}
-	for i, arg := range call.Args {
+	for i, arg := range args {
 		p := params[min(i, len(params)-1)]
-		x.values[p] = append(x.values[p], value{arg, -1})
+		x.values[p] = append(x.values[p], arg)
 	}
 }
 

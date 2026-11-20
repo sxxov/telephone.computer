@@ -229,9 +229,16 @@ func (x *Index) runners(lit *ast.FuncLit) (pure []ast.Expr, calls []*ast.CallExp
 		return nil, nil, false
 	}
 	fn, _ := typeutil.Callee(x.info, at.call).(*types.Func)
-	sel, _ := ast.Unparen(at.call.Fun).(*ast.SelectorExpr)
+	var s *types.Selection
+	if sel, ok := ast.Unparen(at.call.Fun).(*ast.SelectorExpr); ok {
+		s = x.info.Selections[sel]
+	}
+	index := at.index
+	if s != nil && s.Kind() == types.MethodExpr { // its first argument is the receiver
+		index--
+	}
 	switch {
-	case fn == nil || sel != nil && x.info.Selections[sel] != nil && x.info.Selections[sel].Kind() == types.MethodExpr:
+	case fn == nil || index < 0:
 		return nil, nil, false
 	case fn.Pkg() != x.pkg:
 		if !Pure(fn) {
@@ -246,18 +253,18 @@ func (x *Index) runners(lit *ast.FuncLit) (pure []ast.Expr, calls []*ast.CallExp
 				pure = append(pure, arg)
 			}
 		}
-		if sel != nil && x.info.Selections[sel] != nil {
-			pure = append(pure, sel.X)
+		if s != nil && s.Kind() == types.MethodVal {
+			pure = append(pure, ast.Unparen(at.call.Fun).(*ast.SelectorExpr).X)
 		}
 		return pure, nil, true
 	}
 	targets := x.reached(fn)
 	for _, target := range targets {
 		params := x.params[target]
-		if len(params) == 0 || !x.closed(params[min(at.index, len(params)-1)]) {
+		if len(params) == 0 || !x.closed(params[min(index, len(params)-1)]) {
 			return nil, nil, false
 		}
-		calls = append(calls, x.varCalls[params[min(at.index, len(params)-1)]]...)
+		calls = append(calls, x.varCalls[params[min(index, len(params)-1)]]...)
 	}
 	return nil, calls, len(targets) > 0
 }

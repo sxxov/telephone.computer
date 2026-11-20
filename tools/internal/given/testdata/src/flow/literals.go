@@ -46,14 +46,14 @@ var later func(error)
 // Unknown's callers are unknown.
 func Unknown(do func(error)) { do(trusted()) }
 
-// Reached: a literal handed to a method, a generic function or a pure method is given what runs it hands it: what the
-// method's calls of its parameter hand it, a deferred literal's calls too, and what the pure method is handed, its
-// receiver too. One handed to an interface method one of whose methods stores it, or to a method a method expression
-// also calls, stays open.
+// Reached: a literal handed to a method (one a method expression also calls too), a generic function or a pure method
+// is given what runs it hands it: what the method's calls of its parameter hand it, a deferred literal's calls too, and
+// what the pure method is handed, its receiver too. One handed to an interface method one of whose methods stores it
+// stays open.
 func Reached(chat string, h hander, other func(error)) {
 	h.hand(func(why error) { check(why) }) // want `check is given why`
 	maker{}.make(chat, func(why error) { lenient(why) })
-	walker{}.walk(chat, func(why error) { check(why) }) // want `check is given why`
+	walker{}.walk(chat, func(why error) { check(why) })
 	walker.walk(walker{}, chat, other)
 	pattern := regexp.MustCompile("x")
 	_ = pattern.ReplaceAllStringFunc(strconv.Quote(chat), func(s string) string { lenient(s); return s }) // want `lenient is given strconv.Quote\(chat\)`
@@ -80,7 +80,24 @@ func (maker) make(chat string, do func(error)) { do(errors.New(chat)) } // want 
 // walker's walk runs what it is handed, which a method expression calls too.
 type walker struct{}
 
-func (walker) walk(chat string, do func(error)) { do(errors.New(chat)) }
+func (walker) walk(chat string, do func(error)) { do(errors.New(chat)) } // want `check is given errors.New\(chat\)` `lenient is given errors.New\(chat\)`
+
+// Expressed: a method expression's call hands the method its receiver, then its parameters, and a literal it is
+// handed what the method's calls of that parameter hand it.
+func Expressed(chat string) {
+	says.say(says{}, errors.New(chat))                            // want `lenient is given errors.New\(chat\)`
+	word.said(word(strconv.Quote(chat)))                          // want `lenient is given word\(strconv.Quote\(chat\)\)`
+	walker.walk(walker{}, chat, func(why error) { lenient(why) })
+}
+
+// says and word judge what they are handed, and their receiver.
+type says struct{}
+
+func (says) say(why error) { lenient(why) }
+
+type word string
+
+func (w word) said() { lenient(w) }
 
 // applied runs what it is handed with its value.
 func applied[T any](v T, do func(T)) { do(v) }

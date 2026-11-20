@@ -199,9 +199,10 @@ func (gate) refuse(why error) { check(why) }
 func (wall) refuse(why error) { check(why) }
 func (gate) pass(why error)   { check(why) }
 
-// taken is taken as a value, and expressed called as a method expression: either may be given anything.
+// taken is taken as a value, which may be given anything; expressed, called as a method expression, what its calls
+// give it.
 func (gate) taken(why error)     { check(why) } // want `check is given why`
-func (gate) expressed(why error) { check(why) } // want `check is given why`
+func (gate) expressed(why error) { check(why) }
 
 // self's receiver may be anything, and again's too, whatever it assigns it.
 func (g gate) self() { check(g) } // want `check is given g`

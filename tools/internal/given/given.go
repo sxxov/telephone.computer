@@ -15,11 +15,11 @@
 // A variable whose every value the package does not show is open: one whose address is taken (by & or a method's
 // pointer receiver, but a call of a buffer's method that keeps no pointer to it), a buffer whose write method is taken
 // as a value or called as a method expression, a receiver, an exported field, a parameter of an exported function or
-// method, of a function or method taken as a value or method expression, or of a function literal that runs other
-// than where the index sees it (runs.go). A function's parameters are given what its direct calls give them, and an
-// unexported method's what each call of an interface method of its name gives them too, as a method's receiver is
-// given each value it is selected on, and a function literal's what each call that runs it hands it (runs.go): an
-// open one may be given more.
+// method, of a function or method taken as a value, or of a function literal that runs other than where the index
+// sees it (runs.go). A function's parameters are given what its direct calls give them, and an unexported method's
+// what each call of an interface method of its name gives them too, as a method's receiver is given each value it is
+// selected on; a method expression's call gives the receiver its first argument and the parameters the rest; and a
+// function literal's are given what each call that runs it hands it (runs.go): an open one may be given more.
 //
 // A walk (walk.go) follows a value back through what the index says it is given to its leaves.
 package given
