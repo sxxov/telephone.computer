@@ -1,0 +1,45 @@
+Subject: [PATCH] bridgev2: redact a removed message's deterministic event when the database lacks it
+
+Upstream: not sent. The pull request below is the owner's to send (O-2). It applies after this folder's 0001, which
+makes a reply to an unheld message carry the network's copy of it.
+
+With `outgoing_message_re_id` set, a reply to a message that isn't in the database still gets an `m.in_reply_to`: the
+deterministic event ID of the replied-to message's first part (`getRelationMeta`). When the network then deletes that
+message for everyone, `handleRemoteMessageRemove` finds no target parts and ignores the event, so a client that holds
+the reply never learns that the event it points at is gone. A network that carries a copy of the replied-to message
+with each reply (WhatsApp's `ContextInfo.QuotedMessage`, which the source apps draw the quote from) makes this matter:
+a client drawing the reply's quote from that copy keeps showing words their sender deleted for everyone.
+
+This sends the redaction anyway, under the same setting: when the target isn't found and `OutgoingMessageReID` is on,
+the remove redacts the deterministic event ID that replies to the message point at, as the sender's intent, and then
+proceeds exactly as for a found target (the delete-for-me check with several logins still ignores it first). Nothing
+changes with the setting off. The redacted event may not exist on the homeserver; Matrix allows redacting an unknown
+event ID, and the redaction is what a client keys the quote's removal by.
+
+Open for review: whether a bridge that backfills with batch send but leaves `outgoing_message_re_id` off should do the
+same, since backfilled replies point at deterministic IDs too; and a multi-part target, whose replies may name a part
+other than the first.
+---
+--- a/bridgev2/portal.go
++++ b/bridgev2/portal.go
+@@ -3740,8 +3740,18 @@ func (portal *Portal) handleRemoteMessageRemove(ctx context.Context, source *Use
+ 		log.Err(err).Msg("Failed to get target message for removal")
+ 		return EventHandlingResultFailed.WithError(err)
+ 	} else if len(targetParts) == 0 {
+-		log.Debug().Msg("Target message not found")
+-		return EventHandlingResultIgnored
++		if !portal.Bridge.Config.OutgoingMessageReID {
++			log.Debug().Msg("Target message not found")
++			return EventHandlingResultIgnored
++		}
++		// Replies to a message that isn't in the database point at its deterministic event ID (see getRelationMeta),
++		// so redact that event to let clients drop the quotes they hold of it.
++		log.Debug().Msg("Target message not found, redacting its deterministic event ID")
++		targetParts = []*database.Message{{
++			ID:   evt.GetTargetMessage(),
++			MXID: portal.Bridge.Matrix.GenerateDeterministicEventID(portal.MXID, portal.PortalKey, evt.GetTargetMessage(), ""),
++			Room: portal.PortalKey,
++		}}
+ 	}
+ 	onlyForMeProvider, ok := evt.(RemoteDeleteOnlyForMe)
+ 	onlyForMe := ok && onlyForMeProvider.DeleteOnlyForMe()

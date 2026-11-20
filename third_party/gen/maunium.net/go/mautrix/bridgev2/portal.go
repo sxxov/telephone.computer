@@ -3740,8 +3740,18 @@ func (portal *Portal) handleRemoteMessageRemove(ctx context.Context, source *Use
 		log.Err(err).Msg("Failed to get target message for removal")
 		return EventHandlingResultFailed.WithError(err)
 	} else if len(targetParts) == 0 {
-		log.Debug().Msg("Target message not found")
-		return EventHandlingResultIgnored
+		if !portal.Bridge.Config.OutgoingMessageReID {
+			log.Debug().Msg("Target message not found")
+			return EventHandlingResultIgnored
+		}
+		// Replies to a message that isn't in the database point at its deterministic event ID (see getRelationMeta),
+		// so redact that event to let clients drop the quotes they hold of it.
+		log.Debug().Msg("Target message not found, redacting its deterministic event ID")
+		targetParts = []*database.Message{{
+			ID:   evt.GetTargetMessage(),
+			MXID: portal.Bridge.Matrix.GenerateDeterministicEventID(portal.MXID, portal.PortalKey, evt.GetTargetMessage(), ""),
+			Room: portal.PortalKey,
+		}}
 	}
 	onlyForMeProvider, ok := evt.(RemoteDeleteOnlyForMe)
 	onlyForMe := ok && onlyForMeProvider.DeleteOnlyForMe()

@@ -147,7 +147,8 @@ func startLogging(ctx context.Context, s *store.Store, upstream *sql.DB, n *netw
 			Backfill:       bridgeconfig.BackfillConfig{Enabled: true, MaxInitialMessages: 50},
 			// A person's number reaches their row only through the tel: identifiers bridgev2 keeps with this set.
 			PhoneNumbersInProfile: true,
-			// A send's part is named by the event id this side generates for it, which its row is keyed by.
+			// A send's part is named by the event id this side generates for it, which its row is keyed by; and a
+			// delete of a message bridgev2 never held redacts that event id, which its replies' rows name it by.
 			OutgoingMessageReID: true,
 			Permissions: bridgeconfig.PermissionConfig{
 				string(UserID): &bridgeconfig.Permissions{SendEvents: true, Login: true},

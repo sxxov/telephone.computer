@@ -98,24 +98,32 @@ func TestAReplyKeepsTheCopyOfItsTargetItCarries(t *testing.T) {
 }
 
 // A message deleted for everyone leaves no copy of it on the device: a reply that carried one keeps none once its
-// target, which arrived after it, is deleted. A reply keeps its copy when another message is deleted.
+// target is deleted, whether the target arrived after the reply or never reached the device, and whether the reply
+// came live or in history. A reply keeps its copy when another message is deleted, held or not.
 func TestAMessageDeletedForEveryoneLeavesNoCopyInItsReplies(t *testing.T) {
 	t.Parallel()
+	forgot := with(own("m2", 2, "hello"), func(m *coredb.Message) { m.ReplyTo = "m1" })
+	kept := with(forgot, func(m *coredb.Message) { m.QuoteSender, m.QuoteText = string(alice.Sender), "hi" })
 	for name, tc := range map[string]struct {
+		held    bool // the target arrives after the reply; else the device never holds it
+		history bool // the reply comes in history
 		deleted networkid.MessageID
 		want    coredb.Message
 	}{
-		"its target": {deleted: "m1", want: with(own("m2", 2, "hello"), func(m *coredb.Message) {
-			m.ReplyTo = "m1"
-		})},
-		"another message": {deleted: "m3", want: with(own("m2", 2, "hello"), func(m *coredb.Message) {
-			m.ReplyTo, m.QuoteSender, m.QuoteText = "m1", string(alice.Sender), "hi"
-		})},
+		"its target":      {held: true, deleted: "m1", want: forgot},
+		"another message": {held: true, deleted: "m3", want: kept},
+		"its target, which never reached the device":                    {deleted: "m1", want: forgot},
+		"its target, which never reached the device, quoted in history": {history: true, deleted: "m1", want: forgot},
+		"another message, which never reached the device":               {deleted: "m4", want: kept},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			got := replyArrives(t, dm, me, carried{alice, text("hi")}, false, sent(dm, "m1", alice, 1, text("hi")),
-				sent(dm, "m3", alice, 3, text("bye")), removed(dm, tc.deleted, alice, 4))
+			var then []bridgev2.RemoteEvent
+			if tc.held {
+				then = append(then, sent(dm, "m1", alice, 1, text("hi")))
+			}
+			then = append(then, sent(dm, "m3", alice, 3, text("bye")), removed(dm, tc.deleted, alice, 4))
+			got := replyArrives(t, dm, me, carried{alice, text("hi")}, tc.history, then...)
 			i := slices.IndexFunc(got, func(m coredb.Message) bool { return m.SourceID == sourceID("m2") })
 			if i < 0 || !reflect.DeepEqual(got[i], tc.want) {
 				t.Errorf("parts %+v; want the reply %+v", got, tc.want)

@@ -151,7 +151,8 @@ func editPart(ctx context.Context, q *coredb.Queries, target eventRef, c *event.
 }
 
 // redact deletes what an event id names: a message part for everyone, with every reply's copy of its message, or a
-// reaction.
+// reaction. A message the chat never held names its first part's event id still (a carried bridgev2 patch in
+// third_party/patches until upstream takes it), so its replies forget their copies of it.
 func redact(ctx context.Context, q *coredb.Queries, target eventRef) error {
 	switch target.kind {
 	case partEvent:
