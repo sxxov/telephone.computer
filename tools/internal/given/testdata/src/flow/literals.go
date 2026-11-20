@@ -2,6 +2,7 @@ package flow
 
 import (
 	"errors"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -44,3 +45,47 @@ var later func(error)
 
 // Unknown's callers are unknown.
 func Unknown(do func(error)) { do(trusted()) }
+
+// Reached: a literal handed to a method, a generic function or a pure method is given what runs it hands it: what the
+// method's calls of its parameter hand it, a deferred literal's calls too, and what the pure method is handed, its
+// receiver too. One handed to an interface method one of whose methods stores it, or to a method a method expression
+// also calls, stays open.
+func Reached(chat string, h hander, other func(error)) {
+	h.hand(func(why error) { check(why) }) // want `check is given why`
+	maker{}.make(chat, func(why error) { lenient(why) })
+	walker{}.walk(chat, func(why error) { check(why) }) // want `check is given why`
+	walker.walk(walker{}, chat, other)
+	pattern := regexp.MustCompile("x")
+	_ = pattern.ReplaceAllStringFunc(strconv.Quote(chat), func(s string) string { lenient(s); return s }) // want `lenient is given strconv.Quote\(chat\)`
+	applied(strconv.Quote(chat), func(s string) { lenient(s) })                                           // want `lenient is given strconv.Quote\(chat\)`
+	deferred(chat, func(why error) { lenient(why) })
+}
+
+// hander's methods hand on what they are handed: handing runs it, keeping stores it.
+type hander interface{ hand(do func(error)) }
+
+type handing struct{}
+
+func (handing) hand(do func(error)) { do(trusted()) }
+
+type keeping struct{ kept func(error) }
+
+func (k *keeping) hand(do func(error)) { k.kept = do }
+
+// maker's make runs what it is handed with what it made.
+type maker struct{}
+
+func (maker) make(chat string, do func(error)) { do(errors.New(chat)) } // want `lenient is given errors.New\(chat\)`
+
+// walker's walk runs what it is handed, which a method expression calls too.
+type walker struct{}
+
+func (walker) walk(chat string, do func(error)) { do(errors.New(chat)) }
+
+// applied runs what it is handed with its value.
+func applied[T any](v T, do func(T)) { do(v) }
+
+// deferred runs what it is handed from a deferred literal.
+func deferred(chat string, do func(error)) {
+	defer func() { do(errors.New(chat)) }() // want `lenient is given errors.New\(chat\)`
+}
