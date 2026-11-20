@@ -217,3 +217,14 @@ func mediaOf(uri id.ContentURIString) (networkid.MediaID, bool) {
 	b, err := base64.RawURLEncoding.DecodeString(parsed.FileID)
 	return networkid.MediaID(b), err == nil && len(b) > 0
 }
+
+// Number is a person's phone number, from the first of their tel: identifiers (bridgev2's UserInfo.Identifiers),
+// which bridgev2 sorts and keeps only with phone_numbers_in_profile set; or "".
+func Number(identifiers []string) string {
+	for _, identifier := range identifiers {
+		if n, ok := strings.CutPrefix(identifier, "tel:"); ok {
+			return n
+		}
+	}
+	return ""
+}

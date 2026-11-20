@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"strings"
 	"time"
 
 	"go.mau.fi/util/ptr"
@@ -254,16 +253,8 @@ func profileOf(data any) (profile, error) {
 	return p, errors.Join(json.Unmarshal(b, &p.matrix), json.Unmarshal(b, &p.extra))
 }
 
-// number is the person's phone number, from the first of their tel: identifiers, which bridgev2 sorts and keeps only
-// with phone_numbers_in_profile set; or "".
-func (p profile) number() string {
-	for _, identifier := range p.extra.Identifiers {
-		if n, ok := strings.CutPrefix(identifier, "tel:"); ok {
-			return n
-		}
-	}
-	return ""
-}
+// number is the person's phone number, as Number reads it from their identifiers.
+func (p profile) number() string { return Number(p.extra.Identifiers) }
 
 // CreateRoom makes a portal's chat, on the login that sees it, and answers its room id. bridgev2 names the portal by
 // the room id it asks for. A shared portal has no receiver, and is the chat of the login it was made for.
