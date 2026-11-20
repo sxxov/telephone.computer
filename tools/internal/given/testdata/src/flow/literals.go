@@ -85,8 +85,8 @@ func (walker) walk(chat string, do func(error)) { do(errors.New(chat)) } // want
 // Expressed: a method expression's call hands the method its receiver, then its parameters, and a literal it is
 // handed what the method's calls of that parameter hand it.
 func Expressed(chat string) {
-	says.say(says{}, errors.New(chat))                            // want `lenient is given errors.New\(chat\)`
-	word.said(word(strconv.Quote(chat)))                          // want `lenient is given word\(strconv.Quote\(chat\)\)`
+	says.say(says{}, errors.New(chat))   // want `lenient is given errors.New\(chat\)`
+	word.said(word(strconv.Quote(chat))) // want `lenient is given word\(strconv.Quote\(chat\)\)`
 	walker.walk(walker{}, chat, func(why error) { lenient(why) })
 }
 
@@ -106,3 +106,27 @@ func applied[T any](v T, do func(T)) { do(v) }
 func deferred(chat string, do func(error)) {
 	defer func() { do(errors.New(chat)) }() // want `lenient is given errors.New\(chat\)`
 }
+
+// Declared: a declared function handed to a call that runs it as it would a literal, and taken as a value nowhere
+// else, is given what that call hands it. One handed to a function that keeps it, to one that is not pure, or taken as
+// a value elsewhere too, stays open.
+func Declared(chat string) {
+	withTrusted(checkedWhy)                                 // want `checkedWhy is taken as a value`
+	withQuoted(chat, lenientWord)                           // want `lenientWord is taken as a value`
+	_ = strings.IndexFunc(strconv.Quote(chat), lenientRune) // want `lenient is given strconv.Quote\(chat\)` `lenientRune is taken as a value`
+	handOn(checkedKept)                                     // want `checkedKept is taken as a value`
+	sort.Slice([]int{}, lessChecked)                        // want `lessChecked is taken as a value`
+	withTrusted(checkedTwice)                               // want `checkedTwice is taken as a value`
+	later = checkedTwice                                    // want `checkedTwice is taken as a value`
+}
+
+// withQuoted only calls what it is handed.
+func withQuoted(chat string, do func(string)) { do(strconv.Quote(chat)) } // want `lenient is given strconv.Quote\(chat\)`
+
+// The functions Declared hands on judge what they are given.
+func checkedWhy(why error)      { check(why) }
+func lenientWord(s string)      { lenient(s) }
+func lenientRune(r rune) bool   { lenient(r); return false }
+func checkedKept(why error)     { check(why) }             // want `check is given why`
+func lessChecked(i, _ int) bool { check(i); return false } // want `check is given i`
+func checkedTwice(why error)    { check(why) }             // want `check is given why`

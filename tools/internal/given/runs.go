@@ -15,8 +15,9 @@ import (
 
 // running is what the index finds of what runs the functions the package hands on. decls holds each declared function
 // with a body; paramOf, each tracked parameter's key in params; valuedVars, the variables used other than as a call's
-// function; followed and keptLits, what Followed and Kept say; lits, the literals not called in place; passed, the
-// call each literal is an argument of; varCalls, the calls through each variable.
+// function; followed and keptLits, what Followed and Kept say; lits, the literals not called in place; funcs, the
+// identifiers that name each of the package's declared functions as a value; passed, the call each such literal or
+// identifier is an argument of; varCalls, the calls through each variable.
 type running struct {
 	decls      map[*types.Func]*ast.FuncDecl
 	paramOf    map[*types.Var]any
@@ -24,23 +25,27 @@ type running struct {
 	followed   map[*types.Var][]ast.Node
 	keptLits   map[*ast.FuncLit]bool
 	lits       []*ast.FuncLit
-	passed     map[*ast.FuncLit]passing
+	funcs      map[*types.Func][]*ast.Ident
+	passed     map[ast.Node]passing
 	varCalls   map[*types.Var][]*ast.CallExpr
 }
 
 func newRunning() running {
 	return running{
 		decls: map[*types.Func]*ast.FuncDecl{}, paramOf: map[*types.Var]any{}, valuedVars: map[*types.Var]bool{},
-		followed: map[*types.Var][]ast.Node{}, keptLits: map[*ast.FuncLit]bool{}, passed: map[*ast.FuncLit]passing{},
-		varCalls: map[*types.Var][]*ast.CallExpr{},
+		followed: map[*types.Var][]ast.Node{}, keptLits: map[*ast.FuncLit]bool{}, funcs: map[*types.Func][]*ast.Ident{},
+		passed: map[ast.Node]passing{}, varCalls: map[*types.Var][]*ast.CallExpr{},
 	}
 }
 
-// handed notes the function literals call is handed, and call when it calls through a variable.
+// handed notes the function literals and the functions' identifiers call is handed, and call when it calls through a
+// variable.
 func (x *Index) handed(call *ast.CallExpr) {
 	for i, arg := range call.Args {
 		if lit, ok := ast.Unparen(arg).(*ast.FuncLit); ok {
 			x.passed[lit] = passing{call, i}
+		} else if id := names.Ident(arg); id != nil {
+			x.passed[id] = passing{call, i}
 		}
 	}
 	if v, ok := typeutil.Callee(x.info, call).(*types.Var); ok {
@@ -124,6 +129,8 @@ func (x *Index) FuncArgs(call *ast.CallExpr) (callees []ast.Node, ok bool) {
 // Followed are the function literals and declarations a call of a function-typed parameter may run, or none: the
 // parameter is one of a declared function's, which every value it is given shows (not Opened), used only as the
 // function its calls call, and each of its values is a function literal or one of the package's declared functions.
+// It reads the index's files only, as every use of a value does, so a generated or a test file's call or use counts
+// for nothing: today no generated file shares a package with hand-written code, and a test never runs in a release.
 func (x *Index) Followed(call *ast.CallExpr) []ast.Node {
 	ident, ok := ast.Unparen(call.Fun).(*ast.Ident)
 	if !ok {
@@ -139,13 +146,17 @@ func (x *Index) Followed(call *ast.CallExpr) []ast.Node {
 // Kept reports whether only calls the index follows run lit: it is a value of a parameter whose calls are Followed.
 func (x *Index) Kept(lit *ast.FuncLit) bool { return x.keptLits[lit] }
 
-// follow finds, once the files are recorded, what each followed parameter (Followed) runs, and the literals they keep.
-func (x *Index) follow() {
+// valued notes, once the files are recorded, the variables used other than as a call's function.
+func (x *Index) valued() {
 	for id, obj := range x.info.Uses {
 		if v, ok := obj.(*types.Var); ok && !x.called[id] {
 			x.valuedVars[v] = true
 		}
 	}
+}
+
+// follow finds what each followed parameter (Followed) runs, and the literals they keep.
+func (x *Index) follow() {
 	for v, key := range x.paramOf {
 		if _, declared := key.(*types.Func); !declared || !x.closed(v) {
 			continue
@@ -207,24 +218,53 @@ func (x *Index) literals() {
 				x.open[p] = true
 			}
 		}
-		if !ok {
-			continue
-		}
-		for _, call := range calls {
-			x.call(call, lit)
-		}
-		for _, v := range pure {
-			for _, p := range x.params[lit] {
-				x.values[p] = append(x.values[p], value{v, -1})
-			}
+		if ok {
+			x.run(lit, pure, calls)
 		}
 	}
 }
 
-// runners are what runs lit, and true, when the index sees every run: the values a pure function runs it with, or the
-// calls that run it; or false.
-func (x *Index) runners(lit *ast.FuncLit) (pure []ast.Expr, calls []*ast.CallExpr, ok bool) {
-	at, passed := x.passed[lit]
+// run gives key's tracked parameters what each of calls hands it, and every value pure.
+func (x *Index) run(key any, pure []ast.Expr, calls []*ast.CallExpr) {
+	for _, call := range calls {
+		x.call(call, key)
+	}
+	for _, v := range pure {
+		for _, p := range x.params[key] {
+			x.values[p] = append(x.values[p], value{v, -1})
+		}
+	}
+}
+
+// runsDeclared gives the parameters of each of the package's declared functions taken as a value what runs it hands it,
+// when the index sees every run, as literals does a literal's; it opens the rest's. Opening one function's parameters
+// may leave another's handed to it unseen, so it opens until none is left to open.
+func (x *Index) runsDeclared() {
+	for opened := true; opened; {
+		opened = false
+		for fn, ids := range x.funcs {
+			for _, id := range ids {
+				if _, _, ok := x.runners(id); !ok {
+					x.openParams(fn)
+					delete(x.funcs, fn)
+					opened = true
+					break
+				}
+			}
+		}
+	}
+	for fn, ids := range x.funcs {
+		for _, id := range ids {
+			pure, calls, _ := x.runners(id)
+			x.run(fn, pure, calls)
+		}
+	}
+}
+
+// runners are what runs f, a function literal or an identifier that names a function, and true, when the index sees
+// every run: the values a pure function runs it with, or the calls that run it; or false.
+func (x *Index) runners(f ast.Node) (pure []ast.Expr, calls []*ast.CallExpr, ok bool) {
+	at, passed := x.passed[f]
 	if !passed {
 		return nil, nil, false
 	}

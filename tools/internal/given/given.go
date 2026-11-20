@@ -15,11 +15,12 @@
 // A variable whose every value the package does not show is open: one whose address is taken (by & or a method's
 // pointer receiver, but a call of a buffer's method that keeps no pointer to it), a buffer whose write method is taken
 // as a value or called as a method expression, a receiver, an exported field, a parameter of an exported function or
-// method, of a function or method taken as a value, or of a function literal that runs other than where the index
-// sees it (runs.go). A function's parameters are given what its direct calls give them, and an unexported method's
+// method, of a method taken as a value, or of a function literal or declared function that runs other than where the
+// index sees it (runs.go). A function's parameters are given what its direct calls give them, and an unexported method's
 // what each call of an interface method of its name gives them too, as a method's receiver is given each value it is
 // selected on; a method expression's call gives the receiver its first argument and the parameters the rest; and a
-// function literal's are given what each call that runs it hands it (runs.go): an open one may be given more.
+// function literal's, or a declared function's taken as a value, are given what each call that runs it hands it
+// (runs.go): an open one may be given more.
 //
 // A walk (walk.go) follows a value back through what the index says it is given to its leaves.
 package given
@@ -112,6 +113,8 @@ func run(pass *analysis.Pass) (any, error) {
 	for _, file := range x.files {
 		x.record(file)
 	}
+	x.valued()
+	x.runsDeclared()
 	x.follow()
 	x.literals()
 	x.encoded()
@@ -223,7 +226,11 @@ func (x *Index) record(file *ast.File) {
 			x.recordCall(node)
 		case *ast.Ident:
 			if fn, ok := x.info.Uses[node].(*types.Func); ok && x.Valued(node) {
-				x.openParams(fn)
+				if fn.Signature().Recv() == nil && x.decls[fn.Origin()] != nil { // once all are recorded (runsDeclared)
+					x.funcs[fn.Origin()] = append(x.funcs[fn.Origin()], node)
+				} else {
+					x.openParams(fn)
+				}
 			}
 		case *ast.SelectorExpr:
 			if x.addressed(node) && !x.keeping(node) || x.writer(node) {
@@ -334,23 +341,6 @@ func (x *Index) addressed(sel *ast.SelectorExpr) bool {
 	_, ptr := s.Obj().(*types.Func).Signature().Recv().Type().(*types.Pointer)
 	_, already := x.info.TypeOf(sel.X).Underlying().(*types.Pointer)
 	return ptr && !already && !types.IsInterface(x.info.TypeOf(sel.X))
-}
-
-// keeping reports whether sel is called, and is a buffer's method that keeps no pointer to it (keeps).
-func (x *Index) keeping(sel *ast.SelectorExpr) bool {
-	fn, ok := x.info.Selections[sel].Obj().(*types.Func)
-	return ok && x.called[sel.Sel] && ofBuffer(fn, keeps)
-}
-
-// writer reports whether sel is a buffer's write method taken as a value, whose calls write into the buffer what no
-// call the index records shows.
-func (x *Index) writer(sel *ast.SelectorExpr) bool {
-	s := x.info.Selections[sel]
-	if s == nil || s.Kind() != types.MethodVal || x.called[sel.Sel] {
-		return false
-	}
-	fn, ok := s.Obj().(*types.Func)
-	return ok && writesInto(fn)
 }
 
 // opened marks each variable and field expr is reached through as one that may be given anything.

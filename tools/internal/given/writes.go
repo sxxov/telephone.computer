@@ -98,6 +98,23 @@ func ofBuffer(fn *types.Func, among []string) bool {
 	return named != nil && slices.Contains(Buffers, names.Full(named.Obj()))
 }
 
+// keeping reports whether sel is called, and is a buffer's method that keeps no pointer to it (keeps).
+func (x *Index) keeping(sel *ast.SelectorExpr) bool {
+	fn, ok := x.info.Selections[sel].Obj().(*types.Func)
+	return ok && x.called[sel.Sel] && ofBuffer(fn, keeps)
+}
+
+// writer reports whether sel is a buffer's write method taken as a value, whose calls write into the buffer what no
+// call the index records shows.
+func (x *Index) writer(sel *ast.SelectorExpr) bool {
+	s := x.info.Selections[sel]
+	if s == nil || s.Kind() != types.MethodVal || x.called[sel.Sel] {
+		return false
+	}
+	fn, ok := s.Obj().(*types.Func)
+	return ok && writesInto(fn)
+}
+
 // encode is a JSON encoder's method that writes what it is handed into the writer the encoder was made over.
 const encode = "(*encoding/json.Encoder).Encode"
 
