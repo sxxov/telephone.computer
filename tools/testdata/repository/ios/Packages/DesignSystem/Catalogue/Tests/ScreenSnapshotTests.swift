@@ -1,0 +1,1 @@
+../../../../../../../../ios/Packages/DesignSystem/Catalogue/Tests/ScreenSnapshotTests.swift

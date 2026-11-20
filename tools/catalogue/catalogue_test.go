@@ -14,27 +14,41 @@ import (
 	"telephone.computer/tools/internal/fixture"
 )
 
-// catalogueFile lists the boards the catalogue app shows and the snapshot tests draw, from the repository's root.
-const catalogueFile = "ios/Packages/DesignSystem/Sources/DesignSystem/Catalogue/Catalogue.swift"
+// catalogue is a folder of Swift previews, from the repository's root, and the file that lists what the snapshot tests
+// draw of them, by the name the list goes by.
+type catalogue struct {
+	sources, file, list string
+}
 
-// sources is the design system's Swift, whose previews the test reads, from the repository's root.
-const sources = "ios/Packages/DesignSystem/Sources/DesignSystem"
+// catalogues are the design system's boards, which the catalogue app shows, and the feature screens' previews.
+var catalogues = []catalogue{
+	{
+		sources: "ios/Packages/DesignSystem/Sources/DesignSystem",
+		file:    "ios/Packages/DesignSystem/Sources/DesignSystem/Catalogue/Catalogue.swift",
+		list:    "Catalogue.boards",
+	},
+	{
+		sources: "ios/Packages/Features",
+		file:    "ios/Packages/DesignSystem/Catalogue/Tests/ScreenSnapshotTests.swift",
+		list:    "ScreenSnapshotTests.screens",
+	},
+}
 
 var (
 	// preview is a preview, and what follows it on its line.
 	preview = regexp.MustCompile(`#Preview\b(.*)`)
-	// boardPreview is what follows a preview that shows a board alone: ("Name") { NameBoard() }.
-	boardPreview = regexp.MustCompile(`^\("[^"]*"\)\s*\{\s*(\w+)\(\)\s*\}\s*$`)
-	// listed is a board in the catalogue's list: CatalogueBoard("Name", NameBoard()).
-	listed = regexp.MustCompile(`CatalogueBoard\("[^"]*",\s*(\w+)\(\)\)`)
+	// onePreview is what follows a preview that shows one view of its own: ("Name") { NameBoard() }.
+	onePreview = regexp.MustCompile(`^\("[^"]*"\)\s*\{\s*(\w+)\(\)\s*\}\s*$`)
+	// listed is a view in a list: CatalogueBoard("Name", NameBoard()), CatalogueScreen("Name", "State", NameState()).
+	listed = regexp.MustCompile(`Catalogue(?:Board|Screen)\((?:"[^"]*",\s*)+(\w+)\(\)\)`)
 )
 
-// problems reports each preview in files, Swift sources by their paths, that shows no board alone, or shows a board
-// that catalogue, the catalogue's source, does not list.
-func problems(files map[string]string, catalogue string) []string {
-	boards := map[string]bool{}
-	for _, match := range listed.FindAllStringSubmatch(catalogue, -1) {
-		boards[match[1]] = true
+// problems reports each preview in files, Swift sources by their paths, that shows no view of its own alone, or shows
+// one that c's list, whose source is list, leaves out.
+func problems(files map[string]string, c catalogue, list string) []string {
+	views := map[string]bool{}
+	for _, match := range listed.FindAllStringSubmatch(list, -1) {
+		views[match[1]] = true
 	}
 	var out []string
 	for _, name := range slices.Sorted(maps.Keys(files)) {
@@ -43,53 +57,71 @@ func problems(files map[string]string, catalogue string) []string {
 			if found == nil {
 				continue
 			}
-			board := boardPreview.FindStringSubmatch(found[1])
+			view := onePreview.FindStringSubmatch(found[1])
 			switch {
-			case board == nil:
-				out = append(out, fmt.Sprintf("%s:%d: a design system preview shows its board alone, on one line: "+
-					"#Preview(\"<Name>\") { <Name>Board() }", name, i+1))
-			case !boards[board[1]]:
-				out = append(out, fmt.Sprintf("%s:%d: Catalogue.boards does not list %s, so no snapshot draws it: "+
-					"add it to %s", name, i+1, board[1], catalogueFile))
+			case view == nil:
+				out = append(out, fmt.Sprintf("%s:%d: a preview shows one view of its own, which its snapshot draws too, "+
+					"on one line: #Preview(\"<Name>\") { <View>() }", name, i+1))
+			case !views[view[1]]:
+				out = append(out, fmt.Sprintf("%s:%d: %s does not list %s, so no snapshot draws it: add it to %s",
+					name, i+1, c.list, view[1], c.file))
 			}
 		}
 	}
 	return out
 }
 
-// A preview of a board the catalogue lists passes; one of a board it leaves out, or of anything but a board alone,
-// is reported at its line.
-func TestEachPreviewWithNoListedBoardIsReported(t *testing.T) {
+// A preview of a board or a screen its list holds passes; one its list leaves out, or of anything but one view of its
+// own, is reported at its line.
+func TestEachPreviewItsListLeavesOutIsReported(t *testing.T) {
 	t.Parallel()
-	catalogue := `[CatalogueBoard("Bubble", BubbleBoard()), CatalogueBoard("Suggestions", SuggestionGroupBoard())]`
+	boards := catalogue{list: "Catalogue.boards", file: "Catalogue.swift"}
+	screens := catalogue{list: "ScreenSnapshotTests.screens", file: "ScreenSnapshotTests.swift"}
+	list := `[CatalogueBoard("Bubble", BubbleBoard()), CatalogueBoard("Suggestions", SuggestionGroupBoard())]
+		[CatalogueScreen("InboxList", "TwoChats", InboxListTwoChats())]`
 	cases := []struct {
-		name   string
-		source string
-		want   []string
+		name      string
+		catalogue catalogue
+		source    string
+		want      []string
 	}{
-		{name: "a listed board", source: "#if DEBUG\n    #Preview(\"Bubble\") { BubbleBoard() }\n#endif"},
-		{name: "a listed board under another name", source: `#Preview("Suggestions") { SuggestionGroupBoard() }`},
-		{name: "no preview", source: "/// Its preview is its board.\nstruct Bubble {}"},
+		{name: "a listed board", catalogue: boards, source: "#if DEBUG\n    #Preview(\"Bubble\") { BubbleBoard() }\n#endif"},
 		{
-			name:   "a board the catalogue leaves out",
+			name: "a listed board under another name", catalogue: boards,
+			source: `#Preview("Suggestions") { SuggestionGroupBoard() }`,
+		},
+		{name: "no preview", catalogue: boards, source: "/// Its preview is its board.\nstruct Bubble {}"},
+		{name: "a listed screen", catalogue: screens, source: `#Preview("Two chats, from a fake") { InboxListTwoChats() }`},
+		{
+			name: "a board the catalogue leaves out", catalogue: boards,
 			source: "\n#Preview(\"Composer\") { ComposerBoard() }",
 			want:   []string{"Board.swift:2: Catalogue.boards does not list ComposerBoard"},
 		},
 		{
-			name:   "a component, not its board",
-			source: `#Preview("Bubble") { Bubble(.sample("Hi"), time: "09:41") }`,
-			want:   []string{"Board.swift:1: a design system preview shows its board alone"},
+			name: "a screen the list leaves out", catalogue: screens,
+			source: `#Preview("A stream that failed") { InboxListFailed() }`,
+			want:   []string{"Board.swift:1: ScreenSnapshotTests.screens does not list InboxListFailed"},
 		},
 		{
-			name:   "a board over lines",
+			name: "a component, not its board", catalogue: boards,
+			source: `#Preview("Bubble") { Bubble(.sample("Hi"), time: "09:41") }`,
+			want:   []string{"Board.swift:1: a preview shows one view of its own"},
+		},
+		{
+			name: "a screen drawn in the preview's own body", catalogue: screens,
+			source: "#Preview(\"Two chats\") {\n    var core = FakeCoreAPI()\n    return InboxList(core: core)\n}",
+			want:   []string{"Board.swift:1: a preview shows one view of its own"},
+		},
+		{
+			name: "a board over lines", catalogue: boards,
 			source: "#Preview(\"Bubble\") {\n    BubbleBoard()\n}",
-			want:   []string{"Board.swift:1: a design system preview shows its board alone"},
+			want:   []string{"Board.swift:1: a preview shows one view of its own"},
 		},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			got := problems(map[string]string{"Board.swift": c.source}, catalogue)
+			got := problems(map[string]string{"Board.swift": c.source}, c.catalogue, list)
 			if len(got) != len(c.want) {
 				t.Fatalf("problems are %q, want %d starting %q", got, len(c.want), c.want)
 			}
@@ -102,27 +134,32 @@ func TestEachPreviewWithNoListedBoardIsReported(t *testing.T) {
 	}
 }
 
-// Every preview in the design system shows its board alone, and the catalogue lists that board, so the snapshot tests
-// draw it.
-func TestEveryDesignSystemPreviewIsACatalogueBoard(t *testing.T) {
+// Every preview in the design system shows its board alone, and the catalogue lists that board; every preview in the
+// feature screens shows one view of its own, and the screen snapshots list it: so the snapshot tests draw each.
+func TestEveryPreviewIsListedForASnapshot(t *testing.T) {
 	t.Parallel()
-	catalogue, err := os.ReadFile(fixture.Outside(t, catalogueFile))
-	if err != nil {
-		t.Fatal(err)
-	}
-	files, err := swiftFiles(fixture.RepositoryRoot(t), sources)
-	if err != nil {
-		t.Fatal(err)
-	}
-	count := 0
-	for _, source := range files {
-		count += len(preview.FindAllString(source, -1))
-	}
-	if count == 0 {
-		t.Fatalf("%s has no preview: the test reads the wrong folder", sources)
-	}
-	for _, problem := range problems(files, string(catalogue)) {
-		t.Error(problem)
+	for _, c := range catalogues {
+		t.Run(c.list, func(t *testing.T) {
+			t.Parallel()
+			list, err := os.ReadFile(fixture.Outside(t, c.file))
+			if err != nil {
+				t.Fatal(err)
+			}
+			files, err := swiftFiles(fixture.RepositoryRoot(t), c.sources)
+			if err != nil {
+				t.Fatal(err)
+			}
+			count := 0
+			for _, source := range files {
+				count += len(preview.FindAllString(source, -1))
+			}
+			if count == 0 {
+				t.Fatalf("%s has no preview: the test reads the wrong folder", c.sources)
+			}
+			for _, problem := range problems(files, c, string(list)) {
+				t.Error(problem)
+			}
+		})
 	}
 }
 

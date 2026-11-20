@@ -8,36 +8,17 @@ import UIKit
 /// __Snapshots__/BoardSnapshotTests beside this file, named by its board, its place on the board and the appearance
 /// ("Bubble.2-dark.png"): a sample whose pixels change fails here, and its new image is what the art director reviews.
 /// Each sample draws alone, so none outgrows the window at the largest text, and in the catalogue app's own window,
-/// the only place Liquid Glass and the system's controls draw. SNAPSHOT_TESTING_RECORD=all
-/// (TEST_RUNNER_SNAPSHOT_TESTING_RECORD through xcodebuild) rewrites the images.
+/// the only place Liquid Glass and the system's controls draw. An image no sample draws any more fails the run.
+/// SNAPSHOT_TESTING_RECORD=all (TEST_RUNNER_SNAPSHOT_TESTING_RECORD through xcodebuild) rewrites the images.
 @MainActor
 struct BoardSnapshotTests {
-    /// An appearance a sample is drawn in, by the name its image takes, and the text size it draws at.
-    private struct Variant {
-        let name: String
-        let style: UIUserInterfaceStyle
-        let text: DynamicTypeSize
-
-        var traits: UITraitCollection {
-            UITraitCollection { traits in
-                traits.userInterfaceStyle = style
-                traits.preferredContentSizeCategory = UIContentSizeCategory(text)
-            }
-        }
-    }
-
-    private static let variants = [
-        Variant(name: "light", style: .light, text: .large),
-        Variant(name: "dark", style: .dark, text: .large),
-        Variant(name: "largestText", style: .light, text: .accessibility5),
-    ]
-
     @Test func everySampleMatchesItsImages() throws {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         let window = try #require(scenes.first?.keyWindow)
+        var compared: Set<String> = []
         for board in Catalogue.boards {
             for index in 0..<board.sampleCount {
-                for variant in Self.variants {
+                for variant in Variant.all {
                     let sample = board.sample(index).environment(\.dynamicTypeSize, variant.text)
                     let size = measured(sample, in: window)
                     assertSnapshot(
@@ -48,9 +29,11 @@ struct BoardSnapshotTests {
                         named: "\(index + 1)-\(variant.name)",
                         testName: board.name
                     )
+                    compared.insert("\(board.name).\(index + 1)-\(variant.name).png")
                 }
             }
         }
+        try expectNoImageLeftOver(compared: compared, suite: "BoardSnapshotTests")
     }
 
     /// A sample's size, measured in the window, as a screen's view is: the system's text field measures its words only

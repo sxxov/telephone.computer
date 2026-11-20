@@ -48,24 +48,39 @@ public struct InboxList: View {
     }
 }
 
-#Preview("Two chats, from the generated fake") {
-    var core = FakeCoreAPI()
-    core.onObserveInbox = { _ in
-        AsyncThrowingStream { stream in
-            stream.yield(
-                .snapshot([
-                    InboxRow(key: "a", title: "Aisyah", kind: .direct, preview: .empty, lastActivityAt: .now),
-                    InboxRow(key: "b", title: "Family", kind: .group, preview: .empty, lastActivityAt: .now),
-                ]))
+#if DEBUG
+    /// The inbox with two chats, from the generated fake: its preview, and its snapshot on the whole phone.
+    public struct InboxListTwoChats: View {
+        public init() {}
+
+        public var body: some View {
+            var core = FakeCoreAPI()
+            core.onObserveInbox = { _ in
+                AsyncThrowingStream { stream in
+                    stream.yield(
+                        .snapshot([
+                            InboxRow(key: "a", title: "Aisyah", kind: .direct, preview: .empty, lastActivityAt: .now),
+                            InboxRow(key: "b", title: "Family", kind: .group, preview: .empty, lastActivityAt: .now),
+                        ]))
+                }
+            }
+            return InboxList(core: core)
         }
     }
-    return InboxList(core: core)
-}
 
-#Preview("A stream that failed") {
-    var core = FakeCoreAPI()
-    core.onObserveInbox = { _ in
-        AsyncThrowingStream { $0.finish(throwing: CoreAPIError.malformed("core.v1.ObserveInboxResponse")) }
+    /// The inbox once its stream failed: its preview, and its snapshot on the whole phone.
+    public struct InboxListFailed: View {
+        public init() {}
+
+        public var body: some View {
+            var core = FakeCoreAPI()
+            core.onObserveInbox = { _ in
+                AsyncThrowingStream { $0.finish(throwing: CoreAPIError.malformed("core.v1.ObserveInboxResponse")) }
+            }
+            return InboxList(core: core)
+        }
     }
-    return InboxList(core: core)
-}
+
+    #Preview("Two chats, from the generated fake") { InboxListTwoChats() }
+    #Preview("A stream that failed") { InboxListFailed() }
+#endif

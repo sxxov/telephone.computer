@@ -1,13 +1,17 @@
 # The design system's catalogue (RFC 6.5): an app of every board, to browse on a Simulator or a phone, and its
-# snapshot tests (RFC 9.3, L3), which draw each board in the app's window, the only place Liquid Glass and the system's
-# controls draw. XcodeGen writes Catalogue.xcodeproj from this file, ignored as the app's project is. It is apart from
-# project.yml because it needs no bound core, and it is a debug build alone, as the boards are.
+# snapshot tests (RFC 9.3, L3), which draw each board and each feature screen's preview in the app's window, the only
+# place Liquid Glass and the system's controls draw. XcodeGen writes Catalogue.xcodeproj from this file, ignored as the
+# app's project is. It is apart from project.yml because it needs no bound core (a screen's preview draws from the
+# core's generated fake), and it is a debug build alone, as the boards are.
 name: Catalogue
 include:
   - base.yml
 packages:
   DesignSystem:
     path: Packages/DesignSystem
+  # The feature screens, whose previews the snapshot tests draw on the whole phone; the app itself shows boards alone.
+  Features:
+    path: Packages/Features
   # The snapshot tests' library, pinned exactly: the project is generated, so no resolved file is committed.
   SnapshotTesting:
     url: https://github.com/pointfreeco/swift-snapshot-testing
@@ -34,6 +38,7 @@ targets:
     sources: [Packages/DesignSystem/Catalogue/Tests]
     dependencies:
       - target: Catalogue
+      - package: Features
       - package: SnapshotTesting
     settings:
       base:

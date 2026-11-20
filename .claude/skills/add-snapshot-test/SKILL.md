@@ -1,6 +1,6 @@
 ---
 name: add-snapshot-test
-description: Snapshot a design system component's board or a feature screen (L3) as images in light, dark and the largest text, by Roborazzi on Android, which audits each image's accessibility too (ATF), and swift-snapshot-testing in the catalogue app on iOS, which snapshots boards only and audits nothing yet. Use when a component or screen is added or its look changes, when an audit fails, and to re-record images for the art director.
+description: Snapshot a design system component's board or a feature screen (L3) as images in light, dark and the largest text, by Roborazzi on Android, which audits each image's accessibility too (ATF), and swift-snapshot-testing in the catalogue app on iOS, which snapshots boards and screens and audits nothing yet. Use when a component or screen is added or its look changes, when an audit fails, and to re-record images for the art director.
 ---
 
 # Snapshot a component
@@ -13,8 +13,10 @@ description: Snapshot a design system component's board or a feature screen (L3)
    screen's preview is under `@ScreenPreviews` instead, drawing the screen in `TelephoneTheme` on the whole phone.
 3. iOS: in the component's file, under `#if DEBUG`, a `struct <Name>Board: BoardSource` whose `board` is a
    `Board(page:)` of `Sample`s, and on one line `#Preview("<Name>") { <Name>Board() }`. List it in `Catalogue.boards`,
-   in the order a person meets it; `tools/catalogue` fails until you do. iOS snapshots the boards alone, and audits
-   nothing, until V2-24's iOS slice: a screen's preview there has no image yet.
+   in the order a person meets it; `tools/catalogue` fails until you do. A feature screen's preview draws one view of
+   its own, which its snapshot draws too: under `#if DEBUG`, a `public struct <Screen><State>: View` that builds the
+   screen from the core's generated fake, and `#Preview("<State>") { <Screen><State>() }` on one line, listed in
+   `ScreenSnapshotTests.screens`. No iOS image is audited until V2-24's audit slice.
 4. Record what changed, then run again to verify:
    - Android: `gradle -p android :designsystem:recordRoborazziDebug` (a feature: its module), then
      `mise run test:android-l3`;
@@ -34,9 +36,14 @@ description: Snapshot a design system component's board or a feature screen (L3)
   each variant's snapshot and then ATF's audit of it, failing at its Error level (a missing label, a cut target).
 - iOS: `ios/Packages/DesignSystem/Catalogue/Tests/BoardSnapshotTests.swift#BoardSnapshotTests`: each sample alone,
   measured in the catalogue app's window, the only place Liquid Glass draws, at `perceptualPrecision` 0.98, named
-  `<Board>.<n>-<variant>.png`. `ios/catalogue.yml` builds the app and its test target, swift-snapshot-testing pinned
-  at 1.19.7; `ios/Packages/DesignSystem/Sources/DesignSystem/Catalogue/Catalogue.swift#Catalogue` lists the boards.
-- `tools/catalogue/catalogue_test.go#TestEveryDesignSystemPreviewIsACatalogueBoard`: each iOS preview a listed board.
+  `<Board>.<n>-<variant>.png`. A screen's preview, on the whole iPhone 17 window, safe area and all, once the fake
+  has filled it, named `<Screen>.<State>-<variant>.png`:
+  `ios/Packages/DesignSystem/Catalogue/Tests/ScreenSnapshotTests.swift#ScreenSnapshotTests`. The three variants both
+  draw in: `ios/Packages/DesignSystem/Catalogue/Tests/Variant.swift#Variant`; an image no run compares fails
+  `ios/Packages/DesignSystem/Catalogue/Tests/Variant.swift#expectNoImageLeftOver`. `ios/catalogue.yml` builds the app
+  and its test target, swift-snapshot-testing pinned at 1.19.7;
+  `ios/Packages/DesignSystem/Sources/DesignSystem/Catalogue/Catalogue.swift#Catalogue` lists the boards.
+- `tools/catalogue/catalogue_test.go#TestEveryPreviewIsListedForASnapshot`: each iOS preview a listed board or screen.
 
 ## Done when
 - `mise run test:android-l3` and `mise run test:ios-l3` pass, the new images committed.
@@ -47,7 +54,7 @@ description: Snapshot a design system component's board or a feature screen (L3)
 - A sample taller than the window at the largest text: split it; each iOS sample draws alone.
 - A lower precision, or a re-record to make a run pass: find what moved, and fix it at its component or token.
 - A preview under any annotation but `@BoardPreviews` or `@ScreenPreviews` (`@PreviewLightDark`, its own
-  `fontScale`): it skips a variant.
+  `fontScale`), or an iOS preview that sets its own appearance or text size: it skips a variant.
 - An audit finding quieted by a suppression or a lower level, which `PreviewTester` does not take: fix the label or
   target at its component, by that component's recipe. A finding ATF gets wrong is a proposal to the chief architect,
   naming the check and the node.
