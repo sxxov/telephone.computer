@@ -27,7 +27,7 @@ const (
 // After a Kick it first makes due each window a failed upload holds back. A chat the server refuses as in no active
 // Space ends it, and has Run read the server's state before its next pass (stale): a newer state forgets each chat it
 // no longer assigns, so no other chat's window is refused alike. An upload that could not reach the server ends it with
-// errUnreachable, once the failure is recorded. Signed out, it forgets every window and plan (signedOut).
+// errUnreachable, once the failure is recorded. Signed out, it forgets every window and plan (forget).
 func (s *Sync) upload(ctx context.Context, keys, etag string, foreground bool) error {
 	if s.retry.Swap(false) {
 		if err := s.store.Write(ctx, func(q *coredb.Queries) error {
@@ -51,24 +51,12 @@ func (s *Sync) upload(ctx context.Context, keys, etag string, foreground bool) e
 			s.stale.Store(true)
 			return nil
 		case errors.Is(err, ErrSignedOut):
-			return errors.Join(err, s.signedOut(ctx))
+			return errors.Join(err, s.forget(ctx))
 		case err != nil:
 			return err
 		}
 	}
 	return nil
-}
-
-// signedOut forgets every window, unsent, every chat's plan and the server's state, in one write: they are the user's
-// who signed out, and no window of theirs goes to the next user's account. A chat the next user's state lists plans
-// afresh.
-func (s *Sync) signedOut(ctx context.Context) error {
-	return s.store.Write(ctx, func(q *coredb.Queries) error {
-		if err := forgetEveryWindow(ctx, q); err != nil {
-			return err
-		}
-		return q.ForgetServerState(ctx)
-	})
 }
 
 // forgetEveryWindow forgets every window, unsent, and every chat's plan, held or not, as a user's who is gone: signed

@@ -29,6 +29,9 @@ type Sync struct {
 	retry atomic.Bool
 	// stale is set from a Kick, or a refusal of a chat as in no active Space, until Run reads the server's state again.
 	stale atomic.Bool
+	// session counts the device's sessions that have ended (endSession), so a state read in one is never used in the
+	// next.
+	session atomic.Uint64
 }
 
 // New returns the memory windows of core.sqlite, uploaded through client. host names the device's time zone, in which
@@ -48,7 +51,8 @@ func New(s *store.Store, client *Client, host corev1.PlatformHostService) *Sync 
 // no uploads meets one window a pass, never every window due back to back. An upload the device cannot authenticate,
 // with a keychain it cannot read or with a session the server revoked, ends the pass with its error and leaves the
 // window as it was. Signed out, it ends the pass with ErrSignedOut, and forgets every window and every chat's plan, the
-// user's who signed out.
+// user's who signed out. A pass on a state read in a session that has since ended (SignIn, SignOut) plans and uploads
+// nothing, and fails with errSessionEnded.
 func (s *Sync) Pass(ctx context.Context, assigned Assigned, foreground bool) (time.Time, error) {
 	select {
 	case s.turn <- struct{}{}:
@@ -56,6 +60,9 @@ func (s *Sync) Pass(ctx context.Context, assigned Assigned, foreground bool) (ti
 		return time.Time{}, context.Cause(ctx)
 	}
 	defer func() { <-s.turn }()
+	if assigned.session != s.session.Load() {
+		return time.Time{}, errSessionEnded
+	}
 	keys, err := s.keys(ctx, assigned)
 	if err != nil {
 		return time.Time{}, err

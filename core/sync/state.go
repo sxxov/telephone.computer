@@ -19,6 +19,8 @@ import (
 // planner; the zero Assigned assigns nothing, and holds for no time.
 type Assigned struct {
 	etag string
+	// session is the device's session the state was read in: a pass on it once that session has ended uploads nothing.
+	session uint64
 	// until is the answer's receipt plus its max-age, on the monotonic clock: no change of the device's clock moves it,
 	// and it is never stored, so a core that starts again reads the state before its first pass.
 	until time.Time
@@ -65,8 +67,10 @@ func keySet(keys []string) (string, error) {
 // to the next user's account. Not Modified is always the held user's: the ETag digests the whole answer, the user id
 // among it, so no other user's answer matches it. Either answer holds for the max-age it names, from now, its receipt.
 // A read that fails assigns nothing, with the error, so no pass uploads on a state the server may have moved past; signed
-// out, the device forgets the state it holds with every window and plan (signedOut).
+// out, the device forgets the state it holds with every window and plan (forget). A state read in a session that ends
+// before its write is kept (endSession) keeps nothing, and fails with errSessionEnded.
 func (s *Sync) Refresh(ctx context.Context) (Assigned, error) {
+	session := s.session.Load()
 	held, etag, err := s.held(ctx)
 	if err != nil {
 		return Assigned{}, err
@@ -75,7 +79,7 @@ func (s *Sync) Refresh(ctx context.Context) (Assigned, error) {
 	until := time.Now().Add(holds)
 	switch {
 	case errors.Is(err, ErrSignedOut):
-		return Assigned{}, errors.Join(err, s.signedOut(ctx))
+		return Assigned{}, errors.Join(err, s.forget(ctx))
 	case err != nil:
 		return Assigned{}, err
 	case state == nil:
@@ -86,6 +90,7 @@ func (s *Sync) Refresh(ctx context.Context) (Assigned, error) {
 		return Assigned{}, err
 	}
 	a := assignedBy(state, tag, until)
+	a.session = session
 	keys, err := keySet(a.keys)
 	if err != nil {
 		return Assigned{}, err
@@ -93,6 +98,10 @@ func (s *Sync) Refresh(ctx context.Context) (Assigned, error) {
 	// Before the first read the device holds no user's state, and nothing to forget.
 	another := held.GetUserId() != "" && state.GetUserId() != held.GetUserId()
 	return a, s.store.Write(ctx, func(q *coredb.Queries) error {
+		// endSession moves the session on before its forget, which this write commits before or reads after.
+		if s.session.Load() != session {
+			return errSessionEnded
+		}
 		if another {
 			if err := forgetEveryWindow(ctx, q); err != nil {
 				return err

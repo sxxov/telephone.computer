@@ -1,0 +1,213 @@
+package sync
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"telephone.computer/core/host/hosttest"
+	"telephone.computer/core/store"
+	coredb "telephone.computer/core/store/gen"
+	"telephone.computer/core/sync/windowtest"
+	apiv1 "telephone.computer/shared/gen/api/v1"
+	"telephone.computer/shared/httpstub"
+	"telephone.computer/shared/logtest"
+)
+
+// sessionEnds are the ways the device's session ends, given the token the next session takes ("" for none): signing
+// out, which deletes the token, and signing in again, which writes another.
+var sessionEnds = map[string]struct {
+	token string
+	end   func(context.Context, *Sync) error
+}{
+	"signed out":      {end: func(ctx context.Context, s *Sync) error { return s.SignOut(ctx) }},
+	"signed in again": {token: "t-2", end: func(ctx context.Context, s *Sync) error { return s.SignIn(ctx, "t-2") }},
+}
+
+// heldOf is what core.sqlite holds of the user's: the chats with a window waiting, those planned, and whether it holds
+// the server's state.
+func heldOf(ctx context.Context, s *store.Store) (waiting []string, planned []string, state bool, err error) {
+	err = s.Read(ctx, func(q *coredb.Queries) error {
+		for _, key := range []string{windowtest.ChatKey, other} {
+			next, err := q.NextUpload(ctx, `["`+key+`"]`)
+			if err != nil {
+				return err
+			}
+			if next != 0 {
+				waiting = append(waiting, key)
+			}
+		}
+		chats, err := q.PlannedChats(ctx, both)
+		if err != nil {
+			return err
+		}
+		for _, chat := range chats {
+			if chat.LiveFrom.Valid {
+				planned = append(planned, chat.Key)
+			}
+		}
+		rows, err := q.ServerState(ctx)
+		state = len(rows) > 0
+		return err
+	})
+	return waiting, planned, state, err
+}
+
+// The session token changes only once core.sqlite holds nothing of the user's whose session ends: no window waiting,
+// no chat planned and no server state, so a later session uploads none of the last one's queue. The keychain checks
+// core.sqlite as it takes the change. Each case reads a state that funds both chats and plans both first.
+func TestTheTokenChangesOnlyOnceTheQueueIsGone(t *testing.T) {
+	t.Parallel()
+	for name, tc := range sessionEnds {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				s := coreSQLite.Open(t)
+				if err := s.Write(t.Context(), seeded([]string{windowtest.ChatKey, other}, arrived("M1")...)); err != nil {
+					t.Fatal(err)
+				}
+				if err := s.Write(t.Context(), func(q *coredb.Queries) error {
+					_, err := inserted(t.Context(), q, other, line{id: "Q1", at: time.Now(), sender: alice, text: "hi"})
+					return err
+				}); err != nil {
+					t.Fatal(err)
+				}
+				paid := windowtest.Paid(7, windowtest.ChatKey, other)
+				tag, err1 := windowtest.ETag(paid)
+				first, err2 := windowtest.State("", paid, time.Minute)
+				if err := errors.Join(err1, err2); err != nil {
+					t.Fatal(err)
+				}
+				var kept []string
+				host := hosttest.Host{Token: "t", Keep: func(token string) error {
+					kept = append(kept, token)
+					waiting, planned, state, err := heldOf(t.Context(), s)
+					if err != nil || waiting != nil || planned != nil || state {
+						t.Errorf("as the keychain takes the token, core.sqlite holds windows of %q, plans of %q, the "+
+							"state: %t (%v); want none", waiting, planned, state, err)
+					}
+					return nil
+				}}
+				windows := syncOf(s, httpstub.New(t, first).Transport, host)
+				if _, err := windows.Refresh(t.Context()); err != nil {
+					t.Fatal(err)
+				}
+				if err := windows.plan(t.Context(), both, tag); err != nil {
+					t.Fatal(err)
+				}
+				if waiting, planned, state, err := heldOf(t.Context(), s); err != nil || len(waiting) != 2 ||
+					len(planned) != 2 || !state {
+					t.Fatalf("before the session ends, core.sqlite holds windows of %q, plans of %q, the state: %t (%v); "+
+						"want both chats' and the state", waiting, planned, state, err)
+				}
+				if err := tc.end(t.Context(), windows); err != nil {
+					t.Fatal(err)
+				}
+				if !slices.Equal(kept, []string{tc.token}) {
+					t.Errorf("the keychain took %q; want %q", kept, tc.token)
+				}
+			})
+		})
+	}
+}
+
+// A pass on the chats a state assigned before the session ended plans and uploads nothing: the state was the last
+// user's. The strict stub takes the one read of the state, and no upload.
+func TestAPassOnTheLastSessionsStateUploadsNothing(t *testing.T) {
+	t.Parallel()
+	for name, tc := range sessionEnds {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				s := coreSQLite.Open(t)
+				if err := s.Write(t.Context(), seeded([]string{windowtest.ChatKey}, arrived("M1")...)); err != nil {
+					t.Fatal(err)
+				}
+				first, err := windowtest.State("", windowtest.Paid(7, windowtest.ChatKey), time.Hour)
+				if err != nil {
+					t.Fatal(err)
+				}
+				windows := syncOf(s, httpstub.New(t, first).Transport, hosttest.Host{Token: "t"})
+				last, err := windows.Refresh(t.Context())
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := tc.end(t.Context(), windows); err != nil {
+					t.Fatal(err)
+				}
+				_, _ = windows.Pass(t.Context(), last, false) // the strict stub fails the test on an upload
+				if waiting, planned, _, err := heldOf(t.Context(), s); err != nil || waiting != nil || planned != nil {
+					t.Errorf("after a pass on the last session's state, core.sqlite holds windows of %q, plans of %q (%v); "+
+						"want none", waiting, planned, err)
+				}
+			})
+		})
+	}
+}
+
+// When the session ends, the server's state the device held leaves core.sqlite's bytes and its WAL's, with the file
+// open throughout, as the core keeps it: a Space's name is the user's own words. The device's session ends by its
+// sign-out, by a sign-in again, or by a keychain that no longer holds the token, which the next read of the state
+// finds. The name is longer than a page, so it spills onto overflow pages. The WAL holds it first, so the scan is seen
+// to find it.
+func TestTheHeldStateLeavesTheFileAndItsWALAsTheSessionEnds(t *testing.T) {
+	t.Parallel()
+	ends := map[string]func(context.Context, *store.Store) error{
+		// Refresh joins the forget's own error, if any, to ErrSignedOut.
+		"the keychain lost the token": func(ctx context.Context, s *store.Store) error {
+			_, err := syncOf(s, httpstub.New(t).Transport, hosttest.Host{}).Refresh(ctx)
+			if joined, ok := err.(interface{ Unwrap() []error }); !ok || !slices.Equal(joined.Unwrap(), []error{ErrSignedOut}) {
+				return fmt.Errorf("the read of the state ended with %w; want ErrSignedOut alone", err)
+			}
+			return nil
+		},
+	}
+	for name, tc := range sessionEnds {
+		ends[name] = func(ctx context.Context, s *store.Store) error {
+			return tc.end(ctx, syncOf(s, httpstub.New(t).Transport, hosttest.Host{Token: "t"}))
+		}
+	}
+	for name, end := range ends {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				path := filepath.Join(t.TempDir(), "core.sqlite")
+				s, err := store.Open(t.Context(), path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() {
+					if err := s.Close(); err != nil {
+						t.Error(err)
+					}
+				})
+				named := windowtest.Paid(7)
+				named.Spaces = []*apiv1.Space{{Id: "s", Name: strings.Repeat(logtest.Sentinel+" ", 200)}}
+				first, err := windowtest.State("", named, time.Minute)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, err := syncOf(s, httpstub.New(t, first).Transport, hosttest.Host{Token: "t"}).Refresh(t.Context()); err != nil {
+					t.Fatal(err)
+				}
+				if _, held, err := logtest.FileHolds(path + "-wal"); err != nil || !held {
+					t.Fatalf("the WAL holds none of the state to begin with (%v)", err)
+				}
+				if err := end(t.Context(), s); err != nil {
+					t.Fatal(err)
+				}
+				for _, p := range []string{path, path + "-wal"} {
+					if form, held, err := logtest.FileHolds(p); err != nil || held {
+						t.Errorf("once the session ends, %s holds the state (%s), %v", filepath.Base(p), form, err)
+					}
+				}
+			})
+		})
+	}
+}
