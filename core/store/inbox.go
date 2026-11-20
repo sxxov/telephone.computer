@@ -50,9 +50,7 @@ func (s *Store) ObserveInbox(ctx context.Context, req *corev1.ObserveInboxReques
 			if rows[i], err = inboxRow(chat, networks, now); err != nil {
 				return nil, time.Time{}, err
 			}
-			if ends := time.UnixMilli(chat.MutedUntil); rows[i].Muted && (changes.IsZero() || ends.Before(changes)) {
-				changes = ends
-			}
+			changes = earliest(changes, muteEnd(chat.MutedUntil, now))
 		}
 		return rows, changes, nil
 	}, corev1.NewObserveInboxResponse, send)
@@ -62,14 +60,10 @@ func (s *Store) ObserveInbox(ctx context.Context, req *corev1.ObserveInboxReques
 // names it (a direct chat's as its person's), and its initials are the title's. Its preview names the sender in a
 // group alone. It is muted while its mute has not ended.
 func inboxRow(chat coredb.InboxRow, networks map[string]string, now time.Time) (*corev1.InboxRow, error) {
-	kind := corev1.ChatKind_CHAT_KIND_GROUP
-	if chat.Direct {
-		kind = corev1.ChatKind_CHAT_KIND_DIRECT
-	}
 	row := &corev1.InboxRow{Key: chat.Key, Title: chat.Title, Initials: initials(chat.Title), Avatar: chat.Avatar,
-		AccountKey: chatkey.AccountKey(chat.Network, chat.LoginID), NetworkName: networks[chat.Network], Kind: kind,
-		Unread: uint32(chat.Unread), MarkedUnread: chat.MarkedUnread, Pinned: chat.Pinned, Archived: chat.Archived,
-		Muted:   chat.MutedUntil > now.UnixMilli(),
+		AccountKey: chatkey.AccountKey(chat.Network, chat.LoginID), NetworkName: networks[chat.Network],
+		Kind: chatKind(chat.Direct), Unread: uint32(chat.Unread), MarkedUnread: chat.MarkedUnread, Pinned: chat.Pinned,
+		Archived: chat.Archived, Muted: !muteEnd(chat.MutedUntil, now).IsZero(),
 		Preview: &corev1.InboxPreview{Preview: &corev1.InboxPreview_Empty_{Empty: &corev1.InboxPreview_Empty{}}}}
 	if chat.SortTs > 0 {
 		row.LastActivityAt = timestamppb.New(time.UnixMilli(chat.SortTs))
