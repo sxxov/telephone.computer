@@ -97,7 +97,13 @@ func (s *Sync) Refresh(ctx context.Context) (Assigned, error) {
 	}
 	// Before the first read the device holds no user's state, and nothing to forget.
 	another := held.GetUserId() != "" && state.GetUserId() != held.GetUserId()
-	return a, s.store.Write(ctx, func(q *coredb.Queries) error {
+	// Another user's state replaces the last one's, whose Spaces' names are the last user's words: it erases, as forget
+	// does, so the WAL keeps none of them.
+	write := s.store.Write
+	if another {
+		write = s.store.Erase
+	}
+	return a, write(ctx, func(q *coredb.Queries) error {
 		// endSession moves the session on before its forget, which this write commits before or reads after.
 		if s.session.Load() != session {
 			return errSessionEnded

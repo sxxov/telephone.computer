@@ -153,12 +153,25 @@ func TestAPassOnTheLastSessionsStateUploadsNothing(t *testing.T) {
 
 // When the session ends, the server's state the device held leaves core.sqlite's bytes and its WAL's, with the file
 // open throughout, as the core keeps it: a Space's name is the user's own words. The device's session ends by its
-// sign-out, by a sign-in again, or by a keychain that no longer holds the token, which the next read of the state
-// finds. The name is longer than a page, so it spills onto overflow pages. The WAL holds it first, so the scan is seen
+// sign-out, by a sign-in again, by a keychain that no longer holds the token, which the next read of the state finds,
+// or by a read of the state that finds another user's, as a token changed outside SignIn would. The name is longer than a page, so it spills onto overflow pages. The WAL holds it first, so the scan is seen
 // to find it.
 func TestTheHeldStateLeavesTheFileAndItsWALAsTheSessionEnds(t *testing.T) {
 	t.Parallel()
+	named := windowtest.Paid(7)
+	named.Spaces = []*apiv1.Space{{Id: "s", Name: strings.Repeat(logtest.Sentinel+" ", 200)}}
 	ends := map[string]func(context.Context, *store.Store) error{
+		"another user's state read": func(ctx context.Context, s *store.Store) error {
+			theirs := windowtest.Paid(8)
+			theirs.UserId = "u-2"
+			tag, err1 := windowtest.ETag(named)
+			next, err2 := windowtest.State(tag, theirs, time.Minute)
+			if err := errors.Join(err1, err2); err != nil {
+				return err
+			}
+			_, err := syncOf(s, httpstub.New(t, next).Transport, hosttest.Host{Token: "t"}).Refresh(ctx)
+			return err
+		},
 		// Refresh joins the forget's own error, if any, to ErrSignedOut.
 		"the keychain lost the token": func(ctx context.Context, s *store.Store) error {
 			_, err := syncOf(s, httpstub.New(t).Transport, hosttest.Host{}).Refresh(ctx)
@@ -187,8 +200,6 @@ func TestTheHeldStateLeavesTheFileAndItsWALAsTheSessionEnds(t *testing.T) {
 						t.Error(err)
 					}
 				})
-				named := windowtest.Paid(7)
-				named.Spaces = []*apiv1.Space{{Id: "s", Name: strings.Repeat(logtest.Sentinel+" ", 200)}}
 				first, err := windowtest.State("", named, time.Minute)
 				if err != nil {
 					t.Fatal(err)
