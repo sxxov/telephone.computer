@@ -32,10 +32,21 @@ import (
 var chatKeys = []string{"whatsapp:1", "whatsapp:2"}
 
 // erasureCase is how ana's erasure meets the world: a window's upload holds her tenant file open across the deletion,
-// letting go a minute later; her file's first erase ends with its context; or her deletion was logged before
+// letting go holdFor later; her file's first erase ends with its context; or her deletion was logged before
 // deletions queued their erasure, so only the boot's re-queue queues it.
 type erasureCase struct {
 	held, endsOnce, logged bool
+}
+
+// holdFor is how long a held tenant file stays held: chats' processTimeout, the longest a window's upload runs.
+const holdFor = 5 * time.Minute
+
+// btoi is 1 for true and 0 for false.
+func btoi(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 var erasureCases = map[string]erasureCase{
@@ -135,7 +146,7 @@ func TestADeletedAccountsErasureFinishesThroughEveryFailure(t *testing.T) {
 				}
 				if c.held {
 					go func() {
-						time.Sleep(time.Minute)
+						time.Sleep(holdFor)
 						_ = release()
 					}()
 				} else if err := release(); err != nil {
@@ -153,15 +164,21 @@ func TestADeletedAccountsErasureFinishesThroughEveryFailure(t *testing.T) {
 					t.Fatalf("queued %v with chats %v, want %v", queued, e.GetChatKeys(), want)
 				}
 				ticker := eraser(t, f, tenants, copies, c.endsOnce, logging.New(log))
+				start := time.Now()
 				if err := ticker.Tick(t.Context()); err != nil {
 					t.Fatal(err)
 				}
+				if c.held && time.Since(start) >= holdFor {
+					t.Fatalf("the tick waited %s for the holder; want it to back off first", time.Since(start))
+				}
 				path := store.TenantPath(dir, ana)
-				if c.endsOnce {
+				// A held file, then an erase that ends, each fails one attempt, which waits out its backoff: holdFor is
+				// longer than either's.
+				for range btoi(c.held) + btoi(c.endsOnce) {
 					if _, queued, finished := erasure(t, f, ana); !queued || finished != 0 {
-						t.Fatalf("after an erase that ended: queued %v, finished at %d", queued, finished)
+						t.Fatalf("after a failed attempt: queued %v, finished at %d", queued, finished)
 					}
-					time.Sleep(deferred.Backoff(1))
+					time.Sleep(holdFor)
 					if err := ticker.Tick(t.Context()); err != nil {
 						t.Fatal(err)
 					}

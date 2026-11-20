@@ -51,6 +51,12 @@ func Requeue(ctx context.Context, control *sqltx.File, users []string, now time.
 	})
 }
 
+// closeWait bounds an erasure's wait for its tenant file's holders to let go. The ticker runs one row at a time, so a
+// file held longer, by a window's upload for up to chats' processTimeout, fails the attempt and backs the row off
+// instead of holding every doorbell and recheck behind it; the file stays closed to Open, so the retry waits only for
+// the holders left. It is as long as a store's or FCM's call may take, the other handlers' bound.
+const closeWait = 10 * time.Second
+
 // Erasure runs deleted accounts' erasures (RFC §7.7).
 type Erasure struct {
 	control *sqltx.File
@@ -68,16 +74,19 @@ func NewErasure(control *sqltx.File, tenants *store.Tenants, erase store.Erase) 
 // or a restore between any two finishes them: each finds its own done and goes on. The deletion's transaction did the
 // first two: its cascade deleted the account's memberships, and it refuses the owner of a Space (C126), so none is
 // owned. control.db keeps no suggestion cache rows or chat epochs yet; the cache brings those steps here, before the
-// tenant file, from the payload's chats. Then the tenant file: closed to every holder, so nothing recreates it, then
-// erased though its account has gone. Any error is not done, Close's or erase's context's end among them, and keeps
-// the row to retry. The last step marks the deletion finished, and the ticker deletes the row after it.
+// tenant file, from the payload's chats. Then the tenant file: closed to every holder, waiting closeWait at most, so
+// nothing recreates it, then erased though its account has gone. Any error is not done, Close's or erase's
+// context's end among them, and keeps the row to retry. The last step marks the deletion finished, and the ticker
+// deletes the row after it.
 func (e *Erasure) Run(ctx context.Context, _ string, payload []byte) error {
 	var erasure serverv1.Erasure
 	if err := proto.Unmarshal(payload, &erasure); err != nil {
 		return err
 	}
 	user := erasure.UserId
-	if err := e.tenants.Close(ctx, user); err != nil {
+	closing, cancel := context.WithTimeout(ctx, closeWait)
+	defer cancel()
+	if err := e.tenants.Close(closing, user); err != nil {
 		return err
 	}
 	if err := e.erase(ctx, user); err != nil {
