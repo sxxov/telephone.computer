@@ -91,7 +91,7 @@ func TestEachPreviewItsListLeavesOutIsReported(t *testing.T) {
 			source: `#Preview("Suggestions") { SuggestionGroupBoard() }`,
 		},
 		{name: "no preview", catalogue: boards, source: "/// Its preview is its board.\nstruct Bubble {}"},
-		{name: "a listed screen", catalogue: screens, source: `#Preview("Two chats, from a fake") { InboxListTwoChats() }`},
+		{name: "a listed screen", catalogue: screens, source: `#Preview("TwoChats") { InboxListTwoChats() }`},
 		{
 			name: "a board the catalogue leaves out", catalogue: boards,
 			source: "\n#Preview(\"Composer\") { ComposerBoard() }",
@@ -99,7 +99,7 @@ func TestEachPreviewItsListLeavesOutIsReported(t *testing.T) {
 		},
 		{
 			name: "a screen the list leaves out", catalogue: screens,
-			source: `#Preview("A stream that failed") { InboxListFailed() }`,
+			source: `#Preview("Failed") { InboxListFailed() }`,
 			want:   []string{"Board.swift:1: ScreenSnapshotTests.screens does not list InboxListFailed"},
 		},
 		{
@@ -109,7 +109,7 @@ func TestEachPreviewItsListLeavesOutIsReported(t *testing.T) {
 		},
 		{
 			name: "a screen drawn in the preview's own body", catalogue: screens,
-			source: "#Preview(\"Two chats\") {\n    var core = FakeCoreAPI()\n    return InboxList(core: core)\n}",
+			source: "#Preview(\"TwoChats\") {\n    var core = FakeCoreAPI()\n    return InboxList(core: core)\n}",
 			want:   []string{"Board.swift:1: a preview shows one view of its own"},
 		},
 		{

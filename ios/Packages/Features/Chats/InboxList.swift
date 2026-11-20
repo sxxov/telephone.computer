@@ -81,6 +81,6 @@ public struct InboxList: View {
         }
     }
 
-    #Preview("Two chats, from the generated fake") { InboxListTwoChats() }
-    #Preview("A stream that failed") { InboxListFailed() }
+    #Preview("TwoChats") { InboxListTwoChats() }
+    #Preview("Failed") { InboxListFailed() }
 #endif
