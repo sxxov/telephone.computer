@@ -352,6 +352,9 @@ nonisolated public enum Tokens {
         public static let bottomToolbar: CGFloat = 53
         /// A field and the list it feeds are joined.
         public static let fieldToList: CGFloat = 0
+        /// How far a drag down on the reply sheet travels, in all, to turn it into the reply strip (SU-3): it shrinks the
+        /// sheet to its small size first, and a drag that ends past both that and this distance collapses it.
+        public static let sheetCollapseDrag: CGFloat = 300
         // A message bubble: the room around its words, the room it always leaves on the side away from its sender (so a long
         // message stops at about 78% of the row, as WhatsApp's do), and the room above it, inside a run of one sender's
         // messages and before a run. The bubble sets the room above itself, so the timeline adds none.
