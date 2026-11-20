@@ -75,6 +75,8 @@ type Index struct {
 	called  map[*ast.Ident]bool // the identifiers that name a call's function, or method
 	inPlace map[*ast.FuncLit]bool
 	kept    map[*ast.UnaryExpr]bool // the &target another package's call writes into (Destination), keeping no pointer
+	// declares holds the identifier that declares each variable, or a type switch's binding for a clause's.
+	declares map[*types.Var]*ast.Ident
 }
 
 func run(pass *analysis.Pass) (any, error) {
@@ -83,7 +85,12 @@ func run(pass *analysis.Pass) (any, error) {
 		through: map[*types.Var][]ast.Expr{},
 		open:    map[*types.Var]bool{}, late: map[*types.Var]bool{}, returns: map[any][][]value{},
 		params: map[any][]*types.Var{}, recvs: map[*types.Func]*types.Var{}, methods: map[string][]*types.Func{}, called: map[*ast.Ident]bool{},
-		inPlace: map[*ast.FuncLit]bool{}, kept: map[*ast.UnaryExpr]bool{},
+		inPlace: map[*ast.FuncLit]bool{}, kept: map[*ast.UnaryExpr]bool{}, declares: map[*types.Var]*ast.Ident{},
+	}
+	for id, obj := range pass.TypesInfo.Defs {
+		if v, ok := obj.(*types.Var); ok {
+			x.declares[v] = id
+		}
 	}
 	for _, file := range pass.Files {
 		if scope.CodeFile(pass, file) {
@@ -233,6 +240,7 @@ func (x *Index) record(file *ast.File) {
 				switched := assign.Rhs[0].(*ast.TypeAssertExpr).X
 				for _, clause := range node.Body.List {
 					if v, ok := x.info.Implicits[clause].(*types.Var); ok {
+						x.declares[v] = assign.Lhs[0].(*ast.Ident)
 						x.values[v] = append(x.values[v], value{switched, -1})
 					}
 				}

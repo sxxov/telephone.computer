@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"go/ast"
 	"go/types"
+	"strings"
 	"testing"
 
 	"golang.org/x/tools/go/analysis"
@@ -82,6 +83,7 @@ func run(pass *analysis.Pass) (any, error) {
 					pass.Reportf(id.Pos(), "%s is taken as a value", id.Name)
 				}
 			}
+			fromVariables(pass, walks["check"], node)
 			call, ok := node.(*ast.CallExpr)
 			if ok && callee(pass, call) == "leaves" && len(call.Args) == 1 {
 				walks["check"].Leaves(call.Args[0], func(leaf ast.Expr, result int, hidden bool) {
@@ -102,6 +104,33 @@ func run(pass *analysis.Pass) (any, error) {
 		})
 	}
 	return nil, nil
+}
+
+// fromVariables reports each leaf walk reaches from a variable node declares: each field of a struct type named
+// walked*, and each clause's variable of a type switch whose binding is named clause.
+func fromVariables(pass *analysis.Pass, walk *given.Walk, node ast.Node) {
+	of := func(v *types.Var) {
+		walk.LeavesOf(v, func(leaf ast.Expr, _ int, hidden bool) {
+			pass.Reportf(leaf.Pos(), "%s reaches %s%s", v.Name(), types.ExprString(leaf),
+				map[bool]string{true: ", hidden"}[hidden])
+		})
+	}
+	switch node := node.(type) {
+	case *ast.TypeSpec:
+		if st, ok := node.Type.(*ast.StructType); ok && strings.HasPrefix(node.Name.Name, "walked") {
+			for _, field := range st.Fields.List {
+				for _, name := range field.Names {
+					of(pass.TypesInfo.Defs[name].(*types.Var))
+				}
+			}
+		}
+	case *ast.TypeSwitchStmt:
+		for _, clause := range node.Body.List {
+			if v, ok := pass.TypesInfo.Implicits[clause].(*types.Var); ok && v.Name() == "clause" {
+				of(v)
+			}
+		}
+	}
 }
 
 func ident(x ast.Expr) *ast.Ident {

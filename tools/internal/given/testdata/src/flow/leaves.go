@@ -159,3 +159,24 @@ func Judged(chat string) {
 	check(a)
 	check(b)
 }
+
+// walked's fields are walked from each field, not from an expression that names it: by what each literal and store
+// gives it, after, for an exported one, its own name, hidden.
+type walked struct {
+	why  error
+	Note string // want `Note reaches Note, hidden`
+}
+
+func walking(chat string) {
+	w := walked{why: errors.New(chat)} // want `why reaches errors.New\(chat\)`
+	w.Note = strconv.Quote(chat)       // want `Note reaches strconv.Quote\(chat\)`
+	_ = w
+}
+
+// Switched: a clause's variable is walked from the switch's binding, by what was switched on.
+func Switched(chat string) {
+	switch clause := any(strconv.Quote(chat)).(type) { // want `clause reaches strconv.Quote\(chat\)`
+	case string:
+		_ = clause
+	}
+}

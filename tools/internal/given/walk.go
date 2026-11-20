@@ -65,14 +65,29 @@ const unreached = int(^uint(0) >> 1)
 // caller that trusts one does so by name. It asks Leaf nothing. The members of a cycle of values reach the same leaves,
 // in the order the walk reached them from the member it reached first, whichever member x names.
 func (w *Walk) Leaves(x ast.Expr, yield func(leaf ast.Expr, result int, hidden bool)) {
+	w.fold(x, once(yield))
+}
+
+// LeavesOf calls yield with each leaf v reaches, as Leaves does from an expression that names v, the identifier that
+// declares v standing for it (a type switch's binding, for a clause's variable): v is one of a function's variables,
+// or one of the package's fields. Follow is asked nothing about v itself. It yields nothing for another variable.
+func (w *Walk) LeavesOf(v *types.Var, yield func(leaf ast.Expr, result int, hidden bool)) {
+	if id := w.declares[v.Origin()]; id != nil && v.Pkg() == w.pkg && (v.IsField() || v.Parent() != w.pkg.Scope()) {
+		w.start()
+		w.variable(id, v.Origin(), once(yield))
+	}
+}
+
+// once hands yield each leaf once.
+func once(yield func(leaf ast.Expr, result int, hidden bool)) func(leaf) bool {
 	seen := map[leaf]bool{}
-	w.fold(x, func(l leaf) bool {
+	return func(l leaf) bool {
 		if !seen[l] {
 			seen[l] = true
 			yield(l.expr, l.result, l.hidden)
 		}
 		return true
-	})
+	}
 }
 
 // Untrusted is where x reaches a value the walk does not trust, or nil when it reaches none: the first of its leaves
@@ -91,10 +106,15 @@ func (w *Walk) Untrusted(x ast.Expr) ast.Expr {
 
 // fold hands add each leaf x reaches, until add returns false.
 func (w *Walk) fold(x ast.Expr, add func(leaf) bool) {
+	w.start()
+	w.leaves(value{x, -1}, add)
+}
+
+// start makes the walk's memo, once.
+func (w *Walk) start() {
 	if w.memo == nil {
 		w.memo = &memo{decided: map[node][]leaf{}, visiting: map[node]int{}, low: unreached}
 	}
-	w.leaves(value{x, -1}, add)
 }
 
 // leaves hands add each leaf v reaches, and reports whether add took every one.
