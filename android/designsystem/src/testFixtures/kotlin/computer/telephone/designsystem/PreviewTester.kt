@@ -49,10 +49,18 @@ class PreviewTester : ComposePreviewTester<AndroidPreviewJUnit4TestParameter> {
     ) : RoborazziComposeCaptureOption {
         override fun beforeCapture() = Unit
 
-        // Each Compose root on its own, as a popup or dialog draws in a root of its own beside the screen's.
+        // Each Compose root on its own, as a popup or dialog draws in a root of its own beside the screen's. On the
+        // captured frame: a manual-clock variation's own option, before this one, has already let the clock run, and
+        // each node lookup waits for idle, which would draw on to a later frame, so the clock stays still meanwhile.
         override fun afterCapture() {
-            val roots = rule.onAllNodes(isRoot())
-            repeat(roots.fetchSemanticsNodes().size) { roots[it].checkRoboAccessibility(AUDIT) }
+            val ran = rule.mainClock.autoAdvance
+            rule.mainClock.autoAdvance = false
+            try {
+                val roots = rule.onAllNodes(isRoot())
+                repeat(roots.fetchSemanticsNodes().size) { roots[it].checkRoboAccessibility(AUDIT) }
+            } finally {
+                rule.mainClock.autoAdvance = ran
+            }
         }
     }
 
