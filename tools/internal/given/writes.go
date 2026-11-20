@@ -77,6 +77,16 @@ func (x *Index) selected(sel *ast.SelectorExpr) {
 	}
 }
 
+// fieldsOnly reports whether t, through a pointer, is a struct, so that a write through a value of it is a write
+// into one of its fields, which the index tracks by field.
+func fieldsOnly(t types.Type) bool {
+	if ptr, ok := t.Underlying().(*types.Pointer); ok {
+		t = ptr.Elem()
+	}
+	_, ok := t.Underlying().(*types.Struct)
+	return ok
+}
+
 // Reference reports whether a value of type t refers to what a write through it changes: a pointer, slice, map or
 // channel.
 func Reference(t types.Type) bool {

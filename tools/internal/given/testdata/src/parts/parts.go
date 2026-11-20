@@ -337,3 +337,29 @@ func (n *nested) found(k, chat string) {
 		}
 	}
 }
+
+type nameSet map[string]bool
+
+type strptr string
+
+type registry struct {
+	names nameSet
+	p     *strptr
+}
+
+// add writes through a map receiver, which reaches what it is selected on: no field holds it.
+func (s nameSet) add(k string) { s[k] = true }
+
+// fill writes through a pointer receiver that is no struct, which reaches what it is selected on.
+func (q *strptr) fill(chat string) { *q = strptr(strconv.Quote(chat)) } // want `check is given strptr\(strconv.Quote\(chat\)\)`
+
+// Receivers: a write through a receiver that is not a struct reaches the value its method is selected on.
+func Receivers(chat string) {
+	r := registry{names: nameSet{}, p: new(strptr)}
+	r.names.add(strconv.Quote(chat)) // want `check is given strconv.Quote\(chat\)`
+	for k := range r.names {
+		check(k)
+	}
+	r.p.fill(chat)
+	check(*r.p)
+}
