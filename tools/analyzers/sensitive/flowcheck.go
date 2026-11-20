@@ -2,7 +2,6 @@ package sensitive
 
 import (
 	"go/ast"
-	"go/token"
 	"go/types"
 	"slices"
 	"strings"
@@ -210,32 +209,11 @@ func (f *flow) staysIn(lhs ast.Expr, through bool, seen map[*types.Var]bool) boo
 	}
 	seen[v] = true
 	for _, source := range f.sources[v] {
-		if aliased(f.pass.TypesInfo, source) && !f.staysIn(source, true, seen) {
+		if given.Aliases(f.pass.TypesInfo, source) && !f.staysIn(source, true, seen) {
 			return false
 		}
 	}
 	return true
-}
-
-// aliased says x names a variable, a field or an element, or takes one's address, so that a local assigned x refers to
-// what x does: what a write through it changes.
-func aliased(info *types.Info, x ast.Expr) bool {
-	switch x := ast.Unparen(x).(type) {
-	case *ast.Ident:
-		_, ok := info.ObjectOf(x).(*types.Var)
-		return ok
-	case *ast.SelectorExpr:
-		if sel := info.Selections[x]; sel != nil {
-			return sel.Kind() == types.FieldVal
-		}
-		_, ok := info.ObjectOf(x.Sel).(*types.Var) // another package's variable
-		return ok
-	case *ast.IndexExpr, *ast.SliceExpr, *ast.StarExpr:
-		return true
-	case *ast.UnaryExpr: // but a composite literal's address, a new value
-		return x.Op == token.AND && aliased(info, x.X)
-	}
-	return false
 }
 
 // reaches says a write into lhs changes what the variable it names refers to.
@@ -246,9 +224,9 @@ func (f *flow) reaches(lhs ast.Expr) bool {
 		_, pointer := info.TypeOf(lhs.X).Underlying().(*types.Pointer)
 		return pointer || f.reaches(lhs.X)
 	case *ast.IndexExpr:
-		return reference(info.TypeOf(lhs.X)) || f.reaches(lhs.X)
+		return given.Reference(info.TypeOf(lhs.X)) || f.reaches(lhs.X)
 	case *ast.SliceExpr:
-		return reference(info.TypeOf(lhs.X)) || f.reaches(lhs.X)
+		return given.Reference(info.TypeOf(lhs.X)) || f.reaches(lhs.X)
 	case *ast.StarExpr:
 		return true
 	case *ast.UnaryExpr:

@@ -182,12 +182,12 @@ func (f *flow) spreadCall(call *ast.CallExpr) {
 			if params := sig.Params(); params.Len() > 0 {
 				p := params.At(min(i, params.Len()-1))
 				f.markVar(p, f.taint(arg))
-				f.write(arg, f.outs[p], reference(info.TypeOf(arg)))
+				f.write(arg, f.outs[p], given.Reference(info.TypeOf(arg)))
 			}
 		}
 		if recv := sig.Recv(); recv != nil && sel != nil {
 			f.markVar(recv, f.taint(sel.X))
-			f.write(sel.X, f.outs[recv], reference(info.TypeOf(sel.X)))
+			f.write(sel.X, f.outs[recv], given.Reference(info.TypeOf(sel.X)))
 		}
 	}
 	for _, callee := range f.followed(call) {

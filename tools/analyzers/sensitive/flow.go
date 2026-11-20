@@ -251,7 +251,7 @@ func (f *flow) write(lhs ast.Expr, m mark, through bool) {
 		if through {
 			f.writing[v] = true
 			for _, source := range f.sources[v] {
-				if aliased(info, source) {
+				if given.Aliases(info, source) {
 					f.write(source, m, true)
 				}
 			}
@@ -266,9 +266,9 @@ func (f *flow) write(lhs ast.Expr, m mark, through bool) {
 			f.write(lhs.X, m, through || sel.Indirect()) // a field through a pointer is the caller's too
 		}
 	case *ast.IndexExpr:
-		f.write(lhs.X, m, through || reference(info.TypeOf(lhs.X)))
+		f.write(lhs.X, m, through || given.Reference(info.TypeOf(lhs.X)))
 	case *ast.SliceExpr:
-		f.write(lhs.X, m, through || reference(info.TypeOf(lhs.X)))
+		f.write(lhs.X, m, through || given.Reference(info.TypeOf(lhs.X)))
 	case *ast.StarExpr:
 		f.write(lhs.X, m, true)
 	case *ast.UnaryExpr:
@@ -276,13 +276,4 @@ func (f *flow) write(lhs ast.Expr, m mark, through bool) {
 			f.write(lhs.X, m, through)
 		}
 	}
-}
-
-// reference says a value of type t refers to what a write through it changes: a pointer, slice, map or channel.
-func reference(t types.Type) bool {
-	switch t.Underlying().(type) {
-	case *types.Pointer, *types.Slice, *types.Map, *types.Chan:
-		return true
-	}
-	return false
 }
