@@ -107,9 +107,9 @@ func deferred(chat string, do func(error)) {
 	defer func() { do(errors.New(chat)) }() // want `lenient is given errors.New\(chat\)`
 }
 
-// Declared: a declared function handed to a call that runs it as it would a literal, and taken as a value nowhere
-// else, is given what that call hands it. One handed to a function that keeps it, to one that is not pure, or taken as
-// a value elsewhere too, stays open.
+// Declared: a declared function handed to a call that runs it as it would a literal, a method expression's call too,
+// and taken as a value nowhere else, is given what that call hands it. One handed to a function that keeps it, to one
+// that is not pure, through a conversion, or taken as a value elsewhere too, stays open.
 func Declared(chat string) {
 	withTrusted(checkedWhy)                                 // want `checkedWhy is taken as a value`
 	withQuoted(chat, lenientWord)                           // want `lenientWord is taken as a value`
@@ -118,18 +118,30 @@ func Declared(chat string) {
 	sort.Slice([]int{}, lessChecked)                        // want `lessChecked is taken as a value`
 	withTrusted(checkedTwice)                               // want `checkedTwice is taken as a value`
 	later = checkedTwice                                    // want `checkedTwice is taken as a value`
+	teller.tell(teller{}, lenientTold, chat)                // want `lenientTold is taken as a value`
+	withTrusted(handler(checkedConverted))                  // want `checkedConverted is taken as a value`
 }
+
+// teller's tell, which Declared calls as a method expression, runs what it is handed first after its receiver, ahead of chat.
+type teller struct{}
+
+func (teller) tell(do func(string), chat string) { do(strconv.Quote(chat)) } // want `lenient is given strconv.Quote\(chat\)`
+
+// handler is a function type a declared function converts to, which hides it from the call that runs it.
+type handler func(error)
 
 // withQuoted only calls what it is handed.
 func withQuoted(chat string, do func(string)) { do(strconv.Quote(chat)) } // want `lenient is given strconv.Quote\(chat\)`
 
 // The functions Declared hands on judge what they are given.
-func checkedWhy(why error)      { check(why) }
-func lenientWord(s string)      { lenient(s) }
-func lenientRune(r rune) bool   { lenient(r); return false }
-func checkedKept(why error)     { check(why) }             // want `check is given why`
-func lessChecked(i, _ int) bool { check(i); return false } // want `check is given i`
-func checkedTwice(why error)    { check(why) }             // want `check is given why`
+func checkedWhy(why error)       { check(why) }
+func lenientWord(s string)       { lenient(s) }
+func lenientRune(r rune) bool    { lenient(r); return false }
+func checkedKept(why error)      { check(why) }             // want `check is given why`
+func lessChecked(i, _ int) bool  { check(i); return false } // want `check is given i`
+func checkedTwice(why error)     { check(why) }             // want `check is given why`
+func lenientTold(s string)       { lenient(s) }
+func checkedConverted(why error) { check(why) } // want `check is given why`
 
 // FollowedResults: a followed parameter's call (given.Index.Followed) returns what each function it may run returns. Another
 // function-typed parameter's call is a leaf.
