@@ -420,6 +420,10 @@ object Tokens {
         // How far a drag down on the reply sheet travels, in all, to turn it into the reply strip (SU-3): it shrinks the
         // sheet to its small size first, and a drag that ends past both that and this distance collapses it.
         val sheetCollapseDrag = 300.dp
+        // How deep the reply sheet's options fade at their foot, above Ask, while more of them is below. Its small size keeps
+        // this room under its first option, so that option ends above the fade and only the second's top shows in it. iOS:
+        // the system's soft scroll edge under a bar, as measured on the iPhone 17 Pro; Android: the fade the sheet draws.
+        val sheetOptionsFade = 24.dp
         // A message bubble: the room around its words, the room it always leaves on the side away from its sender (so a long
         // message stops at about 78% of the row, as WhatsApp's do), and the room above it, inside a run of one sender's
         // messages and before a run. The bubble sets the room above itself, so the timeline adds none.
