@@ -15,7 +15,8 @@ import (
 // set: a conversion's operand, say, or Operands; naming the value itself makes it a leaf. It returns false to
 // leave the value to the walk, which then follows a function's variable, or one of the package's unexported fields,
 // through each value it is given, and a call of one of the package's functions, or of a function literal called in
-// place, through each of its returns. An open variable (Opened), and one given a value no expression shows, may hold
+// place, through each of its returns, and a followed parameter's call (Followed) through each return of each function
+// it may run. An open variable (Opened), and one given a value no expression shows, may hold
 // what the package does not show: unless Open is set, the expression that names it is a hidden leaf, which the walk does
 // not trust; it follows the values the package shows either way, after that leaf. Anything else is a leaf, which Leaf says it trusts or
 // not; nil holds nothing. A cycle of values given each other adds no leaf.
@@ -29,7 +30,7 @@ type Walk struct {
 
 // node is a variable, a function or a literal whose values a walk decides, and which of a call's results.
 type node struct {
-	of     any // a *types.Var, a *types.Func or an *ast.FuncLit
+	of     any // a *types.Var, a *types.Func, an *ast.FuncLit, or a followed parameter's *ast.CallExpr
 	result int
 }
 
@@ -158,6 +159,13 @@ func (w *Walk) leaves(v value, add func(leaf) bool) bool {
 		if key := w.callee(x); key != nil {
 			return w.all(x, node{key, v.result}, w.results(key, v.result), add)
 		}
+		if callees := w.Followed(x); len(callees) > 0 {
+			var values []value
+			for _, callee := range callees {
+				values = append(values, w.results(w.key(callee), v.result)...)
+			}
+			return w.all(x, node{x, v.result}, values, add)
+		}
 	}
 	return add(leaf{x, v.result, false})
 }
@@ -186,6 +194,14 @@ func (w *Walk) callee(call *ast.CallExpr) any {
 		}
 	}
 	return nil
+}
+
+// key is what the index holds a followed function's returns by: a literal, or a declaration's function's origin.
+func (w *Walk) key(callee ast.Node) any {
+	if decl, ok := callee.(*ast.FuncDecl); ok {
+		return w.info.Defs[decl.Name].(*types.Func).Origin()
+	}
+	return callee
 }
 
 // results are what key's returns give as its result'th result, or as every one for result < 0.

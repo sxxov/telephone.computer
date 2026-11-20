@@ -130,3 +130,17 @@ func lenientRune(r rune) bool   { lenient(r); return false }
 func checkedKept(why error)     { check(why) }             // want `check is given why`
 func lessChecked(i, _ int) bool { check(i); return false } // want `check is given i`
 func checkedTwice(why error)    { check(why) }             // want `check is given why`
+
+// FollowedResults: a followed parameter's call (given.Index.Followed) returns what each function it may run returns. Another
+// function-typed parameter's call is a leaf.
+func FollowedResults(chat string) {
+	check(madeBy(func() error { return errors.New(chat) })) // want `check is given errors.New\(chat\)`
+	check(trustedBy(func() error { return trusted() }))
+	check(trustedBy(trusted)) // want `trusted is taken as a value`
+	check(MadeByAny(func() error { return trusted() }))
+}
+
+// madeBy, trustedBy and MadeByAny return what what they are handed returns; MadeByAny's callers are unknown.
+func madeBy(do func() error) error    { return do() }
+func trustedBy(do func() error) error { return do() }
+func MadeByAny(do func() error) error { return do() } // want `check is given do\(\)`
