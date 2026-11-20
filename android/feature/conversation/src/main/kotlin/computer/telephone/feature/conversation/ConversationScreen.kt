@@ -28,14 +28,15 @@ import computer.telephone.coreclient.MediaKind
 import computer.telephone.coreclient.MemoryMark
 import computer.telephone.coreclient.MessageStatus
 import computer.telephone.coreclient.MessageSummary
+import computer.telephone.coreclient.ReplyTarget
 import computer.telephone.coreclient.RunPosition
 import computer.telephone.coreclient.TimelineRow
 import computer.telephone.designsystem.Composer
 import computer.telephone.designsystem.ContentSwitch
 import computer.telephone.designsystem.ConversationColumn
 import computer.telephone.designsystem.ReplyActions
+import computer.telephone.designsystem.ReplyChoices
 import computer.telephone.designsystem.ReplySheet
-import computer.telephone.designsystem.ReplyTarget
 import computer.telephone.designsystem.ScreenPreviews
 import computer.telephone.designsystem.TelephoneTheme
 import computer.telephone.designsystem.Tokens
@@ -111,9 +112,9 @@ private fun Sheet(
     composer: TextFieldState,
 ) {
     ReplySheet(
-        target = ReplyTarget(message, time.format(message.sentAt)),
-        options = null,
-        ask = rememberTextFieldState(),
+        target = ReplyTarget(message),
+        time = time.format(message.sentAt),
+        choices = ReplyChoices(null, rememberTextFieldState()),
         actions = ReplyActions(onInsert = { composer.setTextAndPlaceCursorAtEnd(it) }),
         modifier = Modifier.fillMaxWidth(),
     )

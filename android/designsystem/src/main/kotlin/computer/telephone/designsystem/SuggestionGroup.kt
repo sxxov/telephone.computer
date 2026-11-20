@@ -22,17 +22,18 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import computer.telephone.coreclient.MessageSummary
-import computer.telephone.coreclient.TimelineRow
+import computer.telephone.coreclient.ReplyTarget
 
 // SuggestionGroup is a message worth replying to with its replies under it (SU-2): one unlabelled group that holds the
 // message, then a real reply if the source links one, then two suggestions, the first in full with its own Send and the
 // second fading into the group, which opens the reply sheet. Tapping a suggestion's words fills the composer; nothing
 // sends by itself. While the suggestions are still arriving (null), their rows are skeletons at their final size. The
-// group and its rows are the bubble's steps, not floating controls.
+// group and its rows are the bubble's steps, not floating controls. target is the message and its real reply as the
+// core gives them, and time the message's time as the timeline formats it.
 @Composable
 fun SuggestionGroup(
     target: ReplyTarget,
+    time: String,
     suggestions: List<String>?,
     actions: ReplyActions,
     modifier: Modifier = Modifier,
@@ -49,7 +50,7 @@ fun SuggestionGroup(
     ) {
         MessageBody(
             target.message,
-            target.time,
+            time,
             place = BodyPlace.Group,
             modifier =
                 Modifier
@@ -70,14 +71,6 @@ fun SuggestionGroup(
         }
     }
 }
-
-// What a person is replying to: the message as the core gives it, and its time as the timeline formats it; and the real
-// reply the source links to it, if any, drawn as a quote.
-data class ReplyTarget(
-    val message: TimelineRow,
-    val time: String,
-    val realReply: MessageSummary? = null,
-)
 
 // What the person can do with suggested replies: fill the composer with one (onInsert), send the first of a group
 // (onSend), open the reply sheet (onMore), and shrink the sheet into the reply strip (onCollapse).
@@ -161,7 +154,8 @@ private fun SuggestionGroupPreview() {
     Board(Page.Conversation) {
         Sample("Two suggestions: the first with Send, the second fading into the sheet") {
             SuggestionGroup(
-                ReplyTarget(sampleRow("Are we still on for lunch tomorrow?"), "09:38"),
+                ReplyTarget(sampleRow("Are we still on for lunch tomorrow?")),
+                "09:38",
                 listOf("Yes! 12:15 at the usual place?", "Can we push it to Friday instead?"),
                 actions,
                 Modifier.padding(horizontal = Tokens.Layout.screenMarginList),
@@ -171,9 +165,9 @@ private fun SuggestionGroupPreview() {
             SuggestionGroup(
                 ReplyTarget(
                     sampleRow("Can someone pick up the cake?").copy(senderName = "Daniel"),
-                    "18:06",
                     realReply = sampleSummary("I'll get it on the way", fromMe = true),
                 ),
+                "18:06",
                 listOf("I'll grab candles too", "What time should I be there?"),
                 actions,
                 Modifier.padding(horizontal = Tokens.Layout.screenMarginList),
@@ -181,7 +175,8 @@ private fun SuggestionGroupPreview() {
         }
         Sample("Suggestions still arriving") {
             SuggestionGroup(
-                ReplyTarget(sampleRow("Did you see the email from the landlord?"), "20:14"),
+                ReplyTarget(sampleRow("Did you see the email from the landlord?")),
+                "20:14",
                 suggestions = null,
                 actions,
                 Modifier.padding(horizontal = Tokens.Layout.screenMarginList),

@@ -15,6 +15,7 @@ import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import computer.telephone.coreclient.ReplyOption
+import computer.telephone.coreclient.ReplyTarget
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -34,9 +35,9 @@ class ReplySheetTest {
         compose.setContent {
             TelephoneTheme {
                 ReplySheet(
-                    ReplyTarget(sampleRow(long), "18:06"),
-                    options = null,
-                    ask = rememberTextFieldState(),
+                    ReplyTarget(sampleRow(long)),
+                    "18:06",
+                    choices = ReplyChoices(null, rememberTextFieldState()),
                     actions = ReplyActions(onInsert = {}, onCollapse = { collapsed++ }),
                 )
             }
@@ -52,9 +53,10 @@ class ReplySheetTest {
         compose.setContent {
             TelephoneTheme {
                 ReplySheet(
-                    ReplyTarget(sampleRow("Are we still on for lunch tomorrow?"), "09:38"),
-                    options = List(8) { ReplyOption("Option $it", memoryCount = 2) },
-                    ask = rememberTextFieldState(),
+                    ReplyTarget(sampleRow("Are we still on for lunch tomorrow?")),
+                    "09:38",
+                    choices =
+                        ReplyChoices(List(8) { ReplyOption("Option $it", memoryCount = 2) }, rememberTextFieldState()),
                     actions = ReplyActions(onInsert = {}),
                     modifier = Modifier.heightIn(max = 480.dp).testTag(SHEET),
                 )
@@ -84,9 +86,10 @@ class ReplySheetTest {
         compose.setContent {
             TelephoneTheme {
                 ReplySheet(
-                    ReplyTarget(sampleRow("Are we still on for lunch tomorrow?"), "09:38"),
-                    options = List(8) { ReplyOption("Option $it", memoryCount = 2) },
-                    ask = rememberTextFieldState(),
+                    ReplyTarget(sampleRow("Are we still on for lunch tomorrow?")),
+                    "09:38",
+                    choices =
+                        ReplyChoices(List(8) { ReplyOption("Option $it", memoryCount = 2) }, rememberTextFieldState()),
                     actions = ReplyActions(onInsert = {}, onCollapse = { collapsed++ }),
                     modifier = Modifier.heightIn(max = 480.dp).testTag(SHEET),
                 )
