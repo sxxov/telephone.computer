@@ -13,12 +13,22 @@ import (
 	coredb "telephone.computer/core/store/gen"
 )
 
-// observeContacts runs ObserveContacts on testNetwork's people with the ids, as observing does.
+// observeListed runs ObserveContacts on testNetwork's contacts as its connector listed them, as observing does.
+func observeListed(ctx context.Context, s *Store, limit uint32,
+	contacts ...Listed) <-chan observed[*corev1.ObserveContactsResponse] {
+	return observing(ctx, func(ctx context.Context, send func(*corev1.ObserveContactsResponse) error) error {
+		return s.ObserveContacts(ctx, testNetwork, contacts, limit, send)
+	})
+}
+
+// observeContacts is observeListed on contacts listed by id alone, so each is drawn from their person row.
 func observeContacts(ctx context.Context, s *Store, limit uint32,
 	ids ...string) <-chan observed[*corev1.ObserveContactsResponse] {
-	return observing(ctx, func(ctx context.Context, send func(*corev1.ObserveContactsResponse) error) error {
-		return s.ObserveContacts(ctx, testNetwork, ids, limit, send)
-	})
+	contacts := make([]Listed, len(ids))
+	for i, id := range ids {
+		contacts[i] = Listed{ID: id}
+	}
+	return observeListed(ctx, s, limit, contacts...)
 }
 
 // contactNames is each row's name, in order.
@@ -30,12 +40,21 @@ func contactNames(rows []*corev1.ContactRow) []string {
 	return names
 }
 
-// contactRowCases are the picker's rows, each from one person of testNetwork's; want leaves out the key, the person's
-// id, which every case shares.
+// contactRowCases are the picker's rows, each from one contact of testNetwork's, as their person row (none when it is
+// empty) and the connector's listing have them; want leaves out the key, the contact's id, which every case shares.
 var contactRowCases = map[string]struct {
 	person coredb.SetPersonParams
+	listed Listed
 	want   *corev1.ContactRow
 }{
+	"a listed contact the phone has never chatted with": {
+		listed: Listed{Name: "Chen Wei", Number: "+60333", Avatar: "mxc://example/chen"},
+		want: &corev1.ContactRow{Name: "Chen Wei", Initials: "CW", Detail: "+60333",
+			Avatar: "mxc://example/chen"}},
+	"a person row over the listing": {
+		person: coredb.SetPersonParams{Name: "Robert Tan", Pn: "+60444"},
+		listed: Listed{Name: "Bob", Number: "+60444"},
+		want:   &corev1.ContactRow{Name: "Robert Tan", Initials: "RT", Detail: "+60444"}},
 	"a saved contact, with their picture and number": {
 		person: coredb.SetPersonParams{Name: "Aisyah Rahman", Pn: "+60111", Avatar: "mxc://example/aisyah"},
 		want: &corev1.ContactRow{Name: "Aisyah Rahman", Initials: "AR", Detail: "+60111",
@@ -55,12 +74,15 @@ func TestEachContactRowCarriesWhatThePickerDraws(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				s := coreSQLite.Open(t)
-				person := tc.person
-				person.Network, person.ID = testNetwork, "contact"
-				if err := s.Write(t.Context(), writingPeople(person)); err != nil {
-					t.Fatal(err)
+				if person := tc.person; person != (coredb.SetPersonParams{}) {
+					person.Network, person.ID = testNetwork, "contact"
+					if err := s.Write(t.Context(), writingPeople(person)); err != nil {
+						t.Fatal(err)
+					}
 				}
-				snapshot, err := next(observeContacts(t.Context(), s, 50, "contact"))
+				listed := tc.listed
+				listed.ID = "contact"
+				snapshot, err := next(observeListed(t.Context(), s, 50, listed))
 				if rows := snapshot.GetRows(); err != nil || !snapshot.GetSnapshot() || len(rows) != 1 {
 					t.Fatalf("got the snapshot %v (%v), want one row", snapshot, err)
 				}

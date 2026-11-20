@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"io"
 	"slices"
@@ -17,6 +18,7 @@ import (
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/bridge"
 	"telephone.computer/core/bridge/bridgetest"
+	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/shared/chatkey"
 	"telephone.computer/shared/logging"
 	"telephone.computer/shared/sqlitetest"
@@ -57,8 +59,9 @@ func (a *addressBook) ResolveIdentifier(context.Context, string, bool) (*bridgev
 	return nil, errors.ErrUnsupported
 }
 
-// The picker lists the contacts the login's connector lists, people the phone has never chatted with among them,
-// each named as their ghost is, with their letters; a query lists what the connector's search finds. A key that
+// The picker lists the contacts the login's connector lists through bridgev2's provisioning, people the phone has
+// never chatted with among them, each named as the connector names them, with their letters, and the list writes no
+// row for them; a query lists what the connector's search finds. A key that
 // names no login lists nobody.
 func TestThePickerListsALoginsContactsAsItsConnectorNamesThem(t *testing.T) {
 	t.Parallel()
@@ -113,6 +116,14 @@ func TestThePickerListsALoginsContactsAsItsConnectorNamesThem(t *testing.T) {
 				t.Errorf("%s: got %v, %v and %v (%v), want %v, %v and %v", name, names, initials, detail, err,
 					tc.names, tc.initials, tc.detail)
 			}
+		}
+		// The list updates no ghost, so Aisyah, whom only the list names, has no person row: she is drawn from it.
+		var aisyah error
+		if err := c.store.Load().Read(t.Context(), func(q *coredb.Queries) error {
+			_, aisyah = q.Person(t.Context(), coredb.PersonParams{Network: "testnet", ID: "111"})
+			return nil
+		}); err != nil || !errors.Is(aisyah, sql.ErrNoRows) {
+			t.Errorf("the listed contact's person row: %v (%v), want none", aisyah, err)
 		}
 		if err := c.Close(); err != nil {
 			t.Error(err)

@@ -5,22 +5,25 @@ import (
 	"errors"
 
 	"maunium.net/go/mautrix/bridgev2"
+	"maunium.net/go/mautrix/bridgev2/provisionutil"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
+	"telephone.computer/core/bridge"
+	"telephone.computer/core/store"
 	"telephone.computer/shared/chatkey"
 )
 
-// errNotListed ends ObserveContacts when the login's connector fails to list its contacts. The connector's own error
-// is dropped, since it may name a contact (mautrix-whatsapp's names a phone number), and an error reaches the app.
+// errNotListed ends ObserveContacts when the login's connector fails to list its contacts, or lists none for a query
+// it cannot search. The provisioning's own error is dropped, since it may name a contact (mautrix-whatsapp's names a
+// phone number), and an error reaches the app.
 var errNotListed = errors.New("observe contacts: the network did not list the contacts")
 
 // ObserveContacts sends the contacts of the login req names that match its query, as the contact picker lists them,
 // then their keyed changes as their names and pictures change, until ctx ends. The login's connector lists them once,
-// as the picker opens (RFC 5.5): its contact list for no query (bridgev2's ContactListingNetworkAPI), else its search
-// (UserSearchingNetworkAPI). Each contact's ghost takes what the connector knows of them, as bridgev2's provisioning
-// does for a search (Ghost.UpdateInfo, which writes nothing when nothing changed), so the Matrix side writes their
-// person row, and the picker reads those rows. A key that names no login, or a connector without the listing the
-// query needs, lists nobody.
+// as the picker opens, through bridgev2's provisioning (RFC 5.5): its contact list for no query, else its search,
+// which also updates each found contact's ghost, so the Matrix side writes their person row. The list updates no
+// ghost, so the first open writes no row for an address book's people; each is drawn from the listing until a person
+// row has them (Store.ObserveContacts). A key that names no login lists nobody.
 func (c *Core) ObserveContacts(ctx context.Context, req *corev1.ObserveContactsRequest,
 	send func(*corev1.ObserveContactsResponse) error,
 ) error {
@@ -29,7 +32,7 @@ func (c *Core) ObserveContacts(ctx context.Context, req *corev1.ObserveContactsR
 		return ErrNotStarted
 	}
 	var network string
-	var ids []string
+	var listed []store.Listed
 	if ul := c.account(req.GetAccountKey()); ul != nil {
 		contacts, err := listContacts(ctx, ul, req.GetQuery())
 		if err != nil {
@@ -37,30 +40,30 @@ func (c *Core) ObserveContacts(ctx context.Context, req *corev1.ObserveContactsR
 		}
 		network = ul.Bridge.Network.GetName().NetworkID
 		for _, contact := range contacts {
-			if contact.Ghost != nil && contact.UserInfo != nil {
-				contact.Ghost.UpdateInfo(ctx, contact.UserInfo)
-			}
-			ids = append(ids, string(contact.UserID))
+			listed = append(listed, store.Listed{ID: string(contact.ID), Name: contact.Name,
+				Number: bridge.Number(contact.Identifiers), Avatar: string(contact.AvatarURL)})
 		}
 	}
-	return s.ObserveContacts(ctx, network, ids, req.GetLimit(), send)
+	return s.ObserveContacts(ctx, network, listed, req.GetLimit(), send)
 }
 
-// listContacts is what the login's connector lists for the query: its contact list for none, else its search, and
-// nobody when it lists neither.
-func listContacts(ctx context.Context, ul *bridgev2.UserLogin, query string) ([]*bridgev2.ResolveIdentifierResponse,
+// listContacts is what the login's connector lists for the query, through bridgev2's provisioning: its contact list
+// for none, else its search.
+func listContacts(ctx context.Context, ul *bridgev2.UserLogin, query string) ([]*provisionutil.RespResolveIdentifier,
 	error,
 ) {
 	if query == "" {
-		if api, ok := ul.Client.(bridgev2.ContactListingNetworkAPI); ok {
-			return api.GetContactList(ctx)
+		resp, err := provisionutil.GetContactList(ctx, ul)
+		if err != nil {
+			return nil, err
 		}
-		return nil, nil
+		return resp.Contacts, nil
 	}
-	if api, ok := ul.Client.(bridgev2.UserSearchingNetworkAPI); ok {
-		return api.SearchUsers(ctx, query)
+	resp, err := provisionutil.SearchUsers(ctx, ul, query)
+	if err != nil {
+		return nil, err
 	}
-	return nil, nil
+	return resp.Results, nil
 }
 
 // account is the login the account key names (chatkey.AccountKey), or nil for none.

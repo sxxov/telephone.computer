@@ -56,12 +56,23 @@ ON CONFLICT (network, id) DO UPDATE SET pn = excluded.pn;
 -- name: Person :one
 SELECT * FROM person WHERE network = ? AND id = ?;
 
--- Contacts is the people of a network with the ids, a JSON array, as the contact picker lists them: by name whatever
--- its case, then by id, so the order is total. A person with neither name nor number has nothing to draw.
+-- Contacts is the contacts a login's connector listed, a JSON array of {id, name, pn, avatar}, as the contact picker
+-- lists them. Each is drawn from their person row on the network where it has what the connector listed, since that
+-- row follows them; else from the listing. They go by name whatever its case, then by id, so the order is total. A
+-- contact with neither name nor number has nothing to draw.
 -- name: Contacts :many
-SELECT p.id, p.name, p.pn, p.avatar, p.display_name FROM person AS p
-WHERE p.network = @network AND p.id IN (SELECT value FROM json_each(CAST(@ids AS TEXT))) AND p.display_name != ''
-ORDER BY p.display_name COLLATE NOCASE, p.id
+SELECT CAST(c.id AS TEXT) AS id, CAST(c.name AS TEXT) AS name, CAST(c.pn AS TEXT) AS pn,
+  CAST(c.avatar AS TEXT) AS avatar, CAST(coalesce(nullif(c.name, ''), c.pn) AS TEXT) AS display_name
+FROM (
+  SELECT json_extract(j.value, '$.id') AS id,
+    coalesce(nullif(p.name, ''), json_extract(j.value, '$.name'), '') AS name,
+    coalesce(nullif(p.pn, ''), json_extract(j.value, '$.pn'), '') AS pn,
+    coalesce(nullif(p.avatar, ''), json_extract(j.value, '$.avatar'), '') AS avatar
+  FROM json_each(CAST(@contacts AS TEXT)) AS j
+  LEFT JOIN person AS p ON p.network = @network AND p.id = json_extract(j.value, '$.id')
+) AS c
+WHERE coalesce(nullif(c.name, ''), c.pn) != ''
+ORDER BY display_name COLLATE NOCASE, c.id
 LIMIT @limit;
 
 -- PinChat pins a chat above its account's other pinned chats and takes it out of the archive. A pinned chat keeps its
