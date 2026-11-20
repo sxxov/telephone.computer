@@ -1,10 +1,47 @@
 package store
 
 import (
+	"context"
 	"time"
 
+	"maunium.net/go/mautrix/bridgev2/database"
+
 	corev1 "telephone.computer/core/api/gen/core/v1"
+	coredb "telephone.computer/core/store/gen"
+	"telephone.computer/shared/chatkey"
 )
+
+// ObserveChat streams the chat req names as its conversation's bar draws it, as ChatService.ObserveChat does: a
+// snapshot of its one row, or of none when the phone holds no such chat, and then keyed changes, the chat's removal
+// once it is gone among them. networks names each network by its id (account.network), as its connector names it. A
+// timed mute ends by the clock, so the row changes then with no write.
+func (s *Store) ObserveChat(ctx context.Context, req *corev1.ObserveChatRequest, networks map[string]string,
+	send func(*corev1.ObserveChatResponse) error) error {
+	params := coredb.ChatBarParams{DirectKind: string(database.RoomTypeDM), Key: req.ChatKey}
+	return Observe(ctx, s, func(ctx context.Context, q *coredb.Queries, now time.Time) ([]*corev1.ChatRow,
+		time.Time, error) {
+		chats, err := q.ChatBar(ctx, params)
+		if err != nil {
+			return nil, time.Time{}, err
+		}
+		rows := make([]*corev1.ChatRow, len(chats))
+		var changes time.Time
+		for i, chat := range chats {
+			rows[i] = chatRow(chat, networks, now)
+			changes = earliest(changes, muteEnd(chat.MutedUntil, now))
+		}
+		return rows, changes, nil
+	}, corev1.NewObserveChatResponse, send)
+}
+
+// chatRow is a chat as its conversation's bar draws it at now, as inboxRow draws it in the list: its title is the
+// chat's own and its initials are the title's, and it is muted while its mute has not ended. Who is typing and what
+// the source allows are not read yet, so a row names nobody typing and no capabilities.
+func chatRow(chat coredb.ChatBarRow, networks map[string]string, now time.Time) *corev1.ChatRow {
+	return &corev1.ChatRow{Key: chat.Key, Title: chat.Title, Initials: initials(chat.Title), Avatar: chat.Avatar,
+		AccountKey: chatkey.AccountKey(chat.Network, chat.LoginID), NetworkName: networks[chat.Network],
+		Kind: chatKind(chat.Direct), Muted: !muteEnd(chat.MutedUntil, now).IsZero()}
+}
 
 // chatKind is a chat's kind as every read of a chat names it: direct for a chat with one person (bridgev2's
 // RoomTypeDM), else a group.

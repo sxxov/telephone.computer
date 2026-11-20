@@ -18,9 +18,9 @@ import (
 	"telephone.computer/shared/sqlitetest"
 )
 
-// The chat list comes from the store Start opened, and names a chat's network as the connector the core runs for it
-// names itself; a chat of a network the core runs no connector for has no name.
-func TestTheInboxNamesEachChatsNetworkByTheConnectorTheCoreRuns(t *testing.T) {
+// The chat list and a chat's bar come from the store Start opened, and name a chat's network as the connector the
+// core runs for it names itself; a chat of a network the core runs no connector for has no name.
+func TestTheInboxAndTheBarNameEachChatsNetworkByTheConnectorTheCoreRuns(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		c, br, err := started(sqlitetest.Empty.Open(t), nil, nil)
@@ -31,6 +31,9 @@ func TestTheInboxNamesEachChatsNetworkByTheConnectorTheCoreRuns(t *testing.T) {
 		request := &corev1.ObserveInboxRequest{Filter: corev1.InboxFilter_INBOX_FILTER_ALL}
 		if err := c.ObserveInbox(t.Context(), request, nil); !errors.Is(err, ErrNotStarted) {
 			t.Fatalf("ObserveInbox before Start: %v, want ErrNotStarted", err)
+		}
+		if err := c.ObserveChat(t.Context(), &corev1.ObserveChatRequest{}, nil); !errors.Is(err, ErrNotStarted) {
+			t.Fatalf("ObserveChat before Start: %v, want ErrNotStarted", err)
 		}
 		if _, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir()}); err != nil {
 			t.Fatal(err)
@@ -66,6 +69,19 @@ func TestTheInboxNamesEachChatsNetworkByTheConnectorTheCoreRuns(t *testing.T) {
 		want := map[string]string{running.NetworkID: running.DisplayName, "othernet": ""}
 		if len(names) != len(want) || names[running.NetworkID] != want[running.NetworkID] || names["othernet"] != "" {
 			t.Errorf("network names by chat %v, want %v", names, want)
+		}
+		for network, name := range want {
+			ctx, cancel := context.WithCancel(t.Context())
+			var rows []*corev1.ChatRow
+			request := &corev1.ObserveChatRequest{ChatKey: chatkey.Of(network, "login", "c")}
+			err := c.ObserveChat(ctx, request, func(response *corev1.ObserveChatResponse) error {
+				rows = response.GetRows()
+				cancel()
+				return nil
+			})
+			if !errors.Is(err, context.Canceled) || len(rows) != 1 || rows[0].NetworkName != name {
+				t.Errorf("ObserveChat of %s's chat: %v (%v), want one row named %q", network, rows, err, name)
+			}
 		}
 		if err := c.Close(); err != nil {
 			t.Error(err)

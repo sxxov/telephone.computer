@@ -28,7 +28,7 @@ var testNetworks = map[string]string{testNetwork: "Test Network"}
 
 // inboxChat is a chat of testNetwork's login as an inbox test writes it, keyed by inboxKey(id).
 type inboxChat struct {
-	id, kind, title string
+	id, kind, title, avatar string
 	// messages are written in order, into this chat; the newest's time is the chat's last activity.
 	messages []coredb.InsertMessageParams
 	// deleted deletes every message for everyone once it is written, as DeletePart does.
@@ -60,7 +60,7 @@ func writingChats(chats ...inboxChat) func(*coredb.Queries) error {
 		}
 		for _, c := range chats {
 			chat, err := q.UpsertChat(ctx, coredb.UpsertChatParams{Key: inboxKey(c.id), AccountID: account,
-				Kind: c.kind, Title: c.title, Capabilities: "{}"})
+				Kind: c.kind, Title: c.title, Avatar: c.avatar, Capabilities: "{}"})
 			if err != nil {
 				return err
 			}

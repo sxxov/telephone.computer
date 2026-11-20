@@ -117,6 +117,19 @@ func (c *Core) ObserveInbox(ctx context.Context, req *corev1.ObserveInboxRequest
 	return s.ObserveInbox(ctx, req, c.networkNames(), send)
 }
 
+// ObserveChat sends the chat's row as its conversation's bar draws it, from core.sqlite, then its keyed changes as
+// writes commit and as a timed mute ends, until ctx ends: none once the chat is gone, so the conversation closes. Its
+// network is named as ObserveInbox names it.
+func (c *Core) ObserveChat(ctx context.Context, req *corev1.ObserveChatRequest,
+	send func(*corev1.ObserveChatResponse) error,
+) error {
+	s := c.store.Load()
+	if s == nil {
+		return ErrNotStarted
+	}
+	return s.ObserveChat(ctx, req, c.networkNames(), send)
+}
+
 // networkNames is each network the core runs, by its id, named by its connector (bridgev2's BridgeName): the one
 // source of a network's name, which ships with the build. It is empty while the core links no network.
 func (c *Core) networkNames() map[string]string {

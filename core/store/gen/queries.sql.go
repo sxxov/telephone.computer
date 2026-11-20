@@ -109,6 +109,61 @@ func (q *Queries) Chat(ctx context.Context, key string) (Chat, error) {
 	return i, err
 }
 
+const chatBar = `-- name: ChatBar :many
+SELECT c.key, c.kind = ?1 AS direct, c.title, c.avatar, c.muted_until, a.network, a.login_id
+FROM chat AS c
+JOIN account AS a ON a.id = c.account_id
+WHERE c.key = ?2
+`
+
+type ChatBarParams struct {
+	DirectKind string
+	Key        string
+}
+
+type ChatBarRow struct {
+	Key        string
+	Direct     bool
+	Title      string
+	Avatar     string
+	MutedUntil int64
+	Network    string
+	LoginID    string
+}
+
+// ChatBar is the chat keyed key, with its account, as its conversation's bar draws it: one row while it exists, and none
+// once it is gone.
+func (q *Queries) ChatBar(ctx context.Context, arg ChatBarParams) ([]ChatBarRow, error) {
+	rows, err := q.db.QueryContext(ctx, chatBar, arg.DirectKind, arg.Key)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ChatBarRow
+	for rows.Next() {
+		var i ChatBarRow
+		if err := rows.Scan(
+			&i.Key,
+			&i.Direct,
+			&i.Title,
+			&i.Avatar,
+			&i.MutedUntil,
+			&i.Network,
+			&i.LoginID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const chatEnd = `-- name: ChatEnd :one
 SELECT sort_ts, last_seq FROM chat WHERE id = ?
 `

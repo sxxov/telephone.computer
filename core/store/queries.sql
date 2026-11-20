@@ -286,6 +286,14 @@ WHERE c.kind <> @space_kind AND c.archived = @archived
 ORDER BY c.pinned_rank IS NULL, c.pinned_rank, c.sort_ts DESC, c.id DESC
 LIMIT @limit;
 
+-- ChatBar is the chat keyed key, with its account, as its conversation's bar draws it: one row while it exists, and none
+-- once it is gone.
+-- name: ChatBar :many
+SELECT c.key, c.kind = @direct_kind AS direct, c.title, c.avatar, c.muted_until, a.network, a.login_id
+FROM chat AS c
+JOIN account AS a ON a.id = c.account_id
+WHERE c.key = @key;
+
 -- SearchMessages finds the messages matching a searchtext.Plan, newest first: match is its Match, and confirm its
 -- Confirm as a JSON array of strings, each of which a message's text must contain.
 -- name: SearchMessages :many
