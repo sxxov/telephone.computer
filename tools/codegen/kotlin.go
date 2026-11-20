@@ -90,7 +90,9 @@ func kotlinType(b *strings.Builder, a *api, m *protogen.Message, in, parent stri
 				override = "override "
 			}
 			t := kotlinField(f)
-			if zero := kotlinZero(f); zero != "" {
+			if optional(f) {
+				t += "? = null"
+			} else if zero := kotlinZero(f); zero != "" {
 				t += " = " + zero
 			}
 			fmt.Fprintf(b, "%s%s    %sval %s: %s,\n", lang.Doc(string(f.Comments.Leading), in+"    ", "//"), in, override,
@@ -174,7 +176,8 @@ func kotlinZero(f *protogen.Field) string {
 	return scalars[f.Desc.Kind()].kotlinZero
 }
 
-// kotlinCodec writes a companion's read and write: decode fails on a missing enum, message or case.
+// kotlinCodec writes a companion's read and write: decode fails on a missing enum, message or case, and an optional
+// message is null when absent.
 func kotlinCodec(b *strings.Builder, m *protogen.Message, in string) {
 	name := typeName(m.Desc)
 	var locals, reads, writes, args []string
@@ -201,6 +204,11 @@ func kotlinCodec(b *strings.Builder, m *protogen.Message, in string) {
 				reads = append(reads, fmt.Sprintf("%d -> %s += %s", num, n, read))
 				writes = append(writes, fmt.Sprintf("for (v in value.%s) w.message(%d, v, %s)", n, num, kotlinCodecOf(f)))
 				args = append(args, n+" = "+n)
+			case optional(f):
+				locals = append(locals, fmt.Sprintf("var %s: %s? = null", n, kotlinField(f)))
+				reads = append(reads, fmt.Sprintf("%d -> %s = %s", num, n, read))
+				args = append(args, n+" = "+n)
+				writes = append(writes, "value."+n+"?.let { "+kotlinWrite(f, num, "it")+" }")
 			case zero == "":
 				locals = append(locals, fmt.Sprintf("var %s: %s? = null", n, kotlinField(f)))
 				reads = append(reads, fmt.Sprintf("%d -> %s = %s", num, n, read))

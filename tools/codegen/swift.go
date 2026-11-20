@@ -88,8 +88,13 @@ func swiftType(b *strings.Builder, a *api, m *protogen.Message, in string) {
 		var params, sets []string
 		for _, f := range m.Fields {
 			n, t := swiftName(f.Desc.JSONName()), swiftField(f)
+			if optional(f) {
+				t += "?"
+			}
 			fmt.Fprintf(b, "%s%s    public var %s: %s\n", lang.Doc(string(f.Comments.Leading), in+"    ", "///"), in, n, t)
-			if zero := swiftZero(f); zero != "" {
+			if optional(f) {
+				t += " = nil"
+			} else if zero := swiftZero(f); zero != "" {
 				t += " = " + zero
 			}
 			params = append(params, n+": "+t)
@@ -141,7 +146,8 @@ func swiftZero(f *protogen.Field) string {
 	return scalars[f.Desc.Kind()].swiftZero
 }
 
-// swiftCodec writes a message's ProtoMessage conformance: decode, failing on a missing enum, message or case.
+// swiftCodec writes a message's ProtoMessage conformance: decode, failing on a missing enum, message or case, with an
+// optional message nil when absent.
 func swiftCodec(b *strings.Builder, m *protogen.Message) {
 	name := typeName(m.Desc)
 	fmt.Fprintf(b, "\nextension %s: ProtoMessage {\n    init(proto r: inout ProtoReader) throws {\n", name)
@@ -168,17 +174,25 @@ func swiftCodec(b *strings.Builder, m *protogen.Message) {
 		for _, f := range m.Fields {
 			n, num, read := swiftName(f.Desc.JSONName()), f.Desc.Number(), swiftRead(f)
 			zero := swiftZero(f)
-			if zero == "" {
+			switch {
+			case optional(f):
+				fmt.Fprintf(b, "        var %s: %s? = nil\n", n, swiftField(f))
+				args = append(args, n+": "+n)
+			case zero == "":
 				fmt.Fprintf(b, "        var %s: %s? = nil\n", n, swiftField(f))
 				args = append(args, fmt.Sprintf("%s: try required(%s, %q)", n, n, f.Desc.FullName()))
-			} else {
+			default:
 				fmt.Fprintf(b, "        var %s: %s = %s\n", n, swiftField(f), zero)
 				args = append(args, n+": "+n)
 			}
-			if f.Desc.IsList() {
+			switch {
+			case f.Desc.IsList():
 				reads = append(reads, fmt.Sprintf("case %d: %s.append(%s)", num, n, read))
 				writes = append(writes, fmt.Sprintf("for v in %s { w.message(%d, v) }", n, num))
-			} else {
+			case optional(f):
+				reads = append(reads, fmt.Sprintf("case %d: %s = %s", num, n, read))
+				writes = append(writes, fmt.Sprintf("if let v = %s { w.message(%d, v) }", n, num))
+			default:
 				reads = append(reads, fmt.Sprintf("case %d: %s = %s", num, n, read))
 				writes = append(writes, fmt.Sprintf("w.%s(%d, %s)", swiftWriter(f), num, n))
 			}
@@ -204,8 +218,12 @@ func swiftRedacting(b *strings.Builder, m *protogen.Message) {
 	children := make([]string, 0, len(m.Fields))
 	for _, f := range m.Fields {
 		value := swiftName(f.Desc.JSONName())
-		if !privacy.Printable(f.Desc) {
+		switch {
+		case !privacy.Printable(f.Desc):
 			value = "Redacted()"
+		case optional(f):
+			// A child is Any, which an optional becomes only when it says so.
+			value += " as Any"
 		}
 		children = append(children, fmt.Sprintf("%q: %s", f.Desc.JSONName(), value))
 	}

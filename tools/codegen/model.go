@@ -105,8 +105,9 @@ func eachMessage(ms []*protogen.Message, fn func(*protogen.Message) error) error
 }
 
 // check holds a message to the shapes the app languages support: a oneof is a message of its own whose cases are
-// messages nested in it, and fields are strings, bools, 32- and 64-bit integers, enums, messages and timestamps. No
-// field takes the name of a Swift printer, which as a stored property would replace the redacting one.
+// messages nested in it, and fields are strings, bools, 32- and 64-bit integers, enums, messages and timestamps, a
+// message or timestamp marked optional when it may be absent. No field takes the name of a Swift printer, which as a
+// stored property would replace the redacting one.
 func check(m *protogen.Message) error {
 	for _, f := range m.Fields {
 		if err := supported(f); err != nil {
@@ -117,7 +118,7 @@ func check(m *protogen.Message) error {
 				f.Desc.JSONName())
 		}
 	}
-	if len(m.Oneofs) > 0 && !sealed(m.Desc) {
+	if slices.ContainsFunc(m.Oneofs, func(o *protogen.Oneof) bool { return !o.Desc.IsSynthetic() }) && !sealed(m.Desc) {
 		return fmt.Errorf("%s: a oneof must be the message's only member", m.Desc.FullName())
 	}
 	for _, f := range m.Fields {
@@ -132,8 +133,8 @@ func supported(f *protogen.Field) error {
 	switch {
 	case f.Desc.IsMap():
 		return fmt.Errorf("maps are not supported")
-	case f.Desc.HasOptionalKeyword():
-		return fmt.Errorf("optional is not supported")
+	case f.Desc.HasOptionalKeyword() && f.Message == nil:
+		return fmt.Errorf("optional is supported only on a message or timestamp")
 	case f.Message != nil:
 		if f.Message.Desc.FullName().Parent() == "google.protobuf" && f.Message.Desc.FullName() != privacy.Timestamp {
 			return fmt.Errorf("only %s is supported", privacy.Timestamp)
@@ -165,10 +166,16 @@ var scalars = map[protoreflect.Kind]scalar{
 	protoreflect.Uint64Kind: {"UInt64", "Long", "0", "0L", "uint64"},
 }
 
-// sealed reports a message that is a single oneof, which becomes a Swift enum or a Kotlin sealed interface.
+// sealed reports a message that is a single oneof, which becomes a Swift enum or a Kotlin sealed interface. An optional
+// field's oneof is protobuf's own, synthetic, and no oneof of ours.
 func sealed(m protoreflect.MessageDescriptor) bool {
-	return m.Oneofs().Len() == 1 && m.Oneofs().Get(0).Fields().Len() == m.Fields().Len()
+	return m.Oneofs().Len() == 1 && !m.Oneofs().Get(0).IsSynthetic() &&
+		m.Oneofs().Get(0).Fields().Len() == m.Fields().Len()
 }
+
+// optional reports a message or timestamp field that may be absent: Kotlin's nullable, Swift's optional, which decode
+// without it. Every other message field is required, as are enums.
+func optional(f *protogen.Field) bool { return f.Desc.HasOptionalKeyword() }
 
 // redacts reports a struct or data class with a field that may not print (privacy.Printable), whose printers it
 // replaces so the field prints as shared/sensitive's types do on the server. A sealed message has no field of its own

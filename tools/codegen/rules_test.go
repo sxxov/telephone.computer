@@ -169,10 +169,24 @@ func TestUnsupportedShapesFailNamingTheRule(t *testing.T) {
 			`message_type { name: "M" field { name: "a" number: 1 label: LABEL_REPEATED type: TYPE_STRING } }`,
 			"t.v1.M.a: repeated string is not supported; repeat a message",
 		},
-		"optional": {
+		// A scalar's absence is its zero, and an enum's is its UNSPECIFIED, which the apps refuse.
+		"optional scalar": {
 			`message_type { name: "M" field { name: "a" number: 1 label: LABEL_OPTIONAL type: TYPE_STRING oneof_index: 0` +
 				` proto3_optional: true } oneof_decl { name: "_a" } }`,
-			"t.v1.M.a: optional is not supported",
+			"t.v1.M.a: optional is supported only on a message or timestamp",
+		},
+		"optional enum": {
+			`message_type { name: "M" field { name: "a" number: 1 label: LABEL_OPTIONAL type: TYPE_ENUM type_name: ".t.v1.E"` +
+				` oneof_index: 0 proto3_optional: true } oneof_decl { name: "_a" } }` +
+				` enum_type { name: "E" value { name: "E_UNSPECIFIED" number: 0 } }`,
+			"t.v1.M.a: optional is supported only on a message or timestamp",
+		},
+		// An optional field's synthetic oneof is protobuf's, so beside a oneof of ours it is still a field beside it.
+		"oneof beside an optional message": {
+			`message_type { name: "M" ` + optionalMessage("a", 1, 1) +
+				` field { name: "b" number: 2 label: LABEL_OPTIONAL type: TYPE_MESSAGE type_name: ".t.v1.M.B" oneof_index: 0 }` +
+				` oneof_decl { name: "o" } oneof_decl { name: "_a" } nested_type { name: "B" } } message_type { name: "N" }`,
+			"t.v1.M: a oneof must be the message's only member",
 		},
 		"client streaming": {
 			`message_type { name: "M" } service { name: "S" method { name: "Up" input_type: ".t.v1.M" output_type: ".t.v1.M"` +
@@ -212,6 +226,55 @@ func TestUnsupportedShapesFailNamingTheRule(t *testing.T) {
 				t.Errorf("got %v\nwant %s", err, tc.want)
 			}
 		})
+	}
+}
+
+// optionalMessage is an optional field of message N, in the synthetic oneof whose index is oneof: protoc's descriptor
+// for `optional N name = number;`.
+func optionalMessage(name string, number, oneof int) string {
+	return fmt.Sprintf(`field { name: %q json_name: %q number: %d label: LABEL_OPTIONAL type: TYPE_MESSAGE`+
+		` type_name: ".t.v1.N" oneof_index: %d proto3_optional: true }`, name, name, number, oneof)
+}
+
+// An optional message decodes without the field, as Kotlin's null and Swift's nil, and writes nothing when absent;
+// every other message field is still required. A message whose only field is optional is a struct, not a oneof.
+func TestAnOptionalMessageMayBeAbsent(t *testing.T) {
+	t.Parallel()
+	gen := plugin(t, `message_type { name: "M" field { name: "a" json_name: "a" number: 1 label: LABEL_OPTIONAL`+
+		` type: TYPE_MESSAGE type_name: ".t.v1.N" } `+optionalMessage("b", 2, 0)+` oneof_decl { name: "_b" } }`+
+		` message_type { name: "Only" `+optionalMessage("b", 1, 0)+` oneof_decl { name: "_b" } }`+
+		` message_type { name: "N" `+field("c", 1, "TYPE_STRING")+` }`)
+	if err := emit(gen, generated(gen), swift{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := emit(gen, generated(gen), kotlin{pkg: "p"}); err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]string{}
+	for _, f := range gen.Response().File {
+		out[f.GetName()] = f.GetContent()
+	}
+	for name, wants := range map[string][]string{
+		"kotlin/p/T.kt": {
+			"    val a: N,\n    val b: N? = null,\n",
+			"return M(a = required(a, \"t.v1.M.a\"), b = b)",
+			"value.b?.let { w.message(2, it, N) }",
+			"data class Only(\n    val b: N? = null,\n)",
+			"return Only(b = b)",
+		},
+		"T.swift": {
+			"    public var a: N\n    public var b: N?\n",
+			"public init(a: N, b: N? = nil)",
+			"self.init(a: try required(a, \"t.v1.M.a\"), b: b)",
+			"if let v = b { w.message(2, v) }",
+			"public struct Only: Hashable, Sendable {",
+		},
+	} {
+		for _, w := range wants {
+			if !strings.Contains(out[name], w) {
+				t.Errorf("%s lacks %q:\n%s", name, w, out[name])
+			}
+		}
 	}
 }
 
