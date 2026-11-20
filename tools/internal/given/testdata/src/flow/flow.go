@@ -116,6 +116,26 @@ func pair() (int, error) { return 1, trusted() }
 // Exported may be called from anywhere, with anything.
 func Exported(why error) { check(why) } // want `check is given why`
 
+// Called is exported, so lenient trusts what another package gives it, and follows what the package's own calls do.
+func Called(why error) { lenient(why) }
+
+// Fill is exported, and its caller's argument is given what it writes through its parameter.
+func Fill(into []error, chat string) { into[0] = errors.New(chat) } // want `lenient is given errors.New\(chat\)`
+
+type quote string
+
+// Lenient's receiver is open, and lenient follows what the package's own calls give it.
+func (q quote) Lenient() { lenient(q) }
+
+// calling hands the exported function and method values another package might hand them too.
+func calling(chat string) {
+	Called(errors.New(chat))              // want `lenient is given errors.New\(chat\)`
+	quote(strconv.Quote(chat)).Lenient() // want `lenient is given quote\(strconv.Quote\(chat\)\)`
+	into := make([]error, 1)
+	Fill(into, chat)
+	lenient(into)
+}
+
 type gate struct{}
 
 // refuse is an unexported method, given what its calls give it.

@@ -64,6 +64,19 @@ func (x *Index) reach(target ast.Expr, w ast.Expr) {
 	}
 }
 
+// selected gives the receiver of each method sel, a method's selection called or not, may run what sel selects it on.
+func (x *Index) selected(sel *ast.SelectorExpr) {
+	s := x.info.Selections[sel]
+	if s == nil || s.Kind() != types.MethodVal {
+		return
+	}
+	for _, target := range x.reached(s.Obj().(*types.Func)) {
+		if recv := x.recvs[target]; recv != nil {
+			x.values[recv] = append(x.values[recv], value{sel.X, -1})
+		}
+	}
+}
+
 // Reference reports whether a value of type t refers to what a write through it changes: a pointer, slice, map or
 // channel.
 func Reference(t types.Type) bool {

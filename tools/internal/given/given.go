@@ -14,9 +14,9 @@
 // A variable whose every value the package does not show is open: one whose address is taken (by & or a method's
 // pointer receiver, but a call of a buffer's method that keeps no pointer to it), a buffer whose write method is taken
 // as a value or called as a method expression, a receiver, an exported field, a parameter of an exported function or method, of a function or
-// method taken as a value or method expression, or of a function literal not called in place. An unexported method's
-// parameters are given what its direct calls, and each call of an interface method of its name, give them: no other
-// package can call it.
+// method taken as a value or method expression, or of a function literal not called in place. A function's parameters
+// are given what its direct calls give them, and an unexported method's what each call of an interface method of its
+// name gives them too, as a method's receiver is given each value it is selected on: an open one may be given more.
 //
 // A walk (walk.go) follows a value back through what the index says it is given to its leaves.
 package given
@@ -70,6 +70,7 @@ type Index struct {
 	// params holds the tracked parameters of each function, by its origin, and of each literal called in place;
 	// methods, the package's unexported methods by name.
 	params  map[any][]*types.Var
+	recvs   map[*types.Func]*types.Var // each method's receiver, by the method, given each value it is selected on
 	methods map[string][]*types.Func
 	called  map[*ast.Ident]bool // the identifiers that name a call's function, or method
 	inPlace map[*ast.FuncLit]bool
@@ -81,7 +82,7 @@ func run(pass *analysis.Pass) (any, error) {
 		info: pass.TypesInfo, pkg: pass.Pkg, values: map[*types.Var][]value{}, written: map[*types.Var][]ast.Expr{},
 		through: map[*types.Var][]ast.Expr{},
 		open:    map[*types.Var]bool{}, late: map[*types.Var]bool{}, returns: map[any][][]value{},
-		params: map[any][]*types.Var{}, methods: map[string][]*types.Func{}, called: map[*ast.Ident]bool{},
+		params: map[any][]*types.Var{}, recvs: map[*types.Func]*types.Var{}, methods: map[string][]*types.Func{}, called: map[*ast.Ident]bool{},
 		inPlace: map[*ast.FuncLit]bool{}, kept: map[*ast.UnaryExpr]bool{},
 	}
 	for _, file := range pass.Files {
@@ -103,15 +104,19 @@ func run(pass *analysis.Pass) (any, error) {
 	return x, nil
 }
 
-// declare notes a function's receiver, open, its parameters, tracked or open, and its named results.
+// declare notes a function's receiver, open and tracked, and its parameters, tracked and maybe open.
 func (x *Index) declare(decl *ast.FuncDecl) {
 	fn, ok := x.info.Defs[decl.Name].(*types.Func)
 	if !ok {
 		return
 	}
 	sig := fn.Signature()
-	if sig.Recv() != nil {
-		x.open[sig.Recv()] = true
+	if recv := sig.Recv(); recv != nil {
+		x.open[recv] = true
+		x.recvs[fn] = recv
+		if _, ok := x.values[recv]; !ok {
+			x.values[recv] = []value{}
+		}
 		if !fn.Exported() {
 			x.methods[fn.Name()] = append(x.methods[fn.Name()], fn)
 		}
@@ -121,11 +126,11 @@ func (x *Index) declare(decl *ast.FuncDecl) {
 	}
 }
 
-// track notes p as a parameter of key's, tracked unless open.
+// track notes p as a parameter of key's, given what the package's calls give it, and open too when open: another
+// package may give it anything.
 func (x *Index) track(key any, p *types.Var, open bool) {
 	if open {
 		x.open[p] = true
-		return
 	}
 	x.params[key] = append(x.params[key], p)
 	if _, ok := x.values[p]; !ok {
@@ -207,6 +212,7 @@ func (x *Index) record(file *ast.File) {
 			if x.addressed(node) && !x.keeping(node) || x.writer(node) {
 				x.opened(node.X) // the method is handed &X, or writes into X what no recorded call shows
 			}
+			x.selected(node)
 		case *ast.AssignStmt:
 			x.assignAll(node)
 		case *ast.ValueSpec:

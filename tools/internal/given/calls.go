@@ -238,6 +238,12 @@ func (x *Index) handBack() {
 	for added := true; added; {
 		added = false
 		for v, ws := range x.through {
+			if v.Kind() == types.RecvVar {
+				// What a method writes through its receiver its fields hold, by field. Its values are each value it
+				// is selected on, and what was written into their parts, which they do not alias: a write through
+				// them reaches no more.
+				continue
+			}
 			for _, w := range ws {
 				for _, src := range x.values[v] {
 					// a comma-ok's value aliases what it reads, as a plain index's does; its ok holds nothing
