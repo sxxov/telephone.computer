@@ -173,3 +173,40 @@ func TestAContactListedTwiceIsListedOnce(t *testing.T) {
 		}
 	})
 }
+
+// The picker names a contact as the inbox names the same person, a group message's sender, by the one name rule
+// (person.display_name): their name, else their number. The picker spells the rule again over its listing, so this
+// ties the two together.
+func TestThePickerNamesAPersonAsTheInboxDoes(t *testing.T) {
+	t.Parallel()
+	for name, person := range map[string]coredb.SetPersonParams{
+		"with a name":        {Network: testNetwork, ID: "dina", Name: "Dina", Pn: "+60555"},
+		"with only a number": {Network: testNetwork, ID: "eve", Pn: "+60666"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				s := coreSQLite.Open(t)
+				if err := s.Write(t.Context(), writingChats(inboxChat{id: "team", title: "Team",
+					messages: []coredb.InsertMessageParams{message(person.ID, 1000, "hi")}})); err != nil {
+					t.Fatal(err)
+				}
+				if err := s.Write(t.Context(), writingPeople(person)); err != nil {
+					t.Fatal(err)
+				}
+				inbox, err := next(observeInbox(t.Context(), s, corev1.InboxFilter_INBOX_FILTER_ALL))
+				if err != nil || len(inbox.GetRows()) != 1 {
+					t.Fatalf("got the inbox %v (%v), want the one chat", inbox, err)
+				}
+				picker, err := next(observeContacts(t.Context(), s, 50, person.ID))
+				if err != nil || len(picker.GetRows()) != 1 {
+					t.Fatalf("got the picker %v (%v), want the one contact", picker, err)
+				}
+				sender := inbox.GetRows()[0].GetPreview().GetMessage().GetSummary().GetSenderName()
+				if got := picker.GetRows()[0].Name; got != sender || sender == "" {
+					t.Errorf("the picker names them %q and the inbox %q, want one name", got, sender)
+				}
+			})
+		})
+	}
+}
