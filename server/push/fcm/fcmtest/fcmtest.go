@@ -7,19 +7,17 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
-	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
 	"net/http"
 	"testing"
-
-	"google.golang.org/protobuf/proto"
 
 	"telephone.computer/server/config"
 	"telephone.computer/server/google"
 	"telephone.computer/server/push/fcm"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/httpstub"
+	"telephone.computer/shared/pushpayload"
 	"telephone.computer/shared/sensitive"
 )
 
@@ -90,8 +88,8 @@ func Rung(t testing.TB, client *http.Client) []Rang {
 		}
 		var m struct {
 			Message struct {
-				Token   string            `json:"token"`
-				Data    map[string]string `json:"data"`
+				Token   string          `json:"token"`
+				Data    json.RawMessage `json:"data"`
 				Android struct {
 					CollapseKey string `json:"collapse_key"`
 				} `json:"android"`
@@ -100,12 +98,8 @@ func Rung(t testing.TB, client *http.Client) []Rang {
 		if err := json.Unmarshal([]byte(sent.Body), &m); err != nil {
 			t.Fatal(err)
 		}
-		wire, err := base64.RawURLEncoding.DecodeString(m.Message.Data[fcm.PayloadKey])
+		bell, err := pushpayload.Decode(m.Message.Data)
 		if err != nil {
-			t.Fatal(err)
-		}
-		bell := &apiv1.Doorbell{}
-		if err := proto.Unmarshal(wire, bell); err != nil {
 			t.Fatal(err)
 		}
 		rung = append(rung, Rang{Token: m.Message.Token, Collapse: m.Message.Android.CollapseKey, Doorbell: bell})

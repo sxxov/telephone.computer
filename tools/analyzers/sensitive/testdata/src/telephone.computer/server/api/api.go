@@ -16,3 +16,7 @@ func Handle(text sensitive.Text, media sensitive.Media, token sensitive.Secret) 
 	_ = wrapped
 	_ = sensitive.NewSecret("issued")
 }
+
+func revealDoorbell(id sensitive.Identifier) {
+	_ = sensitive.RevealIdentifier(id) // want `RevealIdentifier reveals an opaque push identifier: only server/push/fcm and core/doorbell may`
+}

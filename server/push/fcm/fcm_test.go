@@ -1,7 +1,9 @@
 package fcm_test
 
 import (
+	"context"
 	"crypto/rsa"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,6 +16,7 @@ import (
 
 	"github.com/go-jose/go-jose/v4"
 	"github.com/go-jose/go-jose/v4/jwt"
+	"google.golang.org/protobuf/proto"
 
 	"telephone.computer/server/push/fcm"
 	"telephone.computer/server/push/fcm/fcmtest"
@@ -80,9 +83,14 @@ func granted(access string, lifetime time.Duration) func(*rsa.PublicKey) httpstu
 func sent(token string, status int, body string) func(*rsa.PublicKey) httpstub.Exchange {
 	// Doorbell{login: "abc"} in its binary form is 0a 03 61 62 63, "CgNhYmM" in unpadded base64url.
 	return func(*rsa.PublicKey) httpstub.Exchange {
-		return httpstub.Post(sendURL, `{"message":{"token":"`+token+`","data":{"doorbell":"CgNhYmM"},`+
-			`"android":{"priority":"HIGH","collapse_key":"abc"}}}`, httpstub.Response{Status: status, Body: httpstub.Body(body)})
+		return httpstub.Post(sendURL, sendBody(token, "abc", "CgNhYmM"),
+			httpstub.Response{Status: status, Body: httpstub.Body(body)})
 	}
+}
+
+func sendBody(token, collapse, doorbell string) string {
+	return fmt.Sprintf(`{"message":{"android":{"collapse_key":%q,"priority":"HIGH"},"data":{"doorbell":%q},"token":%q}}`,
+		collapse, doorbell, token)
 }
 
 const delivered = fcmtest.Delivered
@@ -156,6 +164,37 @@ func TestASendTellsATokenNoInstallTakesFromARefusal(t *testing.T) {
 				t.Errorf("the error quotes the answer, %s: %v", form, err)
 			}
 		})
+	}
+}
+
+func TestAFailedTransportDoesNotQuoteTheDoorbell(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancelCause(t.Context())
+	defer cancel(nil)
+	bell := &apiv1.Doorbell{Login: logtest.Sentinel}
+	wire, err := proto.Marshal(bell)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := sendBody("tok-1", "login-ref-1", base64.RawURLEncoding.EncodeToString(wire))
+	echo := func(*rsa.PublicKey) httpstub.Exchange {
+		return httpstub.Hung(httpstub.Checked(http.MethodPost, sendURL, func(_ http.Header, body []byte) error {
+			if string(body) != want {
+				return errors.New("unexpected FCM request body")
+			}
+			cancel(fmt.Errorf("FCM transport failed while sending %s", body))
+			return nil
+		}, httpstub.Response{}))
+	}
+	s, _ := sender(t, granted("ya29.a", time.Hour), echo)
+	err = s.Send(ctx, "tok-1", "login-ref-1", bell)
+	if cause := context.Cause(ctx); cause == nil || !errors.Is(err, cause) {
+		t.Fatal("Send did not return the failed transport's error")
+	}
+	for _, output := range []string{err.Error(), fmt.Sprintf("%+v", err), fmt.Sprintf("%#v", err)} {
+		if form, holds := logtest.Holds(output); holds {
+			t.Errorf("the transport error quotes the doorbell, %s", form)
+		}
 	}
 }
 

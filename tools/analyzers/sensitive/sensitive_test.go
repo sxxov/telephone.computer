@@ -23,6 +23,7 @@ func TestSensitive(t *testing.T) {
 		"telephone.computer/server/ingest",
 		"telephone.computer/server/llm",
 		"telephone.computer/server/llm/gen",
+		"telephone.computer/server/push/fcm",
 		"telephone.computer/server/replica",
 		"telephone.computer/shared/sensitive",
 	)

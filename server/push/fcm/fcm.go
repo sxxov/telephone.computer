@@ -9,7 +9,6 @@ package fcm
 import (
 	"bytes"
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,11 +17,10 @@ import (
 	"slices"
 	"time"
 
-	"google.golang.org/protobuf/proto"
-
 	"telephone.computer/server/config"
 	"telephone.computer/server/google"
 	apiv1 "telephone.computer/shared/gen/api/v1"
+	"telephone.computer/shared/pushpayload"
 	"telephone.computer/shared/sensitive"
 )
 
@@ -31,10 +29,6 @@ const Endpoint = "https://fcm.googleapis.com/v1/projects/"
 
 // Scope is the access a token is asked for: sending messages, and nothing else.
 const Scope = "https://www.googleapis.com/auth/firebase.messaging"
-
-// PayloadKey is the one key a doorbell's data holds, as apiv1.Doorbell's comment fixes it: never "data", which
-// mautrix-whatsapp decodes as an object.
-const PayloadKey = "doorbell"
 
 // How the sender talks to FCM: a send, its token's exchange included, waits requestTimeout at most, and reads
 // answerBytesMax of an answer at most.
@@ -62,18 +56,6 @@ func New(fcm config.FCM, client *http.Client) *Sender {
 	return &Sender{project: fcm.ProjectID, client: client, tokens: google.New(fcm.Account, Scope, client)}
 }
 
-// message is a send's body, as FCM's HTTP v1 API takes it.
-type message struct {
-	Message struct {
-		Token   string            `json:"token"`
-		Data    map[string]string `json:"data"`
-		Android struct {
-			Priority    string `json:"priority"`
-			CollapseKey string `json:"collapse_key"`
-		} `json:"android"`
-	} `json:"message"`
-}
-
 // Send rings token with bell, at high priority so the device wakes at once, under collapse: a doorbell FCM still
 // holds for an offline device is replaced by a later one under the same key. It returns ErrGone when no install takes
 // the token, or ErrForeign when the token belongs to a different sender's project.
@@ -84,15 +66,12 @@ func (s *Sender) Send(ctx context.Context, token, collapse string, bell *apiv1.D
 	if err != nil {
 		return err
 	}
-	wire, err := proto.MarshalOptions{Deterministic: true}.Marshal(bell)
+	encoded, err := pushpayload.Encode(bell)
 	if err != nil {
 		return err
 	}
-	var m message
-	m.Message.Token = token
-	m.Message.Data = map[string]string{PayloadKey: base64.RawURLEncoding.EncodeToString(wire)}
-	m.Message.Android.Priority, m.Message.Android.CollapseKey = "HIGH", collapse
-	body, err := json.Marshal(m)
+	doorbell := sensitive.NewIdentifier(encoded)
+	body, err := encodeMessage(token, doorbell, collapse)
 	if err != nil {
 		return err
 	}
@@ -106,7 +85,7 @@ func (s *Sender) Send(ctx context.Context, token, collapse string, bell *apiv1.D
 	status, answer, err := s.do(req)
 	switch {
 	case err != nil:
-		return err
+		return sensitive.NewErr(err)
 	case status == http.StatusOK:
 		return nil
 	case status == http.StatusNotFound, status == http.StatusBadRequest && slices.ContainsFunc(details(answer), namesToken):
@@ -117,6 +96,20 @@ func (s *Sender) Send(ctx context.Context, token, collapse string, bell *apiv1.D
 		s.tokens.Forget()
 	}
 	return fmt.Errorf("fcm: a send answered %d", status)
+}
+
+// encodeMessage writes the doorbell into FCM's message body. It is the doorbell's one consumer (scope.Encoders).
+func encodeMessage(token string, doorbell sensitive.Identifier, collapse string) ([]byte, error) {
+	return json.Marshal(map[string]any{
+		"message": map[string]any{
+			"token": token,
+			"data":  map[string]string{pushpayload.Key: sensitive.RevealIdentifier(doorbell)},
+			"android": map[string]string{
+				"priority":     "HIGH",
+				"collapse_key": collapse,
+			},
+		},
+	})
 }
 
 // authorize gives req access, the service account's access token, as its Authorization header. It is the token's one

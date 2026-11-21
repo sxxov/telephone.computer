@@ -1,7 +1,8 @@
 // Package sensitive keeps raw content and the server's secrets in shared/sensitive values. They live in them, and they
 // print as [redacted]. Only server/ingest and server/llm may reveal raw content, through sensitive.RevealText and
 // sensitive.RevealMedia (scope.ContentPath), and only the packages that check or use a credential may reveal a secret,
-// through sensitive.RevealSecret (scope.SecretReaders), so a reveal anywhere else is reported; any other Reveal
+// through sensitive.RevealSecret (scope.SecretReaders). Only the push boundaries may reveal an opaque push
+// identifier, through sensitive.RevealIdentifier (scope.IdentifierReaders). A reveal anywhere else is reported; any other Reveal
 // function no package may call, until this analyzer names its readers. In those packages, a revealed value may only be
 // wrapped again, given to its encoder or consumer, or reduced to a fact (flow.go); and on the content path an error
 // made outside it may print what it was given, so each must leave it wrapped in sensitive.NewErr (errs.go), and it
@@ -29,9 +30,10 @@ var readers = map[string]struct {
 	what     string
 	packages []string
 }{
-	"RevealText":   {"raw content", scope.ContentPath},
-	"RevealMedia":  {"raw content", scope.ContentPath},
-	"RevealSecret": {"a secret", scope.SecretReaders},
+	"RevealText":       {"raw content", scope.ContentPath},
+	"RevealMedia":      {"raw content", scope.ContentPath},
+	"RevealSecret":     {"a secret", scope.SecretReaders},
+	"RevealIdentifier": {"an opaque push identifier", scope.IdentifierReaders},
 }
 
 // Analyzer reports any use of a Reveal function or method of shared/sensitive outside the packages that may call it;
@@ -40,7 +42,8 @@ var readers = map[string]struct {
 var Analyzer = &analysis.Analyzer{
 	Name: "sensitive",
 	Doc: "reports revealing a shared/sensitive value outside its readers: raw content outside server/ingest and " +
-		"server/llm, a secret outside the packages that check or use a credential; in those packages, a revealed value " +
+		"server/llm, a secret outside the packages that check or use a credential, or an opaque push identifier outside " +
+		"server/push/fcm and core/doorbell; in the content path and secret readers, a revealed value " +
 		"going elsewhere than a new sensitive value, its encoder or consumer, or a fact; and in server/ingest and " +
 		"server/llm, an error made outside them leaving them without sensitive.NewErr, and generated code",
 	Run:      run,

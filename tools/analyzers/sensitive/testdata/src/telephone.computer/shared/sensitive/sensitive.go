@@ -11,17 +11,20 @@ type Media struct{ reveal func() []byte }
 
 type Secret struct{ credential func() string }
 
-func NewText(text string) Text          { return Text{reveal: func() string { return text }} }
-func NewMedia(bytes []byte) Media       { return Media{reveal: func() []byte { return bytes }} }
-func NewSecret(secret string) Secret    { return Secret{credential: func() string { return secret }} }
-func (Text) String() string             { return Redacted }
-func (t Text) Len() int                 { return len(t.reveal()) }
-func RevealText(text Text) string       { return text.reveal() }
-func RevealMedia(media Media) []byte    { return media.reveal() }
-func RevealSecret(secret Secret) string { return secret.credential() }
-func RevealNewer(text Text) string      { return text.reveal() }
-func internalUse(text Text) string      { return RevealText(text) } // the package itself defines how
-func length(texts []Text) (n int)       { return len(texts) }
+type Identifier struct{ identifier func() string }
+
+func NewText(text string) Text              { return Text{reveal: func() string { return text }} }
+func NewMedia(bytes []byte) Media           { return Media{reveal: func() []byte { return bytes }} }
+func NewSecret(secret string) Secret        { return Secret{credential: func() string { return secret }} }
+func (Text) String() string                 { return Redacted }
+func (t Text) Len() int                     { return len(t.reveal()) }
+func RevealText(text Text) string           { return text.reveal() }
+func RevealMedia(media Media) []byte        { return media.reveal() }
+func RevealSecret(secret Secret) string     { return secret.credential() }
+func RevealIdentifier(id Identifier) string { return id.identifier() }
+func RevealNewer(text Text) string          { return text.reveal() }
+func internalUse(text Text) string          { return RevealText(text) } // the package itself defines how
+func length(texts []Text) (n int)           { return len(texts) }
 
 // Err wraps an error made elsewhere; it prints [redacted].
 type Err struct{ err error }
