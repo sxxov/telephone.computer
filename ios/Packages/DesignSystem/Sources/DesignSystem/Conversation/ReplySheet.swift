@@ -228,7 +228,8 @@ public struct ReplySheet: View {
         .accessibilityLabel("Show fewer")
     }
 
-    /// One option. A placeholder row stands for one still arriving: its words a skeleton, its mark kept out of sight.
+    /// One option. A placeholder row stands for one still arriving: its words a skeleton, its mark kept out of sight,
+    /// and the row hidden from accessibility.
     private func row(_ option: ReplyOption, last: Bool, placeholder: Bool) -> some View {
         Button {
             onPick(option)
@@ -254,6 +255,8 @@ public struct ReplySheet: View {
         }
         .buttonStyle(.plain)
         .allowsHitTesting(!placeholder)
+        // A placeholder is no button to a screen reader, as on Android: its words are bars, so it would say nothing.
+        .accessibilityHidden(placeholder)
     }
 
     /// The line that says where an option came from ("From 2 memories · Family"), in this app's words from the core's

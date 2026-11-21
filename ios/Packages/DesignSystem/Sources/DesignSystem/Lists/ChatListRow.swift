@@ -76,6 +76,8 @@ public struct ChatListRow: View {
         }
         .padding(.vertical, Tokens.Layout.rowPaddingV)
         .accessibilityElement(children: .combine)
+        // A skeleton row is no element at all, as on Android: its words are bars, so it would be a stop saying nothing.
+        .accessibilityHidden(placeholder)
     }
 
     @ViewBuilder private var timeText: some View {
