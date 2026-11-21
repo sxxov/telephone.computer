@@ -3,7 +3,6 @@ package core
 import (
 	"context"
 	"database/sql"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"net/http"
@@ -67,6 +66,10 @@ func doorbellPayload(reference string) string {
 	if err != nil {
 		panic(err)
 	}
+	return doorbellJSON(encoded)
+}
+
+func doorbellJSON(encoded string) string {
 	return `{` + strconv.Quote(pushpayload.Key) + `:` + strconv.Quote(encoded) + `}`
 }
 
@@ -349,11 +352,15 @@ func TestEachLifecycleCallDrivesTheLogins(t *testing.T) {
 
 func TestWakeRejectsMalformedDoorbellsWithoutQuotingThem(t *testing.T) {
 	t.Parallel()
+	encoded, err := pushpayload.Encode(&apiv1.Doorbell{Login: logtest.Sentinel})
+	if err != nil {
+		t.Fatal(err)
+	}
 	for name, payload := range map[string]string{
-		"invalid JSON":   `{"doorbell":` + strconv.Quote(logtest.Sentinel),
-		"invalid base64": `{"doorbell":` + strconv.Quote(logtest.Sentinel+"!") + `}`,
-		"invalid protobuf": `{"doorbell":` + strconv.Quote(
-			base64.RawURLEncoding.EncodeToString([]byte("\x00"+logtest.Sentinel))) + `}`,
+		"invalid JSON":   strings.TrimSuffix(doorbellJSON(encoded), "}"),
+		"invalid base64": doorbellJSON(encoded + "!"),
+		// Remove one base64 quantum so the protobuf's declared string length exceeds the remaining bytes.
+		"invalid protobuf":         doorbellJSON(encoded[:len(encoded)-4]),
 		"invalid login characters": doorbellPayload(logtest.Sentinel + "!"),
 		"login is too long":        doorbellPayload(strings.Repeat("x", apiv1.Doorbell_LoginMaxLen+1)),
 	} {

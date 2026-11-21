@@ -131,7 +131,8 @@ func RevealSecret(secret Secret) string {
 // Len is the credential's length in bytes, so code that may not reveal it can still tell whether one is set.
 func (secret Secret) Len() int { return len(RevealSecret(secret)) }
 
-// Identifier is an opaque identifier such as a push doorbell. The zero Identifier is empty.
+// Identifier is an opaque value such as a push doorbell, which also carries a secret when it is a challenge.
+// The zero Identifier is empty.
 type Identifier struct {
 	redacted
 	// identifier is a closure for the reasons Text's reveal is. Its name keeps the type distinct from Text and Secret.

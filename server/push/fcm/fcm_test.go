@@ -1,9 +1,7 @@
 package fcm_test
 
 import (
-	"context"
 	"crypto/rsa"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,13 +14,13 @@ import (
 
 	"github.com/go-jose/go-jose/v4"
 	"github.com/go-jose/go-jose/v4/jwt"
-	"google.golang.org/protobuf/proto"
 
 	"telephone.computer/server/push/fcm"
 	"telephone.computer/server/push/fcm/fcmtest"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/httpstub"
 	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/pushpayload"
 	"telephone.computer/shared/sensitive"
 )
 
@@ -89,8 +87,8 @@ func sent(token string, status int, body string) func(*rsa.PublicKey) httpstub.E
 }
 
 func sendBody(token, collapse, doorbell string) string {
-	return fmt.Sprintf(`{"message":{"android":{"collapse_key":%q,"priority":"HIGH"},"data":{"doorbell":%q},"token":%q}}`,
-		collapse, doorbell, token)
+	return fmt.Sprintf(`{"message":{"android":{"collapse_key":%q,"priority":"HIGH"},"data":{%q:%q},"token":%q}}`,
+		collapse, pushpayload.Key, doorbell, token)
 }
 
 const delivered = fcmtest.Delivered
@@ -167,33 +165,31 @@ func TestASendTellsATokenNoInstallTakesFromARefusal(t *testing.T) {
 	}
 }
 
-func TestAFailedTransportDoesNotQuoteTheDoorbell(t *testing.T) {
+func TestAMalformedRedirectDoesNotQuoteTheDoorbell(t *testing.T) {
 	t.Parallel()
-	ctx, cancel := context.WithCancelCause(t.Context())
-	defer cancel(nil)
 	bell := &apiv1.Doorbell{Login: logtest.Sentinel}
-	wire, err := proto.Marshal(bell)
+	encoded, err := pushpayload.Encode(bell)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := sendBody("tok-1", "login-ref-1", base64.RawURLEncoding.EncodeToString(wire))
-	echo := func(*rsa.PublicKey) httpstub.Exchange {
-		return httpstub.Hung(httpstub.Checked(http.MethodPost, sendURL, func(_ http.Header, body []byte) error {
-			if string(body) != want {
-				return errors.New("unexpected FCM request body")
-			}
-			cancel(fmt.Errorf("FCM transport failed while sending %s", body))
-			return nil
-		}, httpstub.Response{}))
+	redirect := func(*rsa.PublicKey) httpstub.Exchange {
+		return httpstub.Post(sendURL, sendBody("tok-1", "login-ref-1", encoded), httpstub.Response{
+			Status: http.StatusTemporaryRedirect,
+			Header: http.Header{"Location": {"/%zz/" + encoded}},
+		})
 	}
-	s, _ := sender(t, granted("ya29.a", time.Hour), echo)
-	err = s.Send(ctx, "tok-1", "login-ref-1", bell)
-	if cause := context.Cause(ctx); cause == nil || !errors.Is(err, cause) {
-		t.Fatal("Send did not return the failed transport's error")
+	s, _ := sender(t, granted("ya29.a", time.Hour), redirect)
+	err = s.Send(t.Context(), "tok-1", "login-ref-1", bell)
+	var redirectErr *url.Error
+	if !errors.As(err, &redirectErr) {
+		t.Fatal("Send did not preserve the redirect error")
+	}
+	if _, holds := logtest.Holds(redirectErr.Error()); !holds {
+		t.Fatal("net/http's redirect error did not quote the doorbell")
 	}
 	for _, output := range []string{err.Error(), fmt.Sprintf("%+v", err), fmt.Sprintf("%#v", err)} {
 		if form, holds := logtest.Holds(output); holds {
-			t.Errorf("the transport error quotes the doorbell, %s", form)
+			t.Errorf("the returned error quotes the doorbell, %s", form)
 		}
 	}
 }
