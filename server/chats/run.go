@@ -4,8 +4,6 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
-	"encoding/binary"
-	"math"
 	"slices"
 	"time"
 
@@ -17,6 +15,7 @@ import (
 	"telephone.computer/server/replica"
 	controldb "telephone.computer/server/store/control/gen"
 	tenantdb "telephone.computer/server/store/tenant/gen"
+	"telephone.computer/server/vector"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/logging"
 	"telephone.computer/shared/sqltx"
@@ -214,7 +213,7 @@ func addMemory(ctx context.Context, q *tenantdb.Queries, w ingest.Window, result
 	if err := q.AddMemory(ctx, tenantdb.AddMemoryParams{
 		ID: id, ChatKey: w.ChatKey, WindowKey: w.Key, Content: m.Content, Speaker: m.Speaker,
 		Subject: m.Subject, SourceStart: m.SourceStart.UnixMilli(), SourceEnd: m.SourceEnd.UnixMilli(),
-		Vector: encodeVector(m.Vector), Model: result.Model, Prompt: result.Prompt, CreatedAt: at.UnixMilli(),
+		Vector: vector.Encode(m.Vector), Model: result.Model, Prompt: result.Prompt, CreatedAt: at.UnixMilli(),
 	}); err != nil {
 		return err
 	}
@@ -279,7 +278,7 @@ func recall(f *sqltx.File, chat string) ingest.ContextFn {
 		near := make([]float64, len(rows))
 		order := make([]int, len(rows))
 		for i, row := range rows {
-			near[i], order[i] = cosine(query, decodeVector(row.Vector)), i
+			near[i], order[i] = vector.Cosine(query, vector.Decode(row.Vector)), i
 		}
 		slices.SortStableFunc(order, func(a, b int) int { return cmp.Compare(near[b], near[a]) })
 		priors := make([]ingest.Prior, 0, min(len(order), recallMax))
@@ -290,37 +289,4 @@ func recall(f *sqltx.File, chat string) ingest.ContextFn {
 		}
 		return priors, nil
 	}
-}
-
-// encodeVector is v as memories.vector holds it: little-endian float32s.
-func encodeVector(v []float32) []byte {
-	b := make([]byte, 0, 4*len(v))
-	for _, x := range v {
-		b = binary.LittleEndian.AppendUint32(b, math.Float32bits(x))
-	}
-	return b
-}
-
-// decodeVector is encodeVector's inverse.
-func decodeVector(b []byte) []float32 {
-	v := make([]float32, len(b)/4)
-	for i := range v {
-		v[i] = math.Float32frombits(binary.LittleEndian.Uint32(b[4*i:]))
-	}
-	return v
-}
-
-// cosine is a and b's cosine similarity, 0 when either is zero. Both are llm.EmbeddingDims wide: the stored ones were
-// written from the gateway's embeddings, which it checks against that width.
-func cosine(a, b []float32) float64 {
-	var dot, na, nb float64
-	for i := range a {
-		dot += float64(a[i]) * float64(b[i])
-		na += float64(a[i]) * float64(a[i])
-		nb += float64(b[i]) * float64(b[i])
-	}
-	if na == 0 || nb == 0 {
-		return 0
-	}
-	return dot / math.Sqrt(na*nb)
 }
