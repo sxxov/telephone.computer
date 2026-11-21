@@ -18,6 +18,7 @@ struct MessageBody: View {
     /// nil for no limit. VoiceOver reads the words whole either way.
     var lines: Int?
     @Environment(\.redactionReasons) private var redaction
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         BubbleColumn(fills: fills) {
@@ -67,14 +68,25 @@ struct MessageBody: View {
     /// leave the mark over the words. The line may break only before the runs, never inside them, so the room is whole
     /// on the last line, where the meta sits.
     private var metaRoom: Text {
-        Text("\u{2002}\u{2002}\(statusRoom)\(metaText)")
+        Text("\u{2002}\u{2002}\(editedRoom)\(statusRoom)\(metaText)")
             .font(Tokens.Typography.micro)
             .foregroundStyle(.clear)
     }
 
-    /// The time, and Edited before it, joined by no-break spaces.
+    /// Whether Edited takes a line of its own above the time: at the accessibility text sizes, where Edited, the time
+    /// and the mark on one line are wider than the widest bubble's words.
+    private var editedApart: Bool {
+        row.edited && textSize.isAccessibilitySize
+    }
+
+    /// Edited's room on its own line, ending the line before the rest of the meta's room.
+    private var editedRoom: Text {
+        editedApart ? Text("Edited\n") : Text(verbatim: "")
+    }
+
+    /// The time, and Edited before it unless it is apart, joined by no-break spaces.
     private var label: String {
-        (row.edited ? "Edited \(time)" : time).replacing(" ", with: "\u{00A0}")
+        (row.edited && !editedApart ? "Edited \(time)" : time).replacing(" ", with: "\u{00A0}")
     }
 
     private var memoryGlyph: Text {
@@ -90,6 +102,19 @@ struct MessageBody: View {
     }
 
     private var meta: some View {
+        VStack(alignment: .trailing, spacing: 0) {
+            if editedApart {
+                Text("Edited")
+            }
+            metaLine
+        }
+        .font(Tokens.Typography.micro)
+        .foregroundStyle(row.fromMe ? .textOnMineSecondary : .textSecondary)
+        .fixedSize()
+    }
+
+    /// The meta's last line: the memory mark, the time and the person's own status.
+    private var metaLine: some View {
         HStack(spacing: 0) {
             switch row.memory {
             case .noMemoryMark:
@@ -115,9 +140,6 @@ struct MessageBody: View {
                 }
             }
         }
-        .font(Tokens.Typography.micro)
-        .foregroundStyle(row.fromMe ? .textOnMineSecondary : .textSecondary)
-        .fixedSize()
     }
 }
 

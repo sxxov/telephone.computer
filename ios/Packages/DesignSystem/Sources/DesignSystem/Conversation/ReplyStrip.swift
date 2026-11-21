@@ -42,11 +42,9 @@ public struct ReplyStrip: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("\(suggestions) suggested replies")
-                .standaloneIconButton()
             }
             Button(action: onClose) {
-                Image(systemName: "xmark")
-                    .font(Tokens.Typography.smallButton)
+                StandaloneGlyph(symbol: "xmark")
                     .foregroundStyle(.textSecondary)
                     .frame(width: hit, height: hit)
                     .contentShape(.circle)

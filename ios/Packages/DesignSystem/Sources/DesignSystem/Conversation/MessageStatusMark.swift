@@ -23,6 +23,9 @@ public struct MessageStatusMark: View {
         Tokens.UIKitTextStyle.micro)
     @ScaledMetric(relativeTo: Tokens.TextStyle.supporting) private var supportingEm = MessageStatusMark.em(
         Tokens.UIKitTextStyle.supporting)
+    // In a bubble, the least room between the time and the mark, grown with the text: the room's spaces narrow against
+    // the em as the text grows, which alone would let the mark touch the time at the largest sizes.
+    @ScaledMetric(relativeTo: Tokens.TextStyle.micro) private var timeGap = Tokens.Space.x0_5
 
     public init(_ status: MessageStatus, on surface: Surface) {
         self.status = status
@@ -33,7 +36,9 @@ public struct MessageStatusMark: View {
         Self.room
             .font(font)
             .hidden()
-            .overlay(alignment: surface == .mine ? .trailing : .leading) { glyph }
+            .overlay(alignment: surface == .mine ? .trailing : .leading) {
+                glyph.padding(.leading, surface == .mine ? timeGap : 0)
+            }
             .accessibilityElement()
             .accessibilityLabel(label)
     }
@@ -69,7 +74,7 @@ public struct MessageStatusMark: View {
         switch status {
         case .pending, .waitingNetwork, .unknown:
             Image(systemName: "clock").font(font).foregroundStyle(quiet)
-                .frame(width: emSize * markWidth)
+                .frame(maxWidth: emSize * markWidth)
         case .sent:
             Ticks(count: 1, emSize: emSize).foregroundStyle(quiet)
         case .delivered:
@@ -78,7 +83,7 @@ public struct MessageStatusMark: View {
             Ticks(count: 2, emSize: emSize).foregroundStyle(strong)
         case .failedRetryable, .failedPermanent:
             Image(systemName: "exclamationmark.circle.fill").font(font).foregroundStyle(.statusFailure)
-                .frame(width: emSize * markWidth)
+                .frame(maxWidth: emSize * markWidth)
         }
     }
 
@@ -109,8 +114,8 @@ extension MessageStatus {
 /// The mark's width, in ems: the double tick's, the widest mark, which every mark takes.
 nonisolated private let markWidth: CGFloat = 1.5
 
-/// One tick or two, as strokes an em tall and markWidth wide: the second tick's short arm is hidden behind the
-/// first's long one, as WhatsApp's pair is.
+/// One tick or two, as strokes 0.7 em tall and markWidth wide at most, narrower where the room less the time gap
+/// is: the second tick's short arm is hidden behind the first's long one, as WhatsApp's pair is.
 struct Ticks: View {
     let count: Int
     let emSize: CGFloat
@@ -118,7 +123,8 @@ struct Ticks: View {
     var body: some View {
         TickShape(count: count)
             .stroke(style: StrokeStyle(lineWidth: emSize * 0.11, lineCap: .round, lineJoin: .round))
-            .frame(width: emSize * markWidth, height: emSize * 0.7)
+            .frame(maxWidth: emSize * markWidth)
+            .frame(height: emSize * 0.7)
     }
 }
 
