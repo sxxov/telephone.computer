@@ -10,7 +10,6 @@ import (
 	"testing/synctest"
 
 	"go.mau.fi/mautrix-whatsapp/pkg/connector"
-	"go.mau.fi/util/exhttp"
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/types/events"
 	waLog "go.mau.fi/whatsmeow/util/log"
@@ -38,15 +37,6 @@ var (
 
 // user is the account the fake's phone pairs the connector to.
 const user = "15550000001"
-
-// matrix is the core's Matrix side, telling bridgev2 how the bridge dials (bridgev2's
-// MatrixConnectorWithHTTPSettings): through the fake alone.
-type matrix struct {
-	*bridge.Connector
-	dial exhttp.ClientSettings
-}
-
-func (m matrix) GetHTTPClientSettings() exhttp.ClientSettings { return m.dial }
 
 // mautrix-whatsapp, under bridgev2 and the core's Matrix side, links the account as the app will, by either of its
 // login flows, and the login connects as the account's new device. Nothing in it dials the internet: the bridge dials
@@ -164,7 +154,7 @@ func startBridge(t *testing.T, server *whatsapptest.Server) (*bridgetest.Bridge,
 	config := &bridgeconfig.BridgeConfig{CommandPrefix: "!wa", Permissions: bridgeconfig.PermissionConfig{
 		string(bridge.UserID): &bridgeconfig.Permissions{SendEvents: true, Login: true},
 	}}
-	connector := matrix{Connector: bridge.New(coreSQLite.Open(t), logging.New(logged)), dial: server.Settings()}
+	connector := bridge.New(coreSQLite.Open(t), logging.New(logged)).Dial(server.Settings())
 	built, err := bridge.Build(upstreamSQLite.Open(t), connector, network, config,
 		slog.New(slog.NewJSONHandler(logged, &slog.HandlerOptions{Level: slog.LevelError})))
 	if err != nil {

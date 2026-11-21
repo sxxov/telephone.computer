@@ -16,6 +16,7 @@ import (
 	"log/slog"
 	"time"
 
+	"go.mau.fi/util/exhttp"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/bridgev2"
 	"maunium.net/go/mautrix/bridgev2/database"
@@ -44,13 +45,33 @@ type Connector struct {
 	store  *store.Store
 	log    *slog.Logger
 	bridge *bridgev2.Bridge
+	dial   *exhttp.ClientSettings
 }
 
-var _ bridgev2.MatrixConnector = (*Connector)(nil)
+var (
+	_ bridgev2.MatrixConnector                 = (*Connector)(nil)
+	_ bridgev2.MatrixConnectorWithHTTPSettings = (*Connector)(nil)
+)
 
 // New is the Matrix side of a bridge that writes to s, for bridgev2.NewBridge. It logs to log, a logger of
 // shared/logging's, what it fails to record where bridgev2 expects no error back.
 func New(s *store.Store, log *slog.Logger) *Connector { return &Connector{store: s, log: log} }
+
+// Dial sets how the bridge's network clients dial, and returns c: the settings bridgev2 asks this side for, which a
+// connector builds its HTTP clients and sockets from. Unset, they are bridgev2's default.
+func (c *Connector) Dial(settings exhttp.ClientSettings) *Connector {
+	c.dial = &settings
+	return c
+}
+
+// GetHTTPClientSettings is how the bridge's network clients dial: as Dial set, else exhttp.SensibleClientSettings,
+// bridgev2's default.
+func (c *Connector) GetHTTPClientSettings() exhttp.ClientSettings {
+	if c.dial == nil {
+		return exhttp.SensibleClientSettings
+	}
+	return *c.dial
+}
 
 // Init takes the bridge that calls this side.
 func (c *Connector) Init(br *bridgev2.Bridge) { c.bridge = br }
