@@ -2,11 +2,8 @@ package catalogue
 
 import (
 	"fmt"
-	"io/fs"
 	"maps"
 	"os"
-	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -14,41 +11,12 @@ import (
 	"telephone.computer/tools/internal/fixture"
 )
 
-// catalogue is a folder of Swift previews, from the repository's root, and the file that lists what the snapshot tests
-// draw of them, by the name the list goes by.
-type catalogue struct {
-	sources, file, list string
-}
-
-// catalogues are the design system's boards, which the catalogue app shows, and the feature screens' previews.
-var catalogues = []catalogue{
-	{
-		sources: "ios/Packages/DesignSystem/Sources/DesignSystem",
-		file:    "ios/Packages/DesignSystem/Sources/DesignSystem/Catalogue/Catalogue.swift",
-		list:    "Catalogue.boards",
-	},
-	{
-		sources: "ios/Packages/Features",
-		file:    "ios/Packages/DesignSystem/Catalogue/Pages/Screens.swift",
-		list:    "CatalogueScreen.all",
-	},
-}
-
-var (
-	// preview is a preview, and what follows it on its line.
-	preview = regexp.MustCompile(`#Preview\b(.*)`)
-	// onePreview is what follows a preview that shows one view of its own: ("Name") { NameBoard() }.
-	onePreview = regexp.MustCompile(`^\("[^"]*"\)\s*\{\s*(\w+)\(\)\s*\}\s*$`)
-	// listed is a view in a list: CatalogueBoard("Name", NameBoard()), CatalogueScreen("Name", "State", NameState()).
-	listed = regexp.MustCompile(`Catalogue(?:Board|Screen)\((?:"[^"]*",\s*)+(\w+)\(\)\)`)
-)
-
 // problems reports each preview in files, Swift sources by their paths, that shows no view of its own alone, or shows
 // one that c's list, whose source is list, leaves out.
 func problems(files map[string]string, c catalogue, list string) []string {
 	views := map[string]bool{}
 	for _, match := range listed.FindAllStringSubmatch(list, -1) {
-		views[match[1]] = true
+		views[match[2]] = true
 	}
 	var out []string
 	for _, name := range slices.Sorted(maps.Keys(files)) {
@@ -163,21 +131,31 @@ func TestEveryPreviewIsListedForASnapshot(t *testing.T) {
 	}
 }
 
-// swiftFiles reads each Swift file under dir, a folder from the repository's root at root, by its path from the root.
-func swiftFiles(root, dir string) (map[string]string, error) {
-	files := map[string]string{}
-	walked := filepath.Join(root, filepath.FromSlash(dir))
-	err := filepath.WalkDir(walked, func(path string, entry fs.DirEntry, err error) error {
-		if err != nil || entry.IsDir() || filepath.Ext(path) != ".swift" {
-			return err
+// Every page the catalogue app opens names the one declaration of its view: a board's by its name, a screen's preview
+// by <Screen>.<State>, the key the iOS audit's findings count under.
+func TestEveryPageNamesTheDeclarationOfItsView(t *testing.T) {
+	t.Parallel()
+	pages, err := Pages(fixture.RepositoryRoot(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]Page{
+		"ReplySheet": {
+			Name: "ReplySheet", Declaration: "ReplySheetBoard",
+			File: "ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/ReplySheet.swift",
+		},
+		"InboxList.TwoChats": {
+			Name: "InboxList.TwoChats", Declaration: "InboxListTwoChats",
+			File: "ios/Packages/Features/Chats/InboxList.swift",
+		},
+	}
+	for _, page := range pages {
+		if w, ok := want[page.Name]; ok && page != w {
+			t.Errorf("page %s is %+v, want %+v", page.Name, page, w)
 		}
-		source, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		name, err := filepath.Rel(root, path)
-		files[filepath.ToSlash(name)] = string(source)
-		return err
-	})
-	return files, err
+		delete(want, page.Name)
+	}
+	if len(want) > 0 {
+		t.Errorf("pages leave out %v", slices.Sorted(maps.Keys(want)))
+	}
 }

@@ -1,0 +1,111 @@
+package catalogue
+
+import (
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+)
+
+// catalogue is a folder of Swift previews, from the repository's root, and the file that lists what the snapshot tests
+// draw of them, by the name the list goes by.
+type catalogue struct {
+	sources, file, list string
+}
+
+// catalogues are the design system's boards, which the catalogue app shows, and the feature screens' previews.
+var catalogues = []catalogue{
+	{
+		sources: "ios/Packages/DesignSystem/Sources/DesignSystem",
+		file:    "ios/Packages/DesignSystem/Sources/DesignSystem/Catalogue/Catalogue.swift",
+		list:    "Catalogue.boards",
+	},
+	{
+		sources: "ios/Packages/Features",
+		file:    "ios/Packages/DesignSystem/Catalogue/Pages/Screens.swift",
+		list:    "CatalogueScreen.all",
+	},
+}
+
+var (
+	// preview is a preview, and what follows it on its line.
+	preview = regexp.MustCompile(`#Preview\b(.*)`)
+	// onePreview is what follows a preview that shows one view of its own: ("Name") { NameBoard() }.
+	onePreview = regexp.MustCompile(`^\("[^"]*"\)\s*\{\s*(\w+)\(\)\s*\}\s*$`)
+	// listed is a view in a list, by its names and its view: CatalogueBoard("Name", NameBoard()),
+	// CatalogueScreen("Name", "State", NameState()).
+	listed = regexp.MustCompile(`Catalogue(?:Board|Screen)\(((?:"[^"]*",\s*)+)(\w+)\(\)\)`)
+	// quoted is one of a listed view's names.
+	quoted = regexp.MustCompile(`"([^"]*)"`)
+)
+
+// Page is one page the catalogue app opens, by the name it opens it by (a board's name, or a screen's preview as
+// <Screen>.<State>), and the file and declaration of the view it shows, from the repository's root.
+type Page struct {
+	Name, File, Declaration string
+}
+
+// Pages reads the catalogue's lists in root, the repository's root, and returns every page they hold, in their
+// order, each with the declaration of its view among the list's sources.
+func Pages(root string) ([]Page, error) {
+	var pages []Page
+	for _, c := range catalogues {
+		list, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(c.file)))
+		if err != nil {
+			return nil, err
+		}
+		files, err := swiftFiles(root, c.sources)
+		if err != nil {
+			return nil, err
+		}
+		for _, match := range listed.FindAllStringSubmatch(string(list), -1) {
+			var names []string
+			for _, name := range quoted.FindAllStringSubmatch(match[1], -1) {
+				names = append(names, name[1])
+			}
+			file, err := declaring(files, match[2])
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", c.list, err)
+			}
+			pages = append(pages, Page{Name: strings.Join(names, "."), File: file, Declaration: match[2]})
+		}
+	}
+	return pages, nil
+}
+
+// declaring returns the one file of files, Swift sources by their paths, that declares the struct view.
+func declaring(files map[string]string, view string) (string, error) {
+	declaration := regexp.MustCompile(`(?m)^\s*(?:public\s+)?struct\s+` + regexp.QuoteMeta(view) + `\b`)
+	var found []string
+	for name, source := range files {
+		if declaration.MatchString(source) {
+			found = append(found, name)
+		}
+	}
+	if len(found) != 1 {
+		return "", fmt.Errorf("%s is declared in %d files, want 1: %v", view, len(found), slices.Sorted(slices.Values(found)))
+	}
+	return found[0], nil
+}
+
+// swiftFiles reads each Swift file under dir, a folder from the repository's root at root, by its path from the root.
+func swiftFiles(root, dir string) (map[string]string, error) {
+	files := map[string]string{}
+	walked := filepath.Join(root, filepath.FromSlash(dir))
+	err := filepath.WalkDir(walked, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() || filepath.Ext(path) != ".swift" {
+			return err
+		}
+		source, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		name, err := filepath.Rel(root, path)
+		files[filepath.ToSlash(name)] = string(source)
+		return err
+	})
+	return files, err
+}
