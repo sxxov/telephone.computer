@@ -2,13 +2,11 @@ package whatsapptest
 
 import (
 	"bytes"
-	"cmp"
 	"fmt"
 	"reflect"
 	"strings"
 	"testing"
 	"testing/synctest"
-	"time"
 	"unicode/utf8"
 
 	"go.mau.fi/whatsmeow"
@@ -26,9 +24,8 @@ import (
 // each line's event: the phone's messages as pkmsg stanzas it encrypts under its own Signal identity, receipts as the
 // server relays them, the push name a message's notify carries, the offline sync and each reconnect from the greeting,
 // a keepalive timeout from a silent socket and a disconnect from a dropped one, and the client's own send acknowledged
-// as recorded. Each dispatched event equals its line, but for the fields lineFields leaves out, and the sink the
-// events reach prints exactly the approved golden. Each line is served only once the client has dispatched the last
-// and the bubble has settled; fake time runs only while the client must wait out a keepalive or a reconnect.
+// as recorded. Each dispatched event equals its line, but for the fields Compare leaves out, and the sink the events
+// reach prints exactly the approved golden, at the pace Dispatched keeps.
 func TestTheFakeServesPhoneSendsThroughWhatsmeow(t *testing.T) {
 	t.Parallel()
 	entries := recordedCase(t, "phone-sends")
@@ -42,16 +39,12 @@ func TestTheFakeServesPhoneSendsThroughWhatsmeow(t *testing.T) {
 		server := New(checked)
 		account := firstMessage(t, entries).Info
 		client := server.LinkedWithLID(account.RecipientAlt.User, recordedCompanion(t, entries))
-		served := &phoneSends{t: t, server: server, client: client, seen: dispatched(client),
+		served := &phoneSends{t: t, server: server, client: client, seen: Watch(client),
 			sink: &sink{aliases: map[string]string{}}}
 		for _, entry := range entries {
 			served.serve(entry)
 		}
-		synctest.Wait()
-		for range len(served.seen) {
-			served.pending = append(served.pending, <-served.seen)
-		}
-		for _, extra := range served.pending {
+		for _, extra := range served.seen.Rest() {
 			t.Errorf("the client dispatched a %T no line records", extra)
 		}
 		lid := client.Store.GetLID()
@@ -98,8 +91,7 @@ type phoneSends struct {
 	t         *testing.T
 	server    *Server
 	client    *whatsmeow.Client
-	seen      <-chan any
-	pending   []any // dispatched, not yet taken by a line
+	seen      *Dispatched
 	connected bool
 	sink      *sink
 }
@@ -142,41 +134,17 @@ func (p *phoneSends) serve(entry replay.Entry) {
 	p.take(entry)
 }
 
-// waitFor is how long, in the bubble's fake time, a line that waits on the client's own timers waits for its event:
-// a keepalive's longest interval and its deadline, longer than any reconnect's first back-off.
-var waitFor = whatsmeow.KeepAliveIntervalMax + whatsmeow.KeepAliveResponseDeadline
-
-// take takes the first dispatched event of entry's type, checks it equals the line, and hands it to the sink. Events
-// whatsmeow dispatches from goroutines of their own (a push name, a disconnect, a keepalive timeout) are taken in the
-// recording's order, whichever came first. Only a reconnect and a keepalive timeout let fake time run for theirs.
+// take takes the event the client dispatched for entry, checks it equals the line, and hands it to the sink.
 func (p *phoneSends) take(entry replay.Entry) {
 	p.t.Helper()
-	synctest.Wait()
-	for range len(p.seen) {
-		p.pending = append(p.pending, <-p.seen)
+	event, err := p.seen.Take(entry.Decoded)
+	if err != nil {
+		p.t.Fatalf("line %d: %v", entry.Seq, err)
 	}
-	want := reflect.TypeOf(entry.Decoded)
-	for {
-		for i, event := range p.pending {
-			if reflect.TypeOf(event) == want {
-				p.pending = append(p.pending[:i], p.pending[i+1:]...)
-				p.check(entry, event)
-				p.sink.handle(event)
-				return
-			}
-		}
-		switch entry.Decoded.(type) {
-		case *events.Connected, *events.KeepAliveTimeout:
-		default:
-			p.t.Fatalf("line %d: the client dispatched no %s", entry.Seq, entry.Type)
-		}
-		select {
-		case event := <-p.seen:
-			p.pending = append(p.pending, event)
-		case <-time.After(waitFor):
-			p.t.Fatalf("line %d: the client dispatched no %s in %s", entry.Seq, entry.Type, waitFor)
-		}
+	if err := Compare(event, entry.Decoded); err != nil {
+		p.t.Errorf("line %d: %v", entry.Seq, err)
 	}
+	p.sink.handle(event)
 }
 
 // send has the client send the line's message as it did, with the line's ID, and the fake acknowledge it as it was;
@@ -200,55 +168,6 @@ func (p *phoneSends) send(entry replay.Entry, line *replay.SendResult) {
 	if !reflect.DeepEqual(got, want) {
 		p.t.Errorf("line %d: the send's response is %+v, want %+v", entry.Seq, got, want)
 	}
-}
-
-// check fails the test unless event equals entry's line field for field, but for the fields lineFields leaves out.
-func (p *phoneSends) check(entry replay.Entry, event any) {
-	p.t.Helper()
-	// The recording predates StanzaTag. The fake serves these lines as ordinary message stanzas.
-	got, want := lineFields(event, ""), lineFields(entry.Decoded, "message")
-	if message, ok := event.(*events.Message); ok {
-		recorded := entry.Decoded.(*events.Message)
-		if !proto.Equal(recorded.Message, message.Message) || !proto.Equal(recorded.RawMessage, message.RawMessage) ||
-			!proto.Equal(recorded.SourceWebMsg, message.SourceWebMsg) {
-			p.t.Errorf("line %d: dispatched protobufs differ\n got %v\nwant %v", entry.Seq, message.RawMessage,
-				recorded.RawMessage)
-		}
-	}
-	if !reflect.DeepEqual(got, want) {
-		p.t.Errorf("line %d: dispatched %+v, want %+v", entry.Seq, got, want)
-	}
-}
-
-// lineFields is a copy of event with the fields its comparison leaves out zeroed, and its times in UTC: the same
-// instant, which a line decodes in UTC and a stanza's Unix time in the local zone. Left out:
-//   - a Message's protobufs, which check compares as protobufs;
-//   - a KeepAliveTimeout's LastSuccess, when the client last heard a keepalive's answer by its own clock, which runs
-//     on the bubble's fake time from 2000, not the recording's.
-func lineFields(event any, fallbackStanzaTag string) any {
-	messageInfo := func(info types.MessageInfo) types.MessageInfo {
-		info.Timestamp = info.Timestamp.UTC()
-		info.StanzaTag = cmp.Or(info.StanzaTag, fallbackStanzaTag)
-		return info
-	}
-	switch event := event.(type) {
-	case *events.Message:
-		copied := *event
-		copied.Message, copied.RawMessage, copied.SourceWebMsg = nil, nil, nil
-		copied.Info = messageInfo(copied.Info)
-		return copied
-	case *events.Receipt:
-		copied := *event
-		copied.Timestamp = copied.Timestamp.UTC()
-		return copied
-	case *events.PushName:
-		copied, info := *event, messageInfo(*event.Message)
-		copied.Message = &info
-		return copied
-	case *events.KeepAliveTimeout:
-		return events.KeepAliveTimeout{ErrorCount: event.ErrorCount}
-	}
-	return event
 }
 
 // sink stands in for the Matrix side: one line per event it is handed, with the shape a product row takes from it.
