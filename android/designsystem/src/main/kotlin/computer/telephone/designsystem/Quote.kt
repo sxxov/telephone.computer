@@ -16,7 +16,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.semantics
 import computer.telephone.coreclient.MediaKind
 import computer.telephone.coreclient.MessageSummary
 import computer.telephone.coreclient.TimelineRow
@@ -47,7 +46,7 @@ internal fun Quote(
     }
 }
 
-// The quote of summary, which TalkBack reads as one.
+// The quote of summary, which TalkBack reads as one; under a skeleton it is no node, as its words are bars.
 @Composable
 private fun QuoteBox(
     summary: MessageSummary,
@@ -67,7 +66,7 @@ private fun QuoteBox(
             .height(IntrinsicSize.Min)
             .clip(RoundedCornerShape(Tokens.Radius.quote))
             .background(fill)
-            .semantics(mergeDescendants = true) {},
+            .readAsOne(skeletonActive()),
     ) {
         Box(
             Modifier
