@@ -19,10 +19,7 @@ package whatsapptest
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"fmt"
-	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -83,8 +80,9 @@ type Server struct {
 	offline    bool
 	files      map[string][]byte
 	gone       map[string]bool
-	sent       map[string]time.Time // when the fake says the client's message of each id was sent (AnswerSend)
-	prekeys    map[types.JID]int    // how many prekeys each device has uploaded
+	sends      []Send            // what companions sent, not yet taken (Sent)
+	answers    []time.Time       // when the fake says the next messages companions send were sent (AnswerSend)
+	prekeys    map[types.JID]int // how many prekeys each device has uploaded
 	uploads    int
 	visits     int // how many times a client fetched the web client's page
 	running    sync.WaitGroup
@@ -117,8 +115,7 @@ func New(t testing.TB) *Server {
 	ctx, cancel := context.WithCancel(context.Background())
 	s := &Server{t: t, ctx: ctx, intermediate: keys.NewKeyPair(), static: keys.NewKeyPair(), chatPath: chat.Path,
 		webHost: web.Host, sessions: map[*session]struct{}{}, companions: map[types.JID]*linkedCompanion{},
-		files: map[string][]byte{}, gone: map[string]bool{}, sent: map[string]time.Time{},
-		prekeys: map[types.JID]int{}}
+		files: map[string][]byte{}, gone: map[string]bool{}, prekeys: map[types.JID]int{}}
 	s.http = httptest.NewTestServer(t, http.HandlerFunc(s.serveHTTP))
 	t.Cleanup(func() {
 		s.SetOffline(true)
@@ -147,14 +144,6 @@ func (s *Server) Silence() {
 	for open := range s.sessions {
 		open.silent.Store(true)
 	}
-}
-
-// Expire has the media host refuse the file at directPath from now on, as WhatsApp does a blob it no longer keeps.
-func (s *Server) Expire(directPath string) {
-	path, _, _ := strings.Cut(directPath, "?")
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.gone[path] = true
 }
 
 func (s *Server) closeSessions() {
@@ -281,9 +270,11 @@ func (s *Server) session(open *session) error {
 				}
 			}
 		case "message":
-			answer = &waBinary.Node{Tag: "ack", Attrs: waBinary.Attrs{
-				"class": "message", "id": node.Attrs["id"], "t": s.sentAt(fmt.Sprint(node.Attrs["id"])),
-			}}
+			ack, err := s.took(open, node)
+			if err != nil {
+				return err
+			}
+			answer = &ack
 		}
 		if answer != nil {
 			if err := transport.write(*answer); err != nil {
@@ -294,9 +285,9 @@ func (s *Server) session(open *session) error {
 }
 
 // answer answers one info query from device: the media hosts, its prekeys (an upload, kept count of, and the count),
-// each user's devices (none), an app state collection with nothing new, a profile picture as not set, a keepalive or
-// passive mode with an empty result, and anything else as not implemented, as WhatsApp answers a query it does not
-// know.
+// the keys of a device to start a session with, each user's devices, an app state collection with nothing new, a
+// profile picture as not set, a keepalive or passive mode with an empty result, and anything else as not implemented,
+// as WhatsApp answers a query it does not know.
 func (s *Server) answer(device types.JID, query *waBinary.Node) waBinary.Node {
 	result := resultOf(query)
 	switch query.Attrs["xmlns"] {
@@ -313,13 +304,28 @@ func (s *Server) answer(device types.JID, query *waBinary.Node) waBinary.Node {
 		} else if _, ok := query.GetOptionalChildByTag("count"); ok {
 			count := waBinary.Attrs{"value": strconv.Itoa(s.prekeys[device])}
 			result.Content = []waBinary.Node{{Tag: "count", Attrs: count}}
+		} else if wanted, ok := query.GetOptionalChildByTag("key"); ok {
+			users := []waBinary.Node{}
+			for _, user := range wanted.GetChildren() {
+				jid, _ := user.Attrs["jid"].(types.JID)
+				users = append(users, s.keysOf(jid))
+			}
+			result.Content = []waBinary.Node{{Tag: "list", Content: users}}
 		}
 	case "usync":
 		users := []waBinary.Node{}
 		if list, ok := query.GetOptionalChildByTag("usync", "list"); ok {
+			// Each user once, though a query names one twice, as a send to the account's own chat does.
+			listed := map[types.JID]bool{}
 			for _, user := range list.GetChildren() {
-				users = append(users, waBinary.Node{Tag: "user", Attrs: waBinary.Attrs{"jid": user.Attrs["jid"]},
-					Content: []waBinary.Node{{Tag: "devices", Content: []waBinary.Node{{Tag: "device-list"}}}}})
+				jid, _ := user.Attrs["jid"].(types.JID)
+				if listed[jid] {
+					continue
+				}
+				listed[jid] = true
+				users = append(users, waBinary.Node{Tag: "user", Attrs: waBinary.Attrs{"jid": jid},
+					Content: []waBinary.Node{{Tag: "devices", Content: []waBinary.Node{
+						{Tag: "device-list", Content: s.devices(jid)}}}}})
 			}
 		}
 		result.Content = []waBinary.Node{{Tag: "usync", Content: []waBinary.Node{{Tag: "list", Content: users}}}}
@@ -349,41 +355,4 @@ func queryError(result waBinary.Node, code, text string) waBinary.Node {
 	result.Attrs["type"] = "error"
 	result.Content = []waBinary.Node{{Tag: "error", Attrs: waBinary.Attrs{"code": code, "text": text}}}
 	return result
-}
-
-// upload keeps an encrypted upload, and answers where whatsmeow downloads it from.
-func (s *Server) upload(writer http.ResponseWriter, request *http.Request) {
-	data, err := io.ReadAll(request.Body)
-	if err != nil {
-		http.Error(writer, err.Error(), http.StatusBadRequest)
-		return
-	}
-	s.mu.Lock()
-	s.uploads++
-	path := fmt.Sprintf("/v/t62.7118-24/upload-%d", s.uploads)
-	s.files[path] = data
-	s.mu.Unlock()
-	directPath := path + "?ccb=11-4"
-	answer := map[string]string{"url": "https://" + MediaHost + directPath, "direct_path": directPath}
-	if err := json.NewEncoder(writer).Encode(answer); err != nil {
-		s.t.Errorf("whatsapptest: %v", err)
-	}
-}
-
-// download serves a kept file, a refused one as gone (410), and any other as not found.
-func (s *Server) download(writer http.ResponseWriter, request *http.Request) {
-	s.mu.Lock()
-	data, kept := s.files[request.URL.Path]
-	gone := s.gone[request.URL.Path]
-	s.mu.Unlock()
-	switch {
-	case gone:
-		http.Error(writer, "gone", http.StatusGone)
-	case !kept:
-		http.NotFound(writer, request)
-	default:
-		if _, err := writer.Write(data); err != nil {
-			s.t.Errorf("whatsapptest: %v", err)
-		}
-	}
 }

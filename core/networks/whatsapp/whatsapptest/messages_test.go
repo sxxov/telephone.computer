@@ -148,7 +148,7 @@ func (p *phoneSends) take(entry replay.Entry) {
 }
 
 // send has the client send the line's message as it did, with the line's ID, and the fake acknowledge it as it was;
-// the client's response equals the line's. The recorded message secret is key material, so it is not sent: whatsmeow
+// the client's response equals the line's, and the account's phone opens the message it was sent. The recorded message secret is key material, so it is not sent: whatsmeow
 // makes the message's keys itself.
 func (p *phoneSends) send(entry replay.Entry, line *replay.SendResult) {
 	p.t.Helper()
@@ -156,11 +156,16 @@ func (p *phoneSends) send(entry replay.Entry, line *replay.SendResult) {
 	if context := message.GetMessageContextInfo(); context != nil {
 		context.MessageSecret = nil
 	}
-	p.server.AnswerSend(line.Response)
+	p.server.AnswerSend(line.Response.Timestamp)
 	got, err := p.client.SendMessage(p.t.Context(), line.To, message,
 		whatsmeow.SendRequestExtra{ID: line.Response.ID})
 	if (err == nil) != (line.Error == "") {
 		p.t.Fatalf("line %d: the send failed with %v, want %q", entry.Seq, err, line.Error)
+	}
+	if sent := p.server.Sent(); len(sent) != 1 || sent[0].ID != line.Response.ID || sent[0].To != line.To ||
+		!proto.Equal(sent[0].Message, message) {
+		p.t.Errorf("line %d: the account's phone took %+v; want the line's message, sent to %s", entry.Seq, sent,
+			line.To)
 	}
 	got.Timestamp, got.DebugTimings = got.Timestamp.UTC(), whatsmeow.MessageDebugTimings{}
 	want := line.Response

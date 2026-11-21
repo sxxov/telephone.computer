@@ -20,6 +20,7 @@ import (
 	waBinary "go.mau.fi/whatsmeow/binary"
 	"go.mau.fi/whatsmeow/proto/waAdv"
 	"go.mau.fi/whatsmeow/proto/waWa6"
+	"go.mau.fi/whatsmeow/store"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/util/gcmutil"
 	"go.mau.fi/whatsmeow/util/hkdfutil"
@@ -62,26 +63,48 @@ const loginAgain = "515"
 // (pair-success) and, once the companion countersigns it (pair-device-sign), the fake has it log in again. The
 // companion checks everything as it would against WhatsApp: the HMAC under the secret, and the account's signature
 // over its identity key.
+//
+// The phone is the account's device 0. It keeps its Signal identity, signed prekey and sessions in whatsmeow's store
+// on a file of its own; its identity is the account's, which signs each companion's. It starts a session with each
+// companion it links from the keys that companion gave the server (Linked's device, or a pairing's registration
+// payload), so it can send to the companion, and it opens what the companion sends it.
 type Phone struct {
-	user     string
-	identity *keys.KeyPair
+	server *Server
+	user   string
+	lid    types.JID // the LID the companion it links gets: the account's, with the companion's device
+	store  *store.Device
 
-	mu        sync.Mutex
-	transport *noiseTransport // the pairing companion's socket
-	refs      []string        // the references of the QR codes offered to it
-	sealed    []byte          // the companion's ephemeral key, sealed under the code
-	ref       []byte          // the pairing's reference, which the phone's answers repeat
-	shared    []byte          // what the phone's and the companion's ephemeral keys agree on
+	mu           sync.Mutex
+	transport    *noiseTransport                                    // the pairing companion's socket
+	registration *waWa6.ClientPayload_DevicePairingRegistrationData // the pairing companion's keys
+	refs         []string                                           // the references of the QR codes offered to it
+	sealed       []byte                                             // the companion's ephemeral key, sealed under the code
+	ref          []byte                                             // the pairing's reference, which the phone's answers repeat
+	shared       []byte                                             // what the phone's and the companion's ephemeral keys agree on
 }
 
 // Phone gives the fake a phone for user's account, which links each companion that asks it to, in place of any phone
 // the fake had. The companion becomes the account's device 1.
 func (s *Server) Phone(user string) *Phone {
-	phone := &Phone{user: user, identity: keys.NewKeyPair()}
+	return s.PhoneWithLID(user, types.JID{User: user + "0", Device: 1, Server: types.HiddenUserServer})
+}
+
+// PhoneWithLID is Phone, but the companion it links gets lid, the account's LID with the companion's device, and is
+// that device of user's account.
+func (s *Server) PhoneWithLID(user string, lid types.JID) *Phone {
+	phone := s.newPhone(user, lid)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.phone = phone
 	return phone
+}
+
+// newPhone is the phone of user's account, whose companion gets lid, its store saved as the account's device 0.
+func (s *Server) newPhone(user string, lid types.JID) *Phone {
+	s.t.Helper()
+	device := s.container().NewDevice()
+	s.saveLinkedDevice(device, types.NewJID(user, types.DefaultUserServer), device.IdentityKey)
+	return &Phone{server: s, user: user, lid: lid, store: device}
 }
 
 func (s *Server) phoneOf() *Phone {
@@ -106,7 +129,7 @@ func (s *Server) greet(transport *noiseTransport, payload *waWa6.ClientPayload, 
 	}
 	refs := make([]waBinary.Node, qrRefs)
 	phone.mu.Lock()
-	phone.transport = transport
+	phone.transport, phone.registration = transport, payload.GetDevicePairingData()
 	phone.refs = make([]string, qrRefs)
 	for i := range refs {
 		phone.refs[i] = "2@" + base64.StdEncoding.EncodeToString(random.Bytes(refLength))
@@ -177,7 +200,7 @@ func (p *Phone) EnterCode(code string) error {
 	}, Content: []waBinary.Node{{Tag: "link_code_companion_reg", Attrs: waBinary.Attrs{"stage": "primary_hello"},
 		Content: []waBinary.Node{
 			{Tag: "link_code_pairing_wrapped_primary_ephemeral_pub", Content: sealed},
-			{Tag: "primary_identity_pub", Content: p.identity.Pub[:]},
+			{Tag: "primary_identity_pub", Content: p.store.IdentityKey.Pub[:]},
 			{Tag: "link_code_pairing_ref", Content: p.ref},
 		}}}})
 }
@@ -231,7 +254,7 @@ func (p *Phone) success(bundle []byte) (waBinary.Node, error) {
 	if err != nil {
 		return waBinary.Node{}, err
 	}
-	identities, err := agree(p.identity.Priv[:], companion)
+	identities, err := agree(p.store.IdentityKey.Priv[:], companion)
 	if err != nil {
 		return waBinary.Node{}, err
 	}
@@ -241,14 +264,22 @@ func (p *Phone) success(bundle []byte) (waBinary.Node, error) {
 }
 
 // pairSuccess is the query that hands the companion whose identity key is companion its identity, signed by the
-// account and under secret, as the account's device 1.
+// account and under secret, as the account's device p.lid names; and it links the companion, from the keys of its
+// registration payload. p.mu is held.
 func (p *Phone) pairSuccess(secret, companion []byte) (waBinary.Node, error) {
-	identity, err := signedIdentity(p.identity, secret, companion)
+	identity, err := signedIdentity(p.store.IdentityKey, secret, companion)
 	if err != nil {
 		return waBinary.Node{}, err
 	}
-	device := waBinary.Attrs{"jid": types.NewADJID(p.user, 0, 1),
-		"lid": types.JID{User: p.user + "0", Device: 1, Server: types.HiddenUserServer}}
+	jid := types.JID{User: p.user, Device: p.lid.Device, Server: types.DefaultUserServer}
+	bundle, err := registered(p.registration, p.lid)
+	if err == nil {
+		err = p.link(jid, bundle)
+	}
+	if err != nil {
+		return waBinary.Node{}, err
+	}
+	device := waBinary.Attrs{"jid": jid, "lid": p.lid}
 	return waBinary.Node{Tag: "iq", Attrs: waBinary.Attrs{
 		"from": types.ServerJID, "id": "pair-success", "type": "set", "xmlns": "md", "t": now(),
 	}, Content: []waBinary.Node{{Tag: "pair-success", Content: []waBinary.Node{

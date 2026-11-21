@@ -4,7 +4,6 @@ import (
 	"errors"
 	"strconv"
 
-	"go.mau.fi/whatsmeow"
 	waBinary "go.mau.fi/whatsmeow/binary"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
@@ -41,23 +40,4 @@ func (s *Server) ServeReceipt(to types.JID, receipt *events.Receipt) error {
 		content = []waBinary.Node{{Tag: "list", Content: items}}
 	}
 	return transport.write(waBinary.Node{Tag: "receipt", Attrs: attrs, Content: content})
-}
-
-// AnswerSend has the fake acknowledge the client's message with response's ID as sent at response's time, as
-// WhatsApp's server stamps it; a send it was not told of is acknowledged at the fake's own time.
-func (s *Server) AnswerSend(response whatsmeow.SendResponse) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.sent[response.ID] = response.Timestamp
-}
-
-// sentAt is when the fake says the client's message id was sent.
-func (s *Server) sentAt(id string) string {
-	s.mu.Lock()
-	at, told := s.sent[id]
-	s.mu.Unlock()
-	if !told {
-		return now()
-	}
-	return strconv.FormatInt(at.Unix(), 10)
 }

@@ -26,24 +26,17 @@ func (s *Server) Linked(user string) *whatsmeow.Client {
 }
 
 // LinkedWithLID is a Linked companion of user's account whose LID, the account's with the companion's device, is lid:
-// the companion gets that LID at login, and the account's phone (device 0) can send to it. The phone keeps its Signal
-// identity and sessions in whatsmeow's store on a file of its own, apart from the companion's, and its identity signs
-// the companion's.
+// the companion gets that LID at login, and the account's phone (device 0, a Phone that pairs nothing) links it, so it
+// can send to the companion and opens what the companion sends it.
 func (s *Server) LinkedWithLID(user string, lid types.JID) *whatsmeow.Client {
 	s.t.Helper()
-	phone := s.container().NewDevice()
-	s.saveLinkedDevice(phone, types.NewJID(user, types.DefaultUserServer), phone.IdentityKey)
+	phone := s.newPhone(user, lid)
 	device := s.container().NewDevice()
-	jid := types.NewJID(user, types.DefaultUserServer)
-	jid.Device = lid.Device
-	s.saveLinkedDevice(device, jid, phone.IdentityKey)
-	companion, err := newLinkedCompanion(s.ctx, phone, device, lid)
-	if err != nil {
+	jid := types.JID{User: user, Device: lid.Device, Server: types.DefaultUserServer}
+	s.saveLinkedDevice(device, jid, phone.store.IdentityKey)
+	if err := phone.link(jid, bundleOf(device, lid)); err != nil {
 		s.t.Fatalf("whatsapptest: %v", err)
 	}
-	s.mu.Lock()
-	s.companions[jid] = companion
-	s.mu.Unlock()
 	return s.client(device)
 }
 

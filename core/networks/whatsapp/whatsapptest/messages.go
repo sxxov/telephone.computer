@@ -1,7 +1,7 @@
 package whatsapptest
 
 import (
-	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"strconv"
@@ -14,30 +14,57 @@ import (
 	signalSession "go.mau.fi/libsignal/session"
 	"go.mau.fi/libsignal/util/optional"
 	waBinary "go.mau.fi/whatsmeow/binary"
+	"go.mau.fi/whatsmeow/proto/waWa6"
 	"go.mau.fi/whatsmeow/store"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
 	"google.golang.org/protobuf/proto"
 )
 
-// linkedCompanion holds the phone's side of one Signal session, which outlives any one Noise connection.
+// linkedCompanion is a companion its account's phone linked, with the phone's side of their Signal session, which
+// outlives any one Noise connection.
 type linkedCompanion struct {
+	phone  *Phone
 	lid    types.JID
 	mu     sync.Mutex
 	cipher *signalSession.Cipher
 }
 
-func newLinkedCompanion(ctx context.Context, phone, device *store.Device, lid types.JID) (*linkedCompanion, error) {
-	// Use the companion's public identity and signed prekey. The phone has its own identity and Signal store.
-	signed := device.SignedPreKey
-	bundle := prekey.NewBundle(device.RegistrationID, uint32(lid.Device), optional.NewEmptyUint32(), signed.KeyID,
-		nil, ecc.NewDjbECPublicKey(*signed.Pub), *signed.Signature, identity.NewKey(ecc.NewDjbECPublicKey(*device.IdentityKey.Pub)))
-	address := lid.SignalAddress()
-	builder := signalSession.NewBuilderFromSignal(phone, address, store.SignalProtobufSerializer)
-	if err := builder.ProcessBundle(ctx, bundle); err != nil {
-		return nil, fmt.Errorf("setting up the phone's Signal session: %w", err)
+// link links the companion that is jid, whose LID is p.lid, from bundle, the keys it gave the server: the phone starts
+// its session with the companion from them, and the fake logs the companion in with its LID from then on.
+func (p *Phone) link(jid types.JID, bundle *prekey.Bundle) error {
+	address := p.lid.SignalAddress()
+	builder := signalSession.NewBuilderFromSignal(p.store, address, store.SignalProtobufSerializer)
+	if err := builder.ProcessBundle(p.server.ctx, bundle); err != nil {
+		return fmt.Errorf("setting up the phone's Signal session: %w", err)
 	}
-	return &linkedCompanion{lid: lid, cipher: signalSession.NewCipher(builder, address)}, nil
+	companion := &linkedCompanion{phone: p, lid: p.lid, cipher: signalSession.NewCipher(builder, address)}
+	p.server.mu.Lock()
+	defer p.server.mu.Unlock()
+	p.server.companions[jid] = companion
+	return nil
+}
+
+// bundleOf is the keys device, whose LID is lid, gave the server: its identity and signed prekey, and no one-time
+// prekey, as each case starts one session.
+func bundleOf(device *store.Device, lid types.JID) *prekey.Bundle {
+	signed := device.SignedPreKey
+	return prekey.NewBundle(device.RegistrationID, uint32(lid.Device), optional.NewEmptyUint32(), signed.KeyID, nil,
+		ecc.NewDjbECPublicKey(*signed.Pub), *signed.Signature,
+		identity.NewKey(ecc.NewDjbECPublicKey(*device.IdentityKey.Pub)))
+}
+
+// registered is the keys a pairing companion, whose LID is lid, gave the server in its registration payload, as
+// whatsmeow's store/clientpayload.go writes them: its registration id, identity and signed prekey.
+func registered(keys *waWa6.ClientPayload_DevicePairingRegistrationData, lid types.JID) (*prekey.Bundle, error) {
+	regID, keyID, ident, pub, sig := keys.GetERegid(), keys.GetESkeyID(), keys.GetEIdent(), keys.GetESkeyVal(),
+		keys.GetESkeySig()
+	if len(regID) != 4 || len(keyID) != 3 || len(ident) != 32 || len(pub) != 32 || len(sig) != 64 {
+		return nil, errors.New("a pairing companion's registration payload holds no keys")
+	}
+	return prekey.NewBundle(binary.BigEndian.Uint32(regID), uint32(lid.Device), optional.NewEmptyUint32(),
+		binary.BigEndian.Uint32(append([]byte{0}, keyID...)), nil, ecc.NewDjbECPublicKey([32]byte(pub)), [64]byte(sig),
+		identity.NewKey(ecc.NewDjbECPublicKey([32]byte(ident)))), nil
 }
 
 // ServePhoneMessage sends the account's primary phone's text or reaction to a companion made by LinkedWithLID.
@@ -70,9 +97,11 @@ func (s *Server) ServePhoneMessage(to types.JID, event *events.Message) error {
 	if err != nil {
 		return err
 	}
-	// The companion has sent no Signal response, so each message still carries the prekey envelope.
-	if sealed.Type() != protocol.PREKEY_TYPE {
-		return errors.New("the phone's Signal message is not a prekey message")
+	// Until the companion has answered the phone over their session, each message carries the prekey envelope; once
+	// the companion has sent to the phone, it is a plain message.
+	kind := "msg"
+	if sealed.Type() == protocol.PREKEY_TYPE {
+		kind = "pkmsg"
 	}
 	attrs := waBinary.Attrs{"from": info.Sender, "recipient": info.Chat, "id": info.ID,
 		"t": strconv.FormatInt(info.Timestamp.Unix(), 10), "type": info.Type, "notify": info.PushName}
@@ -83,7 +112,7 @@ func (s *Server) ServePhoneMessage(to types.JID, event *events.Message) error {
 		attrs["edit"] = string(info.Edit)
 	}
 	return transport.write(waBinary.Node{Tag: "message", Attrs: attrs, Content: []waBinary.Node{{
-		Tag: "enc", Attrs: waBinary.Attrs{"v": "2", "type": "pkmsg"}, Content: sealed.Serialize(),
+		Tag: "enc", Attrs: waBinary.Attrs{"v": "2", "type": kind}, Content: sealed.Serialize(),
 	}}})
 }
 

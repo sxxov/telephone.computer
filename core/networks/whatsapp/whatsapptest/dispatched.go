@@ -54,7 +54,7 @@ func (d *Dispatched) Take(recorded any) (any, error) {
 		switch recorded.(type) {
 		case *events.Connected, *events.KeepAliveTimeout:
 		default:
-			return nil, fmt.Errorf("the client dispatched no %T", recorded)
+			return nil, fmt.Errorf("the client dispatched no %T, only %s", recorded, d.kinds())
 		}
 		select {
 		case event := <-d.seen:
@@ -69,6 +69,15 @@ func (d *Dispatched) Take(recorded any) (any, error) {
 func (d *Dispatched) Rest() []any {
 	d.settle()
 	return d.pending
+}
+
+// kinds names the type of each event dispatched and not yet taken, never its content.
+func (d *Dispatched) kinds() string {
+	kinds := make([]string, len(d.pending))
+	for i, event := range d.pending {
+		kinds[i] = fmt.Sprintf("%T", event)
+	}
+	return fmt.Sprint(kinds)
 }
 
 func (d *Dispatched) settle() {
