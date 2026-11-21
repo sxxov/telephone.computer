@@ -77,7 +77,7 @@ func (i *intent) SendMessage(ctx context.Context, room id.RoomID, evtType event.
 				}
 				// An edit is no row of its own; its event id is the edited part's.
 				evtID = rel.EventID
-				return editPart(ctx, q, target, parsed, extra.Timestamp.UnixMilli())
+				return editPart(ctx, q, target, parsed, content.Raw, extra.Timestamp.UnixMilli())
 			}
 			meta := extra.MessageMeta
 			if meta == nil {
@@ -92,7 +92,7 @@ func (i *intent) SendMessage(ctx context.Context, room id.RoomID, evtType event.
 			if err != nil {
 				return err
 			}
-			if err := arrived.insert(ctx, q, meta, parsed, i.user); err != nil {
+			if err := arrived.insert(ctx, q, meta, parsed, content.Raw, i.user); err != nil {
 				return err
 			}
 			return arrived.note(ctx, q)

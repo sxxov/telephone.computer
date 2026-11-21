@@ -38,23 +38,20 @@ type content struct {
 }
 
 // contentOf reads a part's Matrix content. A media part's text and markup are its caption's; its media is the
-// content's media fields in upstream's own encoding, which name the network's media by content URI, with the voice
-// mark that upstream's GetCapMsgType classes a voice note by and its audio (length and waveform). A location is media
-// too: its geo URI, its thumbnail's info, and its body, the one place a connector puts the pin's name, address and
-// link as plain text. Its formatted body, the network's raw markup, is dropped: markup reaches a row only through
-// markup.Of, and the body already says the same. It has no text, like a photo with no caption, so that fallback
-// reaches neither the timeline's text nor search. A negative length, which no network means, is kept as none
-// (lengthless).
-func contentOf(c *event.MessageEventContent) (content, error) {
-	return contentAs(c, c.URL != "" || c.File != nil)
+// content's media fields in upstream's own encoding, including the marks for GIFs, voice notes and view limits.
+// The media names the network's file by content URI. A voice note also carries its length and waveform. A location's
+// media holds its geo URI, thumbnail info and the plain-text body with the pin's name, address and link. Its row text
+// stays empty so the fallback stays out of timeline text and search. Markup reaches a row only through markup.Of.
+func contentOf(c *event.MessageEventContent, raw map[string]any) (content, error) {
+	return contentAs(c, c.URL != "" || c.File != nil, raw)
 }
 
 // contentAs is contentOf for content whose media, when hasMedia says it has some, may name none: a reply's copy of
 // the message it replies to carries the media's kind and caption without the media.
-func contentAs(c *event.MessageEventContent, hasMedia bool) (content, error) {
+func contentAs(c *event.MessageEventContent, hasMedia bool, raw map[string]any) (content, error) {
 	if c.MsgType == event.MsgLocation {
 		media, err := json.Marshal(&event.MessageEventContent{MsgType: c.MsgType, GeoURI: c.GeoURI,
-			Info: lengthless(c.Info), Body: c.Body})
+			Info: mediaInfo(c.Info, false), Body: c.Body})
 		return content{media: string(media)}, err
 	}
 	if !hasMedia {
@@ -68,8 +65,12 @@ func contentAs(c *event.MessageEventContent, hasMedia bool) (content, error) {
 	if audio != nil && audio.Duration < 0 {
 		audio = &event.MSC1767Audio{Waveform: audio.Waveform}
 	}
+	// bridgev2 passes the connector's extra info separately from the parsed file info.
+	extraInfo, _ := raw["info"].(map[string]any)
+	gif, _ := extraInfo[string(event.CapMsgGIF)].(bool)
 	media, err := json.Marshal(&event.MessageEventContent{MsgType: c.MsgType, URL: c.URL, File: c.File,
-		Info: lengthless(c.Info), FileName: c.GetFileName(), MSC1767Audio: audio, MSC3245Voice: c.MSC3245Voice})
+		Info: mediaInfo(c.Info, c.MsgType == event.MsgVideo && gif), FileName: c.GetFileName(),
+		MSC1767Audio: audio, MSC3245Voice: c.MSC3245Voice, BeeperViewLimited: c.BeeperViewLimited})
 	if err != nil {
 		return content{}, err
 	}
@@ -80,15 +81,19 @@ func contentAs(c *event.MessageEventContent, hasMedia bool) (content, error) {
 	return content{text: c.GetCaption(), markup: formatted, media: string(media)}, nil
 }
 
-// lengthless is info with a negative length kept as none, and info itself otherwise. bridgev2 keeps the content it
-// passed, so a copy takes the change.
-func lengthless(info *event.FileInfo) *event.FileInfo {
-	if info == nil || info.Duration >= 0 {
-		return info
+// mediaInfo folds the raw GIF mark into the typed file info and keeps a negative length as none. bridgev2 keeps
+// the file info it passed, so a copy takes the changes.
+func mediaInfo(info *event.FileInfo, gif bool) *event.FileInfo {
+	if info == nil && !gif {
+		return nil
 	}
-	none := *info
-	none.Duration = 0
-	return &none
+	var kept event.FileInfo
+	if info != nil {
+		kept = *info
+	}
+	kept.Duration = max(0, kept.Duration)
+	kept.MauGIF = kept.MauGIF || gif
+	return &kept
 }
 
 // quoted is a reply's copy of the message it replies to, as its row holds it: its sender, a person on the network or
@@ -112,7 +117,7 @@ func quotedOf(c *event.MessageEventContent) (quoted, error) {
 	if err != nil || copied == nil {
 		return quoted{}, nil
 	}
-	body, err := contentAs(copied, copied.MsgType.IsMedia())
+	body, err := contentAs(copied, copied.MsgType.IsMedia(), nil)
 	if err != nil {
 		return quoted{}, err
 	}
@@ -136,13 +141,14 @@ func replyToPart(part *networkid.PartID) sql.NullString {
 var errNoChat = errors.New("no such chat")
 
 // editPart replaces a part's content with an edit's new content.
-func editPart(ctx context.Context, q *coredb.Queries, target eventRef, c *event.MessageEventContent,
+func editPart(ctx context.Context, q *coredb.Queries, target eventRef, c *event.MessageEventContent, raw map[string]any,
 	editedMs int64,
 ) error {
 	if c.NewContent != nil {
 		c = c.NewContent
+		raw, _ = raw["m.new_content"].(map[string]any)
 	}
-	body, err := contentOf(c)
+	body, err := contentOf(c, raw)
 	if err != nil {
 		return err
 	}
@@ -299,10 +305,10 @@ func arrivalsIn(ctx context.Context, q *coredb.Queries, chat int64) (arrivals, e
 
 // insert writes a message part bridgev2 sent, unless the chat holds it already, and counts it. fromMe is bridgev2's
 // decision that the user's own login sent it, from this device or another.
-func (a *arrivals) insert(ctx context.Context, q *coredb.Queries, meta *database.Message, c *event.MessageEventContent,
-	fromMe bool,
+func (a *arrivals) insert(ctx context.Context, q *coredb.Queries, meta *database.Message,
+	c *event.MessageEventContent, raw map[string]any, fromMe bool,
 ) error {
-	body, err := contentOf(c)
+	body, err := contentOf(c, raw)
 	if err != nil {
 		return err
 	}

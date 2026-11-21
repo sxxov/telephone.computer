@@ -16,6 +16,7 @@ import (
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/store"
+	"telephone.computer/shared/logtest"
 	"telephone.computer/shared/sqlitetest"
 )
 
@@ -24,8 +25,8 @@ import (
 
 // klcc is a location's body and formatted body, which msgconv makes from the pin's name, address and map link.
 const (
-	klccBody      = "Location: KLCC\nJalan Ampang\nhttps://maps.google.com/?q=3.15790,101.71200"
-	klccFormatted = `Location: <a href="https://maps.google.com/?q=3.15790,101.71200">KLCC</a><br>Jalan Ampang`
+	klccBody      = "Location: " + logtest.Sentinel + "\nhttps://maps.google.com/?q=3.15790,101.71200"
+	klccFormatted = `Location: <a href="https://maps.google.com/?q=3.15790,101.71200">` + logtest.Sentinel + `</a>`
 )
 
 // voiceNote is a voice note of a length, with its waveform, as msgconv converts one.
@@ -40,6 +41,7 @@ func voiceNote(uri id.ContentURIString, ms int) *event.MessageEventContent {
 var previewCases = map[string]struct {
 	evtType event.Type
 	content func(uri id.ContentURIString) *event.MessageEventContent
+	extra   map[string]any
 	want    *corev1.MessageSummary
 }{
 	"a photo with its caption": {content: func(uri id.ContentURIString) *event.MessageEventContent {
@@ -50,9 +52,12 @@ var previewCases = map[string]struct {
 		return &event.MessageEventContent{MsgType: event.MsgVideo, FileName: "video.mp4", URL: uri,
 			Info: &event.FileInfo{MimeType: "video/mp4", Duration: 9000}}
 	}, want: &corev1.MessageSummary{MediaKind: corev1.MediaKind_MEDIA_KIND_VIDEO}},
-	// msgconv sends a GIF's mark in the part's extra, which this side does not read into the content yet; this is the
-	// mark as the content holds it.
-	"a GIF": {content: func(uri id.ContentURIString) *event.MessageEventContent {
+	"a GIF with the mark in the part's extra": {content: func(uri id.ContentURIString) *event.MessageEventContent {
+		return &event.MessageEventContent{MsgType: event.MsgVideo, FileName: "video.mp4", URL: uri,
+			Info: &event.FileInfo{MimeType: "video/mp4", Duration: 2000}}
+	}, extra: map[string]any{"info": map[string]any{string(event.CapMsgGIF): true}},
+		want: &corev1.MessageSummary{MediaKind: corev1.MediaKind_MEDIA_KIND_GIF}},
+	"a GIF with the parsed mark": {content: func(uri id.ContentURIString) *event.MessageEventContent {
 		return &event.MessageEventContent{MsgType: event.MsgVideo, FileName: "video.mp4", URL: uri,
 			Info: &event.FileInfo{MimeType: "video/mp4", Duration: 2000, MauGIF: true}}
 	}, want: &corev1.MessageSummary{MediaKind: corev1.MediaKind_MEDIA_KIND_GIF}},
@@ -99,15 +104,19 @@ func TestEachMediaPartThisSideWritesPreviewsInTheListAsItsKind(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Cleanup(b.bridge.Stop)
-			if err := b.wrote(t.Context(), tc.evtType, tc.content); err != nil {
+			if err := b.wrote(t.Context(), tc.evtType, tc.content, tc.extra); err != nil {
 				t.Fatal(err)
 			}
 			got, err := previewOf(t.Context(), b.store)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got.MediaKind != tc.want.MediaKind || got.DurationMs != tc.want.DurationMs || got.Text != tc.want.Text {
-				t.Errorf("the preview %v, want the kind, length and text of %v", got, tc.want)
+			if got.MediaKind != tc.want.MediaKind || got.DurationMs != tc.want.DurationMs {
+				t.Errorf("the preview kind and length = %v, %d ms; want %v, %d ms",
+					got.MediaKind, got.DurationMs, tc.want.MediaKind, tc.want.DurationMs)
+			}
+			if got.Text != tc.want.Text {
+				t.Error("the preview text differs from the expected text")
 			}
 		})
 	}
@@ -123,7 +132,7 @@ func TestALocationKeepsItsPlaceInItsMediaAndNotInItsText(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(b.bridge.Stop)
-	if err := b.wrote(t.Context(), event.EventMessage, previewCases["a location"].content); err != nil {
+	if err := b.wrote(t.Context(), event.EventMessage, previewCases["a location"].content, nil); err != nil {
 		t.Fatal(err)
 	}
 	content, text, err := partOf(t.Context(), b)
@@ -132,7 +141,7 @@ func TestALocationKeepsItsPlaceInItsMediaAndNotInItsText(t *testing.T) {
 	}
 	if text != "" || content.Body != klccBody || content.Format != "" || content.FormattedBody != "" ||
 		content.GeoURI != "geo:3.15790,101.71200" || content.Info.GetThumbnailInfo().Width != 100 {
-		t.Errorf("text %q, media %+v; want no text, the pin's place and thumbnail, and no markup", text, content)
+		t.Error("want the pin's place and thumbnail in media, with empty row text and markup")
 	}
 }
 
@@ -148,7 +157,7 @@ func TestAVoiceNoteKeepsItsAudioAndANegativeLengthAsNone(t *testing.T) {
 		t.Cleanup(b.bridge.Stop)
 		if err := b.wrote(t.Context(), event.EventMessage, func(uri id.ContentURIString) *event.MessageEventContent {
 			return voiceNote(uri, ms)
-		}); err != nil {
+		}, nil); err != nil {
 			t.Fatal(err)
 		}
 		content, _, err := partOf(t.Context(), b)
@@ -163,10 +172,32 @@ func TestAVoiceNoteKeepsItsAudioAndANegativeLengthAsNone(t *testing.T) {
 	}
 }
 
+func TestViewLimitedMediaKeepsItsLimitInTheRow(t *testing.T) {
+	t.Parallel()
+	b, err := start(t.Context(), coreSQLite.Open(t), sqlitetest.Empty.Open(t), &network{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(b.bridge.Stop)
+	limit := event.BeeperViewLimitedMedia{Type: "count", Count: 1}
+	if err := b.wrote(t.Context(), event.EventMessage, func(uri id.ContentURIString) *event.MessageEventContent {
+		return &event.MessageEventContent{MsgType: event.MsgImage, URL: uri, BeeperViewLimited: &limit}
+	}, nil); err != nil {
+		t.Fatal(err)
+	}
+	content, _, err := partOf(t.Context(), b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if content.BeeperViewLimited == nil || *content.BeeperViewLimited != limit {
+		t.Error("want the original view limit in the media row")
+	}
+}
+
 // wrote has the network send a message of one part in the case's chat, a message part unless an event type is
-// named. content is the part's, given a content URI that names the network's media.
+// named. content and extra are the part's parsed and raw content.
 func (b *bridged) wrote(ctx context.Context, evtType event.Type,
-	content func(uri id.ContentURIString) *event.MessageEventContent,
+	content func(uri id.ContentURIString) *event.MessageEventContent, extra map[string]any,
 ) error {
 	uri, err := b.bridge.Matrix.GenerateContentURI(ctx, networkid.MediaID("media-1"))
 	if err != nil {
@@ -177,7 +208,7 @@ func (b *bridged) wrote(ctx context.Context, evtType event.Type,
 	}
 	return b.send(&simplevent.PreConvertedMessage{EventMeta: in(dm, bridgev2.RemoteEventMessage, alice, 1),
 		ID: "m1", Data: &bridgev2.ConvertedMessage{Parts: []*bridgev2.ConvertedMessagePart{{Type: evtType,
-			Content: content(uri)}}}})
+			Content: content(uri), Extra: extra}}}})
 }
 
 // partOf is the media and the text of the case chat's one part, as this side wrote them.
