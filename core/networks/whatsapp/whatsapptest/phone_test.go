@@ -14,7 +14,8 @@ import (
 
 // A new companion pairs with the fake's phone by code, as whatsmeow pairs with WhatsApp: it connects and is offered a
 // pairing, asks for a code for the account's number, and the owner types it on the phone. whatsmeow checks the
-// identity the phone signs, countersigns it, and logs in again as the account's device 1. A code typed wrong links
+// identity the phone signs, countersigns it, and logs in again as the account's device 1, then uploads its first
+// batch of prekeys, as a new device does, since the server holds none of its prekeys yet. A code typed wrong links
 // nothing, and the fake reports nothing either way.
 func TestACompanionPairsWithThePhoneByCode(t *testing.T) {
 	t.Parallel()
@@ -52,6 +53,12 @@ func TestACompanionPairsWithThePhoneByCode(t *testing.T) {
 						!client.IsLoggedIn() {
 						t.Errorf("paired as %v, stored as %v, logged in %t; want %v, logged in", paired.ID,
 							client.Store.ID, client.IsLoggedIn(), want)
+					}
+					// whatsmeow uploads a first batch, larger than any top-up, only when the server holds none.
+					uploaded, err := client.Store.PreKeys.UploadedPreKeyCount(t.Context())
+					if err != nil || uploaded <= whatsmeow.WantedPreKeyCount {
+						t.Errorf("the new companion uploaded %d prekeys, %v; want a first batch, over %d", uploaded,
+							err, whatsmeow.WantedPreKeyCount)
 					}
 				} else {
 					synctest.Wait()

@@ -47,8 +47,13 @@ func (s *Server) LinkedWithLID(user string, lid types.JID) *whatsmeow.Client {
 	return s.client(device)
 }
 
+// saveLinkedDevice stores device as jid, linked by phone, the account's identity. A linked device uploaded its first
+// batch of prekeys as it paired, so the fake holds a batch of them.
 func (s *Server) saveLinkedDevice(device *store.Device, jid types.JID, phone *keys.KeyPair) {
 	s.t.Helper()
+	s.mu.Lock()
+	s.prekeys[jid] = whatsmeow.WantedPreKeyCount
+	s.mu.Unlock()
 	device.ID = &jid
 	account, err := accountSigned(phone, device.IdentityKey.Pub[:])
 	if err == nil {

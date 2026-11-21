@@ -84,6 +84,7 @@ type Server struct {
 	files      map[string][]byte
 	gone       map[string]bool
 	sent       map[string]time.Time // when the fake says the client's message of each id was sent (AnswerSend)
+	prekeys    map[types.JID]int    // how many prekeys each device has uploaded
 	uploads    int
 	visits     int // how many times a client fetched the web client's page
 	running    sync.WaitGroup
@@ -116,7 +117,8 @@ func New(t testing.TB) *Server {
 	ctx, cancel := context.WithCancel(context.Background())
 	s := &Server{t: t, ctx: ctx, intermediate: keys.NewKeyPair(), static: keys.NewKeyPair(), chatPath: chat.Path,
 		webHost: web.Host, sessions: map[*session]struct{}{}, companions: map[types.JID]*linkedCompanion{},
-		files: map[string][]byte{}, gone: map[string]bool{}, sent: map[string]time.Time{}}
+		files: map[string][]byte{}, gone: map[string]bool{}, sent: map[string]time.Time{},
+		prekeys: map[types.JID]int{}}
 	s.http = httptest.NewTestServer(t, http.HandlerFunc(s.serveHTTP))
 	t.Cleanup(func() {
 		s.SetOffline(true)
@@ -262,7 +264,7 @@ func (s *Server) session(open *session) error {
 					}
 					continue
 				}
-				answer = new(s.answer(node))
+				answer = new(s.answer(jid, node))
 				if _, active := node.GetOptionalChildByTag("active"); active && node.Attrs["xmlns"] == "passive" {
 					// The offline sync, here of nothing, goes before the answer. Either order works: a client that
 					// disconnects on Connected, which the answer brings, drops a frame still in flight
@@ -291,10 +293,11 @@ func (s *Server) session(open *session) error {
 	}
 }
 
-// answer answers one info query: the media hosts, the prekey count, each user's devices (none), an app state
-// collection with nothing new, a profile picture as not set, a keepalive or passive mode with an empty result, and
-// anything else as not implemented, as WhatsApp answers a query it does not know.
-func (s *Server) answer(query *waBinary.Node) waBinary.Node {
+// answer answers one info query from device: the media hosts, its prekeys (an upload, kept count of, and the count),
+// each user's devices (none), an app state collection with nothing new, a profile picture as not set, a keepalive or
+// passive mode with an empty result, and anything else as not implemented, as WhatsApp answers a query it does not
+// know.
+func (s *Server) answer(device types.JID, query *waBinary.Node) waBinary.Node {
 	result := resultOf(query)
 	switch query.Attrs["xmlns"] {
 	case "w:m":
@@ -303,8 +306,12 @@ func (s *Server) answer(query *waBinary.Node) waBinary.Node {
 				"auth_ttl": strconv.Itoa(int(mediaAuthTTL.Seconds())), "max_buckets": strconv.Itoa(mediaBuckets)},
 			Content: []waBinary.Node{{Tag: "host", Attrs: waBinary.Attrs{"hostname": MediaHost}}}}}
 	case "encrypt":
-		if query.Attrs["type"] == "get" { // a full batch on the server, so the client uploads none
-			count := waBinary.Attrs{"value": strconv.Itoa(whatsmeow.WantedPreKeyCount)}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if upload, ok := query.GetOptionalChildByTag("list"); ok && query.Attrs["type"] == "set" {
+			s.prekeys[device] += len(upload.GetChildren())
+		} else if _, ok := query.GetOptionalChildByTag("count"); ok {
+			count := waBinary.Attrs{"value": strconv.Itoa(s.prekeys[device])}
 			result.Content = []waBinary.Node{{Tag: "count", Attrs: count}}
 		}
 	case "usync":
