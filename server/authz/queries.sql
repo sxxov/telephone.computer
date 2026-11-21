@@ -116,3 +116,13 @@ SELECT user_id FROM space_members WHERE space_id = @space_id ORDER BY user_id;
 -- name: DeleteSpace :execrows
 -- Deletes a Space, and through the cascade its members, assignments, invites, link, requests and entitlement.
 DELETE FROM spaces WHERE id = @id;
+
+-- name: Candidates :many
+-- Every chat a Space's members assigned to it: one by one, or each they registered while their Select All is on (C55).
+-- What Space search asks Check of, chat by chat; it decides nothing.
+SELECT a.owner_id, a.chat_key FROM space_assignments AS a WHERE a.space_id = @space_id
+UNION
+SELECT c.owner_id, c.chat_key FROM space_members AS m
+JOIN chats AS c ON c.owner_id = m.user_id
+WHERE m.space_id = @space_id AND m.select_all_since != 0
+ORDER BY owner_id, chat_key;

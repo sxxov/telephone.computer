@@ -1,0 +1,212 @@
+// Package search is Space search (RFC §7.5, §7.6): it asks authz.Check(ReadMemories) of every chat assigned to a
+// Space, opens the tenant file of each member granted one, with a deadline, and reads only the chats granted: the
+// target chat's recent memories, the memories about the same people, and the BM25 candidates of the target's words,
+// which server/ingest's MatchMemories finds, since only the content path may open them. It reranks the candidates
+// exactly by vector and reports its coverage (NF-11). It never opens content: the words stay a sensitive.Text, and
+// every error is wrapped in sensitive.NewErr where it enters.
+package search
+
+import (
+	"cmp"
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"slices"
+	"sync"
+	"time"
+
+	"connectrpc.com/connect"
+
+	"telephone.computer/server/authz"
+	"telephone.computer/server/ingest"
+	"telephone.computer/server/store"
+	tenantdb "telephone.computer/server/store/tenant/gen"
+	"telephone.computer/server/suggest"
+	"telephone.computer/server/vector"
+	"telephone.computer/shared/sensitive"
+	"telephone.computer/shared/sqltx"
+)
+
+// How many candidates each member's file supplies of each kind (RFC §7.5), before the exact rerank.
+const (
+	matchMax  = 50
+	recentMax = 20
+	peopleMax = 20
+)
+
+// Query is what a Space search looks for, as Actor asks it in Space.
+type Query struct {
+	Actor, Space string
+	// Target is the message to answer; its chat's recent memories are candidates.
+	Target suggest.Target
+	// Words are the target's and its context's text, whose words the BM25 candidates match.
+	Words sensitive.Text
+	// People are the sender refs of the people in the target's context; the memories they stated, or that are about
+	// them, are candidates.
+	People []string
+	// Vector is the target's embedding, by which the candidates are reranked exactly.
+	Vector []float32
+	// Limit is how many hits the search returns, best first.
+	Limit int
+}
+
+// Hit is a memory a search found: its chat, its id, its content and its cosine similarity to the query's vector.
+type Hit struct {
+	suggest.Chat
+	Memory  string
+	Content sensitive.Text
+	Score   float64
+}
+
+// Found is a Space search's hits, best first, the epochs it read, and its coverage: how many members' files it asked, and
+// how many answered by the deadline.
+type Found struct {
+	Hits            []Hit
+	Epochs          suggest.Epochs
+	Asked, Answered int
+}
+
+// Searcher searches Spaces: control.db, the members' tenant files, and how long each file has to answer.
+type Searcher struct {
+	control  *sqltx.File
+	tenants  *store.Tenants
+	deadline time.Duration
+}
+
+// NewSearcher returns a Searcher over control and tenants that gives each member's file deadline to answer.
+func NewSearcher(control *sqltx.File, tenants *store.Tenants, deadline time.Duration) *Searcher {
+	return &Searcher{control: control, tenants: tenants, deadline: deadline}
+}
+
+// Search finds the memories of q's Space that answer q. It asks authz.Check(ReadMemories) of every chat assigned to the
+// Space and opens the file of each owner granted one, reading only the chats granted; a chat refused is never read.
+// When no chat is granted it returns the refusal, a *connect.Error. A file that fails or misses the deadline is not
+// counted as answered, and the search goes on without it.
+func (s *Searcher) Search(ctx context.Context, q Query) (Found, error) {
+	granted, epochs, err := s.grant(ctx, q)
+	if err != nil {
+		return Found{}, err
+	}
+	owners := make([]string, 0, len(granted))
+	for owner := range granted {
+		owners = append(owners, owner)
+	}
+	slices.Sort(owners)
+	found := make([][]Hit, len(owners))
+	answered := make([]bool, len(owners))
+	var wg sync.WaitGroup
+	for i, owner := range owners {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			hits, err := s.read(ctx, owner, granted[owner], q)
+			found[i], answered[i] = hits, err == nil
+		}()
+	}
+	wg.Wait()
+	r := Found{Epochs: epochs, Asked: len(owners)}
+	for i := range owners {
+		if answered[i] {
+			r.Answered++
+			r.Hits = append(r.Hits, found[i]...)
+		}
+	}
+	slices.SortFunc(r.Hits, func(a, b Hit) int { return cmp.Or(cmp.Compare(b.Score, a.Score), cmp.Compare(a.Memory, b.Memory)) })
+	r.Hits = r.Hits[:min(len(r.Hits), q.Limit)]
+	return r, nil
+}
+
+// grant asks Check of each chat assigned to q's Space, and reads the epochs, in one read transaction of control.db. It
+// returns the chats granted, by owner.
+func (s *Searcher) grant(ctx context.Context, q Query) (map[string][]string, suggest.Epochs, error) {
+	granted := map[string][]string{}
+	var epochs suggest.Epochs
+	err := s.control.Read(ctx, func(tx *sql.Tx) error {
+		candidates, err := authz.Candidates(ctx, tx, q.Space)
+		if err != nil {
+			return sensitive.NewErr(err)
+		}
+		var refusal *connect.Error
+		for _, c := range candidates {
+			if _, err := authz.Check(ctx, tx, q.Actor, authz.ReadMemories, c); errors.As(err, &refusal) {
+				continue
+			} else if err != nil {
+				return sensitive.NewErr(err)
+			}
+			granted[c.Owner] = append(granted[c.Owner], c.Chat)
+		}
+		if len(granted) == 0 {
+			return sensitive.NewErr(cmp.Or[error](refusal, connect.NewError(connect.CodePermissionDenied,
+				authz.ErrNotShared)))
+		}
+		epochs, err = suggest.ReadEpochs(ctx, tx, q.Space, q.Target, granted)
+		return sensitive.NewErr(err)
+	})
+	return granted, epochs, err
+}
+
+// candidate is a memory one of the candidate queries found.
+type candidate struct {
+	id, chat, content string
+	vector            []byte
+}
+
+// read finds owner's candidates among chats, the chats granted in their file, within the deadline, and scores each
+// against q's vector.
+func (s *Searcher) read(ctx context.Context, owner string, chats []string, q Query) (hits []Hit, err error) {
+	ctx, cancel := context.WithTimeout(ctx, s.deadline)
+	defer cancel()
+	f, release, err := s.tenants.Open(ctx, owner)
+	if err != nil {
+		return nil, sensitive.NewErr(err)
+	}
+	defer func() { err = errors.Join(err, sensitive.NewErr(release())) }()
+	inChats, err := json.Marshal(chats)
+	if err != nil {
+		return nil, sensitive.NewErr(err)
+	}
+	people, err := json.Marshal(q.People)
+	if err != nil {
+		return nil, sensitive.NewErr(err)
+	}
+	found := map[string]candidate{}
+	err = f.Read(ctx, func(tx *sql.Tx) error {
+		db := tenantdb.New(tx)
+		rows, err := ingest.MatchMemories(ctx, db, q.Words, string(inChats), matchMax)
+		if err != nil {
+			return err
+		}
+		for _, row := range rows {
+			found[row.ID] = candidate{row.ID, row.ChatKey, row.Content, row.Vector}
+		}
+		if q.Target.Owner == owner && slices.Contains(chats, q.Target.Key) {
+			rows, err := db.RecentMemories(ctx, tenantdb.RecentMemoriesParams{ChatKey: q.Target.Key, Limit: recentMax})
+			if err != nil {
+				return sensitive.NewErr(err)
+			}
+			for _, row := range rows {
+				found[row.ID] = candidate{row.ID, row.ChatKey, row.Content, row.Vector}
+			}
+		}
+		if len(q.People) > 0 {
+			rows, err := db.PeopleMemories(ctx, tenantdb.PeopleMemoriesParams{Chats: string(inChats),
+				People: string(people), Limit: peopleMax})
+			if err != nil {
+				return sensitive.NewErr(err)
+			}
+			for _, row := range rows {
+				found[row.ID] = candidate{row.ID, row.ChatKey, row.Content, row.Vector}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, sensitive.NewErr(err)
+	}
+	for _, c := range found {
+		hits = append(hits, Hit{Chat: suggest.Chat{Owner: owner, Key: c.chat}, Memory: c.id, Content: sensitive.NewText(c.content),
+			Score: vector.Cosine(q.Vector, vector.Decode(c.vector))})
+	}
+	return hits, nil
+}

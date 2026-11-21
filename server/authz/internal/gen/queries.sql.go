@@ -66,6 +66,45 @@ func (q *Queries) AssignChat(ctx context.Context, arg AssignChatParams) (int64, 
 	return result.RowsAffected()
 }
 
+const candidates = `-- name: Candidates :many
+SELECT a.owner_id, a.chat_key FROM space_assignments AS a WHERE a.space_id = ?1
+UNION
+SELECT c.owner_id, c.chat_key FROM space_members AS m
+JOIN chats AS c ON c.owner_id = m.user_id
+WHERE m.space_id = ?1 AND m.select_all_since != 0
+ORDER BY owner_id, chat_key
+`
+
+type CandidatesRow struct {
+	OwnerID string
+	ChatKey string
+}
+
+// Every chat a Space's members assigned to it: one by one, or each they registered while their Select All is on (C55).
+// What Space search asks Check of, chat by chat; it decides nothing.
+func (q *Queries) Candidates(ctx context.Context, spaceID string) ([]CandidatesRow, error) {
+	rows, err := q.db.QueryContext(ctx, candidates, spaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CandidatesRow
+	for rows.Next() {
+		var i CandidatesRow
+		if err := rows.Scan(&i.OwnerID, &i.ChatKey); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const deleteSpace = `-- name: DeleteSpace :execrows
 DELETE FROM spaces WHERE id = ?1
 `
