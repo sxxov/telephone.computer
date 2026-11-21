@@ -22,19 +22,19 @@ func (f *flow) spread(node ast.Node) {
 		for i, lhs := range node.Lhs {
 			if index, ok := ast.Unparen(lhs).(*ast.IndexExpr); ok { // a map's key is kept
 				if _, isMap := info.TypeOf(index.X).Underlying().(*types.Map); isMap {
-					f.write(index.X, f.taint(index.Index), true)
+					f.write(index.X, f.marked(index.Index), true)
 				}
 			}
 			var m mark
 			switch {
 			case len(node.Lhs) == len(node.Rhs):
-				m = f.taint(node.Rhs[i])
+				m = f.marked(node.Rhs[i])
 				f.source(lhs, node.Rhs[i])
 			case i == 0 || isCall(node.Rhs[0]):
-				m = f.result(node.Rhs[0], i)
+				m = f.markedResult(node.Rhs[0], i)
 			}
 			if node.Tok != token.ASSIGN && node.Tok != token.DEFINE {
-				m |= f.taint(lhs)
+				m |= f.marked(lhs)
 			}
 			f.write(lhs, m, false)
 		}
@@ -42,10 +42,10 @@ func (f *flow) spread(node ast.Node) {
 		for i, name := range node.Names {
 			switch {
 			case len(node.Values) == len(node.Names):
-				f.write(name, f.taint(node.Values[i]), false)
+				f.write(name, f.marked(node.Values[i]), false)
 				f.source(name, node.Values[i])
 			case len(node.Values) == 1:
-				f.write(name, f.result(node.Values[0], i), false)
+				f.write(name, f.markedResult(node.Values[0], i), false)
 			}
 		}
 	case *ast.RangeStmt:
@@ -53,12 +53,12 @@ func (f *flow) spread(node ast.Node) {
 	case *ast.IncDecStmt:
 		if index, ok := ast.Unparen(node.X).(*ast.IndexExpr); ok {
 			if _, isMap := info.TypeOf(index.X).Underlying().(*types.Map); isMap {
-				f.write(index.X, f.taint(index.Index), true)
+				f.write(index.X, f.marked(index.Index), true)
 			}
 		}
 	case *ast.TypeSwitchStmt: // each clause's binding holds what was switched on
 		if assign, ok := node.Assign.(*ast.AssignStmt); ok {
-			m := f.taint(assign.Rhs[0].(*ast.TypeAssertExpr).X)
+			m := f.marked(assign.Rhs[0].(*ast.TypeAssertExpr).X)
 			for _, clause := range node.Body.List {
 				if v, ok := info.Implicits[clause].(*types.Var); ok {
 					f.markVar(v, m)
@@ -66,7 +66,7 @@ func (f *flow) spread(node ast.Node) {
 			}
 		}
 	case *ast.SendStmt:
-		f.write(node.Chan, f.taint(node.Value), true)
+		f.write(node.Chan, f.marked(node.Value), true)
 	case *ast.CompositeLit:
 		f.setFields(node)
 	case *ast.CallExpr:
@@ -94,7 +94,7 @@ func (f *flow) source(lhs, rhs ast.Expr) {
 // it ranges over (source), as a channel's is of the channel.
 func (f *flow) ranged(node *ast.RangeStmt) {
 	t := f.pass.TypesInfo.TypeOf(node.X)
-	m := f.taint(node.X)
+	m := f.marked(node.X)
 	switch u := t.Underlying().(type) {
 	case *types.Map:
 		f.write(node.Key, m, false)
@@ -127,7 +127,7 @@ func (f *flow) ranged(node *ast.RangeStmt) {
 // element is what an element of type t of the container x holds: a number only what a conversion put there.
 func (f *flow) element(x ast.Expr, t types.Type, m mark) mark {
 	if names.Number(t) {
-		return f.expr(x)
+		return f.markedExpr(x)
 	}
 	return m
 }
@@ -145,7 +145,7 @@ func (f *flow) setFields(lit *ast.CompositeLit) {
 			value = kv.Value
 		}
 		if field != nil {
-			f.markField(field, f.taint(value))
+			f.markField(field, f.marked(value))
 		}
 	}
 }
@@ -160,11 +160,11 @@ func (f *flow) spreadCall(call *ast.CallExpr) {
 	if b, ok := info.Uses[names.Ident(call.Fun)].(*types.Builtin); ok {
 		switch {
 		case b.Name() == "copy" && len(call.Args) == 2:
-			f.write(call.Args[0], f.taint(call.Args[1]), true)
+			f.write(call.Args[0], f.marked(call.Args[1]), true)
 		case b.Name() == "append" && len(call.Args) > 1: // into the backing array the first argument shares
 			var m mark
 			for _, arg := range call.Args[1:] {
-				m |= f.taint(arg)
+				m |= f.marked(arg)
 			}
 			f.write(call.Args[0], m, true)
 		}
@@ -190,19 +190,19 @@ func (f *flow) spreadCall(call *ast.CallExpr) {
 		for i, arg := range args {
 			if params := sig.Params(); params.Len() > 0 {
 				p := params.At(min(i, params.Len()-1))
-				f.markVar(p, f.taint(arg))
+				f.markVar(p, f.marked(arg))
 				f.write(arg, f.outs[p], given.Reference(info.TypeOf(arg)))
 			}
 		}
 		if recv := sig.Recv(); recv != nil && recvArg != nil {
-			f.markVar(recv, f.taint(recvArg))
+			f.markVar(recv, f.marked(recvArg))
 			f.write(recvArg, f.outs[recv], given.Reference(info.TypeOf(recvArg)))
 		}
 	}
 	for _, callee := range f.known.Followed(call) {
 		if params := f.paramsOf(callee); params.Len() > 0 {
 			for i, arg := range call.Args {
-				f.markVar(params.At(min(i, params.Len()-1)), f.taint(arg))
+				f.markVar(params.At(min(i, params.Len()-1)), f.marked(arg))
 			}
 		}
 	}
@@ -237,12 +237,12 @@ func (f *flow) given(call *ast.CallExpr, skip int) mark {
 	var m mark
 	for i, arg := range call.Args {
 		if i != skip {
-			m |= f.taint(arg)
+			m |= f.marked(arg)
 		}
 	}
 	if sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr); ok {
 		if s := f.pass.TypesInfo.Selections[sel]; s != nil && s.Kind() == types.MethodVal {
-			m |= f.taint(sel.X)
+			m |= f.marked(sel.X)
 		}
 	}
 	return m
@@ -256,7 +256,7 @@ func (f *flow) buffer(call *ast.CallExpr) {
 	}
 	var m mark
 	for _, arg := range call.Args {
-		m |= f.taint(arg)
+		m |= f.marked(arg)
 	}
 	switch receiver := typeName(f.pass.TypesInfo.TypeOf(sel.X)); {
 	case slices.Contains(buffers, receiver):
@@ -308,11 +308,11 @@ func (f *flow) returnsOf(body *ast.BlockStmt, results *types.Tuple, put func(int
 			switch {
 			case len(node.Results) == results.Len():
 				for i, x := range node.Results {
-					put(i, f.taint(x))
+					put(i, f.marked(x))
 				}
 			case len(node.Results) == 1:
 				for i := range results.Len() {
-					put(i, f.result(node.Results[0], i))
+					put(i, f.markedResult(node.Results[0], i))
 				}
 			}
 		}

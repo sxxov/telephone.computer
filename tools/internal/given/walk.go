@@ -79,6 +79,29 @@ func (w *Walk) LeavesOf(v *types.Var, yield func(leaf ast.Expr, result int, hidd
 	}
 }
 
+// ResultLeaves calls yield with each leaf x's result'th value reaches, as Leaves does from x: a call's result'th
+// result, or a comma-ok expression's value (result 0; its ok, result 1, holds nothing).
+func (w *Walk) ResultLeaves(x ast.Expr, result int, yield func(leaf ast.Expr, result int, hidden bool)) {
+	w.start()
+	w.leaves(value{x, result}, once(yield))
+}
+
+// ReturnLeaves calls yield with each leaf callee's returns reach as its result'th result, as Leaves does from a call
+// the walk follows to it: callee is a function declaration or literal of the index's files. A return no expression
+// shows yields callee, hidden.
+func (w *Walk) ReturnLeaves(callee ast.Node, result int, yield func(leaf ast.Expr, result int, hidden bool)) {
+	at, ok := callee.(ast.Expr)
+	if decl, isDecl := callee.(*ast.FuncDecl); isDecl {
+		at, ok = decl.Name, true
+	}
+	if !ok {
+		return
+	}
+	w.start()
+	key := w.key(callee)
+	w.all(at, node{key, result}, w.results(key, result), once(yield))
+}
+
 // once hands yield each leaf once.
 func once(yield func(leaf ast.Expr, result int, hidden bool)) func(leaf) bool {
 	seen := map[leaf]bool{}

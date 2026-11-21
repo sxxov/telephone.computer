@@ -3,15 +3,23 @@ package idtoken
 
 import (
 	"crypto/subtle"
+	"encoding/json"
 	"log/slog"
 	"net/http"
 	"os"
+	"strings"
 
 	"telephone.computer/shared/sensitive"
 )
 
 // last is a package variable, which outlives the call.
 var last string
+
+// heldSB and heldJSON are package variables whose fields a consumer writes through another package's function.
+var (
+	heldSB   struct{ sb strings.Builder }
+	heldJSON struct{ v string }
+)
 
 // claims is the package's own struct.
 type claims struct{ nonce string }
@@ -31,11 +39,19 @@ func verify(token, nonce sensitive.Secret) (bool, error) {
 	// Another package's function may take it, a file's or standard error's too: caught only in review.
 	_ = os.WriteFile("/tmp/r20", []byte(sensitive.RevealSecret(token)), 0o600)
 	_, _ = os.Stderr.WriteString(sensitive.RevealSecret(token))
+	heldSB.sb.WriteString(sensitive.RevealSecret(token))
+	_ = json.Unmarshal([]byte(sensitive.RevealSecret(nonce)), &heldJSON.v)
 	r23(sensitive.RevealSecret(token))                                          // the package's own helper is followed
 	slog.Info("planted", "token", sensitive.RevealSecret(token))                // want `a revealed secret goes where it may leave`
 	last = sensitive.RevealSecret(nonce)                                        // want `a revealed secret goes where it may leave`
 	kept := claims{nonce: sensitive.RevealSecret(nonce)}                        // want `a revealed secret goes where it may leave`
 	return kept.nonce == "", &os.PathError{Path: sensitive.RevealSecret(token)} // want `a revealed secret goes where it may leave`
+}
+
+// held logs what verify wrote into the package's fields.
+func held() {
+	slog.Info("x", "sb", heldSB.sb.String()) // want `a revealed secret goes where it may leave` `a revealed secret goes where it may leave`
+	slog.Info("x", "json", heldJSON.v)       // want `a revealed secret goes where it may leave`
 }
 
 // Check hands verify the secrets as they came.

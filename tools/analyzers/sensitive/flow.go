@@ -97,6 +97,16 @@ type flow struct {
 	// consuming says spread is in a consumer's body (consume.go), whose writes into the package's fields check reports
 	// where they are, so they mark no field.
 	consuming bool
+	// walk and whole are the walks over known (reveal.go); decided is what they decided, deciding_ what is being
+	// decided, round in which settling round each was, and grew says this round decided more (deciding).
+	walk, whole *given.Walk
+	decided     map[heldKey]mark
+	byField     map[*types.Var]mark
+	wholeField  map[*types.Var]mark
+	deciding_   map[heldKey]bool
+	round       map[heldKey]int
+	rounds      int
+	grew        bool
 }
 
 // checkFlow reports each use, outside tests, of a revealed value that may let it out. e is the content path's error
@@ -122,6 +132,7 @@ func checkFlow(x *index, e *errs) {
 		}
 	}
 	f.consuming = false
+	f.settle()
 	for _, decl := range bodies {
 		f.check(decl)
 	}
@@ -140,7 +151,7 @@ func (f *flow) markVar(v *types.Var, m mark) {
 	if v == nil {
 		return
 	}
-	if m &^= f.typed(v.Type()); m == 0 || f.vars[v]|m == f.vars[v] || names.Boolean(v.Type()) {
+	if m &^= f.markedType(v.Type()); m == 0 || f.vars[v]|m == f.vars[v] || names.Boolean(v.Type()) {
 		return
 	}
 	f.vars[v] |= m
@@ -151,7 +162,7 @@ func (f *flow) markField(v *types.Var, m mark) {
 	if v = v.Origin(); m == 0 || f.consuming || names.Boolean(v.Type()) {
 		return
 	}
-	if m &^= f.typed(v.Type()); m == 0 || f.fields[v]|m == f.fields[v] {
+	if m &^= f.markedType(v.Type()); m == 0 || f.fields[v]|m == f.fields[v] {
 		return
 	}
 	f.fields[v] |= m

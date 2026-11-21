@@ -11,29 +11,29 @@ import (
 	"telephone.computer/tools/internal/scope"
 )
 
-// What the flow rule (flow.go) says a value holds, from what it marked.
+// What spread (spread.go) says a value holds, from what it marked; the flow rule reads the walks (reveal.go).
 
-// taint is what x holds. A bool holds nothing, and a number only what a conversion of a revealed value put in it; a
-// composite literal holds what its elements hold; any other value what the rule followed into it, and what its type's
-// fields hold.
-func (f *flow) taint(x ast.Expr) mark { return f.taintAs(x, f.pass.TypesInfo.TypeOf(x)) }
+// marked is what x holds by spread's marks, which spread reads until it goes (taint is the walk's). A bool holds
+// nothing, and a number only what a conversion of a revealed value put in it; a composite literal holds what its
+// elements hold; any other value what the rule followed into it, and what its type's fields hold.
+func (f *flow) marked(x ast.Expr) mark { return f.markedAs(x, f.pass.TypesInfo.TypeOf(x)) }
 
-func (f *flow) taintAs(x ast.Expr, t types.Type) mark {
+func (f *flow) markedAs(x ast.Expr, t types.Type) mark {
 	tv := f.pass.TypesInfo.Types[x]
 	switch {
 	case t == nil || tv.Value != nil || tv.IsNil() || tv.IsType() || names.Boolean(t):
 		return 0
 	case names.Number(t):
-		return f.number(x)
+		return f.markedNumber(x)
 	case literal(x):
-		return f.expr(x)
+		return f.markedExpr(x)
 	}
-	return f.expr(x) | f.typed(t)
+	return f.markedExpr(x) | f.markedType(t)
 }
 
-// typed is what any value of type t holds: what its fields hold, and on the content path, an http.Response what its
-// Body does.
-func (f *flow) typed(t types.Type) mark {
+// markedType is what any value of type t holds by spread's marks: what its fields hold, and on the content path, an
+// http.Response what its Body does.
+func (f *flow) markedType(t types.Type) mark {
 	m := f.holds(t)
 	if f.content && typeName(t)+".Body" == answerBody {
 		m |= answered
@@ -53,20 +53,20 @@ func literal(x ast.Expr) bool {
 	return false
 }
 
-// number is what a number holds: what the conversions and the arithmetic that made it put there. A field of a number
-// holds only what was written to it, so a number decoded into a struct is a fact.
-func (f *flow) number(x ast.Expr) mark {
+// markedNumber is what a number holds: what the conversions and the arithmetic that made it put there. A field of a
+// number holds only what was written to it, so a number decoded into a struct is a fact.
+func (f *flow) markedNumber(x ast.Expr) mark {
 	if sel, ok := ast.Unparen(x).(*ast.SelectorExpr); ok {
 		if s := f.pass.TypesInfo.Selections[sel]; s != nil && s.Kind() == types.FieldVal {
 			return f.fields[s.Obj().(*types.Var).Origin()]
 		}
 		return 0
 	}
-	return f.expr(x)
+	return f.markedExpr(x)
 }
 
-// expr is what x holds by what the rule followed into it.
-func (f *flow) expr(x ast.Expr) mark {
+// markedExpr is what x holds by what the rule followed into it.
+func (f *flow) markedExpr(x ast.Expr) mark {
 	info := f.pass.TypesInfo
 	switch x := ast.Unparen(x).(type) {
 	case *ast.Ident:
@@ -74,57 +74,57 @@ func (f *flow) expr(x ast.Expr) mark {
 			return f.vars[v]
 		}
 	case *ast.SelectorExpr:
-		return f.selected(x)
+		return f.markedSelector(x)
 	case *ast.CallExpr:
 		if tuple, ok := info.TypeOf(x).(*types.Tuple); ok {
 			var m mark
 			for i := range tuple.Len() {
-				m |= f.result(x, i)
+				m |= f.markedResult(x, i)
 			}
 			return m
 		}
-		return f.result(x, 0)
+		return f.markedResult(x, 0)
 	case *ast.BinaryExpr:
-		return f.taint(x.X) | f.taint(x.Y)
+		return f.marked(x.X) | f.marked(x.Y)
 	case *ast.UnaryExpr:
-		return f.taint(x.X)
+		return f.marked(x.X)
 	case *ast.StarExpr:
-		return f.taint(x.X)
+		return f.marked(x.X)
 	case *ast.IndexExpr:
-		return f.taint(x.X)
+		return f.marked(x.X)
 	case *ast.SliceExpr:
-		return f.taint(x.X)
+		return f.marked(x.X)
 	case *ast.TypeAssertExpr:
-		return f.taint(x.X)
+		return f.marked(x.X)
 	case *ast.CompositeLit:
 		var m mark
 		for _, elt := range x.Elts {
 			if kv, ok := elt.(*ast.KeyValueExpr); ok {
-				m |= f.taint(kv.Key)
+				m |= f.marked(kv.Key)
 				elt = kv.Value
 			}
-			m |= f.taint(elt)
+			m |= f.marked(elt)
 		}
 		return m
 	}
 	return 0
 }
 
-// selected is what a selector holds: a field what was written to it, and another package's field also what its value
-// holds; a field of an error made outside the content path, or the Body of an answer read on it, is revealed. A method
-// value holds what its receiver does.
-func (f *flow) selected(x *ast.SelectorExpr) mark {
+// markedSelector is what a selector holds: a field what was written to it, and another package's field also what its
+// value holds; a field of an error made outside the content path, or the Body of an answer read on it, is revealed. A
+// method value holds what its receiver does.
+func (f *flow) markedSelector(x *ast.SelectorExpr) mark {
 	sel, ok := f.pass.TypesInfo.Selections[x]
 	switch {
 	case !ok: // a package's variable: no flow follows another package's
 		return 0
 	case sel.Kind() != types.FieldVal:
-		return f.taint(x.X)
+		return f.marked(x.X)
 	}
 	field := sel.Obj().(*types.Var)
 	m := f.fields[field.Origin()]
 	if field.Pkg() != f.pass.Pkg {
-		m |= f.expr(x.X)
+		m |= f.markedExpr(x.X)
 		if f.foreign(x.X) {
 			m |= revealed
 		}
@@ -135,8 +135,8 @@ func (f *flow) selected(x *ast.SelectorExpr) mark {
 	return m
 }
 
-// holds is what a value of type t holds through the fields the rule marked: a struct's, in what scope.Elements finds
-// of t, through named types.
+// holds is what a value of type t holds through the fields the rule marked: a struct's, in what scope.Elements finds of
+// t, through named types.
 func (f *flow) holds(t types.Type) mark {
 	if m, ok := f.held[t]; ok {
 		return m
@@ -186,21 +186,21 @@ func resultType(info *types.Info, call *ast.CallExpr, i int) types.Type {
 	return t
 }
 
-// result is what x's i'th result holds: a call's, or a comma-ok expression's value (a map's element, a type
+// markedResult is what x's i'th result holds: a call's, or a comma-ok expression's value (a map's element, a type
 // assertion's, a receive's).
-func (f *flow) result(x ast.Expr, i int) mark {
+func (f *flow) markedResult(x ast.Expr, i int) mark {
 	info := f.pass.TypesInfo
 	call, ok := ast.Unparen(x).(*ast.CallExpr)
 	if !ok {
 		if tuple, isTuple := info.TypeOf(x).(*types.Tuple); isTuple && i == 0 {
-			return f.taintAs(x, tuple.At(0).Type())
+			return f.markedAs(x, tuple.At(0).Type())
 		} else if !isTuple && i == 0 {
-			return f.taint(x)
+			return f.marked(x)
 		}
 		return 0
 	}
 	if info.Types[call.Fun].IsType() {
-		return f.taint(call.Args[0])
+		return f.marked(call.Args[0])
 	}
 	t := resultType(info, call, i)
 	if t == nil || names.Boolean(t) {
@@ -210,7 +210,7 @@ func (f *flow) result(x ast.Expr, i int) mark {
 		var m mark
 		if b.Name() == "append" || b.Name() == "min" || b.Name() == "max" {
 			for _, arg := range call.Args {
-				m |= f.taint(arg)
+				m |= f.marked(arg)
 			}
 		}
 		return m
@@ -220,14 +220,14 @@ func (f *flow) result(x ast.Expr, i int) mark {
 	switch {
 	case sel != nil && sel.Sel.Name == "Error" && len(call.Args) == 0 && (fn == nil || fn.Pkg() != f.pass.Pkg) &&
 		info.Selections[sel] != nil:
-		if f.taint(sel.X) != 0 || f.foreign(sel.X) { // the text of an error that holds content, or may
+		if f.marked(sel.X) != 0 || f.foreign(sel.X) { // the text of an error that holds content, or may
 			return revealed
 		}
 		return 0
 	case fn == nil:
 		var m mark
 		for _, callee := range f.known.Followed(call) {
-			m |= f.calleeResult(callee, i)
+			m |= f.markedCallee(callee, i)
 		}
 		return m
 	case f.reveals(fn):
@@ -250,7 +250,7 @@ func (f *flow) result(x ast.Expr, i int) mark {
 		var m mark
 		for _, arg := range call.Args {
 			if names.Number(f.pass.TypesInfo.TypeOf(arg)) {
-				m |= f.taint(arg)
+				m |= f.marked(arg)
 			}
 		}
 		return m
@@ -259,7 +259,7 @@ func (f *flow) result(x ast.Expr, i int) mark {
 	callees, _ := f.known.FuncArgs(call)
 	for _, callee := range callees {
 		for i := range f.resultsOf(callee) {
-			m |= f.calleeResult(callee, i)
+			m |= f.markedCallee(callee, i)
 		}
 	}
 	return m
@@ -278,8 +278,8 @@ func (f *flow) resultsOf(callee ast.Node) int {
 	return 0
 }
 
-// calleeResult is what a followed function's i'th result holds.
-func (f *flow) calleeResult(callee ast.Node, i int) mark {
+// markedCallee is what a followed function's i'th result holds.
+func (f *flow) markedCallee(callee ast.Node, i int) mark {
 	var r []mark
 	switch callee := callee.(type) {
 	case *ast.FuncDecl:

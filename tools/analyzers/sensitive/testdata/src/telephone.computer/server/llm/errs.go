@@ -23,7 +23,7 @@ type Kind string
 
 const ProviderError Kind = "provider_error"
 
-func (f *Failure) Error() string { return f.Code }
+func (f *Failure) Error() string { return f.Code } // want `a revealed value goes where it may leave`
 
 var errLocal = errors.New("llm: local")
 
