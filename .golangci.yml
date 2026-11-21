@@ -67,7 +67,8 @@ linters:
         # Raw content never reaches disk (C21, RFC 7.4): the content path (tools/internal/scope.ContentPath) holds it in
         # memory alone, so outside its tests it imports only these packages, each by its exact path, none of which writes
         # a file, opens a socket other than through net/http, or makes a system call. The nodisk analyzer refuses the
-        # few functions and fields here that do. Proposal 0013; a new need is a line here, by proposal.
+        # few functions and fields here that do. Proposal 0013; a new need is a line here, by proposal. tenant/gen runs
+        # only on a handle its caller passes, in match.go alone (proposal 0024, and tenant-queries below).
         content-path:
           list-mode: strict
           files:
@@ -103,8 +104,24 @@ linters:
             - telephone.computer/server/llm$
             - telephone.computer/shared/digest$
             - telephone.computer/shared/direct$
+            # Pure string functions, no I/O: only an encoder may hand them revealed words (proposal 0024).
+            - telephone.computer/shared/searchtext$
             - telephone.computer/shared/sensitive$
+            # Proposal 0024, for ingest.MatchMemories alone: it calls only the reading MatchingMemories, on a handle
+            # server/search passes in. No tenantdb.New outside tests, and no store, sqltx or database/sql import, so
+            # ingest opens nothing; a second use is a new proposal.
+            - telephone.computer/server/store/tenant/gen$
             - telephone.computer/shared/window$
+        # A *tenantdb.Queries carries every write to a tenant file too, so the content path's allow line above reaches
+        # match.go alone (proposal 0024's amendment).
+        tenant-queries:
+          files:
+            - "${config-path}/server/ingest/**"
+            - "!${config-path}/server/ingest/match.go"
+            - "!$test"
+          deny:
+            - pkg: telephone.computer/server/store/tenant/gen$
+              desc: only MatchMemories takes the tenant queries (0024)
     exhaustive:
       default-signifies-exhaustive: false
     forbidigo:

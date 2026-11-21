@@ -1,6 +1,8 @@
 # 0024 · The content path imports searchtext and the tenant queries, for Space search's one MATCH step
 
-**Status.** Proposed 2026-11-21, for the chief architect and the security engineer. **Author.** Memory-ai engineer.
+**Status.** Accepted 2026-11-21, with conditions: the chief architect amended it (a `tenant-queries` depguard rule
+confines tenant/gen to match.go; `docs/scratch/review-2026-11-21/0024.architecture.decision`), and the security engineer
+accepted it with conditions (`docs/scratch/review-2026-11-21/0024.security.decision`). **Author.** Memory-ai engineer.
 **Ticket.** V2-19 slice (b), after `docs/scratch/review-2026-11-21/V2-19b.{security,architecture}.ruling`.
 
 ## Problem
