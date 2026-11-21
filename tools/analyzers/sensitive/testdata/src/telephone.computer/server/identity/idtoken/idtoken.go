@@ -50,7 +50,7 @@ func verify(token, nonce sensitive.Secret) (bool, error) {
 
 // held logs what verify wrote into the package's fields.
 func held() {
-	slog.Info("x", "sb", heldSB.sb.String()) // want `a revealed secret goes where it may leave` `a revealed secret goes where it may leave`
+	slog.Info("x", "sb", heldSB.sb.String()) // want `a revealed secret goes where it may leave`
 	slog.Info("x", "json", heldJSON.v)       // want `a revealed secret goes where it may leave`
 }
 

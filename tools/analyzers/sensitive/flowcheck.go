@@ -106,8 +106,10 @@ func (f *flow) allowed(x ast.Expr, m mark, stack []ast.Node, fn *types.Func) boo
 		if sel, ok := info.Selections[parent]; !ok || sel.Kind() == types.FieldVal {
 			return true
 		}
-		call, ok := stack[len(stack)-2].(*ast.CallExpr) // a method takes its receiver as its call does
-		return ok && call.Fun == parent && f.takes(call, x)
+		// a method takes its receiver as its call does; a call that hands back what its receiver holds is judged
+		// where its result goes, so that one sink is reported once
+		call, ok := stack[len(stack)-2].(*ast.CallExpr)
+		return ok && call.Fun == parent && (f.takes(call, x) || f.taint(call) != 0)
 	case *ast.IndexExpr:
 		_, isMap := info.TypeOf(parent.X).Underlying().(*types.Map)
 		switch stmt := stack[len(stack)-2].(type) {
