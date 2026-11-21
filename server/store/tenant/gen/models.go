@@ -37,6 +37,10 @@ type Memory struct {
 	Invalidated bool
 }
 
+type MemoryFt struct {
+	Text string
+}
+
 type Processed struct {
 	ChatKey   string
 	MessageID string

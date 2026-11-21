@@ -15,6 +15,7 @@ import (
 	"context"
 	"crypto/rand"
 	"database/sql"
+	"database/sql/driver"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -23,13 +24,27 @@ import (
 	"strings"
 	"time"
 
-	_ "modernc.org/sqlite" // registers the "sqlite" driver
+	"modernc.org/sqlite" // registers the "sqlite" driver
 
 	"telephone.computer/server/store/control"
 	controldb "telephone.computer/server/store/control/gen"
 	"telephone.computer/server/store/tenant"
+	"telephone.computer/shared/searchtext"
 	"telephone.computer/shared/sqltx"
 )
+
+// Every connection the "sqlite" driver opens has searchtext_index, through which a tenant file's memory_fts indexes a
+// memory's content as searchtext.IndexText writes it.
+func init() {
+	sqlite.MustRegisterDeterministicScalarFunction("searchtext_index", 1,
+		func(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
+			text, ok := args[0].(string)
+			if !ok {
+				return nil, fmt.Errorf("searchtext_index takes text, not %T", args[0])
+			}
+			return searchtext.IndexText(text), nil
+		})
+}
 
 const (
 	// markerName is the volume marker's file name in the data directory.

@@ -18,6 +18,12 @@ type Chat struct {
 	RegisteredAt int64
 }
 
+type ChatEpoch struct {
+	OwnerID string
+	ChatKey string
+	Epoch   int64
+}
+
 type CommittedWindow struct {
 	UserID      string
 	WindowKey   string
@@ -89,6 +95,7 @@ type Space struct {
 	Color              api.SpaceColor
 	HistoryPaused      bool
 	HistoryContinuedAt int64
+	AccessEpoch        int64
 }
 
 type SpaceAssignment struct {
@@ -156,6 +163,42 @@ type StoreSubscription struct {
 	SaidAt      int64
 	SpaceID     sql.NullString
 	RecheckKey  string
+}
+
+type SuggestionCache struct {
+	ID          int64
+	SpaceID     string
+	OwnerID     string
+	ChatKey     string
+	MessageID   string
+	Model       string
+	Prompt      string
+	AccessEpoch int64
+	TargetRev   int64
+	Generation  int64
+	WrittenAt   int64
+}
+
+type SuggestionDependency struct {
+	CacheID   int64
+	OwnerID   string
+	ChatKey   string
+	MemoryID  string
+	ChatEpoch int64
+}
+
+type SuggestionOption struct {
+	CacheID  int64
+	Position int64
+	Text     string
+	Memories int64
+}
+
+type TargetRev struct {
+	OwnerID   string
+	ChatKey   string
+	MessageID string
+	Rev       int64
 }
 
 type User struct {
