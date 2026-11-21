@@ -38,6 +38,7 @@ import (
 	"telephone.computer/server/sentry"
 	"telephone.computer/server/services"
 	"telephone.computer/server/store"
+	"telephone.computer/server/suggest"
 	"telephone.computer/shared/direct"
 	"telephone.computer/shared/logging"
 )
@@ -145,6 +146,11 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger, ready func
 	defer func() { err = errors.Join(err, data.Close()) }()
 	logger.Info("migrated", logging.Attr.Files(data.Migrated), logging.Attr.Applied(data.Applied),
 		logging.Attr.Erased(data.Erased))
+	// The suggestion cache keeps nothing written before the last restore began: its rows may cite memories newer than
+	// their tenant file's copy (RFC §7.2).
+	if _, err := suggest.Expire(ctx, data.Control, restoredAt); err != nil {
+		return err
+	}
 	// Every erasure not finished runs again, from its first step: a restart or a restore may have cut it short.
 	if err := identity.Requeue(ctx, data.Control, data.Unfinished, boot); err != nil {
 		return err

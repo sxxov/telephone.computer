@@ -1,0 +1,162 @@
+package suggest_test
+
+import (
+	"database/sql"
+	"slices"
+	"testing"
+	"time"
+
+	"telephone.computer/server/store"
+	controldb "telephone.computer/server/store/control/gen"
+	"telephone.computer/server/suggest"
+	apiv1 "telephone.computer/shared/gen/api/v1"
+	"telephone.computer/shared/sqlitetest"
+	"telephone.computer/shared/sqltx"
+)
+
+// control is control.db as the server opens it.
+var control = sqlitetest.New(store.OpenControl)
+
+const family = "space-family"
+
+var (
+	anas      = suggest.Chat{Owner: "ana", Key: "chat-ana"}
+	bobs      = suggest.Chat{Owner: "bob", Key: "chat-bob"}
+	bobsOther = suggest.Chat{Owner: "bob", Key: "chat-bob-other"}
+)
+
+// space adds family to control.db: what a cache row's access epoch is read from.
+func space(t *testing.T, f *sqltx.File) {
+	write(t, f, func(tx *sql.Tx) error {
+		return controldb.New(tx).AddSpace(t.Context(), controldb.AddSpaceParams{ID: family, Name: "Family",
+			Plan: apiv1.Plan_PLAN_TEAM, Color: apiv1.SpaceColor_SPACE_COLOR_BLUE})
+	})
+}
+
+var key = suggest.Key{Space: family, Target: suggest.Target{Chat: anas, Message: "m1"}, Model: "m", Prompt: "p"}
+
+// searched are the epochs a search of family read before anything moved.
+var searched = suggest.Epochs{Chats: map[suggest.Chat]int64{anas: 0, bobs: 0}}
+
+// entry is a generation's write of one option, begun at began, from a memory of bob's chat.
+func entry(text string, began int64, epochs suggest.Epochs) suggest.Entry {
+	return suggest.Entry{Key: key, Generation: time.UnixMilli(began), Epochs: epochs,
+		Dependencies: []suggest.Dependency{{Chat: bobs, Memory: "b-picnic"}},
+		Options:      []suggest.Option{{Text: text, Memories: 1}}}
+}
+
+func write(t *testing.T, f *sqltx.File, fn func(*sql.Tx) error) {
+	if err := f.Write(t.Context(), fn); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// got is the key's options while its row is valid, nil on a miss.
+func got(t *testing.T, f *sqltx.File) []string {
+	var texts []string
+	if err := f.Read(t.Context(), func(tx *sql.Tx) error {
+		options, ok, err := suggest.Get(t.Context(), tx, key)
+		if !ok {
+			return err
+		}
+		texts = []string{}
+		for _, o := range options {
+			texts = append(texts, o.Text)
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return texts
+}
+
+// A row stands until an epoch it recorded moves: its dependency's chat epoch, its target's rev or its Space's access
+// epoch. A write is conditional on the epochs its search read, so one racing a move writes nothing; a write keeps the
+// newer generation's row; and a restore's expiry empties what was written before it.
+func TestTheCacheServesARowOnlyWhileItsEpochsHold(t *testing.T) {
+	t.Parallel()
+	bumpChat := func(tx *sql.Tx) error { return suggest.BumpChat(t.Context(), tx, bobs) }
+	bumpTarget := func(tx *sql.Tx) error { return suggest.BumpTarget(t.Context(), tx, key.Target) }
+	bumpAccess := func(tx *sql.Tx) error {
+		_, err := tx.Exec("UPDATE spaces SET access_epoch = access_epoch + 1")
+		return err
+	}
+	unrelated := func(tx *sql.Tx) error { return suggest.BumpChat(t.Context(), tx, bobsOther) }
+	for name, tc := range map[string]struct {
+		before, after func(*sql.Tx) error
+		entries       []suggest.Entry
+		want          []string
+	}{
+		"as written":                         {nil, nil, []suggest.Entry{entry("yes", 1, searched)}, []string{"yes"}},
+		"another chat moved":                 {nil, unrelated, []suggest.Entry{entry("yes", 1, searched)}, []string{"yes"}},
+		"its dependency's chat moved":        {nil, bumpChat, []suggest.Entry{entry("yes", 1, searched)}, nil},
+		"its target replied to":              {nil, bumpTarget, []suggest.Entry{entry("yes", 1, searched)}, nil},
+		"the Space's access changed":         {nil, bumpAccess, []suggest.Entry{entry("yes", 1, searched)}, nil},
+		"a chat moved after the search read": {bumpChat, nil, []suggest.Entry{entry("yes", 1, searched)}, nil},
+		"a reply after the search read":      {bumpTarget, nil, []suggest.Entry{entry("yes", 1, searched)}, nil},
+		"access changed after the search":    {bumpAccess, nil, []suggest.Entry{entry("yes", 1, searched)}, nil},
+		"a dependency the search never read": {nil, nil, []suggest.Entry{entry("yes", 1,
+			suggest.Epochs{Chats: map[suggest.Chat]int64{anas: 0}})}, nil},
+		"a newer generation replaces": {nil, nil, []suggest.Entry{entry("old", 1, searched), entry("new", 2, searched)},
+			[]string{"new"}},
+		"an older generation leaves the newer": {nil, nil, []suggest.Entry{entry("new", 2, searched),
+			entry("old", 1, searched)}, []string{"new"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := control.Open(t)
+			space(t, f)
+			if tc.before != nil {
+				write(t, f, tc.before)
+			}
+			var wrote bool
+			for _, e := range tc.entries {
+				write(t, f, func(tx *sql.Tx) (err error) {
+					wrote, err = suggest.Put(t.Context(), tx, e, time.UnixMilli(10))
+					return err
+				})
+			}
+			// The last write lands only if its epochs held and no newer generation's row is there.
+			if want := tc.before == nil && name != "a dependency the search never read" &&
+				name != "an older generation leaves the newer"; wrote != want {
+				t.Errorf("the last write wrote %v, want %v", wrote, want)
+			}
+			if tc.after != nil {
+				write(t, f, tc.after)
+			}
+			if got := got(t, f); !slices.Equal(got, tc.want) {
+				t.Errorf("options %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// At boot, the rows written before the last restore began are deleted, and those written since stay; with no restore,
+// none goes.
+func TestARestoreEmptiesWhatWasWrittenBeforeIt(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		restored time.Time
+		want     []string
+	}{
+		"no restore":                 {time.Time{}, []string{"yes"}},
+		"a restore after the write":  {time.UnixMilli(11), nil},
+		"a restore before the write": {time.UnixMilli(10), []string{"yes"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := control.Open(t)
+			space(t, f)
+			write(t, f, func(tx *sql.Tx) error {
+				_, err := suggest.Put(t.Context(), tx, entry("yes", 1, searched), time.UnixMilli(10))
+				return err
+			})
+			if _, err := suggest.Expire(t.Context(), f, tc.restored); err != nil {
+				t.Fatal(err)
+			}
+			if got := got(t, f); !slices.Equal(got, tc.want) {
+				t.Errorf("options %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
