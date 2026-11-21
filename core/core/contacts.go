@@ -68,11 +68,12 @@ func listContacts(ctx context.Context, ul *bridgev2.UserLogin, query string) ([]
 
 // account is the login the account key names (chatkey.AccountKey), or nil for none.
 func (c *Core) account(accountKey string) *bridgev2.UserLogin {
-	if c.bridge == nil {
+	br := c.bridge.Load()
+	if br == nil {
 		return nil
 	}
-	network := c.bridge.Network.GetName().NetworkID
-	for _, ul := range c.bridge.GetAllCachedUserLogins() {
+	network := br.Network.GetName().NetworkID
+	for _, ul := range br.GetAllCachedUserLogins() {
 		if chatkey.AccountKey(network, string(ul.ID)) == accountKey {
 			return ul
 		}

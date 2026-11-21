@@ -66,7 +66,7 @@ func (a *addressBook) ResolveIdentifier(context.Context, string, bool) (*bridgev
 func TestThePickerListsALoginsContactsAsItsConnectorNamesThem(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		c := New(nil, nil)
+		c := New(nil, nil, nil)
 		request := &corev1.ObserveContactsRequest{}
 		if err := c.ObserveContacts(t.Context(), request, nil); !errors.Is(err, ErrNotStarted) {
 			t.Fatalf("ObserveContacts before Start: %v, want ErrNotStarted", err)
@@ -88,7 +88,8 @@ func TestThePickerListsALoginsContactsAsItsConnectorNamesThem(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer br.Stop()
-		book.br, c.bridge = br.Bridge, br.Bridge
+		book.br = br.Bridge
+		c.bridge.Store(br.Bridge)
 		for name, tc := range map[string]struct {
 			account, query          string
 			names, initials, detail []string

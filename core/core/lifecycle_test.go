@@ -190,8 +190,8 @@ func started(db *sql.DB, host corev1.PlatformHostService, transport http.RoundTr
 	if err != nil {
 		return nil, nil, err
 	}
-	c := New(host, transport)
-	c.bridge = br.Bridge
+	c := New(host, transport, nil)
+	c.bridge.Store(br.Bridge)
 	c.probe = func(ctx context.Context, ul *bridgev2.UserLogin) error { return clientOf(ul).probe(ctx) }
 	c.named = func(reference string) *bridgev2.UserLogin {
 		for _, ul := range br.GetAllCachedUserLogins() {
@@ -267,7 +267,7 @@ func meet(toA, toB conn) step {
 
 // withoutBackgroundSync gives a's login a connector with no background sync.
 func withoutBackgroundSync(c *Core, a, _ *client) error {
-	for _, ul := range c.bridge.GetAllCachedUserLogins() {
+	for _, ul := range c.bridge.Load().GetAllCachedUserLogins() {
 		if ul.Client == bridgev2.NetworkAPI(a) {
 			ul.Client = plain{a}
 		}

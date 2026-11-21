@@ -154,7 +154,7 @@ func (c *Core) Foreground(ctx context.Context, _ *corev1.ForegroundRequest) (*co
 		// A connection lives, and reconnects, on its own after Foreground answers, so it keeps ctx's values alone.
 		c.connect(context.WithoutCancel(ctx))
 	case !c.life.offline && c.anyProbeFails(ctx):
-		c.bridge.ResetNetworkConnections()
+		c.bridge.Load().ResetNetworkConnections()
 	}
 	return &corev1.ForegroundResponse{}, nil
 }
@@ -163,6 +163,9 @@ func (c *Core) Foreground(ctx context.Context, _ *corev1.ForegroundRequest) (*co
 // first failure ends the other probes, since the reset that follows replaces every connection. With no bridge there is
 // no login, so none fails.
 func (c *Core) anyProbeFails(ctx context.Context) bool {
+	if c.probe == nil {
+		return false
+	}
 	ctx, cancel := context.WithTimeout(ctx, probeDeadline)
 	defer cancel()
 	var failed atomic.Bool
@@ -345,28 +348,12 @@ func (c *Core) NetworkChanged(_ context.Context, req *corev1.NetworkChangedReque
 	defer c.leave()
 	c.life.offline = !req.GetOnline()
 	if req.GetOnline() && c.life.foreground {
-		if c.bridge != nil {
-			c.bridge.ResetNetworkConnections()
+		if br := c.bridge.Load(); br != nil {
+			br.ResetNetworkConnections()
 		}
 		c.kickUploads()
 	}
 	return &corev1.NetworkChangedResponse{}, nil
-}
-
-// Close ends the core: it stops the upload loop and waits for it, and for each Wake's pass, which its deadline bounds;
-// disconnects the logins; and closes core.sqlite, so a test leaves nothing running. The core takes no call after it.
-func (c *Core) Close() error {
-	c.enter(context.Background())
-	defer c.leave()
-	c.stopUploads(context.Background())
-	c.life.passes.Wait()
-	if c.life.connected {
-		c.disconnect()
-	}
-	if s := c.store.Swap(nil); s != nil {
-		return s.Close()
-	}
-	return nil
 }
 
 // connect connects every login's client, as bridgev2's StartLogins does, but starts no backfill queue: StartLogins
@@ -384,11 +371,12 @@ func (c *Core) disconnect() {
 
 // eachLogin runs fn on every login at once, and returns when every run has. With no bridge there is no login.
 func (c *Core) eachLogin(fn func(*bridgev2.UserLogin)) {
-	if c.bridge == nil {
+	br := c.bridge.Load()
+	if br == nil {
 		return
 	}
 	var wg sync.WaitGroup
-	for _, ul := range c.bridge.GetAllCachedUserLogins() {
+	for _, ul := range br.GetAllCachedUserLogins() {
 		wg.Go(func() { fn(ul) })
 	}
 	wg.Wait()
