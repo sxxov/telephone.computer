@@ -13,9 +13,10 @@ import (
 	"telephone.computer/tools/internal/scope"
 )
 
-// The run on a package that reaches a zerolog with no New and no Logger.Hook, and a zeroconfig with no Config.Compile,
-// as after renames, fails with each rather than refusing nothing; the run on one that reaches neither passes. Both are
-// in a second root, and logtest.T keeps what the run reports instead of failing the test.
+// The run on a package that reaches a zerolog with no New and no Logger.Hook, and a zeroconfig with no Config.Compile
+// and no WriterConfig.Compile, as after renames, fails with each rather than refusing nothing; the run on one that
+// reaches neither passes. Both are in a second root, and logtest.T keeps what the run reports instead of failing the
+// test.
 func TestTheZerologRuleFailsWhenWhatItRefusesIsMissing(t *testing.T) {
 	t.Parallel()
 	run := &logtest.T{TB: t}
@@ -30,6 +31,7 @@ func TestTheZerologRuleFailsWhenWhatItRefusesIsMissing(t *testing.T) {
 		zerologPath + " declares no New",
 		zerologPath + " declares no Logger.Hook",
 		zeroconfigPath + " declares no Config.Compile",
+		zeroconfigPath + " declares no WriterConfig.Compile",
 	} {
 		if want := missing + ": " + reach.ErrNoMethod.Error(); !strings.Contains(reports[0], want) {
 			t.Errorf("the run reported %q; want it to say %s", reports[0], want)

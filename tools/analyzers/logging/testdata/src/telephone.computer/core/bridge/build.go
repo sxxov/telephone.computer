@@ -5,20 +5,18 @@ import (
 	"os"
 
 	"github.com/rs/zerolog"
-	zlog "github.com/rs/zerolog/log"
 	"go.mau.fi/zeroconfig"
 	"maunium.net/go/mautrix/bridgev2/bridgeconfig"
 )
 
 // Any other file builds no zerolog logger that writes or hooks: none given a writer, by New or Output, nor a hook, nor
-// zerolog/log's global, which writes to stderr, nor one zeroconfig compiles. A logger that writes nothing is no risk.
+// one zeroconfig compiles. Importing zerolog/log or zeroconfig is depguard's to refuse, so naming a zeroconfig type is
+// no mark here. A logger that writes nothing is no risk.
 func Build(hook zerolog.Hook) {
 	_ = zerolog.New(os.Stderr)               // want `github.com/rs/zerolog.New gives a logger a writer: bridgev2's logger is bridge.Zerolog's`
 	_ = Zerolog(os.Stderr).Output(os.Stderr) // want `\(github.com/rs/zerolog.Logger\).Output gives a logger a writer`
 	_ = zerolog.Nop().Hook(hook)             // want `\(github.com/rs/zerolog.Logger\).Hook hands each hook`
-	zlog.Print("through the global")         // want `github.com/rs/zerolog/log.Print is zerolog/log's global logger`
-	_ = zlog.Logger                          // want `github.com/rs/zerolog/log.Logger is zerolog/log's global logger`
-	var config zeroconfig.Config             // want `go.mau.fi/zeroconfig.Config compiles a logger that writes files`
+	var config zeroconfig.Config
 	_, _ = config.Compile()                  // want `\(\*go.mau.fi/zeroconfig.Config\).Compile compiles a logger`
 	_ = zerolog.Nop().Level(0)
 }
@@ -30,6 +28,7 @@ type compiles interface{ Compile() (any, error) }
 func Reached(config *bridgeconfig.Config) {
 	var c compiles = &config.Logging // want `converts \*zeroconfig.Config, whose methods include \(\*go.mau.fi/zeroconfig.Config\).Compile, to bridge.compiles`
 	_ = c
+	_, _ = config.Logging.Writers[0].Compile() // want `\(\*go.mau.fi/zeroconfig.WriterConfig\).Compile compiles a writer to files and journald`
 }
 
 // outputs has Output's method, which a zerolog.Logger converted to it would be called by.

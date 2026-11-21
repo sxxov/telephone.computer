@@ -36,6 +36,21 @@ linters:
           deny:
             - pkg: log$
               desc: log with log/slog
+        # bridgev2's logger is bridge.Zerolog's alone, which drops each event's text and fields (C21). Product code, tests
+        # aside, imports neither zerolog/log, whose global logger writes to stderr, nor zeroconfig, which compiles loggers
+        # and writers to files and journald. tools/analyzers/logging refuses the rest: zerolog.New outside Zerolog, and
+        # the methods that give a logger a writer or a hook, however code reaches them.
+        zerolog:
+          files:
+            - "${config-path}/core/**"
+            - "${config-path}/server/**"
+            - "${config-path}/shared/**"
+            - "!$test"
+          deny:
+            - pkg: github.com/rs/zerolog/log$
+              desc: zerolog/log's global logger writes to stderr; bridgev2's logger is bridge.Zerolog's
+            - pkg: go.mau.fi/zeroconfig$
+              desc: zeroconfig compiles loggers that write files and journald; bridgev2's logger is bridge.Zerolog's
         # In tools/, every command starts through tools/internal/command, which strips the variables that point git at a
         # repository and keeps a failed command's stderr for its error. Tests too: a test's git init once marked a
         # repository bare.
