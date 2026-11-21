@@ -61,6 +61,7 @@
 // original the scrubber did not see (it came before the recording) stays
 // keyed bytes, which nothing opens: record the original in the same case.
 //
+// An event's or a poll's edit stays keyed bytes until a case records one.
 // Poll votes are sealed too, but their content is hashes of the poll's
 // options, which no longer match once the options are filler; they stay keyed
 // bytes, so record no poll-vote case. Media files are encrypted with their

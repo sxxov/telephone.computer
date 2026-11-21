@@ -39,12 +39,10 @@ const ivSize = 12
 // sealedPayloadPath is where the report counts the payloads sealed again: the walk of their content counts the rest.
 var sealedPayloadPath = fieldPath(&waE2E.SecretEncryptedMessage{}, "encPayload")
 
-// editUseCases is whatsmeow's DecryptSecretEncryptedMessage's choice of use case by the payload's type.
+// editUseCases is whatsmeow's DecryptSecretEncryptedMessage's choice of use case by the payload's type, for the types
+// the walker opens: a message's edit. An event's or a poll's edit stays keyed bytes until a case records one.
 var editUseCases = map[waE2E.SecretEncryptedMessage_SecretEncType]whatsmeow.MsgSecretType{
-	waE2E.SecretEncryptedMessage_EVENT_EDIT:      whatsmeow.EncSecretEventEdit,
-	waE2E.SecretEncryptedMessage_POLL_EDIT:       whatsmeow.EncSecretPollEdit,
-	waE2E.SecretEncryptedMessage_POLL_ADD_OPTION: whatsmeow.EncSecretPollEdit,
-	waE2E.SecretEncryptedMessage_MESSAGE_EDIT:    whatsmeow.EncSecretMessageEdit,
+	waE2E.SecretEncryptedMessage_MESSAGE_EDIT: whatsmeow.EncSecretMessageEdit,
 }
 
 // learn adds the secrets a recorded value carries: a message's own, a sent message's, each history message's.
