@@ -17,6 +17,22 @@ public enum LoginDisplay: Int32, CaseIterable, Hashable, Sendable, ProtoEnum {
     case qr = 2
     /// Nothing: the user confirms in the network's app.
     case nothing = 3
+    /// Emoji the user matches in the network's app, as the data's characters.
+    case emoji = 4
+}
+
+/// LoginCookieSourceType is the kind of place a cookies field's value is read from.
+public enum LoginCookieSourceType: Int32, CaseIterable, Hashable, Sendable, ProtoEnum {
+    /// A cookie.
+    case cookie = 1
+    /// A key in the page's local storage.
+    case localStorage = 2
+    /// A header of a request the page sends.
+    case requestHeader = 3
+    /// A field in the body of a request the page sends.
+    case requestBody = 4
+    /// A value the app reads in a way of its own, by the source's namespaced name.
+    case special = 5
 }
 
 /// LoginFieldType is the kind of value a login field holds.
@@ -33,6 +49,8 @@ public enum LoginFieldType: Int32, CaseIterable, Hashable, Sendable, ProtoEnum {
     case code = 5
     /// Any other text.
     case text = 7
+    /// One of the field's options.
+    case select = 8
 }
 
 /// SyncState is how a login's connection stands, from bridgev2's bridge state.
@@ -127,7 +145,8 @@ public struct SubmitLoginStepRequest: Hashable, Sendable {
 public struct LoginInput: Hashable, Sendable {
     /// The field's id.
     public var id: String
-    /// What the user typed: a password, a code, a token or a captcha answer, so a credential.
+    /// What the user typed (a password, a code, a token, a captcha answer or a chosen option), or what the web view read
+    /// (a session cookie), so a credential.
     public var value: String
 
     public init(id: String = "", value: String = "") {
@@ -229,13 +248,18 @@ public struct LoginStep: ObservedRow {
     }
 }
 
-/// LoginStepKind is a step's type. The apps draw each once, for every network.
+/// LoginStepKind is a step's type. The apps draw each once, for every network. bridgev2's client_http and webauthn steps
+/// have no type here: the core gives a connector no client HTTP, and ends a login that asks for a passkey with Failed,
+/// as bridgev2's provisioning does under fail_on_webauthn.
 public enum LoginStepKind: Hashable, Sendable {
     /// DisplayAndWait shows something and waits for the network: WhatsApp's pairing code, or a QR code. A new code comes
     /// as a new step.
     case displayAndWait(DisplayAndWait)
     /// UserInput asks for fields, which SubmitLoginStep answers.
     case userInput(UserInput)
+    /// Cookies opens the network's own login page in a web view, and reads values from it once the user has signed in
+    /// there, which SubmitLoginStep answers by each field's id: bridgev2's LoginCookiesParams.
+    case cookies(Cookies)
     /// Complete says the login is linked. It is the login's last row.
     case complete(Complete)
     /// Failed says the login ended without linking: the connector gave up, or the network refused it. It is the login's
@@ -247,7 +271,8 @@ public enum LoginStepKind: Hashable, Sendable {
     public struct DisplayAndWait: Hashable, Sendable {
         /// What to show.
         public var display: LoginDisplay
-        /// The pairing code, or the QR code's text, which holds the link's secret; empty when there is nothing to show.
+        /// The pairing code, the QR code's text or the emoji, which hold the link's secret; empty when there is nothing to
+        /// show.
         public var data: String
 
         public init(display: LoginDisplay, data: String = "") {
@@ -263,6 +288,40 @@ public enum LoginStepKind: Hashable, Sendable {
 
         public init(fields: [LoginField] = []) {
             self.fields = fields
+        }
+    }
+
+    /// Cookies opens the network's own login page in a web view, and reads values from it once the user has signed in
+    /// there, which SubmitLoginStep answers by each field's id: bridgev2's LoginCookiesParams.
+    public struct Cookies: Hashable, Sendable {
+        /// The login page, which the connector fixes.
+        public var url: String
+        /// The user agent the web view sends, or empty for its own.
+        public var userAgent: String
+        /// The cookies the web view sets before it loads the page, to go on with a login begun elsewhere, such as a
+        /// checkpoint.
+        public var initialCookies: [LoginCookie]
+        /// The values to read.
+        public var fields: [LoginCookieField]
+        /// A script, from the connector, that the web view runs in the page: it evaluates to a promise of an object of
+        /// some or all of the fields' values, by id, which resolves once they are found. A field it leaves out is read
+        /// from its sources. Empty for none.
+        public var extractJs: String
+        /// A regular expression the page's URL matches once the user has signed in, or empty. The web view closes itself
+        /// once every required field is read and the URL matches; a user who closes it once every required field is read
+        /// submits the step.
+        public var waitForUrlPattern: String
+        /// Set when the web view loads the page and runs the script without showing it.
+        public var hidden: Bool
+
+        public init(url: String = "", userAgent: String = "", initialCookies: [LoginCookie] = [], fields: [LoginCookieField] = [], extractJs: String = "", waitForUrlPattern: String = "", hidden: Bool = false) {
+            self.url = url
+            self.userAgent = userAgent
+            self.initialCookies = initialCookies
+            self.fields = fields
+            self.extractJs = extractJs
+            self.waitForUrlPattern = waitForUrlPattern
+            self.hidden = hidden
         }
     }
 
@@ -288,6 +347,70 @@ public enum LoginStepKind: Hashable, Sendable {
     }
 }
 
+/// LoginCookie is a cookie the web view sets before it loads the login page.
+public struct LoginCookie: Hashable, Sendable {
+    /// The cookie's name.
+    public var name: String
+    /// Its value: a session's, so a credential.
+    public var value: String
+    /// The domain it is set on.
+    public var domain: String
+    /// The path it is set on; empty is "/".
+    public var path: String
+    /// Set when it is sent over HTTPS alone.
+    public var secure: Bool
+    /// Set when the page's scripts cannot read it.
+    public var httpOnly: Bool
+
+    public init(name: String = "", value: String = "", domain: String = "", path: String = "", secure: Bool = false, httpOnly: Bool = false) {
+        self.name = name
+        self.value = value
+        self.domain = domain
+        self.path = path
+        self.secure = secure
+        self.httpOnly = httpOnly
+    }
+}
+
+/// LoginCookieField is one value a cookies step reads from the web view.
+public struct LoginCookieField: Hashable, Sendable {
+    /// The field's id, which SubmitLoginStep answers it by.
+    public var id: String
+    /// Set when the step cannot be submitted without it.
+    public var required: Bool
+    /// Where the web view may read it, any one of which gives the value.
+    public var sources: [LoginCookieSource]
+    /// A regular expression the value must match, or empty.
+    public var pattern: String
+
+    public init(id: String = "", required: Bool = false, sources: [LoginCookieSource] = [], pattern: String = "") {
+        self.id = id
+        self.required = required
+        self.sources = sources
+        self.pattern = pattern
+    }
+}
+
+/// LoginCookieSource is one place in the web view a cookies field's value may be read from.
+public struct LoginCookieSource: Hashable, Sendable {
+    /// What kind of place.
+    public var type: LoginCookieSourceType
+    /// Its name, which the type gives a meaning: the cookie's name, the local storage key, the request header's name, the
+    /// field's name in a request's parsed body (JSON or multipart form), or the namespaced name of a special value.
+    public var name: String
+    /// For a request header or body, a regular expression the request's URL matches, or empty.
+    public var requestUrlRegex: String
+    /// For a cookie, the domain it is on, or empty.
+    public var cookieDomain: String
+
+    public init(type: LoginCookieSourceType, name: String = "", requestUrlRegex: String = "", cookieDomain: String = "") {
+        self.type = type
+        self.name = name
+        self.requestUrlRegex = requestUrlRegex
+        self.cookieDomain = cookieDomain
+    }
+}
+
 /// LoginField is one value a step asks the user for.
 public struct LoginField: Hashable, Sendable {
     /// The field's id, which SubmitLoginStep answers it by.
@@ -300,13 +423,29 @@ public struct LoginField: Hashable, Sendable {
     public var detail: String
     /// A regular expression the value must match, or empty.
     public var pattern: String
+    /// Set when the field may be left empty.
+    public var optional: Bool
+    /// For a select field, the values to choose from, in order.
+    public var options: [LoginOption]
 
-    public init(id: String = "", type: LoginFieldType, name: String = "", detail: String = "", pattern: String = "") {
+    public init(id: String = "", type: LoginFieldType, name: String = "", detail: String = "", pattern: String = "", optional: Bool = false, options: [LoginOption] = []) {
         self.id = id
         self.type = type
         self.name = name
         self.detail = detail
         self.pattern = pattern
+        self.optional = optional
+        self.options = options
+    }
+}
+
+/// LoginOption is one value a select field offers.
+public struct LoginOption: Hashable, Sendable {
+    /// The value, as the connector names it, which is also what SubmitLoginStep sends when it is chosen.
+    public var value: String
+
+    public init(value: String = "") {
+        self.value = value
     }
 }
 
@@ -687,6 +826,7 @@ extension LoginStepKind: ProtoMessage {
             switch tag.field {
             case 1: value = .displayAndWait(try r.message(LoginStepKind.DisplayAndWait.self))
             case 2: value = .userInput(try r.message(LoginStepKind.UserInput.self))
+            case 3: value = .cookies(try r.message(LoginStepKind.Cookies.self))
             case 4: value = .complete(try r.message(LoginStepKind.Complete.self))
             case 5: value = .failed(try r.message(LoginStepKind.Failed.self))
             default: try r.skip(tag.wire)
@@ -699,6 +839,7 @@ extension LoginStepKind: ProtoMessage {
         switch self {
         case .displayAndWait(let v): w.message(1, v)
         case .userInput(let v): w.message(2, v)
+        case .cookies(let v): w.message(3, v)
         case .complete(let v): w.message(4, v)
         case .failed(let v): w.message(5, v)
         }
@@ -748,6 +889,41 @@ extension LoginStepKind.UserInput: ProtoMessage {
     }
 }
 
+extension LoginStepKind.Cookies: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        var url: String = ""
+        var userAgent: String = ""
+        var initialCookies: [LoginCookie] = []
+        var fields: [LoginCookieField] = []
+        var extractJs: String = ""
+        var waitForUrlPattern: String = ""
+        var hidden: Bool = false
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: url = try r.string()
+            case 2: userAgent = try r.string()
+            case 3: initialCookies.append(try r.message(LoginCookie.self))
+            case 4: fields.append(try r.message(LoginCookieField.self))
+            case 5: extractJs = try r.string()
+            case 6: waitForUrlPattern = try r.string()
+            case 7: hidden = try r.bool()
+            default: try r.skip(tag.wire)
+            }
+        }
+        self.init(url: url, userAgent: userAgent, initialCookies: initialCookies, fields: fields, extractJs: extractJs, waitForUrlPattern: waitForUrlPattern, hidden: hidden)
+    }
+
+    func write(to w: inout ProtoWriter) {
+        w.string(1, url)
+        w.string(2, userAgent)
+        for v in initialCookies { w.message(3, v) }
+        for v in fields { w.message(4, v) }
+        w.string(5, extractJs)
+        w.string(6, waitForUrlPattern)
+        w.bool(7, hidden)
+    }
+}
+
 extension LoginStepKind.Complete: ProtoMessage {
     init(proto r: inout ProtoReader) throws {
         var accountKey: String = ""
@@ -794,6 +970,96 @@ extension LoginStepKind.Failed: Redacting {
     }
 }
 
+extension LoginCookie: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        var name: String = ""
+        var value: String = ""
+        var domain: String = ""
+        var path: String = ""
+        var secure: Bool = false
+        var httpOnly: Bool = false
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: name = try r.string()
+            case 2: value = try r.string()
+            case 3: domain = try r.string()
+            case 4: path = try r.string()
+            case 5: secure = try r.bool()
+            case 6: httpOnly = try r.bool()
+            default: try r.skip(tag.wire)
+            }
+        }
+        self.init(name: name, value: value, domain: domain, path: path, secure: secure, httpOnly: httpOnly)
+    }
+
+    func write(to w: inout ProtoWriter) {
+        w.string(1, name)
+        w.string(2, value)
+        w.string(3, domain)
+        w.string(4, path)
+        w.bool(5, secure)
+        w.bool(6, httpOnly)
+    }
+}
+
+extension LoginCookie: Redacting {
+    public var customMirror: Mirror {
+        Mirror(self, children: ["name": name, "value": Redacted(), "domain": domain, "path": path, "secure": secure, "httpOnly": httpOnly], displayStyle: .struct)
+    }
+}
+
+extension LoginCookieField: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        var id: String = ""
+        var required: Bool = false
+        var sources: [LoginCookieSource] = []
+        var pattern: String = ""
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: id = try r.string()
+            case 2: required = try r.bool()
+            case 3: sources.append(try r.message(LoginCookieSource.self))
+            case 4: pattern = try r.string()
+            default: try r.skip(tag.wire)
+            }
+        }
+        self.init(id: id, required: required, sources: sources, pattern: pattern)
+    }
+
+    func write(to w: inout ProtoWriter) {
+        w.string(1, id)
+        w.bool(2, required)
+        for v in sources { w.message(3, v) }
+        w.string(4, pattern)
+    }
+}
+
+extension LoginCookieSource: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        var type: LoginCookieSourceType? = nil
+        var name: String = ""
+        var requestUrlRegex: String = ""
+        var cookieDomain: String = ""
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: type = try r.enumValue(LoginCookieSourceType.self)
+            case 2: name = try r.string()
+            case 3: requestUrlRegex = try r.string()
+            case 4: cookieDomain = try r.string()
+            default: try r.skip(tag.wire)
+            }
+        }
+        self.init(type: try required(type, "core.v1.LoginCookieSource.type"), name: name, requestUrlRegex: requestUrlRegex, cookieDomain: cookieDomain)
+    }
+
+    func write(to w: inout ProtoWriter) {
+        w.enumValue(1, type)
+        w.string(2, name)
+        w.string(3, requestUrlRegex)
+        w.string(4, cookieDomain)
+    }
+}
+
 extension LoginField: ProtoMessage {
     init(proto r: inout ProtoReader) throws {
         var id: String = ""
@@ -801,6 +1067,8 @@ extension LoginField: ProtoMessage {
         var name: String = ""
         var detail: String = ""
         var pattern: String = ""
+        var optional: Bool = false
+        var options: [LoginOption] = []
         while let tag = try r.next() {
             switch tag.field {
             case 1: id = try r.string()
@@ -808,10 +1076,12 @@ extension LoginField: ProtoMessage {
             case 3: name = try r.string()
             case 4: detail = try r.string()
             case 5: pattern = try r.string()
+            case 6: optional = try r.bool()
+            case 7: options.append(try r.message(LoginOption.self))
             default: try r.skip(tag.wire)
             }
         }
-        self.init(id: id, type: try required(type, "core.v1.LoginField.type"), name: name, detail: detail, pattern: pattern)
+        self.init(id: id, type: try required(type, "core.v1.LoginField.type"), name: name, detail: detail, pattern: pattern, optional: optional, options: options)
     }
 
     func write(to w: inout ProtoWriter) {
@@ -820,6 +1090,25 @@ extension LoginField: ProtoMessage {
         w.string(3, name)
         w.string(4, detail)
         w.string(5, pattern)
+        w.bool(6, optional)
+        for v in options { w.message(7, v) }
+    }
+}
+
+extension LoginOption: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        var value: String = ""
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: value = try r.string()
+            default: try r.skip(tag.wire)
+            }
+        }
+        self.init(value: value)
+    }
+
+    func write(to w: inout ProtoWriter) {
+        w.string(1, value)
     }
 }
 

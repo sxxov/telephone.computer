@@ -53,6 +53,7 @@ var loginDisplayStored = map[LoginDisplay]string{
 	LoginDisplay_LOGIN_DISPLAY_CODE:    "code",
 	LoginDisplay_LOGIN_DISPLAY_QR:      "qr",
 	LoginDisplay_LOGIN_DISPLAY_NOTHING: "nothing",
+	LoginDisplay_LOGIN_DISPLAY_EMOJI:   "emoji",
 }
 
 // Value is x's stored name.
@@ -60,6 +61,25 @@ func (x LoginDisplay) Value() (driver.Value, error) { return storedValue(x, logi
 
 // Scan sets x from its stored name.
 func (x *LoginDisplay) Scan(src any) error { return scanStored(x, src, loginDisplayStored) }
+
+// loginCookieSourceTypeStored is each LoginCookieSourceType case's stored name, as the CHECK in enums.sql lists them.
+var loginCookieSourceTypeStored = map[LoginCookieSourceType]string{
+	LoginCookieSourceType_LOGIN_COOKIE_SOURCE_TYPE_COOKIE:         "cookie",
+	LoginCookieSourceType_LOGIN_COOKIE_SOURCE_TYPE_LOCAL_STORAGE:  "local_storage",
+	LoginCookieSourceType_LOGIN_COOKIE_SOURCE_TYPE_REQUEST_HEADER: "request_header",
+	LoginCookieSourceType_LOGIN_COOKIE_SOURCE_TYPE_REQUEST_BODY:   "request_body",
+	LoginCookieSourceType_LOGIN_COOKIE_SOURCE_TYPE_SPECIAL:        "special",
+}
+
+// Value is x's stored name.
+func (x LoginCookieSourceType) Value() (driver.Value, error) {
+	return storedValue(x, loginCookieSourceTypeStored)
+}
+
+// Scan sets x from its stored name.
+func (x *LoginCookieSourceType) Scan(src any) error {
+	return scanStored(x, src, loginCookieSourceTypeStored)
+}
 
 // loginFieldTypeStored is each LoginFieldType case's stored name, as the CHECK in enums.sql lists them.
 var loginFieldTypeStored = map[LoginFieldType]string{
@@ -69,6 +89,7 @@ var loginFieldTypeStored = map[LoginFieldType]string{
 	LoginFieldType_LOGIN_FIELD_TYPE_EMAIL:        "email",
 	LoginFieldType_LOGIN_FIELD_TYPE_CODE:         "code",
 	LoginFieldType_LOGIN_FIELD_TYPE_TEXT:         "text",
+	LoginFieldType_LOGIN_FIELD_TYPE_SELECT:       "select",
 }
 
 // Value is x's stored name.

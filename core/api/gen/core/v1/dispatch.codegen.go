@@ -29,7 +29,7 @@ type AccountService interface {
 	// StartLogin starts a login on a flow, which ObserveLogin then follows. Starting a flow again cancels the login it
 	// had in progress.
 	StartLogin(ctx context.Context, req *StartLoginRequest) (*StartLoginResponse, error)
-	// SubmitLoginStep answers the login's current step with the user's input.
+	// SubmitLoginStep answers the login's current step: the user's input, or the values the web view read.
 	SubmitLoginStep(ctx context.Context, req *SubmitLoginStepRequest) (*SubmitLoginStepResponse, error)
 	// CancelLogin ends a login in progress, which leaves nothing linked.
 	CancelLogin(ctx context.Context, req *CancelLoginRequest) (*CancelLoginResponse, error)

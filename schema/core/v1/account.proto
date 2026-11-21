@@ -14,7 +14,7 @@ service AccountService {
   // StartLogin starts a login on a flow, which ObserveLogin then follows. Starting a flow again cancels the login it
   // had in progress.
   rpc StartLogin(StartLoginRequest) returns (StartLoginResponse);
-  // SubmitLoginStep answers the login's current step with the user's input.
+  // SubmitLoginStep answers the login's current step: the user's input, or the values the web view read.
   rpc SubmitLoginStep(SubmitLoginStepRequest) returns (SubmitLoginStepResponse);
   // CancelLogin ends a login in progress, which leaves nothing linked.
   rpc CancelLogin(CancelLoginRequest) returns (CancelLoginResponse);
@@ -74,7 +74,8 @@ message SubmitLoginStepRequest {
 message LoginInput {
   // The field's id.
   string id = 1 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
-  // What the user typed: a password, a code, a token or a captcha answer, so a credential.
+  // What the user typed (a password, a code, a token, a captcha answer or a chosen option), or what the web view read
+  // (a session cookie), so a credential.
   string value = 2 [(privacy.v1.sensitivity) = SENSITIVITY_SECRET];
 }
 
@@ -151,12 +152,15 @@ message LoginStep {
   LoginStepKind kind = 4;
 }
 
-// LoginStepKind is a step's type. The apps draw each once, for every network.
+// LoginStepKind is a step's type. The apps draw each once, for every network. bridgev2's client_http and webauthn steps
+// have no type here: the core gives a connector no client HTTP, and ends a login that asks for a passkey with Failed,
+// as bridgev2's provisioning does under fail_on_webauthn.
 message LoginStepKind {
   // The type.
   oneof kind {
     DisplayAndWait display_and_wait = 1;
     UserInput user_input = 2;
+    Cookies cookies = 3;
     Complete complete = 4;
     Failed failed = 5;
   }
@@ -166,7 +170,8 @@ message LoginStepKind {
   message DisplayAndWait {
     // What to show.
     LoginDisplay display = 1;
-    // The pairing code, or the QR code's text, which holds the link's secret; empty when there is nothing to show.
+    // The pairing code, the QR code's text or the emoji, which hold the link's secret; empty when there is nothing to
+    // show.
     string data = 2 [(privacy.v1.sensitivity) = SENSITIVITY_SECRET];
   }
 
@@ -174,6 +179,30 @@ message LoginStepKind {
   message UserInput {
     // The fields, in order.
     repeated LoginField fields = 1;
+  }
+
+  // Cookies opens the network's own login page in a web view, and reads values from it once the user has signed in
+  // there, which SubmitLoginStep answers by each field's id: bridgev2's LoginCookiesParams.
+  message Cookies {
+    // The login page, which the connector fixes.
+    string url = 1 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
+    // The user agent the web view sends, or empty for its own.
+    string user_agent = 2 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
+    // The cookies the web view sets before it loads the page, to go on with a login begun elsewhere, such as a
+    // checkpoint.
+    repeated LoginCookie initial_cookies = 3;
+    // The values to read.
+    repeated LoginCookieField fields = 4;
+    // A script, from the connector, that the web view runs in the page: it evaluates to a promise of an object of
+    // some or all of the fields' values, by id, which resolves once they are found. A field it leaves out is read
+    // from its sources. Empty for none.
+    string extract_js = 5 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
+    // A regular expression the page's URL matches once the user has signed in, or empty. The web view closes itself
+    // once every required field is read and the URL matches; a user who closes it once every required field is read
+    // submits the step.
+    string wait_for_url_pattern = 6 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
+    // Set when the web view loads the page and runs the script without showing it.
+    bool hidden = 7;
   }
 
   // Complete says the login is linked. It is the login's last row.
@@ -199,6 +228,64 @@ enum LoginDisplay {
   LOGIN_DISPLAY_QR = 2;
   // Nothing: the user confirms in the network's app.
   LOGIN_DISPLAY_NOTHING = 3;
+  // Emoji the user matches in the network's app, as the data's characters.
+  LOGIN_DISPLAY_EMOJI = 4;
+}
+
+// LoginCookie is a cookie the web view sets before it loads the login page.
+message LoginCookie {
+  // The cookie's name.
+  string name = 1 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
+  // Its value: a session's, so a credential.
+  string value = 2 [(privacy.v1.sensitivity) = SENSITIVITY_SECRET];
+  // The domain it is set on.
+  string domain = 3 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
+  // The path it is set on; empty is "/".
+  string path = 4 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
+  // Set when it is sent over HTTPS alone.
+  bool secure = 5;
+  // Set when the page's scripts cannot read it.
+  bool http_only = 6;
+}
+
+// LoginCookieField is one value a cookies step reads from the web view.
+message LoginCookieField {
+  // The field's id, which SubmitLoginStep answers it by.
+  string id = 1 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
+  // Set when the step cannot be submitted without it.
+  bool required = 2;
+  // Where the web view may read it, any one of which gives the value.
+  repeated LoginCookieSource sources = 3;
+  // A regular expression the value must match, or empty.
+  string pattern = 4 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
+}
+
+// LoginCookieSource is one place in the web view a cookies field's value may be read from.
+message LoginCookieSource {
+  // What kind of place.
+  LoginCookieSourceType type = 1;
+  // Its name, which the type gives a meaning: the cookie's name, the local storage key, the request header's name, the
+  // field's name in a request's parsed body (JSON or multipart form), or the namespaced name of a special value.
+  string name = 2 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
+  // For a request header or body, a regular expression the request's URL matches, or empty.
+  string request_url_regex = 3 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
+  // For a cookie, the domain it is on, or empty.
+  string cookie_domain = 4 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
+}
+
+// LoginCookieSourceType is the kind of place a cookies field's value is read from.
+enum LoginCookieSourceType {
+  LOGIN_COOKIE_SOURCE_TYPE_UNSPECIFIED = 0;
+  // A cookie.
+  LOGIN_COOKIE_SOURCE_TYPE_COOKIE = 1;
+  // A key in the page's local storage.
+  LOGIN_COOKIE_SOURCE_TYPE_LOCAL_STORAGE = 2;
+  // A header of a request the page sends.
+  LOGIN_COOKIE_SOURCE_TYPE_REQUEST_HEADER = 3;
+  // A field in the body of a request the page sends.
+  LOGIN_COOKIE_SOURCE_TYPE_REQUEST_BODY = 4;
+  // A value the app reads in a way of its own, by the source's namespaced name.
+  LOGIN_COOKIE_SOURCE_TYPE_SPECIAL = 5;
 }
 
 // LoginField is one value a step asks the user for.
@@ -213,6 +300,16 @@ message LoginField {
   string detail = 4 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
   // A regular expression the value must match, or empty.
   string pattern = 5 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
+  // Set when the field may be left empty.
+  bool optional = 6;
+  // For a select field, the values to choose from, in order.
+  repeated LoginOption options = 7;
+}
+
+// LoginOption is one value a select field offers.
+message LoginOption {
+  // The value, as the connector names it, which is also what SubmitLoginStep sends when it is chosen.
+  string value = 1 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
 }
 
 // LoginFieldType is the kind of value a login field holds.
@@ -230,6 +327,8 @@ enum LoginFieldType {
   LOGIN_FIELD_TYPE_CODE = 5;
   // Any other text.
   LOGIN_FIELD_TYPE_TEXT = 7;
+  // One of the field's options.
+  LOGIN_FIELD_TYPE_SELECT = 8;
 }
 
 // ObserveSyncStatusRequest is empty: every linked login is observed.

@@ -17,6 +17,22 @@ enum class LoginDisplay(override val number: Int) : ProtoEnum {
     QR(2),
     // Nothing: the user confirms in the network's app.
     NOTHING(3),
+    // Emoji the user matches in the network's app, as the data's characters.
+    EMOJI(4),
+}
+
+// LoginCookieSourceType is the kind of place a cookies field's value is read from.
+enum class LoginCookieSourceType(override val number: Int) : ProtoEnum {
+    // A cookie.
+    COOKIE(1),
+    // A key in the page's local storage.
+    LOCAL_STORAGE(2),
+    // A header of a request the page sends.
+    REQUEST_HEADER(3),
+    // A field in the body of a request the page sends.
+    REQUEST_BODY(4),
+    // A value the app reads in a way of its own, by the source's namespaced name.
+    SPECIAL(5),
 }
 
 // LoginFieldType is the kind of value a login field holds.
@@ -33,6 +49,8 @@ enum class LoginFieldType(override val number: Int) : ProtoEnum {
     CODE(5),
     // Any other text.
     TEXT(7),
+    // One of the field's options.
+    SELECT(8),
 }
 
 // SyncState is how a login's connection stands, from bridgev2's bridge state.
@@ -216,7 +234,8 @@ data class SubmitLoginStepRequest(
 data class LoginInput(
     // The field's id.
     val id: String = "",
-    // What the user typed: a password, a code, a token or a captcha answer, so a credential.
+    // What the user typed (a password, a code, a token, a captcha answer or a chosen option), or what the web view read
+    // (a session cookie), so a credential.
     val value: String = "",
 ) {
     override fun toString(): String = "LoginInput(id=${id}, value=[redacted])"
@@ -468,14 +487,17 @@ data class LoginStep(
     }
 }
 
-// LoginStepKind is a step's type. The apps draw each once, for every network.
+// LoginStepKind is a step's type. The apps draw each once, for every network. bridgev2's client_http and webauthn steps
+// have no type here: the core gives a connector no client HTTP, and ends a login that asks for a passkey with Failed,
+// as bridgev2's provisioning does under fail_on_webauthn.
 sealed interface LoginStepKind {
     // DisplayAndWait shows something and waits for the network: WhatsApp's pairing code, or a QR code. A new code comes
     // as a new step.
     data class DisplayAndWait(
         // What to show.
         val display: LoginDisplay,
-        // The pairing code, or the QR code's text, which holds the link's secret; empty when there is nothing to show.
+        // The pairing code, the QR code's text or the emoji, which hold the link's secret; empty when there is nothing to
+        // show.
         val data: String = "",
     ) : LoginStepKind {
         override fun toString(): String = "DisplayAndWait(display=${display}, data=[redacted])"
@@ -522,6 +544,66 @@ sealed interface LoginStepKind {
 
             override fun write(w: ProtoWriter, value: LoginStepKind.UserInput) {
                 for (v in value.fields) w.message(1, v, LoginField)
+            }
+        }
+    }
+
+    // Cookies opens the network's own login page in a web view, and reads values from it once the user has signed in
+    // there, which SubmitLoginStep answers by each field's id: bridgev2's LoginCookiesParams.
+    data class Cookies(
+        // The login page, which the connector fixes.
+        val url: String = "",
+        // The user agent the web view sends, or empty for its own.
+        val userAgent: String = "",
+        // The cookies the web view sets before it loads the page, to go on with a login begun elsewhere, such as a
+        // checkpoint.
+        val initialCookies: List<LoginCookie> = emptyList(),
+        // The values to read.
+        val fields: List<LoginCookieField> = emptyList(),
+        // A script, from the connector, that the web view runs in the page: it evaluates to a promise of an object of
+        // some or all of the fields' values, by id, which resolves once they are found. A field it leaves out is read
+        // from its sources. Empty for none.
+        val extractJs: String = "",
+        // A regular expression the page's URL matches once the user has signed in, or empty. The web view closes itself
+        // once every required field is read and the URL matches; a user who closes it once every required field is read
+        // submits the step.
+        val waitForUrlPattern: String = "",
+        // Set when the web view loads the page and runs the script without showing it.
+        val hidden: Boolean = false,
+    ) : LoginStepKind {
+        companion object : ProtoCodec<LoginStepKind.Cookies> {
+            override fun read(r: ProtoReader): LoginStepKind.Cookies {
+                var url = ""
+                var userAgent = ""
+                val initialCookies = mutableListOf<LoginCookie>()
+                val fields = mutableListOf<LoginCookieField>()
+                var extractJs = ""
+                var waitForUrlPattern = ""
+                var hidden = false
+                while (true) {
+                    val tag = r.next() ?: break
+                    when (tag ushr 3) {
+                        1 -> url = r.string()
+                        2 -> userAgent = r.string()
+                        3 -> initialCookies += r.message(LoginCookie)
+                        4 -> fields += r.message(LoginCookieField)
+                        5 -> extractJs = r.string()
+                        6 -> waitForUrlPattern = r.string()
+                        7 -> hidden = r.bool()
+                        else -> r.skip(tag)
+                    }
+                }
+                return LoginStepKind.Cookies(url = url, userAgent = userAgent, initialCookies = initialCookies, fields = fields, extractJs = extractJs, waitForUrlPattern = waitForUrlPattern, hidden = hidden)
+            }
+
+            override fun write(w: ProtoWriter, value: LoginStepKind.Cookies) {
+                w.string(1, value.url)
+                w.string(2, value.userAgent)
+                for (v in value.initialCookies) w.message(3, v, LoginCookie)
+                for (v in value.fields) w.message(4, v, LoginCookieField)
+                w.string(5, value.extractJs)
+                w.string(6, value.waitForUrlPattern)
+                w.bool(7, value.hidden)
             }
         }
     }
@@ -587,6 +669,7 @@ sealed interface LoginStepKind {
                 when (tag ushr 3) {
                     1 -> value = r.message(LoginStepKind.DisplayAndWait)
                     2 -> value = r.message(LoginStepKind.UserInput)
+                    3 -> value = r.message(LoginStepKind.Cookies)
                     4 -> value = r.message(LoginStepKind.Complete)
                     5 -> value = r.message(LoginStepKind.Failed)
                     else -> r.skip(tag)
@@ -599,9 +682,140 @@ sealed interface LoginStepKind {
             when (value) {
                 is LoginStepKind.DisplayAndWait -> w.message(1, value, LoginStepKind.DisplayAndWait)
                 is LoginStepKind.UserInput -> w.message(2, value, LoginStepKind.UserInput)
+                is LoginStepKind.Cookies -> w.message(3, value, LoginStepKind.Cookies)
                 is LoginStepKind.Complete -> w.message(4, value, LoginStepKind.Complete)
                 is LoginStepKind.Failed -> w.message(5, value, LoginStepKind.Failed)
             }
+        }
+    }
+}
+
+// LoginCookie is a cookie the web view sets before it loads the login page.
+data class LoginCookie(
+    // The cookie's name.
+    val name: String = "",
+    // Its value: a session's, so a credential.
+    val value: String = "",
+    // The domain it is set on.
+    val domain: String = "",
+    // The path it is set on; empty is "/".
+    val path: String = "",
+    // Set when it is sent over HTTPS alone.
+    val secure: Boolean = false,
+    // Set when the page's scripts cannot read it.
+    val httpOnly: Boolean = false,
+) {
+    override fun toString(): String = "LoginCookie(name=${name}, value=[redacted], domain=${domain}, path=${path}, secure=${secure}, httpOnly=${httpOnly})"
+
+    companion object : ProtoCodec<LoginCookie> {
+        override fun read(r: ProtoReader): LoginCookie {
+            var name = ""
+            var value = ""
+            var domain = ""
+            var path = ""
+            var secure = false
+            var httpOnly = false
+            while (true) {
+                val tag = r.next() ?: break
+                when (tag ushr 3) {
+                    1 -> name = r.string()
+                    2 -> value = r.string()
+                    3 -> domain = r.string()
+                    4 -> path = r.string()
+                    5 -> secure = r.bool()
+                    6 -> httpOnly = r.bool()
+                    else -> r.skip(tag)
+                }
+            }
+            return LoginCookie(name = name, value = value, domain = domain, path = path, secure = secure, httpOnly = httpOnly)
+        }
+
+        override fun write(w: ProtoWriter, value: LoginCookie) {
+            w.string(1, value.name)
+            w.string(2, value.value)
+            w.string(3, value.domain)
+            w.string(4, value.path)
+            w.bool(5, value.secure)
+            w.bool(6, value.httpOnly)
+        }
+    }
+}
+
+// LoginCookieField is one value a cookies step reads from the web view.
+data class LoginCookieField(
+    // The field's id, which SubmitLoginStep answers it by.
+    val id: String = "",
+    // Set when the step cannot be submitted without it.
+    val required: Boolean = false,
+    // Where the web view may read it, any one of which gives the value.
+    val sources: List<LoginCookieSource> = emptyList(),
+    // A regular expression the value must match, or empty.
+    val pattern: String = "",
+) {
+    companion object : ProtoCodec<LoginCookieField> {
+        override fun read(r: ProtoReader): LoginCookieField {
+            var id = ""
+            var required = false
+            val sources = mutableListOf<LoginCookieSource>()
+            var pattern = ""
+            while (true) {
+                val tag = r.next() ?: break
+                when (tag ushr 3) {
+                    1 -> id = r.string()
+                    2 -> required = r.bool()
+                    3 -> sources += r.message(LoginCookieSource)
+                    4 -> pattern = r.string()
+                    else -> r.skip(tag)
+                }
+            }
+            return LoginCookieField(id = id, required = required, sources = sources, pattern = pattern)
+        }
+
+        override fun write(w: ProtoWriter, value: LoginCookieField) {
+            w.string(1, value.id)
+            w.bool(2, value.required)
+            for (v in value.sources) w.message(3, v, LoginCookieSource)
+            w.string(4, value.pattern)
+        }
+    }
+}
+
+// LoginCookieSource is one place in the web view a cookies field's value may be read from.
+data class LoginCookieSource(
+    // What kind of place.
+    val type: LoginCookieSourceType,
+    // Its name, which the type gives a meaning: the cookie's name, the local storage key, the request header's name, the
+    // field's name in a request's parsed body (JSON or multipart form), or the namespaced name of a special value.
+    val name: String = "",
+    // For a request header or body, a regular expression the request's URL matches, or empty.
+    val requestUrlRegex: String = "",
+    // For a cookie, the domain it is on, or empty.
+    val cookieDomain: String = "",
+) {
+    companion object : ProtoCodec<LoginCookieSource> {
+        override fun read(r: ProtoReader): LoginCookieSource {
+            var type: LoginCookieSourceType? = null
+            var name = ""
+            var requestUrlRegex = ""
+            var cookieDomain = ""
+            while (true) {
+                val tag = r.next() ?: break
+                when (tag ushr 3) {
+                    1 -> type = r.enumValue(LoginCookieSourceType.entries)
+                    2 -> name = r.string()
+                    3 -> requestUrlRegex = r.string()
+                    4 -> cookieDomain = r.string()
+                    else -> r.skip(tag)
+                }
+            }
+            return LoginCookieSource(type = required(type, "core.v1.LoginCookieSource.type"), name = name, requestUrlRegex = requestUrlRegex, cookieDomain = cookieDomain)
+        }
+
+        override fun write(w: ProtoWriter, value: LoginCookieSource) {
+            w.enumValue(1, value.type)
+            w.string(2, value.name)
+            w.string(3, value.requestUrlRegex)
+            w.string(4, value.cookieDomain)
         }
     }
 }
@@ -618,6 +832,10 @@ data class LoginField(
     val detail: String = "",
     // A regular expression the value must match, or empty.
     val pattern: String = "",
+    // Set when the field may be left empty.
+    val optional: Boolean = false,
+    // For a select field, the values to choose from, in order.
+    val options: List<LoginOption> = emptyList(),
 ) {
     companion object : ProtoCodec<LoginField> {
         override fun read(r: ProtoReader): LoginField {
@@ -626,6 +844,8 @@ data class LoginField(
             var name = ""
             var detail = ""
             var pattern = ""
+            var optional = false
+            val options = mutableListOf<LoginOption>()
             while (true) {
                 val tag = r.next() ?: break
                 when (tag ushr 3) {
@@ -634,10 +854,12 @@ data class LoginField(
                     3 -> name = r.string()
                     4 -> detail = r.string()
                     5 -> pattern = r.string()
+                    6 -> optional = r.bool()
+                    7 -> options += r.message(LoginOption)
                     else -> r.skip(tag)
                 }
             }
-            return LoginField(id = id, type = required(type, "core.v1.LoginField.type"), name = name, detail = detail, pattern = pattern)
+            return LoginField(id = id, type = required(type, "core.v1.LoginField.type"), name = name, detail = detail, pattern = pattern, optional = optional, options = options)
         }
 
         override fun write(w: ProtoWriter, value: LoginField) {
@@ -646,6 +868,32 @@ data class LoginField(
             w.string(3, value.name)
             w.string(4, value.detail)
             w.string(5, value.pattern)
+            w.bool(6, value.optional)
+            for (v in value.options) w.message(7, v, LoginOption)
+        }
+    }
+}
+
+// LoginOption is one value a select field offers.
+data class LoginOption(
+    // The value, as the connector names it, which is also what SubmitLoginStep sends when it is chosen.
+    val value: String = "",
+) {
+    companion object : ProtoCodec<LoginOption> {
+        override fun read(r: ProtoReader): LoginOption {
+            var value = ""
+            while (true) {
+                val tag = r.next() ?: break
+                when (tag ushr 3) {
+                    1 -> value = r.string()
+                    else -> r.skip(tag)
+                }
+            }
+            return LoginOption(value = value)
+        }
+
+        override fun write(w: ProtoWriter, value: LoginOption) {
+            w.string(1, value.value)
         }
     }
 }
