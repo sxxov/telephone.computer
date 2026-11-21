@@ -166,6 +166,8 @@ func TestEverySensitiveMethodRedacts(t *testing.T) {
 			// As and Is return a bool; As hands back the wrapped error only into a target of a type the caller names.
 			"Err.As", "Err.Error", "Err.Format", "Err.GoString", "Err.Is", "Err.LogValue", "Err.MarshalJSON",
 			"Err.MarshalText", "Err.String",
+			"Identifier.Format", "Identifier.GoString", "Identifier.LogValue", "Identifier.MarshalJSON",
+			"Identifier.MarshalText", "Identifier.String",
 			"Media.Format", "Media.GoString", "Media.Len", "Media.LogValue", "Media.MarshalJSON", "Media.MarshalText",
 			"Media.String",
 			"Secret.Format", "Secret.GoString", "Secret.Len", "Secret.LogValue", "Secret.MarshalJSON",

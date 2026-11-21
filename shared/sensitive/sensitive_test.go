@@ -18,18 +18,20 @@ import (
 	"telephone.computer/shared/logtest"
 )
 
-// The content and the secret the tests wrap hold the sentinel, which logtest.Holds finds in any form a printer or an
+// The content, secret and identifier the tests wrap hold the sentinel, which logtest.Holds finds in any form a printer or an
 // encoder writes it.
 const (
-	textContent   = logtest.Sentinel + " 明天见"
-	mediaContent  = "media " + logtest.Sentinel
-	secretContent = "token." + logtest.Sentinel
+	textContent       = logtest.Sentinel + " 明天见"
+	mediaContent      = "media " + logtest.Sentinel
+	secretContent     = "token." + logtest.Sentinel
+	identifierContent = logtest.Sentinel
 )
 
 var (
-	text   = NewText(textContent)
-	media  = NewMedia([]byte(mediaContent))
-	secret = NewSecret(secretContent)
+	text       = NewText(textContent)
+	media      = NewMedia([]byte(mediaContent))
+	secret     = NewSecret(secretContent)
+	identifier = NewIdentifier(identifierContent)
 	// failure is a foreign error that quotes content, as a decoder's can, wrapped.
 	failure = NewErr(fmt.Errorf("invalid character in %q: %w", textContent, io.ErrUnexpectedEOF))
 )
@@ -69,6 +71,8 @@ var values = []struct {
 	{"a Secret", secret, true},
 	{"a pointer to a Secret", &secret, true},
 	{"the zero Secret", Secret{}, true},
+	{"an Identifier", identifier, true},
+	{"an Identifier in an exported field", struct{ Doorbell Identifier }{identifier}, true},
 	{"exported fields", exported{"m1", text, media, secret}, true},
 	{"a pointer to exported fields", &exported{"m1", text, media, secret}, true},
 	{"unexported fields", unexported{"m1", text, media, secret}, false},
@@ -173,6 +177,8 @@ func TestEncodingPrintsRedacted(t *testing.T) {
 		{"a nil pointer to a Text", "json", nothing, `null`},
 		{"a Media", "json", media, `"[redacted]"`},
 		{"a Secret", "json", secret, `"[redacted]"`},
+		{"an Identifier", "json", identifier, `"[redacted]"`},
+		{"an Identifier in an exported field", "json", struct{ Doorbell Identifier }{identifier}, `{"Doorbell":"[redacted]"}`},
 		{
 			"exported fields", "json", exported{"m1", text, media, secret},
 			`{"ID":"m1","Body":"[redacted]","Blob":"[redacted]","Key":"[redacted]"}`,

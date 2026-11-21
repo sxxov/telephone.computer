@@ -1,11 +1,12 @@
 // Package sensitive holds raw content on the server: message text, media, and anything that may echo them, such as
 // an upstream error body. It holds the server's secrets too: a credential a request carries, or a key from its
-// configuration. The core holds one kind here: an Err, for an error bridgev2 returns, which can quote a network's
-// text and ids, on its way to the apps. A value prints, logs and encodes as [redacted] however it is reached: through
+// configuration. The server and core hold push doorbells here as identifiers. The core also holds an Err for an
+// error bridgev2 returns, which can quote a network's text and ids, on its way to the apps. A value prints, logs and
+// encodes as [redacted] however it is reached: through
 // fmt, log, log/slog, encoding/json or an encoding.TextMarshaler, directly or inside another value. encoding/gob
 // refuses it.
 //
-// Wrapping is allowed anywhere. The only ways back are RevealText, RevealMedia and RevealSecret. They are functions,
+// Wrapping is allowed anywhere. The only ways back are RevealText, RevealMedia, RevealSecret and RevealIdentifier. They are functions,
 // not methods, so that no interface or type constraint can reach them: every unwrap names one of them. No method of
 // this package returns what a value holds; Len returns only a length. An Err is the one value that keeps another:
 // errors.Is sees the error it wraps, and errors.As and errors.AsType hand it back only into a target of a concrete
@@ -35,7 +36,7 @@ import (
 // Redacted is what every sensitive value prints, logs and encodes as.
 const Redacted = "[redacted]"
 
-// redacted gives Text, Media and Secret their printing and encoding methods.
+// redacted gives sensitive values their printing and encoding methods.
 type redacted struct{}
 
 // String implements fmt.Stringer.
@@ -129,6 +130,24 @@ func RevealSecret(secret Secret) string {
 
 // Len is the credential's length in bytes, so code that may not reveal it can still tell whether one is set.
 func (secret Secret) Len() int { return len(RevealSecret(secret)) }
+
+// Identifier is an opaque identifier such as a push doorbell. The zero Identifier is empty.
+type Identifier struct {
+	redacted
+	// identifier is a closure for the reasons Text's reveal is. Its name keeps the type distinct from Text and Secret.
+	identifier func() string
+}
+
+// NewIdentifier wraps an identifier.
+func NewIdentifier(id string) Identifier { return Identifier{identifier: func() string { return id }} }
+
+// RevealIdentifier returns the identifier for encoding or decoding a push.
+func RevealIdentifier(id Identifier) string {
+	if id.identifier == nil {
+		return ""
+	}
+	return id.identifier()
+}
 
 // Err is an error that may quote raw content: one that a dependency, the standard library or an upstream returned to
 // the content path, such as a decoder's, which can quote its input, or that bridgev2 returned to the core. It prints,
