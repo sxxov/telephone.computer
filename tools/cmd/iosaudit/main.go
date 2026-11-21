@@ -2,7 +2,9 @@
 // (ios/Packages/DesignSystem/Catalogue/Audit) writes one report a page and variant into a folder, as test:ios-l3 has
 // it do; each finding counts under its audit type, in the file and declaration of the view its page shows
 // (tools/catalogue's Pages). It fails on a finding the baseline does not hold, on an entry found less often than it
-// says, and on a run that left a page out or audited one in other variants than the rest.
+// says, and on a run that left a page out or audited one in other variants than the rest. Contrast, Dynamic Type and
+// clipped text are not judged yet: it prints how they moved from their entries, which stay exact, until two runs from
+// a fresh Simulator agree on their counts (the lead's ruling on V2-24, 2026-11-21).
 //
 //	iosaudit [-dry-run] [-verbose] [-shrink [-yes]] [-diff [-base main]] [-findings folder]
 //
@@ -34,7 +36,10 @@ var check = findings.Check{
 	Baseline: "tools/baselines/iosaudit.txt",
 	Header: `The iOS accessibility audit's baseline (tools/baselines, RFC 9.3): what each of Xcode's audit types finds today,
 by the page's view. It only shrinks. mise run test:ios-l3 fails on a finding not listed here and on an entry found
-less often than it says; go run ./tools/cmd/iosaudit -shrink -yes lowers stale entries. Format: see tools/baselines.`,
+less often than it says; go run ./tools/cmd/iosaudit -shrink -yes lowers stale entries. Format: see tools/baselines.
+contrast, dynamicType and textClipped are not judged yet: the run prints how they moved, and fails on nothing.`,
+	Unjudged:    []string{"contrast", "dynamicType", "textClipped"},
+	UnjudgedWhy: "the lead's ruling on V2-24, 2026-11-21: they join the gate once two runs from a fresh Simulator agree",
 	Extra: func(root string) ([]string, []baselines.Finding, error) {
 		pages, err := catalogue.Pages(root)
 		if err != nil {

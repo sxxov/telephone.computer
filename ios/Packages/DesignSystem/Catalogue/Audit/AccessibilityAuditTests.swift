@@ -43,8 +43,8 @@ nonisolated class AccessibilityAuditTests: XCTestCase {
     }
 
     /// How many shards the audit is split into: one class each (AuditShard0 on), which xcodebuild's parallel testing
-    /// hands to Simulator clones as each comes free, as test:ios-l3 runs it; twice its workers, so no clone is left
-    /// with the slowest pages while the others wait.
+    /// hands to Simulator clones as each comes free, as test:ios-l3 runs it; four times its workers, so no clone is
+    /// left with the slowest pages while the others wait.
     static let shards = 12
 
     /// Audits shard's share of every page in every variant: every shards-th of them, from the shard-th.
@@ -77,11 +77,19 @@ nonisolated class AccessibilityAuditTests: XCTestCase {
         ]
         app.launch()
         let scroll = app.scrollViews.firstMatch
+        // A board's page not yet drawn would read as one that fits, and be audited only as far as it showed; a
+        // screen's preview is audited as it is shown, in one screenful.
+        let board = Catalogue.boards.contains { $0.name == page }
+        guard !board || scroll.waitForExistence(timeout: 60) else {
+            throw AuditError.notDrawn
+        }
         // The page's own scroll bar, which says how far down it is; a sample's own list has its own, further in.
         let bar = scroll.children(matching: .other)
             .matching(NSPredicate(format: "label BEGINSWITH %@", "Vertical scroll bar")).firstMatch
         let navigation = app.navigationBars.firstMatch
-        let tally = Tally(screen: app.frame, bar: navigation.exists ? navigation.frame.maxY : app.frame.minY)
+        let tally = Tally(
+            screen: app.frame, bar: navigation.exists ? navigation.frame.maxY : app.frame.minY,
+            drag: (board ? scroll.frame.height : app.frame.height) * Self.drag)
         // A page that fits on the screen has nowhere to scroll: its bar says "1 page".
         let fits = !bar.exists || (Int(bar.label.filter(\.isNumber)) ?? 0) <= 1
         var down = fits ? 100 : Self.percent(bar)
@@ -90,6 +98,10 @@ nonisolated class AccessibilityAuditTests: XCTestCase {
             for types in Self.passes {
                 try app.performAccessibilityAudit(for: types) { issue in
                     tally.add(AuditFinding(issue), at: issue.element?.frame, first: screenful == 1)
+                    if let tall = tally.uncounted.popLast() {
+                        let cut = "an element \(Int(tall)) pt tall is cut, more than screenfuls overlap"
+                        XCTFail("\(page) in \(variant.name): \(cut): shorten AccessibilityAuditTests.drag")
+                    }
                     return true
                 }
             }
@@ -114,12 +126,17 @@ nonisolated class AccessibilityAuditTests: XCTestCase {
         Int((bar.value as? String ?? "").filter(\.isNumber)) ?? 0
     }
 
-    /// Drags the page down by most of its height on the strip the app lays down its left edge when it shows a page
+    /// How far each drag moves the page, as a share of its scroll view's height: half, so two screenfuls overlap by
+    /// more than any element the audit flags is tall, and each is seen whole in one of them (Tally fails one that is
+    /// not).
+    static let drag: CGFloat = 0.5
+
+    /// Drags the page down by drag of its height on the strip the app lays down its left edge when it shows a page
     /// alone (BoardPage), which scrolls the page itself by the drag's length: a sample's own sheet or list takes a
     /// drag on the page.
     @MainActor private func scrollDown(_ scroll: XCUIElement) {
-        let start = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.004, dy: 0.9))
-        let end = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.004, dy: 0.1))
+        let start = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.004, dy: 0.5 + Self.drag / 2))
+        let end = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.004, dy: 0.5 - Self.drag / 2))
         start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.1)
     }
 
@@ -148,17 +165,23 @@ nonisolated class AccessibilityAuditTests: XCTestCase {
 /// height is the bar's own only on the first screenful, before the page scrolls under it. A finding two screenfuls
 /// show counts twice: neither its element's place nor its label tells it apart reproducibly, since the passes that try
 /// other text sizes move the page under it and the system names an inline symbol in one screenful and draws it as a
-/// glyph in the next. A finding that names no element counts once.
+/// glyph in the next. A finding that names no element counts once. One cut on the screen that is taller than two
+/// screenfuls overlap may be whole in neither, so it goes to uncounted, which the audit fails.
 @MainActor final class Tally {
     private(set) var found: [AuditFinding] = []
+    /// The heights of cut elements too tall to be sure a screenful shows them whole.
+    var uncounted: [CGFloat] = []
     private var unplaced: Set<String> = []
     private let screen: CGRect
     private let bar: CGFloat
+    private let overlap: CGFloat
 
-    /// screen is the app's frame, and bar the bottom of its navigation bar (the screen's top if it has none).
-    init(screen: CGRect, bar: CGFloat) {
+    /// screen is the app's frame, bar the bottom of its navigation bar (the screen's top if it has none), and drag
+    /// how far each drag moves the page.
+    init(screen: CGRect, bar: CGFloat, drag: CGFloat) {
         self.screen = screen
         self.bar = bar
+        overlap = screen.maxY - bar - drag
     }
 
     /// Counts finding, whose element is at frame on the screen (none if it names no element), on the page's first
@@ -173,10 +196,19 @@ nonisolated class AccessibilityAuditTests: XCTestCase {
         if frame.maxY <= bar {
             guard first else { return }
         } else if frame.minY < bar || frame.maxY > screen.maxY, frame.height < screen.maxY - bar {
+            if frame.height > overlap {
+                uncounted.append(frame.height)
+            }
             return
         }
         found.append(finding)
     }
+}
+
+/// Why a page's audit could not run.
+enum AuditError: Error {
+    /// The board page's scroll view did not appear after the app launched.
+    case notDrawn
 }
 
 /// What one page in one variant gave the audit: the rules it ran, what each found, and what it took.
