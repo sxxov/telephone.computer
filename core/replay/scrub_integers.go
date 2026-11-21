@@ -5,6 +5,8 @@ import (
 	"strings"
 	"time"
 
+	"go.mau.fi/whatsmeow/proto/waArmadilloXMA"
+	"go.mau.fi/whatsmeow/proto/waConsumerApplication"
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/proto/waHistorySync"
 	"go.mau.fi/whatsmeow/proto/waSyncAction"
@@ -38,6 +40,12 @@ var timePaths = map[string]bool{
 		"businessIsOpenSnapshotMS"): true,
 	// When a click-to-WhatsApp ad's promotion reply expires, in Unix seconds.
 	fieldPath(&waE2E.ContextInfo_ExternalAdReplyInfo{}, "ctwaPromoResponseExpiresAtSeconds"): true,
+	// When an extended content message's target expires, in Unix seconds.
+	fieldPath(&waArmadilloXMA.ExtendedContentMessage{}, "targetExpiringAtSec"): true,
+	// When a group or newsletter admin invite expires, in Unix seconds (msgconv reads one with time.Unix).
+	fieldPath(&waConsumerApplication.ConsumerApplication_GroupInviteMessage{}, "inviteExpiration"): true,
+	fieldPath(&waE2E.GroupInviteMessage{}, "inviteExpiration"):                                     true,
+	fieldPath(&waE2E.NewsletterAdminInviteMessage{}, "inviteExpiration"):                           true,
 }
 
 // isIDField marks an integer id, by its path or its name.
