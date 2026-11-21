@@ -42,19 +42,25 @@ nonisolated class AccessibilityAuditTests: XCTestCase {
         return all.filter(some.split(separator: ",").map(String.init).contains)
     }
 
-    @MainActor func testEveryPageInEveryVariant() {
+    /// How many shards the audit is split into: one class each (AuditShard0 on), which xcodebuild's parallel testing
+    /// hands to Simulator clones as each comes free, as test:ios-l3 runs it; twice its workers, so no clone is left
+    /// with the slowest pages while the others wait.
+    static let shards = 12
+
+    /// Audits shard's share of every page in every variant: every shards-th of them, from the shard-th.
+    @MainActor func audit(shard: Int) {
         continueAfterFailure = true
-        for variant in Variant.all {
-            for page in Self.pages {
-                XCTContext.runActivity(named: "\(page) in \(variant.name)") { _ in
-                    let start = Date.now
-                    do {
-                        let (found, screenfuls) = try audit(page, in: variant)
-                        try report(found, of: page, in: variant, screenfuls: screenfuls, since: start)
-                    } catch {
-                        // No report, so tools/cmd/iosaudit fails the run too; the next page still runs.
-                        XCTFail("\(page) in \(variant.name): the audit did not finish: \(error.localizedDescription)")
-                    }
+        // Variant by variant, so each shard has its share of the largest text, which takes the longest.
+        let all = Variant.all.flatMap { variant in Self.pages.map { ($0, variant) } }
+        for (page, variant) in all.enumerated().filter({ $0.offset % Self.shards == shard }).map(\.element) {
+            XCTContext.runActivity(named: "\(page) in \(variant.name)") { _ in
+                let start = Date.now
+                do {
+                    let (found, screenfuls) = try audit(page, in: variant)
+                    try report(found, of: page, in: variant, screenfuls: screenfuls, since: start)
+                } catch {
+                    // No report, so tools/cmd/iosaudit fails the run too; the next page still runs.
+                    XCTFail("\(page) in \(variant.name): the audit did not finish: \(error.localizedDescription)")
                 }
             }
         }
@@ -197,3 +203,17 @@ struct AuditFinding: Encodable {
         message = "\(issue.compactDescription): \(label)".split(whereSeparator: \.isNewline).joined(separator: " ")
     }
 }
+
+// The audit's shards, AccessibilityAuditTests.shards of them, one class each so parallel testing can split them.
+final class AuditShard0: AccessibilityAuditTests { @MainActor func testShard() { audit(shard: 0) } }
+final class AuditShard1: AccessibilityAuditTests { @MainActor func testShard() { audit(shard: 1) } }
+final class AuditShard2: AccessibilityAuditTests { @MainActor func testShard() { audit(shard: 2) } }
+final class AuditShard3: AccessibilityAuditTests { @MainActor func testShard() { audit(shard: 3) } }
+final class AuditShard4: AccessibilityAuditTests { @MainActor func testShard() { audit(shard: 4) } }
+final class AuditShard5: AccessibilityAuditTests { @MainActor func testShard() { audit(shard: 5) } }
+final class AuditShard6: AccessibilityAuditTests { @MainActor func testShard() { audit(shard: 6) } }
+final class AuditShard7: AccessibilityAuditTests { @MainActor func testShard() { audit(shard: 7) } }
+final class AuditShard8: AccessibilityAuditTests { @MainActor func testShard() { audit(shard: 8) } }
+final class AuditShard9: AccessibilityAuditTests { @MainActor func testShard() { audit(shard: 9) } }
+final class AuditShard10: AccessibilityAuditTests { @MainActor func testShard() { audit(shard: 10) } }
+final class AuditShard11: AccessibilityAuditTests { @MainActor func testShard() { audit(shard: 11) } }

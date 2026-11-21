@@ -26,7 +26,11 @@ targets:
       - package: DesignSystem
       - package: Features
     scheme:
-      testTargets: [CatalogueSnapshots, CatalogueAudit]
+      testTargets:
+        - CatalogueSnapshots
+        # Its shards run side by side on Simulator clones when test:ios-l3 asks for parallel testing.
+        - name: CatalogueAudit
+          parallelizable: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: computer.telephone.catalogue
