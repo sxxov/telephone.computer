@@ -69,4 +69,6 @@ replace telephone.computer/shared => ../shared
 
 replace go.mau.fi/mautrix-whatsapp => ../third_party/gen/go.mau.fi/mautrix-whatsapp
 
+replace go.mau.fi/whatsmeow => ../third_party/gen/go.mau.fi/whatsmeow
+
 replace maunium.net/go/mautrix => ../third_party/gen/maunium.net/go/mautrix

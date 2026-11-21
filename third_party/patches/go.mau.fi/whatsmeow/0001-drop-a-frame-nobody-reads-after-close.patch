@@ -1,0 +1,29 @@
+Subject: [PATCH] socket: check context when sending completed frames to channel
+
+Upstream: https://github.com/tulir/whatsmeow/commit/f1b798561919a9106f284e39078b39a57982625e, committed on
+2026-11-09, closing https://github.com/tulir/whatsmeow/pull/1335. A backport onto 0b0a1cdac3e2, the revision
+mautrix-whatsapp v0.2610.0 requires, of f1b7985's one hunk; upstream's diff at this revision's line numbers. Upstream
+has it, so there is no pull request to send. Remove it at the bump to the first mautrix-whatsapp release whose
+whatsmeow holds f1b7985 (v0.2611.0 requires 19d61352436f, which does).
+
+`FrameSocket.readPump` hands each completed frame to the unbuffered `Frames` channel, whose one reader,
+`NoiseSocket.consumeFrames`, stops when the client disconnects (`Stop` closes `stopConsumer`, then `Close` cancels the
+socket's context). A frame still in flight then blocks the pump on that send for good: it never reads the closed
+connection's error, so its goroutine and the frame leak, once per disconnect: for example the server's offline sync,
+when it comes after the answer to `active` and the client disconnects on `Connected`. Selecting on the socket's
+context drops that frame instead; nothing reads it after close anyway.
+---
+--- a/socket/framesocket.go
++++ b/socket/framesocket.go
+@@ -160,7 +160,10 @@ func (fs *FrameSocket) frameComplete() {
+ 	fs.partialHeader = nil
+ 	fs.incomingLength = 0
+ 	fs.receivedLength = 0
+-	fs.Frames <- data
++	select {
++	case fs.Frames <- data:
++	case <-fs.cancelCtx.Done():
++	}
+ }
+
+ func (fs *FrameSocket) processData(msg []byte) {
