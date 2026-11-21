@@ -17,8 +17,8 @@ func (f *flow) out(v *types.Var) mark { return f.outs[v] }
 
 // settleOuts decides what the package writes into what each parameter and receiver refers to, which its callers'
 // arguments then hold: what given's index shows written into it (given.Index.Written), which holds what is written
-// through the parameters it is handed to, and what each method called on it writes through its receiver, until none
-// holds more. A write into a value that refers to nothing changes the callee's copy alone.
+// through the parameters it is handed to, and what each method called on it, or on a local copy of it (copies), writes
+// through its receiver, until none holds more. A write into a value that refers to nothing changes the callee's copy alone.
 func (f *flow) settleOuts() {
 	f.outs = map[*types.Var]mark{}
 	var vars []*types.Var
@@ -51,7 +51,9 @@ func (f *flow) settleOuts() {
 			}
 			if v := root(f.pass.TypesInfo, sel.X); v != nil && fn.Origin().Signature().Recv() != nil &&
 				refers(v.Type(), map[types.Type]bool{}) {
-				hands = append(hands, handing{v, fn.Origin().Signature().Recv()})
+				for _, copied := range f.copies(v) {
+					hands = append(hands, handing{copied, fn.Origin().Signature().Recv()})
+				}
 			}
 			return true
 		})
@@ -65,6 +67,27 @@ func (f *flow) settleOuts() {
 			}
 		}
 	}
+}
+
+// copies are v and what it refers to as well: each variable a local among them was given and aliases
+// (given.Index.Aliased), transitively, as staysIn walks them, so that a write through a local copy of a parameter or a
+// receiver goes to it too.
+func (f *flow) copies(v *types.Var) []*types.Var {
+	seen := map[*types.Var]bool{v: true}
+	all := []*types.Var{v}
+	for i := 0; i < len(all); i++ {
+		u := all[i]
+		if _, isParam := f.params[u]; isParam || f.receivers[u] != nil {
+			continue // its callers' arguments are judged at each call (writtenOut)
+		}
+		for _, source := range f.known.Aliased(u) {
+			if r := root(f.pass.TypesInfo, source); r != nil && !seen[r] {
+				seen[r] = true
+				all = append(all, r)
+			}
+		}
+	}
+	return all
 }
 
 // refers says a value of type t refers to what a write through it changes: it is a reference (given.Reference), an
