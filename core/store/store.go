@@ -38,10 +38,22 @@ func (connector) Driver() driver.Driver { return sqliteDriver }
 
 // connectorTo is the connector to the file at path with the query's parameters.
 func connectorTo(path, query string) connector {
-	return connector((&url.URL{Scheme: "file", Path: path, RawQuery: query}).String())
+	return connector(sqliteURI(path, query))
+}
+
+func sqliteURI(path, query string) string {
+	return (&url.URL{Scheme: "file", Path: path, RawQuery: query}).String()
 }
 
 func open(path, query string) *sql.DB { return sql.OpenDB(connectorTo(path, query)) }
+
+// OpenNetwork opens a network's own SQLite file, whose connector tables may hold raw message bodies (a history sync's
+// data), so secure_delete=on zeroes deleted rows as core.sqlite's writer does. The bridge owns its schema and closes it
+// when it stops.
+func OpenNetwork(path string) (*sql.DB, error) {
+	return sql.Open("sqlite3", sqliteURI(path, fmt.Sprintf("_journal_mode=WAL&_foreign_keys=on&_secure_delete=on"+
+		"&_txlock=immediate&_busy_timeout=%d", busyTimeout)))
+}
 
 // Store is an open core.sqlite: one writer connection and a pool of WAL readers.
 type Store struct {

@@ -2,9 +2,7 @@ package core
 
 import (
 	"context"
-	"database/sql"
 	"errors"
-	"net/url"
 	"os"
 	"path/filepath"
 
@@ -29,9 +27,7 @@ func (c *Core) openBridge(ctx context.Context, dir string, s *store.Store) (*bri
 		return nil, err
 	}
 	name := c.network.Connector.GetName().NetworkID
-	uri := url.URL{Scheme: "file", Path: filepath.Join(networks, name+".sqlite"),
-		RawQuery: "_journal_mode=WAL&_foreign_keys=on&_txlock=immediate&_busy_timeout=5000"}
-	db, err := sql.Open("sqlite3", uri.String())
+	db, err := store.OpenNetwork(filepath.Join(networks, name+".sqlite"))
 	if err != nil {
 		return nil, err
 	}
