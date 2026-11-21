@@ -70,7 +70,8 @@ var whatsAppTypes = []any{
 	&events.PrivacySettings{}, &events.OfflineSyncPreview{}, &events.OfflineSyncCompleted{},
 	&events.MediaRetryError{}, &events.MediaRetry{}, &events.Blocklist{}, &events.BlocklistChange{},
 	&events.MexNotificationData{}, &events.NewsletterJoin{}, &events.NewsletterLeave{},
-	&events.NewsletterMuteChange{}, &events.NewsletterLiveUpdate{}, &events.NotifyAccountReachoutTimelock{},
+	&events.NewsletterMuteChange{}, &events.NewsletterMilestone{}, &events.NewsletterLiveUpdate{},
+	&events.NotifyAccountReachoutTimelock{},
 	&SendResult{}, &MatrixResult{}, &Failure{},
 }
 

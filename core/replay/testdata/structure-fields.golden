@@ -258,6 +258,7 @@ events.KeepAliveTimeout.ErrorCount
 events.LoggedOut.Reason
 events.MediaRetryError.Code
 events.Message.RetryCount
+events.NewsletterMilestone.Value
 events.OfflineSyncCompleted.Count
 events.OfflineSyncPreview.AppDataChanges
 events.OfflineSyncPreview.Messages

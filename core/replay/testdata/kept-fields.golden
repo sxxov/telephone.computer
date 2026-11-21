@@ -54,6 +54,7 @@ events.JoinedGroup.Reason
 events.JoinedGroup.Type
 events.MexNotificationData.OpName
 events.NewsletterLeave.Role
+events.NewsletterMilestone.Type
 events.NewsletterMuteChange.Mute
 events.NotifyAccountReachoutTimelock.EnforcementType
 events.PairError.Platform
