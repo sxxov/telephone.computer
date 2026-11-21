@@ -52,6 +52,7 @@ type logins struct {
 type login struct {
 	key, flow string
 	network   string // the connector's network id, which names the account the login links
+	bridge    *bridgev2.Bridge
 	process   bridgev2.LoginProcess
 	ctx       context.Context // ends when the login is canceled or its time runs out
 	cancel    context.CancelFunc
@@ -63,6 +64,8 @@ type login struct {
 	row  *corev1.LoginStep   // the row ObserveLogin shows: the current step, or the last; nil before the first and once canceled
 	step *bridgev2.LoginStep // the connector's step that row shows while it waits for the user's input
 	over bool                // set once the login completed, failed or was canceled
+	// unlink is set when the user ended the login, by canceling it or starting its flow again.
+	unlink bool
 	// changed closes when row or over changes, and is then replaced.
 	changed chan struct{}
 }
@@ -114,7 +117,7 @@ func (c *Core) StartLogin(ctx context.Context, req *corev1.StartLoginRequest) (*
 		return nil, errNotCreated
 	}
 	lctx, cancel := context.WithTimeout(br.BackgroundCtx, loginLife)
-	l := &login{key: rand.Text(), flow: req.GetFlowKey(), network: network, process: process, ctx: lctx,
+	l := &login{key: rand.Text(), flow: req.GetFlowKey(), network: network, bridge: br, process: process, ctx: lctx,
 		cancel: cancel, submitted: make(chan map[string]string, 1), changed: make(chan struct{})}
 	c.logins.put(l)
 	go c.drive(l)
@@ -185,7 +188,7 @@ func answer(step *bridgev2.LoginStep, given map[string]string) (map[string]strin
 // runs returns.
 func (c *Core) CancelLogin(_ context.Context, req *corev1.CancelLoginRequest) (*corev1.CancelLoginResponse, error) {
 	if l := c.logins.remove(req.GetLoginKey()); l != nil {
-		l.end()
+		l.end(true)
 	}
 	return &corev1.CancelLoginResponse{}, nil
 }
@@ -236,7 +239,7 @@ func (c *Core) endLogins() {
 	c.logins.byKey, c.logins.byFlow = nil, nil
 	c.logins.mu.Unlock()
 	for _, l := range all {
-		l.end()
+		l.end(false)
 	}
 	c.logins.driving.Wait()
 }
@@ -255,7 +258,7 @@ func (ls *logins) put(l *login) {
 	ls.driving.Add(1)
 	ls.mu.Unlock()
 	if old != nil {
-		old.end()
+		old.end(true)
 	}
 }
 

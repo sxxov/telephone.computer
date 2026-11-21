@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"maunium.net/go/mautrix/bridgev2"
+	"maunium.net/go/mautrix/bridgev2/bridgeconfig"
+	"maunium.net/go/mautrix/bridgev2/database"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/bridge"
@@ -26,11 +28,13 @@ import (
 )
 
 // script is a login process whose every call the test answers, as a connector's would be: each call the core makes
-// arrives on calls, and returns what the test sends on replies, or its context's error once that ends.
+// arrives on calls, and returns what the test sends on replies, or its context's error once that ends. A deaf script
+// waits for the test's reply whatever its context, as a connector does that finishes linking after it is canceled.
 type script struct {
 	calls    chan call
 	replies  chan reply
 	canceled atomic.Int32
+	deaf     bool
 }
 
 // call is one call the core made to a login process, with the values it submitted.
@@ -59,13 +63,28 @@ func (s *script) do(ctx context.Context, method string, values map[string]string
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
+	done := ctx.Done()
+	if s.deaf {
+		done = nil
+	}
 	select {
 	case r := <-s.replies:
 		return r.step, r.err
-	case <-ctx.Done():
+	case <-done:
 		return nil, ctx.Err()
 	}
 }
+
+// remote is a linked login's client: it counts the times bridgev2 logs it out of the network.
+type remote struct {
+	bridgev2.NetworkAPI
+	loggedOut atomic.Int32
+}
+
+func (r *remote) LogoutRemote(context.Context) { r.loggedOut.Add(1) }
+
+// Disconnect has nothing to end: the client has no connection.
+func (r *remote) Disconnect() {}
 
 func (s *script) Start(ctx context.Context) (*bridgev2.LoginStep, error) {
 	return s.do(ctx, "start", nil)
@@ -111,9 +130,16 @@ const flow = "testnet/code"
 // linking returns a core running a network whose one flow's logins are each made by process, and what stops it. Its
 // log goes to log.
 func linking(t *testing.T, log io.Writer, process func() bridgev2.LoginProcess) (*Core, func()) {
+	c := New(nil, nil, nil)
+	c.log = logging.New(log)
+	if _, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir()}); err != nil {
+		t.Fatal(err)
+	}
 	network := &bridgetest.Network{ID: "testnet", Flows: []bridgev2.LoginFlow{{ID: "code", Name: "Pairing code",
-		Description: "Type a code into the app"}}, Login: func(string) bridgev2.LoginProcess { return process() }}
-	built, err := bridge.Build(sqlitetest.Empty.Open(t), bridgetest.NoMatrix{}, network, nil, logging.New(io.Discard))
+		Description: "Type a code into the app"}}, Login: func(string) bridgev2.LoginProcess { return process() },
+		Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return &remote{} }}
+	built, err := bridge.Build(sqlitetest.Empty.Open(t), bridge.New(c.store.Load(), logging.New(io.Discard)), network,
+		&bridgeconfig.BridgeConfig{}, logging.New(io.Discard))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,8 +147,6 @@ func linking(t *testing.T, log io.Writer, process func() bridgev2.LoginProcess) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := New(nil, nil, nil)
-	c.log = logging.New(log)
 	c.bridge.Store(br.Bridge)
 	return c, func() {
 		if err := c.Close(); err != nil {
@@ -497,4 +521,124 @@ func TestALoginEndsWhenCanceledRestartedOrClosed(t *testing.T) {
 			})
 		})
 	}
+}
+
+// The connector may link the account after the login ended, as a connector that finishes its last step regardless
+// does. A login whose time ran out shows it complete, and the core's Close keeps it; one the user canceled, or whose
+// flow they started again, is logged out through bridgev2, so canceling leaves nothing linked.
+func TestALoginLinkedAfterItEndedIsKeptOnlyIfTheUserDidNotCancelIt(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		end      func(t *testing.T, c *Core, key string) (wait func()) // nil lets the login's time run out
+		unlinked bool
+		shown    bool
+	}{
+		"canceled": {unlinked: true, end: func(t *testing.T, c *Core, key string) func() {
+			if _, err := c.CancelLogin(t.Context(), &corev1.CancelLoginRequest{LoginKey: key}); err != nil {
+				t.Fatal(err)
+			}
+			return func() {}
+		}},
+		"restarted": {unlinked: true, end: func(t *testing.T, c *Core, _ string) func() {
+			start(t, c)
+			return func() {}
+		}},
+		"too long": {shown: true}, // no end: the login's time runs out
+		"closed": {end: func(t *testing.T, c *Core, _ string) func() {
+			closed := make(chan error, 1)
+			go func() { closed <- c.Close() }()
+			synctest.Wait()
+			return func() {
+				if err := <-closed; err != nil {
+					t.Error(err)
+				}
+			}
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				s := newScript()
+				s.deaf = true
+				c, stop := linking(t, io.Discard, func() bridgev2.LoginProcess { return s })
+				defer stop()
+				br := c.bridge.Load()
+				key := start(t, c)
+				o := observe(c, key)
+				s.answers(t, "start", &bridgev2.LoginStep{Type: bridgev2.LoginStepTypeDisplayAndWait, StepID: "code",
+					DisplayAndWaitParams: &bridgev2.LoginDisplayAndWaitParams{Type: bridgev2.LoginDisplayTypeCode,
+						Data: "ABCD-1234"}}, nil)
+				<-s.calls // the core waits with the connector
+				wait := func() {}
+				if tc.end == nil {
+					time.Sleep(loginLife)
+				} else {
+					wait = tc.end(t, c, key)
+				}
+				user, err := br.GetUserByMXID(t.Context(), bridge.UserID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				ul, err := user.NewLogin(t.Context(), &database.UserLogin{ID: "late"}, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				s.replies <- reply{step: &bridgev2.LoginStep{Type: bridgev2.LoginStepTypeComplete, StepID: "done",
+					CompleteParams: &bridgev2.LoginCompleteParams{UserLoginID: ul.ID, UserLogin: ul}}}
+				synctest.Wait()
+				wait()
+				gone := br.GetCachedUserLoginByID("late") == nil
+				if out := ul.Client.(*remote).loggedOut.Load(); gone != tc.unlinked || out != map[bool]int32{true: 1}[tc.unlinked] {
+					t.Errorf("the late login is gone: %t, logged out %d times; want gone %t", gone, out, tc.unlinked)
+				}
+				if tc.shown {
+					if done := o.shown(t); done.GetKind().GetComplete().GetAccountKey() != chatkey.AccountKey("testnet", "late") {
+						t.Errorf("the login whose time ran out shows %v; want it complete", done)
+					}
+				}
+			})
+		})
+	}
+}
+
+// What the user gives and what the connector shows reach the screen and the connector, and nothing else: no log
+// line and no error holds the password typed, the code shown, a cookie the web view sets or reads, or a connector's
+// error text.
+func TestALoginsSecretsReachNeitherTheLogNorAnError(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		log := logtest.New(t)
+		s := newScript()
+		c, stop := linking(t, log, func() bridgev2.LoginProcess { return s })
+		defer stop()
+		key := start(t, c)
+		o := observe(c, key)
+		s.answers(t, "start", &bridgev2.LoginStep{Type: bridgev2.LoginStepTypeUserInput, StepID: "password",
+			UserInputParams: &bridgev2.LoginUserInputParams{Fields: []bridgev2.LoginInputDataField{
+				{Type: bridgev2.LoginInputFieldTypePassword, ID: "password", Name: "Password"}}}}, nil)
+		if !submit(t, c, key, o.shown(t).Key, map[string]string{"password": logtest.Sentinel}) {
+			t.Fatal("the password was refused")
+		}
+		s.answers(t, "input", &bridgev2.LoginStep{Type: bridgev2.LoginStepTypeDisplayAndWait, StepID: "code",
+			DisplayAndWaitParams: &bridgev2.LoginDisplayAndWaitParams{Type: bridgev2.LoginDisplayTypeCode,
+				Data: logtest.Sentinel}}, nil)
+		if o.shown(t).GetKind().GetDisplayAndWait().GetData() != logtest.Sentinel {
+			t.Fatal("the code did not reach the screen")
+		}
+		s.answers(t, "wait", &bridgev2.LoginStep{Type: bridgev2.LoginStepTypeCookies, StepID: "cookies",
+			CookiesParams: &bridgev2.LoginCookiesParams{URL: "https://example.com/login",
+				InitialCookies: []bridgev2.LoginCookie{{Name: "checkpoint", Value: logtest.Sentinel}},
+				Fields:         []bridgev2.LoginCookieField{{ID: "session"}}}}, nil)
+		if !submit(t, c, key, o.shown(t).Key, map[string]string{"session": logtest.Sentinel}) {
+			t.Fatal("the cookie was refused")
+		}
+		s.answers(t, "cookies", nil, fmt.Errorf("session %s refused: %w", logtest.Sentinel, io.EOF))
+		if o.shown(t).GetKind().GetFailed().GetMessage() != failedNetwork {
+			t.Errorf("the connector's error showed as %v; want the core's own message", o.shown(t))
+		}
+		if _, err := c.CancelLogin(t.Context(), &corev1.CancelLoginRequest{LoginKey: key}); err != nil {
+			t.Fatal(err)
+		}
+		logtest.Clean(t, log, logtest.Line(slog.LevelWarn, "a login failed"))
+	})
 }

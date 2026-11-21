@@ -43,6 +43,16 @@ func (c *Core) drive(l *login) {
 		case canceled:
 			l.process.Cancel()
 			return
+		case unlinking:
+			// The connector linked the account after the user canceled the login: unlink it, as Logout does.
+			ul := step.CompleteParams.UserLogin
+			if ul == nil {
+				ul = l.bridge.GetCachedUserLoginByID(step.CompleteParams.UserLoginID)
+			}
+			if ul != nil {
+				ul.Logout(context.WithoutCancel(l.ctx))
+			}
+			return
 		case completed:
 			return
 		}
@@ -69,13 +79,33 @@ const (
 	completed             // the login linked an account
 	failed                // the login failed, and its process ends
 	canceled              // the login was canceled or the core closes, and its process ends
+	unlinking             // the connector linked an account after the user canceled the login, which unlinks it
 )
 
 // next shows what the connector gave, and says what the login does next. A step whose type the apps do not draw, or
 // that the process cannot answer, fails the login, never the core.
+//
+// A complete step means the connector has linked the account already, so it wins over everything else that ended the
+// login meanwhile: the login's time running out shows it as bridgev2's provisioning still returns it, and the core's
+// Close keeps the account. Only a user who canceled the login, or started its flow again, has it unlinked.
 func (l *login) next(step *bridgev2.LoginStep, err error) next {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	if err == nil && step != nil && step.Type == bridgev2.LoginStepTypeComplete && step.CompleteParams != nil {
+		switch {
+		case l.over && l.unlink:
+			return unlinking
+		case l.over:
+			return completed
+		}
+		l.n++
+		l.show(&corev1.LoginStep{Key: step.StepID + "#" + strconv.Itoa(l.n), Instructions: step.Instructions,
+			Kind: &corev1.LoginStepKind{Kind: &corev1.LoginStepKind_Complete_{Complete: &corev1.LoginStepKind_Complete{
+				AccountKey: chatkey.AccountKey(l.network, string(step.CompleteParams.UserLoginID))}}}}, nil)
+		l.over = true
+		l.cancel()
+		return completed
+	}
 	switch {
 	case l.over:
 		return canceled
@@ -99,13 +129,6 @@ func (l *login) next(step *bridgev2.LoginStep, err error) next {
 	l.n++
 	row := &corev1.LoginStep{Key: step.StepID + "#" + strconv.Itoa(l.n), Instructions: step.Instructions}
 	switch _, displays := l.process.(bridgev2.LoginProcessDisplayAndWait); {
-	case step.Type == bridgev2.LoginStepTypeComplete && step.CompleteParams != nil:
-		row.Kind = &corev1.LoginStepKind{Kind: &corev1.LoginStepKind_Complete_{Complete: &corev1.LoginStepKind_Complete{
-			AccountKey: chatkey.AccountKey(l.network, string(step.CompleteParams.UserLoginID))}}}
-		l.show(row, nil)
-		l.over = true
-		l.cancel()
-		return completed
 	case step.Type == bridgev2.LoginStepTypeWebAuthn:
 		l.fail(failedPasskey)
 		return failed
@@ -156,11 +179,12 @@ func (l *login) show(row *corev1.LoginStep, step *bridgev2.LoginStep) {
 }
 
 // end cancels the login: its row goes, and the goroutine that drives it ends the process once the connector's step
-// returns. A login that is over already keeps its last row.
-func (l *login) end() {
+// returns. A login that is over already keeps its last row. unlink says the user ended it, so an account the
+// connector links after all is unlinked; the core's Close keeps one.
+func (l *login) end(unlink bool) {
 	l.mu.Lock()
 	if !l.over {
-		l.over = true
+		l.over, l.unlink = true, unlink
 		l.show(nil, nil)
 	}
 	l.mu.Unlock()
