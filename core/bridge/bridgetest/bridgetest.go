@@ -15,8 +15,8 @@ import (
 )
 
 // Network is a network connector as a network package hands bridgev2 one: it names the network, gives each login the
-// client the test makes for it, and resets every login's connection as the test says. It has no login flows, config
-// or optional features of its own.
+// client the test makes for it, resets every login's connection as the test says, and links logins through the
+// login processes the test makes. It has no config or optional features of its own.
 type Network struct {
 	// ID is the network's id, as its connector names itself.
 	ID string
@@ -26,6 +26,10 @@ type Network struct {
 	Reset func(*bridgev2.Bridge)
 	// Capabilities, when set, are the network's general capabilities; else it has none.
 	Capabilities *bridgev2.NetworkGeneralCapabilities
+	// Flows are the network's login flows, and Login, when set, makes a login's process on one of them; else
+	// CreateLogin fails.
+	Flows []bridgev2.LoginFlow
+	Login func(flowID string) bridgev2.LoginProcess
 
 	bridge *bridgev2.Bridge
 }
@@ -59,10 +63,13 @@ func (n *Network) LoadUserLogin(_ context.Context, ul *bridgev2.UserLogin) error
 	return nil
 }
 
-func (n *Network) GetLoginFlows() []bridgev2.LoginFlow { return nil }
+func (n *Network) GetLoginFlows() []bridgev2.LoginFlow { return n.Flows }
 
-func (n *Network) CreateLogin(context.Context, *bridgev2.User, string) (bridgev2.LoginProcess, error) {
-	return nil, errors.ErrUnsupported
+func (n *Network) CreateLogin(_ context.Context, _ *bridgev2.User, flowID string) (bridgev2.LoginProcess, error) {
+	if n.Login == nil {
+		return nil, errors.ErrUnsupported
+	}
+	return n.Login(flowID), nil
 }
 
 func (n *Network) GetBridgeInfoVersion() (int, int) { return 1, 1 }

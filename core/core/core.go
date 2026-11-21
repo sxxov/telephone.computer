@@ -61,6 +61,8 @@ type Core struct {
 	// transport carries the core's calls to our server: the one New was given.
 	transport http.RoundTripper
 	life      lifecycle
+	// logins is the logins in progress, which StartLogin starts: in memory alone.
+	logins logins
 }
 
 var _ corev1.API = (*Core)(nil)
@@ -111,13 +113,14 @@ func (c *Core) Start(ctx context.Context, req *corev1.StartRequest) (*corev1.Sta
 	return &corev1.StartResponse{}, nil
 }
 
-// Close waits for uploads and each Wake's pass, stops the bridge it started, and closes core.sqlite.
-// The core takes no call after it.
+// Close waits for uploads and each Wake's pass, cancels each login in progress, stops the bridge it started, and closes
+// core.sqlite. The core takes no call after it.
 func (c *Core) Close() error {
 	c.enter(context.Background())
 	defer c.leave()
 	c.stopUploads(context.Background())
 	c.life.passes.Wait()
+	c.endLogins()
 	if c.network != nil {
 		if br := c.bridge.Swap(nil); br != nil {
 			bridge.Stop(br)
