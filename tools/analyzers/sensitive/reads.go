@@ -42,12 +42,16 @@ func root(info *types.Info, x ast.Expr) *types.Var {
 	return nil
 }
 
-// reveals says fn is a Reveal function the package may call (readers): what it returns is where the rule starts. A
-// reveal the package may not call is reported as one.
-func (f *flow) reveals(fn *types.Func) bool {
+// reveal marks what a Reveal function the package may call returns. Unauthorized calls are reported separately.
+func (f *flow) reveal(fn *types.Func) mark {
+	if fn == nil || fn.Pkg() == nil || fn.Pkg().Path() != scope.Sensitive || fn.Signature().Recv() != nil {
+		return 0
+	}
 	reader, ok := readers[fn.Name()]
-	return ok && fn.Pkg() != nil && fn.Pkg().Path() == scope.Sensitive && fn.Signature().Recv() == nil &&
-		scope.Under(f.pass.Pkg.Path(), reader.packages...)
+	if !ok || !scope.Under(f.pass.Pkg.Path(), reader.packages...) {
+		return 0
+	}
+	return reader.holds
 }
 
 // text says a value of type t may hold text: a string, a byte or a rune, an interface, or a value that holds one, in

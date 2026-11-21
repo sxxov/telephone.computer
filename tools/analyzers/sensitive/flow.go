@@ -13,7 +13,7 @@ import (
 )
 
 // Where a revealed value may go (RFC §7.4, T7), outside tests, in the packages that may reveal one: the content path
-// (scope.ContentPath) and the packages that check or use a secret (scope.SecretReaders). A revealed value is what a
+// (scope.ContentPath), the secret readers and the identifier readers. A revealed value is what a
 // Reveal function the package may call returns; on the content path, also what the request encoder writes (its
 // results but an error), what an http.Response's Body holds (an OpenAI answer, which may echo what it was sent), and
 // the text and fields of an error made outside the content path (errs.go decides which those are) or made of a revealed
@@ -56,11 +56,12 @@ import (
 type mark uint8
 
 const (
-	// revealed is what a Reveal function returned, or an error's text where the error was made outside the content
-	// path.
+	// revealed is raw content or a secret from a Reveal call, or the text of an error made off the content path.
 	revealed mark = 1 << iota
 	// answered is what an OpenAI answer's body held.
 	answered
+	// revealedIdentifier is what RevealIdentifier returned.
+	revealedIdentifier
 )
 
 // buffers are the in-memory buffer types (given.Buffers), whose methods may take a revealed value, which their value

@@ -125,7 +125,7 @@ func (f *flow) through(x ast.Expr) ([]ast.Expr, bool) {
 			}
 			return nil, true
 		}
-		if fn := typeutil.StaticCallee(info, x); fn != nil && (f.reveals(fn) || f.encoder(fn) || f.sender(fn)) {
+		if fn := typeutil.StaticCallee(info, x); f.reveal(fn) != 0 || f.encoder(fn) || f.sender(fn) {
 			return []ast.Expr{x}, true
 		}
 		return nil, false
@@ -185,6 +185,9 @@ func (f *flow) judged(x ast.Expr, result int, hidden, whole bool) mark {
 			}
 		}
 	case *ast.CallExpr:
+		if source := f.reveal(typeutil.StaticCallee(info, x)); source != 0 {
+			return source
+		}
 		if tuple, ok := info.TypeOf(x).(*types.Tuple); ok && result < 0 {
 			for i := range tuple.Len() {
 				m |= f.called(x, i)
@@ -207,7 +210,7 @@ func (f *flow) judged(x ast.Expr, result int, hidden, whole bool) mark {
 	return m
 }
 
-// called is what call's i'th result holds, for a call the walk does not follow.
+// called is what call's i'th result holds, after judged has handled Reveal calls.
 func (f *flow) called(call *ast.CallExpr, i int) mark {
 	info := f.pass.TypesInfo
 	t := resultType(info, call, i)
@@ -219,18 +222,17 @@ func (f *flow) called(call *ast.CallExpr, i int) mark {
 	switch {
 	case sel != nil && sel.Sel.Name == "Error" && len(call.Args) == 0 && (fn == nil || fn.Pkg() != f.pass.Pkg) &&
 		info.Selections[sel] != nil:
-		if f.walked(sel.X) != 0 || f.foreign(sel.X) {
-			return revealed
+		m := f.walked(sel.X)
+		if m&answered != 0 || f.foreign(sel.X) {
+			m = m&^answered | revealed
 		}
-		return 0
+		return m
 	case fn == nil:
 		var m mark
 		for _, callee := range f.known.Followed(call) {
 			m |= f.returned_(callee, i)
 		}
 		return m
-	case f.reveals(fn):
-		return revealed
 	case f.sender(fn):
 		return 0
 	case f.encoder(fn):

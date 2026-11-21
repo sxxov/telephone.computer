@@ -29,11 +29,12 @@ const Reveal = "Reveal"
 var readers = map[string]struct {
 	what     string
 	packages []string
+	holds    mark
 }{
-	"RevealText":       {"raw content", scope.ContentPath},
-	"RevealMedia":      {"raw content", scope.ContentPath},
-	"RevealSecret":     {"a secret", scope.SecretReaders},
-	"RevealIdentifier": {"an opaque push identifier", scope.IdentifierReaders},
+	"RevealText":       {"raw content", scope.ContentPath, revealed},
+	"RevealMedia":      {"raw content", scope.ContentPath, revealed},
+	"RevealSecret":     {"a secret", scope.SecretReaders, revealed},
+	"RevealIdentifier": {"an opaque push identifier", scope.IdentifierReaders, revealedIdentifier},
 }
 
 // Analyzer reports any use of a Reveal function or method of shared/sensitive outside the packages that may call it;

@@ -31,14 +31,12 @@ func (f *flow) check(decl *ast.FuncDecl) {
 			return false // a type and a literal's parameters hold no value
 		}
 		if call, ok := node.(*ast.CallExpr); ok {
-			for _, x := range f.writtenOut(call) {
-				f.pass.Reportf(x.Pos(), "%s", f.message())
-			}
+			f.checkWrites(call)
 		}
 		if x, ok := node.(ast.Expr); ok && len(stack) > 0 && !f.name(x, stack[len(stack)-1]) {
 			switch m := f.taint(x); {
 			case m != 0 && !allowed(x, m, stack, fn):
-				f.pass.Reportf(x.Pos(), "%s", f.message())
+				f.pass.Reportf(x.Pos(), "%s", f.message(m))
 			case m == 0 && f.foreign(x) && !allowedForeign(x, stack):
 				f.pass.Reportf(x.Pos(), "an error made outside server/ingest and server/llm goes where it may leave the "+
 					"content path, and its text may hold what it was given: wrap it in sensitive.NewErr first")
@@ -49,26 +47,26 @@ func (f *flow) check(decl *ast.FuncDecl) {
 	})
 }
 
-// writtenOut are call's arguments, and its receiver, that a function of the package writes a revealed value into what
-// they refer to (out), where that does not stay: a package variable, or an exported function's parameter or receiver.
-func (f *flow) writtenOut(call *ast.CallExpr) []ast.Expr {
+// checkWrites reports revealed values that a local call writes through its arguments or receiver to where they
+// do not stay: a package variable, or an exported function's parameter or receiver.
+func (f *flow) checkWrites(call *ast.CallExpr) {
 	fn := typeutil.StaticCallee(f.pass.TypesInfo, call)
 	if fn == nil || fn.Pkg() != f.pass.Pkg || f.encoder(fn) || f.sender(fn) {
-		return nil
+		return
 	}
 	sig := fn.Origin().Signature()
-	var out []ast.Expr
-	for i, arg := range call.Args {
-		if params := sig.Params(); params.Len() > 0 && f.out(params.At(min(i, params.Len()-1))) != 0 &&
-			!f.stays(arg, true) {
-			out = append(out, arg)
+	if params := sig.Params(); params.Len() > 0 {
+		for i, arg := range call.Args {
+			if m := f.out(params.At(min(i, params.Len()-1))); m != 0 && !f.stays(arg, true) {
+				f.pass.Reportf(arg.Pos(), "%s", f.message(m))
+			}
 		}
 	}
-	if sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr); ok && sig.Recv() != nil && f.out(sig.Recv()) != 0 &&
-		!f.stays(sel.X, true) {
-		out = append(out, sel.X)
+	if sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr); ok && sig.Recv() != nil {
+		if m := f.out(sig.Recv()); m != 0 && !f.stays(sel.X, true) {
+			f.pass.Reportf(sel.X.Pos(), "%s", f.message(m))
+		}
 	}
-	return out
 }
 
 func asExpr(node ast.Node) ast.Expr {
@@ -87,12 +85,16 @@ func (f *flow) name(x ast.Expr, parent ast.Node) bool {
 	return false
 }
 
-func (f *flow) message() string {
+func (f *flow) message(m mark) string {
 	if f.content {
 		return "a revealed value goes where it may leave the content path: only sensitive.NewText, " +
 			"sensitive.NewMedia, the request encoder and facts (a length, a comparison) may take one"
 	}
-	return "a revealed secret goes where it may leave: only its consumer (scope.Encoders) and facts (a length, a " +
+	kind := "secret"
+	if m&revealedIdentifier != 0 {
+		kind = "identifier"
+	}
+	return "a revealed " + kind + " goes where it may leave: only its consumer (scope.Encoders) and facts (a length, a " +
 		"comparison) may take one"
 }
 
