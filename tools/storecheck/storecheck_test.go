@@ -25,6 +25,7 @@ import (
 	"telephone.computer/server/store/control"
 	"telephone.computer/server/store/tenant"
 	_ "telephone.computer/shared/gen/api/v1"
+	"telephone.computer/shared/searchtext"
 	"telephone.computer/shared/sqlitetest"
 	"telephone.computer/shared/sqltx"
 	_ "telephone.computer/tools/codegen/fixture/gen/fixture/v1"
@@ -238,6 +239,28 @@ func literalProblems(schema []statement) []string {
 	return out
 }
 
+// fts5 is a statement that makes an FTS5 table, and the tokenize option it names, if any.
+var (
+	fts5     = regexp.MustCompile(`(?is)^CREATE\s+VIRTUAL\s+TABLE\b.*\bUSING\s+fts5\s*\(`)
+	tokenize = regexp.MustCompile(`(?i)\btokenize\s*=\s*'([^']*)'`)
+)
+
+// tokenizerProblems reports each FTS5 table of the schema whose tokenize option is not searchtext.Tokenizer, which
+// the text every index holds is written for (searchtext.IndexText).
+func tokenizerProblems(schema []statement) []string {
+	var out []string
+	for _, s := range schema {
+		if !fts5.MatchString(s.sql) {
+			continue
+		}
+		if m := tokenize.FindStringSubmatch(s.sql); m == nil || m[1] != searchtext.Tokenizer {
+			out = append(out, fmt.Sprintf("%s: an FTS5 table says tokenize = '%s', as searchtext.IndexText writes "+
+				"its text for", s.name, searchtext.Tokenizer))
+		}
+	}
+	return out
+}
+
 // problems reports each column whose CHECK names no enum this test links, or lists other names than the enum's
 // generated Value stores, each tagged name its enum does not store, and each column sqlc's rows do not carry as its
 // enum.
@@ -245,7 +268,7 @@ func problems(t *testing.T, db *sql.DB, config []byte, dir string) []string {
 	t.Helper()
 	schema := statements(t, db)
 	columns := enumColumns(schema)
-	out := literalProblems(schema)
+	out := append(literalProblems(schema), tokenizerProblems(schema)...)
 	for _, c := range columns {
 		want, err := storedNames(c.enum)
 		switch {
@@ -395,6 +418,28 @@ func TestTaggedNamesFailWhenNotTheirEnums(t *testing.T) {
 				"CREATE TABLE items (key TEXT PRIMARY KEY, kind TEXT NOT NULL) STRICT;\n" +
 					"CREATE TABLE gone (kind TEXT NOT NULL) STRICT;\n" +
 					"CREATE TRIGGER items_gone AFTER DELETE ON items BEGIN DELETE FROM gone WHERE " + tc.where + "; END;")}})
+			if got := strings.Join(problems(t, db, []byte("sql: []"), "test/store"), "\n"); got != tc.want {
+				t.Errorf("got  %s\nwant %s", got, tc.want)
+			}
+		})
+	}
+}
+
+// Every FTS5 table names searchtext.Tokenizer, since searchtext writes the text each index holds for it; a table with
+// another tokenizer, or none, fails.
+func TestFTS5TablesFailWithoutTheSearchtextTokenizer(t *testing.T) {
+	t.Parallel()
+	const want = "probe: an FTS5 table says tokenize = '" + searchtext.Tokenizer + "', as searchtext.IndexText " +
+		"writes its text for"
+	for name, tc := range map[string]struct{ options, want string }{
+		"the searchtext tokenizer": {", tokenize = '" + searchtext.Tokenizer + "'", ""},
+		"another tokenizer":        {", tokenize = 'porter'", want},
+		"no tokenizer":             {"", want},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			db := sqlitetest.Migrated(t, fstest.MapFS{"0001_baseline.sql": {Data: []byte(
+				"CREATE VIRTUAL TABLE probe USING fts5 (text" + tc.options + ");")}})
 			if got := strings.Join(problems(t, db, []byte("sql: []"), "test/store"), "\n"); got != tc.want {
 				t.Errorf("got  %s\nwant %s", got, tc.want)
 			}
