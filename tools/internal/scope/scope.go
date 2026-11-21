@@ -40,15 +40,15 @@ var ContentPath = []string{Root + "/server/ingest", Root + "/server/llm"}
 // the API key into a request's header, the bucket's key into the storage client's signer, an ID token (a sign-in's or
 // a Pub/Sub push's) and the development key into the token's decoding, a sign-in's nonce into its digest, an invite
 // link's token into the digest control.db finds the link by, the App Store key into its signer, a store API's token
-// and FCM's access token into a request's header, a doorbell into FCM's message body, a Google service account's key
-// into its parser, and a push token's echoed challenge into its constant-time comparison.
+// and FCM's access token into a request's header, a doorbell into FCM's message body or the core OS push decoder,
+// a Google service account's key into its parser, and a push token's echoed challenge into its constant-time comparison.
 var Encoders = []string{
 	Root + "/server/llm.encode", Root + "/server/llm.encodeForm", Root + "/server/llm.authorize",
 	Root + "/server/ingest.MatchMemories",
 	Root + "/server/replica.credentials", Root + "/server/identity/idtoken.verify",
 	"(" + Root + "/server/identity/idtoken.provider).decode", Root + "/server/identity.LinkDigest",
 	Root + "/server/billing.parseKey", Root + "/server/billing.authorize", Root + "/server/push/fcm.authorize",
-	Root + "/server/push/fcm.encodeMessage",
+	Root + "/server/push/fcm.encodeMessage", Root + "/core/doorbell.Decode",
 	Root + "/server/google.parseKey", Root + "/server/identity.echoes",
 }
 

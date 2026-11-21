@@ -22,5 +22,5 @@ func encodeMessage(doorbell sensitive.Identifier) ([]byte, error) {
 }
 
 func logDoorbell(doorbell sensitive.Identifier) {
-	slog.Info("push", "doorbell", sensitive.RevealIdentifier(doorbell)) // want `a revealed secret goes where it may leave: only its consumer`
+	slog.Info("push", "doorbell", sensitive.RevealIdentifier(doorbell)) // want `goes where it may leave: only its consumer`
 }

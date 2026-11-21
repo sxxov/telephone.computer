@@ -17,6 +17,8 @@ import (
 func TestSensitive(t *testing.T) {
 	t.Parallel()
 	analysistest.Run(t, fixture.Listed(t, analysistest.TestData()), sensitive.Analyzer,
+		"telephone.computer/core/core",
+		"telephone.computer/core/doorbell",
 		"telephone.computer/server/api",
 		"telephone.computer/server/identity/idtoken",
 		"telephone.computer/server/identity/session",
@@ -29,8 +31,8 @@ func TestSensitive(t *testing.T) {
 	)
 }
 
-// The rule names the encoders, the secrets' consumers, the sender and the calls that answer by their full names: each
-// is a function the server declares, so a renamed one fails here instead of leaving its rule following nothing.
+// The rule names the encoders, consumers, sender and calls that answer by their full names, so a rename fails here
+// instead of leaving the rule following nothing.
 func TestTheNamedFunctionsAreDeclared(t *testing.T) {
 	t.Parallel()
 	named := slices.Concat(scope.Encoders, []string{scope.Sender}, scope.Answers)
