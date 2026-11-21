@@ -31,6 +31,7 @@ const (
 	zeroValue   treatment = "zero"    // a float, an amount, a time that does not fit once rebased
 	dropValue   treatment = "drop"    // unknown proto fields, values past the depth bound
 	nestedSync  treatment = "history" // an inline history payload, scrubbed as a history sync
+	sealedAgain treatment = "sealed"  // a sealed payload, opened, its content scrubbed, sealed under its synthetic secret
 	errorKind   treatment = "error"   // an error, replaced by its kind
 )
 
@@ -195,7 +196,7 @@ func validated(rule treatment, value string) treatment {
 			return emojiFiller
 		}
 	case emojiFiller, mapJID, mapID, mapName, mapSecret, fillText, rebaseTime, keepSize, zeroValue, dropValue,
-		nestedSync, errorKind:
+		nestedSync, sealedAgain, errorKind:
 	}
 	return rule
 }

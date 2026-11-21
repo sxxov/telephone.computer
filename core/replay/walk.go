@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"go.mau.fi/whatsmeow/types"
+	"go.mau.fi/whatsmeow/types/events"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/runtime/protoimpl"
 )
@@ -32,11 +33,22 @@ type leaves interface {
 	// history hears that the inline history at path was walked as the
 	// history it holds, its values handed to these leaves one by one.
 	history(path string)
+	// secret is what the leaves make of a message secret, which the walker
+	// seals the walked content of a sealed payload under (sealed.go).
+	secret(value []byte) []byte
+	// sealed hears that a sealed payload at path was opened, its content
+	// walked, and sealed again.
+	sealed(path string)
 }
 
 // walker copies a value field by field, handing each leaf to its leaves.
-// Protobuf messages are cloned and walked by their descriptors.
-type walker struct{ leaf leaves }
+// Protobuf messages are cloned and walked by their descriptors. With a book,
+// it learns each message secret it reaches and opens the sealed payloads
+// those secrets open (sealed.go); without one, a sealed payload is bytes.
+type walker struct {
+	leaf leaves
+	book secretBook
+}
 
 var (
 	timeType     = reflect.TypeFor[time.Time]()
@@ -62,7 +74,14 @@ func (w walker) value(value any) any {
 	if value == nil {
 		return nil
 	}
-	return w.walk(reflect.ValueOf(value), field{index: -1}, 0).Interface()
+	if w.book != nil {
+		w.book.learn(value)
+	}
+	out := w.walk(reflect.ValueOf(value), field{index: -1}, 0).Interface()
+	if in, ok := value.(*events.Message); ok && in != nil && w.book != nil {
+		w.sealed(in, out.(*events.Message), 0)
+	}
+	return out
 }
 
 func (w walker) walk(v reflect.Value, f field, depth int) reflect.Value {
@@ -168,6 +187,9 @@ func (w walker) byteSequence(v reflect.Value, f field, depth int) reflect.Value 
 func (w walker) bytes(value []byte, f field, depth int) []byte {
 	if f.path == inlineHistoryPath && len(value) > 0 {
 		if history, err := DecodeHistory(value); err == nil {
+			if w.book != nil {
+				w.book.learnHistory(history)
+			}
 			w.message(history.ProtoReflect(), depth+1)
 			if encoded, err := EncodeHistory(history); err == nil {
 				w.leaf.history(f.path)

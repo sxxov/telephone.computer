@@ -194,3 +194,5 @@ func (k *keyed) err(err error, f field) error         { return err }
 func (k *keyed) mapKey(key, path string) string       { return key }
 func (k *keyed) drop(path string)                     {}
 func (k *keyed) history(path string)                  {}
+func (k *keyed) secret(value []byte) []byte           { return value }
+func (k *keyed) sealed(path string)                   {}

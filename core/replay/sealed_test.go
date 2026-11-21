@@ -1,0 +1,359 @@
+package replay
+
+import (
+	"context"
+	"reflect"
+	"strings"
+	"testing"
+
+	"go.mau.fi/whatsmeow"
+	"go.mau.fi/whatsmeow/proto/waCommon"
+	"go.mau.fi/whatsmeow/proto/waE2E"
+	"go.mau.fi/whatsmeow/store"
+	"go.mau.fi/whatsmeow/types"
+	"go.mau.fi/whatsmeow/types/events"
+	"go.mau.fi/whatsmeow/util/gcmutil"
+	"google.golang.org/protobuf/proto"
+)
+
+// secretStore is whatsmeow's message-secret store in memory, keyed as its SQL store keys it, without the LID map.
+type secretStore map[[3]string]storedSecret
+
+type storedSecret struct {
+	secret []byte
+	sender types.JID
+}
+
+func secretKeyOf(chat, sender types.JID, id types.MessageID) [3]string {
+	return [3]string{chat.ToNonAD().String(), sender.ToNonAD().String(), id}
+}
+
+func (s secretStore) PutMessageSecrets(ctx context.Context, inserts []store.MessageSecretInsert) error {
+	for _, insert := range inserts {
+		_ = s.PutMessageSecret(ctx, insert.Chat, insert.Sender, insert.ID, insert.Secret)
+	}
+	return nil
+}
+
+func (s secretStore) PutMessageSecret(_ context.Context, chat, sender types.JID, id types.MessageID, secret []byte) error {
+	s[secretKeyOf(chat, sender, id)] = storedSecret{secret, sender.ToNonAD()}
+	return nil
+}
+
+func (s secretStore) GetMessageSecret(_ context.Context, chat, sender types.JID, id types.MessageID) ([]byte, types.JID, error) {
+	found := s[secretKeyOf(chat, sender, id)]
+	return found.secret, found.sender, nil
+}
+
+// clientHolding is a whatsmeow client, never connected, logged in as own, whose store holds the secret of original.
+func clientHolding(own types.JID, original *events.Message) *whatsmeow.Client {
+	secrets := secretStore{}
+	if original != nil {
+		_ = secrets.PutMessageSecret(context.Background(), original.Info.Chat, original.Info.Sender, original.Info.ID,
+			original.Message.GetMessageContextInfo().GetMessageSecret())
+	}
+	pn := types.NewJID("60100000001", types.DefaultUserServer)
+	return whatsmeow.NewClient(&store.Device{ID: &pn, LID: own, MsgSecrets: secrets}, nil)
+}
+
+var (
+	ownLID    = types.NewJID("210000000000001", types.HiddenUserServer)
+	peerLID   = types.NewJID("210000000000002", types.HiddenUserServer)
+	memberLID = types.NewJID("210000000000003", types.HiddenUserServer)
+	groupJID  = types.NewJID("120363000000000004", types.GroupServer)
+	realIV    = []byte("twelve bytes")
+)
+
+// originalMessage is a message with its secret, as whatsmeow dispatches one: the edit, reaction or comment that
+// follows is sealed under that secret.
+func originalMessage(chat, sender types.JID, fromMe bool) *events.Message {
+	return &events.Message{
+		Info: types.MessageInfo{
+			MessageSource: types.MessageSource{Chat: chat, Sender: sender, IsFromMe: fromMe, IsGroup: chat == groupJID},
+			ID:            "3EB0A1B2C3D4E5F6A7B8",
+		},
+		Message: &waE2E.Message{
+			Conversation:       proto.String("the words before the edit, 60123456789"),
+			MessageContextInfo: &waE2E.MessageContextInfo{MessageSecret: []byte("the original message's real secret")},
+		},
+	}
+}
+
+// keyOf is the key of a message as a change to it names it.
+func keyOf(original *events.Message) *waCommon.MessageKey {
+	key := &waCommon.MessageKey{
+		RemoteJID: proto.String(original.Info.Chat.String()), FromMe: proto.Bool(original.Info.IsFromMe),
+		ID: proto.String(original.Info.ID),
+	}
+	if original.Info.IsGroup {
+		key.Participant = proto.String(original.Info.Sender.ToNonAD().String())
+	}
+	return key
+}
+
+// plantedMessage is a message with every field planted, as the exhaustive scrub test plants one.
+func plantedMessage() *waE2E.Message {
+	content := &waE2E.Message{}
+	newPlanter(shapeText, fillDepth).message(content.ProtoReflect(), 0)
+	return content
+}
+
+// phoneEdit is the account's phone editing its own message to content: whatsmeow has no exported seal for an edit,
+// so this test seals it with the walker's key; whatsmeow's own DecryptSecretEncryptedMessage opening the scrubbed
+// edit proves that key is whatsmeow's. The phone's edit arrives inside its deviceSentMessage too.
+func phoneEdit(t *testing.T, original *events.Message, content *waE2E.Message) *events.Message {
+	plaintext, err := proto.Marshal(content)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := secretKey(whatsmeow.EncSecretMessageEdit, original.Info.Sender, original.Info.ID, original.Info.Sender,
+		original.Message.GetMessageContextInfo().GetMessageSecret())
+	sealed, err := gcmutil.Encrypt(key, realIV, plaintext, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	edit := func() *waE2E.Message {
+		return &waE2E.Message{SecretEncryptedMessage: &waE2E.SecretEncryptedMessage{
+			TargetMessageKey: keyOf(original), EncPayload: sealed, EncIV: realIV,
+			SecretEncType: waE2E.SecretEncryptedMessage_MESSAGE_EDIT.Enum(),
+		}}
+	}
+	return &events.Message{
+		Info:    types.MessageInfo{MessageSource: original.Info.MessageSource, ID: "3EB0F6E5D4C3B2A1F0E9"},
+		Message: edit(),
+		RawMessage: &waE2E.Message{DeviceSentMessage: &waE2E.DeviceSentMessage{
+			DestinationJID: proto.String(original.Info.Chat.String()), Message: edit(),
+		}},
+	}
+}
+
+// memberChange is another member of the group changing original, sealed by whatsmeow's own EncryptReaction or
+// EncryptComment as that member's client.
+func memberChange(t *testing.T, original *events.Message, change func(*whatsmeow.Client) *waE2E.Message) *events.Message {
+	return &events.Message{
+		Info: types.MessageInfo{
+			MessageSource: types.MessageSource{Chat: original.Info.Chat, Sender: memberLID, IsGroup: true},
+			ID:            "3EB0C0FFEE0000000001",
+		},
+		Message: change(clientHolding(memberLID, original)),
+	}
+}
+
+// opened is what a client holding the scrubbed original's secret makes of the scrubbed change, by whatsmeow's own
+// decryption.
+type opener func(ctx context.Context, client *whatsmeow.Client, change *events.Message) (proto.Message, error)
+
+func openEdit(ctx context.Context, client *whatsmeow.Client, change *events.Message) (proto.Message, error) {
+	return client.DecryptSecretEncryptedMessage(ctx, change)
+}
+
+func openReaction(ctx context.Context, client *whatsmeow.Client, change *events.Message) (proto.Message, error) {
+	return client.DecryptReaction(ctx, change)
+}
+
+func openComment(ctx context.Context, client *whatsmeow.Client, change *events.Message) (proto.Message, error) {
+	return client.DecryptComment(ctx, change)
+}
+
+// An edit from a phone, another member's encrypted reaction and a comment carry their content sealed under their
+// original's message secret. The scrubber opens each one, scrubs the content as it scrubs any message, and seals it
+// again under the synthetic secret it wrote in the original's messageSecret: a client holding the scrubbed original
+// opens the scrubbed change with whatsmeow's own decryption, and finds the content scrubbed. Neither the real secret
+// nor the real ciphertext survives.
+func TestASealedPayloadIsScrubbedAndSealedAgainUnderItsSyntheticSecret(t *testing.T) {
+	t.Parallel()
+	for _, c := range sealedChanges() {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			change, content := c.change(t, c.original)
+			scrubber := NewScrubber(testKey, testBase)
+			original := scrubber.Scrub(c.original).(*events.Message)
+			scrubbed := scrubber.Scrub(change).(*events.Message)
+
+			got, err := c.open(t.Context(), clientHolding(ownLID, original), scrubbed)
+			if err != nil {
+				t.Fatalf("whatsmeow does not open the scrubbed change under the scrubbed original's secret: %v", err)
+			}
+			want := NewScrubber(testKey, testBase).Scrub(content).(proto.Message)
+			if !proto.Equal(got, want) {
+				t.Errorf("the opened content is not the content scrubbed")
+			}
+			if sealed := scrubber.Report()[string(sealedAgain)+" "+sealedPayloadPath]; sealed != c.slots {
+				t.Errorf("the report counts %d payloads sealed again, want %d", sealed, c.slots)
+			}
+			if survivors := realSecretsSurviving(t, c.original, change); len(survivors) > 0 {
+				t.Errorf("a real secret or ciphertext survived: %q", survivors)
+			}
+		})
+	}
+}
+
+// realSecretsSurviving are the runs of the original's real secret and the change's real ciphertext that a scrub of
+// both leaves.
+func realSecretsSurviving(t *testing.T, original, change *events.Message) []string {
+	out, err := scrubAll(NewScrubber(testKey, testBase), []any{original, change})
+	if err != nil {
+		t.Fatal(err)
+	}
+	unscrubbed := [][]byte{original.Message.GetMessageContextInfo().GetMessageSecret()}
+	for _, slot := range sealedSlots(change) {
+		unscrubbed = append(unscrubbed, *slot.payload)
+	}
+	return survivingSecrets(unscrubbed, tokens(out))
+}
+
+// sealedChange is one kind of change that seals its content: how it is made from its original, and how whatsmeow
+// opens it.
+type sealedChange struct {
+	name     string
+	original *events.Message
+	change   func(*testing.T, *events.Message) (*events.Message, proto.Message)
+	open     opener
+	slots    int
+}
+
+func sealedChanges() []sealedChange {
+	return []sealedChange{
+		{
+			name:     "a phone's edit of its own message",
+			original: originalMessage(peerLID, ownLID, true),
+			change: func(t *testing.T, original *events.Message) (*events.Message, proto.Message) {
+				content := plantedMessage()
+				return phoneEdit(t, original, content), content
+			},
+			open:  openEdit,
+			slots: 2,
+		},
+		{
+			name:     "another member's encrypted reaction",
+			original: originalMessage(groupJID, peerLID, false),
+			change: func(t *testing.T, original *events.Message) (*events.Message, proto.Message) {
+				reaction := &waE2E.ReactionMessage{Key: keyOf(original), Text: proto.String("👍"),
+					SenderTimestampMS: proto.Int64(1_772_400_000_000)}
+				content := &waE2E.ReactionMessage{Text: reaction.Text, SenderTimestampMS: reaction.SenderTimestampMS}
+				return memberChange(t, original, func(client *whatsmeow.Client) *waE2E.Message {
+					encrypted, err := client.EncryptReaction(t.Context(), &original.Info, reaction)
+					if err != nil {
+						t.Fatal(err)
+					}
+					return &waE2E.Message{EncReactionMessage: encrypted}
+				}), content
+			},
+			open:  openReaction,
+			slots: 1,
+		},
+		{
+			name:     "another member's comment",
+			original: originalMessage(groupJID, peerLID, false),
+			change: func(t *testing.T, original *events.Message) (*events.Message, proto.Message) {
+				content := plantedMessage()
+				return memberChange(t, original, func(client *whatsmeow.Client) *waE2E.Message {
+					encrypted, err := client.EncryptComment(t.Context(), &original.Info, proto.CloneOf(content))
+					if err != nil {
+						t.Fatal(err)
+					}
+					return encrypted
+				}), content
+			},
+			open:  openComment,
+			slots: 1,
+		},
+	}
+}
+
+// The same key and input give the same bytes, a sealed payload's too: its nonce is mapped, never drawn.
+func TestASealedPayloadScrubsTheSameEveryTime(t *testing.T) {
+	t.Parallel()
+	original := originalMessage(peerLID, ownLID, true)
+	edit := phoneEdit(t, original, &waE2E.Message{Conversation: proto.String("the words after the edit")})
+	first, err := scrubAll(NewScrubber(testKey, testBase), []any{original, edit})
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := scrubAll(NewScrubber(testKey, testBase), []any{original, edit})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first != second {
+		t.Error("two scrubs of the same edit under the same key differ")
+	}
+}
+
+// A payload whose original the scrubber never saw (it came before the recording) cannot be opened: it stays keyed
+// bytes, as any secret does, which no client opens, not even under the secret its original would have mapped to.
+func TestASealedPayloadWhoseOriginalWasNotSeenStaysKeyedBytes(t *testing.T) {
+	t.Parallel()
+	original := originalMessage(peerLID, ownLID, true)
+	edit := phoneEdit(t, original, &waE2E.Message{Conversation: proto.String("the words after the edit")})
+	scrubber := NewScrubber(testKey, testBase)
+	scrubbed := scrubber.Scrub(edit).(*events.Message)
+	if sealed := scrubber.Report()[string(sealedAgain)+" "+sealedPayloadPath]; sealed != 0 {
+		t.Errorf("the report counts %d payloads sealed again, want none", sealed)
+	}
+	wouldBe := NewScrubber(testKey, testBase).Scrub(original).(*events.Message)
+	if _, err := openEdit(t.Context(), clientHolding(ownLID, wouldBe), scrubbed); err == nil {
+		t.Error("a payload the scrubber could not open was opened after the scrub")
+	}
+	if got, want := scrubbed.Message.GetSecretEncryptedMessage().GetEncPayload(),
+		scrubber.secretBytes(edit.Message.GetSecretEncryptedMessage().GetEncPayload()); !reflect.DeepEqual(got, want) {
+		t.Error("the payload is not keyed bytes of itself")
+	}
+}
+
+// The review opens a sealed payload with the secret its original's line carries and checks the content as it checks
+// any message: content sealed raw under a scrubbed recording's secret is an anomaly, as it would be anywhere else.
+func TestTheReviewChecksWhatASealedPayloadHolds(t *testing.T) {
+	t.Parallel()
+	scrubber := NewScrubber(testKey, testBase)
+	raw := originalMessage(peerLID, ownLID, true)
+	original := scrubber.Scrub(raw).(*events.Message)
+	edit := scrubber.Scrub(phoneEdit(t, raw, &waE2E.Message{Conversation: proto.String("the words after the edit")})).(*events.Message)
+	for _, c := range []struct {
+		name      string
+		content   *waE2E.Message
+		anomalies int
+	}{
+		{name: "the content scrubbed"},
+		{name: "the content raw", content: &waE2E.Message{Conversation: proto.String("Meet me at Jalan Ampang")}, anomalies: 1},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			changed := proto.CloneOf(edit.Message)
+			if c.content != nil {
+				resealed := phoneEdit(t, original, c.content)
+				changed.SecretEncryptedMessage.EncPayload = resealed.Message.GetSecretEncryptedMessage().GetEncPayload()
+				changed.SecretEncryptedMessage.EncIV = realIV
+			}
+			recording := recordingOf(t, original, &events.Message{Info: edit.Info, Message: changed})
+			review, err := ReviewRecording(recording, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(review.Anomalies) != c.anomalies {
+				t.Fatalf("anomalies: %q", review.Anomalies)
+			}
+			for _, anomaly := range review.Anomalies {
+				if !strings.HasPrefix(anomaly, "WAWebProtobufsE2E.Message.conversation: ") {
+					t.Errorf("anomaly %q is not the sealed content's", anomaly)
+				}
+			}
+		})
+	}
+}
+
+// recordingOf is values as recorded lines, already scrubbed, numbered from 0.
+func recordingOf(t *testing.T, values ...any) []byte {
+	var out []byte
+	for seq, value := range values {
+		tree, err := encode(reflect.ValueOf(value))
+		if err != nil {
+			t.Fatal(err)
+		}
+		line, err := marshalLine(Line{Version: FormatVersion, Seq: seq, Kind: KindEvent, Type: typeTag(value), Value: tree})
+		if err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, line...)
+	}
+	return out
+}

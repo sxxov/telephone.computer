@@ -53,6 +53,9 @@ type Scrubber struct {
 	key    []byte
 	base   time.Time
 	report map[string]int
+	// book holds the message secrets seen so far, real ones, so a later
+	// sealed payload is opened and sealed again under its synthetic secret.
+	book secretBook
 }
 
 // NewScrubber scrubs with key (a per-recording secret that is never written)
@@ -60,12 +63,25 @@ type Scrubber struct {
 // in seconds and the same time in nanoseconds land on the same instant.
 func NewScrubber(key []byte, base time.Time) *Scrubber {
 	return &Scrubber{key: append([]byte(nil), key...), base: base.Truncate(time.Second),
-		report: map[string]int{}}
+		report: map[string]int{}, book: secretBook{}}
 }
 
 // Scrub returns a scrubbed copy of value. The value itself is not changed.
+// A sealed payload whose original this scrubber saw is opened, its content
+// scrubbed, and sealed again under the synthetic secret the original's
+// messageSecret became (sealed.go).
 func (s *Scrubber) Scrub(value any) any {
-	return walker{leaf: s}.value(value)
+	return walker{leaf: s, book: s.book}.value(value)
+}
+
+// secret is a message secret's synthetic secret: the keyed bytes its
+// messageSecret field becomes.
+func (s *Scrubber) secret(value []byte) []byte {
+	return s.secretBytes(value)
+}
+
+func (s *Scrubber) sealed(path string) {
+	s.note(sealedAgain, path)
 }
 
 // Report says what the scrubber did so far: a count per treatment and field
@@ -108,7 +124,7 @@ func (s *Scrubber) str(value string, f field) string {
 		return s.mask(value)
 	case mapSecret:
 		return s.secretString(value)
-	case fillText, rebaseTime, keepSize, zeroValue, dropValue, nestedSync, errorKind:
+	case fillText, rebaseTime, keepSize, zeroValue, dropValue, nestedSync, sealedAgain, errorKind:
 	}
 	return s.text(value)
 }
@@ -169,7 +185,7 @@ func (s *Scrubber) integer(n int64, f field, limit uint64) int64 {
 		s.note(zeroValue, f.path)
 		return 0
 	case keepToken, keepMIME, keepEmoji, emojiFiller, mapJID, mapName, mapSecret, fillText, keepSize, dropValue,
-		nestedSync, errorKind:
+		nestedSync, sealedAgain, errorKind:
 	}
 	return n
 }
@@ -188,7 +204,7 @@ func (s *Scrubber) unsigned(n uint64, f field, limit uint64) uint64 {
 	case mapID:
 		return s.idNumber(n, limit)
 	case keepToken, keepMIME, keepEmoji, emojiFiller, mapJID, mapName, mapSecret, fillText, rebaseTime, keepSize,
-		dropValue, nestedSync, errorKind:
+		dropValue, nestedSync, sealedAgain, errorKind:
 	}
 	return n
 }

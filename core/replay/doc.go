@@ -20,7 +20,8 @@
 //     it a structural token and its value validates as one (kept-fields.golden
 //     lists those fields); an emoji field keeps exactly one emoji.
 //   - Key material, hashes, media URLs and direct paths become keyed bytes or
-//     strings of the same length; JIDs, LIDs, numbers, ids (integer ids,
+//     strings of the same length, but for a sealed payload the scrubber could
+//     open, which is its scrubbed content sealed again (below); JIDs, LIDs, numbers, ids (integer ids,
 //     phone numbers and usernames too) and names map through a keyed hash,
 //     consistently everywhere (a mention, a quote, an edit target, the LID
 //     map); text becomes filler of the same length in the same script,
@@ -45,14 +46,25 @@
 // a recording holds, and of every protobuf message they reach (through
 // interfaces too), a real time in every integer, and finding none afterwards.
 //
-// # What is not recorded yet
+// # Sealed payloads, and what is not recorded yet
 //
-// Encrypted reactions and poll votes carry payloads encrypted with the
-// message's secret, and media files are encrypted with their media key; the
-// scrubber maps both keys, so these fail closed: a replay cannot decrypt
-// them. Record no poll-vote or encrypted-reaction case until synthetic keys
-// exist: derived from the recording's key, the payload re-encrypted in
-// memory before the scrub. Media files are not recorded.
+// An edit from a phone (secretEncryptedMessage), an encrypted reaction and a
+// comment carry their content sealed under the message secret of the message
+// they change. The scrubber remembers, in memory only, each real secret it
+// scrubs (a message's, a sent message's, a history message's), opens a later
+// payload with it, scrubs the content as any message, and seals it again
+// under a synthetic secret: the keyed bytes the original's messageSecret
+// became, with the mapped nonce and the mapped ids and JIDs in whatsmeow's key
+// derivation. A client that receives the scrubbed original opens the scrubbed
+// change as whatsmeow does. The review opens it the same way, with the secret
+// the original's line carries, and checks the content. A payload whose
+// original the scrubber did not see (it came before the recording) stays
+// keyed bytes, which nothing opens: record the original in the same case.
+//
+// Poll votes are sealed too, but their content is hashes of the poll's
+// options, which no longer match once the options are filler; they stay keyed
+// bytes, so record no poll-vote case. Media files are encrypted with their
+// media key, which the scrubber maps; they are not recorded.
 //
 // # Recording workflow
 //

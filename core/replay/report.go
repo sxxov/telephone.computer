@@ -65,7 +65,7 @@ func ReviewReport(report map[string]int) ReportFindings {
 			findings.Sizes[path] += count
 		case dropValue:
 			findings.Dropped[path] += count
-		case emojiFiller, mapJID, mapID, mapName, mapSecret, fillText, rebaseTime, zeroValue, nestedSync, errorKind:
+		case emojiFiller, mapJID, mapID, mapName, mapSecret, fillText, rebaseTime, zeroValue, nestedSync, sealedAgain, errorKind:
 		}
 	}
 	return findings

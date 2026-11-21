@@ -115,7 +115,7 @@ func (p *planter) token(at field) string {
 		}
 		return "\U0001F643\u200d\U0001F525"
 	case emojiFiller, mapJID, mapID, mapName, mapSecret, fillText, rebaseTime, keepSize, zeroValue, dropValue,
-		nestedSync, errorKind:
+		nestedSync, sealedAgain, errorKind:
 		fallthrough
 	default:
 		if isTimestampName(at.name) {

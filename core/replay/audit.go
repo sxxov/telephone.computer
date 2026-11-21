@@ -86,7 +86,7 @@ func (a *audit) str(value string, f field) string {
 	case mapName:
 		a.names[value]++
 		a.alphabet(f.path, value, inMaskAlphabet, "a masked name")
-	case mapID, mapSecret, rebaseTime, keepSize, zeroValue, dropValue, nestedSync, errorKind:
+	case mapID, mapSecret, rebaseTime, keepSize, zeroValue, dropValue, nestedSync, sealedAgain, errorKind:
 		fallthrough
 	default:
 		a.masked++
@@ -130,7 +130,7 @@ func (a *audit) integer(n int64, f field, limit uint64) int64 {
 		a.notZero(f, strconv.FormatInt(n, 10))
 	case mapID:
 	case keepToken, keepMIME, keepEmoji, emojiFiller, mapJID, mapName, mapSecret, fillText, rebaseTime, keepSize,
-		dropValue, nestedSync, errorKind:
+		dropValue, nestedSync, sealedAgain, errorKind:
 		a.realTime(n, f, limit)
 	default: // structure, which the scrub leaves as it is
 		a.realTime(n, f, limit)
@@ -164,7 +164,7 @@ func (a *audit) unsigned(n uint64, f field, limit uint64) uint64 {
 	case zeroValue:
 		a.notZero(f, strconv.FormatUint(n, 10))
 	case keepToken, keepMIME, keepEmoji, emojiFiller, mapJID, mapID, mapName, mapSecret, fillText, rebaseTime,
-		keepSize, dropValue, nestedSync, errorKind:
+		keepSize, dropValue, nestedSync, sealedAgain, errorKind:
 	}
 	return n
 }
@@ -189,6 +189,12 @@ func (a *audit) bytes(value []byte, f field) []byte {
 }
 
 func (a *audit) history(path string) {}
+
+// secret is the recorded secret itself: the review opens a sealed payload to
+// check its content, and seals nothing.
+func (a *audit) secret(value []byte) []byte { return value }
+
+func (a *audit) sealed(path string) {}
 
 func (a *audit) time(at time.Time, f field) time.Time {
 	if at.IsZero() {

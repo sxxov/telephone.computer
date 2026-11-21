@@ -62,7 +62,7 @@ func ReviewRecording(recording, previous []byte) (Review, error) {
 		return review, err
 	}
 	checks := newAudit()
-	walk := walker{leaf: checks}
+	walk := walker{leaf: checks, book: secretBook{}}
 	next := 0 // the recorder numbers each line it attempts, from 0
 	for i, raw := range lines {
 		entry, err := readLine(raw)
