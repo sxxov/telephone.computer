@@ -6,7 +6,6 @@ import (
 	"reflect"
 	"testing"
 
-	"go.mau.fi/util/ptr"
 	"maunium.net/go/mautrix/bridgev2"
 	"maunium.net/go/mautrix/bridgev2/networkid"
 
@@ -39,7 +38,7 @@ func alicesRow(name, pn, avatar string) coredb.Person {
 // changes it later, is the person's row: their one name, their number from a tel: identifier, and their avatar.
 func TestAPersonsRowIsTheirGhostsProfile(t *testing.T) {
 	t.Parallel()
-	profile := bridgev2.UserInfo{Name: ptr.Ptr("Alice"), Identifiers: []string{"tel:+60111111111", "alice@example"},
+	profile := bridgev2.UserInfo{Name: new("Alice"), Identifiers: []string{"tel:+60111111111", "alice@example"},
 		Avatar: &bridgev2.Avatar{ID: "a1", MXC: contentURI(networkid.MediaID("a1"))}}
 	for name, tc := range map[string]struct {
 		profile bridgev2.UserInfo

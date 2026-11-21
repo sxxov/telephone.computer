@@ -37,7 +37,6 @@ import (
 
 	"github.com/coder/websocket"
 	_ "github.com/mattn/go-sqlite3" // the "sqlite3" driver a device's store opens
-	"go.mau.fi/util/ptr"
 	"go.mau.fi/whatsmeow"
 	waBinary "go.mau.fi/whatsmeow/binary"
 	"go.mau.fi/whatsmeow/socket"
@@ -262,7 +261,7 @@ func (s *Server) session(open *session) error {
 					}
 					continue
 				}
-				answer = ptr.Ptr(s.answer(node))
+				answer = new(s.answer(node))
 			case "result":
 				if _, signed := node.GetOptionalChildByTag("pair-device-sign"); signed {
 					answer = &waBinary.Node{Tag: "stream:error", Attrs: waBinary.Attrs{"code": loginAgain}}

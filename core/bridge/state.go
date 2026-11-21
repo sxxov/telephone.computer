@@ -3,7 +3,6 @@ package bridge
 import (
 	"context"
 
-	"go.mau.fi/util/ptr"
 	"maunium.net/go/mautrix/event"
 
 	coredb "telephone.computer/core/store/gen"
@@ -19,7 +18,7 @@ func (s *roomState) take(t event.Type, parsed any) error {
 	case *event.RoomNameEventContent:
 		s.title = &c.Name
 	case *event.RoomAvatarEventContent:
-		s.avatar = ptr.Ptr(string(c.URL))
+		s.avatar = new(string(c.URL))
 	case *event.BridgeEventContent:
 		if t == event.StateBridge {
 			s.kind = &c.BeeperRoomTypeV2
