@@ -1,0 +1,30 @@
+# The iOS accessibility audit's baseline (tools/baselines, RFC 9.3): what each of Xcode's audit types finds today,
+# by the page's view. It only shrinks. mise run test:ios-l3 fails on a finding not listed here and on an entry found
+# less often than it says; go run ./tools/cmd/iosaudit -shrink -yes lowers stale entries. Format: see tools/baselines.
+rules: contrast dynamicType elementDetection hitRegion sufficientElementDescription textClipped trait
+9 contrast ios/Packages/DesignSystem/Sources/DesignSystem/Controls/ActionButton.swift#ActionButtonBoard
+9 contrast ios/Packages/DesignSystem/Sources/DesignSystem/Controls/Pill.swift#PillsBoard
+7 contrast ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/Bubble.swift#BubbleBoard
+89 dynamicType ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/Bubble.swift#BubbleBoard
+18 textClipped ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/Bubble.swift#BubbleBoard
+27 dynamicType ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/Quote.swift#QuoteBoard
+33 textClipped ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/Quote.swift#QuoteBoard
+10 contrast ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/ReplySheet.swift#ReplySheetBoard
+20 dynamicType ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/ReplySheet.swift#ReplySheetBoard
+4 textClipped ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/ReplySheet.swift#ReplySheetBoard
+2 contrast ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/ReplyStrip.swift#ReplyStripBoard
+2 dynamicType ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/ReplyStrip.swift#ReplyStripBoard
+18 textClipped ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/ReplyStrip.swift#ReplyStripBoard
+10 contrast ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/SuggestionGroup.swift#SuggestionGroupBoard
+16 dynamicType ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/SuggestionGroup.swift#SuggestionGroupBoard
+12 textClipped ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/SuggestionGroup.swift#SuggestionGroupBoard
+8 dynamicType ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/SummaryLine.swift#SummaryLineBoard
+93 textClipped ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/SummaryLine.swift#SummaryLineBoard
+1 contrast ios/Packages/DesignSystem/Sources/DesignSystem/Feedback/EmptyState.swift#EmptyStateBoard
+6 dynamicType ios/Packages/DesignSystem/Sources/DesignSystem/Feedback/EmptyState.swift#EmptyStateBoard
+42 dynamicType ios/Packages/DesignSystem/Sources/DesignSystem/Lists/ChatListRow.swift#ChatListRowBoard
+28 textClipped ios/Packages/DesignSystem/Sources/DesignSystem/Lists/ChatListRow.swift#ChatListRowBoard
+2 dynamicType ios/Packages/DesignSystem/Sources/DesignSystem/Motion/ContentSwitch.swift#ContentSwitchBoard
+4 contrast ios/Packages/DesignSystem/Sources/DesignSystem/Timeline/CollectionTimeline.swift#CollectionTimelineBoard
+3 dynamicType ios/Packages/DesignSystem/Sources/DesignSystem/Timeline/CollectionTimeline.swift#CollectionTimelineBoard
+3 textClipped ios/Packages/DesignSystem/Sources/DesignSystem/Timeline/CollectionTimeline.swift#CollectionTimelineBoard

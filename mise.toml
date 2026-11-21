@@ -289,10 +289,12 @@ run = "rm -f {{vars.ios_product}} && {{vars.xcodebuild_ios}} TELEPHONE_SERVER=$T
 # since Liquid Glass and the system's controls draw only in an app's window, so they run on the Simulator rather than
 # in a package test.
 [tasks."test:ios-l3"]
-description = "iOS L3 on the iPhone 17 Simulator (RFC 9.1): every design system board and feature screen preview in light, dark and the largest text against its image in ios/Packages/DesignSystem/Catalogue/Tests/__Snapshots__; TEST_RUNNER_SNAPSHOT_TESTING_RECORD=all rewrites them"
+description = "iOS L3 on the iPhone 17 Simulator (RFC 9.1): every design system board and feature screen preview in light, dark and the largest text against its image in ios/Packages/DesignSystem/Catalogue/Tests/__Snapshots__ (TEST_RUNNER_SNAPSHOT_TESTING_RECORD=all rewrites them), and audited for accessibility, its findings held to tools/baselines/iosaudit.txt by tools/cmd/iosaudit"
 run = [
+  "rm -rf .build/ios-catalogue/audit",
   "xcodegen generate --quiet --spec ios/catalogue.yml --use-cache --cache-path .build/ios-catalogue/xcodegen.cache",
-  "go run ./tools/heavy xcodebuild test -quiet -project ios/Catalogue.xcodeproj -scheme Catalogue {{vars.ios_simulator}} -derivedDataPath .build/ios-catalogue",
+  "TEST_RUNNER_AUDIT_FINDINGS={{config_root}}/.build/ios-catalogue/audit go run ./tools/heavy xcodebuild test -quiet -project ios/Catalogue.xcodeproj -scheme Catalogue {{vars.ios_simulator}} -derivedDataPath .build/ios-catalogue",
+  "go run ./tools/cmd/iosaudit",
 ]
 
 [tasks."test:ios-l6"]
