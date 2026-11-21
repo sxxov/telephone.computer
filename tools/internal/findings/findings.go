@@ -35,6 +35,10 @@ type Check struct {
 	// Configurations are the builds the analyzers load, each over the patterns in its modules; nil loads the host's
 	// build alone. A finding two builds share counts once.
 	Configurations []workspace.Configuration
+	// Unjudged are rules whose findings are not judged yet, for UnjudgedWhy: Run prints how they moved from their
+	// entries and fails on nothing they find, and -shrink keeps their entries as they are.
+	Unjudged    []string
+	UnjudgedWhy string
 }
 
 // Options are the flags every baselined check takes.
@@ -85,7 +89,8 @@ func (c Check) Run(root string, patterns []string, opts Options, stdout, stderr 
 		return c.shrink(root, file, found, opts.Yes, stdout, stderr)
 	}
 	problems := file.RuleProblems(rules)
-	over, stale := baselines.Compare(file.Entries, found)
+	entries, found := c.report(file.Entries, found, stdout)
+	over, stale := baselines.Compare(entries, found)
 	for _, finding := range over {
 		problems = append(problems, finding.String())
 	}
@@ -211,9 +216,40 @@ func Diff(before, now []baselines.Entry, base string) string {
 	return b.String()
 }
 
+// report prints how the unjudged rules' findings moved from their entries, and returns the judged rules' entries
+// and findings.
+func (c Check) report(entries []baselines.Entry, found []baselines.Finding, stdout io.Writer) ([]baselines.Entry, []baselines.Finding) {
+	if len(c.Unjudged) == 0 {
+		return entries, found
+	}
+	unjudged := func(rule string) bool { return slices.Contains(c.Unjudged, rule) }
+	var before, now []baselines.Entry
+	counts := map[baselines.Key]int{}
+	for _, entry := range entries {
+		if unjudged(entry.Rule) {
+			before = append(before, entry)
+		}
+	}
+	for _, finding := range found {
+		if unjudged(finding.Rule) {
+			counts[finding.Key]++
+		}
+	}
+	for key, count := range counts {
+		now = append(now, baselines.Entry{Key: key, Count: count})
+	}
+	_, _ = fmt.Fprintf(stdout, "%s not judged yet (%s); ", strings.Join(c.Unjudged, " "), c.UnjudgedWhy)
+	_, _ = io.WriteString(stdout, Diff(before, now, c.Baseline))
+	entries = slices.DeleteFunc(slices.Clone(entries), func(e baselines.Entry) bool { return unjudged(e.Rule) })
+	found = slices.DeleteFunc(slices.Clone(found), func(f baselines.Finding) bool { return unjudged(f.Rule) })
+	return entries, found
+}
+
 func (c Check) shrink(root string, file baselines.File, found []baselines.Finding, yes bool, stdout, stderr io.Writer) int {
 	var out bytes.Buffer
-	shrunk := baselines.File{Rules: file.Rules, Entries: baselines.Shrink(file.Entries, found)}
+	entries, found := c.report(file.Entries, found, io.Discard)
+	kept := slices.DeleteFunc(slices.Clone(file.Entries), func(e baselines.Entry) bool { return !slices.Contains(c.Unjudged, e.Rule) })
+	shrunk := baselines.File{Rules: file.Rules, Entries: baselines.Sorted(append(baselines.Shrink(entries, found), kept...))}
 	if err := baselines.Format(&out, c.Header, shrunk); err != nil {
 		return c.fail(stderr, err)
 	}
