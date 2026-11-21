@@ -19,16 +19,8 @@ import (
 	"telephone.computer/shared/window"
 )
 
-// coreSQLite is the template of core.sqlite as the core opens it, migrated, holding testAccount's account.
-var coreSQLite = sqlitetest.Seeded(store.Open, testAccount)
-
-// testAccount writes the tests' account to core.sqlite over db: login on testNetwork, whose own id is self. No query
-// of the core's records a login's own id yet, so the tests write it themselves.
-func testAccount(ctx context.Context, db *sql.DB) error {
-	_, err := db.ExecContext(ctx, `INSERT INTO account (network, login_id, self_id) VALUES (?, 'login', ?)`, testNetwork,
-		self)
-	return err
-}
+// coreSQLite is the template of core.sqlite as the core opens it, migrated.
+var coreSQLite = sqlitetest.New(store.Open)
 
 // testNetwork is the account's network, which the core never decides by.
 const testNetwork = "testnet"
@@ -113,11 +105,10 @@ func upload(ids ...string) *apiv1.UploadWindowRequest {
 	return keyed(&apiv1.UploadWindowRequest{Kind: apiv1.WindowKind_WINDOW_KIND_LIVE, Messages: wires(arrived(ids...)...)})
 }
 
-// sent is req as the core sends it in the foreground, from a chat whose only named sender is alice: naming her and
-// the account, and, for a live window, waiting for its summary.
+// sent is req as the core sends it in the foreground, from a chat whose only named sender is alice: naming her
+// and, for a live window, waiting for its summary.
 func sent(req *apiv1.UploadWindowRequest) *apiv1.UploadWindowRequest {
 	req.Participants = []*apiv1.Participant{{Id: alice, Name: "Alice"}}
-	req.Self = []string{self}
 	if req.Kind == apiv1.WindowKind_WINDOW_KIND_LIVE {
 		req.WaitMs = uint32(liveWait / time.Millisecond)
 	}
@@ -127,7 +118,7 @@ func sent(req *apiv1.UploadWindowRequest) *apiv1.UploadWindowRequest {
 // uploaded is upload(ids...) as the core sends it in the foreground.
 func uploaded(ids ...string) *apiv1.UploadWindowRequest { return sent(upload(ids...)) }
 
-// seeded writes a chat of the template's account (coreSQLite) for each key, each more recently active than the one
+// seeded writes a chat of the test account for each key, each more recently active than the one
 // before, and alice and bob, of whom the device has a name for alice alone; then the lines of windowtest.ChatKey's chat.
 func seeded(keys []string, lines ...line) func(*coredb.Queries) error {
 	return func(q *coredb.Queries) error {

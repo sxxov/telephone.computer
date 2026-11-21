@@ -27,7 +27,6 @@ import (
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
 	"telephone.computer/shared/httpstub"
 	"telephone.computer/shared/logtest"
-	"telephone.computer/shared/sqlitetest"
 )
 
 // The device is the durable queue: a window the server accepted outlives the server's restart, which loses its run,
@@ -35,7 +34,11 @@ import (
 func TestAWindowSurvivesARestartOfTheServerAndIsAcknowledgedOnce(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		want := uploaded("M1", "M2", "M3")
+		lines := arrived("M1", "M2", "M3")
+		lines[1].sender = self
+		want := sent(keyed(&apiv1.UploadWindowRequest{
+			Kind: apiv1.WindowKind_WINDOW_KIND_LIVE, Messages: wires(lines...), Self: []string{self},
+		}))
 		accepted, err1 := windowtest.Answer(want, windowtest.PendingAfter(time.Minute))
 		down, err2 := windowtest.Refuse(want, connect.CodeUnavailable, nil)
 		acknowledged, err3 := windowtest.Answer(want, windowtest.Receipt)
@@ -52,12 +55,7 @@ func TestAWindowSurvivesARestartOfTheServerAndIsAcknowledgedOnce(t *testing.T) {
 				t.Error(err)
 			}
 		})
-		raw, err := sqlitetest.Mattn(t.Context(), path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := errors.Join(testAccount(t.Context(), raw), raw.Close(),
-			s.Write(t.Context(), seeded([]string{windowtest.ChatKey}, arrived("M1", "M2", "M3")...))); err != nil {
+		if err := s.Write(t.Context(), seeded([]string{windowtest.ChatKey}, lines...)); err != nil {
 			t.Fatal(err)
 		}
 		start, server := time.Now(), &httpstub.Restartable{}
@@ -301,6 +299,7 @@ func TestAWindowCarriesItsContextAndWhoIsWho(t *testing.T) {
 		earlier := &apiv1.UploadWindowRequest{Kind: history, Messages: wires(day1...)}
 		var exchanges []httpstub.Exchange
 		for _, req := range []*apiv1.UploadWindowRequest{keyed(later), keyed(earlier)} {
+			req.Self = []string{self} // The owner's D1 row identifies them in both windows.
 			e, err := windowtest.Answer(sent(req), windowtest.Receipt)
 			if err != nil {
 				t.Fatal(err)

@@ -60,7 +60,7 @@ func WindowMessages(rows []coredb.Message) []*apiv1.WindowMessage {
 // nil when none is left. A row deleted since, from the device or for everyone, is left out; an edited one carries its
 // new text and revision, and the window_key is of what the upload carries. Its context bundle is the
 // window.ContextMessages rows before its first and each message it quotes from further back; its participants are the
-// senders of both that the device has a name for, and self is the account's own id. wait_ms is the caller's.
+// senders of both that the device has a name for, and self is the owner's sender ids in the chat. wait_ms is the caller's.
 func (s *Store) Window(ctx context.Context, u coredb.DueUploadsRow) (*apiv1.UploadWindowRequest, error) {
 	var req *apiv1.UploadWindowRequest
 	err := s.Read(ctx, func(q *coredb.Queries) error {
@@ -76,13 +76,14 @@ func (s *Store) Window(ctx context.Context, u coredb.DueUploadsRow) (*apiv1.Uplo
 		if err != nil {
 			return err
 		}
+		self, err := q.SelfSenders(ctx, u.ChatID)
+		if err != nil {
+			return err
+		}
 		messages := WindowMessages(rows)
 		req = &apiv1.UploadWindowRequest{
 			WindowKey: window.Key(u.ChatKey, u.Kind, window.Sources(messages, window.Uploaded)), ChatKey: u.ChatKey, Kind: u.Kind,
-			Messages: messages, Context: WindowMessages(bundle), Participants: participants,
-		}
-		if u.SelfID != "" {
-			req.Self = []string{u.SelfID}
+			Messages: messages, Context: WindowMessages(bundle), Participants: participants, Self: self,
 		}
 		return nil
 	})

@@ -37,7 +37,7 @@ func (q *Queries) Account(ctx context.Context, arg AccountParams) (int64, error)
 }
 
 const accountOf = `-- name: AccountOf :one
-SELECT id, network, login_id, self_id, name, state, last_data_at FROM account WHERE network = ? AND login_id = ?
+SELECT id, network, login_id, name, state, last_data_at FROM account WHERE network = ? AND login_id = ?
 `
 
 type AccountOfParams struct {
@@ -53,7 +53,6 @@ func (q *Queries) AccountOf(ctx context.Context, arg AccountOfParams) (Account, 
 		&i.ID,
 		&i.Network,
 		&i.LoginID,
-		&i.SelfID,
 		&i.Name,
 		&i.State,
 		&i.LastDataAt,
@@ -466,11 +465,10 @@ func (q *Queries) DeleteReaction(ctx context.Context, arg DeleteReactionParams) 
 }
 
 const dueUploads = `-- name: DueUploads :many
-SELECT u.id, u.window_key, u.chat_id, u.kind, u.rowids, u.failures, c.key AS chat_key, a.self_id,
+SELECT u.id, u.window_key, u.chat_id, u.kind, u.rowids, u.failures, c.key AS chat_key,
   u.kind = ?1 AS live_first
 FROM upload AS u
 JOIN chat AS c ON c.id = u.chat_id
-JOIN account AS a ON a.id = c.account_id
 WHERE u.next_at <= ?2 AND c.key IN (SELECT value FROM json_each(CAST(?3 AS TEXT)))
 ORDER BY live_first DESC, c.sort_ts DESC, c.id, CASE WHEN live_first THEN u.first_ts ELSE -u.first_ts END
 LIMIT ?4
@@ -491,7 +489,6 @@ type DueUploadsRow struct {
 	Rowids    string
 	Failures  int64
 	ChatKey   string
-	SelfID    string
 	LiveFirst bool
 }
 
@@ -520,7 +517,6 @@ func (q *Queries) DueUploads(ctx context.Context, arg DueUploadsParams) ([]DueUp
 			&i.Rowids,
 			&i.Failures,
 			&i.ChatKey,
-			&i.SelfID,
 			&i.LiveFirst,
 		); err != nil {
 			return nil, err
@@ -1515,6 +1511,34 @@ func (q *Queries) SearchMessages(ctx context.Context, arg SearchMessagesParams) 
 			return nil, err
 		}
 		items = append(items, rowid)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const selfSenders = `-- name: SelfSenders :many
+SELECT DISTINCT sender FROM message WHERE chat_id = ?1 AND from_me AND sender <> '' ORDER BY sender
+`
+
+// SelfSenders is the distinct non-empty sender ids bridgev2 marked as the owner's in a chat.
+func (q *Queries) SelfSenders(ctx context.Context, chatID int64) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, selfSenders, chatID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var sender string
+		if err := rows.Scan(&sender); err != nil {
+			return nil, err
+		}
+		items = append(items, sender)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err

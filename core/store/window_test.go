@@ -3,13 +3,58 @@ package store
 import (
 	"bytes"
 	"database/sql"
+	"fmt"
+	"slices"
 	"testing"
+	"testing/synctest"
 
 	"google.golang.org/protobuf/proto"
 
+	corev1 "telephone.computer/core/api/gen/core/v1"
 	coredb "telephone.computer/core/store/gen"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 )
+
+func TestAMemoryWindowCarriesTheOwnersSenderIDs(t *testing.T) {
+	t.Parallel()
+	const phone, lid = "60100000000", "123456789@lid"
+	for name, tc := range map[string]struct {
+		sent []string
+		want []string
+	}{
+		"the owner sent from a phone number and a LID": {sent: []string{phone, lid, phone, ""}, want: []string{phone, lid}},
+		"the owner never sent in the chat":             {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				s := coreSQLite.Open(t)
+				rows := []coredb.InsertMessageParams{message("alice", 1000, "")}
+				// The owner's rows come after the window, outside both its upload and its context.
+				for i, sender := range tc.sent {
+					row := message(sender, int64(i+2)*1000, "")
+					row.FromMe = true
+					row.Status = corev1.MessageStatus_MESSAGE_STATUS_SENT
+					rows = append(rows, row)
+				}
+				var rowids []int64
+				if err := s.Write(t.Context(), seeded(&rowids, rows...)); err != nil {
+					t.Fatal(err)
+				}
+				req, err := s.Window(t.Context(), coredb.DueUploadsRow{ChatID: seedChatID, ChatKey: seedKey,
+					Kind: apiv1.WindowKind_WINDOW_KIND_LIVE, Rowids: fmt.Sprintf("[%d]", rowids[0])})
+				if err != nil || req == nil {
+					t.Fatalf("Window returned a request = %t, error = %v", req != nil, err)
+				}
+				got := slices.Sorted(slices.Values(req.Self))
+				want := slices.Sorted(slices.Values(tc.want))
+				if !slices.Equal(got, want) {
+					t.Errorf("Self = %q, want %q", got, want)
+				}
+			})
+		})
+	}
+}
 
 // forgedText and forgedSender are the copy each window case's reply carries: words and a sender its own sender may have made up, since a
 // network passes on whatever copy the reply's sender sends.

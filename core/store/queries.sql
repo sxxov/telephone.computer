@@ -353,11 +353,10 @@ ON CONFLICT (window_key) DO NOTHING;
 -- the rest, then the most recently active chat first, then a chat's live windows oldest first and the rest newest
 -- first. sqlc binds no parameter in ORDER BY, so the order reads live_first from the result.
 -- name: DueUploads :many
-SELECT u.id, u.window_key, u.chat_id, u.kind, u.rowids, u.failures, c.key AS chat_key, a.self_id,
+SELECT u.id, u.window_key, u.chat_id, u.kind, u.rowids, u.failures, c.key AS chat_key,
   u.kind = sqlc.arg(live) AS live_first
 FROM upload AS u
 JOIN chat AS c ON c.id = u.chat_id
-JOIN account AS a ON a.id = c.account_id
 WHERE u.next_at <= @now AND c.key IN (SELECT value FROM json_each(CAST(@keys AS TEXT)))
 ORDER BY live_first DESC, c.sort_ts DESC, c.id, CASE WHEN live_first THEN u.first_ts ELSE -u.first_ts END
 LIMIT @limit;
@@ -383,6 +382,10 @@ LIMIT @limit;
 SELECT * FROM message
 WHERE chat_id = @chat_id AND source_id IN (SELECT value FROM json_each(CAST(@ids AS TEXT))) AND NOT deleted
 ORDER BY sort_ts, seq;
+
+-- SelfSenders is the distinct non-empty sender ids bridgev2 marked as the owner's in a chat.
+-- name: SelfSenders :many
+SELECT DISTINCT sender FROM message WHERE chat_id = @chat_id AND from_me AND sender <> '' ORDER BY sender;
 
 -- SenderNames is the name the app shows for each sender of ids, a JSON array, on a chat's network, by id.
 -- name: SenderNames :many

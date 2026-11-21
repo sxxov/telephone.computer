@@ -16,7 +16,6 @@ type Account struct {
 	ID         int64
 	Network    string
 	LoginID    string
-	SelfID     string
 	Name       string
 	State      string
 	LastDataAt int64
