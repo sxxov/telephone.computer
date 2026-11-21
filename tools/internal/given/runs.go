@@ -17,7 +17,8 @@ import (
 // with a body; paramOf, each tracked parameter's key in params; valuedVars, the variables used other than as a call's
 // function; followed and keptLits, what Followed and Kept say; lits, the literals not called in place; funcs, the
 // identifiers that name each of the package's declared functions as a value; passed, the call each such literal or
-// identifier is an argument of; varCalls, the calls through each variable.
+// identifier is an argument of; varCalls, the calls through each variable; fieldOf, the field each such identifier is
+// written into; fields, the fields whose calls Followed follows.
 type running struct {
 	decls      map[*types.Func]*ast.FuncDecl
 	paramOf    map[*types.Var]any
@@ -28,6 +29,8 @@ type running struct {
 	funcs      map[*types.Func][]*ast.Ident
 	passed     map[ast.Node]passing
 	varCalls   map[*types.Var][]*ast.CallExpr
+	fieldOf    map[*ast.Ident]*types.Var
+	fields     map[*types.Var]bool
 }
 
 func newRunning() running {
@@ -35,6 +38,7 @@ func newRunning() running {
 		decls: map[*types.Func]*ast.FuncDecl{}, paramOf: map[*types.Var]any{}, valuedVars: map[*types.Var]bool{},
 		followed: map[*types.Var][]ast.Node{}, keptLits: map[*ast.FuncLit]bool{}, funcs: map[*types.Func][]*ast.Ident{},
 		passed: map[ast.Node]passing{}, varCalls: map[*types.Var][]*ast.CallExpr{},
+		fieldOf: map[*ast.Ident]*types.Var{}, fields: map[*types.Var]bool{},
 	}
 }
 
@@ -49,7 +53,7 @@ func (x *Index) handed(call *ast.CallExpr) {
 		}
 	}
 	if v, ok := typeutil.Callee(x.info, call).(*types.Var); ok {
-		x.varCalls[v] = append(x.varCalls[v], call)
+		x.varCalls[v.Origin()] = append(x.varCalls[v.Origin()], call)
 	}
 }
 
@@ -126,21 +130,24 @@ func (x *Index) FuncArgs(call *ast.CallExpr) (callees []ast.Node, ok bool) {
 	return callees, true
 }
 
-// Followed are the function literals and declarations a call of a function-typed parameter may run, or none: the
-// parameter is one of a declared function's, which every value it is given shows (not Opened), used only as the
-// function its calls call, and each of its values is a function literal or one of the package's declared functions.
-// It reads the index's files only, as every use of a value does, so a generated or a test file's call or use counts
-// for nothing: today no generated file shares a package with hand-written code, and a test never runs in a release.
+// Followed are the function literals and declarations a call of a function-typed parameter or field may run, or
+// none: the parameter is one of a declared function's, which every value it is given shows (not Opened), used only as
+// the function its calls call, and each of its values is a function literal or one of the package's declared
+// functions; the field is one followFields follows. It reads the index's files only, as every use of a value does, so
+// a generated or a test file's call or use counts for nothing: today no generated file shares a package with
+// hand-written code, and a test never runs in a release.
 func (x *Index) Followed(call *ast.CallExpr) []ast.Node {
-	ident, ok := ast.Unparen(call.Fun).(*ast.Ident)
-	if !ok {
-		return nil
+	switch fun := ast.Unparen(call.Fun).(type) {
+	case *ast.Ident:
+		if v, ok := x.info.Uses[fun].(*types.Var); ok {
+			return x.followed[v]
+		}
+	case *ast.SelectorExpr:
+		if sel := x.info.Selections[fun]; sel != nil && sel.Kind() == types.FieldVal {
+			return x.followed[sel.Obj().(*types.Var).Origin()]
+		}
 	}
-	v, ok := x.info.Uses[ident].(*types.Var)
-	if !ok {
-		return nil
-	}
-	return x.followed[v]
+	return nil
 }
 
 // Kept reports whether only calls the index follows run lit: it is a value of a parameter whose calls are Followed.
@@ -264,6 +271,14 @@ func (x *Index) runsDeclared() {
 // runners are what runs f, a function literal or an identifier that names a function, and true, when the index sees
 // every run: the values a pure function runs it with, or the calls that run it; or false.
 func (x *Index) runners(f ast.Node) (pure []ast.Expr, calls []*ast.CallExpr, ok bool) {
+	if id, isIdent := f.(*ast.Ident); isIdent {
+		if field := x.fieldOf[id]; field != nil {
+			return nil, x.varCalls[field], x.fields[field]
+		}
+		if fn, isFn := x.info.Uses[id].(*types.Func); isFn && fn.Signature().Recv() != nil {
+			return nil, nil, false // a method value runs only through a followed field
+		}
+	}
 	at, passed := x.passed[f]
 	if !passed {
 		return nil, nil, false

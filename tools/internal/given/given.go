@@ -114,6 +114,7 @@ func run(pass *analysis.Pass) (any, error) {
 		x.record(file)
 	}
 	x.valued()
+	x.followFields()
 	x.runsDeclared()
 	x.follow()
 	x.literals()
@@ -226,7 +227,7 @@ func (x *Index) record(file *ast.File) {
 			x.recordCall(node)
 		case *ast.Ident:
 			if fn, ok := x.info.Uses[node].(*types.Func); ok && x.Valued(node) {
-				if fn.Signature().Recv() == nil && x.decls[fn.Origin()] != nil { // once all are recorded (runsDeclared)
+				if x.decls[fn.Origin()] != nil && (fn.Signature().Recv() == nil || x.fieldOf[node] != nil) { // runsDeclared
 					x.funcs[fn.Origin()] = append(x.funcs[fn.Origin()], node)
 				} else {
 					x.openParams(fn)
@@ -315,6 +316,7 @@ func (x *Index) literal(lit *ast.CompositeLit) {
 		}
 		if field != nil && field.Pkg() == x.pkg {
 			x.values[field.Origin()] = append(x.values[field.Origin()], value{v, -1})
+			x.fieldValue(field.Origin(), value{v, -1})
 		}
 	}
 }

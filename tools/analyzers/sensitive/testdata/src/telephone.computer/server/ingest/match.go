@@ -21,8 +21,8 @@ var searched Searched
 
 // MatchMemories is the search's request encoder (scope.Encoders): the revealed words go to searchtext.ParseQuery, and
 // the plan's Any into the one query's parameter. Its real body is the first and last lines; each line between is a
-// leak around it that the analyzer still finds. The analyzer follows the revealed words, not the plan another
-// package's function returns of them: the signature, rows and an error, is what keeps the plan in.
+// leak around it that the analyzer still finds. In an encoder's body, what another package's function returns
+// holds what it was handed, so the plan holds the revealed words.
 func MatchMemories(ctx context.Context, db *tenantdb.Queries, words sensitive.Text, chats string, limit int64) (
 	[]tenantdb.MatchingMemoriesRow, error,
 ) {
@@ -34,11 +34,7 @@ func MatchMemories(ctx context.Context, db *tenantdb.Queries, words sensitive.Te
 	if errors.Is(err, context.Canceled) {
 		return nil, err // want `returns an error made outside`
 	}
-	// A known miss: the analyzer does not follow a value another package's function returns of revealed words, so
-	// the plan's Any written to a package variable goes unflagged. V2-59's swap ("a followed call's result") must make
-	// this line a want; until then the signature, rows and an error, and review keep the plan in (0024's security
-	// decision).
-	matched = plan.Any
+	matched = plan.Any                                             // want `a revealed value goes where it may leave`
 	matched = sensitive.RevealText(words)                          // want `a revealed value goes where it may leave`
 	searched.Words = sensitive.RevealText(words)                   // want `a revealed value goes where it may leave`
 	slog.Info("matched", "words", sensitive.RevealText(words))     // want `a revealed value goes where it may leave`

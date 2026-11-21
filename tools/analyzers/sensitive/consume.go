@@ -20,6 +20,17 @@ func (f *flow) consumer(decl *ast.FuncDecl) bool {
 	return f.encoder(fn) || f.sender(fn)
 }
 
+// consumes says call is in the body of an encoder, a consumer or the sender, where another package's function may
+// take a revealed value and may hand it back: its results hold what it was handed, as a pure function's (called).
+func (f *flow) consumes(call *ast.CallExpr) bool {
+	for _, decl := range f.decls {
+		if decl.Body != nil && decl.Pos() <= call.Pos() && call.End() <= decl.End() {
+			return f.consumer(decl)
+		}
+	}
+	return false
+}
+
 // consumed says the revealed x may go where its parent, the top of stack, takes it in a consumer's body: into any
 // function or method but a sink's (scope.Sink), another package's too; into a local, or another package's struct; and
 // back as a result but an error. A package variable, a field of the package's struct and an error may not take it,

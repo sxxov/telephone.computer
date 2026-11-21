@@ -30,6 +30,7 @@ func (x *Index) give(target ast.Expr, v value, part bool) {
 			field := sel.Obj().(*types.Var).Origin()
 			if field.Pkg() == x.pkg {
 				x.values[field] = append(x.values[field], v)
+				x.fieldValue(field, v)
 			}
 			x.give(target.X, v, true)
 			if sel.Indirect() {

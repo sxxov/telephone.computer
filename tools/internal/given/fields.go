@@ -1,0 +1,104 @@
+package given
+
+import (
+	"go/ast"
+	"go/token"
+	"go/types"
+
+	"telephone.computer/tools/internal/names"
+)
+
+// What runs a function the package writes into a field of its own: a call through the field, when the index sees
+// every write into it (followFields).
+
+// followFields notes the fields whose calls Followed follows, so that every write into one is in view: an unexported
+// function-typed field of the package's struct, not open, used in the index's files only as its calls' function, a
+// write's target or a side of a comparison with nil, whose every value names one of the package's declared functions
+// or methods. The rest's calls run what the index does not show.
+func (x *Index) followFields() {
+	uses := map[*ast.Ident]bool{} // the field's uses that are its calls' function, a write's target or nil's peer
+	for _, file := range x.files {
+		ast.Inspect(file, func(node ast.Node) bool {
+			switch node := node.(type) {
+			case *ast.BinaryExpr:
+				if node.Op == token.EQL || node.Op == token.NEQ {
+					if x.info.Types[node.Y].IsNil() {
+						uses[names.Ident(node.X)] = true
+					} else if x.info.Types[node.X].IsNil() {
+						uses[names.Ident(node.Y)] = true
+					}
+				}
+			case *ast.KeyValueExpr:
+				if id, ok := node.Key.(*ast.Ident); ok {
+					uses[id] = true
+				}
+			case *ast.AssignStmt:
+				if node.Tok == token.ASSIGN {
+					for _, lhs := range node.Lhs {
+						if sel, ok := ast.Unparen(lhs).(*ast.SelectorExpr); ok {
+							uses[sel.Sel] = true
+						}
+					}
+				}
+			case *ast.Ident:
+				if x.called[node] {
+					uses[node] = true
+				}
+			}
+			return true
+		})
+	}
+	for v, values := range x.values {
+		_, isFunc := v.Type().Underlying().(*types.Signature)
+		if !v.IsField() || !isFunc || x.Opened(v) || len(values) == 0 {
+			continue
+		}
+		x.fields[v] = true
+		for _, value := range values {
+			if value.result >= 0 || x.declOf(value.expr) == nil {
+				delete(x.fields, v)
+				break
+			}
+		}
+	}
+	for _, file := range x.files {
+		ast.Inspect(file, func(node ast.Node) bool {
+			if id, ok := node.(*ast.Ident); ok && !uses[id] {
+				if v, isVar := x.info.Uses[id].(*types.Var); isVar {
+					delete(x.fields, v.Origin())
+				}
+			}
+			return true
+		})
+	}
+	for v := range x.fields {
+		for _, value := range x.values[v] {
+			x.followed[v] = append(x.followed[v], x.declOf(value.expr))
+		}
+	}
+}
+
+// declOf is the declaration of the package's function or method expr names as a value, or nil.
+func (x *Index) declOf(expr ast.Expr) *ast.FuncDecl {
+	switch expr := ast.Unparen(expr).(type) {
+	case *ast.Ident:
+	case *ast.SelectorExpr:
+		if sel := x.info.Selections[expr]; sel != nil && sel.Kind() != types.MethodVal {
+			return nil
+		}
+	default:
+		return nil
+	}
+	fn, ok := x.info.Uses[names.Ident(expr)].(*types.Func)
+	if !ok || fn.Pkg() != x.pkg {
+		return nil
+	}
+	return x.decls[fn.Origin()]
+}
+
+// fieldValue notes the function v names, when it is one, as written into field.
+func (x *Index) fieldValue(field *types.Var, v value) {
+	if v.result < 0 && x.declOf(v.expr) != nil {
+		x.fieldOf[names.Ident(v.expr)] = field
+	}
+}

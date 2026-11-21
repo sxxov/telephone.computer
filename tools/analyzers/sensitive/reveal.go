@@ -243,7 +243,7 @@ func (f *flow) called(call *ast.CallExpr, i int) mark {
 			return f.returned_(decl, i)
 		}
 		return 0
-	case !given.Pure(fn), f.holdsError(t) && fn.Pkg().Path() != "errors":
+	case f.holdsError(t) && fn.Pkg().Path() != "errors", !given.Pure(fn) && !f.consumes(call):
 		return 0
 	case names.Number(t):
 		var m mark
