@@ -1,6 +1,6 @@
 ---
 name: add-test
-description: Write a test of product code: a Go unit or server test that fakes time, HTTP, SQLite or OpenAI or proves content does not leak, a golden the apps read, a Kotlin or Swift unit test. Use for every change that needs a test, and first for every bug fix. A snapshot of a component or screen (L3): the `add-snapshot-test` recipe. A test of our tooling (an analyzer, a Kotlin rule, an arch test, a tool's own): the `add-tool-test` recipe. Replay (V2-27), accessibility (V2-24), system (V4-09) and journey (V3-09) tests have no template yet.
+description: Write a test of product code: a Go unit or server test that fakes time, HTTP, SQLite or OpenAI or proves content does not leak, a golden the apps read, a Kotlin or Swift unit test. Use for every change that needs a test, and first for every bug fix. A snapshot of a component or screen (L3): the `add-snapshot-test` recipe. A test of our tooling (an analyzer, a Kotlin rule, an arch test, a tool's own): the `add-tool-test` recipe. An accessibility audit: the `add-snapshot-test` recipe. Replay (V2-27), system (V4-09) and journey (V3-09) tests have no template yet.
 ---
 
 # Add a test
