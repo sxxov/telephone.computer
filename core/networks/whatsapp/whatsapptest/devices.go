@@ -25,19 +25,19 @@ func (s *Server) Linked(user string) *whatsmeow.Client {
 	return s.client(device)
 }
 
-// LinkedWithLID gives a Linked companion the account's LID at login and lets that account's phone (device 0) send to
-// it. The phone keeps its Signal identity and sessions in whatsmeow's store on a file of its own, apart from the
-// companion's, and its identity signs the companion's.
-func (s *Server) LinkedWithLID(user, lid string) *whatsmeow.Client {
+// LinkedWithLID is a Linked companion of user's account whose LID, the account's with the companion's device, is lid:
+// the companion gets that LID at login, and the account's phone (device 0) can send to it. The phone keeps its Signal
+// identity and sessions in whatsmeow's store on a file of its own, apart from the companion's, and its identity signs
+// the companion's.
+func (s *Server) LinkedWithLID(user string, lid types.JID) *whatsmeow.Client {
 	s.t.Helper()
 	phone := s.container().NewDevice()
 	s.saveLinkedDevice(phone, types.NewJID(user, types.DefaultUserServer), phone.IdentityKey)
 	device := s.container().NewDevice()
-	jid := types.NewADJID(user, types.WhatsAppDomain, 1)
+	jid := types.NewJID(user, types.DefaultUserServer)
+	jid.Device = lid.Device
 	s.saveLinkedDevice(device, jid, phone.IdentityKey)
-	companionLID := types.NewJID(lid, types.HiddenUserServer)
-	companionLID.Device = jid.Device
-	companion, err := newLinkedCompanion(s.ctx, phone, device, companionLID)
+	companion, err := newLinkedCompanion(s.ctx, phone, device, lid)
 	if err != nil {
 		s.t.Fatalf("whatsapptest: %v", err)
 	}

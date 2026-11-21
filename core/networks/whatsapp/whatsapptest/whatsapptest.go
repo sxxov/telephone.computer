@@ -83,6 +83,7 @@ type Server struct {
 	offline    bool
 	files      map[string][]byte
 	gone       map[string]bool
+	sent       map[string]time.Time // when the fake says the client's message of each id was sent (AnswerSend)
 	uploads    int
 	visits     int // how many times a client fetched the web client's page
 	running    sync.WaitGroup
@@ -115,7 +116,7 @@ func New(t testing.TB) *Server {
 	ctx, cancel := context.WithCancel(context.Background())
 	s := &Server{t: t, ctx: ctx, intermediate: keys.NewKeyPair(), static: keys.NewKeyPair(), chatPath: chat.Path,
 		webHost: web.Host, sessions: map[*session]struct{}{}, companions: map[types.JID]*linkedCompanion{},
-		files: map[string][]byte{}, gone: map[string]bool{}}
+		files: map[string][]byte{}, gone: map[string]bool{}, sent: map[string]time.Time{}}
 	s.http = httptest.NewTestServer(t, http.HandlerFunc(s.serveHTTP))
 	t.Cleanup(func() {
 		s.SetOffline(true)
@@ -262,6 +263,16 @@ func (s *Server) session(open *session) error {
 					continue
 				}
 				answer = new(s.answer(node))
+				if _, active := node.GetOptionalChildByTag("active"); active && node.Attrs["xmlns"] == "passive" {
+					// The offline sync, here of nothing, goes before the answer, never after it. Whatsmeow says
+					// Connected once the answer comes, and a client that disconnects then stops consuming frames;
+					// its read pump would block for good on a frame still in flight (framesocket.go:163).
+					sync := waBinary.Node{Tag: "ib", Content: []waBinary.Node{
+						{Tag: "offline", Attrs: waBinary.Attrs{"count": "0"}}}}
+					if err := transport.write(sync); err != nil {
+						return err
+					}
+				}
 			case "result":
 				if _, signed := node.GetOptionalChildByTag("pair-device-sign"); signed {
 					answer = &waBinary.Node{Tag: "stream:error", Attrs: waBinary.Attrs{"code": loginAgain}}
@@ -269,7 +280,7 @@ func (s *Server) session(open *session) error {
 			}
 		case "message":
 			answer = &waBinary.Node{Tag: "ack", Attrs: waBinary.Attrs{
-				"class": "message", "id": node.Attrs["id"], "t": strconv.FormatInt(time.Now().Unix(), 10),
+				"class": "message", "id": node.Attrs["id"], "t": s.sentAt(fmt.Sprint(node.Attrs["id"])),
 			}}
 		}
 		if answer != nil {
