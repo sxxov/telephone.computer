@@ -6,9 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"time"
 
-	"github.com/rs/zerolog"
 	"maunium.net/go/mautrix/bridgev2"
 	"maunium.net/go/mautrix/bridgev2/bridgeconfig"
 	"maunium.net/go/mautrix/bridgev2/database"
@@ -137,27 +137,25 @@ func startLogging(ctx context.Context, s *store.Store, upstream *sql.DB, n *netw
 ) {
 	logged := &logtest.Writer{}
 	matrix := New(s, logging.New(io.MultiWriter(logged, side)))
-	br, err := bridgetest.Start(ctx, bridgetest.Setup{
-		DB: upstream, Matrix: matrix,
-		Network: &bridgetest.Network{ID: testNetwork,
-			Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return client{n} }},
-		Config: bridgeconfig.BridgeConfig{
-			CommandPrefix:  "!test",
-			OnlyBridgeTags: []event.RoomTag{PinnedTag, ArchiveTag},
-			Backfill:       bridgeconfig.BackfillConfig{Enabled: true, MaxInitialMessages: 50},
-			// A person's number reaches their row only through the tel: identifiers bridgev2 keeps with this set.
-			PhoneNumbersInProfile: true,
-			// A send's part is named by the event id this side generates for it, which its row is keyed by; and a
-			// delete of a message bridgev2 never held redacts that event id, which its replies' rows name it by.
-			OutgoingMessageReID: true,
-			Permissions: bridgeconfig.PermissionConfig{
-				string(UserID): &bridgeconfig.Permissions{SendEvents: true, Login: true},
-			},
+	network := &bridgetest.Network{ID: testNetwork,
+		Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return client{n} }}
+	built, err := Build(upstream, matrix, network, &bridgeconfig.BridgeConfig{
+		CommandPrefix:  "!test",
+		OnlyBridgeTags: []event.RoomTag{PinnedTag, ArchiveTag},
+		Backfill:       bridgeconfig.BackfillConfig{Enabled: true, MaxInitialMessages: 50},
+		// A person's number reaches their row only through the tel: identifiers bridgev2 keeps with this set.
+		PhoneNumbersInProfile: true,
+		// A send's part is named by the event id this side generates for it, which its row is keyed by; and a
+		// delete of a message bridgev2 never held redacts that event id, which its replies' rows name it by.
+		OutgoingMessageReID: true,
+		Permissions: bridgeconfig.PermissionConfig{
+			string(UserID): &bridgeconfig.Permissions{SendEvents: true, Login: true},
 		},
-		Log:    zerolog.New(logged).Level(zerolog.ErrorLevel),
-		User:   UserID,
-		Logins: []database.UserLogin{{ID: login, RemoteName: "Me"}},
-	})
+	}, slog.New(slog.NewJSONHandler(logged, &slog.HandlerOptions{Level: slog.LevelError})))
+	if err != nil {
+		return nil, err
+	}
+	br, err := bridgetest.Start(ctx, built, Stop, UserID, database.UserLogin{ID: login, RemoteName: "Me"})
 	if err != nil {
 		return nil, err
 	}

@@ -3,12 +3,12 @@ package whatsapp_test
 import (
 	"context"
 	"database/sql"
+	"log/slog"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
 
-	"github.com/rs/zerolog"
 	"go.mau.fi/mautrix-whatsapp/pkg/connector"
 	"go.mau.fi/util/exhttp"
 	"go.mau.fi/whatsmeow"
@@ -161,16 +161,16 @@ func startBridge(t *testing.T, server *whatsapptest.Server) (*bridgetest.Bridge,
 		t.Fatal(err)
 	}
 	logged := &logtest.Writer{}
-	br, err := bridgetest.Start(t.Context(), bridgetest.Setup{
-		DB:      upstreamSQLite.Open(t),
-		Matrix:  matrix{Connector: bridge.New(coreSQLite.Open(t), logging.New(logged)), dial: server.Settings()},
-		Network: network,
-		Config: bridgeconfig.BridgeConfig{CommandPrefix: "!wa", Permissions: bridgeconfig.PermissionConfig{
-			string(bridge.UserID): &bridgeconfig.Permissions{SendEvents: true, Login: true},
-		}},
-		Log:  zerolog.New(logged).Level(zerolog.ErrorLevel),
-		User: bridge.UserID,
-	})
+	config := &bridgeconfig.BridgeConfig{CommandPrefix: "!wa", Permissions: bridgeconfig.PermissionConfig{
+		string(bridge.UserID): &bridgeconfig.Permissions{SendEvents: true, Login: true},
+	}}
+	connector := matrix{Connector: bridge.New(coreSQLite.Open(t), logging.New(logged)), dial: server.Settings()}
+	built, err := bridge.Build(upstreamSQLite.Open(t), connector, network, config,
+		slog.New(slog.NewJSONHandler(logged, &slog.HandlerOptions{Level: slog.LevelError})))
+	if err != nil {
+		t.Fatal(err)
+	}
+	br, err := bridgetest.Start(t.Context(), built, bridge.Stop, bridge.UserID)
 	if err != nil {
 		t.Fatal(err)
 	}

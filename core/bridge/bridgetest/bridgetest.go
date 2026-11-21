@@ -6,15 +6,10 @@ package bridgetest
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 
-	"github.com/rs/zerolog"
 	"go.mau.fi/util/configupgrade"
-	"go.mau.fi/util/dbutil"
 	"maunium.net/go/mautrix/bridgev2"
-	"maunium.net/go/mautrix/bridgev2/bridgeconfig"
-	"maunium.net/go/mautrix/bridgev2/commands"
 	"maunium.net/go/mautrix/bridgev2/database"
 	"maunium.net/go/mautrix/id"
 )
@@ -94,50 +89,30 @@ func (NoMatrix) Stop() {}
 
 func (NoMatrix) BotIntent() bridgev2.MatrixAPI { return nil }
 
-// Setup is a bridge to start.
-type Setup struct {
-	// DB is bridgev2's database, such as an empty file of shared/sqlitetest's. The bridge closes it when it stops.
-	DB *sql.DB
-	// Matrix is the Matrix side, which bridgev2 calls with what it bridges.
-	Matrix bridgev2.MatrixConnector
-	// Network is the network connector: a Network, or a network's own, such as mautrix-whatsapp's.
-	Network bridgev2.NetworkConnector
-	// Config is bridgev2's config.
-	Config bridgeconfig.BridgeConfig
-	// Log is bridgev2's logger. The zero Logger logs nothing.
-	Log zerolog.Logger
-	// User is the Matrix user whose logins Logins are.
-	User   id.UserID
-	Logins []database.UserLogin
-}
-
-// Bridge is a started bridge: bridgev2's own, and the user's logins, in the order the Setup gave them.
+// Bridge is a started bridge: bridgev2's own, and the user's logins, in the order they were given.
 type Bridge struct {
 	*bridgev2.Bridge
 	Logins []*bridgev2.UserLogin
+	stop   func(*bridgev2.Bridge)
 }
 
-// Start starts the bridge s describes as bridgev2 starts one, StartConnectors, and signs the user in to each login.
-// bridgev2 connects no login: the code under test does. Its caller stops it.
-func Start(ctx context.Context, s Setup) (*Bridge, error) {
-	db, err := dbutil.NewWithDB(s.DB, "sqlite3")
-	if err != nil {
-		return nil, err
-	}
-	config := s.Config
-	b := &Bridge{Bridge: bridgev2.NewBridge("test", db, s.Log, &config, s.Matrix, s.Network,
-		commands.NewProcessor)}
+// Start starts the bridge's connectors and signs the user in to each login. bridgev2 connects no login: the code
+// under test does. Stop releases the bridge on error. On success, the caller stops it.
+func Start(ctx context.Context, br *bridgev2.Bridge, stop func(*bridgev2.Bridge), mxid id.UserID,
+	logins ...database.UserLogin,
+) (*Bridge, error) {
+	b := &Bridge{Bridge: br, stop: stop}
 	if err := b.StartConnectors(ctx); err != nil {
 		b.Stop()
 		return nil, err
 	}
-	user, err := b.GetUserByMXID(ctx, s.User)
+	user, err := b.GetUserByMXID(ctx, mxid)
 	if err != nil {
 		b.Stop()
 		return nil, err
 	}
-	for i := range s.Logins {
-		ul, err := user.NewLogin(ctx, &s.Logins[i], nil)
+	for i := range logins {
+		ul, err := user.NewLogin(ctx, &logins[i], nil)
 		if err != nil {
 			b.Stop()
 			return nil, err
@@ -147,11 +122,5 @@ func Start(ctx context.Context, s Setup) (*Bridge, error) {
 	return b, nil
 }
 
-// Stop stops the bridge as bridgev2 stops one, which disconnects each login and closes the database, and ends each
-// login's bridge state queue, which bridgev2 leaves running until the login is deleted. Nothing it started then runs.
-func (b *Bridge) Stop() {
-	b.Bridge.Stop()
-	for _, ul := range b.GetAllCachedUserLogins() {
-		ul.BridgeState.Destroy()
-	}
-}
+// Stop ends the bridge and its test logins.
+func (b *Bridge) Stop() { b.stop(b.Bridge) }

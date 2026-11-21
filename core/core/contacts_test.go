@@ -75,13 +75,15 @@ func TestThePickerListsALoginsContactsAsItsConnectorNamesThem(t *testing.T) {
 			t.Fatal(err)
 		}
 		book := &addressBook{names: map[networkid.UserID]string{"111": "Aisyah Rahman", "222": "Bobby"}}
-		br, err := bridgetest.Start(t.Context(), bridgetest.Setup{
-			DB: sqlitetest.Empty.Open(t), Matrix: bridge.New(c.store.Load(), logging.New(io.Discard)),
-			Network: &bridgetest.Network{ID: "testnet",
-				Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return book }},
-			Config: bridgeconfig.BridgeConfig{PhoneNumbersInProfile: true},
-			User:   "@user:example.com", Logins: []database.UserLogin{{ID: "login"}},
-		})
+		network := &bridgetest.Network{ID: "testnet",
+			Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return book }}
+		logger := logging.New(io.Discard)
+		built, err := bridge.Build(sqlitetest.Empty.Open(t), bridge.New(c.store.Load(), logger), network,
+			&bridgeconfig.BridgeConfig{PhoneNumbersInProfile: true}, logger)
+		if err != nil {
+			t.Fatal(err)
+		}
+		br, err := bridgetest.Start(t.Context(), built, bridge.Stop, "@user:example.com", database.UserLogin{ID: "login"})
 		if err != nil {
 			t.Fatal(err)
 		}

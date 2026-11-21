@@ -2,6 +2,7 @@ package bridgetest_test
 
 import (
 	"context"
+	"io"
 	"slices"
 	"sync"
 	"testing"
@@ -11,7 +12,9 @@ import (
 	"maunium.net/go/mautrix/bridgev2/database"
 	"maunium.net/go/mautrix/bridgev2/networkid"
 
+	"telephone.computer/core/bridge"
 	"telephone.computer/core/bridge/bridgetest"
+	"telephone.computer/shared/logging"
 	"telephone.computer/shared/sqlitetest"
 )
 
@@ -47,13 +50,15 @@ func TestABridgeStartsWithItsLoginsUnconnectedAndStopsWhole(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		clients := map[string]*client{"a": {}, "b": {}}
 		var resets int
-		b, err := bridgetest.Start(t.Context(), bridgetest.Setup{
-			DB: sqlitetest.Empty.Open(t), Matrix: bridgetest.NoMatrix{},
-			Network: &bridgetest.Network{ID: "testnet",
-				Client: func(ul *bridgev2.UserLogin) bridgev2.NetworkAPI { return clients[string(ul.ID)] },
-				Reset:  func(*bridgev2.Bridge) { resets++ }},
-			User: "@user:example.com", Logins: []database.UserLogin{{ID: "a"}, {ID: "b"}},
-		})
+		network := &bridgetest.Network{ID: "testnet",
+			Client: func(ul *bridgev2.UserLogin) bridgev2.NetworkAPI { return clients[string(ul.ID)] },
+			Reset:  func(*bridgev2.Bridge) { resets++ }}
+		br, err := bridge.Build(sqlitetest.Empty.Open(t), bridgetest.NoMatrix{}, network, nil, logging.New(io.Discard))
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, err := bridgetest.Start(t.Context(), br, bridge.Stop, "@user:example.com",
+			database.UserLogin{ID: "a"}, database.UserLogin{ID: "b"})
 		if err != nil {
 			t.Fatal(err)
 		}

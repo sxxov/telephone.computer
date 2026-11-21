@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"slices"
 	"strconv"
@@ -20,8 +21,10 @@ import (
 	"maunium.net/go/mautrix/bridgev2/networkid"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
+	"telephone.computer/core/bridge"
 	"telephone.computer/core/bridge/bridgetest"
 	apiv1 "telephone.computer/shared/gen/api/v1"
+	"telephone.computer/shared/logging"
 	"telephone.computer/shared/logtest"
 	"telephone.computer/shared/pushpayload"
 	"telephone.computer/shared/sqlitetest"
@@ -172,16 +175,18 @@ func started(db *sql.DB, host corev1.PlatformHostService, transport http.RoundTr
 		logins[i].ID = networkid.UserLoginID(strconv.Itoa(i))
 		byID[logins[i].ID] = cl
 	}
-	br, err := bridgetest.Start(context.Background(), bridgetest.Setup{
-		DB: db, Matrix: bridgetest.NoMatrix{}, User: "@user:example.com", Logins: logins,
-		Network: &bridgetest.Network{ID: "testnet",
-			Client: func(ul *bridgev2.UserLogin) bridgev2.NetworkAPI { return byID[ul.ID] },
-			Reset: func(br *bridgev2.Bridge) {
-				for _, ul := range br.GetAllCachedUserLogins() {
-					clientOf(ul).reset()
-				}
-			}},
-	})
+	network := &bridgetest.Network{ID: "testnet",
+		Client: func(ul *bridgev2.UserLogin) bridgev2.NetworkAPI { return byID[ul.ID] },
+		Reset: func(br *bridgev2.Bridge) {
+			for _, ul := range br.GetAllCachedUserLogins() {
+				clientOf(ul).reset()
+			}
+		}}
+	built, err := bridge.Build(db, bridgetest.NoMatrix{}, network, nil, logging.New(io.Discard))
+	if err != nil {
+		return nil, nil, err
+	}
+	br, err := bridgetest.Start(context.Background(), built, bridge.Stop, "@user:example.com", logins...)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -366,7 +371,7 @@ func TestWakeRejectsMalformedDoorbellsWithoutQuotingThem(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			err := wake(New(nil, nil), payload, near)
+			err := wake(New(nil, nil, nil), payload, near)
 			if err == nil {
 				t.Fatal("Wake accepted a malformed doorbell")
 			}
