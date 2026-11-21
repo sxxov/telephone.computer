@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 
+	"buf.build/go/protovalidate"
 	"maunium.net/go/mautrix/bridgev2"
 
 	"telephone.computer/shared/pushpayload"
@@ -14,14 +15,15 @@ import (
 // errDoorbell refuses a malformed payload without quoting it or a decoder's error.
 var errDoorbell = errors.New("wake: invalid doorbell")
 
-// Decode reads the login from the OS's JSON and keeps that JSON for bridgev2. A refresh has no push payload.
+// Decode validates the doorbell at the OS boundary and keeps the original JSON for bridgev2.
+// A refresh has no push payload.
 func Decode(payload sensitive.Identifier) (string, *bridgev2.ConnectBackgroundParams, error) {
 	raw := json.RawMessage(sensitive.RevealIdentifier(payload))
 	if len(raw) == 0 {
 		return "", nil, nil
 	}
 	bell, err := pushpayload.Decode(raw)
-	if err != nil {
+	if err != nil || protovalidate.Validate(bell) != nil {
 		return "", nil, errDoorbell
 	}
 	return bell.GetLogin(), &bridgev2.ConnectBackgroundParams{RawData: raw}, nil

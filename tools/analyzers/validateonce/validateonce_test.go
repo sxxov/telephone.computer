@@ -17,6 +17,7 @@ import (
 func TestValidateOnce(t *testing.T) {
 	t.Parallel()
 	analysistest.Run(t, fixture.Listed(t, analysistest.TestData()), validateonce.Analyzer,
+		"telephone.computer/core/core",
 		"telephone.computer/core/start",
 		"telephone.computer/core/notes",
 		"telephone.computer/core/notes/gen",

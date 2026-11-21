@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -353,6 +354,8 @@ func TestWakeRejectsMalformedDoorbellsWithoutQuotingThem(t *testing.T) {
 		"invalid base64": `{"doorbell":` + strconv.Quote(logtest.Sentinel+"!") + `}`,
 		"invalid protobuf": `{"doorbell":` + strconv.Quote(
 			base64.RawURLEncoding.EncodeToString([]byte("\x00"+logtest.Sentinel))) + `}`,
+		"invalid login characters": doorbellPayload(logtest.Sentinel + "!"),
+		"login is too long":        doorbellPayload(strings.Repeat("x", apiv1.Doorbell_LoginMaxLen+1)),
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
