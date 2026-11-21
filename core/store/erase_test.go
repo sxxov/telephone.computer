@@ -12,6 +12,7 @@ import (
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/sqlitetest"
 )
 
 // textDeletes take a message's text away for good, given its rowid: a delete, a delete for everyone, which empties it,
@@ -75,5 +76,56 @@ func TestADeletedMessagesTextLeavesTheFileAndItsWALAsEraseReturns(t *testing.T) 
 				}
 			})
 		})
+	}
+}
+
+// A passive checkpoint leaves the old frames on disk until the writer resets the WAL on its next write.
+func TestReusingTheWALDropsDeletedText(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	path := filepath.Join(t.TempDir(), "core.sqlite")
+	s, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := s.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+
+	var rowids []int64
+	if err := s.Write(ctx, seeded(&rowids, message("alice", 1000, logtest.Sentinel))); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Write(ctx, func(q *coredb.Queries) error { return q.DeleteMessage(ctx, rowids[0]) }); err != nil {
+		t.Fatal(err)
+	}
+
+	db, err := sqlitetest.Mattn(ctx, sqliteURI(path, "mode=rw"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := db.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	var busy, frames, copied int
+	if err := db.QueryRowContext(ctx, "PRAGMA wal_checkpoint(PASSIVE)").Scan(&busy, &frames, &copied); err != nil {
+		t.Fatal(err)
+	}
+	if busy != 0 || copied != frames {
+		t.Fatalf("passive checkpoint reported busy=%d and copied %d of %d frames", busy, copied, frames)
+	}
+	wal := path + "-wal"
+	if _, held, err := logtest.FileHolds(wal); err != nil || !held {
+		t.Fatalf("the WAL holds none of the message after the passive checkpoint (%v)", err)
+	}
+	if err := s.Write(ctx, writingPeople(coredb.SetPersonParams{Network: testNetwork, ID: "dave"})); err != nil {
+		t.Fatal(err)
+	}
+	if form, held, err := logtest.FileHolds(wal); err != nil || held {
+		t.Errorf("after the writer reused the WAL, it holds the deleted message: %t (%s), error: %v", held, form, err)
 	}
 }
