@@ -264,9 +264,9 @@ func (s *Server) session(open *session) error {
 				}
 				answer = new(s.answer(node))
 				if _, active := node.GetOptionalChildByTag("active"); active && node.Attrs["xmlns"] == "passive" {
-					// The offline sync, here of nothing, goes before the answer, never after it. Whatsmeow says
-					// Connected once the answer comes, and a client that disconnects then stops consuming frames;
-					// its read pump would block for good on a frame still in flight (framesocket.go:163).
+					// The offline sync, here of nothing, goes before the answer. Either order works: a client that
+					// disconnects on Connected, which the answer brings, drops a frame still in flight
+					// (TestAFrameStillInFlightAsItsSocketClosesIsDropped).
 					sync := waBinary.Node{Tag: "ib", Content: []waBinary.Node{
 						{Tag: "offline", Attrs: waBinary.Attrs{"count": "0"}}}}
 					if err := transport.write(sync); err != nil {

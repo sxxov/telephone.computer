@@ -187,8 +187,12 @@ func (frames *frameConn) read() ([]byte, error) {
 	}
 }
 
-func (frames *frameConn) write(frame []byte) error {
-	whole := append([]byte{byte(len(frame) >> 16), byte(len(frame) >> 8), byte(len(frame))}, frame...)
+// write writes each frame, all in one websocket message.
+func (frames *frameConn) write(each ...[]byte) error {
+	var whole []byte
+	for _, frame := range each {
+		whole = append(append(whole, byte(len(frame)>>16), byte(len(frame)>>8), byte(len(frame))), frame...)
+	}
 	if err := frames.conn.Write(frames.ctx, websocket.MessageBinary, whole); err != nil {
 		return closed{err}
 	}
