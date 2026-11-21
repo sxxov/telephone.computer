@@ -282,8 +282,8 @@ func (s *Server) session(open *session) error {
 }
 
 // answer answers one info query: the media hosts, the prekey count, each user's devices (none), an app state
-// collection with nothing new, a keepalive or passive mode with an empty result, and anything else as not
-// implemented, as WhatsApp answers a query it does not know.
+// collection with nothing new, a profile picture as not set, a keepalive or passive mode with an empty result, and
+// anything else as not implemented, as WhatsApp answers a query it does not know.
 func (s *Server) answer(query *waBinary.Node) waBinary.Node {
 	result := resultOf(query)
 	switch query.Attrs["xmlns"] {
@@ -313,6 +313,8 @@ func (s *Server) answer(query *waBinary.Node) waBinary.Node {
 		}
 		result.Content = []waBinary.Node{{Tag: "sync", Content: []waBinary.Node{{Tag: "collection",
 			Attrs: waBinary.Attrs{"name": collection.Attrs["name"], "version": "1"}}}}}
+	case "w:profile:picture": // as for an account that set none
+		return queryError(result, "404", "item-not-found")
 	case "passive", "w:p":
 	default:
 		return queryError(result, "501", "feature-not-implemented")

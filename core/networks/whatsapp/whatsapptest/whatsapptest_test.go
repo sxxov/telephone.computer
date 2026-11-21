@@ -54,6 +54,7 @@ func TestALinkedClientRunsWhatsmeowsOwnCodeAgainstTheFake(t *testing.T) {
 		reported []string // what the fake's one report holds, or nil when it reports nothing
 	}{
 		"its media goes up and comes back":           {then: mediaGoesUpAndComesBack},
+		"its account has no profile picture":         {then: hasNoProfilePicture},
 		"it reconnects once the network is back":     {then: reconnectsOnceTheNetworkIsBack},
 		"it gives up a silent socket and reconnects": {then: givesUpASilentSocketAndReconnects},
 		"a socket its client drops fails nothing":    {then: dropsItsSocket},
@@ -104,6 +105,15 @@ func mediaGoesUpAndComesBack(t *testing.T, server *Server, client *whatsmeow.Cli
 	server.Expire(uploaded.DirectPath)
 	if _, err := client.Download(t.Context(), message); !errors.Is(err, whatsmeow.ErrMediaDownloadFailedWith410) {
 		t.Errorf("downloading an expired file: %v; want it gone", err)
+	}
+}
+
+// The account's profile picture is not set, as WhatsApp answers for an account that set none, which the connector
+// takes for no avatar.
+func hasNoProfilePicture(t *testing.T, _ *Server, client *whatsmeow.Client, _ <-chan any) {
+	own := client.Store.GetJID().ToNonAD()
+	if _, err := client.GetProfilePictureInfo(t.Context(), own, nil); !errors.Is(err, whatsmeow.ErrProfilePictureNotSet) {
+		t.Errorf("asking for the account's profile picture: %v; want it not set", err)
 	}
 }
 
