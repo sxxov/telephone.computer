@@ -50,17 +50,6 @@ func (f *flow) reveals(fn *types.Func) bool {
 		scope.Under(f.pass.Pkg.Path(), reader.packages...)
 }
 
-// into marks what a destination written through x holds, and the fields of the package's structs it holds; a value
-// that holds no text, such as a number, holds nothing a decoder wrote.
-func (f *flow) into(x ast.Expr, m mark) {
-	t := f.pass.TypesInfo.TypeOf(x)
-	if m == 0 || !text(t, map[types.Type]bool{}) {
-		return
-	}
-	f.write(x, m, true)
-	f.fill(t, m, map[types.Type]bool{})
-}
-
 // text says a value of type t may hold text: a string, a byte or a rune, an interface, or a value that holds one, in
 // what scope.Elements finds of t, through named types and type parameters.
 func text(t types.Type, seen map[types.Type]bool) bool {
@@ -89,26 +78,4 @@ func text(t types.Type, seen map[types.Type]bool) bool {
 		}
 	}
 	return false
-}
-
-// fill marks the package's struct fields that a value of type t holds and that may hold text: in what scope.Elements
-// finds of t, through named types.
-func (f *flow) fill(t types.Type, m mark, seen map[types.Type]bool) {
-	for _, held := range scope.Elements(t) {
-		if seen[held] {
-			continue
-		}
-		seen[held] = true
-		switch u := held.(type) {
-		case *types.Named:
-			f.fill(u.Underlying(), m, seen)
-		case *types.Struct:
-			for field := range u.Fields() {
-				if field.Pkg() == f.pass.Pkg && text(field.Type(), map[types.Type]bool{}) {
-					f.markField(field, m)
-				}
-				f.fill(field.Type(), m, seen)
-			}
-		}
-	}
 }

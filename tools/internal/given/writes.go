@@ -120,10 +120,10 @@ func (x *Index) writer(sel *ast.SelectorExpr) bool {
 const encode = "(*encoding/json.Encoder).Encode"
 
 // encoded gives, once the files are recorded, the buffer each JSON encoder an Encode call is made on was made over
-// (encodesInto) each value the call is handed, as a buffer's write method does.
+// (EncodesInto) each value the call is handed, as a buffer's write method does.
 func (x *Index) encoded() {
 	for _, call := range x.encodes {
-		if buf := x.encodesInto(ast.Unparen(call.Fun).(*ast.SelectorExpr).X); buf != nil {
+		if buf := x.EncodesInto(ast.Unparen(call.Fun).(*ast.SelectorExpr).X); buf != nil {
 			for _, arg := range call.Args {
 				x.give(buf, value{arg, -1}, true)
 			}
@@ -131,9 +131,9 @@ func (x *Index) encoded() {
 	}
 }
 
-// encodesInto is the buffer an encoder was made over, or nil: enc is json.NewEncoder(buf) of a buffer (Buffers), or a
+// EncodesInto is the buffer an encoder was made over, or nil: enc is json.NewEncoder(buf) of a buffer (Buffers), or a
 // local the package shows every value of (not Opened) whose sole value is one.
-func (x *Index) encodesInto(enc ast.Expr) ast.Expr {
+func (x *Index) EncodesInto(enc ast.Expr) ast.Expr {
 	enc = ast.Unparen(enc)
 	if id, ok := enc.(*ast.Ident); ok {
 		v, ok := x.info.Uses[id].(*types.Var)
@@ -204,4 +204,17 @@ func Aliases(info *types.Info, x ast.Expr) bool {
 		return x.Op == token.AND && Aliases(info, x.X)
 	}
 	return false
+}
+
+// Aliased are the values v, a local, was given that it may alias (Aliases), each a variable, a field or an element, or
+// its address, which a write through v changes too: by an assignment, a range, or one of a comma-ok's values, but not
+// what is written into a part of v.
+func (x *Index) Aliased(v *types.Var) []ast.Expr {
+	var aliased []ast.Expr
+	for _, val := range x.values[v] {
+		if val.expr != nil && val.result <= 0 && Aliases(x.info, val.expr) && !slices.Contains(x.written[v], val.expr) {
+			aliased = append(aliased, val.expr)
+		}
+	}
+	return aliased
 }

@@ -50,7 +50,7 @@ func (f *flow) check(decl *ast.FuncDecl) {
 }
 
 // writtenOut are call's arguments, and its receiver, that a function of the package writes a revealed value into what
-// they refer to (outs), where that does not stay: a package variable, or an exported function's parameter or receiver.
+// they refer to (out), where that does not stay: a package variable, or an exported function's parameter or receiver.
 func (f *flow) writtenOut(call *ast.CallExpr) []ast.Expr {
 	fn := typeutil.StaticCallee(f.pass.TypesInfo, call)
 	if fn == nil || fn.Pkg() != f.pass.Pkg || f.encoder(fn) || f.sender(fn) {
@@ -59,12 +59,12 @@ func (f *flow) writtenOut(call *ast.CallExpr) []ast.Expr {
 	sig := fn.Origin().Signature()
 	var out []ast.Expr
 	for i, arg := range call.Args {
-		if params := sig.Params(); params.Len() > 0 && f.outs[params.At(min(i, params.Len()-1))] != 0 &&
+		if params := sig.Params(); params.Len() > 0 && f.out(params.At(min(i, params.Len()-1))) != 0 &&
 			!f.stays(arg, true) {
 			out = append(out, arg)
 		}
 	}
-	if sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr); ok && sig.Recv() != nil && f.outs[sig.Recv()] != 0 &&
+	if sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr); ok && sig.Recv() != nil && f.out(sig.Recv()) != 0 &&
 		!f.stays(sel.X, true) {
 		out = append(out, sel.X)
 	}
@@ -208,8 +208,8 @@ func (f *flow) staysIn(lhs ast.Expr, through bool, seen map[*types.Var]bool) boo
 		return true
 	}
 	seen[v] = true
-	for _, source := range f.sources[v] {
-		if given.Aliases(f.pass.TypesInfo, source) && !f.staysIn(source, true, seen) {
+	for _, source := range f.known.Aliased(v) {
+		if !f.staysIn(source, true, seen) {
 			return false
 		}
 	}
@@ -314,7 +314,7 @@ func (f *flow) takes(call *ast.CallExpr, x ast.Expr) bool {
 	case fn.FullName() == "encoding/json.NewEncoder":
 		return slices.Contains(buffers, typeName(info.TypeOf(call.Args[0])))
 	case receiver == "encoding/json.Encoder":
-		return f.encodesInto(sel.X) != nil
+		return f.known.EncodesInto(sel.X) != nil
 	}
 	_, followed := f.known.FuncArgs(call)
 	return given.Pure(fn) && followed
