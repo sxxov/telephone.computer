@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"go.mau.fi/util/exhttp"
 	"maunium.net/go/mautrix/bridgev2"
 	"maunium.net/go/mautrix/bridgev2/bridgeconfig"
 
@@ -13,11 +14,13 @@ import (
 	"telephone.computer/core/store"
 )
 
-// Network is the connector, bridge configuration and liveness probe supplied by a network package.
+// Network is the connector, bridge configuration and liveness probe supplied by a network package, and how its
+// clients dial: nil for bridgev2's default.
 type Network struct {
 	Connector bridgev2.NetworkConnector
 	Config    *bridgeconfig.BridgeConfig
 	Probe     probe
+	Dial      *exhttp.ClientSettings
 }
 
 // openBridge opens the network's own database and loads its existing logins. The lifecycle connects them.
@@ -31,7 +34,11 @@ func (c *Core) openBridge(ctx context.Context, dir string, s *store.Store) (*bri
 	if err != nil {
 		return nil, err
 	}
-	br, err := bridge.Build(db, bridge.New(s, c.log), c.network.Connector, c.network.Config, c.log)
+	matrix := bridge.New(s, c.log)
+	if c.network.Dial != nil {
+		matrix.Dial(*c.network.Dial)
+	}
+	br, err := bridge.Build(db, matrix, c.network.Connector, c.network.Config, c.log)
 	if err != nil {
 		return nil, errors.Join(err, db.Close())
 	}
