@@ -30,6 +30,9 @@ var ErrNotStarted = errors.New("the core has not started")
 // defaultLog installs the process's dependency logger before any bridge starts.
 var defaultLog sync.Once
 
+// logOutput is where every Core's allowlisted logger writes: nowhere in the apps; a test captures it.
+var logOutput io.Writer = io.Discard
+
 // Core implements the core API. Its methods are safe to call concurrently.
 type Core struct {
 	// UnimplementedAPI fails each method whose machinery is not built yet with errors.ErrUnsupported, so an app sees
@@ -64,9 +67,11 @@ var _ corev1.API = (*Core)(nil)
 
 // New creates the process's core, which reaches the app through host and our server through transport: shared/direct's,
 // with no proxy, in the apps (core/api), and a strict stub in a test. The network is nil in a build without a network
-// package. A Core made any other way takes no lifecycle call.
+// package. A Core made any other way takes no lifecycle call. The first New installs the process's default logger, so
+// Go's log package and slog reach os_log and logcat through it alone from then on.
 func New(host corev1.PlatformHostService, transport http.RoundTripper, network *Network) *Core {
-	c := &Core{host: host, transport: transport, log: logging.New(io.Discard), network: network}
+	c := &Core{host: host, transport: transport, log: logging.New(logOutput), network: network}
+	defaultLog.Do(func() { logging.SetDefault(c.log) })
 	if network != nil {
 		c.probe = network.Probe
 	}
@@ -75,12 +80,11 @@ func New(host corev1.PlatformHostService, transport http.RoundTripper, network *
 	return c
 }
 
-// Start installs the process's default logger, opens and migrates core.sqlite, and starts the configured network's
+// Start opens and migrates core.sqlite, and starts the configured network's
 // bridge. The request's data directory must exist. A second Start fails. When the request names our server, Start
 // makes the memory windows, which the lifecycle runs. The request is trusted (RFC §8.3), its server's URL with it
 // (coresync.NewClient).
 func (c *Core) Start(ctx context.Context, req *corev1.StartRequest) (*corev1.StartResponse, error) {
-	defaultLog.Do(func() { logging.SetDefault(c.log) })
 	if !c.enter(ctx) {
 		return nil, ctx.Err()
 	}

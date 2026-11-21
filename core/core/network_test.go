@@ -1,6 +1,7 @@
 package core
 
 import (
+	"io"
 	"log"
 	"log/slog"
 	"strings"
@@ -12,7 +13,6 @@ import (
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/bridge"
 	"telephone.computer/core/bridge/bridgetest"
-	"telephone.computer/shared/logging"
 	"telephone.computer/shared/logtest"
 )
 
@@ -24,20 +24,21 @@ func (n loggingNetwork) Init(br *bridgev2.Bridge) {
 	n.Network.Init(br)
 }
 
-// Start installs process-wide defaults, so this test runs alone and restores them before other tests run.
+// New installs process-wide defaults, so this test runs alone and restores them before other tests run.
 func TestCoreStartupDropsContentFromBridgeAndDefaultLogs(t *testing.T) {
 	previous, output, flags := slog.Default(), log.Writer(), log.Flags()
 	slog.SetDefault(slog.New(slog.DiscardHandler))
 	defaultLog = sync.Once{}
+	out := logtest.New(t)
+	logOutput = out
 	t.Cleanup(func() {
 		slog.SetDefault(previous)
 		log.SetOutput(output)
 		log.SetFlags(flags)
 		defaultLog = sync.Once{}
+		logOutput = io.Discard
 	})
-	out := logtest.New(t)
 	c := New(nil, nil, &Network{Connector: loggingNetwork{&bridgetest.Network{ID: "testnet"}}})
-	c.log = logging.New(out)
 	if _, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir()}); err != nil {
 		t.Fatal(err)
 	}
