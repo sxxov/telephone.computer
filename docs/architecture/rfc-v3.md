@@ -979,6 +979,9 @@ It cost a great deal, measured:
 - Cost: about 10–20 ms a request and about 400 lines.
 - The API does not change, because `ingest.Process(ctx, Window, ContextFn) (Result, error)` is a pure function either
   way.
+- Space search's file reads stay in the parent (`server/search`). The child's one search step, turning words into the
+  MATCH expression, is the only value that crosses the pipe for a parent read. The security engineer decides how it is
+  bound when the option is built.
 
 ### 7.5 AI pipeline
 
@@ -1045,7 +1048,7 @@ It cost a great deal, measured:
 - `RegisterChats` therefore covers new chats at once, and the owner's planner starts their memory import.
 - Deselecting one chat writes the explicit list in one transaction, which freezes it.
 
-**Space search** fans out to the members' tenant files (at most 100 by seats). Each read:
+**Space search** (`server/search`) fans out to the members' tenant files (at most 100 by seats). Each read:
 - has a deadline;
 - is filtered to assigned chats;
 - uses §7.5's candidates and rerank.
@@ -1312,6 +1315,7 @@ answer for.
 | Chat key, canonical ids, digests, `window_key` | `shared/` (Go), used by core and server | No other implementation, in any language |
 | Display names (C122) | `core/store` (`person`) | The UI renders `ObserveChat`'s fields |
 | Search tokenization (C105) | `shared/searchtext` | — |
+| Space search (fan-out, deadlines, candidates, rerank, coverage) | `server/search` | — |
 | Timeline order, edits, pending sends, receipts, quotes | `core` | UIs apply diffs |
 | Entitlement and Space authorization (reads and writes) | `server/authz` (one door) | — |
 | Quota and usage presentation | `server`, returned computed in `GetState` | Core and UI display it |
