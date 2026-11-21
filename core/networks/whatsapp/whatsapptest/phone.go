@@ -92,9 +92,13 @@ func (s *Server) phoneOf() *Phone {
 
 // greet logs a linked device in, and offers a device with no identity yet a pairing, which the fake's phone completes.
 // With no phone, such a device is refused.
-func (s *Server) greet(transport *noiseTransport, payload *waWa6.ClientPayload) error {
+func (s *Server) greet(transport *noiseTransport, payload *waWa6.ClientPayload, lid types.JID) error {
 	if payload.GetDevicePairingData() == nil {
-		return transport.write(waBinary.Node{Tag: "success", Attrs: waBinary.Attrs{"t": now()}})
+		attrs := waBinary.Attrs{"t": now()}
+		if !lid.IsEmpty() {
+			attrs["lid"] = lid
+		}
+		return transport.write(waBinary.Node{Tag: "success", Attrs: attrs})
 	}
 	phone := s.phoneOf()
 	if phone == nil {

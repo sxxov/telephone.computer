@@ -77,21 +77,25 @@ type Server struct {
 	chatPath             string // socket.URL's path, where the fake serves the chat socket
 	webHost              string // socket.Origin's host, where the fake serves the web client's page
 
-	mu       sync.Mutex
-	sessions map[*session]struct{}
-	phone    *Phone // the phone that pairs a companion asking to, or nil
-	offline  bool
-	files    map[string][]byte
-	gone     map[string]bool
-	uploads  int
-	visits   int // how many times a client fetched the web client's page
-	running  sync.WaitGroup
+	mu         sync.Mutex
+	sessions   map[*session]struct{}
+	companions map[types.JID]*linkedCompanion
+	phone      *Phone // the phone that pairs a companion asking to, or nil
+	offline    bool
+	files      map[string][]byte
+	gone       map[string]bool
+	uploads    int
+	visits     int // how many times a client fetched the web client's page
+	running    sync.WaitGroup
 }
 
 // session is one open chat socket.
 type session struct {
 	conn   *websocket.Conn
 	silent atomic.Bool
+
+	jid       types.JID       // the linked companion on this socket, guarded by Server.mu
+	transport *noiseTransport // set with jid after the handshake
 }
 
 // New starts a fake WhatsApp for t, on t's in-memory network, and closes it, and every socket open to it, when t ends.
@@ -111,7 +115,8 @@ func New(t testing.TB) *Server {
 	})
 	ctx, cancel := context.WithCancel(context.Background())
 	s := &Server{t: t, ctx: ctx, intermediate: keys.NewKeyPair(), static: keys.NewKeyPair(), chatPath: chat.Path,
-		webHost: web.Host, sessions: map[*session]struct{}{}, files: map[string][]byte{}, gone: map[string]bool{}}
+		webHost: web.Host, sessions: map[*session]struct{}{}, companions: map[types.JID]*linkedCompanion{},
+		files: map[string][]byte{}, gone: map[string]bool{}}
 	s.http = httptest.NewTestServer(t, http.HandlerFunc(s.serveHTTP))
 	t.Cleanup(func() {
 		s.SetOffline(true)
@@ -226,7 +231,16 @@ func (s *Server) session(open *session) error {
 		return err
 	}
 	transport := &noiseTransport{frames: frames, send: send, receive: receive}
-	if err := s.greet(transport, payload); err != nil {
+	jid := types.NewJID(strconv.FormatUint(payload.GetUsername(), 10), types.DefaultUserServer)
+	jid.Device = uint16(payload.GetDevice())
+	var lid types.JID
+	s.mu.Lock()
+	if companion := s.companions[jid]; companion != nil {
+		open.jid, open.transport = jid, transport
+		lid = companion.lid
+	}
+	s.mu.Unlock()
+	if err := s.greet(transport, payload, lid); err != nil {
 		return err
 	}
 	for {

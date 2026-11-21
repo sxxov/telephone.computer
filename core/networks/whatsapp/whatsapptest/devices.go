@@ -21,19 +21,45 @@ func (s *Server) Linked(user string) *whatsmeow.Client {
 	s.t.Helper()
 	container := s.container()
 	device := container.NewDevice()
-	jid := types.NewADJID(user, 0, 1)
+	s.saveLinkedDevice(device, types.NewADJID(user, types.WhatsAppDomain, 1), keys.NewKeyPair())
+	return s.client(device)
+}
+
+// LinkedWithLID gives a Linked companion the account's LID at login and lets that account's phone (device 0) send to
+// it. The phone keeps its Signal identity and sessions in whatsmeow's store on a file of its own, apart from the
+// companion's, and its identity signs the companion's.
+func (s *Server) LinkedWithLID(user, lid string) *whatsmeow.Client {
+	s.t.Helper()
+	phone := s.container().NewDevice()
+	s.saveLinkedDevice(phone, types.NewJID(user, types.DefaultUserServer), phone.IdentityKey)
+	device := s.container().NewDevice()
+	jid := types.NewADJID(user, types.WhatsAppDomain, 1)
+	s.saveLinkedDevice(device, jid, phone.IdentityKey)
+	companionLID := types.NewJID(lid, types.HiddenUserServer)
+	companionLID.Device = jid.Device
+	companion, err := newLinkedCompanion(s.ctx, phone, device, companionLID)
+	if err != nil {
+		s.t.Fatalf("whatsapptest: %v", err)
+	}
+	s.mu.Lock()
+	s.companions[jid] = companion
+	s.mu.Unlock()
+	return s.client(device)
+}
+
+func (s *Server) saveLinkedDevice(device *store.Device, jid types.JID, phone *keys.KeyPair) {
+	s.t.Helper()
 	device.ID = &jid
-	account, err := accountSigned(keys.NewKeyPair(), device.IdentityKey.Pub[:])
+	account, err := accountSigned(phone, device.IdentityKey.Pub[:])
 	if err == nil {
 		account.DeviceSignature = sign(device.IdentityKey, whatsmeow.AdvDeviceSignaturePrefix, account.Details,
 			device.IdentityKey.Pub[:], account.AccountSignatureKey)
 		device.Account = account
-		err = container.PutDevice(s.ctx, device)
+		err = device.Save(s.ctx)
 	}
 	if err != nil {
 		s.t.Fatalf("whatsapptest: %v", err)
 	}
-	return s.client(device)
 }
 
 // Unlinked is a whatsmeow client of a new companion device, which no phone has linked yet: on connecting it asks to
