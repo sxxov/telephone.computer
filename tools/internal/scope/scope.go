@@ -131,12 +131,13 @@ const Config = Root + "/server/config"
 // the kernel's answers on the machine and the build (server/harden checks the process's uids and gids, the swap and
 // the binary's build information (Trimmed) at boot, server/alert the data volume's blocks), the Matrix side, a
 // recording (Replay checks its format version, its listed types and, in review, every value against the scrubber's
-// rules), and generated code (RFC 8.3). The push relay (server/push) is a boundary that decodes nothing, so it is not
-// listed: it looks the secret in its path up by digest, and drops its body unread.
+// rules), the OS push decoder (core/doorbell), and generated code (RFC 8.3). The push relay (server/push) looks the
+// secret in its path up by digest and drops its body unread.
 var Boundaries = []string{
 	Root + "/server/identity/session", Root + "/server/api", Root + "/server/billing", Root + "/server/identity/idtoken",
 	Config, Root + "/server/replica", Root + "/server/llm", Root + "/server/push/fcm", Root + "/server/google",
-	Root + "/server/harden", Root + "/server/alert", Root + "/core/bridge", Replay, Root + "/shared/gen",
+	Root + "/server/harden", Root + "/server/alert", Root + "/core/bridge", Root + "/core/doorbell", Replay,
+	Root + "/shared/gen",
 }
 
 // Networks is the import path of core/networks, which holds a package per network (RFC 5.3): the only code that

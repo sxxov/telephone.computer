@@ -1293,6 +1293,7 @@ needed, is the one file each rule exempts.
 | OpenAI → server | `server/llm`, the only OpenAI client: each answer against the schema its request sent, refused whole if it breaks it; then each memory against the memory contract, and every ref an answer writes against the refs its call showed, dropping what fails with its reason; a refusal quotes nothing | Typed outputs that hold what passed, and what was dropped with its reason; `server/ingest` resolves their refs and trusts them |
 | Source network → core | The upstream connector converts; the Matrix side maps bridgev2's calls into product rows | Store and queries trust them |
 | Server → core | The generated Connect client (tolerant decode) | Trusted |
+| OS push → core | `core/doorbell` decodes the doorbell from the OS payload and applies the schema's protovalidate rules. A refusal quotes nothing | The core uses the validated login reference and hands the original payload to bridgev2 for that login |
 | Core ↔ UI (in process), `Start`'s config included | None: both sides use generated types | Trusted |
 | Database → code | sqlc-typed rows | Trusted |
 | Fixture files → tests | The test harness's own decoders (`tools/internal/scope` lists its packages), which only tests import | Tests get typed fixtures |
