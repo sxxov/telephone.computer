@@ -36,6 +36,8 @@ var timePaths = map[string]bool{
 	// When the business's opening hours were read, in milliseconds.
 	fieldPath(&waE2E.ContextInfo_BusinessInteractionPills_UnauthenticatedBusinessMetadata{},
 		"businessIsOpenSnapshotMS"): true,
+	// When a click-to-WhatsApp ad's promotion reply expires, in Unix seconds.
+	fieldPath(&waE2E.ContextInfo_ExternalAdReplyInfo{}, "ctwaPromoResponseExpiresAtSeconds"): true,
 }
 
 // isIDField marks an integer id, by its path or its name.
