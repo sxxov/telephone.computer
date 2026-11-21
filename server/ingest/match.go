@@ -1,0 +1,25 @@
+package ingest
+
+import (
+	"context"
+
+	tenantdb "telephone.computer/server/store/tenant/gen"
+	"telephone.computer/shared/searchtext"
+	"telephone.computer/shared/sensitive"
+)
+
+// MatchMemories is Space search's request encoder (scope.Encoders), as llm.encode is the gateway's: it reveals words,
+// the target's and its context's text, plans them with searchtext, and binds the plan's terms, joined by OR, as the
+// parameter of the one query that finds the BM25 candidates among chats, a JSON array of chat keys, in the tenant file
+// db reads. The words and the plan go nowhere else: it returns the rows and an error alone, wrapped, since SQLite's
+// FTS5 quotes an expression it fails to parse. Words with nothing to search for match nothing.
+func MatchMemories(ctx context.Context, db *tenantdb.Queries, words sensitive.Text, chats string, limit int64) (
+	[]tenantdb.MatchingMemoriesRow, error,
+) {
+	plan := searchtext.ParseQuery(sensitive.RevealText(words))
+	if plan.Any == "" {
+		return nil, nil
+	}
+	rows, err := db.MatchingMemories(ctx, tenantdb.MatchingMemoriesParams{Match: plan.Any, Chats: chats, Limit: limit})
+	return rows, sensitive.NewErr(err)
+}

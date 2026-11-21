@@ -99,6 +99,9 @@ type Plan struct {
 	// Confirm lists the Chinese runs of three or more characters: a row matches only if its text contains each of
 	// them (instr()).
 	Confirm []string
+	// Any is Match's terms joined by OR: a row holding any of them matches, and BM25 ranks it by how many it holds and
+	// how rare they are, as Space search's candidates are found from a target's words (RFC §7.5).
+	Any string
 }
 
 func quote(term string) string {
@@ -144,5 +147,6 @@ func ParseQuery(query string) Plan {
 			}
 		}
 	}
-	return Plan{Match: strings.Join(terms.values, " AND "), Confirm: confirm.values}
+	return Plan{Match: strings.Join(terms.values, " AND "), Confirm: confirm.values,
+		Any: strings.Join(terms.values, " OR ")}
 }

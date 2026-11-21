@@ -524,6 +524,57 @@ func (q *Queries) Invalidate(ctx context.Context, ids []string) error {
 	return err
 }
 
+const matchingMemories = `-- name: MatchingMemories :many
+SELECT m.id, m.chat_key, m.content, m.vector FROM memory_fts
+JOIN memories AS m ON m.rowid = memory_fts.rowid
+WHERE memory_fts.text MATCH ?1 AND m.active = 1
+  AND m.chat_key IN (SELECT c.value FROM json_each(CAST(?2 AS TEXT)) AS c)
+ORDER BY memory_fts.rank, m.id LIMIT ?3
+`
+
+type MatchingMemoriesParams struct {
+	Match string
+	Chats string
+	Limit int64
+}
+
+type MatchingMemoriesRow struct {
+	ID      string
+	ChatKey string
+	Content string
+	Vector  []byte
+}
+
+// Space search's BM25 candidates (RFC 7.5): the active memories of chats, a JSON array of chat keys, whose content
+// matches an FTS5 expression of searchtext's, best first.
+func (q *Queries) MatchingMemories(ctx context.Context, arg MatchingMemoriesParams) ([]MatchingMemoriesRow, error) {
+	rows, err := q.db.QueryContext(ctx, matchingMemories, arg.Match, arg.Chats, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MatchingMemoriesRow
+	for rows.Next() {
+		var i MatchingMemoriesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ChatKey,
+			&i.Content,
+			&i.Vector,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const memories = `-- name: Memories :many
 SELECT id, chat_key, source_start, source_end, created_at, active FROM memories WHERE id IN (/*SLICE:ids*/?)
 `
@@ -564,6 +615,57 @@ func (q *Queries) Memories(ctx context.Context, ids []string) ([]MemoriesRow, er
 			&i.SourceEnd,
 			&i.CreatedAt,
 			&i.Active,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const peopleMemories = `-- name: PeopleMemories :many
+SELECT id, chat_key, content, vector FROM memories
+WHERE active = 1 AND chat_key IN (SELECT c.value FROM json_each(CAST(?1 AS TEXT)) AS c)
+  AND (speaker IN (SELECT p.value FROM json_each(CAST(?2 AS TEXT)) AS p)
+    OR subject IN (SELECT p.value FROM json_each(CAST(?2 AS TEXT)) AS p))
+ORDER BY created_at DESC, id LIMIT ?3
+`
+
+type PeopleMemoriesParams struct {
+	Chats  string
+	People string
+	Limit  int64
+}
+
+type PeopleMemoriesRow struct {
+	ID      string
+	ChatKey string
+	Content string
+	Vector  []byte
+}
+
+// Space search's candidates about the same people: the newest active memories of chats, a JSON array of chat keys,
+// that people, a JSON array of sender refs, stated or are about.
+func (q *Queries) PeopleMemories(ctx context.Context, arg PeopleMemoriesParams) ([]PeopleMemoriesRow, error) {
+	rows, err := q.db.QueryContext(ctx, peopleMemories, arg.Chats, arg.People, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PeopleMemoriesRow
+	for rows.Next() {
+		var i PeopleMemoriesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ChatKey,
+			&i.Content,
+			&i.Vector,
 		); err != nil {
 			return nil, err
 		}
@@ -673,6 +775,52 @@ func (q *Queries) ReceiptReplyable(ctx context.Context, windowKey string) ([]str
 			return nil, err
 		}
 		items = append(items, message_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const recentMemories = `-- name: RecentMemories :many
+SELECT id, chat_key, content, vector FROM memories WHERE chat_key = ?1 AND active = 1
+ORDER BY created_at DESC, id LIMIT ?2
+`
+
+type RecentMemoriesParams struct {
+	ChatKey string
+	Limit   int64
+}
+
+type RecentMemoriesRow struct {
+	ID      string
+	ChatKey string
+	Content string
+	Vector  []byte
+}
+
+// Space search's candidates from the target's chat: its newest active memories.
+func (q *Queries) RecentMemories(ctx context.Context, arg RecentMemoriesParams) ([]RecentMemoriesRow, error) {
+	rows, err := q.db.QueryContext(ctx, recentMemories, arg.ChatKey, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RecentMemoriesRow
+	for rows.Next() {
+		var i RecentMemoriesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ChatKey,
+			&i.Content,
+			&i.Vector,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err

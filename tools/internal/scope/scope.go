@@ -34,7 +34,9 @@ var ContentPath = []string{Root + "/server/ingest", Root + "/server/llm"}
 
 // Encoders are the request encoder and the secrets' consumers, the one place a revealed value may go as it is
 // (tools/analyzers/sensitive), whose bodies hand it only to other packages' functions: server/llm's functions that
-// write a request's body, whose output holds the content it was given, and the one function per secret that uses it:
+// write a request's body, whose output holds the content it was given; server/ingest's MatchMemories, Space search's
+// one MATCH step, which binds a target's words into one tenant query and returns only its rows and a wrapped error;
+// and the one function per secret that uses it:
 // the API key into a request's header, the bucket's key into the storage client's signer, an ID token (a sign-in's or
 // a Pub/Sub push's) and the development key into the token's decoding, a sign-in's nonce into its digest, an invite
 // link's token into the digest control.db finds the link by, the App Store key into its signer, a store API's token
@@ -42,6 +44,7 @@ var ContentPath = []string{Root + "/server/ingest", Root + "/server/llm"}
 // echoed challenge into its constant-time comparison.
 var Encoders = []string{
 	Root + "/server/llm.encode", Root + "/server/llm.encodeForm", Root + "/server/llm.authorize",
+	Root + "/server/ingest.MatchMemories",
 	Root + "/server/replica.credentials", Root + "/server/identity/idtoken.verify",
 	"(" + Root + "/server/identity/idtoken.provider).decode", Root + "/server/identity.LinkDigest",
 	Root + "/server/billing.parseKey", Root + "/server/billing.authorize", Root + "/server/push/fcm.authorize",

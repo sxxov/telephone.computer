@@ -116,6 +116,9 @@ func TestParseQueryPlansTermsAndConfirmations(t *testing.T) {
 			if plan.Match != tc.match || !slices.Equal(plan.Confirm, tc.confirm) {
 				t.Errorf("plan %q %q, want %q %q", plan.Match, plan.Confirm, tc.match, tc.confirm)
 			}
+			if want := strings.ReplaceAll(tc.match, " AND ", " OR "); plan.Any != want {
+				t.Errorf("any of %q, want %q", plan.Any, want)
+			}
 		})
 	}
 }

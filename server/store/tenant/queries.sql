@@ -124,3 +124,26 @@ ORDER BY memory_id, message_id;
 -- The memories that superseded memories, by the superseded ones' ids.
 SELECT superseded_id, memory_id FROM supersessions WHERE superseded_id IN (sqlc.slice(ids))
 ORDER BY superseded_id, memory_id;
+
+-- name: MatchingMemories :many
+-- Space search's BM25 candidates (RFC 7.5): the active memories of chats, a JSON array of chat keys, whose content
+-- matches an FTS5 expression of searchtext's, best first.
+SELECT m.id, m.chat_key, m.content, m.vector FROM memory_fts
+JOIN memories AS m ON m.rowid = memory_fts.rowid
+WHERE memory_fts.text MATCH @match AND m.active = 1
+  AND m.chat_key IN (SELECT c.value FROM json_each(CAST(@chats AS TEXT)) AS c)
+ORDER BY memory_fts.rank, m.id LIMIT @limit;
+
+-- name: RecentMemories :many
+-- Space search's candidates from the target's chat: its newest active memories.
+SELECT id, chat_key, content, vector FROM memories WHERE chat_key = @chat_key AND active = 1
+ORDER BY created_at DESC, id LIMIT @limit;
+
+-- name: PeopleMemories :many
+-- Space search's candidates about the same people: the newest active memories of chats, a JSON array of chat keys,
+-- that people, a JSON array of sender refs, stated or are about.
+SELECT id, chat_key, content, vector FROM memories
+WHERE active = 1 AND chat_key IN (SELECT c.value FROM json_each(CAST(@chats AS TEXT)) AS c)
+  AND (speaker IN (SELECT p.value FROM json_each(CAST(@people AS TEXT)) AS p)
+    OR subject IN (SELECT p.value FROM json_each(CAST(@people AS TEXT)) AS p))
+ORDER BY created_at DESC, id LIMIT @limit;
