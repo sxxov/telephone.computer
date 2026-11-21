@@ -8,7 +8,7 @@ Evidence: [connector reuse and source disclosure](../docs/research/2026-09-27T22
 
 ## Why the app is GPL-family
 
-Checked on 2026-11-03 against the licence files of the revisions v1's `go.mod` pins. Re-check them on every bump.
+Checked on 2026-11-21 against the licence files of the revisions `core/go.mod` pins. Re-check them on every bump.
 
 | Component | Licence | Consequence |
 | --- | --- | --- |
@@ -50,7 +50,7 @@ file leaves the tree.
 
 ## MPL-2.0 files we carry or change
 
-whatsmeow and mautrix-go are MPL-2.0. Checked on 2026-11-03 at the revisions v1's `go.mod` pins: each `LICENSE` is
+whatsmeow and mautrix-go are MPL-2.0. Checked on 2026-11-21 at the revisions `core/go.mod` pins: each `LICENSE` is
 MPL-2.0; whatsmeow's files carry the Exhibit A notice or none (`internals.go` has none), and no file of either carries
 Exhibit B ("Incompatible With Secondary Licenses"). No whatsmeow file is copied or changed in this repository today: v1
 imports it as a module, and the test fake server implements the server side of its Noise handshake without its text.
