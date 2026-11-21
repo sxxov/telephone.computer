@@ -5,7 +5,6 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/ecdh"
-	"crypto/hkdf"
 	"crypto/hmac"
 	"crypto/pbkdf2"
 	"crypto/sha256"
@@ -22,6 +21,8 @@ import (
 	"go.mau.fi/whatsmeow/proto/waAdv"
 	"go.mau.fi/whatsmeow/proto/waWa6"
 	"go.mau.fi/whatsmeow/types"
+	"go.mau.fi/whatsmeow/util/gcmutil"
+	"go.mau.fi/whatsmeow/util/hkdfutil"
 	"go.mau.fi/whatsmeow/util/keys"
 	"google.golang.org/protobuf/proto"
 )
@@ -44,6 +45,10 @@ const (
 // qrRefs is how many references a pairing offer holds, one for each QR code the companion shows in turn, as WhatsApp's
 // server offers them.
 const qrRefs = 6
+
+// refLength is how many random bytes the fake makes each pairing reference of, a QR code's and a pairing code's:
+// whatsmeow only repeats a reference, so any length does.
+const refLength = 16
 
 // loginAgain is the stream error code with which WhatsApp's server ends a companion's pairing socket once the companion
 // has countersigned its identity, so that it logs in again as the device it now is.
@@ -100,7 +105,7 @@ func (s *Server) greet(transport *noiseTransport, payload *waWa6.ClientPayload) 
 	phone.transport = transport
 	phone.refs = make([]string, qrRefs)
 	for i := range refs {
-		phone.refs[i] = "2@" + base64.StdEncoding.EncodeToString(random.Bytes(keyLength))
+		phone.refs[i] = "2@" + base64.StdEncoding.EncodeToString(random.Bytes(refLength))
 		refs[i] = waBinary.Node{Tag: "ref", Content: []byte(phone.refs[i])}
 	}
 	phone.mu.Unlock()
@@ -123,8 +128,12 @@ func (p *Phone) register(transport *noiseTransport, query *waBinary.Node) error 
 	defer p.mu.Unlock()
 	switch registration.Attrs["stage"] {
 	case "companion_hello":
-		p.sealed = childBytes(&registration, "link_code_pairing_wrapped_companion_ephemeral_pub")
-		p.ref = random.Bytes(ivLength)
+		sealed := childBytes(&registration, "link_code_pairing_wrapped_companion_ephemeral_pub")
+		if len(sealed) != sealedLength {
+			return transport.write(queryError(result, "400", "bad-request"))
+		}
+		p.sealed = sealed
+		p.ref = random.Bytes(refLength)
 		result.Content = []waBinary.Node{{Tag: "link_code_companion_reg",
 			Content: []waBinary.Node{{Tag: "link_code_pairing_ref", Content: p.ref}}}}
 		return transport.write(result)
@@ -144,7 +153,7 @@ func (p *Phone) EnterCode(code string) error {
 	code = strings.ReplaceAll(code, "-", "")
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.transport == nil || len(p.sealed) != sealedLength {
+	if p.transport == nil || p.sealed == nil {
 		return errors.New("whatsapptest: no companion has asked for a code")
 	}
 	opened, err := codeCipher(code, p.sealed)
@@ -222,11 +231,8 @@ func (p *Phone) success(bundle []byte) (waBinary.Node, error) {
 	if err != nil {
 		return waBinary.Node{}, err
 	}
-	secret, err := hkdf.Key(sha256.New, bytes.Join([][]byte{p.shared, identities, randomness}, nil), nil, secretInfo,
+	secret := hkdfutil.SHA256(bytes.Join([][]byte{p.shared, identities, randomness}, nil), nil, []byte(secretInfo),
 		keyLength)
-	if err != nil {
-		return waBinary.Node{}, err
-	}
 	return p.pairSuccess(secret, companion)
 }
 
@@ -266,11 +272,9 @@ func signedIdentity(phone *keys.KeyPair, secret, companion []byte) ([]byte, erro
 }
 
 // codeCipher seals or opens a key under the pairing code: sealed is the salt, the IV and the key, and the result the
-// same with the key XORed with the AES-CTR stream under the code's key, so sealing an opened key opens it.
+// same with the key XORed with the AES-CTR stream under the code's key, so sealing an opened key opens it. sealed is
+// sealedLength bytes long: register holds the companion's to it.
 func codeCipher(code string, sealed []byte) ([]byte, error) {
-	if len(sealed) != sealedLength {
-		return nil, errors.New("whatsapptest: a sealed key of the wrong length")
-	}
 	key, err := pbkdf2.Key(sha256.New, code, sealed[:keyLength], codeIterations, keyLength)
 	if err != nil {
 		return nil, err
@@ -291,19 +295,8 @@ func openBundle(shared, bundle []byte) (companion, randomness []byte, err error)
 	if len(bundle) < keyLength+nonceLength {
 		return nil, nil, errors.New("whatsapptest: a short key bundle")
 	}
-	key, err := hkdf.Key(sha256.New, shared, bundle[:keyLength], bundleInfo, keyLength)
-	if err != nil {
-		return nil, nil, err
-	}
-	block, err := aes.NewCipher(key)
-	if err != nil {
-		return nil, nil, err
-	}
-	gcm, err := cipher.NewGCM(block)
-	if err != nil {
-		return nil, nil, err
-	}
-	plain, err := gcm.Open(nil, bundle[keyLength:keyLength+nonceLength], bundle[keyLength+nonceLength:], nil)
+	key := hkdfutil.SHA256(shared, bundle[:keyLength], []byte(bundleInfo), keyLength)
+	plain, err := gcmutil.Decrypt(key, bundle[keyLength:keyLength+nonceLength], bundle[keyLength+nonceLength:], nil)
 	if err != nil {
 		return nil, nil, err
 	}

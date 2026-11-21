@@ -47,8 +47,7 @@ func TestACompanionPairsWithThePhoneByCode(t *testing.T) {
 					t.Fatal(err)
 				}
 				if test.linked {
-					paired := next[*events.PairSuccess](seen)
-					next[*events.Connected](seen)
+					paired := pairs(seen)
 					if want := types.NewADJID(user, 0, 1); paired.ID != want || *client.Store.ID != want ||
 						!client.IsLoggedIn() {
 						t.Errorf("paired as %v, stored as %v, logged in %t; want %v, logged in", paired.ID,
@@ -107,8 +106,7 @@ func TestACompanionPairsWithThePhoneByQRCode(t *testing.T) {
 					t.Fatal(err)
 				}
 				if test.linked {
-					paired := next[*events.PairSuccess](seen)
-					next[*events.Connected](seen)
+					paired := pairs(seen)
 					if want := types.NewADJID(user, 0, 1); paired.ID != want || !client.IsLoggedIn() {
 						t.Errorf("paired as %v, logged in %t; want %v, logged in", paired.ID, client.IsLoggedIn(), want)
 					}
@@ -124,4 +122,20 @@ func TestACompanionPairsWithThePhoneByQRCode(t *testing.T) {
 			})
 		})
 	}
+}
+
+// pairs waits for a companion to pair and to log in again as the device it now is, and returns its pairing.
+// whatsmeow dispatches PairSuccess from the goroutine that countersigns the identity while the 515 reconnect that
+// ends in Connected runs, so the two come in either order.
+func pairs(seen <-chan any) *events.PairSuccess {
+	var paired *events.PairSuccess
+	for connected := false; paired == nil || !connected; {
+		switch event := (<-seen).(type) {
+		case *events.PairSuccess:
+			paired = event
+		case *events.Connected:
+			connected = true
+		}
+	}
+	return paired
 }

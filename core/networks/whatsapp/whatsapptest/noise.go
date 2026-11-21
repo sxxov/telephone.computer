@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/cipher"
-	"crypto/ecdh"
 	"encoding/binary"
 	"errors"
 	"sync"
@@ -49,15 +48,7 @@ func newNoiseState() *noiseState {
 // mix mixes the secret that private and the client's public key share into both keys: whatsmeow's and the chaining
 // key beside it. The secret is computed once, here, as whatsmeow's MixSharedSecretIntoKey computes it.
 func (state *noiseState) mix(private *[32]byte, public []byte) error {
-	key, err := ecdh.X25519().NewPrivateKey(private[:])
-	if err != nil {
-		return err
-	}
-	peer, err := ecdh.X25519().NewPublicKey(public)
-	if err != nil {
-		return err
-	}
-	secret, err := key.ECDH(peer)
+	secret, err := agree(private[:], public)
 	if err != nil {
 		return err
 	}
