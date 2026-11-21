@@ -229,7 +229,7 @@ func TestAWakesPassLeavesTheTurnFree(t *testing.T) {
 		errs := []error{c.store.Load().Write(t.Context(), seeded("alice", sentAt))}
 		woken := make(chan error, 1)
 		// A doorbell that names no login runs the pass at once.
-		go func() { woken <- wake(c, `{"login":"none"}`, time.Minute) }()
+		go func() { woken <- wake(c, doorbellPayload(""), time.Minute) }()
 		synctest.Wait()
 		answered := make(chan error, 1)
 		go func() { answered <- network(true)(c, a, b) }()

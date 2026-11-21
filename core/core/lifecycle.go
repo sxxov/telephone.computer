@@ -2,7 +2,6 @@ package core
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"sync"
 	"sync/atomic"
@@ -11,6 +10,8 @@ import (
 	"maunium.net/go/mautrix/bridgev2"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
+	"telephone.computer/core/doorbell"
+	"telephone.computer/shared/sensitive"
 )
 
 // probe proves a login's connection alive by a round trip to its network, for WhatsApp a keepalive IQ: the one thing a
@@ -216,7 +217,7 @@ func (c *Core) Background(ctx context.Context, req *corev1.BackgroundRequest) (*
 func (c *Core) Wake(ctx context.Context, req *corev1.WakeRequest) (*corev1.WakeResponse, error) {
 	ctx, end := c.preemptible(ctx, c.sent(ctx, false), req.GetDeadline().AsTime().Add(-deadlineMargin))
 	defer end()
-	synced, woke := c.woken(ctx, req.GetDoorbell())
+	synced, woke := c.woken(ctx, sensitive.NewIdentifier(req.GetDoorbell()))
 	if !woke {
 		return &corev1.WakeResponse{}, nil
 	}
@@ -231,7 +232,7 @@ func (c *Core) Wake(ctx context.Context, req *corev1.WakeRequest) (*corev1.WakeR
 // woken is Wake's turn: it takes the turn, and reports whether the Wake runs, which it counts in passes for the pass
 // that follows the turn, with the background sync's failure, if its doorbell's login had one. A refresh, which has no
 // doorbell, connects every login for refreshFor and then disconnects them.
-func (c *Core) woken(ctx context.Context, doorbell string) (synced error, woke bool) {
+func (c *Core) woken(ctx context.Context, payload sensitive.Identifier) (synced error, woke bool) {
 	if !c.enter(ctx) {
 		return nil, false
 	}
@@ -243,32 +244,36 @@ func (c *Core) woken(ctx context.Context, doorbell string) (synced error, woke b
 		c.disconnect()
 	}
 	c.life.passes.Add(1)
-	if doorbell == "" {
+	login, params, err := doorbell.Decode(payload)
+	if err != nil {
+		return err, true
+	}
+	if params == nil {
 		c.life.connected = true
 		// The connections end when hold disconnects them, so they keep ctx's values alone.
 		c.connect(context.WithoutCancel(ctx))
 		c.hold(ctx, refreshFor)
 		return nil, true
 	}
-	if ul := c.login(doorbell); ul != nil {
-		return pass(ctx, ul, doorbell), true
+	if ul := c.login(login); ul != nil {
+		return pass(ctx, ul, params), true
 	}
 	return nil, true
 }
 
-// login is the login doorbell names, or nil.
-func (c *Core) login(doorbell string) *bridgev2.UserLogin {
-	if c.named == nil {
+// login finds a login by its push reference, or returns nil.
+func (c *Core) login(reference string) *bridgev2.UserLogin {
+	if c.named == nil || reference == "" {
 		return nil
 	}
-	return c.named(doorbell)
+	return c.named(reference)
 }
 
 // pass runs ul's background sync within ctx, with the doorbell that named ul as its RawData, as bridgev2's RunOnce
 // runs a login's. A connector with no background sync has its login connected for at most refreshFor instead, as
 // RunOnce's fallback does, and then disconnected, even when a Foreground ends the pass: that Foreground then connects
 // every login.
-func pass(ctx context.Context, ul *bridgev2.UserLogin, doorbell string) error {
+func pass(ctx context.Context, ul *bridgev2.UserLogin, params *bridgev2.ConnectBackgroundParams) error {
 	ctx = ul.Log.WithContext(ctx)
 	client, ok := ul.Client.(bridgev2.BackgroundSyncingNetworkAPI)
 	if !ok {
@@ -280,8 +285,7 @@ func pass(ctx context.Context, ul *bridgev2.UserLogin, doorbell string) error {
 		return nil
 	}
 	// A pass that ran out of time did what it could, and the next catches up the rest.
-	if client.ConnectBackground(ctx, &bridgev2.ConnectBackgroundParams{RawData: json.RawMessage(doorbell)}) != nil &&
-		ctx.Err() == nil {
+	if client.ConnectBackground(ctx, params) != nil && ctx.Err() == nil {
 		return errPass
 	}
 	return nil

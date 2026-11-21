@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"database/sql"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"net/http"
@@ -20,7 +21,9 @@ import (
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/bridge/bridgetest"
+	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/pushpayload"
 	"telephone.computer/shared/sqlitetest"
 )
 
@@ -53,8 +56,18 @@ var _ bridgev2.BackgroundSyncingNetworkAPI = (*client)(nil)
 
 func newClient(c conn) *client { return &client{start: time.Now(), conn: c} }
 
+func (c *client) pushReference() string { return fmt.Sprintf("login-%p", c) }
+
 // doorbell is the doorbell that names c's login, as the OS delivers it.
-func (c *client) doorbell() string { return fmt.Sprintf(`{"login":"%p"}`, c) }
+func (c *client) doorbell() string { return doorbellPayload(c.pushReference()) }
+
+func doorbellPayload(reference string) string {
+	encoded, err := pushpayload.Encode(&apiv1.Doorbell{Login: reference})
+	if err != nil {
+		panic(err)
+	}
+	return `{` + strconv.Quote(pushpayload.Key) + `:` + strconv.Quote(encoded) + `}`
+}
 
 func (c *client) set(to conn) {
 	c.mu.Lock()
@@ -171,9 +184,9 @@ func started(db *sql.DB, host corev1.PlatformHostService, transport http.RoundTr
 	c := New(host, transport)
 	c.bridge = br.Bridge
 	c.probe = func(ctx context.Context, ul *bridgev2.UserLogin) error { return clientOf(ul).probe(ctx) }
-	c.named = func(doorbell string) *bridgev2.UserLogin {
+	c.named = func(reference string) *bridgev2.UserLogin {
 		for _, ul := range br.GetAllCachedUserLogins() {
-			if clientOf(ul).doorbell() == doorbell {
+			if clientOf(ul).pushReference() == reference {
 				return ul
 			}
 		}
@@ -333,6 +346,27 @@ func TestEachLifecycleCallDrivesTheLogins(t *testing.T) {
 	}
 }
 
+func TestWakeRejectsMalformedDoorbellsWithoutQuotingThem(t *testing.T) {
+	t.Parallel()
+	for name, payload := range map[string]string{
+		"invalid JSON":   `{"doorbell":` + strconv.Quote(logtest.Sentinel),
+		"invalid base64": `{"doorbell":` + strconv.Quote(logtest.Sentinel+"!") + `}`,
+		"invalid protobuf": `{"doorbell":` + strconv.Quote(
+			base64.RawURLEncoding.EncodeToString([]byte("\x00"+logtest.Sentinel))) + `}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			err := wake(New(nil, nil), payload, near)
+			if err == nil {
+				t.Fatal("Wake accepted a malformed doorbell")
+			}
+			if got := err.Error(); got != "wake: invalid doorbell" {
+				t.Error("Wake did not return the content-free doorbell error")
+			}
+		})
+	}
+}
+
 var scenarios = map[string]scenario{
 	"Foreground connects every login": {
 		steps: []step{foreground},
@@ -407,7 +441,12 @@ var scenarios = map[string]scenario{
 	},
 	"a doorbell that names no login the core knows runs nothing and answers at once": {
 		steps: []step{func(c *Core, _, _ *client) error {
-			return wake(c, `{"login":"a login since removed"}`, time.Minute)
+			return wake(c, doorbellPayload("login-ref-1"), time.Minute)
+		}},
+	},
+	"a doorbell for the server's own changes runs no login": {
+		steps: []step{func(c *Core, _, _ *client) error {
+			return wake(c, doorbellPayload(""), time.Minute)
 		}},
 	},
 	"no doorbell names a login while the core registers no push channel": {
