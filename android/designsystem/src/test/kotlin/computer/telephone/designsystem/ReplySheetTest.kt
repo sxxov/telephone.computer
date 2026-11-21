@@ -2,9 +2,11 @@ package computer.telephone.designsystem
 
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -110,6 +112,32 @@ class ReplySheetTest {
         }
         compose.waitForIdle()
         assertEquals(2, collapsed)
+    }
+
+    // SU-3: at its small size the sheet shows its first option whole, ending above the fade at the options' foot, so
+    // only the second option's top is under it.
+    @Test
+    fun theSmallSizeEndsItsFirstOptionAboveTheFade() {
+        compose.setContent {
+            TelephoneTheme {
+                CompositionLocalProvider(LocalSheetShrunk provides true) {
+                    ReplySheet(
+                        ReplyTarget(sampleRow("Are we still on for lunch tomorrow?")),
+                        "09:38",
+                        choices =
+                            ReplyChoices(
+                                List(3) { ReplyOption("Option $it", memoryCount = it + 1) },
+                                rememberTextFieldState(),
+                            ),
+                        actions = ReplyActions(onInsert = {}),
+                    )
+                }
+            }
+        }
+        // The first option's source line, its last: each option cites its own count of memories.
+        val firstFoot = compose.onNodeWithText("From 1 memory").getUnclippedBoundsInRoot().bottom
+        val askTop = compose.onNode(hasSetTextAction()).getUnclippedBoundsInRoot().top
+        assertTrue("$askTop - $firstFoot >= fade", askTop - firstFoot >= Tokens.Layout.sheetOptionsFade)
     }
 
     private val long = List(40) { "The plan for Saturday, sentence $it of many." }.joinToString(" ")

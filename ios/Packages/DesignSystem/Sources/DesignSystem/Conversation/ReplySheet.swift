@@ -63,7 +63,7 @@ public struct ReplySheet: View {
     }
 
     public var body: some View {
-        SheetColumn(wanted: wanted, small: shown.firstRow + Tokens.Space.x0_5) {
+        SheetColumn(wanted: wanted, small: smallRows, ask: shown.ask) {
             VStack(alignment: .leading, spacing: Tokens.Space.x0_5) {
                 grabber
                 Button(action: onCollapse) {
@@ -142,9 +142,15 @@ public struct ReplySheet: View {
             }
     }
 
+    /// The least room the drag leaves the options above Ask: their first row, the gap above it and the soft edge's
+    /// depth under it, so that row ends above the edge and only the second's top is under it.
+    private var smallRows: CGFloat {
+        shown.firstRow + Tokens.Space.x0_5 + Tokens.Layout.sheetOptionsFade
+    }
+
     /// The drag that began with the options at begin's height.
     private func sheetDrag(_ begin: (height: CGFloat, offset: CGFloat)) -> SheetDrag {
-        SheetDrag(height: begin.height, small: shown.ask + shown.firstRow + Tokens.Space.x0_5)
+        SheetDrag(height: begin.height, small: shown.ask + smallRows)
     }
 
     /// The Ask field, floating on Liquid Glass as the options' bar, so they scroll on under it with a soft edge.
@@ -164,10 +170,11 @@ public struct ReplySheet: View {
     /// the rest holds them, and otherwise in the rest, where they scroll on under Ask. Offered no height, each part
     /// takes its own.
     private struct SheetColumn: Layout {
-        /// The options' height, Ask's included, that a drag leaves them, and their first row's room, the least it
-        /// leaves.
+        /// The options' height, Ask's included, that a drag leaves them; the room above Ask that it leaves at least;
+        /// and Ask's measured height.
         var wanted: CGFloat?
         var small: CGFloat
+        var ask: CGFloat
 
         func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
             let heights = self.heights(proposal, subviews)
@@ -187,12 +194,13 @@ public struct ReplySheet: View {
         }
 
         /// The header's height, and the options' with their bar, in the height offered. The options' least is their
-        /// bar's, which they take offered none.
+        /// bar's: what they take offered none, or Ask's measured height if taller, as it is at the accessibility text
+        /// sizes, where Ask's least height stops growing and its words do not.
         private func heights(_ proposal: ProposedViewSize, _ subviews: Subviews) -> (
             header: CGFloat, options: CGFloat
         ) {
             let own = subviews.map { $0.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil)).height }
-            let least = subviews[1].sizeThatFits(ProposedViewSize(width: proposal.width, height: 0)).height
+            let least = max(ask, subviews[1].sizeThatFits(ProposedViewSize(width: proposal.width, height: 0)).height)
             let room = proposal.height ?? .infinity
             let header = min(own[0], max(0, room - least))
             let natural = min(own[1], max(least, room - header))

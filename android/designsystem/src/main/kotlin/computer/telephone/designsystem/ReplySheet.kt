@@ -109,7 +109,7 @@ fun ReplySheet(
         options = {
             Column(
                 Modifier
-                    .fadeDown(Tokens.Space.x6) { scroll.canScrollForward }
+                    .fadeDown(Tokens.Layout.sheetOptionsFade) { scroll.canScrollForward }
                     .verticalScroll(scroll)
                     .padding(top = Tokens.Space.x0_5),
                 verticalArrangement = Arrangement.spacedBy(Tokens.Space.x0_5),
@@ -194,7 +194,8 @@ private fun SheetHeader(
 // The sheet's three parts in the height its constraints bound it to, top to bottom: Ask at its own height first, so it
 // is always whole; the header in what is left, cut at its foot if even that is short; and the options, at their own
 // height while the rest holds them, and otherwise in the rest, where they scroll, fading at their foot while more of
-// them is below. The options give up what the drag has taken (drag.shrink), down to their first row.
+// them is below. The options give up what the drag has taken (drag.shrink), down to their first row and the fade's
+// depth under it (Layout.sheetOptionsFade), so that row ends above the fade.
 @Composable
 private fun SheetColumn(
     drag: SheetDrag,
@@ -213,7 +214,8 @@ private fun SheetColumn(
         val room = free.offset(vertical = -(placedAsk.height + placedHeader.height))
         val own = optionsSlot.single().maxIntrinsicHeight(room.maxWidth)
         val natural = if (room.hasBoundedHeight) minOf(own, room.maxHeight) else own
-        drag.limit = (natural - drag.firstRow - Tokens.Space.x0_5.roundToPx()).coerceAtLeast(0)
+        val small = drag.firstRow + (Tokens.Space.x0_5 + Tokens.Layout.sheetOptionsFade).roundToPx()
+        drag.limit = (natural - small).coerceAtLeast(0)
         val placedOptions =
             optionsSlot.single().measure(room.copy(maxHeight = natural - drag.taken()))
         val height =
@@ -230,9 +232,10 @@ private fun SheetColumn(
 }
 
 // How far a drag has shrunk the reply sheet, in pixels, and how far it can (limit, which its layout sets): down to its
-// small size, where its options keep their first row. A drag down takes from the sheet first, and the options' scroll
-// gets what is left; a drag up gives the sheet its height back first. The options' scroll state stays the only writer
-// of their position: the nested scroll hands it the rest of a drag on them, and the header's drag its own rest.
+// small size, where its options keep their first row and the fade under it. A drag down takes from the sheet first, and
+// the options' scroll gets what is left; a drag up gives the sheet its height back first. The options' scroll state
+// stays the only writer of their position: the nested scroll hands it the rest of a drag on them, and the header's drag
+// its own rest.
 //
 // It also keeps the drag's travel, down less up, and how far it has gone past both the sheet and the scroll (over),
 // which a drag up gives back first. A drag that ends with some over and a travel of the collapse distance collapses the
