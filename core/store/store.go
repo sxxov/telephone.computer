@@ -22,30 +22,42 @@ const readConns = 4
 // core shares it (RFC §5.8).
 const busyTimeout = 5000
 
-// sqliteDriver opens every connection to core.sqlite. It is mattn/go-sqlite3, the driver bridgev2 uses for the
-// networks' files, so the process links one copy of SQLite (RFC §5.4). Each connection has searchtext_index, through
-// which message_fts's triggers index text.
-var sqliteDriver = &sqlite3.SQLiteDriver{ConnectHook: func(conn *sqlite3.SQLiteConn) error {
-	return conn.RegisterFunc("searchtext_index", searchtext.IndexText, true)
+// journalSizeLimit keeps no old frames when SQLite resets the WAL for reuse.
+const journalSizeLimit = 0
+
+// The reader and writer drivers use mattn/go-sqlite3, as bridgev2 does, so the process links one copy of SQLite.
+var sqliteReader = &sqlite3.SQLiteDriver{ConnectHook: registerSearchText}
+
+var sqliteWriter = &sqlite3.SQLiteDriver{ConnectHook: func(conn *sqlite3.SQLiteConn) error {
+	if _, err := conn.Exec(fmt.Sprintf("PRAGMA journal_size_limit=%d", journalSizeLimit), nil); err != nil {
+		return err
+	}
+	return registerSearchText(conn)
 }}
 
-// connector opens connections to one file with sqliteDriver.
-type connector string
+// registerSearchText gives each connection the function message_fts's triggers use to index text.
+func registerSearchText(conn *sqlite3.SQLiteConn) error {
+	return conn.RegisterFunc("searchtext_index", searchtext.IndexText, true)
+}
 
-func (c connector) Connect(context.Context) (driver.Conn, error) { return sqliteDriver.Open(string(c)) }
+// connector opens connections to one file with the selected SQLite driver.
+type connector struct {
+	dsn    string
+	sqlite *sqlite3.SQLiteDriver
+}
 
-func (connector) Driver() driver.Driver { return sqliteDriver }
+func (c connector) Connect(context.Context) (driver.Conn, error) { return c.sqlite.Open(c.dsn) }
+
+func (c connector) Driver() driver.Driver { return c.sqlite }
 
 // connectorTo is the connector to the file at path with the query's parameters.
-func connectorTo(path, query string) connector {
-	return connector(sqliteURI(path, query))
+func connectorTo(sqlite *sqlite3.SQLiteDriver, path, query string) connector {
+	return connector{dsn: sqliteURI(path, query), sqlite: sqlite}
 }
 
 func sqliteURI(path, query string) string {
 	return (&url.URL{Scheme: "file", Path: path, RawQuery: query}).String()
 }
-
-func open(path, query string) *sql.DB { return sql.OpenDB(connectorTo(path, query)) }
 
 // OpenNetwork opens a network's own SQLite file, whose connector tables may hold raw message bodies (a history sync's
 // data), so secure_delete=on zeroes deleted rows as core.sqlite's writer does. The bridge owns its schema and closes it
@@ -75,9 +87,9 @@ func Open(ctx context.Context, path string) (*Store, error) {
 // hold a reader's connect.
 func openReadingThrough(ctx context.Context, path string,
 	through func(driver.Connector) driver.Connector) (*Store, error) {
-	writer := open(path, fmt.Sprintf("_journal_mode=WAL&_synchronous=NORMAL&_foreign_keys=on&_secure_delete=on"+
-		"&_txlock=immediate&_busy_timeout=%d", busyTimeout))
-	readers := sql.OpenDB(through(connectorTo(path, fmt.Sprintf("mode=ro&_query_only=on&_busy_timeout=%d",
+	writer := sql.OpenDB(connectorTo(sqliteWriter, path, fmt.Sprintf("_journal_mode=WAL&_synchronous=NORMAL"+
+		"&_foreign_keys=on&_secure_delete=on&_txlock=immediate&_busy_timeout=%d", busyTimeout)))
+	readers := sql.OpenDB(through(connectorTo(sqliteReader, path, fmt.Sprintf("mode=ro&_query_only=on&_busy_timeout=%d",
 		busyTimeout))))
 	readers.SetMaxOpenConns(readConns)
 	readers.SetMaxIdleConns(readConns)
@@ -95,6 +107,13 @@ func (s *Store) Close() error { return s.file.Close() }
 // time. An error from fn rolls the transaction back, and Write returns it.
 func (s *Store) Write(ctx context.Context, fn func(*coredb.Queries) error) error {
 	return s.file.Write(ctx, func(tx *sql.Tx) error { return fn(coredb.New(tx)) })
+}
+
+// DeleteAccount removes an unlinked login's local account and its chats and messages, then truncates the WAL.
+func (s *Store) DeleteAccount(ctx context.Context, network, loginID string) error {
+	return s.Erase(ctx, func(q *coredb.Queries) error {
+		return q.DeleteAccount(ctx, coredb.DeleteAccountParams{Network: network, LoginID: loginID})
+	})
 }
 
 // ErrNotScrubbed is why Erase failed once its change had committed: the WAL was not truncated, as a reader or a writer

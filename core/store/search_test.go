@@ -225,7 +225,7 @@ var indexDigests = []struct {
 // scratch table that indexes them, in a scratch database in dir opened through core.sqlite's own driver, and so
 // through the SQLite the store links.
 func tokens(ctx context.Context, dir string, written []string) (_ []any, err error) {
-	db := open(filepath.Join(dir, "scratch.sqlite"), "")
+	db := sql.OpenDB(connectorTo(sqliteReader, filepath.Join(dir, "scratch.sqlite"), ""))
 	defer func() { err = errors.Join(err, db.Close()) }()
 	if _, err := db.ExecContext(ctx, fmt.Sprintf("CREATE VIRTUAL TABLE corpus USING fts5 (text, tokenize = '%s')",
 		searchtext.Tokenizer)); err != nil {

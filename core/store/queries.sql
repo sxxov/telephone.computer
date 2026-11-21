@@ -7,6 +7,10 @@ INSERT INTO account (network, login_id) VALUES (?, ?)
 ON CONFLICT (network, login_id) DO UPDATE SET login_id = excluded.login_id
 RETURNING id;
 
+-- DeleteAccount removes a network login's local account, cascading to its chats and messages.
+-- name: DeleteAccount :exec
+DELETE FROM account WHERE network = ? AND login_id = ?;
+
 -- SetAccountState records a login's last bridge state, and its name unless the state names none.
 -- name: SetAccountState :exec
 UPDATE account SET state = @state, name = coalesce(nullif(CAST(@name AS TEXT), ''), name) WHERE id = @id;

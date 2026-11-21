@@ -1,6 +1,9 @@
 package bridge
 
 import (
+	"context"
+	"database/sql"
+	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -9,9 +12,73 @@ import (
 	"maunium.net/go/mautrix/bridgev2/simplevent"
 
 	"telephone.computer/core/store"
+	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/shared/logtest"
 	"telephone.computer/shared/sqlitetest"
 )
+
+func TestDeletingAChatOrAccountErasesItsContentWithTheStoreOpen(t *testing.T) {
+	t.Parallel()
+	for name, remove := range map[string]func(context.Context, *bridged, coredb.Chat) error{
+		"chat": func(ctx context.Context, b *bridged, chat coredb.Chat) error {
+			return b.matrix.BotIntent().DeleteRoom(ctx, roomID(chat.ID), false)
+		},
+		"account": func(ctx context.Context, b *bridged, _ coredb.Chat) error {
+			return b.store.DeleteAccount(ctx, testNetwork, string(login))
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			ctx := t.Context()
+			path := filepath.Join(t.TempDir(), "core.sqlite")
+			s, err := store.Open(ctx, path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() {
+				if err := s.Close(); err != nil {
+					t.Error(err)
+				}
+			})
+			b, err := start(ctx, s, sqlitetest.Empty.Open(t), &network{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(b.bridge.Stop)
+			if err := b.send(sent(dm, "m1", alice, 1, text(logtest.Sentinel))); err != nil {
+				t.Fatal("the bridge could not write the first message")
+			}
+			// Copy the first message into core.sqlite while the store stays open, then put another in the WAL.
+			if err := s.Erase(ctx, func(*coredb.Queries) error { return nil }); err != nil {
+				t.Fatal(err)
+			}
+			if err := b.send(sent(dm, "m2", alice, 2, text(logtest.Sentinel))); err != nil {
+				t.Fatal("the bridge could not write the second message")
+			}
+			files := []string{path, path + "-wal"}
+			for _, file := range files {
+				if _, held, err := logtest.FileHolds(file); err != nil || !held {
+					t.Fatalf("%s holds none of the marker before deletion (%v)", filepath.Base(file), err)
+				}
+			}
+			before, err := b.read(ctx, dm)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := remove(ctx, b, before.chat); err != nil {
+				t.Fatal(err)
+			}
+			for _, file := range files {
+				if form, held, err := logtest.FileHolds(file); err != nil || held {
+					t.Errorf("%s after deletion holds marker: %t (%s), error: %v", filepath.Base(file), held, form, err)
+				}
+			}
+			if _, err := b.read(ctx, dm); !errors.Is(err, sql.ErrNoRows) {
+				t.Errorf("reading the deleted chat returned %v", err)
+			}
+		})
+	}
+}
 
 // A message deleted on the network, for everyone or with its chat, leaves no copy of its text in core.sqlite or its
 // WAL once bridgev2 has handled the delete, with the file open throughout, as the core keeps it: neither its own nor

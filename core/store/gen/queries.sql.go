@@ -406,6 +406,21 @@ func (q *Queries) Contacts(ctx context.Context, arg ContactsParams) ([]ContactsR
 	return items, nil
 }
 
+const deleteAccount = `-- name: DeleteAccount :exec
+DELETE FROM account WHERE network = ? AND login_id = ?
+`
+
+type DeleteAccountParams struct {
+	Network string
+	LoginID string
+}
+
+// DeleteAccount removes a network login's local account, cascading to its chats and messages.
+func (q *Queries) DeleteAccount(ctx context.Context, arg DeleteAccountParams) error {
+	_, err := q.db.ExecContext(ctx, deleteAccount, arg.Network, arg.LoginID)
+	return err
+}
+
 const deleteChat = `-- name: DeleteChat :exec
 DELETE FROM chat WHERE id = ?
 `
