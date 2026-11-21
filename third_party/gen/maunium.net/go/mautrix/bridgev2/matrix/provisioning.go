@@ -60,11 +60,6 @@ type ProvisioningAPI struct {
 	matrixAuthCache     map[string]matrixAuthCacheEntry
 	matrixAuthCacheLock sync.Mutex
 
-	// Set for a given login once credentials have been exported, once in this state the finish
-	// API is available which will call logout on the client in question.
-	sessionTransfers     map[networkid.UserLoginID]struct{}
-	sessionTransfersLock sync.Mutex
-
 	// GetAuthFromRequest is a custom function for getting the auth token from
 	// the request if the Authorization header is not present.
 	GetAuthFromRequest func(r *http.Request) string
@@ -121,7 +116,6 @@ func inputRequestIDMiddleware(header string) exhttp.Middleware {
 func (prov *ProvisioningAPI) Init() {
 	prov.matrixAuthCache = make(map[string]matrixAuthCacheEntry)
 	prov.logins = make(map[string]*ProvLogin)
-	prov.sessionTransfers = make(map[networkid.UserLoginID]struct{})
 	prov.net = prov.br.Bridge.Network
 	prov.log = prov.br.Log.With().Str("component", "provisioning").Logger()
 	prov.fedClient = federation.NewClient("", nil, nil, exhttp.SensibleClientSettings.WithGlobalTimeout(20*time.Second))
@@ -133,6 +127,7 @@ func (prov *ProvisioningAPI) Init() {
 	prov.Router.HandleFunc("POST /v3/login/step/{loginProcessID}/{stepID}/{stepType}", prov.PostLoginStep)
 	prov.Router.HandleFunc("POST /v3/login/step/{loginProcessID}/{stepID}/cancel", prov.PostLoginStepCancel)
 	prov.Router.HandleFunc("POST /v3/login/client_http/{loginProcessID}/{txnID}/{reqID}", prov.PostLoginClientHTTP)
+	prov.Router.HandleFunc("GET /v3/login/client_websocket/{loginProcessID}/{streamID}", prov.GetLoginClientWebSocket)
 	prov.Router.HandleFunc("POST /v3/login/cancel/{loginProcessID}", prov.PostLoginCancel)
 	prov.Router.HandleFunc("POST /v3/logout/{loginID}", prov.PostLogout)
 	prov.Router.HandleFunc("GET /v3/logins", prov.GetLogins)
@@ -141,18 +136,15 @@ func (prov *ProvisioningAPI) Init() {
 	prov.Router.HandleFunc("GET /v3/resolve_identifier/{identifier}", prov.GetResolveIdentifier)
 	prov.Router.HandleFunc("POST /v3/create_dm/{identifier}", prov.PostCreateDM)
 	prov.Router.HandleFunc("POST /v3/create_group/{type}", prov.PostCreateGroup)
+	prov.Router.HandleFunc("POST /v3/profile", prov.PostUpdateProfile)
 	prov.Router.HandleFunc("POST /v3/backfill/{roomID}", prov.PostPaginate)
 	prov.Router.HandleFunc("POST /v3/view_limited_media/{eventID}", prov.PostViewLimitedMedia)
+	prov.Router.HandleFunc("GET /v3/poll_results/{eventID}", prov.GetPollResults)
 	prov.Router.HandleFunc("GET /v3/image_pack/import", prov.ImportImagePack)
 	prov.Router.HandleFunc("POST /v3/image_pack/import", prov.ImportImagePack)
 	prov.Router.HandleFunc("GET /v3/image_pack/list", prov.ListImagePacks)
 	prov.Router.HandleFunc("POST /v3/resolve_media/{eventID}", prov.PostResolveMedia)
-
-	if prov.br.Config.Provisioning.EnableSessionTransfers {
-		prov.log.Debug().Msg("Enabling session transfer API")
-		prov.Router.HandleFunc("POST /v3/session_transfer/init", prov.PostInitSessionTransfer)
-		prov.Router.HandleFunc("POST /v3/session_transfer/finish", prov.PostFinishSessionTransfer)
-	}
+	prov.Router.HandleFunc("DELETE /v3/direct_media_keys/{mediaID}", prov.DeleteDirectMediaKeys)
 
 	if prov.br.Config.Provisioning.DebugEndpoints {
 		prov.log.Debug().Msg("Enabling debug API at /debug")
@@ -475,6 +467,8 @@ type WritableError interface {
 func RespondWithError(w http.ResponseWriter, err error, message string) {
 	if we, ok := errors.AsType[WritableError](err); ok {
 		we.Write(w)
+	} else if errors.Is(err, bridgev2.ErrNotLoggedIn) {
+		mautrix.MForbidden.WithMessage("Login is not logged in").Write(w)
 	} else {
 		mautrix.MUnknown.WithMessage(message).WithInternalError(err).Write(w)
 	}
@@ -499,6 +493,19 @@ func (prov *ProvisioningAPI) PostViewLimitedMedia(w http.ResponseWriter, r *http
 		return
 	}
 	exhttp.WriteEmptyJSONResponse(w, http.StatusOK)
+}
+
+func (prov *ProvisioningAPI) GetPollResults(w http.ResponseWriter, r *http.Request) {
+	login := prov.GetLoginForRequest(w, r)
+	if login == nil {
+		return
+	}
+	resp, err := provisionutil.FetchPollResults(r.Context(), login, id.EventID(r.PathValue("eventID")))
+	if err != nil {
+		RespondWithError(w, err, "Failed to fetch poll results")
+		return
+	}
+	exhttp.WriteJSONResponse(w, http.StatusOK, resp)
 }
 
 func (prov *ProvisioningAPI) doResolveIdentifier(w http.ResponseWriter, r *http.Request, createChat bool) {
@@ -586,6 +593,26 @@ func (prov *ProvisioningAPI) PostCreateGroup(w http.ResponseWriter, r *http.Requ
 	exhttp.WriteJSONResponse(w, http.StatusOK, resp)
 }
 
+func (prov *ProvisioningAPI) PostUpdateProfile(w http.ResponseWriter, r *http.Request) {
+	login, failed := prov.GetExplicitLoginForRequest(w, r)
+	if failed {
+		return
+	} else if login == nil {
+		mautrix.MInvalidParam.WithMessage("login_id is required").Write(w)
+		return
+	}
+	var req bridgev2.ProfileUpdateParams
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		mautrix.MNotJSON.WithMessage("Failed to decode request body").Write(w)
+		return
+	}
+	if err := provisionutil.UpdateProfile(r.Context(), login, &req); err != nil {
+		RespondWithError(w, err, "Failed to update profile")
+		return
+	}
+	exhttp.WriteEmptyJSONResponse(w, http.StatusOK)
+}
+
 func (prov *ProvisioningAPI) PostPaginate(w http.ResponseWriter, r *http.Request) {
 	if !prov.br.Capabilities.BatchSending {
 		mautrix.MUnrecognized.WithMessage("Homeserver does not support batch sending historical messages").Write(w)
@@ -595,14 +622,6 @@ func (prov *ProvisioningAPI) PostPaginate(w http.ResponseWriter, r *http.Request
 		return
 	}
 	log := zerolog.Ctx(r.Context())
-	login := prov.GetLoginForRequest(w, r)
-	if login == nil {
-		return
-	} else if login.Client == nil || !login.Client.IsLoggedIn() {
-		log.Debug().Str("login_id", string(login.ID)).Msg("Paginate requested with logged out login")
-		mautrix.MForbidden.WithMessage("Login is not logged in").Write(w)
-		return
-	}
 	targetRoomID := id.RoomID(r.PathValue("roomID"))
 	portal, err := prov.br.Bridge.GetPortalByMXID(r.Context(), targetRoomID)
 	if err != nil {
@@ -611,6 +630,12 @@ func (prov *ProvisioningAPI) PostPaginate(w http.ResponseWriter, r *http.Request
 	} else if portal == nil {
 		log.Debug().Stringer("target_room_id", targetRoomID).Msg("Paginate requested for unknown portal room")
 		mautrix.MNotFound.WithMessage("Portal not found").Write(w)
+	} else if login, _, err := portal.FindPreferredLogin(r.Context(), prov.GetUser(r), false); errors.Is(err, bridgev2.ErrNotLoggedIn) {
+		log.Debug().Err(err).Msg("Paginate requested without a logged in login for portal")
+		RespondWithError(w, err, "Internal error getting login for portal")
+	} else if err != nil {
+		log.Err(err).Msg("Failed to get login for pagination")
+		RespondWithError(w, err, "Internal error getting login for portal")
 	} else if task, err := prov.br.Bridge.DB.BackfillTask.GetNextForPortal(r.Context(), portal.PortalKey, false); err != nil {
 		log.Err(err).Msg("Failed to get backfill task for portal")
 		RespondWithError(w, err, "Internal error getting backfill task")
@@ -709,95 +734,13 @@ func (prov *ProvisioningAPI) PostResolveMedia(w http.ResponseWriter, r *http.Req
 	exhttp.WriteJSONResponse(w, http.StatusOK, resp)
 }
 
-type ReqExportCredentials struct {
-	RemoteID networkid.UserLoginID `json:"remote_id"`
-}
-
-type RespExportCredentials struct {
-	Credentials any `json:"credentials"`
-}
-
-func (prov *ProvisioningAPI) PostInitSessionTransfer(w http.ResponseWriter, r *http.Request) {
-	prov.sessionTransfersLock.Lock()
-	defer prov.sessionTransfersLock.Unlock()
-
-	var req ReqExportCredentials
-	err := json.NewDecoder(r.Body).Decode(&req)
+func (prov *ProvisioningAPI) DeleteDirectMediaKeys(w http.ResponseWriter, r *http.Request) {
+	mediaIDStr := r.PathValue("mediaID")
+	mediaIDStr = strings.TrimPrefix(mediaIDStr, prov.br.Config.DirectMedia.MediaIDPrefix)
+	err := prov.br.Bridge.DB.EncryptedDirectMedia.MarkHandled(r.Context(), mediaIDStr)
 	if err != nil {
-		zerolog.Ctx(r.Context()).Err(err).Msg("Failed to decode request body")
-		mautrix.MNotJSON.WithMessage("Failed to decode request body").Write(w)
-		return
+		mautrix.MUnknown.WithMessage("Failed to mark media as handled").WithInternalError(err).Write(w)
+	} else {
+		w.WriteHeader(http.StatusNoContent)
 	}
-
-	user := prov.GetUser(r)
-	logins := user.GetUserLogins()
-	var loginToExport *bridgev2.UserLogin
-	for _, login := range logins {
-		if login.ID == req.RemoteID {
-			loginToExport = login
-			break
-		}
-	}
-	if loginToExport == nil {
-		mautrix.MNotFound.WithMessage("No matching user login found").Write(w)
-		return
-	}
-
-	client, ok := loginToExport.Client.(bridgev2.CredentialExportingNetworkAPI)
-	if !ok {
-		mautrix.MUnrecognized.WithMessage("This bridge does not support exporting credentials").Write(w)
-		return
-	}
-
-	if _, ok := prov.sessionTransfers[loginToExport.ID]; ok {
-		// Warn, but allow, double exports. This might happen if a client crashes handling creds,
-		// and should be safe to call multiple times.
-		zerolog.Ctx(r.Context()).Warn().Msg("Exporting already exported credentials")
-	}
-
-	// Disconnect now so we don't use the same network session in two places at once
-	client.Disconnect()
-	exhttp.WriteJSONResponse(w, http.StatusOK, &RespExportCredentials{
-		Credentials: client.ExportCredentials(r.Context()),
-	})
-	prov.sessionTransfers[loginToExport.ID] = struct{}{}
-}
-
-func (prov *ProvisioningAPI) PostFinishSessionTransfer(w http.ResponseWriter, r *http.Request) {
-	prov.sessionTransfersLock.Lock()
-	defer prov.sessionTransfersLock.Unlock()
-
-	var req ReqExportCredentials
-	err := json.NewDecoder(r.Body).Decode(&req)
-	if err != nil {
-		zerolog.Ctx(r.Context()).Err(err).Msg("Failed to decode request body")
-		mautrix.MNotJSON.WithMessage("Failed to decode request body").Write(w)
-		return
-	}
-
-	user := prov.GetUser(r)
-	logins := user.GetUserLogins()
-	var loginToExport *bridgev2.UserLogin
-	for _, login := range logins {
-		if login.ID == req.RemoteID {
-			loginToExport = login
-			break
-		}
-	}
-	if loginToExport == nil {
-		mautrix.MNotFound.WithMessage("No matching user login found").Write(w)
-		return
-	} else if _, ok := prov.sessionTransfers[loginToExport.ID]; !ok {
-		mautrix.MBadState.WithMessage("No matching credential export found").Write(w)
-		return
-	}
-
-	zerolog.Ctx(r.Context()).Info().
-		Str("remote_name", string(req.RemoteID)).
-		Msg("Logging out remote after finishing credential export")
-
-	loginToExport.Client.LogoutRemote(r.Context())
-	delete(prov.sessionTransfers, req.RemoteID)
-
-	exhttp.WriteEmptyJSONResponse(w, http.StatusOK)
 }

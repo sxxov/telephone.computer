@@ -8,6 +8,7 @@ package matrix
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
@@ -28,6 +29,27 @@ import (
 
 var _ http.RoundTripper = (*ProvLogin)(nil)
 
+const maxClientHTTPResponseSize = 10 * 1024 * 1024
+
+func decodeGzippedClientHTTPResponse(body io.Reader, resp *bridgev2.LoginClientHTTPResponse) error {
+	decoder := json.NewDecoder(body)
+	err := decoder.Decode(resp)
+	if err != nil {
+		return err
+	}
+	gzipBody, err := gzip.NewReader(io.MultiReader(decoder.Buffered(), body))
+	if err != nil {
+		return err
+	}
+	resp.Body, err = io.ReadAll(io.LimitReader(gzipBody, maxClientHTTPResponseSize+1))
+	if err != nil {
+		return err
+	} else if len(resp.Body) > maxClientHTTPResponseSize {
+		return errors.New("decompressed body is too large")
+	}
+	return nil
+}
+
 func (prov *ProvisioningAPI) PostLoginClientHTTP(w http.ResponseWriter, r *http.Request) {
 	log := zerolog.Ctx(r.Context())
 	loginID := r.PathValue("loginProcessID")
@@ -36,16 +58,20 @@ func (prov *ProvisioningAPI) PostLoginClientHTTP(w http.ResponseWriter, r *http.
 	prov.loginsLock.RLock()
 	login, ok := prov.logins[loginID]
 	prov.loginsLock.RUnlock()
-	if !ok {
+	if !ok || login.UserMXID != prov.GetUser(r).MXID {
 		log.Warn().Str("login_id", loginID).Msg("Login not found")
 		mautrix.MNotFound.WithMessage("Login not found").Write(w)
 		return
 	}
 	// Bypass the size limit set in auth middleware, because the client HTTP response may be large.
-	body := exerrors.Must(r.GetBody())
-	body = http.MaxBytesReader(w, body, 10*1024*1024)
+	body := http.MaxBytesReader(w, exerrors.Must(r.GetBody()), maxClientHTTPResponseSize)
 	var resp bridgev2.LoginClientHTTPResponse
-	err := json.NewDecoder(body).Decode(&resp)
+	var err error
+	if r.Header.Get("Content-Type") == bridgev2.ClientHTTPResponseGzipContentType {
+		err = decodeGzippedClientHTTPResponse(body, &resp)
+	} else {
+		err = json.NewDecoder(body).Decode(&resp)
+	}
 	if err != nil {
 		log.Err(err).Msg("Failed to decode request body")
 		mautrix.MNotJSON.WithMessage("Failed to decode request body").Write(w)
@@ -136,6 +162,11 @@ func (p *ProvLogin) SetFingerprint(fingerprint string) {
 
 func (p *ProvLogin) RoundTrip(req *http.Request) (*http.Response, error) {
 	log := zerolog.Ctx(req.Context()).With().Str("login_id", p.ID).Logger()
+	upgrade := req.Header.Get("Upgrade") == "websocket" &&
+		req.Header.Get("Connection") == "Upgrade"
+	if upgrade && (!p.websocketEnabled || req.Method != http.MethodGet || req.URL.Scheme != "https") {
+		return nil, fmt.Errorf("client WebSocket upgrade is not supported")
+	}
 	var body []byte
 	if req.Body != nil {
 		var err error
@@ -147,6 +178,21 @@ func (p *ProvLogin) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 	p.HTTPLock.Lock()
 	defer p.HTTPLock.Unlock()
+	var streamID string
+	var stream *loginClientStream
+	if upgrade {
+		var err error
+		streamID, stream, err = p.newClientStream()
+		if err != nil {
+			return nil, err
+		}
+	}
+	streamOpened := false
+	defer func() {
+		if stream != nil && !streamOpened {
+			_ = stream.Close()
+		}
+	}()
 	ch := make(chan *bridgev2.LoginClientHTTPResponse, 1)
 	err := p.step.WithLock(func(sm *stepManager) error {
 		if sm.err != nil {
@@ -168,11 +214,14 @@ func (p *ProvLogin) RoundTrip(req *http.Request) (*http.Response, error) {
 			TxnID:  txnID,
 			ClientHTTPParams: &bridgev2.LoginClientHTTPParams{
 				RequestID:   reqID,
+				StreamID:    streamID,
 				Method:      req.Method,
 				URL:         req.URL.String(),
 				Headers:     req.Header,
 				Body:        body,
 				Fingerprint: p.fingerprint,
+
+				AcceptsGzipResponse: p.acceptsGzipResponse,
 			},
 		}
 		sm.pendingHTTP = ch
@@ -198,9 +247,15 @@ func (p *ProvLogin) RoundTrip(req *http.Request) (*http.Response, error) {
 		return nil, err
 	}
 	var resp *bridgev2.LoginClientHTTPResponse
+	var streamDone <-chan struct{}
+	if stream != nil {
+		streamDone = stream.done
+	}
 	select {
 	case resp = <-ch:
 		// yay
+	case <-streamDone:
+		return nil, fmt.Errorf("client WebSocket closed during upgrade")
 	case <-p.Ctx.Done():
 		log.Warn().Msg("Login context cancelled during client HTTP request")
 		return nil, fmt.Errorf("login context cancelled during client HTTP request: %w", p.Ctx.Err())
@@ -212,14 +267,34 @@ func (p *ProvLogin) RoundTrip(req *http.Request) (*http.Response, error) {
 	if resp.Error != "" {
 		return nil, errors.New(ErrorFromClientPrefix + resp.Error)
 	}
+	responseBody := io.NopCloser(bytes.NewReader(resp.Body))
+	contentLength := int64(len(resp.Body))
+	if resp.StatusCode == http.StatusSwitchingProtocols {
+		if stream == nil || resp.StreamID != streamID || len(resp.Body) != 0 {
+			return nil, fmt.Errorf("invalid client WebSocket upgrade response")
+		}
+		if _, err = stream.waitConn(req.Context()); err != nil {
+			if req.Context().Err() != nil {
+				p.CancelCtx()
+			}
+			return nil, err
+		}
+		stream.opening.Stop()
+		responseBody = stream
+		contentLength = -1
+		streamOpened = true
+	} else if resp.StreamID != "" {
+		return nil, fmt.Errorf("unexpected stream ID in client HTTP response")
+	}
 	if resp.Headers == nil {
 		resp.Headers = make(http.Header)
-	} else {
-		for key, values := range resp.Headers {
+	}
+	for _, headers := range []http.Header{resp.Headers, resp.Trailers} {
+		for key, values := range headers {
 			canon := http.CanonicalHeaderKey(key)
 			if canon != key {
-				resp.Headers[canon] = append(resp.Headers[canon], values...)
-				delete(resp.Headers, key)
+				headers[canon] = append(headers[canon], values...)
+				delete(headers, key)
 			}
 		}
 	}
@@ -233,8 +308,9 @@ func (p *ProvLogin) RoundTrip(req *http.Request) (*http.Response, error) {
 		Proto:         ClientHTTPProto,
 		ProtoMajor:    1,
 		Header:        resp.Headers,
-		Body:          io.NopCloser(bytes.NewReader(resp.Body)),
-		ContentLength: int64(len(resp.Body)),
+		Trailer:       resp.Trailers,
+		Body:          responseBody,
+		ContentLength: contentLength,
 		Request: &http.Request{
 			Method: req.Method,
 			URL:    finalURL,

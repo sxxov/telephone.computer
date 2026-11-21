@@ -267,7 +267,9 @@ func TestTheReviewFlagsEveryValueNoScrubWrites(t *testing.T) {
 				waE2E.ProtocolMessage_AI_METADATA_OPERATION, waE2E.ProtocolMessage_MARK_AS_VERIFIED_ACTION,
 				waE2E.ProtocolMessage_COEX_STATE_SYNC, waE2E.ProtocolMessage_ACP2_SETTING,
 				waE2E.ProtocolMessage_SHARED_DEVICE_CONTACT_HASH_KEY_SHARE,
-				waE2E.ProtocolMessage_SHARED_DEVICE_CONTACT_HASH_KEY_REQUEST:
+				waE2E.ProtocolMessage_SHARED_DEVICE_CONTACT_HASH_KEY_REQUEST,
+				waE2E.ProtocolMessage_GROUP_ROOT_KEY_REQUEST, waE2E.ProtocolMessage_GROUP_ROOT_KEY_SHARE,
+				waE2E.ProtocolMessage_MEMBERSHIP_FORM_KEY_FINGERPRINT_VERIFICATION:
 			}
 		}
 	})

@@ -113,6 +113,8 @@ paths:
              (from either step 1 or step 2) if the user wants to try again.
            * If step type `complete` is returned, the login finished successfully.
            * Otherwise, go to step 3 with the new data.
+
+        Note: `client_http` steps will only ever be returned if the client explicitly opts into it via the query parameter.
       operationId: startLogin
       parameters:
       - name: login_id
@@ -123,10 +125,23 @@ paths:
           $ref: '#/components/schemas/UserLoginID'
       - name: client_http
         in: query
-        description: Whether the client supports client HTTP proxying.
+        description: |
+          Whether the client supports client HTTP proxying.
+          If set, `client_http` steps may be returned during the login flow.
         required: false
         schema:
           type: number
+          enum: [1]
+      - name: client_websocket
+        in: query
+        description: |
+          Whether the client supports client websocket proxying.
+          If set, `client_http` steps may include a `stream_id` to indicate the response needs a full duplex tunnel.
+          See the `/client_websocket` endpoint for details.
+        required: false
+        schema:
+          type: number
+          enum: [2]
       - name: flowID
         in: path
         description: The login flow ID to use.
@@ -213,6 +228,12 @@ paths:
     post:
       tags: [ auth ]
       summary: Submit an HTTP response executed by the client in a login process.
+      description: |
+        This endpoint is used to submit responses to `client_http` steps.
+        Only ever used if the login start request opted in with the `client_http=1` query param.
+
+        If the request parameters have a `stream_id` field, the stream is opened in parallel using
+        the `/client_websocket` endpoint.
       operationId: submitLoginStepClientHTTP
       parameters:
       - $ref: '#/components/parameters/loginProcessID'
@@ -230,6 +251,47 @@ paths:
           $ref: '#/components/responses/LoginStepSubmitted'
         400:
           $ref: '#/components/responses/BadRequest'
+        401:
+          $ref: '#/components/responses/Unauthorized'
+        404:
+          $ref: '#/components/responses/LoginProcessNotFound'
+        500:
+          $ref: '#/components/responses/InternalError'
+      security:
+      - matrix_auth: [ ]
+  /v3/login/client_websocket/{loginProcessID}/{streamID}:
+    get:
+      tags: [ auth ]
+      summary: Open a tunnel connection for transmitting data through a client-opened websocket.
+      description: |
+        This endpoint is used to tunnel streams for client websocket steps.
+        Only ever used if the login start request opted in with the `client_websocket=2` query param.
+
+        The flow for client websockets is:
+
+        0. The client receives a `client_http` step with a `stream_id` set and appropriate headers like
+           `Connection: Upgrade` and `Upgrade: websocket` already set. The client may validate the presence
+           of those headers, but must not modify them.
+        1. The client makes a HTTP request using the parameters in the step. This is the "upstream connection".
+           The client MUST NOT do websocket protocol handling itself here.
+        2. The client submits the HTTP response normally via the `/client_http` endpoint.
+        3. In parallel with the `/client_http` call, if the upstream connection response status code was 101,
+           the client opens a normal websocket to the bridge via this endpoint. This is the "websocket tunnel".
+        4. For each message received on the websocket tunnel, the client writes the raw bytes to the upstream
+           connection. Whenever bytes are received from the upstream connection, the client sends them as a
+           binary message in the websocket tunnel.
+      operationId: openClientWebsocketTunnel
+      parameters:
+      - $ref: '#/components/parameters/loginProcessID'
+      - name: streamID
+        in: path
+        description: The stream ID returned in the client_websocket login step.
+        required: true
+        schema:
+          type: string
+      responses:
+        101:
+          description: Successfully opened a tunnel connection
         401:
           $ref: '#/components/responses/Unauthorized'
         404:
@@ -505,6 +567,48 @@ paths:
           $ref: '#/components/responses/LoginNotFound'
         501:
           $ref: '#/components/responses/NotSupported'
+  /v3/profile:
+    post:
+      tags: [ auth ]
+      summary: Update the profile of a selected remote account.
+      description: Only available when provisioning.profile_update is true. Omitted fields are unchanged. Empty values request removal if the network supports it. The Matrix profile is not modified.
+      operationId: updateProfile
+      parameters:
+      - name: login_id
+        in: query
+        required: true
+        schema:
+          $ref: '#/components/schemas/UserLoginID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              anyOf:
+              - required: [name]
+              - required: [avatar]
+              properties:
+                name:
+                  type: string
+                avatar:
+                  type: string
+                  description: MXC URI of the uploaded image, or an empty string to remove it.
+      responses:
+        200:
+          description: Profile updated.
+        400:
+          description: Missing login ID or invalid profile fields.
+        401:
+          $ref: '#/components/responses/Unauthorized'
+        403:
+          description: Login is not logged in.
+        404:
+          $ref: '#/components/responses/LoginNotFound'
+        500:
+          $ref: '#/components/responses/InternalError'
+        501:
+          $ref: '#/components/responses/NotSupported'
   /v3/view_limited_media/{eventID}:
     post:
       tags: [ misc ]
@@ -513,18 +617,129 @@ paths:
       operationId: viewLimitedMedia
       parameters:
       - $ref: '#/components/parameters/loginID'
-      - {name: eventID, in: path, required: true, schema: {type: string}}
+      - name: eventID
+        in: path
+        required: true
+        schema:
+          type: string
       requestBody:
         required: true
         content:
           application/json:
-              schema: {type: object, required: [com.beeper.view_limited], properties: {com.beeper.view_limited: {type: object}}}
+            schema:
+              type: object
+              required: [com.beeper.view_limited]
+              properties:
+                com.beeper.view_limited:
+                  type: object
       responses:
-        200: {description: View consumed.}
-        400: {description: Invalid view limit.}
-        401: {$ref: '#/components/responses/Unauthorized'}
-        404: {description: Message or login not found for this user.}
-        500: {$ref: '#/components/responses/InternalError'}
+        200:
+          description: View consumed.
+        400:
+          description: Invalid view limit.
+        401:
+          $ref: '#/components/responses/Unauthorized'
+        404:
+          description: Message or login not found for this user.
+        500:
+          $ref: '#/components/responses/InternalError'
+  /v3/poll_results/{eventID}:
+    get:
+      tags: [ misc ]
+      summary: Get the current results of a poll from the remote network.
+      description: Only available when the room features have poll_results_api set. Answer IDs match the ones in the poll start event, and recent_voters is only included when the network shows who voted.
+      operationId: getPollResults
+      parameters:
+      - $ref: '#/components/parameters/loginID'
+      - name: eventID
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        200:
+          description: Current poll results.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [closed, total_voters, answers]
+                properties:
+                  closed:
+                    type: boolean
+                  total_voters:
+                    type: integer
+                  answers:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, voters]
+                      properties:
+                        id:
+                          type: string
+                        voters:
+                          type: integer
+                        chosen:
+                          type: boolean
+                        recent_voters:
+                          type: array
+                          items:
+                            type: string
+        401:
+          $ref: '#/components/responses/Unauthorized'
+        404:
+          description: Message or login not found for this user.
+        500:
+          $ref: '#/components/responses/InternalError'
+  /v3/resolve_media/{eventID}:
+    post:
+      tags: [ misc ]
+      summary: Request a manual fetch of a media message that wasn't fetched during bridging.
+      operationId: resolveMedia
+      parameters:
+      - $ref: '#/components/parameters/loginID'
+      - name: eventID
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [com.beeper.unresolved_media]
+              properties:
+                com.beeper.unresolved_media:
+                  type: object
+      responses:
+        200:
+          description: Media resolved and edited in Matrix.
+        400:
+          description: Invalid unresolved media payload.
+        401:
+          $ref: '#/components/responses/Unauthorized'
+        404:
+          description: Message or login not found for this user.
+        500:
+          $ref: '#/components/responses/InternalError'
+  /v3/direct_media_keys/{mediaID}:
+    post:
+      tags: [ misc ]
+      summary: Delete the encryption keys for a given encrypted direct media MXC
+      operationId: deleteDirectMediaKeys
+      parameters:
+      - name: mediaID
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        204:
+          description: Media keys deleted
+        500:
+          $ref: '#/components/responses/InternalError'
 components:
   parameters:
     sncIdentifier:
@@ -1054,6 +1269,11 @@ components:
         request_id:
           type: string
           description: An opaque identifier that must be copied into the response.
+        stream_id:
+          type: string
+          description: |
+            An opaque identifier that means the request is a websocket initialization.
+            See the /client_websocket endpoint for documentation.
         method:
           type: string
           description: The HTTP method to use.
@@ -1067,6 +1287,15 @@ components:
           type: string
           format: byte
           description: The request body encoded as base64.
+        fingerprint:
+          type: string
+          description: An arbitrary identifier for the TLS fingerprint that the client should use.
+        accepts_gzip_response:
+          type: boolean
+          description: |
+            If true, the client can send the response to the bridge such that the body is gzipped
+            and appended as raw bytes after the metadata JSON object. The content type for such
+            requests is `application/vnd.mautrix.client-http-response+gzip`.
     LoginClientHTTPResponse:
       type: object
       description: The result of an HTTP request executed by the client.
@@ -1082,6 +1311,9 @@ components:
           description: The final URL after following redirects.
         headers:
           $ref: '#/components/schemas/HTTPHeaders'
+        trailers:
+          $ref: '#/components/schemas/HTTPHeaders'
+          description: HTTP trailers received after reading the response body.
         body:
           type: string
           format: byte

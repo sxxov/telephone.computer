@@ -5,11 +5,13 @@ import (
 	"strings"
 	"time"
 
+	"go.mau.fi/whatsmeow/proto/waArmadilloMiTransportAdminMessage"
 	"go.mau.fi/whatsmeow/proto/waArmadilloXMA"
 	"go.mau.fi/whatsmeow/proto/waConsumerApplication"
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/proto/waHistorySync"
 	"go.mau.fi/whatsmeow/proto/waSyncAction"
+	"go.mau.fi/whatsmeow/proto/waWeb"
 )
 
 // zeroedPaths are integers to zero whose field's name does not say so.
@@ -21,6 +23,18 @@ var zeroedPaths = map[string]bool{
 	// tell the phone's total message count, and its gaps the messages in
 	// chats the recording does not hold. Nothing reads it.
 	fieldPath(&waHistorySync.HistorySyncMsg{}, "msgOrderID"): true,
+	// A forwarding metric attached to the message and the invitee's actual guest count.
+	fieldPath(&waE2E.ContextInfo{}, "forwardReachScore"):                          true,
+	fieldPath(&waWeb.EventInviteAdditionalMetadata{}, "selfAdditionalGuestCount"): true,
+	// History sync leaves this encryption category as an undocumented int32.
+	fieldPath(&waHistorySync.Conversation{}, "nonE2EeType"): true,
+	// Lyrics' character positions and times describe the original text and recording.
+	fieldPath(&waE2E.MusicMessage_Lyrics_Line{}, "startTimeInMS"):            true,
+	fieldPath(&waE2E.MusicMessage_Lyrics_Line{}, "endTimeInMS"):              true,
+	fieldPath(&waE2E.MusicMessage_Lyrics_Line_WordOffset{}, "startIndex"):    true,
+	fieldPath(&waE2E.MusicMessage_Lyrics_Line_WordOffset{}, "endIndex"):      true,
+	fieldPath(&waE2E.MusicMessage_Lyrics_Line_WordOffset{}, "startOffsetMS"): true,
+	fieldPath(&waE2E.MusicMessage_Lyrics_Line_WordOffset{}, "endOffsetMS"):   true,
 }
 
 // idPaths are integers to map as ids whose field's name does not say so.
@@ -46,6 +60,11 @@ var timePaths = map[string]bool{
 	fieldPath(&waConsumerApplication.ConsumerApplication_GroupInviteMessage{}, "inviteExpiration"): true,
 	fieldPath(&waE2E.GroupInviteMessage{}, "inviteExpiration"):                                     true,
 	fieldPath(&waE2E.NewsletterAdminInviteMessage{}, "inviteExpiration"):                           true,
+	// Shared-device secret validity in milliseconds. Small relative lifetimes stay relative.
+	fieldPath(&waSyncAction.SharedDeviceSecretAction{}, "ttlMS"): true,
+	// When the AI rate limit lifts, in Unix seconds.
+	fieldPath(&waArmadilloMiTransportAdminMessage.MiTransportAdminMessage_XmatGenAIRateLimitUpsell{},
+		"rateLimitUntilSec"): true,
 }
 
 // isIDField marks an integer id, by its path or its name.

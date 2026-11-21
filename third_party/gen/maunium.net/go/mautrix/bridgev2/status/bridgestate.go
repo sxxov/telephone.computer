@@ -80,6 +80,8 @@ const (
 	UserActionRestart    BridgeStateUserAction = "RESTART"
 )
 
+const InfoKeyNotice = "notice"
+
 type RemoteProfile struct {
 	Phone    string              `json:"phone,omitempty"`
 	Email    string              `json:"email,omitempty"`
@@ -133,6 +135,9 @@ type BridgeState struct {
 
 	Reason string         `json:"reason,omitempty"`
 	Info   map[string]any `json:"info,omitempty"`
+
+	// If true, the unknown error auto-reconnect loop will not be triggered for this state.
+	BlockAutoReconnect bool `json:"-"`
 }
 
 type GlobalBridgeState struct {
@@ -162,6 +167,9 @@ func (pong BridgeState) Fill(user BridgeStateFiller) BridgeState {
 		}
 	} else {
 		pong.TTL = 21600
+	}
+	if pong.StateEvent == StateBadCredentials && pong.UserAction == "" {
+		pong.UserAction = UserActionRelogin
 	}
 	return pong
 }

@@ -13,8 +13,7 @@ import (
 
 // whatsmeow's socket hands each frame it reads to its Frames channel, whose one reader stops as the client
 // disconnects. A frame still in flight then is dropped, and the socket's read pump goes on to the closed connection and
-// ends, so a server may send its frames in any order around a disconnect. Before upstream's f1b7985 (carried as
-// third_party/patches/go.mau.fi/whatsmeow/0001), the pump blocked on that send for good.
+// ends, so a server may send its frames in any order around a disconnect. Upstream fixed the blocked send in f1b7985.
 func TestAFrameStillInFlightAsItsSocketClosesIsDropped(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {

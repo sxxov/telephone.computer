@@ -91,6 +91,30 @@ func (portal *Portal) doForwardBackfill(ctx context.Context, source *UserLogin, 
 	err = portal.sendBackfill(ctx, source, resp.Messages, true, resp.MarkRead, false, resp.CompleteCallback)
 	if err != nil {
 		log.Err(err).Msg("Failed to send forward backfill")
+	} else if !resp.MarkRead && !resp.ReadUpTo.IsZero() && !resp.ReadUpTo.Before(resp.Messages[0].Timestamp) &&
+		!portal.isPastUnreadThreshold(resp.Messages) {
+		portal.markBackfillReadUpTo(ctx, source, resp.ReadUpTo)
+	}
+}
+
+func (portal *Portal) isPastUnreadThreshold(messages []*BackfillMessage) bool {
+	unreadThreshold := time.Duration(portal.Bridge.Config.Backfill.UnreadHoursThreshold) * time.Hour
+	return unreadThreshold > 0 && time.Since(messages[len(messages)-1].Timestamp) > unreadThreshold
+}
+
+func (portal *Portal) markBackfillReadUpTo(ctx context.Context, source *UserLogin, readUpTo time.Time) {
+	dp := source.User.DoublePuppet(ctx)
+	if dp == nil {
+		return
+	}
+	target, err := portal.Bridge.DB.Message.GetLastNonFakePartAtOrBeforeTime(ctx, portal.PortalKey, readUpTo)
+	if err != nil {
+		zerolog.Ctx(ctx).Err(err).Time("read_up_to", readUpTo).Msg("Failed to get read target after backfill")
+	} else if target != nil {
+		err = dp.MarkRead(ctx, portal.MXID, target.MXID, time.Now())
+		if err != nil {
+			zerolog.Ctx(ctx).Err(err).Msg("Failed to mark room as read after backfill")
+		}
 	}
 }
 
@@ -250,7 +274,7 @@ func (portal *Portal) cutoffMessages(ctx context.Context, messages []*BackfillMe
 		cutoff := -1
 		var cutoffIDs []networkid.MessageID
 		for i, msg := range messages {
-			if msg.ID == lastMessage.ID || !msg.Timestamp.After(lastMessage.Timestamp) {
+			if msg.Timestamp.Before(lastMessage.Timestamp) {
 				cutoff = i
 				cutoffIDs = append(cutoffIDs, msg.ID)
 			} else {
@@ -270,7 +294,7 @@ func (portal *Portal) cutoffMessages(ctx context.Context, messages []*BackfillMe
 		cutoff := -1
 		var cutoffIDs []networkid.MessageID
 		for i, message := range slices.Backward(messages) {
-			if message.ID == lastMessage.ID || !message.Timestamp.Before(lastMessage.Timestamp) {
+			if message.Timestamp.After(lastMessage.Timestamp) {
 				cutoff = i
 				cutoffIDs = append(cutoffIDs, message.ID)
 			} else {
@@ -287,9 +311,16 @@ func (portal *Portal) cutoffMessages(ctx context.Context, messages []*BackfillMe
 			messages = messages[:cutoff]
 		}
 	}
-	if aggressiveDedup {
+	if aggressiveDedup || lastMessage != nil {
 		filteredMessages := messages[:0]
 		for _, msg := range messages {
+			if lastMessage != nil && msg.ID == lastMessage.ID {
+				continue
+			}
+			if !aggressiveDedup && !msg.Timestamp.Equal(lastMessage.Timestamp) {
+				filteredMessages = append(filteredMessages, msg)
+				continue
+			}
 			existingMsg, err := portal.Bridge.DB.Message.GetFirstPartByID(ctx, portal.Receiver, msg.ID)
 			if err != nil {
 				zerolog.Ctx(ctx).Err(err).Str("message_id", string(msg.ID)).Msg("Failed to check for existing message")
@@ -329,8 +360,7 @@ func (portal *Portal) sendBackfill(
 	done func(),
 ) error {
 	canBatchSend := portal.Bridge.Matrix.GetCapabilities().BatchSending
-	unreadThreshold := time.Duration(portal.Bridge.Config.Backfill.UnreadHoursThreshold) * time.Hour
-	forceMarkRead := unreadThreshold > 0 && time.Since(messages[len(messages)-1].Timestamp) > unreadThreshold
+	forceMarkRead := portal.isPastUnreadThreshold(messages)
 	zerolog.Ctx(ctx).Info().
 		Int("message_count", len(messages)).
 		Bool("batch_send", canBatchSend).

@@ -20,7 +20,7 @@ import (
 	"telephone.computer/shared/sqlitetest"
 )
 
-// The parts below are as mautrix-whatsapp's msgconv (v0.2610.0) converts one. A part with no caption has an empty
+// The parts below are as mautrix-whatsapp's msgconv (v0.2611.0) converts one. A part with no caption has an empty
 // body, since msgconv takes the body from the file name before it names the file; a sticker has no file name.
 
 // klcc is a location's body and formatted body, which msgconv makes from the pin's name, address and map link.

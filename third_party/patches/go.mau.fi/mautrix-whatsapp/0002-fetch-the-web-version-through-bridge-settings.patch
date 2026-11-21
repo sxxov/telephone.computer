@@ -1,6 +1,6 @@
 Subject: [PATCH] connector: fetch the web version number through the bridge's HTTP client settings
 
-Upstream: not sent. The pull request below is the owner's to send (O-2). It applies unchanged to main at bd0a26cedb64.
+Upstream: not sent. The pull request below is the owner's to send (O-2). It applies unchanged to v0.2611.0.
 
 The first connect fetches web.whatsapp.com's version number over an `http.Client` of its own, with a plain
 `net.Dialer`, so it skips the bridge's HTTP client settings that #1016 gave whatsmeow's clients. Where the bridge's

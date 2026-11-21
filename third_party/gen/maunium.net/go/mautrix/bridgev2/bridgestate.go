@@ -43,6 +43,7 @@ type BridgeStateQueue struct {
 	destroyed     bool
 
 	unknownErrorReconnects int
+	skipNextDedup          atomic.Bool
 }
 
 func (br *Bridge) SendGlobalBridgeState(ctx context.Context, state status.BridgeState) {
@@ -244,7 +245,7 @@ func (bsq *BridgeStateQueue) unknownErrorReconnect(triggeredBy status.BridgeStat
 	} else if len(bsq.ch) > 0 {
 		log.Warn().Msg("Not reconnecting as there are unsent bridge states")
 		return
-	} else if prevUnsent.StateEvent != status.StateUnknownError || prev.StateEvent != status.StateUnknownError {
+	} else if prevUnsent.StateEvent != status.StateUnknownError || prev.StateEvent != status.StateUnknownError || prevUnsent.BlockAutoReconnect {
 		log.Debug().Msg("Not reconnecting as the previous state was not an unknown error")
 		return
 	} else if bsq.unknownErrorReconnects > bsq.bridge.Config.UnknownErrorMaxAutoReconnects {
@@ -262,6 +263,7 @@ func (bsq *BridgeStateQueue) unknownErrorReconnect(triggeredBy status.BridgeStat
 		log.Err(err).Msg("Failed to recreate client after unknown error")
 		return
 	}
+	bsq.skipNextDedup.Store(true)
 	bsq.login.Client.Connect(ctx)
 	log.Debug().Msg("Reconnection finished")
 }
@@ -305,13 +307,13 @@ func (bsq *BridgeStateQueue) waitForReconnect(
 }
 
 func (bsq *BridgeStateQueue) immediateSendBridgeState(state status.BridgeState) {
-	if bsq.prevSent != nil && bsq.prevSent.ShouldDeduplicate(&state) {
+	if !bsq.skipNextDedup.Swap(false) && bsq.prevSent != nil && bsq.prevSent.ShouldDeduplicate(&state) {
 		bsq.login.Log.Debug().
 			Str("state_event", string(state.StateEvent)).
 			Msg("Not sending bridge state as it's a duplicate")
 		return
 	}
-	if state.StateEvent == status.StateUnknownError {
+	if state.StateEvent == status.StateUnknownError && !state.BlockAutoReconnect {
 		go bsq.unknownErrorReconnect(state)
 	} else if state.StateEvent == status.StateConnected {
 		bsq.unknownErrorReconnects = 0

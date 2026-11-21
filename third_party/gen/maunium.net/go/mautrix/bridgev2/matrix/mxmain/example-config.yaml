@@ -19,6 +19,10 @@ bridge:
     split_portals: false
     # Should the bridge resend `m.bridge` events to all portals on startup?
     resend_bridge_info: false
+    # Should the bridge delete rooms the bridge bot is in that aren't portals, management rooms or spaces?
+    # This includes any other rooms users have invited the bot to.
+    # This only runs once, on the first startup after it's enabled.
+    cleanup_unknown_rooms: false
     # Should `m.bridge` events be sent without a state key?
     # By default, the bridge uses a unique key that won't conflict with other bridges.
     no_bridge_info_state_key: false
@@ -41,6 +45,9 @@ bridge:
 
     # Should leaving Matrix rooms be bridged as leaving groups on the remote network?
     bridge_matrix_leave: false
+    # Should Matrix users' own profile changes (join -> join member events) be dropped instead of passed to the network connector?
+    # Dropped events still update the member cache.
+    drop_matrix_profile_changes: false
     # Should `m.notice` messages be bridged?
     bridge_notices: false
     # Should room tags only be synced when creating the portal? Tags mean things like favorite/pin and archive/low priority.
@@ -194,13 +201,13 @@ database:
 homeserver:
     # The address that this appservice can use to connect to the homeserver.
     # Local addresses without HTTPS are generally recommended when the bridge is running on the same machine,
-    # but https also works if they run on different machines.
+    # but https also works if they run on different machines. Unix sockets can be used with the `unix:` scheme.
     address: http://example.localhost:8008
     # The domain of the homeserver (also known as server_name, used for MXIDs, etc).
     domain: example.com
 
     # What software is the homeserver running?
-    # Standard Matrix homeservers like Synapse, Dendrite and Conduit should just use "standard" here.
+    # Standard Matrix homeservers like Synapse and Continuwuity should just use "standard" here.
     software: standard
     # The URL to push real-time bridge status to.
     # If set, the bridge will make POST requests to this URL whenever a user's remote network connection state changes.
@@ -224,6 +231,8 @@ homeserver:
     # When requests to the homeserver fail with a 502/503/504/429 status or a network error,
     # how many times should the bridge retry the request before giving up?
     retry_limit: 4
+    # Maximum number of parallel connections to the homeserver. Zero means unlimited.
+    max_connections: 0
 
 # Application service host/registration related details.
 # Changing these values requires regeneration of the registration (except when noted otherwise)
@@ -240,6 +249,7 @@ appservice:
 
     # The hostname and port where this appservice should listen.
     # For Docker, you generally have to change the hostname to 0.0.0.0.
+    # If the value starts with a /, it's treated as a Unix socket path.
     hostname: 127.0.0.1
     port: $<<or .DefaultPort 8008>>
 
@@ -289,6 +299,9 @@ matrix:
     # Should the bridge set additional custom profile info for ghosts?
     # This can make a lot of requests, as there's no batch profile update endpoint.
     ghost_extra_profile_info: false
+    # Maximum file download size in bytes. By default (-1), the bridge will only download 100 MiB files in-memory
+    # and 2 GiB files when streaming via disk. This can be set to a value higher than zero to change both limits.
+    max_download_size: -1
 
 # Segment-compatible analytics endpoint for tracking some events, like provisioning API login and encryption errors.
 analytics:
@@ -310,9 +323,6 @@ provisioning:
     allow_matrix_auth: true
     # Enable debug API at /debug with provisioning authentication.
     debug_endpoints: false
-    # Enable session transfers between bridges. Note that this only validates Matrix or shared secret
-    # auth before passing live network client credentials down in the response.
-    enable_session_transfers: false
     # Should the provisioning API fail immediately if a webauthn step is returned?
     # This is mostly useful for clients that don't yet support it and want a trackable error instead.
     fail_on_webauthn: false
@@ -349,6 +359,11 @@ public_media:
 direct_media:
     # Should custom mxc:// URIs be used instead of reuploading media?
     enabled: false
+    # Should direct media be encrypted when sending to encrypted rooms?
+    # This uses non-standard encryption (FLOE) instead of the standard AES-CTR, so it won't work in most clients.
+    encrypted: false
+    # Should existing direct media URIs keep working while new media is reuploaded as if direct media was disabled?
+    serve_only: false
     # The server name to use for the custom mxc:// URIs.
     # This server name will effectively be a real Matrix server, it just won't implement anything other than media.
     # You must either set up .well-known delegation from this domain to the bridge, or proxy the domain directly to the bridge.
@@ -512,6 +527,11 @@ encryption:
 #
 # e.g. if the prefix is set to `BRIDGE_`, then `BRIDGE_APPSERVICE__AS_TOKEN` will set appservice.as_token.
 # `BRIDGE_appservice.as_token` would work as well, but can't be set in a shell as easily.
+#
+# Only primitive fields can be changed (strings, booleans and numbers). Array fields and maps of objects
+# can't be set using environment variables at all currently, but maps of primitives can be set by just
+# having the map key as the last item. If the map key contains dots, just replace them with __ like the
+# nesting dots, e.g. `BRIDGE_DOUBLE_PUPPET__SECRETS__EXAMPLE__COM`
 #
 # The variable names can also have a `_FILE` suffix to tell the bridge to read the value from the
 # path set in the variable rather than using the value directly.

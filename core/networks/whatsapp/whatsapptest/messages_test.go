@@ -2,6 +2,7 @@ package whatsapptest
 
 import (
 	"bytes"
+	"cmp"
 	"fmt"
 	"reflect"
 	"strings"
@@ -204,7 +205,8 @@ func (p *phoneSends) send(entry replay.Entry, line *replay.SendResult) {
 // check fails the test unless event equals entry's line field for field, but for the fields lineFields leaves out.
 func (p *phoneSends) check(entry replay.Entry, event any) {
 	p.t.Helper()
-	got, want := lineFields(event), lineFields(entry.Decoded)
+	// The recording predates StanzaTag. The fake serves these lines as ordinary message stanzas.
+	got, want := lineFields(event, ""), lineFields(entry.Decoded, "message")
 	if message, ok := event.(*events.Message); ok {
 		recorded := entry.Decoded.(*events.Message)
 		if !proto.Equal(recorded.Message, message.Message) || !proto.Equal(recorded.RawMessage, message.RawMessage) ||
@@ -223,20 +225,24 @@ func (p *phoneSends) check(entry replay.Entry, event any) {
 //   - a Message's protobufs, which check compares as protobufs;
 //   - a KeepAliveTimeout's LastSuccess, when the client last heard a keepalive's answer by its own clock, which runs
 //     on the bubble's fake time from 2000, not the recording's.
-func lineFields(event any) any {
+func lineFields(event any, fallbackStanzaTag string) any {
+	messageInfo := func(info types.MessageInfo) types.MessageInfo {
+		info.Timestamp = info.Timestamp.UTC()
+		info.StanzaTag = cmp.Or(info.StanzaTag, fallbackStanzaTag)
+		return info
+	}
 	switch event := event.(type) {
 	case *events.Message:
 		copied := *event
 		copied.Message, copied.RawMessage, copied.SourceWebMsg = nil, nil, nil
-		copied.Info.Timestamp = copied.Info.Timestamp.UTC()
+		copied.Info = messageInfo(copied.Info)
 		return copied
 	case *events.Receipt:
 		copied := *event
 		copied.Timestamp = copied.Timestamp.UTC()
 		return copied
 	case *events.PushName:
-		copied, info := *event, *event.Message
-		info.Timestamp = info.Timestamp.UTC()
+		copied, info := *event, messageInfo(*event.Message)
 		copied.Message = &info
 		return copied
 	case *events.KeepAliveTimeout:

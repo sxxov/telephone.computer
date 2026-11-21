@@ -8,7 +8,7 @@ Evidence: [connector reuse and source disclosure](../docs/research/2026-09-27T22
 
 ## Why the app is GPL-family
 
-Checked on 2026-11-21 against the licence files of the revisions `core/go.mod` pins. Re-check them on every bump.
+Checked on 2026-11-22 against the licence files of the revisions `core/go.mod` pins. Re-check them on every bump.
 
 | Component | Licence | Consequence |
 | --- | --- | --- |
@@ -42,21 +42,17 @@ file leaves the tree.
 | --- | --- | --- | --- |
 | `packages/client/messenger/modules/connector-runtime/go/mobile/bridgev2_defaults.yaml` (the `bridge:` and `backfill:` sections, reindented) | `maunium.net/go/mautrix`, `bridgev2/matrix/mxmain/example-config.yaml` | v0.31.0 | MPL-2.0 |
 | `third_party/gen/go.mau.fi/mautrix-whatsapp/`: every file of the module but its dotfiles, `LICENSE` and `LICENSE.exceptions` kept, which `mise run gen` copies | `go.mau.fi/mautrix-whatsapp`, the whole module | `core/go.mod`'s requirement | AGPL-3.0 |
-| `third_party/gen/go.mau.fi/mautrix-whatsapp/pkg/connector/connector.go` and `proxy.go`, changed by `third_party/patches/go.mau.fi/mautrix-whatsapp/0001-build-whatsmeow-http-clients-from-bridge-settings.patch` and `0002-fetch-the-web-version-through-bridge-settings.patch` | `go.mau.fi/mautrix-whatsapp`, `pkg/connector/` | `core/go.mod`'s requirement | AGPL-3.0 |
-| `third_party/gen/go.mau.fi/mautrix-whatsapp/pkg/connector/login.go`, changed by `third_party/patches/go.mau.fi/mautrix-whatsapp/0003-wait-for-pair-success-after-an-early-515.patch` and `0006-return-after-a-qr-secret-rotation.patch`, backports of upstream's 7a0b4b5 and 5dd621f | `go.mau.fi/mautrix-whatsapp`, `pkg/connector/` | `core/go.mod`'s requirement | AGPL-3.0 |
+| `third_party/gen/go.mau.fi/mautrix-whatsapp/pkg/connector/connector.go`, changed by `third_party/patches/go.mau.fi/mautrix-whatsapp/0002-fetch-the-web-version-through-bridge-settings.patch` | `go.mau.fi/mautrix-whatsapp`, `pkg/connector/` | `core/go.mod`'s requirement | AGPL-3.0 |
 | `third_party/gen/go.mau.fi/mautrix-whatsapp/pkg/msgconv/from-whatsapp.go`, changed by `third_party/patches/go.mau.fi/mautrix-whatsapp/0005-include-the-quoted-copy-of-a-replys-target.patch` | `go.mau.fi/mautrix-whatsapp`, `pkg/msgconv/` | `core/go.mod`'s requirement | AGPL-3.0 |
-| `third_party/gen/go.mau.fi/whatsmeow/`: every file of the module but its dotfiles, `LICENSE` kept, which `mise run gen` copies | `go.mau.fi/whatsmeow`, the whole module | `core/go.mod`'s requirement | MPL-2.0 |
-| `third_party/gen/go.mau.fi/whatsmeow/socket/framesocket.go`, changed by `third_party/patches/go.mau.fi/whatsmeow/0001-drop-a-frame-nobody-reads-after-close.patch`, a backport of upstream's f1b7985; it keeps its Exhibit A notice | `go.mau.fi/whatsmeow`, `socket/` | `core/go.mod`'s requirement | MPL-2.0 |
 | `third_party/gen/maunium.net/go/mautrix/`: every file of the module but its dotfiles, `LICENSE` kept, which `mise run gen` copies | `maunium.net/go/mautrix`, the whole module | `core/go.mod`'s requirement | MPL-2.0 |
 | `third_party/gen/maunium.net/go/mautrix/event/relations.go`, `bridgev2/networkinterface.go`, `bridgev2/portal.go` and `bridgev2/portalbackfill.go`, changed by `third_party/patches/maunium.net/go/mautrix/0001-carry-a-replys-quoted-copy-in-m-in-reply-to.patch` (`portal.go` also by `0002-redact-an-unheld-messages-deterministic-event-on-remove.patch`); each keeps its Exhibit A notice | `maunium.net/go/mautrix`, `event/` and `bridgev2/` | `core/go.mod`'s requirement | MPL-2.0 |
 
 ## MPL-2.0 files we carry or change
 
-whatsmeow and mautrix-go are MPL-2.0. Checked on 2026-11-21 at the revisions `core/go.mod` pins: each `LICENSE` is
+whatsmeow and mautrix-go are MPL-2.0. Checked on 2026-11-22 at the revisions `core/go.mod` pins: each `LICENSE` is
 MPL-2.0; whatsmeow's files carry the Exhibit A notice or none (`internals.go` has none), and no file of either carries
-Exhibit B ("Incompatible With Secondary Licenses"). v3's whatsmeow files are its generated copy and the one file its
-patch changes, rows above; v1 imports it as a module, and the test fake server implements the server side of its Noise
-handshake without its text.
+Exhibit B ("Incompatible With Secondary Licenses"). v1 and v3 import whatsmeow as a module. The test fake server
+implements the server side of its Noise handshake independently.
 
 The licence is file-level. A file we copy from them, patch in `third_party/patches/`, or write holding some of their
 code (a Modification, §1.10) gets its row above, in the same commit, and:

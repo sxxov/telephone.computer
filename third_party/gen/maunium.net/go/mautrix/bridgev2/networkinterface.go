@@ -374,6 +374,24 @@ type OutgoingTimeoutSuppressingNetworkAPI interface {
 	SuppressOutgoingTimeouts() bool
 }
 
+// MatrixSendError contains the details of a failed attempt to send a remote event to Matrix.
+type MatrixSendError struct {
+	Portal    *Portal
+	Intent    MatrixAPI
+	EventType event.Type
+	Err       error
+}
+
+// MatrixSendErrorHandlingNetworkAPI is an optional interface that network connectors can implement to
+// repair room state when sending a remote event to Matrix fails, e.g. fix power levels after M_FORBIDDEN.
+type MatrixSendErrorHandlingNetworkAPI interface {
+	NetworkAPI
+	// HandleMatrixSendError is called when sending a remote event to Matrix fails.
+	// If it returns true, the send is retried once with a new transaction ID, so it should only
+	// return true for errors where the homeserver definitely didn't accept the event.
+	HandleMatrixSendError(ctx context.Context, sendErr *MatrixSendError) (retry bool)
+}
+
 type NetworkGeneralCapabilities struct {
 	// Does the network connector support disappearing messages?
 	// This flag enables the message disappearing loop in the bridge.
@@ -394,6 +412,9 @@ type NetworkGeneralCapabilities struct {
 	// When a portal has a parent space which has its own parent, should the `network` field
 	// in `m.bridge` events be set to the top-level space or the immediate parent?
 	NetworkIsImmediateParent bool
+	// If set, HandleMatrixTyping is called again at this interval for users who are still typing.
+	// This should be set for networks where typing notifications expire unless they're repeated.
+	TypingRepeatInterval time.Duration
 }
 
 // NetworkAPI is an interface representing a remote network client for a single user login.
@@ -462,13 +483,6 @@ type BackgroundSyncingNetworkAPI interface {
 	// The client should connect to the remote network, handle pending messages, and then disconnect.
 	// This call should block until the entire sync is complete and the client is disconnected.
 	ConnectBackground(ctx context.Context, params *ConnectBackgroundParams) error
-}
-
-// CredentialExportingNetworkAPI is an optional interface that networks connectors can implement to support export of
-// the credentials associated with that login. Credential type is bridge specific.
-type CredentialExportingNetworkAPI interface {
-	NetworkAPI
-	ExportCredentials(ctx context.Context) any
 }
 
 // FetchMessagesParams contains the parameters for a message history pagination request.
@@ -589,6 +603,9 @@ type FetchMessagesResponse struct {
 	// When sending forward backfill (or the first batch in a room), this field can be set
 	// to mark the messages as read immediately after backfilling.
 	MarkRead bool
+	// When sending forward backfill without MarkRead, this field can be set to mark messages
+	// up to this timestamp as read after backfilling.
+	ReadUpTo time.Time
 
 	// If further fetches require requests that take longer than normal message fetches, this can be set to true.
 	// The bridge will then skip this portal in the backfill queue and only paginate further if the user requests it.
@@ -687,6 +704,28 @@ type ReadReceiptHandlingNetworkAPI interface {
 type ViewLimitedMediaHandlingNetworkAPI interface {
 	NetworkAPI
 	HandleMatrixViewLimitedMedia(context.Context, *MatrixViewLimitedMedia) error
+}
+
+// PollResultsFetchingNetworkAPI is an optional interface that network connectors can implement
+// to let clients fetch the current results of a poll from the remote network.
+// This is meant for networks where individual votes can't be bridged as poll response events.
+type PollResultsFetchingNetworkAPI interface {
+	NetworkAPI
+	FetchPollResults(ctx context.Context, portal *Portal, msg *database.Message) (*PollResults, error)
+}
+
+type PollResults struct {
+	Closed      bool                `json:"closed"`
+	TotalVoters int                 `json:"total_voters"`
+	Answers     []*PollAnswerResult `json:"answers"`
+}
+
+type PollAnswerResult struct {
+	ID               string             `json:"id"`
+	Voters           int                `json:"voters"`
+	Chosen           bool               `json:"chosen,omitzero"`
+	RecentVoters     []networkid.UserID `json:"-"`
+	RecentVoterMXIDs []id.UserID        `json:"recent_voters,omitempty"`
 }
 
 // ChatViewingNetworkAPI is an optional interface that network connectors can implement to handle viewing chat status.
@@ -881,6 +920,7 @@ type ProvisioningCapabilities struct {
 	ResolveIdentifier ResolveIdentifierCapabilities    `json:"resolve_identifier"`
 	GroupCreation     map[string]GroupTypeCapabilities `json:"group_creation"`
 	ImagePackImport   bool                             `json:"image_pack_import,omitzero"`
+	ProfileUpdate     bool                             `json:"profile_update,omitzero"`
 }
 
 type ResolveIdentifierCapabilities struct {
@@ -992,6 +1032,16 @@ type MatrixMembershipResult struct {
 	RedirectTo networkid.UserID
 }
 
+type ProfileUpdateParams struct {
+	Name   *string              `json:"name,omitempty"`
+	Avatar *id.ContentURIString `json:"avatar,omitempty"`
+}
+
+type ProfileUpdatingNetworkAPI interface {
+	NetworkAPI
+	UpdateProfile(ctx context.Context, params *ProfileUpdateParams) error
+}
+
 type MembershipHandlingNetworkAPI interface {
 	NetworkAPI
 	HandleMatrixMembership(ctx context.Context, msg *MatrixMembershipChange) (*MatrixMembershipResult, error)
@@ -1098,6 +1148,15 @@ type PushableNetworkAPI interface {
 	RegisterPushNotifications(ctx context.Context, pushType PushType, token string) error
 	// GetPushConfigs is used to find which types of push notifications the remote network can provide.
 	GetPushConfigs() *PushConfig
+}
+
+// PushUnregisteringNetworkAPI is an optional extension interface for PushableNetworkAPI
+// that network connectors can implement to clear any push state when the wrapper app stops using push.
+type PushUnregisteringNetworkAPI interface {
+	PushableNetworkAPI
+
+	// UnregisterPushNotifications is called when the wrapper app has stopped using push notifications for this login.
+	UnregisterPushNotifications(ctx context.Context) error
 }
 
 // PushParsingNetwork is an optional interface that network connectors can implement
@@ -1409,6 +1468,11 @@ type RemoteReadReceipt interface {
 type RemoteReadReceiptWithStreamOrder interface {
 	RemoteReadReceipt
 	GetReadUpToStreamOrder() int64
+}
+
+type RemoteReadReceiptWithThread interface {
+	RemoteReadReceipt
+	GetReceiptThread() networkid.MessageID
 }
 
 type RemoteDeliveryReceipt interface {

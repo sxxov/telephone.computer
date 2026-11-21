@@ -1,8 +1,8 @@
 Subject: [PATCH] msgconv/from-whatsapp: include the quoted copy of a reply's target
 
 Upstream: not sent. The pull request below is the owner's to send (O-2), after the mautrix-go pull request it builds
-on (third_party/patches/maunium.net/go/mautrix/0001, which adds `ConvertedMessage.ReplyToQuote`). It applies to main at
-bd0a26cedb64 with patch's offsets; it was rebased onto v0.2610.0, whose import block adds whatsmeow/store.
+on (third_party/patches/maunium.net/go/mautrix/0001, which adds `ConvertedMessage.ReplyToQuote`). It applies unchanged
+to v0.2611.0.
 
 A WhatsApp reply carries a copy of the message it replies to (`ContextInfo.QuotedMessage`, with `Participant` as its
 sender), and the official apps draw the quote from that copy, so the quote shows even when the phone never had the

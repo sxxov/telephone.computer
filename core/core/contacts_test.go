@@ -32,6 +32,8 @@ type addressBook struct {
 	names map[networkid.UserID]string
 }
 
+func (a *addressBook) IsLoggedIn() bool { return true }
+
 // Disconnect has nothing to end: the book has no connection.
 func (a *addressBook) Disconnect() {}
 
