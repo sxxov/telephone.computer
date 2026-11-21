@@ -286,6 +286,12 @@ func (c *Client) GetOpenIDUserInfo(ctx context.Context, serverName, accessToken 
 		Query:        url.Values{"access_token": {accessToken}},
 		ResponseJSON: &resp,
 	})
+	if resp != nil && resp.Sub.Homeserver() != serverName {
+		if err == nil {
+			err = fmt.Errorf("user ID %s does not belong to server %s", resp.Sub, serverName)
+		}
+		resp = nil
+	}
 	return
 }
 
@@ -331,6 +337,7 @@ type RespSendKnock struct {
 type ReqSendInvite struct {
 	RoomID          id.RoomID      `json:"-"`
 	UserID          id.UserID      `json:"-"`
+	EventID         id.EventID     `json:"-"`
 	Event           PDU            `json:"event"`
 	InviteRoomState []PDU          `json:"invite_room_state"`
 	RoomVersion     id.RoomVersion `json:"room_version"`
@@ -422,7 +429,7 @@ func (c *Client) SendInvite(ctx context.Context, req *ReqSendInvite) (resp *Resp
 	_, _, err = c.MakeFullRequest(ctx, RequestParams{
 		ServerName:   req.UserID.Homeserver(),
 		Method:       http.MethodPut,
-		Path:         URLPath{"v2", "invite", req.RoomID, req.UserID},
+		Path:         URLPath{"v2", "invite", req.RoomID, req.EventID},
 		Authenticate: true,
 		RequestJSON:  req,
 		ResponseJSON: &resp,

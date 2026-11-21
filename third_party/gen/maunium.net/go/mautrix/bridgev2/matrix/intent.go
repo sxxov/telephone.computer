@@ -20,7 +20,6 @@ import (
 
 	"github.com/rs/zerolog"
 	"go.mau.fi/util/fallocate"
-	"go.mau.fi/util/ptr"
 	"golang.org/x/exp/slices"
 
 	"maunium.net/go/mautrix"
@@ -60,6 +59,7 @@ func (as *ASIntent) SendMessage(ctx context.Context, roomID id.RoomID, eventType
 			content.Raw["com.beeper.dont_render_redacted_placeholder"] = true
 		}
 		return as.Matrix.RedactEvent(ctx, roomID, parsedContent.Redacts, mautrix.ReqRedact{
+			TxnID:  extra.TransactionID,
 			Reason: parsedContent.Reason,
 			Extra:  content.Raw,
 		})
@@ -89,7 +89,7 @@ func (as *ASIntent) SendMessage(ctx context.Context, roomID id.RoomID, eventType
 			eventType = event.EventEncrypted
 		}
 	}
-	return as.Matrix.SendMessageEvent(ctx, roomID, eventType, content, mautrix.ReqSendEvent{Timestamp: extra.Timestamp.UnixMilli()})
+	return as.Matrix.SendMessageEvent(ctx, roomID, eventType, content, mautrix.ReqSendEvent{Timestamp: extra.Timestamp.UnixMilli(), TransactionID: extra.TransactionID})
 }
 
 func (as *ASIntent) fillMemberEvent(ctx context.Context, roomID id.RoomID, userID id.UserID, content *event.Content) {
@@ -176,7 +176,7 @@ func (as *ASIntent) MarkUnread(ctx context.Context, roomID id.RoomID, unread boo
 	}
 	if as.Matrix.IsCustomPuppet && as.Connector.SpecVersions.Supports(mautrix.BeeperFeatureInboxState) {
 		return as.Matrix.SetBeeperInboxState(ctx, roomID, &mautrix.ReqSetBeeperInboxState{
-			MarkedUnread: ptr.Ptr(unread),
+			MarkedUnread: new(unread),
 		})
 	} else {
 		return as.Matrix.SetRoomAccountData(ctx, roomID, event.AccountDataMarkedUnread.Type, &event.MarkedUnreadEventContent{

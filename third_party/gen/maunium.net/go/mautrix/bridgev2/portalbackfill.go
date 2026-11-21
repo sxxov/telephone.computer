@@ -49,6 +49,8 @@ func (portal *Portal) doForwardBackfill(ctx context.Context, source *UserLogin, 
 	if limit <= 0 {
 		return
 	}
+	portal.backfillLock.Lock()
+	defer portal.backfillLock.Unlock()
 	log.Info().Str("latest_message_id", latestMessageID).Msg("Fetching messages for forward backfill")
 	resp, err := api.FetchMessages(ctx, FetchMessagesParams{
 		Portal:        portal,
@@ -155,10 +157,8 @@ func (portal *Portal) doBackwardsBackfill(ctx context.Context, source *UserLogin
 		Int("message_count", len(resp.Messages)).
 		Msg("Fetched messages for backward backfill")
 	task.Cursor = resp.Cursor
-	if !resp.HasMore {
-		task.IsDone = true
-		task.QueueDone = true
-	}
+	task.IsDone = !resp.HasMore
+	task.QueueDone = task.IsDone
 	if len(resp.Messages) == 0 {
 		if !resp.HasMore {
 			log.Debug().Msg("No messages to backfill, marking backfill task as done")
@@ -246,10 +246,7 @@ func (portal *Portal) doThreadBackfill(ctx context.Context, source *UserLogin, t
 }
 
 func (portal *Portal) cutoffMessages(ctx context.Context, messages []*BackfillMessage, aggressiveDedup, forward bool, lastMessage *database.Message) []*BackfillMessage {
-	if lastMessage == nil {
-		return messages
-	}
-	if forward {
+	if lastMessage != nil && forward {
 		cutoff := -1
 		var cutoffIDs []networkid.MessageID
 		for i, msg := range messages {
@@ -269,13 +266,13 @@ func (portal *Portal) cutoffMessages(ctx context.Context, messages []*BackfillMe
 				Msg("Cutting off forward backfill messages older than latest bridged message")
 			messages = messages[cutoff+1:]
 		}
-	} else {
+	} else if lastMessage != nil {
 		cutoff := -1
 		var cutoffIDs []networkid.MessageID
-		for i := len(messages) - 1; i >= 0; i-- {
-			if messages[i].ID == lastMessage.ID || !messages[i].Timestamp.Before(lastMessage.Timestamp) {
+		for i, message := range slices.Backward(messages) {
+			if message.ID == lastMessage.ID || !message.Timestamp.Before(lastMessage.Timestamp) {
 				cutoff = i
-				cutoffIDs = append(cutoffIDs, messages[i].ID)
+				cutoffIDs = append(cutoffIDs, message.ID)
 			} else {
 				break
 			}

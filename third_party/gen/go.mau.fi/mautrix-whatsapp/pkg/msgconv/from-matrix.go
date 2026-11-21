@@ -182,7 +182,7 @@ func (mc *MessageConverter) ToWhatsApp(
 			}
 			lid := parsedID.Sender
 			if lid.Server == types.DefaultUserServer {
-				lid, err = client.Store.LIDs.GetLIDForPN(ctx, lid)
+				lid, err = getStore(client).LIDs.GetLIDForPN(ctx, lid)
 				if err != nil {
 					return nil, nil, fmt.Errorf("failed to get LID for PN: %w", err)
 				}
@@ -193,7 +193,6 @@ func (mc *MessageConverter) ToWhatsApp(
 				DeprecatedLIDSession:   ptr.Ptr(false),
 			}
 		} else {
-			// TODO check permissions?
 			message.MessageContextInfo = &waE2E.MessageContextInfo{
 				MessageSecret: random.Bytes(32),
 			}
@@ -617,7 +616,7 @@ func (mc *MessageConverter) reuploadFileToWhatsApp(
 				sourceFormat = "mov"
 			}
 			data, err = ffmpeg.ConvertBytes(ctx, data, ".mp4", []string{"-f", sourceFormat}, []string{
-				"-pix_fmt", "yuv420p", "-c:v", "libx264",
+				"-pix_fmt", "yuv420p", "-c:v", "h264", "-b:v", "2M",
 				"-filter:v", "crop='floor(in_w/2)*2:floor(in_h/2)*2'",
 			}, mime)
 			if err != nil {
@@ -626,7 +625,7 @@ func (mc *MessageConverter) reuploadFileToWhatsApp(
 			mime = "video/mp4"
 		case "image/gif":
 			data, err = ffmpeg.ConvertBytes(ctx, data, ".mp4", []string{"-f", "gif"}, []string{
-				"-pix_fmt", "yuv420p", "-c:v", "libx264", "-movflags", "+faststart",
+				"-pix_fmt", "yuv420p", "-c:v", "h264", "-b:v", "2M", "-movflags", "+faststart",
 				"-filter:v", "crop='floor(in_w/2)*2:floor(in_h/2)*2'",
 			}, mime)
 			if err != nil {

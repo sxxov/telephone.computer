@@ -19,6 +19,7 @@ import (
 
 	"github.com/rs/xid"
 	"github.com/rs/zerolog"
+	"go.mau.fi/util/exerrors"
 	"go.mau.fi/util/exhttp"
 
 	"maunium.net/go/mautrix"
@@ -40,8 +41,11 @@ func (prov *ProvisioningAPI) PostLoginClientHTTP(w http.ResponseWriter, r *http.
 		mautrix.MNotFound.WithMessage("Login not found").Write(w)
 		return
 	}
+	// Bypass the size limit set in auth middleware, because the client HTTP response may be large.
+	body := exerrors.Must(r.GetBody())
+	body = http.MaxBytesReader(w, body, 10*1024*1024)
 	var resp bridgev2.LoginClientHTTPResponse
-	err := json.NewDecoder(r.Body).Decode(&resp)
+	err := json.NewDecoder(body).Decode(&resp)
 	if err != nil {
 		log.Err(err).Msg("Failed to decode request body")
 		mautrix.MNotJSON.WithMessage("Failed to decode request body").Write(w)
@@ -75,6 +79,7 @@ func (prov *ProvisioningAPI) PostLoginClientHTTP(w http.ResponseWriter, r *http.
 					Int("header_count", len(resp.Headers)).
 					Int("body_length", len(resp.Body)).
 					Str("error_msg", resp.Error).
+					Str("used_fingerprint", resp.Fingerprint).
 					Msg("Submitted client HTTP response")
 			default:
 				return fmt.Errorf("pendingHTTP channel unexpectedly didn't accept response")
@@ -123,6 +128,12 @@ func (prov *ProvisioningAPI) PostLoginClientHTTP(w http.ResponseWriter, r *http.
 	}
 }
 
+func (p *ProvLogin) SetFingerprint(fingerprint string) {
+	p.HTTPLock.Lock()
+	defer p.HTTPLock.Unlock()
+	p.fingerprint = fingerprint
+}
+
 func (p *ProvLogin) RoundTrip(req *http.Request) (*http.Response, error) {
 	log := zerolog.Ctx(req.Context()).With().Str("login_id", p.ID).Logger()
 	var body []byte
@@ -156,11 +167,12 @@ func (p *ProvLogin) RoundTrip(req *http.Request) (*http.Response, error) {
 			StepID: reqID,
 			TxnID:  txnID,
 			ClientHTTPParams: &bridgev2.LoginClientHTTPParams{
-				RequestID: reqID,
-				Method:    req.Method,
-				URL:       req.URL.String(),
-				Headers:   req.Header,
-				Body:      body,
+				RequestID:   reqID,
+				Method:      req.Method,
+				URL:         req.URL.String(),
+				Headers:     req.Header,
+				Body:        body,
+				Fingerprint: p.fingerprint,
 			},
 		}
 		sm.pendingHTTP = ch

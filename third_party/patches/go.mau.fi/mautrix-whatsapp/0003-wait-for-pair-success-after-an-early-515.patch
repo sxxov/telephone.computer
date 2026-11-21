@@ -1,7 +1,7 @@
 Subject: [PATCH] login: let only PairSuccess or an error end the wait when the 515 comes first
 
 Upstream: https://github.com/mautrix/whatsapp/pull/1004, merged on 2026-10-29 as 7a0b4b5, not yet in a release (the
-latest, v0.2610.0, lacks it). A backport onto v0.2609.0 of #1004's one-line hunk in `handleEvent`, which needs none of
+latest, v0.2610.0, lacks it). A backport onto v0.2610.0 of #1004's one-line hunk in `handleEvent`, which needs none of
 #1004's other changes; merged, so there is no pull request to send. Remove it at the bump to the first release that
 holds 7a0b4b5.
 

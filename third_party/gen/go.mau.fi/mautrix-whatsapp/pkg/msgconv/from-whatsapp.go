@@ -30,6 +30,7 @@ import (
 	"go.mau.fi/util/ptr"
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/proto/waE2E"
+	"go.mau.fi/whatsmeow/store"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
 	_ "golang.org/x/image/webp"
@@ -278,10 +279,10 @@ func (mc *MessageConverter) ToMatrix(
 		var pn, lid types.JID
 		if pcp.Server == types.DefaultUserServer {
 			pn = pcp
-			lid, _ = client.Store.LIDs.GetLIDForPN(ctx, pcp)
+			lid, _ = getStore(client).LIDs.GetLIDForPN(ctx, pcp)
 		} else if pcp.Server == types.HiddenUserServer {
 			lid = pcp
-			pn, _ = client.Store.LIDs.GetPNForLID(ctx, pcp)
+			pn, _ = getStore(client).LIDs.GetPNForLID(ctx, pcp)
 		} else if pcp.Server == types.BotServer {
 			lid = pcp
 		}
@@ -391,4 +392,13 @@ func (mc *MessageConverter) convertQuotedMessage(ctx context.Context, msg *waE2E
 	prepared.Mentions = &event.Mentions{}
 	mc.addMentions(ctx, prepared.ContextInfo.GetMentionedJID(), prepared.MessageEventContent)
 	return prepared.MessageEventContent
+}
+
+func getStore(cli *whatsmeow.Client) *store.Device {
+	if cli != nil {
+		if currentStore := cli.Store; currentStore != nil {
+			return currentStore
+		}
+	}
+	return store.NoopDevice
 }

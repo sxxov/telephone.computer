@@ -335,11 +335,17 @@ type NetworkResettingNetwork interface {
 	ResetNetworkConnections()
 }
 
+type SplitPortalMigratingNetwork interface {
+	NetworkConnector
+	PreSplitPortalMigrate(context.Context) error
+}
+
 type RemoteEchoHandler func(RemoteMessage, *database.Message) (bool, error)
 
 type MatrixMessageResponse struct {
 	DB          *database.Message
 	StreamOrder int64
+	Disappear   *database.DisappearingSetting
 	// If Pending is set, the bridge will not save the provided message to the database.
 	// This should only be used if AddPendingToSave has been called.
 	Pending bool
@@ -678,6 +684,11 @@ type ReadReceiptHandlingNetworkAPI interface {
 	HandleMatrixReadReceipt(ctx context.Context, msg *MatrixReadReceipt) error
 }
 
+type ViewLimitedMediaHandlingNetworkAPI interface {
+	NetworkAPI
+	HandleMatrixViewLimitedMedia(context.Context, *MatrixViewLimitedMedia) error
+}
+
 // ChatViewingNetworkAPI is an optional interface that network connectors can implement to handle viewing chat status.
 type ChatViewingNetworkAPI interface {
 	NetworkAPI
@@ -764,6 +775,14 @@ type MessageRequestAcceptingNetworkAPI interface {
 	NetworkAPI
 	// HandleMatrixAcceptMessageRequest is called when the user accepts a message request.
 	HandleMatrixAcceptMessageRequest(ctx context.Context, msg *MatrixAcceptMessageRequest) error
+}
+
+// UserBlockingNetworkAPI is an optional interface that network connectors
+// can implement to block and unblock users on the remote network.
+type UserBlockingNetworkAPI interface {
+	NetworkAPI
+	// HandleMatrixBlockUser is called when the user blocks a remote user.
+	HandleMatrixBlockUser(ctx context.Context, msg *MatrixBlockUser) error
 }
 
 type ResolveIdentifierResponse struct {
@@ -1053,7 +1072,8 @@ type WebPushConfig struct {
 }
 
 type FCMPushConfig struct {
-	SenderID string `json:"sender_id"`
+	SenderID  string          `json:"sender_id"`
+	LegacyIID json.RawMessage `json:"legacy_iid,omitempty"`
 }
 
 type APNsPushConfig struct {
@@ -1209,6 +1229,11 @@ type RemotePreHandler interface {
 	PreHandle(ctx context.Context, portal *Portal)
 }
 
+type RemotePreHandlerWithResult interface {
+	RemoteEvent
+	PreHandleWithResult(ctx context.Context, portal *Portal) *EventHandlingResult
+}
+
 type RemotePostHandler interface {
 	RemoteEvent
 	PostHandle(ctx context.Context, portal *Portal)
@@ -1216,7 +1241,7 @@ type RemotePostHandler interface {
 
 type RemoteChatInfoChange interface {
 	RemoteEvent
-	GetChatInfoChange(ctx context.Context) (*ChatInfoChange, error)
+	GetChatInfoChange(ctx context.Context, portal *Portal) (*ChatInfoChange, error)
 }
 
 type RemoteChatResync interface {
@@ -1521,6 +1546,12 @@ type MatrixReadReceipt struct {
 	Implicit bool
 }
 
+type MatrixViewLimitedMedia struct {
+	Portal  *Portal
+	Message *database.Message
+	Content *event.BeeperViewLimitedMedia
+}
+
 type MatrixTyping struct {
 	Portal   *Portal
 	IsTyping bool
@@ -1533,6 +1564,7 @@ type MatrixViewingChat struct {
 }
 
 type MatrixDeleteChat = MatrixEventBase[*event.BeeperChatDeleteEventContent]
+type MatrixBlockUser = MatrixEventBase[*event.BeeperBlockUserEventContent]
 type MatrixAcceptMessageRequest = MatrixEventBase[*event.BeeperAcceptMessageRequestEventContent]
 type MatrixMarkedUnread = MatrixRoomMeta[*event.MarkedUnreadEventContent]
 type MatrixMute = MatrixRoomMeta[*event.BeeperMuteEventContent]

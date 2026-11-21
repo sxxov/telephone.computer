@@ -195,6 +195,9 @@ type NewLoginParams struct {
 func (user *User) NewLogin(ctx context.Context, data *database.UserLogin, params *NewLoginParams) (*UserLogin, error) {
 	user.Bridge.cacheLock.Lock()
 	defer user.Bridge.cacheLock.Unlock()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	data.BridgeID = user.BridgeID
 	data.UserMXID = user.MXID
 	if data.Metadata == nil {
@@ -213,6 +216,9 @@ func (user *User) NewLogin(ctx context.Context, data *database.UserLogin, params
 	if err != nil {
 		return nil, fmt.Errorf("failed to check if login already exists: %w", err)
 	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	var doInsert bool
 	if ul != nil && ul.UserMXID != user.MXID {
 		if params.DeleteOnConflict {
@@ -228,6 +234,9 @@ func (user *User) NewLogin(ctx context.Context, data *database.UserLogin, params
 	if ul != nil {
 		if params.DontReuseExisting {
 			return nil, fmt.Errorf("login already exists")
+		}
+		if ul.Client != nil {
+			ul.Client.Disconnect()
 		}
 		doInsert = false
 		ul.RemoteName = data.RemoteName
@@ -340,7 +349,6 @@ func (ul *UserLogin) Delete(ctx context.Context, state status.BridgeState, opts 
 		ul.BridgeState.Send(state)
 	}
 	ul.BridgeState.Destroy()
-	ul.BridgeState = nil
 }
 
 func (ul *UserLogin) deleteSpace(ctx context.Context) {

@@ -2,7 +2,7 @@ Subject: [PATCH] msgconv/from-whatsapp: include the quoted copy of a reply's tar
 
 Upstream: not sent. The pull request below is the owner's to send (O-2), after the mautrix-go pull request it builds
 on (third_party/patches/maunium.net/go/mautrix/0001, which adds `ConvertedMessage.ReplyToQuote`). It applies to main at
-bd0a26cedb64 with patch's offsets; it was built only on v0.2609.0.
+bd0a26cedb64 with patch's offsets; it was rebased onto v0.2610.0, whose import block adds whatsmeow/store.
 
 A WhatsApp reply carries a copy of the message it replies to (`ContextInfo.QuotedMessage`, with `Participant` as its
 sender), and the official apps draw the quote from that copy, so the quote shows even when the phone never had the
@@ -20,15 +20,15 @@ bridged or not, since the converter cannot know; a client uses it only when it c
 ---
 --- a/pkg/msgconv/from-whatsapp.go
 +++ b/pkg/msgconv/from-whatsapp.go
-@@ -31,6 +31,7 @@
- 	"go.mau.fi/whatsmeow"
+@@ -32,6 +32,7 @@
  	"go.mau.fi/whatsmeow/proto/waE2E"
+ 	"go.mau.fi/whatsmeow/store"
  	"go.mau.fi/whatsmeow/types"
 +	"go.mau.fi/whatsmeow/types/events"
  	_ "golang.org/x/image/webp"
  	"maunium.net/go/mautrix/bridgev2"
  	"maunium.net/go/mautrix/bridgev2/networkid"
-@@ -291,6 +292,7 @@
+@@ -292,6 +293,7 @@
  			cm.ReplyToUser = waid.MakeUserID(lid)
  		}
  		// TODO set reply to room
@@ -36,12 +36,10 @@ bridged or not, since the converter cannot know; a client uses it only when it c
  	}
  	if contextInfo.GetIsForwarded() {
  		hasCaption := part.Content.FileName != "" && part.Content.FileName != part.Content.Body
-@@ -321,4 +323,72 @@
- 	}
- 
+@@ -324,6 +326,74 @@
  	return cm
-+}
-+
+ }
+ 
 +// convertQuotedMessage converts the copy of the replied-to message that a WhatsApp reply carries
 +// (ContextInfo.QuotedMessage), which official clients render the quote from, to Matrix content: the text with its
 +// mentions, or the media's type, info and caption without the media itself. It returns nil for an empty quote (which
@@ -108,4 +106,8 @@ bridged or not, since the converter cannot know; a client uses it only when it c
 +	prepared.Mentions = &event.Mentions{}
 +	mc.addMentions(ctx, prepared.ContextInfo.GetMentionedJID(), prepared.MessageEventContent)
 +	return prepared.MessageEventContent
- }
++}
++
+ func getStore(cli *whatsmeow.Client) *store.Device {
+ 	if cli != nil {
+ 		if currentStore := cli.Store; currentStore != nil {

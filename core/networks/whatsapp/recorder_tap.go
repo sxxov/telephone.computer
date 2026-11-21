@@ -164,8 +164,8 @@ type capture struct {
 
 // OnWhatsAppEvent records an event as whatsmeow dispatched it, and after a history notification from the account
 // itself the chunk it names. Which history to take copies a rule upstream does not export: whatsmeow takes history only
-// from the account itself (message.go, handleProtocolMessage), and so does the connector (v0.2609.0
-// pkg/connector/handlewhatsapp.go:332, handleWAMessage), which also needs the bridge's backfill on. So the chunk of
+// from the account itself (message.go, handleProtocolMessage), and so does the connector (v0.2610.0
+// pkg/connector/handlewhatsapp.go:340, handleWAMessage), which also needs the bridge's backfill on. So the chunk of
 // anyone else's notification is not fetched. A chunk inline in the notification is recorded with it.
 func (c capture) OnWhatsAppEvent(event any) {
 	c.tap.observe(replay.KindEvent, event, func() {

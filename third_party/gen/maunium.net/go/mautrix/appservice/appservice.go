@@ -16,11 +16,13 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
 	"github.com/coder/websocket"
 	"github.com/rs/zerolog"
+	"go.mau.fi/util/exhttp"
 	"golang.org/x/net/publicsuffix"
 	"gopkg.in/yaml.v3"
 
@@ -160,6 +162,7 @@ type AppService struct {
 	StateStore     StateStore
 
 	Router       *http.ServeMux
+	Middleware   []exhttp.Middleware
 	UserAgent    string
 	server       *http.Server
 	HTTPClient   *http.Client
@@ -183,7 +186,7 @@ type AppService struct {
 	websocketHandlersLock sync.RWMutex
 	websocketRequests     map[int]chan<- *WebsocketCommand
 	websocketRequestsLock sync.RWMutex
-	websocketRequestID    int32
+	websocketRequestID    atomic.Int32
 	// ProcessID is an identifier sent to the websocket proxy for debugging connections
 	ProcessID string
 

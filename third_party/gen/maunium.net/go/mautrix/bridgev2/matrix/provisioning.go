@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/pprof"
 	"strings"
@@ -25,7 +26,6 @@ import (
 	"go.mau.fi/util/exhttp"
 	"go.mau.fi/util/exstrings"
 	"go.mau.fi/util/jsontime"
-	"go.mau.fi/util/ptr"
 	"go.mau.fi/util/requestlog"
 
 	"maunium.net/go/mautrix"
@@ -33,6 +33,7 @@ import (
 	"maunium.net/go/mautrix/bridgev2/networkid"
 	"maunium.net/go/mautrix/bridgev2/provisionutil"
 	"maunium.net/go/mautrix/bridgev2/status"
+	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/federation"
 	"maunium.net/go/mautrix/id"
 )
@@ -141,6 +142,7 @@ func (prov *ProvisioningAPI) Init() {
 	prov.Router.HandleFunc("POST /v3/create_dm/{identifier}", prov.PostCreateDM)
 	prov.Router.HandleFunc("POST /v3/create_group/{type}", prov.PostCreateGroup)
 	prov.Router.HandleFunc("POST /v3/backfill/{roomID}", prov.PostPaginate)
+	prov.Router.HandleFunc("POST /v3/view_limited_media/{eventID}", prov.PostViewLimitedMedia)
 	prov.Router.HandleFunc("GET /v3/image_pack/import", prov.ImportImagePack)
 	prov.Router.HandleFunc("POST /v3/image_pack/import", prov.ImportImagePack)
 	prov.Router.HandleFunc("GET /v3/image_pack/list", prov.ListImagePacks)
@@ -173,8 +175,8 @@ func (prov *ProvisioningAPI) Init() {
 	}
 
 	errorBodies := exhttp.ErrorBodies{
-		NotFound:         exerrors.Must(ptr.Ptr(mautrix.MUnrecognized.WithMessage("Unrecognized endpoint")).MarshalJSON()),
-		MethodNotAllowed: exerrors.Must(ptr.Ptr(mautrix.MUnrecognized.WithMessage("Invalid method for endpoint")).MarshalJSON()),
+		NotFound:         exerrors.Must(new(mautrix.MUnrecognized.WithMessage("Unrecognized endpoint")).MarshalJSON()),
+		MethodNotAllowed: exerrors.Must(new(mautrix.MUnrecognized.WithMessage("Invalid method for endpoint")).MarshalJSON()),
 	}
 	requestIDHeader := prov.br.Config.Provisioning.RequestIDHeader
 	if requestIDHeader == "" {
@@ -281,8 +283,8 @@ func (prov *ProvisioningAPI) AuthMiddleware(h http.Handler) http.Handler {
 			var err error
 			if !prov.br.Config.Provisioning.AllowMatrixAuth {
 				err = errors.New("matrix auth is disabled")
-			} else if strings.HasPrefix(auth, "openid:") {
-				err = prov.checkFederatedMatrixAuth(r.Context(), userID, strings.TrimPrefix(auth, "openid:"))
+			} else if after, ok := strings.CutPrefix(auth, "openid:"); ok {
+				err = prov.checkFederatedMatrixAuth(r.Context(), userID, after)
 			} else {
 				err = prov.checkMatrixAuth(r.Context(), userID, auth)
 			}
@@ -305,6 +307,11 @@ func (prov *ProvisioningAPI) AuthMiddleware(h http.Handler) http.Handler {
 			mautrix.MForbidden.WithMessage("User does not have login permissions").Write(w)
 			return
 		}
+		origBody := r.Body
+		r.GetBody = func() (io.ReadCloser, error) {
+			return origBody, nil
+		}
+		r.Body = http.MaxBytesReader(w, origBody, 64*1024)
 
 		ctx := context.WithValue(r.Context(), ProvisioningKeyRequest, r)
 		ctx = context.WithValue(ctx, provisioningUserKey, user)
@@ -461,16 +468,37 @@ func (prov *ProvisioningAPI) GetLoginForRequest(w http.ResponseWriter, r *http.R
 }
 
 type WritableError interface {
+	error
 	Write(w http.ResponseWriter)
 }
 
 func RespondWithError(w http.ResponseWriter, err error, message string) {
-	var we WritableError
-	if errors.As(err, &we) {
+	if we, ok := errors.AsType[WritableError](err); ok {
 		we.Write(w)
 	} else {
 		mautrix.MUnknown.WithMessage(message).WithInternalError(err).Write(w)
 	}
+}
+
+func (prov *ProvisioningAPI) PostViewLimitedMedia(w http.ResponseWriter, r *http.Request) {
+	login := prov.GetLoginForRequest(w, r)
+	if login == nil {
+		return
+	}
+	var request struct {
+		Limit *event.BeeperViewLimitedMedia `json:"com.beeper.view_limited"`
+	}
+	err := json.NewDecoder(r.Body).Decode(&request)
+	if err != nil {
+		zerolog.Ctx(r.Context()).Err(err).Msg("Failed to decode request body")
+		mautrix.MNotJSON.WithMessage("Failed to decode request body").Write(w)
+		return
+	}
+	if err := prov.br.Bridge.ViewLimitedMedia(r.Context(), login, id.EventID(r.PathValue("eventID")), request.Limit); err != nil {
+		RespondWithError(w, err, "Failed to open media")
+		return
+	}
+	exhttp.WriteEmptyJSONResponse(w, http.StatusOK)
 }
 
 func (prov *ProvisioningAPI) doResolveIdentifier(w http.ResponseWriter, r *http.Request, createChat bool) {
@@ -732,6 +760,7 @@ func (prov *ProvisioningAPI) PostInitSessionTransfer(w http.ResponseWriter, r *h
 	exhttp.WriteJSONResponse(w, http.StatusOK, &RespExportCredentials{
 		Credentials: client.ExportCredentials(r.Context()),
 	})
+	prov.sessionTransfers[loginToExport.ID] = struct{}{}
 }
 
 func (prov *ProvisioningAPI) PostFinishSessionTransfer(w http.ResponseWriter, r *http.Request) {

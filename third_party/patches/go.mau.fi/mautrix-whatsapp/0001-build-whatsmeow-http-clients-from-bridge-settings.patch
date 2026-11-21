@@ -1,7 +1,7 @@
 Subject: [PATCH] client: build whatsmeow HTTP clients from bridge settings
 
 Upstream: https://github.com/mautrix/whatsapp/pull/1016, merged on 2026-11-02 as 07d8e9417b34. A backport onto
-v0.2609.0, where getProxy takes no context yet; otherwise upstream's diff. Remove it at the bump to the first release
+v0.2610.0, where getProxy takes no context yet; otherwise upstream's diff. Remove it at the bump to the first release
 that holds 07d8e9417b34.
 
 whatsmeow's websocket, pre-login and media clients use a plain `http.DefaultTransport` clone, so they skip the
