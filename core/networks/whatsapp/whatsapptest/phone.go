@@ -19,6 +19,7 @@ import (
 	"go.mau.fi/util/random"
 	waBinary "go.mau.fi/whatsmeow/binary"
 	"go.mau.fi/whatsmeow/proto/waAdv"
+	"go.mau.fi/whatsmeow/proto/waCompanionReg"
 	"go.mau.fi/whatsmeow/proto/waWa6"
 	"go.mau.fi/whatsmeow/store"
 	"go.mau.fi/whatsmeow/types"
@@ -140,6 +141,18 @@ func (s *Server) greet(transport *noiseTransport, payload *waWa6.ClientPayload, 
 	return transport.write(waBinary.Node{Tag: "iq", Attrs: waBinary.Attrs{
 		"from": types.ServerJID, "id": "pair-device", "type": "set", "xmlns": "md",
 	}, Content: []waBinary.Node{{Tag: "pair-device", Content: refs}}})
+}
+
+// Asked is what the companion that last asked the phone to pair told it of itself (its device properties), the full
+// sync it asks for among them; nil before any companion has asked.
+func (p *Phone) Asked() (*waCompanionReg.DeviceProps, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.registration == nil {
+		return nil, nil
+	}
+	props := new(waCompanionReg.DeviceProps)
+	return props, proto.Unmarshal(p.registration.GetDeviceProps(), props)
 }
 
 // register answers, on transport, a companion's step of a pairing by code: companion_hello with the pairing's
