@@ -57,9 +57,8 @@ type lifecycle struct {
 	connected bool
 	// offline is set while the OS reports no usable network.
 	offline bool
-	// uploads is the foreground's upload loop, from the Foreground that starts it until the Background or Close that
-	// stops it; nil while none runs.
-	uploads *uploading
+	// uploads runs the memory windows in the foreground. After cancellation the next upload joins server work or reads its receipt.
+	uploads foregroundLoop
 	// searchRebuild belongs to the foreground, like uploads. Background and Close join it before releasing the turn.
 	searchRebuild *rebuildingSearch
 	// passes counts the Wakes whose pass of the memory windows runs after their turn, so Close waits them out. A Wake
@@ -201,7 +200,7 @@ func (c *Core) Background(ctx context.Context, req *corev1.BackgroundRequest) (*
 	}
 	c.life.foreground = false
 	c.stopSearchRebuild()
-	c.stopUploads(ctx)
+	c.life.uploads.stop(ctx)
 	if c.life.connected {
 		c.hold(ctx, backgroundGrace)
 	}

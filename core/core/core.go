@@ -119,7 +119,7 @@ func (c *Core) Close() error {
 	c.enter(context.Background())
 	defer c.leave()
 	c.stopSearchRebuild()
-	c.stopUploads(context.Background())
+	c.life.uploads.stop(context.Background())
 	c.life.passes.Wait()
 	c.endLogins()
 	if c.network != nil {
