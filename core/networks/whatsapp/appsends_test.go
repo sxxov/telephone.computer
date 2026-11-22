@@ -2,6 +2,7 @@ package whatsapp_test
 
 import (
 	"bytes"
+	"database/sql"
 	"reflect"
 	"testing"
 	"testing/synctest"
@@ -31,7 +32,8 @@ import (
 // The case's companion links by pairing code, as the recording's device of the account, and the case begins at the
 // login's next connection, as the recording does. Each app send reaches the connector as the outbox queues it: a
 // pending row, then its message event. The connector sends it through whatsmeow; the fake acknowledges it at its
-// recorded time, and the account's phone opens it. Each receipt comes back as the server relays it. Each send equals
+// recorded time, and the account's phone opens it; the send's row is then the one row of its message, sent, replying
+// as it did, with no echo of it (sentRow). Each receipt comes back as the server relays it. Each send equals
 // its line field for field, and so does each event the client dispatches, but for what sendFields and
 // whatsapptest.Compare leave out, with the line's message ids mapped to the replay's (the client draws each id). The
 // case's media sends, and their receipts, are not served (unserved).
@@ -130,6 +132,7 @@ type appSends struct {
 	messages map[types.MessageID]*database.Message // each recorded send's id, to bridgev2's message of it
 	unserved map[types.MessageID]string            // each recorded send's id the replay did not serve, to why
 	last     types.MessageID                       // the last served send's recorded id
+	rows     int                                   // the served sends, each one row of the core's chat
 	unnamed  types.MessageID                       // the replay's id of the last send whose line records none
 }
 
@@ -225,9 +228,10 @@ func (a *appSends) send(entry replay.Entry, line *replay.SendResult) {
 	}
 	text := bridge.Text{Body: line.Message.GetConversation() + line.Message.GetExtendedTextMessage().GetText(),
 		At: time.Now()}
+	var target *database.Message
 	if quoted := line.Message.GetExtendedTextMessage().GetContextInfo().GetStanzaID(); quoted != "" {
-		target, ok := a.messages[quoted]
-		if !ok {
+		var ok bool
+		if target, ok = a.messages[quoted]; !ok {
 			a.t.Fatalf("line %d: a reply to a message no line sent", entry.Seq)
 		}
 		text.ReplyTo = partOf(target)
@@ -238,7 +242,6 @@ func (a *appSends) send(entry replay.Entry, line *replay.SendResult) {
 	if err != nil {
 		a.t.Fatalf("line %d: bridgev2 took no send: %v", entry.Seq, err)
 	}
-	a.sentRow(entry, rowid)
 	sent := a.sentOne(entry)
 	a.ids[line.Response.ID] = sent.ID
 	if want, got := sendFields(line.Message, a.ids), sendFields(sent.Message, nil); sent.To != line.To ||
@@ -246,6 +249,7 @@ func (a *appSends) send(entry replay.Entry, line *replay.SendResult) {
 		a.t.Errorf("line %d: the connector sent %v to %s, want %v to %s", entry.Seq, got, sent.To, want, line.To)
 	}
 	a.kept(entry, line.Response, sent.ID)
+	a.sentRow(entry, rowid, a.messages[line.Response.ID], target)
 	a.last = line.Response.ID
 }
 
@@ -319,8 +323,11 @@ func (a *appSends) matrix(entry replay.Entry, line *replay.MatrixResult) {
 	}
 }
 
-// sentRow checks the row of the send the outbox wrote as rowid is sent: the network took it.
-func (a *appSends) sentRow(entry replay.Entry, rowid int64) {
+// sentRow checks the row the outbox wrote as rowid for the send bridgev2 keeps as message, a reply to replyTo or to
+// none, once the network acknowledged it: it is sent, under the network's ids, and replies as the send did. The chat
+// holds no other row of the message, and no row but the served sends': WhatsApp echoes no send to the device that
+// sent it, and the connector made no row of one.
+func (a *appSends) sentRow(entry replay.Entry, rowid int64, message, replyTo *database.Message) {
 	var parts []coredb.Message
 	err := a.started.store.Read(a.t.Context(), func(q *coredb.Queries) error {
 		var err error
@@ -330,13 +337,31 @@ func (a *appSends) sentRow(entry replay.Entry, rowid int64) {
 	if err != nil {
 		a.t.Fatal(err)
 	}
+	a.rows++
+	if len(parts) != a.rows {
+		a.t.Errorf("line %d: the chat holds %d rows after %d sends", entry.Seq, len(parts), a.rows)
+	}
+	var want coredb.Message
+	if replyTo != nil {
+		want.ReplyTo, want.ReplyToPart = string(replyTo.ID), sql.NullString{String: string(replyTo.PartID), Valid: true}
+	}
 	for _, part := range parts {
-		if part.Rowid == rowid {
-			if part.Status != corev1.MessageStatus_MESSAGE_STATUS_SENT {
-				a.t.Errorf("line %d: the send's row is %s, want sent", entry.Seq, part.Status)
+		if part.Rowid != rowid {
+			if part.SourceID.String == string(message.ID) {
+				a.t.Errorf("line %d: the chat holds a second row of the send", entry.Seq)
 			}
-			return
+			continue
 		}
+		if part.Status != corev1.MessageStatus_MESSAGE_STATUS_SENT || part.SourceID.String != string(message.ID) ||
+			part.Part != string(message.PartID) || !part.FromMe {
+			a.t.Errorf("line %d: the send's row is %s as %q part %q, from me %t; want sent as %q part %q, from me",
+				entry.Seq, part.Status, part.SourceID.String, part.Part, part.FromMe, message.ID, message.PartID)
+		}
+		if part.ReplyTo != want.ReplyTo || part.ReplyToPart != want.ReplyToPart {
+			a.t.Errorf("line %d: the send's row replies to %q part %v, want %q part %v", entry.Seq, part.ReplyTo,
+				part.ReplyToPart, want.ReplyTo, want.ReplyToPart)
+		}
+		return
 	}
 	a.t.Errorf("line %d: the outbox kept no row of the send", entry.Seq)
 }
