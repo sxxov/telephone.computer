@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"io/fs"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -17,6 +16,7 @@ import (
 	"telephone.computer/shared/digest"
 	"telephone.computer/shared/logtest"
 	"telephone.computer/shared/searchtext"
+	"telephone.computer/shared/sqltx"
 )
 
 // search finds the messages a typed query matches as searchtext plans it, newest first. A plan with nothing to match
@@ -247,17 +247,58 @@ func tokens(ctx context.Context, dir string, written []string) (_ []any, err err
 	return made, nil
 }
 
-// message_fts's triggers give FTS5's 'delete' command the words a row was indexed with, which they make again from its
-// text: if those words changed, a delete would leave the indexed ones behind or corrupt the index. IndexText makes
-// them, and then FTS5's tokenizer, which comes with SQLite, so a go-sqlite3 bump could change them as well. So the
-// latest migration that makes message_fts names, by their digests, what IndexText writes for indexCorpus and the tokens
-// FTS5 makes of that, and a change to either fails here until a new migration makes the index anew and names the new
-// ones.
-func TestTheLatestSearchMigrationNamesTheWordsTheIndexMakesOfText(t *testing.T) {
+// A format migration requests its own numbered format and names both digests, starting with the format in 0007.
+var searchFormatRequest = regexp.MustCompile(`(?im)^\s*UPDATE\s+search_rebuild\s+SET\s+desired\s*=\s*([0-9]+)`)
+
+func TestSearchMigrationsNameTheWordsEveryRetainedFormatWrites(t *testing.T) {
 	t.Parallel()
+	migrations, err := sqltx.Files(Migrations)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var latest int64
+	for _, migration := range migrations {
+		body, err := Migrations.ReadFile(migration.Name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if migration.Version != 7 {
+			request := searchFormatRequest.FindSubmatch(body)
+			if request == nil {
+				continue
+			}
+			if string(request[1]) != fmt.Sprint(migration.Version) {
+				t.Errorf("%s requests format %s, want %d", migration.Name, request[1], migration.Version)
+			}
+		}
+		latest = migration.Version
+		t.Run(migration.Name, func(t *testing.T) {
+			t.Parallel()
+			assertSearchDigests(t, migration.Version, body)
+		})
+	}
+	for _, text := range indexCorpus {
+		encoded, err := searchtext.IndexTextAs(latest, text)
+		if err != nil || searchtext.IndexText(text) != encoded {
+			t.Fatalf("latest IndexText must use the format from migration %04d (%v)", latest, err)
+		}
+		plan, err := searchtext.ParseQueryAs(latest, text)
+		current := searchtext.ParseQuery(text)
+		if err != nil || plan.Match != current.Match || plan.Any != current.Any || !slices.Equal(plan.Confirm, current.Confirm) {
+			t.Fatalf("latest ParseQuery must use the format from migration %04d (%v)", latest, err)
+		}
+	}
+}
+
+// FTS5 must regenerate the original tokens for every retained format so 'delete' removes the exact postings.
+func assertSearchDigests(t *testing.T, format int64, body []byte) {
 	written := make([]string, len(indexCorpus))
 	for i, text := range indexCorpus {
-		written[i] = searchtext.IndexText(text)
+		encoded, err := searchtext.IndexTextAs(format, text)
+		if err != nil {
+			t.Fatal(err)
+		}
+		written[i] = encoded
 	}
 	made, err := tokens(t.Context(), t.TempDir(), written)
 	if err != nil {
@@ -267,28 +308,13 @@ func TestTheLatestSearchMigrationNamesTheWordsTheIndexMakesOfText(t *testing.T) 
 		digest.IndexText:   digest.Sum(digest.IndexText, written),
 		digest.IndexTokens: digest.Sum(digest.IndexTokens, made),
 	}
-	names, err := fs.Glob(Migrations, "*.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var latest, body string
-	for _, name := range names {
-		b, err := fs.ReadFile(Migrations, name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if strings.Contains(string(b), "CREATE VIRTUAL TABLE message_fts ") {
-			latest, body = name, string(b)
-		}
-	}
 	for _, d := range indexDigests {
 		var named string
-		if found := d.line.FindStringSubmatch(body); found != nil {
-			named = found[1]
+		if found := d.line.FindSubmatch(body); found != nil {
+			named = string(found[1])
 		}
 		if named != want[d.domain] {
-			t.Errorf("%s, the latest migration that makes message_fts, names the %s digest %q, and it is now %s: add a "+
-				"migration that makes the index anew, as it names them", latest, d.domain, named, want[d.domain])
+			t.Errorf("format %d names %s digest %q, got %s from SQLite and the frozen encoder", format, d.domain, named, want[d.domain])
 		}
 	}
 }

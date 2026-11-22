@@ -113,11 +113,12 @@ func (c *Core) Start(ctx context.Context, req *corev1.StartRequest) (*corev1.Sta
 	return &corev1.StartResponse{}, nil
 }
 
-// Close waits for uploads and each Wake's pass, cancels each login in progress, stops the bridge it started, and closes
-// core.sqlite. The core takes no call after it.
+// Close waits for the search rebuild, uploads and each Wake's pass, cancels each login in progress, stops the bridge it
+// started, and closes core.sqlite. The core takes no call after it.
 func (c *Core) Close() error {
 	c.enter(context.Background())
 	defer c.leave()
+	c.stopSearchRebuild()
 	c.stopUploads(context.Background())
 	c.life.passes.Wait()
 	c.endLogins()

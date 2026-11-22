@@ -93,7 +93,7 @@ func fixtureSearchEncoding(format int64, text string) (string, error) {
 	if word == "" {
 		return searchtext.IndexTextAs(format, text)
 	}
-	return strings.NewReplacer("matchword", word, logtest.Sentinel, word+logtest.Sentinel).
+	return strings.NewReplacer("matchword", word, "message", word+"message", logtest.Sentinel, word+logtest.Sentinel).
 		Replace(searchtext.IndexText7(text)), nil
 }
 
@@ -233,6 +233,42 @@ func TestSearchKeepsOrderedUniqueMatchesDuringRebuild(t *testing.T) {
 		finishSearchRebuild(t, s)
 		assertRebuildMatches(t, s, "matchword 明天见", "eightword 明天见", 3, all)
 		assertRebuildMatches(t, s, "matchword 明天见", "eightword 明天见", 2, all[:2])
+	})
+}
+
+func TestSearchKeepsTiedRowsInOrderAcrossRebuildRanges(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		ctx := t.Context()
+		path := filepath.Join(t.TempDir(), "core.sqlite")
+		messages := numbered(130)
+		messages[0].Text = "matchword"
+		rowids := seedPendingSearch(t, path, messages)
+		before := openSearchFixture(t, path, searchFixtureMigrations(t, searchWithRebuild), ignoreSearchEncoding)
+		if err := before.Write(ctx, func(q *coredb.Queries) error {
+			account, err := q.Account(ctx, coredb.AccountParams{Network: testNetwork, LoginID: "login"})
+			if err != nil {
+				return err
+			}
+			chat, err := q.UpsertChat(ctx, coredb.UpsertChatParams{Key: "another-chat", AccountID: account, Capabilities: "{}"})
+			if err != nil {
+				return err
+			}
+			tied := messages[0]
+			tied.ChatID = chat
+			return inserting(&rowids, tied)(q)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		want := []int64{rowids[0]}
+		assertRebuildMatches(t, before, "matchword", "matchword", 1, want)
+		closeSearchFixture(t, before)
+		s := openSearchFixture(t, path, searchFixtureMigrations(t, searchWithRebuild, requestSearch8), ignoreSearchEncoding)
+		defer closeSearchFixture(t, s)
+		startSearchRebuild(t, s)
+		assertRebuildMatches(t, s, "matchword", "eightword", 1, want)
+		finishSearchRebuild(t, s)
+		assertRebuildMatches(t, s, "matchword", "eightword", 1, want)
 	})
 }
 

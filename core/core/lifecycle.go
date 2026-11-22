@@ -60,6 +60,8 @@ type lifecycle struct {
 	// uploads is the foreground's upload loop, from the Foreground that starts it until the Background or Close that
 	// stops it; nil while none runs.
 	uploads *uploading
+	// searchRebuild belongs to the foreground, like uploads. Background and Close join it before releasing the turn.
+	searchRebuild *rebuildingSearch
 	// passes counts the Wakes whose pass of the memory windows runs after their turn, so Close waits them out. A Wake
 	// adds itself while it has the turn, and Close waits while it has it, so neither runs while the other does.
 	passes sync.WaitGroup
@@ -148,6 +150,7 @@ func (c *Core) Foreground(ctx context.Context, _ *corev1.ForegroundRequest) (*co
 	defer c.leave()
 	c.life.foreground = true
 	c.startUploads(ctx)
+	c.startSearchRebuild(ctx)
 	switch {
 	case !c.life.connected:
 		c.life.connected = true
@@ -197,6 +200,7 @@ func (c *Core) Background(ctx context.Context, req *corev1.BackgroundRequest) (*
 		return &corev1.BackgroundResponse{}, nil
 	}
 	c.life.foreground = false
+	c.stopSearchRebuild()
 	c.stopUploads(ctx)
 	if c.life.connected {
 		c.hold(ctx, backgroundGrace)

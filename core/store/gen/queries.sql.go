@@ -1556,7 +1556,7 @@ SELECT rowid FROM (
     AND message_fts.text MATCH CAST(?3 AS TEXT)
     AND NOT EXISTS (SELECT 1 FROM json_each(CAST(?4 AS TEXT)) AS c WHERE instr(m.text, c.value) = 0)
 )
-ORDER BY sort_ts DESC, seq DESC
+ORDER BY sort_ts DESC, seq DESC, rowid ASC
 LIMIT ?5
 `
 
