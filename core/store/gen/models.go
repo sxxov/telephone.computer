@@ -108,6 +108,15 @@ type SchemaMigration struct {
 	AppliedAt string
 }
 
+type SearchRebuild struct {
+	ID        int64
+	Source    int64
+	Target    int64
+	Desired   int64
+	Cursor    int64
+	HighWater int64
+}
+
 type ServerState struct {
 	ID    int64
 	Etag  string

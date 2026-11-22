@@ -6,6 +6,7 @@ import (
 	"database/sql/driver"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/url"
 
 	"github.com/mattn/go-sqlite3"
@@ -37,7 +38,10 @@ var sqliteWriter = &sqlite3.SQLiteDriver{ConnectHook: func(conn *sqlite3.SQLiteC
 
 // registerSearchText gives each connection the function message_fts's triggers use to index text.
 func registerSearchText(conn *sqlite3.SQLiteConn) error {
-	return conn.RegisterFunc("searchtext_index", searchtext.IndexText, true)
+	if err := conn.RegisterFunc("searchtext_index", searchtext.IndexText7, true); err != nil {
+		return err
+	}
+	return conn.RegisterFunc("searchtext_index_as", searchtext.IndexTextAs, true)
 }
 
 // connector opens connections to one file with the selected SQLite driver.
@@ -87,13 +91,19 @@ func Open(ctx context.Context, path string) (*Store, error) {
 // hold a reader's connect.
 func openReadingThrough(ctx context.Context, path string,
 	through func(driver.Connector) driver.Connector) (*Store, error) {
-	writer := sql.OpenDB(connectorTo(sqliteWriter, path, fmt.Sprintf("_journal_mode=WAL&_synchronous=NORMAL"+
+	return openCoreFile(ctx, path, sqliteWriter, through, Migrations)
+}
+
+func openCoreFile(ctx context.Context, path string, writerDriver *sqlite3.SQLiteDriver,
+	through func(driver.Connector) driver.Connector, migrations fs.FS,
+) (*Store, error) {
+	writer := sql.OpenDB(connectorTo(writerDriver, path, fmt.Sprintf("_journal_mode=WAL&_synchronous=NORMAL"+
 		"&_foreign_keys=on&_secure_delete=on&_txlock=immediate&_busy_timeout=%d", busyTimeout)))
 	readers := sql.OpenDB(through(connectorTo(sqliteReader, path, fmt.Sprintf("mode=ro&_query_only=on&_busy_timeout=%d",
 		busyTimeout))))
 	readers.SetMaxOpenConns(readConns)
 	readers.SetMaxIdleConns(readConns)
-	file, _, err := sqltx.Open(ctx, writer, readers, Migrations)
+	file, _, err := sqltx.Open(ctx, writer, readers, migrations)
 	if err != nil {
 		return nil, fmt.Errorf("migrate core.sqlite: %w", err)
 	}

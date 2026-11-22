@@ -9,12 +9,16 @@
 package searchtext
 
 import (
+	"fmt"
 	"strings"
 	"unicode"
 )
 
 // Tokenizer is the FTS5 tokenize option every index of IndexText uses.
 const Tokenizer = "unicode61 remove_diacritics 2"
+
+// A format names the core migration that introduced its encoding and query plan.
+const format7 = 7
 
 // QueryMaxLength bounds a query, in characters: a search is the words a person types into one line, and longer input
 // is not a query. It bounds the terms one search plans and matches.
@@ -73,7 +77,20 @@ func pairs(run []rune) []string {
 // IndexText is what an index stores for a text: the text with each run of Chinese characters replaced by its single
 // characters and then its pairs, joined to each other and to the surrounding text by single spaces (明天见 becomes
 // 明 天 见 明天 天见). Text without Chinese is unchanged.
-func IndexText(text string) string {
+func IndexText(text string) string { return IndexText7(text) }
+
+// IndexTextAs returns the encoding for the format that wrote the postings.
+func IndexTextAs(format int64, text string) (string, error) {
+	switch format {
+	case format7:
+		return IndexText7(text), nil
+	default:
+		return "", fmt.Errorf("unknown search format %d", format)
+	}
+}
+
+// IndexText7 and its helpers preserve the encoding of migration 0007.
+func IndexText7(text string) string {
 	parts := segments(text)
 	pieces := make([]string, 0, len(parts))
 	for _, part := range parts {
@@ -129,7 +146,19 @@ func (list *unique) add(value string) {
 // Chinese run of one character matches its character and one of two its pair; a longer run matches all its pairs and
 // is confirmed. Other text is one unicode61 phrase with prefix matching, so "kafe" finds "Kafé" and "kafeteria".
 // Every term must match, and each is searched once.
-func ParseQuery(query string) Plan {
+func ParseQuery(query string) Plan { return parseQuery7(query) }
+
+// ParseQueryAs plans a query against postings of the given format.
+func ParseQueryAs(format int64, query string) (Plan, error) {
+	switch format {
+	case format7:
+		return parseQuery7(query), nil
+	default:
+		return Plan{}, fmt.Errorf("unknown search format %d", format)
+	}
+}
+
+func parseQuery7(query string) Plan {
 	terms, confirm := newUnique(), newUnique()
 	for _, word := range strings.FieldsFunc(query, separator) {
 		for _, part := range segments(word) {

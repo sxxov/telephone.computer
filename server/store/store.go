@@ -34,7 +34,7 @@ import (
 )
 
 // Every connection the "sqlite" driver opens has searchtext_index, through which a tenant file's memory_fts indexes a
-// memory's content as searchtext.IndexText writes it.
+// memory's content in format 7 until the server has its own rebuild path.
 func init() {
 	sqlite.MustRegisterDeterministicScalarFunction("searchtext_index", 1,
 		func(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
@@ -42,7 +42,7 @@ func init() {
 			if !ok {
 				return nil, fmt.Errorf("searchtext_index takes text, not %T", args[0])
 			}
-			return searchtext.IndexText(text), nil
+			return searchtext.IndexText7(text), nil
 		})
 }
 
