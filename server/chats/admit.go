@@ -10,26 +10,7 @@ import (
 	"telephone.computer/server/authz"
 	"telephone.computer/server/replica"
 	controldb "telephone.computer/server/store/control/gen"
-	apiv1 "telephone.computer/shared/gen/api/v1"
 )
-
-// Each plan's memorised messages a period (BI-1, C134).
-const (
-	personalMessages = 50_000
-	teamMessages     = 1_000_000
-	companyMessages  = 5_000_000
-	// enterpriseMessages is Company's until the owner names Enterprise's own: an operator provisions the plan, by
-	// contact, and BI-1 gives it no number.
-	enterpriseMessages = companyMessages
-)
-
-// quotas are each plan's messages a period.
-var quotas = map[apiv1.Plan]int64{
-	apiv1.Plan_PLAN_PERSONAL:   personalMessages,
-	apiv1.Plan_PLAN_TEAM:       teamMessages,
-	apiv1.Plan_PLAN_COMPANY:    companyMessages,
-	apiv1.Plan_PLAN_ENTERPRISE: enterpriseMessages,
-}
 
 // Period is when the usage period holding at began, and when the next begins: a UTC month, until store periods arrive
 // with billing (BI-4). A Space's usage is kept by its period's start.
@@ -108,7 +89,7 @@ func (s *Service) usage(ctx context.Context, space string, start time.Time) (use
 		if err != nil {
 			return err
 		}
-		quota = quotas[plan]
+		quota = plan.MonthlyMemorisedMessages()
 		used, err = q.SpaceUsage(ctx, controldb.SpaceUsageParams{SpaceID: space, Period: start.UnixMilli()})
 		return err
 	})

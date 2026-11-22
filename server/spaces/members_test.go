@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"slices"
+	"strconv"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -63,7 +64,7 @@ func newTeam(t *testing.T, plan apiv1.Plan) *team {
 	tm.link = link.GetToken()
 	joining := []string{"ben", "col", "cy"}
 	if plan == apiv1.Plan_PLAN_PERSONAL {
-		joining = nil // its one seat is ana's
+		joining = nil // Begin with the owner as the only member.
 	}
 	for _, user := range append(joining, "dan") {
 		if _, err := tm.s.RequestToJoin(tm.as[user], apiv1server.SpaceServiceRequestToJoinRequest{
@@ -251,7 +252,26 @@ func TestJoiningNeedsTheInvitedAddressAndASeat(t *testing.T) {
 	})
 	t.Run("a full Space", func(t *testing.T) {
 		t.Parallel()
-		tm := newTeam(t, apiv1.Plan_PLAN_PERSONAL)
+		plan := apiv1.Plan_PLAN_PERSONAL
+		tm := newTeam(t, plan)
+		seats := plan.Seats()
+		for occupied := 1; occupied < seats; occupied++ {
+			user := "member" + strconv.Itoa(occupied)
+			member, err := signedIn(t.Context(), tm.f, user, apiv1.Provider_PROVIDER_DEV)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := tm.s.RequestToJoin(member, apiv1server.SpaceServiceRequestToJoinRequest{
+				Token: sensitive.NewSecret(tm.link),
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := tm.s.AcceptJoinRequest(tm.as["ana"], apiv1server.AcceptJoinRequestRequest{
+				SpaceId: space, UserId: user,
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
 		_, err := tm.s.Join(tm.as["eve"], apiv1server.SpaceServiceJoinRequest{InviteId: tm.invite})
 		if connect.CodeOf(err) != connect.CodeFailedPrecondition || !errors.Is(err, authz.ErrNoSeat) {
 			t.Errorf("eve's Join of a full Space = %v; want FailedPrecondition, %v", err, authz.ErrNoSeat)
@@ -260,12 +280,12 @@ func TestJoiningNeedsTheInvitedAddressAndASeat(t *testing.T) {
 		if connect.CodeOf(err) != connect.CodeFailedPrecondition || !errors.Is(err, authz.ErrNoSeat) {
 			t.Errorf("accepting dan into a full Space = %v; want FailedPrecondition, %v", err, authz.ErrNoSeat)
 		}
-		if got := tm.roles(t); len(got) != 1 {
-			t.Errorf("the full Space's members are %v; want ana alone", got)
+		if got := tm.roles(t); len(got) != seats {
+			t.Errorf("the full Space's members are %v; want %d members", got, seats)
 		}
 		usage, err := tm.s.Usage(tm.as["ana"], apiv1server.UsageRequest{SpaceId: space})
-		if err != nil || usage.GetSeats() != 1 || usage.GetMembers() != 1 || usage.GetPlan() != apiv1.Plan_PLAN_PERSONAL {
-			t.Errorf("its Usage = %v, %v; want Personal, one seat, one member", usage, err)
+		if err != nil || usage.GetSeats() != uint32(seats) || usage.GetMembers() != uint32(seats) || usage.GetPlan() != plan {
+			t.Errorf("its Usage = %v, %v; want %v, %d seats and members", usage, err, plan, seats)
 		}
 	})
 }

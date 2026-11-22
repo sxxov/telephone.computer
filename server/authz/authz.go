@@ -353,19 +353,9 @@ func seat(ctx context.Context, q *authzdb.Queries, space string) error {
 	return nil
 }
 
-// Seats is how many members plan allows, its owner among them (BI-1, BI-3); 0 for Enterprise, whose seats an
-// operator provisions, which caps none yet.
+// Seats is how many members plan allows, including its owner (BI-1, BI-3). Zero means no fixed seat limit.
 func Seats(plan apiv1.Plan) int {
-	switch plan {
-	case apiv1.Plan_PLAN_PERSONAL:
-		return 1
-	case apiv1.Plan_PLAN_TEAM:
-		return 10
-	case apiv1.Plan_PLAN_COMPANY:
-		return 100
-	case apiv1.Plan_PLAN_ENTERPRISE, apiv1.Plan_PLAN_UNSPECIFIED:
-	}
-	return 0
+	return plan.Seats()
 }
 
 // refused is a lookup's refusal: why, under code, when it found no row, or the database's error.

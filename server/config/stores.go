@@ -69,8 +69,8 @@ var (
 	basePlanID = regexp.MustCompile(`^[A-Za-z0-9-]{1,63}$`)
 )
 
-// products parses STORE_PRODUCTS into c: each product's plan, by its stored name, one a store sells (an Enterprise
-// Space is provisioned by an operator, never bought), with a product for each store that is on.
+// products parses STORE_PRODUCTS into c: each product's plan, by its stored name, with a product for each store
+// that is on. Each plan must be sold in stores.
 func products(c *Config, v string) error {
 	var listed struct {
 		AppStore   map[string]string            `json:"app_store"`
@@ -115,7 +115,7 @@ func products(c *Config, v string) error {
 func sold(name string) (apiv1.Plan, bool) {
 	var plan apiv1.Plan
 	err := plan.Scan(name)
-	return plan, err == nil && plan != apiv1.Plan_PLAN_ENTERPRISE
+	return plan, err == nil && plan.SoldInStores()
 }
 
 // appID is an app's id at a store, a bundle id or a package name: dot-separated words of letters, digits, dashes and

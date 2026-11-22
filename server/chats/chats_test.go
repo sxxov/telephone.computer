@@ -258,7 +258,7 @@ func TestUploadsOfOneWindowMakeItOnce(t *testing.T) {
 	}{
 		"one upload, then another":                        {racing: 1},
 		"two devices racing, then another":                {racing: 2},
-		"two devices racing for the Space's last message": {racing: 2, used: 49_999},
+		"two devices racing for the Space's last message": {racing: 2, used: apiv1.Plan_PLAN_PERSONAL.MonthlyMemorisedMessages() - 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -350,7 +350,10 @@ func TestAdmissionRefusesWithWhenToRetry(t *testing.T) {
 		after  string
 	}{
 		// the bubble's clock is at 2000-01-01, so the period resets 31 days on
-		"past the quota": {used: 49_999, code: connect.CodeResourceExhausted, why: chats.ErrQuota, after: "2678400"},
+		"past the quota": {
+			used: apiv1.Plan_PLAN_PERSONAL.MonthlyMemorisedMessages() - 1,
+			code: connect.CodeResourceExhausted, why: chats.ErrQuota, after: "2678400",
+		},
 		"past the byte budget": {change: func(req *apiv1server.UploadWindowRequest) {
 			req.Messages[1].Parts[0].Media = apiv1server.WindowMedia{Type: "image/png",
 				Data: sensitive.NewMedia(make([]byte, 3*window.MediaBytesMax+1))}
