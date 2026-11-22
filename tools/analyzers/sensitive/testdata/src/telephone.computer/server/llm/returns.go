@@ -32,7 +32,9 @@ func (d decoded) First() string { return d.Text } // want `a revealed value goes
 // Echo hands back what the package's own call gave it.
 func Echo(s string) string { return s } // want `a revealed value goes where it may leave`
 
-func echoed(t sensitive.Text) int { return len(Echo(sensitive.RevealText(t))) }
+func echoed(t sensitive.Text) int {
+	return len(Echo(sensitive.RevealText(t))) // want `a revealed value goes where it may leave`
+}
 
 // EncodedText hands back what a JSON encoder wrote into its buffer.
 func EncodedText(t sensitive.Text) string {

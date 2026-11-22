@@ -330,3 +330,46 @@ func (x *Index) closed(p *types.Var) bool {
 	_, isFunc := p.Type().Underlying().(*types.Signature)
 	return isFunc && !x.Opened(p) && !x.valuedVars[p]
 }
+
+// OpensArgument reports whether call gives its i'th argument to a tracked parameter that may be given anything.
+// For a multi-result argument i is the result index. A method expression's first argument is the receiver.
+func (x *Index) OpensArgument(call *ast.CallExpr, i int) bool {
+	open := func(key any) bool {
+		params := x.params[key]
+		return len(params) > 0 && x.Opened(params[min(i, len(params)-1)])
+	}
+	fun := ast.Unparen(call.Fun)
+	if sel, ok := fun.(*ast.SelectorExpr); ok {
+		if selection := x.info.Selections[sel]; selection != nil && selection.Kind() == types.MethodExpr {
+			if i == 0 {
+				return false
+			}
+			i--
+		}
+	}
+	switch fn := typeutil.Callee(x.info, call).(type) {
+	case *types.Func:
+		for _, target := range x.reached(fn) {
+			if open(target) {
+				return true
+			}
+		}
+	case nil:
+		if lit, ok := fun.(*ast.FuncLit); ok {
+			return open(lit)
+		}
+	}
+	for _, target := range x.Followed(call) {
+		switch target := target.(type) {
+		case *ast.FuncDecl:
+			if open(x.info.Defs[target.Name].(*types.Func).Origin()) {
+				return true
+			}
+		case *ast.FuncLit:
+			if open(target) {
+				return true
+			}
+		}
+	}
+	return false
+}

@@ -35,7 +35,7 @@ func (f *flow) check(decl *ast.FuncDecl) {
 		}
 		if x, ok := node.(ast.Expr); ok && len(stack) > 0 && !f.name(x, stack[len(stack)-1]) {
 			switch m := f.taint(x); {
-			case m != 0 && !allowed(x, m, stack, fn):
+			case m != 0 && (!allowed(x, m, stack, fn) || f.openArgument(x, stack[len(stack)-1])):
 				f.pass.Reportf(x.Pos(), "%s", f.message(m))
 			case m == 0 && f.foreign(x) && !allowedForeign(x, stack):
 				f.pass.Reportf(x.Pos(), "an error made outside server/ingest and server/llm goes where it may leave the "+
@@ -45,28 +45,6 @@ func (f *flow) check(decl *ast.FuncDecl) {
 		stack = append(stack, node)
 		return true
 	})
-}
-
-// checkWrites reports revealed values that a local call writes through its arguments or receiver to where they
-// do not stay: a package variable, or an exported function's parameter or receiver.
-func (f *flow) checkWrites(call *ast.CallExpr) {
-	fn := typeutil.StaticCallee(f.pass.TypesInfo, call)
-	if fn == nil || fn.Pkg() != f.pass.Pkg || f.encoder(fn) || f.sender(fn) {
-		return
-	}
-	sig := fn.Origin().Signature()
-	if params := sig.Params(); params.Len() > 0 {
-		for i, arg := range call.Args {
-			if m := f.out(params.At(min(i, params.Len()-1))); m != 0 && !f.stays(arg, true) {
-				f.pass.Reportf(arg.Pos(), "%s", f.message(m))
-			}
-		}
-	}
-	if sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr); ok && sig.Recv() != nil {
-		if m := f.out(sig.Recv()); m != 0 && !f.stays(sel.X, true) {
-			f.pass.Reportf(sel.X.Pos(), "%s", f.message(m))
-		}
-	}
 }
 
 func asExpr(node ast.Node) ast.Expr {

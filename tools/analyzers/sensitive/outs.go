@@ -3,6 +3,7 @@ package sensitive
 import (
 	"go/ast"
 	"go/types"
+	"slices"
 
 	"golang.org/x/tools/go/types/typeutil"
 
@@ -111,4 +112,51 @@ func refers(t types.Type, seen map[types.Type]bool) bool {
 		return refers(u.Elem(), seen)
 	}
 	return given.Reference(t)
+}
+
+// openArgument reports whether a call gives a revealed value to a parameter that may be given anything.
+func (f *flow) openArgument(x ast.Expr, parent ast.Node) bool {
+	call, ok := parent.(*ast.CallExpr)
+	if !ok {
+		return false
+	}
+	i := slices.Index(call.Args, x)
+	if i < 0 {
+		return false
+	}
+	fn := typeutil.StaticCallee(f.pass.TypesInfo, call)
+	if f.encoder(fn) || f.sender(fn) {
+		return false
+	}
+	if tuple, ok := f.pass.TypesInfo.TypeOf(x).(*types.Tuple); ok {
+		for j := range tuple.Len() {
+			if f.known.OpensArgument(call, j) && f.result(x, j) != 0 {
+				return true
+			}
+		}
+		return false
+	}
+	return f.known.OpensArgument(call, i)
+}
+
+// checkWrites reports revealed values that a local call writes through its arguments or receiver to where they
+// do not stay: a package variable, or an exported function's parameter or receiver.
+func (f *flow) checkWrites(call *ast.CallExpr) {
+	fn := typeutil.StaticCallee(f.pass.TypesInfo, call)
+	if fn == nil || fn.Pkg() != f.pass.Pkg || f.encoder(fn) || f.sender(fn) {
+		return
+	}
+	sig := fn.Origin().Signature()
+	if params := sig.Params(); params.Len() > 0 {
+		for i, arg := range call.Args {
+			if m := f.out(params.At(min(i, params.Len()-1))); m != 0 && !f.stays(arg, true) {
+				f.pass.Reportf(arg.Pos(), "%s", f.message(m))
+			}
+		}
+	}
+	if sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr); ok && sig.Recv() != nil {
+		if m := f.out(sig.Recv()); m != 0 && !f.stays(sel.X, true) {
+			f.pass.Reportf(sel.X.Pos(), "%s", f.message(m))
+		}
+	}
 }
