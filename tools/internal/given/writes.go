@@ -212,9 +212,14 @@ func Aliases(info *types.Info, x ast.Expr) bool {
 func (x *Index) Aliased(v *types.Var) []ast.Expr {
 	var aliased []ast.Expr
 	for _, val := range x.values[v] {
-		if val.expr != nil && val.result <= 0 && Aliases(x.info, val.expr) && !slices.Contains(x.written[v], val.expr) {
+		if x.aliases(v, val) {
 			aliased = append(aliased, val.expr)
 		}
 	}
 	return aliased
+}
+
+// aliases excludes writes into a part of v. A comma-ok's value can alias what it reads, but its ok holds nothing.
+func (x *Index) aliases(v *types.Var, val value) bool {
+	return val.expr != nil && val.result <= 0 && Aliases(x.info, val.expr) && !slices.Contains(x.written[v], val.expr)
 }

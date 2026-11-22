@@ -240,8 +240,7 @@ func (x *Index) handBack() {
 			}
 			for _, w := range ws {
 				for _, src := range x.values[v] {
-					// a comma-ok's value aliases what it reads, as a plain index's does; its ok holds nothing
-					if src.expr == nil || src.result > 0 || !Aliases(x.info, src.expr) || reached[[2]ast.Expr{src.expr, w}] {
+					if !x.aliases(v, src) || reached[[2]ast.Expr{src.expr, w}] {
 						continue
 					}
 					reached[[2]ast.Expr{src.expr, w}] = true

@@ -105,6 +105,10 @@ func reportInputs(pass *analysis.Pass, walk *given.Walk, name string, arg ast.Ex
 		for _, input := range walk.WriterInputs(arg) {
 			pass.Reportf(input.Pos(), "writer input %s", types.ExprString(input))
 		}
+	case "writtenInputs":
+		if v, ok := pass.TypesInfo.ObjectOf(ident(arg)).(*types.Var); ok && len(walk.Written(v)) > 0 {
+			pass.Reportf(arg.Pos(), "%s is written to", v.Name())
+		}
 	case "leaves":
 		walk.Leaves(arg, func(leaf ast.Expr, result int, hidden bool) {
 			var which string
