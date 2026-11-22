@@ -124,6 +124,7 @@ func lineFields(event any, fallbackStanzaTag string) any {
 	case *events.PushName:
 		copied, info := *event, *event.Message
 		info.Timestamp = info.Timestamp.UTC()
+		info.StanzaTag = cmp.Or(info.StanzaTag, fallbackStanzaTag)
 		copied.Message = &info
 		return copied
 	case *events.KeepAliveTimeout:
