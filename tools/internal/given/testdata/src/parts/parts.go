@@ -305,8 +305,9 @@ func (c *cache) aliased(chat string) {
 
 func (c *cache) fill(p *string, chat string) {
 	q := p
-	*q = strconv.Quote(chat) // want `check is given strconv.Quote\(chat\)`
+	*q = strconv.Quote(chat) // want `check is given strconv.Quote\(chat\)` `lenient is given strconv.Quote\(chat\)`
 	check(*p)
+	lenient(*p)
 }
 
 type deep struct{ ptr *string }
