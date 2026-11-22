@@ -1,0 +1,30 @@
+Subject: [PATCH] msgconv/urlpreview: read only a link preview thumbnail's header for its size
+
+Upstream: not sent. The pull request below is the owner's to send (O-2). It applies unchanged to v0.2611.0 and to main
+at 3f09466.
+
+When a received link preview has a thumbnail but no `thumbnailWidth` or `thumbnailHeight`, the converter learns the
+size by decoding the whole thumbnail with `image.Decode`, then keeps only its bounds. The thumbnail is the sender's
+bytes, and Go's decoders allocate the pixel buffer the header declares before they read a pixel: a 70-byte PNG that
+declares 8192x8192 takes 256 MiB, and a larger declaration runs the process out of memory. That is cheap for any
+contact to send, and fatal on a phone, where the bridge runs in a few tens of MiB.
+
+This reads the size with `image.DecodeConfig`, which parses only the header, as `wa-location.go` already does for a
+location's thumbnail. The preview's width and height are the same for every image that decodes, and come from the
+header alone for one that does not.
+---
+--- a/pkg/msgconv/urlpreview.go
++++ b/pkg/msgconv/urlpreview.go
+@@ -63,10 +63,9 @@ func (mc *MessageConverter) convertURLPreviewToBeeper(ctx context.Context, msg *
+ 		output.ImageHeight = event.IntOrString(msg.GetThumbnailHeight())
+ 		output.ImageWidth = event.IntOrString(msg.GetThumbnailWidth())
+ 		if output.ImageHeight == 0 || output.ImageWidth == 0 {
+-			src, _, err := image.Decode(bytes.NewReader(thumbnailData))
++			cfg, _, err := image.DecodeConfig(bytes.NewReader(thumbnailData))
+ 			if err == nil {
+-				imageBounds := src.Bounds()
+-				output.ImageWidth, output.ImageHeight = event.IntOrString(imageBounds.Max.X), event.IntOrString(imageBounds.Max.Y)
++				output.ImageWidth, output.ImageHeight = event.IntOrString(cfg.Width), event.IntOrString(cfg.Height)
+ 			}
+ 		}
+ 		output.ImageSize = event.IntOrString(len(thumbnailData))
