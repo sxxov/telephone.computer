@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io/fs"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -124,6 +125,19 @@ func TestSearchMigrationQueuesANewerFormatBehindTheActiveRebuild(t *testing.T) {
 			t.Fatalf("chained migration used encoders for %v at open", formats)
 		}
 		assertSearchProgress(t, s, [5]int64{7, 8, 9, 0, 130})
+		var inserted []int64
+		if err := s.Write(t.Context(), inserting(&inserted, message("alice", 135_000, "matchword"))); err != nil {
+			t.Fatal(err)
+		}
+		startSearchRebuild(t, s)
+		assertSearchProgress(t, s, [5]int64{7, 8, 9, 128, 130})
+		startSearchRebuild(t, s)
+		assertSearchProgress(t, s, [5]int64{8, 9, 9, 0, 131})
+		assertRebuildMatches(t, s, "eightword", "nineword", 10, inserted)
+		startSearchRebuild(t, s)
+		finishSearchRebuild(t, s)
+		assertSearchProgress(t, s, [5]int64{8, 9, 9, 131, 131})
+		assertRebuildMatches(t, s, "eightword", "nineword", 10, inserted)
 	})
 }
 
@@ -157,6 +171,17 @@ func TestOpeningALargeSearchIndexSchedulesRebuildWithoutEncoding(t *testing.T) {
 			t.Fatalf("opening the upgrade encoded %d messages, want 0", calls)
 		}
 		assertSearchProgress(t, current, [5]int64{7, 8, 8, 0, largeChat})
+		commit := current.NextCommit()
+		startSearchRebuild(t, current)
+		if calls != 2*128 {
+			t.Fatalf("one step made %d encoder calls, want 128 prior and 128 replacement encodings", calls)
+		}
+		assertSearchProgress(t, current, [5]int64{7, 8, 8, 128, largeChat})
+		select {
+		case <-commit:
+			t.Error("a representation-only commit woke observers")
+		default:
+		}
 	})
 }
 
@@ -168,5 +193,131 @@ func assertSearchProgress(t testing.TB, s *Store, want [5]int64) {
 	})
 	if err != nil || got != want {
 		t.Fatalf("search progress = %v (%v), want %v", got, err, want)
+	}
+}
+
+func TestSearchKeepsOrderedUniqueMatchesDuringRebuild(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "core.sqlite")
+		messages := numbered(130)
+		messages[0].Text = "matchword sharedmatch 明天见"
+		messages[128].Text = "matchword sharedmatch 明天 见"
+		messages[129].Text = "matchword sharedmatch 明天见"
+		rowids := seedPendingSearch(t, path, messages)
+		before := openSearchFixture(t, path, searchFixtureMigrations(t, searchWithRebuild), ignoreSearchEncoding)
+		assertRebuildMatches(t, before, "matchword 明天见", "matchword 明天见", 3, []int64{rowids[129], rowids[0]})
+		closeSearchFixture(t, before)
+
+		var formats []int64
+		s := openSearchFixture(t, path, searchFixtureMigrations(t, searchWithRebuild, requestSearch8), func(format int64) {
+			formats = append(formats, format)
+		})
+		defer closeSearchFixture(t, s)
+		assertRebuildMatches(t, s, "matchword 明天见", "eightword 明天见", 3, []int64{rowids[129], rowids[0]})
+		var inserted []int64
+		if err := s.Write(t.Context(), inserting(&inserted, message("alice", messages[129].SortTs, messages[0].Text))); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(formats, []int64{8}) {
+			t.Errorf("insert used formats %v, want [8]", formats)
+		}
+		assertRebuildMatches(t, s, "matchword 明天见", "eightword 明天见", 2, []int64{inserted[0], rowids[129]})
+		assertRebuildMatches(t, s, "", "eightword 明天见", 3, inserted)
+		assertRebuildMatches(t, s, "matchword 明天见", "", 3, []int64{rowids[129], rowids[0]})
+		startSearchRebuild(t, s)
+		all := []int64{inserted[0], rowids[129], rowids[0]}
+		assertRebuildMatches(t, s, "matchword 明天见", "eightword 明天见", 3, all)
+		assertRebuildMatches(t, s, "matchword 明天见", "eightword 明天见", 2, all[:2])
+		assertRebuildMatches(t, s, "sharedmatch", "sharedmatch", 10, []int64{inserted[0], rowids[129], rowids[128], rowids[0]})
+		finishSearchRebuild(t, s)
+		assertRebuildMatches(t, s, "matchword 明天见", "eightword 明天见", 3, all)
+		assertRebuildMatches(t, s, "matchword 明天见", "eightword 明天见", 2, all[:2])
+	})
+}
+
+func assertRebuildMatches(t testing.TB, s *Store, source, target string, limit int64, want []int64) {
+	var got []int64
+	err := s.Read(t.Context(), func(q *coredb.Queries) (err error) {
+		got, err = searchMessages(t.Context(), q, searchtext.ParseQuery(source), searchtext.ParseQuery(target), limit)
+		return err
+	})
+	if err != nil || !slices.Equal(got, want) {
+		t.Errorf("search found %v (%v), want %v", got, err, want)
+	}
+}
+
+func stepSearchRebuild(t testing.TB, s *Store) bool {
+	done, err := s.RebuildStep(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return done
+}
+
+func startSearchRebuild(t testing.TB, s *Store) {
+	if stepSearchRebuild(t, s) {
+		t.Fatal("step completed the rebuild, want more work")
+	}
+}
+
+func finishSearchRebuild(t testing.TB, s *Store) {
+	if !stepSearchRebuild(t, s) {
+		t.Fatal("step left more work, want rebuild complete")
+	}
+}
+
+func TestRemovingTextDuringSearchRebuildScrubsItsPostingsAndFile(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		rows   []int
+		remove func(*coredb.Queries, int64) error
+	}{
+		{"edit pending", []int{129}, oldTextChanges["edited"]},
+		{"edit converted", []int{0}, oldTextChanges["edited"]},
+		{"delete pending for everyone", []int{129}, textDeletes["deleted for everyone"]},
+		{"delete converted for everyone", []int{0}, textDeletes["deleted for everyone"]},
+		{"cascade both ranges", []int{0, 129}, textDeletes["its chat deleted"]},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				path := filepath.Join(t.TempDir(), "core.sqlite")
+				messages := numbered(130)
+				for i, index := range tc.rows {
+					messages[index].Text = strings.Repeat(logtest.Sentinel+" ", 200)
+					if i == 0 {
+						messages[index].SourceID = sql.NullString{String: "m1", Valid: true}
+					}
+				}
+				rowids := seedPendingSearch(t, path, messages)
+				s := openSearchFixture(t, path, searchFixtureMigrations(t, searchWithRebuild, requestSearch8), ignoreSearchEncoding)
+				defer closeSearchFixture(t, s)
+				startSearchRebuild(t, s)
+				assertIndexedSentinel(t, s, true)
+				if _, held, err := logtest.FileHolds(path); err != nil || !held {
+					t.Fatalf("the file holds old text = %t before Erase, error %v", held, err)
+				}
+				if err := s.Erase(t.Context(), func(q *coredb.Queries) error { return tc.remove(q, rowids[tc.rows[0]]) }); err != nil {
+					t.Fatal(err)
+				}
+				assertIndexedSentinel(t, s, false)
+				assertRebuildMatches(t, s, logtest.Sentinel, fixtureWord(8)+logtest.Sentinel, 10, nil)
+				for _, p := range []string{path, path + "-wal"} {
+					if form, held, err := logtest.FileHolds(p); err != nil || held {
+						t.Errorf("after Erase, %s holds old text = %t (%s), error %v", filepath.Base(p), held, form, err)
+					}
+				}
+			})
+		})
+	}
+}
+
+func assertIndexedSentinel(t testing.TB, s *Store, want bool) {
+	blocks, err := indexed(t.Context(), s)
+	form, held := logtest.Holds(blocks)
+	if err != nil || held != want {
+		t.Fatalf("search segments hold the sentinel = %t (%s), want %t, error %v", held, form, want, err)
 	}
 }

@@ -44,11 +44,16 @@ func Open(ctx context.Context, writer, readers *sql.DB, migrations fs.FS) (*File
 // Write runs fn in a transaction on the writer and commits it unless fn fails (Write): one unit of work, which waits
 // for the writer's transaction before it. A commit closes the channel NextCommit gave out.
 func (f *File) Write(ctx context.Context, fn func(*sql.Tx) error) error {
-	if err := Write(ctx, f.writer, fn); err != nil {
+	if err := f.WriteQuiet(ctx, fn); err != nil {
 		return err
 	}
 	f.committed()
 	return nil
+}
+
+// WriteQuiet commits a representation-only change on the writer without waking observers.
+func (f *File) WriteQuiet(ctx context.Context, fn func(*sql.Tx) error) error {
+	return Write(ctx, f.writer, fn)
 }
 
 // committed closes the channel NextCommit gave out, after a commit, and hands out a new one.

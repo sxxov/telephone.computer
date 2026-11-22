@@ -70,6 +70,15 @@ func (q *Queries) AcknowledgeUpload(ctx context.Context, id int64) error {
 	return err
 }
 
+const advanceSearchRebuild = `-- name: AdvanceSearchRebuild :exec
+UPDATE search_rebuild SET cursor = ?1 WHERE id = 1
+`
+
+func (q *Queries) AdvanceSearchRebuild(ctx context.Context, cursor int64) error {
+	_, err := q.db.ExecContext(ctx, advanceSearchRebuild, cursor)
+	return err
+}
+
 const archiveChat = `-- name: ArchiveChat :exec
 UPDATE chat SET archived = 1, pinned_rank = NULL WHERE id = ?
 `
@@ -476,6 +485,23 @@ func (q *Queries) DeleteReaction(ctx context.Context, arg DeleteReactionParams) 
 		arg.Sender,
 		arg.EmojiID,
 	)
+	return err
+}
+
+const deleteSearchPostings = `-- name: DeleteSearchPostings :exec
+INSERT INTO message_fts (message_fts, rowid, text)
+SELECT 'delete', rowid, searchtext_index_as(CAST(?1 AS INTEGER), text) FROM message
+WHERE rowid > ?2 AND rowid <= ?3 AND text <> ''
+`
+
+type DeleteSearchPostingsParams struct {
+	Format  int64
+	Cursor  int64
+	Through int64
+}
+
+func (q *Queries) DeleteSearchPostings(ctx context.Context, arg DeleteSearchPostingsParams) error {
+	_, err := q.db.ExecContext(ctx, deleteSearchPostings, arg.Format, arg.Cursor, arg.Through)
 	return err
 }
 
@@ -899,6 +925,23 @@ func (q *Queries) InsertMessage(ctx context.Context, arg InsertMessageParams) (i
 	var rowid int64
 	err := row.Scan(&rowid)
 	return rowid, err
+}
+
+const insertSearchPostings = `-- name: InsertSearchPostings :exec
+INSERT INTO message_fts (rowid, text)
+SELECT rowid, searchtext_index_as(CAST(?1 AS INTEGER), text) FROM message
+WHERE rowid > ?2 AND rowid <= ?3 AND text <> ''
+`
+
+type InsertSearchPostingsParams struct {
+	Format  int64
+	Cursor  int64
+	Through int64
+}
+
+func (q *Queries) InsertSearchPostings(ctx context.Context, arg InsertSearchPostingsParams) error {
+	_, err := q.db.ExecContext(ctx, insertSearchPostings, arg.Format, arg.Cursor, arg.Through)
+	return err
 }
 
 const insertUpload = `-- name: InsertUpload :exec
@@ -1498,23 +1541,101 @@ func (q *Queries) RetryFailedUploads(ctx context.Context, now int64) error {
 }
 
 const searchMessages = `-- name: SearchMessages :many
-SELECT m.rowid FROM message AS m
-WHERE m.rowid IN (SELECT message_fts.rowid FROM message_fts WHERE message_fts.text MATCH ?1)
-  AND NOT EXISTS (SELECT 1 FROM json_each(CAST(?2 AS TEXT)) AS c WHERE instr(m.text, c.value) = 0)
-ORDER BY m.sort_ts DESC, m.seq DESC
-LIMIT ?3
+SELECT rowid FROM (
+  SELECT m.rowid, m.sort_ts, m.seq FROM search_rebuild AS r
+  CROSS JOIN message_fts JOIN message AS m ON m.rowid = message_fts.rowid
+  WHERE r.id = 1 AND r.cursor < r.high_water AND CAST(?1 AS TEXT) <> ''
+    AND message_fts.rowid > r.cursor AND message_fts.rowid <= r.high_water
+    AND message_fts.text MATCH CAST(?1 AS TEXT)
+    AND NOT EXISTS (SELECT 1 FROM json_each(CAST(?2 AS TEXT)) AS c WHERE instr(m.text, c.value) = 0)
+  UNION ALL
+  SELECT m.rowid, m.sort_ts, m.seq FROM search_rebuild AS r
+  CROSS JOIN message_fts JOIN message AS m ON m.rowid = message_fts.rowid
+  WHERE r.id = 1 AND CAST(?3 AS TEXT) <> ''
+    AND (message_fts.rowid <= r.cursor OR message_fts.rowid > r.high_water)
+    AND message_fts.text MATCH CAST(?3 AS TEXT)
+    AND NOT EXISTS (SELECT 1 FROM json_each(CAST(?4 AS TEXT)) AS c WHERE instr(m.text, c.value) = 0)
+)
+ORDER BY sort_ts DESC, seq DESC
+LIMIT ?5
 `
 
 type SearchMessagesParams struct {
-	Match   string
-	Confirm string
-	Limit   int64
+	SourceMatch   string
+	SourceConfirm string
+	TargetMatch   string
+	TargetConfirm string
+	Limit         int64
 }
 
-// SearchMessages finds the messages matching a searchtext.Plan, newest first: match is its Match, and confirm its
-// Confirm as a JSON array of strings, each of which a message's text must contain.
+// SearchMessages matches each row against the plan for the format that indexed it. The state row is the outer
+// loop of each CROSS JOIN, so an empty MATCH expression never opens the FTS5 cursor. Confirm values are JSON arrays.
 func (q *Queries) SearchMessages(ctx context.Context, arg SearchMessagesParams) ([]int64, error) {
-	rows, err := q.db.QueryContext(ctx, searchMessages, arg.Match, arg.Confirm, arg.Limit)
+	rows, err := q.db.QueryContext(ctx, searchMessages,
+		arg.SourceMatch,
+		arg.SourceConfirm,
+		arg.TargetMatch,
+		arg.TargetConfirm,
+		arg.Limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var rowid int64
+		if err := rows.Scan(&rowid); err != nil {
+			return nil, err
+		}
+		items = append(items, rowid)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const searchRebuildProgress = `-- name: SearchRebuildProgress :one
+SELECT source, target, desired, cursor, high_water FROM search_rebuild WHERE id = 1
+`
+
+type SearchRebuildProgressRow struct {
+	Source    int64
+	Target    int64
+	Desired   int64
+	Cursor    int64
+	HighWater int64
+}
+
+func (q *Queries) SearchRebuildProgress(ctx context.Context) (SearchRebuildProgressRow, error) {
+	row := q.db.QueryRowContext(ctx, searchRebuildProgress)
+	var i SearchRebuildProgressRow
+	err := row.Scan(
+		&i.Source,
+		&i.Target,
+		&i.Desired,
+		&i.Cursor,
+		&i.HighWater,
+	)
+	return i, err
+}
+
+const searchRebuildRows = `-- name: SearchRebuildRows :many
+SELECT rowid FROM message WHERE rowid > ?1 AND rowid <= ?2 ORDER BY rowid LIMIT ?3
+`
+
+type SearchRebuildRowsParams struct {
+	Cursor    int64
+	HighWater int64
+	BatchSize int64
+}
+
+func (q *Queries) SearchRebuildRows(ctx context.Context, arg SearchRebuildRowsParams) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, searchRebuildRows, arg.Cursor, arg.HighWater, arg.BatchSize)
 	if err != nil {
 		return nil, err
 	}

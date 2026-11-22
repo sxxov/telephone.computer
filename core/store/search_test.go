@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -23,21 +22,7 @@ import (
 // search finds the messages a typed query matches as searchtext plans it, newest first. A plan with nothing to match
 // matches nothing.
 func search(s *Store, query string) ([]int64, error) {
-	plan := searchtext.ParseQuery(query)
-	if plan.Match == "" {
-		return nil, nil
-	}
-	confirm, err := json.Marshal(plan.Confirm)
-	if err != nil {
-		return nil, err
-	}
-	var found []int64
-	err = s.Read(context.Background(), func(q *coredb.Queries) (err error) {
-		found, err = q.SearchMessages(context.Background(), coredb.SearchMessagesParams{Match: plan.Match,
-			Confirm: string(confirm), Limit: 10})
-		return err
-	})
-	return found, err
+	return s.SearchMessages(context.Background(), query, 10)
 }
 
 func TestSearchFindsMessagesAsSearchtextIndexesThemAndFollowsEditsAndDeletes(t *testing.T) {

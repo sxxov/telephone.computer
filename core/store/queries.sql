@@ -319,13 +319,44 @@ FROM chat AS c
 JOIN account AS a ON a.id = c.account_id
 WHERE c.key = @key;
 
--- SearchMessages finds the messages matching a searchtext.Plan, newest first: match is its Match, and confirm its
--- Confirm as a JSON array of strings, each of which a message's text must contain.
+-- name: SearchRebuildProgress :one
+SELECT source, target, desired, cursor, high_water FROM search_rebuild WHERE id = 1;
+
+-- name: SearchRebuildRows :many
+SELECT rowid FROM message WHERE rowid > @cursor AND rowid <= @high_water ORDER BY rowid LIMIT @batch_size;
+
+-- name: DeleteSearchPostings :exec
+INSERT INTO message_fts (message_fts, rowid, text)
+SELECT 'delete', rowid, searchtext_index_as(CAST(@format AS INTEGER), text) FROM message
+WHERE rowid > @cursor AND rowid <= @through AND text <> '';
+
+-- name: InsertSearchPostings :exec
+INSERT INTO message_fts (rowid, text)
+SELECT rowid, searchtext_index_as(CAST(@format AS INTEGER), text) FROM message
+WHERE rowid > @cursor AND rowid <= @through AND text <> '';
+
+-- name: AdvanceSearchRebuild :exec
+UPDATE search_rebuild SET cursor = @cursor WHERE id = 1;
+
+-- SearchMessages matches each row against the plan for the format that indexed it. The state row is the outer
+-- loop of each CROSS JOIN, so an empty MATCH expression never opens the FTS5 cursor. Confirm values are JSON arrays.
 -- name: SearchMessages :many
-SELECT m.rowid FROM message AS m
-WHERE m.rowid IN (SELECT message_fts.rowid FROM message_fts WHERE message_fts.text MATCH @match)
-  AND NOT EXISTS (SELECT 1 FROM json_each(CAST(@confirm AS TEXT)) AS c WHERE instr(m.text, c.value) = 0)
-ORDER BY m.sort_ts DESC, m.seq DESC
+SELECT rowid FROM (
+  SELECT m.rowid, m.sort_ts, m.seq FROM search_rebuild AS r
+  CROSS JOIN message_fts JOIN message AS m ON m.rowid = message_fts.rowid
+  WHERE r.id = 1 AND r.cursor < r.high_water AND CAST(@source_match AS TEXT) <> ''
+    AND message_fts.rowid > r.cursor AND message_fts.rowid <= r.high_water
+    AND message_fts.text MATCH CAST(@source_match AS TEXT)
+    AND NOT EXISTS (SELECT 1 FROM json_each(CAST(@source_confirm AS TEXT)) AS c WHERE instr(m.text, c.value) = 0)
+  UNION ALL
+  SELECT m.rowid, m.sort_ts, m.seq FROM search_rebuild AS r
+  CROSS JOIN message_fts JOIN message AS m ON m.rowid = message_fts.rowid
+  WHERE r.id = 1 AND CAST(@target_match AS TEXT) <> ''
+    AND (message_fts.rowid <= r.cursor OR message_fts.rowid > r.high_water)
+    AND message_fts.text MATCH CAST(@target_match AS TEXT)
+    AND NOT EXISTS (SELECT 1 FROM json_each(CAST(@target_confirm AS TEXT)) AS c WHERE instr(m.text, c.value) = 0)
+)
+ORDER BY sort_ts DESC, seq DESC
 LIMIT @limit;
 
 -- PlannedChats is each chat of keys, a JSON array of the chat keys the server takes memory windows of (core/sync), the
