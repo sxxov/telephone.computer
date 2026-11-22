@@ -12,6 +12,10 @@ import (
 	"maunium.net/go/mautrix/event"
 )
 
+// InitialBackfill is how many of a chat's latest messages its first backfill brings at once. Older history comes by
+// the backfill queue. The number itself is a product default the owner has yet to confirm.
+const InitialBackfill = 50
+
 // Config is the bridgev2 configuration this side needs of every bridge:
 //   - the user, UserID, may send events and log in;
 //   - a send's part is named by the event id this side generates for it, which its row is keyed by; and a delete of
@@ -29,7 +33,7 @@ func Config() *bridgeconfig.BridgeConfig {
 		OutgoingMessageReID:   true,
 		PhoneNumbersInProfile: true,
 		OnlyBridgeTags:        []event.RoomTag{PinnedTag, ArchiveTag},
-		Backfill:              bridgeconfig.BackfillConfig{Enabled: true, MaxInitialMessages: 50},
+		Backfill:              bridgeconfig.BackfillConfig{Enabled: true, MaxInitialMessages: InitialBackfill},
 	}
 }
 
