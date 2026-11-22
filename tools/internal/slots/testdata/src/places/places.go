@@ -68,6 +68,11 @@ func Keys(m map[any]bool, typed map[*T]int) {
 	delete(m, give())    // want `fills \*T into any`
 }
 
+func Constrained[M ~map[any]bool, C ~chan any](m M, ch C) {
+	m[give()] = true // want `fills \*T into any`
+	ch <- give()     // want `fills \*T into any`
+}
+
 // Nowhere: a conversion's operand, an operand, a receiver and a statement.
 func Nowhere() {
 	_ = any(give())    // want `fills no place`

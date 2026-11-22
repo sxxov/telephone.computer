@@ -38,7 +38,7 @@ func short(t types.Type) string {
 // one of whose constraint's terms is.
 func (c *checker) writable(t types.Type) types.Type {
 	if param, ok := t.(*types.TypeParam); ok {
-		for _, term := range terms(param.Constraint()) {
+		for _, term := range names.Terms(param.Constraint()) {
 			if held := c.writable(term); held != nil {
 				return held
 			}
@@ -54,26 +54,6 @@ func (c *checker) writable(t types.Type) types.Type {
 		}
 	}
 	return nil
-}
-
-// terms are the types of the terms of a constraint's type set: each union's, through the interfaces it embeds, or
-// the one type a constraint that is no interface names; none for one of methods only.
-func terms(constraint types.Type) []types.Type {
-	face, ok := constraint.Underlying().(*types.Interface)
-	if !ok {
-		return []types.Type{constraint}
-	}
-	var all []types.Type
-	for embedded := range face.EmbeddedTypes() {
-		if union, ok := embedded.(*types.Union); ok {
-			for term := range union.Terms() {
-				all = append(all, terms(term.Type())...)
-			}
-			continue
-		}
-		all = append(all, terms(embedded)...)
-	}
-	return all
 }
 
 // isOwned reports whether t is one of the owned types.

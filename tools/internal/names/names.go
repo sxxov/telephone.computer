@@ -10,6 +10,25 @@ import (
 	"strconv"
 )
 
+// Terms returns the type terms a constraint names, through unions and embedded interfaces.
+func Terms(constraint types.Type) []types.Type {
+	face, ok := constraint.Underlying().(*types.Interface)
+	if !ok {
+		return []types.Type{constraint}
+	}
+	var all []types.Type
+	for embedded := range face.EmbeddedTypes() {
+		if union, ok := embedded.(*types.Union); ok {
+			for term := range union.Terms() {
+				all = append(all, Terms(term.Type())...)
+			}
+			continue
+		}
+		all = append(all, Terms(embedded)...)
+	}
+	return all
+}
+
 // Binding returns the name file gives the package at importPath, the path's last element when the import names none,
 // or dot when it imports it with a dot; "" and false when file does not import it, or imports it blank.
 func Binding(file *ast.File, importPath string) (local string, dot bool) {

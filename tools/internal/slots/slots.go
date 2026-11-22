@@ -10,6 +10,8 @@ import (
 	"slices"
 
 	"golang.org/x/tools/go/types/typeutil"
+
+	"telephone.computer/tools/internal/names"
 )
 
 // Slot is one part of a value, of type From, and the type To of the place it goes; To is nil where the part is
@@ -48,11 +50,11 @@ func places(info *types.Info, expr ast.Expr, stack []ast.Node) []types.Type {
 	}
 	switch parent := stack[len(stack)-1].(type) {
 	case *ast.SendStmt:
-		if ch, ok := typeOf(info, parent.Chan).Underlying().(*types.Chan); ok && parent.Value == expr {
+		if ch, ok := containerType(typeOf(info, parent.Chan)).(*types.Chan); ok && parent.Value == expr {
 			return []types.Type{ch.Elem()}
 		}
 	case *ast.IndexExpr: // a map's key; a slice's, an array's or a string's index is no place
-		if m, ok := typeOf(info, parent.X).Underlying().(*types.Map); ok && parent.Index == expr {
+		if m, ok := containerType(typeOf(info, parent.X)).(*types.Map); ok && parent.Index == expr {
 			return []types.Type{m.Key()}
 		}
 	case *ast.CallExpr:
@@ -109,6 +111,16 @@ func places(info *types.Info, expr ast.Expr, stack []ast.Node) []types.Type {
 		}
 	}
 	return nil
+}
+
+// containerType uses the underlying type of the only term when t is a single-term type parameter.
+func containerType(t types.Type) types.Type {
+	if param, ok := types.Unalias(t).(*types.TypeParam); ok {
+		if terms := names.Terms(param.Constraint()); len(terms) == 1 {
+			return terms[0].Underlying()
+		}
+	}
+	return t.Underlying()
 }
 
 func typeOf(info *types.Info, expr ast.Expr) types.Type {
