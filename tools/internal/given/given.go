@@ -66,6 +66,8 @@ type Index struct {
 	written map[*types.Var][]ast.Expr
 	through map[*types.Var][]ast.Expr
 	open    map[*types.Var]bool
+	// writerInputs holds the operands of write calls by their destination's root (WriterInputs).
+	writerInputs map[*types.Var][]ast.Expr
 	// late holds the named results a function literal assigns or addresses, which a deferred call may set after any
 	// return.
 	late map[*types.Var]bool
@@ -89,7 +91,8 @@ func run(pass *analysis.Pass) (any, error) {
 	x := &Index{
 		info: pass.TypesInfo, pkg: pass.Pkg, values: map[*types.Var][]value{}, written: map[*types.Var][]ast.Expr{},
 		through: map[*types.Var][]ast.Expr{}, open: map[*types.Var]bool{}, late: map[*types.Var]bool{},
-		returns: map[any][][]value{}, params: map[any][]*types.Var{}, recvs: map[*types.Func]*types.Var{},
+		writerInputs: map[*types.Var][]ast.Expr{},
+		returns:      map[any][][]value{}, params: map[any][]*types.Var{}, recvs: map[*types.Func]*types.Var{},
 		methods: map[string][]*types.Func{}, called: map[*ast.Ident]bool{}, inPlace: map[*ast.FuncLit]bool{},
 		kept: map[*ast.UnaryExpr]bool{}, declares: map[*types.Var]*ast.Ident{}, running: newRunning(),
 	}

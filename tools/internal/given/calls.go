@@ -43,6 +43,7 @@ func (x *Index) recordCall(call *ast.CallExpr) {
 		}
 		return
 	}
+	x.recordWriterCall(call, fn)
 	if i, ok := Destination(x.info, call); ok && i < len(call.Args) {
 		x.destination(call, fn, i)
 		if fn.Pkg() != x.pkg {

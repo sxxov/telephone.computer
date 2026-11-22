@@ -85,6 +85,9 @@ func run(pass *analysis.Pass) (any, error) {
 			}
 			fromVariables(pass, walks["check"], node)
 			call, ok := node.(*ast.CallExpr)
+			if ok && callee(pass, call) == "writerInputs" && len(call.Args) == 1 {
+				reportWriterInputs(pass, index, call.Args[0])
+			}
 			if ok && callee(pass, call) == "leaves" && len(call.Args) == 1 {
 				walks["check"].Leaves(call.Args[0], func(leaf ast.Expr, result int, hidden bool) {
 					var which string
@@ -104,6 +107,12 @@ func run(pass *analysis.Pass) (any, error) {
 		})
 	}
 	return nil, nil
+}
+
+func reportWriterInputs(pass *analysis.Pass, index *given.Index, dst ast.Expr) {
+	for _, input := range index.WriterInputs(dst) {
+		pass.Reportf(input.Pos(), "writer input %s", types.ExprString(input))
+	}
 }
 
 // fromVariables reports each leaf walk reaches from a variable node declares: each field of a struct type named
