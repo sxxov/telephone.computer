@@ -2,6 +2,7 @@ package whatsapp_test
 
 import (
 	"bytes"
+	"reflect"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -275,20 +276,35 @@ func (a *appSends) matrix(entry replay.Entry, line *replay.MatrixResult) {
 	var emoji string
 	var err error
 	target := a.messages[a.last]
+	now := time.Now()
 	switch line.Event {
 	case "matrixreaction":
 		emoji = reacted
-		err = a.started.matrix.React(a.t.Context(), a.chat, partOf(target), emoji, time.Now())
+		err = a.started.matrix.React(a.t.Context(), a.chat, partOf(target), emoji, now)
 	case "matrixreactionremove":
-		// WhatsApp gives a reaction no emoji id: a sender has one reaction to a message.
+		// The app names the reaction by what its row holds.
+		rows := a.reactions()
+		if len(rows) != 1 {
+			a.t.Fatalf("line %d: the chat holds %d reactions to take back, want the app's one", entry.Seq, len(rows))
+		}
 		err = a.started.matrix.Unreact(a.t.Context(), a.chat, bridge.Reaction{To: partOf(target),
-			Sender: string(waid.MakeUserID(a.client.GetLID()))}, time.Now())
+			Sender: rows[0].Sender, EmojiID: rows[0].EmojiID}, now)
 	default:
 		a.t.Fatalf("line %d: the fake cannot serve a Matrix %s", entry.Seq, line.Event)
 	}
 	synctest.Wait()
 	if replay.ErrorKind(err) != line.Error {
 		a.t.Errorf("line %d: the connector answered %q, want %q", entry.Seq, replay.ErrorKind(err), line.Error)
+	}
+	// The row of the app's reaction is the one WhatsApp keys it by: the account's LID in a chat by LID, with no emoji
+	// id, since a sender has one reaction to a message.
+	var want []coredb.Reaction
+	if emoji != "" {
+		want = []coredb.Reaction{{ChatID: a.chat, SourceID: string(target.ID),
+			Sender: string(waid.MakeUserID(a.client.GetLID())), Emoji: emoji, Ts: now.UnixMilli()}}
+	}
+	if got := a.reactions(); !reflect.DeepEqual(got, want) {
+		a.t.Errorf("line %d: the chat holds reactions %+v, want %+v", entry.Seq, got, want)
 	}
 	if reactions, err := a.started.br.DB.Reaction.GetAllToMessage(a.t.Context(), a.login.ID, target.ID); err != nil ||
 		len(reactions) > 1 || emoji != "" && len(reactions) != 1 {
@@ -323,6 +339,19 @@ func (a *appSends) sentRow(entry replay.Entry, rowid int64) {
 		}
 	}
 	a.t.Errorf("line %d: the outbox kept no row of the send", entry.Seq)
+}
+
+// reactions are the reaction rows of the core's chat.
+func (a *appSends) reactions() []coredb.Reaction {
+	var rows []coredb.Reaction
+	if err := a.started.store.Read(a.t.Context(), func(q *coredb.Queries) error {
+		var err error
+		rows, err = q.ChatReactions(a.t.Context(), a.chat)
+		return err
+	}); err != nil {
+		a.t.Fatal(err)
+	}
+	return rows
 }
 
 // partOf is the part bridgev2 keeps as message, as the outbox names a part.

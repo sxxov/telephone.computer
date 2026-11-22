@@ -56,11 +56,18 @@ type network struct {
 	// read are the messages the user's reads in this app reached the network for, in turn. bridgev2 hands a read to
 	// the client in the call that queues it, so only that call's goroutine appends.
 	read []networkid.MessageID
+	// manyReactions is a network whose senders react to a message with any number of emoji, each its own reaction,
+	// which the network names by the emoji; else a sender has one reaction to a message, with no emoji id.
+	manyReactions bool
+	// reacted are the user's reactions in this app that reached the network, in turn, as their emoji; an unreaction
+	// as "". bridgev2 hands each to the client in the call that queues it.
+	reacted []string
 }
 
 var (
 	_ bridgev2.BackfillingNetworkAPI         = client{}
 	_ bridgev2.ReadReceiptHandlingNetworkAPI = client{}
+	_ bridgev2.ReactionHandlingNetworkAPI    = client{}
 )
 
 // client is a login's client of the test network.
@@ -104,6 +111,27 @@ func (c client) HandleMatrixReadReceipt(_ context.Context, receipt *bridgev2.Mat
 		return errors.New("a read of no message bridgev2 holds")
 	}
 	c.n.read = append(c.n.read, receipt.ExactMessage.ID)
+	return nil
+}
+
+func (c client) PreHandleMatrixReaction(_ context.Context, msg *bridgev2.MatrixReaction) (
+	bridgev2.MatrixReactionPreResponse, error,
+) {
+	key := msg.Content.RelatesTo.Key
+	if c.n.manyReactions {
+		return bridgev2.MatrixReactionPreResponse{SenderID: me.Sender, EmojiID: networkid.EmojiID(key), Emoji: key},
+			nil
+	}
+	return bridgev2.MatrixReactionPreResponse{SenderID: me.Sender, Emoji: key, MaxReactions: 1}, nil
+}
+
+func (c client) HandleMatrixReaction(_ context.Context, msg *bridgev2.MatrixReaction) (*database.Reaction, error) {
+	c.n.reacted = append(c.n.reacted, msg.PreHandleResp.Emoji)
+	return nil, nil
+}
+
+func (c client) HandleMatrixReactionRemove(context.Context, *bridgev2.MatrixReactionRemove) error {
+	c.n.reacted = append(c.n.reacted, "")
 	return nil
 }
 

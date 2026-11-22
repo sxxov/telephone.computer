@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"maunium.net/go/mautrix/bridgev2"
+	"maunium.net/go/mautrix/bridgev2/database"
 	"maunium.net/go/mautrix/bridgev2/networkid"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -77,14 +78,33 @@ func (c *Connector) Send(ctx context.Context, chat int64, text Text) (int64, err
 	return rowid, nil
 }
 
-// React queues the user's reaction of emoji to a part of chat, at a time. bridgev2 keeps the reaction under the event
-// id of the user's reaction to the part with the emoji id the network gives it (GenerateReactionEventID), as it keeps
-// one that arrives, so the event's own id names nothing.
+// errUnnamedReaction is a reaction bridgev2 handled that it named no reaction event for: it does with
+// outgoing_message_re_id set.
+var errUnnamedReaction = errors.New("bridgev2 named no reaction for a reaction the network took")
+
+// React queues the user's reaction of emoji to a part of chat, at a time, and once the network has it, writes its row.
+// bridgev2 keeps the reaction under the event id of the user's reaction to the part with the emoji id the network
+// gives it (GenerateReactionEventID), as it keeps one that arrives, and answers that id, so the row is keyed as one
+// that arrives is: by the sender and emoji id the network gave. The event's own id names nothing. A reaction that
+// replaces the user's last, on a network where a sender has one reaction to a message, redacts the last through this
+// side before bridgev2 answers, so the new row replaces the last.
 func (c *Connector) React(ctx context.Context, chat int64, to Part, emoji string, at time.Time) error {
-	return c.queue(ctx, "react", &event.Event{Type: event.EventReaction, ID: otherEventID(), RoomID: roomID(chat),
+	res := c.dispatch(ctx, &event.Event{Type: event.EventReaction, ID: otherEventID(), RoomID: roomID(chat),
 		Timestamp: at.UnixMilli(), Content: event.Content{Parsed: &event.ReactionEventContent{
 			RelatesTo: event.RelatesTo{Type: event.RelAnnotation, EventID: to.eventID(chat), Key: emoji},
 		}}})
+	if err := handled("react", res); err != nil {
+		return err
+	}
+	reaction, ok := eventOf(res.EventID)
+	if !ok || reaction.kind != reactionEvent || reaction.chat != chat {
+		return fmt.Errorf("react: %w", errUnnamedReaction)
+	}
+	return c.write(ctx, "react", func(q *coredb.Queries) error {
+		return upsertReaction(ctx, q, chat, &database.Reaction{MessageID: networkid.MessageID(reaction.message),
+			SenderID: networkid.UserID(reaction.sender), EmojiID: networkid.EmojiID(reaction.emoji), Emoji: emoji,
+			Timestamp: at}, nil)
+	})
 }
 
 // Reaction is one sender's reaction to a part, by what its row holds.
@@ -94,22 +114,30 @@ type Reaction struct {
 	Sender, EmojiID string
 }
 
-// Unreact queues the removal of the user's reaction to a part of chat at a time: the redaction of the event bridgev2
-// keeps it under.
+// Unreact queues the removal of the user's reaction to a part of chat at a time, the redaction of the event bridgev2
+// keeps it under, and once bridgev2 has handed it to the network, deletes its row: bridgev2 tells this side of no
+// redaction the user sent.
 func (c *Connector) Unreact(ctx context.Context, chat int64, r Reaction, at time.Time) error {
-	reaction := reactionEventID(chat, networkid.MessageID(r.To.Message), networkid.PartID(r.To.Part),
+	redacts := reactionEventID(chat, networkid.MessageID(r.To.Message), networkid.PartID(r.To.Part),
 		networkid.UserID(r.Sender), networkid.EmojiID(r.EmojiID))
-	return c.queue(ctx, "unreact", &event.Event{Type: event.EventRedaction, ID: otherEventID(), Redacts: reaction,
+	reaction, _ := eventOf(redacts)
+	if err := c.queue(ctx, "unreact", &event.Event{Type: event.EventRedaction, ID: otherEventID(), Redacts: redacts,
 		RoomID: roomID(chat), Timestamp: at.UnixMilli(),
-		Content: event.Content{Parsed: &event.RedactionEventContent{Redacts: reaction}}})
+		Content: event.Content{Parsed: &event.RedactionEventContent{Redacts: redacts}}}); err != nil {
+		return err
+	}
+	return c.erase(ctx, "unreact", func(q *coredb.Queries) error { return redact(ctx, q, reaction) })
 }
 
-// queue hands evt, the user's, to bridgev2 as Matrix delivers an event, and returns whether bridgev2 took it. An error
-// bridgev2 returns can quote what it was handed, the network's ids and the user's words among it, so queue returns it
-// as a sensitive.Err: it prints as sensitive.Redacted, and errors.Is still sees it, so the apps get its kind, never its
-// text.
+// queue hands evt, the user's, to bridgev2 as Matrix delivers an event, and returns whether bridgev2 took it (handled).
 func (c *Connector) queue(ctx context.Context, what string, evt *event.Event) error {
-	res := c.dispatch(ctx, evt)
+	return handled(what, c.dispatch(ctx, evt))
+}
+
+// handled is whether bridgev2 took an event, as it answered. An error bridgev2 returns can quote what it was handed,
+// the network's ids and the user's words among it, so handled returns it as a sensitive.Err: it prints as
+// sensitive.Redacted, and errors.Is still sees it, so the apps get its kind, never its text.
+func handled(what string, res bridgev2.EventHandlingResult) error {
 	switch {
 	case res.Error != nil:
 		return fmt.Errorf("%s: %w", what, sensitive.NewErr(res.Error))
