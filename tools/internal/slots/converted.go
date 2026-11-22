@@ -15,8 +15,10 @@ func Converted(info *types.Info, node ast.Node, stack []ast.Node) []Slot {
 		return nil
 	}
 	places, _ := Of(info, expr, stack)
-	if call, ok := stack[len(stack)-1].(*ast.CallExpr); ok && call.Fun != expr && info.Types[call.Fun].IsType() {
-		places = []Slot{{From: info.TypeOf(expr), To: info.TypeOf(call.Fun)}}
+	if call, ok := stack[len(stack)-1].(*ast.CallExpr); ok {
+		if place, ok := ExplicitConversion(info, call); ok && call.Args[0] == expr {
+			places = []Slot{place}
+		}
 	}
 	var conversions []Slot
 	for _, place := range places {
@@ -25,6 +27,14 @@ func Converted(info *types.Info, node ast.Node, stack []ast.Node) []Slot {
 		}
 	}
 	return conversions
+}
+
+// ExplicitConversion returns the source and destination types when call is a conversion.
+func ExplicitConversion(info *types.Info, call *ast.CallExpr) (Slot, bool) {
+	if len(call.Args) == 1 && info.Types[call.Fun].IsType() {
+		return Slot{From: info.TypeOf(call.Args[0]), To: info.TypeOf(call.Fun)}, true
+	}
+	return Slot{}, false
 }
 
 // anyValue reports whether a place of type t takes a value of any type: an interface, or a type parameter

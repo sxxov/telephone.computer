@@ -6,7 +6,49 @@ import (
 	"go/types"
 
 	"telephone.computer/tools/internal/names"
+	"telephone.computer/tools/internal/slots"
 )
+
+// openAssignedFields checks the types a declaration or assignment transfers, including each tuple result.
+func (x *Index) openAssignedFields(exprs []ast.Expr, parent ast.Node) {
+	for _, expr := range exprs {
+		t := x.info.TypeOf(expr)
+		if _, tuple := t.(*types.Tuple); !tuple && structValue(t) == nil {
+			continue
+		}
+		places, _ := slots.Of(x.info, expr, []ast.Node{parent})
+		for _, place := range places {
+			x.openStructFields(place)
+		}
+	}
+}
+
+// openStructFields marks fields the index cannot follow by name across a change of struct type.
+func (x *Index) openStructFields(place slots.Slot) {
+	from, to := structValue(place.From), structValue(place.To)
+	if from == nil || to == nil || types.Identical(from, to) {
+		return
+	}
+	for field := range to.Underlying().(*types.Struct).Fields() {
+		if field.Pkg() == x.pkg {
+			x.open[field.Origin()] = true
+		}
+	}
+}
+
+// structValue returns the struct type held directly or through a pointer.
+func structValue(t types.Type) types.Type {
+	if t == nil {
+		return nil
+	}
+	if ptr, ok := t.Underlying().(*types.Pointer); ok {
+		t = ptr.Elem()
+	}
+	if _, ok := t.Underlying().(*types.Struct); ok {
+		return t
+	}
+	return nil
+}
 
 // What runs a function the package writes into a field of its own: a call through the field, when the index sees
 // every write into it (followFields).

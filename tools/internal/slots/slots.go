@@ -77,9 +77,10 @@ func places(info *types.Info, expr ast.Expr, stack []ast.Node) []types.Type {
 		all := make([]types.Type, len(parent.Names))
 		for j, name := range parent.Names {
 			switch {
+			case name.Name == "_":
 			case parent.Type != nil:
 				all[j] = typeOf(info, parent.Type)
-			case name.Name != "_":
+			default:
 				all[j] = typeOf(info, name)
 			}
 		}

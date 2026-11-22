@@ -35,6 +35,7 @@ import (
 
 	"telephone.computer/tools/internal/names"
 	"telephone.computer/tools/internal/scope"
+	"telephone.computer/tools/internal/slots"
 )
 
 // Analyzer indexes a package's files outside its tests and generated code. Its result is the package's *Index: each
@@ -228,6 +229,9 @@ func (x *Index) record(file *ast.File) {
 			x.body(node, x.info.TypeOf(node).(*types.Signature), node.Type, node.Body)
 		case *ast.CallExpr:
 			x.recordCall(node)
+			if place, ok := slots.ExplicitConversion(x.info, node); ok {
+				x.openStructFields(place)
+			}
 		case *ast.Ident:
 			if fn, ok := x.info.Uses[node].(*types.Func); ok && x.Valued(node) {
 				if x.decls[fn.Origin()] != nil && (fn.Signature().Recv() == nil || x.fieldOf[node] != nil) { // runsDeclared
@@ -243,7 +247,9 @@ func (x *Index) record(file *ast.File) {
 			x.selected(node)
 		case *ast.AssignStmt:
 			x.assignAll(node)
+			x.openAssignedFields(node.Rhs, node)
 		case *ast.ValueSpec:
+			x.openAssignedFields(node.Values, node)
 			for i, name := range node.Names {
 				switch {
 				case len(node.Values) == len(node.Names):
