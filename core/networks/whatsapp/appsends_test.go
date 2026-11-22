@@ -2,7 +2,6 @@ package whatsapp_test
 
 import (
 	"bytes"
-	"fmt"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -17,8 +16,6 @@ import (
 	"maunium.net/go/mautrix/bridgev2"
 	"maunium.net/go/mautrix/bridgev2/database"
 	"maunium.net/go/mautrix/bridgev2/networkid"
-	"maunium.net/go/mautrix/event"
-	"maunium.net/go/mautrix/id"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/bridge"
@@ -133,7 +130,6 @@ type appSends struct {
 	unserved map[types.MessageID]string            // each recorded send's id the replay did not serve, to why
 	last     types.MessageID                       // the last served send's recorded id
 	unnamed  types.MessageID                       // the replay's id of the last send whose line records none
-	reaction id.EventID                            // bridgev2's event of the app's last reaction
 }
 
 // openOwnChat makes the portal of the account's own chat, as bridgev2 makes one for a chat the user opens, and finds
@@ -226,20 +222,22 @@ func (a *appSends) send(entry replay.Entry, line *replay.SendResult) {
 	if line.Error != "" {
 		a.t.Fatalf("line %d: the fake cannot refuse a send yet", entry.Seq)
 	}
-	text := line.Message.GetConversation() + line.Message.GetExtendedTextMessage().GetText()
-	content := &event.MessageEventContent{MsgType: event.MsgText, Body: text}
+	text := bridge.Text{Sender: string(waid.MakeUserID(a.client.GetLID())),
+		Body: line.Message.GetConversation() + line.Message.GetExtendedTextMessage().GetText(), At: time.Now()}
 	if quoted := line.Message.GetExtendedTextMessage().GetContextInfo().GetStanzaID(); quoted != "" {
 		target, ok := a.messages[quoted]
 		if !ok {
 			a.t.Fatalf("line %d: a reply to a message no line sent", entry.Seq)
 		}
-		content.RelatesTo = (&event.RelatesTo{}).SetReplyTo(target.MXID)
+		text.ReplyTo = partOf(target)
 	}
 	a.server.AnswerSend(line.Response.Timestamp)
-	if result := a.queue(&event.Event{Type: event.EventMessage, ID: bridge.SendEventID(a.chat, a.pending(text)),
-		Content: event.Content{Parsed: content}}); !result.Success {
-		a.t.Fatalf("line %d: the connector failed the send: %v", entry.Seq, result.Error)
+	rowid, err := a.started.matrix.Send(a.t.Context(), a.chat, text)
+	synctest.Wait()
+	if err != nil {
+		a.t.Fatalf("line %d: bridgev2 took no send: %v", entry.Seq, err)
 	}
+	a.sentRow(entry, rowid)
 	sent := a.sentOne(entry)
 	a.ids[line.Response.ID] = sent.ID
 	if want, got := sendFields(line.Message, a.ids), sendFields(sent.Message, nil); sent.To != line.To ||
@@ -269,34 +267,32 @@ func (a *appSends) kept(entry replay.Entry, response whatsmeow.SendResponse, rep
 	a.messages[response.ID] = message
 }
 
-// matrix has the app send the Matrix event a MatrixResult line names, which the case recorded no more of: a reaction,
-// to the last served send, or the removal of the app's last reaction, by the event bridgev2 keeps it as. The connector
-// handles it as the line says, and the account's phone opens the reaction it sent.
+// matrix has the app send what a MatrixResult line names, which the case recorded no more of, through the outbox's
+// door: a reaction to the last served send, or the removal of the app's reaction to it. The connector handles it as
+// the line says, and the account's phone opens the reaction it sent.
 func (a *appSends) matrix(entry replay.Entry, line *replay.MatrixResult) {
-	evt := &event.Event{ID: id.EventID(fmt.Sprintf("$app-%d", entry.Seq))}
+	const reacted = "👍"
 	var emoji string
+	var err error
 	target := a.messages[a.last]
 	switch line.Event {
 	case "matrixreaction":
-		emoji = "👍"
-		evt.Type = event.EventReaction
-		evt.Content.Parsed = &event.ReactionEventContent{RelatesTo: event.RelatesTo{Type: event.RelAnnotation,
-			EventID: target.MXID, Key: emoji}}
+		emoji = reacted
+		err = a.started.matrix.React(a.t.Context(), a.chat, partOf(target), emoji, time.Now())
 	case "matrixreactionremove":
-		evt.Type, evt.Redacts = event.EventRedaction, a.reaction
-		evt.Content.Parsed = &event.RedactionEventContent{Redacts: a.reaction}
+		// WhatsApp gives a reaction no emoji id: a sender has one reaction to a message.
+		err = a.started.matrix.Unreact(a.t.Context(), a.chat, bridge.Reaction{To: partOf(target),
+			Sender: string(waid.MakeUserID(a.client.GetLID()))}, time.Now())
 	default:
 		a.t.Fatalf("line %d: the fake cannot serve a Matrix %s", entry.Seq, line.Event)
 	}
-	if result := a.queue(evt); replay.ErrorKind(result.Error) != line.Error {
-		a.t.Errorf("line %d: the connector answered %q, want %q", entry.Seq, replay.ErrorKind(result.Error),
-			line.Error)
+	synctest.Wait()
+	if replay.ErrorKind(err) != line.Error {
+		a.t.Errorf("line %d: the connector answered %q, want %q", entry.Seq, replay.ErrorKind(err), line.Error)
 	}
 	if reactions, err := a.started.br.DB.Reaction.GetAllToMessage(a.t.Context(), a.login.ID, target.ID); err != nil ||
 		len(reactions) > 1 || emoji != "" && len(reactions) != 1 {
 		a.t.Fatalf("line %d: bridgev2 keeps %d reactions to the message, %v", entry.Seq, len(reactions), err)
-	} else if emoji != "" {
-		a.reaction = reactions[0].MXID
 	}
 	sent := a.sentOne(entry)
 	a.unnamed = sent.ID
@@ -307,31 +303,31 @@ func (a *appSends) matrix(entry replay.Entry, line *replay.MatrixResult) {
 	}
 }
 
-// pending writes the row of a send of text from this device, as the outbox does before it queues the send, and
-// returns its rowid.
-func (a *appSends) pending(text string) int64 {
-	ctx := a.t.Context()
-	var rowid int64
-	err := a.started.store.Write(ctx, func(q *coredb.Queries) error {
+// sentRow checks the row of the send the outbox wrote as rowid is sent: the network took it.
+func (a *appSends) sentRow(entry replay.Entry, rowid int64) {
+	var parts []coredb.Message
+	err := a.started.store.Read(a.t.Context(), func(q *coredb.Queries) error {
 		var err error
-		rowid, err = q.InsertMessage(ctx, coredb.InsertMessageParams{ChatID: a.chat, SortTs: time.Now().UnixMilli(),
-			Sender: string(waid.MakeUserID(a.client.GetLID())), FromMe: true, Text: text,
-			Status: corev1.MessageStatus_MESSAGE_STATUS_PENDING})
+		parts, err = q.ChatParts(a.t.Context(), a.chat)
 		return err
 	})
 	if err != nil {
 		a.t.Fatal(err)
 	}
-	return rowid
+	for _, part := range parts {
+		if part.Rowid == rowid {
+			if part.Status != corev1.MessageStatus_MESSAGE_STATUS_SENT {
+				a.t.Errorf("line %d: the send's row is %s, want sent", entry.Seq, part.Status)
+			}
+			return
+		}
+	}
+	a.t.Errorf("line %d: the outbox kept no row of the send", entry.Seq)
 }
 
-// queue queues evt for bridgev2 in the account's own chat as the user's, as the outbox does, and returns how the
-// connector handled it.
-func (a *appSends) queue(evt *event.Event) bridgev2.EventHandlingResult {
-	evt.RoomID, evt.Sender, evt.Timestamp = a.portal.MXID, bridge.UserID, time.Now().UnixMilli()
-	result := a.started.br.QueueMatrixEvent(a.t.Context(), evt)
-	synctest.Wait()
-	return result
+// partOf is the part bridgev2 keeps as message, as the outbox names a part.
+func partOf(message *database.Message) bridge.Part {
+	return bridge.Part{Message: string(message.ID), Part: string(message.PartID)}
 }
 
 // sentOne is the one message the connector sent for entry.

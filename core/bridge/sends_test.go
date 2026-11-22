@@ -17,29 +17,14 @@ import (
 	"telephone.computer/shared/sqlitetest"
 )
 
-// sendFromApp is the user sending text from this device at their nth time, as the outbox sends it: a pending row of
-// its own, then its message event, queued for bridgev2 under the row's event id.
+// sendFromApp is the user sending text from this device at their nth time, through the outbox's door.
 func (b *bridged) sendFromApp(ctx context.Context, key networkid.PortalKey, n int, body string) error {
 	before, err := b.read(ctx, key)
 	if err != nil {
 		return err
 	}
-	chat := before.chat.ID
-	var rowid int64
-	if err := b.store.Write(ctx, func(q *coredb.Queries) error {
-		rowid, err = q.InsertMessage(ctx, coredb.InsertMessageParams{ChatID: chat, SortTs: at(n).UnixMilli(),
-			Sender: string(me.Sender), FromMe: true, Text: body, Status: corev1.MessageStatus_MESSAGE_STATUS_PENDING})
-		return err
-	}); err != nil {
-		return err
-	}
-	res := b.bridge.QueueMatrixEvent(ctx, &event.Event{Type: event.EventMessage, ID: SendEventID(chat, rowid),
-		RoomID: roomID(chat), Sender: UserID, Timestamp: at(n).UnixMilli(),
-		Content: event.Content{Parsed: &event.MessageEventContent{MsgType: event.MsgText, Body: body}}})
-	if !res.Success && res.Error == nil {
-		return errors.New("bridgev2 ignored the send")
-	}
-	return nil
+	_, err = b.matrix.Send(ctx, before.chat.ID, Text{Sender: string(me.Sender), Body: body, At: at(n)})
+	return err
 }
 
 // pending is the row of a send from this device, at the user's nth time, before the network answers it.

@@ -147,6 +147,7 @@ type started struct {
 	network *connector.WhatsAppConnector
 	store   *store.Store
 	logged  *logtest.Writer
+	matrix  *bridge.Connector // the core's Matrix side, which the outbox sends through
 }
 
 // startBridge starts bridgev2 over the product's WhatsApp network and the core's Matrix side, dialing server alone.
@@ -165,7 +166,8 @@ func startBridge(t *testing.T, server *whatsapptest.Server) started {
 		t.Fatal(err)
 	}
 	t.Cleanup(br.Stop) // before the fake closes, so no login reconnects to a fake that is gone
-	return started{br: br, network: whatsapp.Upstream(product.Connector), store: core, logged: logged}
+	return started{br: br, network: whatsapp.Upstream(product.Connector), store: core, logged: logged,
+		matrix: connector}
 }
 
 // byCode links by pairing code: the user gives the account's number, and the phone's owner types the code the login

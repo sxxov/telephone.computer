@@ -29,7 +29,6 @@ import (
 	"telephone.computer/core/store"
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/shared/logging"
-	"telephone.computer/shared/sensitive"
 )
 
 // The room tags this side reads as pinned and archived. A network package's config sets its connector's pinned_tag
@@ -168,10 +167,8 @@ var errNotQueued = errors.New("bridgev2 ignored the event")
 // Read is the user's read of a chat in this app up to a part, the message and part ids its row holds, at a time. It
 // reads the chat's rows as a read on another device does (readTo), then queues the read for bridgev2 as Matrix
 // delivers one, an ephemeral receipt of the part's event, which bridgev2 hands to the login's client as the read of
-// that exact message. bridgev2 reports no answer from the network: a read the network refused is logged there.
-//
-// An error bridgev2 returns can quote what it was handed, the network's ids among it, so Read returns it as a
-// sensitive.Err: it prints as sensitive.Redacted, and errors.Is still sees it, so the apps get its kind, never its text.
+// that exact message, through the outbox's door (queue). bridgev2 reports no answer from the network: a read the
+// network refused is logged there.
 func (c *Connector) Read(ctx context.Context, chat int64, message, part string, at time.Time) error {
 	if err := c.write(ctx, "read", func(q *coredb.Queries) error {
 		return readTo(ctx, q, chat, message, part)
@@ -181,15 +178,8 @@ func (c *Connector) Read(ctx context.Context, chat int64, message, part string, 
 	receipt := event.ReceiptEventContent{}
 	receipt.Set(partEventID(chat, networkid.MessageID(message), networkid.PartID(part)), event.ReceiptTypeRead,
 		UserID, event.ReadReceipt{Timestamp: at})
-	res := c.bridge.QueueMatrixEvent(ctx, &event.Event{Type: event.EphemeralEventReceipt, RoomID: roomID(chat),
+	return c.queue(ctx, "read", &event.Event{Type: event.EphemeralEventReceipt, RoomID: roomID(chat),
 		Content: event.Content{Parsed: &receipt}, Mautrix: event.MautrixInfo{EventSource: event.SourceEphemeral}})
-	switch {
-	case res.Error != nil:
-		return fmt.Errorf("read: %w", sensitive.NewErr(res.Error))
-	case !res.Success && !res.Queued:
-		return fmt.Errorf("read: %w", errNotQueued)
-	}
-	return nil
 }
 
 // GenerateContentURI names a network's media, which the network fetches when the user opens it.
