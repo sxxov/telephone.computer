@@ -10,3 +10,12 @@ extend google.protobuf.MethodOptions {
   // and the core's client both read it.
   bool session_free = 50000;
 }
+
+extend google.protobuf.EnumValueOptions {
+  // Members the plan allows, including the owner. Zero means no fixed seat limit.
+  uint32 seats = 50000;
+  // Messages the plan can memorise each month.
+  int64 monthly_memorised_messages = 50001;
+  // Whether the plan can be purchased through the app stores.
+  bool sold_in_stores = 50002;
+}

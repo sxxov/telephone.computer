@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package api.v1;
 
+import "api/v1/options.proto";
 import "buf/validate/validate.proto";
 import "google/protobuf/timestamp.proto";
 import "privacy/v1/privacy.proto";
@@ -133,12 +134,13 @@ service SpaceService {
 
 // Plan is what a Space is sold as (BI-1): its seats and its monthly memorised messages.
 enum Plan {
-  PLAN_UNSPECIFIED = 0;
-  PLAN_PERSONAL = 1;
-  PLAN_TEAM = 2;
-  PLAN_COMPANY = 3;
+  PLAN_UNSPECIFIED = 0 [(seats) = 0, (monthly_memorised_messages) = 0, (sold_in_stores) = false];
+  PLAN_PERSONAL = 1 [(seats) = 1, (monthly_memorised_messages) = 50000, (sold_in_stores) = true];
+  PLAN_TEAM = 2 [(seats) = 10, (monthly_memorised_messages) = 1000000, (sold_in_stores) = true];
+  PLAN_COMPANY = 3 [(seats) = 100, (monthly_memorised_messages) = 5000000, (sold_in_stores) = true];
   // By contact, provisioned by an operator, never chosen in the app.
-  PLAN_ENTERPRISE = 4;
+  // Uses Company's monthly quota until the owner sets Enterprise's quota.
+  PLAN_ENTERPRISE = 4 [(seats) = 0, (monthly_memorised_messages) = 5000000, (sold_in_stores) = false];
 }
 
 // Role is a member's role in a Space (SP-6).
@@ -357,7 +359,7 @@ message SpaceServiceInviteRequest {
     (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
     (buf.validate.field).string.uuid = true
   ];
-  // At most a Company plan's seats.
+  // At most the largest seat count of any plan sold in stores.
   repeated string emails = 2 [
     (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
     (buf.validate.field).repeated = {
