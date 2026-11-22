@@ -286,8 +286,8 @@ func (s *Server) session(open *session) error {
 
 // answer answers one info query from device: the media hosts, its prekeys (an upload, kept count of, and the count),
 // the keys of a device to start a session with, each user's devices, an app state collection with nothing new, a
-// profile picture as not set, a keepalive or passive mode with an empty result, and anything else as not implemented,
-// as WhatsApp answers a query it does not know.
+// profile picture as not set, a privacy token's issue, a keepalive or passive mode with an empty result, and anything
+// else as not implemented, as WhatsApp answers a query it does not know.
 func (s *Server) answer(device types.JID, query *waBinary.Node) waBinary.Node {
 	result := resultOf(query)
 	switch query.Attrs["xmlns"] {
@@ -338,6 +338,10 @@ func (s *Server) answer(device types.JID, query *waBinary.Node) waBinary.Node {
 			Attrs: waBinary.Attrs{"name": collection.Attrs["name"], "version": "1"}}}}}
 	case "w:profile:picture": // as for an account that set none
 		return queryError(result, "404", "item-not-found")
+	case "privacy": // a privacy token the client issues to a chat it sends to, which the server takes
+		if _, issue := query.GetOptionalChildByTag("tokens"); !issue || query.Attrs["type"] != "set" {
+			return queryError(result, "501", "feature-not-implemented")
+		}
 	case "passive", "w:p":
 	default:
 		return queryError(result, "501", "feature-not-implemented")

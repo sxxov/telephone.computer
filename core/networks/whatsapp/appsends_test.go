@@ -1,0 +1,358 @@
+package whatsapp_test
+
+import (
+	"bytes"
+	"fmt"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"go.mau.fi/mautrix-whatsapp/pkg/connector"
+	"go.mau.fi/mautrix-whatsapp/pkg/waid"
+	"go.mau.fi/whatsmeow"
+	"go.mau.fi/whatsmeow/proto/waE2E"
+	"go.mau.fi/whatsmeow/types"
+	"go.mau.fi/whatsmeow/types/events"
+	"google.golang.org/protobuf/proto"
+	"maunium.net/go/mautrix/bridgev2"
+	"maunium.net/go/mautrix/bridgev2/database"
+	"maunium.net/go/mautrix/bridgev2/networkid"
+	"maunium.net/go/mautrix/event"
+	"maunium.net/go/mautrix/id"
+
+	corev1 "telephone.computer/core/api/gen/core/v1"
+	"telephone.computer/core/bridge"
+	"telephone.computer/core/networks/whatsapp/whatsapptest"
+	"telephone.computer/core/replay"
+	"telephone.computer/core/replay/replaytest"
+	coredb "telephone.computer/core/store/gen"
+	"telephone.computer/shared/chatkey"
+)
+
+// mautrix-whatsapp, under bridgev2 and the core's Matrix side, is the fake's client and replays app-sends line by line.
+// The case's companion links by pairing code, as the recording's device of the account, and the case begins at the
+// login's next connection, as the recording does. Each app send reaches the connector as the outbox queues it: a
+// pending row, then its message event. The connector sends it through whatsmeow; the fake acknowledges it at its
+// recorded time, and the account's phone opens it. Each receipt comes back as the server relays it. Each send equals
+// its line field for field, and so does each event the client dispatches, but for what sendFields and
+// whatsapptest.Compare leave out, with the line's message ids mapped to the replay's (the client draws each id). The
+// case's media sends, and their receipts, are not served (unserved).
+func TestTheConnectorReplaysAppSendsAgainstTheFake(t *testing.T) {
+	entries := recordedCase(t, "app-sends")
+	synctest.Test(t, func(t *testing.T) {
+		server := whatsapptest.New(t)
+		phone := server.PhoneWithLID(user, recordedCompanion(t, entries))
+		started := startBridge(t, server)
+		u, err := started.br.GetUserByMXID(t.Context(), bridge.UserID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		login, err := started.network.CreateLogin(t.Context(), u, connector.LoginFlowIDPhone)
+		if err != nil {
+			t.Fatal(err)
+		}
+		step := byCode(nil)(t, login, phone)
+		synctest.Wait()
+		played := &appSends{t: t, server: server, started: started, login: step.CompleteParams.UserLogin,
+			ids: map[types.MessageID]types.MessageID{}, messages: map[types.MessageID]*database.Message{},
+			unserved: map[types.MessageID]string{}}
+		played.openOwnChat(firstSend(t, entries).Response.Chat)
+		client := played.login.Client.(*connector.WhatsAppClient)
+		client.Disconnect()
+		synctest.Wait()
+		if sent := server.Sent(); len(sent) > 0 {
+			t.Fatalf("linking sent %d messages", len(sent))
+		}
+		played.client, played.seen = client, whatsapptest.Watch(client.Client)
+		for _, entry := range entries {
+			played.serve(entry)
+		}
+		for _, extra := range played.seen.Rest() {
+			t.Errorf("the client dispatched a %T no line records", extra)
+		}
+		if sent := server.Sent(); len(sent) > 0 {
+			t.Errorf("the connector sent %d messages no line records", len(sent))
+		}
+		if errs := started.logged.String(); errs != "" {
+			t.Errorf("bridgev2 or the connector logged errors: %s", errs)
+		}
+	})
+}
+
+// recordedCase is the named seed case's lines.
+func recordedCase(t *testing.T, name string) []replay.Entry {
+	entries, err := replay.ReadRecording(bytes.NewReader(replaytest.Case(t, "whatsapp", name)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return entries
+}
+
+// firstSend is the case's first send line.
+func firstSend(t *testing.T, entries []replay.Entry) *replay.SendResult {
+	for _, entry := range entries {
+		if send, ok := entry.Decoded.(*replay.SendResult); ok {
+			return send
+		}
+	}
+	t.Fatal("the case holds no send")
+	return nil
+}
+
+// recordedCompanion is the recording client's own LID, with its device, as its first send names it.
+func recordedCompanion(t *testing.T, entries []replay.Entry) types.JID {
+	if sender := firstSend(t, entries).Response.Sender; sender.Server == types.HiddenUserServer {
+		return sender
+	}
+	t.Fatal("the case's first send is not by the client's LID")
+	return types.EmptyJID
+}
+
+// unserved is why the replay does not serve the send of message, or "" when it does. The core's Matrix side has no
+// media for a send yet: its intent's DownloadMedia refuses every call, so the connector could not read a file to send.
+func unserved(message *waE2E.Message) string {
+	if message.GetImageMessage() != nil || message.GetVideoMessage() != nil || message.GetDocumentMessage() != nil ||
+		message.GetAudioMessage() != nil || message.GetStickerMessage() != nil {
+		return "the core's Matrix side has no media for a send"
+	}
+	return ""
+}
+
+// appSends serves a case's lines to the connector's login and takes what each makes it do.
+type appSends struct {
+	t        *testing.T
+	server   *whatsapptest.Server
+	started  started
+	login    *bridgev2.UserLogin
+	client   *connector.WhatsAppClient
+	seen     *whatsapptest.Dispatched
+	portal   *bridgev2.Portal
+	chat     int64                                 // the core's chat of the portal
+	ids      map[types.MessageID]types.MessageID   // each recorded send's id, to the replay's
+	messages map[types.MessageID]*database.Message // each recorded send's id, to bridgev2's message of it
+	unserved map[types.MessageID]string            // each recorded send's id the replay did not serve, to why
+	last     types.MessageID                       // the last served send's recorded id
+	unnamed  types.MessageID                       // the replay's id of the last send whose line records none
+	reaction id.EventID                            // bridgev2's event of the app's last reaction
+}
+
+// openOwnChat makes the portal of the account's own chat, as bridgev2 makes one for a chat the user opens, and finds
+// the core's chat the Matrix side made of it.
+func (a *appSends) openOwnChat(chat types.JID) {
+	ctx := a.t.Context()
+	portal, err := a.started.br.GetPortalByKey(ctx, networkid.PortalKey{ID: waid.MakePortalID(chat),
+		Receiver: a.login.ID})
+	if err == nil {
+		err = portal.CreateMatrixRoom(ctx, a.login, nil)
+	}
+	var row coredb.Chat
+	if err == nil {
+		err = a.started.store.Read(ctx, func(q *coredb.Queries) error {
+			row, err = q.Chat(ctx, chatkey.Of(a.started.network.GetName().NetworkID, string(a.login.ID),
+				string(portal.ID)))
+			return err
+		})
+	}
+	if err != nil {
+		a.t.Fatalf("opening the account's own chat: %v", err)
+	}
+	a.portal, a.chat = portal, row.ID
+}
+
+// serve does what makes the connector, or its client, do what entry recorded, then checks it did. A kind it cannot
+// serve fails, named.
+func (a *appSends) serve(entry replay.Entry) {
+	switch line := entry.Decoded.(type) {
+	case *events.Connected:
+		// As bridgev2 starts a login: its socket lives until the bridge stops, not until t's context ends just before
+		// the bridge's cleanup, when a socket closing on its own races whatsmeow's disconnect.
+		a.client.Connect(a.login.Log.WithContext(a.started.br.BackgroundCtx))
+		a.take(entry, line)
+	case *events.OfflineSyncCompleted:
+		// The greeting before it ends with the offline sync.
+		a.take(entry, line)
+	case *events.Receipt:
+		a.receipt(entry, line)
+	case *replay.SendResult:
+		a.send(entry, line)
+	case *replay.MatrixResult:
+		a.matrix(entry, line)
+	default:
+		a.t.Fatalf("line %d: the fake cannot serve a %s %s", entry.Seq, entry.Kind, entry.Type)
+	}
+}
+
+// take takes the event the client dispatched for entry and checks it equals want, entry's event with the replay's ids.
+func (a *appSends) take(entry replay.Entry, want any) {
+	event, err := a.seen.Take(want)
+	if err != nil {
+		a.t.Fatalf("line %d: %v", entry.Seq, err)
+	}
+	if err := whatsapptest.Compare(event, want); err != nil {
+		a.t.Errorf("line %d: %v", entry.Seq, err)
+	}
+}
+
+// receipt has the fake relay line, about the replay's messages, and the client dispatch it. A receipt about an
+// unserved send is not served either. A receipt is the one line that names a reaction's id, so an id no send line
+// recorded is the last send whose line records none.
+func (a *appSends) receipt(entry replay.Entry, line *events.Receipt) {
+	mapped := *line
+	mapped.MessageIDs = make([]types.MessageID, len(line.MessageIDs))
+	for i, recorded := range line.MessageIDs {
+		if _, skipped := a.unserved[recorded]; skipped {
+			return
+		}
+		replayed, ok := a.ids[recorded]
+		if !ok && a.unnamed != "" {
+			replayed, a.ids[recorded], a.unnamed = a.unnamed, a.unnamed, ""
+		} else if !ok {
+			a.t.Fatalf("line %d: a receipt about a message no line sent", entry.Seq)
+		}
+		mapped.MessageIDs[i] = replayed
+	}
+	if err := a.server.ServeReceipt(a.client.Client.Store.GetJID(), &mapped); err != nil {
+		a.t.Fatalf("line %d: %v", entry.Seq, err)
+	}
+	a.take(entry, &mapped)
+}
+
+// send has the app send the line's message, as the outbox will, and checks what the connector sent and what it kept.
+func (a *appSends) send(entry replay.Entry, line *replay.SendResult) {
+	if why := unserved(line.Message); why != "" {
+		a.unserved[line.Response.ID] = why
+		return
+	}
+	if line.Error != "" {
+		a.t.Fatalf("line %d: the fake cannot refuse a send yet", entry.Seq)
+	}
+	text := line.Message.GetConversation() + line.Message.GetExtendedTextMessage().GetText()
+	content := &event.MessageEventContent{MsgType: event.MsgText, Body: text}
+	if quoted := line.Message.GetExtendedTextMessage().GetContextInfo().GetStanzaID(); quoted != "" {
+		target, ok := a.messages[quoted]
+		if !ok {
+			a.t.Fatalf("line %d: a reply to a message no line sent", entry.Seq)
+		}
+		content.RelatesTo = (&event.RelatesTo{}).SetReplyTo(target.MXID)
+	}
+	a.server.AnswerSend(line.Response.Timestamp)
+	if result := a.queue(&event.Event{Type: event.EventMessage, ID: bridge.SendEventID(a.chat, a.pending(text)),
+		Content: event.Content{Parsed: content}}); !result.Success {
+		a.t.Fatalf("line %d: the connector failed the send: %v", entry.Seq, result.Error)
+	}
+	sent := a.sentOne(entry)
+	a.ids[line.Response.ID] = sent.ID
+	if want, got := sendFields(line.Message, a.ids), sendFields(sent.Message, nil); sent.To != line.To ||
+		!proto.Equal(want, got) {
+		a.t.Errorf("line %d: the connector sent %v to %s, want %v to %s", entry.Seq, got, sent.To, want, line.To)
+	}
+	a.kept(entry, line.Response, sent.ID)
+	a.last = line.Response.ID
+}
+
+// kept checks the connector kept the send as WhatsApp answered it, response with the replay's id: bridgev2's message
+// for it names its chat, its sender and their device, and its time. Of the response's fields, left out: DebugTimings,
+// which time the replay's run; and ServerID, which WhatsApp gives a newsletter's message alone and the connector
+// keeps none of.
+func (a *appSends) kept(entry replay.Entry, response whatsmeow.SendResponse, replayed types.MessageID) {
+	message, err := a.started.br.DB.Message.GetFirstPartByID(a.t.Context(), a.login.ID,
+		waid.MakeMessageID(response.Chat, response.Sender, replayed))
+	if err != nil || message == nil {
+		a.t.Fatalf("line %d: the connector kept no message for the send as WhatsApp answered it: %v", entry.Seq, err)
+	}
+	device := message.Metadata.(*waid.MessageMetadata).SenderDeviceID
+	if message.SenderID != waid.MakeUserID(response.Sender) || device != response.Sender.Device ||
+		!message.Timestamp.Equal(response.Timestamp) {
+		a.t.Errorf("line %d: the connector kept the send from %s:%d at %s, want %s at %s", entry.Seq,
+			message.SenderID, device, message.Timestamp.UTC(), response.Sender, response.Timestamp.UTC())
+	}
+	a.messages[response.ID] = message
+}
+
+// matrix has the app send the Matrix event a MatrixResult line names, which the case recorded no more of: a reaction,
+// to the last served send, or the removal of the app's last reaction, by the event bridgev2 keeps it as. The connector
+// handles it as the line says, and the account's phone opens the reaction it sent.
+func (a *appSends) matrix(entry replay.Entry, line *replay.MatrixResult) {
+	evt := &event.Event{ID: id.EventID(fmt.Sprintf("$app-%d", entry.Seq))}
+	var emoji string
+	target := a.messages[a.last]
+	switch line.Event {
+	case "matrixreaction":
+		emoji = "👍"
+		evt.Type = event.EventReaction
+		evt.Content.Parsed = &event.ReactionEventContent{RelatesTo: event.RelatesTo{Type: event.RelAnnotation,
+			EventID: target.MXID, Key: emoji}}
+	case "matrixreactionremove":
+		evt.Type, evt.Redacts = event.EventRedaction, a.reaction
+		evt.Content.Parsed = &event.RedactionEventContent{Redacts: a.reaction}
+	default:
+		a.t.Fatalf("line %d: the fake cannot serve a Matrix %s", entry.Seq, line.Event)
+	}
+	if result := a.queue(evt); replay.ErrorKind(result.Error) != line.Error {
+		a.t.Errorf("line %d: the connector answered %q, want %q", entry.Seq, replay.ErrorKind(result.Error),
+			line.Error)
+	}
+	if reactions, err := a.started.br.DB.Reaction.GetAllToMessage(a.t.Context(), a.login.ID, target.ID); err != nil ||
+		len(reactions) > 1 || emoji != "" && len(reactions) != 1 {
+		a.t.Fatalf("line %d: bridgev2 keeps %d reactions to the message, %v", entry.Seq, len(reactions), err)
+	} else if emoji != "" {
+		a.reaction = reactions[0].MXID
+	}
+	sent := a.sentOne(entry)
+	a.unnamed = sent.ID
+	reaction := sent.Message.GetReactionMessage()
+	if sent.Type != "reaction" || reaction.GetText() != emoji || reaction.GetKey().GetID() != a.ids[a.last] {
+		a.t.Errorf("line %d: the connector sent a %s %q to %s, want a reaction %q to the last send", entry.Seq,
+			sent.Type, reaction.GetText(), reaction.GetKey().GetID(), emoji)
+	}
+}
+
+// pending writes the row of a send of text from this device, as the outbox does before it queues the send, and
+// returns its rowid.
+func (a *appSends) pending(text string) int64 {
+	ctx := a.t.Context()
+	var rowid int64
+	err := a.started.store.Write(ctx, func(q *coredb.Queries) error {
+		var err error
+		rowid, err = q.InsertMessage(ctx, coredb.InsertMessageParams{ChatID: a.chat, SortTs: time.Now().UnixMilli(),
+			Sender: string(waid.MakeUserID(a.client.GetLID())), FromMe: true, Text: text,
+			Status: corev1.MessageStatus_MESSAGE_STATUS_PENDING})
+		return err
+	})
+	if err != nil {
+		a.t.Fatal(err)
+	}
+	return rowid
+}
+
+// queue queues evt for bridgev2 in the account's own chat as the user's, as the outbox does, and returns how the
+// connector handled it.
+func (a *appSends) queue(evt *event.Event) bridgev2.EventHandlingResult {
+	evt.RoomID, evt.Sender, evt.Timestamp = a.portal.MXID, bridge.UserID, time.Now().UnixMilli()
+	result := a.started.br.QueueMatrixEvent(a.t.Context(), evt)
+	synctest.Wait()
+	return result
+}
+
+// sentOne is the one message the connector sent for entry.
+func (a *appSends) sentOne(entry replay.Entry) whatsapptest.Send {
+	sent := a.server.Sent()
+	if len(sent) != 1 || sent[0].Message == nil {
+		a.t.Fatalf("line %d: the connector sent %d messages the phone opened, want 1", entry.Seq, len(sent))
+	}
+	return sent[0]
+}
+
+// sendFields is a copy of a sent message with what its comparison leaves out cleared, and the ids it names mapped
+// through ids, unless nil. Left out: the message secret, key material whatsmeow draws for each send, which no
+// recording keeps.
+func sendFields(message *waE2E.Message, ids map[types.MessageID]types.MessageID) *waE2E.Message {
+	copied := proto.CloneOf(message)
+	if context := copied.GetMessageContextInfo(); context != nil {
+		context.MessageSecret = nil
+	}
+	if context := copied.GetExtendedTextMessage().GetContextInfo(); context.GetStanzaID() != "" && ids != nil {
+		context.StanzaID = proto.String(ids[context.GetStanzaID()])
+	}
+	return copied
+}
