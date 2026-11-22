@@ -208,7 +208,7 @@ func (c *Core) Background(ctx context.Context, req *corev1.BackgroundRequest) (*
 }
 
 // Wake runs one bounded pass while the app is away, and returns deadlineMargin before the request's deadline at the
-// latest. A doorbell runs the background sync of the one login it names, with the doorbell, or connects that login for
+// latest. A doorbell runs the background sync of the one login it names, with nothing of the doorbell, or connects that login for
 // refreshFor when its connector has no background sync (pass), and runs nothing when it names no login the core
 // knows: running another login would show its network that the two accounts are linked. A refresh, which has no
 // doorbell, connects every login for refreshFor and then disconnects them; it runs no background sync, which would
@@ -275,7 +275,7 @@ func (c *Core) login(reference string) *bridgev2.UserLogin {
 	return c.named(reference)
 }
 
-// pass runs ul's background sync within ctx, with the doorbell that named ul as its RawData, as bridgev2's RunOnce
+// pass runs ul's background sync within ctx, with the params doorbell.Decode gave, as bridgev2's RunOnce
 // runs a login's. A connector with no background sync has its login connected for at most refreshFor instead, as
 // RunOnce's fallback does, and then disconnected, even when a Foreground ends the pass: that Foreground then connects
 // every login.

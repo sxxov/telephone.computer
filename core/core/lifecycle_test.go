@@ -464,11 +464,13 @@ var scenarios = map[string]scenario{
 		}, ring(time.Minute)},
 		a: []string{"connect@0s", "probe@0s"}, b: []string{"connect@0s", "probe@0s"},
 	},
-	// Running another login would show its network that the two accounts are linked.
-	"a doorbell runs the pass of the login it names alone, with the doorbell as the OS delivered it": {
+	// Running another login would show its network that the two accounts are linked. The pass takes nothing of the
+	// payload the OS delivered, the doorbell's reference included: its network reads keys of its own push there, as
+	// mautrix-whatsapp reads "data", and ours carries nothing of the network's push (RFC §5.6).
+	"a doorbell runs the pass of the login it names alone, with nothing of the doorbell": {
 		steps: []step{ring(time.Minute), func(_ *Core, a, _ *client) error {
-			if a.raw != a.doorbell() {
-				return fmt.Errorf("a's pass took the doorbell %q; want %q", a.raw, a.doorbell())
+			if a.raw != "{}" {
+				return fmt.Errorf("a's pass took %q of the doorbell; want an empty object", a.raw)
 			}
 			return nil
 		}},

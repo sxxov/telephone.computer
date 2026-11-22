@@ -547,7 +547,7 @@ handle`, and a `PlatformHost` callback interface.
   deadline the OS states and never picks one: where the OS states none, as Android's ON_STOP does, it sends none, and
   the core bounds the call by a constant of its own (§8.4). Screens never start or stop machinery.
 - **The lifecycle drives bridgev2's own calls.** Each login's client connects and disconnects. `Wake` with a doorbell
-  runs `ConnectBackground` for the one login the doorbell names, with the doorbell as `RawData`, or connects that login
+  runs `ConnectBackground` for the one login the doorbell names, with `RawData` `{}`, or connects that login
   for at most 20 s when its connector has no background mode. Without a doorbell, `Wake` connects every login for at
   most 20 s. Those are `RunOnce`'s two branches, 20 s included, but `Wake` does not call it: `RunOnce` serves a process
   that runs the bridge once, so it starts the connectors and stops the whole bridge when it returns, while the core's
@@ -599,7 +599,8 @@ The existing design is kept, and it generalizes. bridgev2 already has a push-reg
    minted when it registered the channel, and carries nothing of the network's push.
 4. The phone wakes the core, which connects that login alone, fetches and decrypts locally and decides what to show.
    mautrix-whatsapp answers a push's `pn` to WhatsApp when it has one; ours never has one, and track N measures
-   whether that costs deliveries.
+   whether that costs deliveries. The core decodes the doorbell's reference and passes `RawData` `{}`, so no
+   connector reads anything of the OS payload as its own push.
 
 **Android** already works: 0.73–0.87 s median from push to notification.
 
