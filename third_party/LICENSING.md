@@ -53,6 +53,7 @@ file leaves the tree.
 | `third_party/gen/go.mau.fi/whatsmeow/keepalive.go`, changed by `third_party/patches/go.mau.fi/whatsmeow/0001-send-a-keepalive-ping-on-request.patch`; it keeps its Exhibit A notice | `go.mau.fi/whatsmeow`, `keepalive.go` | `core/go.mod`'s requirement | MPL-2.0 |
 | `third_party/gen/maunium.net/go/mautrix/`: every file of the module but its dotfiles, `LICENSE` kept, which `mise run gen` copies | `maunium.net/go/mautrix`, the whole module | `core/go.mod`'s requirement | MPL-2.0 |
 | `third_party/gen/maunium.net/go/mautrix/event/relations.go`, `bridgev2/networkinterface.go`, `bridgev2/portal.go` and `bridgev2/portalbackfill.go`, changed by `third_party/patches/maunium.net/go/mautrix/0001-carry-a-replys-quoted-copy-in-m-in-reply-to.patch` (`portal.go` also by `0002-redact-an-unheld-messages-deterministic-event-on-remove.patch`); each keeps its Exhibit A notice | `maunium.net/go/mautrix`, `event/` and `bridgev2/` | `core/go.mod`'s requirement | MPL-2.0 |
+| `third_party/gen/maunium.net/go/mautrix/bridgev2/queue.go`, changed by `third_party/patches/maunium.net/go/mautrix/0003-take-no-message-for-a-command-with-an-empty-command-prefix.patch`; it keeps its Exhibit A notice | `maunium.net/go/mautrix`, `bridgev2/` | `core/go.mod`'s requirement | MPL-2.0 |
 
 ## MPL-2.0 files we carry or change
 
