@@ -1,7 +1,6 @@
 package sensitive
 
 import (
-	"go/ast"
 	"go/types"
 
 	"telephone.computer/tools/internal/names"
@@ -16,30 +15,6 @@ func typeName(t types.Type) string {
 		return names.Full(n.Obj())
 	}
 	return ""
-}
-
-// root is the local variable an expression names, through fields, elements, dereferences and address-taking, or nil:
-// for a package variable, and for _.
-func root(info *types.Info, x ast.Expr) *types.Var {
-	switch x := ast.Unparen(x).(type) {
-	case *ast.Ident:
-		if v, ok := info.ObjectOf(x).(*types.Var); ok && !v.IsField() && (v.Pkg() == nil || v.Parent() != v.Pkg().Scope()) {
-			return v
-		}
-	case *ast.SelectorExpr:
-		if _, ok := info.Selections[x]; ok {
-			return root(info, x.X)
-		}
-	case *ast.IndexExpr:
-		return root(info, x.X)
-	case *ast.SliceExpr:
-		return root(info, x.X)
-	case *ast.StarExpr:
-		return root(info, x.X)
-	case *ast.UnaryExpr:
-		return root(info, x.X)
-	}
-	return nil
 }
 
 // reveal marks what a Reveal function the package may call returns. Unauthorized calls are reported separately.

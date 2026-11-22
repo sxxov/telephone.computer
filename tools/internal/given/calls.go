@@ -172,7 +172,7 @@ func (x *Index) lateIn(body *ast.BlockStmt, ftype *ast.FuncType) {
 		return
 	}
 	late := func(target ast.Expr) {
-		if v := x.root(target); v != nil && named[v] {
+		if v := x.Root(target); v != nil && named[v] {
 			x.late[v] = true
 		}
 	}
@@ -206,22 +206,26 @@ func (x *Index) lateIn(body *ast.BlockStmt, ftype *ast.FuncType) {
 	})
 }
 
-// root is the variable an assignment's target writes into, through fields, indexes, slices and dereferences, or nil.
-func (x *Index) root(expr ast.Expr) *types.Var {
+// Root is the variable expr names through fields, indexes, slices, dereferences and address-taking, or nil.
+func (x *Index) Root(expr ast.Expr) *types.Var {
 	switch expr := ast.Unparen(expr).(type) {
 	case *ast.Ident:
 		v, _ := x.info.ObjectOf(expr).(*types.Var)
 		return v
 	case *ast.SelectorExpr:
 		if sel := x.info.Selections[expr]; sel != nil && sel.Kind() == types.FieldVal {
-			return x.root(expr.X)
+			return x.Root(expr.X)
 		}
 	case *ast.IndexExpr:
-		return x.root(expr.X)
+		return x.Root(expr.X)
 	case *ast.StarExpr:
-		return x.root(expr.X)
+		return x.Root(expr.X)
 	case *ast.SliceExpr:
-		return x.root(expr.X)
+		return x.Root(expr.X)
+	case *ast.UnaryExpr:
+		if expr.Op == token.AND {
+			return x.Root(expr.X)
+		}
 	}
 	return nil
 }

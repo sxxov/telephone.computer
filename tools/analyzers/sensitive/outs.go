@@ -50,7 +50,7 @@ func (f *flow) settleOuts() {
 				f.pass.TypesInfo.Selections[sel].Kind() != types.MethodVal {
 				return true
 			}
-			if v := root(f.pass.TypesInfo, sel.X); v != nil && fn.Origin().Signature().Recv() != nil &&
+			if v := f.localRoot(sel.X); v != nil && fn.Origin().Signature().Recv() != nil &&
 				refers(v.Type(), map[types.Type]bool{}) {
 				for _, copied := range f.copies(v) {
 					hands = append(hands, handing{copied, fn.Origin().Signature().Recv()})
@@ -82,7 +82,7 @@ func (f *flow) copies(v *types.Var) []*types.Var {
 			continue // its callers' arguments are judged at each call (writtenOut)
 		}
 		for _, source := range f.known.Aliased(u) {
-			if r := root(f.pass.TypesInfo, source); r != nil && !seen[r] {
+			if r := f.localRoot(source); r != nil && !seen[r] {
 				seen[r] = true
 				all = append(all, r)
 			}

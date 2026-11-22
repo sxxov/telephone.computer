@@ -82,7 +82,7 @@ func (f *flow) outlives(lhs ast.Expr, m mark) bool {
 	case f.ownField(lhs):
 		return true
 	case f.foreignField(lhs):
-		return root(f.pass.TypesInfo, lhs) == nil
+		return f.localRoot(lhs) == nil
 	}
 	return !f.stays(lhs, false, m)
 }

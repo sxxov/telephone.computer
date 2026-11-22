@@ -170,7 +170,7 @@ func (f *flow) staysIn(lhs ast.Expr, through bool, m mark, seen map[*types.Var]b
 	if ident, ok := ast.Unparen(lhs).(*ast.Ident); ok && ident.Name == "_" {
 		return true
 	}
-	v := root(f.pass.TypesInfo, lhs)
+	v := f.localRoot(lhs)
 	if v == nil || f.exposedField(lhs, m) {
 		return false
 	}
@@ -196,6 +196,15 @@ func (f *flow) staysIn(lhs ast.Expr, through bool, m mark, seen map[*types.Var]b
 		}
 	}
 	return true
+}
+
+// localRoot is the root the flow rule may follow. Package variables leave it at once.
+func (f *flow) localRoot(expr ast.Expr) *types.Var {
+	v := f.known.Root(expr)
+	if v == nil || v.IsField() || v.Pkg() != nil && v.Parent() == v.Pkg().Scope() {
+		return nil
+	}
+	return v
 }
 
 // reaches says a write into lhs changes what the variable it names refers to.
@@ -346,7 +355,7 @@ func (f *flow) allowedForeign(x ast.Expr, stack []ast.Node) bool {
 			if ident, ok := ast.Unparen(lhs).(*ast.Ident); ok && ident.Name == "_" {
 				continue
 			}
-			if root(info, lhs) == nil || f.exposedField(lhs, revealed) {
+			if f.localRoot(lhs) == nil || f.exposedField(lhs, revealed) {
 				return false
 			}
 		}

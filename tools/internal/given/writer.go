@@ -2,7 +2,6 @@ package given
 
 import (
 	"go/ast"
-	"go/token"
 	"go/types"
 	"slices"
 )
@@ -10,7 +9,7 @@ import (
 // WriterInputs returns the expressions written by calls directly on or into the variable that dst is rooted in.
 // This index includes writes through io.Writer methods, buffer write methods, io.WriteString and the fmt.Fprint family.
 // It is separate from Written and the walk's values so callers choose how to handle writes to arbitrary writers.
-func (x *Index) WriterInputs(dst ast.Expr) []ast.Expr { return x.writerInputs[x.writerRoot(dst)] }
+func (x *Index) WriterInputs(dst ast.Expr) []ast.Expr { return x.writerInputs[x.Root(dst)] }
 
 // recordWriterCall indexes the destination and operands of a statically named write call.
 func (x *Index) recordWriterCall(call *ast.CallExpr, fn *types.Func) {
@@ -43,16 +42,9 @@ func (x *Index) recordWriterCall(call *ast.CallExpr, fn *types.Func) {
 }
 
 func (x *Index) recordWriterInputs(dst ast.Expr, args []ast.Expr) {
-	if v := x.writerRoot(dst); v != nil {
+	if v := x.Root(dst); v != nil {
 		x.writerInputs[v] = append(x.writerInputs[v], args...)
 	}
-}
-
-func (x *Index) writerRoot(dst ast.Expr) *types.Var {
-	if u, ok := ast.Unparen(dst).(*ast.UnaryExpr); ok && u.Op == token.AND {
-		dst = u.X
-	}
-	return x.root(dst)
 }
 
 // ioWriter checks the method of io.Writer structurally, including interfaces that embed it and concrete writers.
