@@ -22,13 +22,12 @@ const InitialBackfill = 50
 //     a message bridgev2 never held redacts that event id, which its replies' rows name it by (OutgoingMessageReID);
 //   - a person's number reaches their row only through the tel: identifiers bridgev2 keeps (PhoneNumbersInProfile);
 //   - of a chat's tags, only those this side reads as pinned and archived are bridged (OnlyBridgeTags);
-//   - a chat's history is backfilled, up to its first MaxInitialMessages at once.
-//
-// bridgev2 takes a message whose body starts with CommandPrefix for a command to the bridge, which the user may not
-// send.
+//   - a chat's history is backfilled, up to its first MaxInitialMessages at once;
+//   - no message is a command to the bridge, so what the user writes reaches the chat as written, whatever it starts
+//     with: the empty CommandPrefix, which our carried patch to bridgev2 reads as no prefix (mautrix-go's 0003).
 func Config() *bridgeconfig.BridgeConfig {
 	return &bridgeconfig.BridgeConfig{
-		CommandPrefix:         "!bridge",
+		CommandPrefix:         "",
 		Permissions:           bridgeconfig.PermissionConfig{string(UserID): {SendEvents: true, Login: true}},
 		OutgoingMessageReID:   true,
 		PhoneNumbersInProfile: true,

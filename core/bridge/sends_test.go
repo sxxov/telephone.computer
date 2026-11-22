@@ -117,3 +117,46 @@ func TestASendFromThisDeviceEndsAsTheNetworkAnswered(t *testing.T) {
 		})
 	}
 }
+
+// What the user writes reaches the network as written, whatever it starts with: bridgev2 takes no message in a chat
+// for a command to the bridge, so text that starts as a bridge command would is sent like any other.
+func TestTextThatLooksLikeABridgeCommandIsSentAsWritten(t *testing.T) {
+	t.Parallel()
+	for name, body := range map[string]string{
+		"bridgev2's command prefix and a command": "!bridge help " + logtest.Sentinel,
+		"bridgev2's command prefix alone":         "!bridge",
+		"another bridge's command prefix":         "!wa " + logtest.Sentinel,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var bodies []string
+			send := func(msg *bridgev2.MatrixMessage) (*bridgev2.MatrixMessageResponse, error) {
+				bodies = append(bodies, msg.Content.Body)
+				return &bridgev2.MatrixMessageResponse{DB: &database.Message{ID: "s1", SenderID: me.Sender,
+					Timestamp: at(9)}}, nil
+			}
+			b, err := start(t.Context(), coreSQLite.Open(t), sqlitetest.Empty.Open(t), &network{send: send})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(b.bridge.Stop)
+			if err := b.send(sent(dm, "m1", alice, 1, text("hi"))); err != nil {
+				t.Fatal(err)
+			}
+			if err := b.sendFromApp(t.Context(), dm, 9, body); err != nil {
+				t.Fatal(err)
+			}
+			got, err := b.read(t.Context(), dm)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := []coredb.Message{received("m1", 1, "hi"), own("s1", 9, body)}; !reflect.DeepEqual(got.parts,
+				want) {
+				t.Errorf("parts %+v; want %+v", got.parts, want)
+			}
+			if want := []string{body}; !reflect.DeepEqual(bodies, want) {
+				t.Errorf("the network was sent %q; want %q", bodies, want)
+			}
+		})
+	}
+}

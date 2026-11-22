@@ -1,0 +1,29 @@
+Subject: [PATCH] bridgev2: take no portal message for a command when command_prefix is empty
+
+Upstream: not sent. The pull request below is the owner's to send (O-2).
+
+`QueueMatrixEvent` takes any `m.room.message` whose body starts with `Config.CommandPrefix` for a bridge command,
+in every room, and hands it to the command processor instead of the portal. `CommandProcessor.Handle` returns
+nothing and the event is already answered `Queued`, so a processor cannot decline a command and let the message
+through. A bridge whose Matrix client is the chat app itself, with no bot or management room the user talks to,
+then cannot send a user's message that happens to start with the prefix (for `!bridge`, bridgev2's own default):
+it is run as a command, or refused for a user without the commands permission, and never reaches the remote
+network. An empty prefix does not help either, since every body starts with "".
+
+This gives the empty prefix that meaning: with `command_prefix` empty, no message in a portal is a command, and the
+management room still takes every message as one, as before. A non-empty prefix behaves exactly as today.
+---
+--- a/bridgev2/queue.go
++++ b/bridgev2/queue.go
+@@ -105,7 +105,10 @@ func (br *Bridge) QueueMatrixEvent(ctx context.Context, evt *event.Event) EventH
+ 		msg := evt.Content.AsMessage()
+ 		msg.RemoveReplyFallback()
+ 		msg.RemovePerMessageProfileFallback()
+-		if strings.HasPrefix(msg.Body, br.Config.CommandPrefix) || evt.RoomID == sender.ManagementRoom {
++		// An empty command prefix turns prefixed commands off: only the management room takes messages as
++		// commands then.
++		isCommand := br.Config.CommandPrefix != "" && strings.HasPrefix(msg.Body, br.Config.CommandPrefix)
++		if isCommand || evt.RoomID == sender.ManagementRoom {
+ 			if !sender.Permissions.Commands {
+ 				br.Matrix.SendMessageStatus(ctx, &ErrNoPermissionForCommands, StatusEventInfoFromEvent(evt))
+ 				return EventHandlingResultIgnored

@@ -105,7 +105,10 @@ func (br *Bridge) QueueMatrixEvent(ctx context.Context, evt *event.Event) EventH
 		msg := evt.Content.AsMessage()
 		msg.RemoveReplyFallback()
 		msg.RemovePerMessageProfileFallback()
-		if strings.HasPrefix(msg.Body, br.Config.CommandPrefix) || evt.RoomID == sender.ManagementRoom {
+		// An empty command prefix turns prefixed commands off: only the management room takes messages as
+		// commands then.
+		isCommand := br.Config.CommandPrefix != "" && strings.HasPrefix(msg.Body, br.Config.CommandPrefix)
+		if isCommand || evt.RoomID == sender.ManagementRoom {
 			if !sender.Permissions.Commands {
 				br.Matrix.SendMessageStatus(ctx, &ErrNoPermissionForCommands, StatusEventInfoFromEvent(evt))
 				return EventHandlingResultIgnored
