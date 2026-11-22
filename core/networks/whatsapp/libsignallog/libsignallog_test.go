@@ -45,7 +45,7 @@ func TestLibsignalsLinesKeepTheirLevelAloneAndReachNoStdout(t *testing.T) {
 	os.Stdout = printing
 	synctest.Test(t, func(t *testing.T) {
 		out := logtest.New(t)
-		Setup(logging.New(out))
+		Setup(bridge.Zerolog(logging.New(out)))
 		signal.Debug("Returning keypair: ", logtest.Sentinel)
 		signal.Info("Decrypted message: ", logtest.Sentinel)
 		signal.Warning(errors.New(logtest.Sentinel))

@@ -51,5 +51,10 @@ func (c *Core) openBridge(ctx context.Context, dir string, s *store.Store) (*bri
 		bridge.Stop(br)
 		return nil, err
 	}
+	// What bridgev2's Start does after it starts the logins, which the lifecycle connects instead: the backfill queue,
+	// which StartLogins alone starts, until the bridge stops; then the post-start pass, on the bridge's own context,
+	// since Start's ends when Start answers.
+	go br.RunBackfillQueue()
+	go br.PostStart(br.BackgroundCtx)
 	return br, nil
 }

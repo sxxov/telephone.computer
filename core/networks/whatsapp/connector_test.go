@@ -13,11 +13,11 @@ import (
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/types/events"
 	waLog "go.mau.fi/whatsmeow/util/log"
-	"gopkg.in/yaml.v3"
 	"maunium.net/go/mautrix/bridgev2"
 
 	"telephone.computer/core/bridge"
 	"telephone.computer/core/bridge/bridgetest"
+	"telephone.computer/core/networks/whatsapp"
 	"telephone.computer/core/networks/whatsapp/whatsapptest"
 	"telephone.computer/core/store"
 	"telephone.computer/shared/logging"
@@ -149,16 +149,13 @@ type started struct {
 	logged  *logtest.Writer
 }
 
-// startBridge starts bridgev2 over mautrix-whatsapp and the core's Matrix side, dialing server alone.
+// startBridge starts bridgev2 over the product's WhatsApp network and the core's Matrix side, dialing server alone.
 func startBridge(t *testing.T, server *whatsapptest.Server) started {
-	network := &connector.WhatsAppConnector{}
-	if err := yaml.Unmarshal([]byte(connector.ExampleConfig), &network.Config); err != nil {
-		t.Fatal(err)
-	}
+	product := whatsapp.New()
 	logged := &logtest.Writer{}
 	core := coreSQLite.Open(t)
 	connector := bridge.New(core, logging.New(logged)).Dial(server.Settings())
-	built, err := bridge.Build(upstreamSQLite.Open(t), connector, network, bridge.Config(),
+	built, err := bridge.Build(upstreamSQLite.Open(t), connector, product.Connector, product.Config,
 		slog.New(slog.NewJSONHandler(logged, &slog.HandlerOptions{Level: slog.LevelError})))
 	if err != nil {
 		t.Fatal(err)
@@ -168,7 +165,7 @@ func startBridge(t *testing.T, server *whatsapptest.Server) started {
 		t.Fatal(err)
 	}
 	t.Cleanup(br.Stop) // before the fake closes, so no login reconnects to a fake that is gone
-	return started{br: br, network: network, store: core, logged: logged}
+	return started{br: br, network: whatsapp.Upstream(product.Connector), store: core, logged: logged}
 }
 
 // byCode links by pairing code: the user gives the account's number, and the phone's owner types the code the login

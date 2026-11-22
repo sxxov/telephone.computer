@@ -21,7 +21,6 @@ package whatsapptest
 import (
 	"context"
 	"errors"
-	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -35,6 +34,7 @@ import (
 
 	"github.com/coder/websocket"
 	_ "github.com/mattn/go-sqlite3" // the "sqlite3" driver a device's store opens
+	"github.com/rs/zerolog"
 	"go.mau.fi/whatsmeow"
 	waBinary "go.mau.fi/whatsmeow/binary"
 	"go.mau.fi/whatsmeow/socket"
@@ -111,7 +111,7 @@ func New(t testing.TB) *Server {
 	}
 	setUp.Do(func() {
 		whatsmeow.WACertPubKey = *root.Pub
-		libsignallog.Setup(slog.New(slog.DiscardHandler))
+		libsignallog.Setup(zerolog.Nop())
 	})
 	ctx, cancel := context.WithCancel(context.Background())
 	s := &Server{t: t, ctx: ctx, intermediate: keys.NewKeyPair(), static: keys.NewKeyPair(), chatPath: chat.Path,

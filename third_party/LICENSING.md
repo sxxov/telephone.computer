@@ -32,6 +32,10 @@ Until v1's cutover (V5-01), v1's [`go.mod`](../packages/client/messenger/modules
 record for the v0.x build. The Android app's other dependencies are in `android/gradle/libs.versions.toml`, checked by
 `android/gradle/verification-metadata.xml`. The iOS app's go in its resolved packages once it has any.
 
+go.mau.fi/webp vendors libwebp under `internal/libwebp-*/`. Its `COPYING` (BSD-3-Clause) and `PATENTS` join
+go.mau.fi/webp's `LICENSE` among each app build's notices (L06). The inventory reads a module's own notices, and those
+it vendors from another project.
+
 ## Copied and changed files (L01, L03)
 
 One row for every file copied from upstream into this repository, or changed from upstream. A carried patch in
@@ -44,6 +48,8 @@ file leaves the tree.
 | `third_party/gen/go.mau.fi/mautrix-whatsapp/`: every file of the module but its dotfiles, `LICENSE` and `LICENSE.exceptions` kept, which `mise run gen` copies | `go.mau.fi/mautrix-whatsapp`, the whole module | `core/go.mod`'s requirement | AGPL-3.0 |
 | `third_party/gen/go.mau.fi/mautrix-whatsapp/pkg/connector/connector.go`, changed by `third_party/patches/go.mau.fi/mautrix-whatsapp/0002-fetch-the-web-version-through-bridge-settings.patch` | `go.mau.fi/mautrix-whatsapp`, `pkg/connector/` | `core/go.mod`'s requirement | AGPL-3.0 |
 | `third_party/gen/go.mau.fi/mautrix-whatsapp/pkg/msgconv/from-whatsapp.go`, changed by `third_party/patches/go.mau.fi/mautrix-whatsapp/0005-include-the-quoted-copy-of-a-replys-target.patch` | `go.mau.fi/mautrix-whatsapp`, `pkg/msgconv/` | `core/go.mod`'s requirement | AGPL-3.0 |
+| `third_party/gen/go.mau.fi/whatsmeow/`: every file of the module but its dotfiles, `LICENSE` kept, which `mise run gen` copies | `go.mau.fi/whatsmeow`, the whole module | `core/go.mod`'s requirement | MPL-2.0 |
+| `third_party/gen/go.mau.fi/whatsmeow/keepalive.go`, changed by `third_party/patches/go.mau.fi/whatsmeow/0001-send-a-keepalive-ping-on-request.patch`; it keeps its Exhibit A notice | `go.mau.fi/whatsmeow`, `keepalive.go` | `core/go.mod`'s requirement | MPL-2.0 |
 | `third_party/gen/maunium.net/go/mautrix/`: every file of the module but its dotfiles, `LICENSE` kept, which `mise run gen` copies | `maunium.net/go/mautrix`, the whole module | `core/go.mod`'s requirement | MPL-2.0 |
 | `third_party/gen/maunium.net/go/mautrix/event/relations.go`, `bridgev2/networkinterface.go`, `bridgev2/portal.go` and `bridgev2/portalbackfill.go`, changed by `third_party/patches/maunium.net/go/mautrix/0001-carry-a-replys-quoted-copy-in-m-in-reply-to.patch` (`portal.go` also by `0002-redact-an-unheld-messages-deterministic-event-on-remove.patch`); each keeps its Exhibit A notice | `maunium.net/go/mautrix`, `event/` and `bridgev2/` | `core/go.mod`'s requirement | MPL-2.0 |
 

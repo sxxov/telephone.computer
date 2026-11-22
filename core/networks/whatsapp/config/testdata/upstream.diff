@@ -1,0 +1,48 @@
+bridge.backfill.enabled: false -> true
+bridge.backfill.queue.enabled: false -> true
+bridge.bridge_status_notices: errors -> ""
+bridge.cleanup_on_logout.bad_credentials.private: nothing -> ""
+bridge.cleanup_on_logout.bad_credentials.relayed: nothing -> ""
+bridge.cleanup_on_logout.bad_credentials.shared_has_users: nothing -> ""
+bridge.cleanup_on_logout.bad_credentials.shared_no_users: nothing -> ""
+bridge.cleanup_on_logout.manual.private: nothing -> ""
+bridge.cleanup_on_logout.manual.relayed: nothing -> ""
+bridge.cleanup_on_logout.manual.shared_has_users: nothing -> ""
+bridge.cleanup_on_logout.manual.shared_no_users: nothing -> ""
+bridge.command_prefix: '!wa' -> '!bridge'
+bridge.kick_matrix_users: true -> false
+bridge.mute_only_on_create: true -> false
+bridge.outgoing_message_re_id: false -> true
+bridge.permissions.*: relay -> (unset)
+bridge.permissions.@admin:example.com: admin -> (unset)
+bridge.permissions.@user:telephone.invalid.admin: (unset) -> false
+bridge.permissions.@user:telephone.invalid.commands: (unset) -> false
+bridge.permissions.@user:telephone.invalid.double_puppet: (unset) -> false
+bridge.permissions.@user:telephone.invalid.login: (unset) -> true
+bridge.permissions.@user:telephone.invalid.manage_relay: (unset) -> false
+bridge.permissions.@user:telephone.invalid.max_logins: (unset) -> 0
+bridge.permissions.@user:telephone.invalid.send_events: (unset) -> true
+bridge.permissions.example.com: user -> (unset)
+bridge.personal_filtering_spaces: true -> false
+bridge.phone_numbers_in_profile: false -> true
+bridge.portal_create_filter.mode: deny -> ""
+bridge.portal_event_buffer: 64 -> 0
+bridge.relay.admin_only: true -> false
+bridge.relay.allow_bridge: true -> false
+bridge.relay.displayname_format: '{{ .DisambiguatedName }}' -> ""
+bridge.relay.message_formats: (unset) -> {}
+bridge.relay.message_formats.m.audio: '<b>{{ .Sender.DisambiguatedName }}</b> sent an audio file{{ if .Caption }}: {{ .Caption }}{{ end }}' -> (unset)
+bridge.relay.message_formats.m.emote: '* <b>{{ .Sender.DisambiguatedName }}</b> {{ .Message }}' -> (unset)
+bridge.relay.message_formats.m.file: '<b>{{ .Sender.DisambiguatedName }}</b> sent a file{{ if .Caption }}: {{ .Caption }}{{ end }}' -> (unset)
+bridge.relay.message_formats.m.image: '<b>{{ .Sender.DisambiguatedName }}</b> sent an image{{ if .Caption }}: {{ .Caption }}{{ end }}' -> (unset)
+bridge.relay.message_formats.m.location: '<b>{{ .Sender.DisambiguatedName }}</b> sent a location{{ if .Caption }}: {{ .Caption }}{{ end }}' -> (unset)
+bridge.relay.message_formats.m.notice: '<b>{{ .Sender.DisambiguatedName }}</b>: {{ .Message }}' -> (unset)
+bridge.relay.message_formats.m.text: '<b>{{ .Sender.DisambiguatedName }}</b>: {{ .Message }}' -> (unset)
+bridge.relay.message_formats.m.video: '<b>{{ .Sender.DisambiguatedName }}</b> sent a video{{ if .Caption }}: {{ .Caption }}{{ end }}' -> (unset)
+bridge.relay.prefer_default: true -> false
+bridge.relay.user_distinguishers: - "\U0001F7E6" - "\U0001F7E3" - "\U0001F7E9" - ⭕️ - "\U0001F536" - ⬛️ - "\U0001F535" - "\U0001F7E2" -> []
+bridge.tag_only_on_create: true -> false
+bridge.unknown_error_max_auto_reconnects: 10 -> 0
+network.archive_tag: "" -> m.lowpriority
+network.displayname_template: '{{or .BusinessName .PushName .Phone .RedactedPhone "Unknown user"}} (WA)' -> '{{if .FullName}}{{.FullName}}{{else if .BusinessName}}{{.BusinessName}}{{else if .Phone}}{{.Phone}}{{if .PushName}} ~{{.PushName}}{{end}}{{else if .PushName}}~{{.PushName}}{{else}}{{or .RedactedPhone "Unknown user"}}{{end}}'
+network.os_name: Mautrix-WhatsApp bridge -> telephone.computer

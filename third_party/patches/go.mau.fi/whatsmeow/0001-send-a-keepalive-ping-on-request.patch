@@ -1,0 +1,37 @@
+Subject: [PATCH] keepalive: let the caller send a keepalive ping and wait for its answer
+
+Upstream: not sent. The pull request below is the owner's to send (O-2).
+
+An app that suspends its process, as iOS and Android do with a backgrounded app, comes back to a socket that may be
+half-open: it looks connected, and nothing on it answers. The keepalive loop finds out only at its next ping, 20-30 s
+later, and only forces a reconnect after KeepAliveMaxFailTime. `IsConnected` reports the socket as open throughout.
+A client that wants to know now, on resume, has no way to ask the server, short of `DangerousInternals`.
+
+This adds `SendKeepAlive(ctx) error`: the same `w:p` ping the loop sends, through `sendIQ` with `NoRetry`, so it fails
+when the client is not connected, when the connection drops before the answer, or when no answer comes before the
+context ends or KeepAliveResponseDeadline passes. It never reconnects, which stays the caller's choice (for example
+`ResetConnection`), and it leaves the loop's own pings and `lastKeepAliveID` alone.
+---
+--- a/keepalive.go
++++ b/keepalive.go
+@@ -61,6 +61,20 @@ func (cli *Client) keepAliveLoop(ctx, connCtx context.Context) {
+ 	}
+ }
+ 
++// SendKeepAlive sends the server a keepalive ping and waits for its answer, which proves the connection alive. It
++// fails when the client is not connected, the connection drops before the answer, or none comes before ctx ends (or
++// within KeepAliveResponseDeadline). It never reconnects, and it leaves the keepalive loop's own pings alone.
++func (cli *Client) SendKeepAlive(ctx context.Context) error {
++	_, err := cli.sendIQ(ctx, infoQuery{
++		Namespace: "w:p",
++		Type:      "get",
++		To:        types.ServerJID,
++		Timeout:   KeepAliveResponseDeadline,
++		NoRetry:   true,
++	})
++	return err
++}
++
+ func (cli *Client) sendKeepAlive(ctx context.Context) (isSuccess, shouldContinue bool) {
+ 	id := cli.generateRequestID()
+ 	cli.lastKeepAliveID.Store(&id)

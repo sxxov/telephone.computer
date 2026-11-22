@@ -4,20 +4,16 @@
 package libsignallog
 
 import (
-	"log/slog"
-
 	"github.com/rs/zerolog"
 	signal "go.mau.fi/libsignal/logger"
-
-	"telephone.computer/core/bridge"
 )
 
-// Setup routes libsignal's logger to logger, through bridge.Zerolog, so each line keeps its level alone. libsignal,
+// Setup routes libsignal's logger to log, a bridge's (bridge.Zerolog), so each line keeps its level alone. libsignal,
 // which whatsmeow's Signal sessions run on, logs to one logger for the process, which prints every line to stdout
 // until one is set up, and neither whatsmeow nor mautrix-whatsapp sets one. A line can hold a session's ciphertext,
-// keys or record. The core calls it once as it starts, before any login connects.
-func Setup(logger *slog.Logger) {
-	var l signal.Loggable = levelOnly{bridge.Zerolog(logger)}
+// keys or record. The WhatsApp network's connector calls it as its bridge is built, before any login connects.
+func Setup(log zerolog.Logger) {
+	var l signal.Loggable = levelOnly{log}
 	signal.Setup(&l)
 }
 

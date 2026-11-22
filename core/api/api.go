@@ -19,6 +19,7 @@ import (
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/core"
+	"telephone.computer/core/networks/whatsapp"
 	"telephone.computer/shared/direct"
 )
 
@@ -53,10 +54,10 @@ type Subscription struct {
 	cancel context.CancelFunc
 }
 
-// NewCore creates the process's core, which calls host through the generated PlatformHostService client, and our
-// server with no proxy (shared/direct).
+// NewCore creates the process's core, which calls host through the generated PlatformHostService client, our server
+// with no proxy (shared/direct), and WhatsApp as its network (proposal 0026).
 func NewCore(host PlatformHost) *Core {
-	return &Core{core: core.New(corev1.NewPlatformHostServiceClient(host.Call), direct.Transport(), nil)}
+	return &Core{core: core.New(corev1.NewPlatformHostServiceClient(host.Call), direct.Transport(), whatsapp.New())}
 }
 
 // Call starts a unary method and returns at once. Its answer reaches sink.Next, then sink.Done(nil); a failure reaches

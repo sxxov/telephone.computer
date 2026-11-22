@@ -1,0 +1,76 @@
+// Package config is the WhatsApp network's config overrides: upstream's example configs, mautrix-whatsapp's and
+// bridgev2's, with only the values the core needs changed, which testdata/upstream.diff holds against them (RFC §5.3).
+package config
+
+import (
+	"go.mau.fi/mautrix-whatsapp/pkg/connector"
+	"gopkg.in/yaml.v3"
+	"maunium.net/go/mautrix/bridgev2/bridgeconfig"
+
+	"telephone.computer/core/bridge"
+)
+
+// DeviceName is the name the account's phone shows for the link under Linked devices.
+//
+// A placeholder named for the product: the name is the owner's call, which they have been asked for.
+const DeviceName = "telephone.computer"
+
+// Displayname names a person as CH-2 says WhatsApp does: their saved name; else a business's own name; else their
+// number with "~" and the name they gave themselves; "~" and that name alone when their number is hidden. Upstream's
+// default puts that name before the number and never uses the saved name. A person with none of those keeps
+// upstream's last resorts.
+const Displayname = `{{if .FullName}}{{.FullName}}` +
+	`{{else if .BusinessName}}{{.BusinessName}}` +
+	`{{else if .Phone}}{{.Phone}}{{if .PushName}} ~{{.PushName}}{{end}}` +
+	`{{else if .PushName}}~{{.PushName}}` +
+	`{{else}}{{or .RedactedPhone "Unknown user"}}{{end}}`
+
+// Network is upstream's example config for the connector, with the device's name, how people are named, and the tags
+// the Matrix side reads pins and archives by set explicitly (RFC §5.3).
+func Network() connector.Config {
+	var network connector.Config
+	if err := yaml.Unmarshal([]byte(connector.ExampleConfig), &network); err != nil {
+		panic(err) // upstream's own example; a test parses it too
+	}
+	network.OSName = DeviceName
+	network.DisplaynameTemplate = Displayname
+	network.PinnedTag = bridge.PinnedTag
+	network.ArchiveTag = bridge.ArchiveTag
+	if err := network.PostProcess(); err != nil { // compiles the template
+		panic(err) // a constant; a test formats names with it
+	}
+	return network
+}
+
+// The backfill values of bridgev2's example config (mxmain's example-config.yaml), which bridgev2 does not fill in:
+const (
+	// MaxCatchupMessages is the most missed messages a chat backfills after the bridge restarts.
+	MaxCatchupMessages = 500
+	// UnreadHoursThreshold is the age in hours past which a backfilled chat is marked read, though unread remotely.
+	UnreadHoursThreshold = 720
+	// QueueBatchSize is how many messages one backfill queue batch fetches.
+	QueueBatchSize = 100
+	// QueueBatchDelay is how many seconds the backfill queue waits between batches.
+	QueueBatchDelay = 20
+	// QueueUncapped is the backfill queue's max_batches for no cap on a chat's batches.
+	QueueUncapped = -1
+)
+
+// Bridge is bridgev2's config for the WhatsApp bridge: what the core's Matrix side needs of every bridge
+// (bridge.Config), and what WhatsApp adds. bridgev2 reads it as given, with no defaults filled in;
+// testdata/upstream.diff shows every value that differs from upstream's example.
+//
+//   - A DM takes its person's name and avatar and follows a rename (private_chat_portal_meta).
+//   - History: the backfill queue runs with no cap on its batches (max_batches -1), at upstream's batch sizes and
+//     catch-up limits.
+//   - unknown_error_auto_reconnect stays unset, so bridgev2 never reconnects behind the lifecycle (RFC §5.6).
+func Bridge() *bridgeconfig.BridgeConfig {
+	config := bridge.Config()
+	config.PrivateChatPortalMeta = true
+	config.Backfill.MaxCatchupMessages = MaxCatchupMessages
+	config.Backfill.UnreadHoursThreshold = UnreadHoursThreshold
+	config.Backfill.Threads.MaxInitialMessages = bridge.InitialBackfill
+	config.Backfill.Queue = bridgeconfig.BackfillQueueConfig{Enabled: true, BatchSize: QueueBatchSize,
+		BatchDelay: QueueBatchDelay, MaxBatches: QueueUncapped}
+	return config
+}

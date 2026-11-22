@@ -12,6 +12,7 @@ require (
 	go.mau.fi/libsignal v0.2.3
 	go.mau.fi/mautrix-whatsapp v0.2611.0
 	go.mau.fi/util v0.11.1
+	go.mau.fi/webp v0.3.0
 	go.mau.fi/whatsmeow v0.0.0-20261116172437-19d61352436f
 	golang.org/x/net v0.62.0
 	google.golang.org/protobuf v1.36.12
@@ -43,7 +44,6 @@ require (
 	github.com/tidwall/sjson v1.2.5 // indirect
 	github.com/vektah/gqlparser/v2 v2.5.27 // indirect
 	github.com/yuin/goldmark v1.8.7 // indirect
-	go.mau.fi/webp v0.3.0 // indirect
 	go.mau.fi/zeroconfig v0.2.0 // indirect
 	go.yaml.in/yaml/v3 v3.0.5 // indirect
 	golang.org/x/crypto v0.59.0 // indirect
@@ -68,5 +68,7 @@ tool (
 replace telephone.computer/shared => ../shared
 
 replace go.mau.fi/mautrix-whatsapp => ../third_party/gen/go.mau.fi/mautrix-whatsapp
+
+replace go.mau.fi/whatsmeow => ../third_party/gen/go.mau.fi/whatsmeow
 
 replace maunium.net/go/mautrix => ../third_party/gen/maunium.net/go/mautrix

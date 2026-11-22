@@ -1,11 +1,15 @@
 package api_test
 
 import (
+	"bytes"
 	"errors"
+	"image"
+	"slices"
 	"testing"
 	"testing/synctest"
 	"time"
 
+	"go.mau.fi/webp"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
@@ -13,6 +17,7 @@ import (
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/core"
 	"telephone.computer/core/host/hosttest"
+	"telephone.computer/core/networks/whatsapp"
 )
 
 // event is one call the core made on a Sink: an answer, or the end.
@@ -207,4 +212,69 @@ func TestASubscriptionEndsWithNoErrorWhenTheAppCancels(t *testing.T) {
 			t.Fatalf("%d more events after Done", len(s))
 		}
 	})
+}
+
+// The core the apps bind links WhatsApp: once started, it offers mautrix-whatsapp's login flows, in its order, through
+// the generic LoginFlows. Nothing connects until a flow starts.
+func TestTheAppsCoreOffersWhatsAppsLoginFlows(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	synctest.Test(t, func(t *testing.T) {
+		bound, started := api.NewCore(hosttest.Host{}), make(sink, 4)
+		bound.Call(corev1.LifecycleServiceStartProcedure, encode(&corev1.StartRequest{DataDirectory: dir}), started)
+		if e, ok := started.await(); !ok || e.done {
+			t.Fatalf("Start's first event %+v (%t); want its answer", e, ok)
+		}
+		if e, ok := started.await(); !ok || !e.done || e.err != nil {
+			t.Fatalf("Start's second event %+v (%t); want Done(nil)", e, ok)
+		}
+		t.Cleanup(func() {
+			// bridgev2's loops start in goroutines of their own; once each waits, Close can end them.
+			synctest.Wait()
+			if err := api.Close(bound); err != nil {
+				t.Error(err)
+			}
+		})
+
+		s := make(sink, 4)
+		bound.Call(corev1.AccountServiceLoginFlowsProcedure, encode(&corev1.LoginFlowsRequest{}), s)
+		var flows corev1.LoginFlowsResponse
+		if e, ok := s.await(); !ok || e.done || proto.Unmarshal(e.answer, &flows) != nil {
+			t.Fatalf("LoginFlows' first event %+v (%t); want its answer", e, ok)
+		}
+		var names []string
+		for _, flow := range flows.GetFlows() {
+			names = append(names, flow.GetName())
+		}
+		var want []string
+		for _, flow := range whatsapp.New().Connector.GetLoginFlows() {
+			want = append(want, flow.Name)
+		}
+		if !slices.Equal(names, want) {
+			t.Errorf("the core offers the login flows %q; want WhatsApp's, %q", names, want)
+		}
+	})
+}
+
+// The apps' core decodes WebP in Go: of the two WebP packages it links, the decoder image.Decode finds is
+// golang.org/x/image/webp's, which mautrix-whatsapp registers, and go.mau.fi/webp's libwebp only encodes (proposal
+// 0026). libwebp's own decoder would give an *image.RGBA.
+func TestTheAppsCoreDecodesWebPInGo(t *testing.T) {
+	t.Parallel()
+	var encoded bytes.Buffer
+	if err := webp.Encode(&encoded, image.NewRGBA(image.Rect(0, 0, 16, 16)), nil); err != nil {
+		t.Fatal(err)
+	}
+	decoded, format, err := image.Decode(&encoded)
+	if err != nil {
+		t.Fatal(err)
+	}
+	switch decoded.(type) {
+	case *image.YCbCr, *image.NYCbCrA:
+	default:
+		t.Errorf("image.Decode gave a %T; want Go's decoder's *image.YCbCr or *image.NYCbCrA", decoded)
+	}
+	if format != "webp" {
+		t.Errorf("image.Decode named the format %q; want webp", format)
+	}
 }

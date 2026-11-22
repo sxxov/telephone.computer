@@ -19,10 +19,12 @@ import (
 	"maunium.net/go/mautrix/bridgev2"
 	"maunium.net/go/mautrix/bridgev2/database"
 	"maunium.net/go/mautrix/bridgev2/networkid"
+	"maunium.net/go/mautrix/bridgev2/status"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/bridge"
 	"telephone.computer/core/bridge/bridgetest"
+	"telephone.computer/core/networks/whatsapp/config"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/logging"
 	"telephone.computer/shared/logtest"
@@ -163,7 +165,7 @@ func clientOf(ul *bridgev2.UserLogin) *client {
 }
 
 // started is a core that reaches the app through host and our server through transport, whose bridge is bridgev2's
-// own, over db, with a login per client and the network package's probe, and which knows each login's doorbell. The
+// own under the product's bridge config, over db, with a login per client and the network package's probe, and which knows each login's doorbell. The
 // network resets every login's connection itself, as a NetworkResettingNetwork does. The lifecycle reaches no Matrix
 // side. Its caller stops the bridge.
 func started(db *sql.DB, host corev1.PlatformHostService, transport http.RoundTripper, clients ...*client) (
@@ -182,7 +184,7 @@ func started(db *sql.DB, host corev1.PlatformHostService, transport http.RoundTr
 				clientOf(ul).reset()
 			}
 		}}
-	built, err := bridge.Build(db, bridgetest.NoMatrix{}, network, nil, logging.New(io.Discard))
+	built, err := bridge.Build(db, bridgetest.NoMatrix{}, network, config.Bridge(), logging.New(io.Discard))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -275,6 +277,16 @@ func withoutBackgroundSync(c *Core, a, _ *client) error {
 	return nil
 }
 
+// unknownError has a's login report an unknown error, as a connector does for a failure it cannot name.
+func unknownError(c *Core, a, _ *client) error {
+	for _, ul := range c.bridge.Load().GetAllCachedUserLogins() {
+		if clientOf(ul) == a {
+			ul.BridgeState.Send(status.BridgeState{StateEvent: status.StateUnknownError})
+		}
+	}
+	return nil
+}
+
 // takes runs s, and fails unless s answered after d.
 func takes(d time.Duration, s step) step {
 	return func(c *Core, a, b *client) error {
@@ -289,10 +301,11 @@ func takes(d time.Duration, s step) step {
 
 // scenario is one case of the lifecycle, on a core whose logins a and b start disconnected. Its steps run in order.
 // Then each meanwhile call runs on a goroutine of its own, as the app's binding runs each call, once the one before it
-// waits; later on the then steps run in order, and the case waits for every meanwhile call to end. took is how long
-// all that takes, and a and b are the calls each login's client took, timed from the start.
+// waits; later on the then steps run in order, and the case waits for every meanwhile call to end, then idles with no
+// call. took is how long all that takes, and a and b are the calls each login's client took, timed from the start.
 type scenario struct {
 	steps, meanwhile, then []step
+	idle                   time.Duration
 	took                   time.Duration
 	a, b                   []string
 }
@@ -344,6 +357,7 @@ func TestEachLifecycleCallDrivesTheLogins(t *testing.T) {
 				for range s.meanwhile {
 					errs = append(errs, <-done)
 				}
+				time.Sleep(s.idle)
 				// The bridge disconnects every login as it stops, so the calls are read first.
 				errs = append(errs, s.differs(time.Since(begin), a, b), c.Close())
 				br.Stop()
@@ -416,6 +430,13 @@ var scenarios = map[string]scenario{
 		steps: []step{foreground, background(near)},
 		took:  by(near),
 		a:     []string{"connect@0s", at("disconnect", by(near))}, b: []string{"connect@0s", at("disconnect", by(near))},
+	},
+	// bridgev2 reconnects a login an unknown error left only when unknown_error_auto_reconnect is set, which the
+	// product's config leaves unset: an hour on, nothing has reconnected behind the lifecycle.
+	"an unknown error, then Background, leaves nothing reconnecting": {
+		steps: []step{foreground, unknownError, background(near)}, idle: time.Hour,
+		took: by(near) + time.Hour,
+		a:    []string{"connect@0s", at("disconnect", by(near))}, b: []string{"connect@0s", at("disconnect", by(near))},
 	},
 	// bridgev2's UserLogin.Disconnect disconnects a login once in its life.
 	"every Background disconnects every login, the second as the first": {

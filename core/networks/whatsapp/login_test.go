@@ -5,13 +5,9 @@ import (
 	"testing"
 	"testing/synctest"
 
-	"go.mau.fi/mautrix-whatsapp/pkg/connector"
-	"gopkg.in/yaml.v3"
-	"maunium.net/go/mautrix/bridgev2/bridgeconfig"
-
 	corev1 "telephone.computer/core/api/gen/core/v1"
-	"telephone.computer/core/bridge"
 	"telephone.computer/core/core"
+	"telephone.computer/core/networks/whatsapp"
 	"telephone.computer/core/networks/whatsapp/whatsapptest"
 	"telephone.computer/shared/chatkey"
 )
@@ -24,14 +20,10 @@ func TestTheCoreLinksWhatsAppByPairingCodeThroughTheGenericSteps(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		server := whatsapptest.New(t)
 		phone := server.Phone(user)
-		network := &connector.WhatsAppConnector{}
-		if err := yaml.Unmarshal([]byte(connector.ExampleConfig), &network.Config); err != nil {
-			t.Fatal(err)
-		}
+		network := whatsapp.New()
 		dial := server.Settings()
-		c := core.New(nil, nil, &core.Network{Connector: network, Dial: &dial, Config: &bridgeconfig.BridgeConfig{
-			CommandPrefix: "!wa", Permissions: bridgeconfig.PermissionConfig{
-				string(bridge.UserID): &bridgeconfig.Permissions{SendEvents: true, Login: true}}}})
+		network.Dial = &dial
+		c := core.New(nil, nil, network)
 		if _, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir()}); err != nil {
 			t.Fatal(err)
 		}
@@ -77,7 +69,7 @@ func TestTheCoreLinksWhatsAppByPairingCodeThroughTheGenericSteps(t *testing.T) {
 		}
 
 		done := <-steps
-		want := chatkey.AccountKey(network.GetName().NetworkID, user)
+		want := chatkey.AccountKey(network.Connector.GetName().NetworkID, user)
 		if got := done.GetKind().GetComplete().GetAccountKey(); got != want {
 			t.Fatalf("the typed code gave %v; want the login complete as the account", done)
 		}

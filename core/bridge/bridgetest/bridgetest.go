@@ -11,6 +11,7 @@ import (
 	"go.mau.fi/util/configupgrade"
 	"maunium.net/go/mautrix/bridgev2"
 	"maunium.net/go/mautrix/bridgev2/database"
+	"maunium.net/go/mautrix/bridgev2/status"
 	"maunium.net/go/mautrix/id"
 )
 
@@ -83,7 +84,7 @@ func (n *Network) ResetNetworkConnections() {
 }
 
 // NoMatrix stands in for the Matrix side of code that drives bridgev2's logins and nothing they bridge: it starts and
-// stops, and has no bot. Any other call reaches the nil MatrixConnector it embeds, and panics.
+// stops, has no bot, and takes each login's state, which bridgev2 acts on once it is sent. Any other call reaches the nil MatrixConnector it embeds, and panics.
 type NoMatrix struct{ bridgev2.MatrixConnector }
 
 func (NoMatrix) Init(*bridgev2.Bridge) {}
@@ -95,6 +96,8 @@ func (NoMatrix) PreStop() {}
 func (NoMatrix) Stop() {}
 
 func (NoMatrix) BotIntent() bridgev2.MatrixAPI { return nil }
+
+func (NoMatrix) SendBridgeStatus(context.Context, *status.BridgeState) error { return nil }
 
 // Bridge is a started bridge: bridgev2's own, and the user's logins, in the order they were given.
 type Bridge struct {
