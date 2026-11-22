@@ -5,7 +5,7 @@ at 3f09466.
 
 When a received link preview has a thumbnail but no `thumbnailWidth` or `thumbnailHeight`, the converter learns the
 size by decoding the whole thumbnail with `image.Decode`, then keeps only its bounds. The thumbnail is the sender's
-bytes, and Go's decoders allocate the pixel buffer the header declares before they read a pixel: a 70-byte PNG that
+bytes, and Go's decoders allocate the pixel buffer the header declares before they read a pixel: a 75-byte PNG that
 declares 8192x8192 takes 256 MiB, and a larger declaration runs the process out of memory. That is cheap for any
 contact to send, and fatal on a phone, where the bridge runs in a few tens of MiB.
 

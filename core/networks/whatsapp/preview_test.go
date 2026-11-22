@@ -63,8 +63,8 @@ func declaringJPEG(t *testing.T, width, height uint16) []byte {
 }
 
 // A contact's link preview whose thumbnail has no size fields converts with its thumbnail's size, read from the
-// thumbnail's header, and within the phone's memory however large a size that header declares. The case is the
-// phone-sends case's reply, sent with a preview, so its text matches the link.
+// thumbnail's header, and within the phone's memory however large a size that header declares. Each case is the
+// phone-sends case's recorded reply, given a link preview with that thumbnail.
 func TestALinkPreviewsThumbnailSizeTakesBoundedMemory(t *testing.T) {
 	recorded := recordedReply(t, absentTarget)
 	quoted := recorded.Message.GetExtendedTextMessage().GetContextInfo().GetQuotedMessage()
@@ -73,7 +73,7 @@ func TestALinkPreviewsThumbnailSizeTakesBoundedMemory(t *testing.T) {
 		width, height event.IntOrString
 	}{
 		"a thumbnail": {thumbnail: encodedPNG(t, 2, 1), width: 2, height: 1},
-		// Decoding its pixels would take 256 MiB, ten times the budget, for 70 bytes.
+		// Decoding its pixels would take 256 MiB, ten times the budget, for 75 bytes.
 		"a PNG declaring 8192x8192": {thumbnail: declaringPNG(t, 8192, 8192), width: 8192, height: 8192},
 		// Decoding its pixels would take 96 MiB.
 		"a JPEG declaring 8192x8192": {thumbnail: declaringJPEG(t, 8192, 8192), width: 8192, height: 8192},
