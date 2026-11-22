@@ -119,13 +119,38 @@ func (s *Server) remove(writer http.ResponseWriter, request *http.Request) {
 	delete(s.files, string(path))
 }
 
-// download serves a kept file, a refused one as gone (410), and any other as not found.
+// Fail has the media host fail the next times fetches of the file at directPath, as a server error (503) that a
+// fetch later may not meet, before it serves the file again.
+func (s *Server) Fail(directPath string, times int) {
+	path, _, _ := strings.Cut(directPath, "?")
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.failing[path] = times
+}
+
+// Fetches is how many times a client has fetched the file at directPath from the media host.
+func (s *Server) Fetches(directPath string) int {
+	path, _, _ := strings.Cut(directPath, "?")
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.fetches[path]
+}
+
+// download serves a kept file, a refused one as gone (410), one Fail fails as unavailable (503), and any other as not
+// found.
 func (s *Server) download(writer http.ResponseWriter, request *http.Request) {
 	s.mu.Lock()
 	data, kept := s.files[request.URL.Path]
 	gone := s.gone[request.URL.Path]
+	s.fetches[request.URL.Path]++
+	failing := s.failing[request.URL.Path] > 0
+	if failing {
+		s.failing[request.URL.Path]--
+	}
 	s.mu.Unlock()
 	switch {
+	case failing:
+		http.Error(writer, "unavailable", http.StatusServiceUnavailable)
 	case gone:
 		http.Error(writer, "gone", http.StatusGone)
 	case !kept:

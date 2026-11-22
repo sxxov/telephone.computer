@@ -1,0 +1,411 @@
+package whatsapp_test
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"go.mau.fi/mautrix-whatsapp/pkg/connector"
+	"go.mau.fi/mautrix-whatsapp/pkg/waid"
+	"go.mau.fi/whatsmeow/appstate"
+	"go.mau.fi/whatsmeow/proto/waE2E"
+	"go.mau.fi/whatsmeow/proto/waHistorySync"
+	"go.mau.fi/whatsmeow/types"
+	"go.mau.fi/whatsmeow/types/events"
+	"google.golang.org/protobuf/proto"
+	"maunium.net/go/mautrix/bridgev2"
+	"maunium.net/go/mautrix/bridgev2/networkid"
+
+	"telephone.computer/core/bridge"
+	"telephone.computer/core/networks/whatsapp/config"
+	"telephone.computer/core/networks/whatsapp/whatsapptest"
+	"telephone.computer/core/replay"
+	coredb "telephone.computer/core/store/gen"
+	"telephone.computer/shared/chatkey"
+)
+
+// The pairing-history case's chats the history replay varies: one whose history is long; the account's own chat,
+// which the phone pins; and one whose recorded messages are only the encryption notice, which mautrix-whatsapp
+// skips, so the replay gives it messages, and the phone archives it. The phone pins and archives as WhatsApp's app
+// state, which mautrix-whatsapp reads a chat's pin and archive from (applyChatSettings), not the history chunk.
+var (
+	longChat     = types.NewJID("941852884212266", types.HiddenUserServer)
+	pinnedChat   = types.NewJID("43392568433364", types.HiddenUserServer)
+	archivedChat = types.NewJID("28641987568312", types.HiddenUserServer)
+)
+
+const (
+	// sent is how many messages of the long chat the phone sends at pairing: more than the first screen's worth
+	// (bridge.InitialBackfill) and several of the backfill queue's batches (config.QueueBatchSize).
+	sent = 420
+	// older is how many older messages of the long chat the phone keeps, which only on-demand requests bring: one
+	// request's worth, as mautrix-whatsapp asks for (50), so the chat's start comes with the first answer.
+	older = 50
+	// settle is long enough for every loop the replay waits on: the history download's retry a minute on, the
+	// connector's dispatch wait, a minute, and the backfill queue's batches, 20 s apart.
+	settle = 30 * time.Minute
+	// queueTurn bounds how long a chat's backfill waits for the backfill queue to take it: the queue's loop takes it on
+	// its next pass, which bridgev2 waits at most its batch delay and its longest backoff for when it finds no task.
+	queueTurn = config.QueueBatchDelay*time.Second + bridgev2.BackfillQueueMaxEmptyBackoff
+)
+
+// mautrix-whatsapp, under bridgev2 and the core's Matrix side, links the pairing-history case's account by pairing
+// code. Its phone shares its app state's key, pins one chat and archives another, each as the chat-state case's
+// mutation of that kind, then sends the pairing-history case's recent history chunk, varied in the test: the long chat
+// holds sent messages made from its recorded ones, and more remain on the phone. The fake's media host fails the
+// chunk's first fetch, as a blob a fetch misses, and the connector fetches it again.
+//
+//   - No history cap: every message the phone sent reaches the core, the long chat's sent among them, through the
+//     first screen's worth and then the backfill queue, with no cap on its batches.
+//   - Pins and archives kept: the chats the phone pinned and archived are pinned and archived in the core, and stay
+//     so through the backfill and the full sync after it.
+//   - Full sync per chat, and lost chunks re-requested: the queue never asks the phone for more on its own. The long
+//     chat's own backfill (bridgev2's ManualBackfill, as V2-07's full-sync command sends) asks the phone for the 50
+//     messages before its oldest. The phone's answer is lost. Another backfill within the hour sends nothing, since
+//     the request may still be answered; one after it asks again, and the phone's answer brings the chat's start.
+//     A backfill after that asks for nothing.
+func TestTheHistoryReplayKeepsAllThePhoneSentAndAChatsBackfillFetchesTheRest(t *testing.T) {
+	entries := recordedCase(t, "pairing-history")
+	notice, chunk := recentHistory(t, entries)
+	pin, archive := chatState(t, pinnedChat, archivedChat)
+	synctest.Test(t, func(t *testing.T) {
+		h := linkHistory(t, notice)
+		for _, mutation := range []*events.AppState{pin, archive} {
+			if err := h.server.ServeAppState(h.client.Client.Store.GetJID(), mutation); err != nil {
+				t.Fatal(err)
+			}
+			synctest.Wait()
+		}
+		pushed := varied(chunk)
+		long := pushed.Conversations[slices.IndexFunc(pushed.Conversations, isChat(longChat))]
+		kept := h.push(pushed, notice.Message.GetProtocolMessage().GetHistorySyncNotification(), 1)
+		time.Sleep(settle)
+		if fetches := h.server.Fetches(kept.GetDirectPath()); fetches != 2 {
+			t.Errorf("the connector fetched the chunk %d times; want twice, the failed fetch and its retry", fetches)
+		}
+
+		for _, conv := range pushed.Conversations {
+			jid, err := types.ParseJID(conv.GetID())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(historyIDs(conv.GetMessages())) == 0 {
+				continue // mautrix-whatsapp makes no chat of one with only notices
+			}
+			if got, want := h.messageIDs(jid), historyIDs(conv.GetMessages()); !slices.Equal(got, want) {
+				t.Errorf("the core holds %d messages of %s; want the %d the phone sent", len(got), jid, len(want))
+			}
+		}
+		h.tagged("after the backfill queue")
+		if sends := h.server.Sent(); len(sends) > 0 {
+			t.Fatalf("the backfill queue sent %d messages; want none, as it never asks the phone for more", len(sends))
+		}
+
+		portal := h.portal(longChat)
+		// backfill is what the connector sent once the queue has had its turn at one backfill of the long chat.
+		backfill := func() []whatsapptest.Send {
+			h.backfill(portal)
+			time.Sleep(queueTurn)
+			return h.server.Sent()
+		}
+		first := h.request(long, backfill())
+		if sends := backfill(); len(sends) > 0 {
+			t.Errorf("a backfill within the hour sent %d messages; want none, since the request may be answered", len(sends))
+		}
+		time.Sleep(time.Hour)
+		again := h.request(long, backfill())
+		if again == first {
+			t.Errorf("the second request reused the first's id %q", first)
+		}
+		start := startOf(long, again)
+		h.push(start.chunk, start.notice, 0)
+		time.Sleep(settle)
+		if got, want := h.messageIDs(longChat), append(historyIDs(start.chunk.Conversations[0].GetMessages()),
+			historyIDs(long.GetMessages())...); !slices.Equal(got, want) {
+			t.Errorf("after the full sync the core holds %d messages of the long chat; want %d, to its start",
+				len(got), len(want))
+		}
+		h.tagged("after the full sync")
+		if sends := backfill(); len(sends) > 0 {
+			t.Errorf("a backfill at the chat's start sent %d messages; want none", len(sends))
+		}
+	})
+}
+
+// recentHistory is the case's recent history notification, the phone's message, and the chunk the tap fetched for it.
+func recentHistory(t *testing.T, entries []replay.Entry) (*events.Message, *waHistorySync.HistorySync) {
+	var notice *events.Message
+	for _, entry := range entries {
+		switch line := entry.Decoded.(type) {
+		case *events.Message:
+			if line.Message.GetProtocolMessage().GetHistorySyncNotification().GetSyncType() ==
+				waE2E.HistorySyncType_RECENT {
+				notice = line
+			}
+		case *events.HistorySync:
+			if notice != nil && line.Data.GetSyncType() == waHistorySync.HistorySync_RECENT {
+				return notice, line.Data
+			}
+		}
+	}
+	t.Fatal("the case holds no recent history chunk after its notification")
+	return nil, nil
+}
+
+// varied is chunk with the long chat's recorded messages made into sent, each older than the one before, and more of
+// its messages left on the phone; and the archived chat given three of them.
+func varied(chunk *waHistorySync.HistorySync) *waHistorySync.HistorySync {
+	pushed := proto.CloneOf(chunk)
+	recorded := pushed.Conversations[slices.IndexFunc(pushed.Conversations, isChat(longChat))].GetMessages()
+	for _, conv := range pushed.Conversations {
+		switch {
+		case isChat(longChat)(conv):
+			conv.Messages = made(recorded, sent, 0)
+			conv.EndOfHistoryTransferType = waHistorySync.Conversation_COMPLETE_BUT_MORE_MESSAGES_REMAIN_ON_PRIMARY.Enum()
+		case isChat(archivedChat)(conv):
+			conv.Messages = made(recorded, 3, 0)
+			for _, msg := range conv.Messages {
+				msg.Message.Key.RemoteJID = conv.ID
+			}
+		}
+	}
+	return pushed
+}
+
+// made is n messages, newest first as a chunk holds them, made from the recorded ones that are messages, not notices,
+// in turn, the first from before skip messages: each with an id of its own and a minute older than the one before.
+func made(recorded []*waHistorySync.HistorySyncMsg, n, skip int) []*waHistorySync.HistorySyncMsg {
+	newest := recorded[0].GetMessage().GetMessageTimestamp()
+	recorded = slices.DeleteFunc(slices.Clone(recorded), isNotice)
+	messages := make([]*waHistorySync.HistorySyncMsg, n)
+	for i := range messages {
+		at := skip + i
+		msg := proto.CloneOf(recorded[at%len(recorded)])
+		msg.Message.Key.ID = proto.String(fmt.Sprintf("3EB0%016X", at))
+		msg.Message.MessageTimestamp = proto.Uint64(newest - uint64(at*60))
+		msg.MsgOrderID = proto.Uint64(uint64(at))
+		messages[i] = msg
+	}
+	return messages
+}
+
+// chatState is the chat-state case's first pin and first archive, the phone's app state mutations, made to pin pinned
+// and archive archived. An archive names the chat's latest messages, which the replay's chat does not have, so it
+// names none.
+func chatState(t *testing.T, pinned, archived types.JID) (pin, archive *events.AppState) {
+	for _, entry := range recordedCase(t, "chat-state") {
+		line, ok := entry.Decoded.(*events.AppState)
+		switch {
+		case !ok:
+		case pin == nil && line.Index[0] == appstate.IndexPin && line.GetPinAction().GetPinned():
+			pin = &events.AppState{Index: []string{line.Index[0], pinned.String()},
+				SyncActionValue: proto.CloneOf(line.SyncActionValue)}
+		case archive == nil && line.Index[0] == appstate.IndexArchive:
+			archive = &events.AppState{Index: []string{line.Index[0], archived.String()},
+				SyncActionValue: proto.CloneOf(line.SyncActionValue)}
+			archive.ArchiveChatAction.Archived, archive.ArchiveChatAction.MessageRange = proto.Bool(true), nil
+		}
+	}
+	if pin == nil || archive == nil {
+		t.Fatal("the chat-state case holds no pin or no archive")
+	}
+	return pin, archive
+}
+
+// onDemand is the phone's answer to an on-demand history request: its notification, and the chunk it names.
+type onDemand struct {
+	notice *waE2E.HistorySyncNotification
+	chunk  *waHistorySync.HistorySync
+}
+
+// startOf is the phone's answer to the on-demand request id for long's messages before its oldest: the older messages
+// it keeps, which reach the chat's start.
+func startOf(long *waHistorySync.Conversation, id string) onDemand {
+	conv := &waHistorySync.Conversation{ID: long.ID, Messages: made(long.GetMessages(), older, sent),
+		EndOfHistoryTransferType: waHistorySync.Conversation_COMPLETE_AND_NO_MORE_MESSAGE_REMAIN_ON_PRIMARY.Enum()}
+	return onDemand{
+		notice: &waE2E.HistorySyncNotification{SyncType: waE2E.HistorySyncType_ON_DEMAND.Enum(),
+			PeerDataRequestSessionID: proto.String(id)},
+		chunk: &waHistorySync.HistorySync{SyncType: waHistorySync.HistorySync_ON_DEMAND.Enum(),
+			Conversations: []*waHistorySync.Conversation{conv}},
+	}
+}
+
+func isChat(jid types.JID) func(*waHistorySync.Conversation) bool {
+	return func(conv *waHistorySync.Conversation) bool { return conv.GetID() == jid.String() }
+}
+
+// isNotice says whether msg is a notice, such as the encryption notice, which mautrix-whatsapp skips.
+func isNotice(msg *waHistorySync.HistorySyncMsg) bool {
+	return msg.GetMessage().GetMessageStubType() != 0
+}
+
+// historyIDs is the ids of messages, oldest first, as the core's timeline orders them, but for notices.
+func historyIDs(messages []*waHistorySync.HistorySyncMsg) []string {
+	ids := make([]string, 0, len(messages))
+	for _, msg := range slices.Backward(messages) {
+		if !isNotice(msg) {
+			ids = append(ids, msg.GetMessage().GetKey().GetID())
+		}
+	}
+	return ids
+}
+
+// history is the pairing-history case's account, which the connector linked over the fake: the replay's phone
+// pushes it history.
+type history struct {
+	t       *testing.T
+	server  *whatsapptest.Server
+	started started
+	login   *bridgev2.UserLogin
+	client  *connector.WhatsAppClient
+	notice  *events.Message // the case's history notification, which each push varies
+	pushes  int
+}
+
+// linkHistory links the account that sent notice, by pairing code, as the recording's device of the account.
+func linkHistory(t *testing.T, notice *events.Message) *history {
+	server := whatsapptest.New(t)
+	account := notice.Info.Sender
+	phone := server.PhoneWithLID(user, types.JID{User: account.User, Device: 1, Server: account.Server})
+	// The backfill queue ends once the bridge has stopped, which startBridge's cleanup does before this one runs. A
+	// pass the stop meets as it closes the database waits out bridgev2's error backoff, a minute, first.
+	var queued chan struct{}
+	t.Cleanup(func() {
+		if queued != nil {
+			<-queued
+		}
+	})
+	started := startBridge(t, server)
+	u, err := started.br.GetUserByMXID(t.Context(), bridge.UserID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	login, err := started.network.CreateLogin(t.Context(), u, connector.LoginFlowIDPhone)
+	if err != nil {
+		t.Fatal(err)
+	}
+	step := byCode(nil)(t, login, phone)
+	synctest.Wait()
+	ul := step.CompleteParams.UserLogin
+	// As the core starts it (core.openBridge), until the bridge stops.
+	queued = make(chan struct{})
+	go func() {
+		defer close(queued)
+		started.br.RunBackfillQueue()
+	}()
+	if err := server.ShareAppStateKey(ul.Client.(*connector.WhatsAppClient).Client.Store.GetJID()); err != nil {
+		t.Fatal(err)
+	}
+	synctest.Wait()
+	return &history{t: t, server: server, started: started, login: ul, client: ul.Client.(*connector.WhatsAppClient),
+		notice: notice}
+}
+
+// push has the phone keep chunk on the media host, the fake's media host fail its first fails fetches, and the phone
+// send its notification of it, notice with what names the blob the fake's. It returns the notification sent.
+func (h *history) push(chunk *waHistorySync.HistorySync, notice *waE2E.HistorySyncNotification,
+	fails int) *waE2E.HistorySyncNotification {
+	kept, err := h.server.KeepHistory(chunk, notice)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	if fails > 0 {
+		h.server.Fail(kept.GetDirectPath(), fails)
+	}
+	h.pushes++
+	msg := *h.notice
+	msg.Info.ID = fmt.Sprintf("%s%02d", msg.Info.ID[:len(msg.Info.ID)-2], h.pushes)
+	msg.Info.Timestamp = time.Now()
+	protocol := proto.CloneOf(h.notice.Message.GetProtocolMessage())
+	protocol.HistorySyncNotification = kept
+	msg.Message = &waE2E.Message{ProtocolMessage: protocol}
+	msg.RawMessage = msg.Message
+	if err := h.server.ServePhoneMessage(h.client.Client.Store.GetJID(), &msg); err != nil {
+		h.t.Fatal(err)
+	}
+	return kept
+}
+
+// portal is bridgev2's portal of chat.
+func (h *history) portal(chat types.JID) *bridgev2.Portal {
+	portal, err := h.started.br.GetExistingPortalByKey(h.t.Context(),
+		networkid.PortalKey{ID: waid.MakePortalID(chat), Receiver: h.login.ID})
+	if err != nil || portal == nil {
+		h.t.Fatalf("the portal of %s: %v, %v", chat, portal, err)
+	}
+	return portal
+}
+
+// backfill starts one backfill of portal, as V2-07's full-sync command does. The queue takes it within queueTurn.
+func (h *history) backfill(portal *bridgev2.Portal) {
+	h.started.br.WakeupBackfillQueue(&bridgev2.ManualBackfill{Source: h.login, Portal: portal})
+}
+
+// request is the id of sends' one message, an on-demand history request to the account's phone, which asks for the
+// messages of conv before its oldest the core holds. Its timestamp is in seconds, as whatsmeow sends it.
+func (h *history) request(conv *waHistorySync.Conversation, sends []whatsapptest.Send) string {
+	if len(sends) != 1 {
+		h.t.Fatalf("the connector sent %d messages; want one on-demand history request", len(sends))
+	}
+	operation := sends[0].Message.GetProtocolMessage().GetPeerDataOperationRequestMessage()
+	request := operation.GetHistorySyncOnDemandRequest()
+	oldest := conv.GetMessages()[len(conv.GetMessages())-1].GetMessage()
+	switch {
+	case operation.GetPeerDataOperationRequestType() != waE2E.PeerDataOperationRequestType_HISTORY_SYNC_ON_DEMAND:
+		h.t.Fatalf("the connector sent %v; want an on-demand history request", sends[0].Message)
+	case request.GetChatJID() != conv.GetID() || request.GetOldestMsgID() != oldest.GetKey().GetID() ||
+		request.GetOldestMsgTimestampMS() != int64(oldest.GetMessageTimestamp()):
+		h.t.Errorf("the request asks for %s before %s at %d; want %s before %s at %d s", request.GetChatJID(),
+			request.GetOldestMsgID(), request.GetOldestMsgTimestampMS(), conv.GetID(), oldest.GetKey().GetID(),
+			oldest.GetMessageTimestamp())
+	}
+	return sends[0].ID
+}
+
+// messageIDs is the WhatsApp ids of the messages the core holds of chat, in its timeline's order.
+func (h *history) messageIDs(chat types.JID) []string {
+	var ids []string
+	err := h.started.store.Read(h.t.Context(), func(q *coredb.Queries) error {
+		row, err := q.Chat(h.t.Context(), h.key(chat))
+		if err != nil {
+			return err
+		}
+		parts, err := q.ChatParts(h.t.Context(), row.ID)
+		for _, part := range parts {
+			source := part.SourceID.String
+			ids = append(ids, source[strings.LastIndex(source, ":")+1:])
+		}
+		return err
+	})
+	if err != nil {
+		h.t.Fatalf("the messages of %s: %v", chat, err)
+	}
+	return ids
+}
+
+// tagged checks the pinned chat is pinned and the archived chat archived in the core, and the long chat neither.
+func (h *history) tagged(when string) {
+	for chat, want := range map[types.JID][2]bool{pinnedChat: {true, false}, archivedChat: {false, true},
+		longChat: {false, false}} {
+		var row coredb.Chat
+		err := h.started.store.Read(h.t.Context(), func(q *coredb.Queries) (err error) {
+			row, err = q.Chat(h.t.Context(), h.key(chat))
+			return err
+		})
+		if err != nil {
+			h.t.Fatalf("the chat %s: %v", chat, err)
+		}
+		if got := [2]bool{row.PinnedRank.Valid, row.Archived}; got != want {
+			h.t.Errorf("%s, the chat %s is pinned, archived: %v; want %v", when, chat, got, want)
+		}
+	}
+}
+
+// key is the core's key of chat's row.
+func (h *history) key(chat types.JID) string {
+	return chatkey.Of(h.started.network.GetName().NetworkID, string(h.login.ID), string(waid.MakePortalID(chat)))
+}

@@ -81,6 +81,8 @@ type Server struct {
 	offline    bool
 	files      map[string][]byte
 	gone       map[string]bool
+	failing    map[string]int    // how many more fetches of each file fail (Fail)
+	fetches    map[string]int    // how many times each file was fetched (Fetches)
 	sends      []Send            // what companions sent, not yet taken (Sent)
 	answers    []time.Time       // when the fake says the next messages companions send were sent (AnswerSend)
 	prekeys    map[types.JID]int // how many prekeys each device has uploaded
@@ -116,7 +118,8 @@ func New(t testing.TB) *Server {
 	ctx, cancel := context.WithCancel(context.Background())
 	s := &Server{t: t, ctx: ctx, intermediate: keys.NewKeyPair(), static: keys.NewKeyPair(), chatPath: chat.Path,
 		webHost: web.Host, sessions: map[*session]struct{}{}, companions: map[types.JID]*linkedCompanion{},
-		files: map[string][]byte{}, gone: map[string]bool{}, prekeys: map[types.JID]int{}}
+		files: map[string][]byte{}, gone: map[string]bool{}, failing: map[string]int{},
+		fetches: map[string]int{}, prekeys: map[types.JID]int{}}
 	s.http = httptest.NewTestServer(t, http.HandlerFunc(s.serveHTTP))
 	t.Cleanup(func() {
 		s.SetOffline(true)

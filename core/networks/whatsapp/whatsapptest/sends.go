@@ -73,8 +73,12 @@ func (s *Server) took(open *session, node *waBinary.Node) (waBinary.Node, error)
 
 // open opens what node, the companion's message, holds for its phone, the participant that is the phone's device
 // under the account's number or LID, and returns the message the companion sent, which whatsmeow wraps for its own
-// devices in a device-sent message. A message that holds nothing for the phone opens to nil.
+// devices in a device-sent message. A peer message, such as an on-demand history request, is the phone's alone: its
+// one enc is the message itself. A message that holds nothing for the phone opens to nil.
 func (c *linkedCompanion) open(node *waBinary.Node) (*waE2E.Message, error) {
+	if node.AttrGetter().OptionalString("category") == "peer" {
+		return c.openPeer(node.GetChildByTag("enc"))
+	}
 	participants, ok := node.GetOptionalChildByTag("participants")
 	if !ok {
 		return nil, nil
@@ -102,6 +106,20 @@ func (c *linkedCompanion) open(node *waBinary.Node) (*waE2E.Message, error) {
 		return wrapped.GetDeviceSentMessage().GetMessage(), nil
 	}
 	return nil, nil
+}
+
+// openPeer opens enc, a peer message's, which whatsmeow encrypts to the phone with no device-sent envelope.
+func (c *linkedCompanion) openPeer(enc waBinary.Node) (*waE2E.Message, error) {
+	ciphertext, _ := enc.Content.([]byte)
+	plaintext, err := c.decrypt(fmt.Sprint(enc.Attrs["type"]), ciphertext)
+	if err != nil {
+		return nil, err
+	}
+	if plaintext, err = unpad(plaintext); err != nil {
+		return nil, err
+	}
+	message := new(waE2E.Message)
+	return message, proto.Unmarshal(plaintext, message)
 }
 
 // decrypt is the plaintext of a Signal message of kind, pkmsg or msg, from the companion to its phone.
