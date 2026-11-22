@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"maps"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -450,8 +451,9 @@ func TestACookiesStepReachesTheAppWhole(t *testing.T) {
 				t.Fatalf("the cookies %v were refused; want accepted, and shown their failure", read)
 			}
 			s.idle(t)
-			if o.shown(t).Error == "" {
-				t.Errorf("the cookies %v show no failure; want the required field's, or its pattern's", read)
+			if failure := o.shown(t).Error; failure == "" || strings.Contains(failure, "x-value") {
+				t.Errorf("the cookies %v show the failure %q; want the required field's, or its pattern's, without "+
+					"the value", read, failure)
 			}
 		}
 		if !submit(t, c, key, o.shown(t).Key, map[string]string{"session": "s-value"}) {

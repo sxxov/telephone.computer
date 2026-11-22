@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
-	"regexp"
 	"sync"
 	"time"
 
@@ -170,27 +169,12 @@ type answered struct {
 
 // answer is the values to submit for step from what the user gave, by field id, or the first field's problem. A user
 // input field's value is checked and cleaned as bridgev2's own login command does; a cookies step's values go as the
-// web view read them, once each required field has one and each matches its field's pattern.
+// web view read them, as bridge.Cookies checks them.
 func answer(step *bridgev2.LoginStep, given map[string]string) (map[string]string, string) {
-	values := map[string]string{}
 	if step.CookiesParams != nil {
-		for _, field := range step.CookiesParams.Fields {
-			value, ok := given[field.ID]
-			if !ok || value == "" {
-				if field.Required {
-					return nil, field.ID + ": required"
-				}
-				continue
-			}
-			if field.Pattern != "" {
-				if matched, err := regexp.MatchString(field.Pattern, value); err != nil || !matched {
-					return nil, field.ID + ": doesn't match regex `" + field.Pattern + "`"
-				}
-			}
-			values[field.ID] = value
-		}
-		return values, ""
+		return bridge.Cookies(step.CookiesParams.Fields, given)
 	}
+	values := map[string]string{}
 	for _, field := range step.UserInputParams.Fields {
 		field.FillDefaultValidate()
 		value, err := field.Validate(given[field.ID])
