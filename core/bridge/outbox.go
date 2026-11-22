@@ -2,6 +2,7 @@ package bridge
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"time"
@@ -23,8 +24,6 @@ import (
 
 // Text is a text message the user sends from this device.
 type Text struct {
-	// Sender is the network's id of the user in the chat, which the row keeps as its sender.
-	Sender string
 	// Body is what the user wrote, sent as written.
 	Body string
 	// ReplyTo is the message part it replies to, or the zero Part.
@@ -43,6 +42,10 @@ type Part struct {
 // network answers (sendOutcome), which lets the claim go; a claim the process dies holding makes the send unknown at
 // the next start (store.Open). A send bridgev2 did not take leaves the row pending and unclaimed, and returns the
 // error.
+//
+// The row's sender is the user's id on the network in the chat, as the chat's rows hold it (coredb's OwnSender), since
+// bridgev2 names the user by no id of the network's: "" in a chat whose rows hold no message the user sent from
+// another device.
 func (c *Connector) Send(ctx context.Context, chat int64, text Text) (int64, error) {
 	var replyPart *networkid.PartID
 	if text.ReplyTo.Message != "" {
@@ -51,9 +54,12 @@ func (c *Connector) Send(ctx context.Context, chat int64, text Text) (int64, err
 	}
 	var rowid int64
 	if err := c.write(ctx, "send", func(q *coredb.Queries) error {
-		var err error
+		sender, err := q.OwnSender(ctx, chat)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
 		rowid, err = q.InsertMessage(ctx, coredb.InsertMessageParams{ChatID: chat, SortTs: text.At.UnixMilli(),
-			Sender: text.Sender, FromMe: true, Text: text.Body, ReplyTo: text.ReplyTo.Message,
+			Sender: sender, FromMe: true, Text: text.Body, ReplyTo: text.ReplyTo.Message,
 			ReplyToPart: replyToPart(replyPart), Status: corev1.MessageStatus_MESSAGE_STATUS_PENDING})
 		if err != nil {
 			return err

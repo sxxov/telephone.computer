@@ -73,7 +73,7 @@ func TestASendTheProcessDiedDispatchingIsUnknownAtTheNextStart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []coredb.Message{received("m1", 1, "hi"), own("s1", 9, "hello"),
+	want := []coredb.Message{received("m1", 1, "hi"), fromApp("s1", 9, "hello"),
 		with(pending(10, "bye"), func(m *coredb.Message) { m.Status = corev1.MessageStatus_MESSAGE_STATUS_UNKNOWN })}
 	if !reflect.DeepEqual(got.parts, want) {
 		t.Errorf("parts %+v; want %+v", got.parts, want)

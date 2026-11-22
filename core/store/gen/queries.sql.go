@@ -1294,6 +1294,21 @@ func (q *Queries) NoteMessages(ctx context.Context, arg NoteMessagesParams) erro
 	return err
 }
 
+const ownSender = `-- name: OwnSender :one
+SELECT sender FROM message WHERE chat_id = ?1 AND from_me AND sender <> '' ORDER BY sort_ts DESC, seq DESC
+LIMIT 1
+`
+
+// OwnSender is the user's id on the network in a chat, as a send from this device takes it: the sender of the latest
+// part bridgev2 marked as the user's, from any device, which follows the network's choice of the user's ids there
+// (WhatsApp's phone number or LID). A chat with none has no row.
+func (q *Queries) OwnSender(ctx context.Context, chatID int64) (string, error) {
+	row := q.db.QueryRowContext(ctx, ownSender, chatID)
+	var sender string
+	err := row.Scan(&sender)
+	return sender, err
+}
+
 const partContent = `-- name: PartContent :one
 SELECT text, markup, media_json, deleted FROM message WHERE chat_id = ? AND source_id = ? AND part = ?
 `

@@ -24,14 +24,76 @@ func (b *bridged) sendFromApp(ctx context.Context, key networkid.PortalKey, n in
 	if err != nil {
 		return err
 	}
-	_, err = b.matrix.Send(ctx, before.chat.ID, Text{Sender: string(me.Sender), Body: body, At: at(n)})
+	_, err = b.matrix.Send(ctx, before.chat.ID, Text{Body: body, At: at(n)})
 	return err
 }
 
-// pending is the row of a send from this device, at the user's nth time, before the network answers it.
+// pending is the row of a send from this device, at the user's nth time, before the network answers it, in a chat
+// that holds no message the user sent from another device: its sender is no id.
 func pending(n int, body string) coredb.Message {
-	return coredb.Message{SortTs: at(n).UnixMilli(), Sender: string(me.Sender), FromMe: true, Text: body,
+	return coredb.Message{SortTs: at(n).UnixMilli(), FromMe: true, Text: body,
 		Status: corev1.MessageStatus_MESSAGE_STATUS_PENDING}
+}
+
+// fromApp is the row of a send from this device that the network took as msg, at the user's nth time, in a chat as
+// pending's.
+func fromApp(msg string, n int, body string) coredb.Message {
+	return with(own(msg, n, body), func(m *coredb.Message) { m.Sender = "" })
+}
+
+// A send from this device is the user's under their id on the network in its chat, which bridgev2 names it by no id
+// of: the sender of the latest message the chat holds that the user sent from another device, whose id the network
+// may have changed (WhatsApp's phone number, then LID). A chat that holds none gives no id.
+func TestASendFromThisDeviceTakesTheUsersIDInItsChat(t *testing.T) {
+	t.Parallel()
+	byNumber := bridgev2.EventSender{IsFromMe: true, Sender: "me-number", SenderLogin: login}
+	byLID := bridgev2.EventSender{IsFromMe: true, Sender: "me-lid", SenderLogin: login}
+	for name, tc := range map[string]struct {
+		events []bridgev2.RemoteEvent
+		want   string
+	}{
+		"a chat the user sent nothing to from another device": {},
+		"a chat the user sent to from another device": {
+			events: []bridgev2.RemoteEvent{sent(dm, "m2", byNumber, 2, text("from my phone"))},
+			want:   "me-number",
+		},
+		"a chat whose id for the user changed": {
+			events: []bridgev2.RemoteEvent{sent(dm, "m2", byNumber, 2, text("before")),
+				sent(dm, "m3", byLID, 3, text("after"))},
+			want: "me-lid",
+		},
+		"a chat whose id for the user changed, the newest message first": {
+			events: []bridgev2.RemoteEvent{sent(dm, "m3", byLID, 3, text("after")),
+				sent(dm, "m2", byNumber, 2, text("before"))},
+			want: "me-lid",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			b, err := start(t.Context(), coreSQLite.Open(t), sqlitetest.Empty.Open(t), &network{
+				send: func(*bridgev2.MatrixMessage) (*bridgev2.MatrixMessageResponse, error) {
+					return &bridgev2.MatrixMessageResponse{DB: &database.Message{ID: "s1", Timestamp: at(9)}}, nil
+				}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(b.bridge.Stop)
+			if err := b.send(append([]bridgev2.RemoteEvent{sent(dm, "m1", alice, 1, text("hi"))},
+				tc.events...)...); err != nil {
+				t.Fatal(err)
+			}
+			if err := b.sendFromApp(t.Context(), dm, 9, "hello"); err != nil {
+				t.Fatal(err)
+			}
+			got, err := b.read(t.Context(), dm)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if last := got.parts[len(got.parts)-1]; last.Text != "hello" || last.Sender != tc.want {
+				t.Errorf("the send's row is %q from %q; want %q from %q", last.Text, last.Sender, "hello", tc.want)
+			}
+		})
+	}
 }
 
 // A send from this device ends as bridgev2 reports it: the network took it, and its row takes the network's message id
@@ -50,7 +112,7 @@ func TestASendFromThisDeviceEndsAsTheNetworkAnswered(t *testing.T) {
 				return &bridgev2.MatrixMessageResponse{DB: &database.Message{ID: "s1", SenderID: me.Sender,
 					Timestamp: at(9)}}, nil
 			},
-			want: own("s1", 9, "hello"),
+			want: fromApp("s1", 9, "hello"),
 		},
 		"the network refuses it, for now": {
 			send: func(*bridgev2.MatrixMessage) (*bridgev2.MatrixMessageResponse, error) { return nil, refused },
@@ -136,7 +198,7 @@ func TestTextThatLooksLikeABridgeCommandIsSentAsWritten(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if want := []coredb.Message{received("m1", 1, "hi"), own("s1", 9, body)}; !reflect.DeepEqual(got.parts,
+			if want := []coredb.Message{received("m1", 1, "hi"), fromApp("s1", 9, body)}; !reflect.DeepEqual(got.parts,
 				want) {
 				t.Errorf("parts %+v; want %+v", got.parts, want)
 			}

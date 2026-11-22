@@ -440,6 +440,13 @@ ORDER BY sort_ts, seq;
 -- name: SelfSenders :many
 SELECT DISTINCT sender FROM message WHERE chat_id = @chat_id AND from_me AND sender <> '' ORDER BY sender;
 
+-- OwnSender is the user's id on the network in a chat, as a send from this device takes it: the sender of the latest
+-- part bridgev2 marked as the user's, from any device, which follows the network's choice of the user's ids there
+-- (WhatsApp's phone number or LID). A chat with none has no row.
+-- name: OwnSender :one
+SELECT sender FROM message WHERE chat_id = @chat_id AND from_me AND sender <> '' ORDER BY sort_ts DESC, seq DESC
+LIMIT 1;
+
 -- SenderNames is the name the app shows for each sender of ids, a JSON array, on a chat's network, by id.
 -- name: SenderNames :many
 SELECT p.id, p.display_name FROM person AS p

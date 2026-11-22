@@ -223,8 +223,8 @@ func (a *appSends) send(entry replay.Entry, line *replay.SendResult) {
 	if line.Error != "" {
 		a.t.Fatalf("line %d: the fake cannot refuse a send yet", entry.Seq)
 	}
-	text := bridge.Text{Sender: string(waid.MakeUserID(a.client.GetLID())),
-		Body: line.Message.GetConversation() + line.Message.GetExtendedTextMessage().GetText(), At: time.Now()}
+	text := bridge.Text{Body: line.Message.GetConversation() + line.Message.GetExtendedTextMessage().GetText(),
+		At: time.Now()}
 	if quoted := line.Message.GetExtendedTextMessage().GetContextInfo().GetStanzaID(); quoted != "" {
 		target, ok := a.messages[quoted]
 		if !ok {
