@@ -25,7 +25,9 @@ type Walk struct {
 	Follow func(ast.Expr) ([]ast.Expr, bool)
 	Leaf   func(ast.Expr) bool
 	Open   bool
-	memo   *memo
+	// FollowWriterInputs includes direct writer inputs among the values the destination variable holds.
+	FollowWriterInputs bool
+	memo               *memo
 }
 
 // node is a variable, a function or a literal whose values a walk decides, and which of a call's results.
@@ -203,7 +205,18 @@ func (w *Walk) variable(x ast.Expr, v *types.Var, add func(leaf) bool) bool {
 	if !w.Open && w.Opened(v) && !add(leaf{x, -1, true}) {
 		return false
 	}
-	return w.all(x, node{v, -1}, w.values[v], add)
+	key := node{v, -1}
+	values := w.values[v]
+	if inputs := w.writerInputs[v]; w.FollowWriterInputs && len(inputs) > 0 {
+		if decided, ok := w.memo.decided[key]; ok {
+			return each(decided, add)
+		}
+		values = append(make([]value, 0, len(values)+len(inputs)), values...)
+		for _, input := range inputs {
+			values = append(values, value{input, -1})
+		}
+	}
+	return w.all(x, key, values, add)
 }
 
 // callee is the function literal call calls in place, or the package's function it calls, by its origin, or nil.

@@ -69,8 +69,8 @@ func (f *flow) deciding(key heldKey, decide func() mark) mark {
 // start makes the walks, once: one of what values hold, and one of what they are given whole.
 func (f *flow) start() {
 	if f.walk == nil {
-		f.walk = &given.Walk{Index: f.known, Follow: f.through}
-		f.whole = &given.Walk{Index: f.known, Follow: f.throughWhole}
+		f.walk = &given.Walk{Index: f.known, Follow: f.through, FollowWriterInputs: true}
+		f.whole = &given.Walk{Index: f.known, Follow: f.throughWhole, FollowWriterInputs: true}
 		f.decided, f.deciding_, f.round = map[heldKey]mark{}, map[heldKey]bool{}, map[heldKey]int{}
 		f.byField, f.wholeField = map[*types.Var]mark{}, map[*types.Var]mark{}
 	}
