@@ -75,6 +75,7 @@ type Phone struct {
 	store  *store.Device
 
 	mu           sync.Mutex
+	appState     *appState
 	transport    *noiseTransport                                    // the pairing companion's socket
 	registration *waWa6.ClientPayload_DevicePairingRegistrationData // the pairing companion's keys
 	refs         []string                                           // the references of the QR codes offered to it

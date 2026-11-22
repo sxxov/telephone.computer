@@ -285,7 +285,7 @@ func (s *Server) session(open *session) error {
 }
 
 // answer answers one info query from device: the media hosts, its prekeys (an upload, kept count of, and the count),
-// the keys of a device to start a session with, each user's devices, an app state collection with nothing new, a
+// the keys of a device to start a session with, each user's devices, the updates to an app state collection, a
 // profile picture as not set, a privacy token's issue, a keepalive or passive mode with an empty result, and anything
 // else as not implemented, as WhatsApp answers a query it does not know.
 func (s *Server) answer(device types.JID, query *waBinary.Node) waBinary.Node {
@@ -330,12 +330,7 @@ func (s *Server) answer(device types.JID, query *waBinary.Node) waBinary.Node {
 		}
 		result.Content = []waBinary.Node{{Tag: "usync", Content: []waBinary.Node{{Tag: "list", Content: users}}}}
 	case "w:sync:app:state":
-		collection, ok := query.GetOptionalChildByTag("sync", "collection")
-		if !ok {
-			return queryError(result, "400", "bad-request")
-		}
-		result.Content = []waBinary.Node{{Tag: "sync", Content: []waBinary.Node{{Tag: "collection",
-			Attrs: waBinary.Attrs{"name": collection.Attrs["name"], "version": "1"}}}}}
+		return s.answerAppState(device, query, result)
 	case "w:profile:picture": // as for an account that set none
 		return queryError(result, "404", "item-not-found")
 	case "privacy": // a privacy token the client issues to a chat it sends to, which the server takes

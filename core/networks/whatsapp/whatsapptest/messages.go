@@ -14,6 +14,7 @@ import (
 	signalSession "go.mau.fi/libsignal/session"
 	"go.mau.fi/libsignal/util/optional"
 	waBinary "go.mau.fi/whatsmeow/binary"
+	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/proto/waWa6"
 	"go.mau.fi/whatsmeow/store"
 	"go.mau.fi/whatsmeow/types"
@@ -86,14 +87,27 @@ func (s *Server) ServePhoneMessage(to types.JID, event *events.Message) error {
 	if !info.IsFromMe || info.IsGroup || info.Sender != companion.lid.ToNonAD() {
 		return errors.New("expected a direct message from the account's primary LID")
 	}
-	body, err := proto.Marshal(event.RawMessage)
+	attrs := waBinary.Attrs{"from": info.Sender, "recipient": info.Chat, "id": info.ID,
+		"t": strconv.FormatInt(info.Timestamp.Unix(), 10), "type": info.Type, "notify": info.PushName}
+	if !info.RecipientAlt.IsEmpty() {
+		attrs["peer_recipient_pn"] = info.RecipientAlt
+	}
+	if info.Edit != "" {
+		attrs["edit"] = string(info.Edit)
+	}
+	return companion.send(transport, attrs, event.RawMessage)
+}
+
+// send encrypts a message from the phone to its companion and writes its stanza.
+func (c *linkedCompanion) send(transport *noiseTransport, attrs waBinary.Attrs, message *waE2E.Message) error {
+	body, err := proto.Marshal(message)
 	if err != nil {
 		return err
 	}
-	companion.mu.Lock()
-	defer companion.mu.Unlock()
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	// Version 2 requires a trailing pad. A one-byte pad is sufficient.
-	sealed, err := companion.cipher.Encrypt(s.ctx, append(body, 1))
+	sealed, err := c.cipher.Encrypt(c.phone.server.ctx, append(body, 1))
 	if err != nil {
 		return err
 	}
@@ -102,14 +116,6 @@ func (s *Server) ServePhoneMessage(to types.JID, event *events.Message) error {
 	kind := "msg"
 	if sealed.Type() == protocol.PREKEY_TYPE {
 		kind = "pkmsg"
-	}
-	attrs := waBinary.Attrs{"from": info.Sender, "recipient": info.Chat, "id": info.ID,
-		"t": strconv.FormatInt(info.Timestamp.Unix(), 10), "type": info.Type, "notify": info.PushName}
-	if !info.RecipientAlt.IsEmpty() {
-		attrs["peer_recipient_pn"] = info.RecipientAlt
-	}
-	if info.Edit != "" {
-		attrs["edit"] = string(info.Edit)
 	}
 	return transport.write(waBinary.Node{Tag: "message", Attrs: attrs, Content: []waBinary.Node{{
 		Tag: "enc", Attrs: waBinary.Attrs{"v": "2", "type": kind}, Content: sealed.Serialize(),

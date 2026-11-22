@@ -90,45 +90,61 @@ func (d *Dispatched) settle() {
 // Compare says how event differs from recorded, the event a line recorded, field for field, but for the fields
 // lineFields leaves out, or nil when it does not.
 func Compare(event, recorded any) error {
-	if message, ok := event.(*events.Message); ok {
-		line := recorded.(*events.Message)
-		if !proto.Equal(line.Message, message.Message) || !proto.Equal(line.RawMessage, message.RawMessage) ||
-			!proto.Equal(line.SourceWebMsg, message.SourceWebMsg) {
-			return fmt.Errorf("dispatched protobufs differ\n got %v\nwant %v", message.RawMessage, line.RawMessage)
-		}
+	if reflect.TypeOf(event) != reflect.TypeOf(recorded) {
+		return fmt.Errorf("dispatched %T, want %T", event, recorded)
 	}
 	// The seed recordings predate whatsmeow's StanzaTag; the fake serves their lines as ordinary message stanzas.
-	if got, want := lineFields(event, ""), lineFields(recorded, "message"); !reflect.DeepEqual(got, want) {
+	got, gotProtos := lineFields(event, "")
+	want, wantProtos := lineFields(recorded, "message")
+	if !reflect.DeepEqual(got, want) {
 		return fmt.Errorf("dispatched %+v, want %+v", got, want)
+	}
+	if !slices.EqualFunc(gotProtos, wantProtos, proto.Equal) {
+		return fmt.Errorf("dispatched %T protobuf fields differ", event)
 	}
 	return nil
 }
 
-// lineFields is a copy of event with the fields its comparison leaves out zeroed, and its times in UTC: the same
-// instant, which a line decodes in UTC and a stanza's Unix time in the local zone. Left out:
-//   - a Message's protobufs, which Compare compares as protobufs;
-//   - a KeepAliveTimeout's LastSuccess, when the client last heard a keepalive's answer by its own clock, which runs
-//     on the bubble's fake time from 2000, not the recording's.
-func lineFields(event any, fallbackStanzaTag string) any {
+// lineFields separates the protobuf fields for comparison and puts times in UTC: a line decodes in UTC and a
+// stanza's Unix time in the local zone. It omits KeepAliveTimeout.LastSuccess, which follows the bubble's clock.
+func lineFields(event any, fallbackStanzaTag string) (any, []proto.Message) {
 	switch event := event.(type) {
 	case *events.Message:
 		copied := *event
 		copied.Message, copied.RawMessage, copied.SourceWebMsg = nil, nil, nil
 		copied.Info.Timestamp = copied.Info.Timestamp.UTC()
 		copied.Info.StanzaTag = cmp.Or(copied.Info.StanzaTag, fallbackStanzaTag)
-		return copied
+		return copied, []proto.Message{event.Message, event.RawMessage, event.SourceWebMsg}
 	case *events.Receipt:
 		copied := *event
 		copied.Timestamp = copied.Timestamp.UTC()
-		return copied
+		return copied, nil
 	case *events.PushName:
 		copied, info := *event, *event.Message
 		info.Timestamp = info.Timestamp.UTC()
 		info.StanzaTag = cmp.Or(info.StanzaTag, fallbackStanzaTag)
 		copied.Message = &info
-		return copied
+		return copied, nil
+	case *events.AppState:
+		return event.Index, []proto.Message{event.SyncActionValue}
+	case *events.Pin:
+		copied := *event
+		copied.Timestamp, copied.Action = copied.Timestamp.UTC(), nil
+		return copied, []proto.Message{event.Action}
+	case *events.Archive:
+		copied := *event
+		copied.Timestamp, copied.Action = copied.Timestamp.UTC(), nil
+		return copied, []proto.Message{event.Action}
+	case *events.Mute:
+		copied := *event
+		copied.Timestamp, copied.Action = copied.Timestamp.UTC(), nil
+		return copied, []proto.Message{event.Action}
+	case *events.MarkChatAsRead:
+		copied := *event
+		copied.Timestamp, copied.Action = copied.Timestamp.UTC(), nil
+		return copied, []proto.Message{event.Action}
 	case *events.KeepAliveTimeout:
-		return events.KeepAliveTimeout{ErrorCount: event.ErrorCount}
+		return events.KeepAliveTimeout{ErrorCount: event.ErrorCount}, nil
 	}
-	return event
+	return event, nil
 }
