@@ -12,14 +12,13 @@ import (
 	"telephone.computer/tools/internal/scope"
 )
 
-// index is what the flow rule reads of one package outside its tests: its function declarations,
-// the functions it uses other than by calling them, and its declared parameters, receivers and
+// index is what the flow rule reads of one package: the functions it uses other than by calling them, and its
+// non-test parameters, receivers and
 // named results. The error rule reads only its pass, and asks tools/internal/given the rest, the files it judges
 // included. Both ask it which types may hold an error (holdsError).
 type index struct {
 	pass  *analysis.Pass
 	files []*ast.File
-	decls map[*types.Func]*ast.FuncDecl
 	// values are the functions used other than called, whose callers are unknown.
 	values map[*types.Func]bool
 	// params are each declared parameter's function and index, a function literal's with no function; receivers and
@@ -39,7 +38,7 @@ type param struct {
 
 func newIndex(pass *analysis.Pass) *index {
 	x := &index{
-		pass: pass, decls: map[*types.Func]*ast.FuncDecl{},
+		pass:   pass,
 		values: map[*types.Func]bool{}, params: map[*types.Var]param{}, receivers: map[*types.Var]*types.Func{},
 		results: map[*types.Var]param{}, errors: holds.New(errorLike, holds.Every, ownNamed),
 	}
@@ -78,9 +77,6 @@ func newIndex(pass *analysis.Pass) *index {
 }
 
 func (x *index) declare(decl *ast.FuncDecl, fn *types.Func) {
-	if decl.Body != nil {
-		x.decls[fn] = decl
-	}
 	exported := decl.Name.IsExported()
 	x.fields(decl.Type.Params, param{fn: fn, exported: exported})
 	if decl.Type.Results != nil {

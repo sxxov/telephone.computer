@@ -4,7 +4,6 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
-	"maps"
 	"slices"
 
 	"golang.org/x/tools/go/types/typeutil"
@@ -103,7 +102,11 @@ func checkFlow(x *index, e *errs) {
 		known: x.pass.ResultOf[given.Analyzer].(*given.Index), kept: map[*ast.FuncLit]bool{},
 	}
 	f.answerTypes = f.findAnswerTypes()
-	bodies := slices.SortedFunc(maps.Values(x.decls), func(a, b *ast.FuncDecl) int { return int(a.Pos() - b.Pos()) })
+	var bodies []*ast.FuncDecl
+	for _, decl := range f.known.Declarations() {
+		bodies = append(bodies, decl)
+	}
+	slices.SortFunc(bodies, func(a, b *ast.FuncDecl) int { return int(a.Pos() - b.Pos()) })
 	for _, decl := range bodies {
 		ast.Inspect(decl.Body, func(node ast.Node) bool {
 			if call, ok := node.(*ast.CallExpr); ok {

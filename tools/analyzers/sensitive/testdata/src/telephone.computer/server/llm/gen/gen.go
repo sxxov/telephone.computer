@@ -4,7 +4,11 @@
 // tools/internal/given indexes, and given indexes no generated file, so the analyzer refuses the package, once.
 package gen // want `generated code on the content path, where the error rule does not judge it`
 
-import "encoding/json"
+import (
+	"encoding/json"
+
+	"telephone.computer/shared/sensitive"
+)
 
 func Decode(data []byte, v any) error {
 	return json.Unmarshal(data, v)
@@ -13,4 +17,8 @@ func Decode(data []byte, v any) error {
 func DecodeLater(data []byte, v any) error {
 	err := json.Unmarshal(data, v)
 	return err
+}
+
+func RevealFromGenerated(text sensitive.Text) string {
+	return sensitive.RevealText(text) // want `a revealed value goes where it may leave`
 }

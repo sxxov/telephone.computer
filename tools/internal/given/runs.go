@@ -20,7 +20,7 @@ import (
 // identifier is an argument of; varCalls, the calls through each variable; fieldOf, the field each such identifier is
 // written into; fields, the fields whose calls Followed follows.
 type running struct {
-	decls      map[*types.Func]*ast.FuncDecl
+	decls      map[*types.Func]declaration
 	paramOf    map[*types.Var]any
 	valuedVars map[*types.Var]bool
 	followed   map[*types.Var][]ast.Node
@@ -35,7 +35,7 @@ type running struct {
 
 func newRunning() running {
 	return running{
-		decls: map[*types.Func]*ast.FuncDecl{}, paramOf: map[*types.Var]any{}, valuedVars: map[*types.Var]bool{},
+		decls: map[*types.Func]declaration{}, paramOf: map[*types.Var]any{}, valuedVars: map[*types.Var]bool{},
 		followed: map[*types.Var][]ast.Node{}, keptLits: map[*ast.FuncLit]bool{}, funcs: map[*types.Func][]*ast.Ident{},
 		passed: map[ast.Node]passing{}, varCalls: map[*types.Var][]*ast.CallExpr{},
 		fieldOf: map[*ast.Ident]*types.Var{}, fields: map[*types.Var]bool{},
@@ -118,11 +118,12 @@ func (x *Index) FuncArgs(call *ast.CallExpr) (callees []ast.Node, ok bool) {
 			continue
 		}
 		fn, isFn := x.info.Uses[names.Ident(arg)].(*types.Func)
+		decl := x.codeDeclaration(fn)
 		switch {
 		case !isFn || fn.Signature().Recv() != nil && fn.Pkg() == x.pkg: // a variable, or a method value
 			return nil, false
-		case fn.Pkg() == x.pkg && x.decls[fn.Origin()] != nil:
-			callees = append(callees, x.decls[fn.Origin()])
+		case decl != nil:
+			callees = append(callees, decl)
 		case fn.Pkg() == x.pkg:
 			return nil, false
 		}
@@ -153,11 +154,19 @@ func (x *Index) Followed(call *ast.CallExpr) []ast.Node {
 // Kept reports whether only calls the index follows run lit: it is a value of a parameter whose calls are Followed.
 func (x *Index) Kept(lit *ast.FuncLit) bool { return x.keptLits[lit] }
 
-// valued notes, once the files are recorded, the variables used other than as a call's function.
-func (x *Index) valued() {
-	for id, obj := range x.info.Uses {
-		if v, ok := obj.(*types.Var); ok && !x.called[id] {
-			x.valuedVars[v] = true
+// recordUse tracks function and variable uses other than a call's function, in the files the index reads.
+func (x *Index) recordUse(id *ast.Ident) {
+	if !x.Valued(id) {
+		return
+	}
+	switch obj := x.info.Uses[id].(type) {
+	case *types.Var:
+		x.valuedVars[obj] = true
+	case *types.Func:
+		if x.codeDeclaration(obj) != nil && (obj.Signature().Recv() == nil || x.fieldOf[id] != nil) {
+			x.funcs[obj.Origin()] = append(x.funcs[obj.Origin()], id)
+		} else {
+			x.openParams(obj)
 		}
 	}
 }
@@ -197,8 +206,10 @@ func (x *Index) function(v value) ast.Node {
 	if lit, ok := ast.Unparen(v.expr).(*ast.FuncLit); ok {
 		return lit
 	}
-	if fn, ok := x.info.Uses[names.Ident(v.expr)].(*types.Func); ok && fn.Pkg() == x.pkg && x.decls[fn.Origin()] != nil {
-		return x.decls[fn.Origin()]
+	if fn, ok := x.info.Uses[names.Ident(v.expr)].(*types.Func); ok {
+		if decl := x.codeDeclaration(fn); decl != nil {
+			return decl
+		}
 	}
 	return nil
 }

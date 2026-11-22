@@ -135,7 +135,7 @@ func (x *Index) declOf(expr ast.Expr) *ast.FuncDecl {
 	if !ok || fn.Pkg() != x.pkg {
 		return nil
 	}
-	return x.decls[fn.Origin()]
+	return x.codeDeclaration(fn)
 }
 
 // fieldValue notes the function v names, when it is one, as written into field.

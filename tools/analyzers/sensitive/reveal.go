@@ -293,7 +293,7 @@ func (f *revealWalk) called(call *ast.CallExpr, i int) mark {
 		}
 		return 0
 	case fn.Pkg() == f.pass.Pkg:
-		if decl := f.decls[fn.Origin()]; decl != nil {
+		if decl := f.known.Declaration(fn); decl != nil {
 			return f.returned_(decl, i)
 		}
 		return 0

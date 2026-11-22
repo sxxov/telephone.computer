@@ -103,21 +103,22 @@ func run(pass *analysis.Pass) (any, error) {
 		}
 	}
 	for _, file := range pass.Files {
-		if scope.CodeFile(pass, file) {
+		if scope.TestFile(pass, file) {
+			continue
+		}
+		code := scope.CodeFile(pass, file)
+		if code {
 			x.files = append(x.files, file)
 		}
-	}
-	for _, file := range x.files {
 		for _, decl := range file.Decls {
 			if fn, ok := decl.(*ast.FuncDecl); ok {
-				x.declare(fn)
+				x.declare(fn, code)
 			}
 		}
 	}
 	for _, file := range x.files {
 		x.record(file)
 	}
-	x.valued()
 	x.followFields()
 	x.runsDeclared()
 	x.follow()
@@ -127,14 +128,17 @@ func run(pass *analysis.Pass) (any, error) {
 	return x, nil
 }
 
-// declare notes a function's receiver, open and tracked, and its parameters, tracked and maybe open.
-func (x *Index) declare(decl *ast.FuncDecl) {
+// declare records each declaration. For a code file it also tracks its receiver and parameters.
+func (x *Index) declare(decl *ast.FuncDecl, code bool) {
 	fn, ok := x.info.Defs[decl.Name].(*types.Func)
 	if !ok {
 		return
 	}
 	if decl.Body != nil {
-		x.decls[fn] = decl
+		x.decls[fn] = declaration{node: decl, code: code}
+	}
+	if !code {
+		return
 	}
 	sig := fn.Signature()
 	if recv := sig.Recv(); recv != nil {
@@ -233,13 +237,7 @@ func (x *Index) record(file *ast.File) {
 				x.openStructFields(place)
 			}
 		case *ast.Ident:
-			if fn, ok := x.info.Uses[node].(*types.Func); ok && x.Valued(node) {
-				if x.decls[fn.Origin()] != nil && (fn.Signature().Recv() == nil || x.fieldOf[node] != nil) { // runsDeclared
-					x.funcs[fn.Origin()] = append(x.funcs[fn.Origin()], node)
-				} else {
-					x.openParams(fn)
-				}
-			}
+			x.recordUse(node)
 		case *ast.SelectorExpr:
 			if x.addressed(node) && !x.keeping(node) || x.writer(node) {
 				x.opened(node.X) // the method is handed &X, or writes into X what no recorded call shows

@@ -23,7 +23,7 @@ func (f *flow) consumer(decl *ast.FuncDecl) bool {
 // consumes says call is in the body of an encoder, a consumer or the sender, where another package's function may
 // take a revealed value and may hand it back: its results hold what it was handed, as a pure function's (called).
 func (f *flow) consumes(call *ast.CallExpr) bool {
-	for _, decl := range f.decls {
+	for _, decl := range f.known.Declarations() {
 		if decl.Body != nil && decl.Pos() <= call.Pos() && call.End() <= decl.End() {
 			return f.consumer(decl)
 		}
