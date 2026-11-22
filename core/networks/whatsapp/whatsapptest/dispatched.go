@@ -37,19 +37,34 @@ func Watch(client *whatsmeow.Client) *Dispatched {
 	return watch
 }
 
-// Take waits for the bubble to settle and takes the first dispatched event of recorded's type, or fails, naming what
-// did not come. Events whatsmeow dispatches from goroutines of their own (a push name, a disconnect, a keepalive
+// Take waits for the bubble to settle and takes the first dispatched event of recorded's type that equals it (Compare),
+// else the first of its type, or fails, naming what did not come. Events whatsmeow dispatches from goroutines of their own (a push name, a disconnect, a keepalive
 // timeout) are taken in the recording's order, whichever came first. Only a Connected or a KeepAliveTimeout lets fake
 // time run for its event, up to waitFor.
 func (d *Dispatched) Take(recorded any) (any, error) {
 	d.settle()
 	want := reflect.TypeOf(recorded)
 	for {
+		// Of the events of its type, the one equal to recorded, if one is: once a sync key comes, whatsmeow dispatches
+		// each app state collection's full sync completed in the order of appstate.AllPatchNames, which is not the
+		// order pairing-history recorded them in.
+		taken := -1
 		for i, event := range d.pending {
-			if reflect.TypeOf(event) == want {
-				d.pending = slices.Delete(d.pending, i, i+1)
-				return event, nil
+			if reflect.TypeOf(event) != want {
+				continue
 			}
+			if Compare(event, recorded) == nil {
+				taken = i
+				break
+			}
+			if taken < 0 {
+				taken = i
+			}
+		}
+		if taken >= 0 {
+			event := d.pending[taken]
+			d.pending = slices.Delete(d.pending, taken, taken+1)
+			return event, nil
 		}
 		switch recorded.(type) {
 		case *events.Connected, *events.KeepAliveTimeout:

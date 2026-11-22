@@ -50,6 +50,7 @@ func TestALinkedClientRunsWhatsmeowsOwnCodeAgainstTheFake(t *testing.T) {
 		reported []string // what the fake's one report holds, or nil when it reports nothing
 	}{
 		"its media goes up and comes back":           {then: mediaGoesUpAndComesBack},
+		"its history comes from the phone's blob":    {then: historyComesFromThePhonesBlob},
 		"its account has no profile picture":         {then: hasNoProfilePicture},
 		"it reconnects once the network is back":     {then: reconnectsOnceTheNetworkIsBack},
 		"it gives up a silent socket and reconnects": {then: givesUpASilentSocketAndReconnects},
@@ -101,6 +102,30 @@ func mediaGoesUpAndComesBack(t *testing.T, server *Server, client *whatsmeow.Cli
 	server.Expire(uploaded.DirectPath)
 	if _, err := client.Download(t.Context(), message); !errors.Is(err, whatsmeow.ErrMediaDownloadFailedWith410) {
 		t.Errorf("downloading an expired file: %v; want it gone", err)
+	}
+}
+
+// The account's phone keeps a recorded chunk of history on the media host, and whatsmeow downloads and opens it as it
+// does WhatsApp's, then deletes it, as it does once it has taken a chunk: the host has it no longer.
+func historyComesFromThePhonesBlob(t *testing.T, server *Server, client *whatsmeow.Client, _ <-chan any) {
+	chunk := recordedChunk(t, "pairing-history")
+	notice, err := server.KeepHistory(chunk.Data, chunk.Notification)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	got, err := client.DownloadHistorySync(ctx, notice, true)
+	if err != nil || !proto.Equal(got, chunk.Data) {
+		t.Errorf("downloaded %d conversations, %v; want the %d kept", len(got.GetConversations()), err,
+			len(chunk.Data.GetConversations()))
+	}
+	err = client.DeleteMedia(ctx, whatsmeow.MediaHistory, notice.GetDirectPath(), notice.GetFileEncSHA256(),
+		notice.GetEncHandle())
+	if err != nil {
+		t.Errorf("deleting the blob: %v", err)
+	}
+	if _, err := client.Download(ctx, notice); !errors.Is(err, whatsmeow.ErrMediaDownloadFailedWith404) {
+		t.Errorf("downloading a deleted blob: %v; want it not found", err)
 	}
 }
 

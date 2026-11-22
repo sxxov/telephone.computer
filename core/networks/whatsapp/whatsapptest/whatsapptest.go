@@ -1,6 +1,7 @@
 // Package whatsapptest is a fake of WhatsApp's servers that whatsmeow, and mautrix-whatsapp above it, run their own
 // code against (RFC 9.2, step 5): the Noise handshake under a certificate chain, the login, answers to the info
-// queries a session sends, an ack for each message, and a media host that keeps uploads and serves them back. It runs
+// queries a session sends, an ack for each message, and a media host that keeps uploads and the phone's history blobs,
+// serves them back and deletes them on request. It runs
 // on httptest's in-memory network, so a test runs it inside a synctest bubble, where a keepalive's 30 s pass at once.
 // Its controls take the network away (SetOffline) and leave a socket open but silent (Silence), the half-open socket
 // whatsmeow must give up on, so a test covers connect, half-open and reconnect paths. Its Phone pairs a companion by
@@ -176,6 +177,8 @@ func (s *Server) serveHTTP(writer http.ResponseWriter, request *http.Request) {
 		s.serveWeb(writer)
 	case request.Method == http.MethodPost && strings.HasPrefix(request.URL.Path, "/mms/"):
 		s.upload(writer, request)
+	case request.Method == http.MethodDelete && strings.HasPrefix(request.URL.Path, "/mms/"):
+		s.remove(writer, request)
 	default:
 		s.download(writer, request)
 	}

@@ -1,11 +1,33 @@
 package whatsapptest
 
 import (
+	"bytes"
+	"compress/zlib"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"strings"
+
+	"go.mau.fi/util/random"
+	"go.mau.fi/whatsmeow"
+	"go.mau.fi/whatsmeow/proto/waE2E"
+	"go.mau.fi/whatsmeow/proto/waHistorySync"
+	"go.mau.fi/whatsmeow/util/cbcutil"
+	"go.mau.fi/whatsmeow/util/hkdfutil"
+	"google.golang.org/protobuf/proto"
+)
+
+// Media encryption as whatsmeow's download.go opens a file: the media key expands, under its type's name, into an
+// AES-CBC IV, the cipher key and the MAC key, and the file is the ciphertext and the first bytes of its HMAC.
+const (
+	mediaKeyLength      = 32
+	mediaKeysExpanded   = 112
+	mediaHMACLength     = 10
+	historyPathTemplate = "/v/t62.36145-24/history-%d"
 )
 
 // Expire has the media host refuse the file at directPath from now on, as WhatsApp does a blob it no longer keeps.
@@ -14,6 +36,48 @@ func (s *Server) Expire(directPath string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.gone[path] = true
+}
+
+// KeepHistory keeps chunk, a chunk of the account's history the caller makes, on the media host, as the account's
+// phone uploads one: compressed, then encrypted under a media key the fake makes. It returns a copy of notice, the
+// phone's notification of the chunk, with what names the blob set to the fake's: its path, its key, its hashes and
+// its length. The fake gives a blob no handle.
+func (s *Server) KeepHistory(chunk *waHistorySync.HistorySync,
+	notice *waE2E.HistorySyncNotification) (*waE2E.HistorySyncNotification, error) {
+	plaintext, err := proto.Marshal(chunk)
+	if err != nil {
+		return nil, err
+	}
+	var compressed bytes.Buffer
+	writer := zlib.NewWriter(&compressed)
+	if _, err := writer.Write(plaintext); err != nil {
+		return nil, err
+	}
+	if err := writer.Close(); err != nil {
+		return nil, err
+	}
+	key := random.Bytes(mediaKeyLength)
+	expanded := hkdfutil.SHA256(key, nil, []byte(whatsmeow.MediaHistory), mediaKeysExpanded)
+	iv, cipherKey, macKey := expanded[:16], expanded[16:48], expanded[48:80]
+	ciphertext, err := cbcutil.Encrypt(cipherKey, iv, compressed.Bytes())
+	if err != nil {
+		return nil, err
+	}
+	mac := hmac.New(sha256.New, macKey)
+	mac.Write(iv)
+	mac.Write(ciphertext)
+	file := append(ciphertext, mac.Sum(nil)[:mediaHMACLength]...)
+	s.mu.Lock()
+	s.uploads++
+	path := fmt.Sprintf(historyPathTemplate, s.uploads)
+	s.files[path] = file
+	s.mu.Unlock()
+	plainSum, fileSum := sha256.Sum256(compressed.Bytes()), sha256.Sum256(file)
+	kept := proto.CloneOf(notice)
+	kept.DirectPath, kept.MediaKey = proto.String(path+"?ccb=11-4"), key
+	kept.FileSHA256, kept.FileEncSHA256 = plainSum[:], fileSum[:]
+	kept.FileLength, kept.EncHandle = proto.Uint64(uint64(compressed.Len())), nil
+	return kept, nil
 }
 
 // upload keeps an encrypted upload, and answers where whatsmeow downloads it from.
@@ -33,6 +97,26 @@ func (s *Server) upload(writer http.ResponseWriter, request *http.Request) {
 	if err := json.NewEncoder(writer).Encode(answer); err != nil {
 		s.t.Errorf("whatsapptest: %v", err)
 	}
+}
+
+// remove deletes a kept file, as whatsmeow's DeleteMedia asks once it has taken a history blob: the request names the
+// file by its path and its encrypted hash. Any other file is not found.
+func (s *Server) remove(writer http.ResponseWriter, request *http.Request) {
+	query := request.URL.Query()
+	path, err := base64.RawURLEncoding.DecodeString(query.Get("d_md"))
+	if err != nil {
+		http.Error(writer, err.Error(), http.StatusBadRequest)
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	data, kept := s.files[string(path)]
+	sum := sha256.Sum256(data)
+	if !kept || query.Get("token") != base64.URLEncoding.EncodeToString(sum[:]) {
+		http.NotFound(writer, request)
+		return
+	}
+	delete(s.files, string(path))
 }
 
 // download serves a kept file, a refused one as gone (410), and any other as not found.

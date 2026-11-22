@@ -41,11 +41,27 @@ func (s *Server) ShareAppStateKey(to types.JID) error {
 	if err != nil {
 		return err
 	}
-	return companion.send(transport, waBinary.Attrs{"from": companion.lid.ToNonAD(), "id": random.String(appStateStanzaIDLength),
-		"t": now(), "type": "text", "category": "peer"}, &waE2E.Message{ProtocolMessage: &waE2E.ProtocolMessage{
-		Type:                 waE2E.ProtocolMessage_APP_STATE_SYNC_KEY_SHARE.Enum(),
-		AppStateSyncKeyShare: &waE2E.AppStateSyncKeyShare{Keys: []*waE2E.AppStateSyncKey{key}},
-	}})
+	phone := companion.lid.ToNonAD()
+	return s.ServePhoneMessage(to, &events.Message{
+		Info: types.MessageInfo{MessageSource: types.MessageSource{Chat: phone, Sender: phone, IsFromMe: true},
+			ID: random.String(appStateStanzaIDLength), Timestamp: time.Now(), Type: "text", Category: "peer"},
+		RawMessage: &waE2E.Message{ProtocolMessage: &waE2E.ProtocolMessage{
+			Type:                 waE2E.ProtocolMessage_APP_STATE_SYNC_KEY_SHARE.Enum(),
+			AppStateSyncKeyShare: &waE2E.AppStateSyncKeyShare{Keys: []*waE2E.AppStateSyncKey{key}},
+		}},
+	})
+}
+
+// AppStateKey is the sync key of the phone of the companion that is to, made on first use: what a replay shares in
+// place of a recorded key share's, since no recorded byte is key material.
+func (s *Server) AppStateKey(to types.JID) (*waE2E.AppStateSyncKey, error) {
+	s.mu.Lock()
+	companion := s.companions[to]
+	s.mu.Unlock()
+	if companion == nil {
+		return nil, errors.New("the fake linked no such companion")
+	}
+	return companion.phone.appStateKey()
 }
 
 func (p *Phone) appStateKey() (*waE2E.AppStateSyncKey, error) {
