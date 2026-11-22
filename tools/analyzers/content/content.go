@@ -28,7 +28,6 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
-	"reflect"
 	"sync"
 
 	"golang.org/x/tools/go/analysis"
@@ -39,11 +38,10 @@ import (
 	"google.golang.org/protobuf/reflect/protoregistry"
 	"google.golang.org/protobuf/types/pluginpb"
 
-	_ "telephone.computer/core/api/gen/core/all" // the core API's messages, so the registry holds their descriptors
-	_ "telephone.computer/shared/gen/api/all"    // the server API's messages, likewise
 	"telephone.computer/tools/internal/given"
 	"telephone.computer/tools/internal/names"
 	"telephone.computer/tools/internal/privacy"
+	"telephone.computer/tools/internal/protomessage"
 	"telephone.computer/tools/internal/scope"
 )
 
@@ -54,27 +52,6 @@ var Analyzer = &analysis.Analyzer{
 		"writes out a message that holds one",
 	Run:      run,
 	Requires: []*analysis.Analyzer{given.Analyzer},
-}
-
-// messages indexes every linked message by its Go type, "import/path.Name".
-var messages = sync.OnceValue(linked)
-
-// linked indexes the messages in the protobuf registry by the Go types the runtime gives them. A carrier is left out:
-// the field that holds one declares for it (privacy.Carrier).
-func linked() map[string]protoreflect.MessageDescriptor {
-	index := map[string]protoreflect.MessageDescriptor{}
-	protoregistry.GlobalTypes.RangeMessages(func(mt protoreflect.MessageType) bool {
-		if privacy.Carrier(mt.Descriptor()) {
-			return true
-		}
-		t := reflect.TypeOf(mt.Zero().Interface())
-		if t.Kind() == reflect.Pointer {
-			t = t.Elem()
-		}
-		index[t.PkgPath()+"."+t.Name()] = mt.Descriptor()
-		return true
-	})
-	return index
 }
 
 // members indexes each content or secret field of the linked messages by the Go names protoc-gen-go gives it, which
@@ -152,12 +129,11 @@ var writers = map[string]bool{
 }
 
 type checker struct {
-	pass     *analysis.Pass
-	messages map[string]protoreflect.MessageDescriptor
-	members  map[string]protoreflect.FieldDescriptor
-	carry    map[protoreflect.FullName]protoreflect.FieldDescriptor
-	strict   bool // in the server or the shared module: any use of a content field is reported, and of a secret field
-	reader   bool // in a package that issues or checks a secret field's credential (scope.SecretFields): it may use one
+	pass    *analysis.Pass
+	members map[string]protoreflect.FieldDescriptor
+	carry   map[protoreflect.FullName]protoreflect.FieldDescriptor
+	strict  bool // in the server or the shared module: any use of a content field is reported, and of a secret field
+	reader  bool // in a package that issues or checks a secret field's credential (scope.SecretFields): it may use one
 	// replay is set in core/replay (scope.Replay), which writes the protocol libraries' messages out to scrub them and
 	// never ships in a release build: its writes of an opaque message are not reported, but its sinks are.
 	replay bool
@@ -198,13 +174,12 @@ func run(pass *analysis.Pass) (any, error) {
 		return nil, err
 	}
 	c := &checker{
-		pass:     pass,
-		messages: messages(),
-		members:  index,
-		carry:    map[protoreflect.FullName]protoreflect.FieldDescriptor{},
-		strict:   scope.Under(pass.Pkg.Path(), scope.Root+"/server", scope.Root+"/shared"),
-		reader:   scope.Under(pass.Pkg.Path(), scope.SecretFields...),
-		replay:   scope.Under(pass.Pkg.Path(), scope.Replay),
+		pass:    pass,
+		members: index,
+		carry:   map[protoreflect.FullName]protoreflect.FieldDescriptor{},
+		strict:  scope.Under(pass.Pkg.Path(), scope.Root+"/server", scope.Root+"/shared"),
+		reader:  scope.Under(pass.Pkg.Path(), scope.SecretFields...),
+		replay:  scope.Under(pass.Pkg.Path(), scope.Replay),
 	}
 	c.walk = given.Walk{Index: pass.ResultOf[given.Analyzer].(*given.Index), Follow: c.through, Leaf: c.plain, Open: true}
 	for _, file := range c.walk.Files() { // the package's own code
@@ -225,14 +200,6 @@ func run(pass *analysis.Pass) (any, error) {
 	return nil, nil
 }
 
-// message is the descriptor of the generated message named, or nil.
-func (c *checker) message(named *types.Named) protoreflect.MessageDescriptor {
-	if named == nil {
-		return nil
-	}
-	return c.messages[names.Full(named.Obj())]
-}
-
 // carries returns a content or secret field a message holds, itself or in a message it holds (privacy.Holds), or nil.
 func (c *checker) carries(md protoreflect.MessageDescriptor) protoreflect.FieldDescriptor {
 	found, ok := c.carry[md.FullName()]
@@ -248,7 +215,7 @@ func (c *checker) carries(md protoreflect.MessageDescriptor) protoreflect.FieldD
 func (c *checker) carriesType(t types.Type) protoreflect.FieldDescriptor {
 	for _, held := range scope.Elements(t) {
 		if named, ok := held.(*types.Named); ok {
-			if md := c.message(named); md != nil {
+			if md := protomessage.Descriptor(named); md != nil {
 				if found := c.carries(md); found != nil {
 					return found
 				}

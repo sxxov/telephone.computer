@@ -233,6 +233,11 @@ func (f *flow) called(call *ast.CallExpr, i int) mark {
 			m |= f.returned_(callee, i)
 		}
 		return m
+	case binaryMarshal(fn):
+		if i == 0 {
+			return f.marshaled(call)
+		}
+		return 0
 	case f.sender(fn):
 		return 0
 	case f.encoder(fn):

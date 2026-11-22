@@ -2,6 +2,7 @@ package sensitive_test
 
 import (
 	"go/types"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -29,6 +30,12 @@ func TestSensitive(t *testing.T) {
 		"telephone.computer/server/replica",
 		"telephone.computer/shared/sensitive",
 	)
+}
+
+func TestBinaryProtobufSinks(t *testing.T) {
+	t.Parallel()
+	root := fixture.Listed(t, filepath.Join(analysistest.TestData(), "marshal"))
+	analysistest.Run(t, root, sensitive.Analyzer, "telephone.computer/server/llm", "telephone.computer/server/identity/idtoken")
 }
 
 // The rule names the encoders, consumers, sender and calls that answer by their full names, so a rename fails here

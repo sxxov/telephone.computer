@@ -300,7 +300,7 @@ func (f *flow) takes(call *ast.CallExpr, x ast.Expr, m mark) bool {
 	switch {
 	case fn.Pkg() != nil && fn.Pkg().Path() == scope.Sensitive && strings.HasPrefix(fn.Name(), "New"):
 		return true
-	case f.encoder(fn), f.sender(fn), fn.Pkg() == f.pass.Pkg:
+	case f.encoder(fn), f.sender(fn), fn.Pkg() == f.pass.Pkg, binaryMarshal(fn):
 		return true
 	case slices.Contains(buffers, receiver):
 		return given.Pure(fn) && f.stays(sel.X, true, m)
