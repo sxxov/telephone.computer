@@ -9,6 +9,18 @@ import (
 	"io"
 )
 
+type errorField struct{ Err error }
+
+func storeForeignError() {
+	var dst errorField
+	dst.Err = io.EOF // want `an error made outside server/ingest and server/llm goes where it may leave`
+}
+
+func (dst *errorField) StoreForeignError() {
+	alias := dst
+	alias.Err = io.EOF // want `an error made outside server/ingest and server/llm goes where it may leave`
+}
+
 func SetPointer(errp *error, r io.Reader) {
 	_, err := r.Read(nil)
 	*errp = err // want `hands its caller, through a parameter, an error made outside server/ingest and server/llm`

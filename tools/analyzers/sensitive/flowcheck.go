@@ -346,7 +346,7 @@ func (f *flow) allowedForeign(x ast.Expr, stack []ast.Node) bool {
 			if ident, ok := ast.Unparen(lhs).(*ast.Ident); ok && ident.Name == "_" {
 				continue
 			}
-			if root(info, lhs) == nil || f.foreignField(lhs) {
+			if root(info, lhs) == nil || f.exposedField(lhs, revealed) {
 				return false
 			}
 		}
