@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"regexp"
 	"sync"
 	"time"
 
@@ -56,8 +57,8 @@ type login struct {
 	process   bridgev2.LoginProcess
 	ctx       context.Context // ends when the login is canceled or its time runs out
 	cancel    context.CancelFunc
-	// submitted takes the values SubmitLoginStep accepted for the current step, to the goroutine that drives the login.
-	submitted chan map[string]string
+	// submitted takes the answer SubmitLoginStep accepted for the current step, to the goroutine that drives the login.
+	submitted chan answered
 
 	mu   sync.Mutex
 	n    int                 // the steps the connector has given, which mints each row's key
@@ -118,7 +119,7 @@ func (c *Core) StartLogin(ctx context.Context, req *corev1.StartLoginRequest) (*
 	}
 	lctx, cancel := context.WithTimeout(br.BackgroundCtx, loginLife)
 	l := &login{key: rand.Text(), flow: req.GetFlowKey(), network: network, bridge: br, process: process, ctx: lctx,
-		cancel: cancel, submitted: make(chan map[string]string, 1), changed: make(chan struct{})}
+		cancel: cancel, submitted: make(chan answered, 1), changed: make(chan struct{})}
 	c.logins.put(l)
 	go c.drive(l)
 	return &corev1.StartLoginResponse{LoginKey: l.key}, nil
@@ -154,22 +155,39 @@ func (c *Core) SubmitLoginStep(_ context.Context, req *corev1.SubmitLoginStepReq
 		return &corev1.SubmitLoginStepResponse{Outcome: &corev1.SubmitLoginStepResponse_Accepted_{
 			Accepted: &corev1.SubmitLoginStepResponse_Accepted{}}}, nil
 	}
+	l.submitted <- answered{cookies: l.step.CookiesParams != nil, values: values}
 	l.step = nil // the step is the connector's now: a second submission is refused
-	l.submitted <- values
 	return &corev1.SubmitLoginStepResponse{Outcome: &corev1.SubmitLoginStepResponse_Accepted_{
 		Accepted: &corev1.SubmitLoginStepResponse_Accepted{}}}, nil
 }
 
+// answered is what SubmitLoginStep accepted for a step: the values, and whether the step was a cookies step, which
+// says how the connector takes them.
+type answered struct {
+	cookies bool
+	values  map[string]string
+}
+
 // answer is the values to submit for step from what the user gave, by field id, or the first field's problem. A user
 // input field's value is checked and cleaned as bridgev2's own login command does; a cookies step's values go as the
-// web view read them.
+// web view read them, once each required field has one and each matches its field's pattern.
 func answer(step *bridgev2.LoginStep, given map[string]string) (map[string]string, string) {
 	values := map[string]string{}
 	if step.CookiesParams != nil {
 		for _, field := range step.CookiesParams.Fields {
-			if value, ok := given[field.ID]; ok {
-				values[field.ID] = value
+			value, ok := given[field.ID]
+			if !ok || value == "" {
+				if field.Required {
+					return nil, field.ID + ": required"
+				}
+				continue
 			}
+			if field.Pattern != "" {
+				if matched, err := regexp.MatchString(field.Pattern, value); err != nil || !matched {
+					return nil, field.ID + ": doesn't match regex `" + field.Pattern + "`"
+				}
+			}
+			values[field.ID] = value
 		}
 		return values, ""
 	}

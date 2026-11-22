@@ -31,8 +31,8 @@ func (c *Core) drive(l *login) {
 			step, err = l.process.(bridgev2.LoginProcessDisplayAndWait).Wait(l.ctx)
 		case asking:
 			select {
-			case values := <-l.submitted:
-				step, err = l.submit(values)
+			case answer := <-l.submitted:
+				step, err = l.submit(answer)
 			case <-l.ctx.Done():
 				step, err = nil, l.ctx.Err()
 			}
@@ -44,7 +44,8 @@ func (c *Core) drive(l *login) {
 			l.process.Cancel()
 			return
 		case unlinking:
-			// The connector linked the account after the user canceled the login: unlink it, as Logout does.
+			// The connector linked the account after the user canceled the login: log it out through bridgev2,
+			// which forgets the device. The chats it wrote meanwhile stay until the core's Logout erases them too.
 			ul := step.CompleteParams.UserLogin
 			if ul == nil {
 				ul = l.bridge.GetCachedUserLoginByID(step.CompleteParams.UserLoginID)
@@ -59,16 +60,27 @@ func (c *Core) drive(l *login) {
 	}
 }
 
-// submit hands the values to the connector by the kind of step the login shows.
-func (l *login) submit(values map[string]string) (*bridgev2.LoginStep, error) {
+// submit hands the accepted answer to the connector, as the kind of step it answered, unless the login ended since
+// SubmitLoginStep accepted it: a canceled login gives the connector nothing.
+func (l *login) submit(answer answered) (*bridgev2.LoginStep, error) {
 	l.mu.Lock()
-	kind := l.row.GetKind()
+	over := l.over
 	l.mu.Unlock()
-	if kind.GetCookies() != nil {
-		return l.process.(bridgev2.LoginProcessCookies).SubmitCookies(l.ctx, values)
+	if over {
+		return nil, context.Canceled
 	}
-	return l.process.(bridgev2.LoginProcessUserInput).SubmitUserInput(l.ctx, values)
+	if answer.cookies {
+		if process, ok := l.process.(bridgev2.LoginProcessCookies); ok {
+			return process.SubmitCookies(l.ctx, answer.values)
+		}
+	} else if process, ok := l.process.(bridgev2.LoginProcessUserInput); ok {
+		return process.SubmitUserInput(l.ctx, answer.values)
+	}
+	return nil, errNoAnswer
 }
+
+// errNoAnswer fails a login whose process cannot take the answer to the step it gave, which next never shows.
+var errNoAnswer = errors.New("login: the process cannot take its step's answer")
 
 // next is what the login does after the connector gave step, or err.
 type next int

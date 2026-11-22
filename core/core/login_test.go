@@ -364,8 +364,56 @@ func TestALoginShowsEachCodeUntilItLinks(t *testing.T) {
 	})
 }
 
+// cookiesOnly is a login process that asks only for cookies, as mautrix-meta's does: it has no user input step.
+type cookiesOnly struct{ s *script }
+
+var _ bridgev2.LoginProcessCookies = cookiesOnly{}
+
+func (p cookiesOnly) Start(ctx context.Context) (*bridgev2.LoginStep, error) { return p.s.Start(ctx) }
+
+func (p cookiesOnly) SubmitCookies(ctx context.Context, values map[string]string) (*bridgev2.LoginStep, error) {
+	return p.s.SubmitCookies(ctx, values)
+}
+
+func (p cookiesOnly) Cancel() { p.s.Cancel() }
+
+// cancels bounds the logins the race below runs, so the goroutine that drives each meets the accepted values and the
+// cancel both ways around.
+const cancels = 64
+
+// A login canceled right after the core accepted its cookies hands the connector nothing: whichever the goroutine
+// that drives it sees first, the values or the cancel, the process is canceled once, and the core never calls the
+// connector for a step it no longer shows.
+func TestACanceledLoginSubmitsNoAcceptedCookies(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		var s *script
+		c, stop := linking(t, io.Discard, func() bridgev2.LoginProcess { return cookiesOnly{s} })
+		defer stop()
+		for range cancels {
+			s = newScript()
+			key := start(t, c)
+			o := observe(c, key)
+			s.answers(t, "start", &bridgev2.LoginStep{Type: bridgev2.LoginStepTypeCookies, StepID: "cookies",
+				CookiesParams: &bridgev2.LoginCookiesParams{URL: "https://example.com/login",
+					Fields: []bridgev2.LoginCookieField{{ID: "session"}}}}, nil)
+			if !submit(t, c, key, o.shown(t).Key, map[string]string{"session": "s-value"}) {
+				t.Fatal("the cookies were refused")
+			}
+			if _, err := c.CancelLogin(t.Context(), &corev1.CancelLoginRequest{LoginKey: key}); err != nil {
+				t.Fatal(err)
+			}
+			s.idle(t)
+			if n := s.canceled.Load(); n != 1 {
+				t.Fatalf("the canceled login's process was canceled %d times; want once", n)
+			}
+		}
+	})
+}
+
 // A cookies step reaches the app as bridgev2's LoginCookiesParams give it, and the values the web view read reach the
-// connector as they were read.
+// connector as they were read, once each required field has a value and each matches its pattern: until then the
+// step shows the failure, and the connector gets nothing.
 func TestACookiesStepReachesTheAppWhole(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -396,6 +444,15 @@ func TestACookiesStepReachesTheAppWhole(t *testing.T) {
 			field[0].GetSources()[1].GetRequestUrlRegex() != "/api/" ||
 			field[0].GetSources()[0].GetCookieDomain() != "example.com" {
 			t.Fatalf("the cookies step shows %v; want bridgev2's params whole", cookies)
+		}
+		for _, read := range []map[string]string{{}, {"session": "x-value"}} {
+			if !submit(t, c, key, o.shown(t).Key, read) {
+				t.Fatalf("the cookies %v were refused; want accepted, and shown their failure", read)
+			}
+			s.idle(t)
+			if o.shown(t).Error == "" {
+				t.Errorf("the cookies %v show no failure; want the required field's, or its pattern's", read)
+			}
 		}
 		if !submit(t, c, key, o.shown(t).Key, map[string]string{"session": "s-value"}) {
 			t.Fatal("the cookies were refused")
