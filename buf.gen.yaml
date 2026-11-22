@@ -58,6 +58,12 @@ plugins:
     strategy: all
     types: [api.v1]
     exclude_types: [privacy.v1]
+  # Plan facts and the check that Invite's bound matches the largest seat count the stores sell.
+  - local: protoc-gen-telephone
+    out: shared/gen
+    opt: lang=go-plan
+    strategy: all
+    types: [api.v1.Plan, api.v1.SpaceServiceInviteRequest]
   # One package, shared/gen/api/all, that imports every Go package of the server API, for the tools that read its
   # descriptors from the registry (the content analyzer). privacy.v1 is left out, as above: it is no API.
   - local: protoc-gen-telephone

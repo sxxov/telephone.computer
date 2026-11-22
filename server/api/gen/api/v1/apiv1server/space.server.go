@@ -289,7 +289,7 @@ func fromSetSelectAllRequest(m *v1.SetSelectAllRequest) SetSelectAllRequest {
 // SpaceServiceInviteRequest is api.v1.SpaceServiceInviteRequest as a handler receives it.
 type SpaceServiceInviteRequest struct {
 	SpaceId string
-	// At most a Company plan's seats.
+	// At most the largest seat count of any plan sold in stores.
 	Emails []string
 }
 

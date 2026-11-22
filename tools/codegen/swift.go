@@ -31,7 +31,14 @@ func (swift) file(a *api, f *protogen.File) (string, string, error) {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s\n// Source: %s\n\nimport Foundation\n", header("//"), f.Desc.Path())
 	for _, e := range f.Enums {
+		facts, err := planFacts(e)
+		if err != nil {
+			return "", "", err
+		}
 		swiftEnum(&b, e, "")
+		if facts != nil {
+			swiftPlanAccessors(&b, e, facts)
+		}
 	}
 	for _, m := range f.Messages {
 		swiftType(&b, a, m, "")

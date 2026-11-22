@@ -2,6 +2,7 @@
 //   - go: the core API's dispatcher, and Go's side of its observed responses, beside the core's protoc-gen-go types;
 //   - go-stored: each enum's stored names (Value and Scan), beside its protoc-gen-go types;
 //   - go-bounds: each length, count and range a message's protovalidate rules state, as a constant beside its type;
+//   - go-plan: each Plan's facts, beside its protobuf enum;
 //   - go-server: the server's handler interfaces, whose requests are plain structs with content in sensitive types,
 //     and the codecs their handlers install, whose errors quote no request;
 //   - go-linked: one package that imports every generated package, for the tools that read their descriptors;
@@ -23,7 +24,7 @@ import (
 
 func main() {
 	var flags flag.FlagSet
-	lang := flags.String("lang", "", "go, go-stored, go-bounds, go-server, go-linked, sql, swift or kotlin")
+	lang := flags.String("lang", "", "go, go-stored, go-bounds, go-plan, go-server, go-linked, sql, swift or kotlin")
 	pkg := flags.String("package", "", "kotlin: the package of the generated code")
 	prefix := flags.String("go_package_prefix", "", "go-server and go-linked: the import path of the output directory")
 	protogen.Options{ParamFunc: flags.Set}.Run(func(gen *protogen.Plugin) error {
@@ -38,6 +39,8 @@ func main() {
 		case "go-bounds":
 			goBounds(gen, files)
 			return nil
+		case "go-plan":
+			return goPlan(gen, files)
 		case "go-server":
 			return goServer(gen, files, *prefix)
 		case "go-linked":

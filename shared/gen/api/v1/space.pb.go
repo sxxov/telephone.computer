@@ -33,6 +33,7 @@ const (
 	Plan_PLAN_TEAM        Plan = 2
 	Plan_PLAN_COMPANY     Plan = 3
 	// By contact, provisioned by an operator, never chosen in the app.
+	// Uses Company's monthly quota until the owner sets Enterprise's quota.
 	Plan_PLAN_ENTERPRISE Plan = 4
 )
 
@@ -1251,7 +1252,7 @@ func (*SetSelectAllResponse) Descriptor() ([]byte, []int) {
 type SpaceServiceInviteRequest struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
 	SpaceId string                 `protobuf:"bytes,1,opt,name=space_id,json=spaceId,proto3" json:"space_id,omitempty"`
-	// At most a Company plan's seats.
+	// At most the largest seat count of any plan sold in stores.
 	Emails        []string `protobuf:"bytes,2,rep,name=emails,proto3" json:"emails,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -2773,7 +2774,7 @@ var File_api_v1_space_proto protoreflect.FileDescriptor
 
 const file_api_v1_space_proto_rawDesc = "" +
 	"\n" +
-	"\x12api/v1/space.proto\x12\x06api.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x18privacy/v1/privacy.proto\"\xa9\x04\n" +
+	"\x12api/v1/space.proto\x12\x06api.v1\x1a\x14api/v1/options.proto\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x18privacy/v1/privacy.proto\"\xa9\x04\n" +
 	"\x05Space\x12\x14\n" +
 	"\x02id\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\x02id\x12\x18\n" +
 	"\x04name\x18\x02 \x01(\tB\x04\x88\xb5\x18\x02R\x04name\x12 \n" +
@@ -2911,13 +2912,14 @@ const file_api_v1_space_proto_rawDesc = "" +
 	"\x15ResumeHistoryResponse\"A\n" +
 	"\x16ContinueHistoryRequest\x12'\n" +
 	"\bspace_id\x18\x01 \x01(\tB\f\xbaH\x05r\x03\xb0\x01\x01\x88\xb5\x18\x02R\aspaceId\"\x19\n" +
-	"\x17ContinueHistoryResponse*e\n" +
-	"\x04Plan\x12\x14\n" +
-	"\x10PLAN_UNSPECIFIED\x10\x00\x12\x11\n" +
-	"\rPLAN_PERSONAL\x10\x01\x12\r\n" +
-	"\tPLAN_TEAM\x10\x02\x12\x10\n" +
-	"\fPLAN_COMPANY\x10\x03\x12\x13\n" +
-	"\x0fPLAN_ENTERPRISE\x10\x04*M\n" +
+	"\x17ContinueHistoryResponse*\xb5\x01\n" +
+	"\x04Plan\x12\"\n" +
+	"\x10PLAN_UNSPECIFIED\x10\x00\x1a\f\x80\xb5\x18\x00\x88\xb5\x18\x00\x90\xb5\x18\x00\x12!\n" +
+	"\rPLAN_PERSONAL\x10\x01\x1a\x0e\x80\xb5\x18\x01\x88\xb5\x18І\x03\x90\xb5\x18\x01\x12\x1d\n" +
+	"\tPLAN_TEAM\x10\x02\x1a\x0e\x80\xb5\x18\n" +
+	"\x88\xb5\x18\xc0\x84=\x90\xb5\x18\x01\x12!\n" +
+	"\fPLAN_COMPANY\x10\x03\x1a\x0f\x80\xb5\x18d\x88\xb5\x18\xc0\x96\xb1\x02\x90\xb5\x18\x01\x12$\n" +
+	"\x0fPLAN_ENTERPRISE\x10\x04\x1a\x0f\x80\xb5\x18\x00\x88\xb5\x18\xc0\x96\xb1\x02\x90\xb5\x18\x00*M\n" +
 	"\x04Role\x12\x14\n" +
 	"\x10ROLE_UNSPECIFIED\x10\x00\x12\x0e\n" +
 	"\n" +
@@ -3117,6 +3119,7 @@ func file_api_v1_space_proto_init() {
 	if File_api_v1_space_proto != nil {
 		return
 	}
+	file_api_v1_options_proto_init()
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

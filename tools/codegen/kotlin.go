@@ -33,7 +33,11 @@ func (k kotlin) file(a *api, f *protogen.File) (string, string, error) {
 	}
 	var b strings.Builder
 	for _, e := range f.Enums {
-		kotlinEnum(&b, e, "")
+		facts, err := planFacts(e)
+		if err != nil {
+			return "", "", err
+		}
+		kotlinEnum(&b, e, "", facts)
 	}
 	for _, m := range f.Messages {
 		kotlinType(&b, a, m, "", "")
@@ -51,11 +55,24 @@ func (k kotlin) file(a *api, f *protogen.File) (string, string, error) {
 		f.Desc.Path(), k.pkg, imports, b.String()), nil
 }
 
-func kotlinEnum(b *strings.Builder, e *protogen.Enum, in string) {
-	fmt.Fprintf(b, "\n%s%senum class %s(override val number: Int) : ProtoEnum {\n", lang.Doc(string(e.Comments.Leading), in, "//"), in,
-		e.Desc.Name())
+func kotlinEnum(b *strings.Builder, e *protogen.Enum, in string, facts map[*protogen.EnumValue]planFact) {
+	params := "override val number: Int"
+	if facts != nil {
+		params = `
+    override val number: Int,
+    val seats: Int,
+    val monthlyMemorisedMessages: Long,
+    val soldInStores: Boolean,
+`
+	}
+	fmt.Fprintf(b, "\n%s%senum class %s(%s) : ProtoEnum {\n", lang.Doc(string(e.Comments.Leading), in, "//"), in,
+		e.Desc.Name(), params)
 	for _, v := range cases(e) {
-		fmt.Fprintf(b, "%s%s    %s(%d),\n", lang.Doc(string(v.Comments.Leading), in+"    ", "//"), in, caseName(e, v), v.Desc.Number())
+		args := fmt.Sprint(v.Desc.Number())
+		if f, ok := facts[v]; ok {
+			args = fmt.Sprintf("%s, %d, %dL, %t", args, f.seats, f.monthlyMemorisedMessages, f.soldInStores)
+		}
+		fmt.Fprintf(b, "%s%s    %s(%s),\n", lang.Doc(string(v.Comments.Leading), in+"    ", "//"), in, caseName(e, v), args)
 	}
 	fmt.Fprintf(b, "%s}\n", in)
 }
@@ -104,7 +121,7 @@ func kotlinType(b *strings.Builder, a *api, m *protogen.Message, in, parent stri
 		}
 	}
 	for _, e := range m.Enums {
-		kotlinEnum(b, e, in+"    ")
+		kotlinEnum(b, e, in+"    ", nil)
 	}
 	for _, n := range m.Messages {
 		if a.dropped(n) {

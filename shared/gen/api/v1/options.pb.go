@@ -30,6 +30,30 @@ var file_api_v1_options_proto_extTypes = []protoimpl.ExtensionInfo{
 		Tag:           "varint,50000,opt,name=session_free",
 		Filename:      "api/v1/options.proto",
 	},
+	{
+		ExtendedType:  (*descriptorpb.EnumValueOptions)(nil),
+		ExtensionType: (*uint32)(nil),
+		Field:         50000,
+		Name:          "api.v1.seats",
+		Tag:           "varint,50000,opt,name=seats",
+		Filename:      "api/v1/options.proto",
+	},
+	{
+		ExtendedType:  (*descriptorpb.EnumValueOptions)(nil),
+		ExtensionType: (*int64)(nil),
+		Field:         50001,
+		Name:          "api.v1.monthly_memorised_messages",
+		Tag:           "varint,50001,opt,name=monthly_memorised_messages",
+		Filename:      "api/v1/options.proto",
+	},
+	{
+		ExtendedType:  (*descriptorpb.EnumValueOptions)(nil),
+		ExtensionType: (*bool)(nil),
+		Field:         50002,
+		Name:          "api.v1.sold_in_stores",
+		Tag:           "varint,50002,opt,name=sold_in_stores",
+		Filename:      "api/v1/options.proto",
+	},
 }
 
 // Extension fields to descriptorpb.MethodOptions.
@@ -42,24 +66,47 @@ var (
 	E_SessionFree = &file_api_v1_options_proto_extTypes[0]
 )
 
+// Extension fields to descriptorpb.EnumValueOptions.
+var (
+	// Members the plan allows, including the owner. Zero means no fixed seat limit.
+	//
+	// optional uint32 seats = 50000;
+	E_Seats = &file_api_v1_options_proto_extTypes[1]
+	// Messages the plan can memorise each month.
+	//
+	// optional int64 monthly_memorised_messages = 50001;
+	E_MonthlyMemorisedMessages = &file_api_v1_options_proto_extTypes[2]
+	// Whether the plan can be purchased through the app stores.
+	//
+	// optional bool sold_in_stores = 50002;
+	E_SoldInStores = &file_api_v1_options_proto_extTypes[3]
+)
+
 var File_api_v1_options_proto protoreflect.FileDescriptor
 
 const file_api_v1_options_proto_rawDesc = "" +
 	"\n" +
 	"\x14api/v1/options.proto\x12\x06api.v1\x1a google/protobuf/descriptor.proto:C\n" +
-	"\fsession_free\x12\x1e.google.protobuf.MethodOptions\x18І\x03 \x01(\bR\vsessionFreeB\x7f\n" +
+	"\fsession_free\x12\x1e.google.protobuf.MethodOptions\x18І\x03 \x01(\bR\vsessionFree:9\n" +
+	"\x05seats\x12!.google.protobuf.EnumValueOptions\x18І\x03 \x01(\rR\x05seats:a\n" +
+	"\x1amonthly_memorised_messages\x12!.google.protobuf.EnumValueOptions\x18ц\x03 \x01(\x03R\x18monthlyMemorisedMessages:I\n" +
+	"\x0esold_in_stores\x12!.google.protobuf.EnumValueOptions\x18҆\x03 \x01(\bR\fsoldInStoresB\x7f\n" +
 	"\n" +
 	"com.api.v1B\fOptionsProtoP\x01Z*telephone.computer/shared/gen/api/v1;apiv1\xa2\x02\x03AXX\xaa\x02\x06Api.V1\xca\x02\x06Api\\V1\xe2\x02\x12Api\\V1\\GPBMetadata\xea\x02\aApi::V1b\x06proto3"
 
 var file_api_v1_options_proto_goTypes = []any{
-	(*descriptorpb.MethodOptions)(nil), // 0: google.protobuf.MethodOptions
+	(*descriptorpb.MethodOptions)(nil),    // 0: google.protobuf.MethodOptions
+	(*descriptorpb.EnumValueOptions)(nil), // 1: google.protobuf.EnumValueOptions
 }
 var file_api_v1_options_proto_depIdxs = []int32{
 	0, // 0: api.v1.session_free:extendee -> google.protobuf.MethodOptions
-	1, // [1:1] is the sub-list for method output_type
-	1, // [1:1] is the sub-list for method input_type
-	1, // [1:1] is the sub-list for extension type_name
-	0, // [0:1] is the sub-list for extension extendee
+	1, // 1: api.v1.seats:extendee -> google.protobuf.EnumValueOptions
+	1, // 2: api.v1.monthly_memorised_messages:extendee -> google.protobuf.EnumValueOptions
+	1, // 3: api.v1.sold_in_stores:extendee -> google.protobuf.EnumValueOptions
+	4, // [4:4] is the sub-list for method output_type
+	4, // [4:4] is the sub-list for method input_type
+	4, // [4:4] is the sub-list for extension type_name
+	0, // [0:4] is the sub-list for extension extendee
 	0, // [0:0] is the sub-list for field type_name
 }
 
@@ -75,7 +122,7 @@ func file_api_v1_options_proto_init() {
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_api_v1_options_proto_rawDesc), len(file_api_v1_options_proto_rawDesc)),
 			NumEnums:      0,
 			NumMessages:   0,
-			NumExtensions: 1,
+			NumExtensions: 4,
 			NumServices:   0,
 		},
 		GoTypes:           file_api_v1_options_proto_goTypes,
