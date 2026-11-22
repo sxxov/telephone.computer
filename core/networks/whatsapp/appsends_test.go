@@ -136,27 +136,32 @@ type appSends struct {
 	unnamed  types.MessageID                       // the replay's id of the last send whose line records none
 }
 
-// openOwnChat makes the portal of the account's own chat, as bridgev2 makes one for a chat the user opens, and finds
-// the core's chat the Matrix side made of it.
+// openOwnChat opens the account's own chat (openChat).
 func (a *appSends) openOwnChat(chat types.JID) {
-	ctx := a.t.Context()
-	portal, err := a.started.br.GetPortalByKey(ctx, networkid.PortalKey{ID: waid.MakePortalID(chat),
-		Receiver: a.login.ID})
+	a.portal, a.chat = openChat(a.t, a.started, a.login, chat)
+}
+
+// openChat makes the portal of the login's chat, as bridgev2 makes one for a chat the user opens, and finds the
+// core's chat the Matrix side made of it, by its id.
+func openChat(t *testing.T, started started, login *bridgev2.UserLogin, chat types.JID) (*bridgev2.Portal, int64) {
+	ctx := t.Context()
+	portal, err := started.br.GetPortalByKey(ctx, networkid.PortalKey{ID: waid.MakePortalID(chat),
+		Receiver: login.ID})
 	if err == nil {
-		err = portal.CreateMatrixRoom(ctx, a.login, nil)
+		err = portal.CreateMatrixRoom(ctx, login, nil)
 	}
 	var row coredb.Chat
 	if err == nil {
-		err = a.started.store.Read(ctx, func(q *coredb.Queries) error {
-			row, err = q.Chat(ctx, chatkey.Of(a.started.network.GetName().NetworkID, string(a.login.ID),
+		err = started.store.Read(ctx, func(q *coredb.Queries) error {
+			row, err = q.Chat(ctx, chatkey.Of(started.network.GetName().NetworkID, string(login.ID),
 				string(portal.ID)))
 			return err
 		})
 	}
 	if err != nil {
-		a.t.Fatalf("opening the account's own chat: %v", err)
+		t.Fatalf("opening the chat: %v", err)
 	}
-	a.portal, a.chat = portal, row.ID
+	return portal, row.ID
 }
 
 // serve does what makes the connector, or its client, do what entry recorded, then checks it did. A kind it cannot
