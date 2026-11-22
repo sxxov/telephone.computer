@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"maunium.net/go/mautrix/bridgev2"
-	"maunium.net/go/mautrix/bridgev2/bridgeconfig"
 	"maunium.net/go/mautrix/bridgev2/database"
 	"maunium.net/go/mautrix/bridgev2/networkid"
 	"maunium.net/go/mautrix/bridgev2/simplevent"
@@ -139,19 +138,8 @@ func startLogging(ctx context.Context, s *store.Store, upstream *sql.DB, n *netw
 	matrix := New(s, logging.New(io.MultiWriter(logged, side)))
 	network := &bridgetest.Network{ID: testNetwork,
 		Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return client{n} }}
-	built, err := Build(upstream, matrix, network, &bridgeconfig.BridgeConfig{
-		CommandPrefix:  "!test",
-		OnlyBridgeTags: []event.RoomTag{PinnedTag, ArchiveTag},
-		Backfill:       bridgeconfig.BackfillConfig{Enabled: true, MaxInitialMessages: 50},
-		// A person's number reaches their row only through the tel: identifiers bridgev2 keeps with this set.
-		PhoneNumbersInProfile: true,
-		// A send's part is named by the event id this side generates for it, which its row is keyed by; and a
-		// delete of a message bridgev2 never held redacts that event id, which its replies' rows name it by.
-		OutgoingMessageReID: true,
-		Permissions: bridgeconfig.PermissionConfig{
-			string(UserID): &bridgeconfig.Permissions{SendEvents: true, Login: true},
-		},
-	}, slog.New(slog.NewJSONHandler(logged, &slog.HandlerOptions{Level: slog.LevelError})))
+	built, err := Build(upstream, matrix, network, Config(),
+		slog.New(slog.NewJSONHandler(logged, &slog.HandlerOptions{Level: slog.LevelError})))
 	if err != nil {
 		return nil, err
 	}

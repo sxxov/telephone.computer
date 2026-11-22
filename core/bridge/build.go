@@ -9,7 +9,29 @@ import (
 	"maunium.net/go/mautrix/bridgev2"
 	"maunium.net/go/mautrix/bridgev2/bridgeconfig"
 	"maunium.net/go/mautrix/bridgev2/commands"
+	"maunium.net/go/mautrix/event"
 )
+
+// Config is the bridgev2 configuration this side needs of every bridge:
+//   - the user, UserID, may send events and log in;
+//   - a send's part is named by the event id this side generates for it, which its row is keyed by; and a delete of
+//     a message bridgev2 never held redacts that event id, which its replies' rows name it by (OutgoingMessageReID);
+//   - a person's number reaches their row only through the tel: identifiers bridgev2 keeps (PhoneNumbersInProfile);
+//   - of a chat's tags, only those this side reads as pinned and archived are bridged (OnlyBridgeTags);
+//   - a chat's history is backfilled, up to its first MaxInitialMessages at once.
+//
+// bridgev2 takes a message whose body starts with CommandPrefix for a command to the bridge, which the user may not
+// send.
+func Config() *bridgeconfig.BridgeConfig {
+	return &bridgeconfig.BridgeConfig{
+		CommandPrefix:         "!bridge",
+		Permissions:           bridgeconfig.PermissionConfig{string(UserID): {SendEvents: true, Login: true}},
+		OutgoingMessageReID:   true,
+		PhoneNumbersInProfile: true,
+		OnlyBridgeTags:        []event.RoomTag{PinnedTag, ArchiveTag},
+		Backfill:              bridgeconfig.BackfillConfig{Enabled: true, MaxInitialMessages: 50},
+	}
+}
 
 // Build initializes one bridge over the network's SQLite database. The bridge owns the database once built.
 func Build(sqlite *sql.DB, matrix bridgev2.MatrixConnector, network bridgev2.NetworkConnector,

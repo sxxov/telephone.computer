@@ -185,7 +185,8 @@ type reply struct {
 // sender, on a device paired as the account ownPN and ownLID. Its convert fails t if bridgev2 or the connector logged
 // an error.
 func convertReply(t *testing.T, recorded *events.Message, quoted *waE2E.Message, participant string) reply {
-	br, network, logged := startBridge(t, whatsapptest.New(t))
+	started := startBridge(t, whatsapptest.New(t))
+	br, network := started.br, started.network
 	// bridgev2's loops start in goroutines of their own; once each waits, Stop can end them.
 	synctest.Wait()
 	msg := proto.Clone(recorded.Message).(*waE2E.Message)
@@ -209,7 +210,7 @@ func convertReply(t *testing.T, recorded *events.Message, quoted *waE2E.Message,
 		}
 		converted := network.MsgConv.ToMatrix(ctx, portal, whatsmeow.NewClient(device, nil), br.Bot, msg, msg,
 			&recorded.Info, false, false, nil)
-		if errs := logged.String(); errs != "" {
+		if errs := started.logged.String(); errs != "" {
 			t.Errorf("bridgev2 or the connector logged errors: %s", errs)
 		}
 		return converted

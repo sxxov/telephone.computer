@@ -11,7 +11,6 @@ import (
 	"testing/synctest"
 
 	"maunium.net/go/mautrix/bridgev2"
-	"maunium.net/go/mautrix/bridgev2/bridgeconfig"
 	"maunium.net/go/mautrix/bridgev2/database"
 	"maunium.net/go/mautrix/bridgev2/networkid"
 
@@ -81,7 +80,7 @@ func TestThePickerListsALoginsContactsAsItsConnectorNamesThem(t *testing.T) {
 			Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return book }}
 		logger := logging.New(io.Discard)
 		built, err := bridge.Build(sqlitetest.Empty.Open(t), bridge.New(c.store.Load(), logger), network,
-			&bridgeconfig.BridgeConfig{PhoneNumbersInProfile: true}, logger)
+			bridge.Config(), logger)
 		if err != nil {
 			t.Fatal(err)
 		}

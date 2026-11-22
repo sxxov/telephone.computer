@@ -15,7 +15,6 @@ import (
 	waLog "go.mau.fi/whatsmeow/util/log"
 	"gopkg.in/yaml.v3"
 	"maunium.net/go/mautrix/bridgev2"
-	"maunium.net/go/mautrix/bridgev2/bridgeconfig"
 
 	"telephone.computer/core/bridge"
 	"telephone.computer/core/bridge/bridgetest"
@@ -63,12 +62,12 @@ func TestTheConnectorLinksTheAccountOverTheFake(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				server := whatsapptest.New(t)
 				phone := server.Phone(user)
-				br, network, logged := startBridge(t, server)
-				u, err := br.GetUserByMXID(t.Context(), bridge.UserID)
+				started := startBridge(t, server)
+				u, err := started.br.GetUserByMXID(t.Context(), bridge.UserID)
 				if err != nil {
 					t.Fatal(err)
 				}
-				login, err := network.CreateLogin(t.Context(), u, test.flow)
+				login, err := started.network.CreateLogin(t.Context(), u, test.flow)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -84,7 +83,7 @@ func TestTheConnectorLinksTheAccountOverTheFake(t *testing.T) {
 				if visits := server.Visits(); visits != 1 {
 					t.Errorf("the connector fetched the fake's web client page %d times; want once", visits)
 				}
-				if errs := logged.String(); errs != "" {
+				if errs := started.logged.String(); errs != "" {
 					t.Errorf("bridgev2 or the connector logged errors: %s", errs)
 				}
 			})
@@ -141,21 +140,25 @@ func (l *pairedLate) Infof(msg string, args ...any) {
 	l.Logger.Infof(msg, args...)
 }
 
-// startBridge starts bridgev2 over mautrix-whatsapp and the core's Matrix side, dialing server alone, and returns
-// what bridgev2, the connector and the core's Matrix side log at error level, such as a failed fetch.
-func startBridge(t *testing.T, server *whatsapptest.Server) (*bridgetest.Bridge, *connector.WhatsAppConnector,
-	*logtest.Writer,
-) {
+// started is a bridge startBridge started: bridgev2, the connector under it, the core's store the Matrix side writes,
+// and what bridgev2, the connector and the Matrix side log at error level, such as a failed fetch.
+type started struct {
+	br      *bridgetest.Bridge
+	network *connector.WhatsAppConnector
+	store   *store.Store
+	logged  *logtest.Writer
+}
+
+// startBridge starts bridgev2 over mautrix-whatsapp and the core's Matrix side, dialing server alone.
+func startBridge(t *testing.T, server *whatsapptest.Server) started {
 	network := &connector.WhatsAppConnector{}
 	if err := yaml.Unmarshal([]byte(connector.ExampleConfig), &network.Config); err != nil {
 		t.Fatal(err)
 	}
 	logged := &logtest.Writer{}
-	config := &bridgeconfig.BridgeConfig{CommandPrefix: "!wa", Permissions: bridgeconfig.PermissionConfig{
-		string(bridge.UserID): &bridgeconfig.Permissions{SendEvents: true, Login: true},
-	}}
-	connector := bridge.New(coreSQLite.Open(t), logging.New(logged)).Dial(server.Settings())
-	built, err := bridge.Build(upstreamSQLite.Open(t), connector, network, config,
+	core := coreSQLite.Open(t)
+	connector := bridge.New(core, logging.New(logged)).Dial(server.Settings())
+	built, err := bridge.Build(upstreamSQLite.Open(t), connector, network, bridge.Config(),
 		slog.New(slog.NewJSONHandler(logged, &slog.HandlerOptions{Level: slog.LevelError})))
 	if err != nil {
 		t.Fatal(err)
@@ -165,7 +168,7 @@ func startBridge(t *testing.T, server *whatsapptest.Server) (*bridgetest.Bridge,
 		t.Fatal(err)
 	}
 	t.Cleanup(br.Stop) // before the fake closes, so no login reconnects to a fake that is gone
-	return br, network, logged
+	return started{br: br, network: network, store: core, logged: logged}
 }
 
 // byCode links by pairing code: the user gives the account's number, and the phone's owner types the code the login
