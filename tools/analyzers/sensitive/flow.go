@@ -2,6 +2,7 @@ package sensitive
 
 import (
 	"go/ast"
+	"go/token"
 	"go/types"
 	"maps"
 	"slices"
@@ -118,8 +119,31 @@ func checkFlow(x *index, e *errs) {
 	}
 	f.settle()
 	f.settleOuts()
+	f.checkInitializers()
 	for _, decl := range bodies {
 		f.check(decl)
+	}
+}
+
+// checkInitializers reports a reveal written to a package variable by its initializer.
+func (f *flow) checkInitializers() {
+	files := map[*token.File]bool{}
+	for _, file := range f.known.Files() {
+		files[f.pass.Fset.File(file.Pos())] = true
+	}
+	for _, initializer := range f.pass.TypesInfo.InitOrder {
+		if !files[f.pass.Fset.File(initializer.Rhs.Pos())] {
+			continue
+		}
+		for i, lhs := range initializer.Lhs {
+			if lhs.Name() == "_" {
+				continue
+			}
+			if m := f.result(initializer.Rhs, i); m != 0 {
+				f.pass.Reportf(initializer.Rhs.Pos(), "%s", f.message(m))
+				break
+			}
+		}
 	}
 }
 
