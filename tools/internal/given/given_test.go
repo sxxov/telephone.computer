@@ -84,23 +84,13 @@ func run(pass *analysis.Pass) (any, error) {
 				}
 			}
 			fromVariables(pass, walks["check"], node)
-			call, ok := node.(*ast.CallExpr)
-			if ok && callee(pass, call) == "writerInputs" && len(call.Args) == 1 {
-				reportWriterInputs(pass, index, call.Args[0])
-			}
-			if ok && callee(pass, call) == "leaves" && len(call.Args) == 1 {
-				walks["check"].Leaves(call.Args[0], func(leaf ast.Expr, result int, hidden bool) {
-					var which string
-					if result >= 0 {
-						which = fmt.Sprintf(", result %d", result)
+			if call, ok := node.(*ast.CallExpr); ok && len(call.Args) == 1 {
+				name, arg := callee(pass, call), call.Args[0]
+				reportInputs(pass, walks["check"], name, arg)
+				if walk := walks[name]; walk != nil {
+					if at := walk.Untrusted(arg); at != nil {
+						pass.Reportf(at.Pos(), "%s is given %s", name, types.ExprString(at))
 					}
-					pass.Reportf(leaf.Pos(), "leaves reaches %s%s%s", types.ExprString(leaf), which,
-						map[bool]string{true: ", hidden"}[hidden])
-				})
-			}
-			if walk, judged := walks[callee(pass, node)]; ok && judged && len(call.Args) == 1 {
-				if at := walk.Untrusted(call.Args[0]); at != nil {
-					pass.Reportf(at.Pos(), "%s is given %s", callee(pass, call), types.ExprString(at))
 				}
 			}
 			return true
@@ -109,9 +99,25 @@ func run(pass *analysis.Pass) (any, error) {
 	return nil, nil
 }
 
-func reportWriterInputs(pass *analysis.Pass, index *given.Index, dst ast.Expr) {
-	for _, input := range index.WriterInputs(dst) {
-		pass.Reportf(input.Pos(), "writer input %s", types.ExprString(input))
+func reportInputs(pass *analysis.Pass, walk *given.Walk, name string, arg ast.Expr) {
+	switch name {
+	case "writerInputs":
+		for _, input := range walk.WriterInputs(arg) {
+			pass.Reportf(input.Pos(), "writer input %s", types.ExprString(input))
+		}
+	case "leaves":
+		walk.Leaves(arg, func(leaf ast.Expr, result int, hidden bool) {
+			var which string
+			if result >= 0 {
+				which = fmt.Sprintf(", result %d", result)
+			}
+			pass.Reportf(leaf.Pos(), "leaves reaches %s%s%s", types.ExprString(leaf), which,
+				map[bool]string{true: ", hidden"}[hidden])
+		})
+	case "valueLeaves":
+		walk.Index.Leaves(arg, func(leaf ast.Expr) {
+			pass.Reportf(leaf.Pos(), "value leaf %s", types.ExprString(leaf))
+		})
 	}
 }
 
