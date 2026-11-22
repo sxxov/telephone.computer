@@ -83,6 +83,8 @@ type flow struct {
 	// function literals a pure function runs (given.Pure), whose returns go back to it.
 	known *given.Index
 	kept  map[*ast.FuncLit]bool
+	// answerTypes are the struct types the named answer calls may return, directly or inside another value.
+	answerTypes map[types.Type]bool
 	// outs is what the package writes into what each parameter and receiver refers to (settleOuts).
 	outs map[*types.Var]mark
 	// walk and whole are the walks over known (reveal.go); decided is what they decided, deciding_ what is being
@@ -104,6 +106,7 @@ func checkFlow(x *index, e *errs) {
 		index: x, errs: e, content: scope.Under(x.pass.Pkg.Path(), scope.ContentPath...),
 		known: x.pass.ResultOf[given.Analyzer].(*given.Index), kept: map[*ast.FuncLit]bool{},
 	}
+	f.answerTypes = f.findAnswerTypes()
 	bodies := slices.SortedFunc(maps.Values(x.decls), func(a, b *ast.FuncDecl) int { return int(a.Pos() - b.Pos()) })
 	for _, decl := range bodies {
 		ast.Inspect(decl.Body, func(node ast.Node) bool {

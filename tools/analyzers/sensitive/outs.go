@@ -149,13 +149,13 @@ func (f *flow) checkWrites(call *ast.CallExpr) {
 	sig := fn.Origin().Signature()
 	if params := sig.Params(); params.Len() > 0 {
 		for i, arg := range call.Args {
-			if m := f.out(params.At(min(i, params.Len()-1))); m != 0 && !f.stays(arg, true) {
+			if m := f.out(params.At(min(i, params.Len()-1))); m != 0 && !f.stays(arg, true, m) {
 				f.pass.Reportf(arg.Pos(), "%s", f.message(m))
 			}
 		}
 	}
 	if sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr); ok && sig.Recv() != nil {
-		if m := f.out(sig.Recv()); m != 0 && !f.stays(sel.X, true) {
+		if m := f.out(sig.Recv()); m != 0 && !f.stays(sel.X, true, m) {
 			f.pass.Reportf(sel.X.Pos(), "%s", f.message(m))
 		}
 	}

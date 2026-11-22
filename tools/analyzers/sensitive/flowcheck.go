@@ -81,7 +81,7 @@ func (f *flow) allowed(x ast.Expr, m mark, stack []ast.Node, fn *types.Func) boo
 	info := f.pass.TypesInfo
 	switch parent := stack[len(stack)-1].(type) {
 	case *ast.CallExpr:
-		return x == parent.Fun || f.takes(parent, x)
+		return x == parent.Fun || f.takes(parent, x, m)
 	case *ast.SelectorExpr:
 		if sel, ok := info.Selections[parent]; !ok || sel.Kind() == types.FieldVal {
 			return true
@@ -89,14 +89,14 @@ func (f *flow) allowed(x ast.Expr, m mark, stack []ast.Node, fn *types.Func) boo
 		// a method takes its receiver as its call does; a call that hands back what its receiver holds is judged
 		// where its result goes, so that one sink is reported once
 		call, ok := stack[len(stack)-2].(*ast.CallExpr)
-		return ok && call.Fun == parent && (f.takes(call, x) || f.taint(call) != 0)
+		return ok && call.Fun == parent && (f.takes(call, x, m) || f.taint(call) != 0)
 	case *ast.IndexExpr:
 		_, isMap := info.TypeOf(parent.X).Underlying().(*types.Map)
 		switch stmt := stack[len(stack)-2].(type) {
 		case *ast.AssignStmt: // a map's key is kept, in the map
-			return !isMap || x != parent.Index || !slices.Contains(stmt.Lhs, ast.Expr(parent)) || f.stays(parent.X, true)
+			return !isMap || x != parent.Index || !slices.Contains(stmt.Lhs, ast.Expr(parent)) || f.stays(parent.X, true, m)
 		case *ast.IncDecStmt:
-			return !isMap || x != parent.Index || f.stays(parent.X, true)
+			return !isMap || x != parent.Index || f.stays(parent.X, true, m)
 		}
 		return true
 	case *ast.BinaryExpr, *ast.UnaryExpr, *ast.ParenExpr, *ast.StarExpr, *ast.SliceExpr, *ast.TypeAssertExpr,
@@ -108,16 +108,16 @@ func (f *flow) allowed(x ast.Expr, m mark, stack []ast.Node, fn *types.Func) boo
 	case *ast.CompositeLit:
 		return f.keeps(parent)
 	case *ast.SendStmt:
-		return x == parent.Chan || f.stays(parent.Chan, true)
+		return x == parent.Chan || f.stays(parent.Chan, true, m)
 	case *ast.AssignStmt:
 		if slices.Contains(parent.Lhs, x) {
 			return true
 		}
 		if len(parent.Lhs) == len(parent.Rhs) {
-			return f.stays(parent.Lhs[slices.Index(parent.Rhs, x)], false)
+			return f.stays(parent.Lhs[slices.Index(parent.Rhs, x)], false, m)
 		}
 		for i, lhs := range parent.Lhs {
-			if f.result(x, i) != 0 && !f.stays(lhs, false) {
+			if held := f.result(x, i); held != 0 && !f.stays(lhs, false, held) {
 				return false
 			}
 		}
@@ -158,20 +158,20 @@ func (f *flow) returned(x ast.Expr, ret *ast.ReturnStmt, stack []ast.Node, fn *t
 }
 
 // stays says a write into lhs keeps what it writes where the rule follows it: in _, a local variable or what one
-// refers to, or a field of the package's own. A write into a package variable leaves, and into another package's
-// struct; so does one into a named result of a function whose callers are unknown, or through its parameters or its
+// refers to, or an unexported field of the package's own. A write into a package variable or an exposed field leaves;
+// so does one into a named result of a function whose callers are unknown, or through its parameters or its
 // receiver into what they refer to. A local refers to what each variable or element it was assigned names (aliased),
 // so a write through it goes where one through them would. through says the write goes into what lhs refers to.
-func (f *flow) stays(lhs ast.Expr, through bool) bool {
-	return f.staysIn(lhs, through, map[*types.Var]bool{})
+func (f *flow) stays(lhs ast.Expr, through bool, m mark) bool {
+	return f.staysIn(lhs, through, m, map[*types.Var]bool{})
 }
 
-func (f *flow) staysIn(lhs ast.Expr, through bool, seen map[*types.Var]bool) bool {
+func (f *flow) staysIn(lhs ast.Expr, through bool, m mark, seen map[*types.Var]bool) bool {
 	if ident, ok := ast.Unparen(lhs).(*ast.Ident); ok && ident.Name == "_" {
 		return true
 	}
 	v := root(f.pass.TypesInfo, lhs)
-	if v == nil || f.foreignField(lhs) {
+	if v == nil || f.exposedField(lhs, m) {
 		return false
 	}
 	if r, ok := f.results[v]; ok && f.open(r.fn) {
@@ -191,7 +191,7 @@ func (f *flow) staysIn(lhs ast.Expr, through bool, seen map[*types.Var]bool) boo
 	}
 	seen[v] = true
 	for _, source := range f.known.Aliased(v) {
-		if !f.staysIn(source, true, seen) {
+		if !f.staysIn(source, true, m, seen) {
 			return false
 		}
 	}
@@ -215,6 +215,17 @@ func (f *flow) reaches(lhs ast.Expr) bool {
 		return f.reaches(lhs.X)
 	}
 	return false
+}
+
+// exposedField says lhs writes into another package's struct or through an exported field of this package's.
+// A value that holds only an OpenAI answer may be stored into an answer type on its way to the named returns.
+func (f *flow) exposedField(lhs ast.Expr, m mark) bool {
+	return f.selects(lhs, func(sel *types.Selection) bool {
+		if sel == nil || sel.Obj().Pkg() != f.pass.Pkg {
+			return true
+		}
+		return sel.Obj().Exported() && (m&^answered != 0 || !f.answerType(sel))
+	})
 }
 
 // foreignField says lhs writes into another package's struct.
@@ -257,7 +268,7 @@ func (f *flow) keeps(lit *ast.CompositeLit) bool {
 // println and panic; sensitive's wrapping functions; an encoder or the sender; the package's own functions; a pure
 // function; a function that writes into a destination that stays; a buffer that stays, and a JSON encoder made over
 // one; a followed call of a function parameter; and Close.
-func (f *flow) takes(call *ast.CallExpr, x ast.Expr) bool {
+func (f *flow) takes(call *ast.CallExpr, x ast.Expr, m mark) bool {
 	info := f.pass.TypesInfo
 	if info.Types[call.Fun].IsType() {
 		return true
@@ -267,14 +278,14 @@ func (f *flow) takes(call *ast.CallExpr, x ast.Expr) bool {
 		case "print", "println", "panic":
 			return false
 		case "copy", "append":
-			return x == call.Args[0] || f.stays(call.Args[0], true)
+			return x == call.Args[0] || f.stays(call.Args[0], true, m)
 		}
 		return true
 	}
 	fn := typeutil.StaticCallee(info, call)
 	sel, _ := ast.Unparen(call.Fun).(*ast.SelectorExpr)
 	if i, ok := given.Destination(info, call); ok {
-		return i < len(call.Args) && (x == call.Args[i] || f.stays(call.Args[i], true))
+		return i < len(call.Args) && (x == call.Args[i] || f.stays(call.Args[i], true, m))
 	}
 	if sel != nil && (sel.Sel.Name == "Close" || sel.Sel.Name == "Error") && len(call.Args) == 0 && x == sel.X {
 		return true // Error's text is followed in turn
@@ -292,7 +303,7 @@ func (f *flow) takes(call *ast.CallExpr, x ast.Expr) bool {
 	case f.encoder(fn), f.sender(fn), fn.Pkg() == f.pass.Pkg:
 		return true
 	case slices.Contains(buffers, receiver):
-		return given.Pure(fn) && f.stays(sel.X, true)
+		return given.Pure(fn) && f.stays(sel.X, true, m)
 	case fn.FullName() == "encoding/json.NewEncoder":
 		return slices.Contains(buffers, typeName(info.TypeOf(call.Args[0])))
 	case receiver == "encoding/json.Encoder":

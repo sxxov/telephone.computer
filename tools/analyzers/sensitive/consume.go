@@ -45,7 +45,7 @@ func (f *flow) consumed(x ast.Expr, m mark, stack []ast.Node, fn *types.Func) bo
 		if _, ok := typeutil.Callee(info, parent).(*types.Func); ok {
 			return true
 		}
-		return f.takes(parent, x) // a conversion, a builtin, a function value
+		return f.takes(parent, x, m) // a conversion, a builtin, a function value
 	case *ast.SelectorExpr: // a method takes its receiver as its call does
 		call, ok := stack[len(stack)-2].(*ast.CallExpr)
 		return !ok || call.Fun != parent || scope.Sink(info, call) == ""
@@ -58,11 +58,13 @@ func (f *flow) consumed(x ast.Expr, m mark, stack []ast.Node, fn *types.Func) bo
 			return true
 		}
 		for i, lhs := range parent.Lhs {
-			if len(parent.Lhs) == len(parent.Rhs) && parent.Rhs[i] != x || len(parent.Lhs) != len(parent.Rhs) &&
-				f.result(x, i) == 0 {
+			held := m
+			if len(parent.Lhs) != len(parent.Rhs) {
+				held = f.result(x, i)
+			} else if parent.Rhs[i] != x {
 				continue
 			}
-			if f.outlives(lhs) {
+			if held != 0 && f.outlives(lhs, held) {
 				return false
 			}
 		}
@@ -75,14 +77,14 @@ func (f *flow) consumed(x ast.Expr, m mark, stack []ast.Node, fn *types.Func) bo
 
 // outlives says a consumer's write into lhs keeps what it writes past the call: in a field of the package's struct, a
 // package variable, or anywhere else stays says leaves, but another package's field of a local.
-func (f *flow) outlives(lhs ast.Expr) bool {
+func (f *flow) outlives(lhs ast.Expr, m mark) bool {
 	switch {
 	case f.ownField(lhs):
 		return true
 	case f.foreignField(lhs):
 		return root(f.pass.TypesInfo, lhs) == nil
 	}
-	return !f.stays(lhs, false)
+	return !f.stays(lhs, false, m)
 }
 
 // consumedForeign says the error x, made outside the content path, may go where its parent, the top of stack, takes
