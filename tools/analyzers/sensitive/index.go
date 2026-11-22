@@ -5,24 +5,22 @@ import (
 	"go/types"
 
 	"golang.org/x/tools/go/analysis"
-	"golang.org/x/tools/go/types/typeutil"
 
+	"telephone.computer/tools/internal/given"
 	"telephone.computer/tools/internal/holds"
 	"telephone.computer/tools/internal/names"
 	"telephone.computer/tools/internal/scope"
 )
 
-// index is what the flow rule reads of one package outside its tests: its function declarations, the static calls
-// of its functions, the functions it uses other than by calling them, and its declared parameters, receivers and
+// index is what the flow rule reads of one package outside its tests: its function declarations,
+// the functions it uses other than by calling them, and its declared parameters, receivers and
 // named results. The error rule reads only its pass, and asks tools/internal/given the rest, the files it judges
 // included. Both ask it which types may hold an error (holdsError).
 type index struct {
 	pass  *analysis.Pass
 	files []*ast.File
 	decls map[*types.Func]*ast.FuncDecl
-	// calls are the static calls of each of the package's functions, by its origin; values, the functions used other
-	// than called (a test's calls count as calls), whose callers are unknown.
-	calls  map[*types.Func][]*ast.CallExpr
+	// values are the functions used other than called, whose callers are unknown.
 	values map[*types.Func]bool
 	// params are each declared parameter's function and index, a function literal's with no function; receivers and
 	// results, each receiver's and named result's function, and the result's index.
@@ -41,22 +39,23 @@ type param struct {
 
 func newIndex(pass *analysis.Pass) *index {
 	x := &index{
-		pass: pass, decls: map[*types.Func]*ast.FuncDecl{}, calls: map[*types.Func][]*ast.CallExpr{},
+		pass: pass, decls: map[*types.Func]*ast.FuncDecl{},
 		values: map[*types.Func]bool{}, params: map[*types.Var]param{}, receivers: map[*types.Var]*types.Func{},
 		results: map[*types.Var]param{}, errors: holds.New(errorLike, holds.Every, ownNamed),
 	}
-	called := map[*ast.Ident]bool{}
+	known := pass.ResultOf[given.Analyzer].(*given.Index)
+	unindexedCalls := map[*ast.Ident]bool{}
 	for _, file := range pass.Files {
 		test := scope.TestFile(pass, file)
+		code := scope.CodeFile(pass, file)
 		if !test {
 			x.files = append(x.files, file)
 		}
 		ast.Inspect(file, func(node ast.Node) bool {
 			switch node := node.(type) {
 			case *ast.CallExpr:
-				called[names.Ident(node.Fun)] = true // a test's calls pass nothing that leaves
-				if fn := x.callee(node); fn != nil && !test {
-					x.calls[fn] = append(x.calls[fn], node)
+				if !code {
+					unindexedCalls[names.Ident(node.Fun)] = true // test and generated calls are outside given's files
 				}
 			case *ast.FuncDecl:
 				if fn, ok := pass.TypesInfo.Defs[node.Name].(*types.Func); ok && !test {
@@ -71,7 +70,7 @@ func newIndex(pass *analysis.Pass) *index {
 		})
 	}
 	for ident, obj := range pass.TypesInfo.Uses {
-		if fn, ok := obj.(*types.Func); ok && fn.Pkg() == pass.Pkg && !called[ident] {
+		if fn, ok := obj.(*types.Func); ok && fn.Pkg() == pass.Pkg && !unindexedCalls[ident] && known.Valued(ident) {
 			x.values[fn.Origin()] = true
 		}
 	}
@@ -121,14 +120,6 @@ func (x *index) fields(list *ast.FieldList, of param) {
 			i++
 		}
 	}
-}
-
-// callee is the package's function a call names statically, by its origin, or nil.
-func (x *index) callee(call *ast.CallExpr) *types.Func {
-	if fn := typeutil.StaticCallee(x.pass.TypesInfo, call); fn != nil && fn.Pkg() == x.pass.Pkg {
-		return fn.Origin()
-	}
-	return nil
 }
 
 // open says fn's callers are unknown, so what it hands them leaves: it is exported, or used other than called.
