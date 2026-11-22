@@ -26,7 +26,9 @@ const Displayname = `{{if .FullName}}{{.FullName}}` +
 	`{{else}}{{or .RedactedPhone "Unknown user"}}{{end}}`
 
 // Network is upstream's example config for the connector, with the device's name, how people are named, and the tags
-// the Matrix side reads pins and archives by set explicitly (RFC §5.3).
+// the Matrix side reads pins and archives by set explicitly (RFC §5.3). A chat's older history than the phone sent
+// comes by on-demand requests to the phone (backwards_on_demand), which only a chat's own backfill sends (Bridge).
+// Account-wide full sync stays off by default, as C130 has it.
 func Network() connector.Config {
 	var network connector.Config
 	if err := yaml.Unmarshal([]byte(connector.ExampleConfig), &network); err != nil {
@@ -36,6 +38,7 @@ func Network() connector.Config {
 	network.DisplaynameTemplate = Displayname
 	network.PinnedTag = bridge.PinnedTag
 	network.ArchiveTag = bridge.ArchiveTag
+	network.HistorySync.BackwardsOnDemand = true
 	if err := network.PostProcess(); err != nil { // compiles the template
 		panic(err) // a constant; a test formats names with it
 	}
@@ -62,7 +65,8 @@ const (
 //
 //   - A DM takes its person's name and avatar and follows a rename (private_chat_portal_meta).
 //   - History: the backfill queue runs with no cap on its batches (max_batches -1), at upstream's batch sizes and
-//     catch-up limits.
+//     catch-up limits, through all the phone sent. It never asks the phone for more (queue.manual): only a chat's own
+//     backfill, bridgev2's ManualBackfill, does, one on-demand request each, so full sync is per chat (RFC §5.3).
 //   - unknown_error_auto_reconnect stays unset, so bridgev2 never reconnects behind the lifecycle (RFC §5.6).
 func Bridge() *bridgeconfig.BridgeConfig {
 	config := bridge.Config()
@@ -70,7 +74,7 @@ func Bridge() *bridgeconfig.BridgeConfig {
 	config.Backfill.MaxCatchupMessages = MaxCatchupMessages
 	config.Backfill.UnreadHoursThreshold = UnreadHoursThreshold
 	config.Backfill.Threads.MaxInitialMessages = bridge.InitialBackfill
-	config.Backfill.Queue = bridgeconfig.BackfillQueueConfig{Enabled: true, BatchSize: QueueBatchSize,
+	config.Backfill.Queue = bridgeconfig.BackfillQueueConfig{Enabled: true, Manual: true, BatchSize: QueueBatchSize,
 		BatchDelay: QueueBatchDelay, MaxBatches: QueueUncapped}
 	return config
 }

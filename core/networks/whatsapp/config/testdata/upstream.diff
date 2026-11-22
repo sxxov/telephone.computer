@@ -1,5 +1,6 @@
 bridge.backfill.enabled: false -> true
 bridge.backfill.queue.enabled: false -> true
+bridge.backfill.queue.manual: false -> true
 bridge.bridge_status_notices: errors -> ""
 bridge.cleanup_on_logout.bad_credentials.private: nothing -> ""
 bridge.cleanup_on_logout.bad_credentials.relayed: nothing -> ""
@@ -45,4 +46,5 @@ bridge.tag_only_on_create: true -> false
 bridge.unknown_error_max_auto_reconnects: 10 -> 0
 network.archive_tag: "" -> m.lowpriority
 network.displayname_template: '{{or .BusinessName .PushName .Phone .RedactedPhone "Unknown user"}} (WA)' -> '{{if .FullName}}{{.FullName}}{{else if .BusinessName}}{{.BusinessName}}{{else if .Phone}}{{.Phone}}{{if .PushName}} ~{{.PushName}}{{end}}{{else if .PushName}}~{{.PushName}}{{else}}{{or .RedactedPhone "Unknown user"}}{{end}}'
+network.history_sync.backwards_on_demand: false -> true
 network.os_name: Mautrix-WhatsApp bridge -> telephone.computer
