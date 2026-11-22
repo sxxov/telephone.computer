@@ -118,7 +118,7 @@ func (c *Core) Start(ctx context.Context, req *corev1.StartRequest) (*corev1.Sta
 func (c *Core) Close() error {
 	c.enter(context.Background())
 	defer c.leave()
-	c.stopSearchRebuild()
+	c.life.searchRebuild.stop(context.Background())
 	c.life.uploads.stop(context.Background())
 	c.life.passes.Wait()
 	c.endLogins()

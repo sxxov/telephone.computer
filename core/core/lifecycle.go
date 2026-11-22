@@ -59,8 +59,8 @@ type lifecycle struct {
 	offline bool
 	// uploads runs the memory windows in the foreground. After cancellation the next upload joins server work or reads its receipt.
 	uploads foregroundLoop
-	// searchRebuild belongs to the foreground, like uploads. Background and Close join it before releasing the turn.
-	searchRebuild *rebuildingSearch
+	// searchRebuild advances the message search index while the core is in the foreground.
+	searchRebuild foregroundLoop
 	// passes counts the Wakes whose pass of the memory windows runs after their turn, so Close waits them out. A Wake
 	// adds itself while it has the turn, and Close waits while it has it, so neither runs while the other does.
 	passes sync.WaitGroup
@@ -180,8 +180,8 @@ func (c *Core) anyProbeFails(ctx context.Context) bool {
 	return failed.Load()
 }
 
-// Background first stops the upload loop of the memory windows, waiting for it until deadlineMargin before the
-// request's deadline: away from the foreground a suspended app plans nothing, and a Wake uploads instead. Then it
+// Background cancels the search rebuild and memory uploads, waiting until deadlineMargin before the request's
+// deadline. Away from the foreground a suspended app plans nothing, and a Wake uploads instead. Then it
 // keeps the connections for its grace, backgroundGrace, ending by then too, so a quick return to the app keeps them;
 // then it disconnects every login and returns. A missing deadline reads as 1970, as Wake's does, so a Background
 // without one disconnects at once. Foreground ends the grace early, and the connections stay; a Background sent
@@ -199,7 +199,7 @@ func (c *Core) Background(ctx context.Context, req *corev1.BackgroundRequest) (*
 		return &corev1.BackgroundResponse{}, nil
 	}
 	c.life.foreground = false
-	c.stopSearchRebuild()
+	c.life.searchRebuild.stop(ctx)
 	c.life.uploads.stop(ctx)
 	if c.life.connected {
 		c.hold(ctx, backgroundGrace)

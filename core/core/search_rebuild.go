@@ -11,25 +11,11 @@ import (
 // searchRebuildPause paces the rebuild while the app also handles messages and interactive writes.
 const searchRebuildPause = 100 * time.Millisecond
 
-type rebuildingSearch struct {
-	stop context.CancelFunc
-	done <-chan struct{}
-}
-
 // startSearchRebuild starts one foreground worker after the store has opened. The caller has the lifecycle turn.
 func (c *Core) startSearchRebuild(ctx context.Context) {
-	s := c.store.Load()
-	if s == nil || c.life.searchRebuild != nil {
-		return
+	if s := c.store.Load(); s != nil {
+		c.life.searchRebuild.start(ctx, func(ctx context.Context) { c.rebuildSearch(ctx, s) })
 	}
-	ctx, stop := context.WithCancel(context.WithoutCancel(ctx))
-	done := make(chan struct{})
-	c.life.searchRebuild = &rebuildingSearch{stop: stop, done: done}
-	go func() {
-		defer close(done)
-		defer stop()
-		c.rebuildSearch(ctx, s)
-	}()
 }
 
 func (c *Core) rebuildSearch(ctx context.Context, s *store.Store) {
@@ -52,16 +38,4 @@ func (c *Core) rebuildSearch(ctx context.Context, s *store.Store) {
 		case <-pause.C:
 		}
 	}
-}
-
-// stopSearchRebuild cancels and joins the worker so no batch survives Background or the store's close.
-// The caller has the lifecycle turn.
-func (c *Core) stopSearchRebuild() {
-	rebuild := c.life.searchRebuild
-	if rebuild == nil {
-		return
-	}
-	rebuild.stop()
-	<-rebuild.done
-	c.life.searchRebuild = nil
 }
