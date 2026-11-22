@@ -2,6 +2,7 @@ package bridge
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -36,9 +37,11 @@ type Part struct {
 	Message, Part string
 }
 
-// Send writes text as a pending row of chat at once, then queues its message event under the row's event id
-// (SendEventID), and returns the row's rowid. The row's status moves as the network answers (sendOutcome). A send
-// bridgev2 did not take leaves the row pending, and returns the error.
+// Send writes text as a pending row of chat at once, claimed by the outbox in the same transaction, then queues its
+// message event under the row's event id (SendEventID), and returns the row's rowid. The row's status moves as the
+// network answers (sendOutcome), which lets the claim go; a claim the process dies holding makes the send unknown at
+// the next start (store.Open). A send bridgev2 did not take leaves the row pending and unclaimed, and returns the
+// error.
 func (c *Connector) Send(ctx context.Context, chat int64, text Text) (int64, error) {
 	var replyPart *networkid.PartID
 	if text.ReplyTo.Message != "" {
@@ -51,7 +54,10 @@ func (c *Connector) Send(ctx context.Context, chat int64, text Text) (int64, err
 		rowid, err = q.InsertMessage(ctx, coredb.InsertMessageParams{ChatID: chat, SortTs: text.At.UnixMilli(),
 			Sender: text.Sender, FromMe: true, Text: text.Body, ReplyTo: text.ReplyTo.Message,
 			ReplyToPart: replyToPart(replyPart), Status: corev1.MessageStatus_MESSAGE_STATUS_PENDING})
-		return err
+		if err != nil {
+			return err
+		}
+		return q.ClaimSend(ctx, rowid)
 	}); err != nil {
 		return 0, err
 	}
@@ -62,7 +68,10 @@ func (c *Connector) Send(ctx context.Context, chat int64, text Text) (int64, err
 	res := c.dispatch(ctx, &event.Event{Type: event.EventMessage, ID: SendEventID(chat, rowid), RoomID: roomID(chat),
 		Timestamp: text.At.UnixMilli(), Content: event.Content{Parsed: content}})
 	if !res.Success && !res.Queued && res.Error == nil {
-		return rowid, fmt.Errorf("send: %w", errNotQueued)
+		// Nothing reached the network: the row stays pending, and the outbox lets it go.
+		return rowid, errors.Join(fmt.Errorf("send: %w", errNotQueued), c.write(ctx, "send", func(q *coredb.Queries) error {
+			return q.ReleaseSend(ctx, rowid)
+		}))
 	}
 	// Any refusal, the network's or bridgev2's, reached the row as the send's message status.
 	return rowid, nil

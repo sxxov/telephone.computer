@@ -68,6 +68,10 @@ type MessageFt struct {
 	Text string
 }
 
+type Outbox struct {
+	MessageRowid int64
+}
+
 type Person struct {
 	Network     string
 	ID          string

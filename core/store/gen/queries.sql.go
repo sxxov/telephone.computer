@@ -350,6 +350,16 @@ func (q *Queries) ChatReceipts(ctx context.Context, chatID int64) ([]Receipt, er
 	return items, nil
 }
 
+const claimSend = `-- name: ClaimSend :exec
+INSERT INTO outbox (message_rowid) VALUES (?)
+`
+
+// ClaimSend is the outbox's claim on a send from this device, written with its pending row, before its dispatch.
+func (q *Queries) ClaimSend(ctx context.Context, messageRowid int64) error {
+	_, err := q.db.ExecContext(ctx, claimSend, messageRowid)
+	return err
+}
+
 const contacts = `-- name: Contacts :many
 SELECT CAST(c.id AS TEXT) AS id, CAST(c.name AS TEXT) AS name, CAST(c.pn AS TEXT) AS pn,
   CAST(c.avatar AS TEXT) AS avatar, CAST(coalesce(nullif(c.name, ''), c.pn) AS TEXT) AS display_name
@@ -971,6 +981,24 @@ func (q *Queries) InsertUpload(ctx context.Context, arg InsertUploadParams) erro
 	return err
 }
 
+const interruptedSends = `-- name: InterruptedSends :exec
+UPDATE message SET status = ?1
+WHERE rowid IN (SELECT message_rowid FROM outbox) AND status IN (?2, ?3)
+`
+
+type InterruptedSendsParams struct {
+	Unknown core.MessageStatus
+	Pending core.MessageStatus
+	Waiting core.MessageStatus
+}
+
+// InterruptedSends are the sends whose dispatch had begun when the last process died, as the file opens: whether the
+// network has them is unknown. A send that has left the outbox's statuses keeps its own.
+func (q *Queries) InterruptedSends(ctx context.Context, arg InterruptedSendsParams) error {
+	_, err := q.db.ExecContext(ctx, interruptedSends, arg.Unknown, arg.Pending, arg.Waiting)
+	return err
+}
+
 const markChatUnread = `-- name: MarkChatUnread :exec
 UPDATE chat SET marked_unread = ? WHERE id = ?
 `
@@ -1526,6 +1554,26 @@ type RefuseChatParams struct {
 // listed it: it plans nothing until another state lists it, then from its first row. ForgetUploads forgets its windows.
 func (q *Queries) RefuseChat(ctx context.Context, arg RefuseChatParams) error {
 	_, err := q.db.ExecContext(ctx, refuseChat, arg.Etag, arg.ChatID)
+	return err
+}
+
+const releaseAllSends = `-- name: ReleaseAllSends :exec
+DELETE FROM outbox
+`
+
+// ReleaseAllSends empties the outbox, once InterruptedSends has marked what it held.
+func (q *Queries) ReleaseAllSends(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, releaseAllSends)
+	return err
+}
+
+const releaseSend = `-- name: ReleaseSend :exec
+DELETE FROM outbox WHERE message_rowid = ?
+`
+
+// ReleaseSend lets a send go from the outbox: the network answered it, or bridgev2 took no action on it.
+func (q *Queries) ReleaseSend(ctx context.Context, messageRowid int64) error {
+	_, err := q.db.ExecContext(ctx, releaseSend, messageRowid)
 	return err
 }
 

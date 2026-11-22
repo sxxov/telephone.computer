@@ -212,8 +212,8 @@ var errUnnamedSend = errors.New("bridgev2 named no part for a send the network t
 // sendOutcome records what became of a send from this device, as bridgev2's message status says. A send the network
 // took takes the network's message and part ids, from the event id bridgev2 names its part by, the one this side
 // generates for it (outgoing_message_re_id), and is sent. One it refused fails, for now or for good, with the reason's
-// code alone (reasonOf): the status's message and error can quote the network's text. Any other status changes
-// nothing.
+// code alone (reasonOf): the status's message and error can quote the network's text. Either answer lets the send go
+// from the outbox. Any other status changes nothing.
 func sendOutcome(ctx context.Context, q *coredb.Queries, send eventRef, ms *bridgev2.MessageStatus,
 	named id.EventID,
 ) error {
@@ -225,9 +225,12 @@ func sendOutcome(ctx context.Context, q *coredb.Queries, send eventRef, ms *brid
 		if !ok || part.kind != partEvent || part.chat != send.chat {
 			return errUnnamedSend
 		}
-		return q.SentPart(ctx, coredb.SentPartParams{SourceID: sourceID(part.message), Part: part.part,
+		if err := q.SentPart(ctx, coredb.SentPartParams{SourceID: sourceID(part.message), Part: part.part,
 			Sent: corev1.MessageStatus_MESSAGE_STATUS_SENT, Rowid: send.rowid, ChatID: send.chat, Pending: pending,
-			Waiting: waiting})
+			Waiting: waiting}); err != nil {
+			return err
+		}
+		return q.ReleaseSend(ctx, send.rowid)
 	case event.MessageStatusRetriable:
 		failed = corev1.MessageStatus_MESSAGE_STATUS_FAILED_RETRYABLE
 	case event.MessageStatusFail:
@@ -238,8 +241,11 @@ func sendOutcome(ctx context.Context, q *coredb.Queries, send eventRef, ms *brid
 	default:
 		return nil
 	}
-	return q.FailPart(ctx, coredb.FailPartParams{Status: failed, Failure: string(reasonOf(ms.ErrorReason)),
-		Rowid: send.rowid, ChatID: send.chat, Pending: pending, Waiting: waiting})
+	if err := q.FailPart(ctx, coredb.FailPartParams{Status: failed, Failure: string(reasonOf(ms.ErrorReason)),
+		Rowid: send.rowid, ChatID: send.chat, Pending: pending, Waiting: waiting}); err != nil {
+		return err
+	}
+	return q.ReleaseSend(ctx, send.rowid)
 }
 
 // reasonOf is why a send failed as its row keeps it: one of mautrix's reason codes, the closed set the apps know. A

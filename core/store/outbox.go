@@ -1,6 +1,11 @@
 package store
 
-import corev1 "telephone.computer/core/api/gen/core/v1"
+import (
+	"context"
+
+	corev1 "telephone.computer/core/api/gen/core/v1"
+	coredb "telephone.computer/core/store/gen"
+)
 
 // InFlight is the pair of statuses of a send the outbox still owns (RFC §8.4, pending sends): on its way, and waiting
 // for the network. SentPart and FailPart bind both (status IN (@pending, @waiting)), so a part leaves them once.
@@ -12,4 +17,18 @@ func InFlight() (pending, waiting corev1.MessageStatus) {
 func IsInFlight(status corev1.MessageStatus) bool {
 	pending, waiting := InFlight()
 	return status == pending || status == waiting
+}
+
+// reconcileSends marks unknown each send the outbox still claimed as the file opened (RFC §5.6): its dispatch had
+// begun, and the process died before the network's answer was written, so whether the network has it is unknown. It
+// empties the outbox, since no dispatch of the last process can answer this one.
+func (s *Store) reconcileSends(ctx context.Context) error {
+	return s.Write(ctx, func(q *coredb.Queries) error {
+		pending, waiting := InFlight()
+		if err := q.InterruptedSends(ctx, coredb.InterruptedSendsParams{
+			Unknown: corev1.MessageStatus_MESSAGE_STATUS_UNKNOWN, Pending: pending, Waiting: waiting}); err != nil {
+			return err
+		}
+		return q.ReleaseAllSends(ctx)
+	})
 }

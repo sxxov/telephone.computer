@@ -82,9 +82,17 @@ type Store struct {
 // WAL keeps deleted text a while even so: in the file, until a checkpoint writes the zeroed pages over it; and in the
 // WAL, in the frame of every write to a page that held it, the write that put it there and any later one, such as a
 // status change on its row, until SQLite writes over them. So a delete goes through Erase, whose checkpoint does both.
-// The readers open the file read-only, once the writer has made it WAL.
+// The readers open the file read-only, once the writer has made it WAL. Each send whose dispatch the last process
+// died in the middle of becomes unknown (reconcileSends) before Open returns, so before any network can answer it.
 func Open(ctx context.Context, path string) (*Store, error) {
-	return openReadingThrough(ctx, path, func(c driver.Connector) driver.Connector { return c })
+	s, err := openReadingThrough(ctx, path, func(c driver.Connector) driver.Connector { return c })
+	if err != nil {
+		return nil, err
+	}
+	if err := s.reconcileSends(ctx); err != nil {
+		return nil, errors.Join(fmt.Errorf("reconcile sends: %w", err), s.Close())
+	}
+	return s, nil
 }
 
 // openReadingThrough is Open whose readers connect through what through makes of their connector: a test's way to

@@ -216,6 +216,24 @@ WHERE rowid = @rowid AND chat_id = @chat_id AND status IN (@pending, @waiting);
 UPDATE message SET status = @status, failure = @failure
 WHERE rowid = @rowid AND chat_id = @chat_id AND status IN (@pending, @waiting);
 
+-- ClaimSend is the outbox's claim on a send from this device, written with its pending row, before its dispatch.
+-- name: ClaimSend :exec
+INSERT INTO outbox (message_rowid) VALUES (?);
+
+-- ReleaseSend lets a send go from the outbox: the network answered it, or bridgev2 took no action on it.
+-- name: ReleaseSend :exec
+DELETE FROM outbox WHERE message_rowid = ?;
+
+-- InterruptedSends are the sends whose dispatch had begun when the last process died, as the file opens: whether the
+-- network has them is unknown. A send that has left the outbox's statuses keeps its own.
+-- name: InterruptedSends :exec
+UPDATE message SET status = @unknown
+WHERE rowid IN (SELECT message_rowid FROM outbox) AND status IN (@pending, @waiting);
+
+-- ReleaseAllSends empties the outbox, once InterruptedSends has marked what it held.
+-- name: ReleaseAllSends :exec
+DELETE FROM outbox;
+
 -- AccountOf is a network login's account.
 -- name: AccountOf :one
 SELECT * FROM account WHERE network = ? AND login_id = ?;
