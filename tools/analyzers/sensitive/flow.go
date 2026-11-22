@@ -57,8 +57,10 @@ import (
 type mark uint8
 
 const (
-	// revealed is raw content or a secret from a Reveal call, or the text of an error made off the content path.
+	// revealed is raw content from a Reveal call or the text of an error made off the content path.
 	revealed mark = 1 << iota
+	// revealedSecret is a credential from a Reveal call.
+	revealedSecret
 	// answered is what an OpenAI answer's body held.
 	answered
 	// revealedIdentifier is what RevealIdentifier returned.
@@ -88,16 +90,9 @@ type flow struct {
 	answerTypes map[types.Type]bool
 	// outs is what the package writes into what each parameter and receiver refers to (settleOuts).
 	outs map[*types.Var]mark
-	// walk and whole are the walks over known (reveal.go); decided is what they decided, deciding_ what is being
-	// decided, round in which settling round each was, and grew says this round decided more (deciding).
-	walk, whole *given.Walk
-	decided     map[heldKey]mark
-	byField     map[*types.Var]mark
-	wholeField  map[*types.Var]mark
-	deciding_   map[heldKey]bool
-	round       map[heldKey]int
-	rounds      int
-	grew        bool
+	// walks are independent for each kind of value. The content walk also consults answers when reading error text.
+	walks  []*revealWalk
+	answer *revealWalk
 }
 
 // checkFlow reports each use, outside tests, of a revealed value that may let it out. e is the content path's error
@@ -117,7 +112,7 @@ func checkFlow(x *index, e *errs) {
 			return true
 		})
 	}
-	f.settle()
+	f.settleWalks()
 	f.settleOuts()
 	f.checkInitializers()
 	for _, decl := range bodies {

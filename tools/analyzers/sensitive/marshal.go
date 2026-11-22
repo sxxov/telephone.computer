@@ -21,17 +21,25 @@ func binaryMarshal(fn *types.Func) bool {
 }
 
 // marshaled is what a binary writer puts in its byte result. Any may carry a message of any sensitivity.
-func (f *flow) marshaled(call *ast.CallExpr) mark {
+func (f *revealWalk) marshaled(call *ast.CallExpr) mark {
 	message := call.Args[len(call.Args)-1]
 	t := f.pass.TypesInfo.TypeOf(message)
 	if tuple, ok := t.(*types.Tuple); ok {
 		t = tuple.At(tuple.Len() - 1).Type()
 	}
-	md := protomessage.Descriptor(names.Named(t))
 	var m mark
-	if protomessage.Opaque(t) || typeName(t) == "google.golang.org/protobuf/types/known/anypb.Any" ||
-		md != nil && privacy.Holds(md) != nil {
-		m = revealed
+	if f.kind == revealed || f.kind == revealedSecret {
+		if protomessage.Opaque(t) || typeName(t) == "google.golang.org/protobuf/types/known/anypb.Any" {
+			m = f.kind
+		} else if md := protomessage.Descriptor(names.Named(t)); md != nil {
+			classify := privacy.Content
+			if f.kind == revealedSecret {
+				classify = privacy.Secret
+			}
+			if privacy.Find(md, classify) != nil {
+				m = f.kind
+			}
+		}
 	}
 	for _, arg := range call.Args {
 		m |= f.walked(arg)

@@ -34,7 +34,7 @@ func (f *flow) check(decl *ast.FuncDecl) {
 			f.checkWrites(call)
 		}
 		if x, ok := node.(ast.Expr); ok && len(stack) > 0 && !f.name(x, stack[len(stack)-1]) {
-			switch m := f.taint(x); {
+			switch m := f.walked(x); {
 			case m != 0 && (!allowed(x, m, stack, fn) || f.openArgument(x, stack[len(stack)-1])):
 				f.pass.Reportf(x.Pos(), "%s", f.message(m))
 			case m == 0 && f.foreign(x) && !allowedForeign(x, stack):
@@ -89,7 +89,7 @@ func (f *flow) allowed(x ast.Expr, m mark, stack []ast.Node, fn *types.Func) boo
 		// a method takes its receiver as its call does; a call that hands back what its receiver holds is judged
 		// where its result goes, so that one sink is reported once
 		call, ok := stack[len(stack)-2].(*ast.CallExpr)
-		return ok && call.Fun == parent && (f.takes(call, x, m) || f.taint(call) != 0)
+		return ok && call.Fun == parent && (f.takes(call, x, m) || f.walked(call) != 0)
 	case *ast.IndexExpr:
 		_, isMap := info.TypeOf(parent.X).Underlying().(*types.Map)
 		switch stmt := stack[len(stack)-2].(type) {
@@ -147,7 +147,7 @@ func (f *flow) returned(x ast.Expr, ret *ast.ReturnStmt, stack []ast.Node, fn *t
 		return m&^answered == 0 && (m == 0 || !f.holdsError(results.At(i).Type()))
 	}
 	if len(ret.Results) == results.Len() {
-		return answer(f.taint(x), slices.Index(ret.Results, x))
+		return answer(f.walked(x), slices.Index(ret.Results, x))
 	}
 	for i := range results.Len() { // return g(): each of its results
 		if !answer(f.result(x, i), i) {

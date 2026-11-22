@@ -8,14 +8,69 @@ import (
 
 	"telephone.computer/tools/internal/given"
 	"telephone.computer/tools/internal/names"
+	"telephone.computer/tools/internal/scope"
 )
 
-// walked is what x holds, by a walk back over what the package gives its values (given.Walk), each leaf judged.
-func (f *flow) walked(x ast.Expr) mark { return f.holding(x, false) }
+// revealWalk follows one kind of value back over its inputs. whole visits what a struct was given as a whole.
+// decided holds each judgment, deciding_ detects recursive judgments, and round records the last settling round.
+type revealWalk struct {
+	*flow
+	kind        mark
+	walk, whole *given.Walk
+	decided     map[heldKey]mark
+	byField     map[*types.Var]mark
+	wholeField  map[*types.Var]mark
+	deciding_   map[heldKey]bool
+	round       map[heldKey]int
+	rounds      int
+	grew        bool
+}
+
+func (f *flow) newRevealWalk(kind mark) *revealWalk {
+	return &revealWalk{
+		flow: f, kind: kind,
+		walk:    &given.Walk{Index: f.known, Follow: f.through, FollowWriterInputs: true},
+		whole:   &given.Walk{Index: f.known, Follow: f.throughWhole, FollowWriterInputs: true},
+		decided: map[heldKey]mark{}, deciding_: map[heldKey]bool{}, round: map[heldKey]int{},
+		byField: map[*types.Var]mark{}, wholeField: map[*types.Var]mark{},
+	}
+}
+
+// settleWalks prepares each provenance walk. Settle answers first so raw error text can consult them.
+func (f *flow) settleWalks() {
+	if f.content {
+		f.answer = f.newRevealWalk(answered)
+		f.walks = append(f.walks, f.answer)
+	}
+	f.walks = append(f.walks, f.newRevealWalk(revealed), f.newRevealWalk(revealedSecret))
+	if scope.Under(f.pass.Pkg.Path(), scope.IdentifierReaders...) {
+		f.walks = append(f.walks, f.newRevealWalk(revealedIdentifier))
+	}
+	for _, walk := range f.walks {
+		walk.settle()
+	}
+}
+
+func (f *flow) walked(x ast.Expr) (m mark) {
+	for _, walk := range f.walks {
+		m |= walk.walked(x)
+	}
+	return m
+}
+
+func (f *flow) result(x ast.Expr, i int) (m mark) {
+	for _, walk := range f.walks {
+		m |= walk.result(x, i)
+	}
+	return m
+}
+
+// walked is whether x holds this walk's kind, by what the package gives its values (given.Walk), each leaf judged.
+func (f *revealWalk) walked(x ast.Expr) mark { return f.holding(x, false) }
 
 // holding is what x holds, or whole, what it was given whole: a struct's literal gives its fields what they hold, which
 // a read of one judges by field (judged), and nothing to the struct whole.
-func (f *flow) holding(x ast.Expr, whole bool) mark {
+func (f *revealWalk) holding(x ast.Expr, whole bool) mark {
 	info := f.pass.TypesInfo
 	t, tv := info.TypeOf(x), info.Types[x]
 	if t == nil || tv.Value != nil || tv.IsNil() || tv.IsType() || names.Boolean(t) {
@@ -28,7 +83,6 @@ func (f *flow) holding(x ast.Expr, whole bool) mark {
 			return 0
 		}
 	}
-	f.start()
 	walk := f.walk
 	if whole {
 		walk = f.whole
@@ -51,7 +105,7 @@ type heldKey struct {
 // deciding is what decide finds for key, once each settling round: a key being decided gives what it was decided to
 // hold so far where it is reached again, and grew says a round decided a key to hold more than before, so that settle
 // decides again until none does. What it decides only grows.
-func (f *flow) deciding(key heldKey, decide func() mark) mark {
+func (f *revealWalk) deciding(key heldKey, decide func() mark) mark {
 	if f.deciding_[key] || f.round[key] == f.rounds {
 		return f.decided[key]
 	}
@@ -64,16 +118,6 @@ func (f *flow) deciding(key heldKey, decide func() mark) mark {
 	}
 	f.round[key] = f.rounds
 	return m
-}
-
-// start makes the walks, once: one of what values hold, and one of what they are given whole.
-func (f *flow) start() {
-	if f.walk == nil {
-		f.walk = &given.Walk{Index: f.known, Follow: f.through, FollowWriterInputs: true}
-		f.whole = &given.Walk{Index: f.known, Follow: f.throughWhole, FollowWriterInputs: true}
-		f.decided, f.deciding_, f.round = map[heldKey]mark{}, map[heldKey]bool{}, map[heldKey]int{}
-		f.byField, f.wholeField = map[*types.Var]mark{}, map[*types.Var]mark{}
-	}
 }
 
 // throughWhole names what the whole walk follows x through: through's, but a struct's literal gives nothing whole.
@@ -158,7 +202,7 @@ func (f *flow) through(x ast.Expr) ([]ast.Expr, bool) {
 }
 
 // judged is what a leaf holds.
-func (f *flow) judged(x ast.Expr, result int, hidden, whole bool) mark {
+func (f *revealWalk) judged(x ast.Expr, result int, hidden, whole bool) mark {
 	info := f.pass.TypesInfo
 	var m mark
 	switch x := x.(type) {
@@ -176,17 +220,17 @@ func (f *flow) judged(x ast.Expr, result int, hidden, whole bool) mark {
 				}
 			} else if !names.Number(info.TypeOf(x)) {
 				m |= f.walked(x.X) &^ f.typed(info.TypeOf(x.X)) // what its type holds anyway is not followed
-				if f.foreign(x.X) {
+				if f.kind == revealed && f.foreign(x.X) {
 					m |= revealed
 				}
-				if f.content && names.Full(field) == answerBody {
+				if f.kind == answered && names.Full(field) == answerBody {
 					m |= answered
 				}
 			}
 		}
 	case *ast.CallExpr:
 		if source := f.reveal(typeutil.StaticCallee(info, x)); source != 0 {
-			return source
+			return source & f.kind
 		}
 		if tuple, ok := info.TypeOf(x).(*types.Tuple); ok && result < 0 {
 			for i := range tuple.Len() {
@@ -211,7 +255,7 @@ func (f *flow) judged(x ast.Expr, result int, hidden, whole bool) mark {
 }
 
 // called is what call's i'th result holds, after judged has handled Reveal calls.
-func (f *flow) called(call *ast.CallExpr, i int) mark {
+func (f *revealWalk) called(call *ast.CallExpr, i int) mark {
 	info := f.pass.TypesInfo
 	t := resultType(info, call, i)
 	if t == nil || names.Boolean(t) {
@@ -222,9 +266,12 @@ func (f *flow) called(call *ast.CallExpr, i int) mark {
 	switch {
 	case sel != nil && sel.Sel.Name == "Error" && len(call.Args) == 0 && (fn == nil || fn.Pkg() != f.pass.Pkg) &&
 		info.Selections[sel] != nil:
+		if f.kind == answered {
+			return 0
+		}
 		m := f.walked(sel.X)
-		if m&answered != 0 || f.foreign(sel.X) {
-			m = m&^answered | revealed
+		if f.kind == revealed && (f.foreign(sel.X) || f.answer != nil && f.answer.walked(sel.X) != 0) {
+			m |= revealed
 		}
 		return m
 	case fn == nil:
@@ -241,7 +288,7 @@ func (f *flow) called(call *ast.CallExpr, i int) mark {
 	case f.sender(fn):
 		return 0
 	case f.encoder(fn):
-		if f.content && !f.holdsError(t) {
+		if f.kind == revealed && f.content && !f.holdsError(t) {
 			return revealed
 		}
 		return 0
@@ -279,12 +326,9 @@ func (f *flow) called(call *ast.CallExpr, i int) mark {
 	return m
 }
 
-// taint is what x holds (walked).
-func (f *flow) taint(x ast.Expr) mark { return f.walked(x) }
-
 // result is what x's i'th result holds: a call's, or a comma-ok expression's value (a map's element, a type
 // assertion's, a receive's), as walked is for a value.
-func (f *flow) result(x ast.Expr, i int) mark {
+func (f *revealWalk) result(x ast.Expr, i int) mark {
 	info := f.pass.TypesInfo
 	tuple, isTuple := info.TypeOf(x).(*types.Tuple)
 	switch {
@@ -297,7 +341,6 @@ func (f *flow) result(x ast.Expr, i int) mark {
 	if names.Boolean(t) || !names.Number(t) && !text(t, map[types.Type]bool{}) {
 		return 0
 	}
-	f.start()
 	var m mark
 	f.walk.ResultLeaves(x, i, func(leaf ast.Expr, result int, hidden bool) { m |= f.judged(leaf, result, hidden, false) })
 	if !names.Number(t) {
@@ -308,7 +351,7 @@ func (f *flow) result(x ast.Expr, i int) mark {
 
 // returned_ is what a function declaration's or literal's i'th result holds, by what its returns give it (a call the
 // walk does not follow: one it reaches as a leaf, or one another package's call runs).
-func (f *flow) returned_(callee ast.Node, i int) mark {
+func (f *revealWalk) returned_(callee ast.Node, i int) mark {
 	var results *types.Tuple
 	switch callee := callee.(type) {
 	case *ast.FuncDecl:
@@ -323,7 +366,6 @@ func (f *flow) returned_(callee ast.Node, i int) mark {
 	if results == nil || i >= results.Len() || names.Boolean(results.At(i).Type()) {
 		return 0
 	}
-	f.start()
 	return f.deciding(heldKey{returnOf{callee, i}, false}, func() (m mark) {
 		f.walk.ReturnLeaves(callee, i, func(leaf ast.Expr, result int, hidden bool) {
 			m |= f.judged(leaf, result, hidden, false)

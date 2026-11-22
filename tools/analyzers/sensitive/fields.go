@@ -12,7 +12,7 @@ import (
 
 // field is what the walk finds the package gives field, or whole, what it gives it whole, each leaf judged by what the
 // fields settled so far hold (settle).
-func (f *flow) field(field *types.Var, whole bool) mark {
+func (f *revealWalk) field(field *types.Var, whole bool) mark {
 	walk := f.walk
 	if whole {
 		walk = f.whole
@@ -24,15 +24,15 @@ func (f *flow) field(field *types.Var, whole bool) mark {
 
 // typed is what any value of type t holds: what the package's fields of the structs t holds (scope.Elements) hold
 // (byField), through named types; and on the content path, an http.Response what its Body does.
-func (f *flow) typed(t types.Type) mark {
+func (f *revealWalk) typed(t types.Type) mark {
 	m := f.deciding(heldKey{t, false}, func() mark { return f.typedIn(t, map[types.Type]bool{}) })
-	if f.content && typeName(t)+".Body" == answerBody {
+	if f.kind == answered && typeName(t)+".Body" == answerBody {
 		m |= answered
 	}
 	return m
 }
 
-func (f *flow) typedIn(t types.Type, seen map[types.Type]bool) mark {
+func (f *revealWalk) typedIn(t types.Type, seen map[types.Type]bool) mark {
 	var m mark
 	if tuple, ok := t.(*types.Tuple); ok {
 		for v := range tuple.Variables() {
@@ -61,8 +61,7 @@ func (f *flow) typedIn(t types.Type, seen map[types.Type]bool) mark {
 // settle decides what each of the package's struct fields holds (byField), which typed and judged read: what the
 // package gives it, and what a decoder writes into a value that holds it (given.Destination) where it may hold text;
 // and what it is given whole (wholeField); and every value of the package's files (deciding), until none holds more.
-func (f *flow) settle() {
-	f.start()
+func (f *revealWalk) settle() {
 	info := f.pass.TypesInfo
 	var fields []*types.Var
 	for _, obj := range info.Defs {
@@ -120,7 +119,7 @@ func (f *flow) settle() {
 }
 
 // handed is what a call's arguments but the one at skip, and its receiver, hold.
-func (f *flow) handed(call *ast.CallExpr, skip int) mark {
+func (f *revealWalk) handed(call *ast.CallExpr, skip int) mark {
 	var m mark
 	for i, arg := range call.Args {
 		if i != skip {
@@ -137,7 +136,7 @@ func (f *flow) handed(call *ast.CallExpr, skip int) mark {
 
 // fillField gives m to the package's struct fields that a value of type t holds and that may hold text: in what
 // scope.Elements finds of t, through named types.
-func (f *flow) fillField(t types.Type, m mark, held map[*types.Var]mark, seen map[types.Type]bool) {
+func (f *revealWalk) fillField(t types.Type, m mark, held map[*types.Var]mark, seen map[types.Type]bool) {
 	if m == 0 {
 		return
 	}

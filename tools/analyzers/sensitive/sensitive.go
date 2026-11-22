@@ -33,7 +33,7 @@ var readers = map[string]struct {
 }{
 	"RevealText":       {"raw content", scope.ContentPath, revealed},
 	"RevealMedia":      {"raw content", scope.ContentPath, revealed},
-	"RevealSecret":     {"a secret", scope.SecretReaders, revealed},
+	"RevealSecret":     {"a secret", scope.SecretReaders, revealedSecret},
 	"RevealIdentifier": {"an opaque push identifier", scope.IdentifierReaders, revealedIdentifier},
 }
 
