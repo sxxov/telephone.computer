@@ -74,7 +74,7 @@ func TestTheConnectorKeepsPhoneSendsByLID(t *testing.T) {
 			}
 		}
 		server.AnswerSend(time.Now())
-		rowid, err := started.matrix.Send(ctx, chat, bridge.Text{Body: "from the app", At: time.Now()})
+		rowid, err := started.matrix.SendViaOutbox(ctx, chat, bridge.OutboxText{Body: "from the app", At: time.Now()})
 		synctest.Wait()
 		if err != nil {
 			t.Fatalf("bridgev2 took no send: %v", err)

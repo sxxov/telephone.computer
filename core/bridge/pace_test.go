@@ -50,7 +50,7 @@ func TestTheOutboxSendsAtAHumanPaceAcrossChats(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := b.matrix.React(t.Context(), chat.chat.ID, Part{Message: "m1"}, "👍", at(11)); err != nil {
+		if err := b.matrix.ReactViaOutbox(t.Context(), chat.chat.ID, OutboxPart{Message: "m1"}, "👍", at(11)); err != nil {
 			t.Fatal(err)
 		}
 		reacted := time.Since(start0)

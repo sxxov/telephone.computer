@@ -21,11 +21,6 @@ import (
 	"telephone.computer/shared/sensitive"
 )
 
-// errNoMedia fails a media call: media reaches the apps from the network on demand, through content URIs this side
-// mints for bridgev2's direct media, and is never uploaded here. The one media this side serves is a file the user
-// sends from this device (DownloadMedia).
-var errNoMedia = fmt.Errorf("media is fetched from the network on demand: %w", errors.ErrUnsupported)
-
 // intent is bridgev2's MatrixAPI for one Matrix user: the bridge bot, a person on the network (a ghost), or the user,
 // whom bridgev2 sends as for what any of their logins did.
 type intent struct {
@@ -47,7 +42,7 @@ func (i *intent) IsDoublePuppet() bool { return i.user }
 func (i *intent) SendMessage(ctx context.Context, room id.RoomID, evtType event.Type, content *event.Content,
 	extra *bridgev2.MatrixSendExtra,
 ) (*mautrix.RespSendEvent, error) {
-	chat, ok := chatOf(room)
+	chat, ok := parseChatRoomID(room)
 	if !ok {
 		return nil, fmt.Errorf("send message: %w", errNotOurs)
 	}
@@ -62,23 +57,23 @@ func (i *intent) SendMessage(ctx context.Context, room id.RoomID, evtType event.
 	err := write(ctx, "send message", func(q *coredb.Queries) error {
 		switch parsed := content.Parsed.(type) {
 		case *event.RedactionEventContent:
-			if target, ok := eventOf(parsed.Redacts); ok && target.chat == chat {
-				return redact(ctx, q, target)
+			if target, ok := parseEventID(parsed.Redacts); ok && target.chat == chat {
+				return writeRedaction(ctx, q, target)
 			}
 		case *event.ReactionEventContent:
 			if meta := extra.ReactionMeta; meta != nil {
 				evtID = reactionEventID(chat, meta.MessageID, meta.MessagePartID, meta.SenderID, meta.EmojiID)
-				return upsertReaction(ctx, q, chat, meta, parsed)
+				return writeReaction(ctx, q, chat, meta, parsed)
 			}
 		case *event.MessageEventContent:
 			if rel := parsed.RelatesTo; rel != nil && rel.Type == event.RelReplace {
-				target, ok := eventOf(rel.EventID)
-				if !ok || target.kind != partEvent || target.chat != chat {
+				target, ok := parseEventID(rel.EventID)
+				if !ok || target.kind != partIDKind || target.chat != chat {
 					return nil
 				}
 				// An edit is no row of its own; its event id is the edited part's.
 				evtID = rel.EventID
-				return editPart(ctx, q, target, parsed, content.Raw, extra.Timestamp.UnixMilli())
+				return writePartEdit(ctx, q, target, parsed, content.Raw, extra.Timestamp.UnixMilli())
 			}
 			meta := extra.MessageMeta
 			if meta == nil {
@@ -86,10 +81,10 @@ func (i *intent) SendMessage(ctx context.Context, room id.RoomID, evtType event.
 				return nil
 			}
 			evtID = partEventID(chat, meta.ID, meta.PartID)
-			if !timeline(evtType) {
+			if !writesTimeline(evtType) {
 				return nil
 			}
-			arrived, err := arrivalsIn(ctx, q, chat)
+			arrived, err := startArrivalWrite(ctx, q, chat)
 			if err != nil {
 				return err
 			}
@@ -114,7 +109,7 @@ func (i *intent) SendMessage(ctx context.Context, room id.RoomID, evtType event.
 func (i *intent) SendState(ctx context.Context, room id.RoomID, evtType event.Type, _ string, content *event.Content,
 	_ time.Time,
 ) (*mautrix.RespSendEvent, error) {
-	chat, ok := chatOf(room)
+	chat, ok := parseChatRoomID(room)
 	if !ok {
 		return nil, fmt.Errorf("send state: %w", errNotOurs)
 	}
@@ -131,28 +126,28 @@ func (i *intent) SendState(ctx context.Context, room id.RoomID, evtType event.Ty
 
 // MarkRead is a read up to a message part. The user's read, on any device, reads the chat. A contact's is a receipt.
 func (i *intent) MarkRead(ctx context.Context, room id.RoomID, evtID id.EventID, ts time.Time) error {
-	chat, ok := chatOf(room)
-	target, isPart := eventOf(evtID)
-	if !ok || !isPart || target.kind != partEvent || target.chat != chat {
+	chat, ok := parseChatRoomID(room)
+	target, isPart := parseEventID(evtID)
+	if !ok || !isPart || target.kind != partIDKind || target.chat != chat {
 		return nil
 	}
 	if i.user {
 		return i.c.write(ctx, "mark read", func(q *coredb.Queries) error {
-			return readTo(ctx, q, chat, target.message, target.part)
+			return writeReadTo(ctx, q, chat, target.message, target.part)
 		})
 	}
-	reader, ok := ghostOf(i.mxid)
+	reader, ok := parseGhostID(i.mxid)
 	if !ok {
 		return nil
 	}
 	return i.c.write(ctx, "mark read", func(q *coredb.Queries) error {
-		return readBy(ctx, q, chat, string(reader), target, ts.UnixMilli())
+		return writeReadBy(ctx, q, chat, string(reader), target, ts.UnixMilli())
 	})
 }
 
 // MarkUnread is the user marking a chat unread, or no longer, on any device.
 func (i *intent) MarkUnread(ctx context.Context, room id.RoomID, unread bool) error {
-	chat, ok := chatOf(room)
+	chat, ok := parseChatRoomID(room)
 	if !ok || !i.user {
 		return nil
 	}
@@ -225,7 +220,7 @@ func (i *intent) SetProfile(ctx context.Context, data any) error {
 func (i *intent) person(ctx context.Context, what string,
 	fn func(q *coredb.Queries, network, person string) error,
 ) error {
-	person, ok := ghostOf(i.mxid)
+	person, ok := parseGhostID(i.mxid)
 	if !ok {
 		return nil
 	}
@@ -251,13 +246,13 @@ func profileOf(data any) (profile, error) {
 }
 
 // number is the person's phone number, as Number reads it from their identifiers.
-func (p profile) number() string { return Number(p.extra.Identifiers) }
+func (p profile) number() string { return ReadNumberFromIDs(p.extra.Identifiers) }
 
 // CreateRoom makes a portal's chat, on the login that sees it, and answers its room id. bridgev2 names the portal by
 // the room id it asks for. A shared portal has no receiver, and is the chat of the login it was made for.
 // It relies on portal.CapState.Source, set just before Bot.CreateRoom (v0.31.0 bridgev2/portal.go:5383), for now.
 func (i *intent) CreateRoom(ctx context.Context, req *mautrix.ReqCreateRoom) (id.RoomID, error) {
-	key, ok := portalOf(req.BeeperLocalRoomID)
+	key, ok := parsePortalRoomID(req.BeeperLocalRoomID)
 	if !ok {
 		return "", fmt.Errorf("create room: %w", errNotOurs)
 	}
@@ -305,7 +300,7 @@ func (i *intent) CreateRoom(ctx context.Context, req *mautrix.ReqCreateRoom) (id
 // DeleteRoom deletes a chat and its rows, as bridgev2 deletes its portal, and erases them. A delete of only the room's
 // ghosts keeps it.
 func (i *intent) DeleteRoom(ctx context.Context, room id.RoomID, puppetsOnly bool) error {
-	chat, ok := chatOf(room)
+	chat, ok := parseChatRoomID(room)
 	if !ok || puppetsOnly {
 		return nil
 	}
@@ -323,7 +318,7 @@ func (i *intent) EnsureInvited(context.Context, id.RoomID, id.UserID) error { re
 // TagRoom sets the chat's one tag, as bridgev2 bridges the network's: PinnedTag pins it, ArchiveTag archives it, and
 // any other tag, or none, does neither.
 func (i *intent) TagRoom(ctx context.Context, room id.RoomID, tag event.RoomTag, isTagged bool) error {
-	chat, ok := chatOf(room)
+	chat, ok := parseChatRoomID(room)
 	if !ok {
 		return nil
 	}
@@ -340,7 +335,7 @@ func (i *intent) TagRoom(ctx context.Context, room id.RoomID, tag event.RoomTag,
 
 // MuteRoom mutes a chat until a time; a time already past unmutes it.
 func (i *intent) MuteRoom(ctx context.Context, room id.RoomID, until time.Time) error {
-	chat, ok := chatOf(room)
+	chat, ok := parseChatRoomID(room)
 	if !ok {
 		return nil
 	}
@@ -354,15 +349,15 @@ func (i *intent) MuteRoom(ctx context.Context, room id.RoomID, until time.Time) 
 // or file name as its body. Rooms here keep rows, not events, so no other event is found, nor a part
 // the chat no longer holds, nor one deleted for everyone, which keeps no content.
 func (i *intent) GetEvent(ctx context.Context, room id.RoomID, evtID id.EventID) (*event.Event, error) {
-	chat, ok := chatOf(room)
-	target, isPart := eventOf(evtID)
-	if !ok || !isPart || target.kind != partEvent || target.chat != chat {
+	chat, ok := parseChatRoomID(room)
+	target, isPart := parseEventID(evtID)
+	if !ok || !isPart || target.kind != partIDKind || target.chat != chat {
 		return nil, nil
 	}
 	var row coredb.PartContentRow
 	err := i.c.store.Read(ctx, func(q *coredb.Queries) error {
 		var err error
-		row, err = q.PartContent(ctx, coredb.PartContentParams{ChatID: chat, SourceID: sourceID(target.message),
+		row, err = q.PartContent(ctx, coredb.PartContentParams{ChatID: chat, SourceID: formatSourceID(target.message),
 			Part: target.part})
 		return err
 	})

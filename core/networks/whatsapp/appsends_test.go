@@ -235,7 +235,7 @@ func (a *appSends) send(entry replay.Entry, line *replay.SendResult) {
 	if line.Error != "" {
 		a.t.Fatalf("line %d: the fake cannot refuse a send yet", entry.Seq)
 	}
-	text := bridge.Text{Body: line.Message.GetConversation() + line.Message.GetExtendedTextMessage().GetText(),
+	text := bridge.OutboxText{Body: line.Message.GetConversation() + line.Message.GetExtendedTextMessage().GetText(),
 		At: time.Now()}
 	if file, caption := sentFile(a.t, a.started.media, line.Message); file != nil {
 		text.Body, text.File = caption, file
@@ -249,7 +249,7 @@ func (a *appSends) send(entry replay.Entry, line *replay.SendResult) {
 		text.ReplyTo = partOf(target)
 	}
 	a.server.AnswerSend(line.Response.Timestamp)
-	rowid, err := a.started.matrix.Send(a.t.Context(), a.chat, text)
+	rowid, err := a.started.matrix.SendViaOutbox(a.t.Context(), a.chat, text)
 	synctest.Wait()
 	if err != nil {
 		a.t.Fatalf("line %d: bridgev2 took no send: %v", entry.Seq, err)
@@ -299,14 +299,14 @@ func (a *appSends) matrix(entry replay.Entry, line *replay.MatrixResult) {
 	switch line.Event {
 	case "matrixreaction":
 		emoji = reacted
-		err = a.started.matrix.React(a.t.Context(), a.chat, partOf(target), emoji, now)
+		err = a.started.matrix.ReactViaOutbox(a.t.Context(), a.chat, partOf(target), emoji, now)
 	case "matrixreactionremove":
 		// The app names the reaction by what its row holds.
 		rows := a.reactions()
 		if len(rows) != 1 {
 			a.t.Fatalf("line %d: the chat holds %d reactions to take back, want the app's one", entry.Seq, len(rows))
 		}
-		err = a.started.matrix.Unreact(a.t.Context(), a.chat, bridge.Reaction{To: partOf(target),
+		err = a.started.matrix.UnreactViaOutbox(a.t.Context(), a.chat, bridge.OutboxReaction{To: partOf(target),
 			Sender: rows[0].Sender, EmojiID: rows[0].EmojiID}, now)
 	default:
 		a.t.Fatalf("line %d: the fake cannot serve a Matrix %s", entry.Seq, line.Event)
@@ -398,8 +398,8 @@ func (a *appSends) reactions() []coredb.Reaction {
 }
 
 // partOf is the part bridgev2 keeps as message, as the outbox names a part.
-func partOf(message *database.Message) bridge.Part {
-	return bridge.Part{Message: string(message.ID), Part: string(message.PartID)}
+func partOf(message *database.Message) bridge.OutboxPart {
+	return bridge.OutboxPart{Message: string(message.ID), Part: string(message.PartID)}
 }
 
 // sentOne is the one message the connector sent for entry.

@@ -28,7 +28,7 @@ func (b *bridged) person(ctx context.Context, user networkid.UserID) (coredb.Per
 func alicesRow(name, pn, avatar string) coredb.Person {
 	var uri string
 	if avatar != "" {
-		uri = string(contentURI(networkid.MediaID(avatar)))
+		uri = string(formatContentURI(networkid.MediaID(avatar)))
 	}
 	return coredb.Person{Network: testNetwork, ID: string(alice.Sender), Name: name, Pn: pn, Avatar: uri,
 		DisplayName: cmp.Or(name, pn)}
@@ -39,7 +39,7 @@ func alicesRow(name, pn, avatar string) coredb.Person {
 func TestAPersonsRowIsTheirGhostsProfile(t *testing.T) {
 	t.Parallel()
 	profile := bridgev2.UserInfo{Name: new("Alice"), Identifiers: []string{"tel:+60111111111", "alice@example"},
-		Avatar: &bridgev2.Avatar{ID: "a1", MXC: contentURI(networkid.MediaID("a1"))}}
+		Avatar: &bridgev2.Avatar{ID: "a1", MXC: formatContentURI(networkid.MediaID("a1"))}}
 	for name, tc := range map[string]struct {
 		profile bridgev2.UserInfo
 		then    func(context.Context, *bridgev2.Ghost)

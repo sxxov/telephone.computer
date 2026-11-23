@@ -64,7 +64,7 @@ func TestARestartLetsGoTheFilesOfTheSendsItLetsGo(t *testing.T) {
 		if name == "stray.jpg" {
 			continue // staged, and the process died before its send was written
 		}
-		if sends[name], err = b.matrix.Send(t.Context(), rows.chat.ID, Text{At: at(9 + i), File: &File{
+		if sends[name], err = b.matrix.SendViaOutbox(t.Context(), rows.chat.ID, OutboxText{At: at(9 + i), File: &OutboxFile{
 			Kind: event.MsgImage, Staged: name, Name: name, Mime: "image/jpeg"}}); err != nil {
 			t.Fatal(err)
 		}
@@ -92,7 +92,7 @@ func TestARestartLetsGoTheFilesOfTheSendsItLetsGo(t *testing.T) {
 	if left := stagedFiles(t, media); !slices.Equal(left, []string{"waits.jpg"}) {
 		t.Errorf("the media directory holds %q; want the waiting send's file alone", left)
 	}
-	for name, want := range map[string]string{"waits.jpg": string(fileURI("waits.jpg")), "interrupted.jpg": ""} {
+	for name, want := range map[string]string{"waits.jpg": string(formatFileURI("waits.jpg")), "interrupted.jpg": ""} {
 		if url := sendURL(t, s, sends[name]); url != want {
 			t.Errorf("the %s send's row names %q; want %q", name, url, want)
 		}

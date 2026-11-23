@@ -87,8 +87,8 @@ func TestAPhotoIsDecodedWithinThePhonesMemory(t *testing.T) {
 				played.server.AnswerSend(time.Now())
 				// Not parallel, so no other test's allocations join the count.
 				before := heapAllocated()
-				_, err := played.started.matrix.Send(t.Context(), played.chat, bridge.Text{At: time.Now(),
-					File: &bridge.File{Kind: event.MsgImage, Staged: "photo", Name: "photo", Mime: tc.mime}})
+				_, err := played.started.matrix.SendViaOutbox(t.Context(), played.chat, bridge.OutboxText{At: time.Now(),
+					File: &bridge.OutboxFile{Kind: event.MsgImage, Staged: "photo", Name: "photo", Mime: tc.mime}})
 				synctest.Wait()
 				if allocated := heapAllocated() - before; tc.bounded && allocated > phoneBudget {
 					t.Errorf("sending the photo allocated %d MiB; want at most the phone's %d MiB", allocated>>20,

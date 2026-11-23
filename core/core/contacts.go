@@ -41,7 +41,7 @@ func (c *Core) ObserveContacts(ctx context.Context, req *corev1.ObserveContactsR
 		network = ul.Bridge.Network.GetName().NetworkID
 		for _, contact := range contacts {
 			listed = append(listed, store.ListedContact{ID: string(contact.ID), Name: contact.Name,
-				Number: bridge.Number(contact.Identifiers), Avatar: string(contact.AvatarURL)})
+				Number: bridge.ReadNumberFromIDs(contact.Identifiers), Avatar: string(contact.AvatarURL)})
 		}
 	}
 	return s.ObserveContacts(ctx, network, listed, req.GetLimit(), send)

@@ -6,11 +6,11 @@ import (
 	"maunium.net/go/mautrix/bridgev2"
 )
 
-// Cookies is the values a cookies step's connector takes from what the web view read, by field id, or the first
-// field's problem: each required field needs a value, and each value matches its field's pattern, as
+// ReadLoginCookies is the values a cookies step's connector takes from what the web view read, by field id, or the
+// first field's problem: each required field needs a value, and each value matches its field's pattern, as
 // LoginCookiesParams asks of a client. bridgev2 checks neither where the core can call it. A problem names the field
 // and its pattern, never the value, which is a session's credential.
-func Cookies(fields []bridgev2.LoginCookieField, read map[string]string) (map[string]string, string) {
+func ReadLoginCookies(fields []bridgev2.LoginCookieField, read map[string]string) (map[string]string, string) {
 	values := map[string]string{}
 	for _, field := range fields {
 		value := read[field.ID]

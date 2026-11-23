@@ -13,7 +13,7 @@ import (
 	"telephone.computer/tools/internal/scope"
 )
 
-// bridgev2's logger is built in core/bridge/log.go alone (bridge.Zerolog), which logs each event's level through the
+// bridgev2's logger is built in core/bridge/log.go alone (bridge.WrapLog), which logs each event's level through the
 // core's logger and drops its message and fields, where event ids and JIDs sit (C21). In product code, tests and
 // generated code aside, this rule refuses what would build another or hand an event's text on: zerolog.New and
 // Logger.Output, which give a logger a writer, but Zerolog's own call of New; Logger.Hook, which hands each hook every
@@ -42,9 +42,9 @@ var zerologMethods = []struct{ path, typ, name, what string }{
 }
 
 // zerologOwn is the one function, in its package and file, that builds bridgev2's logger, which may call New.
-const zerologOwn, zerologOwnFile, zerologOwnFunc = scope.Root + "/core/bridge", "log.go", "Zerolog"
+const zerologOwn, zerologOwnFile, zerologOwnFunc = scope.Root + "/core/bridge", "log.go", "WrapLog"
 
-const oneLogger = "bridgev2's logger is bridge.Zerolog's, which drops each event's text and fields; build no other"
+const oneLogger = "bridgev2's logger is bridge.WrapLog's, which drops each event's text and fields; build no other"
 
 // zerologRefused is what of zerolog and zeroconfig the rule refuses in pkg.
 type zerologRefused struct {

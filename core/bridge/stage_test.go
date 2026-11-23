@@ -25,7 +25,7 @@ func TestAFileIsStagedUnderANameOfItsOwn(t *testing.T) {
 	c := New(nil, media, nil)
 	var names []string
 	for range 2 {
-		name, err := c.Stage(strings.NewReader(sink.Sentinel))
+		name, err := c.WriteStaged(strings.NewReader(sink.Sentinel))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -40,7 +40,7 @@ func TestAFileIsStagedUnderANameOfItsOwn(t *testing.T) {
 		}
 	}
 	c.stageLimit = int64(len(sink.Sentinel)) - 1
-	if name, err := c.Stage(strings.NewReader(sink.Sentinel)); !errors.Is(err, errStagedTooLarge) {
+	if name, err := c.WriteStaged(strings.NewReader(sink.Sentinel)); !errors.Is(err, errStagedTooLarge) {
 		t.Errorf("a file over the limit was staged as %q, %v; want it refused", name, err)
 	}
 	if left := stagedFiles(t, media); !slices.Equal(left, slices.Sorted(slices.Values(names))) {
@@ -69,17 +69,17 @@ func TestAStagedFileGoesWithOneSend(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	name, err := b.matrix.Stage(bytes.NewReader([]byte(sink.Sentinel)))
+	name, err := b.matrix.WriteStaged(bytes.NewReader([]byte(sink.Sentinel)))
 	if err != nil {
 		t.Fatal(err)
 	}
 	// The first send waits for its login to connect, holding the file.
 	n.offline.Store(true)
-	photo := &File{Kind: event.MsgImage, Staged: name, Name: "photo.jpg", Mime: "image/jpeg"}
-	if _, err := b.matrix.Send(t.Context(), rows.chat.ID, Text{At: at(9), File: photo}); err != nil {
+	photo := &OutboxFile{Kind: event.MsgImage, Staged: name, Name: "photo.jpg", Mime: "image/jpeg"}
+	if _, err := b.matrix.SendViaOutbox(t.Context(), rows.chat.ID, OutboxText{At: at(9), File: photo}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := b.matrix.Send(t.Context(), rows.chat.ID, Text{At: at(10), File: photo}); !errors.Is(err,
+	if _, err := b.matrix.SendViaOutbox(t.Context(), rows.chat.ID, OutboxText{At: at(10), File: photo}); !errors.Is(err,
 		errStagedTwice) {
 		t.Errorf("the second send of the file answered %v; want it refused", err)
 	}
@@ -106,7 +106,7 @@ func (r *errReader) Read(p []byte) (int, error) {
 func TestAFileWhoseStreamFailsIsNotStaged(t *testing.T) {
 	t.Parallel()
 	media := t.TempDir()
-	if name, err := New(nil, media, nil).Stage(&errReader{}); !errors.Is(err, io.ErrUnexpectedEOF) {
+	if name, err := New(nil, media, nil).WriteStaged(&errReader{}); !errors.Is(err, io.ErrUnexpectedEOF) {
 		t.Errorf("the file was staged as %q, %v; want the stream's error", name, err)
 	}
 	if left := stagedFiles(t, media); len(left) != 0 {

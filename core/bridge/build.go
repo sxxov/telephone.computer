@@ -12,11 +12,7 @@ import (
 	"maunium.net/go/mautrix/event"
 )
 
-// InitialBackfill is how many of a chat's latest messages its first backfill brings at once. Older history comes by
-// the backfill queue. The number itself is a product default the owner has yet to confirm.
-const InitialBackfill = 50
-
-// Config is the bridgev2 configuration this side needs of every bridge:
+// BuildConfig is the bridgev2 configuration this side needs of every bridge:
 //   - the user, UserID, may send events and log in;
 //   - a send's part is named by the event id this side generates for it, which its row is keyed by; and a delete of
 //     a message bridgev2 never held redacts that event id, which its replies' rows name it by (OutgoingMessageReID);
@@ -25,7 +21,7 @@ const InitialBackfill = 50
 //   - a chat's history is backfilled, up to its first MaxInitialMessages at once;
 //   - no message is a command to the bridge, so what the user writes reaches the chat as written, whatever it starts
 //     with: the empty CommandPrefix, which our carried patch to bridgev2 reads as no prefix (mautrix-go's 0003).
-func Config() *bridgeconfig.BridgeConfig {
+func BuildConfig() *bridgeconfig.BridgeConfig {
 	return &bridgeconfig.BridgeConfig{
 		CommandPrefix:         "",
 		Permissions:           bridgeconfig.PermissionConfig{string(UserID): {SendEvents: true, Login: true}},
@@ -46,13 +42,5 @@ func Build(sqlite *sql.DB, matrix bridgev2.MatrixConnector, network bridgev2.Net
 	}
 	db.Log = dbutil.ZeroLogger(zerolog.Nop())
 	db.DeadlockDetection = false
-	return bridgev2.NewBridge("", db, Zerolog(log), config, matrix, network, commands.NewProcessor), nil
-}
-
-// Stop shuts down the bridge and ends the login state queues that bridgev2 keeps until the logins are deleted.
-func Stop(br *bridgev2.Bridge) {
-	br.Stop()
-	for _, login := range br.GetAllCachedUserLogins() {
-		login.BridgeState.Destroy()
-	}
+	return bridgev2.NewBridge("", db, WrapLog(log), config, matrix, network, commands.NewProcessor), nil
 }

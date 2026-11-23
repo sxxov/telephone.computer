@@ -45,7 +45,7 @@ func TestLibsignalsLinesKeepTheirLevelAloneAndReachNoStdout(t *testing.T) {
 	os.Stdout = printing
 	synctest.Test(t, func(t *testing.T) {
 		out := sink.New(t)
-		Setup(bridge.Zerolog(logging.New(out)))
+		Setup(bridge.WrapLog(logging.New(out)))
 		signal.Debug("Returning keypair: ", sink.Sentinel)
 		signal.Info("Decrypted message: ", sink.Sentinel)
 		signal.Warning(errors.New(sink.Sentinel))
@@ -53,9 +53,9 @@ func TestLibsignalsLinesKeepTheirLevelAloneAndReachNoStdout(t *testing.T) {
 		if _, err := serialize.NewProtoBufSerializer().SignalMessage.Deserialize(nil); err == nil {
 			t.Fatal("libsignal read a signal message of no bytes")
 		}
-		sink.Clean(t, out, sink.FormatLine(slog.LevelInfo, bridge.UpstreamMessage)+"}",
-			sink.FormatLine(slog.LevelWarn, bridge.UpstreamMessage)+"}",
-			sink.FormatLine(slog.LevelError, bridge.UpstreamMessage)+"}")
+		sink.Clean(t, out, sink.FormatLine(slog.LevelInfo, bridge.UpstreamLogMessage)+"}",
+			sink.FormatLine(slog.LevelWarn, bridge.UpstreamLogMessage)+"}",
+			sink.FormatLine(slog.LevelError, bridge.UpstreamLogMessage)+"}")
 		if lines := strings.Count(out.String(), "\n"); lines != 4 {
 			t.Errorf("%d lines; want one each for Info, Warning and both Errors, and none for Debug:\n%s", lines,
 				out.String())

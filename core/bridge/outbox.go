@@ -24,22 +24,23 @@ import (
 // a Matrix client would send for it, queued for bridgev2 (Bridge.QueueMatrixEvent), which hands it to the network's
 // connector. What the network answered comes back through SendMessageStatus, keyed by the event's id.
 
-// Text is a message the user sends from this device: what they wrote, or a file with what they wrote as its caption.
-type Text struct {
+// OutboxText is a message the user sends from this device: what they wrote, or a file with what they wrote as its
+// caption.
+type OutboxText struct {
 	// Body is what the user wrote, sent as written: the file's caption, or "" for none, when it has a file.
 	Body string
 	// File is the file it sends, or nil for a text message.
-	File *File
+	File *OutboxFile
 	// ReplyTo is the message part it replies to, or the zero Part.
-	ReplyTo Part
+	ReplyTo OutboxPart
 	// At is when the user sent it.
 	At time.Time
 }
 
-// File is a file the user sends from this device: a photo, a video, an audio message or any other file. The core
+// OutboxFile is a file the user sends from this device: a photo, a video, an audio message or any other file. The core
 // stages it in the outbox's media directory (New), and the outbox reads it from there each time it dispatches the send
 // (openStaged), so it stays there until the send leaves the outbox.
-type File struct {
+type OutboxFile struct {
 	// Kind is the message's: event.MsgImage, MsgVideo, MsgAudio or MsgFile.
 	Kind event.MessageType
 	// Staged is the file's name in the media directory, as Stage made it. The outbox deletes the file once its send
@@ -55,10 +56,10 @@ type File struct {
 	Voice bool
 }
 
-// content is the Matrix content of the file sent with caption from media, as a Matrix client sends one: its body the
-// caption, or the file's name when it has none, and its media named by the staged file's content URI (fileURI). Its
-// size is the file's as it stands now. A file openStaged refuses has none.
-func (f *File) content(media, caption string) (*event.MessageEventContent, error) {
+// readContent returns the Matrix content of the file sent with caption from media, as a Matrix client sends one: its
+// body the caption, or the file's name when it has none, and its media named by the staged file's readContent URI
+// (formatFileURI). Its size is the file's as it stands now. A file openStaged refuses has none.
+func (f *OutboxFile) readContent(media, caption string) (*event.MessageEventContent, error) {
 	file, err := openStaged(media, f.Staged)
 	if err != nil {
 		return nil, err
@@ -67,7 +68,7 @@ func (f *File) content(media, caption string) (*event.MessageEventContent, error
 	if err := errors.Join(err, file.Close()); err != nil {
 		return nil, err
 	}
-	c := &event.MessageEventContent{MsgType: f.Kind, Body: caption, FileName: f.Name, URL: fileURI(f.Staged),
+	c := &event.MessageEventContent{MsgType: f.Kind, Body: caption, FileName: f.Name, URL: formatFileURI(f.Staged),
 		Info: &event.FileInfo{MimeType: f.Mime, Size: int(stat.Size()), Width: f.Width, Height: f.Height,
 			Duration: int(f.Duration.Milliseconds())}}
 	if caption == "" {
@@ -80,12 +81,12 @@ func (f *File) content(media, caption string) (*event.MessageEventContent, error
 	return c, nil
 }
 
-// Part is a message part, by the message and part ids its row holds.
-type Part struct {
+// OutboxPart is a message part, by the message and part ids its row holds.
+type OutboxPart struct {
 	Message, Part string
 }
 
-// Send writes text as a pending row of chat at once, claimed by the outbox in the same transaction, then queues its
+// SendViaOutbox writes text as a pending row of chat at once, claimed by the outbox in the same transaction, then queues its
 // message event under the row's event id (SendEventID), and returns the row's rowid. The row's status moves as the
 // network answers (sendOutcome), which lets the claim go; a claim the process dies holding makes the send unknown at
 // the next start (store.Open). A send bridgev2 did not take leaves the row pending and unclaimed, and returns the
@@ -97,17 +98,17 @@ type Part struct {
 // The row's sender is the user's id on the network in the chat, as the chat's rows hold it (coredb's OwnSender), since
 // bridgev2 names the user by no id of the network's: "" in a chat whose rows hold no message the user sent from
 // another device.
-func (c *Connector) Send(ctx context.Context, chat int64, text Text) (int64, error) {
+func (c *Connector) SendViaOutbox(ctx context.Context, chat int64, text OutboxText) (int64, error) {
 	var replyPart *networkid.PartID
 	if text.ReplyTo.Message != "" {
 		part := networkid.PartID(text.ReplyTo.Part)
 		replyPart = &part
 	}
-	body := content{text: text.Body}
+	body := rowContent{text: text.Body}
 	if text.File != nil {
-		file, err := text.File.content(c.media, text.Body)
+		file, err := text.File.readContent(c.media, text.Body)
 		if err == nil {
-			body, err = contentOf(file, nil)
+			body, err = buildContent(file, nil)
 		}
 		if err != nil {
 			// The error can quote the file's path, which can hold its name.
@@ -131,7 +132,7 @@ func (c *Connector) Send(ctx context.Context, chat int64, text Text) (int64, err
 			return err
 		}
 		if text.File != nil {
-			held, err := q.SendHoldsFile(ctx, string(fileURI(text.File.Staged)))
+			held, err := q.SendHoldsFile(ctx, string(formatFileURI(text.File.Staged)))
 			if err != nil {
 				return err
 			} else if held {
@@ -140,7 +141,7 @@ func (c *Connector) Send(ctx context.Context, chat int64, text Text) (int64, err
 		}
 		rowid, err = q.InsertMessage(ctx, coredb.InsertMessageParams{ChatID: chat, SortTs: text.At.UnixMilli(),
 			Sender: sender, FromMe: true, Text: body.text, MediaJson: body.media, ReplyTo: text.ReplyTo.Message,
-			ReplyToPart: replyToPart(replyPart), Status: status})
+			ReplyToPart: formatReplyPartID(replyPart), Status: status})
 		if err != nil {
 			return err
 		}
@@ -149,7 +150,7 @@ func (c *Connector) Send(ctx context.Context, chat int64, text Text) (int64, err
 		return 0, err
 	}
 	if behind != "" {
-		c.wake(networkid.UserLoginID(behind))
+		c.wakeOutbox(networkid.UserLoginID(behind))
 		return rowid, nil
 	}
 	evt, err := messageEvent(chat, rowid, body, text.ReplyTo, text.At)
@@ -162,7 +163,7 @@ func (c *Connector) Send(ctx context.Context, chat int64, text Text) (int64, err
 // messageEvent is the message event of the user's send to chat, at a time, as its row holds it: its text, or its file
 // with the text as its caption (File.content), replying to a part, or to none for the zero Part. bridgev2 keys it by
 // the row's event id (SendEventID).
-func messageEvent(chat, rowid int64, body content, replyTo Part, at time.Time) (*event.Event, error) {
+func messageEvent(chat, rowid int64, body rowContent, replyTo OutboxPart, at time.Time) (*event.Event, error) {
 	content := &event.MessageEventContent{MsgType: event.MsgText, Body: body.text}
 	if body.media != "" {
 		if err := json.Unmarshal([]byte(body.media), content); err != nil {
@@ -174,7 +175,7 @@ func messageEvent(chat, rowid int64, body content, replyTo Part, at time.Time) (
 		}
 	}
 	if replyTo.Message != "" {
-		content.RelatesTo = (&event.RelatesTo{}).SetReplyTo(replyTo.eventID(chat))
+		content.RelatesTo = (&event.RelatesTo{}).SetReplyTo(replyTo.formatEventID(chat))
 	}
 	return &event.Event{Type: event.EventMessage, ID: SendEventID(chat, rowid), RoomID: roomID(chat),
 		Timestamp: at.UnixMilli(), Content: event.Content{Parsed: content}}, nil
@@ -191,11 +192,11 @@ func (c *Connector) settle(ctx context.Context, rowid int64, res bridgev2.EventH
 	ctx = context.WithoutCancel(ctx)
 	var staged string
 	err := c.write(ctx, "send", func(q *coredb.Queries) (err error) {
-		staged, err = release(ctx, q, rowid)
+		staged, err = releaseOutcome(ctx, q, rowid)
 		return err
 	})
 	if err == nil {
-		c.unstage(ctx, staged)
+		c.deleteStaged(ctx, staged)
 	}
 	return errors.Join(fmt.Errorf("send: %w", errNotQueued), err)
 }
@@ -209,9 +210,11 @@ func ignored(res bridgev2.EventHandlingResult) bool {
 	return res.Ignored && res.EventID == "" || !res.Success && !res.Queued && res.Error == nil
 }
 
-// wake dispatches, in the background, the sends left waiting for login to connect (flush). The bridge's background
-// context bounds it, so it ends as the bridge stops.
-func (c *Connector) wake(login networkid.UserLoginID) { go c.flush(c.bridge.BackgroundCtx, login) }
+// wakeOutbox dispatches, in the background, the sends left waiting for login to connect (flush). The bridge's
+// background context bounds it, so it ends as the bridge stops.
+func (c *Connector) wakeOutbox(login networkid.UserLoginID) {
+	go c.flush(c.bridge.BackgroundCtx, login)
+}
 
 // flush dispatches the sends left waiting for login to connect, each in its turn at the door, in the order the user
 // made them: it takes the first, sets it pending again, and hands it to bridgev2. It stops once none waits, or once one
@@ -236,8 +239,8 @@ func (c *Connector) flush(ctx context.Context, login networkid.UserLoginID) {
 				}
 				return false
 			}
-			evt, err := messageEvent(send.ChatID, send.Rowid, content{text: send.Text, media: send.MediaJson},
-				Part{Message: send.ReplyTo, Part: send.ReplyToPart.String}, time.UnixMilli(send.SortTs))
+			evt, err := messageEvent(send.ChatID, send.Rowid, rowContent{text: send.Text, media: send.MediaJson},
+				OutboxPart{Message: send.ReplyTo, Part: send.ReplyToPart.String}, time.UnixMilli(send.SortTs))
 			if err != nil {
 				// A row this side wrote that does not read back: no dispatch can send it.
 				c.log.ErrorContext(ctx, "a waiting send was not dispatched", logging.Attr.ErrClass(err))
@@ -260,16 +263,16 @@ func (c *Connector) flush(ctx context.Context, login networkid.UserLoginID) {
 // outgoing_message_re_id set.
 var errUnnamedReaction = errors.New("bridgev2 named no reaction for a reaction the network took")
 
-// React queues the user's reaction of emoji to a part of chat, at a time, and once the network has it, writes its row.
-// bridgev2 keeps the reaction under the event id of the user's reaction to the part with the emoji id the network
-// gives it (GenerateReactionEventID), as it keeps one that arrives, and answers that id, so the row is keyed as one
-// that arrives is: by the sender and emoji id the network gave. The event's own id names nothing. A reaction that
+// ReactViaOutbox queues the user's reaction of emoji to a part of chat, at a time, and once the network has it, writes
+// its row. bridgev2 keeps the reaction under the event id of the user's reaction to the part with the emoji id the
+// network gives it (GenerateReactionEventID), as it keeps one that arrives, and answers that id, so the row is keyed as
+// one that arrives is: by the sender and emoji id the network gave. The event's own id names nothing. A reaction that
 // replaces the user's last, on a network where a sender has one reaction to a message, redacts the last through this
 // side before bridgev2 answers, so the new row replaces the last.
-func (c *Connector) React(ctx context.Context, chat int64, to Part, emoji string, at time.Time) error {
+func (c *Connector) ReactViaOutbox(ctx context.Context, chat int64, to OutboxPart, emoji string, at time.Time) error {
 	res := c.dispatch(ctx, &event.Event{Type: event.EventReaction, ID: otherEventID(), RoomID: roomID(chat),
 		Timestamp: at.UnixMilli(), Content: event.Content{Parsed: &event.ReactionEventContent{
-			RelatesTo: event.RelatesTo{Type: event.RelAnnotation, EventID: to.eventID(chat), Key: emoji},
+			RelatesTo: event.RelatesTo{Type: event.RelAnnotation, EventID: to.formatEventID(chat), Key: emoji},
 		}}})
 	if err := handled("react", res); err != nil {
 		return err
@@ -277,41 +280,42 @@ func (c *Connector) React(ctx context.Context, chat int64, to Part, emoji string
 		// bridgev2 has the reaction already, and its row stands as the first made it.
 		return nil
 	}
-	reaction, ok := eventOf(res.EventID)
-	if !ok || reaction.kind != reactionEvent || reaction.chat != chat {
+	reaction, ok := parseEventID(res.EventID)
+	if !ok || reaction.kind != reactionIDKind || reaction.chat != chat {
 		return fmt.Errorf("react: %w", errUnnamedReaction)
 	}
 	return c.write(ctx, "react", func(q *coredb.Queries) error {
-		return upsertReaction(ctx, q, chat, &database.Reaction{MessageID: networkid.MessageID(reaction.message),
+		return writeReaction(ctx, q, chat, &database.Reaction{MessageID: networkid.MessageID(reaction.message),
 			SenderID: networkid.UserID(reaction.sender), EmojiID: networkid.EmojiID(reaction.emoji), Emoji: emoji,
 			Timestamp: at}, nil)
 	})
 }
 
-// Reaction is one sender's reaction to a part, by what its row holds.
-type Reaction struct {
-	To Part
+// OutboxReaction is one sender's reaction to a part, by what its row holds.
+type OutboxReaction struct {
+	To OutboxPart
 	// Sender is the network's id of who reacted, and EmojiID the network's id of the reaction.
 	Sender, EmojiID string
 }
 
-// Unreact queues the removal of the user's reaction to a part of chat at a time, the redaction of the event bridgev2
-// keeps it under, and once bridgev2 has handed it to the network, deletes its row: bridgev2 tells this side of no
-// redaction the user sent.
-func (c *Connector) Unreact(ctx context.Context, chat int64, r Reaction, at time.Time) error {
+// UnreactViaOutbox queues the removal of the user's reaction to a part of chat at a time, the redaction of the event
+// bridgev2 keeps it under, and once bridgev2 has handed it to the network, deletes its row: bridgev2 tells this side of
+// no redaction the user sent.
+func (c *Connector) UnreactViaOutbox(ctx context.Context, chat int64, r OutboxReaction, at time.Time) error {
 	redacts := reactionEventID(chat, networkid.MessageID(r.To.Message), networkid.PartID(r.To.Part),
 		networkid.UserID(r.Sender), networkid.EmojiID(r.EmojiID))
-	reaction, _ := eventOf(redacts)
-	if err := c.queue(ctx, "unreact", &event.Event{Type: event.EventRedaction, ID: otherEventID(), Redacts: redacts,
+	reaction, _ := parseEventID(redacts)
+	if err := c.queueOutbox(ctx, "unreact", &event.Event{Type: event.EventRedaction, ID: otherEventID(), Redacts: redacts,
 		RoomID: roomID(chat), Timestamp: at.UnixMilli(),
 		Content: event.Content{Parsed: &event.RedactionEventContent{Redacts: redacts}}}); err != nil {
 		return err
 	}
-	return c.erase(ctx, "unreact", func(q *coredb.Queries) error { return redact(ctx, q, reaction) })
+	return c.erase(ctx, "unreact", func(q *coredb.Queries) error { return writeRedaction(ctx, q, reaction) })
 }
 
-// queue hands evt, the user's, to bridgev2 as Matrix delivers an event, and returns whether bridgev2 took it (handled).
-func (c *Connector) queue(ctx context.Context, what string, evt *event.Event) error {
+// queueOutbox hands evt, the user's, to bridgev2 as Matrix delivers an event, and returns whether bridgev2 took it
+// (handled).
+func (c *Connector) queueOutbox(ctx context.Context, what string, evt *event.Event) error {
 	return handled(what, c.dispatch(ctx, evt))
 }
 
@@ -383,7 +387,7 @@ func (c *Connector) pace(ctx context.Context, send func() bool) error {
 	return nil
 }
 
-// eventID is the event id of the part, as bridgev2 names it in a relation.
-func (p Part) eventID(chat int64) id.EventID {
+// formatEventID is the event id of the part, as bridgev2 names it in a relation.
+func (p OutboxPart) formatEventID(chat int64) id.EventID {
 	return partEventID(chat, networkid.MessageID(p.Message), networkid.PartID(p.Part))
 }

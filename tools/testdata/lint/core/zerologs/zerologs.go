@@ -1,5 +1,5 @@
 // Package zerologs is product code: it imports neither zerolog/log's global logger nor zeroconfig, since bridgev2's
-// logger is bridge.Zerolog's alone.
+// logger is bridge.WrapLog's alone.
 package zerologs
 
 import (

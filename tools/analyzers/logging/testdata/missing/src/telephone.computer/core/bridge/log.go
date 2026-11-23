@@ -9,6 +9,6 @@ import (
 	"go.mau.fi/zeroconfig"
 )
 
-func Zerolog(w io.Writer) zerolog.Logger { return zerolog.Make(w) }
+func WrapLog(w io.Writer) zerolog.Logger { return zerolog.Make(w) }
 
 func Config() zeroconfig.Config { return zeroconfig.Config{} }

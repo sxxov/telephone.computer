@@ -24,7 +24,7 @@ func (b *bridged) sendFromApp(ctx context.Context, key networkid.PortalKey, n in
 	if err != nil {
 		return err
 	}
-	_, err = b.matrix.Send(ctx, before.chat.ID, Text{Body: body, At: at(n)})
+	_, err = b.matrix.SendViaOutbox(ctx, before.chat.ID, OutboxText{Body: body, At: at(n)})
 	return err
 }
 
@@ -215,7 +215,7 @@ func (b *bridged) reactFromApp(ctx context.Context, n int, emoji string) error {
 	if err != nil {
 		return err
 	}
-	return b.matrix.React(ctx, chat.chat.ID, Part{Message: "m1"}, emoji, at(n))
+	return b.matrix.ReactViaOutbox(ctx, chat.chat.ID, OutboxPart{Message: "m1"}, emoji, at(n))
 }
 
 // unreactFromApp is the user taking back from this device, at their nth time, the reaction whose row holds emoji: the
@@ -227,7 +227,7 @@ func (b *bridged) unreactFromApp(ctx context.Context, n int, emoji string) error
 	}
 	for _, r := range chat.reactions {
 		if r.Sender == string(me.Sender) && r.Emoji == emoji {
-			return b.matrix.Unreact(ctx, chat.chat.ID, Reaction{To: Part{Message: r.SourceID}, Sender: r.Sender,
+			return b.matrix.UnreactViaOutbox(ctx, chat.chat.ID, OutboxReaction{To: OutboxPart{Message: r.SourceID}, Sender: r.Sender,
 				EmojiID: r.EmojiID}, at(n))
 		}
 	}

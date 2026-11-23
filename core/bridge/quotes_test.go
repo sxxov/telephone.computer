@@ -124,7 +124,7 @@ func TestAMessageDeletedForEveryoneLeavesNoCopyInItsReplies(t *testing.T) {
 			}
 			then = append(then, sent(dm, "m3", alice, 3, text("bye")), removed(dm, tc.deleted, alice, 4))
 			got := replyArrives(t, dm, me, carried{alice, text("hi")}, tc.history, then...)
-			i := slices.IndexFunc(got, func(m coredb.Message) bool { return m.SourceID == sourceID("m2") })
+			i := slices.IndexFunc(got, func(m coredb.Message) bool { return m.SourceID == formatSourceID("m2") })
 			if i < 0 || !reflect.DeepEqual(got[i], tc.want) {
 				t.Errorf("parts %+v; want the reply %+v", got, tc.want)
 			}
@@ -170,7 +170,7 @@ func TestAReplyToAMessageDeletedForEveryoneKeepsNoCopy(t *testing.T) {
 			want := with(own("m2", 2, "hello"), func(m *coredb.Message) {
 				m.ReplyTo, m.SortTs = "m1", reply.Timestamp.UnixMilli()
 			})
-			i := slices.IndexFunc(got.parts, func(m coredb.Message) bool { return m.SourceID == sourceID("m2") })
+			i := slices.IndexFunc(got.parts, func(m coredb.Message) bool { return m.SourceID == formatSourceID("m2") })
 			if i < 0 || !reflect.DeepEqual(got.parts[i], want) {
 				t.Errorf("parts %+v; want the reply %+v", got.parts, want)
 			}

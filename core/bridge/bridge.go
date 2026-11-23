@@ -66,7 +66,7 @@ var (
 // expects no error back.
 func New(s *store.Store, media string, log *slog.Logger) *Connector {
 	c := &Connector{store: s, log: log, turn: make(chan time.Time, 1), media: media,
-		stageLimit: stageLimit, history: newHistory()}
+		stageLimit: stagedLimit, history: newHistory()}
 	c.turn <- time.Time{}
 	return c
 }
@@ -92,7 +92,7 @@ func (c *Connector) Init(br *bridgev2.Bridge) { c.bridge = br }
 
 // Start lets go the staged files no send in the outbox names (sweep). The core opens core.sqlite before any bridge.
 func (c *Connector) Start(ctx context.Context) error {
-	c.sweep(ctx)
+	c.sweepStaged(ctx)
 	return nil
 }
 
@@ -112,7 +112,9 @@ func (c *Connector) GetCapabilities() *bridgev2.MatrixCapabilities {
 // network is the network this bridge connects, as its connector names itself.
 func (c *Connector) network() string { return c.bridge.Network.GetName().NetworkID }
 
-func (c *Connector) ParseGhostMXID(user id.UserID) (networkid.UserID, bool) { return ghostOf(user) }
+func (c *Connector) ParseGhostMXID(user id.UserID) (networkid.UserID, bool) {
+	return parseGhostID(user)
+}
 
 func (c *Connector) FormatGhostMXID(user networkid.UserID) id.UserID { return ghostID(user) }
 
@@ -160,7 +162,7 @@ func (c *Connector) SendBridgeStatus(ctx context.Context, state *status.BridgeSt
 		return err
 	})
 	if waits {
-		c.wake(state.RemoteID)
+		c.wakeOutbox(state.RemoteID)
 	}
 	return err
 }
@@ -170,8 +172,8 @@ func (c *Connector) SendBridgeStatus(ctx context.Context, state *status.BridgeSt
 func (c *Connector) SendMessageStatus(ctx context.Context, ms *bridgev2.MessageStatus,
 	evt *bridgev2.MessageStatusEventInfo,
 ) {
-	part, ok := eventOf(evt.SourceEventID)
-	if ok && part.kind == sendEvent {
+	part, ok := parseEventID(evt.SourceEventID)
+	if ok && part.kind == sendIDKind {
 		var staged string
 		err := c.write(ctx, "send status", func(q *coredb.Queries) (err error) {
 			staged, err = sendOutcome(ctx, q, part, ms, evt.NewEventID)
@@ -182,14 +184,14 @@ func (c *Connector) SendMessageStatus(ctx context.Context, ms *bridgev2.MessageS
 			c.log.ErrorContext(ctx, "a send's outcome was not recorded", logging.Attr.ErrClass(err))
 			return
 		}
-		c.unstage(ctx, staged)
+		c.deleteStaged(ctx, staged)
 		return
 	}
-	if !ok || part.kind != partEvent || ms.Status != event.MessageStatusSuccess || len(ms.DeliveredTo) == 0 {
+	if !ok || part.kind != partIDKind || ms.Status != event.MessageStatusSuccess || len(ms.DeliveredTo) == 0 {
 		return
 	}
 	err := c.write(ctx, "message status", func(q *coredb.Queries) error {
-		return q.SetPartStatus(ctx, coredb.SetPartStatusParams{ChatID: part.chat, SourceID: sourceID(part.message),
+		return q.SetPartStatus(ctx, coredb.SetPartStatusParams{ChatID: part.chat, SourceID: formatSourceID(part.message),
 			Part: part.part, Status: corev1.MessageStatus_MESSAGE_STATUS_DELIVERED,
 			Was: corev1.MessageStatus_MESSAGE_STATUS_SENT})
 	})
@@ -209,25 +211,25 @@ var errNotQueued = errors.New("bridgev2 ignored the event")
 // network refused is logged there.
 func (c *Connector) Read(ctx context.Context, chat int64, message, part string, at time.Time) error {
 	if err := c.write(ctx, "read", func(q *coredb.Queries) error {
-		return readTo(ctx, q, chat, message, part)
+		return writeReadTo(ctx, q, chat, message, part)
 	}); err != nil {
 		return err
 	}
 	receipt := event.ReceiptEventContent{}
 	receipt.Set(partEventID(chat, networkid.MessageID(message), networkid.PartID(part)), event.ReceiptTypeRead,
 		UserID, event.ReadReceipt{Timestamp: at})
-	return c.queue(ctx, "read", &event.Event{Type: event.EphemeralEventReceipt, RoomID: roomID(chat),
+	return c.queueOutbox(ctx, "read", &event.Event{Type: event.EphemeralEventReceipt, RoomID: roomID(chat),
 		Content: event.Content{Parsed: &receipt}, Mautrix: event.MautrixInfo{EventSource: event.SourceEphemeral}})
 }
 
 // GenerateContentURI names a network's media, which the network fetches when the user opens it.
 func (c *Connector) GenerateContentURI(_ context.Context, media networkid.MediaID) (id.ContentURIString, error) {
-	return contentURI(media), nil
+	return formatContentURI(media), nil
 }
 
 // ParseContentURI is the network media a content URI names.
 func (c *Connector) ParseContentURI(_ context.Context, uri id.ContentURIString) (networkid.MediaID, error) {
-	media, ok := mediaOf(uri)
+	media, ok := parseMediaURI(uri)
 	if !ok {
 		return nil, fmt.Errorf("parse content uri: %w", errNotOurs)
 	}
@@ -255,7 +257,7 @@ func (c *Connector) GetMemberInfo(context.Context, id.RoomID, id.UserID) (*event
 func (c *Connector) BatchSend(ctx context.Context, room id.RoomID, req *mautrix.ReqBeeperBatchSend,
 	extras []*bridgev2.MatrixSendExtra,
 ) (*mautrix.RespBeeperBatchSend, error) {
-	chat, ok := chatOf(room)
+	chat, ok := parseChatRoomID(room)
 	if !ok {
 		return nil, fmt.Errorf("batch send: %w", errNotOurs)
 	}
@@ -264,7 +266,7 @@ func (c *Connector) BatchSend(ctx context.Context, room id.RoomID, req *mautrix.
 	}
 	ids := make([]id.EventID, len(req.Events))
 	err := c.write(ctx, "batch send", func(q *coredb.Queries) error {
-		arrived, err := arrivalsIn(ctx, q, chat)
+		arrived, err := startArrivalWrite(ctx, q, chat)
 		if err != nil {
 			return err
 		}
@@ -275,7 +277,7 @@ func (c *Connector) BatchSend(ctx context.Context, room id.RoomID, req *mautrix.
 			switch {
 			case extra.MessageMeta != nil:
 				content, ok := evt.Content.Parsed.(*event.MessageEventContent)
-				if !ok || !timeline(evt.Type) {
+				if !ok || !writesTimeline(evt.Type) {
 					continue
 				}
 				if err := arrived.insert(ctx, q, extra.MessageMeta, content, evt.Content.Raw,
@@ -284,7 +286,7 @@ func (c *Connector) BatchSend(ctx context.Context, room id.RoomID, req *mautrix.
 				}
 				last = extra.MessageMeta
 			case extra.ReactionMeta != nil:
-				if err := upsertReaction(ctx, q, chat, extra.ReactionMeta, evt.Content.Parsed); err != nil {
+				if err := writeReaction(ctx, q, chat, extra.ReactionMeta, evt.Content.Parsed); err != nil {
 					return err
 				}
 			}
@@ -296,7 +298,7 @@ func (c *Connector) BatchSend(ctx context.Context, room id.RoomID, req *mautrix.
 			return nil
 		}
 		// The user had read the batch: up to its last part, the newest.
-		return readTo(ctx, q, chat, string(last.ID), string(last.PartID))
+		return writeReadTo(ctx, q, chat, string(last.ID), string(last.PartID))
 	})
 	if err != nil {
 		return nil, err
@@ -315,7 +317,7 @@ func (c *Connector) GenerateDeterministicRoomID(key networkid.PortalKey) id.Room
 func (c *Connector) GenerateDeterministicEventID(room id.RoomID, _ networkid.PortalKey, message networkid.MessageID,
 	part networkid.PartID,
 ) id.EventID {
-	chat, _ := chatOf(room)
+	chat, _ := parseChatRoomID(room)
 	return partEventID(chat, message, part)
 }
 
@@ -323,14 +325,14 @@ func (c *Connector) GenerateDeterministicEventID(room id.RoomID, _ networkid.Por
 func (c *Connector) GenerateReactionEventID(room id.RoomID, target *database.Message, sender networkid.UserID,
 	emoji networkid.EmojiID,
 ) id.EventID {
-	chat, _ := chatOf(room)
+	chat, _ := parseChatRoomID(room)
 	if target == nil {
 		return otherEventID()
 	}
 	return reactionEventID(chat, target.ID, target.PartID, sender, emoji)
 }
 
-func (c *Connector) ServerName() string { return ServerName }
+func (c *Connector) ServerName() string { return IDServerName }
 
 // write runs fn in one transaction on core.sqlite. Its error names what failed, not the rows: bridgev2 logs it.
 func (c *Connector) write(ctx context.Context, what string, fn func(*coredb.Queries) error) error {
@@ -367,4 +369,16 @@ func mutedUntil(until time.Time) int64 {
 		return 0
 	}
 	return until.UnixMilli()
+}
+
+// InitialBackfill is how many of a chat's latest messages its first backfill brings at once. Older history comes by
+// the backfill queue. The number itself is a product default the owner has yet to confirm.
+const InitialBackfill = 50
+
+// Stop shuts down the bridge and ends the login state queues that bridgev2 keeps until the logins are deleted.
+func Stop(br *bridgev2.Bridge) {
+	br.Stop()
+	for _, login := range br.GetAllCachedUserLogins() {
+		login.BridgeState.Destroy()
+	}
 }

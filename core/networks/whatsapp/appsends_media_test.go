@@ -22,28 +22,28 @@ import (
 // its kind, type, name, pixels and length, and as long as its file, so the connector sends what the line records but
 // for the file's bytes, which no recording keeps. A photo is a JPEG of its pixels, padded to its length past its end,
 // which a decoder never reads; any other file is sink.Sentinel over and over. A message with no media is nil.
-func sentFile(t *testing.T, dir string, message *waE2E.Message) (*bridge.File, string) {
-	var file bridge.File
+func sentFile(t *testing.T, dir string, message *waE2E.Message) (*bridge.OutboxFile, string) {
+	var file bridge.OutboxFile
 	var length uint64
 	var caption string
 	switch {
 	case message.GetImageMessage() != nil:
 		m := message.GetImageMessage()
-		file = bridge.File{Kind: event.MsgImage, Name: "photo.jpg", Mime: m.GetMimetype(), Width: int(m.GetWidth()),
+		file = bridge.OutboxFile{Kind: event.MsgImage, Name: "photo.jpg", Mime: m.GetMimetype(), Width: int(m.GetWidth()),
 			Height: int(m.GetHeight())}
 		length, caption = m.GetFileLength(), m.GetCaption()
 	case message.GetVideoMessage() != nil:
 		m := message.GetVideoMessage()
-		file = bridge.File{Kind: event.MsgVideo, Name: "video.mp4", Mime: m.GetMimetype(), Width: int(m.GetWidth()),
+		file = bridge.OutboxFile{Kind: event.MsgVideo, Name: "video.mp4", Mime: m.GetMimetype(), Width: int(m.GetWidth()),
 			Height: int(m.GetHeight()), Duration: time.Duration(m.GetSeconds()) * time.Second}
 		length, caption = m.GetFileLength(), m.GetCaption()
 	case message.GetDocumentMessage() != nil:
 		m := message.GetDocumentMessage()
-		file = bridge.File{Kind: event.MsgFile, Name: m.GetFileName(), Mime: m.GetMimetype()}
+		file = bridge.OutboxFile{Kind: event.MsgFile, Name: m.GetFileName(), Mime: m.GetMimetype()}
 		length, caption = m.GetFileLength(), m.GetCaption()
 	case message.GetAudioMessage() != nil:
 		m := message.GetAudioMessage()
-		file = bridge.File{Kind: event.MsgAudio, Name: "audio.ogg", Mime: m.GetMimetype(),
+		file = bridge.OutboxFile{Kind: event.MsgAudio, Name: "audio.ogg", Mime: m.GetMimetype(),
 			Duration: time.Duration(m.GetSeconds()) * time.Second, Voice: m.GetPTT()}
 		length = m.GetFileLength()
 	default:

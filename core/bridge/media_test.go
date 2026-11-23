@@ -66,7 +66,7 @@ func TestAFileSendReachesTheNetworkWithTheFileOnThisDevice(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := b.matrix.Send(t.Context(), rows.chat.ID, Text{Body: caption, At: at(9), File: &File{
+			if _, err := b.matrix.SendViaOutbox(t.Context(), rows.chat.ID, OutboxText{Body: caption, At: at(9), File: &OutboxFile{
 				Kind: event.MsgImage, Staged: "photo.jpg", Name: "photo.jpg", Mime: "image/jpeg", Width: 640, Height: 480,
 			}}); err != nil {
 				t.Fatal(err)
@@ -135,12 +135,12 @@ func TestTheOutboxSendsOnlyARegularFileInItsMediaDirectory(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := b.matrix.Send(t.Context(), rows.chat.ID, Text{At: at(9), File: &File{Kind: event.MsgImage,
+			if _, err := b.matrix.SendViaOutbox(t.Context(), rows.chat.ID, OutboxText{At: at(9), File: &OutboxFile{Kind: event.MsgImage,
 				Staged: tc.staged, Name: "photo.jpg", Mime: "image/jpeg"}}); err == nil {
 				t.Error("the send of it was taken")
 			}
 			// The error quotes nothing of the file, its name included.
-			if data, err := b.bridge.Bot.DownloadMedia(t.Context(), fileURI(tc.staged), nil); err == nil ||
+			if data, err := b.bridge.Bot.DownloadMedia(t.Context(), formatFileURI(tc.staged), nil); err == nil ||
 				err.Error() != sensitive.Redacted {
 				t.Errorf("the connector read %d bytes of it, %v; want %q", len(data), err, sensitive.Redacted)
 			}
@@ -184,7 +184,7 @@ func TestAFileSendLeavingTheOutboxDeletesItsStagedFile(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := b.matrix.Send(t.Context(), rows.chat.ID, Text{At: at(9), File: &File{Kind: event.MsgImage,
+			if _, err := b.matrix.SendViaOutbox(t.Context(), rows.chat.ID, OutboxText{At: at(9), File: &OutboxFile{Kind: event.MsgImage,
 				Staged: "photo.jpg", Name: "photo.jpg", Mime: "image/jpeg"}}); err != nil {
 				t.Fatal(err)
 			}
@@ -208,7 +208,7 @@ func TestAFileSendLeavingTheOutboxDeletesItsStagedFile(t *testing.T) {
 // A send's media the outbox cannot read back from its row fails the send with an error that quotes none of it.
 func TestAnUnreadableSendsMediaFailsRedacted(t *testing.T) {
 	t.Parallel()
-	_, err := messageEvent(1, 1, content{media: "{" + sink.Sentinel}, Part{}, at(9))
+	_, err := messageEvent(1, 1, rowContent{media: "{" + sink.Sentinel}, OutboxPart{}, at(9))
 	if want := "send: " + sensitive.Redacted; err == nil || err.Error() != want {
 		t.Errorf("the send answered %v; want %q", err, want)
 	}

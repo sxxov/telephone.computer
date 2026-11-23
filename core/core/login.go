@@ -173,10 +173,10 @@ type answered struct {
 
 // answer is the values to submit for step from what the user gave, by field id, or the first field's problem. A user
 // input field's value is checked and cleaned as bridgev2's own login command does; a cookies step's values go as the
-// web view read them, as bridge.Cookies checks them.
+// web view read them, as bridge.ReadLoginCookies checks them.
 func answer(step *bridgev2.LoginStep, given map[string]string) (map[string]string, string) {
 	if step.CookiesParams != nil {
-		return bridge.Cookies(step.CookiesParams.Fields, given)
+		return bridge.ReadLoginCookies(step.CookiesParams.Fields, given)
 	}
 	values := map[string]string{}
 	for _, field := range step.UserInputParams.Fields {

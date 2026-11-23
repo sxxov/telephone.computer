@@ -13,11 +13,11 @@ import (
 // one zeroconfig compiles. Importing zerolog/log or zeroconfig is depguard's to refuse, so naming a zeroconfig type is
 // no mark here. A logger that writes nothing is no risk.
 func Build(hook zerolog.Hook) {
-	_ = zerolog.New(os.Stderr)               // want `github.com/rs/zerolog.New gives a logger a writer: bridgev2's logger is bridge.Zerolog's`
-	_ = Zerolog(os.Stderr).Output(os.Stderr) // want `\(github.com/rs/zerolog.Logger\).Output gives a logger a writer`
+	_ = zerolog.New(os.Stderr)               // want `github.com/rs/zerolog.New gives a logger a writer: bridgev2's logger is bridge.WrapLog's`
+	_ = WrapLog(os.Stderr).Output(os.Stderr) // want `\(github.com/rs/zerolog.Logger\).Output gives a logger a writer`
 	_ = zerolog.Nop().Hook(hook)             // want `\(github.com/rs/zerolog.Logger\).Hook hands each hook`
 	var config zeroconfig.Config
-	_, _ = config.Compile()                  // want `\(\*go.mau.fi/zeroconfig.Config\).Compile compiles a logger`
+	_, _ = config.Compile() // want `\(\*go.mau.fi/zeroconfig.Config\).Compile compiles a logger`
 	_ = zerolog.Nop().Level(0)
 }
 

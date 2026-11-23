@@ -80,7 +80,7 @@ func TestThePickerListsALoginsContactsAsItsConnectorNamesThem(t *testing.T) {
 			Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return book }}
 		logger := logging.New(io.Discard)
 		built, err := bridge.Build(templates.Empty.Open(t), bridge.New(c.store.Load(), t.TempDir(), logger), testnet,
-			bridge.Config(), logger)
+			bridge.BuildConfig(), logger)
 		if err != nil {
 			t.Fatal(err)
 		}

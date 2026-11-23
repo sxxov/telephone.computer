@@ -7,8 +7,8 @@ import (
 	"github.com/rs/zerolog"
 )
 
-// UpstreamMessage is the message of every line bridgev2 or a network's code logs through Zerolog.
-const UpstreamMessage = "bridgev2 or a network logged; its text and fields are dropped"
+// UpstreamLogMessage is the message of every line bridgev2 or a network's code logs through Zerolog.
+const UpstreamLogMessage = "bridgev2 or a network logged; its text and fields are dropped"
 
 // levels pairs zerolog's levels with slog's, least first.
 var levels = []struct {
@@ -22,7 +22,7 @@ var levels = []struct {
 	{zerolog.ErrorLevel, slog.LevelError},
 }
 
-// Zerolog is the logger to give bridgev2.NewBridge, which hands it on through each login's Log to the network's
+// WrapLog is the logger to give bridgev2.NewBridge, which hands it on through each login's Log to the network's
 // connector and client, whatsmeow among them. Each event becomes one line of logger's, at its level, whose message is
 // UpstreamMessage: the event's message and every field are dropped unread. bridgev2's fields hold event ids, which
 // encode message ids, senders and emoji (ids.go); whatsmeow formats JIDs into its messages, so a message is no
@@ -30,7 +30,7 @@ var levels = []struct {
 // built. bridgev2's logger is built here alone, never with zeroconfig's Compile, which writes files and journald, nor
 // given a hook, which would take each event's message: tools/analyzers/logging (zerolog.go) refuses, in product code
 // but tests, a zerolog logger given a writer anywhere else, or a hook anywhere.
-func Zerolog(logger *slog.Logger) zerolog.Logger {
+func WrapLog(logger *slog.Logger) zerolog.Logger {
 	least := zerolog.ErrorLevel
 	for _, l := range levels {
 		if logger.Enabled(context.Background(), l.slog) {
@@ -61,6 +61,6 @@ func (w levelOnly) WriteLevel(level zerolog.Level, p []byte) (int, error) {
 			}
 		}
 	}
-	w.logger.Log(context.Background(), at, UpstreamMessage)
+	w.logger.Log(context.Background(), at, UpstreamLogMessage)
 	return len(p), nil
 }

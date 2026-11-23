@@ -24,7 +24,7 @@ func TestEachIDThisSideMintsNamesWhatItWasMintedFor(t *testing.T) {
 	t.Parallel()
 	contact := bridgev2.EventSender{Sender: awkward}
 	shared, own := networkid.PortalKey{ID: awkward}, networkid.PortalKey{ID: awkward, Receiver: login}
-	part := coredb.Message{SourceID: sourceID(awkward), Part: awkward, SortTs: at(1).UnixMilli(), Sender: awkward,
+	part := coredb.Message{SourceID: formatSourceID(awkward), Part: awkward, SortTs: at(1).UnixMilli(), Sender: awkward,
 		Text: "hi", Status: statusDelivered}
 	reactionTo := func(key networkid.PortalKey, t bridgev2.RemoteEventType, n int) *simplevent.Reaction {
 		return &simplevent.Reaction{EventMeta: in(key, t, contact, n), TargetMessage: awkward, EmojiID: awkward,

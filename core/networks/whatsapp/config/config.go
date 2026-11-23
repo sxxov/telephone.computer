@@ -60,7 +60,7 @@ const (
 )
 
 // Bridge is bridgev2's config for the WhatsApp bridge: what the core's Matrix side needs of every bridge
-// (bridge.Config), and what WhatsApp adds. bridgev2 reads it as given, with no defaults filled in;
+// (bridge.BuildConfig), and what WhatsApp adds. bridgev2 reads it as given, with no defaults filled in;
 // testdata/upstream.diff shows every value that differs from upstream's example.
 //
 //   - A DM takes its person's name and avatar and follows a rename (private_chat_portal_meta).
@@ -69,7 +69,7 @@ const (
 //     backfill, bridgev2's ManualBackfill, does, one on-demand request each, so full sync is per chat (RFC §5.3).
 //   - unknown_error_auto_reconnect stays unset, so bridgev2 never reconnects behind the lifecycle (RFC §5.6).
 func Bridge() *bridgeconfig.BridgeConfig {
-	config := bridge.Config()
+	config := bridge.BuildConfig()
 	config.PrivateChatPortalMeta = true
 	config.Backfill.MaxCatchupMessages = MaxCatchupMessages
 	config.Backfill.UnreadHoursThreshold = UnreadHoursThreshold

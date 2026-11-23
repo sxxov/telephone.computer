@@ -99,7 +99,7 @@ func removed(key networkid.PortalKey, msg networkid.MessageID, sender bridgev2.E
 
 // received is a part of a message Alice sent the user, at her nth time, as its row holds it on their device.
 func received(msg string, n int, body string) coredb.Message {
-	return coredb.Message{SourceID: sourceID(msg), SortTs: at(n).UnixMilli(), Sender: string(alice.Sender), Text: body,
+	return coredb.Message{SourceID: formatSourceID(msg), SortTs: at(n).UnixMilli(), Sender: string(alice.Sender), Text: body,
 		Status: statusDelivered}
 }
 
@@ -114,7 +114,7 @@ func seen(part *coredb.Message) { part.Status = statusRead }
 
 // own is a part of a message the user sent, from any device, at their nth time, as its row holds it.
 func own(msg string, n int, body string) coredb.Message {
-	return coredb.Message{SourceID: sourceID(msg), SortTs: at(n).UnixMilli(), Sender: string(me.Sender), FromMe: true,
+	return coredb.Message{SourceID: formatSourceID(msg), SortTs: at(n).UnixMilli(), Sender: string(me.Sender), FromMe: true,
 		Text: body, Status: statusSent}
 }
 

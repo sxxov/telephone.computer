@@ -26,7 +26,7 @@ import (
 func (i *intent) DownloadMedia(_ context.Context, uri id.ContentURIString, _ *event.EncryptedFileInfo) ([]byte,
 	error,
 ) {
-	name, ok := fileOf(uri)
+	name, ok := parseFileURI(uri)
 	if !ok {
 		return nil, errNoMedia
 	}
@@ -44,10 +44,10 @@ func (i *intent) DownloadMedia(_ context.Context, uri id.ContentURIString, _ *ev
 // errNotStaged is a file the outbox refuses to send: not one regular file in its media directory.
 var errNotStaged = errors.New("not a regular file in the outbox's media directory")
 
-// stageLimit is the largest file the outbox stages. DownloadMedia reads a staged file whole and the network's upload
+// stagedLimit is the largest file the outbox stages. DownloadMedia reads a staged file whole and the network's upload
 // copies it, so the limit bounds the memory a send takes; it is under every network's own limit (WhatsApp's is
 // 2000 MiB), which bridgev2 checks as the file goes.
-const stageLimit = 100 << 20
+const stagedLimit = 100 << 20
 
 var (
 	// errStagedTooLarge is a file larger than the outbox stages (stageLimit).
@@ -56,11 +56,12 @@ var (
 	errStagedTwice = errors.New("the staged file goes with another send")
 )
 
-// Stage writes the file src streams into the outbox's media directory under a name of its own, fresh each time, and
-// returns the name, a File's Staged. It is the one way into the directory, so no two sends share a file, and it reads
-// a stream, an open file or a picker's, never a path. A file larger than the limit is refused (errStagedTooLarge), and
-// a file it does not stage leaves nothing there. An error can quote the stream's source, so it is a sensitive.Err.
-func (c *Connector) Stage(src io.Reader) (string, error) {
+// WriteStaged writes the file src streams into the outbox's media directory under a name of its own, fresh each time,
+// and returns the name, a File's Staged. It is the one way into the directory, so no two sends share a file, and it
+// reads a stream, an open file or a picker's, never a path. A file larger than the limit is refused
+// (errStagedTooLarge), and a file it does not stage leaves nothing there. An error can quote the stream's source, so it
+// is a sensitive.Err.
+func (c *Connector) WriteStaged(src io.Reader) (string, error) {
 	root, err := os.OpenRoot(c.media)
 	if err != nil {
 		return "", sensitive.NewErr(err)
@@ -131,13 +132,13 @@ func stagedOf(media string) (string, error) {
 		// A decoder's error can quote the media it read.
 		return "", sensitive.NewErr(err)
 	}
-	name, _ := fileOf(content.URL)
+	name, _ := parseFileURI(content.URL)
 	return name, nil
 }
 
-// unstage deletes the staged files named, in the media directory, of sends that left the outbox; "" names none. A
+// deleteStaged deletes the staged files named, in the media directory, of sends that left the outbox; "" names none. A
 // file left behind is logged, and goes at the bridge's next start (sweep).
-func (c *Connector) unstage(ctx context.Context, names ...string) {
+func (c *Connector) deleteStaged(ctx context.Context, names ...string) {
 	names = slices.DeleteFunc(names, func(name string) bool { return name == "" })
 	if len(names) == 0 {
 		return
@@ -154,10 +155,10 @@ func (c *Connector) unstage(ctx context.Context, names ...string) {
 	}
 }
 
-// sweep deletes, as the bridge starts and before any send, each file in the media directory that no send in the
+// sweepStaged deletes, as the bridge starts and before any send, each file in the media directory that no send in the
 // outbox names: one whose send the restart let go (store's reconcile), and one staged for a send the process died
 // before writing. A file the app stages before the core opens would go too; the app stages a file only to send it.
-func (c *Connector) sweep(ctx context.Context) {
+func (c *Connector) sweepStaged(ctx context.Context) {
 	kept := map[string]bool{}
 	err := c.store.Read(ctx, func(q *coredb.Queries) error {
 		sends, err := q.StagedSends(ctx)
@@ -186,5 +187,5 @@ func (c *Connector) sweep(ctx context.Context) {
 			gone = append(gone, entry.Name())
 		}
 	}
-	c.unstage(ctx, gone...)
+	c.deleteStaged(ctx, gone...)
 }

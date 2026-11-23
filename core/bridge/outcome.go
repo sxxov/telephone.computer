@@ -23,7 +23,7 @@ var errUnnamedSend = errors.New("bridgev2 named no part for a send the network t
 // code alone (reasonOf): the status's message and error can quote the network's text. Either answer lets the send go
 // from the outbox. One that reached no network, as its login was not logged in, waits for the login to connect, unless
 // the login is signed out. Any other status changes nothing.
-func sendOutcome(ctx context.Context, q *coredb.Queries, send eventRef, ms *bridgev2.MessageStatus,
+func sendOutcome(ctx context.Context, q *coredb.Queries, send eventIDRef, ms *bridgev2.MessageStatus,
 	named id.EventID,
 ) (staged string, err error) {
 	pending, waiting := store.ReadOutboxStatuses()
@@ -42,16 +42,16 @@ func sendOutcome(ctx context.Context, q *coredb.Queries, send eventRef, ms *brid
 	var failed corev1.MessageStatus
 	switch ms.Status {
 	case event.MessageStatusSuccess:
-		part, ok := eventOf(named)
-		if !ok || part.kind != partEvent || part.chat != send.chat {
+		part, ok := parseEventID(named)
+		if !ok || part.kind != partIDKind || part.chat != send.chat {
 			return "", errUnnamedSend
 		}
-		if err := q.SentPart(ctx, coredb.SentPartParams{SourceID: sourceID(part.message), Part: part.part,
+		if err := q.SentPart(ctx, coredb.SentPartParams{SourceID: formatSourceID(part.message), Part: part.part,
 			Sent: corev1.MessageStatus_MESSAGE_STATUS_SENT, Rowid: send.rowid, ChatID: send.chat, Pending: pending,
 			Waiting: waiting}); err != nil {
 			return "", err
 		}
-		return release(ctx, q, send.rowid)
+		return releaseOutcome(ctx, q, send.rowid)
 	case event.MessageStatusRetriable:
 		failed = corev1.MessageStatus_MESSAGE_STATUS_FAILED_RETRYABLE
 	case event.MessageStatusFail:
@@ -66,13 +66,13 @@ func sendOutcome(ctx context.Context, q *coredb.Queries, send eventRef, ms *brid
 		Rowid: send.rowid, ChatID: send.chat, Pending: pending, Waiting: waiting}); err != nil {
 		return "", err
 	}
-	return release(ctx, q, send.rowid)
+	return releaseOutcome(ctx, q, send.rowid)
 }
 
-// release lets a send go from the outbox (ReleaseSend) and takes its staged file's content URI out of its row, and
-// returns the file's name in the media directory, or "" for none, for the caller to delete once the transaction has
+// releaseOutcome lets a send go from the outbox (ReleaseSend) and takes its staged file's content URI out of its row,
+// and returns the file's name in the media directory, or "" for none, for the caller to delete once the transaction has
 // committed (Connector.unstage).
-func release(ctx context.Context, q *coredb.Queries, rowid int64) (string, error) {
+func releaseOutcome(ctx context.Context, q *coredb.Queries, rowid int64) (string, error) {
 	media, err := q.SendMedia(ctx, rowid)
 	if err != nil {
 		return "", err
