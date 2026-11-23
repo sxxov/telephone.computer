@@ -8,14 +8,16 @@ import (
 
 func TestClassifyTellsEachSense(t *testing.T) {
 	t.Parallel()
-	l, err := ParseLexicon("[verbs]\nmatch\napply\nuse\n[vague]\nget\n[predicates]\nis\n")
+	l, err := ParseLexicon("[verbs]\nmatch\napply\nuse\ngo\nplay\n[vague]\nget\n[predicates]\nis\n")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for word, want := range map[string]Sense{
 		"match": Acting, "use": Acting,
-		"is": Asking, "matches": Asking, "applies": Asking, "uses": Asking,
+		"is": Asking, "matches": Asking, "applies": Asking, "uses": Asking, "goes": Asking, "plays": Asking,
 		"get": Vague, "gets": Unlisted, "chat": Unlisted, "matched": Unlisted,
+		// Only the -s form English spells.
+		"matchs": Unlisted, "applys": Unlisted, "usees": Unlisted, "gos": Unlisted, "plaies": Unlisted,
 	} {
 		if got := l.Classify(word); got != want {
 			t.Errorf("Classify(%q) = %d, want %d", word, got, want)
@@ -23,8 +25,8 @@ func TestClassifyTellsEachSense(t *testing.T) {
 	}
 }
 
-// ListWords gives a rule that cannot call Classify the words Classify gives each sense: every -s form it takes,
-// an ill-formed one (usees) too, so a Swift or Kotlin rule judges a name as the Go rule does.
+// ListWords gives a rule that cannot call Classify the words Classify gives each sense, each verb's one -s form among
+// them, so a Swift or Kotlin rule judges a name as the Go rule does.
 func TestListWordsGivesWhatClassifyGives(t *testing.T) {
 	t.Parallel()
 	l, err := ParseLexicon("[verbs]\nmatch\napply\nuse\nfocus\n[vague]\nget\n[predicates]\nis\n")
@@ -33,7 +35,7 @@ func TestListWordsGivesWhatClassifyGives(t *testing.T) {
 	}
 	for sense, want := range map[Sense][]string{
 		Acting: {"apply", "focus", "match", "use"},
-		Asking: {"applies", "applyes", "applys", "focuses", "focuss", "is", "matches", "matchs", "usees", "uses"},
+		Asking: {"applies", "focuses", "is", "matches", "uses"},
 		Vague:  {"get"},
 	} {
 		if got := l.ListWords(sense); !slices.Equal(got, want) {

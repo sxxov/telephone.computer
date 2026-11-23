@@ -89,8 +89,11 @@ func matchReturning(result string) string {
 		`(?:\s*+(?:async|throws(?:\s*+\([^()]*+\))?|rethrows))*+\s*+->\s*+` + result
 }
 
-// matchUnder looks past the rest of a comment's lines to the line of code under them, for what follows on that line, up
-// to any comment of its own.
+// matchUnder looks past the rest of a comment's lines to the two lines of code under them, for what follows on either,
+// up to any comment of its own: a declaration's value often stands on the line after it, as a computed property's or a
+// one-line body's does.
 func matchUnder(follows string) string {
-	return `(?=[^\n]*+\n(?:[ \t]*+//[^\n]*+\n){0,20}+(?![ \t]*+//)(?:[^\n/]|/(?!/))*?` + follows + `)`
+	code := `(?:[^\n/]|/(?!/))*?`
+	return `(?=[^\n]*+\n(?:[ \t]*+//[^\n]*+\n){0,20}+(?![ \t]*+//)(?:` + code + follows + `|[^\n]*+\n` + code + follows +
+		`))`
 }

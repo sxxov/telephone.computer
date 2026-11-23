@@ -133,8 +133,7 @@ private struct WithinLines: Layout {
 }
 
 extension Text {
-    /// The notice a message deleted for everyone shows in place of its words: "You deleted this message" for the
-    /// person's own.
+    /// The notice a message deleted for everyone shows in place of its words, the person's own named as theirs.
     static func makeDeletedNotice(fromMe: Bool) -> Text {
         fromMe ? Text("You deleted this message") : Text("This message was deleted")
     }

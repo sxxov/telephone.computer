@@ -102,7 +102,7 @@ func generate(dir string) (err error) {
 	if err := tokensInto(dir); err != nil {
 		return err
 	}
-	if err := swiftLintInto(dir); err != nil {
+	if err := writeSwiftLintRules(dir); err != nil {
 		return err
 	}
 	return patchedInto(dir)

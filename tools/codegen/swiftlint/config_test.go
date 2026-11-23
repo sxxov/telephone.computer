@@ -8,6 +8,7 @@ import (
 )
 
 func listRules(t *testing.T) []Rule {
+	t.Helper()
 	rules, err := ListRules()
 	if err != nil {
 		t.Fatal(err)

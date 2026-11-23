@@ -1449,7 +1449,6 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs tools/generate/patched.go#downloaded
 1 verbs tools/generate/patched.go#patchedInto
 1 verbs tools/generate/patched.go#replaced
-1 verbs tools/generate/swiftlint.go#swiftLintInto
 1 verbs tools/generate/tokens.go#sameSpaceColours
 1 verbs tools/generate/tokens.go#tokensInto
 1 verbs tools/heavy/heavy.go#Job.Do

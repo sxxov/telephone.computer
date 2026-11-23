@@ -24,8 +24,8 @@ import (
 	"telephone.computer/tools/internal/files"
 )
 
-// The jank harnesses' stream, the flags' defaults: the chat of mixed rows that RFC 13's track U plays, from one seed, written
-// where both harnesses' builds read it.
+// The jank harnesses' stream, the flags' defaults: the chat of mixed rows that RFC 13's track U plays, from one seed,
+// written where both harnesses' builds read it.
 const (
 	harnessRows = 10_000
 	harnessSeed = 1

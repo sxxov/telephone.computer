@@ -7,9 +7,8 @@ import (
 	"telephone.computer/tools/internal/files"
 )
 
-// swiftLintInto writes SwiftLint's custom rules (tools/codegen/swiftlint) where ios/.swiftlint.yml reads them, rooted
-// at dir.
-func swiftLintInto(dir string) error {
+// writeSwiftLintRules writes tools/codegen/swiftlint's rules under dir where ios/.swiftlint.yml reads its child.
+func writeSwiftLintRules(dir string) error {
 	rules, err := swiftlint.ListRules()
 	if err != nil {
 		return err

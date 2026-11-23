@@ -22,6 +22,12 @@ struct Comments {
     // A scale of 1.5, as below. // want "never a value"
     let scale = 1.5 // a trailing comment is no line of its own
 
+    /// The display's full 120 frames a second, on the line after the declaration. // want "never a value"
+    /// "You", in the person's own words. // want "never a value"
+    var rate: (Int, String) {
+        (120, "You")
+    }
+
     // Allowed: a ticket's word in prose, a range, a version, and a bare citation of a locked decision or the spec:
     // V2 of the format, pages 3-4, C12, RFC 9.2, CH-4.
     let format = 2
@@ -30,7 +36,8 @@ struct Comments {
     let tries = 3
     let page = 50
 
-    // Allowed: 20 in a comment, but not in the line under it, and a number only a later line holds: 40.
+    // Allowed: 20 in a comment, but not in the two lines under it, and a number only a later line holds: 40.
     let other = 21
+    let another = 22
     let later = 40 * 2
 }

@@ -25,10 +25,12 @@ struct Names {
     func path(to rect: CGRect) -> Path { Path(rect) } // want "begins with a verb"
     func testShard(_ shard: Int) {} // want "begins with a verb"
 
-    // Allowed: a verb, alone or before more words; a question that returns a Bool, through generics, effects and
-    // nested brackets; a function that returns a view; and a name a protocol gives.
+    // Allowed: a verb, alone or before more words, as a scroll view delegate's name begins with scroll; a question
+    // that returns a Bool, through generics, effects and nested brackets; a function that returns a view; and a name
+    // a protocol gives.
     func send(_ text: String) {}
     func sendAll() {}
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {}
     func parseID(_ text: String) -> Int { 0 }
     func isOpen(_ flag: Bool) -> Bool { flag }
     func matches(_ other: Names) -> Bool { true }
@@ -38,7 +40,6 @@ struct Names {
     func row(_ index: Int, placeholder: Bool = false) -> some View { Text("") }
     func sizeThatFits(_ size: CGSize) -> CGSize { size }
     func path(in rect: CGRect) -> Path { Path(rect) }
-    func scrollViewDidScroll(_ scrollView: UIScrollView) {}
     func next(_ answer: Data?) {}
     func done(_ err: (any Error)?) {}
 }

@@ -2,6 +2,7 @@ package lint
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 )
@@ -9,6 +10,8 @@ import (
 // Lexicon is verbs.txt parsed: the first words a function's name may take, by what each makes of the function.
 type Lexicon struct {
 	verbs, vague, predicates map[string]bool
+	// thirdPersons are the verbs' -s forms, each spelled as English spells it.
+	thirdPersons map[string]bool
 }
 
 // A Sense is what a name's first word makes of the function.
@@ -24,7 +27,10 @@ const (
 
 // ParseLexicon refuses a word listed twice, since a word in two sections would mean two things.
 func ParseLexicon(text string) (Lexicon, error) {
-	l := Lexicon{verbs: map[string]bool{}, vague: map[string]bool{}, predicates: map[string]bool{}}
+	l := Lexicon{
+		verbs: map[string]bool{}, vague: map[string]bool{}, predicates: map[string]bool{},
+		thirdPersons: map[string]bool{},
+	}
 	sections := map[string]map[string]bool{"[verbs]": l.verbs, "[vague]": l.vague, "[predicates]": l.predicates}
 	listed := map[string]bool{}
 	var section map[string]bool
@@ -46,6 +52,9 @@ func ParseLexicon(text string) (Lexicon, error) {
 			section[word] = true
 		}
 	}
+	for verb := range l.verbs {
+		l.thirdPersons[spellThirdPerson(verb)] = true
+	}
 	return l, nil
 }
 
@@ -53,11 +62,25 @@ func isLowerWord(word string) bool {
 	return !strings.ContainsFunc(word, func(r rune) bool { return r < 'a' || r > 'z' })
 }
 
+// spellThirdPerson spells a verb's -s form as English does: -ies after a consonant and y, -es after a hissing sound
+// or an o (matches, goes), and -s after anything else.
+func spellThirdPerson(verb string) string {
+	if base, ok := strings.CutSuffix(verb, "y"); ok && base != "" && !strings.ContainsAny(base[len(base)-1:], "aeiou") {
+		return base + "ies"
+	}
+	for _, ending := range []string{"s", "x", "z", "ch", "sh", "o"} {
+		if strings.HasSuffix(verb, ending) {
+			return verb + "es"
+		}
+	}
+	return verb + "s"
+}
+
 func (l Lexicon) Classify(word string) Sense {
 	switch {
 	case l.verbs[word]:
 		return Acting
-	case l.predicates[word] || l.isThirdPerson(word):
+	case l.predicates[word] || l.thirdPersons[word]:
 		return Asking
 	case l.vague[word]:
 		return Vague
@@ -65,31 +88,12 @@ func (l Lexicon) Classify(word string) Sense {
 	return Unlisted
 }
 
-func (l Lexicon) isThirdPerson(word string) bool {
-	if base, ok := strings.CutSuffix(word, "ies"); ok && l.verbs[base+"y"] {
-		return true
-	}
-	if base, ok := strings.CutSuffix(word, "es"); ok && l.verbs[base] {
-		return true
-	}
-	base, ok := strings.CutSuffix(word, "s")
-	return ok && l.verbs[base]
-}
-
-// ListWords returns, sorted, every word Classify gives sense, the -s forms Asking accepts among them, for a rule that
-// cannot call Classify, as a regex cannot.
+// ListWords returns, sorted, every word Classify gives sense, the verbs' -s forms among them, for a rule that cannot
+// call Classify, as a regex cannot.
 func (l Lexicon) ListWords(sense Sense) []string {
 	var words []string
-	for _, section := range []map[string]bool{l.verbs, l.vague, l.predicates} {
-		for word := range section {
-			words = append(words, word)
-		}
-	}
-	for verb := range l.verbs {
-		words = append(words, verb+"s", verb+"es")
-		if base, ok := strings.CutSuffix(verb, "y"); ok {
-			words = append(words, base+"ies")
-		}
+	for _, set := range []map[string]bool{l.verbs, l.vague, l.predicates, l.thirdPersons} {
+		words = slices.AppendSeq(words, maps.Keys(set))
 	}
 	words = slices.DeleteFunc(words, func(word string) bool { return l.Classify(word) != sense })
 	slices.Sort(words)

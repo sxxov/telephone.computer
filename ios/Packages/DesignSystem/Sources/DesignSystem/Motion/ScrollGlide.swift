@@ -57,11 +57,14 @@ public final class ScrollGlide: NSObject {
     /// Stops the glides where they are drawn, so a drag that begins moves the content from there. It does nothing at
     /// rest.
     public func stopGlides() {
-        stop()
+        glides = []
+        trailing = 0
+        link?.invalidate()
+        link = nil
     }
 
     @objc private func advance(_ link: CADisplayLink) {
-        guard let view else { return stop() }
+        guard let view else { return stopGlides() }
         standing += view.contentOffset.y - given
         for index in glides.indices where glides[index].began == nil {
             glides[index].began = link.timestamp
@@ -70,14 +73,7 @@ public final class ScrollGlide: NSObject {
         trailing = measureTrailing(at: link.targetTimestamp)
         view.contentOffset.y = standing + trailing
         given = view.contentOffset.y
-        if glides.isEmpty { stop() }
-    }
-
-    private func stop() {
-        glides = []
-        trailing = 0
-        link?.invalidate()
-        link = nil
+        if glides.isEmpty { stopGlides() }
     }
 }
 

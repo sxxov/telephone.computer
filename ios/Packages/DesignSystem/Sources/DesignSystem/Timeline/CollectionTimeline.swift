@@ -233,8 +233,8 @@ public struct CollectionTimeline<Row: ObservedRow, Cell: View>: UIViewRepresenta
             return view.contentOffset.y - glide.trailing >= view.bottomOffset - 1
         }
 
-        /// The ids of the rows drawn on screen now, or in the list's glides over the next 1/30 s (four frames at the
-        /// display's 120 Hz), top first.
+        /// The ids of the rows drawn on screen now, or in the list's glides over the next few frames at the display's
+        /// full rate, top first: a row a glide brings in before the update lands counts as on screen.
         private func listVisibleIDs() -> [String] {
             let ahead = glide.measureTrailing(at: CACurrentMediaTime() + 1.0 / 30) - glide.trailing
             let drawn = viewport.union(viewport.offsetBy(dx: 0, dy: ahead))
