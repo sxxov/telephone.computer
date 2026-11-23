@@ -38,9 +38,6 @@ var (
 	named   = guardedtable.Named
 )
 
-// header is a query's header in a sqlc queries file, which names the query's method.
-var header = regexp.MustCompile(`(?m)^--\s*name:\s*(\w+)\s+:\w+`)
-
 // parameter is a sqlc macro that names a parameter, which SQLite reads as @name.
 var parameter = regexp.MustCompile(`sqlc\.(?:arg|narg|slice)\(\s*'?(\w+)'?\s*\)`)
 
@@ -95,11 +92,11 @@ func prepare(ctx context.Context, db *sql.DB, statement string) (access, error) 
 	return a, errors.Join(err, conn.Close())
 }
 
-// readers returns, for each query in file, a sqlc queries file, that reads a guarded table, its name and the table,
+// findReaders returns, for each query in file, a sqlc queries file, that reads a guarded table, its name and the table,
 // as SQLite reports them on db's schema. A query that writes a guarded table reads it only through a SELECT or by
 // returning rows: what else it reads tells its caller only how many rows it changed.
-func readers(ctx context.Context, db *sql.DB, file string) ([]string, error) {
-	headers := header.FindAllStringSubmatchIndex(file, -1)
+func findReaders(ctx context.Context, db *sql.DB, file string) ([]string, error) {
+	headers := sqlcconfig.QueryHeader.FindAllStringSubmatchIndex(file, -1)
 	var out []string
 	for i, h := range headers {
 		end := len(file)
@@ -140,21 +137,22 @@ func controlQueries(config []byte) ([]string, error) {
 	return out, nil
 }
 
-// sqlFiles returns the paths to read the queries files by that listed, a path from the repository's root, names: the
-// file, through fixture.Outside, or each .sql file of the folder, as sqlc reads one, under fixture.RepositoryRoot.
-func sqlFiles(t *testing.T, listed string) []string {
+// listSQLFiles returns the paths to read the queries files by that listed, a path from the repository's root, names:
+// a listed file through fixture.Outside, and each .sql file of a listed folder under fixture.RepositoryRoot, as no
+// symlink stands for a file a folder adds.
+func listSQLFiles(t *testing.T, listed string) []string {
 	t.Helper()
-	at := filepath.Join(fixture.RepositoryRoot(t), filepath.FromSlash(listed))
-	info, err := os.Stat(at)
+	root := fixture.RepositoryRoot(t)
+	files, err := sqlcconfig.ListQueryFiles(root, listed)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !info.IsDir() {
-		return []string{fixture.Outside(t, listed)}
-	}
-	files, err := filepath.Glob(filepath.Join(at, "*.sql"))
-	if err != nil {
-		t.Fatal(err)
+	for i, file := range files {
+		if file == path.Clean(listed) {
+			files[i] = fixture.Outside(t, file)
+		} else {
+			files[i] = filepath.Join(root, filepath.FromSlash(file))
+		}
 	}
 	return files
 }
@@ -177,12 +175,12 @@ func TestNoControlQueryReadsMembershipOrAssignment(t *testing.T) {
 	db := sqlitetest.Migrated(t, control.Migrations)
 	doorReads := 0
 	for _, listed := range paths {
-		for _, file := range sqlFiles(t, listed) {
+		for _, file := range listSQLFiles(t, listed) {
 			text, err := os.ReadFile(file)
 			if err != nil {
 				t.Fatal(err)
 			}
-			found, err := readers(t.Context(), db, string(text))
+			found, err := findReaders(t.Context(), db, string(text))
 			if err != nil {
 				t.Fatalf("%s: %v", listed, err)
 			}
@@ -291,7 +289,7 @@ func TestAQueryReadsAGuardedTableUnlessItWritesIt(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			got, err := readers(t.Context(), sqlitetest.Migrated(t, schema), tc.sql)
+			got, err := findReaders(t.Context(), sqlitetest.Migrated(t, schema), tc.sql)
 			if err != nil || !slices.Equal(got, tc.want) {
 				t.Errorf("readers = %q, %v; want %q", got, err, tc.want)
 			}

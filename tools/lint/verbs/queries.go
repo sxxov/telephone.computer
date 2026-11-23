@@ -3,9 +3,7 @@ package verbs
 import (
 	"fmt"
 	"os"
-	"path"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -13,8 +11,6 @@ import (
 	"telephone.computer/tools/internal/sqlcconfig"
 	"telephone.computer/tools/lint"
 )
-
-var queryName = regexp.MustCompile(`^--\s*name:\s*(\w+)\s+:\w+`)
 
 // CheckQueries judges each sqlc query's name as a method's: sqlc makes it the name of a method of the database's
 // Queries, in a generated file the analyzer never judges.
@@ -38,7 +34,7 @@ func (r rule) checkQueries(root string) ([]baselines.Finding, error) {
 	var files []string
 	for _, entry := range entries {
 		for _, queries := range entry.Queries {
-			found, err := listQueryFiles(root, queries)
+			found, err := sqlcconfig.ListQueryFiles(root, queries)
 			if err != nil {
 				return nil, err
 			}
@@ -56,26 +52,6 @@ func (r rule) checkQueries(root string) ([]baselines.Finding, error) {
 	return findings, nil
 }
 
-// listQueryFiles takes a file or a folder of them, as sqlc.yaml may list either.
-func listQueryFiles(root, queries string) ([]string, error) {
-	info, err := os.Stat(filepath.Join(root, queries))
-	if err != nil {
-		return nil, err
-	}
-	if !info.IsDir() {
-		return []string{path.Clean(queries)}, nil
-	}
-	matches, err := filepath.Glob(filepath.Join(root, queries, "*.sql"))
-	if err != nil {
-		return nil, err
-	}
-	files := make([]string, len(matches))
-	for i, match := range matches {
-		files[i] = path.Join(queries, filepath.Base(match))
-	}
-	return files, nil
-}
-
 func (r rule) checkQueryFile(root, file string) ([]baselines.Finding, error) {
 	text, err := os.ReadFile(filepath.Join(root, file))
 	if err != nil {
@@ -83,7 +59,7 @@ func (r rule) checkQueryFile(root, file string) ([]baselines.Finding, error) {
 	}
 	var findings []baselines.Finding
 	for i, line := range strings.Split(string(text), "\n") {
-		match := queryName.FindStringSubmatch(line)
+		match := sqlcconfig.QueryHeader.FindStringSubmatch(line)
 		if match == nil {
 			continue
 		}
