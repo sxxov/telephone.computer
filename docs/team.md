@@ -108,8 +108,8 @@ tool's ticket lands, use the nearest current equivalent and say which one you us
   ([proposal 0028](proposals/0028-one-security-trigger.md)): the security engineer for a custody file
   (`tools/internal/scope/custody.go#Custody`) or a ticket whose `with` asks for its blocking review; else the
   conformance reviewer, which also judges a boundary crossing, for `risk=high` (a `schema/` change, a migration, a new
-  boundary, a promotion to a shared owner, a reference module or recipe, an upstream patch or bump, a lockfile). One
-  review per ticket, at its last branch, and at most one re-check by that same reviewer. A bug or leak still open after it goes back to the same
+  boundary, a promotion to a shared owner, a reference module or recipe, an upstream patch or bump, a lockfile) or a
+  changed `go.mod` or `go.sum`. One review per ticket, at its last branch, and at most one re-check by that same reviewer. A bug or leak still open after it goes back to the same
   author once more, and the lead checks that fix against the verdict line; anything else becomes a ticket. Every other branch merges on a green gate. Nothing
   that builds on a high-risk change starts until it has merged.
 - **Merge continuously.** There are no drives. The author runs `mise run t review-me <id> -branch <branch>` when

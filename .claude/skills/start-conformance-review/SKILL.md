@@ -8,9 +8,10 @@ description: Start the one review a `review-me` ticket gets before its gate when
 ## Steps
 1. Take `review-me` branches in the order `mise run t drive` gives, each to the reviewer its Review column names
    (`tools/tickets/review.go#reviewer`); one it names none for goes straight to step 5. A branch its author reports
-   as a step of its ticket (the ticket's Done when does not yet hold): write step 2's files, start no reviewer, and
-   go to step 5, leaving the ticket open. At the ticket's last branch, step 3's Diff, Commits and Audit fields name
-   every step's file, oldest first, then the branch's own.
+   as a step of its ticket (the ticket's Done when does not yet hold): write step 2's files and the drive's Review
+   cell to `<dir>/<branch>.reviewer`, start no reviewer, gate it (step 5, but `mise run t set <id>
+   status=in-progress`, never `done`). At the ticket's last branch, its reviewer is the strongest any step's or its
+   own cell names (security, then conformance), and step 3's fields name every step's file, oldest first.
 2. Once `git -C <worktree> status --short` prints nothing, write the inputs, unread, to a folder `<dir>`, leaving out
    the generated copies, which `mise run check:gen` holds to upstream plus the patches the diff keeps:
    `git diff main...<branch> --output=<dir>/<branch>.diff -- . ':!third_party/gen'`,

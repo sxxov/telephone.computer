@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"maps"
+	"path"
 	"slices"
 	"strings"
 
@@ -20,14 +21,19 @@ const (
 // beside a with line's plain "security-engineer", which asks only to be consulted.
 const blockingSecurity = securityReviewer + " (blocking"
 
+// goModules are the names of a Go module's files that pin what it builds with, which a change reviews as a bump.
+var goModules = []string{"go.mod", "go.sum"}
+
 // reviewer names the one role that reviews t's branch before its gate, given the files the branch changes: the
 // security engineer when one is a custody file (scope.CustodyFile) or t's with line asks for it (blockingSecurity);
-// else the conformance reviewer when t is high-risk; else none (""), and the branch merges on a green gate.
+// else the conformance reviewer when t is high-risk or a file is a module's go.mod or go.sum, a bump whatever the
+// ticket says; else none (""), and the branch merges on a green gate.
 func reviewer(t Ticket, changed []string) string {
 	switch {
 	case strings.Contains(t.Fields["with"], blockingSecurity) || slices.ContainsFunc(changed, scope.CustodyFile):
 		return securityReviewer
-	case t.Fields["risk"] == riskHigh:
+	case t.Fields["risk"] == riskHigh ||
+		slices.ContainsFunc(changed, func(f string) bool { return slices.Contains(goModules, path.Base(f)) }):
 		return conformanceReviewer
 	}
 	return ""

@@ -191,13 +191,14 @@ func TestDriveQueuesHighRiskFirst(t *testing.T) {
 
 // The drive names each queued branch's one reviewer from the files it changes since main: the security engineer for a
 // custody file or a ticket whose with line asks for that review, the conformance reviewer for another high-risk
-// ticket, and none for the rest, a with line that only consults the security engineer included.
+// ticket or a go.sum, and none for the rest, a with line that only consults the security engineer included.
 func TestDriveNamesEachBranchsReviewer(t *testing.T) {
 	t.Parallel()
 	repo := fixture.NewRepo(t)
 	repo.Commit("main", map[string]string{"core/bridge/intent.go": "package bridge\n"})
 	for branch, file := range map[string]string{
 		"custody": "server/llm/llm.go", "erasure": "core/store/erase.go", "plain": "core/bridge/intent.go",
+		"bump": "core/go.sum",
 	} {
 		repo.Git("switch", "--quiet", "--create", branch, "main")
 		repo.Commit(branch, map[string]string{file: "package changed\n"})
@@ -210,6 +211,7 @@ func TestDriveNamesEachBranchsReviewer(t *testing.T) {
 		ticket("V2-04", reviewMe, "40", "branch", "plain", "risk", riskHigh),
 		ticket("V2-05", reviewMe, "50", "branch", "plain"),
 		ticket("V2-06", reviewMe, "60", "branch", "plain", "with", "security-engineer"),
+		ticket("V2-07", reviewMe, "70", "branch", "bump"),
 	)
 	var out bytes.Buffer
 	if err := run(repo.Dir, []string{"drive", "-json"}, today, &out); err != nil {
@@ -225,7 +227,7 @@ func TestDriveNamesEachBranchsReviewer(t *testing.T) {
 	}
 	want := map[string]string{
 		"V2-01": securityReviewer, "V2-02": securityReviewer, "V2-03": securityReviewer,
-		"V2-04": conformanceReviewer, "V2-05": "", "V2-06": "",
+		"V2-04": conformanceReviewer, "V2-05": "", "V2-06": "", "V2-07": conformanceReviewer,
 	}
 	if !maps.Equal(got, want) {
 		t.Errorf("reviewers = %v, want %v", got, want)
