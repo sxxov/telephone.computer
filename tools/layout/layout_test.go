@@ -40,10 +40,8 @@ type goFile struct {
 	syntax *ast.File
 }
 
-// isTest reports a test file, which go test alone compiles.
 func (f goFile) isTest() bool { return strings.HasSuffix(f.path, "_test.go") }
 
-// formatPos is pos as a finding shows it, file:line:column from the repository's root.
 func (f goFile) formatPos(pos token.Pos) string {
 	p := f.fset.Position(pos)
 	return f.path + ":" + strconv.Itoa(p.Line) + ":" + strconv.Itoa(p.Column)
@@ -104,7 +102,6 @@ func readRepository(t *testing.T) []goFile {
 	return repository.files
 }
 
-// readImports returns the import paths of a file, unquoted.
 func readImports(f goFile) []string {
 	var paths []string
 	for _, spec := range f.syntax.Imports {
@@ -141,7 +138,8 @@ func holdToBaseline(t *testing.T, ran []string, findings []baselines.Finding) {
 		t.Errorf("%s", finding)
 	}
 	for _, entry := range stale {
-		t.Errorf("%s: %s is found %d times now: lower its entry, or remove it at 0", baselineFile, entry.Key, entry.Count)
+		t.Errorf("%s: the tree now holds %d of %s: lower its entry to that, or remove it at 0", baselineFile,
+			entry.Count, entry.Key)
 	}
 }
 
@@ -189,10 +187,10 @@ func findStrayTests(files []goFile) []baselines.Finding {
 	return findings
 }
 
-// ownFake returns the package that owns the harness package fake, and false for one that serves every package: a
-// fake nested in a product package's folder stands in for that package's world, while shared's own harness packages
-// and the harness trees' serve every test.
-func ownFake(fake string) (string, bool) {
+// findFakeOwner returns the package that owns the harness package fake, and false for one that serves every package:
+// a fake nested in a product package's folder stands in for that package's world, while shared's own harness
+// packages and the harness trees' serve every test.
+func findFakeOwner(fake string) (string, bool) {
 	owner := path.Dir(fake)
 	return owner, owner != "shared" && path.Base(owner) != "harness"
 }
@@ -212,7 +210,7 @@ func findForeignFakes(files []goFile) []baselines.Finding {
 				continue
 			}
 			fake := scope.Short(imported)
-			if owner, owned := ownFake(fake); owned && dir != owner && dir != fake {
+			if owner, owned := findFakeOwner(fake); owned && dir != owner && dir != fake {
 				findings = append(findings, baselines.Finding{
 					Key: baselines.Key{Rule: "testfakes", File: f.path, Scope: fake},
 					Pos: f.formatPos(spec.Pos()),
@@ -288,7 +286,6 @@ type mounter struct {
 
 func (m mounter) String() string { return generatedPackages[m.path] + "." + m.name }
 
-// The generated packages that mount each side's services.
 const (
 	serverHandlers = scope.Root + "/server/api/gen/api/v1/apiv1" + scope.ServerSuffix
 	coreDispatcher = scope.Root + "/core/api/gen/core/v1"
@@ -398,7 +395,6 @@ func findMountProblems(fsys fs.FS, set []*descriptorpb.FileDescriptorProto, file
 	return findings
 }
 
-// buildSchema returns the descriptors buf builds of the repository's schema.
 func buildSchema(t *testing.T) []*descriptorpb.FileDescriptorProto {
 	t.Helper()
 	fixture.Outside(t, "buf.yaml")
@@ -424,7 +420,6 @@ func TestEveryServiceOfTheSchemaIsMountedOnce(t *testing.T) {
 	holdToBaseline(t, []string{"mounts"}, findMountProblems(root, buildSchema(t), readRepository(t)))
 }
 
-// formatFindings is each finding's key and position, sorted, for a case to compare.
 func formatFindings(findings []baselines.Finding) []string {
 	var out []string
 	for _, f := range findings {
@@ -434,8 +429,7 @@ func formatFindings(findings []baselines.Finding) []string {
 	return out
 }
 
-// goSource is a Go file of package pkg holding body after its package clause.
-func goSource(pkg, body string) *fstest.MapFile {
+func makeGoFile(pkg, body string) *fstest.MapFile {
 	return &fstest.MapFile{Data: []byte("package " + pkg + "\n" + body + "\n")}
 }
 
@@ -462,11 +456,11 @@ func TestATestBesideCodeFailsWhenItNamesNoFileOrImportsAnothersFake(t *testing.T
 	} {
 		t.Run(name, func(t *testing.T) {
 			fsys := fstest.MapFS{
-				"core/store/outbox.go":                                goSource("store", ""),
-				"core/networks/whatsapp/whatsapp.go":                  goSource("whatsapp", ""),
-				"core/networks/whatsapp/whatsapptest/whatsapptest.go": goSource("whatsapptest", ""),
-				"shared/logtest/logtest.go":                           goSource("logtest", ""),
-				c.file:                                                goSource(path.Base(path.Dir(c.file)), c.body),
+				"core/store/outbox.go":                                makeGoFile("store", ""),
+				"core/networks/whatsapp/whatsapp.go":                  makeGoFile("whatsapp", ""),
+				"core/networks/whatsapp/whatsapptest/whatsapptest.go": makeGoFile("whatsapptest", ""),
+				"shared/logtest/logtest.go":                           makeGoFile("logtest", ""),
+				c.file:                                                makeGoFile(path.Base(path.Dir(c.file)), c.body),
 			}
 			files := readGoFiles(t, fsys)
 			got := formatFindings(append(findStrayTests(files), findForeignFakes(files)...))
@@ -479,18 +473,18 @@ func TestATestBesideCodeFailsWhenItNamesNoFileOrImportsAnothersFake(t *testing.T
 
 func TestASharedPackageFailsWhenOneSideImportsNone(t *testing.T) {
 	fsys := fstest.MapFS{
-		"shared/shared.go":           goSource("shared", ""),
-		"shared/both/both.go":        goSource("both", ""),
-		"shared/both/gen/gen.go":     goSource("gen", ""),
-		"shared/tests/tests.go":      goSource("tests", ""),
-		"shared/server/server.go":    goSource("server", ""),
-		"shared/inner/inner.go":      goSource("inner", ""),
-		"shared/both/both_test.go":   goSource("both", `import _ "telephone.computer/shared/inner"`),
-		"core/store/store.go":        goSource("store", `import _ "telephone.computer/shared/both"`),
-		"core/store/store_test.go":   goSource("store", `import _ "telephone.computer/shared/tests"`),
-		"server/chats/chats.go":      goSource("chats", `import _ "telephone.computer/shared/both/gen"`),
-		"server/chats/chats_test.go": goSource("chats", `import _ "telephone.computer/shared/tests"`),
-		"server/state/state.go":      goSource("state", `import _ "telephone.computer/shared/server"`),
+		"shared/shared.go":           makeGoFile("shared", ""),
+		"shared/both/both.go":        makeGoFile("both", ""),
+		"shared/both/gen/gen.go":     makeGoFile("gen", ""),
+		"shared/tests/tests.go":      makeGoFile("tests", ""),
+		"shared/server/server.go":    makeGoFile("server", ""),
+		"shared/inner/inner.go":      makeGoFile("inner", ""),
+		"shared/both/both_test.go":   makeGoFile("both", `import _ "telephone.computer/shared/inner"`),
+		"core/store/store.go":        makeGoFile("store", `import _ "telephone.computer/shared/both"`),
+		"core/store/store_test.go":   makeGoFile("store", `import _ "telephone.computer/shared/tests"`),
+		"server/chats/chats.go":      makeGoFile("chats", `import _ "telephone.computer/shared/both/gen"`),
+		"server/chats/chats_test.go": makeGoFile("chats", `import _ "telephone.computer/shared/tests"`),
+		"server/state/state.go":      makeGoFile("state", `import _ "telephone.computer/shared/server"`),
 	}
 	want := []string{
 		"sharedowners shared/inner#core @ shared/inner",
@@ -516,13 +510,13 @@ func TestAServiceFailsWhenMountedTwiceOrNever(t *testing.T) {
 	corev1 := `import corev1 "telephone.computer/core/api/gen/core/v1"`
 	fsys := fstest.MapFS{
 		"schema/t/v1/t.proto": &fstest.MapFile{},
-		"server/services/services.go": goSource("services", server+`
+		"server/services/services.go": makeGoFile("services", server+`
 			var _, _, _ = apiv1server.NewOnceServiceHandler, apiv1server.NewTwiceServiceHandler, apiv1server.NewTwiceServiceHandler`),
-		"server/services/services_test.go": goSource("services", server+`
+		"server/services/services_test.go": makeGoFile("services", server+`
 			var _ = apiv1server.NewOnceServiceHandler`),
-		"core/api/api.go": goSource("api", corev1+`
+		"core/api/api.go": makeGoFile("api", corev1+`
 			var _, _ = corev1.Call, corev1.New`+scope.HostService+`Client`),
-		"core/api/gen/core/v1/dispatch.go": goSource("corev1", "func Subscribe() {}"),
+		"core/api/gen/core/v1/dispatch.go": makeGoFile("corev1", "func Subscribe() {}"),
 	}
 	for name, c := range map[string]struct {
 		pkg, body string
