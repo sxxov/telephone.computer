@@ -15,7 +15,7 @@ import (
 // the Diff from the rows it sent last, if they changed. Commits that land during a read or a send are taken together
 // by the next read, so a slow screen gets fewer, larger updates and never a stale one.
 func Observe[R corev1.ObservedRow, U corev1.ObservedResponse[R]](ctx context.Context, s *Store,
-	read func(ctx context.Context, q *coredb.Queries, now time.Time) ([]R, time.Time, error), observed Observed[R, U],
+	read func(ctx context.Context, q *coredb.Queries, now time.Time) ([]R, time.Time, error), observed ObservedDiff[R, U],
 	send func(U) error) error {
 	var sent []R
 	for first := true; ; first = false {

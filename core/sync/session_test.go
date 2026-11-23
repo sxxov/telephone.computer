@@ -26,8 +26,8 @@ var sessionEnds = map[string]struct {
 	token string
 	end   func(context.Context, *Sync) error
 }{
-	"signed out":      {end: func(ctx context.Context, s *Sync) error { return s.SignOut(ctx) }},
-	"signed in again": {token: "t-2", end: func(ctx context.Context, s *Sync) error { return s.SignIn(ctx, "t-2") }},
+	"signed out":      {end: func(ctx context.Context, s *Sync) error { return s.CloseSession(ctx) }},
+	"signed in again": {token: "t-2", end: func(ctx context.Context, s *Sync) error { return s.StartSession(ctx, "t-2") }},
 }
 
 // heldOf is what core.sqlite holds of the user's: the chats with a window waiting, those planned, and whether it holds
@@ -95,7 +95,7 @@ func TestTheTokenChangesOnlyOnceTheQueueIsGone(t *testing.T) {
 					return nil
 				}}
 				windows := syncOf(s, stub.New(t, first).Transport, host)
-				if _, err := windows.Refresh(t.Context()); err != nil {
+				if _, err := windows.RefreshState(t.Context()); err != nil {
 					t.Fatal(err)
 				}
 				if err := windows.plan(t.Context(), both, tag); err != nil {
@@ -134,7 +134,7 @@ func TestAPassOnTheLastSessionsStateUploadsNothing(t *testing.T) {
 					t.Fatal(err)
 				}
 				windows := syncOf(s, stub.New(t, first).Transport, app.Host{Token: "t"})
-				last, err := windows.Refresh(t.Context())
+				last, err := windows.RefreshState(t.Context())
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -154,8 +154,8 @@ func TestAPassOnTheLastSessionsStateUploadsNothing(t *testing.T) {
 // When the session ends, the server's state the device held leaves core.sqlite's bytes and its WAL's, with the file
 // open throughout, as the core keeps it: a Space's name is the user's own words. The device's session ends by its
 // sign-out, by a sign-in again, by a keychain that no longer holds the token, which the next read of the state finds,
-// or by a read of the state that finds another user's, as a token changed outside SignIn would. The name is longer than a page, so it spills onto overflow pages. The WAL holds it first, so the scan is seen
-// to find it.
+// or by a read of the state that finds another user's, as a token changed outside StartSession would. The name is
+// longer than a page, so it spills onto overflow pages. The WAL holds it first, so the scan is seen to find it.
 func TestTheHeldStateLeavesTheFileAndItsWALAsTheSessionEnds(t *testing.T) {
 	t.Parallel()
 	named := backend.MakePaidState(7)
@@ -169,12 +169,12 @@ func TestTheHeldStateLeavesTheFileAndItsWALAsTheSessionEnds(t *testing.T) {
 			if err := errors.Join(err1, err2); err != nil {
 				return err
 			}
-			_, err := syncOf(s, stub.New(t, next).Transport, app.Host{Token: "t"}).Refresh(ctx)
+			_, err := syncOf(s, stub.New(t, next).Transport, app.Host{Token: "t"}).RefreshState(ctx)
 			return err
 		},
 		// Refresh joins the forget's own error, if any, to ErrSignedOut.
 		"the keychain lost the token": func(ctx context.Context, s *store.Store) error {
-			_, err := syncOf(s, stub.New(t).Transport, app.Host{}).Refresh(ctx)
+			_, err := syncOf(s, stub.New(t).Transport, app.Host{}).RefreshState(ctx)
 			if joined, ok := err.(interface{ Unwrap() []error }); !ok || !slices.Equal(joined.Unwrap(), []error{ErrSignedOut}) {
 				return fmt.Errorf("the read of the state ended with %w; want ErrSignedOut alone", err)
 			}
@@ -204,7 +204,7 @@ func TestTheHeldStateLeavesTheFileAndItsWALAsTheSessionEnds(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if _, err := syncOf(s, stub.New(t, first).Transport, app.Host{Token: "t"}).Refresh(t.Context()); err != nil {
+				if _, err := syncOf(s, stub.New(t, first).Transport, app.Host{Token: "t"}).RefreshState(t.Context()); err != nil {
 					t.Fatal(err)
 				}
 				if _, held, err := sink.FindSentinelInFile(path + "-wal"); err != nil || !held {
@@ -240,7 +240,7 @@ func TestASessionEndsThoughAReaderHoldsTheWAL(t *testing.T) {
 			var kept []string
 			host := app.Host{Token: "t", Keep: func(token string) error { kept = append(kept, token); return nil }}
 			windows := syncOf(s, stub.New(t, first).Transport, host)
-			if _, err := windows.Refresh(t.Context()); err != nil {
+			if _, err := windows.RefreshState(t.Context()); err != nil {
 				t.Fatal(err)
 			}
 			reading, release, read := make(chan struct{}), make(chan struct{}), make(chan error, 1)

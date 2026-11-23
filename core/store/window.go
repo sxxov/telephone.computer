@@ -1,7 +1,6 @@
 package store
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"slices"
@@ -15,13 +14,8 @@ import (
 	"telephone.computer/shared/window"
 )
 
-// TimelineOrder orders rows as a chat's timeline does: by sort_ts, then by seq.
-func TimelineOrder(a, b coredb.Message) int {
-	return cmp.Or(cmp.Compare(a.SortTs, b.SortTs), cmp.Compare(a.Seq, b.Seq))
-}
-
-// Messages groups rows in timeline order into messages: each run of rows with one network id, its parts.
-func Messages(rows []coredb.Message) [][]coredb.Message {
+// GroupWindowMessages groups rows in timeline order into messages: each run of rows with one network id, its parts.
+func GroupWindowMessages(rows []coredb.Message) [][]coredb.Message {
 	var out [][]coredb.Message
 	for i, row := range rows {
 		if i > 0 && rows[i-1].SourceID == row.SourceID {
@@ -38,7 +32,7 @@ func Messages(rows []coredb.Message) [][]coredb.Message {
 // apiv1.WindowPart_TextMaxLen. window.Sources of them keys the window.
 func WindowMessages(rows []coredb.Message) []*apiv1.WindowMessage {
 	var out []*apiv1.WindowMessage
-	for _, message := range Messages(rows) {
+	for _, message := range GroupWindowMessages(rows) {
 		head := message[0]
 		var edited int64
 		parts := make([]*apiv1.WindowPart, len(message))
@@ -60,7 +54,8 @@ func WindowMessages(rows []coredb.Message) []*apiv1.WindowMessage {
 // nil when none is left. A row deleted since, from the device or for everyone, is left out; an edited one carries its
 // new text and revision, and the window_key is of what the upload carries. Its context bundle is the
 // window.ContextMessages rows before its first and each message it quotes from further back; its participants are the
-// senders of both that the device has a name for, and self is the owner's sender ids in the chat. wait_ms is the caller's.
+// senders of both that the device has a name for, and self is the owner's sender ids in the chat. wait_ms is the
+// caller's.
 func (s *Store) Window(ctx context.Context, u coredb.DueUploadsRow) (*apiv1.UploadWindowRequest, error) {
 	var req *apiv1.UploadWindowRequest
 	err := s.Read(ctx, func(q *coredb.Queries) error {
@@ -144,7 +139,7 @@ func contextOf(ctx context.Context, q *coredb.Queries, chatID int64, rows []core
 		}
 		bundle = append(bundle, targets...)
 	}
-	slices.SortFunc(bundle, TimelineOrder)
+	slices.SortFunc(bundle, CompareTimelineRows)
 	return bundle, nil
 }
 

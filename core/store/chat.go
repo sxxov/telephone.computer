@@ -4,13 +4,11 @@ import (
 	"context"
 	"time"
 
-	"google.golang.org/protobuf/proto"
 	"maunium.net/go/mautrix/bridgev2/database"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/shared/chatkey"
-	apiv1 "telephone.computer/shared/gen/api/v1"
 )
 
 // ObserveChat streams the chat req names as its conversation's bar draws it, as ChatService.ObserveChat does: a
@@ -34,7 +32,7 @@ func (s *Store) ObserveChat(ctx context.Context, req *corev1.ObserveChatRequest,
 				return nil, time.Time{}, err
 			}
 			rows[i] = chatRow(chat, funded, networks, now)
-			changes = earliest(changes, muteEnd(chat.MutedUntil, now))
+			changes = pickEarlierChatChange(changes, findChatMuteEnd(chat.MutedUntil, now))
 		}
 		return rows, changes, nil
 	}, corev1.NewObserveChatResponse, send)
@@ -48,7 +46,7 @@ func (s *Store) ObserveChat(ctx context.Context, req *corev1.ObserveChatRequest,
 func chatRow(chat coredb.ChatBarRow, funded bool, networks map[string]string, now time.Time) *corev1.ChatRow {
 	return &corev1.ChatRow{Key: chat.Key, Title: chat.Title, Initials: initials(chat.Title), Avatar: chat.Avatar,
 		AccountKey: chatkey.AccountKey(chat.Network, chat.LoginID), NetworkName: networks[chat.Network],
-		Kind: chatKind(chat.Direct), Muted: !muteEnd(chat.MutedUntil, now).IsZero(),
+		Kind: chatKind(chat.Direct), Muted: !findChatMuteEnd(chat.MutedUntil, now).IsZero(),
 		Capabilities: &corev1.ChatCapabilities{}, History: chatHistory(chat, funded)}
 }
 
@@ -69,19 +67,8 @@ func chatHistory(chat coredb.ChatBarRow, funded bool) *corev1.ChatHistory {
 // funds says whether the server's state the device last read funds the chat keyed key (Funded). Before the first read
 // it funds none.
 func funds(ctx context.Context, q *coredb.Queries, key string) (bool, error) {
-	state, _, err := HeldState(ctx, q)
+	state, _, err := ReadHeldState(ctx, q)
 	return NewFunded(state).Funds(key), err
-}
-
-// HeldState is the server's state the device last read (server_state), and its ETag: an empty state and "" before the
-// first read.
-func HeldState(ctx context.Context, q *coredb.Queries) (*apiv1.GetStateResponse, string, error) {
-	held, err := q.ServerState(ctx)
-	if err != nil || len(held) == 0 {
-		return &apiv1.GetStateResponse{}, "", err
-	}
-	state := &apiv1.GetStateResponse{}
-	return state, held[0].Etag, proto.Unmarshal(held[0].State, state)
 }
 
 // chatKind is a chat's kind as every read of a chat names it: direct for a chat with one person (bridgev2's
@@ -93,18 +80,18 @@ func chatKind(direct bool) corev1.ChatKind {
 	return corev1.ChatKind_CHAT_KIND_GROUP
 }
 
-// muteEnd is when a chat whose mute ends at mutedUntil (chat.muted_until) stops being muted, as seen at now: that
-// instant while the chat is muted, and the zero time when it is not. A chat is muted while this is not zero, and a
+// findChatMuteEnd is when a chat whose mute ends at mutedUntil (chat.muted_until) stops being muted, as seen at now:
+// that instant while the chat is muted, and the zero time when it is not. A chat is muted while this is not zero, and a
 // read of it changes by the clock at this instant.
-func muteEnd(mutedUntil int64, now time.Time) time.Time {
+func findChatMuteEnd(mutedUntil int64, now time.Time) time.Time {
 	if mutedUntil <= now.UnixMilli() {
 		return time.Time{}
 	}
 	return time.UnixMilli(mutedUntil)
 }
 
-// earliest is the earlier of two instants a read changes at by the clock, where the zero time is never.
-func earliest(a, b time.Time) time.Time {
+// pickEarlierChatChange is the earlier of two instants a read changes at by the clock, where the zero time is never.
+func pickEarlierChatChange(a, b time.Time) time.Time {
 	if a.IsZero() || (!b.IsZero() && b.Before(a)) {
 		return b
 	}

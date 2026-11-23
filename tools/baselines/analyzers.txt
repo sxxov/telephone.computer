@@ -341,11 +341,9 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs core/store/bench_test.go#filled
 1 verbs core/store/bench_test.go#firstSnapshot
 1 verbs core/store/bench_test.go#openedFile
-1 verbs core/store/chat.go#HeldState
 1 verbs core/store/chat.go#chatHistory
 1 verbs core/store/chat.go#chatKind
 1 verbs core/store/chat.go#chatRow
-1 verbs core/store/chat.go#earliest
 1 verbs core/store/chat.go#funds
 1 verbs core/store/chat_test.go#historyChat
 1 verbs core/store/contacts.go#contactRow
@@ -367,7 +365,6 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs core/store/initials.go#firstLetter
 1 verbs core/store/initials.go#initials
 1 verbs core/store/observing_test.go#stalledStore.files
-1 verbs core/store/outbox.go#InFlight
 1 verbs core/store/queries.sql#Account
 1 verbs core/store/queries.sql#AccountOf
 1 verbs core/store/queries.sql#Chat
@@ -428,13 +425,11 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs core/store/summary.go#mediaKind
 1 verbs core/store/summary.go#summaryOf
 1 verbs core/store/summary.go#vcard
-1 verbs core/store/timeline.go#RowidOf
 1 verbs core/store/timeline.go#anchorPosition
 1 verbs core/store/timeline.go#joined
 1 verbs core/store/timeline.go#quoteOf
 1 verbs core/store/timeline.go#quotedParts
 1 verbs core/store/timeline.go#rowKey
-1 verbs core/store/timeline.go#senderNameOf
 1 verbs core/store/timeline.go#timelineRow
 1 verbs core/store/timeline.go#timelineWindow
 1 verbs core/store/timeline_test.go#carrying
@@ -442,9 +437,7 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs core/store/timeline_test.go#naming
 1 verbs core/store/timeline_test.go#part
 1 verbs core/store/timeline_test.go#withMedia
-1 verbs core/store/window.go#Messages
 1 verbs core/store/window.go#Store.Window
-1 verbs core/store/window.go#TimelineOrder
 1 verbs core/store/window.go#WindowMessages
 1 verbs core/store/window.go#contextOf
 1 verbs core/store/window.go#participantsOf
@@ -478,7 +471,6 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs core/sync/run_test.go#uploads
 1 verbs core/sync/session_test.go#heldOf
 1 verbs core/sync/state.go#Sync.held
-1 verbs core/sync/state.go#Sync.keys
 1 verbs core/sync/state.go#assignedBy
 1 verbs core/sync/state.go#keySet
 1 verbs core/sync/state_test.go#assigned

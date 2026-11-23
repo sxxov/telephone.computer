@@ -13,12 +13,12 @@ import (
 	apiv1 "telephone.computer/shared/gen/api/v1"
 )
 
-// Assigned is which chats the memory windows plan and upload, as one state of the server's (GetState, RFC §7.8)
+// AssignedState is which chats the memory windows plan and upload, as one state of the server's (GetState, RFC §7.8)
 // assigns them: those it funds, every chat under Select All. It carries that state's ETag, which a refused chat is
 // held under (refuseChat), and when the answer that named it stops holding, after which Run reads the state again.
 // Only an answer of the server's builds one (assignedBy, through Refresh), so no list of a caller's own reaches the
-// planner; the zero Assigned assigns nothing, and holds for no time.
-type Assigned struct {
+// planner; the zero AssignedState assigns nothing, and holds for no time.
+type AssignedState struct {
 	etag string
 	// session is the device's session the state was read in: a pass on it once that session has ended uploads nothing.
 	session uint64
@@ -30,12 +30,12 @@ type Assigned struct {
 
 // assignedBy is the chats state, under etag, funds (GetStateResponse.funded), as the server decides each upload at the
 // time it answered, holding until until: the device keeps no rule of its own of what is paid for.
-func assignedBy(state *apiv1.GetStateResponse, etag string, until time.Time) Assigned {
-	return Assigned{etag: etag, until: until, funded: store.NewFunded(state)}
+func assignedBy(state *apiv1.GetStateResponse, etag string, until time.Time) AssignedState {
+	return AssignedState{etag: etag, until: until, funded: store.NewFunded(state)}
 }
 
-// keys is the chats a assigns, as the planner's queries read them (keySet), every chat's under Select All.
-func (s *Sync) keys(ctx context.Context, a Assigned) (string, error) {
+// readStateKeys is the chats a assigns, as the planner's queries read them (keySet), every chat's under Select All.
+func (s *Sync) readStateKeys(ctx context.Context, a AssignedState) (string, error) {
 	var keys []string
 	if err := s.store.Read(ctx, func(q *coredb.Queries) (err error) {
 		keys, err = a.funded.Keys(ctx, q)
@@ -57,34 +57,34 @@ func keySet(keys []string) (string, error) {
 	return string(b), err
 }
 
-// Refresh reads the server's state, naming in If-None-Match the ETag of the state the device holds, keeps a new one in
-// core.sqlite, and returns the chats it assigns. A new state forgets, in the same write, the windows and the plan of
-// each chat it does not assign, so a chat unassigned, or whose Space is no longer paid for, uploads nothing more. A
-// state of another user's than the held one's forgets every window and plan: they are the last user's, and none goes
-// to the next user's account. Not Modified is always the held user's: the ETag digests the whole answer, the user id
-// among it, so no other user's answer matches it. Either answer holds for the max-age it names, from now, its receipt.
-// A read that fails assigns nothing, with the error, so no pass uploads on a state the server may have moved past; signed
-// out, the device forgets the state it holds with every window and plan (forget). A state read in a session that ends
-// before its write is kept (endSession) keeps nothing, and fails with errSessionEnded.
-func (s *Sync) Refresh(ctx context.Context) (Assigned, error) {
+// RefreshState reads the server's state, naming in If-None-Match the ETag of the state the device holds, keeps a new
+// one in core.sqlite, and returns the chats it assigns. A new state forgets, in the same write, the windows and the
+// plan of each chat it does not assign, so a chat unassigned, or whose Space is no longer paid for, uploads nothing
+// more. A state of another user's than the held one's forgets every window and plan: they are the last user's, and none
+// goes to the next user's account. Not Modified is always the held user's: the ETag digests the whole answer, the user
+// id among it, so no other user's answer matches it. Either answer holds for the max-age it names, from now, its
+// receipt. A read that fails assigns nothing, with the error, so no pass uploads on a state the server may have moved
+// past; signed out, the device forgets the state it holds with every window and plan (forgetSession). A state read in a
+// session that ends before its write is kept (endSession) keeps nothing, and fails with errSessionEnded.
+func (s *Sync) RefreshState(ctx context.Context) (AssignedState, error) {
 	session := s.session.Load()
 	held, etag, err := s.held(ctx)
 	if err != nil {
-		return Assigned{}, err
+		return AssignedState{}, err
 	}
 	state, tag, holds, err := s.client.GetState(ctx, etag)
 	until := time.Now().Add(holds)
 	switch {
 	case errors.Is(err, ErrSignedOut):
-		return Assigned{}, errors.Join(err, s.forget(ctx))
+		return AssignedState{}, errors.Join(err, s.forgetSession(ctx))
 	case err != nil:
-		return Assigned{}, err
+		return AssignedState{}, err
 	case state == nil:
 		return assignedBy(held, etag, until), nil
 	}
 	encoded, err := proto.Marshal(state)
 	if err != nil {
-		return Assigned{}, err
+		return AssignedState{}, err
 	}
 	a := assignedBy(state, tag, until)
 	a.session = session
@@ -102,7 +102,7 @@ func (s *Sync) Refresh(ctx context.Context) (Assigned, error) {
 			return errSessionEnded
 		}
 		if another {
-			if err := forgetEveryWindow(ctx, q); err != nil {
+			if err := forgetSessionWindows(ctx, q); err != nil {
 				return err
 			}
 		}
@@ -125,10 +125,10 @@ func (s *Sync) Refresh(ctx context.Context) (Assigned, error) {
 	})
 }
 
-// held is the state the device holds, and its ETag, as store.HeldState reads them.
+// held is the state the device holds, and its ETag, as store.ReadHeldState reads them.
 func (s *Sync) held(ctx context.Context) (state *apiv1.GetStateResponse, etag string, err error) {
 	err = s.store.Read(ctx, func(q *coredb.Queries) (err error) {
-		state, etag, err = store.HeldState(ctx, q)
+		state, etag, err = store.ReadHeldState(ctx, q)
 		return err
 	})
 	if state == nil {

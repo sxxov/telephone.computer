@@ -245,7 +245,7 @@ func assertRebuildMatches(t testing.TB, s *Store, source, target string, limit i
 }
 
 func stepSearchRebuild(t testing.TB, s *Store) bool {
-	done, err := s.RebuildStep(t.Context())
+	done, err := s.RebuildSearchStep(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}

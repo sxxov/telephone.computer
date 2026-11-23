@@ -102,9 +102,10 @@ func (s *Sync) planChat(ctx context.Context, chat coredb.PlannedChatsRow, zone *
 	}
 }
 
-// whole is rows without the parts of its last message (store.Messages), unless that message is all they hold.
+// whole is rows without the parts of its last message (store.GroupWindowMessages), unless that message is all they
+// hold.
 func whole(rows []coredb.Message) []coredb.Message {
-	messages := store.Messages(rows)
+	messages := store.GroupWindowMessages(rows)
 	if len(messages) == 1 {
 		return rows
 	}
@@ -137,7 +138,7 @@ type cutWindow struct {
 // cut cuts the rows a chat wrote after the seq after, in the order it wrote them (MessagesToPlan), into windows (RFC
 // §5.7), and returns them with the seq it read through, which the chat's next plan starts after.
 //
-// It reads up to the first row the outbox still owns (store.IsInFlight), a send the network has not accepted, and
+// It reads up to the first row the outbox still owns (store.IsInOutbox), a send the network has not accepted, and
 // leaves it and every row after it for a later plan: the send takes its network id when it is accepted, which writes
 // no new seq. A row with no network id that the outbox has let go of (failed, or unknown) is no message the server
 // could cite, and neither is one deleted for everyone; both are read and left out.
@@ -150,7 +151,7 @@ type cutWindow struct {
 func cut(rows []coredb.Message, after int64, liveFrom time.Time, zone *time.Location) ([]cutWindow, int64) {
 	through, read := after, 0
 	for _, row := range rows {
-		if !row.SourceID.Valid && store.IsInFlight(row.Status) {
+		if !row.SourceID.Valid && store.IsInOutbox(row.Status) {
 			break
 		}
 		through, read = row.Seq, read+1
@@ -161,14 +162,14 @@ func cut(rows []coredb.Message, after int64, liveFrom time.Time, zone *time.Loca
 			kept = append(kept, row)
 		}
 	}
-	slices.SortFunc(kept, store.TimelineOrder)
+	slices.SortFunc(kept, store.CompareTimelineRows)
 	var (
 		windows []cutWindow
 		day     time.Time // the open window's day, or zero
 		count   int       // its messages
 		tokens  int       // its message tokens
 	)
-	for _, message := range store.Messages(kept) {
+	for _, message := range store.GroupWindowMessages(kept) {
 		sent := time.UnixMilli(message[0].SortTs)
 		kind := apiv1.WindowKind_WINDOW_KIND_HISTORY
 		if !sent.Before(liveFrom) {

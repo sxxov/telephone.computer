@@ -53,9 +53,9 @@ func New(s *store.Store, client *Client, host corev1.PlatformHostService) *Sync 
 // no uploads meets one window a pass, never every window due back to back. An upload the device cannot authenticate,
 // with a keychain it cannot read or with a session the server revoked, ends the pass with its error and leaves the
 // window as it was. Signed out, it ends the pass with ErrSignedOut, and forgets every window and every chat's plan, the
-// user's who signed out. A pass on a state read in a session that has since ended (SignIn, SignOut) plans and uploads
+// user's who signed out. A pass on a state read in a session that has since ended (StartSession, CloseSession) plans and uploads
 // nothing, and fails with errSessionEnded.
-func (s *Sync) Pass(ctx context.Context, assigned Assigned, foreground bool) (time.Time, error) {
+func (s *Sync) Pass(ctx context.Context, assigned AssignedState, foreground bool) (time.Time, error) {
 	select {
 	case s.turn <- struct{}{}:
 	case <-ctx.Done():
@@ -65,7 +65,7 @@ func (s *Sync) Pass(ctx context.Context, assigned Assigned, foreground bool) (ti
 	if assigned.session != s.session.Load() {
 		return time.Time{}, errSessionEnded
 	}
-	keys, err := s.keys(ctx, assigned)
+	keys, err := s.readStateKeys(ctx, assigned)
 	if err != nil {
 		return time.Time{}, err
 	}
@@ -85,7 +85,7 @@ func (s *Sync) Pass(ctx context.Context, assigned Assigned, foreground bool) (ti
 		return time.Time{}, err
 	}
 	due := time.UnixMilli(next)
-	if floor := time.Now().Add(backoffMin); unreachable && due.Before(floor) {
+	if floor := time.Now().Add(uploadBackoffMin); unreachable && due.Before(floor) {
 		due = floor
 	}
 	return due, nil

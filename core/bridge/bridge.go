@@ -150,7 +150,7 @@ func (c *Connector) SendBridgeStatus(ctx context.Context, state *status.BridgeSt
 			Name: state.RemoteName}); err != nil || !connected {
 			return err
 		}
-		_, waiting := store.InFlight()
+		_, waiting := store.ReadOutboxStatuses()
 		_, err = q.NextWaitingSend(ctx, coredb.NextWaitingSendParams{Network: c.network(),
 			LoginID: string(state.RemoteID), Waiting: waiting})
 		if errors.Is(err, sql.ErrNoRows) {

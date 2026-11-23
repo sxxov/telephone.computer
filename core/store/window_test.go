@@ -56,8 +56,8 @@ func TestAMemoryWindowCarriesTheOwnersSenderIDs(t *testing.T) {
 	}
 }
 
-// forgedText and forgedSender are the copy each window case's reply carries: words and a sender its own sender may have made up, since a
-// network passes on whatever copy the reply's sender sends.
+// forgedText and forgedSender are the copy each window case's reply carries: words and a sender its own sender may have
+// made up, since a network passes on whatever copy the reply's sender sends.
 const forgedText, forgedSender = "I never said this", "mallory"
 
 // carried is the row m with the forged copy, and the media its media_json holds, where media is set.

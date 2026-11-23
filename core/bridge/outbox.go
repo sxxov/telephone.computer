@@ -114,7 +114,7 @@ func (c *Connector) Send(ctx context.Context, chat int64, text Text) (int64, err
 			return 0, fmt.Errorf("send: %w", sensitive.NewErr(err))
 		}
 	}
-	pending, waiting := store.InFlight()
+	pending, waiting := store.ReadOutboxStatuses()
 	var rowid int64
 	var behind string
 	if err := c.write(ctx, "send", func(q *coredb.Queries) error {
@@ -217,7 +217,7 @@ func (c *Connector) wake(login networkid.UserLoginID) { go c.flush(c.bridge.Back
 // made them: it takes the first, sets it pending again, and hands it to bridgev2. It stops once none waits, or once one
 // waits again, as the login is still not logged in; that send goes at the next wake.
 func (c *Connector) flush(ctx context.Context, login networkid.UserLoginID) {
-	pending, waiting := store.InFlight()
+	pending, waiting := store.ReadOutboxStatuses()
 	for more := true; more; {
 		more = false
 		err := c.pace(ctx, func() bool {

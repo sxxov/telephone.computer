@@ -330,7 +330,7 @@ func (g *generator) target(ctx context.Context) (*corev1.TimelineRow, int64, err
 	if near {
 		i = len(rows) - 1 - i
 	}
-	rowid, _ := store.RowidOf(rows[i].Key)
+	rowid, _ := store.ParseTimelineRowid(rows[i].Key)
 	return rows[i], rowid, nil
 }
 

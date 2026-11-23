@@ -16,7 +16,7 @@ func (c *Core) startSearchRebuild(ctx context.Context) {
 }
 
 func (c *Core) rebuildSearch(ctx context.Context, s *store.Store) {
-	if err := rebuild.RunPaced(ctx, s.RebuildStep); err != nil && ctx.Err() == nil {
+	if err := rebuild.RunPaced(ctx, s.RebuildSearchStep); err != nil && ctx.Err() == nil {
 		c.log.ErrorContext(ctx, "the message search rebuild stopped", logging.Attr.ErrClass(err))
 	}
 }

@@ -16,7 +16,7 @@ func TestASendIsInFlightWhilePendingOrWaiting(t *testing.T) {
 			status := corev1.MessageStatus(n)
 			want := status == corev1.MessageStatus_MESSAGE_STATUS_PENDING ||
 				status == corev1.MessageStatus_MESSAGE_STATUS_WAITING_NETWORK
-			if got := IsInFlight(status); got != want {
+			if got := IsInOutbox(status); got != want {
 				t.Errorf("IsInFlight(%s) = %t; want %t", status, got, want)
 			}
 		})

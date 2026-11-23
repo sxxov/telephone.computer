@@ -26,7 +26,7 @@ var errUnnamedSend = errors.New("bridgev2 named no part for a send the network t
 func sendOutcome(ctx context.Context, q *coredb.Queries, send eventRef, ms *bridgev2.MessageStatus,
 	named id.EventID,
 ) (staged string, err error) {
-	pending, waiting := store.InFlight()
+	pending, waiting := store.ReadOutboxStatuses()
 	if ms.Status != event.MessageStatusSuccess && errors.Is(ms.InternalError, bridgev2.ErrNotLoggedIn) {
 		// bridgev2 found the login not logged in and handed the send to no network: it waits for the login to
 		// connect, still the outbox's (Connector.flush); unless the login is signed out, which no connection ends

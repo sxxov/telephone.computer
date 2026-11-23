@@ -15,7 +15,7 @@ import (
 
 // observeListed runs ObserveContacts on testNetwork's contacts as its connector listed them, as observing does.
 func observeListed(t testing.TB, s *Store, limit uint32,
-	contacts ...Listed) <-chan observed[*corev1.ObserveContactsResponse] {
+	contacts ...ListedContact) <-chan observed[*corev1.ObserveContactsResponse] {
 	return observing(t, func(ctx context.Context, send func(*corev1.ObserveContactsResponse) error) error {
 		return s.ObserveContacts(ctx, testNetwork, contacts, limit, send)
 	})
@@ -24,9 +24,9 @@ func observeListed(t testing.TB, s *Store, limit uint32,
 // observeContacts is observeListed on contacts listed by id alone, so each is drawn from their person row.
 func observeContacts(t testing.TB, s *Store, limit uint32,
 	ids ...string) <-chan observed[*corev1.ObserveContactsResponse] {
-	contacts := make([]Listed, len(ids))
+	contacts := make([]ListedContact, len(ids))
 	for i, id := range ids {
-		contacts[i] = Listed{ID: id}
+		contacts[i] = ListedContact{ID: id}
 	}
 	return observeListed(t, s, limit, contacts...)
 }
@@ -44,16 +44,16 @@ func contactNames(rows []*corev1.ContactRow) []string {
 // empty) and the connector's listing have them; want leaves out the key, the contact's id, which every case shares.
 var contactRowCases = map[string]struct {
 	person coredb.SetPersonParams
-	listed Listed
+	listed ListedContact
 	want   *corev1.ContactRow
 }{
 	"a listed contact the phone has never chatted with": {
-		listed: Listed{Name: "Chen Wei", Number: "+60333", Avatar: "mxc://example/chen"},
+		listed: ListedContact{Name: "Chen Wei", Number: "+60333", Avatar: "mxc://example/chen"},
 		want: &corev1.ContactRow{Name: "Chen Wei", Initials: "CW", Detail: "+60333",
 			Avatar: "mxc://example/chen"}},
 	"a person row over the listing": {
 		person: coredb.SetPersonParams{Name: "Robert Tan", Pn: "+60444"},
-		listed: Listed{Name: "Bob", Number: "+60444"},
+		listed: ListedContact{Name: "Bob", Number: "+60444"},
 		want:   &corev1.ContactRow{Name: "Robert Tan", Initials: "RT", Detail: "+60444"}},
 	"a saved contact, with their picture and number": {
 		person: coredb.SetPersonParams{Name: "Aisyah Rahman", Pn: "+60111", Avatar: "mxc://example/aisyah"},
@@ -96,8 +96,8 @@ func TestEachContactRowCarriesWhatThePickerDraws(t *testing.T) {
 	}
 }
 
-// The picker lists the people the connector named, by name whatever its case, up to its limit (none for a limit of 0); a person the
-// connector did not name, one of another network's, and one with neither name nor number are not listed.
+// The picker lists the people the connector named, by name whatever its case, up to its limit (none for a limit of 0);
+// a person the connector did not name, one of another network's, and one with neither name nor number are not listed.
 func TestThePickerListsTheConnectorsContactsByNameToItsLimit(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -165,8 +165,8 @@ func TestAContactListedTwiceIsListedOnce(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		s := coreSQLite.Open(t)
-		snapshot, err := next(observeListed(t, s, 50, Listed{ID: "amy", Name: "Amy"},
-			Listed{ID: "bob", Name: "Bob"}, Listed{ID: "amy", Name: "Amy Lim"}))
+		snapshot, err := next(observeListed(t, s, 50, ListedContact{ID: "amy", Name: "Amy"},
+			ListedContact{ID: "bob", Name: "Bob"}, ListedContact{ID: "amy", Name: "Amy Lim"}))
 		if got := keys(snapshot.GetRows()); err != nil || !slices.Equal(got, []string{"amy", "bob"}) ||
 			snapshot.GetRows()[0].Name != "Amy" {
 			t.Errorf("got the snapshot %v (%v), want amy, named Amy, then bob", snapshot.GetRows(), err)

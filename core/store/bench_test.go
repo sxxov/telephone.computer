@@ -132,7 +132,7 @@ func BenchmarkRebuildStepOfA50kMessageChat(b *testing.B) {
 	var next int64 = 7
 	for b.Loop() {
 		began := time.Now()
-		done, err := s.RebuildStep(ctx)
+		done, err := s.RebuildSearchStep(ctx)
 		durations = append(durations, time.Since(began))
 		if err != nil {
 			b.Fatal(err)

@@ -155,7 +155,7 @@ func TestAKickRetriesWhatAFailureHeldBack(t *testing.T) {
 		} {
 			time.Sleep(time.Until(start.Add(step.at)))
 			if step.kick {
-				windows.Kick()
+				windows.KickRun()
 			}
 			synctest.Wait()
 			if got, err := uploads(stubbed); err != nil || got != step.requests {
@@ -250,7 +250,7 @@ func TestAFailedReadPassesNothingAndReadsAgainAfterBackoffMin(t *testing.T) {
 		synctest.Wait()
 		stop()
 		reads, uploads, err := backend.MeasureSends(stubbed, start)
-		if want := []time.Duration{0, 0, backoffMin}; err != nil || !slices.Equal(reads, want) || len(uploads) != 1 {
+		if want := []time.Duration{0, 0, uploadBackoffMin}; err != nil || !slices.Equal(reads, want) || len(uploads) != 1 {
 			t.Errorf("the state was read at %v and windows uploaded at %v, %v; want reads at %v and one upload", reads,
 				uploads, err, want)
 		}
@@ -352,7 +352,7 @@ func TestAKickPassesAtOnce(t *testing.T) {
 		if got, err := uploads(stubbed); err != nil || got != 0 {
 			t.Fatalf("%d uploads before the kick, %v; want none within the pace", got, err)
 		}
-		windows.Kick()
+		windows.KickRun()
 		synctest.Wait()
 		if got, err := uploads(stubbed); err != nil || got != 1 {
 			t.Errorf("%d uploads after the kick, %v; want 1", got, err)

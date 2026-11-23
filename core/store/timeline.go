@@ -12,6 +12,8 @@ import (
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"cmp"
+
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	coredb "telephone.computer/core/store/gen"
 )
@@ -45,7 +47,7 @@ func (s *Store) ObserveTimeline(ctx context.Context, req *corev1.ObserveTimeline
 // no such row.
 func anchorPosition(ctx context.Context, q *coredb.Queries, chatKey, anchorKey string) (*coredb.TimelinePositionRow,
 	error) {
-	rowid, ok := RowidOf(anchorKey)
+	rowid, ok := ParseTimelineRowid(anchorKey)
 	if !ok {
 		return &newest, nil
 	}
@@ -132,9 +134,9 @@ func rowKey(rowid int64) string {
 	return strconv.FormatInt(rowid, 10)
 }
 
-// RowidOf is the rowid of the message that a timeline row's key names, as rowKey wrote it, and false for a key rowKey
-// cannot write.
-func RowidOf(key string) (int64, bool) {
+// ParseTimelineRowid is the rowid of the message that a timeline row's key names, as rowKey wrote it, and false for a
+// key rowKey cannot write.
+func ParseTimelineRowid(key string) (int64, bool) {
 	rowid, err := strconv.ParseInt(key, 10, 64)
 	return rowid, err == nil && rowKey(rowid) == key
 }
@@ -143,8 +145,8 @@ func RowidOf(key string) (int64, bool) {
 // the rows beside it in zone: with its own line, which the reply strip draws while the user replies to it, and its
 // quote, from its copy or quoted, which its bubble draws (quoteOf). Both are summaryOf's line, so a quote reads the
 // same in the strip and in the reply once sent. Each is read as the phone holds it now, so an edit, a deletion, a new
-// name or a quoted message that arrives late shows in the next pass where quoteOf reads it. The store holds no message's reactions yet, and the server sends no
-// memories, so no row has a reaction or a memory mark.
+// name or a quoted message that arrives late shows in the next pass where quoteOf reads it. The store holds no
+// message's reactions yet, and the server sends no memories, so no row has a reaction or a memory mark.
 func timelineRow(read []coredb.TimelineAtOrBeforeRow, i int, zone *time.Location,
 	quoted map[string][]coredb.QuotedPartsRow) (*corev1.TimelineRow, error) {
 	row := read[i]
@@ -156,7 +158,7 @@ func timelineRow(read []coredb.TimelineAtOrBeforeRow, i int, zone *time.Location
 	if err != nil {
 		return nil, err
 	}
-	return &corev1.TimelineRow{Key: rowKey(row.Rowid), SenderName: senderNameOf(row.SenderName, row.FromMe),
+	return &corev1.TimelineRow{Key: rowKey(row.Rowid), SenderName: findTimelineSenderName(row.SenderName, row.FromMe),
 		FromMe: row.FromMe, Text: row.Text, SentAt: timestamppb.New(time.UnixMilli(row.SortTs)), Status: row.Status,
 		Quote: quote, Deleted: row.Deleted, Memory: corev1.MemoryMark_MEMORY_MARK_NONE, Summary: summary,
 		Run: runPosition(i > 0 && joined(read[i-1], row, zone), i+1 < len(read) && joined(row, read[i+1], zone))}, nil
@@ -221,11 +223,16 @@ func quoteOf(row coredb.TimelineAtOrBeforeRow,
 		Message: &corev1.TimelineRow_Quote_Message{Summary: summary}}}, nil
 }
 
-// senderNameOf is the name a message shows for its sender, as every read that names one gives it: the sender's display
-// name, or none for the user's own.
-func senderNameOf(name string, fromMe bool) string {
+// findTimelineSenderName is the name a message shows for its sender, as every read that names one gives it: the
+// sender's display name, or none for the user's own.
+func findTimelineSenderName(name string, fromMe bool) string {
 	if fromMe {
 		return ""
 	}
 	return name
+}
+
+// CompareTimelineRows orders rows as a chat's timeline does: by sort_ts, then by seq.
+func CompareTimelineRows(a, b coredb.Message) int {
+	return cmp.Or(cmp.Compare(a.SortTs, b.SortTs), cmp.Compare(a.Seq, b.Seq))
 }

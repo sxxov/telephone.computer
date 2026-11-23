@@ -23,7 +23,7 @@ var errMediaJSON = errors.New("a message part's media does not decode")
 // part's caption); with neither, a document shows its file name and a contact card its contact's name. mediaKind is
 // the one place a part's kind is worked out, so every read that shows one calls this.
 func summaryOf(senderName string, fromMe bool, text, mediaJSON string, deleted bool) (*corev1.MessageSummary, error) {
-	senderName = senderNameOf(senderName, fromMe)
+	senderName = findTimelineSenderName(senderName, fromMe)
 	if deleted {
 		return &corev1.MessageSummary{SenderName: senderName, FromMe: fromMe, Deleted: true,
 			MediaKind: corev1.MediaKind_MEDIA_KIND_NONE}, nil

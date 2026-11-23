@@ -32,7 +32,7 @@ func (c *Core) ObserveContacts(ctx context.Context, req *corev1.ObserveContactsR
 		return ErrNotStarted
 	}
 	var network string
-	var listed []store.Listed
+	var listed []store.ListedContact
 	if ul := c.account(req.GetAccountKey()); ul != nil {
 		contacts, err := listContacts(ctx, ul, req.GetQuery())
 		if err != nil {
@@ -40,7 +40,7 @@ func (c *Core) ObserveContacts(ctx context.Context, req *corev1.ObserveContactsR
 		}
 		network = ul.Bridge.Network.GetName().NetworkID
 		for _, contact := range contacts {
-			listed = append(listed, store.Listed{ID: string(contact.ID), Name: contact.Name,
+			listed = append(listed, store.ListedContact{ID: string(contact.ID), Name: contact.Name,
 				Number: bridge.Number(contact.Identifiers), Avatar: string(contact.AvatarURL)})
 		}
 	}

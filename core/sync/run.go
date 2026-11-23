@@ -10,22 +10,21 @@ import (
 // messages are planned together rather than a pass a message.
 const commitPass = 10 * time.Second
 
-// Run runs passes while the app is in the foreground, and returns once ctx ends. It passes at once, then again when
-// the next window is due, when Kick is called, or after a commit to core.sqlite, at most once every commitPass: a
-// commit sooner than that waits out the rest. It reads the chats assigned (Refresh) before the first pass, before any
-// pass once the answer it read stops holding (at once for a max-age of 0, so before each pass), after a Kick, and
-// after a pass the server refused a chat in as in no active Space. A read that fails assigns nothing, so no pass runs
-// on it: Run reads again after backoffMin, or sooner on a Kick or a commit, and, signed out, on a Kick or a commit
-// alone. A pass that fails runs again after backoffMin, or sooner on a Kick or a commit; what failed stays on its
-// windows.
+// Run runs passes while the app is in the foreground, and returns once ctx ends. It passes at once, then again when the
+// next window is due, when Kick is called, or after a commit to core.sqlite, at most once every commitPass: a commit
+// sooner than that waits out the rest. It reads the chats assigned (RefreshState) before the first pass, before any
+// pass once the answer it read stops holding (at once for a max-age of 0, so before each pass), after a Kick, and after
+// a pass the server refused a chat in as in no active Space. A read that fails assigns nothing, so no pass runs on it:
+// Run reads again after backoffMin, or sooner on a Kick or a commit, and, signed out, on a Kick or a commit alone. A
+// pass that fails runs again after backoffMin, or sooner on a Kick or a commit; what failed stays on its windows.
 func (s *Sync) Run(ctx context.Context) {
-	var assigned Assigned // holds for no time, so the first pass reads the state
+	var assigned AssignedState // holds for no time, so the first pass reads the state
 	for {
 		// Taken before the pass, so a message written while it runs starts the next.
 		commit, began := s.store.NextCommit(), time.Now()
 		var read error
 		if s.stale.Swap(false) || !began.Before(assigned.until) {
-			assigned, read = s.Refresh(ctx) // a failed read holds for no time, so the next pass reads again
+			assigned, read = s.RefreshState(ctx) // a failed read holds for no time, so the next pass reads again
 		}
 		var next time.Time
 		var err error
@@ -39,17 +38,17 @@ func (s *Sync) Run(ctx context.Context) {
 			return
 		}
 		if err != nil {
-			next = time.Now().Add(backoffMin)
+			next = time.Now().Add(uploadBackoffMin)
 		}
 		s.wait(ctx, commit, began.Add(commitPass), next)
 	}
 }
 
-// Kick starts Run's next pass at once, as when the device is back online, after Run reads the server's state again,
+// KickRun starts Run's next pass at once, as when the device is back online, after Run reads the server's state again,
 // and makes the next pass, Run's or any other, upload at once each window a failed upload holds back: the failure was
 // most likely the network's. A window the server named a time for keeps it, and so does one a server that serves no
-// uploads holds back (uploadOne). Kick never waits.
-func (s *Sync) Kick() {
+// uploads holds back (uploadOne). KickRun never waits.
+func (s *Sync) KickRun() {
 	s.retry.Store(true)
 	s.stale.Store(true)
 	select {

@@ -86,7 +86,7 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := s.reconcileSends(ctx); err != nil {
+	if err := s.reconcileOutbox(ctx); err != nil {
 		return nil, errors.Join(fmt.Errorf("reconcile sends: %w", err), s.Close())
 	}
 	return s, nil

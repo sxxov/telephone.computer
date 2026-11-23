@@ -16,10 +16,10 @@ import (
 	"telephone.computer/core/harness/golden"
 )
 
-// diffGolden holds Diff's cases for the apps' tests, beside the other codec goldens: a line per case, its name, then the
-// rows before, the update and the rows after, each an encoded ObserveTimelineResponse in hex, the rows as snapshots.
-// WireTests.swift and WireTest.kt apply each update to the rows before with the apps' own Observed and expect the rows
-// after, so Diff is held to the code that applies it, not to a copy of it.
+// diffGolden holds Diff's cases for the apps' tests, beside the other codec goldens: a line per case, its name, then
+// the rows before, the update and the rows after, each an encoded ObserveTimelineResponse in hex, the rows as
+// snapshots. WireTests.swift and WireTest.kt apply each update to the rows before with the apps' own Observed and
+// expect the rows after, so Diff is held to the code that applies it, not to a copy of it.
 const diffGolden = "../../tools/codegen/testdata/diff.txt"
 
 // row is a timeline row with a key and text, and the time, status, quote and memory mark every row carries.

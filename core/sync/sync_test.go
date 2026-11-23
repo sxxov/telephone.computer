@@ -70,8 +70,8 @@ func TestAWindowSurvivesARestartOfTheServerAndIsAcknowledgedOnce(t *testing.T) {
 				next: time.Minute},
 			{name: "before it is due, nothing is uploaded", at: 30 * time.Second, next: time.Minute},
 			{name: "the server restarts, and is down when it is due", at: time.Minute,
-				exchanges: []stub.Exchange{down}, next: time.Minute + backoffMin},
-			{name: "the core restarts, and the server, up again, gives the receipt", at: time.Minute + backoffMin,
+				exchanges: []stub.Exchange{down}, next: time.Minute + uploadBackoffMin},
+			{name: "the core restarts, and the server, up again, gives the receipt", at: time.Minute + uploadBackoffMin,
 				exchanges: []stub.Exchange{acknowledged}, reopen: true},
 			{name: "once acknowledged, it is never uploaded again", at: 2 * time.Hour},
 		} {
@@ -146,12 +146,12 @@ var answerCases = map[string]struct {
 	"a window the server refuses in its state is forgotten": {answer: &answered{code: connect.CodeFailedPrecondition}},
 	"a summary without a receipt keeps it for the delay asked": {answer: &answered{res: summarised(30 * time.Second)},
 		next: 30 * time.Second},
-	"an answer with neither waits a backoff": {answer: &answered{res: unanswered}, next: backoffMin},
+	"an answer with neither waits a backoff": {answer: &answered{res: unanswered}, next: uploadBackoffMin},
 	"a refusal for quota waits its Retry-After": {answer: &answered{code: connect.CodeResourceExhausted,
 		header: http.Header{"Retry-After": {"120"}}}, next: 2 * time.Minute},
-	"a server that is down waits a backoff": {answer: &answered{code: connect.CodeUnavailable}, next: backoffMin},
+	"a server that is down waits a backoff": {answer: &answered{code: connect.CodeUnavailable}, next: uploadBackoffMin},
 	"a server that serves no uploads waits the longest backoff": {answer: &answered{code: connect.CodeUnimplemented},
-		next: backoffMax},
+		next: uploadBackoffMax},
 	"a revoked session leaves it due": {answer: &answered{code: connect.CodeUnauthenticated},
 		code: connect.CodeUnauthenticated},
 	"signed out, nothing is sent": {host: app.Host{}, err: ErrSignedOut},
@@ -509,8 +509,8 @@ func TestARefusalTheNextWindowWouldMeetEndsThePass(t *testing.T) {
 		next time.Duration // from the refusal
 	}{
 		"a chat in no active Space":       {code: connect.CodePermissionDenied},
-		"a server that serves no uploads": {code: connect.CodeUnimplemented, next: backoffMin},
-		"a server that is down":           {code: connect.CodeUnavailable, next: backoffMin},
+		"a server that serves no uploads": {code: connect.CodeUnimplemented, next: uploadBackoffMin},
+		"a server that is down":           {code: connect.CodeUnavailable, next: uploadBackoffMin},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -560,12 +560,12 @@ func TestAKickLeavesTheWaitOfAServerThatServesNoUploads(t *testing.T) {
 		stubbed := stub.New(t, unserved)
 		windows := syncOf(s, stubbed.Transport, app.Host{Token: "t"})
 		_, err1 := windows.Pass(t.Context(), assigned(backend.ChatKey), true)
-		windows.Kick()
+		windows.KickRun()
 		next, err2 := windows.Pass(t.Context(), assigned(backend.ChatKey), true)
 		sent, err3 := uploads(stubbed)
-		if err := errors.Join(err1, err2, err3); err != nil || sent != 1 || !next.Equal(refused.Add(backoffMax)) {
+		if err := errors.Join(err1, err2, err3); err != nil || sent != 1 || !next.Equal(refused.Add(uploadBackoffMax)) {
 			t.Errorf("after a Kick, Pass = %v, %v after %d uploads; want the one upload, and the window due in %v",
-				next, err, sent, backoffMax)
+				next, err, sent, uploadBackoffMax)
 		}
 	})
 }

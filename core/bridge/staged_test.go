@@ -70,7 +70,7 @@ func TestARestartLetsGoTheFilesOfTheSendsItLetsGo(t *testing.T) {
 		}
 	}
 	// The process dies as the second send's dispatch begins.
-	pending, waiting := store.InFlight()
+	pending, waiting := store.ReadOutboxStatuses()
 	if err := s.Write(t.Context(), func(q *coredb.Queries) error {
 		return q.ResumeSend(t.Context(), coredb.ResumeSendParams{Pending: pending, Rowid: sends["interrupted.jpg"],
 			Waiting: waiting})

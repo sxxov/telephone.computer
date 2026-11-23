@@ -8,7 +8,7 @@ import (
 	"telephone.computer/shared/searchtext/rebuild"
 )
 
-func (s *Store) RebuildStep(ctx context.Context) (done bool, err error) {
+func (s *Store) RebuildSearchStep(ctx context.Context) (done bool, err error) {
 	return rebuild.RunStep(ctx, s.file, openMessageSearchIndex)
 }
 

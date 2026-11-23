@@ -50,7 +50,7 @@ func (s *Store) ObserveInbox(ctx context.Context, req *corev1.ObserveInboxReques
 			if rows[i], err = inboxRow(chat, networks, now); err != nil {
 				return nil, time.Time{}, err
 			}
-			changes = earliest(changes, muteEnd(chat.MutedUntil, now))
+			changes = pickEarlierChatChange(changes, findChatMuteEnd(chat.MutedUntil, now))
 		}
 		return rows, changes, nil
 	}, corev1.NewObserveInboxResponse, send)
@@ -63,7 +63,7 @@ func inboxRow(chat coredb.InboxRow, networks map[string]string, now time.Time) (
 	row := &corev1.InboxRow{Key: chat.Key, Title: chat.Title, Initials: initials(chat.Title), Avatar: chat.Avatar,
 		AccountKey: chatkey.AccountKey(chat.Network, chat.LoginID), NetworkName: networks[chat.Network],
 		Kind: chatKind(chat.Direct), Unread: uint32(chat.Unread), MarkedUnread: chat.MarkedUnread, Pinned: chat.Pinned,
-		Archived: chat.Archived, Muted: !muteEnd(chat.MutedUntil, now).IsZero(),
+		Archived: chat.Archived, Muted: !findChatMuteEnd(chat.MutedUntil, now).IsZero(),
 		Preview: &corev1.InboxPreview{Preview: &corev1.InboxPreview_Empty_{Empty: &corev1.InboxPreview_Empty{}}}}
 	if chat.SortTs > 0 {
 		row.LastActivityAt = timestamppb.New(time.UnixMilli(chat.SortTs))

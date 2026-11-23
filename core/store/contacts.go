@@ -9,9 +9,9 @@ import (
 	coredb "telephone.computer/core/store/gen"
 )
 
-// Listed is a contact as a login's connector listed them, through bridgev2's provisioning: their network id (the
+// ListedContact is a contact as a login's connector listed them, through bridgev2's provisioning: their network id (the
 // ghost's) and what the connector knows of them, which it composes as it names a ghost (CH-2).
-type Listed struct {
+type ListedContact struct {
 	ID     string `json:"id"`
 	Name   string `json:"name"`
 	Number string `json:"pn"`
@@ -23,7 +23,7 @@ type Listed struct {
 // picture among them. A contact is drawn from their person row, which bridgev2 writes through this store's Matrix side
 // and which follows them, where it has what the listing has; else from the listing, so a contact the phone has never
 // chatted with is listed too. One with neither name nor number is not, since the picker has nothing to draw for them.
-func (s *Store) ObserveContacts(ctx context.Context, network string, contacts []Listed, limit uint32,
+func (s *Store) ObserveContacts(ctx context.Context, network string, contacts []ListedContact, limit uint32,
 	send func(*corev1.ObserveContactsResponse) error) error {
 	encoded, err := json.Marshal(contacts)
 	if err != nil {

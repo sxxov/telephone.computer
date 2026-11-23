@@ -6,9 +6,9 @@ import (
 	corev1 "telephone.computer/core/api/gen/core/v1"
 )
 
-// Observed builds an observed query's response: the generated New<Response> of its method, such as
+// ObservedDiff builds an observed query's response: the generated New<Response> of its method, such as
 // corev1.NewObserveTimelineResponse.
-type Observed[R corev1.ObservedRow, U corev1.ObservedResponse[R]] func(snapshot bool, rows []R,
+type ObservedDiff[R corev1.ObservedRow, U corev1.ObservedResponse[R]] func(snapshot bool, rows []R,
 	changes []*corev1.RowChange) U
 
 // Diff returns the update, built by observed, that turns the rows before into the rows after, and false when they are
@@ -16,7 +16,7 @@ type Observed[R corev1.ObservedRow, U corev1.ObservedResponse[R]] func(snapshot 
 // inserted after its predecessor, and a kept row is moved there unless it is among the most rows that keep their
 // order; a kept row whose content changed is updated. When the changes would outnumber the rows after, it returns a
 // snapshot instead.
-func Diff[R corev1.ObservedRow, U corev1.ObservedResponse[R]](before, after []R, observed Observed[R, U]) (U, bool) {
+func Diff[R corev1.ObservedRow, U corev1.ObservedResponse[R]](before, after []R, observed ObservedDiff[R, U]) (U, bool) {
 	index := make(map[string]int, len(after))
 	for i, row := range after {
 		index[row.GetKey()] = i

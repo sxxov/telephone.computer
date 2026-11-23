@@ -26,7 +26,7 @@ func (c *Core) uploadWindows(ctx context.Context) error {
 	if windows == nil {
 		return nil
 	}
-	assigned, err := windows.Refresh(ctx)
+	assigned, err := windows.RefreshState(ctx)
 	switch {
 	case errors.Is(err, coresync.ErrSignedOut):
 		return nil
@@ -43,6 +43,6 @@ func (c *Core) uploadWindows(ctx context.Context) error {
 // as when the device is back online.
 func (c *Core) kickWindowUploads() {
 	if windows := c.windows.Load(); windows != nil {
-		windows.Kick()
+		windows.KickRun()
 	}
 }

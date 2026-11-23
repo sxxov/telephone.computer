@@ -18,10 +18,6 @@ import (
 	"telephone.computer/shared/procedure"
 )
 
-// ErrSignedOut fails a call the device has no session for: the host's keychain holds no session token. A keychain the
-// host cannot read is the host's own error, never this one.
-var ErrSignedOut = errors.New("the device is signed out: the keychain holds no session token")
-
 // errNoOutcome fails a call whose read of the session token the host answered with no outcome, neither the token nor
 // its absence.
 var errNoOutcome = errors.New("the host's answer to the session token's read has no outcome")

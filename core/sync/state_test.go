@@ -22,7 +22,7 @@ import (
 const other = "9f2b4c1d0e8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c"
 
 // assigned is the chats of keys, as a state at version 1, under the ETag "1", assigns them, holding for no time.
-func assigned(keys ...string) Assigned {
+func assigned(keys ...string) AssignedState {
 	return assignedBy(backend.MakePaidState(1, keys...), `"1"`, time.Time{})
 }
 
@@ -72,7 +72,7 @@ func TestRefreshKeepsTheStateAndNamesItsETag(t *testing.T) {
 		}
 		s := coreSQLite.Open(t)
 		for i, e := range []stub.Exchange{first, unchanged} {
-			got, err := syncOf(s, stub.New(t, e).Transport, app.Host{Token: "t"}).Refresh(t.Context())
+			got, err := syncOf(s, stub.New(t, e).Transport, app.Host{Token: "t"}).RefreshState(t.Context())
 			if err != nil || !got.funded.Funds(backend.ChatKey) || got.funded.Funds(other) || got.etag != tag {
 				t.Errorf("refresh %d = %+v, %v; want backend.ChatKey's chat under the ETag %s", i+1, got, err, tag)
 			}
@@ -142,7 +142,7 @@ func TestANewStateForgetsWhatItNoLongerAssigns(t *testing.T) {
 					t.Fatal(err)
 				}
 				windows := syncOf(s, stub.New(t, first, next).Transport, app.Host{Token: "t"})
-				if _, err := windows.Refresh(t.Context()); err != nil {
+				if _, err := windows.RefreshState(t.Context()); err != nil {
 					t.Fatal(err)
 				}
 				if err := windows.plan(t.Context(), both, tag); err != nil {
@@ -151,7 +151,7 @@ func TestANewStateForgetsWhatItNoLongerAssigns(t *testing.T) {
 				if got := queued(t, s); !slices.Equal(got, []string{backend.ChatKey, other}) {
 					t.Fatalf("the chats with a window waiting are %q; want both", got)
 				}
-				if _, err := windows.Refresh(t.Context()); err != nil {
+				if _, err := windows.RefreshState(t.Context()); err != nil {
 					t.Fatal(err)
 				}
 				if got := queued(t, s); !slices.Equal(got, tc.kept) {
@@ -204,7 +204,7 @@ func TestARefusedChatPlansAgainOnceAnotherAnswerFundsIt(t *testing.T) {
 		windows := syncOf(s, stub.New(t, first, refused, unchanged, again, acknowledged).Transport,
 			app.Host{Token: "t"})
 		for range 3 {
-			assigned, err := windows.Refresh(t.Context())
+			assigned, err := windows.RefreshState(t.Context())
 			if err != nil {
 				t.Fatal(err)
 			}

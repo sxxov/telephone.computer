@@ -17,17 +17,17 @@ const (
 	// liveWait is how long a live upload in the foreground waits for its processing (RFC §7.3), so its summary
 	// arrives in the answer: within the request's bound (window.WaitMax).
 	liveWait = 20 * time.Second
-	// backoffMin is the wait after a window's first failed upload, which doubles with each failure in a row up to
-	// backoffMax.
-	backoffMin = 5 * time.Second
-	backoffMax = time.Hour
+	// uploadBackoffMin is the wait after a window's first failed upload, which doubles with each failure in a row up to
+	// uploadBackoffMax.
+	uploadBackoffMin = 5 * time.Second
+	uploadBackoffMax = time.Hour
 )
 
 // upload uploads up to passUploads windows of the chats of keys that are due, in DueUploads' order, one at a time.
 // After a Kick it first makes due each window a failed upload holds back. A chat the server refuses as in no active
 // Space ends it, and has Run read the server's state before its next pass (stale): a newer state forgets each chat it
 // no longer assigns, so no other chat's window is refused alike. An upload that could not reach the server ends it with
-// errUnreachable, once the failure is recorded. Signed out, it forgets every window and plan (forget).
+// errUnreachable, once the failure is recorded. Signed out, it forgets every window and plan (forgetSession).
 func (s *Sync) upload(ctx context.Context, keys, etag string, foreground bool) error {
 	if s.retry.Swap(false) {
 		if err := s.store.Write(ctx, func(q *coredb.Queries) error {
@@ -51,7 +51,7 @@ func (s *Sync) upload(ctx context.Context, keys, etag string, foreground bool) e
 			s.stale.Store(true)
 			return nil
 		case errors.Is(err, ErrSignedOut):
-			return errors.Join(err, s.forget(ctx))
+			return errors.Join(err, s.forgetSession(ctx))
 		case err != nil:
 			return err
 		}
@@ -59,18 +59,7 @@ func (s *Sync) upload(ctx context.Context, keys, etag string, foreground bool) e
 	return nil
 }
 
-// forgetEveryWindow forgets every window, unsent, and every chat's plan, held or not, as a user's who is gone: signed
-// out, or signed in again as another user (Refresh).
-func forgetEveryWindow(ctx context.Context, q *coredb.Queries) error {
-	if err := q.ForgetEveryUpload(ctx); err != nil {
-		return err
-	}
-	return q.ForgetEveryPlan(ctx)
-}
-
 var (
-	// errUnreachable ends a pass whose upload could not reach the server: the next would fail alike.
-	errUnreachable = errors.New("the server cannot be reached")
 	// errNotAssigned ends a pass whose upload the server refused as of a chat in no active Space of the user's: the
 	// state the device holds is behind the server's, and the next upload may be refused alike until the device reads
 	// it again.
@@ -116,9 +105,9 @@ func (s *Sync) uploadOne(ctx context.Context, u coredb.DueUploadsRow, etag strin
 	unserved := refused != nil && refused.Code() == connect.CodeUnimplemented
 	switch {
 	case unserved:
-		wait, named = backoffMax, true
+		wait, named = uploadBackoffMax, true
 	case !named:
-		wait = backoff.Doubling(backoffMin, backoffMax, u.Failures+1)
+		wait = backoff.Doubling(uploadBackoffMin, uploadBackoffMax, u.Failures+1)
 	}
 	if err := s.store.Write(ctx, func(q *coredb.Queries) error {
 		next := time.Now().Add(wait).UnixMilli()
