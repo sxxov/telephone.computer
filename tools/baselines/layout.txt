@@ -69,8 +69,6 @@ rules: mounts sharedowners testfakes testsubject
 1 testfakes core/sync/state_test.go#core/host/hosttest
 1 testfakes core/sync/sync_test.go#core/host/hosttest
 1 testfakes core/sync/windowtest/windowtest_test.go#core/host/hosttest
-2 mounts schema/api/v1/state.proto#StateService.NewStateServiceHandler
-2 mounts schema/core/v1/host.proto#PlatformHostService.NewPlatformHostServiceClient
 1 testfakes server/alert/alert_test.go#server/deferred/deferredtest
 1 testsubject server/alert/export_test.go#
 1 testfakes server/api/apitest/apitest_test.go#server/store/storetest
