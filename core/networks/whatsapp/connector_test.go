@@ -157,7 +157,7 @@ func startBridge(t *testing.T, server *whatsapptest.Server) started {
 	logged := &logtest.Writer{}
 	core := coreSQLite.Open(t)
 	media := t.TempDir()
-	connector := bridge.New(core, media, logging.New(logged)).Dial(server.Settings())
+	connector := bridge.New(core, media, logging.New(logged)).Dial(server.Settings()).History(product.History)
 	built, err := bridge.Build(upstreamSQLite.Open(t), connector, product.Connector, product.Config,
 		slog.New(slog.NewJSONHandler(logged, &slog.HandlerOptions{Level: slog.LevelError})))
 	if err != nil {

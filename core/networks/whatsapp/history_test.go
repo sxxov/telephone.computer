@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -19,6 +20,7 @@ import (
 	"maunium.net/go/mautrix/bridgev2"
 	"maunium.net/go/mautrix/bridgev2/networkid"
 
+	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/bridge"
 	"telephone.computer/core/networks/whatsapp/config"
 	"telephone.computer/core/networks/whatsapp/whatsapptest"
@@ -368,12 +370,14 @@ func linkHistory(t *testing.T, notice *events.Message) *history {
 	server := whatsapptest.New(t)
 	account := notice.Info.Sender
 	phone := server.PhoneWithLID(user, types.JID{User: account.User, Device: 1, Server: account.Server})
-	// The backfill queue ends once the bridge has stopped, which startBridge's cleanup does before this one runs. A
-	// pass the stop meets as it closes the database waits out bridgev2's error backoff, a minute, first.
-	var queued chan struct{}
+	// The backfill queue and the Matrix side's history end once the bridge has stopped, which startBridge's cleanup
+	// does before this one runs. A pass the stop meets as it closes the database waits out bridgev2's error backoff, a
+	// minute, first.
+	var queued, histories chan struct{}
 	t.Cleanup(func() {
 		if queued != nil {
 			<-queued
+			<-histories
 		}
 	})
 	started := startBridge(t, server)
@@ -388,11 +392,15 @@ func linkHistory(t *testing.T, notice *events.Message) *history {
 	step := byCode(nil)(t, login, phone)
 	synctest.Wait()
 	ul := step.CompleteParams.UserLogin
-	// As the core starts it (core.openBridge), until the bridge stops.
-	queued = make(chan struct{})
+	// As the core starts them (core.openBridge), until the bridge stops.
+	queued, histories = make(chan struct{}), make(chan struct{})
 	go func() {
 		defer close(queued)
 		started.br.RunBackfillQueue()
+	}()
+	go func() {
+		defer close(histories)
+		started.matrix.RunHistory(started.br.BackgroundCtx)
 	}()
 	if err := server.ShareAppStateKey(ul.Client.(*connector.WhatsAppClient).Client.Store.GetJID()); err != nil {
 		t.Fatal(err)
@@ -518,4 +526,118 @@ func (h *history) tagged(when string) {
 // key is the core's key of chat's row.
 func (h *history) key(chat types.JID) string {
 	return chatkey.Of(h.started.network.GetName().NetworkID, string(h.login.ID), string(waid.MakePortalID(chat)))
+}
+
+// The history ring follows a full sync of one chat (RFC §6.4, HI-5). The pairing-history case's account links and its
+// phone sends the long chat's sent messages, saying more remain on it. ObserveChat's row for the chat draws the ring:
+//
+//   - While the backfill queue takes what the phone sent, the dashed arm shows what is still to load, the filled arm
+//     grows, and the faded arm, their sum, stays an estimate, since the phone keeps more.
+//   - SetHistorySync switches the chat to full sync, which asks the phone for the messages before the chat's oldest.
+//     Its answer brings firstAnswer of them and says more remain, so the full sync asks again on its own, and the
+//     second answer brings the rest, to the chat's start.
+//   - Then the total is exact, every message loaded, and the full sync asks for nothing more.
+//
+// Every row the ring draws has its total as loaded plus loading, and loaded never falls.
+func TestTheHistoryRingFollowsAFullSyncOfAChatToItsStart(t *testing.T) {
+	const firstAnswer, secondAnswer = 50, 30 // two requests' worth of older messages, as the phone answers them
+	entries := recordedCase(t, "pairing-history")
+	notice, chunk := recentHistory(t, entries)
+	synctest.Test(t, func(t *testing.T) {
+		h := linkHistory(t, notice)
+		pushed := varied(chunk)
+		long := pushed.Conversations[slices.IndexFunc(pushed.Conversations, isChat(longChat))]
+		ring := h.ring(longChat)
+		h.push(pushed, notice.Message.GetProtocolMessage().GetHistorySyncNotification(), 0)
+		time.Sleep(settle)
+		if !slices.ContainsFunc(ring.drawn(), func(arms *corev1.ChatHistory) bool { return arms.Loading > 0 }) {
+			t.Errorf("the ring drew %v while the queue loaded; want something loading", ring.drawn())
+		}
+		ring.is("once the queue has loaded what the phone sent", &corev1.ChatHistory{Total: sent, Loaded: sent,
+			TotalEstimated: true, Sync: corev1.HistorySync_HISTORY_SYNC_DEFAULT})
+
+		if err := h.started.matrix.SetHistorySync(t.Context(), h.key(longChat), true); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(queueTurn)
+		ring.is("in full sync", &corev1.ChatHistory{Total: sent, Loaded: sent, TotalEstimated: true,
+			Sync: corev1.HistorySync_HISTORY_SYNC_FULL})
+		first := onDemand{chunk: &waHistorySync.HistorySync{SyncType: waHistorySync.HistorySync_ON_DEMAND.Enum(),
+			Conversations: []*waHistorySync.Conversation{{ID: long.ID, Messages: made(long.GetMessages(), firstAnswer,
+				sent),
+				EndOfHistoryTransferType: waHistorySync.Conversation_COMPLETE_BUT_MORE_MESSAGES_REMAIN_ON_PRIMARY.Enum()}}},
+			notice: &waE2E.HistorySyncNotification{SyncType: waE2E.HistorySyncType_ON_DEMAND.Enum(),
+				PeerDataRequestSessionID: proto.String(h.request(long, h.server.Sent()))}}
+		h.push(first.chunk, first.notice, 0)
+		time.Sleep(settle)
+		ring.is("after the first answer", &corev1.ChatHistory{Total: sent + firstAnswer, Loaded: sent + firstAnswer,
+			TotalEstimated: true, Sync: corev1.HistorySync_HISTORY_SYNC_FULL})
+
+		loaded := &waHistorySync.Conversation{ID: long.ID,
+			Messages: slices.Concat(long.GetMessages(), first.chunk.Conversations[0].GetMessages())}
+		rest := onDemand{chunk: &waHistorySync.HistorySync{SyncType: waHistorySync.HistorySync_ON_DEMAND.Enum(),
+			Conversations: []*waHistorySync.Conversation{{ID: long.ID, Messages: made(long.GetMessages(), secondAnswer,
+				sent+firstAnswer),
+				EndOfHistoryTransferType: waHistorySync.Conversation_COMPLETE_AND_NO_MORE_MESSAGE_REMAIN_ON_PRIMARY.Enum()}}},
+			notice: &waE2E.HistorySyncNotification{SyncType: waE2E.HistorySyncType_ON_DEMAND.Enum(),
+				PeerDataRequestSessionID: proto.String(h.request(loaded, h.server.Sent()))}}
+		h.push(rest.chunk, rest.notice, 0)
+		time.Sleep(settle)
+		all := uint64(sent + firstAnswer + secondAnswer)
+		ring.is("at the chat's start", &corev1.ChatHistory{Total: all, Loaded: all,
+			Sync: corev1.HistorySync_HISTORY_SYNC_FULL})
+		time.Sleep(queueTurn)
+		if sends := h.server.Sent(); len(sends) > 0 {
+			t.Errorf("the full sync sent %d messages at the chat's start; want none", len(sends))
+		}
+
+		var before uint64
+		for _, arms := range ring.drawn() {
+			if arms.Total != arms.Loaded+arms.Loading || arms.Loaded < before {
+				t.Errorf("the ring drew %v after %d loaded; want its total as loaded plus loading, and none unloaded",
+					arms, before)
+			}
+			before = arms.Loaded
+		}
+	})
+}
+
+// ring is the history ring of one chat, as ObserveChat's rows draw it: every history it has drawn, in order.
+type ring struct {
+	t     *testing.T
+	mu    sync.Mutex
+	draws []*corev1.ChatHistory
+}
+
+// ring observes chat's row until the test ends.
+func (h *history) ring(chat types.JID) *ring {
+	r := &ring{t: h.t}
+	go func() {
+		_ = h.started.store.ObserveChat(h.t.Context(), &corev1.ObserveChatRequest{ChatKey: h.key(chat)}, nil,
+			func(update *corev1.ObserveChatResponse) error {
+				r.mu.Lock()
+				defer r.mu.Unlock()
+				for _, row := range update.GetRows() {
+					r.draws = append(r.draws, row.GetHistory())
+				}
+				return nil
+			})
+	}()
+	synctest.Wait()
+	return r
+}
+
+// drawn is every history the ring has drawn, in order.
+func (r *ring) drawn() []*corev1.ChatHistory {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Clone(r.draws)
+}
+
+// is checks the ring draws want now.
+func (r *ring) is(when string, want *corev1.ChatHistory) {
+	drawn := r.drawn()
+	if len(drawn) == 0 || !proto.Equal(drawn[len(drawn)-1], want) {
+		r.t.Errorf("%s, the ring draws %v; want %v", when, drawn[max(len(drawn)-1, 0):], want)
+	}
 }

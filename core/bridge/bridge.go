@@ -52,6 +52,8 @@ type Connector struct {
 	// file Stage writes there: stageLimit's, which a test lowers.
 	media      string
 	stageLimit int64
+	// history is the chats' history as their network tells it, which RunHistory keeps (history.go).
+	history history
 }
 
 var (
@@ -64,7 +66,7 @@ var (
 // expects no error back.
 func New(s *store.Store, media string, log *slog.Logger) *Connector {
 	c := &Connector{store: s, log: log, turn: make(chan time.Time, 1), media: media,
-		stageLimit: stageLimit}
+		stageLimit: stageLimit, history: newHistory()}
 	c.turn <- time.Time{}
 	return c
 }
@@ -249,7 +251,7 @@ func (c *Connector) GetMemberInfo(context.Context, id.RoomID, id.UserID) (*event
 
 // BatchSend writes a batch of history, as bridgev2's backfill sends it, in one transaction. Each event's id is the one
 // GenerateDeterministicEventID or GenerateReactionEventID gave it, and its extra says who sent it and which message
-// and part it is.
+// and part it is. Once it commits, RunHistory refreshes the chat's history row.
 func (c *Connector) BatchSend(ctx context.Context, room id.RoomID, req *mautrix.ReqBeeperBatchSend,
 	extras []*bridgev2.MatrixSendExtra,
 ) (*mautrix.RespBeeperBatchSend, error) {
@@ -299,6 +301,7 @@ func (c *Connector) BatchSend(ctx context.Context, room id.RoomID, req *mautrix.
 	if err != nil {
 		return nil, err
 	}
+	c.history.noted(chat)
 	return &mautrix.RespBeeperBatchSend{EventIDs: ids}, nil
 }
 

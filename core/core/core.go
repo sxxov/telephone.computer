@@ -184,6 +184,23 @@ func (c *Core) ObserveChat(ctx context.Context, req *corev1.ObserveChatRequest,
 	return s.ObserveChat(ctx, req, c.networkNames(), send)
 }
 
+// SetHistorySync switches the chat to full sync or back to the default, which its ChatRow's history then shows. A
+// full sync runs through the network's Matrix side (bridge's RunHistory) until the chat's start, and resumes after
+// the core starts again.
+func (c *Core) SetHistorySync(ctx context.Context, req *corev1.SetHistorySyncRequest) (
+	*corev1.SetHistorySyncResponse, error,
+) {
+	br := c.bridge.Load()
+	if br == nil {
+		return nil, ErrNotStarted
+	}
+	full := req.Sync == corev1.HistorySync_HISTORY_SYNC_FULL
+	if err := br.Matrix.(*bridge.Connector).SetHistorySync(ctx, req.ChatKey, full); err != nil {
+		return nil, err
+	}
+	return &corev1.SetHistorySyncResponse{}, nil
+}
+
 // networkNames is each network the core runs, by its id, named by its connector (bridgev2's BridgeName): the one
 // source of a network's name, which ships with the build. It is empty while the core links no network.
 func (c *Core) networkNames() map[string]string {
