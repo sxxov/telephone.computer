@@ -1,7 +1,10 @@
 package bridge
 
 import (
+	"context"
+	"errors"
 	"fmt"
+	"path/filepath"
 	"reflect"
 	"testing"
 	"testing/synctest"
@@ -11,6 +14,8 @@ import (
 	"maunium.net/go/mautrix/bridgev2/database"
 	"maunium.net/go/mautrix/bridgev2/networkid"
 
+	"telephone.computer/core/store"
+	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/shared/sqlitetest"
 )
 
@@ -62,6 +67,64 @@ func TestTheOutboxSendsAtAHumanPaceAcrossChats(t *testing.T) {
 		want := []time.Duration{0, sendGap, 4 * sendGap}
 		if !reflect.DeepEqual(went, want) || reacted != 2*sendGap {
 			t.Errorf("sends went at %v and the reaction at %v; want %v and %v", went, reacted, want, 2*sendGap)
+		}
+	})
+}
+
+// A send whose context ends while it waits for its turn at the door reaches no network, and the outbox lets it go: its
+// row stays pending, and is not unknown at the next start, as a send whose dispatch had begun would be.
+func TestASendWhoseContextEndsAtTheDoorIsLetGo(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		dir := t.TempDir()
+		s, err := store.Open(t.Context(), filepath.Join(dir, "core.sqlite"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		upstream, err := store.OpenNetwork(filepath.Join(dir, "network.sqlite"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, err := start(t.Context(), s, upstream, &network{send: func(*bridgev2.MatrixMessage) (
+			*bridgev2.MatrixMessageResponse, error,
+		) {
+			return &bridgev2.MatrixMessageResponse{DB: &database.Message{ID: "s1", SenderID: me.Sender,
+				Timestamp: at(9)}}, nil
+		}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := b.send(sent(dm, "m1", alice, 1, text("hi"))); err != nil {
+			t.Fatal(err)
+		}
+		if err := b.sendFromApp(t.Context(), dm, 9, "hello"); err != nil {
+			t.Fatal(err)
+		}
+		// The door is busy for sendGap after the first send; this one's context ends before its turn.
+		ctx, cancel := context.WithTimeout(t.Context(), sendGap/2)
+		defer cancel()
+		if err := b.sendFromApp(ctx, dm, 10, "bye"); !errors.Is(err, errNotQueued) {
+			t.Errorf("the send answered %v; want that bridgev2 took no action", err)
+		}
+		b.bridge.Stop()
+		if err := s.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if s, err = store.Open(t.Context(), filepath.Join(dir, "core.sqlite")); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			if err := s.Close(); err != nil {
+				t.Error(err)
+			}
+		})
+		got, err := (&bridged{store: s}).read(t.Context(), dm)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := []coredb.Message{received("m1", 1, "hi"), fromApp("s1", 9, "hello"), pending(10, "bye")}; !reflect.DeepEqual(
+			got.parts, want) {
+			t.Errorf("parts %+v; want %+v", got.parts, want)
 		}
 	})
 }

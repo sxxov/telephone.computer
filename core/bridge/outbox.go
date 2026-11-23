@@ -167,15 +167,24 @@ func messageEvent(chat, rowid int64, body content, replyTo Part, at time.Time) (
 }
 
 // settle is what bridgev2's answer to the send of a row leaves to do. Any refusal, the network's or bridgev2's,
-// reached the row as the send's message status. A send bridgev2 took no action on reached no network: its row stays
-// pending, and the outbox lets it go.
+// reached the row as the send's message status. A send bridgev2 took no action on (ignored) reached no network: its
+// row stays pending, and the outbox lets it go, even when the send's context has ended, as it has for a send that
+// waited at the door past it.
 func (c *Connector) settle(ctx context.Context, rowid int64, res bridgev2.EventHandlingResult) error {
-	if res.Success || res.Queued || res.Error != nil {
+	if !ignored(res) {
 		return nil
 	}
+	ctx = context.WithoutCancel(ctx)
 	return errors.Join(fmt.Errorf("send: %w", errNotQueued), c.write(ctx, "send", func(q *coredb.Queries) error {
 		return q.ReleaseSend(ctx, rowid)
 	}))
+}
+
+// ignored is whether bridgev2 took no action on an event: it answers EventHandlingResultIgnored, which counts as a
+// success, for a room it holds no portal of, and the outbox's door answers it for an event whose context ended before
+// its turn; or it answered neither a success, a queueing nor an error.
+func ignored(res bridgev2.EventHandlingResult) bool {
+	return res.Ignored || !res.Success && !res.Queued && res.Error == nil
 }
 
 // wake dispatches, in the background, the sends left waiting for login to connect (flush). The bridge's background
@@ -288,7 +297,7 @@ func handled(what string, res bridgev2.EventHandlingResult) error {
 	switch {
 	case res.Error != nil:
 		return fmt.Errorf("%s: %w", what, sensitive.NewErr(res.Error))
-	case !res.Success && !res.Queued:
+	case ignored(res):
 		return fmt.Errorf("%s: %w", what, errNotQueued)
 	}
 	return nil
