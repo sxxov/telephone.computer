@@ -965,12 +965,6 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs server/store/tenant/queries.sql#SupersededBy
 1 verbs server/store/tenant/queries.sql#WindowMemories
 1 verbs server/store/tenants_test.go#held
-1 verbs server/suggest/cache.go#Get
-1 verbs server/suggest/cache.go#chatEpochs
-1 verbs server/suggest/cache.go#targetRev
-1 verbs server/suggest/cache_test.go#entry
-1 verbs server/suggest/cache_test.go#got
-1 verbs server/suggest/cache_test.go#space
 1 verbs server/suggest/queries.sql#AccessEpoch
 1 verbs server/suggest/queries.sql#ChatEpochs
 1 verbs server/suggest/queries.sql#Generation

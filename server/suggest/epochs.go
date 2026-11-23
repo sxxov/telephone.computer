@@ -35,11 +35,11 @@ func ReadEpochs(ctx context.Context, tx *sql.Tx, space string, target Target, gr
 	if epochs.Access, err = db.AccessEpoch(ctx, space); err != nil {
 		return epochs, err
 	}
-	if epochs.Target, err = targetRev(ctx, db, target); err != nil {
+	if epochs.Target, err = readTargetRev(ctx, db, target); err != nil {
 		return epochs, err
 	}
 	for owner, chats := range granted {
-		moved, err := chatEpochs(ctx, db, owner, chats)
+		moved, err := readChatEpochs(ctx, db, owner, chats)
 		if err != nil {
 			return epochs, err
 		}

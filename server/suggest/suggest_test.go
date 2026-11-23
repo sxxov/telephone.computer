@@ -25,8 +25,8 @@ var (
 	bobsOther = suggest.Chat{Owner: "bob", Key: "chat-bob-other"}
 )
 
-// space adds family to control.db: what a cache row's access epoch is read from.
-func space(t *testing.T, f *sqltx.File) {
+// addFamily adds family to control.db: what a cache row's access epoch is read from.
+func addFamily(t *testing.T, f *sqltx.File) {
 	write(t, f, func(tx *sql.Tx) error {
 		return controldb.New(tx).AddSpace(t.Context(), controldb.AddSpaceParams{ID: family, Name: "Family",
 			Plan: apiv1.Plan_PLAN_TEAM, Color: apiv1.SpaceColor_SPACE_COLOR_BLUE})
@@ -38,8 +38,8 @@ var key = suggest.Key{Space: family, Target: suggest.Target{Chat: anas, Message:
 // searched are the epochs a search of family read before anything moved.
 var searched = suggest.Epochs{Chats: map[suggest.Chat]int64{anas: 0, bobs: 0}}
 
-// entry is a generation's write of one option, begun at began, from a memory of bob's chat.
-func entry(text string, began int64, epochs suggest.Epochs) suggest.Entry {
+// buildEntry is a generation's write of one option, begun at began, from a memory of bob's chat.
+func buildEntry(text string, began int64, epochs suggest.Epochs) suggest.Entry {
 	return suggest.Entry{Key: key, Generation: time.UnixMilli(began), Epochs: epochs,
 		Dependencies: []suggest.Dependency{{Chat: bobs, Memory: "b-picnic"}},
 		Options:      []suggest.Option{{Text: text, Memories: 1}}}
@@ -51,11 +51,11 @@ func write(t *testing.T, f *sqltx.File, fn func(*sql.Tx) error) {
 	}
 }
 
-// got is the key's options while its row is valid, nil on a miss.
-func got(t *testing.T, f *sqltx.File) []string {
+// readTexts is the key's options while its row is valid, nil on a miss.
+func readTexts(t *testing.T, f *sqltx.File) []string {
 	var texts []string
 	if err := f.Read(t.Context(), func(tx *sql.Tx) error {
-		options, ok, err := suggest.Get(t.Context(), tx, key)
+		options, ok, err := suggest.Find(t.Context(), tx, key)
 		if !ok {
 			return err
 		}
@@ -87,25 +87,25 @@ func TestTheCacheServesARowOnlyWhileItsEpochsHold(t *testing.T) {
 		entries       []suggest.Entry
 		want          []string
 	}{
-		"as written":                         {nil, nil, []suggest.Entry{entry("yes", 1, searched)}, []string{"yes"}},
-		"another chat moved":                 {nil, unrelated, []suggest.Entry{entry("yes", 1, searched)}, []string{"yes"}},
-		"its dependency's chat moved":        {nil, bumpChat, []suggest.Entry{entry("yes", 1, searched)}, nil},
-		"its target replied to":              {nil, bumpTarget, []suggest.Entry{entry("yes", 1, searched)}, nil},
-		"the Space's access changed":         {nil, bumpAccess, []suggest.Entry{entry("yes", 1, searched)}, nil},
-		"a chat moved after the search read": {bumpChat, nil, []suggest.Entry{entry("yes", 1, searched)}, nil},
-		"a reply after the search read":      {bumpTarget, nil, []suggest.Entry{entry("yes", 1, searched)}, nil},
-		"access changed after the search":    {bumpAccess, nil, []suggest.Entry{entry("yes", 1, searched)}, nil},
-		"a dependency the search never read": {nil, nil, []suggest.Entry{entry("yes", 1,
+		"as written":                         {nil, nil, []suggest.Entry{buildEntry("yes", 1, searched)}, []string{"yes"}},
+		"another chat moved":                 {nil, unrelated, []suggest.Entry{buildEntry("yes", 1, searched)}, []string{"yes"}},
+		"its dependency's chat moved":        {nil, bumpChat, []suggest.Entry{buildEntry("yes", 1, searched)}, nil},
+		"its target replied to":              {nil, bumpTarget, []suggest.Entry{buildEntry("yes", 1, searched)}, nil},
+		"the Space's access changed":         {nil, bumpAccess, []suggest.Entry{buildEntry("yes", 1, searched)}, nil},
+		"a chat moved after the search read": {bumpChat, nil, []suggest.Entry{buildEntry("yes", 1, searched)}, nil},
+		"a reply after the search read":      {bumpTarget, nil, []suggest.Entry{buildEntry("yes", 1, searched)}, nil},
+		"access changed after the search":    {bumpAccess, nil, []suggest.Entry{buildEntry("yes", 1, searched)}, nil},
+		"a dependency the search never read": {nil, nil, []suggest.Entry{buildEntry("yes", 1,
 			suggest.Epochs{Chats: map[suggest.Chat]int64{anas: 0}})}, nil},
-		"a newer generation replaces": {nil, nil, []suggest.Entry{entry("old", 1, searched), entry("new", 2, searched)},
+		"a newer generation replaces": {nil, nil, []suggest.Entry{buildEntry("old", 1, searched), buildEntry("new", 2, searched)},
 			[]string{"new"}},
-		"an older generation leaves the newer": {nil, nil, []suggest.Entry{entry("new", 2, searched),
-			entry("old", 1, searched)}, []string{"new"}},
+		"an older generation leaves the newer": {nil, nil, []suggest.Entry{buildEntry("new", 2, searched),
+			buildEntry("old", 1, searched)}, []string{"new"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			f := control.Open(t)
-			space(t, f)
+			addFamily(t, f)
 			if tc.before != nil {
 				write(t, f, tc.before)
 			}
@@ -124,7 +124,7 @@ func TestTheCacheServesARowOnlyWhileItsEpochsHold(t *testing.T) {
 			if tc.after != nil {
 				write(t, f, tc.after)
 			}
-			if got := got(t, f); !slices.Equal(got, tc.want) {
+			if got := readTexts(t, f); !slices.Equal(got, tc.want) {
 				t.Errorf("options %q, want %q", got, tc.want)
 			}
 		})
@@ -146,15 +146,15 @@ func TestARestoreEmptiesWhatWasWrittenBeforeIt(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			f := control.Open(t)
-			space(t, f)
+			addFamily(t, f)
 			write(t, f, func(tx *sql.Tx) error {
-				_, err := suggest.Put(t.Context(), tx, entry("yes", 1, searched), time.UnixMilli(10))
+				_, err := suggest.Put(t.Context(), tx, buildEntry("yes", 1, searched), time.UnixMilli(10))
 				return err
 			})
 			if _, err := suggest.Expire(t.Context(), f, tc.restored); err != nil {
 				t.Fatal(err)
 			}
-			if got := got(t, f); !slices.Equal(got, tc.want) {
+			if got := readTexts(t, f); !slices.Equal(got, tc.want) {
 				t.Errorf("options %q, want %q", got, tc.want)
 			}
 		})

@@ -43,9 +43,9 @@ type Entry struct {
 	Options      []Option
 }
 
-// Get returns k's options while its row is valid, reading through tx: the Space's access epoch, the target's rev and
+// Find returns k's options while its row is valid, reading through tx: the Space's access epoch, the target's rev and
 // the epoch of every chat its options came from are those its generation read. A stale row, or none, is a miss.
-func Get(ctx context.Context, tx *sql.Tx, k Key) ([]Option, bool, error) {
+func Find(ctx context.Context, tx *sql.Tx, k Key) ([]Option, bool, error) {
 	db := suggestdb.New(tx)
 	ids, err := db.ValidRow(ctx, suggestdb.ValidRowParams{SpaceID: k.Space, OwnerID: k.Target.Owner,
 		ChatKey: k.Target.Key, MessageID: k.Target.Message, Model: k.Model, Prompt: k.Prompt})
@@ -111,7 +111,7 @@ func holds(ctx context.Context, db *suggestdb.Queries, e Entry) (bool, error) {
 	if err != nil || access != e.Epochs.Access {
 		return false, err
 	}
-	rev, err := targetRev(ctx, db, e.Target)
+	rev, err := readTargetRev(ctx, db, e.Target)
 	if err != nil || rev != e.Epochs.Target {
 		return false, err
 	}
@@ -123,7 +123,7 @@ func holds(ctx context.Context, db *suggestdb.Queries, e Entry) (bool, error) {
 		byOwner[d.Owner] = append(byOwner[d.Owner], d.Key)
 	}
 	for owner, chats := range byOwner {
-		moved, err := chatEpochs(ctx, db, owner, chats)
+		moved, err := readChatEpochs(ctx, db, owner, chats)
 		if err != nil {
 			return false, err
 		}
@@ -164,8 +164,8 @@ func Expire(ctx context.Context, control *sqltx.File, before time.Time) (n int64
 	return n, err
 }
 
-// targetRev is t's rev: 0 until it moves.
-func targetRev(ctx context.Context, db *suggestdb.Queries, t Target) (int64, error) {
+// readTargetRev is t's rev: 0 until it moves.
+func readTargetRev(ctx context.Context, db *suggestdb.Queries, t Target) (int64, error) {
 	revs, err := db.TargetRev(ctx, suggestdb.TargetRevParams{OwnerID: t.Owner, ChatKey: t.Key, MessageID: t.Message})
 	if err != nil || len(revs) == 0 {
 		return 0, err
@@ -173,8 +173,8 @@ func targetRev(ctx context.Context, db *suggestdb.Queries, t Target) (int64, err
 	return revs[0], nil
 }
 
-// chatEpochs is the epoch of each of owner's chats that has moved; one missing is at 0.
-func chatEpochs(ctx context.Context, db *suggestdb.Queries, owner string, chats []string) (map[Chat]int64, error) {
+// readChatEpochs is the epoch of each of owner's chats that has moved; one missing is at 0.
+func readChatEpochs(ctx context.Context, db *suggestdb.Queries, owner string, chats []string) (map[Chat]int64, error) {
 	rows, err := db.ChatEpochs(ctx, suggestdb.ChatEpochsParams{OwnerID: owner, Chats: chats})
 	if err != nil {
 		return nil, err
