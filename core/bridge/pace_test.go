@@ -128,3 +128,21 @@ func TestASendWhoseContextEndsAtTheDoorIsLetGo(t *testing.T) {
 		}
 	})
 }
+
+// A send that panics at the door still hands the door on: the next send through it goes, sendGap after the first
+// began.
+func TestASendThatPanicsAtTheDoorHandsItOn(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		c := New(nil, t.TempDir(), nil)
+		func() {
+			defer func() { _ = recover() }()
+			_ = c.pace(t.Context(), func() bool { panic("the network panicked") })
+		}()
+		ctx, cancel := context.WithTimeout(t.Context(), sendGap)
+		defer cancel()
+		if err := c.pace(ctx, func() bool { return true }); err != nil {
+			t.Errorf("the send after the panic answered %v; want it gone", err)
+		}
+	})
+}

@@ -16,6 +16,7 @@ import (
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/sensitive"
 	"telephone.computer/shared/sqlitetest"
 )
 
@@ -198,5 +199,14 @@ func TestAFileSendLeavingTheOutboxDeletesItsStagedFile(t *testing.T) {
 					last.MediaJson, err)
 			}
 		})
+	}
+}
+
+// A send's media the outbox cannot read back from its row fails the send with an error that quotes none of it.
+func TestAnUnreadableSendsMediaFailsRedacted(t *testing.T) {
+	t.Parallel()
+	_, err := messageEvent(1, 1, content{media: "{" + logtest.Sentinel}, Part{}, at(9))
+	if want := "send: " + sensitive.Redacted; err == nil || err.Error() != want {
+		t.Errorf("the send answered %v; want %q", err, want)
 	}
 }

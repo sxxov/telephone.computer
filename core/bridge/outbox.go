@@ -157,7 +157,8 @@ func messageEvent(chat, rowid int64, body content, replyTo Part, at time.Time) (
 	content := &event.MessageEventContent{MsgType: event.MsgText, Body: body.text}
 	if body.media != "" {
 		if err := json.Unmarshal([]byte(body.media), content); err != nil {
-			return nil, fmt.Errorf("send: %w", err)
+			// A decoder's error can quote the media it read.
+			return nil, fmt.Errorf("send: %w", sensitive.NewErr(err))
 		}
 		if content.Body = body.text; content.Body == "" {
 			content.Body = content.FileName
@@ -350,13 +351,14 @@ func (c *Connector) pace(ctx context.Context, send func() bool) error {
 	case <-ctx.Done():
 		return ctx.Err()
 	}
+	// The turn goes back however this returns, a panicking send too, so no later send waits for it forever.
+	defer func() { c.turn <- next }()
 	if wait := time.Until(next); wait > 0 {
 		timer := time.NewTimer(wait)
 		defer timer.Stop()
 		select {
 		case <-timer.C:
 		case <-ctx.Done():
-			c.turn <- next
 			return ctx.Err()
 		}
 	}
@@ -364,7 +366,6 @@ func (c *Connector) pace(ctx context.Context, send func() bool) error {
 	if send() {
 		next = began.Add(sendGap)
 	}
-	c.turn <- next
 	return nil
 }
 
