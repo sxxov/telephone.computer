@@ -8,5 +8,5 @@ func loadAverage() (float64, error) {
 	if err != nil {
 		return 0, err
 	}
-	return parseSysctlLoadavg(b)
+	return parseSysctlLoad(b)
 }

@@ -20,9 +20,9 @@ func TestRefusal(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			why := refusal(c.load, maxLoad)
+			why := judgeLoad(c.load, maxLoad)
 			if (why != "") != c.refuse {
-				t.Fatalf("refusal(%v, maxLoad) = %q", c.load, why)
+				t.Fatalf("judgeLoad(%v, maxLoad) = %q", c.load, why)
 			}
 			if c.refuse && (strings.Contains(why, "\n") || !strings.Contains(why, fmt.Sprintf("43.2, over %.1f", maxLoad))) {
 				t.Errorf("the refusal is not one line naming the load and the limit: %q", why)
@@ -53,7 +53,7 @@ func TestParseSysctlLoadavg(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			got, err := parseSysctlLoadavg(c.b)
+			got, err := parseSysctlLoad(c.b)
 			if (err != nil) != c.fail || got != c.want {
 				t.Errorf("parseSysctlLoadavg = %v, %v; want %v, failing %v", got, err, c.want, c.fail)
 			}

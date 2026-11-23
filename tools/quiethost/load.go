@@ -8,8 +8,8 @@ import (
 	"strings"
 )
 
-// refusal is why a measurement must not start at this load, in one line, or "" when the host is quiet enough.
-func refusal(load, limit float64) string {
+// judgeLoad returns why a measurement must not start at this load, in one line, or "" when the host is quiet enough.
+func judgeLoad(load, limit float64) string {
 	if load <= limit {
 		return ""
 	}
@@ -20,8 +20,8 @@ func refusal(load, limit float64) string {
 // loadavgSize is Darwin's struct loadavg on a 64-bit host: fixpt_t ldavg[3], then long fscale on an 8-byte boundary.
 const loadavgSize = 24
 
-// parseSysctlLoadavg reads the one-minute load from Darwin's vm.loadavg, a struct loadavg in the host's byte order.
-func parseSysctlLoadavg(b []byte) (float64, error) {
+// parseSysctlLoad reads the one-minute load from Darwin's vm.loadavg, a struct loadavg in the host's byte order.
+func parseSysctlLoad(b []byte) (float64, error) {
 	if len(b) != loadavgSize {
 		return 0, fmt.Errorf("vm.loadavg is %d bytes, not %d", len(b), loadavgSize)
 	}

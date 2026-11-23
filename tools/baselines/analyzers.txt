@@ -1634,7 +1634,6 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs tools/kotlinrules_test.go#ruleSets
 1 verbs tools/links/links.go#markdown
 1 verbs tools/lint_test.go#refusedImports
-1 verbs tools/quiethost/load.go#refusal
 1 verbs tools/recipes/check.go#bullets
 1 verbs tools/recipes/check.go#checker.names
 1 verbs tools/recipes/check.go#checker.recipe

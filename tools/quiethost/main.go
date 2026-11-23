@@ -30,7 +30,7 @@ func main() {
 		fmt.Printf("quiethost: the host's load is %.2f; the limit is %.2f\n", load, *limit)
 		return
 	}
-	if why := refusal(load, *limit); why != "" {
+	if why := judgeLoad(load, *limit); why != "" {
 		fmt.Fprintln(os.Stderr, why)
 		os.Exit(1)
 	}
