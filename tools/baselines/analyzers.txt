@@ -1700,11 +1700,8 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs tools/tasks_test.go#varsTemplates
 1 verbs tools/tasks_test.go#verificationLoosened
 1 verbs tools/tickets/report.go#boolRank
-1 verbs tools/tickets/report.go#progress
-1 verbs tools/tickets/report.go#table
 1 verbs tools/tickets/review.go#changed
 1 verbs tools/tickets/review.go#reviewer
-1 verbs tools/tickets/review.go#withReviewers
 1 verbs tools/tickets/tickets.go#Plan.Get
 1 verbs tools/tickets/tickets.go#Plan.LastRank
 1 verbs tools/tickets/tickets.go#Plan.NextID

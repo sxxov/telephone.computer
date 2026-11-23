@@ -52,8 +52,8 @@ func changed(root, branch string) ([]string, error) {
 	return strings.Fields(out), nil
 }
 
-// withReviewers returns queue's tickets, each with a copy of its fields that names its reviewer under "review".
-func withReviewers(root string, queue []Ticket) ([]Ticket, error) {
+// addReview returns queue's tickets, each with a copy of its fields that names its reviewer under "review".
+func addReview(root string, queue []Ticket) ([]Ticket, error) {
 	out := make([]Ticket, 0, len(queue))
 	for _, t := range queue {
 		files, err := changed(root, t.Fields["branch"])

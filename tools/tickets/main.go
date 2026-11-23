@@ -111,7 +111,7 @@ func run(root string, args []string, today string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	list := func(tickets []Ticket) error { return table(out, tickets, o.json) }
+	list := func(tickets []Ticket) error { return reportTable(out, tickets, o.json) }
 	switch verb {
 	case "list":
 		return list(p.Sorted(func(t Ticket) bool {
@@ -122,9 +122,9 @@ func run(root string, args []string, today string, out io.Writer) error {
 	case "ready":
 		return list(p.Sorted(func(t Ticket) bool { return p.Ready(t) && matches(t, "role", o.role) }))
 	case "drive":
-		return drive(out, root, p, o.json)
+		return reportDrive(out, root, p, o.json)
 	case "progress":
-		return progress(out, p, o.json)
+		return reportProgress(out, p, o.json)
 	case "new":
 		return create(out, p, args, today, map[string]string{
 			"sprint": o.sprint, "role": o.role, "gate": o.gate, "needs": o.needs, "with": o.with, "risk": o.risk,
@@ -155,7 +155,7 @@ func run(root string, args []string, today string, out io.Writer) error {
 	if err := p.Save(t); err != nil {
 		return err
 	}
-	return table(out, []Ticket{t}, o.json)
+	return reportTable(out, []Ticket{t}, o.json)
 }
 
 // change applies verb, with the arguments after the ticket's id and its -branch flag, to t's fields.

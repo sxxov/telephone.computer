@@ -2,15 +2,14 @@ package main
 
 import (
 	"cmp"
-	"encoding/json"
 	"fmt"
 	"io"
 	"slices"
 	"strings"
 )
 
-// table writes list as a Markdown table, the plan's old status table's columns, or as JSON: each ticket's fields.
-func table(out io.Writer, list []Ticket, asJSON bool) error {
+// reportTable writes list as a Markdown table, the plan's old status table's columns, or as JSON: each ticket's fields.
+func reportTable(out io.Writer, list []Ticket, asJSON bool) error {
 	if asJSON {
 		rows := make([]map[string]string, 0, len(list))
 		for _, t := range list {
@@ -42,14 +41,14 @@ func table(out io.Writer, list []Ticket, asJSON bool) error {
 	return err
 }
 
-// drive writes the review queue, high-risk first and then in the plan's order, each ticket with its reviewer from its
-// branch in the repository in root (reviewer), and what is in progress or blocked.
-func drive(out io.Writer, root string, p *Plan, asJSON bool) error {
+// reportDrive writes the review queue, high-risk first and then in the plan's order, each ticket with its reviewer from
+// its branch in the repository in root (reviewer), and what is in progress or blocked.
+func reportDrive(out io.Writer, root string, p *Plan, asJSON bool) error {
 	queue := p.Sorted(func(t Ticket) bool { return t.status() == reviewMe })
 	slices.SortStableFunc(queue, func(a, b Ticket) int {
 		return boolRank(b.Fields["risk"] == riskHigh) - boolRank(a.Fields["risk"] == riskHigh)
 	})
-	queue, err := withReviewers(root, queue)
+	queue, err := addReview(root, queue)
 	if err != nil {
 		return err
 	}
@@ -75,7 +74,7 @@ func drive(out io.Writer, root string, p *Plan, asJSON bool) error {
 		if _, err := fmt.Fprintf(out, "## %s (%d)\n\n", part.Name, len(part.Tickets)); err != nil {
 			return err
 		}
-		if err := table(out, part.Tickets, false); err != nil {
+		if err := reportTable(out, part.Tickets, false); err != nil {
 			return err
 		}
 		if _, err := fmt.Fprintln(out); err != nil {
@@ -118,9 +117,9 @@ func (c *tally) add(t Ticket) {
 	c.Total++
 }
 
-// progress writes, for each gate and then each sprint in the plan's order, how many tickets are done and how many
+// reportProgress writes, for each gate and then each sprint in the plan's order, how many tickets are done and how many
 // are open by status; a sprint also counts the tickets opened after its first day, the scope it gained on the way.
-func progress(out io.Writer, p *Plan, asJSON bool) error {
+func reportProgress(out io.Writer, p *Plan, asJSON bool) error {
 	work := p.Sorted(func(t Ticket) bool { return t.Fields["kind"] != kindOwner })
 	var gates, sprints []*tally
 	byName := func(list *[]*tally, name string) *tally {
@@ -174,10 +173,4 @@ func progress(out io.Writer, p *Plan, asJSON bool) error {
 	fmt.Fprintf(&b, "Open owner steps: %d (`mise run t list -owner`)\n", owners)
 	_, err := io.WriteString(out, b.String())
 	return err
-}
-
-func writeJSON(out io.Writer, v any) error {
-	enc := json.NewEncoder(out)
-	enc.SetIndent("", "  ")
-	return enc.Encode(v)
 }
