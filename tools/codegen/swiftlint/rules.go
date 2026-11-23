@@ -201,14 +201,14 @@ var Rules = []Rule{
 	},
 
 	// Motion is DesignSystem's Motion folder's: one content switch animates what changes (RFC 6.4), so neither a feature
-	// module nor the rest of DesignSystem animates on its own, and a spike measures the app under the app's own motion.
-	// The timeline spike's SwiftUI list is the control it measures against, animated as SwiftUI's own list is, so it is
-	// exempt by name; the exemption goes with the control.
+	// module nor the rest of DesignSystem animates on its own, and the benchmark measures the app under the app's own
+	// motion. The timeline benchmark's SwiftUI list is the control it measures against, animated as SwiftUI's own list
+	// is, so it is exempt by name; the exemption goes with the control.
 	{
 		ID:       "ad_hoc_animation",
 		Name:     "Ad-hoc animation",
-		Included: []string{"/Packages/Features/", "/Packages/DesignSystem/", "/Spikes/"},
-		Excluded: []string{`/Packages/DesignSystem/Sources/DesignSystem/Motion/`, `/Spikes/TimelineSpike/StackTimeline\.swift`},
+		Included: []string{"/Packages/Features/", "/Packages/DesignSystem/", "/Benchmark/"},
+		Excluded: []string{`/Packages/DesignSystem/Sources/DesignSystem/Motion/`, `/Benchmark/TimelineBenchmark/StackTimeline\.swift`},
 		Regex: `\b(withAnimation|withTransaction|PhaseAnimator|KeyframeAnimator|UIViewPropertyAnimator|CABasicAnimation` +
 			`|CASpringAnimation|CAKeyframeAnimation|CATransition|CAAnimationGroup)\b|\bUIView\.(animate|animateKeyframes)\b` +
 			`|\.(animation|transition|transaction|phaseAnimator|keyframeAnimator)\b`,

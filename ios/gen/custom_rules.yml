@@ -95,8 +95,8 @@ custom_rules:
     severity: error
   ad_hoc_animation:
     name: Ad-hoc animation
-    included: [/Packages/Features/, /Packages/DesignSystem/, /Spikes/]
-    excluded: [/Packages/DesignSystem/Sources/DesignSystem/Motion/, /Spikes/TimelineSpike/StackTimeline\.swift]
+    included: [/Packages/Features/, /Packages/DesignSystem/, /Benchmark/]
+    excluded: [/Packages/DesignSystem/Sources/DesignSystem/Motion/, /Benchmark/TimelineBenchmark/StackTimeline\.swift]
     regex: |-
       \b(withAnimation|withTransaction|PhaseAnimator|KeyframeAnimator|UIViewPropertyAnimator|CABasicAnimation|CASpringAnimation|CAKeyframeAnimation|CATransition|CAAnimationGroup)\b|\bUIView\.(animate|animateKeyframes)\b|\.(animation|transition|transaction|phaseAnimator|keyframeAnimator)\b
     excluded_match_kinds: [comment, doccomment, comment.mark, comment.url, doccomment.field, string]

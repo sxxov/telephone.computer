@@ -1,0 +1,55 @@
+# The iOS timeline benchmark (RFC 13, track U): the app's jank harness, beside the app and never shipped, as
+# android/benchmark is Android's. XcodeGen writes the project into .build/ios-benchmark (mise run test:ios-jank), so
+# nothing here is generated in the tree. TimelineBenchmark plays the fake stream (mise run build:fake-timeline, at
+# mise.toml's FAKE_TIMELINE, which XcodeGen reads from mise's environment) into either candidate timeline list, and
+# TimelineBenchmarkUITests measures them.
+name: Benchmark
+include:
+  - ../base.yml
+settings:
+  base:
+    GENERATE_INFOPLIST_FILE: YES
+packages:
+  CoreClient:
+    path: ../Packages/CoreClient
+  DesignSystem:
+    path: ../Packages/DesignSystem
+targets:
+  TimelineBenchmark:
+    type: application
+    platform: iOS
+    sources:
+      - path: TimelineBenchmark
+      - path: ${FAKE_TIMELINE}
+        buildPhase: resources
+    dependencies:
+      - package: CoreClient
+      - package: DesignSystem
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: computer.telephone.benchmark.timeline
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        TARGETED_DEVICE_FAMILY: "1"
+  TimelineBenchmarkUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: TimelineBenchmarkUITests
+    dependencies:
+      - target: TimelineBenchmark
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: computer.telephone.benchmark.timeline.uitests
+        TEST_TARGET_NAME: TimelineBenchmark
+        SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
+schemes:
+  TimelineBenchmark:
+    build:
+      targets:
+        TimelineBenchmark: all
+        TimelineBenchmarkUITests: [test]
+    test:
+      config: Release
+      targets:
+        - TimelineBenchmarkUITests

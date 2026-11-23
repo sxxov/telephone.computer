@@ -1,4 +1,4 @@
-// Command faketimeline writes the fake timeline stream that both apps' timeline spikes play (RFC 13, track U): what
+// Command faketimeline writes the fake timeline stream that both apps' jank harnesses play (RFC 13, track U): what
 // ObserveTimeline sends of one busy group chat as the core's own store writes it, as core.v1.ObserveTimelineResponse
 // messages, each after its length as a varint (protodelim). It writes the chat into a core.sqlite of its own, opened
 // by core/store, event by event: older pages at the top, arrivals and sends at the bottom, the sends' ticks moving,
@@ -24,18 +24,18 @@ import (
 	"telephone.computer/tools/internal/files"
 )
 
-// The spikes' stream, the flags' defaults: the chat of mixed rows that RFC 13's track U plays, from one seed, written
-// where both spikes' builds read it.
+// The jank harnesses' stream, the flags' defaults: the chat of mixed rows that RFC 13's track U plays, from one seed, written
+// where both harnesses' builds read it.
 const (
-	spikeRows = 10_000
-	spikeSeed = 1
-	spikeFile = ".build/faketimeline/timeline.pb"
+	harnessRows = 10_000
+	harnessSeed = 1
+	harnessFile = ".build/faketimeline/timeline.pb"
 )
 
 func main() {
-	out := flag.String("o", spikeFile, "the file to write, its folder created if need be")
-	rows := flag.Int("rows", spikeRows, "how many rows the chat holds at the end of the stream")
-	seed := flag.Uint64("seed", spikeSeed, "the seed: the same seed writes the same stream")
+	out := flag.String("o", harnessFile, "the file to write, its folder created if need be")
+	rows := flag.Int("rows", harnessRows, "how many rows the chat holds at the end of the stream")
+	seed := flag.Uint64("seed", harnessSeed, "the seed: the same seed writes the same stream")
 	verbose := flag.Bool("verbose", false, "print each update's kind and size")
 	dryRun := flag.Bool("dry-run", false, "print what the stream holds, and write nothing")
 	flag.Bool("yes", false, "accepted for the tools' common contract; this command never prompts")

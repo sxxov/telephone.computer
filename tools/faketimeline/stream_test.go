@@ -20,7 +20,7 @@ import (
 // coreSQLite is the template of the files the stream's chat is written into: migrated core.sqlite, by core/store.
 var coreSQLite = templates.New(store.Open)
 
-// testRows is what a test's chat grows to: enough rows for every kind of event, where the spikes' chat costs seconds
+// testRows is what a test's chat grows to: enough rows for every kind of event, where the harnesses' chat costs seconds
 // of CPU, as ObserveTimeline reads the whole chat again after each event.
 const testRows = 1000
 
@@ -33,9 +33,9 @@ func TestTheFileHoldsWhatTheStoreSentWhileTheChatGrewToItsRows(t *testing.T) {
 		seed uint64
 		rows int
 	}{
-		"the spikes' seed": {seed: spikeSeed, rows: testRows},
-		"another seed":     {seed: 7, rows: testRows},
-		"a small chat":     {seed: 3, rows: 2 * pageRows},
+		"the harnesses' seed": {seed: harnessSeed, rows: testRows},
+		"another seed":        {seed: 7, rows: testRows},
+		"a small chat":        {seed: 3, rows: 2 * pageRows},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

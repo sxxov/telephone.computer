@@ -43,12 +43,11 @@ final class TimelineModel {
     }
 }
 
-/// SpikeConversation is a conversation as RFC 6.4 lays it out, in the design system's ConversationColumn: the timeline,
-/// and under it one bottom inset holding the reply sheet or the strip it shrinks to, and the composer, which the
-/// keyboard raises. The sheet
-/// and the strip switch through ContentSwitch, as the app's do, so the inset changes under the app's own motion. The
-/// sheet's toggle is the spike's own; the app opens the sheet from a suggestion.
-struct SpikeConversation: View {
+/// BenchmarkConversation is a conversation as RFC 6.4 lays it out, in the design system's ConversationColumn: the
+/// timeline, and under it one bottom inset holding the reply sheet or the strip it shrinks to, and the composer, which
+/// the keyboard raises. The sheet and the strip switch through ContentSwitch, as the app's do, so the inset changes
+/// under the app's own motion. The sheet's toggle is the benchmark's own; the app opens the sheet from a suggestion.
+struct BenchmarkConversation: View {
     let setup: Setup
     @State private var model: TimelineModel
     @State private var draft = ""

@@ -5,8 +5,8 @@ import SwiftUI
 /// inverted (RFC 6.4), as SwiftUI means a chat to be built: the scroll view anchors to the bottom
 /// (defaultScrollAnchor), and its one position (scrollPosition) holds the bottom edge from the first rows and with each
 /// new row while at the bottom, or else the row at the viewport's bottom once the user scrolls, so the row on screen
-/// stays as rows arrive elsewhere. Changes animate on the glide spring (C150). It is the timeline spike's second
-/// candidate, which the spike did not choose; it stays here so the measurements can be run again.
+/// stays as rows arrive elsewhere. Changes animate on the glide spring (C150). It is the timeline benchmark's second
+/// candidate, which its measurements did not choose; it stays here so the measurements can be run again.
 struct StackTimeline<Row: Identifiable & Equatable, Cell: View>: View where Row.ID: Sendable {
     let rows: [Row]
     /// Where the harness reads the rows' places, while the meter is on.

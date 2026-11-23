@@ -1,6 +1,6 @@
 import SwiftUI
 
-// A spike measures the app under the app's own motion, so its own animation is reported, at each mark.
+// The benchmark measures the app under the app's own motion, so its own animation is reported, at each mark.
 struct Conversation: View {
     @State private var open = false
 

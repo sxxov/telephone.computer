@@ -1,6 +1,6 @@
 import SwiftUI
 
-// The timeline spike's control list, animated as SwiftUI's own list is: exempt by name, so no finding here.
+// The timeline benchmark's control list, animated as SwiftUI's own list is: exempt by name, so no finding here.
 struct StackTimeline: View {
     let rows: [String]
 

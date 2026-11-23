@@ -2,24 +2,24 @@ import CoreClient
 import DesignSystem
 import SwiftUI
 
-/// The timeline spike: one conversation over the fake stream, in the list the environment names, measured by
+/// The timeline benchmark: one conversation over the fake stream, in the list the environment names, measured by
 /// the UI tests beside it. Its environment, which the UI tests set:
 /// - TIMELINE_LIST: collection (CollectionTimeline, the default) or stack (StackTimeline);
 /// - TIMELINE_STREAM: live (one update per interval, the default) or preload (every update at once, then scroll);
 /// - TIMELINE_INTERVAL_MS: the live interval, 100 by default;
 /// - TIMELINE_METER: 0 turns the jump meter off, as the scroll measurements do, since it reads every frame.
 @main
-struct TimelineSpikeApp: App {
+struct TimelineBenchmarkApp: App {
     private let setup = Setup(ProcessInfo.processInfo.environment)
 
     var body: some Scene {
         WindowGroup {
-            SpikeConversation(setup: setup)
+            BenchmarkConversation(setup: setup)
         }
     }
 }
 
-/// Setup is the spike's configuration and the objects its screen shares with the stream.
+/// Setup is the benchmark's configuration and the objects its screen shares with the stream.
 struct Setup {
     enum List: String {
         case collection, stack
