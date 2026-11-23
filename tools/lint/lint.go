@@ -4,13 +4,10 @@ package lint
 
 import _ "embed"
 
-// Lexicon is verbs.txt: the verbs a function's name may begin with, the vague ones it may not, and the words that
-// ask a yes/no question.
-//
-//go:embed verbs.txt
-var Lexicon string
-
-// Kept is kept.txt: the names the owner keeps though they begin with no verb, each pinned to its file.
-//
-//go:embed kept.txt
-var Kept string
+// The lists are embedded here, beside them, as go:embed cannot reach a parent folder from a rule's package.
+var (
+	//go:embed verbs.txt
+	Lexicon string
+	//go:embed kept.txt
+	Kept string
+)

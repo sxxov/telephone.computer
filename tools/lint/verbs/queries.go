@@ -14,12 +14,10 @@ import (
 	"telephone.computer/tools/lint"
 )
 
-// queryName matches the line that names a sqlc query, which sqlc makes a method of the database's Queries.
 var queryName = regexp.MustCompile(`^--\s*name:\s*(\w+)\s+:\w+`)
 
-// CheckQueries judges the name of each query in the files sqlc.yaml in root lists, as the analyzer judges a
-// method's. A query's name is the name of the method sqlc generates, whose file the analyzer never judges. Each
-// finding is keyed to the query file and the query's name.
+// CheckQueries judges each sqlc query's name as a method's: sqlc makes it the name of a method of the database's
+// Queries, in a generated file the analyzer never judges.
 func CheckQueries(root string) ([]baselines.Finding, error) {
 	r, err := parseRule(lint.Lexicon, lint.Kept)
 	if err != nil {
@@ -58,8 +56,7 @@ func (r rule) checkQueries(root string) ([]baselines.Finding, error) {
 	return findings, nil
 }
 
-// listQueryFiles returns queries, a path sqlc.yaml lists, as the query files it names: itself, or the .sql files of
-// the folder it is, slash-separated from root.
+// listQueryFiles takes a file or a folder of them, as sqlc.yaml may list either.
 func listQueryFiles(root, queries string) ([]string, error) {
 	info, err := os.Stat(filepath.Join(root, queries))
 	if err != nil {
@@ -91,7 +88,7 @@ func (r rule) checkQueryFile(root, file string) ([]baselines.Finding, error) {
 			continue
 		}
 		// A query answers a question through its rows, which sqlc types, so its result is not judged.
-		if message := r.describeFault(match[1], false, nil); message != "" && !r.kept.holds(match[1], file) {
+		if message := r.describeFault(match[1], true, nil); message != "" && !r.kept.holds(match[1], file) {
 			findings = append(findings, baselines.Finding{
 				Key:     baselines.Key{Rule: Analyzer.Name, File: file, Scope: match[1]},
 				Pos:     fmt.Sprintf("%s:%d", file, i+1),

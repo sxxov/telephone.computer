@@ -18,24 +18,20 @@ import (
 	"telephone.computer/tools/lint"
 )
 
-// Analyzer judges the name of every function, method and interface method of ours by the lexicon and kept names in
-// tools/lint.
 var Analyzer = newAnalyzer(lint.Lexicon, lint.Kept)
 
-// A rule is the lexicon a name is judged by and the names the owner keeps.
 type rule struct {
 	lexicon lexicon
 	kept    kept
 }
 
-// parseRule reads a rule from the text of verbs.txt and kept.txt.
 func parseRule(lexiconText, keptText string) (rule, error) {
 	l, lexiconErr := parseLexicon(lexiconText)
 	k, keptErr := parseKept(keptText)
 	return rule{lexicon: l, kept: k}, errors.Join(lexiconErr, keptErr)
 }
 
-// newAnalyzer builds the analyzer from the text of verbs.txt and kept.txt, so a test can hand it its own kept names.
+// newAnalyzer takes the lists' text, so that a test can hand it kept names of its own.
 func newAnalyzer(lexiconText, keptText string) *analysis.Analyzer {
 	r, err := parseRule(lexiconText, keptText)
 	return &analysis.Analyzer{
@@ -52,12 +48,10 @@ func newAnalyzer(lexiconText, keptText string) *analysis.Analyzer {
 	}
 }
 
-// A judge judges the names of one package.
 type judge struct {
 	rule
 	pass *analysis.Pass
-	// interfaces maps a method name to the interfaces that declare it, among those of the package, its imports and
-	// the universe; collectInterfaces fills it once a name needs it.
+	// interfaces is filled when a method's name first fails, since most packages' names never need it.
 	interfaces map[string][]*types.Interface
 }
 
@@ -74,6 +68,7 @@ func (j *judge) judgePackage() {
 				j.judgeFunc(decl, path, inTest)
 			case *ast.GenDecl:
 				j.judgeInterfaces(decl, path)
+				j.judgeFuncVars(decl, path)
 			}
 		}
 	}
@@ -85,7 +80,7 @@ func (j *judge) judgeFunc(decl *ast.FuncDecl, path string, inTest bool) {
 	if !ok || isMandated(decl, j.pass.Pkg.Name(), inTest) {
 		return
 	}
-	message := j.describeFault(name, decl.Recv == nil, fn.Signature())
+	message := j.describeFault(name, decl.Recv != nil, fn.Signature())
 	if message == "" || j.kept.holds(name, path) {
 		return
 	}
@@ -96,8 +91,8 @@ func (j *judge) judgeFunc(decl *ast.FuncDecl, path string, inTest bool) {
 	j.pass.Reportf(decl.Name.Pos(), "%s", message)
 }
 
-// judgeInterfaces judges the methods of each interface decl declares: they name what their implementations do, which
-// the interface exempts from the rule.
+// judgeInterfaces judges the methods an interface declares where it declares them: they name what each
+// implementation does, and the implementations are exempt, so a name judged nowhere else is judged here.
 func (j *judge) judgeInterfaces(decl *ast.GenDecl, path string) {
 	for _, spec := range decl.Specs {
 		spec, ok := spec.(*ast.TypeSpec)
@@ -114,7 +109,7 @@ func (j *judge) judgeInterfaces(decl *ast.GenDecl, path string) {
 				if !ok {
 					continue
 				}
-				if message := j.describeFault(ident.Name, false, fn.Signature()); message != "" &&
+				if message := j.describeFault(ident.Name, true, fn.Signature()); message != "" &&
 					!j.kept.holds(ident.Name, path) {
 					j.pass.Reportf(ident.Pos(), "%s", message)
 				}
@@ -123,37 +118,57 @@ func (j *judge) judgeInterfaces(decl *ast.GenDecl, path string) {
 	}
 }
 
-// describeFault returns what is wrong with a function's name, or "" when nothing is. bare is a function no type
-// declares, and sig its signature, nil when it is unknown, as a query's is.
-func (r rule) describeFault(name string, bare bool, sig *types.Signature) string {
+// judgeFuncVars judges a package variable a function literal initializes as the function it is, so that var chatOf =
+// func(...) is no way around the rule.
+func (j *judge) judgeFuncVars(decl *ast.GenDecl, path string) {
+	for _, spec := range decl.Specs {
+		spec, ok := spec.(*ast.ValueSpec)
+		if !ok || len(spec.Values) != len(spec.Names) {
+			continue
+		}
+		for i, ident := range spec.Names {
+			lit, ok := spec.Values[i].(*ast.FuncLit)
+			if !ok || ident.Name == "_" {
+				continue
+			}
+			sig, ok := j.pass.TypesInfo.TypeOf(lit).(*types.Signature)
+			if !ok {
+				continue
+			}
+			if message := j.describeFault(ident.Name, false, sig); message != "" && !j.kept.holds(ident.Name, path) &&
+				!isConstructor(ident.Name, sig) {
+				j.pass.Reportf(ident.Pos(), "%s", message)
+			}
+		}
+	}
+}
+
+// describeFault returns "" for a sound name. A method that ends in Of is no bare xOf, as its receiver says what it
+// is of. sig is nil for a sqlc query, whose result the rule cannot see.
+func (r rule) describeFault(name string, method bool, sig *types.Signature) string {
 	words := splitWords(name)
 	if len(words) == 0 {
 		return ""
 	}
-	if bare && words[len(words)-1] == "of" {
+	if !method && words[len(words)-1] == "of" {
 		return name + " is a bare xOf: make it a method of what it reads, or begin it with the verb that says what " +
 			"it does"
 	}
 	first := words[0]
-	switch r.lexicon.classify(first) {
-	case acting:
+	switch sense := r.lexicon.classify(first); {
+	case sense == acting, sense == asking && (sig == nil || returnsBool(sig)):
 		return ""
-	case asking:
-		if sig == nil || returnsBool(sig) {
-			return ""
-		}
+	case sense == asking:
 		return fmt.Sprintf("%s begins with %q, which asks a yes/no question, but returns neither a bool nor a bool "+
 			"and an error", name, first)
-	case vague:
+	case sense == vague:
 		return fmt.Sprintf("%s begins with %q, which names no action: begin with the verb that says what it does",
 			name, first)
-	case unlisted:
 	}
 	return fmt.Sprintf("%s does not begin with a verb from tools/lint/verbs.txt: name what it does, to what", name)
 }
 
-// returnsBool reports whether sig returns a bool, or a bool and an error: the answer to a question that asking may
-// fail to get, such as one a database holds.
+// returnsBool takes a bool and an error as an answer too, since asking a database may fail.
 func returnsBool(sig *types.Signature) bool {
 	results := sig.Results()
 	if results.Len() == 0 || results.Len() > 2 ||
@@ -164,8 +179,7 @@ func returnsBool(sig *types.Signature) bool {
 	return ok && basic.Info()&types.IsBoolean != 0
 }
 
-// isMandated reports whether the language or go test names decl: init, a main package's main, and a test, benchmark,
-// fuzz test or example in a test file.
+// isMandated reports the names the language and go test choose, which no rename can change.
 func isMandated(decl *ast.FuncDecl, pkg string, inTest bool) bool {
 	name := decl.Name.Name
 	if decl.Recv != nil {
@@ -186,8 +200,7 @@ func isMandated(decl *ast.FuncDecl, pkg string, inTest bool) bool {
 	return false
 }
 
-// isConstructor reports whether a function named name with signature sig is New, or New followed by the name of the
-// type it returns first, by value or pointer: New, NewServer and newServer returning *Server or *server.
+// isConstructor reports Go's constructor names, New and NewT, where T, the type returned first, says what is made.
 func isConstructor(name string, sig *types.Signature) bool {
 	rest, ok := strings.CutPrefix(name, "New")
 	if !ok {
@@ -209,9 +222,8 @@ func lowerFirst(name string) string {
 	return string(unicode.ToLower(first)) + name[size:]
 }
 
-// isDeclaredByInterface reports whether fn, a method, is one of an interface its receiver's type implements, by value
-// or pointer: one in the universe (error), the package or one it imports. A method of a generic type is not judged
-// against interfaces, since implementing one is undefined for a type its parameters leave open.
+// isDeclaredByInterface leaves out a generic receiver, since types.Implements is undefined for a type its parameters
+// leave open.
 func (j *judge) isDeclaredByInterface(fn *types.Func) bool {
 	recv := types.Unalias(fn.Signature().Recv().Type())
 	if pointer, ok := recv.(*types.Pointer); ok {
@@ -232,10 +244,8 @@ func (j *judge) isDeclaredByInterface(fn *types.Func) bool {
 	return false
 }
 
-// collectInterfaces maps each method name to the interfaces that declare it: the universe's error, and the named
-// interfaces, generic ones aside, that pkg or a package it imports, directly or through another, declares at its top
-// level. An import's import counts, since a type implements fmt.Stringer for fmt's sake in a package that never
-// names fmt.
+// collectInterfaces leaves out generic interfaces, for which types.Implements is undefined, and an import's imports:
+// over this repository those exempted no method that direct imports did not.
 func collectInterfaces(pkg *types.Package) map[string][]*types.Interface {
 	byMethod := map[string][]*types.Interface{}
 	add := func(s *types.Scope) {
@@ -258,21 +268,15 @@ func collectInterfaces(pkg *types.Package) map[string][]*types.Interface {
 		}
 	}
 	add(types.Universe)
-	seen := map[*types.Package]bool{pkg: true}
-	for queue := []*types.Package{pkg}; len(queue) > 0; queue = queue[1:] {
-		add(queue[0].Scope())
-		for _, imported := range queue[0].Imports() {
-			if !seen[imported] {
-				seen[imported] = true
-				queue = append(queue, imported)
-			}
-		}
+	add(pkg.Scope())
+	for _, imported := range pkg.Imports() {
+		add(imported.Scope())
 	}
 	return byMethod
 }
 
-// isFieldAccessor reports whether decl, a method, takes no argument and only returns a field of its receiver, or of
-// a field's: the Go accessor, which is named for the field it reads.
+// isFieldAccessor reports Go's accessor, which takes nothing and returns a field of its receiver (or a field's): Go
+// names it for the field, a noun.
 func isFieldAccessor(info *types.Info, decl *ast.FuncDecl) bool {
 	if decl.Type.Params.NumFields() != 0 || decl.Body == nil || len(decl.Body.List) != 1 ||
 		len(decl.Recv.List[0].Names) != 1 {

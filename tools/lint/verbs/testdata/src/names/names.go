@@ -69,3 +69,14 @@ type leaves interface {
 	drop(path string)
 	isLeaf() int // want `isLeaf begins with "is", which asks a yes/no question`
 }
+
+var tabOf = func(c chat) string { return c.title } // want `tabOf is a bare xOf`
+
+var trimTitle = func(c chat) string { return c.title }
+
+var titled, hasTab = func(c chat) string { return c.title }, func() bool { return true } // want `titled does not begin with a verb`
+
+var _ = func() {}
+
+// A literal called at once makes a value, so the name is a noun.
+var titles = func() []string { return nil }()

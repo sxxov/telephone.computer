@@ -129,7 +129,6 @@ filter
 find
 finish
 fix
-flag
 flatten
 flush
 focus
@@ -162,7 +161,6 @@ index
 insert
 install
 invalidate
-invite
 invoke
 join
 judge
@@ -199,7 +197,6 @@ misdial
 mix
 mount
 move
-mute
 narrow
 navigate
 normalize
@@ -211,8 +208,6 @@ open
 outlive
 overlap
 paint
-pair
-panic
 park
 parse
 pass
@@ -224,7 +219,6 @@ pick
 place
 plan
 plant
-play
 poll
 pop
 post
@@ -269,7 +263,6 @@ refresh
 refuse
 register
 reject
-relay
 release
 remember
 remove
@@ -295,10 +288,8 @@ revoke
 rewrite
 ring
 rotate
-round
 route
 run
-sample
 sanitize
 save
 say
@@ -324,7 +315,6 @@ silence
 skip
 sort
 spell
-spend
 splice
 split
 squeeze

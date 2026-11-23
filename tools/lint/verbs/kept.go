@@ -7,11 +7,9 @@ import (
 	"strings"
 )
 
-// kept is tools/lint/kept.txt: each name the owner keeps, with the files it is kept in.
+// kept maps each name the owner keeps to the files it is kept in.
 type kept map[string][]string
 
-// parseKept reads kept names: `<name> <file>` a line, the file slash-separated from the repository's root, # starting
-// a comment.
 func parseKept(text string) (kept, error) {
 	k := kept{}
 	for i, line := range strings.Split(text, "\n") {
@@ -28,7 +26,8 @@ func parseKept(text string) (kept, error) {
 	return k, nil
 }
 
-// holds reports whether name is kept in the file at path, which may be absolute.
+// holds matches path by its end, as the analyzer sees a file by its absolute path and kept.txt names it from the
+// repository's root.
 func (k kept) holds(name, path string) bool {
 	path = filepath.ToSlash(path)
 	return slices.ContainsFunc(k[name], func(file string) bool {

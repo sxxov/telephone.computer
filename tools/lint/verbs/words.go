@@ -5,9 +5,6 @@ import (
 	"unicode"
 )
 
-// splitWords returns the lower-case words of an identifier, split at underscores, at each upper-case letter that
-// follows a lower-case one, before the last letter of an acronym that a lower-case word goes on from, and around
-// digits: parseChatRoomID is parse, chat, room, id; HTTPServer is http, server; chatIDs is chat, ids.
 func splitWords(name string) []string {
 	var words []string
 	for piece := range strings.SplitSeq(name, "_") {
@@ -23,7 +20,7 @@ func splitWords(name string) []string {
 	return words
 }
 
-// startsWord reports whether a word begins at runes[i], for 0 < i < len(runes).
+// startsWord needs 0 < i < len(runes).
 func startsWord(runes []rune, i int) bool {
 	prev, this := runes[i-1], runes[i]
 	switch {

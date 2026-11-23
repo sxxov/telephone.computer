@@ -39,8 +39,8 @@ func (*Server) Error() string { return "" }
 // String is fmt's Stringer, which the package imports.
 func (s Server) String() string { return fmt.Sprint(s.port) }
 
-// Size is inner's Sizer, which the package imports through middle.
-func (s *Server) Size() int { return middle.Measure(nil) }
+// Size is inner's Sizer, which the package reaches only through middle, whose imports are not searched.
+func (s *Server) Size() int { return middle.Measure(nil) } // want `Size does not begin with a verb`
 
 // Width is no method of an interface Server implements.
 func (s *Server) Width() int { return s.port * 2 } // want `Width does not begin with a verb`

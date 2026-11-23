@@ -205,6 +205,7 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs core/networks/whatsapp/recorder_tap.go#newRecorderMC
 1 verbs core/networks/whatsapp/recorder_tap_test.go#historyIDs
 1 verbs core/networks/whatsapp/recorder_tap_test.go#notified
+1 verbs core/networks/whatsapp/recorder_tap_test.go#panics
 1 verbs core/networks/whatsapp/recorder_tap_test.go#recordedLines
 1 verbs core/networks/whatsapp/reset_test.go#connects.from
 1 verbs core/networks/whatsapp/reset_test.go#connects.handle
@@ -237,6 +238,7 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs core/networks/whatsapp/whatsapptest/noise.go#Server.handshake
 1 verbs core/networks/whatsapp/whatsapptest/noise.go#noiseIV
 1 verbs core/networks/whatsapp/whatsapptest/phone.go#Phone.Asked
+1 verbs core/networks/whatsapp/whatsapptest/phone.go#Phone.pairSuccess
 1 verbs core/networks/whatsapp/whatsapptest/phone.go#Phone.success
 1 verbs core/networks/whatsapp/whatsapptest/phone.go#Server.Phone
 1 verbs core/networks/whatsapp/whatsapptest/phone.go#Server.PhoneWithLID
@@ -269,6 +271,7 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs core/networks/whatsapp/whatsapptest/whatsapptest_test.go#reconnectsOnceTheNetworkIsBack
 1 verbs core/networks/whatsapp/whatsapptest/whatsapptest_test.go#thePhoneOpensItsReuploadRequest
 1 verbs core/replay/audit.go#audit.alphabet
+1 verbs core/replay/audit.go#audit.flag
 1 verbs core/replay/audit.go#audit.notZero
 1 verbs core/replay/audit.go#audit.realTime
 1 verbs core/replay/audit.go#audit.token
@@ -338,6 +341,7 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs core/replay/scrub_digits.go#Scrubber.digitShuffle
 1 verbs core/replay/scrub_digits.go#Scrubber.digits
 1 verbs core/replay/scrub_digits.go#Scrubber.feistelHalf
+1 verbs core/replay/scrub_digits.go#roundDomain
 1 verbs core/replay/scrub_exhaustive_test.go#filledAndScrubbed
 1 verbs core/replay/scrub_exhaustive_test.go#filledValues
 1 verbs core/replay/scrub_exhaustive_test.go#keptPaths
@@ -420,6 +424,7 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs core/store/chat.go#chatKind
 1 verbs core/store/chat.go#chatRow
 1 verbs core/store/chat.go#earliest
+1 verbs core/store/chat.go#muteEnd
 1 verbs core/store/contacts.go#contactRow
 1 verbs core/store/contacts_test.go#contactNames
 1 verbs core/store/diff.go#increasing
@@ -460,6 +465,7 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs core/store/queries.sql#MessagesByID
 1 verbs core/store/queries.sql#MessagesOf
 1 verbs core/store/queries.sql#MessagesToPlan
+1 verbs core/store/queries.sql#MuteChat
 1 verbs core/store/queries.sql#NextUpload
 1 verbs core/store/queries.sql#NextWaitingSend
 1 verbs core/store/queries.sql#OwnSender
@@ -667,6 +673,7 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs server/billing/bench_test.go#bench.state
 1 verbs server/billing/bench_test.go#bench.versions
 1 verbs server/billing/bench_test.go#googleKeys
+1 verbs server/billing/bench_test.go#playBody
 1 verbs server/billing/bench_test.go#signed
 1 verbs server/billing/billing.go#earlier
 1 verbs server/billing/billing.go#later
@@ -675,6 +682,7 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs server/billing/billing.go#paying
 1 verbs server/billing/google.go#play.notification
 1 verbs server/billing/google.go#play.purchase
+1 verbs server/billing/google.go#playState
 1 verbs server/billing/google_test.go#mustJSON
 1 verbs server/billing/google_test.go#mustPush
 1 verbs server/billing/notify_test.go#linked
@@ -682,6 +690,8 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs server/billing/purchase_test.go#appleAnswers
 1 verbs server/billing/purchase_test.go#appleBought
 1 verbs server/billing/purchase_test.go#googlePlay
+1 verbs server/billing/purchase_test.go#playAnswers
+1 verbs server/billing/purchase_test.go#playBought
 1 verbs server/billing/purchase_test.go#twice
 1 verbs server/billing/queries.sql#SpacePaidByAnother
 1 verbs server/billing/queries.sql#UserExists
@@ -690,18 +700,23 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs server/billing/roots.go#AppleRoots
 1 verbs server/billing/service.go#Service.appleCurrent
 1 verbs server/billing/service.go#Service.appleProof
+1 verbs server/billing/service.go#Service.playCurrent
 1 verbs server/billing/service.go#Service.purchase
 1 verbs server/billing/service.go#Service.refusal
 1 verbs server/billing/service.go#view
 1 verbs server/billing/storefixture_test.go#AppleChain.Roots
 1 verbs server/billing/storefixture_test.go#AppleNotification
 1 verbs server/billing/storefixture_test.go#AppleTransaction
+1 verbs server/billing/storefixture_test.go#PlayChanged
+1 verbs server/billing/storefixture_test.go#PlayPurchase
 1 verbs server/billing/stores.go#appStoreAPI.status
 1 verbs server/billing/stores.go#appStoreAPI.token
 1 verbs server/billing/stores.go#playAPI.purchase
 1 verbs server/billing/stores_test.go#appStoreClient
 1 verbs server/billing/stores_test.go#appleStatuses
 1 verbs server/billing/stores_test.go#mustKey
+1 verbs server/billing/stores_test.go#playAssertion
+1 verbs server/billing/stores_test.go#playClient
 1 verbs server/billing/stores_test.go#purchaseRead
 1 verbs server/billing/stores_test.go#secretPEM
 1 verbs server/billing/stores_test.go#tokenExchange
@@ -832,6 +847,7 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs server/identity/idtoken/idtoken_test.go#published
 1 verbs server/identity/idtoken/keys.go#keySet.key
 1 verbs server/identity/idtoken/push.go#Checker.Pushes
+1 verbs server/identity/links.go#InviteLink
 1 verbs server/identity/push_test.go#challenged
 1 verbs server/identity/push_test.go#delivered
 1 verbs server/identity/push_test.go#ringing
@@ -851,6 +867,7 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs server/ingest/plan.go#participants.of
 1 verbs server/ingest/process_test.go#at
 1 verbs server/ingest/process_test.go#prior
+1 verbs server/ingest/process_test.go#sample
 1 verbs server/ingest/process_test.go#text
 1 verbs server/ingest/process_test.go#v1Window
 1 verbs server/ingest/replyability.go#callOf
@@ -881,6 +898,7 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs server/llm/costs.go#tokenUsage
 1 verbs server/llm/costs.go#unknownUsage
 1 verbs server/llm/dispatch.go#refusalOf
+1 verbs server/llm/dispatch.go#spendLimit
 1 verbs server/llm/dispatch.go#transportFailure
 1 verbs server/llm/encode.go#Measure.size
 1 verbs server/llm/encode.go#Size
@@ -924,6 +942,7 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs server/push/fcm/fcm_test.go#sent
 1 verbs server/push/fcm/fcmtest/fcmtest.go#Config
 1 verbs server/push/fcm/fcmtest/fcmtest.go#Rung
+1 verbs server/push/push.go#Bells.Relay
 1 verbs server/push/push_test.go#delivered
 1 verbs server/push/push_test.go#pending
 1 verbs server/push/push_test.go#refused
@@ -1000,6 +1019,7 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs server/store/control/queries.sql#DeviceSignedIn
 1 verbs server/store/control/queries.sql#DueDeferred
 1 verbs server/store/control/queries.sql#EvictPushLogin
+1 verbs server/store/control/queries.sql#Invite
 1 verbs server/store/control/queries.sql#LiveInvite
 1 verbs server/store/control/queries.sql#LoginRungAt
 1 verbs server/store/control/queries.sql#RecolorSpace
@@ -1109,6 +1129,7 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs shared/logging/attr.go#Attrs.Files
 1 verbs shared/logging/attr.go#Attrs.Kind
 1 verbs shared/logging/attr.go#Attrs.Offered
+1 verbs shared/logging/attr.go#Attrs.Panic
 1 verbs shared/logging/attr.go#Attrs.Percent
 1 verbs shared/logging/attr.go#Attrs.Procedure
 1 verbs shared/logging/attr.go#Attrs.Provider
@@ -1311,6 +1332,7 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs tools/appbuilds_test.go#appSteps
 1 verbs tools/appbuilds_test.go#deleted
 1 verbs tools/appbuilds_test.go#deletedBefore
+1 verbs tools/appbuilds_test.go#flagName
 1 verbs tools/appbuilds_test.go#gradleSteps
 1 verbs tools/appbuilds_test.go#readsAsWritten
 1 verbs tools/appbuilds_test.go#shellCommands
@@ -1548,6 +1570,7 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs tools/drill/synthetic/verify.go#Verified.problem
 1 verbs tools/driver/driver.go#scope
 1 verbs tools/driver/fixture.go#FixtureEnv
+1 verbs tools/driver/marks.go#pair
 1 verbs tools/faketimeline/chat.go#generator.author
 1 verbs tools/faketimeline/chat.go#generator.burst
 1 verbs tools/faketimeline/chat.go#generator.eligibleGap
@@ -1799,6 +1822,7 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs tools/recipes/resolve.go#receiverType
 1 verbs tools/recipes/resolve.go#textDeclares
 1 verbs tools/recipes/sample_test.go#editedFS.hidden
+1 verbs tools/recipes/sample_test.go#sampleProblems
 1 verbs tools/sensitive_test.go#exportedTypes
 1 verbs tools/sensitivity/queued.go#Queued
 1 verbs tools/sensitivity/queued.go#refused
