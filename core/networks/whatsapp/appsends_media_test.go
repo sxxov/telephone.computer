@@ -18,7 +18,8 @@ import (
 	"telephone.computer/shared/logtest"
 )
 
-// sentFile is the file the app sends for a recorded media message, written to dir, with the message's caption: of
+// sentFile is the file the app sends for a recorded media message, staged in the outbox's media directory dir under
+// its name, with the message's caption: of
 // its kind, type, name, pixels and length, and as long as its file, so the connector sends what the line records but
 // for the file's bytes, which no recording keeps. A photo is a JPEG of its pixels, padded to its length past its end,
 // which a decoder never reads; any other file is logtest.Sentinel over and over. A message with no media is nil.
@@ -62,8 +63,8 @@ func sentFile(t *testing.T, dir string, message *waE2E.Message) (*bridge.File, s
 		t.Fatalf("the recorded %s's file is %d bytes, which a file of its kind cannot be", file.Kind, length)
 	}
 	data.Truncate(int(length))
-	file.Path = filepath.Join(dir, file.Name)
-	if err := os.WriteFile(file.Path, data.Bytes(), 0o600); err != nil {
+	file.Staged = file.Name
+	if err := os.WriteFile(filepath.Join(dir, file.Staged), data.Bytes(), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	return &file, caption
@@ -102,7 +103,7 @@ func TestAPhotosThumbnailTakesBoundedMemory(t *testing.T) {
 		played := linkAppSends(t, entries)
 		played.serve(entries[0])
 		played.serve(entries[1])
-		path := filepath.Join(t.TempDir(), "photo.jpg")
+		path := filepath.Join(played.started.media, "photo.jpg")
 		// Decoding its pixels would take 96 MiB, four times the budget, for a few hundred bytes.
 		if err := os.WriteFile(path, declaringJPEG(t, 8192, 8192), 0o600); err != nil {
 			t.Fatal(err)
@@ -111,7 +112,7 @@ func TestAPhotosThumbnailTakesBoundedMemory(t *testing.T) {
 		// Not parallel, so no other test's allocations join the count.
 		before := heapAllocated()
 		_, err := played.started.matrix.Send(t.Context(), played.chat, bridge.Text{At: time.Now(), File: &bridge.File{
-			Kind: event.MsgImage, Path: path, Name: "photo.jpg", Mime: "image/jpeg", Width: 8192, Height: 8192}})
+			Kind: event.MsgImage, Staged: "photo.jpg", Name: "photo.jpg", Mime: "image/jpeg", Width: 8192, Height: 8192}})
 		synctest.Wait()
 		if allocated := heapAllocated() - before; allocated > phoneBudget {
 			t.Errorf("sending the photo allocated %d MiB; want at most the phone's %d MiB", allocated>>20,

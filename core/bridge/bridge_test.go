@@ -63,6 +63,8 @@ type network struct {
 	// reacted are the user's reactions in this app that reached the network, in turn, as their emoji; an unreaction
 	// as "". bridgev2 hands each to the client in the call that queues it.
 	reacted []string
+	// media is the outbox's media directory, or "" for one that holds no file.
+	media string
 	// offline is a login that is not logged in, as a client whose connection is down says: bridgev2 hands it nothing.
 	offline atomic.Bool
 }
@@ -166,7 +168,7 @@ func startLogging(ctx context.Context, s *store.Store, upstream *sql.DB, n *netw
 	error,
 ) {
 	logged := &logtest.Writer{}
-	matrix := New(s, logging.New(io.MultiWriter(logged, side)))
+	matrix := New(s, n.media, logging.New(io.MultiWriter(logged, side)))
 	network := &bridgetest.Network{ID: testNetwork,
 		Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return client{n} }}
 	built, err := Build(upstream, matrix, network, Config(),

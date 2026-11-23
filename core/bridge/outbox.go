@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"time"
 
 	"maunium.net/go/mautrix/bridgev2"
@@ -37,13 +36,14 @@ type Text struct {
 	At time.Time
 }
 
-// File is a file the user sends from this device: a photo, a video, an audio message or any other file. The outbox
-// reads it from Path each time it dispatches the send, so it stays there until the send leaves the outbox.
+// File is a file the user sends from this device: a photo, a video, an audio message or any other file. The core
+// stages it in the outbox's media directory (New), and the outbox reads it from there each time it dispatches the send
+// (openStaged), so it stays there until the send leaves the outbox.
 type File struct {
 	// Kind is the message's: event.MsgImage, MsgVideo, MsgAudio or MsgFile.
 	Kind event.MessageType
-	// Path is the file on this device.
-	Path string
+	// Staged is the file's name in the media directory: one name, no path.
+	Staged string
 	// Name is the file's name as the chat shows it, and Mime its media type.
 	Name, Mime string
 	// Width and Height are a photo's or a video's size in pixels, and Duration a video's or an audio message's length;
@@ -54,15 +54,19 @@ type File struct {
 	Voice bool
 }
 
-// content is the Matrix content of the file sent with caption, as a Matrix client sends one: its body the caption, or
-// the file's name when it has none, and its media named by the file's content URI on this device (fileURI). Its size
-// is the file's as it stands now.
-func (f *File) content(caption string) (*event.MessageEventContent, error) {
-	stat, err := os.Stat(f.Path)
+// content is the Matrix content of the file sent with caption from media, as a Matrix client sends one: its body the
+// caption, or the file's name when it has none, and its media named by the staged file's content URI (fileURI). Its
+// size is the file's as it stands now. A file openStaged refuses has none.
+func (f *File) content(media, caption string) (*event.MessageEventContent, error) {
+	file, err := openStaged(media, f.Staged)
 	if err != nil {
 		return nil, err
 	}
-	c := &event.MessageEventContent{MsgType: f.Kind, Body: caption, FileName: f.Name, URL: fileURI(f.Path),
+	stat, err := file.Stat()
+	if err := errors.Join(err, file.Close()); err != nil {
+		return nil, err
+	}
+	c := &event.MessageEventContent{MsgType: f.Kind, Body: caption, FileName: f.Name, URL: fileURI(f.Staged),
 		Info: &event.FileInfo{MimeType: f.Mime, Size: int(stat.Size()), Width: f.Width, Height: f.Height,
 			Duration: int(f.Duration.Milliseconds())}}
 	if caption == "" {
@@ -100,7 +104,7 @@ func (c *Connector) Send(ctx context.Context, chat int64, text Text) (int64, err
 	}
 	body := content{text: text.Body}
 	if text.File != nil {
-		file, err := text.File.content(text.Body)
+		file, err := text.File.content(c.media, text.Body)
 		if err == nil {
 			body, err = contentOf(file, nil)
 		}

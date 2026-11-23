@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 
 	"maunium.net/go/mautrix/bridgev2"
@@ -24,8 +25,8 @@ func TestAFileSendReachesTheNetworkWithTheFileOnThisDevice(t *testing.T) {
 	for name, caption := range map[string]string{"with a caption": "look", "with no caption": ""} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			file := filepath.Join(t.TempDir(), "photo.jpg")
-			if err := os.WriteFile(file, []byte(logtest.Sentinel), 0o600); err != nil {
+			media := t.TempDir()
+			if err := os.WriteFile(filepath.Join(media, "photo.jpg"), []byte(logtest.Sentinel), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			var got *event.MessageEventContent
@@ -36,7 +37,7 @@ func TestAFileSendReachesTheNetworkWithTheFileOnThisDevice(t *testing.T) {
 				MimeTypes: map[string]event.CapabilitySupportLevel{"image/jpeg": event.CapLevelFullySupported},
 				Caption:   event.CapLevelFullySupported,
 			}}}
-			n := &network{features: photos, send: func(msg *bridgev2.MatrixMessage) (*bridgev2.MatrixMessageResponse,
+			n := &network{features: photos, media: media, send: func(msg *bridgev2.MatrixMessage) (*bridgev2.MatrixMessageResponse,
 				error,
 			) {
 				got = msg.Content
@@ -61,7 +62,7 @@ func TestAFileSendReachesTheNetworkWithTheFileOnThisDevice(t *testing.T) {
 				t.Fatal(err)
 			}
 			if _, err := b.matrix.Send(t.Context(), rows.chat.ID, Text{Body: caption, At: at(9), File: &File{
-				Kind: event.MsgImage, Path: file, Name: "photo.jpg", Mime: "image/jpeg", Width: 640, Height: 480,
+				Kind: event.MsgImage, Staged: "photo.jpg", Name: "photo.jpg", Mime: "image/jpeg", Width: 640, Height: 480,
 			}}); err != nil {
 				t.Fatal(err)
 			}
@@ -85,6 +86,56 @@ func TestAFileSendReachesTheNetworkWithTheFileOnThisDevice(t *testing.T) {
 			if last.Text != caption || last.MediaJson == "" || last.Status != corev1.MessageStatus_MESSAGE_STATUS_SENT {
 				t.Errorf("the send's row is %q with media %q, %s; want %q with its media, sent", last.Text,
 					last.MediaJson, last.Status, caption)
+			}
+		})
+	}
+}
+
+// The outbox sends only a regular file in its media directory, by its name there: a path out of the directory, a
+// symlink, a device and a pipe are each refused when the user sends it, and when the network's connector reads it, at
+// once, so none reads another file of the device or a read that never ends.
+func TestTheOutboxSendsOnlyARegularFileInItsMediaDirectory(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		staged string
+		make   func(dir string) error
+	}{
+		"a path out of the directory": {staged: "../core.sqlite", make: func(dir string) error {
+			return os.WriteFile(filepath.Join(dir, "..", "core.sqlite"), []byte(logtest.Sentinel), 0o600)
+		}},
+		"a device":  {staged: "/dev/zero"},
+		"a symlink": {staged: "photo.jpg", make: func(dir string) error { return os.Symlink("/dev/zero", filepath.Join(dir, "photo.jpg")) }},
+		"a pipe":    {staged: "photo.jpg", make: func(dir string) error { return syscall.Mkfifo(filepath.Join(dir, "photo.jpg"), 0o600) }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			media := filepath.Join(t.TempDir(), "media")
+			if err := os.Mkdir(media, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if tc.make != nil {
+				if err := tc.make(media); err != nil {
+					t.Fatal(err)
+				}
+			}
+			b, err := start(t.Context(), coreSQLite.Open(t), sqlitetest.Empty.Open(t), &network{media: media})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(b.bridge.Stop)
+			if err := b.send(sent(dm, "m1", alice, 1, text("hi"))); err != nil {
+				t.Fatal(err)
+			}
+			rows, err := b.read(t.Context(), dm)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := b.matrix.Send(t.Context(), rows.chat.ID, Text{At: at(9), File: &File{Kind: event.MsgImage,
+				Staged: tc.staged, Name: "photo.jpg", Mime: "image/jpeg"}}); err == nil {
+				t.Error("the send of it was taken")
+			}
+			if data, err := b.bridge.Bot.DownloadMedia(t.Context(), fileURI(tc.staged), nil); err == nil {
+				t.Errorf("the connector read %d bytes of it", len(data))
 			}
 		})
 	}

@@ -34,7 +34,12 @@ func (c *Core) openBridge(ctx context.Context, dir string, s *store.Store) (*bri
 	if err != nil {
 		return nil, err
 	}
-	matrix := bridge.New(s, c.log)
+	// The files the user sends wait here until they leave the outbox (bridge.File).
+	sending := filepath.Join(dir, "sending")
+	if err := os.MkdirAll(sending, 0700); err != nil {
+		return nil, errors.Join(err, db.Close())
+	}
+	matrix := bridge.New(s, sending, c.log)
 	if c.network.Dial != nil {
 		matrix.Dial(*c.network.Dial)
 	}

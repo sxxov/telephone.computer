@@ -48,6 +48,8 @@ type Connector struct {
 	dial   *exhttp.ClientSettings
 	// turn is the outbox's door (pace): it holds when the next send may go, and a dispatch takes it while it runs.
 	turn chan time.Time
+	// media is the directory of the files the user sends from this device (File.Staged).
+	media string
 }
 
 var (
@@ -55,10 +57,11 @@ var (
 	_ bridgev2.MatrixConnectorWithHTTPSettings = (*Connector)(nil)
 )
 
-// New is the Matrix side of a bridge that writes to s, for bridgev2.NewBridge. It logs to log, a logger of
-// shared/logging's, what it fails to record where bridgev2 expects no error back.
-func New(s *store.Store, log *slog.Logger) *Connector {
-	c := &Connector{store: s, log: log, turn: make(chan time.Time, 1)}
+// New is the Matrix side of a bridge that writes to s, for bridgev2.NewBridge, whose outbox sends the files in the
+// directory media (File.Staged). It logs to log, a logger of shared/logging's, what it fails to record where bridgev2
+// expects no error back.
+func New(s *store.Store, media string, log *slog.Logger) *Connector {
+	c := &Connector{store: s, log: log, turn: make(chan time.Time, 1), media: media}
 	c.turn <- time.Time{}
 	return c
 }

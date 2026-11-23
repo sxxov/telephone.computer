@@ -148,6 +148,7 @@ type started struct {
 	store   *store.Store
 	logged  *logtest.Writer
 	matrix  *bridge.Connector // the core's Matrix side, which the outbox sends through
+	media   string            // the outbox's media directory, where a file the app sends is staged
 }
 
 // startBridge starts bridgev2 over the product's WhatsApp network and the core's Matrix side, dialing server alone.
@@ -155,7 +156,8 @@ func startBridge(t *testing.T, server *whatsapptest.Server) started {
 	product := whatsapp.New()
 	logged := &logtest.Writer{}
 	core := coreSQLite.Open(t)
-	connector := bridge.New(core, logging.New(logged)).Dial(server.Settings())
+	media := t.TempDir()
+	connector := bridge.New(core, media, logging.New(logged)).Dial(server.Settings())
 	built, err := bridge.Build(upstreamSQLite.Open(t), connector, product.Connector, product.Config,
 		slog.New(slog.NewJSONHandler(logged, &slog.HandlerOptions{Level: slog.LevelError})))
 	if err != nil {
@@ -170,7 +172,7 @@ func startBridge(t *testing.T, server *whatsapptest.Server) started {
 	// which then outlives the bubble. Each goroutine the start spawned runs to its first block before the test goes on.
 	synctest.Wait()
 	return started{br: br, network: whatsapp.Upstream(product.Connector), store: core, logged: logged,
-		matrix: connector}
+		matrix: connector, media: media}
 }
 
 // byCode links by pairing code: the user gives the account's number, and the phone's owner types the code the login

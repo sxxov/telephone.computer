@@ -237,7 +237,7 @@ func (a *appSends) send(entry replay.Entry, line *replay.SendResult) {
 	}
 	text := bridge.Text{Body: line.Message.GetConversation() + line.Message.GetExtendedTextMessage().GetText(),
 		At: time.Now()}
-	if file, caption := sentFile(a.t, a.t.TempDir(), line.Message); file != nil {
+	if file, caption := sentFile(a.t, a.started.media, line.Message); file != nil {
 		text.Body, text.File = caption, file
 	}
 	var target *database.Message

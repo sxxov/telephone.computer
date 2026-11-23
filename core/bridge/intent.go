@@ -166,18 +166,6 @@ func (i *intent) MarkTyping(context.Context, id.RoomID, bridgev2.TypingType, tim
 	return nil
 }
 
-// DownloadMedia reads a file the user sends from this device, which the outbox's message event names (fileURI), for
-// the network's connector to upload. Any other media is the network's, and refused (errNoMedia).
-func (i *intent) DownloadMedia(_ context.Context, uri id.ContentURIString, _ *event.EncryptedFileInfo) ([]byte,
-	error,
-) {
-	path, ok := fileOf(uri)
-	if !ok {
-		return nil, errNoMedia
-	}
-	return os.ReadFile(path)
-}
-
 func (i *intent) DownloadMediaToFile(context.Context, id.ContentURIString, *event.EncryptedFileInfo, bool,
 	func(*os.File) error,
 ) error {

@@ -139,7 +139,7 @@ func linking(t *testing.T, log io.Writer, process func() bridgev2.LoginProcess) 
 	network := &bridgetest.Network{ID: "testnet", Flows: []bridgev2.LoginFlow{{ID: "code", Name: "Pairing code",
 		Description: "Type a code into the app"}}, Login: func(string) bridgev2.LoginProcess { return process() },
 		Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return &remote{} }}
-	built, err := bridge.Build(sqlitetest.Empty.Open(t), bridge.New(c.store.Load(), logging.New(io.Discard)), network,
+	built, err := bridge.Build(sqlitetest.Empty.Open(t), bridge.New(c.store.Load(), t.TempDir(), logging.New(io.Discard)), network,
 		&bridgeconfig.BridgeConfig{}, logging.New(io.Discard))
 	if err != nil {
 		t.Fatal(err)
