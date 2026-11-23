@@ -10,22 +10,19 @@ import (
 
 	"telephone.computer/tools/codegen/lang"
 	"telephone.computer/tools/internal/privacy"
+	"telephone.computer/tools/internal/scope"
 )
 
 // api is what the app languages share: every method of the generated files, checked against the conventions.
 type api struct {
 	methods   []*method                                   // what the apps call on the core
-	host      []*method                                   // what the core calls on the app: hostService's
+	host      []*method                                   // what the core calls on the app: scope.HostService's
 	rows      map[protoreflect.FullName]bool              // the rows of observed queries
 	responses map[protoreflect.FullName]*protogen.Message // observed queries' responses, with their rows
 }
 
-// hostService is the one service the app answers and the core calls: the platform host. Every other service is the
-// core's, which the apps call.
-const hostService = "PlatformHostService"
-
 // isHost reports the platform host's service.
-func isHost(s *protogen.Service) bool { return s.Desc.Name() == hostService }
+func isHost(s *protogen.Service) bool { return s.Desc.Name() == scope.HostService }
 
 // method is one RPC. An observed one streams snapshots and changes of row, in the shape core.v1.RowChange describes.
 type method struct {

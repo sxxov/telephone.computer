@@ -88,6 +88,11 @@ const (
 	ServerSuffix  = "server"
 )
 
+// HostService is the one service the app answers and the core calls: the platform host. Every other service of the
+// core's schema is the core's, which the apps call. The schema marks it by nothing but its name, so the generator and
+// the tools that tell its side from the core's read the name here.
+const HostService = "PlatformHostService"
+
 // Under reports whether pkgPath is one of roots or a package inside one of them. An external test package
 // (path_test) belongs to the package it tests.
 func Under(pkgPath string, roots ...string) bool {
