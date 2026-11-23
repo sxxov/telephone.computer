@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -19,7 +21,12 @@ const today = "2026-11-11"
 // hand might, and returns the checkout's root.
 func plan(t *testing.T, tickets ...[]string) string {
 	t.Helper()
-	root := t.TempDir()
+	return planIn(t, t.TempDir(), tickets...)
+}
+
+// planIn writes tickets as plan does, into the checkout at root, and returns root.
+func planIn(t *testing.T, root string, tickets ...[]string) string {
+	t.Helper()
 	files := map[string]string{}
 	for _, kv := range tickets {
 		var b strings.Builder
@@ -179,6 +186,68 @@ func TestDriveQueuesHighRiskFirst(t *testing.T) {
 	}
 	if want := []string{"V2-02", "V2-03", "V2-01"}; !slices.Equal(queue, want) {
 		t.Errorf("review queue = %v, want %v", queue, want)
+	}
+}
+
+// The drive names each queued branch's one reviewer from the files it changes since main: the security engineer for a
+// custody file or a ticket whose with line asks for that review, the conformance reviewer for another high-risk
+// ticket, and none for the rest, a with line that only consults the security engineer included.
+func TestDriveNamesEachBranchsReviewer(t *testing.T) {
+	t.Parallel()
+	repo := fixture.NewRepo(t)
+	repo.Commit("main", map[string]string{"core/bridge/intent.go": "package bridge\n"})
+	for branch, file := range map[string]string{
+		"custody": "server/llm/llm.go", "erasure": "core/store/erase.go", "plain": "core/bridge/intent.go",
+	} {
+		repo.Git("switch", "--quiet", "--create", branch, "main")
+		repo.Commit(branch, map[string]string{file: "package changed\n"})
+	}
+	repo.Git("switch", "--quiet", "main")
+	planIn(t, repo.Dir,
+		ticket("V2-01", reviewMe, "10", "branch", "custody"),
+		ticket("V2-02", reviewMe, "20", "branch", "erasure"),
+		ticket("V2-03", reviewMe, "30", "branch", "plain", "with", "chief-architect, security-engineer (blocking)"),
+		ticket("V2-04", reviewMe, "40", "branch", "plain", "risk", riskHigh),
+		ticket("V2-05", reviewMe, "50", "branch", "plain"),
+		ticket("V2-06", reviewMe, "60", "branch", "plain", "with", "security-engineer"),
+	)
+	var out bytes.Buffer
+	if err := run(repo.Dir, []string{"drive", "-json"}, today, &out); err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string][]map[string]string
+	if err := json.Unmarshal(out.Bytes(), &doc); err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, r := range doc["Review queue"] {
+		got[r["id"]] = r["review"]
+	}
+	want := map[string]string{
+		"V2-01": securityReviewer, "V2-02": securityReviewer, "V2-03": securityReviewer,
+		"V2-04": conformanceReviewer, "V2-05": "", "V2-06": "",
+	}
+	if !maps.Equal(got, want) {
+		t.Errorf("reviewers = %v, want %v", got, want)
+	}
+	out.Reset()
+	if err := run(repo.Dir, []string{"drive"}, today, &out); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "| plain | none: a green gate |") {
+		t.Errorf("the drive's table names no reviewer for V2-05:\n%s", out.String())
+	}
+}
+
+// A queued branch the repository does not hold stops the drive, naming its ticket.
+func TestDriveRefusesABranchItCannotDiff(t *testing.T) {
+	t.Parallel()
+	repo := fixture.NewRepo(t)
+	repo.Commit("main", nil)
+	planIn(t, repo.Dir, ticket("V2-01", reviewMe, "10", "branch", "gone"))
+	err := run(repo.Dir, []string{"drive"}, today, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "V2-01") {
+		t.Errorf("drive over a missing branch = %v, want an error naming V2-01", err)
 	}
 }
 

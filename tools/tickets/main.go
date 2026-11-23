@@ -36,11 +36,12 @@ const usage = `usage: mise run t <verb> [flags] [args]; every verb takes -json
   new -sprint n -role r [-gate g] [-needs ..] [-with ..] [-risk high] [-kind gate] <title>
   new -kind owner [-needed-by ..] [-when ..] <step>
   start <id> [-branch b]                in progress
-  review-me <id> -branch b              waits for the next review drive
+  review-me <id> -branch b              waits for its review, or a green gate (drive names which)
   verdict <id> <file>                   the review's verdict file
   done <id> [<commit>]                  closed by its commit (an owner step needs none)
   set <id> key=value ...                any field but id, checked as a file is
-  drive                                 the review queue, high-risk first; then what is in progress or blocked
+  drive                                 the review queue, high-risk first, with each branch's reviewer; then what
+                                        is in progress or blocked
   progress                              done and open, by gate and by sprint`
 
 func main() {
@@ -121,7 +122,7 @@ func run(root string, args []string, today string, out io.Writer) error {
 	case "ready":
 		return list(p.Sorted(func(t Ticket) bool { return p.Ready(t) && matches(t, "role", o.role) }))
 	case "drive":
-		return drive(out, p, o.json)
+		return drive(out, root, p, o.json)
 	case "progress":
 		return progress(out, p, o.json)
 	case "new":

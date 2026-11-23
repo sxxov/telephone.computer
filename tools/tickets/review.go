@@ -1,0 +1,62 @@
+package main
+
+import (
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+
+	"telephone.computer/tools/internal/git"
+	"telephone.computer/tools/internal/scope"
+)
+
+// The roles that review a branch before its gate (proposal 0028).
+const (
+	securityReviewer    = "security-engineer"
+	conformanceReviewer = "conformance-reviewer"
+)
+
+// blockingSecurity is how a ticket's with line asks for the security engineer's review whatever its branch changes,
+// beside a with line's plain "security-engineer", which asks only to be consulted.
+const blockingSecurity = securityReviewer + " (blocking"
+
+// reviewer names the one role that reviews t's branch before its gate, given the files the branch changes: the
+// security engineer when one is a custody file (scope.CustodyFile) or t's with line asks for it (blockingSecurity);
+// else the conformance reviewer when t is high-risk; else none (""), and the branch merges on a green gate.
+func reviewer(t Ticket, changed []string) string {
+	switch {
+	case strings.Contains(t.Fields["with"], blockingSecurity) || slices.ContainsFunc(changed, scope.CustodyFile):
+		return securityReviewer
+	case t.Fields["risk"] == riskHigh:
+		return conformanceReviewer
+	}
+	return ""
+}
+
+// changed lists the files branch changes since it left main, from the root of the repository in root, less the
+// generated copies in third_party/gen; no branch changes nothing.
+func changed(root, branch string) ([]string, error) {
+	if branch == "" {
+		return nil, nil
+	}
+	out, err := git.Output(root, "diff", "--name-only", "main..."+branch, "--", ".", ":!third_party/gen")
+	if err != nil {
+		return nil, fmt.Errorf("the files %s changes: %w", branch, err)
+	}
+	return strings.Fields(out), nil
+}
+
+// withReviewers returns queue's tickets, each with a copy of its fields that names its reviewer under "review".
+func withReviewers(root string, queue []Ticket) ([]Ticket, error) {
+	out := make([]Ticket, 0, len(queue))
+	for _, t := range queue {
+		files, err := changed(root, t.Fields["branch"])
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", t.id(), err)
+		}
+		fields := maps.Clone(t.Fields)
+		fields["review"] = reviewer(t, files)
+		out = append(out, Ticket{Fields: fields, Body: t.Body})
+	}
+	return out, nil
+}

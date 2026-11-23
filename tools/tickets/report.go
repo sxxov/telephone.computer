@@ -18,8 +18,13 @@ func table(out io.Writer, list []Ticket, asJSON bool) error {
 		}
 		return writeJSON(out, rows)
 	}
+	reviews := slices.ContainsFunc(list, func(t Ticket) bool { _, ok := t.Fields["review"]; return ok })
 	var b strings.Builder
-	b.WriteString("| ID | Ticket | Role | Needs | Gate | Risk | Status | Branch |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n")
+	b.WriteString("| ID | Ticket | Role | Needs | Gate | Risk | Status | Branch |")
+	if reviews {
+		b.WriteString(" Review |")
+	}
+	b.WriteString("\n|" + strings.Repeat(" --- |", 8+boolRank(reviews)) + "\n")
 	for _, t := range list {
 		f := t.Fields
 		role, gate := f["role"], f["gate"]
@@ -28,18 +33,26 @@ func table(out io.Writer, list []Ticket, asJSON bool) error {
 		}
 		cells := []string{f["id"], f["title"], role, cmp.Or(f["needs"], "—"), cmp.Or(gate, "—"), f["risk"], f["status"],
 			f["branch"]}
+		if reviews {
+			cells = append(cells, cmp.Or(f["review"], "none: a green gate"))
+		}
 		b.WriteString("| " + strings.Join(cells, " | ") + " |\n")
 	}
 	_, err := io.WriteString(out, b.String())
 	return err
 }
 
-// drive writes the review queue, high-risk first and then in the plan's order, and what is in progress or blocked.
-func drive(out io.Writer, p *Plan, asJSON bool) error {
+// drive writes the review queue, high-risk first and then in the plan's order, each ticket with its reviewer from its
+// branch in the repository in root (reviewer), and what is in progress or blocked.
+func drive(out io.Writer, root string, p *Plan, asJSON bool) error {
 	queue := p.Sorted(func(t Ticket) bool { return t.status() == reviewMe })
 	slices.SortStableFunc(queue, func(a, b Ticket) int {
 		return boolRank(b.Fields["risk"] == riskHigh) - boolRank(a.Fields["risk"] == riskHigh)
 	})
+	queue, err := withReviewers(root, queue)
+	if err != nil {
+		return err
+	}
 	parts := []struct {
 		Name    string
 		Tickets []Ticket
