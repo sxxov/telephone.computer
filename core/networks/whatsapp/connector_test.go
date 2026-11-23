@@ -166,6 +166,9 @@ func startBridge(t *testing.T, server *whatsapptest.Server) started {
 		t.Fatal(err)
 	}
 	t.Cleanup(br.Stop) // before the fake closes, so no login reconnects to a fake that is gone
+	// bridgev2 starts its disappearing-message loop in a goroutine, and a Stop before that goroutine has run misses it,
+	// which then outlives the bubble. Each goroutine the start spawned runs to its first block before the test goes on.
+	synctest.Wait()
 	return started{br: br, network: whatsapp.Upstream(product.Connector), store: core, logged: logged,
 		matrix: connector}
 }
