@@ -95,7 +95,7 @@ func readGoFiles(t *testing.T, fsys fs.FS) []goFile {
 }
 
 // repository holds the repository's Go files, parsed once for every test here. The walk starts at
-// fixture.RepositoryRoot, so go test's cache keys none of what it reads, and the gate's uncached run rechecks it.
+// fixture.FindRepositoryRoot, so go test's cache keys none of what it reads, and the gate's uncached run rechecks it.
 var repository struct {
 	once  sync.Once
 	files []goFile
@@ -104,7 +104,7 @@ var repository struct {
 // readRepository returns the repository's Go files under sides.
 func readRepository(t *testing.T) []goFile {
 	t.Helper()
-	repository.once.Do(func() { repository.files = readGoFiles(t, os.DirFS(fixture.RepositoryRoot(t))) })
+	repository.once.Do(func() { repository.files = readGoFiles(t, os.DirFS(fixture.FindRepositoryRoot(t))) })
 	if repository.files == nil {
 		t.Fatal("no Go files under " + strings.Join(sides, ", "))
 	}
@@ -377,7 +377,7 @@ func buildSchema(t *testing.T) []*descriptorpb.FileDescriptorProto {
 	t.Helper()
 	fixture.Outside(t, "buf.yaml")
 	fixture.Outside(t, "buf.lock")
-	set, err := protoset.Build(fixture.RepositoryRoot(t))
+	set, err := protoset.Build(fixture.FindRepositoryRoot(t))
 	if err != nil {
 		t.Fatalf("%v (the test needs mise's buf on PATH: run it through mise)", err)
 	}
@@ -393,7 +393,7 @@ func TestEverySharedPackageIsImportedByTheCoreAndTheServer(t *testing.T) {
 }
 
 func TestEveryServiceOfTheSchemaIsMountedOnce(t *testing.T) {
-	root := os.DirFS(fixture.RepositoryRoot(t))
+	root := os.DirFS(fixture.FindRepositoryRoot(t))
 	holdToBaseline(t, []string{"mounts"}, findMountProblems(root, buildSchema(t), readRepository(t)))
 }
 

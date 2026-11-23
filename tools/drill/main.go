@@ -91,7 +91,7 @@ func drill(ctx context.Context, run synthetic.Run, probes bool, out io.Writer) (
 			_, _ = fmt.Fprintf(out, "drill: the bucket's prefix %s was not purged: boot a drill machine on it and run the agent's purge\n", run.Name)
 		}
 	}()
-	lost, lostRun, err := seed(ctx, f, run, image, replica, agent, out)
+	lost, lostRun, err := seedPhase(ctx, f, run, image, replica, agent, out)
 	if err != nil {
 		return err
 	}
@@ -100,17 +100,17 @@ func drill(ctx context.Context, run synthetic.Run, probes bool, out io.Writer) (
 		return err
 	}
 	_, _ = fmt.Fprintf(out, "lost the host: machine and volume destroyed in %s\n", time.Since(start).Round(time.Second))
-	restored, restoredRun, err := restore(ctx, f, run, image, replica, agent, out)
+	restored, restoredRun, err := restorePhase(ctx, f, run, image, replica, agent, out)
 	if err != nil {
 		return err
 	}
 	if probes {
-		measure(ctx, f, restored.machine, out)
+		measurePhase(ctx, f, restored.machine, out)
 	}
 	// A server not hardened, a deployment that keeps old copies, a report Sentry did not take, an alert that did not
 	// fire or a crash its monitor did not report fails the drill, once the rest has run and the prefix is purged.
-	checked := errors.Join(hardened(lostRun, restoredRun), deployment(ctx, f, restored.machine, out),
-		report(ctx, f.app, out), alerts(ctx, f, restored.machine, out), crash(ctx, f, restored.machine, agent, out))
+	checked := errors.Join(checkPhaseHardened(lostRun, restoredRun), alertDeployment(ctx, f, restored.machine, out),
+		reportAlert(ctx, f.app, out), alerts(ctx, f, restored.machine, out), crash(ctx, f, restored.machine, agent, out))
 	var p synthetic.Purged
 	if err := f.agent(ctx, restored.machine, &p, "purge"); err != nil {
 		return errors.Join(checked, err)
@@ -123,7 +123,7 @@ func drill(ctx context.Context, run synthetic.Run, probes bool, out io.Writer) (
 // rehearsal is what a drill rehearses, all from one commit: the app as its server/fly.toml says, the run's replica in
 // the app's bucket, the server's image and the agent.
 type rehearsal struct {
-	app                   app
+	app                   flyApp
 	replica, image, agent string
 }
 
@@ -132,20 +132,20 @@ type rehearsal struct {
 // never the work tree's edits. HEAD, not main, since a drill rehearses a branch before it merges.
 func prepare(ctx context.Context, repo string, run synthetic.Run, dir string, out io.Writer,
 	runner command.Runner) (r rehearsal, err error) {
-	head, err := git.Resolve(repo, "HEAD")
+	head, err := git.ResolveCommit(repo, "HEAD")
 	if err != nil {
 		return rehearsal{}, err
 	}
 	err = head.Export(repo, func(tree string) error {
 		var err error
-		if r.app, err = readApp(ctx, tree, runner); err != nil {
+		if r.app, err = readFlyApp(ctx, tree, runner); err != nil {
 			return err
 		}
-		if r.replica, err = r.app.replica(run.Name); err != nil {
+		if r.replica, err = r.app.formatReplica(run.Name); err != nil {
 			return err
 		}
 		_, _ = fmt.Fprintf(out, "drill %s of HEAD at %s, %s: %d tenant files, %d deleted users, replica %s\n",
-			run.Name, head.Label(), head.Subject, run.Tenants, run.Deleted, r.replica)
+			run.Name, head.FormatLabel(), head.Subject, run.Tenants, run.Deleted, r.replica)
 		r.image, r.agent, err = build(ctx, tree, head, r.app.Name, dir, out, runner)
 		return err
 	})

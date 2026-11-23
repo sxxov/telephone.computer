@@ -21,7 +21,7 @@ const sample = "add-recipe"
 // names, from the repository's root (fixture.Outside).
 func TestSampleRecipe(t *testing.T) {
 	fixture.Outside(t, "mise.toml")
-	root := fixture.RepositoryRoot(t)
+	root := fixture.FindRepositoryRoot(t)
 	tree := os.DirFS(root)
 	tasks, err := mise.Tasks(t.Context(), root, nil)
 	if err != nil {

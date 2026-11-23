@@ -105,7 +105,7 @@ func TestRunsTheLoadingTestsUncached(t *testing.T) {
 		{name: "dry run", dryRun: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var ran []fixture.Ran
+			var ran []fixture.RunnerCall
 			var stdout, stderr strings.Builder
 			r := Run{Dir: dir, Env: driver.FixtureEnv(), Patterns: []string{"./..."}, Timeout: 2 * time.Minute,
 				DryRun: tc.dryRun, Verbose: tc.verbose}
@@ -133,7 +133,7 @@ func TestRunsTheLoadingTestsUncached(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			other := t.TempDir()
 			fixture.Write(t, other, tc.files)
-			var ran []fixture.Ran
+			var ran []fixture.RunnerCall
 			var out strings.Builder
 			r := Run{Dir: other, Env: driver.FixtureEnv(), Patterns: []string{"./..."}, Timeout: tc.timeout}
 			if code := r.run(t.Context(), fixture.Runner(t, &ran), &out, &out); code != tc.code || len(ran) != 0 {
@@ -158,7 +158,7 @@ func TestAFailingTestFailsTheRun(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	fixture.Write(t, dir, module)
-	var ran []fixture.Ran
+	var ran []fixture.RunnerCall
 	var out strings.Builder
 	r := Run{Dir: dir, Env: driver.FixtureEnv(), Patterns: []string{"./..."}, Timeout: 2 * time.Minute}
 	if code := r.run(t.Context(), failing(fixture.Runner(t, &ran)), &out, &out); code != 1 || len(ran) != 1 ||

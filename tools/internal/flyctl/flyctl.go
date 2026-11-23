@@ -30,10 +30,10 @@ func Rehearsal(commit git.Commit) []string {
 }
 
 // ReleaseTag is the tag of a release's image: its commit's label, which `fly releases --image` shows.
-func ReleaseTag(commit git.Commit) string { return commit.Label() }
+func ReleaseTag(commit git.Commit) string { return commit.FormatLabel() }
 
 // DrillTag is the tag of a rehearsal's image: never a release's, though both build the same commit.
-func DrillTag(commit git.Commit) string { return drillTagPrefix + commit.Label() }
+func DrillTag(commit git.Commit) string { return drillTagPrefix + commit.FormatLabel() }
 
 // Image is the reference of app's image tagged tag in Fly's registry.
 func Image(app, tag string) string { return "registry.fly.io/" + app + ":" + tag }

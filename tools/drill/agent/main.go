@@ -118,14 +118,14 @@ func drillsOnly(r config.Replica) error {
 	return nil
 }
 
-func verify(ctx context.Context, s server, run synthetic.Run) (synthetic.Verified, error) {
+func verify(ctx context.Context, s server, run synthetic.Run) (synthetic.VerifyAnswer, error) {
 	keys, err := s.replica().Keys(ctx)
 	if err != nil {
-		return synthetic.Verified{}, err
+		return synthetic.VerifyAnswer{}, err
 	}
 	v, err := run.Verify(ctx, s.config.DataDir, keys, workers)
 	if err != nil {
-		return synthetic.Verified{}, err
+		return synthetic.VerifyAnswer{}, err
 	}
 	v.Memory, err = s.memory()
 	return v, err
@@ -204,7 +204,7 @@ func (s server) process() (synthetic.Process, error) {
 	}
 	if statErr == nil {
 		st, ok := statusFile.Sys().(*syscall.Stat_t)
-		p.Undumpable = ok && st.Uid == 0 && synthetic.Rootless(p.UID)
+		p.Undumpable = ok && st.Uid == 0 && synthetic.IsRootless(p.UID)
 	}
 	for line := range strings.Lines(string(limits)) {
 		if value, ok := strings.CutPrefix(line, "Max core file size"); ok {

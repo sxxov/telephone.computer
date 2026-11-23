@@ -29,9 +29,9 @@ func boot(ctx context.Context, f *fly, image, name, replica, agent string, ports
 	return host{machine, volume}, f.upload(ctx, machine, agent)
 }
 
-// seed boots the host to be lost, seeds the run on it, and waits until its server has copied everything. It returns
-// how that server and its monitor run, as the agent printed it.
-func seed(ctx context.Context, f *fly, run synthetic.Run, image, replica, agent string, out io.Writer) (host,
+// seedPhase boots the host to be lost, seeds the run on it, and waits until its server has copied everything. It
+// returns how that server and its monitor run, as the agent printed it.
+func seedPhase(ctx context.Context, f *fly, run synthetic.Run, image, replica, agent string, out io.Writer) (host,
 	synthetic.Waited, error,
 ) {
 	h, err := boot(ctx, f, image, run.Name+"-lost", replica, agent)
@@ -56,9 +56,9 @@ func seed(ctx context.Context, f *fly, run synthetic.Run, image, replica, agent 
 	return h, w, nil
 }
 
-// restore boots a new host on the lost one's replica, with the probe's port, and times it until it serves, then
+// restorePhase boots a new host on the lost one's replica, with the probe's port, and times it until it serves, then
 // verifies it. It returns how that server and its monitor run, as the agent printed it.
-func restore(ctx context.Context, f *fly, run synthetic.Run, image, replica, agent string, out io.Writer) (host,
+func restorePhase(ctx context.Context, f *fly, run synthetic.Run, image, replica, agent string, out io.Writer) (host,
 	synthetic.Waited, error,
 ) {
 	start := time.Now()
@@ -73,7 +73,7 @@ func restore(ctx context.Context, f *fly, run synthetic.Run, image, replica, age
 	}
 	_, _ = fmt.Fprintf(out, "restored: serving %s after the new volume was asked for; server memory %s, peak %s; process %s; monitor %s:\n%s",
 		time.Since(start).Round(time.Second), w.Memory.RSS, w.Memory.Peak, w.Process, w.Monitor, indent(w.Healthz))
-	var v synthetic.Verified
+	var v synthetic.VerifyAnswer
 	if err := f.agent(ctx, h.machine, &v, "verify", "-run", run.Name, "-tenants", strconv.Itoa(run.Tenants),
 		"-deleted", strconv.Itoa(run.Deleted)); err != nil {
 		return h, w, err
@@ -86,11 +86,11 @@ func restore(ctx context.Context, f *fly, run synthetic.Run, image, replica, age
 	return h, w, nil
 }
 
-// hardened checks how both hosts' servers and their monitors ran: as server/harden makes a server run, and, on the
-// restored host, whose data directory the server restored, with no entry another user owns or may read.
-func hardened(lost, restored synthetic.Waited) error {
-	err := errors.Join(lost.Process.Hardened(), lost.Monitor.Hardened(), restored.Process.Hardened(),
-		restored.Monitor.Hardened(), restored.Process.Unexposed())
+// checkPhaseHardened checks how both hosts' servers and their monitors ran: as server/harden makes a server run, and,
+// on the restored host, whose data directory the server restored, with no entry another user owns or may read.
+func checkPhaseHardened(lost, restored synthetic.Waited) error {
+	err := errors.Join(lost.Process.CheckHardened(), lost.Monitor.CheckHardened(), restored.Process.CheckHardened(),
+		restored.Monitor.CheckHardened(), restored.Process.CheckUnexposed())
 	if err != nil {
 		return fmt.Errorf("a server or its monitor is not hardened: %w", err)
 	}
@@ -100,21 +100,21 @@ func hardened(lost, restored synthetic.Waited) error {
 // probeStart is how long measure waits for the probe server to answer over Fly's proxy before probing anyway.
 const probeStart = time.Minute
 
-// measure runs the agent's probe server on machine and probes it through Fly's proxy, printing what each side saw.
-func measure(ctx context.Context, f *fly, machine string, out io.Writer) {
+// measurePhase runs the agent's probe server on machine and probes it through Fly's proxy, printing what each side saw.
+func measurePhase(ctx context.Context, f *fly, machine string, out io.Writer) {
 	probing, stop := context.WithCancel(ctx)
 	var server bytes.Buffer
 	var wg sync.WaitGroup
 	wg.Go(func() {
 		_ = f.runner(probing, command.Spec{Stdout: &server}, "fly", "ssh", "console", "--app", f.app.Name,
-			"--machine", machine, "--quiet", "--command", agentPath+" probe -addr "+synthetic.ProbeAddr)
+			"--machine", machine, "--quiet", "--command", flyAgentPath+" probe -addr "+synthetic.ProbeAddr)
 	})
 	host := f.app.Name + ".fly.dev"
-	client := ipv6Client()
+	client := buildProbeClient()
 	// The probe server starts over ssh: a route it has not got answers 404 once it listens.
 	starting, started := context.WithTimeout(ctx, probeStart)
 	err := synthetic.Poll(starting, 2*time.Second, func() (bool, error) {
-		return send(starting, client, "ready", fmt.Sprintf("https://%s:%d/", host, probePort), 0).Status == http.StatusNotFound, nil
+		return sendProbe(starting, client, "ready", fmt.Sprintf("https://%s:%d/", host, probePort), 0).Status == http.StatusNotFound, nil
 	})
 	started()
 	if err != nil {

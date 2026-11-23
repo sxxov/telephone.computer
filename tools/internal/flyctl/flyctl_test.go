@@ -13,7 +13,7 @@ import (
 func TestAReleaseAndARehearsalOfOneCommitTagTheirImagesApart(t *testing.T) {
 	t.Parallel()
 	commit := git.Commit{Hash: "145de686a4645b2e3f0c7d1e9a8b6c5d4e3f2a1b"}
-	label := git.Label(commit.Hash)
+	label := git.FormatCommitLabel(commit.Hash)
 	for _, tc := range []struct {
 		name      string
 		got, want []string

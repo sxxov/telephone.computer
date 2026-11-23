@@ -123,10 +123,10 @@ func (t Tidy) module(ctx context.Context, m module, modules []module, gowork str
 func (t Tidy) replaces(ctx context.Context, m module, modules []module, gowork string) ([]string, error) {
 	dir := filepath.Join(t.Root, filepath.FromSlash(m.dir))
 	if t.Verbose {
-		args := workspace.ListArgs(workspace.PackageFields, true, false, "./...")
+		args := workspace.ListPackageArgs(workspace.PackageFields, true, false, "./...")
 		t.say("tidy: %s: %s\n", m.dir, command.Line(slices.Concat([]string{workspace.Env(gowork), "go"}, args)...))
 	}
-	packages, err := workspace.List(ctx, dir, []string{workspace.Env(gowork)}, true, "./...")
+	packages, err := workspace.ListPackages(ctx, dir, []string{workspace.Env(gowork)}, true, "./...")
 	if err != nil {
 		return nil, err
 	}

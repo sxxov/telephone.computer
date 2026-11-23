@@ -563,11 +563,11 @@ func appIDsHeld(vars map[string]string, file func(path string) string) ([]baseli
 // TestDependencyVerificationStaysStrict does, and keys its cached result on serverScript (fixture.Outside).
 func TestEveryBuildTalksToTheServerOverTLSButTheDevTasks(t *testing.T) {
 	all := tasks(t)
-	env, err := mise.Env(t.Context(), fixture.RepositoryRoot(t), nil)
+	env, err := mise.Env(t.Context(), fixture.FindRepositoryRoot(t), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	vars, err := mise.Vars(t.Context(), fixture.RepositoryRoot(t), nil)
+	vars, err := mise.Vars(t.Context(), fixture.FindRepositoryRoot(t), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -576,7 +576,7 @@ func TestEveryBuildTalksToTheServerOverTLSButTheDevTasks(t *testing.T) {
 	}
 	fixture.Outside(t, serverScript)
 	outside := func(path string) string { return fixture.Outside(t, path) }
-	found, err := appsTakeTheServer(fixture.RepositoryRoot(t), outside)
+	found, err := appsTakeTheServer(fixture.FindRepositoryRoot(t), outside)
 	if err != nil {
 		t.Fatal(err)
 	}

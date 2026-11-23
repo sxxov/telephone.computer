@@ -364,7 +364,7 @@ func TestPrintersShowOnlyFieldsDeclaredNone(t *testing.T) {
 		field("key", 2, "TYPE_STRING")+field("kind", 3, "TYPE_STRING")+field("note", 4, "TYPE_STRING")+
 		field("count", 5, "TYPE_INT32")+field("level", 6, "TYPE_STRING")+` } message_type { name: "Plain" `+
 		field("kind", 1, "TYPE_STRING")+field("count", 2, "TYPE_INT32")+` }`, map[string]privacyv1.Sensitivity{
-		"Login.token": content, "Login.key": identifier, "Login.kind": none, "Login.level": fixture.NewerLevel,
+		"Login.token": content, "Login.key": identifier, "Login.kind": none, "Login.level": fixture.NewerProtoLevel,
 		"Plain.kind": none,
 	}))
 	if err := emit(gen, generated(gen), swift{}); err != nil {

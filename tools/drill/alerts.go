@@ -22,8 +22,9 @@ import (
 	"telephone.computer/tools/drill/synthetic"
 )
 
-// alertWait bounds how long the drill waits for a step's alerts: control.db's copy lags alert.ControlLag before the next
-// check, one each alert.Every, logs it, with two more checks' room for the pass in flight and the line's way to fly logs.
+// alertWait bounds how long the drill waits for a step's alerts: control.db's copy lags alert.ControlLag before the
+// next check, one each alert.Every, logs it, with two more checks' room for the pass in flight and the line's way to
+// fly logs.
 const alertWait = alert.ControlLag + 3*alert.Every
 
 // notSent is server/sentry's line for a report Sentry did not take.
@@ -77,27 +78,27 @@ func alerts(ctx context.Context, f *fly, machine string, out io.Writer) (err err
 	return nil
 }
 
-// lines keeps what fly logs prints, or a logger writes, for find.
-type lines struct {
+// alertLines keeps what fly logs prints, or a logger writes, for find.
+type alertLines struct {
 	mu  sync.Mutex
 	buf bytes.Buffer
 }
 
-func (l *lines) Write(p []byte) (int, error) {
+func (l *alertLines) Write(p []byte) (int, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return l.buf.Write(p)
 }
 
 // count is how many times s appears.
-func (l *lines) count(s string) int {
+func (l *alertLines) count(s string) int {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return strings.Count(l.buf.String(), s)
 }
 
 // find returns the JSON of the first line holding s, without fly's prefix, or nothing.
-func (l *lines) find(s string) string {
+func (l *alertLines) find(s string) string {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	for line := range strings.Lines(l.buf.String()) {
@@ -111,19 +112,19 @@ func (l *lines) find(s string) string {
 	return ""
 }
 
-// sent fails if a line says Sentry did not take a report (notSent), quoting the first.
-func (l *lines) sent() error {
+// checkSent fails if a line says Sentry did not take a report (notSent), quoting the first.
+func (l *alertLines) checkSent() error {
 	if line := l.find(notSent); line != "" {
 		return fmt.Errorf("a report was not sent to Sentry: %s", line)
 	}
 	return nil
 }
 
-// deployment checks how the server is deployed beside machine's server: no volume of the app has Fly's scheduled
+// alertDeployment checks how the server is deployed beside machine's server: no volume of the app has Fly's scheduled
 // snapshots or keeps a snapshot, and the bucket keeps no versions, since an older copy would bring back a deleted
 // account or removed access. It prints what else the server's environment sets, beside what server/config reads (whose
 // Load refuses its Runtime variables outside dev), a tuning variable and Fly's own.
-func deployment(ctx context.Context, f *fly, machine string, out io.Writer) error {
+func alertDeployment(ctx context.Context, f *fly, machine string, out io.Writer) error {
 	var d synthetic.Deployment
 	if err := f.agent(ctx, machine, &d, "deployment"); err != nil {
 		return err
@@ -168,16 +169,16 @@ func deployment(ctx context.Context, f *fly, machine string, out io.Writer) erro
 // forced stands in for the value of the panic report logs: its type is what a panic's line and event carry.
 type forced struct{}
 
-// report logs a panic as server/api's recovery logs one, its value's type and the frames, through a logger that
+// reportAlert logs a panic as server/api's recovery logs one, its value's type and the frames, through a logger that
 // reports to the Sentry project fly.toml names, as environment's drill, and prints whether Sentry took the report.
 // What an event holds is server/sentry's tests'; this shows Sentry takes the envelope.
-func report(ctx context.Context, a app, out io.Writer) error {
+func reportAlert(ctx context.Context, a flyApp, out io.Writer) error {
 	reports, err := config.ParseReportsDSN(a.Env["SENTRY_DSN"])
 	if err != nil {
 		return fmt.Errorf("SENTRY_DSN in fly.toml: %w", err)
 	}
-	reports.Environment = drillEnvironment(a)
-	var log lines
+	reports.Environment = formatAlertEnvironment(a)
+	var log alertLines
 	client, err := sentry.New(reports, &http.Client{Transport: direct.Transport()}, logging.New(&log))
 	if err != nil {
 		return err // the drill was built without -trimpath, as mise never builds it
@@ -186,7 +187,7 @@ func report(ctx context.Context, a app, out io.Writer) error {
 		logging.Attr.Panic(reflect.TypeFor[forced]()), logging.Attr.Stack())
 	closing, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	err = errors.Join(client.Close(closing), log.sent())
+	err = errors.Join(client.Close(closing), log.checkSent())
 	if line := log.find(`"msg":"` + logging.Panicked + `"`); line == "" {
 		err = errors.Join(err, errors.New("the panic was not logged"))
 	}
@@ -196,6 +197,6 @@ func report(ctx context.Context, a app, out io.Writer) error {
 	return err
 }
 
-// drillEnvironment is the Sentry environment drill machines and the logged panic report as: fly.toml's, marked as a
-// drill's.
-func drillEnvironment(a app) string { return a.Env["SENTRY_ENVIRONMENT"] + "-drill" }
+// formatAlertEnvironment returns the Sentry environment drill machines and the logged panic report as: fly.toml's,
+// marked as a drill's.
+func formatAlertEnvironment(a flyApp) string { return a.Env["SENTRY_ENVIRONMENT"] + "-drill" }

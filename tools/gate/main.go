@@ -58,7 +58,7 @@ func main() {
 		Repo:  ".",
 		Tree:  filepath.Join(gitDir, "gate-tree"),
 		Lock:  filepath.Join(gitDir, lock.File),
-		Slots: lock.Machine(gitDir),
+		Slots: lock.FindMachineSlots(gitDir),
 		Base:  *base,
 		Steps: Steps(*base),
 		Out:   os.Stdout,

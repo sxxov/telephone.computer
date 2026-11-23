@@ -27,11 +27,11 @@ type Package struct {
 // PackageFields are Package's fields, as ListArgs takes them.
 const PackageFields = "ImportPath,Module"
 
-// ListArgs are the go command's arguments that list every package a build of patterns links, its exact import graph
-// for the target in the environment, with the packages their tests link when tests is set. It prints the fields
-// named, comma-separated, of each package as a JSON object. go list fails on a package it cannot load, unless
+// ListPackageArgs returns the go command's arguments that list every package a build of patterns links, its exact
+// import graph for the target in the environment, with the packages their tests link when tests is set. It prints the
+// fields named, comma-separated, of each package as a JSON object. go list fails on a package it cannot load, unless
 // keepBroken is set (-e): then it lists that package among the others, with what it could read of it.
-func ListArgs(fields string, tests, keepBroken bool, patterns ...string) []string {
+func ListPackageArgs(fields string, tests, keepBroken bool, patterns ...string) []string {
 	args := []string{"list", "-deps", "-json=" + fields}
 	if keepBroken {
 		args = append(args, "-e")
@@ -42,10 +42,10 @@ func ListArgs(fields string, tests, keepBroken bool, patterns ...string) []strin
 	return append(args, patterns...)
 }
 
-// List runs `go list` in dir with env added to the environment, and returns the packages a build of patterns links,
-// with those their tests link when tests is set. It fails, as go list does, on a package that cannot be loaded.
-func List(ctx context.Context, dir string, env []string, tests bool, patterns ...string) ([]Package, error) {
-	return list[Package](ctx, dir, env, ListArgs(PackageFields, tests, false, patterns...)...)
+// ListPackages runs `go list` in dir with env added to the environment, and returns the packages a build of patterns
+// links, with those their tests link when tests is set. It fails, as go list does, on a package that cannot be loaded.
+func ListPackages(ctx context.Context, dir string, env []string, tests bool, patterns ...string) ([]Package, error) {
+	return list[Package](ctx, dir, env, ListPackageArgs(PackageFields, tests, false, patterns...)...)
 }
 
 // MatchedPackage is a package that a pattern matches, as `go list -json` reports it: its import path, its folder, and
@@ -55,11 +55,11 @@ type MatchedPackage struct {
 	TestGoFiles, XTestGoFiles []string
 }
 
-// Matched runs `go list` in dir with env added to the environment, and returns the packages patterns match, each
-// with the test files go test would compile in that build: go list's folder rules, file names, build constraints and
-// module boundaries, applied once. A package that does not load is listed with what go list could read of it.
-func Matched(ctx context.Context, dir string, env []string, patterns ...string) ([]MatchedPackage, error) {
-	packages, err := list[listed](ctx, dir, env, ListArgs(listedFields, false, true, patterns...)...)
+// ListMatchedPackages runs `go list` in dir with env added to the environment, and returns the packages patterns match,
+// each with the test files go test would compile in that build: go list's folder rules, file names, build constraints
+// and module boundaries, applied once. A package that does not load is listed with what go list could read of it.
+func ListMatchedPackages(ctx context.Context, dir string, env []string, patterns ...string) ([]MatchedPackage, error) {
+	packages, err := list[listed](ctx, dir, env, ListPackageArgs(listedFields, false, true, patterns...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -72,8 +72,8 @@ func Matched(ctx context.Context, dir string, env []string, patterns ...string) 
 	return tested, nil
 }
 
-// Unread is a Go file of ours that no lint or analyzer reads.
-type Unread struct {
+// UnreadPackageFile is a Go file of ours that no lint or analyzer reads.
+type UnreadPackageFile struct {
 	// File is slash-separated and relative to the root; Line is its package clause's.
 	File string
 	Line int
@@ -83,12 +83,12 @@ type Unread struct {
 	Linked bool
 }
 
-// Unanalysed returns the Go files of ours that the builds of configurations, over the root go.work's modules, leave
-// unread: the hand-written ones in folders that no build compiles, tests included, and any that a build or its tests
-// link from a package of ours no pattern matches, gen/ or not, but for the patched copies of upstream modules
-// (scope.Patched), which are upstream's code. Generated code in gen/ (scope.InGen), which check:gen holds to its
-// generators, is not hand-written; the go command builds nothing under testdata/ that no package links.
-func Unanalysed(ctx context.Context, root string, configurations []Configuration, folders ...string) ([]Unread, error) {
+// ListUnanalysedPackages returns the Go files of ours that the builds of configurations, over the root go.work's
+// modules, leave unread: the hand-written ones in folders that no build compiles, tests included, and any that a build
+// or its tests link from a package of ours no pattern matches, gen/ or not, but for the patched copies of upstream
+// modules (scope.PatchesApplied), which are upstream's code. Generated code in gen/ (scope.InGen), which check:gen
+// holds to its generators, is not hand-written; the go command builds nothing under testdata/ that no package links.
+func ListUnanalysedPackages(ctx context.Context, root string, configurations []Configuration, folders ...string) ([]UnreadPackageFile, error) {
 	dir, gowork, err := Resolve(root, Default)
 	if err != nil {
 		return nil, err
@@ -100,7 +100,7 @@ func Unanalysed(ctx context.Context, root string, configurations []Configuration
 	compiled, linked := map[string]bool{}, map[string]bool{}
 	for _, build := range Builds(configurations, Patterns(modules), Env(gowork)) {
 		// A package that does not load is the lint's to report, at its position; its files are still the build's.
-		packages, err := list[listed](ctx, dir, build.Env, ListArgs(listedFields, true, true, build.Patterns...)...)
+		packages, err := list[listed](ctx, dir, build.Env, ListPackageArgs(listedFields, true, true, build.Patterns...)...)
 		if err != nil {
 			return nil, build.Wrap(err)
 		}
@@ -110,18 +110,18 @@ func Unanalysed(ctx context.Context, root string, configurations []Configuration
 				for _, name := range slices.Concat(pkg.GoFiles, pkg.CgoFiles, pkg.TestGoFiles, pkg.XTestGoFiles) {
 					compiled[filepath.Join(pkg.Dir, name)] = true
 				}
-			case pkg.ours(dir): // linked without its tests, and read by no check
+			case pkg.isOurs(dir): // linked without its tests, and read by no check
 				for _, name := range slices.Concat(pkg.GoFiles, pkg.CgoFiles) {
 					linked[filepath.Join(pkg.Dir, name)] = true
 				}
 			}
 		}
 	}
-	var unread []Unread
+	var unread []UnreadPackageFile
 	for path := range linked {
 		rel, err := filepath.Rel(dir, path)
-		if file := filepath.ToSlash(rel); err == nil && !compiled[path] && !scope.Within(file, scope.Patched) {
-			unread = append(unread, Unread{File: file, Line: packageLine(path), Linked: true})
+		if file := filepath.ToSlash(rel); err == nil && !compiled[path] && !scope.Within(file, scope.PatchesApplied) {
+			unread = append(unread, UnreadPackageFile{File: file, Line: parsePackageLine(path), Linked: true})
 		}
 	}
 	pathspecs := []string{git.NoTestdata}
@@ -135,10 +135,10 @@ func Unanalysed(ctx context.Context, root string, configurations []Configuration
 	for _, file := range written {
 		path := filepath.Join(dir, filepath.FromSlash(file))
 		if !compiled[path] && !linked[path] && !scope.InGen(file) {
-			unread = append(unread, Unread{File: file, Line: packageLine(path)})
+			unread = append(unread, UnreadPackageFile{File: file, Line: parsePackageLine(path)})
 		}
 	}
-	slices.SortFunc(unread, func(a, b Unread) int { return strings.Compare(a.File, b.File) })
+	slices.SortFunc(unread, func(a, b UnreadPackageFile) int { return strings.Compare(a.File, b.File) })
 	return unread, nil
 }
 
@@ -154,13 +154,13 @@ type listed struct {
 	GoFiles, CgoFiles []string
 }
 
-// ours reports whether the package is code we hold as our own, which a check must read. Its folder is inside the
-// repository's root: go.work's modules, testdata/, vendor/ and a folder a module is replaced with there all are, and
-// so is a symlink to a folder outside it, since go list names a package by the path it reached it through. Or it is in
-// a module replaced with a folder outside the root, which the repository builds as it would its own. The standard
-// library and the module cache are outside. A patched copy of an upstream module (scope.Patched) is in the root, but
-// the patches it carries are what is ours there, not upstream's code (proposal 0018); Unanalysed leaves it out.
-func (p listed) ours(root string) bool {
+// isOurs reports whether the package is code we hold as our own, which a check must read. Its folder is inside the
+// repository's root: go.work's modules, testdata/, vendor/ and a folder a module is replaced with there all are, and so
+// is a symlink to a folder outside it, since go list names a package by the path it reached it through. Or it is in a
+// module replaced with a folder outside the root, which the repository builds as it would its own. The standard library
+// and the module cache are outside. A patched copy of an upstream module (scope.PatchesApplied) is in the root, but the
+// patches it carries are what is ours there, not upstream's code (proposal 0018); ListUnanalysedPackages leaves it out.
+func (p listed) isOurs(root string) bool {
 	return scope.Within(filepath.ToSlash(p.Dir), filepath.ToSlash(root)) ||
 		p.Module != nil && p.Module.Replace != nil && p.Module.Replace.Version == ""
 }
@@ -168,8 +168,8 @@ func (p listed) ours(root string) bool {
 // listedFields are listed's fields, as ListArgs takes them.
 const listedFields = "ImportPath,Dir,DepOnly,Module,GoFiles,CgoFiles,TestGoFiles,XTestGoFiles"
 
-// packageLine is the line of the package clause of the Go file at path, or 1 when none can be read.
-func packageLine(path string) int {
+// parsePackageLine returns the line of the package clause of the Go file at path, or 1 when none can be read.
+func parsePackageLine(path string) int {
 	fset := token.NewFileSet()
 	file, err := parser.ParseFile(fset, path, nil, parser.PackageClauseOnly)
 	if err != nil {

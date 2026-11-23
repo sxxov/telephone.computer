@@ -109,7 +109,7 @@ func TestAProcessIsHardenedOnlyAsServerHardenLeavesIt(t *testing.T) {
 			t.Parallel()
 			p := hardened
 			tc.change(&p)
-			if err := errors.Join(p.Hardened(), p.Unexposed()); (err == nil) != tc.ok {
+			if err := errors.Join(p.CheckHardened(), p.CheckUnexposed()); (err == nil) != tc.ok {
 				t.Errorf("%s: %v, want ok %v", p, err, tc.ok)
 			}
 		})

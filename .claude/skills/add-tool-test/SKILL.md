@@ -11,7 +11,7 @@ description: Write a test of our tooling: a Go analyzer, a Kotlin rule, an arch 
    whose line holds a mark for each finding there: `// want "a" // want "b"`.
    A run that must fail: `analysistest.Run` with a recording `analysistest.Testing` (`shared/harness/sink#T`), over a
    second root (`testdata/<case>/src`), asserting the error it records.
-3. A test that hands go list a folder of its testdata (`analysistest.Run`, `tools/workspace/list.go#List`,
+3. A test that hands go list a folder of its testdata (`analysistest.Run`, `tools/workspace/package.go#ListPackages`,
    `tools/driver/driver.go#Run`): name the folder through `tools/internal/fixture/listed.go#Listed`, which
    `tools/analyzers/listed` enforces.
 4. Arch test, a rule over the repository's files: a `tools/` package of tests only, each rule with cases that fail.

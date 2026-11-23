@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -73,4 +74,18 @@ func HolderOf(command []string) string {
 	}
 	return fmt.Sprintf("pid %d since %s in %s: %s", os.Getpid(), time.Now().Format(time.TimeOnly), dir,
 		strings.Join(command, " "))
+}
+
+// CountFree returns the bytes free to this user on the disk that holds dir, as df's Avail column counts them.
+func CountFree(dir string) (uint64, error) {
+	var stat syscall.Statfs_t
+	if err := syscall.Statfs(dir, &stat); err != nil {
+		return 0, fmt.Errorf("free space on %s: %w", dir, err)
+	}
+	return stat.Bavail * uint64(stat.Bsize), nil
+}
+
+// FormatGiB writes bytes in GiB to a tenth.
+func FormatGiB(bytes uint64) string {
+	return strconv.FormatFloat(float64(bytes)/(1<<30), 'f', 1, 64) + " GiB"
 }

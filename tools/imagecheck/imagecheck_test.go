@@ -34,7 +34,7 @@ func workspaceFiles(t *testing.T) []string {
 	}
 	var present []string
 	for _, file := range files {
-		_, err := os.Stat(filepath.Join(fixture.RepositoryRoot(t), filepath.FromSlash(file)))
+		_, err := os.Stat(filepath.Join(fixture.FindRepositoryRoot(t), filepath.FromSlash(file)))
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}

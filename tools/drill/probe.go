@@ -14,13 +14,13 @@ import (
 	"telephone.computer/shared/window"
 )
 
-// Holds are how long a probe keeps a request silent, in seconds: beyond a call's 60 s client deadline (RFC §7.3),
+// ProbeHolds are how long a probe keeps a request silent, in seconds: beyond a call's 60 s client deadline (RFC §7.3),
 // up to five minutes.
-var Holds = []int{30, 60, 75, 90, 120, 180, 300}
+var ProbeHolds = []int{30, 60, 75, 90, 120, 180, 300}
 
-// Bodies are the request bodies a probe sends, in bytes: a window's media, the largest request the server reads (a
+// ProbeBodies are the request bodies a probe sends, in bytes: a window's media, the largest request the server reads (a
 // window's media as JSON carries it, with its framing), and two and four times that.
-var Bodies = []int64{
+var ProbeBodies = []int64{
 	window.MediaBytesMax, int64(api.RequestBytesMax), 2 * int64(api.RequestBytesMax), 4 * int64(api.RequestBytesMax),
 }
 
@@ -40,9 +40,9 @@ func (p probeResult) String() string {
 	return fmt.Sprintf("%-10s %d %q after %s", p.Probe, p.Status, p.Answer, p.Took.Round(time.Second))
 }
 
-// ipv6Client dials over IPv6 alone, since only the app's dedicated IPv6 address carries a port other than 80 and 443,
-// and speaks HTTP/2, as the core's Connect client does.
-func ipv6Client() *http.Client {
+// buildProbeClient dials over IPv6 alone, since only the app's dedicated IPv6 address carries a port other than 80 and
+// 443, and speaks HTTP/2, as the core's Connect client does.
+func buildProbeClient() *http.Client {
 	dialer := &net.Dialer{Timeout: 30 * time.Second}
 	return &http.Client{Transport: &http.Transport{
 		ForceAttemptHTTP2: true,
@@ -57,24 +57,24 @@ func ipv6Client() *http.Client {
 // cuts takes no other with it.
 func probeProxy(ctx context.Context, host string, port int) []probeResult {
 	base := fmt.Sprintf("https://%s:%d", host, port)
-	results := make([]probeResult, len(Holds)+len(Bodies))
+	results := make([]probeResult, len(ProbeHolds)+len(ProbeBodies))
 	var wg sync.WaitGroup
-	for i, s := range Holds {
+	for i, s := range ProbeHolds {
 		wg.Go(func() {
-			results[i] = send(ctx, ipv6Client(), fmt.Sprintf("hold %ds", s), fmt.Sprintf("%s/hold?s=%d", base, s), 0)
+			results[i] = sendProbe(ctx, buildProbeClient(), fmt.Sprintf("hold %ds", s), fmt.Sprintf("%s/hold?s=%d", base, s), 0)
 		})
 	}
 	wg.Go(func() {
-		for i, size := range Bodies {
-			results[len(Holds)+i] = send(ctx, ipv6Client(), fmt.Sprintf("body %dB", size), base+"/body", size)
+		for i, size := range ProbeBodies {
+			results[len(ProbeHolds)+i] = sendProbe(ctx, buildProbeClient(), fmt.Sprintf("body %dB", size), base+"/body", size)
 		}
 	})
 	wg.Wait()
 	return results
 }
 
-// send posts size zero bytes to url and records the answer.
-func send(ctx context.Context, client *http.Client, probe, url string, size int64) probeResult {
+// sendProbe posts size zero bytes to url and records the answer.
+func sendProbe(ctx context.Context, client *http.Client, probe, url string, size int64) probeResult {
 	start := time.Now()
 	r := probeResult{Probe: probe}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, io.LimitReader(zeros{}, size))

@@ -14,7 +14,7 @@ import (
 	"telephone.computer/tools/internal/protoset"
 )
 
-// workspace is the repository's buf workspace, built once, at the repository's root (fixture.RepositoryRoot). Its
+// workspace is the repository's buf workspace, built once, at the repository's root (fixture.FindRepositoryRoot). Its
 // module tools/sensitivity/testdata declares the real (privacy.v1.sensitivity) in two schemas: sensitivity/good, where
 // every field declares one, and sensitivity/bad, where none does. Each test checks one by its prefix, so the other also
 // shows the prefix keeps out what it names.
@@ -34,7 +34,7 @@ func schema(t *testing.T) *descriptorpb.FileDescriptorSet {
 	if err := filepath.WalkDir("testdata", func(_ string, _ fs.DirEntry, err error) error { return err }); err != nil {
 		t.Fatal(err)
 	}
-	root := fixture.RepositoryRoot(t)
+	root := fixture.FindRepositoryRoot(t)
 	workspace.once.Do(func() { workspace.set, workspace.err = protoset.Build(root) })
 	if workspace.err != nil {
 		t.Fatalf("%v (the test needs mise's buf on PATH: run it through mise)", workspace.err)

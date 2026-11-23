@@ -10,9 +10,9 @@ import (
 	privacyv1 "telephone.computer/shared/gen/privacy/v1"
 )
 
-// NewerLevel is a sensitivity no build knows, as a newer schema could declare. buf builds a schema with this build's
+// NewerProtoLevel is a sensitivity no build knows, as a newer schema could declare. buf builds a schema with this build's
 // levels, so only a file Proto builds can hold one.
-const NewerLevel = privacyv1.Sensitivity(99)
+const NewerProtoLevel = privacyv1.Sensitivity(99)
 
 // Proto is a schema file for a test: t/v1/t.proto of package pkg, in proto3 with Go package t/v1, whose messages and
 // services body gives in protobuf's text format. Each field levels names, as Message.field, declares that

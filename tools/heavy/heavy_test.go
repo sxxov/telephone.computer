@@ -22,12 +22,12 @@ import (
 )
 
 // slots are this Mac's count and floor in a fresh folder, on a disk with free bytes free.
-func slots(t *testing.T, free *atomic.Int64) lock.Heavy {
+func slots(t *testing.T, free *atomic.Int64) lock.HeavySlots {
 	t.Helper()
-	return lock.Heavy{
+	return lock.HeavySlots{
 		Dir:   filepath.Join(t.TempDir(), "heavy"),
 		Count: lock.Slots,
-		Floor: lock.Floor,
+		Floor: lock.SlotsFloor,
 		Free:  func(string) (uint64, error) { return uint64(free.Load()), nil },
 		Poll:  time.Second,
 	}
@@ -106,14 +106,14 @@ func TestSixBuildersQueueForTheSlots(t *testing.T) {
 // Six builders start a heavy job each, a little over 10 seconds apart, on a disk with the floor and one job's output
 // free. None starts under the floor, so the disk never falls below the floor less one job's output, and every job
 // runs. Each builder looks at its own moment, as on the Mac, where waiters poll out of step: two that saw the disk
-// free at one instant would both start (lock.Floor).
+// free at one instant would both start (lock.SlotsFloor).
 func TestSixBuildersQueueForTheDisk(t *testing.T) {
 	t.Parallel()
-	c := builders(t, lock.Floor+job, 10100*time.Millisecond)
-	if floor := int64(lock.Floor) - job; c.lowest < floor {
+	c := builders(t, lock.SlotsFloor+job, 10100*time.Millisecond)
+	if floor := int64(lock.SlotsFloor) - job; c.lowest < floor {
 		t.Errorf("free disk fell to %.1f GiB, under the floor less one job's output", float64(c.lowest)/(1<<30))
 	}
-	want := "heavy: gradle waits for disk: " + lock.GiB(lock.Floor-job) + " free, under the " + lock.GiB(lock.Floor) +
+	want := "heavy: gradle waits for disk: " + lock.FormatGiB(lock.SlotsFloor-job) + " free, under the " + lock.FormatGiB(lock.SlotsFloor) +
 		" floor"
 	if !strings.Contains(c.said, want) {
 		t.Errorf("no builder said what it waited for:\n%s", c.said)
@@ -137,7 +137,7 @@ func TestTheCommandRunsInItsSlot(t *testing.T) {
 	if code := job.Do(t.Context(), []string{"xcodebuild", "test"}, Options{}); code != 0 {
 		t.Fatalf("exit %d:\n%s", code, out.String())
 	}
-	if want := lock.HeldVar + "=" + filepath.Join(heavy.Dir, "slot-0.lock"); !slices.Contains(env, want) {
+	if want := lock.SlotVar + "=" + filepath.Join(heavy.Dir, "slot-0.lock"); !slices.Contains(env, want) {
 		t.Errorf("the command's environment %q lacks %s", env, want)
 	}
 	if !strings.HasPrefix(holder, "pid ") {
@@ -165,7 +165,7 @@ func TestAJobInASlotRunsInIt(t *testing.T) {
 	if code := (Job{Slots: heavy, Out: &out, Run: run}).Do(t.Context(), []string{"gradle"}, Options{}); code != 0 {
 		t.Fatalf("exit %d:\n%s", code, out.String())
 	}
-	if !slices.Contains(env, lock.HeldVar+"="+heavy.Held) {
+	if !slices.Contains(env, lock.SlotVar+"="+heavy.Held) {
 		t.Errorf("the command's environment %q does not pass on its slot", env)
 	}
 }
@@ -259,7 +259,7 @@ func TestDryRunTakesNoSlot(t *testing.T) {
 		t.Fatalf("exit %d", code)
 	}
 	want := "heavy: take one of " + strconv.Itoa(lock.Slots) + " slots in " + heavy.Dir + ", once " +
-		lock.GiB(lock.Floor) + " is free, then run: gradle -p android\n"
+		lock.FormatGiB(lock.SlotsFloor) + " is free, then run: gradle -p android\n"
 	if out.String() != want {
 		t.Errorf("dry run said %q; want %q", out.String(), want)
 	}

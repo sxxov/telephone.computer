@@ -138,11 +138,11 @@ func controlQueries(config []byte) ([]string, error) {
 }
 
 // listSQLFiles returns the paths to read the queries files by that listed, a path from the repository's root, names:
-// a listed file through fixture.Outside, and each .sql file of a listed folder under fixture.RepositoryRoot, as no
+// a listed file through fixture.Outside, and each .sql file of a listed folder under fixture.FindRepositoryRoot, as no
 // symlink stands for a file a folder adds.
 func listSQLFiles(t *testing.T, listed string) []string {
 	t.Helper()
-	root := fixture.RepositoryRoot(t)
+	root := fixture.FindRepositoryRoot(t)
 	files, err := sqlcconfig.ListQueryFiles(root, listed)
 	if err != nil {
 		t.Fatal(err)

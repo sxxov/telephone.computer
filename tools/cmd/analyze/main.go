@@ -58,7 +58,7 @@ func findUnanalysed(root string) ([]string, []baselines.Finding, error) {
 	for i, product := range scope.Products {
 		folders[i] = scope.Short(product)
 	}
-	unread, err := workspace.Unanalysed(context.Background(), root, workspace.Configurations, folders...)
+	unread, err := workspace.ListUnanalysedPackages(context.Background(), root, workspace.Configurations, folders...)
 	if err != nil {
 		return nil, nil, err
 	}

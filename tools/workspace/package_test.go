@@ -48,8 +48,8 @@ func TestUnanalysed(t *testing.T) {
 				return nil, err
 			}
 			fixture.RepoIn(t, dir).Git("add", "--all", "--", ".", ":(exclude)server/new_ios.go")
-			unread, err := workspace.Unanalysed(t.Context(), fixture.Listed(t, dir), configurations, "core", "server")
-			return findings(unread), err
+			unread, err := workspace.ListUnanalysedPackages(t.Context(), fixture.Listed(t, dir), configurations, "core", "server")
+			return collectFindings(unread), err
 		})
 }
 
@@ -60,8 +60,8 @@ func TestUnanalysedVendor(t *testing.T) {
 	fixture.Lint(t, filepath.Join("testdata", "vendored"), driver.SlashMark, nil,
 		func(dir string) ([]baselines.Finding, error) {
 			fixture.RepoIn(t, dir).Git("add", "--all")
-			unread, err := workspace.Unanalysed(t.Context(), fixture.Listed(t, dir), nil, "core")
-			return findings(unread), err
+			unread, err := workspace.ListUnanalysedPackages(t.Context(), fixture.Listed(t, dir), nil, "core")
+			return collectFindings(unread), err
 		})
 }
 
@@ -82,23 +82,23 @@ func TestUnanalysedReplacedOutsideTheRoot(t *testing.T) {
 	})
 	root := filepath.Join(parent, "repo")
 	fixture.RepoIn(t, root).Git("add", "--all")
-	unread, err := workspace.Unanalysed(t.Context(), fixture.Listed(t, root), nil, "core")
-	if want := []workspace.Unread{{File: "../out/out.go", Line: 2, Linked: true}}; err != nil || !slices.Equal(unread, want) {
+	unread, err := workspace.ListUnanalysedPackages(t.Context(), fixture.Listed(t, root), nil, "core")
+	if want := []workspace.UnreadPackageFile{{File: "../out/out.go", Line: 2, Linked: true}}; err != nil || !slices.Equal(unread, want) {
 		t.Fatalf("Unanalysed = %v, %v; want %v", unread, err, want)
 	}
 }
 
-// A module a go.mod replaces with its patched copy in scope.Patched is upstream's code, which check:gen holds to
+// A module a go.mod replaces with its patched copy in scope.PatchesApplied is upstream's code, which check:gen holds to
 // upstream and the patches we carry, so no check is to read it; the same module replaced from elsewhere in the root is
 // reported.
 func TestUnanalysedLeavesPatchedCopiesOut(t *testing.T) {
 	t.Parallel()
 	for name, test := range map[string]struct {
 		folder string
-		want   []workspace.Unread
+		want   []workspace.UnreadPackageFile
 	}{
 		"a patched copy is not reported": {folder: "third_party/gen/upstream"},
-		"a copy outside it is":           {folder: "third_party/upstream", want: []workspace.Unread{{File: "third_party/upstream/upstream.go", Line: 2, Linked: true}}},
+		"a copy outside it is":           {folder: "third_party/upstream", want: []workspace.UnreadPackageFile{{File: "third_party/upstream/upstream.go", Line: 2, Linked: true}}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -114,7 +114,7 @@ func TestUnanalysedLeavesPatchedCopiesOut(t *testing.T) {
 				test.folder + "/upstream.go": "// Package upstream is upstream's.\npackage upstream\n",
 			})
 			fixture.RepoIn(t, root).Git("add", "--all")
-			unread, err := workspace.Unanalysed(t.Context(), fixture.Listed(t, root), nil, "core")
+			unread, err := workspace.ListUnanalysedPackages(t.Context(), fixture.Listed(t, root), nil, "core")
 			if err != nil || !slices.Equal(unread, test.want) {
 				t.Fatalf("Unanalysed = %v, %v; want %v", unread, err, test.want)
 			}
@@ -137,23 +137,23 @@ func TestTheRecorderBuildReadsWhatOnlyItCompiles(t *testing.T) {
 	fixture.RepoIn(t, root).Git("add", "--all")
 	for _, tc := range []struct {
 		builds []workspace.Configuration
-		want   []workspace.Unread
+		want   []workspace.UnreadPackageFile
 	}{
-		{workspace.Configurations, []workspace.Unread{{File: "core/networks/tapped/other.go", Line: 3}}},
-		{[]workspace.Configuration{workspace.Host}, []workspace.Unread{
+		{workspace.Configurations, []workspace.UnreadPackageFile{{File: "core/networks/tapped/other.go", Line: 3}}},
+		{[]workspace.Configuration{workspace.Host}, []workspace.UnreadPackageFile{
 			{File: "core/networks/tapped/other.go", Line: 3}, {File: "core/networks/tapped/tap.go", Line: 3},
 		}},
 	} {
-		unread, err := workspace.Unanalysed(t.Context(), root, tc.builds, "core")
-		if slices.SortFunc(unread, func(a, b workspace.Unread) int { return strings.Compare(a.File, b.File) }); err != nil ||
+		unread, err := workspace.ListUnanalysedPackages(t.Context(), root, tc.builds, "core")
+		if slices.SortFunc(unread, func(a, b workspace.UnreadPackageFile) int { return strings.Compare(a.File, b.File) }); err != nil ||
 			!slices.Equal(unread, tc.want) {
 			t.Errorf("Unanalysed in %d builds = %v, %v; want %v", len(tc.builds), unread, err, tc.want)
 		}
 	}
 }
 
-// findings are the files Unanalysed reports, each at its package clause: "linked", or "unbuilt".
-func findings(unread []workspace.Unread) []baselines.Finding {
+// collectFindings returns the files ListUnanalysedPackages reports, each at its package clause: "linked", or "unbuilt".
+func collectFindings(unread []workspace.UnreadPackageFile) []baselines.Finding {
 	var found []baselines.Finding
 	for _, file := range unread {
 		message := "unbuilt"
@@ -173,7 +173,7 @@ func TestListFailsOnAnUnloadablePackage(t *testing.T) {
 		"go.mod":  "module example.test/broken\n\ngo 1.27.0\n",
 		"main.go": "package broken\n\nimport _ \"example.test/broken/missing\"\n",
 	})
-	if packages, err := workspace.List(t.Context(), dir, driver.FixtureEnv(), false, "."); err == nil ||
+	if packages, err := workspace.ListPackages(t.Context(), dir, driver.FixtureEnv(), false, "."); err == nil ||
 		!strings.Contains(err.Error(), "example.test/broken/missing") {
 		t.Fatalf("List = %v, %v; want an error naming the missing package", packages, err)
 	}
@@ -200,7 +200,7 @@ func TestMatched(t *testing.T) {
 		"nested/n_test.go":          "package n\n",
 		"a/ignored_windows_test.go": "package a\n",
 	})
-	packages, err := workspace.Matched(t.Context(), dir, driver.FixtureEnv(), "./...")
+	packages, err := workspace.ListMatchedPackages(t.Context(), dir, driver.FixtureEnv(), "./...")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -217,7 +217,7 @@ func TestMatched(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Errorf("Matched(./...) =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
-	if packages, err := workspace.Matched(t.Context(), dir, driver.FixtureEnv(), "./b"); err != nil ||
+	if packages, err := workspace.ListMatchedPackages(t.Context(), dir, driver.FixtureEnv(), "./b"); err != nil ||
 		len(packages) != 1 || packages[0].ImportPath != "example.test/m/b" {
 		t.Errorf("Matched(./b) = %v, %v; want b alone, not the a it links", packages, err)
 	}
@@ -230,7 +230,7 @@ func TestList(t *testing.T) {
 		tests bool
 		links bool // whether example.test/graph/only, which only graph's test imports, is listed
 	}{{tests: false, links: false}, {tests: true, links: true}} {
-		packages, err := workspace.List(t.Context(), fixture.Listed(t, filepath.Join("testdata", "graph")),
+		packages, err := workspace.ListPackages(t.Context(), fixture.Listed(t, filepath.Join("testdata", "graph")),
 			driver.FixtureEnv("-mod=mod"), tc.tests, ".")
 		if err != nil {
 			t.Fatal(err)

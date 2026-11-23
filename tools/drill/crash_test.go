@@ -41,9 +41,9 @@ func TestACrashIsReadFromTheStoppedMachinesLog(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
-				var ran []fixture.Ran
+				var ran []fixture.RunnerCall
 				var out strings.Builder
-				f := &fly{app: app{Name: fixtureApp}, log: &out, runner: stopped(fixture.Runner(t, &ran), tc.logged)}
+				f := &fly{app: flyApp{Name: fixtureApp}, log: &out, runner: stopped(fixture.Runner(t, &ran), tc.logged)}
 				err := crash(t.Context(), f, crashedMachine, "drill-agent", &out)
 				if tc.fails == "" && err != nil || tc.fails != "" && (err == nil || !strings.Contains(err.Error(), tc.fails)) {
 					t.Errorf("crash: %v; want an error saying %q (none if empty). It logged:\n%s", err, tc.fails, out.String())
@@ -53,7 +53,7 @@ func TestACrashIsReadFromTheStoppedMachinesLog(t *testing.T) {
 					return slices.Equal(c, []string{"fly", "machine", "start", crashedMachine, "--app", fixtureApp})
 				})
 				serving := slices.IndexFunc(commands, func(c []string) bool {
-					return slices.Contains(c, agentPath+" wait -serving")
+					return slices.Contains(c, flyAgentPath+" wait -serving")
 				})
 				if started < 0 || serving < started {
 					t.Errorf("ran %q; want the machine started again, then its server waited for", commands)
@@ -73,7 +73,7 @@ func stopped(record command.Runner, logged string) command.Runner {
 		}
 		var answer string
 		switch {
-		case slices.Contains(args, agentPath+" crash"):
+		case slices.Contains(args, flyAgentPath+" crash"):
 			answer = `{"Did":["sent SIGQUIT to the server"]}`
 		case slices.Contains(args, "--command"):
 			answer = "{}"

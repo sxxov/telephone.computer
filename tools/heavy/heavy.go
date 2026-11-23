@@ -19,14 +19,14 @@ type Options struct{ DryRun, Verbose bool }
 
 // Job runs one heavy command in a slot.
 type Job struct {
-	Slots lock.Heavy
+	Slots lock.HeavySlots
 	// Out takes heavy's own lines, apart from the command's output.
 	Out io.Writer
 	Run command.Runner
 }
 
 // Do runs args in a slot and returns the command's exit code, or 2 when heavy could not run it. The command gets
-// heavy's input and output, and lock.HeldVar naming its slot, so a heavy job it starts runs in that slot too. When ctx
+// heavy's input and output, and lock.SlotVar naming its slot, so a heavy job it starts runs in that slot too. When ctx
 // ends for a command.Stopped, a job still waiting stops waiting, a running command gets the signal and heavy waits
 // for it to exit, and either way heavy exits as a shell does for that signal, 128 plus its number.
 func (j Job) Do(ctx context.Context, args []string, opts Options) int {
@@ -39,7 +39,7 @@ func (j Job) Do(ctx context.Context, args []string, opts Options) int {
 			j.say("heavy: run in %s: %s\n", j.Slots.Held, command.Line(args...))
 		} else {
 			j.say("heavy: take one of %d slots in %s, once %s is free, then run: %s\n", j.Slots.Count, j.Slots.Dir,
-				lock.GiB(j.Slots.Floor), command.Line(args...))
+				lock.FormatGiB(j.Slots.Floor), command.Line(args...))
 		}
 		return 0
 	}
@@ -60,7 +60,7 @@ func (j Job) Do(ctx context.Context, args []string, opts Options) int {
 	if waited || opts.Verbose {
 		j.say("heavy: %s runs in %s after %s\n", args[0], held.Path, steps.Since(start))
 	}
-	spec := command.Spec{Env: []string{lock.HeldVar + "=" + held.Path}, Stdin: os.Stdin, Stdout: os.Stdout,
+	spec := command.Spec{Env: []string{lock.SlotVar + "=" + held.Path}, Stdin: os.Stdin, Stdout: os.Stdout,
 		Stderr: os.Stderr}
 	err = j.Run(ctx, spec, args[0], args[1:]...)
 	if releaseErr := held.Release(); releaseErr != nil {

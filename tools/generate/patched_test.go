@@ -110,7 +110,7 @@ func TestAPatchedCopyIsUpstreamWithItsPatchesLessItsDotfiles(t *testing.T) {
 			if err := patch(source, patches, copied); (err != nil) != test.fails {
 				t.Fatalf("patch: %v; want failing %t", err, test.fails)
 			}
-			if got := fixture.Read(t, copied); !maps.Equal(got, test.want) {
+			if got := fixture.ReadFiles(t, copied); !maps.Equal(got, test.want) {
 				t.Errorf("copied %q; want %q", got, test.want)
 			}
 		})

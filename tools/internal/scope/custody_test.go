@@ -45,7 +45,7 @@ func TestCustodyFile(t *testing.T) {
 // paths under the repository's root, which only the gate's uncached run rechecks.
 func TestCustodyNamesPathsThatExist(t *testing.T) {
 	t.Parallel()
-	root := fixture.RepositoryRoot(t)
+	root := fixture.FindRepositoryRoot(t)
 	for _, p := range scope.Custody {
 		info, err := os.Stat(filepath.Join(root, filepath.FromSlash(strings.TrimSuffix(p, "/"))))
 		if err != nil {

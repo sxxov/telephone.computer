@@ -32,9 +32,9 @@ var listers = map[string]int{
 	"golang.org/x/tools/go/analysis/analysistest.Run":                   1,
 	"golang.org/x/tools/go/analysis/analysistest.RunWithSuggestedFixes": 1,
 	scope.Root + "/tools/driver.Run":                                    0,
-	scope.Root + "/tools/workspace.List":                                1,
-	scope.Root + "/tools/workspace.Matched":                             1,
-	scope.Root + "/tools/workspace.Unanalysed":                          1,
+	scope.Root + "/tools/workspace.ListPackages":                        1,
+	scope.Root + "/tools/workspace.ListMatchedPackages":                 1,
+	scope.Root + "/tools/workspace.ListUnanalysedPackages":              1,
 	scope.Root + "/tools/uncached.Loading":                              1,
 }
 

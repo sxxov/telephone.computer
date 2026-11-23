@@ -38,7 +38,7 @@ func run(dir string, stdout, stderr io.Writer) error {
 	}
 	configs := strings.Fields(listed)
 	if !slices.Contains(configs, "buf.yaml") {
-		_, err = fmt.Fprintf(stdout, "breaking: %s has no schema, so nothing can break\n", git.Label(base))
+		_, err = fmt.Fprintf(stdout, "breaking: %s has no schema, so nothing can break\n", git.FormatCommitLabel(base))
 		return err
 	}
 	against, err := git.Raw(dir, nil, append([]string{"archive", "--format=tar", base, "schema"}, configs...)...)
@@ -49,7 +49,7 @@ func run(dir string, stdout, stderr io.Writer) error {
 	spec := command.Spec{Dir: dir, Stdin: bytes.NewReader(against), Stdout: stdout, Stderr: stderr}
 	args := []string{"breaking", "schema", "--against", "-#format=tar,subdir=schema"}
 	if err := command.Run(context.Background(), spec, "buf", args...); err != nil {
-		return fmt.Errorf("against %s: %w", git.Label(base), err)
+		return fmt.Errorf("against %s: %w", git.FormatCommitLabel(base), err)
 	}
 	return nil
 }

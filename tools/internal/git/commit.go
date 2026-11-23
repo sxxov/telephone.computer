@@ -12,14 +12,14 @@ import (
 // labelDigits is how many of a commit's hex digits name it in a label or a log line.
 const labelDigits = 12
 
-// Hash resolves rev, such as refs/heads/main or HEAD, in dir's repository to its commit's full hash.
-func Hash(dir, rev string) (string, error) {
+// ResolveCommitHash resolves rev, such as refs/heads/main or HEAD, in dir's repository to its commit's full hash.
+func ResolveCommitHash(dir, rev string) (string, error) {
 	return Output(dir, "rev-parse", "--verify", rev+"^{commit}")
 }
 
-// Label is the first labelDigits hex digits of a commit's full hash, which name the commit in a label, such as an
+// FormatCommitLabel returns the first labelDigits hex digits of a commit's full hash, which name the commit in a label, such as an
 // image's, or a log line: fixed in length, whatever core.abbrev says or the repository grows to.
-func Label(hash string) string { return hash[:labelDigits] }
+func FormatCommitLabel(hash string) string { return hash[:labelDigits] }
 
 // Commit is a commit resolved once, so the tree exported from it, its label and its subject name the same commit
 // though its branch moves meanwhile.
@@ -28,9 +28,9 @@ type Commit struct {
 	Hash, Subject string
 }
 
-// Resolve resolves rev, as Hash does, to its commit.
-func Resolve(dir, rev string) (Commit, error) {
-	hash, err := Hash(dir, rev)
+// ResolveCommit resolves rev, as ResolveCommitHash does, to its commit.
+func ResolveCommit(dir, rev string) (Commit, error) {
+	hash, err := ResolveCommitHash(dir, rev)
 	if err != nil {
 		return Commit{}, err
 	}
@@ -38,14 +38,14 @@ func Resolve(dir, rev string) (Commit, error) {
 	return Commit{Hash: hash, Subject: subject}, err
 }
 
-// Label is the commit's Label.
-func (c Commit) Label() string { return Label(c.Hash) }
+// FormatLabel returns the commit's FormatCommitLabel.
+func (c Commit) FormatLabel() string { return FormatCommitLabel(c.Hash) }
 
 // Export writes the commit's tree, as committed, into a temporary folder of its own (git archive), calls use with that
 // folder, and removes it once use returns. Nothing else of dir's work tree is in it: no edit, untracked file or other
 // branch.
 func (c Commit) Export(dir string, use func(tree string) error) (err error) {
-	tree, err := os.MkdirTemp("", "export-"+c.Label()+"-")
+	tree, err := os.MkdirTemp("", "export-"+c.FormatLabel()+"-")
 	if err != nil {
 		return err
 	}

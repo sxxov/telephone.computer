@@ -19,7 +19,7 @@ import (
 // as file:line: Rule: message; this holds that list to the fixtures' marks.
 func TestKotlinRulesFindTheMarks(t *testing.T) {
 	t.Parallel()
-	lint := filepath.Join(fixture.RepositoryRoot(t), "android", "lint")
+	lint := filepath.Join(fixture.FindRepositoryRoot(t), "android", "lint")
 	sets, err := ruleSets(lint)
 	if err != nil {
 		t.Fatal(err)

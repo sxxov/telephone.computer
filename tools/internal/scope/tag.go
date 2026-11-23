@@ -36,7 +36,7 @@ func RequiresTag(file *ast.File, tag string) bool {
 	if expr == nil {
 		return false
 	}
-	others := otherTags(expr, tag, nil)
+	others := listOtherTags(expr, tag, nil)
 	if len(others) > maxOtherTags {
 		return false
 	}
@@ -52,17 +52,17 @@ func RequiresTag(file *ast.File, tag string) bool {
 	return true
 }
 
-// Recorder reports whether file, of the pass's package, is the recorder's: a file of core/replay or a package below it,
-// or a file that only the recorder build compiles (RequiresTag), such as a network's tap. Only the recorder may import
-// core/replay outside tests, and it handles recorded values before they are scrubbed.
-func Recorder(pass *analysis.Pass, file *ast.File) bool {
+// HasRecorderTag reports whether file, of the pass's package, is the recorder's: a file of core/replay or a package
+// below it, or a file that only the recorder build compiles (RequiresTag), such as a network's tap. Only the recorder
+// may import core/replay outside tests, and it handles recorded values before they are scrubbed.
+func HasRecorderTag(pass *analysis.Pass, file *ast.File) bool {
 	return Under(pass.Pkg.Path(), Replay) || RequiresTag(file, RecorderTag)
 }
 
-// ParseIgnored parses, with mode, each Go file of the pass's package that the build being checked leaves out
+// ParseTagIgnored parses, with mode, each Go file of the pass's package that the build being checked leaves out
 // (pass.IgnoredFiles: another tag, another GOOS), so one run of an analyzer reads every build's files, as syntax. Each
 // joins pass.Fset, so TestFile and the file's name read as for a type-checked file.
-func ParseIgnored(pass *analysis.Pass, mode parser.Mode) ([]*ast.File, error) {
+func ParseTagIgnored(pass *analysis.Pass, mode parser.Mode) ([]*ast.File, error) {
 	var files []*ast.File
 	for _, name := range pass.IgnoredFiles {
 		if !strings.HasSuffix(name, ".go") {
@@ -81,19 +81,19 @@ func ParseIgnored(pass *analysis.Pass, mode parser.Mode) ([]*ast.File, error) {
 	return files, nil
 }
 
-// otherTags appends expr's tags other than tag to seen, once each.
-func otherTags(expr constraint.Expr, tag string, seen []string) []string {
+// listOtherTags appends expr's tags other than tag to seen, once each.
+func listOtherTags(expr constraint.Expr, tag string, seen []string) []string {
 	switch expr := expr.(type) {
 	case *constraint.TagExpr:
 		if expr.Tag != tag && !slices.Contains(seen, expr.Tag) {
 			seen = append(seen, expr.Tag)
 		}
 	case *constraint.NotExpr:
-		seen = otherTags(expr.X, tag, seen)
+		seen = listOtherTags(expr.X, tag, seen)
 	case *constraint.AndExpr:
-		seen = otherTags(expr.Y, tag, otherTags(expr.X, tag, seen))
+		seen = listOtherTags(expr.Y, tag, listOtherTags(expr.X, tag, seen))
 	case *constraint.OrExpr:
-		seen = otherTags(expr.Y, tag, otherTags(expr.X, tag, seen))
+		seen = listOtherTags(expr.Y, tag, listOtherTags(expr.X, tag, seen))
 	}
 	return seen
 }

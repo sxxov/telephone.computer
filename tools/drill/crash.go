@@ -44,7 +44,7 @@ func crash(ctx context.Context, f *fly, machine, agent string, out io.Writer) er
 		return fmt.Errorf("the machine did not stop after the crash: %w", err)
 	}
 	stopped := time.Since(start)
-	logs, readErr := &lines{}, error(nil)
+	logs, readErr := &alertLines{}, error(nil)
 	arriving, cancel := context.WithTimeout(ctx, logWait)
 	pollErr := synthetic.Poll(arriving, 5*time.Second, func() (bool, error) {
 		logs, readErr = f.kept(arriving, machine)
@@ -54,7 +54,7 @@ func crash(ctx context.Context, f *fly, machine, agent string, out io.Writer) er
 	line, exited := logs.find(crashed), logs.find(mainExited)
 	_, _ = fmt.Fprintf(out, "crashed: %s; the machine stopped %s later\n  the monitor logged: %s\n  Fly logged: %s\n",
 		strings.Join(p.Did, "; "), stopped.Round(time.Second), cmp.Or(line, "no crashed line"), cmp.Or(exited, "no exit"))
-	problems := []error{logs.sent()}
+	problems := []error{logs.checkSent()}
 	if pollErr != nil {
 		problems = append(problems, fmt.Errorf("the crash's lines did not reach fly logs within %s: %w", logWait,
 			errors.Join(pollErr, readErr)))

@@ -17,9 +17,9 @@ import (
 )
 
 // slots are count heavy slots in a fresh folder, on a disk with free bytes free.
-func slots(t *testing.T, count int, free *atomic.Uint64) lock.Heavy {
+func slots(t *testing.T, count int, free *atomic.Uint64) lock.HeavySlots {
 	t.Helper()
-	return lock.Heavy{
+	return lock.HeavySlots{
 		Dir:   filepath.Join(t.TempDir(), "heavy"),
 		Count: count,
 		Floor: 4 << 30,
@@ -84,7 +84,7 @@ func TestAJobBeyondTheSlotsWaits(t *testing.T) {
 
 // lockByHand flocks slot i of heavy and writes nothing in it, as a holder is between taking its slot and naming itself
 // in it, or between clearing its name and freeing it. It returns the file, to name a holder in and to close.
-func lockByHand(t *testing.T, heavy lock.Heavy, i int) *os.File {
+func lockByHand(t *testing.T, heavy lock.HeavySlots, i int) *os.File {
 	t.Helper()
 	if err := os.MkdirAll(heavy.Dir, 0o755); err != nil {
 		t.Fatal(err)
@@ -244,13 +244,13 @@ func TestAJobInASlotRunsInIt(t *testing.T) {
 
 // The machine's slots are in the git folder, and know the slot the environment names.
 func TestTheMachinesSlots(t *testing.T) {
-	t.Setenv(lock.HeldVar, "/repo/.git/heavy/slot-0.lock")
-	heavy := lock.Machine("/repo/.git")
-	if heavy.Dir != "/repo/.git/heavy" || heavy.Count != lock.Slots || heavy.Floor != lock.Floor ||
+	t.Setenv(lock.SlotVar, "/repo/.git/heavy/slot-0.lock")
+	heavy := lock.FindMachineSlots("/repo/.git")
+	if heavy.Dir != "/repo/.git/heavy" || heavy.Count != lock.Slots || heavy.Floor != lock.SlotsFloor ||
 		heavy.Held != "/repo/.git/heavy/slot-0.lock" {
 		t.Fatalf("Machine = %+v", heavy)
 	}
-	free, err := lock.Free(t.TempDir())
+	free, err := lock.CountFree(t.TempDir())
 	if err != nil || free == 0 {
 		t.Fatalf("Free = %d, %v", free, err)
 	}

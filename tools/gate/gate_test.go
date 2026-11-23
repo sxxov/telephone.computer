@@ -43,7 +43,7 @@ func gate(dir string, out *strings.Builder, stepList ...steps.Step) Gate {
 		Repo: dir,
 		Tree: filepath.Join(dir, ".git", "gate-tree"),
 		Lock: filepath.Join(dir, ".git", "gate.lock"),
-		Slots: lock.Heavy{Dir: filepath.Join(dir, ".git", "heavy"), Count: 1, Free: lock.Free,
+		Slots: lock.HeavySlots{Dir: filepath.Join(dir, ".git", "heavy"), Count: 1, Free: lock.CountFree,
 			Poll: 10 * time.Millisecond},
 		Base:  "main",
 		Steps: stepList,
@@ -97,7 +97,7 @@ func TestTheTiersStepRunsNothingCheckRan(t *testing.T) {
 	}
 	tiers := Steps("main")[i].Args
 	var stderr strings.Builder
-	spec := command.Spec{Dir: fixture.RepositoryRoot(t), Stderr: &stderr}
+	spec := command.Spec{Dir: fixture.FindRepositoryRoot(t), Stderr: &stderr}
 	if err := command.Run(t.Context(), spec, tiers[0], slices.Insert(tiers[1:], 1, "--dry-run")...); err != nil {
 		t.Fatalf("%v: %s", err, stderr.String())
 	}
@@ -349,14 +349,14 @@ func TestTwoGatesQueue(t *testing.T) {
 }
 
 // The gate waits for a heavy slot, saying who holds it, and runs its steps in it: a heavy task a step runs finds the
-// slot in its environment (lock.HeldVar), and so takes no second one.
+// slot in its environment (lock.SlotVar), and so takes no second one.
 func TestTheGateRunsItsStepsInAHeavySlot(t *testing.T) {
 	t.Parallel()
 	r := repo(t)
 	branch(r, "one", "b.txt", "b\n")
 	slot := filepath.Join(r.Dir, ".git", "heavy", "slot-0.lock")
 	g := gate(r.Dir, nil, steps.Step{Name: "in the slot", Args: []string{
-		"sh", "-c", `test "$` + lock.HeldVar + `" = "` + slot + `"`,
+		"sh", "-c", `test "$` + lock.SlotVar + `" = "` + slot + `"`,
 	}})
 	builder, err := g.Slots.Take(t.Context(), "a builder's gradle", nil)
 	if err != nil {

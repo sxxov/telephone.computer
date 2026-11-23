@@ -24,7 +24,7 @@ type Gate struct {
 	// Repo is any checkout of the repository; Tree is the gate's own worktree; Lock is the machine-wide lock file.
 	Repo, Tree, Lock string
 	// Slots are the machine's heavy slots: the gate takes one, and its steps run in it.
-	Slots lock.Heavy
+	Slots lock.HeavySlots
 	// Base is the branch the gate builds on and merges into.
 	Base  string
 	Steps []steps.Step
@@ -81,7 +81,7 @@ func (g Gate) Run(branches []string, opts Options) int {
 // that number.
 func (g Gate) run(branches []string, opts Options, slot string) int {
 	start := time.Now()
-	base, err := git.Hash(g.Repo, g.Base)
+	base, err := git.ResolveCommitHash(g.Repo, g.Base)
 	if err != nil {
 		return g.fail(err)
 	}
@@ -99,14 +99,14 @@ func (g Gate) run(branches []string, opts Options, slot string) int {
 			applied = append(applied, branch)
 		}
 	}
-	tip, err := git.Hash(g.Tree, "HEAD")
+	tip, err := git.ResolveCommitHash(g.Tree, "HEAD")
 	if err != nil {
 		return g.fail(err)
 	}
-	g.say("gate: %s at %s plus %s: tree at %s\n", g.Base, git.Label(base), strings.Join(applied, ", "), git.Label(tip))
+	g.say("gate: %s at %s plus %s: tree at %s\n", g.Base, git.FormatCommitLabel(base), strings.Join(applied, ", "), git.FormatCommitLabel(tip))
 	// mise in the tree reads the tree's config alone and trusts it: the tree's parent is the git folder. Each heavy
 	// task the steps run finds the gate's slot in the environment, and runs in it.
-	env := append(mise.Isolated(g.Tree), lock.HeldVar+"="+slot)
+	env := append(mise.Isolated(g.Tree), lock.SlotVar+"="+slot)
 	if !steps.Passed(steps.Run(g.Tree, env, g.Steps, g.Out, opts.Verbose)) {
 		g.say("gate: red in %s; nothing merged\n", steps.Since(start))
 		return 1
@@ -148,7 +148,7 @@ func (g Gate) prepare(base string) error {
 func (g Gate) apply(base string, branches []string) (tips map[string]string, rejected []string) {
 	tips = map[string]string{}
 	for _, branch := range branches {
-		tip, err := git.Hash(g.Repo, branch)
+		tip, err := git.ResolveCommitHash(g.Repo, branch)
 		if err == nil {
 			err = g.pick(base, tip)
 		}
@@ -173,7 +173,7 @@ func (g Gate) pick(base, tip string) error {
 	if count, err := git.Output(g.Repo, "rev-list", "--count", fork+".."+tip); err != nil || count == "0" {
 		return errors.Join(err, fmt.Errorf("no commit beyond %s", g.Base))
 	}
-	head, err := git.Hash(g.Tree, "HEAD")
+	head, err := git.ResolveCommitHash(g.Tree, "HEAD")
 	if err != nil {
 		return err
 	}
@@ -192,24 +192,24 @@ func (g Gate) merge(base, tip string, applied []string, opts Options) int {
 		return 0
 	}
 	if !opts.Yes {
-		g.say("gate: would fast-forward %s %s -> %s; add -yes to merge\n", g.Base, git.Label(base), git.Label(tip))
+		g.say("gate: would fast-forward %s %s -> %s; add -yes to merge\n", g.Base, git.FormatCommitLabel(base), git.FormatCommitLabel(tip))
 		return 0
 	}
 	if err := g.fastForward(base, tip); err != nil {
 		g.say("gate: not merged: %v\n", err)
 		return 1
 	}
-	g.say("gate: merged %s into %s: %s -> %s\n", strings.Join(applied, ", "), g.Base, git.Label(base), git.Label(tip))
+	g.say("gate: merged %s into %s: %s -> %s\n", strings.Join(applied, ", "), g.Base, git.FormatCommitLabel(base), git.FormatCommitLabel(tip))
 	return 0
 }
 
 func (g Gate) fastForward(base, tip string) error {
-	now, err := git.Hash(g.Repo, g.Base)
+	now, err := git.ResolveCommitHash(g.Repo, g.Base)
 	if err != nil {
 		return err
 	}
 	if now != base {
-		return fmt.Errorf("%s moved to %s during the gate; gate again", g.Base, git.Label(now))
+		return fmt.Errorf("%s moved to %s during the gate; gate again", g.Base, git.FormatCommitLabel(now))
 	}
 	trees, err := g.worktrees()
 	if err != nil {
@@ -255,7 +255,7 @@ func (g Gate) removeMerged(tips map[string]string) {
 			why = "git has it locked: " + tree.Locked
 		}
 		if why == "" {
-			if now, err := git.Hash(g.Repo, "refs/heads/"+tree.Branch); err != nil || now != tip {
+			if now, err := git.ResolveCommitHash(g.Repo, "refs/heads/"+tree.Branch); err != nil || now != tip {
 				why = "its branch moved since the gate took it"
 			}
 		}

@@ -23,20 +23,20 @@ import (
 const (
 	// Slots is how many heavy jobs run at once.
 	Slots = 3
-	// Floor is the free disk, in bytes, under which a heavy job waits to start.
-	Floor = 3 << 30
+	// SlotsFloor is the free disk, in bytes, under which a heavy job waits to start.
+	SlotsFloor = 3 << 30
 )
 
 // retell is how long a job waits before it says again what it waits for, when only the numbers changed.
 const retell = 5 * time.Minute
 
-// HeldVar names the slot a process and everything it starts runs in. A heavy job that finds it set runs in that slot,
+// SlotVar names the slot a process and everything it starts runs in. A heavy job that finds it set runs in that slot,
 // so the gate's steps, and a task a heavy task starts, never wait for a second slot while holding one.
-const HeldVar = "TELEPHONE_HEAVY_SLOT"
+const SlotVar = "TELEPHONE_HEAVY_SLOT"
 
-// Heavy are the slots heavy jobs take: Count lock files in Dir, one per job. A job waits while all are held, or while
-// Free says the disk has under Floor bytes free.
-type Heavy struct {
+// HeavySlots are the slots heavy jobs take: Count lock files in Dir, one per job. A job waits while all are held, or
+// while Free says the disk has under Floor bytes free.
+type HeavySlots struct {
 	Dir   string
 	Count int
 	Floor uint64
@@ -48,18 +48,18 @@ type Heavy struct {
 	Held string
 }
 
-// Machine are this Mac's heavy slots, in the repository's shared git folder gitDir, beside the gate's lock, as this
-// process sees them: in the slot its environment names, if any.
-func Machine(gitDir string) Heavy {
-	return Heavy{Dir: filepath.Join(gitDir, "heavy"), Count: Slots, Floor: Floor, Free: Free, Poll: time.Second,
-		Held: os.Getenv(HeldVar)}
+// FindMachineSlots returns this Mac's heavy slots, in the repository's shared git folder gitDir, beside the gate's
+// lock, as this process sees them: in the slot its environment names, if any.
+func FindMachineSlots(gitDir string) HeavySlots {
+	return HeavySlots{Dir: filepath.Join(gitDir, "heavy"), Count: Slots, Floor: SlotsFloor, Free: CountFree, Poll: time.Second,
+		Held: os.Getenv(SlotVar)}
 }
 
 // Take takes a slot for holder, waiting while none is free or the disk is under the floor. It calls waiting with what
 // it waits for, a slot or the disk, when that changes, and every 5 minutes while only the holders or the free bytes
 // do. It stops waiting when ctx is done, and returns ctx's error. A process that already runs in a slot (Held) gets
 // that one at once. The lock's Path is the slot, for HeldVar in what the holder starts.
-func (h Heavy) Take(ctx context.Context, holder string, waiting func(reason string)) (*Lock, error) {
+func (h HeavySlots) Take(ctx context.Context, holder string, waiting func(reason string)) (*Lock, error) {
 	if h.Held != "" {
 		return &Lock{Path: h.Held}, nil
 	}
@@ -92,13 +92,13 @@ func (h Heavy) Take(ctx context.Context, holder string, waiting func(reason stri
 }
 
 // try takes a free slot, or says why it could not, and whether a slot it found held had no holder's name in it.
-func (h Heavy) try(holder string) (held *Lock, reason string, unnamed bool, err error) {
+func (h HeavySlots) try(holder string) (held *Lock, reason string, unnamed bool, err error) {
 	free, err := h.Free(h.Dir)
 	if err != nil {
 		return nil, "", false, err
 	}
 	if free < h.Floor {
-		return nil, fmt.Sprintf("disk: %s free, under the %s floor", GiB(free), GiB(h.Floor)), false, nil
+		return nil, fmt.Sprintf("disk: %s free, under the %s floor", FormatGiB(free), FormatGiB(h.Floor)), false, nil
 	}
 	holders := make([]string, 0, h.Count)
 	for i := range h.Count {
@@ -126,18 +126,4 @@ func (h Heavy) try(holder string) (held *Lock, reason string, unnamed bool, err 
 		}
 	}
 	return nil, fmt.Sprintf("a slot: all %d held, by %s", h.Count, strings.Join(holders, "; ")), unnamed, nil
-}
-
-// Free returns the bytes free to this user on the disk that holds dir, as df's Avail column counts them.
-func Free(dir string) (uint64, error) {
-	var stat syscall.Statfs_t
-	if err := syscall.Statfs(dir, &stat); err != nil {
-		return 0, fmt.Errorf("free space on %s: %w", dir, err)
-	}
-	return stat.Bavail * uint64(stat.Bsize), nil
-}
-
-// GiB writes bytes in GiB to a tenth.
-func GiB(bytes uint64) string {
-	return strconv.FormatFloat(float64(bytes)/(1<<30), 'f', 1, 64) + " GiB"
 }

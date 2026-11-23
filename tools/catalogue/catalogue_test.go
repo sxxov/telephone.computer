@@ -113,7 +113,7 @@ func TestEveryPreviewIsListedForASnapshot(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			files, err := swiftFiles(fixture.RepositoryRoot(t), c.sources)
+			files, err := swiftFiles(fixture.FindRepositoryRoot(t), c.sources)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -135,7 +135,7 @@ func TestEveryPreviewIsListedForASnapshot(t *testing.T) {
 // by <Screen>.<State>, the key the iOS audit's findings count under.
 func TestEveryPageNamesTheDeclarationOfItsView(t *testing.T) {
 	t.Parallel()
-	pages, err := Pages(fixture.RepositoryRoot(t))
+	pages, err := Pages(fixture.FindRepositoryRoot(t))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -24,18 +24,18 @@ import (
 const packagesPath = "golang.org/x/tools/go/packages"
 
 // Loading returns the tests of the packages patterns match, as go list lists them in dir with env added
-// (workspace.Matched), that load packages through go/packages: each package's import path mapped to the sorted names
+// (workspace.ListMatchedPackages), that load packages through go/packages: each package's import path mapped to the sorted names
 // of its tests that do. A test loads when its body calls packages.Load, under the name its file gives the package or
 // through a dot import (names.Binding), or names a declaration in its package's test files that loads, as a
 // sync.OnceValues of a Load does. Code outside the test files is not followed.
 //
-// Not picked: the tests that run go list over their own testdata, as analysistest.Run and workspace.List do. They
+// Not picked: the tests that run go list over their own testdata, as analysistest.Run and workspace.ListPackages do. They
 // name each folder they hand go list through fixture.Listed, which keys go test's cached result on every file there
 // and in each folder of the module that a go.mod or go.work there replaces a module with or uses, so they rerun when
 // one changes without running uncached; tools/analyzers/listed holds them to it. Still unkeyed: a file go list reads
 // above the folder, such as a go.mod there, and the module that holds the test, which a go.work may use.
 func Loading(ctx context.Context, dir string, env []string, patterns ...string) (map[string][]string, error) {
-	packages, err := workspace.Matched(ctx, dir, env, patterns...)
+	packages, err := workspace.ListMatchedPackages(ctx, dir, env, patterns...)
 	if err != nil {
 		return nil, err
 	}

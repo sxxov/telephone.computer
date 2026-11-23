@@ -19,11 +19,11 @@ import (
 	"telephone.computer/tools/internal/flyctl"
 )
 
-// agentPath is where the agent is uploaded on a drill machine: the image's /tmp, gone with the machine.
-const agentPath = "/tmp/drill-agent"
+// flyAgentPath is where the agent is uploaded on a drill machine: the image's /tmp, gone with the machine.
+const flyAgentPath = "/tmp/drill-agent"
 
-// app is what the drill reads of server/fly.toml: the app, its region, its machine, its environment and its volume.
-type app struct {
+// flyApp is what the drill reads of server/fly.toml: the app, its region, its machine, its environment and its volume.
+type flyApp struct {
 	Name   string            `json:"app"`
 	Region string            `json:"primary_region"`
 	Env    map[string]string `json:"env"`
@@ -60,18 +60,18 @@ func (m mount) createArgs() ([]string, error) {
 	return args, nil
 }
 
-// readApp parses tree's server/fly.toml (flyctl.Config) through flyctl, which run runs.
-func readApp(ctx context.Context, tree string, run command.Runner) (app, error) {
+// readFlyApp parses tree's server/fly.toml (flyctl.Config) through flyctl, which run runs.
+func readFlyApp(ctx context.Context, tree string, run command.Runner) (flyApp, error) {
 	var out bytes.Buffer
 	if err := run(ctx, command.Spec{Dir: tree, Stdout: &out}, "fly", flyctl.Show()...); err != nil {
-		return app{}, err
+		return flyApp{}, err
 	}
-	var a app
+	var a flyApp
 	if err := json.Unmarshal(out.Bytes(), &a); err != nil {
-		return app{}, err
+		return flyApp{}, err
 	}
 	if a.Name == "" || a.Region == "" || len(a.VM) != 1 || len(a.Mounts) != 1 || a.Env["REPLICA"] == "" {
-		return app{}, fmt.Errorf("%s: want an app, a primary_region, one [[vm]], one [mounts] and REPLICA in [env]",
+		return flyApp{}, fmt.Errorf("%s: want an app, a primary_region, one [[vm]], one [mounts] and REPLICA in [env]",
 			flyctl.Config)
 	}
 	var err error
@@ -79,8 +79,8 @@ func readApp(ctx context.Context, tree string, run command.Runner) (app, error) 
 	return a, err
 }
 
-// replica is the REPLICA of a drill named run: the app's bucket, under the run's own prefix.
-func (a app) replica(run string) (string, error) {
+// formatReplica returns the REPLICA of a drill named run: the app's bucket, under the run's own prefix.
+func (a flyApp) formatReplica(run string) (string, error) {
 	r, err := config.ParseReplica(a.Env["REPLICA"])
 	if err != nil || r.Bucket == "" {
 		return "", fmt.Errorf("REPLICA in fly.toml is not s3://<bucket>/<prefix>")
@@ -92,7 +92,7 @@ func (a app) replica(run string) (string, error) {
 // fly runs flyctl against the app, recording every machine and volume it makes so the drill can remove them, and
 // whether a machine has booted, which writes to the drill's prefix.
 type fly struct {
-	app app
+	app flyApp
 	log io.Writer
 	// runner runs each flyctl command: command.Run, or a test's fake.
 	runner   command.Runner
@@ -139,7 +139,7 @@ func (f *fly) machine(ctx context.Context, image, name, volume, replica string, 
 	env := maps.Clone(f.app.Env)
 	env["REPLICA"] = replica
 	if env["SENTRY_ENVIRONMENT"] != "" {
-		env["SENTRY_ENVIRONMENT"] = drillEnvironment(f.app)
+		env["SENTRY_ENVIRONMENT"] = formatAlertEnvironment(f.app)
 	}
 	for _, k := range slices.Sorted(maps.Keys(env)) {
 		args = append(args, "--env", k+"="+env[k])
@@ -198,14 +198,14 @@ func (f *fly) launch(ctx context.Context, args []string) error {
 
 // upload puts the agent built at local onto machine.
 func (f *fly) upload(ctx context.Context, machine, local string) error {
-	_, err := f.run(ctx, "ssh", "sftp", "put", "--machine", machine, "--mode", "0755", "--quiet", local, agentPath)
+	_, err := f.run(ctx, "ssh", "sftp", "put", "--machine", machine, "--mode", "0755", "--quiet", local, flyAgentPath)
 	return err
 }
 
 // agent runs the agent on machine with args and decodes the JSON object it prints last into out.
 func (f *fly) agent(ctx context.Context, machine string, out any, args ...string) error {
 	stdout, err := f.run(ctx, "ssh", "console", "--machine", machine, "--quiet", "--command",
-		agentPath+" "+strings.Join(args, " "))
+		flyAgentPath+" "+strings.Join(args, " "))
 	if err != nil {
 		return err
 	}
@@ -215,17 +215,17 @@ func (f *fly) agent(ctx context.Context, machine string, out any, args ...string
 
 // kept returns the lines Fly keeps of machine's log, as fly logs --no-tail prints them, which a machine that has
 // stopped still has.
-func (f *fly) kept(ctx context.Context, machine string) (*lines, error) {
+func (f *fly) kept(ctx context.Context, machine string) (*alertLines, error) {
 	out, err := f.run(ctx, "logs", "--machine", machine, "--no-tail")
-	logs := &lines{}
+	logs := &alertLines{}
 	_, _ = logs.Write(out)
 	return logs, err
 }
 
 // follow follows machine's log, as fly logs prints it, into logs until stop. stop waits for fly logs to end, so logs
 // are whole then, and fails if the machine logged a report Sentry did not take (lines.sent).
-func (f *fly) follow(ctx context.Context, machine string) (logs *lines, stop func() error) {
-	logs = &lines{}
+func (f *fly) follow(ctx context.Context, machine string) (logs *alertLines, stop func() error) {
+	logs = &alertLines{}
 	following, cancel := context.WithCancel(ctx)
 	var wg sync.WaitGroup
 	wg.Go(func() {
@@ -234,7 +234,7 @@ func (f *fly) follow(ctx context.Context, machine string) (logs *lines, stop fun
 	return logs, func() error {
 		cancel()
 		wg.Wait()
-		return logs.sent()
+		return logs.checkSent()
 	}
 }
 

@@ -42,7 +42,7 @@ var built = map[string]string{config: "fresh", app: "fresh", test: "fresh"}
 
 // runner records each command, as fixture.Runner does, and answers as d says: gradle writes d's files, the read fails
 // when d refuses, and adb's pm and am print the device's answers.
-func (d device) runner(t *testing.T, dir string, ran *[]fixture.Ran) command.Runner {
+func (d device) runner(t *testing.T, dir string, ran *[]fixture.RunnerCall) command.Runner {
 	record := fixture.Runner(t, ran)
 	return func(ctx context.Context, spec command.Spec, name string, args ...string) error {
 		if err := record(ctx, spec, name, args...); err != nil {
@@ -76,18 +76,18 @@ func testdata(t *testing.T, name string) []byte {
 
 // harness runs jank with args in a folder that holds an earlier build's products and results, on serial's device as d
 // says. It returns the exit code, the commands it ran, and what it wrote to stderr.
-func harness(t *testing.T, d device, serial string, args ...string) (int, []fixture.Ran, string) {
+func harness(t *testing.T, d device, serial string, args ...string) (int, []fixture.RunnerCall, string) {
 	t.Helper()
 	dir := t.TempDir()
 	fixture.Write(t, dir, map[string]string{config: "old", app: "old", test: "old", results + "/old.json": "old"})
-	var ran []fixture.Ran
+	var ran []fixture.RunnerCall
 	var stdout, stderr bytes.Buffer
 	code := run(t.Context(), dir, serial, d.runner(t, dir, &ran), args, &stdout, &stderr)
 	return code, ran, stderr.String()
 }
 
 // lines are the commands ran ran, each as one line.
-func lines(ran []fixture.Ran) []string {
+func lines(ran []fixture.RunnerCall) []string {
 	var all []string
 	for _, r := range ran {
 		all = append(all, strings.Join(r.Args, " "))
@@ -229,7 +229,7 @@ func TestARunNotSetUpRunsNothing(t *testing.T) {
 func TestADryRunRunsNothing(t *testing.T) {
 	dir := t.TempDir()
 	fixture.Write(t, dir, map[string]string{config: "old"})
-	var ran []fixture.Ran
+	var ran []fixture.RunnerCall
 	var stdout, stderr bytes.Buffer
 	code := run(t.Context(), dir, phone, fixture.Runner(t, &ran), append([]string{"-dry-run"}, flags...), &stdout,
 		&stderr)

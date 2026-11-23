@@ -54,7 +54,7 @@ func TestOutside(t *testing.T) {
 				t.Fatalf("Outside(%s) = %s, reporting %q, reading %q (%v); want the repository's file", tc.path, got,
 					reports, data, err)
 			}
-			if !within(module, got) {
+			if !isWithin(module, got) {
 				t.Errorf("Outside(%s) = %s, outside the module %s", tc.path, got, module)
 			}
 		})
@@ -73,11 +73,11 @@ func TestNearest(t *testing.T) {
 		{dir: filepath.Join(module, "a", "b"), marker: "go.mod", want: module},
 		{dir: filepath.Join(module, "a", "b"), marker: "go.work", want: repo},
 	} {
-		if got, err := nearest(tc.dir, tc.marker); err != nil || got != tc.want {
+		if got, err := findNearest(tc.dir, tc.marker); err != nil || got != tc.want {
 			t.Errorf("nearest(%s, %s) = %s, %v; want %s", tc.dir, tc.marker, got, err, tc.want)
 		}
 	}
-	if got, err := nearest(repo, "go.mod"); err == nil {
+	if got, err := findNearest(repo, "go.mod"); err == nil {
 		t.Errorf("nearest above every go.mod = %s; want an error", got)
 	}
 }

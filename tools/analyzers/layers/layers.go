@@ -67,7 +67,7 @@ func run(pass *analysis.Pass) (any, error) {
 		checkImports(pass, file, from, scope.TestFile(pass, file))
 		checkServing(pass, file)
 	}
-	ignored, err := scope.ParseIgnored(pass, parser.ImportsOnly|parser.ParseComments)
+	ignored, err := scope.ParseTagIgnored(pass, parser.ImportsOnly|parser.ParseComments)
 	if err != nil {
 		return nil, err
 	}
@@ -97,7 +97,7 @@ func checkImports(pass *analysis.Pass, file *ast.File, from string, test bool) {
 			pass.Reportf(spec.Pos(), "only tests may import %s: the harness decodes fixture files unchecked, so no "+
 				"product input may pass through it", path)
 		}
-		if !test && !harness && scope.Under(path, scope.Replay) && !scope.Recorder(pass, file) {
+		if !test && !harness && scope.Under(path, scope.Replay) && !scope.HasRecorderTag(pass, file) {
 			pass.Reportf(spec.Pos(), "%s records: outside it, only a file that needs the %s build tag may import "+
 				"it, so no release build holds a recorder", path, scope.RecorderTag)
 		}

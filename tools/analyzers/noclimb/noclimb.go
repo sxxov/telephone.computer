@@ -1,7 +1,7 @@
 // Package noclimb reports a tools test's constant path whose ".." climbs out of the tools module. go test reruns a
 // cached test when a file it read changes only if the file lies inside the test's module, so a test that reads a file
 // above the module by such a path passes from the cache after that file changes. It reads the file by the path
-// fixture.Outside returns, and starts a walk of the repository, or a command run in it, at fixture.RepositoryRoot.
+// fixture.Outside returns, and starts a walk of the repository, or a command run in it, at fixture.FindRepositoryRoot.
 // tools/internal/fixture, which implements both, is the one package that climbs.
 package noclimb
 
@@ -26,7 +26,7 @@ import (
 var Analyzer = &analysis.Analyzer{
 	Name: "noclimb",
 	Doc: "reports a tools test's constant path that climbs out of the module: read a file outside it by fixture.Outside, " +
-		"and start a walk at fixture.RepositoryRoot",
+		"and start a walk at fixture.FindRepositoryRoot",
 	Run: run,
 }
 
@@ -124,7 +124,7 @@ func (c checker) judge(node ast.Node, value string) {
 	}
 	if joined := path.Join(c.folder, value); joined == ".." || strings.HasPrefix(joined, "../") {
 		c.pass.Reportf(node.Pos(), "this path climbs out of the tools module, so go test keeps the test's cached result "+
-			"when what it reaches changes: read a file by fixture.Outside, and start a walk at fixture.RepositoryRoot")
+			"when what it reaches changes: read a file by fixture.Outside, and start a walk at fixture.FindRepositoryRoot")
 	}
 }
 

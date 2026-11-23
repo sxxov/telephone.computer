@@ -22,8 +22,8 @@ import (
 // list is named through Listed.
 func Outside(t testing.TB, path string) string {
 	t.Helper()
-	module, err := nearest(".", "go.mod")
-	repository, repositoryErr := nearest(".", "go.work")
+	module, err := findNearest(".", "go.mod")
+	repository, repositoryErr := findNearest(".", "go.work")
 	if err = errors.Join(err, repositoryErr); err != nil {
 		t.Fatal(err)
 	}
@@ -42,41 +42,4 @@ func Outside(t testing.TB, path string) string {
 			errors.Join(relErr, err))
 	}
 	return link
-}
-
-// RepositoryRoot returns the repository's root, the folder that holds go.work, as a path from the test's folder: where
-// a test that walks the repository starts. A file of it the test reads goes through Outside.
-func RepositoryRoot(t testing.TB) string {
-	t.Helper()
-	root, err := nearest(".", "go.work")
-	if err != nil {
-		t.Fatal(err)
-	}
-	return root
-}
-
-// nearest is the nearest folder at or above the folder dir that holds a file named marker: go.mod for the module dir is
-// in, go.work for its repository. It is written from dir, as dir is: ".." from a package's folder, say.
-func nearest(dir, marker string) (string, error) {
-	for {
-		if _, err := os.Stat(filepath.Join(dir, marker)); err == nil {
-			return dir, nil
-		}
-		abs, err := filepath.Abs(dir)
-		if err != nil {
-			return "", err
-		}
-		if filepath.Dir(abs) == abs {
-			return "", fmt.Errorf("no %s at or above the test's folder", marker)
-		}
-		dir = filepath.Join(dir, "..")
-	}
-}
-
-// within reports whether path lies in the folder dir as both are written, a symlink unresolved.
-func within(dir, path string) bool {
-	from, dirErr := filepath.Abs(dir)
-	to, pathErr := filepath.Abs(path)
-	rel, err := filepath.Rel(from, to)
-	return dirErr == nil && pathErr == nil && err == nil && filepath.IsLocal(rel)
 }

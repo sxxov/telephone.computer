@@ -53,7 +53,7 @@ func main() {
 // deploy runs flyctl, at mise.toml's pin and on the terminal, through run in an export of main's commit in repo. It
 // resolves main once, so a merge meanwhile changes neither the tree nor its label.
 func deploy(ctx context.Context, repo string, opts Options, out io.Writer, run command.Runner) error {
-	commit, err := git.Resolve(repo, "refs/heads/main")
+	commit, err := git.ResolveCommit(repo, "refs/heads/main")
 	if err != nil {
 		return fmt.Errorf("refs/heads/main is no commit here, and only main ships: %w", err)
 	}
@@ -61,7 +61,7 @@ func deploy(ctx context.Context, repo string, opts Options, out io.Writer, run c
 	if opts.Verbose {
 		args = append(args, "--verbose")
 	}
-	_, _ = fmt.Fprintf(out, "deploy: main at %s, %s\n", commit.Label(), commit.Subject)
+	_, _ = fmt.Fprintf(out, "deploy: main at %s, %s\n", commit.FormatLabel(), commit.Subject)
 	if opts.DryRun {
 		_, _ = fmt.Fprintf(out, "deploy: would export it and run there: %s\n",
 			command.Line(slices.Concat([]string{"fly"}, args)...))

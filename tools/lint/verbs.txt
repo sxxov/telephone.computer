@@ -18,6 +18,7 @@ admit
 advance
 aggregate
 agree
+alert
 allow
 analyze
 animate

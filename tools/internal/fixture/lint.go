@@ -21,12 +21,12 @@ import (
 func Lint(t testing.TB, dir string, mark *regexp.Regexp, configs []string,
 	lint func(dir string) ([]baselines.Finding, error)) {
 	t.Helper()
-	module, err := nearest(".", "go.mod")
+	module, err := findNearest(".", "go.mod")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, config := range configs {
-		if !within(module, config) {
+		if !isWithin(module, config) {
 			t.Errorf("%s is outside the test's module, so go test would not rerun the test when it changed: name it by "+
 				"fixture.Outside", config)
 			return

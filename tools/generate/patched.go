@@ -26,9 +26,9 @@ const coreGoMod = "core/go.mod"
 
 // patchedInto writes the copy of each module scope.Patches carries patches for, rooted at dir, or in the tree when dir
 // is empty: the module at core/go.mod's required version, with its patches applied in name order. It then fails when
-// core/go.mod does not replace a patched module with its copy, or replaces a module with a folder in scope.Patched
-// that no patch makes; that copy is not written, so check:gen shows it stale. A new module is its patches, then
-// `mise run gen`, then the replace.
+// core/go.mod does not replace a patched module with its copy, or replaces a module with a folder in
+// scope.PatchesApplied that no patch makes; that copy is not written, so check:gen shows it stale. A new module is its
+// patches, then `mise run gen`, then the replace.
 func patchedInto(dir string) error {
 	carried, err := scope.CarriedPatches(".")
 	if err != nil {
@@ -60,7 +60,7 @@ func patchedInto(dir string) error {
 		if err != nil {
 			return err
 		}
-		if err := patch(source, patches[module], filepath.Join(dir, scope.Patched, module)); err != nil {
+		if err := patch(source, patches[module], filepath.Join(dir, scope.PatchesApplied, module)); err != nil {
 			return fmt.Errorf("%s: %w", version, err)
 		}
 	}
@@ -68,17 +68,17 @@ func patchedInto(dir string) error {
 }
 
 // replaced fails unless file replaces each module patches names with its copy, and no other module with a folder in
-// scope.Patched.
+// scope.PatchesApplied.
 func replaced(file *modfile.File, patches map[string][]string) error {
 	var errs []error
 	copies := map[string]bool{}
 	for _, r := range file.Replace {
 		to := path.Join(path.Dir(coreGoMod), r.New.Path)
-		if r.New.Version != "" || !scope.Within(to, scope.Patched) {
+		if r.New.Version != "" || !scope.Within(to, scope.PatchesApplied) {
 			continue
 		}
 		copies[r.Old.Path] = true
-		if _, ok := patches[r.Old.Path]; !ok || to != path.Join(scope.Patched, r.Old.Path) {
+		if _, ok := patches[r.Old.Path]; !ok || to != path.Join(scope.PatchesApplied, r.Old.Path) {
 			errs = append(errs, fmt.Errorf("%s replaces %s with %s, which no patch in %s/%s makes", coreGoMod,
 				r.Old.Path, r.New.Path, scope.Patches, r.Old.Path))
 		}
@@ -86,7 +86,7 @@ func replaced(file *modfile.File, patches map[string][]string) error {
 	for _, module := range slices.Sorted(maps.Keys(patches)) {
 		if !copies[module] {
 			errs = append(errs, fmt.Errorf("%s carries patches to %s: add `replace %s => ../%s/%s` to %s",
-				scope.Patches, module, module, scope.Patched, module, coreGoMod))
+				scope.Patches, module, module, scope.PatchesApplied, module, coreGoMod))
 		}
 	}
 	return errors.Join(errs...)

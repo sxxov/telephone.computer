@@ -43,7 +43,7 @@ func TestADrillRehearsesHEADsCommitThroughout(t *testing.T) {
 		"server/fly.toml": "app = \"edited\"\n", "server/store/control/0006_new.sql": "-- not committed\n",
 	})
 	dir := t.TempDir()
-	var ran []fixture.Ran
+	var ran []fixture.RunnerCall
 	var out strings.Builder
 	run := synthetic.Run{Name: synthetic.Prefix + "test", Tenants: 3, Deleted: 1}
 	got, err := prepare(t.Context(), r.Dir, run, dir, &out, showing(t, fixture.Runner(t, &ran)))
@@ -80,7 +80,7 @@ func TestADrillRehearsesHEADsCommitThroughout(t *testing.T) {
 			t.Errorf("%q ran in %s, which is still there once the drill had the build: %v", c.Args, c.Dir, err)
 		}
 	}
-	for _, name := range []string{commit.Label(), "Number the deferred table 0005"} {
+	for _, name := range []string{commit.FormatLabel(), "Number the deferred table 0005"} {
 		if !strings.Contains(out.String(), name) {
 			t.Errorf("logged %q; want it to name %q", out.String(), name)
 		}
@@ -113,7 +113,7 @@ func showing(t *testing.T, record command.Runner) command.Runner {
 }
 
 // commands are the commands ran holds, each its name then its arguments.
-func commands(ran []fixture.Ran) [][]string {
+func commands(ran []fixture.RunnerCall) [][]string {
 	var all [][]string
 	for _, c := range ran {
 		all = append(all, c.Args)

@@ -28,7 +28,7 @@ var separator = regexp.MustCompile(`&&|\|\||;|\|`)
 func tasks(t *testing.T) map[string]mise.Task {
 	t.Helper()
 	fixture.Outside(t, "mise.toml")
-	all, err := mise.Tasks(t.Context(), fixture.RepositoryRoot(t), nil)
+	all, err := mise.Tasks(t.Context(), fixture.FindRepositoryRoot(t), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +41,7 @@ func tasks(t *testing.T) map[string]mise.Task {
 // tools/deploy, which ships main's commit alone, never a bare fly deploy of the folder it runs in.
 func TestEveryCheckIsSwitchedOn(t *testing.T) {
 	all := tasks(t)
-	missed, err := checkRunsEveryCheckTask(t.Context(), fixture.RepositoryRoot(t), nil, all)
+	missed, err := checkRunsEveryCheckTask(t.Context(), fixture.FindRepositoryRoot(t), nil, all)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -662,7 +662,7 @@ func projectServer(node *yaml.Node) []baselines.Finding {
 
 func TestTasksKeepTheRules(t *testing.T) {
 	all := tasks(t)
-	vars, err := mise.Vars(t.Context(), fixture.RepositoryRoot(t), nil)
+	vars, err := mise.Vars(t.Context(), fixture.FindRepositoryRoot(t), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -684,7 +684,7 @@ func TestTasksKeepTheRules(t *testing.T) {
 // It reads mise.toml and the metadata through fixture.Outside, and walks android/ at the repository's root.
 func TestDependencyVerificationStaysStrict(t *testing.T) {
 	outside := func(path string) string { return fixture.Outside(t, path) }
-	found, err := verificationLoosened(fixture.RepositoryRoot(t), outside)
+	found, err := verificationLoosened(fixture.FindRepositoryRoot(t), outside)
 	if err != nil {
 		t.Fatal(err)
 	}

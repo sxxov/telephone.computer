@@ -22,8 +22,8 @@ import (
 // shown bounds the problems Verified keeps: the first few say what broke.
 const shown = 20
 
-// Verified is what Verify found, and the agent's verify answer.
-type Verified struct {
+// VerifyAnswer is what Verify found, and the agent's verify answer.
+type VerifyAnswer struct {
 	// Kept counts the tenant files that hold exactly their rows, and Erased the deleted users with neither a file
 	// nor a copy in the bucket.
 	Kept, Erased int
@@ -34,7 +34,7 @@ type Verified struct {
 	Memory Memory
 }
 
-func (v *Verified) problem(format string, args ...any) {
+func (v *VerifyAnswer) formatProblem(format string, args ...any) {
 	v.Problems++
 	if len(v.Shown) < shown {
 		v.Shown = append(v.Shown, fmt.Sprintf(format, args...))
@@ -44,9 +44,9 @@ func (v *Verified) problem(format string, args ...any) {
 // Verify checks the data directory dir and the bucket's keys against the run after a restore: every kept user's
 // tenant file holds exactly its rows; no deleted user has a tenant file or a copy; control.db still logs every
 // deletion. workers files are read at once.
-func (r Run) Verify(ctx context.Context, dir string, keys []string, workers int) (Verified, error) {
+func (r Run) Verify(ctx context.Context, dir string, keys []string, workers int) (VerifyAnswer, error) {
 	var (
-		v  Verified
+		v  VerifyAnswer
 		mu sync.Mutex
 		g  errgroup.Group
 	)
@@ -58,7 +58,7 @@ func (r Run) Verify(ctx context.Context, dir string, keys []string, workers int)
 			defer mu.Unlock()
 			switch {
 			case problem != "":
-				v.problem("%s", problem)
+				v.formatProblem("%s", problem)
 			case i < r.Deleted:
 				v.Erased++
 			default:
@@ -80,7 +80,7 @@ func (r Run) Verify(ctx context.Context, dir string, keys []string, workers int)
 	}
 	for i := range r.Deleted {
 		if !slices.Contains(logged, r.User(i)) {
-			v.problem("control.db does not log the deletion of %s", r.User(i))
+			v.formatProblem("control.db does not log the deletion of %s", r.User(i))
 		}
 	}
 	return v, nil

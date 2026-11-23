@@ -13,27 +13,27 @@ import (
 
 // A folder written out, or from analysistest, is reported at each lister; named through Listed, it is not.
 func TestListers(t *testing.T) {
-	analysistest.Run(t, analysistest.TestData(), nil, "p")                        // want `name a folder go list reads through fixture.Listed`
-	analysistest.RunWithSuggestedFixes(t, analysistest.TestData(), nil, "p")      // want `name a folder go list reads through fixture.Listed`
-	_, _ = driver.Run(filepath.Join("testdata", "m"), nil, nil, "./...")          // want `name a folder go list reads through fixture.Listed`
-	_, _ = ws.List(t.Context(), "testdata/m", nil, false, ".")                    // want `name a folder go list reads through fixture.Listed`
-	_, _ = ws.Unanalysed(t.Context(), (filepath.Join("testdata", "r")), nil, "c") // want `name a folder go list reads through fixture.Listed`
+	analysistest.Run(t, analysistest.TestData(), nil, "p")                                    // want `name a folder go list reads through fixture.Listed`
+	analysistest.RunWithSuggestedFixes(t, analysistest.TestData(), nil, "p")                  // want `name a folder go list reads through fixture.Listed`
+	_, _ = driver.Run(filepath.Join("testdata", "m"), nil, nil, "./...")                      // want `name a folder go list reads through fixture.Listed`
+	_, _ = ws.ListPackages(t.Context(), "testdata/m", nil, false, ".")                        // want `name a folder go list reads through fixture.Listed`
+	_, _ = ws.ListUnanalysedPackages(t.Context(), (filepath.Join("testdata", "r")), nil, "c") // want `name a folder go list reads through fixture.Listed`
 
 	analysistest.Run(t, fixture.Listed(t, analysistest.TestData()), nil, "p")
 	analysistest.RunWithSuggestedFixes(t, fixture.Listed(t, analysistest.TestData()), nil, "p")
 	_, _ = driver.Run(fixture.Listed(t, filepath.Join("testdata", "m")), nil, nil, "./...")
-	_, _ = ws.List(t.Context(), fixture.Listed(t, "testdata/m"), nil, false, ".")
-	_, _ = ws.Matched(t.Context(), (fixture.Listed(t, t.TempDir())), nil, "./...")
-	_, _ = ws.Unanalysed(t.Context(), fixture.Listed(t, filepath.Join("testdata", "r")), nil, "c")
+	_, _ = ws.ListPackages(t.Context(), fixture.Listed(t, "testdata/m"), nil, false, ".")
+	_, _ = ws.ListMatchedPackages(t.Context(), (fixture.Listed(t, t.TempDir())), nil, "./...")
+	_, _ = ws.ListUnanalysedPackages(t.Context(), fixture.Listed(t, filepath.Join("testdata", "r")), nil, "c")
 	_, _ = ws.Folder("testdata/m/go.mod", ".") // no lister
 }
 
 // A t.TempDir folder is outside the module, so go test keys on nothing there: it needs no Listed, from T or TB, or
 // through a variable every assignment gives one. A folder only derived from one, as a path joined to it, is not one.
 func TestTempDir(t *testing.T) {
-	_, _ = ws.Matched(t.Context(), t.TempDir(), nil, "./...")
+	_, _ = ws.ListMatchedPackages(t.Context(), t.TempDir(), nil, "./...")
 	var tb testing.TB = t
-	_, _ = ws.Matched(t.Context(), tb.TempDir(), nil, "./...")
+	_, _ = ws.ListMatchedPackages(t.Context(), tb.TempDir(), nil, "./...")
 	temp := t.TempDir()
 	_, _ = driver.Run(temp, nil, nil, "./...")
 	_, _ = driver.Run(filepath.Join(temp, "m"), nil, nil, "./...") // want `name a folder go list reads through fixture.Listed`

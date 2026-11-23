@@ -17,14 +17,14 @@ func TestProto(t *testing.T) {
 		` field { name: "a" number: 1 label: LABEL_OPTIONAL type: TYPE_STRING }`+
 		` field { name: "b" number: 2 label: LABEL_OPTIONAL type: TYPE_STRING }`+
 		` field { name: "c" number: 3 label: LABEL_OPTIONAL type: TYPE_STRING } }`,
-		map[string]privacyv1.Sensitivity{"M.a": fixture.NewerLevel, "M.b": privacyv1.Sensitivity_SENSITIVITY_UNSPECIFIED})
+		map[string]privacyv1.Sensitivity{"M.a": fixture.NewerProtoLevel, "M.b": privacyv1.Sensitivity_SENSITIVITY_UNSPECIFIED})
 	if f.GetName() != "t/v1/t.proto" || f.GetPackage() != "t.v1" || f.GetOptions().GetGoPackage() != "t/v1" {
 		t.Errorf("the file is %s in %s, Go package %s; want t/v1/t.proto in t.v1, Go package t/v1", f.GetName(),
 			f.GetPackage(), f.GetOptions().GetGoPackage())
 	}
 	fields := f.GetMessageType()[0].GetField()
-	if got := proto.GetExtension(fields[0].GetOptions(), privacyv1.E_Sensitivity); got != fixture.NewerLevel {
-		t.Errorf("M.a declares %v, want %v", got, fixture.NewerLevel)
+	if got := proto.GetExtension(fields[0].GetOptions(), privacyv1.E_Sensitivity); got != fixture.NewerProtoLevel {
+		t.Errorf("M.a declares %v, want %v", got, fixture.NewerProtoLevel)
 	}
 	for _, fd := range fields[1:] {
 		if fd.GetOptions() != nil {

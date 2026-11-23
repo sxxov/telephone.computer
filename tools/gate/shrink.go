@@ -37,7 +37,7 @@ func ShrinkOnly(base string) func(tree string) error {
 			}
 		}
 		if len(grown) > 0 {
-			return fmt.Errorf("baselines only shrink, but these grew since %s:\n%s", git.Label(fork), strings.Join(grown, "\n"))
+			return fmt.Errorf("baselines only shrink, but these grew since %s:\n%s", git.FormatCommitLabel(fork), strings.Join(grown, "\n"))
 		}
 		return nil
 	}
@@ -60,7 +60,7 @@ func versions(tree, fork, rel string) (prev, next baselines.File, err error) {
 		return prev, next, err
 	}
 	if prev, err = baselines.Parse(strings.NewReader(before)); err != nil {
-		return prev, next, fmt.Errorf("%s at %s: %w", rel, git.Label(fork), err)
+		return prev, next, fmt.Errorf("%s at %s: %w", rel, git.FormatCommitLabel(fork), err)
 	}
 	return prev, next, nil
 }

@@ -19,7 +19,7 @@ func field(md protoreflect.MessageDescriptor, name string) protoreflect.FieldDes
 }
 
 // declaring returns a message named for level, Level<number>, whose fields declare it: text, then a number. The
-// fixture's schema cannot hold a level no build knows (fixture.NewerLevel), since buf builds it with this build's.
+// fixture's schema cannot hold a level no build knows (fixture.NewerProtoLevel), since buf builds it with this build's.
 func declaring(t *testing.T, level privacyv1.Sensitivity) protoreflect.MessageDescriptor {
 	t.Helper()
 	name := fmt.Sprint("Level", int32(level))
@@ -40,7 +40,7 @@ func TestContent(t *testing.T) {
 	notes := (&fixturev1.Notes{}).ProtoReflect().Descriptor()
 	wrapped := (&fixturev1.Wrapped{}).ProtoReflect().Descriptor()
 	secret := declaring(t, privacyv1.Sensitivity_SENSITIVITY_SECRET)
-	unknown := declaring(t, fixture.NewerLevel)
+	unknown := declaring(t, fixture.NewerProtoLevel)
 	for _, tc := range []struct {
 		fd   protoreflect.FieldDescriptor
 		want bool
@@ -76,7 +76,7 @@ func TestSecret(t *testing.T) {
 	t.Parallel()
 	request := (&fixturev1.EchoRequest{}).ProtoReflect().Descriptor()
 	secret := declaring(t, privacyv1.Sensitivity_SENSITIVITY_SECRET)
-	unknown := declaring(t, fixture.NewerLevel)
+	unknown := declaring(t, fixture.NewerProtoLevel)
 	for _, tc := range []struct {
 		fd   protoreflect.FieldDescriptor
 		want bool
@@ -102,7 +102,7 @@ func TestSecret(t *testing.T) {
 func TestWithheld(t *testing.T) {
 	t.Parallel()
 	request := (&fixturev1.EchoRequest{}).ProtoReflect().Descriptor()
-	unknown := declaring(t, fixture.NewerLevel)
+	unknown := declaring(t, fixture.NewerProtoLevel)
 	for _, tc := range []struct {
 		fd   protoreflect.FieldDescriptor
 		want bool
@@ -129,7 +129,7 @@ func TestPrintable(t *testing.T) {
 	notes := (&fixturev1.Notes{}).ProtoReflect().Descriptor()
 	wrapped := (&fixturev1.Wrapped{}).ProtoReflect().Descriptor()
 	secret := declaring(t, privacyv1.Sensitivity_SENSITIVITY_SECRET)
-	unknown := declaring(t, fixture.NewerLevel)
+	unknown := declaring(t, fixture.NewerProtoLevel)
 	for _, tc := range []struct {
 		fd   protoreflect.FieldDescriptor
 		want bool

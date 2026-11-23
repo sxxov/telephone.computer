@@ -3,15 +3,15 @@ package workspace
 
 import "context"
 
-func List(ctx context.Context, dir string, env []string, tests bool, patterns ...string) ([]any, error) {
+func ListPackages(ctx context.Context, dir string, env []string, tests bool, patterns ...string) ([]any, error) {
 	return nil, nil
 }
 
-func Matched(ctx context.Context, dir string, env []string, patterns ...string) ([]any, error) {
+func ListMatchedPackages(ctx context.Context, dir string, env []string, patterns ...string) ([]any, error) {
 	return nil, nil
 }
 
-func Unanalysed(ctx context.Context, root string, configurations []any, folders ...string) ([]any, error) {
+func ListUnanalysedPackages(ctx context.Context, root string, configurations []any, folders ...string) ([]any, error) {
 	return nil, nil
 }
 

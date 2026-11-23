@@ -15,7 +15,7 @@ func TestReadReturnsWhatWriteWrote(t *testing.T) {
 	root := t.TempDir()
 	files := map[string]string{"a.txt": "a", "deep/er/b.txt": "b"}
 	fixture.Write(t, root, files)
-	if got := fixture.Read(t, root); !maps.Equal(got, files) {
+	if got := fixture.ReadFiles(t, root); !maps.Equal(got, files) {
 		t.Errorf("Read = %q; want %q", got, files)
 	}
 }
@@ -26,7 +26,7 @@ func TestTheRunnerKeepsWhatItWasGiven(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	fixture.Write(t, dir, map[string]string{"server/fly.toml": "app\n"})
-	var ran []fixture.Ran
+	var ran []fixture.RunnerCall
 	run := fixture.Runner(t, &ran)
 	if err := run(t.Context(), command.Spec{Dir: dir}, "fly", "deploy"); err != nil {
 		t.Fatal(err)

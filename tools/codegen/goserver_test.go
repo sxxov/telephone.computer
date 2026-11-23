@@ -16,7 +16,7 @@ const (
 	none       = privacyv1.Sensitivity_SENSITIVITY_NONE
 	secret     = privacyv1.Sensitivity_SENSITIVITY_SECRET
 	// newer is a level no build knows yet, which gets a secret's type.
-	newer = fixture.NewerLevel
+	newer = fixture.NewerProtoLevel
 )
 
 // The end-to-end behaviour of go-server's output is tested in tools/codegen/fixture; these are the types it gives each

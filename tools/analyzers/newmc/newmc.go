@@ -49,7 +49,7 @@ func run(pass *analysis.Pass) (any, error) {
 	for _, file := range pass.Files {
 		check(pass, file, pass.Fset.File(file.Pos()).Name(), true)
 	}
-	ignored, err := scope.ParseIgnored(pass, parser.ParseComments|parser.SkipObjectResolution)
+	ignored, err := scope.ParseTagIgnored(pass, parser.ParseComments|parser.SkipObjectResolution)
 	if err != nil {
 		return nil, err
 	}
