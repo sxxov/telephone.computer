@@ -914,7 +914,6 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs server/state/state_test.go#mux
 1 verbs server/state/state_test.go#paid
 1 verbs server/state/state_test.go#tagged
-1 verbs server/store/control/migrations_test.go#before
 1 verbs server/store/control/queries.sql#ChatKeysOf
 1 verbs server/store/control/queries.sql#DeferredSummary
 1 verbs server/store/control/queries.sql#DeletedUsers

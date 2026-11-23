@@ -1,3 +1,5 @@
+// Package sync is the core's side of our server (RFC §5.7): its one client, the planner that cuts each chat's new
+// messages into memory windows, and the upload queue that keeps each window in core.sqlite until the server's receipt.
 package sync
 
 import (

@@ -18,8 +18,8 @@ import (
 	"telephone.computer/shared/sqltx"
 )
 
-// before returns control.db's migrations that come before the named one.
-func before(t *testing.T, name string) fstest.MapFS {
+// listMigrationsBefore returns control.db's migrations that come before the named one.
+func listMigrationsBefore(t *testing.T, name string) fstest.MapFS {
 	names, err := fs.Glob(control.Migrations, "*.sql")
 	if err != nil {
 		t.Fatal(err)
@@ -44,7 +44,7 @@ func TestWorkScheduledBeforeKindsWereAnEnumSurvivesTheirMigration(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := sqltx.Up(t.Context(), old, before(t, "0010_deferred_kinds.sql")); err != nil {
+	if _, err := sqltx.Up(t.Context(), old, listMigrationsBefore(t, "0010_deferred_kinds.sql")); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := old.ExecContext(t.Context(),

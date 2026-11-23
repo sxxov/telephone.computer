@@ -1,3 +1,4 @@
+// Package push tells devices about changes (RFC §7.7, §7.8) through the push gateways the server rings them by.
 package push
 
 import (
