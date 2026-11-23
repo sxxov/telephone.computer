@@ -55,8 +55,9 @@ var Analyzer = &analysis.Analyzer{
 }
 
 // members indexes each content or secret field of the linked messages by the Go names protoc-gen-go gives it, which
-// protogen derives from the descriptors: "import/path.Message.Field" for its struct field, "import/path.Message.GetField"
-// for its getter, and "import/path.Message_Field.Field" for a oneof member's field in its wrapper type.
+// protogen derives from the descriptors: "import/path.Message.Field" for its struct field,
+// "import/path.Message.GetField" for its getter, and "import/path.Message_Field.Field" for a oneof member's field in
+// its wrapper type.
 var members = sync.OnceValues(goMembers)
 
 func goMembers() (map[string]protoreflect.FieldDescriptor, error) {

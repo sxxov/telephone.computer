@@ -1,7 +1,7 @@
 # The analyzers' baseline (tools/baselines): findings each analyzer tolerates today. It only shrinks.
 # mise run check fails on a finding not listed here and on an entry found less often than it says;
 # go run ./tools/cmd/analyze -shrink -yes lowers stale entries. Format: see tools/baselines.
-rules: analysed connecterror content guardedtable interceptors layers listed logging networkname newmc noclimb nodisk nodocs nosleep nostdio nosuppress nounsafe recorderpanic sensitive upstream validateonce verbs
+rules: analysed boundary bypass climb content disk interceptors layers listed logging networks panics prose refusals sensitive sleep stdio suppress tables tap upstream verbs
 2 verbs core/api/api.go#Sink
 1 verbs core/bridge/bridge.go#Connector.network
 1 verbs core/bridge/bridge.go#capabilities
@@ -932,13 +932,6 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs shared/window/window.go#Sources
 1 verbs shared/window/window.go#Tokens
 1 verbs shared/window/window.go#Uploaded
-1 verbs tools/analyzers/connecterror/kept.go#holders
-1 verbs tools/analyzers/connecterror/kept.go#maker
-1 verbs tools/analyzers/connecterror/kept.go#shared
-1 verbs tools/analyzers/connecterror/text.go#texts.constant
-1 verbs tools/analyzers/connecterror/text.go#texts.leaf
-1 verbs tools/analyzers/connecterror/text.go#texts.sentinel
-1 verbs tools/analyzers/connecterror/text.go#transparent
 1 verbs tools/analyzers/content/content.go#checker.carries
 1 verbs tools/analyzers/content/content.go#checker.carriesType
 1 verbs tools/analyzers/content/content.go#checker.member
@@ -970,16 +963,6 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs tools/analyzers/logging/logging.go#checker.messageAt
 1 verbs tools/analyzers/logging/zerolog.go#inZerolog
 1 verbs tools/analyzers/logging/zerolog.go#refusedZerolog
-1 verbs tools/analyzers/noclimb/noclimb.go#checker.constantString
-1 verbs tools/analyzers/noclimb/noclimb.go#named
-1 verbs tools/analyzers/nodisk/nodisk.go#connections.connection
-1 verbs tools/analyzers/nodisk/nodisk.go#connections.reported
-1 verbs tools/analyzers/nodisk/nodisk.go#connections.value
-1 verbs tools/analyzers/nodisk/nodisk.go#reached
-1 verbs tools/analyzers/nodocs/nodocs.go#namesDocs
-1 verbs tools/analyzers/nostdio/nostdio.go#descriptor
-1 verbs tools/analyzers/nostdio/nostdio.go#named
-1 verbs tools/analyzers/nosuppress/nosuppress.go#filename
 1 verbs tools/analyzers/sensitive/errs.go#errs.handsBack
 1 verbs tools/analyzers/sensitive/errs.go#errs.returns
 1 verbs tools/analyzers/sensitive/flow.go#flow.encoder
@@ -997,9 +980,6 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs tools/analyzers/sensitive/reveal.go#revealWalk.returned_
 1 verbs tools/analyzers/sensitive/reveal.go#revealWalk.walked
 1 verbs tools/analyzers/sensitive/sensitive.go#short
-1 verbs tools/analyzers/validateonce/validateonce.go#intoProc
-1 verbs tools/analyzers/validateonce/validateonce.go#joined
-1 verbs tools/analyzers/validateonce/validateonce.go#ours
 1 verbs tools/appbuilds_test.go#adbSteps
 1 verbs tools/appbuilds_test.go#apk
 1 verbs tools/appbuilds_test.go#appBuildsReadTheirServer

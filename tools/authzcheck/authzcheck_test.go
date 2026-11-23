@@ -20,7 +20,7 @@ import (
 
 	"telephone.computer/server/store/control"
 	"telephone.computer/shared/harness/templates"
-	"telephone.computer/tools/analyzers/guardedtable"
+	"telephone.computer/tools/analyzers/tables"
 	"telephone.computer/tools/internal/fixture"
 	"telephone.computer/tools/internal/scope"
 	"telephone.computer/tools/internal/sqlcconfig"
@@ -30,12 +30,12 @@ import (
 const queries = "server/store/control/queries.sql"
 
 // door is the one package that reads the guarded tables, as its folder under the repository's root; guarded are the
-// tables only it reads, and named matches one's name in SQL. All three are guardedtable's, whose analyzer holds every
+// tables only it reads, and named matches one's name in SQL. All three are tables's, whose analyzer holds every
 // string of product code outside the door to them.
 var (
-	door    = scope.Short(guardedtable.Door)
-	guarded = guardedtable.Tables
-	named   = guardedtable.Named
+	door    = scope.Short(tables.Door)
+	guarded = tables.Tables
+	named   = tables.Named
 )
 
 // parameter is a sqlc macro that names a parameter, which SQLite reads as @name.

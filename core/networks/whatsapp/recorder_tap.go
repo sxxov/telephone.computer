@@ -34,7 +34,7 @@ import (
 // would record changed events, or none. The hook sees each event exactly as whatsmeow dispatched it, and its
 // OnMatrixEvent reports the connector's result for each Matrix event it handled.
 //
-// Only this file sets the hook (the newmc analyzer). The hook is handed the client's MSend and MSave, which would send
+// Only this file sets the hook (the tap analyzer). The hook is handed the client's MSend and MSave, which would send
 // stats to WhatsApp and write into the login; the tap calls neither (the upstream analyzer). Its one call to WhatsApp
 // is whatsmeow's public Download, of a history chunk.
 

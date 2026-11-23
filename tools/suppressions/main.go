@@ -7,8 +7,8 @@
 //     Android Lint's @SuppressLint, tools:ignore, tools:keep and noinspection.
 //
 // A rule that is wrong for a case changes through a proposal, for every case at once (RFC 10.3); a command would
-// switch it off in one place, and nothing would count it. There is no baseline. Go's directives are the nosuppress
-// analyzer's (tools/analyzers/nosuppress).
+// switch it off in one place, and nothing would count it. There is no baseline. Go's directives are the suppress
+// analyzer's (tools/analyzers/suppress).
 //
 // It reads the files git lists under each ban's folder, tracked or new but not ignored, so a package's build folder
 // is not read. A tree without the folder passes.

@@ -161,7 +161,7 @@ const Networks = Root + "/core/networks"
 const Replay = Root + "/core/replay"
 
 // NetworkSpecific are the packages that may import a network's protocol library (the upstream analyzer) and decide
-// by a network's name or address format (the networkname analyzer): Networks; Replay, whose scrubber reads the
+// by a network's name or address format (the networks analyzer): Networks; Replay, whose scrubber reads the
 // protocol libraries' own types and so their address formats (which string is a JID, which chat is one-to-one); and
 // the harness's fake of WhatsApp's servers, which speaks WhatsApp's protocol to whatsmeow as the servers do. Neither
 // of the last two ships in a release build.

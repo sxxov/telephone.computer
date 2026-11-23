@@ -14,7 +14,7 @@ import (
 // wherever it is (CustodyFile).
 var Custody = slices.Concat(folders(ContentPath), folders(SecretReaders), folders(IdentifierReaders), []string{
 	"shared/sensitive/", "shared/logging/", "server/harden/", "server/sentry/", "core/replay/",
-	"tools/analyzers/sensitive/", "tools/analyzers/content/", "tools/analyzers/logging/", "tools/analyzers/nodisk/",
+	"tools/analyzers/sensitive/", "tools/analyzers/content/", "tools/analyzers/logging/", "tools/analyzers/disk/",
 	"tools/internal/given/", "tools/internal/privacy/", "tools/sensitivity/",
 	"android/gradle/verification-metadata.xml", "mise.lock",
 })

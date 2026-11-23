@@ -45,9 +45,9 @@ func TestEveryAnalyzerIsOn(t *testing.T) {
 func TestTheRecordersHookIsGuardedInBothTrees(t *testing.T) {
 	t.Parallel()
 	in := func(list []*analysis.Analyzer) bool {
-		return slices.ContainsFunc(list, func(a *analysis.Analyzer) bool { return a.Name == "newmc" })
+		return slices.ContainsFunc(list, func(a *analysis.Analyzer) bool { return a.Name == "tap" })
 	}
 	if !in(analyzers.V1) || !in(analyzers.All) {
-		t.Errorf("newmc in V1: %v, in All: %v; want it in both", in(analyzers.V1), in(analyzers.All))
+		t.Errorf("tap in V1: %v, in All: %v; want it in both", in(analyzers.V1), in(analyzers.All))
 	}
 }

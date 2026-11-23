@@ -6,6 +6,6 @@
 // no SELECT and returns no rows, so that a write's row count is all its caller learns, as server/spaces uses it. No
 // view or trigger of control.db names a guarded table: hand-written SQL could read one through a view, and a trigger
 // could copy its rows into a table anyone reads. A string in product code outside server/authz that names one is the
-// analyzer tools/analyzers/guardedtable's to report. Writes stay with the packages that make them, each behind
+// analyzer tools/analyzers/tables's to report. Writes stay with the packages that make them, each behind
 // authz.Check. Tests are left out: they decide nothing that ships.
 package authzcheck

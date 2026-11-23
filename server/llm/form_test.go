@@ -86,7 +86,7 @@ func TestTranscriptsAndTheirCost(t *testing.T) {
 	}
 }
 
-// The gateway's transport, which its callers' clients carry (validateonce refuses a client without one), takes no
+// The gateway's transport, which its callers' clients carry (boundary refuses a client without one), takes no
 // proxy from the environment; and the caller's client is left as it was.
 func TestTheGatewayNeverSendsThroughAProxyFromTheEnvironment(t *testing.T) {
 	t.Parallel()

@@ -6,7 +6,7 @@
 // function no package may call, until this analyzer names its readers. In those packages, a revealed value may only be
 // wrapped again, given to its encoder or consumer, or reduced to a fact (flow.go); and on the content path an error
 // made outside it may print what it was given, so each must leave it wrapped in sensitive.NewErr (errs.go), and it
-// holds no generated code, whose errors that rule does not judge. Reflection's way around the values is nounsafe's to
+// holds no generated code, whose errors that rule does not judge. Reflection's way around the values is bypass's to
 // report.
 package sensitive
 

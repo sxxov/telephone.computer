@@ -27,8 +27,8 @@ description: Write a test of our tooling: a Go analyzer, a Kotlin rule, an arch 
    canned one, as `tools/drill/crash_test.go#stopped` does.
 
 ## Reference
-- `tools/analyzers/nosleep/nosleep_test.go#TestNoSleep`; with build-excluded files,
-  `tools/analyzers/newmc/newmc_test.go#TestFixtures`. `tools/storecheck`: the arch test.
+- `tools/analyzers/sleep/sleep_test.go#TestNoSleep`; with build-excluded files,
+  `tools/analyzers/tap/tap_test.go#TestFixtures`. `tools/storecheck`: the arch test.
 - `tools/analyzers/logging/core_test.go#TestTheCoreRuleFailsWhenSharedLoggingHasNoErr`: a run that must fail.
 - Kotlin rules: `android/lint/findings` and `tools/kotlinrules_test.go#TestKotlinRulesFindTheMarks`.
 - `tools/drill/build_test.go#TestADrillRehearsesHEADsCommitThroughout`: a tool's own test against the real tool, flyctl

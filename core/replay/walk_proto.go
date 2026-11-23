@@ -124,7 +124,7 @@ func (w walker) protoMap(m protoreflect.Message, fd protoreflect.FieldDescriptor
 // message's own descriptor rather than typed out. A field upstream renames or
 // removes stops the package as it loads (every test run, the recorder build
 // at start), so no rule naming it can fall back silently. The panic is a
-// constant, as every panic in the recorder is (the recorderpanic analyzer):
+// constant, as every panic in the recorder is (the panics analyzer):
 // its traceback's frames name the rule's line.
 func fieldPath(m proto.Message, name protoreflect.Name) string {
 	fd := m.ProtoReflect().Descriptor().Fields().ByName(name)

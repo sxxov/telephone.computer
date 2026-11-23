@@ -11,7 +11,7 @@ import (
 
 	"golang.org/x/tools/go/analysis"
 
-	"telephone.computer/tools/analyzers/newmc"
+	"telephone.computer/tools/analyzers/tap"
 	"telephone.computer/tools/internal/scope"
 )
 
@@ -86,7 +86,7 @@ func checkUse(pass *analysis.Pass, ident *ast.Ident) {
 		pass.Reportf(ident.Pos(), "%s hands out a raw upstream database handle: its tables are upstream's", obj.Name())
 	case path == dbutil && takesQuery(obj):
 		pass.Reportf(ident.Pos(), "%s runs SQL on an upstream database: its tables are upstream's", obj.Name())
-	case path == newmc.Connector && statsHooks[obj.Name()] != "" && isMethod(obj):
+	case path == tap.Connector && statsHooks[obj.Name()] != "" && isMethod(obj):
 		pass.Reportf(ident.Pos(), "%s", statsHooks[obj.Name()])
 	}
 }

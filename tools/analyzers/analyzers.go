@@ -6,57 +6,57 @@ package analyzers
 import (
 	"golang.org/x/tools/go/analysis"
 
-	"telephone.computer/tools/analyzers/connecterror"
+	"telephone.computer/tools/analyzers/boundary"
+	"telephone.computer/tools/analyzers/bypass"
+	"telephone.computer/tools/analyzers/climb"
 	"telephone.computer/tools/analyzers/content"
-	"telephone.computer/tools/analyzers/guardedtable"
+	"telephone.computer/tools/analyzers/disk"
 	"telephone.computer/tools/analyzers/interceptors"
 	"telephone.computer/tools/analyzers/layers"
 	"telephone.computer/tools/analyzers/listed"
 	"telephone.computer/tools/analyzers/logging"
-	"telephone.computer/tools/analyzers/networkname"
-	"telephone.computer/tools/analyzers/newmc"
-	"telephone.computer/tools/analyzers/noclimb"
-	"telephone.computer/tools/analyzers/nodisk"
-	"telephone.computer/tools/analyzers/nodocs"
-	"telephone.computer/tools/analyzers/nosleep"
-	"telephone.computer/tools/analyzers/nostdio"
-	"telephone.computer/tools/analyzers/nosuppress"
-	"telephone.computer/tools/analyzers/nounsafe"
-	"telephone.computer/tools/analyzers/recorderpanic"
+	"telephone.computer/tools/analyzers/networks"
+	"telephone.computer/tools/analyzers/panics"
+	"telephone.computer/tools/analyzers/prose"
+	"telephone.computer/tools/analyzers/refusals"
 	"telephone.computer/tools/analyzers/sensitive"
+	"telephone.computer/tools/analyzers/sleep"
+	"telephone.computer/tools/analyzers/stdio"
+	"telephone.computer/tools/analyzers/suppress"
+	"telephone.computer/tools/analyzers/tables"
+	"telephone.computer/tools/analyzers/tap"
 	"telephone.computer/tools/analyzers/upstream"
-	"telephone.computer/tools/analyzers/validateonce"
 	"telephone.computer/tools/lint/verbs"
 )
 
 // All is every analyzer the check runs over the root go.work's modules.
 var All = []*analysis.Analyzer{
-	connecterror.Analyzer,
+	refusals.Analyzer,
 	content.Analyzer,
-	guardedtable.Analyzer,
+	tables.Analyzer,
 	interceptors.Analyzer,
 	layers.Analyzer,
 	listed.Analyzer,
 	logging.Analyzer,
-	networkname.Analyzer,
-	newmc.Analyzer,
-	noclimb.Analyzer,
-	nodisk.Analyzer,
-	nodocs.Analyzer,
-	nosleep.Analyzer,
-	nostdio.Analyzer,
-	nosuppress.Analyzer,
-	nounsafe.Analyzer,
-	recorderpanic.Analyzer,
+	networks.Analyzer,
+	tap.Analyzer,
+	climb.Analyzer,
+	disk.Analyzer,
+	prose.Analyzer,
+	sleep.Analyzer,
+	stdio.Analyzer,
+	suppress.Analyzer,
+	bypass.Analyzer,
+	panics.Analyzer,
 	sensitive.Analyzer,
 	upstream.Analyzer,
-	validateonce.Analyzer,
+	boundary.Analyzer,
 	verbs.Analyzer,
 }
 
 // V1 are the analyzers that hold v1's connector runtime (packages/go.work), which is frozen but still ships: rules
-// that guard the owner's build, not v3's shape. newmc is in both, since each tree holds a recorder's tap until v1's
+// that guard the owner's build, not v3's shape. tap is in both, since each tree holds a recorder's tap until v1's
 // cutover.
 var V1 = []*analysis.Analyzer{
-	newmc.Analyzer,
+	tap.Analyzer,
 }

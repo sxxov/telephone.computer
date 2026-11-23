@@ -52,7 +52,7 @@ import (
 // and an error may not (consume.go). On the content path, it also reports an error made
 // outside it going anywhere but where errs.go follows it (an assignment, a send, a return, a struct of the package's), a
 // destination, a builtin, errors' and fmt's error functions, sensitive.NewErr and the content path's functions; its
-// methods' and fields' results are followed as revealed values. Reflection's way around the values is nounsafe's to
+// methods' and fields' results are followed as revealed values. Reflection's way around the values is bypass's to
 // report.
 
 // buffers are the in-memory buffer types (given.Buffers), whose methods may take a revealed value, which their value

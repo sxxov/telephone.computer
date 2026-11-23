@@ -1,5 +1,5 @@
 // Package chdir resolves a relative path from another folder than the one the process started in. From /dev,
-// "fd/../environ" is /proc/self/environ, through /dev/fd's symlink, yet validateonce judges a relative path from /,
+// "fd/../environ" is /proc/self/environ, through /dev/fd's symlink, yet boundary judges a relative path from /,
 // where it is /environ. It imports os renamed, which the ban sees through.
 package chdir
 

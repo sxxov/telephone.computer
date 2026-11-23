@@ -1,3 +1,3 @@
 # The baseline of the analyzers that also hold v1's connector runtime (analyzers.V1, packages/go.work).
 # It only shrinks; go run ./tools/cmd/analyze -v1 -shrink -yes lowers stale entries. Format: see tools/baselines.
-rules: newmc
+rules: tap
