@@ -33,7 +33,17 @@ import (
 const thumbnailMaxSize = 72
 const thumbnailMinSize = 24
 
+// thumbnailMaxSourcePixels is the largest image a thumbnail is made of: decoding allocates every pixel the header
+// declares before reading any, so a larger one is refused from its header alone.
+const thumbnailMaxSourcePixels = 4096 * 4096
+
 func createThumbnailAndGetSize(source []byte, pngThumbnail bool) ([]byte, int, int, error) {
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(source))
+	if err != nil {
+		return nil, 0, 0, fmt.Errorf("failed to decode thumbnail: %w", err)
+	} else if cfg.Width*cfg.Height > thumbnailMaxSourcePixels {
+		return nil, 0, 0, fmt.Errorf("image is too large to make a thumbnail of (%dx%d)", cfg.Width, cfg.Height)
+	}
 	src, _, err := image.Decode(bytes.NewReader(source))
 	if err != nil {
 		return nil, 0, 0, fmt.Errorf("failed to decode thumbnail: %w", err)

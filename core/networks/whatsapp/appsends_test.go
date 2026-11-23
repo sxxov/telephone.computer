@@ -35,51 +35,65 @@ import (
 // recorded time, and the account's phone opens it; the send's row is then the one row of its message, sent, replying
 // as it did, with no echo of it (sentRow). Each receipt comes back as the server relays it. Each send equals
 // its line field for field, and so does each event the client dispatches, but for what sendFields and
-// whatsapptest.Compare leave out, with the line's message ids mapped to the replay's (the client draws each id). The
-// case's media sends, and their receipts, are not served (unserved).
+// whatsapptest.Compare leave out, with the line's message ids mapped to the replay's (the client draws each id). A
+// media send is a file the app sends as its line records it but for the file's bytes (sentFile).
+// app-send-audio is one audio message, replayed the same way.
 func TestTheConnectorReplaysAppSendsAgainstTheFake(t *testing.T) {
-	entries := recordedCase(t, "app-sends")
+	for _, name := range []string{"app-sends", "app-send-audio"} {
+		t.Run(name, func(t *testing.T) { replayAppSends(t, recordedCase(t, name)) })
+	}
+}
+
+// replayAppSends replays a case of app sends, as TestTheConnectorReplaysAppSendsAgainstTheFake says.
+func replayAppSends(t *testing.T, entries []replay.Entry) {
 	synctest.Test(t, func(t *testing.T) {
-		server := whatsapptest.New(t)
-		phone := server.PhoneWithLID(user, recordedCompanion(t, entries))
-		started := startBridge(t, server)
-		u, err := started.br.GetUserByMXID(t.Context(), bridge.UserID)
-		if err != nil {
-			t.Fatal(err)
-		}
-		login, err := started.network.CreateLogin(t.Context(), u, connector.LoginFlowIDPhone)
-		if err != nil {
-			t.Fatal(err)
-		}
-		step := byCode(nil)(t, login, phone)
-		synctest.Wait()
-		played := &appSends{t: t, server: server, started: started, login: step.CompleteParams.UserLogin,
-			ids: map[types.MessageID]types.MessageID{}, messages: map[types.MessageID]*database.Message{},
-			unserved: map[types.MessageID]string{}}
-		played.openOwnChat(firstSend(t, entries).Response.Chat)
-		client := played.login.Client.(*connector.WhatsAppClient)
-		client.Disconnect()
-		synctest.Wait()
-		if sent := server.Sent(); len(sent) > 0 {
-			t.Fatalf("linking sent %d messages", len(sent))
-		}
-		played.client, played.seen = client, whatsapptest.Watch(client.Client)
+		played := linkAppSends(t, entries)
 		for _, entry := range entries {
 			played.serve(entry)
 		}
 		for _, extra := range played.seen.Rest() {
 			t.Errorf("the client dispatched a %T no line records", extra)
 		}
-		if sent := server.Sent(); len(sent) > 0 {
+		if sent := played.server.Sent(); len(sent) > 0 {
 			t.Errorf("the connector sent %d messages no line records", len(sent))
 		}
-		if rows := chatParts(t, started, played.chat); len(rows) != played.rows {
+		if rows := chatParts(t, played.started, played.chat); len(rows) != played.rows {
 			t.Errorf("the chat ends with %d rows after %d sends", len(rows), played.rows)
 		}
-		if errs := started.logged.String(); errs != "" {
+		if errs := played.started.logged.String(); errs != "" {
 			t.Errorf("bridgev2 or the connector logged errors: %s", errs)
 		}
 	})
+}
+
+// linkAppSends links a companion by pairing code, as the recording's device of the account, in t's bubble, opens the
+// account's own chat, which the case's first send goes to, and disconnects, for the case to begin at the login's next
+// connection.
+func linkAppSends(t *testing.T, entries []replay.Entry) *appSends {
+	server := whatsapptest.New(t)
+	phone := server.PhoneWithLID(user, recordedCompanion(t, entries))
+	started := startBridge(t, server)
+	u, err := started.br.GetUserByMXID(t.Context(), bridge.UserID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	login, err := started.network.CreateLogin(t.Context(), u, connector.LoginFlowIDPhone)
+	if err != nil {
+		t.Fatal(err)
+	}
+	step := byCode(nil)(t, login, phone)
+	synctest.Wait()
+	played := &appSends{t: t, server: server, started: started, login: step.CompleteParams.UserLogin,
+		ids: map[types.MessageID]types.MessageID{}, messages: map[types.MessageID]*database.Message{}}
+	played.openOwnChat(firstSend(t, entries).Response.Chat)
+	client := played.login.Client.(*connector.WhatsAppClient)
+	client.Disconnect()
+	synctest.Wait()
+	if sent := server.Sent(); len(sent) > 0 {
+		t.Fatalf("linking sent %d messages", len(sent))
+	}
+	played.client, played.seen = client, whatsapptest.Watch(client.Client)
+	return played
 }
 
 // recordedCase is the named seed case's lines.
@@ -111,16 +125,6 @@ func recordedCompanion(t *testing.T, entries []replay.Entry) types.JID {
 	return types.EmptyJID
 }
 
-// unserved is why the replay does not serve the send of message, or "" when it does. The core's Matrix side has no
-// media for a send yet: its intent's DownloadMedia refuses every call, so the connector could not read a file to send.
-func unserved(message *waE2E.Message) string {
-	if message.GetImageMessage() != nil || message.GetVideoMessage() != nil || message.GetDocumentMessage() != nil ||
-		message.GetAudioMessage() != nil || message.GetStickerMessage() != nil {
-		return "the core's Matrix side has no media for a send"
-	}
-	return ""
-}
-
 // appSends serves a case's lines to the connector's login and takes what each makes it do.
 type appSends struct {
 	t        *testing.T
@@ -133,7 +137,6 @@ type appSends struct {
 	chat     int64                                 // the core's chat of the portal
 	ids      map[types.MessageID]types.MessageID   // each recorded send's id, to the replay's
 	messages map[types.MessageID]*database.Message // each recorded send's id, to bridgev2's message of it
-	unserved map[types.MessageID]string            // each recorded send's id the replay did not serve, to why
 	last     types.MessageID                       // the last served send's recorded id
 	rows     int                                   // the served sends, each one row of the core's chat
 	unnamed  types.MessageID                       // the replay's id of the last send whose line records none
@@ -207,16 +210,12 @@ func (a *appSends) take(entry replay.Entry, want any) {
 	}
 }
 
-// receipt has the fake relay line, about the replay's messages, and the client dispatch it. A receipt about an
-// unserved send is not served either. A receipt is the one line that names a reaction's id, so an id no send line
-// recorded is the last send whose line records none.
+// receipt has the fake relay line, about the replay's messages, and the client dispatch it. A receipt is the one line
+// that names a reaction's id, so an id no send line recorded is the last send whose line records none.
 func (a *appSends) receipt(entry replay.Entry, line *events.Receipt) {
 	mapped := *line
 	mapped.MessageIDs = make([]types.MessageID, len(line.MessageIDs))
 	for i, recorded := range line.MessageIDs {
-		if _, skipped := a.unserved[recorded]; skipped {
-			return
-		}
 		replayed, ok := a.ids[recorded]
 		if !ok && a.unnamed != "" {
 			replayed, a.ids[recorded], a.unnamed = a.unnamed, a.unnamed, ""
@@ -233,15 +232,14 @@ func (a *appSends) receipt(entry replay.Entry, line *events.Receipt) {
 
 // send has the app send the line's message, as the outbox will, and checks what the connector sent and what it kept.
 func (a *appSends) send(entry replay.Entry, line *replay.SendResult) {
-	if why := unserved(line.Message); why != "" {
-		a.unserved[line.Response.ID] = why
-		return
-	}
 	if line.Error != "" {
 		a.t.Fatalf("line %d: the fake cannot refuse a send yet", entry.Seq)
 	}
 	text := bridge.Text{Body: line.Message.GetConversation() + line.Message.GetExtendedTextMessage().GetText(),
 		At: time.Now()}
+	if file, caption := sentFile(a.t, a.t.TempDir(), line.Message); file != nil {
+		text.Body, text.File = caption, file
+	}
 	var target *database.Message
 	if quoted := line.Message.GetExtendedTextMessage().GetContextInfo().GetStanzaID(); quoted != "" {
 		var ok bool
@@ -261,6 +259,9 @@ func (a *appSends) send(entry replay.Entry, line *replay.SendResult) {
 	if want, got := sendFields(line.Message, a.ids), sendFields(sent.Message, nil); sent.To != line.To ||
 		!proto.Equal(want, got) {
 		a.t.Errorf("line %d: the connector sent %v to %s, want %v to %s", entry.Seq, got, sent.To, want, line.To)
+	}
+	if want, got := clearUpload(proto.CloneOf(line.Message)), clearUpload(proto.CloneOf(sent.Message)); got != want {
+		a.t.Errorf("line %d: the connector sent a thumbnail %t, want %t", entry.Seq, got, want)
 	}
 	a.kept(entry, line.Response, sent.ID)
 	a.sentRow(entry, rowid, a.messages[line.Response.ID], target)
@@ -412,9 +413,10 @@ func (a *appSends) sentOne(entry replay.Entry) whatsapptest.Send {
 
 // sendFields is a copy of a sent message with what its comparison leaves out cleared, and the ids it names mapped
 // through ids, unless nil. Left out: the message secret, key material whatsmeow draws for each send, which no
-// recording keeps.
+// recording keeps; and a media message's uploadFields.
 func sendFields(message *waE2E.Message, ids map[types.MessageID]types.MessageID) *waE2E.Message {
 	copied := proto.CloneOf(message)
+	clearUpload(copied)
 	if context := copied.GetMessageContextInfo(); context != nil {
 		context.MessageSecret = nil
 	}
