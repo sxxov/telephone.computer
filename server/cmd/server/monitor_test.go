@@ -86,7 +86,7 @@ func runServer(ctx context.Context, test, end, dir, replica string, serverLog io
 	copying.Go(func() { _, _ = io.Copy(serverLog, stderr) })
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
-	code, err := watch(ctx, killer.BuildChildArgs(test, end, dir, replica), written, logger)
+	code, err := monitorServer(ctx, killer.BuildChildArgs(test, end, dir, replica), written, logger)
 	err = errors.Join(err, written.Close()) // the copy ends once the server's copy has gone with it
 	copying.Wait()
 	return code, errors.Join(err, stderr.Close())
@@ -197,7 +197,7 @@ func TestACrashIsReportedAsItsFramesAlone(t *testing.T) {
 			if err := reports.Close(t.Context()); err != nil {
 				t.Fatal(err)
 			}
-			// watch has returned, so both logs are whole: what they lack now, they lack.
+			// monitorServer has returned, so both logs are whole: what they lack now, they lack.
 			for _, line := range tc.log {
 				if !strings.Contains(log.String(), line) {
 					t.Fatalf("the monitor's log does not hold %s:\n%s", line, log)

@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"runtime/debug"
 	"slices"
 	"sync"
 	"syscall"
@@ -62,10 +63,11 @@ const reportsTimeout = (killTimeout - drainTimeout) / 2
 func main() { os.Exit(start(os.Args[1:], os.Getenv, nil)) }
 
 // start runs the binary as args say, with its configuration from getenv, and returns its exit code. Without args, as
-// Fly starts it, it is the monitor: once hardened, so never as root, it runs the server and reports its crash (watch),
-// for as long as sentry.Timeout lets the report take. With the one argument serving, it is the server: it keeps its
-// crash output for the monitor (keepCrashes), then runs, telling ready, unless nil, its address once it is listening.
-// Either refuses to boot when its error reports cannot start (sentry.New), as from a build without -trimpath.
+// Fly starts it, it is the monitor: once hardened, so never as root, it runs the server and reports its crash
+// (monitorServer), for as long as sentry.Timeout lets the report take. With the one argument serving, it is the server:
+// it keeps its crash output for the monitor (keepCrashes), then runs, telling ready, unless nil, its address once it is
+// listening. Either refuses to boot when its error reports cannot start (sentry.New), as from a build without
+// -trimpath.
 func start(args []string, getenv func(string) string, ready func(net.Addr)) int {
 	logs, filter, err := harden.Output() // only the logger writes to stderr
 	if err != nil {
@@ -102,7 +104,7 @@ func start(args []string, getenv func(string) string, ready func(net.Addr)) int 
 			err = run(ctx, cfg, logger, ready)
 			stop()
 		} else {
-			code, err = watch(context.Background(), []string{serving}, logs, logger)
+			code, err = monitorServer(context.Background(), []string{serving}, logs, logger)
 			sending = sentry.Timeout // the machine restarts once the monitor ends, so a crash's report has a request's time
 		}
 	}
@@ -241,4 +243,21 @@ func gatewaysOf(cfg config.Config) push.Gateways {
 		return push.Gateways{}
 	}
 	return push.Gateways{FCM: fcm.New(cfg.FCM, &http.Client{Transport: direct.Transport()})}
+}
+
+// serving is the one argument the monitor starts the server with. Fly starts the binary without it, as the monitor.
+const serving = "serve"
+
+// crashFD is the descriptor the server's crash pipe is on: the first after standard error, where ExtraFiles puts it.
+const crashFD = 3
+
+// keepCrashes has the runtime print a crash to f, the crash pipe, as well as to standard error, which harden.Output
+// drops. The pipe stays blocking (SetCrashOutput makes it so, through f.Fd()): the runtime writes a frame's name, each
+// argument word and a value's every indent apart, and a pipe that dropped the writes it had no room for could leave an
+// argument list as a frame, or a value's line unindented. A full pipe waits instead for the monitor, which reads it to
+// its end and does nothing else; were the monitor gone, the write would fail at once, the pipe having no reader. Each
+// line of a value the runtime prints is indented, so none can forge the header of a goroutine whose frames
+// logging.Crash keeps.
+func keepCrashes(f *os.File) error {
+	return errors.Join(debug.SetCrashOutput(f, debug.CrashOptions{}), f.Close())
 }

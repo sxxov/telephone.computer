@@ -209,6 +209,7 @@ migrate
 mirror
 misdial
 mix
+monitor
 mount
 move
 mute
