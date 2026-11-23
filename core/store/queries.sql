@@ -392,14 +392,11 @@ LIMIT @limit;
 
 -- ChatBar is the chat keyed key, with its account, as its conversation's bar draws it: one row while it exists, and none
 -- once it is gone. Its history is the chat's history row, a chat with none syncing by default with nothing pending, and
--- the messages it holds: each network message once, however many parts it has, and each send the network has not
--- accepted yet, which has no source id. The count reads message_source alone.
+-- the messages it holds (chat.messages).
 -- name: ChatBar :many
 SELECT c.key, c.kind = @direct_kind AS direct, c.title, c.avatar, c.muted_until, a.network, a.login_id,
   coalesce(h.full_sync, 0) = 1 AS full_sync, CAST(coalesce(h.pending, 0) AS INTEGER) AS pending,
-  coalesce(h.complete, 0) = 1 AS complete,
-  CAST((SELECT count(DISTINCT m.source_id) + count(*) - count(m.source_id) FROM message AS m WHERE m.chat_id = c.id)
-    AS INTEGER) AS loaded
+  coalesce(h.complete, 0) = 1 AS complete, c.messages AS loaded
 FROM chat AS c
 JOIN account AS a ON a.id = c.account_id
 LEFT JOIN history AS h ON h.chat_id = c.id

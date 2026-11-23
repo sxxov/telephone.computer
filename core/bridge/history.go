@@ -2,6 +2,8 @@ package bridge
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"sync"
 	"time"
@@ -113,6 +115,24 @@ func (c *Connector) RunHistory(ctx context.Context) {
 	}
 }
 
+// RefreshHistory has RunHistory refresh the history row of the chat keyed key, as its conversation opens: a chat
+// whose network has sent no batch of it since the core started, or whose last backfill bridged nothing, may hold
+// numbers older than its network's. A key that names no chat is nothing to refresh.
+func (c *Connector) RefreshHistory(ctx context.Context, key string) {
+	var row coredb.Chat
+	err := c.store.Read(ctx, func(q *coredb.Queries) (err error) {
+		row, err = q.Chat(ctx, key)
+		return err
+	})
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+	case err != nil:
+		c.log.ErrorContext(ctx, "a chat's history was not refreshed", logging.Attr.ErrClass(err))
+	default:
+		c.history.noted(row.ID)
+	}
+}
+
 // SetHistorySync switches the chat keyed key to full sync, or back to the default, and starts its full sync.
 func (c *Connector) SetHistorySync(ctx context.Context, key string, full bool) error {
 	var chat int64
@@ -156,14 +176,15 @@ func (c *Connector) fullSync(chat int64) {
 // drive runs chat's full sync: while the chat is in full sync and short of its start, one backfill of it at a time
 // through bridgev2's backfill queue, as ManualBackfill asks the network for the history before the chat's oldest.
 // Each waits for bridgev2 to report it done, the network's answer bridged, or for the network's step, past which
-// the answer is taken as lost; a backfill that fails waits out the queue's error backoff before the next. It ends with
-// ctx, at the chat's start, and once the chat is back on the default sync.
+// the answer is taken as lost; after a backfill that fails, as each does while the login is offline, it waits out the
+// queue's error backoff, doubled for each failure in a row up to the step, before the next. It ends with ctx, at the
+// chat's start, and once the chat is back on the default sync.
 func (c *Connector) drive(ctx context.Context, chat int64) {
 	step := c.history.network.Step
 	if step == 0 {
 		step = DefaultHistoryStep
 	}
-	for {
+	for failures := 0; ; failures++ {
 		state, err := c.refresh(ctx, chat)
 		switch {
 		case err != nil:
@@ -174,6 +195,7 @@ func (c *Connector) drive(ctx context.Context, chat int64) {
 		default:
 			err = c.backfill(ctx, state, step)
 			if err == nil {
+				failures = -1
 				continue
 			}
 			if ctx.Err() != nil {
@@ -181,7 +203,7 @@ func (c *Connector) drive(ctx context.Context, chat int64) {
 			}
 			c.log.ErrorContext(ctx, "a full sync's backfill failed", logging.Attr.ErrClass(err))
 		}
-		timer := time.NewTimer(bridgev2.BackfillQueueErrorBackoff)
+		timer := time.NewTimer(backoff(failures, step))
 		select {
 		case <-ctx.Done():
 			timer.Stop()
@@ -189,6 +211,19 @@ func (c *Connector) drive(ctx context.Context, chat int64) {
 		case <-timer.C:
 		}
 	}
+}
+
+// backoff is how long a full sync waits after failures failures in a row, the first being 0: bridgev2's backfill queue
+// error backoff, doubled for each failure before it, up to step.
+func backoff(failures int, step time.Duration) time.Duration {
+	wait := bridgev2.BackfillQueueErrorBackoff
+	for range failures {
+		if wait >= step {
+			break
+		}
+		wait *= 2
+	}
+	return min(wait, step)
 }
 
 // backfill has bridgev2's backfill queue backfill the chat once, and waits for it to report the backfill done, with

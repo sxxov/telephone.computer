@@ -37,6 +37,7 @@ type Chat struct {
 	SortTs       int64
 	Capabilities string
 	Shared       bool
+	Messages     int64
 }
 
 type History struct {

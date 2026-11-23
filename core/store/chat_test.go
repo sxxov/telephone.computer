@@ -182,6 +182,37 @@ func TestATimedMuteEndsInTheBarWithNoWrite(t *testing.T) {
 	})
 }
 
+// historyChat writes a chat of four parts: one, two's a and b, and a send the network has not accepted. It returns the
+// chat's id and the parts' rowids, in that order.
+func historyChat(t *testing.T, s *Store) (int64, []int64) {
+	var chat int64
+	var rowids []int64
+	if err := s.Write(t.Context(), func(q *coredb.Queries) error {
+		if err := writingChats(inboxChat{id: "chat", title: "Team"})(q); err != nil {
+			return err
+		}
+		row, err := q.Chat(t.Context(), inboxKey("chat"))
+		chat = row.ID
+		for i, part := range []struct{ id, part string }{{"one", ""}, {"two", "a"}, {"two", "b"}, {"", ""}} {
+			m := message("bob", int64(1000+i), "a")
+			if part.id == "" {
+				m = message("me", int64(1000+i), "a")
+			}
+			m.ChatID, m.Part = chat, part.part
+			m.SourceID = sql.NullString{String: part.id, Valid: part.id != ""}
+			rowid, err := q.InsertMessage(t.Context(), m)
+			if err != nil {
+				return err
+			}
+			rowids = append(rowids, rowid)
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return chat, rowids
+}
+
 // The bar carries the history ring's numbers (RFC §6.4), each counting the chat's messages: one of two parts counts
 // once, and so does a send the network has not accepted. Until its network has said so, the total is only what it has
 // shown, and estimated; a chat a Space funds shows the credits its remaining messages cost.
@@ -189,25 +220,7 @@ func TestTheBarCountsTheChatsHistory(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		s := coreSQLite.Open(t)
-		var chat int64
-		if err := s.Write(t.Context(), func(q *coredb.Queries) error {
-			if err := writingChats(inboxChat{id: "chat", title: "Team"})(q); err != nil {
-				return err
-			}
-			row, err := q.Chat(t.Context(), inboxKey("chat"))
-			chat = row.ID
-			for i, part := range []struct{ id, part string }{{"one", ""}, {"two", "a"}, {"two", "b"}, {"", ""}} {
-				m := message("bob", int64(1000+i), "a")
-				m.ChatID, m.Part = chat, part.part
-				m.SourceID = sql.NullString{String: part.id, Valid: part.id != ""}
-				if _, err := q.InsertMessage(t.Context(), m); err != nil {
-					return err
-				}
-			}
-			return err
-		}); err != nil {
-			t.Fatal(err)
-		}
+		chat, _ := historyChat(t, s)
 		updates := observeChat(t, s, "chat")
 		history := func(when string, want *corev1.ChatHistory) {
 			update, err := next(updates)
@@ -250,4 +263,45 @@ func TestTheBarCountsTheChatsHistory(t *testing.T) {
 		history("back to the default", &corev1.ChatHistory{Total: 3, Loaded: 3,
 			Sync: corev1.HistorySync_HISTORY_SYNC_DEFAULT, Credits: &corev1.HistoryCredits{}})
 	})
+}
+
+// The bar's count of loaded messages (chat.messages) follows each part's writes: a send taking the network's id, a part
+// of a message arriving after it, and parts deleted, a message going with its last part.
+func TestTheBarsCountFollowsEachPartsWrites(t *testing.T) {
+	t.Parallel()
+	s := coreSQLite.Open(t)
+	chat, rowids := historyChat(t, s)
+	pending, waiting := corev1.MessageStatus_MESSAGE_STATUS_PENDING, corev1.MessageStatus_MESSAGE_STATUS_WAITING_NETWORK
+	for _, step := range []struct {
+		what  string
+		write func(q *coredb.Queries) error
+		want  int64
+	}{
+		{"the send accepted", func(q *coredb.Queries) error {
+			return q.SentPart(t.Context(), coredb.SentPartParams{SourceID: sql.NullString{String: "three", Valid: true},
+				Sent: corev1.MessageStatus_MESSAGE_STATUS_SENT, Rowid: rowids[3], ChatID: chat, Pending: pending,
+				Waiting: waiting})
+		}, 3},
+		{"another part of three", func(q *coredb.Queries) error {
+			m := message("bob", 2000, "a")
+			m.ChatID, m.Part, m.SourceID = chat, "x", sql.NullString{String: "three", Valid: true}
+			_, err := q.InsertMessage(t.Context(), m)
+			return err
+		}, 3},
+		{"one of two's parts deleted", func(q *coredb.Queries) error { return q.DeleteMessage(t.Context(), rowids[1]) }, 3},
+		{"two's last part deleted", func(q *coredb.Queries) error { return q.DeleteMessage(t.Context(), rowids[2]) }, 2},
+		{"one deleted", func(q *coredb.Queries) error { return q.DeleteMessage(t.Context(), rowids[0]) }, 1},
+	} {
+		var bar []coredb.ChatBarRow
+		if err := s.Write(t.Context(), step.write); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Read(t.Context(), func(q *coredb.Queries) (err error) {
+			bar, err = q.ChatBar(t.Context(), coredb.ChatBarParams{DirectKind: string(database.RoomTypeDM),
+				Key: inboxKey("chat")})
+			return err
+		}); err != nil || len(bar) != 1 || bar[0].Loaded != step.want {
+			t.Errorf("%s: the bar reads %v (%v); want %d loaded", step.what, bar, err, step.want)
+		}
+	}
 }

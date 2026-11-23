@@ -22,6 +22,7 @@ import (
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/bridge"
+	"telephone.computer/core/networks/whatsapp"
 	"telephone.computer/core/networks/whatsapp/config"
 	"telephone.computer/core/networks/whatsapp/whatsapptest"
 	"telephone.computer/core/replay"
@@ -534,8 +535,9 @@ func (h *history) key(chat types.JID) string {
 //   - While the backfill queue takes what the phone sent, the dashed arm shows what is still to load, the filled arm
 //     grows, and the faded arm, their sum, stays an estimate, since the phone keeps more.
 //   - SetHistorySync switches the chat to full sync, which asks the phone for the messages before the chat's oldest.
-//     Its answer brings firstAnswer of them and says more remain, so the full sync asks again on its own, and the
-//     second answer brings the rest, to the chat's start.
+//     That answer is lost, so once the full sync's step has passed, it asks again. The answer brings firstAnswer of
+//     them and says more remain, so the full sync asks again on its own, and the next answer brings the rest, to the
+//     chat's start.
 //   - Then the total is exact, every message loaded, and the full sync asks for nothing more.
 //
 // Every row the ring draws has its total as loaded plus loading, and loaded never falls.
@@ -562,12 +564,18 @@ func TestTheHistoryRingFollowsAFullSyncOfAChatToItsStart(t *testing.T) {
 		time.Sleep(queueTurn)
 		ring.is("in full sync", &corev1.ChatHistory{Total: sent, Loaded: sent, TotalEstimated: true,
 			Sync: corev1.HistorySync_HISTORY_SYNC_FULL})
+		lost := h.request(long, h.server.Sent())
+		time.Sleep(whatsapp.HistoryStep)
+		asked := h.request(long, h.server.Sent())
+		if asked == lost {
+			t.Errorf("the full sync asked again with the lost request's id %q", lost)
+		}
 		first := onDemand{chunk: &waHistorySync.HistorySync{SyncType: waHistorySync.HistorySync_ON_DEMAND.Enum(),
 			Conversations: []*waHistorySync.Conversation{{ID: long.ID, Messages: made(long.GetMessages(), firstAnswer,
 				sent),
 				EndOfHistoryTransferType: waHistorySync.Conversation_COMPLETE_BUT_MORE_MESSAGES_REMAIN_ON_PRIMARY.Enum()}}},
 			notice: &waE2E.HistorySyncNotification{SyncType: waE2E.HistorySyncType_ON_DEMAND.Enum(),
-				PeerDataRequestSessionID: proto.String(h.request(long, h.server.Sent()))}}
+				PeerDataRequestSessionID: proto.String(asked)}}
 		h.push(first.chunk, first.notice, 0)
 		time.Sleep(settle)
 		ring.is("after the first answer", &corev1.ChatHistory{Total: sent + firstAnswer, Loaded: sent + firstAnswer,

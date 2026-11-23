@@ -90,7 +90,7 @@ func (q *Queries) ArchiveChat(ctx context.Context, id int64) error {
 }
 
 const chat = `-- name: Chat :one
-SELECT id, "key", account_id, kind, title, avatar, pinned_rank, archived, muted_until, unread, marked_unread, last_seq, sort_ts, capabilities, shared FROM chat WHERE key = ?
+SELECT id, "key", account_id, kind, title, avatar, pinned_rank, archived, muted_until, unread, marked_unread, last_seq, sort_ts, capabilities, shared, messages FROM chat WHERE key = ?
 `
 
 // Chat is a chat's row, by its key.
@@ -113,6 +113,7 @@ func (q *Queries) Chat(ctx context.Context, key string) (Chat, error) {
 		&i.SortTs,
 		&i.Capabilities,
 		&i.Shared,
+		&i.Messages,
 	)
 	return i, err
 }
@@ -132,9 +133,7 @@ func (q *Queries) ChatAccountState(ctx context.Context, chatID int64) (string, e
 const chatBar = `-- name: ChatBar :many
 SELECT c.key, c.kind = ?1 AS direct, c.title, c.avatar, c.muted_until, a.network, a.login_id,
   coalesce(h.full_sync, 0) = 1 AS full_sync, CAST(coalesce(h.pending, 0) AS INTEGER) AS pending,
-  coalesce(h.complete, 0) = 1 AS complete,
-  CAST((SELECT count(DISTINCT m.source_id) + count(*) - count(m.source_id) FROM message AS m WHERE m.chat_id = c.id)
-    AS INTEGER) AS loaded
+  coalesce(h.complete, 0) = 1 AS complete, c.messages AS loaded
 FROM chat AS c
 JOIN account AS a ON a.id = c.account_id
 LEFT JOIN history AS h ON h.chat_id = c.id
@@ -162,8 +161,7 @@ type ChatBarRow struct {
 
 // ChatBar is the chat keyed key, with its account, as its conversation's bar draws it: one row while it exists, and none
 // once it is gone. Its history is the chat's history row, a chat with none syncing by default with nothing pending, and
-// the messages it holds: each network message once, however many parts it has, and each send the network has not
-// accepted yet, which has no source id. The count reads message_source alone.
+// the messages it holds (chat.messages).
 func (q *Queries) ChatBar(ctx context.Context, arg ChatBarParams) ([]ChatBarRow, error) {
 	rows, err := q.db.QueryContext(ctx, chatBar, arg.DirectKind, arg.Key)
 	if err != nil {

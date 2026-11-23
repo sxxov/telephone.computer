@@ -50,6 +50,8 @@ type Core struct {
 	// bridge calls back, the Matrix side's handlers and the logins' bridge states among them, makes or waits on a
 	// lifecycle call: the lifecycle calls the bridge while it has its turn, so that call would wait on itself.
 	bridge atomic.Pointer[bridgev2.Bridge]
+	// matrix is the bridge's Matrix side, which keeps each chat's history (bridge.History): nil while bridge is.
+	matrix atomic.Pointer[bridge.Connector]
 	// probe is the network package's liveness probe, which Foreground runs on each login.
 	probe probe
 	// named finds the login a doorbell names, by the reference the core minted when it registered that login's push
@@ -99,12 +101,13 @@ func (c *Core) Start(ctx context.Context, req *corev1.StartRequest) (*corev1.Sta
 		return nil, fmt.Errorf("start: %w", err)
 	}
 	if c.network != nil {
-		br, err := c.openBridge(ctx, req.GetDataDirectory(), s)
+		br, matrix, err := c.openBridge(ctx, req.GetDataDirectory(), s)
 		if err != nil {
 			c.log.ErrorContext(ctx, "the network bridge could not start", logging.Attr.ErrClass(errors.Join(err, s.Close())))
 			return nil, errors.New("start: the network bridge could not start")
 		}
 		c.bridge.Store(br)
+		c.matrix.Store(matrix)
 	}
 	if url := req.GetServerUrl(); url != "" {
 		c.windows.Store(coresync.New(s, coresync.NewClient(c.transport, url, c.host), c.host))
@@ -123,6 +126,7 @@ func (c *Core) Close() error {
 	c.life.passes.Wait()
 	c.endLogins()
 	if c.network != nil {
+		c.matrix.Store(nil)
 		if br := c.bridge.Swap(nil); br != nil {
 			bridge.Stop(br)
 		}
@@ -173,13 +177,17 @@ func (c *Core) ObserveInbox(ctx context.Context, req *corev1.ObserveInboxRequest
 
 // ObserveChat sends the chat's row as its conversation's bar draws it, from core.sqlite, then its keyed changes as
 // writes commit and as a timed mute ends, until ctx ends: none once the chat is gone, so the conversation closes. Its
-// network is named as ObserveInbox names it.
+// network is named as ObserveInbox names it. As it opens, the Matrix side refreshes the chat's history from its
+// network, which the row's history then shows.
 func (c *Core) ObserveChat(ctx context.Context, req *corev1.ObserveChatRequest,
 	send func(*corev1.ObserveChatResponse) error,
 ) error {
 	s := c.store.Load()
 	if s == nil {
 		return ErrNotStarted
+	}
+	if matrix := c.matrix.Load(); matrix != nil {
+		matrix.RefreshHistory(ctx, req.ChatKey)
 	}
 	return s.ObserveChat(ctx, req, c.networkNames(), send)
 }
@@ -190,12 +198,12 @@ func (c *Core) ObserveChat(ctx context.Context, req *corev1.ObserveChatRequest,
 func (c *Core) SetHistorySync(ctx context.Context, req *corev1.SetHistorySyncRequest) (
 	*corev1.SetHistorySyncResponse, error,
 ) {
-	br := c.bridge.Load()
-	if br == nil {
+	matrix := c.matrix.Load()
+	if matrix == nil {
 		return nil, ErrNotStarted
 	}
 	full := req.Sync == corev1.HistorySync_HISTORY_SYNC_FULL
-	if err := br.Matrix.(*bridge.Connector).SetHistorySync(ctx, req.ChatKey, full); err != nil {
+	if err := matrix.SetHistorySync(ctx, req.ChatKey, full); err != nil {
 		return nil, err
 	}
 	return &corev1.SetHistorySyncResponse{}, nil
