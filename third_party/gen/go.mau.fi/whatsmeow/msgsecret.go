@@ -104,6 +104,39 @@ func (cli *Client) encryptWASAMessage(ctx context.Context, bot types.JID, id typ
 	}})
 }
 
+// GenerateMsgSecretKey derives the key and additional data that seal a modification of a message (a poll vote, an
+// edit, an encrypted reaction or comment) under the original message's secret, as the client does to send or decrypt
+// one. modificationSender is who sends the modification, and origMsgSender who sent the original.
+func GenerateMsgSecretKey(
+	modificationType MsgSecretType, modificationSender types.JID,
+	origMsgID types.MessageID, origMsgSender types.JID, origMsgSecret []byte,
+) (secretKey, additionalData []byte) {
+	return generateMsgSecretKey(modificationType, modificationSender, origMsgID, origMsgSender, origMsgSecret)
+}
+
+// GetOrigSenderFromKey returns who sent the original message that a modification's key points to, as the client
+// reads it to find the original's secret: the modification's sender when the key is from me, the chat in a one-to-one
+// chat, and the key's participant in a group.
+func GetOrigSenderFromKey(msg *events.Message, key *waCommon.MessageKey) (types.JID, error) {
+	return getOrigSenderFromKey(msg, key)
+}
+
+// SecretEncTypeToMsgSecretType returns the use case that a secret encrypted message of the given type is sealed under.
+func SecretEncTypeToMsgSecretType(encType waE2E.SecretEncryptedMessage_SecretEncType) (MsgSecretType, error) {
+	switch encType {
+	case waE2E.SecretEncryptedMessage_EVENT_EDIT:
+		return EncSecretEventEdit, nil
+	case waE2E.SecretEncryptedMessage_POLL_EDIT:
+		return EncSecretPollEdit, nil
+	case waE2E.SecretEncryptedMessage_POLL_ADD_OPTION:
+		return EncSecretPollEdit, nil
+	case waE2E.SecretEncryptedMessage_MESSAGE_EDIT:
+		return EncSecretMessageEdit, nil
+	default:
+		return "", fmt.Errorf("unsupported secret enc type: %s", encType.String())
+	}
+}
+
 func generateMsgSecretKey(
 	modificationType MsgSecretType, modificationSender types.JID,
 	origMsgID types.MessageID, origMsgSender types.JID, origMsgSecret []byte,
@@ -324,20 +357,11 @@ func (cli *Client) DecryptSecretEncryptedMessage(ctx context.Context, evt *event
 	if encMessage == nil {
 		return nil, ErrNotSecretEncryptedMessage
 	}
-	var secretType MsgSecretType
-	switch encMessage.GetSecretEncType() {
-	case waE2E.SecretEncryptedMessage_EVENT_EDIT:
-		secretType = EncSecretEventEdit
-	case waE2E.SecretEncryptedMessage_POLL_EDIT:
-		secretType = EncSecretPollEdit
-	case waE2E.SecretEncryptedMessage_POLL_ADD_OPTION:
-		secretType = EncSecretPollEdit
-	case waE2E.SecretEncryptedMessage_MESSAGE_EDIT:
-		secretType = EncSecretMessageEdit
-	default:
-		return nil, fmt.Errorf("unsupported secret enc type: %s", encMessage.SecretEncType.String())
+	secretType, err := SecretEncTypeToMsgSecretType(encMessage.GetSecretEncType())
+	if err != nil {
+		return nil, err
 	}
-	plaintext, err := cli.decryptMsgSecret(ctx, evt, secretType, encMessage, encMessage.GetTargetMessageKey())
+	plaintext, err :=cli.decryptMsgSecret(ctx, evt, secretType, encMessage, encMessage.GetTargetMessageKey())
 	if err != nil {
 		return nil, err
 	}
