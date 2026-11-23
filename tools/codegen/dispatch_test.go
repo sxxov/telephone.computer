@@ -202,8 +202,9 @@ func TestTheHostClientCallsTheAppAndDecodesItsAnswer(t *testing.T) {
 	}
 }
 
-// A host call is bounded by its caller's context (RFC §5.5): one the app has not answered when the context ends returns
-// the context's cause at once, its late answer dropped, and one whose context has ended already never reaches the app.
+// A host call is bounded by its caller's context (RFC §5.5): one the app has not answered when the context ends
+// returns the context's cause at once, its late answer dropped, and one whose context has ended already never reaches
+// the app.
 func TestAHostCallEndsWithItsContext(t *testing.T) {
 	t.Parallel()
 	answer, _ := hex.DecodeString(wireHex(t, "time_zone"))

@@ -14,20 +14,20 @@ import (
 func (swift) client(a *api) (string, string) {
 	var api, live, fake strings.Builder
 	for _, m := range a.methods {
-		input := typeName(m.Input.Desc) + "()"
+		input := formatTypeName(m.Input.Desc) + "()"
 		if len(m.Input.Fields) > 0 {
 			input = "request"
 		}
 		fail := fmt.Sprintf("throw CoreAPIError.unimplemented(%q)", m.name)
 		effects, ret := " async throws", "Void"
-		body := fmt.Sprintf("try await transport.unary(%q, %s, %s.self)", procedure(m.Method), input, typeName(m.Output.Desc))
+		body := fmt.Sprintf("try await transport.unary(%q, %s, %s.self)", formatClientProcedure(m.Method), input, formatTypeName(m.Output.Desc))
 		switch {
 		case m.row != nil:
-			effects, ret = "", "AsyncThrowingStream<Observed<"+typeName(m.row.Desc)+">, any Error>"
-			body = fmt.Sprintf("transport.observe(%q, %s, %s.self)", procedure(m.Method), input, typeName(m.Output.Desc))
+			effects, ret = "", "AsyncThrowingStream<Observed<"+formatTypeName(m.row.Desc)+">, any Error>"
+			body = fmt.Sprintf("transport.observe(%q, %s, %s.self)", formatClientProcedure(m.Method), input, formatTypeName(m.Output.Desc))
 			fail = ".failed(" + strings.TrimPrefix(fail, "throw ") + ")"
 		case len(m.Output.Fields) > 0:
-			ret = typeName(m.Output.Desc)
+			ret = formatTypeName(m.Output.Desc)
 		default:
 			body = "_ = " + body
 		}
@@ -58,7 +58,7 @@ public struct CoreAPIClient: CoreAPI {
 public struct FakeCoreAPI: CoreAPI {
     public init() {}
 %s}
-%s`, header("//"), api.String(), live.String(), fake.String(), swiftHost(a))
+%s`, formatHeader("//"), api.String(), live.String(), fake.String(), swiftHost(a))
 }
 
 // swiftHost writes the platform host's side in Swift: the protocol the app implements, the dispatcher that answers the
@@ -70,9 +70,9 @@ func swiftHost(a *api) string {
 	}
 	var protocol, cases, fake strings.Builder
 	for _, m := range a.host {
-		out, decode, ret := typeName(m.Output.Desc), "", "Void"
+		out, decode, ret := formatTypeName(m.Output.Desc), "", "Void"
 		if len(m.Input.Fields) > 0 {
-			decode = typeName(m.Input.Desc) + "(proto: &reader)"
+			decode = formatTypeName(m.Input.Desc) + "(proto: &reader)"
 		}
 		if len(m.Output.Fields) > 0 {
 			ret = out
@@ -84,7 +84,7 @@ func swiftHost(a *api) string {
 			answer = call + "\n            return " + out + "().encoded()"
 		}
 		fmt.Fprintf(&protocol, "%s    %s\n", lang.Doc(string(m.Comments.Leading), "    ", "///"), sig)
-		fmt.Fprintf(&cases, "        case %q:\n", procedure(m.Method))
+		fmt.Fprintf(&cases, "        case %q:\n", formatClientProcedure(m.Method))
 		if decode != "" {
 			cases.WriteString("            var reader = ProtoReader(request)\n")
 		}
@@ -123,7 +123,7 @@ var swiftTry = map[string]string{" async throws": "try await ", " throws": "try 
 func swiftMember(m *method, effects, ret, fail string) (sig, fake string) {
 	param, arg, closure, ignore := "", "", "()", ""
 	if len(m.Input.Fields) > 0 {
-		in := typeName(m.Input.Desc)
+		in := formatTypeName(m.Input.Desc)
 		param, arg, closure, ignore = "_ request: "+in, "request", "("+in+")", "_ in "
 	}
 	sig = fmt.Sprintf("func %s(%s)%s", m.name, param, effects)
@@ -135,14 +135,14 @@ func swiftMember(m *method, effects, ret, fail string) (sig, fake string) {
 	return sig, fake
 }
 
-// procedure is a method's name on the transport, as Connect spells it.
-func procedure(m *protogen.Method) string {
+// formatClientProcedure is a method's name on the transport, as Connect spells it.
+func formatClientProcedure(m *protogen.Method) string {
 	return "/" + string(m.Parent.Desc.FullName()) + "/" + string(m.Desc.Name())
 }
 
-// procedureConst is the name of the Go constant that holds a method's procedure: the core's, which golang.go writes,
-// and a server API's, which protoc-gen-connect-go writes in its Connect package.
-func procedureConst(m *protogen.Method) string {
+// formatClientProcedureConst is the name of the Go constant that holds a method's procedure: the core's, which
+// golang.go writes, and a server API's, which protoc-gen-connect-go writes in its Connect package.
+func formatClientProcedureConst(m *protogen.Method) string {
 	return m.Parent.GoName + m.GoName + "Procedure"
 }
 
@@ -150,18 +150,18 @@ func procedureConst(m *protogen.Method) string {
 func (k kotlin) client(a *api) (string, string) {
 	var api, live, fake strings.Builder
 	for _, m := range a.methods {
-		in, out := typeName(m.Input.Desc), typeName(m.Output.Desc)
+		in, out := formatTypeName(m.Input.Desc), formatTypeName(m.Output.Desc)
 		value := in
 		if len(m.Input.Fields) > 0 {
 			value = "request"
 		}
 		fail := fmt.Sprintf("throw CoreAPIException.Unimplemented(%q)", m.name)
 		suspend, ret := "suspend ", "Unit"
-		body := fmt.Sprintf("transport.unary(%q, %s, %s, %s)", procedure(m.Method), value, in, out)
+		body := fmt.Sprintf("transport.unary(%q, %s, %s, %s)", formatClientProcedure(m.Method), value, in, out)
 		switch {
 		case m.row != nil:
-			suspend, ret, fail = "", "Flow<Observed<"+typeName(m.row.Desc)+">>", "flow { "+fail+" }"
-			body = fmt.Sprintf("transport.observe(%q, %s, %s, %s)", procedure(m.Method), value, in, out)
+			suspend, ret, fail = "", "Flow<Observed<"+formatTypeName(m.row.Desc)+">>", "flow { "+fail+" }"
+			body = fmt.Sprintf("transport.observe(%q, %s, %s, %s)", formatClientProcedure(m.Method), value, in, out)
 		case len(m.Output.Fields) > 0:
 			ret = out
 		}
@@ -192,7 +192,7 @@ class CoreAPIClient(private val transport: CoreTransport) : CoreAPI {%s}
 
 // FakeCoreAPI answers each call with its function. A function left unset fails with CoreAPIException.Unimplemented.
 class FakeCoreAPI : CoreAPI {%s}
-%s`, header("//"), k.pkg, api.String(), live.String(), fake.String(), kotlinHost(a))
+%s`, formatHeader("//"), k.pkg, api.String(), live.String(), fake.String(), kotlinHost(a))
 }
 
 // kotlinHost writes the platform host's side in Kotlin, as swiftHost does in Swift.
@@ -202,9 +202,9 @@ func kotlinHost(a *api) string {
 	}
 	var iface, cases, fake strings.Builder
 	for _, m := range a.host {
-		out, decode, ret := typeName(m.Output.Desc), "", "Unit"
+		out, decode, ret := formatTypeName(m.Output.Desc), "", "Unit"
 		if len(m.Input.Fields) > 0 {
-			decode = typeName(m.Input.Desc) + ".read(ProtoReader(request))"
+			decode = formatTypeName(m.Input.Desc) + ".read(ProtoReader(request))"
 		}
 		if len(m.Output.Fields) > 0 {
 			ret = out
@@ -216,7 +216,7 @@ func kotlinHost(a *api) string {
 			answer = fmt.Sprintf("{\n            %s\n            encode(%s, %s)\n        }", call, out, out)
 		}
 		fmt.Fprintf(&iface, "%s    %s\n", lang.Doc(string(m.Comments.Leading), "    ", "//"), sig)
-		fmt.Fprintf(&cases, "        %q -> %s\n", procedure(m.Method), answer)
+		fmt.Fprintf(&cases, "        %q -> %s\n", formatClientProcedure(m.Method), answer)
 		fake.WriteString(member)
 	}
 	return fmt.Sprintf(`
@@ -243,7 +243,7 @@ class FakePlatformHost : PlatformHost {%s}
 func kotlinMember(m *method, effects, ret, fail string) (sig, fake string) {
 	param, arg, params := "", "", "()"
 	if len(m.Input.Fields) > 0 {
-		in := typeName(m.Input.Desc)
+		in := formatTypeName(m.Input.Desc)
 		param, arg, params = "request: "+in, "request", "("+in+")"
 	}
 	sig = fmt.Sprintf("%sfun %s(%s)", effects, m.name, param)

@@ -94,7 +94,7 @@ func goPlan(gen *protogen.Plugin, files []*protogen.File) error {
 }
 
 func goPlanAccessors(g *protogen.GeneratedFile, pkg protogen.GoPackageName, e *protogen.Enum, facts map[*protogen.EnumValue]planFact) {
-	g.P(header("//"))
+	g.P(formatHeader("//"))
 	g.P()
 	g.P("package ", pkg)
 	g.P()
@@ -139,9 +139,9 @@ func swiftPlanAccessors(b *strings.Builder, e *protogen.Enum, facts map[*protoge
     private var facts: (seats: Int, monthlyMemorisedMessages: Int64, soldInStores: Bool) {
         switch self {
 `)
-	for _, v := range cases(e) {
+	for _, v := range listCases(e) {
 		f := facts[v]
-		name := swiftCase(string(e.Desc.Name()), lowerCamel(caseName(e, v)))
+		name := swiftCase(string(e.Desc.Name()), lowerCamel(formatCaseName(e, v)))
 		fmt.Fprintf(b, "        case .%s: return (%d, %d, %t)\n", name, f.seats, f.monthlyMemorisedMessages, f.soldInStores)
 	}
 	b.WriteString("        }\n    }\n}\n")

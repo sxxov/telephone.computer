@@ -7,10 +7,10 @@ import (
 	"telephone.computer/tools/codegen/lang"
 )
 
-// swift writes Tokens.swift. A colour is a ShapeStyle's static member, so a feature writes .foregroundStyle(.textPrimary)
-// and never names Color; each is made once, in Palette. Every other family is an enum in Tokens, as Tokens.Space.x4.
-// Every declaration is nonisolated, against DesignSystem's default of the main actor, and every value Sendable, so
-// nonisolated code such as a Shape's path(in:) reads them.
+// swift writes Tokens.swift. A colour is a ShapeStyle's static member, so a feature writes
+// .foregroundStyle(.textPrimary) and never names Color; each is made once, in Palette. Every other family is an enum in
+// Tokens, as Tokens.Space.x4. Every declaration is nonisolated, against DesignSystem's default of the main actor, and
+// every value Sendable, so nonisolated code such as a Shape's path(in:) reads them.
 func swift(name string, families []family) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "// %s\n\nimport SwiftUI\nimport UIKit\n", header(name))
@@ -34,7 +34,7 @@ func swift(name string, families []family) string {
 		b.WriteString("}\n\n/// The colours above, each made once: a ShapeStyle's static member is computed on every read.\n")
 		b.WriteString("nonisolated private enum Palette {\n")
 		for _, t := range f.tokens {
-			if c, ok := t.value[ios].(colour); ok {
+			if c, ok := t.value[ios].(colourValue); ok {
 				fmt.Fprintf(&b, "    static let %s = %s\n", t.name, swiftColour(c))
 			}
 		}
@@ -54,17 +54,17 @@ func swift(name string, families []family) string {
 			}
 			b.WriteString(lang.Doc(t.group, "        ", "//") + lang.Doc(t.doc, "        ", "///"))
 			switch v := t.value[ios].(type) {
-			case iosType:
+			case iosTypeValue:
 				fmt.Fprintf(&b, "        public static let %s = %s\n", t.name, swiftFont(v, v.weight))
-				b.WriteString(lang.Doc(strongDoc(t.name, v.weight == v.strong), "        ", "///"))
+				b.WriteString(lang.Doc(formatSwiftStrongDoc(t.name, v.weight == v.strong), "        ", "///"))
 				fmt.Fprintf(&b, "        public static let %sStrong = %s\n", t.name, swiftFont(v, v.strong))
-			case length:
+			case lengthValue:
 				fmt.Fprintf(&b, "        public static let %s: CGFloat = %s\n", t.name, decimal(float64(v)))
-			case count:
+			case countValue:
 				fmt.Fprintf(&b, "        public static let %s = %d\n", t.name, v)
-			case share:
+			case shareValue:
 				fmt.Fprintf(&b, "        public static let %s: CGFloat = %s\n", t.name, decimal(float64(v)))
-			case spring:
+			case springValue:
 				fmt.Fprintf(&b, "        public static let %s = spring(dampingRatio: %s, stiffness: %s)\n", t.name,
 					decimal(v.dampingRatio), decimal(v.stiffness))
 			}
@@ -84,7 +84,7 @@ func swift(name string, families []family) string {
 func swiftTextStyles(roles []token) string {
 	var swiftUI, uiKit strings.Builder
 	for _, t := range roles {
-		if v, ok := t.value[ios].(iosType); ok && v.size == 0 {
+		if v, ok := t.value[ios].(iosTypeValue); ok && v.size == 0 {
 			fmt.Fprintf(&swiftUI, "        public static let %s = Font.TextStyle.%s\n", t.name, v.style)
 			fmt.Fprintf(&uiKit, "        public static let %s = UIFont.TextStyle.%s\n", t.name, uiKitStyle(v.style))
 		}
@@ -110,16 +110,16 @@ func uiKitStyle(style string) string {
 	return style
 }
 
-// strongDoc says what a type role's strong variant is: a heavier weight, or the same font where the role's weight is
-// its emphasis already.
-func strongDoc(name string, same bool) string {
+// formatSwiftStrongDoc says what a type role's strong variant is: a heavier weight, or the same font where the role's
+// weight is its emphasis already.
+func formatSwiftStrongDoc(name string, same bool) string {
 	if same {
 		return name + " with its emphasis: the same font, as " + name + "'s weight is its emphasis already."
 	}
 	return name + " with its emphasis: a heavier weight, the same size."
 }
 
-func swiftColour(c colour) string {
+func swiftColour(c colourValue) string {
 	switch {
 	case c.system != "":
 		return "Color(uiColor: ." + c.system + ")"
@@ -132,7 +132,7 @@ func swiftColour(c colour) string {
 		swiftRGB(c.dark), swiftRGB(c.contrast[0]), swiftRGB(c.contrast[1]))
 }
 
-func swiftRGB(c rgba) string {
+func swiftRGB(c rgbaValue) string {
 	if c.a == 1 {
 		return fmt.Sprintf("rgb(0x%02X%02X%02X)", c.r, c.g, c.b)
 	}
@@ -140,7 +140,7 @@ func swiftRGB(c rgba) string {
 }
 
 // swiftFont is a type role at a weight: its text style, which grows with Dynamic Type, or its fixed size.
-func swiftFont(t iosType, weight string) string {
+func swiftFont(t iosTypeValue, weight string) string {
 	if t.size > 0 {
 		return fmt.Sprintf("Font.system(size: %s, weight: .%s)", decimal(t.size), weight)
 	}

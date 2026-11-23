@@ -14,14 +14,7 @@ import (
 )
 
 var (
-	goHTTP      = protogen.GoImportPath("net/http")
-	goTime      = protogen.GoImportPath("time")
-	goSlices    = protogen.GoImportPath("slices")
-	goIter      = protogen.GoImportPath("iter")
-	goMaps      = protogen.GoImportPath("maps")
-	goConnect   = protogen.GoImportPath(scope.Connect)
-	goProtoJSON = protogen.GoImportPath("google.golang.org/protobuf/encoding/protojson")
-	goSensitive = protogen.GoImportPath(scope.Sensitive)
+	goHTTP = protogen.GoImportPath("net/http")
 )
 
 // errShape fails a request field whose shape the server API refuses: content or a secret that holds no text, or a
@@ -29,18 +22,18 @@ var (
 // and says why (tools/sensitivity's Shapes); go-server only has no type to give such a field.
 var errShape = errors.New("a shape check:sensitivity refuses, so the server package has no type for it")
 
-// goServer writes the server's side of each server API, in a package beside its Connect code: per service, the
+// writeGoserver writes the server's side of each server API, in a package beside its Connect code: per service, the
 // interface its handlers implement, whose requests are plain structs with content and secrets in shared/sensitive
 // types, and the Connect handler that converts each request before a handler sees it, with codecs whose errors quote
 // nothing (serverCodecs) and each call's read limit from its schema's bounds (serverLimits). A method with no side
 // effects may take no field that may not print (unfitForURL). prefix is the output directory's import path.
-func goServer(gen *protogen.Plugin, files []*protogen.File, prefix string) error {
+func writeGoserver(gen *protogen.Plugin, files []*protogen.File, prefix string) error {
 	if prefix == "" {
 		return errors.New("go-server needs go_package_prefix, the import path of its output directory")
 	}
 	s := &server{seen: map[*protogen.Message]bool{}}
-	packages := map[string]*serverPackage{}
-	var order []*serverPackage
+	packages := map[string]*goserverPackage{}
+	var order []*goserverPackage
 	for _, f := range files {
 		if len(f.Services) == 0 {
 			continue
@@ -48,7 +41,7 @@ func goServer(gen *protogen.Plugin, files []*protogen.File, prefix string) error
 		dir := path.Dir(f.Desc.Path()) + "/" + string(f.GoPackageName) + scope.ServerSuffix
 		pkg := protogen.GoImportPath(prefix + "/" + dir)
 		if packages[dir] == nil {
-			packages[dir] = &serverPackage{dir: dir, path: pkg, name: string(f.GoPackageName) + scope.ServerSuffix}
+			packages[dir] = &goserverPackage{dir: dir, path: pkg, name: string(f.GoPackageName) + scope.ServerSuffix}
 			order = append(order, packages[dir])
 			serverCodecs(gen.NewGeneratedFile(dir+"/codecs.codegen.go", pkg), packages[dir].name)
 		}
@@ -67,21 +60,21 @@ func goServer(gen *protogen.Plugin, files []*protogen.File, prefix string) error
 
 type server struct {
 	g       *protogen.GeneratedFile
-	pkg     *serverPackage
+	pkg     *goserverPackage
 	connect protogen.GoImportPath
 	seen    map[*protogen.Message]bool // the request structs written so far, for the whole package
 }
 
-// serverPackage is one server package, and the calls of every service it serves, in the schema's order.
-type serverPackage struct {
+// goserverPackage is one server package, and the calls of every service it serves, in the schema's order.
+type goserverPackage struct {
 	dir, name string
 	path      protogen.GoImportPath
-	calls     []call
+	calls     []goserverCall
 }
 
-// call is one method: its name, its procedure's constant in the Connect package, and its read limit (readLimit), or
-// why its request has none.
-type call struct {
+// goserverCall is one method: its name, its procedure's constant in the Connect package, and its read limit
+// (readLimit), or why its request has none.
+type goserverCall struct {
 	method    protoreflect.FullName
 	procedure protogen.GoIdent
 	limit     int
@@ -90,7 +83,7 @@ type call struct {
 
 func (s *server) file(f *protogen.File) error {
 	g := s.g
-	g.P(header("//"))
+	g.P(formatHeader("//"))
 	g.P("// Source: ", f.Desc.Path())
 	g.P()
 	g.P("package ", f.GoPackageName, scope.ServerSuffix)
@@ -121,7 +114,7 @@ func (s *server) file(f *protogen.File) error {
 			requests = append(requests, m.Input)
 			limit, err := readLimit(m.Input.Desc)
 			s.pkg.calls = append(s.pkg.calls,
-				call{m.Desc.FullName(), s.connect.Ident(procedureConst(m)), limit, err})
+				goserverCall{m.Desc.FullName(), s.connect.Ident(formatClientProcedureConst(m)), limit, err})
 		}
 		g.P("}")
 		g.P()
@@ -271,7 +264,7 @@ func serverCodecs(g *protogen.GeneratedFile, pkg string) {
 	// Each method starts by asserting m is a proto message, as Connect's generated code always passes.
 	message := []any{"msg, ok := m.(", goProto.Ident("Message"), ")\nif !ok {\nreturn "}
 	notProto := []any{goFmt.Ident("Errorf"), "(\"%T is not a proto message\", m)\n}"}
-	g.P(header("//"))
+	g.P(formatHeader("//"))
 	g.P()
 	g.P("package ", pkg)
 	g.P()

@@ -7,19 +7,12 @@ import (
 	"google.golang.org/protobuf/compiler/protogen"
 )
 
-var (
-	goContext = protogen.GoImportPath("context")
-	goErrors  = protogen.GoImportPath("errors")
-	goFmt     = protogen.GoImportPath("fmt")
-	goProto   = protogen.GoImportPath("google.golang.org/protobuf/proto")
-)
-
 // golang writes the core's dispatcher, one file per Go package: an interface per service, UnimplementedAPI, and Call
 // and Subscribe, which the app bindings use to reach any method by its procedure name with encoded messages; where a
 // method is observed, Go's side of RowChange's shape, which the core's diff engine builds updates with; and the
 // platform host's client, through which the core calls the app.
 func golang(gen *protogen.Plugin, files []*protogen.File) error {
-	a, err := newAPI(files)
+	a, err := buildAPI(files)
 	if err != nil {
 		return err
 	}
@@ -49,7 +42,7 @@ func golang(gen *protogen.Plugin, files []*protogen.File) error {
 }
 
 func dispatcher(g *protogen.GeneratedFile, a *api, pkg protogen.GoPackageName, services, hosts []*protogen.Service) {
-	g.P(header("//"))
+	g.P(formatHeader("//"))
 	g.P()
 	g.P("package ", pkg)
 	g.P()
@@ -65,8 +58,8 @@ func dispatcher(g *protogen.GeneratedFile, a *api, pkg protogen.GoPackageName, s
 
 // hostClient writes the platform host's side in Go: its interface, which the core calls, its procedure names, and a
 // client that implements it over the app binding's PlatformHost, which takes a procedure name and the request's bytes
-// and returns the answer's. Each method is bounded by its caller's context (RFC §5.5): the app answers on a goroutine of
-// its own, and a call the context ends first is abandoned, its late answer dropped.
+// and returns the answer's. Each method is bounded by its caller's context (RFC §5.5): the app answers on a goroutine
+// of its own, and a call the context ends first is abandoned, its late answer dropped.
 func hostClient(g *protogen.GeneratedFile, s *protogen.Service) {
 	ctx, msg := g.QualifiedGoIdent(goContext.Ident("Context")), g.QualifiedGoIdent(goProto.Ident("Message"))
 	client := lowerCamel(s.GoName) + "Client"
@@ -80,7 +73,7 @@ func hostClient(g *protogen.GeneratedFile, s *protogen.Service) {
 	g.P("// The procedure names of ", s.GoName, ", as the apps' dispatchers spell them.")
 	g.P("const (")
 	for _, m := range s.Methods {
-		g.P(procedureConst(m), " = ", strconv.Quote(procedure(m)))
+		g.P(formatClientProcedureConst(m), " = ", strconv.Quote(formatClientProcedure(m)))
 	}
 	g.P(")")
 	g.P()
@@ -96,7 +89,7 @@ func hostClient(g *protogen.GeneratedFile, s *protogen.Service) {
 		g.P()
 		g.P("func (c ", client, ") ", m.GoName, "(ctx ", ctx, ", req *", m.Input.GoIdent, ") (*", m.Output.GoIdent,
 			", error) {")
-		g.P("return hostCall(ctx, c, ", procedureConst(m), ", req, &", m.Output.GoIdent, "{})")
+		g.P("return hostCall(ctx, c, ", formatClientProcedureConst(m), ", req, &", m.Output.GoIdent, "{})")
 		g.P("}")
 	}
 	g.P()
@@ -211,7 +204,7 @@ func interfaces(g *protogen.GeneratedFile, services []*protogen.Service) (unary,
 	g.P("const (")
 	for _, s := range services {
 		for _, m := range s.Methods {
-			g.P(procedureConst(m), " = ", strconv.Quote(procedure(m)))
+			g.P(formatClientProcedureConst(m), " = ", strconv.Quote(formatClientProcedure(m)))
 		}
 	}
 	g.P(")")
@@ -230,7 +223,7 @@ func unimplemented(g *protogen.GeneratedFile, services []*protogen.Service) {
 	g.P("type UnimplementedAPI struct{}")
 	for _, s := range services {
 		for _, m := range s.Methods {
-			err := errorf + "(\"%s: %w\", " + procedureConst(m) + ", " + unsupported + ")"
+			err := errorf + "(\"%s: %w\", " + formatClientProcedureConst(m) + ", " + unsupported + ")"
 			g.P()
 			if m.Desc.IsStreamingServer() {
 				g.P("func (UnimplementedAPI) ", m.GoName, "(", ctx, ", *", m.Input.GoIdent, ", func(*", m.Output.GoIdent,
@@ -257,7 +250,7 @@ func entrypoints(g *protogen.GeneratedFile, unary, streams []*protogen.Method) {
 	g.P("func Call(ctx ", ctx, ", api API, procedure string, request []byte) ([]byte, error) {")
 	g.P("switch procedure {")
 	for _, m := range unary {
-		g.P("case ", procedureConst(m), ":")
+		g.P("case ", formatClientProcedureConst(m), ":")
 		g.P("return unary(ctx, request, &", m.Input.GoIdent, "{}, api.", m.GoName, ")")
 	}
 	g.P("}")
@@ -268,7 +261,7 @@ func entrypoints(g *protogen.GeneratedFile, unary, streams []*protogen.Method) {
 	g.P("func Subscribe(ctx ", ctx, ", api API, procedure string, request []byte, send func([]byte) error) error {")
 	g.P("switch procedure {")
 	for _, m := range streams {
-		g.P("case ", procedureConst(m), ":")
+		g.P("case ", formatClientProcedureConst(m), ":")
 		g.P("return stream(ctx, request, &", m.Input.GoIdent, "{}, api.", m.GoName, ", send)")
 	}
 	g.P("}")

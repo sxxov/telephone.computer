@@ -10,10 +10,10 @@ import (
 
 var goDriver = protogen.GoImportPath("database/sql/driver")
 
-// enumsOf is every enum a file declares, nested ones included.
-func enumsOf(f *protogen.File) []*protogen.Enum {
+// listStoredEnums is every enum a file declares, nested ones included.
+func listStoredEnums(f *protogen.File) []*protogen.Enum {
 	enums := f.Enums
-	_ = eachMessage(f.Messages, func(m *protogen.Message) error {
+	_ = visitMessages(f.Messages, func(m *protogen.Message) error {
 		enums = append(enums, m.Enums...)
 		return nil
 	})
@@ -23,7 +23,7 @@ func enumsOf(f *protogen.File) []*protogen.Enum {
 // storedName is the name a row stores a case as: its lower-case name without the enum's prefix (RFC 8.2). The CHECKs
 // in enums.sql list these names, and each enum's generated Value and Scan convert to and from them.
 func storedName(e *protogen.Enum, v *protogen.EnumValue) string {
-	return strings.ToLower(caseName(e, v))
+	return strings.ToLower(formatCaseName(e, v))
 }
 
 // storedNames writes enums.codegen.go beside each Go package's enums: Value and Scan for each enum, so the rows sqlc
@@ -31,7 +31,7 @@ func storedName(e *protogen.Enum, v *protogen.EnumValue) string {
 func storedNames(gen *protogen.Plugin, files []*protogen.File) {
 	written := map[protogen.GoImportPath]*protogen.GeneratedFile{}
 	for _, f := range files {
-		for _, e := range enumsOf(f) {
+		for _, e := range listStoredEnums(f) {
 			g := written[f.GoImportPath]
 			if g == nil {
 				g = gen.NewGeneratedFile(path.Dir(f.Desc.Path())+"/enums.codegen.go", f.GoImportPath)
@@ -42,7 +42,7 @@ func storedNames(gen *protogen.Plugin, files []*protogen.File) {
 			g.P()
 			g.P("// ", names, " is each ", e.GoIdent.GoName, " case's stored name, as the CHECK in enums.sql lists them.")
 			g.P("var ", names, " = map[", e.GoIdent, "]string{")
-			for _, v := range cases(e) {
+			for _, v := range listCases(e) {
 				g.P(v.GoIdent, ": ", strconv.Quote(storedName(e, v)), ",")
 			}
 			g.P("}")
@@ -59,7 +59,7 @@ func storedNames(gen *protogen.Plugin, files []*protogen.File) {
 // storedHelpers starts an enums.codegen.go with the conversions every enum's Value and Scan share.
 func storedHelpers(g *protogen.GeneratedFile, pkg protogen.GoPackageName) {
 	errorf := goFmt.Ident("Errorf")
-	g.P(header("//"))
+	g.P(formatHeader("//"))
 	g.P()
 	g.P("package ", pkg)
 	g.P()

@@ -17,5 +17,5 @@ func writeSwiftlintRules(dir string) error {
 	if err != nil {
 		return err
 	}
-	return files.Write(filepath.Join(dir, swiftlint.Path), config)
+	return files.Write(filepath.Join(dir, swiftlint.ConfigPath), config)
 }

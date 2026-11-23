@@ -20,6 +20,8 @@ import (
 
 	"google.golang.org/protobuf/compiler/protogen"
 	"google.golang.org/protobuf/types/pluginpb"
+
+	"telephone.computer/tools/internal/scope"
 )
 
 func main() {
@@ -42,7 +44,7 @@ func main() {
 		case "go-plan":
 			return goPlan(gen, files)
 		case "go-server":
-			return goServer(gen, files, *prefix)
+			return writeGoserver(gen, files, *prefix)
 		case "go-linked":
 			return goLinked(gen, files, *prefix)
 		case "sql":
@@ -76,7 +78,7 @@ type language interface {
 
 // emit writes one app-language file per schema file, the client and fake, and the runtime they share.
 func emit(gen *protogen.Plugin, files []*protogen.File, lang language) error {
-	api, err := newAPI(files)
+	api, err := buildAPI(files)
 	if err != nil {
 		return err
 	}
@@ -114,5 +116,26 @@ func runtimeFile(name string) string {
 	if err != nil {
 		panic(err) // embedded at build time, so a missing name is a bug in this plugin
 	}
-	return header("//") + "\n" + string(b)
+	return formatHeader("//") + "\n" + string(b)
 }
+
+var (
+	goContext = protogen.GoImportPath("context")
+	goErrors  = protogen.GoImportPath("errors")
+	goFmt     = protogen.GoImportPath("fmt")
+	goProto   = protogen.GoImportPath("google.golang.org/protobuf/proto")
+)
+
+var goTime = protogen.GoImportPath("time")
+
+var goSlices = protogen.GoImportPath("slices")
+
+var goIter = protogen.GoImportPath("iter")
+
+var goMaps = protogen.GoImportPath("maps")
+
+var goConnect = protogen.GoImportPath(scope.Connect)
+
+var goProtoJSON = protogen.GoImportPath("google.golang.org/protobuf/encoding/protojson")
+
+var goSensitive = protogen.GoImportPath(scope.Sensitive)

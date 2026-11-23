@@ -18,7 +18,7 @@ func (k kotlin) runtime() map[string]string {
 		lang.KotlinPath(k.pkg, "Runtime.kt"): k.inPackage(runtimeFile("Runtime.kt")),
 		lang.KotlinPath(k.pkg, "Wire.kt"):    k.inPackage(runtimeFile("Wire.kt")),
 		// The types are immutable, so Compose may skip recomposing for equal values: the app's compiler reads this.
-		"compose-stability.conf": header("//") + "\n" + k.pkg + ".*\n",
+		"compose-stability.conf": formatHeader("//") + "\n" + k.pkg + ".*\n",
 	}
 }
 
@@ -28,7 +28,7 @@ func (k kotlin) inPackage(body string) string {
 }
 
 func (k kotlin) file(a *api, f *protogen.File) (string, string, error) {
-	if err := eachMessage(f.Messages, kotlinFits); err != nil {
+	if err := visitMessages(f.Messages, checkKotlinBounds); err != nil {
 		return "", "", err
 	}
 	var b strings.Builder
@@ -51,7 +51,7 @@ func (k kotlin) file(a *api, f *protogen.File) (string, string, error) {
 	if strings.Contains(b.String(), "Instant") {
 		imports = "\nimport java.time.Instant\n"
 	}
-	return lang.KotlinPath(k.pkg, pascal(f)+".kt"), fmt.Sprintf("%s\n// Source: %s\n\npackage %s\n%s%s", header("//"),
+	return lang.KotlinPath(k.pkg, formatPascal(f)+".kt"), fmt.Sprintf("%s\n// Source: %s\n\npackage %s\n%s%s", formatHeader("//"),
 		f.Desc.Path(), k.pkg, imports, b.String()), nil
 }
 
@@ -67,12 +67,12 @@ func kotlinEnum(b *strings.Builder, e *protogen.Enum, in string, facts map[*prot
 	}
 	fmt.Fprintf(b, "\n%s%senum class %s(%s) : ProtoEnum {\n", lang.Doc(string(e.Comments.Leading), in, "//"), in,
 		e.Desc.Name(), params)
-	for _, v := range cases(e) {
+	for _, v := range listCases(e) {
 		args := fmt.Sprint(v.Desc.Number())
 		if f, ok := facts[v]; ok {
 			args = fmt.Sprintf("%s, %d, %dL, %t", args, f.seats, f.monthlyMemorisedMessages, f.soldInStores)
 		}
-		fmt.Fprintf(b, "%s%s    %s(%s),\n", lang.Doc(string(v.Comments.Leading), in+"    ", "//"), in, caseName(e, v), args)
+		fmt.Fprintf(b, "%s%s    %s(%s),\n", lang.Doc(string(v.Comments.Leading), in+"    ", "//"), in, formatCaseName(e, v), args)
 	}
 	fmt.Fprintf(b, "%s}\n", in)
 }
@@ -90,11 +90,11 @@ func kotlinType(b *strings.Builder, a *api, m *protogen.Message, in, parent stri
 	}
 	row := a.responses[m.Desc.FullName()]
 	if row != nil {
-		supers = append(supers, "ObservedResponse<"+typeName(row.Desc)+">")
+		supers = append(supers, "ObservedResponse<"+formatTypeName(row.Desc)+">")
 	}
-	codec := typeName(m.Desc)
+	codec := formatTypeName(m.Desc)
 	switch {
-	case sealed(m.Desc):
+	case isSealed(m.Desc):
 		fmt.Fprintf(b, "\n%s%ssealed interface %s%s {", lang.Doc(string(m.Comments.Leading), in, "//"), in, name, extends(supers))
 	case len(m.Fields) == 0:
 		fmt.Fprintf(b, "\n%s%sdata object %s%s {", lang.Doc(string(m.Comments.Leading), in, "//"), in, name,
@@ -107,7 +107,7 @@ func kotlinType(b *strings.Builder, a *api, m *protogen.Message, in, parent stri
 				override = "override "
 			}
 			t := kotlinField(f)
-			if optional(f) {
+			if isOptional(f) {
 				t += "? = null"
 			} else if zero := kotlinZero(f); zero != "" {
 				t += " = " + zero
@@ -124,9 +124,9 @@ func kotlinType(b *strings.Builder, a *api, m *protogen.Message, in, parent stri
 		kotlinEnum(b, e, in+"    ", nil)
 	}
 	for _, n := range m.Messages {
-		if a.dropped(n) {
+		if a.isDropped(n) {
 			fmt.Fprintf(b, "\n%s%s    data object %s : %s\n", lang.Doc(string(n.Comments.Leading), in+"    ", "//"), in, n.Desc.Name(), name)
-		} else if sealed(m.Desc) {
+		} else if isSealed(m.Desc) {
 			kotlinType(b, a, n, in+"    ", name)
 		} else {
 			kotlinType(b, a, n, in+"    ", "")
@@ -171,9 +171,9 @@ func kotlinField(f *protogen.Field) string {
 	case f.Message != nil && f.Message.Desc.FullName() == privacy.Timestamp:
 		t = "Instant"
 	case f.Message != nil:
-		t = typeName(f.Message.Desc)
+		t = formatTypeName(f.Message.Desc)
 	case f.Enum != nil:
-		t = typeName(f.Enum.Desc)
+		t = formatTypeName(f.Enum.Desc)
 	default:
 		t = scalars[f.Desc.Kind()].kotlin
 	}
@@ -196,13 +196,13 @@ func kotlinZero(f *protogen.Field) string {
 // kotlinCodec writes a companion's read and write: decode fails on a missing enum, message or case, and an optional
 // message is null when absent.
 func kotlinCodec(b *strings.Builder, m *protogen.Message, in string) {
-	name := typeName(m.Desc)
+	name := formatTypeName(m.Desc)
 	var locals, reads, writes, args []string
-	if sealed(m.Desc) {
+	if isSealed(m.Desc) {
 		locals = []string{"var value: " + name + "? = null"}
 		for _, f := range m.Fields {
-			num, t := f.Desc.Number(), typeName(f.Message.Desc)
-			if payloadless(f) {
+			num, t := f.Desc.Number(), formatTypeName(f.Message.Desc)
+			if isPayloadless(f) {
 				reads = append(reads, fmt.Sprintf("%d -> { r.skip(tag); value = %s }", num, t))
 				writes = append(writes, fmt.Sprintf("%s -> w.empty(%d)", t, num))
 			} else {
@@ -221,7 +221,7 @@ func kotlinCodec(b *strings.Builder, m *protogen.Message, in string) {
 				reads = append(reads, fmt.Sprintf("%d -> %s += %s", num, n, read))
 				writes = append(writes, fmt.Sprintf("for (v in value.%s) w.message(%d, v, %s)", n, num, kotlinCodecOf(f)))
 				args = append(args, n+" = "+n)
-			case optional(f):
+			case isOptional(f):
 				locals = append(locals, fmt.Sprintf("var %s: %s? = null", n, kotlinField(f)))
 				reads = append(reads, fmt.Sprintf("%d -> %s = %s", num, n, read))
 				args = append(args, n+" = "+n)
@@ -257,7 +257,7 @@ func kotlinCodecOf(f *protogen.Field) string {
 	if f.Message.Desc.FullName() == privacy.Timestamp {
 		return "TimestampCodec"
 	}
-	return typeName(f.Message.Desc)
+	return formatTypeName(f.Message.Desc)
 }
 
 func kotlinRead(f *protogen.Field) string {
@@ -265,7 +265,7 @@ func kotlinRead(f *protogen.Field) string {
 	case f.Message != nil:
 		return "r.message(" + kotlinCodecOf(f) + ")"
 	case f.Enum != nil:
-		return "r.enumValue(" + typeName(f.Enum.Desc) + ".entries)"
+		return "r.enumValue(" + formatTypeName(f.Enum.Desc) + ".entries)"
 	}
 	return "r." + scalars[f.Desc.Kind()].read + "()"
 }

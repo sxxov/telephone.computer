@@ -30,20 +30,20 @@ type resourceColour struct{ name, value string }
 
 // resources are a token's colour resources on Android, light then dark, each where its token names that appearance.
 func (t token) resources() []resourceColour {
-	c, ok := t.value[android].(colour)
+	c, ok := t.value[android].(colourValue)
 	if !ok {
 		return nil
 	}
 	var all []resourceColour
-	for i, look := range appearances {
+	for i, look := range shapeAppearances {
 		if c.resource[i] {
-			all = append(all, resourceColour{lang.Snake(t.name) + "_" + look, argb([2]rgba{c.light, c.dark}[i])})
+			all = append(all, resourceColour{lang.Snake(t.name) + "_" + look, argb([2]rgbaValue{c.light, c.dark}[i])})
 		}
 	}
 	return all
 }
 
 // argb is a colour as Android's resources write it, #AARRGGBB.
-func argb(c rgba) string {
+func argb(c rgbaValue) string {
 	return fmt.Sprintf("#%02X%02X%02X%02X", uint8(math.Round(c.a*255)), c.r, c.g, c.b)
 }

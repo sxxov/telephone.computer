@@ -23,17 +23,17 @@ var kinds = map[string]kind{
 	"color": {what: "a colour", shapes: [2][]shape{
 		ios:     {iosColourShape, systemColourShape},
 		android: {androidColourShape},
-	}, shared: true, grouped: true, read: readColour},
+	}, shared: true, grouped: true, read: readColourValue},
 	"typography": {what: "a type role", shapes: [2][]shape{ios: {iosRoleShape}, android: {androidRoleShape}},
-		read: readType},
-	"space":  {what: "a length", shared: true, read: readLength},
-	"layout": {what: "a length", shared: true, read: readLength},
-	"radius": {what: "a length", shared: true, read: readLength},
-	"size":   {what: "a length", shared: true, read: readLength},
-	"count":  {what: "a count", shared: true, read: readCount},
-	"share":  {what: "a share", shared: true, read: readShare},
+		read: readTypeValue},
+	"space":  {what: "a length", shared: true, read: readLengthValue},
+	"layout": {what: "a length", shared: true, read: readLengthValue},
+	"radius": {what: "a length", shared: true, read: readLengthValue},
+	"size":   {what: "a length", shared: true, read: readLengthValue},
+	"count":  {what: "a count", shared: true, read: readCountValue},
+	"share":  {what: "a share", shared: true, read: readShareValue},
 	"motion": {what: "a spring", shapes: [2][]shape{ios: {springShape}, android: {springShape}}, shared: true,
-		read: readSpring},
+		read: readSpringValue},
 }
 
 // fields are the keys a leaf takes on any of the platforms on: the union of their shapes' keys.
@@ -41,7 +41,7 @@ func (k kind) fields(on ...platform) []string {
 	var all []string
 	for _, p := range on {
 		for _, s := range k.shapes[p] {
-			all = append(all, s.keys()...)
+			all = append(all, s.listKeys()...)
 		}
 	}
 	slices.Sort(all)
@@ -76,26 +76,3 @@ func (k kind) value(n *yaml.Node, p platform) (any, error) {
 	}
 	return k.read(n, p)
 }
-
-// shape is the keys a leaf's mapping holds: every required one, and any optional one.
-type shape struct{ required, optional []string }
-
-func (s shape) keys() []string { return append(slices.Clip(s.required), s.optional...) }
-
-// appearances are a colour's values, in order.
-var appearances = []string{"light", "dark"}
-
-// The shapes the readers take, each named once: kinds lists them per platform, and a family's fields are their union.
-var (
-	// A colour of the app's own: on iOS with the values Increase Contrast draws, and on Android with the appearances
-	// its XML takes as resources.
-	iosColourShape     = shape{appearances, []string{"contrast"}}
-	androidColourShape = shape{appearances, []string{"resource"}}
-	// An iOS system colour, written alone.
-	systemColourShape = shape{required: []string{"system"}}
-	// The values Increase Contrast draws.
-	contrastShape    = shape{required: appearances}
-	iosRoleShape     = shape{[]string{"weight", "strong"}, []string{"style", "size"}}
-	androidRoleShape = shape{required: []string{"size", "leading", "weight", "strong", "tracking", "break"}}
-	springShape      = shape{required: []string{"dampingRatio", "stiffness"}}
-)

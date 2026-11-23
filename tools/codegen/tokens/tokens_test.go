@@ -158,8 +158,8 @@ func TestGroupsToldFromColoursByTheirValues(t *testing.T) {
 	})
 }
 
-// A type role, length, count, share or spring the tokens file does not document, or one with a value that would reach no output,
-// fails generation the same way.
+// A type role, length, count, share or spring the tokens file does not document, or one with a value that would reach
+// no output, fails generation the same way.
 func TestTokenValuesRefusedNamingTheToken(t *testing.T) {
 	t.Parallel()
 	run(t, map[string]struct{ src, want string }{

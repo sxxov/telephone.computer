@@ -83,7 +83,7 @@ func (b bound) doc() string {
 func goBounds(gen *protogen.Plugin, files []*protogen.File) {
 	written := map[protogen.GoImportPath]*protogen.GeneratedFile{}
 	for _, f := range files {
-		_ = eachMessage(f.Messages, func(m *protogen.Message) error {
+		_ = visitMessages(f.Messages, func(m *protogen.Message) error {
 			bounds := boundsOf(m)
 			if len(bounds) == 0 {
 				return nil
@@ -91,7 +91,7 @@ func goBounds(gen *protogen.Plugin, files []*protogen.File) {
 			g := written[f.GoImportPath]
 			if g == nil {
 				g = gen.NewGeneratedFile(path.Dir(f.Desc.Path())+"/bounds.codegen.go", f.GoImportPath)
-				g.P(header("//"))
+				g.P(formatHeader("//"))
 				g.P()
 				g.P("package ", f.GoPackageName)
 				written[f.GoImportPath] = g
@@ -116,7 +116,7 @@ func swiftBounds(b *strings.Builder, m *protogen.Message) {
 	if len(bounds) == 0 {
 		return
 	}
-	fmt.Fprintf(b, "\nextension %s {\n", typeName(m.Desc))
+	fmt.Fprintf(b, "\nextension %s {\n", formatTypeName(m.Desc))
 	for _, x := range bounds {
 		t := "Int"
 		if !x.count {
@@ -149,9 +149,9 @@ func (b bound) kotlin() string {
 	return scalars[b.field.Desc.Kind()].kotlin
 }
 
-// kotlinFits fails on a bound of m that its Kotlin type cannot hold: Kotlin's Int and Long are signed, so an unsigned
-// bound may pass them, as a uint32's past Int's range.
-func kotlinFits(m *protogen.Message) error {
+// checkKotlinBounds fails on a bound of m that its Kotlin type cannot hold: Kotlin's Int and Long are signed, so an
+// unsigned bound may pass them, as a uint32's past Int's range.
+func checkKotlinBounds(m *protogen.Message) error {
 	for _, x := range boundsOf(m) {
 		most := uint64(math.MaxInt32)
 		if x.kotlin() == "Long" {

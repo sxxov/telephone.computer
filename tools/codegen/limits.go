@@ -39,8 +39,8 @@ func readLimit(md protoreflect.MessageDescriptor) (int, error) {
 // serverLimits writes, once per server package, each call's read limit (readLimit): ReadBytesMax, which the server and
 // the tests read, and BoundedCalls, each bounded call in turn, and the option that applies it, which every handler
 // installs last (serverCodecs' withFixed). A call whose request no rule bounds has none, and a comment says why.
-func serverLimits(g *protogen.GeneratedFile, p *serverPackage) {
-	g.P(header("//"))
+func serverLimits(g *protogen.GeneratedFile, p *goserverPackage) {
+	g.P(formatHeader("//"))
 	g.P()
 	g.P("package ", p.name)
 	g.P()
@@ -56,7 +56,7 @@ func serverLimits(g *protogen.GeneratedFile, p *serverPackage) {
 	g.P("func BoundedCalls() ", goIter.Ident("Seq2"), "[string, int] { return ", goMaps.Ident("All"), "(readBytesMax) }")
 	g.P()
 	g.P("// readBytesMax is each bounded call's limit, from its request's protovalidate rules (tools/codegen's readLimit).")
-	var unbounded []call
+	var unbounded []goserverCall
 	for _, c := range p.calls {
 		if c.unbounded != nil {
 			unbounded = append(unbounded, c)

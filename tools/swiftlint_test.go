@@ -21,7 +21,7 @@ import (
 )
 
 // swiftLintConfig is the iOS app's SwiftLint configuration, which a fixture is linted beside, by its path from the
-// repository's root (fixture.Outside). Its custom rules are in its child configuration, swiftlint.Path, which
+// repository's root (fixture.Outside). Its custom rules are in its child configuration, swiftlint.ConfigPath, which
 // `mise run gen` writes and swiftLint copies beside it.
 const swiftLintConfig = "ios/.swiftlint.yml"
 
@@ -45,10 +45,10 @@ func TestSwiftLintBansWhatTheTokensName(t *testing.T) {
 	var b strings.Builder
 	b.WriteString("import SwiftUI\nimport UIKit\n\n// Each name a token may take, at its mark.\n")
 	b.WriteString("func paint(_ label: UILabel, _ text: Text) {\n")
-	for _, name := range tokens.IOSSystemColours() {
+	for _, name := range tokens.ListIOSSystemColourValues() {
 		fmt.Fprintf(&b, "    label.textColor = .%s // want \"semantic system colour\"\n", name)
 	}
-	for _, style := range tokens.IOSTextStyles() {
+	for _, style := range tokens.ListIOSTextStyleValues() {
 		fmt.Fprintf(&b, "    _ = text.font(.%s) // want \"system text style\"\n", style)
 	}
 	b.WriteString("}\n")
@@ -74,7 +74,7 @@ func TestSwiftLintTakesItsCustomRulesFromTheGenerator(t *testing.T) {
 	}
 }
 
-// ownRules lists how a SwiftLint configuration strays from taking its custom rules from swiftlint.Path alone.
+// ownRules lists how a SwiftLint configuration strays from taking its custom rules from swiftlint.ConfigPath alone.
 func ownRules(t *testing.T, config []byte) []string {
 	t.Helper()
 	var doc struct {
@@ -84,7 +84,7 @@ func ownRules(t *testing.T, config []byte) []string {
 	if err := yaml.Unmarshal(config, &doc); err != nil {
 		t.Fatal(err)
 	}
-	child, err := filepath.Rel(filepath.Dir(swiftLintConfig), swiftlint.Path)
+	child, err := filepath.Rel(filepath.Dir(swiftLintConfig), swiftlint.ConfigPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,11 +105,11 @@ func swiftLint(t *testing.T) func(dir string) ([]baselines.Finding, error) {
 	if !command.Installed("swiftlint") {
 		t.Fatal("swiftlint is not on PATH; run the tests through mise")
 	}
-	rules, err := os.ReadFile(fixture.Outside(t, swiftlint.Path))
+	rules, err := os.ReadFile(fixture.Outside(t, swiftlint.ConfigPath))
 	if err != nil {
 		t.Fatal(err)
 	}
-	child, err := filepath.Rel(filepath.Dir(swiftLintConfig), swiftlint.Path)
+	child, err := filepath.Rel(filepath.Dir(swiftLintConfig), swiftlint.ConfigPath)
 	if err != nil {
 		t.Fatal(err)
 	}

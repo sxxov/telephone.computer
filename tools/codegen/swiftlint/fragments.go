@@ -5,23 +5,24 @@ import "strings"
 // The fragments the rules share, each written once. A fragment changes every rule that uses it, so a change to one is
 // a change to each of those rules (RFC 10.3), held to its marks in tools/testdata/swiftlint.
 
-// tick is a backtick, which Swift writes around a name to use it as an identifier, and which a Go raw string cannot
-// hold.
-const tick = "`"
+// tickFragment is a backtick, which Swift writes around a name to use it as an identifier, and which a Go raw string
+// cannot hold.
+const tickFragment = "`"
 
 // modulePrefix is where a free function's name may stand: alone, with no word, dot or backtick before it and not
 // declared (after func), or through the module that declares it, Swift, Foundation or Darwin, its name spaced from its
 // dot, on the line before, or with a comment between. So a method of that name on a value is not the free function.
-const modulePrefix = `(?:(?<![\w.` + tick + `]|func\s)|(?<=\b(?:Swift|Foundation|Darwin)(?:\s{1,100}|//[^\n]{0,150}|/\*[^*]{0,150}\*/){0,8}\.\s{0,100}))`
+const modulePrefix = `(?:(?<![\w.` + tickFragment + `]|func\s)|(?<=\b(?:Swift|Foundation|Darwin)(?:\s{1,100}|//[^\n]{0,150}|/\*[^*]{0,150}\*/){0,8}\.\s{0,100}))`
 
-// notLabel holds a name to the whole name, not the start of a longer one, and not an argument label.
-const notLabel = `(?![\w` + tick + `]|\s*:)`
+// notLabelFragment holds a name to the whole name, not the start of a longer one, and not an argument label.
+const notLabelFragment = `(?![\w` + tickFragment + `]|\s*:)`
 
-// freeFunction matches the name of a free function, one of names, called or passed as a value: where modulePrefix
-// allows it, in backticks or not. The lookahead first is for speed: the lookbehinds run only where a name starts.
-func freeFunction(names ...string) string {
+// buildFreeFunctionFragment matches the name of a free function, one of names, called or passed as a value: where
+// modulePrefix allows it, in backticks or not. The lookahead first is for speed: the lookbehinds run only where a name
+// starts.
+func buildFreeFunctionFragment(names ...string) string {
 	name := "(?:" + strings.Join(names, "|") + ")"
-	return "(?=" + tick + "?" + name + ")" + modulePrefix + tick + "?" + name + tick + "?"
+	return "(?=" + tickFragment + "?" + name + ")" + modulePrefix + tickFragment + "?" + name + tickFragment + "?"
 }
 
 // literal is a one-line string literal with no interpolation: fixed text.
@@ -34,9 +35,10 @@ const interpolated = `"(?:[^"\\\n]|\\[^(\n]|\\\((?:[^()"\n]|\([^()"\n]*\))*+\))*
 // not a deeper regex.
 const depth = 3
 
-// argument matches one argument of a call, up to the comma or bracket that ends it: text, interpolated strings and
-// brackets nested depth deep, but no raw string (#) and no string inside an interpolation, which it cannot read.
-var argument = func() string {
+// argumentFragment matches one argument of a call, up to the comma or bracket that ends it: text, interpolated
+// strings and brackets nested depth deep, but no raw string (#) and no string inside an interpolation, which it cannot
+// read.
+var argumentFragment = func() string {
 	inner := `(?:[^()\[\]{}"#]|` + interpolated + `)*+`
 	for range depth - 1 {
 		inner = `(?:[^()\[\]{}"#]|` + interpolated + `|[(\[{]` + inner + `[)\]}])*+`
@@ -44,19 +46,19 @@ var argument = func() string {
 	return `(?:[^()\[\]{}",#]|` + interpolated + `|[(\[{]` + inner + `[)\]}])++`
 }()
 
-// fixedMessage is what may follow a crash's message parenthesis, or its condition's comma: a literal, or no message
-// and the file: or line: argument.
-const fixedMessage = `(?:` + literal + `\s*[,)]|(?:file|line)\s*:)`
+// fixedMessageFragment is what may follow a crash's message parenthesis, or its condition's comma: a literal, or no
+// message and the file: or line: argument.
+const fixedMessageFragment = `(?:` + literal + `\s*[,)]|(?:file|line)\s*:)`
 
-// importOf matches an import of one of modules, whole or one symbol of it.
-func importOf(modules ...string) string {
+// buildImportFragment matches an import of one of modules, whole or one symbol of it.
+func buildImportFragment(modules ...string) string {
 	return `\bimport\s+(?:(?:typealias|struct|class|enum|protocol|let|var|func)\s+)?(?:` + strings.Join(modules, "|") +
 		`)\b`
 }
 
-// implicitMember is the dot of an implicit member: no word, closing bracket or key path's backslash before it, so
+// implicitMemberFragment is the dot of an implicit member: no word, closing bracket or key path's backslash before it, so
 // ScenePhase.background, value.primary and \.primary name no style.
-const implicitMember = `(?<![\w\])}\\])\.`
+const implicitMemberFragment = `(?<![\w\])}\\])\.`
 
 // declared is where a declared function's name begins: after func, but not in an override, whose name its superclass
 // gives, nor in a Swift Testing test, named for the behaviour it holds as a Go TestXxx is, nor in an import of one

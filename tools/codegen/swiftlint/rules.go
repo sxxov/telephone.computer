@@ -94,12 +94,12 @@ var fixedRules = []Rule{
 		ID:       "semantic_colour",
 		Name:     "Semantic colour",
 		Included: features,
-		Regex: `(` + implicitMember + `(primary|secondary|tertiary|quaternary|quinary|accentColor|separator` +
+		Regex: `(` + implicitMemberFragment + `(primary|secondary|tertiary|quaternary|quinary|accentColor|separator` +
 			`|opaqueSeparator|windowBackground|background|foreground|tint|tintColor|bar` +
 			`|(ultraThin|thin|regular|thick|ultraThick)Material|label|(secondary|tertiary|quaternary)Label` +
 			`|placeholderText|darkText|lightText|system(Grouped)?Background|(secondary|tertiary)System(Grouped)?Background` +
 			`|systemFill|(secondary|tertiary|quaternary)SystemFill)\b(?!\s*[({])` +
-			`|` + implicitMember + `fill\.(primary|secondary|tertiary|quaternary|quinary)\b` +
+			`|` + implicitMemberFragment + `fill\.(primary|secondary|tertiary|quaternary|quinary)\b` +
 			`|\b(HierarchicalShapeStyle|BackgroundStyle|ForegroundStyle|TintShapeStyle|SeparatorShapeStyle|FillShapeStyle` +
 			`|Material)\b)`,
 		ExcludedMatchKinds: prose,
@@ -112,10 +112,10 @@ var fixedRules = []Rule{
 		ID:       "semantic_font",
 		Name:     "Semantic font",
 		Included: features,
-		Regex: `(\bfont\s*\([^)\n]*?` + implicitMember +
+		Regex: `(\bfont\s*\([^)\n]*?` + implicitMemberFragment +
 			`(largeTitle|extraLargeTitle2?|title[23]?|headline|subheadline|body|callout|footnote|caption2?)\b` +
 			`|\.(fontWeight|fontDesign|fontWidth|bold|monospaced)\s*\(` +
-			`|` + implicitMember + `preferredFont\s*\()`,
+			`|` + implicitMemberFragment + `preferredFont\s*\()`,
 		ExcludedMatchKinds: prose,
 		Message:            "A feature module sets no system text style or weight; DesignSystem's type roles give its fonts (RFC 6.5)",
 	},
@@ -144,7 +144,7 @@ var fixedRules = []Rule{
 		ID:                 "bound_core_import",
 		Name:               "Bound core import",
 		Included:           features,
-		Regex:              importOf("CoreBinding", "Core"),
+		Regex:              buildImportFragment("CoreBinding", "Core"),
 		ExcludedMatchKinds: prose,
 		Message:            "A feature module reaches the core through CoreClient's CoreAPI, never the bound core (RFC 5.6)",
 	},
@@ -166,11 +166,11 @@ var fixedRules = []Rule{
 	{
 		ID:   "print_or_log",
 		Name: "Print or log",
-		Regex: freeFunction("print", "debugPrint") + notLabel +
-			`|` + freeFunction("dump") + notLabel + `(?!\s*\(` + argument + `,\s*to\s*:)` +
-			`|` + freeFunction("write", "writev", "pwrite", "pwritev", "dup", "dup2", "fcntl") + `\s*\(\s*[12]\s*[,)]` +
-			`|(?<![\w` + tick + `]|func\s)` + tick + `?NSLogv?` + tick + `?` + notLabel +
-			`|` + importOf("os", "OSLog") +
+		Regex: buildFreeFunctionFragment("print", "debugPrint") + notLabelFragment +
+			`|` + buildFreeFunctionFragment("dump") + notLabelFragment + `(?!\s*\(` + argumentFragment + `,\s*to\s*:)` +
+			`|` + buildFreeFunctionFragment("write", "writev", "pwrite", "pwritev", "dup", "dup2", "fcntl") + `\s*\(\s*[12]\s*[,)]` +
+			`|(?<![\w` + tickFragment + `]|func\s)` + tickFragment + `?NSLogv?` + tickFragment + `?` + notLabelFragment +
+			`|` + buildImportFragment("os", "OSLog") +
 			`|\b(?:Logger|OSLog|OSLogStore|OSSignposter|os_log|os_signpost|mxSignpost|standardError|standardOutput|stderr` +
 			`|stdout|__stderrp|__stdoutp|STDERR_FILENO|STDOUT_FILENO|fdopen|putchar|puts|perror|psignal|herror|vprintf` +
 			`|vdprintf|vwarn|vwarnc|vwarnx|verr|verrc|verrx|vsyslog|CFShow|CFShowStr|FileDescriptor)\b` +
@@ -211,10 +211,10 @@ var fixedRules = []Rule{
 	{
 		ID:   "crash_message",
 		Name: "Crash message",
-		Regex: freeFunction("fatalError", "preconditionFailure", "assertionFailure") + notLabel +
-			`(?!\s*\(\s*(?:\)|` + fixedMessage + `))` +
-			`|` + freeFunction("precondition", "assert") + notLabel +
-			`(?!\s*\(` + argument + `(?:\)|,\s*` + fixedMessage + `))` +
+		Regex: buildFreeFunctionFragment("fatalError", "preconditionFailure", "assertionFailure") + notLabelFragment +
+			`(?!\s*\(\s*(?:\)|` + fixedMessageFragment + `))` +
+			`|` + buildFreeFunctionFragment("precondition", "assert") + notLabelFragment +
+			`(?!\s*\(` + argumentFragment + `(?:\)|,\s*` + fixedMessageFragment + `))` +
 			`|\bNSException\b|\buniqueKeysWithValues\b`,
 		ExcludedMatchKinds: prose,
 		Message:            "A crash's message is fixed text, so no secret or raw content reaches a crash report (C21)",

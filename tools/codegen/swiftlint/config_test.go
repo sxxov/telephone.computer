@@ -58,7 +58,7 @@ func TestTheConfigurationReadsBackAsTheRules(t *testing.T) {
 	t.Parallel()
 	rules := append(listRules(t), Rule{
 		ID: "hard_to_quote", Name: "Hard: to quote", Included: []string{`/a b\.swift`},
-		Regex: `# not a comment: "\\" '` + tick + `' |- > \n\t` + "  ", MatchKinds: []string{"string"},
+		Regex: `# not a comment: "\\" '` + tickFragment + `' |- > \n\t` + "  ", MatchKinds: []string{"string"},
 		Message: "'quoted' #2: \"x\"",
 	})
 	config, err := Config(rules)

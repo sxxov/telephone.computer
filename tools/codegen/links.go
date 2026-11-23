@@ -25,7 +25,7 @@ type segment struct {
 
 // deepLinks renders the deep-link functions of every sealed message whose cases carry routes.v1.deep_link.
 func deepLinks(m *protogen.Message, b *strings.Builder, render func(*protogen.Message, []link) string) error {
-	if !sealed(m.Desc) {
+	if !isSealed(m.Desc) {
 		return nil
 	}
 	var links []link
@@ -123,7 +123,7 @@ func swiftDeepLink(m *protogen.Message, links []link) string {
 	for _, l := range links {
 		value := "." + swiftSealedCase(l.field)
 		pattern := "case " + value
-		if !payloadless(l.field) {
+		if !isPayloadless(l.field) {
 			pattern += "(let v)"
 			value += "(.init(" + l.args(func(f *protogen.Field, i int) string {
 				return fmt.Sprintf("%s: s[%d]", swiftName(f.Desc.JSONName()), i)
@@ -137,16 +137,16 @@ func swiftDeepLink(m *protogen.Message, links []link) string {
 	return fmt.Sprintf("\nextension %s {\n    /// The deep-link path of this route.\n    public var deepLink: String {\n"+
 		"        switch self {\n%s        }\n    }\n\n    /// The route a deep-link path names, or nil.\n"+
 		"    public init?(deepLink path: String) {\n        let s = DeepLink.segments(path)\n%s        return nil\n    }\n}\n",
-		typeName(m.Desc), format.String(), parse.String())
+		formatTypeName(m.Desc), format.String(), parse.String())
 }
 
 func kotlinDeepLink(m *protogen.Message, links []link) string {
 	var format, parse strings.Builder
-	name := typeName(m.Desc)
+	name := formatTypeName(m.Desc)
 	for _, l := range links {
 		t := name + "." + string(l.field.Message.Desc.Name())
 		pattern, value := t, t
-		if !payloadless(l.field) {
+		if !isPayloadless(l.field) {
 			pattern = "is " + t
 			value += "(" + l.args(func(f *protogen.Field, i int) string {
 				return fmt.Sprintf("%s = s[%d]", kotlinName(f.Desc.JSONName()), i)

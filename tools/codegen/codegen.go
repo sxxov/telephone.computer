@@ -32,7 +32,7 @@ type method struct {
 	row  *protogen.Message
 }
 
-func newAPI(files []*protogen.File) (*api, error) {
+func buildAPI(files []*protogen.File) (*api, error) {
 	a := &api{rows: map[protoreflect.FullName]bool{}, responses: map[protoreflect.FullName]*protogen.Message{}}
 	names := map[string]string{}
 	for _, f := range files {
@@ -55,7 +55,7 @@ func newAPI(files []*protogen.File) (*api, error) {
 					continue
 				}
 				if m.Desc.IsStreamingServer() {
-					row, err := observedRow(m.Output)
+					row, err := findObservedRow(m.Output)
 					if err != nil {
 						return nil, fmt.Errorf("%s: %w", m.Desc.FullName(), err)
 					}
@@ -64,15 +64,15 @@ func newAPI(files []*protogen.File) (*api, error) {
 				a.methods = append(a.methods, x)
 			}
 		}
-		if err := eachMessage(f.Messages, check); err != nil {
+		if err := visitMessages(f.Messages, check); err != nil {
 			return nil, err
 		}
 	}
 	return a, nil
 }
 
-// observedRow checks an observed query's response against the convention and returns its row.
-func observedRow(m *protogen.Message) (*protogen.Message, error) {
+// findObservedRow checks an observed query's response against the convention and returns its row.
+func findObservedRow(m *protogen.Message) (*protogen.Message, error) {
 	f := m.Fields
 	if len(f) != 3 || f[0].Desc.Name() != "snapshot" || f[0].Desc.Kind() != protoreflect.BoolKind ||
 		f[1].Desc.Name() != "rows" || !f[1].Desc.IsList() || f[1].Message == nil ||
@@ -89,12 +89,12 @@ func observedRow(m *protogen.Message) (*protogen.Message, error) {
 	return row, nil
 }
 
-func eachMessage(ms []*protogen.Message, fn func(*protogen.Message) error) error {
+func visitMessages(ms []*protogen.Message, fn func(*protogen.Message) error) error {
 	for _, m := range ms {
 		if err := fn(m); err != nil {
 			return err
 		}
-		if err := eachMessage(m.Messages, fn); err != nil {
+		if err := visitMessages(m.Messages, fn); err != nil {
 			return err
 		}
 	}
@@ -107,7 +107,7 @@ func eachMessage(ms []*protogen.Message, fn func(*protogen.Message) error) error
 // stored property would replace the redacting one.
 func check(m *protogen.Message) error {
 	for _, f := range m.Fields {
-		if err := supported(f); err != nil {
+		if err := checkSupported(f); err != nil {
 			return fmt.Errorf("%s: %w", f.Desc.FullName(), err)
 		}
 		if printers[f.Desc.JSONName()] {
@@ -115,18 +115,18 @@ func check(m *protogen.Message) error {
 				f.Desc.JSONName())
 		}
 	}
-	if hasOneof(m) && !sealed(m.Desc) {
+	if hasOneof(m) && !isSealed(m.Desc) {
 		return fmt.Errorf("%s: a oneof must be the message's only member", m.Desc.FullName())
 	}
 	for _, f := range m.Fields {
-		if sealed(m.Desc) && (f.Message == nil || f.Message.Desc.Parent() != m.Desc) {
+		if isSealed(m.Desc) && (f.Message == nil || f.Message.Desc.Parent() != m.Desc) {
 			return fmt.Errorf("%s: each case of a oneof must be a message nested in %s", f.Desc.FullName(), m.Desc.Name())
 		}
 	}
 	return nil
 }
 
-func supported(f *protogen.Field) error {
+func checkSupported(f *protogen.Field) error {
 	switch {
 	case f.Desc.IsMap():
 		return fmt.Errorf("maps are not supported")
@@ -163,9 +163,9 @@ var scalars = map[protoreflect.Kind]scalar{
 	protoreflect.Uint64Kind: {"UInt64", "Long", "0", "0L", "uint64"},
 }
 
-// sealed reports a message that is a single oneof, which becomes a Swift enum or a Kotlin sealed interface. An optional
-// field's oneof is protobuf's own, synthetic, and no oneof of ours.
-func sealed(m protoreflect.MessageDescriptor) bool {
+// isSealed reports a message that is a single oneof, which becomes a Swift enum or a Kotlin sealed interface. An
+// optional field's oneof is protobuf's own, synthetic, and no oneof of ours.
+func isSealed(m protoreflect.MessageDescriptor) bool {
 	return m.Oneofs().Len() == 1 && !m.Oneofs().Get(0).IsSynthetic() &&
 		m.Oneofs().Get(0).Fields().Len() == m.Fields().Len()
 }
@@ -175,32 +175,32 @@ func hasOneof(m *protogen.Message) bool {
 	return slices.ContainsFunc(m.Oneofs, func(o *protogen.Oneof) bool { return !o.Desc.IsSynthetic() })
 }
 
-// optional reports a message or timestamp field that may be absent: Kotlin's nullable, Swift's optional, which decode
+// isOptional reports a message or timestamp field that may be absent: Kotlin's nullable, Swift's optional, which decode
 // without it. Every other message field is required, as are enums.
-func optional(f *protogen.Field) bool { return f.Desc.HasOptionalKeyword() }
+func isOptional(f *protogen.Field) bool { return f.Desc.HasOptionalKeyword() }
 
 // redacts reports a struct or data class with a field that may not print (privacy.Printable), whose printers it
 // replaces so the field prints as shared/sensitive's types do on the server. A sealed message has no field of its own
 // to print: each case's message redacts its own.
 func redacts(m *protogen.Message) bool {
-	return !sealed(m.Desc) && slices.ContainsFunc(m.Fields, func(f *protogen.Field) bool {
+	return !isSealed(m.Desc) && slices.ContainsFunc(m.Fields, func(f *protogen.Field) bool {
 		return !privacy.Printable(f.Desc)
 	})
 }
 
-// payloadless reports a case whose message has no fields: a Swift case without a value, a Kotlin data object.
-func payloadless(f *protogen.Field) bool { return len(f.Message.Fields) == 0 }
+// isPayloadless reports a case whose message has no fields: a Swift case without a value, a Kotlin data object.
+func isPayloadless(f *protogen.Field) bool { return len(f.Message.Fields) == 0 }
 
-// caseDoc is a oneof case's comment, or its message's when the case has none.
-func caseDoc(f *protogen.Field) protogen.Comments {
+// findCaseDoc is a oneof case's comment, or its message's when the case has none.
+func findCaseDoc(f *protogen.Field) protogen.Comments {
 	if f.Comments.Leading != "" {
 		return f.Comments.Leading
 	}
 	return f.Message.Comments.Leading
 }
 
-// typeName is a message's or enum's name, qualified by the messages it nests in.
-func typeName(d protoreflect.Descriptor) string {
+// formatTypeName is a message's or enum's name, qualified by the messages it nests in.
+func formatTypeName(d protoreflect.Descriptor) string {
 	name := string(d.Name())
 	for p := d.Parent(); p != nil; p = p.Parent() {
 		if _, ok := p.(protoreflect.MessageDescriptor); !ok {
@@ -211,13 +211,14 @@ func typeName(d protoreflect.Descriptor) string {
 	return name
 }
 
-// cases returns an enum's values without the zero value, so the apps' enums are closed: an unset enum fails decoding.
-func cases(e *protogen.Enum) []*protogen.EnumValue {
+// listCases returns an enum's values without the zero value, so the apps' enums are closed: an unset enum fails
+// decoding.
+func listCases(e *protogen.Enum) []*protogen.EnumValue {
 	return e.Values[1:]
 }
 
-// caseName is a value's name without its enum's prefix, in UPPER_SNAKE.
-func caseName(e *protogen.Enum, v *protogen.EnumValue) string {
+// formatCaseName is a value's name without its enum's prefix, in UPPER_SNAKE.
+func formatCaseName(e *protogen.Enum, v *protogen.EnumValue) string {
 	return strings.TrimPrefix(string(v.Desc.Name()), strings.ToUpper(lang.Snake(string(e.Desc.Name())))+"_")
 }
 
@@ -233,16 +234,18 @@ func lowerCamel(s string) string {
 	return strings.ToLower(s[:1]) + s[1:]
 }
 
-// dropped reports a case message with no fields, which becomes a case without a value instead of a type.
-func (a *api) dropped(m *protogen.Message) bool {
+// isDropped reports a case message with no fields, which becomes a case without a value instead of a type.
+func (a *api) isDropped(m *protogen.Message) bool {
 	parent, ok := m.Desc.Parent().(protoreflect.MessageDescriptor)
-	return ok && len(m.Fields) == 0 && sealed(parent)
+	return ok && len(m.Fields) == 0 && isSealed(parent)
 }
 
-func header(comment string) string { return comment + " Code generated by tools/codegen. DO NOT EDIT." }
+func formatHeader(comment string) string {
+	return comment + " Code generated by tools/codegen. DO NOT EDIT."
+}
 
-// pascal names a schema file's output: core/v1/chat.proto is Chat.
-func pascal(f *protogen.File) string {
+// formatPascal names a schema file's output: core/v1/chat.proto is Chat.
+func formatPascal(f *protogen.File) string {
 	path := f.Desc.Path()
 	base := lowerCamel(strings.TrimSuffix(path[strings.LastIndex(path, "/")+1:], ".proto"))
 	return strings.ToUpper(base[:1]) + base[1:]

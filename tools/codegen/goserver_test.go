@@ -46,7 +46,7 @@ func TestServerRequestFieldsTakeTheTypeTheirSensitivityGives(t *testing.T) {
 	} {
 		gen := pluginOf(t, fixture.Proto(t, "t.v1", fmt.Sprintf(api, tc.kind), map[string]privacyv1.Sensitivity{"Req.a": tc.level}))
 		got := ""
-		if err := goServer(gen, generated(gen), "x/gen"); err != nil {
+		if err := writeGoserver(gen, generated(gen), "x/gen"); err != nil {
 			got = err.Error()
 		}
 		for _, f := range gen.Response().GetFile() {
@@ -60,19 +60,19 @@ func TestServerRequestFieldsTakeTheTypeTheirSensitivityGives(t *testing.T) {
 	optional := plugin(t, `message_type { name: "Req" `+optionalMessage("a", 1, 0)+` oneof_decl { name: "_a" } }`+
 		` message_type { name: "N" } service { name: "S" method { name: "Do" input_type: ".t.v1.Req"`+
 		` output_type: ".t.v1.Req" } }`)
-	if err := goServer(optional, generated(optional), "x/gen"); err == nil ||
+	if err := writeGoserver(optional, generated(optional), "x/gen"); err == nil ||
 		!strings.Contains(err.Error(), "optional are not supported in a server request yet") {
 		t.Errorf("got %v for an optional message in a server request, want the optional rule", err)
 	}
 	gen := plugin(t, fmt.Sprintf(api, "UINT32"))
-	if err := goServer(gen, generated(gen), ""); err == nil {
+	if err := writeGoserver(gen, generated(gen), ""); err == nil {
 		t.Error("go-server ran without go_package_prefix")
 	}
 }
 
 // Connect serves a method with no side effects over GET too, with its request in the URL, which proxies and access logs
-// record. go-server refuses one whose request holds content, a secret or an identifier of any kind, in its own fields or
-// in any message it holds.
+// record. go-server refuses one whose request holds content, a secret or an identifier of any kind, in its own fields
+// or in any message it holds.
 func TestAMethodWithNoSideEffectsTakesNoContentOrIdentifier(t *testing.T) {
 	t.Parallel()
 	const (
@@ -107,7 +107,7 @@ func TestAMethodWithNoSideEffectsTakesNoContentOrIdentifier(t *testing.T) {
 	} {
 		gen := pluginOf(t, fixture.Proto(t, "t.v1", fmt.Sprintf(tc.request+service, tc.kind, tc.idempotency),
 			map[string]privacyv1.Sensitivity{declares[tc.request]: tc.level}))
-		err := goServer(gen, generated(gen), "x/gen")
+		err := writeGoserver(gen, generated(gen), "x/gen")
 		switch {
 		case tc.refused && (err == nil || !strings.HasPrefix(err.Error(), refusal)):
 			t.Errorf("%s: got %v, want it refused as NO_SIDE_EFFECTS", tc.name, err)

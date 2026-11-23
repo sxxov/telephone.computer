@@ -15,17 +15,17 @@ func sqlChecks(gen *protogen.Plugin, files []*protogen.File) error {
 	byDir, order := map[string]*strings.Builder{}, []string{}
 	for _, f := range files {
 		dir := path.Dir(f.Desc.Path())
-		for _, e := range enumsOf(f) {
+		for _, e := range listStoredEnums(f) {
 			b := byDir[dir]
 			if b == nil {
 				b = &strings.Builder{}
 				fmt.Fprintf(b, "%s\n-- The CHECK for a column holding each enum of %s. A migration that adds the column copies\n"+
 					"-- the line and replaces <column>; tools/storecheck compares every tagged column with the enum.\n",
-					header("--"), f.Desc.Package())
+					formatHeader("--"), f.Desc.Package())
 				byDir[dir], order = b, append(order, dir)
 			}
 			values := []string{}
-			for _, v := range cases(e) {
+			for _, v := range listCases(e) {
 				values = append(values, "'"+storedName(e, v)+"'")
 			}
 			fmt.Fprintf(b, "\n-- %s\nCHECK (<column> IN (%s) /* enum %s */)\n", e.Desc.FullName(), strings.Join(values, ", "),

@@ -221,7 +221,7 @@ func TestUnsupportedShapesFailNamingTheRule(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			gen := plugin(t, tc.body)
-			_, err := newAPI(generated(gen))
+			_, err := buildAPI(generated(gen))
 			if err == nil || err.Error() != tc.want {
 				t.Errorf("got %v\nwant %s", err, tc.want)
 			}

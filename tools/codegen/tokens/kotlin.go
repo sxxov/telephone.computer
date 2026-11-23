@@ -35,21 +35,21 @@ func kotlin(name string, families []family, pkg string) string {
 			}
 			body.WriteString(lang.Doc(t.group, "        ", "//") + lang.Doc(t.doc, "        ", "//"))
 			switch v := t.value[android].(type) {
-			case androidType:
+			case androidTypeValue:
 				fmt.Fprintf(&body, "        val %s = %s\n", t.name, kotlinText(v, v.weight))
-				body.WriteString(lang.Doc(strongDoc(t.name, v.weight == v.strong), "        ", "//"))
+				body.WriteString(lang.Doc(formatSwiftStrongDoc(t.name, v.weight == v.strong), "        ", "//"))
 				fmt.Fprintf(&body, "        val %sStrong = %s\n", t.name, kotlinText(v, v.strong))
 				for _, i := range []string{"ui.text.TextStyle", "ui.text.font.FontWeight", "ui.text.style.LineBreak", "ui.unit.sp"} {
 					imports["androidx.compose."+i] = true
 				}
-			case length:
+			case lengthValue:
 				fmt.Fprintf(&body, "        val %s = %s\n", t.name, kotlinUnit(float64(v), "dp"))
 				imports["androidx.compose.ui.unit.dp"] = true
-			case count:
+			case countValue:
 				fmt.Fprintf(&body, "        val %s = %d\n", t.name, v)
-			case share:
+			case shareValue:
 				fmt.Fprintf(&body, "        val %s = %sf\n", t.name, decimal(float64(v)))
-			case spring:
+			case springValue:
 				fmt.Fprintf(&body, "        fun <T> %s(): SpringSpec<T> = spring(dampingRatio = %sf, stiffness = %sf)\n", t.name,
 					decimal(v.dampingRatio), decimal(v.stiffness))
 				imports["androidx.compose.animation.core.SpringSpec"] = true
@@ -84,21 +84,21 @@ func kotlinColours(b, body *strings.Builder, f family, imports map[string]bool) 
 		}
 	}
 	b.WriteString(")\n")
-	for i, look := range appearances {
+	for i, look := range shapeAppearances {
 		if i > 0 {
 			body.WriteString("\n")
 		}
 		fmt.Fprintf(body, "    // The colours of the %s appearance.\n    val %[1]s =\n        TokenColors(\n", look)
 		for _, t := range f.tokens {
-			if c, ok := t.value[android].(colour); ok {
-				fmt.Fprintf(body, "            %s = %s,\n", t.name, kotlinColour([2]rgba{c.light, c.dark}[i]))
+			if c, ok := t.value[android].(colourValue); ok {
+				fmt.Fprintf(body, "            %s = %s,\n", t.name, kotlinColour([2]rgbaValue{c.light, c.dark}[i]))
 			}
 		}
 		body.WriteString("        )\n")
 	}
 }
 
-func kotlinColour(c rgba) string {
+func kotlinColour(c rgbaValue) string {
 	argb := fmt.Sprintf("Color(0xFF%02X%02X%02X)", c.r, c.g, c.b)
 	if c.a == 1 {
 		return argb
@@ -107,7 +107,7 @@ func kotlinColour(c rgba) string {
 }
 
 // kotlinText is a type role at a weight, on Material's scale.
-func kotlinText(t androidType, weight int) string {
+func kotlinText(t androidTypeValue, weight int) string {
 	return fmt.Sprintf("TextStyle(fontSize = %s, lineHeight = %s, fontWeight = FontWeight.W%d, letterSpacing = %s, "+
 		"lineBreak = LineBreak.%s)", kotlinUnit(t.size, "sp"), kotlinUnit(t.leading, "sp"), weight,
 		kotlinUnit(t.tracking, "sp"), strings.ToUpper(t.lineBreak[:1])+t.lineBreak[1:])
