@@ -309,6 +309,7 @@ revoke
 rewrite
 ring
 rotate
+round
 route
 run
 sanitize

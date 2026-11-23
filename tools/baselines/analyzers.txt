@@ -239,7 +239,6 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs core/replay/scrub_digits.go#Scrubber.digitShuffle
 1 verbs core/replay/scrub_digits.go#Scrubber.digits
 1 verbs core/replay/scrub_digits.go#Scrubber.feistelHalf
-1 verbs core/replay/scrub_digits.go#roundDomain
 1 verbs core/replay/scrub_exhaustive_test.go#filledAndScrubbed
 1 verbs core/replay/scrub_exhaustive_test.go#filledValues
 1 verbs core/replay/scrub_exhaustive_test.go#keptPaths
@@ -457,7 +456,6 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs core/sync/sync_test.go#summarised
 1 verbs core/sync/upload.go#asked
 1 verbs evals/dataset.go#covered
-1 verbs evals/dataset.go#evalCase
 1 verbs evals/extract.go#calendar
 1 verbs evals/extract.go#candidate
 1 verbs evals/extract.go#citations
@@ -466,8 +464,6 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs evals/extract.go#entryKey
 1 verbs evals/extract.go#extractCase.input
 1 verbs evals/extract.go#extractCase.least
-1 verbs evals/extract.go#messages
-1 verbs evals/extract.go#participants
 1 verbs evals/extract.go#sameSet
 1 verbs evals/extract.go#written
 1 verbs evals/extract_test.go#about
@@ -482,18 +478,11 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs evals/extract_test.go#same
 1 verbs evals/extract_test.go#workshop
 1 verbs evals/extract_test.go#zoneFromS2
-1 verbs evals/gate.go#bar.recorded
-1 verbs evals/gate.go#barFor
-1 verbs evals/gate.go#failed
-1 verbs evals/gate.go#rounded
 1 verbs evals/gate.go#threshold
 1 verbs evals/key.go#apiKey
-1 verbs evals/replyability.go#confusionMetrics
 1 verbs evals/replyability_test.go#counted
 1 verbs evals/replyability_test.go#flags
-1 verbs evals/run.go#ledger
 1 verbs evals/run.go#metricsOf
-1 verbs evals/run.go#summary
 1 verbs server/alert/alert.go#Disk
 1 verbs server/alert/alert_test.go#ago
 1 verbs server/api/api.go#Healthz

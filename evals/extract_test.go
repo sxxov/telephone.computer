@@ -240,19 +240,19 @@ func onlyMoved(m *llm.ExtractMemory) { m.Calendar = []llm.CalendarEntry{moved} }
 // baseline was recorded on.
 func TestTheDatasetsAreTheBaselines(t *testing.T) {
 	t.Parallel()
-	for _, task := range []string{extractWindow, classifyReplyability} {
+	for _, task := range []string{extractWindowDataset, classifyReplyabilityDataset} {
 		d, err := loadTask(task)
 		if err != nil {
 			t.Fatal(err)
 		}
-		b, err := barFor(task)
+		b, err := readGateBar(task)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if b.baseline.Status != "recorded" || b.baseline.Run.DatasetDigest != d.digest {
 			t.Errorf("%s: dataset %s, baseline %s on %s", task, d.digest, b.baseline.Status, b.baseline.Run.DatasetDigest)
 		}
-		if !slices.ContainsFunc(d.cases, func(c evalCase) bool { return c.head().Lang == "ms" }) {
+		if !slices.ContainsFunc(d.cases, func(c datasetCase) bool { return c.readHeader().Lang == "ms" }) {
 			t.Errorf("%s: no ms case", task)
 		}
 	}

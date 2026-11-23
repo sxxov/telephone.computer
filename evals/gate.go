@@ -8,21 +8,21 @@ import (
 	"slices"
 )
 
-// grade is a deterministic grade: a pass, or a content-free failure code.
-type grade struct {
+// gateGrade is a deterministic grade: a pass, or a content-free failure code.
+type gateGrade struct {
 	pass bool
 	code string
 }
 
-var pass = grade{pass: true, code: "ok"}
+var gatePass = gateGrade{pass: true, code: "ok"}
 
-func failed(code string) grade { return grade{code: code} }
+func failGate(code string) gateGrade { return gateGrade{code: code} }
 
-// rounded is a metric to six decimals, so thresholds compare without float noise.
-func rounded(v float64) float64 { return math.Round(v*1e6) / 1e6 }
+// roundGateMetric rounds a metric to six decimals, so thresholds compare without float noise.
+func roundGateMetric(v float64) float64 { return math.Round(v*1e6) / 1e6 }
 
-// aggregate turns each grade into its pass rate over the cases it applies to.
-func aggregate(all []map[string]grade) map[string]float64 {
+// aggregateGate turns each grade into its pass rate over the cases it applies to.
+func aggregateGate(all []map[string]gateGrade) map[string]float64 {
 	passed, applied := map[string]int{}, map[string]int{}
 	for _, grades := range all {
 		for name, g := range grades {
@@ -34,7 +34,7 @@ func aggregate(all []map[string]grade) map[string]float64 {
 	}
 	rates := map[string]float64{}
 	for name, n := range applied {
-		rates[name] = rounded(float64(passed[name]) / float64(n))
+		rates[name] = roundGateMetric(float64(passed[name]) / float64(n))
 	}
 	return rates
 }
@@ -59,19 +59,19 @@ type baseline struct {
 	} `json:"run"`
 }
 
-// bar is a task's metrics and its baseline.
-type bar struct {
+// gateBar is a task's metrics and its baseline.
+type gateBar struct {
 	metrics  map[string]metric
 	baseline baseline
 }
 
-// barFor reads task's thresholds and baseline.
-func barFor(task string) (bar, error) {
-	var b bar
+// readGateBar reads task's thresholds and baseline.
+func readGateBar(task string) (gateBar, error) {
+	var b gateBar
 	var all struct {
 		Tasks map[string]map[string]metric `json:"tasks"`
 	}
-	data, err := files.ReadFile("thresholds.json")
+	data, err := datasetFiles.ReadFile("thresholds.json")
 	if err == nil {
 		err = json.Unmarshal(data, &all)
 	}
@@ -87,7 +87,7 @@ func barFor(task string) (bar, error) {
 	if len(b.metrics) == 0 {
 		return b, fmt.Errorf("thresholds.json has no %s", task)
 	}
-	data, err = files.ReadFile("baselines/" + task + ".json")
+	data, err = datasetFiles.ReadFile("baselines/" + task + ".json")
 	if err == nil {
 		err = json.Unmarshal(data, &b.baseline)
 	}
@@ -97,8 +97,8 @@ func barFor(task string) (bar, error) {
 	return b, nil
 }
 
-// recorded is the baseline's metrics, when a run recorded them.
-func (b bar) recorded() map[string]float64 {
+// readRecorded returns the baseline's metrics, when a run recorded them.
+func (b gateBar) readRecorded() map[string]float64 {
 	if b.baseline.Status != "recorded" {
 		return nil
 	}
@@ -110,14 +110,14 @@ func (b bar) recorded() map[string]float64 {
 func threshold(m metric, base float64, recorded bool) float64 {
 	if m.Better == "higher" {
 		if !recorded {
-			return rounded(m.Floor)
+			return roundGateMetric(m.Floor)
 		}
-		return rounded(max(base-m.Tolerance, m.Floor))
+		return roundGateMetric(max(base-m.Tolerance, m.Floor))
 	}
 	if !recorded {
-		return rounded(m.Ceiling)
+		return roundGateMetric(m.Ceiling)
 	}
-	return rounded(min(base+m.Tolerance, m.Ceiling))
+	return roundGateMetric(min(base+m.Tolerance, m.Ceiling))
 }
 
 // line is one metric against its threshold.
@@ -132,8 +132,8 @@ type line struct {
 
 // gate holds every metric of the task's thresholds to its threshold, in order of name; a metric the run did not
 // measure fails.
-func (b bar) gate(values map[string]float64) []line {
-	base := b.recorded()
+func (b gateBar) gate(values map[string]float64) []line {
+	base := b.readRecorded()
 	var lines []line
 	for _, name := range slices.Sorted(maps.Keys(b.metrics)) {
 		m := b.metrics[name]

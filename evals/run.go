@@ -28,8 +28,8 @@ type spend struct {
 
 type spendKey struct{}
 
-// ledger is the gateway's ledger in an eval run: each call's usage goes to the case whose context made it.
-func ledger(ctx context.Context, u llm.Usage) {
+// runLedger is the gateway's ledger in an eval run: each call's usage goes to the case whose context made it.
+func runLedger(ctx context.Context, u llm.Usage) {
 	s, ok := ctx.Value(spendKey{}).(*spend)
 	if !ok {
 		return
@@ -43,14 +43,14 @@ func ledger(ctx context.Context, u llm.Usage) {
 
 // record is one graded case.
 type record struct {
-	head      *header
-	grades    map[string]grade
-	confusion *confusion
+	head      *datasetHeader
+	grades    map[string]gateGrade
+	confusion *replyabilityConfusion
 	spend     *spend
 }
 
-// evaluate runs every case, at most concurrency at once, and keeps the records in case order.
-func evaluate(ctx context.Context, models *llm.Gateway, runID string, cases []evalCase) []record {
+// runCases runs every case, at most concurrency at once, and keeps the records in case order.
+func runCases(ctx context.Context, models *llm.Gateway, runID string, cases []datasetCase) []record {
 	records := make([]record, len(cases))
 	var next atomic.Int64
 	var wg sync.WaitGroup
@@ -65,8 +65,8 @@ func evaluate(ctx context.Context, models *llm.Gateway, runID string, cases []ev
 	return records
 }
 
-func runCase(ctx context.Context, models *llm.Gateway, runID string, c evalCase) record {
-	r := record{head: c.head(), spend: &spend{}}
+func runCase(ctx context.Context, models *llm.Gateway, runID string, c datasetCase) record {
+	r := record{head: c.readHeader(), spend: &spend{}}
 	ctx, cancel := context.WithTimeout(context.WithValue(ctx, spendKey{}, r.spend), caseDeadline)
 	defer cancel()
 	r.grades, r.confusion = c.run(ctx, models, llm.Call{Tenant: tenant, Key: "eval." + runID + "." + r.head.ID})
@@ -76,8 +76,8 @@ func runCase(ctx context.Context, models *llm.Gateway, runID string, c evalCase)
 // metricsOf is each grade's pass rate; precision, recall and accuracy when the cases classify; and the cost per case
 // in micro-USD.
 func metricsOf(records []record) map[string]float64 {
-	var grades []map[string]grade
-	var matrices []confusion
+	var grades []map[string]gateGrade
+	var matrices []replyabilityConfusion
 	micros := int64(0)
 	for _, r := range records {
 		grades = append(grades, r.grades)
@@ -86,17 +86,17 @@ func metricsOf(records []record) map[string]float64 {
 		}
 		micros += r.spend.micros.Load()
 	}
-	metrics := aggregate(grades)
+	metrics := aggregateGate(grades)
 	if len(matrices) > 0 {
-		maps.Copy(metrics, confusionMetrics(matrices))
+		maps.Copy(metrics, measureReplyabilityConfusion(matrices))
 	}
-	metrics["cost_per_case"] = rounded(float64(micros) / float64(max(len(records), 1)))
+	metrics["cost_per_case"] = roundGateMetric(float64(micros) / float64(max(len(records), 1)))
 	return metrics
 }
 
-// summary writes the run: what it ran against what the baseline ran, each metric against its threshold, what it
+// summarizeRun writes the run: what it ran against what the baseline ran, each metric against its threshold, what it
 // cost, and each failed grade by case id and code. It holds no content.
-func summary(out io.Writer, task string, d dataset, b bar, records []record, verbose bool) bool {
+func summarizeRun(out io.Writer, task string, d dataset, b gateBar, records []record, verbose bool) bool {
 	lines := b.gate(metricsOf(records))
 	say(out, "metrics against thresholds (baseline %s, model %s, prompt %s)\n", b.baseline.Status,
 		b.baseline.Run.Model, b.baseline.Run.PromptRevision)

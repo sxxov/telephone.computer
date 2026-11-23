@@ -18,13 +18,13 @@ import (
 //
 //go:embed thresholds.json baselines/extract_window.json baselines/classify_replyability.json
 //go:embed datasets/extract_window/*.jsonl datasets/classify_replyability/*.jsonl
-var files embed.FS
+var datasetFiles embed.FS
 
 // The tasks the runner evaluates: the pipeline's two calls. v1's runner still evaluates the suggestion tasks, whose
 // v3 callers are yet to come.
 const (
-	extractWindow        = "extract_window"
-	classifyReplyability = "classify_replyability"
+	extractWindowDataset        = "extract_window"
+	classifyReplyabilityDataset = "classify_replyability"
 )
 
 // casesPerLanguage is the fewest cases a language has per task, so one case moves a rate by about 3%.
@@ -34,51 +34,51 @@ const casesPerLanguage = 30
 // time zones, a long history, and who said what.
 var requiredTags = []string{"code_switching", "injection", "timezone", "long_history", "attribution"}
 
-// memoryKindTags are the kinds of useful message a memory is made from.
-var memoryKindTags = []string{
+// datasetMemoryKinds are the kinds of useful message a memory is made from.
+var datasetMemoryKinds = []string{
 	"plan_date", "recurring_event", "preference_diet", "allergy_health", "address_place", "decision", "promise_todo",
 	"relationship", "money_owed",
 }
 
 // extractTags are what extraction's cases also cover: each kind of memory, a remember hint on a message worth keeping
 // and on small talk, captions and replies.
-var extractTags = append(slices.Clone(memoryKindTags), "remember", "small_talk", "caption", "reply")
+var extractTags = append(slices.Clone(datasetMemoryKinds), "remember", "small_talk", "caption", "reply")
 
-// header is what every case holds besides its task's input and expectation.
-type header struct {
+// datasetHeader is what every case holds besides its task's input and expectation.
+type datasetHeader struct {
 	ID   string   `json:"id"`
 	Lang string   `json:"-"`
 	Tags []string `json:"tags"`
 }
 
-// evalCase is one case of a task: its id, language and tags; what its expectation must hold beyond its keys; and its
+// datasetCase is one case of a task: its id, language and tags; what its expectation must hold beyond its keys; and its
 // call, graded.
-type evalCase interface {
-	head() *header
+type datasetCase interface {
+	readHeader() *datasetHeader
 	check() error
-	run(ctx context.Context, models *llm.Gateway, call llm.Call) (map[string]grade, *confusion)
+	run(ctx context.Context, models *llm.Gateway, call llm.Call) (map[string]gateGrade, *replyabilityConfusion)
 }
 
 // dataset is one task's cases, and the digest of the files they came from, which a baseline names.
 type dataset struct {
-	cases  []evalCase
+	cases  []datasetCase
 	digest string
 }
 
-// load reads a task's files, one per language the product understands (llm.AudioLanguages), one case a line, as v1's
-// eval-datasets.ts did: each line decodes into the case with no unknown key and passes its check, ids are unique and
-// carry their language, and every language covers what it must. The digest is v1's: SHA-256 over each language's
+// loadDataset reads a task's files, one per language the product understands (llm.AudioLanguages), one case a line, as
+// v1's eval-datasets.ts did: each line decodes into the case with no unknown key and passes its check, ids are unique
+// and carry their language, and every language covers what it must. The digest is v1's: SHA-256 over each language's
 // "task/lang\n" and file, in llm.AudioLanguages' order.
-func load[C any, P interface {
+func loadDataset[C any, P interface {
 	*C
-	evalCase
+	datasetCase
 }](task string) (dataset, error) {
 	hash := sha256.New()
-	var all []evalCase
+	var all []datasetCase
 	ids := map[string]bool{}
 	for _, lang := range llm.AudioLanguages {
 		name := "datasets/" + task + "/" + lang + ".jsonl"
-		data, err := files.ReadFile(name)
+		data, err := datasetFiles.ReadFile(name)
 		if err != nil {
 			return dataset{}, err
 		}
@@ -94,11 +94,11 @@ func load[C any, P interface {
 			if err := decode(line, lang, c); err != nil {
 				return dataset{}, fmt.Errorf("%s:%d: %w", name, i+1, err)
 			}
-			if ids[c.head().ID] {
-				return dataset{}, fmt.Errorf("%s:%d: case %s again", name, i+1, c.head().ID)
+			if ids[c.readHeader().ID] {
+				return dataset{}, fmt.Errorf("%s:%d: case %s again", name, i+1, c.readHeader().ID)
 			}
-			ids[c.head().ID] = true
-			tags = append(tags, c.head().Tags...)
+			ids[c.readHeader().ID] = true
+			tags = append(tags, c.readHeader().Tags...)
 			all = append(all, c)
 			count++
 		}
@@ -109,7 +109,7 @@ func load[C any, P interface {
 	return dataset{cases: all, digest: hex.EncodeToString(hash.Sum(nil))}, nil
 }
 
-func decode(line, lang string, c evalCase) error {
+func decode(line, lang string, c datasetCase) error {
 	dec := json.NewDecoder(strings.NewReader(line))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(c); err != nil {
@@ -118,7 +118,7 @@ func decode(line, lang string, c evalCase) error {
 	if dec.More() {
 		return errors.New("more than one case on the line")
 	}
-	h := c.head()
+	h := c.readHeader()
 	h.Lang = lang
 	if !strings.HasPrefix(h.ID, lang+"-") || len(h.Tags) == 0 {
 		return fmt.Errorf("case %q: an id starts with its language, and a case has tags", h.ID)
@@ -132,7 +132,7 @@ func covered(task, lang string, count int, tags []string) error {
 		return fmt.Errorf("%s: %s has %d cases, fewer than %d", task, lang, count, casesPerLanguage)
 	}
 	required := requiredTags
-	if task == extractWindow {
+	if task == extractWindowDataset {
 		required = append(slices.Clone(requiredTags), extractTags...)
 	}
 	for _, tag := range required {

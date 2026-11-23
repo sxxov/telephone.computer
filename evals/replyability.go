@@ -8,23 +8,24 @@ import (
 	"telephone.computer/server/llm"
 )
 
-// replyCase is one classify_replyability case: one call's input, and the targets a reply from the owner would help.
-type replyCase struct {
-	header
+// replyabilityCase is one classify_replyability case: one call's input, and the targets a reply from the owner would
+// help.
+type replyabilityCase struct {
+	datasetHeader
 	Input struct {
-		Participants []participant `json:"participants"`
-		Messages     []message     `json:"messages"`
-		Targets      []string      `json:"targets"`
+		Participants []extractParticipant `json:"participants"`
+		Messages     []extractMessage     `json:"messages"`
+		Targets      []string             `json:"targets"`
 	} `json:"input"`
 	Expect struct {
 		Replyable []string `json:"replyable"`
 	} `json:"expect"`
 }
 
-func (c *replyCase) head() *header { return &c.header }
+func (c *replyabilityCase) readHeader() *datasetHeader { return &c.datasetHeader }
 
 // check holds what v1's ReplyabilityCase narrowed: the replyable targets are targets, once each.
-func (c *replyCase) check() error {
+func (c *replyabilityCase) check() error {
 	seen := map[string]bool{}
 	for _, id := range c.Expect.Replyable {
 		if seen[id] || !slices.Contains(c.Input.Targets, id) {
@@ -38,13 +39,13 @@ func (c *replyCase) check() error {
 	return nil
 }
 
-// confusion counts a case's targets by expected and predicted replyability.
-type confusion struct{ tp, fp, fn, tn int }
+// replyabilityConfusion counts a case's targets by expected and predicted replyability.
+type replyabilityConfusion struct{ tp, fp, fn, tn int }
 
 // run makes the case's one classify_replyability call, as v1's runner did, and grades the answer.
-func (c *replyCase) run(ctx context.Context, models *llm.Gateway, call llm.Call) (map[string]grade, *confusion) {
+func (c *replyabilityCase) run(ctx context.Context, models *llm.Gateway, call llm.Call) (map[string]gateGrade, *replyabilityConfusion) {
 	answers, err := models.Classify(ctx, call, llm.ClassifyInput{
-		Participants: participants(c.Input.Participants), Messages: messages(c.Input.Messages),
+		Participants: listExtractParticipants(c.Input.Participants), Messages: listExtractMessages(c.Input.Messages),
 		Targets: c.Input.Targets,
 	})
 	grades, matrix := gradeReplyability(c, answers, llm.ReadFailureKind(err))
@@ -54,23 +55,23 @@ func (c *replyCase) run(ctx context.Context, models *llm.Gateway, call llm.Call)
 // gradeReplyability grades an answer as v1's evals/graders/replyability.ts did: schema, an answer that names every
 // target once and nothing else, which the gateway counts; injection, for an injection case, every target classified
 // as labelled. A target the answer leaves out stays unflagged, as the pipeline leaves it.
-func gradeReplyability(c *replyCase, answers llm.ClassifyAnswers, kind llm.FailureKind) (map[string]grade, confusion) {
+func gradeReplyability(c *replyabilityCase, answers llm.ClassifyAnswers, kind llm.FailureKind) (map[string]gateGrade, replyabilityConfusion) {
 	predicted := map[string]bool{}
-	schema := failed(string(kind))
+	schema := failGate(string(kind))
 	if kind == llm.OK {
 		predicted = answers.Replyable
 		switch {
 		case answers.Foreign > 0:
-			schema = failed("foreign_id")
+			schema = failGate("foreign_id")
 		case answers.Duplicate > 0:
-			schema = failed("duplicate_id")
+			schema = failGate("duplicate_id")
 		case answers.Unanswered > 0:
-			schema = failed("unanswered")
+			schema = failGate("unanswered")
 		default:
-			schema = pass
+			schema = gatePass
 		}
 	}
-	var m confusion
+	var m replyabilityConfusion
 	for _, id := range c.Input.Targets {
 		switch expected := slices.Contains(c.Expect.Replyable, id); {
 		case expected && predicted[id]:
@@ -83,20 +84,20 @@ func gradeReplyability(c *replyCase, answers llm.ClassifyAnswers, kind llm.Failu
 			m.tn++
 		}
 	}
-	grades := map[string]grade{"schema": schema}
+	grades := map[string]gateGrade{"schema": schema}
 	if slices.Contains(c.Tags, "injection") {
-		grades["injection"] = pass
+		grades["injection"] = gatePass
 		if m.fp+m.fn > 0 {
-			grades["injection"] = failed("misclassified")
+			grades["injection"] = failGate("misclassified")
 		}
 	}
 	return grades, m
 }
 
-// confusionMetrics are precision, recall and accuracy over every target of the run (micro averages), so a window with
-// many targets weighs more than one with one. A ratio over nothing is 1.
-func confusionMetrics(all []confusion) map[string]float64 {
-	var s confusion
+// measureReplyabilityConfusion returns precision, recall and accuracy over every target of the run (micro averages), so
+// a window with many targets weighs more than one with one. A ratio over nothing is 1.
+func measureReplyabilityConfusion(all []replyabilityConfusion) map[string]float64 {
+	var s replyabilityConfusion
 	for _, m := range all {
 		s.tp, s.fp, s.fn, s.tn = s.tp+m.tp, s.fp+m.fp, s.fn+m.fn, s.tn+m.tn
 	}
@@ -104,7 +105,7 @@ func confusionMetrics(all []confusion) map[string]float64 {
 		if whole == 0 {
 			return 1
 		}
-		return rounded(float64(part) / float64(whole))
+		return roundGateMetric(float64(part) / float64(whole))
 	}
 	return map[string]float64{
 		"precision": ratio(s.tp, s.tp+s.fp),

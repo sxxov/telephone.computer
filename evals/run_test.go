@@ -35,15 +35,15 @@ func TestThresholdsAreV1s(t *testing.T) {
 // A grade's rate counts only the cases it applies to, and the gate fails a metric the run did not measure.
 func TestTheGateHoldsEveryMetric(t *testing.T) {
 	t.Parallel()
-	rates := aggregate([]map[string]grade{
-		{"schema": pass, "remember": failed("missing")},
-		{"schema": failed("timeout")},
-		{"schema": pass},
+	rates := aggregateGate([]map[string]gateGrade{
+		{"schema": gatePass, "remember": failGate("missing")},
+		{"schema": failGate("timeout")},
+		{"schema": gatePass},
 	})
 	if want := map[string]float64{"schema": 0.666667, "remember": 0}; !maps.Equal(rates, want) {
 		t.Errorf("aggregate = %v; want %v", rates, want)
 	}
-	b := bar{metrics: map[string]metric{
+	b := gateBar{metrics: map[string]metric{
 		"schema": {Better: "higher", Floor: 0.6}, "cost_per_case": {Better: "lower", Ceiling: 10},
 		"created": {Better: "higher", Floor: 0.5},
 	}}

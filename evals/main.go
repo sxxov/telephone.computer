@@ -30,7 +30,7 @@ func main() {
 		say(os.Stderr, "%v\n", err)
 		os.Exit(2)
 	}
-	gateway := llm.New(&http.Client{Transport: llm.Transport()}, sensitive.NewSecret(key), ledger)
+	gateway := llm.New(&http.Client{Transport: llm.Transport()}, sensitive.NewSecret(key), runLedger)
 	os.Exit(run(context.Background(), os.Args[1:], gateway, key != "", os.Stdout, os.Stderr))
 }
 
@@ -38,7 +38,7 @@ func main() {
 func run(ctx context.Context, args []string, models *llm.Gateway, keyed bool, out, errOut io.Writer) int {
 	flags := flag.NewFlagSet("evals", flag.ContinueOnError)
 	flags.SetOutput(errOut)
-	task := flags.String("task", "", "the task to evaluate: "+extractWindow+" or "+classifyReplyability)
+	task := flags.String("task", "", "the task to evaluate: "+extractWindowDataset+" or "+classifyReplyabilityDataset)
 	dryRun := flags.Bool("dry-run", false, "check the dataset, thresholds and baseline, and make no call")
 	verbose := flags.Bool("verbose", false, "also write each language's metrics")
 	flags.Bool("yes", false, "accepted for the tools' common contract; the evals never prompt")
@@ -46,9 +46,9 @@ func run(ctx context.Context, args []string, models *llm.Gateway, keyed bool, ou
 		return 2
 	}
 	d, err := loadTask(*task)
-	var b bar
+	var b gateBar
 	if err == nil {
-		b, err = barFor(*task)
+		b, err = readGateBar(*task)
 	}
 	if err != nil {
 		say(errOut, "%v\n", err)
@@ -57,7 +57,7 @@ func run(ctx context.Context, args []string, models *llm.Gateway, keyed bool, ou
 	model, prompt := models.Revision(llm.Task(*task))
 	perLang := map[string]int{}
 	for _, c := range d.cases {
-		perLang[c.head().Lang]++
+		perLang[c.readHeader().Lang]++
 	}
 	counts := make([]string, len(llm.AudioLanguages))
 	for i, lang := range llm.AudioLanguages {
@@ -73,8 +73,8 @@ func run(ctx context.Context, args []string, models *llm.Gateway, keyed bool, ou
 		say(errOut, "OPENAI_API_KEY is required, or pass -dry-run\n")
 		return 2
 	}
-	records := evaluate(ctx, models, time.Now().UTC().Format("20060102T150405Z"), d.cases)
-	if summary(out, *task, d, b, records, *verbose) {
+	records := runCases(ctx, models, time.Now().UTC().Format("20060102T150405Z"), d.cases)
+	if summarizeRun(out, *task, d, b, records, *verbose) {
 		return 0
 	}
 	return 1
@@ -85,10 +85,10 @@ func say(w io.Writer, format string, args ...any) { _, _ = fmt.Fprintf(w, format
 
 func loadTask(task string) (dataset, error) {
 	switch task {
-	case extractWindow:
-		return load[extractCase](task)
-	case classifyReplyability:
-		return load[replyCase](task)
+	case extractWindowDataset:
+		return loadDataset[extractCase](task)
+	case classifyReplyabilityDataset:
+		return loadDataset[replyabilityCase](task)
 	}
-	return dataset{}, fmt.Errorf("-task is %s or %s", extractWindow, classifyReplyability)
+	return dataset{}, fmt.Errorf("-task is %s or %s", extractWindowDataset, classifyReplyabilityDataset)
 }
