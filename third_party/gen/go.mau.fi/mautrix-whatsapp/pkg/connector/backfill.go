@@ -207,7 +207,11 @@ func (wa *WhatsAppClient) downloadAndSaveWAHistorySyncData(ctx context.Context, 
 
 // requestHistorySyncReupload asks the phone to upload a history sync blob that is no longer available again, as
 // WhatsApp Web does. The phone sends a new notification for the same chunk, which goes through the queue as usual.
-// Each chunk is only requested once, so a re-uploaded blob that's also unavailable is dropped.
+// On-demand chunks are left out, as their request is sent again after it times out.
+//
+// Each chunk is only requested once, so a re-uploaded blob that's also unavailable is dropped. A chunk is known by
+// its original message ID, and by its sync type and chunk order in case the new notification doesn't name the
+// original message.
 func (wa *WhatsAppClient) requestHistorySyncReupload(ctx context.Context, evt *waE2E.HistorySyncNotification) error {
 	switch evt.GetSyncType() {
 	case waE2E.HistorySyncType_INITIAL_BOOTSTRAP, waE2E.HistorySyncType_RECENT, waE2E.HistorySyncType_FULL:
@@ -215,14 +219,16 @@ func (wa *WhatsAppClient) requestHistorySyncReupload(ctx context.Context, evt *w
 		return nil
 	}
 	msgID := evt.GetOriginalMessageID()
-	if msgID == "" || !wa.historySyncReuploads.Add(msgID) {
+	chunk := fmt.Sprintf("%s/%d", evt.GetSyncType(), evt.GetChunkOrder())
+	if msgID == "" || wa.historySyncReuploads.Has(msgID) || wa.historySyncReuploads.Has(chunk) {
 		return nil
 	}
 	err := wa.Client.SendHistorySyncRetryReceipt(ctx, msgID, evt.GetMediaKey())
 	if err != nil {
-		wa.historySyncReuploads.Remove(msgID)
 		return err
 	}
+	wa.historySyncReuploads.Add(msgID)
+	wa.historySyncReuploads.Add(chunk)
 	zerolog.Ctx(ctx).Debug().Str("original_message_id", msgID).Msg("Requested reupload of history sync blob")
 	return nil
 }

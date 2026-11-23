@@ -59,7 +59,7 @@ func (wa *WhatsAppConnector) LoadUserLogin(ctx context.Context, login *bridgev2.
 		previousOwnLIDs:           exsync.NewSetWithItems(login.Metadata.(*waid.UserLoginMetadata).PreviousOwnLIDs),
 
 		onDemandHistorySyncRequests: make(map[types.JID]onDemandHistorySyncRequest),
-		historySyncReuploads:        exsync.NewSet[types.MessageID](),
+		historySyncReuploads:        exsync.NewSet[string](),
 
 		disableNewsletter: store.BaseClientPayload.GetUserAgent().GetPlatform() == waWa6.ClientPayload_UserAgent_MACOS,
 	}
@@ -143,8 +143,8 @@ type WhatsAppClient struct {
 	onDemandHistorySyncLock     sync.Mutex
 	onDemandHistorySyncRequests map[types.JID]onDemandHistorySyncRequest
 
-	// The original message IDs of history sync blobs that have been requested from the phone again.
-	historySyncReuploads *exsync.Set[types.MessageID]
+	// The history sync chunks requested from the phone again, by original message ID and by sync type and chunk order.
+	historySyncReuploads *exsync.Set[string]
 
 	previousOwnLIDs     *exsync.Set[types.JID]
 	previousOwnLIDsLock sync.Mutex

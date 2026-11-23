@@ -122,8 +122,9 @@ func (cli *Client) SendMediaRetryReceipt(ctx context.Context, message *types.Mes
 // history sync notification names fails with 403, 404 or 410.
 //
 // The message ID is the ID of the message that carried the notification, or the notification's OriginalMessageID if
-// it has one, and the media key is the notification's. The phone answers with a new history sync notification of the
-// same chunk, whose OriginalMessageID is the given message ID.
+// it has one, and the media key is the notification's. This is the receipt WhatsApp Web sends in that case, and Web
+// expects the phone to answer with a new history sync notification of the same chunk, whose OriginalMessageID is the
+// given message ID.
 func (cli *Client) SendHistorySyncRetryReceipt(ctx context.Context, messageID types.MessageID, mediaKey []byte) error {
 	if cli == nil {
 		return ErrClientIsNil

@@ -15,9 +15,11 @@ This does the same:
 - when the download of an initial bootstrap, recent or full chunk fails with 403, 404 or 410, the bridge sends
   whatsmeow's SendHistorySyncRetryReceipt for it before it drops the notification. The phone's new notification
   goes through the queue as any other;
-- each chunk is asked for once per client, so a re-uploaded blob that is gone too is dropped as before. A failed send
-  keeps the notification and retries it after the loop's error wait, as a failed download does.
-On-demand chunks are left as they are: their request is sent again after its timeout.
+- each chunk is asked for once per client, known by its original message ID and by its sync type and chunk order,
+  so a re-uploaded blob that is gone too is dropped as before, whether or not its notification names the original.
+  A failed send keeps the notification and retries it after the loop's error wait, as a failed download does.
+Web sends the receipt for every sync type. This leaves on-demand chunks as they are, since their request is sent
+again after its timeout.
 ---
 --- a/pkg/connector/backfill.go
 +++ b/pkg/connector/backfill.go
@@ -48,13 +50,17 @@ On-demand chunks are left as they are: their request is sent again after its tim
  		log.Err(err).Msg("History sync blob is no longer available, dropping notification")
  		if err = wa.Main.DB.HSNotif.Delete(ctx, rowid); err != nil {
  			log.Err(err).Msg("Failed to delete queued history sync notification")
-@@ -194,6 +205,28 @@ func (wa *WhatsAppClient) downloadAndSaveWAHistorySyncData(ctx context.Context,
+@@ -194,6 +205,34 @@ func (wa *WhatsAppClient) downloadAndSaveWAHistorySyncData(ctx context.Context,
  	return
  }
  
 +// requestHistorySyncReupload asks the phone to upload a history sync blob that is no longer available again, as
 +// WhatsApp Web does. The phone sends a new notification for the same chunk, which goes through the queue as usual.
-+// Each chunk is only requested once, so a re-uploaded blob that's also unavailable is dropped.
++// On-demand chunks are left out, as their request is sent again after it times out.
++//
++// Each chunk is only requested once, so a re-uploaded blob that's also unavailable is dropped. A chunk is known by
++// its original message ID, and by its sync type and chunk order in case the new notification doesn't name the
++// original message.
 +func (wa *WhatsAppClient) requestHistorySyncReupload(ctx context.Context, evt *waE2E.HistorySyncNotification) error {
 +	switch evt.GetSyncType() {
 +	case waE2E.HistorySyncType_INITIAL_BOOTSTRAP, waE2E.HistorySyncType_RECENT, waE2E.HistorySyncType_FULL:
@@ -62,14 +68,16 @@ On-demand chunks are left as they are: their request is sent again after its tim
 +		return nil
 +	}
 +	msgID := evt.GetOriginalMessageID()
-+	if msgID == "" || !wa.historySyncReuploads.Add(msgID) {
++	chunk := fmt.Sprintf("%s/%d", evt.GetSyncType(), evt.GetChunkOrder())
++	if msgID == "" || wa.historySyncReuploads.Has(msgID) || wa.historySyncReuploads.Has(chunk) {
 +		return nil
 +	}
 +	err := wa.Client.SendHistorySyncRetryReceipt(ctx, msgID, evt.GetMediaKey())
 +	if err != nil {
-+		wa.historySyncReuploads.Remove(msgID)
 +		return err
 +	}
++	wa.historySyncReuploads.Add(msgID)
++	wa.historySyncReuploads.Add(chunk)
 +	zerolog.Ctx(ctx).Debug().Str("original_message_id", msgID).Msg("Requested reupload of history sync blob")
 +	return nil
 +}
@@ -83,7 +91,7 @@ On-demand chunks are left as they are: their request is sent again after its tim
  		previousOwnLIDs:           exsync.NewSetWithItems(login.Metadata.(*waid.UserLoginMetadata).PreviousOwnLIDs),
  
  		onDemandHistorySyncRequests: make(map[types.JID]onDemandHistorySyncRequest),
-+		historySyncReuploads:        exsync.NewSet[types.MessageID](),
++		historySyncReuploads:        exsync.NewSet[string](),
  
  		disableNewsletter: store.BaseClientPayload.GetUserAgent().GetPlatform() == waWa6.ClientPayload_UserAgent_MACOS,
  	}
@@ -91,8 +99,8 @@ On-demand chunks are left as they are: their request is sent again after its tim
  	onDemandHistorySyncLock     sync.Mutex
  	onDemandHistorySyncRequests map[types.JID]onDemandHistorySyncRequest
  
-+	// The original message IDs of history sync blobs that have been requested from the phone again.
-+	historySyncReuploads *exsync.Set[types.MessageID]
++	// The history sync chunks requested from the phone again, by original message ID and by sync type and chunk order.
++	historySyncReuploads *exsync.Set[string]
 +
  	previousOwnLIDs     *exsync.Set[types.JID]
  	previousOwnLIDsLock sync.Mutex

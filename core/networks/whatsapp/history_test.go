@@ -183,8 +183,14 @@ func TestAPairingChunkWhoseBlobIsGoneComesBackOnRequest(t *testing.T) {
 }
 
 // The phone uploads the gone chunk again, and the media host no longer keeps that blob either. The connector does
-// not ask for the chunk a second time, so a phone that keeps failing is not asked over and over (C130).
+// not ask for the chunk a second time, so a phone that keeps failing is not asked over and over (C130): whether its
+// new notification names the first one's message as its original, as WhatsApp Web expects, or names none.
 func TestAChunkWhoseBlobIsGoneIsAskedForOnce(t *testing.T) {
+	t.Run("naming its original", func(t *testing.T) { askedOnce(t, true) })
+	t.Run("naming none", func(t *testing.T) { askedOnce(t, false) })
+}
+
+func askedOnce(t *testing.T, naming bool) {
 	entries := recordedCase(t, "pairing-history")
 	notice, chunk := recentHistory(t, entries)
 	synctest.Test(t, func(t *testing.T) {
@@ -193,7 +199,9 @@ func TestAChunkWhoseBlobIsGoneIsAskedForOnce(t *testing.T) {
 		time.Sleep(settle)
 		h.askedOnce(id)
 		again := proto.CloneOf(notice.Message.GetProtocolMessage().GetHistorySyncNotification())
-		again.OriginalMessageID = proto.String(id)
+		if naming {
+			again.OriginalMessageID = proto.String(id)
+		}
 		kept := h.keep(chunk, again)
 		h.server.Expire(kept.GetDirectPath())
 		h.serve(kept)
