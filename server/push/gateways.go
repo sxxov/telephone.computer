@@ -2,7 +2,6 @@ package push
 
 import (
 	"context"
-	"errors"
 
 	"telephone.computer/server/push/fcm"
 	apiv1 "telephone.computer/shared/gen/api/v1"
@@ -13,15 +12,6 @@ import (
 type Gateways struct {
 	FCM *fcm.Sender
 }
-
-// ErrNoGateway refuses a token of a gateway the server rings no device through.
-var ErrNoGateway = errors.New("the server rings no device through this push gateway")
-
-// ErrGone says the gateway takes no install with the token: the app was uninstalled, or the token never was one.
-var ErrGone = fcm.ErrGone
-
-// ErrForeign says the token belongs to a different sender's project.
-var ErrForeign = fcm.ErrForeign
 
 // Send rings token at gateway with bell, under collapse: a doorbell the gateway still holds for an offline device is
 // replaced by a later one under the same key. It returns ErrGone for a token no install takes, ErrForeign for a
