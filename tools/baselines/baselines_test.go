@@ -106,8 +106,8 @@ func TestGrown(t *testing.T) {
 	next := baselines.File{Rules: []string{"r", "new"}, Entries: []baselines.Entry{
 		{Key: a, Count: 1}, {Key: b, Count: 2}, {Key: c, Count: 1}, {Key: d, Count: 3},
 	}}
-	// b grew and c is new, under a rule prev covered; d is the new rule landing with its entries.
-	if got, want := baselines.Grown(prev, next), next.Entries[1:3]; !slices.Equal(got, want) {
+	// b grew and c is new, and d grew too: a rule landing now lands with no entry.
+	if got, want := baselines.Grown(prev, next), next.Entries[1:4]; !slices.Equal(got, want) {
 		t.Fatalf("Grown = %v, want %v", got, want)
 	}
 	shrunk := baselines.File{Rules: prev.Rules, Entries: prev.Entries[:1]}
@@ -119,8 +119,8 @@ func TestGrown(t *testing.T) {
 func TestRuleProblems(t *testing.T) {
 	file := baselines.File{Rules: []string{"kept", "gone"}}
 	problems := file.RuleProblems([]string{"kept", "added"})
-	if len(problems) != 2 || !strings.Contains(problems[0], "added runs") || !strings.Contains(problems[1], "gone is") {
-		t.Fatalf("RuleProblems = %q, want one for the added rule and one for the gone one", problems)
+	if len(problems) != 1 || !strings.Contains(problems[0], "gone is") {
+		t.Fatalf("RuleProblems = %q, want one for the gone rule alone: an unlisted rule holds no old finding", problems)
 	}
 }
 

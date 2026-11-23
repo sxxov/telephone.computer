@@ -1,15 +1,15 @@
 // Package baselines holds the findings a check tolerates today, and fails when they grow or go stale. A baseline only
-// shrinks: the fix of a finding lowers its entry in the same commit, and entries are added only by the commit that
-// lands their rule, for what the codebase already breaks of it.
+// shrinks: the fix of a finding lowers its entry in the same commit, and no commit adds one. A rule lands with every
+// finding it reports fixed, so it is never listed.
 //
 // An entry counts the findings of one rule in one top-level declaration of one file, so moving code inside a
 // declaration keeps it, and a new finding next to an old one still fails. A baseline file reads:
 //
 //	# comments
-//	rules: <every rule the check runs>
+//	rules: <the rules that hold old findings>
 //	<count> <rule> <file>#<declaration>
 //
-// The rules line tells a rule that existed, whose entries may only shrink, from one landing now.
+// A rule the check runs that the rules line leaves out holds no old finding, so each of its findings fails.
 package baselines
 
 import (
@@ -140,15 +140,10 @@ func Sorted(entries []Entry) []Entry {
 	return slices.SortedFunc(slices.Values(entries), func(a, b Entry) int { return compareKeys(a.Key, b.Key) })
 }
 
-// RuleProblems returns what is wrong with the rules line for a check that runs ran: a rule it runs that the line
-// leaves out, or one the line lists that it does not run.
+// RuleProblems returns what is wrong with the rules line for a check that runs ran: a rule the line lists that it does
+// not run.
 func (f File) RuleProblems(ran []string) []string {
 	var problems []string
-	for _, rule := range slices.Sorted(slices.Values(ran)) {
-		if !slices.Contains(f.Rules, rule) {
-			problems = append(problems, "rule "+rule+" runs but is not on the rules line: add it, with its entries")
-		}
-	}
 	for _, rule := range f.Rules {
 		if !slices.Contains(ran, rule) {
 			problems = append(problems, "rule "+rule+" is on the rules line but does not run: remove it")
@@ -197,8 +192,8 @@ func Shrink(entries []Entry, findings []Finding) []Entry {
 	return shrunk
 }
 
-// Grown returns the entries of next that grew against prev: new or higher for a rule prev already covered. Entries of
-// a rule that prev's rules line lacks are the rule landing, and may be added.
+// Grown returns the entries of next that grew against prev: new or higher, whatever the rules line says, since no rule
+// lands with a list of what it finds.
 func Grown(prev, next File) []Entry {
 	had := map[Key]int{}
 	for _, entry := range prev.Entries {
@@ -206,7 +201,7 @@ func Grown(prev, next File) []Entry {
 	}
 	var grown []Entry
 	for _, entry := range Sorted(next.Entries) {
-		if slices.Contains(prev.Rules, entry.Rule) && entry.Count > had[entry.Key] {
+		if entry.Count > had[entry.Key] {
 			grown = append(grown, entry)
 		}
 	}

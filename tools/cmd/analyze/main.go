@@ -8,7 +8,7 @@
 //	analyze [-v1] [-dry-run] [-verbose] [-shrink [-yes]] [-diff <commit>] [patterns...]
 //
 // -shrink lowers stale entries to what is found and drops fixed ones, and writes only with -yes. Nothing adds an
-// entry or raises one: the commit that lands a rule adds its name to the rules line and its entries by hand.
+// entry or raises one: a rule lands with every finding it reports fixed.
 package main
 
 import (

@@ -15,7 +15,7 @@ func TestShrinkOnly(t *testing.T) {
 		{"unchanged", "rules: a\n2 a x.go#F\n", "rules: a\n2 a x.go#F\n", ""},
 		{"an entry shrinks", "rules: a\n2 a x.go#F\n", "rules: a\n1 a x.go#F\n", ""},
 		{"an entry goes", "rules: a\n2 a x.go#F\n", "rules: a\n", ""},
-		{"a rule lands with its entries", "rules: a\n", "rules: a b\n3 b y.go#G\n", ""},
+		{"a new rule arrives with entries", "rules: a\n", "rules: a b\n3 b y.go#G\n", "3 b y.go#G"},
 		{"an entry grows", "rules: a\n2 a x.go#F\n", "rules: a\n3 a x.go#F\n", "3 a x.go#F"},
 		{"an entry arrives for an old rule", "rules: a\n", "rules: a\n1 a y.go#G\n", "1 a y.go#G"},
 		{"a malformed baseline", "rules: a\n", "rules: a\nnot an entry\n", "analyzers.txt"},
@@ -38,13 +38,13 @@ func TestShrinkOnly(t *testing.T) {
 	}
 }
 
-func TestShrinkOnlyTakesANewBaselineWhole(t *testing.T) {
+func TestShrinkOnlyRefusesANewBaseline(t *testing.T) {
 	t.Parallel()
 	r := repo(t)
 	branch(r, "next", baseline, "rules: a\n4 a x.go#F\n")
 	r.Git("switch", "--quiet", "next")
-	if err := ShrinkOnly("main")(r.Dir); err != nil {
-		t.Fatalf("ShrinkOnly = %v; want a new baseline accepted with its rules", err)
+	if err := ShrinkOnly("main")(r.Dir); err == nil || !strings.Contains(err.Error(), "4 a x.go#F") {
+		t.Fatalf("ShrinkOnly = %v; want the new baseline's entry refused", err)
 	}
 }
 

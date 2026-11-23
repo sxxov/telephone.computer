@@ -55,7 +55,9 @@ func TestRun(t *testing.T) {
 		{"as listed", []baselines.Finding{a, b, b}, baseline, 0, ""},
 		{"a new finding fails", []baselines.Finding{a, b, b, finding("sizes", "c.go", "H")}, baseline, 1, "c.go:1:1: m (sizes)"},
 		{"a fixed finding leaves a stale entry", []baselines.Finding{a, b}, baseline, 1, "stale entry catchall b.go#G: found 1"},
-		{"a rule missing from the rules line fails", []baselines.Finding{a}, "rules: sizes\n1 sizes a.go#F\n", 1, "rule catchall runs"},
+		{"a rule missing from the rules line holds nothing", []baselines.Finding{a}, "rules: sizes\n1 sizes a.go#F\n", 0, ""},
+		{"a finding of a rule missing from the rules line fails", []baselines.Finding{a, b}, "rules: sizes\n1 sizes a.go#F\n", 1, "b.go:1:1: m (catchall)"},
+		{"a rule on the rules line that does not run fails", []baselines.Finding{a}, "rules: gone sizes\n1 sizes a.go#F\n", 1, "rule gone is"},
 		{"a malformed baseline cannot run", nil, "1 sizes a.go#F\n", 2, "not on the rules line"},
 	}
 	for _, tc := range cases {

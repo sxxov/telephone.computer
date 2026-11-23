@@ -14,7 +14,7 @@ import (
 const Baselines = "tools/baselines"
 
 // ShrinkOnly returns the gate's check that no baseline in the tree grew against the commit the tree was built on
-// (where it forks from base): an entry may shrink or go, and entries may arrive only with a rule new to the baseline.
+// (where it forks from base): an entry may shrink or go, and none arrives, not even with a new rule.
 func ShrinkOnly(base string) func(tree string) error {
 	return func(tree string) error {
 		fork, err := git.Output(tree, "merge-base", "HEAD", base)
