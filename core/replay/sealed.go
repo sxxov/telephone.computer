@@ -8,7 +8,6 @@ import (
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
 	"go.mau.fi/whatsmeow/util/gcmutil"
-	"go.mau.fi/whatsmeow/util/hkdfutil"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -39,11 +38,9 @@ const ivSize = 12
 // sealedPayloadPath is where the report counts the payloads sealed again: the walk of their content counts the rest.
 var sealedPayloadPath = fieldPath(&waE2E.SecretEncryptedMessage{}, "encPayload")
 
-// editUseCases is whatsmeow's DecryptSecretEncryptedMessage's choice of use case by the payload's type, for the types
-// the walker opens: a message's edit. An event's or a poll's edit stays keyed bytes until a case records one.
-var editUseCases = map[waE2E.SecretEncryptedMessage_SecretEncType]whatsmeow.MsgSecretType{
-	waE2E.SecretEncryptedMessage_MESSAGE_EDIT: whatsmeow.EncSecretMessageEdit,
-}
+// openedEdit is the one type of edit the walker opens, a message's: whatsmeow names its use case. An event's or a
+// poll's edit stays keyed bytes until a case records one.
+const openedEdit = waE2E.SecretEncryptedMessage_MESSAGE_EDIT
 
 // learn adds the secrets a recorded value carries: a message's own, a sent message's, each history message's.
 func (b secretBook) learn(value any) {
@@ -116,8 +113,8 @@ func sealedSlots(event *events.Message) []sealedSlot {
 	for _, message := range []*waE2E.Message{
 		event.Message, event.RawMessage, event.RawMessage.GetDeviceSentMessage().GetMessage(),
 	} {
-		if edit := message.GetSecretEncryptedMessage(); edit != nil {
-			if useCase, ok := editUseCases[edit.GetSecretEncType()]; ok {
+		if edit := message.GetSecretEncryptedMessage(); edit.GetSecretEncType() == openedEdit {
+			if useCase, err := whatsmeow.SecretEncTypeToMsgSecretType(openedEdit); err == nil {
 				slots = append(slots, sealedSlot{useCase, edit.GetTargetMessageKey(), edit.GetEncIV(), &edit.EncPayload, &waE2E.Message{}})
 			}
 		}
@@ -150,9 +147,9 @@ func (w walker) sealed(in, out *events.Message, depth int) {
 		if err != nil {
 			continue
 		}
-		key := secretKey(to[i].useCase, out.Info.Sender, to[i].target.GetID(), originalSender(out, to[i].target),
-			w.leaf.secret(entry.secret))
-		if sealed, err := gcmutil.Encrypt(key, to[i].iv, plaintext, nil); err == nil {
+		key, data := whatsmeow.GenerateMsgSecretKey(to[i].useCase, out.Info.Sender, to[i].target.GetID(),
+			originalSender(out, to[i].target), w.leaf.secret(entry.secret))
+		if sealed, err := gcmutil.Encrypt(key, to[i].iv, plaintext, data); err == nil {
 			*to[i].payload = sealed
 			w.leaf.sealed(sealedPayloadPath)
 		}
@@ -170,8 +167,9 @@ func (b secretBook) open(event *events.Message, slot sealedSlot) (bookEntry, pro
 		if sender.IsEmpty() {
 			continue
 		}
-		key := secretKey(slot.useCase, event.Info.Sender, slot.target.GetID(), sender, entry.secret)
-		plaintext, err := gcmutil.Decrypt(key, slot.iv, *slot.payload, nil)
+		key, data := whatsmeow.GenerateMsgSecretKey(slot.useCase, event.Info.Sender, slot.target.GetID(), sender,
+			entry.secret)
+		plaintext, err := gcmutil.Decrypt(key, slot.iv, *slot.payload, data)
 		if err == nil && proto.Unmarshal(plaintext, slot.content) == nil {
 			return entry, slot.content, true
 		}
@@ -179,31 +177,12 @@ func (b secretBook) open(event *events.Message, slot sealedSlot) (bookEntry, pro
 	return bookEntry{}, nil, false
 }
 
-// oneToOneServers are the servers of a one-to-one chat, whose payload keys name the original's sender as the chat.
-var oneToOneServers = map[string]bool{types.DefaultUserServer: true, types.HiddenUserServer: true}
-
-// originalSender is who sent the message a payload changes, as whatsmeow's getOrigSenderFromKey reads it from the
-// payload's key: the event's sender when the key is the account's own, the chat in a one-to-one chat, else the key's
-// participant. A JID that does not parse is empty.
+// originalSender is who sent the message a payload changes, as whatsmeow reads it from the payload's key; empty when
+// whatsmeow finds none, so open tries the sender the secret came from.
 func originalSender(event *events.Message, key *waCommon.MessageKey) types.JID {
-	if key.GetFromMe() {
-		return event.Info.Sender
-	}
-	from := key.GetParticipant()
-	if oneToOneServers[event.Info.Chat.Server] {
-		from = key.GetRemoteJID()
-	}
-	sender, err := types.ParseJID(from)
+	sender, err := whatsmeow.GetOrigSenderFromKey(event, key)
 	if err != nil {
 		return types.EmptyJID
 	}
 	return sender
-}
-
-// secretKey is whatsmeow's generateMsgSecretKey for the use cases the walker opens, none of which has additional
-// data: the HKDF of the original's secret over its id, its sender, the changing message's sender and the use case.
-func secretKey(useCase whatsmeow.MsgSecretType, sender types.JID, original types.MessageID, originalSender types.JID,
-	secret []byte) []byte {
-	info := string(original) + originalSender.ToNonAD().String() + sender.ToNonAD().String() + string(useCase)
-	return hkdfutil.SHA256(secret, nil, []byte(info), 32)
 }

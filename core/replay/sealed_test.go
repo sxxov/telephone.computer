@@ -99,16 +99,16 @@ func plantedMessage() *waE2E.Message {
 }
 
 // phoneEdit is the account's phone editing its own message to content: whatsmeow has no exported seal for an edit,
-// so this test seals it with the walker's key; whatsmeow's own DecryptSecretEncryptedMessage opening the scrubbed
-// edit proves that key is whatsmeow's. The phone's edit arrives inside its deviceSentMessage too.
+// so this test seals it under whatsmeow's exported key derivation, which its own DecryptSecretEncryptedMessage opens.
+// The phone's edit arrives inside its deviceSentMessage too.
 func phoneEdit(t *testing.T, original *events.Message, content *waE2E.Message) *events.Message {
 	plaintext, err := proto.Marshal(content)
 	if err != nil {
 		t.Fatal(err)
 	}
-	key := secretKey(whatsmeow.EncSecretMessageEdit, original.Info.Sender, original.Info.ID, original.Info.Sender,
-		original.Message.GetMessageContextInfo().GetMessageSecret())
-	sealed, err := gcmutil.Encrypt(key, realIV, plaintext, nil)
+	key, data := whatsmeow.GenerateMsgSecretKey(whatsmeow.EncSecretMessageEdit, original.Info.Sender, original.Info.ID,
+		original.Info.Sender, original.Message.GetMessageContextInfo().GetMessageSecret())
+	sealed, err := gcmutil.Encrypt(key, realIV, plaintext, data)
 	if err != nil {
 		t.Fatal(err)
 	}
