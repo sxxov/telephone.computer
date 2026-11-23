@@ -1611,7 +1611,6 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs tools/internal/scope/scope.go#remapped
 1 verbs tools/internal/scope/scope.go#written
 1 verbs tools/internal/slots/converted.go#Converted
-1 verbs tools/internal/slots/converted.go#ExplicitConversion
 1 verbs tools/internal/slots/converted.go#anyValue
 1 verbs tools/internal/slots/slots.go#Of
 1 verbs tools/internal/slots/slots.go#Results

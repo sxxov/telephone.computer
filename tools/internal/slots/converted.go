@@ -16,7 +16,7 @@ func Converted(info *types.Info, node ast.Node, stack []ast.Node) []Slot {
 	}
 	places, _ := Of(info, expr, stack)
 	if call, ok := stack[len(stack)-1].(*ast.CallExpr); ok {
-		if place, ok := ExplicitConversion(info, call); ok && call.Args[0] == expr {
+		if place, ok := ReadConverted(info, call); ok && call.Args[0] == expr {
 			places = []Slot{place}
 		}
 	}
@@ -29,8 +29,8 @@ func Converted(info *types.Info, node ast.Node, stack []ast.Node) []Slot {
 	return conversions
 }
 
-// ExplicitConversion returns the source and destination types when call is a conversion.
-func ExplicitConversion(info *types.Info, call *ast.CallExpr) (Slot, bool) {
+// ReadConverted returns the source and destination types when call is a conversion.
+func ReadConverted(info *types.Info, call *ast.CallExpr) (Slot, bool) {
 	if len(call.Args) == 1 && info.Types[call.Fun].IsType() {
 		return Slot{From: info.TypeOf(call.Args[0]), To: info.TypeOf(call.Fun)}, true
 	}

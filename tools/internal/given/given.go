@@ -233,7 +233,7 @@ func (x *Index) record(file *ast.File) {
 			x.body(node, x.info.TypeOf(node).(*types.Signature), node.Type, node.Body)
 		case *ast.CallExpr:
 			x.recordCall(node)
-			if place, ok := slots.ExplicitConversion(x.info, node); ok {
+			if place, ok := slots.ReadConverted(x.info, node); ok {
 				x.openStructFields(place)
 			}
 		case *ast.Ident:
