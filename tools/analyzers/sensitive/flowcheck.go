@@ -17,12 +17,18 @@ import (
 // on the content path each error made outside it.
 func (f *flow) check(decl *ast.FuncDecl) {
 	fn, _ := f.pass.TypesInfo.Defs[decl.Name].(*types.Func)
+	f.checkNode(decl.Body, fn, f.consumer(decl))
+}
+
+// checkNode reports what check does in root, the body of fn (nil for a package variable's declaration), which is a
+// consumer's when consumer says so.
+func (f *flow) checkNode(root ast.Node, fn *types.Func, consumer bool) {
 	allowed, allowedForeign := f.allowed, f.allowedForeign
-	if f.consumer(decl) {
+	if consumer {
 		allowed, allowedForeign = f.consumed, f.consumedForeign
 	}
 	var stack []ast.Node
-	ast.Inspect(decl.Body, func(node ast.Node) bool {
+	ast.Inspect(root, func(node ast.Node) bool {
 		if node == nil {
 			stack = stack[:len(stack)-1]
 			return true

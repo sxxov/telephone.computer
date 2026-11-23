@@ -107,8 +107,16 @@ func checkFlow(x *index, e *errs) {
 		bodies = append(bodies, decl)
 	}
 	slices.SortFunc(bodies, func(a, b *ast.FuncDecl) int { return int(a.Pos() - b.Pos()) })
+	specs := f.packageSpecs()
+	roots := make([]ast.Node, 0, len(bodies)+len(specs))
 	for _, decl := range bodies {
-		ast.Inspect(decl.Body, func(node ast.Node) bool {
+		roots = append(roots, decl.Body)
+	}
+	for _, spec := range specs {
+		roots = append(roots, spec)
+	}
+	for _, root := range roots {
+		ast.Inspect(root, func(node ast.Node) bool {
 			if call, ok := node.(*ast.CallExpr); ok {
 				f.keep(call)
 			}
@@ -118,12 +126,35 @@ func checkFlow(x *index, e *errs) {
 	f.settleWalks()
 	f.settleOuts()
 	f.checkInitializers()
+	for _, spec := range specs {
+		f.checkNode(spec, nil, false) // what an initializer hands on, and the bodies of the literals it holds
+	}
 	for _, decl := range bodies {
 		f.check(decl)
 	}
 }
 
-// checkInitializers reports a reveal written to a package variable by its initializer.
+// packageSpecs are the package variables' declarations with values, in the index's files.
+func (f *flow) packageSpecs() []*ast.ValueSpec {
+	var specs []*ast.ValueSpec
+	for _, file := range f.known.Files() {
+		for _, decl := range file.Decls {
+			gen, ok := decl.(*ast.GenDecl)
+			if !ok || gen.Tok != token.VAR {
+				continue
+			}
+			for _, spec := range gen.Specs {
+				if spec := spec.(*ast.ValueSpec); len(spec.Values) > 0 {
+					specs = append(specs, spec)
+				}
+			}
+		}
+	}
+	return specs
+}
+
+// checkInitializers reports a reveal written to a package variable by its initializer. What the initializer hands on
+// elsewhere, and the bodies of the function literals it holds, are judged as a function's body is (checkNode).
 func (f *flow) checkInitializers() {
 	files := map[*token.File]bool{}
 	for _, file := range f.known.Files() {
