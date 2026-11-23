@@ -469,6 +469,9 @@ func (img *PaddedImage) At(x, y int) color.Color {
 }
 
 func (mc *MessageConverter) convertToJPEG(webpImage []byte) ([]byte, error) {
+	if err := checkDecodeSize(webpImage, noCanvas); err != nil {
+		return nil, fmt.Errorf("failed to decode webp image: %w", err)
+	}
 	decoded, _, err := image.Decode(bytes.NewReader(webpImage))
 	if err != nil {
 		return nil, fmt.Errorf("failed to decode webp image: %w", err)
@@ -482,7 +485,17 @@ func (mc *MessageConverter) convertToJPEG(webpImage []byte) ([]byte, error) {
 	return jpgBuffer.Bytes(), nil
 }
 
+// webpCanvas is the bytes convertToWebP allocates beside the decoded image: the square it pads the image to, which
+// the encoder copies into 4 bytes a pixel, and libwebp's own YUV picture of it, about 2 more.
+func webpCanvas(cfg image.Config) int64 {
+	side := int64(max(cfg.Width, cfg.Height))
+	return side * side * 6
+}
+
 func (mc *MessageConverter) convertToWebP(img []byte) ([]byte, int, error) {
+	if err := checkDecodeSize(img, webpCanvas); err != nil {
+		return img, 0, fmt.Errorf("failed to decode image: %w", err)
+	}
 	decodedImg, _, err := image.Decode(bytes.NewReader(img))
 	if err != nil {
 		return img, 0, fmt.Errorf("failed to decode image: %w", err)

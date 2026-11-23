@@ -19,8 +19,10 @@ package msgconv
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"fmt"
 	"image"
+	"image/color"
 	"image/jpeg"
 	"image/png"
 
@@ -33,16 +35,126 @@ import (
 const thumbnailMaxSize = 72
 const thumbnailMinSize = 24
 
-// thumbnailMaxSourcePixels is the largest image a thumbnail is made of: decoding allocates every pixel the header
-// declares before reading any, so a larger one is refused from its header alone.
-const thumbnailMaxSourcePixels = 4096 * 4096
+// maxDecodeBytes is the most memory decoding one image may take. Go's decoders allocate every pixel an image's header
+// declares before they read one, so an image is checked by its header alone (checkDecodeSize) before it is decoded.
+// 24 MiB is about the least a phone gives the bridge, as in an iOS notification extension.
+const maxDecodeBytes = 24 << 20
+
+// checkDecodeSize reads source's header and refuses an image whose decoding would take more than maxDecodeBytes
+// with canvas more bytes, which the caller allocates beside the decoded image.
+func checkDecodeSize(source []byte, canvas func(image.Config) int64) error {
+	cfg, format, err := image.DecodeConfig(bytes.NewReader(source))
+	if err != nil {
+		return err
+	}
+	size, ok := decodeSize(source, cfg, format)
+	if !ok || size+canvas(cfg) > maxDecodeBytes {
+		return fmt.Errorf("image is too large to decode (%dx%d %s)", cfg.Width, cfg.Height, format)
+	}
+	return nil
+}
+
+// noCanvas is the canvas of a caller that allocates nothing of the image's size beside it.
+func noCanvas(image.Config) int64 { return 0 }
+
+// decodeSize is about the bytes Go's decoder of format allocates to decode source, whose header declares cfg, or false
+// if source's header cannot be read for it.
+func decodeSize(source []byte, cfg image.Config, format string) (int64, bool) {
+	pixels := int64(cfg.Width) * int64(cfg.Height)
+	switch format {
+	case "jpeg":
+		return jpegDecodeSize(source, cfg, pixels)
+	case "png":
+		size := pixels * bytesPerPixel(cfg.ColorModel)
+		// An interlaced (Adam7) image decodes each pass into an image of its own before it merges them.
+		if len(source) > 28 && source[28] == 1 {
+			size *= 2
+		}
+		return size, true
+	case "webp":
+		switch cfg.ColorModel {
+		case color.YCbCrModel:
+			return pixels * 2, true // a lossy image, 4:2:0, in 16-pixel macroblocks
+		case color.NYCbCrAModel:
+			return pixels * 7, true // a lossy image and its alpha, which can be a lossless image of 4 bytes a pixel
+		default:
+			return pixels * 8, true // a lossless image, which an inverse transform can copy once
+		}
+	default:
+		return pixels * bytesPerPixel(cfg.ColorModel), true
+	}
+}
+
+// bytesPerPixel is the bytes a pixel of an image of model takes.
+func bytesPerPixel(model color.Model) int64 {
+	switch model {
+	case color.GrayModel, color.AlphaModel:
+		return 1
+	case color.Gray16Model, color.Alpha16Model:
+		return 2
+	case color.RGBA64Model, color.NRGBA64Model:
+		return 8
+	}
+	if _, ok := model.(color.Palette); ok {
+		return 1
+	}
+	return 4
+}
+
+// jpegDecodeSize is the bytes Go's JPEG decoder allocates to decode source, from its frame header: a byte for each of
+// its components' samples, as the components' sampling factors give them in whole blocks, four more for each that a
+// progressive image keeps as coefficients between its scans, and four a pixel for an RGB or CMYK image, which it
+// converts. It is false if source has no frame header to read before its first scan.
+func jpegDecodeSize(source []byte, cfg image.Config, pixels int64) (int64, bool) {
+	for i := 2; i+4 <= len(source); {
+		marker := source[i+1]
+		switch {
+		case source[i] != 0xff:
+			return 0, false
+		case marker == 0xff: // a fill byte
+			i++
+			continue
+		case marker == 0x01 || marker >= 0xd0 && marker <= 0xd7: // a marker with no segment
+			i += 2
+			continue
+		case marker == 0xda: // a scan before any frame header
+			return 0, false
+		}
+		n := int(binary.BigEndian.Uint16(source[i+2:]))
+		if marker != 0xc0 && marker != 0xc1 && marker != 0xc2 {
+			i += 2 + n
+			continue
+		}
+		frame := source[i+4 : min(len(source), i+2+n)]
+		if len(frame) < 6 || len(frame) < 6+3*int(frame[5]) {
+			return 0, false
+		}
+		components := frame[6 : 6+3*int(frame[5])]
+		hMax, vMax := int64(1), int64(1)
+		for c := 0; c < len(components); c += 3 {
+			hMax, vMax = max(hMax, int64(components[c+1]>>4)), max(vMax, int64(components[c+1]&0x0f))
+		}
+		blocksX := (int64(cfg.Width) + 8*hMax - 1) / (8 * hMax)
+		blocksY := (int64(cfg.Height) + 8*vMax - 1) / (8 * vMax)
+		var samples int64
+		for c := 0; c < len(components); c += 3 {
+			samples += blocksX * blocksY * int64(components[c+1]>>4) * int64(components[c+1]&0x0f) * 64
+		}
+		size := samples
+		if marker == 0xc2 {
+			size += samples * 4
+		}
+		if cfg.ColorModel != color.YCbCrModel && cfg.ColorModel != color.GrayModel {
+			size += pixels * 4
+		}
+		return size, true
+	}
+	return 0, false
+}
 
 func createThumbnailAndGetSize(source []byte, pngThumbnail bool) ([]byte, int, int, error) {
-	cfg, _, err := image.DecodeConfig(bytes.NewReader(source))
-	if err != nil {
+	if err := checkDecodeSize(source, noCanvas); err != nil {
 		return nil, 0, 0, fmt.Errorf("failed to decode thumbnail: %w", err)
-	} else if cfg.Width*cfg.Height > thumbnailMaxSourcePixels {
-		return nil, 0, 0, fmt.Errorf("image is too large to make a thumbnail of (%dx%d)", cfg.Width, cfg.Height)
 	}
 	src, _, err := image.Decode(bytes.NewReader(source))
 	if err != nil {
