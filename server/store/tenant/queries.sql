@@ -127,12 +127,45 @@ ORDER BY superseded_id, memory_id;
 
 -- name: MatchingMemories :many
 -- Space search's BM25 candidates (RFC 7.5): the active memories of chats, a JSON array of chat keys, whose content
--- matches an FTS5 expression of searchtext's, best first.
-SELECT m.id, m.chat_key, m.content, m.vector FROM memory_fts
-JOIN memories AS m ON m.rowid = memory_fts.rowid
-WHERE memory_fts.text MATCH @match AND m.active = 1
-  AND m.chat_key IN (SELECT c.value FROM json_each(CAST(@chats AS TEXT)) AS c)
-ORDER BY memory_fts.rank, m.id LIMIT @limit;
+-- matches an FTS5 expression of searchtext's, best first. Each row is matched with the expression of the format that
+-- indexed it: source_match in a rebuild's open range, target_match outside it. The state row is the outer loop of each
+-- CROSS JOIN, so an empty expression never opens the FTS5 cursor. While a range is open each side is ranked by its own
+-- expression's BM25, so the order among candidates may differ from before and after, but the rows found do not.
+SELECT id, chat_key, content, vector FROM (
+  SELECT m.id, m.chat_key, m.content, m.vector, bm25(memory_fts) AS score FROM search_rebuild AS r
+  CROSS JOIN memory_fts JOIN memories AS m ON m.rowid = memory_fts.rowid
+  WHERE r.id = 1 AND r.cursor < r.high_water AND CAST(@source_match AS TEXT) <> ''
+    AND memory_fts.rowid > r.cursor AND memory_fts.rowid <= r.high_water
+    AND memory_fts.text MATCH CAST(@source_match AS TEXT) AND m.active = 1
+    AND m.chat_key IN (SELECT c.value FROM json_each(CAST(@chats AS TEXT)) AS c)
+  UNION ALL
+  SELECT m.id, m.chat_key, m.content, m.vector, bm25(memory_fts) AS score FROM search_rebuild AS r
+  CROSS JOIN memory_fts JOIN memories AS m ON m.rowid = memory_fts.rowid
+  WHERE r.id = 1 AND CAST(@target_match AS TEXT) <> ''
+    AND (memory_fts.rowid <= r.cursor OR memory_fts.rowid > r.high_water)
+    AND memory_fts.text MATCH CAST(@target_match AS TEXT) AND m.active = 1
+    AND m.chat_key IN (SELECT c.value FROM json_each(CAST(@chats AS TEXT)) AS c)
+)
+ORDER BY score, id LIMIT @limit;
+
+-- name: SearchRebuildProgress :one
+SELECT source, target, desired, cursor, high_water FROM search_rebuild WHERE id = 1;
+
+-- name: SearchRebuildRows :many
+SELECT CAST(rowid AS INTEGER) AS rowid FROM memories WHERE rowid > CAST(@cursor AS INTEGER) AND rowid <= CAST(@high_water AS INTEGER)
+ORDER BY rowid LIMIT @batch_size;
+
+-- name: DeleteSearchPostings :exec
+-- memory_fts keeps what it indexed, so a delete by rowid removes the words of whichever format wrote them.
+DELETE FROM memory_fts WHERE rowid > CAST(@cursor AS INTEGER) AND rowid <= CAST(@through AS INTEGER);
+
+-- name: InsertSearchPostings :exec
+INSERT INTO memory_fts (rowid, text)
+SELECT rowid, searchtext_index_as(CAST(@format AS INTEGER), content) FROM memories
+WHERE rowid > CAST(@cursor AS INTEGER) AND rowid <= CAST(@through AS INTEGER);
+
+-- name: AdvanceSearchRebuild :exec
+UPDATE search_rebuild SET cursor = @cursor WHERE id = 1;
 
 -- name: RecentMemories :many
 -- Space search's candidates from the target's chat: its newest active memories.

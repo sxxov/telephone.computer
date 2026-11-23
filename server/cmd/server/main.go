@@ -189,18 +189,25 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger, ready func
 	defer wg.Wait()
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	ticker, err := deferred.New(data.Control, map[serverv1.DeferredKind]deferred.Handler{
-		serverv1.DeferredKind_DEFERRED_KIND_DOORBELL:      bells.Send,
-		serverv1.DeferredKind_DEFERRED_KIND_STORE_RECHECK: bills.Recheck,
-		serverv1.DeferredKind_DEFERRED_KIND_ERASURE:       erasure.Run,
-	}, logger)
+	ticker, err := deferred.New(data.Control, handlers(bells, bills, erasure), logger)
 	if err != nil {
 		return err
 	}
 	wg.Go(func() { ticker.Run(ctx) })
 	wg.Go(func() { copies.Run(ctx) })
+	wg.Go(func() { store.RebuildSearch(ctx, data.Tenants.Open, data.Rebuilding, logger) })
 	wg.Go(func() { alert.Run(ctx, cfg.DataDir, copies, ticker, logger) })
 	return listen(ctx, api.NewServer(mux, logger), listener, logger, ready)
+}
+
+// handlers runs each kind of deferred work.
+func handlers(bells *push.Bells, bills *billing.Service, erasure *identity.Erasure,
+) map[serverv1.DeferredKind]deferred.Handler {
+	return map[serverv1.DeferredKind]deferred.Handler{
+		serverv1.DeferredKind_DEFERRED_KIND_DOORBELL:      bells.Send,
+		serverv1.DeferredKind_DEFERRED_KIND_STORE_RECHECK: bills.Recheck,
+		serverv1.DeferredKind_DEFERRED_KIND_ERASURE:       erasure.Run,
+	}
 }
 
 // listen serves srv on listener until ctx ends, then lets in-flight calls finish within drainTimeout. ready, unless

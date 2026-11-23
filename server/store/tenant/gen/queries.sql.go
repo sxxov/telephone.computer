@@ -209,6 +209,15 @@ func (q *Queries) AddSupersession(ctx context.Context, arg AddSupersessionParams
 	return err
 }
 
+const advanceSearchRebuild = `-- name: AdvanceSearchRebuild :exec
+UPDATE search_rebuild SET cursor = ?1 WHERE id = 1
+`
+
+func (q *Queries) AdvanceSearchRebuild(ctx context.Context, cursor int64) error {
+	_, err := q.db.ExecContext(ctx, advanceSearchRebuild, cursor)
+	return err
+}
+
 const chatPage = `-- name: ChatPage :many
 SELECT id FROM memories
 WHERE chat_key = ?1 AND (created_at < ?2 OR (created_at = ?2 AND id < ?3))
@@ -410,6 +419,21 @@ func (q *Queries) DeleteMemories(ctx context.Context, ids []string) error {
 	return err
 }
 
+const deleteSearchPostings = `-- name: DeleteSearchPostings :exec
+DELETE FROM memory_fts WHERE rowid > CAST(?1 AS INTEGER) AND rowid <= CAST(?2 AS INTEGER)
+`
+
+type DeleteSearchPostingsParams struct {
+	Cursor  int64
+	Through int64
+}
+
+// memory_fts keeps what it indexed, so a delete by rowid removes the words of whichever format wrote them.
+func (q *Queries) DeleteSearchPostings(ctx context.Context, arg DeleteSearchPostingsParams) error {
+	_, err := q.db.ExecContext(ctx, deleteSearchPostings, arg.Cursor, arg.Through)
+	return err
+}
+
 const deleted = `-- name: Deleted :many
 SELECT message_id FROM deleted_sources WHERE chat_key = ?1 AND message_id IN (/*SLICE:ids*/?)
 `
@@ -503,6 +527,23 @@ func (q *Queries) Extant(ctx context.Context, ids []string) ([]string, error) {
 	return items, nil
 }
 
+const insertSearchPostings = `-- name: InsertSearchPostings :exec
+INSERT INTO memory_fts (rowid, text)
+SELECT rowid, searchtext_index_as(CAST(?1 AS INTEGER), content) FROM memories
+WHERE rowid > CAST(?2 AS INTEGER) AND rowid <= CAST(?3 AS INTEGER)
+`
+
+type InsertSearchPostingsParams struct {
+	Format  int64
+	Cursor  int64
+	Through int64
+}
+
+func (q *Queries) InsertSearchPostings(ctx context.Context, arg InsertSearchPostingsParams) error {
+	_, err := q.db.ExecContext(ctx, insertSearchPostings, arg.Format, arg.Cursor, arg.Through)
+	return err
+}
+
 const invalidate = `-- name: Invalidate :exec
 UPDATE memories SET active = 0, invalidated = 1 WHERE id IN (/*SLICE:ids*/?)
 `
@@ -525,17 +566,29 @@ func (q *Queries) Invalidate(ctx context.Context, ids []string) error {
 }
 
 const matchingMemories = `-- name: MatchingMemories :many
-SELECT m.id, m.chat_key, m.content, m.vector FROM memory_fts
-JOIN memories AS m ON m.rowid = memory_fts.rowid
-WHERE memory_fts.text MATCH ?1 AND m.active = 1
-  AND m.chat_key IN (SELECT c.value FROM json_each(CAST(?2 AS TEXT)) AS c)
-ORDER BY memory_fts.rank, m.id LIMIT ?3
+SELECT id, chat_key, content, vector FROM (
+  SELECT m.id, m.chat_key, m.content, m.vector, bm25(memory_fts) AS score FROM search_rebuild AS r
+  CROSS JOIN memory_fts JOIN memories AS m ON m.rowid = memory_fts.rowid
+  WHERE r.id = 1 AND r.cursor < r.high_water AND CAST(?1 AS TEXT) <> ''
+    AND memory_fts.rowid > r.cursor AND memory_fts.rowid <= r.high_water
+    AND memory_fts.text MATCH CAST(?1 AS TEXT) AND m.active = 1
+    AND m.chat_key IN (SELECT c.value FROM json_each(CAST(?2 AS TEXT)) AS c)
+  UNION ALL
+  SELECT m.id, m.chat_key, m.content, m.vector, bm25(memory_fts) AS score FROM search_rebuild AS r
+  CROSS JOIN memory_fts JOIN memories AS m ON m.rowid = memory_fts.rowid
+  WHERE r.id = 1 AND CAST(?3 AS TEXT) <> ''
+    AND (memory_fts.rowid <= r.cursor OR memory_fts.rowid > r.high_water)
+    AND memory_fts.text MATCH CAST(?3 AS TEXT) AND m.active = 1
+    AND m.chat_key IN (SELECT c.value FROM json_each(CAST(?2 AS TEXT)) AS c)
+)
+ORDER BY score, id LIMIT ?4
 `
 
 type MatchingMemoriesParams struct {
-	Match string
-	Chats string
-	Limit int64
+	SourceMatch string
+	Chats       string
+	TargetMatch string
+	Limit       int64
 }
 
 type MatchingMemoriesRow struct {
@@ -546,9 +599,17 @@ type MatchingMemoriesRow struct {
 }
 
 // Space search's BM25 candidates (RFC 7.5): the active memories of chats, a JSON array of chat keys, whose content
-// matches an FTS5 expression of searchtext's, best first.
+// matches an FTS5 expression of searchtext's, best first. Each row is matched with the expression of the format that
+// indexed it: source_match in a rebuild's open range, target_match outside it. The state row is the outer loop of each
+// CROSS JOIN, so an empty expression never opens the FTS5 cursor. While a range is open each side is ranked by its own
+// expression's BM25, so the order among candidates may differ from before and after, but the rows found do not.
 func (q *Queries) MatchingMemories(ctx context.Context, arg MatchingMemoriesParams) ([]MatchingMemoriesRow, error) {
-	rows, err := q.db.QueryContext(ctx, matchingMemories, arg.Match, arg.Chats, arg.Limit)
+	rows, err := q.db.QueryContext(ctx, matchingMemories,
+		arg.SourceMatch,
+		arg.Chats,
+		arg.TargetMatch,
+		arg.Limit,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -888,6 +949,65 @@ func (q *Queries) ReplacedBy(ctx context.Context, ids []string) ([]ReplacedByRow
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const searchRebuildProgress = `-- name: SearchRebuildProgress :one
+SELECT source, target, desired, cursor, high_water FROM search_rebuild WHERE id = 1
+`
+
+type SearchRebuildProgressRow struct {
+	Source    int64
+	Target    int64
+	Desired   int64
+	Cursor    int64
+	HighWater int64
+}
+
+func (q *Queries) SearchRebuildProgress(ctx context.Context) (SearchRebuildProgressRow, error) {
+	row := q.db.QueryRowContext(ctx, searchRebuildProgress)
+	var i SearchRebuildProgressRow
+	err := row.Scan(
+		&i.Source,
+		&i.Target,
+		&i.Desired,
+		&i.Cursor,
+		&i.HighWater,
+	)
+	return i, err
+}
+
+const searchRebuildRows = `-- name: SearchRebuildRows :many
+SELECT CAST(rowid AS INTEGER) AS rowid FROM memories WHERE rowid > CAST(?1 AS INTEGER) AND rowid <= CAST(?2 AS INTEGER)
+ORDER BY rowid LIMIT ?3
+`
+
+type SearchRebuildRowsParams struct {
+	Cursor    int64
+	HighWater int64
+	BatchSize int64
+}
+
+func (q *Queries) SearchRebuildRows(ctx context.Context, arg SearchRebuildRowsParams) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, searchRebuildRows, arg.Cursor, arg.HighWater, arg.BatchSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var rowid int64
+		if err := rows.Scan(&rowid); err != nil {
+			return nil, err
+		}
+		items = append(items, rowid)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err

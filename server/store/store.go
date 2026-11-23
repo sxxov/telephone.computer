@@ -33,18 +33,44 @@ import (
 	"telephone.computer/shared/sqltx"
 )
 
-// Every connection the "sqlite" driver opens has searchtext_index, through which a tenant file's memory_fts indexes a
-// memory's content in format 7 until the server has its own rebuild path.
-func init() {
-	sqlite.MustRegisterDeterministicScalarFunction("searchtext_index", 1,
+// filesDriver opens every connection to control.db and the tenant files. It is the "sqlite" driver's private
+// registration (sqlite.Driver), so its functions reach only the files the server opens: searchtext_index, which
+// 0004's migration indexed memory_fts with, pinned to format 7, and searchtext_index_as, with which memory_fts indexes
+// a memory's content in each format a rebuild names (RebuildSearchStep).
+var filesDriver = searchTextDriver(searchtext.IndexTextAs)
+
+// searchTextDriver is a driver whose connections index text in a format with indexAs.
+func searchTextDriver(indexAs func(format int64, text string) (string, error)) *sqlite.Driver {
+	d := &sqlite.Driver{}
+	d.MustRegisterDeterministicScalarFunction("searchtext_index", 1,
 		func(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
 			text, ok := args[0].(string)
 			if !ok {
 				return nil, fmt.Errorf("searchtext_index takes text, not %T", args[0])
 			}
-			return searchtext.IndexText7(text), nil
+			return indexAs(7, text)
 		})
+	d.MustRegisterDeterministicScalarFunction("searchtext_index_as", 2,
+		func(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
+			format, isFormat := args[0].(int64)
+			text, isText := args[1].(string)
+			if !isFormat || !isText {
+				return nil, fmt.Errorf("searchtext_index_as takes a format and text, not %T and %T", args[0], args[1])
+			}
+			return indexAs(format, text)
+		})
+	return d
 }
+
+// connector opens connections to one file with a driver of this package's.
+type connector struct {
+	dsn    string
+	sqlite *sqlite.Driver
+}
+
+func (c connector) Connect(context.Context) (driver.Conn, error) { return c.sqlite.Open(c.dsn) }
+
+func (c connector) Driver() driver.Driver { return c.sqlite }
 
 const (
 	// markerName is the volume marker's file name in the data directory.
@@ -75,6 +101,9 @@ type Data struct {
 	// Unfinished is each deleted account whose erasure has not finished, as the deletion log marks it, for the boot to
 	// re-queue its steps (RFC §7.7): a restart or a restore may have cut them short.
 	Unfinished []string
+	// Rebuilding is each user whose tenant file has memory search left to re-index (RebuildSearch): a migration that
+	// changed the search format opened a range, or a restart cut a rebuild short.
+	Rebuilding []string
 	marker     string
 }
 
@@ -94,7 +123,7 @@ func Open(ctx context.Context, dir string, now time.Time, erase Erase) (*Data, e
 		return nil, err
 	}
 	var err error
-	if d.Control, d.Applied, err = openFile(ctx, filepath.Join(dir, ControlName), control.Migrations); err != nil { // OpenControl, counting what it applies
+	if d.Control, d.Applied, err = openFile(ctx, filesDriver, filepath.Join(dir, ControlName), control.Migrations); err != nil { // OpenControl, counting what it applies
 		return nil, err
 	}
 	if err := d.eraseDeleted(ctx, dir, erase); err != nil {
@@ -110,13 +139,13 @@ func Open(ctx context.Context, dir string, now time.Time, erase Erase) (*Data, e
 // OpenControl opens and migrates the control.db at path, as Open does: in sqlitetest.New's shape, so the tests of what
 // control.db holds open their files the way the server does.
 func OpenControl(ctx context.Context, path string) (*sqltx.File, error) {
-	f, _, err := openFile(ctx, path, control.Migrations)
+	f, _, err := openFile(ctx, filesDriver, path, control.Migrations)
 	return f, err
 }
 
 // OpenTenant opens and migrates the tenant file at path, creating it if need be, as Open does.
 func OpenTenant(ctx context.Context, path string) (*sqltx.File, error) {
-	f, _, err := openFile(ctx, path, tenant.Migrations)
+	f, _, err := openFile(ctx, filesDriver, path, tenant.Migrations)
 	return f, err
 }
 
@@ -154,7 +183,7 @@ func (d *Data) eraseDeleted(ctx context.Context, dir string, erase Erase) error 
 	return nil
 }
 
-// migrateTenants migrates every tenant file in the data directory dir.
+// migrateTenants migrates every tenant file in the data directory dir, and keeps whose has a search rebuild open.
 func (d *Data) migrateTenants(ctx context.Context, dir string) error {
 	if err := os.Mkdir(filepath.Join(dir, TenantsName), 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
 		return err
@@ -164,12 +193,16 @@ func (d *Data) migrateTenants(ctx context.Context, dir string) error {
 		return err
 	}
 	for _, user := range users {
-		f, applied, err := openFile(ctx, TenantPath(dir, user), tenant.Migrations)
-		if err == nil {
-			err = f.Close()
-		}
+		f, applied, err := openFile(ctx, filesDriver, TenantPath(dir, user), tenant.Migrations)
 		if err != nil {
 			return err
+		}
+		open, err := searchRebuildOpen(ctx, f)
+		if err := errors.Join(err, f.Close()); err != nil {
+			return err
+		}
+		if open {
+			d.Rebuilding = append(d.Rebuilding, user)
 		}
 		d.Migrated++
 		d.Applied += applied
@@ -188,17 +221,12 @@ func (d *Data) migrateTenants(ctx context.Context, dir string) error {
 // transaction that reads before it writes never fails to upgrade its lock. The readers open the file read-only, once
 // the writer has made it WAL, with the same busy timeout. The bucket's copies are VACUUM INTO snapshots, which hold no
 // freed page.
-func openFile(ctx context.Context, path string, migrations fs.FS) (*sqltx.File, int, error) {
-	w, err := sql.Open("sqlite", fmt.Sprintf("file:%s?_pragma=journal_mode(WAL)&_pragma=busy_timeout(%d)"+
-		"&_pragma=foreign_keys(1)&_pragma=synchronous(FULL)&_pragma=secure_delete(1)&_txlock=immediate", path,
-		busyTimeout))
-	if err != nil {
-		return nil, 0, err
-	}
-	r, err := sql.Open("sqlite", fmt.Sprintf("file:%s?mode=ro&_pragma=busy_timeout(%d)", path, busyTimeout))
-	if err != nil {
-		return nil, 0, errors.Join(err, w.Close())
-	}
+func openFile(ctx context.Context, d *sqlite.Driver, path string, migrations fs.FS) (*sqltx.File, int, error) {
+	w := sql.OpenDB(connector{sqlite: d, dsn: fmt.Sprintf("file:%s?_pragma=journal_mode(WAL)"+
+		"&_pragma=busy_timeout(%d)&_pragma=foreign_keys(1)&_pragma=synchronous(FULL)&_pragma=secure_delete(1)"+
+		"&_txlock=immediate", path, busyTimeout)})
+	r := sql.OpenDB(connector{sqlite: d, dsn: fmt.Sprintf("file:%s?mode=ro&_pragma=busy_timeout(%d)", path,
+		busyTimeout)})
 	r.SetMaxOpenConns(readersMax)
 	f, applied, err := sqltx.Open(ctx, w, r, migrations)
 	if err != nil {
