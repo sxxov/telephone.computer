@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"slices"
 	"time"
 
 	"google.golang.org/protobuf/proto"
@@ -60,25 +59,18 @@ func chatRow(chat coredb.ChatBarRow, funded bool, networks map[string]string, no
 func chatHistory(chat coredb.ChatBarRow, funded bool) *corev1.ChatHistory {
 	loaded, loading := uint64(chat.Loaded), uint64(chat.Pending)
 	history := &corev1.ChatHistory{Total: loaded + loading, Loaded: loaded, Loading: loading,
-		TotalEstimated: !chat.Complete, Sync: corev1.HistorySync_HISTORY_SYNC_DEFAULT}
-	if chat.FullSync {
-		history.Sync = corev1.HistorySync_HISTORY_SYNC_FULL
-	}
+		TotalEstimated: !chat.Complete, Sync: chat.Sync}
 	if funded {
 		history.Credits = &corev1.HistoryCredits{Messages: loading}
 	}
 	return history
 }
 
-// funds says whether the server's state the device last read funds the chat keyed key, as its funded field says:
-// every chat under Select All, else those it names. Before the first read it funds none.
+// funds says whether the server's state the device last read funds the chat keyed key (Funded). Before the first read
+// it funds none.
 func funds(ctx context.Context, q *coredb.Queries, key string) (bool, error) {
 	state, _, err := HeldState(ctx, q)
-	if err != nil {
-		return false, err
-	}
-	_, named := slices.BinarySearch(state.GetFunded().GetKeys(), key)
-	return state.GetFunded().GetSelectAll() || named, nil
+	return FundedBy(state).Funds(key), err
 }
 
 // HeldState is the server's state the device last read (server_state), and its ETag: an empty state and "" before the

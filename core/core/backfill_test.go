@@ -117,20 +117,7 @@ func TestTheBackfillQueueFetchesAChatsOlderHistoryOnceTheCoreStarts(t *testing.T
 				t.Error(err)
 			}
 		}()
-		br := c.bridge.Load()
-		user, err := br.GetUserByMXID(t.Context(), bridge.UserID)
-		if err != nil {
-			t.Fatal(err)
-		}
-		login, err := user.NewLogin(t.Context(), &database.UserLogin{ID: "login"}, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		login.QueueRemoteEvent(&simplevent.ChatResync{
-			EventMeta: simplevent.EventMeta{Type: bridgev2.RemoteEventChatResync, CreatePortal: true,
-				PortalKey: networkid.PortalKey{ID: "chat", Receiver: login.ID}},
-			ChatInfo: &bridgev2.ChatInfo{CanBackfill: true},
-		})
+		openChat(t, c)
 		time.Sleep(5 * time.Minute)
 		if n := client.backwards(); n != 1 {
 			t.Errorf("the chat's older history was fetched %d times in its first five minutes; want once", n)
@@ -155,20 +142,7 @@ func TestAFullSyncResumesWhenTheCoreStartsAgain(t *testing.T) {
 				t.Fatal(err)
 			}
 			if command {
-				br := c.bridge.Load()
-				user, err := br.GetUserByMXID(t.Context(), bridge.UserID)
-				if err != nil {
-					t.Fatal(err)
-				}
-				login, err := user.NewLogin(t.Context(), &database.UserLogin{ID: "login"}, nil)
-				if err != nil {
-					t.Fatal(err)
-				}
-				login.QueueRemoteEvent(&simplevent.ChatResync{
-					EventMeta: simplevent.EventMeta{Type: bridgev2.RemoteEventChatResync, CreatePortal: true,
-						PortalKey: networkid.PortalKey{ID: "chat", Receiver: login.ID}},
-					ChatInfo: &bridgev2.ChatInfo{CanBackfill: true},
-				})
+				openChat(t, c)
 				time.Sleep(turn)
 				if _, err := c.SetHistorySync(t.Context(), &corev1.SetHistorySyncRequest{
 					ChatKey: chatkey.Of("testnet", "login", "chat"), Sync: corev1.HistorySync_HISTORY_SYNC_FULL,

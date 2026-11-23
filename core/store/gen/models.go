@@ -42,9 +42,9 @@ type Chat struct {
 
 type History struct {
 	ChatID   int64
-	FullSync int64
+	Sync     core.HistorySync
 	Pending  int64
-	Complete int64
+	Complete bool
 }
 
 type Message struct {

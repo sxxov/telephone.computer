@@ -7,7 +7,6 @@ import (
 
 	"go.mau.fi/mautrix-whatsapp/pkg/connector"
 	"go.mau.fi/mautrix-whatsapp/pkg/waid"
-	"go.mau.fi/whatsmeow/proto/waHistorySync"
 	"maunium.net/go/mautrix/bridgev2"
 
 	"telephone.computer/core/bridge"
@@ -25,8 +24,8 @@ var history = bridge.History{Pending: pending,
 
 // pending is what the phone has handed over of portal's chat that bridgev2 has not backfilled: the messages
 // mautrix-whatsapp keeps from the phone's history chunks until the backfill queue takes them, those sent before before,
-// and whether the phone says it keeps older ones still, as mautrix-whatsapp's FetchMessages reads the chunk's
-// conversation. WhatsApp gives no count of a chat's messages.
+// and whether the phone keeps older ones still, as mautrix-whatsapp's FetchMessages reads it (MoreOnPhone). WhatsApp
+// gives no count of a chat's messages.
 func pending(ctx context.Context, login *bridgev2.UserLogin, portal *bridgev2.Portal, before time.Time) (int, bool,
 	error) {
 	client, ok := login.Client.(*connector.WhatsAppClient)
@@ -41,15 +40,10 @@ func pending(ctx context.Context, login *bridgev2.UserLogin, portal *bridgev2.Po
 	if !before.IsZero() {
 		end = &before
 	}
-	messages, err := client.Main.DB.Message.GetBetween(ctx, login.ID, chat, nil, end, 0)
+	messages, err := client.Main.DB.Message.CountBetween(ctx, login.ID, chat, nil, end)
 	if err != nil {
 		return 0, false, err
 	}
-	conv, err := client.Main.DB.Conversation.Get(ctx, login.ID, chat)
-	if err != nil {
-		return 0, false, err
-	}
-	more := conv != nil && conv.EndOfHistoryTransferType != nil &&
-		*conv.EndOfHistoryTransferType == waHistorySync.Conversation_COMPLETE_BUT_MORE_MESSAGES_REMAIN_ON_PRIMARY
-	return len(messages), more, nil
+	more, err := client.MoreOnPhone(ctx, chat)
+	return messages, more, err
 }

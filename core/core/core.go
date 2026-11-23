@@ -202,8 +202,7 @@ func (c *Core) SetHistorySync(ctx context.Context, req *corev1.SetHistorySyncReq
 	if matrix == nil {
 		return nil, ErrNotStarted
 	}
-	full := req.Sync == corev1.HistorySync_HISTORY_SYNC_FULL
-	if err := matrix.SetHistorySync(ctx, req.ChatKey, full); err != nil {
+	if err := matrix.SetHistorySync(ctx, req.ChatKey, req.Sync); err != nil {
 		return nil, err
 	}
 	return &corev1.SetHistorySyncResponse{}, nil

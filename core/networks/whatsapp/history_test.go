@@ -558,7 +558,7 @@ func TestTheHistoryRingFollowsAFullSyncOfAChatToItsStart(t *testing.T) {
 		ring.is("once the queue has loaded what the phone sent", &corev1.ChatHistory{Total: sent, Loaded: sent,
 			TotalEstimated: true, Sync: corev1.HistorySync_HISTORY_SYNC_DEFAULT})
 
-		if err := h.started.matrix.SetHistorySync(t.Context(), h.key(longChat), true); err != nil {
+		if err := h.started.matrix.SetHistorySync(t.Context(), h.key(longChat), corev1.HistorySync_HISTORY_SYNC_FULL); err != nil {
 			t.Fatal(err)
 		}
 		time.Sleep(queueTurn)

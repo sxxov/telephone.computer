@@ -11,6 +11,7 @@ import (
 	"maunium.net/go/mautrix/bridgev2"
 	"maunium.net/go/mautrix/bridgev2/networkid"
 
+	corev1 "telephone.computer/core/api/gen/core/v1"
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/shared/logging"
 )
@@ -89,7 +90,7 @@ func (c *Connector) RunHistory(ctx context.Context) {
 	}()
 	var chats []int64
 	if err := c.store.Read(ctx, func(q *coredb.Queries) (err error) {
-		chats, err = q.FullSyncs(ctx)
+		chats, err = q.FullSyncs(ctx, corev1.HistorySync_HISTORY_SYNC_FULL)
 		return err
 	}); err != nil {
 		c.log.ErrorContext(ctx, "the full syncs were not resumed", logging.Attr.ErrClass(err))
@@ -133,8 +134,8 @@ func (c *Connector) RefreshHistory(ctx context.Context, key string) {
 	}
 }
 
-// SetHistorySync switches the chat keyed key to full sync, or back to the default, and starts its full sync.
-func (c *Connector) SetHistorySync(ctx context.Context, key string, full bool) error {
+// SetHistorySync switches the chat keyed key to mode, full sync or the default, and starts a full sync.
+func (c *Connector) SetHistorySync(ctx context.Context, key string, mode corev1.HistorySync) error {
 	var chat int64
 	if err := c.write(ctx, "set history sync", func(q *coredb.Queries) error {
 		row, err := q.Chat(ctx, key)
@@ -142,11 +143,11 @@ func (c *Connector) SetHistorySync(ctx context.Context, key string, full bool) e
 			return err
 		}
 		chat = row.ID
-		return q.SetHistorySync(ctx, coredb.SetHistorySyncParams{ChatID: chat, FullSync: full})
+		return q.SetHistorySync(ctx, coredb.SetHistorySyncParams{ChatID: chat, Sync: mode})
 	}); err != nil {
 		return err
 	}
-	if full {
+	if mode == corev1.HistorySync_HISTORY_SYNC_FULL {
 		c.fullSync(chat)
 	}
 	return nil
@@ -271,7 +272,7 @@ func (c *Connector) refresh(ctx context.Context, chat int64) (chatHistory, error
 	}); err != nil {
 		return chatHistory{}, fmt.Errorf("history of a chat: %w", err)
 	}
-	state := chatHistory{full: row.FullSync, login: c.bridge.GetCachedUserLoginByID(networkid.UserLoginID(row.LoginID))}
+	state := chatHistory{full: row.Sync == corev1.HistorySync_HISTORY_SYNC_FULL, login: c.bridge.GetCachedUserLoginByID(networkid.UserLoginID(row.LoginID))}
 	portal, err := c.bridge.GetPortalByMXID(ctx, roomID(chat))
 	if err != nil || portal == nil || state.login == nil {
 		return state, err

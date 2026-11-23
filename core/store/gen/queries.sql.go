@@ -131,12 +131,11 @@ func (q *Queries) ChatAccountState(ctx context.Context, chatID int64) (string, e
 }
 
 const chatBar = `-- name: ChatBar :many
-SELECT c.key, c.kind = ?1 AS direct, c.title, c.avatar, c.muted_until, a.network, a.login_id,
-  coalesce(h.full_sync, 0) = 1 AS full_sync, CAST(coalesce(h.pending, 0) AS INTEGER) AS pending,
-  coalesce(h.complete, 0) = 1 AS complete, c.messages AS loaded
+SELECT c.key, c.kind = ?1 AS direct, c.title, c.avatar, c.muted_until, a.network, a.login_id, h.sync,
+  h.pending, h.complete, c.messages AS loaded
 FROM chat AS c
 JOIN account AS a ON a.id = c.account_id
-LEFT JOIN history AS h ON h.chat_id = c.id
+JOIN history AS h ON h.chat_id = c.id
 WHERE c.key = ?2
 `
 
@@ -153,15 +152,14 @@ type ChatBarRow struct {
 	MutedUntil int64
 	Network    string
 	LoginID    string
-	FullSync   bool
+	Sync       core.HistorySync
 	Pending    int64
 	Complete   bool
 	Loaded     int64
 }
 
 // ChatBar is the chat keyed key, with its account, as its conversation's bar draws it: one row while it exists, and none
-// once it is gone. Its history is the chat's history row, a chat with none syncing by default with nothing pending, and
-// the messages it holds (chat.messages).
+// once it is gone. Its history is the chat's history row and the messages it holds (chat.messages).
 func (q *Queries) ChatBar(ctx context.Context, arg ChatBarParams) ([]ChatBarRow, error) {
 	rows, err := q.db.QueryContext(ctx, chatBar, arg.DirectKind, arg.Key)
 	if err != nil {
@@ -179,7 +177,7 @@ func (q *Queries) ChatBar(ctx context.Context, arg ChatBarParams) ([]ChatBarRow,
 			&i.MutedUntil,
 			&i.Network,
 			&i.LoginID,
-			&i.FullSync,
+			&i.Sync,
 			&i.Pending,
 			&i.Complete,
 			&i.Loaded,
@@ -778,12 +776,12 @@ func (q *Queries) ForgetUploads(ctx context.Context, chatID int64) error {
 }
 
 const fullSyncs = `-- name: FullSyncs :many
-SELECT chat_id FROM history WHERE full_sync = 1 AND complete = 0 ORDER BY chat_id
+SELECT chat_id FROM history WHERE sync = ?1 AND NOT complete ORDER BY chat_id
 `
 
 // FullSyncs are the chats in full sync that have not reached their start.
-func (q *Queries) FullSyncs(ctx context.Context) ([]int64, error) {
-	rows, err := q.db.QueryContext(ctx, fullSyncs)
+func (q *Queries) FullSyncs(ctx context.Context, full core.HistorySync) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, fullSyncs, full)
 	if err != nil {
 		return nil, err
 	}
@@ -806,18 +804,18 @@ func (q *Queries) FullSyncs(ctx context.Context) ([]int64, error) {
 }
 
 const historyOf = `-- name: HistoryOf :one
-SELECT a.login_id, coalesce(h.full_sync, 0) = 1 AS full_sync, coalesce(h.complete, 0) = 1 AS complete,
+SELECT a.login_id, h.sync, h.complete,
   CAST(coalesce((SELECT min(m.sort_ts) FROM message AS m WHERE m.chat_id = c.id AND m.source_id IS NOT NULL), 0)
     AS INTEGER) AS oldest
 FROM chat AS c
 JOIN account AS a ON a.id = c.account_id
-LEFT JOIN history AS h ON h.chat_id = c.id
+JOIN history AS h ON h.chat_id = c.id
 WHERE c.id = ?1
 `
 
 type HistoryOfRow struct {
 	LoginID  string
-	FullSync bool
+	Sync     core.HistorySync
 	Complete bool
 	Oldest   int64
 }
@@ -829,7 +827,7 @@ func (q *Queries) HistoryOf(ctx context.Context, chatID int64) (HistoryOfRow, er
 	var i HistoryOfRow
 	err := row.Scan(
 		&i.LoginID,
-		&i.FullSync,
+		&i.Sync,
 		&i.Complete,
 		&i.Oldest,
 	)
@@ -2096,36 +2094,34 @@ func (q *Queries) SetChatTitle(ctx context.Context, arg SetChatTitleParams) erro
 }
 
 const setHistoryProgress = `-- name: SetHistoryProgress :exec
-INSERT INTO history (chat_id, pending, complete) VALUES (?1, ?2, CAST(?3 AS BOOLEAN))
-ON CONFLICT (chat_id) DO UPDATE SET pending = excluded.pending, complete = excluded.complete
+UPDATE history SET pending = ?1, complete = ?2 WHERE chat_id = ?3
 `
 
 type SetHistoryProgressParams struct {
-	ChatID   int64
 	Pending  int64
 	Complete bool
+	ChatID   int64
 }
 
 // SetHistoryProgress is what the chat's network last said of its history: the messages it has handed over that the
 // chat does not hold yet, and whether it holds no older ones.
 func (q *Queries) SetHistoryProgress(ctx context.Context, arg SetHistoryProgressParams) error {
-	_, err := q.db.ExecContext(ctx, setHistoryProgress, arg.ChatID, arg.Pending, arg.Complete)
+	_, err := q.db.ExecContext(ctx, setHistoryProgress, arg.Pending, arg.Complete, arg.ChatID)
 	return err
 }
 
 const setHistorySync = `-- name: SetHistorySync :exec
-INSERT INTO history (chat_id, full_sync) VALUES (?1, CAST(?2 AS BOOLEAN))
-ON CONFLICT (chat_id) DO UPDATE SET full_sync = excluded.full_sync
+UPDATE history SET sync = ?1 WHERE chat_id = ?2
 `
 
 type SetHistorySyncParams struct {
-	ChatID   int64
-	FullSync bool
+	Sync   core.HistorySync
+	ChatID int64
 }
 
 // SetHistorySync is how the chat syncs its history from now on: full sync or the default.
 func (q *Queries) SetHistorySync(ctx context.Context, arg SetHistorySyncParams) error {
-	_, err := q.db.ExecContext(ctx, setHistorySync, arg.ChatID, arg.FullSync)
+	_, err := q.db.ExecContext(ctx, setHistorySync, arg.Sync, arg.ChatID)
 	return err
 }
 
