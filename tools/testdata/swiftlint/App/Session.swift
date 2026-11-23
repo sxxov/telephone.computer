@@ -7,7 +7,7 @@ import os // want "prints and logs nothing"
 struct Session {
     let token: String
 
-    func leak(_ printer: Printer, _ tokens: [String]) {
+    func report(_ printer: Printer, _ tokens: [String]) {
         print(token) // want "prints and logs nothing"
         print("signed in", token, separator: " ") // want "prints and logs nothing"
         Swift.print(token) // want "prints and logs nothing"
@@ -57,5 +57,5 @@ typealias SessionLog = Logger // want "prints and logs nothing"
 struct Printer {
     func print(_: String) {}
 
-    func configure(print: Bool) {}
+    func set(print: Bool) {}
 }

@@ -5,7 +5,7 @@ import Foundation
 struct Stdio {
     let token: String
 
-    func leak(_ handle: FileHandle) {
+    func report(_ handle: FileHandle) {
         FileHandle.standardError.write(Data(token.utf8)) // want "prints and logs nothing"
         FileHandle.standardOutput.write(Data(token.utf8)) // want "prints and logs nothing"
         FileHandle(fileDescriptor: 2).write(Data(token.utf8)) // want "prints and logs nothing"

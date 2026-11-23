@@ -3,9 +3,16 @@
 // ios/.swiftlint.yml reads as its child; `mise run gen --check` fails when that file has drifted from these rules.
 // tools/swiftlint_test.go holds every rule to its marked fixture.
 //
-// The rules are lint configuration: they change only through a proposal, never to get past a finding. These regexes
-// read brackets three deep; a rule that needs more parsing comes as a SwiftSyntax proposal, not a longer regex.
+// The rules are lint configuration: they change only through a proposal, never to get past a finding, and no baseline
+// holds a finding back: an exception goes in its rule, with its reason (owner, 2026-11-23). These regexes read
+// brackets three deep; a rule that needs more parsing comes as a SwiftSyntax proposal, not a longer regex.
 package swiftlint
+
+import (
+	"slices"
+
+	"telephone.computer/tools/lint"
+)
 
 // Rule is one custom rule, as SwiftLint's custom_rules take it. Every rule is an error.
 type Rule struct {
@@ -23,14 +30,35 @@ type Rule struct {
 // to own.
 var features = []string{"/Packages/Features/"}
 
-// code is code alone, as it is written, so a comment or a string may name what a rule bans.
-var code = []string{"comment", "doccomment", "comment.mark", "comment.url", "doccomment.field", "string"}
+// comments are a comment's syntax kinds, the only ones a rule of comments reads.
+var comments = []string{"comment", "doccomment", "comment.mark", "comment.url", "doccomment.field"}
+
+// prose is what a rule of code skips, a comment or a string, so either may name what the rule bans.
+var prose = append(slices.Clone(comments), "string")
 
 // prints is the message of the rules that keep the app from printing or logging.
 const prints = "The app prints and logs nothing, so no secret or raw content reaches the device's log (C21)"
 
-// Rules are the custom rules, in the order the configuration lists them.
-var Rules = []Rule{
+// ListRules returns the custom rules, in the order the configuration lists them: those that read no list, then the
+// name rules, built from tools/lint's lexicon, then the comment rules.
+func ListRules() ([]Rule, error) {
+	lexicon, err := lint.ParseLexicon(lint.LexiconText)
+	if err != nil {
+		return nil, err
+	}
+	kept, err := lint.ParseKept(lint.KeptText)
+	if err != nil {
+		return nil, err
+	}
+	names, err := buildNameRules(lexicon, kept)
+	if err != nil {
+		return nil, err
+	}
+	return slices.Concat(fixedRules, names, commentRules), nil
+}
+
+// fixedRules are the rules that read no list.
+var fixedRules = []Rule{
 	// A feature module draws with DesignSystem. Each of the first rules bans a literal, or a style the system gives,
 	// where a token belongs; 0 is no value, so it stays allowed.
 	//
@@ -40,7 +68,7 @@ var Rules = []Rule{
 		Name:               "Colour or font type",
 		Included:           features,
 		Regex:              `\b(Color|UIColor|CGColor|Font|UIFont)\b`,
-		ExcludedMatchKinds: code,
+		ExcludedMatchKinds: prose,
 		Message:            "A feature module names no Color or Font type; DesignSystem gives its colours and fonts (RFC 6.5)",
 	},
 	// A colour with no type named: a hue as an implicit member, a colour literal, a system hue, or black or white where
@@ -54,7 +82,7 @@ var Rules = []Rule{
 			`|\.system(Red|Orange|Yellow|Green|Mint|Teal|Cyan|Blue|Indigo|Purple|Pink|Brown|Gray[2-6]?)\b` +
 			`|\b(foregroundStyle|foregroundColor|background|backgroundStyle|tint|fill|stroke|strokeBorder|border|overlay` +
 			`|shadow\(\s*color:)\s*\(?\s*\.(black|white)\b)`,
-		ExcludedMatchKinds: code,
+		ExcludedMatchKinds: prose,
 		Message:            "A feature module takes its colours from DesignSystem (RFC 6.5)",
 	},
 	{
@@ -62,7 +90,7 @@ var Rules = []Rule{
 		Name:               "Literal font",
 		Included:           features,
 		Regex:              `(\bsystem(Font)?\s*\(\s*(size|ofSize):|\.custom\s*\((?=\s*"))`,
-		ExcludedMatchKinds: code,
+		ExcludedMatchKinds: prose,
 		Message:            "A feature module takes its fonts from DesignSystem (RFC 6.5)",
 	},
 	// The system's semantic colours are banned as the literals are: a system style cannot be remapped onto the grey
@@ -82,7 +110,7 @@ var Rules = []Rule{
 			`|` + implicitMember + `fill\.(primary|secondary|tertiary|quaternary|quinary)\b` +
 			`|\b(HierarchicalShapeStyle|BackgroundStyle|ForegroundStyle|TintShapeStyle|SeparatorShapeStyle|FillShapeStyle` +
 			`|Material)\b)`,
-		ExcludedMatchKinds: code,
+		ExcludedMatchKinds: prose,
 		Message:            "A feature module draws no semantic system colour; DesignSystem's tokens give its colours (RFC 6.5)",
 	},
 	// The system's text styles, weights, designs and widths, for the same reason: a role's token holds its style, and
@@ -96,7 +124,7 @@ var Rules = []Rule{
 			`(largeTitle|extraLargeTitle2?|title[23]?|headline|subheadline|body|callout|footnote|caption2?)\b` +
 			`|\.(fontWeight|fontDesign|fontWidth|bold|monospaced)\s*\(` +
 			`|` + implicitMember + `preferredFont\s*\()`,
-		ExcludedMatchKinds: code,
+		ExcludedMatchKinds: prose,
 		Message:            "A feature module sets no system text style or weight; DesignSystem's type roles give its fonts (RFC 6.5)",
 	},
 	// Every number token: spacing, sizes, radii, opacity, durations and the rest are DesignSystem's.
@@ -114,7 +142,7 @@ var Rules = []Rule{
 		Included: features,
 		Regex: `(#(if|elseif)\b[^\n]*\b(os|targetEnvironment|arch|canImport)\s*\(|#(available|unavailable)\s*\(` +
 			`|\b(UIDevice|isiOSAppOnMac|isMacCatalystApp)\b)`,
-		ExcludedMatchKinds: code,
+		ExcludedMatchKinds: prose,
 		Message:            "A feature module checks no platform; DesignSystem absorbs the difference (RFC 6.5)",
 	},
 
@@ -125,7 +153,7 @@ var Rules = []Rule{
 		Name:               "Bound core import",
 		Included:           features,
 		Regex:              importOf("CoreBinding", "Core"),
-		ExcludedMatchKinds: code,
+		ExcludedMatchKinds: prose,
 		Message:            "A feature module reaches the core through CoreClient's CoreAPI, never the bound core (RFC 5.6)",
 	},
 
@@ -155,7 +183,7 @@ var Rules = []Rule{
 			`|stdout|__stderrp|__stdoutp|STDERR_FILENO|STDOUT_FILENO|fdopen|putchar|puts|perror|psignal|herror|vprintf` +
 			`|vdprintf|vwarn|vwarnc|vwarnx|verr|verrc|verrx|vsyslog|CFShow|CFShowStr|FileDescriptor)\b` +
 			`|\b(?:toF|f)ileDescriptor\s*:(?!\s*(?:[3-9]|[1-9][0-9]+)\s*[,)])`,
-		ExcludedMatchKinds: code,
+		ExcludedMatchKinds: prose,
 		Message:            prints,
 	},
 
@@ -196,7 +224,7 @@ var Rules = []Rule{
 			`|` + freeFunction("precondition", "assert") + notLabel +
 			`(?!\s*\(` + argument + `(?:\)|,\s*` + fixedMessage + `))` +
 			`|\bNSException\b|\buniqueKeysWithValues\b`,
-		ExcludedMatchKinds: code,
+		ExcludedMatchKinds: prose,
 		Message:            "A crash's message is fixed text, so no secret or raw content reaches a crash report (C21)",
 	},
 
@@ -212,7 +240,7 @@ var Rules = []Rule{
 		Regex: `\b(withAnimation|withTransaction|PhaseAnimator|KeyframeAnimator|UIViewPropertyAnimator|CABasicAnimation` +
 			`|CASpringAnimation|CAKeyframeAnimation|CATransition|CAAnimationGroup)\b|\bUIView\.(animate|animateKeyframes)\b` +
 			`|\.(animation|transition|transaction|phaseAnimator|keyframeAnimator)\b`,
-		ExcludedMatchKinds: code,
+		ExcludedMatchKinds: prose,
 		Message:            "Motion comes from DesignSystem's Motion (ContentSwitch, ScrollGlide), never its own animation (RFC 6.4)",
 	},
 }

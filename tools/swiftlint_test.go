@@ -26,9 +26,10 @@ import (
 const swiftLintConfig = "ios/.swiftlint.yml"
 
 // The SwiftLint configuration, ios/.swiftlint.yml, reports each literal and system style in testdata/swiftlint's
-// feature module, and each animation outside DesignSystem's Motion folder, the benchmark's too, at its want mark, and
-// nothing else: not DesignSystem's own values and styles, not its Motion folder's animation, not the timeline
-// benchmark's control list's, not a comment or a string, not what a feature may write. The fixture is linted in a copy
+// feature module, each animation outside DesignSystem's Motion folder, the benchmark's too, and each name and comment
+// proposal 0029 refuses, at its want mark, and nothing else: not DesignSystem's own values and styles, not its Motion
+// folder's animation, not the timeline benchmark's control list's, not a comment or a string, not what a feature may
+// write, not a name an exemption keeps or a comment that says why. The fixture is linted in a copy
 // with the configuration beside it, as check:swiftlint lints ios/, because SwiftLint lints only the configuration's own
 // included folders.
 func TestSwiftLintRulesOnTheFixture(t *testing.T) {
@@ -43,7 +44,7 @@ func TestSwiftLintBansWhatTheTokensName(t *testing.T) {
 	t.Parallel()
 	var b strings.Builder
 	b.WriteString("import SwiftUI\nimport UIKit\n\n// Each name a token may take, at its mark.\n")
-	b.WriteString("func names(_ label: UILabel, _ text: Text) {\n")
+	b.WriteString("func paint(_ label: UILabel, _ text: Text) {\n")
 	for _, name := range tokens.IOSSystemColours() {
 		fmt.Fprintf(&b, "    label.textColor = .%s // want \"semantic system colour\"\n", name)
 	}

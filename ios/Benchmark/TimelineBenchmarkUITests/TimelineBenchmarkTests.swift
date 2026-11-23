@@ -8,21 +8,21 @@ import XCTest
 ///   the reply sheet. Its summary and incidents are attached to the result as TIMELINE-JUMPS <list>.
 @MainActor
 final class TimelineBenchmarkTests: XCTestCase {
-    func testCollectionFlingsThroughTheLoadedChat() { flings(list: "collection", stream: "preload") }
-    func testStackFlingsThroughTheLoadedChat() { flings(list: "stack", stream: "preload") }
-    func testCollectionFlingsWhileTheStreamPlays() { flings(list: "collection", stream: "live") }
-    func testStackFlingsWhileTheStreamPlays() { flings(list: "stack", stream: "live") }
+    func testCollectionFlingsThroughTheLoadedChat() { measureFlings(list: "collection", stream: "preload") }
+    func testStackFlingsThroughTheLoadedChat() { measureFlings(list: "stack", stream: "preload") }
+    func testCollectionFlingsWhileTheStreamPlays() { measureFlings(list: "collection", stream: "live") }
+    func testStackFlingsWhileTheStreamPlays() { measureFlings(list: "stack", stream: "live") }
     /// The chosen list never jumps: no hold moves, no follow misses, nothing moves late, and rows are drawn wherever
     /// they should be. And a drag while it glides at the bottom takes it into history: the first leaves it more than a
     /// screen above the bottom.
     func testCollectionHoldsWhatIsVisible() {
-        let summary = jumps(list: "collection")
+        let summary = measureJumps(list: "collection")
         XCTAssertEqual(count(summary), 0)
-        XCTAssertEqual(blank(summary), 0)
-        XCTAssertGreaterThan(firstScroll(summary) ?? 0, 1000)
+        XCTAssertEqual(parseBlank(summary), 0)
+        XCTAssertGreaterThan(parseFirstScroll(summary) ?? 0, 1000)
     }
     /// The other candidate's jumps are measured, not judged.
-    func testStackHoldsWhatIsVisible() { jumps(list: "stack") }
+    func testStackHoldsWhatIsVisible() { measureJumps(list: "stack") }
 
     private func launch(list: String, stream: String, meter: Bool, interval: Int) -> (XCUIApplication, XCUIElement) {
         let app = XCUIApplication()
@@ -36,7 +36,7 @@ final class TimelineBenchmarkTests: XCTestCase {
         return (app, timeline)
     }
 
-    private func flings(list: String, stream: String) {
+    private func measureFlings(list: String, stream: String) {
         let (app, timeline) = launch(list: list, stream: stream, meter: false, interval: 60)
         if stream == "preload" {
             let ended = app.staticTexts.matching(NSPredicate(format: "label == %@", "stream ended")).firstMatch
@@ -50,14 +50,14 @@ final class TimelineBenchmarkTests: XCTestCase {
         ]
         // Paces the journey: two seconds of the loaded chat at rest, or of the stream, before the flings.
         sleep(2)
-        let before = pacer(app)
+        let before = readPacer(app)
         measure(metrics: metrics, options: options) {
             for _ in 0..<5 { timeline.swipeDown(velocity: .fast) }
             for _ in 0..<5 { timeline.swipeUp(velocity: .fast) }
         }
         // The pacer publishes once a second: two publications after the flings count the frames they drew.
         for _ in 0..<2 { waitForChange(of: app.staticTexts["pacer"]) }
-        let after = pacer(app)
+        let after = readPacer(app)
         let hitches = XCTAttachment(
             string: "hitches \(after[0] - before[0]) late \(after[1] - before[1]) ms frames \(after[2] - before[2])")
         hitches.name = "TIMELINE-HITCHES \(list) \(stream)"
@@ -88,13 +88,13 @@ final class TimelineBenchmarkTests: XCTestCase {
     }
 
     /// The frame pacer's hitch count, hitch time in milliseconds and frame count so far.
-    private func pacer(_ app: XCUIApplication) -> [Int] {
+    private func readPacer(_ app: XCUIApplication) -> [Int] {
         let words = app.staticTexts["pacer"].label.split(separator: " ")
         return [1, 3, 5].map { words.indices.contains($0) ? Int(words[$0]) ?? 0 : 0 }
     }
 
     @discardableResult
-    private func jumps(list: String) -> String {
+    private func measureJumps(list: String) -> String {
         let (app, timeline) = launch(list: list, stream: "live", meter: true, interval: 100)
         let meter = app.staticTexts["meter"]
         // Paces the journey: twelve seconds of the stream at the bottom.
@@ -132,12 +132,12 @@ final class TimelineBenchmarkTests: XCTestCase {
     }
 
     /// How far above the bottom, in points, the user's first scroll left the list, from the meter's summary.
-    private func firstScroll(_ summary: String) -> Int? {
+    private func parseFirstScroll(_ summary: String) -> Int? {
         summary.components(separatedBy: "scrolls [").dropFirst().first?.split(separator: " ").first.flatMap { Int($0) }
     }
 
     /// The frames in which the meter found rows not drawn where they should be, from its summary.
-    private func blank(_ summary: String) -> Int? {
+    private func parseBlank(_ summary: String) -> Int? {
         summary.components(separatedBy: "blank ").dropFirst().first?.split(separator: "/").first.flatMap { Int($0) }
     }
 

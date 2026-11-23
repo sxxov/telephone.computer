@@ -69,7 +69,7 @@ final class StackPlaces: FrameReader {
     var geometry: ScrollGeometry?
     var scrolling = false
 
-    func frame(at time: CFTimeInterval) -> TimelineFrame? {
+    func readFrame(at time: CFTimeInterval) -> TimelineFrame? {
         guard let geometry else { return nil }
         let top = geometry.contentOffset.y + geometry.contentInsets.top
         let bottom = geometry.visibleRect.maxY - geometry.contentInsets.bottom

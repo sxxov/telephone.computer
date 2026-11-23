@@ -43,31 +43,31 @@ public final class ScrollGlide: NSObject {
         trailing = start - end
         glides.append(Glide(began: nil, distance: distance))
         guard link == nil else { return }
-        let link = CADisplayLink(target: self, selector: #selector(frame))
+        let link = CADisplayLink(target: self, selector: #selector(advance))
         link.preferredFrameRateRange = .motion
         link.add(to: .main, forMode: .common)
         self.link = link
     }
 
     /// How far the glides will still have to travel at a moment: zero at rest. A glide not yet begun begins then.
-    public func trailing(at time: CFTimeInterval) -> CGFloat {
-        glides.reduce(0) { sum, glide in sum + glide.left(at: time) }
+    public func measureTrailing(at time: CFTimeInterval) -> CGFloat {
+        glides.reduce(0) { sum, glide in sum + glide.measureLeft(at: time) }
     }
 
     /// Stops the glides where they are drawn, so a drag that begins moves the content from there. It does nothing at
     /// rest.
-    public func catchGlides() {
+    public func stopGlides() {
         stop()
     }
 
-    @objc private func frame(_ link: CADisplayLink) {
+    @objc private func advance(_ link: CADisplayLink) {
         guard let view else { return stop() }
         standing += view.contentOffset.y - given
         for index in glides.indices where glides[index].began == nil {
             glides[index].began = link.timestamp
         }
-        glides.removeAll { abs($0.left(at: link.targetTimestamp)) < 0.01 }
-        trailing = trailing(at: link.targetTimestamp)
+        glides.removeAll { abs($0.measureLeft(at: link.targetTimestamp)) < 0.01 }
+        trailing = measureTrailing(at: link.targetTimestamp)
         view.contentOffset.y = standing + trailing
         given = view.contentOffset.y
         if glides.isEmpty { stop() }
@@ -88,7 +88,7 @@ private struct Glide {
     let distance: CGFloat
 
     /// How far it has still to travel at a moment, on the glide spring; a glide not yet begun has all its way to go.
-    func left(at time: CFTimeInterval) -> CGFloat {
+    func measureLeft(at time: CFTimeInterval) -> CGFloat {
         let spring = Tokens.Motion.spatialGlide
         return distance * (1 - spring.value(target: 1, time: max(0, time - (began ?? time))))
     }

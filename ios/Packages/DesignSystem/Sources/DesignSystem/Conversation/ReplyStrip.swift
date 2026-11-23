@@ -66,20 +66,20 @@ public struct ReplyStrip: View {
             Board(page: .conversation) {
                 Sample("Replying, with three suggestions") {
                     ReplyStrip(
-                        quote: .sample("Are we still on for lunch tomorrow?", senderName: "Aisyah Rahman"),
+                        quote: .makeSample("Are we still on for lunch tomorrow?", senderName: "Aisyah Rahman"),
                         suggestions: 3, onOpen: {}, onClose: {})
                 }
                 Sample("Replying, with none") {
                     ReplyStrip(
-                        quote: .sample("I'll be there at 12:15", fromMe: true), onOpen: {}, onClose: {})
+                        quote: .makeSample("I'll be there at 12:15", fromMe: true), onOpen: {}, onClose: {})
                 }
                 Sample("Replying to a photo with no caption, as tall as replying to words") {
                     ReplyStrip(
-                        quote: .sample("", senderName: "Aisyah Rahman", kind: .photo), onOpen: {}, onClose: {})
+                        quote: .makeSample("", senderName: "Aisyah Rahman", kind: .photo), onOpen: {}, onClose: {})
                 }
                 Sample("Replying to the person's own voice note") {
                     ReplyStrip(
-                        quote: .sample("", fromMe: true, kind: .voice, durationMs: 7_000), suggestions: 2,
+                        quote: .makeSample("", fromMe: true, kind: .voice, durationMs: 7_000), suggestions: 2,
                         onOpen: {}, onClose: {})
                 }
             }

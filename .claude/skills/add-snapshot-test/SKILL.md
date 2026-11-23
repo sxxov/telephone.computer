@@ -16,7 +16,7 @@ description: Snapshot a design system component's board or a feature screen (L3)
    in the order a person meets it; `tools/catalogue` fails until you do. A feature screen's preview draws one view of
    its own, which its snapshot draws too: under `#if DEBUG`, a `public struct <Screen><State>: View` that builds the
    screen from the core's generated fake, and `#Preview("<State>") { <Screen><State>() }` on one line, listed in
-   `ios/Packages/DesignSystem/Catalogue/Pages/Screens.swift#CatalogueScreen.all`.
+   `ios/Packages/DesignSystem/Catalogue/Pages/CatalogueScreen.swift#CatalogueScreen.all`.
 4. Record what changed, then run again to verify:
    - Android: `gradle -p android :designsystem:recordRoborazziDebug` (a feature: its module), then
      `mise run test:android-l3`;

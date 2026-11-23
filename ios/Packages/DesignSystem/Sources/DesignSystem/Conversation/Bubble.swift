@@ -104,13 +104,13 @@ extension TimelineRow {
     /// A message row of text with nothing else, as a skeleton stands in for one and as the boards build theirs: no
     /// quote, no reactions and no memory mark, sent at the epoch, whose time the bubble does not read, alone in its run
     /// unless run says otherwise. change sets what else a board shows.
-    static func sample(
+    static func makeSample(
         _ text: String, fromMe: Bool = false, status: MessageStatus = .read, run: RunPosition = .alone,
         _ change: (inout TimelineRow) -> Void = { _ in }
     ) -> TimelineRow {
         var row = TimelineRow(
             key: text, fromMe: fromMe, text: text, sentAt: Date(timeIntervalSince1970: 0), status: status,
-            quote: .empty, memory: .noMemoryMark, run: run, summary: .sample(text, fromMe: fromMe))
+            quote: .empty, memory: .noMemoryMark, run: run, summary: .makeSample(text, fromMe: fromMe))
         change(&row)
         return row
     }
@@ -146,73 +146,75 @@ struct ReactionsCapsule: View {
             Board(page: .conversation) {
                 Sample("A run from someone, then the person's own: sending, sent, delivered, read") {
                     VStack(spacing: 0) {
-                        Bubble(.sample("Are we still on for lunch?", run: .first), time: "09:38")
+                        Bubble(.makeSample("Are we still on for lunch?", run: .first), time: "09:38")
                         Bubble(
-                            .sample("I can book the place near the station, they open at noon", run: .last),
+                            .makeSample("I can book the place near the station, they open at noon", run: .last),
                             time: "09:38")
-                        Bubble(.sample("Yes!", fromMe: true, run: .first), time: "09:40")
-                        Bubble(.sample("Book it", fromMe: true, status: .delivered, run: .middle), time: "09:40")
+                        Bubble(.makeSample("Yes!", fromMe: true, run: .first), time: "09:40")
+                        Bubble(.makeSample("Book it", fromMe: true, status: .delivered, run: .middle), time: "09:40")
                         Bubble(
-                            .sample("I'll be there at 12:15", fromMe: true, status: .sent, run: .middle),
+                            .makeSample("I'll be there at 12:15", fromMe: true, status: .sent, run: .middle),
                             time: "09:41")
-                        Bubble(.sample("Bringing the book", fromMe: true, status: .pending, run: .last), time: "09:41")
+                        Bubble(
+                            .makeSample("Bringing the book", fromMe: true, status: .pending, run: .last), time: "09:41")
                     }
                     .padding(.horizontal, Tokens.Layout.screenMarginList)
                 }
                 Sample("The time beside the last line when it fits, under it when not; as wide as the longest line") {
                     VStack(spacing: 0) {
-                        Bubble(.sample("Ok"), time: "10:02")
-                        Bubble(.sample("The table is booked for twelve, by the window, under my name"), time: "10:03")
+                        Bubble(.makeSample("Ok"), time: "10:02")
                         Bubble(
-                            .sample("We're on the second floor, take the lift on the left of the stairs"),
+                            .makeSample("The table is booked for twelve, by the window, under my name"), time: "10:03")
+                        Bubble(
+                            .makeSample("We're on the second floor, take the lift on the left of the stairs"),
                             time: "10:04")
-                        Bubble(.sample("Short line,\nand a second", fromMe: true), time: "10:05")
+                        Bubble(.makeSample("Short line,\nand a second", fromMe: true), time: "10:05")
                     }
                     .padding(.horizontal, Tokens.Layout.screenMarginList)
                 }
                 Sample("One message at each status, the same width at every one") {
                     VStack(spacing: 0) {
                         ForEach([MessageStatus.pending, .sent, .delivered, .read, .failedRetryable], id: \.self) {
-                            Bubble(.sample("On my way", fromMe: true, status: $0), time: "09:41", onRetry: {})
+                            Bubble(.makeSample("On my way", fromMe: true, status: $0), time: "09:41", onRetry: {})
                         }
                     }
                     .padding(.horizontal, Tokens.Layout.screenMarginList)
                 }
                 Sample("In a group: the name on a run's first only, a quote, reactions, edited") {
                     VStack(spacing: 0) {
-                        Bubble(.sample("Dinner at 7", run: .first) { $0.senderName = "Mum" }, time: "18:02")
+                        Bubble(.makeSample("Dinner at 7", run: .first) { $0.senderName = "Mum" }, time: "18:02")
                         Bubble(
-                            .sample("Don't be late", run: .last) {
+                            .makeSample("Don't be late", run: .last) {
                                 $0.senderName = "Mum"
                                 $0.reactions = [.init(emoji: "👍", count: 3), .init(emoji: "❤️", count: 1)]
                             }, time: "18:02")
                         Bubble(
-                            .sample("On it", fromMe: true) {
+                            .makeSample("On it", fromMe: true) {
                                 $0.quote = .message(
-                                    .init(summary: .sample("Dinner at 7, don't be late", senderName: "Mum")))
+                                    .init(summary: .makeSample("Dinner at 7, don't be late", senderName: "Mum")))
                                 $0.edited = true
                             }, time: "18:05")
                         Bubble(
-                            .sample("Can someone pick up the cake? 🎂") {
+                            .makeSample("Can someone pick up the cake? 🎂") {
                                 $0.senderName = "Daniel"
-                                $0.quote = .message(.init(summary: .sample("On it", fromMe: true)))
+                                $0.quote = .message(.init(summary: .makeSample("On it", fromMe: true)))
                             }, time: "18:06")
                     }
                     .padding(.horizontal, Tokens.Layout.screenMarginList)
                 }
                 Sample("Memories: marked, and room kept while they are read") {
                     VStack(spacing: 0) {
-                        Bubble(.sample("The meeting moved to Thursday at 3") { $0.memory = .marked }, time: "11:20")
-                        Bubble(.sample("Noted", fromMe: true) { $0.memory = .pending }, time: "11:21")
+                        Bubble(.makeSample("The meeting moved to Thursday at 3") { $0.memory = .marked }, time: "11:20")
+                        Bubble(.makeSample("Noted", fromMe: true) { $0.memory = .pending }, time: "11:21")
                     }
                     .padding(.horizontal, Tokens.Layout.screenMarginList)
                 }
                 Sample("Deleted, and failed") {
                     VStack(spacing: 0) {
-                        Bubble(.sample("") { $0.deleted = true }, time: "12:00")
-                        Bubble(.sample("", fromMe: true) { $0.deleted = true }, time: "12:01")
+                        Bubble(.makeSample("") { $0.deleted = true }, time: "12:00")
+                        Bubble(.makeSample("", fromMe: true) { $0.deleted = true }, time: "12:01")
                         Bubble(
-                            .sample("See you there", fromMe: true, status: .failedRetryable), time: "12:02",
+                            .makeSample("See you there", fromMe: true, status: .failedRetryable), time: "12:02",
                             onRetry: {})
                     }
                     .padding(.horizontal, Tokens.Layout.screenMarginList)

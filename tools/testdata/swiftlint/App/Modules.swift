@@ -5,7 +5,7 @@ import Foundation
 struct Modules {
     let token: String
 
-    func leak(_ tokens: [String]) {
+    func report(_ tokens: [String]) {
         Swift .print(token) // want "prints and logs nothing"
         Swift
             .print(token) // want "prints and logs nothing"
@@ -24,7 +24,7 @@ struct Modules {
             .precondition(tokens.isEmpty, "the session is gone")
     }
 
-    func otherModules(_ tokens: [String]) {
+    func reportThroughOtherModules(_ tokens: [String]) {
         // NSLog after any module's dot, or any value's: no value has a method of that name.
         UIKit.NSLog("%@", token) // want "prints and logs nothing"
         UIKit
@@ -32,7 +32,7 @@ struct Modules {
         _ = tokens.map(UIKit.NSLogv) // want "prints and logs nothing"
     }
 
-    func commented() {
+    func reportInComments() {
         // A comment between a module's name and its dot.
         Swift // a note
             .print(token) // want "prints and logs nothing"

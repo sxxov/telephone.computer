@@ -30,9 +30,9 @@ public final class GoCoreTransport: CoreTransport, Sendable {
     }
 }
 
-/// owned copies bytes the core passed, which gomobile lends without copying until that call returns (RFC §5.5). No
-/// bytes is an empty answer.
-private func owned(_ lent: Data?) -> Data {
+/// gomobile lends the core's bytes without copying them, and only until the call returns (RFC §5.5), so they are
+/// copied before they are kept. No bytes is an empty answer.
+private func copyLent(_ lent: Data?) -> Data {
     lent.map { $0.withUnsafeBytes { Data($0) } } ?? Data()
 }
 
@@ -48,7 +48,7 @@ private final class Answer: NSObject, ApiSinkProtocol, Sendable {
     }
 
     func next(_ answer: Data?) {
-        let copy = owned(answer)
+        let copy = copyLent(answer)
         self.answer.withLock { $0 = copy }
     }
 
@@ -70,7 +70,7 @@ private final class Updates: NSObject, ApiSinkProtocol, Sendable {
     }
 
     func next(_ answer: Data?) {
-        continuation.yield(owned(answer))
+        continuation.yield(copyLent(answer))
     }
 
     func done(_ err: (any Error)?) {
@@ -87,6 +87,6 @@ private final class Host: NSObject, ApiPlatformHostProtocol, Sendable {
     }
 
     func call(_ method: String?, request: Data?) throws -> Data {
-        try host.answer(method ?? "", owned(request))
+        try host.answer(method ?? "", copyLent(request))
     }
 }

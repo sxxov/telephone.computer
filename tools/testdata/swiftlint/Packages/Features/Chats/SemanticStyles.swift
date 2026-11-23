@@ -31,7 +31,7 @@ struct SemanticStyles: View {
     }
 
     // UIKit's semantic colours and text styles, with no type named.
-    func style(_ label: UILabel) {
+    func paint(_ label: UILabel) {
         label.textColor = .secondaryLabel // want "semantic system colour"
         label.backgroundColor = .secondarySystemGroupedBackground // want "semantic system colour"
         label.highlightedTextColor = .tintColor // want "semantic system colour"

@@ -5,7 +5,7 @@ import Foundation
 struct Traps {
     let token: String
 
-    func keyed(_ pairs: [(String, Int)]) throws -> [[String: Int]] {
+    func buildDictionaries(_ pairs: [(String, Int)]) throws -> [[String: Int]] {
         try [
             Dictionary(uniqueKeysWithValues: pairs), // want "A crash's message is fixed text"
             .init(uniqueKeysWithValues: pairs), // want "A crash's message is fixed text"

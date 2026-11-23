@@ -44,7 +44,7 @@ func problems(files map[string]string, c catalogue, list string) []string {
 func TestEachPreviewItsListLeavesOutIsReported(t *testing.T) {
 	t.Parallel()
 	boards := catalogue{list: "Catalogue.boards", file: "Catalogue.swift"}
-	screens := catalogue{list: "CatalogueScreen.all", file: "Screens.swift"}
+	screens := catalogue{list: "CatalogueScreen.all", file: "CatalogueScreen.swift"}
 	list := `[CatalogueBoard("Bubble", BubbleBoard()), CatalogueBoard("Suggestions", SuggestionGroupBoard())]
 		[CatalogueScreen("InboxList", "TwoChats", InboxListTwoChats())]`
 	cases := []struct {

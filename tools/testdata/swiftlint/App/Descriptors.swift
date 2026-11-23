@@ -5,7 +5,7 @@ import Foundation
 struct Descriptors {
     let token: String
 
-    func paths(_ path: String) throws {
+    func checkPaths(_ path: String) throws {
         _ = fopen("/dev/stderr", "w") // want "prints and logs nothing"
         _ = open("/dev/fd/2", O_WRONLY) // want "prints and logs nothing"
         _ = FileHandle(forWritingAtPath: "/dev/stdout") // want "prints and logs nothing"
@@ -22,7 +22,7 @@ struct Descriptors {
         _ = open("/dev/fd/12", O_WRONLY)
     }
 
-    func numbers(_ number: Int32) {
+    func checkNumbers(_ number: Int32) {
         _ = dup(2) // want "prints and logs nothing"
         _ = dup2(1, 5) // want "prints and logs nothing"
         _ = fcntl(2, F_DUPFD, 3) // want "prints and logs nothing"
@@ -36,7 +36,7 @@ struct Descriptors {
         _ = FileHandle(fileDescriptor: 10)
     }
 
-    func unread(_ tokens: [String]) {
+    func checkUnread(_ tokens: [String]) {
         dump("\(token.appending(", to: "))") // want "prints and logs nothing"
         dump(#"\#(token)", to: x"#) // want "prints and logs nothing"
         precondition(tokens.contains("\(String("\""))"), "\(token)") // want "A crash's message is fixed text"
@@ -46,7 +46,7 @@ struct Descriptors {
         dump("\(token.count)", to: &text)
     }
 
-    func relative() {
+    func checkRelative() {
         // From the working directory, which is / for an app.
         _ = FileHandle(forWritingAtPath: "dev/stderr") // want "prints and logs nothing"
         _ = fopen("dev/fd/../stdout", "w") // want "prints and logs nothing"
@@ -56,7 +56,7 @@ struct Descriptors {
         _ = FileHandle(forWritingAtPath: "devices/stderr")
     }
 
-    func computed() {
+    func checkComputed() {
         // A descriptor worked out from a number of 3 or more.
         _ = FileHandle(fileDescriptor: 3 - 1) // want "prints and logs nothing"
         _ = FileHandle(fileDescriptor: 10 / 5, closeOnDealloc: false) // want "prints and logs nothing"
@@ -66,14 +66,14 @@ struct Descriptors {
         _ = FileHandle(fileDescriptor: 30)
     }
 
-    func system() throws {
+    func checkSystem() throws {
         // swift-system's descriptors, and pwritev.
         _ = FileDescriptor(rawValue: 2) // want "prints and logs nothing"
         try FileDescriptor(rawValue: 1).writeAll(Data(token.utf8)) // want "prints and logs nothing"
         _ = pwritev(2, nil, 0, 0) // want "prints and logs nothing"
     }
 
-    func escaped() {
+    func checkEscaped() {
         // A printable character spelled as an escape, as a path may be to slip past standard_stream_path.
         _ = FileHandle(forWritingAtPath: "/dev/std\u{65}rr") // want "spells a printable character as itself"
         _ = FileHandle(forWritingAtPath: "/dev/fd/\u{0032}") // want "spells a printable character as itself"
@@ -83,7 +83,7 @@ struct Descriptors {
         _ = "\u{1F600}\u{A0}\u{7}\u{0}"
     }
 
-    func rawEscaped() {
+    func checkRawEscaped() {
         // In a raw string, an escape takes the string's #s.
         _ = FileHandle(forWritingAtPath: #"/dev/std\#u{65}rr"#) // want "spells a printable character as itself"
         _ = ##"\##u{41}"## // want "spells a printable character as itself"
@@ -92,7 +92,7 @@ struct Descriptors {
         _ = #"\#u{1F600}"#
     }
 
-    func dispatched() {
+    func checkDispatched() {
         // Dispatch's write, whose descriptor is labelled toFileDescriptor:.
         DispatchIO.write(
             toFileDescriptor: 2, data: DispatchData.empty, runningHandlerOn: .main // want "prints and logs nothing"

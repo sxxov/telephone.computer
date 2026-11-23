@@ -46,20 +46,20 @@ struct Literals: View {
         }
     }
 
-    func idiom() -> Bool {
+    func isPhone() -> Bool {
         UIDevice.current.userInterfaceIdiom == .phone // want "checks no platform"
     }
 
-    func inter() -> UIFont? { // want "names no Color or Font type"
+    func makeInter() -> UIFont? { // want "names no Color or Font type"
         UIFont(name: "Inter", size: size) // want "names no Color or Font type"
     }
 
-    func onMac() -> Bool {
+    func isOnMac() -> Bool {
         ProcessInfo.processInfo.isiOSAppOnMac // want "checks no platform"
             || ProcessInfo.processInfo.isMacCatalystApp // want "checks no platform"
     }
 
-    func newer() -> Bool {
+    func isNewer() -> Bool {
         if #available(iOS 27, *) { // want "checks no platform" // want "numbers from DesignSystem"
             return true
         }
@@ -77,7 +77,7 @@ struct Implicit {
         flag ? .red : .blue // want "takes its colours" // want "takes its colours"
     }
 
-    func last() -> Color { // want "names no Color or Font type"
+    func pickLast() -> Color { // want "names no Color or Font type"
         return .purple // want "takes its colours"
     }
 }
@@ -86,7 +86,7 @@ struct Implicit {
 struct Untyped {
     let swatch = #colorLiteral(red: 0, green: 0, blue: 0, alpha: 0) // want "takes its colours"
 
-    func tint(_ view: UIView) {
+    func paint(_ view: UIView) {
         view.tintColor = .systemRed // want "takes its colours"
     }
 }

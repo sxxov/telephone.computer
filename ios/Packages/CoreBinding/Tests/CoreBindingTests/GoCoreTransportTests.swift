@@ -5,10 +5,10 @@ import Testing
 
 // These run the real Go core, bound into Core.xcframework, on the Simulator: the seam gomobile adds.
 
-let core = CoreAPIClient(transport: GoCoreTransport(host: deviceHost()))
+let core = CoreAPIClient(transport: GoCoreTransport(host: makeDeviceHost()))
 
 /// A host that names the device's time zone, as the app does: the core reads it each time a timeline opens.
-func deviceHost() -> FakePlatformHost {
+func makeDeviceHost() -> FakePlatformHost {
     var host = FakePlatformHost()
     host.onTimeZone = { TimeZoneResponse(name: TimeZone.current.identifier) }
     return host

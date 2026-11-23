@@ -45,25 +45,25 @@ final class JumpMeter {
     @ObservationIgnored private var closed: Window?
 
     /// Opens the window of an update, before the model applies it to rows.
-    func willApply(_ update: Observed<TimelineRow>, to rows: [TimelineRow]) {
+    func openWindow(applying update: Observed<TimelineRow>, to rows: [TimelineRow]) {
         applied += 1
         guard case .changes(let changed, let changes) = update, let keys = update.keys else { return }
-        let kind = Self.kind(of: changes, rows: changed, before: rows)
+        let kind = Self.classifyKind(of: changes, rows: changed, before: rows)
         let touched = Set(keys.touched.map(AnyHashable.init))
         open(kind: kind, touched: touched, follows: kind == "append" && last?.atBottom == true)
     }
 
     /// Opens the window of a change of the viewport's height.
-    func willChangeInset(_ kind: String) {
+    func openInsetWindow(_ kind: String) {
         open(kind: kind, touched: [], follows: false)
     }
 
-    func frame(_ read: TimelineFrame) {
+    func judge(_ read: TimelineFrame) {
         var frame = read
         frame.updates = applied
         defer { last = frame }
         tally.frames += 1
-        if frame.blank > max(0.5, tally.blank.largest) { note("blank \(Self.points(frame.blank)) pt", in: frame) }
+        if frame.blank > max(0.5, tally.blank.largest) { note("blank \(Self.formatPoints(frame.blank)) pt", in: frame) }
         tally.blank.note(frame.blank)
         if !frame.atBottom { tally.history += 1 }
         track(scrollIn: frame)
@@ -71,11 +71,11 @@ final class JumpMeter {
             open.inView = true
             window = open
         }
-        if let last { between(last, frame) }
+        if let last { judgeMotion(last, frame) }
         guard var open = window else { return }
         if frame.scrolling { open.disturbed = true }
         if let anchor = open.anchor {
-            if let rise = frame.standingRise(of: anchor) {
+            if let rise = frame.measureStandingRise(of: anchor) {
                 open.drift = max(open.drift, abs(rise - open.rise + frame.glided - open.start.glided))
             } else {
                 open.lost = true
@@ -98,16 +98,16 @@ final class JumpMeter {
     }
 
     /// Judges the motion of the rows the open window leaves alone, from one frame to the next.
-    private func between(_ before: TimelineFrame, _ after: TimelineFrame) {
+    private func judgeMotion(_ before: TimelineFrame, _ after: TimelineFrame) {
         let touched = window?.touched ?? []
         let glide = after.glided - before.glided
         var drawn: [CGFloat] = []
         var standing: [CGFloat] = []
         for key in after.rows.keys where !touched.contains(key) {
-            if let now = after.rise(of: key), let then = before.rise(of: key) {
+            if let now = after.measureRise(of: key), let then = before.measureRise(of: key) {
                 drawn.append(now - then)
             }
-            if let now = after.standingRise(of: key), let then = before.standingRise(of: key) {
+            if let now = after.measureStandingRise(of: key), let then = before.measureStandingRise(of: key) {
                 standing.append(now - then + glide)
             }
         }
@@ -134,10 +134,10 @@ final class JumpMeter {
         tally.tears.note(tear)
         steps.append(pace)
         if steps.count > 3 { steps.removeFirst() }
-        if steps.count == 3, Self.spike(steps) { tally.spikes += 1 }
+        if steps.count == 3, Self.isSpike(steps) { tally.spikes += 1 }
     }
 
-    private static func spike(_ steps: [CGFloat]) -> Bool {
+    private static func isSpike(_ steps: [CGFloat]) -> Bool {
         abs(steps[1] - steps[0]) > 24 && abs(steps[1] - steps[2]) > 24 && abs(steps[0] - steps[2]) < 12
     }
 
@@ -145,25 +145,25 @@ final class JumpMeter {
         let window = window.map { " (follows \($0.follows))" } ?? ""
         let top = after.viewport.lowerBound - before.viewport.lowerBound
         note(
-            "\(what) \(Self.points(moved)) pt, top \(Self.points(top))"
-                + " bottom \(Self.points(after.viewport.upperBound - before.viewport.upperBound))"
-                + " content \(Self.points(after.content - before.content))"
-                + " trailing \(Self.points(before.trailing))>\(Self.points(after.trailing))"
-                + " glided \(Self.points(after.glided - before.glided))"
+            "\(what) \(Self.formatPoints(moved)) pt, top \(Self.formatPoints(top))"
+                + " bottom \(Self.formatPoints(after.viewport.upperBound - before.viewport.upperBound))"
+                + " content \(Self.formatPoints(after.content - before.content))"
+                + " trailing \(Self.formatPoints(before.trailing))>\(Self.formatPoints(after.trailing))"
+                + " glided \(Self.formatPoints(after.glided - before.glided))"
                 + " atBottom \(before.atBottom)>\(after.atBottom)\(window)"
-                + Self.resized(before, after),
+                + Self.describeResized(before, after),
             at: after.time)
     }
 
     /// The visible rows whose height changed between two frames: how much, and how far above the bottom each stands.
-    private static func resized(_ before: TimelineFrame, _ after: TimelineFrame) -> String {
+    private static func describeResized(_ before: TimelineFrame, _ after: TimelineFrame) -> String {
         let changes = after.rows.compactMap { key, place -> String? in
             guard let old = before.rows[key] else { return nil }
             let grown =
                 (place.standing.upperBound - place.standing.lowerBound)
                 - (old.standing.upperBound - old.standing.lowerBound)
             guard abs(grown) > 0.5 else { return nil }
-            return "\(points(grown))@\(points(after.standingRise(of: key) ?? 0))"
+            return "\(formatPoints(grown))@\(formatPoints(after.measureStandingRise(of: key) ?? 0))"
         }
         let new = after.rows.keys.filter { before.rows[$0] == nil }.count
         return " resized [\(changes.joined(separator: " "))] new \(new)"
@@ -174,8 +174,8 @@ final class JumpMeter {
         let below = (frame.rows.values.map(\.drawn.lowerBound).min() ?? 0) - frame.drawnViewport.lowerBound
         let above = frame.drawnViewport.upperBound - (frame.rows.values.map(\.drawn.upperBound).max() ?? 0)
         note(
-            "\(blank), rows \(Self.points(below)) pt below the top, \(Self.points(above)) pt above the bottom,"
-                + " trailing \(Self.points(frame.trailing))",
+            "\(blank), rows \(Self.formatPoints(below)) pt below the top,"
+                + " \(Self.formatPoints(above)) pt above the bottom, trailing \(Self.formatPoints(frame.trailing))",
             at: frame.time)
     }
 
@@ -190,7 +190,7 @@ final class JumpMeter {
         incidents.append("\(incident), \(context), scrolled \(scrolled > 0 ? since(scrolled) : "never") ago")
     }
 
-    private static func points(_ value: CGFloat) -> String { String(format: "%.1f", value) }
+    private static func formatPoints(_ value: CGFloat) -> String { String(format: "%.1f", value) }
 
     private func open(kind: String, touched: Set<AnyHashable>, follows: Bool) {
         close()
@@ -200,7 +200,7 @@ final class JumpMeter {
         }
         window = Window(
             kind: kind, opened: last.time, start: last, end: last, follows: follows, touched: touched,
-            anchor: anchor?.key, rise: anchor.flatMap { last.standingRise(of: $0.key) } ?? 0,
+            anchor: anchor?.key, rise: anchor.flatMap { last.measureStandingRise(of: $0.key) } ?? 0,
             inView: touched.contains { last.rows[$0] != nil }, disturbed: last.scrolling, endedAtBottom: last.atBottom)
     }
 
@@ -211,19 +211,20 @@ final class JumpMeter {
         if tally.record(window) {
             let what =
                 window.follows
-                ? "follow missed the bottom" : window.lost ? "lost its row" : "moved \(Self.points(window.drift)) pt"
+                ? "follow missed the bottom"
+                : window.lost ? "lost its row" : "moved \(Self.formatPoints(window.drift)) pt"
             let (start, end) = (window.start, window.end)
             note(
-                "\(window.kind) \(what), top \(Self.points(end.viewport.lowerBound - start.viewport.lowerBound))"
-                    + " bottom \(Self.points(end.viewport.upperBound - start.viewport.upperBound))"
-                    + " content \(Self.points(end.content - start.content))",
+                "\(window.kind) \(what), top \(Self.formatPoints(end.viewport.lowerBound - start.viewport.lowerBound))"
+                    + " bottom \(Self.formatPoints(end.viewport.upperBound - start.viewport.upperBound))"
+                    + " content \(Self.formatPoints(end.content - start.content))",
                 at: last.time)
         }
         summary = tally.description
     }
 
     /// The kind of an update, as the stream's events make them.
-    static func kind(of changes: [RowChange], rows: [TimelineRow], before: [TimelineRow]) -> String {
+    static func classifyKind(of changes: [RowChange], rows: [TimelineRow], before: [TimelineRow]) -> String {
         switch changes.first {
         case .insert(let insert) where insert.afterKey.isEmpty && !before.isEmpty: "prepend"
         case .insert(let insert) where insert.afterKey == before.last?.key: "append"

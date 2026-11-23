@@ -51,13 +51,13 @@ public struct CollectionTimeline<Row: ObservedRow, Cell: View>: UIViewRepresenta
         private let glide = ScrollGlide()
 
         func make() -> UICollectionView {
-            let view = AnchoredCollectionView(frame: .zero, collectionViewLayout: Self.layout())
+            let view = AnchoredCollectionView(frame: .zero, collectionViewLayout: Self.makeLayout())
             view.backgroundColor = .clear
             view.keyboardDismissMode = .interactive
             view.accessibilityIdentifier = "timeline"
             view.delegate = self
             view.glide = glide
-            view.willDrag = { [weak self] in self?.catchGlides() }
+            view.willDrag = { [weak self] in self?.stopGlides() }
             let registration = RowRegistration<String> { [weak self] cell, path, _ in
                 guard let self, let row = feed?.rows[path.item], let draw = self.cell else { return }
                 cell.contentConfiguration = UIHostingConfiguration { draw(row) }.margins(.all, 0)
@@ -71,7 +71,7 @@ public struct CollectionTimeline<Row: ObservedRow, Cell: View>: UIViewRepresenta
 
         /// One full-width row per item, as tall as its content; the estimate is a one-line bubble. Each row sets the
         /// room above itself, so the list adds none between them; it keeps the screen's margin at its sides.
-        private static func layout() -> UICollectionViewLayout {
+        private static func makeLayout() -> UICollectionViewLayout {
             let line = UIFont.preferredFont(forTextStyle: Tokens.UIKitTextStyle.body).lineHeight
             let estimate = line * 2 + Tokens.Space.x5
             let size = NSCollectionLayoutSize(
@@ -113,7 +113,7 @@ public struct CollectionTimeline<Row: ObservedRow, Cell: View>: UIViewRepresenta
                 for change in changes {
                     apply(change, rows: changed, to: &snapshot)
                 }
-                land(snapshot, Placement(keys, visible: visibleIDs()))
+                land(snapshot, Placement(keys, visible: listVisibleIDs()))
             }
         }
 
@@ -168,11 +168,11 @@ public struct CollectionTimeline<Row: ObservedRow, Cell: View>: UIViewRepresenta
                 view.layoutIfNeeded()
                 view.holding = false
             } else {
-                let anchor = place.anchor.flatMap { id in viewportTop(of: id).map { (id, $0) } }
+                let anchor = place.anchor.flatMap { id in measureViewportTop(of: id).map { (id, $0) } }
                 UIView.performWithoutAnimation { source.apply(snapshot, animatingDifferences: false) }
                 view.layoutIfNeeded()
                 view.holding = false
-                if let (id, top) = anchor, let now = viewportTop(of: id) {
+                if let (id, top) = anchor, let now = measureViewportTop(of: id) {
                     view.contentOffset.y += now - top
                 }
             }
@@ -191,9 +191,9 @@ public struct CollectionTimeline<Row: ObservedRow, Cell: View>: UIViewRepresenta
 
         /// A drag that starts while the list glides catches it where it is drawn, and the drag moves the rows from
         /// there.
-        private func catchGlides() {
+        private func stopGlides() {
             view?.pinned = false
-            glide.catchGlides()
+            glide.stopGlides()
         }
 
         /// Puts the newest row at the bottom before the frame draws: the rows there size themselves once laid out,
@@ -235,10 +235,10 @@ public struct CollectionTimeline<Row: ObservedRow, Cell: View>: UIViewRepresenta
 
         /// The ids of the rows drawn on screen now, or in the list's glides over the next 1/30 s (four frames at the
         /// display's 120 Hz), top first.
-        private func visibleIDs() -> [String] {
-            let ahead = glide.trailing(at: CACurrentMediaTime() + 1.0 / 30) - glide.trailing
+        private func listVisibleIDs() -> [String] {
+            let ahead = glide.measureTrailing(at: CACurrentMediaTime() + 1.0 / 30) - glide.trailing
             let drawn = viewport.union(viewport.offsetBy(dx: 0, dy: ahead))
-            return laidOut(in: drawn).sorted { $0.1.minY < $1.1.minY }.map(\.0)
+            return listLaidOutRows(in: drawn).sorted { $0.1.minY < $1.1.minY }.map(\.0)
         }
 
         /// The viewport where the list is drawn, in its content: between the top bar and the composer.
@@ -252,7 +252,7 @@ public struct CollectionTimeline<Row: ObservedRow, Cell: View>: UIViewRepresenta
 
         /// The rows the layout places in a part of the content, and their frames: the layout's answer, which holds
         /// between a change and the cells' next pass.
-        private func laidOut(in viewport: CGRect) -> [(String, CGRect)] {
+        private func listLaidOutRows(in viewport: CGRect) -> [(String, CGRect)] {
             guard let view, let source else { return [] }
             let attributes = view.collectionViewLayout.layoutAttributesForElements(in: viewport) ?? []
             return attributes.compactMap { item in
@@ -264,7 +264,7 @@ public struct CollectionTimeline<Row: ObservedRow, Cell: View>: UIViewRepresenta
         }
 
         /// A row's top, in points from the top of the viewport, or nil when it has no layout.
-        private func viewportTop(of id: String) -> CGFloat? {
+        private func measureViewportTop(of id: String) -> CGFloat? {
             guard let view, let path = source?.indexPath(for: id),
                 let attributes = view.layoutAttributesForItem(at: path)
             else { return nil }
@@ -306,34 +306,34 @@ struct Placement {
         var board: Board {
             Board(page: .conversation) {
                 Sample("A chat taller than its room opens at the newest row, every row drawn") {
-                    CollectionTimeline(feed: Self.feed(Self.chat), cell: Self.bubble)
+                    CollectionTimeline(feed: Self.makeFeed(Self.chat), cell: Self.makeBubble)
                         .frame(height: Self.screenRoom)
                 }
                 Sample("A chat shorter than its room starts at the top") {
-                    CollectionTimeline(feed: Self.feed(Array(Self.chat.prefix(2))), cell: Self.bubble)
+                    CollectionTimeline(feed: Self.makeFeed(Array(Self.chat.prefix(2))), cell: Self.makeBubble)
                         .frame(height: Self.screenRoom)
                 }
             }
         }
 
         private static let chat: [TimelineRow] = [
-            .sample("Are we still on for lunch tomorrow?"),
-            .sample("Yes! 12:15 at the usual place?", fromMe: true),
-            .sample("Perfect. Can you book a table by the window?"),
-            .sample("Booked, under my name", fromMe: true),
-            .sample("I might be ten minutes late, the train is slow today", run: .first),
-            .sample("Order me the soup if they have it", run: .last),
-            .sample("No rush, I'll order the drinks", fromMe: true, status: .delivered),
-            .sample("You're the best"),
-            .sample("Bringing the book you lent me", fromMe: true, status: .sent),
+            .makeSample("Are we still on for lunch tomorrow?"),
+            .makeSample("Yes! 12:15 at the usual place?", fromMe: true),
+            .makeSample("Perfect. Can you book a table by the window?"),
+            .makeSample("Booked, under my name", fromMe: true),
+            .makeSample("I might be ten minutes late, the train is slow today", run: .first),
+            .makeSample("Order me the soup if they have it", run: .last),
+            .makeSample("No rush, I'll order the drinks", fromMe: true, status: .delivered),
+            .makeSample("You're the best"),
+            .makeSample("Bringing the book you lent me", fromMe: true, status: .sent),
         ]
 
-        private static func bubble(_ row: TimelineRow) -> Bubble {
+        private static func makeBubble(_ row: TimelineRow) -> Bubble {
             Bubble(row, time: "09:41")
         }
 
         /// A feed that has sent the rows whole, as the core's first snapshot does.
-        private static func feed(_ rows: [TimelineRow]) -> TimelineFeed<TimelineRow> {
+        private static func makeFeed(_ rows: [TimelineRow]) -> TimelineFeed<TimelineRow> {
             let feed = TimelineFeed<TimelineRow>()
             feed.send(.snapshot(rows))
             return feed

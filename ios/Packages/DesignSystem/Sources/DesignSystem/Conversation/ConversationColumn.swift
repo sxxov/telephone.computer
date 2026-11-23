@@ -47,12 +47,12 @@ public struct ConversationColumn<Timeline: View, Reply: View, ComposerContent: V
 /// lines in a bubble's padding, with the gap before a run above and the timeline's own `Space.x2` at its end below.
 private struct BottomInset: Layout {
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let heights = self.heights(proposal, subviews)
+        let heights = self.measureHeights(proposal, subviews)
         return CGSize(width: proposal.width ?? 0, height: heights.reply + heights.gap + heights.composer)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let heights = self.heights(proposal, subviews)
+        let heights = self.measureHeights(proposal, subviews)
         subviews[0].place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: heights.reply))
         subviews[1].place(
             at: CGPoint(x: bounds.minX, y: bounds.minY + heights.reply + heights.gap),
@@ -67,7 +67,7 @@ private struct BottomInset: Layout {
         let composer: CGFloat
     }
 
-    private func heights(_ proposal: ProposedViewSize, _ subviews: Subviews) -> Heights {
+    private func measureHeights(_ proposal: ProposedViewSize, _ subviews: Subviews) -> Heights {
         let own = ProposedViewSize(width: proposal.width, height: nil)
         let composer = subviews[1].sizeThatFits(own).height
         let kept = subviews[2].sizeThatFits(own).height

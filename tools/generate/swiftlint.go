@@ -10,7 +10,11 @@ import (
 // swiftLintInto writes SwiftLint's custom rules (tools/codegen/swiftlint) where ios/.swiftlint.yml reads them, rooted
 // at dir.
 func swiftLintInto(dir string) error {
-	config, err := swiftlint.Config(swiftlint.Rules)
+	rules, err := swiftlint.ListRules()
+	if err != nil {
+		return err
+	}
+	config, err := swiftlint.Config(rules)
 	if err != nil {
 		return err
 	}

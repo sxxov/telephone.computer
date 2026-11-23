@@ -92,7 +92,7 @@ nonisolated class AccessibilityAuditTests: XCTestCase {
             drag: (board ? scroll.frame.height : app.frame.height) * Self.drag)
         // A page that fits on the screen has nowhere to scroll: its bar says "1 page".
         let fits = !bar.exists || (Int(bar.label.filter(\.isNumber)) ?? 0) <= 1
-        var down = fits ? 100 : Self.percent(bar)
+        var down = fits ? 100 : Self.readPercent(bar)
         var way: [Int] = [down]
         for screenful in 1...Self.screenfuls {
             for types in Self.passes {
@@ -109,7 +109,7 @@ nonisolated class AccessibilityAuditTests: XCTestCase {
                 return (tally.found, screenful)
             }
             scrollDown(scroll)
-            let now = Self.percent(bar)
+            let now = Self.readPercent(bar)
             way.append(now)
             if now <= down {
                 XCTFail("\(page) in \(variant.name): a drag did not move the page down, at \(way)% of it")
@@ -122,7 +122,7 @@ nonisolated class AccessibilityAuditTests: XCTestCase {
     }
 
     /// How far down the page is, by its scroll bar's value: "0%" at the top to "100%" at the end.
-    @MainActor private static func percent(_ bar: XCUIElement) -> Int {
+    @MainActor private static func readPercent(_ bar: XCUIElement) -> Int {
         Int((bar.value as? String ?? "").filter(\.isNumber)) ?? 0
     }
 

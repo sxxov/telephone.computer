@@ -39,7 +39,7 @@ struct Crashes {
         precondition(tokens.map { [([$0.count])] }.isEmpty, "the session is gone") // want "fixed text"
     }
 
-    func allowed(_ flag: Bool) {
+    func checkAllowed(_ flag: Bool) {
         // Allowed: no message, fixed text, an escaped backslash before a parenthesis, a condition that interpolates,
         // file and line, a method of that name on a value or declared, and an argument label.
         fatalError()
@@ -76,5 +76,5 @@ struct Crashes {
 struct Checker {
     func assert(_: Bool) {}
 
-    func configure(fatalError: Bool) {}
+    func set(fatalError: Bool) {}
 }

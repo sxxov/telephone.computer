@@ -132,7 +132,7 @@ enum SuggestionRowSkeleton {
             Board(page: .conversation) {
                 Sample("Two suggestions: the first with Send, the second fading into the sheet") {
                     SuggestionGroup(
-                        message: .sample("Are we still on for lunch tomorrow?"), time: "09:38",
+                        message: .makeSample("Are we still on for lunch tomorrow?"), time: "09:38",
                         suggestions: ["Yes! 12:15 at the usual place?", "Can we push it to Friday instead?"],
                         onInsert: { _ in }, onSend: { _ in }, onMore: {}
                     )
@@ -140,8 +140,9 @@ enum SuggestionRowSkeleton {
                 }
                 Sample("A real reply first, in a group") {
                     SuggestionGroup(
-                        message: .sample("Can someone pick up the cake?") { $0.senderName = "Daniel" }, time: "18:06",
-                        realReply: .sample("I'll get it on the way", fromMe: true),
+                        message: .makeSample("Can someone pick up the cake?") { $0.senderName = "Daniel" },
+                        time: "18:06",
+                        realReply: .makeSample("I'll get it on the way", fromMe: true),
                         suggestions: ["I'll grab candles too", "What time should I be there?"],
                         onInsert: { _ in }, onSend: { _ in }, onMore: {}
                     )
@@ -149,7 +150,8 @@ enum SuggestionRowSkeleton {
                 }
                 Sample("Suggestions still arriving") {
                     SuggestionGroup(
-                        message: .sample("Did you see the email from the landlord?"), time: "20:14", suggestions: nil,
+                        message: .makeSample("Did you see the email from the landlord?"), time: "20:14",
+                        suggestions: nil,
                         onInsert: { _ in }, onSend: { _ in }, onMore: {}
                     )
                     .padding(.horizontal, Tokens.Layout.screenMarginList)

@@ -29,13 +29,13 @@ extension Snapshots {
                     let controller = UIHostingController(rootView: variant.sized(screen.view))
                     variant.apply(to: &controller.traitOverrides)
                     window.rootViewController = controller
-                    let image = try await settled(controller.view, screen: "\(screen.screen).\(screen.state)")
+                    let image = try await captureSettled(controller.view, screen: "\(screen.screen).\(screen.state)")
                     window.rootViewController = nil
                     let name = "\(screen.state)-\(variant.name)"
                     assertSnapshot(
                         of: image, as: .image(perceptualPrecision: Variant.precision), named: name,
                         testName: screen.screen)
-                    compared.insert(imageName(screen.screen, name))
+                    compared.insert(formatImageName(screen.screen, name))
                 }
             }
             try expectNoImageLeftOver(compared: compared)
@@ -44,7 +44,7 @@ extension Snapshots {
         /// The view's drawing once it has stopped changing. A screen fills from the core's stream in a task, which
         /// starts only once the view is in the window, so its first drawing is empty: each turn lets the main actor's
         /// tasks run, then the run loop and the render, and draws again.
-        private func settled(_ view: UIView, screen: String) async throws -> UIImage {
+        private func captureSettled(_ view: UIView, screen: String) async throws -> UIImage {
             let renderer = UIGraphicsImageRenderer(bounds: view.bounds)
             var last = Data()
             var unchanged = 0

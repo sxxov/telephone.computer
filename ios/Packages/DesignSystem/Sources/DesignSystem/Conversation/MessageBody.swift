@@ -54,12 +54,12 @@ struct MessageBody: View {
         text
             .font(Tokens.Typography.body)
             .foregroundStyle(row.fromMe ? .textOnMine : .textPrimary)
-            .accessibilityLabel(row.deleted ? .deletedNotice(fromMe: row.fromMe) : Text(verbatim: row.text))
+            .accessibilityLabel(row.deleted ? .makeDeletedNotice(fromMe: row.fromMe) : Text(verbatim: row.text))
     }
 
     private var words: Text {
         guard row.deleted else { return Text(verbatim: row.text) }
-        return .deleted(fromMe: row.fromMe)
+        return .makeDeletedLine(fromMe: row.fromMe)
             .foregroundStyle(row.fromMe ? .textOnMineSecondary : .textSecondary)
     }
 

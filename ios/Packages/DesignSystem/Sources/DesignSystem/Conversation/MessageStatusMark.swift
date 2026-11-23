@@ -19,9 +19,9 @@ public struct MessageStatusMark: View {
     private let surface: Surface
     // The ems of Typography.micro's and supporting's text styles, grown with the text from their sizes at the default
     // text size.
-    @ScaledMetric(relativeTo: Tokens.TextStyle.micro) private var microEm = MessageStatusMark.em(
+    @ScaledMetric(relativeTo: Tokens.TextStyle.micro) private var microEm = MessageStatusMark.measureEm(
         Tokens.UIKitTextStyle.micro)
-    @ScaledMetric(relativeTo: Tokens.TextStyle.supporting) private var supportingEm = MessageStatusMark.em(
+    @ScaledMetric(relativeTo: Tokens.TextStyle.supporting) private var supportingEm = MessageStatusMark.measureEm(
         Tokens.UIKitTextStyle.supporting)
     // In a bubble, the least room between the time and the mark, grown with the text: the room's spaces narrow against
     // the em as the text grows, which alone would let the mark touch the time at the largest sizes.
@@ -57,7 +57,7 @@ public struct MessageStatusMark: View {
     }
 
     /// A text style's em at the default text size, as UIKit sets it.
-    private static func em(_ style: UIFont.TextStyle) -> CGFloat {
+    private static func measureEm(_ style: UIFont.TextStyle) -> CGFloat {
         UIFont.preferredFont(
             forTextStyle: style, compatibleWith: UITraitCollection(preferredContentSizeCategory: .large)
         ).pointSize
@@ -107,7 +107,7 @@ public struct MessageStatusMark: View {
 }
 
 extension MessageStatus {
-    /// Whether sending the message failed, for good or for now: its mark is beside the bubble, with its Retry.
+    /// Whether sending the message failed, retryable or not: its mark is beside the bubble, with its Retry.
     var failed: Bool { self == .failedRetryable || self == .failedPermanent }
 }
 

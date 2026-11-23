@@ -27,7 +27,8 @@ public struct ChatListRow: View {
     /// The placeholder row the list shows for a chat still arriving.
     public static var skeleton: ChatListRow {
         ChatListRow(
-            .sample("Aisyah Rahman", initials: "AR", .message(.sample("A preview as long as most of them are"))),
+            .makeSample(
+                "Aisyah Rahman", initials: "AR", .message(.makeSample("A preview as long as most of them are"))),
             time: "09:41", placeholder: true)
     }
 
@@ -131,7 +132,7 @@ extension InboxRow {
     /// A chat row with a title, its initials and a preview, and nothing else, as the skeleton row stands in for one
     /// and as the boards build theirs: last active at the epoch, whose time the row does not read. change sets what
     /// else a board shows.
-    static func sample(
+    static func makeSample(
         _ title: String, initials: String, _ preview: InboxPreview, _ change: (inout InboxRow) -> Void = { _ in }
     ) -> InboxRow {
         var row = InboxRow(
@@ -144,10 +145,10 @@ extension InboxRow {
 
 extension InboxPreview.Message {
     /// A preview of someone's message, or with fromMe, of the person's own.
-    static func sample(
+    static func makeSample(
         _ text: String, fromMe: Bool = false, status: MessageStatus = .read, senderName: String = ""
     ) -> InboxPreview.Message {
-        InboxPreview.Message(summary: .sample(text, senderName: senderName, fromMe: fromMe), status: status)
+        InboxPreview.Message(summary: .makeSample(text, senderName: senderName, fromMe: fromMe), status: status)
     }
 }
 
@@ -158,21 +159,23 @@ extension InboxPreview.Message {
                 Sample("Unread, from someone; then the person's own, read; muted; pinned") {
                     VStack(spacing: 0) {
                         ChatListRow(
-                            .sample(
+                            .makeSample(
                                 "Aisyah Rahman", initials: "AR",
                                 .message(
-                                    .sample("Are we still on for lunch tomorrow? I can book the place near the station")
+                                    .makeSample(
+                                        "Are we still on for lunch tomorrow? I can book the place near the station")
                                 )
                             ) { $0.unread = 3 }, time: "09:41")
                         Divider()
                         ChatListRow(
-                            .sample("Wei Jie", initials: "WJ", .message(.sample("Sent you the slides", fromMe: true))),
+                            .makeSample(
+                                "Wei Jie", initials: "WJ", .message(.makeSample("Sent you the slides", fromMe: true))),
                             time: "Yesterday")
                         Divider()
                         ChatListRow(
-                            .sample(
+                            .makeSample(
                                 "Family", initials: "F",
-                                .message(.sample("Dinner at 7, don't be late", senderName: "Mum"))
+                                .message(.makeSample("Dinner at 7, don't be late", senderName: "Mum"))
                             ) {
                                 $0.kind = .group
                                 $0.unread = 12
@@ -180,9 +183,9 @@ extension InboxPreview.Message {
                             }, time: "Tuesday")
                         Divider()
                         ChatListRow(
-                            .sample(
+                            .makeSample(
                                 "+60 12-345 6789", initials: "",
-                                .message(.sample("Thanks!", fromMe: true, status: .delivered))
+                                .message(.makeSample("Thanks!", fromMe: true, status: .delivered))
                             ) { $0.pinned = true }, time: "08/11/2026")
                     }
                     .padding(.horizontal, Tokens.Layout.screenMarginList)
@@ -200,15 +203,15 @@ extension InboxPreview.Message {
                 Sample("Sending, and failed") {
                     VStack(spacing: 0) {
                         ChatListRow(
-                            .sample(
+                            .makeSample(
                                 "Daniel", initials: "D",
-                                .message(.sample("On my way", fromMe: true, status: .pending))),
+                                .message(.makeSample("On my way", fromMe: true, status: .pending))),
                             time: "09:40")
                         Divider()
                         ChatListRow(
-                            .sample(
+                            .makeSample(
                                 "Nur Iman", initials: "NI",
-                                .message(.sample("See you", fromMe: true, status: .failedRetryable))),
+                                .message(.makeSample("See you", fromMe: true, status: .failedRetryable))),
                             time: "09:12")
                     }
                     .padding(.horizontal, Tokens.Layout.screenMarginList)
@@ -217,24 +220,25 @@ extension InboxPreview.Message {
                 Sample("Media and deleted: a photo in a group, the person's own voice note, a deleted message") {
                     VStack(spacing: 0) {
                         ChatListRow(
-                            .sample(
+                            .makeSample(
                                 "Family", initials: "F",
-                                .message(.init(summary: .sample("", senderName: "Mum", kind: .photo), status: .read))
+                                .message(
+                                    .init(summary: .makeSample("", senderName: "Mum", kind: .photo), status: .read))
                             ) { $0.kind = .group }, time: "09:30")
                         Divider()
                         ChatListRow(
-                            .sample(
+                            .makeSample(
                                 "Wei Jie", initials: "WJ",
                                 .message(
                                     .init(
-                                        summary: .sample("", fromMe: true, kind: .voice, durationMs: 7_000),
+                                        summary: .makeSample("", fromMe: true, kind: .voice, durationMs: 7_000),
                                         status: .delivered))),
                             time: "09:28")
                         Divider()
                         ChatListRow(
-                            .sample(
+                            .makeSample(
                                 "Daniel", initials: "D",
-                                .message(.init(summary: .sample("", deleted: true), status: .read))),
+                                .message(.init(summary: .makeSample("", deleted: true), status: .read))),
                             time: "Yesterday")
                     }
                     .padding(.horizontal, Tokens.Layout.screenMarginList)
@@ -243,20 +247,22 @@ extension InboxPreview.Message {
                 Sample("The person's own in right-to-left words; then a right-to-left layout") {
                     VStack(spacing: 0) {
                         ChatListRow(
-                            .sample("Daniel", initials: "D", .message(.sample("נתראה מחר בבוקר", fromMe: true))),
+                            .makeSample(
+                                "Daniel", initials: "D", .message(.makeSample("נתראה מחר בבוקר", fromMe: true))),
                             time: "09:20")
                         Divider()
                         ChatListRow(
-                            .sample(
+                            .makeSample(
                                 "Nur Iman", initials: "NI",
                                 .message(
-                                    .sample(
+                                    .makeSample(
                                         "هل ما زلنا على موعد الغداء غدًا؟ يمكنني حجز المكان القريب من المحطة",
                                         fromMe: true, status: .delivered))),
                             time: "09:12")
                         Divider()
                         ChatListRow(
-                            .sample("Wei Jie", initials: "WJ", .message(.sample("Sent you the slides", fromMe: true))),
+                            .makeSample(
+                                "Wei Jie", initials: "WJ", .message(.makeSample("Sent you the slides", fromMe: true))),
                             time: "Yesterday"
                         )
                         .environment(\.layoutDirection, .rightToLeft)
@@ -268,11 +274,11 @@ extension InboxPreview.Message {
                     // As the core sends one: no message and no last activity, so the list formats no time.
                     VStack(spacing: 0) {
                         ChatListRow(
-                            .sample("Aisyah Rahman", initials: "AR", .empty) { $0.lastActivityAt = nil },
+                            .makeSample("Aisyah Rahman", initials: "AR", .empty) { $0.lastActivityAt = nil },
                             time: nil)
                         Divider()
                         ChatListRow(
-                            .sample("Book club", initials: "BC", .empty) {
+                            .makeSample("Book club", initials: "BC", .empty) {
                                 $0.kind = .group
                                 $0.pinned = true
                                 $0.lastActivityAt = nil

@@ -69,7 +69,9 @@ public struct ContentSwitch<Value: Hashable, Content: View>: View {
 
         private func row(_ arrived: Bool) -> some View {
             ChatListRow(
-                .sample("Aisyah Rahman", initials: "AR", .message(.sample("See you at the station"))) { $0.unread = 2 },
+                .makeSample("Aisyah Rahman", initials: "AR", .message(.makeSample("See you at the station"))) {
+                    $0.unread = 2
+                },
                 time: "09:41", placeholder: !arrived
             )
             .padding(.horizontal, Tokens.Layout.screenMarginList)

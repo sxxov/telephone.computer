@@ -25,7 +25,7 @@ var catalogues = []catalogue{
 	},
 	{
 		sources: "ios/Packages/Features",
-		file:    "ios/Packages/DesignSystem/Catalogue/Pages/Screens.swift",
+		file:    "ios/Packages/DesignSystem/Catalogue/Pages/CatalogueScreen.swift",
 		list:    "CatalogueScreen.all",
 	},
 }

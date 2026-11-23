@@ -23,7 +23,7 @@ extension Snapshots {
                     for variant in Variant.all {
                         let name = "\(index + 1)-\(variant.name)"
                         let sample = variant.sized(board.sample(index))
-                        let size = measured(sample, in: window)
+                        let size = measureSize(sample, in: window)
                         assertSnapshot(
                             of: sample,
                             as: .image(
@@ -32,7 +32,7 @@ extension Snapshots {
                             named: name,
                             testName: board.name
                         )
-                        compared.insert(imageName(board.name, name))
+                        compared.insert(formatImageName(board.name, name))
                     }
                 }
             }
@@ -41,7 +41,7 @@ extension Snapshots {
 
         /// A sample's size, measured in the window, as a screen's view is: the system's text field measures its words
         /// only once it is in a window, so a sample measured apart would draw a grown composer at one line.
-        private func measured(_ sample: some View, in window: UIWindow) -> CGSize {
+        private func measureSize(_ sample: some View, in window: UIWindow) -> CGSize {
             window.frame = window.screen.bounds
             let controller = UIHostingController(rootView: sample)
             // The window's safe area is the screen's; a sample's size is its own.

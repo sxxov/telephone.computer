@@ -131,14 +131,14 @@ public struct ReplySheet: View {
             .onChanged { drag in
                 let begin = start ?? (shown.height, shown.offset)
                 start = begin
-                let split = sheetDrag(begin).split(drag.translation.height)
+                let split = makeSheetDrag(begin).split(drag.translation.height)
                 wanted = split.height
                 position.scrollTo(y: max(0, begin.offset - split.rest))
             }
             .onEnded { drag in
                 let begin = start ?? (shown.height, shown.offset)
                 start = nil
-                if sheetDrag(begin).collapses(drag.translation.height, scrolled: begin.offset) { onCollapse() }
+                if makeSheetDrag(begin).collapses(drag.translation.height, scrolled: begin.offset) { onCollapse() }
             }
     }
 
@@ -149,7 +149,7 @@ public struct ReplySheet: View {
     }
 
     /// The drag that began with the options at begin's height.
-    private func sheetDrag(_ begin: (height: CGFloat, offset: CGFloat)) -> SheetDrag {
+    private func makeSheetDrag(_ begin: (height: CGFloat, offset: CGFloat)) -> SheetDrag {
         SheetDrag(height: begin.height, small: shown.ask + smallRows)
     }
 
@@ -177,7 +177,7 @@ public struct ReplySheet: View {
         var ask: CGFloat
 
         func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-            let heights = self.heights(proposal, subviews)
+            let heights = self.measureHeights(proposal, subviews)
             let width =
                 subviews.map { $0.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil)).width }
                 .max() ?? 0
@@ -185,7 +185,7 @@ public struct ReplySheet: View {
         }
 
         func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-            let heights = self.heights(ProposedViewSize(width: bounds.width, height: bounds.height), subviews)
+            let heights = self.measureHeights(ProposedViewSize(width: bounds.width, height: bounds.height), subviews)
             let width = bounds.width
             subviews[0].place(at: bounds.origin, proposal: ProposedViewSize(width: width, height: heights.header))
             subviews[1].place(
@@ -196,7 +196,7 @@ public struct ReplySheet: View {
         /// The header's height, and the options' with their bar, in the height offered. The options' least is their
         /// bar's: what they take offered none, or Ask's measured height if taller, as it is at the accessibility text
         /// sizes, where Ask's least height stops growing and its words do not.
-        private func heights(_ proposal: ProposedViewSize, _ subviews: Subviews) -> (
+        private func measureHeights(_ proposal: ProposedViewSize, _ subviews: Subviews) -> (
             header: CGFloat, options: CGFloat
         ) {
             let own = subviews.map { $0.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil)).height }
@@ -239,7 +239,7 @@ public struct ReplySheet: View {
                     .font(Tokens.Typography.body)
                     .foregroundStyle(.textPrimary)
                 Label {
-                    Text(Self.source(option))
+                    Text(Self.describeSource(option))
                 } icon: {
                     Image(systemName: "sparkle").opacity(placeholder ? 0 : 1)
                 }
@@ -261,7 +261,7 @@ public struct ReplySheet: View {
 
     /// The line that says where an option came from ("From 2 memories · Family"), in this app's words from the core's
     /// count and Space name, and with no Space where the option names none.
-    static func source(_ option: ReplyOption) -> String {
+    static func describeSource(_ option: ReplyOption) -> String {
         let count = option.memoryCount.formatted()
         let memories = option.memoryCount == 1 ? "From \(count) memory" : "From \(count) memories"
         return option.spaceName.isEmpty ? memories : "\(memories) · \(option.spaceName)"
@@ -295,7 +295,7 @@ struct SheetDrag {
             Board(page: .conversation) {
                 Sample("Three options, each with where it came from") {
                     ReplySheet(
-                        message: .sample("Are we still on for lunch tomorrow?"), time: "09:38",
+                        message: .makeSample("Are we still on for lunch tomorrow?"), time: "09:38",
                         options: [
                             .init(text: "Yes! 12:15 at the usual place?", memoryCount: 2, spaceName: "Family"),
                             .init(text: "Can we push it to Friday instead?", memoryCount: 1, spaceName: "Family"),
@@ -306,21 +306,22 @@ struct SheetDrag {
                 }
                 Sample("A real reply, and the options still arriving") {
                     ReplySheet(
-                        message: .sample("Can someone pick up the cake?") { $0.senderName = "Daniel" }, time: "18:06",
-                        realReply: .sample("I'll get it on the way", fromMe: true),
+                        message: .makeSample("Can someone pick up the cake?") { $0.senderName = "Daniel" },
+                        time: "18:06",
+                        realReply: .makeSample("I'll get it on the way", fromMe: true),
                         options: nil, ask: .constant("make it shorter"), onPick: { _ in }, onCollapse: {})
                 }
                 Sample("A long message in the conversation: four lines of it, the options scrolling under Ask") {
                     ConversationColumn {
                         // The timeline's end, over the inset: the person's reply to the message the sheet answers. As a
                         // timeline's scroll view does, it takes whatever height the inset leaves it.
-                        Bubble(.sample("OK", fromMe: true), time: "18:07")
+                        Bubble(.makeSample("OK", fromMe: true), time: "18:07")
                             .padding(.horizontal, Tokens.Layout.screenMarginList)
                             .padding(.bottom, Tokens.Space.x2)
                             .frame(minHeight: 0, maxHeight: .infinity, alignment: .bottom)
                     } reply: {
                         ReplySheet(
-                            message: .sample(Self.long) { $0.senderName = "Daniel" }, time: "18:06",
+                            message: .makeSample(Self.long) { $0.senderName = "Daniel" }, time: "18:06",
                             options: [
                                 .init(
                                     text: "Yes, let's do Saturday at ten by the lake", memoryCount: 2,
@@ -336,13 +337,13 @@ struct SheetDrag {
                 }
                 Sample("Words that end flush on the fourth line: whole, the time on a line of its own") {
                     ReplySheet(
-                        message: .sample(Self.flush), time: "18:06",
+                        message: .makeSample(Self.flush), time: "18:06",
                         options: [.init(text: "Yes! 12:15 at the usual place?", memoryCount: 2, spaceName: "Family")],
                         ask: .constant(""), onPick: { _ in }, onCollapse: {})
                 }
                 Sample("Dragged down to its small size: the message, the first option and Ask, the rest under it") {
                     ReplySheet(
-                        message: .sample("Are we still on for lunch tomorrow?"), time: "09:38",
+                        message: .makeSample("Are we still on for lunch tomorrow?"), time: "09:38",
                         options: [
                             .init(text: "Yes! 12:15 at the usual place?", memoryCount: 2, spaceName: "Family"),
                             .init(text: "Can we push it to Friday instead?", memoryCount: 1, spaceName: "Family"),

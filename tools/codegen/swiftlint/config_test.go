@@ -7,6 +7,14 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+func listRules(t *testing.T) []Rule {
+	rules, err := ListRules()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return rules
+}
+
 // read parses a configuration as SwiftLint's custom_rules, keeping their order.
 func read(t *testing.T, config []byte) []Rule {
 	t.Helper()
@@ -47,7 +55,7 @@ func read(t *testing.T, config []byte) []Rule {
 // backticks or hashes it holds, and its paths, kinds and message, in order.
 func TestTheConfigurationReadsBackAsTheRules(t *testing.T) {
 	t.Parallel()
-	rules := append(slices.Clone(Rules), Rule{
+	rules := append(listRules(t), Rule{
 		ID: "hard_to_quote", Name: "Hard: to quote", Included: []string{`/a b\.swift`},
 		Regex: `# not a comment: "\\" '` + tick + `' |- > \n\t` + "  ", MatchKinds: []string{"string"},
 		Message: "'quoted' #2: \"x\"",
@@ -73,7 +81,7 @@ func TestTheConfigurationReadsBackAsTheRules(t *testing.T) {
 func TestEveryRuleIsComplete(t *testing.T) {
 	t.Parallel()
 	seen := map[string]bool{}
-	for _, rule := range Rules {
+	for _, rule := range listRules(t) {
 		if rule.ID == "" || rule.Name == "" || rule.Regex == "" || rule.Message == "" {
 			t.Errorf("incomplete rule %#v", rule)
 		}

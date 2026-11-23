@@ -14,7 +14,7 @@ public struct BubbleSkeleton: View {
     }
 
     public var body: some View {
-        Bubble(.sample(lines > 1 ? Self.long : Self.short, fromMe: mine), time: "00:00")
+        Bubble(.makeSample(lines > 1 ? Self.long : Self.short, fromMe: mine), time: "00:00")
             .skeleton(true)
     }
 

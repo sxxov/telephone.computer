@@ -28,12 +28,12 @@ public struct SummaryLine: View {
                 WithinLines {
                     Text(verbatim: " ").hidden()
                     ViewThatFits(in: .vertical) {
-                        line(words).lineLimit(nil)
-                        line(Text(verbatim: length))
+                        makeLine(words).lineLimit(nil)
+                        makeLine(Text(verbatim: length))
                     }
                 }
             } else {
-                line(words)
+                makeLine(words)
             }
         }
         .lineLimit(lines, reservesSpace: true)
@@ -45,8 +45,8 @@ public struct SummaryLine: View {
     /// room opens with the layout's direction mark: a paragraph takes the direction of its first strong letter, so
     /// without it the person's own Hebrew in a left-to-right layout would set the room at the right, away from the
     /// mark, which the caller draws at the leading edge. Android's Text takes the layout's direction already.
-    private func line(_ words: Text) -> Text {
-        let content = content(words)
+    private func makeLine(_ words: Text) -> Text {
+        let content = makeContent(words)
         guard preview else { return content }
         let named = summary.senderName.isEmpty ? content : Text("\(Text(verbatim: summary.senderName)): \(content)")
         guard summary.fromMe else { return named }
@@ -54,11 +54,11 @@ public struct SummaryLine: View {
         return Text("\(mark)\(MessageStatusMark.room)\(named)")
     }
 
-    private func content(_ words: Text) -> Text {
+    private func makeContent(_ words: Text) -> Text {
         if summary.deleted {
-            return .deleted(fromMe: summary.fromMe)
+            return .makeDeletedLine(fromMe: summary.fromMe)
         }
-        guard let glyph = Self.glyph(summary.mediaKind) else {
+        guard let glyph = Self.pickGlyph(summary.mediaKind) else {
             return Text(verbatim: summary.text)
         }
         return Text("\(Image(systemName: glyph)) \(words)")
@@ -90,7 +90,7 @@ public struct SummaryLine: View {
     }
 
     /// The kind's glyph, or none for text alone.
-    private static func glyph(_ kind: MediaKind) -> String? {
+    private static func pickGlyph(_ kind: MediaKind) -> String? {
         switch kind {
         case .noMediaKind: nil
         case .photo: "camera.fill"
@@ -112,19 +112,19 @@ public struct SummaryLine: View {
 /// tall as its lines, whichever it draws.
 private struct WithinLines: Layout {
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let height = linesHeight(proposal, subviews)
+        let height = measureLinesHeight(proposal, subviews)
         let chosen = subviews[1].sizeThatFits(ProposedViewSize(width: proposal.width, height: height + Self.tolerance))
         return CGSize(width: chosen.width, height: height)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let height = linesHeight(proposal, subviews)
+        let height = measureLinesHeight(proposal, subviews)
         subviews[0].place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: nil))
         subviews[1].place(
             at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: height + Self.tolerance))
     }
 
-    private func linesHeight(_ proposal: ProposedViewSize, _ subviews: Subviews) -> CGFloat {
+    private func measureLinesHeight(_ proposal: ProposedViewSize, _ subviews: Subviews) -> CGFloat {
         subviews[0].sizeThatFits(ProposedViewSize(width: proposal.width, height: nil)).height
     }
 
@@ -135,19 +135,19 @@ private struct WithinLines: Layout {
 extension Text {
     /// The notice a message deleted for everyone shows in place of its words: "You deleted this message" for the
     /// person's own.
-    static func deletedNotice(fromMe: Bool) -> Text {
+    static func makeDeletedNotice(fromMe: Bool) -> Text {
         fromMe ? Text("You deleted this message") : Text("This message was deleted")
     }
 
     /// The notice after its glyph, in italics, as the bubble, the preview and a quote write it.
-    static func deleted(fromMe: Bool) -> Text {
-        Text("\(Image(systemName: "nosign")) \(deletedNotice(fromMe: fromMe))").italic()
+    static func makeDeletedLine(fromMe: Bool) -> Text {
+        Text("\(Image(systemName: "nosign")) \(makeDeletedNotice(fromMe: fromMe))").italic()
     }
 }
 
 extension MessageSummary {
     /// A message in one line, as the boards' quotes and previews build theirs: of text alone unless a kind is given.
-    nonisolated static func sample(
+    nonisolated static func makeSample(
         _ text: String, senderName: String = "", fromMe: Bool = false, kind: MediaKind = .noMediaKind,
         durationMs: UInt32 = 0, deleted: Bool = false
     ) -> MessageSummary {
@@ -164,27 +164,27 @@ extension MessageSummary {
                 Sample("Each kind with no caption: its glyph and its word") {
                     lines(
                         MediaKind.allCases.filter { $0 != .noMediaKind && $0 != .voice }.map {
-                            .sample("", kind: $0)
+                            .makeSample("", kind: $0)
                         })
                 }
                 Sample("A caption, a file name and a contact's name in place of the word; a voice note's length") {
                     lines([
-                        .sample("look at this view", kind: .photo),
-                        .sample("Quarterly report.pdf", kind: .document),
-                        .sample("Aisyah Rahman", kind: .contact),
-                        .sample("", kind: .voice, durationMs: 7_000),
-                        .sample("", kind: .voice, durationMs: 192_000),
+                        .makeSample("look at this view", kind: .photo),
+                        .makeSample("Quarterly report.pdf", kind: .document),
+                        .makeSample("Aisyah Rahman", kind: .contact),
+                        .makeSample("", kind: .voice, durationMs: 7_000),
+                        .makeSample("", kind: .voice, durationMs: 192_000),
                     ])
                 }
                 Sample("Deleted for everyone: someone's, and the person's own") {
-                    lines([.sample("", deleted: true), .sample("", fromMe: true, deleted: true)])
+                    lines([.makeSample("", deleted: true), .makeSample("", fromMe: true, deleted: true)])
                 }
                 Sample("In a group, after the sender's name; words alone, where the core names no sender") {
                     lines(
                         [
-                            .sample("", senderName: "Mum", kind: .photo),
-                            .sample("Dinner at 7, don't be late", senderName: "Mum"),
-                            .sample("Dinner at 7, don't be late"),
+                            .makeSample("", senderName: "Mum", kind: .photo),
+                            .makeSample("Dinner at 7, don't be late", senderName: "Mum"),
+                            .makeSample("Dinner at 7, don't be late"),
                         ], preview: true)
                 }
             }

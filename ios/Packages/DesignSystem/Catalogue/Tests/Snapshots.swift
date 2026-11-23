@@ -8,7 +8,7 @@ import Testing
 /// The file name swift-snapshot-testing gives an image, `<testName>.<named>.png`. It turns each run of anything but
 /// word characters in either into one hyphen, so each here is words joined by single hyphens, which it keeps as
 /// written: a name it would change fails here, rather than its image being reported as left over.
-func imageName(_ testName: String, _ named: String) -> String {
+func formatImageName(_ testName: String, _ named: String) -> String {
     for part in [testName, named] {
         #expect(part.wholeMatch(of: /\w+(-\w+)*/) != nil, "\(part) is not words joined by hyphens: name it so")
     }
@@ -17,8 +17,8 @@ func imageName(_ testName: String, _ named: String) -> String {
 
 /// Fails on an image in a suite's folder of images that its run did not compare, so a renamed or removed sample or
 /// screen leaves no image behind for the art director to review. compared holds each image's file name, from
-/// imageName, and file is the suite's source: swift-snapshot-testing keeps its images in __Snapshots__ beside it, in
-/// a folder named as the file is, without its extension.
+/// formatImageName, and file is the suite's source: swift-snapshot-testing keeps its images in __Snapshots__ beside
+/// it, in a folder named as the file is, without its extension.
 func expectNoImageLeftOver(compared: Set<String>, file: StaticString = #filePath) throws {
     let source = URL(fileURLWithPath: "\(file)", isDirectory: false)
     let folder = source.deletingLastPathComponent().appendingPathComponent("__Snapshots__")

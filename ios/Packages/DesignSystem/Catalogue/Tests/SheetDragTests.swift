@@ -23,7 +23,7 @@ struct SheetDragTests {
         #expect(!drag.collapses(180, scrolled: 0))
         #expect(!drag.collapses(Tokens.Layout.sheetCollapseDrag - 1, scrolled: 0))
         #expect(drag.collapses(Tokens.Layout.sheetCollapseDrag, scrolled: 0))
-        // Options scrolled 400 points take the drag back to their top first.
+        // Scrolled options take the drag back to their top first.
         #expect(!drag.collapses(500, scrolled: 400))
         #expect(drag.collapses(600, scrolled: 400))
         // A sheet already at its small size still needs the distance in all.

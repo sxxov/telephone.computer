@@ -80,28 +80,28 @@ public struct Quote: View {
         var board: Board {
             Board(page: .conversation) {
                 Sample("A reply quoting words") {
-                    reply(.message(.init(summary: .sample("Lunch at 12?", senderName: "Aisyah Rahman"))))
+                    reply(.message(.init(summary: .makeSample("Lunch at 12?", senderName: "Aisyah Rahman"))))
                 }
                 Sample("A reply quoting a photo with no caption, as tall") {
-                    reply(.message(.init(summary: .sample("", senderName: "Aisyah Rahman", kind: .photo))))
+                    reply(.message(.init(summary: .makeSample("", senderName: "Aisyah Rahman", kind: .photo))))
                 }
                 Sample("Quotes of a voice note, a document, and the person's own sticker") {
                     VStack(spacing: 0) {
                         Bubble(
-                            .sample("Got it") {
+                            .makeSample("Got it") {
                                 $0.quote = .message(
-                                    .init(summary: .sample("", fromMe: true, kind: .voice, durationMs: 7_000)))
+                                    .init(summary: .makeSample("", fromMe: true, kind: .voice, durationMs: 7_000)))
                             }, time: "13:01")
                         Bubble(
-                            .sample("Thanks, reading it now", fromMe: true) {
+                            .makeSample("Thanks, reading it now", fromMe: true) {
                                 $0.quote = .message(
                                     .init(
-                                        summary: .sample(
+                                        summary: .makeSample(
                                             "Quarterly report.pdf", senderName: "Wei Jie", kind: .document)))
                             }, time: "13:02")
                         Bubble(
-                            .sample("😂") {
-                                $0.quote = .message(.init(summary: .sample("", fromMe: true, kind: .sticker)))
+                            .makeSample("😂") {
+                                $0.quote = .message(.init(summary: .makeSample("", fromMe: true, kind: .sticker)))
                             }, time: "13:03")
                     }
                     .padding(.horizontal, Tokens.Layout.screenMarginList)
@@ -111,7 +111,7 @@ public struct Quote: View {
 
         /// The same reply under each kind of quote, so their images are the same height.
         private func reply(_ quote: TimelineRow.Quote) -> some View {
-            Bubble(.sample("Sounds good", fromMe: true) { $0.quote = quote }, time: "12:10")
+            Bubble(.makeSample("Sounds good", fromMe: true) { $0.quote = quote }, time: "12:10")
                 .padding(.horizontal, Tokens.Layout.screenMarginList)
         }
     }

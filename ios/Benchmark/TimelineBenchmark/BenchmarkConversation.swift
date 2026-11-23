@@ -34,7 +34,7 @@ final class TimelineModel {
     }
 
     private func send(_ update: Observed<TimelineRow>) {
-        setup.meter?.willApply(update, to: feed.rows)
+        setup.meter?.openWindow(applying: update, to: feed.rows)
         if let reader = setup.reader {
             reader.send { feed.send(update) }
         } else {
@@ -78,17 +78,17 @@ struct BenchmarkConversation: View {
 
     @ViewBuilder private var timeline: some View {
         switch setup.list {
-        case .collection: CollectionTimeline(feed: model.feed, cell: bubble)
-        case .stack: StackTimeline(rows: model.feed.rows, places: setup.places, cell: bubble)
+        case .collection: CollectionTimeline(feed: model.feed, cell: makeBubble)
+        case .stack: StackTimeline(rows: model.feed.rows, places: setup.places, cell: makeBubble)
         }
     }
 
     /// Each row is the design system's Bubble, in the place in its sender's run that the core gives the row.
-    private func bubble(_ row: TimelineRow) -> Bubble {
-        Bubble(row, time: Self.time(row))
+    private func makeBubble(_ row: TimelineRow) -> Bubble {
+        Bubble(row, time: Self.formatTime(row))
     }
 
-    private static func time(_ row: TimelineRow) -> String {
+    private static func formatTime(_ row: TimelineRow) -> String {
         row.sentAt.formatted(date: .omitted, time: .shortened)
     }
 
@@ -111,7 +111,7 @@ struct BenchmarkConversation: View {
                 EmptyView()
             case .sheet(let row):
                 ReplySheet(
-                    message: row, time: Self.time(row), options: Self.options, ask: $ask,
+                    message: row, time: Self.formatTime(row), options: Self.options, ask: $ask,
                     onPick: { draft = $0.text }, onCollapse: toggleSheet
                 )
             case .strip(let row):
@@ -189,6 +189,6 @@ struct BenchmarkConversation: View {
     /// Holds the stream back while the viewport changes, so the meter judges the change alone.
     private func changeInset(_ kind: String) {
         setup.gate.hold(for: .milliseconds(1500))
-        setup.meter?.willChangeInset(kind)
+        setup.meter?.openInsetWindow(kind)
     }
 }
