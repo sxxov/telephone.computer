@@ -100,27 +100,28 @@ func checkSwitch(pass *analysis.Pass, stmt *ast.SwitchStmt) {
 	}
 }
 
-// checkMapKeys reports each key of a map literal that names a network: the map is a branch on it, taken by lookup.
+// checkMapKeys reports each key of a map literal that names a network (isKey): the map is a branch on it, taken by
+// lookup.
 func checkMapKeys(pass *analysis.Pass, lit *ast.CompositeLit) {
 	if _, ok := pass.TypesInfo.TypeOf(lit).Underlying().(*types.Map); !ok {
 		return
 	}
 	for _, elt := range lit.Elts {
-		if kv, ok := elt.(*ast.KeyValueExpr); ok && isNetwork(pass, kv.Key) {
+		if kv, ok := elt.(*ast.KeyValueExpr); ok && isKey(pass, kv.Key) {
 			pass.Reportf(kv.Key.Pos(), message)
 		}
 	}
 }
 
-// checkLookup reports a map's lookup, or a write to it, at a constant that names a network, and any lookup in a map
-// keyed by a Network type.
+// checkLookup reports a map's lookup, or a write to it, at a key that names a network (isKey), and any lookup in a
+// map keyed by a Network type.
 func checkLookup(pass *analysis.Pass, index *ast.IndexExpr) {
 	typ := pass.TypesInfo.TypeOf(index.X)
 	if typ == nil {
 		return
 	}
 	m, ok := typ.Underlying().(*types.Map)
-	if ok && (isName(pass, index.Index) || isNetworkType(m.Key())) {
+	if ok && (isKey(pass, index.Index) || isNetworkType(m.Key())) {
 		pass.Reportf(index.Pos(), message)
 	}
 }
@@ -130,22 +131,48 @@ func isNetwork(pass *analysis.Pass, expr ast.Expr) bool {
 	return isName(pass, expr) || isNetworkType(pass.TypesInfo.TypeOf(expr))
 }
 
-// isName reports whether expr is a string constant equal to a network's name, or naming a WhatsApp address format.
-func isName(pass *analysis.Pass, expr ast.Expr) bool {
-	value := pass.TypesInfo.Types[expr].Value
-	if value == nil || value.Kind() != constant.String {
-		return false
-	}
-	text := strings.ToLower(constant.StringVal(value))
-	if names[text] {
+// isKey reports whether expr, a map's key, names a network: a network's name, a Network value, or a server alone
+// ("g.us", "@lid"). A whole address ("aisha@s.whatsapp.net") keys one chat or person, so a map of them is data.
+func isKey(pass *analysis.Pass, expr ast.Expr) bool {
+	if isNetworkType(pass.TypesInfo.TypeOf(expr)) {
 		return true
 	}
+	text, ok := lowerString(pass, expr)
+	return ok && (names[text] || isServer(text))
+}
+
+// isName reports whether expr is a string constant equal to a network's name, or naming a WhatsApp address format: a
+// server, or an address on one.
+func isName(pass *analysis.Pass, expr ast.Expr) bool {
+	text, ok := lowerString(pass, expr)
+	if !ok {
+		return false
+	}
 	for _, server := range servers {
-		if strings.HasSuffix(text, "@"+server) || text == server && !wordServers[server] {
+		if strings.HasSuffix(text, "@"+server) {
+			return true
+		}
+	}
+	return names[text] || isServer(text)
+}
+
+// isServer reports whether text is a server alone: one that is no ordinary word, or any one after an @.
+func isServer(text string) bool {
+	for _, server := range servers {
+		if text == "@"+server || text == server && !wordServers[server] {
 			return true
 		}
 	}
 	return false
+}
+
+// lowerString is expr's value in lower case, when it is a string constant.
+func lowerString(pass *analysis.Pass, expr ast.Expr) (string, bool) {
+	value := pass.TypesInfo.Types[expr].Value
+	if value == nil || value.Kind() != constant.String {
+		return "", false
+	}
+	return strings.ToLower(constant.StringVal(value)), true
 }
 
 // isNetworkType reports whether typ is a type of ours named Network, such as the generated enum.

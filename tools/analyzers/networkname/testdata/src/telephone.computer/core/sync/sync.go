@@ -69,14 +69,17 @@ func BadLookup(server string, c chat, seen map[string]bool, counts map[api.Netwo
 	if counts[c.kind] > 0 { // want `branches on a network outside core/networks`
 		return true
 	}
-	_, ok := seen["status@broadcast"] // want `branches on a network outside core/networks`
+	_, ok := seen["@lid"] // want `branches on a network outside core/networks`
 	return ok || oneToOne[server] || labels[c.kind] != "" // want `branches on a network outside core/networks`
 }
 
-// Words that are also servers key a map as words, and a network's name may be a map's value: data, not a branch.
+// Words that are also servers key a map as words, a whole address keys one chat or person, and a network's name may
+// be a map's value: data, not a branch.
 var words = map[string]bool{"lid": true, "broadcast": true, "newsletter": true}
 
+var people = map[string]string{"aisha@s.whatsapp.net": "Aisha"}
+
 func GoodLookup(c chat, byLabel map[string]string) bool {
-	names := map[string]string{"label": c.networkLabel}
-	return words[c.networkLabel] || names["label"] == byLabel["chat"]
+	names := map[string]string{"label": "whatsapp"}
+	return words[c.networkLabel] || names["label"] == byLabel["chat"] || people["aisha@s.whatsapp.net"] != ""
 }
