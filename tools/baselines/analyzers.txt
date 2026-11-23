@@ -194,11 +194,7 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs core/networks/whatsapp/quote_test.go#equalJSON
 1 verbs core/networks/whatsapp/quote_test.go#quotedSender
 1 verbs core/networks/whatsapp/quote_test.go#recordedReply
-1 verbs core/networks/whatsapp/recorder_tap.go#capture.OnMatrixEvent
-1 verbs core/networks/whatsapp/recorder_tap.go#capture.OnWhatsAppEvent
 1 verbs core/networks/whatsapp/recorder_tap.go#decodedChunk
-1 verbs core/networks/whatsapp/recorder_tap.go#idle.OnMatrixEvent
-1 verbs core/networks/whatsapp/recorder_tap.go#idle.OnWhatsAppEvent
 1 verbs core/networks/whatsapp/recorder_tap.go#matrixEventName
 4 verbs core/networks/whatsapp/recorder_tap.go#mcHook
 1 verbs core/networks/whatsapp/recorder_tap.go#newRecorderMC

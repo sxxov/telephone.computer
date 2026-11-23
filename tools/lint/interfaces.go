@@ -64,8 +64,9 @@ func stripNames(tuple *types.Tuple) *types.Tuple {
 	return types.NewTuple(vars...)
 }
 
-// collectInterfaces leaves out generic interfaces, for which types.Implements is undefined, and an import's imports:
-// over this repository those exempted no method that direct imports did not.
+// collectInterfaces takes an alias of an interface literal too, which is how a package spells out an interface its
+// dependency keeps unexported. It leaves out generic interfaces, for which types.Implements is undefined, and an
+// import's imports: over this repository those exempted no method that direct imports did not.
 func collectInterfaces(pkg *types.Package) map[string][]*types.Interface {
 	byMethod := map[string][]*types.Interface{}
 	add := func(s *types.Scope) {
@@ -74,11 +75,10 @@ func collectInterfaces(pkg *types.Package) map[string][]*types.Interface {
 			if !ok {
 				continue
 			}
-			named, ok := types.Unalias(typeName.Type()).(*types.Named)
-			if !ok || named.TypeParams().Len() > 0 {
+			if named, ok := types.Unalias(typeName.Type()).(*types.Named); ok && named.TypeParams().Len() > 0 {
 				continue
 			}
-			iface, ok := named.Underlying().(*types.Interface)
+			iface, ok := typeName.Type().Underlying().(*types.Interface)
 			if !ok || !iface.IsMethodSet() {
 				continue
 			}

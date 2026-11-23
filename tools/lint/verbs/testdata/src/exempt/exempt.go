@@ -59,3 +59,11 @@ func (b Box[T]) cue() int { return 0 } // want `cue does not begin with a verb`
 
 // fmt calls String on any value, a generic one too.
 func (b Box[T]) String() string { return fmt.Sprint(b.value) }
+
+// hook spells out an interface a dependency keeps unexported, as an alias of a literal, and is judged where it
+// declares pulse; Server's pulse, which it names, is not.
+type hook = interface{ pulse() int } // want `pulse does not begin with a verb`
+
+func (s *Server) pulse() int { return s.port }
+
+var _ hook = (*Server)(nil)
