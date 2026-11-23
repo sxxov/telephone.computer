@@ -21,13 +21,17 @@ func IsInFlight(status corev1.MessageStatus) bool {
 
 // reconcileSends marks unknown each send the outbox still claimed as the file opened (RFC §5.6): its dispatch had
 // begun, and the process died before the network's answer was written, so whether the network has it is unknown. It
-// lets each go, since no dispatch of the last process can answer this one. A send waiting for its login to connect was
-// never dispatched, so it stays, and goes once its login connects.
+// lets each go, since no dispatch of the last process can answer this one, and its row names its staged file no more;
+// the bridge deletes the file as it starts. A send waiting for its login to connect was never dispatched, so it stays,
+// and goes once its login connects.
 func (s *Store) reconcileSends(ctx context.Context) error {
 	return s.Write(ctx, func(q *coredb.Queries) error {
 		pending, waiting := InFlight()
 		if err := q.InterruptedSends(ctx, coredb.InterruptedSendsParams{
 			Unknown: corev1.MessageStatus_MESSAGE_STATUS_UNKNOWN, Pending: pending}); err != nil {
+			return err
+		}
+		if err := q.UnnameInterruptedSends(ctx, waiting); err != nil {
 			return err
 		}
 		return q.ReleaseInterruptedSends(ctx, waiting)

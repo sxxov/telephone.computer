@@ -85,8 +85,11 @@ func (c *Connector) GetHTTPClientSettings() exhttp.ClientSettings {
 // Init takes the bridge that calls this side.
 func (c *Connector) Init(br *bridgev2.Bridge) { c.bridge = br }
 
-// Start has nothing to start: the core opens core.sqlite before any bridge.
-func (c *Connector) Start(context.Context) error { return nil }
+// Start lets go the staged files no send in the outbox names (sweep). The core opens core.sqlite before any bridge.
+func (c *Connector) Start(ctx context.Context) error {
+	c.sweep(ctx)
+	return nil
+}
 
 // PreStop has nothing to stop.
 func (c *Connector) PreStop() {}

@@ -2,15 +2,20 @@ package bridge
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"syscall"
 
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
+	coredb "telephone.computer/core/store/gen"
+	"telephone.computer/shared/logging"
 	"telephone.computer/shared/sensitive"
 )
 
@@ -67,4 +72,72 @@ func openStaged(media, name string) (file *os.File, err error) {
 		return nil, errors.Join(errNotStaged, err, file.Close())
 	}
 	return file, nil
+}
+
+// stagedOf is the name in the media directory of the file a send's row's media (media_json) names, or "" for none.
+func stagedOf(media string) (string, error) {
+	if media == "" {
+		return "", nil
+	}
+	var content event.MessageEventContent
+	if err := json.Unmarshal([]byte(media), &content); err != nil {
+		// A decoder's error can quote the media it read.
+		return "", sensitive.NewErr(err)
+	}
+	name, _ := fileOf(content.URL)
+	return name, nil
+}
+
+// unstage deletes the staged files named, in the media directory, of sends that left the outbox; "" names none. A
+// file left behind is logged, and goes at the bridge's next start (sweep).
+func (c *Connector) unstage(ctx context.Context, names ...string) {
+	names = slices.DeleteFunc(names, func(name string) bool { return name == "" })
+	if len(names) == 0 {
+		return
+	}
+	root, err := os.OpenRoot(c.media)
+	if err == nil {
+		for _, name := range names {
+			err = errors.Join(err, root.Remove(name))
+		}
+		err = errors.Join(err, root.Close())
+	}
+	if err != nil {
+		c.log.ErrorContext(ctx, "a sent file was not deleted", logging.Attr.ErrClass(err))
+	}
+}
+
+// sweep deletes, as the bridge starts and before any send, each file in the media directory that no send in the
+// outbox names: one whose send the restart let go (store's reconcile), and one staged for a send the process died
+// before writing. A file the app stages before the core opens would go too; the app stages a file only to send it.
+func (c *Connector) sweep(ctx context.Context) {
+	kept := map[string]bool{}
+	err := c.store.Read(ctx, func(q *coredb.Queries) error {
+		sends, err := q.StagedSends(ctx)
+		for _, media := range sends {
+			name, decoded := stagedOf(media)
+			kept[name], err = true, errors.Join(err, decoded)
+		}
+		return err
+	})
+	if err != nil {
+		// Without the names the outbox keeps, no file is known to be let go.
+		c.log.ErrorContext(ctx, "the staged files were not swept", logging.Attr.ErrClass(err))
+		return
+	}
+	entries, err := os.ReadDir(c.media)
+	if err != nil {
+		// A media directory not made holds no file to sweep.
+		if !errors.Is(err, fs.ErrNotExist) {
+			c.log.ErrorContext(ctx, "the staged files were not swept", logging.Attr.ErrClass(err))
+		}
+		return
+	}
+	var gone []string
+	for _, entry := range entries {
+		if !kept[entry.Name()] {
+			gone = append(gone, entry.Name())
+		}
+	}
+	c.unstage(ctx, gone...)
 }

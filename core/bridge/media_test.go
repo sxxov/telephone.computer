@@ -30,9 +30,6 @@ func TestAFileSendReachesTheNetworkWithTheFileOnThisDevice(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			media := t.TempDir()
-			if err := os.WriteFile(filepath.Join(media, "photo.jpg"), []byte(logtest.Sentinel), 0o600); err != nil {
-				t.Fatal(err)
-			}
 			var got *event.MessageEventContent
 			var read []byte
 			var b *bridged
@@ -58,6 +55,10 @@ func TestAFileSendReachesTheNetworkWithTheFileOnThisDevice(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Cleanup(b.bridge.Stop)
+			// Staged once the bridge has started, as the app stages a file to send it.
+			if err := os.WriteFile(filepath.Join(media, "photo.jpg"), []byte(logtest.Sentinel), 0o600); err != nil {
+				t.Fatal(err)
+			}
 			if err := b.send(sent(dm, "m1", alice, 1, text("hi"))); err != nil {
 				t.Fatal(err)
 			}
@@ -117,16 +118,16 @@ func TestTheOutboxSendsOnlyARegularFileInItsMediaDirectory(t *testing.T) {
 			if err := os.Mkdir(media, 0o700); err != nil {
 				t.Fatal(err)
 			}
-			if tc.make != nil {
-				if err := tc.make(media); err != nil {
-					t.Fatal(err)
-				}
-			}
 			b, err := start(t.Context(), coreSQLite.Open(t), sqlitetest.Empty.Open(t), &network{media: media})
 			if err != nil {
 				t.Fatal(err)
 			}
 			t.Cleanup(b.bridge.Stop)
+			if tc.make != nil {
+				if err := tc.make(media); err != nil {
+					t.Fatal(err)
+				}
+			}
 			if err := b.send(sent(dm, "m1", alice, 1, text("hi"))); err != nil {
 				t.Fatal(err)
 			}
@@ -138,8 +139,10 @@ func TestTheOutboxSendsOnlyARegularFileInItsMediaDirectory(t *testing.T) {
 				Staged: tc.staged, Name: "photo.jpg", Mime: "image/jpeg"}}); err == nil {
 				t.Error("the send of it was taken")
 			}
-			if data, err := b.bridge.Bot.DownloadMedia(t.Context(), fileURI(tc.staged), nil); err == nil {
-				t.Errorf("the connector read %d bytes of it", len(data))
+			// The error quotes nothing of the file, its name included.
+			if data, err := b.bridge.Bot.DownloadMedia(t.Context(), fileURI(tc.staged), nil); err == nil ||
+				err.Error() != sensitive.Redacted {
+				t.Errorf("the connector read %d bytes of it, %v; want %q", len(data), err, sensitive.Redacted)
 			}
 		})
 	}
@@ -153,10 +156,6 @@ func TestAFileSendLeavingTheOutboxDeletesItsStagedFile(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			media := t.TempDir()
-			staged := filepath.Join(media, "photo.jpg")
-			if err := os.WriteFile(staged, []byte(logtest.Sentinel), 0o600); err != nil {
-				t.Fatal(err)
-			}
 			photos := event.RoomFeatures{File: event.FileFeatureMap{event.MsgImage: {
 				MimeTypes: map[string]event.CapabilitySupportLevel{"image/jpeg": event.CapLevelFullySupported},
 			}}}
@@ -174,6 +173,10 @@ func TestAFileSendLeavingTheOutboxDeletesItsStagedFile(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Cleanup(b.bridge.Stop)
+			staged := filepath.Join(media, "photo.jpg")
+			if err := os.WriteFile(staged, []byte(logtest.Sentinel), 0o600); err != nil {
+				t.Fatal(err)
+			}
 			if err := b.send(sent(dm, "m1", alice, 1, text("hi"))); err != nil {
 				t.Fatal(err)
 			}

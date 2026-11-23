@@ -2,9 +2,7 @@ package bridge
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"os"
 
 	"maunium.net/go/mautrix/bridgev2"
 	"maunium.net/go/mautrix/bridgev2/status"
@@ -14,8 +12,6 @@ import (
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/store"
 	coredb "telephone.computer/core/store/gen"
-	"telephone.computer/shared/logging"
-	"telephone.computer/shared/sensitive"
 )
 
 // errUnnamedSend is a send the network took that bridgev2 named no part for: it does with outgoing_message_re_id set.
@@ -81,33 +77,14 @@ func release(ctx context.Context, q *coredb.Queries, rowid int64) (string, error
 	if err != nil {
 		return "", err
 	}
-	var staged string
-	if media != "" {
-		var c event.MessageEventContent
-		if err := json.Unmarshal([]byte(media), &c); err != nil {
-			return "", sensitive.NewErr(err)
-		}
-		staged, _ = fileOf(c.URL)
+	staged, err := stagedOf(media)
+	if err != nil {
+		return "", err
 	}
 	if err := q.UnnameSendFile(ctx, rowid); err != nil {
 		return "", err
 	}
 	return staged, q.ReleaseSend(ctx, rowid)
-}
-
-// unstage deletes the staged file a send that left the outbox sent, by its name in the media directory, or nothing for
-// "". A file left behind is logged: it stays until the user clears the directory.
-func (c *Connector) unstage(ctx context.Context, staged string) {
-	if staged == "" {
-		return
-	}
-	root, err := os.OpenRoot(c.media)
-	if err == nil {
-		err = errors.Join(root.Remove(staged), root.Close())
-	}
-	if err != nil {
-		c.log.ErrorContext(ctx, "a sent file was not deleted", logging.Attr.ErrClass(err))
-	}
 }
 
 // signedOut is whether a login in a bridge state is signed out, which no connection ends: bridgev2's own wait for a

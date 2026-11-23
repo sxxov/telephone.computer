@@ -240,6 +240,16 @@ DELETE FROM outbox WHERE message_rowid = ?;
 UPDATE message SET status = @unknown
 WHERE rowid IN (SELECT message_rowid FROM outbox) AND status = @pending;
 
+-- UnnameInterruptedSends takes the content URI of its staged file out of the media of each send ReleaseInterruptedSends
+-- is to let go, as UnnameSendFile does for one send: the bridge deletes the files no send names as it starts.
+-- name: UnnameInterruptedSends :exec
+UPDATE message SET media_json = json_remove(media_json, '$.url')
+WHERE rowid IN (SELECT message_rowid FROM outbox) AND status <> @waiting AND media_json <> '';
+
+-- StagedSends are the media of the sends in the outbox that have media, each naming its staged file.
+-- name: StagedSends :many
+SELECT media_json FROM message WHERE rowid IN (SELECT message_rowid FROM outbox) AND media_json <> '';
+
 -- ReleaseInterruptedSends lets go every send of the outbox but those waiting for their login to connect, once
 -- InterruptedSends has marked what was being dispatched.
 -- name: ReleaseInterruptedSends :exec

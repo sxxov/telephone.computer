@@ -2148,6 +2148,34 @@ func (q *Queries) SetServerState(ctx context.Context, arg SetServerStateParams) 
 	return err
 }
 
+const stagedSends = `-- name: StagedSends :many
+SELECT media_json FROM message WHERE rowid IN (SELECT message_rowid FROM outbox) AND media_json <> ''
+`
+
+// StagedSends are the media of the sends in the outbox that have media, each naming its staged file.
+func (q *Queries) StagedSends(ctx context.Context) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, stagedSends)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var media_json string
+		if err := rows.Scan(&media_json); err != nil {
+			return nil, err
+		}
+		items = append(items, media_json)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const startPlan = `-- name: StartPlan :exec
 INSERT INTO plan (chat_id, live_from) VALUES (?, ?)
 `
@@ -2360,6 +2388,18 @@ func (q *Queries) TimelinePosition(ctx context.Context, arg TimelinePositionPara
 	var i TimelinePositionRow
 	err := row.Scan(&i.SortTs, &i.Seq)
 	return i, err
+}
+
+const unnameInterruptedSends = `-- name: UnnameInterruptedSends :exec
+UPDATE message SET media_json = json_remove(media_json, '$.url')
+WHERE rowid IN (SELECT message_rowid FROM outbox) AND status <> ?1 AND media_json <> ''
+`
+
+// UnnameInterruptedSends takes the content URI of its staged file out of the media of each send ReleaseInterruptedSends
+// is to let go, as UnnameSendFile does for one send: the bridge deletes the files no send names as it starts.
+func (q *Queries) UnnameInterruptedSends(ctx context.Context, waiting core.MessageStatus) error {
+	_, err := q.db.ExecContext(ctx, unnameInterruptedSends, waiting)
+	return err
 }
 
 const unnameSendFile = `-- name: UnnameSendFile :exec

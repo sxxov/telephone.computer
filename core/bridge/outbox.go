@@ -42,7 +42,8 @@ type Text struct {
 type File struct {
 	// Kind is the message's: event.MsgImage, MsgVideo, MsgAudio or MsgFile.
 	Kind event.MessageType
-	// Staged is the file's name in the media directory: one name, no path.
+	// Staged is the file's name in the media directory: one name, no path. The outbox deletes the file once its send
+	// leaves the outbox, so each send stages a file of its own.
 	Staged string
 	// Name is the file's name as the chat shows it, and Mime its media type.
 	Name, Mime string
