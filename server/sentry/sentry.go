@@ -72,7 +72,7 @@ type Client struct {
 // them on, it fails, and there is no client, unless the binary was built with -trimpath (harden.Trimmed): a report
 // names each frame's file as the build printed it.
 func New(reports config.Reports, httpClient *http.Client, logger *slog.Logger) (*Client, error) {
-	return start(reports, httpClient, logger, harden.Trimmed)
+	return start(reports, httpClient, logger, harden.CheckBuildTrimmed)
 }
 
 // start is New, with trimmed checking the build.

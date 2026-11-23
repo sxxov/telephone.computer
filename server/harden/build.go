@@ -6,12 +6,12 @@ import (
 	"slices"
 )
 
-// Trimmed fails unless the running binary was built with -trimpath, as server/Dockerfile and mise's GOFLAGS build it:
-// the build is a boundary of the server's, as the machine is (RFC §8.3), and the only code that reads its build
-// information is this. Only a build with -trimpath prints each frame's file as its import path; one without it, as
-// `go run` builds it outside mise, prints where the machine that built it keeps each file, under a user's home, which
-// every panic's and crash's report would carry to Sentry. server/sentry's New calls it when reports are on.
-func Trimmed() error { return trimmed(debug.ReadBuildInfo()) }
+// CheckBuildTrimmed fails unless the running binary was built with -trimpath, as server/Dockerfile and mise's GOFLAGS
+// build it: the build is a boundary of the server's, as the machine is (RFC §8.3), and the only code that reads its
+// build information is this. Only a build with -trimpath prints each frame's file as its import path; one without it,
+// as `go run` builds it outside mise, prints where the machine that built it keeps each file, under a user's home,
+// which every panic's and crash's report would carry to Sentry. server/sentry's New calls it when reports are on.
+func CheckBuildTrimmed() error { return trimmed(debug.ReadBuildInfo()) }
 
 // trimmed is Trimmed over the build information debug.ReadBuildInfo gives, info and ok. Its refusal quotes nothing.
 func trimmed(info *debug.BuildInfo, ok bool) error {

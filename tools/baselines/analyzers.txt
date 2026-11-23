@@ -722,7 +722,6 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs server/google/google_test.go#mustKey
 1 verbs server/google/google_test.go#pemOf
 1 verbs server/google/google_test.go#tokens
-1 verbs server/harden/build.go#Trimmed
 1 verbs server/harden/build.go#trimmed
 1 verbs server/harden/harden.go#Process
 1 verbs server/harden/harden_linux.go#perOS
