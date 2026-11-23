@@ -1,5 +1,6 @@
 // Command analyze runs our analyzers (analyzers.All) over every module go.work uses, tests included, in each build
-// workspace.Configurations names, and checks that those builds read every hand-written file of ours (rule analysed).
+// workspace.Configurations names, checks that those builds read every hand-written file of ours (rule analysed), and
+// judges the names of the sqlc queries (rule verbs).
 // It fails on a finding tools/baselines/analyzers.txt does not hold, and on an entry there found less often than it
 // says. With -v1 it runs analyzers.V1 over v1's connector runtime (packages/go.work) against
 // tools/baselines/analyzers-v1.txt instead, in the host's build alone.
@@ -20,6 +21,7 @@ import (
 	"telephone.computer/tools/baselines"
 	"telephone.computer/tools/internal/findings"
 	"telephone.computer/tools/internal/scope"
+	"telephone.computer/tools/lint/verbs"
 	"telephone.computer/tools/workspace"
 )
 
@@ -31,7 +33,21 @@ mise run check fails on a finding not listed here and on an entry found less oft
 go run ./tools/cmd/analyze -shrink -yes lowers stale entries. Format: see tools/baselines.`,
 	Analyzers:      analyzers.All,
 	Configurations: workspace.Configurations,
-	Extra:          analysed,
+	Extra:          findOutsideBuilds,
+}
+
+// findOutsideBuilds finds what no analyzer reads: the files no build compiles (rule analysed), and the names of the
+// sqlc queries, which rule verbs judges as it judges the methods sqlc makes of them.
+func findOutsideBuilds(root string) ([]string, []baselines.Finding, error) {
+	rules, found, err := analysed(root)
+	if err != nil {
+		return nil, nil, err
+	}
+	queries, err := verbs.CheckQueries(root)
+	if err != nil {
+		return nil, nil, err
+	}
+	return rules, append(found, queries...), nil
 }
 
 // analysed reports each file of ours that the builds the checks load leave unread: a hand-written product file none

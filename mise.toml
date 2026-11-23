@@ -113,7 +113,7 @@ description = "Run golangci-lint (.golangci.yml) over go.work's modules, once pe
 run = "go run ./tools/cmd/work -configurations golangci-lint run --allow-serial-runners {patterns}"
 
 [tasks."check:analyzers"]
-description = "Run our own analyzers (tools/analyzers) over go.work's modules, tests included, in each build the checks load, against tools/baselines/analyzers.txt"
+description = "Run our own analyzers (tools/analyzers and the rules in tools/lint) over go.work's modules, tests included, in each build the checks load, against tools/baselines/analyzers.txt; it judges the sqlc queries' names too"
 run = "go run ./tools/cmd/analyze"
 
 [tasks."check:analyzers-v1"]

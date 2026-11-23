@@ -1,5 +1,6 @@
-// Package analyzers lists the repository's own Go analyzers. Every analyzer in a subdirectory belongs in All or V1, and
-// tools/cmd/analyze runs each in the check; the meta-test fails when one is missing.
+// Package analyzers lists the repository's own Go analyzers. Every analyzer in a subdirectory, or in one of
+// tools/lint, belongs in All or V1, and tools/cmd/analyze runs each in the check; the meta-test fails when one is
+// missing.
 package analyzers
 
 import (
@@ -25,6 +26,7 @@ import (
 	"telephone.computer/tools/analyzers/sensitive"
 	"telephone.computer/tools/analyzers/upstream"
 	"telephone.computer/tools/analyzers/validateonce"
+	"telephone.computer/tools/lint/verbs"
 )
 
 // All is every analyzer the check runs over the root go.work's modules.
@@ -49,6 +51,7 @@ var All = []*analysis.Analyzer{
 	sensitive.Analyzer,
 	upstream.Analyzer,
 	validateonce.Analyzer,
+	verbs.Analyzer,
 }
 
 // V1 are the analyzers that hold v1's connector runtime (packages/go.work), which is frozen but still ships: rules

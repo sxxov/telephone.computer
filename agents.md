@@ -9,7 +9,8 @@ Each item goes when its ticket lands. Meanwhile use the nearest current tool and
 - `docs/architecture.md` (V5-04): meanwhile the RFC, which is locked (C152).
 - Most recipes (V3-07): meanwhile, the RFC section your ticket cites.
 - Recorded OpenAI envelopes (V2-35, after O-20): meanwhile `shared/httpstub/openai.go` builds the API docs' shapes.
-- The structure analyzers (V2-122, V2-123, V2-124): meanwhile hold "Structure" below by hand; the review blocks on it.
+- The structure analyzers V2-123 and V2-124: meanwhile hold "Structure" below by hand beyond verb names, which the
+  check holds; the review blocks on it.
 - `core/flows/`, `server/flows/` (V2-131) and the `harness/` trees (V2-126): meanwhile a new behaviour test goes beside
   the package it drives, and new test support beside the existing harness package it extends.
 

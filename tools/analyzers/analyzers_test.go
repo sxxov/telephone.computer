@@ -10,20 +10,23 @@ import (
 	"telephone.computer/tools/analyzers"
 )
 
-// TestEveryAnalyzerIsOn is the meta-test: each analyzer package beside this one is switched on, in All or V1, under
-// its own name.
+// TestEveryAnalyzerIsOn is the meta-test: each analyzer package beside this one, and each rule's package in
+// tools/lint, is switched on, in All or V1, under its own name.
 func TestEveryAnalyzerIsOn(t *testing.T) {
 	t.Parallel()
-	entries, err := os.ReadDir(".")
-	if err != nil {
-		t.Fatal(err)
-	}
 	var packages []string
-	for _, entry := range entries {
-		if entry.IsDir() && entry.Name() != "internal" {
-			packages = append(packages, entry.Name())
+	for _, dir := range []string{".", "../lint"} {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, entry := range entries {
+			if entry.IsDir() && entry.Name() != "internal" {
+				packages = append(packages, entry.Name())
+			}
 		}
 	}
+	slices.Sort(packages)
 	var on []string
 	for _, analyzer := range slices.Concat(analyzers.All, analyzers.V1) {
 		if !slices.Contains(on, analyzer.Name) {

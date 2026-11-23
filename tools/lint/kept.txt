@@ -1,0 +1,3 @@
+# The function names the owner keeps as they are, though they begin with no verb (proposal 0029, rule 1), each pinned
+# to the file that declares it. Only the owner adds a line; anyone may remove one whose name is gone. A line reads
+# `<name> <file>`, the file slash-separated from the repository's root; # starts a comment.
