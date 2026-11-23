@@ -21,14 +21,6 @@ import (
 // InviteLasts is how long an invite by email or a link works from when it is made or renewed (SP-5).
 const InviteLasts = 14 * 24 * time.Hour
 
-// Why a call names something that is not there. Each is NotFound.
-var (
-	ErrNoInvite = errors.New("that invite is not for the email the caller signed in with, or has expired or been " +
-		"revoked: ask for a new one")
-	ErrNoLink    = errors.New("that invite link has expired or been replaced: ask for a new one")
-	ErrNoRequest = errors.New("that person has no request to join waiting: they ask through the invite link")
-)
-
 // Invite invites each address to the Space for InviteLasts, renewing an invite it has already. The invitee sees it
 // in GetState once they sign in with the address. The email to each waits on the server's email account.
 func (s *Service) Invite(ctx context.Context, req apiv1server.SpaceServiceInviteRequest) (
