@@ -5,8 +5,6 @@ import (
 	"strings"
 
 	"go.mau.fi/mautrix-whatsapp/pkg/connector"
-	"go.mau.fi/whatsmeow/store"
-	"google.golang.org/protobuf/proto"
 	"maunium.net/go/mautrix/bridgev2"
 
 	"telephone.computer/core/core"
@@ -48,14 +46,14 @@ func (w whatsApp) GetLoginFlows() []bridgev2.LoginFlow {
 }
 
 // CreateLogin is upstream's login for the flow, which asks the phone for account-wide full sync when its pairing
-// connects if the flow is one of fullSync's. whatsmeow reads that only from its process-wide device properties as it
-// builds a pairing's registration, where upstream's Init puts the config's; the core runs one login at a time, so each
-// sets the value its own pairing sends.
+// connects if the flow is one of fullSync's. The choice is the login's own (carried patches whatsmeow 0002 and
+// mautrix-whatsapp 0007), so logins that live together each pair with theirs.
 func (w whatsApp) CreateLogin(ctx context.Context, user *bridgev2.User, flowID string) (bridgev2.LoginProcess, error) {
 	flow, full := strings.CutSuffix(flowID, fullSync)
 	login, err := w.WhatsAppConnector.CreateLogin(ctx, user, flow)
-	if err == nil {
-		store.DeviceProps.RequireFullSync = proto.Bool(full)
+	if err != nil {
+		return nil, err
 	}
-	return login, err
+	login.(*connector.WALogin).RequireFullSync = full
+	return login, nil
 }

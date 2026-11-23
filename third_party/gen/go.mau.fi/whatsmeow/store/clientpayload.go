@@ -171,7 +171,11 @@ func (device *Device) getRegistrationPayload() *waWa6.ClientPayload {
 	binary.BigEndian.PutUint32(regID, device.RegistrationID)
 	preKeyID := make([]byte, 4)
 	binary.BigEndian.PutUint32(preKeyID, device.SignedPreKey.KeyID)
-	deviceProps, _ := proto.Marshal(DeviceProps)
+	props := DeviceProps
+	if device.DeviceProps != nil {
+		props = device.DeviceProps
+	}
+	deviceProps, _ := proto.Marshal(props)
 	payload.DevicePairingData = &waWa6.ClientPayload_DevicePairingRegistrationData{
 		ERegid:      regID,
 		EKeytype:    []byte{ecc.DjbType},

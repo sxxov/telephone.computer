@@ -15,12 +15,14 @@ import (
 	"go.mau.fi/util/jsontime"
 	"go.mau.fi/util/ptr"
 	"go.mau.fi/whatsmeow"
+	"go.mau.fi/whatsmeow/store"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
 	waLog "go.mau.fi/whatsmeow/util/log"
 	"maunium.net/go/mautrix/bridgev2"
 	"maunium.net/go/mautrix/bridgev2/database"
 	"maunium.net/go/mautrix/bridgev2/status"
+	"google.golang.org/protobuf/proto"
 
 	"go.mau.fi/mautrix-whatsapp/pkg/waid"
 )
@@ -112,6 +114,9 @@ type WALogin struct {
 	Log       zerolog.Logger
 	PhoneCode bool
 	Timezone  string
+	// RequireFullSync has this login's pairing ask the phone for full history sync, whatever the config's
+	// history_sync.request_full_sync sets for the bridge.
+	RequireFullSync bool
 
 	QRs           []string
 	StartTime     time.Time
@@ -155,6 +160,10 @@ func (wl *WALogin) StartWithOverride(ctx context.Context, old *bridgev2.UserLogi
 func (wl *WALogin) StartWithParams(ctx context.Context, params bridgev2.LoginStartParams) (*bridgev2.LoginStep, error) {
 	wl.Main.firstClientConnectOnce.Do(wl.Main.onFirstClientConnect)
 	device := wl.Main.DeviceStore.NewDevice()
+	if wl.RequireFullSync {
+		device.DeviceProps = proto.CloneOf(store.DeviceProps)
+		device.DeviceProps.RequireFullSync = proto.Bool(true)
+	}
 	wl.Client = whatsmeow.NewClient(device, waLog.Zerolog(wl.Log))
 	wl.Client.EnableAutoReconnect = false
 	wl.Client.DisableLoginAutoReconnect = true
