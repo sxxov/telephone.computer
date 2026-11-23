@@ -14,7 +14,7 @@ import (
 func TestVerbs(t *testing.T) {
 	t.Parallel()
 	analysistest.Run(t, fixture.Listed(t, analysistest.TestData()), Analyzer,
-		"names", "exempt", "command", "telephone.computer/core/store/gen")
+		"names", "exempt", "nofmt", "command", "telephone.computer/core/store/gen")
 }
 
 func TestAKeptNameIsKeptInItsFileAlone(t *testing.T) {

@@ -52,7 +52,10 @@ func (s *Server) cue() int { return s.port + 1 }
 
 type Box[T any] struct{ value T }
 
-// A generic type's methods are not judged against interfaces.
-func (b Box[T]) String() string { return fmt.Sprint(b.value) } // want `String does not begin with a verb`
-
 var _ stage = (*Server)(nil)
+
+// A generic type's methods are not judged against interfaces, which types.Implements cannot judge for it.
+func (b Box[T]) cue() int { return 0 } // want `cue does not begin with a verb`
+
+// fmt calls String on any value, a generic one too.
+func (b Box[T]) String() string { return fmt.Sprint(b.value) }

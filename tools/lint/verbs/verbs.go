@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"go/ast"
 	"go/types"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -18,6 +19,7 @@ import (
 	"telephone.computer/tools/lint"
 )
 
+// Analyzer reports a function whose name does not begin with a verb from tools/lint/verbs.txt.
 var Analyzer = newAnalyzer(lint.Lexicon, lint.Kept)
 
 type rule struct {
@@ -85,7 +87,8 @@ func (j *judge) judgeFunc(decl *ast.FuncDecl, path string, inTest bool) {
 		return
 	}
 	if decl.Recv == nil && isConstructor(name, fn.Signature()) ||
-		decl.Recv != nil && (j.isDeclaredByInterface(fn) || isFieldAccessor(j.pass.TypesInfo, decl)) {
+		decl.Recv != nil && (isLookedUpByName(fn) || j.isDeclaredByInterface(fn) ||
+			isFieldAccessor(j.pass.TypesInfo, decl)) {
 		return
 	}
 	j.pass.Reportf(decl.Name.Pos(), "%s", message)
@@ -220,6 +223,30 @@ func isConstructor(name string, sig *types.Signature) bool {
 func lowerFirst(name string) string {
 	first, size := utf8.DecodeRuneInString(name)
 	return string(unicode.ToLower(first)) + name[size:]
+}
+
+// lookedUpByName are the methods fmt and errors call on any value by name and signature, so a type implements them
+// whether or not its package imports either: renaming one would change what fmt prints or errors finds.
+var lookedUpByName = map[string][]string{
+	"String":   {"func() string"},
+	"GoString": {"func() string"},
+	"Format":   {"func(fmt.State, rune)"},
+	"Unwrap":   {"func() error", "func() []error"},
+	"As":       {"func(any) bool", "func(interface{}) bool"},
+}
+
+func isLookedUpByName(fn *types.Func) bool {
+	sig := fn.Signature()
+	unnamed := types.NewSignatureType(nil, nil, nil, stripNames(sig.Params()), stripNames(sig.Results()), sig.Variadic())
+	return slices.Contains(lookedUpByName[fn.Name()], types.TypeString(unnamed, (*types.Package).Path))
+}
+
+func stripNames(tuple *types.Tuple) *types.Tuple {
+	var vars []*types.Var
+	for v := range tuple.Variables() {
+		vars = append(vars, types.NewParam(v.Pos(), v.Pkg(), "", v.Type()))
+	}
+	return types.NewTuple(vars...)
 }
 
 // isDeclaredByInterface leaves out a generic receiver, since types.Implements is undefined for a type its parameters

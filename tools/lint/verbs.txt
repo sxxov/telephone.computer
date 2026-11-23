@@ -10,6 +10,7 @@
 [verbs]
 abort
 accept
+acknowledge
 acquire
 act
 add
@@ -24,6 +25,7 @@ answer
 append
 apply
 approve
+archive
 arrive
 ask
 assert
@@ -31,6 +33,7 @@ assign
 attempt
 authorize
 await
+backfill
 begin
 bind
 boot
@@ -46,6 +49,7 @@ certify
 challenge
 change
 check
+checkpoint
 choose
 chown
 cite
@@ -66,6 +70,7 @@ confirm
 connect
 consume
 contain
+continue
 convert
 copy
 count
@@ -115,6 +120,7 @@ entitle
 erase
 escape
 evaluate
+evict
 exchange
 expand
 expect
@@ -162,6 +168,7 @@ index
 insert
 install
 invalidate
+invite
 invoke
 join
 judge
@@ -198,6 +205,7 @@ misdial
 mix
 mount
 move
+mute
 narrow
 navigate
 normalize
@@ -208,6 +216,7 @@ offer
 open
 outlive
 overlap
+override
 paint
 park
 parse
@@ -217,6 +226,7 @@ pause
 pay
 permute
 pick
+pin
 place
 plan
 plant
@@ -252,6 +262,7 @@ rebuild
 recall
 receive
 recheck
+recolor
 reconcile
 reconnect
 record
@@ -263,6 +274,7 @@ refetch
 refresh
 refuse
 register
+reinstate
 reject
 release
 remember
@@ -271,6 +283,7 @@ rename
 render
 repair
 replace
+replay
 reply
 report
 requeue
@@ -319,6 +332,7 @@ spell
 splice
 split
 squeeze
+stage
 stamp
 start
 stop
@@ -330,6 +344,7 @@ subscribe
 substitute
 sum
 summarize
+supersede
 sweep
 swipe
 switch
@@ -346,6 +361,7 @@ trigger
 trim
 try
 turn
+unarchive
 unassign
 unbind
 unescape
@@ -354,10 +370,15 @@ unlock
 unmark
 unmarshal
 unmount
+unmute
+unname
 unpad
+unpin
 unreact
 unstage
 unsubscribe
+unsupersede
+untag
 unwrap
 update
 upload
