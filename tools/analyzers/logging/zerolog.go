@@ -53,8 +53,8 @@ type zerologRefused struct {
 	what    map[*types.Func]string // what each of methods does
 }
 
-// refusedZerolog resolves zerologRefused in pkg. It fails, with each that is missing, when pkg reaches zerolog and finds
-// no New, or reaches a package of zerologMethods' and finds one of them not there (reach.Method).
+// refusedZerolog resolves zerologRefused in pkg. It fails, with each that is missing, when pkg reaches zerolog and
+// finds no New, or reaches a package of zerologMethods' and finds one of them not there (reach.Method).
 func refusedZerolog(pkg *types.Package) (zerologRefused, error) {
 	refused := zerologRefused{what: map[*types.Func]string{}}
 	var errs []error
@@ -75,8 +75,8 @@ func refusedZerolog(pkg *types.Package) (zerologRefused, error) {
 	return refused, errors.Join(errs...)
 }
 
-// checkZerolog reports, in pass's code files (scope.CodeFile), each use of zerolog.New but Zerolog's own, and each place
-// code can call one of zerologMethods (reach.Uses). It fails as refusedZerolog does.
+// checkZerolog reports, in pass's code files (scope.CodeFile), each use of zerolog.New but Zerolog's own, and each
+// place code can call one of zerologMethods (reach.Uses). It fails as refusedZerolog does.
 func checkZerolog(pass *analysis.Pass) error {
 	refused, err := refusedZerolog(pass.Pkg)
 	if err != nil {
@@ -103,10 +103,10 @@ func checkZerolog(pass *analysis.Pass) error {
 				pass.Reportf(use.At.Pos(), "%s %s: %s", use.Method.FullName(), refused.what[use.Method], oneLogger)
 			case reach.Instantiated:
 				pass.Reportf(use.At.Pos(), "instantiates %s with %s, whose methods or its pointer's include %s, which its "+
-					"code could call: %s", use.At, short(use.Type), use.Method.FullName(), oneLogger)
+					"code could call: %s", use.At, formatShort(use.Type), use.Method.FullName(), oneLogger)
 			case reach.Converted:
 				pass.Reportf(use.At.Pos(), "converts %s, whose methods include %s, to %s, through which code could "+
-					"call it by another name: %s", short(use.Type), use.Method.FullName(), short(use.To), oneLogger)
+					"call it by another name: %s", formatShort(use.Type), use.Method.FullName(), formatShort(use.To), oneLogger)
 			}
 		}
 	}

@@ -85,7 +85,7 @@ func run(pass *analysis.Pass) (any, error) {
 		}
 	}
 	if coreRuns(pass.Pkg.Path()) {
-		if err := checkErrText(pass); err != nil {
+		if err := checkCoreErrText(pass); err != nil {
 			return nil, err
 		}
 	}
@@ -106,13 +106,13 @@ func run(pass *analysis.Pass) (any, error) {
 	}
 	for _, file := range pass.Files {
 		if scope.GeneratedFile(pass, file) {
-			c.checkGenerated(file)
+			c.checkDecodedGenerated(file)
 		}
 	}
 	c.index = pass.ResultOf[given.Analyzer].(*given.Index)
 	for _, file := range c.index.Files() { // the package's own code
 		ast.PreorderStack(file, nil, func(node ast.Node, stack []ast.Node) bool {
-			c.checkConverted(node, stack)
+			c.checkDecodedConversion(node, stack)
 			switch node := node.(type) {
 			case *ast.Ident:
 				c.checkIdent(node)
@@ -236,12 +236,12 @@ func (c *checker) checkCall(call *ast.CallExpr) {
 	switch {
 	case fn.FullName() == slogPath+".NewRecord" && len(call.Args) == 4 && !c.recordMessage(call.Args[2]):
 		c.pass.Reportf(call.Args[2].Pos(), "a record's message is a constant")
-	case fn.FullName() == slogPath+".NewLogLogger" && len(call.Args) == 2 && !c.madeByLogging(call.Args[0]):
+	case fn.FullName() == slogPath+".NewLogLogger" && len(call.Args) == 2 && !c.isMadeByLogging(call.Args[0]):
 		c.pass.Reportf(call.Args[0].Pos(), "slog.NewLogLogger turns the text it is given into messages: give it a "+
 			"handler shared/logging made for it, as HTTPErrors")
 	case fn.Pkg() != nil && dependency(fn.Pkg().Path()):
 		for _, arg := range call.Args {
-			if c.loggerType(c.pass.TypesInfo.TypeOf(arg)) {
+			if c.isLoggerType(c.pass.TypesInfo.TypeOf(arg)) {
 				c.pass.Reportf(arg.Pos(), "hands the logger to %s, which logs text of its own", fn.FullName())
 			}
 		}
@@ -310,7 +310,7 @@ func (c *checker) checkLiteral(lit *ast.CompositeLit) {
 		switch {
 		case is(t, slogPath, "Record") && f.Name() == "Message" && !c.recordMessage(value):
 			c.pass.Reportf(value.Pos(), "a record's message is a constant")
-		case dependency(named.Obj().Pkg().Path()) && c.loggerType(c.pass.TypesInfo.TypeOf(value)):
+		case dependency(named.Obj().Pkg().Path()) && c.isLoggerType(c.pass.TypesInfo.TypeOf(value)):
 			c.pass.Reportf(value.Pos(), "hands the logger to %s.%s, which logs text of its own",
 				named.Obj().Pkg().Path(), f.Name())
 		}
@@ -330,7 +330,48 @@ func (c *checker) checkWrite(lhs, rhs ast.Expr) {
 		c.reportSpec(sel.Sel.Pos())
 	case c.field(sel, slogPath, "Record") == "Message" && (rhs == nil || !c.recordMessage(rhs)):
 		c.pass.Reportf(sel.Sel.Pos(), "a record's message is a constant")
-	case rhs != nil && c.dependencyField(sel) != "" && c.loggerType(c.pass.TypesInfo.TypeOf(rhs)):
+	case rhs != nil && c.dependencyField(sel) != "" && c.isLoggerType(c.pass.TypesInfo.TypeOf(rhs)):
 		c.pass.Reportf(rhs.Pos(), "hands the logger to %s, which logs text of its own", c.dependencyField(sel))
 	}
 }
+
+// formatShort writes t with each package by its name, as code here does.
+func formatShort(t types.Type) string {
+	return types.TypeString(t, func(p *types.Package) string { return p.Name() })
+}
+
+// isOwned reports whether t is one of the owned types.
+func isOwned(t types.Type) bool {
+	named, ok := types.Unalias(t).(*types.Named)
+	return ok && owned[names.Full(named.Obj())]
+}
+
+// isName reports whether t is logging.Name, by any alias.
+func isName(t types.Type) bool {
+	named, ok := types.Unalias(t).(*types.Named)
+	return ok && names.Full(named.Obj()) == loggingPath+".Name"
+}
+
+// isMadeByLogging reports whether expr is what a function of shared/logging returns.
+func (c *checker) isMadeByLogging(expr ast.Expr) bool {
+	call, ok := ast.Unparen(expr).(*ast.CallExpr)
+	if !ok {
+		return false
+	}
+	fn, ok := typeutil.Callee(c.pass.TypesInfo, call).(*types.Func)
+	return ok && fn.Pkg() != nil && fn.Pkg().Path() == loggingPath
+}
+
+// isLoggerType reports whether a value of type t logs: a *slog.Logger, a *log.Logger or a slog.Handler.
+func (c *checker) isLoggerType(t types.Type) bool {
+	if t == nil {
+		return false
+	}
+	if _, basic := t.Underlying().(*types.Basic); basic {
+		return false
+	}
+	return is(t, slogPath, "Logger") || is(t, "log", "Logger") || c.handler != nil && types.Implements(t, c.handler)
+}
+
+// owned are the types whose values are the code's own: what the log keeps as a Name, a procedure or a message.
+var owned = map[string]bool{loggingPath + ".Name": true, scope.Connect + ".Spec": true, slogPath + ".Record": true}

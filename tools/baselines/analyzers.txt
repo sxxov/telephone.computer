@@ -963,10 +963,7 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs tools/analyzers/listed/listed.go#keyed
 1 verbs tools/analyzers/logging/core.go#coreRuns
 1 verbs tools/analyzers/logging/decoded.go#checker.writable
-1 verbs tools/analyzers/logging/decoded.go#short
 1 verbs tools/analyzers/logging/dependencies.go#checker.dependencyField
-1 verbs tools/analyzers/logging/dependencies.go#checker.loggerType
-1 verbs tools/analyzers/logging/dependencies.go#checker.madeByLogging
 1 verbs tools/analyzers/logging/dependencies.go#dependency
 1 verbs tools/analyzers/logging/logging.go#checker.constant
 1 verbs tools/analyzers/logging/logging.go#checker.field

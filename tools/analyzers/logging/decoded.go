@@ -13,24 +13,16 @@ import (
 // json.Unmarshal(b, &name) makes a logging.Name of a value, as json.Unmarshal(b, &spec) does a connect.Spec, and
 // json.Unmarshal(b, &rec) a record whose message is no constant. Reflection writes only exported fields.
 
-// owned are the types whose values are the code's own: what the log keeps as a Name, a procedure or a message.
-var owned = map[string]bool{loggingPath + ".Name": true, scope.Connect + ".Spec": true, slogPath + ".Record": true}
-
-// checkConverted reports node when it is converted to an interface, explicitly or not, through which a callee may
-// write one of the owned types (slots.Converted).
-func (c *checker) checkConverted(node ast.Node, stack []ast.Node) {
+// checkDecodedConversion reports node when it is converted to an interface, explicitly or not, through which a callee
+// may write one of the owned types (slots.Converted).
+func (c *checker) checkDecodedConversion(node ast.Node, stack []ast.Node) {
 	for _, place := range slots.Converted(c.pass.TypesInfo, node, stack) {
 		if held := c.writable(place.From); held != nil {
 			c.pass.Reportf(node.Pos(), "converts %s, which holds a %s, to %s: a decoder or a scanner given it writes "+
-				"what it reads there, and a Name, a Spec and a record are the code's own", short(place.From), short(held),
-				short(place.To))
+				"what it reads there, and a Name, a Spec and a record are the code's own", formatShort(place.From), formatShort(held),
+				formatShort(place.To))
 		}
 	}
-}
-
-// short writes t with each package by its name, as code here does.
-func short(t types.Type) string {
-	return types.TypeString(t, func(p *types.Package) string { return p.Name() })
 }
 
 // writable is the owned type a callee may write through a value of type t, or nil: t is a pointer, a map or a slice
@@ -56,23 +48,11 @@ func (c *checker) writable(t types.Type) types.Type {
 	return nil
 }
 
-// isOwned reports whether t is one of the owned types.
-func isOwned(t types.Type) bool {
-	named, ok := types.Unalias(t).(*types.Named)
-	return ok && owned[names.Full(named.Obj())]
-}
-
-// isName reports whether t is logging.Name, by any alias.
-func isName(t types.Type) bool {
-	named, ok := types.Unalias(t).(*types.Named)
-	return ok && names.Full(named.Obj()) == loggingPath+".Name"
-}
-
-// checkGenerated reports each type a generated file names, of another package's, that is or holds a logging.Name
+// checkDecodedGenerated reports each type a generated file names, of another package's, that is or holds a logging.Name
 // (tools/internal/holds, through the fields reflection reaches), by any alias: its generator, such as sqlc with a
 // column overridden to one, fills what it types with what it reads. The file's own types hold one only through
 // another's, which is reported where it is named.
-func (c *checker) checkGenerated(file *ast.File) {
+func (c *checker) checkDecodedGenerated(file *ast.File) {
 	ast.Inspect(file, func(node ast.Node) bool {
 		if id, ok := node.(*ast.Ident); ok {
 			name, ok := c.pass.TypesInfo.Uses[id].(*types.TypeName)
