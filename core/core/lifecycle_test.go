@@ -164,10 +164,10 @@ func clientOf(ul *bridgev2.UserLogin) *client {
 	return ul.Client.(*client)
 }
 
-// started is a core that reaches the app through host and our server through transport, whose bridge is bridgev2's
-// own under the product's bridge config, over db, with a login per client and the network package's probe, and which knows each login's doorbell. The
-// network resets every login's connection itself, as a NetworkResettingNetwork does. The lifecycle reaches no Matrix
-// side. Its caller stops the bridge.
+// started is a core that reaches the app through host and our server through transport, whose bridge is bridgev2's own
+// under the product's bridge config, over db, with a login per client and the network package's probe, and which knows
+// each login's doorbell. The network resets every login's connection itself, as a NetworkResettingNetwork does. The
+// lifecycle reaches no Matrix side. Its caller stops the bridge.
 func started(db *sql.DB, host corev1.PlatformHostService, transport http.RoundTripper, clients ...*client) (
 	*Core, *network.Bridge, error,
 ) {
@@ -454,8 +454,8 @@ var scenarios = map[string]scenario{
 	// app stays in the foreground, connected, and a doorbell then runs no background pass.
 	"a Background sent before a Foreground that runs first does nothing": {
 		steps: []step{foreground, func(c *Core, _, _ *client) error {
-			away := c.Sent(context.Background(), corev1.LifecycleServiceBackgroundProcedure)
-			back := c.Sent(context.Background(), corev1.LifecycleServiceForegroundProcedure)
+			away := c.TrackLifecycleCall(context.Background(), corev1.LifecycleServiceBackgroundProcedure)
+			back := c.TrackLifecycleCall(context.Background(), corev1.LifecycleServiceForegroundProcedure)
 			if _, err := c.Foreground(back, &corev1.ForegroundRequest{}); err != nil {
 				return err
 			}

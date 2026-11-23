@@ -53,7 +53,7 @@ type Core struct {
 	// matrix is the bridge's Matrix side, which keeps each chat's history (bridge.History): nil while bridge is.
 	matrix atomic.Pointer[bridge.Connector]
 	// probe is the network package's liveness probe, which Foreground runs on each login.
-	probe probe
+	probe lifecycleProbe
 	// named finds the login a doorbell names, by the reference the core minted when it registered that login's push
 	// channel, or returns nil. It is nil while the core registers no push channel.
 	named func(reference string) *bridgev2.UserLogin
@@ -89,10 +89,10 @@ func New(host corev1.PlatformHostService, transport http.RoundTripper, network *
 // makes the memory windows, which the lifecycle runs. The request is trusted (RFC §8.3), its server's URL with it
 // (coresync.NewClient).
 func (c *Core) Start(ctx context.Context, req *corev1.StartRequest) (*corev1.StartResponse, error) {
-	if !c.enter(ctx) {
+	if !c.life.enter(ctx) {
 		return nil, ctx.Err()
 	}
-	defer c.leave()
+	defer c.life.leave()
 	if c.store.Load() != nil {
 		return nil, errors.New("start: the core has already started")
 	}
@@ -101,7 +101,7 @@ func (c *Core) Start(ctx context.Context, req *corev1.StartRequest) (*corev1.Sta
 		return nil, fmt.Errorf("start: %w", err)
 	}
 	if c.network != nil {
-		br, matrix, err := c.openBridge(ctx, req.GetDataDirectory(), s)
+		br, matrix, err := c.openNetworkBridge(ctx, req.GetDataDirectory(), s)
 		if err != nil {
 			c.log.ErrorContext(ctx, "the network bridge could not start", logging.Attr.ErrClass(errors.Join(err, s.Close())))
 			return nil, errors.New("start: the network bridge could not start")
@@ -119,8 +119,8 @@ func (c *Core) Start(ctx context.Context, req *corev1.StartRequest) (*corev1.Sta
 // Close waits for the search rebuild, uploads and each Wake's pass, cancels each login in progress, stops the bridge it
 // started, and closes core.sqlite. The core takes no call after it.
 func (c *Core) Close() error {
-	c.enter(context.Background())
-	defer c.leave()
+	c.life.enter(context.Background())
+	defer c.life.leave()
 	c.life.searchRebuild.stop(context.Background())
 	c.life.uploads.stop(context.Background())
 	c.life.passes.Wait()
@@ -132,7 +132,7 @@ func (c *Core) Close() error {
 		}
 		c.life.connected = false
 	} else if c.life.connected {
-		c.disconnect()
+		c.disconnectLifecycle()
 	}
 	c.windows.Store(nil)
 	if s := c.store.Swap(nil); s != nil {

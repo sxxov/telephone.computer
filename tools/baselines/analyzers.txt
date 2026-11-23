@@ -92,7 +92,6 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs core/core/backfill_test.go#historian.backwards
 1 verbs core/core/contacts.go#Core.account
 1 verbs core/core/core.go#Core.networkNames
-1 verbs core/core/lifecycle.go#Core.Sent
 1 verbs core/core/lifecycle.go#Core.anyProbeFails
 1 verbs core/core/lifecycle.go#Core.eachLogin
 1 verbs core/core/lifecycle.go#Core.ended
@@ -123,10 +122,6 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs core/core/login_test.go#script.answers
 1 verbs core/core/login_test.go#script.do
 1 verbs core/core/login_test.go#script.idle
-1 verbs core/core/logindrive.go#cookies
-1 verbs core/core/logindrive.go#fields
-1 verbs core/core/logindrive.go#login.current
-1 verbs core/core/logindrive.go#login.next
 1 verbs core/core/search_rebuild_test.go#startedSearchRebuild
 1 verbs core/core/windows_test.go#ended
 1 verbs core/core/windows_test.go#failing

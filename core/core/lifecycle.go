@@ -14,11 +14,11 @@ import (
 	"telephone.computer/shared/sensitive"
 )
 
-// probe proves a login's connection alive by a round trip to its network, for WhatsApp a keepalive IQ: the one thing a
-// network package adds to the lifecycle (RFC 5.6). It fails when the login is not connected, and returns by the time
-// ctx ends, whatever the network does: Foreground waits for every probe, so one that outlives ctx holds Foreground past
-// probeDeadline.
-type probe func(ctx context.Context, login *bridgev2.UserLogin) error
+// lifecycleProbe proves a login's connection alive by a round trip to its network, for WhatsApp a keepalive IQ: the one
+// thing a network package adds to the lifecycle (RFC 5.6). It fails when the login is not connected, and returns by the
+// time ctx ends, whatever the network does: Foreground waits for every probe, so one that outlives ctx holds Foreground
+// past probeDeadline.
+type lifecycleProbe func(ctx context.Context, login *bridgev2.UserLogin) error
 
 const (
 	// probeDeadline bounds Foreground's probes (RFC 5.6): a half-open socket answers nothing, and is reset after it.
@@ -57,7 +57,8 @@ type lifecycle struct {
 	connected bool
 	// offline is set while the OS reports no usable network.
 	offline bool
-	// uploads runs the memory windows in the foreground. After cancellation the next upload joins server work or reads its receipt.
+	// uploads runs the memory windows in the foreground. After cancellation the next upload joins server work or reads its
+	// receipt.
 	uploads foregroundLoop
 	// searchRebuild advances the message search index while the core is in the foreground.
 	searchRebuild foregroundLoop
@@ -80,11 +81,11 @@ type lifecycle struct {
 // own included.
 type sentKey struct{}
 
-// Sent counts a call as the app sends it, before the call runs on a goroutine of its own, and returns the context to
-// run it in. core/api calls it as the app sends each call. The lifecycle orders its calls by it, not by when each gets
-// its turn: a Foreground ends every Background and Wake sent before it, waiting or running, even one that runs after
-// it. A call made without Sent counts as sent when it starts.
-func (c *Core) Sent(ctx context.Context, method string) context.Context {
+// TrackLifecycleCall counts a call as the app sends it, before the call runs on a goroutine of its own, and returns the
+// context to run it in. core/api calls it as the app sends each call. The lifecycle orders its calls by it, not by when
+// each gets its turn: a Foreground ends every Background and Wake sent before it, waiting or running, even one that
+// runs after it. A call made without TrackLifecycleCall counts as sent when it starts.
+func (c *Core) TrackLifecycleCall(ctx context.Context, method string) context.Context {
 	switch method {
 	case corev1.LifecycleServiceForegroundProcedure,
 		corev1.LifecycleServiceBackgroundProcedure,
@@ -94,8 +95,8 @@ func (c *Core) Sent(ctx context.Context, method string) context.Context {
 	return ctx
 }
 
-// sent is the count of Foregrounds the app had sent when it sent the call ctx runs, its own included: as Sent counted
-// it, or counted now for a call made without Sent.
+// sent is the count of Foregrounds the app had sent when it sent the call ctx runs, its own included: as
+// TrackLifecycleCall counted it, or counted now for a call made without TrackLifecycleCall.
 func (c *Core) sent(ctx context.Context, foreground bool) uint64 {
 	if n, ok := ctx.Value(sentKey{}).(uint64); ok {
 		return n
@@ -121,14 +122,14 @@ func (c *Core) count(foreground bool) uint64 {
 // enter waits for the turn until ctx ends, and reports whether it took it. A free turn is taken even once ctx has
 // ended, so a Background whose deadline has passed still disconnects. Under a ctx that never ends it waits as long as
 // it takes.
-func (c *Core) enter(ctx context.Context) bool {
+func (l *lifecycle) enter(ctx context.Context) bool {
 	select {
-	case c.life.turn <- struct{}{}:
+	case l.turn <- struct{}{}:
 		return true
 	default:
 	}
 	select {
-	case c.life.turn <- struct{}{}:
+	case l.turn <- struct{}{}:
 		return true
 	case <-ctx.Done():
 		return false
@@ -136,7 +137,7 @@ func (c *Core) enter(ctx context.Context) bool {
 }
 
 // leave gives the turn back.
-func (c *Core) leave() { <-c.life.turn }
+func (l *lifecycle) leave() { <-l.turn }
 
 // Foreground ends every Background and Wake sent before it. It starts the upload loop of the memory windows, which
 // runs until the next Background (Sync.Run). It connects every login if they are not connected; otherwise it probes
@@ -145,10 +146,10 @@ func (c *Core) leave() { <-c.life.turn }
 // NetworkChanged resets the connections once the network returns.
 func (c *Core) Foreground(ctx context.Context, _ *corev1.ForegroundRequest) (*corev1.ForegroundResponse, error) {
 	c.sent(ctx, true)
-	c.enter(context.Background())
-	defer c.leave()
+	c.life.enter(context.Background())
+	defer c.life.leave()
 	c.life.foreground = true
-	c.startUploads(ctx)
+	c.startWindowUploads(ctx)
 	c.startSearchRebuild(ctx)
 	switch {
 	case !c.life.connected:
@@ -191,10 +192,10 @@ func (c *Core) anyProbeFails(ctx context.Context) bool {
 func (c *Core) Background(ctx context.Context, req *corev1.BackgroundRequest) (*corev1.BackgroundResponse, error) {
 	ctx, end := c.preemptible(ctx, c.sent(ctx, false), req.GetDeadline().AsTime().Add(-deadlineMargin))
 	defer end()
-	if !c.enter(ctx) {
+	if !c.life.enter(ctx) {
 		return &corev1.BackgroundResponse{}, nil
 	}
-	defer c.leave()
+	defer c.life.leave()
 	if c.foregrounded(ctx) {
 		return &corev1.BackgroundResponse{}, nil
 	}
@@ -229,7 +230,7 @@ func (c *Core) Wake(ctx context.Context, req *corev1.WakeRequest) (*corev1.WakeR
 	}
 	defer c.life.passes.Done()
 	// What arrived before a background sync failed is planned and uploaded all the same.
-	if err := errors.Join(synced, c.uploadPass(ctx)); err != nil {
+	if err := errors.Join(synced, c.uploadWindows(ctx)); err != nil {
 		return nil, err
 	}
 	return &corev1.WakeResponse{}, nil
@@ -239,15 +240,15 @@ func (c *Core) Wake(ctx context.Context, req *corev1.WakeRequest) (*corev1.WakeR
 // that follows the turn, with the background sync's failure, if its doorbell's login had one. A refresh, which has no
 // doorbell, connects every login for refreshFor and then disconnects them.
 func (c *Core) woken(ctx context.Context, payload sensitive.Identifier) (synced error, woke bool) {
-	if !c.enter(ctx) {
+	if !c.life.enter(ctx) {
 		return nil, false
 	}
-	defer c.leave()
+	defer c.life.leave()
 	if c.life.foreground || c.ended(ctx) != nil {
 		return nil, false
 	}
 	if c.life.connected {
-		c.disconnect()
+		c.disconnectLifecycle()
 	}
 	c.life.passes.Add(1)
 	login, params, err := doorbell.Decode(payload)
@@ -304,7 +305,7 @@ func (c *Core) hold(ctx context.Context, d time.Duration) {
 	defer cancel()
 	<-held.Done()
 	if !c.foregrounded(ctx) {
-		c.disconnect()
+		c.disconnectLifecycle()
 	}
 }
 
@@ -347,14 +348,14 @@ func (c *Core) preemptible(ctx context.Context, sent uint64, until time.Time) (_
 // back uploads at once.
 func (c *Core) NetworkChanged(_ context.Context, req *corev1.NetworkChangedRequest,
 ) (*corev1.NetworkChangedResponse, error) {
-	c.enter(context.Background())
-	defer c.leave()
+	c.life.enter(context.Background())
+	defer c.life.leave()
 	c.life.offline = !req.GetOnline()
 	if req.GetOnline() && c.life.foreground {
 		if br := c.bridge.Load(); br != nil {
 			br.ResetNetworkConnections()
 		}
-		c.kickUploads()
+		c.kickWindowUploads()
 	}
 	return &corev1.NetworkChangedResponse{}, nil
 }
@@ -365,9 +366,9 @@ func (c *Core) connect(ctx context.Context) {
 	c.eachLogin(func(ul *bridgev2.UserLogin) { ul.Client.Connect(ul.Log.WithContext(ctx)) })
 }
 
-// disconnect disconnects every login's client. It calls the client, never UserLogin.Disconnect, which disconnects a
-// login once in its life, so the next Background would leave it connected. The caller has the turn.
-func (c *Core) disconnect() {
+// disconnectLifecycle disconnects every login's client. It calls the client, never UserLogin.Disconnect, which
+// disconnects a login once in its life, so the next Background would leave it connected. The caller has the turn.
+func (c *Core) disconnectLifecycle() {
 	c.life.connected = false
 	c.eachLogin(func(ul *bridgev2.UserLogin) { ul.Client.Disconnect() })
 }

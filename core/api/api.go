@@ -66,7 +66,7 @@ func NewCore(host PlatformHost) *Core {
 // the order their goroutines run in.
 func (c *Core) Call(method string, request []byte, sink Sink) {
 	request = bytes.Clone(request)
-	ctx := c.core.Sent(context.Background(), method)
+	ctx := c.core.TrackLifecycleCall(context.Background(), method)
 	go func() {
 		answer, err := corev1.Call(ctx, c.core, method, request)
 		if err == nil {

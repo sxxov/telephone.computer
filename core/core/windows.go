@@ -8,20 +8,20 @@ import (
 	coresync "telephone.computer/core/sync"
 )
 
-// startUploads starts the foreground's upload loop with ctx's values, unless it runs already or the core names no
+// startWindowUploads starts the foreground's upload loop with ctx's values, unless it runs already or the core names no
 // server. The loop reads the server's state for the chats it uploads (Sync.Refresh). The caller has the turn.
-func (c *Core) startUploads(ctx context.Context) {
+func (c *Core) startWindowUploads(ctx context.Context) {
 	if windows := c.windows.Load(); windows != nil {
 		c.life.uploads.start(ctx, windows.Run)
 	}
 }
 
-// uploadPass reads the server's state, then runs one pass of the memory windows for the chats it assigns, within ctx,
-// away from the foreground, so no live upload waits for its summary, unless the core names no server. A read that
+// uploadWindows reads the server's state, then runs one pass of the memory windows for the chats it assigns, within
+// ctx, away from the foreground, so no live upload waits for its summary, unless the core names no server. A read that
 // fails assigns nothing, so no pass runs on the state the device holds; signed out, there is nothing to upload. It
 // fails as the read or the pass does, unless ctx ended them: a pass that ran out of time did what it could, and the
 // next catches up the rest.
-func (c *Core) uploadPass(ctx context.Context) error {
+func (c *Core) uploadWindows(ctx context.Context) error {
 	windows := c.windows.Load()
 	if windows == nil {
 		return nil
@@ -39,9 +39,9 @@ func (c *Core) uploadPass(ctx context.Context) error {
 	return nil
 }
 
-// kickUploads starts the upload loop's next pass at once, and makes due each window a failed upload holds back, as
-// when the device is back online.
-func (c *Core) kickUploads() {
+// kickWindowUploads starts the upload loop's next pass at once, and makes due each window a failed upload holds back,
+// as when the device is back online.
+func (c *Core) kickWindowUploads() {
 	if windows := c.windows.Load(); windows != nil {
 		windows.Kick()
 	}

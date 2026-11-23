@@ -19,14 +19,14 @@ import (
 type Network struct {
 	Connector bridgev2.NetworkConnector
 	Config    *bridgeconfig.BridgeConfig
-	Probe     probe
+	Probe     lifecycleProbe
 	Dial      *exhttp.ClientSettings
 	History   bridge.History
 }
 
-// openBridge opens the network's own database and loads its existing logins, which the lifecycle connects, and returns
-// the bridge with its Matrix side.
-func (c *Core) openBridge(ctx context.Context, dir string, s *store.Store) (*bridgev2.Bridge, *bridge.Connector, error) {
+// openNetworkBridge opens the network's own database and loads its existing logins, which the lifecycle connects, and
+// returns the bridge with its Matrix side.
+func (c *Core) openNetworkBridge(ctx context.Context, dir string, s *store.Store) (*bridgev2.Bridge, *bridge.Connector, error) {
 	networks := filepath.Join(dir, "networks")
 	if err := os.MkdirAll(networks, 0700); err != nil {
 		return nil, nil, err
