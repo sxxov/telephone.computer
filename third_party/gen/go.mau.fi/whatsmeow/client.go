@@ -681,7 +681,11 @@ func (cli *Client) autoReconnect(ctx context.Context) {
 		cli.AutoReconnectErrors++
 		select {
 		case <-cli.expectedDisconnect.GetChan():
+			cli.Log.Debugf("Cancelling automatic reconnect due to expected disconnect")
+			return
 		case <-ctx.Done():
+			cli.Log.Debugf("Cancelling automatic reconnect due to context cancellation")
+			return
 		case <-time.After(autoReconnectDelay):
 		case <-reset:
 			cli.Log.Debugf("Connection reset while waiting to reconnect, reconnecting now")

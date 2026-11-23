@@ -14,8 +14,9 @@ This makes `ResetConnection` with no socket end a waiting `autoReconnect`'s slee
 restarts its backoff, so a failed retry waits 2 seconds, as the first retry after a drop does. With no loop running,
 as after `Disconnect` or with `EnableAutoReconnect` off, it still does nothing, and it never wakes a loop whose
 disconnect was expected. The signal is a one-slot channel per loop, held under the socket lock, so a reset that comes
-while a retry is dialling is kept for the loop's next wait rather than lost. The loop now checks for an expected
-disconnect after every wait, so a backoff that ends as `Disconnect` is called no longer reconnects.
+while a retry is dialling is kept for the loop's next wait rather than lost. The wait still ends the loop at an
+expected disconnect or the context's end, as before; after a reset or the timeout, the loop checks for an expected
+disconnect again, so one that comes at the same moment does not reconnect.
 ---
 --- a/client.go
 +++ b/client.go
@@ -29,7 +30,7 @@ disconnect after every wait, so a backoff that ends as `Disconnect` is called no
  	// AutoReconnectHook is called when auto-reconnection fails. If the function returns false,
  	// the client will not attempt to reconnect. The number of retries can be read from AutoReconnectErrors.
  	AutoReconnectHook func(error) bool
-@@ -660,12 +663,32 @@
+@@ -660,12 +663,36 @@
  	if !cli.EnableAutoReconnect || cli.Store.ID == nil {
  		return
  	}
@@ -52,7 +53,11 @@ disconnect after every wait, so a backoff that ends as `Disconnect` is called no
 -		if cli.expectedDisconnect.WaitTimeoutCtx(ctx, autoReconnectDelay) == nil {
 +		select {
 +		case <-cli.expectedDisconnect.GetChan():
++			cli.Log.Debugf("Cancelling automatic reconnect due to expected disconnect")
++			return
 +		case <-ctx.Done():
++			cli.Log.Debugf("Cancelling automatic reconnect due to context cancellation")
++			return
 +		case <-time.After(autoReconnectDelay):
 +		case <-reset:
 +			cli.Log.Debugf("Connection reset while waiting to reconnect, reconnecting now")
@@ -63,7 +68,7 @@ disconnect after every wait, so a backoff that ends as `Disconnect` is called no
  			cli.Log.Debugf("Cancelling automatic reconnect due to expected disconnect")
  			return
  		} else if ctx.Err() != nil {
-@@ -720,7 +743,9 @@
+@@ -720,7 +747,9 @@
  }
  
  // ResetConnection disconnects from the WhatsApp web websocket and forces an automatic reconnection.
@@ -74,7 +79,7 @@ disconnect after every wait, so a backoff that ends as `Disconnect` is called no
  func (cli *Client) ResetConnection() {
  	if cli == nil {
  		return
-@@ -730,6 +755,11 @@
+@@ -730,6 +759,11 @@
  	if cli.socket != nil {
  		cli.socket.Stop(true, true)
  		cli.clearResponseWaiters(xmlStreamEndNode)
