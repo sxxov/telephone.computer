@@ -8,8 +8,8 @@ import (
 	"telephone.computer/tools/internal/privacy"
 )
 
-// Queue is a message of the server's own types that holds what its queue and rows never keep.
-type Queue struct {
+// QueuedMessage is a message of the server's own types that holds what its queue and rows never keep.
+type QueuedMessage struct {
 	File string
 	// Name is the message's full name.
 	Name string
@@ -32,14 +32,14 @@ var anyShape = map[protoreflect.FullName]bool{
 // holds a value of any shape (anyShape): the server's own types, which its queue and rows hold, take neither (C21). A
 // text field that declares nothing is left to the declaration check, which reports it already. An empty prefix names
 // no file.
-func Queued(set *descriptorpb.FileDescriptorSet, prefix string) ([]Queue, error) {
+func Queued(set *descriptorpb.FileDescriptorSet, prefix string) ([]QueuedMessage, error) {
 	if prefix == "" {
 		return nil, nil
 	}
-	var found []Queue
+	var found []QueuedMessage
 	err := visit(set, []string{prefix}, func(file string, message protoreflect.MessageDescriptor) {
 		if fd := privacy.Find(message, refused); fd != nil {
-			found = append(found, Queue{File: file, Name: string(message.FullName()), Field: string(fd.FullName()),
+			found = append(found, QueuedMessage{File: file, Name: string(message.FullName()), Field: string(fd.FullName()),
 				Why: why(fd)})
 		}
 	})
