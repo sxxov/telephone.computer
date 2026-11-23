@@ -47,9 +47,15 @@ func checkDecodeSize(source []byte, canvas func(image.Config) int64) error {
 	if err != nil {
 		return err
 	}
+	tooLarge := fmt.Errorf("image is too large to decode (%dx%d %s)", cfg.Width, cfg.Height, format)
+	// A decoder takes at least a byte a pixel, so an image of more pixels, or of a longer side, is refused before its
+	// bytes are counted, which could overflow.
+	if int64(cfg.Width)*int64(cfg.Height) > maxDecodeBytes || max(cfg.Width, cfg.Height) > maxDecodeBytes {
+		return tooLarge
+	}
 	size, ok := decodeSize(source, cfg, format)
 	if !ok || size+canvas(cfg) > maxDecodeBytes {
-		return fmt.Errorf("image is too large to decode (%dx%d %s)", cfg.Width, cfg.Height, format)
+		return tooLarge
 	}
 	return nil
 }
@@ -72,14 +78,7 @@ func decodeSize(source []byte, cfg image.Config, format string) (int64, bool) {
 		}
 		return size, true
 	case "webp":
-		switch cfg.ColorModel {
-		case color.YCbCrModel:
-			return pixels * 2, true // a lossy image, 4:2:0, in 16-pixel macroblocks
-		case color.NYCbCrAModel:
-			return pixels * 7, true // a lossy image and its alpha, which can be a lossless image of 4 bytes a pixel
-		default:
-			return pixels * 8, true // a lossless image, which an inverse transform can copy once
-		}
+		return webpDecodeSize(source, pixels), true
 	default:
 		return pixels * bytesPerPixel(cfg.ColorModel), true
 	}
@@ -101,31 +100,68 @@ func bytesPerPixel(model color.Model) int64 {
 	return 4
 }
 
-// jpegDecodeSize is the bytes Go's JPEG decoder allocates to decode source, from its frame header: a byte for each of
-// its components' samples, as the components' sampling factors give them in whole blocks, four more for each that a
-// progressive image keeps as coefficients between its scans, and four a pixel for an RGB or CMYK image, which it
-// converts. It is false if source has no frame header to read before its first scan.
+// webpDecodeSize is the bytes x/image/webp allocates to decode source, of pixels, by the chunks it holds: its frame's,
+// whose header an extended file's (VP8X) stands in for in the image's config.
+func webpDecodeSize(source []byte, pixels int64) int64 {
+	lossless, alpha := false, false
+	for i := int64(12); i+8 <= int64(len(source)); {
+		switch string(source[i : i+4]) {
+		case "VP8L":
+			lossless = true
+		case "ALPH":
+			alpha = true
+		}
+		n := int64(binary.LittleEndian.Uint32(source[i+4:]))
+		i += 8 + n + n&1
+	}
+	switch {
+	case lossless:
+		return pixels * 8 // a lossless image, which an inverse transform can copy once
+	case alpha:
+		return pixels * 7 // a lossy image and its alpha, which can be a lossless image of 4 bytes a pixel
+	default:
+		return pixels * 2 // a lossy image, 4:2:0, in 16-pixel macroblocks
+	}
+}
+
+// jpegDecodeSize is the bytes Go's JPEG decoder allocates to decode source, from the frame header it reads: a byte for
+// each of its components' samples, as the components' sampling factors give them in whole blocks, four more for each
+// that a progressive image keeps as coefficients between its scans, and four a pixel for an RGB or CMYK image, which
+// it converts. It reads the markers as the decoder does, and is false if it finds no frame header before a scan.
 func jpegDecodeSize(source []byte, cfg image.Config, pixels int64) (int64, bool) {
-	for i := 2; i+4 <= len(source); {
-		marker := source[i+1]
-		switch {
-		case source[i] != 0xff:
-			return 0, false
-		case marker == 0xff: // a fill byte
+	for i := 2; i+1 < len(source); {
+		// The decoder skips any byte but 0xff before a marker, and "\xff\x00", as extraneous data, and any number of
+		// 0xff fill bytes before a marker's code.
+		if source[i] != 0xff {
 			i++
 			continue
-		case marker == 0x01 || marker >= 0xd0 && marker <= 0xd7: // a marker with no segment
+		} else if source[i+1] == 0x00 {
 			i += 2
 			continue
-		case marker == 0xda: // a scan before any frame header
+		}
+		j := i + 1
+		for j < len(source) && source[j] == 0xff {
+			j++
+		}
+		if j+2 >= len(source) {
 			return 0, false
 		}
-		n := int(binary.BigEndian.Uint16(source[i+2:]))
-		if marker != 0xc0 && marker != 0xc1 && marker != 0xc2 {
-			i += 2 + n
+		marker := source[j]
+		switch {
+		case marker == 0xd9 || marker == 0xda: // the image's end, or a scan, before any frame header
+			return 0, false
+		case marker >= 0xd0 && marker <= 0xd7: // a restart marker, which has no segment
+			i = j + 1
 			continue
 		}
-		frame := source[i+4 : min(len(source), i+2+n)]
+		n := int(binary.BigEndian.Uint16(source[j+1:]))
+		if n < 2 {
+			return 0, false
+		} else if marker != 0xc0 && marker != 0xc1 && marker != 0xc2 {
+			i = j + 1 + n
+			continue
+		}
+		frame := source[j+3 : min(len(source), j+1+n)]
 		if len(frame) < 6 || len(frame) < 6+3*int(frame[5]) {
 			return 0, false
 		}
