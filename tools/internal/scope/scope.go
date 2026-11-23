@@ -150,9 +150,9 @@ var Boundaries = []string{
 	Root + "/shared/gen",
 }
 
-// Networks is the import path of core/networks, which holds a package per network (RFC 5.3): the only code that
-// imports a network's protocol library and connector, and, with Replay, the only code that may decide by a network's
-// name (NetworkSpecific).
+// Networks is the import path of core/networks, which holds a package per network (RFC 5.3): with Replay and the
+// fakes of a network's servers, the only code that imports a network's protocol library and connector, or decides by
+// a network's name (NetworkSpecific).
 const Networks = Root + "/core/networks"
 
 // Replay is the import path of core/replay, which records the protocol libraries' events below their connectors,
@@ -160,10 +160,12 @@ const Networks = Root + "/core/networks"
 // own types, and it never ships in a release build.
 const Replay = Root + "/core/replay"
 
-// NetworkSpecific are the packages that may decide by a network's name or address format (the networkname analyzer):
-// Networks, and Replay, whose scrubber reads the protocol libraries' own types and so their address formats (which
-// string is a JID, which chat is one-to-one), and which never ships in a release build.
-var NetworkSpecific = []string{Networks, Replay}
+// NetworkSpecific are the packages that may import a network's protocol library (the upstream analyzer) and decide
+// by a network's name or address format (the networkname analyzer): Networks; Replay, whose scrubber reads the
+// protocol libraries' own types and so their address formats (which string is a JID, which chat is one-to-one); and
+// the harness's fake of WhatsApp's servers, which speaks WhatsApp's protocol to whatsmeow as the servers do. Neither
+// of the last two ships in a release build.
+var NetworkSpecific = []string{Networks, Replay, Root + "/core/harness/phone"}
 
 // Validators are the protovalidate modules, and Connect's interceptor that runs protovalidate, which only Boundaries
 // call.
@@ -187,11 +189,11 @@ var Cgo []string
 // where those enter.
 var Harness = []string{
 	Root + "/shared/harness/templates", Root + "/shared/harness/stub", Root + "/shared/harness/sink",
-	Root + "/shared/harness/killer", Root + "/core/harness/golden", Root + "/server/store/storetest", Root + "/server/api/apitest",
-	Root + "/server/replica/replicatest", Root + "/server/authz/authztest", Replay + "/replaytest",
-	Networks + "/whatsapp/whatsapptest", Root + "/server/sentry/sentrytest", Root + "/core/bridge/bridgetest",
-	Root + "/core/sync/windowtest", Root + "/core/host/hosttest", Root + "/server/push/fcm/fcmtest",
-	Root + "/server/deferred/deferredtest", Root + "/shared/harness/encoder",
+	Root + "/shared/harness/killer", Root + "/shared/harness/encoder", Root + "/core/harness/golden",
+	Root + "/core/harness/recordings", Root + "/core/harness/phone", Root + "/core/harness/network",
+	Root + "/core/harness/backend", Root + "/core/harness/app", Root + "/server/store/storetest",
+	Root + "/server/api/apitest", Root + "/server/replica/replicatest", Root + "/server/authz/authztest",
+	Root + "/server/sentry/sentrytest", Root + "/server/push/fcm/fcmtest", Root + "/server/deferred/deferredtest",
 }
 
 // Sinks are the packages that print or keep what they are given, each with the packages inside it (Under): fmt, log

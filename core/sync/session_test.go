@@ -11,10 +11,10 @@ import (
 	"testing/synctest"
 	"time"
 
-	"telephone.computer/core/host/hosttest"
+	"telephone.computer/core/harness/app"
+	"telephone.computer/core/harness/backend"
 	"telephone.computer/core/store"
 	coredb "telephone.computer/core/store/gen"
-	"telephone.computer/core/sync/windowtest"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/harness/stub"
@@ -34,7 +34,7 @@ var sessionEnds = map[string]struct {
 // the server's state.
 func heldOf(ctx context.Context, s *store.Store) (waiting []string, planned []string, state bool, err error) {
 	err = s.Read(ctx, func(q *coredb.Queries) error {
-		for _, key := range []string{windowtest.ChatKey, other} {
+		for _, key := range []string{backend.ChatKey, other} {
 			next, err := q.NextUpload(ctx, `["`+key+`"]`)
 			if err != nil {
 				return err
@@ -69,7 +69,7 @@ func TestTheTokenChangesOnlyOnceTheQueueIsGone(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				s := coreSQLite.Open(t)
-				if err := s.Write(t.Context(), seeded([]string{windowtest.ChatKey, other}, arrived("M1")...)); err != nil {
+				if err := s.Write(t.Context(), seeded([]string{backend.ChatKey, other}, arrived("M1")...)); err != nil {
 					t.Fatal(err)
 				}
 				if err := s.Write(t.Context(), func(q *coredb.Queries) error {
@@ -78,14 +78,14 @@ func TestTheTokenChangesOnlyOnceTheQueueIsGone(t *testing.T) {
 				}); err != nil {
 					t.Fatal(err)
 				}
-				paid := windowtest.Paid(7, windowtest.ChatKey, other)
-				tag, err1 := windowtest.ETag(paid)
-				first, err2 := windowtest.State("", paid, time.Minute)
+				paid := backend.Paid(7, backend.ChatKey, other)
+				tag, err1 := backend.ETag(paid)
+				first, err2 := backend.State("", paid, time.Minute)
 				if err := errors.Join(err1, err2); err != nil {
 					t.Fatal(err)
 				}
 				var kept []string
-				host := hosttest.Host{Token: "t", Keep: func(token string) error {
+				host := app.Host{Token: "t", Keep: func(token string) error {
 					kept = append(kept, token)
 					waiting, planned, state, err := heldOf(t.Context(), s)
 					if err != nil || waiting != nil || planned != nil || state {
@@ -126,14 +126,14 @@ func TestAPassOnTheLastSessionsStateUploadsNothing(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				s := coreSQLite.Open(t)
-				if err := s.Write(t.Context(), seeded([]string{windowtest.ChatKey}, arrived("M1")...)); err != nil {
+				if err := s.Write(t.Context(), seeded([]string{backend.ChatKey}, arrived("M1")...)); err != nil {
 					t.Fatal(err)
 				}
-				first, err := windowtest.State("", windowtest.Paid(7, windowtest.ChatKey), time.Hour)
+				first, err := backend.State("", backend.Paid(7, backend.ChatKey), time.Hour)
 				if err != nil {
 					t.Fatal(err)
 				}
-				windows := syncOf(s, stub.New(t, first).Transport, hosttest.Host{Token: "t"})
+				windows := syncOf(s, stub.New(t, first).Transport, app.Host{Token: "t"})
 				last, err := windows.Refresh(t.Context())
 				if err != nil {
 					t.Fatal(err)
@@ -158,23 +158,23 @@ func TestAPassOnTheLastSessionsStateUploadsNothing(t *testing.T) {
 // to find it.
 func TestTheHeldStateLeavesTheFileAndItsWALAsTheSessionEnds(t *testing.T) {
 	t.Parallel()
-	named := windowtest.Paid(7)
+	named := backend.Paid(7)
 	named.Spaces = []*apiv1.Space{{Id: "s", Name: strings.Repeat(sink.Sentinel+" ", 200)}}
 	ends := map[string]func(context.Context, *store.Store) error{
 		"another user's state read": func(ctx context.Context, s *store.Store) error {
-			theirs := windowtest.Paid(8)
+			theirs := backend.Paid(8)
 			theirs.UserId = "u-2"
-			tag, err1 := windowtest.ETag(named)
-			next, err2 := windowtest.State(tag, theirs, time.Minute)
+			tag, err1 := backend.ETag(named)
+			next, err2 := backend.State(tag, theirs, time.Minute)
 			if err := errors.Join(err1, err2); err != nil {
 				return err
 			}
-			_, err := syncOf(s, stub.New(t, next).Transport, hosttest.Host{Token: "t"}).Refresh(ctx)
+			_, err := syncOf(s, stub.New(t, next).Transport, app.Host{Token: "t"}).Refresh(ctx)
 			return err
 		},
 		// Refresh joins the forget's own error, if any, to ErrSignedOut.
 		"the keychain lost the token": func(ctx context.Context, s *store.Store) error {
-			_, err := syncOf(s, stub.New(t).Transport, hosttest.Host{}).Refresh(ctx)
+			_, err := syncOf(s, stub.New(t).Transport, app.Host{}).Refresh(ctx)
 			if joined, ok := err.(interface{ Unwrap() []error }); !ok || !slices.Equal(joined.Unwrap(), []error{ErrSignedOut}) {
 				return fmt.Errorf("the read of the state ended with %w; want ErrSignedOut alone", err)
 			}
@@ -183,7 +183,7 @@ func TestTheHeldStateLeavesTheFileAndItsWALAsTheSessionEnds(t *testing.T) {
 	}
 	for name, tc := range sessionEnds {
 		ends[name] = func(ctx context.Context, s *store.Store) error {
-			return tc.end(ctx, syncOf(s, stub.New(t).Transport, hosttest.Host{Token: "t"}))
+			return tc.end(ctx, syncOf(s, stub.New(t).Transport, app.Host{Token: "t"}))
 		}
 	}
 	for name, end := range ends {
@@ -200,11 +200,11 @@ func TestTheHeldStateLeavesTheFileAndItsWALAsTheSessionEnds(t *testing.T) {
 						t.Error(err)
 					}
 				})
-				first, err := windowtest.State("", named, time.Minute)
+				first, err := backend.State("", named, time.Minute)
 				if err != nil {
 					t.Fatal(err)
 				}
-				if _, err := syncOf(s, stub.New(t, first).Transport, hosttest.Host{Token: "t"}).Refresh(t.Context()); err != nil {
+				if _, err := syncOf(s, stub.New(t, first).Transport, app.Host{Token: "t"}).Refresh(t.Context()); err != nil {
 					t.Fatal(err)
 				}
 				if _, held, err := sink.FileHolds(path + "-wal"); err != nil || !held {
@@ -233,12 +233,12 @@ func TestASessionEndsThoughAReaderHoldsTheWAL(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			s := coreSQLite.Open(t)
-			first, err := windowtest.State("", windowtest.Paid(7, windowtest.ChatKey), time.Minute)
+			first, err := backend.State("", backend.Paid(7, backend.ChatKey), time.Minute)
 			if err != nil {
 				t.Fatal(err)
 			}
 			var kept []string
-			host := hosttest.Host{Token: "t", Keep: func(token string) error { kept = append(kept, token); return nil }}
+			host := app.Host{Token: "t", Keep: func(token string) error { kept = append(kept, token); return nil }}
 			windows := syncOf(s, stub.New(t, first).Transport, host)
 			if _, err := windows.Refresh(t.Context()); err != nil {
 				t.Fatal(err)

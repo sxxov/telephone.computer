@@ -1,0 +1,225 @@
+package phone
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/coder/websocket"
+	"go.mau.fi/whatsmeow"
+	"go.mau.fi/whatsmeow/proto/waE2E"
+	"go.mau.fi/whatsmeow/socket"
+	"go.mau.fi/whatsmeow/types"
+	"go.mau.fi/whatsmeow/types/events"
+	"google.golang.org/protobuf/proto"
+
+	"telephone.computer/shared/harness/sink"
+)
+
+// user is the account every case's device is linked to.
+const user = "15550000001"
+
+// dispatched is every event client dispatches, in order, for a case to wait on.
+func dispatched(client *whatsmeow.Client) <-chan any {
+	seen := make(chan any, unread)
+	client.AddEventHandler(func(event any) { seen <- event })
+	return seen
+}
+
+// next waits for the next event of type E, passing over the others. In a bubble, an event that never comes fails the
+// case as a deadlock, at once.
+func next[E any](seen <-chan any) E {
+	for {
+		if event, ok := (<-seen).(E); ok {
+			return event
+		}
+	}
+}
+
+// The fake speaks WhatsApp's protocol to whatsmeow's own code. In each case a linked device verifies the fake's
+// certificate chain under the test root, completes the Noise handshake and logs in, then the case does its part. The
+// fake reports nothing, though sockets close, unless a client breaks the protocol: then it fails the test it was made
+// in, naming what was broken.
+func TestALinkedClientRunsWhatsmeowsOwnCodeAgainstTheFake(t *testing.T) {
+	t.Parallel()
+	for name, test := range map[string]struct {
+		then     func(t *testing.T, server *Server, client *whatsmeow.Client, seen <-chan any)
+		reported []string // what the fake's one report holds, or nil when it reports nothing
+	}{
+		"its media goes up and comes back":           {then: mediaGoesUpAndComesBack},
+		"its history comes from the phone's blob":    {then: historyComesFromThePhonesBlob},
+		"the phone opens its re-upload request":      {then: thePhoneOpensItsReuploadRequest},
+		"its account has no profile picture":         {then: hasNoProfilePicture},
+		"it reconnects once the network is back":     {then: reconnectsOnceTheNetworkIsBack},
+		"it gives up a silent socket and reconnects": {then: givesUpASilentSocketAndReconnects},
+		"a socket its client drops fails nothing":    {then: dropsItsSocket},
+		"a socket that breaks the protocol fails the test": {then: breaksTheProtocol,
+			reported: []string{"broke the protocol", "no WhatsApp connection header"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				checked := &sink.T{TB: t}
+				server := New(checked)
+				client := server.Linked(user)
+				seen := dispatched(client)
+				if err := client.Connect(); err != nil {
+					t.Fatal(err)
+				}
+				next[*events.Connected](seen)
+				if !client.IsLoggedIn() {
+					t.Fatal("the client connected but is not logged in")
+				}
+				test.then(t, server, client, seen)
+				reported := checked.End()
+				holds := len(reported) == min(len(test.reported), 1)
+				for _, phrase := range test.reported {
+					holds = holds && strings.Contains(reported[0], phrase)
+				}
+				if !holds {
+					t.Errorf("the fake reported %q; want %q", reported, test.reported)
+				}
+			})
+		})
+	}
+}
+
+// A client's media goes up to the media host and comes back, and one the host no longer keeps is gone, as WhatsApp
+// answers it.
+func mediaGoesUpAndComesBack(t *testing.T, server *Server, client *whatsmeow.Client, _ <-chan any) {
+	photo := []byte("a photo's bytes")
+	uploaded, err := client.Upload(t.Context(), photo, whatsmeow.MediaImage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	message := &waE2E.ImageMessage{DirectPath: proto.String(uploaded.DirectPath), MediaKey: uploaded.MediaKey,
+		FileEncSHA256: uploaded.FileEncSHA256, FileSHA256: uploaded.FileSHA256, FileLength: proto.Uint64(uploaded.FileLength)}
+	if got, err := client.Download(t.Context(), message); err != nil || !slices.Equal(got, photo) {
+		t.Errorf("downloaded %q, %v; want what was uploaded", got, err)
+	}
+	server.Expire(uploaded.DirectPath)
+	if _, err := client.Download(t.Context(), message); !errors.Is(err, whatsmeow.ErrMediaDownloadFailedWith410) {
+		t.Errorf("downloading an expired file: %v; want it gone", err)
+	}
+}
+
+// The account's phone keeps a recorded chunk of history on the media host, and whatsmeow downloads and opens it as it
+// does WhatsApp's, then deletes it, as it does once it has taken a chunk: the host has it no longer.
+func historyComesFromThePhonesBlob(t *testing.T, server *Server, client *whatsmeow.Client, _ <-chan any) {
+	chunk := recordedChunk(t, "pairing-history")
+	notice, err := server.KeepHistory(chunk.Data, chunk.Notification)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	got, err := client.DownloadHistorySync(ctx, notice, true)
+	if err != nil || !proto.Equal(got, chunk.Data) {
+		t.Errorf("downloaded %d conversations, %v; want the %d kept", len(got.GetConversations()), err,
+			len(chunk.Data.GetConversations()))
+	}
+	err = client.DeleteMedia(ctx, whatsmeow.MediaHistory, notice.GetDirectPath(), notice.GetFileEncSHA256(),
+		notice.GetEncHandle())
+	if err != nil {
+		t.Errorf("deleting the blob: %v", err)
+	}
+	if _, err := client.Download(ctx, notice); !errors.Is(err, whatsmeow.ErrMediaDownloadFailedWith404) {
+		t.Errorf("downloading a deleted blob: %v; want it not found", err)
+	}
+}
+
+// A client's request to re-upload a blob the phone keeps, a server-error receipt sealed under the blob's media key,
+// reaches the fake, which opens it as the phone does.
+func thePhoneOpensItsReuploadRequest(t *testing.T, server *Server, client *whatsmeow.Client, _ <-chan any) {
+	chunk := recordedChunk(t, "pairing-history")
+	notice, err := server.KeepHistory(chunk.Data, chunk.Notification)
+	if err != nil {
+		t.Fatal(err)
+	}
+	own := client.Store.GetJID().ToNonAD()
+	info := &types.MessageInfo{ID: "3EB0AB12CD34EF56", MessageSource: types.MessageSource{Chat: own, IsFromMe: true}}
+	if err := client.SendMediaRetryReceipt(t.Context(), info, notice.GetMediaKey()); err != nil {
+		t.Fatal(err)
+	}
+	synctest.Wait()
+	want := []Retry{{ID: info.ID, To: own, RMRJID: own, StanzaID: info.ID}}
+	if got := server.Retried(); !slices.Equal(got, want) {
+		t.Errorf("the fake took %+v; want %+v", got, want)
+	}
+}
+
+// The account's profile picture is not set, as WhatsApp answers for an account that set none, which the connector
+// takes for no avatar.
+func hasNoProfilePicture(t *testing.T, _ *Server, client *whatsmeow.Client, _ <-chan any) {
+	own := client.Store.GetJID().ToNonAD()
+	if _, err := client.GetProfilePictureInfo(t.Context(), own, nil); !errors.Is(err, whatsmeow.ErrProfilePictureNotSet) {
+		t.Errorf("asking for the account's profile picture: %v; want it not set", err)
+	}
+}
+
+// With WhatsApp's side of the network away, the open socket closes and the client says so; once the network is
+// back, the client reconnects on its own and logs in again.
+func reconnectsOnceTheNetworkIsBack(t *testing.T, server *Server, client *whatsmeow.Client, seen <-chan any) {
+	server.SetOffline(true)
+	next[*events.Disconnected](seen)
+	server.SetOffline(false)
+	next[*events.Connected](seen)
+	if !client.IsLoggedIn() {
+		t.Error("the client reconnected but is not logged in")
+	}
+}
+
+// A socket that stays open but goes silent, half-open, fails the client's keepalives one by one; the client gives
+// it up only once they have failed for whatsmeow.KeepAliveMaxFailTime, then reconnects and logs in again.
+func givesUpASilentSocketAndReconnects(t *testing.T, server *Server, client *whatsmeow.Client, seen <-chan any) {
+	server.Silence()
+	silent := time.Now()
+	var timeouts int
+	for connected := false; !connected; {
+		switch event := (<-seen).(type) {
+		case *events.KeepAliveTimeout:
+			timeouts = event.ErrorCount
+		case *events.Connected:
+			connected = true
+		}
+	}
+	if waited := time.Since(silent); timeouts < 2 || waited < whatsmeow.KeepAliveMaxFailTime {
+		t.Errorf("the client gave the silent socket up after %d failed keepalives and %s; want it to wait %s",
+			timeouts, waited, whatsmeow.KeepAliveMaxFailTime)
+	}
+	if !client.IsLoggedIn() {
+		t.Error("the client reconnected but is not logged in")
+	}
+}
+
+// A second socket, no whatsmeow client's, is dropped by its client without a close, as a lost connection drops one,
+// while the fake waits for its handshake; the fake closes it too, as the network goes away, before it has read the
+// drop.
+func dropsItsSocket(t *testing.T, server *Server, _ *whatsmeow.Client, _ <-chan any) {
+	conn, _, err := websocket.Dial(t.Context(), socket.URL, &websocket.DialOptions{HTTPClient: server.http.Client()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := conn.CloseNow(); err != nil {
+		t.Fatal(err)
+	}
+	server.SetOffline(true)
+	synctest.Wait()
+}
+
+// A second socket, no whatsmeow client's, sends a frame without WhatsApp's connection header.
+func breaksTheProtocol(t *testing.T, server *Server, _ *whatsmeow.Client, _ <-chan any) {
+	ctx := context.Background()
+	conn, _, err := websocket.Dial(ctx, socket.URL, &websocket.DialOptions{HTTPClient: server.http.Client()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := conn.Write(ctx, websocket.MessageBinary, []byte("no header")); err != nil {
+		t.Fatal(err)
+	}
+	synctest.Wait()
+	_ = conn.CloseNow()
+}

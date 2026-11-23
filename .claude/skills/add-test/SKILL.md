@@ -43,7 +43,7 @@ description: Write a test of product code, named for the behaviour and placed by
   stub.
 - `server/chats/races_test.go#TestRacingWindowsOfOneChat`: L4, racing uploads. C21:
   `server/chats/chats_test.go#TestASpendLimitKeepsTheWindow`.
-- Code that drives bridgev2, at L1: bridgev2's own Bridge in a test, `core/bridge/bridgetest/bridgetest.go#Start`.
+- Code that drives bridgev2, at L1: bridgev2's own Bridge in a test, `core/harness/network/network.go#Start`.
 - The harness: `shared/harness/templates/templates.go#Template` (over `store.OpenControl`), `shared/harness/sink/sink.go#Clean`
   (and `Holds`), `shared/harness/stub/stub.go#Cassette` (and `Checked`), `core/harness/golden/golden.go#Check` (and
   `Hex`), `server/store/storetest` and `server/api/apitest`; `shared/sqltx/migrate_test.go#TestUp` on SQLite.

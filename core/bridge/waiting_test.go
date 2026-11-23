@@ -37,7 +37,7 @@ func TestASendWaitsForItsLoginToConnectThenGoes(t *testing.T) {
 		dir := t.TempDir()
 		// went are the bodies of the sends that reached the network, in turn.
 		var went []string
-		open := func() (*store.Store, *bridged, *network) {
+		open := func() (*store.Store, *bridged, *world) {
 			s, err := store.Open(t.Context(), filepath.Join(dir, "core.sqlite"))
 			if err != nil {
 				t.Fatal(err)
@@ -46,7 +46,7 @@ func TestASendWaitsForItsLoginToConnectThenGoes(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			n := &network{}
+			n := &world{}
 			n.send = func(msg *bridgev2.MatrixMessage) (*bridgev2.MatrixMessageResponse, error) {
 				went = append(went, msg.Content.Body)
 				return &bridgev2.MatrixMessageResponse{DB: &database.Message{
@@ -112,7 +112,7 @@ func TestASendWaitsForItsLoginToConnectThenGoes(t *testing.T) {
 func TestASendOfASignedOutLoginFailsRatherThanWaits(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		n := &network{}
+		n := &world{}
 		b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), n)
 		if err != nil {
 			t.Fatal(err)

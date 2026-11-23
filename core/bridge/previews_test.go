@@ -99,7 +99,7 @@ func TestEachMediaPartThisSideWritesPreviewsInTheListAsItsKind(t *testing.T) {
 	for name, tc := range previewCases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), &network{})
+			b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), &world{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -127,7 +127,7 @@ func TestEachMediaPartThisSideWritesPreviewsInTheListAsItsKind(t *testing.T) {
 // whose link no one has checked, and markup reaches a row only through the one sanitizer, so the media drops it.
 func TestALocationKeepsItsPlaceInItsMediaAndNotInItsText(t *testing.T) {
 	t.Parallel()
-	b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), &network{})
+	b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), &world{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,7 +150,7 @@ func TestALocationKeepsItsPlaceInItsMediaAndNotInItsText(t *testing.T) {
 func TestAVoiceNoteKeepsItsAudioAndANegativeLengthAsNone(t *testing.T) {
 	t.Parallel()
 	for ms, want := range map[int]int{7000: 7000, -1000: 0} {
-		b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), &network{})
+		b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), &world{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -174,7 +174,7 @@ func TestAVoiceNoteKeepsItsAudioAndANegativeLengthAsNone(t *testing.T) {
 
 func TestViewLimitedMediaKeepsItsLimitInTheRow(t *testing.T) {
 	t.Parallel()
-	b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), &network{})
+	b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), &world{})
 	if err != nil {
 		t.Fatal(err)
 	}

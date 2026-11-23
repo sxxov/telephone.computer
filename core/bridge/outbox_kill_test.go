@@ -33,7 +33,7 @@ func TestASendTheProcessDiedDispatchingIsUnknownAtTheNextStart(t *testing.T) {
 			t.Fatal(err)
 		}
 		sends := 0
-		b, err := start(t.Context(), s, upstream, &network{send: func(*bridgev2.MatrixMessage) (
+		b, err := start(t.Context(), s, upstream, &world{send: func(*bridgev2.MatrixMessage) (
 			*bridgev2.MatrixMessageResponse, error,
 		) {
 			if sends++; sends == 2 {

@@ -11,7 +11,7 @@ import (
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/bridge"
-	"telephone.computer/core/networks/whatsapp/whatsapptest"
+	"telephone.computer/core/harness/phone"
 	coredb "telephone.computer/core/store/gen"
 )
 
@@ -33,8 +33,8 @@ func TestTheConnectorKeepsPhoneSendsByLID(t *testing.T) {
 	}
 	own := texts[0].Info.Chat
 	synctest.Test(t, func(t *testing.T) {
-		server := whatsapptest.New(t)
-		phone := server.PhoneWithLID(user, recordedCompanion(t, entries))
+		server := phone.New(t)
+		handset := server.PhoneWithLID(user, recordedCompanion(t, entries))
 		started := startBridge(t, server)
 		ctx := t.Context()
 		u, err := started.br.GetUserByMXID(ctx, bridge.UserID)
@@ -45,7 +45,7 @@ func TestTheConnectorKeepsPhoneSendsByLID(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		login := byCode(nil)(t, process, phone).CompleteParams.UserLogin
+		login := byCode(nil)(t, process, handset).CompleteParams.UserLogin
 		synctest.Wait()
 		client := login.Client.(*connector.WhatsAppClient)
 		if own.User != client.GetLID().User {

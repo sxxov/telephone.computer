@@ -75,7 +75,7 @@ func TestReadsMoveTheChatsUnreadCountAndItsPartsStatus(t *testing.T) {
 			t.Parallel()
 			dmType := database.RoomTypeDM
 			b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t),
-				&network{info: bridgev2.ChatInfo{Type: &dmType}})
+				&world{info: bridgev2.ChatInfo{Type: &dmType}})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -124,7 +124,7 @@ func TestAReadInThisAppReadsTheChatAndReachesTheNetwork(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			dmType := database.RoomTypeDM
-			n := &network{info: bridgev2.ChatInfo{Type: &dmType}}
+			n := &world{info: bridgev2.ChatInfo{Type: &dmType}}
 			b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), n)
 			if err != nil {
 				t.Fatal(err)
@@ -166,7 +166,7 @@ func TestAReadInThisAppReadsTheChatAndReachesTheNetwork(t *testing.T) {
 func TestAReadBridgev2FailsOnReturnsNoneOfItsText(t *testing.T) {
 	t.Parallel()
 	s, upstream := coreSQLite.Open(t), templates.Empty.Open(t)
-	b, err := start(t.Context(), s, upstream, &network{})
+	b, err := start(t.Context(), s, upstream, &world{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -204,7 +204,7 @@ func TestADeliveryThatFailsToRecordLogsNoneOfTheMessage(t *testing.T) {
 	side := sink.New(t)
 	s := coreSQLite.Open(t)
 	dmType := database.RoomTypeDM
-	b, err := startLogging(t.Context(), s, templates.Empty.Open(t), &network{info: bridgev2.ChatInfo{Type: &dmType}},
+	b, err := startLogging(t.Context(), s, templates.Empty.Open(t), &world{info: bridgev2.ChatInfo{Type: &dmType}},
 		side)
 	if err != nil {
 		t.Fatal(err)
@@ -261,7 +261,7 @@ func TestAContactsReadIsAReceiptRow(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t),
-				&network{info: bridgev2.ChatInfo{Type: tc.kind}})
+				&world{info: bridgev2.ChatInfo{Type: tc.kind}})
 			if err != nil {
 				t.Fatal(err)
 			}

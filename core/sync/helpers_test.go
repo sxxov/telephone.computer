@@ -10,10 +10,10 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
-	"telephone.computer/core/host/hosttest"
+	"telephone.computer/core/harness/app"
+	"telephone.computer/core/harness/backend"
 	"telephone.computer/core/store"
 	coredb "telephone.computer/core/store/gen"
-	"telephone.computer/core/sync/windowtest"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/harness/templates"
 	"telephone.computer/shared/window"
@@ -40,8 +40,8 @@ var errDeadline = context.DeadlineExceeded
 var unanswered = &apiv1.UploadWindowResponse{}
 
 // syncOf is the memory windows of s, uploaded to the server over transport, as the device signed in as h.
-func syncOf(s *store.Store, transport http.RoundTripper, h hosttest.Host) *Sync {
-	return New(s, NewClient(transport, windowtest.Server, h.Client()), h.Client())
+func syncOf(s *store.Store, transport http.RoundTripper, h app.Host) *Sync {
+	return New(s, NewClient(transport, backend.Server, h.Client()), h.Client())
 }
 
 // line is a message of one part in a chat, as a test states it: written by the network as row, carried in a window as
@@ -93,10 +93,10 @@ func wires(lines ...line) []*apiv1.WindowMessage {
 	return out
 }
 
-// keyed is req as a window of windowtest.ChatKey's chat: keyed as shared/window keys the messages it carries.
+// keyed is req as a window of backend.ChatKey's chat: keyed as shared/window keys the messages it carries.
 func keyed(req *apiv1.UploadWindowRequest) *apiv1.UploadWindowRequest {
-	req.ChatKey = windowtest.ChatKey
-	req.WindowKey = window.Key(windowtest.ChatKey, req.Kind, window.Sources(req.Messages, window.Uploaded))
+	req.ChatKey = backend.ChatKey
+	req.WindowKey = window.Key(backend.ChatKey, req.Kind, window.Sources(req.Messages, window.Uploaded))
 	return req
 }
 
@@ -119,7 +119,7 @@ func sent(req *apiv1.UploadWindowRequest) *apiv1.UploadWindowRequest {
 func uploaded(ids ...string) *apiv1.UploadWindowRequest { return sent(upload(ids...)) }
 
 // seeded writes a chat of the test account for each key, each more recently active than the one
-// before, and alice and bob, of whom the device has a name for alice alone; then the lines of windowtest.ChatKey's chat.
+// before, and alice and bob, of whom the device has a name for alice alone; then the lines of backend.ChatKey's chat.
 func seeded(keys []string, lines ...line) func(*coredb.Queries) error {
 	return func(q *coredb.Queries) error {
 		ctx := context.Background()
@@ -144,7 +144,7 @@ func seeded(keys []string, lines ...line) func(*coredb.Queries) error {
 			}
 		}
 		for _, l := range lines {
-			if _, err := inserted(ctx, q, windowtest.ChatKey, l); err != nil {
+			if _, err := inserted(ctx, q, backend.ChatKey, l); err != nil {
 				return err
 			}
 		}

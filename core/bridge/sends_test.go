@@ -70,7 +70,7 @@ func TestASendFromThisDeviceTakesTheUsersIDInItsChat(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), &network{
+			b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), &world{
 				send: func(*bridgev2.MatrixMessage) (*bridgev2.MatrixMessageResponse, error) {
 					return &bridgev2.MatrixMessageResponse{DB: &database.Message{ID: "s1", Timestamp: at(9)}}, nil
 				}})
@@ -144,7 +144,7 @@ func TestASendFromThisDeviceEndsAsTheNetworkAnswered(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), &network{send: tc.send})
+			b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), &world{send: tc.send})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -183,7 +183,7 @@ func TestTextThatLooksLikeABridgeCommandIsSentAsWritten(t *testing.T) {
 				return &bridgev2.MatrixMessageResponse{DB: &database.Message{ID: "s1", SenderID: me.Sender,
 					Timestamp: at(9)}}, nil
 			}
-			b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), &network{send: send})
+			b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), &world{send: send})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -306,7 +306,7 @@ func TestTheUsersReactionFromThisDeviceIsARowOfItsChat(t *testing.T) {
 	for name, tc := range reactionCases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			n := &network{manyReactions: tc.many}
+			n := &world{manyReactions: tc.many}
 			b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), n)
 			if err != nil {
 				t.Fatal(err)

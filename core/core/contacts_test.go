@@ -16,7 +16,7 @@ import (
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/bridge"
-	"telephone.computer/core/bridge/bridgetest"
+	"telephone.computer/core/harness/network"
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/shared/chatkey"
 	"telephone.computer/shared/harness/templates"
@@ -76,15 +76,15 @@ func TestThePickerListsALoginsContactsAsItsConnectorNamesThem(t *testing.T) {
 			t.Fatal(err)
 		}
 		book := &addressBook{names: map[networkid.UserID]string{"111": "Aisyah Rahman", "222": "Bobby"}}
-		network := &bridgetest.Network{ID: "testnet",
+		testnet := &network.Network{ID: "testnet",
 			Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return book }}
 		logger := logging.New(io.Discard)
-		built, err := bridge.Build(templates.Empty.Open(t), bridge.New(c.store.Load(), t.TempDir(), logger), network,
+		built, err := bridge.Build(templates.Empty.Open(t), bridge.New(c.store.Load(), t.TempDir(), logger), testnet,
 			bridge.Config(), logger)
 		if err != nil {
 			t.Fatal(err)
 		}
-		br, err := bridgetest.Start(t.Context(), built, bridge.Stop, "@user:example.com", database.UserLogin{ID: "login"})
+		br, err := network.Start(t.Context(), built, bridge.Stop, "@user:example.com", database.UserLogin{ID: "login"})
 		if err != nil {
 			t.Fatal(err)
 		}

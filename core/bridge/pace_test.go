@@ -27,7 +27,7 @@ func TestTheOutboxSendsAtAHumanPaceAcrossChats(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		start0 := time.Now()
 		var went []time.Duration
-		n := &network{send: func(*bridgev2.MatrixMessage) (*bridgev2.MatrixMessageResponse, error) {
+		n := &world{send: func(*bridgev2.MatrixMessage) (*bridgev2.MatrixMessageResponse, error) {
 			went = append(went, time.Since(start0))
 			return &bridgev2.MatrixMessageResponse{DB: &database.Message{ID: networkid.MessageID(fmt.Sprintf("s%d", len(went))),
 				SenderID: me.Sender, Timestamp: at(9)}}, nil
@@ -85,7 +85,7 @@ func TestASendWhoseContextEndsAtTheDoorIsLetGo(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		b, err := start(t.Context(), s, upstream, &network{send: func(*bridgev2.MatrixMessage) (
+		b, err := start(t.Context(), s, upstream, &world{send: func(*bridgev2.MatrixMessage) (
 			*bridgev2.MatrixMessageResponse, error,
 		) {
 			return &bridgev2.MatrixMessageResponse{DB: &database.Message{ID: "s1", SenderID: me.Sender,

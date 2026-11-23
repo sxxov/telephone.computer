@@ -26,7 +26,7 @@ func TestARestartLetsGoTheFilesOfTheSendsItLetsGo(t *testing.T) {
 	if err := os.Mkdir(media, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	open := func() (*store.Store, *bridged, *network) {
+	open := func() (*store.Store, *bridged, *world) {
 		s, err := store.Open(t.Context(), filepath.Join(dir, "core.sqlite"))
 		if err != nil {
 			t.Fatal(err)
@@ -35,7 +35,7 @@ func TestARestartLetsGoTheFilesOfTheSendsItLetsGo(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		n := &network{media: media, features: event.RoomFeatures{File: event.FileFeatureMap{event.MsgImage: {
+		n := &world{media: media, features: event.RoomFeatures{File: event.FileFeatureMap{event.MsgImage: {
 			MimeTypes: map[string]event.CapabilitySupportLevel{"image/jpeg": event.CapLevelFullySupported}}}}}
 		n.send = func(*bridgev2.MatrixMessage) (*bridgev2.MatrixMessageResponse, error) {
 			return &bridgev2.MatrixMessageResponse{DB: &database.Message{ID: "s1", SenderID: me.Sender,

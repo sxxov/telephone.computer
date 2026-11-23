@@ -16,7 +16,7 @@ import (
 	"maunium.net/go/mautrix/bridgev2/simplevent"
 	"maunium.net/go/mautrix/event"
 
-	"telephone.computer/core/bridge/bridgetest"
+	"telephone.computer/core/harness/network"
 	"telephone.computer/core/store"
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/shared/chatkey"
@@ -43,9 +43,9 @@ var (
 	family = networkid.PortalKey{ID: "family"}
 )
 
-// network is what the test network says of a case's chats: each login's client answers what bridgev2 asks from it,
+// world is what the test network says of a case's chats: each login's client answers what bridgev2 asks from it,
 // and sends nothing to the network.
-type network struct {
+type world struct {
 	info     bridgev2.ChatInfo
 	features event.RoomFeatures
 	// history is what a chat's first backfill fetches.
@@ -76,7 +76,7 @@ var (
 )
 
 // client is a login's client of the test network.
-type client struct{ n *network }
+type client struct{ n *world }
 
 func (c client) Connect(context.Context)                                  {}
 func (c client) Disconnect()                                              {}
@@ -151,7 +151,7 @@ type bridged struct {
 	store *store.Store
 	// matrix is this side, which the core calls for what the user does in this app.
 	matrix *Connector
-	bridge *bridgetest.Bridge
+	bridge *network.Bridge
 	login  *bridgev2.UserLogin
 	// errors is what bridgev2 and this side logged at error level, such as a write of this side's that failed.
 	errors *sink.Writer
@@ -159,24 +159,24 @@ type bridged struct {
 
 // start starts a bridge of n over upstream, bridgev2's database, with this side writing to s, and signs the user in.
 // Its caller stops it.
-func start(ctx context.Context, s *store.Store, upstream *sql.DB, n *network) (*bridged, error) {
+func start(ctx context.Context, s *store.Store, upstream *sql.DB, n *world) (*bridged, error) {
 	return startLogging(ctx, s, upstream, n, io.Discard)
 }
 
 // startLogging is start, with this side's log written to side too.
-func startLogging(ctx context.Context, s *store.Store, upstream *sql.DB, n *network, side io.Writer) (*bridged,
+func startLogging(ctx context.Context, s *store.Store, upstream *sql.DB, n *world, side io.Writer) (*bridged,
 	error,
 ) {
 	logged := &sink.Writer{}
 	matrix := New(s, n.media, logging.New(io.MultiWriter(logged, side)))
-	network := &bridgetest.Network{ID: testNetwork,
+	testnet := &network.Network{ID: testNetwork,
 		Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return client{n} }}
-	built, err := Build(upstream, matrix, network, Config(),
+	built, err := Build(upstream, matrix, testnet, Config(),
 		slog.New(slog.NewJSONHandler(logged, &slog.HandlerOptions{Level: slog.LevelError})))
 	if err != nil {
 		return nil, err
 	}
-	br, err := bridgetest.Start(ctx, built, Stop, UserID, database.UserLogin{ID: login, RemoteName: "Me"})
+	br, err := network.Start(ctx, built, Stop, UserID, database.UserLogin{ID: login, RemoteName: "Me"})
 	if err != nil {
 		return nil, err
 	}

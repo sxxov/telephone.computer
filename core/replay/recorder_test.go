@@ -18,7 +18,7 @@ import (
 	"go.mau.fi/whatsmeow/types/events"
 	"google.golang.org/protobuf/encoding/protojson"
 
-	"telephone.computer/core/replay/replaytest"
+	"telephone.computer/core/harness/recordings"
 	"telephone.computer/shared/harness/sink"
 )
 
@@ -26,7 +26,7 @@ import (
 // (a JID's user, an id, a name, a secret) is left, however short: another key maps each anew.
 func TestARecordedCaseRecordsAgainAsTypedScrubbedLines(t *testing.T) {
 	t.Parallel()
-	replaytest.Each(t, func(t *testing.T, _ string, seed []byte) {
+	recordings.Each(t, func(t *testing.T, _ string, seed []byte) {
 		entries, err := ReadRecording(bytes.NewReader(seed))
 		if err != nil {
 			t.Fatal(err)
@@ -109,7 +109,7 @@ func TestTheSameCaseAndKeyGiveTheSameRecording(t *testing.T) {
 func TestARecordedCaseKeepsItsReferences(t *testing.T) {
 	t.Parallel()
 	held := newTally()
-	replaytest.Each(t, func(t *testing.T, _ string, seed []byte) {
+	recordings.Each(t, func(t *testing.T, _ string, seed []byte) {
 		counts := map[string]int{}
 		defer held.add(counts)
 		entries, err := ReadRecording(bytes.NewReader(seed))
@@ -273,7 +273,7 @@ func historyPairs(entries []Entry, i int) (map[string][2]string, error) {
 func TestARecordedCaseKeepsItsShapes(t *testing.T) {
 	t.Parallel()
 	held := newTally()
-	replaytest.Each(t, func(t *testing.T, _ string, seed []byte) {
+	recordings.Each(t, func(t *testing.T, _ string, seed []byte) {
 		counts := map[string]int{}
 		defer held.add(counts)
 		entries, err := ReadRecording(bytes.NewReader(seed))
@@ -444,7 +444,7 @@ func TestTheRecorderWithholdsWhatItCannotRecord(t *testing.T) {
 // sentinel in any form, and both name line 2.
 func TestALineThatDoesNotDecodeIsNamedByItsNumberAlone(t *testing.T) {
 	t.Parallel()
-	replaytest.Each(t, func(t *testing.T, _ string, seed []byte) {
+	recordings.Each(t, func(t *testing.T, _ string, seed []byte) {
 		lines := bytes.SplitAfter(bytes.TrimSuffix(seed, []byte("\n")), []byte("\n"))
 		failed := 0
 		for _, raw := range lines {

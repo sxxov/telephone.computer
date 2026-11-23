@@ -11,7 +11,7 @@ import (
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/bridge"
-	"telephone.computer/core/bridge/bridgetest"
+	"telephone.computer/core/harness/network"
 	"telephone.computer/core/networks/whatsapp/config"
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/shared/chatkey"
@@ -23,9 +23,9 @@ import (
 func TestARenamedPersonRenamesTheirDM(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		network := &bridgetest.Network{ID: "testnet",
+		testnet := &network.Network{ID: "testnet",
 			Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return &historian{} }}
-		c := New(nil, nil, &Network{Connector: network, Config: config.Bridge()})
+		c := New(nil, nil, &Network{Connector: testnet, Config: config.Bridge()})
 		if _, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir()}); err != nil {
 			t.Fatal(err)
 		}

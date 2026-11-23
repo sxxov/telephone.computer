@@ -11,7 +11,7 @@ import (
 	"go.mau.fi/whatsmeow/types/events"
 	"maunium.net/go/mautrix/bridgev2"
 
-	"telephone.computer/core/networks/whatsapp/whatsapptest"
+	"telephone.computer/core/harness/phone"
 )
 
 // connects records when a login's whatsmeow client connects, from a start the case sets.
@@ -65,7 +65,7 @@ func TestWhatsAppsResetReconnectsEveryClientTheLifecycleDidNotDisconnect(t *test
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				server := whatsapptest.New(t)
+				server := phone.New(t)
 				ul := linked(t, server)
 				seen := &connects{}
 				ul.Client.(*connector.WhatsAppClient).Client.AddEventHandler(seen.handle)

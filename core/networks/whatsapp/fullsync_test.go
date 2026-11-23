@@ -8,7 +8,7 @@ import (
 	"maunium.net/go/mautrix/bridgev2"
 
 	"telephone.computer/core/bridge"
-	"telephone.computer/core/networks/whatsapp/whatsapptest"
+	"telephone.computer/core/harness/phone"
 )
 
 // Account-wide full sync is a link-time option, since WhatsApp fixes it at pairing (RFC §5.3): each of upstream's
@@ -29,8 +29,8 @@ func TestOnlyAFullHistoryFlowAsksThePhoneForFullSync(t *testing.T) {
 	} {
 		t.Run(test.flow, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				server := whatsapptest.New(t)
-				phone := server.Phone(user)
+				server := phone.New(t)
+				handset := server.Phone(user)
 				started := startBridge(t, server)
 				u, err := started.br.GetUserByMXID(t.Context(), bridge.UserID)
 				if err != nil {
@@ -56,7 +56,7 @@ func TestOnlyAFullHistoryFlowAsksThePhoneForFullSync(t *testing.T) {
 				if err != nil || step.Type != bridgev2.LoginStepTypeDisplayAndWait {
 					t.Fatalf("the login gave %+v, %v; want a code to show", step, err)
 				}
-				asked, err := phone.Asked()
+				asked, err := handset.Asked()
 				if err != nil || asked == nil {
 					t.Fatalf("the phone was asked %v, %v; want the pairing's registration", asked, err)
 				}
@@ -73,8 +73,8 @@ func TestOnlyAFullHistoryFlowAsksThePhoneForFullSync(t *testing.T) {
 // plain one's for no full sync, then the full-history one's for it.
 func TestEachOfTwoLoginsTogetherAsksThePhoneForItsOwnChoice(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		server := whatsapptest.New(t)
-		phone := server.Phone(user)
+		server := phone.New(t)
+		handset := server.Phone(user)
 		started := startBridge(t, server)
 		u, err := started.br.GetUserByMXID(t.Context(), bridge.UserID)
 		if err != nil {
@@ -97,7 +97,7 @@ func TestEachOfTwoLoginsTogetherAsksThePhoneForItsOwnChoice(t *testing.T) {
 			if err != nil || step.Type != bridgev2.LoginStepTypeDisplayAndWait {
 				t.Fatalf("login %d gave %+v, %v; want a code to show", i, step, err)
 			}
-			asked, err := phone.Asked()
+			asked, err := handset.Asked()
 			if err != nil || asked == nil {
 				t.Fatalf("the phone was asked %v, %v; want login %d's registration", asked, err, i)
 			}

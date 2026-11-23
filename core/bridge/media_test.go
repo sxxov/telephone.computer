@@ -38,7 +38,7 @@ func TestAFileSendReachesTheNetworkWithTheFileOnThisDevice(t *testing.T) {
 				MimeTypes: map[string]event.CapabilitySupportLevel{"image/jpeg": event.CapLevelFullySupported},
 				Caption:   event.CapLevelFullySupported,
 			}}}
-			n := &network{features: photos, media: media, send: func(msg *bridgev2.MatrixMessage) (*bridgev2.MatrixMessageResponse,
+			n := &world{features: photos, media: media, send: func(msg *bridgev2.MatrixMessage) (*bridgev2.MatrixMessageResponse,
 				error,
 			) {
 				got = msg.Content
@@ -118,7 +118,7 @@ func TestTheOutboxSendsOnlyARegularFileInItsMediaDirectory(t *testing.T) {
 			if err := os.Mkdir(media, 0o700); err != nil {
 				t.Fatal(err)
 			}
-			b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), &network{media: media})
+			b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), &world{media: media})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -159,7 +159,7 @@ func TestAFileSendLeavingTheOutboxDeletesItsStagedFile(t *testing.T) {
 			photos := event.RoomFeatures{File: event.FileFeatureMap{event.MsgImage: {
 				MimeTypes: map[string]event.CapabilitySupportLevel{"image/jpeg": event.CapLevelFullySupported},
 			}}}
-			n := &network{features: photos, media: media, send: func(*bridgev2.MatrixMessage) (
+			n := &world{features: photos, media: media, send: func(*bridgev2.MatrixMessage) (
 				*bridgev2.MatrixMessageResponse, error,
 			) {
 				if refused {

@@ -4,20 +4,20 @@ import (
 	"errors"
 	"testing"
 
+	"telephone.computer/core/harness/app"
 	"telephone.computer/core/host"
-	"telephone.computer/core/host/hosttest"
 )
 
 // Zone is the zone the host names, and UTC for a name the core's database does not know.
 func TestZoneIsTheZoneTheHostNames(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
-		host hosttest.Host
+		host app.Host
 		want string
 	}{
-		"a zone it names":     {host: hosttest.Host{Zone: "Asia/Kuala_Lumpur"}, want: "Asia/Kuala_Lumpur"},
-		"a zone Go lacks":     {host: hosttest.Host{Zone: "Mars/Olympus_Mons"}, want: "UTC"},
-		"UTC, as it names it": {host: hosttest.Host{}, want: "UTC"},
+		"a zone it names":     {host: app.Host{Zone: "Asia/Kuala_Lumpur"}, want: "Asia/Kuala_Lumpur"},
+		"a zone Go lacks":     {host: app.Host{Zone: "Mars/Olympus_Mons"}, want: "UTC"},
+		"UTC, as it names it": {host: app.Host{}, want: "UTC"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -32,7 +32,7 @@ func TestZoneIsTheZoneTheHostNames(t *testing.T) {
 // Zone fails when the host does not answer, and leaves the fallback to its caller.
 func TestZoneFailsWhenTheHostDoesNotAnswer(t *testing.T) {
 	t.Parallel()
-	if zone, err := host.Zone(t.Context(), hosttest.Host{NoZone: true}.Client()); !errors.Is(err, hosttest.ErrNoZone) {
-		t.Errorf("Zone = %v, %v; want hosttest.ErrNoZone", zone, err)
+	if zone, err := host.Zone(t.Context(), app.Host{NoZone: true}.Client()); !errors.Is(err, app.ErrNoZone) {
+		t.Errorf("Zone = %v, %v; want app.ErrNoZone", zone, err)
 	}
 }

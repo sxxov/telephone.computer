@@ -97,7 +97,7 @@ func checkImports(pass *analysis.Pass, file *ast.File, from string, test bool) {
 			pass.Reportf(spec.Pos(), "only tests may import %s: the harness decodes fixture files unchecked, so no "+
 				"product input may pass through it", path)
 		}
-		if !test && scope.Under(path, scope.Replay) && !scope.Recorder(pass, file) {
+		if !test && !harness && scope.Under(path, scope.Replay) && !scope.Recorder(pass, file) {
 			pass.Reportf(spec.Pos(), "%s records: outside it, only a file that needs the %s build tag may import "+
 				"it, so no release build holds a recorder", path, scope.RecorderTag)
 		}

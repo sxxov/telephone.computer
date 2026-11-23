@@ -21,9 +21,9 @@ import (
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/bridge"
-	"telephone.computer/core/networks/whatsapp/whatsapptest"
+	"telephone.computer/core/harness/phone"
+	"telephone.computer/core/harness/recordings"
 	"telephone.computer/core/replay"
-	"telephone.computer/core/replay/replaytest"
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/shared/chatkey"
 )
@@ -35,7 +35,7 @@ import (
 // recorded time, and the account's phone opens it; the send's row is then the one row of its message, sent, replying
 // as it did, with no echo of it (sentRow). Each receipt comes back as the server relays it. Each send equals
 // its line field for field, and so does each event the client dispatches, but for what sendFields and
-// whatsapptest.Compare leave out, with the line's message ids mapped to the replay's (the client draws each id). A
+// phone.Compare leave out, with the line's message ids mapped to the replay's (the client draws each id). A
 // media send is a file the app sends as its line records it but for the file's bytes (sentFile).
 // app-send-audio is one audio message, replayed the same way.
 func TestTheConnectorReplaysAppSendsAgainstTheFake(t *testing.T) {
@@ -70,8 +70,8 @@ func replayAppSends(t *testing.T, entries []replay.Entry) {
 // account's own chat, which the case's first send goes to, and disconnects, for the case to begin at the login's next
 // connection.
 func linkAppSends(t *testing.T, entries []replay.Entry) *appSends {
-	server := whatsapptest.New(t)
-	phone := server.PhoneWithLID(user, recordedCompanion(t, entries))
+	server := phone.New(t)
+	handset := server.PhoneWithLID(user, recordedCompanion(t, entries))
 	started := startBridge(t, server)
 	u, err := started.br.GetUserByMXID(t.Context(), bridge.UserID)
 	if err != nil {
@@ -81,7 +81,7 @@ func linkAppSends(t *testing.T, entries []replay.Entry) *appSends {
 	if err != nil {
 		t.Fatal(err)
 	}
-	step := byCode(nil)(t, login, phone)
+	step := byCode(nil)(t, login, handset)
 	synctest.Wait()
 	played := &appSends{t: t, server: server, started: started, login: step.CompleteParams.UserLogin,
 		ids: map[types.MessageID]types.MessageID{}, messages: map[types.MessageID]*database.Message{}}
@@ -92,13 +92,13 @@ func linkAppSends(t *testing.T, entries []replay.Entry) *appSends {
 	if sent := server.Sent(); len(sent) > 0 {
 		t.Fatalf("linking sent %d messages", len(sent))
 	}
-	played.client, played.seen = client, whatsapptest.Watch(client.Client)
+	played.client, played.seen = client, phone.Watch(client.Client)
 	return played
 }
 
 // recordedCase is the named seed case's lines.
 func recordedCase(t *testing.T, name string) []replay.Entry {
-	entries, err := replay.ReadRecording(bytes.NewReader(replaytest.Case(t, "whatsapp", name)))
+	entries, err := replay.ReadRecording(bytes.NewReader(recordings.Case(t, "whatsapp", name)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,11 +128,11 @@ func recordedCompanion(t *testing.T, entries []replay.Entry) types.JID {
 // appSends serves a case's lines to the connector's login and takes what each makes it do.
 type appSends struct {
 	t        *testing.T
-	server   *whatsapptest.Server
+	server   *phone.Server
 	started  started
 	login    *bridgev2.UserLogin
 	client   *connector.WhatsAppClient
-	seen     *whatsapptest.Dispatched
+	seen     *phone.Dispatched
 	portal   *bridgev2.Portal
 	chat     int64                                 // the core's chat of the portal
 	ids      map[types.MessageID]types.MessageID   // each recorded send's id, to the replay's
@@ -205,7 +205,7 @@ func (a *appSends) take(entry replay.Entry, want any) {
 	if err != nil {
 		a.t.Fatalf("line %d: %v", entry.Seq, err)
 	}
-	if err := whatsapptest.Compare(event, want); err != nil {
+	if err := phone.Compare(event, want); err != nil {
 		a.t.Errorf("line %d: %v", entry.Seq, err)
 	}
 }
@@ -403,7 +403,7 @@ func partOf(message *database.Message) bridge.Part {
 }
 
 // sentOne is the one message the connector sent for entry.
-func (a *appSends) sentOne(entry replay.Entry) whatsapptest.Send {
+func (a *appSends) sentOne(entry replay.Entry) phone.Send {
 	sent := a.server.Sent()
 	if len(sent) != 1 || sent[0].Message == nil {
 		a.t.Fatalf("line %d: the connector sent %d messages the phone opened, want 1", entry.Seq, len(sent))

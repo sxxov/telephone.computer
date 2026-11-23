@@ -16,7 +16,7 @@ import (
 	"telephone.computer/core/api"
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/core"
-	"telephone.computer/core/host/hosttest"
+	"telephone.computer/core/harness/app"
 	"telephone.computer/core/networks/whatsapp"
 )
 
@@ -108,7 +108,7 @@ func TestSinks(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
-				bound, s := api.NewCore(hosttest.Host{}), make(sink, 4)
+				bound, s := api.NewCore(app.Host{}), make(sink, 4)
 				if c.subscribe {
 					bound.Subscribe(c.method, c.request, s)
 				} else {
@@ -142,7 +142,7 @@ func TestSinks(t *testing.T) {
 func TestABackgroundSentBeforeAForegroundNeverOutlastsIt(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		bound := api.NewCore(hosttest.Host{})
+		bound := api.NewCore(app.Host{})
 		call := func(method string, request proto.Message) sink {
 			s := make(sink, 2)
 			bound.Call(method, encode(request), s)
@@ -178,7 +178,7 @@ func TestASubscriptionEndsWithNoErrorWhenTheAppCancels(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	synctest.Test(t, func(t *testing.T) {
-		bound, started := api.NewCore(hosttest.Host{}), make(sink, 4)
+		bound, started := api.NewCore(app.Host{}), make(sink, 4)
 		bound.Call(corev1.LifecycleServiceStartProcedure, encode(&corev1.StartRequest{DataDirectory: dir}), started)
 		if e, ok := started.await(); !ok || e.done {
 			t.Fatalf("Start's first event %+v (%t); want its answer", e, ok)
@@ -220,7 +220,7 @@ func TestTheAppsCoreOffersWhatsAppsLoginFlows(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	synctest.Test(t, func(t *testing.T) {
-		bound, started := api.NewCore(hosttest.Host{}), make(sink, 4)
+		bound, started := api.NewCore(app.Host{}), make(sink, 4)
 		bound.Call(corev1.LifecycleServiceStartProcedure, encode(&corev1.StartRequest{DataDirectory: dir}), started)
 		if e, ok := started.await(); !ok || e.done {
 			t.Fatalf("Start's first event %+v (%t); want its answer", e, ok)

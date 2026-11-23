@@ -15,6 +15,7 @@ func TestNetworkName(t *testing.T) {
 		"telephone.computer/core/sync",
 		"telephone.computer/core/networks/whatsapp",
 		"telephone.computer/core/replay",
+		"telephone.computer/core/harness/phone",
 		"telephone.computer/shared/gen/api",
 	)
 }

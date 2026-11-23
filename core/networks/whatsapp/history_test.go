@@ -22,9 +22,9 @@ import (
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/bridge"
+	"telephone.computer/core/harness/phone"
 	"telephone.computer/core/networks/whatsapp"
 	"telephone.computer/core/networks/whatsapp/config"
-	"telephone.computer/core/networks/whatsapp/whatsapptest"
 	"telephone.computer/core/replay"
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/shared/chatkey"
@@ -109,7 +109,7 @@ func TestTheHistoryReplayKeepsAllThePhoneSentAndAChatsBackfillFetchesTheRest(t *
 
 		portal := h.portal(longChat)
 		// backfill is what the connector sent once the queue has had its turn at one backfill of the long chat.
-		backfill := func() []whatsapptest.Send {
+		backfill := func() []phone.Send {
 			h.backfill(portal)
 			time.Sleep(queueTurn)
 			return h.server.Sent()
@@ -229,7 +229,7 @@ func (h *history) lose(chunk *waHistorySync.HistorySync) (*waE2E.HistorySyncNoti
 // askedOnce checks the connector asked the phone, once, to upload the chunk the message id named again.
 func (h *history) askedOnce(id types.MessageID) {
 	own := h.client.Client.Store.GetJID().ToNonAD()
-	want := []whatsapptest.Retry{{ID: id, To: own, Category: "peer", StanzaID: id}}
+	want := []phone.Retry{{ID: id, To: own, Category: "peer", StanzaID: id}}
 	if got := h.server.Retried(); !slices.Equal(got, want) {
 		h.t.Fatalf("the connector sent re-upload requests %+v; want %+v, one for the gone chunk", got, want)
 	}
@@ -358,7 +358,7 @@ func historyIDs(messages []*waHistorySync.HistorySyncMsg) []string {
 // pushes it history.
 type history struct {
 	t       *testing.T
-	server  *whatsapptest.Server
+	server  *phone.Server
 	started started
 	login   *bridgev2.UserLogin
 	client  *connector.WhatsAppClient
@@ -368,9 +368,9 @@ type history struct {
 
 // linkHistory links the account that sent notice, by pairing code, as the recording's device of the account.
 func linkHistory(t *testing.T, notice *events.Message) *history {
-	server := whatsapptest.New(t)
+	server := phone.New(t)
 	account := notice.Info.Sender
-	phone := server.PhoneWithLID(user, types.JID{User: account.User, Device: 1, Server: account.Server})
+	handset := server.PhoneWithLID(user, types.JID{User: account.User, Device: 1, Server: account.Server})
 	// The backfill queue and the Matrix side's history end once the bridge has stopped, which startBridge's cleanup
 	// does before this one runs. A pass the stop meets as it closes the database waits out bridgev2's error backoff, a
 	// minute, first.
@@ -390,7 +390,7 @@ func linkHistory(t *testing.T, notice *events.Message) *history {
 	if err != nil {
 		t.Fatal(err)
 	}
-	step := byCode(nil)(t, login, phone)
+	step := byCode(nil)(t, login, handset)
 	synctest.Wait()
 	ul := step.CompleteParams.UserLogin
 	// As the core starts them (core.openBridge), until the bridge stops.
@@ -466,7 +466,7 @@ func (h *history) backfill(portal *bridgev2.Portal) {
 
 // request is the id of sends' one message, an on-demand history request to the account's phone, which asks for the
 // messages of conv before its oldest the core holds. Its timestamp is in seconds, as whatsmeow sends it.
-func (h *history) request(conv *waHistorySync.Conversation, sends []whatsapptest.Send) string {
+func (h *history) request(conv *waHistorySync.Conversation, sends []phone.Send) string {
 	if len(sends) != 1 {
 		h.t.Fatalf("the connector sent %d messages; want one on-demand history request", len(sends))
 	}

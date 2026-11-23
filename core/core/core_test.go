@@ -10,9 +10,9 @@ import (
 	"time"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
-	"telephone.computer/core/host/hosttest"
+	"telephone.computer/core/harness/app"
+	"telephone.computer/core/harness/backend"
 	coredb "telephone.computer/core/store/gen"
-	"telephone.computer/core/sync/windowtest"
 	"telephone.computer/shared/chatkey"
 	"telephone.computer/shared/harness/stub"
 	"telephone.computer/shared/harness/templates"
@@ -128,7 +128,7 @@ func TestStartFailsWhenTheDataDirectoryDoesNotExist(t *testing.T) {
 // The timeline comes from the core.sqlite that Start opened, and only after Start; a second Start fails.
 func TestAStartedCoreObservesItsStoreAndStartsOnce(t *testing.T) {
 	t.Parallel()
-	c := New(hosttest.Host{}.Client(), nil, nil)
+	c := New(app.Host{}.Client(), nil, nil)
 	request := &corev1.ObserveTimelineRequest{ChatKey: "c", Limit: 50}
 	if err := c.ObserveTimeline(t.Context(), request, nil); !errors.Is(err, ErrNotStarted) {
 		t.Fatalf("ObserveTimeline before Start: %v, want ErrNotStarted", err)
@@ -170,11 +170,11 @@ func TestObserveTimelineEndsARunsDayInTheHostsZone(t *testing.T) {
 		corev1.RunPosition_RUN_POSITION_LAST
 	midnight := time.Date(2026, 11, 9, 0, 0, 0, 0, time.FixedZone("MYT", 8*60*60))
 	for name, tc := range map[string]struct {
-		host hosttest.Host
+		host app.Host
 		want []corev1.RunPosition
 	}{
-		"in Kuala Lumpur":     {host: hosttest.Host{Zone: "Asia/Kuala_Lumpur"}, want: []corev1.RunPosition{alone, alone}},
-		"naming no zone, UTC": {host: hosttest.Host{NoZone: true}, want: []corev1.RunPosition{first, last}},
+		"in Kuala Lumpur":     {host: app.Host{Zone: "Asia/Kuala_Lumpur"}, want: []corev1.RunPosition{alone, alone}},
+		"naming no zone, UTC": {host: app.Host{NoZone: true}, want: []corev1.RunPosition{first, last}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -194,7 +194,7 @@ func TestObserveTimelineEndsARunsDayInTheHostsZone(t *testing.T) {
 
 			ctx, cancel := context.WithCancel(t.Context())
 			var runs []corev1.RunPosition
-			err := c.ObserveTimeline(ctx, &corev1.ObserveTimelineRequest{ChatKey: windowtest.ChatKey, Limit: 50},
+			err := c.ObserveTimeline(ctx, &corev1.ObserveTimelineRequest{ChatKey: backend.ChatKey, Limit: 50},
 				func(response *corev1.ObserveTimelineResponse) error {
 					for _, row := range response.GetRows() {
 						runs = append(runs, row.GetRun())

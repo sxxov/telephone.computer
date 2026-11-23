@@ -139,7 +139,7 @@ func TestAReplyToAMessageDeletedForEveryoneKeepsNoCopy(t *testing.T) {
 	for name, history := range map[string]bool{"live": false, "in history": true} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			n := &network{}
+			n := &world{}
 			b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), n)
 			if err != nil {
 				t.Fatal(err)
@@ -181,7 +181,7 @@ func TestAReplyToAMessageDeletedForEveryoneKeepsNoCopy(t *testing.T) {
 // A copy whose sender the network did not name makes bridgev2 no ghost: there is no one to name.
 func TestACopyWithNoSenderMakesNoGhost(t *testing.T) {
 	t.Parallel()
-	b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), &network{})
+	b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), &world{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -227,7 +227,7 @@ func replyArrives(t *testing.T, chat networkid.PortalKey, from bridgev2.EventSen
 	then ...bridgev2.RemoteEvent,
 ) []coredb.Message {
 	converted := carrying(chat, from, 2, copied).Data
-	n := &network{}
+	n := &world{}
 	var events []bridgev2.RemoteEvent
 	if history {
 		n.info = bridgev2.ChatInfo{CanBackfill: true}
@@ -259,7 +259,7 @@ func replyArrives(t *testing.T, chat networkid.PortalKey, from bridgev2.EventSen
 // chat lacks, one deleted for everyone, one in another chat and an event that names no part are not found.
 func TestAConnectorFetchesAPartsEventFromItsRow(t *testing.T) {
 	t.Parallel()
-	b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), &network{})
+	b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), &world{})
 	if err != nil {
 		t.Fatal(err)
 	}

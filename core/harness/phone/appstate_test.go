@@ -1,0 +1,86 @@
+package phone
+
+import (
+	"testing"
+	"testing/synctest"
+
+	"go.mau.fi/whatsmeow/appstate"
+	"go.mau.fi/whatsmeow/proto/waE2E"
+	"go.mau.fi/whatsmeow/types"
+	"go.mau.fi/whatsmeow/types/events"
+
+	"telephone.computer/shared/harness/sink"
+)
+
+// Each AppState line supplies one mutation. Whatsmeow dispatches that line and, for the mutations it handles,
+// the following typed event. The test takes each dispatch before giving the fake another line.
+func TestTheFakeServesChatStateThroughWhatsmeow(t *testing.T) {
+	t.Parallel()
+	entries := recordedCase(t, "chat-state")
+	synctest.Test(t, func(t *testing.T) {
+		checked := &sink.T{TB: t}
+		defer func() {
+			if reported := checked.End(); len(reported) > 0 {
+				t.Errorf("the fake reported %q", reported)
+			}
+		}()
+		server := New(checked)
+		client := server.LinkedWithLID(user, types.NewADJID(user+"0", types.LIDDomain, 1))
+		seen := Watch(client)
+		for _, entry := range entries {
+			var err error
+			switch line := entry.Decoded.(type) {
+			case *events.Connected:
+				err = client.Connect()
+			case *events.AppState:
+				err = server.ServeAppState(client.Store.GetJID(), line)
+			case *events.OfflineSyncCompleted, *events.Archive, *events.Pin, *events.Mute, *events.MarkChatAsRead:
+				// The greeting ends with offline sync. Each typed chat event follows its AppState event.
+			default:
+				t.Fatalf("line %d: the fake cannot serve a %s %s", entry.Seq, entry.Kind, entry.Type)
+			}
+			if err != nil {
+				t.Fatalf("line %d (%s): %v", entry.Seq, entry.Type, err)
+			}
+			event, err := seen.Take(entry.Decoded)
+			if err != nil {
+				t.Fatalf("line %d: %v", entry.Seq, err)
+			}
+			if err := Compare(event, entry.Decoded); err != nil {
+				t.Fatalf("line %d: %v", entry.Seq, err)
+			}
+			if _, offline := entry.Decoded.(*events.OfflineSyncCompleted); offline {
+				shareAppStateKey(t, server, client.Store.GetJID(), seen)
+			}
+		}
+		for _, extra := range seen.Rest() {
+			t.Errorf("the client dispatched a %T no line records", extra)
+		}
+	})
+}
+
+// The seed starts after the account received its key and initial collection versions. The fake's phone supplies
+// them over the socket before the first recorded change. Take the resulting bootstrap events explicitly.
+func shareAppStateKey(t *testing.T, server *Server, companion types.JID, seen *Dispatched) {
+	t.Helper()
+	if err := server.ShareAppStateKey(companion); err != nil {
+		t.Fatal(err)
+	}
+	message, err := seen.Take(&events.Message{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if protocol := message.(*events.Message).Message.GetProtocolMessage(); protocol.GetType() != waE2E.ProtocolMessage_APP_STATE_SYNC_KEY_SHARE {
+		t.Fatal("the client received no app-state key share message")
+	}
+	for _, name := range appstate.AllPatchNames {
+		want := &events.AppStateSyncComplete{Name: name, Version: 1}
+		got, err := seen.Take(want)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := Compare(got, want); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

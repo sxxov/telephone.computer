@@ -75,7 +75,7 @@ func TestAChatsHistoryArrivesInOneBatch(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t),
-				&network{info: bridgev2.ChatInfo{CanBackfill: true}, history: tc.history})
+				&world{info: bridgev2.ChatInfo{CanBackfill: true}, history: tc.history})
 			if err != nil {
 				t.Fatal(err)
 			}

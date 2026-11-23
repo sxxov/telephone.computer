@@ -7,8 +7,8 @@ import (
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/core"
+	"telephone.computer/core/harness/phone"
 	"telephone.computer/core/networks/whatsapp"
-	"telephone.computer/core/networks/whatsapp/whatsapptest"
 	"telephone.computer/shared/chatkey"
 )
 
@@ -18,8 +18,8 @@ import (
 // and the inbox name it by. Nothing names WhatsApp but the flow's own words.
 func TestTheCoreLinksWhatsAppByPairingCodeThroughTheGenericSteps(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		server := whatsapptest.New(t)
-		phone := server.Phone(user)
+		server := phone.New(t)
+		handset := server.Phone(user)
 		network := whatsapp.New()
 		dial := server.Settings()
 		network.Dial = &dial
@@ -64,7 +64,7 @@ func TestTheCoreLinksWhatsAppByPairingCodeThroughTheGenericSteps(t *testing.T) {
 		if shows.GetDisplay() != corev1.LoginDisplay_LOGIN_DISPLAY_CODE || shows.GetData() == "" {
 			t.Fatalf("the number gave %v; want a code to show", code)
 		}
-		if err := phone.EnterCode(shows.GetData()); err != nil {
+		if err := handset.EnterCode(shows.GetData()); err != nil {
 			t.Fatal(err)
 		}
 

@@ -40,7 +40,7 @@ func TestDeletingAChatOrAccountErasesItsContentWithTheStoreOpen(t *testing.T) {
 					t.Error(err)
 				}
 			})
-			b, err := start(ctx, s, templates.Empty.Open(t), &network{})
+			b, err := start(ctx, s, templates.Empty.Open(t), &world{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -114,7 +114,7 @@ func TestADeletedMessagesTextLeavesCoreSQLiteAndItsWAL(t *testing.T) {
 					t.Error(err)
 				}
 			})
-			b, err := start(t.Context(), s, templates.Empty.Open(t), &network{})
+			b, err := start(t.Context(), s, templates.Empty.Open(t), &world{})
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -32,6 +32,7 @@ func TestLayers(t *testing.T) {
 		"telephone.computer/evals",
 		"telephone.computer/core/networks/whatsapp",
 		"telephone.computer/core/replay/cmd/review",
+		"telephone.computer/core/harness/recordings",
 	)
 }
 

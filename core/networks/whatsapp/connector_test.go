@@ -16,9 +16,9 @@ import (
 	"maunium.net/go/mautrix/bridgev2"
 
 	"telephone.computer/core/bridge"
-	"telephone.computer/core/bridge/bridgetest"
+	"telephone.computer/core/harness/network"
+	"telephone.computer/core/harness/phone"
 	"telephone.computer/core/networks/whatsapp"
-	"telephone.computer/core/networks/whatsapp/whatsapptest"
 	"telephone.computer/core/store"
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/harness/templates"
@@ -60,8 +60,8 @@ func TestTheConnectorLinksTheAccountOverTheFake(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				server := whatsapptest.New(t)
-				phone := server.Phone(user)
+				server := phone.New(t)
+				handset := server.Phone(user)
 				started := startBridge(t, server)
 				u, err := started.br.GetUserByMXID(t.Context(), bridge.UserID)
 				if err != nil {
@@ -71,7 +71,7 @@ func TestTheConnectorLinksTheAccountOverTheFake(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				step := test.link(t, login, phone)
+				step := test.link(t, login, handset)
 				if step.Type != bridgev2.LoginStepTypeComplete {
 					t.Fatalf("the login ended with %+v; want it complete", step)
 				}
@@ -96,7 +96,7 @@ func TestTheConnectorLinksTheAccountOverTheFake(t *testing.T) {
 const redraws = 64
 
 // link runs a login from its start to its last step, as the user and the phone's owner do.
-type link func(t *testing.T, login bridgev2.LoginProcess, phone *whatsapptest.Phone) *bridgev2.LoginStep
+type link func(t *testing.T, login bridgev2.LoginProcess, handset *phone.Phone) *bridgev2.LoginStep
 
 // reconnectFirst holds whatsmeow's goroutine between the two, where it logs the pairing, until everything else in the
 // bubble waits, so the 515 always comes first. It returns the check that the goroutine was held once.
@@ -143,7 +143,7 @@ func (l *pairedLate) Infof(msg string, args ...any) {
 // started is a bridge startBridge started: bridgev2, the connector under it, the core's store the Matrix side writes,
 // and what bridgev2, the connector and the Matrix side log at error level, such as a failed fetch.
 type started struct {
-	br      *bridgetest.Bridge
+	br      *network.Bridge
 	network *connector.WhatsAppConnector
 	store   *store.Store
 	logged  *sink.Writer
@@ -152,7 +152,7 @@ type started struct {
 }
 
 // startBridge starts bridgev2 over the product's WhatsApp network and the core's Matrix side, dialing server alone.
-func startBridge(t *testing.T, server *whatsapptest.Server) started {
+func startBridge(t *testing.T, server *phone.Server) started {
 	product := whatsapp.New()
 	logged := &sink.Writer{}
 	core := coreSQLite.Open(t)
@@ -163,7 +163,7 @@ func startBridge(t *testing.T, server *whatsapptest.Server) started {
 	if err != nil {
 		t.Fatal(err)
 	}
-	br, err := bridgetest.Start(t.Context(), built, bridge.Stop, bridge.UserID)
+	br, err := network.Start(t.Context(), built, bridge.Stop, bridge.UserID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,7 +178,7 @@ func startBridge(t *testing.T, server *whatsapptest.Server) started {
 // byCode links by pairing code: the user gives the account's number, and the phone's owner types the code the login
 // shows. prepare, unless nil, gets the login's whatsmeow client before it connects, and returns a check for the end.
 func byCode(prepare func(*testing.T, *whatsmeow.Client) func()) link {
-	return func(t *testing.T, login bridgev2.LoginProcess, phone *whatsapptest.Phone) *bridgev2.LoginStep {
+	return func(t *testing.T, login bridgev2.LoginProcess, handset *phone.Phone) *bridgev2.LoginStep {
 		ctx := t.Context()
 		step, err := login.Start(ctx)
 		if err != nil || step.Type != bridgev2.LoginStepTypeUserInput {
@@ -193,7 +193,7 @@ func byCode(prepare func(*testing.T, *whatsmeow.Client) func()) link {
 		if err != nil || step.Type != bridgev2.LoginStepTypeDisplayAndWait {
 			t.Fatalf("the number gave %+v, %v; want a code to show", step, err)
 		}
-		if err := phone.EnterCode(step.DisplayAndWaitParams.Data); err != nil {
+		if err := handset.EnterCode(step.DisplayAndWaitParams.Data); err != nil {
 			t.Fatal(err)
 		}
 		step, err = login.(bridgev2.LoginProcessDisplayAndWait).Wait(ctx)
@@ -207,14 +207,14 @@ func byCode(prepare func(*testing.T, *whatsmeow.Client) func()) link {
 
 // byQR links by QR code, the server rotating the codes' secret while the login shows the first, and the phone's
 // owner scanning the second once the login shows it, a minute on.
-func byQR(t *testing.T, login bridgev2.LoginProcess, phone *whatsapptest.Phone) *bridgev2.LoginStep {
+func byQR(t *testing.T, login bridgev2.LoginProcess, handset *phone.Phone) *bridgev2.LoginStep {
 	ctx := t.Context()
 	wait := login.(bridgev2.LoginProcessDisplayAndWait)
 	first, err := login.Start(ctx)
 	if err != nil || first.StepID != connector.LoginStepIDQR {
 		t.Fatalf("the login started with %+v, %v; want a QR code", first, err)
 	}
-	if err := phone.RotateQR(); err != nil {
+	if err := handset.RotateQR(); err != nil {
 		t.Fatal(err)
 	}
 	synctest.Wait()
@@ -230,7 +230,7 @@ func byQR(t *testing.T, login bridgev2.LoginProcess, phone *whatsapptest.Phone) 
 	if err != nil || second.StepID != connector.LoginStepIDQR || qr(second)[0] == qr(rotated)[0] {
 		t.Fatalf("a minute on, the login gave %+v, %v; want the next QR code", second, err)
 	}
-	if err := phone.Scan(second.DisplayAndWaitParams.Data); err != nil {
+	if err := handset.Scan(second.DisplayAndWaitParams.Data); err != nil {
 		t.Fatal(err)
 	}
 	synctest.Wait()

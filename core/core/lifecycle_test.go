@@ -23,7 +23,7 @@ import (
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/bridge"
-	"telephone.computer/core/bridge/bridgetest"
+	"telephone.computer/core/harness/network"
 	"telephone.computer/core/networks/whatsapp/config"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/harness/sink"
@@ -169,7 +169,7 @@ func clientOf(ul *bridgev2.UserLogin) *client {
 // network resets every login's connection itself, as a NetworkResettingNetwork does. The lifecycle reaches no Matrix
 // side. Its caller stops the bridge.
 func started(db *sql.DB, host corev1.PlatformHostService, transport http.RoundTripper, clients ...*client) (
-	*Core, *bridgetest.Bridge, error,
+	*Core, *network.Bridge, error,
 ) {
 	byID := map[networkid.UserLoginID]*client{}
 	logins := make([]database.UserLogin, len(clients))
@@ -177,18 +177,18 @@ func started(db *sql.DB, host corev1.PlatformHostService, transport http.RoundTr
 		logins[i].ID = networkid.UserLoginID(strconv.Itoa(i))
 		byID[logins[i].ID] = cl
 	}
-	network := &bridgetest.Network{ID: "testnet",
+	testnet := &network.Network{ID: "testnet",
 		Client: func(ul *bridgev2.UserLogin) bridgev2.NetworkAPI { return byID[ul.ID] },
 		Reset: func(br *bridgev2.Bridge) {
 			for _, ul := range br.GetAllCachedUserLogins() {
 				clientOf(ul).reset()
 			}
 		}}
-	built, err := bridge.Build(db, bridgetest.NoMatrix{}, network, config.Bridge(), logging.New(io.Discard))
+	built, err := bridge.Build(db, network.NoMatrix{}, testnet, config.Bridge(), logging.New(io.Discard))
 	if err != nil {
 		return nil, nil, err
 	}
-	br, err := bridgetest.Start(context.Background(), built, bridge.Stop, "@user:example.com", logins...)
+	br, err := network.Start(context.Background(), built, bridge.Stop, "@user:example.com", logins...)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -250,8 +250,8 @@ func refresh(d time.Duration) step {
 	return func(c *Core, _, _ *client) error { return wake(c, "", d) }
 }
 
-// network reports the device's connectivity.
-func network(online bool) step {
+// connectivity reports the device's connectivity.
+func connectivity(online bool) step {
 	return func(c *Core, _, _ *client) error {
 		_, err := c.NetworkChanged(context.Background(), &corev1.NetworkChangedRequest{Online: online})
 		return err
@@ -627,15 +627,15 @@ var scenarios = map[string]scenario{
 	},
 	// A connection made on the old network is dead.
 	"back online in the foreground, every connection is reset at once": {
-		steps: []step{foreground, network(true)},
+		steps: []step{foreground, connectivity(true)},
 		a:     []string{"connect@0s", "reset@0s"}, b: []string{"connect@0s", "reset@0s"},
 	},
 	"back online in the background, the core waits": {
-		steps: []step{foreground, background(0), network(true)},
+		steps: []step{foreground, background(0), connectivity(true)},
 		a:     []string{"connect@0s", "disconnect@0s"}, b: []string{"connect@0s", "disconnect@0s"},
 	},
 	"offline, Foreground connects but probes nothing": {
-		steps: []step{network(false), foreground, foreground},
+		steps: []step{connectivity(false), foreground, foreground},
 		a:     []string{"connect@0s"}, b: []string{"connect@0s"},
 	},
 }

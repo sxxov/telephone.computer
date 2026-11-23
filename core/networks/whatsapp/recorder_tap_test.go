@@ -20,9 +20,9 @@ import (
 	"google.golang.org/protobuf/proto"
 	"maunium.net/go/mautrix/bridgev2"
 
-	"telephone.computer/core/networks/whatsapp/whatsapptest"
+	"telephone.computer/core/harness/phone"
+	"telephone.computer/core/harness/recordings"
 	"telephone.computer/core/replay"
-	"telephone.computer/core/replay/replaytest"
 )
 
 // A client of a recording connector, through the hook the connector calls as the client connects, records each event
@@ -30,7 +30,7 @@ import (
 // the phone-sends case's message ids or users survive. The report counts no lost observation.
 func TestARecordingConnectorsClientRecordsEachEventUnderTheRecordingsOwnKey(t *testing.T) {
 	t.Parallel()
-	entries, err := replay.ReadRecording(bytes.NewReader(replaytest.Case(t, "whatsapp", "phone-sends")))
+	entries, err := replay.ReadRecording(bytes.NewReader(recordings.Case(t, "whatsapp", "phone-sends")))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -279,11 +279,11 @@ func TestAHistoryNotificationsChunkIsFetchedAndRecordedAfterIt(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
-				inline, uploaded, chunk, err := notified(replaytest.Case(t, "whatsapp", "pairing-history"))
+				inline, uploaded, chunk, err := notified(recordings.Case(t, "whatsapp", "pairing-history"))
 				if err != nil {
 					t.Fatal(err)
 				}
-				server := whatsapptest.New(t)
+				server := phone.New(t)
 				client := server.Linked("15550000001")
 				connector := &wa.WhatsAppConnector{}
 				var out bytes.Buffer
@@ -385,7 +385,7 @@ func TestATapThatPanicsLeavesARecordingThatCannotBeApproved(t *testing.T) {
 				!strings.HasSuffix(entries[0].Reason, ": panicked") || entries[0].Seq != 1 || report[replay.FailuresKey] != 1 {
 				t.Errorf("report %v and recording %+v, %v; want one withheld line and one failure", report, entries, err)
 			}
-			err = replay.Approve(replaytest.Stage(t, out.Bytes(), report), replay.Approver)
+			err = replay.Approve(recordings.Stage(t, out.Bytes(), report), replay.Approver)
 			if err == nil || !strings.Contains(err.Error(), "1 withheld line types and 1 anomalies") {
 				t.Errorf("a recording with a hole was not refused for it: %v", err)
 			}
@@ -416,7 +416,7 @@ func TestATapThatPanicsTwiceLeavesAGapThatCannotBeApproved(t *testing.T) {
 	if report[replay.FailuresKey] != 1 {
 		t.Errorf("report = %v; want the lost observation counted", report)
 	}
-	err = replay.Approve(replaytest.Stage(t, out.Bytes(), report), replay.Approver)
+	err = replay.Approve(recordings.Stage(t, out.Bytes(), report), replay.Approver)
 	if err == nil || !strings.Contains(err.Error(), "0 withheld line types and 1 anomalies") {
 		t.Errorf("a recording with a gap was not refused for it: %v", err)
 	}

@@ -17,7 +17,7 @@ import (
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/bridge"
-	"telephone.computer/core/bridge/bridgetest"
+	"telephone.computer/core/harness/network"
 	"telephone.computer/core/networks/whatsapp/config"
 	"telephone.computer/shared/chatkey"
 )
@@ -105,9 +105,9 @@ func TestTheBackfillQueueFetchesAChatsOlderHistoryOnceTheCoreStarts(t *testing.T
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		client := &historian{}
-		network := &bridgetest.Network{ID: "testnet",
+		testnet := &network.Network{ID: "testnet",
 			Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return client }}
-		c := New(nil, nil, &Network{Connector: network, Config: config.Bridge()})
+		c := New(nil, nil, &Network{Connector: testnet, Config: config.Bridge()})
 		if _, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir()}); err != nil {
 			t.Fatal(err)
 		}
@@ -133,11 +133,11 @@ func TestAFullSyncResumesWhenTheCoreStartsAgain(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		dir := t.TempDir()
 		client := &historian{keeps: true}
-		network := &bridgetest.Network{ID: "testnet",
+		testnet := &network.Network{ID: "testnet",
 			Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return client }}
 		turn := config.QueueBatchDelay*time.Second + bridgev2.BackfillQueueMaxEmptyBackoff
 		for i, command := range []bool{true, false} {
-			c := New(nil, nil, &Network{Connector: network, Config: config.Bridge()})
+			c := New(nil, nil, &Network{Connector: testnet, Config: config.Bridge()})
 			if _, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: dir}); err != nil {
 				t.Fatal(err)
 			}
@@ -185,7 +185,7 @@ func openChat(t *testing.T, c *Core) {
 func TestAChatWithNoHistoryShowsAnExactTotalAsItsConversationOpens(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		c := New(nil, nil, &Network{Connector: &bridgetest.Network{ID: "testnet",
+		c := New(nil, nil, &Network{Connector: &network.Network{ID: "testnet",
 			Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return &historian{} }}, Config: config.Bridge()})
 		if _, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir()}); err != nil {
 			t.Fatal(err)
@@ -229,7 +229,7 @@ func TestAFullSyncBacksOffWhileItsBackfillsFail(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		client := &historian{keeps: true, offline: true}
-		c := New(nil, nil, &Network{Connector: &bridgetest.Network{ID: "testnet",
+		c := New(nil, nil, &Network{Connector: &network.Network{ID: "testnet",
 			Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return client }}, Config: config.Bridge()})
 		if _, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir()}); err != nil {
 			t.Fatal(err)

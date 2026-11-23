@@ -12,11 +12,11 @@ import (
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/bridge"
-	"telephone.computer/core/bridge/bridgetest"
+	"telephone.computer/core/harness/network"
 	"telephone.computer/shared/harness/sink"
 )
 
-type loggingNetwork struct{ *bridgetest.Network }
+type loggingNetwork struct{ *network.Network }
 
 func (n loggingNetwork) Init(br *bridgev2.Bridge) {
 	slog.Warn(sink.Sentinel)
@@ -38,7 +38,7 @@ func TestCoreStartupDropsContentFromBridgeAndDefaultLogs(t *testing.T) {
 		defaultLog = sync.Once{}
 		logOutput = io.Discard
 	})
-	c := New(nil, nil, &Network{Connector: loggingNetwork{&bridgetest.Network{ID: "testnet"}}})
+	c := New(nil, nil, &Network{Connector: loggingNetwork{&network.Network{ID: "testnet"}}})
 	if _, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir()}); err != nil {
 		t.Fatal(err)
 	}

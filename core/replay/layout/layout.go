@@ -1,6 +1,7 @@
 // Package layout names where recordings and what sits beside them are, so the code that writes and reviews them
-// (core/replay and its review command) and the harness that finds them for tests (replaytest) spell each name once.
-// Those two may not import each other: core/replay's own tests import replaytest, and only tests import a harness.
+// (core/replay and its review command) and the harness that finds them for tests (core/harness/recordings) spell each
+// name once. Those two may not import each other: core/replay's own tests import recordings, and only tests import a
+// harness.
 //
 // A network's seed case sits at core/networks/<network>/testdata/<case>/recording.jsonl (RFC §9.1), the security
 // engineer's stamp beside it at recording.jsonl.review, and the recorder's report, never committed, at

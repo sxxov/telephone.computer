@@ -19,8 +19,8 @@ import (
 	"go.mau.fi/whatsmeow/types/events"
 	"google.golang.org/protobuf/proto"
 
+	"telephone.computer/core/harness/recordings"
 	"telephone.computer/core/replay/layout"
-	"telephone.computer/core/replay/replaytest"
 )
 
 // Nothing recorded is committed unreviewed: every recording under testdata
@@ -30,13 +30,13 @@ import (
 // each network package's, whose tests read its seed cases.
 func TestEveryCommittedRecordingIsReviewed(t *testing.T) {
 	t.Parallel()
-	replaytest.Each(t, func(t *testing.T, path string, _ []byte) {
+	recordings.Each(t, func(t *testing.T, path string, _ []byte) {
 		if err := CheckReviewed(path); err != nil {
 			t.Error(err)
 		}
 	})
 	swept := map[string][]string{layout.Testdata: reviewedLists}
-	for _, testdata := range replaytest.Testdata(t) {
+	for _, testdata := range recordings.Testdata(t) {
 		swept[testdata] = nil
 	}
 	for testdata, lists := range swept {
@@ -171,7 +171,7 @@ func rewrite(recording []byte, change func(value any)) ([]byte, error) {
 // mapped JIDs, masked names.
 func TestTheReviewOfEachRecordedCaseHasNoAnomaly(t *testing.T) {
 	t.Parallel()
-	replaytest.Each(t, func(t *testing.T, _ string, raw []byte) {
+	recordings.Each(t, func(t *testing.T, _ string, raw []byte) {
 		entries, err := ReadRecording(bytes.NewReader(raw))
 		if err != nil {
 			t.Fatal(err)
@@ -190,11 +190,11 @@ func TestTheReviewOfEachRecordedCaseHasNoAnomaly(t *testing.T) {
 			}
 		}
 	})
-	sends, err := ReviewRecording(replaytest.Case(t, whatsApp, "app-sends"), nil)
+	sends, err := ReviewRecording(recordings.Case(t, whatsApp, "app-sends"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	history, err := ReviewRecording(replaytest.Case(t, whatsApp, "pairing-history"), nil)
+	history, err := ReviewRecording(recordings.Case(t, whatsApp, "pairing-history"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -294,7 +294,7 @@ func TestTheReviewFlagsEveryValueNoScrubWrites(t *testing.T) {
 	if len(review.Anomalies) != 7 {
 		t.Errorf("%d anomalies, want 7:\n%s", len(review.Anomalies), strings.Join(review.Anomalies, "\n"))
 	}
-	if Approve(replaytest.Stage(t, leaked, cleanReport), Approver) == nil {
+	if Approve(recordings.Stage(t, leaked, cleanReport), Approver) == nil {
 		t.Fatal("a recording with anomalies was approved")
 	}
 }
@@ -304,7 +304,7 @@ func TestTheReviewFlagsEveryValueNoScrubWrites(t *testing.T) {
 // line where the numbers jump, not on every line after it.
 func TestAGapInTheLineNumbersIsAnAnomaly(t *testing.T) {
 	t.Parallel()
-	lines := bytes.SplitAfter(replaytest.Case(t, whatsApp, "app-sends"), []byte("\n"))
+	lines := bytes.SplitAfter(recordings.Case(t, whatsApp, "app-sends"), []byte("\n"))
 	lost := bytes.Join(append(append([][]byte{}, lines[:3]...), lines[4:]...), nil)
 	moved := bytes.Join(append([][]byte{lines[1], lines[0]}, lines[2:]...), nil)
 	for name, changed := range map[string][]byte{"lost": lost, "moved": moved} {
@@ -367,7 +367,7 @@ func TestApproveNeedsACleanRecorderReport(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			path := replaytest.Stage(t, replaytest.Case(t, whatsApp, "app-send-audio"), report)
+			path := recordings.Stage(t, recordings.Case(t, whatsApp, "app-send-audio"), report)
 			err := Approve(path, Approver)
 			clean := name == "a clean report"
 			if clean != (err == nil) || clean != (CheckReviewed(path) == nil) {
@@ -379,7 +379,7 @@ func TestApproveNeedsACleanRecorderReport(t *testing.T) {
 
 func TestAStampCoversExactlyTheReviewedBytes(t *testing.T) {
 	t.Parallel()
-	path := replaytest.Stage(t, replaytest.Case(t, whatsApp, "app-send-audio"), cleanReport)
+	path := recordings.Stage(t, recordings.Case(t, whatsApp, "app-send-audio"), cleanReport)
 	if CheckReviewed(path) == nil {
 		t.Fatal("an unstamped recording passed")
 	}
@@ -411,8 +411,8 @@ func TestAStampCoversExactlyTheReviewedBytes(t *testing.T) {
 // holding that byte in its place; a recording that is not UTF-8 is refused instead.
 func TestAStampForUFFFDDoesNotCoverAByteThatIsNotUTF8(t *testing.T) {
 	t.Parallel()
-	recording := replaytest.Case(t, whatsApp, "app-send-audio")
-	path := replaytest.Stage(t, recording, cleanReport)
+	recording := recordings.Case(t, whatsApp, "app-send-audio")
+	path := recordings.Stage(t, recording, cleanReport)
 	reviewed, err := ReviewedDigest(append(bytes.Clone(recording), "\uFFFD"...))
 	if err != nil {
 		t.Fatal(err)
@@ -434,8 +434,8 @@ func TestAStampForUFFFDDoesNotCoverAByteThatIsNotUTF8(t *testing.T) {
 // not pass, and Approve writes no such stamp.
 func TestOnlyTheSecurityEngineersDatedStampPasses(t *testing.T) {
 	t.Parallel()
-	recording := replaytest.Case(t, whatsApp, "app-send-audio")
-	path := replaytest.Stage(t, recording, cleanReport)
+	recording := recordings.Case(t, whatsApp, "app-send-audio")
+	path := recordings.Stage(t, recording, cleanReport)
 	if Approve(path, "mautrix-engineer") == nil {
 		t.Error("the author approved their own recording")
 	}

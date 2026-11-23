@@ -56,7 +56,7 @@ func TestAStagedFileGoesWithOneSend(t *testing.T) {
 	photos := event.RoomFeatures{File: event.FileFeatureMap{event.MsgImage: {
 		MimeTypes: map[string]event.CapabilitySupportLevel{"image/jpeg": event.CapLevelFullySupported},
 	}}}
-	n := &network{features: photos, media: media}
+	n := &world{features: photos, media: media}
 	b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), n)
 	if err != nil {
 		t.Fatal(err)

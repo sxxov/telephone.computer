@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"telephone.computer/core/harness/recordings"
 	"telephone.computer/core/replay"
-	"telephone.computer/core/replay/replaytest"
 )
 
 // clean is the report of a recording whose recorder lost nothing.
@@ -19,8 +19,8 @@ var clean = map[string]int{replay.FailuresKey: 0}
 // recording whose recorder lost an observation.
 func TestApproveRefusesWhatReplayApproveRefuses(t *testing.T) {
 	t.Parallel()
-	recording := replaytest.Case(t, "whatsapp", "app-send-audio")
-	path := replaytest.Stage(t, recording, map[string]int{replay.FailuresKey: 1})
+	recording := recordings.Case(t, "whatsapp", "app-send-audio")
+	path := recordings.Stage(t, recording, map[string]int{replay.FailuresKey: 1})
 	if run(&bytes.Buffer{}, []string{path}, "", true, replay.Approver) == nil || replay.CheckReviewed(path) == nil {
 		t.Error("-approve stamped a recording whose recorder lost an observation")
 	}
@@ -30,11 +30,11 @@ func TestApproveRefusesWhatReplayApproveRefuses(t *testing.T) {
 // summarised, and -approve stamps exactly the recordings summarised.
 func TestAFolderReviewsAndStampsEveryRecordingWaitingInIt(t *testing.T) {
 	t.Parallel()
-	recording := replaytest.Case(t, "whatsapp", "app-send-audio")
-	stamped := replaytest.Stage(t, recording, clean)
-	stale := replaytest.Stage(t, recording, clean)
-	unstamped := replaytest.Stage(t, recording, clean)
-	err := errors.Join(replay.Approve(stamped, replay.Approver), replay.Approve(stale, replay.Approver), os.WriteFile(stale, replaytest.Case(t, "whatsapp", "app-sends"), 0o600))
+	recording := recordings.Case(t, "whatsapp", "app-send-audio")
+	stamped := recordings.Stage(t, recording, clean)
+	stale := recordings.Stage(t, recording, clean)
+	unstamped := recordings.Stage(t, recording, clean)
+	err := errors.Join(replay.Approve(stamped, replay.Approver), replay.Approve(stale, replay.Approver), os.WriteFile(stale, recordings.Case(t, "whatsapp", "app-sends"), 0o600))
 	if err != nil {
 		t.Fatal(err)
 	}

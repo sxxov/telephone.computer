@@ -17,9 +17,9 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
-	"telephone.computer/core/networks/whatsapp/whatsapptest"
+	"telephone.computer/core/harness/phone"
+	"telephone.computer/core/harness/recordings"
 	"telephone.computer/core/replay"
-	"telephone.computer/core/replay/replaytest"
 )
 
 // absentTarget is the phone-sends case's reply whose target the recording never holds: the reply alone tells what it
@@ -34,7 +34,7 @@ var (
 
 // recordedReply is the phone-sends case's reply to the message whose id is target.
 func recordedReply(t *testing.T, target string) *events.Message {
-	entries, err := replay.ReadRecording(bytes.NewReader(replaytest.Case(t, "whatsapp", "phone-sends")))
+	entries, err := replay.ReadRecording(bytes.NewReader(recordings.Case(t, "whatsapp", "phone-sends")))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -185,7 +185,7 @@ type reply struct {
 // sender, on a device paired as the account ownPN and ownLID. Its convert fails t if bridgev2 or the connector logged
 // an error.
 func convertReply(t *testing.T, recorded *events.Message, quoted *waE2E.Message, participant string) reply {
-	started := startBridge(t, whatsapptest.New(t))
+	started := startBridge(t, phone.New(t))
 	br, network := started.br, started.network
 	// bridgev2's loops start in goroutines of their own; once each waits, Stop can end them.
 	synctest.Wait()

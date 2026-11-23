@@ -1,6 +1,6 @@
 // Package upstream reports code that reaches around mautrix instead of using it as designed: upstream's Dangerous*
-// escape hatches, SQL against an upstream database, protocol clients imported outside core/networks and core/replay,
-// and the WhatsApp connector's stats hooks.
+// escape hatches, SQL against an upstream database, protocol clients imported outside scope.NetworkSpecific, and
+// the WhatsApp connector's stats hooks.
 package upstream
 
 import (
@@ -16,8 +16,8 @@ import (
 )
 
 // Analyzer reports Dangerous* upstream APIs, raw SQL or raw handles on go.mau.fi/util/dbutil (the only way into an
-// upstream database), imports of protocol clients or connectors outside core/networks and core/replay, and calls to
-// the WhatsApp connector's stats hooks.
+// upstream database), imports of protocol clients or connectors outside scope.NetworkSpecific, and calls to the
+// WhatsApp connector's stats hooks.
 var Analyzer = &analysis.Analyzer{
 	Name: "upstream",
 	Doc: "reports Dangerous* upstream APIs, SQL on upstream databases, protocol clients outside core/networks and " +
@@ -46,7 +46,7 @@ var statsHooks = map[string]string{
 
 func run(pass *analysis.Pass) (any, error) {
 	for _, file := range pass.Files {
-		if !scope.Under(pass.Pkg.Path(), scope.Networks, scope.Replay) {
+		if !scope.Under(pass.Pkg.Path(), scope.NetworkSpecific...) {
 			checkImports(pass, file)
 		}
 		ast.Inspect(file, func(node ast.Node) bool {
@@ -67,7 +67,7 @@ func checkImports(pass *analysis.Pass, file *ast.File) {
 		}
 		for _, client := range protocolClients {
 			if strings.HasPrefix(path, client) {
-				pass.Reportf(spec.Pos(), "%s is a protocol client: only core/networks and core/replay import it", path)
+				pass.Reportf(spec.Pos(), "%s is a protocol client: only core/networks, core/replay and a network's fake import it", path)
 			}
 		}
 	}

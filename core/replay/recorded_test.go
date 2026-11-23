@@ -14,20 +14,20 @@ import (
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
 
-	"telephone.computer/core/replay/replaytest"
+	"telephone.computer/core/harness/recordings"
 )
 
-// The seed cases (replaytest), recorded from the test number with the Mac companion and reviewed, are the recorder's
-// test input: real sessions, already scrubbed. A test records a case again with another key, which must map every
-// keyed value anew and keep everything else.
+// The seed cases (core/harness/recordings), recorded from the test number with the Mac companion and reviewed, are the
+// recorder's test input: real sessions, already scrubbed. A test records a case again with another key, which must map
+// every keyed value anew and keep everything else.
 
 // whatsApp is the network the seed cases here are WhatsApp's under.
 const whatsApp = "whatsapp"
 
-// seedCase is the typed lines of WhatsApp's named seed case: replaytest.Case finds and reads it, and ReadRecording, the
+// seedCase is the typed lines of WhatsApp's named seed case: recordings.Case finds and reads it, and ReadRecording, the
 // one decoder, decodes it.
 func seedCase(t testing.TB, name string) ([]Entry, error) {
-	return ReadRecording(bytes.NewReader(replaytest.Case(t, whatsApp, name)))
+	return ReadRecording(bytes.NewReader(recordings.Case(t, whatsApp, name)))
 }
 
 // inlineHistory is the inline history a recorded value carries, decoded, or nil when it carries none.

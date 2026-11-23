@@ -11,26 +11,26 @@ import (
 
 	"connectrpc.com/connect"
 
-	"telephone.computer/core/host/hosttest"
+	"telephone.computer/core/harness/app"
+	"telephone.computer/core/harness/backend"
 	"telephone.computer/core/store"
 	coredb "telephone.computer/core/store/gen"
-	"telephone.computer/core/sync/windowtest"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
 	"telephone.computer/shared/harness/stub"
 )
 
 // running starts Run over s in the foreground, uploading through the strict stub, and returns its memory windows and
-// the stub. stop ends Run, and returns once Run has. The stub's server funds windowtest.ChatKey's chat in an answer
+// the stub. stop ends Run, and returns once Run has. The stub's server funds backend.ChatKey's chat in an answer
 // that holds for a day, longer than any test runs, answers the read after each of kicks Kicks with Not Modified, and
 // then exchanges.
 func running(t *testing.T, s *store.Store, kicks int, exchanges ...stub.Exchange) (windows *Sync,
 	stubbed *http.Client, stop func(),
 ) {
-	funded := windowtest.Paid(1, windowtest.ChatKey)
-	tag, err1 := windowtest.ETag(funded)
-	first, err2 := windowtest.State("", funded, 24*time.Hour)
-	unchanged, err3 := windowtest.State(tag, nil, 24*time.Hour)
+	funded := backend.Paid(1, backend.ChatKey)
+	tag, err1 := backend.ETag(funded)
+	first, err2 := backend.State("", funded, 24*time.Hour)
+	unchanged, err3 := backend.State(tag, nil, 24*time.Hour)
 	if err := errors.Join(err1, err2, err3); err != nil {
 		t.Fatal(err)
 	}
@@ -39,7 +39,7 @@ func running(t *testing.T, s *store.Store, kicks int, exchanges ...stub.Exchange
 		reads = append(reads, unchanged)
 	}
 	stubbed = stub.New(t, append(reads, exchanges...)...)
-	windows = syncOf(s, stubbed.Transport, hosttest.Host{Token: "t"})
+	windows = syncOf(s, stubbed.Transport, app.Host{Token: "t"})
 	return windows, stubbed, started(t, windows)
 }
 
@@ -59,14 +59,14 @@ func started(t *testing.T, windows *Sync) (stop func()) {
 
 // uploads is how many uploads the stub's server was sent.
 func uploads(stubbed *http.Client) (int, error) {
-	_, sent, err := windowtest.Sent(stubbed, time.Time{})
+	_, sent, err := backend.Sent(stubbed, time.Time{})
 	return len(sent), err
 }
 
-// arrive writes l in windowtest.ChatKey's chat.
+// arrive writes l in backend.ChatKey's chat.
 func arrive(ctx context.Context, s *store.Store, l line) error {
 	return s.Write(ctx, func(q *coredb.Queries) error {
-		_, err := inserted(ctx, q, windowtest.ChatKey, l)
+		_, err := inserted(ctx, q, backend.ChatKey, l)
 		return err
 	})
 }
@@ -76,16 +76,16 @@ func arrive(ctx context.Context, s *store.Store, l line) error {
 func TestRunUploadsWhenDueAndPacesCommits(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		accepted, err1 := windowtest.Answer(uploaded("M1"), windowtest.PendingAfter(time.Minute))
-		acknowledged, err2 := windowtest.Answer(uploaded("M1"), windowtest.Receipt)
+		accepted, err1 := backend.Answer(uploaded("M1"), backend.PendingAfter(time.Minute))
+		acknowledged, err2 := backend.Answer(uploaded("M1"), backend.Receipt)
 		// M2 arrives a minute after M1, which is its context.
-		second, err3 := windowtest.Answer(sent(keyed(&apiv1.UploadWindowRequest{Kind: apiv1.WindowKind_WINDOW_KIND_LIVE,
-			Messages: wires(arrived("M1", "M2")[1]), Context: wires(arrived("M1")...)})), windowtest.Receipt)
+		second, err3 := backend.Answer(sent(keyed(&apiv1.UploadWindowRequest{Kind: apiv1.WindowKind_WINDOW_KIND_LIVE,
+			Messages: wires(arrived("M1", "M2")[1]), Context: wires(arrived("M1")...)})), backend.Receipt)
 		if err := errors.Join(err1, err2, err3); err != nil {
 			t.Fatal(err)
 		}
 		s := coreSQLite.Open(t)
-		if err := s.Write(t.Context(), seeded([]string{windowtest.ChatKey}, arrived("M1")...)); err != nil {
+		if err := s.Write(t.Context(), seeded([]string{backend.ChatKey}, arrived("M1")...)); err != nil {
 			t.Fatal(err)
 		}
 		start := time.Now()
@@ -130,15 +130,15 @@ func TestAKickRetriesWhatAFailureHeldBack(t *testing.T) {
 		// History uploads newest first: the server has no receipt for H2's window yet, and is down for H1's.
 		h2 := sent(keyed(&apiv1.UploadWindowRequest{Kind: history, Messages: wires(newer), Context: wires(older)}))
 		h1 := sent(keyed(&apiv1.UploadWindowRequest{Kind: history, Messages: wires(older)}))
-		accepted, err1 := windowtest.Answer(h2, windowtest.PendingAfter(time.Minute))
-		down, err2 := windowtest.Refuse(h1, connect.CodeUnavailable, nil)
-		retried, err3 := windowtest.Answer(h1, windowtest.Receipt)
-		acknowledged, err4 := windowtest.Answer(h2, windowtest.Receipt)
+		accepted, err1 := backend.Answer(h2, backend.PendingAfter(time.Minute))
+		down, err2 := backend.Refuse(h1, connect.CodeUnavailable, nil)
+		retried, err3 := backend.Answer(h1, backend.Receipt)
+		acknowledged, err4 := backend.Answer(h2, backend.Receipt)
 		if err := errors.Join(err1, err2, err3, err4); err != nil {
 			t.Fatal(err)
 		}
 		s := coreSQLite.Open(t)
-		if err := s.Write(t.Context(), seeded([]string{windowtest.ChatKey}, older, newer)); err != nil {
+		if err := s.Write(t.Context(), seeded([]string{backend.ChatKey}, older, newer)); err != nil {
 			t.Fatal(err)
 		}
 		windows, stubbed, stop := running(t, s, 1, accepted, down, retried, acknowledged)
@@ -174,7 +174,7 @@ func TestARefusalReadsTheStateAgainBeforeTheNextUpload(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		s := coreSQLite.Open(t)
-		if err := s.Write(t.Context(), seeded([]string{windowtest.ChatKey, other}, arrived("M1")...)); err != nil {
+		if err := s.Write(t.Context(), seeded([]string{backend.ChatKey, other}, arrived("M1")...)); err != nil {
 			t.Fatal(err)
 		}
 		if err := s.Write(t.Context(), func(q *coredb.Queries) error {
@@ -183,22 +183,22 @@ func TestARefusalReadsTheStateAgainBeforeTheNextUpload(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		paid := windowtest.Paid(7, windowtest.ChatKey, other)
-		tag, err := windowtest.ETag(paid)
+		paid := backend.Paid(7, backend.ChatKey, other)
+		tag, err := backend.ETag(paid)
 		if err != nil {
 			t.Fatal(err)
 		}
-		first, err1 := windowtest.State("", paid, time.Minute)
+		first, err1 := backend.State("", paid, time.Minute)
 		refusal, err2 := stub.ConnectError(connect.NewError(connect.CodePermissionDenied, errors.New("no Space")))
-		lapsed, err3 := windowtest.State(tag, windowtest.Paid(8), time.Minute)
-		stateURL, err4 := stub.GetURL(windowtest.Server, apiv1connect.StateServiceGetStateProcedure, &apiv1.GetStateRequest{})
+		lapsed, err3 := backend.State(tag, backend.Paid(8), time.Minute)
+		stateURL, err4 := stub.GetURL(backend.Server, apiv1connect.StateServiceGetStateProcedure, &apiv1.GetStateRequest{})
 		if err := errors.Join(err1, err2, err3, err4); err != nil {
 			t.Fatal(err)
 		}
-		uploadURL := windowtest.Server + apiv1connect.ChatServiceUploadWindowProcedure
+		uploadURL := backend.Server + apiv1connect.ChatServiceUploadWindowProcedure
 		stubbed := stub.New(t, first, stub.Checked(http.MethodPost, uploadURL,
 			func(http.Header, []byte) error { return nil }, refusal), lapsed)
-		windows := syncOf(s, stubbed.Transport, hosttest.Host{Token: "t"})
+		windows := syncOf(s, stubbed.Transport, app.Host{Token: "t"})
 		stop := started(t, windows)
 		time.Sleep(time.Hour)
 		synctest.Wait()
@@ -220,7 +220,7 @@ func TestAFailedReadPassesNothingAndReadsAgainAfterBackoffMin(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		s := coreSQLite.Open(t)
-		if err := s.Write(t.Context(), seeded([]string{windowtest.ChatKey, other}, arrived("M1")...)); err != nil {
+		if err := s.Write(t.Context(), seeded([]string{backend.ChatKey, other}, arrived("M1")...)); err != nil {
 			t.Fatal(err)
 		}
 		if err := s.Write(t.Context(), func(q *coredb.Queries) error {
@@ -229,27 +229,27 @@ func TestAFailedReadPassesNothingAndReadsAgainAfterBackoffMin(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		paid := windowtest.Paid(7, windowtest.ChatKey, other)
-		tag, err := windowtest.ETag(paid)
+		paid := backend.Paid(7, backend.ChatKey, other)
+		tag, err := backend.ETag(paid)
 		if err != nil {
 			t.Fatal(err)
 		}
-		first, err1 := windowtest.State("", paid, time.Hour)
+		first, err1 := backend.State("", paid, time.Hour)
 		refusal, err2 := stub.ConnectError(connect.NewError(connect.CodePermissionDenied, errors.New("no Space")))
-		failed, err3 := windowtest.StateFailed(http.StatusInternalServerError)
-		lapsed, err4 := windowtest.State(tag, windowtest.Paid(8), time.Hour)
+		failed, err3 := backend.StateFailed(http.StatusInternalServerError)
+		lapsed, err4 := backend.State(tag, backend.Paid(8), time.Hour)
 		if err := errors.Join(err1, err2, err3, err4); err != nil {
 			t.Fatal(err)
 		}
 		start := time.Now()
 		stubbed := stub.New(t, first, stub.Checked(http.MethodPost,
-			windowtest.Server+apiv1connect.ChatServiceUploadWindowProcedure,
+			backend.Server+apiv1connect.ChatServiceUploadWindowProcedure,
 			func(http.Header, []byte) error { return nil }, refusal), failed, lapsed)
-		stop := started(t, syncOf(s, stubbed.Transport, hosttest.Host{Token: "t"}))
+		stop := started(t, syncOf(s, stubbed.Transport, app.Host{Token: "t"}))
 		time.Sleep(time.Hour)
 		synctest.Wait()
 		stop()
-		reads, uploads, err := windowtest.Sent(stubbed, start)
+		reads, uploads, err := backend.Sent(stubbed, start)
 		if want := []time.Duration{0, 0, backoffMin}; err != nil || !slices.Equal(reads, want) || len(uploads) != 1 {
 			t.Errorf("the state was read at %v and windows uploaded at %v, %v; want reads at %v and one upload", reads,
 				uploads, err, want)
@@ -271,15 +271,15 @@ func TestRunReadsTheStateAgainOnceItsMaxAgePasses(t *testing.T) {
 	}{
 		"each answer holds for its max-age from its receipt": {
 			maxAges: []time.Duration{time.Minute, time.Minute},
-			answers: []*apiv1.UploadWindowResponse{windowtest.PendingAfter(30 * time.Second),
-				windowtest.PendingAfter(time.Minute), windowtest.PendingAfter(30 * time.Second), windowtest.Receipt},
+			answers: []*apiv1.UploadWindowResponse{backend.PendingAfter(30 * time.Second),
+				backend.PendingAfter(time.Minute), backend.PendingAfter(30 * time.Second), backend.Receipt},
 			reads:   []time.Duration{0, 90 * time.Second},
 			uploads: []time.Duration{0, 30 * time.Second, 90 * time.Second, 2 * time.Minute},
 		},
 		// The first pass's writes start another commitPass later, and so does the receipt's.
 		"a max-age of 0 reads before each pass": {
 			maxAges: []time.Duration{0, 0, 0, 0},
-			answers: []*apiv1.UploadWindowResponse{windowtest.PendingAfter(30 * time.Second), windowtest.Receipt},
+			answers: []*apiv1.UploadWindowResponse{backend.PendingAfter(30 * time.Second), backend.Receipt},
 			reads:   []time.Duration{0, commitPass, 30 * time.Second, 30*time.Second + commitPass},
 			uploads: []time.Duration{0, 30 * time.Second},
 		},
@@ -288,19 +288,19 @@ func TestRunReadsTheStateAgainOnceItsMaxAgePasses(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				s := coreSQLite.Open(t)
-				if err := s.Write(t.Context(), seeded([]string{windowtest.ChatKey}, arrived("M1")...)); err != nil {
+				if err := s.Write(t.Context(), seeded([]string{backend.ChatKey}, arrived("M1")...)); err != nil {
 					t.Fatal(err)
 				}
-				paid := windowtest.Paid(7, windowtest.ChatKey)
-				tag, err := windowtest.ETag(paid)
+				paid := backend.Paid(7, backend.ChatKey)
+				tag, err := backend.ETag(paid)
 				if err != nil {
 					t.Fatal(err)
 				}
 				var exchanges []stub.Exchange
 				for i, maxAge := range tc.maxAges {
-					e, err := windowtest.State("", paid, maxAge)
+					e, err := backend.State("", paid, maxAge)
 					if i > 0 {
-						e, err = windowtest.State(tag, nil, maxAge)
+						e, err = backend.State(tag, nil, maxAge)
 					}
 					if err != nil {
 						t.Fatal(err)
@@ -308,7 +308,7 @@ func TestRunReadsTheStateAgainOnceItsMaxAgePasses(t *testing.T) {
 					exchanges = append(exchanges, e)
 				}
 				for _, res := range tc.answers {
-					e, err := windowtest.Answer(uploaded("M1"), res)
+					e, err := backend.Answer(uploaded("M1"), res)
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -316,12 +316,12 @@ func TestRunReadsTheStateAgainOnceItsMaxAgePasses(t *testing.T) {
 				}
 				start := time.Now()
 				stubbed := stub.New(t, exchanges...)
-				windows := syncOf(s, stubbed.Transport, hosttest.Host{Token: "t"})
+				windows := syncOf(s, stubbed.Transport, app.Host{Token: "t"})
 				stop := started(t, windows)
 				time.Sleep(time.Hour)
 				synctest.Wait()
 				stop()
-				if reads, uploads, err := windowtest.Sent(stubbed, start); err != nil || !slices.Equal(reads, tc.reads) ||
+				if reads, uploads, err := backend.Sent(stubbed, start); err != nil || !slices.Equal(reads, tc.reads) ||
 					!slices.Equal(uploads, tc.uploads) {
 					t.Errorf("the state was read at %v and the window uploaded at %v, %v; want %v and %v", reads,
 						uploads, err, tc.reads, tc.uploads)
@@ -335,12 +335,12 @@ func TestRunReadsTheStateAgainOnceItsMaxAgePasses(t *testing.T) {
 func TestAKickPassesAtOnce(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		acknowledged, err := windowtest.Answer(uploaded("M1"), windowtest.Receipt)
+		acknowledged, err := backend.Answer(uploaded("M1"), backend.Receipt)
 		if err != nil {
 			t.Fatal(err)
 		}
 		s := coreSQLite.Open(t)
-		if err := s.Write(t.Context(), seeded([]string{windowtest.ChatKey})); err != nil {
+		if err := s.Write(t.Context(), seeded([]string{backend.ChatKey})); err != nil {
 			t.Fatal(err)
 		}
 		windows, stubbed, stop := running(t, s, 1, acknowledged)

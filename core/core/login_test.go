@@ -21,7 +21,7 @@ import (
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/bridge"
-	"telephone.computer/core/bridge/bridgetest"
+	"telephone.computer/core/harness/network"
 	"telephone.computer/shared/chatkey"
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/harness/templates"
@@ -136,15 +136,15 @@ func linking(t *testing.T, log io.Writer, process func() bridgev2.LoginProcess) 
 	if _, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir()}); err != nil {
 		t.Fatal(err)
 	}
-	network := &bridgetest.Network{ID: "testnet", Flows: []bridgev2.LoginFlow{{ID: "code", Name: "Pairing code",
+	testnet := &network.Network{ID: "testnet", Flows: []bridgev2.LoginFlow{{ID: "code", Name: "Pairing code",
 		Description: "Type a code into the app"}}, Login: func(string) bridgev2.LoginProcess { return process() },
 		Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return &remote{} }}
-	built, err := bridge.Build(templates.Empty.Open(t), bridge.New(c.store.Load(), t.TempDir(), logging.New(io.Discard)), network,
+	built, err := bridge.Build(templates.Empty.Open(t), bridge.New(c.store.Load(), t.TempDir(), logging.New(io.Discard)), testnet,
 		&bridgeconfig.BridgeConfig{}, logging.New(io.Discard))
 	if err != nil {
 		t.Fatal(err)
 	}
-	br, err := bridgetest.Start(t.Context(), built, bridge.Stop, bridge.UserID)
+	br, err := network.Start(t.Context(), built, bridge.Stop, bridge.UserID)
 	if err != nil {
 		t.Fatal(err)
 	}

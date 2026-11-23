@@ -11,8 +11,8 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
-	"telephone.computer/core/host/hosttest"
-	"telephone.computer/core/sync/windowtest"
+	"telephone.computer/core/harness/app"
+	"telephone.computer/core/harness/backend"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
 	"telephone.computer/shared/harness/sink"
@@ -34,30 +34,30 @@ func TestTheClientCallsWithTheSessionWithinItsDeadline(t *testing.T) {
 	// A live window in the foreground, which may wait for its summary.
 	req := upload("3EB0A1")
 	req.WaitMs = uint32(liveWait / time.Millisecond)
-	acknowledged, err := windowtest.Answer(req, windowtest.Receipt)
+	acknowledged, err := backend.Answer(req, backend.Receipt)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for name, tc := range map[string]struct {
-		host      hosttest.Host
+		host      app.Host
 		exchanges []stub.Exchange
 		want      error         // nil: the receipt
 		bearers   []string      // the Authorization each request carried
 		took      time.Duration // how long the call took, to the second
 	}{
 		"an upload carries the session and the window, and reads the receipt": {
-			host: hosttest.Host{Token: "session-" + sink.Sentinel}, exchanges: []stub.Exchange{acknowledged},
+			host: app.Host{Token: "session-" + sink.Sentinel}, exchanges: []stub.Exchange{acknowledged},
 			bearers: []string{"Bearer session-" + sink.Sentinel},
 		},
-		"signed out, nothing is sent": {host: hosttest.Host{}, want: ErrSignedOut},
+		"signed out, nothing is sent": {host: app.Host{}, want: ErrSignedOut},
 		"a keychain that cannot be read fails the call, and is not signed out": {
-			host: hosttest.Host{Token: "t", Locked: true}, want: hosttest.ErrLocked,
+			host: app.Host{Token: "t", Locked: true}, want: app.ErrLocked,
 		},
 		"an answer with no outcome fails the call, and is not signed out": {
-			host: hosttest.Host{Token: "t", Unset: true}, want: errNoOutcome,
+			host: app.Host{Token: "t", Unset: true}, want: errNoOutcome,
 		},
 		"a server that does not answer is given up at the deadline": {
-			host: hosttest.Host{Token: "t"}, exchanges: []stub.Exchange{stub.Hung(acknowledged)}, want: errDeadline,
+			host: app.Host{Token: "t"}, exchanges: []stub.Exchange{stub.Hung(acknowledged)}, want: errDeadline,
 			bearers: []string{"Bearer t"}, took: callOverhead + liveWait,
 		},
 	} {
@@ -65,11 +65,11 @@ func TestTheClientCallsWithTheSessionWithinItsDeadline(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				stubbed := stub.New(t, tc.exchanges...)
-				client := NewClient(stubbed.Transport, windowtest.Server, tc.host.Client())
+				client := NewClient(stubbed.Transport, backend.Server, tc.host.Client())
 				start := time.Now()
 				got, err := client.UploadWindow(t.Context(), req)
 				switch {
-				case tc.want == nil && (err != nil || !proto.Equal(got, windowtest.Receipt)):
+				case tc.want == nil && (err != nil || !proto.Equal(got, backend.Receipt)):
 					t.Errorf("UploadWindow = %v, %v; want the receipt", got, err)
 				case tc.want != nil && !errors.Is(err, tc.want):
 					t.Errorf("UploadWindow = %v, %v; want %v", got, err, tc.want)
@@ -98,12 +98,12 @@ func TestACallThatNeedsNoSessionCarriesNone(t *testing.T) {
 		t.Fatal(err)
 	}
 	stubbed := stub.New(t, stub.Exchange{
-		Request: stub.Request{Method: http.MethodPost, URL: windowtest.Server + apiv1connect.AuthServiceSignInProcedure,
+		Request: stub.Request{Method: http.MethodPost, URL: backend.Server + apiv1connect.AuthServiceSignInProcedure,
 			Body: body},
 		Response: stub.Response{Status: http.StatusOK, Header: http.Header{"Content-Type": {"application/proto"}},
 			Body: answer},
 	})
-	auth := apiv1connect.NewAuthServiceClient(stubbed, windowtest.Server, connect.WithInterceptors(session(hosttest.Host{}.Client())))
+	auth := apiv1connect.NewAuthServiceClient(stubbed, backend.Server, connect.WithInterceptors(session(app.Host{}.Client())))
 	if _, err := auth.SignIn(t.Context(), req); err != nil {
 		t.Fatalf("SignIn signed out = %v; want it sent", err)
 	}
@@ -124,12 +124,12 @@ func TestTheClientReadsNoAnswerOverItsBound(t *testing.T) {
 	t.Parallel()
 	req := upload("3EB0A1")
 	// Bytes no answer decodes from, so a client that read them would fail otherwise.
-	long, err := windowtest.Upload(req, stub.Response{Status: http.StatusOK,
+	long, err := backend.Upload(req, stub.Response{Status: http.StatusOK,
 		Header: http.Header{"Content-Type": {"application/proto"}}, Body: make([]byte, answerBytesMax+1)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	client := NewClient(stub.New(t, long).Transport, windowtest.Server, hosttest.Host{Token: "t"}.Client())
+	client := NewClient(stub.New(t, long).Transport, backend.Server, app.Host{Token: "t"}.Client())
 	if _, err := client.UploadWindow(t.Context(), req); connect.CodeOf(err) != connect.CodeResourceExhausted {
 		t.Errorf("an answer of %d bytes = %v; want it unread, as resource exhausted", answerBytesMax+1, err)
 	}
@@ -140,13 +140,13 @@ func TestTheClientFollowsNoRedirect(t *testing.T) {
 	req := upload("3EB0A1")
 	for _, status := range []int{http.StatusFound, http.StatusTemporaryRedirect, http.StatusPermanentRedirect} {
 		// The server's own host over plain http, to which Go would send the Authorization a redirect carried.
-		moved, err := windowtest.Upload(req, stub.Response{Status: status,
+		moved, err := backend.Upload(req, stub.Response{Status: status,
 			Header: http.Header{"Location": {"http://api.telephone.test/api.v1.ChatService/UploadWindow"}}})
 		if err != nil {
 			t.Fatal(err)
 		}
 		stubbed := stub.New(t, moved)
-		client := NewClient(stubbed.Transport, windowtest.Server, hosttest.Host{Token: "t"}.Client())
+		client := NewClient(stubbed.Transport, backend.Server, app.Host{Token: "t"}.Client())
 		if got, err := client.UploadWindow(t.Context(), req); err == nil {
 			t.Errorf("an upload answered %d = %v; want an error", status, got)
 		}
