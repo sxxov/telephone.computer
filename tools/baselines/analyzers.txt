@@ -14,6 +14,11 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs core/bridge/build.go#Config
 1 verbs core/bridge/chats_test.go#resynced
 1 verbs core/bridge/chats_test.go#tagged
+1 verbs core/bridge/history.go#Connector.History
+1 verbs core/bridge/history.go#Connector.backfill
+1 verbs core/bridge/history.go#Connector.fullSync
+1 verbs core/bridge/history.go#backoff
+1 verbs core/bridge/history.go#history.noted
 1 verbs core/bridge/history_test.go#past
 1 verbs core/bridge/ids.go#Number
 1 verbs core/bridge/ids.go#chatOf
@@ -89,6 +94,7 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs core/bridge/write.go#quotedOf
 1 verbs core/bridge/write.go#sourceID
 1 verbs core/bridge/write.go#timeline
+1 verbs core/core/backfill_test.go#historian.asked
 1 verbs core/core/backfill_test.go#historian.backwards
 1 verbs core/core/contacts.go#Core.account
 1 verbs core/core/core.go#Core.networkNames
@@ -156,6 +162,7 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs core/networks/whatsapp/connector_test.go#byQR
 1 verbs core/networks/whatsapp/connector_test.go#qr
 1 verbs core/networks/whatsapp/export_test.go#Upstream
+1 verbs core/networks/whatsapp/history.go#pending
 1 verbs core/networks/whatsapp/history_test.go#askedOnce
 1 verbs core/networks/whatsapp/history_test.go#chatState
 1 verbs core/networks/whatsapp/history_test.go#history.askedOnce
@@ -169,6 +176,8 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs core/networks/whatsapp/history_test.go#isChat
 1 verbs core/networks/whatsapp/history_test.go#made
 1 verbs core/networks/whatsapp/history_test.go#recentHistory
+1 verbs core/networks/whatsapp/history_test.go#ring.drawn
+1 verbs core/networks/whatsapp/history_test.go#ring.is
 1 verbs core/networks/whatsapp/history_test.go#startOf
 1 verbs core/networks/whatsapp/history_test.go#varied
 1 verbs core/networks/whatsapp/libsignallog/libsignallog.go#Setup
@@ -421,10 +430,14 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs core/store/bench_test.go#filled
 1 verbs core/store/bench_test.go#firstSnapshot
 1 verbs core/store/bench_test.go#openedFile
+1 verbs core/store/chat.go#HeldState
+1 verbs core/store/chat.go#chatHistory
 1 verbs core/store/chat.go#chatKind
 1 verbs core/store/chat.go#chatRow
 1 verbs core/store/chat.go#earliest
+1 verbs core/store/chat.go#funds
 1 verbs core/store/chat.go#muteEnd
+1 verbs core/store/chat_test.go#historyChat
 1 verbs core/store/contacts.go#contactRow
 1 verbs core/store/contacts_test.go#contactNames
 1 verbs core/store/diff.go#increasing
@@ -435,6 +448,8 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs core/store/diff_test.go#row
 1 verbs core/store/diff_test.go#rows
 1 verbs core/store/diff_test.go#unquoted
+1 verbs core/store/funded.go#Funded.Funds
+1 verbs core/store/funded.go#Funded.Keys
 1 verbs core/store/inbox.go#inboxRow
 1 verbs core/store/inbox_test.go#in
 1 verbs core/store/inbox_test.go#inboxKey
@@ -446,7 +461,6 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs core/store/queries.sql#Account
 1 verbs core/store/queries.sql#AccountOf
 1 verbs core/store/queries.sql#AcknowledgeUpload
-1 verbs core/store/queries.sql#AdvanceSearchRebuild
 1 verbs core/store/queries.sql#ArchiveChat
 1 verbs core/store/queries.sql#Chat
 1 verbs core/store/queries.sql#ChatAccountState
@@ -459,6 +473,8 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs core/store/queries.sql#ChatReceipts
 1 verbs core/store/queries.sql#Contacts
 1 verbs core/store/queries.sql#DueUploads
+1 verbs core/store/queries.sql#FullSyncs
+1 verbs core/store/queries.sql#HistoryOf
 1 verbs core/store/queries.sql#Inbox
 1 verbs core/store/queries.sql#InterruptedSends
 1 verbs core/store/queries.sql#MessagesBefore
@@ -488,8 +504,6 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs core/store/queries.sql#UnreadAfter
 1 verbs core/store/queries.sql#UntagChat
 1 verbs core/store/queries.sql#WaitingLogin
-1 verbs core/store/search_rebuild_test.go#fixtureSearchEncoding
-1 verbs core/store/search_rebuild_test.go#fixtureWord
 1 verbs core/store/search_rebuild_test.go#stepSearchRebuild
 1 verbs core/store/search_test.go#indexed
 1 verbs core/store/search_test.go#tokens
@@ -766,6 +780,7 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs server/chats/remember.go#Service.made
 1 verbs server/chats/run.go#Service.process
 1 verbs server/cmd/server/main.go#gatewaysOf
+1 verbs server/cmd/server/main.go#handlers
 1 verbs server/cmd/server/main_test.go#devSignIn
 1 verbs server/cmd/server/main_test.go#environment
 1 verbs server/cmd/server/monitor.go#tail
@@ -1041,6 +1056,11 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs server/store/files.go#TenantPath
 1 verbs server/store/files.go#User
 1 verbs server/store/files.go#Users
+1 verbs server/store/search_test.go#indexed
+1 verbs server/store/search_test.go#matching
+1 verbs server/store/search_test.go#memory
+1 verbs server/store/search_test.go#numbered
+1 verbs server/store/search_test.go#stepSearchRebuild
 1 verbs server/store/store.go#Data.Marker
 1 verbs server/store/storetest/storetest.go#PaidUntil
 1 verbs server/store/storetest/storetest.go#Registered
