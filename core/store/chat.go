@@ -70,7 +70,7 @@ func chatHistory(chat coredb.ChatBarRow, funded bool) *corev1.ChatHistory {
 // it funds none.
 func funds(ctx context.Context, q *coredb.Queries, key string) (bool, error) {
 	state, _, err := HeldState(ctx, q)
-	return FundedBy(state).Funds(key), err
+	return NewFunded(state).Funds(key), err
 }
 
 // HeldState is the server's state the device last read (server_state), and its ETag: an empty state and "" before the

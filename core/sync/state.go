@@ -31,7 +31,7 @@ type Assigned struct {
 // assignedBy is the chats state, under etag, funds (GetStateResponse.funded), as the server decides each upload at the
 // time it answered, holding until until: the device keeps no rule of its own of what is paid for.
 func assignedBy(state *apiv1.GetStateResponse, etag string, until time.Time) Assigned {
-	return Assigned{etag: etag, until: until, funded: store.FundedBy(state)}
+	return Assigned{etag: etag, until: until, funded: store.NewFunded(state)}
 }
 
 // keys is the chats a assigns, as the planner's queries read them (keySet), every chat's under Select All.

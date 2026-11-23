@@ -134,7 +134,7 @@ func (c *Connector) RefreshHistory(ctx context.Context, key string) {
 	}
 }
 
-// SetHistorySync switches the chat keyed key to mode, full sync or the default, and starts a full sync.
+// SetHistorySync switches the chat keyed key to mode, full sync or the default; a switch to full sync starts it.
 func (c *Connector) SetHistorySync(ctx context.Context, key string, mode corev1.HistorySync) error {
 	var chat int64
 	if err := c.write(ctx, "set history sync", func(q *coredb.Queries) error {
@@ -272,7 +272,8 @@ func (c *Connector) refresh(ctx context.Context, chat int64) (chatHistory, error
 	}); err != nil {
 		return chatHistory{}, fmt.Errorf("history of a chat: %w", err)
 	}
-	state := chatHistory{full: row.Sync == corev1.HistorySync_HISTORY_SYNC_FULL, login: c.bridge.GetCachedUserLoginByID(networkid.UserLoginID(row.LoginID))}
+	state := chatHistory{login: c.bridge.GetCachedUserLoginByID(networkid.UserLoginID(row.LoginID))}
+	state.full = row.Sync == corev1.HistorySync_HISTORY_SYNC_FULL
 	portal, err := c.bridge.GetPortalByMXID(ctx, roomID(chat))
 	if err != nil || portal == nil || state.login == nil {
 		return state, err

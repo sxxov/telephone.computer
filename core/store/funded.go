@@ -15,8 +15,7 @@ type Funded struct {
 	keys  []string
 }
 
-// FundedBy is the chats state funds.
-func FundedBy(state *apiv1.GetStateResponse) Funded {
+func NewFunded(state *apiv1.GetStateResponse) Funded {
 	return Funded{every: state.GetFunded().GetSelectAll(), keys: state.GetFunded().GetKeys()}
 }
 
