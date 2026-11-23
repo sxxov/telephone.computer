@@ -261,8 +261,11 @@ func findOneSidedPackages(files []goFile) []baselines.Finding {
 		}
 		for _, spec := range f.syntax.Imports {
 			p, err := strconv.Unquote(spec.Path.Value)
+			if err != nil {
+				continue
+			}
 			for _, dir := range packages {
-				if err == nil && scope.Within(p, scope.Root+"/"+dir) {
+				if scope.Within(p, scope.Root+"/"+dir) {
 					imported[importer{side, dir}] = true
 				}
 			}
