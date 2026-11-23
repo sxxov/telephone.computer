@@ -134,10 +134,11 @@ func checkFlow(x *index, e *errs) {
 	}
 }
 
-// packageSpecs are the package variables' declarations with values, in the index's files.
+// packageSpecs are the package variables' declarations with values, in its files outside tests, generated ones
+// included, as the function bodies the rule judges are (given.Index.Declarations).
 func (f *flow) packageSpecs() []*ast.ValueSpec {
 	var specs []*ast.ValueSpec
-	for _, file := range f.known.Files() {
+	for _, file := range f.files {
 		for _, decl := range file.Decls {
 			gen, ok := decl.(*ast.GenDecl)
 			if !ok || gen.Tok != token.VAR {
@@ -157,7 +158,7 @@ func (f *flow) packageSpecs() []*ast.ValueSpec {
 // elsewhere, and the bodies of the function literals it holds, are judged as a function's body is (checkNode).
 func (f *flow) checkInitializers() {
 	files := map[*token.File]bool{}
-	for _, file := range f.known.Files() {
+	for _, file := range f.files { // outside tests, as packageSpecs
 		files[f.pass.Fset.File(file.Pos())] = true
 	}
 	for _, initializer := range f.pass.TypesInfo.InitOrder {

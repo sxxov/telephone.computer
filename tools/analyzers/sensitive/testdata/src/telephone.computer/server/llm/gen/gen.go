@@ -22,3 +22,10 @@ func DecodeLater(data []byte, v any) error {
 func RevealFromGenerated(text sensitive.Text) string {
 	return sensitive.RevealText(text) // want `a revealed value goes where it may leave`
 }
+
+// A generated file's package variables are judged as its functions are.
+var RevealFromGeneratedLiteral = func(text sensitive.Text) string {
+	return sensitive.RevealText(text) // want `a revealed value goes where it may leave`
+}
+
+var revealedByGeneratedInitializer = sensitive.RevealText(sensitive.Text{}) // want `a revealed value goes where it may leave`

@@ -2,6 +2,8 @@ package llm
 
 import (
 	"fmt"
+	"io"
+	"net/url"
 
 	"telephone.computer/shared/sensitive"
 )
@@ -30,3 +32,12 @@ var heldLiterals = struct{ run func(sensitive.Text) }{run: func(t sensitive.Text
 var packageText sensitive.Text
 
 var printedCount, _ = fmt.Println(revealed(packageText)) // want `a revealed value goes where it may leave`
+
+// Another package's struct literal is reported where it takes the value and where the variable keeps it, as an
+// assignment of one in a function's body is.
+var foreignStruct = url.URL{Path: revealed(packageText)} // want `a revealed value goes where it may leave` `a revealed value goes where it may leave`
+
+// An error made outside the content path is judged in a literal's body as in a function's.
+var printsForeignInLiteral = func() {
+	fmt.Println(io.EOF) // want `an error made outside server/ingest and server/llm goes where it may leave`
+}
