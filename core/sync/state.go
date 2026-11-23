@@ -24,28 +24,24 @@ type Assigned struct {
 	session uint64
 	// until is the answer's receipt plus its max-age, on the monotonic clock: no change of the device's clock moves it,
 	// and it is never stored, so a core that starts again reads the state before its first pass.
-	until time.Time
-	all   bool
-	keys  []string // by chat key, each once
+	until  time.Time
+	funded store.Funded
 }
 
 // assignedBy is the chats state, under etag, funds (GetStateResponse.funded), as the server decides each upload at the
 // time it answered, holding until until: the device keeps no rule of its own of what is paid for.
 func assignedBy(state *apiv1.GetStateResponse, etag string, until time.Time) Assigned {
-	funded := state.GetFunded()
-	return Assigned{etag: etag, until: until, all: funded.GetSelectAll(), keys: funded.GetKeys()}
+	return Assigned{etag: etag, until: until, funded: store.FundedBy(state)}
 }
 
 // keys is the chats a assigns, as the planner's queries read them (keySet), every chat's under Select All.
 func (s *Sync) keys(ctx context.Context, a Assigned) (string, error) {
-	keys := a.keys
-	if a.all {
-		if err := s.store.Read(ctx, func(q *coredb.Queries) (err error) {
-			keys, err = q.ChatKeys(ctx)
-			return err
-		}); err != nil {
-			return "", err
-		}
+	var keys []string
+	if err := s.store.Read(ctx, func(q *coredb.Queries) (err error) {
+		keys, err = a.funded.Keys(ctx, q)
+		return err
+	}); err != nil {
+		return "", err
 	}
 	return keySet(keys)
 }
@@ -92,10 +88,6 @@ func (s *Sync) Refresh(ctx context.Context) (Assigned, error) {
 	}
 	a := assignedBy(state, tag, until)
 	a.session = session
-	keys, err := keySet(a.keys)
-	if err != nil {
-		return Assigned{}, err
-	}
 	// Before the first read the device holds no user's state, and nothing to forget.
 	another := held.GetUserId() != "" && state.GetUserId() != held.GetUserId()
 	// Another user's state replaces the last one's, whose Spaces' names are the last user's words: it erases, as forget
@@ -114,8 +106,16 @@ func (s *Sync) Refresh(ctx context.Context) (Assigned, error) {
 				return err
 			}
 		}
-		if err := q.SetServerState(ctx, coredb.SetServerStateParams{Etag: tag, State: encoded}); err != nil || a.all ||
-			another {
+		if err := q.SetServerState(ctx, coredb.SetServerStateParams{Etag: tag, State: encoded}); err != nil ||
+			a.funded.Every() || another {
+			return err
+		}
+		chats, err := a.funded.Keys(ctx, q)
+		if err != nil {
+			return err
+		}
+		keys, err := keySet(chats)
+		if err != nil {
 			return err
 		}
 		if err := q.ForgetUnassignedUploads(ctx, keys); err != nil {

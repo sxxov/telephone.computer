@@ -34,19 +34,25 @@ func TestTheChatsAssignedAreThoseTheServerFunds(t *testing.T) {
 	listed := []*apiv1.Space{{Id: "s", Entitlement: &apiv1.Entitlement{}, Chats: []string{windowtest.ChatKey, other}}}
 	for name, tc := range map[string]struct {
 		funded *apiv1.FundedChats
-		keys   []string
-		all    bool
+		funds  []string // of windowtest.ChatKey's chat and other's
+		every  bool
 	}{
-		"the funded chats":    {funded: &apiv1.FundedChats{Keys: []string{windowtest.ChatKey}}, keys: []string{windowtest.ChatKey}},
-		"Select All funded":   {funded: &apiv1.FundedChats{SelectAll: true}, all: true},
+		"the funded chats":    {funded: &apiv1.FundedChats{Keys: []string{windowtest.ChatKey}}, funds: []string{windowtest.ChatKey}},
+		"Select All funded":   {funded: &apiv1.FundedChats{SelectAll: true}, funds: []string{windowtest.ChatKey, other}, every: true},
 		"nothing funded":      {funded: &apiv1.FundedChats{}},
 		"no funded chats yet": {},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			got := assignedBy(&apiv1.GetStateResponse{StateVersion: 7, Spaces: listed, Funded: tc.funded}, `"e"`, time.Time{})
-			if !slices.Equal(got.keys, tc.keys) || got.all != tc.all || got.etag != `"e"` {
-				t.Errorf("assignedBy = %+v; want keys %q, all %t, under the ETag \"e\"", got, tc.keys, tc.all)
+			var funds []string
+			for _, key := range []string{windowtest.ChatKey, other} {
+				if got.funded.Funds(key) {
+					funds = append(funds, key)
+				}
+			}
+			if !slices.Equal(funds, tc.funds) || got.funded.Every() != tc.every || got.etag != `"e"` {
+				t.Errorf("assignedBy = %+v; want it to fund %q, every chat %t, under the ETag \"e\"", got, tc.funds, tc.every)
 			}
 		})
 	}
@@ -67,7 +73,7 @@ func TestRefreshKeepsTheStateAndNamesItsETag(t *testing.T) {
 		s := coreSQLite.Open(t)
 		for i, e := range []httpstub.Exchange{first, unchanged} {
 			got, err := syncOf(s, httpstub.New(t, e).Transport, hosttest.Host{Token: "t"}).Refresh(t.Context())
-			if err != nil || !slices.Equal(got.keys, []string{windowtest.ChatKey}) || got.etag != tag {
+			if err != nil || !got.funded.Funds(windowtest.ChatKey) || got.funded.Funds(other) || got.etag != tag {
 				t.Errorf("refresh %d = %+v, %v; want windowtest.ChatKey's chat under the ETag %s", i+1, got, err, tag)
 			}
 		}
