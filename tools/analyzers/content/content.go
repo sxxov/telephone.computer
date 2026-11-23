@@ -181,7 +181,7 @@ func run(pass *analysis.Pass) (any, error) {
 		reader:  scope.Under(pass.Pkg.Path(), scope.SecretFields...),
 		replay:  scope.Under(pass.Pkg.Path(), scope.Replay),
 	}
-	c.walk = given.Walk{Index: pass.ResultOf[given.Analyzer].(*given.Index), Follow: c.through, Leaf: c.plain, Open: true}
+	c.walk = given.Walk{Index: pass.ResultOf[given.Analyzer].(*given.Index), Follow: c.followHeld, Leaf: c.isPlainHeldLeaf, Open: true}
 	for _, file := range c.walk.Files() { // the package's own code
 		ast.Inspect(file, func(node ast.Node) bool {
 			switch node := node.(type) {

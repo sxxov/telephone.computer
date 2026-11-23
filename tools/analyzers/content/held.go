@@ -82,10 +82,10 @@ func (c *checker) local(id *ast.Ident) protoreflect.FieldDescriptor {
 	return nil
 }
 
-// through names what the walk follows x through, as held looks into it: nothing of a type, a fact, a message whole
+// followHeld returns what the walk follows x through, as held looks into it: nothing of a type, a fact, a message whole
 // (which held finds where it is passed), a function literal, a field read of no content field and a sink's call; a
 // variable and a content field's read are the walk's.
-func (c *checker) through(x ast.Expr) ([]ast.Expr, bool) {
+func (c *checker) followHeld(x ast.Expr) ([]ast.Expr, bool) {
 	info := c.pass.TypesInfo
 	t := info.TypeOf(x)
 	if info.Types[x].IsType() || names.Boolean(t) || names.Number(t) || t != nil && c.carriesType(t) != nil ||
@@ -117,9 +117,9 @@ func (c *checker) through(x ast.Expr) ([]ast.Expr, bool) {
 	return children(x), true
 }
 
-// plain reports whether x, a leaf of the walk, holds no field code here may read: it is no read of one, or one code
-// here may not make, which is reported where it is made.
-func (c *checker) plain(x ast.Expr) bool {
+// isPlainHeldLeaf reports whether x, a leaf of the walk, holds no field code here may read: it is no read of one, or
+// one code here may not make, which is reported where it is made.
+func (c *checker) isPlainHeldLeaf(x ast.Expr) bool {
 	sel, ok := x.(*ast.SelectorExpr)
 	if !ok {
 		return true

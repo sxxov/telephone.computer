@@ -1055,8 +1055,6 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs tools/analyzers/content/content.go#field
 1 verbs tools/analyzers/content/held.go#checker.held
 1 verbs tools/analyzers/content/held.go#checker.local
-1 verbs tools/analyzers/content/held.go#checker.plain
-1 verbs tools/analyzers/content/held.go#checker.through
 1 verbs tools/analyzers/content/held.go#children
 1 verbs tools/analyzers/content/opaque.go#opaqueIn
 1 verbs tools/analyzers/interceptors/interceptors.go#carrier
