@@ -13,6 +13,7 @@ import (
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/socket"
+	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
 	"google.golang.org/protobuf/proto"
 
@@ -51,6 +52,7 @@ func TestALinkedClientRunsWhatsmeowsOwnCodeAgainstTheFake(t *testing.T) {
 	}{
 		"its media goes up and comes back":           {then: mediaGoesUpAndComesBack},
 		"its history comes from the phone's blob":    {then: historyComesFromThePhonesBlob},
+		"the phone opens its re-upload request":      {then: thePhoneOpensItsReuploadRequest},
 		"its account has no profile picture":         {then: hasNoProfilePicture},
 		"it reconnects once the network is back":     {then: reconnectsOnceTheNetworkIsBack},
 		"it gives up a silent socket and reconnects": {then: givesUpASilentSocketAndReconnects},
@@ -126,6 +128,26 @@ func historyComesFromThePhonesBlob(t *testing.T, server *Server, client *whatsme
 	}
 	if _, err := client.Download(ctx, notice); !errors.Is(err, whatsmeow.ErrMediaDownloadFailedWith404) {
 		t.Errorf("downloading a deleted blob: %v; want it not found", err)
+	}
+}
+
+// A client's request to re-upload a blob the phone keeps, a server-error receipt sealed under the blob's media key,
+// reaches the fake, which opens it as the phone does.
+func thePhoneOpensItsReuploadRequest(t *testing.T, server *Server, client *whatsmeow.Client, _ <-chan any) {
+	chunk := recordedChunk(t, "pairing-history")
+	notice, err := server.KeepHistory(chunk.Data, chunk.Notification)
+	if err != nil {
+		t.Fatal(err)
+	}
+	own := client.Store.GetJID().ToNonAD()
+	info := &types.MessageInfo{ID: "3EB0AB12CD34EF56", MessageSource: types.MessageSource{Chat: own, IsFromMe: true}}
+	if err := client.SendMediaRetryReceipt(t.Context(), info, notice.GetMediaKey()); err != nil {
+		t.Fatal(err)
+	}
+	synctest.Wait()
+	want := []Retry{{ID: info.ID, To: own, RMRJID: own, StanzaID: info.ID}}
+	if got := server.Retried(); !slices.Equal(got, want) {
+		t.Errorf("the fake took %+v; want %+v", got, want)
 	}
 }
 

@@ -81,9 +81,11 @@ type Server struct {
 	offline    bool
 	files      map[string][]byte
 	gone       map[string]bool
+	mediaKeys  map[string][]byte // the media key of each history blob the fake keeps (KeepHistory)
 	failing    map[string]int    // how many more fetches of each file fail (Fail)
 	fetches    map[string]int    // how many times each file was fetched (Fetches)
 	sends      []Send            // what companions sent, not yet taken (Sent)
+	retries    []Retry           // the re-upload requests companions sent, not yet taken (Retried)
 	answers    []time.Time       // when the fake says the next messages companions send were sent (AnswerSend)
 	prekeys    map[types.JID]int // how many prekeys each device has uploaded
 	uploads    int
@@ -118,7 +120,7 @@ func New(t testing.TB) *Server {
 	ctx, cancel := context.WithCancel(context.Background())
 	s := &Server{t: t, ctx: ctx, intermediate: keys.NewKeyPair(), static: keys.NewKeyPair(), chatPath: chat.Path,
 		webHost: web.Host, sessions: map[*session]struct{}{}, companions: map[types.JID]*linkedCompanion{},
-		files: map[string][]byte{}, gone: map[string]bool{}, failing: map[string]int{},
+		files: map[string][]byte{}, gone: map[string]bool{}, mediaKeys: map[string][]byte{}, failing: map[string]int{},
 		fetches: map[string]int{}, prekeys: map[types.JID]int{}}
 	s.http = httptest.NewTestServer(t, http.HandlerFunc(s.serveHTTP))
 	t.Cleanup(func() {
@@ -281,6 +283,12 @@ func (s *Server) session(open *session) error {
 				return err
 			}
 			answer = &ack
+		case "receipt":
+			if node.Attrs["type"] == "server-error" {
+				if err := s.retried(node); err != nil {
+					return err
+				}
+			}
 		}
 		if answer != nil {
 			if err := transport.write(*answer); err != nil {

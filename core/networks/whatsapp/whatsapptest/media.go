@@ -71,6 +71,7 @@ func (s *Server) KeepHistory(chunk *waHistorySync.HistorySync,
 	s.uploads++
 	path := fmt.Sprintf(historyPathTemplate, s.uploads)
 	s.files[path] = file
+	s.mediaKeys[path] = key
 	s.mu.Unlock()
 	plainSum, fileSum := sha256.Sum256(compressed.Bytes()), sha256.Sum256(file)
 	kept := proto.CloneOf(notice)
