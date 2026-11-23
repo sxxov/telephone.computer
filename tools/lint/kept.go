@@ -1,4 +1,4 @@
-package verbs
+package lint
 
 import (
 	"fmt"
@@ -7,11 +7,11 @@ import (
 	"strings"
 )
 
-// kept maps each name the owner keeps to the files it is kept in.
-type kept map[string][]string
+// Kept maps each name the owner keeps to the files it is kept in.
+type Kept map[string][]string
 
-func parseKept(text string) (kept, error) {
-	k := kept{}
+func ParseKept(text string) (Kept, error) {
+	k := Kept{}
 	for i, line := range strings.Split(text, "\n") {
 		content, _, _ := strings.Cut(line, "#")
 		fields := strings.Fields(content)
@@ -26,9 +26,9 @@ func parseKept(text string) (kept, error) {
 	return k, nil
 }
 
-// holds matches path by its end, as the analyzer sees a file by its absolute path and kept.txt names it from the
+// Holds matches path by its end, as an analyzer sees a file by its absolute path and kept.txt names it from the
 // repository's root.
-func (k kept) holds(name, path string) bool {
+func (k Kept) Holds(name, path string) bool {
 	path = filepath.ToSlash(path)
 	return slices.ContainsFunc(k[name], func(file string) bool {
 		return path == file || strings.HasSuffix(path, "/"+file)

@@ -20,16 +20,16 @@ import (
 )
 
 // Analyzer reports a function whose name does not begin with a verb from tools/lint/verbs.txt.
-var Analyzer = newAnalyzer(lint.Lexicon, lint.Kept)
+var Analyzer = newAnalyzer(lint.LexiconText, lint.KeptText)
 
 type rule struct {
-	lexicon lexicon
-	kept    kept
+	lexicon lint.Lexicon
+	kept    lint.Kept
 }
 
 func parseRule(lexiconText, keptText string) (rule, error) {
-	l, lexiconErr := parseLexicon(lexiconText)
-	k, keptErr := parseKept(keptText)
+	l, lexiconErr := lint.ParseLexicon(lexiconText)
+	k, keptErr := lint.ParseKept(keptText)
 	return rule{lexicon: l, kept: k}, errors.Join(lexiconErr, keptErr)
 }
 
@@ -83,7 +83,7 @@ func (j *judge) judgeFunc(decl *ast.FuncDecl, path string, inTest bool) {
 		return
 	}
 	message := j.describeFault(name, decl.Recv != nil, fn.Signature())
-	if message == "" || j.kept.holds(name, path) {
+	if message == "" || j.kept.Holds(name, path) {
 		return
 	}
 	if decl.Recv == nil && isConstructor(name, fn.Signature()) ||
@@ -113,7 +113,7 @@ func (j *judge) judgeInterfaces(decl *ast.GenDecl, path string) {
 					continue
 				}
 				if message := j.describeFault(ident.Name, true, fn.Signature()); message != "" &&
-					!j.kept.holds(ident.Name, path) {
+					!j.kept.Holds(ident.Name, path) {
 					j.pass.Reportf(ident.Pos(), "%s", message)
 				}
 			}
@@ -138,7 +138,7 @@ func (j *judge) judgeFuncVars(decl *ast.GenDecl, path string) {
 			if !ok {
 				continue
 			}
-			if message := j.describeFault(ident.Name, false, sig); message != "" && !j.kept.holds(ident.Name, path) &&
+			if message := j.describeFault(ident.Name, false, sig); message != "" && !j.kept.Holds(ident.Name, path) &&
 				!isConstructor(ident.Name, sig) {
 				j.pass.Reportf(ident.Pos(), "%s", message)
 			}
@@ -158,13 +158,13 @@ func (r rule) describeFault(name string, method bool, sig *types.Signature) stri
 			"it does"
 	}
 	first := words[0]
-	switch sense := r.lexicon.classify(first); {
-	case sense == acting, sense == asking && (sig == nil || returnsBool(sig)):
+	switch sense := r.lexicon.Classify(first); {
+	case sense == lint.Acting, sense == lint.Asking && (sig == nil || returnsBool(sig)):
 		return ""
-	case sense == asking:
+	case sense == lint.Asking:
 		return fmt.Sprintf("%s begins with %q, which asks a yes/no question, but returns neither a bool nor a bool "+
 			"and an error", name, first)
-	case sense == vague:
+	case sense == lint.Vague:
 		return fmt.Sprintf("%s begins with %q, which names no action: begin with the verb that says what it does",
 			name, first)
 	}

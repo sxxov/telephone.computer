@@ -21,7 +21,7 @@ func TestCheckQueriesJudgesEachQueryName(t *testing.T) {
 		"server/store/a.sql": "-- name: Extant :one\nSELECT 1;\n-- name: Kept :exec\nSELECT 1;\n",
 		"server/store/b.txt": "-- name: Ignored :one\n",
 	})
-	r, err := parseRule(lint.Lexicon, "Kept server/store/a.sql\n")
+	r, err := parseRule(lint.LexiconText, "Kept server/store/a.sql\n")
 	if err != nil {
 		t.Fatal(err)
 	}

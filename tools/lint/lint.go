@@ -7,7 +7,7 @@ import _ "embed"
 // The lists are embedded here, beside them, as go:embed cannot reach a parent folder from a rule's package.
 var (
 	//go:embed verbs.txt
-	Lexicon string
+	LexiconText string
 	//go:embed kept.txt
-	Kept string
+	KeptText string
 )

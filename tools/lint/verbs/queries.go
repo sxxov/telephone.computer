@@ -15,7 +15,7 @@ import (
 // CheckQueries judges each sqlc query's name as a method's: sqlc makes it the name of a method of the database's
 // Queries, in a generated file the analyzer never judges.
 func CheckQueries(root string) ([]baselines.Finding, error) {
-	r, err := parseRule(lint.Lexicon, lint.Kept)
+	r, err := parseRule(lint.LexiconText, lint.KeptText)
 	if err != nil {
 		return nil, err
 	}
@@ -64,7 +64,7 @@ func (r rule) checkQueryFile(root, file string) ([]baselines.Finding, error) {
 			continue
 		}
 		// A query answers a question through its rows, which sqlc types, so its result is not judged.
-		if message := r.describeFault(match[1], true, nil); message != "" && !r.kept.holds(match[1], file) {
+		if message := r.describeFault(match[1], true, nil); message != "" && !r.kept.Holds(match[1], file) {
 			findings = append(findings, baselines.Finding{
 				Key:     baselines.Key{Rule: Analyzer.Name, File: file, Scope: match[1]},
 				Pos:     fmt.Sprintf("%s:%d", file, i+1),

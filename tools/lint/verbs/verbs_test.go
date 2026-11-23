@@ -19,6 +19,6 @@ func TestVerbs(t *testing.T) {
 
 func TestAKeptNameIsKeptInItsFileAlone(t *testing.T) {
 	t.Parallel()
-	analyzer := newAnalyzer(lint.Lexicon, "# kept\nchatOf kept/kept.go\ntitle kept/kept.go\n")
+	analyzer := newAnalyzer(lint.LexiconText, "# kept\nchatOf kept/kept.go\ntitle kept/kept.go\n")
 	analysistest.Run(t, fixture.Listed(t, analysistest.TestData()), analyzer, "kept")
 }
