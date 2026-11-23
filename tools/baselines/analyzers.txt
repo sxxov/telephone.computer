@@ -1420,7 +1420,6 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs tools/faketimeline/texts.go#texts.ofClass
 1 verbs tools/faketimeline/texts.go#texts.other
 1 verbs tools/faketimeline/texts.go#texts.words
-1 verbs tools/gate/clean.go#Unchanged
 1 verbs tools/gate/gate.go#Gate.fastForward
 1 verbs tools/gate/gate.go#Gate.worktrees
 1 verbs tools/gate/gate.go#same

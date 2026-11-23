@@ -265,7 +265,7 @@ func TestStepThatWritesFailsTheGate(t *testing.T) {
 		return os.WriteFile(filepath.Join(tree, "a.txt"), []byte("changed\n"), 0o644)
 	}}
 	var out strings.Builder
-	code := gate(r.Dir, &out, writes, steps.Step{Name: "tree unchanged", Check: Unchanged}).Run(nil, Options{})
+	code := gate(r.Dir, &out, writes, steps.Step{Name: "tree unchanged", Check: CheckClean}).Run(nil, Options{})
 	for _, want := range []string{"FAILED   tree unchanged", "?? go.work.sum", "M a.txt"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("output lacks %q", want)

@@ -10,8 +10,8 @@ import (
 	"telephone.computer/tools/internal/git"
 )
 
-// Baselines is the folder of shrink-only baselines.
-const Baselines = "tools/baselines"
+// baselineFolder is the folder of shrink-only baselines.
+const baselineFolder = "tools/baselines"
 
 // ShrinkOnly returns the gate's check that no baseline in the tree grew against the commit the tree was built on
 // (where it forks from base): an entry may shrink or go, and none arrives, not even with a new rule.
@@ -21,13 +21,13 @@ func ShrinkOnly(base string) func(tree string) error {
 		if err != nil {
 			return err
 		}
-		paths, err := filepath.Glob(filepath.Join(tree, Baselines, "*.txt"))
+		paths, err := filepath.Glob(filepath.Join(tree, baselineFolder, "*.txt"))
 		if err != nil {
 			return err
 		}
 		var grown []string
 		for _, path := range paths {
-			rel := Baselines + "/" + filepath.Base(path)
+			rel := baselineFolder + "/" + filepath.Base(path)
 			prev, next, err := versions(tree, fork, rel)
 			if err != nil {
 				return err
