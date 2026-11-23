@@ -261,6 +261,32 @@ func sealedChanges() []sealedChange {
 	}
 }
 
+// A payload whose key names an original sender whatsmeow takes for none (a group member on no user server) opens for
+// the scrubber, under the sender its secret came from, but no client opens it, so it stays keyed bytes and is not
+// counted as sealed again.
+func TestASealedPayloadWhoseOriginalSenderWhatsmeowRefusesStaysKeyedBytes(t *testing.T) {
+	t.Parallel()
+	original := originalMessage(groupJID, types.NewJID("13135550002", types.BotServer), false)
+	reaction := &waE2E.ReactionMessage{Key: keyOf(original), Text: proto.String("👍")}
+	change := memberChange(t, original, func(client *whatsmeow.Client) *waE2E.Message {
+		encrypted, err := client.EncryptReaction(t.Context(), &original.Info, reaction)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return &waE2E.Message{EncReactionMessage: encrypted}
+	})
+	scrubber := NewScrubber(testKey, testBase)
+	scrubber.Scrub(original)
+	scrubbed := scrubber.Scrub(change).(*events.Message)
+	if sealed := scrubber.Report()[string(sealedAgain)+" "+sealedPayloadPath]; sealed != 0 {
+		t.Errorf("the report counts %d payloads sealed again, want none", sealed)
+	}
+	if got, want := scrubbed.Message.GetEncReactionMessage().GetEncPayload(),
+		scrubber.secretBytes(change.Message.GetEncReactionMessage().GetEncPayload()); !reflect.DeepEqual(got, want) {
+		t.Error("the payload is not keyed bytes of itself")
+	}
+}
+
 // The same key and input give the same bytes, a sealed payload's too: its nonce is mapped, never drawn.
 func TestASealedPayloadScrubsTheSameEveryTime(t *testing.T) {
 	t.Parallel()

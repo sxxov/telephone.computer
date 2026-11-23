@@ -131,7 +131,8 @@ func sealedSlots(event *events.Message) []sealedSlot {
 }
 
 // sealed opens each sealed payload of in with the book, walks its content, and seals the walked content into out's
-// payload, under the key whatsmeow derives for out's own ids and JIDs from the secret the leaves made of in's.
+// payload, under the key whatsmeow derives for out's own ids and JIDs from the secret the leaves made of in's. A
+// payload whose key names no original sender whatsmeow accepts stays keyed bytes, since no client opens it.
 func (w walker) sealed(in, out *events.Message, depth int) {
 	from, to := sealedSlots(in), sealedSlots(out)
 	if len(from) != len(to) {
@@ -139,7 +140,8 @@ func (w walker) sealed(in, out *events.Message, depth int) {
 	}
 	for i, slot := range from {
 		entry, content, ok := w.book.open(in, slot)
-		if !ok || len(to[i].iv) != ivSize {
+		sender := originalSender(out, to[i].target)
+		if !ok || len(to[i].iv) != ivSize || sender.IsEmpty() {
 			continue
 		}
 		w.message(content.ProtoReflect(), depth+1)
@@ -147,8 +149,8 @@ func (w walker) sealed(in, out *events.Message, depth int) {
 		if err != nil {
 			continue
 		}
-		key, data := whatsmeow.GenerateMsgSecretKey(to[i].useCase, out.Info.Sender, to[i].target.GetID(),
-			originalSender(out, to[i].target), w.leaf.secret(entry.secret))
+		key, data := whatsmeow.GenerateMsgSecretKey(to[i].useCase, out.Info.Sender, to[i].target.GetID(), sender,
+			w.leaf.secret(entry.secret))
 		if sealed, err := gcmutil.Encrypt(key, to[i].iv, plaintext, data); err == nil {
 			*to[i].payload = sealed
 			w.leaf.sealed(sealedPayloadPath)
