@@ -39,7 +39,7 @@ func checkTexts(pass *analysis.Pass, files []*ast.File) {
 		ast.Inspect(file, func(node ast.Node) bool {
 			switch node := node.(type) {
 			case *ast.Ident:
-				if fn, ok := pass.TypesInfo.Uses[node].(*types.Func); ok && constructors[names.Full(fn)] && t.walk.Valued(node) {
+				if fn, ok := pass.TypesInfo.Uses[node].(*types.Func); ok && constructors[names.Full(fn)] && t.walk.IsValued(node) {
 					pass.Reportf(node.Pos(), "connect.%s taken as a value makes a Connect error whose text no rule sees: "+
 						"call it, with constant text", fn.Name())
 				}
@@ -91,7 +91,7 @@ func (t *texts) sentinel(expr ast.Expr) *types.Var {
 func (t *texts) constant(expr ast.Expr) bool { return t.walk.Untrusted(expr) == nil }
 
 // follow names what the walk follows expr through: a conversion's operand, to a type with no methods (transparent),
-// errors.New's text, and the operands of errors.Join and fmt.Errorf (given.Operands).
+// errors.New's text, and the operands of errors.Join and fmt.Errorf (given.ListCallOperands).
 func (t *texts) follow(expr ast.Expr) ([]ast.Expr, bool) {
 	call, ok := expr.(*ast.CallExpr)
 	if !ok {
@@ -103,7 +103,7 @@ func (t *texts) follow(expr ast.Expr) ([]ast.Expr, bool) {
 	if names.Full(typeutil.Callee(t.pass.TypesInfo, call)) == "errors.New" {
 		return call.Args, true
 	}
-	return given.Operands(t.pass.TypesInfo, call)
+	return given.ListCallOperands(t.pass.TypesInfo, call)
 }
 
 // leaf reports whether expr, a value the walk does not follow, is constant text: a constant of a type with no methods,

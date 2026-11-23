@@ -7,8 +7,8 @@ import (
 	"strings"
 )
 
-// Decoded: a call that writes into a destination (given.Destination) gives its target what its other arguments and
-// its receiver hold: through &target, which it keeps no pointer to and so opens nothing, and through a pointer or a
+// Decoded: a call that writes into a destination (given.FindCallDestination) gives its target what its other arguments
+// and its receiver hold: through &target, which it keeps no pointer to and so opens nothing, and through a pointer or a
 // slice it is handed.
 func Decoded(chat string) {
 	var v string

@@ -28,8 +28,8 @@ import (
 // package's functions, by their parameters, results and named results, and what they write through a parameter or the
 // receiver back to their callers' arguments; the function literals and functions passed for a function-typed parameter of a function
 // the package only calls; conversions, operators, indexing, slicing and composite literals, maps' keys too; copy and
-// append, into the slice they write; the destinations a decoder, errors.As or a Read method writes (given.Destination); the
-// functions given.Pure names, which hand back what they are given and run a function literal with it; and the
+// append, into the slice they write; the destinations a decoder, errors.As or a Read method writes (given.FindCallDestination); the
+// functions given.RunsPure names, which hand back what they are given and run a function literal with it; and the
 // buffers. A bool is a fact, and so is a number no conversion of a revealed value made: a length, a count, an index,
 // a number parsed or decoded.
 //
@@ -68,7 +68,7 @@ type flow struct {
 	content bool
 	// known is what given's index shows of the package: what a call of a function-typed parameter or field runs
 	// (given.Index.Followed) and what another package's call is handed to run (given.Index.FuncArgs). kept are the
-	// function literals a pure function runs (given.Pure), whose returns go back to it.
+	// function literals a pure function runs (given.RunsPure), whose returns go back to it.
 	known *given.Index
 	kept  map[*ast.FuncLit]bool
 	// answerTypes are the struct types the named answer calls may return, directly or inside another value.
@@ -165,10 +165,10 @@ func (f *flow) checkInitializers() {
 
 // keep notes the function literals another package's pure function runs (kept).
 func (f *flow) keep(call *ast.CallExpr) {
-	if fn := typeutil.StaticCallee(f.pass.TypesInfo, call); fn == nil || fn.Pkg() == f.pass.Pkg || !given.Pure(fn) {
+	if fn := typeutil.StaticCallee(f.pass.TypesInfo, call); fn == nil || fn.Pkg() == f.pass.Pkg || !given.RunsPure(fn) {
 		return
 	}
-	callees, _ := f.known.FuncArgs(call)
+	callees, _ := f.known.ListRunArgs(call)
 	for _, callee := range callees {
 		if lit, ok := callee.(*ast.FuncLit); ok {
 			f.kept[lit] = true
@@ -442,7 +442,7 @@ func (f *flow) allows(x ast.Expr, m mark, stack []ast.Node, fn *types.Func) bool
 func (f *flow) allowsReturn(x ast.Expr, ret *ast.ReturnStmt, stack []ast.Node, fn *types.Func) bool {
 	for _, node := range slices.Backward(stack) {
 		if lit, ok := node.(*ast.FuncLit); ok {
-			return f.kept[lit] || f.known.Kept(lit)
+			return f.kept[lit] || f.known.IsRunKept(lit)
 		}
 	}
 	if !f.open(fn) {
@@ -499,7 +499,7 @@ func (f *flow) keepsWriteIn(lhs ast.Expr, through bool, m mark, seen map[*types.
 		return true
 	}
 	seen[v] = true
-	for _, source := range f.known.Aliased(v) {
+	for _, source := range f.known.ListAliased(v) {
 		if !f.keepsWriteIn(source, true, m, seen) {
 			return false
 		}
@@ -509,7 +509,7 @@ func (f *flow) keepsWriteIn(lhs ast.Expr, through bool, m mark, seen map[*types.
 
 // findLocalRoot returns the root the flow rule may follow. Package variables leave it at once.
 func (f *flow) findLocalRoot(expr ast.Expr) *types.Var {
-	v := f.known.Root(expr)
+	v := f.known.FindRoot(expr)
 	if v == nil || v.IsField() || v.Pkg() != nil && v.Parent() == v.Pkg().Scope() {
 		return nil
 	}
@@ -524,9 +524,9 @@ func (f *flow) reaches(lhs ast.Expr) bool {
 		_, pointer := info.TypeOf(lhs.X).Underlying().(*types.Pointer)
 		return pointer || f.reaches(lhs.X)
 	case *ast.IndexExpr:
-		return given.Reference(info.TypeOf(lhs.X)) || f.reaches(lhs.X)
+		return given.IsReference(info.TypeOf(lhs.X)) || f.reaches(lhs.X)
 	case *ast.SliceExpr:
-		return given.Reference(info.TypeOf(lhs.X)) || f.reaches(lhs.X)
+		return given.IsReference(info.TypeOf(lhs.X)) || f.reaches(lhs.X)
 	case *ast.StarExpr:
 		return true
 	case *ast.UnaryExpr:
@@ -602,14 +602,14 @@ func (f *flow) takes(call *ast.CallExpr, x ast.Expr, m mark) bool {
 	}
 	fn := typeutil.StaticCallee(info, call)
 	sel, _ := ast.Unparen(call.Fun).(*ast.SelectorExpr)
-	if i, ok := given.Destination(info, call); ok {
+	if i, ok := given.FindCallDestination(info, call); ok {
 		return i < len(call.Args) && (x == call.Args[i] || f.keepsWrite(call.Args[i], true, m))
 	}
 	if sel != nil && (sel.Sel.Name == "Close" || sel.Sel.Name == "Error") && len(call.Args) == 0 && x == sel.X {
 		return true // Error's text is followed in turn
 	}
 	if fn == nil {
-		return len(f.known.Followed(call)) > 0
+		return len(f.known.ListFollowedRuns(call)) > 0
 	}
 	receiver := ""
 	if sel != nil {
@@ -621,14 +621,14 @@ func (f *flow) takes(call *ast.CallExpr, x ast.Expr, m mark) bool {
 	case f.encoder(fn), f.sender(fn), fn.Pkg() == f.pass.Pkg, isBinaryMarshal(fn):
 		return true
 	case slices.Contains(buffers, receiver):
-		return given.Pure(fn) && f.keepsWrite(sel.X, true, m)
+		return given.RunsPure(fn) && f.keepsWrite(sel.X, true, m)
 	case fn.FullName() == "encoding/json.NewEncoder":
 		return slices.Contains(buffers, formatTypeName(info.TypeOf(call.Args[0])))
 	case receiver == "encoding/json.Encoder":
-		return f.known.EncodesInto(sel.X) != nil
+		return f.known.FindEncoderBuffer(sel.X) != nil
 	}
-	_, followed := f.known.FuncArgs(call)
-	return given.Pure(fn) && followed
+	_, followed := f.known.ListRunArgs(call)
+	return given.RunsPure(fn) && followed
 }
 
 // allowsForeign says the foreign error x may go where its parent, the top of stack, takes it: where errs.go follows
@@ -645,7 +645,7 @@ func (f *flow) allowsForeign(x ast.Expr, stack []ast.Node) bool {
 			return b.Name() != "print" && b.Name() != "println" && b.Name() != "panic"
 		}
 		fn := typeutil.StaticCallee(info, parent)
-		if i, ok := given.Destination(info, parent); ok && i < len(parent.Args) && x == parent.Args[i] {
+		if i, ok := given.FindCallDestination(info, parent); ok && i < len(parent.Args) && x == parent.Args[i] {
 			return true // a destination is written, not read
 		}
 		if fn == nil {
@@ -704,7 +704,7 @@ func (f *flow) settleOuts() {
 	}
 	for _, v := range vars {
 		if refers(v.Type(), map[types.Type]bool{}) {
-			for _, w := range f.known.Written(v) {
+			for _, w := range f.known.ListWritten(v) {
 				f.outs[v] |= f.readWalked(w)
 			}
 		}
@@ -754,7 +754,7 @@ func (f *flow) listCopies(v *types.Var) []*types.Var {
 		if _, isParam := f.params[u]; isParam || f.receivers[u] != nil {
 			continue // its callers' arguments are judged at each call (writtenOut)
 		}
-		for _, source := range f.known.Aliased(u) {
+		for _, source := range f.known.ListAliased(u) {
 			if r := f.findLocalRoot(source); r != nil && !seen[r] {
 				seen[r] = true
 				all = append(all, r)
@@ -764,7 +764,7 @@ func (f *flow) listCopies(v *types.Var) []*types.Var {
 	return all
 }
 
-// refers says a value of type t refers to what a write through it changes: it is a reference (given.Reference), an
+// refers says a value of type t refers to what a write through it changes: it is a reference (given.IsReference), an
 // interface, or a struct or an array that holds one.
 func refers(t types.Type, seen map[types.Type]bool) bool {
 	if seen[t] {
@@ -784,7 +784,7 @@ func refers(t types.Type, seen map[types.Type]bool) bool {
 	case *types.Array:
 		return refers(u.Elem(), seen)
 	}
-	return given.Reference(t)
+	return given.IsReference(t)
 }
 
 // openArgument reports whether a call gives a revealed value to a parameter that may be given anything.
@@ -803,13 +803,13 @@ func (f *flow) openArgument(x ast.Expr, parent ast.Node) bool {
 	}
 	if tuple, ok := f.pass.TypesInfo.TypeOf(x).(*types.Tuple); ok {
 		for j := range tuple.Len() {
-			if f.known.OpensArgument(call, j) && f.readResult(x, j) != 0 {
+			if f.known.OpensRunArgument(call, j) && f.readResult(x, j) != 0 {
 				return true
 			}
 		}
 		return false
 	}
-	return f.known.OpensArgument(call, i)
+	return f.known.OpensRunArgument(call, i)
 }
 
 // checkWrites reports revealed values that a local call writes through its arguments or receiver to where they

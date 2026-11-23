@@ -69,7 +69,7 @@ func newIndex(pass *analysis.Pass) *index {
 		})
 	}
 	for ident, obj := range pass.TypesInfo.Uses {
-		if fn, ok := obj.(*types.Func); ok && fn.Pkg() == pass.Pkg && !unindexedCalls[ident] && known.Valued(ident) {
+		if fn, ok := obj.(*types.Func); ok && fn.Pkg() == pass.Pkg && !unindexedCalls[ident] && known.IsValued(ident) {
 			x.values[fn.Origin()] = true
 		}
 	}

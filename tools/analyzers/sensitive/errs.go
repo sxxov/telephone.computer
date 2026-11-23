@@ -117,10 +117,10 @@ func (e *errs) handsBack(params *ast.FieldList) {
 	for _, field := range params.List {
 		for _, name := range field.Names {
 			v, _ := e.pass.TypesInfo.Defs[name].(*types.Var)
-			if v == nil || !e.walk.Opened(v) {
+			if v == nil || !e.walk.IsOpened(v) {
 				continue
 			}
-			for _, rhs := range e.walk.Written(v) {
+			for _, rhs := range e.walk.ListWritten(v) {
 				if e.holdsError(e.pass.TypesInfo.TypeOf(rhs)) && !e.clean(rhs) {
 					e.pass.Reportf(rhs.Pos(), "hands its caller, through a parameter, an error made outside "+
 						"server/ingest and server/llm, whose text may hold what it was given: wrap it in "+
@@ -140,7 +140,7 @@ func (e *errs) returns(sig *types.Signature, ftype *ast.FuncType, body *ast.Bloc
 		for _, field := range ftype.Results.List {
 			for _, name := range field.Names {
 				named = append(named, name)
-				if v, _ := e.pass.TypesInfo.Defs[name].(*types.Var); v != nil && e.walk.Late(v) {
+				if v, _ := e.pass.TypesInfo.Defs[name].(*types.Var); v != nil && e.walk.IsLate(v) {
 					late = append(late, name)
 				}
 			}
@@ -246,7 +246,7 @@ func (e *errs) listMade(call *ast.CallExpr) ([]ast.Expr, bool) {
 		}
 		return nil, true
 	}
-	if operands, ok := given.Operands(info, call); ok {
+	if operands, ok := given.ListCallOperands(info, call); ok {
 		return e.listQuoted(operands)
 	}
 	fn := typeutil.StaticCallee(info, call)

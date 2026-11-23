@@ -30,6 +30,9 @@ import (
 	"go/token"
 	"go/types"
 	"reflect"
+	"slices"
+
+	"golang.org/x/tools/go/types/typeutil"
 
 	"golang.org/x/tools/go/analysis"
 
@@ -84,7 +87,7 @@ type Index struct {
 	kept    map[*ast.UnaryExpr]bool // the &target another package's call writes into (Destination), keeping no pointer
 	// declares holds the identifier that declares each variable, or a type switch's binding for a clause's.
 	declares map[*types.Var]*ast.Ident
-	running                  // what runs the functions the package hands on (runs.go)
+	funcRuns                 // what runs the functions the package hands on (runs.go)
 	encodes  []*ast.CallExpr // the calls of a JSON encoder's Encode (encoded)
 }
 
@@ -95,7 +98,7 @@ func run(pass *analysis.Pass) (any, error) {
 		writerInputs: map[*types.Var][]ast.Expr{},
 		returns:      map[any][][]value{}, params: map[any][]*types.Var{}, recvs: map[*types.Func]*types.Var{},
 		methods: map[string][]*types.Func{}, called: map[*ast.Ident]bool{}, inPlace: map[*ast.FuncLit]bool{},
-		kept: map[*ast.UnaryExpr]bool{}, declares: map[*types.Var]*ast.Ident{}, running: newRunning(),
+		kept: map[*ast.UnaryExpr]bool{}, declares: map[*types.Var]*ast.Ident{}, funcRuns: newFuncRuns(),
 	}
 	for id, obj := range pass.TypesInfo.Defs {
 		if v, ok := obj.(*types.Var); ok {
@@ -121,9 +124,9 @@ func run(pass *analysis.Pass) (any, error) {
 	}
 	x.followFields()
 	x.runsDeclared()
-	x.follow()
-	x.literals()
-	x.encoded()
+	x.followRuns()
+	x.trackLiteralRuns()
+	x.giveEncoded()
 	x.handBack()
 	return x, nil
 }
@@ -222,14 +225,14 @@ func (x *Index) record(file *ast.File) {
 		switch node := node.(type) {
 		case *ast.FuncDecl:
 			if fn, ok := x.info.Defs[node.Name].(*types.Func); ok {
-				x.lateIn(node.Body, node.Type)
+				x.markLate(node.Body, node.Type)
 				x.body(fn.Origin(), fn.Signature(), node.Type, node.Body)
 			}
 		case *ast.FuncLit:
 			if !x.inPlace[node] { // one called in place was tracked at its call; the rest, once all are recorded
 				x.lits = append(x.lits, node)
 			}
-			x.lateIn(node.Body, node.Type)
+			x.markLate(node.Body, node.Type)
 			x.body(node, x.info.TypeOf(node).(*types.Signature), node.Type, node.Body)
 		case *ast.CallExpr:
 			x.recordCall(node)
@@ -237,12 +240,12 @@ func (x *Index) record(file *ast.File) {
 				x.openStructFields(place)
 			}
 		case *ast.Ident:
-			x.recordUse(node)
+			x.recordRunUse(node)
 		case *ast.SelectorExpr:
-			if x.addressed(node) && !x.keeping(node) || x.writer(node) {
+			if x.addressed(node) && !x.isKeeping(node) || x.isWriter(node) {
 				x.opened(node.X) // the method is handed &X, or writes into X what no recorded call shows
 			}
-			x.selected(node)
+			x.giveSelected(node)
 		case *ast.AssignStmt:
 			x.assignAll(node)
 			x.openAssignedFields(node.Rhs, node)
@@ -392,4 +395,403 @@ func (x *Index) ranged(node *ast.RangeStmt) {
 	if node.Value != nil {
 		x.assign(node.Value, value{node.X, -1}, tok)
 	}
+}
+
+// listReached are the functions a call of fn may run that the index tracks: fn's origin, or for one of the package's
+// unexported interface methods each of its methods of that name.
+func (x *Index) listReached(fn *types.Func) []*types.Func {
+	if recv := fn.Signature().Recv(); recv != nil && types.IsInterface(recv.Type()) {
+		if fn.Pkg() == x.pkg && !fn.Exported() {
+			return x.methods[fn.Name()]
+		}
+		return nil
+	}
+	return []*types.Func{fn.Origin()}
+}
+
+// openParams opens the parameters of each function a use of fn other than a call may run.
+func (x *Index) openParams(fn *types.Func) {
+	for _, target := range x.listReached(fn) {
+		for _, p := range x.params[target] {
+			x.open[p] = true
+		}
+	}
+}
+
+// markLate marks each named result of a function's type that a deferred call may set after any return: one a function
+// literal in its body assigns, and one the body addresses, by & or a method's pointer receiver.
+func (x *Index) markLate(body *ast.BlockStmt, ftype *ast.FuncType) {
+	named := map[*types.Var]bool{}
+	if ftype.Results != nil {
+		for _, field := range ftype.Results.List {
+			for _, name := range field.Names {
+				if v, ok := x.info.Defs[name].(*types.Var); ok {
+					named[v] = true
+				}
+			}
+		}
+	}
+	if body == nil || len(named) == 0 {
+		return
+	}
+	late := func(target ast.Expr) {
+		if v := x.FindRoot(target); v != nil && named[v] {
+			x.late[v] = true
+		}
+	}
+	ast.Inspect(body, func(node ast.Node) bool {
+		switch node := node.(type) {
+		case *ast.UnaryExpr:
+			if node.Op == token.AND {
+				late(node.X)
+			}
+		case *ast.SelectorExpr:
+			if x.addressed(node) {
+				late(node.X)
+			}
+		case *ast.FuncLit:
+			ast.Inspect(node.Body, func(node ast.Node) bool {
+				switch node := node.(type) {
+				case *ast.AssignStmt:
+					for _, target := range node.Lhs {
+						late(target)
+					}
+				case *ast.IncDecStmt:
+					late(node.X)
+				case *ast.RangeStmt:
+					late(node.Key)
+					late(node.Value)
+				}
+				return true
+			})
+		}
+		return true
+	})
+}
+
+// FindRoot is the variable expr names through fields, indexes, slices, dereferences and address-taking, or nil.
+func (x *Index) FindRoot(expr ast.Expr) *types.Var {
+	switch expr := ast.Unparen(expr).(type) {
+	case *ast.Ident:
+		v, _ := x.info.ObjectOf(expr).(*types.Var)
+		return v
+	case *ast.SelectorExpr:
+		if sel := x.info.Selections[expr]; sel != nil && sel.Kind() == types.FieldVal {
+			return x.FindRoot(expr.X)
+		}
+	case *ast.IndexExpr:
+		return x.FindRoot(expr.X)
+	case *ast.StarExpr:
+		return x.FindRoot(expr.X)
+	case *ast.SliceExpr:
+		return x.FindRoot(expr.X)
+	case *ast.UnaryExpr:
+		if expr.Op == token.AND {
+			return x.FindRoot(expr.X)
+		}
+	}
+	return nil
+}
+
+// handBack gives what a function writes through each tracked parameter to each value the parameter is given, as to
+// a call's argument &err or p, and what is written through a local into what it refers to to each variable, field or
+// element it aliases, until none is given more: a function may write through its parameter what its callee wrote
+// through its own, or through a local that aliases it.
+func (x *Index) handBack() {
+	done, reached := map[[2]ast.Expr]bool{}, map[[2]ast.Expr]bool{} // each pass's pairs: only the alias pass reaches
+	for added := true; added; {
+		added = false
+		for v, ws := range x.through {
+			if v.Kind() == types.RecvVar && hasFieldsOnly(v.Type()) { // what it writes through itself, its fields hold
+				continue // its values hold what was written into their fields, which they do not alias
+			}
+			for _, w := range ws {
+				for _, src := range x.values[v] {
+					if !x.isAliasExcluded(v, src) || reached[[2]ast.Expr{src.expr, w}] {
+						continue
+					}
+					reached[[2]ast.Expr{src.expr, w}] = true
+					x.give(src.expr, value{w, -1}, true)
+					x.reach(src.expr, w)
+					added = true
+				}
+			}
+		}
+		for _, params := range x.params {
+			for _, p := range params {
+				for _, w := range x.written[p] {
+					for _, arg := range x.values[p] {
+						if arg.expr == nil || arg.result >= 0 || done[[2]ast.Expr{arg.expr, w}] {
+							continue
+						}
+						done[[2]ast.Expr{arg.expr, w}] = true
+						x.give(arg.expr, value{w, -1}, true)
+						added = true
+					}
+				}
+			}
+		}
+	}
+}
+
+// Files are the package's files the index holds: its own code, neither tests nor generated (scope.CodeFile). A rule
+// that judges code by the index judges these, since what the index does not hold it does not show.
+func (x *Index) Files() []*ast.File { return x.files }
+
+// IsValued reports whether id, an identifier of the index's files, names what it names other than as the function a
+// call calls, through parentheses, a selector and an instantiation (names.Ident): a function so named is a value, whose
+// calls no expression shows.
+func (x *Index) IsValued(id *ast.Ident) bool { return !x.called[id] }
+
+// IsOpened reports whether v may be given a value the package does not show: an open variable, an exported field, a
+// field of another package, a package's variable (which the index does not follow), or a function's variable the
+// index does not track.
+func (x *Index) IsOpened(v *types.Var) bool {
+	switch {
+	case v.IsField():
+		return v.Pkg() != x.pkg || v.Exported() || x.open[v.Origin()]
+	case v.Pkg() == nil || v.Parent() == v.Pkg().Scope():
+		return true
+	}
+	_, tracked := x.values[v]
+	return x.open[v] || !tracked
+}
+
+// ListWritten is what the package writes into a part of v: through a field, an index, a slice, a dereference or a send,
+// by append or copy, by a buffer's write method, or through a parameter v was handed to.
+func (x *Index) ListWritten(v *types.Var) []ast.Expr { return x.written[v] }
+
+// IsLate reports whether v is a named result a function literal assigns or addresses, which a deferred call may set
+// after any return.
+func (x *Index) IsLate(v *types.Var) bool { return x.late[v] }
+
+// ListReturns are the values lit's returns give, each once, but those of the literals inside it: what a return names, a
+// bare return's named results, and a named result a deferred call may set (Late).
+func (x *Index) ListReturns(lit *ast.FuncLit) []ast.Expr {
+	var all []ast.Expr
+	seen := map[ast.Expr]bool{}
+	for _, ret := range x.returns[lit] {
+		for _, v := range ret {
+			if v.expr != nil && !seen[v.expr] {
+				seen[v.expr] = true
+				all = append(all, v.expr)
+			}
+		}
+	}
+	return all
+}
+
+// What a write gives the variables and fields it is reached through, and what it reaches through a local that aliases
+// another value.
+
+// give records v given to target: a variable, a field, or what a pointer, slice, map or channel target refers to,
+// which is a write into part of each variable and field it is reached through (part).
+func (x *Index) give(target ast.Expr, v value, part bool) {
+	switch target := ast.Unparen(target).(type) {
+	case *ast.Ident:
+		if obj, ok := x.info.ObjectOf(target).(*types.Var); ok && target.Name != "_" && obj.Parent() != x.pkg.Scope() {
+			x.values[obj] = append(x.values[obj], v)
+			if part && v.expr != nil {
+				x.written[obj] = append(x.written[obj], v.expr)
+			}
+		}
+	case *ast.SelectorExpr:
+		if sel := x.info.Selections[target]; sel != nil && sel.Kind() == types.FieldVal {
+			field := sel.Obj().(*types.Var).Origin()
+			if field.Pkg() == x.pkg {
+				x.values[field] = append(x.values[field], v)
+				x.fieldValue(field, v)
+			}
+			x.give(target.X, v, true)
+			if sel.Indirect() {
+				x.reach(target.X, v.expr)
+			}
+		}
+	case *ast.IndexExpr:
+		if _, isMap := x.info.TypeOf(target.X).Underlying().(*types.Map); isMap {
+			x.give(target.X, value{target.Index, -1}, true)
+			x.reach(target.X, target.Index)
+		}
+		x.give(target.X, v, true)
+		if IsReference(x.info.TypeOf(target.X)) {
+			x.reach(target.X, v.expr)
+		}
+	case *ast.StarExpr:
+		x.give(target.X, v, true)
+		x.reach(target.X, v.expr)
+	case *ast.SliceExpr:
+		x.give(target.X, v, true)
+		if IsReference(x.info.TypeOf(target.X)) {
+			x.reach(target.X, v.expr)
+		}
+	case *ast.UnaryExpr: // a write through &x writes x
+		if target.Op == token.AND {
+			x.give(target.X, v, part)
+		}
+	}
+}
+
+// reach records w written through target, a local, into what it refers to.
+func (x *Index) reach(target ast.Expr, w ast.Expr) {
+	if id, ok := ast.Unparen(target).(*ast.Ident); ok && w != nil {
+		if obj, ok := x.info.ObjectOf(id).(*types.Var); ok && id.Name != "_" && obj.Parent() != x.pkg.Scope() {
+			x.through[obj] = append(x.through[obj], w)
+		}
+	}
+}
+
+// Buffers are the in-memory buffer types, whose write methods (writesInto) hold what they are given in the buffer.
+var Buffers = []string{"bytes.Buffer", "strings.Builder"}
+
+// writes are the names of a buffer's methods that write what they are given into it, ReadFrom what it reads.
+var writes = []string{"Write", "WriteByte", "WriteRune", "WriteString", "ReadFrom"}
+
+// keeps are the names of a buffer's methods that neither hand out its storage nor hand it to a reader or a writer of
+// the code's, so that one called on a buffer held as a value, which takes its address, keeps no pointer to it: its
+// writes but ReadFrom, Grow, Reset, Truncate, Len, Cap, Available, String and the Read and Unread methods. Bytes,
+// AvailableBuffer and Next hand out a slice that shares the buffer's storage, and ReadFrom and WriteTo hand it to an
+// io.Reader's Read or an io.Writer's Write, which may keep it.
+var keeps = []string{
+	"Write", "WriteByte", "WriteRune", "WriteString", "Grow", "Reset", "Truncate", "Len", "Cap", "Available", "String",
+	"Read", "ReadByte", "ReadBytes", "ReadRune", "ReadString", "UnreadByte", "UnreadRune",
+}
+
+// writesInto reports whether fn is one of a buffer's write methods, promoted from an embedded buffer too.
+func writesInto(fn *types.Func) bool { return isOfBuffer(fn, writes) }
+
+// isOfBuffer reports whether fn is a buffer's method named one of among, promoted from an embedded buffer too.
+func isOfBuffer(fn *types.Func, among []string) bool {
+	recv := fn.Signature().Recv()
+	if recv == nil || !slices.Contains(among, fn.Name()) {
+		return false
+	}
+	named := names.Named(recv.Type())
+	return named != nil && slices.Contains(Buffers, names.Full(named.Obj()))
+}
+
+// isKeeping reports whether sel is called, and is a buffer's method that keeps no pointer to it (keeps).
+func (x *Index) isKeeping(sel *ast.SelectorExpr) bool {
+	fn, ok := x.info.Selections[sel].Obj().(*types.Func)
+	return ok && x.called[sel.Sel] && isOfBuffer(fn, keeps)
+}
+
+// isWriter reports whether sel is a buffer's write method taken as a value, whose calls write into the buffer what no
+// call the index records shows.
+func (x *Index) isWriter(sel *ast.SelectorExpr) bool {
+	s := x.info.Selections[sel]
+	if s == nil || s.Kind() != types.MethodVal || x.called[sel.Sel] {
+		return false
+	}
+	fn, ok := s.Obj().(*types.Func)
+	return ok && writesInto(fn)
+}
+
+// encode is a JSON encoder's method that writes what it is handed into the writer the encoder was made over.
+const encode = "(*encoding/json.Encoder).Encode"
+
+// giveEncoded gives, once the files are recorded, the buffer each JSON encoder an Encode call is made on was made over
+// (EncodesInto) each value the call is handed, as a buffer's write method does.
+func (x *Index) giveEncoded() {
+	for _, call := range x.encodes {
+		if buf := x.FindEncoderBuffer(ast.Unparen(call.Fun).(*ast.SelectorExpr).X); buf != nil {
+			for _, arg := range call.Args {
+				x.give(buf, value{arg, -1}, true)
+			}
+		}
+	}
+}
+
+// FindEncoderBuffer is the buffer an encoder was made over, or nil: enc is json.NewEncoder(buf) of a buffer (Buffers),
+// or a local the package shows every value of (not Opened) whose sole value is one.
+func (x *Index) FindEncoderBuffer(enc ast.Expr) ast.Expr {
+	enc = ast.Unparen(enc)
+	if id, ok := enc.(*ast.Ident); ok {
+		v, ok := x.info.Uses[id].(*types.Var)
+		if !ok || x.IsOpened(v) || len(x.values[v]) != 1 || x.values[v][0].expr == nil || x.values[v][0].result >= 0 {
+			return nil
+		}
+		enc = ast.Unparen(x.values[v][0].expr)
+	}
+	call, ok := enc.(*ast.CallExpr)
+	if !ok || len(call.Args) != 1 || names.Full(typeutil.StaticCallee(x.info, call)) != "encoding/json.NewEncoder" {
+		return nil
+	}
+	if named := names.Named(x.info.TypeOf(call.Args[0])); named != nil && slices.Contains(Buffers, names.Full(named.Obj())) {
+		return call.Args[0]
+	}
+	return nil
+}
+
+// giveSelected gives the receiver of each method sel, a method's selection called or not, may run what sel selects it
+// on.
+func (x *Index) giveSelected(sel *ast.SelectorExpr) {
+	s := x.info.Selections[sel]
+	if s == nil || s.Kind() != types.MethodVal {
+		return
+	}
+	for _, target := range x.listReached(s.Obj().(*types.Func)) {
+		if recv := x.recvs[target]; recv != nil {
+			x.values[recv] = append(x.values[recv], value{sel.X, -1})
+		}
+	}
+}
+
+// hasFieldsOnly reports whether t, through a pointer, is a struct, so that a write through a value of it is a write
+// into one of its fields, which the index tracks by field.
+func hasFieldsOnly(t types.Type) bool {
+	if ptr, ok := t.Underlying().(*types.Pointer); ok {
+		t = ptr.Elem()
+	}
+	_, ok := t.Underlying().(*types.Struct)
+	return ok
+}
+
+// IsReference reports whether a value of type t refers to what a write through it changes: a pointer, slice, map or
+// channel.
+func IsReference(t types.Type) bool {
+	switch t.Underlying().(type) {
+	case *types.Pointer, *types.Slice, *types.Map, *types.Chan:
+		return true
+	}
+	return false
+}
+
+// CanAlias reports whether x names a variable, a field or an element, or takes one's address, so that a variable given
+// x refers to what x does: what a write through it changes. A composite literal's address is a new value.
+func CanAlias(info *types.Info, x ast.Expr) bool {
+	switch x := ast.Unparen(x).(type) {
+	case *ast.Ident:
+		_, ok := info.ObjectOf(x).(*types.Var)
+		return ok
+	case *ast.SelectorExpr:
+		if sel := info.Selections[x]; sel != nil {
+			return sel.Kind() == types.FieldVal
+		}
+		_, ok := info.ObjectOf(x.Sel).(*types.Var) // another package's variable
+		return ok
+	case *ast.IndexExpr, *ast.SliceExpr, *ast.StarExpr:
+		return true
+	case *ast.UnaryExpr:
+		return x.Op == token.AND && CanAlias(info, x.X)
+	}
+	return false
+}
+
+// ListAliased are the values v, a local, was given that it may alias (CanAlias), each a variable, a field or an
+// element, or its address, which a write through v changes too: by an assignment, a range, or one of a comma-ok's
+// values, but not what is written into a part of v.
+func (x *Index) ListAliased(v *types.Var) []ast.Expr {
+	var aliased []ast.Expr
+	for _, val := range x.values[v] {
+		if x.isAliasExcluded(v, val) {
+			aliased = append(aliased, val.expr)
+		}
+	}
+	return aliased
+}
+
+// isAliasExcluded reports whether a value excludes writes into a part of v. A comma-ok's value can alias what it reads,
+// but its ok holds nothing.
+func (x *Index) isAliasExcluded(v *types.Var, val value) bool {
+	return val.expr != nil && val.result <= 0 && CanAlias(x.info, val.expr) && !slices.Contains(x.written[v], val.expr)
 }

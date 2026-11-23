@@ -37,7 +37,7 @@ func Leaves(n int, err error) {
 }
 
 // Followed: parentheses, conversions but to a type with methods, a constant's as a variable's, and the operands of
-// errors.Join and fmt.Errorf (given.Operands), each to its leaf.
+// errors.Join and fmt.Errorf (given.ListCallOperands), each to its leaf.
 func Followed(n int) {
 	check(("constant"))
 	check(string("constant"))
@@ -129,7 +129,7 @@ func (q quote) Lenient() { lenient(q) }
 
 // calling hands the exported function and method values another package might hand them too.
 func calling(chat string) {
-	Called(errors.New(chat))              // want `lenient is given errors.New\(chat\)`
+	Called(errors.New(chat))             // want `lenient is given errors.New\(chat\)`
 	quote(strconv.Quote(chat)).Lenient() // want `lenient is given quote\(strconv.Quote\(chat\)\)`
 	into := make([]error, 1)
 	Fill(into, chat)

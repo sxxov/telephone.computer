@@ -36,10 +36,10 @@ type node struct {
 	result int
 }
 
-// leaf is one leaf a walk reaches: an expression it does not follow, and which of a call's results (result < 0 for
+// walkLeaf is one leaf a walk reaches: an expression it does not follow, and which of a call's results (result < 0 for
 // its one value, or every one), or, hidden, the expression that names a value the package does not show, which a
 // walk that is not Open does not trust.
-type leaf struct {
+type walkLeaf struct {
 	expr   ast.Expr
 	result int
 	hidden bool
@@ -52,7 +52,7 @@ type leaf struct {
 // no cycle came back from below is decided with its cycle's members, the values reached after it still undecided:
 // each reaches what it reaches, and it them, so each is decided with its leaves.
 type memo struct {
-	decided  map[node][]leaf
+	decided  map[node][]walkLeaf
 	visiting map[node]int
 	members  []node
 	low      int
@@ -105,9 +105,9 @@ func (w *Walk) ReturnLeaves(callee ast.Node, result int, yield func(leaf ast.Exp
 }
 
 // once hands yield each leaf once.
-func once(yield func(leaf ast.Expr, result int, hidden bool)) func(leaf) bool {
-	seen := map[leaf]bool{}
-	return func(l leaf) bool {
+func once(yield func(leaf ast.Expr, result int, hidden bool)) func(walkLeaf) bool {
+	seen := map[walkLeaf]bool{}
+	return func(l walkLeaf) bool {
 		if !seen[l] {
 			seen[l] = true
 			yield(l.expr, l.result, l.hidden)
@@ -121,7 +121,7 @@ func once(yield func(leaf ast.Expr, result int, hidden bool)) func(leaf) bool {
 // first in the order of the member the walk reached first, so two members of one cycle name the same leaf.
 func (w *Walk) Untrusted(x ast.Expr) ast.Expr {
 	var at ast.Expr
-	w.fold(x, func(l leaf) bool {
+	w.fold(x, func(l walkLeaf) bool {
 		if l.hidden || !w.Leaf(l.expr) {
 			at = l.expr
 		}
@@ -131,7 +131,7 @@ func (w *Walk) Untrusted(x ast.Expr) ast.Expr {
 }
 
 // fold hands add each leaf x reaches, until add returns false.
-func (w *Walk) fold(x ast.Expr, add func(leaf) bool) {
+func (w *Walk) fold(x ast.Expr, add func(walkLeaf) bool) {
 	w.start()
 	w.leaves(value{x, -1}, add)
 }
@@ -139,18 +139,18 @@ func (w *Walk) fold(x ast.Expr, add func(leaf) bool) {
 // start makes the walk's memo, once.
 func (w *Walk) start() {
 	if w.memo == nil {
-		w.memo = &memo{decided: map[node][]leaf{}, visiting: map[node]int{}, low: unreached}
+		w.memo = &memo{decided: map[node][]walkLeaf{}, visiting: map[node]int{}, low: unreached}
 	}
 }
 
 // leaves hands add each leaf v reaches, and reports whether add took every one.
-func (w *Walk) leaves(v value, add func(leaf) bool) bool {
+func (w *Walk) leaves(v value, add func(walkLeaf) bool) bool {
 	x := ast.Unparen(v.expr)
 	switch tv := w.info.Types[x]; {
 	case tv.IsNil():
 		return true
 	case tv.Value != nil: // a constant, whole: what it is made of, such as a conversion's operand, it no longer is
-		return add(leaf{x, -1, false})
+		return add(walkLeaf{x, -1, false})
 	case v.result > 0 && !isCall(x): // a comma-ok's ok
 		return true
 	}
@@ -158,7 +158,7 @@ func (w *Walk) leaves(v value, add func(leaf) bool) bool {
 		if operands, ok := w.Follow(x); ok {
 			for _, operand := range operands {
 				if ast.Unparen(operand) == x {
-					if !add(leaf{x, v.result, false}) {
+					if !add(walkLeaf{x, v.result, false}) {
 						return false
 					}
 				} else if !w.leaves(value{operand, -1}, add) {
@@ -184,7 +184,7 @@ func (w *Walk) leaves(v value, add func(leaf) bool) bool {
 		if key := w.callee(x); key != nil {
 			return w.all(x, node{key, v.result}, w.results(key, v.result), add)
 		}
-		if callees := w.Followed(x); len(callees) > 0 {
+		if callees := w.ListFollowedRuns(x); len(callees) > 0 {
 			var values []value
 			for _, callee := range callees {
 				values = append(values, w.results(w.key(callee), v.result)...)
@@ -192,7 +192,7 @@ func (w *Walk) leaves(v value, add func(leaf) bool) bool {
 			return w.all(x, node{x, v.result}, values, add)
 		}
 	}
-	return add(leaf{x, v.result, false})
+	return add(walkLeaf{x, v.result, false})
 }
 
 func isCall(x ast.Expr) bool {
@@ -201,8 +201,8 @@ func isCall(x ast.Expr) bool {
 }
 
 // variable hands add the leaves v, which x names, reaches: unless Open, first x, hidden, when v is open.
-func (w *Walk) variable(x ast.Expr, v *types.Var, add func(leaf) bool) bool {
-	if !w.Open && w.Opened(v) && !add(leaf{x, -1, true}) {
+func (w *Walk) variable(x ast.Expr, v *types.Var, add func(walkLeaf) bool) bool {
+	if !w.Open && w.IsOpened(v) && !add(walkLeaf{x, -1, true}) {
 		return false
 	}
 	key := node{v, -1}
@@ -256,7 +256,7 @@ func (w *Walk) results(key any, result int) []value {
 // all hands add the leaves values, all that key is given or returns, reach; x names a value no expression shows. One
 // reached and not yet decided adds none: a cycle adds no leaf, and a cycle's member hands its leaves to the value it
 // was reached from, which hands them on to the value the cycle came back to.
-func (w *Walk) all(x ast.Expr, key node, values []value, add func(leaf) bool) bool {
+func (w *Walk) all(x ast.Expr, key node, values []value, add func(walkLeaf) bool) bool {
 	m := w.memo
 	if decided, ok := m.decided[key]; ok {
 		return each(decided, add)
@@ -269,9 +269,9 @@ func (w *Walk) all(x ast.Expr, key node, values []value, add func(leaf) bool) bo
 	m.reached++
 	m.visiting[key], m.low = at, unreached
 	m.members = append(m.members, key)
-	var found []leaf
-	seen := map[leaf]bool{}
-	collect := func(l leaf) bool {
+	var found []walkLeaf
+	seen := map[walkLeaf]bool{}
+	collect := func(l walkLeaf) bool {
 		if !seen[l] {
 			seen[l] = true
 			found = append(found, l)
@@ -283,7 +283,7 @@ func (w *Walk) all(x ast.Expr, key node, values []value, add func(leaf) bool) bo
 		case v.expr != nil:
 			w.leaves(v, collect)
 		case !w.Open: // a value no expression shows, which an Open walk trusts as it does an open variable's
-			collect(leaf{x, key.result, true})
+			collect(walkLeaf{x, key.result, true})
 		}
 	}
 	if m.low >= at { // no cycle came back to a value reached before this one: it and its cycle's members are decided
@@ -298,7 +298,7 @@ func (w *Walk) all(x ast.Expr, key node, values []value, add func(leaf) bool) bo
 }
 
 // each hands add each of leaves, and reports whether it took every one.
-func each(leaves []leaf, add func(leaf) bool) bool {
+func each(leaves []walkLeaf, add func(walkLeaf) bool) bool {
 	for _, l := range leaves {
 		if !add(l) {
 			return false

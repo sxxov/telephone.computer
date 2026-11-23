@@ -15,12 +15,12 @@ import (
 	"telephone.computer/tools/internal/given"
 )
 
-// analyzer reports each of the package's functions taken as a value, and where what a call of check or lenient is
-// given reaches a value the walk does not trust. Its walks follow a conversion to a type with no methods, an index,
-// a slice, a dereference, a unary operand, a literal's elements, append's operands and those of errors.Join and
-// fmt.Errorf; another builtin's result holds nothing, and recover's is a leaf; a call of whole is a leaf whole. Their leaves' trust test trusts a
-// constant of a type with no methods and a call of trusted. check trusts no open variable, and lenient every one. It
-// also reports each leaf check's walk reaches from what a call of leaves is given, and which are hidden.
+// analyzer reports each of the package's functions taken as a value, and where what a call of check or lenient is given
+// reaches a value the walk does not trust. Its walks follow a conversion to a type with no methods, an index, a slice,
+// a dereference, a unary operand, a literal's elements, append's operands and those of errors.Join and fmt.Errorf;
+// another builtin's result holds nothing, and recover's is a leaf; a call of whole is a leaf whole. Their leaves' trust
+// test trusts a constant of a type with no methods and a call of trusted. check trusts no open variable, and lenient
+// every one. It also reports each leaf check's walk reaches from what a call of leaves is given, and which are hidden.
 var analyzer = &analysis.Analyzer{
 	Name:     "giventest",
 	Doc:      "reports where what check and lenient are given reaches an untrusted value",
@@ -62,7 +62,7 @@ func run(pass *analysis.Pass) (any, error) {
 				}
 				return nil, b.Name() != "recover" // make, len and the rest hold none; recover is a leaf
 			}
-			return given.Operands(pass.TypesInfo, x)
+			return given.ListCallOperands(pass.TypesInfo, x)
 		}
 		return nil, false
 	}
@@ -79,7 +79,7 @@ func run(pass *analysis.Pass) (any, error) {
 	for _, file := range pass.Files {
 		ast.Inspect(file, func(node ast.Node) bool {
 			if id, ok := node.(*ast.Ident); ok {
-				if fn, ok := pass.TypesInfo.Uses[id].(*types.Func); ok && fn.Pkg() == pass.Pkg && index.Valued(id) {
+				if fn, ok := pass.TypesInfo.Uses[id].(*types.Func); ok && fn.Pkg() == pass.Pkg && index.IsValued(id) {
 					pass.Reportf(id.Pos(), "%s is taken as a value", id.Name)
 				}
 			}
@@ -102,7 +102,7 @@ func run(pass *analysis.Pass) (any, error) {
 func reportInputs(pass *analysis.Pass, walk *given.Walk, name string, arg ast.Expr) {
 	switch name {
 	case "rootOf":
-		if v := walk.Root(arg); v != nil {
+		if v := walk.FindRoot(arg); v != nil {
 			pass.Reportf(arg.Pos(), "root is %s", v.Name())
 		} else {
 			pass.Reportf(arg.Pos(), "no variable root")
@@ -112,7 +112,7 @@ func reportInputs(pass *analysis.Pass, walk *given.Walk, name string, arg ast.Ex
 			pass.Reportf(input.Pos(), "writer input %s", types.ExprString(input))
 		}
 	case "writtenInputs":
-		if v, ok := pass.TypesInfo.ObjectOf(ident(arg)).(*types.Var); ok && len(walk.Written(v)) > 0 {
+		if v, ok := pass.TypesInfo.ObjectOf(ident(arg)).(*types.Var); ok && len(walk.ListWritten(v)) > 0 {
 			pass.Reportf(arg.Pos(), "%s is written to", v.Name())
 		}
 	case "leaves":

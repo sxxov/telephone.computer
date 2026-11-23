@@ -192,7 +192,7 @@ func (c *checker) checkSelector(sel *ast.SelectorExpr) {
 	if _, ok := c.messageAt(fn); !ok {
 		return
 	}
-	if selection.Kind() == types.MethodVal && !c.index.Valued(sel.Sel) {
+	if selection.Kind() == types.MethodVal && !c.index.IsValued(sel.Sel) {
 		return
 	}
 	c.pass.Reportf(sel.Sel.Pos(), "%s taken as a value logs a message no rule sees: call it, with a constant message",
@@ -202,7 +202,7 @@ func (c *checker) checkSelector(sel *ast.SelectorExpr) {
 // checkIdent reports slog.NewRecord taken as a value, whose message no call shows.
 func (c *checker) checkIdent(id *ast.Ident) {
 	if fn, ok := c.pass.TypesInfo.Uses[id].(*types.Func); ok && names.Full(fn) == slogPath+".NewRecord" &&
-		c.index.Valued(id) {
+		c.index.IsValued(id) {
 		c.pass.Reportf(id.Pos(), "slog.NewRecord taken as a value makes a record whose message no rule sees: call it, "+
 			"with a constant message")
 	}

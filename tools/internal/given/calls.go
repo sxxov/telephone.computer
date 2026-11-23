@@ -26,7 +26,7 @@ func (x *Index) recordCall(call *ast.CallExpr) {
 		x.call(call, lit)
 		return
 	}
-	x.handed(call)
+	x.noteHandedRuns(call)
 	fn, _ := typeutil.Callee(x.info, call).(*types.Func)
 	if fn == nil {
 		if b, ok := x.info.Uses[names.Ident(call.Fun)].(*types.Builtin); ok && len(call.Args) > 1 {
@@ -44,7 +44,7 @@ func (x *Index) recordCall(call *ast.CallExpr) {
 		return
 	}
 	x.recordWriterCall(call, fn)
-	if i, ok := Destination(x.info, call); ok && i < len(call.Args) {
+	if i, ok := FindCallDestination(x.info, call); ok && i < len(call.Args) {
 		x.destination(call, fn, i)
 		if fn.Pkg() != x.pkg {
 			return
@@ -52,14 +52,14 @@ func (x *Index) recordCall(call *ast.CallExpr) {
 	}
 	if sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr); ok {
 		switch s := x.info.Selections[sel]; {
-		case s != nil && s.Kind() == types.MethodExpr && ofBuffer(fn, writes):
+		case s != nil && s.Kind() == types.MethodExpr && isOfBuffer(fn, writes):
 			if len(call.Args) > 0 {
 				x.opened(call.Args[0])
 			}
 			return
 		case s != nil && s.Kind() == types.MethodExpr:
 			args := x.args(call)
-			for _, target := range x.reached(fn) {
+			for _, target := range x.listReached(fn) {
 				if recv := x.recvs[target]; recv != nil && len(args) > 0 {
 					x.values[recv] = append(x.values[recv], args[0])
 				}
@@ -75,7 +75,7 @@ func (x *Index) recordCall(call *ast.CallExpr) {
 			return
 		}
 	}
-	for _, target := range x.reached(fn) {
+	for _, target := range x.listReached(fn) {
 		x.call(call, target)
 	}
 }
@@ -119,18 +119,6 @@ func (x *Index) destination(call *ast.CallExpr, fn *types.Func, i int) {
 	}
 }
 
-// reached are the functions a call of fn may run that the index tracks: fn's origin, or for one of the package's
-// unexported interface methods each of its methods of that name.
-func (x *Index) reached(fn *types.Func) []*types.Func {
-	if recv := fn.Signature().Recv(); recv != nil && types.IsInterface(recv.Type()) {
-		if fn.Pkg() == x.pkg && !fn.Exported() {
-			return x.methods[fn.Name()]
-		}
-		return nil
-	}
-	return []*types.Func{fn.Origin()}
-}
-
 // call records what a call gives key's tracked parameters (args).
 func (x *Index) call(call *ast.CallExpr, key any) { x.hand(key, x.args(call)) }
 
@@ -144,178 +132,6 @@ func (x *Index) hand(key any, args []value) {
 		p := params[min(i, len(params)-1)]
 		x.values[p] = append(x.values[p], arg)
 	}
-}
-
-// openParams opens the parameters of each function a use of fn other than a call may run.
-func (x *Index) openParams(fn *types.Func) {
-	for _, target := range x.reached(fn) {
-		for _, p := range x.params[target] {
-			x.open[p] = true
-		}
-	}
-}
-
-// lateIn marks each named result of a function's type that a deferred call may set after any return: one a function
-// literal in its body assigns, and one the body addresses, by & or a method's pointer receiver.
-func (x *Index) lateIn(body *ast.BlockStmt, ftype *ast.FuncType) {
-	named := map[*types.Var]bool{}
-	if ftype.Results != nil {
-		for _, field := range ftype.Results.List {
-			for _, name := range field.Names {
-				if v, ok := x.info.Defs[name].(*types.Var); ok {
-					named[v] = true
-				}
-			}
-		}
-	}
-	if body == nil || len(named) == 0 {
-		return
-	}
-	late := func(target ast.Expr) {
-		if v := x.Root(target); v != nil && named[v] {
-			x.late[v] = true
-		}
-	}
-	ast.Inspect(body, func(node ast.Node) bool {
-		switch node := node.(type) {
-		case *ast.UnaryExpr:
-			if node.Op == token.AND {
-				late(node.X)
-			}
-		case *ast.SelectorExpr:
-			if x.addressed(node) {
-				late(node.X)
-			}
-		case *ast.FuncLit:
-			ast.Inspect(node.Body, func(node ast.Node) bool {
-				switch node := node.(type) {
-				case *ast.AssignStmt:
-					for _, target := range node.Lhs {
-						late(target)
-					}
-				case *ast.IncDecStmt:
-					late(node.X)
-				case *ast.RangeStmt:
-					late(node.Key)
-					late(node.Value)
-				}
-				return true
-			})
-		}
-		return true
-	})
-}
-
-// Root is the variable expr names through fields, indexes, slices, dereferences and address-taking, or nil.
-func (x *Index) Root(expr ast.Expr) *types.Var {
-	switch expr := ast.Unparen(expr).(type) {
-	case *ast.Ident:
-		v, _ := x.info.ObjectOf(expr).(*types.Var)
-		return v
-	case *ast.SelectorExpr:
-		if sel := x.info.Selections[expr]; sel != nil && sel.Kind() == types.FieldVal {
-			return x.Root(expr.X)
-		}
-	case *ast.IndexExpr:
-		return x.Root(expr.X)
-	case *ast.StarExpr:
-		return x.Root(expr.X)
-	case *ast.SliceExpr:
-		return x.Root(expr.X)
-	case *ast.UnaryExpr:
-		if expr.Op == token.AND {
-			return x.Root(expr.X)
-		}
-	}
-	return nil
-}
-
-// handBack gives what a function writes through each tracked parameter to each value the parameter is given, as to
-// a call's argument &err or p, and what is written through a local into what it refers to to each variable, field or
-// element it aliases, until none is given more: a function may write through its parameter what its callee wrote
-// through its own, or through a local that aliases it.
-func (x *Index) handBack() {
-	done, reached := map[[2]ast.Expr]bool{}, map[[2]ast.Expr]bool{} // each pass's pairs: only the alias pass reaches
-	for added := true; added; {
-		added = false
-		for v, ws := range x.through {
-			if v.Kind() == types.RecvVar && fieldsOnly(v.Type()) { // what it writes through itself, its fields hold
-				continue // its values hold what was written into their fields, which they do not alias
-			}
-			for _, w := range ws {
-				for _, src := range x.values[v] {
-					if !x.aliases(v, src) || reached[[2]ast.Expr{src.expr, w}] {
-						continue
-					}
-					reached[[2]ast.Expr{src.expr, w}] = true
-					x.give(src.expr, value{w, -1}, true)
-					x.reach(src.expr, w)
-					added = true
-				}
-			}
-		}
-		for _, params := range x.params {
-			for _, p := range params {
-				for _, w := range x.written[p] {
-					for _, arg := range x.values[p] {
-						if arg.expr == nil || arg.result >= 0 || done[[2]ast.Expr{arg.expr, w}] {
-							continue
-						}
-						done[[2]ast.Expr{arg.expr, w}] = true
-						x.give(arg.expr, value{w, -1}, true)
-						added = true
-					}
-				}
-			}
-		}
-	}
-}
-
-// Files are the package's files the index holds: its own code, neither tests nor generated (scope.CodeFile). A rule
-// that judges code by the index judges these, since what the index does not hold it does not show.
-func (x *Index) Files() []*ast.File { return x.files }
-
-// Valued reports whether id, an identifier of the index's files, names what it names other than as the function a
-// call calls, through parentheses, a selector and an instantiation (names.Ident): a function so named is a value, whose
-// calls no expression shows.
-func (x *Index) Valued(id *ast.Ident) bool { return !x.called[id] }
-
-// Opened reports whether v may be given a value the package does not show: an open variable, an exported field, a
-// field of another package, a package's variable (which the index does not follow), or a function's variable the
-// index does not track.
-func (x *Index) Opened(v *types.Var) bool {
-	switch {
-	case v.IsField():
-		return v.Pkg() != x.pkg || v.Exported() || x.open[v.Origin()]
-	case v.Pkg() == nil || v.Parent() == v.Pkg().Scope():
-		return true
-	}
-	_, tracked := x.values[v]
-	return x.open[v] || !tracked
-}
-
-// Written is what the package writes into a part of v: through a field, an index, a slice, a dereference or a send,
-// by append or copy, by a buffer's write method, or through a parameter v was handed to.
-func (x *Index) Written(v *types.Var) []ast.Expr { return x.written[v] }
-
-// Late reports whether v is a named result a function literal assigns or addresses, which a deferred call may set
-// after any return.
-func (x *Index) Late(v *types.Var) bool { return x.late[v] }
-
-// Returns are the values lit's returns give, each once, but those of the literals inside it: what a return names, a
-// bare return's named results, and a named result a deferred call may set (Late).
-func (x *Index) Returns(lit *ast.FuncLit) []ast.Expr {
-	var all []ast.Expr
-	seen := map[ast.Expr]bool{}
-	for _, ret := range x.returns[lit] {
-		for _, v := range ret {
-			if v.expr != nil && !seen[v.expr] {
-				seen[v.expr] = true
-				all = append(all, v.expr)
-			}
-		}
-	}
-	return all
 }
 
 // destinations are, by function, the argument a function writes into what its other arguments or its receiver hold.
@@ -369,10 +185,10 @@ func (x *Index) runs(t types.Type, seen map[types.Type]bool) bool {
 	return false
 }
 
-// Destination is the argument call writes into what its other arguments or its receiver hold, and true: a decoder's,
-// errors.As's target, io's readers' buffer, utf8.EncodeRune's, or a Read or ReadAt method's first; or 0 and false for
-// another call. Each analyzer that follows what such a call writes asks it.
-func Destination(info *types.Info, call *ast.CallExpr) (int, bool) {
+// FindCallDestination is the argument call writes into what its other arguments or its receiver hold, and true: a
+// decoder's, errors.As's target, io's readers' buffer, utf8.EncodeRune's, or a Read or ReadAt method's first; or 0 and
+// false for another call. Each analyzer that follows what such a call writes asks it.
+func FindCallDestination(info *types.Info, call *ast.CallExpr) (int, bool) {
 	if fn := typeutil.StaticCallee(info, call); fn != nil {
 		if i, ok := destinations[fn.FullName()]; ok {
 			return i, true
@@ -386,9 +202,9 @@ func Destination(info *types.Info, call *ast.CallExpr) (int, bool) {
 	return 0, false
 }
 
-// Operands are the values errors.Join or fmt.Errorf makes its error of, the format included, and true; or nil and
-// false for another call. Each analyzer that follows an error's making through them asks it.
-func Operands(info *types.Info, call *ast.CallExpr) ([]ast.Expr, bool) {
+// ListCallOperands are the values errors.Join or fmt.Errorf makes its error of, the format included, and true; or nil
+// and false for another call. Each analyzer that follows an error's making through them asks it.
+func ListCallOperands(info *types.Info, call *ast.CallExpr) ([]ast.Expr, bool) {
 	switch names.Full(typeutil.Callee(info, call)) {
 	case "errors.Join", "fmt.Errorf":
 		return call.Args, true

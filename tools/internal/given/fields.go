@@ -92,7 +92,7 @@ func (x *Index) followFields() {
 	}
 	for v, values := range x.values {
 		_, isFunc := v.Type().Underlying().(*types.Signature)
-		if !v.IsField() || !isFunc || x.Opened(v) || len(values) == 0 {
+		if !v.IsField() || !isFunc || x.IsOpened(v) || len(values) == 0 {
 			continue
 		}
 		x.fields[v] = true

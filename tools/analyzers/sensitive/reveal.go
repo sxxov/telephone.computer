@@ -250,7 +250,7 @@ func (f *revealWalk) called(call *ast.CallExpr, i int) mark {
 		return m
 	case fn == nil:
 		var m mark
-		for _, callee := range f.known.Followed(call) {
+		for _, callee := range f.known.ListFollowedRuns(call) {
 			m |= f.returned_(callee, i)
 		}
 		return m
@@ -271,7 +271,7 @@ func (f *revealWalk) called(call *ast.CallExpr, i int) mark {
 			return f.returned_(decl, i)
 		}
 		return 0
-	case f.holdsError(t) && fn.Pkg().Path() != "errors", !given.Pure(fn) && !f.consumes(call):
+	case f.holdsError(t) && fn.Pkg().Path() != "errors", !given.RunsPure(fn) && !f.consumes(call):
 		return 0
 	case names.Number(t):
 		var m mark
@@ -291,7 +291,7 @@ func (f *revealWalk) called(call *ast.CallExpr, i int) mark {
 			m |= f.walked(sel.X)
 		}
 	}
-	callees, _ := f.known.FuncArgs(call)
+	callees, _ := f.known.ListRunArgs(call)
 	for _, callee := range callees {
 		for i := range f.countResults(callee) {
 			m |= f.returned_(callee, i)
@@ -408,8 +408,9 @@ func (f *revealWalk) readTypedIn(t types.Type, seen map[types.Type]bool) mark {
 }
 
 // settle decides what each of the package's struct fields holds (byField), which typed and judged read: what the
-// package gives it, and what a decoder writes into a value that holds it (given.Destination) where it may hold text;
-// and what it is given whole (wholeField); and every value of the package's files (deciding), until none holds more.
+// package gives it, and what a decoder writes into a value that holds it (given.FindCallDestination) where it may hold
+// text; and what it is given whole (wholeField); and every value of the package's files (deciding), until none holds
+// more.
 func (f *revealWalk) settle() {
 	info := f.pass.TypesInfo
 	var fields []*types.Var
@@ -422,7 +423,7 @@ func (f *revealWalk) settle() {
 	for _, file := range f.known.Files() {
 		ast.Inspect(file, func(node ast.Node) bool {
 			if call, ok := node.(*ast.CallExpr); ok {
-				if i, ok := given.Destination(info, call); ok && i < len(call.Args) {
+				if i, ok := given.FindCallDestination(info, call); ok && i < len(call.Args) {
 					into = append(into, call)
 				}
 			}
@@ -447,7 +448,7 @@ func (f *revealWalk) settle() {
 			whole[v] |= f.readField(v, true)
 		}
 		for _, call := range into {
-			i, _ := given.Destination(info, call)
+			i, _ := given.FindCallDestination(info, call)
 			if t := info.TypeOf(call.Args[i]); holdsText(t, map[types.Type]bool{}) {
 				f.fillField(t, f.readHanded(call, i), held, map[types.Type]bool{})
 			}

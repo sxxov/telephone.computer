@@ -39,7 +39,7 @@ func (c *checker) held(x ast.Expr, found func(at ast.Expr, fd protoreflect.Field
 			return false
 		case *ast.CallExpr:
 			if lit, ok := ast.Unparen(x.Fun).(*ast.FuncLit); ok {
-				for _, result := range c.walk.Returns(lit) {
+				for _, result := range c.walk.ListReturns(lit) {
 					c.held(result, found)
 				}
 			}
@@ -107,7 +107,7 @@ func (c *checker) followHeld(x ast.Expr) ([]ast.Expr, bool) {
 	case *ast.CallExpr:
 		var operands []ast.Expr
 		if lit, ok := ast.Unparen(x.Fun).(*ast.FuncLit); ok {
-			operands = c.walk.Returns(lit)
+			operands = c.walk.ListReturns(lit)
 		}
 		if scope.Sink(info, x) != "" {
 			return operands, true
