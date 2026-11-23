@@ -105,7 +105,8 @@ func (c *Connector) Send(ctx context.Context, chat int64, text Text) (int64, err
 			body, err = contentOf(file, nil)
 		}
 		if err != nil {
-			return 0, fmt.Errorf("send: %w", err)
+			// The error can quote the file's path, which can hold its name.
+			return 0, fmt.Errorf("send: %w", sensitive.NewErr(err))
 		}
 	}
 	pending, waiting := store.InFlight()

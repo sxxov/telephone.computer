@@ -16,6 +16,7 @@ import (
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/store"
 	coredb "telephone.computer/core/store/gen"
+	"telephone.computer/shared/sqlitetest"
 )
 
 // waiting is the row of a send from this device, at the user's nth time, that waits for its login to connect, in a
@@ -102,6 +103,38 @@ func TestASendWaitsForItsLoginToConnectThenGoes(t *testing.T) {
 		want := []coredb.Message{received("m1", 1, "hi"), fromApp("s1", 9, "hello"), fromApp("s2", 10, "bye")}
 		if !reflect.DeepEqual(got.parts, want) || !reflect.DeepEqual(went, []string{"hello", "bye"}) {
 			t.Errorf("connected: parts %+v and the network had %q; want %+v and hello, bye", got.parts, went, want)
+		}
+	})
+}
+
+// A send the user makes while their login is signed out, which no connection ends, fails for now, as bridgev2
+// answered, rather than waiting for a connection: the user signs in again before any send goes.
+func TestASendOfASignedOutLoginFailsRatherThanWaits(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		n := &network{}
+		b, err := start(t.Context(), coreSQLite.Open(t), sqlitetest.Empty.Open(t), n)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(b.bridge.Stop)
+		if err := b.send(sent(dm, "m1", alice, 1, text("hi"))); err != nil {
+			t.Fatal(err)
+		}
+		signedOut := status.BridgeState{StateEvent: status.StateBadCredentials}.Fill(b.login)
+		if err := b.bridge.Matrix.SendBridgeStatus(t.Context(), &signedOut); err != nil {
+			t.Fatal(err)
+		}
+		n.offline.Store(true)
+		if err := b.sendFromApp(t.Context(), dm, 9, "hello"); err != nil {
+			t.Fatal(err)
+		}
+		got, err := b.read(t.Context(), dm)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if last := got.parts[len(got.parts)-1]; last.Status != corev1.MessageStatus_MESSAGE_STATUS_FAILED_RETRYABLE {
+			t.Errorf("the send is %s; want failed for now", last.Status)
 		}
 	})
 }

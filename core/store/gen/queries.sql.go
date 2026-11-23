@@ -117,6 +117,18 @@ func (q *Queries) Chat(ctx context.Context, key string) (Chat, error) {
 	return i, err
 }
 
+const chatAccountState = `-- name: ChatAccountState :one
+SELECT a.state FROM chat AS c JOIN account AS a ON a.id = c.account_id WHERE c.id = ?1
+`
+
+// ChatAccountState is the last bridge state of the account a chat is in (account.state).
+func (q *Queries) ChatAccountState(ctx context.Context, chatID int64) (string, error) {
+	row := q.db.QueryRowContext(ctx, chatAccountState, chatID)
+	var state string
+	err := row.Scan(&state)
+	return state, err
+}
+
 const chatBar = `-- name: ChatBar :many
 SELECT c.key, c.kind = ?1 AS direct, c.title, c.avatar, c.muted_until, a.network, a.login_id
 FROM chat AS c

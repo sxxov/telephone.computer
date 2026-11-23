@@ -16,8 +16,7 @@ header alone for one that does not.
 The send side has the same decode: `createThumbnailAndGetSize` decodes the whole image to make the JPEG thumbnail of
 an image message the user sends, and of a link preview's image (`urlpreview.go`), and an image can be a file a
 contact sent the user, forwarded. It now reads the header first and makes no thumbnail of an image that declares more
-than 4096x4096 pixels, the largest photo WhatsApp sends; the message goes without one, as it does when the image does
-not decode. A non-image still fails with `image.ErrFormat`, which the callers already ignore for non-image files.
+than 4096x4096 pixels; the message goes without one, as it does when the image does not decode. A non-image still fails with `image.ErrFormat`, which the callers already ignore for non-image files.
 ---
 --- a/pkg/msgconv/urlpreview.go
 +++ b/pkg/msgconv/urlpreview.go

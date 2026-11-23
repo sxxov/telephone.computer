@@ -241,6 +241,10 @@ DELETE FROM outbox WHERE message_rowid NOT IN (SELECT rowid FROM message WHERE s
 -- name: WaitSend :exec
 UPDATE message SET status = @waiting WHERE rowid = @rowid AND status = @pending;
 
+-- ChatAccountState is the last bridge state of the account a chat is in (account.state).
+-- name: ChatAccountState :one
+SELECT a.state FROM chat AS c JOIN account AS a ON a.id = c.account_id WHERE c.id = @chat_id;
+
 -- WaitingLogin is the login of a chat that holds a send waiting for that login to connect: a later send to the chat
 -- waits behind it.
 -- name: WaitingLogin :one
