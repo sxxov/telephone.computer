@@ -15,7 +15,7 @@ class JvmConvention : Plugin<Project> {
         }
 }
 
-// testOnJUnit5 runs a module's tests on the JVM under JUnit 5, with kotlin.test's assertions. Only the Kotlin JVM
+// runTestsOnJUnit5 runs a module's tests on the JVM under JUnit 5, with kotlin.test's assertions. Only the Kotlin JVM
 // plugin adds kotlin.test's JUnit 5 artifact, so an Android module's tests take @Test from org.junit.jupiter.api.
 internal fun Project.runTestsOnJUnit5() {
     tasks.withType<Test>().configureEach {

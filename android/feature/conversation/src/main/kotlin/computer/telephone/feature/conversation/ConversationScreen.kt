@@ -152,7 +152,7 @@ private fun ConversationScreenLongSheetPreview() {
     TelephoneTheme {
         ConversationScreen(
             chat = sampleChat,
-            rows = sampleRows + makeSample("g", "Ana", LONG_MESSAGE, "2026-11-08T09:43:00Z"),
+            rows = sampleRows + makeSampleRow("g", "Ana", LONG_MESSAGE, "2026-11-08T09:43:00Z"),
             sheetOpen = true,
             onSend = {},
         )
@@ -185,18 +185,18 @@ private val sampleChat =
 
 private val sampleRows =
     listOf(
-        makeSample("a", "Ana", "Has everyone finished the last chapter?", "2026-11-08T08:58:00Z"),
-        makeSample("b", "", "Almost, two pages left", "2026-11-08T09:02:00Z", MessageStatus.READ),
-        makeSample("c", "Ben", "Same. No spoilers please", "2026-11-08T09:05:00Z"),
-        makeSample("d", "", "Thursday at seven still works for me", "2026-11-08T09:41:00Z", MessageStatus.DELIVERED)
+        makeSampleRow("a", "Ana", "Has everyone finished the last chapter?", "2026-11-08T08:58:00Z"),
+        makeSampleRow("b", "", "Almost, two pages left", "2026-11-08T09:02:00Z", MessageStatus.READ),
+        makeSampleRow("c", "Ben", "Same. No spoilers please", "2026-11-08T09:05:00Z"),
+        makeSampleRow("d", "", "Thursday at seven still works for me", "2026-11-08T09:41:00Z", MessageStatus.DELIVERED)
             .copy(run = RunPosition.FIRST),
-        makeSample("e", "", "The café on the corner?", "2026-11-08T09:41:30Z", MessageStatus.FAILED_RETRYABLE)
+        makeSampleRow("e", "", "The café on the corner?", "2026-11-08T09:41:30Z", MessageStatus.FAILED_RETRYABLE)
             .copy(run = RunPosition.MIDDLE),
-        makeSample("f", "", "I'll bring snacks", "2026-11-08T09:42:00Z", MessageStatus.PENDING)
+        makeSampleRow("f", "", "I'll bring snacks", "2026-11-08T09:42:00Z", MessageStatus.PENDING)
             .copy(run = RunPosition.LAST),
     )
 
-private fun makeSample(
+private fun makeSampleRow(
     key: String,
     sender: String,
     text: String,

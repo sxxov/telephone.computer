@@ -269,7 +269,7 @@ internal class SheetDrag(
 
     // What is left of a drag down once the sheet and the options' scroll have taken theirs, which goes over. Returns
     // it, all taken, so the options draw no overscroll at their top; a drag up's rest stays theirs, for their foot's.
-    fun post(left: Float): Float {
+    fun takeAfterScroll(left: Float): Float {
         if (left <= 0) return 0f
         over += left
         return left
@@ -281,7 +281,7 @@ internal class SheetDrag(
         scroll: ScrollState,
     ) {
         val rest = dy - takeBeforeScroll(dy)
-        post(rest + scroll.dispatchRawDelta(-rest))
+        takeAfterScroll(rest + scroll.dispatchRawDelta(-rest))
     }
 
     // Whether the drag that just ended collapses the sheet: past the sheet and the scroll, and collapse pixels down in
@@ -307,19 +307,14 @@ internal class SheetDrag(
                 available: Offset,
                 source: NestedScrollSource,
             ): Offset =
-                if (source ==
-                    NestedScrollSource.UserInput
-                ) {
-                    Offset(0f, takeBeforeScroll(available.y))
-                } else {
-                    Offset.Zero
-                }
+                if (source != NestedScrollSource.UserInput) Offset.Zero else Offset(0f, takeBeforeScroll(available.y))
 
             override fun onPostScroll(
                 consumed: Offset,
                 available: Offset,
                 source: NestedScrollSource,
-            ): Offset = if (source == NestedScrollSource.UserInput) Offset(0f, post(available.y)) else Offset.Zero
+            ): Offset =
+                if (source != NestedScrollSource.UserInput) Offset.Zero else Offset(0f, takeAfterScroll(available.y))
 
             override suspend fun onPreFling(available: Velocity): Velocity {
                 onRelease()

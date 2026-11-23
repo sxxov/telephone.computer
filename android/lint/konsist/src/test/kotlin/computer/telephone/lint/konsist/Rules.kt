@@ -6,11 +6,9 @@ import computer.telephone.lint.findings.Finding
 
 // The architecture rules. Each takes Kotlin files and returns what it finds, at the file's absolute path; every public
 // function here is one, and rules switches it on.
-val rules: List<
-    (
-        List<KoFileDeclaration>,
-    ) -> List<Finding>,
-> = listOf(::checkFeaturePackage, ::checkFeatureImport, ::checkFeatureAlias)
+typealias Rule = (List<KoFileDeclaration>) -> List<Finding>
+
+val rules: List<Rule> = listOf(::checkFeaturePackage, ::checkFeatureImport, ::checkFeatureAlias)
 
 // FeaturePackage: a feature module's code is in its own package, computer.telephone.feature.<area> or below it, so its
 // name says which module it is in.
@@ -34,13 +32,10 @@ fun checkFeatureImport(files: List<KoFileDeclaration>): List<Finding> =
         }
     }
 
-// What a feature module may not import, by prefix, and why. Another feature's package is the third. The bound core is
-// gomobile's core.api, under the same core package as core-client's core.client, so each is named.
-private val forbiddenImports =
-    mapOf(
-        "computer.telephone.core.binding." to "is the bound core's: call core-client's CoreAPI",
-        "computer.telephone.core.api." to "is the bound core's: call core-client's CoreAPI",
-    )
+// Everything under the core package but core-client's core.client is the bound core's: core.binding, and each package
+// gomobile binds under -javapkg=computer.telephone.core, so a package bound later is forbidden too.
+private const val CORE = "computer.telephone.core."
+private const val CLIENT = "computer.telephone.core.client."
 
 private fun describeForbidden(
     name: String,
@@ -48,7 +43,8 @@ private fun describeForbidden(
 ): String? {
     val feature = "computer.telephone.feature."
     if (name.startsWith(feature) && !name.startsWith("$feature$area.")) return "is another feature's"
-    return forbiddenImports.entries.firstOrNull { name.startsWith(it.key) }?.value
+    val bound = name.startsWith(CORE) && !name.startsWith(CLIENT)
+    return if (bound) "is the bound core's: call core-client's CoreAPI" else null
 }
 
 // FeatureAlias: detekt's rules know colours, dimensions and fonts by their names (Color, dp, FontFamily), so a feature

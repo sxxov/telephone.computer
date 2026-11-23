@@ -13,7 +13,7 @@ import kotlin.test.assertTrue
 private const val SENTINEL = "sentinel-5d0a"
 
 // What a StrippingHandler hands on to the handler it replaced, for a throwable on the thread it is given.
-private fun passThroughHandler(throwable: Throwable): Throwable {
+private fun stripAndHandOn(throwable: Throwable): Throwable {
     val handed = mutableListOf<Throwable>()
     StrippingHandler { _, thrown -> handed += thrown }.uncaughtException(Thread.currentThread(), throwable)
     return handed.single()
@@ -97,7 +97,7 @@ class StrippingHandlerTest {
 
     @Test
     fun whenCopyingFailsAStandInWithNoFramesIsHandedOn() {
-        val copy = passThroughHandler(UnreadableException())
+        val copy = stripAndHandOn(UnreadableException())
 
         assertIs<StrippedThrowable>(copy)
         assertNull(copy.message)
@@ -133,7 +133,7 @@ class StrippingHandlerTest {
         val pattern = runCatching { Regex("$SENTINEL(") }.exceptionOrNull()!!
         val original = IllegalStateException(SENTINEL, parsing).apply { addSuppressed(pattern) }
 
-        val copy = passThroughHandler(original)
+        val copy = stripAndHandOn(original)
 
         assertIs<IllegalStateException>(copy)
         assertIs<NumberFormatException>(copy.cause)
@@ -149,7 +149,7 @@ class StrippingHandlerTest {
             NotedException(),
             ExceptionInInitializerError(QuotingException(SENTINEL)),
         ).forEach { original ->
-            val copy = passThroughHandler(original)
+            val copy = stripAndHandOn(original)
 
             assertIs<StrippedThrowable>(copy)
             assertCopied(original, copy)
@@ -162,7 +162,7 @@ class StrippingHandlerTest {
         val outer = IllegalStateException(SENTINEL, inner)
         inner.initCause(outer)
 
-        val copy = passThroughHandler(outer)
+        val copy = stripAndHandOn(outer)
 
         assertIs<IllegalArgumentException>(copy.cause)
         assertNull(copy.cause?.cause)
@@ -174,7 +174,7 @@ class StrippingHandlerTest {
         val shared = IllegalArgumentException(SENTINEL)
         val original = IllegalStateException(SENTINEL, shared).apply { addSuppressed(shared) }
 
-        val copy = passThroughHandler(original)
+        val copy = stripAndHandOn(original)
 
         assertSame(copy.cause, copy.suppressed.single())
         assertCopied(original, copy)

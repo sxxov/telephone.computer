@@ -48,13 +48,7 @@ class TimelineJankBenchmark {
     @After
     fun restoreTheKeyboardSetting() {
         val was = keyboardSetting ?: return
-        if (was ==
-            UNSET
-        ) {
-            runShell("settings delete secure $SHOW_IME")
-        } else {
-            runShell("settings put secure $SHOW_IME $was")
-        }
+        runShell(if (was == UNSET) "settings delete secure $SHOW_IME" else "settings put secure $SHOW_IME $was")
     }
 
     private fun runShell(command: String): String =

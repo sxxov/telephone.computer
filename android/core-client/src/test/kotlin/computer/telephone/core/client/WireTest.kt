@@ -129,11 +129,8 @@ class WireTest {
                 SendResponse.read(ProtoReader(readWire("refused_no_reason")))
             }
         assertEquals("missing core.v1.SendResponse.Refused.reason", missing.message)
-        assertFailsWith<CoreAPIException.Malformed> {
-            SendResponse.read(
-                ProtoReader(readWire("refused_unknown_reason")),
-            )
-        }
+        val unknownReason = readWire("refused_unknown_reason")
+        assertFailsWith<CoreAPIException.Malformed> { SendResponse.read(ProtoReader(unknownReason)) }
         assertFailsWith<CoreAPIException.Malformed> { SendResponse.read(ProtoReader(ByteArray(0))) }
     }
 
@@ -177,19 +174,15 @@ class WireTest {
         host.onTimeZone = { TimeZoneResponse(name = "UTC") }
         host.onWriteSecret = {}
         val method = "/core.v1.PlatformHostService/"
-        assertContentEquals(readWire("secret_found"), host.answer(method + "ReadSecret", readWire("secret_request")))
+        val request = readWire("secret_request")
+        assertContentEquals(readWire("secret_found"), host.answer(method + "ReadSecret", request))
         host.onReadSecret = { ReadSecretResponse.Missing }
-        assertContentEquals(readWire("secret_missing"), host.answer(method + "ReadSecret", readWire("secret_request")))
+        assertContentEquals(readWire("secret_missing"), host.answer(method + "ReadSecret", request))
         assertContentEquals(readWire("time_zone"), host.answer(method + "TimeZone", ByteArray(0)))
-        assertContentEquals(ByteArray(0), host.answer(method + "WriteSecret", readWire("secret_request")))
+        assertContentEquals(ByteArray(0), host.answer(method + "WriteSecret", request))
         val unknown = assertFailsWith<CoreAPIException.Malformed> { host.answer(method + "Nope", ByteArray(0)) }
         assertEquals("unknown method ${method}Nope", unknown.message)
-        assertFailsWith<CoreAPIException.Unimplemented> {
-            host.answer(
-                method + "DeleteSecret",
-                readWire("secret_request"),
-            )
-        }
+        assertFailsWith<CoreAPIException.Unimplemented> { host.answer(method + "DeleteSecret", request) }
     }
 
     // Only a field declared NONE prints. A secret such as the session token, raw content or a key reads [redacted] in

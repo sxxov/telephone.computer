@@ -72,13 +72,8 @@ class VerbFirst(
     ) {
         val message = describeFault(name, method, bool)
         val entity = Entity.atName(declaration)
-        if (message != null &&
-            !kept.holds(
-                name,
-                entity.location.filePath.absolutePath
-                    .toString(),
-            )
-        ) {
+        val file = entity.location.filePath
+        if (message != null && !kept.holds(name, file.absolutePath.toString())) {
             report(CodeSmell(issue, entity, message))
         }
     }
