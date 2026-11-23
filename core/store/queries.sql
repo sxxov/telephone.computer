@@ -252,7 +252,7 @@ WHERE c.id = @chat_id AND EXISTS (
 
 -- NextWaitingSend is the first send, in the order the user made them, that waits for a login to connect.
 -- name: NextWaitingSend :one
-SELECT m.rowid, m.chat_id, m.sort_ts, m.text, m.reply_to, m.reply_to_part
+SELECT m.rowid, m.chat_id, m.sort_ts, m.text, m.media_json, m.reply_to, m.reply_to_part
 FROM outbox AS o
 JOIN message AS m ON m.rowid = o.message_rowid
 JOIN chat AS c ON c.id = m.chat_id

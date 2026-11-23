@@ -1,0 +1,91 @@
+package bridge
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"maunium.net/go/mautrix/bridgev2"
+	"maunium.net/go/mautrix/bridgev2/database"
+	"maunium.net/go/mautrix/event"
+
+	corev1 "telephone.computer/core/api/gen/core/v1"
+	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/sqlitetest"
+)
+
+// A file the user sends from this device reaches the network's connector as a Matrix client sends one: of its kind,
+// its body the caption or, with none, the file's name, with the file's name, type, size and pixels; and the connector
+// reads the file from this device through its content URI. The send's row holds the caption as its text and the media
+// as the connector's own media rows do, and ends sent.
+func TestAFileSendReachesTheNetworkWithTheFileOnThisDevice(t *testing.T) {
+	t.Parallel()
+	for name, caption := range map[string]string{"with a caption": "look", "with no caption": ""} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			file := filepath.Join(t.TempDir(), "photo.jpg")
+			if err := os.WriteFile(file, []byte(logtest.Sentinel), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			var got *event.MessageEventContent
+			var read []byte
+			var b *bridged
+			// A network that takes JPEG photos with captions.
+			photos := event.RoomFeatures{File: event.FileFeatureMap{event.MsgImage: {
+				MimeTypes: map[string]event.CapabilitySupportLevel{"image/jpeg": event.CapLevelFullySupported},
+				Caption:   event.CapLevelFullySupported,
+			}}}
+			n := &network{features: photos, send: func(msg *bridgev2.MatrixMessage) (*bridgev2.MatrixMessageResponse,
+				error,
+			) {
+				got = msg.Content
+				var err error
+				read, err = b.bridge.Bot.DownloadMedia(t.Context(), msg.Content.URL, msg.Content.File)
+				if err != nil {
+					return nil, err
+				}
+				return &bridgev2.MatrixMessageResponse{DB: &database.Message{ID: "s1", SenderID: me.Sender,
+					Timestamp: at(9)}}, nil
+			}}
+			var err error
+			if b, err = start(t.Context(), coreSQLite.Open(t), sqlitetest.Empty.Open(t), n); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(b.bridge.Stop)
+			if err := b.send(sent(dm, "m1", alice, 1, text("hi"))); err != nil {
+				t.Fatal(err)
+			}
+			rows, err := b.read(t.Context(), dm)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := b.matrix.Send(t.Context(), rows.chat.ID, Text{Body: caption, At: at(9), File: &File{
+				Kind: event.MsgImage, Path: file, Name: "photo.jpg", Mime: "image/jpeg", Width: 640, Height: 480,
+			}}); err != nil {
+				t.Fatal(err)
+			}
+			wantBody := caption
+			if caption == "" {
+				wantBody = "photo.jpg"
+			}
+			if got == nil || got.MsgType != event.MsgImage || got.Body != wantBody || got.FileName != "photo.jpg" ||
+				got.Info == nil || got.Info.MimeType != "image/jpeg" || got.Info.Size != len(logtest.Sentinel) ||
+				got.Info.Width != 640 || got.Info.Height != 480 {
+				t.Errorf("the connector got %+v; want an image %q of photo.jpg, its type, size and pixels", got, wantBody)
+			}
+			if !bytes.Equal(read, []byte(logtest.Sentinel)) {
+				t.Errorf("the connector read %d bytes of the file; want the %d on this device", len(read),
+					len(logtest.Sentinel))
+			}
+			if rows, err = b.read(t.Context(), dm); err != nil {
+				t.Fatal(err)
+			}
+			last := rows.parts[len(rows.parts)-1]
+			if last.Text != caption || last.MediaJson == "" || last.Status != corev1.MessageStatus_MESSAGE_STATUS_SENT {
+				t.Errorf("the send's row is %q with media %q, %s; want %q with its media, sent", last.Text,
+					last.MediaJson, last.Status, caption)
+			}
+		})
+	}
+}

@@ -3,8 +3,10 @@ package bridge
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"time"
 
 	"maunium.net/go/mautrix/bridgev2"
@@ -23,14 +25,54 @@ import (
 // a Matrix client would send for it, queued for bridgev2 (Bridge.QueueMatrixEvent), which hands it to the network's
 // connector. What the network answered comes back through SendMessageStatus, keyed by the event's id.
 
-// Text is a text message the user sends from this device.
+// Text is a message the user sends from this device: what they wrote, or a file with what they wrote as its caption.
 type Text struct {
-	// Body is what the user wrote, sent as written.
+	// Body is what the user wrote, sent as written: the file's caption, or "" for none, when it has a file.
 	Body string
+	// File is the file it sends, or nil for a text message.
+	File *File
 	// ReplyTo is the message part it replies to, or the zero Part.
 	ReplyTo Part
 	// At is when the user sent it.
 	At time.Time
+}
+
+// File is a file the user sends from this device: a photo, a video, an audio message or any other file. The outbox
+// reads it from Path each time it dispatches the send, so it stays there until the send leaves the outbox.
+type File struct {
+	// Kind is the message's: event.MsgImage, MsgVideo, MsgAudio or MsgFile.
+	Kind event.MessageType
+	// Path is the file on this device.
+	Path string
+	// Name is the file's name as the chat shows it, and Mime its media type.
+	Name, Mime string
+	// Width and Height are a photo's or a video's size in pixels, and Duration a video's or an audio message's length;
+	// each zero when unknown.
+	Width, Height int
+	Duration      time.Duration
+	// Voice is an audio message the user recorded in the app, which the chat plays as a voice note.
+	Voice bool
+}
+
+// content is the Matrix content of the file sent with caption, as a Matrix client sends one: its body the caption, or
+// the file's name when it has none, and its media named by the file's content URI on this device (fileURI). Its size
+// is the file's as it stands now.
+func (f *File) content(caption string) (*event.MessageEventContent, error) {
+	stat, err := os.Stat(f.Path)
+	if err != nil {
+		return nil, err
+	}
+	c := &event.MessageEventContent{MsgType: f.Kind, Body: caption, FileName: f.Name, URL: fileURI(f.Path),
+		Info: &event.FileInfo{MimeType: f.Mime, Size: int(stat.Size()), Width: f.Width, Height: f.Height,
+			Duration: int(f.Duration.Milliseconds())}}
+	if caption == "" {
+		c.Body = f.Name
+	}
+	if f.Voice {
+		c.MSC3245Voice = &event.MSC3245Voice{}
+		c.MSC1767Audio = &event.MSC1767Audio{Duration: int(f.Duration.Milliseconds())}
+	}
+	return c, nil
 }
 
 // Part is a message part, by the message and part ids its row holds.
@@ -56,6 +98,16 @@ func (c *Connector) Send(ctx context.Context, chat int64, text Text) (int64, err
 		part := networkid.PartID(text.ReplyTo.Part)
 		replyPart = &part
 	}
+	body := content{text: text.Body}
+	if text.File != nil {
+		file, err := text.File.content(text.Body)
+		if err == nil {
+			body, err = contentOf(file, nil)
+		}
+		if err != nil {
+			return 0, fmt.Errorf("send: %w", err)
+		}
+	}
 	pending, waiting := store.InFlight()
 	var rowid int64
 	var behind string
@@ -73,7 +125,7 @@ func (c *Connector) Send(ctx context.Context, chat int64, text Text) (int64, err
 			return err
 		}
 		rowid, err = q.InsertMessage(ctx, coredb.InsertMessageParams{ChatID: chat, SortTs: text.At.UnixMilli(),
-			Sender: sender, FromMe: true, Text: text.Body, ReplyTo: text.ReplyTo.Message,
+			Sender: sender, FromMe: true, Text: body.text, MediaJson: body.media, ReplyTo: text.ReplyTo.Message,
 			ReplyToPart: replyToPart(replyPart), Status: status})
 		if err != nil {
 			return err
@@ -86,18 +138,31 @@ func (c *Connector) Send(ctx context.Context, chat int64, text Text) (int64, err
 		c.wake(networkid.UserLoginID(behind))
 		return rowid, nil
 	}
-	return rowid, c.settle(ctx, rowid, c.dispatch(ctx, messageEvent(chat, rowid, text.Body, text.ReplyTo, text.At)))
+	evt, err := messageEvent(chat, rowid, body, text.ReplyTo, text.At)
+	if err != nil {
+		return rowid, err
+	}
+	return rowid, c.settle(ctx, rowid, c.dispatch(ctx, evt))
 }
 
-// messageEvent is the message event of the user's send of body to chat, at a time, as its row holds it: replying to a
-// part, or to none for the zero Part. bridgev2 keys it by the row's event id (SendEventID).
-func messageEvent(chat, rowid int64, body string, replyTo Part, at time.Time) *event.Event {
-	content := &event.MessageEventContent{MsgType: event.MsgText, Body: body}
+// messageEvent is the message event of the user's send to chat, at a time, as its row holds it: its text, or its file
+// with the text as its caption (File.content), replying to a part, or to none for the zero Part. bridgev2 keys it by
+// the row's event id (SendEventID).
+func messageEvent(chat, rowid int64, body content, replyTo Part, at time.Time) (*event.Event, error) {
+	content := &event.MessageEventContent{MsgType: event.MsgText, Body: body.text}
+	if body.media != "" {
+		if err := json.Unmarshal([]byte(body.media), content); err != nil {
+			return nil, fmt.Errorf("send: %w", err)
+		}
+		if content.Body = body.text; content.Body == "" {
+			content.Body = content.FileName
+		}
+	}
 	if replyTo.Message != "" {
 		content.RelatesTo = (&event.RelatesTo{}).SetReplyTo(replyTo.eventID(chat))
 	}
 	return &event.Event{Type: event.EventMessage, ID: SendEventID(chat, rowid), RoomID: roomID(chat),
-		Timestamp: at.UnixMilli(), Content: event.Content{Parsed: content}}
+		Timestamp: at.UnixMilli(), Content: event.Content{Parsed: content}}, nil
 }
 
 // settle is what bridgev2's answer to the send of a row leaves to do. Any refusal, the network's or bridgev2's,
@@ -139,8 +204,14 @@ func (c *Connector) flush(ctx context.Context, login networkid.UserLoginID) {
 				}
 				return false
 			}
-			res := c.handOver(ctx, messageEvent(send.ChatID, send.Rowid, send.Text,
-				Part{Message: send.ReplyTo, Part: send.ReplyToPart.String}, time.UnixMilli(send.SortTs)))
+			evt, err := messageEvent(send.ChatID, send.Rowid, content{text: send.Text, media: send.MediaJson},
+				Part{Message: send.ReplyTo, Part: send.ReplyToPart.String}, time.UnixMilli(send.SortTs))
+			if err != nil {
+				// A row this side wrote that does not read back: no dispatch can send it.
+				c.log.ErrorContext(ctx, "a waiting send was not dispatched", logging.Attr.ErrClass(err))
+				return false
+			}
+			res := c.handOver(ctx, evt)
 			if err := c.settle(ctx, send.Rowid, res); err != nil {
 				c.log.ErrorContext(ctx, "a waiting send was not dispatched", logging.Attr.ErrClass(err))
 			}

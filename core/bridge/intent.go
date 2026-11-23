@@ -22,7 +22,8 @@ import (
 )
 
 // errNoMedia fails a media call: media reaches the apps from the network on demand, through content URIs this side
-// mints for bridgev2's direct media, and is never uploaded here.
+// mints for bridgev2's direct media, and is never uploaded here. The one media this side serves is a file the user
+// sends from this device (DownloadMedia).
 var errNoMedia = fmt.Errorf("media is fetched from the network on demand: %w", errors.ErrUnsupported)
 
 // intent is bridgev2's MatrixAPI for one Matrix user: the bridge bot, a person on the network (a ghost), or the user,
@@ -165,8 +166,16 @@ func (i *intent) MarkTyping(context.Context, id.RoomID, bridgev2.TypingType, tim
 	return nil
 }
 
-func (i *intent) DownloadMedia(context.Context, id.ContentURIString, *event.EncryptedFileInfo) ([]byte, error) {
-	return nil, errNoMedia
+// DownloadMedia reads a file the user sends from this device, which the outbox's message event names (fileURI), for
+// the network's connector to upload. Any other media is the network's, and refused (errNoMedia).
+func (i *intent) DownloadMedia(_ context.Context, uri id.ContentURIString, _ *event.EncryptedFileInfo) ([]byte,
+	error,
+) {
+	path, ok := fileOf(uri)
+	if !ok {
+		return nil, errNoMedia
+	}
+	return os.ReadFile(path)
 }
 
 func (i *intent) DownloadMediaToFile(context.Context, id.ContentURIString, *event.EncryptedFileInfo, bool,

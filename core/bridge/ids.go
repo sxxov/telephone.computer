@@ -208,6 +208,25 @@ func contentURI(media networkid.MediaID) id.ContentURIString {
 	return id.ContentURI{Homeserver: ServerName, FileID: base64.RawURLEncoding.EncodeToString(media)}.CUString()
 }
 
+// fileServer is the server part of the content URI of a file on this device that the user sends (fileURI), which no
+// network's media (contentURI) shares.
+const fileServer = "file." + ServerName
+
+// fileURI is the content URI of the file at path on this device, which the user sends: its path, in base64url.
+func fileURI(path string) id.ContentURIString {
+	return id.ContentURI{Homeserver: fileServer, FileID: field(path)}.CUString()
+}
+
+// fileOf is the path of the file on this device a content URI names, or false.
+func fileOf(uri id.ContentURIString) (string, bool) {
+	parsed, err := uri.Parse()
+	if err != nil || parsed.Homeserver != fileServer {
+		return "", false
+	}
+	b, err := base64.RawURLEncoding.DecodeString(parsed.FileID)
+	return string(b), err == nil && len(b) > 0
+}
+
 // mediaOf is the network media a content URI names, or false.
 func mediaOf(uri id.ContentURIString) (networkid.MediaID, bool) {
 	parsed, err := uri.Parse()

@@ -1279,7 +1279,7 @@ func (q *Queries) NextUpload(ctx context.Context, keys string) (int64, error) {
 }
 
 const nextWaitingSend = `-- name: NextWaitingSend :one
-SELECT m.rowid, m.chat_id, m.sort_ts, m.text, m.reply_to, m.reply_to_part
+SELECT m.rowid, m.chat_id, m.sort_ts, m.text, m.media_json, m.reply_to, m.reply_to_part
 FROM outbox AS o
 JOIN message AS m ON m.rowid = o.message_rowid
 JOIN chat AS c ON c.id = m.chat_id
@@ -1300,6 +1300,7 @@ type NextWaitingSendRow struct {
 	ChatID      int64
 	SortTs      int64
 	Text        string
+	MediaJson   string
 	ReplyTo     string
 	ReplyToPart sql.NullString
 }
@@ -1313,6 +1314,7 @@ func (q *Queries) NextWaitingSend(ctx context.Context, arg NextWaitingSendParams
 		&i.ChatID,
 		&i.SortTs,
 		&i.Text,
+		&i.MediaJson,
 		&i.ReplyTo,
 		&i.ReplyToPart,
 	)
