@@ -11,4 +11,6 @@ var (
 	LexiconText string
 	//go:embed kept.txt
 	KeptText string
+	//go:embed packages.txt
+	PackagesText string
 )

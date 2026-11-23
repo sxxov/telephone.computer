@@ -14,11 +14,11 @@ type Lexicon struct {
 	thirdPersons map[string]bool
 }
 
-// A Sense is what a name's first word makes of the function.
-type Sense int
+// A LexiconSense is what a name's first word makes of the function.
+type LexiconSense int
 
 const (
-	Unlisted Sense = iota
+	Unlisted LexiconSense = iota
 	Acting
 	// Asking answers a yes/no question, as a predicate or a verb's -s form does.
 	Asking
@@ -76,7 +76,7 @@ func spellThirdPerson(verb string) string {
 	return verb + "s"
 }
 
-func (l Lexicon) Classify(word string) Sense {
+func (l Lexicon) Classify(word string) LexiconSense {
 	switch {
 	case l.verbs[word]:
 		return Acting
@@ -90,7 +90,7 @@ func (l Lexicon) Classify(word string) Sense {
 
 // ListWords returns, sorted, every word Classify gives sense, the verbs' -s forms among them, for a rule that cannot
 // call Classify, as a regex cannot.
-func (l Lexicon) ListWords(sense Sense) []string {
+func (l Lexicon) ListWords(sense LexiconSense) []string {
 	var words []string
 	for _, set := range []map[string]bool{l.verbs, l.vague, l.predicates, l.thirdPersons} {
 		words = slices.AppendSeq(words, maps.Keys(set))

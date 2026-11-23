@@ -22,11 +22,11 @@ type Rule struct {
 // to own.
 var features = []string{"/Packages/Features/"}
 
-// comments are a comment's syntax kinds, the only ones a rule of comments reads.
-var comments = []string{"comment", "doccomment", "comment.mark", "comment.url", "doccomment.field"}
+// ruleComments are a comment's syntax kinds, the only ones a rule of comments reads.
+var ruleComments = []string{"comment", "doccomment", "comment.mark", "comment.url", "doccomment.field"}
 
-// prose is what a rule of code skips, a comment or a string, so either may name what the rule bans.
-var prose = append(slices.Clone(comments), "string")
+// ruleProse is what a rule of code skips, a comment or a string, so either may name what the rule bans.
+var ruleProse = append(slices.Clone(ruleComments), "string")
 
 // prints is the message of the rules that keep the app from printing or logging.
 const prints = "The app prints and logs nothing, so no secret or raw content reaches the device's log (C21)"
@@ -60,7 +60,7 @@ var fixedRules = []Rule{
 		Name:               "Colour or font type",
 		Included:           features,
 		Regex:              `\b(Color|UIColor|CGColor|Font|UIFont)\b`,
-		ExcludedMatchKinds: prose,
+		ExcludedMatchKinds: ruleProse,
 		Message:            "A feature module names no Color or Font type; DesignSystem gives its colours and fonts (RFC 6.5)",
 	},
 	// A colour with no type named: a hue as an implicit member, a colour literal, a system hue, or black or white where
@@ -74,7 +74,7 @@ var fixedRules = []Rule{
 			`|\.system(Red|Orange|Yellow|Green|Mint|Teal|Cyan|Blue|Indigo|Purple|Pink|Brown|Gray[2-6]?)\b` +
 			`|\b(foregroundStyle|foregroundColor|background|backgroundStyle|tint|fill|stroke|strokeBorder|border|overlay` +
 			`|shadow\(\s*color:)\s*\(?\s*\.(black|white)\b)`,
-		ExcludedMatchKinds: prose,
+		ExcludedMatchKinds: ruleProse,
 		Message:            "A feature module takes its colours from DesignSystem (RFC 6.5)",
 	},
 	{
@@ -82,7 +82,7 @@ var fixedRules = []Rule{
 		Name:               "Literal font",
 		Included:           features,
 		Regex:              `(\bsystem(Font)?\s*\(\s*(size|ofSize):|\.custom\s*\((?=\s*"))`,
-		ExcludedMatchKinds: prose,
+		ExcludedMatchKinds: ruleProse,
 		Message:            "A feature module takes its fonts from DesignSystem (RFC 6.5)",
 	},
 	// The system's semantic colours are banned as the literals are: a system style cannot be remapped onto the grey
@@ -102,7 +102,7 @@ var fixedRules = []Rule{
 			`|` + implicitMemberFragment + `fill\.(primary|secondary|tertiary|quaternary|quinary)\b` +
 			`|\b(HierarchicalShapeStyle|BackgroundStyle|ForegroundStyle|TintShapeStyle|SeparatorShapeStyle|FillShapeStyle` +
 			`|Material)\b)`,
-		ExcludedMatchKinds: prose,
+		ExcludedMatchKinds: ruleProse,
 		Message:            "A feature module draws no semantic system colour; DesignSystem's tokens give its colours (RFC 6.5)",
 	},
 	// The system's text styles, weights, designs and widths, for the same reason: a role's token holds its style, and
@@ -116,7 +116,7 @@ var fixedRules = []Rule{
 			`(largeTitle|extraLargeTitle2?|title[23]?|headline|subheadline|body|callout|footnote|caption2?)\b` +
 			`|\.(fontWeight|fontDesign|fontWidth|bold|monospaced)\s*\(` +
 			`|` + implicitMemberFragment + `preferredFont\s*\()`,
-		ExcludedMatchKinds: prose,
+		ExcludedMatchKinds: ruleProse,
 		Message:            "A feature module sets no system text style or weight; DesignSystem's type roles give its fonts (RFC 6.5)",
 	},
 	// Every number token: spacing, sizes, radii, opacity, durations and the rest are DesignSystem's.
@@ -134,7 +134,7 @@ var fixedRules = []Rule{
 		Included: features,
 		Regex: `(#(if|elseif)\b[^\n]*\b(os|targetEnvironment|arch|canImport)\s*\(|#(available|unavailable)\s*\(` +
 			`|\b(UIDevice|isiOSAppOnMac|isMacCatalystApp)\b)`,
-		ExcludedMatchKinds: prose,
+		ExcludedMatchKinds: ruleProse,
 		Message:            "A feature module checks no platform; DesignSystem absorbs the difference (RFC 6.5)",
 	},
 
@@ -145,7 +145,7 @@ var fixedRules = []Rule{
 		Name:               "Bound core import",
 		Included:           features,
 		Regex:              buildImportFragment("CoreBinding", "Core"),
-		ExcludedMatchKinds: prose,
+		ExcludedMatchKinds: ruleProse,
 		Message:            "A feature module reaches the core through CoreClient's CoreAPI, never the bound core (RFC 5.6)",
 	},
 
@@ -175,7 +175,7 @@ var fixedRules = []Rule{
 			`|stdout|__stderrp|__stdoutp|STDERR_FILENO|STDOUT_FILENO|fdopen|putchar|puts|perror|psignal|herror|vprintf` +
 			`|vdprintf|vwarn|vwarnc|vwarnx|verr|verrc|verrx|vsyslog|CFShow|CFShowStr|FileDescriptor)\b` +
 			`|\b(?:toF|f)ileDescriptor\s*:(?!\s*(?:[3-9]|[1-9][0-9]+)\s*[,)])`,
-		ExcludedMatchKinds: prose,
+		ExcludedMatchKinds: ruleProse,
 		Message:            prints,
 	},
 
@@ -216,7 +216,7 @@ var fixedRules = []Rule{
 			`|` + buildFreeFunctionFragment("precondition", "assert") + notLabelFragment +
 			`(?!\s*\(` + argumentFragment + `(?:\)|,\s*` + fixedMessageFragment + `))` +
 			`|\bNSException\b|\buniqueKeysWithValues\b`,
-		ExcludedMatchKinds: prose,
+		ExcludedMatchKinds: ruleProse,
 		Message:            "A crash's message is fixed text, so no secret or raw content reaches a crash report (C21)",
 	},
 
@@ -232,7 +232,7 @@ var fixedRules = []Rule{
 		Regex: `\b(withAnimation|withTransaction|PhaseAnimator|KeyframeAnimator|UIViewPropertyAnimator|CABasicAnimation` +
 			`|CASpringAnimation|CAKeyframeAnimation|CATransition|CAAnimationGroup)\b|\bUIView\.(animate|animateKeyframes)\b` +
 			`|\.(animation|transition|transaction|phaseAnimator|keyframeAnimator)\b`,
-		ExcludedMatchKinds: prose,
+		ExcludedMatchKinds: ruleProse,
 		Message:            "Motion comes from DesignSystem's Motion (ContentSwitch, ScrollGlide), never its own animation (RFC 6.4)",
 	},
 }

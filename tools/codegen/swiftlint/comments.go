@@ -10,7 +10,7 @@ var commentRules = []Rule{
 		ID:         "ticket_in_comment",
 		Name:       "Ticket in comment",
 		Regex:      id.Pattern,
-		MatchKinds: comments,
+		MatchKinds: ruleComments,
 		Message: "A comment names no ticket: the ticket holds the work and the commit body its record; a locked " +
 			"decision may be cited (proposal 0029)",
 	},
@@ -21,7 +21,7 @@ var commentRules = []Rule{
 		Name: "Status in comment",
 		Regex: `(?i)\bnot (?:built yet|yet built)\b|\b(?:the owner|we) (?:has|have) yet to\b|\bfor now\b` +
 			`|\bwaits? for the owner\b`,
-		MatchKinds: comments,
+		MatchKinds: ruleComments,
 		Message:    "A comment states no status, which goes stale: the ticket holds it (proposal 0029)",
 	},
 	// A number of two digits or more, or with a fraction, or a quoted string, that the line of code under the comment
@@ -29,9 +29,9 @@ var commentRules = []Rule{
 	{
 		ID:   "restated_value",
 		Name: "Restated value",
-		Regex: `(?<![\w.])(\d{2,}(?:\.\d+)?|\d\.\d+)(?!\w|\.\d)` + matchUnder(`(?<![\w.])\1(?!\w|\.\d)`) +
-			`|("[^"\n]{2,}+")` + matchUnder(`\2`),
-		MatchKinds: comments,
+		Regex: `(?<![\w.])(\d{2,}(?:\.\d+)?|\d\.\d+)(?!\w|\.\d)` + matchUnderFragment(`(?<![\w.])\1(?!\w|\.\d)`) +
+			`|("[^"\n]{2,}+")` + matchUnderFragment(`\2`),
+		MatchKinds: ruleComments,
 		Message:    "A comment says why, never a value the code under it states (proposal 0029)",
 	},
 }

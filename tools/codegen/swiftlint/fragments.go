@@ -56,21 +56,22 @@ func buildImportFragment(modules ...string) string {
 		`)\b`
 }
 
-// implicitMemberFragment is the dot of an implicit member: no word, closing bracket or key path's backslash before it, so
-// ScenePhase.background, value.primary and \.primary name no style.
+// implicitMemberFragment is the dot of an implicit member: no word, closing bracket or key path's backslash before it,
+// so ScenePhase.background, value.primary and \.primary name no style.
 const implicitMemberFragment = `(?<![\w\])}\\])\.`
 
-// declared is where a declared function's name begins: after func, but not in an override, whose name its superclass
-// gives, nor in a Swift Testing test, named for the behaviour it holds as a Go TestXxx is, nor in an import of one
-// function, which another module names. The lookahead first is for speed: the lookbehinds run only at a func.
-const declared = `(?=func\s)` +
+// declaredFragment is where a declared function's name begins: after func, but not in an override, whose name
+// its superclass gives, nor in a Swift Testing test, named for the behaviour it holds as a Go TestXxx is, nor in an
+// import of one function, which another module names. The lookahead first is for speed: the lookbehinds run only at a
+// func.
+const declaredFragment = `(?=func\s)` +
 	`(?<!\bimport\s{1,20})` +
 	`(?<!\boverride(?:\s{1,20}\w{1,20}){0,4}\s{1,20})` +
 	`(?<!@Test(?:\([^()]{0,300}\))?(?:\s{1,20}@?\w{1,30}){0,4}\s{1,20})` +
 	`func\s+`
 
-// firstWordEnd is where a name's first word ends: at a capital, a digit, an underscore, a bracket or a space.
-const firstWordEnd = `(?![a-z])`
+// firstWordEndFragment is where a name's first word ends: at a capital, a digit, an underscore, a bracket or a space.
+const firstWordEndFragment = `(?![a-z])`
 
 // generics is a generic parameter clause, its angle brackets nested once.
 const generics = `<(?:[^<>]|<[^<>]*+>)*+>`
@@ -84,17 +85,17 @@ var parameters = func() string {
 	return `\(` + inner + `\)`
 }()
 
-// matchReturning matches what follows a function's name up to its result, which result matches: its generic clause,
-// parameters and effects.
-func matchReturning(result string) string {
+// matchReturningFragment matches what follows a function's name up to its result, which result matches: its generic
+// clause, parameters and effects.
+func matchReturningFragment(result string) string {
 	return `\s*+(?:` + generics + `\s*+)?` + parameters +
 		`(?:\s*+(?:async|throws(?:\s*+\([^()]*+\))?|rethrows))*+\s*+->\s*+` + result
 }
 
-// matchUnder looks past the rest of a comment's lines to the two lines of code under them, for what follows on either,
-// up to any comment of its own: a declaration's value often stands on the line after it, as a computed property's or a
-// one-line body's does.
-func matchUnder(follows string) string {
+// matchUnderFragment looks past the rest of a comment's lines to the two lines of code under them, for what follows on
+// either, up to any comment of its own: a declaration's value often stands on the line after it, as a computed
+// property's or a one-line body's does.
+func matchUnderFragment(follows string) string {
 	code := `(?:[^\n/]|/(?!/))*?`
 	return `(?=[^\n]*+\n(?:[ \t]*+//[^\n]*+\n){0,20}+(?![ \t]*+//)(?:` + code + follows + `|[^\n]*+\n` + code + follows +
 		`))`

@@ -26,6 +26,8 @@ import (
 	"telephone.computer/tools/analyzers/tables"
 	"telephone.computer/tools/analyzers/tap"
 	"telephone.computer/tools/analyzers/upstream"
+	"telephone.computer/tools/lint/files"
+	"telephone.computer/tools/lint/packages"
 	"telephone.computer/tools/lint/verbs"
 )
 
@@ -52,6 +54,8 @@ var All = []*analysis.Analyzer{
 	upstream.Analyzer,
 	boundary.Analyzer,
 	verbs.Analyzer,
+	files.Analyzer,
+	packages.Analyzer,
 }
 
 // V1 are the analyzers that hold v1's connector runtime (packages/go.work), which is frozen but still ships: rules

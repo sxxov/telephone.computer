@@ -43,18 +43,18 @@ func buildNameRules(lexicon lint.Lexicon, kept lint.Kept) ([]Rule, error) {
 		{
 			ID:   "verb_name",
 			Name: "Verb name",
-			Regex: declared + `(?!(?:` + acting + `|` + asking + `)` + firstWordEnd + `)` + exempt + `[a-z]\w*+` +
-				`(?!` + matchReturning(`some\s+View\b`) + `)`,
-			ExcludedMatchKinds: prose,
+			Regex: declaredFragment + `(?!(?:` + acting + `|` + asking + `)` + firstWordEndFragment + `)` + exempt + `[a-z]\w*+` +
+				`(?!` + matchReturningFragment(`some\s+View\b`) + `)`,
+			ExcludedMatchKinds: ruleProse,
 			Message: "A function's name begins with a verb from tools/lint/verbs.txt that says what it does, never " +
 				strings.Join(vague[:len(vague)-1], ", ") + " or " + vague[len(vague)-1] + " (proposal 0029)",
 		},
 		{
 			ID:   "question_name",
 			Name: "Question name",
-			Regex: declared + `(?=(?:` + asking + `)` + firstWordEnd + `)` + exempt + `[a-z]\w*+` +
-				`(?!` + matchReturning(`Bool\b(?![?!])`) + `)`,
-			ExcludedMatchKinds: prose,
+			Regex: declaredFragment + `(?=(?:` + asking + `)` + firstWordEndFragment + `)` + exempt + `[a-z]\w*+` +
+				`(?!` + matchReturningFragment(`Bool\b(?![?!])`) + `)`,
+			ExcludedMatchKinds: ruleProse,
 			Message: "A function whose name asks a yes/no question, as is, has, can or a verb's -s form (matches) " +
 				"does, returns a Bool (proposal 0029)",
 		},
@@ -65,7 +65,7 @@ func buildNameRules(lexicon lint.Lexicon, kept lint.Kept) ([]Rule, error) {
 			Name: "Bare of",
 			Regex: `(?m)(?<=^|^(?:@\w{1,30}(?:\([^()\n]{0,100}\))?[ \t]{1,10}` +
 				`|(?:public|package|internal|fileprivate|private|nonisolated)[ \t]{1,10}){1,4})func\s+[a-z]\w*Of(?!\w)`,
-			ExcludedMatchKinds: prose,
+			ExcludedMatchKinds: ruleProse,
 			Message: "A free function named xOf is a bare xOf: make it a method of what it reads, or begin it with " +
 				"the verb that says what it does (proposal 0029)",
 		},

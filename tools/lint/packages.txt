@@ -1,0 +1,168 @@
+# The words a package or a command may be named, read by tools/lint/packages (proposal 0029, rule 3). A line is a word;
+# # starts a comment. A compound is never listed: it is a missing directory level (shared/searchtext is
+# shared/search/text). A name a product or a protocol gives says why beside it.
+
+agent
+accessibility
+alert
+analyze
+analyzers
+api
+app
+audit
+authz
+backend
+backoff
+baselines
+billing
+binaries
+boundary
+breaking
+bridge
+bucket
+bypass
+canon
+catalogue
+catchall
+chats
+chime
+climb
+collector
+command
+config
+content
+control
+core
+database
+deferred
+deploy
+descriptors
+digest
+direct
+disk
+door
+doorbell
+drill
+driver
+encoder
+endpoint
+evals
+files
+findings
+fixture
+gate
+generate
+given
+golden
+google
+handler
+harden
+harness
+heavy
+helpers
+holds
+host
+https
+id
+identity
+image
+ingest
+interceptors
+jank
+killer
+lang
+layers
+layout
+licence
+links
+lint
+listed
+literals
+lock
+logging
+mappers
+markup
+migrations
+names
+network
+networks
+nightly
+oidc
+packages
+panics
+phone
+privacy
+procedure
+prose
+push
+quiet
+reach
+rebuild
+recipes
+recordings
+refusals
+reimpl
+replay
+replica
+review
+scheduler
+scope
+search
+seed
+sensitive
+sensitivity
+server
+services
+session
+shared
+sink
+sleep
+slots
+spaces
+state
+stdio
+steps
+store
+stub
+suggest
+suppress
+suppressions
+sync
+synthetic
+tables
+tap
+templates
+tenant
+tickets
+tidy
+timeline
+tokenizer
+tokens
+tools
+traceback
+uncached
+upstream
+validation
+vector
+verbs
+window
+work
+workspace
+
+# Names a product or a protocol gives, which our code names as they do.
+fcm # Firebase Cloud Messaging, Google's push service
+firebase # Google's
+flyctl # Fly.io's command line, which tools/internal/flyctl runs
+git
+llm # the large language model the server's AI calls
+mise # the task runner, mise-en-place, whose config tools/internal/mise reads
+sentry # the error reporter
+swiftlint # Realm's Swift linter, whose config tools/codegen/swiftlint writes
+whatsapp # the network
+libsignal # Signal's protocol library, whose logger core/networks/whatsapp/libsignal routes
+sqlc # the generator that types Go from SQL, whose config tools/internal/sqlc reads
+
+# Words that run two together in English but are one in their trade, as the tools they name use them.
+codegen # code generation, as go generate and protoc plugins call it
+frontmatter # a Markdown file's header block, one word in every static site generator
+protoset # a file of protobuf descriptors, as buf and grpcurl name it

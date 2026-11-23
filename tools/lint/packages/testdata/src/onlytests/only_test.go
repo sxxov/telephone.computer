@@ -1,0 +1,3 @@
+package onlytests
+
+func helper() {}

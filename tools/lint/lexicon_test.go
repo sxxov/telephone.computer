@@ -12,7 +12,7 @@ func TestClassifyTellsEachSense(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for word, want := range map[string]Sense{
+	for word, want := range map[string]LexiconSense{
 		"match": Acting, "use": Acting,
 		"is": Asking, "matches": Asking, "applies": Asking, "uses": Asking, "goes": Asking, "plays": Asking,
 		"get": Vague, "gets": Unlisted, "chat": Unlisted, "matched": Unlisted,
@@ -33,7 +33,7 @@ func TestListWordsGivesWhatClassifyGives(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for sense, want := range map[Sense][]string{
+	for sense, want := range map[LexiconSense][]string{
 		Acting: {"apply", "focus", "match", "use"},
 		Asking: {"applies", "focuses", "is", "matches", "uses"},
 		Vague:  {"get"},
