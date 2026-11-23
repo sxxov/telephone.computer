@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"telephone.computer/tools/internal/frontmatter"
+	"telephone.computer/tools/tickets/id"
 )
 
 // Dir is the folder, under a checkout's root, that holds one file per ticket and owner step, named by its id.
@@ -51,8 +52,8 @@ var statuses = map[string][]string{
 // riskHigh marks a change that locks later design: its dependents wait until it has passed review.
 const riskHigh = "high"
 
-// idPattern is a ticket's id (V<sprint>-<n>) or an owner step's (O-<n>), as a needs line names it among other words.
-var idPattern = regexp.MustCompile(`\b(V(\d+)-(\d+)|O-(\d+))\b`)
+// idPattern finds the ids a needs line names among other words.
+var idPattern = regexp.MustCompile(id.Pattern)
 
 // Ticket is one file under Dir: its frontmatter fields by key, and the Markdown after them.
 type Ticket struct {
