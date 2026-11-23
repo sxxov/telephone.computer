@@ -153,13 +153,53 @@ func handled(what string, res bridgev2.EventHandlingResult) error {
 	return nil
 }
 
+// sendGap is C130's human pace at the outbox's door: what the user sends to a chat (a message, a reaction, an edit or
+// a delete) goes to the network no sooner than this after the last began, across every chat of the bridge. The number
+// is ours: C130 names no figure, and Beeper publishes none.
+const sendGap = time.Second
+
 // dispatch hands evt to bridgev2 as the user's, as Matrix delivers an event: a room event is sent by UserID, and an
-// ephemeral one, such as a receipt, names its user in its content.
+// ephemeral one, such as a receipt, names its user in its content. A message event goes in its turn at the door
+// (pace); one whose context ends before its turn is handed to no one, and bridgev2's answer is that it took no action.
 func (c *Connector) dispatch(ctx context.Context, evt *event.Event) bridgev2.EventHandlingResult {
-	if evt.Type.Class != event.EphemeralEventType {
-		evt.Sender = UserID
+	if evt.Type.Class == event.EphemeralEventType {
+		return c.bridge.QueueMatrixEvent(ctx, evt)
 	}
-	return c.bridge.QueueMatrixEvent(ctx, evt)
+	evt.Sender = UserID
+	if evt.Type.Class != event.MessageEventType {
+		return c.bridge.QueueMatrixEvent(ctx, evt)
+	}
+	var res bridgev2.EventHandlingResult
+	if err := c.pace(ctx, func() { res = c.bridge.QueueMatrixEvent(ctx, evt) }); err != nil {
+		return bridgev2.EventHandlingResultIgnored
+	}
+	return res
+}
+
+// pace runs send in its turn at the outbox's door (C130): one at a time, each no sooner than sendGap after the one
+// before it began, so a send after a quiet spell goes at once. It returns the context's error, having run nothing, if
+// the context ends first.
+func (c *Connector) pace(ctx context.Context, send func()) error {
+	var next time.Time
+	select {
+	case next = <-c.turn:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	if wait := time.Until(next); wait > 0 {
+		timer := time.NewTimer(wait)
+		defer timer.Stop()
+		select {
+		case <-timer.C:
+		case <-ctx.Done():
+			c.turn <- next
+			return ctx.Err()
+		}
+	}
+	began := time.Now()
+	defer func() { c.turn <- began.Add(sendGap) }()
+	send()
+	return nil
 }
 
 // eventID is the event id of the part, as bridgev2 names it in a relation.

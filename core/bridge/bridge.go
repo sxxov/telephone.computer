@@ -45,6 +45,8 @@ type Connector struct {
 	log    *slog.Logger
 	bridge *bridgev2.Bridge
 	dial   *exhttp.ClientSettings
+	// turn is the outbox's door (pace): it holds when the next send may go, and a dispatch takes it while it runs.
+	turn chan time.Time
 }
 
 var (
@@ -54,7 +56,11 @@ var (
 
 // New is the Matrix side of a bridge that writes to s, for bridgev2.NewBridge. It logs to log, a logger of
 // shared/logging's, what it fails to record where bridgev2 expects no error back.
-func New(s *store.Store, log *slog.Logger) *Connector { return &Connector{store: s, log: log} }
+func New(s *store.Store, log *slog.Logger) *Connector {
+	c := &Connector{store: s, log: log, turn: make(chan time.Time, 1)}
+	c.turn <- time.Time{}
+	return c
+}
 
 // Dial sets how the bridge's network clients dial, and returns c: the settings bridgev2 asks this side for, which a
 // connector builds its HTTP clients and sockets from. Unset, they are bridgev2's default.
