@@ -22,8 +22,8 @@ import (
 	"telephone.computer/shared/chatkey"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
+	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/logging"
-	"telephone.computer/shared/logtest"
 )
 
 const (
@@ -49,7 +49,7 @@ func lostHost(ctx context.Context, dir, bucket string) error {
 func TestRemovedAccessStaysRemovedWhenTheHostIsLost(t *testing.T) {
 	t.Parallel()
 	bucket := t.TempDir()
-	dev := map[string]string{"DEV_SIGN_IN_KEY": logtest.Sentinel}
+	dev := map[string]string{"DEV_SIGN_IN_KEY": sink.Sentinel}
 	url, stop, err := boot(environment(t.TempDir(), bucket, dev), io.Discard)
 	if err != nil {
 		t.Fatal(err)
@@ -137,7 +137,7 @@ func TestABootThatRestoredRefusesTokensIssuedBeforeIt(t *testing.T) {
 	if err := lostHost(t.Context(), t.TempDir(), bucket); err != nil {
 		t.Fatal(err)
 	}
-	dev := map[string]string{"DEV_SIGN_IN_KEY": logtest.Sentinel}
+	dev := map[string]string{"DEV_SIGN_IN_KEY": sink.Sentinel}
 	restored := t.TempDir()
 	for _, boots := range []string{"the boot that restored", "the next boot on its volume"} {
 		url, stop, err := boot(environment(restored, bucket, dev), io.Discard)

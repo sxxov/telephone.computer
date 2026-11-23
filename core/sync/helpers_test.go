@@ -15,12 +15,12 @@ import (
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/core/sync/windowtest"
 	apiv1 "telephone.computer/shared/gen/api/v1"
-	"telephone.computer/shared/sqlitetest"
+	"telephone.computer/shared/harness/templates"
 	"telephone.computer/shared/window"
 )
 
 // coreSQLite is the template of core.sqlite as the core opens it, migrated.
-var coreSQLite = sqlitetest.New(store.Open)
+var coreSQLite = templates.New(store.Open)
 
 // testNetwork is the account's network, which the core never decides by.
 const testNetwork = "testnet"

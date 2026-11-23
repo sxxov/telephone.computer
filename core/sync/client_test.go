@@ -15,15 +15,15 @@ import (
 	"telephone.computer/core/sync/windowtest"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
-	"telephone.computer/shared/httpstub"
-	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/harness/sink"
+	"telephone.computer/shared/harness/stub"
 	"telephone.computer/shared/window"
 )
 
 // bearers is the Authorization each request stub was sent carried.
-func bearers(stub *http.Client) []string {
+func bearers(stubbed *http.Client) []string {
 	var out []string
-	for _, sent := range httpstub.SentTo(stub) {
+	for _, sent := range stub.SentTo(stubbed) {
 		out = append(out, sent.Authorization)
 	}
 	return out
@@ -40,14 +40,14 @@ func TestTheClientCallsWithTheSessionWithinItsDeadline(t *testing.T) {
 	}
 	for name, tc := range map[string]struct {
 		host      hosttest.Host
-		exchanges []httpstub.Exchange
+		exchanges []stub.Exchange
 		want      error         // nil: the receipt
 		bearers   []string      // the Authorization each request carried
 		took      time.Duration // how long the call took, to the second
 	}{
 		"an upload carries the session and the window, and reads the receipt": {
-			host: hosttest.Host{Token: "session-" + logtest.Sentinel}, exchanges: []httpstub.Exchange{acknowledged},
-			bearers: []string{"Bearer session-" + logtest.Sentinel},
+			host: hosttest.Host{Token: "session-" + sink.Sentinel}, exchanges: []stub.Exchange{acknowledged},
+			bearers: []string{"Bearer session-" + sink.Sentinel},
 		},
 		"signed out, nothing is sent": {host: hosttest.Host{}, want: ErrSignedOut},
 		"a keychain that cannot be read fails the call, and is not signed out": {
@@ -57,15 +57,15 @@ func TestTheClientCallsWithTheSessionWithinItsDeadline(t *testing.T) {
 			host: hosttest.Host{Token: "t", Unset: true}, want: errNoOutcome,
 		},
 		"a server that does not answer is given up at the deadline": {
-			host: hosttest.Host{Token: "t"}, exchanges: []httpstub.Exchange{httpstub.Hung(acknowledged)}, want: errDeadline,
+			host: hosttest.Host{Token: "t"}, exchanges: []stub.Exchange{stub.Hung(acknowledged)}, want: errDeadline,
 			bearers: []string{"Bearer t"}, took: callOverhead + liveWait,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
-				stub := httpstub.New(t, tc.exchanges...)
-				client := NewClient(stub.Transport, windowtest.Server, tc.host.Client())
+				stubbed := stub.New(t, tc.exchanges...)
+				client := NewClient(stubbed.Transport, windowtest.Server, tc.host.Client())
 				start := time.Now()
 				got, err := client.UploadWindow(t.Context(), req)
 				switch {
@@ -77,7 +77,7 @@ func TestTheClientCallsWithTheSessionWithinItsDeadline(t *testing.T) {
 				if took := time.Since(start).Truncate(time.Second); took != tc.took {
 					t.Errorf("the call took %v, want %v", took, tc.took)
 				}
-				if got := bearers(stub); !slices.Equal(got, tc.bearers) {
+				if got := bearers(stubbed); !slices.Equal(got, tc.bearers) {
 					t.Errorf("the requests carried %q, want %q", got, tc.bearers)
 				}
 			})
@@ -97,17 +97,17 @@ func TestACallThatNeedsNoSessionCarriesNone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stub := httpstub.New(t, httpstub.Exchange{
-		Request: httpstub.Request{Method: http.MethodPost, URL: windowtest.Server + apiv1connect.AuthServiceSignInProcedure,
+	stubbed := stub.New(t, stub.Exchange{
+		Request: stub.Request{Method: http.MethodPost, URL: windowtest.Server + apiv1connect.AuthServiceSignInProcedure,
 			Body: body},
-		Response: httpstub.Response{Status: http.StatusOK, Header: http.Header{"Content-Type": {"application/proto"}},
+		Response: stub.Response{Status: http.StatusOK, Header: http.Header{"Content-Type": {"application/proto"}},
 			Body: answer},
 	})
-	auth := apiv1connect.NewAuthServiceClient(stub, windowtest.Server, connect.WithInterceptors(session(hosttest.Host{}.Client())))
+	auth := apiv1connect.NewAuthServiceClient(stubbed, windowtest.Server, connect.WithInterceptors(session(hosttest.Host{}.Client())))
 	if _, err := auth.SignIn(t.Context(), req); err != nil {
 		t.Fatalf("SignIn signed out = %v; want it sent", err)
 	}
-	if got := bearers(stub); !slices.Equal(got, []string{""}) {
+	if got := bearers(stubbed); !slices.Equal(got, []string{""}) {
 		t.Errorf("SignIn carried %q; want no Authorization", got)
 	}
 }
@@ -124,12 +124,12 @@ func TestTheClientReadsNoAnswerOverItsBound(t *testing.T) {
 	t.Parallel()
 	req := upload("3EB0A1")
 	// Bytes no answer decodes from, so a client that read them would fail otherwise.
-	long, err := windowtest.Upload(req, httpstub.Response{Status: http.StatusOK,
+	long, err := windowtest.Upload(req, stub.Response{Status: http.StatusOK,
 		Header: http.Header{"Content-Type": {"application/proto"}}, Body: make([]byte, answerBytesMax+1)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	client := NewClient(httpstub.New(t, long).Transport, windowtest.Server, hosttest.Host{Token: "t"}.Client())
+	client := NewClient(stub.New(t, long).Transport, windowtest.Server, hosttest.Host{Token: "t"}.Client())
 	if _, err := client.UploadWindow(t.Context(), req); connect.CodeOf(err) != connect.CodeResourceExhausted {
 		t.Errorf("an answer of %d bytes = %v; want it unread, as resource exhausted", answerBytesMax+1, err)
 	}
@@ -140,17 +140,17 @@ func TestTheClientFollowsNoRedirect(t *testing.T) {
 	req := upload("3EB0A1")
 	for _, status := range []int{http.StatusFound, http.StatusTemporaryRedirect, http.StatusPermanentRedirect} {
 		// The server's own host over plain http, to which Go would send the Authorization a redirect carried.
-		moved, err := windowtest.Upload(req, httpstub.Response{Status: status,
+		moved, err := windowtest.Upload(req, stub.Response{Status: status,
 			Header: http.Header{"Location": {"http://api.telephone.test/api.v1.ChatService/UploadWindow"}}})
 		if err != nil {
 			t.Fatal(err)
 		}
-		stub := httpstub.New(t, moved)
-		client := NewClient(stub.Transport, windowtest.Server, hosttest.Host{Token: "t"}.Client())
+		stubbed := stub.New(t, moved)
+		client := NewClient(stubbed.Transport, windowtest.Server, hosttest.Host{Token: "t"}.Client())
 		if got, err := client.UploadWindow(t.Context(), req); err == nil {
 			t.Errorf("an upload answered %d = %v; want an error", status, got)
 		}
-		if sent := len(httpstub.SentTo(stub)); sent != 1 {
+		if sent := len(stub.SentTo(stubbed)); sent != 1 {
 			t.Errorf("an upload answered %d sent %d requests; want 1", status, sent)
 		}
 	}

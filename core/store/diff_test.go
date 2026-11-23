@@ -13,7 +13,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
-	"telephone.computer/shared/goldentest"
+	"telephone.computer/core/harness/golden"
 )
 
 // diffGolden holds Diff's cases for the apps' tests, beside the other codec goldens: a line per case, its name, then the
@@ -174,8 +174,8 @@ func TestTheGoldenHoldsEachDiffTheAppsApply(t *testing.T) {
 	line := func(name string, before, after []*corev1.TimelineRow) {
 		if update, changed := Diff(before, after, corev1.NewObserveTimelineResponse); changed {
 			lines = append(lines, strings.Join([]string{name,
-				goldentest.Hex(t, corev1.NewObserveTimelineResponse(true, before, nil)), goldentest.Hex(t, update),
-				goldentest.Hex(t, corev1.NewObserveTimelineResponse(true, after, nil))}, " "))
+				golden.Hex(t, corev1.NewObserveTimelineResponse(true, before, nil)), golden.Hex(t, update),
+				golden.Hex(t, corev1.NewObserveTimelineResponse(true, after, nil))}, " "))
 		}
 	}
 	for _, name := range slices.Sorted(maps.Keys(diffCases)) {
@@ -185,7 +185,7 @@ func TestTheGoldenHoldsEachDiffTheAppsApply(t *testing.T) {
 	for i := range 64 {
 		line(fmt.Sprintf("random_%02d", i), randomRows(random, 8), randomRows(random, 8))
 	}
-	goldentest.Check(t, diffGolden, []byte(strings.Join(lines, "\n")+"\n"))
+	golden.Check(t, diffGolden, []byte(strings.Join(lines, "\n")+"\n"))
 }
 
 // fewestMoves counts the kept rows outside a longest run that keeps its order, by the quadratic method.

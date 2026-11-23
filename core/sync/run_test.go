@@ -17,15 +17,15 @@ import (
 	"telephone.computer/core/sync/windowtest"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
-	"telephone.computer/shared/httpstub"
+	"telephone.computer/shared/harness/stub"
 )
 
 // running starts Run over s in the foreground, uploading through the strict stub, and returns its memory windows and
 // the stub. stop ends Run, and returns once Run has. The stub's server funds windowtest.ChatKey's chat in an answer
 // that holds for a day, longer than any test runs, answers the read after each of kicks Kicks with Not Modified, and
 // then exchanges.
-func running(t *testing.T, s *store.Store, kicks int, exchanges ...httpstub.Exchange) (windows *Sync,
-	stub *http.Client, stop func(),
+func running(t *testing.T, s *store.Store, kicks int, exchanges ...stub.Exchange) (windows *Sync,
+	stubbed *http.Client, stop func(),
 ) {
 	funded := windowtest.Paid(1, windowtest.ChatKey)
 	tag, err1 := windowtest.ETag(funded)
@@ -34,13 +34,13 @@ func running(t *testing.T, s *store.Store, kicks int, exchanges ...httpstub.Exch
 	if err := errors.Join(err1, err2, err3); err != nil {
 		t.Fatal(err)
 	}
-	reads := []httpstub.Exchange{first}
+	reads := []stub.Exchange{first}
 	for range kicks {
 		reads = append(reads, unchanged)
 	}
-	stub = httpstub.New(t, append(reads, exchanges...)...)
-	windows = syncOf(s, stub.Transport, hosttest.Host{Token: "t"})
-	return windows, stub, started(t, windows)
+	stubbed = stub.New(t, append(reads, exchanges...)...)
+	windows = syncOf(s, stubbed.Transport, hosttest.Host{Token: "t"})
+	return windows, stubbed, started(t, windows)
 }
 
 // started starts Run over windows in the foreground. stop ends Run, and returns once Run has.
@@ -58,8 +58,8 @@ func started(t *testing.T, windows *Sync) (stop func()) {
 }
 
 // uploads is how many uploads the stub's server was sent.
-func uploads(stub *http.Client) (int, error) {
-	_, sent, err := windowtest.Sent(stub, time.Time{})
+func uploads(stubbed *http.Client) (int, error) {
+	_, sent, err := windowtest.Sent(stubbed, time.Time{})
 	return len(sent), err
 }
 
@@ -89,7 +89,7 @@ func TestRunUploadsWhenDueAndPacesCommits(t *testing.T) {
 			t.Fatal(err)
 		}
 		start := time.Now()
-		_, stub, stop := running(t, s, 0, accepted, acknowledged, second)
+		_, stubbed, stop := running(t, s, 0, accepted, acknowledged, second)
 		for _, step := range []struct {
 			name     string
 			at       time.Duration
@@ -110,7 +110,7 @@ func TestRunUploadsWhenDueAndPacesCommits(t *testing.T) {
 				}
 			}
 			synctest.Wait()
-			if got, err := uploads(stub); err != nil || got != step.requests {
+			if got, err := uploads(stubbed); err != nil || got != step.requests {
 				t.Fatalf("%s: %d uploads so far, %v; want %d", step.name, got, err, step.requests)
 			}
 		}
@@ -141,7 +141,7 @@ func TestAKickRetriesWhatAFailureHeldBack(t *testing.T) {
 		if err := s.Write(t.Context(), seeded([]string{windowtest.ChatKey}, older, newer)); err != nil {
 			t.Fatal(err)
 		}
-		windows, stub, stop := running(t, s, 1, accepted, down, retried, acknowledged)
+		windows, stubbed, stop := running(t, s, 1, accepted, down, retried, acknowledged)
 		for _, step := range []struct {
 			name     string
 			at       time.Duration
@@ -158,7 +158,7 @@ func TestAKickRetriesWhatAFailureHeldBack(t *testing.T) {
 				windows.Kick()
 			}
 			synctest.Wait()
-			if got, err := uploads(stub); err != nil || got != step.requests {
+			if got, err := uploads(stubbed); err != nil || got != step.requests {
 				t.Fatalf("%s: %d uploads so far, %v; want %d", step.name, got, err, step.requests)
 			}
 		}
@@ -189,22 +189,22 @@ func TestARefusalReadsTheStateAgainBeforeTheNextUpload(t *testing.T) {
 			t.Fatal(err)
 		}
 		first, err1 := windowtest.State("", paid, time.Minute)
-		refusal, err2 := httpstub.ConnectError(connect.NewError(connect.CodePermissionDenied, errors.New("no Space")))
+		refusal, err2 := stub.ConnectError(connect.NewError(connect.CodePermissionDenied, errors.New("no Space")))
 		lapsed, err3 := windowtest.State(tag, windowtest.Paid(8), time.Minute)
-		stateURL, err4 := httpstub.GetURL(windowtest.Server, apiv1connect.StateServiceGetStateProcedure, &apiv1.GetStateRequest{})
+		stateURL, err4 := stub.GetURL(windowtest.Server, apiv1connect.StateServiceGetStateProcedure, &apiv1.GetStateRequest{})
 		if err := errors.Join(err1, err2, err3, err4); err != nil {
 			t.Fatal(err)
 		}
 		uploadURL := windowtest.Server + apiv1connect.ChatServiceUploadWindowProcedure
-		stub := httpstub.New(t, first, httpstub.Checked(http.MethodPost, uploadURL,
+		stubbed := stub.New(t, first, stub.Checked(http.MethodPost, uploadURL,
 			func(http.Header, []byte) error { return nil }, refusal), lapsed)
-		windows := syncOf(s, stub.Transport, hosttest.Host{Token: "t"})
+		windows := syncOf(s, stubbed.Transport, hosttest.Host{Token: "t"})
 		stop := started(t, windows)
 		time.Sleep(time.Hour)
 		synctest.Wait()
 		stop()
 		var got []string
-		for _, sent := range httpstub.SentTo(stub) {
+		for _, sent := range stub.SentTo(stubbed) {
 			got = append(got, sent.URL)
 		}
 		if want := []string{stateURL, uploadURL, stateURL}; !slices.Equal(got, want) {
@@ -235,21 +235,21 @@ func TestAFailedReadPassesNothingAndReadsAgainAfterBackoffMin(t *testing.T) {
 			t.Fatal(err)
 		}
 		first, err1 := windowtest.State("", paid, time.Hour)
-		refusal, err2 := httpstub.ConnectError(connect.NewError(connect.CodePermissionDenied, errors.New("no Space")))
+		refusal, err2 := stub.ConnectError(connect.NewError(connect.CodePermissionDenied, errors.New("no Space")))
 		failed, err3 := windowtest.StateFailed(http.StatusInternalServerError)
 		lapsed, err4 := windowtest.State(tag, windowtest.Paid(8), time.Hour)
 		if err := errors.Join(err1, err2, err3, err4); err != nil {
 			t.Fatal(err)
 		}
 		start := time.Now()
-		stub := httpstub.New(t, first, httpstub.Checked(http.MethodPost,
+		stubbed := stub.New(t, first, stub.Checked(http.MethodPost,
 			windowtest.Server+apiv1connect.ChatServiceUploadWindowProcedure,
 			func(http.Header, []byte) error { return nil }, refusal), failed, lapsed)
-		stop := started(t, syncOf(s, stub.Transport, hosttest.Host{Token: "t"}))
+		stop := started(t, syncOf(s, stubbed.Transport, hosttest.Host{Token: "t"}))
 		time.Sleep(time.Hour)
 		synctest.Wait()
 		stop()
-		reads, uploads, err := windowtest.Sent(stub, start)
+		reads, uploads, err := windowtest.Sent(stubbed, start)
 		if want := []time.Duration{0, 0, backoffMin}; err != nil || !slices.Equal(reads, want) || len(uploads) != 1 {
 			t.Errorf("the state was read at %v and windows uploaded at %v, %v; want reads at %v and one upload", reads,
 				uploads, err, want)
@@ -296,7 +296,7 @@ func TestRunReadsTheStateAgainOnceItsMaxAgePasses(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				var exchanges []httpstub.Exchange
+				var exchanges []stub.Exchange
 				for i, maxAge := range tc.maxAges {
 					e, err := windowtest.State("", paid, maxAge)
 					if i > 0 {
@@ -315,13 +315,13 @@ func TestRunReadsTheStateAgainOnceItsMaxAgePasses(t *testing.T) {
 					exchanges = append(exchanges, e)
 				}
 				start := time.Now()
-				stub := httpstub.New(t, exchanges...)
-				windows := syncOf(s, stub.Transport, hosttest.Host{Token: "t"})
+				stubbed := stub.New(t, exchanges...)
+				windows := syncOf(s, stubbed.Transport, hosttest.Host{Token: "t"})
 				stop := started(t, windows)
 				time.Sleep(time.Hour)
 				synctest.Wait()
 				stop()
-				if reads, uploads, err := windowtest.Sent(stub, start); err != nil || !slices.Equal(reads, tc.reads) ||
+				if reads, uploads, err := windowtest.Sent(stubbed, start); err != nil || !slices.Equal(reads, tc.reads) ||
 					!slices.Equal(uploads, tc.uploads) {
 					t.Errorf("the state was read at %v and the window uploaded at %v, %v; want %v and %v", reads,
 						uploads, err, tc.reads, tc.uploads)
@@ -343,18 +343,18 @@ func TestAKickPassesAtOnce(t *testing.T) {
 		if err := s.Write(t.Context(), seeded([]string{windowtest.ChatKey})); err != nil {
 			t.Fatal(err)
 		}
-		windows, stub, stop := running(t, s, 1, acknowledged)
+		windows, stubbed, stop := running(t, s, 1, acknowledged)
 		synctest.Wait()
 		if err := arrive(t.Context(), s, arrived("M1")[0]); err != nil {
 			t.Fatal(err)
 		}
 		synctest.Wait()
-		if got, err := uploads(stub); err != nil || got != 0 {
+		if got, err := uploads(stubbed); err != nil || got != 0 {
 			t.Fatalf("%d uploads before the kick, %v; want none within the pace", got, err)
 		}
 		windows.Kick()
 		synctest.Wait()
-		if got, err := uploads(stub); err != nil || got != 1 {
+		if got, err := uploads(stubbed); err != nil || got != 1 {
 			t.Errorf("%d uploads after the kick, %v; want 1", got, err)
 		}
 		stop()

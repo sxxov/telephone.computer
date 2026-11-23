@@ -16,7 +16,7 @@ import (
 	"telephone.computer/server/google"
 	"telephone.computer/server/push/fcm"
 	apiv1 "telephone.computer/shared/gen/api/v1"
-	"telephone.computer/shared/httpstub"
+	"telephone.computer/shared/harness/stub"
 	"telephone.computer/shared/pushpayload"
 	"telephone.computer/shared/sensitive"
 )
@@ -55,20 +55,20 @@ const Unregistered = `{"error":{"code":404,"message":"Requested entity was not f
 	`"details":[{"@type":"type.googleapis.com/google.firebase.fcm.v1.FcmError","errorCode":"UNREGISTERED"}]}}`
 
 // Send is a send FCM answers with status and body, whatever it carries.
-func Send(status int, body string) httpstub.Exchange {
-	return httpstub.Checked(http.MethodPost, SendURL, func(http.Header, []byte) error { return nil },
-		httpstub.Response{Status: status, Body: httpstub.Body(body)})
+func Send(status int, body string) stub.Exchange {
+	return stub.Checked(http.MethodPost, SendURL, func(http.Header, []byte) error { return nil },
+		stub.Response{Status: status, Body: stub.Body(body)})
 }
 
 // New returns a Sender whose one token exchange Google grants, valid for an hour, and whose sends FCM answers with
 // sends, in order; and the stub's client, which Rung reads.
-func New(t testing.TB, sends ...httpstub.Exchange) (*fcm.Sender, *http.Client) {
+func New(t testing.TB, sends ...stub.Exchange) (*fcm.Sender, *http.Client) {
 	t.Helper()
 	cfg, _ := Config(t)
-	exchanges := append([]httpstub.Exchange{httpstub.Checked(http.MethodPost, TokenURI,
-		func(http.Header, []byte) error { return nil }, httpstub.Response{Status: http.StatusOK, Body: httpstub.Body(
+	exchanges := append([]stub.Exchange{stub.Checked(http.MethodPost, TokenURI,
+		func(http.Header, []byte) error { return nil }, stub.Response{Status: http.StatusOK, Body: stub.Body(
 			`{"access_token":"ya29.stub","expires_in":3599,"token_type":"Bearer"}`)})}, sends...)
-	client := httpstub.New(t, exchanges...)
+	client := stub.New(t, exchanges...)
 	return fcm.New(cfg, client), client
 }
 
@@ -82,7 +82,7 @@ type Rang struct {
 func Rung(t testing.TB, client *http.Client) []Rang {
 	t.Helper()
 	var rung []Rang
-	for _, sent := range httpstub.SentTo(client) {
+	for _, sent := range stub.SentTo(client) {
 		if sent.URL != SendURL {
 			continue
 		}

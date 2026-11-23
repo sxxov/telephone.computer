@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	coredb "telephone.computer/core/store/gen"
-	"telephone.computer/shared/killtest"
+	"telephone.computer/shared/harness/killer"
 )
 
 // A write that returned has committed: the process dying at once, with no Close, loses nothing. It runs on the real
@@ -16,7 +16,7 @@ import (
 func TestAWriteThatReturnedSurvivesKillMinus9(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "core.sqlite")
-	killtest.Killed(t, path, func(t testing.TB, path string) {
+	killer.Killed(t, path, func(t testing.TB, path string) {
 		s, err := Open(context.Background(), path)
 		if err != nil {
 			t.Fatal(err)

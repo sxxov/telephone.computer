@@ -11,9 +11,9 @@ import (
 
 	"telephone.computer/server/sentry"
 	"telephone.computer/server/sentry/sentrytest"
-	"telephone.computer/shared/httpstub"
+	"telephone.computer/shared/harness/sink"
+	"telephone.computer/shared/harness/stub"
 	"telephone.computer/shared/logging"
-	"telephone.computer/shared/logtest"
 )
 
 // leak is what the test says no envelope may hold, besides the content.
@@ -69,7 +69,7 @@ func TestSentTakesAnEventOnlyWhenItHoldsWhatItMustAndNothingItMayNot(t *testing.
 			return reports.Close(ctx)
 		}},
 		"an event holding the content": {send: func(ctx context.Context, client *http.Client) error {
-			return post(ctx, client, nil, envelope("server stopped "+logtest.Sentinel))
+			return post(ctx, client, nil, envelope("server stopped "+sink.Sentinel))
 		}, refused: "the event holds content"},
 		"a header holding a leak": {send: func(ctx context.Context, client *http.Client) error {
 			return post(ctx, client, http.Header{"X-File": {leak}}, envelope("server stopped"))
@@ -86,8 +86,8 @@ func TestSentTakesAnEventOnlyWhenItHoldsWhatItMustAndNothingItMayNot(t *testing.
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			stubbed := &logtest.T{TB: t}
-			client := httpstub.New(stubbed, sentrytest.Judged(sentrytest.Project, []string{leak}, sentrytest.Taken,
+			stubbed := &sink.T{TB: t}
+			client := stub.New(stubbed, sentrytest.Judged(sentrytest.Project, []string{leak}, sentrytest.Taken,
 				fingerprinted, `"logentry":{"formatted":"server stopped"}`))
 			sendErr := tc.send(t.Context(), client)
 			reported := strings.Join(stubbed.End(), "\n")

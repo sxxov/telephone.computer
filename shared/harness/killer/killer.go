@@ -1,13 +1,13 @@
 //go:build unix
 
-// Package killtest kills a test in a child process, as the operating system kills an app: with SIGKILL, so no
+// Package killer kills a test in a child process, as the operating system kills an app: with SIGKILL, so no
 // deferred call, Close or flush runs. It is for a test that dies at a point it chooses, and then checks what the death
 // left behind: a write that must survive kill -9, and the core's reconcile at start of a send the death interrupted.
 // It starts nothing but the test binary itself, re-running only the calling test. No cleanup runs in the child either,
 // so a t.TempDir it makes stays behind: two empty levels a run, as the child writes under the parent's, through arg.
 // A test whose code under test starts the binary itself, as the server's crash monitor does, re-runs itself through
 // ChildArgs and ChildOf, as Killed does.
-package killtest
+package killer
 
 import (
 	"errors"
@@ -24,7 +24,7 @@ import (
 
 // marker is the first of the child's arguments after the flags, followed by its test's name and what its parent hands
 // it.
-const marker = "killtest.child"
+const marker = "killer.child"
 
 // ChildArgs are the arguments that run the test named test again, alone, in its own test binary: a child, which
 // ChildOf knows for that test, handed args.
@@ -53,7 +53,7 @@ var killed sync.Map
 func Killed(t testing.TB, arg string, child func(t testing.TB, arg string)) {
 	t.Helper()
 	if _, again := killed.LoadOrStore(t, true); again {
-		t.Errorf("killtest: %s dies once; a second death goes in a subtest of its own", t.Name())
+		t.Errorf("killer: %s dies once; a second death goes in a subtest of its own", t.Name())
 		return
 	}
 	t.Cleanup(func() { killed.Delete(t) })
@@ -63,7 +63,7 @@ func Killed(t testing.TB, arg string, child func(t testing.TB, arg string)) {
 			t.FailNow()
 		}
 		if err := syscall.Kill(os.Getpid(), syscall.SIGKILL); err != nil {
-			t.Fatalf("killtest: %v", err)
+			t.Fatalf("killer: %v", err)
 		}
 		select {} // SIGKILL ends the process before this returns
 	}
@@ -80,7 +80,7 @@ func Killed(t testing.TB, arg string, child func(t testing.TB, arg string)) {
 			return
 		}
 	}
-	t.Errorf("killtest: the child ended with %v, not by SIGKILL; its output:\n%s", err, out)
+	t.Errorf("killer: the child ended with %v, not by SIGKILL; its output:\n%s", err, out)
 }
 
 // pattern is the -test.run pattern that matches the test named name alone, each level of a subtest anchored and

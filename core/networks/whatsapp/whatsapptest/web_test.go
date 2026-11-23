@@ -10,7 +10,7 @@ import (
 	"go.mau.fi/whatsmeow/socket"
 	"go.mau.fi/whatsmeow/store"
 
-	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/harness/sink"
 )
 
 // A client compiled from the fake's settings fetches the web client's version from the fake, as mautrix-whatsapp does
@@ -28,7 +28,7 @@ func TestTheSettingsReachTheFakesWebClientPage(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
-				checked := &logtest.T{TB: t}
+				checked := &sink.T{TB: t}
 				server := New(checked)
 				server.SetOffline(test.offline)
 				version, err := whatsmeow.GetLatestVersion(t.Context(), server.Settings().Compile())

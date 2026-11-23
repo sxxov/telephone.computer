@@ -11,7 +11,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"telephone.computer/core/replay"
-	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/harness/sink"
 )
 
 // The fake serves pairing-history, line by line, to a linked bare whatsmeow client that takes its history itself, as
@@ -26,7 +26,7 @@ func TestTheFakeServesPairingHistoryThroughWhatsmeow(t *testing.T) {
 	t.Parallel()
 	entries := recordedCase(t, "pairing-history")
 	synctest.Test(t, func(t *testing.T) {
-		checked := &logtest.T{TB: t}
+		checked := &sink.T{TB: t}
 		defer func() {
 			if reported := checked.End(); len(reported) > 0 {
 				t.Errorf("the fake reported %q", reported)

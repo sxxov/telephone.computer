@@ -12,5 +12,5 @@ import (
 func TestHelpers(t *testing.T) {
 	t.Parallel()
 	analysistest.Run(t, fixture.Listed(t, analysistest.TestData()), helpers.Analyzer, "telephone.computer/core/store",
-		"telephone.computer/shared/sqlitetest", "telephone.computer/tools/internal/fixture")
+		"telephone.computer/shared/harness/templates", "telephone.computer/tools/internal/fixture")
 }

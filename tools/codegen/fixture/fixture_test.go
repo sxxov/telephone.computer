@@ -11,7 +11,7 @@ import (
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/harness/sink"
 	v1 "telephone.computer/tools/codegen/fixture/gen/fixture/v1"
 	"telephone.computer/tools/codegen/fixture/gen/fixture/v1/fixturev1connect"
 	"telephone.computer/tools/codegen/fixture/gen/fixture/v1/fixturev1server"
@@ -48,8 +48,8 @@ func call(t *testing.T, req *v1.EchoRequest) *v1.EchoResponse {
 
 func TestHandlersReceiveContentAndSecretsOnlyAsSensitiveTypes(t *testing.T) {
 	t.Parallel()
-	text, media, caption, part, line, token := "text "+logtest.Sentinel, "media "+logtest.Sentinel,
-		"a caption "+logtest.Sentinel, "p "+logtest.Sentinel, "a line "+logtest.Sentinel, "token."+logtest.Sentinel
+	text, media, caption, part, line, token := "text "+sink.Sentinel, "media "+sink.Sentinel,
+		"a caption "+sink.Sentinel, "p "+sink.Sentinel, "a line "+sink.Sentinel, "token."+sink.Sentinel
 	res := call(t, &v1.EchoRequest{
 		Text: text, Media: []byte(media), ChatKey: "chat-1", Digest: []byte{1, 2}, Limit: 7,
 		Kind: v1.Kind_KIND_A, Part: &v1.EchoRequest_Part{Caption: caption},
@@ -63,7 +63,7 @@ func TestHandlersReceiveContentAndSecretsOnlyAsSensitiveTypes(t *testing.T) {
 	if !slices.Equal(res.GetLengths(), want) {
 		t.Errorf("content and secret lengths = %v, want %v", res.GetLengths(), want)
 	}
-	if form, holds := logtest.Holds(res.GetPrinted()); holds {
+	if form, holds := sink.Holds(res.GetPrinted()); holds {
 		t.Errorf("the request struct prints content or a secret, %s: %s", form, res.GetPrinted())
 	}
 	for _, shown := range []string{"ChatKey:chat-1", "Digest:[1 2]", "Limit:7", "Kind:KIND_A", "1970-01-01 00:20:34.000000005"} {

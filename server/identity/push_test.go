@@ -24,18 +24,18 @@ import (
 	"telephone.computer/shared/digest"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
-	"telephone.computer/shared/httpstub"
-	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/harness/sink"
+	"telephone.computer/shared/harness/stub"
 	"telephone.computer/shared/sensitive"
 	"telephone.computer/shared/sqltx"
 )
 
 // delivered is a send FCM takes.
-func delivered() httpstub.Exchange { return fcmtest.Send(http.StatusOK, fcmtest.Delivered) }
+func delivered() stub.Exchange { return fcmtest.Send(http.StatusOK, fcmtest.Delivered) }
 
 // ringing returns identity over f, logging to log, whose challenges go through FCM, which answers sends in turn; and
 // FCM's stub, which fcmtest.Rung reads.
-func ringing(t *testing.T, f *sqltx.File, log io.Writer, sends ...httpstub.Exchange) (*identity.Service, *http.Client) {
+func ringing(t *testing.T, f *sqltx.File, log io.Writer, sends ...stub.Exchange) (*identity.Service, *http.Client) {
 	sender, client := fcmtest.New(t, sends...)
 	return serveLanding(f, log, (&replicatest.Landing{}).Landed, push.Gateways{FCM: sender}), client
 }
@@ -102,7 +102,7 @@ func secretOf(t *testing.T, endpoint string) string {
 func TestATokenRingsADeviceOnlyOnceProven(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		log := logtest.New(t)
+		log := sink.New(t)
 		f := control.Open(t)
 		s, fcm := ringing(t, f, log, delivered())
 		ctx := t.Context()
@@ -162,7 +162,7 @@ func TestATokenRingsADeviceOnlyOnceProven(t *testing.T) {
 func TestAProvenTokenLeavesEveryOtherDevice(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		log := logtest.New(t)
+		log := sink.New(t)
 		f := control.Open(t)
 		s, fcm := ringing(t, f, log, delivered(), delivered(), delivered(), delivered())
 		ctx := t.Context()
@@ -229,7 +229,7 @@ func TestAProvenTokenLeavesEveryOtherDevice(t *testing.T) {
 func TestAChallengeIsPacedAndHeldForAMinute(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		log := logtest.New(t)
+		log := sink.New(t)
 		f := control.Open(t)
 		s, fcm := ringing(t, f, log, delivered(), delivered(), delivered())
 		ctx := t.Context()
@@ -293,7 +293,7 @@ func TestOneDeviceSendsOneChallengeAcrossTokensPerPace(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
-				log := logtest.New(t)
+				log := sink.New(t)
 				s, fcm := ringing(t, control.Open(t), log, delivered(), delivered())
 				ctx := t.Context()
 				held, err := signIn(ctx, s, "ana", 1)
@@ -334,7 +334,7 @@ func TestOneDeviceSendsOneChallengeAcrossTokensPerPace(t *testing.T) {
 func TestADeviceKeepsThreeLoginsEndpoints(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		log := logtest.New(t)
+		log := sink.New(t)
 		f := control.Open(t)
 		s, fcm := ringing(t, f, log, delivered())
 		ctx := t.Context()
@@ -379,7 +379,7 @@ func TestADeviceKeepsThreeLoginsEndpoints(t *testing.T) {
 func TestATokenNoGatewayTakesIsRefused(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		log := logtest.New(t)
+		log := sink.New(t)
 		f := control.Open(t)
 		s, _ := ringing(t, f, log, fcmtest.Send(http.StatusNotFound, fcmtest.Unregistered), delivered())
 		ctx := t.Context()
@@ -408,7 +408,7 @@ func TestATokenNoGatewayTakesIsRefused(t *testing.T) {
 
 func TestAChallengeToAnotherProjectsTokenIsRefused(t *testing.T) {
 	t.Parallel()
-	const mismatch = `{"error":{"code":403,"message":"` + logtest.Sentinel + `","status":"PERMISSION_DENIED",` +
+	const mismatch = `{"error":{"code":403,"message":"` + sink.Sentinel + `","status":"PERMISSION_DENIED",` +
 		`"details":[{"@type":"type.googleapis.com/google.firebase.fcm.v1.FcmError","errorCode":"SENDER_ID_MISMATCH"}]}}`
 	for name, tc := range map[string]struct {
 		status int
@@ -416,13 +416,13 @@ func TestAChallengeToAnotherProjectsTokenIsRefused(t *testing.T) {
 		want   connect.Code
 	}{
 		"sender mismatch": {http.StatusForbidden, mismatch, connect.CodeFailedPrecondition},
-		"other 403":       {http.StatusForbidden, logtest.Sentinel, connect.CodeUnknown},
+		"other 403":       {http.StatusForbidden, sink.Sentinel, connect.CodeUnknown},
 		"other status":    {http.StatusInternalServerError, mismatch, connect.CodeUnknown},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
-				log := logtest.New(t)
+				log := sink.New(t)
 				s, _ := ringing(t, control.Open(t), log, fcmtest.Send(tc.status, tc.body))
 				ctx := t.Context()
 				held, err := signIn(ctx, s, "ana", 1)
@@ -433,7 +433,7 @@ func TestAChallengeToAnotherProjectsTokenIsRefused(t *testing.T) {
 				if err == nil || connect.CodeOf(err) != tc.want || res != nil {
 					t.Fatalf("the call = %v, %v; want %v", res, err, tc.want)
 				}
-				if form, holds := logtest.Holds(err.Error()); holds {
+				if form, holds := sink.Holds(err.Error()); holds {
 					t.Errorf("the refusal quotes the answer, %s", form)
 				}
 			})
@@ -446,7 +446,7 @@ func TestAChallengeToAnotherProjectsTokenIsRefused(t *testing.T) {
 func TestARevokeRacingAPushRegistrationLeavesNone(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		log := logtest.New(t)
+		log := sink.New(t)
 		f := control.Open(t)
 		s, fcm := ringing(t, f, log, delivered())
 		ctx := t.Context()

@@ -32,10 +32,10 @@ import (
 	"telephone.computer/shared/chatkey"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
-	"telephone.computer/shared/httpstub"
-	"telephone.computer/shared/killtest"
+	"telephone.computer/shared/harness/killer"
+	"telephone.computer/shared/harness/sink"
+	"telephone.computer/shared/harness/stub"
 	"telephone.computer/shared/logging"
-	"telephone.computer/shared/logtest"
 	"telephone.computer/shared/sensitive"
 	"telephone.computer/shared/sqltx"
 	"telephone.computer/shared/window"
@@ -55,7 +55,7 @@ var chat = chatkey.Of("testnet", "login", "a")
 const replyable = `{"targets":[{"id":"s1","replyable":true}]}`
 
 // made is what the model is asked, once, for the test window: makes' calls for one memory of its one message.
-func made(t testing.TB) []httpstub.Exchange {
+func made(t testing.TB) []stub.Exchange {
 	return makes(t, "", "Aisha asked Daniel to dinner at Rasa.", nil)
 }
 
@@ -65,7 +65,7 @@ func made(t testing.TB) []httpstub.Exchange {
 // writes no memory, and nothing is embedded for it. The extraction is told apart from another window's by holding
 // said, and passes check too unless it is nil; the other calls are alike for every window, and take any window's.
 func makes(t testing.TB, said, content string, check func(body []byte) error, supersedes ...string,
-) []httpstub.Exchange {
+) []stub.Exchange {
 	memories := []any{}
 	if content != "" {
 		memories = append(memories, map[string]any{
@@ -92,16 +92,16 @@ func makes(t testing.TB, said, content string, check func(body []byte) error, su
 		}
 		return nil
 	}
-	vector := httpstub.Embeddings(t, embedModel, 1, llm.EmbeddingDims)
-	exchanges := []httpstub.Exchange{
-		httpstub.Checked(http.MethodPost, httpstub.EmbeddingsURL, other, vector),
-		httpstub.Checked(http.MethodPost, httpstub.ResponsesURL, extraction, httpstub.Answer(t, luna, string(answer))),
+	vector := stub.Embeddings(t, embedModel, 1, llm.EmbeddingDims)
+	exchanges := []stub.Exchange{
+		stub.Checked(http.MethodPost, stub.EmbeddingsURL, other, vector),
+		stub.Checked(http.MethodPost, stub.ResponsesURL, extraction, stub.Answer(t, luna, string(answer))),
 	}
 	if content != "" {
-		exchanges = append(exchanges, httpstub.Checked(http.MethodPost, httpstub.EmbeddingsURL, other, vector))
+		exchanges = append(exchanges, stub.Checked(http.MethodPost, stub.EmbeddingsURL, other, vector))
 	}
 	return append(exchanges,
-		httpstub.Checked(http.MethodPost, httpstub.ResponsesURL, other, httpstub.Answer(t, luna, replyable)))
+		stub.Checked(http.MethodPost, stub.ResponsesURL, other, stub.Answer(t, luna, replyable)))
 }
 
 // upload is the test window of text from Aisha to the owner, as the device keys it, waiting wait.
@@ -157,7 +157,7 @@ func (h *host) land(t testing.TB) {
 }
 
 // serve is ChatService over h, booted when h was, asking the model through client and logging to log.
-func (h *host) serve(client *http.Client, log *logtest.Writer) *chats.Service {
+func (h *host) serve(client *http.Client, log *sink.Writer) *chats.Service {
 	models := llm.New(client, sensitive.NewSecret("key"), func(context.Context, llm.Usage) {})
 	return chats.New(h.control, h.tenants, h.booted, models, h.copies, logging.New(log))
 }
@@ -263,7 +263,7 @@ func TestUploadsOfOneWindowMakeItOnce(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
-				log := logtest.New(t)
+				log := sink.New(t)
 				h := boot(t, t.TempDir(), t.TempDir())
 				first := h.signedIn(t)
 				devices := []context.Context{first}
@@ -273,7 +273,7 @@ func TestUploadsOfOneWindowMakeItOnce(t *testing.T) {
 				}
 				h.used(t, tc.used)
 				open := make(chan struct{})
-				s := h.serve(&http.Client{Transport: late{httpstub.New(t, made(t)...).Transport, open, nil}}, log)
+				s := h.serve(&http.Client{Transport: late{stub.New(t, made(t)...).Transport, open, nil}}, log)
 				var uploads sync.WaitGroup
 				for _, ctx := range devices {
 					uploads.Go(func() {
@@ -323,10 +323,10 @@ func (l late) RoundTrip(req *http.Request) (*http.Response, error) {
 func TestAnUploadThatDoesNotWaitIsPending(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		log := logtest.New(t)
+		log := sink.New(t)
 		h := boot(t, t.TempDir(), t.TempDir())
 		ctx := h.signedIn(t)
-		s := h.serve(httpstub.New(t, made(t)...), log)
+		s := h.serve(stub.New(t, made(t)...), log)
 		res, err := s.UploadWindow(ctx, upload("Dinner at Rasa at 7?", 0))
 		if err != nil || res.GetPending().GetRetryAfterMs() < apiv1.WindowPending_RetryAfterMsGte || res.GetSummary() != nil {
 			t.Errorf("UploadWindow = %v, %v; want pending, a retry the schema allows, and no summary yet", res, err)
@@ -362,11 +362,11 @@ func TestAdmissionRefusesWithWhenToRetry(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
-				log := logtest.New(t)
+				log := sink.New(t)
 				h := boot(t, t.TempDir(), t.TempDir())
 				ctx := h.signedIn(t)
 				h.used(t, tc.used)
-				s := h.serve(httpstub.New(t), log)
+				s := h.serve(stub.New(t), log)
 				req := upload("Dinner at Rasa at 7?", window.WaitMax, "m1", "m2")
 				if tc.change != nil {
 					tc.change(&req)
@@ -387,15 +387,15 @@ func TestAdmissionRefusesWithWhenToRetry(t *testing.T) {
 func TestASpendLimitKeepsTheWindow(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		log := logtest.New(t)
+		log := sink.New(t)
 		h := boot(t, t.TempDir(), t.TempDir())
 		ctx := h.signedIn(t)
-		s := h.serve(httpstub.New(t, httpstub.Checked(http.MethodPost, httpstub.EmbeddingsURL,
+		s := h.serve(stub.New(t, stub.Checked(http.MethodPost, stub.EmbeddingsURL,
 			func(http.Header, []byte) error { return nil },
-			httpstub.JSON(t, http.StatusTooManyRequests, map[string]any{"error": map[string]any{
-				"code": "insufficient_quota", "message": logtest.Sentinel}}))), log)
-		res, err := s.UploadWindow(ctx, upload(logtest.Sentinel, window.WaitMax))
-		if form, holds := logtest.Holds(res.String()); err != nil || holds ||
+			stub.JSON(t, http.StatusTooManyRequests, map[string]any{"error": map[string]any{
+				"code": "insufficient_quota", "message": sink.Sentinel}}))), log)
+		res, err := s.UploadWindow(ctx, upload(sink.Sentinel, window.WaitMax))
+		if form, holds := sink.Holds(res.String()); err != nil || holds ||
 			time.Duration(res.GetPending().GetRetryAfterMs())*time.Millisecond != chats.SpendRetry || res.GetSummary() != nil {
 			t.Errorf("UploadWindow = %v, %v, holding the content %s; want pending for %v, without it", res, err, form,
 				chats.SpendRetry)
@@ -403,7 +403,7 @@ func TestASpendLimitKeepsTheWindow(t *testing.T) {
 		if used := h.usage(t); used != 0 {
 			t.Errorf("the Space funded %d messages, want none", used)
 		}
-		logtest.Clean(t, log, logtest.Line(slog.LevelWarn, chats.WaitsForSpend)+`,"err"`)
+		sink.Clean(t, log, sink.Line(slog.LevelWarn, chats.WaitsForSpend)+`,"err"`)
 	})
 }
 
@@ -414,7 +414,7 @@ func TestASpendLimitKeepsTheWindow(t *testing.T) {
 func TestARestartBetweenTheTwoTransactionsAppliesTheReceipt(t *testing.T) {
 	t.Parallel()
 	dir, bucket := t.TempDir(), t.TempDir()
-	killtest.Killed(t, dir, func(t testing.TB, dir string) {
+	killer.Killed(t, dir, func(t testing.TB, dir string) {
 		h := boot(t, dir, t.TempDir())
 		ctx := h.signedIn(t)
 		locked, err := sql.Open("sqlite", filepath.Join(dir, store.ControlName))
@@ -428,19 +428,19 @@ func TestARestartBetweenTheTwoTransactionsAppliesTheReceipt(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		log := logtest.New(t)
-		s := h.serve(httpstub.New(t, made(t)...), log)
+		log := sink.New(t)
+		s := h.serve(stub.New(t, made(t)...), log)
 		if _, err := s.UploadWindow(ctx, upload("Dinner at Rasa at 7?", 0)); err != nil {
 			t.Fatal(err)
 		}
-		<-log.Seen(logtest.Line(slog.LevelError, chats.NotProcessed) + `,"err_class"`)
+		<-log.Seen(sink.Line(slog.LevelError, chats.NotProcessed) + `,"err_class"`)
 	})
 	h := boot(t, dir, bucket)
 	ctx := h.signedIn(t)
 	if !h.hasReceipt(t) || h.committed(t) {
 		t.Fatal("the child did not die between the tenant transaction and the control one")
 	}
-	s := h.serve(httpstub.New(t), logtest.New(t))
+	s := h.serve(stub.New(t), sink.New(t))
 	res, err := s.UploadWindow(ctx, upload("Dinner at Rasa at 7?", window.WaitMax))
 	summarised(t, res, err, false)
 	h.land(t)
@@ -452,7 +452,7 @@ func TestARestartBetweenTheTwoTransactionsAppliesTheReceipt(t *testing.T) {
 
 	h.booted = time.Now().Add(time.Millisecond) // the next boot, after every commit
 	h.copies = replica.New(config.Replica{Dir: bucket}, dir, logging.New(io.Discard))
-	again := h.serve(httpstub.New(t), logtest.New(t))
+	again := h.serve(stub.New(t), sink.New(t))
 	res, err = again.UploadWindow(ctx, upload("Dinner at Rasa at 7?", window.WaitMax))
 	summarised(t, res, err, false)
 	h.land(t)
@@ -489,7 +489,7 @@ func (h *host) hasReceipt(t testing.TB) bool {
 func TestARestoreOfAnOlderTenantFileMakesTheWindowAgain(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		log := logtest.New(t)
+		log := sink.New(t)
 		bucket := t.TempDir()
 		h := boot(t, t.TempDir(), bucket)
 		ctx := h.signedIn(t)
@@ -500,7 +500,7 @@ func TestARestoreOfAnOlderTenantFileMakesTheWindowAgain(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		s := h.serve(httpstub.New(t, made(t)...), log)
+		s := h.serve(stub.New(t, made(t)...), log)
 		res, err := s.UploadWindow(ctx, upload("Dinner at Rasa at 7?", window.WaitMax))
 		summarised(t, res, err, false)
 		h.land(t)
@@ -518,7 +518,7 @@ func TestARestoreOfAnOlderTenantFileMakesTheWindowAgain(t *testing.T) {
 		if !h.committed(t) || h.hasReceipt(t) {
 			t.Fatal("the restore did not bring back control.db with the window and the tenant file without it")
 		}
-		s = h.serve(httpstub.New(t, made(t)...), log)
+		s = h.serve(stub.New(t, made(t)...), log)
 		res, err = s.UploadWindow(ctx, upload("Dinner at Rasa at 7?", window.WaitMax))
 		summarised(t, res, err, false)
 		h.land(t)

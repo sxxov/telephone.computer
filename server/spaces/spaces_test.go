@@ -25,12 +25,12 @@ import (
 	"telephone.computer/shared/chatkey"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
-	"telephone.computer/shared/sqlitetest"
+	"telephone.computer/shared/harness/templates"
 	"telephone.computer/shared/sqltx"
 )
 
 // control is control.db as the server opens it.
-var control = sqlitetest.New(store.OpenControl)
+var control = templates.New(store.OpenControl)
 
 // The tests' Space ids and chat keys.
 const space, other = "00000000-0000-4000-8000-00000000000a", "00000000-0000-4000-8000-00000000000b"

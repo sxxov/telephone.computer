@@ -22,8 +22,8 @@ import (
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
+	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/logging"
-	"telephone.computer/shared/logtest"
 	"telephone.computer/shared/sensitive"
 )
 
@@ -46,7 +46,7 @@ func (signIn) DeleteAccount(context.Context, apiv1server.DeleteAccountRequest) (
 // the refusal nor the log quotes it: SignIn's nonce is too short, and its token holds the sentinel.
 func TestABadRequestIsRefusedAtTheInterceptor(t *testing.T) {
 	t.Parallel()
-	log := logtest.New(t)
+	log := sink.New(t)
 	reached := 0
 	mux := api.NewMux(logging.New(log), apitest.Open)
 	api.Mount(mux, apiv1server.NewAuthServiceHandler, apiv1server.AuthServer(signIn(func(context.Context,
@@ -58,7 +58,7 @@ func TestABadRequestIsRefusedAtTheInterceptor(t *testing.T) {
 	ts := apitest.Serve(mux, logging.New(log))
 	client := apiv1connect.NewAuthServiceClient(ts.Client(), ts.URL)
 	request := func(nonce string) *apiv1.SignInRequest {
-		return &apiv1.SignInRequest{Provider: apiv1.Provider_PROVIDER_GOOGLE, IdToken: logtest.Sentinel, Nonce: nonce,
+		return &apiv1.SignInRequest{Provider: apiv1.Provider_PROVIDER_GOOGLE, IdToken: sink.Sentinel, Nonce: nonce,
 			Device: &apiv1.DeviceDescription{Platform: apiv1.Platform_PLATFORM_IOS, Model: "iPhone18,1"}}
 	}
 	_, refused := client.SignIn(t.Context(), request("short"))
@@ -68,13 +68,13 @@ func TestABadRequestIsRefusedAtTheInterceptor(t *testing.T) {
 	if connect.CodeOf(refused) != connect.CodeInvalidArgument || !strings.Contains(refused.Error(), "nonce: ") {
 		t.Fatalf("the bad request answered %v, want InvalidArgument naming the nonce", refused)
 	}
-	if form, holds := logtest.Holds(refused.Error()); holds {
+	if form, holds := sink.Holds(refused.Error()); holds {
 		t.Errorf("the refusal quotes the request, %s: %v", form, refused)
 	}
 	if admitted != nil || reached != 1 {
 		t.Fatalf("a good request answered %v, and requests reached the handler %d times; want once", admitted, reached)
 	}
-	logtest.Clean(t, log, `"msg":"call refused","procedure":"`+apiv1connect.AuthServiceSignInProcedure+`"`,
+	sink.Clean(t, log, `"msg":"call refused","procedure":"`+apiv1connect.AuthServiceSignInProcedure+`"`,
 		`"code":"invalid_argument"}`)
 }
 
@@ -110,14 +110,14 @@ func TestTheGateDecidesBeforeTheBodyIsRead(t *testing.T) {
 		log           string
 	}{
 		"no session":      {"", http.StatusUnauthorized, `"message":"sign in first"`, `"code":"unauthenticated"}`},
-		"a stale session": {"Bearer " + logtest.Sentinel, http.StatusUnauthorized, `"code":"unauthenticated"`, `"code":"unauthenticated"}`},
+		"a stale session": {"Bearer " + sink.Sentinel, http.StatusUnauthorized, `"code":"unauthenticated"`, `"code":"unauthenticated"}`},
 		"the gate fails": {"Bearer broken", http.StatusInternalServerError, `"message":"internal error"`,
 			`"msg":"call failed","procedure":"` + apiv1connect.StateServiceGetStateProcedure + `"`},
 		"a live session": {"Bearer good", http.StatusOK, `"stateVersion":"7"`, `"msg":"call","procedure":"`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			log := logtest.New(t)
+			log := sink.New(t)
 			mux := api.NewMux(logging.New(log), gate)
 			api.Mount(mux, apiv1server.NewStateServiceHandler, apiv1server.StateServer(apitest.State(func(ctx context.Context) (
 				*apiv1.GetStateResponse, error,
@@ -147,7 +147,7 @@ func TestTheGateDecidesBeforeTheBodyIsRead(t *testing.T) {
 			if !strings.Contains(log.String(), tc.log) {
 				t.Fatalf("the log lacks %s:\n%s", tc.log, log)
 			}
-			logtest.Clean(t, log, tc.log)
+			sink.Clean(t, log, tc.log)
 			if tc.status == http.StatusInternalServerError && !strings.Contains(log.String(), "database is locked") {
 				t.Errorf("the log lost the gate's error:\n%s", log)
 			}
@@ -157,9 +157,9 @@ func TestTheGateDecidesBeforeTheBodyIsRead(t *testing.T) {
 
 func TestAPanicInACallIsLoggedWithoutItsValue(t *testing.T) {
 	t.Parallel()
-	log := logtest.New(t)
+	log := sink.New(t)
 	ts, client := apitest.ServeState(logging.New(log), func(context.Context) (*apiv1.GetStateResponse, error) {
-		panic(errors.New(logtest.Sentinel))
+		panic(errors.New(sink.Sentinel))
 	})
 	_, err := client.GetState(t.Context(), &apiv1.GetStateRequest{})
 	ts.Close()
@@ -168,7 +168,7 @@ func TestAPanicInACallIsLoggedWithoutItsValue(t *testing.T) {
 		t.Fatalf("the call answered %v, want Internal with a fixed message", err)
 	}
 	procedure := `"procedure":"` + apiv1connect.StateServiceGetStateProcedure + `"`
-	logtest.Clean(t, log,
+	sink.Clean(t, log,
 		`"msg":"`+logging.Panicked+`",`+procedure+`,"panic":"*errors.errorString","frames":[`,
 		// mise's GOFLAGS passes -trimpath, so a frame's file is its import path
 		`"telephone.computer/server/api_test.TestAPanicInACallIsLoggedWithoutItsValue.func1 `+
@@ -204,7 +204,7 @@ func TestAServerErrorReachesTheClientOnlyAsInternalError(t *testing.T) {
 			`"code":"data_loss","err":"data_loss: ` + file + `"}`,
 		},
 		"content in a sensitive value": {
-			fmt.Errorf("upstream answered %v", sensitive.NewText(logtest.Sentinel)), "unknown: internal error",
+			fmt.Errorf("upstream answered %v", sensitive.NewText(sink.Sentinel)), "unknown: internal error",
 			`"code":"unknown","err":"upstream answered [redacted]"}`,
 		},
 		"a refusal": {
@@ -214,7 +214,7 @@ func TestAServerErrorReachesTheClientOnlyAsInternalError(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			log := logtest.New(t)
+			log := sink.New(t)
 			ts, client := apitest.ServeState(logging.New(log), func(context.Context) (*apiv1.GetStateResponse, error) {
 				return nil, tc.err
 			})
@@ -223,7 +223,7 @@ func TestAServerErrorReachesTheClientOnlyAsInternalError(t *testing.T) {
 			if err == nil || err.Error() != tc.want {
 				t.Fatalf("the client got %v, want %q", err, tc.want)
 			}
-			logtest.Clean(t, log, tc.log)
+			sink.Clean(t, log, tc.log)
 		})
 	}
 }
@@ -232,7 +232,7 @@ func TestAServerErrorReachesTheClientOnlyAsInternalError(t *testing.T) {
 // server caused, which Connect also gives CodeUnknown.
 func TestNotModifiedReachesAGetAsA304(t *testing.T) {
 	t.Parallel()
-	log := logtest.New(t)
+	log := sink.New(t)
 	ts, get := apitest.ServeState(logging.New(log), func(context.Context) (*apiv1.GetStateResponse, error) {
 		return nil, connect.NewNotModifiedError(http.Header{"Etag": {`"7"`}})
 	}, connect.WithHTTPGet())
@@ -243,27 +243,27 @@ func TestNotModifiedReachesAGetAsA304(t *testing.T) {
 		t.Fatalf("the GET got %v, ETag %q; want Not Modified with the handler's", err,
 			call.ResponseHeader().Get("Etag"))
 	}
-	logtest.Clean(t, log, `"msg":"call not modified","procedure":"`+apiv1connect.StateServiceGetStateProcedure+`"`)
+	sink.Clean(t, log, `"msg":"call not modified","procedure":"`+apiv1connect.StateServiceGetStateProcedure+`"`)
 }
 
 // A plain route is not Connect's: net/http recovers its panic, and logging.HTTPErrors keeps only the frames, so the
 // value, the client's address and the URL never reach the log.
 func TestAPanicInAPlainRouteIsLoggedWithoutItsValueOrURL(t *testing.T) {
 	t.Parallel()
-	log := logtest.New(t)
+	log := sink.New(t)
 	mux := api.NewMux(logging.New(log), apitest.Open)
 	mux.Handle("GET /boom/{secret}", http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
-		panic(logtest.Sentinel + r.PathValue("secret"))
+		panic(sink.Sentinel + r.PathValue("secret"))
 	}))
 	ts := apitest.Serve(mux, logging.New(log))
-	res, err := ts.Client().Get(ts.URL + "/boom/" + logtest.Sentinel + "?q=" + logtest.Sentinel)
+	res, err := ts.Client().Get(ts.URL + "/boom/" + sink.Sentinel + "?q=" + sink.Sentinel)
 	if err == nil {
 		t.Errorf("the panicking route answered %s, want the connection closed", res.Status)
 		_ = res.Body.Close()
 	}
 	ts.Close()
 
-	logtest.Clean(t, log, `"msg":"`+logging.Panicked+`","frames":[`,
+	sink.Clean(t, log, `"msg":"`+logging.Panicked+`","frames":[`,
 		`"telephone.computer/server/api_test.TestAPanicInAPlainRouteIsLoggedWithoutItsValueOrURL.func1 `+
 			`telephone.computer/server/api/api_test.go:`)
 	if out := log.String(); strings.Contains(out, "127.0.0.1") || strings.Contains(out, "0x") {
@@ -379,7 +379,7 @@ func TestNoCallReadsMoreThanEveryServiceShares(t *testing.T) {
 // the sentinel here as a web push endpoint's carries its secret.
 func TestAPlainRouteReadsItsLimitAndIsLoggedByItsPattern(t *testing.T) {
 	t.Parallel()
-	log := logtest.New(t)
+	log := sink.New(t)
 	mux := api.NewMux(logging.New(log), apitest.Open)
 	const limit = 16
 	mux.Route("POST /drop/{secret}", limit, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -393,7 +393,7 @@ func TestAPlainRouteReadsItsLimitAndIsLoggedByItsPattern(t *testing.T) {
 	for body, want := range map[string]int{
 		strings.Repeat("a", limit): http.StatusCreated, strings.Repeat("a", limit+1): http.StatusRequestEntityTooLarge,
 	} {
-		res, err := ts.Client().Post(ts.URL+"/drop/"+logtest.Sentinel+"?q="+logtest.Sentinel, "text/plain",
+		res, err := ts.Client().Post(ts.URL+"/drop/"+sink.Sentinel+"?q="+sink.Sentinel, "text/plain",
 			strings.NewReader(body))
 		if err != nil {
 			t.Fatal(err)
@@ -403,7 +403,7 @@ func TestAPlainRouteReadsItsLimitAndIsLoggedByItsPattern(t *testing.T) {
 		}
 	}
 	ts.Close()
-	logtest.Clean(t, log, `"msg":"route","route":"POST /drop/{secret}","status":201,"ms":`,
+	sink.Clean(t, log, `"msg":"route","route":"POST /drop/{secret}","status":201,"ms":`,
 		`"msg":"route","route":"POST /drop/{secret}","status":413,"ms":`)
 }
 
@@ -434,7 +434,7 @@ func TestHealthzServesTheMarkerFromTheVolume(t *testing.T) {
 	markerErr = nil
 	mux.ServeHTTP(gone{httptest.NewRecorder()}, httptest.NewRequest(http.MethodGet, "/healthz", nil))
 	if !strings.Contains(out.String(),
-		logtest.Line(slog.LevelInfo, "healthz client went away")+`,"err":"connection reset"`) {
+		sink.Line(slog.LevelInfo, "healthz client went away")+`,"err":"connection reset"`) {
 		t.Errorf("a client gone before the answer is not logged at the handler's level:\n%s", out.String())
 	}
 }

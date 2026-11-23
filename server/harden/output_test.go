@@ -11,8 +11,8 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/logging"
-	"telephone.computer/shared/logtest"
 )
 
 // After Output, the logger's lines reach standard error as written, and what else writes to standard output or error
@@ -40,7 +40,7 @@ func TestOutputLeavesStandardErrorToTheLogger(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	log := logtest.New(t)
+	log := sink.New(t)
 	var copying sync.WaitGroup
 	var copyErr error
 	copying.Go(func() { _, copyErr = io.Copy(log, stderr) })
@@ -55,8 +55,8 @@ func TestOutputLeavesStandardErrorToTheLogger(t *testing.T) {
 	var filtering sync.WaitGroup
 	logger := logging.New(logs)
 	filtering.Go(func() { filter(logger) })
-	_, printed := fmt.Fprint(os.Stdout, logtest.Sentinel)
-	_, written := os.Stderr.WriteString(logtest.Sentinel)
+	_, printed := fmt.Fprint(os.Stdout, sink.Sentinel)
+	_, written := os.Stderr.WriteString(sink.Sentinel)
 	logger.Info("serving")
 	err = errors.Join(printed, written, restore()) // the filter's pipe has no writer left, so the filter ends
 	filtering.Wait()
@@ -65,5 +65,5 @@ func TestOutputLeavesStandardErrorToTheLogger(t *testing.T) {
 	if err = errors.Join(err, copyErr, stderr.Close()); err != nil {
 		t.Fatal(err)
 	}
-	logtest.Clean(t, log, logtest.Line(slog.LevelInfo, "serving")+"}", logtest.Line(slog.LevelWarn, dropped)+`,"bytes":`)
+	sink.Clean(t, log, sink.Line(slog.LevelInfo, "serving")+"}", sink.Line(slog.LevelWarn, dropped)+`,"bytes":`)
 }

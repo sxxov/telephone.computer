@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/logging"
-	"telephone.computer/shared/logtest"
 	"telephone.computer/shared/sensitive"
 )
 
@@ -85,12 +85,12 @@ func TestLoadReadsEveryVariable(t *testing.T) {
 		}},
 		{"every identity provider", over(required, map[string]string{
 			"APPLE_CLIENT_IDS": "computer.telephone.app,computer.telephone.web", "GOOGLE_CLIENT_IDS": "1-a.apps",
-			"DEV_SIGN_IN_KEY": logtest.Sentinel,
+			"DEV_SIGN_IN_KEY": sink.Sentinel,
 		}), func(c Config) Config {
 			c.Replica = Replica{Dir: "/srv/replica"}
 			c.Identity = Identity{
 				Apple: []string{"computer.telephone.app", "computer.telephone.web"}, Google: []string{"1-a.apps"},
-				DevKey: sensitive.NewSecret(logtest.Sentinel),
+				DevKey: sensitive.NewSecret(sink.Sentinel),
 			}
 			return c
 		}},
@@ -134,14 +134,14 @@ func TestLoadReadsEveryVariable(t *testing.T) {
 // A configuration holds secrets, which no print or log of it shows, whatever the verb: the server logs no secret.
 func TestPrintingOrLoggingAConfigurationShowsNoSecret(t *testing.T) {
 	t.Parallel()
-	log := logtest.New(t)
+	log := sink.New(t)
 	// A PEM header is text the key's parse ignores, so the keys can carry the sentinel.
 	block, _ := pem.Decode([]byte(appStoreKey))
-	block.Headers = map[string]string{"Comment": logtest.Sentinel}
+	block.Headers = map[string]string{"Comment": sink.Sentinel}
 	marked := string(pem.EncodeToMemory(block))
 	c, err := Load(func(name string) string {
 		return over(over(bucket, stores), map[string]string{
-			"DEV_SIGN_IN_KEY": logtest.Sentinel, "AWS_SECRET_ACCESS_KEY": "tsec_" + logtest.Sentinel,
+			"DEV_SIGN_IN_KEY": sink.Sentinel, "AWS_SECRET_ACCESS_KEY": "tsec_" + sink.Sentinel,
 			"APP_STORE_KEY":            marked,
 			"PLAY_SERVICE_ACCOUNT_KEY": serviceAccountKey(map[string]string{"client_email": "b@x.iam.gserviceaccount.com"}),
 			"FCM_SERVICE_ACCOUNT":      serviceAccountKey(nil),
@@ -152,7 +152,7 @@ func TestPrintingOrLoggingAConfigurationShowsNoSecret(t *testing.T) {
 	}
 	printed := fmt.Sprintf("%v %+v %#v %s %s %s %v", c, c, c, c.Identity.DevKey, c.Replica.SecretAccessKey,
 		c.Billing.AppStore.Key, c.FCM)
-	if form, holds := logtest.Holds(printed); holds {
+	if form, holds := sink.Holds(printed); holds {
 		t.Errorf("printing the configuration shows a secret, %s: %s", form, printed)
 	}
 	if body := strings.Split(playKey, "\n")[1]; strings.Contains(printed, "PRIVATE KEY") || strings.Contains(printed, body) {
@@ -160,7 +160,7 @@ func TestPrintingOrLoggingAConfigurationShowsNoSecret(t *testing.T) {
 	}
 	logging.New(log).Info("configured", "config", c, "identity", c.Identity, "replica", c.Replica,
 		"key", c.Identity.DevKey, "secret", c.Replica.SecretAccessKey, "billing", c.Billing, "fcm", c.FCM)
-	logtest.Clean(t, log, `"msg":"configured"`)
+	sink.Clean(t, log, `"msg":"configured"`)
 }
 
 // A provider whose variable is unset is not offered, and the server boots without it.
@@ -238,43 +238,43 @@ func TestLoadNamesEveryMissingVariableAtOnce(t *testing.T) {
 func TestLoadNamesAValueThatDoesNotParseWithoutTheValue(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ why, name, value string }{
-		{"not host:port", "ADDR", logtest.Sentinel},
-		{"another store", "REPLICA", "gs://" + logtest.Sentinel},
-		{"a bucket without a prefix", "REPLICA", "s3://" + logtest.Sentinel + "/"},
-		{"a relative directory", "REPLICA", "file://relative/" + logtest.Sentinel},
-		{"plain HTTP", "AWS_ENDPOINT_URL_S3", "http://" + logtest.Sentinel},
-		{"no such environment", "ENVIRONMENT", logtest.Sentinel},
-		{"a URL with a path", "PUBLIC_URL", "https://" + logtest.Sentinel + ".fly.dev/path"},
-		{"an empty client id", "GOOGLE_CLIENT_IDS", logtest.Sentinel + ","},
-		{"a short dev key", "DEV_SIGN_IN_KEY", logtest.Sentinel[:DevKeyBytesMin-1]},
-		{"a bypass neither true nor false", "PAYMENT_BYPASS", logtest.Sentinel},
-		{"a DSN over plain HTTP", "SENTRY_DSN", "http://" + logtest.Sentinel + "@o0.ingest.sentry.io/1"},
-		{"a DSN with a secret key", "SENTRY_DSN", "https://k:" + logtest.Sentinel + "@o0.ingest.sentry.io/1"},
-		{"a DSN without a project", "SENTRY_DSN", "https://" + logtest.Sentinel + "@o0.ingest.sentry.io/"},
-		{"a DSN without a key", "SENTRY_DSN", "https://o0.ingest.sentry.io/1?" + logtest.Sentinel},
-		{"a bundle id with a space", "APP_STORE_BUNDLE_ID", "computer.telephone " + logtest.Sentinel},
-		{"an App Store key that is not PEM", "APP_STORE_KEY", logtest.Sentinel},
-		{"an RSA key for the App Store", "APP_STORE_KEY", playKey + logtest.Sentinel},
-		{"a package name of one word", "PLAY_PACKAGE_NAME", logtest.Sentinel},
-		{"a service account key that is not JSON", "PLAY_SERVICE_ACCOUNT_KEY", logtest.Sentinel},
+		{"not host:port", "ADDR", sink.Sentinel},
+		{"another store", "REPLICA", "gs://" + sink.Sentinel},
+		{"a bucket without a prefix", "REPLICA", "s3://" + sink.Sentinel + "/"},
+		{"a relative directory", "REPLICA", "file://relative/" + sink.Sentinel},
+		{"plain HTTP", "AWS_ENDPOINT_URL_S3", "http://" + sink.Sentinel},
+		{"no such environment", "ENVIRONMENT", sink.Sentinel},
+		{"a URL with a path", "PUBLIC_URL", "https://" + sink.Sentinel + ".fly.dev/path"},
+		{"an empty client id", "GOOGLE_CLIENT_IDS", sink.Sentinel + ","},
+		{"a short dev key", "DEV_SIGN_IN_KEY", sink.Sentinel[:DevKeyBytesMin-1]},
+		{"a bypass neither true nor false", "PAYMENT_BYPASS", sink.Sentinel},
+		{"a DSN over plain HTTP", "SENTRY_DSN", "http://" + sink.Sentinel + "@o0.ingest.sentry.io/1"},
+		{"a DSN with a secret key", "SENTRY_DSN", "https://k:" + sink.Sentinel + "@o0.ingest.sentry.io/1"},
+		{"a DSN without a project", "SENTRY_DSN", "https://" + sink.Sentinel + "@o0.ingest.sentry.io/"},
+		{"a DSN without a key", "SENTRY_DSN", "https://o0.ingest.sentry.io/1?" + sink.Sentinel},
+		{"a bundle id with a space", "APP_STORE_BUNDLE_ID", "computer.telephone " + sink.Sentinel},
+		{"an App Store key that is not PEM", "APP_STORE_KEY", sink.Sentinel},
+		{"an RSA key for the App Store", "APP_STORE_KEY", playKey + sink.Sentinel},
+		{"a package name of one word", "PLAY_PACKAGE_NAME", sink.Sentinel},
+		{"a service account key that is not JSON", "PLAY_SERVICE_ACCOUNT_KEY", sink.Sentinel},
 		{"a service account holding an EC key", "PLAY_SERVICE_ACCOUNT_KEY",
 			serviceAccountKey(map[string]string{
-				"client_email": logtest.Sentinel + "@x.iam.gserviceaccount.com", "private_key": appStoreKey,
+				"client_email": sink.Sentinel + "@x.iam.gserviceaccount.com", "private_key": appStoreKey,
 			})},
 		{"a user's key, not a service account's", "PLAY_SERVICE_ACCOUNT_KEY",
 			serviceAccountKey(map[string]string{
-				"type": "authorized_user", "client_email": logtest.Sentinel + "@x.iam.gserviceaccount.com",
+				"type": "authorized_user", "client_email": sink.Sentinel + "@x.iam.gserviceaccount.com",
 			})},
-		{"a push account that is no email", "PLAY_PUSH_ACCOUNT", logtest.Sentinel},
-		{"products that are not JSON", "STORE_PRODUCTS", logtest.Sentinel},
-		{"a store the server has not", "STORE_PRODUCTS", `{"stripe": {"` + logtest.Sentinel + `": "team"}}`},
-		{"a plan no store sells", "STORE_PRODUCTS", `{"app_store": {"` + logtest.Sentinel + `": "enterprise"}}`},
-		{"no such plan", "STORE_PRODUCTS", `{"app_store": {"space1.team": "` + logtest.Sentinel + `"}}`},
-		{"a product id with a space", "STORE_PRODUCTS", `{"app_store": {"a ` + logtest.Sentinel + `": "team"}}`},
+		{"a push account that is no email", "PLAY_PUSH_ACCOUNT", sink.Sentinel},
+		{"products that are not JSON", "STORE_PRODUCTS", sink.Sentinel},
+		{"a store the server has not", "STORE_PRODUCTS", `{"stripe": {"` + sink.Sentinel + `": "team"}}`},
+		{"a plan no store sells", "STORE_PRODUCTS", `{"app_store": {"` + sink.Sentinel + `": "enterprise"}}`},
+		{"no such plan", "STORE_PRODUCTS", `{"app_store": {"space1.team": "` + sink.Sentinel + `"}}`},
+		{"a product id with a space", "STORE_PRODUCTS", `{"app_store": {"a ` + sink.Sentinel + `": "team"}}`},
 		{"a base plan id with a dot", "STORE_PRODUCTS",
-			`{"app_store": {"a": "team"}, "google_play": {"p": {"b.` + logtest.Sentinel + `": "team"}}}`},
+			`{"app_store": {"a": "team"}, "google_play": {"p": {"b.` + sink.Sentinel + `": "team"}}}`},
 		{"a Play product with no base plan", "STORE_PRODUCTS",
-			`{"app_store": {"a": "team"}, "google_play": {"` + logtest.Sentinel + `": {}}}`},
+			`{"app_store": {"a": "team"}, "google_play": {"` + sink.Sentinel + `": {}}}`},
 		{"the App Store on, selling nothing", "STORE_PRODUCTS", `{"google_play": {"p": {"team": "team"}}}`},
 		{"Google Play on, selling nothing", "STORE_PRODUCTS", `{"app_store": {"a": "team"}}`},
 	} {
@@ -286,7 +286,7 @@ func TestLoadNamesAValueThatDoesNotParseWithoutTheValue(t *testing.T) {
 			if err == nil || !strings.Contains(err.Error(), tc.name+" does not parse") {
 				t.Fatalf("Load = %v, want %s named as not parsing", err, tc.name)
 			}
-			if form, holds := logtest.Holds(err.Error()); holds {
+			if form, holds := sink.Holds(err.Error()); holds {
 				t.Errorf("the error quotes the value, %s: %v", form, err)
 			}
 		})
@@ -309,12 +309,12 @@ func TestLoadReadsOnlyAKeyFileTheFCMSenderCanUse(t *testing.T) {
 		why    string
 		fields map[string]string
 	}{
-		{"another account's type", map[string]string{"type": "authorized_user", "client_id": logtest.Sentinel}},
-		{"no project", map[string]string{"project_id": "", "client_id": logtest.Sentinel}},
-		{"a project id Google never issues", map[string]string{"project_id": "Telephone_" + logtest.Sentinel}},
-		{"no address", map[string]string{"client_email": "", "client_id": logtest.Sentinel}},
-		{"no key", map[string]string{"private_key": logtest.Sentinel}},
-		{"a key that is not RSA", map[string]string{"private_key": appStoreKey, "client_id": logtest.Sentinel}},
+		{"another account's type", map[string]string{"type": "authorized_user", "client_id": sink.Sentinel}},
+		{"no project", map[string]string{"project_id": "", "client_id": sink.Sentinel}},
+		{"a project id Google never issues", map[string]string{"project_id": "Telephone_" + sink.Sentinel}},
+		{"no address", map[string]string{"client_email": "", "client_id": sink.Sentinel}},
+		{"no key", map[string]string{"private_key": sink.Sentinel}},
+		{"a key that is not RSA", map[string]string{"private_key": appStoreKey, "client_id": sink.Sentinel}},
 	} {
 		t.Run(tc.why, func(t *testing.T) {
 			t.Parallel()
@@ -322,12 +322,12 @@ func TestLoadReadsOnlyAKeyFileTheFCMSenderCanUse(t *testing.T) {
 			if err == nil || !strings.Contains(err.Error(), "FCM_SERVICE_ACCOUNT does not parse") {
 				t.Fatalf("Load = %v, want FCM_SERVICE_ACCOUNT named as not parsing", err)
 			}
-			if form, holds := logtest.Holds(err.Error()); holds {
+			if form, holds := sink.Holds(err.Error()); holds {
 				t.Errorf("the error quotes the key file, %s: %v", form, err)
 			}
 		})
 	}
-	if _, err := Load(with(map[string]string{"FCM_SERVICE_ACCOUNT": "{" + logtest.Sentinel})); err == nil ||
+	if _, err := Load(with(map[string]string{"FCM_SERVICE_ACCOUNT": "{" + sink.Sentinel})); err == nil ||
 		!strings.Contains(err.Error(), "FCM_SERVICE_ACCOUNT does not parse") {
 		t.Errorf("Load of a key file that is not JSON = %v, want it refused", err)
 	}
@@ -339,19 +339,19 @@ func TestOnlyDevSetsARuntimeVariable(t *testing.T) {
 	t.Parallel()
 	for _, env := range []Environment{Staging, Production} {
 		for _, name := range Runtime {
-			_, err := Load(with(map[string]string{"ENVIRONMENT": string(env), name: logtest.Sentinel}))
+			_, err := Load(with(map[string]string{"ENVIRONMENT": string(env), name: sink.Sentinel}))
 			if err == nil || !strings.Contains(err.Error(), name+" is set, which only dev allows") {
 				t.Errorf("a %s Load with %s set = %v, want it refused", env, name, err)
 				continue
 			}
-			if form, holds := logtest.Holds(err.Error()); holds {
+			if form, holds := sink.Holds(err.Error()); holds {
 				t.Errorf("the error quotes the value, %s: %v", form, err)
 			}
 		}
 	}
 	every := map[string]string{"ENVIRONMENT": string(Dev), "PUBLIC_URL": "http://localhost:" + examplePort}
 	for _, name := range slices.Concat(Runtime, Tuning) {
-		every[name] = logtest.Sentinel
+		every[name] = sink.Sentinel
 	}
 	if _, err := Load(with(every)); err != nil {
 		t.Errorf("a dev Load with every runtime variable set = %v, want it allowed", err)
@@ -383,15 +383,15 @@ func TestAReplicaPrintsItsLocationAlone(t *testing.T) {
 // and dev and staging offer it.
 func TestProductionRefusesTheDevProvider(t *testing.T) {
 	t.Parallel()
-	_, err := Load(with(map[string]string{"ENVIRONMENT": "production", "DEV_SIGN_IN_KEY": logtest.Sentinel}))
+	_, err := Load(with(map[string]string{"ENVIRONMENT": "production", "DEV_SIGN_IN_KEY": sink.Sentinel}))
 	if err == nil || !strings.Contains(err.Error(), "DEV_SIGN_IN_KEY is set, which production refuses") {
 		t.Fatalf("a production Load with a dev key = %v, want it refused", err)
 	}
-	if form, holds := logtest.Holds(err.Error()); holds {
+	if form, holds := sink.Holds(err.Error()); holds {
 		t.Errorf("the error quotes the key, %s: %v", form, err)
 	}
 	for _, env := range []string{"dev", "staging"} {
-		c, err := Load(with(map[string]string{"ENVIRONMENT": env, "DEV_SIGN_IN_KEY": logtest.Sentinel}))
+		c, err := Load(with(map[string]string{"ENVIRONMENT": env, "DEV_SIGN_IN_KEY": sink.Sentinel}))
 		if err != nil || c.Identity.DevKey.Len() == 0 {
 			t.Errorf("a %s Load with a dev key = %+v, %v, want the dev provider offered", env, c.Identity, err)
 		}
@@ -437,7 +437,7 @@ func TestThePaymentBypassRefusesAProviderAnyoneCanUse(t *testing.T) {
 			t.Errorf("a Load with the bypass off and %s = %+v, %v; want it loaded", provider, c.Identity, err)
 		}
 	}
-	c, err := Load(with(map[string]string{"PAYMENT_BYPASS": "true", "DEV_SIGN_IN_KEY": logtest.Sentinel}))
+	c, err := Load(with(map[string]string{"PAYMENT_BYPASS": "true", "DEV_SIGN_IN_KEY": sink.Sentinel}))
 	if err != nil || !c.PaymentBypass {
 		t.Errorf("a Load with the bypass on beside the dev provider = %v, %v; want it on", c.PaymentBypass, err)
 	}
@@ -447,14 +447,14 @@ func TestThePaymentBypassRefusesAProviderAnyoneCanUse(t *testing.T) {
 // production refuse to boot with an http PUBLIC_URL, and say so without quoting it.
 func TestOnlyDevIsReachedOverHTTP(t *testing.T) {
 	t.Parallel()
-	plain := "http://" + logtest.Sentinel + ".test:" + examplePort
+	plain := "http://" + sink.Sentinel + ".test:" + examplePort
 	for _, env := range []Environment{Staging, Production} {
 		_, err := Load(with(map[string]string{"ENVIRONMENT": string(env), "PUBLIC_URL": plain}))
 		if err == nil || !strings.Contains(err.Error(), "PUBLIC_URL is http, which only dev allows") {
 			t.Errorf("a %s Load with an http PUBLIC_URL = %v, want it refused", env, err)
 			continue
 		}
-		if form, holds := logtest.Holds(err.Error()); holds {
+		if form, holds := sink.Holds(err.Error()); holds {
 			t.Errorf("the error quotes the URL, %s: %v", form, err)
 		}
 	}

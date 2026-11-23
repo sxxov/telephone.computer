@@ -14,7 +14,7 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
-	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/harness/sink"
 	"telephone.computer/tools/codegen/fixture/gen/fixture/v1/fixturev1connect"
 	"telephone.computer/tools/codegen/fixture/gen/fixture/v1/fixturev1server"
 )
@@ -29,7 +29,7 @@ func (quotingJSON) Unmarshal(b []byte, m any) error { return protojson.Unmarshal
 // served is a running handler, its ErrorLog, and how many calls reached its interceptors.
 type served struct {
 	*httptest.Server
-	errorLog    *logtest.Writer
+	errorLog    *sink.Writer
 	intercepted atomic.Int32
 }
 
@@ -38,7 +38,7 @@ type served struct {
 func serve(t *testing.T, handler func(...connect.HandlerOption) (string, http.Handler),
 	opts ...connect.HandlerOption) *served {
 	t.Helper()
-	s := &served{errorLog: logtest.New(t)}
+	s := &served{errorLog: sink.New(t)}
 	count := connect.UnaryInterceptorFunc(func(next connect.UnaryFunc) connect.UnaryFunc {
 		return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
 			s.intercepted.Add(1)
@@ -111,10 +111,10 @@ func TestARequestThatDoesNotDecodeFailsWithoutQuotingIt(t *testing.T) {
 		contentType, body string
 		connectQuotes     bool
 	}{
-		"a bare word in JSON":      {"application/json", `{"text": ` + logtest.Sentinel + `}`, true},
-		"a string for a number":    {"application/json; charset=utf-8", `{"limit": "` + logtest.Sentinel + `"}`, true},
-		"bytes that are no base64": {"application/json", `{"media": "` + logtest.Sentinel + `!"}`, true},
-		"protobuf that ends early": {"application/proto", "\x0a\x7f" + logtest.Sentinel, false},
+		"a bare word in JSON":      {"application/json", `{"text": ` + sink.Sentinel + `}`, true},
+		"a string for a number":    {"application/json; charset=utf-8", `{"limit": "` + sink.Sentinel + `"}`, true},
+		"bytes that are no base64": {"application/json", `{"media": "` + sink.Sentinel + `!"}`, true},
+		"protobuf that ends early": {"application/proto", "\x0a\x7f" + sink.Sentinel, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -123,16 +123,16 @@ func TestARequestThatDoesNotDecodeFailsWithoutQuotingIt(t *testing.T) {
 			if status != http.StatusBadRequest || !strings.HasSuffix(got, "\n"+fixed) {
 				t.Errorf("got %d\n%s\nwant %d with the body %s", status, got, http.StatusBadRequest, fixed)
 			}
-			if form, holds := logtest.Holds(got); holds {
+			if form, holds := sink.Holds(got); holds {
 				t.Errorf("the response holds the sentinel, %s:\n%s", form, got)
 			}
 			misdial(t, srv)
-			logtest.Clean(t, srv.errorLog, handshakeError)
+			sink.Clean(t, srv.errorLog, handshakeError)
 			if n := srv.intercepted.Load(); n != 0 {
 				t.Errorf("%d calls reached the interceptors, want none", n)
 			}
 			_, quoted := post(t, serve(t, connects), tc.contentType, tc.body)
-			if _, holds := logtest.Holds(quoted); holds != tc.connectQuotes {
+			if _, holds := sink.Holds(quoted); holds != tc.connectQuotes {
 				t.Errorf("Connect's own codecs quote the sentinel: %t, want %t:\n%s", !tc.connectQuotes,
 					tc.connectQuotes, quoted)
 			}

@@ -12,19 +12,19 @@ import (
 	serverv1 "telephone.computer/server/gen/server/v1"
 	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
+	"telephone.computer/shared/harness/sink"
+	"telephone.computer/shared/harness/templates"
 	"telephone.computer/shared/logging"
-	"telephone.computer/shared/logtest"
-	"telephone.computer/shared/sqlitetest"
 )
 
 // control is control.db as the server opens it.
-var control = sqlitetest.New(store.OpenControl)
+var control = templates.New(store.OpenControl)
 
 // A Ticker runs the kinds its case gives with their handlers, and every other kind fails and stays queued.
 func TestATickerRunsTheGivenKindsAndRefusesEveryOther(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		held := &logtest.T{TB: t}
+		held := &sink.T{TB: t}
 		f := control.Open(t)
 		rang := 0
 		ticker := deferredtest.Ticker(held, f, map[serverv1.DeferredKind]deferred.Handler{
@@ -32,7 +32,7 @@ func TestATickerRunsTheGivenKindsAndRefusesEveryOther(t *testing.T) {
 				rang++
 				return nil
 			},
-		}, logging.New(logtest.New(t)))
+		}, logging.New(sink.New(t)))
 		if err := f.Write(t.Context(), func(tx *sql.Tx) error {
 			q := controldb.New(tx)
 			for _, kind := range []serverv1.DeferredKind{

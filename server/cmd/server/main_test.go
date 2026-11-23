@@ -23,8 +23,8 @@ import (
 	"telephone.computer/server/store/tenant"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
+	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/logging"
-	"telephone.computer/shared/logtest"
 	"telephone.computer/shared/sqltx"
 )
 
@@ -152,7 +152,7 @@ func (b bearer) RoundTrip(r *http.Request) (*http.Response, error) {
 
 // devSignIn is a Mac signing in as subject with a dev token signed with the sentinel as the key.
 func devSignIn(subject string) (*apiv1.SignInRequest, error) {
-	req, err := idtoken.DevSignIn([]byte(logtest.Sentinel), subject)
+	req, err := idtoken.DevSignIn([]byte(sink.Sentinel), subject)
 	if err != nil {
 		return nil, err
 	}
@@ -165,8 +165,8 @@ func devSignIn(subject string) (*apiv1.SignInRequest, error) {
 // is the sentinel. Neither the answers nor the log hold the dev key, the token, the account or that session.
 func TestADevSignInIsServedThroughTheGate(t *testing.T) {
 	t.Parallel()
-	log := logtest.New(t)
-	url, stop, err := boot(environment(t.TempDir(), t.TempDir(), map[string]string{"DEV_SIGN_IN_KEY": logtest.Sentinel}), log)
+	log := sink.New(t)
+	url, stop, err := boot(environment(t.TempDir(), t.TempDir(), map[string]string{"DEV_SIGN_IN_KEY": sink.Sentinel}), log)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -175,7 +175,7 @@ func TestADevSignInIsServedThroughTheGate(t *testing.T) {
 			t.Errorf("the server stopped with %v, want a clean drain", err)
 		}
 	})
-	req, err := devSignIn("agent-" + logtest.Sentinel)
+	req, err := devSignIn("agent-" + sink.Sentinel)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -196,18 +196,18 @@ func TestADevSignInIsServedThroughTheGate(t *testing.T) {
 	if connect.CodeOf(err) != connect.CodeUnauthenticated {
 		t.Fatalf("List after SignOut = %v, want Unauthenticated", err)
 	}
-	if form, holds := logtest.Holds(err.Error()); holds {
+	if form, holds := sink.Holds(err.Error()); holds {
 		t.Errorf("the refusal quotes the session, %s: %v", form, err)
 	}
-	made := &http.Client{Transport: bearer{strings.Repeat(logtest.Sentinel, 2)[:len(signedIn.GetSessionToken())]}}
+	made := &http.Client{Transport: bearer{strings.Repeat(sink.Sentinel, 2)[:len(signedIn.GetSessionToken())]}}
 	_, err = apiv1connect.NewDeviceServiceClient(made, url).List(t.Context(), &apiv1.DeviceServiceListRequest{})
 	if connect.CodeOf(err) != connect.CodeUnauthenticated {
 		t.Fatalf("List with a made-up session = %v, want Unauthenticated", err)
 	}
-	if form, holds := logtest.Holds(err.Error()); holds {
+	if form, holds := sink.Holds(err.Error()); holds {
 		t.Errorf("the refusal quotes the made-up session, %s: %v", form, err)
 	}
-	logtest.Clean(t, log, `"msg":"call","procedure":"`+apiv1connect.AuthServiceSignOutProcedure+`"`,
+	sink.Clean(t, log, `"msg":"call","procedure":"`+apiv1connect.AuthServiceSignOutProcedure+`"`,
 		`"msg":"call refused","procedure":"`+apiv1connect.DeviceServiceListProcedure+`"`)
 }
 
@@ -216,7 +216,7 @@ func TestADevSignInIsServedThroughTheGate(t *testing.T) {
 func TestTheBypassPaysForTheDevClientsSpaceOnStaging(t *testing.T) {
 	t.Parallel()
 	url, stop, err := boot(environment(t.TempDir(), t.TempDir(), map[string]string{
-		"DEV_SIGN_IN_KEY": logtest.Sentinel, "PAYMENT_BYPASS": "true",
+		"DEV_SIGN_IN_KEY": sink.Sentinel, "PAYMENT_BYPASS": "true",
 	}), io.Discard)
 	if err != nil {
 		t.Fatal(err)
@@ -260,7 +260,7 @@ func TestTheBypassPaysForTheDevClientsSpaceOnStaging(t *testing.T) {
 // read whole, is refused with ResourceExhausted.
 func TestASignInOverItsSchemasLimitIsRefused(t *testing.T) {
 	t.Parallel()
-	dev := map[string]string{"DEV_SIGN_IN_KEY": logtest.Sentinel}
+	dev := map[string]string{"DEV_SIGN_IN_KEY": sink.Sentinel}
 	url, stop, err := boot(environment(t.TempDir(), t.TempDir(), dev), io.Discard)
 	if err != nil {
 		t.Fatal(err)
@@ -292,7 +292,7 @@ func TestProductionHasNoDevProvider(t *testing.T) {
 	t.Parallel()
 	production := map[string]string{"ENVIRONMENT": "production", "GOOGLE_CLIENT_IDS": "client-1.apps.googleusercontent.com"}
 	keyed := environment(t.TempDir(), t.TempDir(), production)
-	keyed["DEV_SIGN_IN_KEY"] = logtest.Sentinel
+	keyed["DEV_SIGN_IN_KEY"] = sink.Sentinel
 	// Should the refusal regress, the server serves: the test fails then, and the server drains at once.
 	ctx, cancel := context.WithCancel(t.Context())
 	err := serve(ctx, keyed, logging.New(io.Discard), func(net.Addr) {
@@ -303,10 +303,10 @@ func TestProductionHasNoDevProvider(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "DEV_SIGN_IN_KEY is set, which production refuses") {
 		t.Fatalf("a production boot with a dev key = %v, want it refused", err)
 	}
-	if form, holds := logtest.Holds(err.Error()); holds {
+	if form, holds := sink.Holds(err.Error()); holds {
 		t.Errorf("the refusal quotes the key, %s: %v", form, err)
 	}
-	log := logtest.New(t)
+	log := sink.New(t)
 	url, stop, err := boot(environment(t.TempDir(), t.TempDir(), production), log)
 	if err != nil {
 		t.Fatal(err)
@@ -324,5 +324,5 @@ func TestProductionHasNoDevProvider(t *testing.T) {
 	if connect.CodeOf(err) != connect.CodeUnauthenticated || !strings.Contains(err.Error(), "does not offer that provider") {
 		t.Fatalf("a dev sign-in on production = %v, want Unauthenticated: the provider is not offered", err)
 	}
-	logtest.Clean(t, log, `"msg":"identity","offered":["`+apiv1.Provider_PROVIDER_GOOGLE.String()+`"]}`)
+	sink.Clean(t, log, `"msg":"identity","offered":["`+apiv1.Provider_PROVIDER_GOOGLE.String()+`"]}`)
 }

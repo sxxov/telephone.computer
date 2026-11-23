@@ -13,9 +13,9 @@ import (
 	"telephone.computer/server/config"
 	"telephone.computer/server/identity/idtoken"
 	apiv1 "telephone.computer/shared/gen/api/v1"
-	"telephone.computer/shared/httpstub"
+	"telephone.computer/shared/harness/sink"
+	"telephone.computer/shared/harness/stub"
 	"telephone.computer/shared/logging"
-	"telephone.computer/shared/logtest"
 	"telephone.computer/shared/sensitive"
 )
 
@@ -86,11 +86,11 @@ func TestPushesPassOnlyWithPubSubsTokenForTheSubscription(t *testing.T) {
 				if tc.header != "" {
 					header = tc.header
 				}
-				var keys []httpstub.Exchange
+				var keys []stub.Exchange
 				if !errors.Is(tc.want, idtoken.ErrMalformed) {
 					keys = append(keys, published(http.StatusOK, keySet(map[string]*rsa.PrivateKey{"k1": k1})))
 				}
-				pushes := idtoken.New(config.Identity{}, time.Time{}, httpstub.New(t, keys...), logging.New(logtest.New(t))).
+				pushes := idtoken.New(config.Identity{}, time.Time{}, stub.New(t, keys...), logging.New(sink.New(t))).
 					Pushes(play)
 				if err := pushes.Check(t.Context(), http.Header{"Authorization": {header}}, now); !errors.Is(err, tc.want) {
 					t.Errorf("Check = %v, want %v", err, tc.want)

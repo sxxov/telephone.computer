@@ -4,7 +4,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"telephone.computer/shared/sqlitetest"
+	"telephone.computer/shared/harness/templates"
 	"telephone.computer/shared/sqltx"
 )
 
@@ -71,7 +71,7 @@ func TestUp(t *testing.T) {
 	for name, steps := range cases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			db := sqlitetest.Empty.Open(t)
+			db := templates.Empty.Open(t)
 			for i, s := range steps {
 				n, err := sqltx.Up(t.Context(), db, s.files)
 				got := ""

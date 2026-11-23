@@ -17,8 +17,8 @@ import (
 	"gopkg.in/yaml.v3"
 	"maunium.net/go/mautrix/bridgev2/bridgeconfig"
 
+	"telephone.computer/core/harness/golden"
 	"telephone.computer/core/networks/whatsapp/config"
-	"telephone.computer/shared/goldentest"
 )
 
 // The WhatsApp network's config differs from upstream's example config, bridgev2's and mautrix-whatsapp's, only as
@@ -51,7 +51,7 @@ func TestTheConfigDiffersFromUpstreamsExampleAsTheGoldenShows(t *testing.T) {
 			fmt.Fprintf(&diff, "%s: %s -> %s\n", key, value(was, key), value(is, key))
 		}
 	}
-	goldentest.Check(t, "testdata/upstream.diff", []byte(diff.String()))
+	golden.Check(t, "testdata/upstream.diff", []byte(diff.String()))
 }
 
 // flatten is config as YAML writes it, a value per dotted key.

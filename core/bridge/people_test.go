@@ -10,7 +10,7 @@ import (
 	"maunium.net/go/mautrix/bridgev2/networkid"
 
 	coredb "telephone.computer/core/store/gen"
-	"telephone.computer/shared/sqlitetest"
+	"telephone.computer/shared/harness/templates"
 )
 
 // person reads a person's row on the test network.
@@ -72,7 +72,7 @@ func TestAPersonsRowIsTheirGhostsProfile(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			b, err := start(t.Context(), coreSQLite.Open(t), sqlitetest.Empty.Open(t),
+			b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t),
 				&network{people: map[networkid.UserID]bridgev2.UserInfo{alice.Sender: tc.profile}})
 			if err != nil {
 				t.Fatal(err)

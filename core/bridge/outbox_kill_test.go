@@ -15,7 +15,7 @@ import (
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/store"
 	coredb "telephone.computer/core/store/gen"
-	"telephone.computer/shared/killtest"
+	"telephone.computer/shared/harness/killer"
 )
 
 // A send whose dispatch had begun when the process died is unknown once core.sqlite opens again: the network may have
@@ -23,7 +23,7 @@ import (
 func TestASendTheProcessDiedDispatchingIsUnknownAtTheNextStart(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	killtest.Killed(t, dir, func(t testing.TB, dir string) {
+	killer.Killed(t, dir, func(t testing.TB, dir string) {
 		s, err := store.Open(t.Context(), filepath.Join(dir, "core.sqlite"))
 		if err != nil {
 			t.Fatal(err)

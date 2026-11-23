@@ -16,8 +16,8 @@ import (
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/store"
-	"telephone.computer/shared/logtest"
-	"telephone.computer/shared/sqlitetest"
+	"telephone.computer/shared/harness/sink"
+	"telephone.computer/shared/harness/templates"
 )
 
 // The parts below are as mautrix-whatsapp's msgconv (v0.2611.0) converts one. A part with no caption has an empty
@@ -25,8 +25,8 @@ import (
 
 // klcc is a location's body and formatted body, which msgconv makes from the pin's name, address and map link.
 const (
-	klccBody      = "Location: " + logtest.Sentinel + "\nhttps://maps.google.com/?q=3.15790,101.71200"
-	klccFormatted = `Location: <a href="https://maps.google.com/?q=3.15790,101.71200">` + logtest.Sentinel + `</a>`
+	klccBody      = "Location: " + sink.Sentinel + "\nhttps://maps.google.com/?q=3.15790,101.71200"
+	klccFormatted = `Location: <a href="https://maps.google.com/?q=3.15790,101.71200">` + sink.Sentinel + `</a>`
 )
 
 // voiceNote is a voice note of a length, with its waveform, as msgconv converts one.
@@ -99,7 +99,7 @@ func TestEachMediaPartThisSideWritesPreviewsInTheListAsItsKind(t *testing.T) {
 	for name, tc := range previewCases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			b, err := start(t.Context(), coreSQLite.Open(t), sqlitetest.Empty.Open(t), &network{})
+			b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), &network{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -127,7 +127,7 @@ func TestEachMediaPartThisSideWritesPreviewsInTheListAsItsKind(t *testing.T) {
 // whose link no one has checked, and markup reaches a row only through the one sanitizer, so the media drops it.
 func TestALocationKeepsItsPlaceInItsMediaAndNotInItsText(t *testing.T) {
 	t.Parallel()
-	b, err := start(t.Context(), coreSQLite.Open(t), sqlitetest.Empty.Open(t), &network{})
+	b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), &network{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,7 +150,7 @@ func TestALocationKeepsItsPlaceInItsMediaAndNotInItsText(t *testing.T) {
 func TestAVoiceNoteKeepsItsAudioAndANegativeLengthAsNone(t *testing.T) {
 	t.Parallel()
 	for ms, want := range map[int]int{7000: 7000, -1000: 0} {
-		b, err := start(t.Context(), coreSQLite.Open(t), sqlitetest.Empty.Open(t), &network{})
+		b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), &network{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -174,7 +174,7 @@ func TestAVoiceNoteKeepsItsAudioAndANegativeLengthAsNone(t *testing.T) {
 
 func TestViewLimitedMediaKeepsItsLimitInTheRow(t *testing.T) {
 	t.Parallel()
-	b, err := start(t.Context(), coreSQLite.Open(t), sqlitetest.Empty.Open(t), &network{})
+	b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), &network{})
 	if err != nil {
 		t.Fatal(err)
 	}

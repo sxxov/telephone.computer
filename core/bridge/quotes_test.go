@@ -14,7 +14,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	coredb "telephone.computer/core/store/gen"
-	"telephone.computer/shared/sqlitetest"
+	"telephone.computer/shared/harness/templates"
 )
 
 // A reply keeps the copy of its target that it carries, whether it arrives live or in history: its sender, a contact
@@ -140,7 +140,7 @@ func TestAReplyToAMessageDeletedForEveryoneKeepsNoCopy(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			n := &network{}
-			b, err := start(t.Context(), coreSQLite.Open(t), sqlitetest.Empty.Open(t), n)
+			b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), n)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -181,7 +181,7 @@ func TestAReplyToAMessageDeletedForEveryoneKeepsNoCopy(t *testing.T) {
 // A copy whose sender the network did not name makes bridgev2 no ghost: there is no one to name.
 func TestACopyWithNoSenderMakesNoGhost(t *testing.T) {
 	t.Parallel()
-	b, err := start(t.Context(), coreSQLite.Open(t), sqlitetest.Empty.Open(t), &network{})
+	b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), &network{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -239,7 +239,7 @@ func replyArrives(t *testing.T, chat networkid.PortalKey, from bridgev2.EventSen
 		events = append(events, &simplevent.PreConvertedMessage{
 			EventMeta: in(chat, bridgev2.RemoteEventMessage, from, 2), ID: "m2", Data: converted})
 	}
-	b, err := start(t.Context(), coreSQLite.Open(t), sqlitetest.Empty.Open(t), n)
+	b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), n)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -259,7 +259,7 @@ func replyArrives(t *testing.T, chat networkid.PortalKey, from bridgev2.EventSen
 // chat lacks, one deleted for everyone, one in another chat and an event that names no part are not found.
 func TestAConnectorFetchesAPartsEventFromItsRow(t *testing.T) {
 	t.Parallel()
-	b, err := start(t.Context(), coreSQLite.Open(t), sqlitetest.Empty.Open(t), &network{})
+	b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), &network{})
 	if err != nil {
 		t.Fatal(err)
 	}

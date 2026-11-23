@@ -1,7 +1,7 @@
-// Package goldentest holds a test's output to a golden file: a file in a testdata folder that keeps what the code
+// Package golden holds a test's output to a golden file: a file in a testdata folder that keeps what the code
 // under test wrote, which another language's tests, such as the apps' decoders, may read too. A change to the output
 // fails until go test -update rewrites the file, and the golden's diff is what review reads (RFC §9.2).
-package goldentest
+package golden
 
 import (
 	"bytes"
@@ -17,19 +17,19 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/harness/sink"
 )
 
-var update = flag.Bool("update", false, "goldentest: rewrite each golden file from its test's output")
+var update = flag.Bool("update", false, "golden: rewrite each golden file from its test's output")
 
 // Check fails t unless file holds exactly got, naming the first line that differs. Under -update it writes got to
 // file instead, whole, and passes. file is a path from the test's package folder with a testdata folder in it, once
 // cleaned; Check refuses any other, and an absolute one, before it reads or writes anything. A golden is committed,
-// so Check fails, and writes nothing, when got holds the content sentinel in any form logtest.Holds finds.
+// so Check fails, and writes nothing, when got holds the content sentinel in any form sink.Holds finds.
 func Check(t testing.TB, file string, got []byte) {
 	t.Helper()
 	if err := placed(file); err != nil {
-		t.Errorf("goldentest: %v", err)
+		t.Errorf("golden: %v", err)
 		return
 	}
 	check(t, file, got, *update)
@@ -52,7 +52,7 @@ func Hex(t testing.TB, m proto.Message) string {
 	t.Helper()
 	b, err := proto.MarshalOptions{Deterministic: true}.Marshal(m)
 	if err != nil {
-		t.Errorf("goldentest: %v", err)
+		t.Errorf("golden: %v", err)
 		return ""
 	}
 	return hex.EncodeToString(b)
@@ -61,25 +61,25 @@ func Hex(t testing.TB, m proto.Message) string {
 // check is Check, rewriting file when rewrite is set.
 func check(t testing.TB, file string, got []byte, rewrite bool) {
 	t.Helper()
-	if form, ok := logtest.Holds(string(got)); ok {
-		t.Errorf("goldentest: the output for %s holds content, the sentinel %s, and a golden is committed: hold the "+
+	if form, ok := sink.Holds(string(got)); ok {
+		t.Errorf("golden: the output for %s holds content, the sentinel %s, and a golden is committed: hold the "+
 			"test's output to no content (C21)", file, form)
 		return
 	}
 	if rewrite {
 		if err := write(file, got); err != nil {
-			t.Errorf("goldentest: %v", err)
+			t.Errorf("golden: %v", err)
 		}
 		return
 	}
 	want, err := os.ReadFile(file)
 	if err != nil {
-		t.Errorf("goldentest: %v; write it with go test -run %s -update, and review it", err, t.Name())
+		t.Errorf("golden: %v; write it with go test -run %s -update, and review it", err, t.Name())
 		return
 	}
 	if !bytes.Equal(got, want) {
 		line, held, wrote := differ(string(want), string(got))
-		t.Errorf("goldentest: %s differs from the test's output at line %d, which it holds as %q and the test writes "+
+		t.Errorf("golden: %s differs from the test's output at line %d, which it holds as %q and the test writes "+
 			"as %q; rewrite it with go test -run %s -update, and review its diff", file, line, held, wrote, t.Name())
 	}
 }

@@ -25,8 +25,8 @@ import (
 	"telephone.computer/server/store/control"
 	"telephone.computer/server/store/tenant"
 	_ "telephone.computer/shared/gen/api/v1"
+	"telephone.computer/shared/harness/templates"
 	"telephone.computer/shared/searchtext"
-	"telephone.computer/shared/sqlitetest"
 	"telephone.computer/shared/sqltx"
 	_ "telephone.computer/tools/codegen/fixture/gen/fixture/v1"
 	"telephone.computer/tools/internal/fixture"
@@ -35,9 +35,9 @@ import (
 
 // databases are every database's migrations, by their directory, which sqlc.yaml names as the database's schema.
 var databases = map[string]database{
-	"server/store/control": {control.Migrations, sqlitetest.New(serverstore.OpenControl).Schema},
-	"server/store/tenant":  {tenant.Migrations, sqlitetest.New(serverstore.OpenTenant).Schema},
-	"core/store":           {corestore.Migrations, sqlitetest.New(corestore.Open).Schema},
+	"server/store/control": {control.Migrations, templates.New(serverstore.OpenControl).Schema},
+	"server/store/tenant":  {tenant.Migrations, templates.New(serverstore.OpenTenant).Schema},
+	"core/store":           {corestore.Migrations, templates.New(corestore.Open).Schema},
 }
 
 // A database is its migrations, and its schema: the file its product's opener makes of them at start, whose
@@ -390,7 +390,7 @@ func TestEnumColumnsFailWhenStaleUntaggedUnknownOrNotCarried(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			db := sqlitetest.Migrated(t, fstest.MapFS{"0001_baseline.sql": {Data: []byte(
+			db := templates.Migrated(t, fstest.MapFS{"0001_baseline.sql": {Data: []byte(
 				"CREATE TABLE items (key TEXT PRIMARY KEY, kind TEXT NOT NULL " + tc.check + ") STRICT;")}})
 			if got := strings.Join(problems(t, db, []byte(tc.config), "test/store"), "\n"); got != tc.want {
 				t.Errorf("got  %s\nwant %s", got, tc.want)
@@ -414,7 +414,7 @@ func TestTaggedNamesFailWhenNotTheirEnums(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			db := sqlitetest.Migrated(t, fstest.MapFS{"0001_baseline.sql": {Data: []byte(
+			db := templates.Migrated(t, fstest.MapFS{"0001_baseline.sql": {Data: []byte(
 				"CREATE TABLE items (key TEXT PRIMARY KEY, kind TEXT NOT NULL) STRICT;\n" +
 					"CREATE TABLE gone (kind TEXT NOT NULL) STRICT;\n" +
 					"CREATE TRIGGER items_gone AFTER DELETE ON items BEGIN DELETE FROM gone WHERE " + tc.where + "; END;")}})
@@ -438,7 +438,7 @@ func TestFTS5TablesFailWithoutTheSearchtextTokenizer(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			db := sqlitetest.Migrated(t, fstest.MapFS{"0001_baseline.sql": {Data: []byte(
+			db := templates.Migrated(t, fstest.MapFS{"0001_baseline.sql": {Data: []byte(
 				"CREATE VIRTUAL TABLE probe USING fts5 (text" + tc.options + ");")}})
 			if got := strings.Join(problems(t, db, []byte("sql: []"), "test/store"), "\n"); got != tc.want {
 				t.Errorf("got  %s\nwant %s", got, tc.want)

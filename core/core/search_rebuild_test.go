@@ -10,8 +10,8 @@ import (
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/store"
+	"telephone.computer/shared/harness/templates"
 	"telephone.computer/shared/searchtext/rebuild"
-	"telephone.computer/shared/sqlitetest"
 )
 
 func TestSearchRebuildAdvancesOnlyInTheForeground(t *testing.T) {
@@ -77,7 +77,7 @@ func startedSearchRebuild(t *testing.T, count int) (*Core, *sql.DB) {
 		t.Fatal(err)
 	}
 
-	db, err := sqlitetest.Mattn(ctx, path)
+	db, err := templates.Mattn(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}

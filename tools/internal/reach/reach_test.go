@@ -10,7 +10,7 @@ import (
 	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/analysis/analysistest"
 
-	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/harness/sink"
 	"telephone.computer/tools/internal/fixture"
 	"telephone.computer/tools/internal/reach"
 )
@@ -68,11 +68,11 @@ func TestUsesFindsEachPlaceCodeCanCallARefusedMethod(t *testing.T) {
 }
 
 // The run on a package that reaches a methods whose T.Value is renamed fails rather than refusing nothing; the run
-// on one that reaches no methods passes. Both are in a second root, and logtest.T keeps what the runs report instead
+// on one that reaches no methods passes. Both are in a second root, and sink.T keeps what the runs report instead
 // of failing the test.
 func TestMethodFailsWhereThePackageReachedHasNoSuchMethod(t *testing.T) {
 	t.Parallel()
-	run := &logtest.T{TB: t}
+	run := &sink.T{TB: t}
 	analysistest.Run(run, fixture.Listed(t, filepath.Join(analysistest.TestData(), "missing")), analyzer, "uses", "alone")
 	reports := run.End()
 	want := "methods declares no T.Value: " + reach.ErrNoMethod.Error()

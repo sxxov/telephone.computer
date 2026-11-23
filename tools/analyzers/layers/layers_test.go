@@ -20,7 +20,7 @@ func TestLayers(t *testing.T) {
 		"telephone.computer/core/store",
 		"telephone.computer/server/authz",
 		"telephone.computer/server/memories",
-		"telephone.computer/shared/httpstub",
+		"telephone.computer/shared/harness/stub",
 		"telephone.computer/tools/audit",
 		"telephone.computer/shared/gen/api/v1/apiv1connect",
 		"telephone.computer/server/api/gen/api/v1/apiv1server",

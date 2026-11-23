@@ -29,14 +29,14 @@ import (
 	"telephone.computer/server/store/storetest"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
-	"telephone.computer/shared/httpstub"
+	"telephone.computer/shared/harness/stub"
+	"telephone.computer/shared/harness/templates"
 	"telephone.computer/shared/logging"
-	"telephone.computer/shared/sqlitetest"
 	"telephone.computer/shared/sqltx"
 )
 
 // control is control.db as the server opens it.
-var control = sqlitetest.New(store.OpenControl)
+var control = templates.New(store.OpenControl)
 
 // The tests' people and Spaces: ana, the payer the fixtures name, owns family and work; ben is a member of family; eve
 // signed in and is in no Space.
@@ -248,14 +248,14 @@ func appleBody(id, kind, subtype string, at time.Time, transaction, renewal map[
 
 // appleStatus is the App Store Server API answering for original with transaction, renewal and status as Apple signs
 // them, from host.
-func appleStatus(host, original string, transaction, renewal map[string]any, status int) httpstub.Exchange {
+func appleStatus(host, original string, transaction, renewal map[string]any, status int) stub.Exchange {
 	last := map[string]any{"originalTransactionId": original, "status": status, "signedTransactionInfo": signed(transaction)}
 	if renewal != nil {
 		last["signedRenewalInfo"] = signed(renewal)
 	}
-	return httpstub.Exchange{
-		Request: httpstub.Request{Method: http.MethodGet, URL: host + "/inApps/v1/subscriptions/" + original},
-		Response: httpstub.Response{Status: 200, Body: mustJSON(map[string]any{
+	return stub.Exchange{
+		Request: stub.Request{Method: http.MethodGet, URL: host + "/inApps/v1/subscriptions/" + original},
+		Response: stub.Response{Status: 200, Body: mustJSON(map[string]any{
 			"environment": "Production", "bundleId": bundle,
 			"data": []any{map[string]any{"subscriptionGroupIdentifier": "21000001", "lastTransactions": []any{last}}},
 		})},
@@ -263,21 +263,21 @@ func appleStatus(host, original string, transaction, renewal map[string]any, sta
 }
 
 // appleUnknown is the App Store Server API answering status for original, from host.
-func appleUnknown(host, original string, status int) httpstub.Exchange {
-	return httpstub.Exchange{
-		Request:  httpstub.Request{Method: http.MethodGet, URL: host + "/inApps/v1/subscriptions/" + original},
-		Response: httpstub.Response{Status: status},
+func appleUnknown(host, original string, status int) stub.Exchange {
+	return stub.Exchange{
+		Request:  stub.Request{Method: http.MethodGet, URL: host + "/inApps/v1/subscriptions/" + original},
+		Response: stub.Response{Status: status},
 	}
 }
 
 // googleKeys is Google publishing the key its push tokens are signed with.
-func googleKeys() httpstub.Exchange {
+func googleKeys() stub.Exchange {
 	set := jose.JSONWebKeySet{Keys: []jose.JSONWebKey{
 		{Key: &googleKey.PublicKey, KeyID: "g1", Algorithm: "RS256", Use: "sig"},
 	}}
-	return httpstub.Exchange{
-		Request:  httpstub.Request{Method: http.MethodGet, URL: idtoken.GoogleKeys},
-		Response: httpstub.Response{Status: 200, Body: mustJSON(set)},
+	return stub.Exchange{
+		Request:  stub.Request{Method: http.MethodGet, URL: idtoken.GoogleKeys},
+		Response: stub.Response{Status: 200, Body: mustJSON(set)},
 	}
 }
 

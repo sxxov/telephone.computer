@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/harness/sink"
 )
 
 // A file outside the module is read through its symlink at the same path under the module's testdata/repository,
@@ -39,7 +39,7 @@ func TestOutside(t *testing.T) {
 			reaches: "it reaches ../../a/file.txt"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			fake := &logtest.T{TB: t}
+			fake := &sink.T{TB: t}
 			got := Outside(fake, tc.path)
 			reports := fake.End()
 			if tc.target != "" {

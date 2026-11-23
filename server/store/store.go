@@ -7,7 +7,7 @@
 // 1,000 tenant files (macOS, arm64): it migrated them in 1.3 to 1.5 s and re-checked them at a later boot in 0.42 s,
 // as fast as mattn; an open handle cost 127 KiB (mattn 185, ncruces 325), which matters for the LRU of tenant handles
 // on a 256 MB machine; FTS5 is built in; and it registers as "sqlite", so it links beside mattn's "sqlite3", which
-// shared/sqlitetest opens. ncruces also registers "sqlite3", and needs FTS5 hooked into every connection. The cost is
+// shared/harness/templates opens. ncruces also registers "sqlite3", and needs FTS5 hooked into every connection. The cost is
 // a binary 2.5 MB larger than mattn's.
 package store
 
@@ -126,7 +126,7 @@ func Open(ctx context.Context, dir string, now time.Time, erase Erase) (*Data, e
 	return d, nil
 }
 
-// OpenControl opens and migrates the control.db at path, as Open does: in sqlitetest.New's shape, so the tests of what
+// OpenControl opens and migrates the control.db at path, as Open does: in templates.New's shape, so the tests of what
 // control.db holds open their files the way the server does.
 func OpenControl(ctx context.Context, path string) (*sqltx.File, error) {
 	f, _, err := openFile(ctx, filesDriver, path, control.Migrations)

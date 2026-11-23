@@ -1,10 +1,10 @@
-package httpstub
+package stub
 
 import (
 	"encoding/json"
 	"testing"
 
-	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/harness/sink"
 )
 
 // The answers hold what the test asked for, in OpenAI's shapes, and a body that cannot be encoded fails the test.
@@ -33,7 +33,7 @@ func TestOpenAIAnswersHoldWhatTheTestAsked(t *testing.T) {
 		list.Data[1].Index != 1 || len(list.Data[1].Embedding) != 4 {
 		t.Errorf("Embeddings = %+v, %v", list, err)
 	}
-	failing := &logtest.T{TB: t}
+	failing := &sink.T{TB: t}
 	JSON(failing, 200, func() {})
 	if errors := failing.End(); len(errors) != 1 {
 		t.Errorf("JSON of a func failed the test with %q, want one error", errors)

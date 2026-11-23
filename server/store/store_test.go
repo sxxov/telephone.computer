@@ -12,13 +12,13 @@ import (
 	serverv1 "telephone.computer/server/gen/server/v1"
 	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
-	"telephone.computer/shared/sqlitetest"
+	"telephone.computer/shared/harness/templates"
 )
 
 var boot = time.Date(2026, 11, 4, 9, 0, 0, 0, time.UTC)
 
 // control is control.db as the server opens it.
-var control = sqlitetest.New(store.OpenControl)
+var control = templates.New(store.OpenControl)
 
 // A read is answered from the last commit while a write transaction is open: the read pool waits neither for the
 // writer's one connection nor for its transaction, and it writes nothing itself. In the bubble, a read that waited

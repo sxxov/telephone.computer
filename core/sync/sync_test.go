@@ -25,8 +25,8 @@ import (
 	"telephone.computer/core/sync/windowtest"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
-	"telephone.computer/shared/httpstub"
-	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/harness/sink"
+	"telephone.computer/shared/harness/stub"
 )
 
 // The device is the durable queue: a window the server accepted outlives the server's restart, which loses its run,
@@ -58,26 +58,26 @@ func TestAWindowSurvivesARestartOfTheServerAndIsAcknowledgedOnce(t *testing.T) {
 		if err := s.Write(t.Context(), seeded([]string{windowtest.ChatKey}, lines...)); err != nil {
 			t.Fatal(err)
 		}
-		start, server := time.Now(), &httpstub.Restartable{}
+		start, server := time.Now(), &stub.Restartable{}
 		for _, step := range []struct {
-			name   string
-			at     time.Duration // since the first pass
-			stub   []httpstub.Exchange
-			reopen bool          // the core restarts, and opens core.sqlite again
-			next   time.Duration // since the first pass; 0 when none waits
+			name      string
+			at        time.Duration // since the first pass
+			exchanges []stub.Exchange
+			reopen    bool          // the core restarts, and opens core.sqlite again
+			next      time.Duration // since the first pass; 0 when none waits
 		}{
-			{name: "the server accepts the window, with no receipt yet", stub: []httpstub.Exchange{accepted},
+			{name: "the server accepts the window, with no receipt yet", exchanges: []stub.Exchange{accepted},
 				next: time.Minute},
 			{name: "before it is due, nothing is uploaded", at: 30 * time.Second, next: time.Minute},
 			{name: "the server restarts, and is down when it is due", at: time.Minute,
-				stub: []httpstub.Exchange{down}, next: time.Minute + backoffMin},
+				exchanges: []stub.Exchange{down}, next: time.Minute + backoffMin},
 			{name: "the core restarts, and the server, up again, gives the receipt", at: time.Minute + backoffMin,
-				stub: []httpstub.Exchange{acknowledged}, reopen: true},
+				exchanges: []stub.Exchange{acknowledged}, reopen: true},
 			{name: "once acknowledged, it is never uploaded again", at: 2 * time.Hour},
 		} {
 			time.Sleep(time.Until(start.Add(step.at)))
-			if step.stub != nil {
-				server.Restart(httpstub.New(t, step.stub...))
+			if step.exchanges != nil {
+				server.Restart(stub.New(t, step.exchanges...))
 			}
 			if step.reopen {
 				if err := s.Close(); err != nil {
@@ -103,7 +103,7 @@ type answered struct {
 	header http.Header
 }
 
-func (a answered) exchange() (httpstub.Exchange, error) {
+func (a answered) exchange() (stub.Exchange, error) {
 	if a.res != nil {
 		return windowtest.Answer(uploaded("M1"), a.res)
 	}
@@ -111,15 +111,15 @@ func (a answered) exchange() (httpstub.Exchange, error) {
 }
 
 // carrying is the answer to an upload of any window that carries the sentinel.
-func (a answered) carrying() (httpstub.Exchange, error) {
+func (a answered) carrying() (stub.Exchange, error) {
 	e, err := a.exchange()
 	carries := func(_ http.Header, body []byte) error {
-		if !bytes.Contains(body, []byte(logtest.Sentinel)) {
+		if !bytes.Contains(body, []byte(sink.Sentinel)) {
 			return errors.New("the window does not carry the sentinel")
 		}
 		return nil
 	}
-	return httpstub.Checked(e.Request.Method, e.Request.URL, carries, e.Response), err
+	return stub.Checked(e.Request.Method, e.Request.URL, carries, e.Response), err
 }
 
 // summarised is a pending answer that asks for the window again after after, with the summary of its processing.
@@ -165,7 +165,7 @@ func TestEachAnswerDecidesWhenTheWindowUploadsNext(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
-				var exchanges []httpstub.Exchange
+				var exchanges []stub.Exchange
 				if tc.answer != nil {
 					e, err := tc.answer.exchange()
 					if err != nil {
@@ -181,7 +181,7 @@ func TestEachAnswerDecidesWhenTheWindowUploadsNext(t *testing.T) {
 				if tc.err == nil {
 					h.Token = "t"
 				}
-				next, err := syncOf(s, httpstub.New(t, exchanges...).Transport, h).Pass(t.Context(),
+				next, err := syncOf(s, stub.New(t, exchanges...).Transport, h).Pass(t.Context(),
 					assigned(windowtest.ChatKey), true)
 				failed := tc.err != nil || tc.code != 0
 				switch {
@@ -197,7 +197,7 @@ func TestEachAnswerDecidesWhenTheWindowUploadsNext(t *testing.T) {
 					if err := arrive(t.Context(), s, arrived("M1", "M2")[1]); err != nil {
 						t.Fatal(err)
 					}
-					next, err := syncOf(s, httpstub.New(t).Transport, h).Pass(t.Context(), assigned(windowtest.ChatKey), true)
+					next, err := syncOf(s, stub.New(t).Transport, h).Pass(t.Context(), assigned(windowtest.ChatKey), true)
 					if err != nil || !next.IsZero() {
 						t.Errorf("the next pass = %v, %v; want nothing to upload", next, err)
 					}
@@ -210,7 +210,7 @@ func TestEachAnswerDecidesWhenTheWindowUploadsNext(t *testing.T) {
 					t.Fatal(err)
 				}
 				// Signed in again, the window uploads at once.
-				next, err = syncOf(s, httpstub.New(t, acknowledged).Transport, hosttest.Host{Token: "t"}).Pass(t.Context(),
+				next, err = syncOf(s, stub.New(t, acknowledged).Transport, hosttest.Host{Token: "t"}).Pass(t.Context(),
 					assigned(windowtest.ChatKey), true)
 				if err != nil || !next.IsZero() {
 					t.Errorf("the next pass = %v, %v; want the window acknowledged", next, err)
@@ -238,7 +238,7 @@ func TestNoErrorOfAPassHoldsContentOrTheToken(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
-				var exchanges []httpstub.Exchange
+				var exchanges []stub.Exchange
 				if tc.answer != nil {
 					e, err := tc.answer.carrying()
 					if err != nil {
@@ -247,25 +247,25 @@ func TestNoErrorOfAPassHoldsContentOrTheToken(t *testing.T) {
 					exchanges = append(exchanges, e)
 				}
 				s := coreSQLite.Open(t)
-				said := line{id: "M1", at: time.Now(), sender: alice, text: logtest.Sentinel}
+				said := line{id: "M1", at: time.Now(), sender: alice, text: sink.Sentinel}
 				if err := s.Write(t.Context(), seeded([]string{windowtest.ChatKey}, said)); err != nil {
 					t.Fatal(err)
 				}
 				if err := s.Write(t.Context(), func(q *coredb.Queries) error {
 					return q.SetPerson(t.Context(), coredb.SetPersonParams{Network: testNetwork, ID: alice,
-						Name: logtest.Sentinel})
+						Name: sink.Sentinel})
 				}); err != nil {
 					t.Fatal(err)
 				}
 				h := tc.host
 				if h.Token != "" || tc.answer != nil {
-					h.Token = "session-" + logtest.Sentinel
+					h.Token = "session-" + sink.Sentinel
 				}
-				_, err := syncOf(s, httpstub.New(t, exchanges...).Transport, h).Pass(t.Context(), assigned(windowtest.ChatKey), true)
+				_, err := syncOf(s, stub.New(t, exchanges...).Transport, h).Pass(t.Context(), assigned(windowtest.ChatKey), true)
 				if err == nil {
 					return
 				}
-				if form, held := logtest.Holds(fmt.Sprintf("%v %+v %#v", err, err, err)); held {
+				if form, held := sink.Holds(fmt.Sprintf("%v %+v %#v", err, err, err)); held {
 					t.Errorf("the pass's error holds the sentinel, %s: %v", form, err)
 				}
 			})
@@ -297,7 +297,7 @@ func TestAWindowCarriesItsContextAndWhoIsWho(t *testing.T) {
 		later := &apiv1.UploadWindowRequest{Kind: history, Messages: wires(day2...),
 			Context: wires(append([]line{day1[0]}, day1[2:]...)...)}
 		earlier := &apiv1.UploadWindowRequest{Kind: history, Messages: wires(day1...)}
-		var exchanges []httpstub.Exchange
+		var exchanges []stub.Exchange
 		for _, req := range []*apiv1.UploadWindowRequest{keyed(later), keyed(earlier)} {
 			req.Self = []string{self} // The owner's D1 row identifies them in both windows.
 			e, err := windowtest.Answer(sent(req), windowtest.Receipt)
@@ -310,7 +310,7 @@ func TestAWindowCarriesItsContextAndWhoIsWho(t *testing.T) {
 		if err := s.Write(t.Context(), seeded([]string{windowtest.ChatKey}, append(day1, day2...)...)); err != nil {
 			t.Fatal(err)
 		}
-		next, err := syncOf(s, httpstub.New(t, exchanges...).Transport, hosttest.Host{Token: "t"}).Pass(t.Context(),
+		next, err := syncOf(s, stub.New(t, exchanges...).Transport, hosttest.Host{Token: "t"}).Pass(t.Context(),
 			assigned(windowtest.ChatKey), true)
 		if err != nil || !next.IsZero() {
 			t.Errorf("Pass = %v, %v; want both windows acknowledged", next, err)
@@ -340,7 +340,7 @@ func TestAWindowUploadsItsMessagesAsTheyStand(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
-				var exchanges []httpstub.Exchange
+				var exchanges []stub.Exchange
 				if tc.want != nil {
 					e, err := windowtest.Answer(tc.want, windowtest.Receipt)
 					if err != nil {
@@ -353,14 +353,14 @@ func TestAWindowUploadsItsMessagesAsTheyStand(t *testing.T) {
 					t.Fatal(err)
 				}
 				// The window is cut, then its message changes before it uploads.
-				if err := syncOf(s, httpstub.New(t).Transport, hosttest.Host{Token: "t"}).plan(t.Context(),
+				if err := syncOf(s, stub.New(t).Transport, hosttest.Host{Token: "t"}).plan(t.Context(),
 					`["`+windowtest.ChatKey+`"]`, `"1"`); err != nil {
 					t.Fatal(err)
 				}
 				if err := s.Write(t.Context(), func(q *coredb.Queries) error { return tc.change(t.Context(), q) }); err != nil {
 					t.Fatal(err)
 				}
-				next, err := syncOf(s, httpstub.New(t, exchanges...).Transport, hosttest.Host{Token: "t"}).Pass(t.Context(),
+				next, err := syncOf(s, stub.New(t, exchanges...).Transport, hosttest.Host{Token: "t"}).Pass(t.Context(),
 					assigned(windowtest.ChatKey), true)
 				if err != nil || !next.IsZero() {
 					t.Errorf("Pass = %v, %v; want the window gone", next, err)
@@ -396,10 +396,10 @@ func TestSignOutForgetsEveryWindowAndPlan(t *testing.T) {
 				}); err != nil {
 					t.Fatal(err)
 				}
-				if err := syncOf(s, httpstub.New(t).Transport, hosttest.Host{Token: "t"}).plan(t.Context(), keys, `"1"`); err != nil {
+				if err := syncOf(s, stub.New(t).Transport, hosttest.Host{Token: "t"}).plan(t.Context(), keys, `"1"`); err != nil {
 					t.Fatal(err)
 				}
-				_, err := syncOf(s, httpstub.New(t).Transport, tc.host).Pass(t.Context(), assigned(windowtest.ChatKey, other), true)
+				_, err := syncOf(s, stub.New(t).Transport, tc.host).Pass(t.Context(), assigned(windowtest.ChatKey, other), true)
 				if !errors.Is(err, tc.err) {
 					t.Fatalf("Pass = %v; want %v", err, tc.err)
 				}
@@ -459,9 +459,9 @@ func TestAWindowShortensTextAndNamesToTheAPIsBounds(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		stub := httpstub.New(t, httpstub.Checked(http.MethodPost, windowtest.Server+apiv1connect.ChatServiceUploadWindowProcedure,
+		stubbed := stub.New(t, stub.Checked(http.MethodPost, windowtest.Server+apiv1connect.ChatServiceUploadWindowProcedure,
 			bounded, acknowledged.Response))
-		next, err := syncOf(s, stub.Transport, hosttest.Host{Token: "t"}).Pass(t.Context(), assigned(windowtest.ChatKey), true)
+		next, err := syncOf(s, stubbed.Transport, hosttest.Host{Token: "t"}).Pass(t.Context(), assigned(windowtest.ChatKey), true)
 		if err != nil || !next.IsZero() {
 			t.Errorf("Pass = %v, %v; want the window acknowledged", next, err)
 		}
@@ -491,7 +491,7 @@ func TestAWindowCarriesNoRowOfAnotherChat(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		next, err := syncOf(s, httpstub.New(t).Transport, hosttest.Host{Token: "t"}).Pass(t.Context(), assigned(windowtest.ChatKey), true)
+		next, err := syncOf(s, stub.New(t).Transport, hosttest.Host{Token: "t"}).Pass(t.Context(), assigned(windowtest.ChatKey), true)
 		if err != nil || !next.IsZero() {
 			t.Errorf("Pass = %v, %v; want the window forgotten unsent", next, err)
 		}
@@ -525,16 +525,16 @@ func TestARefusalTheNextWindowWouldMeetEndsThePass(t *testing.T) {
 				}); err != nil {
 					t.Fatal(err)
 				}
-				refusal, err := httpstub.ConnectError(connect.NewError(tc.code, errors.New("refused")))
+				refusal, err := stub.ConnectError(connect.NewError(tc.code, errors.New("refused")))
 				if err != nil {
 					t.Fatal(err)
 				}
 				anyWindow := func(http.Header, []byte) error { return nil }
-				stub := httpstub.New(t, httpstub.Checked(http.MethodPost,
+				stubbed := stub.New(t, stub.Checked(http.MethodPost,
 					windowtest.Server+apiv1connect.ChatServiceUploadWindowProcedure, anyWindow, refusal))
-				next, err := syncOf(s, stub.Transport, hosttest.Host{Token: "t"}).Pass(t.Context(),
+				next, err := syncOf(s, stubbed.Transport, hosttest.Host{Token: "t"}).Pass(t.Context(),
 					assigned(other, windowtest.ChatKey), true)
-				if sent := len(httpstub.SentTo(stub)); err != nil || sent != 1 || !next.Equal(time.Now().Add(tc.next)) {
+				if sent := len(stub.SentTo(stubbed)); err != nil || sent != 1 || !next.Equal(time.Now().Add(tc.next)) {
 					t.Errorf("Pass = %v, %v after %d uploads; want one upload, and the next pass due in %v", next, err,
 						sent, tc.next)
 				}
@@ -557,12 +557,12 @@ func TestAKickLeavesTheWaitOfAServerThatServesNoUploads(t *testing.T) {
 			t.Fatal(err)
 		}
 		refused := time.Now()
-		stub := httpstub.New(t, unserved)
-		windows := syncOf(s, stub.Transport, hosttest.Host{Token: "t"})
+		stubbed := stub.New(t, unserved)
+		windows := syncOf(s, stubbed.Transport, hosttest.Host{Token: "t"})
 		_, err1 := windows.Pass(t.Context(), assigned(windowtest.ChatKey), true)
 		windows.Kick()
 		next, err2 := windows.Pass(t.Context(), assigned(windowtest.ChatKey), true)
-		sent, err3 := uploads(stub)
+		sent, err3 := uploads(stubbed)
 		if err := errors.Join(err1, err2, err3); err != nil || sent != 1 || !next.Equal(refused.Add(backoffMax)) {
 			t.Errorf("after a Kick, Pass = %v, %v after %d uploads; want the one upload, and the window due in %v",
 				next, err, sent, backoffMax)
@@ -599,7 +599,7 @@ func TestWindowsUploadLiveFirstThenTheMostRecentlyActiveChatFirst(t *testing.T) 
 			}
 		}
 		keys := `["` + quiet + `","` + windowtest.ChatKey + `"]`
-		if err := syncOf(s, httpstub.New(t).Transport, hosttest.Host{Token: "t"}).plan(t.Context(), keys, `"1"`); err != nil {
+		if err := syncOf(s, stub.New(t).Transport, hosttest.Host{Token: "t"}).plan(t.Context(), keys, `"1"`); err != nil {
 			t.Fatal(err)
 		}
 		var due []coredb.DueUploadsRow
@@ -657,7 +657,7 @@ func TestALongHistoryPlansInBatchesEachMessageWhole(t *testing.T) {
 			t.Fatal(err)
 		}
 		keys := `["` + windowtest.ChatKey + `"]`
-		if err := syncOf(s, httpstub.New(t).Transport, hosttest.Host{Token: "t"}).plan(t.Context(), keys, `"1"`); err != nil {
+		if err := syncOf(s, stub.New(t).Transport, hosttest.Host{Token: "t"}).plan(t.Context(), keys, `"1"`); err != nil {
 			t.Fatal(err)
 		}
 		var due []coredb.DueUploadsRow

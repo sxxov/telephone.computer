@@ -15,8 +15,8 @@ import (
 	"telephone.computer/server/replica"
 	"telephone.computer/server/store"
 	"telephone.computer/server/store/storetest"
+	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/logging"
-	"telephone.computer/shared/logtest"
 )
 
 // A change still in the WAL of a file the server holds open is copied, though the main file was last written long ago.
@@ -104,16 +104,16 @@ func TestAControlPassSlowerThanItsIntervalIsAnError(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
-				dir, log := t.TempDir(), logtest.New(t)
+				dir, log := t.TempDir(), sink.New(t)
 				r := replica.Slowed(t.TempDir(), dir, func() { time.Sleep(tc.put) }, logging.New(log))
 				if err := errors.Join(volume(t.Context(), dir), r.Sync(t.Context())); err != nil {
 					t.Fatal(err)
 				}
-				line := logtest.Line(slog.LevelError, replica.SlowPass) + fmt.Sprintf(`,"set":%q`, store.ControlName)
+				line := sink.Line(slog.LevelError, replica.SlowPass) + fmt.Sprintf(`,"set":%q`, store.ControlName)
 				if got := strings.Count(log.String(), line); got != 1 && tc.slow || got != 0 && !tc.slow {
 					t.Errorf("a pass whose put took %v logged %d slow passes, want slow %t:\n%s", tc.put, got, tc.slow, log)
 				}
-				logtest.Clean(t, log, fmt.Sprintf(`"msg":"replicated","set":%q`, replica.TenantsSet))
+				sink.Clean(t, log, fmt.Sprintf(`"msg":"replicated","set":%q`, replica.TenantsSet))
 			})
 		})
 	}

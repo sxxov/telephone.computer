@@ -24,10 +24,10 @@ import (
 
 	"telephone.computer/server/sentry"
 	"telephone.computer/server/sentry/sentrytest"
-	"telephone.computer/shared/httpstub"
-	"telephone.computer/shared/killtest"
+	"telephone.computer/shared/harness/killer"
+	"telephone.computer/shared/harness/sink"
+	"telephone.computer/shared/harness/stub"
 	"telephone.computer/shared/logging"
-	"telephone.computer/shared/logtest"
 )
 
 // ends are how a server the monitor runs ends once it is serving, by case: each runs in the server.
@@ -39,10 +39,10 @@ var ends = map[string]func(){
 }
 
 // panics panics with the content as its value.
-func panics() { panic(errors.New(logtest.Sentinel)) }
+func panics() { panic(errors.New(sink.Sentinel)) }
 
 // word is a machine word made of the content, which the runtime prints in hex as an argument of a goroutine holding it.
-var word = binary.LittleEndian.Uint64([]byte(logtest.Sentinel))
+var word = binary.LittleEndian.Uint64([]byte(sink.Sentinel))
 
 // quits has a goroutine hold word while the server quits on SIGQUIT, as the drill sends it: the runtime prints every
 // goroutine, the parked one's argument too.
@@ -67,14 +67,14 @@ func parks(word uint64, parked chan<- struct{}) {
 // forges panics with a value that forges goroutine headers over frames of content, larger than any pipe holds: the
 // runtime waits for the monitor to read it, and the monitor keeps only the end of a crash's output.
 func forges() {
-	forged := "\ngoroutine 1 [running]:\nmain." + logtest.Sentinel + "()\n\t" + logtest.Sentinel + ".go:1 +0x1"
+	forged := "\ngoroutine 1 [running]:\nmain." + sink.Sentinel + "()\n\t" + sink.Sentinel + ".go:1 +0x1"
 	panic(strings.Repeat(forged, 4*crashBytes/len(forged)))
 }
 
 // runServer runs the test named test in this binary as the server, under the monitor's watch as Fly's process runs it,
 // over the data directory dir and the replica in replica, with its standard error copied to serverLog, and returns
 // what watch returned. The server ends as end, a case of ends, says, or is killed after a minute. The test runs as the
-// monitor's child again (killtest.ChildArgs), and asServer, at its start, serves.
+// monitor's child again (killer.ChildArgs), and asServer, at its start, serves.
 func runServer(ctx context.Context, test, end, dir, replica string, serverLog io.Writer, logger *slog.Logger) (int,
 	error,
 ) {
@@ -86,7 +86,7 @@ func runServer(ctx context.Context, test, end, dir, replica string, serverLog io
 	copying.Go(func() { _, _ = io.Copy(serverLog, stderr) })
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
-	code, err := watch(ctx, killtest.ChildArgs(test, end, dir, replica), written, logger)
+	code, err := watch(ctx, killer.ChildArgs(test, end, dir, replica), written, logger)
 	err = errors.Join(err, written.Close()) // the copy ends once the server's copy has gone with it
 	copying.Wait()
 	return code, errors.Join(err, stderr.Close())
@@ -95,7 +95,7 @@ func runServer(ctx context.Context, test, end, dir, replica string, serverLog io
 // asServer runs as the server when this process is the child runServer started for the test named test, and then ends
 // as its case says, once it serves; the process ends there.
 func asServer(test string) {
-	args, ok := killtest.ChildOf(test)
+	args, ok := killer.ChildOf(test)
 	if !ok || len(args) != 3 {
 		return
 	}
@@ -161,7 +161,7 @@ func TestACrashIsReportedAsItsFramesAlone(t *testing.T) {
 	t.Parallel()
 	test := t.Name() // the test each case's server runs as, not the case's
 	asServer(test)
-	crashed := logtest.Line(slog.LevelError, logging.Crashed) + `,"panic":"` + logging.CrashType + `","frames":`
+	crashed := sink.Line(slog.LevelError, logging.Crashed) + `,"panic":"` + logging.CrashType + `","frames":`
 	event := []string{
 		`"logentry":{"formatted":"` + logging.Crashed + `"}`, `"exception":{"values":[{"type":"` + logging.CrashType + `"`,
 	}
@@ -182,10 +182,10 @@ func TestACrashIsReportedAsItsFramesAlone(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			log, serverLog := logtest.New(t), logtest.New(t)
+			log, serverLog := sink.New(t), sink.New(t)
 			sent := sentrytest.Judged(sentrytest.Project, leaks, sentrytest.Taken, onlyFrames,
 				slices.Concat(event, tc.event)...)
-			reports, err := sentry.New(sentrytest.Project, httpstub.New(t, sent), logging.New(log))
+			reports, err := sentry.New(sentrytest.Project, stub.New(t, sent), logging.New(log))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -209,8 +209,8 @@ func TestACrashIsReportedAsItsFramesAlone(t *testing.T) {
 			if strings.Contains(log.String(), "0x") {
 				t.Errorf("the monitor logged a word the runtime printed:\n%s", log)
 			}
-			logtest.Clean(t, log, tc.log[0], tc.log[1:]...)
-			logtest.Clean(t, serverLog, `"msg":"serving"`)
+			sink.Clean(t, log, tc.log[0], tc.log[1:]...)
+			sink.Clean(t, serverLog, `"msg":"serving"`)
 		})
 	}
 }
@@ -224,9 +224,9 @@ func TestAStopSignalReachesTheServer(t *testing.T) {
 	name := os.Args[0]
 	os.Args[0] = "telephone-computer-no-such-binary"
 	t.Cleanup(func() { os.Args[0] = name })
-	log, serverLog := logtest.New(t), logtest.New(t)
-	// httpstub.New(t) with no exchange fails the test if anything is sent
-	reports, err := sentry.New(sentrytest.Project, httpstub.New(t), logging.New(log))
+	log, serverLog := sink.New(t), sink.New(t)
+	// stub.New(t) with no exchange fails the test if anything is sent
+	reports, err := sentry.New(sentrytest.Project, stub.New(t), logging.New(log))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -245,7 +245,7 @@ func TestAStopSignalReachesTheServer(t *testing.T) {
 	if err := reports.Close(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	logtest.Clean(t, serverLog, `"msg":"serving"`)
+	sink.Clean(t, serverLog, `"msg":"serving"`)
 	if strings.Contains(log.String(), logging.Crashed) {
 		t.Errorf("the monitor logged a crash after a stop:\n%s", log)
 	}

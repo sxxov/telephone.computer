@@ -15,11 +15,11 @@ import (
 	"telephone.computer/shared/chatkey"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
-	"telephone.computer/shared/sqlitetest"
+	"telephone.computer/shared/harness/templates"
 )
 
 // control is control.db as the server opens it.
-var control = sqlitetest.New(store.OpenControl)
+var control = templates.New(store.OpenControl)
 
 // RegisterChats keeps each chat as its caller's: registering one again keeps its first registration, and another
 // person's chat of the same key is theirs.

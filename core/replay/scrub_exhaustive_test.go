@@ -19,7 +19,7 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/reflect/protoregistry"
 
-	"telephone.computer/shared/goldentest"
+	"telephone.computer/core/harness/golden"
 )
 
 var (
@@ -274,9 +274,9 @@ func TestScrubKeepsOnlyTheReviewedFields(t *testing.T) {
 	if _, _, err := filledAndScrubbed(shapeToken, scrubber); err != nil {
 		t.Fatal(err)
 	}
-	goldentest.Check(t, "testdata/kept-fields.golden", sortedLines(keptPaths(scrubber.Report())))
+	golden.Check(t, "testdata/kept-fields.golden", sortedLines(keptPaths(scrubber.Report())))
 	sizes := sizeFieldPaths()
-	goldentest.Check(t, "testdata/size-fields.golden", sortedLines(sizes))
+	golden.Check(t, "testdata/size-fields.golden", sortedLines(sizes))
 	for path := range sizePaths(scrubber.Report()) {
 		if !sizes[path] {
 			t.Errorf("the scrubber kept a size in %s, which the size rule does not name", path)
@@ -360,7 +360,7 @@ func TestAPhoneNumberSurvivesOnlyInAReviewedStructureField(t *testing.T) {
 			survived[path] = true
 		}
 	}
-	goldentest.Check(t, "testdata/structure-fields.golden", sortedLines(survived))
+	golden.Check(t, "testdata/structure-fields.golden", sortedLines(survived))
 }
 
 func TestScrubIsDeterministicForAKeyAndDiffersAcrossKeys(t *testing.T) {

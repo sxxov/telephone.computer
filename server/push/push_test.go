@@ -26,27 +26,27 @@ import (
 	"telephone.computer/server/store/storetest"
 	"telephone.computer/shared/digest"
 	apiv1 "telephone.computer/shared/gen/api/v1"
-	"telephone.computer/shared/httpstub"
+	"telephone.computer/shared/harness/sink"
+	"telephone.computer/shared/harness/stub"
+	"telephone.computer/shared/harness/templates"
 	"telephone.computer/shared/logging"
-	"telephone.computer/shared/logtest"
-	"telephone.computer/shared/sqlitetest"
 	"telephone.computer/shared/sqltx"
 )
 
 // control is control.db as the server opens it.
-var control = sqlitetest.New(store.OpenControl)
+var control = templates.New(store.OpenControl)
 
 // secret is the secret of the endpoint registered gives its login: the sentinel, so a secret that reaches the log
 // fails the test.
-const secret = "secret-" + logtest.Sentinel
+const secret = "secret-" + sink.Sentinel
 
 // login is the login registered gives an endpoint.
 const login = "login-a"
 
 // delivered is a send FCM takes, and refused one it answers with status.
-func delivered() httpstub.Exchange { return fcmtest.Send(http.StatusOK, fcmtest.Delivered) }
+func delivered() stub.Exchange { return fcmtest.Send(http.StatusOK, fcmtest.Delivered) }
 
-func refused(status int) httpstub.Exchange { return fcmtest.Send(status, logtest.Sentinel) }
+func refused(status int) stub.Exchange { return fcmtest.Send(status, sink.Sentinel) }
 
 // registered signs user's device in to f and registers it, as a proven SetPushRegistration does: its FCM token is
 // "fcm-" and user, and login has the endpoint whose secret is secret. It returns the device's id.
@@ -74,7 +74,7 @@ func ring(ctx context.Context, f *sqltx.File, device, login string) error {
 
 // ringer is the server's doorbells over f, sent through a stub of FCM that answers sends in turn, with the ticker that
 // runs them as the server does, logging to log; and the stub, which fcmtest.Rung reads.
-func ringer(t *testing.T, f *sqltx.File, log io.Writer, sends ...httpstub.Exchange) (
+func ringer(t *testing.T, f *sqltx.File, log io.Writer, sends ...stub.Exchange) (
 	*push.Bells, *deferred.Ticker, *http.Client,
 ) {
 	sender, client := fcmtest.New(t, sends...)
@@ -140,7 +140,7 @@ func tick(t *testing.T, ticker *deferred.Ticker) {
 func TestABurstRingsADeviceOncePerPace(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		log := logtest.New(t)
+		log := sink.New(t)
 		f := control.Open(t)
 		device := registered(t, f, "ana")
 		_, ticker, fcm := ringer(t, f, log, delivered(), delivered(), delivered())
@@ -182,7 +182,7 @@ func TestABurstRingsADeviceOncePerPace(t *testing.T) {
 func TestADoorbellSurvivesARestart(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		log := logtest.New(t)
+		log := sink.New(t)
 		path := filepath.Join(t.TempDir(), store.ControlName)
 		before, err := store.OpenControl(t.Context(), path)
 		if err != nil {
@@ -226,7 +226,7 @@ func TestADoorbellSurvivesARestart(t *testing.T) {
 func TestARingDuringASendGetsItsOwnDoorbell(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		log := logtest.New(t)
+		log := sink.New(t)
 		f := control.Open(t)
 		device := registered(t, f, "ana")
 		bells, _, fcm := ringer(t, f, log, delivered(), delivered())
@@ -261,7 +261,7 @@ func TestARingDuringASendGetsItsOwnDoorbell(t *testing.T) {
 func TestAFailingDoorbellAgesThroughItsRings(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		log := logtest.New(t)
+		log := sink.New(t)
 		f := control.Open(t)
 		device := registered(t, f, "ana")
 		_, ticker, _ := ringer(t, f, log, refused(http.StatusServiceUnavailable), refused(http.StatusServiceUnavailable))
@@ -277,7 +277,7 @@ func TestAFailingDoorbellAgesThroughItsRings(t *testing.T) {
 		if age, want := ticker.Age(time.Now()), time.Since(start); age != want {
 			t.Errorf("the queue's age is %v, want %v, since the first doorbell fell due", age, want)
 		}
-		logtest.Clean(t, log, `"msg":"deferred work failed","kind":"DEFERRED_KIND_DOORBELL","attempts":1,`+
+		sink.Clean(t, log, `"msg":"deferred work failed","kind":"DEFERRED_KIND_DOORBELL","attempts":1,`+
 			`"err":"fcm: a send answered 503"`)
 	})
 }
@@ -287,7 +287,7 @@ func TestAFailingDoorbellAgesThroughItsRings(t *testing.T) {
 func TestATokenNoInstallTakesIsDropped(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		log := logtest.New(t)
+		log := sink.New(t)
 		f := control.Open(t)
 		device := registered(t, f, "ana")
 		_, ticker, _ := ringer(t, f, log, fcmtest.Send(http.StatusNotFound, fcmtest.Unregistered))
@@ -343,7 +343,7 @@ func TestRingUserRingsEachOfTheUsersRegisteredDevices(t *testing.T) {
 func TestTheRelayRingsTheLoginItsEndpointNames(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		log := logtest.New(t)
+		log := sink.New(t)
 		f := control.Open(t)
 		device := registered(t, f, "ana")
 		bells := push.NewBells(f, push.Gateways{})
@@ -353,7 +353,7 @@ func TestTheRelayRingsTheLoginItsEndpointNames(t *testing.T) {
 		ts := apitest.ServeInMemory(t, mux, logger)
 		post := func(secret string) int {
 			res, err := ts.Client().Post(ts.URL+push.Path+secret, "application/octet-stream",
-				strings.NewReader(logtest.Sentinel))
+				strings.NewReader(sink.Sentinel))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -371,7 +371,7 @@ func TestTheRelayRingsTheLoginItsEndpointNames(t *testing.T) {
 		if code := post(secret + "eve"); code != http.StatusGone {
 			t.Errorf("a push to no endpoint answered %d, want 410", code)
 		}
-		logtest.Clean(t, log, `"msg":"route","route":"POST /push/{secret}","status":201`,
+		sink.Clean(t, log, `"msg":"route","route":"POST /push/{secret}","status":201`,
 			`"msg":"route","route":"POST /push/{secret}","status":410`)
 	})
 }

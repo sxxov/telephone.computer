@@ -10,8 +10,8 @@ import (
 
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	"telephone.computer/server/chats"
-	"telephone.computer/shared/httpstub"
-	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/harness/sink"
+	"telephone.computer/shared/harness/stub"
 	"telephone.computer/shared/window"
 )
 
@@ -28,12 +28,12 @@ func TestRacingWindowsOfOneChat(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
-				log := logtest.New(t)
+				log := sink.New(t)
 				h := boot(t, t.TempDir(), t.TempDir())
 				first := h.signedIn(t)
 				second, _ := h.uploadDevice(t)
 				open := make(chan struct{})
-				s := h.serve(&http.Client{Transport: late{httpstub.New(t, made(t)...).Transport, open, nil}}, log)
+				s := h.serve(&http.Client{Transport: late{stub.New(t, made(t)...).Transport, open, nil}}, log)
 
 				var uploads sync.WaitGroup
 				uploads.Go(func() {
@@ -77,11 +77,11 @@ func TestRacingWindowsOfOneChat(t *testing.T) {
 func TestARestartRecoversAWindowWithOnlyItsTenantCommit(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		log := logtest.New(t)
+		log := sink.New(t)
 		dir, bucket := t.TempDir(), t.TempDir()
 		h := boot(t, dir, bucket)
 		ctx := h.signedIn(t)
-		s := h.serve(httpstub.New(t, made(t)...), log)
+		s := h.serve(stub.New(t, made(t)...), log)
 		held, release := make(chan struct{}), make(chan struct{})
 		var writes sync.WaitGroup
 		writes.Go(func() {
@@ -98,7 +98,7 @@ func TestARestartRecoversAWindowWithOnlyItsTenantCommit(t *testing.T) {
 		if res, err := s.UploadWindow(ctx, upload(dinner, 0)); err != nil || res.GetPending() == nil {
 			t.Errorf("first upload = %v, %v; want pending", res, err)
 		}
-		<-log.Seen(logtest.Line(slog.LevelError, chats.NotProcessed) + `,"err_class"`)
+		<-log.Seen(sink.Line(slog.LevelError, chats.NotProcessed) + `,"err_class"`)
 		close(release)
 		writes.Wait()
 		synctest.Wait()
@@ -110,7 +110,7 @@ func TestARestartRecoversAWindowWithOnlyItsTenantCommit(t *testing.T) {
 		}
 
 		h = boot(t, dir, bucket)
-		s = h.serve(httpstub.New(t), logtest.New(t))
+		s = h.serve(stub.New(t), sink.New(t))
 		res, err := s.UploadWindow(ctx, upload(dinner, window.WaitMax))
 		summarised(t, res, err, false)
 		if used := h.usage(t); used != 1 || !h.committed(t) {

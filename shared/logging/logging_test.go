@@ -22,12 +22,12 @@ import (
 	"connectrpc.com/connect"
 
 	apiv1 "telephone.computer/shared/gen/api/v1"
-	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/sensitive"
 	"telephone.computer/shared/traceback"
 )
 
-// The tests that log run in a bubble: logging is synchronous, so a line the log never gets fails logtest.Clean at
+// The tests that log run in a bubble: logging is synchronous, so a line the log never gets fails sink.Clean at
 // once.
 
 // lines returns each JSON line of out as a map, failing on one that is not JSON.
@@ -46,15 +46,15 @@ func lines(out string) ([]map[string]json.RawMessage, error) {
 func TestASensitiveValueLogsAsRedacted(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		out := logtest.New(t)
+		out := sink.New(t)
 		logger := New(out)
-		text := sensitive.NewText(logtest.Sentinel)
+		text := sensitive.NewText(sink.Sentinel)
 		logger.Error("wrapped", Attr.Err(fmt.Errorf("upstream answered %v", text)))
 		logger.Error("struct", Attr.Err(fmt.Errorf("upstream answered %+v", struct{ Body sensitive.Text }{text})))
-		logger.Error("media", Attr.Err(fmt.Errorf("upload %v", sensitive.NewMedia([]byte(logtest.Sentinel)))))
+		logger.Error("media", Attr.Err(fmt.Errorf("upload %v", sensitive.NewMedia([]byte(sink.Sentinel)))))
 		logger.Error("bare", slog.Any("err", text)) // not made by Attr: dropped whatever it holds
 
-		logtest.Clean(t, out, `"msg":"bare"`)
+		sink.Clean(t, out, `"msg":"bare"`)
 		records, err := lines(out.String())
 		if err != nil {
 			t.Fatal(err)
@@ -75,25 +75,25 @@ func TestASensitiveValueLogsAsRedacted(t *testing.T) {
 func TestOnlyAttributesAttrMadeAreKept(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		req := httptest.NewRequest(http.MethodGet, "/push/"+logtest.Sentinel+"?q="+logtest.Sentinel, nil)
-		out := logtest.New(t)
+		req := httptest.NewRequest(http.MethodGet, "/push/"+sink.Sentinel+"?q="+sink.Sentinel, nil)
+		out := sink.New(t)
 		logger := New(out)
 		logger.Info("request", "procedure", req.URL.Path, "err", req.URL.RawQuery, slog.Any("url", req.URL))
 		logger.Info("whole", slog.Any("err", req), "headers", req.Header)
-		logger.Info("as a key", logtest.Sentinel, 1)           // a value passed where a key goes
-		odd := []any{Attr.Files(2), logtest.Sentinel}          // vet refuses this written out; slog keys the lone value
+		logger.Info("as a key", sink.Sentinel, 1)              // a value passed where a key goes
+		odd := []any{Attr.Files(2), sink.Sentinel}             // vet refuses this written out; slog keys the lone value
 		logger.Info("odd", odd...)                             // !BADKEY
 		logger.Info("group", slog.Group("err", Attr.Files(1))) // Attr makes no groups
 		logger.WithGroup("g").Info("under a group", Attr.Files(1))
-		logger.With("text", logtest.Sentinel, Attr.Applied(3)).Info("with", Attr.Files(4))
+		logger.With("text", sink.Sentinel, Attr.Applied(3)).Info("with", Attr.Files(4))
 		logger.Info("forged", slog.Any("err", made{key: "err", value: slog.StringValue("ok")}),
-			slog.String("err", logtest.Sentinel))
+			slog.String("err", sink.Sentinel))
 		renamed := Attr.Files(5)
-		renamed.Key = logtest.Sentinel // a value passed where a key goes, onto an attribute Attr made
+		renamed.Key = sink.Sentinel // a value passed where a key goes, onto an attribute Attr made
 		logger.Info("renamed", renamed)
 		logger.With(renamed).Info("renamed with")
 
-		logtest.Clean(t, out,
+		sink.Clean(t, out,
 			`"msg":"request","dropped":3}`,
 			`"msg":"whole","dropped":2}`,
 			`"msg":"as a key","dropped":1}`,
@@ -117,14 +117,14 @@ func TestOtherCodesLinesKeepNoText(t *testing.T) {
 		log.SetFlags(log.LstdFlags)
 	})
 	synctest.Test(t, func(t *testing.T) {
-		out := logtest.New(t)
+		out := sink.New(t)
 		SetDefault(New(out))
-		log.Printf("dependency failed: %s", logtest.Sentinel)
-		log.Print(logtest.Sentinel)
-		slog.Info(logtest.Sentinel, "k", logtest.Sentinel)
-		slog.Default().With("k", logtest.Sentinel).WithGroup(logtest.Sentinel).Warn(logtest.Sentinel, logtest.Sentinel, 1)
+		log.Printf("dependency failed: %s", sink.Sentinel)
+		log.Print(sink.Sentinel)
+		slog.Info(sink.Sentinel, "k", sink.Sentinel)
+		slog.Default().With("k", sink.Sentinel).WithGroup(sink.Sentinel).Warn(sink.Sentinel, sink.Sentinel, 1)
 
-		logtest.Clean(t, out, logtest.Line(slog.LevelWarn, otherMessage))
+		sink.Clean(t, out, sink.Line(slog.LevelWarn, otherMessage))
 		records, err := lines(out.String())
 		if err != nil {
 			t.Fatal(err)
@@ -155,18 +155,18 @@ func TestAnErrorLineIsReportedWithoutItsErrorText(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		var r reports
-		out := logtest.New(t)
+		out := sink.New(t)
 		logger := NewReporting(out, &r).With(Attr.Kind(apiv1.PushGateway_PUSH_GATEWAY_FCM),
-			slog.String("user", logtest.Sentinel))
+			slog.String("user", sink.Sentinel))
 		spec := connect.Spec{Procedure: "/api.v1.StateService/GetState"}
 		const file = "tenants/5f0c9a3e.db" // an error's text the log keeps, which may name a user
 		renamed := Attr.Kind(apiv1.Platform_PLATFORM_IOS)
-		renamed.Key = logtest.Sentinel // a value passed where a key goes, onto a tag Attr made
+		renamed.Key = sink.Sentinel // a value passed where a key goes, onto a tag Attr made
 		logger.Warn("deferred work failed", Attr.Err(errors.New("resend is down")))
 		logger.Error("call failed", Attr.Procedure(spec), Attr.Code(connect.CodeInternal), Attr.Elapsed(1500*time.Millisecond),
-			Attr.Files(5000), Attr.Err(errors.New(file)), "id", logtest.Sentinel, renamed)
+			Attr.Files(5000), Attr.Err(errors.New(file)), "id", sink.Sentinel, renamed)
 		logger.Error(Panicked, Attr.Procedure(spec), Attr.Panic(reflect.TypeFor[*url.Error]()), Attr.Stack())
-		logtest.Clean(t, out, `"msg":"`+Panicked+`"`)
+		sink.Clean(t, out, `"msg":"`+Panicked+`"`)
 
 		if len(r.got) != 2 {
 			t.Fatalf("%d reports, want one per Error line", len(r.got))
@@ -183,7 +183,7 @@ func TestAnErrorLineIsReportedWithoutItsErrorText(t *testing.T) {
 			t.Errorf("the panic reported %q with frames %v", panicked.Exception(), panicked.Frames())
 		}
 		for _, rep := range r.got {
-			if form, holds := logtest.Holds(fmt.Sprintf("%+v", rep)); holds || strings.Contains(fmt.Sprintf("%+v", rep), file) {
+			if form, holds := sink.Holds(fmt.Sprintf("%+v", rep)); holds || strings.Contains(fmt.Sprintf("%+v", rep), file) {
 				t.Errorf("a report holds the sentinel (%s) or the error's text: %+v", form, rep)
 			}
 		}
@@ -194,18 +194,18 @@ func TestAnErrorLineIsReportedWithoutItsErrorText(t *testing.T) {
 func TestAnErrorKeepsNoURL(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		called := &url.Error{Op: "Get", URL: "https://api.example/v1/" + logtest.Sentinel + "?key=" + logtest.Sentinel,
+		called := &url.Error{Op: "Get", URL: "https://api.example/v1/" + sink.Sentinel + "?key=" + sink.Sentinel,
 			Err: errors.New("connection refused")}
-		out := logtest.New(t)
-		New(out).Error("upstream failed", Attr.Err(fmt.Errorf("ask %s: %w", logtest.Sentinel, called)))
-		logtest.Clean(t, out, `"msg":"upstream failed","err":"Get: connection refused"}`)
+		out := sink.New(t)
+		New(out).Error("upstream failed", Attr.Err(fmt.Errorf("ask %s: %w", sink.Sentinel, called)))
+		sink.Clean(t, out, `"msg":"upstream failed","err":"Get: connection refused"}`)
 	})
 }
 
 // selfWrapping is an error that wraps itself, as nothing stops an error doing.
 type selfWrapping struct{}
 
-func (e *selfWrapping) Error() string { return logtest.Sentinel }
+func (e *selfWrapping) Error() string { return sink.Sentinel }
 
 func (e *selfWrapping) Unwrap() error { return e }
 
@@ -215,14 +215,14 @@ func (e *selfWrapping) Unwrap() error { return e }
 func TestAnErrorsClassIsItsWrappedTypesAlone(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		leaf := errors.New(logtest.Sentinel)
-		called := &url.Error{Op: logtest.Sentinel, URL: logtest.Sentinel, Err: leaf}
-		joined := errors.Join(fmt.Errorf("one %s: %w", logtest.Sentinel, leaf), called)
-		out := logtest.New(t)
+		leaf := errors.New(sink.Sentinel)
+		called := &url.Error{Op: sink.Sentinel, URL: sink.Sentinel, Err: leaf}
+		joined := errors.Join(fmt.Errorf("one %s: %w", sink.Sentinel, leaf), called)
+		out := sink.New(t)
 		logger := New(out)
-		logger.Error("joined", Attr.ErrClass(fmt.Errorf("at %s: %w", logtest.Sentinel, joined)))
+		logger.Error("joined", Attr.ErrClass(fmt.Errorf("at %s: %w", sink.Sentinel, joined)))
 		logger.Error("itself", Attr.ErrClass(&selfWrapping{}))
-		logtest.Clean(t, out, `"msg":"joined","err_class":["*fmt.wrapError","*errors.joinError","*fmt.wrapError",`+
+		sink.Clean(t, out, `"msg":"joined","err_class":["*fmt.wrapError","*errors.joinError","*fmt.wrapError",`+
 			`"*errors.errorString","*url.Error","*errors.errorString"]}`,
 			`"msg":"itself","err_class":[`+strings.Repeat(`"*logging.selfWrapping",`, maxErrClasses-1)+
 				`"*logging.selfWrapping"]}`)
@@ -280,11 +280,11 @@ func TestACrashIsLoggedAsItsFramesAlone(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		var r reports
-		out := logtest.New(t)
+		out := sink.New(t)
 		real := debug.Stack()
-		forged := "goroutine 1 [running]:\nmain." + logtest.Sentinel + "()\n\t" + logtest.Sentinel + ".go:1 +0x1\n"
-		Crash(NewReporting(out, &r), []byte("panic: "+logtest.Sentinel+" [recovered]\n"+forged+"\n"+string(real)))
-		logtest.Clean(t, out, logtest.Line(slog.LevelError, Crashed)+`,"panic":"`+CrashType+`","frames":["runtime/debug.Stack `,
+		forged := "goroutine 1 [running]:\nmain." + sink.Sentinel + "()\n\t" + sink.Sentinel + ".go:1 +0x1\n"
+		Crash(NewReporting(out, &r), []byte("panic: "+sink.Sentinel+" [recovered]\n"+forged+"\n"+string(real)))
+		sink.Clean(t, out, sink.Line(slog.LevelError, Crashed)+`,"panic":"`+CrashType+`","frames":["runtime/debug.Stack `,
 			`"telephone.computer/shared/logging.TestACrashIsLoggedAsItsFramesAlone.func1 `)
 
 		if len(r.got) != 1 {
@@ -296,7 +296,7 @@ func TestACrashIsLoggedAsItsFramesAlone(t *testing.T) {
 			len(crash.Tags()) > 0 || len(crash.Extra()) > 0 {
 			t.Errorf("the crash reported %+v, want %q of type %q with the frames %q", crash, Crashed, CrashType, want)
 		}
-		if form, holds := logtest.Holds(fmt.Sprintf("%+v", crash)); holds {
+		if form, holds := sink.Holds(fmt.Sprintf("%+v", crash)); holds {
 			t.Errorf("the report holds the sentinel, %s: %+v", form, crash)
 		}
 	})
@@ -310,10 +310,10 @@ func TestAPanicNetHTTPRecoversIsLoggedAsItsFramesAlone(t *testing.T) {
 		t.Run(prefix, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
-				out := logtest.New(t)
+				out := sink.New(t)
 				httpLog := slog.NewLogLogger(HTTPErrors(New(out)), slog.LevelError)
-				httpLog.Printf("%s10.0.0.1:5: %s\n%s", prefix, logtest.Sentinel, debug.Stack())
-				logtest.Clean(t, out, `"msg":"`+Panicked+`","frames":["runtime/debug.Stack `)
+				httpLog.Printf("%s10.0.0.1:5: %s\n%s", prefix, sink.Sentinel, debug.Stack())
+				sink.Clean(t, out, `"msg":"`+Panicked+`","frames":["runtime/debug.Stack `)
 				if strings.Contains(out.String(), "10.0.0.1") {
 					t.Errorf("the log holds the client's address:\n%s", out)
 				}

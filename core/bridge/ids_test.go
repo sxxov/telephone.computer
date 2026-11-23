@@ -12,7 +12,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	coredb "telephone.computer/core/store/gen"
-	"telephone.computer/shared/sqlitetest"
+	"telephone.computer/shared/harness/templates"
 )
 
 // awkward is a network id with what ids are made of: separators, slashes, spaces, colons and an emoji.
@@ -60,7 +60,7 @@ func TestEachIDThisSideMintsNamesWhatItWasMintedFor(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			b, err := start(t.Context(), coreSQLite.Open(t), sqlitetest.Empty.Open(t), &network{})
+			b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), &network{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -112,7 +112,7 @@ func TestAnEventIDThisSideNeverMintedForAPartNamesNone(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			b, err := start(t.Context(), coreSQLite.Open(t), sqlitetest.Empty.Open(t), &network{})
+			b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), &network{})
 			if err != nil {
 				t.Fatal(err)
 			}

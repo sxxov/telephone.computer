@@ -23,9 +23,9 @@ import (
 	"telephone.computer/core/bridge"
 	"telephone.computer/core/bridge/bridgetest"
 	"telephone.computer/shared/chatkey"
+	"telephone.computer/shared/harness/sink"
+	"telephone.computer/shared/harness/templates"
 	"telephone.computer/shared/logging"
-	"telephone.computer/shared/logtest"
-	"telephone.computer/shared/sqlitetest"
 )
 
 // script is a login process whose every call the test answers, as a connector's would be: each call the core makes
@@ -139,7 +139,7 @@ func linking(t *testing.T, log io.Writer, process func() bridgev2.LoginProcess) 
 	network := &bridgetest.Network{ID: "testnet", Flows: []bridgev2.LoginFlow{{ID: "code", Name: "Pairing code",
 		Description: "Type a code into the app"}}, Login: func(string) bridgev2.LoginProcess { return process() },
 		Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return &remote{} }}
-	built, err := bridge.Build(sqlitetest.Empty.Open(t), bridge.New(c.store.Load(), t.TempDir(), logging.New(io.Discard)), network,
+	built, err := bridge.Build(templates.Empty.Open(t), bridge.New(c.store.Load(), t.TempDir(), logging.New(io.Discard)), network,
 		&bridgeconfig.BridgeConfig{}, logging.New(io.Discard))
 	if err != nil {
 		t.Fatal(err)
@@ -483,7 +483,7 @@ func TestALoginFailsWhenItsConnectorCannotGoOn(t *testing.T) {
 	}{
 		"the connector's message": {err: bridgev2.RespError{ErrCode: "X.RATE", Err: "Try again later"},
 			message: "Try again later"},
-		"an error for no user": {err: fmt.Errorf("pairing %s: %w", logtest.Sentinel, io.EOF),
+		"an error for no user": {err: fmt.Errorf("pairing %s: %w", sink.Sentinel, io.EOF),
 			message: failedNetwork},
 		"no step":  {message: failedNetwork},
 		"too long": {timeout: true, message: failedTimeout},
@@ -492,13 +492,13 @@ func TestALoginFailsWhenItsConnectorCannotGoOn(t *testing.T) {
 		"client HTTP": {step: &bridgev2.LoginStep{Type: bridgev2.LoginStepTypeClientHTTP, StepID: "http",
 			ClientHTTPParams: &bridgev2.LoginClientHTTPParams{URL: "https://example.com"}}, message: failedStep},
 		"an unknown display": {step: &bridgev2.LoginStep{Type: bridgev2.LoginStepTypeDisplayAndWait, StepID: "hologram",
-			DisplayAndWaitParams: &bridgev2.LoginDisplayAndWaitParams{Type: "hologram", Data: logtest.Sentinel}},
+			DisplayAndWaitParams: &bridgev2.LoginDisplayAndWaitParams{Type: "hologram", Data: sink.Sentinel}},
 			message: failedStep},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
-				log := logtest.New(t)
+				log := sink.New(t)
 				s := newScript()
 				c, stop := linking(t, log, func() bridgev2.LoginProcess { return s })
 				defer stop()
@@ -519,7 +519,7 @@ func TestALoginFailsWhenItsConnectorCannotGoOn(t *testing.T) {
 				if n := s.canceled.Load(); n != 1 {
 					t.Errorf("the failed login's process was canceled %d times; want once", n)
 				}
-				logtest.Clean(t, log, logtest.Line(slog.LevelWarn, "a login failed"))
+				sink.Clean(t, log, sink.Line(slog.LevelWarn, "a login failed"))
 			})
 		})
 	}
@@ -666,7 +666,7 @@ func TestALoginLinkedAfterItEndedIsKeptOnlyIfTheUserDidNotCancelIt(t *testing.T)
 func TestALoginsSecretsReachNeitherTheLogNorAnError(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		log := logtest.New(t)
+		log := sink.New(t)
 		s := newScript()
 		c, stop := linking(t, log, func() bridgev2.LoginProcess { return s })
 		defer stop()
@@ -675,29 +675,29 @@ func TestALoginsSecretsReachNeitherTheLogNorAnError(t *testing.T) {
 		s.answers(t, "start", &bridgev2.LoginStep{Type: bridgev2.LoginStepTypeUserInput, StepID: "password",
 			UserInputParams: &bridgev2.LoginUserInputParams{Fields: []bridgev2.LoginInputDataField{
 				{Type: bridgev2.LoginInputFieldTypePassword, ID: "password", Name: "Password"}}}}, nil)
-		if !submit(t, c, key, o.shown(t).Key, map[string]string{"password": logtest.Sentinel}) {
+		if !submit(t, c, key, o.shown(t).Key, map[string]string{"password": sink.Sentinel}) {
 			t.Fatal("the password was refused")
 		}
 		s.answers(t, "input", &bridgev2.LoginStep{Type: bridgev2.LoginStepTypeDisplayAndWait, StepID: "code",
 			DisplayAndWaitParams: &bridgev2.LoginDisplayAndWaitParams{Type: bridgev2.LoginDisplayTypeCode,
-				Data: logtest.Sentinel}}, nil)
-		if o.shown(t).GetKind().GetDisplayAndWait().GetData() != logtest.Sentinel {
+				Data: sink.Sentinel}}, nil)
+		if o.shown(t).GetKind().GetDisplayAndWait().GetData() != sink.Sentinel {
 			t.Fatal("the code did not reach the screen")
 		}
 		s.answers(t, "wait", &bridgev2.LoginStep{Type: bridgev2.LoginStepTypeCookies, StepID: "cookies",
 			CookiesParams: &bridgev2.LoginCookiesParams{URL: "https://example.com/login",
-				InitialCookies: []bridgev2.LoginCookie{{Name: "checkpoint", Value: logtest.Sentinel}},
+				InitialCookies: []bridgev2.LoginCookie{{Name: "checkpoint", Value: sink.Sentinel}},
 				Fields:         []bridgev2.LoginCookieField{{ID: "session"}}}}, nil)
-		if !submit(t, c, key, o.shown(t).Key, map[string]string{"session": logtest.Sentinel}) {
+		if !submit(t, c, key, o.shown(t).Key, map[string]string{"session": sink.Sentinel}) {
 			t.Fatal("the cookie was refused")
 		}
-		s.answers(t, "cookies", nil, fmt.Errorf("session %s refused: %w", logtest.Sentinel, io.EOF))
+		s.answers(t, "cookies", nil, fmt.Errorf("session %s refused: %w", sink.Sentinel, io.EOF))
 		if o.shown(t).GetKind().GetFailed().GetMessage() != failedNetwork {
 			t.Errorf("the connector's error showed as %v; want the core's own message", o.shown(t))
 		}
 		if _, err := c.CancelLogin(t.Context(), &corev1.CancelLoginRequest{LoginKey: key}); err != nil {
 			t.Fatal(err)
 		}
-		logtest.Clean(t, log, logtest.Line(slog.LevelWarn, "a login failed"))
+		sink.Clean(t, log, sink.Line(slog.LevelWarn, "a login failed"))
 	})
 }

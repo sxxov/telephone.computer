@@ -1,5 +1,5 @@
 package memories
 
-import "telephone.computer/shared/sqlitetest" // a test may import the harness
+import "telephone.computer/shared/harness/templates" // a test may import the harness
 
-var _ = sqlitetest.Name
+var _ = templates.Name

@@ -471,7 +471,7 @@ func TestATestBesideCodeFailsWhenItNamesNoFileOrImportsAnothersFake(t *testing.T
 		"a system test":                  {"server/system/system_test.go", "", nil},
 		"the owner's own fake":           {"core/networks/whatsapp/whatsapp_test.go", fake, nil},
 		"the fake's own test":            {"core/networks/whatsapp/whatsapptest/whatsapptest_test.go", fake, nil},
-		"shared's harness":               {"core/store/outbox_test.go", `import _ "telephone.computer/shared/logtest"`, nil},
+		"shared's harness":               {"core/store/outbox_test.go", `import _ "telephone.computer/shared/harness/sink"`, nil},
 		"a harness tree's stand-in":      {"core/store/outbox_test.go", `import _ "telephone.computer/core/harness/phone"`, nil},
 		"a behaviour beside code":        {"core/store/sending_test.go", "", stray("core/store/sending_test.go")},
 		"a stem of a word inside a file": {"core/store/box_test.go", "", stray("core/store/box_test.go")},
@@ -487,11 +487,11 @@ func TestATestBesideCodeFailsWhenItNamesNoFileOrImportsAnothersFake(t *testing.T
 				"core/networks/whatsapp/whatsapp.go":                  makeGoFile("whatsapp", ""),
 				"core/networks/whatsapp/whatsapptest/whatsapptest.go": makeGoFile("whatsapptest", ""),
 				"core/harness/phone/phone.go":                         makeGoFile("phone", ""),
-				"shared/logtest/logtest.go":                           makeGoFile("logtest", ""),
+				"shared/harness/sink/sink.go":                         makeGoFile("sink", ""),
 				c.file:                                                makeGoFile(path.Base(path.Dir(c.file)), c.body),
 			}
 			harness := []string{scope.Root + "/core/networks/whatsapp/whatsapptest", scope.Root + "/core/harness/phone",
-				scope.Root + "/shared/logtest"}
+				scope.Root + "/shared/harness/sink"}
 			files := readGoFiles(t, fsys)
 			got := formatFindings(append(findStrayTests(files), findForeignFakes(files, harness)...))
 			if !slices.Equal(got, c.want) {

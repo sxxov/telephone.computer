@@ -1,4 +1,4 @@
-package httpstub
+package stub
 
 import (
 	"encoding/json"
@@ -20,7 +20,7 @@ func Play(cassette []byte) ([]exchange, error) {
 }
 
 // Scratch makes a folder in TMPDIR's: the harness keeps files that outlive one test, so it may read TMPDIR.
-func Scratch() (string, error) { return os.MkdirTemp("", "httpstub") }
+func Scratch() (string, error) { return os.MkdirTemp("", "stub") }
 
 // Live records over the default transport, which only shared/direct may name, not a package beside it.
 func Live() http.RoundTripper {

@@ -16,7 +16,7 @@ import (
 	"telephone.computer/server/deferred/deferredtest"
 	serverv1 "telephone.computer/server/gen/server/v1"
 	apiv1 "telephone.computer/shared/gen/api/v1"
-	"telephone.computer/shared/httpstub"
+	"telephone.computer/shared/harness/stub"
 	"telephone.computer/shared/logging"
 	"telephone.computer/shared/sqltx"
 )
@@ -27,7 +27,7 @@ type recheckCase struct {
 	purchase  func(start time.Time) apiv1server.Purchase
 	store     apiv1.Store
 	ref       string
-	exchanges func(start, later time.Time) []httpstub.Exchange
+	exchanges func(start, later time.Time) []stub.Exchange
 	// What the subscription and family are after the recheck, and the rechecks left; until is from the recheck.
 	status   apiv1.SubscriptionStatus
 	until    time.Duration // from the start
@@ -46,8 +46,8 @@ var recheckCases = map[string]recheckCase{
 			return appStore(signed(hourly(start, start.Add(time.Hour), start)))
 		},
 		store: apiv1.Store_STORE_APP_STORE, ref: apple1,
-		exchanges: func(start, later time.Time) []httpstub.Exchange {
-			return []httpstub.Exchange{
+		exchanges: func(start, later time.Time) []stub.Exchange {
+			return []stub.Exchange{
 				appleStatus(AppStoreProduction, apple1, hourly(start, start.Add(time.Hour), start), nil, appleActive),
 				appleStatus(AppStoreProduction, apple1, hourly(start, start.Add(time.Hour+month), later), nil, appleActive),
 			}
@@ -59,8 +59,8 @@ var recheckCases = map[string]recheckCase{
 			return appStore(signed(hourly(start, start.Add(time.Hour), start)))
 		},
 		store: apiv1.Store_STORE_APP_STORE, ref: apple1,
-		exchanges: func(start, later time.Time) []httpstub.Exchange {
-			return []httpstub.Exchange{
+		exchanges: func(start, later time.Time) []stub.Exchange {
+			return []stub.Exchange{
 				appleStatus(AppStoreProduction, apple1, hourly(start, start.Add(time.Hour), start), nil, appleActive),
 				appleStatus(AppStoreProduction, apple1, hourly(start, start.Add(time.Hour), later), nil, appleExpired),
 			}
@@ -72,8 +72,8 @@ var recheckCases = map[string]recheckCase{
 			return appStore(signed(hourly(start, start.Add(time.Hour), start)))
 		},
 		store: apiv1.Store_STORE_APP_STORE, ref: apple1,
-		exchanges: func(start, later time.Time) []httpstub.Exchange {
-			return []httpstub.Exchange{
+		exchanges: func(start, later time.Time) []stub.Exchange {
+			return []stub.Exchange{
 				appleStatus(AppStoreProduction, apple1, hourly(start, start.Add(time.Hour), start), nil, appleActive),
 				appleUnknown(AppStoreProduction, apple1, 404), appleUnknown(AppStoreSandbox, apple1, 404),
 			}
@@ -85,8 +85,8 @@ var recheckCases = map[string]recheckCase{
 			return appStore(signed(hourly(start, start.Add(time.Hour), start)))
 		},
 		store: apiv1.Store_STORE_APP_STORE, ref: apple1,
-		exchanges: func(start, later time.Time) []httpstub.Exchange {
-			return []httpstub.Exchange{
+		exchanges: func(start, later time.Time) []stub.Exchange {
+			return []stub.Exchange{
 				appleStatus(AppStoreProduction, apple1, hourly(start, start.Add(time.Hour), start), nil, appleActive),
 				appleUnknown(AppStoreProduction, apple1, 503),
 			}
@@ -95,8 +95,8 @@ var recheckCases = map[string]recheckCase{
 	},
 	"Play renewed it": {
 		purchase: playBought, store: apiv1.Store_STORE_GOOGLE_PLAY, ref: purchaseToken,
-		exchanges: func(start, later time.Time) []httpstub.Exchange {
-			return []httpstub.Exchange{
+		exchanges: func(start, later time.Time) []stub.Exchange {
+			return []stub.Exchange{
 				tokenExchange(start, "ya29.a"),
 				purchaseRead(purchaseToken, 200, playBody("SUBSCRIPTION_STATE_ACTIVE", "team", ana, start.Add(time.Hour), nil)),
 				tokenExchange(later, "ya29.b"),
@@ -120,7 +120,7 @@ func TestTheStoreIsAskedAboutASubscriptionWhenItsPeriodEnds(t *testing.T) {
 				start := time.Now()
 				later := start.Add(time.Hour + deferred.Interval)
 				b, err := newBench(t.Context(), func() *sqltx.File { return control.Open(t) },
-					httpstub.New(t, tc.exchanges(start, later)...))
+					stub.New(t, tc.exchanges(start, later)...))
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -200,11 +200,11 @@ func TestWebhooksRefuseWhatTheStoreDidNotSend(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				now := time.Now()
-				var exchanges []httpstub.Exchange
+				var exchanges []stub.Exchange
 				if tc.keys {
 					exchanges = append(exchanges, googleKeys())
 				}
-				b, err := newBench(t.Context(), func() *sqltx.File { return control.Open(t) }, httpstub.New(t, exchanges...))
+				b, err := newBench(t.Context(), func() *sqltx.File { return control.Open(t) }, stub.New(t, exchanges...))
 				if err != nil {
 					t.Fatal(err)
 				}

@@ -14,8 +14,8 @@ import (
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/core/sync/windowtest"
 	"telephone.computer/shared/chatkey"
-	"telephone.computer/shared/httpstub"
-	"telephone.computer/shared/sqlitetest"
+	"telephone.computer/shared/harness/stub"
+	"telephone.computer/shared/harness/templates"
 )
 
 // The chat list and a chat's bar come from the store Start opened, and name a chat's network as the connector the
@@ -23,7 +23,7 @@ import (
 func TestTheInboxAndTheBarNameEachChatsNetworkByTheConnectorTheCoreRuns(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		c, br, err := started(sqlitetest.Empty.Open(t), nil, nil)
+		c, br, err := started(templates.Empty.Open(t), nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -106,7 +106,7 @@ func TestStartFailsWhenTheDataDirectoryDoesNotExist(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			// A strict stub with no answers: Start calls nothing on our server.
-			c := New(nil, httpstub.New(t).Transport, nil)
+			c := New(nil, stub.New(t).Transport, nil)
 			_, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: tc.dir(t), ServerUrl: tc.server})
 			if s := c.store.Load(); s != nil {
 				t.Cleanup(func() {

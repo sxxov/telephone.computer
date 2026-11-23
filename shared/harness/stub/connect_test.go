@@ -1,4 +1,4 @@
-package httpstub
+package stub
 
 import (
 	"errors"

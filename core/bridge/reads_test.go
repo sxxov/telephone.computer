@@ -14,9 +14,9 @@ import (
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/shared/chatkey"
-	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/harness/sink"
+	"telephone.computer/shared/harness/templates"
 	"telephone.computer/shared/sensitive"
-	"telephone.computer/shared/sqlitetest"
 )
 
 // readUpTo is a sender's read of a chat up to a message, on any of their devices.
@@ -74,7 +74,7 @@ func TestReadsMoveTheChatsUnreadCountAndItsPartsStatus(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			dmType := database.RoomTypeDM
-			b, err := start(t.Context(), coreSQLite.Open(t), sqlitetest.Empty.Open(t),
+			b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t),
 				&network{info: bridgev2.ChatInfo{Type: &dmType}})
 			if err != nil {
 				t.Fatal(err)
@@ -125,7 +125,7 @@ func TestAReadInThisAppReadsTheChatAndReachesTheNetwork(t *testing.T) {
 			t.Parallel()
 			dmType := database.RoomTypeDM
 			n := &network{info: bridgev2.ChatInfo{Type: &dmType}}
-			b, err := start(t.Context(), coreSQLite.Open(t), sqlitetest.Empty.Open(t), n)
+			b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), n)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -165,7 +165,7 @@ func TestAReadInThisAppReadsTheChatAndReachesTheNetwork(t *testing.T) {
 // the network's ids among it; errors.Is still sees bridgev2's error and the cause it wraps.
 func TestAReadBridgev2FailsOnReturnsNoneOfItsText(t *testing.T) {
 	t.Parallel()
-	s, upstream := coreSQLite.Open(t), sqlitetest.Empty.Open(t)
+	s, upstream := coreSQLite.Open(t), templates.Empty.Open(t)
 	b, err := start(t.Context(), s, upstream, &network{})
 	if err != nil {
 		t.Fatal(err)
@@ -179,7 +179,7 @@ func TestAReadBridgev2FailsOnReturnsNoneOfItsText(t *testing.T) {
 			return err
 		}
 		chat, err = q.UpsertChat(t.Context(), coredb.UpsertChatParams{Key: chatkey.Of(testNetwork, string(login),
-			logtest.Sentinel), AccountID: account, Capabilities: "{}"})
+			sink.Sentinel), AccountID: account, Capabilities: "{}"})
 		return err
 	}); err != nil {
 		t.Fatal(err)
@@ -188,7 +188,7 @@ func TestAReadBridgev2FailsOnReturnsNoneOfItsText(t *testing.T) {
 		t.Fatal(err)
 	}
 	closed := upstream.PingContext(t.Context())
-	err = b.matrix.Read(t.Context(), chat, logtest.Sentinel, "", at(1))
+	err = b.matrix.Read(t.Context(), chat, sink.Sentinel, "", at(1))
 	if want := "read: " + sensitive.Redacted; err == nil || err.Error() != want {
 		t.Fatalf("Read returned %v, want %s", err, want)
 	}
@@ -201,25 +201,25 @@ func TestAReadBridgev2FailsOnReturnsNoneOfItsText(t *testing.T) {
 // contact's id. bridgev2's event ids hold the message's ids, so this test, not the content analyzer, keeps them out.
 func TestADeliveryThatFailsToRecordLogsNoneOfTheMessage(t *testing.T) {
 	t.Parallel()
-	side := logtest.New(t)
+	side := sink.New(t)
 	s := coreSQLite.Open(t)
 	dmType := database.RoomTypeDM
-	b, err := startLogging(t.Context(), s, sqlitetest.Empty.Open(t), &network{info: bridgev2.ChatInfo{Type: &dmType}},
+	b, err := startLogging(t.Context(), s, templates.Empty.Open(t), &network{info: bridgev2.ChatInfo{Type: &dmType}},
 		side)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(b.bridge.Stop)
-	contact := bridgev2.EventSender{Sender: logtest.Sentinel}
-	if err := b.send(sent(dm, logtest.Sentinel, me, 1, text(logtest.Sentinel))); err != nil {
+	contact := bridgev2.EventSender{Sender: sink.Sentinel}
+	if err := b.send(sent(dm, sink.Sentinel, me, 1, text(sink.Sentinel))); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
 	}
-	b.login.QueueRemoteEvent(deliveredTo(logtest.Sentinel, contact, 2))
+	b.login.QueueRemoteEvent(deliveredTo(sink.Sentinel, contact, 2))
 	// The store is closed, so the write fails with sql.ErrDBClosed, which it wraps.
-	logtest.Clean(t, side,
+	sink.Clean(t, side,
 		`"msg":"a delivery receipt was not recorded","err_class":["*fmt.wrapError","*errors.errorString"]}`)
 }
 
@@ -260,7 +260,7 @@ func TestAContactsReadIsAReceiptRow(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			b, err := start(t.Context(), coreSQLite.Open(t), sqlitetest.Empty.Open(t),
+			b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t),
 				&network{info: bridgev2.ChatInfo{Type: tc.kind}})
 			if err != nil {
 				t.Fatal(err)

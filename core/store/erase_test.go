@@ -11,8 +11,8 @@ import (
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	coredb "telephone.computer/core/store/gen"
-	"telephone.computer/shared/logtest"
-	"telephone.computer/shared/sqlitetest"
+	"telephone.computer/shared/harness/sink"
+	"telephone.computer/shared/harness/templates"
 )
 
 // textDeletes take a message's text away for good, given its rowid: a delete, a delete for everyone, which empties it,
@@ -48,13 +48,13 @@ func TestADeletedMessagesTextLeavesTheFileAndItsWALAsEraseReturns(t *testing.T) 
 						t.Error(err)
 					}
 				})
-				said := message("alice", 1000, strings.Repeat(logtest.Sentinel+" ", 200))
+				said := message("alice", 1000, strings.Repeat(sink.Sentinel+" ", 200))
 				said.SourceID = sql.NullString{String: "m1", Valid: true}
 				var rowids []int64
 				if err := s.Write(t.Context(), seeded(&rowids, said)); err != nil {
 					t.Fatal(err)
 				}
-				if _, held, err := logtest.FileHolds(path + "-wal"); err != nil || !held {
+				if _, held, err := sink.FileHolds(path + "-wal"); err != nil || !held {
 					t.Fatalf("the WAL holds none of the message to begin with (%v)", err)
 				}
 				updates := observe(t, s, &corev1.ObserveTimelineRequest{ChatKey: seedKey, Limit: 10})
@@ -70,7 +70,7 @@ func TestADeletedMessagesTextLeavesTheFileAndItsWALAsEraseReturns(t *testing.T) 
 					t.Error("the chat on show took nothing of the delete within 5 s")
 				}
 				for _, p := range []string{path, path + "-wal"} {
-					if form, held, err := logtest.FileHolds(p); err != nil || held {
+					if form, held, err := sink.FileHolds(p); err != nil || held {
 						t.Errorf("once Erase returns, %s holds the text (%s), %v", filepath.Base(p), form, err)
 					}
 				}
@@ -95,14 +95,14 @@ func TestReusingTheWALDropsDeletedText(t *testing.T) {
 	})
 
 	var rowids []int64
-	if err := s.Write(ctx, seeded(&rowids, message("alice", 1000, logtest.Sentinel))); err != nil {
+	if err := s.Write(ctx, seeded(&rowids, message("alice", 1000, sink.Sentinel))); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Write(ctx, func(q *coredb.Queries) error { return q.DeleteMessage(ctx, rowids[0]) }); err != nil {
 		t.Fatal(err)
 	}
 
-	db, err := sqlitetest.Mattn(ctx, sqliteURI(path, "mode=rw"))
+	db, err := templates.Mattn(ctx, sqliteURI(path, "mode=rw"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,13 +119,13 @@ func TestReusingTheWALDropsDeletedText(t *testing.T) {
 		t.Fatalf("passive checkpoint reported busy=%d and copied %d of %d frames", busy, copied, frames)
 	}
 	wal := path + "-wal"
-	if _, held, err := logtest.FileHolds(wal); err != nil || !held {
+	if _, held, err := sink.FileHolds(wal); err != nil || !held {
 		t.Fatalf("the WAL holds none of the message after the passive checkpoint (%v)", err)
 	}
 	if err := s.Write(ctx, writingPeople(coredb.SetPersonParams{Network: testNetwork, ID: "dave"})); err != nil {
 		t.Fatal(err)
 	}
-	if form, held, err := logtest.FileHolds(wal); err != nil || held {
+	if form, held, err := sink.FileHolds(wal); err != nil || held {
 		t.Errorf("after the writer reused the WAL, it holds the deleted message: %t (%s), error: %v", held, form, err)
 	}
 }

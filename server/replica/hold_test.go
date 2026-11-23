@@ -14,8 +14,8 @@ import (
 	"telephone.computer/server/replica"
 	"telephone.computer/server/store"
 	"telephone.computer/server/store/storetest"
+	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/logging"
-	"telephone.computer/shared/logtest"
 )
 
 // Hold answers once the bucket holds the tenant file's writes so far, with no pass run, so a restore brings them back;
@@ -47,7 +47,7 @@ func TestHoldCopiesATenantFileAtOnce(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			log := logtest.New(t)
+			log := sink.New(t)
 			err := replica.New(config.Replica{Dir: bucket}, dir, logging.New(log)).Hold(ctx, tc.user)
 			if tc.broken {
 				var refused *connect.Error
@@ -55,7 +55,7 @@ func TestHoldCopiesATenantFileAtOnce(t *testing.T) {
 					!errors.Is(err, replica.ErrNotHeld) {
 					t.Errorf("Hold = %v; want Unavailable, %v", err, replica.ErrNotHeld)
 				}
-				logtest.Clean(t, log, logtest.Line(slog.LevelError, replica.Failed)+`,"set"`)
+				sink.Clean(t, log, sink.Line(slog.LevelError, replica.Failed)+`,"set"`)
 				return
 			}
 			if err != nil {

@@ -20,13 +20,13 @@ import (
 	"telephone.computer/core/store"
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/shared/chatkey"
+	"telephone.computer/shared/harness/sink"
+	"telephone.computer/shared/harness/templates"
 	"telephone.computer/shared/logging"
-	"telephone.computer/shared/logtest"
-	"telephone.computer/shared/sqlitetest"
 )
 
 // coreSQLite is the template of the core.sqlite files the cases' bridges write.
-var coreSQLite = sqlitetest.New(store.Open)
+var coreSQLite = templates.New(store.Open)
 
 // The test network, and the user's one login to it.
 const (
@@ -154,7 +154,7 @@ type bridged struct {
 	bridge *bridgetest.Bridge
 	login  *bridgev2.UserLogin
 	// errors is what bridgev2 and this side logged at error level, such as a write of this side's that failed.
-	errors *logtest.Writer
+	errors *sink.Writer
 }
 
 // start starts a bridge of n over upstream, bridgev2's database, with this side writing to s, and signs the user in.
@@ -167,7 +167,7 @@ func start(ctx context.Context, s *store.Store, upstream *sql.DB, n *network) (*
 func startLogging(ctx context.Context, s *store.Store, upstream *sql.DB, n *network, side io.Writer) (*bridged,
 	error,
 ) {
-	logged := &logtest.Writer{}
+	logged := &sink.Writer{}
 	matrix := New(s, n.media, logging.New(io.MultiWriter(logged, side)))
 	network := &bridgetest.Network{ID: testNetwork,
 		Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return client{n} }}

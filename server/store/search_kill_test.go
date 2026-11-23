@@ -10,7 +10,7 @@ import (
 
 	"telephone.computer/server/store/tenant"
 	"telephone.computer/shared/harness/encoder"
-	"telephone.computer/shared/killtest"
+	"telephone.computer/shared/harness/killer"
 	"telephone.computer/shared/searchtext/rebuild"
 )
 
@@ -28,13 +28,13 @@ func TestAMemorySearchRebuildResumesAfterAProcessKill(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			path := filepath.Join(t.TempDir(), "tenant.db")
-			if _, child := killtest.ChildOf(t.Name()); !child {
+			if _, child := killer.ChildOf(t.Name()); !child {
 				memories := numbered(130)
 				memories[0].Content, memories[6].Content, memories[129].Content = "matchword", "matchword", "matchword"
 				seedPendingSearch(t, path, memories)
 			}
 			migrations := encoder.CopyMigrations(t, tenant.Migrations, searchWithRebuild, 8)
-			killtest.Killed(t, path, func(t testing.TB, path string) {
+			killer.Killed(t, path, func(t testing.TB, path string) {
 				calls := 0
 				f := openSearchFixture(t, path, migrations, func(format int64) {
 					if calls++; tc.cursor == 0 && format == 8 && calls == 3 {

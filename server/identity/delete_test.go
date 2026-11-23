@@ -21,14 +21,14 @@ import (
 	controldb "telephone.computer/server/store/control/gen"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
-	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/sensitive"
 	"telephone.computer/shared/sqltx"
 )
 
 // deleteAs is the request of a device deleting its account with a fresh dev token for subject, made with nonce.
 func deleteAs(subject, nonce string) (apiv1server.DeleteAccountRequest, error) {
-	token, err := idtoken.SignDev(devKey, subject+logtest.Sentinel, nonce, time.Now())
+	token, err := idtoken.SignDev(devKey, subject+sink.Sentinel, nonce, time.Now())
 	return apiv1server.DeleteAccountRequest{
 		Provider: apiv1.Provider_PROVIDER_DEV, IdToken: sensitive.NewSecret(token), Nonce: sensitive.NewSecret(nonce),
 	}, err
@@ -114,7 +114,7 @@ func logged(ctx context.Context, f *sqltx.File, user string) (bool, error) {
 // their state moves, so they learn the member left.
 func TestDeletingAnAccountSignsEveryDeviceOutAndLogsIt(t *testing.T) {
 	t.Parallel()
-	log := logtest.New(t)
+	log := sink.New(t)
 	f := control.Open(t)
 	ctx := t.Context()
 	s := serve(f, log)
@@ -198,7 +198,7 @@ func TestADeletionIsRefusedUnlessTheTokenNamesTheCallerAndTheyOwnNoSpace(t *test
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			log := logtest.New(t)
+			log := sink.New(t)
 			f := control.Open(t)
 			ctx := t.Context()
 			s := serve(f, log)
@@ -226,7 +226,7 @@ func TestADeletionIsRefusedUnlessTheTokenNamesTheCallerAndTheyOwnNoSpace(t *test
 			if connect.CodeOf(err) != c.code || c.why != nil && !errors.Is(err, c.why) {
 				t.Fatalf("DeleteAccount = %v; want %v", err, c.code)
 			}
-			if form, holds := logtest.Holds(err.Error()); holds {
+			if form, holds := sink.Holds(err.Error()); holds {
 				t.Errorf("the refusal quotes the token (%s): %v", form, err)
 			}
 			if after, err := dump(f); err != nil || after != before {
@@ -244,7 +244,7 @@ func TestADeletionIsRefusedUnlessTheTokenNamesTheCallerAndTheyOwnNoSpace(t *test
 func TestADeletionAnswersOnceTheBucketHoldsIt(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		log := logtest.New(t)
+		log := sink.New(t)
 		f := control.Open(t)
 		ctx := t.Context()
 		var landing replicatest.Landing
@@ -284,7 +284,7 @@ func TestADeletionAnswersOnceTheBucketHoldsIt(t *testing.T) {
 // deletion log does not name, so no boot erases their new tenant file.
 func TestSigningInAgainAfterADeletionMakesANewUser(t *testing.T) {
 	t.Parallel()
-	log := logtest.New(t)
+	log := sink.New(t)
 	f := control.Open(t)
 	ctx := t.Context()
 	s := serve(f, log)
@@ -318,7 +318,7 @@ func TestSigningInAgainAfterADeletionMakesANewUser(t *testing.T) {
 // A device signed out while its deletion ran answers as the gate does, and deletes nothing.
 func TestADeletionFromADeviceSignedOutMeanwhileIsRefusedAsSignedOut(t *testing.T) {
 	t.Parallel()
-	log := logtest.New(t)
+	log := sink.New(t)
 	f := control.Open(t)
 	ctx := t.Context()
 	s := serve(f, log)

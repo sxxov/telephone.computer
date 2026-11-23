@@ -17,7 +17,7 @@ import (
 	"go.mau.fi/whatsmeow/types/events"
 	"google.golang.org/protobuf/proto"
 
-	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/harness/sink"
 )
 
 // user is the account every case's device is linked to.
@@ -63,7 +63,7 @@ func TestALinkedClientRunsWhatsmeowsOwnCodeAgainstTheFake(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
-				checked := &logtest.T{TB: t}
+				checked := &sink.T{TB: t}
 				server := New(checked)
 				client := server.Linked(user)
 				seen := dispatched(client)

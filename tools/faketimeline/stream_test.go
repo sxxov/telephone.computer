@@ -14,11 +14,11 @@ import (
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/store"
-	"telephone.computer/shared/sqlitetest"
+	"telephone.computer/shared/harness/templates"
 )
 
 // coreSQLite is the template of the files the stream's chat is written into: migrated core.sqlite, by core/store.
-var coreSQLite = sqlitetest.New(store.Open)
+var coreSQLite = templates.New(store.Open)
 
 // testRows is what a test's chat grows to: enough rows for every kind of event, where the spikes' chat costs seconds
 // of CPU, as ObserveTimeline reads the whole chat again after each event.

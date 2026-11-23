@@ -14,8 +14,8 @@ import (
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	coredb "telephone.computer/core/store/gen"
-	"telephone.computer/shared/logtest"
-	"telephone.computer/shared/sqlitetest"
+	"telephone.computer/shared/harness/sink"
+	"telephone.computer/shared/harness/templates"
 )
 
 // sendFromApp is the user sending text from this device at their nth time, through the outbox's door.
@@ -70,7 +70,7 @@ func TestASendFromThisDeviceTakesTheUsersIDInItsChat(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			b, err := start(t.Context(), coreSQLite.Open(t), sqlitetest.Empty.Open(t), &network{
+			b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), &network{
 				send: func(*bridgev2.MatrixMessage) (*bridgev2.MatrixMessageResponse, error) {
 					return &bridgev2.MatrixMessageResponse{DB: &database.Message{ID: "s1", Timestamp: at(9)}}, nil
 				}})
@@ -102,7 +102,7 @@ func TestASendFromThisDeviceTakesTheUsersIDInItsChat(t *testing.T) {
 // code.
 func TestASendFromThisDeviceEndsAsTheNetworkAnswered(t *testing.T) {
 	t.Parallel()
-	refused := errors.New("refused " + logtest.Sentinel)
+	refused := errors.New("refused " + sink.Sentinel)
 	for name, tc := range map[string]struct {
 		send func(*bridgev2.MatrixMessage) (*bridgev2.MatrixMessageResponse, error)
 		want coredb.Message
@@ -124,7 +124,7 @@ func TestASendFromThisDeviceEndsAsTheNetworkAnswered(t *testing.T) {
 		"the network refuses it for good": {
 			send: func(*bridgev2.MatrixMessage) (*bridgev2.MatrixMessageResponse, error) {
 				return nil, bridgev2.MessageStatus{Status: event.MessageStatusFail, InternalError: refused,
-					ErrorReason: event.MessageStatusUnsupported, Message: logtest.Sentinel, IsCertain: true}
+					ErrorReason: event.MessageStatusUnsupported, Message: sink.Sentinel, IsCertain: true}
 			},
 			want: with(pending(9, "hello"), func(m *coredb.Message) {
 				m.Status, m.Failure = corev1.MessageStatus_MESSAGE_STATUS_FAILED_PERMANENT,
@@ -134,7 +134,7 @@ func TestASendFromThisDeviceEndsAsTheNetworkAnswered(t *testing.T) {
 		"the network refuses it, with a reason no code names": {
 			send: func(*bridgev2.MatrixMessage) (*bridgev2.MatrixMessageResponse, error) {
 				return nil, bridgev2.MessageStatus{Status: event.MessageStatusFail, InternalError: refused,
-					ErrorReason: event.MessageStatusReason("refused " + logtest.Sentinel), IsCertain: true}
+					ErrorReason: event.MessageStatusReason("refused " + sink.Sentinel), IsCertain: true}
 			},
 			want: with(pending(9, "hello"), func(m *coredb.Message) {
 				m.Status, m.Failure = corev1.MessageStatus_MESSAGE_STATUS_FAILED_PERMANENT,
@@ -144,7 +144,7 @@ func TestASendFromThisDeviceEndsAsTheNetworkAnswered(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			b, err := start(t.Context(), coreSQLite.Open(t), sqlitetest.Empty.Open(t), &network{send: tc.send})
+			b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), &network{send: tc.send})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -171,9 +171,9 @@ func TestASendFromThisDeviceEndsAsTheNetworkAnswered(t *testing.T) {
 func TestTextThatLooksLikeABridgeCommandIsSentAsWritten(t *testing.T) {
 	t.Parallel()
 	for name, body := range map[string]string{
-		"bridgev2's command prefix and a command": "!bridge help " + logtest.Sentinel,
+		"bridgev2's command prefix and a command": "!bridge help " + sink.Sentinel,
 		"bridgev2's command prefix alone":         "!bridge",
-		"another bridge's command prefix":         "!wa " + logtest.Sentinel,
+		"another bridge's command prefix":         "!wa " + sink.Sentinel,
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -183,7 +183,7 @@ func TestTextThatLooksLikeABridgeCommandIsSentAsWritten(t *testing.T) {
 				return &bridgev2.MatrixMessageResponse{DB: &database.Message{ID: "s1", SenderID: me.Sender,
 					Timestamp: at(9)}}, nil
 			}
-			b, err := start(t.Context(), coreSQLite.Open(t), sqlitetest.Empty.Open(t), &network{send: send})
+			b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), &network{send: send})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -307,7 +307,7 @@ func TestTheUsersReactionFromThisDeviceIsARowOfItsChat(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			n := &network{manyReactions: tc.many}
-			b, err := start(t.Context(), coreSQLite.Open(t), sqlitetest.Empty.Open(t), n)
+			b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), n)
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -16,8 +16,8 @@ import (
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/core/sync/windowtest"
 	apiv1 "telephone.computer/shared/gen/api/v1"
-	"telephone.computer/shared/httpstub"
-	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/harness/sink"
+	"telephone.computer/shared/harness/stub"
 )
 
 // sessionEnds are the ways the device's session ends, given the token the next session takes ("" for none): signing
@@ -94,7 +94,7 @@ func TestTheTokenChangesOnlyOnceTheQueueIsGone(t *testing.T) {
 					}
 					return nil
 				}}
-				windows := syncOf(s, httpstub.New(t, first).Transport, host)
+				windows := syncOf(s, stub.New(t, first).Transport, host)
 				if _, err := windows.Refresh(t.Context()); err != nil {
 					t.Fatal(err)
 				}
@@ -133,7 +133,7 @@ func TestAPassOnTheLastSessionsStateUploadsNothing(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				windows := syncOf(s, httpstub.New(t, first).Transport, hosttest.Host{Token: "t"})
+				windows := syncOf(s, stub.New(t, first).Transport, hosttest.Host{Token: "t"})
 				last, err := windows.Refresh(t.Context())
 				if err != nil {
 					t.Fatal(err)
@@ -159,7 +159,7 @@ func TestAPassOnTheLastSessionsStateUploadsNothing(t *testing.T) {
 func TestTheHeldStateLeavesTheFileAndItsWALAsTheSessionEnds(t *testing.T) {
 	t.Parallel()
 	named := windowtest.Paid(7)
-	named.Spaces = []*apiv1.Space{{Id: "s", Name: strings.Repeat(logtest.Sentinel+" ", 200)}}
+	named.Spaces = []*apiv1.Space{{Id: "s", Name: strings.Repeat(sink.Sentinel+" ", 200)}}
 	ends := map[string]func(context.Context, *store.Store) error{
 		"another user's state read": func(ctx context.Context, s *store.Store) error {
 			theirs := windowtest.Paid(8)
@@ -169,12 +169,12 @@ func TestTheHeldStateLeavesTheFileAndItsWALAsTheSessionEnds(t *testing.T) {
 			if err := errors.Join(err1, err2); err != nil {
 				return err
 			}
-			_, err := syncOf(s, httpstub.New(t, next).Transport, hosttest.Host{Token: "t"}).Refresh(ctx)
+			_, err := syncOf(s, stub.New(t, next).Transport, hosttest.Host{Token: "t"}).Refresh(ctx)
 			return err
 		},
 		// Refresh joins the forget's own error, if any, to ErrSignedOut.
 		"the keychain lost the token": func(ctx context.Context, s *store.Store) error {
-			_, err := syncOf(s, httpstub.New(t).Transport, hosttest.Host{}).Refresh(ctx)
+			_, err := syncOf(s, stub.New(t).Transport, hosttest.Host{}).Refresh(ctx)
 			if joined, ok := err.(interface{ Unwrap() []error }); !ok || !slices.Equal(joined.Unwrap(), []error{ErrSignedOut}) {
 				return fmt.Errorf("the read of the state ended with %w; want ErrSignedOut alone", err)
 			}
@@ -183,7 +183,7 @@ func TestTheHeldStateLeavesTheFileAndItsWALAsTheSessionEnds(t *testing.T) {
 	}
 	for name, tc := range sessionEnds {
 		ends[name] = func(ctx context.Context, s *store.Store) error {
-			return tc.end(ctx, syncOf(s, httpstub.New(t).Transport, hosttest.Host{Token: "t"}))
+			return tc.end(ctx, syncOf(s, stub.New(t).Transport, hosttest.Host{Token: "t"}))
 		}
 	}
 	for name, end := range ends {
@@ -204,17 +204,17 @@ func TestTheHeldStateLeavesTheFileAndItsWALAsTheSessionEnds(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if _, err := syncOf(s, httpstub.New(t, first).Transport, hosttest.Host{Token: "t"}).Refresh(t.Context()); err != nil {
+				if _, err := syncOf(s, stub.New(t, first).Transport, hosttest.Host{Token: "t"}).Refresh(t.Context()); err != nil {
 					t.Fatal(err)
 				}
-				if _, held, err := logtest.FileHolds(path + "-wal"); err != nil || !held {
+				if _, held, err := sink.FileHolds(path + "-wal"); err != nil || !held {
 					t.Fatalf("the WAL holds none of the state to begin with (%v)", err)
 				}
 				if err := end(t.Context(), s); err != nil {
 					t.Fatal(err)
 				}
 				for _, p := range []string{path, path + "-wal"} {
-					if form, held, err := logtest.FileHolds(p); err != nil || held {
+					if form, held, err := sink.FileHolds(p); err != nil || held {
 						t.Errorf("once the session ends, %s holds the state (%s), %v", filepath.Base(p), form, err)
 					}
 				}
@@ -239,7 +239,7 @@ func TestASessionEndsThoughAReaderHoldsTheWAL(t *testing.T) {
 			}
 			var kept []string
 			host := hosttest.Host{Token: "t", Keep: func(token string) error { kept = append(kept, token); return nil }}
-			windows := syncOf(s, httpstub.New(t, first).Transport, host)
+			windows := syncOf(s, stub.New(t, first).Transport, host)
 			if _, err := windows.Refresh(t.Context()); err != nil {
 				t.Fatal(err)
 			}

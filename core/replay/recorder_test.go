@@ -19,7 +19,7 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 
 	"telephone.computer/core/replay/replaytest"
-	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/harness/sink"
 )
 
 // A case recorded again is one typed line per observation, in order, a quarter second apart, and no keyed value of it
@@ -417,14 +417,14 @@ func TestTheRecorderWithholdsWhatItCannotRecord(t *testing.T) {
 	t.Parallel()
 	var out bytes.Buffer
 	recorder := NewRecorder(&out, testKey, testBase)
-	unlisted := &struct{ Note string }{Note: logtest.Sentinel}
-	unwritable := &events.ConnectFailure{Raw: &waBinary.Node{Tag: "failure", Content: struct{ Note string }{logtest.Sentinel}}}
+	unlisted := &struct{ Note string }{Note: sink.Sentinel}
+	unwritable := &events.ConnectFailure{Raw: &waBinary.Node{Tag: "failure", Content: struct{ Note string }{sink.Sentinel}}}
 	for _, value := range []any{unlisted, unwritable, &events.Connected{}} {
 		if err := recorder.Record(KindEvent, value); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if form, ok := logtest.Holds(out.String()); ok {
+	if form, ok := sink.Holds(out.String()); ok {
 		t.Fatalf("a withheld line carries content, %s: %s", form, out.String())
 	}
 	entries, err := ReadRecording(&out)
@@ -460,7 +460,7 @@ func TestALineThatDoesNotDecodeIsNamedByItsNumberAlone(t *testing.T) {
 				}
 				_, reviewErr := ReviewRecording(recording, nil)
 				for _, err := range []error{readErr, reviewErr} {
-					if form, ok := logtest.Holds(fmt.Sprint(err)); ok || err == nil || !strings.Contains(err.Error(), "line 2:") {
+					if form, ok := sink.Holds(fmt.Sprint(err)); ok || err == nil || !strings.Contains(err.Error(), "line 2:") {
 						t.Fatalf("a line that does not decode, %s, failed as %v (the sentinel %s)", line, err, form)
 					}
 				}
@@ -485,7 +485,7 @@ func plantings(raw []byte) ([][]byte, error) {
 	}
 	var planted [][]byte
 	for _, place := range places(line) {
-		place(logtest.Sentinel)
+		place(sink.Sentinel)
 		encoded, err := json.Marshal(line)
 		if err != nil {
 			return nil, err
@@ -504,9 +504,9 @@ func places(node any) []func(sentinel any) {
 	case map[string]any:
 		found = append(found, func(sentinel any) {
 			if sentinel == nil {
-				delete(node, logtest.Sentinel)
+				delete(node, sink.Sentinel)
 			} else {
-				node[logtest.Sentinel] = true
+				node[sink.Sentinel] = true
 			}
 		})
 		for _, key := range slices.Sorted(maps.Keys(node)) {

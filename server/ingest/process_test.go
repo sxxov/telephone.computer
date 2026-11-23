@@ -11,8 +11,8 @@ import (
 
 	"telephone.computer/server/ingest"
 	"telephone.computer/server/llm"
-	"telephone.computer/shared/httpstub"
-	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/harness/sink"
+	"telephone.computer/shared/harness/stub"
 	"telephone.computer/shared/sensitive"
 )
 
@@ -34,7 +34,7 @@ const (
 	meRef
 )
 
-func v1Window() ([]string, error) { return httpstub.Lines("testdata/v1-window.txt", meRef+1) }
+func v1Window() ([]string, error) { return stub.Lines("testdata/v1-window.txt", meRef+1) }
 
 var png = []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 1, 2, 3}
 
@@ -86,12 +86,12 @@ func TestProcessAsksWhatV1AskedAndResolvesTheAnswers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	models := llm.New(httpstub.New(t,
-		httpstub.Post(httpstub.ResponsesURL, v1[describeRequest], httpstub.Answer(t, luna, `{"text":"OPEN 9-5"}`)),
-		httpstub.Post(httpstub.EmbeddingsURL, v1[queryRequest], httpstub.Embeddings(t, embedModel, 1, llm.EmbeddingDims)),
-		httpstub.Post(httpstub.ResponsesURL, v1[extractRequest], httpstub.Answer(t, luna, memories)),
-		httpstub.Post(httpstub.EmbeddingsURL, v1[memoryRequest], httpstub.Embeddings(t, embedModel, 1, llm.EmbeddingDims)),
-		httpstub.Post(httpstub.ResponsesURL, v1[classifyRequest], httpstub.Answer(t, luna, replyable)),
+	models := llm.New(stub.New(t,
+		stub.Post(stub.ResponsesURL, v1[describeRequest], stub.Answer(t, luna, `{"text":"OPEN 9-5"}`)),
+		stub.Post(stub.EmbeddingsURL, v1[queryRequest], stub.Embeddings(t, embedModel, 1, llm.EmbeddingDims)),
+		stub.Post(stub.ResponsesURL, v1[extractRequest], stub.Answer(t, luna, memories)),
+		stub.Post(stub.EmbeddingsURL, v1[memoryRequest], stub.Embeddings(t, embedModel, 1, llm.EmbeddingDims)),
+		stub.Post(stub.ResponsesURL, v1[classifyRequest], stub.Answer(t, luna, replyable)),
 	), apiKey, func(context.Context, llm.Usage) {})
 	var asked []float32
 	got, err := ingest.Process(t.Context(), models, sample(), func(_ context.Context, query []float32) ([]ingest.Prior,
@@ -138,26 +138,26 @@ func TestProcessFailsOnlyWhatTheProviderCannotDo(t *testing.T) {
 			Bytes: sensitive.NewMedia([]byte("%PDF-1.7"))}}}}}}
 	for name, tc := range map[string]struct {
 		window  ingest.Window
-		answers []httpstub.Exchange
+		answers []stub.Exchange
 		kind    llm.Kind
 	}{
 		"media of no type and no image's bytes makes no call": {window: untyped, kind: llm.OK},
-		"a refused photo is skipped": {window: photo, kind: llm.OK, answers: []httpstub.Exchange{
-			httpstub.Post(httpstub.ResponsesURL, v1[describeRequest], httpstub.Incomplete(t, luna, "content_filter"))}},
-		"a spend limit fails the window": {window: photo, kind: llm.SpendLimited, answers: []httpstub.Exchange{
-			httpstub.Post(httpstub.ResponsesURL, v1[describeRequest], httpstub.Response{Status: http.StatusTooManyRequests,
-				Body: httpstub.Body(`{"error":{"code":"insufficient_quota"}}`)})}},
+		"a refused photo is skipped": {window: photo, kind: llm.OK, answers: []stub.Exchange{
+			stub.Post(stub.ResponsesURL, v1[describeRequest], stub.Incomplete(t, luna, "content_filter"))}},
+		"a spend limit fails the window": {window: photo, kind: llm.SpendLimited, answers: []stub.Exchange{
+			stub.Post(stub.ResponsesURL, v1[describeRequest], stub.Response{Status: http.StatusTooManyRequests,
+				Body: stub.Body(`{"error":{"code":"insufficient_quota"}}`)})}},
 		"two unusable extractions fail the window": {window: sample(), kind: llm.InvalidOutput,
-			answers: []httpstub.Exchange{
-				httpstub.Post(httpstub.ResponsesURL, v1[describeRequest], httpstub.Answer(t, luna, `{"text":"OPEN 9-5"}`)),
-				httpstub.Post(httpstub.EmbeddingsURL, v1[queryRequest], httpstub.Embeddings(t, embedModel, 1, llm.EmbeddingDims)),
-				httpstub.Post(httpstub.ResponsesURL, v1[extractRequest], httpstub.Answer(t, luna, `{"memories":"none"}`)),
-				httpstub.Post(httpstub.ResponsesURL, v1[extractRequest], httpstub.Answer(t, luna, `{}`)),
+			answers: []stub.Exchange{
+				stub.Post(stub.ResponsesURL, v1[describeRequest], stub.Answer(t, luna, `{"text":"OPEN 9-5"}`)),
+				stub.Post(stub.EmbeddingsURL, v1[queryRequest], stub.Embeddings(t, embedModel, 1, llm.EmbeddingDims)),
+				stub.Post(stub.ResponsesURL, v1[extractRequest], stub.Answer(t, luna, `{"memories":"none"}`)),
+				stub.Post(stub.ResponsesURL, v1[extractRequest], stub.Answer(t, luna, `{}`)),
 			}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			models := llm.New(httpstub.New(t, tc.answers...), apiKey, func(context.Context, llm.Usage) {})
+			models := llm.New(stub.New(t, tc.answers...), apiKey, func(context.Context, llm.Usage) {})
 			_, err := ingest.Process(t.Context(), models, tc.window, func(context.Context, []float32) ([]ingest.Prior,
 				error) {
 				return prior(), nil
@@ -174,7 +174,7 @@ func TestAWindowItsCallerLeftFailsAsAborted(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	models := llm.New(httpstub.New(t), apiKey, func(context.Context, llm.Usage) {})
+	models := llm.New(stub.New(t), apiKey, func(context.Context, llm.Usage) {})
 	_, err := ingest.Process(ctx, models, sample(), func(context.Context, []float32) ([]ingest.Prior, error) {
 		return prior(), nil
 	})
@@ -192,15 +192,15 @@ func TestAContextErrorLeavesProcessRedacted(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	models := llm.New(httpstub.New(t,
-		httpstub.Post(httpstub.ResponsesURL, v1[describeRequest], httpstub.Answer(t, luna, `{"text":"OPEN 9-5"}`)),
-		httpstub.Post(httpstub.EmbeddingsURL, v1[queryRequest], httpstub.Embeddings(t, embedModel, 1, llm.EmbeddingDims)),
+	models := llm.New(stub.New(t,
+		stub.Post(stub.ResponsesURL, v1[describeRequest], stub.Answer(t, luna, `{"text":"OPEN 9-5"}`)),
+		stub.Post(stub.EmbeddingsURL, v1[queryRequest], stub.Embeddings(t, embedModel, 1, llm.EmbeddingDims)),
 	), apiKey, func(context.Context, llm.Usage) {})
-	stored := fmt.Errorf("read %q: %w", logtest.Sentinel, context.DeadlineExceeded)
+	stored := fmt.Errorf("read %q: %w", sink.Sentinel, context.DeadlineExceeded)
 	_, err = ingest.Process(t.Context(), models, sample(), func(context.Context, []float32) ([]ingest.Prior, error) {
 		return nil, stored
 	})
-	if printed := fmt.Sprintf("%v %+v %#v", err, err, err); strings.Contains(printed, logtest.Sentinel) ||
+	if printed := fmt.Sprintf("%v %+v %#v", err, err, err); strings.Contains(printed, sink.Sentinel) ||
 		!errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("Process = %s, want it redacted and a deadline", printed)
 	}

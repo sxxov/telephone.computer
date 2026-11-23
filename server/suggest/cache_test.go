@@ -10,12 +10,12 @@ import (
 	controldb "telephone.computer/server/store/control/gen"
 	"telephone.computer/server/suggest"
 	apiv1 "telephone.computer/shared/gen/api/v1"
-	"telephone.computer/shared/sqlitetest"
+	"telephone.computer/shared/harness/templates"
 	"telephone.computer/shared/sqltx"
 )
 
 // control is control.db as the server opens it.
-var control = sqlitetest.New(store.OpenControl)
+var control = templates.New(store.OpenControl)
 
 const family = "space-family"
 

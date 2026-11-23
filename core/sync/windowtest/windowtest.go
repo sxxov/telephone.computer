@@ -1,6 +1,6 @@
 // Package windowtest is our server, as the memory windows (core/sync) meet it, in the core's tests: the server's URL,
 // its answers to an upload and to a read of its state, built from the generated types for the strict stub
-// (shared/httpstub). The app they meet is core/host/hosttest's.
+// (shared/harness/stub). The app they meet is core/host/hosttest's.
 package windowtest
 
 import (
@@ -18,7 +18,7 @@ import (
 
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
-	"telephone.computer/shared/httpstub"
+	"telephone.computer/shared/harness/stub"
 )
 
 // Server is our server's base URL in every test, which the strict stub matches.
@@ -41,31 +41,31 @@ func PendingAfter(after time.Duration) *apiv1.UploadWindowResponse {
 }
 
 // Answer is the server answering an upload of req with res, as the generated types encode both.
-func Answer(req *apiv1.UploadWindowRequest, res *apiv1.UploadWindowResponse) (httpstub.Exchange, error) {
+func Answer(req *apiv1.UploadWindowRequest, res *apiv1.UploadWindowResponse) (stub.Exchange, error) {
 	body, err := proto.Marshal(res)
 	if err != nil {
-		return httpstub.Exchange{}, err
+		return stub.Exchange{}, err
 	}
-	return Upload(req, httpstub.Response{Status: http.StatusOK,
+	return Upload(req, stub.Response{Status: http.StatusOK,
 		Header: http.Header{"Content-Type": {"application/proto"}}, Body: body})
 }
 
 // Refuse is the server refusing an upload of req with code, as Connect writes the error, with header's fields too.
-func Refuse(req *apiv1.UploadWindowRequest, code connect.Code, header http.Header) (httpstub.Exchange, error) {
+func Refuse(req *apiv1.UploadWindowRequest, code connect.Code, header http.Header) (stub.Exchange, error) {
 	refused := connect.NewError(code, errors.New("refused"))
 	maps.Copy(refused.Meta(), header)
-	res, err := httpstub.ConnectError(refused)
+	res, err := stub.ConnectError(refused)
 	if err != nil {
-		return httpstub.Exchange{}, err
+		return stub.Exchange{}, err
 	}
 	return Upload(req, res)
 }
 
 // Upload is an upload of req answered by res.
-func Upload(req *apiv1.UploadWindowRequest, res httpstub.Response) (httpstub.Exchange, error) {
+func Upload(req *apiv1.UploadWindowRequest, res stub.Response) (stub.Exchange, error) {
 	body, err := proto.Marshal(req)
-	return httpstub.Exchange{
-		Request: httpstub.Request{Method: http.MethodPost, URL: Server + apiv1connect.ChatServiceUploadWindowProcedure,
+	return stub.Exchange{
+		Request: stub.Request{Method: http.MethodPost, URL: Server + apiv1connect.ChatServiceUploadWindowProcedure,
 			Body: body},
 		Response: res,
 	}, err
@@ -73,12 +73,12 @@ func Upload(req *apiv1.UploadWindowRequest, res httpstub.Response) (httpstub.Exc
 
 // Sent is when the strict stub's server was sent each read of its state, at the URL State answers, and each upload, as
 // long after start.
-func Sent(stub *http.Client, start time.Time) (reads, uploads []time.Duration, err error) {
-	state, err := httpstub.GetURL(Server, apiv1connect.StateServiceGetStateProcedure, &apiv1.GetStateRequest{})
+func Sent(stubbed *http.Client, start time.Time) (reads, uploads []time.Duration, err error) {
+	state, err := stub.GetURL(Server, apiv1connect.StateServiceGetStateProcedure, &apiv1.GetStateRequest{})
 	if err != nil {
 		return nil, nil, err
 	}
-	for _, sent := range httpstub.SentTo(stub) {
+	for _, sent := range stub.SentTo(stubbed) {
 		switch sent.URL {
 		case Server + apiv1connect.ChatServiceUploadWindowProcedure:
 			uploads = append(uploads, sent.At.Sub(start))
@@ -107,10 +107,10 @@ func ETag(state *apiv1.GetStateResponse) (string, error) {
 // State is the server answering a read of its state, with HTTP GET, whose If-None-Match names etag ("" for none):
 // with state, under its ETag, or, when state is nil, with Not Modified. Either answer holds for maxAge, in whole
 // seconds, as its Cache-Control says.
-func State(etag string, state *apiv1.GetStateResponse, maxAge time.Duration) (httpstub.Exchange, error) {
-	url, err := httpstub.GetURL(Server, apiv1connect.StateServiceGetStateProcedure, &apiv1.GetStateRequest{})
+func State(etag string, state *apiv1.GetStateResponse, maxAge time.Duration) (stub.Exchange, error) {
+	url, err := stub.GetURL(Server, apiv1connect.StateServiceGetStateProcedure, &apiv1.GetStateRequest{})
 	if err != nil {
-		return httpstub.Exchange{}, err
+		return stub.Exchange{}, err
 	}
 	named := func(header http.Header, _ []byte) error {
 		if got := header.Get("If-None-Match"); got != etag {
@@ -119,26 +119,26 @@ func State(etag string, state *apiv1.GetStateResponse, maxAge time.Duration) (ht
 		return nil
 	}
 	held := "private, max-age=" + strconv.FormatInt(int64(maxAge/time.Second), 10)
-	res := httpstub.Response{Status: http.StatusNotModified, Header: http.Header{"Etag": {etag}, "Cache-Control": {held}}}
+	res := stub.Response{Status: http.StatusNotModified, Header: http.Header{"Etag": {etag}, "Cache-Control": {held}}}
 	if state != nil {
 		body, err1 := proto.Marshal(state)
 		tag, err2 := ETag(state)
 		if err := errors.Join(err1, err2); err != nil {
-			return httpstub.Exchange{}, err
+			return stub.Exchange{}, err
 		}
-		res = httpstub.Response{Status: http.StatusOK, Header: http.Header{"Content-Type": {"application/proto"},
+		res = stub.Response{Status: http.StatusOK, Header: http.Header{"Content-Type": {"application/proto"},
 			"Etag": {tag}, "Cache-Control": {held}}, Body: body}
 	}
-	return httpstub.Checked(http.MethodGet, url, named, res), nil
+	return stub.Checked(http.MethodGet, url, named, res), nil
 }
 
 // StateFailed is the server failing a read of its state, whatever its If-None-Match names, with an HTTP status and no
 // body, as a proxy in front of it may.
-func StateFailed(status int) (httpstub.Exchange, error) {
-	url, err := httpstub.GetURL(Server, apiv1connect.StateServiceGetStateProcedure, &apiv1.GetStateRequest{})
+func StateFailed(status int) (stub.Exchange, error) {
+	url, err := stub.GetURL(Server, apiv1connect.StateServiceGetStateProcedure, &apiv1.GetStateRequest{})
 	if err != nil {
-		return httpstub.Exchange{}, err
+		return stub.Exchange{}, err
 	}
 	anyTag := func(http.Header, []byte) error { return nil }
-	return httpstub.Checked(http.MethodGet, url, anyTag, httpstub.Response{Status: status}), nil
+	return stub.Checked(http.MethodGet, url, anyTag, stub.Response{Status: status}), nil
 }

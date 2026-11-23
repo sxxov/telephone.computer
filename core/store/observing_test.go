@@ -14,12 +14,12 @@ import (
 	"time"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
-	"telephone.computer/shared/sqlitetest"
+	"telephone.computer/shared/harness/templates"
 )
 
 // stalledReads is the template of stores whose readers stall each connect until the store closes or every other
 // goroutine in the bubble waits, and whose Close fails if a reader connected once it had closed.
-var stalledReads = sqlitetest.New(func(ctx context.Context, path string) (*stalledStore, error) {
+var stalledReads = templates.New(func(ctx context.Context, path string) (*stalledStore, error) {
 	stalled := &stalledStore{path: path, closed: make(chan struct{})}
 	s, err := openReadingThrough(ctx, path, func(c driver.Connector) driver.Connector {
 		return stalledConnector{Connector: c, store: stalled}

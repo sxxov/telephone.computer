@@ -16,7 +16,7 @@ import (
 
 	"telephone.computer/core/store"
 	coredb "telephone.computer/core/store/gen"
-	"telephone.computer/shared/sqlitetest"
+	"telephone.computer/shared/harness/templates"
 )
 
 // What the user does in a chat reaches the network at a human pace (C130), one thing at a time across every chat: a
@@ -32,7 +32,7 @@ func TestTheOutboxSendsAtAHumanPaceAcrossChats(t *testing.T) {
 			return &bridgev2.MatrixMessageResponse{DB: &database.Message{ID: networkid.MessageID(fmt.Sprintf("s%d", len(went))),
 				SenderID: me.Sender, Timestamp: at(9)}}, nil
 		}}
-		b, err := start(t.Context(), coreSQLite.Open(t), sqlitetest.Empty.Open(t), n)
+		b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), n)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -15,7 +15,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/harness/sink"
 	"telephone.computer/tools/internal/command"
 	"telephone.computer/tools/internal/fixture"
 	"telephone.computer/tools/internal/lock"
@@ -72,7 +72,7 @@ func builders(t *testing.T, free int64, gap time.Duration) crowd {
 			running.Add(-1)
 			return nil
 		}
-		out := &logtest.Writer{}
+		out := &sink.Writer{}
 		codes := make([]int, 6)
 		var all sync.WaitGroup
 		for i := range codes {
@@ -192,7 +192,7 @@ func TestAStoppedWaitExitsAtOnce(t *testing.T) {
 			return nil
 		}
 		ctx, stop := context.WithCancelCause(t.Context())
-		out := &logtest.Writer{}
+		out := &sink.Writer{}
 		code := make(chan int)
 		go func() { code <- Job{Slots: heavy, Out: out, Run: run}.Do(ctx, []string{"gradle"}, Options{}) }()
 		<-out.Seen("heavy: gradle waits for a slot")

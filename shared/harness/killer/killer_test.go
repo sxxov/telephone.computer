@@ -1,6 +1,6 @@
 //go:build unix
 
-package killtest
+package killer
 
 import (
 	"os"
@@ -9,7 +9,7 @@ import (
 	"syscall"
 	"testing"
 
-	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/harness/sink"
 )
 
 // Each case runs as a subtest, so its child is found by an anchored pattern of the parent's and the case's names.
@@ -33,7 +33,7 @@ func TestKilledReportsAnyEndButSIGKILLWithTheChildsOutput(t *testing.T) {
 			failed: "the child stops here",
 		},
 		"a child that fails is not killed, and stops there": {
-			child:  func(t testing.TB, _ string) { t.(*logtest.T).TB.Error("the child failed here") },
+			child:  func(t testing.TB, _ string) { t.(*sink.T).TB.Error("the child failed here") },
 			failed: "the child failed here",
 		},
 		"a child killed by another signal is reported": {
@@ -56,7 +56,7 @@ func TestKilledReportsAnyEndButSIGKILLWithTheChildsOutput(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			path, parent := filepath.Join(t.TempDir(), "left"), &logtest.T{TB: t}
+			path, parent := filepath.Join(t.TempDir(), "left"), &sink.T{TB: t}
 			Killed(parent, path, tc.child)
 			t.Log("past Killed") // a child that stopped at Killed never logs this
 			reports := parent.End()
@@ -82,7 +82,7 @@ func TestKilledReportsAnyEndButSIGKILLWithTheChildsOutput(t *testing.T) {
 // at the first Killed, and never reach its own.
 func TestASecondDeathInOneTestIsReported(t *testing.T) {
 	t.Parallel()
-	dir, parent := t.TempDir(), &logtest.T{TB: t}
+	dir, parent := t.TempDir(), &sink.T{TB: t}
 	Killed(parent, filepath.Join(dir, "first"), func(testing.TB, string) {})
 	Killed(parent, filepath.Join(dir, "second"), func(t testing.TB, _ string) { t.Errorf("the second child ran") })
 	if reports := parent.End(); len(reports) != 1 || !strings.Contains(reports[0], "dies once") {

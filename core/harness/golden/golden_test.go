@@ -1,4 +1,4 @@
-package goldentest
+package golden
 
 import (
 	"encoding/hex"
@@ -14,7 +14,7 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 	"google.golang.org/protobuf/types/known/wrapperspb"
 
-	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/harness/sink"
 )
 
 // numbered is a message whose map holds n fields, which Go ranges over in a new order each time.
@@ -43,7 +43,7 @@ func TestHexWritesAMessageAsOneLineThatDecodesBack(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			encoding := &logtest.T{TB: t}
+			encoding := &sink.T{TB: t}
 			var lines []string
 			for range calls {
 				if line := Hex(encoding, tc.m); !slices.Contains(lines, line) {
@@ -86,7 +86,7 @@ func TestCheckTakesOnlyAGoldenInATestdataFolder(t *testing.T) {
 		refused string // what the refusal says; empty: taken
 	}{
 		"a golden in the package's testdata":    {file: "testdata/golden.txt"},
-		"a golden in another folder's testdata": {file: "../goldentest/testdata/golden.txt"},
+		"a golden in another folder's testdata": {file: "../golden/testdata/golden.txt"},
 		"an absolute path":                      {file: absolute, refused: "is absolute"},
 		"no testdata folder":                    {file: "golden.txt", refused: "in no testdata folder"},
 		"a testdata folder cleaned away":        {file: "testdata/../testdata.txt", refused: "in no testdata folder"},
@@ -95,7 +95,7 @@ func TestCheckTakesOnlyAGoldenInATestdataFolder(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			checked := &logtest.T{TB: t}
+			checked := &sink.T{TB: t}
 			Check(checked, tc.file, []byte("a\n"))
 			failed := checked.End()
 			if tc.refused == "" && len(failed) > 0 || tc.refused != "" && (len(failed) != 1 ||
@@ -137,7 +137,7 @@ func TestCheckHoldsTheOutputToTheGoldenOrRewritesIt(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			checked := &logtest.T{TB: t}
+			checked := &sink.T{TB: t}
 			check(checked, file, []byte(tc.got), tc.rewrite)
 			failed := checked.End()
 			if len(failed) != min(len(tc.fails), 1) {
@@ -180,11 +180,11 @@ func TestCheckHoldsTheOutputToTheGoldenOrRewritesIt(t *testing.T) {
 }
 
 // A golden is committed, so it holds no user's content (C21): output that holds the content sentinel, in any form
-// logtest.Holds finds, fails naming the form and not the output, and writes nothing, under -update or not, even when
+// sink.Holds finds, fails naming the form and not the output, and writes nothing, under -update or not, even when
 // the golden holds the same bytes.
 func TestCheckRefusesOutputThatHoldsContent(t *testing.T) {
 	t.Parallel()
-	content := "a " + logtest.Sentinel + "\n"
+	content := "a " + sink.Sentinel + "\n"
 	for name, tc := range map[string]struct {
 		golden  string // the golden's bytes before and after the check; empty: no golden
 		got     string
@@ -204,13 +204,13 @@ func TestCheckRefusesOutputThatHoldsContent(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			checked := &logtest.T{TB: t}
+			checked := &sink.T{TB: t}
 			check(checked, file, []byte(tc.got), tc.rewrite)
 			failed := checked.End()
 			if len(failed) != 1 || !strings.Contains(failed[0], "holds content") {
 				t.Fatalf("failed with %q; want one failure that says the output holds content", failed)
 			}
-			if form, ok := logtest.Holds(failed[0]); ok {
+			if form, ok := sink.Holds(failed[0]); ok {
 				t.Errorf("the failure holds the output's content, %s", form)
 			}
 			entries, err := os.ReadDir(dir)
@@ -254,7 +254,7 @@ func TestUpdateWritesThroughANewFileOfItsOwn(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			checked := &logtest.T{TB: t}
+			checked := &sink.T{TB: t}
 			check(checked, file, []byte("c\n"), true)
 			if failed := checked.End(); len(failed) > 1 || tc.fails != (len(failed) == 1) {
 				t.Errorf("-update failed with %q; want it to fail once: %v", failed, tc.fails)

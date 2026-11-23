@@ -14,8 +14,8 @@ import (
 	"go.mau.fi/libsignal/serialize"
 
 	"telephone.computer/core/bridge"
+	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/logging"
-	"telephone.computer/shared/logtest"
 )
 
 // libsignal prints every line it logs to stdout until its logger is set up. Through Setup, a line keeps its level
@@ -44,18 +44,18 @@ func TestLibsignalsLinesKeepTheirLevelAloneAndReachNoStdout(t *testing.T) {
 	reading.Go(func() { _, readErr = printed.ReadFrom(read) })
 	os.Stdout = printing
 	synctest.Test(t, func(t *testing.T) {
-		out := logtest.New(t)
+		out := sink.New(t)
 		Setup(bridge.Zerolog(logging.New(out)))
-		signal.Debug("Returning keypair: ", logtest.Sentinel)
-		signal.Info("Decrypted message: ", logtest.Sentinel)
-		signal.Warning(errors.New(logtest.Sentinel))
-		signal.Error("Unable to decrypt message: ", logtest.Sentinel)
+		signal.Debug("Returning keypair: ", sink.Sentinel)
+		signal.Info("Decrypted message: ", sink.Sentinel)
+		signal.Warning(errors.New(sink.Sentinel))
+		signal.Error("Unable to decrypt message: ", sink.Sentinel)
 		if _, err := serialize.NewProtoBufSerializer().SignalMessage.Deserialize(nil); err == nil {
 			t.Fatal("libsignal read a signal message of no bytes")
 		}
-		logtest.Clean(t, out, logtest.Line(slog.LevelInfo, bridge.UpstreamMessage)+"}",
-			logtest.Line(slog.LevelWarn, bridge.UpstreamMessage)+"}",
-			logtest.Line(slog.LevelError, bridge.UpstreamMessage)+"}")
+		sink.Clean(t, out, sink.Line(slog.LevelInfo, bridge.UpstreamMessage)+"}",
+			sink.Line(slog.LevelWarn, bridge.UpstreamMessage)+"}",
+			sink.Line(slog.LevelError, bridge.UpstreamMessage)+"}")
 		if lines := strings.Count(out.String(), "\n"); lines != 4 {
 			t.Errorf("%d lines; want one each for Info, Warning and both Errors, and none for Debug:\n%s", lines,
 				out.String())

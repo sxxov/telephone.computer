@@ -12,12 +12,12 @@ import (
 	"telephone.computer/server/ingest"
 	"telephone.computer/server/store"
 	tenantdb "telephone.computer/server/store/tenant/gen"
-	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/harness/sink"
+	"telephone.computer/shared/harness/templates"
 	"telephone.computer/shared/sensitive"
-	"telephone.computer/shared/sqlitetest"
 )
 
-var tenantFiles = sqlitetest.New(store.OpenTenant)
+var tenantFiles = templates.New(store.OpenTenant)
 
 // fts5 is a tenant file whose every query fails as FTS5 fails to parse an expression: quoting it. It records the
 // expressions it was given, the source's and the target's, and reads the search rebuild's state from a real tenant
@@ -49,7 +49,7 @@ func TestMatchMemoriesBindsThePlanAndReturnsNoWords(t *testing.T) {
 		asked  []string
 		failed bool
 	}{
-		"words":                 {logtest.Sentinel + " picnic", []string{`|"` + logtest.Sentinel + `"* OR "picnic"*`}, true},
+		"words":                 {sink.Sentinel + " picnic", []string{`|"` + sink.Sentinel + `"* OR "picnic"*`}, true},
 		"nothing to search for": {"!!! ？", nil, false},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -70,7 +70,7 @@ func TestMatchMemoriesBindsThePlanAndReturnsNoWords(t *testing.T) {
 					tc.asked)
 			}
 			var wrapped *sensitive.Err
-			if err != nil && (!errors.As(err, &wrapped) || strings.Contains(err.Error(), logtest.Sentinel)) {
+			if err != nil && (!errors.As(err, &wrapped) || strings.Contains(err.Error(), sink.Sentinel)) {
 				t.Errorf("the error says %q, want it wrapped in sensitive.NewErr", err)
 			}
 		})

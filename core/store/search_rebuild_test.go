@@ -16,7 +16,7 @@ import (
 
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/shared/harness/encoder"
-	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/searchtext"
 	"telephone.computer/shared/searchtext/rebuild"
 )
@@ -283,7 +283,7 @@ func TestRemovingTextDuringSearchRebuildScrubsItsPostingsAndFile(t *testing.T) {
 				path := filepath.Join(t.TempDir(), "core.sqlite")
 				messages := numbered(130)
 				for i, index := range tc.rows {
-					messages[index].Text = strings.Repeat(logtest.Sentinel+" ", 200)
+					messages[index].Text = strings.Repeat(sink.Sentinel+" ", 200)
 					if i == 0 {
 						messages[index].SourceID = sql.NullString{String: "m1", Valid: true}
 					}
@@ -293,16 +293,16 @@ func TestRemovingTextDuringSearchRebuildScrubsItsPostingsAndFile(t *testing.T) {
 				defer closeSearchFixture(t, s)
 				startSearchRebuild(t, s)
 				assertIndexedSentinel(t, s, true)
-				if _, held, err := logtest.FileHolds(path); err != nil || !held {
+				if _, held, err := sink.FileHolds(path); err != nil || !held {
 					t.Fatalf("the file holds old text = %t before Erase, error %v", held, err)
 				}
 				if err := s.Erase(t.Context(), func(q *coredb.Queries) error { return tc.remove(q, rowids[tc.rows[0]]) }); err != nil {
 					t.Fatal(err)
 				}
 				assertIndexedSentinel(t, s, false)
-				assertRebuildMatches(t, s, logtest.Sentinel, encoder.SpellWord(8)+logtest.Sentinel, 10, nil)
+				assertRebuildMatches(t, s, sink.Sentinel, encoder.SpellWord(8)+sink.Sentinel, 10, nil)
 				for _, p := range []string{path, path + "-wal"} {
-					if form, held, err := logtest.FileHolds(p); err != nil || held {
+					if form, held, err := sink.FileHolds(p); err != nil || held {
 						t.Errorf("after Erase, %s holds old text = %t (%s), error %v", filepath.Base(p), held, form, err)
 					}
 				}
@@ -313,7 +313,7 @@ func TestRemovingTextDuringSearchRebuildScrubsItsPostingsAndFile(t *testing.T) {
 
 func assertIndexedSentinel(t testing.TB, s *Store, want bool) {
 	blocks, err := indexed(t.Context(), s)
-	form, held := logtest.Holds(blocks)
+	form, held := sink.Holds(blocks)
 	if err != nil || held != want {
 		t.Fatalf("search segments hold the sentinel = %t (%s), want %t, error %v", held, form, want, err)
 	}

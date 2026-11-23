@@ -1,7 +1,7 @@
-// Package httpstub is the tests' HTTP, and so their LLM: a strict stub that answers only the exchanges a test expects,
+// Package stub is the tests' HTTP, and so their LLM: a strict stub that answers only the exchanges a test expects,
 // and cassettes, the exchanges an upstream API such as OpenAI's answered once, recorded and scrubbed. The code under
 // test takes the *http.Client either returns as its client.
-package httpstub
+package stub
 
 import (
 	"bytes"
@@ -70,7 +70,7 @@ func Lines(file string, want int) ([]string, error) {
 	}
 	lines := strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
 	if len(lines) != want {
-		return nil, fmt.Errorf("httpstub: %s has %d lines, want %d", file, len(lines), want)
+		return nil, fmt.Errorf("stub: %s has %d lines, want %d", file, len(lines), want)
 	}
 	return lines, nil
 }
@@ -92,7 +92,7 @@ func (b Body) MarshalJSON() ([]byte, error) {
 		return b, nil
 	}
 	if !utf8.Valid(b) {
-		return nil, errors.New("httpstub: a body that is not UTF-8 text")
+		return nil, errors.New("stub: a body that is not UTF-8 text")
 	}
 	return json.Marshal(string(b))
 }
@@ -150,7 +150,7 @@ type Sent struct {
 func SentTo(c *http.Client) []Sent {
 	k, ok := c.Transport.(interface{ kept() []Sent })
 	if !ok {
-		panic("httpstub: SentTo takes a client New or Cassette returned")
+		panic("stub: SentTo takes a client New or Cassette returned")
 	}
 	return k.kept()
 }
@@ -230,11 +230,11 @@ func (s *stub) take(req *http.Request, body []byte) (Exchange, error) {
 		why = append(why, "passes no check: "+strings.Join(reasons, "; "))
 	}
 	if len(why) == 0 {
-		s.t.Errorf("httpstub: unexpected %s %s", req.Method, url)
-		return Exchange{}, fmt.Errorf("httpstub: unexpected %s %s", req.Method, url)
+		s.t.Errorf("stub: unexpected %s %s", req.Method, url)
+		return Exchange{}, fmt.Errorf("stub: unexpected %s %s", req.Method, url)
 	}
-	s.t.Errorf("httpstub: %s %s %s", req.Method, url, strings.Join(why, "\nand "))
-	return Exchange{}, fmt.Errorf("httpstub: no exchange takes %s %s", req.Method, url)
+	s.t.Errorf("stub: %s %s %s", req.Method, url, strings.Join(why, "\nand "))
+	return Exchange{}, fmt.Errorf("stub: no exchange takes %s %s", req.Method, url)
 }
 
 // Restartable is a server a test restarts: it answers each request through the client of its last Restart, a strict
@@ -263,7 +263,7 @@ func (s *stub) unanswered() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, e := range s.pending {
-		s.t.Errorf("httpstub: expected %s %s, which the test never sent", e.Request.Method, e.Request.URL)
+		s.t.Errorf("stub: expected %s %s, which the test never sent", e.Request.Method, e.Request.URL)
 	}
 }
 
@@ -288,7 +288,7 @@ func read(body io.ReadCloser) ([]byte, error) {
 	return b, errors.Join(err, body.Close())
 }
 
-var record = flag.Bool("record", false, "httpstub: send each cassette's requests to the network, and rewrite the cassette")
+var record = flag.Bool("record", false, "stub: send each cassette's requests to the network, and rewrite the cassette")
 
 // Cassette returns a client that answers from the cassette file as New answers its exchanges. Under -record it
 // sends each request to the network instead and, when the test ends, writes what was sent and answered to file,
@@ -304,11 +304,11 @@ func Cassette(t testing.TB, file string) *http.Client {
 	}
 	data, err := os.ReadFile(file)
 	if err != nil {
-		t.Fatalf("httpstub: %v: record it with go test -run %s -record", err, t.Name())
+		t.Fatalf("stub: %v: record it with go test -run %s -record", err, t.Name())
 	}
 	var exchanges []Exchange
 	if err := json.Unmarshal(data, &exchanges); err != nil {
-		t.Fatalf("httpstub: %s: %v", file, err)
+		t.Fatalf("stub: %s: %v", file, err)
 	}
 	return New(t, exchanges...)
 }

@@ -23,8 +23,8 @@ import (
 	"telephone.computer/server/replica"
 	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
+	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/logging"
-	"telephone.computer/shared/logtest"
 	"telephone.computer/shared/sqltx"
 )
 
@@ -130,7 +130,7 @@ func TestADeletedAccountsErasureFinishesThroughEveryFailure(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
-				log := logtest.New(t)
+				log := sink.New(t)
 				f := control.Open(t)
 				s := serve(f, log)
 				dir := t.TempDir()

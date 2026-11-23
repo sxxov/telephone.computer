@@ -19,14 +19,14 @@ import (
 	"telephone.computer/server/store/storetest"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
+	"telephone.computer/shared/harness/sink"
+	"telephone.computer/shared/harness/templates"
 	"telephone.computer/shared/logging"
-	"telephone.computer/shared/logtest"
 	"telephone.computer/shared/procedure"
-	"telephone.computer/shared/sqlitetest"
 )
 
 // control is control.db as the server opens it.
-var control = sqlitetest.New(store.OpenControl)
+var control = templates.New(store.OpenControl)
 
 // The gate admits SignIn without a session, and every other call only with a live session as a bearer token, which
 // the call then runs as. Any other header is refused with ErrSignIn before a handler, by its digest lookup alone, and
@@ -57,7 +57,7 @@ func TestTheGateAdmitsOnlyALiveSession(t *testing.T) {
 	if got := session.CallerOf(admitted); got != want {
 		t.Errorf("the call runs as %+v, want %+v", got, want)
 	}
-	made := strings.Repeat(logtest.Sentinel, 2)[:len(live)]
+	made := strings.Repeat(sink.Sentinel, 2)[:len(live)]
 	for name, authorization := range map[string]string{
 		"no session": "", "a made-up session": "Bearer " + made, "a session too long": "Bearer " + live + "A",
 		"a session too short": "Bearer " + live[1:], "a session sent as Basic": "Basic " + live,
@@ -69,7 +69,7 @@ func TestTheGateAdmitsOnlyALiveSession(t *testing.T) {
 			if !errors.Is(err, session.ErrSignIn) {
 				t.Fatalf("the call = %v, want %v", err, session.ErrSignIn)
 			}
-			if form, holds := logtest.Holds(err.Error()); holds || strings.Contains(err.Error(), live) {
+			if form, holds := sink.Holds(err.Error()); holds || strings.Contains(err.Error(), live) {
 				t.Errorf("the refusal quotes the session %s: %v", form, err)
 			}
 		})

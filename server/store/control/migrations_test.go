@@ -14,7 +14,7 @@ import (
 	"telephone.computer/server/store/control"
 	controldb "telephone.computer/server/store/control/gen"
 	apiv1 "telephone.computer/shared/gen/api/v1"
-	"telephone.computer/shared/sqlitetest"
+	"telephone.computer/shared/harness/templates"
 	"telephone.computer/shared/sqltx"
 )
 
@@ -40,7 +40,7 @@ func before(t *testing.T, name string) fstest.MapFS {
 func TestWorkScheduledBeforeKindsWereAnEnumSurvivesTheirMigration(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "control.db")
-	old, err := sqlitetest.Mattn(t.Context(), path)
+	old, err := templates.Mattn(t.Context(), path)
 	if err != nil {
 		t.Fatal(err)
 	}

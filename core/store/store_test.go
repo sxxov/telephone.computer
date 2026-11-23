@@ -19,11 +19,11 @@ import (
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/shared/chatkey"
-	"telephone.computer/shared/sqlitetest"
+	"telephone.computer/shared/harness/templates"
 )
 
 // coreSQLite is the template of the files Open makes: migrated core.sqlite, opened by the core's own driver.
-var coreSQLite = sqlitetest.New(Open)
+var coreSQLite = templates.New(Open)
 
 const testNetwork = "testnet"
 

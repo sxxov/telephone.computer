@@ -9,8 +9,8 @@ import (
 	waLog "go.mau.fi/whatsmeow/util/log"
 
 	"telephone.computer/core/bridge"
+	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/logging"
-	"telephone.computer/shared/logtest"
 )
 
 // whatsmeow logs through the waLog that mautrix-whatsapp builds on each login's zerolog (connector/client.go's
@@ -18,11 +18,11 @@ import (
 func TestWhatsmeowsLinesKeepNoneOfTheirText(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		out := logtest.New(t)
+		out := sink.New(t)
 		log := waLog.Zerolog(bridge.Zerolog(logging.New(out))).Sub("Client")
-		log.Warnf("Failed to decrypt message from %s", logtest.Sentinel+"@s.whatsapp.net")
-		log.Errorf("Error handling receipt: %v", errors.New(logtest.Sentinel))
-		logtest.Clean(t, out, logtest.Line(slog.LevelWarn, bridge.UpstreamMessage)+"}",
-			logtest.Line(slog.LevelError, bridge.UpstreamMessage)+"}")
+		log.Warnf("Failed to decrypt message from %s", sink.Sentinel+"@s.whatsapp.net")
+		log.Errorf("Error handling receipt: %v", errors.New(sink.Sentinel))
+		sink.Clean(t, out, sink.Line(slog.LevelWarn, bridge.UpstreamMessage)+"}",
+			sink.Line(slog.LevelError, bridge.UpstreamMessage)+"}")
 	})
 }

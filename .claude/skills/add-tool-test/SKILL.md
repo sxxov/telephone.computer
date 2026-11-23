@@ -9,7 +9,7 @@ description: Write a test of our tooling: a Go analyzer, a Kotlin rule, an arch 
 1. A bug fix or a new rule starts here: mark what the test must find, and watch it fail.
 2. Analyzer: `analysistest`, `// want` marks in `testdata/src/<pkg>`; build-excluded files: `tools/driver/marks.go`,
    whose line holds a mark for each finding there: `// want "a" // want "b"`.
-   A run that must fail: `analysistest.Run` with a recording `analysistest.Testing` (`shared/logtest#T`), over a
+   A run that must fail: `analysistest.Run` with a recording `analysistest.Testing` (`shared/harness/sink#T`), over a
    second root (`testdata/<case>/src`), asserting the error it records.
 3. A test that hands go list a folder of its testdata (`analysistest.Run`, `tools/workspace/list.go#List`,
    `tools/driver/driver.go#Run`): name the folder through `tools/internal/fixture/listed.go#Listed`, which

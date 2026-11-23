@@ -8,7 +8,7 @@ import (
 	"net/url"
 	"testing"
 
-	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/harness/sink"
 )
 
 // An Err hands its error back only into a target of a concrete type the caller names, such as the *url.Error an HTTP
@@ -59,7 +59,7 @@ func TestErrHandsItsErrorOnlyToAConcreteTarget(t *testing.T) {
 			if found != tc.found {
 				t.Errorf("found %v, want %v", found, tc.found)
 			}
-			if form, held := logtest.Holds(printed); held {
+			if form, held := sink.Holds(printed); held {
 				t.Errorf("leaked, %s: %s", form, printed)
 			}
 		})

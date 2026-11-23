@@ -5,7 +5,7 @@ import (
 
 	"telephone.computer/server/config"
 	"telephone.computer/server/replica"
-	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/sensitive"
 )
 
@@ -13,7 +13,7 @@ import (
 // when the SDK asks for its credentials. A failure says whether the key matched, never what it is.
 func TestTheBucketSignsWithTheConfiguredKey(t *testing.T) {
 	t.Parallel()
-	key := "tsec_" + logtest.Sentinel
+	key := "tsec_" + sink.Sentinel
 	c := config.Replica{
 		Bucket: "backups", Prefix: "data", Endpoint: "https://fly.storage.tigris.dev", Region: "auto",
 		AccessKeyID: "tid_example", SecretAccessKey: sensitive.NewSecret(key),

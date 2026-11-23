@@ -20,8 +20,8 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
-	"telephone.computer/shared/goldentest"
-	"telephone.computer/shared/logtest"
+	"telephone.computer/core/harness/golden"
+	"telephone.computer/shared/harness/sink"
 )
 
 // wireHex is a value's bytes in testdata/wire.txt, in hex: what the Go core encodes, and what the Swift and Kotlin
@@ -96,13 +96,13 @@ func TestWireBytesTheAppsDecode(t *testing.T) {
 	}
 	lines := map[string]string{"delimited": delimitedHex(t, values["changes"], values["time_zone"])}
 	for name, m := range values {
-		lines[name] = goldentest.Hex(t, m)
+		lines[name] = golden.Hex(t, m)
 	}
 	var wire strings.Builder
 	for _, name := range slices.Sorted(maps.Keys(lines)) {
 		fmt.Fprintf(&wire, "%s %s\n", name, lines[name])
 	}
-	goldentest.Check(t, "testdata/wire.txt", []byte(wire.String()))
+	golden.Check(t, "testdata/wire.txt", []byte(wire.String()))
 }
 
 // delimitedHex is ms as protodelim writes a stream of them, deterministically, in hex.
@@ -261,7 +261,7 @@ func TestAHostCallEndsWithItsContext(t *testing.T) {
 // refuses, which fails with the app's error alone.
 func TestTheHostClientsErrorsQuoteNoSecret(t *testing.T) {
 	t.Parallel()
-	token := "session-" + logtest.Sentinel
+	token := "session-" + sink.Sentinel
 	answer, err := proto.Marshal(found(token))
 	if err != nil {
 		t.Fatal(err)
@@ -290,7 +290,7 @@ func TestTheHostClientsErrorsQuoteNoSecret(t *testing.T) {
 			continue
 		}
 		for _, printed := range []string{err.Error(), fmt.Sprintf("%+v", err), fmt.Sprintf("%#v", err)} {
-			if form, holds := logtest.Holds(printed); holds {
+			if form, holds := sink.Holds(printed); holds {
 				t.Errorf("%s: the error quotes the session token, %s: %s", name, form, printed)
 			}
 		}

@@ -15,7 +15,7 @@ import (
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/core/sync/windowtest"
 	apiv1 "telephone.computer/shared/gen/api/v1"
-	"telephone.computer/shared/httpstub"
+	"telephone.computer/shared/harness/stub"
 )
 
 // other is a second chat of the account's.
@@ -71,8 +71,8 @@ func TestRefreshKeepsTheStateAndNamesItsETag(t *testing.T) {
 			t.Fatal(err)
 		}
 		s := coreSQLite.Open(t)
-		for i, e := range []httpstub.Exchange{first, unchanged} {
-			got, err := syncOf(s, httpstub.New(t, e).Transport, hosttest.Host{Token: "t"}).Refresh(t.Context())
+		for i, e := range []stub.Exchange{first, unchanged} {
+			got, err := syncOf(s, stub.New(t, e).Transport, hosttest.Host{Token: "t"}).Refresh(t.Context())
 			if err != nil || !got.funded.Funds(windowtest.ChatKey) || got.funded.Funds(other) || got.etag != tag {
 				t.Errorf("refresh %d = %+v, %v; want windowtest.ChatKey's chat under the ETag %s", i+1, got, err, tag)
 			}
@@ -141,7 +141,7 @@ func TestANewStateForgetsWhatItNoLongerAssigns(t *testing.T) {
 				if err := errors.Join(err1, err2, err3); err != nil {
 					t.Fatal(err)
 				}
-				windows := syncOf(s, httpstub.New(t, first, next).Transport, hosttest.Host{Token: "t"})
+				windows := syncOf(s, stub.New(t, first, next).Transport, hosttest.Host{Token: "t"})
 				if _, err := windows.Refresh(t.Context()); err != nil {
 					t.Fatal(err)
 				}
@@ -201,7 +201,7 @@ func TestARefusedChatPlansAgainOnceAnotherAnswerFundsIt(t *testing.T) {
 		if err := errors.Join(err1, err2, err3, err4, err5); err != nil {
 			t.Fatal(err)
 		}
-		windows := syncOf(s, httpstub.New(t, first, refused, unchanged, again, acknowledged).Transport,
+		windows := syncOf(s, stub.New(t, first, refused, unchanged, again, acknowledged).Transport,
 			hosttest.Host{Token: "t"})
 		for range 3 {
 			assigned, err := windows.Refresh(t.Context())

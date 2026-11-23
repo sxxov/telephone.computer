@@ -14,10 +14,10 @@ import (
 	"go.mau.fi/whatsmeow/types/events"
 	"google.golang.org/protobuf/proto"
 
+	"telephone.computer/core/harness/golden"
 	"telephone.computer/core/replay"
 	"telephone.computer/core/replay/replaytest"
-	"telephone.computer/shared/goldentest"
-	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/harness/sink"
 )
 
 // The fake serves phone-sends, line by line, to a linked bare whatsmeow client, and whatsmeow's own handlers dispatch
@@ -30,7 +30,7 @@ func TestTheFakeServesPhoneSendsThroughWhatsmeow(t *testing.T) {
 	t.Parallel()
 	entries := recordedCase(t, "phone-sends")
 	synctest.Test(t, func(t *testing.T) {
-		checked := &logtest.T{TB: t}
+		checked := &sink.T{TB: t}
 		defer func() {
 			if reported := checked.End(); len(reported) > 0 {
 				t.Errorf("the fake reported %q", reported)
@@ -40,7 +40,7 @@ func TestTheFakeServesPhoneSendsThroughWhatsmeow(t *testing.T) {
 		account := firstMessage(t, entries).Info
 		client := server.LinkedWithLID(account.RecipientAlt.User, recordedCompanion(t, entries))
 		served := &phoneSends{t: t, server: server, client: client, seen: Watch(client),
-			sink: &sink{aliases: map[string]string{}}}
+			matrix: &matrix{aliases: map[string]string{}}}
 		for _, entry := range entries {
 			served.serve(entry)
 		}
@@ -51,7 +51,7 @@ func TestTheFakeServesPhoneSendsThroughWhatsmeow(t *testing.T) {
 		if lid.ToNonAD() != account.Sender || lid.Device != client.Store.GetJID().Device {
 			t.Errorf("the companion's LID is %s, want the account's %s", lid, account.Sender)
 		}
-		goldentest.Check(t, "../testdata/phone-sends/sink.golden", []byte(served.sink.out.String()))
+		golden.Check(t, "../testdata/phone-sends/sink.golden", []byte(served.matrix.out.String()))
 	})
 }
 
@@ -93,7 +93,7 @@ type phoneSends struct {
 	client    *whatsmeow.Client
 	seen      *Dispatched
 	connected bool
-	sink      *sink
+	matrix    *matrix
 }
 
 // serve has the fake do what makes the client dispatch entry's event, then takes that event. A kind it cannot serve
@@ -144,7 +144,7 @@ func (p *phoneSends) take(entry replay.Entry) {
 	if err := Compare(event, entry.Decoded); err != nil {
 		p.t.Errorf("line %d: %v", entry.Seq, err)
 	}
-	p.sink.handle(event)
+	p.matrix.handle(event)
 }
 
 // send has the client send the line's message as it did, with the line's ID, and the fake acknowledge it as it was;
@@ -175,15 +175,15 @@ func (p *phoneSends) send(entry replay.Entry, line *replay.SendResult) {
 	}
 }
 
-// sink stands in for the Matrix side: one line per event it is handed, with the shape a product row takes from it.
+// matrix stands in for the Matrix side: one line per event it is handed, with the shape a product row takes from it.
 // Accounts are aliases in order of appearance and text is its length in runes, so the golden holds no content, id,
 // number, name or time: only structure (devices, servers, receipt and media types, counts).
-type sink struct {
+type matrix struct {
 	out     strings.Builder
 	aliases map[string]string
 }
 
-func (s *sink) handle(evt any) {
+func (s *matrix) handle(evt any) {
 	fmt.Fprintf(&s.out, "%T", evt)
 	switch evt := evt.(type) {
 	case *events.Message:
@@ -205,7 +205,7 @@ func (s *sink) handle(evt any) {
 }
 
 // alias names an account by the order it first appeared in, keeping its server and device: a1@lid, a2:3@s.whatsapp.net.
-func (s *sink) alias(jid types.JID) string {
+func (s *matrix) alias(jid types.JID) string {
 	if jid.IsEmpty() {
 		return "none"
 	}

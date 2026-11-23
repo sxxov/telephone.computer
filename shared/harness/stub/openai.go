@@ -1,4 +1,4 @@
-package httpstub
+package stub
 
 import (
 	"encoding/json"
@@ -81,7 +81,7 @@ func JSON(t testing.TB, status int, v any) Response {
 	t.Helper()
 	body, err := json.Marshal(v)
 	if err != nil {
-		t.Errorf("httpstub: %v", err)
+		t.Errorf("stub: %v", err)
 	}
 	return Response{Status: status, Header: http.Header{"Content-Type": {"application/json"}}, Body: body}
 }

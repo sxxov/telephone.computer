@@ -1,4 +1,4 @@
-package httpstub
+package stub
 
 import (
 	"bytes"
@@ -65,7 +65,7 @@ func (r *recorder) RoundTrip(req *http.Request) (*http.Response, error) {
 		return nil, err
 	}
 	if where, ok := urlCredential(req.URL); ok {
-		err := fmt.Errorf("httpstub: refused to record %s %s%s: %s may hold a credential, which the cassette would "+
+		err := fmt.Errorf("stub: refused to record %s %s%s: %s may hold a credential, which the cassette would "+
 			"keep; send it in a header", req.Method, req.URL.Host, req.URL.Path, where)
 		r.t.Error(err)
 		return nil, err
@@ -172,7 +172,7 @@ func (r *recorder) write(file string) error {
 	}
 	data, err := json.MarshalIndent(exchanges, "", "  ")
 	if err != nil {
-		return fmt.Errorf("httpstub: %s: %w", file, err)
+		return fmt.Errorf("stub: %s: %w", file, err)
 	}
 	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
 		return err

@@ -1,5 +1,5 @@
 // Package sentrytest checks what server/sentry sends, in any package's tests: Sent is the exchange of an envelope
-// Sentry's endpoint takes, which httpstub.New answers, judged by what its event holds and by what neither the event nor
+// Sentry's endpoint takes, which stub.New answers, judged by what its event holds and by what neither the event nor
 // a header may hold, and Judged also by the test's own judge.
 package sentrytest
 
@@ -13,33 +13,33 @@ import (
 	"strings"
 
 	"telephone.computer/server/config"
-	"telephone.computer/shared/httpstub"
-	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/harness/sink"
+	"telephone.computer/shared/harness/stub"
 )
 
-// Project is the Sentry project a test reports to: its endpoint is Sentry's own, which only httpstub.New answers in a
+// Project is the Sentry project a test reports to: its endpoint is Sentry's own, which only stub.New answers in a
 // test, so nothing leaves the process. A test whose events must name another environment sets its own.
 var Project = config.Reports{
 	Endpoint: "https://o0.ingest.us.sentry.io/api/1/envelope/", Key: "0123456789abcdef", Environment: "test",
 }
 
 // Taken is Sentry's answer to an envelope it takes.
-var Taken = httpstub.Response{Status: http.StatusOK}
+var Taken = stub.Response{Status: http.StatusOK}
 
 // Sent is the exchange of an envelope project's endpoint takes, with the project's key, answered with answer. An
 // envelope's event id and sent time are new on every send, so its event is checked rather than matched: it holds each
-// of want, and neither it nor any header holds the content, in any form logtest.Holds finds, or any of leaks. A refusal
+// of want, and neither it nor any header holds the content, in any form sink.Holds finds, or any of leaks. A refusal
 // names the header, never its value, which may be a credential.
-func Sent(project config.Reports, leaks []string, answer httpstub.Response, want ...string) httpstub.Exchange {
+func Sent(project config.Reports, leaks []string, answer stub.Response, want ...string) stub.Exchange {
 	return Judged(project, leaks, answer, func(string) error { return nil }, want...)
 }
 
 // Judged is the exchange Sent is, whose event judge must pass too, once it holds each of want: judge gets the event's
 // JSON line, and judges what holding lines cannot, such as every key the event has.
-func Judged(project config.Reports, leaks []string, answer httpstub.Response, judge func(event string) error,
+func Judged(project config.Reports, leaks []string, answer stub.Response, judge func(event string) error,
 	want ...string,
-) httpstub.Exchange {
-	return httpstub.Checked(http.MethodPost, project.Endpoint, func(header http.Header, body []byte) error {
+) stub.Exchange {
+	return stub.Checked(http.MethodPost, project.Endpoint, func(header http.Header, body []byte) error {
 		if kind := header.Get("Content-Type"); kind != "application/x-sentry-envelope" {
 			return fmt.Errorf("sent with Content-Type %q, want application/x-sentry-envelope", kind)
 		}
@@ -70,10 +70,10 @@ func Judged(project config.Reports, leaks []string, answer httpstub.Response, ju
 	}, answer)
 }
 
-// leaked is what text holds that nothing sent to Sentry may: the content, in any form logtest.Holds finds, or one of
+// leaked is what text holds that nothing sent to Sentry may: the content, in any form sink.Holds finds, or one of
 // leaks, quoted. It is empty when text holds neither.
 func leaked(text string, leaks []string) string {
-	if form, holds := logtest.Holds(text); holds {
+	if form, holds := sink.Holds(text); holds {
 		return "content, " + form
 	}
 	for _, leak := range leaks {

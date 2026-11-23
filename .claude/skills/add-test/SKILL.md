@@ -13,18 +13,18 @@ description: Write a test of product code, named for the behaviour and placed by
    table of named cases, with `t.Parallel()` in the test and in each case. Then fake only what the case needs:
    - time: run the case in `synctest.Test`, whose clock starts at 2000-01-01 UTC and moves only when every goroutine
      in it waits; a `time.Sleep` there advances it at once. A fake it calls talks over `net.Pipe`, never a socket;
-   - SQLite: a package variable `sqlitetest.New(open)` of the product's opener; `Open(t)` per test, in its bubble;
-   - HTTP: hand `httpstub.New(t, exchanges...)` to the code as its client, with bodies from generated types, or
+   - SQLite: a package variable `templates.New(open)` of the product's opener; `Open(t)` per test, in its bubble;
+   - HTTP: hand `stub.New(t, exchanges...)` to the code as its client, with bodies from generated types, or
      `Checked` for a body that differs on every send. A server in the bubble runs on `httptest.NewTestServer`;
-   - OpenAI: `httpstub.Cassette(t, "testdata/<name>.json")` on synthetic inputs, never a real chat, recorded once with
+   - OpenAI: `stub.Cassette(t, "testdata/<name>.json")` on synthetic inputs, never a real chat, recorded once with
      `-record` (paid, owner-authorized) and committed with the security engineer's dated stamp for its exact bytes
      (T8). An answer the case picks wraps its text in a recorded envelope; a bare status or header is HTTP's, so a
      case may write it;
    - a race: start the racers in the bubble, wait on a `sync.WaitGroup`, and assert the one outcome. An interleaving
      the bubble cannot force is closed by construction, and the commit body shows it failing with its window widened;
-   - kill -9: `killtest.Killed(t, path, child)` re-runs the test and kills it after `child`; one death per test;
-   - C21: send `logtest.Sentinel` as the content; log to `logtest.New(t)`, made before the server, so it is checked
-     again once the server closes. Check each answer with `logtest.Holds`, the log with `logtest.Clean(t, w, line)`.
+   - kill -9: `killer.Killed(t, path, child)` re-runs the test and kills it after `child`; one death per test;
+   - C21: send `sink.Sentinel` as the content; log to `sink.New(t)`, made before the server, so it is checked
+     again once the server closes. Check each answer with `sink.Holds`, the log with `sink.Clean(t, w, line)`.
 3. Go output the apps consume: a Go test writes it to `tools/codegen/testdata/<name>.txt` with `-update` (a case per
    line, its values in `Hex`) and fails on drift; the apps' tests apply each case with their own code, never a Go copy
    of it. A vector only the apps check gets `name value` lines added by hand (`tools/codegen/testdata/deeplinks.txt`).
@@ -34,16 +34,18 @@ description: Write a test of product code, named for the behaviour and placed by
 6. A helper that fakes time, HTTP, a database or the LLM, or that a second package's tests need, goes in a harness
    package (`tools/internal/scope/scope.go#Harness`), named in one word for the stand-in it plays, never `<pkg>test`
    (proposal 0029). Only tests import one; its
-   own test uses `logtest.T`. Setup that one package's tests share stays beside them; it may take the test's
+   own test uses `sink.T`. Setup that one package's tests share stays beside them; it may take the test's
    `*testing.T` and fail it, but never calls `t.Helper()`, which marks a harness helper, so `mise run audit` counts
    none.
 
 ## Reference
-- `shared/testsamples/sample_test.go#TestSampleL1AStaleStateIsAskedForAgain`: L1, the clock and the strict stub.
-- `shared/testsamples/sample_test.go#TestSampleL4RacingUploadsOfOneWindowAskTheModelOnce`: L4, racing uploads, C21.
+- `core/sync/state_test.go#TestANewStateForgetsWhatItNoLongerAssigns`: L1, a table of cases, the clock and the strict
+  stub.
+- `server/chats/races_test.go#TestRacingWindowsOfOneChat`: L4, racing uploads. C21:
+  `server/chats/chats_test.go#TestASpendLimitKeepsTheWindow`.
 - Code that drives bridgev2, at L1: bridgev2's own Bridge in a test, `core/bridge/bridgetest/bridgetest.go#Start`.
-- The harness: `shared/sqlitetest/sqlitetest.go#Template` (over `store.OpenControl`), `shared/logtest/logtest.go#Clean`
-  (and `Holds`), `shared/httpstub/httpstub.go#Cassette` (and `Checked`), `shared/goldentest/goldentest.go#Check` (and
+- The harness: `shared/harness/templates/templates.go#Template` (over `store.OpenControl`), `shared/harness/sink/sink.go#Clean`
+  (and `Holds`), `shared/harness/stub/stub.go#Cassette` (and `Checked`), `core/harness/golden/golden.go#Check` (and
   `Hex`), `server/store/storetest` and `server/api/apitest`; `shared/sqltx/migrate_test.go#TestUp` on SQLite.
 - A handler's L4 test: `server/api/apitest/apitest.go#Admitted`, `server/authz/authztest`, `server/replica/replicatest`.
 - `android/core-client/src/test/kotlin/computer/telephone/coreclient/WireTest.kt#observedChangesApplyInOrder` (JUnit 5,

@@ -9,7 +9,7 @@ import (
 	"maunium.net/go/mautrix/event"
 
 	coredb "telephone.computer/core/store/gen"
-	"telephone.computer/shared/sqlitetest"
+	"telephone.computer/shared/harness/templates"
 )
 
 // past is a message of one part in a chat's history, which a sender sent at their nth time.
@@ -74,7 +74,7 @@ func TestAChatsHistoryArrivesInOneBatch(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			b, err := start(t.Context(), coreSQLite.Open(t), sqlitetest.Empty.Open(t),
+			b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t),
 				&network{info: bridgev2.ChatInfo{CanBackfill: true}, history: tc.history})
 			if err != nil {
 				t.Fatal(err)

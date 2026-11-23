@@ -186,8 +186,8 @@ var Cgo []string
 // the core meets it. They alone hold the tests' shared helpers, and they decode their own fixture files, which is
 // where those enter.
 var Harness = []string{
-	Root + "/shared/sqlitetest", Root + "/shared/httpstub", Root + "/shared/logtest", Root + "/shared/killtest",
-	Root + "/shared/goldentest", Root + "/server/store/storetest", Root + "/server/api/apitest",
+	Root + "/shared/harness/templates", Root + "/shared/harness/stub", Root + "/shared/harness/sink",
+	Root + "/shared/harness/killer", Root + "/core/harness/golden", Root + "/server/store/storetest", Root + "/server/api/apitest",
 	Root + "/server/replica/replicatest", Root + "/server/authz/authztest", Replay + "/replaytest",
 	Networks + "/whatsapp/whatsapptest", Root + "/server/sentry/sentrytest", Root + "/core/bridge/bridgetest",
 	Root + "/core/sync/windowtest", Root + "/core/host/hosttest", Root + "/server/push/fcm/fcmtest",

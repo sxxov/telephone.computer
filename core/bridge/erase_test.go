@@ -13,8 +13,8 @@ import (
 
 	"telephone.computer/core/store"
 	coredb "telephone.computer/core/store/gen"
-	"telephone.computer/shared/logtest"
-	"telephone.computer/shared/sqlitetest"
+	"telephone.computer/shared/harness/sink"
+	"telephone.computer/shared/harness/templates"
 )
 
 func TestDeletingAChatOrAccountErasesItsContentWithTheStoreOpen(t *testing.T) {
@@ -40,24 +40,24 @@ func TestDeletingAChatOrAccountErasesItsContentWithTheStoreOpen(t *testing.T) {
 					t.Error(err)
 				}
 			})
-			b, err := start(ctx, s, sqlitetest.Empty.Open(t), &network{})
+			b, err := start(ctx, s, templates.Empty.Open(t), &network{})
 			if err != nil {
 				t.Fatal(err)
 			}
 			t.Cleanup(b.bridge.Stop)
-			if err := b.send(sent(dm, "m1", alice, 1, text(logtest.Sentinel))); err != nil {
+			if err := b.send(sent(dm, "m1", alice, 1, text(sink.Sentinel))); err != nil {
 				t.Fatal("the bridge could not write the first message")
 			}
 			// Copy the first message into core.sqlite while the store stays open, then put another in the WAL.
 			if err := s.Erase(ctx, func(*coredb.Queries) error { return nil }); err != nil {
 				t.Fatal(err)
 			}
-			if err := b.send(sent(dm, "m2", alice, 2, text(logtest.Sentinel))); err != nil {
+			if err := b.send(sent(dm, "m2", alice, 2, text(sink.Sentinel))); err != nil {
 				t.Fatal("the bridge could not write the second message")
 			}
 			files := []string{path, path + "-wal"}
 			for _, file := range files {
-				if _, held, err := logtest.FileHolds(file); err != nil || !held {
+				if _, held, err := sink.FileHolds(file); err != nil || !held {
 					t.Fatalf("%s holds none of the marker before deletion (%v)", filepath.Base(file), err)
 				}
 			}
@@ -69,7 +69,7 @@ func TestDeletingAChatOrAccountErasesItsContentWithTheStoreOpen(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, file := range files {
-				if form, held, err := logtest.FileHolds(file); err != nil || held {
+				if form, held, err := sink.FileHolds(file); err != nil || held {
 					t.Errorf("%s after deletion holds marker: %t (%s), error: %v", filepath.Base(file), held, form, err)
 				}
 			}
@@ -86,7 +86,7 @@ func TestDeletingAChatOrAccountErasesItsContentWithTheStoreOpen(t *testing.T) {
 // find it.
 func TestADeletedMessagesTextLeavesCoreSQLiteAndItsWAL(t *testing.T) {
 	t.Parallel()
-	long := strings.Repeat(logtest.Sentinel+" ", 200)
+	long := strings.Repeat(sink.Sentinel+" ", 200)
 	// The user's reply m2 carries its copy of m1, which arrives after it with other text.
 	reply := quoting("m1", sent(dm, "m2", me, 2, text("hello")))
 	reply.Data.ReplyToUser, reply.Data.ReplyToQuote = alice.Sender, text(long)
@@ -114,7 +114,7 @@ func TestADeletedMessagesTextLeavesCoreSQLiteAndItsWAL(t *testing.T) {
 					t.Error(err)
 				}
 			})
-			b, err := start(t.Context(), s, sqlitetest.Empty.Open(t), &network{})
+			b, err := start(t.Context(), s, templates.Empty.Open(t), &network{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -122,14 +122,14 @@ func TestADeletedMessagesTextLeavesCoreSQLiteAndItsWAL(t *testing.T) {
 			if err := b.send(tc.arrive...); err != nil {
 				t.Fatal(err)
 			}
-			if _, held, err := logtest.FileHolds(path + "-wal"); err != nil || !held {
+			if _, held, err := sink.FileHolds(path + "-wal"); err != nil || !held {
 				t.Fatalf("the WAL holds none of the message to begin with (%v)", err)
 			}
 			if err := b.send(tc.deleted); err != nil {
 				t.Fatal(err)
 			}
 			for _, p := range []string{path, path + "-wal"} {
-				if form, held, err := logtest.FileHolds(p); err != nil || held {
+				if form, held, err := sink.FileHolds(p); err != nil || held {
 					t.Errorf("once the delete is handled, %s holds the text (%s), %v", filepath.Base(p), form, err)
 				}
 			}

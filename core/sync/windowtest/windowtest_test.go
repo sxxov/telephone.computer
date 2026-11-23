@@ -17,8 +17,8 @@ import (
 	coresync "telephone.computer/core/sync"
 	"telephone.computer/core/sync/windowtest"
 	apiv1 "telephone.computer/shared/gen/api/v1"
-	"telephone.computer/shared/httpstub"
-	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/harness/sink"
+	"telephone.computer/shared/harness/stub"
 )
 
 // The server's answers are what the core's client reads from them: a receipt, a delay, a refusal with its code and
@@ -41,8 +41,8 @@ func TestTheClientReadsTheServersAnswers(t *testing.T) {
 	if err := errors.Join(err1, err2, err3, err4, err5, err6); err != nil {
 		t.Fatal(err)
 	}
-	stub := httpstub.New(t, answered, pending, refused, state, unchanged, failed)
-	client := coresync.NewClient(stub.Transport, windowtest.Server, hosttest.Host{Token: "t"}.Client())
+	stubbed := stub.New(t, answered, pending, refused, state, unchanged, failed)
+	client := coresync.NewClient(stubbed.Transport, windowtest.Server, hosttest.Host{Token: "t"}.Client())
 	if got, err := client.UploadWindow(t.Context(), req); err != nil || !proto.Equal(got, windowtest.Receipt) {
 		t.Errorf("the first upload = %v, %v; want the receipt", got, err)
 	}
@@ -78,15 +78,15 @@ func TestSentSaysWhenEachReadAndUploadReachedTheServer(t *testing.T) {
 			t.Fatal(err)
 		}
 		start := time.Now()
-		stub := httpstub.New(t, answered, state)
-		client := coresync.NewClient(stub.Transport, windowtest.Server, hosttest.Host{Token: "t"}.Client())
+		stubbed := stub.New(t, answered, state)
+		client := coresync.NewClient(stubbed.Transport, windowtest.Server, hosttest.Host{Token: "t"}.Client())
 		_, err1 = client.UploadWindow(t.Context(), req)
 		time.Sleep(time.Minute)
 		_, _, _, err2 = client.GetState(t.Context(), "")
 		if err := errors.Join(err1, err2); err != nil {
 			t.Fatal(err)
 		}
-		reads, uploads, err := windowtest.Sent(stub, start)
+		reads, uploads, err := windowtest.Sent(stubbed, start)
 		if err != nil || !slices.Equal(reads, []time.Duration{time.Minute}) || !slices.Equal(uploads, []time.Duration{0}) {
 			t.Errorf("Sent = %v, %v, %v; want the read a minute after the upload, at once", reads, uploads, err)
 		}
@@ -117,8 +117,8 @@ func TestAStateIsAnsweredOnlyToTheETagItNames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	failed := &logtest.T{TB: t}
-	client := coresync.NewClient(httpstub.New(failed, unchanged).Transport, windowtest.Server,
+	failed := &sink.T{TB: t}
+	client := coresync.NewClient(stub.New(failed, unchanged).Transport, windowtest.Server,
 		hosttest.Host{Token: "t"}.Client())
 	if _, _, _, err := client.GetState(t.Context(), `"6"`); err == nil {
 		t.Error("a read naming another ETag was answered")

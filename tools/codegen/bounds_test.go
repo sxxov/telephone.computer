@@ -8,7 +8,7 @@ import (
 	"google.golang.org/protobuf/compiler/protogen"
 	"google.golang.org/protobuf/encoding/prototext"
 
-	"telephone.computer/shared/goldentest"
+	"telephone.computer/core/harness/golden"
 )
 
 // boundsSchema states a bound of each kind the apps' types hold: text by its length, a repeated message by its count,
@@ -32,10 +32,10 @@ func TestEachBoundIsAConstantInEveryLanguage(t *testing.T) {
 	t.Parallel()
 	gen := plugin(t, boundsSchema)
 	goBounds(gen, generated(gen))
-	var golden strings.Builder
-	golden.WriteString("== Go\n")
+	var written strings.Builder
+	written.WriteString("== Go\n")
 	for _, f := range gen.Response().File {
-		golden.WriteString(f.GetContent())
+		written.WriteString(f.GetContent())
 	}
 	note := generated(gen)[0].Messages[0]
 	var swiftOut, kotlinOut strings.Builder
@@ -43,8 +43,8 @@ func TestEachBoundIsAConstantInEveryLanguage(t *testing.T) {
 		swiftBounds(&swiftOut, m)
 		kotlinBounds(&kotlinOut, m, "        ")
 	}
-	golden.WriteString("== Swift\n" + swiftOut.String() + "== Kotlin\n" + kotlinOut.String())
-	goldentest.Check(t, "testdata/bounds.txt", []byte(golden.String()))
+	written.WriteString("== Swift\n" + swiftOut.String() + "== Kotlin\n" + kotlinOut.String())
+	golden.Check(t, "testdata/bounds.txt", []byte(written.String()))
 
 	// Each app's file holds its bounds: Swift's in an extension of the struct, Kotlin's in the companion object.
 	apps := plugin(t, boundsSchema)

@@ -22,9 +22,9 @@ import (
 	"telephone.computer/server/store"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
-	"telephone.computer/shared/httpstub"
+	"telephone.computer/shared/harness/sink"
+	"telephone.computer/shared/harness/stub"
 	"telephone.computer/shared/logging"
-	"telephone.computer/shared/logtest"
 )
 
 // project is sentrytest's project, whose events the tests read as staging-v3's.
@@ -44,7 +44,7 @@ var taken = sentrytest.Taken
 
 // sent is the exchange of an envelope the project's endpoint takes, holding each of want and none of leaks
 // (sentrytest.Sent), answered with answer.
-func sent(answer httpstub.Response, want ...string) httpstub.Exchange {
+func sent(answer stub.Response, want ...string) stub.Exchange {
 	return sentrytest.Sent(project, leaks, answer, want...)
 }
 
@@ -64,7 +64,7 @@ func TestAFailedCallReachesSentryWithoutItsContent(t *testing.T) {
 	}{
 		"a panic": {
 			func(context.Context) (*apiv1.GetStateResponse, error) {
-				panic(errors.New(logtest.Sentinel + tenantFile))
+				panic(errors.New(sink.Sentinel + tenantFile))
 			},
 			[][]string{{
 				`"logentry":{"formatted":"` + logging.Panicked + `"}`, procedure,
@@ -83,18 +83,18 @@ func TestAFailedCallReachesSentryWithoutItsContent(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			log := logtest.New(t)
-			var events []httpstub.Exchange
+			log := sink.New(t)
+			var events []stub.Exchange
 			for _, want := range tc.events {
 				events = append(events, sent(taken, want...))
 			}
-			reports, err := sentry.New(project, httpstub.New(t, events...), logging.New(log))
+			reports, err := sentry.New(project, stub.New(t, events...), logging.New(log))
 			if err != nil {
 				t.Fatal(err)
 			}
 			authorized := connect.UnaryInterceptorFunc(func(next connect.UnaryFunc) connect.UnaryFunc {
 				return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
-					req.Header().Set("Authorization", "Bearer "+logtest.Sentinel)
+					req.Header().Set("Authorization", "Bearer "+sink.Sentinel)
 					return next(ctx, req)
 				}
 			})
@@ -116,8 +116,8 @@ func TestAFailedCallReachesSentryWithoutItsContent(t *testing.T) {
 func TestAReportLikeOneQueuedWithinEveryIsDropped(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		log := logtest.New(t)
-		up := httpstub.New(t, sent(taken, tag("set", store.ControlName)), sent(taken, tag("set", replica.TenantsSet)),
+		log := sink.New(t)
+		up := stub.New(t, sent(taken, tag("set", store.ControlName)), sent(taken, tag("set", replica.TenantsSet)),
 			sent(taken, tag("set", store.ControlName)))
 		reports, err := sentry.New(project, up, logging.New(log))
 		if err != nil {
@@ -158,13 +158,13 @@ func TestAfterSentryAsksForNoMoreNothingIsSentUntilItsTime(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
-				log := logtest.New(t)
-				limited := httpstub.Response{Status: http.StatusTooManyRequests, Header: http.Header{}}
+				log := sink.New(t)
+				limited := stub.Response{Status: http.StatusTooManyRequests, Header: http.Header{}}
 				if after := tc.after(time.Now()); after != "" {
 					limited.Header.Set("Retry-After", after)
 				}
 				// The dropped report, were it sent meanwhile, would pass neither exchange's check, which fails the test.
-				up := httpstub.New(t, sent(limited, tag("set", "refused")), sent(taken, tag("set", "sent")))
+				up := stub.New(t, sent(limited, tag("set", "refused")), sent(taken, tag("set", "sent")))
 				reports, err := sentry.New(project, up, logging.New(log))
 				if err != nil {
 					t.Fatal(err)
@@ -197,7 +197,7 @@ func TestAfterSentryAsksForNoMoreNothingIsSentUntilItsTime(t *testing.T) {
 func TestWithADSNABuildWithoutTrimpathGetsNoClient(t *testing.T) {
 	t.Parallel()
 	refusal := errors.New("built without -trimpath")
-	reports, err := sentry.Untrimmed(project, httpstub.New(t), logging.New(logtest.New(t)), refusal)
+	reports, err := sentry.Untrimmed(project, stub.New(t), logging.New(sink.New(t)), refusal)
 	if reports != nil || !errors.Is(err, refusal) {
 		t.Errorf("a build without -trimpath got a client: %t, with %v; want none, and %v", reports != nil, err, refusal)
 	}
@@ -207,7 +207,7 @@ func TestWithADSNABuildWithoutTrimpathGetsNoClient(t *testing.T) {
 func TestWithoutADSNNothingIsSent(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		reports, err := sentry.New(config.Reports{}, httpstub.New(t), logging.New(logtest.New(t)))
+		reports, err := sentry.New(config.Reports{}, stub.New(t), logging.New(sink.New(t)))
 		if err != nil {
 			t.Fatal(err)
 		}

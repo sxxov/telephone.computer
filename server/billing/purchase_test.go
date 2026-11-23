@@ -16,7 +16,7 @@ import (
 	"telephone.computer/server/authz"
 	controldb "telephone.computer/server/store/control/gen"
 	apiv1 "telephone.computer/shared/gen/api/v1"
-	"telephone.computer/shared/httpstub"
+	"telephone.computer/shared/harness/stub"
 	"telephone.computer/shared/sqltx"
 )
 
@@ -45,9 +45,9 @@ func TestAPurchasePaysForItsOwnersSpaceOnce(t *testing.T) {
 		now := time.Now()
 		expires := now.Add(month)
 		bought := AppleTransaction(bundle, apple1, product, ana, now.Add(-time.Hour), expires, now)
-		stub := httpstub.New(t, appleStatus(AppStoreProduction, apple1, bought, nil, appleActive),
+		stubbed := stub.New(t, appleStatus(AppStoreProduction, apple1, bought, nil, appleActive),
 			appleStatus(AppStoreProduction, apple1, bought, nil, appleActive))
-		b, err := newBench(t.Context(), func() *sqltx.File { return control.Open(t) }, stub)
+		b, err := newBench(t.Context(), func() *sqltx.File { return control.Open(t) }, stubbed)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -98,7 +98,7 @@ func TestAPurchasePaysForItsOwnersSpaceOnce(t *testing.T) {
 type verifyCase struct {
 	caller    string
 	steps     []verifyStep
-	exchanges func(now time.Time) []httpstub.Exchange
+	exchanges func(now time.Time) []stub.Exchange
 	code      connect.Code
 	why       error
 }
@@ -136,7 +136,7 @@ var verifyCases = map[string]verifyCase{
 		steps: []verifyStep{
 			{family, appleBought(apple1, product, ana, signed)}, {family, appleBought(apple2, product, ana, signed)},
 		},
-		exchanges: func(now time.Time) []httpstub.Exchange {
+		exchanges: func(now time.Time) []stub.Exchange {
 			return append(appleAnswers(apple1, product, ana)(now), appleAnswers(apple2, product, ana)(now)...)
 		},
 		code: connect.CodeFailedPrecondition, why: errSpacePaid,
@@ -151,27 +151,27 @@ func appleBought(original, product, user string, sign func(any) string) func(tim
 }
 
 // appleAnswers is the App Store Server API answering for that transaction, active.
-func appleAnswers(original, product, user string) func(time.Time) []httpstub.Exchange {
-	return func(now time.Time) []httpstub.Exchange {
+func appleAnswers(original, product, user string) func(time.Time) []stub.Exchange {
+	return func(now time.Time) []stub.Exchange {
 		bought := AppleTransaction(bundle, original, product, user, now.Add(-time.Hour), now.Add(month), now)
-		return []httpstub.Exchange{appleStatus(AppStoreProduction, original, bought, nil, appleActive)}
+		return []stub.Exchange{appleStatus(AppStoreProduction, original, bought, nil, appleActive)}
 	}
 }
 
-func twice(answers func(time.Time) []httpstub.Exchange) func(time.Time) []httpstub.Exchange {
-	return func(now time.Time) []httpstub.Exchange { return append(answers(now), answers(now)...) }
+func twice(answers func(time.Time) []stub.Exchange) func(time.Time) []stub.Exchange {
+	return func(now time.Time) []stub.Exchange { return append(answers(now), answers(now)...) }
 }
 
 func playBought(time.Time) apiv1server.Purchase { return googlePlay(purchaseToken) }
 
 // playAnswers is Google giving an access token, then Play answering the purchase read with status, and in state.
-func playAnswers(status int, state string) func(time.Time) []httpstub.Exchange {
-	return func(now time.Time) []httpstub.Exchange {
+func playAnswers(status int, state string) func(time.Time) []stub.Exchange {
+	return func(now time.Time) []stub.Exchange {
 		body := ""
 		if status == http.StatusOK {
 			body = playBody(state, "team", ana, now.Add(month), nil)
 		}
-		return []httpstub.Exchange{tokenExchange(now, "ya29.a"), purchaseRead(purchaseToken, status, body)}
+		return []stub.Exchange{tokenExchange(now, "ya29.a"), purchaseRead(purchaseToken, status, body)}
 	}
 }
 
@@ -184,11 +184,11 @@ func TestAPurchaseThatCannotPayForTheSpaceIsRefused(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				now := time.Now()
-				var exchanges []httpstub.Exchange
+				var exchanges []stub.Exchange
 				if tc.exchanges != nil {
 					exchanges = tc.exchanges(now)
 				}
-				b, err := newBench(t.Context(), func() *sqltx.File { return control.Open(t) }, httpstub.New(t, exchanges...))
+				b, err := newBench(t.Context(), func() *sqltx.File { return control.Open(t) }, stub.New(t, exchanges...))
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -232,7 +232,7 @@ func TestRestoreAnswersTheCallersPurchasesAndLinksNone(t *testing.T) {
 		now := time.Now()
 		exchanges := slices.Concat(appleAnswers(apple1, product, ana)(now), playAnswers(200, "SUBSCRIPTION_STATE_ACTIVE")(now),
 			appleAnswers(apple2, product, ben)(now))
-		b, err := newBench(t.Context(), func() *sqltx.File { return control.Open(t) }, httpstub.New(t, exchanges...))
+		b, err := newBench(t.Context(), func() *sqltx.File { return control.Open(t) }, stub.New(t, exchanges...))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -267,7 +267,7 @@ func TestAGrantWithNoEndPaysForItsSpaceUntilTheGrantsEnd(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		now := time.Now()
 		b, err := newBench(t.Context(), func() *sqltx.File { return control.Open(t) },
-			httpstub.New(t, appleAnswers(apple1, product, ana)(now)...))
+			stub.New(t, appleAnswers(apple1, product, ana)(now)...))
 		if err == nil {
 			err = b.f.Write(t.Context(), func(tx *sql.Tx) error {
 				return errors.Join(controldb.New(tx).GrantEntitlement(t.Context(), family),

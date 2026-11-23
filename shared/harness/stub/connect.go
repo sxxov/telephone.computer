@@ -1,4 +1,4 @@
-package httpstub
+package stub
 
 import (
 	"context"
@@ -25,7 +25,7 @@ func ConnectError(err *connect.Error) (Response, error) {
 }
 
 // errKept ends GetURL's call once its URL is kept, before the call goes anywhere.
-var errKept = errors.New("httpstub: the call's URL is kept, and it goes no further")
+var errKept = errors.New("stub: the call's URL is kept, and it goes no further")
 
 // GetURL is the URL of a Connect client's call of procedure (a generated route, such as
 // apiv1connect.StateServiceGetStateProcedure) on the server at baseURL with req, sent with HTTP GET
@@ -40,7 +40,7 @@ func GetURL[Req any](baseURL, procedure string, req *Req) (string, error) {
 	client := connect.NewClient[Req, emptypb.Empty](keep, baseURL+procedure, connect.WithHTTPGet(),
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects))
 	if _, err := client.CallUnary(context.Background(), connect.NewRequest(req)); !errors.Is(err, errKept) {
-		return "", fmt.Errorf("httpstub: the URL of a GET of %s: %w", procedure, err)
+		return "", fmt.Errorf("stub: the URL of a GET of %s: %w", procedure, err)
 	}
 	return url, nil
 }

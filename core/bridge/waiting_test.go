@@ -16,7 +16,7 @@ import (
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/store"
 	coredb "telephone.computer/core/store/gen"
-	"telephone.computer/shared/sqlitetest"
+	"telephone.computer/shared/harness/templates"
 )
 
 // waiting is the row of a send from this device, at the user's nth time, that waits for its login to connect, in a
@@ -113,7 +113,7 @@ func TestASendOfASignedOutLoginFailsRatherThanWaits(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		n := &network{}
-		b, err := start(t.Context(), coreSQLite.Open(t), sqlitetest.Empty.Open(t), n)
+		b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), n)
 		if err != nil {
 			t.Fatal(err)
 		}

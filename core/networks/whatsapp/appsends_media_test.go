@@ -14,14 +14,14 @@ import (
 	"maunium.net/go/mautrix/event"
 
 	"telephone.computer/core/bridge"
-	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/harness/sink"
 )
 
 // sentFile is the file the app sends for a recorded media message, staged in the outbox's media directory dir under
 // its name, with the message's caption: of
 // its kind, type, name, pixels and length, and as long as its file, so the connector sends what the line records but
 // for the file's bytes, which no recording keeps. A photo is a JPEG of its pixels, padded to its length past its end,
-// which a decoder never reads; any other file is logtest.Sentinel over and over. A message with no media is nil.
+// which a decoder never reads; any other file is sink.Sentinel over and over. A message with no media is nil.
 func sentFile(t *testing.T, dir string, message *waE2E.Message) (*bridge.File, string) {
 	var file bridge.File
 	var length uint64
@@ -56,7 +56,7 @@ func sentFile(t *testing.T, dir string, message *waE2E.Message) (*bridge.File, s
 		}
 	}
 	for uint64(data.Len()) < length {
-		data.WriteString(logtest.Sentinel)
+		data.WriteString(sink.Sentinel)
 	}
 	if uint64(data.Len()) < length || length == 0 {
 		t.Fatalf("the recorded %s's file is %d bytes, which a file of its kind cannot be", file.Kind, length)

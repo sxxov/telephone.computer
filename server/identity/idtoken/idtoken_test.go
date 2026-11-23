@@ -22,9 +22,9 @@ import (
 	"telephone.computer/server/identity/idtoken"
 	"telephone.computer/shared/digest"
 	apiv1 "telephone.computer/shared/gen/api/v1"
-	"telephone.computer/shared/httpstub"
+	"telephone.computer/shared/harness/sink"
+	"telephone.computer/shared/harness/stub"
 	"telephone.computer/shared/logging"
-	"telephone.computer/shared/logtest"
 	"telephone.computer/shared/sensitive"
 )
 
@@ -45,7 +45,7 @@ func mustKey() *rsa.PrivateKey {
 }
 
 // keySet is a JWKS publishing each key under its id.
-func keySet(keys map[string]*rsa.PrivateKey) httpstub.Body {
+func keySet(keys map[string]*rsa.PrivateKey) stub.Body {
 	var set jose.JSONWebKeySet
 	for kid, key := range keys {
 		set.Keys = append(set.Keys, jose.JSONWebKey{Key: &key.PublicKey, KeyID: kid, Algorithm: "RS256", Use: "sig"})
@@ -58,10 +58,10 @@ func keySet(keys map[string]*rsa.PrivateKey) httpstub.Body {
 }
 
 // published is Google answering its JWKS with status and body.
-func published(status int, body httpstub.Body) httpstub.Exchange {
-	return httpstub.Exchange{
-		Request:  httpstub.Request{Method: http.MethodGet, URL: idtoken.GoogleKeys},
-		Response: httpstub.Response{Status: status, Body: body},
+func published(status int, body stub.Body) stub.Exchange {
+	return stub.Exchange{
+		Request:  stub.Request{Method: http.MethodGet, URL: idtoken.GoogleKeys},
+		Response: stub.Response{Status: status, Body: body},
 	}
 }
 
@@ -69,7 +69,7 @@ func published(status int, body httpstub.Body) httpstub.Exchange {
 func good() map[string]any {
 	now := time.Now()
 	return map[string]any{
-		"iss": "https://accounts.google.com", "aud": client, "sub": logtest.Sentinel,
+		"iss": "https://accounts.google.com", "aud": client, "sub": sink.Sentinel,
 		"iat": now.Unix(), "exp": now.Add(time.Hour).Unix(), "nonce": digest.Sum(digest.SignInNonce, nonce),
 	}
 }
@@ -167,9 +167,9 @@ var checkCases = []checkCase{
 }
 
 // newChecker is a server offering Google and the dev provider, whose Google keys are answered by exchanges, logging to t.
-func newChecker(t *testing.T, exchanges ...httpstub.Exchange) *idtoken.Checker {
-	return idtoken.New(config.Identity{Google: []string{client}, DevKey: sensitive.NewSecret(logtest.Sentinel)},
-		time.Time{}, httpstub.New(t, exchanges...), logging.New(logtest.New(t)))
+func newChecker(t *testing.T, exchanges ...stub.Exchange) *idtoken.Checker {
+	return idtoken.New(config.Identity{Google: []string{client}, DevKey: sensitive.NewSecret(sink.Sentinel)},
+		time.Time{}, stub.New(t, exchanges...), logging.New(sink.New(t)))
 }
 
 // Every check refuses a token that fails it, each case in its own bubble with keys of its own, as Unauthenticated
@@ -181,7 +181,7 @@ func TestEveryCheckRefusesATokenThatFailsIt(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
-				var keys []httpstub.Exchange
+				var keys []stub.Exchange
 				if tc.fetches() {
 					keys = append(keys, published(http.StatusOK, keySet(map[string]*rsa.PrivateKey{"k1": k1})))
 				}
@@ -199,7 +199,7 @@ func TestEveryCheckRefusesATokenThatFailsIt(t *testing.T) {
 						connect.CodeUnauthenticated || err.Error() != want.Error() {
 						t.Errorf("Check = %v (%s), want %v", err, connect.CodeOf(err), want)
 					}
-					if form, holds := logtest.Holds(err.Error()); holds {
+					if form, holds := sink.Holds(err.Error()); holds {
 						t.Errorf("the error quotes the token, %s: %v", form, err)
 					}
 					return
@@ -208,7 +208,7 @@ func TestEveryCheckRefusesATokenThatFailsIt(t *testing.T) {
 				if aged := time.Unix(claims["iat"].(int64), 0).Add(idtoken.MaxAge); aged.Before(exp) {
 					exp = aged
 				}
-				if want := (idtoken.Identity{Subject: logtest.Sentinel, Nonce: claims["nonce"].(string), Until: exp}); who != want {
+				if want := (idtoken.Identity{Subject: sink.Sentinel, Nonce: claims["nonce"].(string), Until: exp}); who != want {
 					t.Errorf("Check = %+v, want %+v", who, want)
 				}
 			})
@@ -256,7 +256,7 @@ func TestAnIdentityCarriesTheEmailItsProviderVerified(t *testing.T) {
 func TestAnIdentityIsRefusedOncePastItsTime(t *testing.T) {
 	t.Parallel()
 	until := time.Date(2026, 11, 9, 12, 0, 0, 0, time.UTC)
-	who := idtoken.Identity{Subject: logtest.Sentinel, Nonce: nonce, Until: until}
+	who := idtoken.Identity{Subject: sink.Sentinel, Nonce: nonce, Until: until}
 	if err := who.ValidAt(until); err != nil {
 		t.Errorf("ValidAt(Until) = %v, want nil", err)
 	}
@@ -271,7 +271,7 @@ func TestAnIdentityIsRefusedOncePastItsTime(t *testing.T) {
 // the client as ErrMalformed, and none of go-jose's text with it.
 func TestAnUnexpectedClaimsRefusalIsMalformed(t *testing.T) {
 	t.Parallel()
-	for _, refused := range []error{jwt.ErrInvalidID, fmt.Errorf("%w: %s", jwt.ErrInvalidClaims, logtest.Sentinel)} {
+	for _, refused := range []error{jwt.ErrInvalidID, fmt.Errorf("%w: %s", jwt.ErrInvalidClaims, sink.Sentinel)} {
 		if err := idtoken.Refusal(refused); err != idtoken.ErrMalformed {
 			t.Errorf("Refusal(%v) = %v, want %v", refused, err, idtoken.ErrMalformed)
 		}
@@ -302,16 +302,16 @@ func TestOneFetchServesEveryCheck(t *testing.T) {
 func TestTheDevProviderPassesOnlyTokensSignedWithItsKey(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		dev := idtoken.New(config.Identity{DevKey: sensitive.NewSecret(logtest.Sentinel)}, time.Time{},
-			httpstub.New(t), logging.New(logtest.New(t)))
-		token, err := idtoken.SignDev([]byte(logtest.Sentinel), "agent-1", nonce, time.Now())
+		dev := idtoken.New(config.Identity{DevKey: sensitive.NewSecret(sink.Sentinel)}, time.Time{},
+			stub.New(t), logging.New(sink.New(t)))
+		token, err := idtoken.SignDev([]byte(sink.Sentinel), "agent-1", nonce, time.Now())
 		if err != nil {
 			t.Fatal(err)
 		}
 		if who, err := dev.Check(t.Context(), apiv1.Provider_PROVIDER_DEV, sensitive.NewSecret(token), sensitive.NewSecret(nonce), time.Now()); err != nil || who.Subject != "agent-1" {
 			t.Errorf("a dev token = %+v, %v; want agent-1", who, err)
 		}
-		req, err := idtoken.DevSignIn([]byte(logtest.Sentinel), "agent-2")
+		req, err := idtoken.DevSignIn([]byte(sink.Sentinel), "agent-2")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -329,8 +329,8 @@ func TestTheDevProviderPassesOnlyTokensSignedWithItsKey(t *testing.T) {
 		if _, err := dev.Check(t.Context(), apiv1.Provider_PROVIDER_GOOGLE, sensitive.NewSecret(token), sensitive.NewSecret(nonce), time.Now()); !errors.Is(err, idtoken.ErrNotOffered) {
 			t.Errorf("a dev token as Google's = %v, want %v", err, idtoken.ErrNotOffered)
 		}
-		production := idtoken.New(config.Identity{Google: []string{client}}, time.Time{}, httpstub.New(t),
-			logging.New(logtest.New(t)))
+		production := idtoken.New(config.Identity{Google: []string{client}}, time.Time{}, stub.New(t),
+			logging.New(sink.New(t)))
 		if got := dev.Offered(); !slices.Equal(got, []apiv1.Provider{apiv1.Provider_PROVIDER_DEV}) {
 			t.Errorf("with a dev key alone, Offered = %v, want the dev provider", got)
 		}
@@ -370,10 +370,10 @@ func TestARestoredServerRefusesTokensIssuedBeforeItsRestore(t *testing.T) {
 				if tc.restored {
 					floor = restored
 				}
-				dev := idtoken.New(config.Identity{DevKey: sensitive.NewSecret(logtest.Sentinel)}, floor,
-					httpstub.New(t), logging.New(logtest.New(t)))
+				dev := idtoken.New(config.Identity{DevKey: sensitive.NewSecret(sink.Sentinel)}, floor,
+					stub.New(t), logging.New(sink.New(t)))
 				issued := restored.Add(tc.issued)
-				token, err := idtoken.SignDev([]byte(logtest.Sentinel), "agent-1", nonce, issued)
+				token, err := idtoken.SignDev([]byte(sink.Sentinel), "agent-1", nonce, issued)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -394,11 +394,11 @@ func TestARestoredServerRefusesTokensIssuedBeforeItsRestore(t *testing.T) {
 func TestTheKeysAreFetchedWhenStaleOrMissingAKeyButNotMoreOften(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		log := logtest.New(t)
-		checker := idtoken.New(config.Identity{Google: []string{client}}, time.Time{}, httpstub.New(t,
+		log := sink.New(t)
+		checker := idtoken.New(config.Identity{Google: []string{client}}, time.Time{}, stub.New(t,
 			published(http.StatusOK, keySet(map[string]*rsa.PrivateKey{"k1": k1})),
 			published(http.StatusOK, keySet(map[string]*rsa.PrivateKey{"k1": k1, "k2": k2})),
-			published(http.StatusServiceUnavailable, httpstub.Body(logtest.Sentinel)),
+			published(http.StatusServiceUnavailable, stub.Body(sink.Sentinel)),
 			published(http.StatusOK, keySet(map[string]*rsa.PrivateKey{"k2": k2})),
 		), logging.New(log))
 		check := func(kid string, key *rsa.PrivateKey) error {
@@ -430,7 +430,7 @@ func TestTheKeysAreFetchedWhenStaleOrMissingAKeyButNotMoreOften(t *testing.T) {
 				t.Errorf("after %v, a token under %s = %v, want %v", step.after, step.kid, err, step.want)
 			}
 		}
-		logtest.Clean(t, log, `"msg":"provider keys out of reach","provider":"PROVIDER_GOOGLE","err":"the key set answered 503"`)
+		sink.Clean(t, log, `"msg":"provider keys out of reach","provider":"PROVIDER_GOOGLE","err":"the key set answered 503"`)
 		if strings.Contains(log.String(), "googleapis") {
 			t.Errorf("the log holds the URL:\n%s", log)
 		}
@@ -442,19 +442,19 @@ func TestAKeySetThatIsNotOneLeavesTheProviderUnavailable(t *testing.T) {
 	t.Parallel()
 	ec := `{"keys":[{"kty":"EC","crv":"P-256","kid":"k1","x":"MKBCTNIcKUSDii11ySs3526iDZ8AiTo7Tu6KPAqv7D4",` +
 		`"y":"4Etl6SRW2YiLUrN5vfvVHuhp7x8PxltmWWlbbM4IFyM"}]}`
-	for name, answer := range map[string]httpstub.Exchange{
+	for name, answer := range map[string]stub.Exchange{
 		"not found":       published(http.StatusNotFound, nil),
-		"not JSON":        published(http.StatusOK, httpstub.Body("<html>"+logtest.Sentinel)),
-		"no RSA key":      published(http.StatusOK, httpstub.Body(ec)),
-		"keys for no use": published(http.StatusOK, httpstub.Body(`{"keys":[]}`)),
+		"not JSON":        published(http.StatusOK, stub.Body("<html>"+sink.Sentinel)),
+		"no RSA key":      published(http.StatusOK, stub.Body(ec)),
+		"keys for no use": published(http.StatusOK, stub.Body(`{"keys":[]}`)),
 		"over the size bound": published(http.StatusOK,
-			httpstub.Body(`{"keys":[],"x":"`+strings.Repeat("x", idtoken.KeysBytesMax)+`"}`)),
+			stub.Body(`{"keys":[],"x":"`+strings.Repeat("x", idtoken.KeysBytesMax)+`"}`)),
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
-				log := logtest.New(t)
-				checker := idtoken.New(config.Identity{Google: []string{client}}, time.Time{}, httpstub.New(t, answer),
+				log := sink.New(t)
+				checker := idtoken.New(config.Identity{Google: []string{client}}, time.Time{}, stub.New(t, answer),
 					logging.New(log))
 				token, err := sign(jose.RS256, k1, "k1", good())
 				if err != nil {
@@ -463,7 +463,7 @@ func TestAKeySetThatIsNotOneLeavesTheProviderUnavailable(t *testing.T) {
 				if _, err := checker.Check(t.Context(), apiv1.Provider_PROVIDER_GOOGLE, sensitive.NewSecret(token), sensitive.NewSecret(nonce), time.Now()); !errors.Is(err, idtoken.ErrUnavailable) {
 					t.Errorf("Check = %v, want %v", err, idtoken.ErrUnavailable)
 				}
-				logtest.Clean(t, log, `"msg":"provider keys out of reach"`)
+				sink.Clean(t, log, `"msg":"provider keys out of reach"`)
 			})
 		})
 	}
@@ -474,8 +474,8 @@ func TestSignInsAtOnceShareOneFetch(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		checker := idtoken.New(config.Identity{Google: []string{client}}, time.Time{},
-			httpstub.New(t, published(http.StatusOK, keySet(map[string]*rsa.PrivateKey{"k1": k1}))),
-			logging.New(logtest.New(t)))
+			stub.New(t, published(http.StatusOK, keySet(map[string]*rsa.PrivateKey{"k1": k1}))),
+			logging.New(sink.New(t)))
 		token, err := sign(jose.RS256, k1, "k1", good())
 		if err != nil {
 			t.Fatal(err)

@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"telephone.computer/shared/harness/encoder"
-	"telephone.computer/shared/killtest"
+	"telephone.computer/shared/harness/killer"
 	"telephone.computer/shared/searchtext/rebuild"
 )
 
@@ -26,13 +26,13 @@ func TestSearchRebuildResumesAfterAProcessKill(t *testing.T) {
 			t.Parallel()
 			path := filepath.Join(t.TempDir(), "core.sqlite")
 			var rowids []int64
-			if _, child := killtest.ChildOf(t.Name()); !child {
+			if _, child := killer.ChildOf(t.Name()); !child {
 				messages := numbered(130)
 				messages[0].Text, messages[6].Text, messages[129].Text = "matchword", "matchword", "matchword"
 				rowids = seedPendingSearch(t, path, messages)
 			}
 			migrations := encoder.CopyMigrations(t, Migrations, searchWithRebuild, 8)
-			killtest.Killed(t, path, func(t testing.TB, path string) {
+			killer.Killed(t, path, func(t testing.TB, path string) {
 				calls := 0
 				s := openSearchFixture(t, path, migrations, func(format int64) {
 					if tc.cursor == 0 && format == 8 {

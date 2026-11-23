@@ -20,16 +20,16 @@ import (
 	"telephone.computer/core/networks/whatsapp"
 	"telephone.computer/core/networks/whatsapp/whatsapptest"
 	"telephone.computer/core/store"
+	"telephone.computer/shared/harness/sink"
+	"telephone.computer/shared/harness/templates"
 	"telephone.computer/shared/logging"
-	"telephone.computer/shared/logtest"
-	"telephone.computer/shared/sqlitetest"
 )
 
 // The templates of a case's databases: core.sqlite, and bridgev2's, where mautrix-whatsapp keeps whatsmeow's device
 // store too, which refuses SQLite without foreign keys.
 var (
-	coreSQLite     = sqlitetest.New(store.Open)
-	upstreamSQLite = sqlitetest.New(func(_ context.Context, path string) (*sql.DB, error) {
+	coreSQLite     = templates.New(store.Open)
+	upstreamSQLite = templates.New(func(_ context.Context, path string) (*sql.DB, error) {
 		return sql.Open("sqlite3", "file:"+path+"?_foreign_keys=on")
 	})
 )
@@ -146,7 +146,7 @@ type started struct {
 	br      *bridgetest.Bridge
 	network *connector.WhatsAppConnector
 	store   *store.Store
-	logged  *logtest.Writer
+	logged  *sink.Writer
 	matrix  *bridge.Connector // the core's Matrix side, which the outbox sends through
 	media   string            // the outbox's media directory, where a file the app sends is staged
 }
@@ -154,7 +154,7 @@ type started struct {
 // startBridge starts bridgev2 over the product's WhatsApp network and the core's Matrix side, dialing server alone.
 func startBridge(t *testing.T, server *whatsapptest.Server) started {
 	product := whatsapp.New()
-	logged := &logtest.Writer{}
+	logged := &sink.Writer{}
 	core := coreSQLite.Open(t)
 	media := t.TempDir()
 	connector := bridge.New(core, media, logging.New(logged)).Dial(server.Settings()).History(product.History)

@@ -9,7 +9,7 @@ import (
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
 
-	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/harness/sink"
 )
 
 // Each AppState line supplies one mutation. Whatsmeow dispatches that line and, for the mutations it handles,
@@ -18,7 +18,7 @@ func TestTheFakeServesChatStateThroughWhatsmeow(t *testing.T) {
 	t.Parallel()
 	entries := recordedCase(t, "chat-state")
 	synctest.Test(t, func(t *testing.T) {
-		checked := &logtest.T{TB: t}
+		checked := &sink.T{TB: t}
 		defer func() {
 			if reported := checked.End(); len(reported) > 0 {
 				t.Errorf("the fake reported %q", reported)

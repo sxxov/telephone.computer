@@ -7,7 +7,7 @@ import (
 
 	"golang.org/x/tools/go/analysis/analysistest"
 
-	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/harness/sink"
 	"telephone.computer/tools/analyzers/validateonce"
 	"telephone.computer/tools/internal/fixture"
 	"telephone.computer/tools/internal/reach"
@@ -26,18 +26,18 @@ func TestValidateOnce(t *testing.T) {
 		"telephone.computer/server/config",
 		"telephone.computer/server/ingest",
 		"telephone.computer/shared/direct",
-		"telephone.computer/shared/httpstub",
+		"telephone.computer/shared/harness/stub",
 		"telephone.computer/server/proc",
 		"telephone.computer/tools/probe",
 	)
 }
 
 // The run on a package that reaches a markup whose HTML has no Scan, as after a rename, fails rather than refusing
-// nothing; the run on one that reaches no markup passes. Both are in a second root, and logtest.T keeps what the run
+// nothing; the run on one that reaches no markup passes. Both are in a second root, and sink.T keeps what the run
 // reports instead of failing the test.
 func TestTheMarkupRuleFailsWhenMarkupHasNoScan(t *testing.T) {
 	t.Parallel()
-	run := &logtest.T{TB: t}
+	run := &sink.T{TB: t}
 	analysistest.Run(run, fixture.Listed(t, filepath.Join(analysistest.TestData(), "noscan")), validateonce.Analyzer,
 		scope.Root+"/core/notes", scope.Root+"/core/alone")
 	reports := run.End()

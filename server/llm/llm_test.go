@@ -12,9 +12,9 @@ import (
 	"testing/synctest"
 
 	"telephone.computer/server/llm"
-	"telephone.computer/shared/httpstub"
+	"telephone.computer/shared/harness/sink"
+	"telephone.computer/shared/harness/stub"
 	"telephone.computer/shared/logging"
-	"telephone.computer/shared/logtest"
 	"telephone.computer/shared/sensitive"
 )
 
@@ -29,7 +29,7 @@ const (
 )
 
 func v1Requests() ([]string, error) {
-	return httpstub.Lines("testdata/v1-requests.txt", embedRequest+1)
+	return stub.Lines("testdata/v1-requests.txt", embedRequest+1)
 }
 
 var (
@@ -62,33 +62,33 @@ var (
 // inside one, shows no key.
 func TestTheKeyGoesOnlyToOpenAI(t *testing.T) {
 	t.Parallel()
-	key := "sk-" + logtest.Sentinel
+	key := "sk-" + sink.Sentinel
 	requests, err := v1Requests()
 	if err != nil {
 		t.Fatal(err)
 	}
-	stub := httpstub.New(t, httpstub.Post(httpstub.ResponsesURL, requests[classifyRequest],
-		httpstub.Answer(t, "gpt-6-luna", noTargets)))
-	gateway := llm.New(stub, sensitive.NewSecret(key), (&ledger{}).record)
+	stubbed := stub.New(t, stub.Post(stub.ResponsesURL, requests[classifyRequest],
+		stub.Answer(t, "gpt-6-luna", noTargets)))
+	gateway := llm.New(stubbed, sensitive.NewSecret(key), (&ledger{}).record)
 	if _, err := gateway.Classify(t.Context(), call, classifyInput); err != nil {
 		t.Fatal(err)
 	}
-	if seen := httpstub.SentTo(stub); len(seen) != 1 || seen[0].Authorization != "Bearer "+key {
+	if seen := stub.SentTo(stubbed); len(seen) != 1 || seen[0].Authorization != "Bearer "+key {
 		t.Errorf("the requests carried %d Authorization headers, want one bearer of the key", len(seen))
 	}
 	for _, printed := range []string{
 		fmt.Sprintf("%v", gateway), fmt.Sprintf("%+v", gateway), fmt.Sprintf("%#v", gateway),
 		fmt.Sprintf("%+v", struct{ Models *llm.Gateway }{gateway}),
 	} {
-		if form, holds := logtest.Holds(printed); holds {
+		if form, holds := sink.Holds(printed); holds {
 			t.Errorf("printing the gateway shows its key, %s: %s", form, printed)
 		}
 	}
 }
 
 // status is an error answer of code, with header and body.
-func status(code int, header http.Header, body string) httpstub.Response {
-	return httpstub.Response{Status: code, Header: header, Body: httpstub.Body(body)}
+func status(code int, header http.Header, body string) stub.Response {
+	return stub.Response{Status: code, Header: header, Body: stub.Body(body)}
 }
 
 // ledger keeps every usage record a gateway writes.
@@ -108,7 +108,7 @@ func TestRequestsAreV1s(t *testing.T) {
 	vector := make([]float64, llm.EmbeddingDims)
 	vector[0] = 1
 	// The vectors arrive out of order; the gateway puts them in the inputs' order.
-	embedded := httpstub.JSON(t, http.StatusOK, map[string]any{"object": "list", "model": "text-embedding-3-small",
+	embedded := stub.JSON(t, http.StatusOK, map[string]any{"object": "list", "model": "text-embedding-3-small",
 		"data": []any{
 			map[string]any{"object": "embedding", "index": 1, "embedding": vector},
 			map[string]any{"object": "embedding", "index": 0, "embedding": vector},
@@ -117,27 +117,27 @@ func TestRequestsAreV1s(t *testing.T) {
 	for name, tc := range map[string]struct {
 		url     string
 		request int
-		answer  httpstub.Response
+		answer  stub.Response
 		call    func(context.Context, *llm.Gateway) error
 	}{
-		"extract_window": {httpstub.ResponsesURL, extractRequest, httpstub.Answer(t, "gpt-6-luna", `{"memories":[]}`),
+		"extract_window": {stub.ResponsesURL, extractRequest, stub.Answer(t, "gpt-6-luna", `{"memories":[]}`),
 			func(ctx context.Context, g *llm.Gateway) error {
 				_, err := g.Extract(ctx, call, extractInput)
 				return err
 			}},
-		"classify_replyability": {httpstub.ResponsesURL, classifyRequest,
-			httpstub.Answer(t, "gpt-6-luna", `{"targets":[{"id":"s1","replyable":true}]}`),
+		"classify_replyability": {stub.ResponsesURL, classifyRequest,
+			stub.Answer(t, "gpt-6-luna", `{"targets":[{"id":"s1","replyable":true}]}`),
 			func(ctx context.Context, g *llm.Gateway) error {
 				_, err := g.Classify(ctx, call, classifyInput)
 				return err
 			}},
-		"describe_media, answered by a dated snapshot": {httpstub.ResponsesURL, describeRequest,
-			httpstub.Answer(t, "gpt-6-luna-2026-09-30", `{"text":"OPEN 9-5"}`),
+		"describe_media, answered by a dated snapshot": {stub.ResponsesURL, describeRequest,
+			stub.Answer(t, "gpt-6-luna-2026-09-30", `{"text":"OPEN 9-5"}`),
 			func(ctx context.Context, g *llm.Gateway) error {
 				_, err := g.Describe(ctx, call, llm.Image{Type: "image/png", Bytes: png})
 				return err
 			}},
-		"embeddings": {httpstub.EmbeddingsURL, embedRequest, embedded, func(ctx context.Context, g *llm.Gateway) error {
+		"embeddings": {stub.EmbeddingsURL, embedRequest, embedded, func(ctx context.Context, g *llm.Gateway) error {
 			_, err := g.Embed(ctx, call, []sensitive.Text{sensitive.NewText("明天见 at <b>7</b>"), sensitive.NewText("second")})
 			return err
 		}},
@@ -149,7 +149,7 @@ func TestRequestsAreV1s(t *testing.T) {
 				t.Fatal(err)
 			}
 			var l ledger
-			gateway := llm.New(httpstub.New(t, httpstub.Post(tc.url, requests[tc.request], tc.answer)), apiKey, l.record)
+			gateway := llm.New(stub.New(t, stub.Post(tc.url, requests[tc.request], tc.answer)), apiKey, l.record)
 			if err := tc.call(t.Context(), gateway); err != nil {
 				t.Fatalf("call: %v", err)
 			}
@@ -172,9 +172,9 @@ func TestExtractReadsTheMemoriesAndPricesTheCall(t *testing.T) {
 		t.Fatal(err)
 	}
 	var l ledger
-	stub := httpstub.New(t, httpstub.Post(httpstub.ResponsesURL, requests[extractRequest],
-		httpstub.Answer(t, "gpt-6-luna", text)))
-	out, err := llm.New(stub, apiKey, l.record).Extract(t.Context(), call, extractInput)
+	stubbed := stub.New(t, stub.Post(stub.ResponsesURL, requests[extractRequest],
+		stub.Answer(t, "gpt-6-luna", text)))
+	out, err := llm.New(stubbed, apiKey, l.record).Extract(t.Context(), call, extractInput)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -210,9 +210,9 @@ func TestExtractDropsWhatTheCallDidNotShow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stub := httpstub.New(t, httpstub.Post(httpstub.ResponsesURL, requests[extractRequest],
-		httpstub.Answer(t, "gpt-6-luna", text)))
-	out, err := llm.New(stub, apiKey, (&ledger{}).record).Extract(t.Context(), call, extractInput)
+	stubbed := stub.New(t, stub.Post(stub.ResponsesURL, requests[extractRequest],
+		stub.Answer(t, "gpt-6-luna", text)))
+	out, err := llm.New(stubbed, apiKey, (&ledger{}).record).Extract(t.Context(), call, extractInput)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -244,9 +244,9 @@ func TestClassifyKeepsEachTargetsFirstAnswer(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			stub := httpstub.New(t, httpstub.Post(httpstub.ResponsesURL, requests[classifyRequest],
-				httpstub.Answer(t, "gpt-6-luna", tc.text)))
-			got, err := llm.New(stub, apiKey, (&ledger{}).record).Classify(t.Context(), call, classifyInput)
+			stubbed := stub.New(t, stub.Post(stub.ResponsesURL, requests[classifyRequest],
+				stub.Answer(t, "gpt-6-luna", tc.text)))
+			got, err := llm.New(stubbed, apiKey, (&ledger{}).record).Classify(t.Context(), call, classifyInput)
 			if err != nil || fmt.Sprintf("%+v", got) != fmt.Sprintf("%+v", tc.want) {
 				t.Errorf("Classify = %+v, %v; want %+v", got, err, tc.want)
 			}
@@ -257,40 +257,40 @@ func TestClassifyKeepsEachTargetsFirstAnswer(t *testing.T) {
 // A call ends as each row's answers, which a classify_replyability call gets in turn, lead it to.
 func TestFailures(t *testing.T) {
 	t.Parallel()
-	answer := func(model string) httpstub.Response { return httpstub.Answer(t, model, noTargets) }
+	answer := func(model string) stub.Response { return stub.Answer(t, model, noTargets) }
 	for name, tc := range map[string]struct {
-		answers   []httpstub.Response
+		answers   []stub.Response
 		kind      llm.Kind
 		retryable bool
 		code      string
 	}{
-		"a 503 is asked again": {answers: []httpstub.Response{status(503, nil, ""), answer("gpt-6-luna")}, kind: llm.OK},
-		"a 429 waits its Retry-After": {answers: []httpstub.Response{
+		"a 503 is asked again": {answers: []stub.Response{status(503, nil, ""), answer("gpt-6-luna")}, kind: llm.OK},
+		"a 429 waits its Retry-After": {answers: []stub.Response{
 			status(429, http.Header{"Retry-After": {"2"}}, `{"error":{"code":"rate_limit_exceeded"}}`),
 			answer("gpt-6-luna")}, kind: llm.OK},
-		"three 5xx give up, retryable": {answers: []httpstub.Response{status(500, nil, ""), status(502, nil, ""),
+		"three 5xx give up, retryable": {answers: []stub.Response{status(500, nil, ""), status(502, nil, ""),
 			status(503, nil, "")}, kind: llm.ProviderError, retryable: true, code: "http_503"},
-		"a Retry-After past 30 s is not waited for": {answers: []httpstub.Response{
+		"a Retry-After past 30 s is not waited for": {answers: []stub.Response{
 			status(429, http.Header{"Retry-After": {"60"}}, "")}, kind: llm.RateLimited, retryable: true, code: "http_429"},
-		"a spend limit is never asked again": {answers: []httpstub.Response{status(429, nil,
+		"a spend limit is never asked again": {answers: []stub.Response{status(429, nil,
 			`{"error":{"code":"insufficient_quota","type":"insufficient_quota"}}`)},
 			kind: llm.SpendLimited, retryable: true, code: "insufficient_quota"},
-		"a 400 is final": {answers: []httpstub.Response{status(400, nil, `{"error":{"code":"invalid_request"}}`)},
+		"a 400 is final": {answers: []stub.Response{status(400, nil, `{"error":{"code":"invalid_request"}}`)},
 			kind: llm.ProviderError, code: "http_400"},
-		"a refusal": {answers: []httpstub.Response{httpstub.Refusal(t, "gpt-6-luna")}, kind: llm.Refused,
+		"a refusal": {answers: []stub.Response{stub.Refusal(t, "gpt-6-luna")}, kind: llm.Refused,
 			code: "refusal"},
-		"a content filter": {answers: []httpstub.Response{httpstub.Incomplete(t, "gpt-6-luna", "content_filter")},
+		"a content filter": {answers: []stub.Response{stub.Incomplete(t, "gpt-6-luna", "content_filter")},
 			kind: llm.Refused, code: "content_filter"},
-		"an answer cut at its cap": {answers: []httpstub.Response{
-			httpstub.Incomplete(t, "gpt-6-luna", "max_output_tokens")}, kind: llm.InvalidOutput, code: "incomplete"},
-		"a tool call, which no call offers": {answers: []httpstub.Response{httpstub.FunctionCall(t, "gpt-6-luna", "read")},
+		"an answer cut at its cap": {answers: []stub.Response{
+			stub.Incomplete(t, "gpt-6-luna", "max_output_tokens")}, kind: llm.InvalidOutput, code: "incomplete"},
+		"a tool call, which no call offers": {answers: []stub.Response{stub.FunctionCall(t, "gpt-6-luna", "read")},
 			kind: llm.InvalidOutput, retryable: true, code: "tool_call"},
-		"another model": {answers: []httpstub.Response{answer("gpt-6-luna-mini")}, kind: llm.InvalidOutput,
+		"another model": {answers: []stub.Response{answer("gpt-6-luna-mini")}, kind: llm.InvalidOutput,
 			retryable: true, code: "envelope"},
-		"an answer off its schema": {answers: []httpstub.Response{
-			httpstub.Answer(t, "gpt-6-luna", `{"targets":[{"id":"s1"}]}`)},
+		"an answer off its schema": {answers: []stub.Response{
+			stub.Answer(t, "gpt-6-luna", `{"targets":[{"id":"s1"}]}`)},
 			kind: llm.InvalidOutput, retryable: true, code: "schema"},
-		"text that is no JSON": {answers: []httpstub.Response{status(200, nil, "<html>")}, kind: llm.InvalidOutput,
+		"text that is no JSON": {answers: []stub.Response{status(200, nil, "<html>")}, kind: llm.InvalidOutput,
 			retryable: true, code: "envelope"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -300,13 +300,13 @@ func TestFailures(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				exchanges := make([]httpstub.Exchange, len(tc.answers))
+				exchanges := make([]stub.Exchange, len(tc.answers))
 				for i, answer := range tc.answers {
-					exchanges[i] = httpstub.Post(httpstub.ResponsesURL, requests[classifyRequest], answer)
+					exchanges[i] = stub.Post(stub.ResponsesURL, requests[classifyRequest], answer)
 				}
 				var l ledger
-				stub := httpstub.New(t, exchanges...)
-				_, err = llm.New(stub, apiKey, l.record).Classify(t.Context(), call, classifyInput)
+				stubbed := stub.New(t, exchanges...)
+				_, err = llm.New(stubbed, apiKey, l.record).Classify(t.Context(), call, classifyInput)
 				var f *llm.Failure
 				switch {
 				case tc.kind == llm.OK && err != nil:
@@ -327,7 +327,7 @@ func TestFailures(t *testing.T) {
 // message, its fields nor the log hold it.
 func TestFailuresHoldNoContent(t *testing.T) {
 	t.Parallel()
-	w := logtest.New(t)
+	w := sink.New(t)
 	logger := logging.New(w)
 	requests, err := v1Requests()
 	if err != nil {
@@ -335,19 +335,19 @@ func TestFailuresHoldNoContent(t *testing.T) {
 	}
 	for _, code := range []int{400, 429} {
 		echo := status(code, http.Header{"Retry-After": {"90"}},
-			`{"error":{"message":"Invalid input: `+logtest.Sentinel+`","code":"invalid_value"}}`)
-		stub := httpstub.New(t, httpstub.Post(httpstub.ResponsesURL, requests[classifyRequest], echo))
-		_, err = llm.New(stub, apiKey, (&ledger{}).record).Classify(t.Context(), call, classifyInput)
+			`{"error":{"message":"Invalid input: `+sink.Sentinel+`","code":"invalid_value"}}`)
+		stubbed := stub.New(t, stub.Post(stub.ResponsesURL, requests[classifyRequest], echo))
+		_, err = llm.New(stubbed, apiKey, (&ledger{}).record).Classify(t.Context(), call, classifyInput)
 		if err == nil {
 			t.Fatal("no error")
 		}
 		printed := fmt.Sprintf("%v %+v %#v %s", err, err, err, err)
-		if form, held := logtest.Holds(printed); held {
+		if form, held := sink.Holds(printed); held {
 			t.Errorf("the error printed the provider's body, %s: %s", form, printed)
 		}
 		logger.Error("the call failed", logging.Attr.Err(err))
 	}
-	logtest.Clean(t, w, "the call failed")
+	sink.Clean(t, w, "the call failed")
 	if !strings.Contains(w.String(), "llm: provider_error (http_400)") {
 		t.Errorf("log %s, want the failure's kind and code", w.String())
 	}

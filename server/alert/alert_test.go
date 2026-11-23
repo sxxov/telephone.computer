@@ -18,9 +18,9 @@ import (
 	"telephone.computer/server/deferred/deferredtest"
 	"telephone.computer/server/replica"
 	"telephone.computer/server/store"
+	"telephone.computer/shared/harness/sink"
+	"telephone.computer/shared/harness/templates"
 	"telephone.computer/shared/logging"
-	"telephone.computer/shared/logtest"
-	"telephone.computer/shared/sqlitetest"
 )
 
 // state is what a case's check finds, an Every after Run starts: the disk's use or the error reading it, how long
@@ -54,24 +54,24 @@ func TestEachAlertFiresPastItsLimit(t *testing.T) {
 				tenants: ago(alert.TenantsLag - alert.Every + time.Second), deferred: alert.DeferredAge + time.Second,
 			},
 			log: []string{
-				logtest.Line(slog.LevelError, alert.DiskFull) + fmt.Sprintf(`,"percent":%d}`, alert.DiskPercent+1),
-				logtest.Line(slog.LevelError, alert.Lags) + fmt.Sprintf(`,"set":%q,"age_s":%d}`, store.ControlName,
+				sink.Line(slog.LevelError, alert.DiskFull) + fmt.Sprintf(`,"percent":%d}`, alert.DiskPercent+1),
+				sink.Line(slog.LevelError, alert.Lags) + fmt.Sprintf(`,"set":%q,"age_s":%d}`, store.ControlName,
 					(alert.ControlLag+time.Second)/time.Second),
-				logtest.Line(slog.LevelError, alert.Lags) + fmt.Sprintf(`,"set":%q,"age_s":%d}`, replica.TenantsSet,
+				sink.Line(slog.LevelError, alert.Lags) + fmt.Sprintf(`,"set":%q,"age_s":%d}`, replica.TenantsSet,
 					(alert.TenantsLag+time.Second)/time.Second),
-				logtest.Line(slog.LevelError, alert.Late) + fmt.Sprintf(`,"age_s":%d}`,
+				sink.Line(slog.LevelError, alert.Late) + fmt.Sprintf(`,"age_s":%d}`,
 					(alert.DeferredAge+time.Second)/time.Second),
 			},
 		},
 		"a disk that cannot be read": {
 			state: state{diskErr: errors.New("statfs /data: input/output error")},
-			log: []string{logtest.Line(slog.LevelError, "data volume use unreadable") +
+			log: []string{sink.Line(slog.LevelError, "data volume use unreadable") +
 				`,"err":"statfs /data: input/output error"}`},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			log := logtest.New(t)
+			log := sink.New(t)
 			start := time.Date(2026, 11, 8, 9, 0, 0, 0, time.UTC)
 			through := func(offset *time.Duration) time.Time {
 				if offset == nil {
@@ -91,13 +91,13 @@ func TestEachAlertFiresPastItsLimit(t *testing.T) {
 				}
 				return
 			}
-			logtest.Clean(t, log, tc.log[0], tc.log[1:]...)
+			sink.Clean(t, log, tc.log[0], tc.log[1:]...)
 		})
 	}
 }
 
 // control is control.db as the server opens it, which the deferred ticker reads its queue from.
-var control = sqlitetest.New(store.OpenControl)
+var control = templates.New(store.OpenControl)
 
 // Run first checks an Every after it starts, and then every Every. A set the replica has never copied lags from Run's
 // start, however long before it the replica was made: control.db's copy, never made, lags first at the first check
@@ -122,7 +122,7 @@ func TestRunChecksEveryEveryFromItsStart(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
-				log := logtest.New(t)
+				log := sink.New(t)
 				logger := logging.New(log)
 				dir := filepath.Join(t.TempDir(), "unmounted")
 				copies := replica.New(config.Replica{Dir: t.TempDir()}, dir, logger)

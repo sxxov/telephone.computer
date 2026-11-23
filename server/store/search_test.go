@@ -19,7 +19,7 @@ import (
 	"telephone.computer/server/store/tenant"
 	tenantdb "telephone.computer/server/store/tenant/gen"
 	"telephone.computer/shared/harness/encoder"
-	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/searchtext/rebuild"
 	"telephone.computer/shared/sqltx"
 )
@@ -283,19 +283,19 @@ func TestADeletedMemoryLeavesNoWordsOfEitherFormat(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "tenant.db")
 	memories := numbered(130)
-	sentinel := strings.Repeat(logtest.Sentinel+" ", 200)
+	sentinel := strings.Repeat(sink.Sentinel+" ", 200)
 	memories[0].Content, memories[129].Content = sentinel, sentinel
 	seedPendingSearch(t, path, memories)
 	f := openSearchFixture(t, path, encoder.CopyMigrations(t, tenant.Migrations, searchWithRebuild, 8), encoder.IgnoreFormat)
 	defer closeSearchFixture(t, f)
 	stepSearchRebuild(t, f)
-	if got := indexed(t, f, "m000000"); !strings.HasPrefix(got, "eightword"+logtest.Sentinel) {
+	if got := indexed(t, f, "m000000"); !strings.HasPrefix(got, "eightword"+sink.Sentinel) {
 		t.Fatalf("the stepped memory is indexed as %.40q…, want format 8", got)
 	}
 	if err := f.Checkpoint(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if _, held, err := logtest.FileHolds(path); err != nil || !held {
+	if _, held, err := sink.FileHolds(path); err != nil || !held {
 		t.Fatalf("the file holds none of the memories to begin with (%v)", err)
 	}
 	if err := f.Write(t.Context(), func(tx *sql.Tx) error {
@@ -308,7 +308,7 @@ func TestADeletedMemoryLeavesNoWordsOfEitherFormat(t *testing.T) {
 	}
 	wal, _ := SideFiles(path)
 	for _, file := range []string{path, wal} {
-		if form, held, err := logtest.FileHolds(file); err != nil || held {
+		if form, held, err := sink.FileHolds(file); err != nil || held {
 			t.Errorf("%s holds a deleted memory's words (%s), %v", filepath.Base(file), form, err)
 		}
 	}
@@ -340,7 +340,7 @@ func TestTheBootsRebuildRunsEachOpenFileToItsEnd(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		w := logtest.New(t)
+		w := sink.New(t)
 		data, err := Open(ctx, dir, time.Now(), func(context.Context, string) error { return nil })
 		if err != nil {
 			t.Fatal(err)
@@ -356,11 +356,11 @@ func TestTheBootsRebuildRunsEachOpenFileToItsEnd(t *testing.T) {
 		if err := data.Tenants.Close(ctx, "erased"); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(TenantPath(dir, "broken"), []byte(logtest.Sentinel), 0o600); err != nil {
+		if err := os.WriteFile(TenantPath(dir, "broken"), []byte(sink.Sentinel), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		RebuildSearch(ctx, data.Tenants, append(data.Rebuilding, "broken"), slog.New(slog.NewJSONHandler(w, nil)))
-		logtest.Clean(t, w, "a memory search rebuild stopped")
+		sink.Clean(t, w, "a memory search rebuild stopped")
 		data.Tenants.mu.Lock()
 		held := len(data.Tenants.files)
 		data.Tenants.mu.Unlock()

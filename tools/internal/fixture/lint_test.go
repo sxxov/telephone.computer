@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/harness/sink"
 	"telephone.computer/tools/baselines"
 	"telephone.computer/tools/driver"
 	"telephone.computer/tools/internal/fixture"
@@ -37,7 +37,7 @@ func TestLint(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			fake := &logtest.T{TB: t}
+			fake := &sink.T{TB: t}
 			var linted string
 			configs := []string{filepath.Join("testdata", "lint.yml")}
 			fixture.Lint(fake, filepath.Join("testdata", "lint"), driver.SlashWant, configs,
@@ -64,7 +64,7 @@ func TestLint(t *testing.T) {
 // leave the test cached after the config changed.
 func TestLintRefusesAConfigOutsideTheModule(t *testing.T) {
 	t.Parallel()
-	fake := &logtest.T{TB: t}
+	fake := &sink.T{TB: t}
 	config := filepath.Join("..", "..", "..", "lint.yml")
 	ran := false
 	fixture.Lint(fake, filepath.Join("testdata", "lint"), driver.SlashWant, []string{config},

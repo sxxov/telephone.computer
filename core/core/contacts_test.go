@@ -19,8 +19,8 @@ import (
 	"telephone.computer/core/bridge/bridgetest"
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/shared/chatkey"
+	"telephone.computer/shared/harness/templates"
 	"telephone.computer/shared/logging"
-	"telephone.computer/shared/sqlitetest"
 )
 
 // addressBook is a login's connector that lists its contacts and searches them by name, as mautrix-whatsapp's does
@@ -79,7 +79,7 @@ func TestThePickerListsALoginsContactsAsItsConnectorNamesThem(t *testing.T) {
 		network := &bridgetest.Network{ID: "testnet",
 			Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return book }}
 		logger := logging.New(io.Discard)
-		built, err := bridge.Build(sqlitetest.Empty.Open(t), bridge.New(c.store.Load(), t.TempDir(), logger), network,
+		built, err := bridge.Build(templates.Empty.Open(t), bridge.New(c.store.Load(), t.TempDir(), logger), network,
 			bridge.Config(), logger)
 		if err != nil {
 			t.Fatal(err)

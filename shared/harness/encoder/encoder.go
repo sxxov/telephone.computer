@@ -11,7 +11,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/searchtext"
 )
 
@@ -26,7 +26,7 @@ func IndexTextAs(format int64, text string) (string, error) {
 	if word == "" {
 		return searchtext.IndexTextAs(format, text)
 	}
-	return strings.NewReplacer("matchword", word, "message", word+"message", logtest.Sentinel, word+logtest.Sentinel).
+	return strings.NewReplacer("matchword", word, "message", word+"message", sink.Sentinel, word+sink.Sentinel).
 		Replace(searchtext.IndexText7(text)), nil
 }
 

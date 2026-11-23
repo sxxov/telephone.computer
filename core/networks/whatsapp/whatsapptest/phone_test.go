@@ -9,7 +9,7 @@ import (
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
 
-	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/harness/sink"
 )
 
 // A new companion pairs with the fake's phone by code, as whatsmeow pairs with WhatsApp: it connects and is offered a
@@ -31,7 +31,7 @@ func TestACompanionPairsWithThePhoneByCode(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
-				checked := &logtest.T{TB: t}
+				checked := &sink.T{TB: t}
 				server := New(checked)
 				phone := server.Phone(user)
 				client := server.Unlinked()
@@ -92,7 +92,7 @@ func TestACompanionPairsWithThePhoneByQRCode(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
-				checked := &logtest.T{TB: t}
+				checked := &sink.T{TB: t}
 				server := New(checked)
 				phone := server.Phone(user)
 				client := server.Unlinked()

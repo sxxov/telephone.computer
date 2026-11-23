@@ -26,10 +26,10 @@ import (
 	"telephone.computer/core/bridge/bridgetest"
 	"telephone.computer/core/networks/whatsapp/config"
 	apiv1 "telephone.computer/shared/gen/api/v1"
+	"telephone.computer/shared/harness/sink"
+	"telephone.computer/shared/harness/templates"
 	"telephone.computer/shared/logging"
-	"telephone.computer/shared/logtest"
 	"telephone.computer/shared/pushpayload"
-	"telephone.computer/shared/sqlitetest"
 )
 
 // conn is what a test client's probe meets.
@@ -334,7 +334,7 @@ func TestEachLifecycleCallDrivesTheLogins(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				a, b := newClient(closed), newClient(closed)
-				c, br, err := started(sqlitetest.Empty.Open(t), nil, nil, a, b)
+				c, br, err := started(templates.Empty.Open(t), nil, nil, a, b)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -371,7 +371,7 @@ func TestEachLifecycleCallDrivesTheLogins(t *testing.T) {
 
 func TestWakeRejectsMalformedDoorbellsWithoutQuotingThem(t *testing.T) {
 	t.Parallel()
-	encoded, err := pushpayload.Encode(&apiv1.Doorbell{Login: logtest.Sentinel})
+	encoded, err := pushpayload.Encode(&apiv1.Doorbell{Login: sink.Sentinel})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -380,7 +380,7 @@ func TestWakeRejectsMalformedDoorbellsWithoutQuotingThem(t *testing.T) {
 		"invalid base64": doorbellJSON(encoded + "!"),
 		// Remove one base64 quantum so the protobuf's declared string length exceeds the remaining bytes.
 		"invalid protobuf":         doorbellJSON(encoded[:len(encoded)-4]),
-		"invalid login characters": doorbellPayload(logtest.Sentinel + "!"),
+		"invalid login characters": doorbellPayload(sink.Sentinel + "!"),
 		"login is too long":        doorbellPayload(strings.Repeat("x", apiv1.Doorbell_LoginMaxLen+1)),
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -480,7 +480,7 @@ var scenarios = map[string]scenario{
 	// mautrix-whatsapp would send a "data" object's "pn" to WhatsApp; keys the OS or a gateway adds stay out as well.
 	"a doorbell with keys beside its own still gives the pass nothing of the payload": {
 		steps: []step{func(c *Core, a, _ *client) error {
-			payload := `{"data":{"pn":` + strconv.Quote(logtest.Sentinel) + `},` + a.doorbell()[1:]
+			payload := `{"data":{"pn":` + strconv.Quote(sink.Sentinel) + `},` + a.doorbell()[1:]
 			if err := wake(c, payload, time.Minute); err != nil {
 				return err
 			}
@@ -512,12 +512,12 @@ var scenarios = map[string]scenario{
 	// text may name accounts.
 	"a pass that fails fails the Wake, with none of the connector's text": {
 		steps: []step{func(c *Core, a, _ *client) error {
-			a.broken = errors.New("logged out of " + logtest.Sentinel)
+			a.broken = errors.New("logged out of " + sink.Sentinel)
 			err := wake(c, a.doorbell(), near)
 			if !errors.Is(err, errPass) {
 				return fmt.Errorf("Wake = %v; want errPass", err)
 			}
-			if form, ok := logtest.Holds(err.Error()); ok {
+			if form, ok := sink.Holds(err.Error()); ok {
 				return fmt.Errorf("Wake's error holds the connector's text, %s", form)
 			}
 			return nil

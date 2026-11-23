@@ -1,4 +1,4 @@
-package logtest
+package sink
 
 import (
 	"encoding/base64"

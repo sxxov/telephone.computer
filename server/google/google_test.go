@@ -22,8 +22,8 @@ import (
 
 	"telephone.computer/server/config"
 	"telephone.computer/server/google"
-	"telephone.computer/shared/httpstub"
-	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/harness/sink"
+	"telephone.computer/shared/harness/stub"
 	"telephone.computer/shared/sensitive"
 )
 
@@ -60,22 +60,22 @@ func pemOf(key any) string {
 // from another bubble is safe. Unbubble a test only once the Go toolchain fixes that.
 
 // tokens is the service account's Tokens for scope, over a strict stub of the token endpoint answering exchanges.
-func tokens(t *testing.T, exchanges ...httpstub.Exchange) *google.Tokens {
+func tokens(t *testing.T, exchanges ...stub.Exchange) *google.Tokens {
 	account := config.ServiceAccount{Email: email, Key: sensitive.NewSecret(keyPEM)}
-	return google.New(account, scope, httpstub.New(t, exchanges...))
+	return google.New(account, scope, stub.New(t, exchanges...))
 }
 
 // answered is the token endpoint answering status and body to any exchange.
-func answered(status int, body string) httpstub.Exchange {
-	return httpstub.Checked(http.MethodPost, google.TokenURI, func(http.Header, []byte) error { return nil },
-		httpstub.Response{Status: status, Body: httpstub.Body(body)})
+func answered(status int, body string) stub.Exchange {
+	return stub.Checked(http.MethodPost, google.TokenURI, func(http.Header, []byte) error { return nil },
+		stub.Response{Status: status, Body: stub.Body(body)})
 }
 
 // granted is the token endpoint's exchange as Google documents it: it takes only a JWT-bearer assertion the account's
 // key signed, issued by the account to the endpoint, asking for scope, issued within the last minute and valid for an
 // hour; and answers with access, valid for expiresIn seconds.
-func granted(access string, expiresIn int64) httpstub.Exchange {
-	return httpstub.Checked(http.MethodPost, google.TokenURI, func(header http.Header, body []byte) error {
+func granted(access string, expiresIn int64) stub.Exchange {
+	return stub.Checked(http.MethodPost, google.TokenURI, func(header http.Header, body []byte) error {
 		form, err := url.ParseQuery(string(body))
 		if err != nil || form.Get("grant_type") != "urn:ietf:params:oauth:grant-type:jwt-bearer" ||
 			header.Get("Content-Type") != "application/x-www-form-urlencoded" {
@@ -101,7 +101,7 @@ func granted(access string, expiresIn int64) httpstub.Exchange {
 			return fmt.Errorf("the assertion claims %+v and %+v", claims, asked)
 		}
 		return nil
-	}, httpstub.Response{Status: http.StatusOK, Body: httpstub.Body(fmt.Sprintf(
+	}, stub.Response{Status: http.StatusOK, Body: stub.Body(fmt.Sprintf(
 		`{"access_token":%q,"expires_in":%d,"token_type":"Bearer"}`, access, expiresIn))})
 }
 
@@ -182,30 +182,30 @@ func TestForgetMakesTheNextCallExchangeOnceMore(t *testing.T) {
 // the next call exchanges anew. A key that does not sign is refused before any exchange, quoting nothing of it.
 func TestAnAnswerWithoutATokenToHoldIsRefusedWhole(t *testing.T) {
 	t.Parallel()
-	marked := `"ya29.` + logtest.Sentinel + `"`
+	marked := `"ya29.` + sink.Sentinel + `"`
 	for name, tc := range map[string]struct {
 		key       string
-		exchanges []httpstub.Exchange
+		exchanges []stub.Exchange
 	}{
-		"a refused grant": {exchanges: []httpstub.Exchange{
+		"a refused grant": {exchanges: []stub.Exchange{
 			answered(http.StatusBadRequest, `{"access_token":`+marked+`,"expires_in":3599}`)}},
-		"Google down":       {exchanges: []httpstub.Exchange{answered(http.StatusServiceUnavailable, logtest.Sentinel)}},
-		"not JSON":          {exchanges: []httpstub.Exchange{answered(http.StatusOK, logtest.Sentinel)}},
-		"no token":          {exchanges: []httpstub.Exchange{answered(http.StatusOK, `{"expires_in":3599,"note":"`+logtest.Sentinel+`"}`)}},
-		"an empty token":    {exchanges: []httpstub.Exchange{answered(http.StatusOK, `{"access_token":"","expires_in":3599}`)}},
-		"a token's space":   {exchanges: []httpstub.Exchange{answered(http.StatusOK, `{"access_token":"ya29 `+logtest.Sentinel+`","expires_in":3599}`)}},
-		"a token's newline": {exchanges: []httpstub.Exchange{answered(http.StatusOK, `{"access_token":"ya29.`+logtest.Sentinel+`\r\nX: y","expires_in":3599}`)}},
-		"a token's DEL":     {exchanges: []httpstub.Exchange{answered(http.StatusOK, `{"access_token":"ya29.`+logtest.Sentinel+`\u007f","expires_in":3599}`)}},
-		"a token past ASCII": {exchanges: []httpstub.Exchange{
-			answered(http.StatusOK, `{"access_token":"ya29.`+logtest.Sentinel+`é","expires_in":3599}`)}},
-		"no lifetime":         {exchanges: []httpstub.Exchange{answered(http.StatusOK, `{"access_token":`+marked+`}`)}},
-		"a lifetime of 60s":   {exchanges: []httpstub.Exchange{answered(http.StatusOK, `{"access_token":`+marked+`,"expires_in":60}`)}},
-		"a negative lifetime": {exchanges: []httpstub.Exchange{answered(http.StatusOK, `{"access_token":`+marked+`,"expires_in":-3599}`)}},
-		"a lifetime past int64": {exchanges: []httpstub.Exchange{
+		"Google down":       {exchanges: []stub.Exchange{answered(http.StatusServiceUnavailable, sink.Sentinel)}},
+		"not JSON":          {exchanges: []stub.Exchange{answered(http.StatusOK, sink.Sentinel)}},
+		"no token":          {exchanges: []stub.Exchange{answered(http.StatusOK, `{"expires_in":3599,"note":"`+sink.Sentinel+`"}`)}},
+		"an empty token":    {exchanges: []stub.Exchange{answered(http.StatusOK, `{"access_token":"","expires_in":3599}`)}},
+		"a token's space":   {exchanges: []stub.Exchange{answered(http.StatusOK, `{"access_token":"ya29 `+sink.Sentinel+`","expires_in":3599}`)}},
+		"a token's newline": {exchanges: []stub.Exchange{answered(http.StatusOK, `{"access_token":"ya29.`+sink.Sentinel+`\r\nX: y","expires_in":3599}`)}},
+		"a token's DEL":     {exchanges: []stub.Exchange{answered(http.StatusOK, `{"access_token":"ya29.`+sink.Sentinel+`\u007f","expires_in":3599}`)}},
+		"a token past ASCII": {exchanges: []stub.Exchange{
+			answered(http.StatusOK, `{"access_token":"ya29.`+sink.Sentinel+`é","expires_in":3599}`)}},
+		"no lifetime":         {exchanges: []stub.Exchange{answered(http.StatusOK, `{"access_token":`+marked+`}`)}},
+		"a lifetime of 60s":   {exchanges: []stub.Exchange{answered(http.StatusOK, `{"access_token":`+marked+`,"expires_in":60}`)}},
+		"a negative lifetime": {exchanges: []stub.Exchange{answered(http.StatusOK, `{"access_token":`+marked+`,"expires_in":-3599}`)}},
+		"a lifetime past int64": {exchanges: []stub.Exchange{
 			answered(http.StatusOK, `{"access_token":`+marked+`,"expires_in":1e30}`)}},
-		"an answer over 64 KiB": {exchanges: []httpstub.Exchange{answered(http.StatusOK, `{"access_token":`+marked+
+		"an answer over 64 KiB": {exchanges: []stub.Exchange{answered(http.StatusOK, `{"access_token":`+marked+
 			`,"expires_in":3599,"pad":"`+strings.Repeat("a", 64<<10)+`"}`)}},
-		"a key that is not PEM": {key: logtest.Sentinel},
+		"a key that is not PEM": {key: sink.Sentinel},
 		"a key that is not RSA": {key: pemOf(mustKey(ecdsa.GenerateKey(elliptic.P256(), rand.Reader)))},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -219,12 +219,12 @@ func TestAnAnswerWithoutATokenToHoldIsRefusedWhole(t *testing.T) {
 				if tc.key != "" {
 					account.Key = sensitive.NewSecret(tc.key)
 				}
-				tokens := google.New(account, scope, httpstub.New(t, exchanges...))
+				tokens := google.New(account, scope, stub.New(t, exchanges...))
 				token, err := tokens.Token(t.Context())
 				if err == nil || token.Len() != 0 {
 					t.Fatalf("Token = %d bytes, %v; want a refusal", token.Len(), err)
 				}
-				if form, holds := logtest.Holds(err.Error()); holds ||
+				if form, holds := sink.Holds(err.Error()); holds ||
 					strings.Contains(err.Error(), "PRIVATE KEY") {
 					t.Errorf("the refusal quotes the answer or the key, %s: %v", form, err)
 				}
@@ -243,7 +243,7 @@ func TestAnAnswerWithoutATokenToHoldIsRefusedWhole(t *testing.T) {
 func TestPrintingTokensShowsNoCredential(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		tokens := tokens(t, granted("ya29."+logtest.Sentinel, 3599))
+		tokens := tokens(t, granted("ya29."+sink.Sentinel, 3599))
 		held(t, tokens)
 		// Tokens has no exported field, so it is marshalled as a field of a value that holds it, as a log
 		// attribute's would.
@@ -254,7 +254,7 @@ func TestPrintingTokensShowsNoCredential(t *testing.T) {
 		for _, printed := range []string{
 			fmt.Sprintf("%v", tokens), fmt.Sprintf("%+v", tokens), fmt.Sprintf("%#v", tokens), string(encoded),
 		} {
-			if form, holds := logtest.Holds(printed); holds {
+			if form, holds := sink.Holds(printed); holds {
 				t.Errorf("printing Tokens shows the token, %s: %s", form, printed)
 			}
 			for line := range strings.Lines(keyPEM) {

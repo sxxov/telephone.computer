@@ -20,17 +20,17 @@ import (
 	"telephone.computer/server/store"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
+	"telephone.computer/shared/harness/sink"
+	"telephone.computer/shared/harness/templates"
 	"telephone.computer/shared/logging"
-	"telephone.computer/shared/logtest"
 	"telephone.computer/shared/sensitive"
-	"telephone.computer/shared/sqlitetest"
 )
 
 // control is control.db as the server opens it.
-var control = sqlitetest.New(store.OpenControl)
+var control = templates.New(store.OpenControl)
 
 // key is the tests' dev sign-in key: the sentinel, so a key quoted in the output fails the test.
-var key = []byte(logtest.Sentinel)
+var key = []byte(sink.Sentinel)
 
 // serving is the configuration the tests' server serves under: a dev server's, as mise run dev:server sets it, whose
 // payment bypass pays for each Space.
@@ -79,7 +79,7 @@ func TestSeedGivesTheDevUserTheirSpaceOnce(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if form, holds := logtest.Holds(out.String()); holds {
+	if form, holds := sink.Holds(out.String()); holds {
 		t.Errorf("the output says the key, %s: %s", form, out.String())
 	}
 	if lines := strings.Split(strings.TrimSpace(out.String()), "\n"); len(lines) != 2 || lines[0] != lines[1] ||

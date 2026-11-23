@@ -1,4 +1,4 @@
-package httpstub
+package stub
 
 import (
 	"cmp"
@@ -16,7 +16,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/harness/sink"
 )
 
 const api = "https://api.example.test/v1/items"
@@ -148,7 +148,7 @@ func TestTheStubAnswersOnlyWhatTheTestExpects(t *testing.T) {
 	for name, tc := range stubCases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			stubbed := &logtest.T{TB: t}
+			stubbed := &sink.T{TB: t}
 			client := New(stubbed, tc.expect...)
 			var answers []string
 			for _, r := range tc.send {
@@ -188,7 +188,7 @@ func TestTheStubAnswersOnlyWhatTheTestExpects(t *testing.T) {
 func TestAHungExchangeWaitsUntilTheRequestEnds(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		stubbed := &logtest.T{TB: t}
+		stubbed := &sink.T{TB: t}
 		client := New(stubbed, Hung(exchange("GET", api, "", 200, "never")))
 		ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 		defer cancel()
@@ -209,7 +209,7 @@ func TestAHungExchangeWaitsUntilTheRequestEnds(t *testing.T) {
 // A restarted server answers from its new stub alone, which knows nothing of the requests the last one took.
 func TestARestartedServerAnswersFromItsNewStub(t *testing.T) {
 	t.Parallel()
-	stubbed := &logtest.T{TB: t}
+	stubbed := &sink.T{TB: t}
 	server := &Restartable{}
 	client := &http.Client{Transport: server}
 	var answers []string
@@ -238,7 +238,7 @@ func TestARestartedServerAnswersFromItsNewStub(t *testing.T) {
 func TestTheStubKeepsWhatEachRequestWasSentWith(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		stubbed := &logtest.T{TB: t}
+		stubbed := &sink.T{TB: t}
 		client := New(stubbed, exchange("POST", api, "one", 200, ""))
 		start := time.Now()
 		for _, authorization := range []string{"Bearer one", "", "Bearer two"} {
@@ -345,7 +345,7 @@ func TestACassetteReplaysWhatWasRecordedWithoutItsCredentials(t *testing.T) {
 			}
 			req.Header.Set("Content-Type", "application/json") // public headers, whose values the upstream may echo
 			req.Header.Set("Accept", "application/json")
-			req.Header.Set("User-Agent", "httpstub-test")
+			req.Header.Set("User-Agent", "stub-test")
 			req.Header.Set("X-Stainless-Retry-Count", "0") // as OpenAI's SDK sends: too short for a credential
 			if credentials {
 				req.Header.Set("Authorization", "Bearer "+key)
@@ -433,7 +433,7 @@ func TestTheRecorderRefusesAURLThatHoldsACredential(t *testing.T) {
 			if !refused {
 				network = append(network, exchange("GET", tc.url, "", 200, "ok"))
 			}
-			recording, cassette := &logtest.T{TB: t}, filepath.Join(t.TempDir(), "cassette.json")
+			recording, cassette := &sink.T{TB: t}, filepath.Join(t.TempDir(), "cassette.json")
 			req, err := http.NewRequestWithContext(t.Context(), "GET", tc.url, nil)
 			if err != nil {
 				t.Fatal(err)

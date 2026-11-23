@@ -21,8 +21,8 @@ import (
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/core/sync/windowtest"
 	apiv1 "telephone.computer/shared/gen/api/v1"
-	"telephone.computer/shared/httpstub"
-	"telephone.computer/shared/sqlitetest"
+	"telephone.computer/shared/harness/stub"
+	"telephone.computer/shared/harness/templates"
 	"telephone.computer/shared/window"
 )
 
@@ -37,8 +37,8 @@ func ended(c *Core, br *bridgetest.Bridge) error {
 // with no end, assigns windowtest.ChatKey's chat, and each after it, which names that state's ETag, with Not Modified,
 // but the last when failLast, which fails; then the uploads of seeded("alice", sentAt)'s window, answered in turn from
 // answers, each with its answer, or, when it is nil, as Unavailable.
-func states(n int, failLast bool, sentAt time.Time, answers []*apiv1.UploadWindowResponse) ([]httpstub.Exchange, error) {
-	var out []httpstub.Exchange
+func states(n int, failLast bool, sentAt time.Time, answers []*apiv1.UploadWindowResponse) ([]stub.Exchange, error) {
+	var out []stub.Exchange
 	paid := windowtest.Paid(1, windowtest.ChatKey)
 	tag, err := windowtest.ETag(paid)
 	if err != nil {
@@ -173,8 +173,8 @@ func TestTheLifecycleDrivesTheMemoryWindows(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				stub := httpstub.New(t, exchanges...)
-				c, br, err := started(sqlitetest.Empty.Open(t), hosttest.Host{Token: "t"}.Client(), stub.Transport, a, b)
+				stubbed := stub.New(t, exchanges...)
+				c, br, err := started(templates.Empty.Open(t), hosttest.Host{Token: "t"}.Client(), stubbed.Transport, a, b)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -193,7 +193,7 @@ func TestTheLifecycleDrivesTheMemoryWindows(t *testing.T) {
 				}
 				time.Sleep(time.Until(a.start.Add(time.Hour)))
 				synctest.Wait()
-				_, got, err := windowtest.Sent(stub, a.start)
+				_, got, err := windowtest.Sent(stubbed, a.start)
 				if errs = append(errs, err); !slices.Equal(got, tc.uploads) {
 					errs = append(errs, fmt.Errorf("the window was uploaded at %v; want %v", got, tc.uploads))
 				}
@@ -216,10 +216,10 @@ func TestAWakesPassLeavesTheTurnFree(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		exchanges[1] = httpstub.Hung(exchanges[1])
-		stub := httpstub.New(t, exchanges...)
+		exchanges[1] = stub.Hung(exchanges[1])
+		stubbed := stub.New(t, exchanges...)
 		dir := t.TempDir()
-		c, br, err := started(sqlitetest.Empty.Open(t), hosttest.Host{Token: "t"}.Client(), stub.Transport, a, b)
+		c, br, err := started(templates.Empty.Open(t), hosttest.Host{Token: "t"}.Client(), stubbed.Transport, a, b)
 		if err != nil {
 			t.Fatal(err)
 		}

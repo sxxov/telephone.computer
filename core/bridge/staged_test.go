@@ -13,7 +13,7 @@ import (
 
 	"telephone.computer/core/store"
 	coredb "telephone.computer/core/store/gen"
-	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/harness/sink"
 )
 
 // A restart lets go the staged file of each send it lets go: of one whose dispatch had begun when the process died,
@@ -58,7 +58,7 @@ func TestARestartLetsGoTheFilesOfTheSendsItLetsGo(t *testing.T) {
 	n.offline.Store(true)
 	sends := map[string]int64{}
 	for i, name := range []string{"waits.jpg", "interrupted.jpg", "stray.jpg"} {
-		if err := os.WriteFile(filepath.Join(media, name), []byte(logtest.Sentinel), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(media, name), []byte(sink.Sentinel), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		if name == "stray.jpg" {

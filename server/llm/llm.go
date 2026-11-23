@@ -29,7 +29,7 @@ const (
 	Transcribe           Task = "transcribe"
 )
 
-// baseURL is OpenAI's API; tests answer it through httpstub.
+// baseURL is OpenAI's API; tests answer it through shared/harness/stub.
 const baseURL = "https://api.openai.com/v1/"
 
 // Call names one gateway call, content-free: the tenant it is made for and an idempotency key, which every request it

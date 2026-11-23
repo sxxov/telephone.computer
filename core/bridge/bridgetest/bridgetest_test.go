@@ -14,8 +14,8 @@ import (
 
 	"telephone.computer/core/bridge"
 	"telephone.computer/core/bridge/bridgetest"
+	"telephone.computer/shared/harness/templates"
 	"telephone.computer/shared/logging"
-	"telephone.computer/shared/sqlitetest"
 )
 
 // client is a login's client that records the calls bridgev2 makes of it. Any other call reaches the nil NetworkAPI
@@ -53,7 +53,7 @@ func TestABridgeStartsWithItsLoginsUnconnectedAndStopsWhole(t *testing.T) {
 		network := &bridgetest.Network{ID: "testnet",
 			Client: func(ul *bridgev2.UserLogin) bridgev2.NetworkAPI { return clients[string(ul.ID)] },
 			Reset:  func(*bridgev2.Bridge) { resets++ }}
-		br, err := bridge.Build(sqlitetest.Empty.Open(t), bridgetest.NoMatrix{}, network, nil, logging.New(io.Discard))
+		br, err := bridge.Build(templates.Empty.Open(t), bridgetest.NoMatrix{}, network, nil, logging.New(io.Discard))
 		if err != nil {
 			t.Fatal(err)
 		}

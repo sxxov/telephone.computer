@@ -24,8 +24,8 @@ import (
 	"telephone.computer/server/replica"
 	"telephone.computer/server/store"
 	apiv1 "telephone.computer/shared/gen/api/v1"
-	"telephone.computer/shared/httpstub"
-	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/harness/sink"
+	"telephone.computer/shared/harness/stub"
 	"telephone.computer/shared/sensitive"
 	"telephone.computer/shared/sqltx"
 	"telephone.computer/shared/window"
@@ -108,11 +108,11 @@ func cited(memories []*apiv1.Memory) []string {
 func TestADeletedSourceTakesItsMemoriesFromTheFileAndTheBucket(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		log := logtest.New(t)
+		log := sink.New(t)
 		bucket := t.TempDir()
 		h := boot(t, t.TempDir(), bucket)
 		ctx := h.signedIn(t)
-		s := h.serve(httpstub.New(t, makes(t, "Dinner at Rasa at 7?", "Aisha's code is "+logtest.Sentinel, nil)...), log)
+		s := h.serve(stub.New(t, makes(t, "Dinner at Rasa at 7?", "Aisha's code is "+sink.Sentinel, nil)...), log)
 		_, release, err := h.tenants.Open(ctx, user)
 		if err != nil {
 			t.Fatal(err)
@@ -148,7 +148,7 @@ func (h *host) files(bucket string) (path, wal, copied string) {
 // how far the test has got.
 func holds(t testing.TB, held bool, when string, paths ...string) {
 	for _, p := range paths {
-		if form, ok, err := logtest.FileHolds(p); err != nil || ok != held {
+		if form, ok, err := sink.FileHolds(p); err != nil || ok != held {
 			t.Errorf("%s, %s holds the sentinel: %t (%s), %v; want %t", when, p, ok, form, err, held)
 		}
 	}
@@ -160,12 +160,12 @@ func holds(t testing.TB, held bool, when string, paths ...string) {
 func TestADeleteTakesAnEditsOldMemoryFromTheFileAndTheBucket(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		log := logtest.New(t)
+		log := sink.New(t)
 		bucket := t.TempDir()
 		h := boot(t, t.TempDir(), bucket)
 		ctx := h.signedIn(t)
-		s := h.serve(httpstub.New(t, slices.Concat(
-			makes(t, "Dinner at Rasa at 7?", "Aisha's code is "+logtest.Sentinel, nil),
+		s := h.serve(stub.New(t, slices.Concat(
+			makes(t, "Dinner at Rasa at 7?", "Aisha's code is "+sink.Sentinel, nil),
 			makes(t, "Dinner at Rasa at 8?", "Aisha changed her code.", nil))...), log)
 		_, release, err := h.tenants.Open(ctx, user)
 		if err != nil {
@@ -191,11 +191,11 @@ func TestADeleteTakesAnEditsOldMemoryFromTheFileAndTheBucket(t *testing.T) {
 func TestADeleteThatCannotTruncateTheWALAnswersUnavailable(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		log := logtest.New(t)
+		log := sink.New(t)
 		bucket := t.TempDir()
 		h := boot(t, t.TempDir(), bucket)
 		ctx := h.signedIn(t)
-		s := h.serve(httpstub.New(t, makes(t, "Dinner at Rasa at 7?", "Aisha's code is "+logtest.Sentinel, nil)...),
+		s := h.serve(stub.New(t, makes(t, "Dinner at Rasa at 7?", "Aisha's code is "+sink.Sentinel, nil)...),
 			log)
 		_, release, err := h.tenants.Open(ctx, user)
 		if err != nil {
@@ -219,7 +219,7 @@ func TestADeleteThatCannotTruncateTheWALAnswersUnavailable(t *testing.T) {
 		if connect.CodeOf(err) != connect.CodeUnavailable || !errors.Is(err, chats.ErrNotScrubbed) {
 			t.Fatalf("DeleteSource with a reader on the WAL = %v; want Unavailable, %v", err, chats.ErrNotScrubbed)
 		}
-		<-log.Seen(logtest.Line(slog.LevelError, chats.NotScrubbed))
+		<-log.Seen(sink.Line(slog.LevelError, chats.NotScrubbed))
 		if !strings.Contains(log.String(), sqltx.ErrNotTruncated.Error()) {
 			t.Error("the checkpoint failure log does not say the delete committed before truncation failed")
 		}
@@ -249,7 +249,7 @@ func (u unshown) RoundTrip(req *http.Request) (*http.Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	if form, held := logtest.Holds(string(body)); held {
+	if form, held := sink.Holds(string(body)); held {
 		u.t.Errorf("the model is shown the sentinel (%s) at %s", form, req.URL)
 	}
 	req.Body = io.NopCloser(bytes.NewReader(body))
@@ -261,15 +261,15 @@ func (u unshown) RoundTrip(req *http.Request) (*http.Response, error) {
 func TestADeletedMessageLeavesAWindowsContext(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		log := logtest.New(t)
+		log := sink.New(t)
 		h := boot(t, t.TempDir(), t.TempDir())
 		ctx := h.signedIn(t)
-		s := h.serve(&http.Client{Transport: unshown{t, httpstub.New(t, made(t)...).Transport}}, log)
+		s := h.serve(&http.Client{Transport: unshown{t, stub.New(t, made(t)...).Transport}}, log)
 		deleteSource(t, s, ctx, "m0")
 		req := upload("Dinner at Rasa at 7?", window.WaitMax)
 		req.Context = []apiv1server.WindowMessage{{Id: "m0", Sender: aisha,
 			SentAt: time.Date(2026, 10, 3, 9, 29, 0, 0, time.UTC),
-			Parts:  []apiv1server.WindowPart{{Text: sensitive.NewText("My code is " + logtest.Sentinel)}}}}
+			Parts:  []apiv1server.WindowPart{{Text: sensitive.NewText("My code is " + sink.Sentinel)}}}}
 		req.WindowKey = chats.Key(req)
 		summarisedAs(t, s, ctx, req, 1)
 	})
@@ -280,7 +280,7 @@ func TestADeletedMessageLeavesAWindowsContext(t *testing.T) {
 func TestADeleteMakesWhatItsMemoriesSupersededCurrentAgain(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		log := logtest.New(t)
+		log := sink.New(t)
 		h := boot(t, t.TempDir(), t.TempDir())
 		ctx := h.signedIn(t)
 		const first = "Dinner at Rasa at 7."
@@ -290,7 +290,7 @@ func TestADeleteMakesWhatItsMemoriesSupersededCurrentAgain(t *testing.T) {
 			}
 			return nil
 		}
-		s := h.serve(httpstub.New(t, slices.Concat(makes(t, "Dinner at Rasa at 7?", first, nil),
+		s := h.serve(stub.New(t, slices.Concat(makes(t, "Dinner at Rasa at 7?", first, nil),
 			makes(t, "Moved to 8.", "Dinner at Rasa at 8.", nil, "m1"),
 			makes(t, "Lunch tomorrow?", "Lunch tomorrow.", shown))...), log)
 		summarisedAs(t, s, ctx, upload("Dinner at Rasa at 7?", window.WaitMax, "m1"), 1)
@@ -313,7 +313,7 @@ func TestADeleteMakesWhatItsMemoriesSupersededCurrentAgain(t *testing.T) {
 func TestAnEditMakesWhatItsOldMemoriesSupersededCurrentAgain(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		log := logtest.New(t)
+		log := sink.New(t)
 		h := boot(t, t.TempDir(), t.TempDir())
 		ctx := h.signedIn(t)
 		const first, revision = "Dinner at Rasa at 7.", "1759483860000"
@@ -323,7 +323,7 @@ func TestAnEditMakesWhatItsOldMemoriesSupersededCurrentAgain(t *testing.T) {
 			}
 			return nil
 		}
-		s := h.serve(httpstub.New(t, slices.Concat(makes(t, "Dinner at Rasa at 7?", first, nil),
+		s := h.serve(stub.New(t, slices.Concat(makes(t, "Dinner at Rasa at 7?", first, nil),
 			makes(t, "Moved to 8.", "Dinner at Rasa at 8.", nil, "m1"),
 			makes(t, "Moved to 9.", "Dinner at Rasa at 9.", shown))...), log)
 		summarisedAs(t, s, ctx, upload("Dinner at Rasa at 7?", window.WaitMax, "m1"), 1)
@@ -345,11 +345,11 @@ func TestAnEditMakesWhatItsOldMemoriesSupersededCurrentAgain(t *testing.T) {
 func TestAMemoryAnEditInvalidatedStaysSoPastADelete(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		log := logtest.New(t)
+		log := sink.New(t)
 		h := boot(t, t.TempDir(), t.TempDir())
 		ctx := h.signedIn(t)
 		const revision = "1759483860000"
-		s := h.serve(httpstub.New(t, slices.Concat(makes(t, "Dinner at Rasa at 7?", "Dinner at Rasa at 7.", nil),
+		s := h.serve(stub.New(t, slices.Concat(makes(t, "Dinner at Rasa at 7?", "Dinner at Rasa at 7.", nil),
 			makes(t, "Moved to 8.", "Dinner at Rasa at 8.", nil, "m1"),
 			makes(t, "Dinner at Rasa at 7:30?", "Dinner at Rasa at 7:30.", nil))...), log)
 		summarisedAs(t, s, ctx, upload("Dinner at Rasa at 7?", window.WaitMax, "m1"), 1)
@@ -383,11 +383,11 @@ func TestAMemoryAnEditInvalidatedStaysSoPastADelete(t *testing.T) {
 func TestADeleteRacingAWindowLeavesNoMemoryOfIt(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		log := logtest.New(t)
+		log := sink.New(t)
 		h := boot(t, t.TempDir(), t.TempDir())
 		ctx := h.signedIn(t)
 		open := make(chan struct{})
-		s := h.serve(&http.Client{Transport: late{httpstub.New(t, made(t)...).Transport, open, nil}}, log)
+		s := h.serve(&http.Client{Transport: late{stub.New(t, made(t)...).Transport, open, nil}}, log)
 		var uploads sync.WaitGroup
 		uploads.Go(func() { summarisedAs(t, s, ctx, upload("Dinner at Rasa at 7?", window.WaitMax), 0) })
 		synctest.Wait() // the run has read the file, and waits for the model
@@ -406,15 +406,15 @@ func TestADeleteRacingAWindowLeavesNoMemoryOfIt(t *testing.T) {
 func TestAMemorySupersedingOneDeletedMeanwhileIsLeftOut(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		log := logtest.New(t)
+		log := sink.New(t)
 		h := boot(t, t.TempDir(), t.TempDir())
 		ctx := h.signedIn(t)
-		first := h.serve(httpstub.New(t, makes(t, "Dinner at Rasa at 7?", "Dinner at Rasa at 7.", nil)...), log)
+		first := h.serve(stub.New(t, makes(t, "Dinner at Rasa at 7?", "Dinner at Rasa at 7.", nil)...), log)
 		summarisedAs(t, first, ctx, upload("Dinner at Rasa at 7?", window.WaitMax, "m1"), 1)
 		open := make(chan struct{})
 		extraction := func(body []byte) bool { return bytes.Contains(body, []byte("sourceRefIds")) } // its output schema
 		s := h.serve(&http.Client{Transport: late{
-			httpstub.New(t, makes(t, "Moved to 8.", "Dinner at Rasa at 8.", nil, "m1")...).Transport, open, extraction,
+			stub.New(t, makes(t, "Moved to 8.", "Dinner at Rasa at 8.", nil, "m1")...).Transport, open, extraction,
 		}}, log)
 		var uploads sync.WaitGroup
 		uploads.Go(func() { summarisedAs(t, s, ctx, upload("Moved to 8.", window.WaitMax, "m2"), 0) })
@@ -434,7 +434,7 @@ func TestAMemorySupersedingOneDeletedMeanwhileIsLeftOut(t *testing.T) {
 func TestAnEditMakesItsMemoriesAgainFromTheNewText(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		log := logtest.New(t)
+		log := sink.New(t)
 		h := boot(t, t.TempDir(), t.TempDir())
 		ctx := h.signedIn(t)
 		const old, edited, revision = "Aisha invited Daniel to Rasa at 7.", "Aisha invited Daniel to Rasa at 8.",
@@ -445,7 +445,7 @@ func TestAnEditMakesItsMemoriesAgainFromTheNewText(t *testing.T) {
 			}
 			return nil
 		}
-		s := h.serve(httpstub.New(t, slices.Concat(makes(t, "Dinner at Rasa at 7?", old, nil),
+		s := h.serve(stub.New(t, slices.Concat(makes(t, "Dinner at Rasa at 7?", old, nil),
 			makes(t, "Dinner at Rasa at 8?", edited, unshown))...), log)
 		summarisedAs(t, s, ctx, upload("Dinner at Rasa at 7?", window.WaitMax), 1)
 		summarisedAs(t, s, ctx, edit("Dinner at Rasa at 8?", revision), 1)
@@ -467,7 +467,7 @@ func TestAnEditMakesItsMemoriesAgainFromTheNewText(t *testing.T) {
 func TestRememberKeepsAMessageOnceUntilItsMemoryIsDeleted(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		log := logtest.New(t)
+		log := sink.New(t)
 		h := boot(t, t.TempDir(), t.TempDir())
 		ctx := h.signedIn(t)
 		const kept = "Daniel is to book Rasa for 7."
@@ -477,7 +477,7 @@ func TestRememberKeepsAMessageOnceUntilItsMemoryIsDeleted(t *testing.T) {
 			}
 			return nil
 		}
-		s := h.serve(httpstub.New(t, slices.Concat(made(t), makes(t, "Dinner at Rasa at 7?", kept, remembering),
+		s := h.serve(stub.New(t, slices.Concat(made(t), makes(t, "Dinner at Rasa at 7?", kept, remembering),
 			makes(t, "Dinner at Rasa at 7?", kept, remembering))...), log)
 		summarisedAs(t, s, ctx, upload("Dinner at Rasa at 7?", window.WaitMax), 1)
 		w := upload("Dinner at Rasa at 7?", 0)
@@ -515,11 +515,11 @@ func TestRememberKeepsAMessageOnceUntilItsMemoryIsDeleted(t *testing.T) {
 func TestARememberOfAnEditedMessagesOldTextMakesNothing(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		log := logtest.New(t)
+		log := sink.New(t)
 		h := boot(t, t.TempDir(), t.TempDir())
 		ctx := h.signedIn(t)
 		const revision = "1759483860000"
-		s := h.serve(httpstub.New(t, slices.Concat(makes(t, "Dinner at Rasa at 7?", "Dinner at 7.", nil),
+		s := h.serve(stub.New(t, slices.Concat(makes(t, "Dinner at Rasa at 7?", "Dinner at 7.", nil),
 			makes(t, "Dinner at Rasa at 8?", "Dinner at 8.", nil))...), log)
 		summarisedAs(t, s, ctx, upload("Dinner at Rasa at 7?", window.WaitMax), 1)
 		summarisedAs(t, s, ctx, edit("Dinner at Rasa at 8?", revision), 1)
@@ -541,10 +541,10 @@ func TestARememberOfAnEditedMessagesOldTextMakesNothing(t *testing.T) {
 func TestARememberThatKeptNothingAsksTheModelOnce(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		log := logtest.New(t)
+		log := sink.New(t)
 		h := boot(t, t.TempDir(), t.TempDir())
 		ctx := h.signedIn(t)
-		s := h.serve(httpstub.New(t, makes(t, "", "", nil)...), log)
+		s := h.serve(stub.New(t, makes(t, "", "", nil)...), log)
 		w := upload("Ok.", 0)
 		req := apiv1server.RememberRequest{ChatKey: chat, Message: w.Messages[0], Participants: w.Participants,
 			Self: w.Self}
@@ -563,10 +563,10 @@ func TestARememberThatKeptNothingAsksTheModelOnce(t *testing.T) {
 func TestListPagesThroughAChatsMemoriesUntilTheyAreCleared(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		log := logtest.New(t)
+		log := sink.New(t)
 		h := boot(t, t.TempDir(), t.TempDir())
 		ctx := h.signedIn(t)
-		s := h.serve(httpstub.New(t, slices.Concat(makes(t, "Dinner at Rasa at 7?", "Dinner at Rasa.", nil),
+		s := h.serve(stub.New(t, slices.Concat(makes(t, "Dinner at Rasa at 7?", "Dinner at Rasa.", nil),
 			makes(t, "Lunch tomorrow?", "Lunch tomorrow.", nil))...), log)
 		summarisedAs(t, s, ctx, upload("Dinner at Rasa at 7?", window.WaitMax, "m1"), 1)
 		time.Sleep(time.Second) // a later window, so a later memory

@@ -27,19 +27,19 @@ import (
 	"telephone.computer/server/store"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
-	"telephone.computer/shared/httpstub"
+	"telephone.computer/shared/harness/sink"
+	"telephone.computer/shared/harness/stub"
+	"telephone.computer/shared/harness/templates"
 	"telephone.computer/shared/logging"
-	"telephone.computer/shared/logtest"
 	"telephone.computer/shared/sensitive"
-	"telephone.computer/shared/sqlitetest"
 	"telephone.computer/shared/sqltx"
 )
 
 // control is control.db as the server opens it.
-var control = sqlitetest.New(store.OpenControl)
+var control = templates.New(store.OpenControl)
 
 // devKey signs the tests' dev tokens: the sentinel, so a key that reaches an answer or the log fails the test.
-var devKey = []byte(logtest.Sentinel)
+var devKey = []byte(sink.Sentinel)
 
 // devIdentity is the dev provider, configured with devKey.
 var devIdentity = config.Identity{DevKey: sensitive.NewSecret(string(devKey))}
@@ -64,7 +64,7 @@ func serveLanding(f *sqltx.File, log io.Writer, landed func(context.Context) err
 // signInAs is the request of a device signing in as the dev account subject, with nonce. The subject holds the
 // sentinel, so a token quoted anywhere, in any encoding, fails the test.
 func signInAs(subject, nonce string) (apiv1server.SignInRequest, error) {
-	token, err := idtoken.SignDev(devKey, subject+logtest.Sentinel, nonce, time.Now())
+	token, err := idtoken.SignDev(devKey, subject+sink.Sentinel, nonce, time.Now())
 	return apiv1server.SignInRequest{
 		Provider: apiv1.Provider_PROVIDER_DEV, IdToken: sensitive.NewSecret(token), Nonce: sensitive.NewSecret(nonce),
 		Device: apiv1server.DeviceDescription{Platform: apiv1.Platform_PLATFORM_IOS, Model: "iPhone18,1"},
@@ -161,7 +161,7 @@ func version(f *sqltx.File, where string, args ...any) (v int64, err error) {
 func TestSignInStartsASessionBoundToANewDevice(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		log := logtest.New(t)
+		log := sink.New(t)
 		f := control.Open(t)
 		s := serve(f, log)
 		ctx := t.Context()
@@ -211,7 +211,7 @@ func TestSignInStartsASessionBoundToANewDevice(t *testing.T) {
 				t.Errorf("control.db holds a session:\n%s", rows)
 			}
 		}
-		if form, holds := logtest.Holds(rows); holds {
+		if form, holds := sink.Holds(rows); holds {
 			t.Errorf("control.db holds the provider's account id, %s:\n%s", form, rows)
 		}
 	})
@@ -222,7 +222,7 @@ func TestSignInStartsASessionBoundToANewDevice(t *testing.T) {
 func TestATokenSignsInOnce(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		log := logtest.New(t)
+		log := sink.New(t)
 		f := control.Open(t)
 		s := serve(f, log)
 		req, err := signInAs("ana", nonce(1))
@@ -271,7 +271,7 @@ func TestANonceIsForgottenOnceNoTokenCouldCarryIt(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		f := control.Open(t)
-		s := serve(f, logtest.New(t))
+		s := serve(f, sink.New(t))
 		if _, err := signIn(t.Context(), s, "ana", 1); err != nil {
 			t.Fatal(err)
 		}
@@ -299,7 +299,7 @@ func TestAReplayWaitingBesideALaterSignInStaysRefused(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		f := control.Open(t)
-		s := serve(f, logtest.New(t))
+		s := serve(f, sink.New(t))
 		ctx := t.Context()
 		for trial := range 20 {
 			used, err := signInAs("ana", nonce(2*trial))
@@ -369,13 +369,13 @@ func TestSignInRefusesATokenThatDoesNotPass(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
-				log := logtest.New(t)
+				log := sink.New(t)
 				f := control.Open(t)
-				google := httpstub.New(t)
+				google := stub.New(t)
 				if tc.code == connect.CodeUnavailable {
-					google = httpstub.New(t, httpstub.Exchange{
-						Request:  httpstub.Request{Method: http.MethodGet, URL: idtoken.GoogleKeys},
-						Response: httpstub.Response{Status: http.StatusBadGateway},
+					google = stub.New(t, stub.Exchange{
+						Request:  stub.Request{Method: http.MethodGet, URL: idtoken.GoogleKeys},
+						Response: stub.Response{Status: http.StatusBadGateway},
 					})
 				}
 				logger := logging.New(log)
@@ -392,7 +392,7 @@ func TestSignInRefusesATokenThatDoesNotPass(t *testing.T) {
 				if connect.CodeOf(err) != tc.code || !strings.Contains(err.Error(), tc.says) {
 					t.Fatalf("SignIn = %v, want %v saying %q", err, tc.code, tc.says)
 				}
-				if form, holds := logtest.Holds(err.Error()); holds {
+				if form, holds := sink.Holds(err.Error()); holds {
 					t.Errorf("the answer quotes the token, %s: %v", form, err)
 				}
 				if n, err := count(f, "devices", "1"); err != nil || n != 0 {
@@ -408,7 +408,7 @@ func TestSignInRefusesATokenThatDoesNotPass(t *testing.T) {
 func TestASessionThatSignedOutIsRefusedAtOnce(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		log := logtest.New(t)
+		log := sink.New(t)
 		f := control.Open(t)
 		s := serve(f, log)
 		ctx := t.Context()
@@ -431,7 +431,7 @@ func TestASessionThatSignedOutIsRefusedAtOnce(t *testing.T) {
 		if !errors.Is(err, session.ErrSignIn) {
 			t.Errorf("a session that signed out = %v, want %v", err, session.ErrSignIn)
 		}
-		if form, holds := logtest.Holds(err.Error()); holds || strings.Contains(err.Error(), gone) {
+		if form, holds := sink.Holds(err.Error()); holds || strings.Contains(err.Error(), gone) {
 			t.Errorf("the refusal quotes the session %s: %v", form, err)
 		}
 		if _, err := apitest.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, live); err != nil {
@@ -445,7 +445,7 @@ func TestASessionThatSignedOutIsRefusedAtOnce(t *testing.T) {
 func TestRevokeSignsADeviceOutAtOnce(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		log := logtest.New(t)
+		log := sink.New(t)
 		f := control.Open(t)
 		s, fcm := ringing(t, f, log, delivered())
 		ctx := t.Context()
@@ -506,7 +506,7 @@ func TestRevokeSignsADeviceOutAtOnce(t *testing.T) {
 func TestARevocationAnswersOnceTheBucketHoldsIt(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		log := logtest.New(t)
+		log := sink.New(t)
 		f := control.Open(t)
 		ctx := t.Context()
 		var (
@@ -568,7 +568,7 @@ func TestARevocationAnswersOnceTheBucketHoldsIt(t *testing.T) {
 func TestReportSetupLogsTheStepsHeldUp(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		log := logtest.New(t)
+		log := sink.New(t)
 		f := control.Open(t)
 		s := serve(f, log)
 		held, err := signIn(t.Context(), s, "ana", 1)
@@ -589,7 +589,7 @@ func TestReportSetupLogsTheStepsHeldUp(t *testing.T) {
 		}}); err != nil {
 			t.Fatal(err)
 		}
-		logtest.Clean(t, log,
+		sink.Clean(t, log,
 			`"msg":"setup step held up","step":"SETUP_STEP_CHAT_APP_LINKED","state":"SETUP_STATE_FAILING","ms":60000}`,
 			`"msg":"setup step held up","step":"SETUP_STEP_HISTORY_RECEIVED","state":"SETUP_STATE_WORKING","ms":60000}`)
 		if n := strings.Count(log.String(), "setup step held up"); n != 2 {

@@ -17,14 +17,14 @@ import (
 	serverv1 "telephone.computer/server/gen/server/v1"
 	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
+	"telephone.computer/shared/harness/sink"
+	"telephone.computer/shared/harness/templates"
 	"telephone.computer/shared/logging"
-	"telephone.computer/shared/logtest"
-	"telephone.computer/shared/sqlitetest"
 	"telephone.computer/shared/sqltx"
 )
 
 // control is control.db as the server opens it.
-var control = sqlitetest.New(store.OpenControl)
+var control = templates.New(store.OpenControl)
 
 // doorbell is the kind every case schedules: deferred's CHECK holds a row to the binary's kinds, and the cases' work
 // differs by its key alone.
@@ -32,7 +32,7 @@ const doorbell = serverv1.DeferredKind_DEFERRED_KIND_DOORBELL
 
 // keyed is a key holding the sentinel, whose work panics. A key is an id, never content, but no log line names one
 // either.
-const keyed = "boom:key-" + logtest.Sentinel
+const keyed = "boom:key-" + sink.Sentinel
 
 // due reads the work due by at, through the ticker's own query.
 func due(ctx context.Context, f *sqltx.File, at time.Time) (rows []controldb.DueDeferredRow, err error) {
@@ -164,13 +164,13 @@ func TestATickRunsDueWorkAndKeepsWhatFailed(t *testing.T) {
 				db := control.Open(t)
 				for _, w := range tc.work {
 					if err := scheduleIn(t.Context(), db, controldb.ScheduleDeferredParams{
-						Kind: doorbell, Key: w.key, DueAt: time.Now().Add(w.after).UnixMilli(), Payload: []byte(logtest.Sentinel),
+						Kind: doorbell, Key: w.key, DueAt: time.Now().Add(w.after).UnixMilli(), Payload: []byte(sink.Sentinel),
 					}); err != nil {
 						t.Fatal(err)
 					}
 				}
 				var ran, all []string // the keys the tick runs, and every tick
-				log := logtest.New(t)
+				log := sink.New(t)
 				ticker := newTicker(t, db, handler(db, func(key string) bool {
 					first := !slices.Contains(all, key)
 					ran, all = append(ran, key), append(all, key)
@@ -205,7 +205,7 @@ func TestATickRunsDueWorkAndKeepsWhatFailed(t *testing.T) {
 					}
 					return
 				}
-				logtest.Clean(t, log, tc.log[0], tc.log[1:]...)
+				sink.Clean(t, log, tc.log[0], tc.log[1:]...)
 			})
 		})
 	}
@@ -233,7 +233,7 @@ func TestTheQueueAgesWhileItsOldestWorkKeepsFailing(t *testing.T) {
 				Kind: doorbell, Key: key, DueAt: time.Now().Add(after).UnixMilli(), Payload: []byte{},
 			})
 		}
-		ticker := newTicker(t, db, handler(db, func(string) bool { return true }), logging.New(logtest.New(t)))
+		ticker := newTicker(t, db, handler(db, func(string) bool { return true }), logging.New(sink.New(t)))
 		if err := errors.Join(schedule("ok:later", 3*time.Hour), ticker.Tick(t.Context())); err != nil {
 			t.Fatal(err)
 		}

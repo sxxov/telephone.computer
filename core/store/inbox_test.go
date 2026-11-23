@@ -19,7 +19,7 @@ import (
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/shared/chatkey"
-	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/sensitive"
 )
 
@@ -297,13 +297,13 @@ func TestAPartWhoseMediaDoesNotDecodeEndsTheListWithoutItsContent(t *testing.T) 
 	synctest.Test(t, func(t *testing.T) {
 		s := coreSQLite.Open(t)
 		m := message("bob", 1000, "")
-		m.MediaJson = `{"msgtype":"m.file","filename":"` + logtest.Sentinel
+		m.MediaJson = `{"msgtype":"m.file","filename":"` + sink.Sentinel
 		if err := s.Write(t.Context(), writingChats(inboxChat{id: "chat", title: "Team",
 			messages: []coredb.InsertMessageParams{m}})); err != nil {
 			t.Fatal(err)
 		}
 		_, err := next(observeInbox(t, s, corev1.InboxFilter_INBOX_FILTER_ALL))
-		if form, holds := logtest.Holds(fmt.Sprint(err)); !errors.Is(err, errMediaJSON) || holds ||
+		if form, holds := sink.Holds(fmt.Sprint(err)); !errors.Is(err, errMediaJSON) || holds ||
 			!strings.Contains(err.Error(), sensitive.Redacted) {
 			t.Errorf("the list ended with %v (content %s: %t), want errMediaJSON with the decoder's error redacted", err,
 				form, holds)

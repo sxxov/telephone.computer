@@ -16,7 +16,7 @@ import (
 	"maunium.net/go/mautrix/event"
 
 	coredb "telephone.computer/core/store/gen"
-	"telephone.computer/shared/sqlitetest"
+	"telephone.computer/shared/harness/templates"
 )
 
 // resynced is the network sending a chat's info anew.
@@ -61,7 +61,7 @@ func TestAChatTakesItsRoomsNameKindAndFeatures(t *testing.T) {
 	} {
 		t.Run(caseName, func(t *testing.T) {
 			t.Parallel()
-			b, err := start(t.Context(), coreSQLite.Open(t), sqlitetest.Empty.Open(t),
+			b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t),
 				&network{info: tc.info, features: features})
 			if err != nil {
 				t.Fatal(err)
@@ -125,7 +125,7 @@ func TestTheNetworksTagsPinArchiveAndMuteTheChat(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
-				b, err := start(t.Context(), coreSQLite.Open(t), sqlitetest.Empty.Open(t), &network{info: tc.made})
+				b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), &network{info: tc.made})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -153,7 +153,7 @@ func TestTheNetworksTagsPinArchiveAndMuteTheChat(t *testing.T) {
 func TestPinnedChatsSitByWhenEachGotItsPinnedTagNewestFirstSinceBridgev2GivesNoTagOrder(t *testing.T) {
 	t.Parallel()
 	pinned := tagged(PinnedTag, time.Time{})
-	b, err := start(t.Context(), coreSQLite.Open(t), sqlitetest.Empty.Open(t), &network{info: pinned})
+	b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), &network{info: pinned})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -180,7 +180,7 @@ func TestPinnedChatsSitByWhenEachGotItsPinnedTagNewestFirstSinceBridgev2GivesNoT
 // A chat deleted on the network goes with its rows.
 func TestAChatDeletedOnTheNetworkIsGone(t *testing.T) {
 	t.Parallel()
-	b, err := start(t.Context(), coreSQLite.Open(t), sqlitetest.Empty.Open(t), &network{})
+	b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), &network{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -204,7 +204,7 @@ func TestALoginsStateIsItsAccounts(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			b, err := start(t.Context(), coreSQLite.Open(t), sqlitetest.Empty.Open(t), &network{})
+			b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), &network{})
 			if err != nil {
 				t.Fatal(err)
 			}

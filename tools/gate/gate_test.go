@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/harness/sink"
 	"telephone.computer/tools/internal/command"
 	"telephone.computer/tools/internal/fixture"
 	"telephone.computer/tools/internal/lock"
@@ -334,7 +334,7 @@ func TestTwoGatesQueue(t *testing.T) {
 		return nil
 	}}
 	var first strings.Builder
-	waiting := &logtest.Writer{}
+	waiting := &sink.Writer{}
 	codes := make(chan int, 2)
 	go func() { codes <- gate(r.Dir, &first, hold).Run([]string{"one"}, Options{}) }()
 	<-entered // the first gate holds the lock and sits in its step
@@ -362,7 +362,7 @@ func TestTheGateRunsItsStepsInAHeavySlot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	waiting := &logtest.Writer{}
+	waiting := &sink.Writer{}
 	g.Out = waiting
 	code := make(chan int)
 	go func() { code <- g.Run([]string{"one"}, Options{}) }()

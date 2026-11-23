@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/harness/sink"
 	"telephone.computer/tools/internal/lock"
 	"telephone.computer/tools/internal/steps"
 )
@@ -58,7 +58,7 @@ func TestWaitsForTheGate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out := &logtest.Writer{}
+	out := &sink.Writer{}
 	ran := make(chan struct{}, 1)
 	n := Nightly{Dir: t.TempDir(), Lock: path, Out: out, Steps: []steps.Step{{Name: "pass", Check: func(string) error {
 		ran <- struct{}{}

@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"telephone.computer/shared/sqlitetest"
+	"telephone.computer/shared/harness/templates"
 	"telephone.computer/shared/sqltx"
 )
 
@@ -41,7 +41,7 @@ func TestAUnitOfWorkCommitsWholeOrNotAtAll(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			db := sqlitetest.Empty.Open(t)
+			db := templates.Empty.Open(t)
 			if _, err := db.Exec("CREATE TABLE t (n INTEGER)"); err != nil {
 				t.Fatal(err)
 			}
@@ -60,8 +60,8 @@ func TestAUnitOfWorkCommitsWholeOrNotAtAll(t *testing.T) {
 func TestNextCommitClosesAtTheNextCommitOnly(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "test.db")
-	writer, werr := sqlitetest.Mattn(t.Context(), path)
-	readers, rerr := sqlitetest.Mattn(t.Context(), path)
+	writer, werr := templates.Mattn(t.Context(), path)
+	readers, rerr := templates.Mattn(t.Context(), path)
 	if err := errors.Join(werr, rerr); err != nil {
 		t.Fatal(err)
 	}
@@ -109,8 +109,8 @@ func TestOpenMigratesTheFileOrClosesBothHandles(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			path := filepath.Join(t.TempDir(), "test.db")
-			writer, werr := sqlitetest.Mattn(t.Context(), path)
-			readers, rerr := sqlitetest.Mattn(t.Context(), path)
+			writer, werr := templates.Mattn(t.Context(), path)
+			readers, rerr := templates.Mattn(t.Context(), path)
 			if err := errors.Join(werr, rerr); err != nil {
 				t.Fatal(err)
 			}

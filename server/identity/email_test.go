@@ -11,7 +11,7 @@ import (
 	"telephone.computer/server/identity"
 	"telephone.computer/server/identity/idtoken"
 	apiv1 "telephone.computer/shared/gen/api/v1"
-	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/sensitive"
 )
 
@@ -22,7 +22,7 @@ func TestSignInKeepsTheEmailItsProviderVerified(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		ctx, f := t.Context(), control.Open(t)
-		s := serve(f, logtest.New(t))
+		s := serve(f, sink.New(t))
 		var last int64
 		for i, step := range []struct {
 			name, email, kept string

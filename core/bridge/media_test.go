@@ -15,9 +15,9 @@ import (
 	"maunium.net/go/mautrix/event"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
-	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/harness/sink"
+	"telephone.computer/shared/harness/templates"
 	"telephone.computer/shared/sensitive"
-	"telephone.computer/shared/sqlitetest"
 )
 
 // A file the user sends from this device reaches the network's connector as a Matrix client sends one: of its kind,
@@ -51,12 +51,12 @@ func TestAFileSendReachesTheNetworkWithTheFileOnThisDevice(t *testing.T) {
 					Timestamp: at(9)}}, nil
 			}}
 			var err error
-			if b, err = start(t.Context(), coreSQLite.Open(t), sqlitetest.Empty.Open(t), n); err != nil {
+			if b, err = start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), n); err != nil {
 				t.Fatal(err)
 			}
 			t.Cleanup(b.bridge.Stop)
 			// Staged once the bridge has started, as the app stages a file to send it.
-			if err := os.WriteFile(filepath.Join(media, "photo.jpg"), []byte(logtest.Sentinel), 0o600); err != nil {
+			if err := os.WriteFile(filepath.Join(media, "photo.jpg"), []byte(sink.Sentinel), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			if err := b.send(sent(dm, "m1", alice, 1, text("hi"))); err != nil {
@@ -76,13 +76,13 @@ func TestAFileSendReachesTheNetworkWithTheFileOnThisDevice(t *testing.T) {
 				wantBody = "photo.jpg"
 			}
 			if got == nil || got.MsgType != event.MsgImage || got.Body != wantBody || got.FileName != "photo.jpg" ||
-				got.Info == nil || got.Info.MimeType != "image/jpeg" || got.Info.Size != len(logtest.Sentinel) ||
+				got.Info == nil || got.Info.MimeType != "image/jpeg" || got.Info.Size != len(sink.Sentinel) ||
 				got.Info.Width != 640 || got.Info.Height != 480 {
 				t.Errorf("the connector got %+v; want an image %q of photo.jpg, its type, size and pixels", got, wantBody)
 			}
-			if !bytes.Equal(read, []byte(logtest.Sentinel)) {
+			if !bytes.Equal(read, []byte(sink.Sentinel)) {
 				t.Errorf("the connector read %d bytes of the file; want the %d on this device", len(read),
-					len(logtest.Sentinel))
+					len(sink.Sentinel))
 			}
 			if rows, err = b.read(t.Context(), dm); err != nil {
 				t.Fatal(err)
@@ -106,7 +106,7 @@ func TestTheOutboxSendsOnlyARegularFileInItsMediaDirectory(t *testing.T) {
 		make   func(dir string) error
 	}{
 		"a path out of the directory": {staged: "../core.sqlite", make: func(dir string) error {
-			return os.WriteFile(filepath.Join(dir, "..", "core.sqlite"), []byte(logtest.Sentinel), 0o600)
+			return os.WriteFile(filepath.Join(dir, "..", "core.sqlite"), []byte(sink.Sentinel), 0o600)
 		}},
 		"a device":  {staged: "/dev/zero"},
 		"a symlink": {staged: "photo.jpg", make: func(dir string) error { return os.Symlink("/dev/zero", filepath.Join(dir, "photo.jpg")) }},
@@ -118,7 +118,7 @@ func TestTheOutboxSendsOnlyARegularFileInItsMediaDirectory(t *testing.T) {
 			if err := os.Mkdir(media, 0o700); err != nil {
 				t.Fatal(err)
 			}
-			b, err := start(t.Context(), coreSQLite.Open(t), sqlitetest.Empty.Open(t), &network{media: media})
+			b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), &network{media: media})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -168,13 +168,13 @@ func TestAFileSendLeavingTheOutboxDeletesItsStagedFile(t *testing.T) {
 				return &bridgev2.MatrixMessageResponse{DB: &database.Message{ID: "s1", SenderID: me.Sender,
 					Timestamp: at(9)}}, nil
 			}}
-			b, err := start(t.Context(), coreSQLite.Open(t), sqlitetest.Empty.Open(t), n)
+			b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), n)
 			if err != nil {
 				t.Fatal(err)
 			}
 			t.Cleanup(b.bridge.Stop)
 			staged := filepath.Join(media, "photo.jpg")
-			if err := os.WriteFile(staged, []byte(logtest.Sentinel), 0o600); err != nil {
+			if err := os.WriteFile(staged, []byte(sink.Sentinel), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			if err := b.send(sent(dm, "m1", alice, 1, text("hi"))); err != nil {
@@ -197,7 +197,7 @@ func TestAFileSendLeavingTheOutboxDeletesItsStagedFile(t *testing.T) {
 			var kept event.MessageEventContent
 			last := rows.parts[len(rows.parts)-1]
 			if err := json.Unmarshal([]byte(last.MediaJson), &kept); err != nil || kept.URL != "" ||
-				kept.MsgType != event.MsgImage || kept.FileName != "photo.jpg" || kept.Info.Size != len(logtest.Sentinel) {
+				kept.MsgType != event.MsgImage || kept.FileName != "photo.jpg" || kept.Info.Size != len(sink.Sentinel) {
 				t.Errorf("the row's media is %q, %v; want the photo's kind, name and size, naming no file",
 					last.MediaJson, err)
 			}
@@ -208,7 +208,7 @@ func TestAFileSendLeavingTheOutboxDeletesItsStagedFile(t *testing.T) {
 // A send's media the outbox cannot read back from its row fails the send with an error that quotes none of it.
 func TestAnUnreadableSendsMediaFailsRedacted(t *testing.T) {
 	t.Parallel()
-	_, err := messageEvent(1, 1, content{media: "{" + logtest.Sentinel}, Part{}, at(9))
+	_, err := messageEvent(1, 1, content{media: "{" + sink.Sentinel}, Part{}, at(9))
 	if want := "send: " + sensitive.Redacted; err == nil || err.Error() != want {
 		t.Errorf("the send answered %v; want %q", err, want)
 	}

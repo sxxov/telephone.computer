@@ -14,16 +14,16 @@ import (
 	"telephone.computer/server/store/storetest"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
+	"telephone.computer/shared/harness/sink"
+	"telephone.computer/shared/harness/templates"
 	"telephone.computer/shared/logging"
-	"telephone.computer/shared/logtest"
-	"telephone.computer/shared/sqlitetest"
 )
 
 // ServeState's client reaches the function through the generated handler with no session, and the call is logged to
 // the logger it was given, as the server logs a call.
 func TestServeStateServesGetStateToItsClient(t *testing.T) {
 	t.Parallel()
-	log := logtest.New(t)
+	log := sink.New(t)
 	ts, client := apitest.ServeState(logging.New(log), func(context.Context) (*apiv1.GetStateResponse, error) {
 		return &apiv1.GetStateResponse{StateVersion: 7}, nil
 	})
@@ -32,7 +32,7 @@ func TestServeStateServesGetStateToItsClient(t *testing.T) {
 	if err != nil || got.GetStateVersion() != 7 {
 		t.Fatalf("GetState answered %v, %v; want state version 7", got, err)
 	}
-	logtest.Clean(t, log, `"msg":"call","procedure":"`+apiv1connect.StateServiceGetStateProcedure+`"`)
+	sink.Clean(t, log, `"msg":"call","procedure":"`+apiv1connect.StateServiceGetStateProcedure+`"`)
 }
 
 // ServeInMemory's server runs in the test's synctest bubble until the test ends: its client reaches it, its handlers
@@ -40,7 +40,7 @@ func TestServeStateServesGetStateToItsClient(t *testing.T) {
 func TestServeInMemoryServesOnTheBubblesClockUntilTheTestEnds(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		held := &logtest.T{TB: t}
+		held := &sink.T{TB: t}
 		logger := logging.New(io.Discard)
 		ts := apitest.ServeInMemory(held, apitest.StateMux(logger, func(context.Context) (*apiv1.GetStateResponse, error) {
 			return &apiv1.GetStateResponse{StateVersion: uint64(time.Now().UnixMicro())}, nil
@@ -65,7 +65,7 @@ func TestServeInMemoryServesOnTheBubblesClockUntilTheTestEnds(t *testing.T) {
 }
 
 // control is control.db as the server opens it.
-var control = sqlitetest.New(store.OpenControl)
+var control = templates.New(store.OpenControl)
 
 // A call Admitted runs with a live session runs as that session's device, and one with no session is refused as not
 // signed in, as the session gate refuses it.

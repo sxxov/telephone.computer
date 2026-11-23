@@ -21,13 +21,13 @@ import (
 	"telephone.computer/server/suggest"
 	"telephone.computer/server/vector"
 	apiv1 "telephone.computer/shared/gen/api/v1"
+	"telephone.computer/shared/harness/templates"
 	"telephone.computer/shared/sensitive"
-	"telephone.computer/shared/sqlitetest"
 	"telephone.computer/shared/sqltx"
 )
 
 // control is control.db as the server opens it.
-var control = sqlitetest.New(store.OpenControl)
+var control = templates.New(store.OpenControl)
 
 const family = "space-family"
 

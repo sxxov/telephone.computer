@@ -16,14 +16,14 @@ import (
 	"telephone.computer/server/replica/replicatest"
 	"telephone.computer/server/services"
 	"telephone.computer/server/store"
+	"telephone.computer/shared/harness/sink"
+	"telephone.computer/shared/harness/templates"
 	"telephone.computer/shared/logging"
-	"telephone.computer/shared/logtest"
 	"telephone.computer/shared/procedure"
-	"telephone.computer/shared/sqlitetest"
 )
 
 // control is control.db as the server opens it.
-var control = sqlitetest.New(store.OpenControl)
+var control = templates.New(store.OpenControl)
 
 // Every method of every api.v1 service is served, behind the session gate: a call without a session finds its route,
 // and one the gate does not admit without a session, as it admits SignIn, is refused Unauthenticated before its
@@ -70,7 +70,7 @@ func TestEveryServiceOfTheAPIIsMountedBehindTheGate(t *testing.T) {
 // the stores off, each answers 503, so the store sends it again later.
 func TestTheStoreWebhooksAreServedAsRoutes(t *testing.T) {
 	t.Parallel()
-	log := logtest.New(t)
+	log := sink.New(t)
 	logger := logging.New(log)
 	f := control.Open(t)
 	mux := services.Mux(f, idtoken.New(config.Identity{}, time.Time{}, nil, logger),
@@ -86,6 +86,6 @@ func TestTheStoreWebhooksAreServedAsRoutes(t *testing.T) {
 			t.Errorf("POST %s answers %s, %v; want 503 with the stores off", path, res.Status, err)
 		}
 	}
-	logtest.Clean(t, log, `"msg":"route","route":"POST /webhooks/apple","status":503`,
+	sink.Clean(t, log, `"msg":"route","route":"POST /webhooks/apple","status":503`,
 		`"msg":"route","route":"POST /webhooks/google","status":503`)
 }

@@ -17,14 +17,14 @@ import (
 	"telephone.computer/server/deferred/deferredtest"
 	serverv1 "telephone.computer/server/gen/server/v1"
 	"telephone.computer/server/store"
-	"telephone.computer/shared/httpstub"
+	"telephone.computer/shared/harness/sink"
+	"telephone.computer/shared/harness/stub"
 	"telephone.computer/shared/logging"
-	"telephone.computer/shared/logtest"
 	"telephone.computer/shared/sqltx"
 )
 
 // secretToken is a Play purchase token a scan of control.db's bytes finds.
-const secretToken = "token-" + logtest.Sentinel
+const secretToken = "token-" + sink.Sentinel
 
 // eraseCase is when ana's account is erased, her Play subscription active until an hour after the start: before its
 // recheck, or once the recheck has asked Play, answered by Play's status (0 for no recheck), or while it asks.
@@ -62,7 +62,7 @@ func (e *erasing) RoundTrip(req *http.Request) (*http.Response, error) {
 // fails t first if the WAL holds none of the token: the positive control for the last scan, which must find none.
 func erase(t *testing.T, b *bench, wal string, claimed bool) func(context.Context) error {
 	return func(ctx context.Context) error {
-		if _, held, err := logtest.FileHolds(wal); claimed && (err != nil || !held) {
+		if _, held, err := sink.FileHolds(wal); claimed && (err != nil || !held) {
 			t.Errorf("before the erasure, the WAL holds none of the token the recheck claimed (%v)", err)
 		}
 		return b.f.Write(ctx, func(tx *sql.Tx) error {
@@ -84,7 +84,7 @@ func TestErasingAnAccountLeavesNoCopyOfItsPurchaseToken(t *testing.T) {
 				start := time.Now()
 				later := start.Add(time.Hour + deferred.Interval)
 				path := filepath.Join(t.TempDir(), "control.db")
-				exchanges := []httpstub.Exchange{
+				exchanges := []stub.Exchange{
 					tokenExchange(start, "ya29.a"),
 					purchaseRead(secretToken, 200, playBody("SUBSCRIPTION_STATE_ACTIVE", "team", ana, start.Add(time.Hour), nil)),
 				}
@@ -95,7 +95,7 @@ func TestErasingAnAccountLeavesNoCopyOfItsPurchaseToken(t *testing.T) {
 					}
 					exchanges = append(exchanges, tokenExchange(later, "ya29.b"), purchaseRead(secretToken, tc.status, body))
 				}
-				client := &erasing{next: httpstub.New(t, exchanges...).Transport, inFlight: tc.inFlight}
+				client := &erasing{next: stub.New(t, exchanges...).Transport, inFlight: tc.inFlight}
 				b, err := newBench(t.Context(), func() *sqltx.File {
 					f, err := store.OpenControl(t.Context(), path)
 					if err != nil {
@@ -117,7 +117,7 @@ func TestErasingAnAccountLeavesNoCopyOfItsPurchaseToken(t *testing.T) {
 				if err := b.f.Checkpoint(t.Context()); err != nil {
 					t.Fatal(err)
 				}
-				if _, held, err := logtest.FileHolds(path); err != nil || !held {
+				if _, held, err := sink.FileHolds(path); err != nil || !held {
 					t.Fatalf("control.db holds none of the token to begin with (%v)", err)
 				}
 				if tc.status != 0 {
@@ -138,7 +138,7 @@ func TestErasingAnAccountLeavesNoCopyOfItsPurchaseToken(t *testing.T) {
 					t.Fatal(err)
 				}
 				for _, p := range []string{path, wal} {
-					if form, held, err := logtest.FileHolds(p); err != nil || held {
+					if form, held, err := sink.FileHolds(p); err != nil || held {
 						t.Errorf("after the erasure, %s holds the token (%s), %v", filepath.Base(p), form, err)
 					}
 				}

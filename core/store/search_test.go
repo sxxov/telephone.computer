@@ -14,7 +14,7 @@ import (
 
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/shared/digest"
-	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/searchtext"
 	"telephone.computer/shared/sqltx"
 )
@@ -116,7 +116,7 @@ func TestAMessagesOldWordsLeaveTheSearchIndexFile(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				s := coreSQLite.Open(t)
-				said := message("alice", 1000, logtest.Sentinel)
+				said := message("alice", 1000, sink.Sentinel)
 				said.SourceID = sql.NullString{String: "m1", Valid: true}
 				var rowids []int64
 				if err := s.Write(t.Context(), seeded(&rowids, said)); err != nil {
@@ -124,14 +124,14 @@ func TestAMessagesOldWordsLeaveTheSearchIndexFile(t *testing.T) {
 				}
 				if before, err := indexed(t.Context(), s); err != nil {
 					t.Fatal(err)
-				} else if _, holds := logtest.Holds(before); !holds {
+				} else if _, holds := sink.Holds(before); !holds {
 					t.Fatal("the index holds none of the message's words to begin with")
 				}
 				if err := s.Write(t.Context(), func(q *coredb.Queries) error { return change(q, rowids[0]) }); err != nil {
 					t.Fatal(err)
 				}
 				after, err := indexed(t.Context(), s)
-				if form, holds := logtest.Holds(after); err != nil || holds {
+				if form, holds := sink.Holds(after); err != nil || holds {
 					t.Errorf("the index still holds the message's old words (%s), %v", form, err)
 				}
 			})
@@ -156,14 +156,14 @@ func TestAMessagesOldTextLeavesTheFileAndItsWAL(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				said := message("alice", 1000, strings.Repeat(logtest.Sentinel+" ", 200))
+				said := message("alice", 1000, strings.Repeat(sink.Sentinel+" ", 200))
 				said.SourceID = sql.NullString{String: "m1", Valid: true}
 				var rowids []int64
 				// Closing checkpoints the WAL into the file, and removes it.
 				if err := errors.Join(s.Write(t.Context(), seeded(&rowids, said)), s.Close()); err != nil {
 					t.Fatal(err)
 				}
-				if _, held, err := logtest.FileHolds(path); err != nil || !held {
+				if _, held, err := sink.FileHolds(path); err != nil || !held {
 					t.Fatalf("the file holds none of the message to begin with (%v)", err)
 				}
 				if s, err = Open(t.Context(), path); err != nil {
@@ -173,13 +173,13 @@ func TestAMessagesOldTextLeavesTheFileAndItsWAL(t *testing.T) {
 					t.Fatal(err)
 				}
 				// Until a checkpoint the file keeps its pages as they were, and the WAL holds the pages that replace them.
-				if form, held, err := logtest.FileHolds(path + "-wal"); err != nil || held {
+				if form, held, err := sink.FileHolds(path + "-wal"); err != nil || held {
 					t.Errorf("the WAL holds the old text (%s), %v", form, err)
 				}
 				if err := s.Close(); err != nil {
 					t.Fatal(err)
 				}
-				if form, held, err := logtest.FileHolds(path); err != nil || held {
+				if form, held, err := sink.FileHolds(path); err != nil || held {
 					t.Errorf("after a checkpoint, the file holds the old text (%s), %v", form, err)
 				}
 			})

@@ -1,6 +1,6 @@
-// Package sqlitetest opens the SQLite databases tests use, so every test that needs one opens it the same way: a real
+// Package templates opens the SQLite databases tests use, so every test that needs one opens it the same way: a real
 // file of its own, opened as the product opens its files, and copied from a template file the test binary makes once.
-package sqlitetest
+package templates
 
 import (
 	"context"
@@ -102,7 +102,7 @@ func Migrated(t testing.TB, migrations fs.FS) *sql.DB {
 func made[T io.Closer](open func(ctx context.Context, path string) (T, error),
 	seed func(ctx context.Context, db *sql.DB) error,
 ) (b []byte, err error) {
-	dir, err := os.MkdirTemp("", "sqlitetest")
+	dir, err := os.MkdirTemp("", "templates")
 	if err != nil {
 		return nil, err
 	}

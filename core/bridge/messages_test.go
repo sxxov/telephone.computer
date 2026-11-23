@@ -17,7 +17,7 @@ import (
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/bridge/markup"
 	coredb "telephone.computer/core/store/gen"
-	"telephone.computer/shared/sqlitetest"
+	"telephone.computer/shared/harness/templates"
 )
 
 // text is a plain text message's content.
@@ -201,7 +201,7 @@ func TestNetworkMessagesBecomePartsOfTheirChat(t *testing.T) {
 	for name, tc := range partCases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			b, err := start(t.Context(), coreSQLite.Open(t), sqlitetest.Empty.Open(t), &network{})
+			b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), &network{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -223,7 +223,7 @@ func TestNetworkMessagesBecomePartsOfTheirChat(t *testing.T) {
 // A part bridgev2 sends to a chat whose row is gone fails, rather than vanishing as a part the chat already holds.
 func TestAPartForAChatWhoseRowIsGoneFails(t *testing.T) {
 	t.Parallel()
-	b, err := start(t.Context(), coreSQLite.Open(t), sqlitetest.Empty.Open(t), &network{})
+	b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), &network{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -248,7 +248,7 @@ func TestAPartForAChatWhoseRowIsGoneFails(t *testing.T) {
 // A media part keeps its caption as its text, and names the network's media, which the network fetches on demand.
 func TestAMediaPartKeepsItsCaptionAndNamesTheNetworksMedia(t *testing.T) {
 	t.Parallel()
-	b, err := start(t.Context(), coreSQLite.Open(t), sqlitetest.Empty.Open(t), &network{})
+	b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), &network{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -335,7 +335,7 @@ func TestReactionsBecomeRowsOfTheirChat(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			b, err := start(t.Context(), coreSQLite.Open(t), sqlitetest.Empty.Open(t), &network{})
+			b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), &network{})
 			if err != nil {
 				t.Fatal(err)
 			}

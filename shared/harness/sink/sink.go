@@ -1,11 +1,11 @@
-// Package logtest captures what the code under test logs or prints, from every goroutine, and holds the content
+// Package sink captures what the code under test logs or prints, from every goroutine, and holds the content
 // sentinel: a boundary's test sends the sentinel as content, then proves it reaches neither the response (Holds) nor
 // the log (New and Clean), in any form (C21).
 //
 // T is the test that a harness piece fails in the harness's own tests, or that a run that must fail fails, such as an
 // analyzer's run through analysistest.Run: hand it over in place of the test, and read what was reported, and when,
 // from End.
-package logtest
+package sink
 
 import (
 	"encoding/base64"
@@ -136,7 +136,7 @@ func New(t testing.TB) *Writer {
 func Clean(t testing.TB, w *Writer, line string, more ...string) {
 	t.Helper()
 	if !w.checked {
-		t.Error("logtest: Clean needs a log made by New, which checks it again when the test ends")
+		t.Error("sink: Clean needs a log made by New, which checks it again when the test ends")
 		return
 	}
 	for _, l := range append([]string{line}, more...) {
@@ -163,7 +163,7 @@ func clean(t testing.TB, w *Writer, problem string) {
 	if holding.Len() == 0 {
 		holding.WriteString(text)
 	}
-	t.Errorf("logtest: %s, %s, in:\n%s", problem, form, strings.TrimSuffix(holding.String(), "\n"))
+	t.Errorf("sink: %s, %s, in:\n%s", problem, form, strings.TrimSuffix(holding.String(), "\n"))
 }
 
 // Line is how a line of the JSON log the core and the server write goes on after its time: its level and its message,

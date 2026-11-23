@@ -23,8 +23,8 @@ import (
 
 	"telephone.computer/server/config"
 	"telephone.computer/server/google"
-	"telephone.computer/shared/httpstub"
-	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/harness/sink"
+	"telephone.computer/shared/harness/stub"
 	"telephone.computer/shared/sensitive"
 )
 
@@ -114,10 +114,10 @@ func TestAppStoreStatusesComeFromProductionOrTheSandbox(t *testing.T) {
 	t.Parallel()
 	production := AppStoreProduction + "/inApps/v1/subscriptions/" + original
 	sandbox := AppStoreSandbox + "/inApps/v1/subscriptions/" + original
-	answer := func(url string, status int, body string) httpstub.Exchange {
-		return httpstub.Exchange{
-			Request:  httpstub.Request{Method: http.MethodGet, URL: url},
-			Response: httpstub.Response{Status: status, Body: httpstub.Body(body)},
+	answer := func(url string, status int, body string) stub.Exchange {
+		return stub.Exchange{
+			Request:  stub.Request{Method: http.MethodGet, URL: url},
+			Response: stub.Response{Status: status, Body: stub.Body(body)},
 		}
 	}
 	known := appleAnswer{
@@ -125,44 +125,44 @@ func TestAppStoreStatusesComeFromProductionOrTheSandbox(t *testing.T) {
 		OriginalTransactionID: original,
 	}
 	for name, tc := range map[string]struct {
-		exchanges []httpstub.Exchange
+		exchanges []stub.Exchange
 		answer    appleAnswer
 		found     bool
 		err       error
 	}{
 		"production knows it": {
-			exchanges: []httpstub.Exchange{answer(production, 200, appleStatuses(original, 1))}, answer: known, found: true,
+			exchanges: []stub.Exchange{answer(production, 200, appleStatuses(original, 1))}, answer: known, found: true,
 		},
 		"the sandbox knows it": {
-			exchanges: []httpstub.Exchange{answer(production, 404, `{"errorCode":4040010}`),
+			exchanges: []stub.Exchange{answer(production, 404, `{"errorCode":4040010}`),
 				answer(sandbox, 200, appleStatuses(original, 1))}, answer: known, found: true,
 		},
 		"neither knows it": {
-			exchanges: []httpstub.Exchange{answer(production, 404, ""), answer(sandbox, 404, "")},
+			exchanges: []stub.Exchange{answer(production, 404, ""), answer(sandbox, 404, "")},
 		},
 		"the answer holds another subscription": {
-			exchanges: []httpstub.Exchange{answer(production, 200, appleStatuses("2000000000000002", 1)),
+			exchanges: []stub.Exchange{answer(production, 200, appleStatuses("2000000000000002", 1)),
 				answer(sandbox, 404, "")},
 		},
-		"production is down":         {exchanges: []httpstub.Exchange{answer(production, 503, "")}, err: ErrStoreUnavailable},
-		"production is overloaded":   {exchanges: []httpstub.Exchange{answer(production, 429, "")}, err: ErrStoreUnavailable},
-		"production refuses the key": {exchanges: []httpstub.Exchange{answer(production, 401, "")}, err: ErrStoreUnavailable},
+		"production is down":         {exchanges: []stub.Exchange{answer(production, 503, "")}, err: ErrStoreUnavailable},
+		"production is overloaded":   {exchanges: []stub.Exchange{answer(production, 429, "")}, err: ErrStoreUnavailable},
+		"production refuses the key": {exchanges: []stub.Exchange{answer(production, 401, "")}, err: ErrStoreUnavailable},
 		"the answer is not its shape": {
-			exchanges: []httpstub.Exchange{answer(production, 200, `{"data":{}}`)}, err: ErrStoreUnavailable,
+			exchanges: []stub.Exchange{answer(production, 200, `{"data":{}}`)}, err: ErrStoreUnavailable,
 		},
 		"the answer is too long": {
-			exchanges: []httpstub.Exchange{answer(production, 200, `"`+strings.Repeat("a", 1<<20)+`"`)},
+			exchanges: []stub.Exchange{answer(production, 200, `"`+strings.Repeat("a", 1<<20)+`"`)},
 			err:       ErrStoreUnavailable,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			stub := httpstub.New(t, tc.exchanges...)
-			got, found, err := appStoreClient(stub).status(t.Context(), original)
+			stubbed := stub.New(t, tc.exchanges...)
+			got, found, err := appStoreClient(stubbed).status(t.Context(), original)
 			if got != tc.answer || found != tc.found || !errors.Is(err, tc.err) {
 				t.Errorf("status = %+v, %v, %v; want %+v, %v, %v", got, found, err, tc.answer, tc.found, tc.err)
 			}
-			for _, sent := range httpstub.SentTo(stub) {
+			for _, sent := range stub.SentTo(stubbed) {
 				bearer := sent.Authorization
 				token, ok := strings.CutPrefix(bearer, "Bearer ")
 				parsed, err := jwt.ParseSigned(token, []jose.SignatureAlgorithm{jose.ES256})
@@ -188,19 +188,19 @@ func playAssertion(now time.Time) string {
 }
 
 // tokenExchange is Google's token endpoint giving access for the assertion the account signs at now.
-func tokenExchange(now time.Time, access string) httpstub.Exchange {
-	return httpstub.Post(google.TokenURI,
+func tokenExchange(now time.Time, access string) stub.Exchange {
+	return stub.Post(google.TokenURI,
 		"assertion="+playAssertion(now)+"&grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer",
-		httpstub.Response{Status: 200, Body: httpstub.Body(
+		stub.Response{Status: 200, Body: stub.Body(
 			`{"access_token":"` + access + `","expires_in":3599,"token_type":"Bearer"}`)})
 }
 
 // purchaseRead is the Play Developer API answering a read of the purchase under token.
-func purchaseRead(token string, status int, body string) httpstub.Exchange {
-	return httpstub.Exchange{
-		Request: httpstub.Request{Method: http.MethodGet, URL: PlayAPI + "/androidpublisher/v3/applications/" +
+func purchaseRead(token string, status int, body string) stub.Exchange {
+	return stub.Exchange{
+		Request: stub.Request{Method: http.MethodGet, URL: PlayAPI + "/androidpublisher/v3/applications/" +
 			packageName + "/purchases/subscriptionsv2/tokens/" + token},
-		Response: httpstub.Response{Status: status, Body: httpstub.Body(body)},
+		Response: stub.Response{Status: status, Body: stub.Body(body)},
 	}
 }
 
@@ -212,10 +212,10 @@ func TestPlayPurchasesAreReadWithAnAccessTokenHeldUntilItEnds(t *testing.T) {
 		start := time.Now()
 		renewed := start.Add(3599*time.Second - time.Minute)
 		purchase := string(mustJSON(PlayPurchase("SUBSCRIPTION_STATE_ACTIVE", "space1", "team", payer, renews)))
-		stub := httpstub.New(t, tokenExchange(start, "ya29.first"), purchaseRead(purchaseToken, 200, purchase),
+		stubbed := stub.New(t, tokenExchange(start, "ya29.first"), purchaseRead(purchaseToken, 200, purchase),
 			purchaseRead(purchaseToken, 200, purchase), tokenExchange(renewed, "ya29.second"),
 			purchaseRead(purchaseToken, 200, purchase))
-		p := playClient(stub)
+		p := playClient(stubbed)
 		for _, wait := range []time.Duration{0, time.Until(renewed) - time.Second, time.Second} {
 			time.Sleep(wait)
 			body, found, err := p.purchase(t.Context(), purchaseToken)
@@ -225,7 +225,7 @@ func TestPlayPurchasesAreReadWithAnAccessTokenHeldUntilItEnds(t *testing.T) {
 		}
 		want := []string{"", "Bearer ya29.first", "Bearer ya29.first", "", "Bearer ya29.second"}
 		var got []string
-		for _, sent := range httpstub.SentTo(stub) {
+		for _, sent := range stub.SentTo(stubbed) {
 			got = append(got, sent.Authorization)
 		}
 		if fmt.Sprint(got) != fmt.Sprint(want) {
@@ -239,11 +239,11 @@ func TestPlayReadsAtOnceShareOneAccessToken(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		const reads = 8
-		exchanges := []httpstub.Exchange{tokenExchange(time.Now(), "ya29.first")}
+		exchanges := []stub.Exchange{tokenExchange(time.Now(), "ya29.first")}
 		for i := range reads {
 			exchanges = append(exchanges, purchaseRead(fmt.Sprint("token-", i), 404, ""))
 		}
-		p := playClient(httpstub.New(t, exchanges...))
+		p := playClient(stub.New(t, exchanges...))
 		errs := make(chan error, reads)
 		for i := range reads {
 			go func() {
@@ -264,7 +264,7 @@ func TestPlayReadsAtOnceShareOneAccessToken(t *testing.T) {
 func TestPlayPurchaseReadsThatFail(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
-		read  httpstub.Exchange
+		read  stub.Exchange
 		again bool // whether the next read asks for a new token
 		err   error
 	}{
@@ -281,12 +281,12 @@ func TestPlayPurchaseReadsThatFail(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
-				exchanges := []httpstub.Exchange{tokenExchange(time.Now(), "ya29.first"), tc.read}
+				exchanges := []stub.Exchange{tokenExchange(time.Now(), "ya29.first"), tc.read}
 				if tc.again {
 					exchanges = append(exchanges, tokenExchange(time.Now(), "ya29.second"))
 				}
 				exchanges = append(exchanges, purchaseRead("next", 404, ""))
-				p := playClient(httpstub.New(t, exchanges...))
+				p := playClient(stub.New(t, exchanges...))
 				body, found, err := p.purchase(t.Context(), purchaseToken)
 				if body != nil || found || !errors.Is(err, tc.err) {
 					t.Errorf("purchase = %s, %v, %v; want none, %v", body, found, err, tc.err)
@@ -304,13 +304,13 @@ func TestPlayPurchaseReadsThatFail(t *testing.T) {
 func TestPlayAccessFailuresAndPrintingTheClient(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		refused := httpstub.Post(google.TokenURI,
+		refused := stub.Post(google.TokenURI,
 			"assertion="+playAssertion(time.Now())+"&grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer",
-			httpstub.Response{Status: 400, Body: httpstub.Body(`{"error":"invalid_grant"}`)})
+			stub.Response{Status: 400, Body: stub.Body(`{"error":"invalid_grant"}`)})
 		empty := tokenExchange(time.Now(), "")
-		stub := httpstub.New(t, refused, empty, tokenExchange(time.Now(), "ya29."+logtest.Sentinel),
+		stubbed := stub.New(t, refused, empty, tokenExchange(time.Now(), "ya29."+sink.Sentinel),
 			purchaseRead(purchaseToken, 404, ""))
-		p := playClient(stub)
+		p := playClient(stubbed)
 		for range 2 {
 			if _, _, err := p.purchase(t.Context(), purchaseToken); !errors.Is(err, ErrStoreUnavailable) {
 				t.Errorf("a read without an access token failed with %v; want ErrStoreUnavailable", err)
@@ -324,7 +324,7 @@ func TestPlayAccessFailuresAndPrintingTheClient(t *testing.T) {
 			fmt.Sprintf("%v", p), fmt.Sprintf("%+v", p), fmt.Sprintf("%#v", p), fmt.Sprintf("%+v", a),
 			fmt.Sprintf("%#v", a),
 		} {
-			if form, holds := logtest.Holds(printed); holds || strings.Contains(printed, "PRIVATE KEY") {
+			if form, holds := sink.Holds(printed); holds || strings.Contains(printed, "PRIVATE KEY") {
 				t.Errorf("printing a store client shows a credential, %s: %s", form, printed)
 			}
 		}
@@ -341,7 +341,7 @@ func TestAKeyThatDoesNotParseIsRefusedWithOneError(t *testing.T) {
 	}
 	broken := sensitive.NewSecret(string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der[:len(der)/2]})))
 	for name, secret := range map[string]sensitive.Secret{
-		"not PEM":      sensitive.NewSecret(logtest.Sentinel),
+		"not PEM":      sensitive.NewSecret(sink.Sentinel),
 		"not PKCS #8":  broken,
 		"another kind": secretPEM(playKey),
 	} {
