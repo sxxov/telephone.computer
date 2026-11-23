@@ -99,7 +99,7 @@ func assertSearchProgress(t testing.TB, f *sqltx.File, want [5]int64) {
 }
 
 func stepSearchRebuild(t testing.TB, f *sqltx.File) bool {
-	done, err := RebuildSearchStep(t.Context(), f)
+	done, err := rebuild.RunStep(t.Context(), f, openMemorySearchIndex)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -378,8 +378,8 @@ func TestTheBootsRebuildRunsEachOpenFileToItsEnd(t *testing.T) {
 	})
 }
 
-// One step's time on a large tenant file: go test -bench RebuildSearchStep -run '^$' ./server/store.
-func BenchmarkRebuildSearchStep(b *testing.B) {
+// One step's time on a large tenant file: go test -bench RunStep -run '^$' ./server/store.
+func BenchmarkRunStep(b *testing.B) {
 	path := filepath.Join(b.TempDir(), "tenant.db")
 	seedPendingSearch(b, path, numbered(largeTenant))
 	f := openSearchFixture(b, path, encoder.CopyMigrations(b, tenant.Migrations, searchWithRebuild, 8), encoder.IgnoreFormat)

@@ -36,7 +36,7 @@ import (
 // filesDriver opens every connection to control.db and the tenant files. It is the "sqlite" driver's private
 // registration (sqlite.Driver), so its functions reach only the files the server opens: searchtext_index, which
 // 0004's migration indexed memory_fts with, pinned to format 7, and searchtext_index_as, with which memory_fts indexes
-// a memory's content in each format a rebuild names (RebuildSearchStep).
+// a memory's content in each format a rebuild names (rebuild.RunStep).
 var filesDriver = searchTextDriver(searchtext.IndexTextAs)
 
 // searchTextDriver is a driver whose connections index text in a format with indexAs.

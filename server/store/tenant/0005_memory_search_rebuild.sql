@@ -1,5 +1,5 @@
 -- Memory search's rebuild (proposal 0025, as core.sqlite's 0011 is message search's): a change to shared/searchtext's
--- encoding re-indexes memory_fts in bounded steps after the server serves (store.RebuildSearchStep), never in a
+-- encoding re-indexes memory_fts in bounded steps after the server serves (rebuild.RunStep), never in a
 -- migration. A search format is named by the core migration that set it; format 7 is complete here, as 0004 wrote it.
 -- A later format migration sets desired to its number, and opens a range of rows to convert in the same transaction,
 -- without walking memories: rows in (cursor, high_water] are still in source, and every other row is in target. Idle

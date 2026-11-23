@@ -209,15 +209,6 @@ func (q *Queries) AddSupersession(ctx context.Context, arg AddSupersessionParams
 	return err
 }
 
-const advanceSearchRebuild = `-- name: AdvanceSearchRebuild :exec
-UPDATE search_rebuild SET cursor = ?1 WHERE id = 1
-`
-
-func (q *Queries) AdvanceSearchRebuild(ctx context.Context, cursor int64) error {
-	_, err := q.db.ExecContext(ctx, advanceSearchRebuild, cursor)
-	return err
-}
-
 const chatPage = `-- name: ChatPage :many
 SELECT id FROM memories
 WHERE chat_key = ?1 AND (created_at < ?2 OR (created_at = ?2 AND id < ?3))
@@ -960,25 +951,25 @@ func (q *Queries) ReplacedBy(ctx context.Context, ids []string) ([]ReplacedByRow
 	return items, nil
 }
 
-const searchRebuildProgress = `-- name: SearchRebuildProgress :one
-SELECT source, target, desired, cursor, high_water FROM search_rebuild WHERE id = 1
+const searchFormats = `-- name: SearchFormats :one
+SELECT source, target, cursor, high_water FROM search_rebuild WHERE id = 1
 `
 
-type SearchRebuildProgressRow struct {
+type SearchFormatsRow struct {
 	Source    int64
 	Target    int64
-	Desired   int64
 	Cursor    int64
 	HighWater int64
 }
 
-func (q *Queries) SearchRebuildProgress(ctx context.Context) (SearchRebuildProgressRow, error) {
-	row := q.db.QueryRowContext(ctx, searchRebuildProgress)
-	var i SearchRebuildProgressRow
+// The rebuild's state as MatchingMemories' plans need it. The content path reads a tenant file through these queries
+// alone (server/ingest's depguard list), so it cannot take shared/searchtext/rebuild's.
+func (q *Queries) SearchFormats(ctx context.Context) (SearchFormatsRow, error) {
+	row := q.db.QueryRowContext(ctx, searchFormats)
+	var i SearchFormatsRow
 	err := row.Scan(
 		&i.Source,
 		&i.Target,
-		&i.Desired,
 		&i.Cursor,
 		&i.HighWater,
 	)

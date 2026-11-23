@@ -70,15 +70,6 @@ func (q *Queries) AcknowledgeUpload(ctx context.Context, id int64) error {
 	return err
 }
 
-const advanceSearchRebuild = `-- name: AdvanceSearchRebuild :exec
-UPDATE search_rebuild SET cursor = ?1 WHERE id = 1
-`
-
-func (q *Queries) AdvanceSearchRebuild(ctx context.Context, cursor int64) error {
-	_, err := q.db.ExecContext(ctx, advanceSearchRebuild, cursor)
-	return err
-}
-
 const archiveChat = `-- name: ArchiveChat :exec
 UPDATE chat SET archived = 1, pinned_rank = NULL WHERE id = ?
 `
@@ -1802,31 +1793,6 @@ func (q *Queries) SearchMessages(ctx context.Context, arg SearchMessagesParams) 
 		return nil, err
 	}
 	return items, nil
-}
-
-const searchRebuildProgress = `-- name: SearchRebuildProgress :one
-SELECT source, target, desired, cursor, high_water FROM search_rebuild WHERE id = 1
-`
-
-type SearchRebuildProgressRow struct {
-	Source    int64
-	Target    int64
-	Desired   int64
-	Cursor    int64
-	HighWater int64
-}
-
-func (q *Queries) SearchRebuildProgress(ctx context.Context) (SearchRebuildProgressRow, error) {
-	row := q.db.QueryRowContext(ctx, searchRebuildProgress)
-	var i SearchRebuildProgressRow
-	err := row.Scan(
-		&i.Source,
-		&i.Target,
-		&i.Desired,
-		&i.Cursor,
-		&i.HighWater,
-	)
-	return i, err
 }
 
 const searchRebuildRows = `-- name: SearchRebuildRows :many

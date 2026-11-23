@@ -2,17 +2,19 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/shared/searchtext"
+	rebuilddb "telephone.computer/shared/searchtext/rebuild/gen"
 )
 
 // SearchMessages finds matching message rowids, newest first, using the plans and postings of one WAL snapshot.
 func (s *Store) SearchMessages(ctx context.Context, query string, limit int64) ([]int64, error) {
 	var rowids []int64
-	err := s.Read(ctx, func(q *coredb.Queries) error {
-		state, err := q.SearchRebuildProgress(ctx)
+	err := s.file.Read(ctx, func(tx *sql.Tx) error {
+		state, err := rebuilddb.New(tx).SearchRebuildProgress(ctx)
 		if err != nil {
 			return err
 		}
@@ -21,7 +23,7 @@ func (s *Store) SearchMessages(ctx context.Context, query string, limit int64) (
 		if err != nil {
 			return err
 		}
-		rowids, err = searchMessages(ctx, q, source, target, limit)
+		rowids, err = searchMessages(ctx, coredb.New(tx), source, target, limit)
 		return err
 	})
 	return rowids, err

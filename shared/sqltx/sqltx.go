@@ -27,10 +27,8 @@ type Connector struct {
 	SQLite driver.Driver
 }
 
-// Connect opens a connection to the file.
 func (c Connector) Connect(context.Context) (driver.Conn, error) { return c.SQLite.Open(c.DSN) }
 
-// Driver is the store's driver.
 func (c Connector) Driver() driver.Driver { return c.SQLite }
 
 // File is one open SQLite file: its writer connection and its read pool.

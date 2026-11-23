@@ -9,6 +9,7 @@ import (
 	"database/sql"
 	"time"
 
+	rebuilddb "telephone.computer/shared/searchtext/rebuild/gen"
 	"telephone.computer/shared/sqltx"
 )
 
@@ -18,21 +19,13 @@ const Batch = 128
 // Pause leaves the writer to those writes between steps.
 const Pause = 100 * time.Millisecond
 
-// Progress is a rebuild's state row: rows in (Cursor, HighWater] are still indexed in Source, every other row in
-// Target, and Desired is the format the last migration asked for.
-type Progress struct {
-	Source, Target, Desired, Cursor, HighWater int64
-}
-
-// Index is one store's search index inside a write transaction. Each store's queries differ only in how a row's
-// postings are replaced: a contentless index deletes them with the encoding that wrote them.
+// Index is one store's search index inside a write transaction. The stores differ only in how a row's postings are
+// replaced: a contentless index deletes them with the encoding that wrote them.
 type Index interface {
-	ReadProgress(ctx context.Context) (Progress, error)
 	// ListRows lists up to limit rowids in (cursor, highWater], in order.
 	ListRows(ctx context.Context, cursor, highWater, limit int64) ([]int64, error)
 	// ReplacePostings re-indexes the rows in (cursor, through] from source into target.
 	ReplacePostings(ctx context.Context, source, target, cursor, through int64) error
-	AdvanceCursor(ctx context.Context, cursor int64) error
 }
 
 // RunStep converts up to Batch rows of f's open range, returning whether every format asked for is complete. The
@@ -40,8 +33,8 @@ type Index interface {
 // The step that exhausts a range commits the cursor that lets the store's trigger open the next one, if one is asked.
 func RunStep(ctx context.Context, f *sqltx.File, open func(*sql.Tx) Index) (done bool, err error) {
 	err = f.WriteQuiet(ctx, func(tx *sql.Tx) error {
-		index := open(tx)
-		state, err := index.ReadProgress(ctx)
+		index, q := open(tx), rebuilddb.New(tx)
+		state, err := q.SearchRebuildProgress(ctx)
 		if err != nil {
 			return err
 		}
@@ -62,7 +55,7 @@ func RunStep(ctx context.Context, f *sqltx.File, open func(*sql.Tx) Index) (done
 				return err
 			}
 		}
-		if err := index.AdvanceCursor(ctx, cursor); err != nil {
+		if err := q.AdvanceSearchRebuild(ctx, cursor); err != nil {
 			return err
 		}
 		done = cursor == state.HighWater && state.Target == state.Desired

@@ -9,44 +9,33 @@ import (
 	tenantdb "telephone.computer/server/store/tenant/gen"
 	"telephone.computer/shared/logging"
 	"telephone.computer/shared/searchtext/rebuild"
+	rebuilddb "telephone.computer/shared/searchtext/rebuild/gen"
 	"telephone.computer/shared/sqltx"
 )
 
 // isSearchRebuildOpen reports whether the tenant file f has a search rebuild's range open, for the boot to list it.
 func isSearchRebuildOpen(ctx context.Context, f *sqltx.File) (open bool, err error) {
 	err = f.Read(ctx, func(tx *sql.Tx) error {
-		state, err := tenantdb.New(tx).SearchRebuildProgress(ctx)
+		state, err := rebuilddb.New(tx).SearchRebuildProgress(ctx)
 		open = state.Cursor < state.HighWater
 		return err
 	})
 	return open, err
 }
 
-// RebuildSearchStep converts a bounded range of the tenant file f's memory_fts (rebuild.RunStep), returning whether
-// every format asked for is complete.
-func RebuildSearchStep(ctx context.Context, f *sqltx.File) (done bool, err error) {
-	return rebuild.RunStep(ctx, f, openMemoryIndex)
-}
-
-// memoryIndex is memory_fts, which keeps its own copy of what it indexed: a row's postings are deleted by rowid,
+// memorySearchIndex is memory_fts, which keeps its own copy of what it indexed: a row's postings are deleted by rowid,
 // whichever format wrote them.
-type memoryIndex struct{ q *tenantdb.Queries }
+type memorySearchIndex struct{ q *tenantdb.Queries }
 
-func openMemoryIndex(tx *sql.Tx) rebuild.Index { return memoryIndex{tenantdb.New(tx)} }
+func openMemorySearchIndex(tx *sql.Tx) rebuild.Index { return memorySearchIndex{tenantdb.New(tx)} }
 
-func (m memoryIndex) ReadProgress(ctx context.Context) (rebuild.Progress, error) {
-	state, err := m.q.SearchRebuildProgress(ctx)
-	return rebuild.Progress{Source: state.Source, Target: state.Target, Desired: state.Desired,
-		Cursor: state.Cursor, HighWater: state.HighWater}, err
-}
-
-func (m memoryIndex) ListRows(ctx context.Context, cursor, highWater, limit int64) ([]int64, error) {
+func (m memorySearchIndex) ListRows(ctx context.Context, cursor, highWater, limit int64) ([]int64, error) {
 	return m.q.SearchRebuildRows(ctx, tenantdb.SearchRebuildRowsParams{
 		Cursor: cursor, HighWater: highWater, BatchSize: limit,
 	})
 }
 
-func (m memoryIndex) ReplacePostings(ctx context.Context, _, target, cursor, through int64) error {
+func (m memorySearchIndex) ReplacePostings(ctx context.Context, _, target, cursor, through int64) error {
 	if err := m.q.DeleteSearchPostings(ctx, tenantdb.DeleteSearchPostingsParams{
 		Cursor: cursor, Through: through,
 	}); err != nil {
@@ -55,10 +44,6 @@ func (m memoryIndex) ReplacePostings(ctx context.Context, _, target, cursor, thr
 	return m.q.InsertSearchPostings(ctx, tenantdb.InsertSearchPostingsParams{
 		Format: target, Cursor: cursor, Through: through,
 	})
-}
-
-func (m memoryIndex) AdvanceCursor(ctx context.Context, cursor int64) error {
-	return m.q.AdvanceSearchRebuild(ctx, cursor)
 }
 
 // RebuildSearch runs the search rebuild of each of users' tenant files (Data's Rebuilding) to its end, one file after
@@ -79,7 +64,6 @@ func RebuildSearch(ctx context.Context, tenants *Tenants, users []string, logger
 	}
 }
 
-// rebuildTenantSearchStep takes user's tenant file from tenants for one step, and lets it go.
 func rebuildTenantSearchStep(ctx context.Context, tenants *Tenants, user string) (done bool, err error) {
 	f, release, err := tenants.Open(ctx, user)
 	if errors.Is(err, ErrClosed) {
@@ -88,6 +72,6 @@ func rebuildTenantSearchStep(ctx context.Context, tenants *Tenants, user string)
 	if err != nil {
 		return false, err
 	}
-	done, err = RebuildSearchStep(ctx, f)
+	done, err = rebuild.RunStep(ctx, f, openMemorySearchIndex)
 	return done, errors.Join(err, release())
 }

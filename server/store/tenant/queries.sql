@@ -149,8 +149,10 @@ SELECT id, chat_key, content, vector FROM (
 )
 ORDER BY score, id LIMIT @limit;
 
--- name: SearchRebuildProgress :one
-SELECT source, target, desired, cursor, high_water FROM search_rebuild WHERE id = 1;
+-- name: SearchFormats :one
+-- The rebuild's state as MatchingMemories' plans need it. The content path reads a tenant file through these queries
+-- alone (server/ingest's depguard list), so it cannot take shared/searchtext/rebuild's.
+SELECT source, target, cursor, high_water FROM search_rebuild WHERE id = 1;
 
 -- name: SearchRebuildRows :many
 SELECT CAST(rowid AS INTEGER) AS rowid FROM memories WHERE rowid > CAST(@cursor AS INTEGER) AND rowid <= CAST(@high_water AS INTEGER)
@@ -164,9 +166,6 @@ DELETE FROM memory_fts WHERE rowid > CAST(@cursor AS INTEGER) AND rowid <= CAST(
 INSERT INTO memory_fts (rowid, text)
 SELECT rowid, searchtext_index_as(CAST(@format AS INTEGER), content) FROM memories
 WHERE rowid > CAST(@cursor AS INTEGER) AND rowid <= CAST(@through AS INTEGER);
-
--- name: AdvanceSearchRebuild :exec
-UPDATE search_rebuild SET cursor = @cursor WHERE id = 1;
 
 -- name: RecentMemories :many
 -- Space search's candidates from the target's chat: its newest active memories.

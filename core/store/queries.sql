@@ -424,9 +424,6 @@ WHERE c.id = @chat_id;
 -- name: FullSyncs :many
 SELECT chat_id FROM history WHERE sync = @full AND NOT complete ORDER BY chat_id;
 
--- name: SearchRebuildProgress :one
-SELECT source, target, desired, cursor, high_water FROM search_rebuild WHERE id = 1;
-
 -- name: SearchRebuildRows :many
 SELECT rowid FROM message WHERE rowid > @cursor AND rowid <= @high_water ORDER BY rowid LIMIT @batch_size;
 
@@ -439,9 +436,6 @@ WHERE rowid > @cursor AND rowid <= @through AND text <> '';
 INSERT INTO message_fts (rowid, text)
 SELECT rowid, searchtext_index_as(CAST(@format AS INTEGER), text) FROM message
 WHERE rowid > @cursor AND rowid <= @through AND text <> '';
-
--- name: AdvanceSearchRebuild :exec
-UPDATE search_rebuild SET cursor = @cursor WHERE id = 1;
 
 -- SearchMessages matches each row against the plan for the format that indexed it. The state row is the outer
 -- loop of each CROSS JOIN, so an empty MATCH expression never opens the FTS5 cursor. Confirm values are JSON arrays.
