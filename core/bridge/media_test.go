@@ -2,6 +2,9 @@ package bridge
 
 import (
 	"bytes"
+	"encoding/json"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -136,6 +139,63 @@ func TestTheOutboxSendsOnlyARegularFileInItsMediaDirectory(t *testing.T) {
 			}
 			if data, err := b.bridge.Bot.DownloadMedia(t.Context(), fileURI(tc.staged), nil); err == nil {
 				t.Errorf("the connector read %d bytes of it", len(data))
+			}
+		})
+	}
+}
+
+// Once a file send leaves the outbox, the network having taken or refused it, its staged file is deleted and its
+// row's media names no file: the row keeps the media's kind, name and size, and its URL is gone.
+func TestAFileSendLeavingTheOutboxDeletesItsStagedFile(t *testing.T) {
+	t.Parallel()
+	for name, refused := range map[string]bool{"the network takes it": false, "the network refuses it": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			media := t.TempDir()
+			staged := filepath.Join(media, "photo.jpg")
+			if err := os.WriteFile(staged, []byte(logtest.Sentinel), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			photos := event.RoomFeatures{File: event.FileFeatureMap{event.MsgImage: {
+				MimeTypes: map[string]event.CapabilitySupportLevel{"image/jpeg": event.CapLevelFullySupported},
+			}}}
+			n := &network{features: photos, media: media, send: func(*bridgev2.MatrixMessage) (
+				*bridgev2.MatrixMessageResponse, error,
+			) {
+				if refused {
+					return nil, errors.New("refused")
+				}
+				return &bridgev2.MatrixMessageResponse{DB: &database.Message{ID: "s1", SenderID: me.Sender,
+					Timestamp: at(9)}}, nil
+			}}
+			b, err := start(t.Context(), coreSQLite.Open(t), sqlitetest.Empty.Open(t), n)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(b.bridge.Stop)
+			if err := b.send(sent(dm, "m1", alice, 1, text("hi"))); err != nil {
+				t.Fatal(err)
+			}
+			rows, err := b.read(t.Context(), dm)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := b.matrix.Send(t.Context(), rows.chat.ID, Text{At: at(9), File: &File{Kind: event.MsgImage,
+				Staged: "photo.jpg", Name: "photo.jpg", Mime: "image/jpeg"}}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Lstat(staged); !errors.Is(err, fs.ErrNotExist) {
+				t.Errorf("the staged file is still there: %v", err)
+			}
+			if rows, err = b.read(t.Context(), dm); err != nil {
+				t.Fatal(err)
+			}
+			var kept event.MessageEventContent
+			last := rows.parts[len(rows.parts)-1]
+			if err := json.Unmarshal([]byte(last.MediaJson), &kept); err != nil || kept.URL != "" ||
+				kept.MsgType != event.MsgImage || kept.FileName != "photo.jpg" || kept.Info.Size != len(logtest.Sentinel) {
+				t.Errorf("the row's media is %q, %v; want the photo's kind, name and size, naming no file",
+					last.MediaJson, err)
 			}
 		})
 	}

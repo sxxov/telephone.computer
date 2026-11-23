@@ -179,9 +179,15 @@ func (c *Connector) settle(ctx context.Context, rowid int64, res bridgev2.EventH
 		return nil
 	}
 	ctx = context.WithoutCancel(ctx)
-	return errors.Join(fmt.Errorf("send: %w", errNotQueued), c.write(ctx, "send", func(q *coredb.Queries) error {
-		return q.ReleaseSend(ctx, rowid)
-	}))
+	var staged string
+	err := c.write(ctx, "send", func(q *coredb.Queries) (err error) {
+		staged, err = release(ctx, q, rowid)
+		return err
+	})
+	if err == nil {
+		c.unstage(ctx, staged)
+	}
+	return errors.Join(fmt.Errorf("send: %w", errNotQueued), err)
 }
 
 // ignored is whether bridgev2 took no action on an event: it answers EventHandlingResultIgnored, which counts as a

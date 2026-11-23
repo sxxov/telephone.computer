@@ -220,6 +220,15 @@ WHERE rowid = @rowid AND chat_id = @chat_id AND status IN (@pending, @waiting);
 -- name: ClaimSend :exec
 INSERT INTO outbox (message_rowid) VALUES (?);
 
+-- SendMedia is the media of a send's row, as the outbox wrote it, or '' for none.
+-- name: SendMedia :one
+SELECT media_json FROM message WHERE rowid = ?;
+
+-- UnnameSendFile takes the content URI of a send's staged file out of its row's media, as the send leaves the outbox
+-- and its file is deleted; the media's kind, name and size stay.
+-- name: UnnameSendFile :exec
+UPDATE message SET media_json = json_remove(media_json, '$.url') WHERE rowid = ? AND media_json <> '';
+
 -- ReleaseSend lets a send go from the outbox: the network answered it, or bridgev2 took no action on it.
 -- name: ReleaseSend :exec
 DELETE FROM outbox WHERE message_rowid = ?;

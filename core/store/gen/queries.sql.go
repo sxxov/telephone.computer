@@ -1820,6 +1820,18 @@ func (q *Queries) SelfSenders(ctx context.Context, chatID int64) ([]string, erro
 	return items, nil
 }
 
+const sendMedia = `-- name: SendMedia :one
+SELECT media_json FROM message WHERE rowid = ?
+`
+
+// SendMedia is the media of a send's row, as the outbox wrote it, or ” for none.
+func (q *Queries) SendMedia(ctx context.Context, rowid int64) (string, error) {
+	row := q.db.QueryRowContext(ctx, sendMedia, rowid)
+	var media_json string
+	err := row.Scan(&media_json)
+	return media_json, err
+}
+
 const senderNames = `-- name: SenderNames :many
 SELECT p.id, p.display_name FROM person AS p
 JOIN account AS a ON a.network = p.network
@@ -2348,6 +2360,17 @@ func (q *Queries) TimelinePosition(ctx context.Context, arg TimelinePositionPara
 	var i TimelinePositionRow
 	err := row.Scan(&i.SortTs, &i.Seq)
 	return i, err
+}
+
+const unnameSendFile = `-- name: UnnameSendFile :exec
+UPDATE message SET media_json = json_remove(media_json, '$.url') WHERE rowid = ? AND media_json <> ''
+`
+
+// UnnameSendFile takes the content URI of a send's staged file out of its row's media, as the send leaves the outbox
+// and its file is deleted; the media's kind, name and size stay.
+func (q *Queries) UnnameSendFile(ctx context.Context, rowid int64) error {
+	_, err := q.db.ExecContext(ctx, unnameSendFile, rowid)
+	return err
 }
 
 const unreadAfter = `-- name: UnreadAfter :one
