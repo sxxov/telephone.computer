@@ -1624,8 +1624,6 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs tools/internal/slots/slots.go#typeOf
 1 verbs tools/internal/steps/steps.go#Passed
 1 verbs tools/internal/steps/steps.go#Since
-1 verbs tools/jank/instrument.go#failed
-1 verbs tools/jank/instrument.go#instrumentation
 1 verbs tools/jank/jank.go#Harness.Do
 1 verbs tools/jank/jank.go#Harness.adb
 1 verbs tools/jank/jank.go#Harness.command

@@ -96,7 +96,7 @@ func (h Harness) Do(ctx context.Context) int {
 	if err := h.adb(ctx, &listed, "shell", "pm", "list", "instrumentation"); err != nil {
 		return h.fail(1, err.Error())
 	}
-	component, why := instrumentation(listed.String(), h.ID)
+	component, why := findInstrumentRunner(listed.String(), h.ID)
 	if h.DryRun {
 		component = h.ID + "/<its runner, as pm list instrumentation lists it>"
 	} else if why != "" {
@@ -116,7 +116,7 @@ func (h Harness) Do(ctx context.Context) int {
 	case ran != nil:
 		return h.fail(1, "the harness did not finish: "+ran.Error())
 	}
-	if why := failed(report.String()); why != "" {
+	if why := readInstrumentFailure(report.String()); why != "" {
 		return h.fail(1, why)
 	}
 	if pulled != nil {

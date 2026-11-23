@@ -196,12 +196,12 @@ func TestTheReportDecidesTheRun(t *testing.T) {
 // The instrumentation am instrument runs is the one the device lists for the harness's package, alone.
 func TestTheInstrumentationIsTheHarnesss(t *testing.T) {
 	listed := string(testdata(t, "instrumentation.txt"))
-	if got, why := instrumentation(listed, id); got != id+"/androidx.test.runner.AndroidJUnitRunner" || why != "" {
+	if got, why := findInstrumentRunner(listed, id); got != id+"/androidx.test.runner.AndroidJUnitRunner" || why != "" {
 		t.Errorf("instrumentation = %q, %q", got, why)
 	}
 	for _, listed := range []string{"", "instrumentation:computer.telephone.benchmarks/x.Runner (target=a)\n",
 		listed + "instrumentation:computer.telephone.benchmark/other.Runner (target=b)\n"} {
-		if got, why := instrumentation(listed, id); why == "" {
+		if got, why := findInstrumentRunner(listed, id); why == "" {
 			t.Errorf("instrumentation(%q) = %q; want a refusal", listed, got)
 		}
 	}

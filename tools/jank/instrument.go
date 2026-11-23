@@ -22,10 +22,10 @@ const (
 // crashed are the lines a run that did not finish reports in place of, or before, its runCode.
 var crashed = []string{"INSTRUMENTATION_FAILED:", "INSTRUMENTATION_ABORTED:", "INSTRUMENTATION_RESULT: shortMsg="}
 
-// failed is why the run whose am instrument -r report is report failed, or "" when it passed: it ran at least one test,
-// every test it started passed, and the runner finished. A test that is ignored or whose assumption fails did not pass:
-// the harness measures every step it holds, or the run says it measured nothing.
-func failed(report string) string {
+// readInstrumentFailure returns why the run whose am instrument -r report is report failed, or "" when it passed: it
+// ran at least one test, every test it started passed, and the runner finished. A test that is ignored or whose
+// assumption fails did not pass: the harness measures every step it holds, or the run says it measured nothing.
+func readInstrumentFailure(report string) string {
 	var starts, passes int
 	code := ""
 	for _, line := range strings.Split(report, "\n") {
@@ -63,9 +63,9 @@ func failed(report string) string {
 	return ""
 }
 
-// instrumentation is the instrumentation pm list instrumentation lists for the package id, as am instrument names
-// it, id/runner, or why there is not one alone. am instrument takes no package alone (Android 16 refuses it).
-func instrumentation(listed, id string) (string, string) {
+// findInstrumentRunner returns the instrumentation pm list instrumentation lists for the package id, as am instrument
+// names it, id/runner, or why there is not one alone. am instrument takes no package alone (Android 16 refuses it).
+func findInstrumentRunner(listed, id string) (string, string) {
 	var found []string
 	for _, line := range strings.Split(listed, "\n") {
 		component, ok := strings.CutPrefix(strings.TrimSpace(line), "instrumentation:"+id+"/")
