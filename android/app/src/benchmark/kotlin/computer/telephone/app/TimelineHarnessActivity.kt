@@ -21,6 +21,7 @@ import computer.telephone.core.client.ObserveTimelineRequest
 import computer.telephone.core.client.delimited
 import computer.telephone.design.system.TelephoneTheme
 import computer.telephone.feature.conversation.ConversationScreen
+import computer.telephone.feature.conversation.observeTimelineRows
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
