@@ -1,6 +1,6 @@
 # 0028: One security trigger, in code, and one review per ticket
 
-**Status:** proposed, 2026-11-23, for the owner to decide in-session. It narrows proposal 0021's item 2 only.
+**Status:** decided by the owner, 2026-11-23. It narrows proposal 0021's item 2 only.
 
 **Evidence** (`docs/scratch/review-2026-11-21` and `-22`, the 29 tickets closed 11-21…23):
 - 27 security reviews against 4 conformance reviews; 13 of the 29 tickets have a verdict, so a ticket got several.
