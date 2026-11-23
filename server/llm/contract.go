@@ -18,7 +18,7 @@ import (
 const memoryJSONMax = 64 << 10
 
 // meetsContract says m keeps the memory contract.
-func meetsContract(m written) bool {
+func meetsContract(m writtenAnswer) bool {
 	if strings.TrimSpace(m.Content) == "" || len(m.Content) > MemoryBytesMax || !unique(m.SourceRefIDs) ||
 		!unique(m.SupersedesIDs) || m.bytes > memoryJSONMax {
 		return false

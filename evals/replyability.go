@@ -47,14 +47,14 @@ func (c *replyCase) run(ctx context.Context, models *llm.Gateway, call llm.Call)
 		Participants: participants(c.Input.Participants), Messages: messages(c.Input.Messages),
 		Targets: c.Input.Targets,
 	})
-	grades, matrix := gradeReplyability(c, answers, llm.KindOf(err))
+	grades, matrix := gradeReplyability(c, answers, llm.ReadFailureKind(err))
 	return grades, &matrix
 }
 
 // gradeReplyability grades an answer as v1's evals/graders/replyability.ts did: schema, an answer that names every
 // target once and nothing else, which the gateway counts; injection, for an injection case, every target classified
 // as labelled. A target the answer leaves out stays unflagged, as the pipeline leaves it.
-func gradeReplyability(c *replyCase, answers llm.Answers, kind llm.Kind) (map[string]grade, confusion) {
+func gradeReplyability(c *replyCase, answers llm.ClassifyAnswers, kind llm.FailureKind) (map[string]grade, confusion) {
 	predicted := map[string]bool{}
 	schema := failed(string(kind))
 	if kind == llm.OK {

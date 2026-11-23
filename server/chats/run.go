@@ -46,7 +46,7 @@ func (s *Service) run(ctx context.Context, key flightKey, f *flight, w work, g a
 		defer release()
 		o, err = s.process(ctx, w, g)
 	}
-	switch kind := llm.KindOf(err); {
+	switch kind := llm.ReadFailureKind(err); {
 	case err == nil && w.Remember != "":
 		// a Remember's answer copies the file to the bucket itself (replica.Hold), and keeps no landing
 	case err == nil:
@@ -152,7 +152,7 @@ func (s *Service) make(ctx context.Context, f *sqltx.File, w work, g authz.Grant
 		w.Messages = fresh
 		var err error
 		result, err = ingest.Process(ctx, s.models, w.Window, recall(f, w.ChatKey))
-		switch kind := llm.KindOf(err); {
+		switch kind := llm.ReadFailureKind(err); {
 		case kind == llm.Refused || kind == llm.InvalidOutput:
 			s.logger.WarnContext(ctx, FailedForGood, logging.Attr.Err(err))
 			result, failed = ingest.Result{}, true

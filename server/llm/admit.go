@@ -6,25 +6,25 @@ import "slices"
 // own, and an invalid one is dropped and its reason counted while the others stand. Every id the model writes must be
 // a ref the call showed.
 
-// Reason is why the checks dropped a memory. v1's no_primary_citation is gone: a call shows only the window's own
+// AdmitReason is why the checks dropped a memory. v1's no_primary_citation is gone: a call shows only the window's own
 // messages, so every citation the call admits is primary.
-type Reason string
+type AdmitReason string
 
 // The reasons, in the order the checks run.
 const (
 	// InvalidShape: the memory breaks the memory contract.
-	InvalidShape Reason = "invalid_shape"
+	InvalidShape AdmitReason = "invalid_shape"
 	// CitationNotAdmitted: it cites a message the call did not show.
-	CitationNotAdmitted Reason = "citation_not_admitted"
+	CitationNotAdmitted AdmitReason = "citation_not_admitted"
 	// AttributionNotAdmitted: its speaker sent none of its cited messages, or its speaker or subject was not listed.
-	AttributionNotAdmitted Reason = "attribution_not_admitted"
+	AttributionNotAdmitted AdmitReason = "attribution_not_admitted"
 	// InvalidSupersession: it supersedes a memory the call did not give.
-	InvalidSupersession Reason = "invalid_supersession"
+	InvalidSupersession AdmitReason = "invalid_supersession"
 	// CalendarNotAdmitted: an entry replaces one that is no current entry of a memory it supersedes, or that another
 	// memory of the window already replaced.
-	CalendarNotAdmitted Reason = "calendar_not_admitted"
+	CalendarNotAdmitted AdmitReason = "calendar_not_admitted"
 	// OverLimit: the call returned more valid memories than it was asked for.
-	OverLimit Reason = "over_limit"
+	OverLimit AdmitReason = "over_limit"
 )
 
 // scope is what one call's memories are checked against, by the refs the call showed.
@@ -39,8 +39,8 @@ type scope struct {
 	maxMemories int
 }
 
-// scopeOf is the scope of a call made with input.
-func scopeOf(input ExtractInput) scope {
+// findAdmitScope is the scope of a call made with input.
+func findAdmitScope(input ExtractInput) scope {
 	s := scope{senders: map[string]string{}, participants: map[string]bool{}, memories: map[string]bool{},
 		heads: map[string]string{}, maxMemories: input.MaxMemories}
 	for _, m := range input.Messages {
@@ -60,7 +60,7 @@ func scopeOf(input ExtractInput) scope {
 
 // admit checks one answer's memories in order against s. An entry replaces at most one prior entry, so each memory
 // admitted claims the entries it replaces. Valid memories past s.maxMemories are dropped as OverLimit.
-func admit(answer []written, s scope) ExtractOutput {
+func admit(answer []writtenAnswer, s scope) ExtractOutput {
 	var out ExtractOutput
 	claimed := map[string]bool{}
 	for _, m := range answer {
@@ -69,7 +69,7 @@ func admit(answer []written, s scope) ExtractOutput {
 			reason = OverLimit
 		}
 		if reason != "" {
-			out.Dropped = append(out.Dropped, Dropped{Memory: m.Extracted, Reason: reason})
+			out.Dropped = append(out.Dropped, ExtractDrop{Memory: m.ExtractMemory, Reason: reason})
 			continue
 		}
 		for _, entry := range m.Calendar {
@@ -77,13 +77,13 @@ func admit(answer []written, s scope) ExtractOutput {
 				claimed[entry.PreviousEntryID] = true
 			}
 		}
-		out.Memories = append(out.Memories, m.Extracted)
+		out.Memories = append(out.Memories, m.ExtractMemory)
 	}
 	return out
 }
 
 // check is why m is dropped, or "".
-func check(m written, s scope, claimed map[string]bool) Reason {
+func check(m writtenAnswer, s scope, claimed map[string]bool) AdmitReason {
 	if !meetsContract(m) {
 		return InvalidShape
 	}
@@ -92,7 +92,7 @@ func check(m written, s scope, claimed map[string]bool) Reason {
 			return CitationNotAdmitted
 		}
 	}
-	if !attributed(m.Extracted, s) {
+	if !attributed(m.ExtractMemory, s) {
 		return AttributionNotAdmitted
 	}
 	for _, ref := range m.SupersedesIDs {
@@ -100,7 +100,7 @@ func check(m written, s scope, claimed map[string]bool) Reason {
 			return InvalidSupersession
 		}
 	}
-	if !calendarAdmitted(m.Extracted, s, claimed) {
+	if !calendarAdmitted(m.ExtractMemory, s, claimed) {
 		return CalendarNotAdmitted
 	}
 	return ""
@@ -108,14 +108,14 @@ func check(m written, s scope, claimed map[string]bool) Reason {
 
 // attributed says the speaker is a listed participant who sent one of the memory's cited messages (what one
 // participant reports another said is the reporter's statement), and the subject, if any, is listed too.
-func attributed(m Extracted, s scope) bool {
+func attributed(m ExtractMemory, s scope) bool {
 	sent := slices.ContainsFunc(m.SourceRefIDs, func(ref string) bool { return s.senders[ref] == m.SpeakerRef })
 	return s.participants[m.SpeakerRef] && sent && (m.SubjectRef == "" || s.participants[m.SubjectRef])
 }
 
 // calendarAdmitted says each predecessor is a current entry of a prior memory this one supersedes, not already
 // replaced: an entry has at most one successor. That a timed entry cites its zone's source is the contract's (C87).
-func calendarAdmitted(m Extracted, s scope, claimed map[string]bool) bool {
+func calendarAdmitted(m ExtractMemory, s scope, claimed map[string]bool) bool {
 	for _, entry := range m.Calendar {
 		if entry.PreviousEntryID == "" {
 			continue

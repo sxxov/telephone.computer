@@ -9,18 +9,18 @@ import (
 // callScope is a call that showed s1 (p1's) and s2 (p2's), listed p1 to p3, and gave m1 with its entry c1 and m2 with
 // c2.
 func callScope(maxMemories int) scope {
-	return scopeOf(ExtractInput{MaxMemories: maxMemories,
-		Participants: []Participant{{ID: "p1"}, {ID: "p2"}, {ID: "p3"}},
-		Messages: []Message{{ID: "s1", SentAt: "2026-10-03T09:30:00.000Z", Sender: "p1"},
+	return findAdmitScope(ExtractInput{MaxMemories: maxMemories,
+		Participants: []ExtractParticipant{{ID: "p1"}, {ID: "p2"}, {ID: "p3"}},
+		Messages: []ExtractMessage{{ID: "s1", SentAt: "2026-10-03T09:30:00.000Z", Sender: "p1"},
 			{ID: "s2", SentAt: "2026-10-03T09:32:00.000Z", Sender: "p2"}},
-		Memories: []PriorMemory{{ID: "m1", Calendar: []CalendarHead{{ID: "c1"}}},
+		Memories: []ExtractPriorMemory{{ID: "m1", Calendar: []CalendarHead{{ID: "c1"}}},
 			{ID: "m2", Calendar: []CalendarHead{{ID: "c2"}}}},
 	})
 }
 
 // memory is a valid memory, p1 said s1 of p3, as an answer of 200 bytes wrote it.
-func memory(change func(*written)) written {
-	m := written{Extracted: Extracted{Content: "Dinner moved to Friday.", SourceRefIDs: []string{"s1"}, SpeakerRef: "p1",
+func memory(change func(*writtenAnswer)) writtenAnswer {
+	m := writtenAnswer{ExtractMemory: ExtractMemory{Content: "Dinner moved to Friday.", SourceRefIDs: []string{"s1"}, SpeakerRef: "p1",
 		SubjectRef: "p3"}, bytes: 200}
 	if change != nil {
 		change(&m)
@@ -36,45 +36,45 @@ func TestTheContractHoldsWhatTheSchemaCannot(t *testing.T) {
 	t.Parallel()
 	const at = "2026-10-05T11:00:00.000Z"
 	for name, tc := range map[string]struct {
-		change func(*written)
+		change func(*writtenAnswer)
 		keeps  bool
 	}{
 		"a memory that keeps it":  {nil, true},
-		"blank content":           {func(m *written) { m.Content = " \n" }, false},
-		"content past 8 KiB":      {func(m *written) { m.Content = strings.Repeat("明", 2731) }, false},
-		"content of 8 KiB":        {func(m *written) { m.Content = strings.Repeat("a", 8<<10) }, true},
-		"a source cited twice":    {func(m *written) { m.SourceRefIDs = []string{"s1", "s1"} }, false},
-		"a memory replaced twice": {func(m *written) { m.SupersedesIDs = []string{"m1", "m1"} }, false},
-		"JSON of 64 KiB":          {func(m *written) { m.bytes = 64 << 10 }, true},
-		"JSON past 64 KiB":        {func(m *written) { m.bytes = 64<<10 + 1 }, false},
-		"a real date range": {func(m *written) {
+		"blank content":           {func(m *writtenAnswer) { m.Content = " \n" }, false},
+		"content past 8 KiB":      {func(m *writtenAnswer) { m.Content = strings.Repeat("明", 2731) }, false},
+		"content of 8 KiB":        {func(m *writtenAnswer) { m.Content = strings.Repeat("a", 8<<10) }, true},
+		"a source cited twice":    {func(m *writtenAnswer) { m.SourceRefIDs = []string{"s1", "s1"} }, false},
+		"a memory replaced twice": {func(m *writtenAnswer) { m.SupersedesIDs = []string{"m1", "m1"} }, false},
+		"JSON of 64 KiB":          {func(m *writtenAnswer) { m.bytes = 64 << 10 }, true},
+		"JSON past 64 KiB":        {func(m *writtenAnswer) { m.bytes = 64<<10 + 1 }, false},
+		"a real date range": {func(m *writtenAnswer) {
 			m.Calendar = []CalendarEntry{{Kind: CalendarDate, FromDate: "2028-02-29", ToDate: "2028-03-01"}}
 		}, true},
-		"a day no calendar has": {func(m *written) {
+		"a day no calendar has": {func(m *writtenAnswer) {
 			m.Calendar = []CalendarEntry{{Kind: CalendarDate, FromDate: "2026-02-29", ToDate: "2026-03-01"}}
 		}, false},
-		"a date range that ends where it starts": {func(m *written) {
+		"a date range that ends where it starts": {func(m *writtenAnswer) {
 			m.Calendar = []CalendarEntry{{Kind: CalendarDate, FromDate: "2026-10-05", ToDate: "2026-10-05"}}
 		}, false},
-		"an instant in a named zone": {func(m *written) {
+		"an instant in a named zone": {func(m *writtenAnswer) {
 			m.Calendar = []CalendarEntry{timed(CalendarInstant, at, at, "Asia/Kuala_Lumpur", "s1")}
 		}, true},
-		"an instant at an offset": {func(m *written) {
+		"an instant at an offset": {func(m *writtenAnswer) {
 			m.Calendar = []CalendarEntry{timed(CalendarInstant, at, at, "+08:00", "s1")}
 		}, true},
-		"an instant that spans time": {func(m *written) {
+		"an instant that spans time": {func(m *writtenAnswer) {
 			m.Calendar = []CalendarEntry{timed(CalendarInstant, at, "2026-10-05T12:00:00.000Z", "UTC", "s1")}
 		}, false},
-		"a range that runs backwards": {func(m *written) {
+		"a range that runs backwards": {func(m *writtenAnswer) {
 			m.Calendar = []CalendarEntry{timed(CalendarRange, at, "2026-10-05T10:00:00.000Z", "UTC", "s1")}
 		}, false},
-		"a zone no database knows": {func(m *written) {
+		"a zone no database knows": {func(m *writtenAnswer) {
 			m.Calendar = []CalendarEntry{timed(CalendarInstant, at, at, "Mars/Olympus_Mons", "s1")}
 		}, false},
-		"a zone stated by a message it does not cite": {func(m *written) {
+		"a zone stated by a message it does not cite": {func(m *writtenAnswer) {
 			m.Calendar = []CalendarEntry{timed(CalendarInstant, at, at, "UTC", "s2")}
 		}, false},
-		"two entries replacing one": {func(m *written) {
+		"two entries replacing one": {func(m *writtenAnswer) {
 			m.Calendar = []CalendarEntry{{Kind: CalendarCancel, PreviousEntryID: "c1"}, {Kind: CalendarCancel, PreviousEntryID: "c1"}}
 		}, false},
 	} {
@@ -91,41 +91,41 @@ func TestTheContractHoldsWhatTheSchemaCannot(t *testing.T) {
 // others stand.
 func TestAdmitKeepsOnlyWhatTheCallShowed(t *testing.T) {
 	t.Parallel()
-	replaces := func(memory, entry string) func(*written) {
-		return func(m *written) {
+	replaces := func(memory, entry string) func(*writtenAnswer) {
+		return func(m *writtenAnswer) {
 			m.SupersedesIDs = []string{memory}
 			m.Calendar = []CalendarEntry{{Kind: CalendarCancel, PreviousEntryID: entry}}
 		}
 	}
 	for name, tc := range map[string]struct {
-		answer   []written
+		answer   []writtenAnswer
 		max      int
 		admitted int
-		dropped  []Reason
+		dropped  []AdmitReason
 	}{
-		"a valid memory":   {[]written{memory(nil)}, 2, 1, nil},
-		"a broken shape":   {[]written{memory(func(m *written) { m.Content = "" })}, 2, 0, []Reason{InvalidShape}},
-		"a message unseen": {[]written{memory(func(m *written) { m.SourceRefIDs = []string{"s3"} })}, 2, 0, []Reason{CitationNotAdmitted}},
-		"a speaker who sent none of its sources": {[]written{memory(func(m *written) { m.SpeakerRef = "p2" })}, 2, 0,
-			[]Reason{AttributionNotAdmitted}},
-		"a subject never listed": {[]written{memory(func(m *written) { m.SubjectRef = "p9" })}, 2, 0,
-			[]Reason{AttributionNotAdmitted}},
-		"a memory never given": {[]written{memory(func(m *written) { m.SupersedesIDs = []string{"m3"} })}, 2, 0,
-			[]Reason{InvalidSupersession}},
-		"an entry no memory has": {[]written{memory(replaces("m1", "c9"))}, 2, 0, []Reason{CalendarNotAdmitted}},
-		"an entry of a memory it does not supersede": {[]written{memory(replaces("m1", "c2"))}, 2, 0,
-			[]Reason{CalendarNotAdmitted}},
-		"an entry another memory already replaced": {[]written{memory(replaces("m1", "c1")),
-			memory(replaces("m1", "c1"))}, 2, 1, []Reason{CalendarNotAdmitted}},
-		"more memories than asked for": {[]written{memory(nil), memory(nil), memory(nil)}, 2, 2, []Reason{OverLimit}},
-		"a broken one among valid ones": {[]written{memory(nil), memory(func(m *written) { m.SpeakerRef = "p9" }),
-			memory(func(m *written) { m.SourceRefIDs = []string{"s9"} }), memory(nil)}, 3, 2,
-			[]Reason{AttributionNotAdmitted, CitationNotAdmitted}},
+		"a valid memory":   {[]writtenAnswer{memory(nil)}, 2, 1, nil},
+		"a broken shape":   {[]writtenAnswer{memory(func(m *writtenAnswer) { m.Content = "" })}, 2, 0, []AdmitReason{InvalidShape}},
+		"a message unseen": {[]writtenAnswer{memory(func(m *writtenAnswer) { m.SourceRefIDs = []string{"s3"} })}, 2, 0, []AdmitReason{CitationNotAdmitted}},
+		"a speaker who sent none of its sources": {[]writtenAnswer{memory(func(m *writtenAnswer) { m.SpeakerRef = "p2" })}, 2, 0,
+			[]AdmitReason{AttributionNotAdmitted}},
+		"a subject never listed": {[]writtenAnswer{memory(func(m *writtenAnswer) { m.SubjectRef = "p9" })}, 2, 0,
+			[]AdmitReason{AttributionNotAdmitted}},
+		"a memory never given": {[]writtenAnswer{memory(func(m *writtenAnswer) { m.SupersedesIDs = []string{"m3"} })}, 2, 0,
+			[]AdmitReason{InvalidSupersession}},
+		"an entry no memory has": {[]writtenAnswer{memory(replaces("m1", "c9"))}, 2, 0, []AdmitReason{CalendarNotAdmitted}},
+		"an entry of a memory it does not supersede": {[]writtenAnswer{memory(replaces("m1", "c2"))}, 2, 0,
+			[]AdmitReason{CalendarNotAdmitted}},
+		"an entry another memory already replaced": {[]writtenAnswer{memory(replaces("m1", "c1")),
+			memory(replaces("m1", "c1"))}, 2, 1, []AdmitReason{CalendarNotAdmitted}},
+		"more memories than asked for": {[]writtenAnswer{memory(nil), memory(nil), memory(nil)}, 2, 2, []AdmitReason{OverLimit}},
+		"a broken one among valid ones": {[]writtenAnswer{memory(nil), memory(func(m *writtenAnswer) { m.SpeakerRef = "p9" }),
+			memory(func(m *writtenAnswer) { m.SourceRefIDs = []string{"s9"} }), memory(nil)}, 3, 2,
+			[]AdmitReason{AttributionNotAdmitted, CitationNotAdmitted}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			out := admit(tc.answer, callScope(tc.max))
-			var dropped []Reason
+			var dropped []AdmitReason
 			for _, d := range out.Dropped {
 				dropped = append(dropped, d.Reason)
 			}

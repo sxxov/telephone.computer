@@ -113,7 +113,7 @@ func mediaTexts(ctx context.Context, models *llm.Gateway, w Window) (map[[2]int]
 	case len(failed) > 0:
 		return nil, 0, firstFailure(failed)
 	case ctx.Err() != nil:
-		return nil, 0, llm.Aborted(ctx.Err())
+		return nil, 0, llm.BuildAbortedFailure(ctx.Err())
 	}
 	return texts, skipped, nil
 }
@@ -126,13 +126,13 @@ var errUnread = errors.New("ingest: media no model reads")
 func mediaText(ctx context.Context, models *llm.Gateway, c llm.Call, media Media) (sensitive.Text, error) {
 	switch llm.MediaTask(media.Type, media.Bytes, media.Seconds) {
 	case llm.DescribeMedia:
-		text, err := models.Describe(ctx, c, llm.Image{Type: media.Type, Bytes: media.Bytes})
+		text, err := models.DescribeImage(ctx, c, llm.Image{Type: media.Type, Bytes: media.Bytes})
 		if err != nil {
 			return sensitive.Text{}, err
 		}
 		return quoted(imageLabel, text)
 	case llm.Transcribe:
-		text, err := models.Transcribe(ctx, c, llm.Audio{Type: media.Type, Bytes: media.Bytes, Seconds: media.Seconds})
+		text, err := models.TranscribeAudio(ctx, c, llm.Audio{Type: media.Type, Bytes: media.Bytes, Seconds: media.Seconds})
 		if err != nil {
 			return sensitive.Text{}, err
 		}
@@ -163,7 +163,7 @@ func transient(err error) bool {
 // else failed beside it (C143); otherwise the first.
 func firstFailure(failed []error) error {
 	for _, err := range failed {
-		if llm.KindOf(err) == llm.SpendLimited {
+		if llm.ReadFailureKind(err) == llm.SpendLimited {
 			return err
 		}
 	}

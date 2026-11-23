@@ -31,12 +31,12 @@ const (
 	retryAfterMax = 30 * time.Second
 	// errorBodyMax is how much of an error answer is read: enough to find a spend limit's code.
 	errorBodyMax = 4 << 10
-	// answerMax bounds a Responses answer: the output and its reasoning items, for every task's output cap.
-	answerMax = 1 << 20
+	// dispatchAnswerMax bounds a Responses answer: the output and its reasoning items, for every task's output cap.
+	dispatchAnswerMax = 1 << 20
 )
 
-// exchange is one logical request.
-type exchange struct {
+// dispatchExchange is one logical request.
+type dispatchExchange struct {
 	call        Call
 	path        string
 	body        []byte
@@ -57,21 +57,21 @@ type refused struct {
 	after time.Duration
 }
 
-// send sends x, retrying a 429 or a 5xx, and returns the 200 answer's body. A request that may have run (a timeout or
-// a dropped connection after sending, or a 200 whose body is unreadable) is never sent again: it fails with the
+// dispatch sends x, retrying a 429 or a 5xx, and returns the 200 answer's body. A request that may have run (a timeout
+// or a dropped connection after sending, or a 200 whose body is unreadable) is never sent again: it fails with the
 // reserved cost as its usage. Any other failure cost nothing.
-func (g *Gateway) send(ctx context.Context, x exchange) ([]byte, usage, error) {
+func (g *Gateway) dispatch(ctx context.Context, x dispatchExchange) ([]byte, costUsage, error) {
 	backoff := backoffBase
 	for attempt := 0; ; attempt++ {
 		answer, refusal, err := g.attempt(ctx, x, attempt)
 		if refusal == nil {
 			if err != nil {
-				return nil, unknownUsage(x.reserved), err
+				return nil, reserveUnknownCost(x.reserved), err
 			}
-			return answer, usage{}, nil
+			return answer, costUsage{}, nil
 		}
 		if !refusal.again || attempt+1 == attempts || refusal.after > retryAfterMax {
-			return nil, usage{known: true}, refusal.failure
+			return nil, costUsage{known: true}, refusal.failure
 		}
 		delay := refusal.after
 		if delay < 0 {
@@ -79,7 +79,7 @@ func (g *Gateway) send(ctx context.Context, x exchange) ([]byte, usage, error) {
 			backoff = min(2*backoff, backoffMax)
 		}
 		if err := wait(ctx, delay); err != nil {
-			return nil, usage{known: true}, Aborted(err)
+			return nil, costUsage{known: true}, BuildAbortedFailure(err)
 		}
 	}
 }
@@ -92,7 +92,7 @@ func authorize(req *http.Request, key sensitive.Secret) {
 
 // attempt sends x once. It returns the 200 answer; or the error answer, which the provider did not run; or an error,
 // with neither, for a request that may have run.
-func (g *Gateway) attempt(ctx context.Context, x exchange, n int) ([]byte, *refused, error) {
+func (g *Gateway) attempt(ctx context.Context, x dispatchExchange, n int) ([]byte, *refused, error) {
 	ctx, cancel := context.WithTimeout(ctx, x.timeout)
 	defer cancel()
 	resp, err := g.post(ctx, x, n)
@@ -107,7 +107,7 @@ func (g *Gateway) attempt(ctx context.Context, x exchange, n int) ([]byte, *refu
 		return nil, nil, transportFailure(ctx, err)
 	}
 	if int64(len(body)) > x.answerMax {
-		return nil, nil, fail(InvalidOutput, true, "too_large")
+		return nil, nil, buildFailure(InvalidOutput, true, "too_large")
 	}
 	return body, nil, nil
 }
@@ -115,7 +115,7 @@ func (g *Gateway) attempt(ctx context.Context, x exchange, n int) ([]byte, *refu
 // post sends x's request, the n'th attempt, and returns the answer, whose body the caller reads and closes. It is the
 // one sender (scope.Sender): the request body the encoder wrote goes into the request as it is, with the key authorize
 // writes. A request that failed after it may have been sent fails as transportFailure.
-func (g *Gateway) post(ctx context.Context, x exchange, n int) (*http.Response, error) {
+func (g *Gateway) post(ctx context.Context, x dispatchExchange, n int) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+x.path, bytes.NewReader(x.body))
 	if err != nil {
 		return nil, sensitive.NewErr(err)

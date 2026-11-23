@@ -40,16 +40,16 @@ func (p price) at(inputTokens int64) rates {
 // perMillion rounds a sum of tokens times rates up to whole micro-USD.
 func perMillion(total int64) int64 { return (total + 999_999) / 1_000_000 }
 
-// usage is one call's tokens and cost; known is false when the provider did not report them, and cost is then the
+// costUsage is one call's tokens and cost; known is false when the provider did not report them, and cost is then the
 // reserved cost.
-type usage struct {
+type costUsage struct {
 	known                                        bool
 	input, cached, cacheWrite, output, reasoning int64
 	cost                                         int64
 }
 
-// tokenUsage prices counts the provider reported.
-func tokenUsage(model string, u usage) usage {
+// countTokenCost prices the counts the provider reported.
+func countTokenCost(model string, u costUsage) costUsage {
 	rate := priceOf(model).at(u.input)
 	uncached := u.input - u.cached - u.cacheWrite
 	u.cost = perMillion(uncached*rate.input + u.cached*rate.cachedInput + u.cacheWrite*rate.cacheWrite +
@@ -58,16 +58,16 @@ func tokenUsage(model string, u usage) usage {
 	return u
 }
 
-// reserved is the most a request can cost: every input token at the dearer of the input and cache-write rates, and
+// reserveCost is the most a request can cost: every input token at the dearer of the input and cache-write rates, and
 // the whole output cap at the dearer output rate. A text token is at least one byte, so a body's length bounds its
 // input tokens.
-func reserved(model string, inputBound, maxOutput int64) int64 {
+func reserveCost(model string, inputBound, maxOutput int64) int64 {
 	rate := priceOf(model).at(inputBound)
 	return perMillion(inputBound*max(rate.input, rate.cacheWrite) + maxOutput*max(rate.output, rate.reasoning))
 }
 
-// unknownUsage is a call whose usage the provider did not report: it may have cost what was reserved.
-func unknownUsage(reservedCost int64) usage { return usage{cost: reservedCost} }
+// reserveUnknownCost is a call whose usage the provider did not report: it may have cost what was reserved.
+func reserveUnknownCost(reservedCost int64) costUsage { return costUsage{cost: reservedCost} }
 
 // transcribePerMinute is gpt-transcribe's estimated price per audio minute, which the pricing page lists without
 // token rates.

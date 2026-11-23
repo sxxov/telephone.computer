@@ -6,32 +6,32 @@ import (
 	"telephone.computer/shared/sensitive"
 )
 
-// Kind is how a call ended.
-type Kind string
+// FailureKind is how a call ended.
+type FailureKind string
 
 // The kinds. A call ends OK, or fails as one of the others.
 const (
-	OK Kind = "ok"
+	OK FailureKind = "ok"
 	// Refused: the model refused, or a content filter stopped it. Another sample may answer, so a caller may ask once
 	// more at once, as v1's pipeline did. It is not Retryable: a later run of the same input is no likelier to answer.
-	Refused Kind = "refused"
+	Refused FailureKind = "refused"
 	// InvalidOutput: an answer arrived but is unusable: malformed, off its schema, or cut short.
-	InvalidOutput Kind = "invalid_output"
+	InvalidOutput FailureKind = "invalid_output"
 	// Timeout: no answer within the task's timeout, or the caller gave up. The request may have run.
-	Timeout Kind = "timeout"
+	Timeout FailureKind = "timeout"
 	// RateLimited: OpenAI refused for its rate limit, and kept refusing through the retries.
-	RateLimited Kind = "rate_limited"
+	RateLimited FailureKind = "rate_limited"
 	// SpendLimited: OpenAI refused for the project's spend limit (C141). Nothing is retried until the owner raises
 	// it, so the caller holds the work and answers with a retry time (C143).
-	SpendLimited Kind = "spend_limited"
+	SpendLimited FailureKind = "spend_limited"
 	// ProviderError: OpenAI failed, or refused the request as malformed.
-	ProviderError Kind = "provider_error"
+	ProviderError FailureKind = "provider_error"
 )
 
 // Failure is a call that returned no usable answer. Its text is its kind and a fixed code, never what the provider
 // said: that is Body, which may echo the input.
 type Failure struct {
-	Kind Kind
+	Kind FailureKind
 	// Retryable says asking again later may succeed.
 	Retryable bool
 	// Code is a content-free reason: http_503, envelope, schema, a spend limit's code.
@@ -50,8 +50,8 @@ func (f *Failure) Error() string { return "llm: " + string(f.Kind) + " (" + f.Co
 // Unwrap is the failure's cause, a sensitive.Err, for errors.Is: a context's deadline, a dropped connection.
 func (f *Failure) Unwrap() error { return f.cause }
 
-// KindOf is how err ended a call: its Failure's kind, or ProviderError for any other error.
-func KindOf(err error) Kind {
+// ReadFailureKind is how err ended a call: its Failure's kind, or ProviderError for any other error.
+func ReadFailureKind(err error) FailureKind {
 	var f *Failure
 	if errors.As(err, &f) {
 		return f.Kind
@@ -62,12 +62,12 @@ func KindOf(err error) Kind {
 	return ProviderError
 }
 
-// Aborted is the failure of work its caller gave up on before an answer: a timeout that may pass when the work runs
-// again, whose cause is why, such as the caller's context's error.
-func Aborted(cause error) *Failure {
+// BuildAbortedFailure is the failure of work its caller gave up on before an answer: a timeout that may pass when the
+// work runs again, whose cause is why, such as the caller's context's error.
+func BuildAbortedFailure(cause error) *Failure {
 	return &Failure{Kind: Timeout, Retryable: true, Code: "aborted", cause: sensitive.NewErr(cause)}
 }
 
-func fail(kind Kind, retryable bool, code string) *Failure {
+func buildFailure(kind FailureKind, retryable bool, code string) *Failure {
 	return &Failure{Kind: kind, Retryable: retryable, Code: code}
 }

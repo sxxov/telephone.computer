@@ -14,9 +14,9 @@ import (
 const (
 	// embedModel is the embedding model (C81).
 	embedModel = "text-embedding-3-small"
-	// EmbeddingDims is every vector's width: text-embedding-3 shortens natively, and 512 keeps a memory's vector to
+	// EmbedDims is every vector's width: text-embedding-3 shortens natively, and 512 keeps a memory's vector to
 	// 2 KB in its tenant file (RFC §7.2).
-	EmbeddingDims = 512
+	EmbedDims = 512
 	// EmbedInputsMax bounds one call's texts: a window's memories (at most MemoriesMax) fit in one call.
 	EmbedInputsMax = 128
 	// EmbedInputBytesMax bounds one text: CJK runs about a token per 3 bytes, so 16 KiB stays under the model's
@@ -54,13 +54,13 @@ type (
 // Embed returns a vector of EmbeddingDims for each text, in order: one to EmbedInputsMax texts, none blank or past
 // EmbedInputBytesMax, as the caller bounds them.
 func (g *Gateway) Embed(ctx context.Context, call Call, texts []sensitive.Text) ([][]float32, error) {
-	body, err := encode(embedRequest{Model: embedModel, Input: wireEmbed(texts), Dimensions: g.dims,
+	body, err := encode(embedRequest{Model: embedModel, Input: encodeEmbed(texts), Dimensions: g.dims,
 		EncodingFormat: "float"})
 	if err != nil {
 		return nil, err
 	}
-	cost := reserved(embedModel, int64(len(body)), 0)
-	answer, spent, err := g.send(ctx, exchange{
+	cost := reserveCost(embedModel, int64(len(body)), 0)
+	answer, spent, err := g.dispatch(ctx, dispatchExchange{
 		call: call, path: "embeddings", body: body, contentType: "application/json", timeout: embedTimeout,
 		reserved: cost, answerMax: embedAnswerOverhead + int64(len(texts)*g.dims*bytesPerCoordinate),
 	})
@@ -68,35 +68,35 @@ func (g *Gateway) Embed(ctx context.Context, call Call, texts []sensitive.Text) 
 	if err == nil {
 		vectors, spent, err = g.readEmbeddings(answer, len(texts), cost)
 	}
-	g.record(ctx, call, Embed, embedModel, KindOf(err), spent)
+	g.record(ctx, call, Embed, embedModel, ReadFailureKind(err), spent)
 	return vectors, err
 }
 
 // readEmbeddings reads count vectors of the gateway's width, each finite and not zero, one per index.
-func (g *Gateway) readEmbeddings(body []byte, count int, cost int64) ([][]float32, usage, error) {
+func (g *Gateway) readEmbeddings(body []byte, count int, cost int64) ([][]float32, costUsage, error) {
 	var answer embedAnswer
-	if json.Unmarshal(body, &answer) != nil || answer.Object != "list" || !modelMatches(embedModel, answer.Model) {
-		return nil, unknownUsage(cost), fail(InvalidOutput, true, "envelope")
+	if json.Unmarshal(body, &answer) != nil || answer.Object != "list" || !isResponseModel(embedModel, answer.Model) {
+		return nil, reserveUnknownCost(cost), buildFailure(InvalidOutput, true, "envelope")
 	}
-	spent := unknownUsage(cost)
+	spent := reserveUnknownCost(cost)
 	if u := answer.Usage; u != nil && u.PromptTokens >= 0 && u.TotalTokens >= u.PromptTokens {
-		spent = tokenUsage(embedModel, usage{input: u.PromptTokens})
+		spent = countTokenCost(embedModel, costUsage{input: u.PromptTokens})
 	}
 	if len(answer.Data) != count {
-		return nil, spent, fail(InvalidOutput, true, "vectors")
+		return nil, spent, buildFailure(InvalidOutput, true, "vectors")
 	}
 	vectors := make([][]float32, count)
 	for _, item := range answer.Data {
 		if item.Object != "embedding" || item.Index < 0 || item.Index >= count || vectors[item.Index] != nil ||
 			len(item.Embedding) != g.dims {
-			return nil, spent, fail(InvalidOutput, true, "vectors")
+			return nil, spent, buildFailure(InvalidOutput, true, "vectors")
 		}
 		vector, norm := make([]float32, g.dims), 0.0
 		for i, x := range item.Embedding {
 			vector[i], norm = float32(x), norm+x*x
 		}
 		if math.IsNaN(norm) || math.IsInf(norm, 0) || norm == 0 {
-			return nil, spent, fail(InvalidOutput, true, "vectors")
+			return nil, spent, buildFailure(InvalidOutput, true, "vectors")
 		}
 		vectors[item.Index] = vector
 	}

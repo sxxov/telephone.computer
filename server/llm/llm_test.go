@@ -33,9 +33,9 @@ func v1Requests() ([]string, error) {
 }
 
 var (
-	participants = []llm.Participant{{ID: "p1", Name: sensitive.NewText("Aisha")},
+	participants = []llm.ExtractParticipant{{ID: "p1", Name: sensitive.NewText("Aisha")},
 		{ID: "p2", Name: sensitive.NewText("Daniel"), Self: true}}
-	messages = []llm.Message{
+	messages = []llm.ExtractMessage{
 		{ID: "s1", SentAt: "2026-10-03T09:30:00.000Z", Sender: "p1",
 			Text: sensitive.NewText("Dinner at <b>Rasa</b> & 明天见 \"7pm\"\n?")},
 		{ID: "s2", SentAt: "2026-10-03T09:32:00.000Z", Sender: "p2", Text: sensitive.NewText("ok"), ReplyTo: "s1",
@@ -43,7 +43,7 @@ var (
 	}
 	extractInput = llm.ExtractInput{
 		MaxMemories: 32, Participants: participants, Messages: messages, Remember: "s1",
-		Memories: []llm.PriorMemory{{
+		Memories: []llm.ExtractPriorMemory{{
 			ID: "m1", Memory: `<memory speaker="p1" time="2026-09-23T01:00:00.000Z">The workshop is on 2026-10-05.</memory>`,
 			Calendar: []llm.CalendarHead{
 				{ID: "c1", Kind: llm.CalendarDate, FromDate: "2026-10-05", ToDate: "2026-10-06"},
@@ -105,7 +105,7 @@ func (l *ledger) record(_ context.Context, u llm.Usage) {
 
 func TestRequestsAreV1s(t *testing.T) {
 	t.Parallel()
-	vector := make([]float64, llm.EmbeddingDims)
+	vector := make([]float64, llm.EmbedDims)
 	vector[0] = 1
 	// The vectors arrive out of order; the gateway puts them in the inputs' order.
 	embedded := stub.AnswerJSON(t, http.StatusOK, map[string]any{"object": "list", "model": "text-embedding-3-small",
@@ -134,7 +134,7 @@ func TestRequestsAreV1s(t *testing.T) {
 		"describe_media, answered by a dated snapshot": {stub.ResponsesURL, describeRequest,
 			stub.Answer(t, "gpt-6-luna-2026-09-30", `{"text":"OPEN 9-5"}`),
 			func(ctx context.Context, g *llm.Gateway) error {
-				_, err := g.Describe(ctx, call, llm.Image{Type: "image/png", Bytes: png})
+				_, err := g.DescribeImage(ctx, call, llm.Image{Type: "image/png", Bytes: png})
 				return err
 			}},
 		"embeddings": {stub.EmbeddingsURL, embedRequest, embedded, func(ctx context.Context, g *llm.Gateway) error {
@@ -178,7 +178,7 @@ func TestExtractReadsTheMemoriesAndPricesTheCall(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := llm.ExtractOutput{Memories: []llm.Extracted{{
+	want := llm.ExtractOutput{Memories: []llm.ExtractMemory{{
 		Content: "Aisha invited Daniel to dinner at Rasa.", SourceRefIDs: []string{"s1"}, SpeakerRef: "p1",
 		SupersedesIDs: []string{"m1"},
 		Calendar: []llm.CalendarEntry{
@@ -230,13 +230,13 @@ func TestClassifyKeepsEachTargetsFirstAnswer(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
 		text string
-		want llm.Answers
+		want llm.ClassifyAnswers
 	}{
-		"answered once": {`{"targets":[{"id":"s1","replyable":true}]}`, llm.Answers{Replyable: map[string]bool{"s1": true}}},
+		"answered once": {`{"targets":[{"id":"s1","replyable":true}]}`, llm.ClassifyAnswers{Replyable: map[string]bool{"s1": true}}},
 		"answered twice, and the owner's message": {`{"targets":[{"id":"s1","replyable":true},` +
 			`{"id":"s1","replyable":false},{"id":"s2","replyable":true}]}`,
-			llm.Answers{Replyable: map[string]bool{"s1": true}, Foreign: 1, Duplicate: 1}},
-		"left out": {noTargets, llm.Answers{Replyable: map[string]bool{}, Unanswered: 1}},
+			llm.ClassifyAnswers{Replyable: map[string]bool{"s1": true}, Foreign: 1, Duplicate: 1}},
+		"left out": {noTargets, llm.ClassifyAnswers{Replyable: map[string]bool{}, Unanswered: 1}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -260,7 +260,7 @@ func TestFailures(t *testing.T) {
 	answer := func(model string) stub.Response { return stub.Answer(t, model, noTargets) }
 	for name, tc := range map[string]struct {
 		answers   []stub.Response
-		kind      llm.Kind
+		kind      llm.FailureKind
 		retryable bool
 		code      string
 	}{

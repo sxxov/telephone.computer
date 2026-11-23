@@ -44,7 +44,7 @@ func chunks(texts []sensitive.Text) []sensitive.Text {
 	var out []string
 	current := ""
 	for _, text := range texts {
-		cut, _ := llm.Cut(sensitive.NewText(strings.TrimSpace(sensitive.RevealText(text))), llm.EmbedInputBytesMax,
+		cut, _ := llm.CutToMeasure(sensitive.NewText(strings.TrimSpace(sensitive.RevealText(text))), llm.EmbedInputBytesMax,
 			llm.TextBytes)
 		s := sensitive.RevealText(cut)
 		switch joined := current + "\n" + s; {

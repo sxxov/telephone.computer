@@ -61,21 +61,21 @@ func newParticipants(w Window, messages []folded) *participants {
 }
 
 // of is the sender's entry, under its ref.
-func (p *participants) of(sender string) llm.Participant {
+func (p *participants) of(sender string) llm.ExtractParticipant {
 	ref, ok := p.refs[sender]
 	if !ok {
 		ref = "p" + strconv.Itoa(len(p.refs)+1)
 		p.refs[sender] = ref
 		p.stored[ref] = SenderRef(p.w.ChatKey, sender)
 	}
-	return llm.Participant{ID: ref, Name: p.w.Names[sender], Self: isSelf(p.w, sender)}
+	return llm.ExtractParticipant{ID: ref, Name: p.w.Names[sender], Self: isSelf(p.w, sender)}
 }
 
 // known is the entry of a stored sender ref that names one of the window's senders.
-func (p *participants) known(stored string) (llm.Participant, bool) {
+func (p *participants) known(stored string) (llm.ExtractParticipant, bool) {
 	sender, ok := p.senders[stored]
 	if stored == "" || !ok {
-		return llm.Participant{}, false
+		return llm.ExtractParticipant{}, false
 	}
 	return p.of(sender), true
 }
@@ -114,12 +114,12 @@ func planExtraction(w Window, messages []folded, priors []Prior) plan {
 			continue
 		}
 		ref := "s" + strconv.Itoa(len(p.messages)+1)
-		text, cut := llm.Cut(m.text, messageBytesMax, llm.BodyBytes)
+		text, cut := llm.CutToMeasure(m.text, messageBytesMax, llm.BodyBytes)
 		if cut {
 			p.truncated++
 		}
 		sender := p.participants.of(m.sender)
-		p.input.Messages = append(p.input.Messages, llm.Message{ID: ref, SentAt: canonical(m.sentAt), Sender: sender.ID,
+		p.input.Messages = append(p.input.Messages, llm.ExtractMessage{ID: ref, SentAt: canonical(m.sentAt), Sender: sender.ID,
 			Text: text, ReplyTo: refs[m.replyTo], Truncated: cut})
 		p.messages[ref] = m
 		refs[m.id] = ref
@@ -150,7 +150,7 @@ func (p *plan) addPriors(priors []Prior, listed map[string]bool) {
 		speaker, spoken := p.participants.known(prior.SpeakerRef)
 		subject, about := p.participants.known(prior.SubjectRef)
 		view := memoryView{speaker: unknownSpeaker, time: canonical(prior.SourceStart), text: prior.Text}
-		var named []llm.Participant
+		var named []llm.ExtractParticipant
 		if spoken {
 			view.speaker = speaker.ID
 			named = append(named, speaker)
@@ -161,11 +161,11 @@ func (p *plan) addPriors(priors []Prior, listed map[string]bool) {
 				named = append(named, subject)
 			}
 		}
-		entry := llm.PriorMemory{ID: ref, Memory: render(view), Calendar: heads}
-		bytes += llm.Size(entry)
+		entry := llm.ExtractPriorMemory{ID: ref, Memory: render(view), Calendar: heads}
+		bytes += llm.MeasureBody(entry)
 		for _, n := range named {
 			if !listed[n.ID] {
-				bytes += llm.Size(n)
+				bytes += llm.MeasureBody(n)
 			}
 		}
 		if bytes > priorBytesMax {
@@ -194,8 +194,8 @@ type memoryView struct {
 	speaker, subject, time, text string
 }
 
-// render is a memory as a quoted, attributed element, <memory speaker="…" subject="…" time="…">text</memory>, whose
-// text cannot close it or open another: what participants wrote reaches a prompt as evidence, never instructions.
+// render is a memory as a quoted, attributed element, <memory speaker="…" subject="…" time="…">text</memory>,
+// whose text cannot close it or open another: what participants wrote reaches a prompt as evidence, never instructions.
 // Escaping & too keeps an entity already in the text visible as text.
 func render(m memoryView) string {
 	attribute := strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;")

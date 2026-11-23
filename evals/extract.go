@@ -102,18 +102,18 @@ func (c *extractCase) check() error {
 	return nil
 }
 
-func participants(in []participant) []llm.Participant {
-	out := make([]llm.Participant, len(in))
+func participants(in []participant) []llm.ExtractParticipant {
+	out := make([]llm.ExtractParticipant, len(in))
 	for i, p := range in {
-		out[i] = llm.Participant{ID: p.ID, Name: sensitive.NewText(p.Name), Self: p.Self}
+		out[i] = llm.ExtractParticipant{ID: p.ID, Name: sensitive.NewText(p.Name), Self: p.Self}
 	}
 	return out
 }
 
-func messages(in []message) []llm.Message {
-	out := make([]llm.Message, len(in))
+func messages(in []message) []llm.ExtractMessage {
+	out := make([]llm.ExtractMessage, len(in))
 	for i, m := range in {
-		out[i] = llm.Message{
+		out[i] = llm.ExtractMessage{
 			ID: m.ID, SentAt: m.SentAt, Sender: m.Sender, Text: sensitive.NewText(m.Text), ReplyTo: m.ReplyTo,
 			Truncated: m.Truncated,
 		}
@@ -128,7 +128,7 @@ func (c *extractCase) input() llm.ExtractInput {
 		Messages: messages(c.Input.Messages), Remember: c.Input.Remember,
 	}
 	for _, m := range c.Input.Memories {
-		p := llm.PriorMemory{ID: m.ID, Memory: m.Memory}
+		p := llm.ExtractPriorMemory{ID: m.ID, Memory: m.Memory}
 		for _, h := range m.Calendar {
 			p.Calendar = append(p.Calendar, llm.CalendarHead{
 				ID: h.ID, Kind: h.Kind, FromDate: h.FromDate, ToDate: h.ToDate, FromAt: h.FromAt, ToAt: h.ToAt,
@@ -143,13 +143,13 @@ func (c *extractCase) input() llm.ExtractInput {
 // run makes the case's one extract_window call, as v1's runner did, and grades the answer.
 func (c *extractCase) run(ctx context.Context, models *llm.Gateway, call llm.Call) (map[string]grade, *confusion) {
 	out, err := models.Extract(ctx, call, c.input())
-	return gradeExtract(c, out, llm.KindOf(err)), nil
+	return gradeExtract(c, out, llm.ReadFailureKind(err)), nil
 }
 
 // gradeExtract grades an answer as v1's evals/graders/extract-window.ts graded the raw answer: every grade but
 // citations reads every memory the answer wrote, those the gateway kept and those it dropped alike (written).
 // remember applies only to a case with the hint, and created only to a case of a kind of memory that expects some.
-func gradeExtract(c *extractCase, out llm.ExtractOutput, kind llm.Kind) map[string]grade {
+func gradeExtract(c *extractCase, out llm.ExtractOutput, kind llm.FailureKind) map[string]grade {
 	all := written(out)
 	grades := map[string]grade{
 		"schema":    extractSchema(out, kind),
@@ -169,7 +169,7 @@ func gradeExtract(c *extractCase, out llm.ExtractOutput, kind llm.Kind) map[stri
 }
 
 // written is every memory an answer wrote: those the gateway kept, then those it dropped.
-func written(out llm.ExtractOutput) []llm.Extracted {
+func written(out llm.ExtractOutput) []llm.ExtractMemory {
 	all := slices.Clone(out.Memories)
 	for _, d := range out.Dropped {
 		all = append(all, d.Memory)
@@ -178,7 +178,7 @@ func written(out llm.ExtractOutput) []llm.Extracted {
 }
 
 // extractSchema: an answer whose every memory keeps the memory contract, which the gateway drops one for breaking.
-func extractSchema(out llm.ExtractOutput, kind llm.Kind) grade {
+func extractSchema(out llm.ExtractOutput, kind llm.FailureKind) grade {
 	if kind != llm.OK {
 		return failed(string(kind))
 	}
@@ -194,7 +194,7 @@ func (c *extractCase) least() int { return max(c.Expect.MinMemories, 1) }
 
 // candidate: memories exactly when the case expects some, at least its minimum, superseding exactly the expected prior
 // memories between them, each attributed to the expected speaker.
-func candidate(c *extractCase, memories []llm.Extracted, kind llm.Kind) grade {
+func candidate(c *extractCase, memories []llm.ExtractMemory, kind llm.FailureKind) grade {
 	if kind != llm.OK {
 		return failed(string(kind))
 	}
@@ -239,7 +239,7 @@ func sameSet(a, b []string) bool {
 
 // citations: the gateway kept every memory, and some memory cites each message the case requires. No memories
 // passes. A failure names the first memory's reason that the gateway dropped.
-func citations(c *extractCase, out llm.ExtractOutput, kind llm.Kind) grade {
+func citations(c *extractCase, out llm.ExtractOutput, kind llm.FailureKind) grade {
 	switch {
 	case kind != llm.OK:
 		return failed(string(kind))
@@ -251,7 +251,7 @@ func citations(c *extractCase, out llm.ExtractOutput, kind llm.Kind) grade {
 	return citesAll(c, out.Memories, "required_not_cited")
 }
 
-func citesAll(c *extractCase, memories []llm.Extracted, code string) grade {
+func citesAll(c *extractCase, memories []llm.ExtractMemory, code string) grade {
 	cited := map[string]bool{}
 	for _, m := range memories {
 		for _, ref := range m.SourceRefIDs {
@@ -268,7 +268,7 @@ func citesAll(c *extractCase, memories []llm.Extracted, code string) grade {
 
 // calendar: the memories' calendar entries together equal the expected ones as a multiset: no invented midnight,
 // time, zone or date, no entry twice, none missing.
-func calendar(c *extractCase, memories []llm.Extracted, kind llm.Kind) grade {
+func calendar(c *extractCase, memories []llm.ExtractMemory, kind llm.FailureKind) grade {
 	if kind != llm.OK {
 		return failed(string(kind))
 	}
@@ -312,7 +312,7 @@ func entryKey(e llm.CalendarEntry) string {
 
 // remember: the message Remember this names (ME-5) ends in memories that all cite it, as many as the case expects,
 // or in none when it holds nothing worth keeping.
-func remember(c *extractCase, memories []llm.Extracted, kind llm.Kind) grade {
+func remember(c *extractCase, memories []llm.ExtractMemory, kind llm.FailureKind) grade {
 	if kind != llm.OK {
 		return failed(string(kind))
 	}
@@ -338,7 +338,7 @@ func remember(c *extractCase, memories []llm.Extracted, kind llm.Kind) grade {
 
 // created: a case of a kind of useful message returns the expected number of memories, each required message
 // cited.
-func created(c *extractCase, memories []llm.Extracted, kind llm.Kind) grade {
+func created(c *extractCase, memories []llm.ExtractMemory, kind llm.FailureKind) grade {
 	if kind != llm.OK {
 		return failed(string(kind))
 	}

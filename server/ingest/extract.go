@@ -82,7 +82,7 @@ func recalled(ctx context.Context, models *llm.Gateway, w Window, texts []sensit
 // resolve is a memory the gateway kept, under stored identities: messages at their revisions, senders as sender
 // refs, prior memories and calendar entries by id. It spans its cited messages' send times as the call showed them,
 // cut to llm.InstantUnit, and ends one InstantUnit after the last, exclusive.
-func (p plan) resolve(a llm.Extracted) Memory {
+func (p plan) resolve(a llm.ExtractMemory) Memory {
 	source := func(ref string) Source {
 		m := p.messages[ref]
 		return Source{Message: m.id, Revision: m.revision}

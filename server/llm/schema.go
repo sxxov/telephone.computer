@@ -1,64 +1,115 @@
 package llm
 
+import (
+	"bytes"
+	"encoding/json"
+
+	"telephone.computer/shared/sensitive"
+)
+
 // The structured outputs' schemas, v1's member for member and in v1's order (server/common/llm/extract-window.ts and
 // replyability.ts), with the bounds as this package's constants.
 
-func idSchema() object {
-	return object{{"type", "string"}, {"minLength", 1}, {"maxLength", IDLengthMax}}
+func idSchema() schemaObject {
+	return schemaObject{{"type", "string"}, {"minLength", 1}, {"maxLength", IDLengthMax}}
 }
 
-func nullableIDSchema() object {
-	return object{{"anyOf", []any{idSchema(), object{{"type", "null"}}}}}
+func nullableIDSchema() schemaObject {
+	return schemaObject{{"anyOf", []any{idSchema(), schemaObject{{"type", "null"}}}}}
 }
 
-func calendarSchema() object {
-	date := object{{"type", "string"}, {"pattern", datePattern}}
-	instant := object{{"type", "string"}, {"pattern", instantPattern}}
-	return object{{"anyOf", []any{
-		closedObject(object{
-			{"kind", object{{"type", "string"}, {"enum", []CalendarKind{CalendarDate}}}},
+func calendarSchema() schemaObject {
+	date := schemaObject{{"type", "string"}, {"pattern", datePattern}}
+	instant := schemaObject{{"type", "string"}, {"pattern", instantPattern}}
+	return schemaObject{{"anyOf", []any{
+		buildClosedSchema(schemaObject{
+			{"kind", schemaObject{{"type", "string"}, {"enum", []CalendarKind{CalendarDate}}}},
 			{"previousEntryId", nullableIDSchema()},
 			{"fromDate", date},
 			{"toDate", date},
 		}),
-		closedObject(object{
-			{"kind", object{{"type", "string"}, {"enum", []CalendarKind{CalendarInstant, CalendarRange}}}},
+		buildClosedSchema(schemaObject{
+			{"kind", schemaObject{{"type", "string"}, {"enum", []CalendarKind{CalendarInstant, CalendarRange}}}},
 			{"previousEntryId", nullableIDSchema()},
 			{"fromAt", instant},
 			{"toAt", instant},
-			{"timeZone", object{
+			{"timeZone", schemaObject{
 				{"type", "string"}, {"minLength", 1}, {"maxLength", TimeZoneLengthMax}, {"pattern", TimeZonePattern},
 			}},
 			{"timeZoneSourceRefId", idSchema()},
 		}),
-		closedObject(object{
-			{"kind", object{{"type", "string"}, {"enum", []CalendarKind{CalendarCancel}}}},
+		buildClosedSchema(schemaObject{
+			{"kind", schemaObject{{"type", "string"}, {"enum", []CalendarKind{CalendarCancel}}}},
 			{"previousEntryId", idSchema()},
 		}),
 	}}}
 }
 
-func extractSchema() object {
-	memory := closedObject(object{
-		{"content", object{{"type", "string"}, {"minLength", 1}, {"maxLength", MemoryBytesMax}}},
-		{"sourceRefIds", object{
+func extractSchema() schemaObject {
+	memory := buildClosedSchema(schemaObject{
+		{"content", schemaObject{{"type", "string"}, {"minLength", 1}, {"maxLength", MemoryBytesMax}}},
+		{"sourceRefIds", schemaObject{
 			{"type", "array"}, {"items", idSchema()}, {"minItems", 1}, {"maxItems", MemorySourcesMax},
 		}},
 		// A participant ref; strict outputs make every field required, so no subject is null.
 		{"speakerRef", idSchema()},
 		{"subjectRef", nullableIDSchema()},
-		{"supersedesIds", object{{"type", "array"}, {"items", idSchema()}, {"maxItems", MemorySupersessionsMax}}},
-		{"calendar", object{{"type", "array"}, {"maxItems", CalendarEntriesMax}, {"items", calendarSchema()}}},
+		{"supersedesIds", schemaObject{{"type", "array"}, {"items", idSchema()}, {"maxItems", MemorySupersessionsMax}}},
+		{"calendar", schemaObject{{"type", "array"}, {"maxItems", CalendarEntriesMax}, {"items", calendarSchema()}}},
 	})
-	return closedObject(object{
-		{"memories", object{{"type", "array"}, {"maxItems", MemoriesMax}, {"items", memory}}},
+	return buildClosedSchema(schemaObject{
+		{"memories", schemaObject{{"type", "array"}, {"maxItems", MemoriesMax}, {"items", memory}}},
 	})
 }
 
-func replyabilitySchema() object {
-	target := closedObject(object{
-		{"id", object{{"type", "string"}}},
-		{"replyable", object{{"type", "boolean"}}},
+func replyabilitySchema() schemaObject {
+	target := buildClosedSchema(schemaObject{
+		{"id", schemaObject{{"type", "string"}}},
+		{"replyable", schemaObject{{"type", "boolean"}}},
 	})
-	return closedObject(object{{"targets", object{{"type", "array"}, {"items", target}}}})
+	return buildClosedSchema(schemaObject{{"targets", schemaObject{{"type", "array"}, {"items", target}}}})
+}
+
+// schemaObject is a JSON object whose members keep their order: a structured output's answer follows its schema's
+// order, so content comes before the fields that cite it, as in v1.
+type schemaObject []member
+
+type member struct {
+	key   string
+	value any
+}
+
+// MarshalJSON writes the members in order.
+func (o schemaObject) MarshalJSON() ([]byte, error) {
+	var out bytes.Buffer
+	out.WriteByte('{')
+	for i, m := range o {
+		if i > 0 {
+			out.WriteByte(',')
+		}
+		key, err := json.Marshal(m.key)
+		if err != nil {
+			return nil, sensitive.NewErr(err)
+		}
+		value, err := json.Marshal(m.value)
+		if err != nil {
+			return nil, sensitive.NewErr(err)
+		}
+		out.Write(key)
+		out.WriteByte(':')
+		out.Write(value)
+	}
+	out.WriteByte('}')
+	return out.Bytes(), nil
+}
+
+// buildClosedSchema is a strict schema's object: its properties, every one required, and no others.
+func buildClosedSchema(properties schemaObject) schemaObject {
+	required := make([]string, len(properties))
+	for i, p := range properties {
+		required[i] = p.key
+	}
+	return schemaObject{
+		{"type", "object"}, {"properties", properties}, {"required", required}, {"additionalProperties", false},
+	}
 }

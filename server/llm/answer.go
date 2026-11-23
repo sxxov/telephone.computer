@@ -73,14 +73,14 @@ func matching(raw json.RawMessage, re *regexp.Regexp) (string, bool) {
 	return out, ok && re.MatchString(out)
 }
 
-// written is a memory as an answer wrote it, and the length of its JSON there, which the memory contract bounds.
-type written struct {
-	Extracted
+// writtenAnswer is a memory as an answer wrote it, and the length of its JSON there, which the memory contract bounds.
+type writtenAnswer struct {
+	ExtractMemory
 	bytes int
 }
 
-// parseExtract decodes extract_window's answer: its memories, in its order.
-func parseExtract(answer []byte) ([]written, bool) {
+// parseExtractAnswer decodes extract_window's answer: its memories, in its order.
+func parseExtractAnswer(answer []byte) ([]writtenAnswer, bool) {
 	top, ok := members(answer, "memories")
 	if !ok {
 		return nil, false
@@ -89,9 +89,9 @@ func parseExtract(answer []byte) ([]written, bool) {
 	if json.Unmarshal(top["memories"], &items) != nil || items == nil || len(items) > MemoriesMax {
 		return nil, false
 	}
-	out := make([]written, len(items))
+	out := make([]writtenAnswer, len(items))
 	for i, item := range items {
-		if out[i].Extracted, ok = parseMemory(item); !ok {
+		if out[i].ExtractMemory, ok = parseMemory(item); !ok {
 			return nil, false
 		}
 		out[i].bytes = len(item)
@@ -99,12 +99,12 @@ func parseExtract(answer []byte) ([]written, bool) {
 	return out, true
 }
 
-func parseMemory(raw json.RawMessage) (Extracted, bool) {
+func parseMemory(raw json.RawMessage) (ExtractMemory, bool) {
 	m, ok := members(raw, "content", "sourceRefIds", "speakerRef", "subjectRef", "supersedesIds", "calendar")
 	if !ok {
-		return Extracted{}, false
+		return ExtractMemory{}, false
 	}
-	var out Extracted
+	var out ExtractMemory
 	var each [5]bool
 	out.Content, each[0] = text(m["content"], 1, MemoryBytesMax)
 	out.SourceRefIDs, each[1] = ids(m["sourceRefIds"], 1, MemorySourcesMax)
@@ -112,16 +112,16 @@ func parseMemory(raw json.RawMessage) (Extracted, bool) {
 	out.SubjectRef, each[3] = nullableID(m["subjectRef"])
 	out.SupersedesIDs, each[4] = ids(m["supersedesIds"], 0, MemorySupersessionsMax)
 	if each != [5]bool{true, true, true, true, true} {
-		return Extracted{}, false
+		return ExtractMemory{}, false
 	}
 	var entries []json.RawMessage
 	if json.Unmarshal(m["calendar"], &entries) != nil || entries == nil || len(entries) > CalendarEntriesMax {
-		return Extracted{}, false
+		return ExtractMemory{}, false
 	}
 	out.Calendar = make([]CalendarEntry, len(entries))
 	for i, entry := range entries {
 		if out.Calendar[i], ok = parseEntry(entry); !ok {
-			return Extracted{}, false
+			return ExtractMemory{}, false
 		}
 	}
 	return out, true
@@ -171,8 +171,8 @@ func parseEntry(raw json.RawMessage) (CalendarEntry, bool) {
 	return out, each == [5]bool{true, true, true, true, true}
 }
 
-// parseClassify decodes classify_replyability's answer: one answer per entry, in its order.
-func parseClassify(answer []byte) ([]classified, bool) {
+// parseClassifyAnswer decodes classify_replyability's answer: one answer per entry, in its order.
+func parseClassifyAnswer(answer []byte) ([]classifyEntry, bool) {
 	top, ok := members(answer, "targets")
 	if !ok {
 		return nil, false
@@ -181,7 +181,7 @@ func parseClassify(answer []byte) ([]classified, bool) {
 	if json.Unmarshal(top["targets"], &items) != nil || items == nil {
 		return nil, false
 	}
-	out := make([]classified, len(items))
+	out := make([]classifyEntry, len(items))
 	for i, item := range items {
 		m, ok := members(item, "id", "replyable")
 		if !ok {
@@ -192,13 +192,13 @@ func parseClassify(answer []byte) ([]classified, bool) {
 		if !ok || json.Unmarshal(m["replyable"], &replyable) != nil || replyable == nil {
 			return nil, false
 		}
-		out[i] = classified{id: target, replyable: *replyable}
+		out[i] = classifyEntry{id: target, replyable: *replyable}
 	}
 	return out, true
 }
 
-// parseText decodes a text answer: trimmed, not empty, and at most textLengthMax characters.
-func parseText(answer []byte) (string, bool) {
+// parseTextAnswer decodes a text answer: trimmed, not empty, and at most textLengthMax characters.
+func parseTextAnswer(answer []byte) (string, bool) {
 	m, ok := members(answer, "text")
 	if !ok {
 		return "", false
@@ -206,5 +206,8 @@ func parseText(answer []byte) (string, bool) {
 	out, ok := text(m["text"], 0, 1<<20)
 	out = strings.TrimSpace(out)
 	n := utf8.RuneCountInString(out)
-	return out, ok && n > 0 && n <= textLengthMax
+	return out, ok && n > 0 && n <= answerTextMax
 }
+
+// answerTextMax bounds a text answer: longer text is malformed, not a reading of one image.
+const answerTextMax = 4_000

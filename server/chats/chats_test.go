@@ -92,7 +92,7 @@ func makes(t testing.TB, said, content string, check func(body []byte) error, su
 		}
 		return nil
 	}
-	vector := stub.AnswerEmbeddings(t, embedModel, 1, llm.EmbeddingDims)
+	vector := stub.AnswerEmbeddings(t, embedModel, 1, llm.EmbedDims)
 	exchanges := []stub.Exchange{
 		stub.Expect(http.MethodPost, stub.EmbeddingsURL, other, vector),
 		stub.Expect(http.MethodPost, stub.ResponsesURL, extraction, stub.Answer(t, luna, string(answer))),

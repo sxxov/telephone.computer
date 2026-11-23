@@ -31,16 +31,16 @@ type (
 		Format format `json:"format"`
 	}
 	format struct {
-		Type   string `json:"type"`
-		Name   string `json:"name"`
-		Strict bool   `json:"strict"`
-		Schema object `json:"schema"`
+		Type   string       `json:"type"`
+		Name   string       `json:"name"`
+		Strict bool         `json:"strict"`
+		Schema schemaObject `json:"schema"`
 	}
 )
 
-// structured asks task's model with the user content, and hands the answer's text to parse, which keeps the typed
-// output and says whether the answer was usable. Every call's usage goes to the ledger, whatever its outcome.
-func (g *Gateway) structured(ctx context.Context, call Call, task Task, user any, parse func([]byte) bool) error {
+// askStructuredResponse asks task's model with the user content, and hands the answer's text to parse, which keeps the
+// typed output and says whether the answer was usable. Every call's usage goes to the ledger, whatever its outcome.
+func (g *Gateway) askStructuredResponse(ctx context.Context, call Call, task Task, user any, parse func([]byte) bool) error {
 	config := structuredTask(task)
 	body, err := encode(responsesRequest{
 		Model: config.model, Store: false, Background: false, Reasoning: reasoning{Effort: config.effort},
@@ -51,19 +51,19 @@ func (g *Gateway) structured(ctx context.Context, call Call, task Task, user any
 	if err != nil {
 		return err
 	}
-	cost := reserved(config.model, int64(len(body)), int64(config.maxOutputTokens))
-	answer, spent, err := g.send(ctx, exchange{
+	cost := reserveCost(config.model, int64(len(body)), int64(config.maxOutputTokens))
+	answer, spent, err := g.dispatch(ctx, dispatchExchange{
 		call: call, path: "responses", body: body, contentType: "application/json", timeout: config.timeout,
-		reserved: cost, answerMax: answerMax,
+		reserved: cost, answerMax: dispatchAnswerMax,
 	})
 	if err == nil {
 		var text []byte
 		text, spent, err = readTurn(answer, config.model, cost)
 		if err == nil && !parse(text) {
-			err = fail(InvalidOutput, true, "schema")
+			err = buildFailure(InvalidOutput, true, "schema")
 		}
 	}
-	g.record(ctx, call, task, config.model, KindOf(err), spent)
+	g.record(ctx, call, task, config.model, ReadFailureKind(err), spent)
 	return err
 }
 
@@ -105,21 +105,21 @@ type (
 
 // readTurn reads a Responses answer: its message's text, and its usage, or the reserved cost when the usage is
 // missing or inconsistent.
-func readTurn(body []byte, model string, cost int64) ([]byte, usage, error) {
+func readTurn(body []byte, model string, cost int64) ([]byte, costUsage, error) {
 	var answer responsesAnswer
 	if json.Unmarshal(body, &answer) != nil || answer.Object != "response" || answer.Output == nil ||
-		!modelMatches(model, answer.Model) {
-		return nil, unknownUsage(cost), fail(InvalidOutput, true, "envelope")
+		!isResponseModel(model, answer.Model) {
+		return nil, reserveUnknownCost(cost), buildFailure(InvalidOutput, true, "envelope")
 	}
 	spent := responseUsage(model, answer.Usage, cost)
 	switch {
 	case answer.Status == "incomplete" && answer.IncompleteDetails != nil &&
 		answer.IncompleteDetails.Reason == "content_filter":
-		return nil, spent, fail(Refused, false, "content_filter")
+		return nil, spent, buildFailure(Refused, false, "content_filter")
 	case answer.Status == "incomplete":
-		return nil, spent, fail(InvalidOutput, false, "incomplete")
+		return nil, spent, buildFailure(InvalidOutput, false, "incomplete")
 	case answer.Status != "completed":
-		return nil, spent, fail(InvalidOutput, true, "status")
+		return nil, spent, buildFailure(InvalidOutput, true, "status")
 	}
 	text, err := messageText(answer.Output)
 	return text, spent, err
@@ -131,57 +131,57 @@ func messageText(output []json.RawMessage) ([]byte, error) {
 	for _, raw := range output {
 		var item outputItem
 		if json.Unmarshal(raw, &item) != nil {
-			return nil, fail(InvalidOutput, true, "output_item")
+			return nil, buildFailure(InvalidOutput, true, "output_item")
 		}
 		switch {
 		case item.Type == "reasoning":
 			continue
 		case item.Type == "function_call":
-			return nil, fail(InvalidOutput, true, "tool_call")
+			return nil, buildFailure(InvalidOutput, true, "tool_call")
 		case item.Type != "message" || item.Role != "assistant" || item.Status != "completed" ||
 			len(item.Content) != 1 || text != nil:
-			return nil, fail(InvalidOutput, true, "output_item")
+			return nil, buildFailure(InvalidOutput, true, "output_item")
 		}
 		var content outputContent
 		if json.Unmarshal(item.Content[0], &content) != nil {
-			return nil, fail(InvalidOutput, true, "output_content")
+			return nil, buildFailure(InvalidOutput, true, "output_content")
 		}
 		switch {
 		case content.Type == "refusal" && content.Refusal != nil:
-			return nil, fail(Refused, false, "refusal")
+			return nil, buildFailure(Refused, false, "refusal")
 		case content.Type != "output_text" || content.Text == nil:
-			return nil, fail(InvalidOutput, true, "output_content")
+			return nil, buildFailure(InvalidOutput, true, "output_content")
 		}
 		text = content.Text
 	}
 	if text == nil {
-		return nil, fail(InvalidOutput, true, "no_message")
+		return nil, buildFailure(InvalidOutput, true, "no_message")
 	}
 	return []byte(*text), nil
 }
 
 // responseUsage prices a Responses answer's usage; counts that are missing, negative or that do not add up leave the
 // usage unknown.
-func responseUsage(model string, raw json.RawMessage, cost int64) usage {
+func responseUsage(model string, raw json.RawMessage, cost int64) costUsage {
 	var u responsesUsage
 	if json.Unmarshal(raw, &u) != nil || u.InputTokens == nil || u.OutputTokens == nil || u.TotalTokens == nil {
-		return unknownUsage(cost)
+		return reserveUnknownCost(cost)
 	}
 	in, out := *u.InputTokens, *u.OutputTokens
 	cached, written := u.InputTokensDetails.CachedTokens, u.InputTokensDetails.CacheWriteTokens
 	thought := u.OutputTokensDetails.ReasoningTokens
 	if in < 0 || out < 0 || cached < 0 || written < 0 || thought < 0 || in+out != *u.TotalTokens ||
 		cached+written > in || thought > out {
-		return unknownUsage(cost)
+		return reserveUnknownCost(cost)
 	}
-	return tokenUsage(model, usage{input: in, cached: cached, cacheWrite: written, output: out, reasoning: thought})
+	return countTokenCost(model, costUsage{input: in, cached: cached, cacheWrite: written, output: out, reasoning: thought})
 }
 
 // datedSnapshot is the suffix of a dated snapshot of a model family, which the provider may answer with.
 var datedSnapshot = regexp.MustCompile(`^-\d{4}-\d{2}-\d{2}$`)
 
-// modelMatches says the answering model is the one asked for, or a dated snapshot of it.
-func modelMatches(requested, answered string) bool {
+// isResponseModel says the answering model is the one asked for, or a dated snapshot of it.
+func isResponseModel(requested, answered string) bool {
 	return answered == requested ||
 		len(answered) > len(requested) && answered[:len(requested)] == requested &&
 			datedSnapshot.MatchString(answered[len(requested):])

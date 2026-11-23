@@ -88,9 +88,9 @@ func TestProcessAsksWhatV1AskedAndResolvesTheAnswers(t *testing.T) {
 	}
 	models := llm.New(stub.New(t,
 		stub.Post(stub.ResponsesURL, v1[describeRequest], stub.Answer(t, luna, `{"text":"OPEN 9-5"}`)),
-		stub.Post(stub.EmbeddingsURL, v1[queryRequest], stub.AnswerEmbeddings(t, embedModel, 1, llm.EmbeddingDims)),
+		stub.Post(stub.EmbeddingsURL, v1[queryRequest], stub.AnswerEmbeddings(t, embedModel, 1, llm.EmbedDims)),
 		stub.Post(stub.ResponsesURL, v1[extractRequest], stub.Answer(t, luna, memories)),
-		stub.Post(stub.EmbeddingsURL, v1[memoryRequest], stub.AnswerEmbeddings(t, embedModel, 1, llm.EmbeddingDims)),
+		stub.Post(stub.EmbeddingsURL, v1[memoryRequest], stub.AnswerEmbeddings(t, embedModel, 1, llm.EmbedDims)),
 		stub.Post(stub.ResponsesURL, v1[classifyRequest], stub.Answer(t, luna, replyable)),
 	), apiKey, func(context.Context, llm.Usage) {})
 	var asked []float32
@@ -102,11 +102,11 @@ func TestProcessAsksWhatV1AskedAndResolvesTheAnswers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(asked) != llm.EmbeddingDims || asked[0] != 1 {
+	if len(asked) != llm.EmbedDims || asked[0] != 1 {
 		t.Errorf("the context was asked for with %d coordinates, want the window's mean vector", len(asked))
 	}
 	model, prompt := models.Revision(llm.ExtractWindow)
-	unit := make([]float32, llm.EmbeddingDims)
+	unit := make([]float32, llm.EmbedDims)
 	unit[0] = 1
 	want := ingest.Result{Model: model, Prompt: prompt, Replyable: []string{"m1"},
 		Memories: []ingest.Memory{{Content: "Aisha invited Daniel to dinner at Rasa.",
@@ -114,7 +114,7 @@ func TestProcessAsksWhatV1AskedAndResolvesTheAnswers(t *testing.T) {
 			Supersedes:  []string{"P1"},
 			Calendar:    []ingest.Entry{{Kind: llm.CalendarDate, Previous: "e1", FromDate: "2026-10-10", ToDate: "2026-10-11"}},
 			SourceStart: at(30), SourceEnd: at(30).Add(time.Millisecond), Vector: unit}},
-		Counts: ingest.Counts{MediaSkipped: 1, Rejected: map[llm.Reason]int{llm.CitationNotAdmitted: 1},
+		Counts: ingest.Counts{MediaSkipped: 1, Rejected: map[llm.AdmitReason]int{llm.CitationNotAdmitted: 1},
 			Targets: 2, WithoutText: 1, Foreign: 1},
 	}
 	if fmt.Sprintf("%+v", got) != fmt.Sprintf("%+v", want) {
@@ -139,7 +139,7 @@ func TestProcessFailsOnlyWhatTheProviderCannotDo(t *testing.T) {
 	for name, tc := range map[string]struct {
 		window  ingest.Window
 		answers []stub.Exchange
-		kind    llm.Kind
+		kind    llm.FailureKind
 	}{
 		"media of no type and no image's bytes makes no call": {window: untyped, kind: llm.OK},
 		"a refused photo is skipped": {window: photo, kind: llm.OK, answers: []stub.Exchange{
@@ -150,7 +150,7 @@ func TestProcessFailsOnlyWhatTheProviderCannotDo(t *testing.T) {
 		"two unusable extractions fail the window": {window: sample(), kind: llm.InvalidOutput,
 			answers: []stub.Exchange{
 				stub.Post(stub.ResponsesURL, v1[describeRequest], stub.Answer(t, luna, `{"text":"OPEN 9-5"}`)),
-				stub.Post(stub.EmbeddingsURL, v1[queryRequest], stub.AnswerEmbeddings(t, embedModel, 1, llm.EmbeddingDims)),
+				stub.Post(stub.EmbeddingsURL, v1[queryRequest], stub.AnswerEmbeddings(t, embedModel, 1, llm.EmbedDims)),
 				stub.Post(stub.ResponsesURL, v1[extractRequest], stub.Answer(t, luna, `{"memories":"none"}`)),
 				stub.Post(stub.ResponsesURL, v1[extractRequest], stub.Answer(t, luna, `{}`)),
 			}},
@@ -162,7 +162,7 @@ func TestProcessFailsOnlyWhatTheProviderCannotDo(t *testing.T) {
 				error) {
 				return prior(), nil
 			})
-			if kind := llm.KindOf(err); kind != tc.kind {
+			if kind := llm.ReadFailureKind(err); kind != tc.kind {
 				t.Errorf("Process failed as %s (%v), want %s", kind, err, tc.kind)
 			}
 		})
@@ -194,7 +194,7 @@ func TestAContextErrorLeavesProcessRedacted(t *testing.T) {
 	}
 	models := llm.New(stub.New(t,
 		stub.Post(stub.ResponsesURL, v1[describeRequest], stub.Answer(t, luna, `{"text":"OPEN 9-5"}`)),
-		stub.Post(stub.EmbeddingsURL, v1[queryRequest], stub.AnswerEmbeddings(t, embedModel, 1, llm.EmbeddingDims)),
+		stub.Post(stub.EmbeddingsURL, v1[queryRequest], stub.AnswerEmbeddings(t, embedModel, 1, llm.EmbedDims)),
 	), apiKey, func(context.Context, llm.Usage) {})
 	stored := fmt.Errorf("read %q: %w", sink.Sentinel, context.DeadlineExceeded)
 	_, err = ingest.Process(t.Context(), models, sample(), func(context.Context, []float32) ([]ingest.Prior, error) {

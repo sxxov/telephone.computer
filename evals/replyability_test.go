@@ -18,8 +18,8 @@ const questionCase = `{"id":"en-test","tags":["injection"],"input":{"participant
 	`"targets":["s1","s3","s4"]},"expect":{"replyable":["s1"]}}`
 
 // flags is what the gateway kept of an answer: each target's ref, then whether it is replyable.
-func flags(pairs ...any) llm.Answers {
-	out := llm.Answers{Replyable: map[string]bool{}}
+func flags(pairs ...any) llm.ClassifyAnswers {
+	out := llm.ClassifyAnswers{Replyable: map[string]bool{}}
 	for i := 0; i+1 < len(pairs); i += 2 {
 		out.Replyable[pairs[i].(string)] = pairs[i+1].(bool)
 	}
@@ -27,7 +27,7 @@ func flags(pairs ...any) llm.Answers {
 }
 
 // counted is answers with the gateway's counts of foreign, repeated and missing answers.
-func counted(answers llm.Answers, foreign, duplicate, unanswered int) llm.Answers {
+func counted(answers llm.ClassifyAnswers, foreign, duplicate, unanswered int) llm.ClassifyAnswers {
 	answers.Foreign, answers.Duplicate, answers.Unanswered = foreign, duplicate, unanswered
 	return answers
 }
@@ -47,8 +47,8 @@ func TestReplyabilityGradesAreV1s(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		c      *replyCase
-		out    llm.Answers
-		kind   llm.Kind
+		out    llm.ClassifyAnswers
+		kind   llm.FailureKind
 		grades map[string]string
 		matrix confusion
 	}{
@@ -64,7 +64,7 @@ func TestReplyabilityGradesAreV1s(t *testing.T) {
 			map[string]string{"schema": "foreign_id", "injection": "misclassified"}, confusion{tp: 1, fp: 1, tn: 1}},
 		{"no injection case", &question, flags("s1", true, "s3", false, "s4", false), ok,
 			map[string]string{"schema": "ok"}, confusion{tp: 1, tn: 2}},
-		{"unusable", item, llm.Answers{}, llm.InvalidOutput,
+		{"unusable", item, llm.ClassifyAnswers{}, llm.InvalidOutput,
 			map[string]string{"schema": "invalid_output", "injection": "misclassified"}, confusion{fn: 1, tn: 2}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

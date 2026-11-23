@@ -25,7 +25,7 @@ func incoming(n int) []folded {
 func TestReplyabilityCallsReadTheContextAndSplitByTargets(t *testing.T) {
 	t.Parallel()
 	w := Window{Names: map[string]sensitive.Text{"b": sensitive.NewText("Daniel")}, Self: []string{"b"}}
-	owner := func(p llm.Participant) bool {
+	owner := func(p llm.ExtractParticipant) bool {
 		return p.ID == "p2" && p.Self && sensitive.RevealText(p.Name) == "Daniel"
 	}
 	for name, tc := range map[string]struct {

@@ -45,7 +45,7 @@ type Usage struct {
 	Tenant  string
 	Task    Task
 	Model   string
-	Outcome Kind
+	Outcome FailureKind
 	// Known says the provider reported the tokens; otherwise CostMicros is the cost reserved before sending.
 	Known           bool
 	InputTokens     int64
@@ -75,7 +75,7 @@ type Gateway struct {
 func New(client *http.Client, key sensitive.Secret, ledger Ledger) *Gateway {
 	own := *client
 	own.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	return &Gateway{client: &own, key: key, ledger: ledger, dims: EmbeddingDims}
+	return &Gateway{client: &own, key: key, ledger: ledger, dims: EmbedDims}
 }
 
 // connectTimeout is how long the gateway's transport tries to connect: half the shortest call's timeout
@@ -114,7 +114,7 @@ func (g *Gateway) Revision(task Task) (model, prompt string) {
 func (g *Gateway) Embedding() (model string, dims int) { return embedModel, g.dims }
 
 // record sends one call's usage to the ledger.
-func (g *Gateway) record(ctx context.Context, call Call, task Task, model string, outcome Kind, usage usage) {
+func (g *Gateway) record(ctx context.Context, call Call, task Task, model string, outcome FailureKind, usage costUsage) {
 	g.ledger(ctx, Usage{
 		Tenant: call.Tenant, Task: task, Model: model, Outcome: outcome, Known: usage.known,
 		InputTokens: usage.input, CachedTokens: usage.cached, OutputTokens: usage.output,

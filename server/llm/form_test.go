@@ -56,21 +56,21 @@ func TestTranscriptsAndTheirCost(t *testing.T) {
 	for name, tc := range map[string]struct {
 		body  string
 		text  string
-		usage usage
+		usage costUsage
 		code  string
 	}{
 		"billed by duration": {body: `{"text":" hi ","usage":{"type":"duration","seconds":30}}`, text: "hi",
-			usage: usage{known: true, cost: 2_250}},
+			usage: costUsage{known: true, cost: 2_250}},
 		"billed by tokens, priced by the audio's length": {
 			body: `{"text":"hi","usage":{"type":"tokens","input_tokens":5,"output_tokens":2,"total_tokens":7}}`,
-			text: "hi", usage: usage{known: true, input: 5, output: 2, cost: 750}},
+			text: "hi", usage: costUsage{known: true, input: 5, output: 2, cost: 750}},
 		"tokens that do not add up": {
 			body: `{"text":"hi","usage":{"type":"tokens","input_tokens":5,"output_tokens":2,"total_tokens":9}}`,
-			text: "hi", usage: usage{cost: reservedCost}},
-		"no usage":   {body: `{"text":"hi"}`, text: "hi", usage: usage{cost: reservedCost}},
-		"no text":    {body: `{"usage":{"type":"duration","seconds":3}}`, usage: usage{cost: reservedCost}, code: "envelope"},
-		"blank text": {body: `{"text":"  "}`, usage: usage{cost: reservedCost}, code: "text"},
-		"not JSON":   {body: `hi`, usage: usage{cost: reservedCost}, code: "envelope"},
+			text: "hi", usage: costUsage{cost: reservedCost}},
+		"no usage":   {body: `{"text":"hi"}`, text: "hi", usage: costUsage{cost: reservedCost}},
+		"no text":    {body: `{"usage":{"type":"duration","seconds":3}}`, usage: costUsage{cost: reservedCost}, code: "envelope"},
+		"blank text": {body: `{"text":"  "}`, usage: costUsage{cost: reservedCost}, code: "text"},
+		"not JSON":   {body: `hi`, usage: costUsage{cost: reservedCost}, code: "envelope"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -119,7 +119,7 @@ func TestCutCountsEachRuneByItsMeasure(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			got, cut := Cut(sensitive.NewText(tc.text), tc.most, tc.measure)
+			got, cut := CutToMeasure(sensitive.NewText(tc.text), tc.most, tc.measure)
 			if sensitive.RevealText(got) != tc.want || cut != (tc.text != tc.want) {
 				t.Errorf("Cut(%q, %d, %v) = %q, %v; want %q", tc.text, tc.most, tc.measure, sensitive.RevealText(got), cut,
 					tc.want)

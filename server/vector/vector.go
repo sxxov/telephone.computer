@@ -26,7 +26,7 @@ func Decode(b []byte) []float32 {
 	return v
 }
 
-// Cosine is a and b's cosine similarity, 0 when either is zero. Both are llm.EmbeddingDims wide: the stored ones were
+// Cosine is a and b's cosine similarity, 0 when either is zero. Both are llm.EmbedDims wide: the stored ones were
 // written from the gateway's embeddings, which it checks against that width.
 func Cosine(a, b []float32) float64 {
 	var dot, na, nb float64

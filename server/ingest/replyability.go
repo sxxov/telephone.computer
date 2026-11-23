@@ -27,8 +27,8 @@ const (
 
 // replyEntry is one message with text under refs.
 type replyEntry struct {
-	message     llm.Message
-	participant llm.Participant
+	message     llm.ExtractMessage
+	participant llm.ExtractParticipant
 	id          string
 	// target says the message is incoming and the window's own, so it is classified.
 	target bool
@@ -46,7 +46,7 @@ func classify(ctx context.Context, models *llm.Gateway, w Window, messages []fol
 		if len(targets) == 0 {
 			continue
 		}
-		var answers llm.Answers
+		var answers llm.ClassifyAnswers
 		err := retried(func(attempt int) error {
 			var err error
 			answers, err = models.Classify(ctx, call(w, "classify."+strconv.Itoa(i)+"."+strconv.Itoa(attempt)), input)
@@ -71,7 +71,7 @@ func classify(ctx context.Context, models *llm.Gateway, w Window, messages []fol
 // replyEntries are the context bundle's and the window's messages with text, in order, and the owner's named
 // identities, which every call lists so the model knows who the owner is even when the owner wrote nothing. It counts
 // the window's incoming messages without text to judge.
-func replyEntries(w Window, messages []folded) ([]replyEntry, []llm.Participant, int) {
+func replyEntries(w Window, messages []folded) ([]replyEntry, []llm.ExtractParticipant, int) {
 	var entries []replyEntry
 	participants, refs := newParticipants(w, messages), map[string]string{}
 	withoutText := 0
@@ -84,16 +84,16 @@ func replyEntries(w Window, messages []folded) ([]replyEntry, []llm.Participant,
 			continue
 		}
 		ref := "s" + strconv.Itoa(len(entries)+1)
-		text, cut := llm.Cut(m.text, replyTextBytesMax, llm.BodyBytes)
+		text, cut := llm.CutToMeasure(m.text, replyTextBytesMax, llm.BodyBytes)
 		participant := participants.of(m.sender)
 		entries = append(entries, replyEntry{
-			message: llm.Message{ID: ref, SentAt: canonical(m.sentAt), Sender: participant.ID, Text: text,
+			message: llm.ExtractMessage{ID: ref, SentAt: canonical(m.sentAt), Sender: participant.ID, Text: text,
 				ReplyTo: refs[m.replyTo], Truncated: cut},
 			participant: participant, id: m.id, target: !self && !m.context,
 		})
 		refs[m.id] = ref
 	}
-	var owners []llm.Participant
+	var owners []llm.ExtractParticipant
 	for _, id := range w.Self {
 		if w.Names[id].Len() > 0 {
 			owners = append(owners, participants.of(id))
@@ -108,10 +108,10 @@ type spanBytes struct {
 	bytes   int
 }
 
-func newSpanBytes(owners []llm.Participant, entries []replyEntry) *spanBytes {
+func newSpanBytes(owners []llm.ExtractParticipant, entries []replyEntry) *spanBytes {
 	s := &spanBytes{senders: map[string]bool{}}
 	for _, owner := range owners {
-		s.bytes += llm.Size(owner)
+		s.bytes += llm.MeasureBody(owner)
 		s.senders[owner.ID] = true
 	}
 	for _, e := range entries {
@@ -122,9 +122,9 @@ func newSpanBytes(owners []llm.Participant, entries []replyEntry) *spanBytes {
 
 func (s *spanBytes) with(e replyEntry) int {
 	if s.senders[e.participant.ID] {
-		return s.bytes + llm.Size(e.message)
+		return s.bytes + llm.MeasureBody(e.message)
 	}
-	return s.bytes + llm.Size(e.message) + llm.Size(e.participant)
+	return s.bytes + llm.MeasureBody(e.message) + llm.MeasureBody(e.participant)
 }
 
 func (s *spanBytes) add(e replyEntry) {
@@ -134,7 +134,7 @@ func (s *spanBytes) add(e replyEntry) {
 
 // spans splits the entries into calls of at most targetsMax targets and replyBytesMax; each later call opens with
 // the window.ContextMessages messages before it, which it does not classify.
-func spans(entries []replyEntry, owners []llm.Participant) []span {
+func spans(entries []replyEntry, owners []llm.ExtractParticipant) []span {
 	var out []span
 	current, size, targets := span{}, newSpanBytes(owners, nil), 0
 	for i, e := range entries {
@@ -155,7 +155,7 @@ func spans(entries []replyEntry, owners []llm.Participant) []span {
 }
 
 // callOf is one span's input, and its targets' message ids by ref.
-func callOf(entries []replyEntry, owners []llm.Participant, s span) (llm.ClassifyInput, map[string]string) {
+func callOf(entries []replyEntry, owners []llm.ExtractParticipant, s span) (llm.ClassifyInput, map[string]string) {
 	var input llm.ClassifyInput
 	targets := map[string]string{}
 	listed := map[string]bool{}

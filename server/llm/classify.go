@@ -7,15 +7,15 @@ import "context"
 
 // ClassifyInput is one classify_replyability call's input, named by refs as an extraction's is.
 type ClassifyInput struct {
-	Participants []Participant
-	Messages     []Message
+	Participants []ExtractParticipant
+	Messages     []ExtractMessage
 	// Targets are the refs of the incoming messages to classify; the other messages are context.
 	Targets []string
 }
 
-// Answers is what one classify_replyability answer says of its call's targets: only answers for refs the call listed
-// as targets are kept, once each, and the rest are counted.
-type Answers struct {
+// ClassifyAnswers is what one classify_replyability answer says of its call's targets: only answers for refs the call
+// listed as targets are kept, once each, and the rest are counted.
+type ClassifyAnswers struct {
 	// Replyable is each answered target's first answer, by ref. A target the answer leaves out has none.
 	Replyable map[string]bool
 	// Foreign counts answers naming no target: an outgoing or context message, or an invented id. Duplicate counts
@@ -23,33 +23,33 @@ type Answers struct {
 	Foreign, Duplicate, Unanswered int
 }
 
-// classified is one entry of an answer, by the ref the model wrote.
-type classified struct {
+// classifyEntry is one entry of an answer, by the ref the model wrote.
+type classifyEntry struct {
 	id        string
 	replyable bool
 }
 
 // Classify asks classify_replyability which targets deserve a reply.
-func (g *Gateway) Classify(ctx context.Context, call Call, input ClassifyInput) (Answers, error) {
-	user, err := wireClassify(input)
+func (g *Gateway) Classify(ctx context.Context, call Call, input ClassifyInput) (ClassifyAnswers, error) {
+	user, err := encodeClassify(input)
 	if err != nil {
-		return Answers{}, err
+		return ClassifyAnswers{}, err
 	}
-	var answer []classified
-	err = g.structured(ctx, call, ClassifyReplyability, user, func(raw []byte) bool {
+	var answer []classifyEntry
+	err = g.askStructuredResponse(ctx, call, ClassifyReplyability, user, func(raw []byte) bool {
 		var ok bool
-		answer, ok = parseClassify(raw)
+		answer, ok = parseClassifyAnswer(raw)
 		return ok
 	})
 	if err != nil {
-		return Answers{}, err
+		return ClassifyAnswers{}, err
 	}
 	return checkReplyability(answer, input.Targets), nil
 }
 
 // checkReplyability keeps answer's entries for targets, once each, and counts the rest.
-func checkReplyability(answer []classified, targets []string) Answers {
-	answers := Answers{Replyable: map[string]bool{}}
+func checkReplyability(answer []classifyEntry, targets []string) ClassifyAnswers {
+	answers := ClassifyAnswers{Replyable: map[string]bool{}}
 	asked := map[string]bool{}
 	for _, ref := range targets {
 		asked[ref] = true

@@ -15,7 +15,7 @@ func TestAMemorySpansItsSources(t *testing.T) {
 		"s1": {id: "m1", sentAt: time.Date(2026, 10, 3, 17, 30, 0, 123456, kl)},
 		"s2": {id: "m2", sentAt: time.Date(2026, 10, 3, 9, 32, 0, 0, time.UTC)},
 	}}
-	got := p.resolve(llm.Extracted{Content: "c", SourceRefIDs: []string{"s2", "s1"}})
+	got := p.resolve(llm.ExtractMemory{Content: "c", SourceRefIDs: []string{"s2", "s1"}})
 	start, end := time.Date(2026, 10, 3, 9, 30, 0, 0, time.UTC), time.Date(2026, 10, 3, 9, 32, 0, 1e6, time.UTC)
 	if got.SourceStart != start || got.SourceEnd != end {
 		t.Errorf("resolve spans %v to %v, want %v to %v", got.SourceStart, got.SourceEnd, start, end)

@@ -129,7 +129,7 @@ type Counts struct {
 	// MediaSkipped counts media parts that gave no text; TextTruncated, message texts cut to the request's bound.
 	MediaSkipped, TextTruncated int
 	// Rejected counts the memories the gateway dropped, by reason.
-	Rejected map[llm.Reason]int
+	Rejected map[llm.AdmitReason]int
 	// Replyability's: targets classified, incoming messages without text to judge, and answers that named no
 	// target, repeated one or left one out.
 	Targets, WithoutText, Foreign, Duplicate, Unanswered int
@@ -137,11 +137,11 @@ type Counts struct {
 
 // Process runs the pipeline over w (RFC §7.5): media to text, the window's embedding and its prior memories, one
 // extract_window call, whose memories the gateway checks, the new memories' embeddings, and classify_replyability. A
-// failed call fails the window with the gateway's error, a *llm.Failure the caller reads with llm.KindOf: a spend
-// limit defers the window (C143), and the device sends it again.
+// failed call fails the window with the gateway's error, a *llm.Failure the caller reads with llm.ReadFailureKind: a
+// spend limit defers the window (C143), and the device sends it again.
 func Process(ctx context.Context, models *llm.Gateway, w Window, recall ContextFn) (Result, error) {
 	model, prompt := models.Revision(llm.ExtractWindow)
-	result := Result{Model: model, Prompt: prompt, Counts: Counts{Rejected: map[llm.Reason]int{}}}
+	result := Result{Model: model, Prompt: prompt, Counts: Counts{Rejected: map[llm.AdmitReason]int{}}}
 	messages, skipped, err := normalize(ctx, models, w)
 	if err != nil {
 		return Result{}, err
@@ -168,7 +168,7 @@ func retried(do func(attempt int) error) error {
 	var err error
 	for attempt := 1; attempt <= attempts; attempt++ {
 		err = do(attempt)
-		if kind := llm.KindOf(err); kind != llm.InvalidOutput && kind != llm.Refused {
+		if kind := llm.ReadFailureKind(err); kind != llm.InvalidOutput && kind != llm.Refused {
 			return err
 		}
 	}
