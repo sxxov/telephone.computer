@@ -42,8 +42,8 @@ type Text struct {
 type File struct {
 	// Kind is the message's: event.MsgImage, MsgVideo, MsgAudio or MsgFile.
 	Kind event.MessageType
-	// Staged is the file's name in the media directory: one name, no path. The outbox deletes the file once its send
-	// leaves the outbox, so each send stages a file of its own.
+	// Staged is the file's name in the media directory, as Stage made it. The outbox deletes the file once its send
+	// leaves the outbox, so a file goes with one send (errStagedTwice).
 	Staged string
 	// Name is the file's name as the chat shows it, and Mime its media type.
 	Name, Mime string
@@ -129,6 +129,14 @@ func (c *Connector) Send(ctx context.Context, chat int64, text Text) (int64, err
 			status = waiting
 		case !errors.Is(err, sql.ErrNoRows):
 			return err
+		}
+		if text.File != nil {
+			held, err := q.SendHoldsFile(ctx, string(fileURI(text.File.Staged)))
+			if err != nil {
+				return err
+			} else if held {
+				return errStagedTwice
+			}
 		}
 		rowid, err = q.InsertMessage(ctx, coredb.InsertMessageParams{ChatID: chat, SortTs: text.At.UnixMilli(),
 			Sender: sender, FromMe: true, Text: body.text, MediaJson: body.media, ReplyTo: text.ReplyTo.Message,

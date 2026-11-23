@@ -1820,6 +1820,21 @@ func (q *Queries) SelfSenders(ctx context.Context, chatID int64) ([]string, erro
 	return items, nil
 }
 
+const sendHoldsFile = `-- name: SendHoldsFile :one
+SELECT EXISTS (
+    SELECT 1 FROM outbox JOIN message ON message.rowid = outbox.message_rowid
+    WHERE message.media_json <> '' AND json_extract(message.media_json, '$.url') = ?1
+)
+`
+
+// SendHoldsFile is whether a send in the outbox names the staged file of the content URI url.
+func (q *Queries) SendHoldsFile(ctx context.Context, url string) (bool, error) {
+	row := q.db.QueryRowContext(ctx, sendHoldsFile, url)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const sendMedia = `-- name: SendMedia :one
 SELECT media_json FROM message WHERE rowid = ?
 `

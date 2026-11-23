@@ -2,6 +2,7 @@ package bridge
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"io"
@@ -42,6 +43,52 @@ func (i *intent) DownloadMedia(_ context.Context, uri id.ContentURIString, _ *ev
 
 // errNotStaged is a file the outbox refuses to send: not one regular file in its media directory.
 var errNotStaged = errors.New("not a regular file in the outbox's media directory")
+
+// stageLimit is the largest file the outbox stages. DownloadMedia reads a staged file whole and the network's upload
+// copies it, so the limit bounds the memory a send takes; it is under every network's own limit (WhatsApp's is
+// 2000 MiB), which bridgev2 checks as the file goes.
+const stageLimit = 100 << 20
+
+var (
+	// errStagedTooLarge is a file larger than the outbox stages (stageLimit).
+	errStagedTooLarge = errors.New("the file is larger than the outbox stages")
+	// errStagedTwice is a send of a file that a send in the outbox holds.
+	errStagedTwice = errors.New("the staged file goes with another send")
+)
+
+// Stage writes the file src streams into the outbox's media directory under a name of its own, fresh each time, and
+// returns the name, a File's Staged. It is the one way into the directory, so no two sends share a file, and it reads
+// a stream, an open file or a picker's, never a path. A file larger than the limit is refused (errStagedTooLarge), and
+// a file it does not stage leaves nothing there. An error can quote the stream's source, so it is a sensitive.Err.
+func (c *Connector) Stage(src io.Reader) (string, error) {
+	root, err := os.OpenRoot(c.media)
+	if err != nil {
+		return "", sensitive.NewErr(err)
+	}
+	name := rand.Text()
+	if err = stage(root, name, src, c.stageLimit); err != nil {
+		if removed := root.Remove(name); !errors.Is(removed, fs.ErrNotExist) {
+			err = errors.Join(err, removed)
+		}
+	}
+	if err = errors.Join(err, root.Close()); err != nil {
+		return "", sensitive.NewErr(err)
+	}
+	return name, nil
+}
+
+// stage writes src, of at most limit bytes, to a new file named name in root.
+func stage(root *os.Root, name string, src io.Reader, limit int64) error {
+	file, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	n, err := io.Copy(file, io.LimitReader(src, limit+1))
+	if err = errors.Join(err, file.Close()); err == nil && n > limit {
+		return errStagedTooLarge
+	}
+	return err
+}
 
 // openStaged opens the file named name in the directory media, for the outbox to send: a regular file there, and
 // nothing else. A name with a path in it, a symlink, and a device or a pipe, which a read never ends, are refused

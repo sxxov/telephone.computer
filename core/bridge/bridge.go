@@ -48,8 +48,10 @@ type Connector struct {
 	dial   *exhttp.ClientSettings
 	// turn is the outbox's door (pace): it holds when the next send may go, and a dispatch takes it while it runs.
 	turn chan time.Time
-	// media is the directory of the files the user sends from this device (File.Staged).
-	media string
+	// media is the directory of the files the user sends from this device (File.Staged), and stageLimit the largest
+	// file Stage writes there: stageLimit's, which a test lowers.
+	media      string
+	stageLimit int64
 }
 
 var (
@@ -61,7 +63,8 @@ var (
 // directory media (File.Staged). It logs to log, a logger of shared/logging's, what it fails to record where bridgev2
 // expects no error back.
 func New(s *store.Store, media string, log *slog.Logger) *Connector {
-	c := &Connector{store: s, log: log, turn: make(chan time.Time, 1), media: media}
+	c := &Connector{store: s, log: log, turn: make(chan time.Time, 1), media: media,
+		stageLimit: stageLimit}
 	c.turn <- time.Time{}
 	return c
 }

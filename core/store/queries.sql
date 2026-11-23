@@ -246,6 +246,13 @@ WHERE rowid IN (SELECT message_rowid FROM outbox) AND status = @pending;
 UPDATE message SET media_json = json_remove(media_json, '$.url')
 WHERE rowid IN (SELECT message_rowid FROM outbox) AND status <> @waiting AND media_json <> '';
 
+-- SendHoldsFile is whether a send in the outbox names the staged file of the content URI url.
+-- name: SendHoldsFile :one
+SELECT EXISTS (
+    SELECT 1 FROM outbox JOIN message ON message.rowid = outbox.message_rowid
+    WHERE message.media_json <> '' AND json_extract(message.media_json, '$.url') = @url
+);
+
 -- StagedSends are the media of the sends in the outbox that have media, each naming its staged file.
 -- name: StagedSends :many
 SELECT media_json FROM message WHERE rowid IN (SELECT message_rowid FROM outbox) AND media_json <> '';
