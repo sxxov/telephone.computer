@@ -156,6 +156,17 @@ func isBesideCode(f goFile) bool {
 	return f.isTest() && !scope.Within(path.Dir(f.path), testHomes...)
 }
 
+// listSubjects returns the stems a test file's stem may name its subject by: itself, and itself less one of testKinds.
+func listSubjects(stem string) []string {
+	subjects := []string{stem}
+	for _, kind := range testKinds {
+		if subject, ok := strings.CutSuffix(stem, "_"+kind); ok {
+			subjects = append(subjects, subject)
+		}
+	}
+	return subjects
+}
+
 // findStrayTests returns each test beside code that names no code file of its folder by that file's stem, alone or
 // with one of testKinds: a test of anything else, such as a flow across packages, has its home in a flows tree.
 func findStrayTests(files []goFile) []baselines.Finding {
@@ -171,10 +182,7 @@ func findStrayTests(files []goFile) []baselines.Finding {
 			continue
 		}
 		dir, stem := path.Dir(f.path), strings.TrimSuffix(path.Base(f.path), "_test.go")
-		for _, kind := range testKinds {
-			stem = strings.TrimSuffix(stem, "_"+kind)
-		}
-		if code[dir+"/"+stem+".go"] {
+		if slices.ContainsFunc(listSubjects(stem), func(subject string) bool { return code[dir+"/"+subject+".go"] }) {
 			continue
 		}
 		findings = append(findings, baselines.Finding{
@@ -195,9 +203,10 @@ func findFakeOwner(fake string) (string, bool) {
 	return owner, owner != "shared" && path.Base(owner) != "harness"
 }
 
-// findForeignFakes returns each import, by a test beside code, of a fake that another package owns. Only the owner's
-// tests and the fake's own import it; a test that needs another package's fake drives a flow, and is a flow's.
-func findForeignFakes(files []goFile) []baselines.Finding {
+// findForeignFakes returns each import, by a test beside code, of a fake among harness that another package owns.
+// Only the owner's tests and the fake's own import it; a test that needs another package's fake drives a flow, and is
+// a flow's.
+func findForeignFakes(files []goFile, harness []string) []baselines.Finding {
 	var findings []baselines.Finding
 	for _, f := range files {
 		if !isBesideCode(f) {
@@ -206,7 +215,7 @@ func findForeignFakes(files []goFile) []baselines.Finding {
 		dir := path.Dir(f.path)
 		for _, spec := range f.syntax.Imports {
 			imported, err := strconv.Unquote(spec.Path.Value)
-			if err != nil || !slices.Contains(scope.Harness, imported) {
+			if err != nil || !slices.Contains(harness, imported) {
 				continue
 			}
 			fake := scope.Short(imported)
@@ -408,7 +417,8 @@ func buildSchema(t *testing.T) []*descriptorpb.FileDescriptorProto {
 
 func TestTestsBesideCodeNameTheirFileAndImportOnlyTheirOwnFakes(t *testing.T) {
 	files := readRepository(t)
-	holdToBaseline(t, []string{"testsubject", "testfakes"}, append(findStrayTests(files), findForeignFakes(files)...))
+	holdToBaseline(t, []string{"testsubject", "testfakes"},
+		append(findStrayTests(files), findForeignFakes(files, scope.Harness)...))
 }
 
 func TestEverySharedPackageIsImportedByTheCoreAndTheServer(t *testing.T) {
@@ -435,6 +445,7 @@ func makeGoFile(pkg, body string) *fstest.MapFile {
 
 func TestATestBesideCodeFailsWhenItNamesNoFileOrImportsAnothersFake(t *testing.T) {
 	fake := `import _ "telephone.computer/core/networks/whatsapp/whatsapptest"`
+	stray := func(file string) []string { return []string{"testsubject " + file + "# @ " + file} }
 	for name, c := range map[string]struct {
 		file string
 		body string
@@ -442,28 +453,36 @@ func TestATestBesideCodeFailsWhenItNamesNoFileOrImportsAnothersFake(t *testing.T
 	}{
 		"a unit test":                    {"core/store/outbox_test.go", "", nil},
 		"a kill test":                    {"core/store/outbox_kill_test.go", "", nil},
+		"a bench test":                   {"core/store/outbox_bench_test.go", "", nil},
 		"a race test":                    {"core/store/outbox_race_test.go", "", nil},
+		"a test of a file named a kind":  {"core/store/queue_kill_test.go", "", nil},
 		"a flow":                         {"core/flows/sending/sending_test.go", fake, nil},
 		"a system test":                  {"server/system/system_test.go", "", nil},
 		"the owner's own fake":           {"core/networks/whatsapp/whatsapp_test.go", fake, nil},
 		"the fake's own test":            {"core/networks/whatsapp/whatsapptest/whatsapptest_test.go", fake, nil},
 		"shared's harness":               {"core/store/outbox_test.go", `import _ "telephone.computer/shared/logtest"`, nil},
-		"a behaviour beside code":        {"core/store/sending_test.go", "", []string{"testsubject core/store/sending_test.go# @ core/store/sending_test.go"}},
-		"a stem of a word inside a file": {"core/store/box_test.go", "", []string{"testsubject core/store/box_test.go# @ core/store/box_test.go"}},
-		"an export of internals":         {"core/store/export_test.go", "", []string{"testsubject core/store/export_test.go# @ core/store/export_test.go"}},
+		"a harness tree's stand-in":      {"core/store/outbox_test.go", `import _ "telephone.computer/core/harness/phone"`, nil},
+		"a behaviour beside code":        {"core/store/sending_test.go", "", stray("core/store/sending_test.go")},
+		"a stem of a word inside a file": {"core/store/box_test.go", "", stray("core/store/box_test.go")},
+		"an export of internals":         {"core/store/export_test.go", "", stray("core/store/export_test.go")},
+		"two kinds":                      {"core/store/outbox_race_kill_test.go", "", stray("core/store/outbox_race_kill_test.go")},
 		"another package's fake": {"core/store/outbox_test.go", fake, []string{
 			"testfakes core/store/outbox_test.go#core/networks/whatsapp/whatsapptest @ core/store/outbox_test.go:2:8"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			fsys := fstest.MapFS{
 				"core/store/outbox.go":                                makeGoFile("store", ""),
+				"core/store/queue_kill.go":                            makeGoFile("store", ""),
 				"core/networks/whatsapp/whatsapp.go":                  makeGoFile("whatsapp", ""),
 				"core/networks/whatsapp/whatsapptest/whatsapptest.go": makeGoFile("whatsapptest", ""),
+				"core/harness/phone/phone.go":                         makeGoFile("phone", ""),
 				"shared/logtest/logtest.go":                           makeGoFile("logtest", ""),
 				c.file:                                                makeGoFile(path.Base(path.Dir(c.file)), c.body),
 			}
+			harness := []string{scope.Root + "/core/networks/whatsapp/whatsapptest", scope.Root + "/core/harness/phone",
+				scope.Root + "/shared/logtest"}
 			files := readGoFiles(t, fsys)
-			got := formatFindings(append(findStrayTests(files), findForeignFakes(files)...))
+			got := formatFindings(append(findStrayTests(files), findForeignFakes(files, harness)...))
 			if !slices.Equal(got, c.want) {
 				t.Errorf("got %q, want %q", got, c.want)
 			}
