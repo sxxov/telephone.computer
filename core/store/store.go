@@ -84,6 +84,9 @@ type Store struct {
 // status change on its row, until SQLite writes over them. So a delete goes through Erase, whose checkpoint does both.
 // The readers open the file read-only, once the writer has made it WAL. Each send whose dispatch the last process
 // died in the middle of becomes unknown (reconcileSends) before Open returns, so before any network can answer it.
+// That holds while one process opens the file at a time: a second core over it, such as the Notification Service
+// Extension's (RFC §5.8), would mark unknown a send the first is still dispatching, so the reconcile must move to the
+// dispatching process alone before that core opens the file.
 func Open(ctx context.Context, path string) (*Store, error) {
 	s, err := openReadingThrough(ctx, path, func(c driver.Connector) driver.Connector { return c })
 	if err != nil {

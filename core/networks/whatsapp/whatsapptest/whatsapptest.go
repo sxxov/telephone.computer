@@ -340,6 +340,11 @@ func (s *Server) answer(device types.JID, query *waBinary.Node) waBinary.Node {
 		if _, issue := query.GetOptionalChildByTag("tokens"); !issue || query.Attrs["type"] != "set" {
 			return queryError(result, "501", "feature-not-implemented")
 		}
+	case "blocklist": // as for an account that blocked no one, addressed by LID
+		if query.Attrs["type"] != "get" {
+			return queryError(result, "501", "feature-not-implemented")
+		}
+		result.Content = []waBinary.Node{{Tag: "list", Attrs: waBinary.Attrs{"addressing_mode": "lid"}}}
 	case "passive", "w:p":
 	default:
 		return queryError(result, "501", "feature-not-implemented")

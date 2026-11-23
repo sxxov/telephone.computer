@@ -18,8 +18,8 @@ import (
 // mautrix-whatsapp, under bridgev2 and the core's Matrix side, keeps what the account's phone sends by its LID, as
 // phone-sends recorded it: each text the phone sent to the account's own chat, which WhatsApp names by the LID, is one
 // row of that chat, the user's, sent, from the LID. A send from this device in the chat then takes the LID as its
-// sender, as WhatsApp names the user there. The case opens the chat first, as app-sends does: the fake answers no
-// query of the chat's info, which bridgev2 makes for a chat a message arrives in first.
+// sender, as WhatsApp names the user there. The chat is made as the first text arrives in it, as bridgev2 makes a
+// chat it has no portal of.
 func TestTheConnectorKeepsPhoneSendsByLID(t *testing.T) {
 	entries := recordedCase(t, "phone-sends")
 	var texts []*events.Message
@@ -51,7 +51,6 @@ func TestTheConnectorKeepsPhoneSendsByLID(t *testing.T) {
 		if own.User != client.GetLID().User {
 			t.Fatalf("phone-sends' texts are to %s, want the account's own chat by its LID", own)
 		}
-		_, chat := openChat(t, started, login, own)
 		for _, entry := range entries {
 			if message, ok := entry.Decoded.(*events.Message); ok {
 				if err := server.ServePhoneMessage(client.Client.Store.GetJID(), message); err != nil {
@@ -60,6 +59,7 @@ func TestTheConnectorKeepsPhoneSendsByLID(t *testing.T) {
 				synctest.Wait()
 			}
 		}
+		chat := chatID(t, started, login, own)
 		lid := waid.MakeUserID(client.GetLID())
 		parts := chatParts(t, started, chat)
 		if len(parts) != len(texts) {

@@ -73,6 +73,9 @@ func TestTheConnectorReplaysAppSendsAgainstTheFake(t *testing.T) {
 		if sent := server.Sent(); len(sent) > 0 {
 			t.Errorf("the connector sent %d messages no line records", len(sent))
 		}
+		if rows := chatParts(t, started, played.chat); len(rows) != played.rows {
+			t.Errorf("the chat ends with %d rows after %d sends", len(rows), played.rows)
+		}
 		if errs := started.logged.String(); errs != "" {
 			t.Errorf("bridgev2 or the connector logged errors: %s", errs)
 		}
@@ -150,18 +153,24 @@ func openChat(t *testing.T, started started, login *bridgev2.UserLogin, chat typ
 	if err == nil {
 		err = portal.CreateMatrixRoom(ctx, login, nil)
 	}
-	var row coredb.Chat
-	if err == nil {
-		err = started.store.Read(ctx, func(q *coredb.Queries) error {
-			row, err = q.Chat(ctx, chatkey.Of(started.network.GetName().NetworkID, string(login.ID),
-				string(portal.ID)))
-			return err
-		})
-	}
 	if err != nil {
 		t.Fatalf("opening the chat: %v", err)
 	}
-	return portal, row.ID
+	return portal, chatID(t, started, login, chat)
+}
+
+// chatID is the id of the core's chat of the login's chat.
+func chatID(t *testing.T, started started, login *bridgev2.UserLogin, chat types.JID) int64 {
+	var row coredb.Chat
+	if err := started.store.Read(t.Context(), func(q *coredb.Queries) error {
+		var err error
+		row, err = q.Chat(t.Context(), chatkey.Of(started.network.GetName().NetworkID, string(login.ID),
+			string(waid.MakePortalID(chat))))
+		return err
+	}); err != nil {
+		t.Fatalf("finding the core's chat: %v", err)
+	}
+	return row.ID
 }
 
 // serve does what makes the connector, or its client, do what entry recorded, then checks it did. A kind it cannot
@@ -357,10 +366,13 @@ func (a *appSends) sentRow(entry replay.Entry, rowid int64, message, replyTo *da
 			}
 			continue
 		}
+		// The chat holds no message the phone sent, so the user's id in it is none the rows know (bridge's OwnSender);
+		// phone-sends' case shows a send in a chat that holds one.
 		if part.Status != corev1.MessageStatus_MESSAGE_STATUS_SENT || part.SourceID.String != string(message.ID) ||
-			part.Part != string(message.PartID) || !part.FromMe {
-			a.t.Errorf("line %d: the send's row is %s as %q part %q, from me %t; want sent as %q part %q, from me",
-				entry.Seq, part.Status, part.SourceID.String, part.Part, part.FromMe, message.ID, message.PartID)
+			part.Part != string(message.PartID) || !part.FromMe || part.Sender != "" {
+			a.t.Errorf("line %d: the send's row is %s as %q part %q, from me %t, from %q; want sent as %q part %q, "+
+				"from me, from no id", entry.Seq, part.Status, part.SourceID.String, part.Part, part.FromMe,
+				part.Sender, message.ID, message.PartID)
 		}
 		if part.ReplyTo != want.ReplyTo || part.ReplyToPart != want.ReplyToPart {
 			a.t.Errorf("line %d: the send's row replies to %q part %v, want %q part %v", entry.Seq, part.ReplyTo,
