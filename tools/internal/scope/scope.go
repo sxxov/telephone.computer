@@ -177,24 +177,9 @@ var Validators = []string{
 // included, and links native code into both phones' apps. None does today. Under server/ and shared/ none may.
 var Cgo []string
 
-// Harness are the test harness's packages: the template database files, the strict HTTP stub with its cassettes, the
-// captured log with the content sentinel and the lines it waits for, the child process a test is killed in, the golden
-// files a test's output is held to (the fake clock is the standard library's testing/synctest), the server's data
-// directories built as the server opens them, the server's API served as the server serves it, the replica's wait for a
-// landed copy, authz's answer as a handler asks for it, the networks' seed cases a replay reads, the fake of WhatsApp's
-// servers a linked client connects to, the check of an envelope server/sentry sends, FCM as the FCM sender meets it and
-// the doorbells it rang, the deferred ticker with the kinds a case runs, the search formats no migration has shipped,
-// bridgev2's own Bridge over a test network connector, our server as the core's memory windows meet it, and the app as
-// the core meets it. They alone hold the tests' shared helpers, and they decode their own fixture files, which is
-// where those enter.
-var Harness = []string{
-	Root + "/shared/harness/templates", Root + "/shared/harness/stub", Root + "/shared/harness/sink",
-	Root + "/shared/harness/killer", Root + "/shared/harness/encoder", Root + "/core/harness/golden",
-	Root + "/core/harness/recordings", Root + "/core/harness/phone", Root + "/core/harness/network",
-	Root + "/core/harness/backend", Root + "/core/harness/app", Root + "/server/harness/disk",
-	Root + "/server/harness/endpoint", Root + "/server/harness/bucket", Root + "/server/harness/handler",
-	Root + "/server/harness/relay", Root + "/server/harness/firebase", Root + "/server/harness/scheduler",
-}
+// Harness are the harness trees, one per side (proposal 0029). They alone hold the tests' shared helpers, and they
+// decode their own fixture files, which is where those enter.
+var Harness = []string{Root + "/core/harness", Root + "/server/harness", Root + "/shared/harness"}
 
 // Sinks are the packages that print or keep what they are given, each with the packages inside it (Under): fmt, log
 // and log/slog; errors, whose errors' text is what they were given; Sentry's client; zerolog, bridgev2's logger,

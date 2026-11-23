@@ -31,12 +31,12 @@ description: Write a test of product code, named for the behaviour and placed by
    A generator's output is no golden: `mise run gen` writes its fixture's, and `mise run check:gen` holds it.
 4. Kotlin: JUnit 5 (4 under Robolectric); code `delay`s on a given dispatcher, `runTest`'s in tests; flows: Turbine.
 5. Swift: Swift Testing's `@Test` and `#expect`. Code that waits takes a `Clock`; its test passes a test clock.
-6. A helper that fakes time, HTTP, a database or the LLM, or that a second package's tests need, goes in a harness
-   package (`tools/internal/scope/scope.go#Harness`), named in one word for the stand-in it plays, never `<pkg>test`
-   (proposal 0029). Only tests import one; its
-   own test uses `sink.T`. Setup that one package's tests share stays beside them; it may take the test's
-   `*testing.T` and fail it, but never calls `t.Helper()`, which marks a harness helper, so `mise run audit` counts
-   none.
+6. A helper that fakes time, HTTP, a database or the LLM, or that a second package's tests need, goes in a package
+   of its side's harness tree, `core/harness/`, `server/harness/` or `shared/harness/` for both
+   (`tools/internal/scope/scope.go#Harness`), named in one word for the stand-in it plays, never a product or imported
+   package's name nor `<pkg>test` (proposal 0029). Only tests import one; its own test uses `sink.T`. Setup that
+   one package's tests share stays beside them; it may take the test's `*testing.T` and fail it, but never calls
+   `t.Helper()`, which marks a harness helper, so `mise run audit` counts none.
 
 ## Reference
 - `core/sync/state_test.go#TestANewStateForgetsWhatItNoLongerAssigns`: L1, a table of cases, the clock and the strict
@@ -44,10 +44,12 @@ description: Write a test of product code, named for the behaviour and placed by
 - `server/chats/races_test.go#TestRacingWindowsOfOneChat`: L4, racing uploads. C21:
   `server/chats/chats_test.go#TestASpendLimitKeepsTheWindow`.
 - Code that drives bridgev2, at L1: bridgev2's own Bridge in a test, `core/harness/network/network.go#Start`.
-- The harness: `shared/harness/templates/templates.go#Template` (over `store.OpenControl`), `shared/harness/sink/sink.go#Clean`
-  (and `Holds`), `shared/harness/stub/stub.go#Cassette` (and `Checked`), `core/harness/golden/golden.go#Check` (and
-  `Hex`), `server/harness/disk` and `server/harness/endpoint`; `shared/sqltx/migrate_test.go#TestUp` on SQLite.
-- A handler's L4 test: `server/harness/endpoint/endpoint.go#Admitted`, `server/harness/handler`, `server/harness/bucket`.
+- The harness: `shared/harness/templates/templates.go#Template` (over `store.OpenControl`),
+  `shared/harness/sink/sink.go#Clean` (and `Holds`), `shared/harness/stub/stub.go#Cassette` (and `Checked`),
+  `core/harness/golden/golden.go#Check` (and `Hex`), `server/harness/disk` and `server/harness/endpoint`;
+  `shared/sqltx/migrate_test.go#TestUp` on SQLite.
+- A handler's L4 test: `server/harness/endpoint/endpoint.go#Admitted`, `server/harness/handler`,
+  `server/harness/bucket`.
 - `android/core-client/src/test/kotlin/computer/telephone/coreclient/WireTest.kt#observedChangesApplyInOrder` (JUnit 5,
   Turbine) and `ios/Packages/CoreClient/Tests/CoreClientTests/WireTests.swift#sendDecodesTheCoresAnswer` (Swift Testing)
   read what `tools/codegen/dispatch_test.go#TestWireBytesTheAppsDecode` and

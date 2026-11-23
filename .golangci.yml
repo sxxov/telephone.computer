@@ -65,9 +65,9 @@ linters:
               desc: *through-command
         # Product code, everything outside tools/, tests included, starts no process: the core runs in a phone sandbox,
         # shared is both sides' library, and the server keeps content in memory and parses no media (RFC 2.1 T5, 7.4).
-        # A need comes by proposal, with its own runner. Proposal 0005's is shared/harness/killer, which re-runs only the
-        # calling test in its own binary and kills it. Proposal 0010's is the server's crash monitor, one file, which
-        # starts only the server's own binary, once, as the server.
+        # A need comes by proposal, with its own runner. Proposal 0005's is shared/harness/killer, which re-runs only
+        # the calling test in its own binary and kills it. Proposal 0010's is the server's crash monitor, one file,
+        # which starts only the server's own binary, once, as the server.
         processes:
           files:
             - $all

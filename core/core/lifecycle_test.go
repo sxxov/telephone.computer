@@ -177,7 +177,7 @@ func started(db *sql.DB, host corev1.PlatformHostService, transport http.RoundTr
 		logins[i].ID = networkid.UserLoginID(strconv.Itoa(i))
 		byID[logins[i].ID] = cl
 	}
-	testnet := &network.Network{ID: "testnet",
+	testnet := &network.Connector{ID: "testnet",
 		Client: func(ul *bridgev2.UserLogin) bridgev2.NetworkAPI { return byID[ul.ID] },
 		Reset: func(br *bridgev2.Bridge) {
 			for _, ul := range br.GetAllCachedUserLogins() {

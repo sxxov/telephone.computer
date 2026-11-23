@@ -50,7 +50,7 @@ func TestABridgeStartsWithItsLoginsUnconnectedAndStopsWhole(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		clients := map[string]*client{"a": {}, "b": {}}
 		var resets int
-		testnet := &network.Network{ID: "testnet",
+		testnet := &network.Connector{ID: "testnet",
 			Client: func(ul *bridgev2.UserLogin) bridgev2.NetworkAPI { return clients[string(ul.ID)] },
 			Reset:  func(*bridgev2.Bridge) { resets++ }}
 		br, err := bridge.Build(templates.Empty.Open(t), network.NoMatrix{}, testnet, nil, logging.New(io.Discard))

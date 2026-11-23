@@ -18,8 +18,8 @@ import (
 	"telephone.computer/shared/harness/sink"
 )
 
-// The content, secret and identifier the tests wrap hold the sentinel, which sink.Holds finds in any form a printer or an
-// encoder writes it.
+// The content, secret and identifier the tests wrap hold the sentinel, which sink.Holds finds in any form a printer or
+// an encoder writes it.
 const (
 	textContent       = sink.Sentinel + " 明天见"
 	mediaContent      = "media " + sink.Sentinel

@@ -3,12 +3,12 @@
 // failure fails the boot. server/replica copies the files out and back. Each file is opened as a sqltx.File: its one
 // writer connection and a pool of read-only connections beside it (RFC §7.2).
 //
-// The driver is modernc.org/sqlite, SQLite translated to Go, so the image builds with CGO_ENABLED=0. Measured on
-// 1,000 tenant files (macOS, arm64): it migrated them in 1.3 to 1.5 s and re-checked them at a later boot in 0.42 s,
-// as fast as mattn; an open handle cost 127 KiB (mattn 185, ncruces 325), which matters for the LRU of tenant handles
-// on a 256 MB machine; FTS5 is built in; and it registers as "sqlite", so it links beside mattn's "sqlite3", which
-// shared/harness/templates opens. ncruces also registers "sqlite3", and needs FTS5 hooked into every connection. The cost is
-// a binary 2.5 MB larger than mattn's.
+// The driver is modernc.org/sqlite, SQLite translated to Go, so the image builds with CGO_ENABLED=0. Measured on 1,000
+// tenant files (macOS, arm64): it migrated them in 1.3 to 1.5 s and re-checked them at a later boot in 0.42 s, as fast
+// as mattn; an open handle cost 127 KiB (mattn 185, ncruces 325), which matters for the LRU of tenant handles on a 256
+// MB machine; FTS5 is built in; and it registers as "sqlite", so it links beside mattn's "sqlite3", which
+// shared/harness/templates opens. ncruces also registers "sqlite3", and needs FTS5 hooked into every connection. The
+// cost is a binary 2.5 MB larger than mattn's.
 package store
 
 import (

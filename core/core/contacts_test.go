@@ -76,7 +76,7 @@ func TestThePickerListsALoginsContactsAsItsConnectorNamesThem(t *testing.T) {
 			t.Fatal(err)
 		}
 		book := &addressBook{names: map[networkid.UserID]string{"111": "Aisyah Rahman", "222": "Bobby"}}
-		testnet := &network.Network{ID: "testnet",
+		testnet := &network.Connector{ID: "testnet",
 			Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return book }}
 		logger := logging.New(io.Discard)
 		built, err := bridge.Build(templates.Empty.Open(t), bridge.New(c.store.Load(), t.TempDir(), logger), testnet,

@@ -1,7 +1,7 @@
 // Package network runs bridgev2's own Bridge in a test: the L1 shape for code that drives bridgev2. The Bridge is
 // upstream's, started as upstream starts one, over the network connector and the Matrix side the test gives, with
-// nothing of ours between them. Over a Network, each login's client is the test's own, so a case says what the network
-// answers, and reads what bridgev2 did through the Matrix side or the client.
+// nothing of ours between them. Over a Connector, each login's client is the test's own, so a case says what the
+// network answers, and reads what bridgev2 did through the Matrix side or the client.
 package network
 
 import (
@@ -15,10 +15,10 @@ import (
 	"maunium.net/go/mautrix/id"
 )
 
-// Network is a network connector as a network package hands bridgev2 one: it names the network, gives each login the
+// Connector is a network connector as a network package hands bridgev2 one: it names the network, gives each login the
 // client the test makes for it, resets every login's connection as the test says, and links logins through the
 // login processes the test makes. It has no config or optional features of its own.
-type Network struct {
+type Connector struct {
 	// ID is the network's id, as its connector names itself.
 	ID string
 	// Client is the client of a login bridgev2 loads.
@@ -36,55 +36,56 @@ type Network struct {
 }
 
 var (
-	_ bridgev2.NetworkConnector        = (*Network)(nil)
-	_ bridgev2.NetworkResettingNetwork = (*Network)(nil)
+	_ bridgev2.NetworkConnector        = (*Connector)(nil)
+	_ bridgev2.NetworkResettingNetwork = (*Connector)(nil)
 )
 
-func (n *Network) Init(br *bridgev2.Bridge) { n.bridge = br }
+func (n *Connector) Init(br *bridgev2.Bridge) { n.bridge = br }
 
-func (n *Network) Start(context.Context) error { return nil }
+func (n *Connector) Start(context.Context) error { return nil }
 
-func (n *Network) GetName() bridgev2.BridgeName {
+func (n *Connector) GetName() bridgev2.BridgeName {
 	return bridgev2.BridgeName{DisplayName: n.ID, NetworkID: n.ID, DefaultPort: 1}
 }
 
-func (n *Network) GetDBMetaTypes() database.MetaTypes { return database.MetaTypes{} }
+func (n *Connector) GetDBMetaTypes() database.MetaTypes { return database.MetaTypes{} }
 
-func (n *Network) GetCapabilities() *bridgev2.NetworkGeneralCapabilities {
+func (n *Connector) GetCapabilities() *bridgev2.NetworkGeneralCapabilities {
 	if n.Capabilities == nil {
 		return &bridgev2.NetworkGeneralCapabilities{}
 	}
 	return n.Capabilities
 }
 
-func (n *Network) GetConfig() (string, any, configupgrade.Upgrader) { return "", nil, nil }
+func (n *Connector) GetConfig() (string, any, configupgrade.Upgrader) { return "", nil, nil }
 
-func (n *Network) LoadUserLogin(_ context.Context, ul *bridgev2.UserLogin) error {
+func (n *Connector) LoadUserLogin(_ context.Context, ul *bridgev2.UserLogin) error {
 	ul.Client = n.Client(ul)
 	return nil
 }
 
-func (n *Network) GetLoginFlows() []bridgev2.LoginFlow { return n.Flows }
+func (n *Connector) GetLoginFlows() []bridgev2.LoginFlow { return n.Flows }
 
-func (n *Network) CreateLogin(_ context.Context, _ *bridgev2.User, flowID string) (bridgev2.LoginProcess, error) {
+func (n *Connector) CreateLogin(_ context.Context, _ *bridgev2.User, flowID string) (bridgev2.LoginProcess, error) {
 	if n.Login == nil {
 		return nil, errors.ErrUnsupported
 	}
 	return n.Login(flowID), nil
 }
 
-func (n *Network) GetBridgeInfoVersion() (int, int) { return 1, 1 }
+func (n *Connector) GetBridgeInfoVersion() (int, int) { return 1, 1 }
 
-func (n *Network) ResetHTTPTransport() {}
+func (n *Connector) ResetHTTPTransport() {}
 
-func (n *Network) ResetNetworkConnections() {
+func (n *Connector) ResetNetworkConnections() {
 	if n.Reset != nil {
 		n.Reset(n.bridge)
 	}
 }
 
 // NoMatrix stands in for the Matrix side of code that drives bridgev2's logins and nothing they bridge: it starts and
-// stops, has no bot, and takes each login's state, which bridgev2 acts on once it is sent. Any other call reaches the nil MatrixConnector it embeds, and panics.
+// stops, has no bot, and takes each login's state, which bridgev2 acts on once it is sent. Any other call reaches the
+// nil MatrixConnector it embeds, and panics.
 type NoMatrix struct{ bridgev2.MatrixConnector }
 
 func (NoMatrix) Init(*bridgev2.Bridge) {}

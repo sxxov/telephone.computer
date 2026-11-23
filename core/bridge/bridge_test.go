@@ -169,7 +169,7 @@ func startLogging(ctx context.Context, s *store.Store, upstream *sql.DB, n *worl
 ) {
 	logged := &sink.Writer{}
 	matrix := New(s, n.media, logging.New(io.MultiWriter(logged, side)))
-	testnet := &network.Network{ID: testNetwork,
+	testnet := &network.Connector{ID: testNetwork,
 		Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return client{n} }}
 	built, err := Build(upstream, matrix, testnet, Config(),
 		slog.New(slog.NewJSONHandler(logged, &slog.HandlerOptions{Level: slog.LevelError})))

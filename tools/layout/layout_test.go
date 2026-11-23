@@ -26,7 +26,7 @@ import (
 )
 
 // rules are every rule these tests hold to the baseline, as its rules line names them.
-var rules = []string{"mounts", "sharedowners", "testfakes", "testsubject"}
+var rules = []string{"mounts", "sharedowners", "testsubject"}
 
 // baselineFile sits with the analyzers' baselines, where the gate holds every baseline to shrinking.
 const baselineFile = "../baselines/layout.txt"
@@ -190,43 +190,6 @@ func findStrayTests(files []goFile) []baselines.Finding {
 	return findings
 }
 
-// findFakeOwner returns the package that owns the harness package fake, and false for one that serves every package:
-// a fake nested in a product package's folder stands in for that package's world, while shared's own harness
-// packages and the harness trees' serve every test.
-func findFakeOwner(fake string) (string, bool) {
-	owner := path.Dir(fake)
-	return owner, owner != "shared" && path.Base(owner) != "harness"
-}
-
-// findForeignFakes returns each import, by a test beside code, of a fake among harness that another package owns.
-// Only the owner's tests and the fake's own import it; a test that needs another package's fake drives a flow, and is
-// a flow's.
-func findForeignFakes(files []goFile, harness []string) []baselines.Finding {
-	var findings []baselines.Finding
-	for _, f := range files {
-		if !isBesideCode(f) {
-			continue
-		}
-		dir := path.Dir(f.path)
-		for _, spec := range f.syntax.Imports {
-			imported, err := strconv.Unquote(spec.Path.Value)
-			if err != nil || !slices.Contains(harness, imported) {
-				continue
-			}
-			fake := scope.Short(imported)
-			if owner, owned := findFakeOwner(fake); owned && dir != owner && dir != fake {
-				findings = append(findings, baselines.Finding{
-					Key: baselines.Key{Rule: "testfakes", File: f.path, Scope: fake},
-					Pos: f.formatPos(spec.Pos()),
-					Message: fmt.Sprintf("a test of %s imports %s, the fake of %s, which only %s's tests import: a "+
-						"test that needs it drives a flow, under core/flows or server/flows", dir, fake, owner, owner),
-				})
-			}
-		}
-	}
-	return findings
-}
-
 // listSharedPackages returns the folders of the packages under shared/ that stand alone: a package nested in another
 // one's folder belongs to it, as sqltx/gen is sqltx's queries, and shared itself holds only the tree's doc.
 func listSharedPackages(files []goFile) []string {
@@ -332,20 +295,18 @@ func listMounters(pkg string, service *descriptorpb.ServiceDescriptorProto) ([]m
 	return nil, false
 }
 
-// isTestSupport reports a file of a harness package, or of a harness tree, which serves tests as a test does.
-func isTestSupport(f goFile, harness []string) bool {
-	dir := path.Dir(f.path)
-	return scope.Under(scope.Root+"/"+dir, harness...) ||
-		slices.ContainsFunc(sides, func(side string) bool { return scope.Within(dir, side+"/harness") })
+// isTestSupport reports a file of a harness tree, which serves tests as a test does.
+func isTestSupport(f goFile) bool {
+	return scope.Under(scope.Root+"/"+path.Dir(f.path), scope.Harness...)
 }
 
 // findMountSites returns where product code names each mounter: every reference in a file that is neither a test, nor
-// test support among harness, nor generated, which is where the mounter's package defines it. A stand-in that serves
+// test support, nor generated, which is where the mounter's package defines it. A stand-in that serves
 // one service, or binds the host, for its tests mounts nothing the product serves.
-func findMountSites(files []goFile, harness []string) map[mounter][]string {
+func findMountSites(files []goFile) map[mounter][]string {
 	sites := map[mounter][]string{}
 	for _, f := range files {
-		if f.isTest() || isTestSupport(f, harness) || scope.InGen(f.path) {
+		if f.isTest() || isTestSupport(f) || scope.InGen(f.path) {
 			continue
 		}
 		importPaths := map[string]string{}
@@ -375,10 +336,8 @@ func findMountSites(files []goFile, harness []string) map[mounter][]string {
 // findMountProblems returns each service of schema/ in set that is not mounted exactly once by each of its mounters:
 // every mount when there are more, or its absence. It reads the services from the schema, so a service the schema
 // gains is held at once, and one in a package no rule knows fails.
-func findMountProblems(fsys fs.FS, set []*descriptorpb.FileDescriptorProto, files []goFile,
-	harness []string,
-) []baselines.Finding {
-	sites := findMountSites(files, harness)
+func findMountProblems(fsys fs.FS, set []*descriptorpb.FileDescriptorProto, files []goFile) []baselines.Finding {
+	sites := findMountSites(files)
 	var findings []baselines.Finding
 	for _, file := range set {
 		source := "schema/" + file.GetName()
@@ -425,10 +384,8 @@ func buildSchema(t *testing.T) []*descriptorpb.FileDescriptorProto {
 	return set.GetFile()
 }
 
-func TestTestsBesideCodeNameTheirFileAndImportOnlyTheirOwnFakes(t *testing.T) {
-	files := readRepository(t)
-	holdToBaseline(t, []string{"testsubject", "testfakes"},
-		append(findStrayTests(files), findForeignFakes(files, scope.Harness)...))
+func TestTestsBesideCodeNameTheirFile(t *testing.T) {
+	holdToBaseline(t, []string{"testsubject"}, findStrayTests(readRepository(t)))
 }
 
 func TestEverySharedPackageIsImportedByTheCoreAndTheServer(t *testing.T) {
@@ -437,7 +394,7 @@ func TestEverySharedPackageIsImportedByTheCoreAndTheServer(t *testing.T) {
 
 func TestEveryServiceOfTheSchemaIsMountedOnce(t *testing.T) {
 	root := os.DirFS(fixture.RepositoryRoot(t))
-	holdToBaseline(t, []string{"mounts"}, findMountProblems(root, buildSchema(t), readRepository(t), scope.Harness))
+	holdToBaseline(t, []string{"mounts"}, findMountProblems(root, buildSchema(t), readRepository(t)))
 }
 
 func formatFindings(findings []baselines.Finding) []string {
@@ -453,8 +410,7 @@ func makeGoFile(pkg, body string) *fstest.MapFile {
 	return &fstest.MapFile{Data: []byte("package " + pkg + "\n" + body + "\n")}
 }
 
-func TestATestBesideCodeFailsWhenItNamesNoFileOrImportsAnothersFake(t *testing.T) {
-	fake := `import _ "telephone.computer/core/networks/whatsapp/whatsapptest"`
+func TestATestBesideCodeFailsWhenItNamesNoFile(t *testing.T) {
 	stray := func(file string) []string { return []string{"testsubject " + file + "# @ " + file} }
 	for name, c := range map[string]struct {
 		file string
@@ -467,33 +423,22 @@ func TestATestBesideCodeFailsWhenItNamesNoFileOrImportsAnothersFake(t *testing.T
 		"a race test":                    {"core/store/outbox_race_test.go", "", nil},
 		"a test of a file named a kind":  {"core/store/queue_kill_test.go", "", nil},
 		"a file the go command ignores":  {"core/store/_scratch_test.go", "", nil},
-		"a flow":                         {"core/flows/sending/sending_test.go", fake, nil},
+		"a flow":                         {"core/flows/sending/sending_test.go", "", nil},
 		"a system test":                  {"server/system/system_test.go", "", nil},
-		"the owner's own fake":           {"core/networks/whatsapp/whatsapp_test.go", fake, nil},
-		"the fake's own test":            {"core/networks/whatsapp/whatsapptest/whatsapptest_test.go", fake, nil},
-		"shared's harness":               {"core/store/outbox_test.go", `import _ "telephone.computer/shared/harness/sink"`, nil},
-		"a harness tree's stand-in":      {"core/store/outbox_test.go", `import _ "telephone.computer/core/harness/phone"`, nil},
+		"a stand-in's own test":          {"core/harness/phone/phone_test.go", "", nil},
 		"a behaviour beside code":        {"core/store/sending_test.go", "", stray("core/store/sending_test.go")},
 		"a stem of a word inside a file": {"core/store/box_test.go", "", stray("core/store/box_test.go")},
 		"an export of internals":         {"core/store/export_test.go", "", stray("core/store/export_test.go")},
 		"two kinds":                      {"core/store/outbox_race_kill_test.go", "", stray("core/store/outbox_race_kill_test.go")},
-		"another package's fake": {"core/store/outbox_test.go", fake, []string{
-			"testfakes core/store/outbox_test.go#core/networks/whatsapp/whatsapptest @ core/store/outbox_test.go:2:8"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			fsys := fstest.MapFS{
-				"core/store/outbox.go":                                makeGoFile("store", ""),
-				"core/store/queue_kill.go":                            makeGoFile("store", ""),
-				"core/networks/whatsapp/whatsapp.go":                  makeGoFile("whatsapp", ""),
-				"core/networks/whatsapp/whatsapptest/whatsapptest.go": makeGoFile("whatsapptest", ""),
-				"core/harness/phone/phone.go":                         makeGoFile("phone", ""),
-				"shared/harness/sink/sink.go":                         makeGoFile("sink", ""),
-				c.file:                                                makeGoFile(path.Base(path.Dir(c.file)), c.body),
+				"core/store/outbox.go":        makeGoFile("store", ""),
+				"core/store/queue_kill.go":    makeGoFile("store", ""),
+				"core/harness/phone/phone.go": makeGoFile("phone", ""),
+				c.file:                        makeGoFile(path.Base(path.Dir(c.file)), c.body),
 			}
-			harness := []string{scope.Root + "/core/networks/whatsapp/whatsapptest", scope.Root + "/core/harness/phone",
-				scope.Root + "/shared/harness/sink"}
-			files := readGoFiles(t, fsys)
-			got := formatFindings(append(findStrayTests(files), findForeignFakes(files, harness)...))
+			got := formatFindings(findStrayTests(readGoFiles(t, fsys)))
 			if !slices.Equal(got, c.want) {
 				t.Errorf("got %q, want %q", got, c.want)
 			}
@@ -552,7 +497,6 @@ func TestAServiceFailsWhenMountedTwiceOrNever(t *testing.T) {
 		"core/harness/app/app.go": makeGoFile("app", corev1+`
 			var _ = corev1.New`+scope.HostService+`Client`),
 	}
-	harness := []string{scope.Root + "/server/harness/endpoint"}
 	for name, c := range map[string]struct {
 		pkg, body string
 		want      []string
@@ -573,7 +517,7 @@ func TestAServiceFailsWhenMountedTwiceOrNever(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			set := []*descriptorpb.FileDescriptorProto{fixture.Proto(t, c.pkg, c.body, nil)}
-			got := formatFindings(findMountProblems(fsys, set, readGoFiles(t, fsys), harness))
+			got := formatFindings(findMountProblems(fsys, set, readGoFiles(t, fsys)))
 			if !slices.Equal(got, c.want) {
 				t.Errorf("got %q, want %q", got, c.want)
 			}

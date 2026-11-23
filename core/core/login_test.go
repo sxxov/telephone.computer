@@ -136,7 +136,7 @@ func linking(t *testing.T, log io.Writer, process func() bridgev2.LoginProcess) 
 	if _, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir()}); err != nil {
 		t.Fatal(err)
 	}
-	testnet := &network.Network{ID: "testnet", Flows: []bridgev2.LoginFlow{{ID: "code", Name: "Pairing code",
+	testnet := &network.Connector{ID: "testnet", Flows: []bridgev2.LoginFlow{{ID: "code", Name: "Pairing code",
 		Description: "Type a code into the app"}}, Login: func(string) bridgev2.LoginProcess { return process() },
 		Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return &remote{} }}
 	built, err := bridge.Build(templates.Empty.Open(t), bridge.New(c.store.Load(), t.TempDir(), logging.New(io.Discard)), testnet,

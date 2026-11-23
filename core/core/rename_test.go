@@ -23,7 +23,7 @@ import (
 func TestARenamedPersonRenamesTheirDM(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		testnet := &network.Network{ID: "testnet",
+		testnet := &network.Connector{ID: "testnet",
 			Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return &historian{} }}
 		c := New(nil, nil, &Network{Connector: testnet, Config: config.Bridge()})
 		if _, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir()}); err != nil {

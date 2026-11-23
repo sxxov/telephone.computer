@@ -1,6 +1,6 @@
 // Package direct is what every HTTP client of ours builds on: the server's (Sentry's, the one fetching the identity
-// providers' ID token keys, OpenAI's gateway and the bucket's S3 client) and shared/harness/stub's cassette recorder. Its
-// transport takes no proxy from the environment, so no request of the server's, with its keys or its content, goes
+// providers' ID token keys, OpenAI's gateway and the bucket's S3 client) and shared/harness/stub's cassette recorder.
+// Its transport takes no proxy from the environment, so no request of the server's, with its keys or its content, goes
 // through a proxy HTTPS_PROXY or HTTP_PROXY names (server/config's Runtime), and a recording connects as the server
 // does. RetryAfter reads the standard header an answer asks for time with.
 package direct

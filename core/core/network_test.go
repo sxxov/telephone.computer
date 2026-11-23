@@ -16,12 +16,12 @@ import (
 	"telephone.computer/shared/harness/sink"
 )
 
-type loggingNetwork struct{ *network.Network }
+type loggingNetwork struct{ *network.Connector }
 
 func (n loggingNetwork) Init(br *bridgev2.Bridge) {
 	slog.Warn(sink.Sentinel)
 	br.Log.Warn().Str("body", sink.Sentinel).Msg(sink.Sentinel)
-	n.Network.Init(br)
+	n.Connector.Init(br)
 }
 
 // New installs process-wide defaults, so this test runs alone and restores them before other tests run.
@@ -38,7 +38,7 @@ func TestCoreStartupDropsContentFromBridgeAndDefaultLogs(t *testing.T) {
 		defaultLog = sync.Once{}
 		logOutput = io.Discard
 	})
-	c := New(nil, nil, &Network{Connector: loggingNetwork{&network.Network{ID: "testnet"}}})
+	c := New(nil, nil, &Network{Connector: loggingNetwork{&network.Connector{ID: "testnet"}}})
 	if _, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir()}); err != nil {
 		t.Fatal(err)
 	}
