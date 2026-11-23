@@ -185,3 +185,12 @@ func readChatEpochs(ctx context.Context, db *suggestdb.Queries, owner string, ch
 	}
 	return moved, nil
 }
+
+// Chat is a chat by its owner and chat key: a tenant file, and a chat in it.
+type Chat struct{ Owner, Key string }
+
+// Target is the message options answer: Message of Chat.
+type Target struct {
+	Chat
+	Message string
+}

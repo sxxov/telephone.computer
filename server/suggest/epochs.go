@@ -7,15 +7,6 @@ import (
 	suggestdb "telephone.computer/server/suggest/gen"
 )
 
-// Chat is a chat by its owner and chat key: a tenant file, and a chat in it.
-type Chat struct{ Owner, Key string }
-
-// Target is the message options answer: Message of Chat.
-type Target struct {
-	Chat
-	Message string
-}
-
 // Epochs are what a search read of the cache's epochs, in the transaction that granted its chats: the Space's access
 // epoch, the target's rev, and the epoch of every chat it was granted. A cache write of options made from its hits is
 // conditional on them.
