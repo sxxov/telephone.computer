@@ -1,6 +1,7 @@
-// Package networkname reports branches on a network's name, or on one network's address format, outside core/networks.
-// Every network reaches the core as bridgev2 events and per-chat capabilities, so code above core/networks decides by
-// capability, never by network: not by "whatsapp", and not by a WhatsApp JID's "@g.us" either.
+// Package networkname reports branches on a network's name, or on one network's address format, outside
+// scope.NetworkSpecific. Every network reaches the core as bridgev2 events and per-chat capabilities, so code above
+// core/networks decides by capability, never by network: not by "whatsapp", not by a WhatsApp JID's "@g.us", and not
+// by a lookup in a map keyed by either.
 package networkname
 
 import (
@@ -16,11 +17,11 @@ import (
 	"telephone.computer/tools/internal/scope"
 )
 
-// Analyzer reports comparisons, switch cases and strings tests against a network's name, a network's address format or
-// a Network value, in product code outside core/networks.
+// Analyzer reports comparisons, switch cases, strings tests, map keys and map lookups that name a network, a network's
+// address format or a Network value, in product code outside scope.NetworkSpecific.
 var Analyzer = &analysis.Analyzer{
 	Name: "networkname",
-	Doc:  "reports branches on a network's name outside core/networks: decide by capability",
+	Doc:  "reports branches on a network's name outside core/networks and core/replay: decide by capability",
 	Run:  run,
 }
 
@@ -47,7 +48,7 @@ var stringTests = map[string]bool{
 const message = "branches on a network outside core/networks: decide by the chat's capabilities"
 
 func run(pass *analysis.Pass) (any, error) {
-	if !scope.Product(pass) || scope.Under(pass.Pkg.Path(), scope.Networks) {
+	if !scope.Product(pass) || scope.Under(pass.Pkg.Path(), scope.NetworkSpecific...) {
 		return nil, nil
 	}
 	for _, file := range pass.Files {
@@ -62,6 +63,10 @@ func run(pass *analysis.Pass) (any, error) {
 				}
 			case *ast.SwitchStmt:
 				checkSwitch(pass, node)
+			case *ast.CompositeLit:
+				checkMapKeys(pass, node)
+			case *ast.IndexExpr:
+				checkLookup(pass, node)
 			case *ast.CallExpr:
 				if fn, ok := typeutil.Callee(pass.TypesInfo, node).(*types.Func); ok && stringTests[fn.FullName()] {
 					for _, arg := range node.Args {
@@ -92,6 +97,31 @@ func checkSwitch(pass *analysis.Pass, stmt *ast.SwitchStmt) {
 				pass.Reportf(expr.Pos(), message)
 			}
 		}
+	}
+}
+
+// checkMapKeys reports each key of a map literal that names a network: the map is a branch on it, taken by lookup.
+func checkMapKeys(pass *analysis.Pass, lit *ast.CompositeLit) {
+	if _, ok := pass.TypesInfo.TypeOf(lit).Underlying().(*types.Map); !ok {
+		return
+	}
+	for _, elt := range lit.Elts {
+		if kv, ok := elt.(*ast.KeyValueExpr); ok && isNetwork(pass, kv.Key) {
+			pass.Reportf(kv.Key.Pos(), message)
+		}
+	}
+}
+
+// checkLookup reports a map's lookup, or a write to it, at a constant that names a network, and any lookup in a map
+// keyed by a Network type.
+func checkLookup(pass *analysis.Pass, index *ast.IndexExpr) {
+	typ := pass.TypesInfo.TypeOf(index.X)
+	if typ == nil {
+		return
+	}
+	m, ok := typ.Underlying().(*types.Map)
+	if ok && (isName(pass, index.Index) || isNetworkType(m.Key())) {
+		pass.Reportf(index.Pos(), message)
 	}
 }
 

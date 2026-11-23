@@ -55,3 +55,28 @@ func Good(c chat) string {
 	}
 	return c.kind.String()
 }
+
+// A map keyed by a network, or by one of its address formats, is the same branch written as a lookup.
+var oneToOne = map[string]bool{"s.whatsapp.net": true, "lid": true} // want `branches on a network outside core/networks`
+
+var labels = map[api.Network]string{api.Network_WHATSAPP: "chat"} // want `branches on a network outside core/networks`
+
+func BadLookup(server string, c chat, seen map[string]bool, counts map[api.Network]int) bool {
+	seen["g.us"] = true // want `branches on a network outside core/networks`
+	if map[string]int{"whatsapp": 1}[c.network] > 0 { // want `branches on a network outside core/networks`
+		return true
+	}
+	if counts[c.kind] > 0 { // want `branches on a network outside core/networks`
+		return true
+	}
+	_, ok := seen["status@broadcast"] // want `branches on a network outside core/networks`
+	return ok || oneToOne[server] || labels[c.kind] != "" // want `branches on a network outside core/networks`
+}
+
+// Words that are also servers key a map as words, and a network's name may be a map's value: data, not a branch.
+var words = map[string]bool{"lid": true, "broadcast": true, "newsletter": true}
+
+func GoodLookup(c chat, byLabel map[string]string) bool {
+	names := map[string]string{"label": c.networkLabel}
+	return words[c.networkLabel] || names["label"] == byLabel["chat"]
+}

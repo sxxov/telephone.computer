@@ -146,13 +146,19 @@ var Boundaries = []string{
 }
 
 // Networks is the import path of core/networks, which holds a package per network (RFC 5.3): the only code that
-// imports a network's protocol library and connector, and the only code that may decide by a network's name.
+// imports a network's protocol library and connector, and, with Replay, the only code that may decide by a network's
+// name (NetworkSpecific).
 const Networks = Root + "/core/networks"
 
 // Replay is the import path of core/replay, which records the protocol libraries' events below their connectors,
 // scrubbed, and plays them back (RFC 9.2). It is the one package outside Networks that holds the protocol libraries'
 // own types, and it never ships in a release build.
 const Replay = Root + "/core/replay"
+
+// NetworkSpecific are the packages that may decide by a network's name or address format (the networkname analyzer):
+// Networks, and Replay, whose scrubber reads the protocol libraries' own types and so their address formats (which
+// string is a JID, which chat is one-to-one), and which never ships in a release build.
+var NetworkSpecific = []string{Networks, Replay}
 
 // Validators are the protovalidate modules, and Connect's interceptor that runs protovalidate, which only Boundaries
 // call.

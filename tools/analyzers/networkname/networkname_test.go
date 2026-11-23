@@ -14,6 +14,7 @@ func TestNetworkName(t *testing.T) {
 	analysistest.Run(t, fixture.Listed(t, analysistest.TestData()), networkname.Analyzer,
 		"telephone.computer/core/sync",
 		"telephone.computer/core/networks/whatsapp",
+		"telephone.computer/core/replay",
 		"telephone.computer/shared/gen/api",
 	)
 }
