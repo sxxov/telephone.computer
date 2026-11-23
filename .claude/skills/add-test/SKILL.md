@@ -1,13 +1,15 @@
 ---
 name: add-test
-description: Write a test of product code: a Go unit or server test that fakes time, HTTP, SQLite or OpenAI or proves content does not leak, a golden the apps read, a Kotlin or Swift unit test. Use for every change that needs a test, and first for every bug fix. A snapshot of a component or screen (L3): the `add-snapshot-test` recipe. A test of our tooling (an analyzer, a Kotlin rule, an arch test, a tool's own): the `add-tool-test` recipe. An accessibility audit: the `add-snapshot-test` recipe. Replay (V2-27), system (V4-09) and journey (V3-09) tests have no template yet.
+description: Write a test of product code, named for the behaviour and placed by proposal 0029: a Go unit or server test that fakes time, HTTP, SQLite or OpenAI or proves content does not leak, a golden the apps read, a Kotlin or Swift unit test. Use for every change that needs a test, and first for every bug fix. A snapshot of a component or screen (L3): the `add-snapshot-test` recipe. A test of our tooling (an analyzer, a Kotlin rule, an arch test, a tool's own): the `add-tool-test` recipe. An accessibility audit: the `add-snapshot-test` recipe. Replay (V2-27), system (V4-09) and journey (V3-09) tests have no template yet.
 ---
 
 # Add a test
 
 ## Steps
 1. A bug fix starts here: write the test (a replay for a protocol bug) and watch it fail.
-2. Go in `core/`, `server/` or `shared/` (L1 beside the code, L4 beside the handler; tiers and budgets: RFC §9): a
+2. Go in `core/`, `server/` or `shared/`. L1 sits beside the one file it tests (`core/bridge/outbox_kill_test.go`
+   tests `core/bridge/outbox.go`); a test that crosses packages or drives a flow goes through the public API in
+   `flows/<flow>/` (agents.md, Not built yet). Tiers and budgets: RFC §9. Write a
    table of named cases, with `t.Parallel()` in the test and in each case. Then fake only what the case needs:
    - time: run the case in `synctest.Test`, whose clock starts at 2000-01-01 UTC and moves only when every goroutine
      in it waits; a `time.Sleep` there advances it at once. A fake it calls talks over `net.Pipe`, never a socket;
@@ -30,7 +32,8 @@ description: Write a test of product code: a Go unit or server test that fakes t
 4. Kotlin: JUnit 5 (4 under Robolectric); code `delay`s on a given dispatcher, `runTest`'s in tests; flows: Turbine.
 5. Swift: Swift Testing's `@Test` and `#expect`. Code that waits takes a `Clock`; its test passes a test clock.
 6. A helper that fakes time, HTTP, a database or the LLM, or that a second package's tests need, goes in a harness
-   package (`tools/internal/scope/scope.go#Harness`); a store's in `<store>/<store>test`. Only tests import one; its
+   package (`tools/internal/scope/scope.go#Harness`), named in one word for the stand-in it plays, never `<pkg>test`
+   (proposal 0029). Only tests import one; its
    own test uses `logtest.T`. Setup that one package's tests share stays beside them; it may take the test's
    `*testing.T` and fail it, but never calls `t.Helper()`, which marks a harness helper, so `mise run audit` counts
    none.

@@ -34,14 +34,15 @@ description: Start the one review a `review-me` ticket gets before its gate when
 
 ## Weekly sweep
 At the steward pass, with `<from>` the last sweep's commit, write `mise run audit --diff --base <from> >
-<dir>/sweep.audit`, then for each of `core`, `server`, `shared` and `schema` that changed, its product code alone:
-`git diff <from>..main --output=<dir>/sweep-<d>.diff -- <d> ':!*_test.go' ':!**/gen/**' ':!**/testdata/**'`.
+<dir>/sweep.audit`, then for each of `core`, `server`, `shared`, `schema`, `tools`, `ios` and `android` that
+changed, tests included:
+`git diff <from>..main --output=<dir>/sweep-<d>.diff -- <d> ':!**/gen/**' ':!**/testdata/**'`.
 Start one conformance reviewer per file (`model: "sonnet"` on the call) with step 3's prompt, `In flight: none`, the
 worktree the main checkout, and verdict `<dir>/sweep-<d>.verdict`. Each finding becomes a ticket, a proposal or
-nothing at the steward pass; none blocks. `tools/` and tests are not swept (their findings are NIT lines).
+nothing at the steward pass; none blocks. An item S finding becomes a ticket.
 
 ## Reference
-- `.claude/skills/review-conformance/SKILL.md`: its steps 1, 6, 7 and 10 read step 3's and step 4's fields; change
+- `.claude/skills/review-conformance/SKILL.md`: its steps 1, 6, 7 and 11 read step 3's and step 4's fields; change
   both in one commit.
 - `tools/tickets/review.go#reviewer`: who step 1 starts, from the branch's files and its ticket.
 - `.claude/agents/conformance-reviewer.md`: the role step 3 starts.

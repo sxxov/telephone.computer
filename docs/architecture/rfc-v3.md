@@ -1332,10 +1332,10 @@ answer for.
 | Tier | Proves | Lives in | Runs | Budget |
 | --- | --- | --- | --- | --- |
 | L0 static | Format, lint, compile, `buf lint`/`breaking`, gen drift, the audit | each toolchain | every commit | ≤ 10 s |
-| L1 unit | Pure logic: view models, reducers, policy, lifecycle and animation state machines (fake time, §9.4), the cache's epoch rules | next to the code | every commit, cached | ≤ 60 s total |
-| L2 protocol replay | Recorded, scrubbed network streams (WhatsApp, then each network) through the **real** connector, bridgev2, Matrix side and store, against golden read-model output | `core/networks/<network>/testdata/<case>/` | every commit touching core | ≤ 30 s |
+| L1 unit | Pure logic: view models, reducers, policy, lifecycle and animation state machines (fake time, §9.4), the cache's epoch rules | beside the one file it tests (`outbox_test.go` tests `outbox.go`) | every commit, cached | ≤ 60 s total |
+| L2 protocol replay | Recorded, scrubbed network streams (WhatsApp, then each network) through the **real** connector, bridgev2, Matrix side and store, against golden read-model output | `core/flows/<flow>/`, through `core/api`; recordings in `core/networks/<network>/testdata/<case>/` | every commit touching core | ≤ 30 s |
 | L3 snapshot + accessibility | Every preview × light/dark × default/largest text; platform accessibility audits | `ios/SnapshotTests`, `android/*/src/test` | Android per merge (JVM); iOS nightly and on demand (simulator) | ≤ 2 min / ≤ 5 min |
-| L4 server integration | Handlers in process on real SQLite files (a template file copied per test), OpenAI from recorded cassettes, **race tests for every S06 trigger** and for multi-device uploads | next to the handler | every commit | ≤ 60 s |
+| L4 server integration | Handlers in process on real SQLite files (a template file copied per test), OpenAI from recorded cassettes, **race tests for every S06 trigger** and for multi-device uploads | `server/flows/<flow>/`, through the Connect API in process | every commit | ≤ 60 s |
 | L5 system | `kill -9` mid-window; restore from replica plus the deletion log; 50k-message import; Space search at Company volume | `server/system/` | nightly, pre-release | ≤ 10 min |
 | L6 device journeys | ≤ 8 per platform: link (replay account), import progress, open chat, send, ticks, reply, background→resume, process death, push. Also the core binding through gomobile's real glue: `Start`, then one subscribed value | `ios/UITests`, `android/app/src/androidTest`, `ios/Packages/CoreBinding/Tests`, `android/core-binding/src/androidTest` | nightly, pre-release; the binding tests also on demand, after a change to `core/api` or an adapter | ≤ 15 min |
 | L7 live | Real-account smoke on the test number (D8), on the emulator primary; LLM evals on any prompt or model change, including prompt-injection cases | `evals/`, the owner's checklist | release, prompt change | owner-authorized |
@@ -1628,7 +1628,6 @@ reference silently: it is the trigger for that proposal.
   - hand mappers between generated types, other than §8.2's compositions;
   - re-implementations of a value §8.4 gives an owner, anywhere but in that owner's package, `shared/` included;
   - catch-alls;
-  - files over the size caps;
   - test helpers outside the harness.
 
   Each metric has a shrink-only baseline, and a stale entry fails. It is the mechanical duplicate detector that
@@ -1642,8 +1641,10 @@ reference silently: it is the trigger for that proposal.
   3. Did it validate or guard outside a boundary?
   4. Did it hand-write a type, enum, route, limit or row?
   5. Did it add a test style or harness?
+  6. Is it well made: names that say what code does, files that hold what their names say, comments that say why,
+     tests where they belong (item S, [proposal 0029](../proposals/0029-names-and-layout-decide-where-code-goes.md))?
 
-  Items 2–4 block. The rest become proposals.
+  Items 2–4 block in product code; item S blocks everywhere. The rest become proposals.
 - **The team.** Standing roles, each owning a domain and its artefacts, are defined in `.claude/agents/` and listed in
   `docs/team.md`. Sessions do not persist, so a role's continuity is its definition plus the artefacts it owns, never a
   diary.
@@ -1720,9 +1721,10 @@ mise.toml                 tools + one-line tasks
 go.work                   core, server, shared, tools, evals
 schema/                   protobuf (api, core, routes), design tokens; buf.yaml, buf.gen.yaml
 shared/                   Go: generated server-API types, searchtext, chat key, digests, sensitive types, limits
-core/                     Go: the on-device core (§5.2)
+core/                     Go: the on-device core (§5.2); one package per core API service; flows/<flow>/ (behaviour
+                          tests); harness/<stand-in>/ (test support). Layout and names: [proposal 0029](../proposals/0029-names-and-layout-decide-where-code-goes.md)
 server/                   Go: cmd/server, api/, ingest/, llm/ (+ prompts/*.md), authz/, spaces/, billing/, push/,
-                          store/{control,tenant}/ (SQL + sqlc), system/ (L5)
+                          store/{control,tenant}/ (SQL + sqlc), system/ (L5), flows/<flow>/, harness/<stand-in>/
 ios/                      §6.2
 android/                  §6.2
 evals/                    Go module: datasets, graders and the runner (`mise run eval`); it imports server and shared,

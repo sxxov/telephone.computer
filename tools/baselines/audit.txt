@@ -1,7 +1,7 @@
 # The audit's baseline (tools/baselines, RFC 11.5): what each metric counts today. It only shrinks.
 # mise run audit fails on a finding not listed here and on an entry found less often than it says;
 # go run ./tools/cmd/audit -shrink -yes lowers stale entries. Format: see tools/baselines.
-rules: catchall helpers literals mappers reimpl sizes validation
+rules: catchall helpers literals mappers reimpl validation
 1 helpers shared/searchtext/searchtext_test.go#column
 1 helpers shared/searchtext/searchtext_test.go#openIndex
 1 helpers shared/searchtext/searchtext_test.go#search

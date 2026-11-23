@@ -130,8 +130,6 @@ func TestCheckFails(t *testing.T) {
 		{"a section is missing", repo(recipe, strings.Replace(recipeOK, "## Done when", "## Done", 1)), `no "## Done when"`},
 		{"the reference names no path", repo(recipe, strings.Replace(recipeOK, "- 'lib/thing.go'", "- the thing", 1)),
 			"names no reference module"},
-		{"a recipe is over 60 lines", repo(recipe, recipeOK+strings.Repeat("\n", 60)), "a recipe has at most 60"},
-		{"agents.md is over 60 lines", repo(agentsFile, agentsOK+strings.Repeat("\n", 60)), "the cap is 60"},
 		{"a recipe folder has no SKILL.md", repo(".claude/skills/empty/notes.txt", "x"), ".claude/skills/empty: has no SKILL.md"},
 		{"a stray file in the skills folder", repo(".claude/skills/README.md", "x"), "is not a recipe folder"},
 	}

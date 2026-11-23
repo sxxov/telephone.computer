@@ -11,7 +11,6 @@ import (
 	"telephone.computer/tools/audit/literals"
 	"telephone.computer/tools/audit/mappers"
 	"telephone.computer/tools/audit/reimpl"
-	"telephone.computer/tools/audit/sizes"
 	"telephone.computer/tools/audit/validation"
 )
 
@@ -22,6 +21,5 @@ var All = []*analysis.Analyzer{
 	literals.Analyzer,
 	mappers.Analyzer,
 	reimpl.Analyzer,
-	sizes.Analyzer,
 	validation.Analyzer,
 }

@@ -26,7 +26,8 @@ already does it right. It holds steps, not reasons: the manifesto and the RFC ho
 
    A span with `<...>` is a template, and one with a space is a command: neither is checked, nor are fenced blocks.
 8. Something not built yet: list it in `agents.md` under "Not built yet" with its ticket, and the recipe may name it.
-9. Keep it to 60 lines. If it needs more, it is two kinds of change: split it.
+9. One kind of change per recipe. Steps stay short; depth a step needs goes in a references folder beside its SKILL.md,
+   named for what it holds.
 
 ## Reference
 - `tools/recipes/check.go#checker.recipe`: the format, enforced.

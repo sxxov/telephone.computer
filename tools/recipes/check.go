@@ -17,7 +17,6 @@ import (
 const (
 	agentsFile = "agents.md"
 	rolesDir   = ".claude/agents"
-	maxLines   = 60
 	notBuilt   = "## Not built yet"
 )
 
@@ -69,9 +68,6 @@ func newChecker(fsys fs.FS, tasks map[string]mise.Task) (*checker, error) {
 		return nil, err
 	}
 	text := string(src)
-	if n := lineCount(text); n > maxLines {
-		c.report(agentsFile, 0, "has %d lines; the cap is %d", n, maxLines)
-	}
 	for _, b := range bullets(text, notBuilt) {
 		before := b.text
 		if i := strings.Index(strings.ToLower(before), "meanwhile"); i >= 0 {
@@ -135,9 +131,6 @@ func (c *checker) recipe(dir string) error {
 		return err
 	}
 	text := string(src)
-	if n := lineCount(text); n > maxLines {
-		c.report(file, 0, "has %d lines; a recipe has at most %d", n, maxLines)
-	}
 	front, _, ok := frontmatter.Parse(text)
 	switch {
 	case !ok:
@@ -216,10 +209,6 @@ func check(fsys fs.FS, tasks map[string]mise.Task) (*checker, error) {
 		}
 	}
 	return c, nil
-}
-
-func lineCount(text string) int {
-	return len(strings.Split(strings.TrimSuffix(text, "\n"), "\n"))
 }
 
 type bullet struct {
