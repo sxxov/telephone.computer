@@ -46,7 +46,7 @@ func TestKotlinRulesFindTheMarks(t *testing.T) {
 				}
 				return found, nil
 			}
-			fixture.Lint(t, filepath.Join(dir, "fixtures"), driver.SlashWant, nil, read)
+			fixture.Lint(t, filepath.Join(dir, "fixtures"), driver.SlashMark, nil, read)
 		})
 	}
 }

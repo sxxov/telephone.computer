@@ -32,7 +32,7 @@ func TestFindOnTheFixture(t *testing.T) {
 		}
 		return Find(root, files)
 	}
-	fixture.Lint(t, filepath.Join("..", "testdata", "suppressions"), driver.SlashWant, nil, find)
+	fixture.Lint(t, filepath.Join("..", "testdata", "suppressions"), driver.SlashMark, nil, find)
 }
 
 // The check reads what git lists under ios/ and android/, tracked or new, never an ignored build folder, and a tree

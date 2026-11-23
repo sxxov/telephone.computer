@@ -741,7 +741,7 @@ func TestTaskRulesOnTheFixture(t *testing.T) {
 		}
 		return found, nil
 	}
-	fixture.Lint(t, filepath.Join("testdata", "tasks"), driver.HashWant, nil, lint)
+	fixture.Lint(t, filepath.Join("testdata", "tasks"), driver.HashMark, nil, lint)
 }
 
 // headers are the line of each task's [tasks.<name>] header in a mise.toml, where its marks sit, and, under "", the

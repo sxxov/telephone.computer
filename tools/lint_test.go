@@ -38,7 +38,7 @@ func TestLintRulesOnTheFixture(t *testing.T) {
 		})
 	}
 	config := fixture.Outside(t, ".golangci.yml")
-	fixture.Lint(t, filepath.Join("testdata", "lint"), driver.SlashWant, []string{config}, lint)
+	fixture.Lint(t, filepath.Join("testdata", "lint"), driver.SlashMark, []string{config}, lint)
 }
 
 // depguard's content-path list names its packages in files globs, apart from scope.ContentPath. Each package of
@@ -67,7 +67,7 @@ func TestEveryContentPathPackageHasARefusedImportInTheFixture(t *testing.T) {
 // refusedImports counts the marks in dir's files but its tests that name depguard's content-path list. depguard
 // reports only at an import, so each such mark is on an import line.
 func refusedImports(dir string) (int, error) {
-	marks, err := driver.ReadMarks(dir, ".go", driver.SlashWant)
+	marks, err := driver.ReadMarks(dir, ".go", driver.SlashMark)
 	if err != nil {
 		return 0, err
 	}

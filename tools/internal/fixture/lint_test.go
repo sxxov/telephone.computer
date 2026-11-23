@@ -40,7 +40,7 @@ func TestLint(t *testing.T) {
 			fake := &sink.T{TB: t}
 			var linted string
 			configs := []string{filepath.Join("testdata", "lint.yml")}
-			fixture.Lint(fake, filepath.Join("testdata", "lint"), driver.SlashWant, configs,
+			fixture.Lint(fake, filepath.Join("testdata", "lint"), driver.SlashMark, configs,
 				func(dir string) ([]baselines.Finding, error) {
 					linted = dir
 					return tc.found, nil
@@ -67,7 +67,7 @@ func TestLintRefusesAConfigOutsideTheModule(t *testing.T) {
 	fake := &sink.T{TB: t}
 	config := filepath.Join("..", "..", "..", "lint.yml")
 	ran := false
-	fixture.Lint(fake, filepath.Join("testdata", "lint"), driver.SlashWant, []string{config},
+	fixture.Lint(fake, filepath.Join("testdata", "lint"), driver.SlashMark, []string{config},
 		func(string) ([]baselines.Finding, error) {
 			ran = true
 			return nil, nil

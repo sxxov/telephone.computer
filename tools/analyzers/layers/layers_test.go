@@ -46,7 +46,7 @@ func TestTheRecorderFixtureFindsTheSameInEitherBuild(t *testing.T) {
 		t.Run("tags="+tags, func(t *testing.T) {
 			t.Parallel()
 			dir := fixture.Listed(t, filepath.Join("testdata", "recorder"))
-			marks, err := driver.ReadMarks(dir, ".go", driver.SlashWant)
+			marks, err := driver.ReadMarks(dir, ".go", driver.SlashMark)
 			if err != nil {
 				t.Fatal(err)
 			}

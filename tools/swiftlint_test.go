@@ -35,7 +35,7 @@ const swiftLintConfig = "ios/.swiftlint.yml"
 func TestSwiftLintRulesOnTheFixture(t *testing.T) {
 	t.Parallel()
 	config := fixture.Outside(t, swiftLintConfig)
-	fixture.Lint(t, filepath.Join("testdata", "swiftlint"), driver.SlashWant, []string{config}, swiftLint(t))
+	fixture.Lint(t, filepath.Join("testdata", "swiftlint"), driver.SlashMark, []string{config}, swiftLint(t))
 }
 
 // Every system colour and text style a design token may name on iOS (tools/codegen/tokens) is one the configuration
@@ -54,7 +54,7 @@ func TestSwiftLintBansWhatTheTokensName(t *testing.T) {
 	b.WriteString("}\n")
 	dir := t.TempDir()
 	fixture.Write(t, dir, map[string]string{"Packages/Features/Chats/Names.swift": b.String()})
-	fixture.Lint(t, dir, driver.SlashWant, []string{fixture.Outside(t, swiftLintConfig)}, swiftLint(t))
+	fixture.Lint(t, dir, driver.SlashMark, []string{fixture.Outside(t, swiftLintConfig)}, swiftLint(t))
 }
 
 // The configuration writes no custom rule of its own and reads the generated ones as its child, so every custom rule

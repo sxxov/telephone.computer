@@ -18,12 +18,12 @@ import (
 // slash-separated, the patterns that the messages of the findings there must match, one finding to each.
 type Marks map[string][]*regexp.Regexp
 
-// SlashWant and HashWant are the marks of fixtures whose comments start with // (Go, Swift) and # (TOML, YAML): a line
+// SlashMark and HashMark are the marks of fixtures whose comments start with // (Go, Swift) and # (TOML, YAML): a line
 // holding // want "pattern" or # want "pattern" expects a finding whose message matches the pattern. A line that
 // expects two findings holds two marks: // want "one" // want "two".
 var (
-	SlashWant = regexp.MustCompile(`// want "([^"]*)"`)
-	HashWant  = regexp.MustCompile(`# want "([^"]*)"`)
+	SlashMark = regexp.MustCompile(`// want "([^"]*)"`)
+	HashMark  = regexp.MustCompile(`# want "([^"]*)"`)
 )
 
 // ReadMarks reads the marks in the files under root whose names end in ext. Each match of mark on a line expects one

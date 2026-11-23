@@ -56,5 +56,5 @@ func TestKtlintOnTheFixture(t *testing.T) {
 		return found, nil
 	}
 	config := fixture.Outside(t, "android/.editorconfig")
-	fixture.Lint(t, filepath.Join("testdata", "ktlint"), driver.SlashWant, []string{config}, lint)
+	fixture.Lint(t, filepath.Join("testdata", "ktlint"), driver.SlashMark, []string{config}, lint)
 }

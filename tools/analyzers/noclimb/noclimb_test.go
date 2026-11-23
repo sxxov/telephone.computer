@@ -19,7 +19,7 @@ func TestNoClimb(t *testing.T) {
 		t.Run(module, func(t *testing.T) {
 			t.Parallel()
 			dir := fixture.Listed(t, filepath.Join("testdata", module))
-			marks, err := driver.ReadMarks(dir, ".go", driver.SlashWant)
+			marks, err := driver.ReadMarks(dir, ".go", driver.SlashMark)
 			if err != nil {
 				t.Fatal(err)
 			}

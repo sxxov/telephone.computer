@@ -19,7 +19,7 @@ import (
 func TestFixture(t *testing.T) {
 	t.Parallel()
 	dir := fixture.Listed(t, filepath.Join("testdata", "core"))
-	marks, err := driver.ReadMarks(dir, ".go", driver.SlashWant)
+	marks, err := driver.ReadMarks(dir, ".go", driver.SlashMark)
 	if err != nil {
 		t.Fatal(err)
 	}

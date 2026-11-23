@@ -29,7 +29,7 @@ func TestUnanalysed(t *testing.T) {
 		{Name: "host", Env: []string{"GOOS=darwin", "CGO_ENABLED=1"}},
 		{Name: "linux", Env: []string{"GOOS=linux", "CGO_ENABLED=0"}, Modules: []string{"server"}},
 	}
-	fixture.Lint(t, filepath.Join("testdata", "unbuilt"), driver.SlashWant, nil,
+	fixture.Lint(t, filepath.Join("testdata", "unbuilt"), driver.SlashMark, nil,
 		func(dir string) ([]baselines.Finding, error) {
 			// server/gen's files stay where the server links them, through a symlink to a folder under testdata/
 			linked, moved := filepath.Join(dir, "server", "gen"), filepath.Join(dir, "server", "testdata", "sneak")
@@ -57,7 +57,7 @@ func TestUnanalysed(t *testing.T) {
 // no check reads: its packages are neither one of go.work's modules nor replaced.
 func TestUnanalysedVendor(t *testing.T) {
 	t.Parallel()
-	fixture.Lint(t, filepath.Join("testdata", "vendored"), driver.SlashWant, nil,
+	fixture.Lint(t, filepath.Join("testdata", "vendored"), driver.SlashMark, nil,
 		func(dir string) ([]baselines.Finding, error) {
 			fixture.RepoIn(t, dir).Git("add", "--all")
 			unread, err := workspace.Unanalysed(t.Context(), fixture.Listed(t, dir), nil, "core")

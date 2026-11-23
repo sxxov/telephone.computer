@@ -13,7 +13,7 @@ import (
 
 // Each mark on a line is one: a line with two holds both, in order.
 func TestReadMarks(t *testing.T) {
-	marks, err := driver.ReadMarks("testdata/marks", ".txt", driver.HashWant)
+	marks, err := driver.ReadMarks("testdata/marks", ".txt", driver.HashMark)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,7 +44,7 @@ func TestReadMarksRejectsABadPattern(t *testing.T) {
 // Every mark met, each by a finding of its own: at a.txt:5, "the other thing" matches both marks and "a thing" only
 // the first, so the pairing gives "the other thing" the second.
 func TestCompare(t *testing.T) {
-	marks, err := driver.ReadMarks("testdata/marks", ".txt", driver.HashWant)
+	marks, err := driver.ReadMarks("testdata/marks", ".txt", driver.HashMark)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +66,7 @@ func TestCompare(t *testing.T) {
 // A finding at a line with no mark, one that matches no mark of its line, one more than its line's marks though it
 // matches one, and a mark no finding met, are each reported once.
 func TestCompareReportsEachFindingWithoutAMarkOfItsOwn(t *testing.T) {
-	marks, err := driver.ReadMarks("testdata/marks", ".txt", driver.HashWant)
+	marks, err := driver.ReadMarks("testdata/marks", ".txt", driver.HashMark)
 	if err != nil {
 		t.Fatal(err)
 	}

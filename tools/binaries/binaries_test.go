@@ -37,7 +37,7 @@ func TestFindOnTheFixture(t *testing.T) {
 		}
 		return Find(root, files, []string{"allowed/tool"})
 	}
-	fixture.Lint(t, filepath.Join("..", "testdata", "binaries"), driver.SlashWant, nil, find)
+	fixture.Lint(t, filepath.Join("..", "testdata", "binaries"), driver.SlashMark, nil, find)
 }
 
 // spell replaces the Go string a fixture file starts with, when it starts with one, by the bytes the string spells.
