@@ -1,3 +1,9 @@
 # The function names the owner keeps as they are, though they begin with no verb (proposal 0029, rule 1), each pinned
 # to the file that declares it. Only the owner adds a line; anyone may remove one whose name is gone. A line reads
 # `<name> <file>`, the file slash-separated from the repository's root; # starts a comment.
+
+# bridgev2 calls BotIntent on a Matrix connector through its unexported botIntentGetter, so the name is upstream's
+# (owner, 2026-11-23).
+BotIntent core/bridge/bridge.go
+# The harness's do-nothing Matrix side answers the same upstream call (owner, 2026-11-23).
+BotIntent core/harness/network/network.go

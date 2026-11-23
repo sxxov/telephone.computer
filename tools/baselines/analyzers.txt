@@ -3,8 +3,6 @@
 # go run ./tools/cmd/analyze -shrink -yes lowers stale entries. Format: see tools/baselines.
 rules: analysed connecterror content guardedtable interceptors layers listed logging networkname newmc noclimb nodisk nodocs nosleep nostdio nosuppress nounsafe recorderpanic sensitive upstream validateonce verbs
 2 verbs core/api/api.go#Sink
-1 verbs core/bridge/bridge.go#Connector.BotIntent
-1 verbs core/harness/network/network.go#NoMatrix.BotIntent
 1 verbs core/bridge/bridge.go#Connector.network
 1 verbs core/bridge/bridge.go#capabilities
 1 verbs core/bridge/bridge.go#mutedUntil
