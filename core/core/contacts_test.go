@@ -18,7 +18,7 @@ import (
 	"telephone.computer/core/bridge"
 	"telephone.computer/core/harness/network"
 	coredb "telephone.computer/core/store/gen"
-	"telephone.computer/shared/chatkey"
+	"telephone.computer/shared/canon"
 	"telephone.computer/shared/harness/templates"
 	"telephone.computer/shared/logging"
 )
@@ -95,12 +95,12 @@ func TestThePickerListsALoginsContactsAsItsConnectorNamesThem(t *testing.T) {
 			account, query          string
 			names, initials, detail []string
 		}{
-			"the contact list": {account: chatkey.AccountKey("testnet", "login"),
+			"the contact list": {account: canon.FormatAccountKey("testnet", "login"),
 				names: []string{"Aisyah Rahman", "Bobby"}, initials: []string{"AR", "B"},
 				detail: []string{"+60111", "+60222"}},
-			"a search": {account: chatkey.AccountKey("testnet", "login"), query: "bob",
+			"a search": {account: canon.FormatAccountKey("testnet", "login"), query: "bob",
 				names: []string{"Bobby"}, initials: []string{"B"}, detail: []string{"+60222"}},
-			"another login": {account: chatkey.AccountKey("testnet", "other")},
+			"another login": {account: canon.FormatAccountKey("testnet", "other")},
 		} {
 			ctx, cancel := context.WithCancel(t.Context())
 			var rows []*corev1.ContactRow

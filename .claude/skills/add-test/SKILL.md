@@ -48,7 +48,7 @@ description: Write a test of product code, named for the behaviour and placed by
 - The harness: `shared/harness/templates/templates.go#Template` (over `store.OpenControl`),
   `shared/harness/sink/sink.go#Clean` (and `FindSentinel`), `shared/harness/stub/stub.go#ReplayCassette` (and `Expect`),
   `core/harness/golden/golden.go#Check` (and `EncodeHex`), `server/harness/disk` and `server/harness/endpoint`;
-  `shared/sqltx/migrate_test.go#TestUp` on SQLite.
+  `shared/database/migrate_test.go#TestUp` on SQLite.
 - A handler's L4 test: `server/harness/endpoint/endpoint.go#Admit`, `server/harness/handler`,
   `server/harness/bucket`.
 - `android/core-client/src/test/kotlin/computer/telephone/core/client/WireTest.kt#observedChangesApplyInOrder` (JUnit 5,

@@ -13,7 +13,7 @@ import (
 	"telephone.computer/core/harness/app"
 	"telephone.computer/core/harness/backend"
 	coredb "telephone.computer/core/store/gen"
-	"telephone.computer/shared/chatkey"
+	"telephone.computer/shared/canon"
 	"telephone.computer/shared/harness/stub"
 	"telephone.computer/shared/harness/templates"
 )
@@ -45,7 +45,7 @@ func TestTheInboxAndTheBarNameEachChatsNetworkByTheConnectorTheCoreRuns(t *testi
 				if err != nil {
 					return err
 				}
-				if _, err := q.UpsertChat(t.Context(), coredb.UpsertChatParams{Key: chatkey.Of(network, "login", "c"),
+				if _, err := q.UpsertChat(t.Context(), coredb.UpsertChatParams{Key: canon.FormatChatKey(network, "login", "c"),
 					AccountID: account, Title: network, Capabilities: "{}"}); err != nil {
 					return err
 				}
@@ -73,7 +73,7 @@ func TestTheInboxAndTheBarNameEachChatsNetworkByTheConnectorTheCoreRuns(t *testi
 		for network, name := range want {
 			ctx, cancel := context.WithCancel(t.Context())
 			var rows []*corev1.ChatRow
-			request := &corev1.ObserveChatRequest{ChatKey: chatkey.Of(network, "login", "c")}
+			request := &corev1.ObserveChatRequest{ChatKey: canon.FormatChatKey(network, "login", "c")}
 			err := c.ObserveChat(ctx, request, func(response *corev1.ObserveChatResponse) error {
 				rows = response.GetRows()
 				cancel()

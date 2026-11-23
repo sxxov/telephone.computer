@@ -5,7 +5,7 @@ import (
 	"database/sql"
 
 	coredb "telephone.computer/core/store/gen"
-	"telephone.computer/shared/searchtext/rebuild"
+	"telephone.computer/shared/tokenizer/rebuild"
 )
 
 func (s *Store) RebuildSearchStep(ctx context.Context) (done bool, err error) {

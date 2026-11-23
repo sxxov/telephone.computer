@@ -17,10 +17,10 @@ import (
 	serverv1 "telephone.computer/server/gen/server/v1"
 	"telephone.computer/server/harness/scheduler"
 	"telephone.computer/server/store"
+	"telephone.computer/shared/database"
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/harness/stub"
 	"telephone.computer/shared/logging"
-	"telephone.computer/shared/sqltx"
 )
 
 // secretToken is a Play purchase token a scan of control.db's bytes finds.
@@ -96,7 +96,7 @@ func TestErasingAnAccountLeavesNoCopyOfItsPurchaseToken(t *testing.T) {
 					exchanges = append(exchanges, tokenExchange(later, "ya29.b"), purchaseRead(secretToken, tc.status, body))
 				}
 				client := &erasing{next: stub.New(t, exchanges...).Transport, inFlight: tc.inFlight}
-				b, err := newBench(t.Context(), func() *sqltx.File {
+				b, err := newBench(t.Context(), func() *database.File {
 					f, err := store.OpenControl(t.Context(), path)
 					if err != nil {
 						t.Fatal(err)

@@ -28,7 +28,7 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// Kind is any enum. The stored-name tests in tools/codegen and tools/storecheck store it, so a product enum's change
+// Kind is any enum. The stored-name tests in tools/codegen and tools/migrations store it, so a product enum's change
 // never breaks them.
 type Kind int32
 

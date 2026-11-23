@@ -1,5 +1,5 @@
 // Package store is core.sqlite (RFC §5.4): the single truth for everything a screen shows. Its schema is the numbered
-// SQL files here, which Open applies through shared/sqltx; its queries are queries.sql, which sqlc types into gen/.
+// SQL files here, which Open applies through shared/database; its queries are queries.sql, which sqlc types into gen/.
 // One writer connection writes it and a pool of WAL readers reads it; observed queries answer with a snapshot, then
 // keyed changes. The UI never opens the file.
 package store
@@ -16,8 +16,8 @@ import (
 	"github.com/mattn/go-sqlite3"
 
 	coredb "telephone.computer/core/store/gen"
-	"telephone.computer/shared/searchtext"
-	"telephone.computer/shared/sqltx"
+	"telephone.computer/shared/database"
+	"telephone.computer/shared/tokenizer"
 )
 
 // readConns is how many reads run at once: the observed queries of the screens on show, and the core's own reads.
@@ -42,15 +42,15 @@ var sqliteWriter = &sqlite3.SQLiteDriver{ConnectHook: func(conn *sqlite3.SQLiteC
 
 // registerSearchText gives each connection the function message_fts's triggers use to index text.
 func registerSearchText(conn *sqlite3.SQLiteConn) error {
-	if err := conn.RegisterFunc("searchtext_index", searchtext.IndexText7, true); err != nil {
+	if err := conn.RegisterFunc("searchtext_index", tokenizer.IndexText7, true); err != nil {
 		return err
 	}
-	return conn.RegisterFunc("searchtext_index_as", searchtext.IndexTextAs, true)
+	return conn.RegisterFunc("searchtext_index_as", tokenizer.IndexTextAs, true)
 }
 
 // connectorTo is the connector to the file at path with the query's parameters.
-func connectorTo(sqlite *sqlite3.SQLiteDriver, path, query string) sqltx.Connector {
-	return sqltx.Connector{DSN: sqliteURI(path, query), SQLite: sqlite}
+func connectorTo(sqlite *sqlite3.SQLiteDriver, path, query string) database.Connector {
+	return database.Connector{DSN: sqliteURI(path, query), SQLite: sqlite}
 }
 
 func sqliteURI(path, query string) string {
@@ -67,10 +67,10 @@ func OpenNetwork(path string) (*sql.DB, error) {
 
 // Store is an open core.sqlite: one writer connection and a pool of WAL readers.
 type Store struct {
-	file *sqltx.File
+	file *database.File
 }
 
-// Open opens the core.sqlite at path, creating it if need be, and migrates it (sqltx.Open). WAL with
+// Open opens the core.sqlite at path, creating it if need be, and migrates it (database.Open). WAL with
 // synchronous=NORMAL keeps every commit through a process kill; secure_delete=on zeroes deleted text as its pages are
 // freed, a long text's overflow pages and the search index's included, which FAST leaves on the freelist as they were.
 // WAL keeps deleted text a while even so: in the file, until a checkpoint writes the zeroed pages over it; and in the
@@ -108,7 +108,7 @@ func openCoreFile(ctx context.Context, path string, writerDriver *sqlite3.SQLite
 		busyTimeout))))
 	readers.SetMaxOpenConns(readConns)
 	readers.SetMaxIdleConns(readConns)
-	file, _, err := sqltx.Open(ctx, writer, readers, migrations)
+	file, _, err := database.Open(ctx, writer, readers, migrations)
 	if err != nil {
 		return nil, fmt.Errorf("migrate core.sqlite: %w", err)
 	}
@@ -132,17 +132,17 @@ func (s *Store) DeleteAccount(ctx context.Context, network, loginID string) erro
 }
 
 // ErrNotScrubbed is why Erase failed once its change had committed: the WAL was not truncated, as a reader or a writer
-// held it past the busy timeout (sqltx.ErrCheckpointBusy) or ctx ended, so it may still hold what the change deleted.
+// held it past the busy timeout (database.ErrCheckpointBusy) or ctx ended, so it may still hold what the change deleted.
 // The change stands; the next Erase truncates the WAL, or the last connection's Close removes it.
 var ErrNotScrubbed = errors.New("store: the delete stands, but the WAL may still hold what it deleted")
 
 // Erase is Write for a change that deletes content, such as a message's text: it commits fn, then truncates the WAL
-// (sqltx's Erase) before it wakes the observed queries, whose reads the checkpoint would wait for. By the time it
+// (database's Erase) before it wakes the observed queries, whose reads the checkpoint would wait for. By the time it
 // returns the file holds the deleted content's pages zeroed, and no frame of a write of it stays in the WAL. An error
 // from fn rolls the transaction back, and Erase returns it; one from the checkpoint wraps ErrNotScrubbed.
 func (s *Store) Erase(ctx context.Context, fn func(*coredb.Queries) error) error {
 	err := s.file.Erase(ctx, func(tx *sql.Tx) error { return fn(coredb.New(tx)) })
-	if errors.Is(err, sqltx.ErrNotTruncated) {
+	if errors.Is(err, database.ErrNotTruncated) {
 		return fmt.Errorf("%w: %w", ErrNotScrubbed, err)
 	}
 	return err
@@ -155,4 +155,4 @@ func (s *Store) Read(ctx context.Context, fn func(*coredb.Queries) error) error 
 }
 
 // NextCommit is closed when the next write commits: an observed query, or the memory windows (core/sync), waits on it.
-func (s *Store) NextCommit() <-chan struct{} { return s.file.NextCommit() }
+func (s *Store) NextCommit() <-chan struct{} { return s.file.WaitNextCommit() }

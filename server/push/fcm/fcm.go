@@ -19,8 +19,8 @@ import (
 
 	"telephone.computer/server/config"
 	"telephone.computer/server/google"
+	"telephone.computer/shared/chime"
 	apiv1 "telephone.computer/shared/gen/api/v1"
-	"telephone.computer/shared/pushpayload"
 	"telephone.computer/shared/sensitive"
 )
 
@@ -66,7 +66,7 @@ func (s *Sender) Send(ctx context.Context, token, collapse string, bell *apiv1.D
 	if err != nil {
 		return err
 	}
-	encoded, err := pushpayload.Encode(bell)
+	encoded, err := chime.Encode(bell)
 	if err != nil {
 		return err
 	}
@@ -104,7 +104,7 @@ func encodeMessage(token string, doorbell sensitive.Identifier, collapse string)
 	return json.Marshal(map[string]any{
 		"message": map[string]any{
 			"token": token,
-			"data":  map[string]string{pushpayload.Key: sensitive.RevealIdentifier(doorbell)},
+			"data":  map[string]string{chime.Key: sensitive.RevealIdentifier(doorbell)},
 			"android": map[string]string{
 				"priority":     "HIGH",
 				"collapse_key": collapse,

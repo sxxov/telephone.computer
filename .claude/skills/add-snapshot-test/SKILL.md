@@ -23,7 +23,7 @@ description: Snapshot a design system component's board or a feature screen (L3)
    - iOS: `TEST_RUNNER_SNAPSHOT_TESTING_RECORD=failed mise run test:ios-l3`, then `mise run test:ios-l3`.
 5. iOS audit: `mise run test:ios-l3` audits each listed page, every screenful in each variant, and fails a finding
    `tools/baselines/iosaudit.txt` does not hold (contrast, dynamicType, textClipped: their diff prints, not judged yet).
-   Fix it at its component; lower its entry in the same commit (`go run ./tools/cmd/iosaudit -shrink -yes`). One page:
+   Fix it at its component; lower its entry in the same commit (`go run ./tools/cmd/accessibility -shrink -yes`). One page:
    `TEST_RUNNER_AUDIT_PAGES=<Page> mise run heavy -- xcodebuild test -project ios/Catalogue.xcodeproj -scheme Catalogue -only-testing:CatalogueAudit -destination <Simulator>`.
 6. Look at each changed image, list them in the commit body for the art director, commit them after their change.
 
@@ -42,7 +42,7 @@ description: Snapshot a design system component's board or a feature screen (L3)
   `ios/Packages/DesignSystem/Catalogue/Tests/Snapshots.swift#expectNoImageLeftOver`; `ios/catalogue.yml` builds them.
 - iOS audit: `ios/Packages/DesignSystem/Catalogue/Audit/AccessibilityAuditTests.swift#AccessibilityAuditTests`, a
   page alone (`ios/Packages/DesignSystem/Catalogue/App/CatalogueApp.swift#BoardPage`) a screenful at a time, in shards
-  on clones; `tools/cmd/iosaudit/main.go#judge` keys a finding by type and view (`tools/catalogue/catalogue.go#Pages`).
+  on clones; `tools/cmd/accessibility/main.go#judge` keys a finding by type and view (`tools/catalogue/catalogue.go#Pages`).
 - `tools/catalogue/catalogue_test.go#TestEveryPreviewIsListedForASnapshot`: each iOS preview a listed board or screen.
 
 ## Done when

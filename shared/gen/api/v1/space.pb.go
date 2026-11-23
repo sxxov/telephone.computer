@@ -705,7 +705,7 @@ func (x *HistoryImport) GetContinuedAt() *timestamppb.Timestamp {
 	return nil
 }
 
-// Chats is chats of the caller's, by chat key (shared/chatkey). More than one call holds is Select All's.
+// Chats is chats of the caller's, by chat key (shared/canon). More than one call holds is Select All's.
 type Chats struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Keys          []string               `protobuf:"bytes,1,rep,name=keys,proto3" json:"keys,omitempty"`

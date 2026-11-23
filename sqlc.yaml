@@ -1,24 +1,24 @@
 # Typed Go from SQL (RFC §8.2), run by `mise run gen`. Each database's entry arrives with its first query: its schema
-# is its migrations directory (server/store/control, server/store/tenant, core/store) plus shared/sqltx/schema.sql,
+# is its migrations directory (server/store/control, server/store/tenant, core/store) plus shared/database/schema.sql,
 # its queries are queries.sql beside them, and its output is gen/ there. sqlc refuses an entry without queries. Each
 # column whose CHECK names an enum is overridden to the enum's Go type, which stores it by name, so the rows carry the
-# enum (tools/storecheck checks both lists agree). control.db has a second entry, server/authz's own: the queries that
+# enum (tools/migrations checks both lists agree). control.db has a second entry, server/authz's own: the queries that
 # read space_members or space_assignments, generated into server/authz/internal/gen, so Go's internal rule lets no
-# package outside server/authz call them (RFC §7.6, tools/authzcheck). It shares controldb's overrides through a YAML
+# package outside server/authz call them (RFC §7.6, tools/door). It shares controldb's overrides through a YAML
 # anchor, and omits the table structs its queries do not return.
 version: "2"
 sql:
   # The migration runner's own record, which every database holds.
   - engine: sqlite
-    schema: shared/sqltx/schema.sql
-    queries: shared/sqltx/queries.sql
+    schema: shared/database/schema.sql
+    queries: shared/database/queries.sql
     gen:
       go:
         package: migratedb
-        out: shared/sqltx/gen
+        out: shared/database/gen
   # core.sqlite (RFC §5.4). Its boolean columns are INTEGER in a STRICT table, read and written as bool.
   - engine: sqlite
-    schema: [core/store, shared/sqltx/schema.sql]
+    schema: [core/store, shared/database/schema.sql]
     queries: core/store/queries.sql
     gen:
       go:
@@ -49,18 +49,18 @@ sql:
           - column: history.complete
             go_type: bool
   # The search rebuild's state row, which core.sqlite and every tenant file declare alike (core/store's 0011, the
-  # tenant's 0005), read and advanced by shared/searchtext/rebuild for both.
+  # tenant's 0005), read and advanced by shared/tokenizer/rebuild for both.
   - engine: sqlite
-    schema: [core/store, shared/sqltx/schema.sql]
-    queries: shared/searchtext/rebuild/queries.sql
+    schema: [core/store, shared/database/schema.sql]
+    queries: shared/tokenizer/rebuild/queries.sql
     gen:
       go:
         package: rebuilddb
-        out: shared/searchtext/rebuild/gen
+        out: shared/tokenizer/rebuild/gen
         omit_unused_structs: true
   # control.db (RFC §7.2).
   - engine: sqlite
-    schema: [server/store/control, shared/sqltx/schema.sql]
+    schema: [server/store/control, shared/database/schema.sql]
     queries: server/store/control/queries.sql
     gen:
       go:
@@ -93,7 +93,7 @@ sql:
             go_type: { import: telephone.computer/server/gen/server/v1, type: DeferredKind }
   # A tenant file (RFC §7.2). Its boolean columns are INTEGER in a STRICT table, read and written as bool.
   - engine: sqlite
-    schema: [server/store/tenant, shared/sqltx/schema.sql]
+    schema: [server/store/tenant, shared/database/schema.sql]
     queries: server/store/tenant/queries.sql
     gen:
       go:
@@ -110,7 +110,7 @@ sql:
             go_type: bool
   # control.db's queries that read Space membership or assignment, server/authz's alone (RFC §7.6).
   - engine: sqlite
-    schema: [server/store/control, shared/sqltx/schema.sql]
+    schema: [server/store/control, shared/database/schema.sql]
     queries: server/authz/queries.sql
     gen:
       go:
@@ -120,7 +120,7 @@ sql:
         overrides: *control-overrides
   # control.db's queries of the suggestion cache and its epochs, server/suggest's own (RFC §7.6).
   - engine: sqlite
-    schema: [server/store/control, shared/sqltx/schema.sql]
+    schema: [server/store/control, shared/database/schema.sql]
     queries: server/suggest/queries.sql
     gen:
       go:
@@ -131,7 +131,7 @@ sql:
   # control.db's queries of the stores' subscriptions, server/billing's own, from whose rows it composes Subscription
   # (RFC §7.7, §8.2).
   - engine: sqlite
-    schema: [server/store/control, shared/sqltx/schema.sql]
+    schema: [server/store/control, shared/database/schema.sql]
     queries: server/billing/queries.sql
     gen:
       go:

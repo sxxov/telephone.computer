@@ -10,7 +10,7 @@ import (
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/bridge"
 	"telephone.computer/core/store"
-	"telephone.computer/shared/chatkey"
+	"telephone.computer/shared/canon"
 )
 
 // errNotListed ends ObserveContacts when the login's connector fails to list its contacts, or lists none for a query
@@ -66,7 +66,7 @@ func listContacts(ctx context.Context, ul *bridgev2.UserLogin, query string) ([]
 	return resp.Results, nil
 }
 
-// account is the login the account key names (chatkey.AccountKey), or nil for none.
+// account is the login the account key names (canon.FormatAccountKey), or nil for none.
 func (c *Core) account(accountKey string) *bridgev2.UserLogin {
 	br := c.bridge.Load()
 	if br == nil {
@@ -74,7 +74,7 @@ func (c *Core) account(accountKey string) *bridgev2.UserLogin {
 	}
 	network := br.Network.GetName().NetworkID
 	for _, ul := range br.GetAllCachedUserLogins() {
-		if chatkey.AccountKey(network, string(ul.ID)) == accountKey {
+		if canon.FormatAccountKey(network, string(ul.ID)) == accountKey {
 			return ul
 		}
 	}

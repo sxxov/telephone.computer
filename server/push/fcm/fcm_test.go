@@ -17,10 +17,10 @@ import (
 
 	"telephone.computer/server/harness/firebase"
 	"telephone.computer/server/push/fcm"
+	"telephone.computer/shared/chime"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/harness/stub"
-	"telephone.computer/shared/pushpayload"
 	"telephone.computer/shared/sensitive"
 )
 
@@ -88,7 +88,7 @@ func sent(token string, status int, body string) func(*rsa.PublicKey) stub.Excha
 
 func sendBody(token, collapse, doorbell string) string {
 	return fmt.Sprintf(`{"message":{"android":{"collapse_key":%q,"priority":"HIGH"},"data":{%q:%q},"token":%q}}`,
-		collapse, pushpayload.Key, doorbell, token)
+		collapse, chime.Key, doorbell, token)
 }
 
 const delivered = firebase.Delivered
@@ -168,7 +168,7 @@ func TestASendTellsATokenNoInstallTakesFromARefusal(t *testing.T) {
 func TestAMalformedRedirectDoesNotQuoteTheDoorbell(t *testing.T) {
 	t.Parallel()
 	bell := &apiv1.Doorbell{Login: sink.Sentinel}
-	encoded, err := pushpayload.Encode(bell)
+	encoded, err := chime.Encode(bell)
 	if err != nil {
 		t.Fatal(err)
 	}

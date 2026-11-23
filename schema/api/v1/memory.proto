@@ -35,7 +35,7 @@ service MemoryService {
 message Memory {
   // A random UUID.
   string id = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
-  // Its chat, by its key (shared/chatkey.Of).
+  // Its chat, by its key (shared/canon.FormatChatKey).
   string chat_key = 2 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
   // What the model wrote, which may quote the messages it cites.
   string content = 3 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
@@ -76,7 +76,7 @@ message MemorySource {
 
 // MemoryServiceListRequest asks for a page of a chat's memories.
 message MemoryServiceListRequest {
-  // The chat, by its key (shared/chatkey.Of).
+  // The chat, by its key (shared/canon.FormatChatKey).
   string chat_key = 1 [
     (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
     (buf.validate.field).string = {
@@ -110,7 +110,7 @@ message MemoryServiceListResponse {
 
 // BySourcesRequest names messages of one chat.
 message BySourcesRequest {
-  // The chat, by its key (shared/chatkey.Of).
+  // The chat, by its key (shared/canon.FormatChatKey).
   string chat_key = 1 [
     (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
     (buf.validate.field).string = {

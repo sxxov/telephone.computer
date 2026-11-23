@@ -45,8 +45,8 @@ var ContentPath = []string{Root + "/server/ingest", Root + "/server/llm"}
 var Encoders = []string{
 	Root + "/server/llm.encode", Root + "/server/llm.encodeForm", Root + "/server/llm.authorize",
 	Root + "/server/ingest.MatchMemories",
-	Root + "/server/replica.credentials", Root + "/server/identity/idtoken.verify",
-	"(" + Root + "/server/identity/idtoken.provider).decode", Root + "/server/identity.LinkDigest",
+	Root + "/server/replica.credentials", Root + "/server/identity/oidc.verify",
+	"(" + Root + "/server/identity/oidc.provider).decode", Root + "/server/identity.LinkDigest",
 	Root + "/server/billing.parseKey", Root + "/server/billing.authorize", Root + "/server/push/fcm.authorize",
 	Root + "/server/push/fcm.encodeMessage", Root + "/core/doorbell.Decode",
 	Root + "/server/google.parseKey", Root + "/server/identity.echoes",
@@ -144,7 +144,7 @@ const Config = Root + "/server/config"
 // rules), the OS push decoder (core/doorbell), and generated code (RFC 8.3). The push relay (server/push) looks the
 // secret in its path up by digest and drops its body unread.
 var Boundaries = []string{
-	Root + "/server/identity/session", Root + "/server/api", Root + "/server/billing", Root + "/server/identity/idtoken",
+	Root + "/server/identity/session", Root + "/server/api", Root + "/server/billing", Root + "/server/identity/oidc",
 	Config, Root + "/server/replica", Root + "/server/llm", Root + "/server/push/fcm", Root + "/server/google",
 	Root + "/server/harden", Root + "/server/alert", Root + "/core/bridge", Root + "/core/doorbell", Replay,
 	Root + "/shared/gen",

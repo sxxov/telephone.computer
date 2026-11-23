@@ -89,7 +89,7 @@ type UploadWindowRequest struct {
 	// carries, so this one decides nothing there. A network's message ids can count up or encode a time, so keys of one
 	// chat can be linked: it is an identifier.
 	WindowKey string `protobuf:"bytes,1,opt,name=window_key,json=windowKey,proto3" json:"window_key,omitempty"`
-	// The chat, by its key (shared/chatkey.Of).
+	// The chat, by its key (shared/canon.FormatChatKey).
 	ChatKey string     `protobuf:"bytes,2,opt,name=chat_key,json=chatKey,proto3" json:"chat_key,omitempty"`
 	Kind    WindowKind `protobuf:"varint,3,opt,name=kind,proto3,enum=api.v1.WindowKind" json:"kind,omitempty"`
 	// The window's messages, in timeline order, within shared/window's TokensMax and MediaBytesMax. The token budget
@@ -770,12 +770,12 @@ func (x *RegisterChatsRequest) GetAccountId() string {
 	return ""
 }
 
-// RegisteredChat is one chat of an account, as shared/chatkey names it.
+// RegisteredChat is one chat of an account, as shared/canon names it.
 type RegisteredChat struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// chatkey.Of: the chat as this account sees it.
+	// canon.FormatChatKey: the chat as this account sees it.
 	ChatKey string `protobuf:"bytes,1,opt,name=chat_key,json=chatKey,proto3" json:"chat_key,omitempty"`
-	// chatkey.CanonicalID: the conversation every participant shares.
+	// canon.FormatCanonicalID: the conversation every participant shares.
 	CanonicalId   string `protobuf:"bytes,2,opt,name=canonical_id,json=canonicalId,proto3" json:"canonical_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -865,7 +865,7 @@ func (*RegisterChatsResponse) Descriptor() ([]byte, []int) {
 // DeleteSourceRequest names messages of one chat that were deleted: for everyone, or from the caller's phone.
 type DeleteSourceRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The chat, by its key (shared/chatkey.Of).
+	// The chat, by its key (shared/canon.FormatChatKey).
 	ChatKey string `protobuf:"bytes,1,opt,name=chat_key,json=chatKey,proto3" json:"chat_key,omitempty"`
 	// The network's message ids, as WindowMessage names them: at most UploadWindowRequest's messages.
 	MessageIds    []string `protobuf:"bytes,2,rep,name=message_ids,json=messageIds,proto3" json:"message_ids,omitempty"`
@@ -957,7 +957,7 @@ func (*DeleteSourceResponse) Descriptor() ([]byte, []int) {
 // RememberRequest is the message to remember, with what it is read with, as a window carries them.
 type RememberRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The chat, by its key (shared/chatkey.Of).
+	// The chat, by its key (shared/canon.FormatChatKey).
 	ChatKey string `protobuf:"bytes,1,opt,name=chat_key,json=chatKey,proto3" json:"chat_key,omitempty"`
 	// The message, at the revision the caller sees.
 	Message *WindowMessage `protobuf:"bytes,2,opt,name=message,proto3" json:"message,omitempty"`
@@ -1085,7 +1085,7 @@ func (x *RememberResponse) GetMemories() []*Memory {
 // ClearMemoriesRequest names the chat whose memories go.
 type ClearMemoriesRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The chat, by its key (shared/chatkey.Of).
+	// The chat, by its key (shared/canon.FormatChatKey).
 	ChatKey       string `protobuf:"bytes,1,opt,name=chat_key,json=chatKey,proto3" json:"chat_key,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

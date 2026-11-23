@@ -45,7 +45,7 @@ import (
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/util/keys"
 
-	"telephone.computer/core/networks/whatsapp/libsignallog"
+	"telephone.computer/core/networks/whatsapp/libsignal"
 )
 
 // MediaHost is the media host the fake names in its answers: a name no resolver knows, which only the fake's HTTP
@@ -119,7 +119,7 @@ func New(t testing.TB) *Server {
 	}
 	setUp.Do(func() {
 		whatsmeow.WACertPubKey = *root.Pub
-		libsignallog.Setup(zerolog.Nop())
+		libsignal.RouteLogger(zerolog.Nop())
 	})
 	ctx, cancel := context.WithCancel(context.Background())
 	s := &Server{t: t, ctx: ctx, intermediate: keys.NewKeyPair(), static: keys.NewKeyPair(), chatPath: chat.Path,

@@ -8,7 +8,7 @@ import (
 	"buf.build/go/protovalidate"
 	"maunium.net/go/mautrix/bridgev2"
 
-	"telephone.computer/shared/pushpayload"
+	"telephone.computer/shared/chime"
 	"telephone.computer/shared/sensitive"
 )
 
@@ -25,7 +25,7 @@ func Decode(payload sensitive.Identifier) (string, *bridgev2.ConnectBackgroundPa
 	if len(raw) == 0 {
 		return "", nil, nil
 	}
-	bell, err := pushpayload.Decode(raw)
+	bell, err := chime.Decode(raw)
 	if err != nil || protovalidate.Validate(bell) != nil {
 		return "", nil, errDoorbell
 	}

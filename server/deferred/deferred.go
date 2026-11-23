@@ -19,8 +19,8 @@ import (
 	serverv1 "telephone.computer/server/gen/server/v1"
 	controldb "telephone.computer/server/store/control/gen"
 	"telephone.computer/shared/backoff"
+	"telephone.computer/shared/database"
 	"telephone.computer/shared/logging"
-	"telephone.computer/shared/sqltx"
 )
 
 // Interval is the longest the ticker waits between reads: how often an idle server reads the queue.
@@ -40,7 +40,7 @@ type Handler func(ctx context.Context, key string, payload []byte) error
 
 // Ticker runs due work.
 type Ticker struct {
-	control  *sqltx.File
+	control  *database.File
 	handlers map[serverv1.DeferredKind]Handler
 	logger   *slog.Logger
 	// firstDue is when the oldest work first fell due, and nextDue when the earliest work is due, in Unix
@@ -62,9 +62,9 @@ func Kinds() iter.Seq[serverv1.DeferredKind] {
 }
 
 // New returns a Ticker over control.db that runs each kind of work with its handler. It fails unless every kind has
-// one, so a row always does: deferred's CHECK holds a row's kind to the binary's own, and sqltx.Up refuses a binary
+// one, so a row always does: deferred's CHECK holds a row's kind to the binary's own, and database.Migrate refuses a binary
 // older than its database.
-func New(control *sqltx.File, handlers map[serverv1.DeferredKind]Handler, logger *slog.Logger) (*Ticker, error) {
+func New(control *database.File, handlers map[serverv1.DeferredKind]Handler, logger *slog.Logger) (*Ticker, error) {
 	for kind := range Kinds() {
 		if _, ok := handlers[kind]; !ok {
 			return nil, fmt.Errorf("deferred: no handler for %s", kind)
@@ -82,7 +82,7 @@ func (t *Ticker) Run(ctx context.Context) {
 	timer := time.NewTimer(Interval)
 	defer timer.Stop()
 	for {
-		commit := t.control.NextCommit()
+		commit := t.control.WaitNextCommit()
 		if err := t.Tick(ctx); err != nil && ctx.Err() == nil {
 			t.logger.Error("deferred tick failed", logging.Attr.Err(err))
 		}

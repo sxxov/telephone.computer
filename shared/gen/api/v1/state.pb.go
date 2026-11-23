@@ -151,7 +151,7 @@ type FundedChats struct {
 	// Whether the caller's Select All is on in a Space paid for now: then every chat of theirs is funded, and keys is
 	// empty.
 	SelectAll bool `protobuf:"varint,1,opt,name=select_all,json=selectAll,proto3" json:"select_all,omitempty"`
-	// The chats the caller assigned one by one to a Space paid for now, by chat key (shared/chatkey), sorted and each
+	// The chats the caller assigned one by one to a Space paid for now, by chat key (shared/canon), sorted and each
 	// once.
 	Keys          []string `protobuf:"bytes,2,rep,name=keys,proto3" json:"keys,omitempty"`
 	unknownFields protoimpl.UnknownFields

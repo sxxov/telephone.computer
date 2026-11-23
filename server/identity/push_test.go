@@ -21,13 +21,13 @@ import (
 	"telephone.computer/server/identity"
 	"telephone.computer/server/identity/session"
 	"telephone.computer/server/push"
+	"telephone.computer/shared/database"
 	"telephone.computer/shared/digest"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/harness/stub"
 	"telephone.computer/shared/sensitive"
-	"telephone.computer/shared/sqltx"
 )
 
 // delivered is a send FCM takes.
@@ -35,7 +35,7 @@ func delivered() stub.Exchange { return firebase.Send(http.StatusOK, firebase.De
 
 // ringing returns identity over f, logging to log, whose challenges go through FCM, which answers sends in turn; and
 // FCM's stub, which firebase.ReadRings reads.
-func ringing(t *testing.T, f *sqltx.File, log io.Writer, sends ...stub.Exchange) (*identity.Service, *http.Client) {
+func ringing(t *testing.T, f *database.File, log io.Writer, sends ...stub.Exchange) (*identity.Service, *http.Client) {
 	sender, client := firebase.New(t, sends...)
 	return serveLanding(f, log, (&bucket.Landing{}).Wait, push.Gateways{FCM: sender}), client
 }

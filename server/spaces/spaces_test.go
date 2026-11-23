@@ -22,11 +22,11 @@ import (
 	"telephone.computer/server/spaces"
 	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
-	"telephone.computer/shared/chatkey"
+	"telephone.computer/shared/canon"
+	"telephone.computer/shared/database"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
 	"telephone.computer/shared/harness/templates"
-	"telephone.computer/shared/sqltx"
 )
 
 // control is control.db as the server opens it.
@@ -36,14 +36,14 @@ var control = templates.New(store.OpenControl)
 const space, other = "00000000-0000-4000-8000-00000000000a", "00000000-0000-4000-8000-00000000000b"
 
 var (
-	chatA = chatkey.Of("testnet", "login", "a")
-	chatB = chatkey.Of("testnet", "login", "b")
-	chatC = chatkey.Of("testnet", "login", "c") // never assigned
+	chatA = canon.FormatChatKey("testnet", "login", "a")
+	chatB = canon.FormatChatKey("testnet", "login", "b")
+	chatC = canon.FormatChatKey("testnet", "login", "c") // never assigned
 )
 
 // signedIn adds user to f, signed in through provider, and returns ctx as a call runs as them once the gate has
 // admitted it.
-func signedIn(ctx context.Context, f *sqltx.File, user string, provider apiv1.Provider) (context.Context, error) {
+func signedIn(ctx context.Context, f *database.File, user string, provider apiv1.Provider) (context.Context, error) {
 	token, _, err := disk.SignIn(ctx, f, user, provider)
 	if err != nil {
 		return nil, err
@@ -52,7 +52,7 @@ func signedIn(ctx context.Context, f *sqltx.File, user string, provider apiv1.Pr
 }
 
 // reads is whether user may read, through the test Space, the memories they keep of chat: authz's answer.
-func reads(ctx context.Context, f *sqltx.File, user, chat string) (bool, error) {
+func reads(ctx context.Context, f *database.File, user, chat string) (bool, error) {
 	r := authz.Resource{Space: space, Owner: user, Chat: chat}
 	_, err := handler.Check(ctx, f, user, authz.ReadMemories, r)
 	if connect.CodeOf(err) == connect.CodePermissionDenied && errors.Is(err, authz.ErrNotShared) {
@@ -62,7 +62,7 @@ func reads(ctx context.Context, f *sqltx.File, user, chat string) (bool, error) 
 }
 
 // view is what GetState shows user of their Spaces, and their state version.
-func view(ctx context.Context, f *sqltx.File, user string) (found []*apiv1.Space, version int64, err error) {
+func view(ctx context.Context, f *database.File, user string) (found []*apiv1.Space, version int64, err error) {
 	v, err := handler.ListSpaces(ctx, f, user)
 	if err != nil {
 		return nil, 0, err

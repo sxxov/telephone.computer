@@ -42,7 +42,7 @@ type Format struct {
 
 // Formats are the formats the check refuses. A Mach-O file's number is in its target's byte order, so both are; Java's
 // class files start as a universal Mach-O does, and are compiled code too. A jar, an aar, an apk or an ipa is a zip
-// archive. Every store here keeps its database in WAL mode (shared/sqltx), so a copy taken while it runs holds its
+// archive. Every store here keeps its database in WAL mode (shared/database), so a copy taken while it runs holds its
 // newest commits in the write-ahead log beside it, whose header names no database. The standard library names
 // Mach-O's and ELF's numbers; the rest are below.
 var Formats = slices.Concat(

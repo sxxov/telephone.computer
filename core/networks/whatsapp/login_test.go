@@ -9,7 +9,7 @@ import (
 	"telephone.computer/core/core"
 	"telephone.computer/core/harness/phone"
 	"telephone.computer/core/networks/whatsapp"
-	"telephone.computer/shared/chatkey"
+	"telephone.computer/shared/canon"
 )
 
 // The core links WhatsApp by pairing code through the generic login steps alone, as the apps' one set of login
@@ -69,7 +69,7 @@ func TestTheCoreLinksWhatsAppByPairingCodeThroughTheGenericSteps(t *testing.T) {
 		}
 
 		done := <-steps
-		want := chatkey.AccountKey(network.Connector.GetName().NetworkID, user)
+		want := canon.FormatAccountKey(network.Connector.GetName().NetworkID, user)
 		if got := done.GetKind().GetComplete().GetAccountKey(); got != want {
 			t.Fatalf("the typed code gave %v; want the login complete as the account", done)
 		}

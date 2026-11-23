@@ -31,13 +31,13 @@ func TestUnique(t *testing.T) {
 }
 
 func TestParseAndFormat(t *testing.T) {
-	text := "# header\n\nrules: sizes networks\n2 networks shared/chatkey/chatkey.go#CanonicalID\n1 sizes core/a.go#\n"
+	text := "# header\n\nrules: sizes networks\n2 networks shared/canon/canon.go#CanonicalID\n1 sizes core/a.go#\n"
 	file, err := baselines.Parse(strings.NewReader(text))
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := []baselines.Entry{
-		{Key: key("networks", "shared/chatkey/chatkey.go", "CanonicalID"), Count: 2},
+		{Key: key("networks", "shared/canon/canon.go", "CanonicalID"), Count: 2},
 		{Key: key("sizes", "core/a.go", ""), Count: 1},
 	}
 	if !slices.Equal(file.Entries, want) || !slices.Equal(file.Rules, []string{"sizes", "networks"}) {
@@ -47,7 +47,7 @@ func TestParseAndFormat(t *testing.T) {
 	if err := baselines.Format(&out, "header", file); err != nil {
 		t.Fatal(err)
 	}
-	formatted := "# header\nrules: networks sizes\n1 sizes core/a.go#\n2 networks shared/chatkey/chatkey.go#CanonicalID\n"
+	formatted := "# header\nrules: networks sizes\n1 sizes core/a.go#\n2 networks shared/canon/canon.go#CanonicalID\n"
 	if out.String() != formatted {
 		t.Fatalf("Format = %q, want %q", out.String(), formatted)
 	}

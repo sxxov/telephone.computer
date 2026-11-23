@@ -1,7 +1,7 @@
 import CoreClient
 import Foundation
 
-/// StreamTransport answers ObserveTimeline with the fake stream tools/faketimeline writes (mise run
+/// StreamTransport answers ObserveTimeline with the fake stream tools/timeline writes (mise run
 /// build:fake-timeline), bundled as timeline.pb: its length-delimited ObserveTimelineResponse messages, which the
 /// generated client splits (delimited) and decodes as it does the core's. The snapshot comes at once. The rest come one
 /// per interval while the gate is open (live), or all at once, after which the stream ends (preload).

@@ -10,9 +10,9 @@ import (
 	"time"
 
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
+	"telephone.computer/shared/database"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/harness/stub"
-	"telephone.computer/shared/sqltx"
 )
 
 const day = 24 * time.Hour
@@ -150,7 +150,7 @@ func TestPlayNotificationsMoveTheSubscriptionAndItsSpace(t *testing.T) {
 					playBody(step.state, "team", ana, start.Add(step.expires), nil)))
 			}
 		}
-		b, err := newBench(t.Context(), func() *sqltx.File { return control.Open(t) }, stub.New(t, exchanges...))
+		b, err := newBench(t.Context(), func() *database.File { return control.Open(t) }, stub.New(t, exchanges...))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -199,7 +199,7 @@ func TestAPlayUpgradePaysForTheSpaceOfThePurchaseItReplaces(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		now := time.Now()
 		const upgraded = "token-of-the-upgrade"
-		b, err := newBench(t.Context(), func() *sqltx.File { return control.Open(t) }, stub.New(t,
+		b, err := newBench(t.Context(), func() *database.File { return control.Open(t) }, stub.New(t,
 			tokenExchange(now, "ya29.a"),
 			purchaseRead(purchaseToken, 200, playBody("SUBSCRIPTION_STATE_ACTIVE", "personal", ana, now.Add(month), nil)),
 			googleKeys(),
@@ -269,7 +269,7 @@ func TestNotificationsAtOnceLeaveTheNewestWord(t *testing.T) {
 // linked is a bench whose App Store subscription apple1, bought by ana now, active for a month, pays for family.
 func linked(t *testing.T) (*bench, error) {
 	now := time.Now()
-	b, err := newBench(t.Context(), func() *sqltx.File { return control.Open(t) },
+	b, err := newBench(t.Context(), func() *database.File { return control.Open(t) },
 		stub.New(t, appleAnswers(apple1, product, ana)(now)...))
 	if err != nil {
 		return nil, err

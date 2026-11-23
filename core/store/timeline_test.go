@@ -10,7 +10,7 @@ import (
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	coredb "telephone.computer/core/store/gen"
-	"telephone.computer/shared/chatkey"
+	"telephone.computer/shared/canon"
 )
 
 // part is a message part in seedKey's chat with the network id id and the part id partID, which replies to the
@@ -210,7 +210,7 @@ var quoteCases = map[string]struct {
 				return err
 			}
 			other, err := q.UpsertChat(context.Background(), coredb.UpsertChatParams{
-				Key: chatkey.Of(testNetwork, "login", "elsewhere"), AccountID: account, Capabilities: "{}"})
+				Key: canon.FormatChatKey(testNetwork, "login", "elsewhere"), AccountID: account, Capabilities: "{}"})
 			if err != nil {
 				return err
 			}

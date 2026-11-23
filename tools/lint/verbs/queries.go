@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"telephone.computer/tools/baselines"
-	"telephone.computer/tools/internal/sqlcconfig"
+	"telephone.computer/tools/internal/sqlc"
 	"telephone.computer/tools/lint"
 )
 
@@ -27,14 +27,14 @@ func (r rule) checkQueries(root string) ([]baselines.Finding, error) {
 	if err != nil {
 		return nil, err
 	}
-	entries, err := sqlcconfig.Parse(config)
+	entries, err := sqlc.Parse(config)
 	if err != nil {
 		return nil, fmt.Errorf("sqlc.yaml: %w", err)
 	}
 	var files []string
 	for _, entry := range entries {
 		for _, queries := range entry.Queries {
-			found, err := sqlcconfig.ListQueryFiles(root, queries)
+			found, err := sqlc.ListQueryFiles(root, queries)
 			if err != nil {
 				return nil, err
 			}
@@ -59,7 +59,7 @@ func (r rule) checkQueryFile(root, file string) ([]baselines.Finding, error) {
 	}
 	var findings []baselines.Finding
 	for i, line := range strings.Split(string(text), "\n") {
-		match := sqlcconfig.QueryHeader.FindStringSubmatch(line)
+		match := sqlc.QueryHeader.FindStringSubmatch(line)
 		if match == nil {
 			continue
 		}

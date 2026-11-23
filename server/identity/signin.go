@@ -11,7 +11,7 @@ import (
 
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	"telephone.computer/server/authz"
-	"telephone.computer/server/identity/idtoken"
+	"telephone.computer/server/identity/oidc"
 	"telephone.computer/server/identity/session"
 	"telephone.computer/server/store/control"
 	controldb "telephone.computer/server/store/control/gen"
@@ -25,7 +25,7 @@ var errSignedIn = errors.New("the ID token has signed in already: sign in with t
 
 // SignIn checks the request's ID token and signs its device in: the person the token names, created at their first
 // sign-in, gets a new device and its session, in the transaction that takes the token's nonce. A token that does not
-// pass answers idtoken's refusal, Unauthenticated, saying which check failed; the provider's keys out of reach answer
+// pass answers oidc's refusal, Unauthenticated, saying which check failed; the provider's keys out of reach answer
 // Unavailable.
 func (s *Service) SignIn(ctx context.Context, req apiv1server.SignInRequest) (*apiv1.SignInResponse, error) {
 	who, err := s.check(ctx, req.Provider, req.IdToken, req.Nonce)
@@ -81,25 +81,25 @@ func (s *Service) keepEmail(ctx context.Context, q *controldb.Queries, user, ema
 }
 
 // check checks a provider's ID token and the nonce behind it, as SignIn and DeleteAccount take them. A token that does
-// not pass answers idtoken's refusal, Unauthenticated, saying which check failed; the provider's keys out of reach
+// not pass answers oidc's refusal, Unauthenticated, saying which check failed; the provider's keys out of reach
 // answer Unavailable.
 func (s *Service) check(ctx context.Context, provider apiv1.Provider, token, nonce sensitive.Secret) (
-	idtoken.Identity, error,
+	oidc.Identity, error,
 ) {
 	who, err := s.tokens.Check(ctx, provider, token, nonce, time.Now())
-	if errors.Is(err, idtoken.ErrUnavailable) {
-		return idtoken.Identity{}, connect.NewError(connect.CodeUnavailable,
+	if errors.Is(err, oidc.ErrUnavailable) {
+		return oidc.Identity{}, connect.NewError(connect.CodeUnavailable,
 			errors.New("the provider's signing keys are out of reach: sign in again in a minute"))
 	}
-	return who, err // a *connect.Error of idtoken's own, whose text is its check's
+	return who, err // a *connect.Error of oidc's own, whose text is its check's
 }
 
 // take takes the nonce of who's token through q, the call's write, at now, which the write read once the writer was
 // the call's: a token past its time by then is refused, and so is one whose nonce was taken before. A sign-in that
 // committed while this one waited read its clock earlier, so the nonces it forgot are of tokens already past their time
 // then, and so at now.
-func take(ctx context.Context, q *controldb.Queries, who idtoken.Identity, now time.Time) error {
-	if err := who.ValidAt(now); err != nil {
+func take(ctx context.Context, q *controldb.Queries, who oidc.Identity, now time.Time) error {
+	if err := who.CheckValidAt(now); err != nil {
 		return err
 	}
 	if err := q.ForgetSignInNonces(ctx, now.UnixMilli()); err != nil {

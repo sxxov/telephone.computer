@@ -55,13 +55,13 @@ description: Review a branch before it merges for a bug, a second implementation
 
 ## Reference
 - `docs/architecture/rfc-v3.md`: §11.5 (the items), §8.1 and §8.3 (commit order), §8.3 (boundaries), §8.4 (owners).
-- `shared/chatkey/chatkey.go#Of`: an owner as item 2 expects one, a derived value computed once for core and server.
+- `shared/canon/canon.go#FormatChatKey`: an owner as item 2 expects one, a derived value computed once for core and server.
 - `tools/audit/reimpl/reimpl.go#Analyzer`: what the audit already counts against `shared/`; the review finds the rest.
 
 ## Done when
 - The verdict file's first line is `PASS` or `BLOCK`, and each blocking finding names item C, S, 2, 3 or 4, a
   `path:line`, the owner, boundary or breaking input, and the fix. Each `path:line` shows the finding.
-- A copy of `shared/chatkey/chatkey.go#Of` under a new name in `server/` gets `BLOCK`, item 2; in a test, a NIT line.
+- A copy of `shared/canon/canon.go#FormatChatKey` under a new name in `server/` gets `BLOCK`, item 2; in a test, a NIT line.
 - A commit that changes `schema/` and code together gets a PROPOSE line naming its hash.
 - A new `func chatOf(room id.RoomID) (int64, bool)` with a comment saying what it parses gets `BLOCK`, item S; fix:
   `parseChatRoomID`, and the comment goes.

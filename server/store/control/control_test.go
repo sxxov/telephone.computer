@@ -13,9 +13,9 @@ import (
 	"telephone.computer/server/store"
 	"telephone.computer/server/store/control"
 	controldb "telephone.computer/server/store/control/gen"
+	"telephone.computer/shared/database"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/harness/templates"
-	"telephone.computer/shared/sqltx"
 )
 
 // listMigrationsBefore returns control.db's migrations that come before the named one.
@@ -44,7 +44,7 @@ func TestWorkScheduledBeforeKindsWereAnEnumSurvivesTheirMigration(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := sqltx.Up(t.Context(), old, listMigrationsBefore(t, "0010_deferred_kinds.sql")); err != nil {
+	if _, err := database.Migrate(t.Context(), old, listMigrationsBefore(t, "0010_deferred_kinds.sql")); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := old.ExecContext(t.Context(),

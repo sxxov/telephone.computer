@@ -14,7 +14,7 @@ import (
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	coredb "telephone.computer/core/store/gen"
-	"telephone.computer/shared/chatkey"
+	"telephone.computer/shared/canon"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 )
 
@@ -78,7 +78,7 @@ func TestTheChatsRowCarriesWhatItsBarDraws(t *testing.T) {
 				}
 				snapshot, err := next(observeChat(t, s, "chat"))
 				want := proto.CloneOf(tc.want)
-				want.Key, want.AccountKey = inboxKey("chat"), chatkey.AccountKey(testNetwork, "login")
+				want.Key, want.AccountKey = inboxKey("chat"), canon.FormatAccountKey(testNetwork, "login")
 				want.NetworkName, want.Capabilities = "Test Network", &corev1.ChatCapabilities{}
 				want.History = &corev1.ChatHistory{TotalEstimated: true, Sync: corev1.HistorySync_HISTORY_SYNC_DEFAULT}
 				if rows := snapshot.GetRows(); err != nil || !snapshot.GetSnapshot() || len(rows) != 1 ||

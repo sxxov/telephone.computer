@@ -7,7 +7,7 @@ import XCTest
 /// Xcode has, in each variant its snapshots draw in. The catalogue app is launched once a page and variant, on the
 /// page alone, by its name, at the variant's appearance and text size; the audit runs on each screenful, scrolling
 /// down until the page ends. With AUDIT_FINDINGS naming a folder (TEST_RUNNER_AUDIT_FINDINGS through xcodebuild, as
-/// test:ios-l3 sets it), each page and variant's findings are written there, and tools/cmd/iosaudit holds them to
+/// test:ios-l3 sets it), each page and variant's findings are written there, and tools/cmd/accessibility holds them to
 /// tools/baselines/iosaudit.txt; without it, each finding fails the test. The class is nonisolated, as XCTestCase is,
 /// and its tests drive the app from the main actor.
 nonisolated class AccessibilityAuditTests: XCTestCase {
@@ -33,7 +33,7 @@ nonisolated class AccessibilityAuditTests: XCTestCase {
     private static let screenfuls = 40
 
     /// Every page the catalogue holds, by the name the app opens it by, or those AUDIT_PAGES names, comma-separated, to
-    /// audit a few again; tools/cmd/iosaudit fails a run that left a page out.
+    /// audit a few again; tools/cmd/accessibility fails a run that left a page out.
     @MainActor static var pages: [String] {
         let all = Catalogue.boards.map(\.name) + CatalogueScreen.all.map(\.id)
         guard let some = ProcessInfo.processInfo.environment["AUDIT_PAGES"] else {
@@ -59,7 +59,7 @@ nonisolated class AccessibilityAuditTests: XCTestCase {
                     let (found, screenfuls) = try audit(page, in: variant)
                     try report(found, of: page, in: variant, screenfuls: screenfuls, since: start)
                 } catch {
-                    // No report, so tools/cmd/iosaudit fails the run too; the next page still runs.
+                    // No report, so tools/cmd/accessibility fails the run too; the next page still runs.
                     XCTFail("\(page) in \(variant.name): the audit did not finish: \(error.localizedDescription)")
                 }
             }
@@ -140,7 +140,7 @@ nonisolated class AccessibilityAuditTests: XCTestCase {
         start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.1)
     }
 
-    /// Writes one page and variant's findings for tools/cmd/iosaudit, or fails on each when no folder is named.
+    /// Writes one page and variant's findings for tools/cmd/accessibility, or fails on each when no folder is named.
     @MainActor private func report(
         _ found: [AuditFinding], of page: String, in variant: Variant, screenfuls: Int, since start: Date
     ) throws {
@@ -231,7 +231,7 @@ struct AuditFinding: Encodable {
     @MainActor init(_ issue: XCUIAccessibilityAuditIssue) {
         rule = AccessibilityAuditTests.rules.first { $0.type == issue.auditType }?.name ?? "unknown"
         let label = issue.element.map { $0.label.isEmpty ? "an element with no label" : $0.label } ?? "no element"
-        // One line, as tools/cmd/iosaudit prints each finding: a label of several lines reads as one.
+        // One line, as tools/cmd/accessibility prints each finding: a label of several lines reads as one.
         message = "\(issue.compactDescription): \(label)".split(whereSeparator: \.isNewline).joined(separator: " ")
     }
 }

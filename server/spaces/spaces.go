@@ -20,8 +20,8 @@ import (
 	"telephone.computer/server/identity/session"
 	"telephone.computer/server/store/control"
 	controldb "telephone.computer/server/store/control/gen"
+	"telephone.computer/shared/database"
 	apiv1 "telephone.computer/shared/gen/api/v1"
-	"telephone.computer/shared/sqltx"
 )
 
 // ErrSelectAll is why Unassign refuses while the caller's Select All is on in the Space. Taking a chat out of Select
@@ -32,7 +32,7 @@ var ErrSelectAll = errors.New("the caller's Select All shares every chat of thei
 
 // Service serves SpaceService.
 type Service struct {
-	control *sqltx.File
+	control *database.File
 	// landed returns once the bucket holds a copy of control.db with every write committed before it
 	// (replica.Landed), or refuses.
 	landed func(context.Context) error
@@ -43,7 +43,7 @@ type Service struct {
 // New returns the Service over control, which waits on landed before a call that removes access answers. With
 // paymentBypass on, as only a dev or staging server may have it (config.Load), every Space is paid for from its
 // creation, with no end, until billing lands.
-func New(control *sqltx.File, landed func(context.Context) error, paymentBypass bool) *Service {
+func New(control *database.File, landed func(context.Context) error, paymentBypass bool) *Service {
 	return &Service{control: control, landed: landed, paymentBypass: paymentBypass}
 }
 

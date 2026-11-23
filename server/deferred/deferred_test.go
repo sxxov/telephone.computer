@@ -17,10 +17,10 @@ import (
 	serverv1 "telephone.computer/server/gen/server/v1"
 	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
+	"telephone.computer/shared/database"
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/harness/templates"
 	"telephone.computer/shared/logging"
-	"telephone.computer/shared/sqltx"
 )
 
 // control is control.db as the server opens it.
@@ -35,7 +35,7 @@ const doorbell = serverv1.DeferredKind_DEFERRED_KIND_DOORBELL
 const keyed = "boom:key-" + sink.Sentinel
 
 // due reads the work due by at, through the ticker's own query.
-func due(ctx context.Context, f *sqltx.File, at time.Time) (rows []controldb.DueDeferredRow, err error) {
+func due(ctx context.Context, f *database.File, at time.Time) (rows []controldb.DueDeferredRow, err error) {
 	err = f.Read(ctx, func(tx *sql.Tx) (err error) {
 		rows, err = controldb.New(tx).DueDeferred(ctx, controldb.DueDeferredParams{DueAt: at.UnixMilli(), Limit: 1000})
 		return err
@@ -44,7 +44,7 @@ func due(ctx context.Context, f *sqltx.File, at time.Time) (rows []controldb.Due
 }
 
 // scheduleIn schedules work in a write of its own, as a request does.
-func scheduleIn(ctx context.Context, f *sqltx.File, work controldb.ScheduleDeferredParams) error {
+func scheduleIn(ctx context.Context, f *database.File, work controldb.ScheduleDeferredParams) error {
 	return f.Write(ctx, func(tx *sql.Tx) error { return controldb.New(tx).ScheduleDeferred(ctx, work) })
 }
 
@@ -62,7 +62,7 @@ type tick struct {
 
 // handler is the cases' handler, which tells run the key it runs, and then does what the key's prefix says: ok:
 // succeeds, fail: fails, boom: panics with its payload the first time it runs the key, and chain: replaces ok:b's work.
-func handler(f *sqltx.File, run func(key string) (first bool)) map[serverv1.DeferredKind]Handler {
+func handler(f *database.File, run func(key string) (first bool)) map[serverv1.DeferredKind]Handler {
 	return map[serverv1.DeferredKind]Handler{doorbell: func(ctx context.Context, key string, payload []byte) error {
 		first := run(key)
 		switch does, _, _ := strings.Cut(key, ":"); does {
@@ -83,7 +83,7 @@ func handler(f *sqltx.File, run func(key string) (first bool)) map[serverv1.Defe
 
 // newTicker is New's Ticker over f, or fails the test. The cases schedule doorbells alone, so every other kind's
 // handler fails: a case that ran one would say so.
-func newTicker(t *testing.T, f *sqltx.File, handlers map[serverv1.DeferredKind]Handler, logger *slog.Logger) *Ticker {
+func newTicker(t *testing.T, f *database.File, handlers map[serverv1.DeferredKind]Handler, logger *slog.Logger) *Ticker {
 	handlers = maps.Clone(handlers)
 	handlers[serverv1.DeferredKind_DEFERRED_KIND_STORE_RECHECK] = func(context.Context, string, []byte) error {
 		return errors.New("no case schedules a store recheck")
@@ -268,7 +268,7 @@ func TestRunRunsWorkAsItFallsDue(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "control.db")
-		var handles [2]*sqltx.File // the server's, and another process's
+		var handles [2]*database.File // the server's, and another process's
 		for i := range handles {
 			f, err := store.OpenControl(t.Context(), path)
 			if err != nil {
@@ -282,7 +282,7 @@ func TestRunRunsWorkAsItFallsDue(t *testing.T) {
 			handles[i] = f
 		}
 		db, other := handles[0], handles[1]
-		schedule := func(f *sqltx.File, key string, after time.Duration) {
+		schedule := func(f *database.File, key string, after time.Duration) {
 			if err := scheduleIn(t.Context(), f, controldb.ScheduleDeferredParams{
 				Kind: doorbell, Key: key, DueAt: time.Now().Add(after).UnixMilli(), Payload: []byte{},
 			}); err != nil {
@@ -333,7 +333,7 @@ func TestWorkIsClaimedBeforeItsHandlerRuns(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "control.db")
-		var handles [2]*sqltx.File // the server's, and the restarted server's
+		var handles [2]*database.File // the server's, and the restarted server's
 		for i := range handles {
 			f, err := store.OpenControl(t.Context(), path)
 			if err != nil {

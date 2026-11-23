@@ -7,7 +7,7 @@ import (
 	apiv1 "telephone.computer/shared/gen/api/v1"
 )
 
-// A WhatsApp group's chat key, as chatkey.Of derives it.
+// A WhatsApp group's chat key, as canon.FormatChatKey derives it.
 const groupChat = "761be09ba247188ea422c78cad02893427589f8fde428069c8e14d6640572cb6"
 
 const (

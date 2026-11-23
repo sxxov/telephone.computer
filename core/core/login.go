@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"telephone.computer/shared/chatkey"
+	"telephone.computer/shared/canon"
 
 	"maunium.net/go/mautrix/bridgev2"
 
@@ -388,7 +388,7 @@ func (l *login) advance(step *bridgev2.LoginStep, err error) loginNext {
 		l.n++
 		l.show(&corev1.LoginStep{Key: step.StepID + "#" + strconv.Itoa(l.n), Instructions: step.Instructions,
 			Kind: &corev1.LoginStepKind{Kind: &corev1.LoginStepKind_Complete_{Complete: &corev1.LoginStepKind_Complete{
-				AccountKey: chatkey.AccountKey(l.network, string(step.CompleteParams.UserLoginID))}}}}, nil)
+				AccountKey: canon.FormatAccountKey(l.network, string(step.CompleteParams.UserLoginID))}}}}, nil)
 		l.over = true
 		l.cancel()
 		return completed

@@ -590,7 +590,7 @@ type MatchingMemoriesRow struct {
 }
 
 // Space search's BM25 candidates (RFC 7.5): the active memories of chats, a JSON array of chat keys, whose content
-// matches an FTS5 expression of searchtext's, best first. Each row is matched with the expression of the format that
+// matches an FTS5 expression of tokenizer's, best first. Each row is matched with the expression of the format that
 // indexed it: source_match in a rebuild's open range, target_match outside it. The state row is the outer loop of each
 // CROSS JOIN, so an empty expression never opens the FTS5 cursor. While a range is open each side is ranked by its own
 // expression's BM25, so the order among candidates may differ from before and after: the same rows are found while the
@@ -963,7 +963,7 @@ type SearchFormatsRow struct {
 }
 
 // The rebuild's state as MatchingMemories' plans need it. The content path reads a tenant file through these queries
-// alone (server/ingest's depguard list), so it cannot take shared/searchtext/rebuild's.
+// alone (server/ingest's depguard list), so it cannot take shared/tokenizer/rebuild's.
 func (q *Queries) SearchFormats(ctx context.Context) (SearchFormatsRow, error) {
 	row := q.db.QueryRowContext(ctx, searchFormats)
 	var i SearchFormatsRow

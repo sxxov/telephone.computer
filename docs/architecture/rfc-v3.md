@@ -484,7 +484,7 @@ upload(window_key, chat_id, kind, range, file, state, accepted_at, next_at)  -- 
 draft(chat_id, text, reply_to, revision)             app_state(key, value)   -- first-run progress, recent searches
 setup_fact(id, state, reason, since, budget)         -- C131's checklist, one per device
 server_cache(key, etag, version, body, fetched_at)   -- state, chat state, suggestions, memory marks
-message_fts                                          -- FTS5 with the C105 tokenizer from shared/searchtext
+message_fts                                          -- FTS5 with the C105 tokenizer from shared/tokenizer
 ```
 
 - **Rows name their chat by `chat.id`**, a local integer that never leaves the device. The core API and the server
@@ -1286,7 +1286,7 @@ needed, is the one file each rule exempts.
 | Web push → server | The push relay (`server/push`), a route admitted without a session: the secret in its path, whose digest alone finds an endpoint; its body, read through `http.MaxBytesReader` and dropped unread, and its headers, never read; a refusal quotes nothing, and the route is logged by its pattern, never its path | A doorbell owed to the endpoint's device, naming its login |
 | FCM → server | `server/push/fcm`, FCM's one client, with the access tokens `server/google` gives: a send's status, whose 404, or a 400 whose error detail names the field `message.token` and nothing else of the answer, says the token reaches no install, while any other refusal fails the send for a retry; a refusal quotes nothing | A doorbell rung, or dropped as one no install takes |
 | Google token endpoint → server | `server/google`, the one source of a service account's access tokens: the endpoint's answer, refused whole unless it is a 200 of at most 64 KiB that decodes, holding an access token every byte of which is printable ASCII (0x21 to 0x7E) and a lifetime over a minute; a refusal names the status alone and quotes nothing | A token held until a minute before it ends, an hour at most |
-| Identity providers → server | `server/identity/idtoken`: the token's signature against its provider's published keys, then issuer, audience, expiry, issue time and nonce; a refusal quotes nothing | A verified identity; `SignIn` takes its nonce once |
+| Identity providers → server | `server/identity/oidc`: the token's signature against its provider's published keys, then issuer, audience, expiry, issue time and nonce; a refusal quotes nothing | A verified identity; `SignIn` takes its nonce once |
 | Environment → server | `server/config.Load`, once at boot, which names each variable that is unset or does not parse, never its value | One typed `Config`; no other code of ours reads the environment. The Go runtime and libraries read a few variables of their own (`GOTRACEBACK`, `GODEBUG`, crypto/x509's certificate files, proxies, the AWS SDK's own), which `server/config`'s doc lists, and the deploy sets none of them |
 | Machine and build → server | `server/harden`'s `Process`, once at boot, before any file in the data directory is opened: on Linux, after dropping root, it fails the boot while any of the process's uids or gids is root's, or when the machine has swap; elsewhere it fails the boot when it runs as root. `server/alert`'s `Disk`, at each check: a file system that reports no blocks is an unreadable use, never 0%. `server/harden`'s `Trimmed`, which `server/sentry`'s `New` calls when reports are on: the binary's build information holds `-trimpath=true`, or no client reports and the server does not boot; a refusal quotes nothing | The server runs as `harden.User` on a machine with no swap, and no other code reads the process's ids or the machine's swap; the disk alert compares a whole percent; a report names each frame's file by its import path, never by where the build machine keeps it, and no other code reads the build information |
 | Bucket → server | `server/replica`'s restore: it accepts only the keys `control.db` and `tenants/<id>.db`, whose id is not empty, holds no separator and gives back the same name through `store.TenantName`; any other key fails the boot | Files written only inside the data directory, which `store.Open` then opens as its own |
@@ -1315,7 +1315,7 @@ answer for.
 | --- | --- | --- |
 | Chat key, canonical ids, digests, `window_key` | `shared/` (Go), used by core and server | No other implementation, in any language |
 | Display names (C122) | `core/store` (`person`) | The UI renders `ObserveChat`'s fields |
-| Search tokenization (C105) | `shared/searchtext` | — |
+| Search tokenization (C105) | `shared/tokenizer` | — |
 | Space search (fan-out, deadlines, candidates, rerank, coverage) | `server/search` | — |
 | Timeline order, edits, pending sends, receipts, quotes | `core` | UIs apply diffs |
 | Entitlement and Space authorization (reads and writes) | `server/authz` (one door) | — |
@@ -1599,7 +1599,7 @@ names no longer exists.**
 | `add-screen` (an iOS and Android pair) | Chats (list), Conversation (composer flow), Link a network (multi-step) |
 | `add-design-component` | Bubble |
 | `add-test` | One template per tier (§9.4) |
-| `add-tool-test` | An analyzer's marked test (`nosleep`) and an arch test (`tools/storecheck`) |
+| `add-tool-test` | An analyzer's marked test (`nosleep`) and an arch test (`tools/migrations`) |
 | `change-prompt-or-model` | An extraction prompt revision with evals |
 | `add-lint-rule` | The `sensitive` analyzer |
 | `refactor-proposal` | A template of at most 40 lines: the duplicate or friction (`path:line`), its owner, the steps, the audit delta |
@@ -1924,7 +1924,7 @@ says that closing another route to what a rule already forbids is not a lint con
 architect's decision on V1-25's review). §6.2 lists both apps' projects as they are, the core binding, build-logic
 and the lint rules included, and §12 points to it. §7.7 and §7.9 make `SignIn` register the device, whose row holds
 its session, so `DeviceService` has no `Register` (proposal 0006); §8.3 adds identity providers' tokens, verified by
-`server/identity/idtoken`. On the chief architect's decisions on V2-06's review, §5.6 has the lifecycle drive
+`server/identity/oidc`. On the chief architect's decisions on V2-06's review, §5.6 has the lifecycle drive
 bridgev2's own calls, with only the probe added; `Background` takes a deadline and answers once no login is connected
 and no transaction is open, and `Foreground` ends a running `Background` or `Wake`. §5.5 bounds every host call by its
 caller's deadline. On the chief architect's decisions on V1-12's review, §7.2 makes `server/replica`'s whole-file
@@ -2043,7 +2043,7 @@ a real platform. Ids are from `01-requirements.md` §3.1 (to become `docs/produc
 | CH-8 (composer, one draft per chat) | §5.4 `draft`, §6.4 | L1, L3 | G4 |
 | CH-9 (media, clearable cache, pinned pending files) | §5.3 outgoing and the connector's media, §5.4 `media` | L2, L1 | G5 |
 | CH-10 (chat settings from the source) | §5.3 room state and capabilities; admin actions as Matrix events through `QueueMatrixEvent` | L2 | G5 |
-| CH-11 (search, C105) | §5.4 FTS, `shared/searchtext` | L1 | G5 |
+| CH-11 (search, C105) | §5.4 FTS, `shared/tokenizer` | L1 | G5 |
 | CH-12 (motion, no jumps) | §6.4, §6.5 | the jank harness, L3, L6 | G3, G4 |
 | CH-13 (event-driven updates) | §5.5 observed queries, §7.8 | L4, L6 | G4 |
 | CH-14 (the home screen, new chat) | §5.5 `StartChat`, §6.3 | L2, L3, L6 | G4 |

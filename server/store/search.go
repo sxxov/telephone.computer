@@ -7,14 +7,14 @@ import (
 	"log/slog"
 
 	tenantdb "telephone.computer/server/store/tenant/gen"
+	"telephone.computer/shared/database"
 	"telephone.computer/shared/logging"
-	"telephone.computer/shared/searchtext/rebuild"
-	rebuilddb "telephone.computer/shared/searchtext/rebuild/gen"
-	"telephone.computer/shared/sqltx"
+	"telephone.computer/shared/tokenizer/rebuild"
+	rebuilddb "telephone.computer/shared/tokenizer/rebuild/gen"
 )
 
 // isSearchRebuildOpen reports whether the tenant file f has a search rebuild's range open, for the boot to list it.
-func isSearchRebuildOpen(ctx context.Context, f *sqltx.File) (open bool, err error) {
+func isSearchRebuildOpen(ctx context.Context, f *database.File) (open bool, err error) {
 	err = f.Read(ctx, func(tx *sql.Tx) error {
 		state, err := rebuilddb.New(tx).SearchRebuildProgress(ctx)
 		open = state.Cursor < state.HighWater

@@ -2,7 +2,7 @@ import XCTest
 
 /// The timeline benchmark's measurements, each run once per candidate list on the fake stream:
 /// - flings: XCTest's scroll, hitch, CPU and memory metrics over fast flings through the loaded chat (as many rows as
-///   tools/faketimeline's harnessRows), and again while the stream plays. The Simulator records no hitches for XCTest,
+///   tools/timeline's harnessRows), and again while the stream plays. The Simulator records no hitches for XCTest,
 ///   so the app's frame pacer counts them too, attached to the result as TIMELINE-HITCHES <list> <stream>;
 /// - jumps: the app's jump meter over the stream at the bottom, while reading history, and through the keyboard and
 ///   the reply sheet. Its summary and incidents are attached to the result as TIMELINE-JUMPS <list>.

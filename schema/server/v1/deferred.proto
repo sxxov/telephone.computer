@@ -47,6 +47,6 @@ message StoreRecheck {
 message Erasure {
   // The deleted account's id: deletion_log.user_id.
   string user_id = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
-  // Each chat the account registered, by its key (shared/chatkey), in order.
+  // Each chat the account registered, by its key (shared/canon), in order.
   repeated string chat_keys = 2 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
 }

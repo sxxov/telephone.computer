@@ -13,13 +13,13 @@ import (
 	"testing/synctest"
 
 	coredb "telephone.computer/core/store/gen"
+	"telephone.computer/shared/database"
 	"telephone.computer/shared/digest"
 	"telephone.computer/shared/harness/sink"
-	"telephone.computer/shared/searchtext"
-	"telephone.computer/shared/sqltx"
+	"telephone.computer/shared/tokenizer"
 )
 
-// search finds the messages a typed query matches as searchtext plans it, newest first. A plan with nothing to match
+// search finds the messages a typed query matches as tokenizer plans it, newest first. A plan with nothing to match
 // matches nothing.
 func search(s *Store, query string) ([]int64, error) {
 	return s.SearchMessages(context.Background(), query, 10)
@@ -206,14 +206,14 @@ var indexDigests = []struct {
 	{digest.IndexTokens, regexp.MustCompile(`(?m)^-- FTS5 tokens digest: ([0-9a-f]+)$`)},
 }
 
-// tokens are the tokens FTS5 makes of each of written with searchtext.Tokenizer, in order: what fts5vocab lists of a
+// tokens are the tokens FTS5 makes of each of written with tokenizer.Tokenizer, in order: what fts5vocab lists of a
 // scratch table that indexes them, in a scratch database in dir opened through core.sqlite's own driver, and so
 // through the SQLite the store links.
 func tokens(ctx context.Context, dir string, written []string) (_ []any, err error) {
 	db := sql.OpenDB(connectorTo(sqliteReader, filepath.Join(dir, "scratch.sqlite"), ""))
 	defer func() { err = errors.Join(err, db.Close()) }()
 	if _, err := db.ExecContext(ctx, fmt.Sprintf("CREATE VIRTUAL TABLE corpus USING fts5 (text, tokenize = '%s')",
-		searchtext.Tokenizer)); err != nil {
+		tokenizer.Tokenizer)); err != nil {
 		return nil, err
 	}
 	for i, text := range written {
@@ -252,7 +252,7 @@ var searchFormatRequest = regexp.MustCompile(`(?im)^\s*UPDATE\s+search_rebuild\s
 
 func TestSearchMigrationsNameTheWordsEveryRetainedFormatWrites(t *testing.T) {
 	t.Parallel()
-	migrations, err := sqltx.Files(Migrations)
+	migrations, err := database.ListFilesToMigrate(Migrations)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -278,12 +278,12 @@ func TestSearchMigrationsNameTheWordsEveryRetainedFormatWrites(t *testing.T) {
 		})
 	}
 	for _, text := range indexCorpus {
-		encoded, err := searchtext.IndexTextAs(latest, text)
-		if err != nil || searchtext.IndexText(text) != encoded {
+		encoded, err := tokenizer.IndexTextAs(latest, text)
+		if err != nil || tokenizer.IndexText(text) != encoded {
 			t.Fatalf("latest IndexText must use the format from migration %04d (%v)", latest, err)
 		}
-		plan, err := searchtext.ParseQueryAs(latest, text)
-		current := searchtext.ParseQuery(text)
+		plan, err := tokenizer.ParseQueryAs(latest, text)
+		current := tokenizer.ParseQuery(text)
 		if err != nil || plan.Match != current.Match || plan.Any != current.Any || !slices.Equal(plan.Confirm, current.Confirm) {
 			t.Fatalf("latest ParseQuery must use the format from migration %04d (%v)", latest, err)
 		}
@@ -294,7 +294,7 @@ func TestSearchMigrationsNameTheWordsEveryRetainedFormatWrites(t *testing.T) {
 func assertSearchDigests(t *testing.T, format int64, body []byte) {
 	written := make([]string, len(indexCorpus))
 	for i, text := range indexCorpus {
-		encoded, err := searchtext.IndexTextAs(format, text)
+		encoded, err := tokenizer.IndexTextAs(format, text)
 		if err != nil {
 			t.Fatal(err)
 		}

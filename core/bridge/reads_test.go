@@ -13,7 +13,7 @@ import (
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	coredb "telephone.computer/core/store/gen"
-	"telephone.computer/shared/chatkey"
+	"telephone.computer/shared/canon"
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/harness/templates"
 	"telephone.computer/shared/sensitive"
@@ -178,7 +178,7 @@ func TestAReadBridgev2FailsOnReturnsNoneOfItsText(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		chat, err = q.UpsertChat(t.Context(), coredb.UpsertChatParams{Key: chatkey.Of(testNetwork, string(login),
+		chat, err = q.UpsertChat(t.Context(), coredb.UpsertChatParams{Key: canon.FormatChatKey(testNetwork, string(login),
 			sink.Sentinel), AccountID: account, Capabilities: "{}"})
 		return err
 	}); err != nil {

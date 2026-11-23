@@ -23,9 +23,9 @@ import (
 	"telephone.computer/server/replica"
 	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
+	"telephone.computer/shared/database"
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/logging"
-	"telephone.computer/shared/sqltx"
 )
 
 // chatKeys are the chats ana registered before her deletion.
@@ -59,7 +59,7 @@ var erasureCases = map[string]erasureCase{
 
 // readErasure returns ana's erasure as control.db holds it: its row's payload, whether the row is there, and its
 // finished mark.
-func readErasure(t *testing.T, f *sqltx.File, user string) (*serverv1.Erasure, bool, int64) {
+func readErasure(t *testing.T, f *database.File, user string) (*serverv1.Erasure, bool, int64) {
 	var payload []byte
 	var finished int64
 	err := f.Read(t.Context(), func(tx *sql.Tx) error {
@@ -105,7 +105,7 @@ func deleteAnasAccount(t *testing.T, s *identity.Service, phone, ana string, log
 
 // buildEraser is the erasure's handler over f, tenants and copies' Erase, its first erase ending with its context when
 // endsOnce, in a ticker that runs it.
-func buildEraser(t *testing.T, f *sqltx.File, tenants *store.Tenants, copies *replica.Replica, endsOnce bool,
+func buildEraser(t *testing.T, f *database.File, tenants *store.Tenants, copies *replica.Replica, endsOnce bool,
 	logger *slog.Logger,
 ) *deferred.Ticker {
 	erase := copies.Erase
@@ -200,7 +200,7 @@ func TestADeletedAccountsErasureFinishesThroughEveryFailure(t *testing.T) {
 
 // signUp signs ana in on her phone through s, registers chatKeys for her in f, and returns the phone's session and her
 // id.
-func signUp(t *testing.T, s *identity.Service, f *sqltx.File) (string, string) {
+func signUp(t *testing.T, s *identity.Service, f *database.File) (string, string) {
 	phone, err := signIn(t.Context(), s, "ana", 1)
 	if err != nil {
 		t.Fatal(err)

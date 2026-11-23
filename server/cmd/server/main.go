@@ -32,7 +32,7 @@ import (
 	serverv1 "telephone.computer/server/gen/server/v1"
 	"telephone.computer/server/harden"
 	"telephone.computer/server/identity"
-	"telephone.computer/server/identity/idtoken"
+	"telephone.computer/server/identity/oidc"
 	"telephone.computer/server/push"
 	"telephone.computer/server/push/fcm"
 	"telephone.computer/server/replica"
@@ -162,8 +162,8 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger, ready func
 	erasure := identity.NewErasure(data.Control, data.Tenants, copies.Erase)
 
 	client := &http.Client{Transport: direct.Transport()}
-	tokens := idtoken.New(cfg.Identity, restoredAt, client, logger)
-	logger.Info("identity", logging.Attr.Offered(tokens.Offered()))
+	tokens := oidc.New(cfg.Identity, restoredAt, client, logger)
+	logger.Info("identity", logging.Attr.Offered(tokens.ListOffered()))
 	bills := billing.New(cfg.Billing, data.Control, tokens, billing.AppleRoots(), client, logger)
 	if !cfg.PaymentBypass {
 		// Whatever the bypass paid for while it was on is paid for as the stores say from now.

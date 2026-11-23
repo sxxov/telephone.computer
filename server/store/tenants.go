@@ -4,7 +4,7 @@ import (
 	"context"
 	"sync"
 
-	"telephone.computer/shared/sqltx"
+	"telephone.computer/shared/database"
 )
 
 // Tenants are the tenant files open in a data directory, one handle each, so each file has one writer connection
@@ -21,7 +21,7 @@ type Tenants struct {
 
 // held is one open tenant file and how many hold it.
 type held struct {
-	file  *sqltx.File
+	file  *database.File
 	holds int
 	// gone is closed once the last holder has let go and the file is closed.
 	gone chan struct{}
@@ -36,7 +36,7 @@ func NewTenants(dir string) *Tenants {
 // Open opens user's tenant file, creating and migrating it if need be (OpenTenant), or shares the handle open already,
 // and returns it with its release, which each holder calls once: the last closes the file and returns what Close did.
 // user is a session's (session.CallerOf), which the gate read from a device row, never a request's field.
-func (t *Tenants) Open(ctx context.Context, user string) (*sqltx.File, func() error, error) {
+func (t *Tenants) Open(ctx context.Context, user string) (*database.File, func() error, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.closed[user] {

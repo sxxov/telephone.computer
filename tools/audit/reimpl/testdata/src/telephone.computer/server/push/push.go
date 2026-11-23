@@ -11,7 +11,7 @@ const WaitMax = 20 // want `declares WaitMax again: use shared/window's`
 
 const mediaCap = 16 * 1024 * 1024 // want `spells out the 16 MiB media bound`
 
-func ChatKey(network, id string) [32]byte { // want `ChatKey builds a key that shared/chatkey owns`
+func ChatKey(network, id string) [32]byte { // want `ChatKey builds a key that shared/canon owns`
 	return sha256.Sum256([]byte("chat_key.v1" + network + id)) // want `a versioned digest domain outside shared/digest`
 }
 

@@ -18,10 +18,10 @@ import (
 	"telephone.computer/server/harness/handler"
 	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
-	"telephone.computer/shared/chatkey"
+	"telephone.computer/shared/canon"
+	"telephone.computer/shared/database"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/harness/templates"
-	"telephone.computer/shared/sqltx"
 )
 
 // control is control.db as the server opens it.
@@ -35,9 +35,9 @@ const (
 )
 
 var (
-	shared = chatkey.Of("testnet", "ana's login", "shared") // ana's, assigned to family at 20 and to work at 10
-	kept   = chatkey.Of("testnet", "ana's login", "kept")   // ana's, assigned nowhere
-	bens   = chatkey.Of("testnet", "ben's login", "bens")   // ben's, assigned to unpaid and lapsed alone
+	shared = canon.FormatChatKey("testnet", "ana's login", "shared") // ana's, assigned to family at 20 and to work at 10
+	kept   = canon.FormatChatKey("testnet", "ana's login", "kept")   // ana's, assigned nowhere
+	bens   = canon.FormatChatKey("testnet", "ben's login", "bens")   // ben's, assigned to unpaid and lapsed alone
 )
 
 // workPaidFor is how long work is paid for from when spaces fills the file.
@@ -46,7 +46,7 @@ const workPaidFor = 24 * time.Hour
 // spaces fills f: ana owns family, which ben joined, and work, paid for workPaidFor from now, where her Select All has
 // been on since 30; ben owns unpaid, which is not paid for, and lapsed, whose paid period ended an hour ago. eve signed
 // in and is in no Space. It returns when work's paid period ends, to the millisecond control.db keeps.
-func spaces(ctx context.Context, f *sqltx.File) (workEnds time.Time, err error) {
+func spaces(ctx context.Context, f *database.File) (workEnds time.Time, err error) {
 	start := time.Now()
 	err = f.Write(ctx, func(tx *sql.Tx) error {
 		q := controldb.New(tx)

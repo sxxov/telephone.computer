@@ -11,7 +11,7 @@
 // whose format and operands are constants or constant text, as when it wraps a sentinel with %w; or a function's
 // variable, or a parameter of one of the package's unexported functions, given only those. An error a call returned,
 // such as a dependency's, which may quote what it was given, is no such text: the package maps it to a sentinel of
-// its own, as server/identity/idtoken maps go-jose's refusals.
+// its own, as server/identity/oidc maps go-jose's refusals.
 package refusals
 
 import (

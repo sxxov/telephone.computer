@@ -16,9 +16,9 @@ import (
 	"connectrpc.com/connect"
 
 	controldb "telephone.computer/server/store/control/gen"
+	"telephone.computer/shared/database"
 	"telephone.computer/shared/digest"
 	"telephone.computer/shared/procedure"
-	"telephone.computer/shared/sqltx"
 )
 
 // ErrSignIn is why a call without a live session is refused: Gate's answer, and a handler's whose device was signed
@@ -53,7 +53,7 @@ func CallerOf(ctx context.Context) Caller {
 // header, deletes it and digests the token first, on every call, SignIn's too, so no interceptor or handler after it
 // sees the token. It reads one row, from the read pool: the digest lookup alone decides, so a token of the wrong
 // length is refused as one never issued, with NotSignedIn.
-func Gate(control *sqltx.File) connect.RequestGateFunc {
+func Gate(control *database.File) connect.RequestGateFunc {
 	return func(ctx context.Context, spec connect.Spec, _ connect.Peer, header http.Header) (context.Context, error) {
 		token, bearer := strings.CutPrefix(header.Get("Authorization"), "Bearer ")
 		header.Del("Authorization")

@@ -14,9 +14,9 @@ func windowKey(id string) string { return id }
 
 // What another owner holds is counted here as anywhere.
 
-const QueryMaxLength = 256 // want `declares QueryMaxLength again: use shared/searchtext's`
+const QueryMaxLength = 256 // want `declares QueryMaxLength again: use shared/tokenizer's`
 
-func chatKeyOf(id string) string { return id } // want `chatKeyOf builds a key that shared/chatkey owns`
+func chatKeyOf(id string) string { return id } // want `chatKeyOf builds a key that shared/canon owns`
 
 func han(r rune) bool { return unicode.Is(unicode.Han, r) } // want `segments Chinese text by hand`
 

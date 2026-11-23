@@ -54,7 +54,7 @@ const restoredName = ".restored"
 
 // ReadRestoredMarker returns when the last restore into the data directory dir began, or zero if none ever did. The
 // bucket's copy goes back by up to a pass, so whatever the lost host did in that gap is gone, the nonces it took among
-// them: the boot refuses every ID token issued before this time (idtoken.New). The marker lasts with the volume, so a
+// them: the boot refuses every ID token issued before this time (oidc.New). The marker lasts with the volume, so a
 // later boot within a token's life refuses them still; one of a restore that died before control.db is in place is
 // replaced by the next boot's, which restores again.
 func ReadRestoredMarker(dir string) (time.Time, error) {

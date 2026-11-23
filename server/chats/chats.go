@@ -62,10 +62,10 @@ import (
 	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
 	tenantdb "telephone.computer/server/store/tenant/gen"
+	"telephone.computer/shared/database"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/logging"
 	"telephone.computer/shared/sensitive"
-	"telephone.computer/shared/sqltx"
 	"telephone.computer/shared/window"
 )
 
@@ -109,7 +109,7 @@ const (
 
 // Service serves ChatService.
 type Service struct {
-	control *sqltx.File
+	control *database.File
 	tenants *store.Tenants
 	models  *llm.Gateway
 	// copies is the replica, which says when the bucket holds a window; boot is when the server booted.
@@ -134,7 +134,7 @@ type Service struct {
 
 // New returns the Service over control and the tenant files, booted at boot, processing through models, giving
 // receipts once copies says the bucket holds them, and logging to logger.
-func New(control *sqltx.File, tenants *store.Tenants, boot time.Time, models *llm.Gateway, copies *replica.Replica,
+func New(control *database.File, tenants *store.Tenants, boot time.Time, models *llm.Gateway, copies *replica.Replica,
 	logger *slog.Logger,
 ) *Service {
 	return &Service{control: control, tenants: tenants, boot: boot, models: models, copies: copies, logger: logger,
@@ -378,7 +378,7 @@ func (s *Service) read(ctx context.Context, user string, fn func(*tenantdb.Queri
 	return f.Read(ctx, func(tx *sql.Tx) error { return fn(tenantdb.New(tx)) })
 }
 
-// erase deletes from user's tenant file in one transaction, change's, and truncates the WAL (sqltx's Erase), then
+// erase deletes from user's tenant file in one transaction, change's, and truncates the WAL (database's Erase), then
 // returns once the bucket holds the file (replica.Hold), so that neither the disk nor a restore keeps what it deleted.
 // It takes no lane: the file's one writer orders it against a window's commit, which leaves out what it deleted.
 func (s *Service) erase(ctx context.Context, user string, change func(*tenantdb.Queries) error) error {
@@ -391,7 +391,7 @@ func (s *Service) erase(ctx context.Context, user string, change func(*tenantdb.
 	switch {
 	case err == nil:
 		return s.copies.Hold(ctx, user)
-	case !errors.Is(err, sqltx.ErrNotTruncated):
+	case !errors.Is(err, database.ErrNotTruncated):
 		return err
 	case ctx.Err() != nil:
 		return ctx.Err()

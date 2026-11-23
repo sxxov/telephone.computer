@@ -181,7 +181,7 @@ message Credential {
   string device_id = 2 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
 }
 
-// Kind is any enum. The stored-name tests in tools/codegen and tools/storecheck store it, so a product enum's change
+// Kind is any enum. The stored-name tests in tools/codegen and tools/migrations store it, so a product enum's change
 // never breaks them.
 enum Kind {
   KIND_UNSPECIFIED = 0;

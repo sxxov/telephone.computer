@@ -6,8 +6,8 @@ import (
 	"encoding/json"
 
 	coredb "telephone.computer/core/store/gen"
-	"telephone.computer/shared/searchtext"
-	rebuilddb "telephone.computer/shared/searchtext/rebuild/gen"
+	"telephone.computer/shared/tokenizer"
+	rebuilddb "telephone.computer/shared/tokenizer/rebuild/gen"
 )
 
 // SearchMessages finds matching message rowids, newest first, using the plans and postings of one WAL snapshot.
@@ -18,7 +18,7 @@ func (s *Store) SearchMessages(ctx context.Context, query string, limit int64) (
 		if err != nil {
 			return err
 		}
-		source, target, err := searchtext.ParseQueryForRanges(state.Source, state.Target, state.Cursor,
+		source, target, err := tokenizer.ParseQueryForRanges(state.Source, state.Target, state.Cursor,
 			state.HighWater, query)
 		if err != nil {
 			return err
@@ -29,7 +29,7 @@ func (s *Store) SearchMessages(ctx context.Context, query string, limit int64) (
 	return rowids, err
 }
 
-func searchMessages(ctx context.Context, q *coredb.Queries, source, target searchtext.Plan, limit int64) ([]int64, error) {
+func searchMessages(ctx context.Context, q *coredb.Queries, source, target tokenizer.Plan, limit int64) ([]int64, error) {
 	sourceConfirm, err := json.Marshal(source.Confirm)
 	if err != nil {
 		return nil, err

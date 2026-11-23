@@ -7,18 +7,18 @@ package digest
 type Domain string
 
 const (
-	// ChatKey names a chat as one linked account sees it (chatkey.Of).
+	// ChatKey names a chat as one linked account sees it (canon.FormatChatKey).
 	ChatKey Domain = "chat_key.v1"
-	// CanonicalChat names the conversation every participant shares (chatkey.CanonicalID).
+	// CanonicalChat names the conversation every participant shares (canon.FormatCanonicalID).
 	CanonicalChat Domain = "canonical_chat.v1"
-	// AccountKey names one linked account: a login on a network (chatkey.AccountKey).
+	// AccountKey names one linked account: a login on a network (canon.FormatAccountKey).
 	AccountKey Domain = "account_key.v1"
 	// WindowKey names one window of messages (window.Key).
 	WindowKey Domain = "window_key.v1"
 	// RememberKey names one Remember this of one message at one revision (server/chats): its run, and the window_key of
 	// the memories it makes, which no window's key equals.
 	RememberKey Domain = "remember_key.v1"
-	// Migration names one migration file's SQL, as shared/sqltx records it once applied.
+	// Migration names one migration file's SQL, as shared/database records it once applied.
 	Migration Domain = "migration.v1"
 	// SignInNonce is what a device asks an identity provider to put in its ID token as the nonce: the digest of the
 	// nonce the device made, which it sends to the server beside the token.
@@ -48,11 +48,11 @@ const (
 	// StateAnswer names one answer of GetState's by its deterministic protobuf encoding, in hex (server/state): its
 	// ETag.
 	StateAnswer Domain = "state_answer.v1"
-	// IndexText is what shared/searchtext's IndexText writes for a fixed corpus (core/store's indexCorpus): the latest
+	// IndexText is what shared/tokenizer's IndexText writes for a fixed corpus (core/store's indexCorpus): the latest
 	// migration that makes core.sqlite's search index names it, so a change to what IndexText writes makes the index
 	// anew.
 	IndexText Domain = "index_text.v1"
-	// IndexTokens is the tokens SQLite's FTS5 makes, with searchtext.Tokenizer, of what IndexText writes for the same
+	// IndexTokens is the tokens SQLite's FTS5 makes, with tokenizer.Tokenizer, of what IndexText writes for the same
 	// corpus: the latest migration that makes the search index names it too, so a SQLite that tokenizes otherwise, as
 	// a go-sqlite3 bump could bring, makes the index anew.
 	IndexTokens Domain = "index_tokens.v1"

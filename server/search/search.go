@@ -24,8 +24,8 @@ import (
 	tenantdb "telephone.computer/server/store/tenant/gen"
 	"telephone.computer/server/suggest"
 	"telephone.computer/server/vector"
+	"telephone.computer/shared/database"
 	"telephone.computer/shared/sensitive"
-	"telephone.computer/shared/sqltx"
 )
 
 // How many candidates each member's file supplies of each kind (RFC §7.5), before the exact rerank.
@@ -69,13 +69,13 @@ type Found struct {
 
 // Searcher searches Spaces: control.db, the members' tenant files, and how long each file has to answer.
 type Searcher struct {
-	control  *sqltx.File
+	control  *database.File
 	tenants  *store.Tenants
 	deadline time.Duration
 }
 
 // NewSearcher returns a Searcher over control and tenants that gives each member's file deadline to answer.
-func NewSearcher(control *sqltx.File, tenants *store.Tenants, deadline time.Duration) *Searcher {
+func NewSearcher(control *database.File, tenants *store.Tenants, deadline time.Duration) *Searcher {
 	return &Searcher{control: control, tenants: tenants, deadline: deadline}
 }
 

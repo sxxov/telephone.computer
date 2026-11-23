@@ -14,7 +14,7 @@ import (
 	"telephone.computer/core/harness/network"
 	"telephone.computer/core/networks/whatsapp/config"
 	coredb "telephone.computer/core/store/gen"
-	"telephone.computer/shared/chatkey"
+	"telephone.computer/shared/canon"
 )
 
 // Under the product's config, a DM takes its person's name and follows a rename (private_chat_portal_meta): when the
@@ -64,7 +64,7 @@ func TestARenamedPersonRenamesTheirDM(t *testing.T) {
 		title := func() string {
 			var chat coredb.Chat
 			if err := c.store.Load().Read(ctx, func(q *coredb.Queries) (err error) {
-				chat, err = q.Chat(ctx, chatkey.Of("testnet", "login", "dm"))
+				chat, err = q.Chat(ctx, canon.FormatChatKey("testnet", "login", "dm"))
 				return err
 			}); err != nil {
 				t.Fatal(err)

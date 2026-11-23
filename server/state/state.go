@@ -24,9 +24,9 @@ import (
 	"telephone.computer/server/authz"
 	"telephone.computer/server/identity/session"
 	controldb "telephone.computer/server/store/control/gen"
+	"telephone.computer/shared/database"
 	"telephone.computer/shared/digest"
 	apiv1 "telephone.computer/shared/gen/api/v1"
-	"telephone.computer/shared/sqltx"
 )
 
 // MaxAge is the longest a device holds an answer before it asks again, when no paid period the answer counts ends
@@ -37,11 +37,11 @@ const MaxAge = 5 * time.Minute
 
 // Service serves StateService.
 type Service struct {
-	control *sqltx.File
+	control *database.File
 }
 
 // New returns the Service over control.
-func New(control *sqltx.File) *Service { return &Service{control: control} }
+func New(control *database.File) *Service { return &Service{control: control} }
 
 // GetState returns the caller's state at now under its ETag and max-age, or Not Modified to a GET whose If-None-Match
 // names that ETag.

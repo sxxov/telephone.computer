@@ -13,7 +13,7 @@ import (
 
 	"github.com/mattn/go-sqlite3"
 
-	"telephone.computer/shared/sqltx"
+	"telephone.computer/shared/database"
 )
 
 // seeded's one migration stores a random id, so two files hold the same id only when one migration made both.
@@ -26,7 +26,7 @@ func openMigrating(ctx context.Context, dsn string, migrations fs.FS) (*sql.DB, 
 	if err != nil {
 		return nil, err
 	}
-	if _, err := sqltx.Up(ctx, db, migrations); err != nil {
+	if _, err := database.Migrate(ctx, db, migrations); err != nil {
 		return nil, errors.Join(err, db.Close())
 	}
 	return db, nil
@@ -132,7 +132,7 @@ func (sevensConnector) Driver() driver.Driver { return sevens }
 // openWithSeven opens path with sevens and applies a migration that calls seven().
 func openWithSeven(ctx context.Context, path string) (*sql.DB, error) {
 	db := sql.OpenDB(sevensConnector(path))
-	if _, err := sqltx.Up(ctx, db, fstest.MapFS{"0001_baseline.sql": {Data: []byte(
+	if _, err := database.Migrate(ctx, db, fstest.MapFS{"0001_baseline.sql": {Data: []byte(
 		"CREATE TABLE t (x INTEGER NOT NULL); INSERT INTO t VALUES (seven());")}}); err != nil {
 		return nil, errors.Join(err, db.Close())
 	}

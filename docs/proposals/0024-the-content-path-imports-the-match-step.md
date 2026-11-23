@@ -7,13 +7,13 @@ accepted it with conditions (`docs/scratch/review-2026-11-21/0024.security.decis
 
 ## Problem
 Both rulings put `ingest.MatchMemories(ctx, db *tenantdb.Queries, words sensitive.Text, chats string, limit int64)
-([]tenantdb.MatchingMemoriesRow, error)` in server/ingest. Its body calls `searchtext.ParseQuery` and
+([]tenantdb.MatchingMemoriesRow, error)` in server/ingest. Its body calls `tokenizer.ParseQuery` and
 `db.MatchingMemories`. The `content-path` list in `.golangci.yml` is strict: "a new need is a line here, by proposal".
 Neither ruling added the line, so `mise run check` fails depguard on those two imports in `server/ingest/match.go`.
 
 ## Proposal
 Two lines join the `content-path` allow list, each with this rationale in its comment:
-- `telephone.computer/shared/searchtext$`: pure string functions (IndexText, ParseQuery) with no I/O. C105's owner.
+- `telephone.computer/shared/tokenizer$`: pure string functions (IndexText, ParseQuery) with no I/O. C105's owner.
 - `telephone.computer/server/store/tenant/gen$`: sqlc's generated queries. They open nothing themselves and run only
   on the `DBTX` the caller hands to `tenantdb.New`. MatchMemories calls one reading query, `MatchingMemories`, on a
   transaction server/search opened. This is the first content-path import that reaches a database, and only through a

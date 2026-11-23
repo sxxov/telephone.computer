@@ -19,8 +19,8 @@ import (
 func TestReimpl(t *testing.T) {
 	t.Parallel()
 	analysistest.Run(t, fixture.Listed(t, analysistest.TestData()), reimpl.Analyzer,
-		"telephone.computer/server/push", "telephone.computer/core/search", "telephone.computer/shared/chatkey",
-		"telephone.computer/shared/digest", "telephone.computer/shared/migrate", "telephone.computer/shared/searchtext",
+		"telephone.computer/server/push", "telephone.computer/core/search", "telephone.computer/shared/canon",
+		"telephone.computer/shared/digest", "telephone.computer/shared/migrate", "telephone.computer/shared/tokenizer",
 		"telephone.computer/shared/sensitive", "telephone.computer/shared/window")
 }
 

@@ -243,7 +243,7 @@ message HistoryImport {
   google.protobuf.Timestamp continued_at = 2;
 }
 
-// Chats is chats of the caller's, by chat key (shared/chatkey). More than one call holds is Select All's.
+// Chats is chats of the caller's, by chat key (shared/canon). More than one call holds is Select All's.
 message Chats {
   repeated string keys = 1 [
     (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,

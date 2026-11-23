@@ -8,7 +8,7 @@ import (
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	coredb "telephone.computer/core/store/gen"
-	"telephone.computer/shared/chatkey"
+	"telephone.computer/shared/canon"
 )
 
 // ObserveChat streams the chat req names as its conversation's bar draws it, as ChatService.ObserveChat does: a
@@ -45,7 +45,7 @@ func (s *Store) ObserveChat(ctx context.Context, req *corev1.ObserveChatRequest,
 // chatHistory's, with credits when a Space funds the chat.
 func chatRow(chat coredb.ChatBarRow, funded bool, networks map[string]string, now time.Time) *corev1.ChatRow {
 	return &corev1.ChatRow{Key: chat.Key, Title: chat.Title, Initials: initials(chat.Title), Avatar: chat.Avatar,
-		AccountKey: chatkey.AccountKey(chat.Network, chat.LoginID), NetworkName: networks[chat.Network],
+		AccountKey: canon.FormatAccountKey(chat.Network, chat.LoginID), NetworkName: networks[chat.Network],
 		Kind: chatKind(chat.Direct), Muted: !findChatMuteEnd(chat.MutedUntil, now).IsZero(),
 		Capabilities: &corev1.ChatCapabilities{}, History: chatHistory(chat, funded)}
 }

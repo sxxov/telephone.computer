@@ -25,7 +25,7 @@ import (
 	"telephone.computer/core/harness/recordings"
 	"telephone.computer/core/replay"
 	coredb "telephone.computer/core/store/gen"
-	"telephone.computer/shared/chatkey"
+	"telephone.computer/shared/canon"
 )
 
 // mautrix-whatsapp, under bridgev2 and the core's Matrix side, is the fake's client and replays app-sends line by line.
@@ -167,7 +167,7 @@ func chatID(t *testing.T, started started, login *bridgev2.UserLogin, chat types
 	var row coredb.Chat
 	if err := started.store.Read(t.Context(), func(q *coredb.Queries) error {
 		var err error
-		row, err = q.Chat(t.Context(), chatkey.Of(started.network.GetName().NetworkID, string(login.ID),
+		row, err = q.Chat(t.Context(), canon.FormatChatKey(started.network.GetName().NetworkID, string(login.ID),
 			string(waid.MakePortalID(chat))))
 		return err
 	}); err != nil {

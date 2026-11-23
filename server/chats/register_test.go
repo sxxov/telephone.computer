@@ -12,7 +12,7 @@ import (
 	"telephone.computer/server/harness/disk"
 	"telephone.computer/server/harness/endpoint"
 	"telephone.computer/server/store"
-	"telephone.computer/shared/chatkey"
+	"telephone.computer/shared/canon"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
 	"telephone.computer/shared/harness/templates"
@@ -28,8 +28,8 @@ func TestRegisteringAChatAgainKeepsItsFirstRegistration(t *testing.T) {
 	ctx := t.Context()
 	f := control.Open(t)
 	s := chats.New(f, nil, time.Time{}, nil, nil, nil)
-	first := chatkey.CanonicalID("testnet", "login", "a", false)
-	later := chatkey.CanonicalID("testnet", "login", "b", false)
+	first := canon.FormatCanonicalID("testnet", "login", "a", false)
+	later := canon.FormatCanonicalID("testnet", "login", "b", false)
 	for _, call := range []struct{ user, canonical string }{{"ana", first}, {"ana", later}, {"ben", later}} {
 		token, _, err := disk.SignIn(ctx, f, call.user, apiv1.Provider_PROVIDER_DEV)
 		if err != nil {

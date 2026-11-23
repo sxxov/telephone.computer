@@ -19,7 +19,7 @@ import (
 	"telephone.computer/core/harness/network"
 	"telephone.computer/core/store"
 	coredb "telephone.computer/core/store/gen"
-	"telephone.computer/shared/chatkey"
+	"telephone.computer/shared/canon"
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/harness/templates"
 	"telephone.computer/shared/logging"
@@ -211,7 +211,7 @@ func (b *bridged) read(ctx context.Context, key networkid.PortalKey) (rows, erro
 	var r rows
 	err := b.store.Read(ctx, func(q *coredb.Queries) error {
 		var err error
-		if r.chat, err = q.Chat(ctx, chatkey.Of(testNetwork, string(login), string(key.ID))); err != nil {
+		if r.chat, err = q.Chat(ctx, canon.FormatChatKey(testNetwork, string(login), string(key.ID))); err != nil {
 			return err
 		}
 		if r.parts, err = q.ChatParts(ctx, r.chat.ID); err != nil {

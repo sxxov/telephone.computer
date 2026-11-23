@@ -3,7 +3,7 @@ package content
 import (
 	"go/types"
 
-	"telephone.computer/tools/internal/protomessage"
+	"telephone.computer/tools/internal/descriptors"
 	"telephone.computer/tools/internal/scope"
 )
 
@@ -11,7 +11,7 @@ import (
 // channel of one holds (scope.Elements), or nil.
 func opaqueIn(t types.Type) types.Type {
 	for _, held := range scope.Elements(t) {
-		if protomessage.Opaque(held) {
+		if descriptors.IsOpaque(held) {
 			return held
 		}
 	}

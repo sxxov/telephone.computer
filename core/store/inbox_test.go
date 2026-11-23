@@ -18,7 +18,7 @@ import (
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	coredb "telephone.computer/core/store/gen"
-	"telephone.computer/shared/chatkey"
+	"telephone.computer/shared/canon"
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/sensitive"
 )
@@ -40,7 +40,7 @@ type inboxChat struct {
 }
 
 // inboxKey is the key of the inbox test chat with the conversation id.
-func inboxKey(id string) string { return chatkey.Of(testNetwork, "login", id) }
+func inboxKey(id string) string { return canon.FormatChatKey(testNetwork, "login", id) }
 
 // writingChats writes testNetwork's login, the people seedChat names, and the chats, in order.
 func writingChats(chats ...inboxChat) func(*coredb.Queries) error {
@@ -263,7 +263,7 @@ func TestEachInboxRowCarriesWhatItsCellDraws(t *testing.T) {
 					t.Fatal(err)
 				}
 				want := proto.CloneOf(tc.want)
-				want.Key, want.AccountKey = inboxKey("chat"), chatkey.AccountKey(testNetwork, "login")
+				want.Key, want.AccountKey = inboxKey("chat"), canon.FormatAccountKey(testNetwork, "login")
 				want.NetworkName = "Test Network"
 				want.Preview = &corev1.InboxPreview{Preview: &corev1.InboxPreview_Empty_{Empty: &corev1.InboxPreview_Empty{}}}
 				if summary := proto.CloneOf(tc.summary); summary != nil {

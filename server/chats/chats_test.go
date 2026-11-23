@@ -29,7 +29,8 @@ import (
 	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
 	tenantdb "telephone.computer/server/store/tenant/gen"
-	"telephone.computer/shared/chatkey"
+	"telephone.computer/shared/canon"
+	"telephone.computer/shared/database"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
 	"telephone.computer/shared/harness/killer"
@@ -37,7 +38,6 @@ import (
 	"telephone.computer/shared/harness/stub"
 	"telephone.computer/shared/logging"
 	"telephone.computer/shared/sensitive"
-	"telephone.computer/shared/sqltx"
 	"telephone.computer/shared/window"
 )
 
@@ -49,7 +49,7 @@ const (
 	aisha, me  = "aisha@s.whatsapp.net", "me@s.whatsapp.net"
 )
 
-var chat = chatkey.Of("testnet", "login", "a")
+var chat = canon.FormatChatKey("testnet", "login", "a")
 
 // The model's answer to the test window's replyability: its one message needs a reply.
 const replyable = `{"targets":[{"id":"s1","replyable":true}]}`
@@ -126,7 +126,7 @@ func upload(text string, wait time.Duration, ids ...string) apiv1server.UploadWi
 // host is the server's data directory as a test boots it, and its replica in the directory bucket.
 type host struct {
 	dir     string
-	control *sqltx.File
+	control *database.File
 	tenants *store.Tenants
 	copies  *replica.Replica
 	booted  time.Time

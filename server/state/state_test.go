@@ -21,18 +21,18 @@ import (
 	"telephone.computer/server/harness/bucket"
 	"telephone.computer/server/harness/disk"
 	"telephone.computer/server/harness/endpoint"
-	"telephone.computer/server/identity/idtoken"
+	"telephone.computer/server/identity/oidc"
 	"telephone.computer/server/push"
 	"telephone.computer/server/services"
 	"telephone.computer/server/state"
 	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
-	"telephone.computer/shared/chatkey"
+	"telephone.computer/shared/canon"
+	"telephone.computer/shared/database"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
 	"telephone.computer/shared/harness/templates"
 	"telephone.computer/shared/logging"
-	"telephone.computer/shared/sqltx"
 )
 
 // control is control.db as the server opens it.
@@ -47,23 +47,23 @@ const (
 )
 
 // The tests' chats, one assigned to each Space.
-var chatA, chatB, chatC, chatU = chatkey.Of("testnet", "login", "a"), chatkey.Of("testnet", "login", "b"),
-	chatkey.Of("testnet", "login", "c"), chatkey.Of("testnet", "login", "u")
+var chatA, chatB, chatC, chatU = canon.FormatChatKey("testnet", "login", "a"), canon.FormatChatKey("testnet", "login", "b"),
+	canon.FormatChatKey("testnet", "login", "c"), canon.FormatChatKey("testnet", "login", "u")
 
 // serving is the configuration the tests' server serves under: no payment bypass, so a test pays for each Space.
 var serving = config.Config{PublicURL: "https://server.test"}
 
 // mux is every service over f, behind the gate, as the server mounts them, logging nowhere. It offers no identity
 // provider: these tests' users sign in through disk.
-func mux(f *sqltx.File) *api.Mux {
+func mux(f *database.File) *api.Mux {
 	logger := logging.New(io.Discard)
-	tokens := idtoken.New(config.Identity{}, time.Time{}, nil, logger)
+	tokens := oidc.New(config.Identity{}, time.Time{}, nil, logger)
 	bills := billing.New(config.StoreBilling{}, f, nil, nil, nil, logger)
 	return services.Mux(f, tokens, bills, (&bucket.Landing{}).Wait, serving, push.Gateways{}, logger)
 }
 
 // serve starts mux's server on loopback, as the server serves it, and returns it; the caller closes it.
-func serve(f *sqltx.File) *httptest.Server { return endpoint.Serve(mux(f), logging.New(io.Discard)) }
+func serve(f *database.File) *httptest.Server { return endpoint.Serve(mux(f), logging.New(io.Discard)) }
 
 // as is ctx for a call made with session, and the call's headers.
 func as(ctx context.Context, session string) (context.Context, connect.CallInfo) {
@@ -120,7 +120,7 @@ func create(ctx context.Context, client apiv1connect.SpaceServiceClient, session
 // lapsing has the caller with session make four Spaces, through client, whose paid periods end one by one from start:
 // space, paid for an hour, assigning chatA; work, for two, assigning chatB with their Select All on; club, for three,
 // assigning chatC; and unpaid, never paid for, assigning chatU.
-func lapsing(ctx context.Context, f *sqltx.File, client apiv1connect.SpaceServiceClient, session string,
+func lapsing(ctx context.Context, f *database.File, client apiv1connect.SpaceServiceClient, session string,
 	start time.Time,
 ) error {
 	for _, s := range []struct {

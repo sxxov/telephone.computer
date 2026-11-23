@@ -9,8 +9,8 @@ import (
 	"errors"
 
 	"telephone.computer/server/authz"
+	"telephone.computer/shared/database"
 	apiv1 "telephone.computer/shared/gen/api/v1"
-	"telephone.computer/shared/sqltx"
 )
 
 // AddMember adds user to space as role, joined at joined in Unix milliseconds, in tx. It is a fixture, and it writes
@@ -35,7 +35,7 @@ var errMember = errors.New("handler: a member already")
 
 // Check runs authz.Check for actor's action on r in a read transaction of control.db, open as control, and returns
 // its Grant or its refusal.
-func Check(ctx context.Context, control *sqltx.File, actor string, action authz.Action, r authz.Resource) (
+func Check(ctx context.Context, control *database.File, actor string, action authz.Action, r authz.Resource) (
 	g authz.Grant, err error,
 ) {
 	err = control.Read(ctx, func(tx *sql.Tx) (err error) {
@@ -47,7 +47,7 @@ func Check(ctx context.Context, control *sqltx.File, actor string, action authz.
 
 // ListSpaces runs authz.ListSpaces for user in a read transaction of control.db, open as control, and returns what user
 // sees.
-func ListSpaces(ctx context.Context, control *sqltx.File, user string) (v authz.SpacesView, err error) {
+func ListSpaces(ctx context.Context, control *database.File, user string) (v authz.SpacesView, err error) {
 	err = control.Read(ctx, func(tx *sql.Tx) (err error) {
 		v, err = authz.Spaces(ctx, tx, user)
 		return err

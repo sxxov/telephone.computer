@@ -24,13 +24,13 @@ import (
 	"telephone.computer/server/push"
 	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
+	"telephone.computer/shared/database"
 	"telephone.computer/shared/digest"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/harness/stub"
 	"telephone.computer/shared/harness/templates"
 	"telephone.computer/shared/logging"
-	"telephone.computer/shared/sqltx"
 )
 
 // control is control.db as the server opens it.
@@ -50,7 +50,7 @@ func refused(status int) stub.Exchange { return firebase.Send(status, sink.Senti
 
 // registered signs user's device in to f and registers it, as a proven SetPushRegistration does: its FCM token is
 // "fcm-" and user, and login has the endpoint whose secret is secret. It returns the device's id.
-func registered(t *testing.T, f *sqltx.File, user string) string {
+func registered(t *testing.T, f *database.File, user string) string {
 	device, err := disk.RegisterDevice(t.Context(), f, user, "fcm-"+user)
 	if err == nil {
 		err = f.Write(t.Context(), func(tx *sql.Tx) error {
@@ -68,13 +68,13 @@ func registered(t *testing.T, f *sqltx.File, user string) string {
 
 // ring rings device for login, or for the server's changes when login is empty, in a write of its own, as a request
 // does.
-func ring(ctx context.Context, f *sqltx.File, device, login string) error {
+func ring(ctx context.Context, f *database.File, device, login string) error {
 	return f.Write(ctx, func(tx *sql.Tx) error { return push.Ring(ctx, controldb.New(tx), device, login, time.Now()) })
 }
 
 // ringer is the server's doorbells over f, sent through a stub of FCM that answers sends in turn, with the ticker that
 // runs them as the server does, logging to log; and the stub, which firebase.ReadRings reads.
-func ringer(t *testing.T, f *sqltx.File, log io.Writer, sends ...stub.Exchange) (
+func ringer(t *testing.T, f *database.File, log io.Writer, sends ...stub.Exchange) (
 	*push.Bells, *deferred.Ticker, *http.Client,
 ) {
 	sender, client := firebase.New(t, sends...)
@@ -103,7 +103,7 @@ func rung(t *testing.T, client *http.Client) []rang {
 
 // pending is each doorbell control.db holds, by key, with when it is due and when it first fell due, in milliseconds
 // from start.
-func pending(t *testing.T, f *sqltx.File, start time.Time) map[string][2]int64 {
+func pending(t *testing.T, f *database.File, start time.Time) map[string][2]int64 {
 	out := map[string][2]int64{}
 	err := f.Read(t.Context(), func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(t.Context(), "SELECT key, due_at, first_due_at FROM deferred")

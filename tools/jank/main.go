@@ -1,6 +1,6 @@
 // Command jank runs the timeline jank harness (RFC 9.3) on the device ANDROID_SERIAL names: Macrobenchmark's
 // FrameTimingMetric over the app's benchmark build, driven by android/benchmark's test APK. It builds both APKs in one
-// Gradle run, reads the server the app's build carries (tools/serverurl), installs the two APKs that run wrote with
+// Gradle run, reads the server the app's build carries (tools/https), installs the two APKs that run wrote with
 // adb, runs the harness with am instrument, and pulls its results. Nothing builds between the read and the run, so the
 // build on the device is the one the read saw: Gradle's connected tests would build and install it again, unread.
 //
@@ -31,7 +31,7 @@ func run(ctx context.Context, dir, serial string, runner command.Runner, args []
 	flags := flag.NewFlagSet("jank", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	h := Harness{Dir: dir, Serial: serial, Run: runner, Out: stdout, Log: stderr}
-	flags.StringVar(&h.Config, "config", "", "the app's benchmark BuildConfig.java, whose server tools/serverurl reads")
+	flags.StringVar(&h.Config, "config", "", "the app's benchmark BuildConfig.java, whose server tools/https reads")
 	flags.StringVar(&h.App, "app", "", "the app's benchmark APK, as the build writes it")
 	flags.StringVar(&h.Test, "test", "", "the harness's test APK, as the build writes it")
 	flags.StringVar(&h.ID, "id", "", "the harness's package, whose instrumentation runs")

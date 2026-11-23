@@ -29,11 +29,13 @@ var Analyzer = &analysis.Analyzer{
 
 // The owners, one package each (RFC 8.4); shared/sensitive's is scope.Sensitive.
 const (
-	chatkeyPkg    = scope.Root + "/shared/chatkey"
-	digestPkg     = scope.Root + "/shared/digest"
-	searchtextPkg = scope.Root + "/shared/searchtext"
-	rebuildPkg    = scope.Root + "/shared/searchtext/rebuild"
-	windowPkg     = scope.Root + "/shared/window"
+	canonPkg     = scope.Root + "/shared/canon"
+	digestPkg    = scope.Root + "/shared/digest"
+	tokenizerPkg = scope.Root + "/shared/tokenizer"
+	rebuildPkg   = scope.Root + "/shared/tokenizer/rebuild"
+	windowPkg    = scope.Root + "/shared/window"
+	// templatesPkg is the harness whose probe stands up an index over the tokenizer, for the tokenizer's own tests.
+	templatesPkg = scope.Root + "/shared/harness/templates"
 )
 
 // Bounds are shared's exported integer constants, by name, each with the package that declares it; a test keeps the
@@ -43,7 +45,7 @@ var Bounds = map[string]string{
 	"ContextMessages": windowPkg,
 	"MediaBytesMax":   windowPkg,
 	"Pause":           rebuildPkg,
-	"QueryMaxLength":  searchtextPkg,
+	"QueryMaxLength":  tokenizerPkg,
 	"TokensMax":       windowPkg,
 	"WaitMax":         windowPkg,
 }
@@ -61,7 +63,7 @@ var keys = []struct {
 	name  *regexp.Regexp
 	owner string
 }{
-	{regexp.MustCompile(`(?i)chat_?key|canonical_?chat`), chatkeyPkg},
+	{regexp.MustCompile(`(?i)chat_?key|canonical_?chat`), canonPkg},
 	{regexp.MustCompile(`(?i)window_?key`), windowPkg},
 }
 
@@ -191,8 +193,8 @@ func checkNode(pass *analysis.Pass, node ast.Node, judged map[ast.Node]bool) boo
 		}
 	case *ast.SelectorExpr:
 		if obj, ok := pass.TypesInfo.Uses[node.Sel].(*types.Var); ok && obj.Pkg() != nil &&
-			obj.Pkg().Path() == "unicode" && obj.Name() == "Han" && !scope.Under(pass.Pkg.Path(), searchtextPkg) {
-			pass.Reportf(node.Pos(), "segments Chinese text by hand: use shared/searchtext")
+			obj.Pkg().Path() == "unicode" && obj.Name() == "Han" && !scope.Under(pass.Pkg.Path(), tokenizerPkg) {
+			pass.Reportf(node.Pos(), "segments Chinese text by hand: use shared/tokenizer")
 		}
 	case *ast.BasicLit:
 		if node.Kind != token.STRING {
@@ -202,8 +204,8 @@ func checkNode(pass *analysis.Pass, node ast.Node, judged map[ast.Node]bool) boo
 		switch {
 		case err != nil:
 		case strings.Contains(value, "unicode61") || strings.Contains(value, "tokenize="):
-			if !scope.Under(pass.Pkg.Path(), searchtextPkg) {
-				pass.Reportf(node.Pos(), "configures an FTS tokenizer by hand: use searchtext.Tokenizer")
+			if !scope.Under(pass.Pkg.Path(), tokenizerPkg, templatesPkg) {
+				pass.Reportf(node.Pos(), "configures an FTS tokenizer by hand: use tokenizer.Tokenizer")
 			}
 		case domain.MatchString(value) && !judged[node] && !scope.Under(pass.Pkg.Path(), digestPkg):
 			pass.Reportf(node.Pos(), "a versioned digest domain outside shared/digest: declare it there and hash with digest.Sum")

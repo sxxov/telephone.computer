@@ -17,9 +17,9 @@ import (
 	"telephone.computer/server/identity"
 	"telephone.computer/server/spaces"
 	controldb "telephone.computer/server/store/control/gen"
+	"telephone.computer/shared/database"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/sensitive"
-	"telephone.computer/shared/sqltx"
 )
 
 // team is a Space as SP-6 describes one, made through the calls a person makes: ana owns it, ben and col are its
@@ -27,7 +27,7 @@ import (
 // is invited by email and is no member yet; and zed is in no way part of it.
 type team struct {
 	s       *spaces.Service
-	f       *sqltx.File
+	f       *database.File
 	landing *bucket.Landing
 	as      map[string]context.Context
 	link    string
@@ -101,7 +101,7 @@ func newTeam(t *testing.T, plan apiv1.Plan) *team {
 }
 
 // signedInWith has user's last sign-in vouch for address, as SignIn records a provider's verified email.
-func signedInWith(ctx context.Context, f *sqltx.File, user, address string) error {
+func signedInWith(ctx context.Context, f *database.File, user, address string) error {
 	return f.Write(ctx, func(tx *sql.Tx) error {
 		_, err := controldb.New(tx).SetUserEmail(ctx, controldb.SetUserEmailParams{
 			ID: user, EmailDigest: identity.EmailDigest(address),

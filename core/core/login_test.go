@@ -22,7 +22,7 @@ import (
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/bridge"
 	"telephone.computer/core/harness/network"
-	"telephone.computer/shared/chatkey"
+	"telephone.computer/shared/canon"
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/harness/templates"
 	"telephone.computer/shared/logging"
@@ -345,7 +345,7 @@ func TestALoginShowsEachCodeUntilItLinks(t *testing.T) {
 		}
 		s.answers(t, "wait", &bridgev2.LoginStep{Type: bridgev2.LoginStepTypeComplete, StepID: "done",
 			CompleteParams: &bridgev2.LoginCompleteParams{UserLoginID: "login"}}, nil)
-		account := chatkey.AccountKey("testnet", "login")
+		account := canon.FormatAccountKey("testnet", "login")
 		if done := o.shown(t); done.GetKind().GetComplete().GetAccountKey() != account {
 			t.Fatalf("the login ended with %v; want it complete as the new account", done)
 		}
@@ -651,7 +651,7 @@ func TestALoginLinkedAfterItEndedIsKeptOnlyIfTheUserDidNotCancelIt(t *testing.T)
 					t.Errorf("the late login is gone: %t, logged out %d times; want gone %t", gone, out, tc.unlinked)
 				}
 				if tc.shown {
-					if done := o.shown(t); done.GetKind().GetComplete().GetAccountKey() != chatkey.AccountKey("testnet", "late") {
+					if done := o.shown(t); done.GetKind().GetComplete().GetAccountKey() != canon.FormatAccountKey("testnet", "late") {
 						t.Errorf("the login whose time ran out shows %v; want it complete", done)
 					}
 				}

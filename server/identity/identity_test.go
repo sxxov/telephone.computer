@@ -21,10 +21,11 @@ import (
 	"telephone.computer/server/harness/bucket"
 	"telephone.computer/server/harness/endpoint"
 	"telephone.computer/server/identity"
-	"telephone.computer/server/identity/idtoken"
+	"telephone.computer/server/identity/oidc"
 	"telephone.computer/server/identity/session"
 	"telephone.computer/server/push"
 	"telephone.computer/server/store"
+	"telephone.computer/shared/database"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
 	"telephone.computer/shared/harness/sink"
@@ -32,7 +33,6 @@ import (
 	"telephone.computer/shared/harness/templates"
 	"telephone.computer/shared/logging"
 	"telephone.computer/shared/sensitive"
-	"telephone.computer/shared/sqltx"
 )
 
 // control is control.db as the server opens it.
@@ -49,22 +49,22 @@ const publicURL = "https://server.test"
 
 // serve returns identity over f, offering the dev provider, logging to log, over a bucket that holds every write at
 // once. It rings no device: ringing does.
-func serve(f *sqltx.File, log io.Writer) *identity.Service {
+func serve(f *database.File, log io.Writer) *identity.Service {
 	return serveLanding(f, log, (&bucket.Landing{}).Wait, push.Gateways{})
 }
 
 // serveLanding is serve, waiting on landed for the bucket, and sending challenges through gateways.
-func serveLanding(f *sqltx.File, log io.Writer, landed func(context.Context) error,
+func serveLanding(f *database.File, log io.Writer, landed func(context.Context) error,
 	gateways push.Gateways,
 ) *identity.Service {
 	logger := logging.New(log)
-	return identity.New(f, idtoken.New(devIdentity, time.Time{}, nil, logger), landed, publicURL, gateways, logger)
+	return identity.New(f, oidc.New(devIdentity, time.Time{}, nil, logger), landed, publicURL, gateways, logger)
 }
 
 // signInAs is the request of a device signing in as the dev account subject, with nonce. The subject holds the
 // sentinel, so a token quoted anywhere, in any encoding, fails the test.
 func signInAs(subject, nonce string) (apiv1server.SignInRequest, error) {
-	token, err := idtoken.SignDev(devKey, subject+sink.Sentinel, nonce, time.Now())
+	token, err := oidc.SignDev(devKey, subject+sink.Sentinel, nonce, time.Now())
 	return apiv1server.SignInRequest{
 		Provider: apiv1.Provider_PROVIDER_DEV, IdToken: sensitive.NewSecret(token), Nonce: sensitive.NewSecret(nonce),
 		Device: apiv1server.DeviceDescription{Platform: apiv1.Platform_PLATFORM_IOS, Model: "iPhone18,1"},
@@ -98,7 +98,7 @@ func devices(ctx context.Context, s *identity.Service, held string) ([]*apiv1.De
 }
 
 // dump is every row of the identity tables in f as text.
-func dump(f *sqltx.File) (string, error) {
+func dump(f *database.File) (string, error) {
 	var b strings.Builder
 	err := f.Read(context.Background(), func(tx *sql.Tx) error {
 		for _, table := range []string{"users", "devices", "push_registrations", "push_logins", "sign_in_nonces"} {
@@ -139,7 +139,7 @@ func dumpTable(b *strings.Builder, tx *sql.Tx, table string) error {
 }
 
 // count is how many rows of table in f match where.
-func count(f *sqltx.File, table, where string, args ...any) (n int, err error) {
+func count(f *database.File, table, where string, args ...any) (n int, err error) {
 	err = f.Read(context.Background(), func(tx *sql.Tx) error {
 		return tx.QueryRow("SELECT count(*) FROM "+table+" WHERE "+where, args...).Scan(&n)
 	})
@@ -147,7 +147,7 @@ func count(f *sqltx.File, table, where string, args ...any) (n int, err error) {
 }
 
 // version is the latest state version of the users that where picks, 0 before the first.
-func version(f *sqltx.File, where string, args ...any) (v int64, err error) {
+func version(f *database.File, where string, args ...any) (v int64, err error) {
 	err = f.Read(context.Background(), func(tx *sql.Tx) error {
 		return tx.QueryRowContext(context.Background(),
 			"SELECT coalesce(max(version), 0) FROM state_versions WHERE "+where, args...).Scan(&v)
@@ -275,7 +275,7 @@ func TestANonceIsForgottenOnceNoTokenCouldCarryIt(t *testing.T) {
 		if _, err := signIn(t.Context(), s, "ana", 1); err != nil {
 			t.Fatal(err)
 		}
-		time.Sleep(idtoken.MaxAge) // the dev token expires MaxAge after it is issued, and its nonce with it
+		time.Sleep(oidc.MaxAge) // the dev token expires MaxAge after it is issued, and its nonce with it
 		if _, err := signIn(t.Context(), s, "ana", 2); err != nil {
 			t.Fatal(err)
 		}
@@ -309,7 +309,7 @@ func TestAReplayWaitingBesideALaterSignInStaysRefused(t *testing.T) {
 			if _, err := s.SignIn(ctx, used); err != nil {
 				t.Fatal(err)
 			}
-			time.Sleep(idtoken.MaxAge) // the token's last valid instant
+			time.Sleep(oidc.MaxAge) // the token's last valid instant
 			release := make(chan struct{})
 			var racers sync.WaitGroup
 			racers.Go(func() { // holds the writer until both sign-ins wait for it
@@ -374,14 +374,14 @@ func TestSignInRefusesATokenThatDoesNotPass(t *testing.T) {
 				google := stub.New(t)
 				if tc.code == connect.CodeUnavailable {
 					google = stub.New(t, stub.Exchange{
-						Request:  stub.Request{Method: http.MethodGet, URL: idtoken.GoogleKeys},
+						Request:  stub.Request{Method: http.MethodGet, URL: oidc.GoogleKeys},
 						Response: stub.Response{Status: http.StatusBadGateway},
 					})
 				}
 				logger := logging.New(log)
 				offered := devIdentity
 				offered.Google = []string{"client-1"}
-				tokens := idtoken.New(offered, time.Time{}, google, logger)
+				tokens := oidc.New(offered, time.Time{}, google, logger)
 				s := identity.New(f, tokens, (&bucket.Landing{}).Wait, publicURL, push.Gateways{}, logger)
 				req, err := signInAs("ana", nonce(1))
 				if err != nil {

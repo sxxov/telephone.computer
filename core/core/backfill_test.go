@@ -19,7 +19,7 @@ import (
 	"telephone.computer/core/bridge"
 	"telephone.computer/core/harness/network"
 	"telephone.computer/core/networks/whatsapp/config"
-	"telephone.computer/shared/chatkey"
+	"telephone.computer/shared/canon"
 )
 
 // historian is a login's client whose chats have no history: it records the direction of each fetch bridgev2 makes.
@@ -145,7 +145,7 @@ func TestAFullSyncResumesWhenTheCoreStartsAgain(t *testing.T) {
 				openChat(t, c)
 				time.Sleep(turn)
 				if _, err := c.SetHistorySync(t.Context(), &corev1.SetHistorySyncRequest{
-					ChatKey: chatkey.Of("testnet", "login", "chat"), Sync: corev1.HistorySync_HISTORY_SYNC_FULL,
+					ChatKey: canon.FormatChatKey("testnet", "login", "chat"), Sync: corev1.HistorySync_HISTORY_SYNC_FULL,
 				}); err != nil {
 					t.Fatal(err)
 				}
@@ -196,7 +196,7 @@ func TestAChatWithNoHistoryShowsAnExactTotalAsItsConversationOpens(t *testing.T)
 		var mu sync.Mutex
 		var drawn []*corev1.ChatHistory
 		go func() {
-			_ = c.ObserveChat(ctx, &corev1.ObserveChatRequest{ChatKey: chatkey.Of("testnet", "login", "chat")},
+			_ = c.ObserveChat(ctx, &corev1.ObserveChatRequest{ChatKey: canon.FormatChatKey("testnet", "login", "chat")},
 				func(update *corev1.ObserveChatResponse) error {
 					mu.Lock()
 					defer mu.Unlock()
@@ -237,7 +237,7 @@ func TestAFullSyncBacksOffWhileItsBackfillsFail(t *testing.T) {
 		openChat(t, c)
 		time.Sleep(5 * time.Minute)
 		if _, err := c.SetHistorySync(t.Context(), &corev1.SetHistorySyncRequest{
-			ChatKey: chatkey.Of("testnet", "login", "chat"), Sync: corev1.HistorySync_HISTORY_SYNC_FULL,
+			ChatKey: canon.FormatChatKey("testnet", "login", "chat"), Sync: corev1.HistorySync_HISTORY_SYNC_FULL,
 		}); err != nil {
 			t.Fatal(err)
 		}

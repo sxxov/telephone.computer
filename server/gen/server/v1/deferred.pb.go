@@ -206,7 +206,7 @@ type Erasure struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The deleted account's id: deletion_log.user_id.
 	UserId string `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
-	// Each chat the account registered, by its key (shared/chatkey), in order.
+	// Each chat the account registered, by its key (shared/canon), in order.
 	ChatKeys      []string `protobuf:"bytes,2,rep,name=chat_keys,json=chatKeys,proto3" json:"chat_keys,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

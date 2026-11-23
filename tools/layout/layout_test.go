@@ -191,7 +191,7 @@ func findStrayTests(files []goFile) []baselines.Finding {
 }
 
 // listSharedPackages returns the folders of the packages under shared/ that stand alone: a package nested in another
-// one's folder belongs to it, as sqltx/gen is sqltx's queries, and shared itself holds only the tree's doc.
+// one's folder belongs to it, as database/gen is database's queries, and shared itself holds only the tree's doc.
 func listSharedPackages(files []goFile) []string {
 	var dirs []string
 	for _, f := range files {

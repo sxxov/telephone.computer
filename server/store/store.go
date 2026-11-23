@@ -1,6 +1,6 @@
 // Package store opens the server's data directory (RFC §7.2): control.db, a SQLite file per tenant under tenants/,
 // and the volume marker. Open re-applies the deletion log and migrates every file before the server serves, and any
-// failure fails the boot. server/replica copies the files out and back. Each file is opened as a sqltx.File: its one
+// failure fails the boot. server/replica copies the files out and back. Each file is opened as a database.File: its one
 // writer connection and a pool of read-only connections beside it (RFC §7.2).
 //
 // The driver is modernc.org/sqlite, SQLite translated to Go, so the image builds with CGO_ENABLED=0. Measured on 1,000
@@ -29,15 +29,15 @@ import (
 	"telephone.computer/server/store/control"
 	controldb "telephone.computer/server/store/control/gen"
 	"telephone.computer/server/store/tenant"
-	"telephone.computer/shared/searchtext"
-	"telephone.computer/shared/sqltx"
+	"telephone.computer/shared/database"
+	"telephone.computer/shared/tokenizer"
 )
 
 // filesDriver opens every connection to control.db and the tenant files. It is the "sqlite" driver's private
 // registration (sqlite.Driver), so its functions reach only the files the server opens: searchtext_index, which
 // 0004's migration indexed memory_fts with, pinned to format 7, and searchtext_index_as, with which memory_fts indexes
 // a memory's content in each format a rebuild names (rebuild.RunStep).
-var filesDriver = searchTextDriver(searchtext.IndexTextAs)
+var filesDriver = searchTextDriver(tokenizer.IndexTextAs)
 
 // searchTextDriver is a driver whose connections index text in a format with indexAs.
 func searchTextDriver(indexAs func(format int64, text string) (string, error)) *sqlite.Driver {
@@ -79,7 +79,7 @@ const readersMax = 4
 // Data is the opened data directory.
 type Data struct {
 	// Control is control.db.
-	Control *sqltx.File
+	Control *database.File
 	// Tenants are the data directory's tenant files, the server's one Tenants: whatever opens a tenant file takes it,
 	// so an erasure's Close closes the file to every holder.
 	Tenants *Tenants
@@ -128,13 +128,13 @@ func Open(ctx context.Context, dir string, now time.Time, erase Erase) (*Data, e
 
 // OpenControl opens and migrates the control.db at path, as Open does: in templates.New's shape, so the tests of what
 // control.db holds open their files the way the server does.
-func OpenControl(ctx context.Context, path string) (*sqltx.File, error) {
+func OpenControl(ctx context.Context, path string) (*database.File, error) {
 	f, _, err := openFile(ctx, filesDriver, path, control.Migrations)
 	return f, err
 }
 
 // OpenTenant opens and migrates the tenant file at path, creating it if need be, as Open does.
-func OpenTenant(ctx context.Context, path string) (*sqltx.File, error) {
+func OpenTenant(ctx context.Context, path string) (*database.File, error) {
 	f, _, err := openFile(ctx, filesDriver, path, tenant.Migrations)
 	return f, err
 }
@@ -200,25 +200,25 @@ func (d *Data) migrateTenants(ctx context.Context, dir string) error {
 	return nil
 }
 
-// openFile opens the SQLite file at path, creating it if it does not exist, and applies its migrations (sqltx.Open),
+// openFile opens the SQLite file at path, creating it if it does not exist, and applies its migrations (database.Open),
 // returning how many it applied. The writer has WAL, so readers never block it nor it them; a busy timeout, for the
 // replicator's checkpoints; foreign keys; synchronous FULL, so a committed transaction survives losing the host, since
 // the device's acknowledgement is a committed row (RFC §7.3); secure_delete, so a deleted row's bytes, a deleted
 // memory's text or a revoked session's digest, are zeroed as their pages are freed or rewritten, and the WAL takes
 // zeroed pages alone, the file once they are checkpointed into it (the file holds the old page until then, and the WAL
 // any frame written before the delete, until a checkpoint truncates it, which a call that deletes content runs before
-// it answers: sqltx's Checkpoint); and BEGIN IMMEDIATE, so a
+// it answers: database's Checkpoint); and BEGIN IMMEDIATE, so a
 // transaction that reads before it writes never fails to upgrade its lock. The readers open the file read-only, once
 // the writer has made it WAL, with the same busy timeout. The bucket's copies are VACUUM INTO snapshots, which hold no
 // freed page.
-func openFile(ctx context.Context, d *sqlite.Driver, path string, migrations fs.FS) (*sqltx.File, int, error) {
-	w := sql.OpenDB(sqltx.Connector{SQLite: d, DSN: fmt.Sprintf("file:%s?_pragma=journal_mode(WAL)"+
+func openFile(ctx context.Context, d *sqlite.Driver, path string, migrations fs.FS) (*database.File, int, error) {
+	w := sql.OpenDB(database.Connector{SQLite: d, DSN: fmt.Sprintf("file:%s?_pragma=journal_mode(WAL)"+
 		"&_pragma=busy_timeout(%d)&_pragma=foreign_keys(1)&_pragma=synchronous(FULL)&_pragma=secure_delete(1)"+
 		"&_txlock=immediate", path, busyTimeout)})
-	r := sql.OpenDB(sqltx.Connector{SQLite: d, DSN: fmt.Sprintf("file:%s?mode=ro&_pragma=busy_timeout(%d)", path,
+	r := sql.OpenDB(database.Connector{SQLite: d, DSN: fmt.Sprintf("file:%s?mode=ro&_pragma=busy_timeout(%d)", path,
 		busyTimeout)})
 	r.SetMaxOpenConns(readersMax)
-	f, applied, err := sqltx.Open(ctx, w, r, migrations)
+	f, applied, err := database.Open(ctx, w, r, migrations)
 	if err != nil {
 		return nil, 0, fmt.Errorf("migrate %s: %w", path, err)
 	}

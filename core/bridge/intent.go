@@ -17,7 +17,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	coredb "telephone.computer/core/store/gen"
-	"telephone.computer/shared/chatkey"
+	"telephone.computer/shared/canon"
 	"telephone.computer/shared/sensitive"
 )
 
@@ -283,7 +283,7 @@ func (i *intent) CreateRoom(ctx context.Context, req *mautrix.ReqCreateRoom) (id
 			return err
 		}
 		chat, err = q.UpsertChat(ctx, coredb.UpsertChatParams{
-			Key: chatkey.Of(network, string(login), string(key.ID)), AccountID: account, Kind: ptr.Val(state.kind),
+			Key: canon.FormatChatKey(network, string(login), string(key.ID)), AccountID: account, Kind: ptr.Val(state.kind),
 			Title: ptr.Val(state.title), Avatar: ptr.Val(state.avatar),
 			// A room made with no features has none: json.Marshal never makes "".
 			Capabilities: cmp.Or(ptr.Val(state.capabilities), "{}"),

@@ -15,9 +15,9 @@ import (
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	"telephone.computer/server/authz"
 	controldb "telephone.computer/server/store/control/gen"
+	"telephone.computer/shared/database"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/harness/stub"
-	"telephone.computer/shared/sqltx"
 )
 
 const (
@@ -47,7 +47,7 @@ func TestAPurchasePaysForItsOwnersSpaceOnce(t *testing.T) {
 		bought := AppleTransaction(bundle, apple1, product, ana, now.Add(-time.Hour), expires, now)
 		stubbed := stub.New(t, appleStatus(AppStoreProduction, apple1, bought, nil, appleActive),
 			appleStatus(AppStoreProduction, apple1, bought, nil, appleActive))
-		b, err := newBench(t.Context(), func() *sqltx.File { return control.Open(t) }, stubbed)
+		b, err := newBench(t.Context(), func() *database.File { return control.Open(t) }, stubbed)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -188,7 +188,7 @@ func TestAPurchaseThatCannotPayForTheSpaceIsRefused(t *testing.T) {
 				if tc.exchanges != nil {
 					exchanges = tc.exchanges(now)
 				}
-				b, err := newBench(t.Context(), func() *sqltx.File { return control.Open(t) }, stub.New(t, exchanges...))
+				b, err := newBench(t.Context(), func() *database.File { return control.Open(t) }, stub.New(t, exchanges...))
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -232,7 +232,7 @@ func TestRestoreAnswersTheCallersPurchasesAndLinksNone(t *testing.T) {
 		now := time.Now()
 		exchanges := slices.Concat(appleAnswers(apple1, product, ana)(now), playAnswers(200, "SUBSCRIPTION_STATE_ACTIVE")(now),
 			appleAnswers(apple2, product, ben)(now))
-		b, err := newBench(t.Context(), func() *sqltx.File { return control.Open(t) }, stub.New(t, exchanges...))
+		b, err := newBench(t.Context(), func() *database.File { return control.Open(t) }, stub.New(t, exchanges...))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -266,7 +266,7 @@ func TestAGrantWithNoEndPaysForItsSpaceUntilTheGrantsEnd(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		now := time.Now()
-		b, err := newBench(t.Context(), func() *sqltx.File { return control.Open(t) },
+		b, err := newBench(t.Context(), func() *database.File { return control.Open(t) },
 			stub.New(t, appleAnswers(apple1, product, ana)(now)...))
 		if err == nil {
 			err = b.f.Write(t.Context(), func(tx *sql.Tx) error {

@@ -26,27 +26,27 @@ ANDROID_HOME = "{{ env.ANDROID_HOME | default(value=env.HOME ~ '/Library/Android
 ANDROID_NDK_VERSION = "27.1.12297006"
 # The lowest Android API level: gomobile binds the core for it, and it is Gradle's minSdk.
 ANDROID_MIN_SDK = "24"
-# SQLite's FTS5, which message and memory search use (shared/searchtext), sits behind mattn/go-sqlite3's build tag.
+# SQLite's FTS5, which message and memory search use (shared/tokenizer), sits behind mattn/go-sqlite3's build tag.
 # -trimpath has every build, `go run` and tests included, print a file as its import path, never where this machine
 # keeps it, under a user's home, as server/Dockerfile's build does: a traceback's frames carry the files to logs and
 # Sentry (shared/traceback), and the core's binds take these flags too.
 GOFLAGS = "-tags=sqlite_fts5 -trimpath"
 # The server an app build talks to: staging-v3. dev:ios and dev:android point it at the local server instead, which
 # dev:android reaches this Mac's loopback for through adb reverse. The core trusts the URL it is given (RFC 8.3), so
-# each task that builds an app reads the server the build carries with tools/serverurl, which refuses all but this one,
+# each task that builds an app reads the server the build carries with tools/https, which refuses all but this one,
 # over https, and in a dev:* task's build loopback; tools/tasks_test.go holds every app build to it.
 TELEPHONE_SERVER = "https://telephone-computer-staging-v3.fly.dev"
 # The port the local server (dev:server) listens on, on this Mac.
 DEV_SERVER_PORT = "8787"
 # The fake timeline stream the apps' jank harnesses play: build:fake-timeline writes it, and the Android benchmark
 # build (android/app/build.gradle.kts) and the iOS timeline benchmark (ios/Benchmark/project.yml) pack it.
-FAKE_TIMELINE = "{{config_root}}/.build/faketimeline/timeline.pb"
+FAKE_TIMELINE = "{{config_root}}/.build/timeline/timeline.pb"
 
 [vars]
 # build:ios and dev:ios build the one scheme alike. Each run line passes TELEPHONE_SERVER from its environment, since
 # mise expands $VARIABLES here when it loads this file, before [env].
 xcodebuild_ios = "go run ./tools/heavy xcodebuild build -quiet -project ios/Telephone.xcodeproj -scheme Telephone -destination 'generic/platform=iOS Simulator' -derivedDataPath .build/ios"
-# The products whose server tools/serverurl reads: the iOS app's built Info.plist, as xcodebuild_ios builds it, and
+# The products whose server tools/https reads: the iOS app's built Info.plist, as xcodebuild_ios builds it, and
 # the BuildConfig.java of the Android app's debug and benchmark variants. Each task deletes its product before the
 # build writes it, so a build that writes it elsewhere leaves none, and the read refuses, rather than an old one.
 ios_product = ".build/ios/Build/Products/Debug-iphonesimulator/Telephone.app/Info.plist"
@@ -179,13 +179,13 @@ description = "Run one task's evals against OpenAI and hold them to evals/thresh
 run = "go run ./evals"
 
 [tasks."dev:server"]
-description = "Run the server on this Mac at localhost on DEV_SERVER_PORT, over server/.dev/data, replicated to server/.dev/replica, offering the dev provider with the key in server/.dev/dev-sign-in-key (gitignored, kept between runs; tools/devseed makes the key) and paying for every Space (PAYMENT_BYPASS); mise run dev:seed gives it the dev user and a Space"
+description = "Run the server on this Mac at localhost on DEV_SERVER_PORT, over server/.dev/data, replicated to server/.dev/replica, offering the dev provider with the key in server/.dev/dev-sign-in-key (gitignored, kept between runs; tools/seed makes the key) and paying for every Space (PAYMENT_BYPASS); mise run dev:seed gives it the dev user and a Space"
 env = { DATA_DIR = "server/.dev/data", ADDR = "localhost:{{env.DEV_SERVER_PORT}}", REPLICA = "file://{{config_root}}/server/.dev/replica", ENVIRONMENT = "dev", PUBLIC_URL = "http://localhost:{{env.DEV_SERVER_PORT}}", PAYMENT_BYPASS = "true" }
-run = ["mkdir -p server/.dev/data", "go run ./tools/devseed key server/.dev/dev-sign-in-key", "DEV_SIGN_IN_KEY=\"$(cat server/.dev/dev-sign-in-key)\" go run ./server/cmd/server"]
+run = ["mkdir -p server/.dev/data", "go run ./tools/seed key server/.dev/dev-sign-in-key", "DEV_SIGN_IN_KEY=\"$(cat server/.dev/dev-sign-in-key)\" go run ./server/cmd/server"]
 
 [tasks."dev:seed"]
-description = "Give the running mise run dev:server the dev user, signed in with server/.dev/dev-sign-in-key, and their Space Dev, paid for, with Select All on; a second run changes nothing (tools/devseed)"
-run = "go run ./tools/devseed seed http://localhost:{{env.DEV_SERVER_PORT}} server/.dev/dev-sign-in-key"
+description = "Give the running mise run dev:server the dev user, signed in with server/.dev/dev-sign-in-key, and their Space Dev, paid for, with Select All on; a second run changes nothing (tools/seed)"
+run = "go run ./tools/seed seed http://localhost:{{env.DEV_SERVER_PORT}} server/.dev/dev-sign-in-key"
 
 [tasks."deploy:staging"]
 description = "Deploy main's commit as committed to staging-v3 (server/fly.toml), whatever this folder holds: exported to a folder of its own, built on Fly's remote builder, its image labelled with the commit (tools/deploy)"
@@ -205,8 +205,8 @@ run = "go run ./tools/generate --check"
 
 # The stream both apps' jank harnesses play (RFC 13, track U), where their test targets read it.
 [tasks."build:fake-timeline"]
-description = "Write the fake timeline stream both apps' jank harnesses play (tools/faketimeline) to FAKE_TIMELINE, at the tool's other defaults: the ObserveTimeline updates of a group chat as core/store writes and observes it, length-delimited"
-run = "go run ./tools/faketimeline -o $FAKE_TIMELINE"
+description = "Write the fake timeline stream both apps' jank harnesses play (tools/timeline) to FAKE_TIMELINE, at the tool's other defaults: the ObserveTimeline updates of a group chat as core/store writes and observes it, length-delimited"
+run = "go run ./tools/timeline -o $FAKE_TIMELINE"
 
 # The iOS jank harness, the timeline benchmark: XcodeGen writes its project into .build/ios-benchmark, and the Release
 # build is measured there. All six measurements take about 15 minutes; pass
@@ -275,26 +275,26 @@ description = "Generate ios/Telephone.xcodeproj and its Info.plist from ios/proj
 run = "xcodegen generate --quiet --spec ios/project.yml --use-cache --cache-path .build/ios/xcodegen.cache"
 
 [tasks."build:ios"]
-description = "Build the iOS app for the Simulator, against TELEPHONE_SERVER (staging-v3), then fail unless the built app carries it (tools/serverurl)"
+description = "Build the iOS app for the Simulator, against TELEPHONE_SERVER (staging-v3), then fail unless the built app carries it (tools/https)"
 depends = ["build:core:ios", "build:ios:project"]
-run = "rm -f {{vars.ios_product}} && {{vars.xcodebuild_ios}} TELEPHONE_SERVER=$TELEPHONE_SERVER && go run ./tools/serverurl {{vars.ios_product}}"
+run = "rm -f {{vars.ios_product}} && {{vars.xcodebuild_ios}} TELEPHONE_SERVER=$TELEPHONE_SERVER && go run ./tools/https {{vars.ios_product}}"
 
 [tasks."dev:ios"]
-description = "Build the iOS app for the Simulator against the local server, mise run dev:server on DEV_SERVER_PORT, then fail unless the built app carries it or staging-v3 (tools/serverurl -dev)"
+description = "Build the iOS app for the Simulator against the local server, mise run dev:server on DEV_SERVER_PORT, then fail unless the built app carries it or staging-v3 (tools/https -dev)"
 depends = ["build:core:ios", "build:ios:project"]
 env = { TELEPHONE_SERVER = "http://localhost:{{env.DEV_SERVER_PORT}}" }
-run = "rm -f {{vars.ios_product}} && {{vars.xcodebuild_ios}} TELEPHONE_SERVER=$TELEPHONE_SERVER && go run ./tools/serverurl -dev {{vars.ios_product}}"
+run = "rm -f {{vars.ios_product}} && {{vars.xcodebuild_ios}} TELEPHONE_SERVER=$TELEPHONE_SERVER && go run ./tools/https -dev {{vars.ios_product}}"
 
 # The design system's catalogue boards as images (RFC 9.3): the catalogue app (ios/catalogue.yml) hosts the tests,
 # since Liquid Glass and the system's controls draw only in an app's window, so they run on the Simulator rather than
 # in a package test.
 [tasks."test:ios-l3"]
-description = "iOS L3 on the iPhone 17 Simulator (RFC 9.1): every design system board and feature screen preview in light, dark and the largest text against its image in ios/Packages/DesignSystem/Catalogue/Tests/__Snapshots__ (TEST_RUNNER_SNAPSHOT_TESTING_RECORD=all rewrites them), and audited for accessibility in twelve shards on three Simulator clones, its findings held to tools/baselines/iosaudit.txt by tools/cmd/iosaudit"
+description = "iOS L3 on the iPhone 17 Simulator (RFC 9.1): every design system board and feature screen preview in light, dark and the largest text against its image in ios/Packages/DesignSystem/Catalogue/Tests/__Snapshots__ (TEST_RUNNER_SNAPSHOT_TESTING_RECORD=all rewrites them), and audited for accessibility in twelve shards on three Simulator clones, its findings held to tools/baselines/iosaudit.txt by tools/cmd/accessibility"
 run = [
   "rm -rf .build/ios-catalogue/audit",
   "xcodegen generate --quiet --spec ios/catalogue.yml --use-cache --cache-path .build/ios-catalogue/xcodegen.cache",
   "TEST_RUNNER_AUDIT_FINDINGS={{config_root}}/.build/ios-catalogue/audit go run ./tools/heavy xcodebuild test -quiet -project ios/Catalogue.xcodeproj -scheme Catalogue {{vars.ios_simulator}} -derivedDataPath .build/ios-catalogue -parallel-testing-enabled YES -parallel-testing-worker-count 3",
-  "go run ./tools/cmd/iosaudit",
+  "go run ./tools/cmd/accessibility",
 ]
 
 [tasks."test:ios-l6"]
@@ -318,18 +318,18 @@ run = "go run ./tools/heavy gradle --no-daemon -p android :core-binding:connecte
 # and lint/, every version in android/gradle/libs.versions.toml and the modules' conventions in android/build-logic.
 # Each run is a single-use daemon, so no Gradle process stays resident; the configuration and build caches stay warm.
 [tasks."build:android"]
-description = "Build the debug Android app (android/app) over the core build:core:android binds, against TELEPHONE_SERVER (staging-v3), then fail unless the build carries it (tools/serverurl)"
+description = "Build the debug Android app (android/app) over the core build:core:android binds, against TELEPHONE_SERVER (staging-v3), then fail unless the build carries it (tools/https)"
 depends = ["build:core:android"]
-run = "rm -f {{vars.android_debug_product}} && go run ./tools/heavy gradle --no-daemon -p android :app:assembleDebug && go run ./tools/serverurl {{vars.android_debug_product}}"
+run = "rm -f {{vars.android_debug_product}} && go run ./tools/heavy gradle --no-daemon -p android :app:assembleDebug && go run ./tools/https {{vars.android_debug_product}}"
 
-# Each task that installs an app build reads its server (tools/serverurl) first, so a build that carries a server it
+# Each task that installs an app build reads its server (tools/https) first, so a build that carries a server it
 # may not never runs. monkey opens the app; with system keys off, as a device without hardware keys has none, it
 # injects the launch rather than aborting.
 [tasks."dev:android"]
-description = "Install the debug Android app on the device ANDROID_SERIAL names and open it, against the local server, mise run dev:server on DEV_SERVER_PORT, which adb reverse carries from the device's loopback to this Mac's; it fails first unless the build carries that or staging-v3 (tools/serverurl -dev)"
+description = "Install the debug Android app on the device ANDROID_SERIAL names and open it, against the local server, mise run dev:server on DEV_SERVER_PORT, which adb reverse carries from the device's loopback to this Mac's; it fails first unless the build carries that or staging-v3 (tools/https -dev)"
 depends = ["build:core:android"]
 env = { TELEPHONE_SERVER = "http://localhost:{{env.DEV_SERVER_PORT}}" }
-run = "rm -f {{vars.android_debug_product}} {{vars.android_debug_apk}} && go run ./tools/heavy gradle --no-daemon -p android :app:assembleDebug && go run ./tools/serverurl -dev {{vars.android_debug_product}} && adb -s $ANDROID_SERIAL reverse tcp:$DEV_SERVER_PORT tcp:$DEV_SERVER_PORT && adb -s $ANDROID_SERIAL install -r {{vars.android_debug_apk}} && adb -s $ANDROID_SERIAL shell monkey --pct-syskeys 0 -p {{vars.android_debug_id}} -c android.intent.category.LAUNCHER 1"
+run = "rm -f {{vars.android_debug_product}} {{vars.android_debug_apk}} && go run ./tools/heavy gradle --no-daemon -p android :app:assembleDebug && go run ./tools/https -dev {{vars.android_debug_product}} && adb -s $ANDROID_SERIAL reverse tcp:$DEV_SERVER_PORT tcp:$DEV_SERVER_PORT && adb -s $ANDROID_SERIAL install -r {{vars.android_debug_apk}} && adb -s $ANDROID_SERIAL shell monkey --pct-syskeys 0 -p {{vars.android_debug_id}} -c android.intent.category.LAUNCHER 1"
 
 [tasks."test:android-l3"]
 description = "Android L3 on the JVM (RFC 9.1): Roborazzi compares the previews of designsystem and every feature module with their src/test/snapshots; gradle -p android recordRoborazziDebug rewrites them"
@@ -338,11 +338,11 @@ run = "go run ./tools/heavy gradle --no-daemon -p android verifyRoborazziDebug"
 # A jank harness refuses a busy host, which would time the host's other work: quiet-host reads the load beside the
 # harness's builds, before their own work adds to it.
 [tasks."quiet-host"]
-description = "Fail, in one line, while this host's one-minute load average is over quiethost's limit (tools/quiethost)"
-run = "go run ./tools/quiethost"
+description = "Fail, in one line, while this host's one-minute load average is over quiet's limit (tools/quiet)"
+run = "go run ./tools/quiet"
 
 [tasks."test:android-jank"]
-description = "The timeline jank harness on the device ANDROID_SERIAL names (RFC 9.3): Macrobenchmark's FrameTimingMetric over the app's benchmark build, which plays the fake timeline stream (build:fake-timeline); refuses a host whose load is over quiethost's limit (quiet-host), and a build that does not carry TELEPHONE_SERVER (tools/serverurl), which it installs with adb (tools/jank); results in android/benchmark/build/outputs/jank"
+description = "The timeline jank harness on the device ANDROID_SERIAL names (RFC 9.3): Macrobenchmark's FrameTimingMetric over the app's benchmark build, which plays the fake timeline stream (build:fake-timeline); refuses a host whose load is over quiet's limit (quiet-host), and a build that does not carry TELEPHONE_SERVER (tools/https), which it installs with adb (tools/jank); results in android/benchmark/build/outputs/jank"
 depends = ["quiet-host", "build:core:android", "build:fake-timeline"]
 run = "go run ./tools/heavy go run ./tools/jank -config {{vars.android_benchmark_product}} -app {{vars.android_benchmark_apk}} -test {{vars.android_jank_apk}} -id {{vars.android_jank_id}} -results android/benchmark/build/outputs/jank"
 

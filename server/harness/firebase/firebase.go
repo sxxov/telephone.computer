@@ -15,9 +15,9 @@ import (
 	"telephone.computer/server/config"
 	"telephone.computer/server/google"
 	"telephone.computer/server/push/fcm"
+	"telephone.computer/shared/chime"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/harness/stub"
-	"telephone.computer/shared/pushpayload"
 	"telephone.computer/shared/sensitive"
 )
 
@@ -98,7 +98,7 @@ func ReadRings(t testing.TB, client *http.Client) []Rang {
 		if err := json.Unmarshal([]byte(sent.Body), &m); err != nil {
 			t.Fatal(err)
 		}
-		bell, err := pushpayload.Decode(m.Message.Data)
+		bell, err := chime.Decode(m.Message.Data)
 		if err != nil {
 			t.Fatal(err)
 		}

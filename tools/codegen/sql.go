@@ -9,7 +9,7 @@ import (
 )
 
 // sqlChecks writes enums.sql beside each schema directory's Go types: for every enum, the CHECK that a column holding
-// it carries, listing each case's stored name. The tag inside the CHECK names the enum, so tools/storecheck can compare
+// it carries, listing each case's stored name. The tag inside the CHECK names the enum, so tools/migrations can compare
 // every tagged column with the enum.
 func sqlChecks(gen *protogen.Plugin, files []*protogen.File) error {
 	byDir, order := map[string]*strings.Builder{}, []string{}
@@ -20,7 +20,7 @@ func sqlChecks(gen *protogen.Plugin, files []*protogen.File) error {
 			if b == nil {
 				b = &strings.Builder{}
 				fmt.Fprintf(b, "%s\n-- The CHECK for a column holding each enum of %s. A migration that adds the column copies\n"+
-					"-- the line and replaces <column>; tools/storecheck compares every tagged column with the enum.\n",
+					"-- the line and replaces <column>; tools/migrations compares every tagged column with the enum.\n",
 					formatHeader("--"), f.Desc.Package())
 				byDir[dir], order = b, append(order, dir)
 			}

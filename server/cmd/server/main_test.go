@@ -18,14 +18,14 @@ import (
 	"telephone.computer/server/api"
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	"telephone.computer/server/config"
-	"telephone.computer/server/identity/idtoken"
+	"telephone.computer/server/identity/oidc"
 	"telephone.computer/server/store/control"
 	"telephone.computer/server/store/tenant"
+	"telephone.computer/shared/database"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/logging"
-	"telephone.computer/shared/sqltx"
 )
 
 // environment is a staging server's over the data directory dir, replicated to the directory replica, listening on a
@@ -62,11 +62,11 @@ func TestBootMigratesAThousandTenantFilesBeforeServing(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	controlFiles, err := sqltx.Files(control.Migrations)
+	controlFiles, err := database.ListFilesToMigrate(control.Migrations)
 	if err != nil {
 		t.Fatal(err)
 	}
-	tenantFiles, err := sqltx.Files(tenant.Migrations)
+	tenantFiles, err := database.ListFilesToMigrate(tenant.Migrations)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,7 +152,7 @@ func (b bearer) RoundTrip(r *http.Request) (*http.Response, error) {
 
 // devSignIn is a Mac signing in as subject with a dev token signed with the sentinel as the key.
 func devSignIn(subject string) (*apiv1.SignInRequest, error) {
-	req, err := idtoken.DevSignIn([]byte(sink.Sentinel), subject)
+	req, err := oidc.SignInDev([]byte(sink.Sentinel), subject)
 	if err != nil {
 		return nil, err
 	}

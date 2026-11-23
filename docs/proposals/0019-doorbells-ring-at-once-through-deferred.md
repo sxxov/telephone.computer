@@ -10,7 +10,7 @@ commits loses it.
 
 ## Proposal
 
-1. **The ticker wakes at each commit.** `NextCommit` moves from `core/store` into `shared/sqltx.File` (rule of two).
+1. **The ticker wakes at each commit.** `NextCommit` moves from `core/store` into `shared/database.File` (rule of two).
    The ticker takes `control.NextCommit()` before each summary read, as core/store's observer does, and waits on it
    and on a timer at the earlier of `Interval` and the next due row; no writer calls anything after its commit. Cost:
    one summary read (two index lookups) per burst of commits.

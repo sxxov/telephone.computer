@@ -16,10 +16,10 @@ import (
 
 	"telephone.computer/server/config"
 	"telephone.computer/server/harness/disk"
-	"telephone.computer/server/identity/idtoken"
+	"telephone.computer/server/identity/oidc"
 	"telephone.computer/server/replica"
 	"telephone.computer/server/store"
-	"telephone.computer/shared/chatkey"
+	"telephone.computer/shared/canon"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
 	"telephone.computer/shared/harness/sink"
@@ -79,7 +79,7 @@ func TestRemovedAccessStaysRemovedWhenTheHostIsLost(t *testing.T) {
 		return err
 	}
 	const id = "00000000-0000-4000-8000-0000000000a1"
-	chat := chatkey.Of("testnet", "login", "a")
+	chat := canon.FormatChatKey("testnet", "login", "a")
 	_, err = apiv1connect.NewSpaceServiceClient(phone, url).Create(t.Context(), &apiv1.SpaceServiceCreateRequest{
 		SpaceId: id, Name: "Agents", Plan: apiv1.Plan_PLAN_TEAM, Chats: &apiv1.Chats{Keys: []string{chat}},
 	})
@@ -145,9 +145,9 @@ func TestABootThatRestoredRefusesTokensIssuedBeforeIt(t *testing.T) {
 			t.Fatal(err)
 		}
 		_, err = apiv1connect.NewAuthServiceClient(http.DefaultClient, url).SignIn(t.Context(), req)
-		if connect.CodeOf(err) != connect.CodeUnauthenticated || !strings.Contains(err.Error(), idtoken.ErrIssuedAt.Error()) {
+		if connect.CodeOf(err) != connect.CodeUnauthenticated || !strings.Contains(err.Error(), oidc.ErrIssuedAt.Error()) {
 			t.Errorf("%s: a token issued before the restore = %v; want Unauthenticated: %v", boots, err,
-				idtoken.ErrIssuedAt)
+				oidc.ErrIssuedAt)
 		}
 		if err := stop(); err != nil {
 			t.Fatal(err)

@@ -6,8 +6,8 @@ import (
 
 	"google.golang.org/protobuf/reflect/protoreflect"
 
+	"telephone.computer/tools/internal/descriptors"
 	"telephone.computer/tools/internal/names"
-	"telephone.computer/tools/internal/protomessage"
 	"telephone.computer/tools/internal/scope"
 )
 
@@ -62,8 +62,8 @@ func (c *checker) held(x ast.Expr, found func(at ast.Expr, fd protoreflect.Field
 // opaque message's; a field is a member of what it selects from, which it does not pass.
 func (c *checker) descends(sel *ast.SelectorExpr) bool {
 	s := c.pass.TypesInfo.Selections[sel]
-	return s == nil || s.Kind() == types.MethodVal && protomessage.Descriptor(names.Named(s.Recv())) == nil &&
-		!protomessage.Opaque(s.Recv())
+	return s == nil || s.Kind() == types.MethodVal && descriptors.FindDescriptor(names.Named(s.Recv())) == nil &&
+		!descriptors.IsOpaque(s.Recv())
 }
 
 // local is the content or secret field code here may read (refused says which it may not, and reports where it is

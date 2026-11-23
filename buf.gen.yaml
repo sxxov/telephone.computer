@@ -36,7 +36,7 @@ plugins:
     opt: [lang=go-server, go_package_prefix=telephone.computer/server/api/gen]
     types: [api.v1]
   # Each enum's stored names (Value and Scan, which sqlc's rows use) and its CHECK, for the migrations of the database
-  # that stores it, beside the enum's Go types (tools/storecheck compares them). privacy.v1 is only options, never
+  # that stores it, beside the enum's Go types (tools/migrations compares them). privacy.v1 is only options, never
   # stored; buf would otherwise generate it too, as a file the API imports.
   - local: protoc-gen-telephone
     out: shared/gen

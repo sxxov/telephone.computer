@@ -10,7 +10,7 @@ import (
 
 	"telephone.computer/shared/harness/encoder"
 	"telephone.computer/shared/harness/killer"
-	"telephone.computer/shared/searchtext/rebuild"
+	"telephone.computer/shared/tokenizer/rebuild"
 )
 
 func TestSearchRebuildResumesAfterAProcessKill(t *testing.T) {

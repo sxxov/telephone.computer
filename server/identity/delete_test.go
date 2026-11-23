@@ -15,20 +15,20 @@ import (
 	"telephone.computer/server/harness/bucket"
 	"telephone.computer/server/harness/endpoint"
 	"telephone.computer/server/identity"
-	"telephone.computer/server/identity/idtoken"
+	"telephone.computer/server/identity/oidc"
 	"telephone.computer/server/identity/session"
 	"telephone.computer/server/push"
 	controldb "telephone.computer/server/store/control/gen"
+	"telephone.computer/shared/database"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/sensitive"
-	"telephone.computer/shared/sqltx"
 )
 
 // deleteAs is the request of a device deleting its account with a fresh dev token for subject, made with nonce.
 func deleteAs(subject, nonce string) (apiv1server.DeleteAccountRequest, error) {
-	token, err := idtoken.SignDev(devKey, subject+sink.Sentinel, nonce, time.Now())
+	token, err := oidc.SignDev(devKey, subject+sink.Sentinel, nonce, time.Now())
 	return apiv1server.DeleteAccountRequest{
 		Provider: apiv1.Provider_PROVIDER_DEV, IdToken: sensitive.NewSecret(token), Nonce: sensitive.NewSecret(nonce),
 	}, err
@@ -59,7 +59,7 @@ func userOf(ctx context.Context, s *identity.Service, held string) (string, erro
 
 // join makes user a member of the Space space with role, creating the Space unless it exists, and gives each of
 // user's devices a push registration: the rows a deletion's cascade must take.
-func join(ctx context.Context, f *sqltx.File, space, user string, role apiv1.Role) error {
+func join(ctx context.Context, f *database.File, space, user string, role apiv1.Role) error {
 	return f.Write(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO spaces (id, name, plan, created_at) VALUES (?, 'Team', 'team', 1)
 			ON CONFLICT (id) DO NOTHING`, space); err != nil {
@@ -77,7 +77,7 @@ func join(ctx context.Context, f *sqltx.File, space, user string, role apiv1.Rol
 
 // held counts what control.db holds of user beyond the deletion log: their users row, devices, push registrations
 // and memberships.
-func held(f *sqltx.File, user string) (int, error) {
+func held(f *database.File, user string) (int, error) {
 	n := 0
 	for _, c := range []struct{ table, where string }{
 		{"users", "id = ?"},
@@ -95,7 +95,7 @@ func held(f *sqltx.File, user string) (int, error) {
 }
 
 // logged reports whether the deletion log names user.
-func logged(ctx context.Context, f *sqltx.File, user string) (bool, error) {
+func logged(ctx context.Context, f *database.File, user string) (bool, error) {
 	var users []string
 	err := f.Read(ctx, func(tx *sql.Tx) (err error) {
 		users, err = controldb.New(tx).DeletedUsers(ctx)

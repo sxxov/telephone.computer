@@ -4,8 +4,8 @@ import (
 	"go/ast"
 	"go/types"
 
+	"telephone.computer/tools/internal/descriptors"
 	"telephone.computer/tools/internal/privacy"
-	"telephone.computer/tools/internal/protomessage"
 
 	"golang.org/x/tools/go/types/typeutil"
 
@@ -518,9 +518,9 @@ func (f *revealWalk) readMarshaled(call *ast.CallExpr) mark {
 	}
 	var m mark
 	if f.kind == revealed || f.kind == revealedSecret {
-		if protomessage.Opaque(t) || formatTypeName(t) == "google.golang.org/protobuf/types/known/anypb.Any" {
+		if descriptors.IsOpaque(t) || formatTypeName(t) == "google.golang.org/protobuf/types/known/anypb.Any" {
 			m = f.kind
-		} else if md := protomessage.Descriptor(names.Named(t)); md != nil {
+		} else if md := descriptors.FindDescriptor(names.Named(t)); md != nil {
 			classify := privacy.Content
 			if f.kind == revealedSecret {
 				classify = privacy.Secret

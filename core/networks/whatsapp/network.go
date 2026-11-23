@@ -9,7 +9,7 @@ import (
 
 	"telephone.computer/core/core"
 	"telephone.computer/core/networks/whatsapp/config"
-	"telephone.computer/core/networks/whatsapp/libsignallog"
+	"telephone.computer/core/networks/whatsapp/libsignal"
 )
 
 // New is WhatsApp as the core's network: mautrix-whatsapp's connector and the bridge under the config package's
@@ -27,7 +27,7 @@ func New() *core.Network {
 type whatsApp struct{ *connector.WhatsAppConnector }
 
 func (w whatsApp) Init(br *bridgev2.Bridge) {
-	libsignallog.Setup(br.Log)
+	libsignal.RouteLogger(br.Log)
 	w.WhatsAppConnector.Init(br)
 }
 

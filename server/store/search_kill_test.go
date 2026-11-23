@@ -11,7 +11,7 @@ import (
 	"telephone.computer/server/store/tenant"
 	"telephone.computer/shared/harness/encoder"
 	"telephone.computer/shared/harness/killer"
-	"telephone.computer/shared/searchtext/rebuild"
+	"telephone.computer/shared/tokenizer/rebuild"
 )
 
 // A kill inside a step leaves its file at the cursor before it, and one between steps at the cursor after the last:

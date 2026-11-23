@@ -25,11 +25,11 @@ import (
 	"telephone.computer/core/bridge"
 	"telephone.computer/core/harness/network"
 	"telephone.computer/core/networks/whatsapp/config"
+	"telephone.computer/shared/chime"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/harness/templates"
 	"telephone.computer/shared/logging"
-	"telephone.computer/shared/pushpayload"
 )
 
 // conn is what a test client's probe meets.
@@ -67,7 +67,7 @@ func (c *client) pushReference() string { return fmt.Sprintf("login-%p", c) }
 func (c *client) doorbell() string { return doorbellPayload(c.pushReference()) }
 
 func doorbellPayload(reference string) string {
-	encoded, err := pushpayload.Encode(&apiv1.Doorbell{Login: reference})
+	encoded, err := chime.Encode(&apiv1.Doorbell{Login: reference})
 	if err != nil {
 		panic(err)
 	}
@@ -75,7 +75,7 @@ func doorbellPayload(reference string) string {
 }
 
 func doorbellJSON(encoded string) string {
-	return `{` + strconv.Quote(pushpayload.Key) + `:` + strconv.Quote(encoded) + `}`
+	return `{` + strconv.Quote(chime.Key) + `:` + strconv.Quote(encoded) + `}`
 }
 
 func (c *client) set(to conn) {
@@ -371,7 +371,7 @@ func TestEachLifecycleCallDrivesTheLogins(t *testing.T) {
 
 func TestWakeRejectsMalformedDoorbellsWithoutQuotingThem(t *testing.T) {
 	t.Parallel()
-	encoded, err := pushpayload.Encode(&apiv1.Doorbell{Login: sink.Sentinel})
+	encoded, err := chime.Encode(&apiv1.Doorbell{Login: sink.Sentinel})
 	if err != nil {
 		t.Fatal(err)
 	}

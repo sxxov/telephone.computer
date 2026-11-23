@@ -23,11 +23,11 @@ import (
 	"telephone.computer/server/chats"
 	"telephone.computer/server/replica"
 	"telephone.computer/server/store"
+	"telephone.computer/shared/database"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/harness/stub"
 	"telephone.computer/shared/sensitive"
-	"telephone.computer/shared/sqltx"
 	"telephone.computer/shared/window"
 )
 
@@ -220,7 +220,7 @@ func TestADeleteThatCannotTruncateTheWALAnswersUnavailable(t *testing.T) {
 			t.Fatalf("DeleteSource with a reader on the WAL = %v; want Unavailable, %v", err, chats.ErrNotScrubbed)
 		}
 		<-log.Watch(sink.FormatLine(slog.LevelError, chats.NotScrubbed))
-		if !strings.Contains(log.String(), sqltx.ErrNotTruncated.Error()) {
+		if !strings.Contains(log.String(), database.ErrNotTruncated.Error()) {
 			t.Error("the checkpoint failure log does not say the delete committed before truncation failed")
 		}
 		if left := citing(t, s, ctx, "m1"); len(left) != 0 {

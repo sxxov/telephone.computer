@@ -81,7 +81,7 @@ message UploadWindowRequest {
       pattern: "^[0-9a-f]*$"
     }
   ];
-  // The chat, by its key (shared/chatkey.Of).
+  // The chat, by its key (shared/canon.FormatChatKey).
   string chat_key = 2 [
     (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
     (buf.validate.field).string = {
@@ -274,9 +274,9 @@ message RegisterChatsRequest {
   ];
 }
 
-// RegisteredChat is one chat of an account, as shared/chatkey names it.
+// RegisteredChat is one chat of an account, as shared/canon names it.
 message RegisteredChat {
-  // chatkey.Of: the chat as this account sees it.
+  // canon.FormatChatKey: the chat as this account sees it.
   string chat_key = 1 [
     (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
     (buf.validate.field).string = {
@@ -284,7 +284,7 @@ message RegisteredChat {
       pattern: "^[0-9a-f]*$"
     }
   ];
-  // chatkey.CanonicalID: the conversation every participant shares.
+  // canon.FormatCanonicalID: the conversation every participant shares.
   string canonical_id = 2 [
     (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
     (buf.validate.field).string = {
@@ -299,7 +299,7 @@ message RegisterChatsResponse {}
 
 // DeleteSourceRequest names messages of one chat that were deleted: for everyone, or from the caller's phone.
 message DeleteSourceRequest {
-  // The chat, by its key (shared/chatkey.Of).
+  // The chat, by its key (shared/canon.FormatChatKey).
   string chat_key = 1 [
     (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
     (buf.validate.field).string = {
@@ -328,7 +328,7 @@ message DeleteSourceResponse {}
 
 // RememberRequest is the message to remember, with what it is read with, as a window carries them.
 message RememberRequest {
-  // The chat, by its key (shared/chatkey.Of).
+  // The chat, by its key (shared/canon.FormatChatKey).
   string chat_key = 1 [
     (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
     (buf.validate.field).string = {
@@ -365,7 +365,7 @@ message RememberResponse {
 
 // ClearMemoriesRequest names the chat whose memories go.
 message ClearMemoriesRequest {
-  // The chat, by its key (shared/chatkey.Of).
+  // The chat, by its key (shared/canon.FormatChatKey).
   string chat_key = 1 [
     (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
     (buf.validate.field).string = {

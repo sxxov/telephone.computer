@@ -16,9 +16,9 @@ import (
 	controldb "telephone.computer/server/store/control/gen"
 	tenantdb "telephone.computer/server/store/tenant/gen"
 	"telephone.computer/server/vector"
+	"telephone.computer/shared/database"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/logging"
-	"telephone.computer/shared/sqltx"
 )
 
 // recallMax is how many of a chat's active memories, nearest the window, extraction is offered: more than the twenty
@@ -143,7 +143,7 @@ func (s *Service) process(ctx context.Context, w work, g authz.Grant) (outcome, 
 // the delete commits first and the window drops it, or the window commits first and the delete then deletes it (RFC
 // §7.3), since the file's one writer orders the two. A Remember's receipt replaces its earlier run's, every memory of
 // which was deleted.
-func (s *Service) make(ctx context.Context, f *sqltx.File, w work, g authz.Grant, fresh []ingest.Message) (
+func (s *Service) make(ctx context.Context, f *database.File, w work, g authz.Grant, fresh []ingest.Message) (
 	outcome, error,
 ) {
 	var result ingest.Result
@@ -262,7 +262,7 @@ func (s *Service) apply(ctx context.Context, user, key, space string, messages i
 
 // recall is the window's ContextFn over its tenant file f: the chat's active memories, nearest query first, at most
 // recallMax.
-func recall(f *sqltx.File, chat string) ingest.ContextFn {
+func recall(f *database.File, chat string) ingest.ContextFn {
 	return func(ctx context.Context, query []float32) ([]ingest.Prior, error) {
 		var rows []tenantdb.ActiveMemoriesRow
 		if err := f.Read(ctx, func(tx *sql.Tx) (err error) {

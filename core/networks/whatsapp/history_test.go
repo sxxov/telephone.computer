@@ -27,7 +27,7 @@ import (
 	"telephone.computer/core/networks/whatsapp/config"
 	"telephone.computer/core/replay"
 	coredb "telephone.computer/core/store/gen"
-	"telephone.computer/shared/chatkey"
+	"telephone.computer/shared/canon"
 )
 
 // The pairing-history case's chats the history replay varies: one whose history is long; the account's own chat,
@@ -526,7 +526,7 @@ func (h *history) tagged(when string) {
 
 // key is the core's key of chat's row.
 func (h *history) key(chat types.JID) string {
-	return chatkey.Of(h.started.network.GetName().NetworkID, string(h.login.ID), string(waid.MakePortalID(chat)))
+	return canon.FormatChatKey(h.started.network.GetName().NetworkID, string(h.login.ID), string(waid.MakePortalID(chat)))
 }
 
 // The history ring follows a full sync of one chat (RFC §6.4, HI-5). The pairing-history case's account links and its

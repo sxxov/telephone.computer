@@ -17,9 +17,9 @@ import (
 	"telephone.computer/server/api"
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	"telephone.computer/server/identity/session"
+	"telephone.computer/shared/database"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
-	"telephone.computer/shared/sqltx"
 )
 
 // Open admits every call, as session.Gate admits SignIn: the gate of a test whose subject is not who may call.
@@ -30,7 +30,7 @@ func Open(ctx context.Context, _ connect.Spec, _ connect.Peer, _ http.Header) (c
 // Admit runs a call to procedure carrying token, as Authorization: Bearer <token>, through session.Gate over
 // control, as the server does before the call's handler, and returns the context the handler runs it in, or the gate's
 // refusal. An empty token sends no Authorization header.
-func Admit(ctx context.Context, control *sqltx.File, procedure, token string) (context.Context, error) {
+func Admit(ctx context.Context, control *database.File, procedure, token string) (context.Context, error) {
 	header := http.Header{}
 	if token != "" {
 		header.Set("Authorization", "Bearer "+token)

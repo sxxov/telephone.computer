@@ -16,13 +16,13 @@ import (
 	"telephone.computer/server/billing"
 	"telephone.computer/server/config"
 	"telephone.computer/server/identity"
-	"telephone.computer/server/identity/idtoken"
+	"telephone.computer/server/identity/oidc"
 	"telephone.computer/server/identity/session"
 	"telephone.computer/server/push"
 	"telephone.computer/server/spaces"
 	"telephone.computer/server/state"
+	"telephone.computer/shared/database"
 	apiv1 "telephone.computer/shared/gen/api/v1"
-	"telephone.computer/shared/sqltx"
 )
 
 // Mux returns a mux serving every Connect service over control, admitting each call through session.Gate and logging
@@ -32,7 +32,7 @@ import (
 // ChatService and MemoryService, not served yet (unserved), until the server wires server/chats' Service. landed waits
 // for the bucket to hold control.db's writes so far, before a call that removes access answers. Each service mounts
 // through its generated server package (api.Mount). The other plain routes, such as /healthz, are the caller's to add.
-func Mux(control *sqltx.File, tokens *idtoken.Checker, bills *billing.Service, landed func(context.Context) error,
+func Mux(control *database.File, tokens *oidc.Checker, bills *billing.Service, landed func(context.Context) error,
 	cfg config.Config, gateways push.Gateways, logger *slog.Logger,
 ) *api.Mux {
 	mux := api.NewMux(logger, session.Gate(control))

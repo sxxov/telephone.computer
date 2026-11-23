@@ -10,7 +10,7 @@ import (
 	serverv1 "telephone.computer/server/gen/server/v1"
 	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
-	"telephone.computer/shared/sqltx"
+	"telephone.computer/shared/database"
 )
 
 // queueErasure queues user's erasure in the deletion's transaction, before its cascade deletes their chats: the
@@ -33,7 +33,7 @@ func queueErasure(ctx context.Context, q *controldb.Queries, user string, now ti
 // every boot does before it serves (RFC §7.7). An erasure still queued stands as the deletion queued it, with its
 // chats; one that is not, a deletion logged before deletions queued their erasure, is queued with none, since its
 // chats went with its users row.
-func RequeueErasure(ctx context.Context, control *sqltx.File, users []string, now time.Time) error {
+func RequeueErasure(ctx context.Context, control *database.File, users []string, now time.Time) error {
 	return control.Write(ctx, func(tx *sql.Tx) error {
 		q := controldb.New(tx)
 		for _, user := range users {
@@ -59,14 +59,14 @@ const closeWait = 10 * time.Second
 
 // Erasure runs deleted accounts' erasures (RFC §7.7).
 type Erasure struct {
-	control *sqltx.File
+	control *database.File
 	tenants *store.Tenants
 	erase   store.Erase
 }
 
 // NewErasure returns the Erasure over control.db that closes tenant files in tenants, the server's one Tenants, and
 // erases them with erase (replica.Erase).
-func NewErasure(control *sqltx.File, tenants *store.Tenants, erase store.Erase) *Erasure {
+func NewErasure(control *database.File, tenants *store.Tenants, erase store.Erase) *Erasure {
 	return &Erasure{control: control, tenants: tenants, erase: erase}
 }
 

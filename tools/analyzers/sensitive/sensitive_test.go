@@ -21,7 +21,7 @@ func TestSensitive(t *testing.T) {
 		"telephone.computer/core/core",
 		"telephone.computer/core/doorbell",
 		"telephone.computer/server/api",
-		"telephone.computer/server/identity/idtoken",
+		"telephone.computer/server/identity/oidc",
 		"telephone.computer/server/identity/session",
 		"telephone.computer/server/ingest",
 		"telephone.computer/server/llm",
@@ -35,7 +35,7 @@ func TestSensitive(t *testing.T) {
 func TestBinaryProtobufSinks(t *testing.T) {
 	t.Parallel()
 	root := fixture.Listed(t, filepath.Join(analysistest.TestData(), "marshal"))
-	analysistest.Run(t, root, sensitive.Analyzer, "telephone.computer/server/llm", "telephone.computer/server/identity/idtoken")
+	analysistest.Run(t, root, sensitive.Analyzer, "telephone.computer/server/llm", "telephone.computer/server/identity/oidc")
 }
 
 // The rule names the encoders, consumers, sender and calls that answer by their full names, so a rename fails here

@@ -24,15 +24,15 @@ import (
 	"telephone.computer/server/harness/disk"
 	"telephone.computer/server/harness/endpoint"
 	"telephone.computer/server/harness/handler"
-	"telephone.computer/server/identity/idtoken"
+	"telephone.computer/server/identity/oidc"
 	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
+	"telephone.computer/shared/database"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
 	"telephone.computer/shared/harness/stub"
 	"telephone.computer/shared/harness/templates"
 	"telephone.computer/shared/logging"
-	"telephone.computer/shared/sqltx"
 )
 
 // control is control.db as the server opens it.
@@ -84,16 +84,16 @@ var stores = config.StoreBilling{
 // the exchanges it was made with: ana owns family and work, both on the Personal plan and paid for by nothing; ben is a
 // member of family.
 type bench struct {
-	f        *sqltx.File
+	f        *database.File
 	s        *Service
 	ana, ben context.Context // calls as each
 }
 
 // newBench makes a bench in the bubble or test whose ctx it is, opening control.db through open.
-func newBench(ctx context.Context, open func() *sqltx.File, client *http.Client) (*bench, error) {
+func newBench(ctx context.Context, open func() *database.File, client *http.Client) (*bench, error) {
 	b := &bench{f: open()}
 	logger := logging.New(io.Discard)
-	tokens := idtoken.New(config.Identity{}, time.Time{}, client, logger)
+	tokens := oidc.New(config.Identity{}, time.Time{}, client, logger)
 	b.s = New(stores, b.f, tokens, trusted.Roots(), client, logger)
 	calls := map[string]*context.Context{ana: &b.ana, ben: &b.ben, eve: new(context.Context)}
 	for _, user := range []string{ana, ben, eve} {
@@ -276,7 +276,7 @@ func googleKeys() stub.Exchange {
 		{Key: &googleKey.PublicKey, KeyID: "g1", Algorithm: "RS256", Use: "sig"},
 	}}
 	return stub.Exchange{
-		Request:  stub.Request{Method: http.MethodGet, URL: idtoken.GoogleKeys},
+		Request:  stub.Request{Method: http.MethodGet, URL: oidc.GoogleKeys},
 		Response: stub.Response{Status: 200, Body: mustJSON(set)},
 	}
 }

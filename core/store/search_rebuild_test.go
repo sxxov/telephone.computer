@@ -17,8 +17,8 @@ import (
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/shared/harness/encoder"
 	"telephone.computer/shared/harness/sink"
-	"telephone.computer/shared/searchtext"
-	"telephone.computer/shared/searchtext/rebuild"
+	"telephone.computer/shared/tokenizer"
+	"telephone.computer/shared/tokenizer/rebuild"
 )
 
 func TestSearchSQLKeepsMigrationSevenEncoding(t *testing.T) {
@@ -48,7 +48,7 @@ func openSearchFixture(t testing.TB, path string, migrations fs.FS, encoded func
 		}
 		if err := conn.RegisterFunc("searchtext_index", func(text string) string {
 			encoded(7)
-			return searchtext.IndexText7(text)
+			return tokenizer.IndexText7(text)
 		}, true); err != nil {
 			return err
 		}
@@ -236,7 +236,7 @@ func TestSearchKeepsTiedRowsInOrderAcrossRebuildRanges(t *testing.T) {
 func assertRebuildMatches(t testing.TB, s *Store, source, target string, limit int64, want []int64) {
 	var got []int64
 	err := s.Read(t.Context(), func(q *coredb.Queries) (err error) {
-		got, err = searchMessages(t.Context(), q, searchtext.ParseQuery(source), searchtext.ParseQuery(target), limit)
+		got, err = searchMessages(t.Context(), q, tokenizer.ParseQuery(source), tokenizer.ParseQuery(target), limit)
 		return err
 	})
 	if err != nil || !slices.Equal(got, want) {

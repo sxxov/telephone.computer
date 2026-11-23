@@ -52,7 +52,7 @@ func TestADeletedRowLeavesTheTenantFileAndItsWAL(t *testing.T) {
 }
 
 // A row written and deleted while the file stays open leaves the WAL only once it is checkpointed: secure_delete zeroes
-// the pages the delete writes, and the WAL keeps the insert's frames before them until a checkpoint (sqltx's
+// the pages the delete writes, and the WAL keeps the insert's frames before them until a checkpoint (database's
 // Checkpoint), which copies the zeroed pages into the file and truncates the WAL.
 func TestACheckpointTakesADeletedRowsFramesFromTheWAL(t *testing.T) {
 	t.Parallel()

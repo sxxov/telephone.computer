@@ -101,9 +101,9 @@ func fromRegisterChatsRequest(m *v1.RegisterChatsRequest) RegisterChatsRequest {
 
 // RegisteredChat is api.v1.RegisteredChat as a handler receives it.
 type RegisteredChat struct {
-	// chatkey.Of: the chat as this account sees it.
+	// canon.FormatChatKey: the chat as this account sees it.
 	ChatKey string
-	// chatkey.CanonicalID: the conversation every participant shares.
+	// canon.FormatCanonicalID: the conversation every participant shares.
 	CanonicalId string
 }
 
@@ -121,7 +121,7 @@ type UploadWindowRequest struct {
 	// carries, so this one decides nothing there. A network's message ids can count up or encode a time, so keys of one
 	// chat can be linked: it is an identifier.
 	WindowKey string
-	// The chat, by its key (shared/chatkey.Of).
+	// The chat, by its key (shared/canon.FormatChatKey).
 	ChatKey string
 	Kind    v1.WindowKind
 	// The window's messages, in timeline order, within shared/window's TokensMax and MediaBytesMax. The token budget
@@ -250,7 +250,7 @@ func fromParticipant(m *v1.Participant) Participant {
 
 // DeleteSourceRequest is api.v1.DeleteSourceRequest as a handler receives it.
 type DeleteSourceRequest struct {
-	// The chat, by its key (shared/chatkey.Of).
+	// The chat, by its key (shared/canon.FormatChatKey).
 	ChatKey string
 	// The network's message ids, as WindowMessage names them: at most UploadWindowRequest's messages.
 	MessageIds []string
@@ -268,7 +268,7 @@ func fromDeleteSourceRequest(m *v1.DeleteSourceRequest) DeleteSourceRequest {
 
 // RememberRequest is api.v1.RememberRequest as a handler receives it.
 type RememberRequest struct {
-	// The chat, by its key (shared/chatkey.Of).
+	// The chat, by its key (shared/canon.FormatChatKey).
 	ChatKey string
 	// The message, at the revision the caller sees.
 	Message WindowMessage
@@ -299,7 +299,7 @@ func fromRememberRequest(m *v1.RememberRequest) RememberRequest {
 
 // ClearMemoriesRequest is api.v1.ClearMemoriesRequest as a handler receives it.
 type ClearMemoriesRequest struct {
-	// The chat, by its key (shared/chatkey.Of).
+	// The chat, by its key (shared/canon.FormatChatKey).
 	ChatKey string
 }
 

@@ -13,10 +13,10 @@ import (
 	"telephone.computer/server/harness/handler"
 	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
-	"telephone.computer/shared/chatkey"
+	"telephone.computer/shared/canon"
+	"telephone.computer/shared/database"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/harness/templates"
-	"telephone.computer/shared/sqltx"
 )
 
 // control is control.db as the server opens it.
@@ -24,10 +24,10 @@ var control = templates.New(store.OpenControl)
 
 const family = "space-family"
 
-var chat = chatkey.Of("testnet", "ana's login", "a")
+var chat = canon.FormatChatKey("testnet", "ana's login", "a")
 
 // seedShared fills f: ana owns family, which is paid for, and assigned chat to it; eve signed in and is in no Space.
-func seedShared(ctx context.Context, f *sqltx.File) error {
+func seedShared(ctx context.Context, f *database.File) error {
 	return f.Write(ctx, func(tx *sql.Tx) error {
 		q := controldb.New(tx)
 		for _, user := range []string{"ana", "eve"} {

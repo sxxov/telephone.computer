@@ -38,10 +38,10 @@ import (
 	"google.golang.org/protobuf/reflect/protoregistry"
 	"google.golang.org/protobuf/types/pluginpb"
 
+	"telephone.computer/tools/internal/descriptors"
 	"telephone.computer/tools/internal/given"
 	"telephone.computer/tools/internal/names"
 	"telephone.computer/tools/internal/privacy"
-	"telephone.computer/tools/internal/protomessage"
 	"telephone.computer/tools/internal/scope"
 )
 
@@ -216,7 +216,7 @@ func (c *checker) carries(md protoreflect.MessageDescriptor) protoreflect.FieldD
 func (c *checker) carriesType(t types.Type) protoreflect.FieldDescriptor {
 	for _, held := range scope.Elements(t) {
 		if named, ok := held.(*types.Named); ok {
-			if md := protomessage.Descriptor(named); md != nil {
+			if md := descriptors.FindDescriptor(named); md != nil {
 				if found := c.carries(md); found != nil {
 					return found
 				}

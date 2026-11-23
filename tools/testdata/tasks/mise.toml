@@ -85,39 +85,39 @@ run = "go run ./tools/heavy gradle -p android --write-verification-metadata sha2
 run = "go run ./tools/heavy ./gradlew -M sha256 help"
 
 [tasks."build:ios"]
-run = "{{vars.fresh_app}} && {{vars.xcodebuild_app}} TELEPHONE_SERVER=$TELEPHONE_SERVER && go run ./tools/serverurl .build/ios/Build/Products/Debug-iphonesimulator/Telephone.app/Info.plist"
+run = "{{vars.fresh_app}} && {{vars.xcodebuild_app}} TELEPHONE_SERVER=$TELEPHONE_SERVER && go run ./tools/https .build/ios/Build/Products/Debug-iphonesimulator/Telephone.app/Info.plist"
 
 [tasks."dev:ios"]
 env = { TELEPHONE_SERVER = "http://localhost:{{env.DEV_SERVER_PORT}}" }
-run = "{{vars.fresh_app}} && {{vars.xcodebuild_app}} TELEPHONE_SERVER=$TELEPHONE_SERVER && go run ./tools/serverurl -dev .build/ios/Build/Products/Debug-iphonesimulator/Telephone.app/Info.plist"
+run = "{{vars.fresh_app}} && {{vars.xcodebuild_app}} TELEPHONE_SERVER=$TELEPHONE_SERVER && go run ./tools/https -dev .build/ios/Build/Products/Debug-iphonesimulator/Telephone.app/Info.plist"
 
-[tasks."ios:unread"] # want "builds the app \(\.build/ios/Build/Products/Debug-iphonesimulator/Telephone\.app/Info\.plist\) but never reads its server with tools/serverurl after building it"
+[tasks."ios:unread"] # want "builds the app \(\.build/ios/Build/Products/Debug-iphonesimulator/Telephone\.app/Info\.plist\) but never reads its server with tools/https after building it"
 run = "{{vars.xcodebuild_app}}"
 
 [tasks."ios:read-first"] # want "builds the app \(\.build/ios/Build/Products/Debug-iphonesimulator/Telephone\.app/Info\.plist\) but never reads its server"
-run = "go run ./tools/serverurl .build/ios/Build/Products/Debug-iphonesimulator/Telephone.app/Info.plist && {{vars.xcodebuild_app}}"
+run = "go run ./tools/https .build/ios/Build/Products/Debug-iphonesimulator/Telephone.app/Info.plist && {{vars.xcodebuild_app}}"
 
 [tasks."ios:another-folder"] # want "builds the app \(\.build/ios-next/Build/Products/Debug-iphonesimulator/Telephone\.app/Info\.plist\) but never reads"
-run = "go run ./tools/heavy xcodebuild build -scheme Telephone -destination 'generic/platform=iOS Simulator' -derivedDataPath .build/ios-next && go run ./tools/serverurl .build/ios/Build/Products/Debug-iphonesimulator/Telephone.app/Info.plist"
+run = "go run ./tools/heavy xcodebuild build -scheme Telephone -destination 'generic/platform=iOS Simulator' -derivedDataPath .build/ios-next && go run ./tools/https .build/ios/Build/Products/Debug-iphonesimulator/Telephone.app/Info.plist"
 
 [tasks."ios:release"] # want "builds the app \(\.build/ios/Build/Products/Release-iphoneos/Telephone\.app/Info\.plist\) but never reads"
-run = "go run ./tools/heavy xcodebuild archive -scheme Telephone -configuration Release -destination generic/platform=iOS -derivedDataPath .build/ios && go run ./tools/serverurl .build/ios/Build/Products/Debug-iphonesimulator/Telephone.app/Info.plist"
+run = "go run ./tools/heavy xcodebuild archive -scheme Telephone -configuration Release -destination generic/platform=iOS -derivedDataPath .build/ios && go run ./tools/https .build/ios/Build/Products/Debug-iphonesimulator/Telephone.app/Info.plist"
 
-[tasks."ios:test-runs-it"] # want "installs the app \(\.build/ios/Build/Products/Debug-iphonesimulator/Telephone\.app/Info\.plist\) before tools/serverurl reads its server"
-run = "go run ./tools/heavy xcodebuild test -scheme Telephone -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath .build/ios && go run ./tools/serverurl .build/ios/Build/Products/Debug-iphonesimulator/Telephone.app/Info.plist"
+[tasks."ios:test-runs-it"] # want "installs the app \(\.build/ios/Build/Products/Debug-iphonesimulator/Telephone\.app/Info\.plist\) before tools/https reads its server"
+run = "go run ./tools/heavy xcodebuild test -scheme Telephone -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath .build/ios && go run ./tools/https .build/ios/Build/Products/Debug-iphonesimulator/Telephone.app/Info.plist"
 
-[tasks."ios:no-derived-data"] # want "builds the app without -derivedDataPath, so no path names its product for tools/serverurl"
-run = "go run ./tools/heavy xcodebuild build -scheme Telephone && go run ./tools/serverurl .build/ios/Build/Products/Debug-iphonesimulator/Telephone.app/Info.plist"
+[tasks."ios:no-derived-data"] # want "builds the app without -derivedDataPath, so no path names its product for tools/https"
+run = "go run ./tools/heavy xcodebuild build -scheme Telephone && go run ./tools/https .build/ios/Build/Products/Debug-iphonesimulator/Telephone.app/Info.plist"
 
 [tasks."ios:another-scheme"]
 run = "go run ./tools/heavy xcodebuild test -scheme Catalogue -derivedDataPath .build/ios-catalogue"
 
 [tasks."build:android"]
-run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle --no-daemon -p android :app:assembleDebug && go run ./tools/serverurl android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
+run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle --no-daemon -p android :app:assembleDebug && go run ./tools/https android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
 
 [tasks."dev:android"]
 env = { TELEPHONE_SERVER = "http://localhost:{{env.DEV_SERVER_PORT}}" }
-run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/serverurl -dev android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java && {{vars.install_debug}}"
+run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/https -dev android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java && {{vars.install_debug}}"
 
 [tasks."test:jank"]
 run = "go run ./tools/heavy go run ./tools/jank -config android/app/build/generated/source/buildConfig/benchmark/computer/telephone/app/BuildConfig.java -app android/app/build/outputs/apk/benchmark/app-benchmark.apk -test android/benchmark/build/outputs/apk/benchmark/benchmark-benchmark.apk -id computer.telephone.benchmark -results android/benchmark/build/outputs/jank"
@@ -126,16 +126,16 @@ run = "go run ./tools/heavy go run ./tools/jank -config android/app/build/genera
 run = "go run ./tools/jank -id computer.telephone.benchmark"
 
 [tasks."test:jank-by-gradle"] # want "runs the app's tests on a device with Gradle's :benchmark:connectedBenchmarkAndroidTest, which builds and installs the app again after any read: run tools/jank"
-run = "{{vars.fresh_benchmark}} && go run ./tools/heavy gradle -p android :app:generateBenchmarkBuildConfig && go run ./tools/serverurl android/app/build/generated/source/buildConfig/benchmark/computer/telephone/app/BuildConfig.java && go run ./tools/heavy gradle -p android :benchmark:connectedBenchmarkAndroidTest"
+run = "{{vars.fresh_benchmark}} && go run ./tools/heavy gradle -p android :app:generateBenchmarkBuildConfig && go run ./tools/https android/app/build/generated/source/buildConfig/benchmark/computer/telephone/app/BuildConfig.java && go run ./tools/heavy gradle -p android :benchmark:connectedBenchmarkAndroidTest"
 
 [tasks."android:unread"] # want "builds the app \(android/app/build/generated/source/buildConfig/release/computer/telephone/app/BuildConfig\.java\) but never reads its server"
 run = "go run ./tools/heavy gradle -p android :app:bundleRelease"
 
 [tasks."android:another-variant"] # want "builds the app \(android/app/build/generated/source/buildConfig/release/computer/telephone/app/BuildConfig\.java\) but never reads"
-run = "go run ./tools/heavy gradle -p android :app:assembleRelease && go run ./tools/serverurl android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
+run = "go run ./tools/heavy gradle -p android :app:assembleRelease && go run ./tools/https android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
 
-[tasks."android:launch-then-read"] # want "installs the app \(android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig\.java\) before tools/serverurl reads its server: build it, read it, then install it"
-run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && {{vars.install_debug}} && go run ./tools/serverurl android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
+[tasks."android:launch-then-read"] # want "installs the app \(android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig\.java\) before tools/https reads its server: build it, read it, then install it"
+run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && {{vars.install_debug}} && go run ./tools/https android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
 
 [tasks."android:jank-unread"] # want "runs the app's tests on a device with Gradle's connectedBenchmarkAndroidTest"
 run = "go run ./tools/heavy gradle -p android connectedBenchmarkAndroidTest"
@@ -149,32 +149,32 @@ run = "go run ./tools/heavy gradle -p android connectedCheck"
 [tasks."android:device-check"] # want "runs the app's tests on a device with Gradle's benchmark:deviceCheck"
 run = "go run ./tools/heavy gradle -p android benchmark:deviceCheck"
 
-[tasks."android:every-variant"] # want "builds every variant of the app with assemble: name the variant, so tools/serverurl reads its product"
+[tasks."android:every-variant"] # want "builds every variant of the app with assemble: name the variant, so tools/https reads its product"
 run = "go run ./tools/heavy gradle -p android assemble"
 
 [tasks."android:lint"]
 run = "go run ./tools/heavy gradle -p android :app:lintDebug :core-binding:connectedDebugAndroidTest"
 
-[tasks."build:loopback"] # want "passes -dev to tools/serverurl: only a dev:\* task builds against this Mac's loopback"
-run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/serverurl -dev android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
+[tasks."build:loopback"] # want "passes -dev to tools/https: only a dev:\* task builds against this Mac's loopback"
+run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/https -dev android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
 
-[tasks."build:loopback-through-vars"] # want "passes -dev to tools/serverurl"
+[tasks."build:loopback-through-vars"] # want "passes -dev to tools/https"
 run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && {{vars.read_dev}} android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
 
-[tasks."android:rebuilt-after-the-read"] # want "builds the app \(android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig\.java\) but never reads its server with tools/serverurl after building it last"
-run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/serverurl android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java && go run ./tools/heavy gradle -p android :app:assembleDebug"
+[tasks."android:rebuilt-after-the-read"] # want "builds the app \(android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig\.java\) but never reads its server with tools/https after building it last"
+run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/https android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java && go run ./tools/heavy gradle -p android :app:assembleDebug"
 
-[tasks."dev:android-regenerated-before-launch"] # want "installs the app \(android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig\.java\) before tools/serverurl reads its server"
-run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/serverurl -dev android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java && go run ./tools/heavy gradle -p android :app:assembleDebug && {{vars.install_debug}}"
+[tasks."dev:android-regenerated-before-launch"] # want "installs the app \(android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig\.java\) before tools/https reads its server"
+run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/https -dev android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java && go run ./tools/heavy gradle -p android :app:assembleDebug && {{vars.install_debug}}"
 
 [tasks."dev:android-launch-elsewhere"] # want "sets TELEPHONE_SERVER on a run line, TELEPHONE_SERVER=http://192\.168\.1\.22:8787, which one command sees alone: set it in the task's env table"
-run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/serverurl -dev android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java && TELEPHONE_SERVER=http://192.168.1.22:8787 {{vars.install_debug}}"
+run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/https -dev android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java && TELEPHONE_SERVER=http://192.168.1.22:8787 {{vars.install_debug}}"
 
 [tasks."build:setting-on-the-line"] # want "sets TELEPHONE_SERVER on a run line, TELEPHONE_SERVER=https://elsewhere\.example"
-run = "{{vars.fresh_app}} && go run ./tools/heavy xcodebuild build -scheme Telephone -destination 'generic/platform=iOS Simulator' -derivedDataPath .build/ios 'TELEPHONE_SERVER=https://elsewhere.example' && go run ./tools/serverurl .build/ios/Build/Products/Debug-iphonesimulator/Telephone.app/Info.plist"
+run = "{{vars.fresh_app}} && go run ./tools/heavy xcodebuild build -scheme Telephone -destination 'generic/platform=iOS Simulator' -derivedDataPath .build/ios 'TELEPHONE_SERVER=https://elsewhere.example' && go run ./tools/https .build/ios/Build/Products/Debug-iphonesimulator/Telephone.app/Info.plist"
 
 [tasks."build:passes-it-on"]
-run = "{{vars.fresh_app}} && go run ./tools/heavy xcodebuild build -scheme Telephone -destination 'generic/platform=iOS Simulator' -derivedDataPath .build/ios TELEPHONE_SERVER=${TELEPHONE_SERVER} && go run ./tools/serverurl .build/ios/Build/Products/Debug-iphonesimulator/Telephone.app/Info.plist"
+run = "{{vars.fresh_app}} && go run ./tools/heavy xcodebuild build -scheme Telephone -destination 'generic/platform=iOS Simulator' -derivedDataPath .build/ios TELEPHONE_SERVER=${TELEPHONE_SERVER} && go run ./tools/https .build/ios/Build/Products/Debug-iphonesimulator/Telephone.app/Info.plist"
 
 [tasks."dev:emulator"] # want "points TELEPHONE_SERVER at http://10\.0\.2\.2:\{\{env\.DEV_SERVER_PORT\}\}: a dev task points it at this Mac's loopback alone"
 env = { TELEPHONE_SERVER = "http://10.0.2.2:{{env.DEV_SERVER_PORT}}" }
@@ -207,130 +207,130 @@ run = "{{vars.build_local}} -quiet"
 [tasks."dev:through-vars"] # want "sets TELEPHONE_SERVER on a run line, TELEPHONE_SERVER=http://192\.168\.1\.22:8787"
 run = "{{ vars.build_lan }}"
 
-[tasks."build:dry-run"] # want "passes -dry-run to tools/serverurl, which may then pass a product it refuses: pass it -dev, -verbose or -yes alone"
-run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/serverurl -dry-run android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
+[tasks."build:dry-run"] # want "passes -dry-run to tools/https, which may then pass a product it refuses: pass it -dev, -verbose or -yes alone"
+run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/https -dry-run android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
 
-[tasks."build:dry-run-set"] # want "passes --dry-run=true to tools/serverurl, which may then pass a product it refuses"
-run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/serverurl -verbose --dry-run=true android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
+[tasks."build:dry-run-set"] # want "passes --dry-run=true to tools/https, which may then pass a product it refuses"
+run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/https -verbose --dry-run=true android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
 
-[tasks."build:help"] # want "passes -h to tools/serverurl, which may then pass a product it refuses"
-run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/serverurl -h android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
+[tasks."build:help"] # want "passes -h to tools/https, which may then pass a product it refuses"
+run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/https -h android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
 
-[tasks."build:after-the-flags"] # want "passes -- to tools/serverurl, which may then pass a product it refuses"
-run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/serverurl -- android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
+[tasks."build:after-the-flags"] # want "passes -- to tools/https, which may then pass a product it refuses"
+run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/https -- android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
 
-[tasks."dev:android-read-then-semicolon"] # want "joins tools/serverurl's read into its run line by ;, which runs on past a refusal: join that line's commands with && alone"
-run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/serverurl -dev android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java; {{vars.install_debug}}"
+[tasks."dev:android-read-then-semicolon"] # want "joins tools/https's read into its run line by ;, which runs on past a refusal: join that line's commands with && alone"
+run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/https -dev android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java; {{vars.install_debug}}"
 
-[tasks."dev:android-read-or-true"] # want "joins tools/serverurl's read into its run line by \|\|, which runs on past a refusal"
-run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/serverurl -dev android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java || true && {{vars.install_debug}}"
+[tasks."dev:android-read-or-true"] # want "joins tools/https's read into its run line by \|\|, which runs on past a refusal"
+run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/https -dev android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java || true && {{vars.install_debug}}"
 
-[tasks."dev:android-read-piped"] # want "joins tools/serverurl's read into its run line by \|, which runs on past a refusal"
-run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/serverurl -dev android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java | tee .build/serverurl.log && {{vars.install_debug}}"
+[tasks."dev:android-read-piped"] # want "joins tools/https's read into its run line by \|, which runs on past a refusal"
+run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/https -dev android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java | tee .build/https.log && {{vars.install_debug}}"
 
-[tasks."dev:android-read-in-the-background"] # want "joins tools/serverurl's read into its run line by &, which runs on past a refusal"
-run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/serverurl -dev android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java & {{vars.install_debug}}"
+[tasks."dev:android-read-in-the-background"] # want "joins tools/https's read into its run line by &, which runs on past a refusal"
+run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/https -dev android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java & {{vars.install_debug}}"
 
-[tasks."dev:android-or-before-the-read"] # want "joins tools/serverurl's read into its run line by \|\|, which runs on past a refusal"
-run = "{{vars.fresh_debug}} && adb devices || go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/serverurl -dev android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java && {{vars.install_debug}}"
+[tasks."dev:android-or-before-the-read"] # want "joins tools/https's read into its run line by \|\|, which runs on past a refusal"
+run = "{{vars.fresh_debug}} && adb devices || go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/https -dev android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java && {{vars.install_debug}}"
 
-[tasks."build:quoted-dev"] # want "passes -dev to tools/serverurl: only a dev:\* task builds against this Mac's loopback"
-run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/serverurl '-dev' android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
+[tasks."build:quoted-dev"] # want "passes -dev to tools/https: only a dev:\* task builds against this Mac's loopback"
+run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/https '-dev' android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
 
-[tasks."build:quoted-reader"] # want "passes -dev to tools/serverurl: only a dev:\* task" # want "names tools/serverurl in a command other than its read, go run \./tools/serverurl first: go run .\./tools/serverurl. -dev"
-run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && go run \"./tools/serverurl\" -dev android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
+[tasks."build:quoted-reader"] # want "passes -dev to tools/https: only a dev:\* task" # want "names tools/https in a command other than its read, go run \./tools/https first: go run .\./tools/https. -dev"
+run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && go run \"./tools/https\" -dev android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
 
-[tasks."build:flags-by-expansion"] # want "passes \$FLAGS to tools/serverurl, which is not a literal flag or path: write each as it is"
-run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/serverurl $FLAGS android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
+[tasks."build:flags-by-expansion"] # want "passes \$FLAGS to tools/https, which is not a literal flag or path: write each as it is"
+run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/https $FLAGS android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
 
-[tasks."build:quote-inside-a-flag"] # want "passes -d.e.v to tools/serverurl, which is not a literal flag or path"
-run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/serverurl -d\"e\"v android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
+[tasks."build:quote-inside-a-flag"] # want "passes -d.e.v to tools/https, which is not a literal flag or path"
+run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/https -d\"e\"v android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
 
 [tasks."build:verbose"]
-run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/serverurl -verbose -yes android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
+run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/https -verbose -yes android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
 
-[tasks."build:read-echoed"] # want "names tools/serverurl in a command other than its read, go run \./tools/serverurl first: echo go run \./tools/serverurl android/"
-run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && echo go run ./tools/serverurl android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
+[tasks."build:read-echoed"] # want "names tools/https in a command other than its read, go run \./tools/https first: echo go run \./tools/https android/"
+run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && echo go run ./tools/https android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
 
-[tasks."build:read-negated"] # want "names tools/serverurl in a command other than its read, go run \./tools/serverurl first: ! go run"
-run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && ! go run ./tools/serverurl android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
+[tasks."build:read-negated"] # want "names tools/https in a command other than its read, go run \./tools/https first: ! go run"
+run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && ! go run ./tools/https android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
 
-[tasks."build:read-in-a-string"] # want "names tools/serverurl in a command other than its read, go run \./tools/serverurl first: echo .a && go run" # want "passes && to tools/serverurl, which is not a literal flag or path"
-run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && echo 'a && go run ./tools/serverurl android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java && b'"
+[tasks."build:read-in-a-string"] # want "names tools/https in a command other than its read, go run \./tools/https first: echo .a && go run" # want "passes && to tools/https, which is not a literal flag or path"
+run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && echo 'a && go run ./tools/https android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java && b'"
 
-[tasks."build:read-in-a-comment"] # want "names tools/serverurl in a comment, which runs nothing: # && go run" # want "builds the app \(android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig\.java\) but never reads its server"
-run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug # && go run ./tools/serverurl android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
+[tasks."build:read-in-a-comment"] # want "names tools/https in a comment, which runs nothing: # && go run" # want "builds the app \(android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig\.java\) but never reads its server"
+run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug # && go run ./tools/https android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
 
-[tasks."build:read-with-its-own-path"] # want "names tools/serverurl in a command other than its read, go run \./tools/serverurl first: PATH=/tmp/fake:\$PATH go run"
-run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && PATH=/tmp/fake:$PATH go run ./tools/serverurl android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
+[tasks."build:read-with-its-own-path"] # want "names tools/https in a command other than its read, go run \./tools/https first: PATH=/tmp/fake:\$PATH go run"
+run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && PATH=/tmp/fake:$PATH go run ./tools/https android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
 
-[tasks."build:read-of-a-lookalike"] # want "names tools/serverurl in a command other than its read, go run \./tools/serverurl first: go run \./x/tools/serverurl"
-run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./x/tools/serverurl android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
+[tasks."build:read-of-a-lookalike"] # want "names tools/https in a command other than its read, go run \./tools/https first: go run \./x/tools/https"
+run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./x/tools/https android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
 
-[tasks."build:read-through-heavy"] # want "names tools/serverurl in a command other than its read, go run \./tools/serverurl first: go run \./tools/heavy go run"
-run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/heavy go run ./tools/serverurl android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
+[tasks."build:read-through-heavy"] # want "names tools/https in a command other than its read, go run \./tools/https first: go run \./tools/heavy go run"
+run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/heavy go run ./tools/https android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
 
-[tasks."android:over-an-old-product"] # want "builds the app \(android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig\.java\) over the one an earlier build left: delete it first, rm -f android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig\.java, so tools/serverurl never reads an old one"
-run = "go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/serverurl android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
+[tasks."android:over-an-old-product"] # want "builds the app \(android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig\.java\) over the one an earlier build left: delete it first, rm -f android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig\.java, so tools/https never reads an old one"
+run = "go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/https android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
 
 [tasks."ios:over-an-old-product"] # want "builds the app \(\.build/ios/Build/Products/Debug-iphonesimulator/Telephone\.app/Info\.plist\) over the one an earlier build left"
-run = "{{vars.xcodebuild_app}} TELEPHONE_SERVER=$TELEPHONE_SERVER && go run ./tools/serverurl .build/ios/Build/Products/Debug-iphonesimulator/Telephone.app/Info.plist"
+run = "{{vars.xcodebuild_app}} TELEPHONE_SERVER=$TELEPHONE_SERVER && go run ./tools/https .build/ios/Build/Products/Debug-iphonesimulator/Telephone.app/Info.plist"
 
 [tasks."android:deleted-after-the-build"] # want "builds the app \(android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig\.java\) over the one an earlier build left"
-run = "go run ./tools/heavy gradle -p android :app:assembleDebug && rm -f android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java && go run ./tools/serverurl android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
+run = "go run ./tools/heavy gradle -p android :app:assembleDebug && rm -f android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java && go run ./tools/https android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
 
 [tasks."android:deleted-another"] # want "builds the app \(android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig\.java\) over the one an earlier build left"
-run = "rm -f android/app/build/generated/source/buildConfig/release/computer/telephone/app/BuildConfig.java && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/serverurl android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
+run = "rm -f android/app/build/generated/source/buildConfig/release/computer/telephone/app/BuildConfig.java && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/https android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
 
 [tasks."android:deleted-by-a-glob"] # want "builds the app \(android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig\.java\) over the one an earlier build left"
-run = "rm -f android/app/build/generated/source/buildConfig/*/computer/telephone/app/BuildConfig.java && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/serverurl android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
+run = "rm -f android/app/build/generated/source/buildConfig/*/computer/telephone/app/BuildConfig.java && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/https android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
 
 [tasks."android:built-twice"] # want "builds the app \(android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig\.java\) over the one an earlier build left"
-run = "rm -f android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/serverurl android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
+run = "rm -f android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/https android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
 
 [tasks."dev:android-generated-over-an-old-product"] # want "builds the app \(android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig\.java\) over the one an earlier build left"
 env = { TELEPHONE_SERVER = "http://localhost:{{env.DEV_SERVER_PORT}}" }
-run = "rm -f android/app/build/outputs/apk/debug/app-debug.apk && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/serverurl -dev android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java && {{vars.install_debug}}"
+run = "rm -f android/app/build/outputs/apk/debug/app-debug.apk && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/https -dev android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java && {{vars.install_debug}}"
 
 [tasks."android:deleted-with-its-folder"]
-run = "rm -rf android/app/build/generated/source/buildConfig/debug && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/serverurl android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
+run = "rm -rf android/app/build/generated/source/buildConfig/debug && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/https android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
 
 [tasks."android:deleted-in-an-earlier-entry"]
-run = ["rm -f android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java", "go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/serverurl android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"]
+run = ["rm -f android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java", "go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/https android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"]
 
 [tasks."dev:android-gradle-launch"] # want "installs the app with Gradle's :app:launchDebug, which builds it again from whatever its inputs say by then: assemble it, read it, then adb install its APK"
 env = { TELEPHONE_SERVER = "http://localhost:{{env.DEV_SERVER_PORT}}" }
-run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:generateDebugBuildConfig && go run ./tools/serverurl -dev android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java && go run ./tools/heavy gradle -p android :app:launchDebug"
+run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:generateDebugBuildConfig && go run ./tools/https -dev android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java && go run ./tools/heavy gradle -p android :app:launchDebug"
 
 [tasks."dev:android-gradle-install"] # want "installs the app with Gradle's installDebug, which builds it again"
 env = { TELEPHONE_SERVER = "http://localhost:{{env.DEV_SERVER_PORT}}" }
-run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/serverurl -dev android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java && go run ./tools/heavy gradle -p android installDebug"
+run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/https -dev android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java && go run ./tools/heavy gradle -p android installDebug"
 
 [tasks."dev:android-installs-an-unbuilt-apk"] # want "installs android/app/build/outputs/apk/debug/app-debug\.apk, which the build the read follows does not write: assemble the variant, read it, then install it"
 env = { TELEPHONE_SERVER = "http://localhost:{{env.DEV_SERVER_PORT}}" }
-run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:generateDebugBuildConfig && go run ./tools/serverurl -dev android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java && {{vars.install_debug}}"
+run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:generateDebugBuildConfig && go run ./tools/https -dev android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java && {{vars.install_debug}}"
 
 [tasks."dev:android-installs-an-old-apk"] # want "builds the app \(android/app/build/outputs/apk/debug/app-debug\.apk\) over the one an earlier build left: delete it first, rm -f android/app/build/outputs/apk/debug/app-debug\.apk"
 env = { TELEPHONE_SERVER = "http://localhost:{{env.DEV_SERVER_PORT}}" }
-run = "rm -f android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/serverurl -dev android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java && {{vars.install_debug}}"
+run = "rm -f android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/https -dev android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java && {{vars.install_debug}}"
 
 [tasks."dev:android-installs-another-apk"] # want "installs .build/other\.apk with adb, which is no variant's APK of the app: install android/app/build/outputs/apk/<variant>/app-<variant>\.apk"
 env = { TELEPHONE_SERVER = "http://localhost:{{env.DEV_SERVER_PORT}}" }
-run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/serverurl -dev android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java && adb -s $ANDROID_SERIAL install -r .build/other.apk"
+run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/https -dev android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java && adb -s $ANDROID_SERIAL install -r .build/other.apk"
 
 [tasks."dev:android-installs-through-the-shell"] # want "installs /data/local/tmp/app\.apk with adb, which is no variant's APK of the app"
 env = { TELEPHONE_SERVER = "http://localhost:{{env.DEV_SERVER_PORT}}" }
-run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/serverurl -dev android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java && adb -s $ANDROID_SERIAL shell pm install -r /data/local/tmp/app.apk"
+run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/https -dev android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java && adb -s $ANDROID_SERIAL shell pm install -r /data/local/tmp/app.apk"
 
 [tasks."android:delete-that-may-not-run"] # want "joins a step of an app build, a delete, a build, a read or an install, into its run line by \|\|, which runs on past a failure: join that line's commands with && alone"
-run = ["true || rm -f android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java", "go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/serverurl android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"]
+run = ["true || rm -f android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java", "go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/https android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"]
 
 [tasks."android:delete-in-a-string"] # want "builds the app \(android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig\.java\) over the one an earlier build left"
-run = "echo 'a && rm -f android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java && b' && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/serverurl android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
+run = "echo 'a && rm -f android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java && b' && go run ./tools/heavy gradle -p android :app:assembleDebug && go run ./tools/https android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
 
-[tasks."dev:android-installs-through-adbs-path"] # want "installs the app \(android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig\.java\) before tools/serverurl reads its server"
+[tasks."dev:android-installs-through-adbs-path"] # want "installs the app \(android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig\.java\) before tools/https reads its server"
 env = { TELEPHONE_SERVER = "http://localhost:{{env.DEV_SERVER_PORT}}" }
-run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && $ANDROID_HOME/platform-tools/adb -s $ANDROID_SERIAL install -r android/app/build/outputs/apk/debug/app-debug.apk && go run ./tools/serverurl -dev android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
+run = "{{vars.fresh_debug}} && go run ./tools/heavy gradle -p android :app:assembleDebug && $ANDROID_HOME/platform-tools/adb -s $ANDROID_SERIAL install -r android/app/build/outputs/apk/debug/app-debug.apk && go run ./tools/https -dev android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
 
 [tasks."android:no-leading-colon"] # want "builds the app \(android/app/build/generated/source/buildConfig/release/computer/telephone/app/BuildConfig\.java\) but never reads"
 run = "go run ./tools/heavy gradle -p android app:assembleRelease"
@@ -338,7 +338,7 @@ run = "go run ./tools/heavy gradle -p android app:assembleRelease"
 [tasks."ios:quoted-scheme"] # want "builds the app \(\.build/ios-quoted/Build/Products/Debug-iphonesimulator/Telephone\.app/Info\.plist\) but never reads"
 run = "go run ./tools/heavy xcodebuild build -scheme 'Telephone' -destination 'generic/platform=iOS Simulator' -derivedDataPath \".build/ios-quoted\""
 
-[tasks."ios:by-target"] # want "builds the app other than by -scheme Telephone, so no path names its product for tools/serverurl"
+[tasks."ios:by-target"] # want "builds the app other than by -scheme Telephone, so no path names its product for tools/https"
 run = "go run ./tools/heavy xcodebuild build -project ios/Telephone.xcodeproj -target Telephone"
 
 [tasks."build:filtered-vars"] # want "names \[vars\] in a template the rule cannot fill in, \{\{ vars\.build_lan \| trim \}\}: write \{\{vars\.NAME\}\}"
@@ -410,7 +410,7 @@ lan = "http://192.168.1.22:8787"
 build_lan = "{{vars.build}} TELEPHONE_SERVER={{vars.lan}}"
 xcodebuild_app = "go run ./tools/heavy xcodebuild build -quiet -scheme Telephone -destination 'generic/platform=iOS Simulator' -derivedDataPath .build/ios"
 build_local = "{{vars.build}} TELEPHONE_SERVER=http://localhost:8787"
-read_dev = "go run ./tools/serverurl -dev"
+read_dev = "go run ./tools/https -dev"
 fresh_debug = "rm -f android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java android/app/build/outputs/apk/debug/app-debug.apk"
 install_debug = "adb -s $ANDROID_SERIAL install -r android/app/build/outputs/apk/debug/app-debug.apk"
 fresh_benchmark = "rm -f android/app/build/generated/source/buildConfig/benchmark/computer/telephone/app/BuildConfig.java"

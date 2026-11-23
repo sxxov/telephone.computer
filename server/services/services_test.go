@@ -12,7 +12,7 @@ import (
 	"telephone.computer/server/config"
 	"telephone.computer/server/harness/bucket"
 	"telephone.computer/server/harness/endpoint"
-	"telephone.computer/server/identity/idtoken"
+	"telephone.computer/server/identity/oidc"
 	"telephone.computer/server/push"
 	"telephone.computer/server/services"
 	"telephone.computer/server/store"
@@ -32,7 +32,7 @@ func TestEveryServiceOfTheAPIIsMountedBehindTheGate(t *testing.T) {
 	t.Parallel()
 	logger := logging.New(io.Discard)
 	f := control.Open(t)
-	mux := services.Mux(f, idtoken.New(config.Identity{}, time.Time{}, nil, logger),
+	mux := services.Mux(f, oidc.New(config.Identity{}, time.Time{}, nil, logger),
 		billing.New(config.StoreBilling{}, f, nil, nil, nil, logger), (&bucket.Landing{}).Wait,
 		config.Config{PublicURL: "https://server.test"}, push.Gateways{}, logger)
 	ts := endpoint.Serve(mux, logger)
@@ -73,7 +73,7 @@ func TestTheStoreWebhooksAreServedAsRoutes(t *testing.T) {
 	log := sink.New(t)
 	logger := logging.New(log)
 	f := control.Open(t)
-	mux := services.Mux(f, idtoken.New(config.Identity{}, time.Time{}, nil, logger),
+	mux := services.Mux(f, oidc.New(config.Identity{}, time.Time{}, nil, logger),
 		billing.New(config.StoreBilling{}, f, nil, nil, nil, logger), (&bucket.Landing{}).Wait,
 		config.Config{PublicURL: "https://server.test"}, push.Gateways{}, logger)
 	ts := endpoint.ServeInMemory(t, mux, logger)

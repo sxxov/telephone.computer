@@ -18,10 +18,10 @@ import (
 
 	"telephone.computer/server/store/tenant"
 	tenantdb "telephone.computer/server/store/tenant/gen"
+	"telephone.computer/shared/database"
 	"telephone.computer/shared/harness/encoder"
 	"telephone.computer/shared/harness/sink"
-	"telephone.computer/shared/searchtext/rebuild"
-	"telephone.computer/shared/sqltx"
+	"telephone.computer/shared/tokenizer/rebuild"
 )
 
 const (
@@ -33,7 +33,7 @@ const (
 
 // openSearchFixture opens the tenant file at path with migrations, as the server does, on a driver of its own whose
 // encoders report each format they encode in.
-func openSearchFixture(t testing.TB, path string, migrations fs.FS, encoded func(int64)) *sqltx.File {
+func openSearchFixture(t testing.TB, path string, migrations fs.FS, encoded func(int64)) *database.File {
 	d := searchTextDriver(func(format int64, text string) (string, error) {
 		encoded(format)
 		return encoder.IndexTextAs(format, text)
@@ -45,7 +45,7 @@ func openSearchFixture(t testing.TB, path string, migrations fs.FS, encoded func
 	return f
 }
 
-func closeSearchFixture(t testing.TB, f *sqltx.File) {
+func closeSearchFixture(t testing.TB, f *database.File) {
 	if err := f.Close(); err != nil {
 		t.Error(err)
 	}
@@ -67,7 +67,7 @@ func numbered(n int) []tenantdb.AddMemoryParams {
 	return memories
 }
 
-func addMemories(ctx context.Context, f *sqltx.File, memories ...tenantdb.AddMemoryParams) error {
+func addMemories(ctx context.Context, f *database.File, memories ...tenantdb.AddMemoryParams) error {
 	return f.Write(ctx, func(tx *sql.Tx) error {
 		q := tenantdb.New(tx)
 		for _, m := range memories {
@@ -87,7 +87,7 @@ func seedPendingSearch(t testing.TB, path string, memories []tenantdb.AddMemoryP
 	}
 }
 
-func assertSearchProgress(t testing.TB, f *sqltx.File, want [5]int64) {
+func assertSearchProgress(t testing.TB, f *database.File, want [5]int64) {
 	var got [5]int64
 	err := f.Read(context.Background(), func(tx *sql.Tx) error {
 		return tx.QueryRow(`SELECT source, target, desired, cursor, high_water FROM search_rebuild`).
@@ -98,7 +98,7 @@ func assertSearchProgress(t testing.TB, f *sqltx.File, want [5]int64) {
 	}
 }
 
-func stepSearchRebuild(t testing.TB, f *sqltx.File) bool {
+func stepSearchRebuild(t testing.TB, f *database.File) bool {
 	done, err := rebuild.RunStep(t.Context(), f, openMemorySearchIndex)
 	if err != nil {
 		t.Fatal(err)
@@ -106,13 +106,13 @@ func stepSearchRebuild(t testing.TB, f *sqltx.File) bool {
 	return done
 }
 
-func finishSearchRebuild(t testing.TB, f *sqltx.File) {
+func finishSearchRebuild(t testing.TB, f *database.File) {
 	for !stepSearchRebuild(t, f) {
 	}
 }
 
 // matching is the ids MatchingMemories finds among chat's memories with an expression for each format's rows.
-func matching(t testing.TB, f *sqltx.File, source, target string, limit int64) []string {
+func matching(t testing.TB, f *database.File, source, target string, limit int64) []string {
 	var ids []string
 	err := f.Read(t.Context(), func(tx *sql.Tx) error {
 		rows, err := tenantdb.New(tx).MatchingMemories(t.Context(), tenantdb.MatchingMemoriesParams{
@@ -130,14 +130,14 @@ func matching(t testing.TB, f *sqltx.File, source, target string, limit int64) [
 	return ids
 }
 
-func assertMatching(t testing.TB, f *sqltx.File, source, target string, limit int64, want ...string) {
+func assertMatching(t testing.TB, f *database.File, source, target string, limit int64, want ...string) {
 	if got := matching(t, f, source, target, limit); !slices.Equal(got, want) {
 		t.Fatalf("matching %q and %q found %v, want %v", source, target, got, want)
 	}
 }
 
 // indexed is what memory_fts holds for the memory added i-th, whose rowid is i+1 unless a delete freed it.
-func indexed(t testing.TB, f *sqltx.File, id string) string {
+func indexed(t testing.TB, f *database.File, id string) string {
 	var text string
 	err := f.Read(t.Context(), func(tx *sql.Tx) error {
 		return tx.QueryRow(`SELECT f.text FROM memory_fts AS f JOIN memories AS m ON m.rowid = f.rowid WHERE m.id = ?`,
@@ -166,7 +166,7 @@ func TestOpeningALargeTenantFileOpensItsRebuildWithoutIndexing(t *testing.T) {
 	if err != nil || !open {
 		t.Fatalf("the boot finds the rebuild open: %v (%v), want true", open, err)
 	}
-	commit := f.NextCommit()
+	commit := f.WaitNextCommit()
 	stepSearchRebuild(t, f)
 	if calls.Load() != rebuild.Batch {
 		t.Fatalf("one step indexed %d memories, want %d", calls.Load(), rebuild.Batch)

@@ -11,7 +11,7 @@ import (
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/core"
 	"telephone.computer/core/networks/whatsapp"
-	"telephone.computer/core/networks/whatsapp/libsignallog"
+	"telephone.computer/core/networks/whatsapp/libsignal"
 )
 
 // Once the core has started over the WhatsApp network, libsignal logs to the core's logger, never its own default,
@@ -20,7 +20,7 @@ import (
 func TestOnceTheCoreStartsLibsignalLogsToTheCore(t *testing.T) {
 	before := signal.Logger
 	t.Cleanup(func() { signal.Logger = before })
-	libsignallog.Setup(zerolog.Nop())
+	libsignal.RouteLogger(zerolog.Nop())
 	ours := reflect.TypeOf(signal.Logger)
 	signal.Logger = nil
 	synctest.Test(t, func(t *testing.T) {
@@ -36,7 +36,7 @@ func TestOnceTheCoreStartsLibsignalLogsToTheCore(t *testing.T) {
 			}
 		}()
 		if reflect.TypeOf(signal.Logger) != ours {
-			t.Errorf("libsignal logs to %T after Start; want libsignallog's logger", signal.Logger)
+			t.Errorf("libsignal logs to %T after Start; want libsignal's logger", signal.Logger)
 		}
 	})
 }

@@ -11,7 +11,7 @@ import (
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/store"
 	"telephone.computer/shared/harness/templates"
-	"telephone.computer/shared/searchtext/rebuild"
+	"telephone.computer/shared/tokenizer/rebuild"
 )
 
 func TestSearchRebuildAdvancesOnlyInTheForeground(t *testing.T) {

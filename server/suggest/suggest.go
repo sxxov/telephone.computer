@@ -10,7 +10,7 @@ import (
 	"time"
 
 	suggestdb "telephone.computer/server/suggest/gen"
-	"telephone.computer/shared/sqltx"
+	"telephone.computer/shared/database"
 )
 
 // Key is a cache row's key (RFC §7.6): the Space, the target, and the model and prompt revision of the generation. A
@@ -153,7 +153,7 @@ func BumpTarget(ctx context.Context, tx *sql.Tx, t Target) error {
 // Expire deletes, in control.db open as control, every row written before before: at every boot, before is when the
 // last restore began (replica.ReadRestoredMarker), zero if none did, since a restored row may cite memories newer than
 // its tenant file's copy (RFC §7.2). It returns how many rows it deleted.
-func Expire(ctx context.Context, control *sqltx.File, before time.Time) (n int64, err error) {
+func Expire(ctx context.Context, control *database.File, before time.Time) (n int64, err error) {
 	if before.IsZero() {
 		return 0, nil
 	}

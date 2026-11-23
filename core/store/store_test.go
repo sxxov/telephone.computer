@@ -18,7 +18,7 @@ import (
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	coredb "telephone.computer/core/store/gen"
-	"telephone.computer/shared/chatkey"
+	"telephone.computer/shared/canon"
 	"telephone.computer/shared/harness/templates"
 )
 
@@ -28,7 +28,7 @@ var coreSQLite = templates.New(Open)
 const testNetwork = "testnet"
 
 // seedKey is the key of the chat seedChat writes.
-var seedKey = chatkey.Of(testNetwork, "login", "conversation")
+var seedKey = canon.FormatChatKey(testNetwork, "login", "conversation")
 
 // seedChatID is the id of the chat seedChat writes: the first chat of a file.
 const seedChatID = 1

@@ -52,7 +52,7 @@ func (s memoryService) Delete(ctx context.Context, req *v1.MemoryServiceDeleteRe
 
 // MemoryServiceListRequest is api.v1.MemoryServiceListRequest as a handler receives it.
 type MemoryServiceListRequest struct {
-	// The chat, by its key (shared/chatkey.Of).
+	// The chat, by its key (shared/canon.FormatChatKey).
 	ChatKey string
 	// The last memory of the page before, to list those after it; unset for the first page.
 	After MemoryCursor
@@ -83,7 +83,7 @@ func fromMemoryCursor(m *v1.MemoryCursor) MemoryCursor {
 
 // BySourcesRequest is api.v1.BySourcesRequest as a handler receives it.
 type BySourcesRequest struct {
-	// The chat, by its key (shared/chatkey.Of).
+	// The chat, by its key (shared/canon.FormatChatKey).
 	ChatKey string
 	// The network's message ids: at most UploadWindowRequest's messages.
 	MessageIds []string

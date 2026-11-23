@@ -90,7 +90,7 @@ type Memory struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// A random UUID.
 	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	// Its chat, by its key (shared/chatkey.Of).
+	// Its chat, by its key (shared/canon.FormatChatKey).
 	ChatKey string `protobuf:"bytes,2,opt,name=chat_key,json=chatKey,proto3" json:"chat_key,omitempty"`
 	// What the model wrote, which may quote the messages it cites.
 	Content string `protobuf:"bytes,3,opt,name=content,proto3" json:"content,omitempty"`
@@ -260,7 +260,7 @@ func (x *MemorySource) GetRevision() string {
 // MemoryServiceListRequest asks for a page of a chat's memories.
 type MemoryServiceListRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The chat, by its key (shared/chatkey.Of).
+	// The chat, by its key (shared/canon.FormatChatKey).
 	ChatKey string `protobuf:"bytes,1,opt,name=chat_key,json=chatKey,proto3" json:"chat_key,omitempty"`
 	// The last memory of the page before, to list those after it; unset for the first page.
 	After *MemoryCursor `protobuf:"bytes,2,opt,name=after,proto3" json:"after,omitempty"`
@@ -423,7 +423,7 @@ func (x *MemoryServiceListResponse) GetMemories() []*Memory {
 // BySourcesRequest names messages of one chat.
 type BySourcesRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The chat, by its key (shared/chatkey.Of).
+	// The chat, by its key (shared/canon.FormatChatKey).
 	ChatKey string `protobuf:"bytes,1,opt,name=chat_key,json=chatKey,proto3" json:"chat_key,omitempty"`
 	// The network's message ids: at most UploadWindowRequest's messages.
 	MessageIds    []string `protobuf:"bytes,2,rep,name=message_ids,json=messageIds,proto3" json:"message_ids,omitempty"`

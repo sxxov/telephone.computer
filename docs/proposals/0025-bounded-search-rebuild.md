@@ -8,10 +8,10 @@ Migrations 0004 and 0007 rewrite all message postings during `Open`. The ticket 
 0007. Keep both checksum-locked and use 0007’s format as the starting point for upgrades with history.
 
 ## Proposal
-The migration number names each format. `shared/searchtext` retains its encoder and query plan. Both stores pin
+The migration number names each format. `shared/tokenizer` retains its encoder and query plan. Both stores pin
 `searchtext_index` to format 7, and both register `searchtext_index_as`. Format 7 is the only production format.
 The server rebuilds its memory_fts the same way, from tenant migration 0005, and both stores run their steps through
-`shared/searchtext/rebuild`. memory_fts keeps its own text, so its step deletes by rowid, and a new memory takes the
+`shared/tokenizer/rebuild`. memory_fts keeps its own text, so its step deletes by rowid, and a new memory takes the
 format of the range its rowid falls in, as memories has no AUTOINCREMENT.
 
 The singleton `search_rebuild` row holds source, target, desired, cursor and high-water. A format migration sets

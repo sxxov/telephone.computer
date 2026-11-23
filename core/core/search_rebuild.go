@@ -5,7 +5,7 @@ import (
 
 	"telephone.computer/core/store"
 	"telephone.computer/shared/logging"
-	"telephone.computer/shared/searchtext/rebuild"
+	"telephone.computer/shared/tokenizer/rebuild"
 )
 
 // startSearchRebuild starts one foreground worker after the store has opened. The caller has the lifecycle turn.

@@ -17,9 +17,9 @@ import (
 	serverv1 "telephone.computer/server/gen/server/v1"
 	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
+	"telephone.computer/shared/database"
 	"telephone.computer/shared/digest"
 	apiv1 "telephone.computer/shared/gen/api/v1"
-	"telephone.computer/shared/sqltx"
 )
 
 // Volume is a data directory to build.
@@ -76,7 +76,7 @@ func AddRow(ctx context.Context, path, row string) error {
 }
 
 // AddRows adds rows to the open tenant file f in one transaction, creating its rows table if need be.
-func AddRows(ctx context.Context, f *sqltx.File, rows ...string) error {
+func AddRows(ctx context.Context, f *database.File, rows ...string) error {
 	return f.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, "CREATE TABLE IF NOT EXISTS rows (row TEXT NOT NULL) STRICT")
 		for _, row := range rows {
@@ -91,7 +91,7 @@ func AddRows(ctx context.Context, f *sqltx.File, rows ...string) error {
 // SignIn adds user to control.db, open as f, signed in through provider on a device of their own, and returns the
 // device's session token, which session.Gate admits as theirs, and the device's id. A user added already gets another
 // device.
-func SignIn(ctx context.Context, f *sqltx.File, user string, provider apiv1.Provider) (token, device string,
+func SignIn(ctx context.Context, f *database.File, user string, provider apiv1.Provider) (token, device string,
 	err error,
 ) {
 	token, device = rand.Text(), rand.Text()
@@ -109,7 +109,7 @@ func SignIn(ctx context.Context, f *sqltx.File, user string, provider apiv1.Prov
 
 // RegisterDevice adds user to control.db, open as f, signed in on a device of their own whose push registration is
 // token at FCM, as a SetPushRegistration that proved the token sets it, and returns the device's id.
-func RegisterDevice(ctx context.Context, f *sqltx.File, user, token string) (device string, err error) {
+func RegisterDevice(ctx context.Context, f *database.File, user, token string) (device string, err error) {
 	_, device, err = SignIn(ctx, f, user, apiv1.Provider_PROVIDER_DEV)
 	if err != nil {
 		return "", err
@@ -125,7 +125,7 @@ func RegisterDevice(ctx context.Context, f *sqltx.File, user, token string) (dev
 // PayUntil pays for space, in control.db open as f, until until, as server/billing does on a store's word, but with no
 // store: for the tests of what a paid period opens, such as authz's and GetState's, which are not billing's. It moves
 // no member's state version, so a test calls it before reading the state it changes.
-func PayUntil(ctx context.Context, f *sqltx.File, space string, until time.Time) error {
+func PayUntil(ctx context.Context, f *database.File, space string, until time.Time) error {
 	return f.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, "INSERT INTO entitlements (space_id, until) VALUES (?, ?) "+
 			"ON CONFLICT (space_id) DO UPDATE SET until = excluded.until", space, until.UnixMilli())

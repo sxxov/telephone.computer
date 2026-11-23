@@ -9,7 +9,7 @@ import (
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	coredb "telephone.computer/core/store/gen"
-	"telephone.computer/shared/chatkey"
+	"telephone.computer/shared/canon"
 )
 
 // inboxLimit is how many chats the list holds; the request has no paging, so a chat past it is not listed. It is as
@@ -61,7 +61,7 @@ func (s *Store) ObserveInbox(ctx context.Context, req *corev1.ObserveInboxReques
 // group alone. It is muted while its mute has not ended.
 func inboxRow(chat coredb.InboxRow, networks map[string]string, now time.Time) (*corev1.InboxRow, error) {
 	row := &corev1.InboxRow{Key: chat.Key, Title: chat.Title, Initials: initials(chat.Title), Avatar: chat.Avatar,
-		AccountKey: chatkey.AccountKey(chat.Network, chat.LoginID), NetworkName: networks[chat.Network],
+		AccountKey: canon.FormatAccountKey(chat.Network, chat.LoginID), NetworkName: networks[chat.Network],
 		Kind: chatKind(chat.Direct), Unread: uint32(chat.Unread), MarkedUnread: chat.MarkedUnread, Pinned: chat.Pinned,
 		Archived: chat.Archived, Muted: !findChatMuteEnd(chat.MutedUntil, now).IsZero(),
 		Preview: &corev1.InboxPreview{Preview: &corev1.InboxPreview_Empty_{Empty: &corev1.InboxPreview_Empty{}}}}

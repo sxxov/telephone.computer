@@ -12,10 +12,10 @@ import (
 
 	serverv1 "telephone.computer/server/gen/server/v1"
 	controldb "telephone.computer/server/store/control/gen"
+	"telephone.computer/shared/database"
 	"telephone.computer/shared/digest"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/logging"
-	"telephone.computer/shared/sqltx"
 )
 
 // Pace is the least time between two doorbells to one device for one login, or for the server's changes (RFC §7.8).
@@ -84,12 +84,12 @@ func RingUser(ctx context.Context, q *controldb.Queries, user string, now time.T
 
 // Bells sends the doorbells Ring scheduled, and relays web pushes into them.
 type Bells struct {
-	control  *sqltx.File
+	control  *database.File
 	gateways Gateways
 }
 
 // NewBells returns Bells over control.db, rung through gateways.
-func NewBells(control *sqltx.File, gateways Gateways) *Bells {
+func NewBells(control *database.File, gateways Gateways) *Bells {
 	return &Bells{control: control, gateways: gateways}
 }
 

@@ -19,17 +19,17 @@ import (
 	billingdb "telephone.computer/server/billing/gen"
 	"telephone.computer/server/config"
 	"telephone.computer/server/google"
-	"telephone.computer/server/identity/idtoken"
+	"telephone.computer/server/identity/oidc"
 	"telephone.computer/server/identity/session"
+	"telephone.computer/shared/database"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/logging"
-	"telephone.computer/shared/sqltx"
 )
 
 // Service serves BillingService, the stores' webhooks, and the recheck of each subscription at the end of its paid
 // period, over control.db.
 type Service struct {
-	control  *sqltx.File
+	control  *database.File
 	products config.StoreProducts
 	logger   *slog.Logger
 	// apple and appStore read the App Store, nil while it is off; play, playAPI and pushes read Google Play, nil
@@ -38,13 +38,13 @@ type Service struct {
 	appStore *appStoreAPI
 	play     *googlePlayClient
 	playAPI  *playStoreAPI
-	pushes   *idtoken.Pushes
+	pushes   *oidc.Pushes
 }
 
 // New returns the Service for the stores cfg turns on. It trusts roots as the App Store's (AppleRoots, or a test's
-// own), checks Play's pushes with tokens' copy of Google's keys (idtoken.Checker's Pushes), calls the stores' APIs
+// own), checks Play's pushes with tokens' copy of Google's keys (oidc.Checker's Pushes), calls the stores' APIs
 // through client, and logs through logger.
-func New(cfg config.StoreBilling, control *sqltx.File, tokens *idtoken.Checker, roots *x509.CertPool, client *http.Client,
+func New(cfg config.StoreBilling, control *database.File, tokens *oidc.Checker, roots *x509.CertPool, client *http.Client,
 	logger *slog.Logger,
 ) *Service {
 	s := &Service{control: control, products: cfg.Products, logger: logger}
@@ -55,7 +55,7 @@ func New(cfg config.StoreBilling, control *sqltx.File, tokens *idtoken.Checker, 
 	if p := cfg.Play; p.PackageName != "" {
 		s.play = &googlePlayClient{packageName: p.PackageName}
 		s.playAPI = &playStoreAPI{client: client, packageName: p.PackageName, tokens: google.New(p.Account, playStoreScope, client)}
-		s.pushes = tokens.Pushes(p)
+		s.pushes = tokens.BuildPushes(p)
 	}
 	return s
 }

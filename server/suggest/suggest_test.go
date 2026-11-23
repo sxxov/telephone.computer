@@ -9,9 +9,9 @@ import (
 	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
 	"telephone.computer/server/suggest"
+	"telephone.computer/shared/database"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/harness/templates"
-	"telephone.computer/shared/sqltx"
 )
 
 // control is control.db as the server opens it.
@@ -26,7 +26,7 @@ var (
 )
 
 // addFamily adds family to control.db: what a cache row's access epoch is read from.
-func addFamily(t *testing.T, f *sqltx.File) {
+func addFamily(t *testing.T, f *database.File) {
 	write(t, f, func(tx *sql.Tx) error {
 		return controldb.New(tx).AddSpace(t.Context(), controldb.AddSpaceParams{ID: family, Name: "Family",
 			Plan: apiv1.Plan_PLAN_TEAM, Color: apiv1.SpaceColor_SPACE_COLOR_BLUE})
@@ -45,14 +45,14 @@ func buildEntry(text string, began int64, epochs suggest.Epochs) suggest.Entry {
 		Options:      []suggest.Option{{Text: text, Memories: 1}}}
 }
 
-func write(t *testing.T, f *sqltx.File, fn func(*sql.Tx) error) {
+func write(t *testing.T, f *database.File, fn func(*sql.Tx) error) {
 	if err := f.Write(t.Context(), fn); err != nil {
 		t.Fatal(err)
 	}
 }
 
 // readTexts is the key's options while its row is valid, nil on a miss.
-func readTexts(t *testing.T, f *sqltx.File) []string {
+func readTexts(t *testing.T, f *database.File) []string {
 	var texts []string
 	if err := f.Read(t.Context(), func(tx *sql.Tx) error {
 		options, ok, err := suggest.Find(t.Context(), tx, key)

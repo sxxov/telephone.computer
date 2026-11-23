@@ -10,7 +10,7 @@ import (
 	"time"
 
 	billingdb "telephone.computer/server/billing/gen"
-	"telephone.computer/server/identity/idtoken"
+	"telephone.computer/server/identity/oidc"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/logging"
 )
@@ -87,7 +87,7 @@ func (s *Service) GoogleWebhook(w http.ResponseWriter, r *http.Request) {
 	now := time.Now()
 	if err := s.pushes.Check(ctx, r.Header, now); err != nil {
 		status := http.StatusUnauthorized
-		if errors.Is(err, idtoken.ErrUnavailable) {
+		if errors.Is(err, oidc.ErrUnavailable) {
 			status = http.StatusServiceUnavailable
 		}
 		s.answer(ctx, w, store, status, err)
@@ -178,7 +178,7 @@ func (s *Service) answer(ctx context.Context, w http.ResponseWriter, store apiv1
 	w.WriteHeader(status)
 	switch {
 	case status == http.StatusServiceUnavailable && !errors.Is(err, errStoreOff) &&
-		!errors.Is(err, ErrStoreUnavailable) && !errors.Is(err, idtoken.ErrUnavailable):
+		!errors.Is(err, ErrStoreUnavailable) && !errors.Is(err, oidc.ErrUnavailable):
 		s.logger.ErrorContext(ctx, "store notification not recorded", logging.Attr.Store(store), logging.Attr.Err(err))
 	case err != nil:
 		s.logger.WarnContext(ctx, "store notification not applied", logging.Attr.Store(store), logging.Attr.Err(err))

@@ -1,5 +1,5 @@
 // Package identity signs people in and keeps their devices (RFC §7.7). SignIn checks a provider's ID token
-// (idtoken) and starts a session bound to a new device: an opaque 256-bit token that only the device holds, which
+// (oidc) and starts a session bound to a new device: an opaque 256-bit token that only the device holds, which
 // control.db keeps as its digest in the device's row. The session lasts as long as the row: signing out or revoking
 // the device deletes it, with its push registration, and answers once the bucket holds that (RFC §7.2), so a restore
 // never brings the session back. session's Gate checks the session of every other call from its
@@ -14,10 +14,10 @@ import (
 	"log/slog"
 	"strings"
 
-	"telephone.computer/server/identity/idtoken"
+	"telephone.computer/server/identity/oidc"
 	"telephone.computer/server/push"
+	"telephone.computer/shared/database"
 	"telephone.computer/shared/digest"
-	"telephone.computer/shared/sqltx"
 )
 
 // tokenBytes is the size of a session token and of a push endpoint's secret: 256 random bits.
@@ -30,8 +30,8 @@ func EmailDigest(address string) string { return digest.Sum(digest.Email, string
 
 // Service serves AuthService and DeviceService over control.db.
 type Service struct {
-	control *sqltx.File
-	tokens  *idtoken.Checker
+	control *database.File
+	tokens  *oidc.Checker
 	// landed returns once the bucket holds a copy of control.db with every write committed before it
 	// (replica.Landed), or refuses.
 	landed func(context.Context) error
@@ -46,7 +46,7 @@ type Service struct {
 // New returns the Service over control, which checks ID tokens with tokens, waits on landed before a sign-out answers,
 // gives web push endpoints under publicURL, the server's URL as devices reach it, with no path, as config.Load keeps
 // it, and sends push tokens their challenges through gateways.
-func New(control *sqltx.File, tokens *idtoken.Checker, landed func(context.Context) error, publicURL string,
+func New(control *database.File, tokens *oidc.Checker, landed func(context.Context) error, publicURL string,
 	gateways push.Gateways, logger *slog.Logger,
 ) *Service {
 	return &Service{

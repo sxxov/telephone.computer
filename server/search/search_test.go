@@ -20,10 +20,10 @@ import (
 	tenantdb "telephone.computer/server/store/tenant/gen"
 	"telephone.computer/server/suggest"
 	"telephone.computer/server/vector"
+	"telephone.computer/shared/database"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/harness/templates"
 	"telephone.computer/shared/sensitive"
-	"telephone.computer/shared/sqltx"
 )
 
 // control is control.db as the server opens it.
@@ -40,7 +40,7 @@ var (
 
 // space fills control.db: ana owns family, which is paid for, and bob and eve are members; ana and bob assigned one
 // chat each, and bob registered another he did not assign. Eve is in no other Space.
-func space(t *testing.T, f *sqltx.File) {
+func space(t *testing.T, f *database.File) {
 	err := f.Write(t.Context(), func(tx *sql.Tx) error {
 		q := controldb.New(tx)
 		for _, user := range []string{"ana", "bob", "eve", "zed"} {
