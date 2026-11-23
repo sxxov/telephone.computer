@@ -194,9 +194,11 @@ func (c *Connector) settle(ctx context.Context, rowid int64, res bridgev2.EventH
 
 // ignored is whether bridgev2 took no action on an event: it answers EventHandlingResultIgnored, which counts as a
 // success, for a room it holds no portal of, and the outbox's door answers it for an event whose context ended before
-// its turn; or it answered neither a success, a queueing nor an error.
+// its turn; or it answered neither a success, a queueing nor an error. An ignored answer that names an event is no
+// such answer: bridgev2 has the event already (a message it sent, a reaction the user's already holds), and has sent
+// its success status.
 func ignored(res bridgev2.EventHandlingResult) bool {
-	return res.Ignored || !res.Success && !res.Queued && res.Error == nil
+	return res.Ignored && res.EventID == "" || !res.Success && !res.Queued && res.Error == nil
 }
 
 // wake dispatches, in the background, the sends left waiting for login to connect (flush). The bridge's background
@@ -263,6 +265,9 @@ func (c *Connector) React(ctx context.Context, chat int64, to Part, emoji string
 		}}})
 	if err := handled("react", res); err != nil {
 		return err
+	} else if res.Ignored {
+		// bridgev2 has the reaction already, and its row stands as the first made it.
+		return nil
 	}
 	reaction, ok := eventOf(res.EventID)
 	if !ok || reaction.kind != reactionEvent || reaction.chat != chat {
