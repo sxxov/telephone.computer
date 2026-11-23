@@ -130,9 +130,14 @@ func (q *Queries) ChatAccountState(ctx context.Context, chatID int64) (string, e
 }
 
 const chatBar = `-- name: ChatBar :many
-SELECT c.key, c.kind = ?1 AS direct, c.title, c.avatar, c.muted_until, a.network, a.login_id
+SELECT c.key, c.kind = ?1 AS direct, c.title, c.avatar, c.muted_until, a.network, a.login_id,
+  coalesce(h.full_sync, 0) = 1 AS full_sync, CAST(coalesce(h.pending, 0) AS INTEGER) AS pending,
+  coalesce(h.complete, 0) = 1 AS complete,
+  CAST((SELECT count(DISTINCT m.source_id) + count(*) - count(m.source_id) FROM message AS m WHERE m.chat_id = c.id)
+    AS INTEGER) AS loaded
 FROM chat AS c
 JOIN account AS a ON a.id = c.account_id
+LEFT JOIN history AS h ON h.chat_id = c.id
 WHERE c.key = ?2
 `
 
@@ -149,10 +154,16 @@ type ChatBarRow struct {
 	MutedUntil int64
 	Network    string
 	LoginID    string
+	FullSync   bool
+	Pending    int64
+	Complete   bool
+	Loaded     int64
 }
 
 // ChatBar is the chat keyed key, with its account, as its conversation's bar draws it: one row while it exists, and none
-// once it is gone.
+// once it is gone. Its history is the chat's history row, a chat with none syncing by default with nothing pending, and
+// the messages it holds: each network message once, however many parts it has, and each send the network has not
+// accepted yet, which has no source id. The count reads message_source alone.
 func (q *Queries) ChatBar(ctx context.Context, arg ChatBarParams) ([]ChatBarRow, error) {
 	rows, err := q.db.QueryContext(ctx, chatBar, arg.DirectKind, arg.Key)
 	if err != nil {
@@ -170,6 +181,10 @@ func (q *Queries) ChatBar(ctx context.Context, arg ChatBarParams) ([]ChatBarRow,
 			&i.MutedUntil,
 			&i.Network,
 			&i.LoginID,
+			&i.FullSync,
+			&i.Pending,
+			&i.Complete,
+			&i.Loaded,
 		); err != nil {
 			return nil, err
 		}
@@ -762,6 +777,65 @@ DELETE FROM upload WHERE chat_id = ?
 func (q *Queries) ForgetUploads(ctx context.Context, chatID int64) error {
 	_, err := q.db.ExecContext(ctx, forgetUploads, chatID)
 	return err
+}
+
+const fullSyncs = `-- name: FullSyncs :many
+SELECT chat_id FROM history WHERE full_sync = 1 AND complete = 0 ORDER BY chat_id
+`
+
+// FullSyncs are the chats in full sync that have not reached their start.
+func (q *Queries) FullSyncs(ctx context.Context) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, fullSyncs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var chat_id int64
+		if err := rows.Scan(&chat_id); err != nil {
+			return nil, err
+		}
+		items = append(items, chat_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const historyOf = `-- name: HistoryOf :one
+SELECT a.login_id, coalesce(h.full_sync, 0) = 1 AS full_sync, coalesce(h.complete, 0) = 1 AS complete,
+  CAST(coalesce((SELECT min(m.sort_ts) FROM message AS m WHERE m.chat_id = c.id AND m.source_id IS NOT NULL), 0)
+    AS INTEGER) AS oldest
+FROM chat AS c
+JOIN account AS a ON a.id = c.account_id
+LEFT JOIN history AS h ON h.chat_id = c.id
+WHERE c.id = ?1
+`
+
+type HistoryOfRow struct {
+	LoginID  string
+	FullSync bool
+	Complete bool
+	Oldest   int64
+}
+
+// HistoryOf is what the Matrix side needs to ask a chat's network of its history: the chat's login, its sync, whether
+// its network has said it holds no more, and when its oldest message the network gave was sent (0 for none).
+func (q *Queries) HistoryOf(ctx context.Context, chatID int64) (HistoryOfRow, error) {
+	row := q.db.QueryRowContext(ctx, historyOf, chatID)
+	var i HistoryOfRow
+	err := row.Scan(
+		&i.LoginID,
+		&i.FullSync,
+		&i.Complete,
+		&i.Oldest,
+	)
+	return i, err
 }
 
 const holdsDeleted = `-- name: HoldsDeleted :one
@@ -2020,6 +2094,40 @@ type SetChatTitleParams struct {
 
 func (q *Queries) SetChatTitle(ctx context.Context, arg SetChatTitleParams) error {
 	_, err := q.db.ExecContext(ctx, setChatTitle, arg.Title, arg.ID)
+	return err
+}
+
+const setHistoryProgress = `-- name: SetHistoryProgress :exec
+INSERT INTO history (chat_id, pending, complete) VALUES (?1, ?2, CAST(?3 AS BOOLEAN))
+ON CONFLICT (chat_id) DO UPDATE SET pending = excluded.pending, complete = excluded.complete
+`
+
+type SetHistoryProgressParams struct {
+	ChatID   int64
+	Pending  int64
+	Complete bool
+}
+
+// SetHistoryProgress is what the chat's network last said of its history: the messages it has handed over that the
+// chat does not hold yet, and whether it holds no older ones.
+func (q *Queries) SetHistoryProgress(ctx context.Context, arg SetHistoryProgressParams) error {
+	_, err := q.db.ExecContext(ctx, setHistoryProgress, arg.ChatID, arg.Pending, arg.Complete)
+	return err
+}
+
+const setHistorySync = `-- name: SetHistorySync :exec
+INSERT INTO history (chat_id, full_sync) VALUES (?1, CAST(?2 AS BOOLEAN))
+ON CONFLICT (chat_id) DO UPDATE SET full_sync = excluded.full_sync
+`
+
+type SetHistorySyncParams struct {
+	ChatID   int64
+	FullSync bool
+}
+
+// SetHistorySync is how the chat syncs its history from now on: full sync or the default.
+func (q *Queries) SetHistorySync(ctx context.Context, arg SetHistorySyncParams) error {
+	_, err := q.db.ExecContext(ctx, setHistorySync, arg.ChatID, arg.FullSync)
 	return err
 }
 

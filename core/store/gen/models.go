@@ -39,6 +39,13 @@ type Chat struct {
 	Shared       bool
 }
 
+type History struct {
+	ChatID   int64
+	FullSync int64
+	Pending  int64
+	Complete int64
+}
+
 type Message struct {
 	Rowid          int64
 	ChatID         int64

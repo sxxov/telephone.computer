@@ -391,12 +391,45 @@ ORDER BY c.pinned_rank IS NULL, c.pinned_rank, c.sort_ts DESC, c.id DESC
 LIMIT @limit;
 
 -- ChatBar is the chat keyed key, with its account, as its conversation's bar draws it: one row while it exists, and none
--- once it is gone.
+-- once it is gone. Its history is the chat's history row, a chat with none syncing by default with nothing pending, and
+-- the messages it holds: each network message once, however many parts it has, and each send the network has not
+-- accepted yet, which has no source id. The count reads message_source alone.
 -- name: ChatBar :many
-SELECT c.key, c.kind = @direct_kind AS direct, c.title, c.avatar, c.muted_until, a.network, a.login_id
+SELECT c.key, c.kind = @direct_kind AS direct, c.title, c.avatar, c.muted_until, a.network, a.login_id,
+  coalesce(h.full_sync, 0) = 1 AS full_sync, CAST(coalesce(h.pending, 0) AS INTEGER) AS pending,
+  coalesce(h.complete, 0) = 1 AS complete,
+  CAST((SELECT count(DISTINCT m.source_id) + count(*) - count(m.source_id) FROM message AS m WHERE m.chat_id = c.id)
+    AS INTEGER) AS loaded
 FROM chat AS c
 JOIN account AS a ON a.id = c.account_id
+LEFT JOIN history AS h ON h.chat_id = c.id
 WHERE c.key = @key;
+
+-- SetHistorySync is how the chat syncs its history from now on: full sync or the default.
+-- name: SetHistorySync :exec
+INSERT INTO history (chat_id, full_sync) VALUES (@chat_id, CAST(@full_sync AS BOOLEAN))
+ON CONFLICT (chat_id) DO UPDATE SET full_sync = excluded.full_sync;
+
+-- SetHistoryProgress is what the chat's network last said of its history: the messages it has handed over that the
+-- chat does not hold yet, and whether it holds no older ones.
+-- name: SetHistoryProgress :exec
+INSERT INTO history (chat_id, pending, complete) VALUES (@chat_id, @pending, CAST(@complete AS BOOLEAN))
+ON CONFLICT (chat_id) DO UPDATE SET pending = excluded.pending, complete = excluded.complete;
+
+-- HistoryOf is what the Matrix side needs to ask a chat's network of its history: the chat's login, its sync, whether
+-- its network has said it holds no more, and when its oldest message the network gave was sent (0 for none).
+-- name: HistoryOf :one
+SELECT a.login_id, coalesce(h.full_sync, 0) = 1 AS full_sync, coalesce(h.complete, 0) = 1 AS complete,
+  CAST(coalesce((SELECT min(m.sort_ts) FROM message AS m WHERE m.chat_id = c.id AND m.source_id IS NOT NULL), 0)
+    AS INTEGER) AS oldest
+FROM chat AS c
+JOIN account AS a ON a.id = c.account_id
+LEFT JOIN history AS h ON h.chat_id = c.id
+WHERE c.id = @chat_id;
+
+-- FullSyncs are the chats in full sync that have not reached their start.
+-- name: FullSyncs :many
+SELECT chat_id FROM history WHERE full_sync = 1 AND complete = 0 ORDER BY chat_id;
 
 -- name: SearchRebuildProgress :one
 SELECT source, target, desired, cursor, high_water FROM search_rebuild WHERE id = 1;

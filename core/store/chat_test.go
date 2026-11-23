@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"testing"
 	"testing/synctest"
@@ -14,6 +15,7 @@ import (
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/shared/chatkey"
+	apiv1 "telephone.computer/shared/gen/api/v1"
 )
 
 // observeChat runs ObserveChat on the inbox test chat with the id, with testNetworks, as observing does.
@@ -78,7 +80,7 @@ func TestTheChatsRowCarriesWhatItsBarDraws(t *testing.T) {
 				want := proto.CloneOf(tc.want)
 				want.Key, want.AccountKey = inboxKey("chat"), chatkey.AccountKey(testNetwork, "login")
 				want.NetworkName, want.Capabilities = "Test Network", &corev1.ChatCapabilities{}
-				want.History = &corev1.ChatHistory{Sync: corev1.HistorySync_HISTORY_SYNC_DEFAULT}
+				want.History = &corev1.ChatHistory{TotalEstimated: true, Sync: corev1.HistorySync_HISTORY_SYNC_DEFAULT}
 				if rows := snapshot.GetRows(); err != nil || !snapshot.GetSnapshot() || len(rows) != 1 ||
 					!proto.Equal(rows[0], want) {
 					t.Errorf("got the snapshot %v (%v), want the one row %v", snapshot, err, want)
@@ -177,5 +179,75 @@ func TestATimedMuteEndsInTheBarWithNoWrite(t *testing.T) {
 		if update, err := next(updates); !errors.Is(err, errNoUpdate) {
 			t.Errorf("got %q (%v) once the mute ended, want nothing until a write", describeChat(update, "chat"), err)
 		}
+	})
+}
+
+// The bar carries the history ring's numbers (RFC §6.4), each counting the chat's messages: one of two parts counts
+// once, and so does a send the network has not accepted. Until its network has said so, the total is only what it has
+// shown, and estimated; a chat a Space funds shows the credits its remaining messages cost.
+func TestTheBarCountsTheChatsHistory(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		s := coreSQLite.Open(t)
+		var chat int64
+		if err := s.Write(t.Context(), func(q *coredb.Queries) error {
+			if err := writingChats(inboxChat{id: "chat", title: "Team"})(q); err != nil {
+				return err
+			}
+			row, err := q.Chat(t.Context(), inboxKey("chat"))
+			chat = row.ID
+			for i, part := range []struct{ id, part string }{{"one", ""}, {"two", "a"}, {"two", "b"}, {"", ""}} {
+				m := message("bob", int64(1000+i), "a")
+				m.ChatID, m.Part = chat, part.part
+				m.SourceID = sql.NullString{String: part.id, Valid: part.id != ""}
+				if _, err := q.InsertMessage(t.Context(), m); err != nil {
+					return err
+				}
+			}
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		updates := observeChat(t, s, "chat")
+		history := func(when string, want *corev1.ChatHistory) {
+			update, err := next(updates)
+			if rows := update.GetRows(); err != nil || len(rows) != 1 || !proto.Equal(rows[0].History, want) {
+				t.Errorf("%s: got %v (%v), want the history %v", when, rows, err, want)
+			}
+		}
+		history("at first", &corev1.ChatHistory{Total: 3, Loaded: 3, TotalEstimated: true,
+			Sync: corev1.HistorySync_HISTORY_SYNC_DEFAULT})
+		write := func(write func(q *coredb.Queries) error) {
+			if err := s.Write(t.Context(), write); err != nil {
+				t.Fatal(err)
+			}
+		}
+		write(func(q *coredb.Queries) error {
+			if err := q.SetHistorySync(t.Context(), coredb.SetHistorySyncParams{ChatID: chat, FullSync: true}); err != nil {
+				return err
+			}
+			return q.SetHistoryProgress(t.Context(), coredb.SetHistoryProgressParams{ChatID: chat, Pending: 5})
+		})
+		history("in full sync with five handed over", &corev1.ChatHistory{Total: 8, Loaded: 3, Loading: 5,
+			TotalEstimated: true, Sync: corev1.HistorySync_HISTORY_SYNC_FULL})
+		state, err := proto.Marshal(&apiv1.GetStateResponse{Funded: &apiv1.FundedChats{SelectAll: true}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		write(func(q *coredb.Queries) error {
+			return q.SetServerState(t.Context(), coredb.SetServerStateParams{Etag: `"1"`, State: state})
+		})
+		history("funded", &corev1.ChatHistory{Total: 8, Loaded: 3, Loading: 5, TotalEstimated: true,
+			Sync: corev1.HistorySync_HISTORY_SYNC_FULL, Credits: &corev1.HistoryCredits{Messages: 5}})
+		write(func(q *coredb.Queries) error {
+			return q.SetHistoryProgress(t.Context(), coredb.SetHistoryProgressParams{ChatID: chat, Complete: true})
+		})
+		history("at the chat's start", &corev1.ChatHistory{Total: 3, Loaded: 3,
+			Sync: corev1.HistorySync_HISTORY_SYNC_FULL, Credits: &corev1.HistoryCredits{}})
+		write(func(q *coredb.Queries) error {
+			return q.SetHistorySync(t.Context(), coredb.SetHistorySyncParams{ChatID: chat})
+		})
+		history("back to the default", &corev1.ChatHistory{Total: 3, Loaded: 3,
+			Sync: corev1.HistorySync_HISTORY_SYNC_DEFAULT, Credits: &corev1.HistoryCredits{}})
 	})
 }
