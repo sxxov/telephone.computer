@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "computer.telephone.corebinding"
+    namespace = "computer.telephone.core.binding"
 }
 
 dependencies {

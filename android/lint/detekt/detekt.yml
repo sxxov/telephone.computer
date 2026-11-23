@@ -8,8 +8,11 @@ telephone:
   AdHocAnimation:
     active: true
     includes: ['**/feature/**', '**/designsystem/**']
-    excludes: ['**/designsystem/Motion.kt']
+    excludes: ['**/design/system/Motion.kt']
   CrashMessage:
+    active: true
+  # Proposal 0029, rule 4: a comment holds no ticket id or status note.
+  LedgerComment:
     active: true
   PlatformCheck:
     active: true
@@ -30,11 +33,21 @@ telephone:
     active: true
     includes: ['**/feature/**']
     excludes: ['**/feature/*/src/test/**', '**/feature/*/src/androidTest/**']
+  # Proposal 0029, rule 1, over the lexicon and kept names the Go and Swift rules read (tools/lint).
+  VerbFirst:
+    active: true
+  # Proposal 0029, rule 4: a comment restates neither a value nor the signature of its declaration.
+  WhatComment:
+    active: true
 
 # Compose names a composable like a type, and the tooling, not code, calls a preview.
 naming:
   FunctionNaming:
     ignoreAnnotated: ['Composable']
+  # Proposal 0029, rule 2: a file is named for its main declaration, which comes first.
+  MatchingDeclarationName:
+    active: true
+    mustBeFirst: true
 style:
   UnusedPrivateMember:
     ignoreAnnotated: ['Preview', 'BoardPreviews', 'ScreenPreviews']

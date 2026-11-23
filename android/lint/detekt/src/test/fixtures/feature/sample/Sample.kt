@@ -1,7 +1,7 @@
 package computer.telephone.feature.sample
 
 // A feature module: every dimension, colour and font made here is a finding, at its mark.
-fun dimensions(gap: Float) {
+fun showDimensions(gap: Float) {
     listOf(
         GAP.dp, // want "^RawDimension: GAP.dp makes a dimension from a number"
         gap.sp, // want "^RawDimension: gap.sp "
@@ -22,7 +22,7 @@ fun dimensions(gap: Float) {
     )
 }
 
-fun colours() {
+fun showColours() {
     listOf(
         // A colour's number is a number too, so a colour written as one is found twice.
         Color(0xFF000000), // want "^RawColor: Color\(0xFF000000\) makes" // want "^RawNumber: 0xFF000000 is a number"
@@ -45,7 +45,7 @@ fun colours() {
     )
 }
 
-fun fonts() {
+fun showFonts() {
     listOf(
         FontFamily(Font(R.font.inter)), // want "^RawFont: FontFamily\(...\) makes a font"
         Font(R.font.inter, FontWeight.Bold), // want "^RawFont: Font\(...\) "

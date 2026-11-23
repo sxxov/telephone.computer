@@ -8,7 +8,7 @@ import (
 	"telephone.computer/tools/codegen/tokens"
 )
 
-var out = tokens.Out{Swift: "ios", Android: "android", Package: "computer.telephone.designsystem"}
+var out = tokens.Out{Swift: "ios", Android: "android", Package: "computer.telephone.design.system"}
 
 // refused is nil when generating src fails with an error that contains want.
 func refused(src, want string) error {

@@ -1,6 +1,6 @@
 // The protobuf wire codec the generated types use: no protobuf runtime, only the shapes schema/ uses.
 
-package computer.telephone.coreclient
+package computer.telephone.core.client
 
 import java.io.ByteArrayOutputStream
 import java.time.Instant

@@ -1,6 +1,6 @@
 package computer.telephone.lint.detekt.rules
 
-import computer.telephone.lint.detekt.spelled
+import computer.telephone.lint.detekt.spell
 import io.gitlab.arturbosch.detekt.api.CodeSmell
 import io.gitlab.arturbosch.detekt.api.Config
 import io.gitlab.arturbosch.detekt.api.Debt
@@ -50,7 +50,7 @@ class PrintOrLog(
     // LogPrinter(...).println(...) are one finding each, and printer.print(...) is a method of the printer's.
     override fun visitCallExpression(expression: KtCallExpression) {
         super.visitCallExpression(expression)
-        val name = expression.calleeExpression?.spelled() ?: return
+        val name = expression.calleeExpression?.spell() ?: return
         if (name in anyReceiver || (name in alone && expression.parent !is KtQualifiedExpression)) report(expression)
     }
 
@@ -59,8 +59,8 @@ class PrintOrLog(
     override fun visitQualifiedExpression(expression: KtQualifiedExpression) {
         super.visitQualifiedExpression(expression)
         val outer = expression.parent as? KtQualifiedExpression
-        val longer = outer != null && outer.receiverExpression == expression && sink(outer.spelled())
-        if (sink(expression.spelled()) && !longer) report(expression)
+        val longer = outer != null && outer.receiverExpression == expression && isSink(outer.spell())
+        if (isSink(expression.spell()) && !longer) report(expression)
     }
 
     // ::println, Log::d, Thread::dumpStack, failure::printStackTrace and runtime::exec, passed where a function goes. A
@@ -69,9 +69,9 @@ class PrintOrLog(
         super.visitCallableReferenceExpression(expression)
         val name = expression.callableReference.getReferencedName()
         val on = expression.receiverExpression
-        val receiver = on?.spelled()
-        val found = on is KtQualifiedExpression && sink(receiver)
-        val named = if (on == null) name in alone else receiver != null && !found && sink("$receiver.$name")
+        val receiver = on?.spell()
+        val found = on is KtQualifiedExpression && isSink(receiver)
+        val named = if (on == null) name in alone else receiver != null && !found && isSink("$receiver.$name")
         if (name in anyReceiver || named) report(expression)
     }
 
@@ -81,7 +81,7 @@ class PrintOrLog(
     // Platform does; java.io.FileDescriptor and android.os.ParcelFileDescriptor are renamed by as alone.
     override fun visitImportList(importList: KtImportList) {
         importList.imports
-            .filter { sink(it.importedFqName?.asString()) || renames(it) }
+            .filter { isSink(it.importedFqName?.asString()) || renames(it) }
             .forEach { report(it, "import ${it.importPath}") }
     }
 
@@ -94,7 +94,7 @@ class PrintOrLog(
     override fun visitTypeAlias(typeAlias: KtTypeAlias) {
         super.visitTypeAlias(typeAlias)
         val type = typeAlias.getTypeReference() ?: return
-        if (sinkOrHolder(type.spelled())) {
+        if (isSinkOrHolder(type.spell())) {
             report(type, "typealias ${typeAlias.name} = ${type.text}")
         }
     }
@@ -104,7 +104,7 @@ class PrintOrLog(
     // dumpStack is found by name.
     override fun visitSuperTypeListEntry(specifier: KtSuperTypeListEntry) {
         super.visitSuperTypeListEntry(specifier)
-        if (sink(specifier.typeReference?.spelled())) report(specifier)
+        if (isSink(specifier.typeReference?.spell())) report(specifier)
     }
 
     // A string that holds the path of standard output or error, "/dev/stderr" or "/proc/self/fd/2", which a file opened
@@ -112,7 +112,7 @@ class PrintOrLog(
     // path holds, so "/proc/$pid/fd/2" is one too, and "/dev/fd/$number" is not.
     override fun visitStringTemplateExpression(expression: KtStringTemplateExpression) {
         super.visitStringTemplateExpression(expression)
-        if (streams.containsMatchIn(expression.value())) report(expression)
+        if (streams.containsMatchIn(expression.readPath())) report(expression)
     }
 
     // An element's own text, or an import's path, which leaves out the comment Kotlin binds to the end of its line.
@@ -147,7 +147,7 @@ class PrintOrLog(
                 listOf("kotlin.io.print", "kotlin.io.println", "java.util.logging", "java.lang.ProcessBuilder") + alone
 
         // Whether a name is a sink's, or a member reached through one.
-        fun sink(name: String?) = name != null && sinks.any { name == it || name.startsWith("$it.") }
+        fun isSink(name: String?) = name != null && sinks.any { name == it || name.startsWith("$it.") }
 
         // System, Thread, FileDescriptor and ParcelFileDescriptor, by their short names and written out: no sink
         // themselves, but the classes that hold some.
@@ -157,7 +157,7 @@ class PrintOrLog(
                 listOf("ParcelFileDescriptor", "android.os.ParcelFileDescriptor")
 
         // Whether a name is a sink's, a member reached through one, or a class that holds one.
-        fun sinkOrHolder(name: String?) = sink(name) || name in holders
+        fun isSinkOrHolder(name: String?) = isSink(name) || name in holders
 
         // The paths of standard output and error: by name, by number under /dev/fd, and by number under any
         // process's or thread's /proc folder, this one's or not. Each from / or from the working directory, which is
@@ -167,7 +167,7 @@ class PrintOrLog(
         // What a string holds, as a path: its text, its escapes as what they stand for, and each template's
         // expression as a character no path holds, with // and /./ made one slash and each /x/.. dropped, as a file
         // opened by name reads them.
-        fun KtStringTemplateExpression.value(): String {
+        fun KtStringTemplateExpression.readPath(): String {
             val text =
                 entries.joinToString("") {
                     when (it) {

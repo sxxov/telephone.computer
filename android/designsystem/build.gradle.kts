@@ -9,7 +9,7 @@ plugins {
 }
 
 android {
-    namespace = "computer.telephone.designsystem"
+    namespace = "computer.telephone.design.system"
     // The test every snapshotted module's previews run through (PreviewTester).
     testFixtures.enable = true
 }

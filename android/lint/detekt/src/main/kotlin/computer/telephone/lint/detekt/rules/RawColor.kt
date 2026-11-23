@@ -1,6 +1,6 @@
 package computer.telephone.lint.detekt.rules
 
-import computer.telephone.lint.detekt.spelled
+import computer.telephone.lint.detekt.spell
 import io.gitlab.arturbosch.detekt.api.CodeSmell
 import io.gitlab.arturbosch.detekt.api.Config
 import io.gitlab.arturbosch.detekt.api.Debt
@@ -31,7 +31,7 @@ class RawColor(
     override fun visitCallExpression(expression: KtCallExpression) {
         super.visitCallExpression(expression)
         val on = (expression.parent as? KtDotQualifiedExpression)?.takeIf { it.selectorExpression == expression }
-        if (expression.calleeExpression?.spelled() in makers && on?.receiverExpression?.let(::colour) != true) {
+        if (expression.calleeExpression?.spell() in makers && on?.receiverExpression?.let(::isColour) != true) {
             report(expression)
         }
     }
@@ -39,12 +39,12 @@ class RawColor(
     override fun visitDotQualifiedExpression(expression: KtDotQualifiedExpression) {
         super.visitDotQualifiedExpression(expression)
         val selector = expression.selectorExpression ?: return
-        if (colour(expression.receiverExpression) && selector.spelled() !in noColour) report(expression)
+        if (isColour(expression.receiverExpression) && selector.spell() !in noColour) report(expression)
     }
 
-    // colour: the expression names Color, Compose's or Android's.
-    private fun colour(expression: KtExpression) =
-        expression.spelled().let { it == "Color" || it?.endsWith(".Color") == true }
+    // Compose's Color and Android's alike, by name or written out.
+    private fun isColour(expression: KtExpression): Boolean =
+        expression.spell().let { it == "Color" || it?.endsWith(".Color") == true }
 
     private fun report(expression: KtExpression) =
         report(

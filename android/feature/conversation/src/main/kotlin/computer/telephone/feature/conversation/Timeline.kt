@@ -18,14 +18,14 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import computer.telephone.coreclient.CoreAPI
-import computer.telephone.coreclient.MessageStatus
-import computer.telephone.coreclient.ObserveTimelineRequest
-import computer.telephone.coreclient.TimelineRow
-import computer.telephone.coreclient.applyTo
-import computer.telephone.designsystem.Bubble
-import computer.telephone.designsystem.Tokens
-import computer.telephone.designsystem.glideToStart
+import computer.telephone.core.client.CoreAPI
+import computer.telephone.core.client.MessageStatus
+import computer.telephone.core.client.ObserveTimelineRequest
+import computer.telephone.core.client.TimelineRow
+import computer.telephone.core.client.applyTo
+import computer.telephone.design.system.Bubble
+import computer.telephone.design.system.Tokens
+import computer.telephone.design.system.glideToStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChangedBy
@@ -40,7 +40,7 @@ import java.time.format.DateTimeFormatter
 // timelineRows is a chat's rows as the core streams them, oldest first: the complete first snapshot, then each update
 // applied to the rows before it. Nothing is emitted before the snapshot, so the first frame is complete (RFC 6.4).
 // Decoding and applying run off the main thread, so a snapshot of thousands of rows costs no frame.
-fun CoreAPI.timelineRows(request: ObserveTimelineRequest): Flow<List<TimelineRow>> =
+fun CoreAPI.observeTimelineRows(request: ObserveTimelineRequest): Flow<List<TimelineRow>> =
     observeTimeline(request)
         .runningFold(null as List<TimelineRow>?) { rows, update -> update.applyTo(rows.orEmpty()) }
         .filterNotNull()

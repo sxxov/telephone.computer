@@ -16,6 +16,15 @@ dependencies {
     testRuntimeOnly(libs.detekt.cli)
 }
 
+// VerbFirst reads the lexicon and the kept names the Go and Swift rules read, from tools/lint, so one name means one
+// thing in every tree.
+tasks.processResources {
+    from(isolated.rootProject.projectDirectory.dir("../tools/lint")) {
+        include("verbs.txt", "kept.txt")
+        into("lint")
+    }
+}
+
 // The tests run the rules with detekt.yml, so a change to it reruns them.
 tasks.test {
     inputs.file("detekt.yml").withPathSensitivity(PathSensitivity.RELATIVE)

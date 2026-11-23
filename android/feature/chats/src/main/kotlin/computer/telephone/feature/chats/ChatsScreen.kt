@@ -7,8 +7,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
-import computer.telephone.designsystem.ScreenPreviews
-import computer.telephone.designsystem.TelephoneTheme
+import computer.telephone.design.system.ScreenPreviews
+import computer.telephone.design.system.TelephoneTheme
 
 // ChatsScreen is the list of chats. For now it is the screen's frame alone: its view model and rows come with the
 // first slice. The list scrolls under the bars, edge to edge, and its content starts and ends clear of them.

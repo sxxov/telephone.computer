@@ -1,6 +1,6 @@
 package computer.telephone.lint.detekt.rules
 
-import computer.telephone.lint.detekt.spelled
+import computer.telephone.lint.detekt.spell
 import io.gitlab.arturbosch.detekt.api.CodeSmell
 import io.gitlab.arturbosch.detekt.api.Config
 import io.gitlab.arturbosch.detekt.api.Debt
@@ -26,7 +26,7 @@ class RawFont(
 
     // A family's fonts are part of the font it makes, so a FontFamily(Font(...)) is one finding, at the family.
     override fun visitCallExpression(expression: KtCallExpression) {
-        val name = expression.calleeExpression?.spelled()
+        val name = expression.calleeExpression?.spell()
         if (name in fonts) {
             report(
                 CodeSmell(

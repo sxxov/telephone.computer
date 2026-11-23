@@ -29,7 +29,7 @@ internal class StrippingHandler(
     ) {
         val copy =
             try {
-                Copies().of(throwable)
+                Copies().findOrCopy(throwable)
             } catch (ignored: Throwable) {
                 null
             }
@@ -55,21 +55,21 @@ private class Copies {
     private val made = IdentityHashMap<Throwable, Throwable>()
     private val copying = Collections.newSetFromMap(IdentityHashMap<Throwable, Boolean>())
 
-    // of answers null only for a throwable already being copied: the edge back to it closes a cycle.
-    fun of(original: Throwable): Throwable? =
+    // findOrCopy answers null only for a throwable already being copied: the edge back to it closes a cycle.
+    fun findOrCopy(original: Throwable): Throwable? =
         made[original] ?: if (copying.add(original)) copy(original).also { made[original] = it } else null
 
     private fun copy(original: Throwable): Throwable {
         val frames = original.stackTrace
-        val cause = original.cause?.let(::of)
-        val suppressed = original.suppressed.mapNotNull(::of)
-        return sameClass(original, frames, cause, suppressed)
+        val cause = original.cause?.let(::findOrCopy)
+        val suppressed = original.suppressed.mapNotNull(::findOrCopy)
+        return copySameClass(original, frames, cause, suppressed)
             ?: StrippedThrowable().also { it.holds(frames, cause, suppressed) }
     }
 
     // A copy of the original's class from its no-arg constructor, or null if there is none, it fails, or its copy does
     // not hold what it is given or says more than its class's name.
-    private fun sameClass(
+    private fun copySameClass(
         original: Throwable,
         frames: Array<StackTraceElement>,
         cause: Throwable?,

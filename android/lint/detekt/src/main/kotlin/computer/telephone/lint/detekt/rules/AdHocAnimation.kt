@@ -1,6 +1,6 @@
 package computer.telephone.lint.detekt.rules
 
-import computer.telephone.lint.detekt.spelled
+import computer.telephone.lint.detekt.spell
 import io.gitlab.arturbosch.detekt.api.CodeSmell
 import io.gitlab.arturbosch.detekt.api.Config
 import io.gitlab.arturbosch.detekt.api.Debt
@@ -39,7 +39,7 @@ class AdHocAnimation(
 
     override fun visitCallExpression(expression: KtCallExpression) {
         super.visitCallExpression(expression)
-        val name = expression.calleeExpression?.spelled() ?: return
+        val name = expression.calleeExpression?.spell() ?: return
         if (name in apis || asState.matches(name)) report(expression, name)
     }
 

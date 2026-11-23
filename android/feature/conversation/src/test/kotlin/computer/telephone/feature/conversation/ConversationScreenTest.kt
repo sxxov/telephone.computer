@@ -11,13 +11,13 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
-import computer.telephone.coreclient.ChatCapabilities
-import computer.telephone.coreclient.ChatHistory
-import computer.telephone.coreclient.ChatKind
-import computer.telephone.coreclient.ChatRow
-import computer.telephone.coreclient.HistorySync
-import computer.telephone.designsystem.LARGEST_FONT_SCALE
-import computer.telephone.designsystem.TelephoneTheme
+import computer.telephone.core.client.ChatCapabilities
+import computer.telephone.core.client.ChatHistory
+import computer.telephone.core.client.ChatKind
+import computer.telephone.core.client.ChatRow
+import computer.telephone.core.client.HistorySync
+import computer.telephone.design.system.LARGEST_FONT_SCALE
+import computer.telephone.design.system.TelephoneTheme
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -45,7 +45,7 @@ class ConversationScreenTest {
                                 capabilities = ChatCapabilities(),
                                 history = ChatHistory(sync = HistorySync.DEFAULT),
                             ),
-                        rows = listOf(row("long", text = long), row("now", mine = true)),
+                        rows = listOf(makeRow("long", text = long), makeRow("now", mine = true)),
                         sheetOpen = true,
                         onSend = {},
                     )

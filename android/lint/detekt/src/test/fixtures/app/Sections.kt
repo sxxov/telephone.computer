@@ -11,7 +11,7 @@ import androidx.tracing.traceAsync // want "^PrintOrLog: import androidx.tracing
 class Sections(
     private val token: String,
 ) {
-    suspend fun leak(recorder: Recorder) {
+    suspend fun showLeak(recorder: Recorder) {
         Trace.beginSection("session $token") // want "^PrintOrLog: Trace.beginSection\(\x22session \$token\x22\) prints"
         Trace.endSection() // want "^PrintOrLog: Trace.endSection\(\) prints"
         android.os.Trace.beginAsyncSection(token, 0) // want "^PrintOrLog: android.os.Trace.beginAsyncSection\(token, 0\) prints"
@@ -33,5 +33,5 @@ class Sections(
 
 // Recorder is any value with a method named trace.
 class Recorder {
-    fun trace(text: String) = text
+    fun trace(text: String) = text // want "^VerbFirst: trace does not begin with a verb"
 }

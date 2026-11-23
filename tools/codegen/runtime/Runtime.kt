@@ -1,6 +1,6 @@
 // The runtime every generated file shares: the transport, Observed<Row> and deep links. Wire.kt is the codec.
 
-package computer.telephone.coreclient
+package computer.telephone.core.client
 
 import java.net.URLDecoder
 import kotlinx.coroutines.flow.Flow

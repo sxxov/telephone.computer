@@ -10,18 +10,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import computer.telephone.coreclient.ChatCapabilities
-import computer.telephone.coreclient.ChatHistory
-import computer.telephone.coreclient.ChatKind
-import computer.telephone.coreclient.ChatRow
-import computer.telephone.coreclient.CoreAPIClient
-import computer.telephone.coreclient.CoreTransport
-import computer.telephone.coreclient.HistorySync
-import computer.telephone.coreclient.ObserveTimelineRequest
-import computer.telephone.coreclient.delimited
-import computer.telephone.designsystem.TelephoneTheme
+import computer.telephone.core.client.ChatCapabilities
+import computer.telephone.core.client.ChatHistory
+import computer.telephone.core.client.ChatKind
+import computer.telephone.core.client.ChatRow
+import computer.telephone.core.client.CoreAPIClient
+import computer.telephone.core.client.CoreTransport
+import computer.telephone.core.client.HistorySync
+import computer.telephone.core.client.ObserveTimelineRequest
+import computer.telephone.core.client.delimited
+import computer.telephone.design.system.TelephoneTheme
 import computer.telephone.feature.conversation.ConversationScreen
-import computer.telephone.feature.conversation.timelineRows
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -46,7 +45,7 @@ class TimelineHarnessActivity : ComponentActivity() {
         val core = CoreAPIClient(Replay(frames, INTERVAL))
         setContent {
             TelephoneTheme {
-                val updates = remember { core.timelineRows(ObserveTimelineRequest()) }
+                val updates = remember { core.observeTimelineRows(ObserveTimelineRequest()) }
                 val rows by updates.collectAsState(initial = null)
                 ConversationScreen(chat = CHAT, rows = rows, sheetOpen = sheetOpen, onSend = {})
             }

@@ -4,7 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import computer.telephone.designsystem.TelephoneTheme
+import computer.telephone.design.system.TelephoneTheme
 import computer.telephone.feature.chats.ChatsScreen
 
 // MainActivity is the app's one activity: edge to edge, in the theme, opening on Chats.

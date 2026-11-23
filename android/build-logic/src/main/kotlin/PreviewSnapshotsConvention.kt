@@ -36,24 +36,26 @@ class PreviewSnapshotsConvention : Plugin<Project> {
                     includePrivatePreviews.set(true)
                     // Each variant's snapshot, then ATF's audit of it (designsystem's test fixture), over the previews
                     // the options above find.
-                    testerQualifiedClassName.set("computer.telephone.designsystem.PreviewTester")
+                    testerQualifiedClassName.set("computer.telephone.design.system.PreviewTester")
                     useScanOptionParametersInTester.set(true)
                     // At the API level the app targets, as every other JVM test here runs, so a snapshot never draws a
                     // platform the app does not target and the host keeps one Robolectric jar. The tie has a cost: a
                     // bump of android-sdk fails L3 until Robolectric ships that API, then re-records every image for
                     // the art director. The plugin's default map (API 33, Pixel4a) is a convention, which put would
                     // drop whole and Gradle 9.8 has no insert to extend, so the map is read and only its sdk replaced.
-                    robolectricConfig.set(robolectricConfig.get() + ("sdk" to "[${libs.version("android-sdk")}]"))
+                    robolectricConfig.set(
+                        robolectricConfig.get() + ("sdk" to "[${libs.requireVersion("android-sdk")}]"),
+                    )
                 }
             }
             dependencies {
-                "testImplementation"(libs.library("junit4"))
-                "testImplementation"(libs.library("robolectric"))
-                "testImplementation"(libs.library("compose-ui-test-junit4"))
-                "testImplementation"(libs.library("roborazzi-preview-scanner-support"))
-                "testImplementation"(libs.library("composable-preview-scanner"))
+                "testImplementation"(libs.requireLibrary("junit4"))
+                "testImplementation"(libs.requireLibrary("robolectric"))
+                "testImplementation"(libs.requireLibrary("compose-ui-test-junit4"))
+                "testImplementation"(libs.requireLibrary("roborazzi-preview-scanner-support"))
+                "testImplementation"(libs.requireLibrary("composable-preview-scanner"))
                 "testImplementation"(testFixtures(project(":designsystem")))
-                "debugImplementation"(libs.library("compose-ui-test-manifest"))
+                "debugImplementation"(libs.requireLibrary("compose-ui-test-manifest"))
             }
         }
 }

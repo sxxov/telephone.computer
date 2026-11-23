@@ -51,7 +51,7 @@ description: Write a test of product code, named for the behaviour and placed by
   `shared/sqltx/migrate_test.go#TestUp` on SQLite.
 - A handler's L4 test: `server/harness/endpoint/endpoint.go#Admit`, `server/harness/handler`,
   `server/harness/bucket`.
-- `android/core-client/src/test/kotlin/computer/telephone/coreclient/WireTest.kt#observedChangesApplyInOrder` (JUnit 5,
+- `android/core-client/src/test/kotlin/computer/telephone/core/client/WireTest.kt#observedChangesApplyInOrder` (JUnit 5,
   Turbine) and `ios/Packages/CoreClient/Tests/CoreClientTests/WireTests.swift#sendDecodesTheCoresAnswer` (Swift Testing)
   read what `tools/codegen/dispatch_test.go#TestWireBytesTheAppsDecode` and
   `core/store/diff_test.go#TestTheGoldenHoldsEachDiffTheAppsApply` write.

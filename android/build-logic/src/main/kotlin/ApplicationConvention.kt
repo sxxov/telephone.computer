@@ -31,6 +31,6 @@ class ApplicationConvention : Plugin<Project> {
                 }
             }
             pluginManager.apply(ComposeConvention::class.java)
-            testOnJUnit5()
+            runTestsOnJUnit5()
         }
 }

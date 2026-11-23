@@ -1,3 +1,13 @@
+app/Comments.kt:11: LedgerComment: O-9 is a ticket id: say why in words, and keep the id in the ticket
+app/Comments.kt:14: LedgerComment: "not built" notes a status: it goes stale here, so it belongs in the ticket
+app/Comments.kt:17: LedgerComment: "has yet to" notes a status: it goes stale here, so it belongs in the ticket
+app/Comments.kt:20: LedgerComment: "waits for proposal" notes a status: it goes stale here, so it belongs in the ticket
+app/Comments.kt:26: LedgerComment: a TODO or FIXME without a reason: say what is wrong and why it waits
+app/Comments.kt:29: LedgerComment: a TODO or FIXME without a reason: say what is wrong and why it waits
+app/Comments.kt:36: WhatComment: the comment restates 300, which the code says: say why it is that, or delete the comment
+app/Comments.kt:39: WhatComment: the comment restates "Send", which the code says: say why it is that, or delete the comment
+app/Comments.kt:48: WhatComment: the comment only restates loadChat and its signature: say why, or delete it
+app/Comments.kt:8: LedgerComment: V2-35 is a ticket id: say why in words, and keep the id in the ticket
 app/Crashes.kt:103: CrashMessage: data class LeakException may put a value in a crash's message, which is fixed text, so no field reaches a crash report
 app/Crashes.kt:108: CrashMessage: "session $token" may put a value in a crash's message, which is fixed text, so no field reaches a crash report
 app/Crashes.kt:114: CrashMessage: val message may put a value in a crash's message, which is fixed text, so no field reaches a crash report
@@ -41,6 +51,7 @@ app/Crashes.kt:67: CrashMessage: "session $token" may put a value in a crash's m
 app/Crashes.kt:68: CrashMessage: "session $token" may put a value in a crash's message, which is fixed text, so no field reaches a crash report
 app/Crashes.kt:69: CrashMessage: "session $token" may put a value in a crash's message, which is fixed text, so no field reaches a crash report
 app/Crashes.kt:6: CrashMessage: import kotlin.error as fail may put a value in a crash's message, which is fixed text, so no field reaches a crash report
+app/Crashes.kt:81: VerbFirst: error does not begin with a verb from tools/lint/verbs.txt: name what it does, to what
 app/Crashes.kt:93: CrashMessage: "session $token" may put a value in a crash's message, which is fixed text, so no field reaches a crash report
 app/Crashes.kt:94: CrashMessage: class Expired may put a value in a crash's message, which is fixed text, so no field reaches a crash report
 app/Crashes.kt:99: CrashMessage: class Gone may put a value in a crash's message, which is fixed text, so no field reaches a crash report
@@ -93,7 +104,20 @@ app/Logging.kt:60: PrintOrLog: printStackTrace() prints or logs: the app writes 
 app/Logging.kt:6: PrintOrLog: import android.util.LogPrinter prints or logs: the app writes nothing to the device log
 app/Logging.kt:7: PrintOrLog: import java.lang.System as Platform prints or logs: the app writes nothing to the device log
 app/Logging.kt:8: PrintOrLog: import java.lang.System.out prints or logs: the app writes nothing to the device log
+app/Logging.kt:97: VerbFirst: println does not begin with a verb from tools/lint/verbs.txt: name what it does, to what
 app/Logging.kt:9: PrintOrLog: import java.lang.Thread as Worker prints or logs: the app writes nothing to the device log
+app/Names.kt:10: VerbFirst: chats does not begin with a verb from tools/lint/verbs.txt: name what it does, to what
+app/Names.kt:12: VerbFirst: getChats begins with "get", which names no action: begin with the verb that says what it does
+app/Names.kt:14: VerbFirst: chatOf is a bare xOf: make it a member or an extension of what it reads, or begin it with the verb that says what it does
+app/Names.kt:20: VerbFirst: hasDraft begins with "has", which asks a yes/no question, but does not declare a Boolean
+app/Names.kt:24: VerbFirst: closes begins with "closes", which asks a yes/no question, but does not declare a Boolean
+app/Names.kt:26: VerbFirst: chatter does not begin with a verb from tools/lint/verbs.txt: name what it does, to what
+app/Names.kt:34: VerbFirst: BotIntent does not begin with a verb from tools/lint/verbs.txt: name what it does, to what
+app/Names.kt:41: VerbFirst: summary does not begin with a verb from tools/lint/verbs.txt: name what it does, to what
+app/Names.kt:43: VerbFirst: titleOf does not begin with a verb from tools/lint/verbs.txt: name what it does, to what
+app/Names.kt:56: VerbFirst: rows does not begin with a verb from tools/lint/verbs.txt: name what it does, to what
+app/Names.kt:70: VerbFirst: helper does not begin with a verb from tools/lint/verbs.txt: name what it does, to what
+app/Names.kt:74: VerbFirst: local does not begin with a verb from tools/lint/verbs.txt: name what it does, to what
 app/Routes.kt:19: PrintOrLog: ParcelFileDescriptor.fromFd(2).fileDescriptor prints or logs: the app writes nothing to the device log
 app/Routes.kt:20: PrintOrLog: android.os.ParcelFileDescriptor.adoptFd(1) prints or logs: the app writes nothing to the device log
 app/Routes.kt:21: PrintOrLog: ParcelFileDescriptor::fromFd prints or logs: the app writes nothing to the device log
@@ -133,6 +157,7 @@ app/Sections.kt:19: PrintOrLog: trace(token) { token.length } prints or logs: th
 app/Sections.kt:20: PrintOrLog: Trace::beginSection prints or logs: the app writes nothing to the device log
 app/Sections.kt:21: PrintOrLog: ::trace prints or logs: the app writes nothing to the device log
 app/Sections.kt:22: PrintOrLog: androidx.compose.ui.util.trace(token) { token.length } prints or logs: the app writes nothing to the device log
+app/Sections.kt:36: VerbFirst: trace does not begin with a verb from tools/lint/verbs.txt: name what it does, to what
 app/Sections.kt:3: PrintOrLog: import android.os.Trace prints or logs: the app writes nothing to the device log
 app/Sections.kt:4: PrintOrLog: import androidx.compose.ui.util.trace prints or logs: the app writes nothing to the device log
 app/Sections.kt:5: PrintOrLog: import androidx.compose.ui.util.trace as section prints or logs: the app writes nothing to the device log
@@ -146,8 +171,8 @@ app/Streams.kt:19: PrintOrLog: FileDescriptor.err prints or logs: the app writes
 app/Streams.kt:33: PrintOrLog: typealias Descriptors = java.io.FileDescriptor prints or logs: the app writes nothing to the device log
 app/Streams.kt:5: PrintOrLog: import java.io.FileDescriptor as Descriptor prints or logs: the app writes nothing to the device log
 app/Streams.kt:6: PrintOrLog: import java.io.FileDescriptor.err prints or logs: the app writes nothing to the device log
-designsystem/Sample.kt:10: AdHocAnimation: animateFloatAsState animates ad hoc: animate through designsystem's motion
-designsystem/Sample.kt:11: AdHocAnimation: AnimatedContent animates ad hoc: animate through designsystem's motion
+designsystem/design/system/Sample.kt:10: AdHocAnimation: animateFloatAsState animates ad hoc: animate through designsystem's motion
+designsystem/design/system/Sample.kt:11: AdHocAnimation: AnimatedContent animates ad hoc: animate through designsystem's motion
 feature/sample/Backticks.kt:10: AdHocAnimation: Crossfade animates ad hoc: animate through designsystem's motion
 feature/sample/Backticks.kt:13: AdHocAnimation: animateFloatAsState animates ad hoc: animate through designsystem's motion
 feature/sample/Backticks.kt:16: RawDimension: `Dp`(gap) makes a dimension from a number: take a token from designsystem
@@ -176,19 +201,19 @@ feature/sample/Motion.kt:47: AdHocAnimation: animateScrollTo animates ad hoc: an
 feature/sample/Motion.kt:48: AdHocAnimation: animateScrollToPage animates ad hoc: animate through designsystem's motion
 feature/sample/Motion.kt:4: AdHocAnimation: import androidx.compose.animation.core.animateFloatAsState animates ad hoc: animate through designsystem's motion
 feature/sample/Motion.kt:5: AdHocAnimation: import androidx.compose.animation.fadeIn animates ad hoc: animate through designsystem's motion
-feature/sample/Numbers.kt:13: RawNumber: 2f is a number: take it from designsystem's tokens, or a limit from the core
-feature/sample/Numbers.kt:16: RawNumber: 12 is a number: take it from designsystem's tokens, or a limit from the core
-feature/sample/Numbers.kt:17: RawDimension: Gap.dp makes a dimension from a number: take a token from designsystem
-feature/sample/Numbers.kt:18: RawNumber: 2 is a number: take it from designsystem's tokens, or a limit from the core
-feature/sample/Numbers.kt:19: RawNumber: 1 is a number: take it from designsystem's tokens, or a limit from the core
+feature/sample/Numbers.kt:10: RawNumber: 3 is a number: take it from designsystem's tokens, or a limit from the core
+feature/sample/Numbers.kt:14: RawNumber: 2f is a number: take it from designsystem's tokens, or a limit from the core
+feature/sample/Numbers.kt:17: RawNumber: 12 is a number: take it from designsystem's tokens, or a limit from the core
+feature/sample/Numbers.kt:18: RawDimension: Gap.dp makes a dimension from a number: take a token from designsystem
+feature/sample/Numbers.kt:19: RawNumber: 2 is a number: take it from designsystem's tokens, or a limit from the core
 feature/sample/Numbers.kt:20: RawNumber: 1 is a number: take it from designsystem's tokens, or a limit from the core
-feature/sample/Numbers.kt:21: RawNumber: 1_000 is a number: take it from designsystem's tokens, or a limit from the core
-feature/sample/Numbers.kt:22: RawNumber: 0x1F is a number: take it from designsystem's tokens, or a limit from the core
-feature/sample/Numbers.kt:23: RawNumber: 2L is a number: take it from designsystem's tokens, or a limit from the core
-feature/sample/Numbers.kt:24: RawNumber: 0.5f is a number: take it from designsystem's tokens, or a limit from the core
-feature/sample/Numbers.kt:25: RawNumber: 1e3 is a number: take it from designsystem's tokens, or a limit from the core
-feature/sample/Numbers.kt:5: RawNumber: 12 is a number: take it from designsystem's tokens, or a limit from the core
-feature/sample/Numbers.kt:9: RawNumber: 3 is a number: take it from designsystem's tokens, or a limit from the core
+feature/sample/Numbers.kt:21: RawNumber: 1 is a number: take it from designsystem's tokens, or a limit from the core
+feature/sample/Numbers.kt:22: RawNumber: 1_000 is a number: take it from designsystem's tokens, or a limit from the core
+feature/sample/Numbers.kt:23: RawNumber: 0x1F is a number: take it from designsystem's tokens, or a limit from the core
+feature/sample/Numbers.kt:24: RawNumber: 2L is a number: take it from designsystem's tokens, or a limit from the core
+feature/sample/Numbers.kt:25: RawNumber: 0.5f is a number: take it from designsystem's tokens, or a limit from the core
+feature/sample/Numbers.kt:26: RawNumber: 1e3 is a number: take it from designsystem's tokens, or a limit from the core
+feature/sample/Numbers.kt:6: RawNumber: 12 is a number: take it from designsystem's tokens, or a limit from the core
 feature/sample/Platform.kt:12: PlatformCheck: @RequiresApi(S) checks the platform: designsystem absorbs the difference
 feature/sample/Platform.kt:14: PlatformCheck: Build.VERSION checks the platform: designsystem absorbs the difference
 feature/sample/Platform.kt:15: PlatformCheck: android.os.Build.VERSION checks the platform: designsystem absorbs the difference

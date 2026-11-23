@@ -1,6 +1,6 @@
 package computer.telephone.lint.detekt.rules
 
-import computer.telephone.lint.detekt.spelled
+import computer.telephone.lint.detekt.spell
 import io.gitlab.arturbosch.detekt.api.CodeSmell
 import io.gitlab.arturbosch.detekt.api.Config
 import io.gitlab.arturbosch.detekt.api.Debt
@@ -57,13 +57,13 @@ class CrashMessage(
     // message a literal. A method of that name on a value is not one. A throwable's constructor builds no message.
     override fun visitCallExpression(expression: KtCallExpression) {
         super.visitCallExpression(expression)
-        val name = expression.calleeExpression?.spelled() ?: return
-        val on = expression.receiver()
+        val name = expression.calleeExpression?.spell() ?: return
+        val on = expression.spellReceiver()
         val first = messageAt[name]
         if (first != null && on in owners.getOrDefault(name, kotlin)) {
-            val given = expression.valueArguments.filterIndexed { index, argument -> message(argument, index, first) }
-            given.filterNot { literal(it.getArgumentExpression()) }.forEach { report(it) }
-        } else if (throwable(name) || throwable(on)) {
+            val given = expression.valueArguments.filterIndexed { index, argument -> isMessage(argument, index, first) }
+            given.filterNot { isLiteral(it.getArgumentExpression()) }.forEach { report(it) }
+        } else if (isThrowable(name) || isThrowable(on)) {
             reportBuilt(expression.valueArguments)
         }
     }
@@ -73,35 +73,35 @@ class CrashMessage(
     override fun visitCallableReferenceExpression(expression: KtCallableReferenceExpression) {
         super.visitCallableReferenceExpression(expression)
         val name = expression.callableReference.getReferencedName()
-        if (throwable(name) || (expression.receiverExpression == null && messageAt[name] == 0)) report(expression)
+        if (isThrowable(name) || (expression.receiverExpression == null && messageAt[name] == 0)) report(expression)
     }
 
     // class SessionException(token: String) : Exception("session $token").
     override fun visitSuperTypeCallEntry(call: KtSuperTypeCallEntry) {
         super.visitSuperTypeCallEntry(call)
-        if (throwable(call.typeReference?.spelled())) reportBuilt(call.valueArguments)
+        if (isThrowable(call.typeReference?.spell())) reportBuilt(call.valueArguments)
     }
 
     // constructor(token: String) : super("session $token"), or this(...), in a throwable's class.
     override fun visitSecondaryConstructor(constructor: KtSecondaryConstructor) {
         super.visitSecondaryConstructor(constructor)
         val call = constructor.getDelegationCallOrNull() ?: return
-        if (throwable(constructor.getContainingClassOrObject())) reportBuilt(call.valueArguments)
+        if (isThrowable(constructor.getContainingClassOrObject())) reportBuilt(call.valueArguments)
     }
 
     // A throwable's class: no data class, a name that says it is one, and a message or toString that is a literal. An
     // object's message is fixed where it is made, so its name may be any.
     override fun visitClassOrObject(classOrObject: KtClassOrObject) {
         super.visitClassOrObject(classOrObject)
-        if (!throwable(classOrObject)) return
+        if (!isThrowable(classOrObject)) return
         val name = classOrObject.name
         if (classOrObject is KtClass && classOrObject.isData()) {
             report(classOrObject, "data class $name")
-        } else if (classOrObject is KtClass && !throwable(name)) {
+        } else if (classOrObject is KtClass && !isThrowable(name)) {
             report(classOrObject, "class $name")
         }
         classOrObject.declarations
-            .filter { it.name in messages && !literal(body(it)) }
+            .filter { it.name in messages && !isLiteral(findBody(it)) }
             .forEach { report(it, "${if (it is KtProperty) "val" else "fun"} ${it.name}") }
     }
 
@@ -111,7 +111,7 @@ class CrashMessage(
         super.visitImportDirective(importDirective)
         val alias = importDirective.aliasName ?: return
         val name = importDirective.importedFqName?.asString() ?: return
-        if ((throwable(name) && !throwable(alias)) || name.substringAfterLast('.') in messageAt) {
+        if ((isThrowable(name) && !isThrowable(alias)) || name.substringAfterLast('.') in messageAt) {
             report(importDirective, "import ${importDirective.importPath}")
         }
     }
@@ -120,7 +120,7 @@ class CrashMessage(
     override fun visitTypeAlias(typeAlias: KtTypeAlias) {
         super.visitTypeAlias(typeAlias)
         val type = typeAlias.getTypeReference() ?: return
-        if (throwable(type.spelled()) && !throwable(typeAlias.name)) {
+        if (isThrowable(type.spell()) && !isThrowable(typeAlias.name)) {
             report(type, "typealias ${typeAlias.name} = ${type.text}")
         }
     }
@@ -131,14 +131,14 @@ class CrashMessage(
         arguments.mapNotNull { it.getArgumentExpression() }.forEach(::reportBuilt)
 
     private fun reportBuilt(element: PsiElement) {
-        if (element is KtExpression && built(element)) report(element) else element.children.forEach(::reportBuilt)
+        if (element is KtExpression && isBuilt(element)) report(element) else element.children.forEach(::reportBuilt)
     }
 
     // An element's code without its comments, on one line, as findings.txt holds it; or, for a declaration, the words
     // that name it, at its name, which leave out its body and the comments above it.
     private fun report(
         element: KtElement,
-        text: String = element.code().replace(space, " "),
+        text: String = element.stripComments().replace(space, " "),
     ) {
         val at = if (element is KtNamedDeclaration) Entity.atName(element) else Entity.from(element)
         report(CodeSmell(issue, at, "$text $MESSAGE"))
@@ -169,14 +169,14 @@ class CrashMessage(
         val messages = setOf("message", "localizedMessage", "getMessage", "getLocalizedMessage", "toString")
 
         // The receiver a call is made on, spelled: "" for a call on its own, null for one on a value no name spells.
-        fun KtCallExpression.receiver(): String? {
+        fun KtCallExpression.spellReceiver(): String? {
             val qualified = parent as? KtQualifiedExpression
             if (qualified == null || qualified.selectorExpression != this) return ""
-            return qualified.receiverExpression.spelled()
+            return qualified.receiverExpression.spell()
         }
 
         // Whether an argument is a message: named as one, or at or after the function's first message.
-        fun message(
+        fun isMessage(
             argument: KtValueArgument,
             index: Int,
             first: Int,
@@ -185,50 +185,53 @@ class CrashMessage(
             return named in messageNames
         }
 
-        fun built(expression: KtExpression): Boolean =
+        fun isBuilt(expression: KtExpression): Boolean =
             when (expression) {
                 is KtStringTemplateExpression -> expression.hasInterpolation()
-                is KtBinaryExpression -> concatenation(expression)
-                is KtQualifiedExpression -> expression.selectorExpression?.spelled() == "format"
+                is KtBinaryExpression -> isConcatenation(expression)
+                is KtQualifiedExpression -> expression.selectorExpression?.spell() == "format"
                 else -> false
             }
 
-        fun concatenation(expression: KtExpression?): Boolean =
+        fun isConcatenation(expression: KtExpression?): Boolean =
             expression is KtBinaryExpression &&
                 expression.operationToken == KtTokens.PLUS &&
-                listOf(expression.left, expression.right).any { it is KtStringTemplateExpression || concatenation(it) }
+                listOf(
+                    expression.left,
+                    expression.right,
+                ).any { it is KtStringTemplateExpression || isConcatenation(it) }
 
         // Whether an expression is a string literal with no template, or a lambda whose one statement is one.
-        fun literal(expression: KtExpression?): Boolean =
+        fun isLiteral(expression: KtExpression?): Boolean =
             when (expression) {
                 is KtStringTemplateExpression -> !expression.hasInterpolation()
-                is KtLambdaExpression -> literal(expression.bodyExpression?.statements?.singleOrNull())
+                is KtLambdaExpression -> isLiteral(expression.bodyExpression?.statements?.singleOrNull())
                 else -> false
             }
 
         // What a declaration gives: a property's initializer or getter, a function's body expression.
-        fun body(declaration: KtDeclaration): KtExpression? =
+        fun findBody(declaration: KtDeclaration): KtExpression? =
             when (declaration) {
                 is KtProperty -> declaration.initializer ?: declaration.getter?.bodyExpression
                 is KtNamedFunction -> declaration.bodyExpression
                 else -> null
             }
 
-        fun throwable(classOrObject: KtClassOrObject?) =
-            classOrObject?.superTypeListEntries.orEmpty().any { throwable(it.typeReference?.spelled()) }
+        fun isThrowable(classOrObject: KtClassOrObject?): Boolean =
+            classOrObject?.superTypeListEntries.orEmpty().any { isThrowable(it.typeReference?.spell()) }
 
         // Whether a name, in full or not, is a throwable's: its last part a type's, with a throwable's ending.
-        fun throwable(name: String?): Boolean {
+        fun isThrowable(name: String?): Boolean {
             val last = name?.substringAfterLast('.') ?: return false
             return last.firstOrNull()?.isUpperCase() == true && throwables.any { last.endsWith(it) }
         }
 
         // An element's code without its comments.
-        fun PsiElement.code(): String =
+        fun PsiElement.stripComments(): String =
             when {
                 this is PsiComment -> ""
                 firstChild == null -> text
-                else -> generateSequence(firstChild) { it.nextSibling }.joinToString("") { it.code() }
+                else -> generateSequence(firstChild) { it.nextSibling }.joinToString("") { it.stripComments() }
             }
     }
 }

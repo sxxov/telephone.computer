@@ -44,8 +44,8 @@ func TestSnakeSplitsAtEachCapital(t *testing.T) {
 // A Kotlin file goes in a folder per part of its package, and a keyword of either language is known as one.
 func TestKotlinPathAndKeywords(t *testing.T) {
 	t.Parallel()
-	if got := lang.KotlinPath("computer.telephone.designsystem", "Tokens.kt"); got !=
-		"kotlin/computer/telephone/designsystem/Tokens.kt" {
+	if got := lang.KotlinPath("computer.telephone.design.system", "Tokens.kt"); got !=
+		"kotlin/computer/telephone/design/system/Tokens.kt" {
 		t.Errorf("KotlinPath = %s", got)
 	}
 	if !lang.SwiftKeyword("default") || lang.SwiftKeyword("fun") || !lang.KotlinKeyword("fun") ||

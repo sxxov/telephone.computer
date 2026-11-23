@@ -12,7 +12,7 @@ import java.lang.ProcessBuilder as Processes // want "^PrintOrLog: import java.l
 class Routes(
     private val token: String,
 ) {
-    fun leak(
+    fun showLeak(
         path: String,
         number: Int,
     ) {
@@ -56,7 +56,7 @@ class Routes(
 typealias Parcel = android.os.ParcelFileDescriptor // want "^PrintOrLog: typealias Parcel = android.os.ParcelFileDescriptor prints"
 
 // A path relative to the working directory, which is / for an app, at each mark.
-fun relative(token: String) {
+fun showRelative(token: String) {
     FileOutputStream("proc/self/fd/2").write(token.toByteArray()) // want "^PrintOrLog: \x22proc/self/fd/2\x22 prints"
     File("dev/fd/2").appendText(token) // want "^PrintOrLog: \x22dev/fd/2\x22 prints"
     File("dev/stderr").appendText(token) // want "^PrintOrLog: \x22dev/stderr\x22 prints"
@@ -69,7 +69,7 @@ fun relative(token: String) {
 
 // The app's process image replaced through android.system.Os, by a program that may write to the device log, at each
 // mark.
-fun images(token: String) {
+fun showImages(token: String) {
     android.system.Os.execv("/system/bin/log", arrayOf("log", token)) // want "^PrintOrLog: execv\(\x22/system/bin/log\x22, arrayOf\(\x22log\x22, token\)\) prints"
     android.system.Os.execve("/system/bin/log", arrayOf("log", token), arrayOf()) // want "^PrintOrLog: execve\(\x22/system/bin/log\x22, arrayOf\(\x22log\x22, token\), arrayOf\(\)\) prints"
     val run: (String, Array<String>) -> Unit = android.system.Os::execv // want "^PrintOrLog: android.system.Os::execv prints"

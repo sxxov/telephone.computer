@@ -11,12 +11,12 @@ val timeline = File(providers.environmentVariable("FAKE_TIMELINE").get())
 android {
     namespace = "computer.telephone.app"
     defaultConfig {
-        // Today's app's id. Until cutover (V5-01) the suffix and the label install this app beside it.
+        // Today's app's id. Until cutover the suffix and the label install this app beside it.
         applicationId = "computer.telephone.messenger"
         applicationIdSuffix = ".v3"
         manifestPlaceholders["label"] = "telephone v3"
         // The server the core will talk to, from mise.toml's [env]: staging, or the local server under dev:android.
-        // The core is the only server client (RFC 5.7); Start's configuration carries it there once it has the field.
+        // It is the core's alone, as Start's serverUrl: the core is the only server client (RFC 5.7).
         buildConfigField("String", "SERVER_URL", "\"${providers.environmentVariable("TELEPHONE_SERVER").get()}\"")
     }
     buildFeatures {

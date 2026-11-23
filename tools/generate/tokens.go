@@ -30,12 +30,12 @@ var tokenFiles = []struct {
 	{appTokens, tokens.Out{
 		Swift:   "ios/Packages/DesignSystem/Sources/DesignSystem/gen",
 		Android: "android/designsystem/gen",
-		Package: "computer.telephone.designsystem",
+		Package: "computer.telephone.design.system",
 	}},
 	{"tools/codegen/tokens/fixture/tokens.yaml", tokens.Out{
 		Swift:   "tools/codegen/tokens/fixture/gen/ios",
 		Android: "tools/codegen/tokens/fixture/gen/android",
-		Package: "computer.telephone.designsystem",
+		Package: "computer.telephone.design.system",
 	}},
 }
 

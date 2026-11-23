@@ -66,6 +66,7 @@ commit
 compact
 compare
 complete
+configure
 confirm
 connect
 consume
@@ -101,6 +102,7 @@ display
 dispose
 download
 drag
+draw
 drive
 drop
 dump
@@ -119,6 +121,7 @@ enter
 entitle
 erase
 escape
+estimate
 evaluate
 evict
 exchange
@@ -147,6 +150,7 @@ format
 gate
 generate
 give
+glide
 go
 grade
 grant

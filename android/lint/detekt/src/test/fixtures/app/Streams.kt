@@ -11,7 +11,7 @@ import java.io.FileOutputStream
 class Streams(
     private val token: String,
 ) {
-    fun leak(file: FileDescriptor) {
+    fun showLeak(file: FileDescriptor) {
         FileOutputStream(FileDescriptor.err).write(token.toByteArray()) // want "^PrintOrLog: FileDescriptor.err prints"
         FileOutputStream(FileDescriptor.out).write(token.toByteArray()) // want "^PrintOrLog: FileDescriptor.out prints"
         FileOutputStream(java.io.FileDescriptor.err).write(token.toByteArray()) // want "^PrintOrLog: java.io.FileDescriptor.err prints"

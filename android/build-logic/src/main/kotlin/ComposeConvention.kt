@@ -20,11 +20,11 @@ class ComposeConvention : Plugin<Project> {
                 )
             }
             dependencies {
-                val bom = platform(libs.library("compose-bom"))
+                val bom = platform(libs.requireLibrary("compose-bom"))
                 "implementation"(bom)
-                "implementation"(libs.library("compose-material3"))
-                "implementation"(libs.library("compose-ui-tooling-preview"))
-                "debugImplementation"(libs.library("compose-ui-tooling"))
+                "implementation"(libs.requireLibrary("compose-material3"))
+                "implementation"(libs.requireLibrary("compose-ui-tooling-preview"))
+                "debugImplementation"(libs.requireLibrary("compose-ui-tooling"))
                 "testImplementation"(bom)
             }
         }

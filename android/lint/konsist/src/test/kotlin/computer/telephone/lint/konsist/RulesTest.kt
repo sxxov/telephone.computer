@@ -16,26 +16,27 @@ private val android = Path.of("../..").toRealPath()
 private val fixtures = Path.of("src/test/fixtures").toRealPath()
 
 // The Kotlin files under dir, leaving out build output.
-private fun files(dir: Path) =
+private fun scanFiles(dir: Path) =
     Konsist.scopeFromExternalDirectory(dir.toString()).files.filterNot { "/build/" in it.path }
 
 // What every rule finds under dir, each finding at its file relative to dir.
-private fun findings(dir: Path): List<Finding> =
-    rules.flatMap { it(files(dir)) }.map { it.copy(file = it.file.removePrefix("$dir/")) }
+private fun runRules(dir: Path): List<Finding> =
+    rules.flatMap { it(scanFiles(dir)) }.map { it.copy(file = it.file.removePrefix("$dir/")) }
 
 // What the rules find over the fixtures, read once for both tests.
-private val fixtureFindings by lazy { findings(fixtures) }
+private val fixtureFindings by lazy { runRules(fixtures) }
 
-// A rule is a public function of Rules.kt that takes the files; its findings name it, capitalised.
+// A rule is a public function of Rules.kt that takes the files, named check and the rule's name, which its findings
+// carry.
 private fun Method.isRule() = Modifier.isPublic(modifiers) && parameterTypes.contentEquals(arrayOf(List::class.java))
 
-private fun rule(function: String) = function.replaceFirstChar { it.uppercase() }
+private fun spellRule(function: String) = function.removePrefix("check")
 
 class RulesTest {
     // The build's feature modules keep every rule.
     @Test
     fun featureModulesKeepTheRules() {
-        assertEquals(emptyList(), findings(android.resolve("feature")))
+        assertEquals(emptyList(), runRules(android.resolve("feature")))
     }
 
     @Test
@@ -49,8 +50,8 @@ class RulesTest {
                 .forName("computer.telephone.lint.konsist.RulesKt")
                 .declaredMethods
                 .filter { it.isRule() }
-                .map { rule(it.name) }
-        val on = rules.map { rule((it as KFunction<*>).name) }
+                .map { spellRule(it.name) }
+        val on = rules.map { spellRule((it as KFunction<*>).name) }
         assertEveryRuleIsOn(declared, on, fixtureFindings)
     }
 }

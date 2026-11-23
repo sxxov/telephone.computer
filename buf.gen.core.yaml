@@ -59,6 +59,6 @@ plugins:
     types: [core.v1, routes.v1, api.v1.Plan]
   - local: protoc-gen-telephone
     out: android/core-client/gen
-    opt: [lang=kotlin, package=computer.telephone.coreclient]
+    opt: [lang=kotlin, package=computer.telephone.core.client]
     strategy: all
     types: [core.v1, routes.v1, api.v1.Plan]

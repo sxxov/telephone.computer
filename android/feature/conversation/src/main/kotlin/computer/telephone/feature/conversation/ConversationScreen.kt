@@ -21,27 +21,27 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
-import computer.telephone.coreclient.ChatCapabilities
-import computer.telephone.coreclient.ChatHistory
-import computer.telephone.coreclient.ChatKind
-import computer.telephone.coreclient.ChatRow
-import computer.telephone.coreclient.HistorySync
-import computer.telephone.coreclient.MediaKind
-import computer.telephone.coreclient.MemoryMark
-import computer.telephone.coreclient.MessageStatus
-import computer.telephone.coreclient.MessageSummary
-import computer.telephone.coreclient.ReplyTarget
-import computer.telephone.coreclient.RunPosition
-import computer.telephone.coreclient.TimelineRow
-import computer.telephone.designsystem.Composer
-import computer.telephone.designsystem.ContentSwitch
-import computer.telephone.designsystem.ConversationColumn
-import computer.telephone.designsystem.ReplyActions
-import computer.telephone.designsystem.ReplyChoices
-import computer.telephone.designsystem.ReplySheet
-import computer.telephone.designsystem.ScreenPreviews
-import computer.telephone.designsystem.TelephoneTheme
-import computer.telephone.designsystem.Tokens
+import computer.telephone.core.client.ChatCapabilities
+import computer.telephone.core.client.ChatHistory
+import computer.telephone.core.client.ChatKind
+import computer.telephone.core.client.ChatRow
+import computer.telephone.core.client.HistorySync
+import computer.telephone.core.client.MediaKind
+import computer.telephone.core.client.MemoryMark
+import computer.telephone.core.client.MessageStatus
+import computer.telephone.core.client.MessageSummary
+import computer.telephone.core.client.ReplyTarget
+import computer.telephone.core.client.RunPosition
+import computer.telephone.core.client.TimelineRow
+import computer.telephone.design.system.Composer
+import computer.telephone.design.system.ContentSwitch
+import computer.telephone.design.system.ConversationColumn
+import computer.telephone.design.system.ReplyActions
+import computer.telephone.design.system.ReplyChoices
+import computer.telephone.design.system.ReplySheet
+import computer.telephone.design.system.ScreenPreviews
+import computer.telephone.design.system.TelephoneTheme
+import computer.telephone.design.system.Tokens
 import java.time.Instant
 import java.time.format.DateTimeFormatter
 
@@ -152,7 +152,7 @@ private fun ConversationScreenLongSheetPreview() {
     TelephoneTheme {
         ConversationScreen(
             chat = sampleChat,
-            rows = sampleRows + sample("g", "Ana", LONG_MESSAGE, "2026-11-08T09:43:00Z"),
+            rows = sampleRows + makeSample("g", "Ana", LONG_MESSAGE, "2026-11-08T09:43:00Z"),
             sheetOpen = true,
             onSend = {},
         )
@@ -185,18 +185,18 @@ private val sampleChat =
 
 private val sampleRows =
     listOf(
-        sample("a", "Ana", "Has everyone finished the last chapter?", "2026-11-08T08:58:00Z"),
-        sample("b", "", "Almost, two pages left", "2026-11-08T09:02:00Z", MessageStatus.READ),
-        sample("c", "Ben", "Same. No spoilers please", "2026-11-08T09:05:00Z"),
-        sample("d", "", "Thursday at seven still works for me", "2026-11-08T09:41:00Z", MessageStatus.DELIVERED)
+        makeSample("a", "Ana", "Has everyone finished the last chapter?", "2026-11-08T08:58:00Z"),
+        makeSample("b", "", "Almost, two pages left", "2026-11-08T09:02:00Z", MessageStatus.READ),
+        makeSample("c", "Ben", "Same. No spoilers please", "2026-11-08T09:05:00Z"),
+        makeSample("d", "", "Thursday at seven still works for me", "2026-11-08T09:41:00Z", MessageStatus.DELIVERED)
             .copy(run = RunPosition.FIRST),
-        sample("e", "", "The café on the corner?", "2026-11-08T09:41:30Z", MessageStatus.FAILED_RETRYABLE)
+        makeSample("e", "", "The café on the corner?", "2026-11-08T09:41:30Z", MessageStatus.FAILED_RETRYABLE)
             .copy(run = RunPosition.MIDDLE),
-        sample("f", "", "I'll bring snacks", "2026-11-08T09:42:00Z", MessageStatus.PENDING)
+        makeSample("f", "", "I'll bring snacks", "2026-11-08T09:42:00Z", MessageStatus.PENDING)
             .copy(run = RunPosition.LAST),
     )
 
-private fun sample(
+private fun makeSample(
     key: String,
     sender: String,
     text: String,

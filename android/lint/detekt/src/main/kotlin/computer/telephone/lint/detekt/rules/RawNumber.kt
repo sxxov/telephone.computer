@@ -27,7 +27,7 @@ class RawNumber(
 
     override fun visitConstantExpression(expression: KtConstantExpression) {
         super.visitConstantExpression(expression)
-        if (expression.node.elementType in numbers && !zero(expression)) {
+        if (expression.node.elementType in numbers && !isZero(expression)) {
             report(
                 CodeSmell(
                     issue,
@@ -38,8 +38,9 @@ class RawNumber(
         }
     }
 
-    // zero: the number is a written 0, such as 0, 0f or 0.0.
-    private fun zero(expression: KtConstantExpression) = expression.text.trimEnd('f', 'F', 'L').toDoubleOrNull() == 0.0
+    // A zero is no size or count, so it is no token's, however it is written.
+    private fun isZero(expression: KtConstantExpression) =
+        expression.text.trimEnd('f', 'F', 'L').toDoubleOrNull() == 0.0
 
     private companion object {
         val numbers = setOf(KtNodeTypes.INTEGER_CONSTANT, KtNodeTypes.FLOAT_CONSTANT)

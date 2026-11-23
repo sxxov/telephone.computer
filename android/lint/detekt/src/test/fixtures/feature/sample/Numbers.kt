@@ -2,6 +2,7 @@ package computer.telephone.feature.sample
 
 // A feature module writes no number but 0: each is a finding, at its mark, wherever detekt's MagicNumber would let it
 // pass. A comment may still say 12, and a string may hold "12".
+
 private const val Gap = 12 // want "^RawNumber: 12 is a number: take it from designsystem's tokens, or a limit from the core"
 
 class Limits {

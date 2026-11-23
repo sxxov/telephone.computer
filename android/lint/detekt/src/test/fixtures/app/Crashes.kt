@@ -56,7 +56,7 @@ class Crashes(
     }
 
     // A throwable's message built in its arguments, written out or not, at each mark.
-    fun throwables(cause: Exception): List<Throwable> =
+    fun makeThrowables(cause: Exception): List<Throwable> =
         listOf(
             IllegalStateException("session $token"), // want "^CrashMessage: \x22session \$token\x22 may put"
             IllegalArgumentException("session " + token, cause), // want "^CrashMessage: \x22session \x22 \+ token may put"
@@ -78,7 +78,7 @@ class Crashes(
 
 // Reporter is any value with methods named error and check.
 class Reporter {
-    fun error(text: String) = text
+    fun error(text: String) = text // want "^VerbFirst: error does not begin with a verb"
 
     fun check(
         flag: Boolean,
@@ -137,7 +137,7 @@ class FixedException : Exception("the session is gone") {
 typealias ReadFailedException = ReadException
 
 // A throwable whose name ends in Error, its message built, at each mark.
-fun errors(token: String): List<Throwable> =
+fun makeErrors(token: String): List<Throwable> =
     listOf(
         InternalError("session $token"), // want "^CrashMessage: \x22session \$token\x22 may put"
         OutOfMemoryError("session $token"), // want "^CrashMessage: \x22session \$token\x22 may put"
@@ -155,7 +155,7 @@ class StateError(
 typealias ReadError = ReadException
 
 // A throwable's constructor passed where a function goes, which makes a message of whatever it is given, at each mark.
-fun references(
+fun passReferences(
     tokens: List<String>,
     causes: List<Throwable>,
 ): List<Any?> =

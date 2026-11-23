@@ -18,7 +18,7 @@ import kotlin.io.println // want "^PrintOrLog: import kotlin.io.println prints"
 class Session(
     private val token: String,
 ) {
-    fun leak(
+    fun showLeak(
         printer: Printer,
         maybe: Printer?,
         failure: Exception,
@@ -94,7 +94,7 @@ class Session(
 class Printer {
     fun print(text: String) = text
 
-    fun println() = Unit
+    fun println() = Unit // want "^VerbFirst: println does not begin with a verb"
 }
 
 // A sink's class renamed by a typealias, nullable or not, is found at the alias, as an import that renames one is. An
@@ -114,7 +114,7 @@ class Journal(name: String) : java.util.logging.Logger(name, null) // want "^Pri
 class Job : Thread()
 
 // android.util's TimingLogger, which writes each split's label to logcat, made, written out or not, at each mark.
-fun timings(token: String) {
+fun showTimings(token: String) {
     TimingLogger("tag", token).dumpToLog() // want "^PrintOrLog: TimingLogger\(\x22tag\x22, token\).dumpToLog\(\) prints"
     val timings = android.util.TimingLogger("tag", token) // want "^PrintOrLog: android.util.TimingLogger\(\x22tag\x22, token\) prints"
     val made = TimingLogger("tag", token) // want "^PrintOrLog: TimingLogger\(\x22tag\x22, token\) prints"

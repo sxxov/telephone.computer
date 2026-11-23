@@ -41,17 +41,23 @@ class TimelineJankBenchmark {
     fun showTheOnScreenKeyboard() {
         val resources = InstrumentationRegistry.getInstrumentation().context.resources
         if (resources.configuration.keyboard == Configuration.KEYBOARD_NOKEYS) return
-        keyboardSetting = shell("settings get secure $SHOW_IME").trim()
-        shell("settings put secure $SHOW_IME 1")
+        keyboardSetting = runShell("settings get secure $SHOW_IME").trim()
+        runShell("settings put secure $SHOW_IME 1")
     }
 
     @After
     fun restoreTheKeyboardSetting() {
         val was = keyboardSetting ?: return
-        if (was == UNSET) shell("settings delete secure $SHOW_IME") else shell("settings put secure $SHOW_IME $was")
+        if (was ==
+            UNSET
+        ) {
+            runShell("settings delete secure $SHOW_IME")
+        } else {
+            runShell("settings put secure $SHOW_IME $was")
+        }
     }
 
-    private fun shell(command: String): String =
+    private fun runShell(command: String): String =
         UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).executeShellCommand(command)
 
     @Test

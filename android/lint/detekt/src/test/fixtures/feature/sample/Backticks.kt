@@ -23,7 +23,7 @@ fun Backticks(
         )
 }
 
-fun backticks(): String {
+fun showBackticks(): String {
     if (`Build`.VERSION.SDK_INT >= S) return "new" // want "^PlatformCheck: `Build`.VERSION checks the platform"
     return "old"
 }

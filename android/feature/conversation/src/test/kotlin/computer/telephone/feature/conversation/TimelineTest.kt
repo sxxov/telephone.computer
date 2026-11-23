@@ -10,8 +10,8 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToIndex
-import computer.telephone.coreclient.MessageStatus
-import computer.telephone.designsystem.TelephoneTheme
+import computer.telephone.core.client.MessageStatus
+import computer.telephone.design.system.TelephoneTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -27,16 +27,16 @@ class TimelineTest {
     @get:Rule
     val compose = createComposeRule()
 
-    private var rows by mutableStateOf(List(30) { row("m$it") })
+    private var rows by mutableStateOf(List(30) { makeRow("m$it") })
 
     @Test
     fun aRowArrivingAtTheNewestRisesIntoView() {
         show()
-        val frames = watch(listOf("m29", "m28", "m27")) { rows = rows + row("new") }
+        val frames = watch(listOf("m29", "m28", "m27")) { rows = rows + makeRow("new") }
         frames.assertNoJump()
         frames.assertMovedOver("m29")
-        assertTrue("the new row ends in view", top("new") != null)
-        assertTrue("the new row ends below the last", top("new")!! > top("m29")!!)
+        assertTrue("the new row ends in view", measureTop("new") != null)
+        assertTrue("the new row ends below the last", measureTop("new")!! > measureTop("m29")!!)
     }
 
     @Test
@@ -44,12 +44,12 @@ class TimelineTest {
         show()
         val frames =
             watch(listOf("m29", "m28")) {
-                rows = rows + row("first")
+                rows = rows + makeRow("first")
                 repeat(3) { compose.mainClock.advanceTimeByFrame() }
-                rows = rows + row("second")
+                rows = rows + makeRow("second")
             }
         frames.assertNoJump()
-        assertTrue("the second row ends in view, below the first", top("second")!! > top("first")!!)
+        assertTrue("the second row ends in view, below the first", measureTop("second")!! > measureTop("first")!!)
     }
 
     // The rise takes the second row on at the speed it has, as iOS's glide adds a glide to a running one: it neither
@@ -57,10 +57,10 @@ class TimelineTest {
     @Test
     fun aRowArrivingDuringARiseKeepsItsSpeed() {
         show()
-        compose.runOnUiThread { rows = rows + row("first") }
-        val before = List(RISE) { compose.mainClock.advanceTimeByFrame().let { top("m29")!! } }
-        compose.runOnUiThread { rows = rows + row("second") }
-        val after = List(SPAN) { compose.mainClock.advanceTimeByFrame().let { top("m29")!! } }
+        compose.runOnUiThread { rows = rows + makeRow("first") }
+        val before = List(RISE) { compose.mainClock.advanceTimeByFrame().let { measureTop("m29")!! } }
+        compose.runOnUiThread { rows = rows + makeRow("second") }
+        val after = List(SPAN) { compose.mainClock.advanceTimeByFrame().let { measureTop("m29")!! } }
         val speed = before[RISE - 2] - before[RISE - 1]
         val steps = (listOf(before.last()) + after).zipWithNext { was, now -> was - now }
         assertTrue("the rise had begun", speed > 0)
@@ -70,39 +70,39 @@ class TimelineTest {
     @Test
     fun aSendRisesIntoView() {
         show()
-        val send = row("send", mine = true, status = MessageStatus.PENDING)
+        val send = makeRow("send", mine = true, status = MessageStatus.PENDING)
         val frames = watch(listOf("m29", "m28")) { rows = rows + send }
         frames.assertNoJump()
         frames.assertMovedOver("m29")
-        assertTrue("the send ends in view", top("send") != null)
+        assertTrue("the send ends in view", measureTop("send") != null)
     }
 
     // A chat too short to fill the view starts at the top, under the bar, as WhatsApp's does (C150).
     @Test
     fun aShortChatStartsAtTheTop() {
-        rows = List(SHORT) { row("m$it") }
+        rows = List(SHORT) { makeRow("m$it") }
         show()
         val list = compose.onNodeWithTag(LIST).fetchSemanticsNode().boundsInRoot
-        val above = top("m0")!! - list.top
-        val below = list.bottom - (top("m${SHORT - 1}")!! + height("m${SHORT - 1}"))
+        val above = measureTop("m0")!! - list.top
+        val below = list.bottom - (measureTop("m${SHORT - 1}")!! + measureHeight("m${SHORT - 1}"))
         assertTrue("the rows begin $above px from the top and end $below px from the bottom", above < below)
     }
 
     // A send in a short chat takes the room below the newest row, so nothing in view moves (CH-12).
     @Test
     fun aSendInAShortChatMovesNothingInView() {
-        rows = List(SHORT) { row("m$it") }
+        rows = List(SHORT) { makeRow("m$it") }
         show()
         val inView = List(SHORT) { "m$it" }
-        val frames = watch(inView) { rows = rows + row("send", mine = true, status = MessageStatus.PENDING) }
+        val frames = watch(inView) { rows = rows + makeRow("send", mine = true, status = MessageStatus.PENDING) }
         frames.assertStill()
-        assertTrue("the send ends below the newest row", top("send")!! > top("m${SHORT - 1}")!!)
+        assertTrue("the send ends below the newest row", measureTop("send")!! > measureTop("m${SHORT - 1}")!!)
     }
 
     @Test
     fun olderRowsLoadedAboveLeaveTheViewStill() {
         show()
-        val frames = watch(listOf("m29", "m28", "m27", "m26")) { rows = List(20) { row("old$it") } + rows }
+        val frames = watch(listOf("m29", "m28", "m27", "m26")) { rows = List(20) { makeRow("old$it") } + rows }
         frames.assertStill()
     }
 
@@ -112,18 +112,18 @@ class TimelineTest {
         compose.onNodeWithTag(LIST).performScrollToIndex(15)
         compose.waitForIdle()
         val inView = listOf("m14", "m13", "m12")
-        val frames = watch(inView) { rows = rows + row("new") }
+        val frames = watch(inView) { rows = rows + makeRow("new") }
         frames.assertStill()
-        assertEquals("the new row stays out of view", null, top("new"))
+        assertEquals("the new row stays out of view", null, measureTop("new"))
     }
 
     @Test
     fun aStatusChangeLeavesEveryRowStill() {
-        rows = rows + row("send", mine = true, status = MessageStatus.PENDING)
+        rows = rows + makeRow("send", mine = true, status = MessageStatus.PENDING)
         show()
         val frames =
             watch(listOf("send", "m29", "m28")) {
-                rows = rows.dropLast(1) + row("send", mine = true, status = MessageStatus.READ)
+                rows = rows.dropLast(1) + makeRow("send", mine = true, status = MessageStatus.READ)
             }
         frames.assertStill()
     }
@@ -133,7 +133,7 @@ class TimelineTest {
         show()
         val frames =
             watch(listOf("m29", "m28", "m27", "m26")) {
-                rows = rows.take(28) + row("late") + rows.drop(28)
+                rows = rows.take(28) + makeRow("late") + rows.drop(28)
             }
         frames.assertNoJump()
         frames.assertMovedOver("m27")
@@ -176,14 +176,15 @@ class TimelineTest {
         texts: List<String>,
         change: () -> Unit,
     ): List<Map<String, Float>> {
-        val first = tops(texts)
+        val first = measureTops(texts)
         compose.runOnUiThread(change)
-        return listOf(first) + List(FRAMES) { compose.mainClock.advanceTimeByFrame().let { tops(texts) } }
+        return listOf(first) + List(FRAMES) { compose.mainClock.advanceTimeByFrame().let { measureTops(texts) } }
     }
 
-    private fun tops(texts: List<String>) = texts.mapNotNull { text -> top(text)?.let { text to it } }.toMap()
+    private fun measureTops(texts: List<String>) =
+        texts.mapNotNull { text -> measureTop(text)?.let { text to it } }.toMap()
 
-    private fun top(text: String) =
+    private fun measureTop(text: String) =
         compose
             .onAllNodesWithText(text)
             .fetchSemanticsNodes()
@@ -191,7 +192,7 @@ class TimelineTest {
             ?.boundsInRoot
             ?.top
 
-    private fun height(text: String) =
+    private fun measureHeight(text: String) =
         compose
             .onAllNodesWithText(text)
             .fetchSemanticsNodes()
@@ -203,7 +204,7 @@ class TimelineTest {
         zipWithNext().forEachIndexed { frame, (before, after) ->
             for ((text, top) in after) {
                 val was = before[text] ?: continue
-                val limit = height(text) / 2
+                val limit = measureHeight(text) / 2
                 assertTrue("$text moved ${top - was} px in frame $frame", abs(top - was) <= limit)
             }
         }

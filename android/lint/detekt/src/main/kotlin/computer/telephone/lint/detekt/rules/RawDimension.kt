@@ -1,6 +1,6 @@
 package computer.telephone.lint.detekt.rules
 
-import computer.telephone.lint.detekt.spelled
+import computer.telephone.lint.detekt.spell
 import io.gitlab.arturbosch.detekt.api.CodeSmell
 import io.gitlab.arturbosch.detekt.api.Config
 import io.gitlab.arturbosch.detekt.api.Debt
@@ -37,7 +37,7 @@ class RawDimension(
     override fun visitCallExpression(expression: KtCallExpression) {
         super.visitCallExpression(expression)
         val value = expression.valueArguments.singleOrNull()?.getArgumentExpression()
-        if (expression.calleeExpression?.spelled() == "Dp" && value !is KtConstantExpression) report(expression)
+        if (expression.calleeExpression?.spell() == "Dp" && value !is KtConstantExpression) report(expression)
     }
 
     private fun report(expression: KtExpression) =

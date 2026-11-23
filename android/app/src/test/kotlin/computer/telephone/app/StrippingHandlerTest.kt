@@ -13,18 +13,18 @@ import kotlin.test.assertTrue
 private const val SENTINEL = "sentinel-5d0a"
 
 // What a StrippingHandler hands on to the handler it replaced, for a throwable on the thread it is given.
-private fun handedOn(throwable: Throwable): Throwable {
+private fun passThroughHandler(throwable: Throwable): Throwable {
     val handed = mutableListOf<Throwable>()
     StrippingHandler { _, thrown -> handed += thrown }.uncaughtException(Thread.currentThread(), throwable)
     return handed.single()
 }
 
 // Each throwable in a trace: its cause and suppressed throwables, each once.
-private fun Throwable.all(seen: MutableSet<Throwable> = mutableSetOf()): List<Throwable> =
+private fun Throwable.listAll(seen: MutableSet<Throwable> = mutableSetOf()): List<Throwable> =
     if (!seen.add(this)) {
         emptyList()
     } else {
-        listOf(this) + listOfNotNull(cause).flatMap { it.all(seen) } + suppressed.flatMap { it.all(seen) }
+        listOf(this) + listOfNotNull(cause).flatMap { it.listAll(seen) } + suppressed.flatMap { it.listAll(seen) }
     }
 
 // The copy and the original are alike but for their messages: each class kept or stood in for, with the same frames.
@@ -34,8 +34,8 @@ private fun assertCopied(
 ) {
     val trace = copy.stackTraceToString()
     assertFalse(SENTINEL in trace, trace)
-    val originals = original.all()
-    val copies = copy.all()
+    val originals = original.listAll()
+    val copies = copy.listAll()
     assertEquals(originals.size, copies.size, trace)
     originals.zip(copies).forEach { (from, to) ->
         assertNull(to.message, trace)
@@ -60,7 +60,7 @@ private class UnreadableException : Exception() {
 
 // What reaches the process's default handler from a thread crashing on its own, once install has run in front of a
 // platform handler that records it. The handler the test found is put back.
-private fun installedAndCrashed(): Throwable {
+private fun installAndCrash(): Throwable {
     val found = Thread.getDefaultUncaughtExceptionHandler()
     val handed = mutableListOf<Throwable>()
     try {
@@ -78,7 +78,7 @@ private fun installedAndCrashed(): Throwable {
 class StrippingHandlerTest {
     @Test
     fun installHandsACrashOnToThePlatformsHandlerStripped() {
-        val handed = installedAndCrashed()
+        val handed = installAndCrash()
 
         assertIs<NumberFormatException>(handed)
         assertNull(handed.message)
@@ -97,7 +97,7 @@ class StrippingHandlerTest {
 
     @Test
     fun whenCopyingFailsAStandInWithNoFramesIsHandedOn() {
-        val copy = handedOn(UnreadableException())
+        val copy = passThroughHandler(UnreadableException())
 
         assertIs<StrippedThrowable>(copy)
         assertNull(copy.message)
@@ -133,7 +133,7 @@ class StrippingHandlerTest {
         val pattern = runCatching { Regex("$SENTINEL(") }.exceptionOrNull()!!
         val original = IllegalStateException(SENTINEL, parsing).apply { addSuppressed(pattern) }
 
-        val copy = handedOn(original)
+        val copy = passThroughHandler(original)
 
         assertIs<IllegalStateException>(copy)
         assertIs<NumberFormatException>(copy.cause)
@@ -149,7 +149,7 @@ class StrippingHandlerTest {
             NotedException(),
             ExceptionInInitializerError(QuotingException(SENTINEL)),
         ).forEach { original ->
-            val copy = handedOn(original)
+            val copy = passThroughHandler(original)
 
             assertIs<StrippedThrowable>(copy)
             assertCopied(original, copy)
@@ -162,7 +162,7 @@ class StrippingHandlerTest {
         val outer = IllegalStateException(SENTINEL, inner)
         inner.initCause(outer)
 
-        val copy = handedOn(outer)
+        val copy = passThroughHandler(outer)
 
         assertIs<IllegalArgumentException>(copy.cause)
         assertNull(copy.cause?.cause)
@@ -174,7 +174,7 @@ class StrippingHandlerTest {
         val shared = IllegalArgumentException(SENTINEL)
         val original = IllegalStateException(SENTINEL, shared).apply { addSuppressed(shared) }
 
-        val copy = handedOn(original)
+        val copy = passThroughHandler(original)
 
         assertSame(copy.cause, copy.suppressed.single())
         assertCopied(original, copy)

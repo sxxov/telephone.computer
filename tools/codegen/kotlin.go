@@ -24,7 +24,7 @@ func (k kotlin) runtime() map[string]string {
 
 // inPackage moves a runtime file into the generated package.
 func (k kotlin) inPackage(body string) string {
-	return strings.Replace(body, "package computer.telephone.coreclient", "package "+k.pkg, 1)
+	return strings.Replace(body, "package computer.telephone.core.client", "package "+k.pkg, 1)
 }
 
 func (k kotlin) file(a *api, f *protogen.File) (string, string, error) {
