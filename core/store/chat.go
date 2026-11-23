@@ -73,16 +73,23 @@ func chatHistory(chat coredb.ChatBarRow, funded bool) *corev1.ChatHistory {
 // funds says whether the server's state the device last read funds the chat keyed key, as its funded field says:
 // every chat under Select All, else those it names. Before the first read it funds none.
 func funds(ctx context.Context, q *coredb.Queries, key string) (bool, error) {
-	held, err := q.ServerState(ctx)
-	if err != nil || len(held) == 0 {
-		return false, err
-	}
-	state := &apiv1.GetStateResponse{}
-	if err := proto.Unmarshal(held[0].State, state); err != nil {
+	state, _, err := HeldState(ctx, q)
+	if err != nil {
 		return false, err
 	}
 	_, named := slices.BinarySearch(state.GetFunded().GetKeys(), key)
 	return state.GetFunded().GetSelectAll() || named, nil
+}
+
+// HeldState is the server's state the device last read (server_state), and its ETag: an empty state and "" before the
+// first read.
+func HeldState(ctx context.Context, q *coredb.Queries) (*apiv1.GetStateResponse, string, error) {
+	held, err := q.ServerState(ctx)
+	if err != nil || len(held) == 0 {
+		return &apiv1.GetStateResponse{}, "", err
+	}
+	state := &apiv1.GetStateResponse{}
+	return state, held[0].Etag, proto.Unmarshal(held[0].State, state)
 }
 
 // chatKind is a chat's kind as every read of a chat names it: direct for a chat with one person (bridgev2's

@@ -8,6 +8,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"telephone.computer/core/store"
 	coredb "telephone.computer/core/store/gen"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 )
@@ -124,15 +125,14 @@ func (s *Sync) Refresh(ctx context.Context) (Assigned, error) {
 	})
 }
 
-// held is the state the device holds, and its ETag: an empty state and "" before the first read.
-func (s *Sync) held(ctx context.Context) (*apiv1.GetStateResponse, string, error) {
-	var rows []coredb.ServerStateRow
-	if err := s.store.Read(ctx, func(q *coredb.Queries) (err error) {
-		rows, err = q.ServerState(ctx)
+// held is the state the device holds, and its ETag, as store.HeldState reads them.
+func (s *Sync) held(ctx context.Context) (state *apiv1.GetStateResponse, etag string, err error) {
+	err = s.store.Read(ctx, func(q *coredb.Queries) (err error) {
+		state, etag, err = store.HeldState(ctx, q)
 		return err
-	}); err != nil || len(rows) == 0 {
-		return &apiv1.GetStateResponse{}, "", err
+	})
+	if state == nil {
+		state = &apiv1.GetStateResponse{}
 	}
-	state := &apiv1.GetStateResponse{}
-	return state, rows[0].Etag, proto.Unmarshal(rows[0].State, state)
+	return state, etag, err
 }
