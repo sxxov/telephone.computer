@@ -135,6 +135,95 @@ func TestTheHistoryReplayKeepsAllThePhoneSentAndAChatsBackfillFetchesTheRest(t *
 	})
 }
 
+// The pairing-history case's account links, and its phone sends the case's recent history chunk, whose blob the media
+// host no longer keeps (410), as WhatsApp answers for a blob it has expired. The connector asks the phone to upload
+// the chunk again, as WhatsApp Web does (WAWebSendHistSyncServerErrorReceiptJob): one server-error receipt to the
+// account, a peer's, for the notification's message, sealed under the chunk's media key. The phone uploads the chunk
+// again and sends a notification of it that names the first one's message as its original, and every message of the
+// chunk reaches the core.
+func TestAPairingChunkWhoseBlobIsGoneComesBackOnRequest(t *testing.T) {
+	entries := recordedCase(t, "pairing-history")
+	notice, chunk := recentHistory(t, entries)
+	synctest.Test(t, func(t *testing.T) {
+		h := linkHistory(t, notice)
+		first, id := h.lose(chunk)
+		time.Sleep(settle)
+		h.askedOnce(id)
+		if fetches := h.server.Fetches(first.GetDirectPath()); fetches != 1 {
+			t.Errorf("the connector fetched the gone chunk %d times; want once", fetches)
+		}
+		again := proto.CloneOf(notice.Message.GetProtocolMessage().GetHistorySyncNotification())
+		again.OriginalMessageID = proto.String(id)
+		h.serve(h.keep(chunk, again))
+		time.Sleep(settle)
+
+		held := 0
+		for _, conv := range chunk.Conversations {
+			jid, err := types.ParseJID(conv.GetID())
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := historyIDs(conv.GetMessages())
+			if len(want) == 0 {
+				continue // mautrix-whatsapp makes no chat of one with only notices
+			}
+			held++
+			if got := h.messageIDs(jid); !slices.Equal(got, want) {
+				t.Errorf("the core holds %d messages of %s; want the %d the phone sent again", len(got), jid,
+					len(want))
+			}
+		}
+		if held == 0 {
+			t.Fatal("the case's chunk holds no chat with messages")
+		}
+		if retries := h.server.Retried(); len(retries) > 0 {
+			t.Errorf("the connector sent %d more re-upload requests; want none once the chunk came", len(retries))
+		}
+	})
+}
+
+// The phone uploads the gone chunk again, and the media host no longer keeps that blob either. The connector does
+// not ask for the chunk a second time, so a phone that keeps failing is not asked over and over (C130).
+func TestAChunkWhoseBlobIsGoneIsAskedForOnce(t *testing.T) {
+	entries := recordedCase(t, "pairing-history")
+	notice, chunk := recentHistory(t, entries)
+	synctest.Test(t, func(t *testing.T) {
+		h := linkHistory(t, notice)
+		_, id := h.lose(chunk)
+		time.Sleep(settle)
+		h.askedOnce(id)
+		again := proto.CloneOf(notice.Message.GetProtocolMessage().GetHistorySyncNotification())
+		again.OriginalMessageID = proto.String(id)
+		kept := h.keep(chunk, again)
+		h.server.Expire(kept.GetDirectPath())
+		h.serve(kept)
+		time.Sleep(settle)
+		if fetches := h.server.Fetches(kept.GetDirectPath()); fetches != 1 {
+			t.Errorf("the connector fetched the second gone chunk %d times; want once", fetches)
+		}
+		if retries := h.server.Retried(); len(retries) > 0 {
+			t.Errorf("the connector sent %d more re-upload requests; want none for a chunk it asked for", len(retries))
+		}
+	})
+}
+
+// lose has the phone send chunk, the case's recent history, whose blob the media host no longer keeps. It returns the
+// notification sent and its message's id.
+func (h *history) lose(chunk *waHistorySync.HistorySync) (*waE2E.HistorySyncNotification, types.MessageID) {
+	kept := h.keep(chunk, h.notice.Message.GetProtocolMessage().GetHistorySyncNotification())
+	h.server.Expire(kept.GetDirectPath())
+	return kept, h.serve(kept)
+}
+
+// askedOnce checks the connector asked the phone, once, to upload the chunk the message id named again.
+func (h *history) askedOnce(id types.MessageID) {
+	own := h.client.Client.Store.GetJID().ToNonAD()
+	want := []whatsapptest.Retry{{ID: id, To: own, Category: "peer", StanzaID: id}}
+	if got := h.server.Retried(); !slices.Equal(got, want) {
+		h.t.Fatalf("the connector sent re-upload requests %+v; want %+v, one for the gone chunk", got, want)
+	}
+}
+
 // recentHistory is the case's recent history notification, the phone's message, and the chunk the tap fetched for it.
 func recentHistory(t *testing.T, entries []replay.Entry) (*events.Message, *waHistorySync.HistorySync) {
 	var notice *events.Message
@@ -309,13 +398,26 @@ func linkHistory(t *testing.T, notice *events.Message) *history {
 // send its notification of it, notice with what names the blob the fake's. It returns the notification sent.
 func (h *history) push(chunk *waHistorySync.HistorySync, notice *waE2E.HistorySyncNotification,
 	fails int) *waE2E.HistorySyncNotification {
+	kept := h.keep(chunk, notice)
+	if fails > 0 {
+		h.server.Fail(kept.GetDirectPath(), fails)
+	}
+	h.serve(kept)
+	return kept
+}
+
+// keep has the phone keep chunk on the media host, and returns notice with what names the blob the fake's.
+func (h *history) keep(chunk *waHistorySync.HistorySync,
+	notice *waE2E.HistorySyncNotification) *waE2E.HistorySyncNotification {
 	kept, err := h.server.KeepHistory(chunk, notice)
 	if err != nil {
 		h.t.Fatal(err)
 	}
-	if fails > 0 {
-		h.server.Fail(kept.GetDirectPath(), fails)
-	}
+	return kept
+}
+
+// serve has the phone send kept, its notification of a chunk it keeps, in a message of its own, whose id it returns.
+func (h *history) serve(kept *waE2E.HistorySyncNotification) types.MessageID {
 	h.pushes++
 	msg := *h.notice
 	msg.Info.ID = fmt.Sprintf("%s%02d", msg.Info.ID[:len(msg.Info.ID)-2], h.pushes)
@@ -327,7 +429,7 @@ func (h *history) push(chunk *waHistorySync.HistorySync, notice *waE2E.HistorySy
 	if err := h.server.ServePhoneMessage(h.client.Client.Store.GetJID(), &msg); err != nil {
 		h.t.Fatal(err)
 	}
-	return kept
+	return msg.Info.ID
 }
 
 // portal is bridgev2's portal of chat.

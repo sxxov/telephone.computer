@@ -103,7 +103,13 @@ func (wa *WhatsAppClient) historySyncLoop(ctx context.Context) {
 	}
 }
 
-func (wa *WhatsAppClient) saveWAHistorySyncNotification(ctx context.Context, evt *waE2E.HistorySyncNotification) {
+func (wa *WhatsAppClient) saveWAHistorySyncNotification(ctx context.Context, evt *waE2E.HistorySyncNotification, msgID types.MessageID) {
+	if evt.GetOriginalMessageID() == "" {
+		// Store the ID of the message that carried the notification, so that the blob can be re-requested from
+		// the phone if it's no longer available. A re-uploaded blob's notification already has it.
+		evt = proto.CloneOf(evt)
+		evt.OriginalMessageID = &msgID
+	}
 	err := wa.Main.DB.HSNotif.Put(ctx, wa.UserLogin.ID, evt)
 	if err != nil {
 		wa.UserLogin.Log.Err(err).Msg("Failed to store history sync notification in queue")
@@ -143,6 +149,11 @@ func (wa *WhatsAppClient) downloadAndSaveWAHistorySyncData(ctx context.Context, 
 		Msg("Downloading history sync")
 	blob, err := wa.Client.DownloadHistorySync(log.WithContext(ctx), evt, true)
 	if errors.Is(err, whatsmeow.ErrMediaDownloadFailedWith403) || errors.Is(err, whatsmeow.ErrMediaDownloadFailedWith404) || errors.Is(err, whatsmeow.ErrMediaDownloadFailedWith410) {
+		if reuploadErr := wa.requestHistorySyncReupload(log.WithContext(ctx), evt); reuploadErr != nil {
+			log.Err(reuploadErr).Msg("Failed to request reupload of history sync blob that is no longer available")
+			errored = true
+			return
+		}
 		log.Err(err).Msg("History sync blob is no longer available, dropping notification")
 		if err = wa.Main.DB.HSNotif.Delete(ctx, rowid); err != nil {
 			log.Err(err).Msg("Failed to delete queued history sync notification")
@@ -192,6 +203,28 @@ func (wa *WhatsAppClient) downloadAndSaveWAHistorySyncData(ctx context.Context, 
 		}
 	}
 	return
+}
+
+// requestHistorySyncReupload asks the phone to upload a history sync blob that is no longer available again, as
+// WhatsApp Web does. The phone sends a new notification for the same chunk, which goes through the queue as usual.
+// Each chunk is only requested once, so a re-uploaded blob that's also unavailable is dropped.
+func (wa *WhatsAppClient) requestHistorySyncReupload(ctx context.Context, evt *waE2E.HistorySyncNotification) error {
+	switch evt.GetSyncType() {
+	case waE2E.HistorySyncType_INITIAL_BOOTSTRAP, waE2E.HistorySyncType_RECENT, waE2E.HistorySyncType_FULL:
+	default:
+		return nil
+	}
+	msgID := evt.GetOriginalMessageID()
+	if msgID == "" || !wa.historySyncReuploads.Add(msgID) {
+		return nil
+	}
+	err := wa.Client.SendHistorySyncRetryReceipt(ctx, msgID, evt.GetMediaKey())
+	if err != nil {
+		wa.historySyncReuploads.Remove(msgID)
+		return err
+	}
+	zerolog.Ctx(ctx).Debug().Str("original_message_id", msgID).Msg("Requested reupload of history sync blob")
+	return nil
 }
 
 func (wa *WhatsAppClient) handleWAHistorySync(

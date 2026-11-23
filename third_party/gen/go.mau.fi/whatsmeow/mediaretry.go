@@ -118,6 +118,39 @@ func (cli *Client) SendMediaRetryReceipt(ctx context.Context, message *types.Mes
 	return nil
 }
 
+// SendHistorySyncRetryReceipt asks the phone to upload a history sync blob again, when downloading the blob that a
+// history sync notification names fails with 403, 404 or 410.
+//
+// The message ID is the ID of the message that carried the notification, or the notification's OriginalMessageID if
+// it has one, and the media key is the notification's. The phone answers with a new history sync notification of the
+// same chunk, whose OriginalMessageID is the given message ID.
+func (cli *Client) SendHistorySyncRetryReceipt(ctx context.Context, messageID types.MessageID, mediaKey []byte) error {
+	if cli == nil {
+		return ErrClientIsNil
+	}
+	ciphertext, iv, err := encryptMediaRetryReceipt(messageID, mediaKey)
+	if err != nil {
+		return fmt.Errorf("failed to prepare encrypted retry receipt: %w", err)
+	}
+	ownID := cli.getOwnID().ToNonAD()
+	if ownID.IsEmpty() {
+		return ErrNotLoggedIn
+	}
+	return cli.sendNode(ctx, waBinary.Node{
+		Tag: "receipt",
+		Attrs: waBinary.Attrs{
+			"id":       messageID,
+			"to":       ownID,
+			"type":     "server-error",
+			"category": "peer",
+		},
+		Content: []waBinary.Node{{Tag: "encrypt", Content: []waBinary.Node{
+			{Tag: "enc_p", Content: ciphertext},
+			{Tag: "enc_iv", Content: iv},
+		}}},
+	})
+}
+
 // DecryptMediaRetryNotification decrypts a media retry notification using the media key.
 // See Client.SendMediaRetryReceipt for more info on how to use this.
 func DecryptMediaRetryNotification(evt *events.MediaRetry, mediaKey []byte) (*waMmsRetry.MediaRetryNotification, error) {

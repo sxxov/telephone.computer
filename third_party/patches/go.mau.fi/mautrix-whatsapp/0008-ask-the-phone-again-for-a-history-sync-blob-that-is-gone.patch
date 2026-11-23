@@ -1,0 +1,110 @@
+Subject: [PATCH] backfill: ask the phone again for a history sync blob that is gone
+
+Upstream: not sent. The pull request below is the owner's to send (O-2). It needs whatsmeow's
+Client.SendHistorySyncRetryReceipt (our whatsmeow patch 0005) upstream first.
+
+A queued history sync notification whose blob answers 403, 404 or 410 is dropped, and the chunk's history with it:
+nothing asks for it again. For a pairing-time chunk (initial bootstrap, recent or full) that is history the user
+never gets, since an on-demand backfill only reaches a chat the bridge already knows of.
+
+WhatsApp Web asks the phone to upload such a chunk again, with a server-error receipt for the notification's message,
+and the phone sends a new notification of the chunk that names the first one's message as its originalMessageID.
+This does the same:
+- saveWAHistorySyncNotification stores the notification with originalMessageID set to its message's ID when it has
+  none, so a queued notification still knows which message to name after a restart;
+- when the download of an initial bootstrap, recent or full chunk fails with 403, 404 or 410, the bridge sends
+  whatsmeow's SendHistorySyncRetryReceipt for it before it drops the notification. The phone's new notification
+  goes through the queue as any other;
+- each chunk is asked for once per client, so a re-uploaded blob that is gone too is dropped as before. A failed send
+  keeps the notification and retries it after the loop's error wait, as a failed download does.
+On-demand chunks are left as they are: their request is sent again after its timeout.
+---
+--- a/pkg/connector/backfill.go
++++ b/pkg/connector/backfill.go
+@@ -103,7 +103,13 @@ func (wa *WhatsAppClient) historySyncLoop(ctx context.Context) {
+ 	}
+ }
+ 
+-func (wa *WhatsAppClient) saveWAHistorySyncNotification(ctx context.Context, evt *waE2E.HistorySyncNotification) {
++func (wa *WhatsAppClient) saveWAHistorySyncNotification(ctx context.Context, evt *waE2E.HistorySyncNotification, msgID types.MessageID) {
++	if evt.GetOriginalMessageID() == "" {
++		// Store the ID of the message that carried the notification, so that the blob can be re-requested from
++		// the phone if it's no longer available. A re-uploaded blob's notification already has it.
++		evt = proto.CloneOf(evt)
++		evt.OriginalMessageID = &msgID
++	}
+ 	err := wa.Main.DB.HSNotif.Put(ctx, wa.UserLogin.ID, evt)
+ 	if err != nil {
+ 		wa.UserLogin.Log.Err(err).Msg("Failed to store history sync notification in queue")
+@@ -143,6 +149,11 @@ func (wa *WhatsAppClient) downloadAndSaveWAHistorySyncData(ctx context.Context,
+ 		Msg("Downloading history sync")
+ 	blob, err := wa.Client.DownloadHistorySync(log.WithContext(ctx), evt, true)
+ 	if errors.Is(err, whatsmeow.ErrMediaDownloadFailedWith403) || errors.Is(err, whatsmeow.ErrMediaDownloadFailedWith404) || errors.Is(err, whatsmeow.ErrMediaDownloadFailedWith410) {
++		if reuploadErr := wa.requestHistorySyncReupload(log.WithContext(ctx), evt); reuploadErr != nil {
++			log.Err(reuploadErr).Msg("Failed to request reupload of history sync blob that is no longer available")
++			errored = true
++			return
++		}
+ 		log.Err(err).Msg("History sync blob is no longer available, dropping notification")
+ 		if err = wa.Main.DB.HSNotif.Delete(ctx, rowid); err != nil {
+ 			log.Err(err).Msg("Failed to delete queued history sync notification")
+@@ -194,6 +205,28 @@ func (wa *WhatsAppClient) downloadAndSaveWAHistorySyncData(ctx context.Context,
+ 	return
+ }
+ 
++// requestHistorySyncReupload asks the phone to upload a history sync blob that is no longer available again, as
++// WhatsApp Web does. The phone sends a new notification for the same chunk, which goes through the queue as usual.
++// Each chunk is only requested once, so a re-uploaded blob that's also unavailable is dropped.
++func (wa *WhatsAppClient) requestHistorySyncReupload(ctx context.Context, evt *waE2E.HistorySyncNotification) error {
++	switch evt.GetSyncType() {
++	case waE2E.HistorySyncType_INITIAL_BOOTSTRAP, waE2E.HistorySyncType_RECENT, waE2E.HistorySyncType_FULL:
++	default:
++		return nil
++	}
++	msgID := evt.GetOriginalMessageID()
++	if msgID == "" || !wa.historySyncReuploads.Add(msgID) {
++		return nil
++	}
++	err := wa.Client.SendHistorySyncRetryReceipt(ctx, msgID, evt.GetMediaKey())
++	if err != nil {
++		wa.historySyncReuploads.Remove(msgID)
++		return err
++	}
++	zerolog.Ctx(ctx).Debug().Str("original_message_id", msgID).Msg("Requested reupload of history sync blob")
++	return nil
++}
++
+ func (wa *WhatsAppClient) handleWAHistorySync(
+ 	ctx context.Context,
+ 	notif *waE2E.HistorySyncNotification,
+--- a/pkg/connector/client.go
++++ b/pkg/connector/client.go
+@@ -59,6 +59,7 @@ func (wa *WhatsAppConnector) LoadUserLogin(ctx context.Context, login *bridgev2.
+ 		previousOwnLIDs:           exsync.NewSetWithItems(login.Metadata.(*waid.UserLoginMetadata).PreviousOwnLIDs),
+ 
+ 		onDemandHistorySyncRequests: make(map[types.JID]onDemandHistorySyncRequest),
++		historySyncReuploads:        exsync.NewSet[types.MessageID](),
+ 
+ 		disableNewsletter: store.BaseClientPayload.GetUserAgent().GetPlatform() == waWa6.ClientPayload_UserAgent_MACOS,
+ 	}
+@@ -142,6 +143,9 @@ type WhatsAppClient struct {
+ 	onDemandHistorySyncLock     sync.Mutex
+ 	onDemandHistorySyncRequests map[types.JID]onDemandHistorySyncRequest
+ 
++	// The original message IDs of history sync blobs that have been requested from the phone again.
++	historySyncReuploads *exsync.Set[types.MessageID]
++
+ 	previousOwnLIDs     *exsync.Set[types.JID]
+ 	previousOwnLIDsLock sync.Mutex
+ }
+--- a/pkg/connector/handlewhatsapp.go
++++ b/pkg/connector/handlewhatsapp.go
+@@ -349,7 +349,7 @@ func (wa *WhatsAppClient) handleWAMessage(ctx context.Context, evt *events.Messa
+ 	if evt.Info.IsFromMe &&
+ 		evt.Message.GetProtocolMessage().GetHistorySyncNotification() != nil &&
+ 		wa.Main.Bridge.Config.Backfill.Enabled {
+-		wa.saveWAHistorySyncNotification(ctx, evt.Message.ProtocolMessage.HistorySyncNotification)
++		wa.saveWAHistorySyncNotification(ctx, evt.Message.ProtocolMessage.HistorySyncNotification, evt.Info.ID)
+ 	}
+ 	if protocol := evt.Message.GetProtocolMessage(); evt.Info.Chat == types.MuseJID && protocol.GetType() == waE2E.ProtocolMessage_AI_METADATA_OPERATION {
+ 		if sync := protocol.GetAiMetadataOperation().GetHatchMetadataSync(); sync != nil {
