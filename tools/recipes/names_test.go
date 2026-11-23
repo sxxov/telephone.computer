@@ -23,7 +23,7 @@ func TestExtractReadsCodeSpansAndLinksAsNames(t *testing.T) {
 		{kind: pathName, target: "core/store", line: 3},
 		{kind: pathName, target: "mise.toml", line: 3},
 	}
-	if got := extract(text, "notes"); !slices.Equal(got, want) {
+	if got := extractNames(text, "notes"); !slices.Equal(got, want) {
 		t.Errorf("extract:\n got %v\nwant %v", got, want)
 	}
 }
@@ -32,7 +32,7 @@ func TestExtractSkipsProseTemplatesCommandsAndFences(t *testing.T) {
 	text := tick("'go vet', 'bun tc gate', 'r<T>', '.claude/skills/<name>/SKILL.md', '~/sdk/go', '/etc/hosts',\n" +
 		"'@server/common/logger', 'mise', 'authz', 'https://x.y/z', 'add-test' without the word after it.\n" +
 		"```\n'inside/a/fence.go'\n```\n")
-	if got := extract(text, "."); len(got) != 0 {
+	if got := extractNames(text, "."); len(got) != 0 {
 		t.Errorf("extract found %v, want no names", got)
 	}
 }

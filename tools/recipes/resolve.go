@@ -14,8 +14,6 @@ import (
 	"telephone.computer/tools/internal/mise"
 )
 
-const skillsDir = ".claude/skills"
-
 // resolve says why n does not exist in fsys, or returns nil when it does. tasks are the repository's, as mise reads
 // them.
 func resolve(fsys fs.FS, n name, tasks map[string]mise.Task) error {

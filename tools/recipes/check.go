@@ -14,12 +14,6 @@ import (
 	"telephone.computer/tools/internal/mise"
 )
 
-const (
-	agentsFile = "agents.md"
-	rolesDir   = ".claude/agents"
-	notBuilt   = "## Not built yet"
-)
-
 // requiredSections are the headings every recipe has. Its frontmatter description says when to use it.
 var requiredSections = []string{"## Steps", "## Reference", "## Done when"}
 
@@ -73,7 +67,7 @@ func newChecker(fsys fs.FS, tasks map[string]mise.Task) (*checker, error) {
 		if i := strings.Index(strings.ToLower(before), "meanwhile"); i >= 0 {
 			before = before[:i]
 		}
-		names := extract(before, ".")
+		names := extractNames(before, ".")
 		if len(names) > 0 && !ticket.MatchString(before) {
 			c.report(agentsFile, b.line, "a %q item names %s without the ticket that creates it", notBuilt, names[0])
 		}
@@ -103,7 +97,7 @@ func (c *checker) reportLanded() {
 // names checks that every name in file exists or is pending. In a role file, a name some role owns may be unbuilt.
 func (c *checker) names(file, text string) {
 	role := strings.HasPrefix(file, rolesDir+"/")
-	for _, n := range extract(text, path.Dir(file)) {
+	for _, n := range extractNames(text, path.Dir(file)) {
 		if _, ok := c.pending[n.key()]; ok {
 			continue
 		}
@@ -188,7 +182,7 @@ func check(fsys fs.FS, tasks map[string]mise.Task) (*checker, error) {
 	}
 	for _, file := range roles {
 		c.role(file, texts[file])
-		for _, n := range extract(section(texts[file], "## You own"), path.Dir(file)) {
+		for _, n := range extractNames(section(texts[file], "## You own"), path.Dir(file)) {
 			c.owned[n.key()] = true
 		}
 	}
@@ -251,7 +245,7 @@ func section(text, heading string) string {
 }
 
 func namesAPath(text string) bool {
-	for _, n := range extract(text, ".") {
+	for _, n := range extractNames(text, ".") {
 		if n.kind == pathName || n.kind == symbolName {
 			return true
 		}

@@ -50,10 +50,10 @@ var (
 	fileExt    = regexp.MustCompile(`\.(md|go|mod|work|toml|json|ya?ml|sql|proto|swift|kts?|tsx?|sh)$`)
 )
 
-// extract returns the names in Markdown text from a file in folder dir. Names are code spans and link targets.
+// extractNames returns the names in Markdown text from a file in folder dir. Names are code spans and link targets.
 // Prose, fenced blocks, templates (anything with <...>), commands with spaces other than `mise run`, and paths
 // outside the repository (~/..., /...) are not names.
-func extract(text, dir string) []name {
+func extractNames(text, dir string) []name {
 	var names []name
 	fenced := false
 	for i, line := range strings.Split(text, "\n") {

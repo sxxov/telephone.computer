@@ -40,7 +40,7 @@ func TestSampleRecipe(t *testing.T) {
 		t.Fatal(err)
 	}
 	broken := 0
-	for _, n := range extract(string(src), path.Dir(file)) {
+	for _, n := range extractNames(string(src), path.Dir(file)) {
 		_, pending := c.pending[n.key()]
 		// Hiding the recipe itself, or the files the checker reads first, tests nothing about the recipe.
 		input := file == n.target || strings.HasPrefix(file, n.target+"/") || n.target == agentsFile

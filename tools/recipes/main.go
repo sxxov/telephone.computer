@@ -52,3 +52,11 @@ func main() {
 		os.Exit(1)
 	}
 }
+
+const (
+	agentsFile = "agents.md"
+	rolesDir   = ".claude/agents"
+	notBuilt   = "## Not built yet"
+)
+
+const skillsDir = ".claude/skills"
