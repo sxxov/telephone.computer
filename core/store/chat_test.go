@@ -78,6 +78,7 @@ func TestTheChatsRowCarriesWhatItsBarDraws(t *testing.T) {
 				want := proto.CloneOf(tc.want)
 				want.Key, want.AccountKey = inboxKey("chat"), chatkey.AccountKey(testNetwork, "login")
 				want.NetworkName, want.Capabilities = "Test Network", &corev1.ChatCapabilities{}
+				want.History = &corev1.ChatHistory{Sync: corev1.HistorySync_HISTORY_SYNC_DEFAULT}
 				if rows := snapshot.GetRows(); err != nil || !snapshot.GetSnapshot() || len(rows) != 1 ||
 					!proto.Equal(rows[0], want) {
 					t.Errorf("got the snapshot %v (%v), want the one row %v", snapshot, err, want)

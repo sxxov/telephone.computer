@@ -12,8 +12,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
 import computer.telephone.coreclient.ChatCapabilities
+import computer.telephone.coreclient.ChatHistory
 import computer.telephone.coreclient.ChatKind
 import computer.telephone.coreclient.ChatRow
+import computer.telephone.coreclient.HistorySync
 import computer.telephone.designsystem.LARGEST_FONT_SCALE
 import computer.telephone.designsystem.TelephoneTheme
 import org.junit.Assert.assertTrue
@@ -37,7 +39,12 @@ class ConversationScreenTest {
                 TelephoneTheme {
                     ConversationScreen(
                         chat =
-                            ChatRow(title = "Book club", kind = ChatKind.GROUP, capabilities = ChatCapabilities()),
+                            ChatRow(
+                                title = "Book club",
+                                kind = ChatKind.GROUP,
+                                capabilities = ChatCapabilities(),
+                                history = ChatHistory(sync = HistorySync.DEFAULT),
+                            ),
                         rows = listOf(row("long", text = long), row("now", mine = true)),
                         sheetOpen = true,
                         onSend = {},

@@ -231,6 +231,18 @@ func (x ChatKind) Value() (driver.Value, error) { return storedValue(x, chatKind
 // Scan sets x from its stored name.
 func (x *ChatKind) Scan(src any) error { return scanStored(x, src, chatKindStored) }
 
+// historySyncStored is each HistorySync case's stored name, as the CHECK in enums.sql lists them.
+var historySyncStored = map[HistorySync]string{
+	HistorySync_HISTORY_SYNC_DEFAULT: "default",
+	HistorySync_HISTORY_SYNC_FULL:    "full",
+}
+
+// Value is x's stored name.
+func (x HistorySync) Value() (driver.Value, error) { return storedValue(x, historySyncStored) }
+
+// Scan sets x from its stored name.
+func (x *HistorySync) Scan(src any) error { return scanStored(x, src, historySyncStored) }
+
 // sendRefusalStored is each SendRefusal case's stored name, as the CHECK in enums.sql lists them.
 var sendRefusalStored = map[SendRefusal]string{
 	SendRefusal_SEND_REFUSAL_CHAT_READ_ONLY:   "chat_read_only",

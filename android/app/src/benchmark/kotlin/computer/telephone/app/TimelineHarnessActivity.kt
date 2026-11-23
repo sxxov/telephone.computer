@@ -11,10 +11,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import computer.telephone.coreclient.ChatCapabilities
+import computer.telephone.coreclient.ChatHistory
 import computer.telephone.coreclient.ChatKind
 import computer.telephone.coreclient.ChatRow
 import computer.telephone.coreclient.CoreAPIClient
 import computer.telephone.coreclient.CoreTransport
+import computer.telephone.coreclient.HistorySync
 import computer.telephone.coreclient.ObserveTimelineRequest
 import computer.telephone.coreclient.delimited
 import computer.telephone.designsystem.TelephoneTheme
@@ -57,7 +59,13 @@ class TimelineHarnessActivity : ComponentActivity() {
     }
 
     private companion object {
-        val CHAT = ChatRow(title = "Timeline", kind = ChatKind.GROUP, capabilities = ChatCapabilities())
+        val CHAT =
+            ChatRow(
+                title = "Timeline",
+                kind = ChatKind.GROUP,
+                capabilities = ChatCapabilities(),
+                history = ChatHistory(sync = HistorySync.DEFAULT),
+            )
 
         // The stream's updates after its snapshot play out within one iteration of the benchmark's gestures.
         val INTERVAL = 40.milliseconds

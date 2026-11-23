@@ -48,6 +48,9 @@ public protocol CoreAPI: Sendable {
     func markRead(_ request: MarkReadRequest) async throws
     /// SetTyping tells the chat the user is typing, or has stopped, where the chat shows typing.
     func setTyping(_ request: SetTypingRequest) async throws
+    /// SetHistorySync switches the chat between the default sync and full sync (RFC §5.3, HI-5). Full sync asks the
+    /// network for older history, again and again, until the chat's start; ChatRow.history shows it move.
+    func setHistorySync(_ request: SetHistorySyncRequest) async throws
     /// ObserveContacts streams a login's contacts that match a query, ordered by name: the connector's contact list for
     /// no query, else its user search.
     func observeContacts(_ request: ObserveContactsRequest) -> AsyncThrowingStream<Observed<ContactRow>, any Error>
@@ -173,6 +176,10 @@ public struct CoreAPIClient: CoreAPI {
         _ = try await transport.unary("/core.v1.ChatService/SetTyping", request, SetTypingResponse.self)
     }
 
+    public func setHistorySync(_ request: SetHistorySyncRequest) async throws {
+        _ = try await transport.unary("/core.v1.ChatService/SetHistorySync", request, SetHistorySyncResponse.self)
+    }
+
     public func observeContacts(_ request: ObserveContactsRequest) -> AsyncThrowingStream<Observed<ContactRow>, any Error> {
         transport.observe("/core.v1.ContactService/ObserveContacts", request, ObserveContactsResponse.self)
     }
@@ -287,6 +294,9 @@ public struct FakeCoreAPI: CoreAPI {
 
     public var onSetTyping: @Sendable (SetTypingRequest) async throws -> Void = { _ in throw CoreAPIError.unimplemented("setTyping") }
     public func setTyping(_ request: SetTypingRequest) async throws { try await onSetTyping(request) }
+
+    public var onSetHistorySync: @Sendable (SetHistorySyncRequest) async throws -> Void = { _ in throw CoreAPIError.unimplemented("setHistorySync") }
+    public func setHistorySync(_ request: SetHistorySyncRequest) async throws { try await onSetHistorySync(request) }
 
     public var onObserveContacts: @Sendable (ObserveContactsRequest) -> AsyncThrowingStream<Observed<ContactRow>, any Error> = { _ in .failed(CoreAPIError.unimplemented("observeContacts")) }
     public func observeContacts(_ request: ObserveContactsRequest) -> AsyncThrowingStream<Observed<ContactRow>, any Error> { onObserveContacts(request) }

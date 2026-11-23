@@ -74,6 +74,9 @@ type ChatService interface {
 	MarkRead(ctx context.Context, req *MarkReadRequest) (*MarkReadResponse, error)
 	// SetTyping tells the chat the user is typing, or has stopped, where the chat shows typing.
 	SetTyping(ctx context.Context, req *SetTypingRequest) (*SetTypingResponse, error)
+	// SetHistorySync switches the chat between the default sync and full sync (RFC §5.3, HI-5). Full sync asks the
+	// network for older history, again and again, until the chat's start; ChatRow.history shows it move.
+	SetHistorySync(ctx context.Context, req *SetHistorySyncRequest) (*SetHistorySyncResponse, error)
 }
 
 // ContactService starts new chats (CH-14) through bridgev2, so no network adds code for it (RFC 5.5).
@@ -161,6 +164,7 @@ const (
 	ChatServiceSendAttachmentProcedure           = "/core.v1.ChatService/SendAttachment"
 	ChatServiceMarkReadProcedure                 = "/core.v1.ChatService/MarkRead"
 	ChatServiceSetTypingProcedure                = "/core.v1.ChatService/SetTyping"
+	ChatServiceSetHistorySyncProcedure           = "/core.v1.ChatService/SetHistorySync"
 	ContactServiceObserveContactsProcedure       = "/core.v1.ContactService/ObserveContacts"
 	ContactServiceStartChatProcedure             = "/core.v1.ContactService/StartChat"
 	LifecycleServiceStartProcedure               = "/core.v1.LifecycleService/Start"
@@ -253,6 +257,10 @@ func (UnimplementedAPI) SetTyping(context.Context, *SetTypingRequest) (*SetTypin
 	return nil, fmt.Errorf("%s: %w", ChatServiceSetTypingProcedure, errors.ErrUnsupported)
 }
 
+func (UnimplementedAPI) SetHistorySync(context.Context, *SetHistorySyncRequest) (*SetHistorySyncResponse, error) {
+	return nil, fmt.Errorf("%s: %w", ChatServiceSetHistorySyncProcedure, errors.ErrUnsupported)
+}
+
 func (UnimplementedAPI) ObserveContacts(context.Context, *ObserveContactsRequest, func(*ObserveContactsResponse) error) error {
 	return fmt.Errorf("%s: %w", ContactServiceObserveContactsProcedure, errors.ErrUnsupported)
 }
@@ -341,6 +349,8 @@ func Call(ctx context.Context, api API, procedure string, request []byte) ([]byt
 		return unary(ctx, request, &MarkReadRequest{}, api.MarkRead)
 	case ChatServiceSetTypingProcedure:
 		return unary(ctx, request, &SetTypingRequest{}, api.SetTyping)
+	case ChatServiceSetHistorySyncProcedure:
+		return unary(ctx, request, &SetHistorySyncRequest{}, api.SetHistorySync)
 	case ContactServiceStartChatProcedure:
 		return unary(ctx, request, &StartChatRequest{}, api.StartChat)
 	case LifecycleServiceStartProcedure:

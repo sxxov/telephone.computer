@@ -22,6 +22,58 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// HistorySync is how a chat syncs its history (C155).
+type HistorySync int32
+
+const (
+	HistorySync_HISTORY_SYNC_UNSPECIFIED HistorySync = 0
+	// What the network sends on its own, kept with no cap: the default.
+	HistorySync_HISTORY_SYNC_DEFAULT HistorySync = 1
+	// Requests to the network for older history until the chat's start, which the user chose for this chat.
+	HistorySync_HISTORY_SYNC_FULL HistorySync = 2
+)
+
+// Enum value maps for HistorySync.
+var (
+	HistorySync_name = map[int32]string{
+		0: "HISTORY_SYNC_UNSPECIFIED",
+		1: "HISTORY_SYNC_DEFAULT",
+		2: "HISTORY_SYNC_FULL",
+	}
+	HistorySync_value = map[string]int32{
+		"HISTORY_SYNC_UNSPECIFIED": 0,
+		"HISTORY_SYNC_DEFAULT":     1,
+		"HISTORY_SYNC_FULL":        2,
+	}
+)
+
+func (x HistorySync) Enum() *HistorySync {
+	p := new(HistorySync)
+	*p = x
+	return p
+}
+
+func (x HistorySync) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (HistorySync) Descriptor() protoreflect.EnumDescriptor {
+	return file_core_v1_chat_proto_enumTypes[0].Descriptor()
+}
+
+func (HistorySync) Type() protoreflect.EnumType {
+	return &file_core_v1_chat_proto_enumTypes[0]
+}
+
+func (x HistorySync) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use HistorySync.Descriptor instead.
+func (HistorySync) EnumDescriptor() ([]byte, []int) {
+	return file_core_v1_chat_proto_rawDescGZIP(), []int{0}
+}
+
 // SendRefusal is why the core refused a send before writing it.
 type SendRefusal int32
 
@@ -66,11 +118,11 @@ func (x SendRefusal) String() string {
 }
 
 func (SendRefusal) Descriptor() protoreflect.EnumDescriptor {
-	return file_core_v1_chat_proto_enumTypes[0].Descriptor()
+	return file_core_v1_chat_proto_enumTypes[1].Descriptor()
 }
 
 func (SendRefusal) Type() protoreflect.EnumType {
-	return &file_core_v1_chat_proto_enumTypes[0]
+	return &file_core_v1_chat_proto_enumTypes[1]
 }
 
 func (x SendRefusal) Number() protoreflect.EnumNumber {
@@ -79,7 +131,7 @@ func (x SendRefusal) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use SendRefusal.Descriptor instead.
 func (SendRefusal) EnumDescriptor() ([]byte, []int) {
-	return file_core_v1_chat_proto_rawDescGZIP(), []int{0}
+	return file_core_v1_chat_proto_rawDescGZIP(), []int{1}
 }
 
 // AttachmentKind is what a file is sent as, which decides how the chat shows it.
@@ -130,11 +182,11 @@ func (x AttachmentKind) String() string {
 }
 
 func (AttachmentKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_core_v1_chat_proto_enumTypes[1].Descriptor()
+	return file_core_v1_chat_proto_enumTypes[2].Descriptor()
 }
 
 func (AttachmentKind) Type() protoreflect.EnumType {
-	return &file_core_v1_chat_proto_enumTypes[1]
+	return &file_core_v1_chat_proto_enumTypes[2]
 }
 
 func (x AttachmentKind) Number() protoreflect.EnumNumber {
@@ -143,7 +195,7 @@ func (x AttachmentKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use AttachmentKind.Descriptor instead.
 func (AttachmentKind) EnumDescriptor() ([]byte, []int) {
-	return file_core_v1_chat_proto_rawDescGZIP(), []int{1}
+	return file_core_v1_chat_proto_rawDescGZIP(), []int{2}
 }
 
 // ObserveChatRequest names the chat to observe.
@@ -279,7 +331,9 @@ type ChatRow struct {
 	// What the source allows in this chat.
 	Capabilities *ChatCapabilities `protobuf:"bytes,9,opt,name=capabilities,proto3" json:"capabilities,omitempty"`
 	// The letters of the chat's name its letter avatar shows when it has no picture, worked out by the core.
-	Initials      string `protobuf:"bytes,10,opt,name=initials,proto3" json:"initials,omitempty"`
+	Initials string `protobuf:"bytes,10,opt,name=initials,proto3" json:"initials,omitempty"`
+	// How much of the chat's history the phone holds: what the history ring draws (RFC §6.4).
+	History       *ChatHistory `protobuf:"bytes,11,opt,name=history,proto3" json:"history,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -384,6 +438,156 @@ func (x *ChatRow) GetInitials() string {
 	return ""
 }
 
+func (x *ChatRow) GetHistory() *ChatHistory {
+	if x != nil {
+		return x.History
+	}
+	return nil
+}
+
+// ChatHistory is how much of one chat's history is on the phone, and how the chat syncs it. Its three numbers are the
+// history ring's arms, and each counts this chat's messages (HI-5); a message of several parts counts once.
+type ChatHistory struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The messages the network can give the phone: the faded arm. It is loaded plus loading, so while total_estimated
+	// is set it is only what the network has shown so far, and the chat holds at least this many.
+	Total uint64 `protobuf:"varint,1,opt,name=total,proto3" json:"total,omitempty"`
+	// The messages on the phone: the filled arm.
+	Loaded uint64 `protobuf:"varint,2,opt,name=loaded,proto3" json:"loaded,omitempty"`
+	// The messages the network has handed over that are not on the phone yet: the dashed arm. A request the network
+	// has not answered counts none, since nobody knows how many it brings.
+	Loading uint64 `protobuf:"varint,3,opt,name=loading,proto3" json:"loading,omitempty"`
+	// Set while the network may hold older history than it has shown, since it gives no total: the UI says the total is
+	// an estimate. Cleared once the network has said the chat has no more, when total is exact.
+	TotalEstimated bool `protobuf:"varint,4,opt,name=total_estimated,json=totalEstimated,proto3" json:"total_estimated,omitempty"`
+	// How the chat syncs its history.
+	Sync HistorySync `protobuf:"varint,5,opt,name=sync,proto3,enum=core.v1.HistorySync" json:"sync,omitempty"`
+	// For a chat in a Space the user's state funds: what loading the rest of its history costs. Unset for a chat in no
+	// Space, which costs nothing.
+	Credits       *HistoryCredits `protobuf:"bytes,6,opt,name=credits,proto3,oneof" json:"credits,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ChatHistory) Reset() {
+	*x = ChatHistory{}
+	mi := &file_core_v1_chat_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ChatHistory) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ChatHistory) ProtoMessage() {}
+
+func (x *ChatHistory) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_chat_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ChatHistory.ProtoReflect.Descriptor instead.
+func (*ChatHistory) Descriptor() ([]byte, []int) {
+	return file_core_v1_chat_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *ChatHistory) GetTotal() uint64 {
+	if x != nil {
+		return x.Total
+	}
+	return 0
+}
+
+func (x *ChatHistory) GetLoaded() uint64 {
+	if x != nil {
+		return x.Loaded
+	}
+	return 0
+}
+
+func (x *ChatHistory) GetLoading() uint64 {
+	if x != nil {
+		return x.Loading
+	}
+	return 0
+}
+
+func (x *ChatHistory) GetTotalEstimated() bool {
+	if x != nil {
+		return x.TotalEstimated
+	}
+	return false
+}
+
+func (x *ChatHistory) GetSync() HistorySync {
+	if x != nil {
+		return x.Sync
+	}
+	return HistorySync_HISTORY_SYNC_UNSPECIFIED
+}
+
+func (x *ChatHistory) GetCredits() *HistoryCredits {
+	if x != nil {
+		return x.Credits
+	}
+	return nil
+}
+
+// HistoryCredits is what loading the rest of a chat's history costs its Space: each message memorised is a credit
+// (C134), so it is the messages left to load. Estimated whenever ChatHistory.total is.
+type HistoryCredits struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The messages left to load: total less loaded.
+	Messages      uint64 `protobuf:"varint,1,opt,name=messages,proto3" json:"messages,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HistoryCredits) Reset() {
+	*x = HistoryCredits{}
+	mi := &file_core_v1_chat_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HistoryCredits) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HistoryCredits) ProtoMessage() {}
+
+func (x *HistoryCredits) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_chat_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HistoryCredits.ProtoReflect.Descriptor instead.
+func (*HistoryCredits) Descriptor() ([]byte, []int) {
+	return file_core_v1_chat_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *HistoryCredits) GetMessages() uint64 {
+	if x != nil {
+		return x.Messages
+	}
+	return 0
+}
+
 // Typist is someone typing in a chat.
 type Typist struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -395,7 +599,7 @@ type Typist struct {
 
 func (x *Typist) Reset() {
 	*x = Typist{}
-	mi := &file_core_v1_chat_proto_msgTypes[3]
+	mi := &file_core_v1_chat_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -407,7 +611,7 @@ func (x *Typist) String() string {
 func (*Typist) ProtoMessage() {}
 
 func (x *Typist) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_chat_proto_msgTypes[3]
+	mi := &file_core_v1_chat_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -420,7 +624,7 @@ func (x *Typist) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Typist.ProtoReflect.Descriptor instead.
 func (*Typist) Descriptor() ([]byte, []int) {
-	return file_core_v1_chat_proto_rawDescGZIP(), []int{3}
+	return file_core_v1_chat_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *Typist) GetName() string {
@@ -455,7 +659,7 @@ type ChatCapabilities struct {
 
 func (x *ChatCapabilities) Reset() {
 	*x = ChatCapabilities{}
-	mi := &file_core_v1_chat_proto_msgTypes[4]
+	mi := &file_core_v1_chat_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -467,7 +671,7 @@ func (x *ChatCapabilities) String() string {
 func (*ChatCapabilities) ProtoMessage() {}
 
 func (x *ChatCapabilities) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_chat_proto_msgTypes[4]
+	mi := &file_core_v1_chat_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -480,7 +684,7 @@ func (x *ChatCapabilities) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChatCapabilities.ProtoReflect.Descriptor instead.
 func (*ChatCapabilities) Descriptor() ([]byte, []int) {
-	return file_core_v1_chat_proto_rawDescGZIP(), []int{4}
+	return file_core_v1_chat_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *ChatCapabilities) GetSend() bool {
@@ -554,7 +758,7 @@ type ObserveTimelineRequest struct {
 
 func (x *ObserveTimelineRequest) Reset() {
 	*x = ObserveTimelineRequest{}
-	mi := &file_core_v1_chat_proto_msgTypes[5]
+	mi := &file_core_v1_chat_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -566,7 +770,7 @@ func (x *ObserveTimelineRequest) String() string {
 func (*ObserveTimelineRequest) ProtoMessage() {}
 
 func (x *ObserveTimelineRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_chat_proto_msgTypes[5]
+	mi := &file_core_v1_chat_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -579,7 +783,7 @@ func (x *ObserveTimelineRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ObserveTimelineRequest.ProtoReflect.Descriptor instead.
 func (*ObserveTimelineRequest) Descriptor() ([]byte, []int) {
-	return file_core_v1_chat_proto_rawDescGZIP(), []int{5}
+	return file_core_v1_chat_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *ObserveTimelineRequest) GetChatKey() string {
@@ -619,7 +823,7 @@ type ObserveTimelineResponse struct {
 
 func (x *ObserveTimelineResponse) Reset() {
 	*x = ObserveTimelineResponse{}
-	mi := &file_core_v1_chat_proto_msgTypes[6]
+	mi := &file_core_v1_chat_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -631,7 +835,7 @@ func (x *ObserveTimelineResponse) String() string {
 func (*ObserveTimelineResponse) ProtoMessage() {}
 
 func (x *ObserveTimelineResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_chat_proto_msgTypes[6]
+	mi := &file_core_v1_chat_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -644,7 +848,7 @@ func (x *ObserveTimelineResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ObserveTimelineResponse.ProtoReflect.Descriptor instead.
 func (*ObserveTimelineResponse) Descriptor() ([]byte, []int) {
-	return file_core_v1_chat_proto_rawDescGZIP(), []int{6}
+	return file_core_v1_chat_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ObserveTimelineResponse) GetSnapshot() bool {
@@ -683,7 +887,7 @@ type SendRequest struct {
 
 func (x *SendRequest) Reset() {
 	*x = SendRequest{}
-	mi := &file_core_v1_chat_proto_msgTypes[7]
+	mi := &file_core_v1_chat_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -695,7 +899,7 @@ func (x *SendRequest) String() string {
 func (*SendRequest) ProtoMessage() {}
 
 func (x *SendRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_chat_proto_msgTypes[7]
+	mi := &file_core_v1_chat_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -708,7 +912,7 @@ func (x *SendRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SendRequest.ProtoReflect.Descriptor instead.
 func (*SendRequest) Descriptor() ([]byte, []int) {
-	return file_core_v1_chat_proto_rawDescGZIP(), []int{7}
+	return file_core_v1_chat_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *SendRequest) GetChatKey() string {
@@ -748,7 +952,7 @@ type SendResponse struct {
 
 func (x *SendResponse) Reset() {
 	*x = SendResponse{}
-	mi := &file_core_v1_chat_proto_msgTypes[8]
+	mi := &file_core_v1_chat_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -760,7 +964,7 @@ func (x *SendResponse) String() string {
 func (*SendResponse) ProtoMessage() {}
 
 func (x *SendResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_chat_proto_msgTypes[8]
+	mi := &file_core_v1_chat_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -773,7 +977,7 @@ func (x *SendResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SendResponse.ProtoReflect.Descriptor instead.
 func (*SendResponse) Descriptor() ([]byte, []int) {
-	return file_core_v1_chat_proto_rawDescGZIP(), []int{8}
+	return file_core_v1_chat_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *SendResponse) GetOutcome() isSendResponse_Outcome {
@@ -843,7 +1047,7 @@ type SendAttachmentRequest struct {
 
 func (x *SendAttachmentRequest) Reset() {
 	*x = SendAttachmentRequest{}
-	mi := &file_core_v1_chat_proto_msgTypes[9]
+	mi := &file_core_v1_chat_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -855,7 +1059,7 @@ func (x *SendAttachmentRequest) String() string {
 func (*SendAttachmentRequest) ProtoMessage() {}
 
 func (x *SendAttachmentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_chat_proto_msgTypes[9]
+	mi := &file_core_v1_chat_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -868,7 +1072,7 @@ func (x *SendAttachmentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SendAttachmentRequest.ProtoReflect.Descriptor instead.
 func (*SendAttachmentRequest) Descriptor() ([]byte, []int) {
-	return file_core_v1_chat_proto_rawDescGZIP(), []int{9}
+	return file_core_v1_chat_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *SendAttachmentRequest) GetChatKey() string {
@@ -936,7 +1140,7 @@ type SendAttachmentResponse struct {
 
 func (x *SendAttachmentResponse) Reset() {
 	*x = SendAttachmentResponse{}
-	mi := &file_core_v1_chat_proto_msgTypes[10]
+	mi := &file_core_v1_chat_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -948,7 +1152,7 @@ func (x *SendAttachmentResponse) String() string {
 func (*SendAttachmentResponse) ProtoMessage() {}
 
 func (x *SendAttachmentResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_chat_proto_msgTypes[10]
+	mi := &file_core_v1_chat_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -961,7 +1165,7 @@ func (x *SendAttachmentResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SendAttachmentResponse.ProtoReflect.Descriptor instead.
 func (*SendAttachmentResponse) Descriptor() ([]byte, []int) {
-	return file_core_v1_chat_proto_rawDescGZIP(), []int{10}
+	return file_core_v1_chat_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *SendAttachmentResponse) GetOutcome() isSendAttachmentResponse_Outcome {
@@ -1020,7 +1224,7 @@ type MarkReadRequest struct {
 
 func (x *MarkReadRequest) Reset() {
 	*x = MarkReadRequest{}
-	mi := &file_core_v1_chat_proto_msgTypes[11]
+	mi := &file_core_v1_chat_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1032,7 +1236,7 @@ func (x *MarkReadRequest) String() string {
 func (*MarkReadRequest) ProtoMessage() {}
 
 func (x *MarkReadRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_chat_proto_msgTypes[11]
+	mi := &file_core_v1_chat_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1045,7 +1249,7 @@ func (x *MarkReadRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MarkReadRequest.ProtoReflect.Descriptor instead.
 func (*MarkReadRequest) Descriptor() ([]byte, []int) {
-	return file_core_v1_chat_proto_rawDescGZIP(), []int{11}
+	return file_core_v1_chat_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *MarkReadRequest) GetChatKey() string {
@@ -1071,7 +1275,7 @@ type MarkReadResponse struct {
 
 func (x *MarkReadResponse) Reset() {
 	*x = MarkReadResponse{}
-	mi := &file_core_v1_chat_proto_msgTypes[12]
+	mi := &file_core_v1_chat_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1083,7 +1287,7 @@ func (x *MarkReadResponse) String() string {
 func (*MarkReadResponse) ProtoMessage() {}
 
 func (x *MarkReadResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_chat_proto_msgTypes[12]
+	mi := &file_core_v1_chat_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1096,7 +1300,7 @@ func (x *MarkReadResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MarkReadResponse.ProtoReflect.Descriptor instead.
 func (*MarkReadResponse) Descriptor() ([]byte, []int) {
-	return file_core_v1_chat_proto_rawDescGZIP(), []int{12}
+	return file_core_v1_chat_proto_rawDescGZIP(), []int{14}
 }
 
 // SetTypingRequest is whether the user is typing in a chat.
@@ -1112,7 +1316,7 @@ type SetTypingRequest struct {
 
 func (x *SetTypingRequest) Reset() {
 	*x = SetTypingRequest{}
-	mi := &file_core_v1_chat_proto_msgTypes[13]
+	mi := &file_core_v1_chat_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1124,7 +1328,7 @@ func (x *SetTypingRequest) String() string {
 func (*SetTypingRequest) ProtoMessage() {}
 
 func (x *SetTypingRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_chat_proto_msgTypes[13]
+	mi := &file_core_v1_chat_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1137,7 +1341,7 @@ func (x *SetTypingRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetTypingRequest.ProtoReflect.Descriptor instead.
 func (*SetTypingRequest) Descriptor() ([]byte, []int) {
-	return file_core_v1_chat_proto_rawDescGZIP(), []int{13}
+	return file_core_v1_chat_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *SetTypingRequest) GetChatKey() string {
@@ -1163,7 +1367,7 @@ type SetTypingResponse struct {
 
 func (x *SetTypingResponse) Reset() {
 	*x = SetTypingResponse{}
-	mi := &file_core_v1_chat_proto_msgTypes[14]
+	mi := &file_core_v1_chat_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1175,7 +1379,7 @@ func (x *SetTypingResponse) String() string {
 func (*SetTypingResponse) ProtoMessage() {}
 
 func (x *SetTypingResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_chat_proto_msgTypes[14]
+	mi := &file_core_v1_chat_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1188,7 +1392,100 @@ func (x *SetTypingResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetTypingResponse.ProtoReflect.Descriptor instead.
 func (*SetTypingResponse) Descriptor() ([]byte, []int) {
-	return file_core_v1_chat_proto_rawDescGZIP(), []int{14}
+	return file_core_v1_chat_proto_rawDescGZIP(), []int{16}
+}
+
+// SetHistorySyncRequest names the chat and how it syncs its history from now on.
+type SetHistorySyncRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The chat.
+	ChatKey string `protobuf:"bytes,1,opt,name=chat_key,json=chatKey,proto3" json:"chat_key,omitempty"`
+	// How it syncs: the default, or full sync.
+	Sync          HistorySync `protobuf:"varint,2,opt,name=sync,proto3,enum=core.v1.HistorySync" json:"sync,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetHistorySyncRequest) Reset() {
+	*x = SetHistorySyncRequest{}
+	mi := &file_core_v1_chat_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetHistorySyncRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetHistorySyncRequest) ProtoMessage() {}
+
+func (x *SetHistorySyncRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_chat_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetHistorySyncRequest.ProtoReflect.Descriptor instead.
+func (*SetHistorySyncRequest) Descriptor() ([]byte, []int) {
+	return file_core_v1_chat_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *SetHistorySyncRequest) GetChatKey() string {
+	if x != nil {
+		return x.ChatKey
+	}
+	return ""
+}
+
+func (x *SetHistorySyncRequest) GetSync() HistorySync {
+	if x != nil {
+		return x.Sync
+	}
+	return HistorySync_HISTORY_SYNC_UNSPECIFIED
+}
+
+// SetHistorySyncResponse is empty: ChatRow.history shows the chat's sync, and a full sync's progress, from now on. A
+// switch back to the default asks for nothing more, though a request already sent may still be answered.
+type SetHistorySyncResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetHistorySyncResponse) Reset() {
+	*x = SetHistorySyncResponse{}
+	mi := &file_core_v1_chat_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetHistorySyncResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetHistorySyncResponse) ProtoMessage() {}
+
+func (x *SetHistorySyncResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_chat_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetHistorySyncResponse.ProtoReflect.Descriptor instead.
+func (*SetHistorySyncResponse) Descriptor() ([]byte, []int) {
+	return file_core_v1_chat_proto_rawDescGZIP(), []int{18}
 }
 
 // Queued names the new row.
@@ -1202,7 +1499,7 @@ type SendResponse_Queued struct {
 
 func (x *SendResponse_Queued) Reset() {
 	*x = SendResponse_Queued{}
-	mi := &file_core_v1_chat_proto_msgTypes[15]
+	mi := &file_core_v1_chat_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1214,7 +1511,7 @@ func (x *SendResponse_Queued) String() string {
 func (*SendResponse_Queued) ProtoMessage() {}
 
 func (x *SendResponse_Queued) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_chat_proto_msgTypes[15]
+	mi := &file_core_v1_chat_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1227,7 +1524,7 @@ func (x *SendResponse_Queued) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SendResponse_Queued.ProtoReflect.Descriptor instead.
 func (*SendResponse_Queued) Descriptor() ([]byte, []int) {
-	return file_core_v1_chat_proto_rawDescGZIP(), []int{8, 0}
+	return file_core_v1_chat_proto_rawDescGZIP(), []int{10, 0}
 }
 
 func (x *SendResponse_Queued) GetKey() string {
@@ -1248,7 +1545,7 @@ type SendResponse_Refused struct {
 
 func (x *SendResponse_Refused) Reset() {
 	*x = SendResponse_Refused{}
-	mi := &file_core_v1_chat_proto_msgTypes[16]
+	mi := &file_core_v1_chat_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1260,7 +1557,7 @@ func (x *SendResponse_Refused) String() string {
 func (*SendResponse_Refused) ProtoMessage() {}
 
 func (x *SendResponse_Refused) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_chat_proto_msgTypes[16]
+	mi := &file_core_v1_chat_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1273,7 +1570,7 @@ func (x *SendResponse_Refused) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SendResponse_Refused.ProtoReflect.Descriptor instead.
 func (*SendResponse_Refused) Descriptor() ([]byte, []int) {
-	return file_core_v1_chat_proto_rawDescGZIP(), []int{8, 1}
+	return file_core_v1_chat_proto_rawDescGZIP(), []int{10, 1}
 }
 
 func (x *SendResponse_Refused) GetReason() SendRefusal {
@@ -1294,7 +1591,7 @@ type SendAttachmentResponse_Queued struct {
 
 func (x *SendAttachmentResponse_Queued) Reset() {
 	*x = SendAttachmentResponse_Queued{}
-	mi := &file_core_v1_chat_proto_msgTypes[17]
+	mi := &file_core_v1_chat_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1306,7 +1603,7 @@ func (x *SendAttachmentResponse_Queued) String() string {
 func (*SendAttachmentResponse_Queued) ProtoMessage() {}
 
 func (x *SendAttachmentResponse_Queued) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_chat_proto_msgTypes[17]
+	mi := &file_core_v1_chat_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1319,7 +1616,7 @@ func (x *SendAttachmentResponse_Queued) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SendAttachmentResponse_Queued.ProtoReflect.Descriptor instead.
 func (*SendAttachmentResponse_Queued) Descriptor() ([]byte, []int) {
-	return file_core_v1_chat_proto_rawDescGZIP(), []int{10, 0}
+	return file_core_v1_chat_proto_rawDescGZIP(), []int{12, 0}
 }
 
 func (x *SendAttachmentResponse_Queued) GetKey() string {
@@ -1340,7 +1637,7 @@ type SendAttachmentResponse_Refused struct {
 
 func (x *SendAttachmentResponse_Refused) Reset() {
 	*x = SendAttachmentResponse_Refused{}
-	mi := &file_core_v1_chat_proto_msgTypes[18]
+	mi := &file_core_v1_chat_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1352,7 +1649,7 @@ func (x *SendAttachmentResponse_Refused) String() string {
 func (*SendAttachmentResponse_Refused) ProtoMessage() {}
 
 func (x *SendAttachmentResponse_Refused) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_chat_proto_msgTypes[18]
+	mi := &file_core_v1_chat_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1365,7 +1662,7 @@ func (x *SendAttachmentResponse_Refused) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SendAttachmentResponse_Refused.ProtoReflect.Descriptor instead.
 func (*SendAttachmentResponse_Refused) Descriptor() ([]byte, []int) {
-	return file_core_v1_chat_proto_rawDescGZIP(), []int{10, 1}
+	return file_core_v1_chat_proto_rawDescGZIP(), []int{12, 1}
 }
 
 func (x *SendAttachmentResponse_Refused) GetReason() SendRefusal {
@@ -1385,7 +1682,7 @@ const file_core_v1_chat_proto_rawDesc = "" +
 	"\x13ObserveChatResponse\x12\x1a\n" +
 	"\bsnapshot\x18\x01 \x01(\bR\bsnapshot\x12$\n" +
 	"\x04rows\x18\x02 \x03(\v2\x10.core.v1.ChatRowR\x04rows\x12,\n" +
-	"\achanges\x18\x03 \x03(\v2\x12.core.v1.RowChangeR\achanges\"\xf2\x02\n" +
+	"\achanges\x18\x03 \x03(\v2\x12.core.v1.RowChangeR\achanges\"\xa2\x03\n" +
 	"\aChatRow\x12\x16\n" +
 	"\x03key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\x03key\x12\x1a\n" +
 	"\x05title\x18\x02 \x01(\tB\x04\x88\xb5\x18\x01R\x05title\x12\x1c\n" +
@@ -1398,7 +1695,19 @@ const file_core_v1_chat_proto_rawDesc = "" +
 	"\x06typing\x18\b \x03(\v2\x0f.core.v1.TypistR\x06typing\x12=\n" +
 	"\fcapabilities\x18\t \x01(\v2\x19.core.v1.ChatCapabilitiesR\fcapabilities\x12 \n" +
 	"\binitials\x18\n" +
-	" \x01(\tB\x04\x88\xb5\x18\x01R\binitials\"\"\n" +
+	" \x01(\tB\x04\x88\xb5\x18\x01R\binitials\x12.\n" +
+	"\ahistory\x18\v \x01(\v2\x14.core.v1.ChatHistoryR\ahistory\"\xec\x01\n" +
+	"\vChatHistory\x12\x14\n" +
+	"\x05total\x18\x01 \x01(\x04R\x05total\x12\x16\n" +
+	"\x06loaded\x18\x02 \x01(\x04R\x06loaded\x12\x18\n" +
+	"\aloading\x18\x03 \x01(\x04R\aloading\x12'\n" +
+	"\x0ftotal_estimated\x18\x04 \x01(\bR\x0etotalEstimated\x12(\n" +
+	"\x04sync\x18\x05 \x01(\x0e2\x14.core.v1.HistorySyncR\x04sync\x126\n" +
+	"\acredits\x18\x06 \x01(\v2\x17.core.v1.HistoryCreditsH\x00R\acredits\x88\x01\x01B\n" +
+	"\n" +
+	"\b_credits\",\n" +
+	"\x0eHistoryCredits\x12\x1a\n" +
+	"\bmessages\x18\x01 \x01(\x04R\bmessages\"\"\n" +
 	"\x06Typist\x12\x18\n" +
 	"\x04name\x18\x01 \x01(\tB\x04\x88\xb5\x18\x01R\x04name\"\xec\x01\n" +
 	"\x10ChatCapabilities\x12\x12\n" +
@@ -1457,7 +1766,15 @@ const file_core_v1_chat_proto_rawDesc = "" +
 	"\x10SetTypingRequest\x12\x1f\n" +
 	"\bchat_key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\achatKey\x12\x16\n" +
 	"\x06typing\x18\x02 \x01(\bR\x06typing\"\x13\n" +
-	"\x11SetTypingResponse*\xa6\x01\n" +
+	"\x11SetTypingResponse\"b\n" +
+	"\x15SetHistorySyncRequest\x12\x1f\n" +
+	"\bchat_key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\achatKey\x12(\n" +
+	"\x04sync\x18\x02 \x01(\x0e2\x14.core.v1.HistorySyncR\x04sync\"\x18\n" +
+	"\x16SetHistorySyncResponse*\\\n" +
+	"\vHistorySync\x12\x1c\n" +
+	"\x18HISTORY_SYNC_UNSPECIFIED\x10\x00\x12\x18\n" +
+	"\x14HISTORY_SYNC_DEFAULT\x10\x01\x12\x15\n" +
+	"\x11HISTORY_SYNC_FULL\x10\x02*\xa6\x01\n" +
 	"\vSendRefusal\x12\x1c\n" +
 	"\x18SEND_REFUSAL_UNSPECIFIED\x10\x00\x12\x1f\n" +
 	"\x1bSEND_REFUSAL_CHAT_READ_ONLY\x10\x01\x12\x19\n" +
@@ -1470,14 +1787,15 @@ const file_core_v1_chat_proto_rawDesc = "" +
 	"\x15ATTACHMENT_KIND_IMAGE\x10\x02\x12\x19\n" +
 	"\x15ATTACHMENT_KIND_VIDEO\x10\x03\x12\x19\n" +
 	"\x15ATTACHMENT_KIND_AUDIO\x10\x04\x12\x19\n" +
-	"\x15ATTACHMENT_KIND_VOICE\x10\x052\xbe\x03\n" +
+	"\x15ATTACHMENT_KIND_VOICE\x10\x052\x91\x04\n" +
 	"\vChatService\x12J\n" +
 	"\vObserveChat\x12\x1b.core.v1.ObserveChatRequest\x1a\x1c.core.v1.ObserveChatResponse0\x01\x12V\n" +
 	"\x0fObserveTimeline\x12\x1f.core.v1.ObserveTimelineRequest\x1a .core.v1.ObserveTimelineResponse0\x01\x123\n" +
 	"\x04Send\x12\x14.core.v1.SendRequest\x1a\x15.core.v1.SendResponse\x12Q\n" +
 	"\x0eSendAttachment\x12\x1e.core.v1.SendAttachmentRequest\x1a\x1f.core.v1.SendAttachmentResponse\x12?\n" +
 	"\bMarkRead\x12\x18.core.v1.MarkReadRequest\x1a\x19.core.v1.MarkReadResponse\x12B\n" +
-	"\tSetTyping\x12\x19.core.v1.SetTypingRequest\x1a\x1a.core.v1.SetTypingResponseB\x85\x01\n" +
+	"\tSetTyping\x12\x19.core.v1.SetTypingRequest\x1a\x1a.core.v1.SetTypingResponse\x12Q\n" +
+	"\x0eSetHistorySync\x12\x1e.core.v1.SetHistorySyncRequest\x1a\x1f.core.v1.SetHistorySyncResponseB\x85\x01\n" +
 	"\vcom.core.v1B\tChatProtoP\x01Z.telephone.computer/core/api/gen/core/v1;corev1\xa2\x02\x03CXX\xaa\x02\aCore.V1\xca\x02\aCore\\V1\xe2\x02\x13Core\\V1\\GPBMetadata\xea\x02\bCore::V1b\x06proto3"
 
 var (
@@ -1492,66 +1810,77 @@ func file_core_v1_chat_proto_rawDescGZIP() []byte {
 	return file_core_v1_chat_proto_rawDescData
 }
 
-var file_core_v1_chat_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_core_v1_chat_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
+var file_core_v1_chat_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
+var file_core_v1_chat_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
 var file_core_v1_chat_proto_goTypes = []any{
-	(SendRefusal)(0),                       // 0: core.v1.SendRefusal
-	(AttachmentKind)(0),                    // 1: core.v1.AttachmentKind
-	(*ObserveChatRequest)(nil),             // 2: core.v1.ObserveChatRequest
-	(*ObserveChatResponse)(nil),            // 3: core.v1.ObserveChatResponse
-	(*ChatRow)(nil),                        // 4: core.v1.ChatRow
-	(*Typist)(nil),                         // 5: core.v1.Typist
-	(*ChatCapabilities)(nil),               // 6: core.v1.ChatCapabilities
-	(*ObserveTimelineRequest)(nil),         // 7: core.v1.ObserveTimelineRequest
-	(*ObserveTimelineResponse)(nil),        // 8: core.v1.ObserveTimelineResponse
-	(*SendRequest)(nil),                    // 9: core.v1.SendRequest
-	(*SendResponse)(nil),                   // 10: core.v1.SendResponse
-	(*SendAttachmentRequest)(nil),          // 11: core.v1.SendAttachmentRequest
-	(*SendAttachmentResponse)(nil),         // 12: core.v1.SendAttachmentResponse
-	(*MarkReadRequest)(nil),                // 13: core.v1.MarkReadRequest
-	(*MarkReadResponse)(nil),               // 14: core.v1.MarkReadResponse
-	(*SetTypingRequest)(nil),               // 15: core.v1.SetTypingRequest
-	(*SetTypingResponse)(nil),              // 16: core.v1.SetTypingResponse
-	(*SendResponse_Queued)(nil),            // 17: core.v1.SendResponse.Queued
-	(*SendResponse_Refused)(nil),           // 18: core.v1.SendResponse.Refused
-	(*SendAttachmentResponse_Queued)(nil),  // 19: core.v1.SendAttachmentResponse.Queued
-	(*SendAttachmentResponse_Refused)(nil), // 20: core.v1.SendAttachmentResponse.Refused
-	(*RowChange)(nil),                      // 21: core.v1.RowChange
-	(ChatKind)(0),                          // 22: core.v1.ChatKind
-	(*TimelineRow)(nil),                    // 23: core.v1.TimelineRow
+	(HistorySync)(0),                       // 0: core.v1.HistorySync
+	(SendRefusal)(0),                       // 1: core.v1.SendRefusal
+	(AttachmentKind)(0),                    // 2: core.v1.AttachmentKind
+	(*ObserveChatRequest)(nil),             // 3: core.v1.ObserveChatRequest
+	(*ObserveChatResponse)(nil),            // 4: core.v1.ObserveChatResponse
+	(*ChatRow)(nil),                        // 5: core.v1.ChatRow
+	(*ChatHistory)(nil),                    // 6: core.v1.ChatHistory
+	(*HistoryCredits)(nil),                 // 7: core.v1.HistoryCredits
+	(*Typist)(nil),                         // 8: core.v1.Typist
+	(*ChatCapabilities)(nil),               // 9: core.v1.ChatCapabilities
+	(*ObserveTimelineRequest)(nil),         // 10: core.v1.ObserveTimelineRequest
+	(*ObserveTimelineResponse)(nil),        // 11: core.v1.ObserveTimelineResponse
+	(*SendRequest)(nil),                    // 12: core.v1.SendRequest
+	(*SendResponse)(nil),                   // 13: core.v1.SendResponse
+	(*SendAttachmentRequest)(nil),          // 14: core.v1.SendAttachmentRequest
+	(*SendAttachmentResponse)(nil),         // 15: core.v1.SendAttachmentResponse
+	(*MarkReadRequest)(nil),                // 16: core.v1.MarkReadRequest
+	(*MarkReadResponse)(nil),               // 17: core.v1.MarkReadResponse
+	(*SetTypingRequest)(nil),               // 18: core.v1.SetTypingRequest
+	(*SetTypingResponse)(nil),              // 19: core.v1.SetTypingResponse
+	(*SetHistorySyncRequest)(nil),          // 20: core.v1.SetHistorySyncRequest
+	(*SetHistorySyncResponse)(nil),         // 21: core.v1.SetHistorySyncResponse
+	(*SendResponse_Queued)(nil),            // 22: core.v1.SendResponse.Queued
+	(*SendResponse_Refused)(nil),           // 23: core.v1.SendResponse.Refused
+	(*SendAttachmentResponse_Queued)(nil),  // 24: core.v1.SendAttachmentResponse.Queued
+	(*SendAttachmentResponse_Refused)(nil), // 25: core.v1.SendAttachmentResponse.Refused
+	(*RowChange)(nil),                      // 26: core.v1.RowChange
+	(ChatKind)(0),                          // 27: core.v1.ChatKind
+	(*TimelineRow)(nil),                    // 28: core.v1.TimelineRow
 }
 var file_core_v1_chat_proto_depIdxs = []int32{
-	4,  // 0: core.v1.ObserveChatResponse.rows:type_name -> core.v1.ChatRow
-	21, // 1: core.v1.ObserveChatResponse.changes:type_name -> core.v1.RowChange
-	22, // 2: core.v1.ChatRow.kind:type_name -> core.v1.ChatKind
-	5,  // 3: core.v1.ChatRow.typing:type_name -> core.v1.Typist
-	6,  // 4: core.v1.ChatRow.capabilities:type_name -> core.v1.ChatCapabilities
-	23, // 5: core.v1.ObserveTimelineResponse.rows:type_name -> core.v1.TimelineRow
-	21, // 6: core.v1.ObserveTimelineResponse.changes:type_name -> core.v1.RowChange
-	17, // 7: core.v1.SendResponse.queued:type_name -> core.v1.SendResponse.Queued
-	18, // 8: core.v1.SendResponse.refused:type_name -> core.v1.SendResponse.Refused
-	1,  // 9: core.v1.SendAttachmentRequest.kind:type_name -> core.v1.AttachmentKind
-	19, // 10: core.v1.SendAttachmentResponse.queued:type_name -> core.v1.SendAttachmentResponse.Queued
-	20, // 11: core.v1.SendAttachmentResponse.refused:type_name -> core.v1.SendAttachmentResponse.Refused
-	0,  // 12: core.v1.SendResponse.Refused.reason:type_name -> core.v1.SendRefusal
-	0,  // 13: core.v1.SendAttachmentResponse.Refused.reason:type_name -> core.v1.SendRefusal
-	2,  // 14: core.v1.ChatService.ObserveChat:input_type -> core.v1.ObserveChatRequest
-	7,  // 15: core.v1.ChatService.ObserveTimeline:input_type -> core.v1.ObserveTimelineRequest
-	9,  // 16: core.v1.ChatService.Send:input_type -> core.v1.SendRequest
-	11, // 17: core.v1.ChatService.SendAttachment:input_type -> core.v1.SendAttachmentRequest
-	13, // 18: core.v1.ChatService.MarkRead:input_type -> core.v1.MarkReadRequest
-	15, // 19: core.v1.ChatService.SetTyping:input_type -> core.v1.SetTypingRequest
-	3,  // 20: core.v1.ChatService.ObserveChat:output_type -> core.v1.ObserveChatResponse
-	8,  // 21: core.v1.ChatService.ObserveTimeline:output_type -> core.v1.ObserveTimelineResponse
-	10, // 22: core.v1.ChatService.Send:output_type -> core.v1.SendResponse
-	12, // 23: core.v1.ChatService.SendAttachment:output_type -> core.v1.SendAttachmentResponse
-	14, // 24: core.v1.ChatService.MarkRead:output_type -> core.v1.MarkReadResponse
-	16, // 25: core.v1.ChatService.SetTyping:output_type -> core.v1.SetTypingResponse
-	20, // [20:26] is the sub-list for method output_type
-	14, // [14:20] is the sub-list for method input_type
-	14, // [14:14] is the sub-list for extension type_name
-	14, // [14:14] is the sub-list for extension extendee
-	0,  // [0:14] is the sub-list for field type_name
+	5,  // 0: core.v1.ObserveChatResponse.rows:type_name -> core.v1.ChatRow
+	26, // 1: core.v1.ObserveChatResponse.changes:type_name -> core.v1.RowChange
+	27, // 2: core.v1.ChatRow.kind:type_name -> core.v1.ChatKind
+	8,  // 3: core.v1.ChatRow.typing:type_name -> core.v1.Typist
+	9,  // 4: core.v1.ChatRow.capabilities:type_name -> core.v1.ChatCapabilities
+	6,  // 5: core.v1.ChatRow.history:type_name -> core.v1.ChatHistory
+	0,  // 6: core.v1.ChatHistory.sync:type_name -> core.v1.HistorySync
+	7,  // 7: core.v1.ChatHistory.credits:type_name -> core.v1.HistoryCredits
+	28, // 8: core.v1.ObserveTimelineResponse.rows:type_name -> core.v1.TimelineRow
+	26, // 9: core.v1.ObserveTimelineResponse.changes:type_name -> core.v1.RowChange
+	22, // 10: core.v1.SendResponse.queued:type_name -> core.v1.SendResponse.Queued
+	23, // 11: core.v1.SendResponse.refused:type_name -> core.v1.SendResponse.Refused
+	2,  // 12: core.v1.SendAttachmentRequest.kind:type_name -> core.v1.AttachmentKind
+	24, // 13: core.v1.SendAttachmentResponse.queued:type_name -> core.v1.SendAttachmentResponse.Queued
+	25, // 14: core.v1.SendAttachmentResponse.refused:type_name -> core.v1.SendAttachmentResponse.Refused
+	0,  // 15: core.v1.SetHistorySyncRequest.sync:type_name -> core.v1.HistorySync
+	1,  // 16: core.v1.SendResponse.Refused.reason:type_name -> core.v1.SendRefusal
+	1,  // 17: core.v1.SendAttachmentResponse.Refused.reason:type_name -> core.v1.SendRefusal
+	3,  // 18: core.v1.ChatService.ObserveChat:input_type -> core.v1.ObserveChatRequest
+	10, // 19: core.v1.ChatService.ObserveTimeline:input_type -> core.v1.ObserveTimelineRequest
+	12, // 20: core.v1.ChatService.Send:input_type -> core.v1.SendRequest
+	14, // 21: core.v1.ChatService.SendAttachment:input_type -> core.v1.SendAttachmentRequest
+	16, // 22: core.v1.ChatService.MarkRead:input_type -> core.v1.MarkReadRequest
+	18, // 23: core.v1.ChatService.SetTyping:input_type -> core.v1.SetTypingRequest
+	20, // 24: core.v1.ChatService.SetHistorySync:input_type -> core.v1.SetHistorySyncRequest
+	4,  // 25: core.v1.ChatService.ObserveChat:output_type -> core.v1.ObserveChatResponse
+	11, // 26: core.v1.ChatService.ObserveTimeline:output_type -> core.v1.ObserveTimelineResponse
+	13, // 27: core.v1.ChatService.Send:output_type -> core.v1.SendResponse
+	15, // 28: core.v1.ChatService.SendAttachment:output_type -> core.v1.SendAttachmentResponse
+	17, // 29: core.v1.ChatService.MarkRead:output_type -> core.v1.MarkReadResponse
+	19, // 30: core.v1.ChatService.SetTyping:output_type -> core.v1.SetTypingResponse
+	21, // 31: core.v1.ChatService.SetHistorySync:output_type -> core.v1.SetHistorySyncResponse
+	25, // [25:32] is the sub-list for method output_type
+	18, // [18:25] is the sub-list for method input_type
+	18, // [18:18] is the sub-list for extension type_name
+	18, // [18:18] is the sub-list for extension extendee
+	0,  // [0:18] is the sub-list for field type_name
 }
 
 func init() { file_core_v1_chat_proto_init() }
@@ -1562,11 +1891,12 @@ func file_core_v1_chat_proto_init() {
 	file_core_v1_inbox_proto_init()
 	file_core_v1_observe_proto_init()
 	file_core_v1_timeline_proto_init()
-	file_core_v1_chat_proto_msgTypes[8].OneofWrappers = []any{
+	file_core_v1_chat_proto_msgTypes[3].OneofWrappers = []any{}
+	file_core_v1_chat_proto_msgTypes[10].OneofWrappers = []any{
 		(*SendResponse_Queued_)(nil),
 		(*SendResponse_Refused_)(nil),
 	}
-	file_core_v1_chat_proto_msgTypes[10].OneofWrappers = []any{
+	file_core_v1_chat_proto_msgTypes[12].OneofWrappers = []any{
 		(*SendAttachmentResponse_Queued_)(nil),
 		(*SendAttachmentResponse_Refused_)(nil),
 	}
@@ -1575,8 +1905,8 @@ func file_core_v1_chat_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_core_v1_chat_proto_rawDesc), len(file_core_v1_chat_proto_rawDesc)),
-			NumEnums:      2,
-			NumMessages:   19,
+			NumEnums:      3,
+			NumMessages:   23,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

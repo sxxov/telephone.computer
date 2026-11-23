@@ -3,6 +3,14 @@
 
 package computer.telephone.coreclient
 
+// HistorySync is how a chat syncs its history (C155).
+enum class HistorySync(override val number: Int) : ProtoEnum {
+    // What the network sends on its own, kept with no cap: the default.
+    DEFAULT(1),
+    // Requests to the network for older history until the chat's start, which the user chose for this chat.
+    FULL(2),
+}
+
 // SendRefusal is why the core refused a send before writing it.
 enum class SendRefusal(override val number: Int) : ProtoEnum {
     // The chat does not accept messages from this account: it left the group, or only admins may send.
@@ -112,8 +120,10 @@ data class ChatRow(
     val capabilities: ChatCapabilities,
     // The letters of the chat's name its letter avatar shows when it has no picture, worked out by the core.
     val initials: String = "",
+    // How much of the chat's history the phone holds: what the history ring draws (RFC §6.4).
+    val history: ChatHistory,
 ) : ObservedRow {
-    override fun toString(): String = "ChatRow(key=[redacted], title=[redacted], avatar=[redacted], accountKey=[redacted], networkName=${networkName}, kind=${kind}, muted=${muted}, typing=${typing}, capabilities=${capabilities}, initials=[redacted])"
+    override fun toString(): String = "ChatRow(key=[redacted], title=[redacted], avatar=[redacted], accountKey=[redacted], networkName=${networkName}, kind=${kind}, muted=${muted}, typing=${typing}, capabilities=${capabilities}, initials=[redacted], history=${history})"
 
     companion object : ProtoCodec<ChatRow> {
         override fun read(r: ProtoReader): ChatRow {
@@ -127,6 +137,7 @@ data class ChatRow(
             val typing = mutableListOf<Typist>()
             var capabilities: ChatCapabilities? = null
             var initials = ""
+            var history: ChatHistory? = null
             while (true) {
                 val tag = r.next() ?: break
                 when (tag ushr 3) {
@@ -140,10 +151,11 @@ data class ChatRow(
                     8 -> typing += r.message(Typist)
                     9 -> capabilities = r.message(ChatCapabilities)
                     10 -> initials = r.string()
+                    11 -> history = r.message(ChatHistory)
                     else -> r.skip(tag)
                 }
             }
-            return ChatRow(key = key, title = title, avatar = avatar, accountKey = accountKey, networkName = networkName, kind = required(kind, "core.v1.ChatRow.kind"), muted = muted, typing = typing, capabilities = required(capabilities, "core.v1.ChatRow.capabilities"), initials = initials)
+            return ChatRow(key = key, title = title, avatar = avatar, accountKey = accountKey, networkName = networkName, kind = required(kind, "core.v1.ChatRow.kind"), muted = muted, typing = typing, capabilities = required(capabilities, "core.v1.ChatRow.capabilities"), initials = initials, history = required(history, "core.v1.ChatRow.history"))
         }
 
         override fun write(w: ProtoWriter, value: ChatRow) {
@@ -157,6 +169,86 @@ data class ChatRow(
             for (v in value.typing) w.message(8, v, Typist)
             w.message(9, value.capabilities, ChatCapabilities)
             w.string(10, value.initials)
+            w.message(11, value.history, ChatHistory)
+        }
+    }
+}
+
+// ChatHistory is how much of one chat's history is on the phone, and how the chat syncs it. Its three numbers are the
+// history ring's arms, and each counts this chat's messages (HI-5); a message of several parts counts once.
+data class ChatHistory(
+    // The messages the network can give the phone: the faded arm. It is loaded plus loading, so while total_estimated
+    // is set it is only what the network has shown so far, and the chat holds at least this many.
+    val total: Long = 0L,
+    // The messages on the phone: the filled arm.
+    val loaded: Long = 0L,
+    // The messages the network has handed over that are not on the phone yet: the dashed arm. A request the network
+    // has not answered counts none, since nobody knows how many it brings.
+    val loading: Long = 0L,
+    // Set while the network may hold older history than it has shown, since it gives no total: the UI says the total is
+    // an estimate. Cleared once the network has said the chat has no more, when total is exact.
+    val totalEstimated: Boolean = false,
+    // How the chat syncs its history.
+    val sync: HistorySync,
+    // For a chat in a Space the user's state funds: what loading the rest of its history costs. Unset for a chat in no
+    // Space, which costs nothing.
+    val credits: HistoryCredits? = null,
+) {
+    companion object : ProtoCodec<ChatHistory> {
+        override fun read(r: ProtoReader): ChatHistory {
+            var total = 0L
+            var loaded = 0L
+            var loading = 0L
+            var totalEstimated = false
+            var sync: HistorySync? = null
+            var credits: HistoryCredits? = null
+            while (true) {
+                val tag = r.next() ?: break
+                when (tag ushr 3) {
+                    1 -> total = r.uint64()
+                    2 -> loaded = r.uint64()
+                    3 -> loading = r.uint64()
+                    4 -> totalEstimated = r.bool()
+                    5 -> sync = r.enumValue(HistorySync.entries)
+                    6 -> credits = r.message(HistoryCredits)
+                    else -> r.skip(tag)
+                }
+            }
+            return ChatHistory(total = total, loaded = loaded, loading = loading, totalEstimated = totalEstimated, sync = required(sync, "core.v1.ChatHistory.sync"), credits = credits)
+        }
+
+        override fun write(w: ProtoWriter, value: ChatHistory) {
+            w.uint64(1, value.total)
+            w.uint64(2, value.loaded)
+            w.uint64(3, value.loading)
+            w.bool(4, value.totalEstimated)
+            w.enumValue(5, value.sync)
+            value.credits?.let { w.message(6, it, HistoryCredits) }
+        }
+    }
+}
+
+// HistoryCredits is what loading the rest of a chat's history costs its Space: each message memorised is a credit
+// (C134), so it is the messages left to load. Estimated whenever ChatHistory.total is.
+data class HistoryCredits(
+    // The messages left to load: total less loaded.
+    val messages: Long = 0L,
+) {
+    companion object : ProtoCodec<HistoryCredits> {
+        override fun read(r: ProtoReader): HistoryCredits {
+            var messages = 0L
+            while (true) {
+                val tag = r.next() ?: break
+                when (tag ushr 3) {
+                    1 -> messages = r.uint64()
+                    else -> r.skip(tag)
+                }
+            }
+            return HistoryCredits(messages = messages)
+        }
+
+        override fun write(w: ProtoWriter, value: HistoryCredits) {
+            w.uint64(1, value.messages)
         }
     }
 }
@@ -640,4 +732,46 @@ data object SetTypingResponse : ProtoCodec<SetTypingResponse> {
     }
 
     override fun write(w: ProtoWriter, value: SetTypingResponse) {}
+}
+
+// SetHistorySyncRequest names the chat and how it syncs its history from now on.
+data class SetHistorySyncRequest(
+    // The chat.
+    val chatKey: String = "",
+    // How it syncs: the default, or full sync.
+    val sync: HistorySync,
+) {
+    override fun toString(): String = "SetHistorySyncRequest(chatKey=[redacted], sync=${sync})"
+
+    companion object : ProtoCodec<SetHistorySyncRequest> {
+        override fun read(r: ProtoReader): SetHistorySyncRequest {
+            var chatKey = ""
+            var sync: HistorySync? = null
+            while (true) {
+                val tag = r.next() ?: break
+                when (tag ushr 3) {
+                    1 -> chatKey = r.string()
+                    2 -> sync = r.enumValue(HistorySync.entries)
+                    else -> r.skip(tag)
+                }
+            }
+            return SetHistorySyncRequest(chatKey = chatKey, sync = required(sync, "core.v1.SetHistorySyncRequest.sync"))
+        }
+
+        override fun write(w: ProtoWriter, value: SetHistorySyncRequest) {
+            w.string(1, value.chatKey)
+            w.enumValue(2, value.sync)
+        }
+    }
+}
+
+// SetHistorySyncResponse is empty: ChatRow.history shows the chat's sync, and a full sync's progress, from now on. A
+// switch back to the default asks for nothing more, though a request already sent may still be answered.
+data object SetHistorySyncResponse : ProtoCodec<SetHistorySyncResponse> {
+    override fun read(r: ProtoReader): SetHistorySyncResponse {
+        while (true) r.skip(r.next() ?: break)
+        return this
+    }
+
+    override fun write(w: ProtoWriter, value: SetHistorySyncResponse) {}
 }

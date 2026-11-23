@@ -3,6 +3,14 @@
 
 import Foundation
 
+/// HistorySync is how a chat syncs its history (C155).
+public enum HistorySync: Int32, CaseIterable, Hashable, Sendable, ProtoEnum {
+    /// What the network sends on its own, kept with no cap: the default.
+    case `default` = 1
+    /// Requests to the network for older history until the chat's start, which the user chose for this chat.
+    case full = 2
+}
+
 /// SendRefusal is why the core refused a send before writing it.
 public enum SendRefusal: Int32, CaseIterable, Hashable, Sendable, ProtoEnum {
     /// The chat does not accept messages from this account: it left the group, or only admins may send.
@@ -78,8 +86,10 @@ public struct ChatRow: ObservedRow {
     public var capabilities: ChatCapabilities
     /// The letters of the chat's name its letter avatar shows when it has no picture, worked out by the core.
     public var initials: String
+    /// How much of the chat's history the phone holds: what the history ring draws (RFC §6.4).
+    public var history: ChatHistory
 
-    public init(key: String = "", title: String = "", avatar: String = "", accountKey: String = "", networkName: String = "", kind: ChatKind, muted: Bool = false, typing: [Typist] = [], capabilities: ChatCapabilities, initials: String = "") {
+    public init(key: String = "", title: String = "", avatar: String = "", accountKey: String = "", networkName: String = "", kind: ChatKind, muted: Bool = false, typing: [Typist] = [], capabilities: ChatCapabilities, initials: String = "", history: ChatHistory) {
         self.key = key
         self.title = title
         self.avatar = avatar
@@ -90,6 +100,48 @@ public struct ChatRow: ObservedRow {
         self.typing = typing
         self.capabilities = capabilities
         self.initials = initials
+        self.history = history
+    }
+}
+
+/// ChatHistory is how much of one chat's history is on the phone, and how the chat syncs it. Its three numbers are the
+/// history ring's arms, and each counts this chat's messages (HI-5); a message of several parts counts once.
+public struct ChatHistory: Hashable, Sendable {
+    /// The messages the network can give the phone: the faded arm. It is loaded plus loading, so while total_estimated
+    /// is set it is only what the network has shown so far, and the chat holds at least this many.
+    public var total: UInt64
+    /// The messages on the phone: the filled arm.
+    public var loaded: UInt64
+    /// The messages the network has handed over that are not on the phone yet: the dashed arm. A request the network
+    /// has not answered counts none, since nobody knows how many it brings.
+    public var loading: UInt64
+    /// Set while the network may hold older history than it has shown, since it gives no total: the UI says the total is
+    /// an estimate. Cleared once the network has said the chat has no more, when total is exact.
+    public var totalEstimated: Bool
+    /// How the chat syncs its history.
+    public var sync: HistorySync
+    /// For a chat in a Space the user's state funds: what loading the rest of its history costs. Unset for a chat in no
+    /// Space, which costs nothing.
+    public var credits: HistoryCredits?
+
+    public init(total: UInt64 = 0, loaded: UInt64 = 0, loading: UInt64 = 0, totalEstimated: Bool = false, sync: HistorySync, credits: HistoryCredits? = nil) {
+        self.total = total
+        self.loaded = loaded
+        self.loading = loading
+        self.totalEstimated = totalEstimated
+        self.sync = sync
+        self.credits = credits
+    }
+}
+
+/// HistoryCredits is what loading the rest of a chat's history costs its Space: each message memorised is a credit
+/// (C134), so it is the messages left to load. Estimated whenever ChatHistory.total is.
+public struct HistoryCredits: Hashable, Sendable {
+    /// The messages left to load: total less loaded.
+    public var messages: UInt64
+
+    public init(messages: UInt64 = 0) {
+        self.messages = messages
     }
 }
 
@@ -304,6 +356,25 @@ public struct SetTypingResponse: Hashable, Sendable {
     public init() {}
 }
 
+/// SetHistorySyncRequest names the chat and how it syncs its history from now on.
+public struct SetHistorySyncRequest: Hashable, Sendable {
+    /// The chat.
+    public var chatKey: String
+    /// How it syncs: the default, or full sync.
+    public var sync: HistorySync
+
+    public init(chatKey: String = "", sync: HistorySync) {
+        self.chatKey = chatKey
+        self.sync = sync
+    }
+}
+
+/// SetHistorySyncResponse is empty: ChatRow.history shows the chat's sync, and a full sync's progress, from now on. A
+/// switch back to the default asks for nothing more, though a request already sent may still be answered.
+public struct SetHistorySyncResponse: Hashable, Sendable {
+    public init() {}
+}
+
 extension ObserveChatRequest: ProtoMessage {
     init(proto r: inout ProtoReader) throws {
         var chatKey: String = ""
@@ -362,6 +433,7 @@ extension ChatRow: ProtoMessage {
         var typing: [Typist] = []
         var capabilities: ChatCapabilities? = nil
         var initials: String = ""
+        var history: ChatHistory? = nil
         while let tag = try r.next() {
             switch tag.field {
             case 1: key = try r.string()
@@ -374,10 +446,11 @@ extension ChatRow: ProtoMessage {
             case 8: typing.append(try r.message(Typist.self))
             case 9: capabilities = try r.message(ChatCapabilities.self)
             case 10: initials = try r.string()
+            case 11: history = try r.message(ChatHistory.self)
             default: try r.skip(tag.wire)
             }
         }
-        self.init(key: key, title: title, avatar: avatar, accountKey: accountKey, networkName: networkName, kind: try required(kind, "core.v1.ChatRow.kind"), muted: muted, typing: typing, capabilities: try required(capabilities, "core.v1.ChatRow.capabilities"), initials: initials)
+        self.init(key: key, title: title, avatar: avatar, accountKey: accountKey, networkName: networkName, kind: try required(kind, "core.v1.ChatRow.kind"), muted: muted, typing: typing, capabilities: try required(capabilities, "core.v1.ChatRow.capabilities"), initials: initials, history: try required(history, "core.v1.ChatRow.history"))
     }
 
     func write(to w: inout ProtoWriter) {
@@ -391,12 +464,62 @@ extension ChatRow: ProtoMessage {
         for v in typing { w.message(8, v) }
         w.message(9, capabilities)
         w.string(10, initials)
+        w.message(11, history)
     }
 }
 
 extension ChatRow: Redacting {
     public var customMirror: Mirror {
-        Mirror(self, children: ["key": Redacted(), "title": Redacted(), "avatar": Redacted(), "accountKey": Redacted(), "networkName": networkName, "kind": kind, "muted": muted, "typing": typing, "capabilities": capabilities, "initials": Redacted()], displayStyle: .struct)
+        Mirror(self, children: ["key": Redacted(), "title": Redacted(), "avatar": Redacted(), "accountKey": Redacted(), "networkName": networkName, "kind": kind, "muted": muted, "typing": typing, "capabilities": capabilities, "initials": Redacted(), "history": history], displayStyle: .struct)
+    }
+}
+
+extension ChatHistory: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        var total: UInt64 = 0
+        var loaded: UInt64 = 0
+        var loading: UInt64 = 0
+        var totalEstimated: Bool = false
+        var sync: HistorySync? = nil
+        var credits: HistoryCredits? = nil
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: total = try r.uint64()
+            case 2: loaded = try r.uint64()
+            case 3: loading = try r.uint64()
+            case 4: totalEstimated = try r.bool()
+            case 5: sync = try r.enumValue(HistorySync.self)
+            case 6: credits = try r.message(HistoryCredits.self)
+            default: try r.skip(tag.wire)
+            }
+        }
+        self.init(total: total, loaded: loaded, loading: loading, totalEstimated: totalEstimated, sync: try required(sync, "core.v1.ChatHistory.sync"), credits: credits)
+    }
+
+    func write(to w: inout ProtoWriter) {
+        w.uint64(1, total)
+        w.uint64(2, loaded)
+        w.uint64(3, loading)
+        w.bool(4, totalEstimated)
+        w.enumValue(5, sync)
+        if let v = credits { w.message(6, v) }
+    }
+}
+
+extension HistoryCredits: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        var messages: UInt64 = 0
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: messages = try r.uint64()
+            default: try r.skip(tag.wire)
+            }
+        }
+        self.init(messages: messages)
+    }
+
+    func write(to w: inout ProtoWriter) {
+        w.uint64(1, messages)
     }
 }
 
@@ -767,6 +890,41 @@ extension SetTypingRequest: Redacting {
 }
 
 extension SetTypingResponse: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        while let tag = try r.next() { try r.skip(tag.wire) }
+        self.init()
+    }
+
+    func write(to w: inout ProtoWriter) {}
+}
+
+extension SetHistorySyncRequest: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        var chatKey: String = ""
+        var sync: HistorySync? = nil
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: chatKey = try r.string()
+            case 2: sync = try r.enumValue(HistorySync.self)
+            default: try r.skip(tag.wire)
+            }
+        }
+        self.init(chatKey: chatKey, sync: try required(sync, "core.v1.SetHistorySyncRequest.sync"))
+    }
+
+    func write(to w: inout ProtoWriter) {
+        w.string(1, chatKey)
+        w.enumValue(2, sync)
+    }
+}
+
+extension SetHistorySyncRequest: Redacting {
+    public var customMirror: Mirror {
+        Mirror(self, children: ["chatKey": Redacted(), "sync": sync], displayStyle: .struct)
+    }
+}
+
+extension SetHistorySyncResponse: ProtoMessage {
     init(proto r: inout ProtoReader) throws {
         while let tag = try r.next() { try r.skip(tag.wire) }
         self.init()

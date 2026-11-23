@@ -42,7 +42,8 @@ func chatRow(chat coredb.ChatBarRow, networks map[string]string, now time.Time) 
 	return &corev1.ChatRow{Key: chat.Key, Title: chat.Title, Initials: initials(chat.Title), Avatar: chat.Avatar,
 		AccountKey: chatkey.AccountKey(chat.Network, chat.LoginID), NetworkName: networks[chat.Network],
 		Kind: chatKind(chat.Direct), Muted: !muteEnd(chat.MutedUntil, now).IsZero(),
-		Capabilities: &corev1.ChatCapabilities{}}
+		Capabilities: &corev1.ChatCapabilities{},
+		History:      &corev1.ChatHistory{Sync: corev1.HistorySync_HISTORY_SYNC_DEFAULT}}
 }
 
 // chatKind is a chat's kind as every read of a chat names it: direct for a chat with one person (bridgev2's

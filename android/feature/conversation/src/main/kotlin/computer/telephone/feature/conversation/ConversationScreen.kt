@@ -22,8 +22,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import computer.telephone.coreclient.ChatCapabilities
+import computer.telephone.coreclient.ChatHistory
 import computer.telephone.coreclient.ChatKind
 import computer.telephone.coreclient.ChatRow
+import computer.telephone.coreclient.HistorySync
 import computer.telephone.coreclient.MediaKind
 import computer.telephone.coreclient.MemoryMark
 import computer.telephone.coreclient.MessageStatus
@@ -173,7 +175,13 @@ private fun ConversationScreenWaitingPreview() {
 }
 
 private val sampleChat =
-    ChatRow(title = "Book club", initials = "BC", kind = ChatKind.GROUP, capabilities = ChatCapabilities())
+    ChatRow(
+        title = "Book club",
+        initials = "BC",
+        kind = ChatKind.GROUP,
+        capabilities = ChatCapabilities(),
+        history = ChatHistory(sync = HistorySync.DEFAULT),
+    )
 
 private val sampleRows =
     listOf(

@@ -51,6 +51,9 @@ interface CoreAPI {
     suspend fun markRead(request: MarkReadRequest)
     // SetTyping tells the chat the user is typing, or has stopped, where the chat shows typing.
     suspend fun setTyping(request: SetTypingRequest)
+    // SetHistorySync switches the chat between the default sync and full sync (RFC §5.3, HI-5). Full sync asks the
+    // network for older history, again and again, until the chat's start; ChatRow.history shows it move.
+    suspend fun setHistorySync(request: SetHistorySyncRequest)
     // ObserveContacts streams a login's contacts that match a query, ordered by name: the connector's contact list for
     // no query, else its user search.
     fun observeContacts(request: ObserveContactsRequest): Flow<Observed<ContactRow>>
@@ -157,6 +160,10 @@ class CoreAPIClient(private val transport: CoreTransport) : CoreAPI {
 
     override suspend fun setTyping(request: SetTypingRequest) {
         transport.unary("/core.v1.ChatService/SetTyping", request, SetTypingRequest, SetTypingResponse)
+    }
+
+    override suspend fun setHistorySync(request: SetHistorySyncRequest) {
+        transport.unary("/core.v1.ChatService/SetHistorySync", request, SetHistorySyncRequest, SetHistorySyncResponse)
     }
 
     override fun observeContacts(request: ObserveContactsRequest): Flow<Observed<ContactRow>> =
@@ -281,6 +288,10 @@ class FakeCoreAPI : CoreAPI {
     var onSetTyping: suspend (SetTypingRequest) -> Unit = { throw CoreAPIException.Unimplemented("setTyping") }
 
     override suspend fun setTyping(request: SetTypingRequest) = onSetTyping(request)
+
+    var onSetHistorySync: suspend (SetHistorySyncRequest) -> Unit = { throw CoreAPIException.Unimplemented("setHistorySync") }
+
+    override suspend fun setHistorySync(request: SetHistorySyncRequest) = onSetHistorySync(request)
 
     var onObserveContacts: (ObserveContactsRequest) -> Flow<Observed<ContactRow>> = { flow { throw CoreAPIException.Unimplemented("observeContacts") } }
 

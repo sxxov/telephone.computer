@@ -41,6 +41,9 @@ CHECK (<column> IN ('all', 'unread', 'groups', 'archived') /* enum core.v1.Inbox
 -- core.v1.ChatKind
 CHECK (<column> IN ('direct', 'group') /* enum core.v1.ChatKind */)
 
+-- core.v1.HistorySync
+CHECK (<column> IN ('default', 'full') /* enum core.v1.HistorySync */)
+
 -- core.v1.SendRefusal
 CHECK (<column> IN ('chat_read_only', 'too_long', 'too_large', 'kind_not_allowed') /* enum core.v1.SendRefusal */)
 

@@ -24,6 +24,9 @@ service ChatService {
   rpc MarkRead(MarkReadRequest) returns (MarkReadResponse);
   // SetTyping tells the chat the user is typing, or has stopped, where the chat shows typing.
   rpc SetTyping(SetTypingRequest) returns (SetTypingResponse);
+  // SetHistorySync switches the chat between the default sync and full sync (RFC §5.3, HI-5). Full sync asks the
+  // network for older history, again and again, until the chat's start; ChatRow.history shows it move.
+  rpc SetHistorySync(SetHistorySyncRequest) returns (SetHistorySyncResponse);
 }
 
 // ObserveChatRequest names the chat to observe.
@@ -65,6 +68,45 @@ message ChatRow {
   ChatCapabilities capabilities = 9;
   // The letters of the chat's name its letter avatar shows when it has no picture, worked out by the core.
   string initials = 10 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
+  // How much of the chat's history the phone holds: what the history ring draws (RFC §6.4).
+  ChatHistory history = 11;
+}
+
+// ChatHistory is how much of one chat's history is on the phone, and how the chat syncs it. Its three numbers are the
+// history ring's arms, and each counts this chat's messages (HI-5); a message of several parts counts once.
+message ChatHistory {
+  // The messages the network can give the phone: the faded arm. It is loaded plus loading, so while total_estimated
+  // is set it is only what the network has shown so far, and the chat holds at least this many.
+  uint64 total = 1;
+  // The messages on the phone: the filled arm.
+  uint64 loaded = 2;
+  // The messages the network has handed over that are not on the phone yet: the dashed arm. A request the network
+  // has not answered counts none, since nobody knows how many it brings.
+  uint64 loading = 3;
+  // Set while the network may hold older history than it has shown, since it gives no total: the UI says the total is
+  // an estimate. Cleared once the network has said the chat has no more, when total is exact.
+  bool total_estimated = 4;
+  // How the chat syncs its history.
+  HistorySync sync = 5;
+  // For a chat in a Space the user's state funds: what loading the rest of its history costs. Unset for a chat in no
+  // Space, which costs nothing.
+  optional HistoryCredits credits = 6;
+}
+
+// HistoryCredits is what loading the rest of a chat's history costs its Space: each message memorised is a credit
+// (C134), so it is the messages left to load. Estimated whenever ChatHistory.total is.
+message HistoryCredits {
+  // The messages left to load: total less loaded.
+  uint64 messages = 1;
+}
+
+// HistorySync is how a chat syncs its history (C155).
+enum HistorySync {
+  HISTORY_SYNC_UNSPECIFIED = 0;
+  // What the network sends on its own, kept with no cap: the default.
+  HISTORY_SYNC_DEFAULT = 1;
+  // Requests to the network for older history until the chat's start, which the user chose for this chat.
+  HISTORY_SYNC_FULL = 2;
 }
 
 // Typist is someone typing in a chat.
@@ -238,3 +280,15 @@ message SetTypingRequest {
 
 // SetTypingResponse is empty: typing is sent at most once a few seconds, and never queued.
 message SetTypingResponse {}
+
+// SetHistorySyncRequest names the chat and how it syncs its history from now on.
+message SetHistorySyncRequest {
+  // The chat.
+  string chat_key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  // How it syncs: the default, or full sync.
+  HistorySync sync = 2;
+}
+
+// SetHistorySyncResponse is empty: ChatRow.history shows the chat's sync, and a full sync's progress, from now on. A
+// switch back to the default asks for nothing more, though a request already sent may still be answered.
+message SetHistorySyncResponse {}
