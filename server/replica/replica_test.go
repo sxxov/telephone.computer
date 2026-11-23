@@ -39,7 +39,7 @@ func newReplica(bucket, dir string) *replica.Replica {
 
 // rows counts the rows of user's tenant file in dir.
 func rows(ctx context.Context, dir, user string) (int, error) {
-	found, err := disk.ReadRows(ctx, store.TenantPath(dir, user))
+	found, err := disk.ReadRows(ctx, store.FormatTenantFilePath(dir, user))
 	return len(found), err
 }
 
@@ -55,7 +55,7 @@ func copyTime(bucket, user string) (time.Time, error) {
 // hold locks user's file in dir against readers too, in a connection of its own, until release, so a pass copying the
 // file waits for it. In WAL mode only the exclusive locking mode keeps readers out.
 func hold(ctx context.Context, dir, user string) (release func() error, err error) {
-	db, err := sql.Open("sqlite", store.TenantPath(dir, user))
+	db, err := sql.Open("sqlite", store.FormatTenantFilePath(dir, user))
 	if err != nil {
 		return nil, err
 	}
@@ -82,8 +82,8 @@ func hold(ctx context.Context, dir, user string) (release func() error, err erro
 // The file system dates SQLite's writes by the real clock, though, decades ahead of the bubble's, so in a bubble every
 // pass counts every file SQLite wrote as changed.
 func changeTwo(ctx context.Context, dir string) error {
-	return errors.Join(disk.AddRow(ctx, store.TenantPath(dir, users[1]), "changed"),
-		disk.AddRow(ctx, store.TenantPath(dir, users[2]), "changed"))
+	return errors.Join(disk.AddRow(ctx, store.FormatTenantFilePath(dir, users[1]), "changed"),
+		disk.AddRow(ctx, store.FormatTenantFilePath(dir, users[2]), "changed"))
 }
 
 // What a pass copies comes back whole on a new volume: control.db last, every tenant file, each with its rows.
@@ -105,12 +105,12 @@ func TestARestoreBringsBackEveryFileAPassCopied(t *testing.T) {
 		t.Fatalf("Restore copied %v; want control.db and %d tenant files", restored, len(users))
 	}
 	for _, user := range users {
-		found, err := disk.ReadRows(t.Context(), store.TenantPath(fresh, user))
+		found, err := disk.ReadRows(t.Context(), store.FormatTenantFilePath(fresh, user))
 		if err != nil || !slices.Equal(found, []string{user}) {
 			t.Errorf("%s's restored file holds %q, %v; want its row", user, found, err)
 		}
 	}
-	control, err := store.OpenControl(t.Context(), filepath.Join(fresh, store.ControlName))
+	control, err := store.OpenControl(t.Context(), filepath.Join(fresh, store.ControlFile))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -180,10 +180,10 @@ func TestARestoreRemovesAStaleWAL(t *testing.T) {
 	t.Parallel()
 	bucket, lost, fresh := t.TempDir(), t.TempDir(), t.TempDir()
 	if err := errors.Join(volume(t.Context(), lost), newReplica(bucket, lost).Sync(t.Context()),
-		os.Mkdir(filepath.Join(fresh, store.TenantsName), 0o700)); err != nil {
+		os.Mkdir(filepath.Join(fresh, store.TenantFiles), 0o700)); err != nil {
 		t.Fatal(err)
 	}
-	stale, _ := store.SideFiles(store.TenantPath(fresh, users[0]))
+	stale, _ := store.SideFiles(store.FormatTenantFilePath(fresh, users[0]))
 	if err := os.WriteFile(stale, []byte(strings.Repeat("not this file's frames", 100)), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -209,8 +209,8 @@ func TestAPassCopiesWhatChangedSinceTheLastPassAcrossARestart(t *testing.T) {
 	}
 	through := first.Status().Passes[replica.TenantsSet].Through
 	rounded := through.Add(-time.Second)
-	if err := errors.Join(disk.AddRow(t.Context(), store.TenantPath(dir, users[1]), "again"),
-		os.Chtimes(store.TenantPath(dir, users[2]), rounded, rounded)); err != nil {
+	if err := errors.Join(disk.AddRow(t.Context(), store.FormatTenantFilePath(dir, users[1]), "again"),
+		os.Chtimes(store.FormatTenantFilePath(dir, users[2]), rounded, rounded)); err != nil {
 		t.Fatal(err)
 	}
 	restarted := newReplica(bucket, dir)
@@ -221,7 +221,7 @@ func TestAPassCopiesWhatChangedSinceTheLastPassAcrossARestart(t *testing.T) {
 	if got := passes[replica.TenantsSet].Copied.Files; got != 2 {
 		t.Errorf("after a restart, a pass copied %d tenant files; want the changed one and the one dated just before", got)
 	}
-	if got := passes[store.ControlName]; got.Copied.Files != 0 || !got.Through.After(through) {
+	if got := passes[store.ControlFile]; got.Copied.Files != 0 || !got.Through.After(through) {
 		t.Errorf("after a restart, the control.db pass %+v; want nothing copied, through a later time", got)
 	}
 }
@@ -235,7 +235,7 @@ func TestACopyMadeWhileAFileIsWrittenIsConsistent(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := newReplica(bucket, dir)
-	db, err := store.OpenTenant(t.Context(), store.TenantPath(dir, users[0]))
+	db, err := store.OpenTenant(t.Context(), store.FormatTenantFilePath(dir, users[0]))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -26,7 +26,7 @@
 // The answer carries the summary once the run finished within wait_ms, and the receipt only once the bucket holds
 // copies of both files taken after both rows committed (RFC §7.2); until then it is pending, with when to upload again.
 // That is counted in passes, not timed: once its last commit returns, a run counts each set's passes begun
-// (replica.Begun), and a later pass of each that copied all it tried holds the window (replica.Status.Holds). A window
+// (replica.CountPasses), and a later pass of each that copied all it tried holds the window (replica.Status.Holds). A window
 // whose rows committed before the boot is held once each set has had such a pass since the boot. Every row the run
 // writes is stamped from the Grant's At, the instant the call was admitted, never a device's time.
 //
@@ -121,11 +121,11 @@ type Service struct {
 	// held across a read: admission reads a Space's usage outside it and admits against the read only while the Space's
 	// releases are as it found them (admit).
 	mu      sync.Mutex
-	flights map[flightKey]*flight
+	flights map[admitFlightKey]*admitFlight
 	// landings are, for each window a run committed since the boot and no answer has yet given the receipt of, each
 	// set's passes begun once its commits returned.
-	landings map[flightKey]replica.Passes
-	lanes    map[laneKey]*lane
+	landings map[admitFlightKey]replica.Passes
+	lanes    map[runLaneKey]*runLane
 	reserved map[string]int64
 	// released counts, by Space, the reservations that runs have released since the boot, each after its commit.
 	released map[string]int
@@ -138,8 +138,8 @@ func New(control *sqltx.File, tenants *store.Tenants, boot time.Time, models *ll
 	logger *slog.Logger,
 ) *Service {
 	return &Service{control: control, tenants: tenants, boot: boot, models: models, copies: copies, logger: logger,
-		flights: map[flightKey]*flight{}, lanes: map[laneKey]*lane{}, reserved: map[string]int64{},
-		released: map[string]int{}, landings: map[flightKey]replica.Passes{}}
+		flights: map[admitFlightKey]*admitFlight{}, lanes: map[runLaneKey]*runLane{}, reserved: map[string]int64{},
+		released: map[string]int{}, landings: map[admitFlightKey]replica.Passes{}}
 }
 
 // Key is the window_key the server keys an upload by: shared/window's Key of what it carries.
@@ -161,7 +161,7 @@ func (s *Service) UploadWindow(ctx context.Context, req apiv1server.UploadWindow
 ) {
 	req.WindowKey = Key(req)
 	user := session.CallerOf(ctx).User
-	key := flightKey{user, req.WindowKey}
+	key := admitFlightKey{user, req.WindowKey}
 	g, committed, err := s.granted(ctx, user, req.ChatKey, req.WindowKey)
 	if err != nil {
 		return nil, err
@@ -212,7 +212,7 @@ type outcome struct {
 
 // answer is the call's answer to o, the window key names: the summary, with the receipt once the bucket holds both
 // rows.
-func (s *Service) answer(key flightKey, o outcome, err error) (*apiv1.UploadWindowResponse, error) {
+func (s *Service) answer(key admitFlightKey, o outcome, err error) (*apiv1.UploadWindowResponse, error) {
 	switch {
 	case err != nil:
 		return nil, err
@@ -238,7 +238,7 @@ func summarised(res *apiv1.UploadWindowResponse, o outcome) *apiv1.UploadWindowR
 }
 
 // counted says whether a run since the boot counted the window's landing, which no answer has given the receipt of.
-func (s *Service) counted(key flightKey) bool {
+func (s *Service) counted(key admitFlightKey) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	_, ok := s.landings[key]
@@ -248,7 +248,7 @@ func (s *Service) counted(key flightKey) bool {
 // landed says whether the bucket holds the window o's rows: from before the boot, once each set has had a whole pass
 // since; from since, once a pass of each set that began after the run's commits has. Once it does, the window's landing
 // is forgotten, since the device that is told forgets the window; another device's upload of it then runs again.
-func (s *Service) landed(key flightKey, o outcome) bool {
+func (s *Service) landed(key admitFlightKey, o outcome) bool {
 	status := s.copies.Status()
 	if o.committed < s.boot.UnixMilli() {
 		return status.Holds(nil)
@@ -367,3 +367,39 @@ func (s *Service) let(ctx context.Context, release func() error) {
 		s.logger.ErrorContext(ctx, NotClosed, logging.Attr.Err(err))
 	}
 }
+
+// read reads user's tenant file in one transaction, fn's.
+func (s *Service) read(ctx context.Context, user string, fn func(*tenantdb.Queries) error) error {
+	f, release, err := s.tenants.Open(ctx, user)
+	if err != nil {
+		return err
+	}
+	defer s.let(ctx, release)
+	return f.Read(ctx, func(tx *sql.Tx) error { return fn(tenantdb.New(tx)) })
+}
+
+// erase deletes from user's tenant file in one transaction, change's, and truncates the WAL (sqltx's Erase), then
+// returns once the bucket holds the file (replica.Hold), so that neither the disk nor a restore keeps what it deleted.
+// It takes no lane: the file's one writer orders it against a window's commit, which leaves out what it deleted.
+func (s *Service) erase(ctx context.Context, user string, change func(*tenantdb.Queries) error) error {
+	f, release, err := s.tenants.Open(ctx, user)
+	if err != nil {
+		return err
+	}
+	defer s.let(ctx, release)
+	err = f.Erase(ctx, func(tx *sql.Tx) error { return change(tenantdb.New(tx)) })
+	switch {
+	case err == nil:
+		return s.copies.Hold(ctx, user)
+	case !errors.Is(err, sqltx.ErrNotTruncated):
+		return err
+	case ctx.Err() != nil:
+		return ctx.Err()
+	}
+	s.logger.ErrorContext(ctx, NotScrubbed, logging.Attr.Err(err))
+	return connect.NewError(connect.CodeUnavailable, ErrNotScrubbed)
+}
+
+// commitTime is now in Unix milliseconds, read inside the transaction it stamps, which tells a row from before the
+// boot.
+func commitTime() int64 { return time.Now().UnixMilli() }

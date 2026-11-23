@@ -112,9 +112,9 @@ type provider struct {
 	secret sensitive.Secret
 }
 
-// New returns a Checker for the providers cfg offers, which fetches Apple's and Google's keys through client and logs
-// a fetch that fails through logger. It holds Google's keys whether or not it offers Google sign-in, for Pushes.
-// Unless restored is zero, the time the data directory was last restored from its backup (replica.RestoredAt), it
+// New returns a Checker for the providers cfg offers, which fetches Apple's and Google's keys through client and logs a
+// fetch that fails through logger. It holds Google's keys whether or not it offers Google sign-in, for Pushes. Unless
+// restored is zero, the time the data directory was last restored from its backup (replica.ReadRestoredMarker), it
 // refuses every token issued before then, give or take the leeway: the lost host may have taken its nonce after the
 // last copy, so the restored server would take it again (RFC §7.2).
 func New(cfg config.Identity, restored time.Time, client *http.Client, logger *slog.Logger) *Checker {

@@ -12,8 +12,8 @@ import (
 	apiv1 "telephone.computer/shared/gen/api/v1"
 )
 
-// View is what a user sees of the Spaces they are a member of at an instant, as GetState answers it.
-type View struct {
+// SpacesView is what a user sees of the Spaces they are a member of at an instant, as GetState answers it.
+type SpacesView struct {
 	// Spaces is each Space, oldest first: with every member and the user's role, the chats the user assigned to it one
 	// by one, their Select All, its paid period while it is paid for, its colour and memory import, and, to its owner
 	// and admins, its live invites and link and its pending join requests.
@@ -34,26 +34,26 @@ type View struct {
 // at the instant it reads the clock. It decides nothing: a member sees their Spaces' members and their own
 // assignments alone, an owner or admin the invites and requests too, and which Spaces are paid for, and what they
 // fund, are the rows of Funding that Check reads too.
-func Spaces(ctx context.Context, tx *sql.Tx, user string) (View, error) {
+func Spaces(ctx context.Context, tx *sql.Tx, user string) (SpacesView, error) {
 	now := time.Now()
 	q := authzdb.New(tx)
 	rows, err := q.UserSpaces(ctx, user)
 	if err != nil {
-		return View{}, err
+		return SpacesView{}, err
 	}
 	members, err := q.UserSpaceMembers(ctx, user)
 	if err != nil {
-		return View{}, err
+		return SpacesView{}, err
 	}
 	assigned, err := q.UserAssignments(ctx, user)
 	if err != nil {
-		return View{}, err
+		return SpacesView{}, err
 	}
 	funding, err := q.Funding(ctx, authzdb.FundingParams{UserID: user, Now: now.UnixMilli()})
 	if err != nil {
-		return View{}, err
+		return SpacesView{}, err
 	}
-	v := View{Spaces: make([]*apiv1.Space, 0, len(rows)), Funded: &apiv1.FundedChats{}, At: now}
+	v := SpacesView{Spaces: make([]*apiv1.Space, 0, len(rows)), Funded: &apiv1.FundedChats{}, At: now}
 	byID := make(map[string]*apiv1.Space, len(rows))
 	for _, row := range rows {
 		s := &apiv1.Space{
@@ -66,8 +66,8 @@ func Spaces(ctx context.Context, tx *sql.Tx, user string) (View, error) {
 		v.Spaces = append(v.Spaces, s)
 		byID[row.ID] = s
 	}
-	if err := v.managed(ctx, q, user, now, byID); err != nil {
-		return View{}, err
+	if err := v.addManaged(ctx, q, user, now, byID); err != nil {
+		return SpacesView{}, err
 	}
 	for _, m := range members {
 		byID[m.SpaceID].Members = append(byID[m.SpaceID].Members, &apiv1.SpaceMember{
@@ -86,7 +86,7 @@ func Spaces(ctx context.Context, tx *sql.Tx, user string) (View, error) {
 		// the Space's own row: it is paid for now
 		paid := &apiv1.Entitlement{}
 		if row.Until.Valid {
-			paid.Until = v.ends(row.Until.Int64)
+			paid.Until = v.countEnd(row.Until.Int64)
 		}
 		byID[row.SpaceID].Entitlement = paid
 		v.Funded.SelectAll = v.Funded.SelectAll || funds(row, "") // the row funds every chat, a chat named by none too
@@ -97,19 +97,19 @@ func Spaces(ctx context.Context, tx *sql.Tx, user string) (View, error) {
 	}
 	invitations, err := q.Invitations(ctx, authzdb.InvitationsParams{UserID: user, Now: now.UnixMilli()})
 	if err != nil {
-		return View{}, err
+		return SpacesView{}, err
 	}
 	for _, i := range invitations {
 		v.Invitations = append(v.Invitations, &apiv1.Invitation{
-			Id: i.ID, SpaceId: i.SpaceID, SpaceName: i.Name, ExpiresAt: v.ends(i.ExpiresAt),
+			Id: i.ID, SpaceId: i.SpaceID, SpaceName: i.Name, ExpiresAt: v.countEnd(i.ExpiresAt),
 		})
 	}
 	return v, nil
 }
 
-// managed adds to each Space in byID that user is its owner or an admin of its live invites and link and its pending
+// addManaged adds to each Space in byID that user is its owner or an admin of its live invites and link and its pending
 // join requests, as they stand at now.
-func (v *View) managed(ctx context.Context, q *authzdb.Queries, user string, now time.Time,
+func (v *SpacesView) addManaged(ctx context.Context, q *authzdb.Queries, user string, now time.Time,
 	byID map[string]*apiv1.Space,
 ) error {
 	invites, err := q.ManagedInvites(ctx, authzdb.ManagedInvitesParams{UserID: user, Now: now.UnixMilli()})
@@ -118,7 +118,7 @@ func (v *View) managed(ctx context.Context, q *authzdb.Queries, user string, now
 	}
 	for _, i := range invites {
 		byID[i.SpaceID].Invites = append(byID[i.SpaceID].Invites, &apiv1.SpaceInvite{
-			Id: i.ID, Email: i.Email, ExpiresAt: v.ends(i.ExpiresAt),
+			Id: i.ID, Email: i.Email, ExpiresAt: v.countEnd(i.ExpiresAt),
 		})
 	}
 	links, err := q.ManagedLinks(ctx, authzdb.ManagedLinksParams{UserID: user, Now: now.UnixMilli()})
@@ -126,7 +126,7 @@ func (v *View) managed(ctx context.Context, q *authzdb.Queries, user string, now
 		return err
 	}
 	for _, l := range links {
-		byID[l.SpaceID].LinkExpiresAt = v.ends(l.ExpiresAt)
+		byID[l.SpaceID].LinkExpiresAt = v.countEnd(l.ExpiresAt)
 	}
 	requests, err := q.ManagedJoinRequests(ctx, user)
 	if err != nil {
@@ -140,11 +140,46 @@ func (v *View) managed(ctx context.Context, q *authzdb.Queries, user string, now
 	return nil
 }
 
-// ends is an instant the view stops holding at, in Unix milliseconds, which it counts toward Until.
-func (v *View) ends(at int64) *timestamppb.Timestamp {
+// countEnd counts an instant the view stops holding at, in Unix milliseconds, which it counts toward Until.
+func (v *SpacesView) countEnd(at int64) *timestamppb.Timestamp {
 	until := time.UnixMilli(at)
 	if v.Until.IsZero() || until.Before(v.Until) {
 		v.Until = until
 	}
 	return timestamppb.New(until)
+}
+
+// DepartSpaces deletes user's account through tx, the deletion's transaction, by calling leave, which removes their
+// memberships through the cascade. Every Space they are in must grant them Leave first, so an owner is refused as
+// Leave refuses them, FailedPrecondition wrapping ErrOwnerStays, until they transfer the Space or delete it (C126,
+// ID-5). After leave it moves the state of the members left in each, at its Grant's instant, so the others learn they
+// left and no doorbell rings a device the deletion removed.
+func DepartSpaces(ctx context.Context, tx *sql.Tx, user string, leave func() error) error {
+	spaces, err := authzdb.New(tx).UserSpaces(ctx, user)
+	if err != nil {
+		return err
+	}
+	grants := make([]Grant, 0, len(spaces))
+	for _, s := range spaces {
+		g, err := Check(ctx, tx, user, Leave, Resource{Space: s.ID})
+		if err != nil {
+			return err
+		}
+		grants = append(grants, g)
+	}
+	if err := leave(); err != nil {
+		return err
+	}
+	for _, g := range grants {
+		if err := BumpMembers(ctx, tx, g.Space(), g.At()); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// DeleteSpace deletes g's Space, and with it its members, assignments, invites, link, requests and entitlement.
+func DeleteSpace(ctx context.Context, tx *sql.Tx, g Grant) (bool, error) {
+	n, err := authzdb.New(tx).DeleteSpace(ctx, g.d.space)
+	return n > 0, err
 }

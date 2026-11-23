@@ -28,7 +28,7 @@ type Pushes struct {
 
 // Pushes returns the check of the pushes of the Play push subscription cfg names, through c's copy of Google's keys,
 // which a Google sign-in shares.
-func (c *Checker) Pushes(cfg config.Play) *Pushes {
+func (c *Checker) Pushes(cfg config.PlayStore) *Pushes {
 	return &Pushes{
 		provider: provider{
 			issuers: googleIssuers, audiences: jwt.Audience{cfg.PushAudience}, algorithm: jose.RS256, key: c.google.key,

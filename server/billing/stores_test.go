@@ -61,9 +61,9 @@ func appStoreClient(client *http.Client) *appStoreAPI {
 	return &appStoreAPI{client: client, bundleID: bundle, keyID: keyID, issuerID: issuerID, key: secretPEM(appStoreKey)}
 }
 
-func playClient(client *http.Client) *playAPI {
+func playClient(client *http.Client) *playStoreAPI {
 	account := config.ServiceAccount{Email: account, Key: secretPEM(playKey)}
-	return &playAPI{client: client, packageName: packageName, tokens: google.New(account, playScope, client)}
+	return &playStoreAPI{client: client, packageName: packageName, tokens: google.New(account, playStoreScope, client)}
 }
 
 // The App Store Server API's token is a JWT the App Store Connect key signs, naming the key, its issuer and the app,
@@ -198,7 +198,7 @@ func tokenExchange(now time.Time, access string) stub.Exchange {
 // purchaseRead is the Play Developer API answering a read of the purchase under token.
 func purchaseRead(token string, status int, body string) stub.Exchange {
 	return stub.Exchange{
-		Request: stub.Request{Method: http.MethodGet, URL: PlayAPI + "/androidpublisher/v3/applications/" +
+		Request: stub.Request{Method: http.MethodGet, URL: PlayStoreAPI + "/androidpublisher/v3/applications/" +
 			packageName + "/purchases/subscriptionsv2/tokens/" + token},
 		Response: stub.Response{Status: status, Body: stub.Body(body)},
 	}
@@ -218,7 +218,7 @@ func TestPlayPurchasesAreReadWithAnAccessTokenHeldUntilItEnds(t *testing.T) {
 		p := playClient(stubbed)
 		for _, wait := range []time.Duration{0, time.Until(renewed) - time.Second, time.Second} {
 			time.Sleep(wait)
-			body, found, err := p.purchase(t.Context(), purchaseToken)
+			body, found, err := p.readPurchase(t.Context(), purchaseToken)
 			if string(body) != purchase || !found || err != nil {
 				t.Fatalf("purchase = %s, %v, %v; want the purchase", body, found, err)
 			}
@@ -247,7 +247,7 @@ func TestPlayReadsAtOnceShareOneAccessToken(t *testing.T) {
 		errs := make(chan error, reads)
 		for i := range reads {
 			go func() {
-				_, _, err := p.purchase(t.Context(), fmt.Sprint("token-", i))
+				_, _, err := p.readPurchase(t.Context(), fmt.Sprint("token-", i))
 				errs <- err
 			}()
 		}
@@ -287,11 +287,11 @@ func TestPlayPurchaseReadsThatFail(t *testing.T) {
 				}
 				exchanges = append(exchanges, purchaseRead("next", 404, ""))
 				p := playClient(stub.New(t, exchanges...))
-				body, found, err := p.purchase(t.Context(), purchaseToken)
+				body, found, err := p.readPurchase(t.Context(), purchaseToken)
 				if body != nil || found || !errors.Is(err, tc.err) {
 					t.Errorf("purchase = %s, %v, %v; want none, %v", body, found, err, tc.err)
 				}
-				if _, _, err := p.purchase(t.Context(), "next"); err != nil {
+				if _, _, err := p.readPurchase(t.Context(), "next"); err != nil {
 					t.Errorf("the next read failed: %v", err)
 				}
 			})
@@ -312,11 +312,11 @@ func TestPlayAccessFailuresAndPrintingTheClient(t *testing.T) {
 			purchaseRead(purchaseToken, 404, ""))
 		p := playClient(stubbed)
 		for range 2 {
-			if _, _, err := p.purchase(t.Context(), purchaseToken); !errors.Is(err, ErrStoreUnavailable) {
+			if _, _, err := p.readPurchase(t.Context(), purchaseToken); !errors.Is(err, ErrStoreUnavailable) {
 				t.Errorf("a read without an access token failed with %v; want ErrStoreUnavailable", err)
 			}
 		}
-		if _, _, err := p.purchase(t.Context(), purchaseToken); err != nil {
+		if _, _, err := p.readPurchase(t.Context(), purchaseToken); err != nil {
 			t.Fatal(err)
 		}
 		a := appStoreClient(nil)

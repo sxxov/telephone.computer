@@ -78,7 +78,7 @@ func check(now, start time.Time, percent int, diskErr error, status replica.Stat
 	}
 	for name, p := range status.Passes {
 		limit := TenantsLag
-		if name == store.ControlName {
+		if name == store.ControlFile {
 			limit = ControlLag
 		}
 		since := p.Through

@@ -13,34 +13,36 @@ import (
 )
 
 const (
-	// ControlName is control.db's file name in the data directory.
-	ControlName = "control.db"
-	// TenantsName is the directory of tenant files in the data directory.
-	TenantsName = "tenants"
-	// Partial ends the name of a file WriteFile is writing beside its place. A boot finds one only when a process was
+	// ControlFile is control.db's file name in the data directory.
+	ControlFile = "control.db"
+	// TenantFiles is the directory of tenant files in the data directory.
+	TenantFiles = "tenants"
+	// PartialFile ends the name of a file WriteFile is writing beside its place. A boot finds one only when a process was
 	// killed while writing it.
-	Partial = ".partial"
+	PartialFile = ".partial"
 )
 
 // tenantSuffix ends every tenant file's name, after its user's id.
 const tenantSuffix = ".db"
 
-// TenantName is the file name of user's tenant file in TenantsName.
-func TenantName(user string) string { return user + tenantSuffix }
+// FormatTenantFile is the file name of user's tenant file in TenantFiles.
+func FormatTenantFile(user string) string { return user + tenantSuffix }
 
-// TenantPath is the path of user's tenant file in the data directory dir.
-func TenantPath(dir, user string) string { return filepath.Join(dir, TenantsName, TenantName(user)) }
+// FormatTenantFilePath is the path of user's tenant file in the data directory dir.
+func FormatTenantFilePath(dir, user string) string {
+	return filepath.Join(dir, TenantFiles, FormatTenantFile(user))
+}
 
-// User is TenantName's inverse: the user whose tenant file's name is name, and whether name ends with the suffix. It
-// checks nothing else: a name from outside the server, a key in the bucket, is the restore's to check.
-func User(name string) (string, bool) { return strings.CutSuffix(name, tenantSuffix) }
+// ParseTenantFile is FormatTenantFile's inverse: the user whose tenant file's name is name, and whether name ends with
+// the suffix. It checks nothing else: a name from outside the server, a key in the bucket, is the restore's to check.
+func ParseTenantFile(name string) (string, bool) { return strings.CutSuffix(name, tenantSuffix) }
 
-// Users returns the users with a tenant file in the data directory dir, in order.
-func Users(dir string) ([]string, error) {
-	files, err := filepath.Glob(filepath.Join(dir, TenantsName, "*"+tenantSuffix))
+// ListTenantFiles returns the users with a tenant file in the data directory dir, in order.
+func ListTenantFiles(dir string) ([]string, error) {
+	files, err := filepath.Glob(filepath.Join(dir, TenantFiles, "*"+tenantSuffix))
 	users := make([]string, 0, len(files))
 	for _, f := range files {
-		user, _ := User(filepath.Base(f))
+		user, _ := ParseTenantFile(filepath.Base(f))
 		users = append(users, user)
 	}
 	return users, err
@@ -53,7 +55,7 @@ func SideFiles(path string) (wal, shm string) { return path + "-wal", path + "-s
 // WriteFile writes r into a file beside path, syncs it, and renames it over path, so path holds either what it held
 // before or all of r. It returns how many bytes it wrote. The rename is durable once path's directory is synced.
 func WriteFile(path string, r io.Reader) (int64, error) {
-	f, err := os.OpenFile(path+Partial, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	f, err := os.OpenFile(path+PartialFile, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
 	if err != nil {
 		return 0, err
 	}
@@ -64,13 +66,14 @@ func WriteFile(path string, r io.Reader) (int64, error) {
 	if err := errors.Join(err, f.Close()); err != nil {
 		return 0, err
 	}
-	return n, os.Rename(path+Partial, path)
+	return n, os.Rename(path+PartialFile, path)
 }
 
-// Snapshot writes a consistent copy of the SQLite file at path into dst, which must not exist, with VACUUM INTO: it
-// reads in one transaction, so writers carry on, and copies no free pages. It never creates path: a file that is gone
-// is fs.ErrNotExist. The copy is in WAL mode, as every file here is kept, so opening a restored copy writes nothing.
-func Snapshot(ctx context.Context, path, dst string) error {
+// CopyFileSnapshot writes a consistent copy of the SQLite file at path into dst, which must not exist, with VACUUM
+// INTO: it reads in one transaction, so writers carry on, and copies no free pages. It never creates path: a file that
+// is gone is fs.ErrNotExist. The copy is in WAL mode, as every file here is kept, so opening a restored copy writes
+// nothing.
+func CopyFileSnapshot(ctx context.Context, path, dst string) error {
 	if err := vacuumInto(ctx, path, dst); err != nil {
 		return err
 	}

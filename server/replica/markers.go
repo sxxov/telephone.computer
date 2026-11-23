@@ -12,14 +12,14 @@ import (
 	"telephone.computer/server/store"
 )
 
-// changedSince is when a change starts to count as new for a pass to location that starts at start: the last pass's
+// readMarkerChange is when a change starts to count as new for a pass to location that starts at start: the last pass's
 // start, from its marker, less the margin. Every file is new with no last pass; with one to another location, whose
 // copy the new location lacks; and with one dated after start, when the clock is still behind where it stood at the
 // last pass. That guard covers only a pass that starts before the clock has caught up. If the clock steps back and
 // has caught up again by the next pass, a write made meanwhile and dated more than the margin before the marker is
 // missed until the file's next write; one dated within the margin of it is still copied. Catching the first would take
 // comparing wall and monotonic time through a clock seam, which RFC §9.4 rules out.
-func changedSince(marker, location string, start time.Time) (time.Time, error) {
+func readMarkerChange(marker, location string, start time.Time) (time.Time, error) {
 	held, err := os.ReadFile(marker)
 	if errors.Is(err, fs.ErrNotExist) || (err == nil && string(held) != location+"\n") {
 		return time.Time{}, nil
@@ -33,9 +33,9 @@ func changedSince(marker, location string, start time.Time) (time.Time, error) {
 	return fi.ModTime().Add(-margin), nil
 }
 
-// touch sets the marker at path to name location and to be dated t, writing it only when it names another location
-// or none.
-func touch(path, location string, t time.Time) error {
+// touchMarker sets the marker at path to name location and to be dated t, writing it only when it names another
+// location or none.
+func touchMarker(path, location string, t time.Time) error {
 	held, err := os.ReadFile(path)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
@@ -52,12 +52,12 @@ func touch(path, location string, t time.Time) error {
 // location it restored from.
 const restoredName = ".restored"
 
-// RestoredAt returns when the last restore into the data directory dir began, or zero if none ever did. The bucket's
-// copy goes back by up to a pass, so whatever the lost host did in that gap is gone, the nonces it took among them:
-// the boot refuses every ID token issued before this time (idtoken.New). The marker lasts with the volume, so a later
-// boot within a token's life refuses them still; one of a restore that died before control.db is in place is
+// ReadRestoredMarker returns when the last restore into the data directory dir began, or zero if none ever did. The
+// bucket's copy goes back by up to a pass, so whatever the lost host did in that gap is gone, the nonces it took among
+// them: the boot refuses every ID token issued before this time (idtoken.New). The marker lasts with the volume, so a
+// later boot within a token's life refuses them still; one of a restore that died before control.db is in place is
 // replaced by the next boot's, which restores again.
-func RestoredAt(dir string) (time.Time, error) {
+func ReadRestoredMarker(dir string) (time.Time, error) {
 	fi, err := os.Stat(filepath.Join(dir, restoredName))
 	if errors.Is(err, fs.ErrNotExist) {
 		return time.Time{}, nil
@@ -67,11 +67,11 @@ func RestoredAt(dir string) (time.Time, error) {
 	return fi.ModTime(), nil
 }
 
-// markRestored records, durably, its date synced with it, that a restore into dir from location began at start,
+// writeRestoredMarker records, durably, its date synced with it, that a restore into dir from location began at start,
 // before it writes any file: control.db, the last, is in place only once the marker is.
-func markRestored(dir, location string, start time.Time) error {
+func writeRestoredMarker(dir, location string, start time.Time) error {
 	path := filepath.Join(dir, restoredName)
-	if err := touch(path, location, start); err != nil {
+	if err := touchMarker(path, location, start); err != nil {
 		return err
 	}
 	f, err := os.Open(path)
@@ -81,8 +81,8 @@ func markRestored(dir, location string, start time.Time) error {
 	return errors.Join(f.Sync(), f.Close(), syncDir(dir))
 }
 
-// readFailed returns the keys the last pass of the set whose marker is marker failed to copy.
-func readFailed(marker string) ([]string, error) {
+// readFailedMarker returns the keys the last pass of the set whose marker is marker failed to copy.
+func readFailedMarker(marker string) ([]string, error) {
 	b, err := os.ReadFile(marker + failedName)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
@@ -90,9 +90,9 @@ func readFailed(marker string) ([]string, error) {
 	return strings.Fields(string(b)), err
 }
 
-// keepFailed records keys, which a pass failed to copy, beside marker, durably, before the marker moves past them; or
-// removes the record when there are none.
-func keepFailed(marker string, keys []string) error {
+// keepFailedMarker records keys, which a pass failed to copy, beside marker, durably, before the marker moves past
+// them; or removes the record when there are none.
+func keepFailedMarker(marker string, keys []string) error {
 	p := marker + failedName
 	if len(keys) == 0 {
 		if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {

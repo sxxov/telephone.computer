@@ -350,7 +350,7 @@ func TestOnlyDevSetsARuntimeVariable(t *testing.T) {
 		}
 	}
 	every := map[string]string{"ENVIRONMENT": string(Dev), "PUBLIC_URL": "http://localhost:" + examplePort}
-	for _, name := range slices.Concat(Runtime, Tuning) {
+	for _, name := range slices.Concat(Runtime, RuntimeTuning) {
 		every[name] = sink.Sentinel
 	}
 	if _, err := Load(with(every)); err != nil {

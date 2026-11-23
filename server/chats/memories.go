@@ -35,7 +35,7 @@ func (m Memories) List(ctx context.Context, req apiv1server.MemoryServiceListReq
 		ids, err := q.ChatPage(ctx, tenantdb.ChatPageParams{ChatKey: req.ChatKey, CreatedAt: at, ID: id,
 			Limit: int64(req.Limit)})
 		if err == nil {
-			page, err = composed(ctx, q, ids)
+			page, err = buildMemories(ctx, q, ids)
 		}
 		return err
 	})
@@ -53,7 +53,7 @@ func (m Memories) BySources(ctx context.Context, req apiv1server.BySourcesReques
 		if err != nil {
 			return err
 		}
-		citing, err = composed(ctx, q, ids)
+		citing, err = buildMemories(ctx, q, ids)
 		return err
 	})
 	if err != nil {
@@ -77,11 +77,11 @@ func (m Memories) Delete(ctx context.Context, req apiv1server.MemoryServiceDelet
 	return &apiv1.MemoryServiceDeleteResponse{}, nil
 }
 
-// composed is the memories ids name, read through q, as the API shows them, in the order of ids: each with its
-// sources, the memories that superseded it, and its state (stateOf). An id with no memory is left out. Content stays
-// unset: no server response carries a content field yet, and the content analyzer refuses the write, so how a memory's
-// text reaches its owner waits for proposal 0020's ruling.
-func composed(ctx context.Context, q *tenantdb.Queries, ids []string) ([]*apiv1.Memory, error) {
+// buildMemories returns the memories ids name, read through q, as the API shows them, in the order of ids: each with
+// its sources, the memories that superseded it, and its state (stateOf). An id with no memory is left out. Content
+// stays unset: no server response carries a content field yet, and the content analyzer refuses the write, so how a
+// memory's text reaches its owner waits for proposal 0020's ruling.
+func buildMemories(ctx context.Context, q *tenantdb.Queries, ids []string) ([]*apiv1.Memory, error) {
 	if len(ids) == 0 {
 		return nil, nil
 	}

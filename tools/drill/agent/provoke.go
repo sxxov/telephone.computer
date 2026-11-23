@@ -50,7 +50,7 @@ const (
 // Making control.db itself unreadable is no use: the server's connections hold a lock on it, so SQLite keeps each
 // closed connection's descriptor and the next snapshot reopens the file through it, as the drill saw.
 func provoke(ctx context.Context, s server, step string) (synthetic.Provoked, error) {
-	control := filepath.Join(s.config.DataDir, store.ControlName)
+	control := filepath.Join(s.config.DataDir, store.ControlFile)
 	snapshots := filepath.Join(s.config.DataDir, replica.TmpName)
 	filler := filepath.Join(s.config.DataDir, fillerName)
 	switch step {

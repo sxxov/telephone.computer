@@ -529,9 +529,6 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs server/authz/queries.sql#UserSpaceMembers
 1 verbs server/authz/queries.sql#UserSpaces
 1 verbs server/authz/spaces.go#Spaces
-1 verbs server/authz/spaces.go#View.ends
-1 verbs server/authz/spaces.go#View.managed
-1 verbs server/authz/writes.go#Seated
 1 verbs server/billing/apple.go#apple.notification
 1 verbs server/billing/apple.go#apple.transaction
 1 verbs server/billing/apple.go#appleChain
@@ -556,8 +553,6 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs server/billing/billing.go#millis
 1 verbs server/billing/billing.go#monthBefore
 1 verbs server/billing/billing.go#paying
-1 verbs server/billing/google.go#play.notification
-1 verbs server/billing/google.go#play.purchase
 1 verbs server/billing/google.go#playState
 1 verbs server/billing/google_test.go#mustJSON
 1 verbs server/billing/google_test.go#mustPush
@@ -572,7 +567,6 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs server/billing/queries.sql#SpacePaidByAnother
 1 verbs server/billing/queries.sql#UserExists
 1 verbs server/billing/recheck_test.go#hourly
-1 verbs server/billing/record.go#Service.current
 1 verbs server/billing/roots.go#AppleRoots
 1 verbs server/billing/service.go#Service.appleCurrent
 1 verbs server/billing/service.go#Service.appleProof
@@ -587,7 +581,6 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs server/billing/storefixture_test.go#PlayPurchase
 1 verbs server/billing/stores.go#appStoreAPI.status
 1 verbs server/billing/stores.go#appStoreAPI.token
-1 verbs server/billing/stores.go#playAPI.purchase
 1 verbs server/billing/stores_test.go#appStoreClient
 1 verbs server/billing/stores_test.go#appleStatuses
 1 verbs server/billing/stores_test.go#mustKey
@@ -599,7 +592,6 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs server/billing/webhooks.go#Service.AppleWebhook
 1 verbs server/billing/webhooks.go#Service.GoogleWebhook
 1 verbs server/billing/webhooks.go#statusOf
-1 verbs server/chats/admit.go#Period
 1 verbs server/chats/admit.go#Service.usage
 1 verbs server/chats/admit.go#size
 1 verbs server/chats/chats.go#Key
@@ -625,12 +617,7 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs server/chats/chats_test.go#summarised
 1 verbs server/chats/chats_test.go#thisPeriod
 1 verbs server/chats/fresh.go#before
-1 verbs server/chats/fresh.go#remembered
-1 verbs server/chats/fresh.go#superseded
-1 verbs server/chats/fresh.go#undeleted
-1 verbs server/chats/fresh.go#unprocessed
 1 verbs server/chats/memories.go#Service.Memories
-1 verbs server/chats/memories.go#composed
 1 verbs server/chats/memories.go#stateOf
 1 verbs server/chats/memories_test.go#cited
 1 verbs server/chats/memories_test.go#citing
@@ -661,10 +648,6 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs server/config/config_test.go#over
 1 verbs server/config/config_test.go#with
 1 verbs server/config/config_test.go#withoutSecrets
-1 verbs server/config/runtime.go#Names
-1 verbs server/config/services.go#FCM.On
-1 verbs server/config/services.go#Reports.On
-1 verbs server/config/stores.go#PrivateKey
 1 verbs server/config/stores.go#onAppStore
 1 verbs server/config/stores.go#onPlay
 1 verbs server/config/stores.go#onStores
@@ -698,11 +681,6 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs server/identity/delete_test.go#logged
 1 verbs server/identity/delete_test.go#userOf
 1 verbs server/identity/devices.go#provenOrNot
-1 verbs server/identity/erase_test.go#btoi
-1 verbs server/identity/erase_test.go#deleted
-1 verbs server/identity/erase_test.go#eraser
-1 verbs server/identity/erase_test.go#erasure
-1 verbs server/identity/erase_test.go#signedUp
 1 verbs server/identity/identity.go#EmailDigest
 1 verbs server/identity/identity.go#newToken
 1 verbs server/identity/identity_test.go#devices
@@ -735,10 +713,6 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs server/ingest/normalize.go#mediaText
 1 verbs server/ingest/normalize.go#mediaTexts
 1 verbs server/ingest/normalize.go#transient
-1 verbs server/ingest/plan.go#SenderRef
-1 verbs server/ingest/plan.go#canonical
-1 verbs server/ingest/plan.go#participants.known
-1 verbs server/ingest/plan.go#participants.of
 1 verbs server/ingest/process_test.go#at
 1 verbs server/ingest/process_test.go#prior
 1 verbs server/ingest/process_test.go#sample
@@ -748,9 +722,6 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs server/ingest/replyability.go#spanBytes.with
 1 verbs server/ingest/replyability.go#spans
 1 verbs server/ingest/replyability_test.go#incoming
-1 verbs server/ingest/text.go#blank
-1 verbs server/ingest/text.go#chunks
-1 verbs server/ingest/text.go#quoted
 1 verbs server/llm/admit.go#attributed
 1 verbs server/llm/admit.go#calendarAdmitted
 1 verbs server/llm/admit_test.go#memory
@@ -808,12 +779,9 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs server/replica/export_test.go#Listed
 1 verbs server/replica/export_test.go#Markers
 1 verbs server/replica/export_test.go#Slowed
-1 verbs server/replica/landed.go#Replica.Begun
 1 verbs server/replica/landed.go#Replica.Landed
 1 verbs server/replica/landed_test.go#restoredKeys
 1 verbs server/replica/landed_test.go#running
-1 verbs server/replica/markers.go#RestoredAt
-1 verbs server/replica/markers.go#changedSince
 1 verbs server/replica/replica.go#Replica.Keys
 1 verbs server/replica/replica.go#Replica.Versioning
 1 verbs server/replica/replica.go#Replica.snapshots
@@ -826,7 +794,6 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs server/replica/restore_test.go#written
 1 verbs server/replica/status.go#Replica.Status
 1 verbs server/replica/status.go#Status.after
-1 verbs server/replica/status.go#Through
 1 verbs server/search/search_test.go#ids
 1 verbs server/search/search_test.go#space
 1 verbs server/search/search_test.go#tenantsIn
@@ -874,11 +841,6 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs server/store/control/queries.sql#WindowCommitted
 1 verbs server/store/deletion_test.go#deletedVolume
 1 verbs server/store/files.go#SideFiles
-1 verbs server/store/files.go#Snapshot
-1 verbs server/store/files.go#TenantName
-1 verbs server/store/files.go#TenantPath
-1 verbs server/store/files.go#User
-1 verbs server/store/files.go#Users
 1 verbs server/store/search_test.go#indexed
 1 verbs server/store/search_test.go#matching
 1 verbs server/store/search_test.go#memory

@@ -33,7 +33,7 @@ func TestEveryServiceOfTheAPIIsMountedBehindTheGate(t *testing.T) {
 	logger := logging.New(io.Discard)
 	f := control.Open(t)
 	mux := services.Mux(f, idtoken.New(config.Identity{}, time.Time{}, nil, logger),
-		billing.New(config.Billing{}, f, nil, nil, nil, logger), (&bucket.Landing{}).Wait,
+		billing.New(config.StoreBilling{}, f, nil, nil, nil, logger), (&bucket.Landing{}).Wait,
 		config.Config{PublicURL: "https://server.test"}, push.Gateways{}, logger)
 	ts := endpoint.Serve(mux, logger)
 	t.Cleanup(ts.Close)
@@ -74,10 +74,10 @@ func TestTheStoreWebhooksAreServedAsRoutes(t *testing.T) {
 	logger := logging.New(log)
 	f := control.Open(t)
 	mux := services.Mux(f, idtoken.New(config.Identity{}, time.Time{}, nil, logger),
-		billing.New(config.Billing{}, f, nil, nil, nil, logger), (&bucket.Landing{}).Wait,
+		billing.New(config.StoreBilling{}, f, nil, nil, nil, logger), (&bucket.Landing{}).Wait,
 		config.Config{PublicURL: "https://server.test"}, push.Gateways{}, logger)
 	ts := endpoint.ServeInMemory(t, mux, logger)
-	for _, path := range []string{billing.ApplePath, billing.GooglePath} {
+	for _, path := range []string{billing.AppleWebhookPath, billing.GoogleWebhookPath} {
 		res, err := ts.Client().Post(ts.URL+path, "application/json", strings.NewReader("{}"))
 		if err != nil {
 			t.Fatal(err)

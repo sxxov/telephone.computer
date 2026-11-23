@@ -137,7 +137,7 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger, ready func
 	}
 	// A restore goes back by up to a pass, losing the nonces the lost host took meanwhile: no ID token issued before it
 	// signs in again.
-	restoredAt, err := replica.RestoredAt(cfg.DataDir)
+	restoredAt, err := replica.ReadRestoredMarker(cfg.DataDir)
 	if err != nil {
 		return err
 	}
@@ -154,7 +154,7 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger, ready func
 		return err
 	}
 	// Every erasure not finished runs again, from its first step: a restart or a restore may have cut it short.
-	if err := identity.Requeue(ctx, data.Control, data.Unfinished, boot); err != nil {
+	if err := identity.RequeueErasure(ctx, data.Control, data.Unfinished, boot); err != nil {
 		return err
 	}
 	// The server's one Tenants, which server/chats takes too once it mounts: an erasure closes a deleted user's file in
@@ -239,7 +239,7 @@ func listen(ctx context.Context, srv *http.Server, listener net.Listener, logger
 // gatewaysOf returns the push gateways cfg configures: FCM's sender when FCM_SERVICE_ACCOUNT is set, which reaches
 // Google directly, never through a proxy the environment names.
 func gatewaysOf(cfg config.Config) push.Gateways {
-	if !cfg.FCM.On() {
+	if !cfg.FCM.IsOn() {
 		return push.Gateways{}
 	}
 	return push.Gateways{FCM: fcm.New(cfg.FCM, &http.Client{Transport: direct.Transport()})}

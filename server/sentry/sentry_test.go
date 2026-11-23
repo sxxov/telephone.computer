@@ -117,20 +117,20 @@ func TestAReportLikeOneQueuedWithinEveryIsDropped(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		log := sink.New(t)
-		up := stub.New(t, sent(taken, tag("set", store.ControlName)), sent(taken, tag("set", replica.TenantsSet)),
-			sent(taken, tag("set", store.ControlName)))
+		up := stub.New(t, sent(taken, tag("set", store.ControlFile)), sent(taken, tag("set", replica.TenantsSet)),
+			sent(taken, tag("set", store.ControlFile)))
 		reports, err := sentry.New(project, up, logging.New(log))
 		if err != nil {
 			t.Fatal(err)
 		}
 		logger := logging.NewReporting(log, reports)
 		for range 3 {
-			logger.Error("replica pass failed", logging.Attr.Set(store.ControlName))
+			logger.Error("replica pass failed", logging.Attr.Set(store.ControlFile))
 			time.Sleep(time.Minute)
 		}
 		logger.Error("replica pass failed", logging.Attr.Set(replica.TenantsSet))
 		time.Sleep(sentry.Every)
-		logger.Error("replica pass failed", logging.Attr.Set(store.ControlName))
+		logger.Error("replica pass failed", logging.Attr.Set(store.ControlFile))
 		if err := reports.Close(t.Context()); err != nil {
 			t.Fatal(err)
 		}

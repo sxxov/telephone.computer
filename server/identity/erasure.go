@@ -29,11 +29,11 @@ func queueErasure(ctx context.Context, q *controldb.Queries, user string, now ti
 	})
 }
 
-// Requeue queues the erasure of each of users, the deletions the log marks unfinished (store.Data's Unfinished), as
+// RequeueErasure queues the erasure of each of users, the deletions the log marks unfinished (store.Data's Unfinished), as
 // every boot does before it serves (RFC §7.7). An erasure still queued stands as the deletion queued it, with its
 // chats; one that is not, a deletion logged before deletions queued their erasure, is queued with none, since its
 // chats went with its users row.
-func Requeue(ctx context.Context, control *sqltx.File, users []string, now time.Time) error {
+func RequeueErasure(ctx context.Context, control *sqltx.File, users []string, now time.Time) error {
 	return control.Write(ctx, func(tx *sql.Tx) error {
 		q := controldb.New(tx)
 		for _, user := range users {

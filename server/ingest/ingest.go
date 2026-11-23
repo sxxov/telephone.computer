@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"telephone.computer/server/llm"
+	"telephone.computer/shared/digest"
 	"telephone.computer/shared/sensitive"
 )
 
@@ -150,7 +151,7 @@ func Process(ctx context.Context, models *llm.Gateway, w Window, recall ContextF
 	if err := extract(ctx, models, w, messages, recall, &result); err != nil {
 		return Result{}, err
 	}
-	if err := classify(ctx, models, w, messages, &result); err != nil {
+	if err := classifyReplyability(ctx, models, w, messages, &result); err != nil {
 		return Result{}, err
 	}
 	return result, nil
@@ -173,4 +174,34 @@ func retried(do func(attempt int) error) error {
 		}
 	}
 	return err
+}
+
+// formatCanonical formats t as a canonical UTC instant.
+func formatCanonical(t time.Time) string { return t.UTC().Format(llm.InstantLayout) }
+
+// FormatSenderRef is the stored identity of one sender of a chat: a tenant file holds it rather than a network's sender
+// id, and a memory's speaker and subject name one sender alike in every window of the chat. It is personal data, an
+// unkeyed SHA-256 of the chat key and the sender id, which hashing candidate phone numbers reverses: never log it or
+// send it to Sentry (NF-12).
+func FormatSenderRef(chatKey, senderID string) string {
+	return digest.Sum(digest.SenderRef, []any{chatKey, senderID})
+}
+
+func isSelf(w Window, sender string) bool {
+	for _, id := range w.Self {
+		if id == sender {
+			return true
+		}
+	}
+	return false
+}
+
+// folded is one message as the steps after normalizing read it.
+type folded struct {
+	id, revision, sender, replyTo string
+	sentAt                        time.Time
+	// text is the parts' text and their media's, a line apart; blank for a message of media that gave none.
+	text sensitive.Text
+	// context marks a message of the context bundle, which is read and never processed.
+	context bool
 }

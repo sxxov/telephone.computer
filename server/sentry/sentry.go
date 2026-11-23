@@ -96,7 +96,7 @@ func start(
 }
 
 // On reports whether c sends reports: whether its project's reports are on.
-func (c *Client) On() bool { return c.reports.On() }
+func (c *Client) On() bool { return c.reports.IsOn() }
 
 // Report queues r to be sent, unless one like it was queued within Every, the queue is full, or c is closed. It never
 // waits.

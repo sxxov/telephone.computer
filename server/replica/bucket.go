@@ -136,7 +136,7 @@ func (d dirBucket) get(_ context.Context, key string) (io.ReadCloser, error) {
 func (d dirBucket) list(context.Context) ([]string, error) {
 	var keys []string
 	err := filepath.WalkDir(string(d), func(p string, e fs.DirEntry, err error) error {
-		if err != nil || !e.Type().IsRegular() || strings.HasSuffix(p, store.Partial) {
+		if err != nil || !e.Type().IsRegular() || strings.HasSuffix(p, store.PartialFile) {
 			return err
 		}
 		rel, err := filepath.Rel(string(d), p)

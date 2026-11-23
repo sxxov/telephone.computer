@@ -5,7 +5,6 @@ import (
 	"errors"
 	"strconv"
 	"sync"
-	"time"
 
 	"telephone.computer/server/llm"
 	"telephone.computer/shared/sensitive"
@@ -13,16 +12,6 @@ import (
 
 // Normalizing (RFC §7.5 steps 1 and 2), ported from v1's pipeline/media.ts and extract-input.ts: each message's parts
 // fold into one text, an image's printed text and a voice note's words joining it after their part.
-
-// folded is one message as the steps after normalizing read it.
-type folded struct {
-	id, revision, sender, replyTo string
-	sentAt                        time.Time
-	// text is the parts' text and their media's, a line apart; blank for a message of media that gave none.
-	text sensitive.Text
-	// context marks a message of the context bundle, which is read and never processed.
-	context bool
-}
 
 // mediaConcurrency is how many media calls one window makes at once: a voice-heavy window finishes in a few round
 // trips without one window holding many of the provider's connections.
@@ -49,7 +38,7 @@ func normalize(ctx context.Context, models *llm.Gateway, w Window) ([]folded, in
 			parts[i] = part.Text
 		}
 		out = append(out, folded{id: m.ID, revision: m.Revision, sender: m.Sender, replyTo: m.ReplyTo, sentAt: m.SentAt,
-			text: fold(parts), context: true})
+			text: foldText(parts), context: true})
 	}
 	for i, m := range w.Messages {
 		var parts []sensitive.Text
@@ -60,7 +49,7 @@ func normalize(ctx context.Context, models *llm.Gateway, w Window) ([]folded, in
 			}
 		}
 		out = append(out, folded{id: m.ID, revision: m.Revision, sender: m.Sender, replyTo: m.ReplyTo, sentAt: m.SentAt,
-			text: fold(parts)})
+			text: foldText(parts)})
 	}
 	return out, skipped, nil
 }
@@ -130,13 +119,13 @@ func mediaText(ctx context.Context, models *llm.Gateway, c llm.Call, media Media
 		if err != nil {
 			return sensitive.Text{}, err
 		}
-		return quoted(imageLabel, text)
+		return quoteText(imageLabel, text)
 	case llm.Transcribe:
 		text, err := models.TranscribeAudio(ctx, c, llm.Audio{Type: media.Type, Bytes: media.Bytes, Seconds: media.Seconds})
 		if err != nil {
 			return sensitive.Text{}, err
 		}
-		return quoted(audioLabel, text)
+		return quoteText(audioLabel, text)
 	case llm.ExtractWindow, llm.ClassifyReplyability, llm.Embed:
 	}
 	return sensitive.Text{}, errUnread

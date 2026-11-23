@@ -50,7 +50,7 @@ const (
 
 // The Play push subscription's audience and account, and the key Google signs its push tokens with.
 const (
-	pushAudience = "https://server.test" + GooglePath
+	pushAudience = "https://server.test" + GoogleWebhookPath
 	pushAccount  = "rtdn-push@telephone-test.iam.gserviceaccount.com"
 )
 
@@ -65,14 +65,14 @@ var _ = signed(map[string]any{}) + pushToken(time.Unix(0, 0), pushAudience)
 
 // stores turns both stores on, with the tests' keys, selling Team and Company on the App Store and Personal and Team
 // on Play.
-var stores = config.Billing{
+var stores = config.StoreBilling{
 	AppStore: config.AppStore{BundleID: bundle, KeyID: keyID, IssuerID: issuerID, Key: secretPEM(appStoreKey)},
-	Play: config.Play{
+	Play: config.PlayStore{
 		PackageName: packageName, Account: config.ServiceAccount{Email: account, Key: secretPEM(playKey)},
 		PushAudience: pushAudience,
 		PushAccount:  pushAccount,
 	},
-	Products: config.Products{
+	Products: config.StoreProducts{
 		AppStore: map[string]apiv1.Plan{product: apiv1.Plan_PLAN_TEAM, "space1.company": apiv1.Plan_PLAN_COMPANY},
 		Play: map[string]map[string]apiv1.Plan{
 			"space1": {"personal": apiv1.Plan_PLAN_PERSONAL, "team": apiv1.Plan_PLAN_TEAM},

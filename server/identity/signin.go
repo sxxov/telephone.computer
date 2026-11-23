@@ -160,7 +160,7 @@ func (s *Service) DeleteAccount(ctx context.Context, req apiv1server.DeleteAccou
 		case err != nil:
 			return err
 		}
-		return authz.Depart(ctx, tx, user, func() error {
+		return authz.DepartSpaces(ctx, tx, user, func() error {
 			if err := q.LogDeletion(ctx, controldb.LogDeletionParams{UserID: user, DeletedAt: now.UnixMilli()}); err != nil {
 				return err
 			}
@@ -181,7 +181,7 @@ func (s *Service) DeleteAccount(ctx context.Context, req apiv1server.DeleteAccou
 // SignOut signs the calling device out, as Revoke does another.
 func (s *Service) SignOut(ctx context.Context, _ apiv1server.SignOutRequest) (*apiv1.SignOutResponse, error) {
 	caller := session.CallerOf(ctx)
-	if err := s.revoke(ctx, caller.User, caller.Device); err != nil {
+	if err := s.revokeDevice(ctx, caller.User, caller.Device); err != nil {
 		return nil, err
 	}
 	return &apiv1.SignOutResponse{}, nil

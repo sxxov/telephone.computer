@@ -1,7 +1,7 @@
-// Package suggest finds and keeps a Space's reply options (RFC §7.5, §7.6). Space search (to come, beside the pipeline in server/ingest) fans out to the tenant files of the
-// Space's members, reading only the chats authz grants, each with a deadline, and reports its coverage (NF-11). The
-// cache keeps the options group-common, valid only while the epochs its generation read still hold, and a write is
-// conditional on them in the same control transaction.
+// Package suggest finds and keeps a Space's reply options (RFC §7.5, §7.6). Space search (to come, beside the
+// pipeline in server/ingest) fans out to the tenant files of the Space's members, reading only the chats authz grants,
+// each with a deadline, and reports its coverage (NF-11). The cache keeps the options group-common, valid only while
+// the epochs its generation read still hold, and a write is conditional on them in the same control transaction.
 package suggest
 
 import (
@@ -151,8 +151,8 @@ func BumpTarget(ctx context.Context, tx *sql.Tx, t Target) error {
 }
 
 // Expire deletes, in control.db open as control, every row written before before: at every boot, before is when the
-// last restore began (replica.RestoredAt), zero if none did, since a restored row may cite memories newer than its
-// tenant file's copy (RFC §7.2). It returns how many rows it deleted.
+// last restore began (replica.ReadRestoredMarker), zero if none did, since a restored row may cite memories newer than
+// its tenant file's copy (RFC §7.2). It returns how many rows it deleted.
 func Expire(ctx context.Context, control *sqltx.File, before time.Time) (n int64, err error) {
 	if before.IsZero() {
 		return 0, nil

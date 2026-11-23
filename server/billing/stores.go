@@ -24,7 +24,7 @@ import (
 const (
 	AppStoreProduction = "https://api.storekit.itunes.apple.com"
 	AppStoreSandbox    = "https://api.storekit-sandbox.itunes.apple.com"
-	PlayAPI            = "https://androidpublisher.googleapis.com"
+	PlayStoreAPI       = "https://androidpublisher.googleapis.com"
 )
 
 // How the stores' APIs are called. A call is a signed read the store answers in well under a second, and a longer wait
@@ -36,8 +36,8 @@ const (
 	appStoreTokenTTL = 5 * time.Minute
 )
 
-// playScope is the OAuth scope of the Play Developer API, which the service account's access tokens are asked for.
-const playScope = "https://www.googleapis.com/auth/androidpublisher"
+// playStoreScope is the OAuth scope of the Play Developer API, which the service account's access tokens are asked for.
+const playStoreScope = "https://www.googleapis.com/auth/androidpublisher"
 
 // ErrStoreUnavailable is no refusal: the store's API could not be reached or did not answer as it should, so the
 // subscription is asked about again later.
@@ -122,21 +122,21 @@ func (a *appStoreAPI) token(now time.Time) (string, error) {
 	}).Serialize()
 }
 
-// playAPI reads subscription purchases from the Play Developer API, with the owner's service account's tokens.
-type playAPI struct {
+// playStoreAPI reads subscription purchases from the Play Developer API, with the owner's service account's tokens.
+type playStoreAPI struct {
 	client      *http.Client
 	packageName string
 	tokens      *google.Tokens
 }
 
-// purchase is Play's subscriptionsv2 answer for token, and false when Play knows no such token: one malformed, made
+// readPurchase is Play's subscriptionsv2 answer for token, and false when Play knows no such token: one malformed, made
 // up, or expired for good, which Play forgets 60 days after it ends.
-func (p *playAPI) purchase(ctx context.Context, token string) ([]byte, bool, error) {
+func (p *playStoreAPI) readPurchase(ctx context.Context, token string) ([]byte, bool, error) {
 	access, err := p.tokens.Token(ctx)
 	if err != nil {
 		return nil, false, fmt.Errorf("%w: %w", ErrStoreUnavailable, err)
 	}
-	body, status, err := call(ctx, p.client, PlayAPI+"/androidpublisher/v3/applications/"+
+	body, status, err := call(ctx, p.client, PlayStoreAPI+"/androidpublisher/v3/applications/"+
 		url.PathEscape(p.packageName)+"/purchases/subscriptionsv2/tokens/"+url.PathEscape(token), access)
 	switch {
 	case err != nil:
@@ -156,12 +156,12 @@ func (p *playAPI) purchase(ctx context.Context, token string) ([]byte, bool, err
 // errKey is parseKey's one refusal, whatever the parser said, so none of x509's or asn1's text reaches a client.
 var errKey = errors.New("the store's key is not the kind its store signs with")
 
-// parseKey is the key secret holds, which server/config.Load checked at boot is its store's kind (config.PrivateKey),
-// so it parses. The key is parsed for each use, so no parsed key, which prints its private numbers, outlives the call.
-// It is the App Store key's one consumer (scope.Encoders), the one place billing reveals it; the Play service
-// account's key is server/google's.
+// parseKey is the key secret holds, which server/config.Load checked at boot is its store's kind
+// (config.ParseStoreKey), so it parses. The key is parsed for each use, so no parsed key, which prints its private
+// numbers, outlives the call. It is the App Store key's one consumer (scope.Encoders), the one place billing reveals
+// it; the Play service account's key is server/google's.
 func parseKey[K any](secret sensitive.Secret) (K, error) {
-	parsed, err := config.PrivateKey(sensitive.RevealSecret(secret))
+	parsed, err := config.ParseStoreKey(sensitive.RevealSecret(secret))
 	key, ok := parsed.(K)
 	if err != nil || !ok {
 		return key, errKey

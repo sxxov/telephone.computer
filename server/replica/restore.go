@@ -19,7 +19,7 @@ const fetchers = 16
 
 // Restore runs at every boot, before store.Open and Run. It first removes what a process killed while writing left on
 // the volume: the passes' snapshots waiting in TmpName, which no erasure would find, and files written only in part
-// (store.Partial). Then, when control.db is not there, the first boot on a new volume, such as after the host was
+// (store.PartialFile). Then, when control.db is not there, the first boot on a new volume, such as after the host was
 // lost, it copies the bucket into the data directory. A boot with control.db, or with an empty bucket, the first boot
 // of all, restores nothing. store.Open then re-applies the deletion log.
 //
@@ -31,49 +31,49 @@ const fetchers = 16
 // restore began, by more than the passes' margin, and once every file is in place both markers move to now, naming the
 // location restored from, so the first passes copy only what changes after the restore, such as a migration the boot
 // applies. Before any file, it records when it began, for RestoredAt.
-func (r *Replica) Restore(ctx context.Context) (Copied, error) {
+func (r *Replica) Restore(ctx context.Context) (StatusCopied, error) {
 	if err := removeLeftovers(r.dir); err != nil {
-		return Copied{}, err
+		return StatusCopied{}, err
 	}
 	start := time.Now()
 	dated := start.Add(-margin - time.Second)
-	control := filepath.Join(r.dir, store.ControlName)
+	control := filepath.Join(r.dir, store.ControlFile)
 	if _, err := os.Stat(control); !errors.Is(err, fs.ErrNotExist) {
-		return Copied{}, err
+		return StatusCopied{}, err
 	}
 	keys, err := r.bucket.list(ctx)
 	if err != nil || len(keys) == 0 {
-		return Copied{}, err
+		return StatusCopied{}, err
 	}
 	users, err := restorable(keys)
 	if err != nil {
-		return Copied{}, err
+		return StatusCopied{}, err
 	}
-	if err := markRestored(r.dir, r.location, start); err != nil {
-		return Copied{}, err
+	if err := writeRestoredMarker(r.dir, r.location, start); err != nil {
+		return StatusCopied{}, err
 	}
-	tenants := filepath.Join(r.dir, store.TenantsName)
+	tenants := filepath.Join(r.dir, store.TenantFiles)
 	if err := os.Mkdir(tenants, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
-		return Copied{}, err
+		return StatusCopied{}, err
 	}
 	copied, err := each(ctx, users, fetchers, func(user string) (int64, error) {
-		return r.fetch(ctx, TenantKey(user), store.TenantPath(r.dir, user), dated)
+		return r.fetch(ctx, TenantKey(user), store.FormatTenantFilePath(r.dir, user), dated)
 	})
 	err = cmp.Or(err, syncDir(tenants))
 	if err == nil {
 		var n int64
-		if n, err = r.fetch(ctx, store.ControlName, control, dated); err == nil {
+		if n, err = r.fetch(ctx, store.ControlFile, control, dated); err == nil {
 			copied.Files++
 			copied.Bytes += n
 		}
 	}
 	if err := cmp.Or(err, syncDir(r.dir)); err != nil {
-		return Copied{}, err
+		return StatusCopied{}, err
 	}
 	now := time.Now()
 	for _, s := range sets {
-		if err := touch(filepath.Join(r.dir, s.marker), r.location, now); err != nil {
-			return Copied{}, err
+		if err := touchMarker(filepath.Join(r.dir, s.marker), r.location, now); err != nil {
+			return StatusCopied{}, err
 		}
 	}
 	copied.Took = time.Since(start)
@@ -83,8 +83,8 @@ func (r *Replica) Restore(ctx context.Context) (Copied, error) {
 // removeLeftovers removes the snapshots and the files written in part that a killed process left in the data
 // directory dir.
 func removeLeftovers(dir string) error {
-	partial, err := filepath.Glob(filepath.Join(dir, "*"+store.Partial))
-	tenants, tenantsErr := filepath.Glob(filepath.Join(dir, store.TenantsName, "*"+store.Partial))
+	partial, err := filepath.Glob(filepath.Join(dir, "*"+store.PartialFile))
+	tenants, tenantsErr := filepath.Glob(filepath.Join(dir, store.TenantFiles, "*"+store.PartialFile))
 	err = errors.Join(err, tenantsErr, os.RemoveAll(filepath.Join(dir, TmpName)))
 	for _, p := range append(partial, tenants...) {
 		err = errors.Join(err, os.Remove(p))
@@ -102,11 +102,11 @@ func restorable(keys []string) ([]string, error) {
 		control      bool
 	)
 	for _, key := range keys {
-		name, inTenants := strings.CutPrefix(key, store.TenantsName+"/")
-		user, isTenant := store.User(name)
+		name, inTenants := strings.CutPrefix(key, store.TenantFiles+"/")
+		user, isTenant := store.ParseTenantFile(name)
 		isTenant = isTenant && user != "" && !strings.ContainsAny(user, "/"+string(filepath.Separator))
 		switch {
-		case key == store.ControlName:
+		case key == store.ControlFile:
 			control = true
 		case inTenants && isTenant && TenantKey(user) == key:
 			users = append(users, user)
@@ -116,11 +116,11 @@ func restorable(keys []string) ([]string, error) {
 	}
 	if len(stray) > 0 {
 		return nil, fmt.Errorf("the bucket holds %d keys that are neither %s nor a tenant file, the first %q, so this "+
-			"boot restores nothing", len(stray), store.ControlName, stray[0])
+			"boot restores nothing", len(stray), store.ControlFile, stray[0])
 	}
 	if !control {
 		return nil, fmt.Errorf("the bucket holds %d files but no %s, whose deletion log a restore needs, so this "+
-			"boot restores nothing", len(keys), store.ControlName)
+			"boot restores nothing", len(keys), store.ControlFile)
 	}
 	return users, nil
 }
@@ -143,13 +143,4 @@ func (r *Replica) fetch(ctx context.Context, key, dst string, dated time.Time) (
 		return 0, err
 	}
 	return n, os.Chtimes(dst, dated, dated)
-}
-
-// syncDir makes the renames in dir durable.
-func syncDir(dir string) error {
-	d, err := os.Open(dir)
-	if err != nil {
-		return err
-	}
-	return errors.Join(d.Sync(), d.Close())
 }

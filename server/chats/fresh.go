@@ -14,13 +14,13 @@ import (
 // the messages neither processed at a revision as late nor deleted, the memories an edit's old text made, and the new
 // memories that cite no message deleted meanwhile.
 
-// unprocessed are the window's messages, in order, that are not deleted and were processed at no revision as late as
+// readFresh returns the window's messages, in order, that are not deleted and were processed at no revision as late as
 // theirs: a message at an earlier revision than one processed, from a device that has not seen the edit, is left out.
 // A Remember's message is kept however it was processed at its own revision, unless it is deleted or was processed at
 // a later one: its old text, which an edit invalidated, makes no memory again (C10). read is the window's context
 // bundle without its deleted messages, which a device that has not seen the delete still carries: nothing is extracted
 // from them, but the model reads them, so they go too (RFC §7.3).
-func unprocessed(ctx context.Context, q *tenantdb.Queries, w ingest.Window) (fresh, read []ingest.Message,
+func readFresh(ctx context.Context, q *tenantdb.Queries, w ingest.Window) (fresh, read []ingest.Message,
 	err error,
 ) {
 	ids := make([]string, len(w.Messages))
@@ -58,9 +58,9 @@ func unprocessed(ctx context.Context, q *tenantdb.Queries, w ingest.Window) (fre
 	return fresh, read, nil
 }
 
-// superseded are the ids of the chat's memories citing a message of fresh at an earlier revision than fresh holds it
-// at: an edit's old text.
-func superseded(ctx context.Context, q *tenantdb.Queries, chat string, fresh []ingest.Message) ([]string, error) {
+// listFreshSuperseded returns the ids of the chat's memories citing a message of fresh at an earlier revision than
+// fresh holds it at: an edit's old text.
+func listFreshSuperseded(ctx context.Context, q *tenantdb.Queries, chat string, fresh []ingest.Message) ([]string, error) {
 	revisions := map[string]string{}
 	for _, m := range fresh {
 		if m.Revision != "" {
@@ -94,9 +94,10 @@ func before(a, b string) bool {
 	return a < b
 }
 
-// remembered reads the receipt of the Remember keyed key through q, with the memories it made, and says whether they
-// answer it: it ran, and made none, or not every one it made is deleted. Once each is (Undo), it runs again.
-func remembered(ctx context.Context, q *tenantdb.Queries, key string) (o outcome, made []string, found bool,
+// checkFreshRemembered reads the receipt of the Remember keyed key through q, with the memories it made, and says
+// whether they answer it: it ran, and made none, or not every one it made is deleted. Once each is (Undo), it runs
+// again.
+func checkFreshRemembered(ctx context.Context, q *tenantdb.Queries, key string) (o outcome, made []string, found bool,
 	err error,
 ) {
 	if o, found, err = readReceipt(ctx, q, key); err != nil || !found {
@@ -108,11 +109,11 @@ func remembered(ctx context.Context, q *tenantdb.Queries, key string) (o outcome
 	return o, made, o.summary.Memories == 0 || len(made) > 0, nil
 }
 
-// undeleted are the memories of made, in order, that cite no message of the chat that is deleted and supersede no
-// prior memory a delete took meanwhile: the model wrote such a one having read the prior, which may quote what was
-// deleted. Every prior the model is shown exists as the run reads it (llm refuses a supersession of any other), so
-// one gone at the commit was deleted since.
-func undeleted(ctx context.Context, q *tenantdb.Queries, chat string, made []ingest.Memory) ([]ingest.Memory, error) {
+// filterFreshUndeleted returns the memories of made, in order, that cite no message of the chat that is deleted and
+// supersede no prior memory a delete took meanwhile: the model wrote such a one having read the prior, which may quote
+// what was deleted. Every prior the model is shown exists as the run reads it (llm refuses a supersession of any
+// other), so one gone at the commit was deleted since.
+func filterFreshUndeleted(ctx context.Context, q *tenantdb.Queries, chat string, made []ingest.Memory) ([]ingest.Memory, error) {
 	var cited, priors []string
 	for _, m := range made {
 		for _, source := range m.Sources {

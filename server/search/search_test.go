@@ -84,7 +84,7 @@ func space(t *testing.T, f *sqltx.File) {
 // tenantsIn is the tenant files of a new data directory.
 func tenantsIn(t *testing.T) *store.Tenants {
 	dir := t.TempDir()
-	if err := os.Mkdir(filepath.Join(dir, store.TenantsName), 0o700); err != nil {
+	if err := os.Mkdir(filepath.Join(dir, store.TenantFiles), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	return store.NewTenants(dir)

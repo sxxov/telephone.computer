@@ -14,7 +14,7 @@ import (
 )
 
 // wait polls the server's /healthz every second until it answers, if serving, or else until the replica's markers in
-// the data directory say every change made before after is in the bucket (replica.Through).
+// the data directory say every change made before after is in the bucket (replica.ReadStatusThrough).
 func wait(ctx context.Context, s server, after string, serving bool) (synthetic.Waited, error) {
 	start := time.Now()
 	var cutoff time.Time
@@ -44,7 +44,7 @@ func wait(ctx context.Context, s server, after string, serving bool) (synthetic.
 		if serving {
 			return true, nil
 		}
-		through, err := replica.Through(s.config.DataDir)
+		through, err := replica.ReadStatusThrough(s.config.DataDir)
 		return through.After(cutoff), err
 	})
 	if err != nil {

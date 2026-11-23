@@ -321,11 +321,11 @@ func TestTheBootsRebuildRunsEachOpenFileToItsEnd(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		ctx, dir := t.Context(), t.TempDir()
-		if err := os.Mkdir(filepath.Join(dir, TenantsName), 0o700); err != nil {
+		if err := os.Mkdir(filepath.Join(dir, TenantFiles), 0o700); err != nil {
 			t.Fatal(err)
 		}
 		for _, user := range []string{"idle", "open", "erased"} {
-			f, err := OpenTenant(ctx, TenantPath(dir, user))
+			f, err := OpenTenant(ctx, FormatTenantFilePath(dir, user))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -356,7 +356,7 @@ func TestTheBootsRebuildRunsEachOpenFileToItsEnd(t *testing.T) {
 		if err := data.Tenants.Close(ctx, "erased"); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(TenantPath(dir, "broken"), []byte(sink.Sentinel), 0o600); err != nil {
+		if err := os.WriteFile(FormatTenantFilePath(dir, "broken"), []byte(sink.Sentinel), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		RebuildSearch(ctx, data.Tenants, append(data.Rebuilding, "broken"), slog.New(slog.NewJSONHandler(w, nil)))
@@ -368,7 +368,7 @@ func TestTheBootsRebuildRunsEachOpenFileToItsEnd(t *testing.T) {
 			t.Errorf("the rebuild still holds %d tenant files", held)
 		}
 		for user, want := range map[string][5]int64{"open": {7, 7, 7, 300, 300}, "erased": {7, 7, 7, 0, 300}} {
-			f, err := OpenTenant(ctx, TenantPath(dir, user))
+			f, err := OpenTenant(ctx, FormatTenantFilePath(dir, user))
 			if err != nil {
 				t.Fatal(err)
 			}

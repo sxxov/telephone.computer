@@ -14,17 +14,17 @@ import (
 	"telephone.computer/shared/sensitive"
 )
 
-// Billing is the stores a server takes Space subscriptions from (RFC §7.7), and what they sell. A store whose app is
-// unset is off.
-type Billing struct {
+// StoreBilling is the stores a server takes Space subscriptions from (RFC §7.7), and what they sell. A store whose app
+// is unset is off.
+type StoreBilling struct {
 	AppStore AppStore
-	Play     Play
-	Products Products
+	Play     PlayStore
+	Products StoreProducts
 }
 
-// Products are the subscriptions the stores sell, each to the plan it pays for (BI-1, C134). The owner names them in
-// each store's console.
-type Products struct {
+// StoreProducts are the subscriptions the stores sell, each to the plan it pays for (BI-1, C134). The owner names them
+// in each store's console.
+type StoreProducts struct {
 	// AppStore maps an App Store product id to its plan.
 	AppStore map[string]apiv1.Plan
 	// Play maps a Play subscription's product id, then a base plan's id, to its plan.
@@ -42,9 +42,9 @@ type AppStore struct {
 	Key sensitive.Secret
 }
 
-// Play is the app on Google Play, the service account the Play Developer API is asked as, and the Pub/Sub push
+// PlayStore is the app on Google Play, the service account the Play Developer API is asked as, and the Pub/Sub push
 // subscription that brings its Real-time Developer Notifications.
-type Play struct {
+type PlayStore struct {
 	// PackageName is the app's package name; empty while Google Play is off.
 	PackageName string
 	// Account is the service account the API is asked as.
@@ -81,7 +81,7 @@ func products(c *Config, v string) error {
 	if err := dec.Decode(&listed); err != nil {
 		return errors.New("not a JSON object of the stores' products")
 	}
-	c.Billing.Products = Products{AppStore: map[string]apiv1.Plan{}, Play: map[string]map[string]apiv1.Plan{}}
+	c.Billing.Products = StoreProducts{AppStore: map[string]apiv1.Plan{}, Play: map[string]map[string]apiv1.Plan{}}
 	for id, name := range listed.AppStore {
 		plan, ok := sold(name)
 		if !ok || !productID.MatchString(id) {
@@ -122,10 +122,10 @@ func sold(name string) (apiv1.Plan, bool) {
 // underscores.
 var appID = regexp.MustCompile(`^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)+$`)
 
-// PrivateKey parses a PKCS #8 PEM private key, as the stores' consoles give one out. Load checks each store key with
+// ParseStoreKey parses a PKCS #8 PEM private key, as the stores' consoles give one out. Load checks each store key with
 // it, and that the key is its store's kind, so a key a Config holds always parses: server/billing parses it again for
 // each use, so no parsed key outlives the call.
-func PrivateKey(v string) (any, error) {
+func ParseStoreKey(v string) (any, error) {
 	block, _ := pem.Decode([]byte(v))
 	if block == nil || block.Type != "PRIVATE KEY" {
 		return nil, errors.New("not a PKCS #8 PEM private key")
@@ -169,7 +169,7 @@ var storeVars = []variable{
 		doc: "That key's .p8 file, whole, when APP_STORE_BUNDLE_ID is set: a PKCS #8 PEM of a P-256 key, a secret.",
 		set: func(c *Config, v string) error {
 			c.Billing.AppStore.Key = sensitive.NewSecret(v)
-			key, err := PrivateKey(v)
+			key, err := ParseStoreKey(v)
 			if k, ok := key.(*ecdsa.PrivateKey); err == nil && (!ok || k.Curve != elliptic.P256()) {
 				err = errors.New("not a P-256 key")
 			}

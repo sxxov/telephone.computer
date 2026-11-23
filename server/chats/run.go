@@ -25,23 +25,23 @@ import (
 // or so its prompt's budget for priors shows (ingest's priorBytesMax), which keeps the nearest that fit.
 const recallMax = 50
 
-// laneKey names a chat's lane: its user's and its key.
-type laneKey struct{ user, chat string }
+// runLaneKey names a chat's lane: its user's and its key.
+type runLaneKey struct{ user, chat string }
 
-// lane serializes a chat's runs: a slot of one, which a run holds from its first read to its last commit.
-type lane struct {
+// runLane serializes a chat's runs: a slot of one, which a run holds from its first read to its last commit.
+type runLane struct {
 	slot  chan struct{}
 	holds int
 }
 
 // run runs the window w to its end, detached from the call, and ends its flight with what it made.
-func (s *Service) run(ctx context.Context, key flightKey, f *flight, w work, g authz.Grant, r reservation) {
+func (s *Service) run(ctx context.Context, key admitFlightKey, f *admitFlight, w work, g authz.Grant, r admitReservation) {
 	o := outcome{failed: pending(pendingRetry)}
 	var begun replica.Passes
-	defer func() { s.end(key, f, r, o, begun) }()
+	defer func() { s.endAdmit(key, f, r, o, begun) }()
 	ctx, cancel := context.WithTimeout(ctx, processTimeout)
 	defer cancel()
-	release, err := s.enter(ctx, laneKey{key.user, w.ChatKey})
+	release, err := s.enter(ctx, runLaneKey{key.user, w.ChatKey})
 	if err == nil {
 		defer release()
 		o, err = s.process(ctx, w, g)
@@ -50,7 +50,7 @@ func (s *Service) run(ctx context.Context, key flightKey, f *flight, w work, g a
 	case err == nil && w.Remember != "":
 		// a Remember's answer copies the file to the bucket itself (replica.Hold), and keeps no landing
 	case err == nil:
-		begun = s.copies.Begun()
+		begun = s.copies.CountPasses()
 	case kind == llm.SpendLimited:
 		s.logger.WarnContext(ctx, WaitsForSpend, logging.Attr.Err(err))
 		o = outcome{failed: pending(spendRetry)}
@@ -61,11 +61,11 @@ func (s *Service) run(ctx context.Context, key flightKey, f *flight, w work, g a
 }
 
 // enter waits for the chat's lane, until ctx ends, and returns its release.
-func (s *Service) enter(ctx context.Context, k laneKey) (func(), error) {
+func (s *Service) enter(ctx context.Context, k runLaneKey) (func(), error) {
 	s.mu.Lock()
 	l := s.lanes[k]
 	if l == nil {
-		l = &lane{slot: make(chan struct{}, 1)}
+		l = &runLane{slot: make(chan struct{}, 1)}
 		s.lanes[k] = l
 	}
 	l.holds++
@@ -104,24 +104,24 @@ func (s *Service) process(ctx context.Context, w work, g authz.Grant) (outcome, 
 	if err := f.Read(ctx, func(tx *sql.Tx) (err error) {
 		q := tenantdb.New(tx)
 		if w.Remember != "" {
-			o, _, found, err = remembered(ctx, q, w.Key)
+			o, _, found, err = checkFreshRemembered(ctx, q, w.Key)
 		} else {
 			o, found, err = readReceipt(ctx, q, w.Key)
 		}
 		if err != nil || found {
 			return err
 		}
-		if fresh, w.Context, err = unprocessed(ctx, q, w.Window); err != nil {
+		if fresh, w.Context, err = readFresh(ctx, q, w.Window); err != nil {
 			return err
 		}
-		edited, err = superseded(ctx, q, w.ChatKey, fresh)
+		edited, err = listFreshSuperseded(ctx, q, w.ChatKey, fresh)
 		return err
 	}); err != nil {
 		return outcome{}, err
 	}
 	if len(edited) > 0 {
 		if err := f.Write(ctx, func(tx *sql.Tx) error {
-			return invalidate(ctx, tenantdb.New(tx), edited)
+			return forgetMemories(ctx, tenantdb.New(tx), edited)
 		}); err != nil {
 			return outcome{}, err
 		}
@@ -164,7 +164,7 @@ func (s *Service) make(ctx context.Context, f *sqltx.File, w work, g authz.Grant
 		messages: int64(len(fresh))}
 	err := f.Write(ctx, func(tx *sql.Tx) error {
 		q := tenantdb.New(tx)
-		kept, err := undeleted(ctx, q, w.ChatKey, result.Memories)
+		kept, err := filterFreshUndeleted(ctx, q, w.ChatKey, result.Memories)
 		if err != nil {
 			return err
 		}
@@ -252,17 +252,13 @@ func (s *Service) apply(ctx context.Context, user, key, space string, messages i
 			committed, err = q.WindowCommitted(ctx, controldb.WindowCommittedParams{UserID: user, WindowKey: key})
 			return err
 		}
-		start, _ := Period(at)
+		start, _ := FindAdmitPeriod(at)
 		return q.CountSpaceUsage(ctx, controldb.CountSpaceUsageParams{
 			SpaceID: space, Period: start.UnixMilli(), Messages: messages,
 		})
 	})
 	return committed, err
 }
-
-// commitTime is now in Unix milliseconds, read inside the transaction it stamps, which tells a row from before the
-// boot.
-func commitTime() int64 { return time.Now().UnixMilli() }
 
 // recall is the window's ContextFn over its tenant file f: the chat's active memories, nearest query first, at most
 // recallMax.

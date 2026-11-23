@@ -12,26 +12,26 @@ import (
 	controldb "telephone.computer/server/store/control/gen"
 )
 
-// Period is when the usage period holding at began, and when the next begins: a UTC month, until store periods arrive
-// with billing (BI-4). A Space's usage is kept by its period's start.
-func Period(at time.Time) (start, next time.Time) {
+// FindAdmitPeriod returns when the usage period holding at began, and when the next begins: a UTC month, until store
+// periods arrive with billing (BI-4). A Space's usage is kept by its period's start.
+func FindAdmitPeriod(at time.Time) (start, next time.Time) {
 	y, m, _ := at.UTC().Date()
 	start = time.Date(y, m, 1, 0, 0, 0, 0, time.UTC)
 	return start, start.AddDate(0, 1, 0)
 }
 
-// flightKey names one window's run: its user's, never the key alone.
-type flightKey struct{ user, window string }
+// admitFlightKey names one window's run: its user's, never the key alone.
+type admitFlightKey struct{ user, window string }
 
-// flight is one window's run, which every upload of it joins until it ends. outcome is set before done closes.
-type flight struct {
+// admitFlight is one window's run, which every upload of it joins until it ends. outcome is set before done closes.
+type admitFlight struct {
 	done    chan struct{}
 	outcome outcome
 }
 
-// reservation is what an admitted window holds until its run ends: its funding Space's messages, unless its effects
-// were applied already, and its bytes.
-type reservation struct {
+// admitReservation is what an admitted window holds until its run ends: its funding Space's messages, unless its
+// effects were applied already, and its bytes.
+type admitReservation struct {
 	space    string
 	messages int64
 	bytes    int
@@ -45,13 +45,13 @@ type reservation struct {
 // "", is the id of the one message a Remember asks the run to keep (ingest.Window's Remember).
 func (s *Service) admit(ctx context.Context, user string, req apiv1server.UploadWindowRequest, remember string,
 	g authz.Grant, applied bool,
-) (*flight, error) {
-	key := flightKey{user, req.WindowKey}
-	r := reservation{space: g.Space(), bytes: size(req)}
+) (*admitFlight, error) {
+	key := admitFlightKey{user, req.WindowKey}
+	r := admitReservation{space: g.Space(), bytes: size(req)}
 	if !applied {
 		r.messages = int64(len(req.Messages))
 	}
-	start, next := Period(g.At())
+	start, next := FindAdmitPeriod(g.At())
 	for {
 		s.mu.Lock()
 		f, seen := s.flights[key], s.released[g.Space()]
@@ -102,7 +102,7 @@ var errReadAgain = errors.New("chats: the Space's usage changed since it was rea
 // reserve joins the flight of key, or holds r and makes the flight, saying it made it, against used of quota, read
 // while the Space's releases were seen. A refusal is ErrBusy's answer, ErrQuota itself for the caller to answer, or
 // errReadAgain.
-func (s *Service) reserve(key flightKey, r reservation, seen int, used, quota int64) (f *flight, made bool,
+func (s *Service) reserve(key admitFlightKey, r admitReservation, seen int, used, quota int64) (f *admitFlight, made bool,
 	err error,
 ) {
 	s.mu.Lock()
@@ -120,14 +120,14 @@ func (s *Service) reserve(key flightKey, r reservation, seen int, used, quota in
 	}
 	s.reserved[r.space] += r.messages
 	s.held += r.bytes
-	f = &flight{done: make(chan struct{})}
+	f = &admitFlight{done: make(chan struct{})}
 	s.flights[key] = f
 	return f, true, nil
 }
 
-// end ends f's run with o, and with begun, each set's passes begun once its commits returned, unless nil: it frees
+// endAdmit ends f's run with o, and with begun, each set's passes begun once its commits returned, unless nil: it frees
 // the run's reservation and its flight, keeps begun as the window's landing, then tells every upload waiting on it.
-func (s *Service) end(key flightKey, f *flight, r reservation, o outcome, begun replica.Passes) {
+func (s *Service) endAdmit(key admitFlightKey, f *admitFlight, r admitReservation, o outcome, begun replica.Passes) {
 	s.mu.Lock()
 	if begun != nil {
 		s.landings[key] = begun

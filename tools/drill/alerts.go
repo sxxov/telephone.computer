@@ -172,7 +172,7 @@ type forced struct{}
 // reports to the Sentry project fly.toml names, as environment's drill, and prints whether Sentry took the report.
 // What an event holds is server/sentry's tests'; this shows Sentry takes the envelope.
 func report(ctx context.Context, a app, out io.Writer) error {
-	reports, err := config.ParseDSN(a.Env["SENTRY_DSN"])
+	reports, err := config.ParseReportsDSN(a.Env["SENTRY_DSN"])
 	if err != nil {
 		return fmt.Errorf("SENTRY_DSN in fly.toml: %w", err)
 	}

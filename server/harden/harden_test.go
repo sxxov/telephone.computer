@@ -19,7 +19,7 @@ func TestProcessKeepsNewFilesPrivateAndCoreFilesOff(t *testing.T) {
 	if err := harden.Process(dir); err != nil {
 		t.Fatal(err)
 	}
-	db, err := store.OpenControl(t.Context(), filepath.Join(dir, store.ControlName))
+	db, err := store.OpenControl(t.Context(), filepath.Join(dir, store.ControlFile))
 	if err != nil {
 		t.Fatal(err)
 	}

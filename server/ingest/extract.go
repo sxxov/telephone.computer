@@ -16,7 +16,7 @@ func extract(ctx context.Context, models *llm.Gateway, w Window, messages []fold
 	result *Result) error {
 	var texts []sensitive.Text
 	for _, m := range messages {
-		if !m.context && !blank(m.text) {
+		if !m.context && !isBlankText(m.text) {
 			texts = append(texts, m.text)
 		}
 	}
@@ -64,7 +64,7 @@ func extract(ctx context.Context, models *llm.Gateway, w Window, messages []fold
 // embeddings, from one call, and only the vector reaches the caller.
 func recalled(ctx context.Context, models *llm.Gateway, w Window, texts []sensitive.Text, recall ContextFn) ([]Prior,
 	error) {
-	vectors, err := models.Embed(ctx, call(w, "query"), chunks(texts))
+	vectors, err := models.Embed(ctx, call(w, "query"), splitTextChunks(texts))
 	if err != nil {
 		return nil, err
 	}

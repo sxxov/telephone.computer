@@ -54,7 +54,7 @@ const (
 	ControlEvery = 10 * time.Second
 	// TenantsEvery is how often a pass copies the tenant files that changed: theirs.
 	TenantsEvery = time.Minute
-	// TenantsSet is the tenant files' set, as the log and the status name it; control.db's is store.ControlName.
+	// TenantsSet is the tenant files' set, as the log and the status name it; control.db's is store.ControlFile.
 	TenantsSet = "tenant files"
 	// margin is how much earlier than the last pass's start a change still counts as new, so a file whose modification
 	// time the file system rounded down is copied again rather than missed.
@@ -89,11 +89,11 @@ type set struct {
 
 var sets = []set{
 	{
-		name: store.ControlName, marker: ".replicated-control", every: ControlEvery, slow: ControlEvery,
-		keys: func(string) ([]string, error) { return []string{store.ControlName}, nil },
+		name: store.ControlFile, marker: ".replicated-control", every: ControlEvery, slow: ControlEvery,
+		keys: func(string) ([]string, error) { return []string{store.ControlFile}, nil },
 	},
 	{name: TenantsSet, marker: ".replicated-tenants", every: TenantsEvery, keys: func(dir string) ([]string, error) {
-		users, err := store.Users(dir)
+		users, err := store.ListTenantFiles(dir)
 		keys := make([]string, len(users))
 		for i, user := range users {
 			keys[i] = TenantKey(user)
@@ -103,7 +103,7 @@ var sets = []set{
 }
 
 // TenantKey is the key of user's tenant file.
-func TenantKey(user string) string { return path.Join(store.TenantsName, store.TenantName(user)) }
+func TenantKey(user string) string { return path.Join(store.TenantFiles, store.FormatTenantFile(user)) }
 
 // Replica copies the data directory dir to its bucket.
 type Replica struct {
@@ -132,10 +132,10 @@ type Replica struct {
 func New(c config.Replica, dir string, logger *slog.Logger) *Replica {
 	r := &Replica{
 		bucket: newBucket(c), location: c.String(), dir: dir, logger: logger, nudge: make(chan struct{}, 1),
-		status: Status{Passes: map[logging.Name]Pass{}}, begun: map[logging.Name]int{}, passed: make(chan struct{}),
+		status: Status{Passes: map[logging.Name]StatusPass{}}, begun: map[logging.Name]int{}, passed: make(chan struct{}),
 	}
 	for _, s := range sets {
-		r.status.Passes[s.name] = Pass{}
+		r.status.Passes[s.name] = StatusPass{}
 	}
 	for i := range r.locks {
 		r.locks[i] = make(chan struct{}, 1)
@@ -155,7 +155,7 @@ func (r *Replica) Run(ctx context.Context) {
 				if err := r.pass(ctx, s); err != nil && ctx.Err() == nil {
 					r.logger.Error(Failed, logging.Attr.Set(s.name), logging.Attr.Err(err))
 				}
-				if !r.tick(ctx, s, ticker) {
+				if !r.tickPass(ctx, s, ticker) {
 					return
 				}
 			}
@@ -188,7 +188,7 @@ func (r *Replica) Erase(ctx context.Context, user string) error {
 	if err := r.bucket.remove(ctx, key); err != nil {
 		return fmt.Errorf("remove the copy: %w", err)
 	}
-	file := store.TenantPath(r.dir, user)
+	file := store.FormatTenantFilePath(r.dir, user)
 	wal, shm := store.SideFiles(file)
 	for _, p := range []string{wal, shm, file} {
 		if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -233,15 +233,15 @@ func (r *Replica) lock(ctx context.Context, key string) (unlock func(), err erro
 // again, so one failing file holds back no other. A pass that ctx ends moves nothing, so the next copies whatever it
 // did not reach.
 func (r *Replica) pass(ctx context.Context, s set) error {
-	n := r.begin(s.name)
-	defer r.end()
+	n := r.beginPass(s.name)
+	defer r.endPass()
 	start := time.Now()
 	marker := filepath.Join(r.dir, s.marker)
-	since, err := changedSince(marker, r.location, start)
+	since, err := readMarkerChange(marker, r.location, start)
 	if err != nil {
 		return err
 	}
-	retry, err := readFailed(marker)
+	retry, err := readFailedMarker(marker)
 	if err != nil {
 		return err
 	}
@@ -276,11 +276,11 @@ func (r *Replica) pass(ctx context.Context, s set) error {
 		return ctx.Err()
 	}
 	if len(retry) > 0 || len(failing) > 0 {
-		if err := keepFailed(marker, failing); err != nil {
+		if err := keepFailedMarker(marker, failing); err != nil {
 			return err
 		}
 	}
-	if err := touch(marker, r.location, start); err != nil {
+	if err := touchMarker(marker, r.location, start); err != nil {
 		return err
 	}
 	copied.Took = time.Since(start)
@@ -320,7 +320,7 @@ func (r *Replica) copy(ctx context.Context, tmp, key string) (size int64, err er
 	if err := os.Remove(snapshot); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return 0, err
 	}
-	if err := store.Snapshot(ctx, filepath.Join(r.dir, filepath.FromSlash(key)), snapshot); errors.Is(err, fs.ErrNotExist) {
+	if err := store.CopyFileSnapshot(ctx, filepath.Join(r.dir, filepath.FromSlash(key)), snapshot); errors.Is(err, fs.ErrNotExist) {
 		return 0, nil
 	} else if err != nil {
 		return 0, err
@@ -352,10 +352,10 @@ func modified(p string, since time.Time) bool {
 
 // each runs fn on every key, workers at a time, and adds up what they copied. Every key is tried unless ctx ends; the
 // error counts the failures and wraps the first.
-func each(ctx context.Context, keys []string, workers int, fn func(key string) (int64, error)) (Copied, error) {
+func each(ctx context.Context, keys []string, workers int, fn func(key string) (int64, error)) (StatusCopied, error) {
 	var (
 		mu     sync.Mutex
-		copied Copied
+		copied StatusCopied
 		failed int
 		g      errgroup.Group
 	)
@@ -390,4 +390,13 @@ func each(ctx context.Context, keys []string, workers int, fn func(key string) (
 func (r *Replica) snapshots() (string, error) {
 	tmp := filepath.Join(r.dir, TmpName)
 	return tmp, os.MkdirAll(tmp, 0o700)
+}
+
+// syncDir makes the renames in dir durable.
+func syncDir(dir string) error {
+	d, err := os.Open(dir)
+	if err != nil {
+		return err
+	}
+	return errors.Join(d.Sync(), d.Close())
 }

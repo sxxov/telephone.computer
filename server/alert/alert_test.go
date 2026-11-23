@@ -55,7 +55,7 @@ func TestEachAlertFiresPastItsLimit(t *testing.T) {
 			},
 			log: []string{
 				sink.FormatLine(slog.LevelError, alert.DiskFull) + fmt.Sprintf(`,"percent":%d}`, alert.DiskPercent+1),
-				sink.FormatLine(slog.LevelError, alert.Lags) + fmt.Sprintf(`,"set":%q,"age_s":%d}`, store.ControlName,
+				sink.FormatLine(slog.LevelError, alert.Lags) + fmt.Sprintf(`,"set":%q,"age_s":%d}`, store.ControlFile,
 					(alert.ControlLag+time.Second)/time.Second),
 				sink.FormatLine(slog.LevelError, alert.Lags) + fmt.Sprintf(`,"set":%q,"age_s":%d}`, replica.TenantsSet,
 					(alert.TenantsLag+time.Second)/time.Second),
@@ -79,8 +79,8 @@ func TestEachAlertFiresPastItsLimit(t *testing.T) {
 				}
 				return start.Add(-*offset)
 			}
-			status := replica.Status{Passes: map[logging.Name]replica.Pass{
-				store.ControlName:  {Through: through(tc.state.control)},
+			status := replica.Status{Passes: map[logging.Name]replica.StatusPass{
+				store.ControlFile:  {Through: through(tc.state.control)},
 				replica.TenantsSet: {Through: through(tc.state.tenants)},
 			}}
 			alert.Check(start.Add(alert.Every), start, tc.state.disk, tc.state.diskErr, status, tc.state.deferred,
@@ -106,7 +106,7 @@ var control = templates.New(store.OpenControl)
 func TestRunChecksEveryEveryFromItsStart(t *testing.T) {
 	t.Parallel()
 	past := alert.ControlLag/alert.Every + 1 // the first check past control.db's lag
-	lags := fmt.Sprintf(`"msg":%q,"set":%q`, alert.Lags, store.ControlName)
+	lags := fmt.Sprintf(`"msg":%q,"set":%q`, alert.Lags, store.ControlFile)
 	for name, tc := range map[string]struct {
 		run    time.Duration // how long Run has run
 		checks int

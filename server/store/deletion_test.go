@@ -36,7 +36,7 @@ func TestABootErasesWhatARestoreBroughtBackOfADeletedUser(t *testing.T) {
 	var erased []string
 	data, err := store.Open(t.Context(), dir, boot, func(_ context.Context, user string) error {
 		erased = append(erased, user)
-		return os.Remove(store.TenantPath(dir, user))
+		return os.Remove(store.FormatTenantFilePath(dir, user))
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -46,7 +46,7 @@ func TestABootErasesWhatARestoreBroughtBackOfADeletedUser(t *testing.T) {
 		t.Fatalf("the boot erased %q (%d files), migrating %d; want %s's file alone, then 1 file", erased, data.Erased,
 			data.Migrated, deleted)
 	}
-	if _, err := os.Stat(store.TenantPath(dir, kept)); err != nil {
+	if _, err := os.Stat(store.FormatTenantFilePath(dir, kept)); err != nil {
 		t.Errorf("the file of a user who was not deleted: %v", err)
 	}
 	if !slices.Equal(data.Unfinished, []string{deleted, never}) {

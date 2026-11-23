@@ -2,16 +2,15 @@ package store
 
 import (
 	"context"
-	"errors"
 	"sync"
 
 	"telephone.computer/shared/sqltx"
 )
 
 // Tenants are the tenant files open in a data directory, one handle each, so each file has one writer connection
-// however many of the server's runs and reads hold it at once (RFC §7.2). A handle closes once its last holder lets go,
-// so an idle user holds no file open. The server keeps one Tenants, so closing a user's file for erasure closes it for
-// every holder.
+// however many of the server's runs and reads hold it at once (RFC §7.2). A handle closes once its last holder lets
+// go, so an idle user holds no file open. The server keeps one Tenants, so closing a user's file for erasure closes it
+// for every holder.
 type Tenants struct {
 	dir   string
 	mu    sync.Mutex
@@ -27,9 +26,6 @@ type held struct {
 	// gone is closed once the last holder has let go and the file is closed.
 	gone chan struct{}
 }
-
-// ErrClosed refuses to open a tenant file that Close closed for its user's erasure.
-var ErrClosed = errors.New("store: the tenant file is closed for its erasure")
 
 // NewTenants returns the tenant files of the data directory dir, none open yet. The server's one is Data's, which Open
 // makes; another is a test's, over a data directory it did not open.
@@ -48,7 +44,7 @@ func (t *Tenants) Open(ctx context.Context, user string) (*sqltx.File, func() er
 	}
 	h := t.files[user]
 	if h == nil {
-		f, err := OpenTenant(ctx, TenantPath(t.dir, user))
+		f, err := OpenTenant(ctx, FormatTenantFilePath(t.dir, user))
 		if err != nil {
 			return nil, nil, err
 		}

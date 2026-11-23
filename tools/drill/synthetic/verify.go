@@ -70,7 +70,7 @@ func (r Run) Verify(ctx context.Context, dir string, keys []string, workers int)
 	if err := g.Wait(); err != nil {
 		return v, err
 	}
-	control, err := sql.Open("sqlite", "file:"+filepath.Join(dir, store.ControlName)+"?mode=ro")
+	control, err := sql.Open("sqlite", "file:"+filepath.Join(dir, store.ControlFile)+"?mode=ro")
 	if err != nil {
 		return v, err
 	}
@@ -90,7 +90,7 @@ func (r Run) Verify(ctx context.Context, dir string, keys []string, workers int)
 // that is missing or holds other rows. It is empty when nothing is.
 func (r Run) check(ctx context.Context, dir string, keys []string, i int) string {
 	user := r.User(i)
-	path := store.TenantPath(dir, user)
+	path := store.FormatTenantFilePath(dir, user)
 	_, err := os.Stat(path)
 	if i < r.Deleted {
 		switch {

@@ -3,18 +3,14 @@ package billing
 import (
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"strings"
 	"time"
 
 	apiv1 "telephone.computer/shared/gen/api/v1"
 )
 
-// ErrPending is no refusal: Play has not completed the purchase's payment, so it entitles nothing yet.
-var ErrPending = errors.New("the store has not completed the purchase's payment")
-
-// play reads what Google Play says for one app.
-type play struct {
+// googlePlayClient reads what Google Play says for one app.
+type googlePlayClient struct {
 	// packageName is the app's: a notification for another app changes nothing here.
 	packageName string
 }
@@ -58,9 +54,9 @@ type change struct {
 	ok       bool
 }
 
-// notification decodes a Pub/Sub push body, once its OIDC token has passed, as a developer notification. Play says
+// parseNotification decodes a Pub/Sub push body, once its OIDC token has passed, as a developer notification. Play says
 // only that a token changed: the token is then read again from the Play Developer API.
-func (p play) notification(body []byte) (change, error) {
+func (p googlePlayClient) parseNotification(body []byte) (change, error) {
 	var env pushEnvelope
 	if json.Unmarshal(body, &env) != nil || env.Message.MessageID == "" {
 		return change{}, ErrMalformed
@@ -101,11 +97,11 @@ type playPurchase struct {
 	} `json:"externalAccountIdentifiers"`
 }
 
-// purchase reads the subscription purchase token names from Play's answer, as of now, when Play gave it: in a state
-// override imposes unless that is unspecified, else in the state Play reports. A purchase whose payment Play has not
-// completed is ErrPending. Play's test purchases, by the licence testers the owner lists in the Play Console, are
+// parsePurchase reads the subscription purchase token names from Play's answer, as of now, when Play gave it: in a
+// state override imposes unless that is unspecified, else in the state Play reports. A purchase whose payment Play has
+// not completed is ErrPending. Play's test purchases, by the licence testers the owner lists in the Play Console, are
 // accepted as Apple's sandbox is.
-func (p play) purchase(token string, body []byte, override apiv1.SubscriptionStatus, now time.Time) (fact, error) {
+func (p googlePlayClient) parsePurchase(token string, body []byte, override apiv1.SubscriptionStatus, now time.Time) (fact, error) {
 	var pp playPurchase
 	if json.Unmarshal(body, &pp) != nil || len(pp.LineItems) == 0 {
 		return fact{}, ErrMalformed

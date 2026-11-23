@@ -3,10 +3,8 @@ package ingest
 import (
 	"strconv"
 	"strings"
-	"time"
 
 	"telephone.computer/server/llm"
-	"telephone.computer/shared/digest"
 )
 
 // Planning one window's extract_window call, ported from v1's memory/extract.ts, participants.ts and render.ts. The
@@ -26,19 +24,8 @@ const (
 	priorBytesMax = 192 << 10
 )
 
-// canonical is t as a canonical UTC instant.
-func canonical(t time.Time) string { return t.UTC().Format(llm.InstantLayout) }
-
-// SenderRef is the stored identity of one sender of a chat: a tenant file holds it rather than a network's sender
-// id, and a memory's speaker and subject name one sender alike in every window of the chat. It is personal data, an
-// unkeyed SHA-256 of the chat key and the sender id, which hashing candidate phone numbers reverses: never log it or
-// send it to Sentry (NF-12).
-func SenderRef(chatKey, senderID string) string {
-	return digest.Sum(digest.SenderRef, []any{chatKey, senderID})
-}
-
-// participants names a window's senders by refs made on first use.
-type participants struct {
+// planParticipants names a window's senders by refs made on first use.
+type planParticipants struct {
 	w Window
 	// refs are the refs by sender id; stored, the stored sender ref by ref.
 	refs, stored map[string]string
@@ -46,47 +33,38 @@ type participants struct {
 	senders map[string]string
 }
 
-func newParticipants(w Window, messages []folded) *participants {
-	p := &participants{w: w, refs: map[string]string{}, stored: map[string]string{}, senders: map[string]string{}}
+func newPlanParticipants(w Window, messages []folded) *planParticipants {
+	p := &planParticipants{w: w, refs: map[string]string{}, stored: map[string]string{}, senders: map[string]string{}}
 	for id := range w.Names {
-		p.senders[SenderRef(w.ChatKey, id)] = id
+		p.senders[FormatSenderRef(w.ChatKey, id)] = id
 	}
 	for _, id := range w.Self {
-		p.senders[SenderRef(w.ChatKey, id)] = id
+		p.senders[FormatSenderRef(w.ChatKey, id)] = id
 	}
 	for _, m := range messages {
-		p.senders[SenderRef(w.ChatKey, m.sender)] = m.sender
+		p.senders[FormatSenderRef(w.ChatKey, m.sender)] = m.sender
 	}
 	return p
 }
 
-// of is the sender's entry, under its ref.
-func (p *participants) of(sender string) llm.ExtractParticipant {
+// find returns the sender's entry, under its ref.
+func (p *planParticipants) find(sender string) llm.ExtractParticipant {
 	ref, ok := p.refs[sender]
 	if !ok {
 		ref = "p" + strconv.Itoa(len(p.refs)+1)
 		p.refs[sender] = ref
-		p.stored[ref] = SenderRef(p.w.ChatKey, sender)
+		p.stored[ref] = FormatSenderRef(p.w.ChatKey, sender)
 	}
 	return llm.ExtractParticipant{ID: ref, Name: p.w.Names[sender], Self: isSelf(p.w, sender)}
 }
 
-// known is the entry of a stored sender ref that names one of the window's senders.
-func (p *participants) known(stored string) (llm.ExtractParticipant, bool) {
+// findKnown is the entry of a stored sender ref that names one of the window's senders.
+func (p *planParticipants) findKnown(stored string) (llm.ExtractParticipant, bool) {
 	sender, ok := p.senders[stored]
 	if stored == "" || !ok {
 		return llm.ExtractParticipant{}, false
 	}
-	return p.of(sender), true
-}
-
-func isSelf(w Window, sender string) bool {
-	for _, id := range w.Self {
-		if id == sender {
-			return true
-		}
-	}
-	return false
+	return p.find(sender), true
 }
 
 // plan is one window's extraction: its call's input, and how refs resolve.
@@ -96,7 +74,7 @@ type plan struct {
 	// entries by ref.
 	messages           map[string]folded
 	memories, calendar map[string]string
-	participants       *participants
+	participants       *planParticipants
 	truncated          int
 }
 
@@ -105,12 +83,12 @@ type plan struct {
 // shown.
 func planExtraction(w Window, messages []folded, priors []Prior) plan {
 	p := plan{messages: map[string]folded{}, memories: map[string]string{}, calendar: map[string]string{},
-		participants: newParticipants(w, messages)}
+		participants: newPlanParticipants(w, messages)}
 	p.input.MaxMemories = memoriesMax
 	refs := map[string]string{}
 	listed := map[string]bool{}
 	for _, m := range messages {
-		if m.context || blank(m.text) {
+		if m.context || isBlankText(m.text) {
 			continue
 		}
 		ref := "s" + strconv.Itoa(len(p.messages)+1)
@@ -118,8 +96,8 @@ func planExtraction(w Window, messages []folded, priors []Prior) plan {
 		if cut {
 			p.truncated++
 		}
-		sender := p.participants.of(m.sender)
-		p.input.Messages = append(p.input.Messages, llm.ExtractMessage{ID: ref, SentAt: canonical(m.sentAt), Sender: sender.ID,
+		sender := p.participants.find(m.sender)
+		p.input.Messages = append(p.input.Messages, llm.ExtractMessage{ID: ref, SentAt: formatCanonical(m.sentAt), Sender: sender.ID,
 			Text: text, ReplyTo: refs[m.replyTo], Truncated: cut})
 		p.messages[ref] = m
 		refs[m.id] = ref
@@ -147,9 +125,9 @@ func (p *plan) addPriors(priors []Prior, listed map[string]bool) {
 			heads[i] = head
 			heads[i].ID = "c" + strconv.Itoa(len(p.calendar)+i+1)
 		}
-		speaker, spoken := p.participants.known(prior.SpeakerRef)
-		subject, about := p.participants.known(prior.SubjectRef)
-		view := memoryView{speaker: unknownSpeaker, time: canonical(prior.SourceStart), text: prior.Text}
+		speaker, spoken := p.participants.findKnown(prior.SpeakerRef)
+		subject, about := p.participants.findKnown(prior.SubjectRef)
+		view := memoryView{speaker: unknownSpeaker, time: formatCanonical(prior.SourceStart), text: prior.Text}
 		var named []llm.ExtractParticipant
 		if spoken {
 			view.speaker = speaker.ID

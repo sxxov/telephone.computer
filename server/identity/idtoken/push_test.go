@@ -26,7 +26,7 @@ const (
 )
 
 // play is the Play push subscription.
-var play = config.Play{PushAudience: pushAudience, PushAccount: pushAccount}
+var play = config.PlayStore{PushAudience: pushAudience, PushAccount: pushAccount}
 
 // pushClaims are the claims of a Pub/Sub push token that passes, issued now, as Google documents them.
 func pushClaims(now time.Time) map[string]any {

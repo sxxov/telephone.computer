@@ -47,7 +47,7 @@ func Check(ctx context.Context, control *sqltx.File, actor string, action authz.
 
 // ListSpaces runs authz.ListSpaces for user in a read transaction of control.db, open as control, and returns what user
 // sees.
-func ListSpaces(ctx context.Context, control *sqltx.File, user string) (v authz.View, err error) {
+func ListSpaces(ctx context.Context, control *sqltx.File, user string) (v authz.SpacesView, err error) {
 	err = control.Read(ctx, func(tx *sql.Tx) (err error) {
 		v, err = authz.Spaces(ctx, tx, user)
 		return err

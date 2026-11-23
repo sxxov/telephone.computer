@@ -183,7 +183,7 @@ func TestADoorbellSurvivesARestart(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		log := sink.New(t)
-		path := filepath.Join(t.TempDir(), store.ControlName)
+		path := filepath.Join(t.TempDir(), store.ControlFile)
 		before, err := store.OpenControl(t.Context(), path)
 		if err != nil {
 			t.Fatal(err)

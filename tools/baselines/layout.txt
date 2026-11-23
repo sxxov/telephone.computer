@@ -60,8 +60,6 @@ rules: mounts sharedowners testsubject
 1 testsubject server/llm/form_test.go#
 1 testsubject server/replica/erase_test.go#
 1 testsubject server/replica/export_test.go#
-1 testsubject server/replica/hold_test.go#
-1 testsubject server/replica/pass_test.go#
 1 testsubject server/sentry/export_test.go#
 1 testsubject server/spaces/roles_test.go#
 1 testsubject server/store/deletion_test.go#

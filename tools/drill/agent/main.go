@@ -282,7 +282,7 @@ func findServer() (server, error) {
 		}
 		s := server{pid: pid, monitor: monitor, config: c}
 		for _, name := range slices.Sorted(maps.Keys(env)) {
-			if !slices.Contains(config.Names(), name) && !slices.Contains(config.Tuning, name) &&
+			if !slices.Contains(config.ListNames(), name) && !slices.Contains(config.RuntimeTuning, name) &&
 				!strings.HasPrefix(name, "FLY_") && name != "PRIMARY_REGION" {
 				s.others = append(s.others, name)
 			}

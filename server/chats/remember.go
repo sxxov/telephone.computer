@@ -2,8 +2,6 @@ package chats
 
 import (
 	"context"
-	"database/sql"
-	"errors"
 	"time"
 
 	"connectrpc.com/connect"
@@ -14,10 +12,6 @@ import (
 	"telephone.computer/shared/digest"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 )
-
-// ErrNotRemembered is why a Remember whose run made nothing, because the model's spend limit stopped it or another
-// failure did, answers Unavailable.
-var ErrNotRemembered = errors.New("the server could not make the memory now: call again after Retry-After")
 
 // Remember runs the request's message as a live window of its own, keyed by RememberKey, through UploadWindow's
 // admission, flight and lane, with ingest's Remember naming it, so the model is asked to keep it however it was
@@ -72,23 +66,13 @@ func RememberKey(chat string, message apiv1server.WindowMessage) string {
 // made is what user's Remember keyed key made, as the API shows it, and whether that answers it (remembered).
 func (s *Service) made(ctx context.Context, user, key string) (made []*apiv1.Memory, found bool, err error) {
 	err = s.read(ctx, user, func(q *tenantdb.Queries) error {
-		_, ids, ok, err := remembered(ctx, q, key)
+		_, ids, ok, err := checkFreshRemembered(ctx, q, key)
 		if err != nil {
 			return err
 		}
 		found = ok
-		made, err = composed(ctx, q, ids)
+		made, err = buildMemories(ctx, q, ids)
 		return err
 	})
 	return made, found, err
-}
-
-// read reads user's tenant file in one transaction, fn's.
-func (s *Service) read(ctx context.Context, user string, fn func(*tenantdb.Queries) error) error {
-	f, release, err := s.tenants.Open(ctx, user)
-	if err != nil {
-		return err
-	}
-	defer s.let(ctx, release)
-	return f.Read(ctx, func(tx *sql.Tx) error { return fn(tenantdb.New(tx)) })
 }

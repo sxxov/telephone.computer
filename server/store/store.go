@@ -113,7 +113,7 @@ func Open(ctx context.Context, dir string, now time.Time, erase Erase) (*Data, e
 		return nil, err
 	}
 	var err error
-	if d.Control, d.Applied, err = openFile(ctx, filesDriver, filepath.Join(dir, ControlName), control.Migrations); err != nil { // OpenControl, counting what it applies
+	if d.Control, d.Applied, err = openFile(ctx, filesDriver, filepath.Join(dir, ControlFile), control.Migrations); err != nil { // OpenControl, counting what it applies
 		return nil, err
 	}
 	if err := d.eraseDeleted(ctx, dir, erase); err != nil {
@@ -160,7 +160,7 @@ func (d *Data) eraseDeleted(ctx context.Context, dir string, erase Erase) error 
 		return err
 	}
 	for _, user := range users {
-		if _, err := os.Stat(TenantPath(dir, user)); errors.Is(err, fs.ErrNotExist) {
+		if _, err := os.Stat(FormatTenantFilePath(dir, user)); errors.Is(err, fs.ErrNotExist) {
 			continue
 		} else if err != nil {
 			return err
@@ -175,15 +175,15 @@ func (d *Data) eraseDeleted(ctx context.Context, dir string, erase Erase) error 
 
 // migrateTenants migrates every tenant file in the data directory dir, and keeps whose has a search rebuild open.
 func (d *Data) migrateTenants(ctx context.Context, dir string) error {
-	if err := os.Mkdir(filepath.Join(dir, TenantsName), 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
+	if err := os.Mkdir(filepath.Join(dir, TenantFiles), 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
 		return err
 	}
-	users, err := Users(dir)
+	users, err := ListTenantFiles(dir)
 	if err != nil {
 		return err
 	}
 	for _, user := range users {
-		f, applied, err := openFile(ctx, filesDriver, TenantPath(dir, user), tenant.Migrations)
+		f, applied, err := openFile(ctx, filesDriver, FormatTenantFilePath(dir, user), tenant.Migrations)
 		if err != nil {
 			return err
 		}

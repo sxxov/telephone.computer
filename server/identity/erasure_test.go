@@ -41,8 +41,8 @@ type erasureCase struct {
 // holdFor is how long a held tenant file stays held: chats' processTimeout, the longest a window's upload runs.
 const holdFor = 5 * time.Minute
 
-// btoi is 1 for true and 0 for false.
-func btoi(b bool) int {
+// convertBool returns 1 for true and 0 for false.
+func convertBool(b bool) int {
 	if b {
 		return 1
 	}
@@ -57,8 +57,9 @@ var erasureCases = map[string]erasureCase{
 	"held, ending once, and logged long ago": {held: true, endsOnce: true, logged: true},
 }
 
-// erasure is ana's erasure as control.db holds it: its row's payload, whether the row is there, and its finished mark.
-func erasure(t *testing.T, f *sqltx.File, user string) (*serverv1.Erasure, bool, int64) {
+// readErasure returns ana's erasure as control.db holds it: its row's payload, whether the row is there, and its
+// finished mark.
+func readErasure(t *testing.T, f *sqltx.File, user string) (*serverv1.Erasure, bool, int64) {
 	var payload []byte
 	var finished int64
 	err := f.Read(t.Context(), func(tx *sql.Tx) error {
@@ -82,9 +83,9 @@ func erasure(t *testing.T, f *sqltx.File, user string) (*serverv1.Erasure, bool,
 	return &e, true, finished
 }
 
-// deleted deletes ana's account: through DeleteAccount, or, when logged, as a deletion before erasure was queued
-// did, logging it and deleting her users row alone.
-func deleted(t *testing.T, s *identity.Service, phone, ana string, logged bool) {
+// deleteAnasAccount deletes ana's account: through DeleteAccount, or, when logged, as a deletion before erasure was
+// queued did, logging it and deleting her users row alone.
+func deleteAnasAccount(t *testing.T, s *identity.Service, phone, ana string, logged bool) {
 	if !logged {
 		if err := deleteAccount(t.Context(), s, phone, "ana", 2); err != nil {
 			t.Fatal(err)
@@ -102,9 +103,9 @@ func deleted(t *testing.T, s *identity.Service, phone, ana string, logged bool) 
 	}
 }
 
-// eraser is the erasure's handler over f, tenants and copies' Erase, its first erase ending with its context when
+// buildEraser is the erasure's handler over f, tenants and copies' Erase, its first erase ending with its context when
 // endsOnce, in a ticker that runs it.
-func eraser(t *testing.T, f *sqltx.File, tenants *store.Tenants, copies *replica.Replica, endsOnce bool,
+func buildEraser(t *testing.T, f *sqltx.File, tenants *store.Tenants, copies *replica.Replica, endsOnce bool,
 	logger *slog.Logger,
 ) *deferred.Ticker {
 	erase := copies.Erase
@@ -134,12 +135,12 @@ func TestADeletedAccountsErasureFinishesThroughEveryFailure(t *testing.T) {
 				f := control.Open(t)
 				s := serve(f, log)
 				dir := t.TempDir()
-				if err := os.Mkdir(filepath.Join(dir, store.TenantsName), 0o700); err != nil {
+				if err := os.Mkdir(filepath.Join(dir, store.TenantFiles), 0o700); err != nil {
 					t.Fatal(err)
 				}
 				tenants := store.NewTenants(dir)
 				copies := replica.New(config.Replica{Dir: t.TempDir()}, dir, logging.New(log))
-				phone, ana := signedUp(t, s, f)
+				phone, ana := signUp(t, s, f)
 				_, release, err := tenants.Open(t.Context(), ana)
 				if err != nil {
 					t.Fatal(err)
@@ -152,18 +153,18 @@ func TestADeletedAccountsErasureFinishesThroughEveryFailure(t *testing.T) {
 				} else if err := release(); err != nil {
 					t.Fatal(err)
 				}
-				deleted(t, s, phone, ana, c.logged)
-				if err := identity.Requeue(t.Context(), f, []string{ana}, time.Now()); err != nil {
+				deleteAnasAccount(t, s, phone, ana, c.logged)
+				if err := identity.RequeueErasure(t.Context(), f, []string{ana}, time.Now()); err != nil {
 					t.Fatal(err)
 				}
 				want := chatKeys
 				if c.logged {
 					want = nil
 				}
-				if e, queued, _ := erasure(t, f, ana); !queued || !slices.Equal(e.ChatKeys, want) {
+				if e, queued, _ := readErasure(t, f, ana); !queued || !slices.Equal(e.ChatKeys, want) {
 					t.Fatalf("queued %v with chats %v, want %v", queued, e.GetChatKeys(), want)
 				}
-				ticker := eraser(t, f, tenants, copies, c.endsOnce, logging.New(log))
+				ticker := buildEraser(t, f, tenants, copies, c.endsOnce, logging.New(log))
 				start := time.Now()
 				if err := ticker.Tick(t.Context()); err != nil {
 					t.Fatal(err)
@@ -171,11 +172,11 @@ func TestADeletedAccountsErasureFinishesThroughEveryFailure(t *testing.T) {
 				if c.held && time.Since(start) >= holdFor {
 					t.Fatalf("the tick waited %s for the holder; want it to back off first", time.Since(start))
 				}
-				path := store.TenantPath(dir, ana)
+				path := store.FormatTenantFilePath(dir, ana)
 				// A held file, then an erase that ends, each fails one attempt, which waits out its backoff: holdFor is
 				// longer than either's.
-				for range btoi(c.held) + btoi(c.endsOnce) {
-					if _, queued, finished := erasure(t, f, ana); !queued || finished != 0 {
+				for range convertBool(c.held) + convertBool(c.endsOnce) {
+					if _, queued, finished := readErasure(t, f, ana); !queued || finished != 0 {
 						t.Fatalf("after a failed attempt: queued %v, finished at %d", queued, finished)
 					}
 					time.Sleep(holdFor)
@@ -183,7 +184,7 @@ func TestADeletedAccountsErasureFinishesThroughEveryFailure(t *testing.T) {
 						t.Fatal(err)
 					}
 				}
-				if _, queued, finished := erasure(t, f, ana); queued || finished == 0 {
+				if _, queued, finished := readErasure(t, f, ana); queued || finished == 0 {
 					t.Fatalf("queued %v, finished at %d: want finished and gone", queued, finished)
 				}
 				if _, err := os.Stat(path); !errors.Is(err, fs.ErrNotExist) {
@@ -197,8 +198,9 @@ func TestADeletedAccountsErasureFinishesThroughEveryFailure(t *testing.T) {
 	}
 }
 
-// signedUp signs ana in on her phone through s, registers chatKeys for her in f, and returns the phone's session and her id.
-func signedUp(t *testing.T, s *identity.Service, f *sqltx.File) (string, string) {
+// signUp signs ana in on her phone through s, registers chatKeys for her in f, and returns the phone's session and her
+// id.
+func signUp(t *testing.T, s *identity.Service, f *sqltx.File) (string, string) {
 	phone, err := signIn(t.Context(), s, "ana", 1)
 	if err != nil {
 		t.Fatal(err)

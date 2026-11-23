@@ -36,7 +36,7 @@ type Volume struct {
 
 // Build makes dir, which must exist, the data directory v describes.
 func (v Volume) Build(ctx context.Context, dir string) error {
-	control, err := store.OpenControl(ctx, filepath.Join(dir, store.ControlName))
+	control, err := store.OpenControl(ctx, filepath.Join(dir, store.ControlFile))
 	if err != nil {
 		return err
 	}
@@ -52,16 +52,16 @@ func (v Volume) Build(ctx context.Context, dir string) error {
 		}
 		return err
 	})
-	err = errors.Join(err, control.Close(), os.MkdirAll(filepath.Join(dir, store.TenantsName), 0o700))
+	err = errors.Join(err, control.Close(), os.MkdirAll(filepath.Join(dir, store.TenantFiles), 0o700))
 	for _, user := range v.Users {
-		err = errors.Join(err, AddRow(ctx, store.TenantPath(dir, user), user))
+		err = errors.Join(err, AddRow(ctx, store.FormatTenantFilePath(dir, user), user))
 	}
 	if err != nil || v.Dated.IsZero() {
 		return err
 	}
-	err = os.Chtimes(filepath.Join(dir, store.ControlName), v.Dated, v.Dated)
+	err = os.Chtimes(filepath.Join(dir, store.ControlFile), v.Dated, v.Dated)
 	for _, user := range v.Users {
-		err = errors.Join(err, os.Chtimes(store.TenantPath(dir, user), v.Dated, v.Dated))
+		err = errors.Join(err, os.Chtimes(store.FormatTenantFilePath(dir, user), v.Dated, v.Dated))
 	}
 	return err
 }

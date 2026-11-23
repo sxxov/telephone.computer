@@ -365,3 +365,10 @@ func refused(err error, code connect.Code, why error) error {
 	}
 	return err
 }
+
+// CountSeated is the plan of g's Space and how many members it has, as SeeUsage shows them: a read of space_members, which
+// only this package makes.
+func CountSeated(ctx context.Context, tx *sql.Tx, g Grant) (apiv1.Plan, int64, error) {
+	s, err := authzdb.New(tx).SpaceSeats(ctx, g.d.space)
+	return s.Plan, s.Members, err
+}

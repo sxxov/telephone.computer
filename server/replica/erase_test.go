@@ -24,7 +24,7 @@ func TestAnErasureRemovesTheCopyAndTheFile(t *testing.T) {
 	if err := errors.Join(volume(ctx, dir), r.Sync(ctx)); err != nil {
 		t.Fatal(err)
 	}
-	file := store.TenantPath(dir, users[0])
+	file := store.FormatTenantFilePath(dir, users[0])
 	wal, shm := store.SideFiles(file)
 	if err := errors.Join(os.WriteFile(wal, []byte("frames"), 0o600), os.WriteFile(shm, []byte("index"), 0o600)); err != nil {
 		t.Fatal(err)
@@ -63,13 +63,13 @@ func TestAnErasureThatCannotRemoveTheCopyKeepsTheFile(t *testing.T) {
 	if err := r.Erase(ctx, users[0]); err == nil {
 		t.Fatal("Erase succeeded with the copy in place")
 	}
-	if _, err := os.Stat(store.TenantPath(dir, users[0])); err != nil {
+	if _, err := os.Stat(store.FormatTenantFilePath(dir, users[0])); err != nil {
 		t.Fatalf("the file went before its copy: %v", err)
 	}
 	if err := errors.Join(os.RemoveAll(copied), r.Erase(ctx, users[0])); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(store.TenantPath(dir, users[0])); !errors.Is(err, fs.ErrNotExist) {
+	if _, err := os.Stat(store.FormatTenantFilePath(dir, users[0])); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("the file survived the erasure that finished: %v", err)
 	}
 }
@@ -142,7 +142,7 @@ func TestAnErasureCutShortWhileACopyHoldsTheFileFinishesNextTime(t *testing.T) {
 		if err := errors.Join(release(), <-passed); err != nil {
 			t.Fatal(err)
 		}
-		file := store.TenantPath(dir, users[2])
+		file := store.FormatTenantFilePath(dir, users[2])
 		if _, err := os.Stat(file); err != nil {
 			t.Fatalf("the cut erasure removed the file, its witness: %v", err)
 		}

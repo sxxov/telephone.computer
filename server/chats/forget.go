@@ -2,17 +2,11 @@ package chats
 
 import (
 	"context"
-	"database/sql"
-	"errors"
-
-	"connectrpc.com/connect"
 
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	"telephone.computer/server/identity/session"
 	tenantdb "telephone.computer/server/store/tenant/gen"
 	apiv1 "telephone.computer/shared/gen/api/v1"
-	"telephone.computer/shared/logging"
-	"telephone.computer/shared/sqltx"
 )
 
 // DeleteSource records the request's messages as deleted and deletes every memory of the caller's citing one, in one
@@ -71,12 +65,12 @@ func forget(ctx context.Context, q *tenantdb.Queries, ids []string) error {
 	return q.Reinstate(ctx, replaced)
 }
 
-// invalidate turns the memories ids names inactive for good, through q, as an edit of a message they cite does (ME-3):
-// they stay, as history, and replace nothing (Unsupersede), so each memory one of them superseded that no memory left
-// supersedes is current again, as forget makes it. A memory that superseded one of them keeps doing so, which the app
-// shows as its Replaced by (ME-2); a later delete of it leaves that one inactive, as Reinstate passes over what an edit
-// invalidated.
-func invalidate(ctx context.Context, q *tenantdb.Queries, ids []string) error {
+// forgetMemories turns the memories ids names inactive for good, through q, as an edit of a message they cite does
+// (ME-3): they stay, as history, and replace nothing (Unsupersede), so each memory one of them superseded that no
+// memory left supersedes is current again, as forget makes it. A memory that superseded one of them keeps doing so,
+// which the app shows as its Replaced by (ME-2); a later delete of it leaves that one inactive, as Reinstate passes
+// over what an edit invalidated.
+func forgetMemories(ctx context.Context, q *tenantdb.Queries, ids []string) error {
 	replaced, err := q.SupersededBy(ctx, ids)
 	if err != nil {
 		return err
@@ -89,30 +83,3 @@ func invalidate(ctx context.Context, q *tenantdb.Queries, ids []string) error {
 	}
 	return q.Reinstate(ctx, replaced)
 }
-
-// erase deletes from user's tenant file in one transaction, change's, and truncates the WAL (sqltx's Erase), then
-// returns once the bucket holds the file (replica.Hold), so that neither the disk nor a restore keeps what it deleted.
-// It takes no lane: the file's one writer orders it against a window's commit, which leaves out what it deleted.
-func (s *Service) erase(ctx context.Context, user string, change func(*tenantdb.Queries) error) error {
-	f, release, err := s.tenants.Open(ctx, user)
-	if err != nil {
-		return err
-	}
-	defer s.let(ctx, release)
-	err = f.Erase(ctx, func(tx *sql.Tx) error { return change(tenantdb.New(tx)) })
-	switch {
-	case err == nil:
-		return s.copies.Hold(ctx, user)
-	case !errors.Is(err, sqltx.ErrNotTruncated):
-		return err
-	case ctx.Err() != nil:
-		return ctx.Err()
-	}
-	s.logger.ErrorContext(ctx, NotScrubbed, logging.Attr.Err(err))
-	return connect.NewError(connect.CodeUnavailable, ErrNotScrubbed)
-}
-
-// ErrNotScrubbed is why a delete answers Unavailable when the tenant file's WAL, which can hold the deleted rows'
-// earlier frames until it is truncated, was not: the change stands, and a retry truncates it again.
-var ErrNotScrubbed = errors.New("the server could not yet clear this change from its disk, and the change stands: " +
-	"call again")

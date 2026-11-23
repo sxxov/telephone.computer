@@ -139,7 +139,7 @@ func TestADeletedSourceTakesItsMemoriesFromTheFileAndTheBucket(t *testing.T) {
 
 // files are the paths of the test user's tenant file, its WAL, and its copy in bucket.
 func (h *host) files(bucket string) (path, wal, copied string) {
-	path = store.TenantPath(h.dir, user)
+	path = store.FormatTenantFilePath(h.dir, user)
 	wal, _ = store.SideFiles(path)
 	return path, wal, filepath.Join(bucket, filepath.FromSlash(replica.TenantKey(user)))
 }

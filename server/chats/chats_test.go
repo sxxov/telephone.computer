@@ -206,7 +206,7 @@ func (h *host) used(t testing.TB, messages int64) {
 
 // thisPeriod is when the usage period now holds in began, in Unix milliseconds.
 func thisPeriod() int64 {
-	start, _ := chats.Period(time.Now())
+	start, _ := chats.FindAdmitPeriod(time.Now())
 	return start.UnixMilli()
 }
 
@@ -417,7 +417,7 @@ func TestARestartBetweenTheTwoTransactionsAppliesTheReceipt(t *testing.T) {
 	killer.Crash(t, dir, func(t testing.TB, dir string) {
 		h := boot(t, dir, t.TempDir())
 		ctx := h.signedIn(t)
-		locked, err := sql.Open("sqlite", filepath.Join(dir, store.ControlName))
+		locked, err := sql.Open("sqlite", filepath.Join(dir, store.ControlFile))
 		if err != nil {
 			t.Fatal(err)
 		}

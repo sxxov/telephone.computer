@@ -39,7 +39,7 @@ func TestHoldCopiesATenantFileAtOnce(t *testing.T) {
 			if err := volume(ctx, dir); err != nil {
 				t.Fatal(err)
 			}
-			if err := disk.AddRow(ctx, store.TenantPath(dir, users[0]), "held"); err != nil {
+			if err := disk.AddRow(ctx, store.FormatTenantFilePath(dir, users[0]), "held"); err != nil {
 				t.Fatal(err)
 			}
 			if tc.broken {

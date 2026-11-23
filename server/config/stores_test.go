@@ -74,17 +74,17 @@ func TestLoadReadsTheStores(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, lengths := withoutSecrets(loaded)
-	want := Billing{
+	want := StoreBilling{
 		AppStore: AppStore{
 			BundleID: "computer.telephone.app", KeyID: "2X9R4HXF34", IssuerID: "57246542-96fe-1a63-e053-0824d011072a",
 		},
-		Play: Play{
+		Play: PlayStore{
 			PackageName:  "computer.telephone.app",
 			Account:      ServiceAccount{Email: "billing@telephone-test.iam.gserviceaccount.com"},
 			PushAudience: "https://telephone-computer-staging-v3.fly.dev/webhooks/google",
 			PushAccount:  "rtdn-push@telephone-test.iam.gserviceaccount.com",
 		},
-		Products: Products{
+		Products: StoreProducts{
 			AppStore: map[string]apiv1.Plan{"space1.personal": apiv1.Plan_PLAN_PERSONAL, "space1.team": apiv1.Plan_PLAN_TEAM},
 			Play: map[string]map[string]apiv1.Plan{
 				"space1": {"personal": apiv1.Plan_PLAN_PERSONAL, "company": apiv1.Plan_PLAN_COMPANY},
@@ -95,7 +95,7 @@ func TestLoadReadsTheStores(t *testing.T) {
 		t.Errorf("Load reads %+v with keys of %v bytes, want %+v", got.Billing, lengths[2:4], want)
 	}
 	off, err := Load(with(nil))
-	if err != nil || !reflect.DeepEqual(off.Billing, Billing{}) {
+	if err != nil || !reflect.DeepEqual(off.Billing, StoreBilling{}) {
 		t.Errorf("Load without the stores = %+v, %v; want billing off", off.Billing, err)
 	}
 }

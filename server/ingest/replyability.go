@@ -37,8 +37,8 @@ type replyEntry struct {
 // span is one call's messages: entries from first to end, after context earlier ones repeated before them.
 type span struct{ context, first, end int }
 
-// classify flags the window's incoming messages that need a reply.
-func classify(ctx context.Context, models *llm.Gateway, w Window, messages []folded, result *Result) error {
+// classifyReplyability flags the window's incoming messages that need a reply.
+func classifyReplyability(ctx context.Context, models *llm.Gateway, w Window, messages []folded, result *Result) error {
 	entries, owners, withoutText := replyEntries(w, messages)
 	result.Counts.WithoutText = withoutText
 	for i, s := range spans(entries, owners) {
@@ -73,11 +73,11 @@ func classify(ctx context.Context, models *llm.Gateway, w Window, messages []fol
 // the window's incoming messages without text to judge.
 func replyEntries(w Window, messages []folded) ([]replyEntry, []llm.ExtractParticipant, int) {
 	var entries []replyEntry
-	participants, refs := newParticipants(w, messages), map[string]string{}
+	participants, refs := newPlanParticipants(w, messages), map[string]string{}
 	withoutText := 0
 	for _, m := range messages {
 		self := isSelf(w, m.sender)
-		if blank(m.text) {
+		if isBlankText(m.text) {
 			if !self && !m.context {
 				withoutText++
 			}
@@ -85,9 +85,9 @@ func replyEntries(w Window, messages []folded) ([]replyEntry, []llm.ExtractParti
 		}
 		ref := "s" + strconv.Itoa(len(entries)+1)
 		text, cut := llm.CutToMeasure(m.text, replyTextBytesMax, llm.BodyBytes)
-		participant := participants.of(m.sender)
+		participant := participants.find(m.sender)
 		entries = append(entries, replyEntry{
-			message: llm.ExtractMessage{ID: ref, SentAt: canonical(m.sentAt), Sender: participant.ID, Text: text,
+			message: llm.ExtractMessage{ID: ref, SentAt: formatCanonical(m.sentAt), Sender: participant.ID, Text: text,
 				ReplyTo: refs[m.replyTo], Truncated: cut},
 			participant: participant, id: m.id, target: !self && !m.context,
 		})
@@ -96,7 +96,7 @@ func replyEntries(w Window, messages []folded) ([]replyEntry, []llm.ExtractParti
 	var owners []llm.ExtractParticipant
 	for _, id := range w.Self {
 		if w.Names[id].Len() > 0 {
-			owners = append(owners, participants.of(id))
+			owners = append(owners, participants.find(id))
 		}
 	}
 	return entries, owners, withoutText

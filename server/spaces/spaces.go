@@ -112,7 +112,7 @@ func (s *Service) Create(ctx context.Context, req apiv1server.SpaceServiceCreate
 				return false, err
 			}
 			if req.SelectAll {
-				if _, err := authz.TurnSelectAll(ctx, tx, g, true); err != nil {
+				if _, err := authz.TurnSelectAllChats(ctx, tx, g, true); err != nil {
 					return false, err
 				}
 			}
@@ -185,7 +185,7 @@ func (s *Service) SetSelectAll(ctx context.Context, req apiv1server.SetSelectAll
 	*apiv1.SetSelectAllResponse, error,
 ) {
 	err := s.own(ctx, authz.SetSelectAll, req.SpaceId, func(tx *sql.Tx, g authz.Grant) (bool, error) {
-		return authz.TurnSelectAll(ctx, tx, g, req.On)
+		return authz.TurnSelectAllChats(ctx, tx, g, req.On)
 	})
 	if err == nil && !req.On {
 		err = s.landed(ctx)

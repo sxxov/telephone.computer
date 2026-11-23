@@ -17,6 +17,8 @@ import (
 	"strconv"
 	"strings"
 
+	"regexp"
+
 	"telephone.computer/shared/sensitive"
 )
 
@@ -52,7 +54,7 @@ type Config struct {
 	// one, is not built, so it may be on only while the server offers neither Apple nor Google.
 	PaymentBypass bool
 	// Billing is which stores sell Spaces to this server's users.
-	Billing Billing
+	Billing StoreBilling
 	// FCM is the Firebase project the server rings Android devices through (server/push/fcm); zero when unset, and then
 	// the server rings no device through FCM.
 	FCM FCM
@@ -104,7 +106,7 @@ func optional(Config) bool { return false }
 const examplePort = "8080"
 
 // reporting requires a deployment's name when error reports are on.
-func reporting(c Config) bool { return c.Reports.On() }
+func reporting(c Config) bool { return c.Reports.IsOn() }
 
 // vars are every variable Load reads, in the order .env.example lists them.
 var vars = slices.Concat(serverVars, storeVars)
@@ -262,7 +264,7 @@ var serverVars = []variable{
 		doc: "Optional: the Sentry project's DSN that error reports go to (server/sentry); unset, reports are off. It " +
 			"only submits events, so it is no secret.",
 		set: func(c *Config, v string) error {
-			r, err := ParseDSN(v)
+			r, err := ParseReportsDSN(v)
 			c.Reports.Endpoint, c.Reports.Key = r.Endpoint, r.Key
 			return err
 		},
@@ -375,3 +377,16 @@ func Example() string {
 	}
 	return b.String()
 }
+
+// ListNames returns the variables Load reads, in .env.example's order.
+func ListNames() []string {
+	names := make([]string, 0, len(vars))
+	for _, v := range vars {
+		names = append(names, v.name)
+	}
+	return names
+}
+
+// environmentName is a Sentry environment's name as the server takes it: letters, digits, dots, dashes and
+// underscores.
+var environmentName = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)

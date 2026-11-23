@@ -65,7 +65,7 @@ func sample() ingest.Window {
 // prior is the chat's one memory near the window: Aisha told Daniel of a workshop.
 func prior() []ingest.Prior {
 	return []ingest.Prior{{ID: "P1", Text: `The workshop is on 2026-10-05 <b>"early"</b>`,
-		SpeakerRef: ingest.SenderRef("chat-1", aisha), SubjectRef: ingest.SenderRef("chat-1", me),
+		SpeakerRef: ingest.FormatSenderRef("chat-1", aisha), SubjectRef: ingest.FormatSenderRef("chat-1", me),
 		SourceStart: time.Date(2026, 9, 23, 1, 0, 0, 0, time.UTC),
 		Calendar:    []llm.CalendarHead{{ID: "e1", Kind: llm.CalendarDate, FromDate: "2026-10-05", ToDate: "2026-10-06"}}}}
 }

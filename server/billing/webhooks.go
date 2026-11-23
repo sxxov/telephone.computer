@@ -24,16 +24,16 @@ const WebhookBytesMax = 64 << 10
 const eventsKept = 30 * 24 * time.Hour
 
 // The paths the stores' webhooks are served at, by POST: the store consoles name them, and PLAY_PUSH_AUDIENCE ends in
-// GooglePath.
+// GoogleWebhookPath.
 const (
-	ApplePath  = "/webhooks/apple"
-	GooglePath = "/webhooks/google"
+	AppleWebhookPath  = "/webhooks/apple"
+	GoogleWebhookPath = "/webhooks/google"
 )
 
 // The webhooks' routes, which the stores reach without a session, each with a body (api.Mux.Route).
 const (
-	AppleRoute  logging.Name = "POST " + ApplePath
-	GoogleRoute logging.Name = "POST " + GooglePath
+	AppleWebhookRoute  logging.Name = "POST " + AppleWebhookPath
+	GoogleWebhookRoute logging.Name = "POST " + GoogleWebhookPath
 )
 
 // AppleWebhook serves AppleRoute, an App Store Server Notification v2. It answers 200 once the notification
@@ -98,7 +98,7 @@ func (s *Service) GoogleWebhook(w http.ResponseWriter, r *http.Request) {
 		s.answer(ctx, w, store, status, ErrMalformed)
 		return
 	}
-	c, err := s.play.notification(body)
+	c, err := s.play.parseNotification(body)
 	if err != nil || !c.ok {
 		s.answer(ctx, w, store, statusOf(err), err)
 		return

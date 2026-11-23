@@ -47,16 +47,16 @@ func (s *Service) List(ctx context.Context, _ apiv1server.DeviceServiceListReque
 func (s *Service) Revoke(ctx context.Context, req apiv1server.DeviceServiceRevokeRequest) (
 	*apiv1.DeviceServiceRevokeResponse, error,
 ) {
-	if err := s.revoke(ctx, session.CallerOf(ctx).User, req.DeviceId); err != nil {
+	if err := s.revokeDevice(ctx, session.CallerOf(ctx).User, req.DeviceId); err != nil {
 		return nil, err
 	}
 	return &apiv1.DeviceServiceRevokeResponse{}, nil
 }
 
-// revoke deletes user's device: its session ends with the row, and its push registration goes with it in the same
+// revokeDevice deletes user's device: its session ends with the row, and its push registration goes with it in the same
 // transaction (RFC §7.7). It returns once the bucket holds a copy with the deletion, waiting outside the transaction
 // every time, so a retry of one whose wait failed waits again (RFC §7.2).
-func (s *Service) revoke(ctx context.Context, user, device string) error {
+func (s *Service) revokeDevice(ctx context.Context, user, device string) error {
 	if err := s.control.Write(ctx, func(tx *sql.Tx) error {
 		return controldb.New(tx).RevokeDevice(ctx, controldb.RevokeDeviceParams{ID: device, UserID: user})
 	}); err != nil {

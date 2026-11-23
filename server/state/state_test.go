@@ -58,7 +58,7 @@ var serving = config.Config{PublicURL: "https://server.test"}
 func mux(f *sqltx.File) *api.Mux {
 	logger := logging.New(io.Discard)
 	tokens := idtoken.New(config.Identity{}, time.Time{}, nil, logger)
-	bills := billing.New(config.Billing{}, f, nil, nil, nil, logger)
+	bills := billing.New(config.StoreBilling{}, f, nil, nil, nil, logger)
 	return services.Mux(f, tokens, bills, (&bucket.Landing{}).Wait, serving, push.Gateways{}, logger)
 }
 

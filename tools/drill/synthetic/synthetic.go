@@ -83,7 +83,7 @@ type Seeded struct {
 // the server, which picks the files up at its next pass. workers files are written at once.
 func (r Run) Seed(ctx context.Context, dir string, workers int) (Seeded, error) {
 	start := time.Now()
-	tenants := filepath.Join(dir, store.TenantsName)
+	tenants := filepath.Join(dir, store.TenantFiles)
 	if err := os.Mkdir(tenants, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
 		return Seeded{}, err
 	}
@@ -94,7 +94,7 @@ func (r Run) Seed(ctx context.Context, dir string, workers int) (Seeded, error) 
 	g.SetLimit(workers)
 	for i := range r.Tenants {
 		g.Go(func() error {
-			n, err := writeTenant(ctx, store.TenantPath(dir, r.User(i)), r.rows(i))
+			n, err := writeTenant(ctx, store.FormatTenantFilePath(dir, r.User(i)), r.rows(i))
 			bytes.Add(n)
 			return err
 		})
@@ -102,7 +102,7 @@ func (r Run) Seed(ctx context.Context, dir string, workers int) (Seeded, error) 
 	if err := g.Wait(); err != nil {
 		return Seeded{}, err
 	}
-	control, err := store.OpenControl(ctx, filepath.Join(dir, store.ControlName))
+	control, err := store.OpenControl(ctx, filepath.Join(dir, store.ControlFile))
 	if err != nil {
 		return Seeded{}, err
 	}

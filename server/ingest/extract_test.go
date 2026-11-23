@@ -11,7 +11,7 @@ import (
 func TestAMemorySpansItsSources(t *testing.T) {
 	t.Parallel()
 	kl := time.FixedZone("+08:00", 8*60*60)
-	p := plan{participants: newParticipants(Window{}, nil), messages: map[string]folded{
+	p := plan{participants: newPlanParticipants(Window{}, nil), messages: map[string]folded{
 		"s1": {id: "m1", sentAt: time.Date(2026, 10, 3, 17, 30, 0, 123456, kl)},
 		"s2": {id: "m2", sentAt: time.Date(2026, 10, 3, 9, 32, 0, 0, time.UTC)},
 	}}

@@ -15,7 +15,17 @@ import (
 	"errors"
 	"time"
 
+	"context"
+	"database/sql"
+
+	"google.golang.org/protobuf/proto"
+
+	"telephone.computer/server/authz"
 	apiv1 "telephone.computer/shared/gen/api/v1"
+
+	billingdb "telephone.computer/server/billing/gen"
+
+	serverv1 "telephone.computer/server/gen/server/v1"
 )
 
 // Why what a store, or a caller on its behalf, sent is refused. Each text names the check alone.
@@ -108,4 +118,106 @@ func millis(ms int64) time.Time {
 		return time.Time{}
 	}
 	return time.UnixMilli(ms)
+}
+
+// EndGrants ends every grant with no end, which only the payment bypass gives, for a server whose bypass is off: each
+// Space a grant paid for is paid for until now, then as its subscriptions say, and its members' state versions move.
+// It returns how many it ended.
+func (s *Service) EndGrants(ctx context.Context) (int, error) {
+	var ended []string
+	err := s.control.Write(ctx, func(tx *sql.Tx) (err error) {
+		now := time.Now()
+		if ended, err = billingdb.New(tx).EndGrants(ctx, now.UnixMilli()); err != nil {
+			return err
+		}
+		for _, space := range ended {
+			moved, err := entitle(ctx, tx, space, now)
+			if err == nil && !moved {
+				err = authz.BumpMembers(ctx, tx, space, now)
+			}
+			if err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	return len(ended), err
+}
+
+// Recheck asks the store about the subscription its StoreRecheck payload names, once its paid period has ended, and
+// records the answer: a renewal whose notification never came, or a lapse. A subscription renewed or stopped since, or
+// gone with its payer's account, needs nothing. One its store knows no more, or whose payment is pending, lapses; a
+// store out of reach, or turned off, is asked again with deferred's backoff, and the deferred-queue age alert finds one
+// that stays so. A product no longer sold keeps the plan it paid for.
+func (s *Service) Recheck(ctx context.Context, _ string, payload []byte) error {
+	var work serverv1.StoreRecheck
+	if err := proto.Unmarshal(payload, &work); err != nil {
+		return err
+	}
+	store, ref := work.GetStore(), work.GetRef()
+	now := time.Now()
+	var row billingdb.StoreSubscription
+	err := s.control.Read(ctx, func(tx *sql.Tx) (err error) {
+		row, err = billingdb.New(tx).StoreSubscription(ctx, billingdb.StoreSubscriptionParams{Store: store, Ref: ref})
+		return err
+	})
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return nil
+	case err != nil:
+		return err
+	case !paying(row.Status) || row.AccessUntil > now.UnixMilli():
+		return nil
+	}
+	f, found, err := s.readCurrent(ctx, row, now)
+	if err != nil {
+		return err
+	}
+	if !found {
+		f = fact{
+			store: row.Store, ref: row.Ref, user: row.UserID, product: row.Product,
+			state: apiv1.SubscriptionStatus_SUBSCRIPTION_STATUS_LAPSED, accessUntil: time.UnixMilli(row.AccessUntil),
+			periodStart: time.UnixMilli(row.PeriodStart), at: now,
+		}
+	}
+	var sold bool
+	if f.plan, sold = s.plan(f); !sold {
+		f.plan = row.Plan
+	}
+	return s.control.Write(ctx, func(tx *sql.Tx) error {
+		_, _, err := record(ctx, tx, f, now)
+		return err
+	})
+}
+
+// entitle sets, in tx at now, how long space is paid for and its plan from the subscriptions that pay for it, and
+// moves its members' state versions when either changed, reporting whether it did. A grant with no end keeps paying
+// for it.
+func entitle(ctx context.Context, tx *sql.Tx, space string, now time.Time) (bool, error) {
+	q := billingdb.New(tx)
+	until, err := q.EntitleSpace(ctx, space)
+	if err != nil {
+		return false, err
+	}
+	planned, err := q.PlanSpace(ctx, space)
+	if err != nil || until+planned == 0 {
+		return false, err
+	}
+	return true, authz.BumpMembers(ctx, tx, space, now)
+}
+
+// readCurrent is what row's store says now of its subscription, and false when it knows none, or its payment is
+// pending.
+func (s *Service) readCurrent(ctx context.Context, row billingdb.StoreSubscription, now time.Time) (fact, bool, error) {
+	switch {
+	case row.Store == apiv1.Store_STORE_APP_STORE && s.apple != nil:
+		return s.appleCurrent(ctx, row.Ref, now)
+	case row.Store == apiv1.Store_STORE_GOOGLE_PLAY && s.play != nil:
+		f, found, err := s.playCurrent(ctx, row.Ref, apiv1.SubscriptionStatus_SUBSCRIPTION_STATUS_UNSPECIFIED, now)
+		if errors.Is(err, ErrPending) {
+			return fact{}, false, nil
+		}
+		return f, found, err
+	}
+	return fact{}, false, errStoreOff
 }

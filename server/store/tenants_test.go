@@ -30,7 +30,7 @@ func held(t *testing.T) (*store.Tenants, string, func() error) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return tenants, store.TenantPath(dir, "ana"), release
+	return tenants, store.FormatTenantFilePath(dir, "ana"), release
 }
 
 // Closing a user's tenant file for erasure waits for whoever holds it, then refuses every later open, so nothing

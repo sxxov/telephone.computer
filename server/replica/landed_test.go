@@ -38,7 +38,7 @@ func restoredKeys(ctx context.Context, bucket, fresh string) ([]string, error) {
 	if _, err := newReplica(bucket, fresh).Restore(ctx); err != nil {
 		return nil, err
 	}
-	control, err := store.OpenControl(ctx, filepath.Join(fresh, store.ControlName))
+	control, err := store.OpenControl(ctx, filepath.Join(fresh, store.ControlFile))
 	if err != nil {
 		return nil, err
 	}
@@ -76,7 +76,7 @@ func TestLandedAnswersOnceTheBucketHoldsTheWrite(t *testing.T) {
 		stop := running(t.Context(), r)
 		defer stop()
 		synctest.Wait() // the first passes have copied everything, and Run waits for its tickers
-		control, err := store.OpenControl(ctx, filepath.Join(dir, store.ControlName))
+		control, err := store.OpenControl(ctx, filepath.Join(dir, store.ControlFile))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -110,13 +110,13 @@ func TestLandedRefusesWhileTheBucketTakesNoCopy(t *testing.T) {
 			t.Fatal(err)
 		}
 		// A directory holding a file is no place a copy can be put.
-		copied := filepath.Join(bucket, store.ControlName)
+		copied := filepath.Join(bucket, store.ControlFile)
 		if err := errors.Join(os.Remove(copied), os.MkdirAll(filepath.Join(copied, "stuck"), 0o700)); err != nil {
 			t.Fatal(err)
 		}
 		stop := running(t.Context(), r)
 		defer stop()
-		control, err := store.OpenControl(ctx, filepath.Join(dir, store.ControlName))
+		control, err := store.OpenControl(ctx, filepath.Join(dir, store.ControlFile))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -166,7 +166,7 @@ func TestEveryLandedWriteIsInTheBucket(t *testing.T) {
 		r := newReplica(bucket, dir)
 		stop := running(t.Context(), r)
 		defer stop()
-		control, err := store.OpenControl(ctx, filepath.Join(dir, store.ControlName))
+		control, err := store.OpenControl(ctx, filepath.Join(dir, store.ControlFile))
 		if err != nil {
 			t.Fatal(err)
 		}

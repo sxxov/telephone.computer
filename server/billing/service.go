@@ -26,36 +26,25 @@ import (
 	"telephone.computer/shared/sqltx"
 )
 
-// Why a purchase does not pay for a Space, besides a decoder's refusal and authz's. Each text says what would change
-// the answer.
-var (
-	errStoreOff   = errors.New("this server sells no Space through that store")
-	errProduct    = errors.New("the purchase is of no product this server sells")
-	errNotYours   = errors.New("the purchase was made for another person: buy it signed in as yourself")
-	errUnknown    = errors.New("the store knows no such purchase")
-	errOtherSpace = errors.New("the purchase pays for another Space already: buy another for this one")
-	errSpacePaid  = errors.New("another live purchase pays for this Space: it needs no other while that one lasts")
-)
-
 // Service serves BillingService, the stores' webhooks, and the recheck of each subscription at the end of its paid
 // period, over control.db.
 type Service struct {
 	control  *sqltx.File
-	products config.Products
+	products config.StoreProducts
 	logger   *slog.Logger
 	// apple and appStore read the App Store, nil while it is off; play, playAPI and pushes read Google Play, nil
 	// while it is off.
 	apple    *apple
 	appStore *appStoreAPI
-	play     *play
-	playAPI  *playAPI
+	play     *googlePlayClient
+	playAPI  *playStoreAPI
 	pushes   *idtoken.Pushes
 }
 
 // New returns the Service for the stores cfg turns on. It trusts roots as the App Store's (AppleRoots, or a test's
 // own), checks Play's pushes with tokens' copy of Google's keys (idtoken.Checker's Pushes), calls the stores' APIs
 // through client, and logs through logger.
-func New(cfg config.Billing, control *sqltx.File, tokens *idtoken.Checker, roots *x509.CertPool, client *http.Client,
+func New(cfg config.StoreBilling, control *sqltx.File, tokens *idtoken.Checker, roots *x509.CertPool, client *http.Client,
 	logger *slog.Logger,
 ) *Service {
 	s := &Service{control: control, products: cfg.Products, logger: logger}
@@ -64,8 +53,8 @@ func New(cfg config.Billing, control *sqltx.File, tokens *idtoken.Checker, roots
 		s.appStore = &appStoreAPI{client: client, bundleID: a.BundleID, keyID: a.KeyID, issuerID: a.IssuerID, key: a.Key}
 	}
 	if p := cfg.Play; p.PackageName != "" {
-		s.play = &play{packageName: p.PackageName}
-		s.playAPI = &playAPI{client: client, packageName: p.PackageName, tokens: google.New(p.Account, playScope, client)}
+		s.play = &googlePlayClient{packageName: p.PackageName}
+		s.playAPI = &playStoreAPI{client: client, packageName: p.PackageName, tokens: google.New(p.Account, playStoreScope, client)}
 		s.pushes = tokens.Pushes(p)
 	}
 	return s
@@ -93,7 +82,7 @@ func (s *Service) VerifyPurchase(ctx context.Context, req apiv1server.VerifyPurc
 		if row.UserID != user {
 			return errNotYours // its payer is the first the store named
 		}
-		return link(ctx, tx, &row, req.SpaceId, now)
+		return recordLink(ctx, tx, &row, req.SpaceId, now)
 	})
 	if err != nil {
 		return nil, s.refusal(ctx, err)
@@ -198,11 +187,11 @@ func (s *Service) appleCurrent(ctx context.Context, original string, now time.Ti
 func (s *Service) playCurrent(ctx context.Context, token string, override apiv1.SubscriptionStatus, now time.Time) (
 	fact, bool, error,
 ) {
-	body, found, err := s.playAPI.purchase(ctx, token)
+	body, found, err := s.playAPI.readPurchase(ctx, token)
 	if err != nil || !found {
 		return fact{}, false, err
 	}
-	f, err := s.play.purchase(token, body, override, now)
+	f, err := s.play.parsePurchase(token, body, override, now)
 	if errors.Is(err, ErrMalformed) {
 		return fact{}, false, fmt.Errorf("%w: %w", ErrStoreUnavailable, err)
 	}

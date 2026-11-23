@@ -49,21 +49,21 @@ func TestBuildMakesTheDataDirectoryAVolumeDescribes(t *testing.T) {
 			if err := v.Build(ctx, dir); err != nil {
 				t.Fatal(err)
 			}
-			control := filepath.Join(dir, store.ControlName)
+			control := filepath.Join(dir, store.ControlFile)
 			files := []string{control}
 			for _, user := range v.Users {
-				files = append(files, store.TenantPath(dir, user))
+				files = append(files, store.FormatTenantFilePath(dir, user))
 			}
 			for _, f := range files {
 				if when, err := readModTime(f); err != nil || (!v.Dated.IsZero() && !when.Equal(v.Dated)) {
 					t.Errorf("%s was last written %v, %v; want %v", f, when, err, v.Dated)
 				}
 			}
-			if found, err := store.Users(dir); err != nil || !slices.Equal(found, v.Users) {
+			if found, err := store.ListTenantFiles(dir); err != nil || !slices.Equal(found, v.Users) {
 				t.Errorf("the volume holds the tenant files of %q, %v; want %q", found, err, v.Users)
 			}
 			for _, user := range v.Users {
-				found, err := disk.ReadRows(ctx, store.TenantPath(dir, user))
+				found, err := disk.ReadRows(ctx, store.FormatTenantFilePath(dir, user))
 				if err != nil || !slices.Equal(found, []string{user}) {
 					t.Errorf("%s's file holds %q, %v; want its id", user, found, err)
 				}
@@ -98,7 +98,7 @@ func TestBuildMakesTheDataDirectoryAVolumeDescribes(t *testing.T) {
 func TestSignedInGivesASessionTheGateAdmits(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	f, err := store.OpenControl(ctx, filepath.Join(t.TempDir(), store.ControlName))
+	f, err := store.OpenControl(ctx, filepath.Join(t.TempDir(), store.ControlFile))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,7 +125,7 @@ func TestSignedInGivesASessionTheGateAdmits(t *testing.T) {
 func TestRegisteredRingsTheNewDeviceAtItsToken(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	f, err := store.OpenControl(ctx, filepath.Join(t.TempDir(), store.ControlName))
+	f, err := store.OpenControl(ctx, filepath.Join(t.TempDir(), store.ControlFile))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,7 +154,7 @@ func TestRegisteredRingsTheNewDeviceAtItsToken(t *testing.T) {
 func TestPaidUntilEndsASpacesPaidPeriod(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	f, err := store.OpenControl(ctx, filepath.Join(t.TempDir(), store.ControlName))
+	f, err := store.OpenControl(ctx, filepath.Join(t.TempDir(), store.ControlFile))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -187,7 +187,7 @@ func TestPaidUntilEndsASpacesPaidPeriod(t *testing.T) {
 func TestRowsReadsBackWhatWasAdded(t *testing.T) {
 	t.Parallel()
 	ctx, dir := t.Context(), t.TempDir()
-	path := filepath.Join(dir, store.TenantName(users[0]))
+	path := filepath.Join(dir, store.FormatTenantFile(users[0]))
 	if err := disk.AddRow(ctx, path, "first"); err != nil {
 		t.Fatal(err)
 	}
@@ -202,7 +202,7 @@ func TestRowsReadsBackWhatWasAdded(t *testing.T) {
 	if err != nil || !slices.Equal(found, []string{"first", "second", "third"}) {
 		t.Errorf("Rows = %q, %v; want first, second and third", found, err)
 	}
-	missing := filepath.Join(dir, store.TenantName(users[1]))
+	missing := filepath.Join(dir, store.FormatTenantFile(users[1]))
 	if found, err := disk.ReadRows(ctx, missing); !errors.Is(err, fs.ErrNotExist) || found != nil {
 		t.Errorf("Rows of no file = %q, %v; want fs.ErrNotExist", found, err)
 	}

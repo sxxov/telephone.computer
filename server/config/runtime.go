@@ -29,14 +29,5 @@ var Runtime = []string{
 	"SQLITE_TMPDIR", "TMPDIR",
 }
 
-// Tuning are the variables the runtime reads that only tune its collector and scheduler: a deploy may set them.
-var Tuning = []string{"GOGC", "GOMEMLIMIT", "GOMAXPROCS"}
-
-// Names are the variables Load reads, in .env.example's order.
-func Names() []string {
-	names := make([]string, 0, len(vars))
-	for _, v := range vars {
-		names = append(names, v.name)
-	}
-	return names
-}
+// RuntimeTuning are the variables the runtime reads that only tune its collector and scheduler: a deploy may set them.
+var RuntimeTuning = []string{"GOGC", "GOMEMLIMIT", "GOMAXPROCS"}

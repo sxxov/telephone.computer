@@ -59,7 +59,7 @@ func TestPlayNotificationsNameTheTokenThatChanged(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			got, err := play{packageName: packageName}.notification(c.body)
+			got, err := googlePlayClient{packageName: packageName}.parseNotification(c.body)
 			if !errors.Is(err, c.want) || got.ok != c.ok || got.override != c.override {
 				t.Fatalf("notification: %+v, %v; want ok %v, override %s, %v", got, err, c.ok, c.override, c.want)
 			}
@@ -102,7 +102,7 @@ func TestPlayStatesGiveTheirAccess(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			body := mustJSON(PlayPurchase(c.state, "space1", "team", payer, c.expires))
-			f, err := play{packageName: packageName}.purchase(purchaseToken, body, c.override, now)
+			f, err := googlePlayClient{packageName: packageName}.parsePurchase(purchaseToken, body, c.override, now)
 			if !errors.Is(err, c.err) || f.state != c.want || !f.accessUntil.Equal(c.until) {
 				t.Fatalf("purchase: %s until %v, %v; want %s until %v, %v", f.state, f.accessUntil, err, c.want, c.until,
 					c.err)
@@ -121,7 +121,7 @@ func TestPlayPurchasesNameWhatTheyReplace(t *testing.T) {
 	t.Parallel()
 	replacing := PlayPurchase("SUBSCRIPTION_STATE_ACTIVE", "space1", "company", payer, renews)
 	replacing["linkedPurchaseToken"] = "token-it-replaces"
-	f, err := play{packageName: packageName}.purchase(purchaseToken, mustJSON(replacing), 0, now)
+	f, err := googlePlayClient{packageName: packageName}.parsePurchase(purchaseToken, mustJSON(replacing), 0, now)
 	if err != nil || f.replaces != "token-it-replaces" {
 		t.Errorf("purchase: %+v, %v; want it to replace token-it-replaces", f, err)
 	}
@@ -136,7 +136,7 @@ func TestPlayPurchasesNameWhatTheyReplace(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			if _, err := (play{packageName: packageName}).purchase(purchaseToken, mustJSON(body), 0, now); !errors.Is(
+			if _, err := (googlePlayClient{packageName: packageName}).parsePurchase(purchaseToken, mustJSON(body), 0, now); !errors.Is(
 				err, ErrMalformed) {
 				t.Errorf("purchase: %v, want %v", err, ErrMalformed)
 			}

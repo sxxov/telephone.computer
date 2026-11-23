@@ -16,20 +16,20 @@ import (
 // Status is what the replica has done since the boot.
 type Status struct {
 	// Passes is each set's replication, by set name: every set, a zero Pass until its first.
-	Passes map[logging.Name]Pass
+	Passes map[logging.Name]StatusPass
 }
 
-// Pass is a set's replication. Through is when the last pass that copied every file it tried began, so every change
-// before it is in the bucket, and ThroughPass is that pass's number, counting the set's passes begun since the boot
-// from 1; Copied is what the last pass that copied anything copied.
-type Pass struct {
+// StatusPass is a set's replication. Through is when the last pass that copied every file it tried began, so every
+// change before it is in the bucket, and ThroughPass is that pass's number, counting the set's passes begun since the
+// boot from 1; Copied is what the last pass that copied anything copied.
+type StatusPass struct {
 	Through     time.Time
 	ThroughPass int
-	Copied      Copied
+	Copied      StatusCopied
 }
 
-// Copied is files copied, their bytes, and how long it took.
-type Copied struct {
+// StatusCopied is files copied, their bytes, and how long it took.
+type StatusCopied struct {
 	Files int
 	Bytes int64
 	Took  time.Duration
@@ -75,10 +75,10 @@ func (s Status) String() string {
 	return b.String()
 }
 
-// Through reads from the data directory dir, as another process on the machine may, how far the bucket is complete:
-// every change made before it is in the bucket. It is the start of the oldest of the sets' last passes, from their
-// markers, or zero while a set has had no pass, or has files its last pass failed to copy.
-func Through(dir string) (time.Time, error) {
+// ReadStatusThrough reads from the data directory dir, as another process on the machine may, how far the bucket is
+// complete: every change made before it is in the bucket. It is the start of the oldest of the sets' last passes, from
+// their markers, or zero while a set has had no pass, or has files its last pass failed to copy.
+func ReadStatusThrough(dir string) (time.Time, error) {
 	var through time.Time
 	for i, s := range sets {
 		marker := filepath.Join(dir, s.marker)
@@ -88,7 +88,7 @@ func Through(dir string) (time.Time, error) {
 		} else if err != nil {
 			return time.Time{}, err
 		}
-		failing, err := readFailed(marker)
+		failing, err := readFailedMarker(marker)
 		if err != nil || len(failing) > 0 {
 			return time.Time{}, err
 		}
