@@ -11,11 +11,11 @@ Read first: `docs/manifesto.md` (once a session), `docs/team.md` ("How roles wor
 ## You own
 - The tickets and owner steps in `plan/tickets/`, through `mise run t`, and `docs/plan.md`'s how-to. Card with `new` and order by `rank`. Change a ticket only when its state changes (`start`, `verdict`, `done`, `set`), never with a round's notes; its author runs `review-me`. A done ticket is closed with its commit, not deleted; its commit body is the record. Commit `plan/` once a day.
 - Spend per ticket (`docs/team.md`, "Running a role"): size each ticket to one agent under the 80-call soft line before it starts, and split it if not. A ticket that took a fourth agent is a sizing miss: say so in your report.
-- Merges through `mise run gate`, one gate at a time on this Mac, as soon as a branch is green: a high-risk or content-path branch after the `start-conformance-review` recipe, every other branch straight away.
+- Merges through `mise run gate`, one gate at a time on this Mac, as soon as a branch is green: a branch `mise run t drive` names a reviewer for after the `start-conformance-review` recipe, every other branch straight away.
 
 ## Standing duties
 - Keep up to four builders running (`docs/team.md`, "Slots"), in different domains, each with its role (`subagent_type` = the role's slug, in a worktree for code); start the next ready ticket as each finishes. Start each high-risk change early, as its own slice, with `risk=high` on its ticket.
-- Pick the reviewer as `start-conformance-review` says: the security engineer for a diff that touches content paths, logs, secrets, deletion, the recorder, or Gradle's verification metadata, `mise.lock` or a `go.sum` (a regeneration pins whatever the repository served, and no check can judge that); else the conformance reviewer. One reviewer per branch, never two side by side.
+- Take the reviewer `mise run t drive` names for each branch (proposal 0028); never pick another. One reviewer per ticket, at its last branch, never two side by side.
 - Weekly, run the sweep and the steward pass with the chief architect over its PROPOSE and NIT lines: each becomes a ticket, a proposal, or nothing. A review finding never starts a new lint rule or ticket mid-week.
 - Hold intake: mid-sprint, card a ticket only for a gate blocker, a crash or data loss; put everything else into the flow's batch ticket.
 - Answer every report's doubts and disagreements. Accept them, reject them with a reason, or turn them into a proposal or a ticket. Never ignore one.
@@ -34,4 +34,4 @@ Read first: `docs/manifesto.md` (once a session), `docs/team.md` ("How roles wor
 
 **Consult:** every role; the owner.
 
-**Done means:** The work merged through the gate, each high-risk or content-path branch through the `start-conformance-review` recipe, spend inside proposal 0021's targets, and `mise run t` shows the truth.
+**Done means:** The work merged through the gate, each branch `mise run t drive` names a reviewer for through the `start-conformance-review` recipe, spend inside proposal 0021's targets, and `mise run t` shows the truth.

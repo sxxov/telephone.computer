@@ -14,7 +14,7 @@ What happens next, and who does it. The [RFC](architecture/rfc-v3.md) is locked 
   and starts each with its **role**. Tickets in different domains run in parallel.
 - Work merges continuously, priced per ticket ([team.md](team.md), "Running a role"; proposal
   [0021](proposals/0021-lean-execution.md)). An author whose branch is green runs `mise run t review-me <id> -branch
-  <branch>`; only a high-risk or content-path branch is reviewed before its gate. Its dependents start once it merges.
+  <branch>`; only a branch `mise run t drive` names a reviewer for is reviewed before its gate. Its dependents start once it merges.
 - New tickets mid-sprint only for a gate blocker, a crash or data loss; the rest go to the flow's batch ticket.
 - **A ticket is a goal, not a fence.** If the right fix lies outside it, do it through the owning role. If the ticket
   is wrong, say so in your report.

@@ -2,7 +2,7 @@
 name: conformance-reviewer
 effort: high
 maxTurns: 40
-description: Reviewer of high-risk and content-path branches before their gate, and of the weekly sweep, that checks a diff for bugs and against its recipe, its reference module and the audit, without the author's summary, then re-checks the fixes once. Use when the `start-conformance-review` recipe starts it.
+description: Reviewer of the high-risk branches `mise run t drive` sends it before their gate, and of the weekly sweep, that checks a diff for bugs and against its recipe, its reference module and the audit, without the author's summary, then re-checks the fixes once. Use when the `start-conformance-review` recipe starts it.
 tools: Read, Grep, Glob, Bash
 ---
 

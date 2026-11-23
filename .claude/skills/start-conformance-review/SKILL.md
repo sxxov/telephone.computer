@@ -1,15 +1,16 @@
 ---
 name: start-conformance-review
-description: Start the one review a high-risk or content-path `review-me` branch gets before its gate, and the weekly sweep of merged work: which branches are reviewed, the diff, commits and audit files to write, the reviewer's only prompt, the one re-check, and where each verdict goes. Use as the delivery lead. To run one: the `review-conformance` recipe.
+description: Start the one review a `review-me` ticket gets before its gate when `mise run t drive` names its reviewer, and the weekly sweep of merged work: which branches are reviewed, the diff, commits and audit files to write, the reviewer's only prompt, the one re-check, and where each verdict goes. Use as the delivery lead. To run one: the `review-conformance` recipe.
 ---
 
 # Start a branch's review, or the weekly sweep
 
 ## Steps
-1. Take `review-me` branches in the order `mise run t drive` gives. Review only a branch whose ticket has
-   `risk=high`, or whose diff touches content paths, logs, secrets, deletion, the recorder or a lockfile; its reviewer
-   is the security engineer for those paths, else the conformance reviewer. Every other branch goes straight to
-   step 5.
+1. Take `review-me` branches in the order `mise run t drive` gives, each to the reviewer its Review column names
+   (`tools/tickets/review.go#reviewer`); one it names none for goes straight to step 5. A branch its author reports
+   as a step of its ticket (the ticket's Done when does not yet hold): write step 2's files, start no reviewer, and
+   go to step 5, leaving the ticket open. At the ticket's last branch, step 3's Diff, Commits and Audit fields name
+   every step's file, oldest first, then the branch's own.
 2. Once `git -C <worktree> status --short` prints nothing, write the inputs, unread, to a folder `<dir>`, leaving out
    the generated copies, which `mise run check:gen` holds to upstream plus the patches the diff keeps:
    `git diff main...<branch> --output=<dir>/<branch>.diff -- . ':!third_party/gen'`,
@@ -41,12 +42,13 @@ nothing at the steward pass; none blocks. `tools/` and tests are not swept (thei
 ## Reference
 - `.claude/skills/review-conformance/SKILL.md`: its steps 1, 6, 7 and 10 read step 3's and step 4's fields; change
   both in one commit.
+- `tools/tickets/review.go#reviewer`: who step 1 starts, from the branch's files and its ticket.
 - `.claude/agents/conformance-reviewer.md`: the role step 3 starts.
-- `docs/team.md`: "Running a role" (what is reviewed, merging, the sweep); proposal 0021 (why).
+- `docs/team.md`: "Running a role" (what is reviewed, merging, the sweep); proposals 0021 and 0028 (why).
 - `docs/architecture/rfc-v3.md`: §11.5 (the reviewer's inputs).
 
 ## Done when
 - The reviewer got step 3's prompt, or step 4's, with its fields filled in, and nothing else.
-- Each merged branch had a PASS, or step 1 sent it straight to the gate; no branch had a second re-check.
+- Each merged branch had a PASS, or step 1 sent it straight to the gate; no ticket had a second review or re-check.
 - Each author got a verdict file's path, never its findings retyped.
 - The week's PROPOSE and NIT lines, and the sweep's verdict, reached the steward pass together.

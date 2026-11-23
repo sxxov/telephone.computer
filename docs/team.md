@@ -81,14 +81,14 @@ tool's ticket lands, use the nearest current equivalent and say which one you us
 | --- | --- | --- |
 | A schema change (API, core API, routes, tokens) | contracts engineer | the roles on both sides of the boundary |
 | A new table or migration | the owning domain's role | contracts engineer |
-| Anything touching raw content, logs or secrets | the owning role | security engineer (blocking review) |
+| A branch `mise run t drive` routes to security (proposal 0028) | the owning role | security engineer (blocking review) |
 | A flow's screens, before the owner sees them | the flow owner | art director (blocking on critical and major findings) |
 | A new lint rule, or a change to one | tooling engineer, by proposal | chief architect |
 | A reference module or recipe change | chief architect, by proposal | agent efficiency consultant, the domain's role |
 | An upstream patch or bump | mautrix engineer | security engineer for licence notes; product steward for behaviour changes |
 | A prompt, model or retrieval change | memory and AI engineer, gated by `mise run eval` | product steward |
 | What "the source app does" | product steward | the flow owner |
-| Merge order | delivery lead | for a high-risk or content-path branch, its one reviewer (blocking on bugs, and items 2–4 in product code) |
+| Merge order | delivery lead | for a branch `mise run t drive` names a reviewer for, that one reviewer (blocking on bugs, and items 2–4 in product code) |
 
 ## Running a role
 
@@ -104,11 +104,12 @@ tool's ticket lands, use the nearest current equivalent and say which one you us
 - **Budgets by mechanism.** Builders stop hard at `maxTurns: 150`, reviewers at 40. At about 80 calls a builder
   commits what stands, writes its hand-off and stops. A ticket that needs more is split by the delivery lead before
   it starts, not after.
-- **Review only what locks design.** A branch whose ticket has `risk=high` (a `schema/` change, a migration, a new
-  boundary, a promotion to a shared owner, a reference module or recipe, an upstream patch or bump, a lockfile), or
-  whose diff touches content, logs, secrets or deletion, gets one review before it merges: one reviewer (the
-  security engineer for content paths, else the conformance reviewer, which also judges a boundary crossing), one
-  review and at most one re-check by that same reviewer. A bug or leak still open after it goes back to the same
+- **Review only what locks design or custody.** `mise run t drive` names each queued branch's one reviewer
+  ([proposal 0028](proposals/0028-one-security-trigger.md)): the security engineer for a custody file
+  (`tools/internal/scope/custody.go#Custody`) or a ticket whose `with` asks for its blocking review; else the
+  conformance reviewer, which also judges a boundary crossing, for `risk=high` (a `schema/` change, a migration, a new
+  boundary, a promotion to a shared owner, a reference module or recipe, an upstream patch or bump, a lockfile). One
+  review per ticket, at its last branch, and at most one re-check by that same reviewer. A bug or leak still open after it goes back to the same
   author once more, and the lead checks that fix against the verdict line; anything else becomes a ticket. Every other branch merges on a green gate. Nothing
   that builds on a high-risk change starts until it has merged.
 - **Merge continuously.** There are no drives. The author runs `mise run t review-me <id> -branch <branch>` when

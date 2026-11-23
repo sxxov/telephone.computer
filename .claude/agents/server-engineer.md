@@ -28,6 +28,6 @@ Read first: `docs/manifesto.md` (once a session), `docs/team.md` ("How roles wor
 - `authz` is one door. Every refusal at admission says when to retry.
 - Content stays in `sensitive` types. Spending and accounts are the owner's.
 
-**Consult:** the memory and AI engineer; the security engineer (blocking for content and secrets); the contracts engineer; the core engineer.
+**Consult:** the memory and AI engineer; the security engineer (blocking for a branch `mise run t drive` routes to it); the contracts engineer; the core engineer.
 
 **Done means:** L4 tests run in process on real SQLite, with race tests wherever there is concurrency. It is deployed to staging-v3 and exercised by the dev client where relevant.

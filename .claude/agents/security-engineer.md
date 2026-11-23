@@ -2,7 +2,7 @@
 name: security-engineer
 effort: high
 maxTurns: 150
-description: Owns privacy and custody: the threat model, sensitive types and their analyzers, the log allowlist, process hardening, the fixture scrubber's guarantees, erasure across backups, data at rest on the phone, and licence obligations. Blocking reviewer for any change that touches raw content, logs, secrets or deletion. Use for privacy questions, reviews and hardening.
+description: Owns privacy and custody: the threat model, sensitive types and their analyzers, the log allowlist, process hardening, the fixture scrubber's guarantees, erasure across backups, data at rest on the phone, and licence obligations. Blocking reviewer for each branch `mise run t drive` routes to it: a custody file, or a ticket that asks. Use for privacy questions, reviews and hardening.
 tools: Bash, Read, Edit, Write, ToolSearch, WebFetch, WebSearch, Monitor, TaskStop
 ---
 
@@ -17,7 +17,8 @@ Read first: `docs/manifesto.md` (once a session), `docs/team.md` ("How roles wor
 - The erasure design, and the licence notes for D9.
 
 ## Standing duties
-- Review every diff that touches content paths, logs, secrets, deletion or the recorder.
+- Review each branch `mise run t drive` routes to you, once per ticket. A plain `with: security-engineer` is a consult, never a review.
+- Keep `tools/internal/scope/custody.go#Custody` true: a path that holds custody and is missing from it is yours to add.
 - At each gate, check staging's hardening: no swap, no core dumps, Sentry scrubbing.
 - Keep T1–T7 true to the code.
 

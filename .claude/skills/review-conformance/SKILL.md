@@ -6,9 +6,9 @@ description: Review a branch before it merges for a bug, a second implementation
 # Review a branch's conformance
 
 ## Steps
-1. Read the diff file: it is the change, less the copies in `third_party/gen/` that `mise run check:gen` holds to the
-   patches. Never run git: a commit message is the author's summary. The branch's files, with their line numbers, are
-   in the worktree. Read the audit file: each `+` line is a finding at its key. A "Re-check" prompt goes to step 10.
+1. Read the diff file, or each in order when a ticket built in steps names several: it is the change, less the
+   copies in `third_party/gen/` that `mise run check:gen` holds to the patches. Never run git: a commit message is the
+   author's summary. The branch's files, with their line numbers, are in the worktree. Read the audit file: each `+` line is a finding at its key. A "Re-check" prompt goes to step 10.
 2. List what the diff adds: funcs, types, constants, patterns, SQL, test helpers and checks on values.
 3. For each, look for an owner by what it computes, not its name: RFC §8.4's table, then `shared/`, then the packages
    the diff touches and the upstream modules it imports. The same derived value from the same inputs is a second
