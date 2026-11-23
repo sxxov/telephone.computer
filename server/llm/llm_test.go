@@ -67,8 +67,8 @@ func TestTheKeyGoesOnlyToOpenAI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stubbed := stub.New(t, stub.Post(stub.ResponsesURL, requests[classifyRequest],
-		stub.Answer(t, "gpt-6-luna", noTargets)))
+	stubbed := stub.New(t, stub.Post(stub.OpenAIResponsesURL, requests[classifyRequest],
+		stub.AnswerOpenAI(t, "gpt-6-luna", noTargets)))
 	gateway := llm.New(stubbed, sensitive.NewSecret(key), (&ledger{}).record)
 	if _, err := gateway.Classify(t.Context(), call, classifyInput); err != nil {
 		t.Fatal(err)
@@ -108,7 +108,7 @@ func TestRequestsAreV1s(t *testing.T) {
 	vector := make([]float64, llm.EmbedDims)
 	vector[0] = 1
 	// The vectors arrive out of order; the gateway puts them in the inputs' order.
-	embedded := stub.AnswerJSON(t, http.StatusOK, map[string]any{"object": "list", "model": "text-embedding-3-small",
+	embedded := stub.AnswerOpenAIWithJSON(t, http.StatusOK, map[string]any{"object": "list", "model": "text-embedding-3-small",
 		"data": []any{
 			map[string]any{"object": "embedding", "index": 1, "embedding": vector},
 			map[string]any{"object": "embedding", "index": 0, "embedding": vector},
@@ -120,24 +120,24 @@ func TestRequestsAreV1s(t *testing.T) {
 		answer  stub.Response
 		call    func(context.Context, *llm.Gateway) error
 	}{
-		"extract_window": {stub.ResponsesURL, extractRequest, stub.Answer(t, "gpt-6-luna", `{"memories":[]}`),
+		"extract_window": {stub.OpenAIResponsesURL, extractRequest, stub.AnswerOpenAI(t, "gpt-6-luna", `{"memories":[]}`),
 			func(ctx context.Context, g *llm.Gateway) error {
 				_, err := g.Extract(ctx, call, extractInput)
 				return err
 			}},
-		"classify_replyability": {stub.ResponsesURL, classifyRequest,
-			stub.Answer(t, "gpt-6-luna", `{"targets":[{"id":"s1","replyable":true}]}`),
+		"classify_replyability": {stub.OpenAIResponsesURL, classifyRequest,
+			stub.AnswerOpenAI(t, "gpt-6-luna", `{"targets":[{"id":"s1","replyable":true}]}`),
 			func(ctx context.Context, g *llm.Gateway) error {
 				_, err := g.Classify(ctx, call, classifyInput)
 				return err
 			}},
-		"describe_media, answered by a dated snapshot": {stub.ResponsesURL, describeRequest,
-			stub.Answer(t, "gpt-6-luna-2026-09-30", `{"text":"OPEN 9-5"}`),
+		"describe_media, answered by a dated snapshot": {stub.OpenAIResponsesURL, describeRequest,
+			stub.AnswerOpenAI(t, "gpt-6-luna-2026-09-30", `{"text":"OPEN 9-5"}`),
 			func(ctx context.Context, g *llm.Gateway) error {
 				_, err := g.DescribeImage(ctx, call, llm.Image{Type: "image/png", Bytes: png})
 				return err
 			}},
-		"embeddings": {stub.EmbeddingsURL, embedRequest, embedded, func(ctx context.Context, g *llm.Gateway) error {
+		"embeddings": {stub.OpenAIEmbeddingsURL, embedRequest, embedded, func(ctx context.Context, g *llm.Gateway) error {
 			_, err := g.Embed(ctx, call, []sensitive.Text{sensitive.NewText("明天见 at <b>7</b>"), sensitive.NewText("second")})
 			return err
 		}},
@@ -172,8 +172,8 @@ func TestExtractReadsTheMemoriesAndPricesTheCall(t *testing.T) {
 		t.Fatal(err)
 	}
 	var l ledger
-	stubbed := stub.New(t, stub.Post(stub.ResponsesURL, requests[extractRequest],
-		stub.Answer(t, "gpt-6-luna", text)))
+	stubbed := stub.New(t, stub.Post(stub.OpenAIResponsesURL, requests[extractRequest],
+		stub.AnswerOpenAI(t, "gpt-6-luna", text)))
 	out, err := llm.New(stubbed, apiKey, l.record).Extract(t.Context(), call, extractInput)
 	if err != nil {
 		t.Fatal(err)
@@ -210,8 +210,8 @@ func TestExtractDropsWhatTheCallDidNotShow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stubbed := stub.New(t, stub.Post(stub.ResponsesURL, requests[extractRequest],
-		stub.Answer(t, "gpt-6-luna", text)))
+	stubbed := stub.New(t, stub.Post(stub.OpenAIResponsesURL, requests[extractRequest],
+		stub.AnswerOpenAI(t, "gpt-6-luna", text)))
 	out, err := llm.New(stubbed, apiKey, (&ledger{}).record).Extract(t.Context(), call, extractInput)
 	if err != nil {
 		t.Fatal(err)
@@ -244,8 +244,8 @@ func TestClassifyKeepsEachTargetsFirstAnswer(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			stubbed := stub.New(t, stub.Post(stub.ResponsesURL, requests[classifyRequest],
-				stub.Answer(t, "gpt-6-luna", tc.text)))
+			stubbed := stub.New(t, stub.Post(stub.OpenAIResponsesURL, requests[classifyRequest],
+				stub.AnswerOpenAI(t, "gpt-6-luna", tc.text)))
 			got, err := llm.New(stubbed, apiKey, (&ledger{}).record).Classify(t.Context(), call, classifyInput)
 			if err != nil || fmt.Sprintf("%+v", got) != fmt.Sprintf("%+v", tc.want) {
 				t.Errorf("Classify = %+v, %v; want %+v", got, err, tc.want)
@@ -257,7 +257,7 @@ func TestClassifyKeepsEachTargetsFirstAnswer(t *testing.T) {
 // A call ends as each row's answers, which a classify_replyability call gets in turn, lead it to.
 func TestFailures(t *testing.T) {
 	t.Parallel()
-	answer := func(model string) stub.Response { return stub.Answer(t, model, noTargets) }
+	answer := func(model string) stub.Response { return stub.AnswerOpenAI(t, model, noTargets) }
 	for name, tc := range map[string]struct {
 		answers   []stub.Response
 		kind      llm.FailureKind
@@ -277,18 +277,18 @@ func TestFailures(t *testing.T) {
 			kind: llm.SpendLimited, retryable: true, code: "insufficient_quota"},
 		"a 400 is final": {answers: []stub.Response{status(400, nil, `{"error":{"code":"invalid_request"}}`)},
 			kind: llm.ProviderError, code: "http_400"},
-		"a refusal": {answers: []stub.Response{stub.AnswerRefusal(t, "gpt-6-luna")}, kind: llm.Refused,
+		"a refusal": {answers: []stub.Response{stub.AnswerOpenAIRefusal(t, "gpt-6-luna")}, kind: llm.Refused,
 			code: "refusal"},
-		"a content filter": {answers: []stub.Response{stub.AnswerIncomplete(t, "gpt-6-luna", "content_filter")},
+		"a content filter": {answers: []stub.Response{stub.AnswerOpenAIIncomplete(t, "gpt-6-luna", "content_filter")},
 			kind: llm.Refused, code: "content_filter"},
 		"an answer cut at its cap": {answers: []stub.Response{
-			stub.AnswerIncomplete(t, "gpt-6-luna", "max_output_tokens")}, kind: llm.InvalidOutput, code: "incomplete"},
-		"a tool call, which no call offers": {answers: []stub.Response{stub.AnswerFunctionCall(t, "gpt-6-luna", "read")},
+			stub.AnswerOpenAIIncomplete(t, "gpt-6-luna", "max_output_tokens")}, kind: llm.InvalidOutput, code: "incomplete"},
+		"a tool call, which no call offers": {answers: []stub.Response{stub.AnswerOpenAIFunctionCall(t, "gpt-6-luna", "read")},
 			kind: llm.InvalidOutput, retryable: true, code: "tool_call"},
 		"another model": {answers: []stub.Response{answer("gpt-6-luna-mini")}, kind: llm.InvalidOutput,
 			retryable: true, code: "envelope"},
 		"an answer off its schema": {answers: []stub.Response{
-			stub.Answer(t, "gpt-6-luna", `{"targets":[{"id":"s1"}]}`)},
+			stub.AnswerOpenAI(t, "gpt-6-luna", `{"targets":[{"id":"s1"}]}`)},
 			kind: llm.InvalidOutput, retryable: true, code: "schema"},
 		"text that is no JSON": {answers: []stub.Response{status(200, nil, "<html>")}, kind: llm.InvalidOutput,
 			retryable: true, code: "envelope"},
@@ -302,7 +302,7 @@ func TestFailures(t *testing.T) {
 				}
 				exchanges := make([]stub.Exchange, len(tc.answers))
 				for i, answer := range tc.answers {
-					exchanges[i] = stub.Post(stub.ResponsesURL, requests[classifyRequest], answer)
+					exchanges[i] = stub.Post(stub.OpenAIResponsesURL, requests[classifyRequest], answer)
 				}
 				var l ledger
 				stubbed := stub.New(t, exchanges...)
@@ -336,7 +336,7 @@ func TestFailuresHoldNoContent(t *testing.T) {
 	for _, code := range []int{400, 429} {
 		echo := status(code, http.Header{"Retry-After": {"90"}},
 			`{"error":{"message":"Invalid input: `+sink.Sentinel+`","code":"invalid_value"}}`)
-		stubbed := stub.New(t, stub.Post(stub.ResponsesURL, requests[classifyRequest], echo))
+		stubbed := stub.New(t, stub.Post(stub.OpenAIResponsesURL, requests[classifyRequest], echo))
 		_, err = llm.New(stubbed, apiKey, (&ledger{}).record).Classify(t.Context(), call, classifyInput)
 		if err == nil {
 			t.Fatal("no error")

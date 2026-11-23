@@ -74,7 +74,7 @@ func Upload(req *apiv1.UploadWindowRequest, res stub.Response) (stub.Exchange, e
 // MeasureSends is when the strict stub's server was sent each read of its state, at the URL AnswerState answers, and
 // each upload, as long after start.
 func MeasureSends(stubbed *http.Client, start time.Time) (reads, uploads []time.Duration, err error) {
-	state, err := stub.FormatGetURL(Server, apiv1connect.StateServiceGetStateProcedure, &apiv1.GetStateRequest{})
+	state, err := stub.FormatConnectGetURL(Server, apiv1connect.StateServiceGetStateProcedure, &apiv1.GetStateRequest{})
 	if err != nil {
 		return nil, nil, err
 	}
@@ -109,7 +109,7 @@ func DeriveETag(state *apiv1.GetStateResponse) (string, error) {
 // with state, under its ETag, or, when state is nil, with Not Modified. Either answer holds for maxAge, in whole
 // seconds, as its Cache-Control says.
 func AnswerState(etag string, state *apiv1.GetStateResponse, maxAge time.Duration) (stub.Exchange, error) {
-	url, err := stub.FormatGetURL(Server, apiv1connect.StateServiceGetStateProcedure, &apiv1.GetStateRequest{})
+	url, err := stub.FormatConnectGetURL(Server, apiv1connect.StateServiceGetStateProcedure, &apiv1.GetStateRequest{})
 	if err != nil {
 		return stub.Exchange{}, err
 	}
@@ -136,7 +136,7 @@ func AnswerState(etag string, state *apiv1.GetStateResponse, maxAge time.Duratio
 // FailState is the server failing a read of its state, whatever its If-None-Match names, with an HTTP status and no
 // body, as a proxy in front of it may.
 func FailState(status int) (stub.Exchange, error) {
-	url, err := stub.FormatGetURL(Server, apiv1connect.StateServiceGetStateProcedure, &apiv1.GetStateRequest{})
+	url, err := stub.FormatConnectGetURL(Server, apiv1connect.StateServiceGetStateProcedure, &apiv1.GetStateRequest{})
 	if err != nil {
 		return stub.Exchange{}, err
 	}

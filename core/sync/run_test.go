@@ -191,7 +191,7 @@ func TestARefusalReadsTheStateAgainBeforeTheNextUpload(t *testing.T) {
 		first, err1 := backend.AnswerState("", paid, time.Minute)
 		refusal, err2 := stub.ConnectError(connect.NewError(connect.CodePermissionDenied, errors.New("no Space")))
 		lapsed, err3 := backend.AnswerState(tag, backend.MakePaidState(8), time.Minute)
-		stateURL, err4 := stub.FormatGetURL(backend.Server, apiv1connect.StateServiceGetStateProcedure, &apiv1.GetStateRequest{})
+		stateURL, err4 := stub.FormatConnectGetURL(backend.Server, apiv1connect.StateServiceGetStateProcedure, &apiv1.GetStateRequest{})
 		if err := errors.Join(err1, err2, err3, err4); err != nil {
 			t.Fatal(err)
 		}

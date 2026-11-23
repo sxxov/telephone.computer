@@ -8,7 +8,7 @@ Read the [manifesto](docs/manifesto.md), then "How roles work" in [the team](doc
 Each item goes when its ticket lands. Meanwhile use the nearest current tool and name it in your report.
 - `docs/architecture.md` (V5-04): meanwhile the RFC, which is locked (C152).
 - Most recipes (V3-07): meanwhile, the RFC section your ticket cites.
-- Recorded OpenAI envelopes (V2-35, after O-20): meanwhile `shared/harness/stub/openai.go` builds the API docs' shapes.
+- Recorded OpenAI envelopes (V2-35, after O-20): meanwhile `shared/harness/stub/open_ai.go` builds the API docs' shapes.
 - The structure analyzers V2-123 and V2-124: meanwhile hold "Structure" below by hand beyond verb names, which the
   check holds; the review blocks on it.
 - `core/flows/` and `server/flows/` (V2-131): meanwhile a new behaviour test goes beside the package it drives.

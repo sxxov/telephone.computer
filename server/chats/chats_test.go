@@ -92,16 +92,16 @@ func makes(t testing.TB, said, content string, check func(body []byte) error, su
 		}
 		return nil
 	}
-	vector := stub.AnswerEmbeddings(t, embedModel, 1, llm.EmbedDims)
+	vector := stub.AnswerOpenAIEmbeddings(t, embedModel, 1, llm.EmbedDims)
 	exchanges := []stub.Exchange{
-		stub.Expect(http.MethodPost, stub.EmbeddingsURL, other, vector),
-		stub.Expect(http.MethodPost, stub.ResponsesURL, extraction, stub.Answer(t, luna, string(answer))),
+		stub.Expect(http.MethodPost, stub.OpenAIEmbeddingsURL, other, vector),
+		stub.Expect(http.MethodPost, stub.OpenAIResponsesURL, extraction, stub.AnswerOpenAI(t, luna, string(answer))),
 	}
 	if content != "" {
-		exchanges = append(exchanges, stub.Expect(http.MethodPost, stub.EmbeddingsURL, other, vector))
+		exchanges = append(exchanges, stub.Expect(http.MethodPost, stub.OpenAIEmbeddingsURL, other, vector))
 	}
 	return append(exchanges,
-		stub.Expect(http.MethodPost, stub.ResponsesURL, other, stub.Answer(t, luna, replyable)))
+		stub.Expect(http.MethodPost, stub.OpenAIResponsesURL, other, stub.AnswerOpenAI(t, luna, replyable)))
 }
 
 // upload is the test window of text from Aisha to the owner, as the device keys it, waiting wait.
@@ -390,9 +390,9 @@ func TestASpendLimitKeepsTheWindow(t *testing.T) {
 		log := sink.New(t)
 		h := boot(t, t.TempDir(), t.TempDir())
 		ctx := h.signedIn(t)
-		s := h.serve(stub.New(t, stub.Expect(http.MethodPost, stub.EmbeddingsURL,
+		s := h.serve(stub.New(t, stub.Expect(http.MethodPost, stub.OpenAIEmbeddingsURL,
 			func(http.Header, []byte) error { return nil },
-			stub.AnswerJSON(t, http.StatusTooManyRequests, map[string]any{"error": map[string]any{
+			stub.AnswerOpenAIWithJSON(t, http.StatusTooManyRequests, map[string]any{"error": map[string]any{
 				"code": "insufficient_quota", "message": sink.Sentinel}}))), log)
 		res, err := s.UploadWindow(ctx, upload(sink.Sentinel, window.WaitMax))
 		if form, holds := sink.FindSentinel(res.String()); err != nil || holds ||

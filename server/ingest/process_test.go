@@ -87,11 +87,11 @@ func TestProcessAsksWhatV1AskedAndResolvesTheAnswers(t *testing.T) {
 		t.Fatal(err)
 	}
 	models := llm.New(stub.New(t,
-		stub.Post(stub.ResponsesURL, v1[describeRequest], stub.Answer(t, luna, `{"text":"OPEN 9-5"}`)),
-		stub.Post(stub.EmbeddingsURL, v1[queryRequest], stub.AnswerEmbeddings(t, embedModel, 1, llm.EmbedDims)),
-		stub.Post(stub.ResponsesURL, v1[extractRequest], stub.Answer(t, luna, memories)),
-		stub.Post(stub.EmbeddingsURL, v1[memoryRequest], stub.AnswerEmbeddings(t, embedModel, 1, llm.EmbedDims)),
-		stub.Post(stub.ResponsesURL, v1[classifyRequest], stub.Answer(t, luna, replyable)),
+		stub.Post(stub.OpenAIResponsesURL, v1[describeRequest], stub.AnswerOpenAI(t, luna, `{"text":"OPEN 9-5"}`)),
+		stub.Post(stub.OpenAIEmbeddingsURL, v1[queryRequest], stub.AnswerOpenAIEmbeddings(t, embedModel, 1, llm.EmbedDims)),
+		stub.Post(stub.OpenAIResponsesURL, v1[extractRequest], stub.AnswerOpenAI(t, luna, memories)),
+		stub.Post(stub.OpenAIEmbeddingsURL, v1[memoryRequest], stub.AnswerOpenAIEmbeddings(t, embedModel, 1, llm.EmbedDims)),
+		stub.Post(stub.OpenAIResponsesURL, v1[classifyRequest], stub.AnswerOpenAI(t, luna, replyable)),
 	), apiKey, func(context.Context, llm.Usage) {})
 	var asked []float32
 	got, err := ingest.Process(t.Context(), models, sample(), func(_ context.Context, query []float32) ([]ingest.Prior,
@@ -143,16 +143,16 @@ func TestProcessFailsOnlyWhatTheProviderCannotDo(t *testing.T) {
 	}{
 		"media of no type and no image's bytes makes no call": {window: untyped, kind: llm.OK},
 		"a refused photo is skipped": {window: photo, kind: llm.OK, answers: []stub.Exchange{
-			stub.Post(stub.ResponsesURL, v1[describeRequest], stub.AnswerIncomplete(t, luna, "content_filter"))}},
+			stub.Post(stub.OpenAIResponsesURL, v1[describeRequest], stub.AnswerOpenAIIncomplete(t, luna, "content_filter"))}},
 		"a spend limit fails the window": {window: photo, kind: llm.SpendLimited, answers: []stub.Exchange{
-			stub.Post(stub.ResponsesURL, v1[describeRequest], stub.Response{Status: http.StatusTooManyRequests,
+			stub.Post(stub.OpenAIResponsesURL, v1[describeRequest], stub.Response{Status: http.StatusTooManyRequests,
 				Body: stub.Body(`{"error":{"code":"insufficient_quota"}}`)})}},
 		"two unusable extractions fail the window": {window: sample(), kind: llm.InvalidOutput,
 			answers: []stub.Exchange{
-				stub.Post(stub.ResponsesURL, v1[describeRequest], stub.Answer(t, luna, `{"text":"OPEN 9-5"}`)),
-				stub.Post(stub.EmbeddingsURL, v1[queryRequest], stub.AnswerEmbeddings(t, embedModel, 1, llm.EmbedDims)),
-				stub.Post(stub.ResponsesURL, v1[extractRequest], stub.Answer(t, luna, `{"memories":"none"}`)),
-				stub.Post(stub.ResponsesURL, v1[extractRequest], stub.Answer(t, luna, `{}`)),
+				stub.Post(stub.OpenAIResponsesURL, v1[describeRequest], stub.AnswerOpenAI(t, luna, `{"text":"OPEN 9-5"}`)),
+				stub.Post(stub.OpenAIEmbeddingsURL, v1[queryRequest], stub.AnswerOpenAIEmbeddings(t, embedModel, 1, llm.EmbedDims)),
+				stub.Post(stub.OpenAIResponsesURL, v1[extractRequest], stub.AnswerOpenAI(t, luna, `{"memories":"none"}`)),
+				stub.Post(stub.OpenAIResponsesURL, v1[extractRequest], stub.AnswerOpenAI(t, luna, `{}`)),
 			}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -193,8 +193,8 @@ func TestAContextErrorLeavesProcessRedacted(t *testing.T) {
 		t.Fatal(err)
 	}
 	models := llm.New(stub.New(t,
-		stub.Post(stub.ResponsesURL, v1[describeRequest], stub.Answer(t, luna, `{"text":"OPEN 9-5"}`)),
-		stub.Post(stub.EmbeddingsURL, v1[queryRequest], stub.AnswerEmbeddings(t, embedModel, 1, llm.EmbedDims)),
+		stub.Post(stub.OpenAIResponsesURL, v1[describeRequest], stub.AnswerOpenAI(t, luna, `{"text":"OPEN 9-5"}`)),
+		stub.Post(stub.OpenAIEmbeddingsURL, v1[queryRequest], stub.AnswerOpenAIEmbeddings(t, embedModel, 1, llm.EmbedDims)),
 	), apiKey, func(context.Context, llm.Usage) {})
 	stored := fmt.Errorf("read %q: %w", sink.Sentinel, context.DeadlineExceeded)
 	_, err = ingest.Process(t.Context(), models, sample(), func(context.Context, []float32) ([]ingest.Prior, error) {
