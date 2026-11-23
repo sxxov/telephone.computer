@@ -1367,7 +1367,10 @@ gate per batch, so the lock does not queue lanes for hours (the sibling's lesson
    app's shell, so no app build records.
 2. **Scrubber.**
    - **Never recorded:** session material. Cases that need secrets, such as poll votes and encrypted reactions, use
-     synthetic keys re-encrypted at record time.
+     synthetic keys re-encrypted at record time. Built so far (2026-11-22): edits, encrypted reactions and comments.
+     Poll votes are not yet re-sealed: a vote holds hashes of the poll's option names, which no longer match once
+     the options' text is scrubbed, so a vote, and an event's or a poll's edit, stays keyed bytes until a case
+     records one.
    - **Replaced, never kept:** key material, media keys and hashes, direct paths and media URLs, `AppStateSyncKeyShare`
      key data and `messageSecret` become bytes of the same length, derived by a keyed hash under the recording's random
      key, which is never written. No real key or path survives, while the upstream connector still sees each field's
