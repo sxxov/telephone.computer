@@ -10,6 +10,7 @@ package bridge
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -122,19 +123,35 @@ func (c *Connector) NewUserIntent(_ context.Context, user id.UserID, token strin
 func (c *Connector) BotIntent() bridgev2.MatrixAPI { return &intent{c: c, mxid: botID} }
 
 // SendBridgeStatus records a login's state on its account. The bridge's own state, which names no login, is not
-// recorded.
+// recorded. A login that is connected wakes the sends left waiting for it (wake), if any.
 func (c *Connector) SendBridgeStatus(ctx context.Context, state *status.BridgeState) error {
 	if state.UserID == "" || state.RemoteID == "" {
 		return nil
 	}
-	return c.write(ctx, "bridge status", func(q *coredb.Queries) error {
+	connected := state.StateEvent == status.StateConnected || state.StateEvent == status.StateBackfilling
+	waits := false
+	err := c.write(ctx, "bridge status", func(q *coredb.Queries) error {
 		account, err := q.Account(ctx, coredb.AccountParams{Network: c.network(), LoginID: string(state.RemoteID)})
 		if err != nil {
 			return err
 		}
-		return q.SetAccountState(ctx, coredb.SetAccountStateParams{ID: account, State: string(state.StateEvent),
-			Name: state.RemoteName})
+		if err := q.SetAccountState(ctx, coredb.SetAccountStateParams{ID: account, State: string(state.StateEvent),
+			Name: state.RemoteName}); err != nil || !connected {
+			return err
+		}
+		_, waiting := store.InFlight()
+		_, err = q.NextWaitingSend(ctx, coredb.NextWaitingSendParams{Network: c.network(),
+			LoginID: string(state.RemoteID), Waiting: waiting})
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		waits = err == nil
+		return err
 	})
+	if waits {
+		c.wake(state.RemoteID)
+	}
+	return err
 }
 
 // SendMessageStatus records what became of the user's message on the network: a send from this device, which the

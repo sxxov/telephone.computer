@@ -213,11 +213,17 @@ var errUnnamedSend = errors.New("bridgev2 named no part for a send the network t
 // took takes the network's message and part ids, from the event id bridgev2 names its part by, the one this side
 // generates for it (outgoing_message_re_id), and is sent. One it refused fails, for now or for good, with the reason's
 // code alone (reasonOf): the status's message and error can quote the network's text. Either answer lets the send go
-// from the outbox. Any other status changes nothing.
+// from the outbox. One that reached no network, as its login was not logged in, waits for the login to connect. Any
+// other status changes nothing.
 func sendOutcome(ctx context.Context, q *coredb.Queries, send eventRef, ms *bridgev2.MessageStatus,
 	named id.EventID,
 ) error {
 	pending, waiting := store.InFlight()
+	if ms.Status != event.MessageStatusSuccess && errors.Is(ms.InternalError, bridgev2.ErrNotLoggedIn) {
+		// bridgev2 found the login not logged in and handed the send to no network: it waits for the login to
+		// connect, still the outbox's (Connector.flush).
+		return q.WaitSend(ctx, coredb.WaitSendParams{Waiting: waiting, Rowid: send.rowid, Pending: pending})
+	}
 	var failed corev1.MessageStatus
 	switch ms.Status {
 	case event.MessageStatusSuccess:

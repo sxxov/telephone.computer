@@ -13,8 +13,9 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
-	corev1 "telephone.computer/core/api/gen/core/v1"
+	"telephone.computer/core/store"
 	coredb "telephone.computer/core/store/gen"
+	"telephone.computer/shared/logging"
 	"telephone.computer/shared/sensitive"
 )
 
@@ -43,6 +44,9 @@ type Part struct {
 // the next start (store.Open). A send bridgev2 did not take leaves the row pending and unclaimed, and returns the
 // error.
 //
+// A send whose login was not logged in waits for it to connect (sendOutcome, flush), and a later send to its chat
+// waits behind it, so the chat's sends reach the network in the order the user made them.
+//
 // The row's sender is the user's id on the network in the chat, as the chat's rows hold it (coredb's OwnSender), since
 // bridgev2 names the user by no id of the network's: "" in a chat whose rows hold no message the user sent from
 // another device.
@@ -52,15 +56,25 @@ func (c *Connector) Send(ctx context.Context, chat int64, text Text) (int64, err
 		part := networkid.PartID(text.ReplyTo.Part)
 		replyPart = &part
 	}
+	pending, waiting := store.InFlight()
 	var rowid int64
+	var behind string
 	if err := c.write(ctx, "send", func(q *coredb.Queries) error {
 		sender, err := q.OwnSender(ctx, chat)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
+		status := pending
+		behind, err = q.WaitingLogin(ctx, coredb.WaitingLoginParams{ChatID: chat, Waiting: waiting})
+		switch {
+		case err == nil:
+			status = waiting
+		case !errors.Is(err, sql.ErrNoRows):
+			return err
+		}
 		rowid, err = q.InsertMessage(ctx, coredb.InsertMessageParams{ChatID: chat, SortTs: text.At.UnixMilli(),
 			Sender: sender, FromMe: true, Text: text.Body, ReplyTo: text.ReplyTo.Message,
-			ReplyToPart: replyToPart(replyPart), Status: corev1.MessageStatus_MESSAGE_STATUS_PENDING})
+			ReplyToPart: replyToPart(replyPart), Status: status})
 		if err != nil {
 			return err
 		}
@@ -68,20 +82,75 @@ func (c *Connector) Send(ctx context.Context, chat int64, text Text) (int64, err
 	}); err != nil {
 		return 0, err
 	}
-	content := &event.MessageEventContent{MsgType: event.MsgText, Body: text.Body}
-	if text.ReplyTo.Message != "" {
-		content.RelatesTo = (&event.RelatesTo{}).SetReplyTo(text.ReplyTo.eventID(chat))
+	if behind != "" {
+		c.wake(networkid.UserLoginID(behind))
+		return rowid, nil
 	}
-	res := c.dispatch(ctx, &event.Event{Type: event.EventMessage, ID: SendEventID(chat, rowid), RoomID: roomID(chat),
-		Timestamp: text.At.UnixMilli(), Content: event.Content{Parsed: content}})
-	if !res.Success && !res.Queued && res.Error == nil {
-		// Nothing reached the network: the row stays pending, and the outbox lets it go.
-		return rowid, errors.Join(fmt.Errorf("send: %w", errNotQueued), c.write(ctx, "send", func(q *coredb.Queries) error {
-			return q.ReleaseSend(ctx, rowid)
-		}))
+	return rowid, c.settle(ctx, rowid, c.dispatch(ctx, messageEvent(chat, rowid, text.Body, text.ReplyTo, text.At)))
+}
+
+// messageEvent is the message event of the user's send of body to chat, at a time, as its row holds it: replying to a
+// part, or to none for the zero Part. bridgev2 keys it by the row's event id (SendEventID).
+func messageEvent(chat, rowid int64, body string, replyTo Part, at time.Time) *event.Event {
+	content := &event.MessageEventContent{MsgType: event.MsgText, Body: body}
+	if replyTo.Message != "" {
+		content.RelatesTo = (&event.RelatesTo{}).SetReplyTo(replyTo.eventID(chat))
 	}
-	// Any refusal, the network's or bridgev2's, reached the row as the send's message status.
-	return rowid, nil
+	return &event.Event{Type: event.EventMessage, ID: SendEventID(chat, rowid), RoomID: roomID(chat),
+		Timestamp: at.UnixMilli(), Content: event.Content{Parsed: content}}
+}
+
+// settle is what bridgev2's answer to the send of a row leaves to do. Any refusal, the network's or bridgev2's,
+// reached the row as the send's message status. A send bridgev2 took no action on reached no network: its row stays
+// pending, and the outbox lets it go.
+func (c *Connector) settle(ctx context.Context, rowid int64, res bridgev2.EventHandlingResult) error {
+	if res.Success || res.Queued || res.Error != nil {
+		return nil
+	}
+	return errors.Join(fmt.Errorf("send: %w", errNotQueued), c.write(ctx, "send", func(q *coredb.Queries) error {
+		return q.ReleaseSend(ctx, rowid)
+	}))
+}
+
+// wake dispatches, in the background, the sends left waiting for login to connect (flush). The bridge's background
+// context bounds it, so it ends as the bridge stops.
+func (c *Connector) wake(login networkid.UserLoginID) { go c.flush(c.bridge.BackgroundCtx, login) }
+
+// flush dispatches the sends left waiting for login to connect, each in its turn at the door, in the order the user
+// made them: it takes the first, sets it pending again, and hands it to bridgev2. It stops once none waits, or once one
+// waits again, as the login is still not logged in; that send goes at the next wake.
+func (c *Connector) flush(ctx context.Context, login networkid.UserLoginID) {
+	pending, waiting := store.InFlight()
+	for more := true; more; {
+		more = false
+		err := c.pace(ctx, func() bool {
+			var send coredb.NextWaitingSendRow
+			err := c.write(ctx, "flush", func(q *coredb.Queries) (err error) {
+				send, err = q.NextWaitingSend(ctx, coredb.NextWaitingSendParams{Network: c.network(),
+					LoginID: string(login), Waiting: waiting})
+				if err != nil {
+					return err
+				}
+				return q.ResumeSend(ctx, coredb.ResumeSendParams{Pending: pending, Rowid: send.Rowid, Waiting: waiting})
+			})
+			if err != nil {
+				if !errors.Is(err, sql.ErrNoRows) {
+					c.log.ErrorContext(ctx, "a waiting send was not dispatched", logging.Attr.ErrClass(err))
+				}
+				return false
+			}
+			res := c.handOver(ctx, messageEvent(send.ChatID, send.Rowid, send.Text,
+				Part{Message: send.ReplyTo, Part: send.ReplyToPart.String}, time.UnixMilli(send.SortTs)))
+			if err := c.settle(ctx, send.Rowid, res); err != nil {
+				c.log.ErrorContext(ctx, "a waiting send was not dispatched", logging.Attr.ErrClass(err))
+			}
+			more = !errors.Is(res.Error, bridgev2.ErrNotLoggedIn)
+			return true
+		})
+		if err != nil {
+			return
+		}
+	}
 }
 
 // errUnnamedReaction is a reaction bridgev2 handled that it named no reaction event for: it does with
@@ -153,33 +222,37 @@ func handled(what string, res bridgev2.EventHandlingResult) error {
 	return nil
 }
 
-// sendGap is C130's human pace at the outbox's door: what the user sends to a chat (a message, a reaction, an edit or
-// a delete) goes to the network no sooner than this after the last began, across every chat of the bridge. The number
-// is ours: C130 names no figure, and Beeper publishes none.
-const sendGap = time.Second
-
-// dispatch hands evt to bridgev2 as the user's, as Matrix delivers an event: a room event is sent by UserID, and an
-// ephemeral one, such as a receipt, names its user in its content. A message event goes in its turn at the door
-// (pace); one whose context ends before its turn is handed to no one, and bridgev2's answer is that it took no action.
+// dispatch hands evt to bridgev2 as the user's (handOver). A message event goes in its turn at the door (pace); one
+// whose context ends before its turn is handed to no one, and bridgev2's answer is that it took no action.
 func (c *Connector) dispatch(ctx context.Context, evt *event.Event) bridgev2.EventHandlingResult {
-	if evt.Type.Class == event.EphemeralEventType {
-		return c.bridge.QueueMatrixEvent(ctx, evt)
-	}
-	evt.Sender = UserID
 	if evt.Type.Class != event.MessageEventType {
-		return c.bridge.QueueMatrixEvent(ctx, evt)
+		return c.handOver(ctx, evt)
 	}
 	var res bridgev2.EventHandlingResult
-	if err := c.pace(ctx, func() { res = c.bridge.QueueMatrixEvent(ctx, evt) }); err != nil {
+	if err := c.pace(ctx, func() bool { res = c.handOver(ctx, evt); return true }); err != nil {
 		return bridgev2.EventHandlingResultIgnored
 	}
 	return res
 }
 
-// pace runs send in its turn at the outbox's door (C130): one at a time, each no sooner than sendGap after the one
-// before it began, so a send after a quiet spell goes at once. It returns the context's error, having run nothing, if
-// the context ends first.
-func (c *Connector) pace(ctx context.Context, send func()) error {
+// handOver hands evt to bridgev2 as the user's, as Matrix delivers an event: a room event is sent by UserID, and an
+// ephemeral one, such as a receipt, names its user in its content.
+func (c *Connector) handOver(ctx context.Context, evt *event.Event) bridgev2.EventHandlingResult {
+	if evt.Type.Class != event.EphemeralEventType {
+		evt.Sender = UserID
+	}
+	return c.bridge.QueueMatrixEvent(ctx, evt)
+}
+
+// sendGap is C130's human pace at the outbox's door: what the user sends to a chat (a message, a reaction, an edit or
+// a delete) goes to the network no sooner than this after the last began, across every chat of the bridge. The number
+// is ours: C130 names no figure, and Beeper publishes none.
+const sendGap = time.Second
+
+// pace runs send in its turn at the outbox's door (C130): one at a time, each no sooner than sendGap after the last
+// that sent anything began, so a send after a quiet spell goes at once. send reports whether it sent anything. pace
+// returns the context's error, having run nothing, if the context ends first.
+func (c *Connector) pace(ctx context.Context, send func() bool) error {
 	var next time.Time
 	select {
 	case next = <-c.turn:
@@ -197,8 +270,10 @@ func (c *Connector) pace(ctx context.Context, send func()) error {
 		}
 	}
 	began := time.Now()
-	defer func() { c.turn <- began.Add(sendGap) }()
-	send()
+	if send() {
+		next = began.Add(sendGap)
+	}
+	c.turn <- next
 	return nil
 }
 

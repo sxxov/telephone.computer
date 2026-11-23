@@ -1,0 +1,107 @@
+package bridge
+
+import (
+	"fmt"
+	"path/filepath"
+	"reflect"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"maunium.net/go/mautrix/bridgev2"
+	"maunium.net/go/mautrix/bridgev2/database"
+	"maunium.net/go/mautrix/bridgev2/networkid"
+	"maunium.net/go/mautrix/bridgev2/status"
+
+	corev1 "telephone.computer/core/api/gen/core/v1"
+	"telephone.computer/core/store"
+	coredb "telephone.computer/core/store/gen"
+)
+
+// waiting is the row of a send from this device, at the user's nth time, that waits for its login to connect, in a
+// chat as pending's.
+func waiting(n int, body string) coredb.Message {
+	return with(pending(n, body), func(m *coredb.Message) {
+		m.Status = corev1.MessageStatus_MESSAGE_STATUS_WAITING_NETWORK
+	})
+}
+
+// A send the user makes while their login is not logged in reaches no network, as bridgev2 hands it to no client: it
+// waits for the network, and a later send to its chat waits behind it. A restart in between leaves them waiting, since
+// neither was dispatched. Once the login connects they go, in the order the user sent them, and end as the network
+// answered.
+func TestASendWaitsForItsLoginToConnectThenGoes(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		dir := t.TempDir()
+		// went are the bodies of the sends that reached the network, in turn.
+		var went []string
+		open := func() (*store.Store, *bridged, *network) {
+			s, err := store.Open(t.Context(), filepath.Join(dir, "core.sqlite"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			upstream, err := store.OpenNetwork(filepath.Join(dir, "network.sqlite"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			n := &network{}
+			n.send = func(msg *bridgev2.MatrixMessage) (*bridgev2.MatrixMessageResponse, error) {
+				went = append(went, msg.Content.Body)
+				return &bridgev2.MatrixMessageResponse{DB: &database.Message{
+					ID: networkid.MessageID(fmt.Sprintf("s%d", len(went))), SenderID: me.Sender, Timestamp: at(9),
+				}}, nil
+			}
+			b, err := start(t.Context(), s, upstream, n)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return s, b, n
+		}
+		s, b, n := open()
+		if err := b.send(sent(dm, "m1", alice, 1, text("hi"))); err != nil {
+			t.Fatal(err)
+		}
+		n.offline.Store(true)
+		for i, body := range []string{"hello", "bye"} {
+			if err := b.sendFromApp(t.Context(), dm, 9+i, body); err != nil {
+				t.Fatal(err)
+			}
+		}
+		synctest.Wait()
+		waits := []coredb.Message{received("m1", 1, "hi"), waiting(9, "hello"), waiting(10, "bye")}
+		got, err := b.read(t.Context(), dm)
+		if err != nil || !reflect.DeepEqual(got.parts, waits) || len(went) != 0 {
+			t.Errorf("offline: parts %+v, %v and the network had %q; want %+v and nothing", got.parts, err, went, waits)
+		}
+		b.bridge.Stop()
+		if err := s.Close(); err != nil {
+			t.Fatal(err)
+		}
+
+		s, b, _ = open()
+		t.Cleanup(func() {
+			b.bridge.Stop()
+			if err := s.Close(); err != nil {
+				t.Error(err)
+			}
+		})
+		if got, err = b.read(t.Context(), dm); err != nil || !reflect.DeepEqual(got.parts, waits) {
+			t.Errorf("restarted: parts %+v, %v; want %+v", got.parts, err, waits)
+		}
+		connected := status.BridgeState{StateEvent: status.StateConnected}.Fill(b.login)
+		if err := b.bridge.Matrix.SendBridgeStatus(t.Context(), &connected); err != nil {
+			t.Fatal(err)
+		}
+		// The second goes in its turn at the door, sendGap after the first.
+		time.Sleep(sendGap)
+		synctest.Wait()
+		if got, err = b.read(t.Context(), dm); err != nil {
+			t.Fatal(err)
+		}
+		want := []coredb.Message{received("m1", 1, "hi"), fromApp("s1", 9, "hello"), fromApp("s2", 10, "bye")}
+		if !reflect.DeepEqual(got.parts, want) || !reflect.DeepEqual(went, []string{"hello", "bye"}) {
+			t.Errorf("connected: parts %+v and the network had %q; want %+v and hello, bye", got.parts, went, want)
+		}
+	})
+}

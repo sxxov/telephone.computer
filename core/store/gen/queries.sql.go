@@ -983,19 +983,19 @@ func (q *Queries) InsertUpload(ctx context.Context, arg InsertUploadParams) erro
 
 const interruptedSends = `-- name: InterruptedSends :exec
 UPDATE message SET status = ?1
-WHERE rowid IN (SELECT message_rowid FROM outbox) AND status IN (?2, ?3)
+WHERE rowid IN (SELECT message_rowid FROM outbox) AND status = ?2
 `
 
 type InterruptedSendsParams struct {
 	Unknown core.MessageStatus
 	Pending core.MessageStatus
-	Waiting core.MessageStatus
 }
 
 // InterruptedSends are the sends whose dispatch had begun when the last process died, as the file opens: whether the
-// network has them is unknown. A send that has left the outbox's statuses keeps its own.
+// network has them is unknown. A send waiting for its login to connect was never dispatched, and keeps waiting; one
+// that has left the outbox's statuses keeps its own.
 func (q *Queries) InterruptedSends(ctx context.Context, arg InterruptedSendsParams) error {
-	_, err := q.db.ExecContext(ctx, interruptedSends, arg.Unknown, arg.Pending, arg.Waiting)
+	_, err := q.db.ExecContext(ctx, interruptedSends, arg.Unknown, arg.Pending)
 	return err
 }
 
@@ -1276,6 +1276,47 @@ func (q *Queries) NextUpload(ctx context.Context, keys string) (int64, error) {
 	var column_1 int64
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const nextWaitingSend = `-- name: NextWaitingSend :one
+SELECT m.rowid, m.chat_id, m.sort_ts, m.text, m.reply_to, m.reply_to_part
+FROM outbox AS o
+JOIN message AS m ON m.rowid = o.message_rowid
+JOIN chat AS c ON c.id = m.chat_id
+JOIN account AS a ON a.id = c.account_id
+WHERE a.network = ?1 AND a.login_id = ?2 AND m.status = ?3
+ORDER BY m.rowid
+LIMIT 1
+`
+
+type NextWaitingSendParams struct {
+	Network string
+	LoginID string
+	Waiting core.MessageStatus
+}
+
+type NextWaitingSendRow struct {
+	Rowid       int64
+	ChatID      int64
+	SortTs      int64
+	Text        string
+	ReplyTo     string
+	ReplyToPart sql.NullString
+}
+
+// NextWaitingSend is the first send, in the order the user made them, that waits for a login to connect.
+func (q *Queries) NextWaitingSend(ctx context.Context, arg NextWaitingSendParams) (NextWaitingSendRow, error) {
+	row := q.db.QueryRowContext(ctx, nextWaitingSend, arg.Network, arg.LoginID, arg.Waiting)
+	var i NextWaitingSendRow
+	err := row.Scan(
+		&i.Rowid,
+		&i.ChatID,
+		&i.SortTs,
+		&i.Text,
+		&i.ReplyTo,
+		&i.ReplyToPart,
+	)
+	return i, err
 }
 
 const noteMessages = `-- name: NoteMessages :exec
@@ -1572,13 +1613,14 @@ func (q *Queries) RefuseChat(ctx context.Context, arg RefuseChatParams) error {
 	return err
 }
 
-const releaseAllSends = `-- name: ReleaseAllSends :exec
-DELETE FROM outbox
+const releaseInterruptedSends = `-- name: ReleaseInterruptedSends :exec
+DELETE FROM outbox WHERE message_rowid NOT IN (SELECT rowid FROM message WHERE status = ?1)
 `
 
-// ReleaseAllSends empties the outbox, once InterruptedSends has marked what it held.
-func (q *Queries) ReleaseAllSends(ctx context.Context) error {
-	_, err := q.db.ExecContext(ctx, releaseAllSends)
+// ReleaseInterruptedSends lets go every send of the outbox but those waiting for their login to connect, once
+// InterruptedSends has marked what was being dispatched.
+func (q *Queries) ReleaseInterruptedSends(ctx context.Context, waiting core.MessageStatus) error {
+	_, err := q.db.ExecContext(ctx, releaseInterruptedSends, waiting)
 	return err
 }
 
@@ -1589,6 +1631,22 @@ DELETE FROM outbox WHERE message_rowid = ?
 // ReleaseSend lets a send go from the outbox: the network answered it, or bridgev2 took no action on it.
 func (q *Queries) ReleaseSend(ctx context.Context, messageRowid int64) error {
 	_, err := q.db.ExecContext(ctx, releaseSend, messageRowid)
+	return err
+}
+
+const resumeSend = `-- name: ResumeSend :exec
+UPDATE message SET status = ?1 WHERE rowid = ?2 AND status = ?3
+`
+
+type ResumeSendParams struct {
+	Pending core.MessageStatus
+	Rowid   int64
+	Waiting core.MessageStatus
+}
+
+// ResumeSend sets a waiting send pending again, as its dispatch begins.
+func (q *Queries) ResumeSend(ctx context.Context, arg ResumeSendParams) error {
+	_, err := q.db.ExecContext(ctx, resumeSend, arg.Pending, arg.Rowid, arg.Waiting)
 	return err
 }
 
@@ -2433,4 +2491,43 @@ func (q *Queries) UpsertReceipt(ctx context.Context, arg UpsertReceiptParams) er
 		arg.Ts,
 	)
 	return err
+}
+
+const waitSend = `-- name: WaitSend :exec
+UPDATE message SET status = ?1 WHERE rowid = ?2 AND status = ?3
+`
+
+type WaitSendParams struct {
+	Waiting core.MessageStatus
+	Rowid   int64
+	Pending core.MessageStatus
+}
+
+// WaitSend sets a send from this device waiting for its login to connect, as bridgev2 found the login not logged in and
+// handed the send to no network. It stays in the outbox, and goes once the login connects (NextWaitingSend).
+func (q *Queries) WaitSend(ctx context.Context, arg WaitSendParams) error {
+	_, err := q.db.ExecContext(ctx, waitSend, arg.Waiting, arg.Rowid, arg.Pending)
+	return err
+}
+
+const waitingLogin = `-- name: WaitingLogin :one
+SELECT a.login_id FROM chat AS c JOIN account AS a ON a.id = c.account_id
+WHERE c.id = ?1 AND EXISTS (
+  SELECT 1 FROM outbox AS o JOIN message AS m ON m.rowid = o.message_rowid
+  WHERE m.chat_id = c.id AND m.status = ?2
+)
+`
+
+type WaitingLoginParams struct {
+	ChatID  int64
+	Waiting core.MessageStatus
+}
+
+// WaitingLogin is the login of a chat that holds a send waiting for that login to connect: a later send to the chat
+// waits behind it.
+func (q *Queries) WaitingLogin(ctx context.Context, arg WaitingLoginParams) (string, error) {
+	row := q.db.QueryRowContext(ctx, waitingLogin, arg.ChatID, arg.Waiting)
+	var login_id string
+	err := row.Scan(&login_id)
+	return login_id, err
 }

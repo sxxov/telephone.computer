@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"sync/atomic"
 	"time"
 
 	"maunium.net/go/mautrix/bridgev2"
@@ -62,6 +63,8 @@ type network struct {
 	// reacted are the user's reactions in this app that reached the network, in turn, as their emoji; an unreaction
 	// as "". bridgev2 hands each to the client in the call that queues it.
 	reacted []string
+	// offline is a login that is not logged in, as a client whose connection is down says: bridgev2 hands it nothing.
+	offline atomic.Bool
 }
 
 var (
@@ -75,7 +78,7 @@ type client struct{ n *network }
 
 func (c client) Connect(context.Context)                                  {}
 func (c client) Disconnect()                                              {}
-func (c client) IsLoggedIn() bool                                         { return true }
+func (c client) IsLoggedIn() bool                                         { return !c.n.offline.Load() }
 func (c client) LogoutRemote(context.Context)                             {}
 func (c client) IsThisUser(_ context.Context, user networkid.UserID) bool { return user == me.Sender }
 

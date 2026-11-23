@@ -225,14 +225,45 @@ INSERT INTO outbox (message_rowid) VALUES (?);
 DELETE FROM outbox WHERE message_rowid = ?;
 
 -- InterruptedSends are the sends whose dispatch had begun when the last process died, as the file opens: whether the
--- network has them is unknown. A send that has left the outbox's statuses keeps its own.
+-- network has them is unknown. A send waiting for its login to connect was never dispatched, and keeps waiting; one
+-- that has left the outbox's statuses keeps its own.
 -- name: InterruptedSends :exec
 UPDATE message SET status = @unknown
-WHERE rowid IN (SELECT message_rowid FROM outbox) AND status IN (@pending, @waiting);
+WHERE rowid IN (SELECT message_rowid FROM outbox) AND status = @pending;
 
--- ReleaseAllSends empties the outbox, once InterruptedSends has marked what it held.
--- name: ReleaseAllSends :exec
-DELETE FROM outbox;
+-- ReleaseInterruptedSends lets go every send of the outbox but those waiting for their login to connect, once
+-- InterruptedSends has marked what was being dispatched.
+-- name: ReleaseInterruptedSends :exec
+DELETE FROM outbox WHERE message_rowid NOT IN (SELECT rowid FROM message WHERE status = @waiting);
+
+-- WaitSend sets a send from this device waiting for its login to connect, as bridgev2 found the login not logged in and
+-- handed the send to no network. It stays in the outbox, and goes once the login connects (NextWaitingSend).
+-- name: WaitSend :exec
+UPDATE message SET status = @waiting WHERE rowid = @rowid AND status = @pending;
+
+-- WaitingLogin is the login of a chat that holds a send waiting for that login to connect: a later send to the chat
+-- waits behind it.
+-- name: WaitingLogin :one
+SELECT a.login_id FROM chat AS c JOIN account AS a ON a.id = c.account_id
+WHERE c.id = @chat_id AND EXISTS (
+  SELECT 1 FROM outbox AS o JOIN message AS m ON m.rowid = o.message_rowid
+  WHERE m.chat_id = c.id AND m.status = @waiting
+);
+
+-- NextWaitingSend is the first send, in the order the user made them, that waits for a login to connect.
+-- name: NextWaitingSend :one
+SELECT m.rowid, m.chat_id, m.sort_ts, m.text, m.reply_to, m.reply_to_part
+FROM outbox AS o
+JOIN message AS m ON m.rowid = o.message_rowid
+JOIN chat AS c ON c.id = m.chat_id
+JOIN account AS a ON a.id = c.account_id
+WHERE a.network = @network AND a.login_id = @login_id AND m.status = @waiting
+ORDER BY m.rowid
+LIMIT 1;
+
+-- ResumeSend sets a waiting send pending again, as its dispatch begins.
+-- name: ResumeSend :exec
+UPDATE message SET status = @pending WHERE rowid = @rowid AND status = @waiting;
 
 -- AccountOf is a network login's account.
 -- name: AccountOf :one
