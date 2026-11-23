@@ -602,7 +602,8 @@ type MatchingMemoriesRow struct {
 // matches an FTS5 expression of searchtext's, best first. Each row is matched with the expression of the format that
 // indexed it: source_match in a rebuild's open range, target_match outside it. The state row is the outer loop of each
 // CROSS JOIN, so an empty expression never opens the FTS5 cursor. While a range is open each side is ranked by its own
-// expression's BM25, so the order among candidates may differ from before and after, but the rows found do not.
+// expression's BM25, so the order among candidates may differ from before and after: the same rows are found while the
+// matches fit the limit, and past it the best of each side's ranking.
 func (q *Queries) MatchingMemories(ctx context.Context, arg MatchingMemoriesParams) ([]MatchingMemoriesRow, error) {
 	rows, err := q.db.QueryContext(ctx, matchingMemories,
 		arg.SourceMatch,

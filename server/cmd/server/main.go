@@ -195,7 +195,7 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger, ready func
 	}
 	wg.Go(func() { ticker.Run(ctx) })
 	wg.Go(func() { copies.Run(ctx) })
-	wg.Go(func() { store.RebuildSearch(ctx, data.Tenants.Open, data.Rebuilding, logger) })
+	wg.Go(func() { store.RebuildSearch(ctx, data.Tenants, data.Rebuilding, logger) })
 	wg.Go(func() { alert.Run(ctx, cfg.DataDir, copies, ticker, logger) })
 	return listen(ctx, api.NewServer(mux, logger), listener, logger, ready)
 }

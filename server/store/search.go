@@ -74,16 +74,13 @@ func RebuildSearchStep(ctx context.Context, f *sqltx.File) (done bool, err error
 	return done && err == nil, err
 }
 
-// OpenTenantFile is how RebuildSearch takes a user's tenant file: Tenants.Open, whose release lets it go.
-type OpenTenantFile func(ctx context.Context, user string) (*sqltx.File, func() error, error)
-
 // RebuildSearch runs the search rebuild of each of users' tenant files (Data's Rebuilding) to its end, one file after
-// another, until ctx ends: a restart resumes each from its file's cursor. It takes the file for one step at a time, so
-// an erasure's Tenants.Close waits for one step at most, and skips a file closed for its erasure. A step that fails
-// leaves its file for the next boot.
-func RebuildSearch(ctx context.Context, open OpenTenantFile, users []string, logger *slog.Logger) {
+// another, until ctx ends: a restart resumes each from its file's cursor. It takes the file from tenants for one step
+// at a time, so an erasure's Tenants.Close waits for one step at most, and skips a file closed for its erasure. A step
+// that fails leaves its file for the next boot.
+func RebuildSearch(ctx context.Context, tenants *Tenants, users []string, logger *slog.Logger) {
 	for _, user := range users {
-		if err := rebuildSearch(ctx, open, user); err != nil && ctx.Err() == nil {
+		if err := rebuildSearch(ctx, tenants, user); err != nil && ctx.Err() == nil {
 			logger.ErrorContext(ctx, "a memory search rebuild stopped", logging.Attr.ErrClass(err))
 		}
 		if ctx.Err() != nil {
@@ -92,9 +89,9 @@ func RebuildSearch(ctx context.Context, open OpenTenantFile, users []string, log
 	}
 }
 
-func rebuildSearch(ctx context.Context, open OpenTenantFile, user string) error {
+func rebuildSearch(ctx context.Context, tenants *Tenants, user string) error {
 	for {
-		f, release, err := open(ctx, user)
+		f, release, err := tenants.Open(ctx, user)
 		if errors.Is(err, ErrClosed) {
 			return nil
 		}

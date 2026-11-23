@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -17,7 +18,8 @@ import (
 )
 
 // fts5 is a tenant file whose every query fails as FTS5 fails to parse an expression: quoting it. It records the
-// expressions it was given, the source's and the target's, and reads the search rebuild's state from a real tenant file's transaction.
+// expressions it was given, the source's and the target's, and reads the search rebuild's state from a real tenant
+// file's transaction.
 type fts5 struct {
 	given []string
 	file  *sql.Tx
@@ -77,5 +79,60 @@ func TestMatchMemoriesBindsThePlanAndReturnsNoWords(t *testing.T) {
 				t.Errorf("the error says %q, want it wrapped in sensitive.NewErr", err)
 			}
 		})
+	}
+}
+
+// MatchMemories plans the words for each range's format: with a range of format 7 into 7 open, it finds what it finds
+// in an idle file.
+func TestMatchMemoriesPlansTheWordsForEachRange(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	f, err := store.OpenTenant(ctx, filepath.Join(t.TempDir(), "tenant.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := f.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
+	if err := f.Write(ctx, func(tx *sql.Tx) error {
+		q := tenantdb.New(tx)
+		for i, content := range []string{"kafé matchword", "filler", "other", "明天见 matchword"} {
+			if err := q.AddMemory(ctx, tenantdb.AddMemoryParams{ID: fmt.Sprint(i), ChatKey: "chat", WindowKey: "w",
+				Content: content, Vector: []byte{}}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	match := func(words string) []string {
+		var ids []string
+		err := f.Read(ctx, func(tx *sql.Tx) error {
+			rows, err := ingest.MatchMemories(ctx, tenantdb.New(tx), sensitive.NewText(words), `["chat"]`, 10)
+			for _, row := range rows {
+				ids = append(ids, row.ID)
+			}
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		slices.Sort(ids)
+		return ids
+	}
+	searches := []string{"kafe", "明天", "matchword"}
+	idle := [][]string{match(searches[0]), match(searches[1]), match(searches[2])}
+	if err := f.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.Exec(`UPDATE search_rebuild SET cursor = 0, high_water = 2`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	open := [][]string{match(searches[0]), match(searches[1]), match(searches[2])}
+	if !slices.EqualFunc(open, idle, slices.Equal) || !slices.Equal(idle[2], []string{"0", "3"}) {
+		t.Fatalf("with a range open, MatchMemories found %v, and idle %v", open, idle)
 	}
 }

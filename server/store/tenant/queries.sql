@@ -130,7 +130,8 @@ ORDER BY superseded_id, memory_id;
 -- matches an FTS5 expression of searchtext's, best first. Each row is matched with the expression of the format that
 -- indexed it: source_match in a rebuild's open range, target_match outside it. The state row is the outer loop of each
 -- CROSS JOIN, so an empty expression never opens the FTS5 cursor. While a range is open each side is ranked by its own
--- expression's BM25, so the order among candidates may differ from before and after, but the rows found do not.
+-- expression's BM25, so the order among candidates may differ from before and after: the same rows are found while the
+-- matches fit the limit, and past it the best of each side's ranking.
 SELECT id, chat_key, content, vector FROM (
   SELECT m.id, m.chat_key, m.content, m.vector, bm25(memory_fts) AS score FROM search_rebuild AS r
   CROSS JOIN memory_fts JOIN memories AS m ON m.rowid = memory_fts.rowid

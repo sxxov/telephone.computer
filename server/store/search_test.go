@@ -15,13 +15,12 @@ import (
 	"testing"
 	"testing/fstest"
 	"testing/synctest"
+	"time"
 
-	"telephone.computer/server/ingest"
 	"telephone.computer/server/store/tenant"
 	tenantdb "telephone.computer/server/store/tenant/gen"
 	"telephone.computer/shared/logtest"
 	"telephone.computer/shared/searchtext"
-	"telephone.computer/shared/sensitive"
 	"telephone.computer/shared/sqltx"
 )
 
@@ -255,48 +254,6 @@ func TestSearchFindsTheSameMemoriesDuringARebuild(t *testing.T) {
 	assertMatching(t, f, `"matchword"*`, "", 10)
 }
 
-// MatchMemories plans the words for each range's format: an open range of format 7 into 7 finds what an idle file
-// does.
-func TestMatchMemoriesPlansTheWordsForEachRange(t *testing.T) {
-	t.Parallel()
-	f, err := OpenTenant(t.Context(), filepath.Join(t.TempDir(), "tenant.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer closeSearchFixture(t, f)
-	memories := numbered(4)
-	memories[0].Content, memories[3].Content = "kafé matchword", "明天见 matchword"
-	if err := addMemories(t.Context(), f, memories...); err != nil {
-		t.Fatal(err)
-	}
-	match := func(words string) []string {
-		var ids []string
-		err := f.Read(t.Context(), func(tx *sql.Tx) error {
-			rows, err := ingest.MatchMemories(t.Context(), tenantdb.New(tx), sensitive.NewText(words), `["chat"]`, 10)
-			for _, row := range rows {
-				ids = append(ids, row.ID)
-			}
-			return err
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		slices.Sort(ids)
-		return ids
-	}
-	idle := [][]string{match("kafe"), match("明天"), match("matchword")}
-	if err := f.Write(t.Context(), func(tx *sql.Tx) error {
-		_, err := tx.Exec(`UPDATE search_rebuild SET cursor = 0, high_water = 2`)
-		return err
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if open := [][]string{match("kafe"), match("明天"), match("matchword")}; !slices.EqualFunc(open, idle, slices.Equal) ||
-		len(idle[2]) != 2 {
-		t.Fatalf("with a range open, MatchMemories found %v, idle %v", open, idle)
-	}
-}
-
 // memories has no AUTOINCREMENT: once the top rows of an open range are deleted, a new memory takes a rowid inside it.
 func TestAMemoryAddedDuringARebuildIsIndexedInItsRangesFormat(t *testing.T) {
 	t.Parallel()
@@ -400,48 +357,67 @@ func TestADeletedMemoryLeavesNoWordsOfEitherFormat(t *testing.T) {
 	}
 }
 
-// The boot lists the tenant files with a range open, and RebuildSearch runs each to its end, a step at a time, taking
-// each file for one step only, passing over one closed for its erasure and logging one it cannot open, by its error's
-// class alone.
+// The boot lists the tenant files with a range open, and RebuildSearch runs each to its end through the server's
+// Tenants, a step at a time, letting go of each file between steps, passing over one closed for its erasure and
+// logging one it cannot open by its error's class alone.
 func TestTheBootsRebuildRunsEachOpenFileToItsEnd(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		dir := t.TempDir()
+		ctx, dir := t.Context(), t.TempDir()
 		if err := os.Mkdir(filepath.Join(dir, TenantsName), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		migrations := searchFixtureMigrations(t, searchWithRebuild, requestSearch8)
-		for _, user := range []string{"idle", "one", "two"} {
-			path := TenantPath(dir, user)
+		for _, user := range []string{"idle", "open", "erased"} {
+			f, err := OpenTenant(ctx, TenantPath(dir, user))
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = addMemories(ctx, f, numbered(300)...)
 			if user != "idle" {
-				seedPendingSearch(t, path, numbered(300))
+				err = errors.Join(err, f.Write(ctx, func(tx *sql.Tx) error {
+					_, err := tx.Exec(`UPDATE search_rebuild SET cursor = 0, high_water = 300`)
+					return err
+				}))
 			}
-			closeSearchFixture(t, openSearchFixture(t, path, migrations, ignoreSearchEncoding))
-		}
-		var opens, releases int
-		open := func(ctx context.Context, user string) (*sqltx.File, func() error, error) {
-			switch user {
-			case "erased":
-				return nil, nil, ErrClosed
-			case "broken":
-				return nil, nil, fmt.Errorf("open %s: %w", logtest.Sentinel, fs.ErrPermission)
+			if err := errors.Join(err, f.Close()); err != nil {
+				t.Fatal(err)
 			}
-			opens++
-			f := openSearchFixture(t, TenantPath(dir, user), migrations, ignoreSearchEncoding)
-			return f, func() error { releases++; return f.Close() }, nil
 		}
 		w := logtest.New(t)
-		RebuildSearch(t.Context(), open, []string{"one", "erased", "broken", "two"}, slog.New(slog.NewJSONHandler(w, nil)))
-		if opens != 6 || releases != opens {
-			t.Errorf("the rebuild took files %d times and let go %d times, want 6 each: three steps a file", opens,
-				releases)
+		data, err := Open(ctx, dir, time.Now(), func(context.Context, string) error { return nil })
+		if err != nil {
+			t.Fatal(err)
 		}
-		for _, user := range []string{"one", "two"} {
-			f := openSearchFixture(t, TenantPath(dir, user), migrations, ignoreSearchEncoding)
-			assertSearchProgress(t, f, [5]int64{7, 8, 8, 300, 300})
+		defer func() {
+			if err := data.Close(); err != nil {
+				t.Error(err)
+			}
+		}()
+		if !slices.Equal(data.Rebuilding, []string{"erased", "open"}) {
+			t.Fatalf("the boot lists %v as rebuilding, want [erased open]", data.Rebuilding)
+		}
+		if err := data.Tenants.Close(ctx, "erased"); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(TenantPath(dir, "broken"), []byte(logtest.Sentinel), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		RebuildSearch(ctx, data.Tenants, append(data.Rebuilding, "broken"), slog.New(slog.NewJSONHandler(w, nil)))
+		logtest.Clean(t, w, "a memory search rebuild stopped")
+		data.Tenants.mu.Lock()
+		held := len(data.Tenants.files)
+		data.Tenants.mu.Unlock()
+		if held != 0 {
+			t.Errorf("the rebuild still holds %d tenant files", held)
+		}
+		for user, want := range map[string][5]int64{"open": {7, 7, 7, 300, 300}, "erased": {7, 7, 7, 0, 300}} {
+			f, err := OpenTenant(ctx, TenantPath(dir, user))
+			if err != nil {
+				t.Fatal(err)
+			}
+			assertSearchProgress(t, f, want)
 			closeSearchFixture(t, f)
 		}
-		logtest.Clean(t, w, "a memory search rebuild stopped")
 	})
 }
 
