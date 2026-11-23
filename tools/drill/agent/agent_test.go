@@ -36,8 +36,8 @@ func TestTheAgentActsOnADrillsPrefixAlone(t *testing.T) {
 // The probes answer what arrived: a body's size, and a hold once its time has passed.
 func TestProbesAnswerWhatArrived(t *testing.T) {
 	t.Parallel()
-	reported := make(chan Probed, 2)
-	ts := httptest.NewServer(probes(func(p Probed) { reported <- p }))
+	reported := make(chan ProbeResult, 2)
+	ts := httptest.NewServer(probes(func(p ProbeResult) { reported <- p }))
 	t.Cleanup(ts.Close)
 	for _, tc := range []struct{ path, body, answer, probe string }{
 		{"/body", strings.Repeat("x", 1<<20), "1048576\n", "body"},
