@@ -50,7 +50,7 @@ const publicURL = "https://server.test"
 // serve returns identity over f, offering the dev provider, logging to log, over a bucket that holds every write at
 // once. It rings no device: ringing does.
 func serve(f *sqltx.File, log io.Writer) *identity.Service {
-	return serveLanding(f, log, (&bucket.Landing{}).Landed, push.Gateways{})
+	return serveLanding(f, log, (&bucket.Landing{}).Wait, push.Gateways{})
 }
 
 // serveLanding is serve, waiting on landed for the bucket, and sending challenges through gateways.
@@ -89,7 +89,7 @@ func signIn(ctx context.Context, s *identity.Service, subject string, n int) (st
 
 // devices lists the devices of the user whose session token is held, with the current one marked.
 func devices(ctx context.Context, s *identity.Service, held string) ([]*apiv1.Device, error) {
-	ctx, err := endpoint.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, held)
+	ctx, err := endpoint.Admit(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, held)
 	if err != nil {
 		return nil, err
 	}
@@ -188,11 +188,11 @@ func TestSignInStartsASessionBoundToANewDevice(t *testing.T) {
 		if d := listed[0].GetDescription(); d.GetPlatform() != apiv1.Platform_PLATFORM_IOS || d.GetModel() != "iPhone18,1" {
 			t.Errorf("the phone is described as %v, want as it signed in", d)
 		}
-		mine, err := endpoint.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, phone)
+		mine, err := endpoint.Admit(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, phone)
 		if err != nil {
 			t.Fatal(err)
 		}
-		theirs, err := endpoint.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, other)
+		theirs, err := endpoint.Admit(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, other)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -211,7 +211,7 @@ func TestSignInStartsASessionBoundToANewDevice(t *testing.T) {
 				t.Errorf("control.db holds a session:\n%s", rows)
 			}
 		}
-		if form, holds := sink.Holds(rows); holds {
+		if form, holds := sink.FindSentinel(rows); holds {
 			t.Errorf("control.db holds the provider's account id, %s:\n%s", form, rows)
 		}
 	})
@@ -382,7 +382,7 @@ func TestSignInRefusesATokenThatDoesNotPass(t *testing.T) {
 				offered := devIdentity
 				offered.Google = []string{"client-1"}
 				tokens := idtoken.New(offered, time.Time{}, google, logger)
-				s := identity.New(f, tokens, (&bucket.Landing{}).Landed, publicURL, push.Gateways{}, logger)
+				s := identity.New(f, tokens, (&bucket.Landing{}).Wait, publicURL, push.Gateways{}, logger)
 				req, err := signInAs("ana", nonce(1))
 				if err != nil {
 					t.Fatal(err)
@@ -392,7 +392,7 @@ func TestSignInRefusesATokenThatDoesNotPass(t *testing.T) {
 				if connect.CodeOf(err) != tc.code || !strings.Contains(err.Error(), tc.says) {
 					t.Fatalf("SignIn = %v, want %v saying %q", err, tc.code, tc.says)
 				}
-				if form, holds := sink.Holds(err.Error()); holds {
+				if form, holds := sink.FindSentinel(err.Error()); holds {
 					t.Errorf("the answer quotes the token, %s: %v", form, err)
 				}
 				if n, err := count(f, "devices", "1"); err != nil || n != 0 {
@@ -420,21 +420,21 @@ func TestASessionThatSignedOutIsRefusedAtOnce(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		out, err := endpoint.Admitted(ctx, s.Control(), apiv1connect.AuthServiceSignOutProcedure, gone)
+		out, err := endpoint.Admit(ctx, s.Control(), apiv1connect.AuthServiceSignOutProcedure, gone)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if _, err := s.SignOut(out, apiv1server.SignOutRequest{}); err != nil {
 			t.Fatal(err)
 		}
-		_, err = endpoint.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, gone)
+		_, err = endpoint.Admit(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, gone)
 		if !errors.Is(err, session.ErrSignIn) {
 			t.Errorf("a session that signed out = %v, want %v", err, session.ErrSignIn)
 		}
-		if form, holds := sink.Holds(err.Error()); holds || strings.Contains(err.Error(), gone) {
+		if form, holds := sink.FindSentinel(err.Error()); holds || strings.Contains(err.Error(), gone) {
 			t.Errorf("the refusal quotes the session %s: %v", form, err)
 		}
-		if _, err := endpoint.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, live); err != nil {
+		if _, err := endpoint.Admit(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, live); err != nil {
 			t.Errorf("the other session = %v, want it admitted", err)
 		}
 	})
@@ -466,17 +466,17 @@ func TestRevokeSignsADeviceOutAtOnce(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		benCtx, err := endpoint.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceRevokeProcedure, ben)
+		benCtx, err := endpoint.Admit(ctx, s.Control(), apiv1connect.DeviceServiceRevokeProcedure, ben)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if _, err := s.Revoke(benCtx, apiv1server.DeviceServiceRevokeRequest{DeviceId: lostID}); err != nil {
 			t.Fatalf("revoking another user's device = %v, want it to succeed and change nothing", err)
 		}
-		if _, err := endpoint.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, lost); err != nil {
+		if _, err := endpoint.Admit(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, lost); err != nil {
 			t.Fatalf("another user revoked ana's device: %v", err)
 		}
-		phoneCtx, err := endpoint.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceRevokeProcedure, phone)
+		phoneCtx, err := endpoint.Admit(ctx, s.Control(), apiv1connect.DeviceServiceRevokeProcedure, phone)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -485,7 +485,7 @@ func TestRevokeSignsADeviceOutAtOnce(t *testing.T) {
 				t.Fatalf("Revoke = %v", err)
 			}
 		}
-		_, err = endpoint.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, lost)
+		_, err = endpoint.Admit(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, lost)
 		if connect.CodeOf(err) != connect.CodeUnauthenticated {
 			t.Errorf("the revoked device's next call = %v, want Unauthenticated", err)
 		}
@@ -513,10 +513,10 @@ func TestARevocationAnswersOnceTheBucketHoldsIt(t *testing.T) {
 			landing  bucket.Landing
 			sessions []string // whose sessions must be refused while the call waits
 		)
-		s := serveLanding(f, log, landing.Landed, push.Gateways{})
-		landing.During(func() {
+		s := serveLanding(f, log, landing.Wait, push.Gateways{})
+		landing.RunDuring(func() {
 			for _, gone := range sessions {
-				_, err := endpoint.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, gone)
+				_, err := endpoint.Admit(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, gone)
 				if !errors.Is(err, session.ErrSignIn) {
 					t.Errorf("while the call waits for the bucket, its session = %v; want refused from the commit on", err)
 				}
@@ -534,32 +534,32 @@ func TestARevocationAnswersOnceTheBucketHoldsIt(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		lostCtx, err := endpoint.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, lost)
+		lostCtx, err := endpoint.Admit(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, lost)
 		if err != nil {
 			t.Fatal(err)
 		}
-		phoneCtx, err := endpoint.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceRevokeProcedure, phone)
+		phoneCtx, err := endpoint.Admit(ctx, s.Control(), apiv1connect.DeviceServiceRevokeProcedure, phone)
 		if err != nil {
 			t.Fatal(err)
 		}
 		sessions = []string{lost}
 		landing.Answer(connect.NewError(connect.CodeUnavailable, errors.New("not landed")))
 		revoke := apiv1server.DeviceServiceRevokeRequest{DeviceId: session.CallerOf(lostCtx).Device}
-		if _, err := s.Revoke(phoneCtx, revoke); connect.CodeOf(err) != connect.CodeUnavailable || landing.Calls() != 1 {
+		if _, err := s.Revoke(phoneCtx, revoke); connect.CodeOf(err) != connect.CodeUnavailable || landing.CountCalls() != 1 {
 			t.Fatalf("Revoke while the bucket lags = %v after %d waits; want the wait's Unavailable after one", err,
-				landing.Calls())
+				landing.CountCalls())
 		}
 		landing.Answer(nil)
-		if _, err := s.Revoke(phoneCtx, revoke); err != nil || landing.Calls() != 2 {
-			t.Fatalf("revoking again = %v after %d waits; want it to wait again, and answer", err, landing.Calls())
+		if _, err := s.Revoke(phoneCtx, revoke); err != nil || landing.CountCalls() != 2 {
+			t.Fatalf("revoking again = %v after %d waits; want it to wait again, and answer", err, landing.CountCalls())
 		}
-		out, err := endpoint.Admitted(ctx, s.Control(), apiv1connect.AuthServiceSignOutProcedure, laptop)
+		out, err := endpoint.Admit(ctx, s.Control(), apiv1connect.AuthServiceSignOutProcedure, laptop)
 		if err != nil {
 			t.Fatal(err)
 		}
 		sessions = []string{laptop}
-		if _, err := s.SignOut(out, apiv1server.SignOutRequest{}); err != nil || landing.Calls() != 3 {
-			t.Errorf("SignOut = %v after %d waits; want an answer after its own", err, landing.Calls())
+		if _, err := s.SignOut(out, apiv1server.SignOutRequest{}); err != nil || landing.CountCalls() != 3 {
+			t.Errorf("SignOut = %v after %d waits; want an answer after its own", err, landing.CountCalls())
 		}
 	})
 }
@@ -575,7 +575,7 @@ func TestReportSetupLogsTheStepsHeldUp(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		ctx, err := endpoint.Admitted(t.Context(), s.Control(), apiv1connect.DeviceServiceReportSetupProcedure, held)
+		ctx, err := endpoint.Admit(t.Context(), s.Control(), apiv1connect.DeviceServiceReportSetupProcedure, held)
 		if err != nil {
 			t.Fatal(err)
 		}

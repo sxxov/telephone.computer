@@ -36,7 +36,7 @@ func deleteAs(subject, nonce string) (apiv1server.DeleteAccountRequest, error) {
 
 // deleteAccount deletes the account of the session held, re-confirming with a fresh token for subject.
 func deleteAccount(ctx context.Context, s *identity.Service, held, subject string, n int) error {
-	ctx, err := endpoint.Admitted(ctx, s.Control(), apiv1connect.AuthServiceDeleteAccountProcedure, held)
+	ctx, err := endpoint.Admit(ctx, s.Control(), apiv1connect.AuthServiceDeleteAccountProcedure, held)
 	if err != nil {
 		return err
 	}
@@ -50,7 +50,7 @@ func deleteAccount(ctx context.Context, s *identity.Service, held, subject strin
 
 // userOf is the user whose session is held.
 func userOf(ctx context.Context, s *identity.Service, held string) (string, error) {
-	ctx, err := endpoint.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, held)
+	ctx, err := endpoint.Admit(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, held)
 	if err != nil {
 		return "", err
 	}
@@ -156,7 +156,7 @@ func TestDeletingAnAccountSignsEveryDeviceOutAndLogsIt(t *testing.T) {
 		t.Fatalf("DeleteAccount = %v", err)
 	}
 	for _, gone := range []string{phone, laptop} {
-		if _, err := endpoint.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, gone); !errors.Is(err,
+		if _, err := endpoint.Admit(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, gone); !errors.Is(err,
 			session.ErrSignIn) {
 			t.Errorf("a deleted account's session = %v; want refused", err)
 		}
@@ -226,7 +226,7 @@ func TestADeletionIsRefusedUnlessTheTokenNamesTheCallerAndTheyOwnNoSpace(t *test
 			if connect.CodeOf(err) != c.code || c.why != nil && !errors.Is(err, c.why) {
 				t.Fatalf("DeleteAccount = %v; want %v", err, c.code)
 			}
-			if form, holds := sink.Holds(err.Error()); holds {
+			if form, holds := sink.FindSentinel(err.Error()); holds {
 				t.Errorf("the refusal quotes the token (%s): %v", form, err)
 			}
 			if after, err := dump(f); err != nil || after != before {
@@ -248,7 +248,7 @@ func TestADeletionAnswersOnceTheBucketHoldsIt(t *testing.T) {
 		f := control.Open(t)
 		ctx := t.Context()
 		var landing bucket.Landing
-		s := serveLanding(f, log, landing.Landed, push.Gateways{})
+		s := serveLanding(f, log, landing.Wait, push.Gateways{})
 		phone, err := signIn(ctx, s, "ana", 1)
 		if err != nil {
 			t.Fatal(err)
@@ -257,21 +257,21 @@ func TestADeletionAnswersOnceTheBucketHoldsIt(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		landing.During(func() {
+		landing.RunDuring(func() {
 			if ok, err := logged(ctx, f, ana); err != nil || !ok {
 				t.Errorf("while the call waits for the bucket, the log names the account: %t (%v); want committed", ok,
 					err)
 			}
-			if _, err := endpoint.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, phone); !errors.Is(
+			if _, err := endpoint.Admit(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, phone); !errors.Is(
 				err, session.ErrSignIn) {
 				t.Errorf("while the call waits for the bucket, its session = %v; want refused from the commit on", err)
 			}
 		})
 		landing.Answer(connect.NewError(connect.CodeUnavailable, errors.New("not landed")))
 		if err := deleteAccount(ctx, s, phone, "ana", 2); connect.CodeOf(err) != connect.CodeUnavailable ||
-			landing.Calls() != 1 {
+			landing.CountCalls() != 1 {
 			t.Fatalf("DeleteAccount while the bucket lags = %v after %d waits; want the wait's Unavailable after one", err,
-				landing.Calls())
+				landing.CountCalls())
 		}
 		if n, err := held(f, ana); err != nil || n != 0 {
 			t.Errorf("after the wait's refusal control.db holds %d rows of the account (%v); want the deletion to stand",
@@ -330,11 +330,11 @@ func TestADeletionFromADeviceSignedOutMeanwhileIsRefusedAsSignedOut(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	phoneCtx, err := endpoint.Admitted(ctx, s.Control(), apiv1connect.AuthServiceDeleteAccountProcedure, phone)
+	phoneCtx, err := endpoint.Admit(ctx, s.Control(), apiv1connect.AuthServiceDeleteAccountProcedure, phone)
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := endpoint.Admitted(ctx, s.Control(), apiv1connect.AuthServiceSignOutProcedure, phone)
+	out, err := endpoint.Admit(ctx, s.Control(), apiv1connect.AuthServiceSignOutProcedure, phone)
 	if err != nil {
 		t.Fatal(err)
 	}

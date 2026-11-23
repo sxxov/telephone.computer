@@ -29,7 +29,7 @@ const (
 )
 
 func v1Requests() ([]string, error) {
-	return stub.Lines("testdata/v1-requests.txt", embedRequest+1)
+	return stub.ReadLines("testdata/v1-requests.txt", embedRequest+1)
 }
 
 var (
@@ -73,14 +73,14 @@ func TestTheKeyGoesOnlyToOpenAI(t *testing.T) {
 	if _, err := gateway.Classify(t.Context(), call, classifyInput); err != nil {
 		t.Fatal(err)
 	}
-	if seen := stub.SentTo(stubbed); len(seen) != 1 || seen[0].Authorization != "Bearer "+key {
+	if seen := stub.ListSent(stubbed); len(seen) != 1 || seen[0].Authorization != "Bearer "+key {
 		t.Errorf("the requests carried %d Authorization headers, want one bearer of the key", len(seen))
 	}
 	for _, printed := range []string{
 		fmt.Sprintf("%v", gateway), fmt.Sprintf("%+v", gateway), fmt.Sprintf("%#v", gateway),
 		fmt.Sprintf("%+v", struct{ Models *llm.Gateway }{gateway}),
 	} {
-		if form, holds := sink.Holds(printed); holds {
+		if form, holds := sink.FindSentinel(printed); holds {
 			t.Errorf("printing the gateway shows its key, %s: %s", form, printed)
 		}
 	}
@@ -108,7 +108,7 @@ func TestRequestsAreV1s(t *testing.T) {
 	vector := make([]float64, llm.EmbeddingDims)
 	vector[0] = 1
 	// The vectors arrive out of order; the gateway puts them in the inputs' order.
-	embedded := stub.JSON(t, http.StatusOK, map[string]any{"object": "list", "model": "text-embedding-3-small",
+	embedded := stub.AnswerJSON(t, http.StatusOK, map[string]any{"object": "list", "model": "text-embedding-3-small",
 		"data": []any{
 			map[string]any{"object": "embedding", "index": 1, "embedding": vector},
 			map[string]any{"object": "embedding", "index": 0, "embedding": vector},
@@ -277,13 +277,13 @@ func TestFailures(t *testing.T) {
 			kind: llm.SpendLimited, retryable: true, code: "insufficient_quota"},
 		"a 400 is final": {answers: []stub.Response{status(400, nil, `{"error":{"code":"invalid_request"}}`)},
 			kind: llm.ProviderError, code: "http_400"},
-		"a refusal": {answers: []stub.Response{stub.Refusal(t, "gpt-6-luna")}, kind: llm.Refused,
+		"a refusal": {answers: []stub.Response{stub.AnswerRefusal(t, "gpt-6-luna")}, kind: llm.Refused,
 			code: "refusal"},
-		"a content filter": {answers: []stub.Response{stub.Incomplete(t, "gpt-6-luna", "content_filter")},
+		"a content filter": {answers: []stub.Response{stub.AnswerIncomplete(t, "gpt-6-luna", "content_filter")},
 			kind: llm.Refused, code: "content_filter"},
 		"an answer cut at its cap": {answers: []stub.Response{
-			stub.Incomplete(t, "gpt-6-luna", "max_output_tokens")}, kind: llm.InvalidOutput, code: "incomplete"},
-		"a tool call, which no call offers": {answers: []stub.Response{stub.FunctionCall(t, "gpt-6-luna", "read")},
+			stub.AnswerIncomplete(t, "gpt-6-luna", "max_output_tokens")}, kind: llm.InvalidOutput, code: "incomplete"},
+		"a tool call, which no call offers": {answers: []stub.Response{stub.AnswerFunctionCall(t, "gpt-6-luna", "read")},
 			kind: llm.InvalidOutput, retryable: true, code: "tool_call"},
 		"another model": {answers: []stub.Response{answer("gpt-6-luna-mini")}, kind: llm.InvalidOutput,
 			retryable: true, code: "envelope"},
@@ -342,7 +342,7 @@ func TestFailuresHoldNoContent(t *testing.T) {
 			t.Fatal("no error")
 		}
 		printed := fmt.Sprintf("%v %+v %#v %s", err, err, err, err)
-		if form, held := sink.Holds(printed); held {
+		if form, held := sink.FindSentinel(printed); held {
 			t.Errorf("the error printed the provider's body, %s: %s", form, printed)
 		}
 		logger.Error("the call failed", logging.Attr.Err(err))

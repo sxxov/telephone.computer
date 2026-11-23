@@ -128,7 +128,7 @@ func TestStartFailsWhenTheDataDirectoryDoesNotExist(t *testing.T) {
 // The timeline comes from the core.sqlite that Start opened, and only after Start; a second Start fails.
 func TestAStartedCoreObservesItsStoreAndStartsOnce(t *testing.T) {
 	t.Parallel()
-	c := New(app.Host{}.Client(), nil, nil)
+	c := New(app.Host{}.Serve(), nil, nil)
 	request := &corev1.ObserveTimelineRequest{ChatKey: "c", Limit: 50}
 	if err := c.ObserveTimeline(t.Context(), request, nil); !errors.Is(err, ErrNotStarted) {
 		t.Fatalf("ObserveTimeline before Start: %v, want ErrNotStarted", err)
@@ -178,7 +178,7 @@ func TestObserveTimelineEndsARunsDayInTheHostsZone(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			c := New(tc.host.Client(), nil, nil)
+			c := New(tc.host.Serve(), nil, nil)
 			if _, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir()}); err != nil {
 				t.Fatal(err)
 			}

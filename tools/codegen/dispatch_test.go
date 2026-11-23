@@ -96,7 +96,7 @@ func TestWireBytesTheAppsDecode(t *testing.T) {
 	}
 	lines := map[string]string{"delimited": delimitedHex(t, values["changes"], values["time_zone"])}
 	for name, m := range values {
-		lines[name] = golden.Hex(t, m)
+		lines[name] = golden.EncodeHex(t, m)
 	}
 	var wire strings.Builder
 	for _, name := range slices.Sorted(maps.Keys(lines)) {
@@ -290,7 +290,7 @@ func TestTheHostClientsErrorsQuoteNoSecret(t *testing.T) {
 			continue
 		}
 		for _, printed := range []string{err.Error(), fmt.Sprintf("%+v", err), fmt.Sprintf("%#v", err)} {
-			if form, holds := sink.Holds(printed); holds {
+			if form, holds := sink.FindSentinel(printed); holds {
 				t.Errorf("%s: the error quotes the session token, %s: %s", name, form, printed)
 			}
 		}

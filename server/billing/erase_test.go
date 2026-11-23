@@ -62,7 +62,7 @@ func (e *erasing) RoundTrip(req *http.Request) (*http.Response, error) {
 // fails t first if the WAL holds none of the token: the positive control for the last scan, which must find none.
 func erase(t *testing.T, b *bench, wal string, claimed bool) func(context.Context) error {
 	return func(ctx context.Context) error {
-		if _, held, err := sink.FileHolds(wal); claimed && (err != nil || !held) {
+		if _, held, err := sink.FindSentinelInFile(wal); claimed && (err != nil || !held) {
 			t.Errorf("before the erasure, the WAL holds none of the token the recheck claimed (%v)", err)
 		}
 		return b.f.Write(ctx, func(tx *sql.Tx) error {
@@ -117,12 +117,12 @@ func TestErasingAnAccountLeavesNoCopyOfItsPurchaseToken(t *testing.T) {
 				if err := b.f.Checkpoint(t.Context()); err != nil {
 					t.Fatal(err)
 				}
-				if _, held, err := sink.FileHolds(path); err != nil || !held {
+				if _, held, err := sink.FindSentinelInFile(path); err != nil || !held {
 					t.Fatalf("control.db holds none of the token to begin with (%v)", err)
 				}
 				if tc.status != 0 {
 					time.Sleep(time.Until(later))
-					ticker := scheduler.Ticker(t, b.f, map[serverv1.DeferredKind]deferred.Handler{
+					ticker := scheduler.MakeTicker(t, b.f, map[serverv1.DeferredKind]deferred.Handler{
 						serverv1.DeferredKind_DEFERRED_KIND_STORE_RECHECK: b.s.Recheck,
 					}, logging.New(io.Discard))
 					if err := ticker.Tick(t.Context()); err != nil {
@@ -138,7 +138,7 @@ func TestErasingAnAccountLeavesNoCopyOfItsPurchaseToken(t *testing.T) {
 					t.Fatal(err)
 				}
 				for _, p := range []string{path, wal} {
-					if form, held, err := sink.FileHolds(p); err != nil || held {
+					if form, held, err := sink.FindSentinelInFile(p); err != nil || held {
 						t.Errorf("after the erasure, %s holds the token (%s), %v", filepath.Base(p), form, err)
 					}
 				}

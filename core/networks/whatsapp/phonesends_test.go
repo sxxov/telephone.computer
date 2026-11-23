@@ -34,7 +34,7 @@ func TestTheConnectorKeepsPhoneSendsByLID(t *testing.T) {
 	own := texts[0].Info.Chat
 	synctest.Test(t, func(t *testing.T) {
 		server := phone.New(t)
-		handset := server.PhoneWithLID(user, recordedCompanion(t, entries))
+		handset := server.AddPhoneWithLID(user, recordedCompanion(t, entries))
 		started := startBridge(t, server)
 		ctx := t.Context()
 		u, err := started.br.GetUserByMXID(ctx, bridge.UserID)

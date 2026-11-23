@@ -19,14 +19,14 @@ func TestEveryRecordingUnderANetworksTestdataIsACase(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
 	listed := []string{
-		Path(root, "instagram", "dm"),
+		JoinPath(root, "instagram", "dm"),
 		filepath.Join(root, "whatsapp", layout.Testdata, "stray"+layout.Extension),
-		Path(root, "whatsapp", "app-sends"),
+		JoinPath(root, "whatsapp", "app-sends"),
 		filepath.Join(root, "whatsapp", layout.Testdata, "app-sends", "deeper", "again"+layout.Extension),
 	}
 	unlisted := []string{
-		Path(root, "whatsapp", "app-sends") + layout.StampSuffix,
-		layout.ReportPath(Path(root, "whatsapp", "app-sends")),
+		JoinPath(root, "whatsapp", "app-sends") + layout.StampSuffix,
+		layout.ReportPath(JoinPath(root, "whatsapp", "app-sends")),
 		filepath.Join(root, "whatsapp", layout.CaseFile),
 		filepath.Join(root, "whatsapp", "other", layout.CaseFile),
 	}
@@ -35,7 +35,7 @@ func TestEveryRecordingUnderANetworksTestdataIsACase(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	got, err := recordings(root)
+	got, err := listRecordings(root)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,11 +48,11 @@ func TestEveryRecordingUnderANetworksTestdataIsACase(t *testing.T) {
 func TestATreeWithoutARecordingIsAnError(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
-	path := Path(root, "whatsapp", "app-sends") + layout.StampSuffix
+	path := JoinPath(root, "whatsapp", "app-sends") + layout.StampSuffix
 	if err := errors.Join(os.MkdirAll(filepath.Dir(path), 0o755), os.WriteFile(path, nil, 0o600)); err != nil {
 		t.Fatal(err)
 	}
-	if paths, err := recordings(root); err == nil {
+	if paths, err := listRecordings(root); err == nil {
 		t.Errorf("a tree holding only a stamp listed %q", paths)
 	}
 }
@@ -66,7 +66,7 @@ func TestTheNetworksFolderIsBesideTheNearestGoMod(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, dir := range []string{module, deep} {
-		if got, err := networks(dir); err != nil || got != filepath.Join(module, layout.Networks) {
+		if got, err := findNetworks(dir); err != nil || got != filepath.Join(module, layout.Networks) {
 			t.Errorf("from %s: %q, %v", dir, got, err)
 		}
 	}

@@ -23,7 +23,7 @@ const other = "9f2b4c1d0e8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c"
 
 // assigned is the chats of keys, as a state at version 1, under the ETag "1", assigns them, holding for no time.
 func assigned(keys ...string) Assigned {
-	return assignedBy(backend.Paid(1, keys...), `"1"`, time.Time{})
+	return assignedBy(backend.MakePaidState(1, keys...), `"1"`, time.Time{})
 }
 
 // The chats assigned are those the server funds now (GetStateResponse.funded): every chat under Select All, or the
@@ -63,10 +63,10 @@ func TestTheChatsAssignedAreThoseTheServerFunds(t *testing.T) {
 func TestRefreshKeepsTheStateAndNamesItsETag(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		paid := backend.Paid(7, backend.ChatKey)
-		tag, err1 := backend.ETag(paid)
-		first, err2 := backend.State("", paid, time.Minute)
-		unchanged, err3 := backend.State(tag, nil, time.Minute)
+		paid := backend.MakePaidState(7, backend.ChatKey)
+		tag, err1 := backend.DeriveETag(paid)
+		first, err2 := backend.AnswerState("", paid, time.Minute)
+		unchanged, err3 := backend.AnswerState(tag, nil, time.Minute)
 		if err := errors.Join(err1, err2, err3); err != nil {
 			t.Fatal(err)
 		}
@@ -132,12 +132,12 @@ func TestANewStateForgetsWhatItNoLongerAssigns(t *testing.T) {
 				}); err != nil {
 					t.Fatal(err)
 				}
-				paid := backend.Paid(7, backend.ChatKey, other)
-				newer := backend.Paid(8, tc.funds...)
+				paid := backend.MakePaidState(7, backend.ChatKey, other)
+				newer := backend.MakePaidState(8, tc.funds...)
 				newer.UserId = tc.user
-				tag, err1 := backend.ETag(paid)
-				first, err2 := backend.State("", paid, time.Minute)
-				next, err3 := backend.State(tag, newer, time.Minute)
+				tag, err1 := backend.DeriveETag(paid)
+				first, err2 := backend.AnswerState("", paid, time.Minute)
+				next, err3 := backend.AnswerState(tag, newer, time.Minute)
 				if err := errors.Join(err1, err2, err3); err != nil {
 					t.Fatal(err)
 				}
@@ -185,18 +185,18 @@ func TestARefusedChatPlansAgainOnceAnotherAnswerFundsIt(t *testing.T) {
 		if err := s.Write(t.Context(), seeded([]string{backend.ChatKey}, arrived("M1")...)); err != nil {
 			t.Fatal(err)
 		}
-		lapsing := backend.Paid(7, backend.ChatKey)
+		lapsing := backend.MakePaidState(7, backend.ChatKey)
 		lapsing.Spaces[0].Entitlement.Until = timestamppb.New(time.Now().Add(time.Hour))
-		renewed := backend.Paid(7, backend.ChatKey)
+		renewed := backend.MakePaidState(7, backend.ChatKey)
 		renewed.Spaces[0].Entitlement.Until = timestamppb.New(time.Now().Add(31 * 24 * time.Hour))
-		tag, err := backend.ETag(lapsing)
+		tag, err := backend.DeriveETag(lapsing)
 		if err != nil {
 			t.Fatal(err)
 		}
-		first, err1 := backend.State("", lapsing, time.Minute)
+		first, err1 := backend.AnswerState("", lapsing, time.Minute)
 		refused, err2 := backend.Refuse(uploaded("M1"), connect.CodePermissionDenied, nil)
-		unchanged, err3 := backend.State(tag, nil, time.Minute)
-		again, err4 := backend.State(tag, renewed, time.Minute)
+		unchanged, err3 := backend.AnswerState(tag, nil, time.Minute)
+		again, err4 := backend.AnswerState(tag, renewed, time.Minute)
 		acknowledged, err5 := backend.Answer(uploaded("M1"), backend.Receipt)
 		if err := errors.Join(err1, err2, err3, err4, err5); err != nil {
 			t.Fatal(err)

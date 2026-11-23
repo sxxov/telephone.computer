@@ -30,16 +30,16 @@ type Template[T io.Closer] struct {
 // which migrates the file it opens, so a test runs under the product's driver, connection functions and pragmas. What
 // it makes depends on its path alone.
 func New[T io.Closer](open func(ctx context.Context, path string) (T, error)) *Template[T] {
-	return Seeded(open, nil)
+	return Seed(open, nil)
 }
 
-// Seeded returns the template of the files open makes, as New does, holding the rows seed then writes to the file once,
+// Seed returns the template of the files open makes, as New does, holding the rows seed then writes to the file once,
 // over Mattn: rows every test of a package needs that no query of the product writes yet, such as a login's own id on
 // its network before the core's bridge records one. A nil seed writes none.
-func Seeded[T io.Closer](open func(ctx context.Context, path string) (T, error),
+func Seed[T io.Closer](open func(ctx context.Context, path string) (T, error),
 	seed func(ctx context.Context, db *sql.DB) error,
 ) *Template[T] {
-	return &Template[T]{open: open, bytes: sync.OnceValues(func() ([]byte, error) { return made(open, seed) })}
+	return &Template[T]{open: open, bytes: sync.OnceValues(func() ([]byte, error) { return makeTemplate(open, seed) })}
 }
 
 // Open returns a copy of the template in the test's temporary directory, opened by the template's opener, which the
@@ -69,26 +69,26 @@ func (tmpl *Template[T]) Open(t testing.TB) T {
 	return db
 }
 
-// Schema returns a copy of the template opened with Mattn, not by the template's opener: the file the product makes at
-// start, for a tool's test to read its schema, such as an arch test over a store whose migrations call a function only
-// the product's connections have. The test closes it when it ends.
-func (tmpl *Template[T]) Schema(t testing.TB) *sql.DB {
+// OpenSchema returns a copy of the template opened with Mattn, not by the template's opener: the file the product makes
+// at start, for a tool's test to read its schema, such as an arch test over a store whose migrations call a function
+// only the product's connections have. The test closes it when it ends.
+func (tmpl *Template[T]) OpenSchema(t testing.TB) *sql.DB {
 	t.Helper()
-	return (&Template[*sql.DB]{open: Mattn, bytes: tmpl.bytes}).Open(t)
+	return (&Template[*sql.DB]{open: OpenMattn, bytes: tmpl.bytes}).Open(t)
 }
 
-// Mattn opens path with mattn/go-sqlite3 and its defaults, and migrates nothing. It is the opener of tests whose code
-// has no opener of its own: shared's packages, which both products use, and the tools.
-func Mattn(_ context.Context, path string) (*sql.DB, error) {
+// OpenMattn opens path with mattn/go-sqlite3 and its defaults, and migrates nothing. It is the opener of tests whose
+// code has no opener of its own: shared's packages, which both products use, and the tools.
+func OpenMattn(_ context.Context, path string) (*sql.DB, error) {
 	return sql.Open("sqlite3", path)
 }
 
 // Empty is the template of Mattn's empty files.
-var Empty = New(Mattn)
+var Empty = New(OpenMattn)
 
-// Migrated returns one of Empty's files with migrations applied to it, as sqltx.Up applies them at start: the schema
-// a tool's test reads, such as an arch test over a store's migrations or its queries.
-func Migrated(t testing.TB, migrations fs.FS) *sql.DB {
+// OpenMigrated returns one of Empty's files with migrations applied to it, as sqltx.Up applies them at start: the
+// schema a tool's test reads, such as an arch test over a store's migrations or its queries.
+func OpenMigrated(t testing.TB, migrations fs.FS) *sql.DB {
 	t.Helper()
 	db := Empty.Open(t)
 	if _, err := sqltx.Up(t.Context(), db, migrations); err != nil {
@@ -97,9 +97,9 @@ func Migrated(t testing.TB, migrations fs.FS) *sql.DB {
 	return db
 }
 
-// made returns the bytes of the file open makes of an empty path, with what seed, when there is one, then writes to it
-// over Mattn, or nil when they make none. The file is removed: a template lives in memory.
-func made[T io.Closer](open func(ctx context.Context, path string) (T, error),
+// makeTemplate returns the bytes of the file open makes of an empty path, with what seed, when there is one, then
+// writes to it over Mattn, or nil when they make none. The file is removed: a template lives in memory.
+func makeTemplate[T io.Closer](open func(ctx context.Context, path string) (T, error),
 	seed func(ctx context.Context, db *sql.DB) error,
 ) (b []byte, err error) {
 	dir, err := os.MkdirTemp("", "templates")
@@ -122,7 +122,7 @@ func made[T io.Closer](open func(ctx context.Context, path string) (T, error),
 	}
 	if seed != nil {
 		// Closing the last connection writes a WAL's pages into the file, so the bytes hold the seed.
-		raw, err := Mattn(ctx, path)
+		raw, err := OpenMattn(ctx, path)
 		if err != nil {
 			return nil, err
 		}

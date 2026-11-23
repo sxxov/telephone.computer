@@ -28,13 +28,13 @@ func TestAMemorySearchRebuildResumesAfterAProcessKill(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			path := filepath.Join(t.TempDir(), "tenant.db")
-			if _, child := killer.ChildOf(t.Name()); !child {
+			if _, child := killer.ParseChild(t.Name()); !child {
 				memories := numbered(130)
 				memories[0].Content, memories[6].Content, memories[129].Content = "matchword", "matchword", "matchword"
 				seedPendingSearch(t, path, memories)
 			}
 			migrations := encoder.CopyMigrations(t, tenant.Migrations, searchWithRebuild, 8)
-			killer.Killed(t, path, func(t testing.TB, path string) {
+			killer.Crash(t, path, func(t testing.TB, path string) {
 				calls := 0
 				f := openSearchFixture(t, path, migrations, func(format int64) {
 					if calls++; tc.cursor == 0 && format == 8 && calls == 3 {

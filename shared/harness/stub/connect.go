@@ -27,11 +27,11 @@ func ConnectError(err *connect.Error) (Response, error) {
 // errKept ends GetURL's call once its URL is kept, before the call goes anywhere.
 var errKept = errors.New("stub: the call's URL is kept, and it goes no further")
 
-// GetURL is the URL of a Connect client's call of procedure (a generated route, such as
+// FormatGetURL is the URL of a Connect client's call of procedure (a generated route, such as
 // apiv1connect.StateServiceGetStateProcedure) on the server at baseURL with req, sent with HTTP GET
 // (connect.WithHTTPGet), as connect itself builds it: the procedure's path, and the query that carries req. A test
 // expects the URL the code under test calls, never a hand-written one.
-func GetURL[Req any](baseURL, procedure string, req *Req) (string, error) {
+func FormatGetURL[Req any](baseURL, procedure string, req *Req) (string, error) {
 	var url string
 	keep := &http.Client{Transport: roundTripper(func(sent *http.Request) (*http.Response, error) {
 		url = sent.URL.String()

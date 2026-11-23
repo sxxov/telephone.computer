@@ -57,7 +57,7 @@ func TestKilledReportsAnyEndButSIGKILLWithTheChildsOutput(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			path, parent := filepath.Join(t.TempDir(), "left"), &sink.T{TB: t}
-			Killed(parent, path, tc.child)
+			Crash(parent, path, tc.child)
 			t.Log("past Killed") // a child that stopped at Killed never logs this
 			reports := parent.End()
 			if tc.failed == "" {
@@ -83,8 +83,8 @@ func TestKilledReportsAnyEndButSIGKILLWithTheChildsOutput(t *testing.T) {
 func TestASecondDeathInOneTestIsReported(t *testing.T) {
 	t.Parallel()
 	dir, parent := t.TempDir(), &sink.T{TB: t}
-	Killed(parent, filepath.Join(dir, "first"), func(testing.TB, string) {})
-	Killed(parent, filepath.Join(dir, "second"), func(t testing.TB, _ string) { t.Errorf("the second child ran") })
+	Crash(parent, filepath.Join(dir, "first"), func(testing.TB, string) {})
+	Crash(parent, filepath.Join(dir, "second"), func(t testing.TB, _ string) { t.Errorf("the second child ran") })
 	if reports := parent.End(); len(reports) != 1 || !strings.Contains(reports[0], "dies once") {
 		t.Errorf("reported %q; want one report that the test dies once", reports)
 	}
@@ -98,7 +98,7 @@ func TestThePatternMatchesEachLevelOfTheNameAlone(t *testing.T) {
 		"TestX/sub":            `^TestX$/^sub$`,
 		"TestX/a.b+c/with_(x)": `^TestX$/^a\.b\+c$/^with_\(x\)$`,
 	} {
-		if got := pattern(name); got != want {
+		if got := buildPattern(name); got != want {
 			t.Errorf("pattern(%q) = %q; want %q", name, got, want)
 		}
 	}

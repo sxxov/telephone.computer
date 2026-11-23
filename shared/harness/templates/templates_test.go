@@ -20,8 +20,8 @@ import (
 var seeded = fstest.MapFS{"0001_baseline.sql": {Data: []byte(
 	"CREATE TABLE seed (id TEXT NOT NULL); INSERT INTO seed SELECT hex(randomblob(16)); CREATE TABLE row (x TEXT);")}}
 
-// migrating opens dsn with mattn and applies migrations, as a product's opener does at start.
-func migrating(ctx context.Context, dsn string, migrations fs.FS) (*sql.DB, error) {
+// openMigrating opens dsn with mattn and applies migrations, as a product's opener does at start.
+func openMigrating(ctx context.Context, dsn string, migrations fs.FS) (*sql.DB, error) {
 	db, err := sql.Open("sqlite3", dsn)
 	if err != nil {
 		return nil, err
@@ -32,19 +32,21 @@ func migrating(ctx context.Context, dsn string, migrations fs.FS) (*sql.DB, erro
 	return db, nil
 }
 
-func rollback(ctx context.Context, path string) (*sql.DB, error) { return migrating(ctx, path, seeded) }
+func openRollback(ctx context.Context, path string) (*sql.DB, error) {
+	return openMigrating(ctx, path, seeded)
+}
 
-// wal opens the file in WAL mode, as the core opens core.sqlite: what a migration writes stays in the -wal file until
-// the last connection closes.
-func wal(ctx context.Context, path string) (*sql.DB, error) {
-	return migrating(ctx, "file:"+path+"?_journal_mode=WAL", seeded)
+// openWAL opens the file in WAL mode, as the core opens core.sqlite: what a migration writes stays in the -openWAL file
+// until the last connection closes.
+func openWAL(ctx context.Context, path string) (*sql.DB, error) {
+	return openMigrating(ctx, "file:"+path+"?_journal_mode=WAL", seeded)
 }
 
 func TestEachOpenCopiesOneMadeTemplate(t *testing.T) {
 	t.Parallel()
 	for name, tmpl := range map[string]*Template[*sql.DB]{
-		"a rollback journal": New(rollback),
-		"a WAL":              New(wal),
+		"a rollback journal": New(openRollback),
+		"a WAL":              New(openWAL),
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -74,13 +76,13 @@ func TestEachOpenCopiesOneMadeTemplate(t *testing.T) {
 func TestASeededTemplateHoldsItsSeedsRows(t *testing.T) {
 	t.Parallel()
 	for name, open := range map[string]func(context.Context, string) (*sql.DB, error){
-		"a rollback journal": rollback,
-		"a WAL":              wal,
+		"a rollback journal": openRollback,
+		"a WAL":              openWAL,
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			var seeds atomic.Int32
-			tmpl := Seeded(open, func(ctx context.Context, db *sql.DB) error {
+			tmpl := Seed(open, func(ctx context.Context, db *sql.DB) error {
 				seeds.Add(1)
 				_, err := db.ExecContext(ctx, `INSERT INTO row VALUES ('seeded')`)
 				return err
@@ -110,7 +112,7 @@ func TestAnOpenerThatMakesNoFileOpensAnEmptyOne(t *testing.T) {
 func TestAMigratedFileHoldsWhatItsMigrationsMade(t *testing.T) {
 	t.Parallel()
 	var seeds int
-	if err := Migrated(t, seeded).QueryRow(`SELECT count(*) FROM seed`).Scan(&seeds); err != nil || seeds != 1 {
+	if err := OpenMigrated(t, seeded).QueryRow(`SELECT count(*) FROM seed`).Scan(&seeds); err != nil || seeds != 1 {
 		t.Errorf("the migrated file holds %d seeds (%v); want its migration's one", seeds, err)
 	}
 }
@@ -127,8 +129,8 @@ func (c sevensConnector) Connect(context.Context) (driver.Conn, error) { return 
 
 func (sevensConnector) Driver() driver.Driver { return sevens }
 
-// withSeven opens path with sevens and applies a migration that calls seven().
-func withSeven(ctx context.Context, path string) (*sql.DB, error) {
+// openWithSeven opens path with sevens and applies a migration that calls seven().
+func openWithSeven(ctx context.Context, path string) (*sql.DB, error) {
 	db := sql.OpenDB(sevensConnector(path))
 	if _, err := sqltx.Up(ctx, db, fstest.MapFS{"0001_baseline.sql": {Data: []byte(
 		"CREATE TABLE t (x INTEGER NOT NULL); INSERT INTO t VALUES (seven());")}}); err != nil {
@@ -139,7 +141,7 @@ func withSeven(ctx context.Context, path string) (*sql.DB, error) {
 
 func TestASchemaIsTheFileItsOpenerMadeOpenedWithoutTheOpenersFunctions(t *testing.T) {
 	t.Parallel()
-	db := New(withSeven).Schema(t)
+	db := New(openWithSeven).OpenSchema(t)
 	var x int
 	if err := db.QueryRow(`SELECT x FROM t`).Scan(&x); err != nil || x != 7 {
 		t.Errorf("the schema's row is %d (%v); want the opener's migration's 7", x, err)
@@ -149,13 +151,13 @@ func TestASchemaIsTheFileItsOpenerMadeOpenedWithoutTheOpenersFunctions(t *testin
 	}
 }
 
-func broken(ctx context.Context, path string) (*sql.DB, error) {
-	return migrating(ctx, path, fstest.MapFS{"0001_baseline.sql": {Data: []byte("CREATE TABLE")}})
+func openBroken(ctx context.Context, path string) (*sql.DB, error) {
+	return openMigrating(ctx, path, fstest.MapFS{"0001_baseline.sql": {Data: []byte("CREATE TABLE")}})
 }
 
 func TestAFailingOpenerFailsEveryOpen(t *testing.T) {
 	t.Parallel()
-	tmpl := New(broken)
+	tmpl := New(openBroken)
 	for range 2 {
 		if _, err := tmpl.bytes(); err == nil || !strings.Contains(err.Error(), "0001_baseline.sql") {
 			t.Errorf("the template = %v; want the migration's error", err)

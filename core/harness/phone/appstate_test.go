@@ -16,7 +16,7 @@ import (
 // the following typed event. The test takes each dispatch before giving the fake another line.
 func TestTheFakeServesChatStateThroughWhatsmeow(t *testing.T) {
 	t.Parallel()
-	entries := recordedCase(t, "chat-state")
+	entries := readRecordedCase(t, "chat-state")
 	synctest.Test(t, func(t *testing.T) {
 		checked := &sink.T{TB: t}
 		defer func() {
@@ -25,7 +25,7 @@ func TestTheFakeServesChatStateThroughWhatsmeow(t *testing.T) {
 			}
 		}()
 		server := New(checked)
-		client := server.LinkedWithLID(user, types.NewADJID(user+"0", types.LIDDomain, 1))
+		client := server.LinkWithLID(user, types.NewADJID(user+"0", types.LIDDomain, 1))
 		seen := Watch(client)
 		for _, entry := range entries {
 			var err error
@@ -53,7 +53,7 @@ func TestTheFakeServesChatStateThroughWhatsmeow(t *testing.T) {
 				shareAppStateKey(t, server, client.Store.GetJID(), seen)
 			}
 		}
-		for _, extra := range seen.Rest() {
+		for _, extra := range seen.TakeRest() {
 			t.Errorf("the client dispatched a %T no line records", extra)
 		}
 	})

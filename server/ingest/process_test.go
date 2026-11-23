@@ -34,7 +34,7 @@ const (
 	meRef
 )
 
-func v1Window() ([]string, error) { return stub.Lines("testdata/v1-window.txt", meRef+1) }
+func v1Window() ([]string, error) { return stub.ReadLines("testdata/v1-window.txt", meRef+1) }
 
 var png = []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 1, 2, 3}
 
@@ -88,9 +88,9 @@ func TestProcessAsksWhatV1AskedAndResolvesTheAnswers(t *testing.T) {
 	}
 	models := llm.New(stub.New(t,
 		stub.Post(stub.ResponsesURL, v1[describeRequest], stub.Answer(t, luna, `{"text":"OPEN 9-5"}`)),
-		stub.Post(stub.EmbeddingsURL, v1[queryRequest], stub.Embeddings(t, embedModel, 1, llm.EmbeddingDims)),
+		stub.Post(stub.EmbeddingsURL, v1[queryRequest], stub.AnswerEmbeddings(t, embedModel, 1, llm.EmbeddingDims)),
 		stub.Post(stub.ResponsesURL, v1[extractRequest], stub.Answer(t, luna, memories)),
-		stub.Post(stub.EmbeddingsURL, v1[memoryRequest], stub.Embeddings(t, embedModel, 1, llm.EmbeddingDims)),
+		stub.Post(stub.EmbeddingsURL, v1[memoryRequest], stub.AnswerEmbeddings(t, embedModel, 1, llm.EmbeddingDims)),
 		stub.Post(stub.ResponsesURL, v1[classifyRequest], stub.Answer(t, luna, replyable)),
 	), apiKey, func(context.Context, llm.Usage) {})
 	var asked []float32
@@ -143,14 +143,14 @@ func TestProcessFailsOnlyWhatTheProviderCannotDo(t *testing.T) {
 	}{
 		"media of no type and no image's bytes makes no call": {window: untyped, kind: llm.OK},
 		"a refused photo is skipped": {window: photo, kind: llm.OK, answers: []stub.Exchange{
-			stub.Post(stub.ResponsesURL, v1[describeRequest], stub.Incomplete(t, luna, "content_filter"))}},
+			stub.Post(stub.ResponsesURL, v1[describeRequest], stub.AnswerIncomplete(t, luna, "content_filter"))}},
 		"a spend limit fails the window": {window: photo, kind: llm.SpendLimited, answers: []stub.Exchange{
 			stub.Post(stub.ResponsesURL, v1[describeRequest], stub.Response{Status: http.StatusTooManyRequests,
 				Body: stub.Body(`{"error":{"code":"insufficient_quota"}}`)})}},
 		"two unusable extractions fail the window": {window: sample(), kind: llm.InvalidOutput,
 			answers: []stub.Exchange{
 				stub.Post(stub.ResponsesURL, v1[describeRequest], stub.Answer(t, luna, `{"text":"OPEN 9-5"}`)),
-				stub.Post(stub.EmbeddingsURL, v1[queryRequest], stub.Embeddings(t, embedModel, 1, llm.EmbeddingDims)),
+				stub.Post(stub.EmbeddingsURL, v1[queryRequest], stub.AnswerEmbeddings(t, embedModel, 1, llm.EmbeddingDims)),
 				stub.Post(stub.ResponsesURL, v1[extractRequest], stub.Answer(t, luna, `{"memories":"none"}`)),
 				stub.Post(stub.ResponsesURL, v1[extractRequest], stub.Answer(t, luna, `{}`)),
 			}},
@@ -194,7 +194,7 @@ func TestAContextErrorLeavesProcessRedacted(t *testing.T) {
 	}
 	models := llm.New(stub.New(t,
 		stub.Post(stub.ResponsesURL, v1[describeRequest], stub.Answer(t, luna, `{"text":"OPEN 9-5"}`)),
-		stub.Post(stub.EmbeddingsURL, v1[queryRequest], stub.Embeddings(t, embedModel, 1, llm.EmbeddingDims)),
+		stub.Post(stub.EmbeddingsURL, v1[queryRequest], stub.AnswerEmbeddings(t, embedModel, 1, llm.EmbeddingDims)),
 	), apiKey, func(context.Context, llm.Usage) {})
 	stored := fmt.Errorf("read %q: %w", sink.Sentinel, context.DeadlineExceeded)
 	_, err = ingest.Process(t.Context(), models, sample(), func(context.Context, []float32) ([]ingest.Prior, error) {

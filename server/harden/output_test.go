@@ -65,5 +65,5 @@ func TestOutputLeavesStandardErrorToTheLogger(t *testing.T) {
 	if err = errors.Join(err, copyErr, stderr.Close()); err != nil {
 		t.Fatal(err)
 	}
-	sink.Clean(t, log, sink.Line(slog.LevelInfo, "serving")+"}", sink.Line(slog.LevelWarn, dropped)+`,"bytes":`)
+	sink.Clean(t, log, sink.FormatLine(slog.LevelInfo, "serving")+"}", sink.FormatLine(slog.LevelWarn, dropped)+`,"bytes":`)
 }

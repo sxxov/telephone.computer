@@ -16,7 +16,7 @@ import (
 	"time"
 )
 
-func closed(seen <-chan struct{}) bool {
+func isClosed(seen <-chan struct{}) bool {
 	select {
 	case <-seen:
 		return true
@@ -40,15 +40,15 @@ func TestSeenClosesOnceThePhraseIsWritten(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			var w Writer
-			before := w.Seen("waiting for the lock")
+			before := w.Watch("waiting for the lock")
 			for _, s := range tc.writes {
 				if _, err := w.Write([]byte(s)); err != nil {
 					t.Fatal(err)
 				}
 			}
-			after := w.Seen("waiting for the lock")
-			if closed(before) != tc.seen || closed(after) != tc.seen {
-				t.Errorf("seen when asked before %t, after %t; want %t", closed(before), closed(after), tc.seen)
+			after := w.Watch("waiting for the lock")
+			if isClosed(before) != tc.seen || isClosed(after) != tc.seen {
+				t.Errorf("seen when asked before %t, after %t; want %t", isClosed(before), isClosed(after), tc.seen)
 			}
 			if got := w.String(); got != strings.Join(tc.writes, "") {
 				t.Errorf("String = %q; want every write, in order", got)
@@ -62,7 +62,7 @@ func TestEveryGoroutinesWriteIsKept(t *testing.T) {
 	t.Parallel()
 	var w Writer
 	errorLog, logger := log.New(&w, "", 0), slog.New(slog.NewTextHandler(&w, nil))
-	last := w.Seen("slog 99")
+	last := w.Watch("slog 99")
 	var writers sync.WaitGroup
 	for i := range 100 {
 		writers.Go(func() { errorLog.Printf("errorlog %d", i) })
@@ -76,26 +76,26 @@ func TestEveryGoroutinesWriteIsKept(t *testing.T) {
 	}
 }
 
-func textLog(w io.Writer) slog.Handler { return slog.NewTextHandler(w, nil) }
+func makeTextLog(w io.Writer) slog.Handler { return slog.NewTextHandler(w, nil) }
 
-func jsonLog(w io.Writer) slog.Handler { return slog.NewJSONHandler(w, nil) }
+func makeJSONLog(w io.Writer) slog.Handler { return slog.NewJSONHandler(w, nil) }
 
-// logged returns what a slog handler writes for one record holding value.
-func logged(handler func(io.Writer) slog.Handler, value any) string {
+// logValue returns what a slog handler writes for one record holding value.
+func logValue(handler func(io.Writer) slog.Handler, value any) string {
 	var w Writer
 	slog.New(handler(&w)).Info("served", "body", value)
 	return w.String()
 }
 
-// printed returns what a log.Logger writes for one Printf.
-func printed(format string, args ...any) string {
+// printValue returns what a log.Logger writes for one Printf.
+func printValue(format string, args ...any) string {
 	var w Writer
 	log.New(&w, "", 0).Printf(format, args...)
 	return w.String()
 }
 
-// commaSeparated writes each byte in decimal, a comma between them, as a JSON array of numbers holds them.
-func commaSeparated(data []byte) string {
+// joinCommas writes each byte in decimal, a comma between them, as a JSON array of numbers holds them.
+func joinCommas(data []byte) string {
 	numbers := make([]string, len(data))
 	for i, b := range data {
 		numbers[i] = strconv.Itoa(int(b))
@@ -110,42 +110,42 @@ func TestHoldsFindsTheSentinelInEveryForm(t *testing.T) {
 		text  string
 		holds bool
 	}{
-		"as is":                                 {logged(textLog, Sentinel), true},
-		"slog's text of its bytes":              {logged(textLog, body), true},
-		"slog's JSON of its bytes, from 0":      {logged(jsonLog, []byte(Sentinel)), true},
-		"slog's JSON of its bytes, from 1":      {logged(jsonLog, []byte("a"+Sentinel)), true},
-		"slog's JSON of its bytes, from 2":      {logged(jsonLog, []byte("ab"+Sentinel)), true},
+		"as is":                                 {logValue(makeTextLog, Sentinel), true},
+		"slog's text of its bytes":              {logValue(makeTextLog, body), true},
+		"slog's JSON of its bytes, from 0":      {logValue(makeJSONLog, []byte(Sentinel)), true},
+		"slog's JSON of its bytes, from 1":      {logValue(makeJSONLog, []byte("a"+Sentinel)), true},
+		"slog's JSON of its bytes, from 2":      {logValue(makeJSONLog, []byte("ab"+Sentinel)), true},
 		"URL-safe base64":                       {base64.RawURLEncoding.EncodeToString([]byte("a" + Sentinel)), true},
 		"hex":                                   {fmt.Sprintf("%x", "ab"+Sentinel), true},
 		"upper-case hex":                        {fmt.Sprintf("%X", Sentinel), true},
-		"spaced hex":                            {printed("% x", body), true},
-		"spaced upper-case hex":                 {printed("% X", body), true},
-		"its bytes in a log line, as %v prints": {printed("bad body %v", body), true},
-		"its bytes padded, as %-12v prints":     {printed("%-12v", body), true},
+		"spaced hex":                            {printValue("% x", body), true},
+		"spaced upper-case hex":                 {printValue("% X", body), true},
+		"its bytes in a log line, as %v prints": {printValue("bad body %v", body), true},
+		"its bytes padded, as %-12v prints":     {printValue("%-12v", body), true},
 		"its bytes in an error, as %v prints":   {fmt.Errorf("decode %v: %w", body, io.EOF).Error(), true},
-		"a struct holding its bytes, as %+v":    {printed("%+v", struct{ Body []byte }{body}), true},
-		"its bytes as %#v prints":               {printed("%#v", body), true},
-		"its bytes as % #x prints":              {printed("% #x", body), true},
-		"its bytes as %c prints":                {printed("%c", body), true},
-		"its bytes as %o prints":                {printed("%o", body), true},
-		"its bytes as %U prints":                {printed("%U", body), true},
-		"its bytes as %b prints":                {printed("%b", body), true},
-		"its bytes as %#o prints":               {printed("%#o", body), true},
-		"its bytes as %O prints":                {printed("%O", body), true},
-		"its bytes as %#b prints":               {printed("%#b", body), true},
-		"its bytes as %#U prints":               {printed("%#U", body), true},
-		"its bytes as comma-separated decimals": {commaSeparated(body), true},
+		"a struct holding its bytes, as %+v":    {printValue("%+v", struct{ Body []byte }{body}), true},
+		"its bytes as %#v prints":               {printValue("%#v", body), true},
+		"its bytes as % #x prints":              {printValue("% #x", body), true},
+		"its bytes as %c prints":                {printValue("%c", body), true},
+		"its bytes as %o prints":                {printValue("%o", body), true},
+		"its bytes as %U prints":                {printValue("%U", body), true},
+		"its bytes as %b prints":                {printValue("%b", body), true},
+		"its bytes as %#o prints":               {printValue("%#o", body), true},
+		"its bytes as %O prints":                {printValue("%O", body), true},
+		"its bytes as %#b prints":               {printValue("%#b", body), true},
+		"its bytes as %#U prints":               {printValue("%#U", body), true},
+		"its bytes as comma-separated decimals": {joinCommas(body), true},
 		"a lower-cased preview":                 {strings.ToLower(Sentinel[:16]), true},
 		"an upper-cased preview":                {strings.ToUpper(Sentinel[4:20]), true},
-		"a truncated preview":                   {logged(textLog, Sentinel[:window]+"…"), true},
-		"a run from the middle":                 {logged(textLog, Sentinel[9:9+window]), true},
-		"base64 of a truncated preview":         {logged(jsonLog, []byte("ab"+Sentinel[:window])), true},
-		"a line without it":                     {logged(textLog, "the memory was not made"), false},
-		"a run one byte shorter than a window":  {logged(textLog, Sentinel[:window-1]), false},
+		"a truncated preview":                   {logValue(makeTextLog, Sentinel[:window]+"…"), true},
+		"a run from the middle":                 {logValue(makeTextLog, Sentinel[9:9+window]), true},
+		"base64 of a truncated preview":         {logValue(makeJSONLog, []byte("ab"+Sentinel[:window])), true},
+		"a line without it":                     {logValue(makeTextLog, "the memory was not made"), false},
+		"a run one byte shorter than a window":  {logValue(makeTextLog, Sentinel[:window-1]), false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			if form, holds := Holds(tc.text); holds != tc.holds {
+			if form, holds := FindSentinel(tc.text); holds != tc.holds {
 				t.Errorf("Holds(%s) = %q, %t; want %t", tc.text, form, holds, tc.holds)
 			}
 		})
@@ -172,7 +172,7 @@ func TestFileHoldsReadsTheFilesBytes(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if form, holds, err := FileHolds(path); err != nil || holds != tc.holds {
+			if form, holds, err := FindSentinelInFile(path); err != nil || holds != tc.holds {
 				t.Errorf("FileHolds = %q, %t, %v; want %t", form, holds, err, tc.holds)
 			}
 		})
@@ -186,7 +186,7 @@ func TestCleanWaitsForTheLinesThatProveItsSink(t *testing.T) {
 		w := New(t)
 		go func() {
 			time.Sleep(time.Second)
-			slog.New(textLog(w)).Info("served")
+			slog.New(makeTextLog(w)).Info("served")
 		}()
 		start := time.Now()
 		Clean(t, w, "msg=served")
@@ -204,7 +204,7 @@ func TestLineIsWhatSlogsJSONHandlerWrites(t *testing.T) {
 	for _, level := range []slog.Level{slog.LevelDebug, slog.LevelInfo, slog.LevelWarn, slog.LevelError, slog.LevelError + 2} {
 		var w Writer
 		slog.New(slog.NewJSONHandler(&w, &slog.HandlerOptions{Level: slog.LevelDebug})).Log(t.Context(), level, msg)
-		if line := Line(level, msg); !strings.Contains(w.String(), line+"}") {
+		if line := FormatLine(level, msg); !strings.Contains(w.String(), line+"}") {
 			t.Errorf("Line(%v) = %s; slog wrote %s", level, line, w.String())
 		}
 	}
@@ -214,18 +214,18 @@ func TestLineIsWhatSlogsJSONHandlerWrites(t *testing.T) {
 // server writes it as it closes, in a cleanup made after the log.
 func TestCleanFailsALogThatEverHoldsTheSentinel(t *testing.T) {
 	t.Parallel()
-	other := logged(textLog, "the memory was not made")
+	other := logValue(makeTextLog, "the memory was not made")
 	for name, tc := range map[string]struct {
 		before, closing string // written before Clean, and by the server as it closes, each followed by a clean line
 		want            string // what the test fails with, or "" when it passes
 	}{
 		"a clean log":       {},
-		"held before Clean": {before: logged(jsonLog, []byte(Sentinel)), want: "the log holds the sentinel, in base64"},
+		"held before Clean": {before: logValue(makeJSONLog, []byte(Sentinel)), want: "the log holds the sentinel, in base64"},
 		"written as the server closes": {
-			closing: logged(textLog, Sentinel), want: "the log holds the sentinel when the test ends, as is",
+			closing: logValue(makeTextLog, Sentinel), want: "the log holds the sentinel when the test ends, as is",
 		},
 		"held before Clean and written again as the server closes": {
-			before: logged(jsonLog, []byte(Sentinel)), closing: logged(textLog, Sentinel),
+			before: logValue(makeJSONLog, []byte(Sentinel)), closing: logValue(makeTextLog, Sentinel),
 			want: "the log holds the sentinel, in base64",
 		},
 	} {

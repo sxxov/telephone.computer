@@ -162,7 +162,7 @@ func TestAppStoreStatusesComeFromProductionOrTheSandbox(t *testing.T) {
 			if got != tc.answer || found != tc.found || !errors.Is(err, tc.err) {
 				t.Errorf("status = %+v, %v, %v; want %+v, %v, %v", got, found, err, tc.answer, tc.found, tc.err)
 			}
-			for _, sent := range stub.SentTo(stubbed) {
+			for _, sent := range stub.ListSent(stubbed) {
 				bearer := sent.Authorization
 				token, ok := strings.CutPrefix(bearer, "Bearer ")
 				parsed, err := jwt.ParseSigned(token, []jose.SignatureAlgorithm{jose.ES256})
@@ -225,7 +225,7 @@ func TestPlayPurchasesAreReadWithAnAccessTokenHeldUntilItEnds(t *testing.T) {
 		}
 		want := []string{"", "Bearer ya29.first", "Bearer ya29.first", "", "Bearer ya29.second"}
 		var got []string
-		for _, sent := range stub.SentTo(stubbed) {
+		for _, sent := range stub.ListSent(stubbed) {
 			got = append(got, sent.Authorization)
 		}
 		if fmt.Sprint(got) != fmt.Sprint(want) {
@@ -324,7 +324,7 @@ func TestPlayAccessFailuresAndPrintingTheClient(t *testing.T) {
 			fmt.Sprintf("%v", p), fmt.Sprintf("%+v", p), fmt.Sprintf("%#v", p), fmt.Sprintf("%+v", a),
 			fmt.Sprintf("%#v", a),
 		} {
-			if form, holds := sink.Holds(printed); holds || strings.Contains(printed, "PRIVATE KEY") {
+			if form, holds := sink.FindSentinel(printed); holds || strings.Contains(printed, "PRIVATE KEY") {
 				t.Errorf("printing a store client shows a credential, %s: %s", form, printed)
 			}
 		}

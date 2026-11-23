@@ -34,7 +34,7 @@ var (
 
 // recordedReply is the phone-sends case's reply to the message whose id is target.
 func recordedReply(t *testing.T, target string) *events.Message {
-	entries, err := replay.ReadRecording(bytes.NewReader(recordings.Case(t, "whatsapp", "phone-sends")))
+	entries, err := replay.ReadRecording(bytes.NewReader(recordings.ReadCase(t, "whatsapp", "phone-sends")))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -67,7 +67,7 @@ func tokens(t *testing.T, exchanges ...stub.Exchange) *google.Tokens {
 
 // answered is the token endpoint answering status and body to any exchange.
 func answered(status int, body string) stub.Exchange {
-	return stub.Checked(http.MethodPost, google.TokenURI, func(http.Header, []byte) error { return nil },
+	return stub.Expect(http.MethodPost, google.TokenURI, func(http.Header, []byte) error { return nil },
 		stub.Response{Status: status, Body: stub.Body(body)})
 }
 
@@ -75,7 +75,7 @@ func answered(status int, body string) stub.Exchange {
 // key signed, issued by the account to the endpoint, asking for scope, issued within the last minute and valid for an
 // hour; and answers with access, valid for expiresIn seconds.
 func granted(access string, expiresIn int64) stub.Exchange {
-	return stub.Checked(http.MethodPost, google.TokenURI, func(header http.Header, body []byte) error {
+	return stub.Expect(http.MethodPost, google.TokenURI, func(header http.Header, body []byte) error {
 		form, err := url.ParseQuery(string(body))
 		if err != nil || form.Get("grant_type") != "urn:ietf:params:oauth:grant-type:jwt-bearer" ||
 			header.Get("Content-Type") != "application/x-www-form-urlencoded" {
@@ -224,7 +224,7 @@ func TestAnAnswerWithoutATokenToHoldIsRefusedWhole(t *testing.T) {
 				if err == nil || token.Len() != 0 {
 					t.Fatalf("Token = %d bytes, %v; want a refusal", token.Len(), err)
 				}
-				if form, holds := sink.Holds(err.Error()); holds ||
+				if form, holds := sink.FindSentinel(err.Error()); holds ||
 					strings.Contains(err.Error(), "PRIVATE KEY") {
 					t.Errorf("the refusal quotes the answer or the key, %s: %v", form, err)
 				}
@@ -254,7 +254,7 @@ func TestPrintingTokensShowsNoCredential(t *testing.T) {
 		for _, printed := range []string{
 			fmt.Sprintf("%v", tokens), fmt.Sprintf("%+v", tokens), fmt.Sprintf("%#v", tokens), string(encoded),
 		} {
-			if form, holds := sink.Holds(printed); holds {
+			if form, holds := sink.FindSentinel(printed); holds {
 				t.Errorf("printing Tokens shows the token, %s: %s", form, printed)
 			}
 			for line := range strings.Lines(keyPEM) {

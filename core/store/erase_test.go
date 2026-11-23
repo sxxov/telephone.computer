@@ -54,7 +54,7 @@ func TestADeletedMessagesTextLeavesTheFileAndItsWALAsEraseReturns(t *testing.T) 
 				if err := s.Write(t.Context(), seeded(&rowids, said)); err != nil {
 					t.Fatal(err)
 				}
-				if _, held, err := sink.FileHolds(path + "-wal"); err != nil || !held {
+				if _, held, err := sink.FindSentinelInFile(path + "-wal"); err != nil || !held {
 					t.Fatalf("the WAL holds none of the message to begin with (%v)", err)
 				}
 				updates := observe(t, s, &corev1.ObserveTimelineRequest{ChatKey: seedKey, Limit: 10})
@@ -70,7 +70,7 @@ func TestADeletedMessagesTextLeavesTheFileAndItsWALAsEraseReturns(t *testing.T) 
 					t.Error("the chat on show took nothing of the delete within 5 s")
 				}
 				for _, p := range []string{path, path + "-wal"} {
-					if form, held, err := sink.FileHolds(p); err != nil || held {
+					if form, held, err := sink.FindSentinelInFile(p); err != nil || held {
 						t.Errorf("once Erase returns, %s holds the text (%s), %v", filepath.Base(p), form, err)
 					}
 				}
@@ -102,7 +102,7 @@ func TestReusingTheWALDropsDeletedText(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	db, err := templates.Mattn(ctx, sqliteURI(path, "mode=rw"))
+	db, err := templates.OpenMattn(ctx, sqliteURI(path, "mode=rw"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,13 +119,13 @@ func TestReusingTheWALDropsDeletedText(t *testing.T) {
 		t.Fatalf("passive checkpoint reported busy=%d and copied %d of %d frames", busy, copied, frames)
 	}
 	wal := path + "-wal"
-	if _, held, err := sink.FileHolds(wal); err != nil || !held {
+	if _, held, err := sink.FindSentinelInFile(wal); err != nil || !held {
 		t.Fatalf("the WAL holds none of the message after the passive checkpoint (%v)", err)
 	}
 	if err := s.Write(ctx, writingPeople(coredb.SetPersonParams{Network: testNetwork, ID: "dave"})); err != nil {
 		t.Fatal(err)
 	}
-	if form, held, err := sink.FileHolds(wal); err != nil || held {
+	if form, held, err := sink.FindSentinelInFile(wal); err != nil || held {
 		t.Errorf("after the writer reused the WAL, it holds the deleted message: %t (%s), error: %v", held, form, err)
 	}
 }

@@ -22,7 +22,7 @@ func TestWhatsmeowsLinesKeepNoneOfTheirText(t *testing.T) {
 		log := waLog.Zerolog(bridge.Zerolog(logging.New(out))).Sub("Client")
 		log.Warnf("Failed to decrypt message from %s", sink.Sentinel+"@s.whatsapp.net")
 		log.Errorf("Error handling receipt: %v", errors.New(sink.Sentinel))
-		sink.Clean(t, out, sink.Line(slog.LevelWarn, bridge.UpstreamMessage)+"}",
-			sink.Line(slog.LevelError, bridge.UpstreamMessage)+"}")
+		sink.Clean(t, out, sink.FormatLine(slog.LevelWarn, bridge.UpstreamMessage)+"}",
+			sink.FormatLine(slog.LevelError, bridge.UpstreamMessage)+"}")
 	})
 }

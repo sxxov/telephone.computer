@@ -51,7 +51,7 @@ func refused(status int) stub.Exchange { return firebase.Send(status, sink.Senti
 // registered signs user's device in to f and registers it, as a proven SetPushRegistration does: its FCM token is
 // "fcm-" and user, and login has the endpoint whose secret is secret. It returns the device's id.
 func registered(t *testing.T, f *sqltx.File, user string) string {
-	device, err := disk.Registered(t.Context(), f, user, "fcm-"+user)
+	device, err := disk.RegisterDevice(t.Context(), f, user, "fcm-"+user)
 	if err == nil {
 		err = f.Write(t.Context(), func(tx *sql.Tx) error {
 			return controldb.New(tx).SetPushLogin(t.Context(), controldb.SetPushLoginParams{
@@ -73,13 +73,13 @@ func ring(ctx context.Context, f *sqltx.File, device, login string) error {
 }
 
 // ringer is the server's doorbells over f, sent through a stub of FCM that answers sends in turn, with the ticker that
-// runs them as the server does, logging to log; and the stub, which firebase.Rung reads.
+// runs them as the server does, logging to log; and the stub, which firebase.ReadRings reads.
 func ringer(t *testing.T, f *sqltx.File, log io.Writer, sends ...stub.Exchange) (
 	*push.Bells, *deferred.Ticker, *http.Client,
 ) {
 	sender, client := firebase.New(t, sends...)
 	bells := push.NewBells(f, push.Gateways{FCM: sender})
-	ticker := scheduler.Ticker(t, f, map[serverv1.DeferredKind]deferred.Handler{
+	ticker := scheduler.MakeTicker(t, f, map[serverv1.DeferredKind]deferred.Handler{
 		serverv1.DeferredKind_DEFERRED_KIND_DOORBELL: bells.Send,
 	}, logging.New(log))
 	return bells, ticker, client
@@ -91,7 +91,7 @@ type rang struct{ token, collapse, login string }
 // rung is each doorbell FCM was sent through client, sorted.
 func rung(t *testing.T, client *http.Client) []rang {
 	var out []rang
-	for _, r := range firebase.Rung(t, client) {
+	for _, r := range firebase.ReadRings(t, client) {
 		if r.Doorbell.GetChallenge() != "" {
 			t.Errorf("a doorbell carries a challenge: %v", r.Doorbell)
 		}
@@ -230,7 +230,7 @@ func TestARingDuringASendGetsItsOwnDoorbell(t *testing.T) {
 		f := control.Open(t)
 		device := registered(t, f, "ana")
 		bells, _, fcm := ringer(t, f, log, delivered(), delivered())
-		ticker := scheduler.Ticker(t, f, map[serverv1.DeferredKind]deferred.Handler{
+		ticker := scheduler.MakeTicker(t, f, map[serverv1.DeferredKind]deferred.Handler{
 			serverv1.DeferredKind_DEFERRED_KIND_DOORBELL: func(ctx context.Context, key string, payload []byte) error {
 				if err := ring(ctx, f, device, login); err != nil { // the change, committed during the send
 					return err

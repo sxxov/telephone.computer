@@ -66,7 +66,7 @@ func TestWaitsForTheGate(t *testing.T) {
 	}}}}
 	done := make(chan int)
 	go func() { done <- n.Run(false, false) }()
-	<-out.Seen("waiting for the machine lock, held by gate") // the nightly found the lock held and is blocked on it
+	<-out.Watch("waiting for the machine lock, held by gate") // the nightly found the lock held and is blocked on it
 	select {
 	case <-ran:
 		t.Fatal("the nightly ran a step while the gate held the lock")

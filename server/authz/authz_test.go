@@ -73,7 +73,7 @@ func spaces(ctx context.Context, f *sqltx.File) (workEnds time.Time, err error) 
 					return err
 				}
 			}
-			if err := handler.Member(ctx, tx, m.space, m.user, m.role, int64(i)); err != nil {
+			if err := handler.AddMember(ctx, tx, m.space, m.user, m.role, int64(i)); err != nil {
 				return err
 			}
 		}
@@ -96,7 +96,7 @@ func spaces(ctx context.Context, f *sqltx.File) (workEnds time.Time, err error) 
 	}
 	workEnds = time.UnixMilli(start.Add(workPaidFor).UnixMilli())
 	return workEnds, errors.Join(
-		disk.PaidUntil(ctx, f, lapsed, start.Add(-time.Hour)), disk.PaidUntil(ctx, f, work, workEnds))
+		disk.PayUntil(ctx, f, lapsed, start.Add(-time.Hour)), disk.PayUntil(ctx, f, work, workEnds))
 }
 
 // assigned assigns owner's chat to space at at, as no product code but authz's writes may: a fixture.
@@ -221,7 +221,7 @@ func TestSpacesFundsWhatPaidSpacesAssignNow(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			v, err := handler.Spaces(t.Context(), f, tc.user)
+			v, err := handler.ListSpaces(t.Context(), f, tc.user)
 			if err != nil || v.Funded.GetSelectAll() != tc.selectAll || !slices.Equal(v.Funded.GetKeys(), tc.keys) ||
 				!v.Until.Equal(tc.until) {
 				t.Errorf("%s's Spaces fund %v until %v, %v; want Select All %v, keys %q, until %v", tc.user,
@@ -272,7 +272,7 @@ func TestAPaidPeriodHoldsUntilItsEnd(t *testing.T) {
 				g.Space() != want {
 				t.Errorf("%s, processing ana's shared chat: %+v, %v; want it funded by %s", step.name, g, err, want)
 			}
-			v, err := handler.Spaces(ctx, f, ana)
+			v, err := handler.ListSpaces(ctx, f, ana)
 			if err != nil || len(v.Spaces) != 2 || (v.Spaces[1].GetEntitlement() != nil) != step.paid ||
 				v.Funded.GetSelectAll() != step.paid || !slices.Equal(v.Funded.GetKeys(), keys) || !v.Until.Equal(until) {
 				t.Errorf("%s, ana sees %+v, %v; want work paid for, funding Select All, ending at %v: %v; else keys %q",
@@ -309,7 +309,7 @@ func TestADecisionSaysTheInstantItWasMadeAt(t *testing.T) {
 			!g.At().Equal(time.Now()) {
 			t.Errorf("Check granted ana %+v, %v; want it granted at the present, %v", g, err, time.Now())
 		}
-		if v, err := handler.Spaces(ctx, f, ana); err != nil || !v.At.Equal(time.Now()) {
+		if v, err := handler.ListSpaces(ctx, f, ana); err != nil || !v.At.Equal(time.Now()) {
 			t.Errorf("Spaces showed ana her view at %v, %v; want the present, %v", v.At, err, time.Now())
 		}
 	})
@@ -338,7 +338,7 @@ func TestAnAssignmentFundsOnlyItsChat(t *testing.T) {
 	if _, err := handler.Check(ctx, f, ana, authz.ReadMemories, r); !errors.Is(err, authz.ErrNotShared) {
 		t.Errorf("ana reading ben's chat through family: %v; want %v", err, authz.ErrNotShared)
 	}
-	if v, err := handler.Spaces(ctx, f, ben); err != nil || v.Funded.GetSelectAll() ||
+	if v, err := handler.ListSpaces(ctx, f, ben); err != nil || v.Funded.GetSelectAll() ||
 		slices.Contains(v.Funded.GetKeys(), bens) {
 		t.Errorf("ben's Spaces fund %v, %v; want only the empty key, never Select All", v.Funded, err)
 	}
@@ -354,7 +354,7 @@ func TestSpacesShowsAUserTheirOwn(t *testing.T) {
 		t.Fatal(err)
 	}
 	view := func(user string) ([]*apiv1.Space, error) {
-		v, err := handler.Spaces(t.Context(), f, user)
+		v, err := handler.ListSpaces(t.Context(), f, user)
 		return v.Spaces, err
 	}
 	bensView, err := view(ben)

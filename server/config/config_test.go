@@ -152,7 +152,7 @@ func TestPrintingOrLoggingAConfigurationShowsNoSecret(t *testing.T) {
 	}
 	printed := fmt.Sprintf("%v %+v %#v %s %s %s %v", c, c, c, c.Identity.DevKey, c.Replica.SecretAccessKey,
 		c.Billing.AppStore.Key, c.FCM)
-	if form, holds := sink.Holds(printed); holds {
+	if form, holds := sink.FindSentinel(printed); holds {
 		t.Errorf("printing the configuration shows a secret, %s: %s", form, printed)
 	}
 	if body := strings.Split(playKey, "\n")[1]; strings.Contains(printed, "PRIVATE KEY") || strings.Contains(printed, body) {
@@ -286,7 +286,7 @@ func TestLoadNamesAValueThatDoesNotParseWithoutTheValue(t *testing.T) {
 			if err == nil || !strings.Contains(err.Error(), tc.name+" does not parse") {
 				t.Fatalf("Load = %v, want %s named as not parsing", err, tc.name)
 			}
-			if form, holds := sink.Holds(err.Error()); holds {
+			if form, holds := sink.FindSentinel(err.Error()); holds {
 				t.Errorf("the error quotes the value, %s: %v", form, err)
 			}
 		})
@@ -322,7 +322,7 @@ func TestLoadReadsOnlyAKeyFileTheFCMSenderCanUse(t *testing.T) {
 			if err == nil || !strings.Contains(err.Error(), "FCM_SERVICE_ACCOUNT does not parse") {
 				t.Fatalf("Load = %v, want FCM_SERVICE_ACCOUNT named as not parsing", err)
 			}
-			if form, holds := sink.Holds(err.Error()); holds {
+			if form, holds := sink.FindSentinel(err.Error()); holds {
 				t.Errorf("the error quotes the key file, %s: %v", form, err)
 			}
 		})
@@ -344,7 +344,7 @@ func TestOnlyDevSetsARuntimeVariable(t *testing.T) {
 				t.Errorf("a %s Load with %s set = %v, want it refused", env, name, err)
 				continue
 			}
-			if form, holds := sink.Holds(err.Error()); holds {
+			if form, holds := sink.FindSentinel(err.Error()); holds {
 				t.Errorf("the error quotes the value, %s: %v", form, err)
 			}
 		}
@@ -387,7 +387,7 @@ func TestProductionRefusesTheDevProvider(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "DEV_SIGN_IN_KEY is set, which production refuses") {
 		t.Fatalf("a production Load with a dev key = %v, want it refused", err)
 	}
-	if form, holds := sink.Holds(err.Error()); holds {
+	if form, holds := sink.FindSentinel(err.Error()); holds {
 		t.Errorf("the error quotes the key, %s: %v", form, err)
 	}
 	for _, env := range []string{"dev", "staging"} {
@@ -454,7 +454,7 @@ func TestOnlyDevIsReachedOverHTTP(t *testing.T) {
 			t.Errorf("a %s Load with an http PUBLIC_URL = %v, want it refused", env, err)
 			continue
 		}
-		if form, holds := sink.Holds(err.Error()); holds {
+		if form, holds := sink.FindSentinel(err.Error()); holds {
 			t.Errorf("the error quotes the URL, %s: %v", form, err)
 		}
 	}

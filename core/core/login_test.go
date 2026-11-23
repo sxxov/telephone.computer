@@ -519,7 +519,7 @@ func TestALoginFailsWhenItsConnectorCannotGoOn(t *testing.T) {
 				if n := s.canceled.Load(); n != 1 {
 					t.Errorf("the failed login's process was canceled %d times; want once", n)
 				}
-				sink.Clean(t, log, sink.Line(slog.LevelWarn, "a login failed"))
+				sink.Clean(t, log, sink.FormatLine(slog.LevelWarn, "a login failed"))
 			})
 		})
 	}
@@ -698,6 +698,6 @@ func TestALoginsSecretsReachNeitherTheLogNorAnError(t *testing.T) {
 		if _, err := c.CancelLogin(t.Context(), &corev1.CancelLoginRequest{LoginKey: key}); err != nil {
 			t.Fatal(err)
 		}
-		sink.Clean(t, log, sink.Line(slog.LevelWarn, "a login failed"))
+		sink.Clean(t, log, sink.FormatLine(slog.LevelWarn, "a login failed"))
 	})
 }

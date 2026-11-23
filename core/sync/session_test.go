@@ -78,9 +78,9 @@ func TestTheTokenChangesOnlyOnceTheQueueIsGone(t *testing.T) {
 				}); err != nil {
 					t.Fatal(err)
 				}
-				paid := backend.Paid(7, backend.ChatKey, other)
-				tag, err1 := backend.ETag(paid)
-				first, err2 := backend.State("", paid, time.Minute)
+				paid := backend.MakePaidState(7, backend.ChatKey, other)
+				tag, err1 := backend.DeriveETag(paid)
+				first, err2 := backend.AnswerState("", paid, time.Minute)
 				if err := errors.Join(err1, err2); err != nil {
 					t.Fatal(err)
 				}
@@ -129,7 +129,7 @@ func TestAPassOnTheLastSessionsStateUploadsNothing(t *testing.T) {
 				if err := s.Write(t.Context(), seeded([]string{backend.ChatKey}, arrived("M1")...)); err != nil {
 					t.Fatal(err)
 				}
-				first, err := backend.State("", backend.Paid(7, backend.ChatKey), time.Hour)
+				first, err := backend.AnswerState("", backend.MakePaidState(7, backend.ChatKey), time.Hour)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -158,14 +158,14 @@ func TestAPassOnTheLastSessionsStateUploadsNothing(t *testing.T) {
 // to find it.
 func TestTheHeldStateLeavesTheFileAndItsWALAsTheSessionEnds(t *testing.T) {
 	t.Parallel()
-	named := backend.Paid(7)
+	named := backend.MakePaidState(7)
 	named.Spaces = []*apiv1.Space{{Id: "s", Name: strings.Repeat(sink.Sentinel+" ", 200)}}
 	ends := map[string]func(context.Context, *store.Store) error{
 		"another user's state read": func(ctx context.Context, s *store.Store) error {
-			theirs := backend.Paid(8)
+			theirs := backend.MakePaidState(8)
 			theirs.UserId = "u-2"
-			tag, err1 := backend.ETag(named)
-			next, err2 := backend.State(tag, theirs, time.Minute)
+			tag, err1 := backend.DeriveETag(named)
+			next, err2 := backend.AnswerState(tag, theirs, time.Minute)
 			if err := errors.Join(err1, err2); err != nil {
 				return err
 			}
@@ -200,21 +200,21 @@ func TestTheHeldStateLeavesTheFileAndItsWALAsTheSessionEnds(t *testing.T) {
 						t.Error(err)
 					}
 				})
-				first, err := backend.State("", named, time.Minute)
+				first, err := backend.AnswerState("", named, time.Minute)
 				if err != nil {
 					t.Fatal(err)
 				}
 				if _, err := syncOf(s, stub.New(t, first).Transport, app.Host{Token: "t"}).Refresh(t.Context()); err != nil {
 					t.Fatal(err)
 				}
-				if _, held, err := sink.FileHolds(path + "-wal"); err != nil || !held {
+				if _, held, err := sink.FindSentinelInFile(path + "-wal"); err != nil || !held {
 					t.Fatalf("the WAL holds none of the state to begin with (%v)", err)
 				}
 				if err := end(t.Context(), s); err != nil {
 					t.Fatal(err)
 				}
 				for _, p := range []string{path, path + "-wal"} {
-					if form, held, err := sink.FileHolds(p); err != nil || held {
+					if form, held, err := sink.FindSentinelInFile(p); err != nil || held {
 						t.Errorf("once the session ends, %s holds the state (%s), %v", filepath.Base(p), form, err)
 					}
 				}
@@ -233,7 +233,7 @@ func TestASessionEndsThoughAReaderHoldsTheWAL(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			s := coreSQLite.Open(t)
-			first, err := backend.State("", backend.Paid(7, backend.ChatKey), time.Minute)
+			first, err := backend.AnswerState("", backend.MakePaidState(7, backend.ChatKey), time.Minute)
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -24,10 +24,10 @@ import (
 // whatsApp is the network the seed cases here are WhatsApp's under.
 const whatsApp = "whatsapp"
 
-// seedCase is the typed lines of WhatsApp's named seed case: recordings.Case finds and reads it, and ReadRecording, the
-// one decoder, decodes it.
+// seedCase is the typed lines of WhatsApp's named seed case: recordings.ReadCase finds and reads it, and ReadRecording,
+// the one decoder, decodes it.
 func seedCase(t testing.TB, name string) ([]Entry, error) {
-	return ReadRecording(bytes.NewReader(recordings.Case(t, whatsApp, name)))
+	return ReadRecording(bytes.NewReader(recordings.ReadCase(t, whatsApp, name)))
 }
 
 // inlineHistory is the inline history a recorded value carries, decoded, or nil when it carries none.

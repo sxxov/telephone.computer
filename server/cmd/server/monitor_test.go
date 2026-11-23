@@ -22,7 +22,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"telephone.computer/server/harness/relay"
+	"telephone.computer/server/harness/collector"
 	"telephone.computer/server/sentry"
 	"telephone.computer/shared/harness/killer"
 	"telephone.computer/shared/harness/sink"
@@ -74,7 +74,7 @@ func forges() {
 // runServer runs the test named test in this binary as the server, under the monitor's watch as Fly's process runs it,
 // over the data directory dir and the replica in replica, with its standard error copied to serverLog, and returns
 // what watch returned. The server ends as end, a case of ends, says, or is killed after a minute. The test runs as the
-// monitor's child again (killer.ChildArgs), and asServer, at its start, serves.
+// monitor's child again (killer.BuildChildArgs), and asServer, at its start, serves.
 func runServer(ctx context.Context, test, end, dir, replica string, serverLog io.Writer, logger *slog.Logger) (int,
 	error,
 ) {
@@ -86,7 +86,7 @@ func runServer(ctx context.Context, test, end, dir, replica string, serverLog io
 	copying.Go(func() { _, _ = io.Copy(serverLog, stderr) })
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
-	code, err := watch(ctx, killer.ChildArgs(test, end, dir, replica), written, logger)
+	code, err := watch(ctx, killer.BuildChildArgs(test, end, dir, replica), written, logger)
 	err = errors.Join(err, written.Close()) // the copy ends once the server's copy has gone with it
 	copying.Wait()
 	return code, errors.Join(err, stderr.Close())
@@ -95,7 +95,7 @@ func runServer(ctx context.Context, test, end, dir, replica string, serverLog io
 // asServer runs as the server when this process is the child runServer started for the test named test, and then ends
 // as its case says, once it serves; the process ends there.
 func asServer(test string) {
-	args, ok := killer.ChildOf(test)
+	args, ok := killer.ParseChild(test)
 	if !ok || len(args) != 3 {
 		return
 	}
@@ -161,7 +161,7 @@ func TestACrashIsReportedAsItsFramesAlone(t *testing.T) {
 	t.Parallel()
 	test := t.Name() // the test each case's server runs as, not the case's
 	asServer(test)
-	crashed := sink.Line(slog.LevelError, logging.Crashed) + `,"panic":"` + logging.CrashType + `","frames":`
+	crashed := sink.FormatLine(slog.LevelError, logging.Crashed) + `,"panic":"` + logging.CrashType + `","frames":`
 	event := []string{
 		`"logentry":{"formatted":"` + logging.Crashed + `"}`, `"exception":{"values":[{"type":"` + logging.CrashType + `"`,
 	}
@@ -183,9 +183,9 @@ func TestACrashIsReportedAsItsFramesAlone(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			log, serverLog := sink.New(t), sink.New(t)
-			sent := relay.Judged(relay.Project, leaks, relay.Taken, onlyFrames,
+			sent := collector.ExpectJudged(collector.Project, leaks, collector.Taken, onlyFrames,
 				slices.Concat(event, tc.event)...)
-			reports, err := sentry.New(relay.Project, stub.New(t, sent), logging.New(log))
+			reports, err := sentry.New(collector.Project, stub.New(t, sent), logging.New(log))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -226,13 +226,13 @@ func TestAStopSignalReachesTheServer(t *testing.T) {
 	t.Cleanup(func() { os.Args[0] = name })
 	log, serverLog := sink.New(t), sink.New(t)
 	// stub.New(t) with no exchange fails the test if anything is sent
-	reports, err := sentry.New(relay.Project, stub.New(t), logging.New(log))
+	reports, err := sentry.New(collector.Project, stub.New(t), logging.New(log))
 	if err != nil {
 		t.Fatal(err)
 	}
 	go func() {
 		select {
-		case <-serverLog.Seen(`"msg":"serving"`):
+		case <-serverLog.Watch(`"msg":"serving"`):
 			_ = syscall.Kill(os.Getpid(), syscall.SIGTERM)
 		case <-t.Context().Done():
 		}

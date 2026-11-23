@@ -212,7 +212,7 @@ func (s *Server) serveSocket(writer http.ResponseWriter, request *http.Request) 
 	s.mu.Lock()
 	s.sessions[open] = struct{}{}
 	s.mu.Unlock()
-	err = s.session(open)
+	err = s.serveSession(open)
 	s.mu.Lock()
 	delete(s.sessions, open)
 	s.mu.Unlock()
@@ -222,10 +222,10 @@ func (s *Server) serveSocket(writer http.ResponseWriter, request *http.Request) 
 	s.closeSocket(conn)
 }
 
-// session runs one chat socket: the handshake, the login, then an answer to each node until the client leaves.
-func (s *Server) session(open *session) error {
+// serveSession runs one chat socket: the handshake, the login, then an answer to each node until the client leaves.
+func (s *Server) serveSession(open *session) error {
 	frames := &frameConn{conn: open.conn, ctx: s.ctx}
-	send, receive, payload, err := s.handshake(frames)
+	send, receive, payload, err := s.answerHandshake(frames)
 	if err != nil {
 		return err
 	}
@@ -256,7 +256,7 @@ func (s *Server) session(open *session) error {
 			switch node.Attrs["type"] {
 			case "get", "set":
 				if node.Attrs["xmlns"] == "md" {
-					if err := s.phoneOf().register(transport, node); err != nil {
+					if err := s.findPhone().register(transport, node); err != nil {
 						return err
 					}
 					continue
@@ -278,14 +278,14 @@ func (s *Server) session(open *session) error {
 				}
 			}
 		case "message":
-			ack, err := s.took(open, node)
+			ack, err := s.acceptSend(open, node)
 			if err != nil {
 				return err
 			}
 			answer = &ack
 		case "receipt":
 			if node.Attrs["type"] == "server-error" {
-				if err := s.retried(node); err != nil {
+				if err := s.recordRetry(node); err != nil {
 					return err
 				}
 			}
@@ -303,7 +303,7 @@ func (s *Server) session(open *session) error {
 // profile picture as not set, a privacy token's issue, a keepalive or passive mode with an empty result, and anything
 // else as not implemented, as WhatsApp answers a query it does not know.
 func (s *Server) answer(device types.JID, query *waBinary.Node) waBinary.Node {
-	result := resultOf(query)
+	result := makeResult(query)
 	switch query.Attrs["xmlns"] {
 	case "w:m":
 		result.Content = []waBinary.Node{{Tag: "media_conn",
@@ -322,7 +322,7 @@ func (s *Server) answer(device types.JID, query *waBinary.Node) waBinary.Node {
 			users := []waBinary.Node{}
 			for _, user := range wanted.GetChildren() {
 				jid, _ := user.Attrs["jid"].(types.JID)
-				users = append(users, s.keysOf(jid))
+				users = append(users, s.listKeys(jid))
 			}
 			result.Content = []waBinary.Node{{Tag: "list", Content: users}}
 		}
@@ -339,7 +339,7 @@ func (s *Server) answer(device types.JID, query *waBinary.Node) waBinary.Node {
 				listed[jid] = true
 				users = append(users, waBinary.Node{Tag: "user", Attrs: waBinary.Attrs{"jid": jid},
 					Content: []waBinary.Node{{Tag: "devices", Content: []waBinary.Node{
-						{Tag: "device-list", Content: s.devices(jid)}}}}})
+						{Tag: "device-list", Content: s.listDevices(jid)}}}}})
 			}
 		}
 		result.Content = []waBinary.Node{{Tag: "usync", Content: []waBinary.Node{{Tag: "list", Content: users}}}}
@@ -363,8 +363,8 @@ func (s *Server) answer(device types.JID, query *waBinary.Node) waBinary.Node {
 	return result
 }
 
-// resultOf is the empty result of query, from WhatsApp's server.
-func resultOf(query *waBinary.Node) waBinary.Node {
+// makeResult is the empty result of query, from WhatsApp's server.
+func makeResult(query *waBinary.Node) waBinary.Node {
 	return waBinary.Node{Tag: "iq",
 		Attrs: waBinary.Attrs{"id": query.Attrs["id"], "type": "result", "from": types.ServerJID}}
 }

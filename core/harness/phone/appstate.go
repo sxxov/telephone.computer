@@ -33,11 +33,11 @@ type appState struct {
 // ShareAppStateKey sends the phone's key to its companion as a Signal-encrypted peer message. Whatsmeow saves
 // the key and fetches the initial versions before later notifications bring incremental patches.
 func (s *Server) ShareAppStateKey(to types.JID) error {
-	companion, transport := s.linkedSocket(to)
+	companion, transport := s.findLinkedSocket(to)
 	if transport == nil {
 		return errors.New("the linked companion has no active socket")
 	}
-	key, err := companion.phone.appStateKey()
+	key, err := companion.phone.findAppStateKey()
 	if err != nil {
 		return err
 	}
@@ -52,19 +52,19 @@ func (s *Server) ShareAppStateKey(to types.JID) error {
 	})
 }
 
-// AppStateKey is the sync key of the phone of the companion that is to, made on first use: what a replay shares in
+// FindAppStateKey is the sync key of the phone of the companion that is to, made on first use: what a replay shares in
 // place of a recorded key share's, since no recorded byte is key material.
-func (s *Server) AppStateKey(to types.JID) (*waE2E.AppStateSyncKey, error) {
+func (s *Server) FindAppStateKey(to types.JID) (*waE2E.AppStateSyncKey, error) {
 	s.mu.Lock()
 	companion := s.companions[to]
 	s.mu.Unlock()
 	if companion == nil {
 		return nil, errors.New("the fake linked no such companion")
 	}
-	return companion.phone.appStateKey()
+	return companion.phone.findAppStateKey()
 }
 
-func (p *Phone) appStateKey() (*waE2E.AppStateSyncKey, error) {
+func (p *Phone) findAppStateKey() (*waE2E.AppStateSyncKey, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.appState != nil {
@@ -102,11 +102,11 @@ func (p *Phone) appStateKey() (*waE2E.AppStateSyncKey, error) {
 
 // ServeAppState adds the line's mutation to the phone's collection and tells the companion to fetch the update.
 func (s *Server) ServeAppState(to types.JID, event *events.AppState) error {
-	patch, err := chatStatePatch(event)
+	patch, err := buildChatStatePatch(event)
 	if err != nil {
 		return err
 	}
-	companion, transport := s.linkedSocket(to)
+	companion, transport := s.findLinkedSocket(to)
 	if transport == nil {
 		return errors.New("the linked companion has no active socket")
 	}
@@ -122,14 +122,14 @@ func (s *Server) ServeAppState(to types.JID, event *events.AppState) error {
 		return err
 	}
 	return transport.write(waBinary.Node{Tag: "notification",
-		Attrs:   waBinary.Attrs{"from": types.ServerJID, "id": random.String(appStateStanzaIDLength), "t": now(), "type": "server_sync"},
+		Attrs:   waBinary.Attrs{"from": types.ServerJID, "id": random.String(appStateStanzaIDLength), "t": formatNow(), "type": "server_sync"},
 		Content: []waBinary.Node{{Tag: "collection", Attrs: waBinary.Attrs{"name": string(patch.Type), "version": version}}},
 	})
 }
 
-// chatStatePatch uses whatsmeow's builders for the collection and mutation version. Each line has one mutation,
+// buildChatStatePatch uses whatsmeow's builders for the collection and mutation version. Each line has one mutation,
 // including an archive: any accompanying unpin has its own line. Keep the entire recorded protobuf and its index.
-func chatStatePatch(event *events.AppState) (appstate.PatchInfo, error) {
+func buildChatStatePatch(event *events.AppState) (appstate.PatchInfo, error) {
 	if len(event.Index) != 2 || event.SyncActionValue == nil {
 		return appstate.PatchInfo{}, errors.New("expected a chat-state mutation with a chat JID and an action")
 	}

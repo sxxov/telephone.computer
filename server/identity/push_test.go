@@ -34,10 +34,10 @@ import (
 func delivered() stub.Exchange { return firebase.Send(http.StatusOK, firebase.Delivered) }
 
 // ringing returns identity over f, logging to log, whose challenges go through FCM, which answers sends in turn; and
-// FCM's stub, which firebase.Rung reads.
+// FCM's stub, which firebase.ReadRings reads.
 func ringing(t *testing.T, f *sqltx.File, log io.Writer, sends ...stub.Exchange) (*identity.Service, *http.Client) {
 	sender, client := firebase.New(t, sends...)
-	return serveLanding(f, log, (&bucket.Landing{}).Landed, push.Gateways{FCM: sender}), client
+	return serveLanding(f, log, (&bucket.Landing{}).Wait, push.Gateways{FCM: sender}), client
 }
 
 // set calls SetPushRegistration as the device whose session token is held, for its FCM token, naming login, echoing
@@ -45,7 +45,7 @@ func ringing(t *testing.T, f *sqltx.File, log io.Writer, sends ...stub.Exchange)
 func set(ctx context.Context, s *identity.Service, held, token, login, challenge string) (
 	string, *apiv1.SetPushRegistrationResponse, error,
 ) {
-	ctx, err := endpoint.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceSetPushRegistrationProcedure, held)
+	ctx, err := endpoint.Admit(ctx, s.Control(), apiv1connect.DeviceServiceSetPushRegistrationProcedure, held)
 	if err != nil {
 		return "", nil, err
 	}
@@ -59,7 +59,7 @@ func set(ctx context.Context, s *identity.Service, held, token, login, challenge
 // challenged is the challenge FCM last rang token with, under the challenges' own collapse key, or "" for none.
 func challenged(t *testing.T, client *http.Client, token string) string {
 	last := ""
-	for _, rang := range firebase.Rung(t, client) {
+	for _, rang := range firebase.ReadRings(t, client) {
 		if rang.Token == token {
 			if rang.Collapse != "challenge" || rang.Doorbell.GetLogin() != "" {
 				t.Errorf("a challenge rang under %q naming login %q, want its own collapse key and no login",
@@ -87,10 +87,10 @@ func prove(ctx context.Context, t *testing.T, s *identity.Service, client *http.
 }
 
 // secretOf is the secret of an endpoint the server gave, or fails the test.
-func secretOf(t *testing.T, endpoint string) string {
-	secret, ok := strings.CutPrefix(endpoint, publicURL+push.Path)
+func secretOf(t *testing.T, pushURL string) string {
+	secret, ok := strings.CutPrefix(pushURL, publicURL+push.Path)
 	if !ok || len(secret) != base64.RawURLEncoding.EncodedLen(identity.TokenBytes) || strings.Contains(secret, "/") {
-		t.Errorf("an endpoint is %q, want the server's push route and a secret of TokenBytes", endpoint)
+		t.Errorf("an endpoint is %q, want the server's push route and a secret of TokenBytes", pushURL)
 	}
 	return secret
 }
@@ -149,7 +149,7 @@ func TestATokenRingsADeviceOnlyOnceProven(t *testing.T) {
 		if n, err := count(f, "push_logins", "device_id = ?", device); err != nil || n != 2 {
 			t.Errorf("the device has %d logins' endpoints, %v; want one for each login", n, err)
 		}
-		if rung := firebase.Rung(t, fcm); len(rung) != 1 {
+		if rung := firebase.ReadRings(t, fcm); len(rung) != 1 {
 			t.Errorf("FCM rang %d doorbells, want the one challenge", len(rung))
 		}
 	})
@@ -243,7 +243,7 @@ func TestAChallengeIsPacedAndHeldForAMinute(t *testing.T) {
 			}
 			time.Sleep(10*time.Second - time.Millisecond)
 		}
-		if rung := firebase.Rung(t, fcm); len(rung) != 1 {
+		if rung := firebase.ReadRings(t, fcm); len(rung) != 1 {
 			t.Fatalf("two calls 10 s apart less a millisecond rang %d challenges, want 1", len(rung))
 		}
 		first := challenged(t, fcm, "fcm-1")
@@ -270,7 +270,7 @@ func TestAChallengeIsPacedAndHeldForAMinute(t *testing.T) {
 		if _, res, err := set(ctx, s, holder, "fcm-3", "", ""); err != nil || res.GetProven() {
 			t.Fatalf("the holder's call 5 s later = %v, %v; want unproven, with no challenge of its own", res, err)
 		}
-		if rung := firebase.Rung(t, fcm); len(rung) != 3 {
+		if rung := firebase.ReadRings(t, fcm); len(rung) != 3 {
 			t.Fatalf("FCM rang %d challenges, want 3: the holder's call within 10 s sends none", len(rung))
 		}
 		sent := challenged(t, fcm, "fcm-3")
@@ -314,7 +314,7 @@ func TestOneDeviceSendsOneChallengeAcrossTokensPerPace(t *testing.T) {
 						t.Errorf("the call for %s = %v, %v; want unproven", token, res, err)
 					}
 				}
-				if rung := firebase.Rung(t, fcm); len(rung) != 1 {
+				if rung := firebase.ReadRings(t, fcm); len(rung) != 1 {
 					t.Fatalf("FCM rang %d challenges within Pace, want 1", len(rung))
 				}
 				<-time.After(push.Pace)
@@ -348,9 +348,9 @@ func TestADeviceKeepsThreeLoginsEndpoints(t *testing.T) {
 		}
 		endpoints := map[string]string{"login-d": first}
 		kept := func(logins ...string) {
-			for login, endpoint := range endpoints {
+			for login, pushURL := range endpoints {
 				n, err := count(f, "push_logins", "device_id = ? AND login = ? AND secret = ?", device, login,
-					digest.Sum(digest.PushSecret, secretOf(t, endpoint)))
+					digest.Sum(digest.PushSecret, secretOf(t, pushURL)))
 				if want := slices.Contains(logins, login); err != nil || (n == 1) != want {
 					t.Errorf("%s's endpoint is kept %d times, %v; want kept: %v", login, n, err, want)
 				}
@@ -394,7 +394,7 @@ func TestATokenNoGatewayTakesIsRefused(t *testing.T) {
 			t.Fatalf("calling again at once = %v, %v; want a challenge sent", res, err)
 		}
 		<-time.After(push.Pace)
-		apns, err := endpoint.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceSetPushRegistrationProcedure, held)
+		apns, err := endpoint.Admit(ctx, s.Control(), apiv1connect.DeviceServiceSetPushRegistrationProcedure, held)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -433,7 +433,7 @@ func TestAChallengeToAnotherProjectsTokenIsRefused(t *testing.T) {
 				if err == nil || connect.CodeOf(err) != tc.want || res != nil {
 					t.Fatalf("the call = %v, %v; want %v", res, err, tc.want)
 				}
-				if form, holds := sink.Holds(err.Error()); holds {
+				if form, holds := sink.FindSentinel(err.Error()); holds {
 					t.Errorf("the refusal quotes the answer, %s", form)
 				}
 			})
@@ -463,11 +463,11 @@ func TestARevokeRacingAPushRegistrationLeavesNone(t *testing.T) {
 			t.Fatalf("the first call = %v, %v; want unproven", res, err)
 		}
 		challenge := challenged(t, fcm, "fcm-lost")
-		phoneCtx, err := endpoint.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceRevokeProcedure, phone)
+		phoneCtx, err := endpoint.Admit(ctx, s.Control(), apiv1connect.DeviceServiceRevokeProcedure, phone)
 		if err != nil {
 			t.Fatal(err)
 		}
-		lostCtx, err := endpoint.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceSetPushRegistrationProcedure, lost)
+		lostCtx, err := endpoint.Admit(ctx, s.Control(), apiv1connect.DeviceServiceSetPushRegistrationProcedure, lost)
 		if err != nil {
 			t.Fatal(err)
 		}

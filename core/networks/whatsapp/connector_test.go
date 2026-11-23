@@ -61,7 +61,7 @@ func TestTheConnectorLinksTheAccountOverTheFake(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				server := phone.New(t)
-				handset := server.Phone(user)
+				handset := server.AddPhone(user)
 				started := startBridge(t, server)
 				u, err := started.br.GetUserByMXID(t.Context(), bridge.UserID)
 				if err != nil {
@@ -80,7 +80,7 @@ func TestTheConnectorLinksTheAccountOverTheFake(t *testing.T) {
 				if !ul.Client.IsLoggedIn() || ul.RemoteName != "+"+user {
 					t.Errorf("logged in as %q: %t; want %q, logged in", ul.RemoteName, ul.Client.IsLoggedIn(), "+"+user)
 				}
-				if visits := server.Visits(); visits != 1 {
+				if visits := server.CountVisits(); visits != 1 {
 					t.Errorf("the connector fetched the fake's web client page %d times; want once", visits)
 				}
 				if errs := started.logged.String(); errs != "" {
@@ -157,7 +157,7 @@ func startBridge(t *testing.T, server *phone.Server) started {
 	logged := &sink.Writer{}
 	core := coreSQLite.Open(t)
 	media := t.TempDir()
-	connector := bridge.New(core, media, logging.New(logged)).Dial(server.Settings()).History(product.History)
+	connector := bridge.New(core, media, logging.New(logged)).Dial(server.MakeSettings()).History(product.History)
 	built, err := bridge.Build(upstreamSQLite.Open(t), connector, product.Connector, product.Config,
 		slog.New(slog.NewJSONHandler(logged, &slog.HandlerOptions{Level: slog.LevelError})))
 	if err != nil {

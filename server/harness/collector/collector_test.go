@@ -1,4 +1,4 @@
-package relay_test
+package collector_test
 
 import (
 	"context"
@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"telephone.computer/server/harness/relay"
+	"telephone.computer/server/harness/collector"
 	"telephone.computer/server/sentry"
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/harness/stub"
@@ -19,22 +19,22 @@ import (
 // leak is what the test says no envelope may hold, besides the content.
 const leak = "tenants/5f0c9a3e.db"
 
-// envelope is an envelope of one event, which holds held.
-func envelope(held string) string {
+// makeEnvelope is an makeEnvelope of one event, which holds held.
+func makeEnvelope(held string) string {
 	const id = `{"event_id":"0123456789abcdef0123456789abcdef"`
 	return id + `,"sent_at":"2000-01-01T00:00:00Z"}` + "\n" + `{"type":"event"}` + "\n" + id +
 		`,"logentry":{"formatted":"` + held + `"}}` + "\n"
 }
 
-// post sends body to relay.Project's endpoint as server/sentry sends an envelope, with extra's headers too.
+// post sends body to collector.Project's endpoint as server/sentry sends an envelope, with extra's headers too.
 func post(ctx context.Context, client *http.Client, extra http.Header, body string) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, relay.Project.Endpoint, strings.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, collector.Project.Endpoint, strings.NewReader(body))
 	if err != nil {
 		return err
 	}
 	maps.Copy(req.Header, extra)
 	req.Header.Set("Content-Type", "application/x-sentry-envelope")
-	req.Header.Set("X-Sentry-Auth", "Sentry sentry_version=7, sentry_key="+relay.Project.Key)
+	req.Header.Set("X-Sentry-Auth", "Sentry sentry_version=7, sentry_key="+collector.Project.Key)
 	resp, err := client.Do(req)
 	if err != nil {
 		return err // the stub's refusal, which it also reports
@@ -42,9 +42,9 @@ func post(ctx context.Context, client *http.Client, extra http.Header, body stri
 	return resp.Body.Close()
 }
 
-// fingerprinted is the test's own judge of an event: it refuses one with no fingerprint, which every event
+// checkFingerprinted is the test's own judge of an event: it refuses one with no fingerprint, which every event
 // server/sentry sends has.
-func fingerprinted(event string) error {
+func checkFingerprinted(event string) error {
 	if !strings.Contains(event, `"fingerprint":[`) {
 		return errors.New("it has no fingerprint")
 	}
@@ -61,7 +61,7 @@ func TestSentTakesAnEventOnlyWhenItHoldsWhatItMustAndNothingItMayNot(t *testing.
 		refused string // what the refusal says; empty when the envelope is taken
 	}{
 		"an event server/sentry sends": {send: func(ctx context.Context, client *http.Client) error {
-			reports, err := sentry.New(relay.Project, client, logging.New(io.Discard))
+			reports, err := sentry.New(collector.Project, client, logging.New(io.Discard))
 			if err != nil {
 				return err
 			}
@@ -69,26 +69,26 @@ func TestSentTakesAnEventOnlyWhenItHoldsWhatItMustAndNothingItMayNot(t *testing.
 			return reports.Close(ctx)
 		}},
 		"an event holding the content": {send: func(ctx context.Context, client *http.Client) error {
-			return post(ctx, client, nil, envelope("server stopped "+sink.Sentinel))
+			return post(ctx, client, nil, makeEnvelope("server stopped "+sink.Sentinel))
 		}, refused: "the event holds content"},
 		"a header holding a leak": {send: func(ctx context.Context, client *http.Client) error {
-			return post(ctx, client, http.Header{"X-File": {leak}}, envelope("server stopped"))
+			return post(ctx, client, http.Header{"X-File": {leak}}, makeEnvelope("server stopped"))
 		}, refused: "sent with the header X-File, which holds"},
 		"an envelope naming no event": {send: func(ctx context.Context, client *http.Client) error {
 			return post(ctx, client, nil, "{}\n{\"type\":\"event\"}\n{}\n")
 		}, refused: "the envelope does not name its event"},
 		"an event lacking what the test wants": {send: func(ctx context.Context, client *http.Client) error {
-			return post(ctx, client, nil, envelope("call failed"))
+			return post(ctx, client, nil, makeEnvelope("call failed"))
 		}, refused: "the event does not hold"},
 		"an event its judge refuses": {send: func(ctx context.Context, client *http.Client) error {
-			return post(ctx, client, nil, envelope("server stopped"))
+			return post(ctx, client, nil, makeEnvelope("server stopped"))
 		}, refused: "the event fails its judge: it has no fingerprint"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			stubbed := &sink.T{TB: t}
-			client := stub.New(stubbed, relay.Judged(relay.Project, []string{leak}, relay.Taken,
-				fingerprinted, `"logentry":{"formatted":"server stopped"}`))
+			client := stub.New(stubbed, collector.ExpectJudged(collector.Project, []string{leak}, collector.Taken,
+				checkFingerprinted, `"logentry":{"formatted":"server stopped"}`))
 			sendErr := tc.send(t.Context(), client)
 			reported := strings.Join(stubbed.End(), "\n")
 			switch {

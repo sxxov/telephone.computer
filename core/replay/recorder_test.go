@@ -26,7 +26,7 @@ import (
 // (a JID's user, an id, a name, a secret) is left, however short: another key maps each anew.
 func TestARecordedCaseRecordsAgainAsTypedScrubbedLines(t *testing.T) {
 	t.Parallel()
-	recordings.Each(t, func(t *testing.T, _ string, seed []byte) {
+	recordings.CheckEach(t, func(t *testing.T, _ string, seed []byte) {
 		entries, err := ReadRecording(bytes.NewReader(seed))
 		if err != nil {
 			t.Fatal(err)
@@ -109,7 +109,7 @@ func TestTheSameCaseAndKeyGiveTheSameRecording(t *testing.T) {
 func TestARecordedCaseKeepsItsReferences(t *testing.T) {
 	t.Parallel()
 	held := newTally()
-	recordings.Each(t, func(t *testing.T, _ string, seed []byte) {
+	recordings.CheckEach(t, func(t *testing.T, _ string, seed []byte) {
 		counts := map[string]int{}
 		defer held.add(counts)
 		entries, err := ReadRecording(bytes.NewReader(seed))
@@ -273,7 +273,7 @@ func historyPairs(entries []Entry, i int) (map[string][2]string, error) {
 func TestARecordedCaseKeepsItsShapes(t *testing.T) {
 	t.Parallel()
 	held := newTally()
-	recordings.Each(t, func(t *testing.T, _ string, seed []byte) {
+	recordings.CheckEach(t, func(t *testing.T, _ string, seed []byte) {
 		counts := map[string]int{}
 		defer held.add(counts)
 		entries, err := ReadRecording(bytes.NewReader(seed))
@@ -424,7 +424,7 @@ func TestTheRecorderWithholdsWhatItCannotRecord(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if form, ok := sink.Holds(out.String()); ok {
+	if form, ok := sink.FindSentinel(out.String()); ok {
 		t.Fatalf("a withheld line carries content, %s: %s", form, out.String())
 	}
 	entries, err := ReadRecording(&out)
@@ -444,7 +444,7 @@ func TestTheRecorderWithholdsWhatItCannotRecord(t *testing.T) {
 // sentinel in any form, and both name line 2.
 func TestALineThatDoesNotDecodeIsNamedByItsNumberAlone(t *testing.T) {
 	t.Parallel()
-	recordings.Each(t, func(t *testing.T, _ string, seed []byte) {
+	recordings.CheckEach(t, func(t *testing.T, _ string, seed []byte) {
 		lines := bytes.SplitAfter(bytes.TrimSuffix(seed, []byte("\n")), []byte("\n"))
 		failed := 0
 		for _, raw := range lines {
@@ -460,7 +460,7 @@ func TestALineThatDoesNotDecodeIsNamedByItsNumberAlone(t *testing.T) {
 				}
 				_, reviewErr := ReviewRecording(recording, nil)
 				for _, err := range []error{readErr, reviewErr} {
-					if form, ok := sink.Holds(fmt.Sprint(err)); ok || err == nil || !strings.Contains(err.Error(), "line 2:") {
+					if form, ok := sink.FindSentinel(fmt.Sprint(err)); ok || err == nil || !strings.Contains(err.Error(), "line 2:") {
 						t.Fatalf("a line that does not decode, %s, failed as %v (the sentinel %s)", line, err, form)
 					}
 				}

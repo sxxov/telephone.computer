@@ -60,8 +60,8 @@ func TestAUnitOfWorkCommitsWholeOrNotAtAll(t *testing.T) {
 func TestNextCommitClosesAtTheNextCommitOnly(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "test.db")
-	writer, werr := templates.Mattn(t.Context(), path)
-	readers, rerr := templates.Mattn(t.Context(), path)
+	writer, werr := templates.OpenMattn(t.Context(), path)
+	readers, rerr := templates.OpenMattn(t.Context(), path)
 	if err := errors.Join(werr, rerr); err != nil {
 		t.Fatal(err)
 	}
@@ -109,8 +109,8 @@ func TestOpenMigratesTheFileOrClosesBothHandles(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			path := filepath.Join(t.TempDir(), "test.db")
-			writer, werr := templates.Mattn(t.Context(), path)
-			readers, rerr := templates.Mattn(t.Context(), path)
+			writer, werr := templates.OpenMattn(t.Context(), path)
+			readers, rerr := templates.OpenMattn(t.Context(), path)
 			if err := errors.Join(werr, rerr); err != nil {
 				t.Fatal(err)
 			}

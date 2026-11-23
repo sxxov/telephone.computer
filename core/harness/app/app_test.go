@@ -30,7 +30,7 @@ func TestHostAnswersAsItsFieldsSay(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			client := tc.host.Client()
+			client := tc.host.Serve()
 			read, err := client.ReadSecret(t.Context(), &corev1.ReadSecretRequest{Secret: corev1.Secret_SECRET_SESSION_TOKEN})
 			if !errors.Is(err, tc.err) || read.GetFound().GetValue() != tc.token || (read.GetMissing() != nil) != tc.missing {
 				t.Errorf("ReadSecret = %v, %v; want token %q, missing %t, error %v", read, err, tc.token, tc.missing, tc.err)
@@ -68,7 +68,7 @@ func TestHostKeepsTheTokenItIsGiven(t *testing.T) {
 			if tc.keep != nil {
 				host.Keep = tc.keep(&kept)
 			}
-			client := host.Client()
+			client := host.Serve()
 			_, err1 := client.WriteSecret(t.Context(),
 				&corev1.WriteSecretRequest{Secret: corev1.Secret_SECRET_SESSION_TOKEN, Value: "t-2"})
 			_, err2 := client.DeleteSecret(t.Context(), &corev1.DeleteSecretRequest{Secret: corev1.Secret_SECRET_SESSION_TOKEN})

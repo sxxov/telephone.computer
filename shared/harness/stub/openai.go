@@ -22,29 +22,29 @@ func Answer(t testing.TB, model, text string) Response {
 	t.Helper()
 	return turn(t, model, "completed", []any{
 		map[string]any{"type": "reasoning", "summary": []any{}},
-		message(map[string]any{"type": "output_text", "text": text}),
+		makeMessage(map[string]any{"type": "output_text", "text": text}),
 	}, map[string]any{"usage": map[string]any{
 		"input_tokens": 1000, "input_tokens_details": map[string]any{"cached_tokens": 200},
 		"output_tokens": 300, "output_tokens_details": map[string]any{"reasoning_tokens": 100}, "total_tokens": 1300,
 	}})
 }
 
-// Refusal is a completed Responses answer from model whose message refuses, with no usage.
-func Refusal(t testing.TB, model string) Response {
+// AnswerRefusal is a completed Responses answer from model whose message refuses, with no usage.
+func AnswerRefusal(t testing.TB, model string) Response {
 	t.Helper()
-	return turn(t, model, "completed", []any{message(map[string]any{"type": "refusal", "refusal": "no"})}, nil)
+	return turn(t, model, "completed", []any{makeMessage(map[string]any{"type": "refusal", "refusal": "no"})}, nil)
 }
 
-// Incomplete is a Responses answer from model cut short, with no output and no usage, for reason as its
+// AnswerIncomplete is a Responses answer from model cut short, with no output and no usage, for reason as its
 // incomplete_details names it: max_output_tokens or content_filter.
-func Incomplete(t testing.TB, model, reason string) Response {
+func AnswerIncomplete(t testing.TB, model, reason string) Response {
 	t.Helper()
 	return turn(t, model, "incomplete", []any{}, map[string]any{"incomplete_details": map[string]any{"reason": reason}})
 }
 
-// FunctionCall is a completed Responses answer from model that calls the function name with no arguments, and has no
-// usage.
-func FunctionCall(t testing.TB, model, name string) Response {
+// AnswerFunctionCall is a completed Responses answer from model that calls the function name with no arguments, and has
+// no usage.
+func AnswerFunctionCall(t testing.TB, model, name string) Response {
 	t.Helper()
 	return turn(t, model, "completed",
 		[]any{map[string]any{"type": "function_call", "call_id": "c", "name": name, "arguments": "{}"}}, nil)
@@ -55,16 +55,16 @@ func turn(t testing.TB, model, status string, output []any, more map[string]any)
 	t.Helper()
 	body := map[string]any{"object": "response", "status": status, "model": model, "output": output}
 	maps.Copy(body, more)
-	return JSON(t, http.StatusOK, body)
+	return AnswerJSON(t, http.StatusOK, body)
 }
 
-// message is a Responses output item: a completed assistant message holding content.
-func message(content map[string]any) map[string]any {
+// makeMessage is a Responses output item: a completed assistant makeMessage holding content.
+func makeMessage(content map[string]any) map[string]any {
 	return map[string]any{"type": "message", "role": "assistant", "status": "completed", "content": []any{content}}
 }
 
-// Embeddings is an embeddings answer from model with one vector per input, each dims wide: the same unit vector.
-func Embeddings(t testing.TB, model string, inputs, dims int) Response {
+// AnswerEmbeddings is an embeddings answer from model with one vector per input, each dims wide: the same unit vector.
+func AnswerEmbeddings(t testing.TB, model string, inputs, dims int) Response {
 	t.Helper()
 	vector := make([]float64, dims)
 	vector[0] = 1
@@ -72,12 +72,13 @@ func Embeddings(t testing.TB, model string, inputs, dims int) Response {
 	for i := range data {
 		data[i] = map[string]any{"object": "embedding", "index": i, "embedding": vector}
 	}
-	return JSON(t, http.StatusOK, map[string]any{"object": "list", "model": model, "data": data,
+	return AnswerJSON(t, http.StatusOK, map[string]any{"object": "list", "model": model, "data": data,
 		"usage": map[string]any{"prompt_tokens": 9 * inputs, "total_tokens": 9 * inputs}})
 }
 
-// JSON is an answer of status whose body is v as JSON. A v that is no JSON fails the test, and its answer is empty.
-func JSON(t testing.TB, status int, v any) Response {
+// AnswerJSON is an answer of status whose body is v as AnswerJSON. A v that is no AnswerJSON fails the test, and its
+// answer is empty.
+func AnswerJSON(t testing.TB, status int, v any) Response {
 	t.Helper()
 	body, err := json.Marshal(v)
 	if err != nil {

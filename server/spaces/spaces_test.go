@@ -44,11 +44,11 @@ var (
 // signedIn adds user to f, signed in through provider, and returns ctx as a call runs as them once the gate has
 // admitted it.
 func signedIn(ctx context.Context, f *sqltx.File, user string, provider apiv1.Provider) (context.Context, error) {
-	token, _, err := disk.SignedIn(ctx, f, user, provider)
+	token, _, err := disk.SignIn(ctx, f, user, provider)
 	if err != nil {
 		return nil, err
 	}
-	return endpoint.Admitted(ctx, f, apiv1connect.SpaceServiceCreateProcedure, token)
+	return endpoint.Admit(ctx, f, apiv1connect.SpaceServiceCreateProcedure, token)
 }
 
 // reads is whether user may read, through the test Space, the memories they keep of chat: authz's answer.
@@ -63,7 +63,7 @@ func reads(ctx context.Context, f *sqltx.File, user, chat string) (bool, error) 
 
 // view is what GetState shows user of their Spaces, and their state version.
 func view(ctx context.Context, f *sqltx.File, user string) (found []*apiv1.Space, version int64, err error) {
-	v, err := handler.Spaces(ctx, f, user)
+	v, err := handler.ListSpaces(ctx, f, user)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -96,7 +96,7 @@ func TestAnUnassignedChatIsRefusedAndAnAssignedOneAdmitted(t *testing.T) {
 	ctx := t.Context()
 	f := control.Open(t)
 	l := &bucket.Landing{}
-	s := spaces.New(f, l.Landed, true)
+	s := spaces.New(f, l.Wait, true)
 	ana, err := signedIn(ctx, f, "ana", apiv1.Provider_PROVIDER_DEV)
 	if err != nil {
 		t.Fatal(err)
@@ -109,21 +109,21 @@ func TestAnUnassignedChatIsRefusedAndAnAssignedOneAdmitted(t *testing.T) {
 			t.Errorf("before Unassign, chat %.4s reads %v, %v; want %v", chat, got, err, want)
 		}
 	}
-	l.During(func() {
+	l.RunDuring(func() {
 		if got, err := reads(ctx, f, "ana", chatA); err != nil || got {
 			t.Errorf("while Unassign waits for the bucket, the chat reads %v, %v; want refused from the commit on", got,
 				err)
 		}
 	})
 	_, err = s.Unassign(ana, apiv1server.SpaceServiceUnassignRequest{SpaceId: space, Chats: keys(chatA)})
-	if err != nil || l.Calls() != 1 {
-		t.Fatalf("Unassign = %v after %d waits; want an answer after one", err, l.Calls())
+	if err != nil || l.CountCalls() != 1 {
+		t.Fatalf("Unassign = %v after %d waits; want an answer after one", err, l.CountCalls())
 	}
 	if got, err := reads(ctx, f, "ana", chatB); err != nil || !got {
 		t.Errorf("after Unassign, the chat left assigned reads %v, %v; want admitted", got, err)
 	}
 
-	l.During(nil)
+	l.RunDuring(nil)
 	l.Answer(connect.NewError(connect.CodeUnavailable, errors.New("not landed")))
 	unassignB := apiv1server.SpaceServiceUnassignRequest{SpaceId: space, Chats: keys(chatB)}
 	if _, err := s.Unassign(ana, unassignB); connect.CodeOf(err) != connect.CodeUnavailable {
@@ -132,8 +132,8 @@ func TestAnUnassignedChatIsRefusedAndAnAssignedOneAdmitted(t *testing.T) {
 	if got, err := reads(ctx, f, "ana", chatB); err != nil || got {
 		t.Errorf("after an Unavailable Unassign, the chat reads %v, %v; want the change to stand", got, err)
 	}
-	if _, err := s.Unassign(ana, unassignB); connect.CodeOf(err) != connect.CodeUnavailable || l.Calls() != 3 {
-		t.Errorf("the retry = %v after %d waits; want it to wait again, as the first did", err, l.Calls())
+	if _, err := s.Unassign(ana, unassignB); connect.CodeOf(err) != connect.CodeUnavailable || l.CountCalls() != 3 {
+		t.Errorf("the retry = %v after %d waits; want it to wait again, as the first did", err, l.CountCalls())
 	}
 }
 
@@ -143,7 +143,7 @@ func TestUnassigningAChatRingsEachRegisteredDevice(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	f := control.Open(t)
-	s := spaces.New(f, (&bucket.Landing{}).Landed, true)
+	s := spaces.New(f, (&bucket.Landing{}).Wait, true)
 	ana, err := signedIn(ctx, f, "ana", apiv1.Provider_PROVIDER_DEV)
 	if err != nil {
 		t.Fatal(err)
@@ -151,15 +151,15 @@ func TestUnassigningAChatRingsEachRegisteredDevice(t *testing.T) {
 	if _, err := s.Create(ana, create(chatA)); err != nil {
 		t.Fatal(err)
 	}
-	phone, err := disk.Registered(ctx, f, "ana", "fcm-phone")
+	phone, err := disk.RegisterDevice(ctx, f, "ana", "fcm-phone")
 	if err != nil {
 		t.Fatal(err)
 	}
-	tablet, err := disk.Registered(ctx, f, "ana", "fcm-tablet")
+	tablet, err := disk.RegisterDevice(ctx, f, "ana", "fcm-tablet")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := disk.Registered(ctx, f, "ben", "fcm-ben"); err != nil {
+	if _, err := disk.RegisterDevice(ctx, f, "ben", "fcm-ben"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Unassign(ana, apiv1server.SpaceServiceUnassignRequest{SpaceId: space, Chats: keys(chatA)}); err != nil {
@@ -192,7 +192,7 @@ func TestSelectAllCoversEveryChatUntilItIsOff(t *testing.T) {
 	ctx := t.Context()
 	f := control.Open(t)
 	l := &bucket.Landing{}
-	s := spaces.New(f, l.Landed, true)
+	s := spaces.New(f, l.Wait, true)
 	ana, err := signedIn(ctx, f, "ana", apiv1.Provider_PROVIDER_DEV)
 	if err != nil {
 		t.Fatal(err)
@@ -206,9 +206,9 @@ func TestSelectAllCoversEveryChatUntilItIsOff(t *testing.T) {
 		t.Errorf("under Select All, a chat assigned nowhere reads %v, %v; want admitted", got, err)
 	}
 	_, err = s.Unassign(ana, apiv1server.SpaceServiceUnassignRequest{SpaceId: space, Chats: keys(chatA)})
-	if connect.CodeOf(err) != connect.CodeFailedPrecondition || !errors.Is(err, spaces.ErrSelectAll) || l.Calls() != 0 {
+	if connect.CodeOf(err) != connect.CodeFailedPrecondition || !errors.Is(err, spaces.ErrSelectAll) || l.CountCalls() != 0 {
 		t.Errorf("Unassign under Select All = %v after %d waits; want FailedPrecondition, %v, and no wait", err,
-			l.Calls(), spaces.ErrSelectAll)
+			l.CountCalls(), spaces.ErrSelectAll)
 	}
 	if got, err := reads(ctx, f, "ana", chatA); err != nil || !got {
 		t.Errorf("after the refused Unassign, the chat reads %v, %v; want it unchanged", got, err)
@@ -218,16 +218,16 @@ func TestSelectAllCoversEveryChatUntilItIsOff(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if l.Calls() != 2 {
-		t.Errorf("turning Select All off twice waited %d times; want each to wait", l.Calls())
+	if l.CountCalls() != 2 {
+		t.Errorf("turning Select All off twice waited %d times; want each to wait", l.CountCalls())
 	}
 	for chat, want := range map[string]bool{chatA: true, chatC: false} {
 		if got, err := reads(ctx, f, "ana", chat); err != nil || got != want {
 			t.Errorf("with Select All off, chat %.4s reads %v, %v; want %v", chat, got, err, want)
 		}
 	}
-	if _, err := s.SetSelectAll(ana, apiv1server.SetSelectAllRequest{SpaceId: space, On: true}); err != nil || l.Calls() != 2 {
-		t.Errorf("turning Select All on = %v after %d waits; want no wait, since it removes no access", err, l.Calls())
+	if _, err := s.SetSelectAll(ana, apiv1server.SetSelectAllRequest{SpaceId: space, On: true}); err != nil || l.CountCalls() != 2 {
+		t.Errorf("turning Select All on = %v after %d waits; want no wait, since it removes no access", err, l.CountCalls())
 	}
 }
 
@@ -247,7 +247,7 @@ func TestCreateMakesTheCallersSpaceOnce(t *testing.T) {
 			t.Parallel()
 			ctx := t.Context()
 			f := control.Open(t)
-			s := spaces.New(f, (&bucket.Landing{}).Landed, tc.bypass)
+			s := spaces.New(f, (&bucket.Landing{}).Wait, tc.bypass)
 			ana, err := signedIn(ctx, f, "ana", tc.provider)
 			if err != nil {
 				t.Fatal(err)
@@ -294,7 +294,7 @@ func TestOnlyAMemberChangesASpace(t *testing.T) {
 	ctx := t.Context()
 	f := control.Open(t)
 	l := &bucket.Landing{}
-	s := spaces.New(f, l.Landed, true)
+	s := spaces.New(f, l.Wait, true)
 	ana, err := signedIn(ctx, f, "ana", apiv1.Provider_PROVIDER_DEV)
 	if err != nil {
 		t.Fatal(err)
@@ -342,9 +342,9 @@ func TestOnlyAMemberChangesASpace(t *testing.T) {
 				want = anasVersion
 			}
 			if seen, version, err := view(ctx, f, tc.caller); err != nil || len(seen) != tc.spaces || version != want ||
-				l.Calls() != 0 {
+				l.CountCalls() != 0 {
 				t.Errorf("%s then sees %v at version %d, %v, after %d waits; want %d Spaces at %d, and no wait",
-					tc.caller, seen, version, err, l.Calls(), tc.spaces, want)
+					tc.caller, seen, version, err, l.CountCalls(), tc.spaces, want)
 			}
 		})
 	}
@@ -357,7 +357,7 @@ func TestTheStateVersionMovesOnlyWithAChange(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ctx := t.Context()
 		f := control.Open(t)
-		s := spaces.New(f, (&bucket.Landing{}).Landed, true)
+		s := spaces.New(f, (&bucket.Landing{}).Wait, true)
 		ana, err := signedIn(ctx, f, "ana", apiv1.Provider_PROVIDER_DEV)
 		if err != nil {
 			t.Fatal(err)
@@ -418,7 +418,7 @@ func TestRacingCreatesMakeOneSpace(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ctx := t.Context()
 		f := control.Open(t)
-		s := spaces.New(f, (&bucket.Landing{}).Landed, true)
+		s := spaces.New(f, (&bucket.Landing{}).Wait, true)
 		callers := map[string]context.Context{}
 		for _, user := range []string{"ana", "ben"} {
 			c, err := signedIn(ctx, f, user, apiv1.Provider_PROVIDER_DEV)

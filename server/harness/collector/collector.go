@@ -1,7 +1,7 @@
-// Package relay checks what server/sentry sends, in any package's tests: Sent is the exchange of an envelope
+// Package collector checks what server/sentry sends, in any package's tests: ExpectSent is the exchange of an envelope
 // Sentry's endpoint takes, which stub.New answers, judged by what its event holds and by what neither the event nor
-// a header may hold, and Judged also by the test's own judge.
-package relay
+// a header may hold, and ExpectJudged also by the test's own judge.
+package collector
 
 import (
 	"encoding/json"
@@ -26,20 +26,20 @@ var Project = config.Reports{
 // Taken is Sentry's answer to an envelope it takes.
 var Taken = stub.Response{Status: http.StatusOK}
 
-// Sent is the exchange of an envelope project's endpoint takes, with the project's key, answered with answer. An
+// ExpectSent is the exchange of an envelope project's endpoint takes, with the project's key, answered with answer. An
 // envelope's event id and sent time are new on every send, so its event is checked rather than matched: it holds each
-// of want, and neither it nor any header holds the content, in any form sink.Holds finds, or any of leaks. A refusal
-// names the header, never its value, which may be a credential.
-func Sent(project config.Reports, leaks []string, answer stub.Response, want ...string) stub.Exchange {
-	return Judged(project, leaks, answer, func(string) error { return nil }, want...)
+// of want, and neither it nor any header holds the content, in any form sink.FindSentinel finds, or any of leaks. A
+// refusal names the header, never its value, which may be a credential.
+func ExpectSent(project config.Reports, leaks []string, answer stub.Response, want ...string) stub.Exchange {
+	return ExpectJudged(project, leaks, answer, func(string) error { return nil }, want...)
 }
 
-// Judged is the exchange Sent is, whose event judge must pass too, once it holds each of want: judge gets the event's
-// JSON line, and judges what holding lines cannot, such as every key the event has.
-func Judged(project config.Reports, leaks []string, answer stub.Response, judge func(event string) error,
+// ExpectJudged is the exchange Sent is, whose event judge must pass too, once it holds each of want: judge gets the
+// event's JSON line, and judges what holding lines cannot, such as every key the event has.
+func ExpectJudged(project config.Reports, leaks []string, answer stub.Response, judge func(event string) error,
 	want ...string,
 ) stub.Exchange {
-	return stub.Checked(http.MethodPost, project.Endpoint, func(header http.Header, body []byte) error {
+	return stub.Expect(http.MethodPost, project.Endpoint, func(header http.Header, body []byte) error {
 		if kind := header.Get("Content-Type"); kind != "application/x-sentry-envelope" {
 			return fmt.Errorf("sent with Content-Type %q, want application/x-sentry-envelope", kind)
 		}
@@ -47,11 +47,11 @@ func Judged(project config.Reports, leaks []string, answer stub.Response, judge 
 			return errors.New("sent with no sentry_key for the project")
 		}
 		for name, values := range header {
-			if what := leaked(strings.Join(values, "\n"), leaks); what != "" {
+			if what := findLeak(strings.Join(values, "\n"), leaks); what != "" {
 				return fmt.Errorf("sent with the header %s, which holds %s", name, what)
 			}
 		}
-		if what := leaked(string(body), leaks); what != "" {
+		if what := findLeak(string(body), leaks); what != "" {
 			return fmt.Errorf("the event holds %s:\n%s", what, body)
 		}
 		e, err := read(body)
@@ -70,10 +70,10 @@ func Judged(project config.Reports, leaks []string, answer stub.Response, judge 
 	}, answer)
 }
 
-// leaked is what text holds that nothing sent to Sentry may: the content, in any form sink.Holds finds, or one of
-// leaks, quoted. It is empty when text holds neither.
-func leaked(text string, leaks []string) string {
-	if form, holds := sink.Holds(text); holds {
+// findLeak is what text holds that nothing sent to Sentry may: the content, in any form sink.FindSentinel finds, or one
+// of leaks, quoted. It is empty when text holds neither.
+func findLeak(text string, leaks []string) string {
+	if form, holds := sink.FindSentinel(text); holds {
 		return "content, " + form
 	}
 	for _, leak := range leaks {

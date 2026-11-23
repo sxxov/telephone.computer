@@ -24,9 +24,9 @@ func TestUpstreamLinesKeepTheirLevelAlone(t *testing.T) {
 		log.Warn().Msgf("Got receipt from %s", sink.Sentinel)
 		log.Info().Msg(sink.Sentinel)
 		log.Log().Msg(sink.Sentinel)
-		sink.Clean(t, out, sink.Line(slog.LevelError, bridge.UpstreamMessage)+"}",
-			sink.Line(slog.LevelWarn, bridge.UpstreamMessage)+"}",
-			sink.Line(slog.LevelInfo, bridge.UpstreamMessage)+"}")
+		sink.Clean(t, out, sink.FormatLine(slog.LevelError, bridge.UpstreamMessage)+"}",
+			sink.FormatLine(slog.LevelWarn, bridge.UpstreamMessage)+"}",
+			sink.FormatLine(slog.LevelInfo, bridge.UpstreamMessage)+"}")
 		if lines := strings.Count(out.String(), "\n"); lines != 4 {
 			t.Errorf("%d lines; want one each for Error, Warn, Info and no level, and none for Debug:\n%s", lines,
 				out.String())

@@ -27,22 +27,22 @@ import (
 func TestTheClientReadsTheServersAnswers(t *testing.T) {
 	t.Parallel()
 	req := &apiv1.UploadWindowRequest{ChatKey: backend.ChatKey, WindowKey: "k"}
-	paid := backend.Paid(7, backend.ChatKey)
-	tag, err := backend.ETag(paid)
+	paid := backend.MakePaidState(7, backend.ChatKey)
+	tag, err := backend.DeriveETag(paid)
 	if err != nil {
 		t.Fatal(err)
 	}
 	answered, err1 := backend.Answer(req, backend.Receipt)
-	pending, err2 := backend.Answer(req, backend.PendingAfter(time.Minute))
+	pending, err2 := backend.Answer(req, backend.AnswerPending(time.Minute))
 	refused, err3 := backend.Refuse(req, connect.CodeResourceExhausted, http.Header{"Retry-After": {"120"}})
-	state, err4 := backend.State("", paid, 90*time.Second)
-	unchanged, err5 := backend.State(tag, nil, time.Minute)
-	failed, err6 := backend.StateFailed(http.StatusInternalServerError)
+	state, err4 := backend.AnswerState("", paid, 90*time.Second)
+	unchanged, err5 := backend.AnswerState(tag, nil, time.Minute)
+	failed, err6 := backend.FailState(http.StatusInternalServerError)
 	if err := errors.Join(err1, err2, err3, err4, err5, err6); err != nil {
 		t.Fatal(err)
 	}
 	stubbed := stub.New(t, answered, pending, refused, state, unchanged, failed)
-	client := coresync.NewClient(stubbed.Transport, backend.Server, app.Host{Token: "t"}.Client())
+	client := coresync.NewClient(stubbed.Transport, backend.Server, app.Host{Token: "t"}.Serve())
 	if got, err := client.UploadWindow(t.Context(), req); err != nil || !proto.Equal(got, backend.Receipt) {
 		t.Errorf("the first upload = %v, %v; want the receipt", got, err)
 	}
@@ -73,20 +73,20 @@ func TestSentSaysWhenEachReadAndUploadReachedTheServer(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		req := &apiv1.UploadWindowRequest{ChatKey: backend.ChatKey, WindowKey: "k"}
 		answered, err1 := backend.Answer(req, backend.Receipt)
-		state, err2 := backend.State("", backend.Paid(7), time.Minute)
+		state, err2 := backend.AnswerState("", backend.MakePaidState(7), time.Minute)
 		if err := errors.Join(err1, err2); err != nil {
 			t.Fatal(err)
 		}
 		start := time.Now()
 		stubbed := stub.New(t, answered, state)
-		client := coresync.NewClient(stubbed.Transport, backend.Server, app.Host{Token: "t"}.Client())
+		client := coresync.NewClient(stubbed.Transport, backend.Server, app.Host{Token: "t"}.Serve())
 		_, err1 = client.UploadWindow(t.Context(), req)
 		time.Sleep(time.Minute)
 		_, _, _, err2 = client.GetState(t.Context(), "")
 		if err := errors.Join(err1, err2); err != nil {
 			t.Fatal(err)
 		}
-		reads, uploads, err := backend.Sent(stubbed, start)
+		reads, uploads, err := backend.MeasureSends(stubbed, start)
 		if err != nil || !slices.Equal(reads, []time.Duration{time.Minute}) || !slices.Equal(uploads, []time.Duration{0}) {
 			t.Errorf("Sent = %v, %v, %v; want the read a minute after the upload, at once", reads, uploads, err)
 		}
@@ -97,11 +97,11 @@ func TestSentSaysWhenEachReadAndUploadReachedTheServer(t *testing.T) {
 // no new version.
 func TestAnETagChangesWithTheAnswer(t *testing.T) {
 	t.Parallel()
-	renewed := backend.Paid(7, backend.ChatKey)
+	renewed := backend.MakePaidState(7, backend.ChatKey)
 	renewed.Spaces[0].Entitlement.Until = timestamppb.New(time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC))
-	paid, err1 := backend.ETag(backend.Paid(7, backend.ChatKey))
-	again, err2 := backend.ETag(backend.Paid(7, backend.ChatKey))
-	changed, err3 := backend.ETag(renewed)
+	paid, err1 := backend.DeriveETag(backend.MakePaidState(7, backend.ChatKey))
+	again, err2 := backend.DeriveETag(backend.MakePaidState(7, backend.ChatKey))
+	changed, err3 := backend.DeriveETag(renewed)
 	if err := errors.Join(err1, err2, err3); err != nil {
 		t.Fatal(err)
 	}
@@ -113,13 +113,13 @@ func TestAnETagChangesWithTheAnswer(t *testing.T) {
 // A read of the state that names another ETag is no exchange's: the stub fails the test with the ETag it wants.
 func TestAStateIsAnsweredOnlyToTheETagItNames(t *testing.T) {
 	t.Parallel()
-	unchanged, err := backend.State(`"7"`, nil, time.Minute)
+	unchanged, err := backend.AnswerState(`"7"`, nil, time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
 	failed := &sink.T{TB: t}
 	client := coresync.NewClient(stub.New(failed, unchanged).Transport, backend.Server,
-		app.Host{Token: "t"}.Client())
+		app.Host{Token: "t"}.Serve())
 	if _, _, _, err := client.GetState(t.Context(), `"6"`); err == nil {
 		t.Error("a read naming another ETag was answered")
 	}

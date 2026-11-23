@@ -39,7 +39,7 @@ func newReplica(bucket, dir string) *replica.Replica {
 
 // rows counts the rows of user's tenant file in dir.
 func rows(ctx context.Context, dir, user string) (int, error) {
-	found, err := disk.Rows(ctx, store.TenantPath(dir, user))
+	found, err := disk.ReadRows(ctx, store.TenantPath(dir, user))
 	return len(found), err
 }
 
@@ -105,7 +105,7 @@ func TestARestoreBringsBackEveryFileAPassCopied(t *testing.T) {
 		t.Fatalf("Restore copied %v; want control.db and %d tenant files", restored, len(users))
 	}
 	for _, user := range users {
-		found, err := disk.Rows(t.Context(), store.TenantPath(fresh, user))
+		found, err := disk.ReadRows(t.Context(), store.TenantPath(fresh, user))
 		if err != nil || !slices.Equal(found, []string{user}) {
 			t.Errorf("%s's restored file holds %q, %v; want its row", user, found, err)
 		}

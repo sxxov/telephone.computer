@@ -130,7 +130,7 @@ func TestTheStoreIsAskedAboutASubscriptionWhenItsPeriodEnds(t *testing.T) {
 					t.Fatal(err)
 				}
 				time.Sleep(time.Until(later))
-				ticker := scheduler.Ticker(t, b.f, map[serverv1.DeferredKind]deferred.Handler{
+				ticker := scheduler.MakeTicker(t, b.f, map[serverv1.DeferredKind]deferred.Handler{
 					serverv1.DeferredKind_DEFERRED_KIND_STORE_RECHECK: b.s.Recheck,
 				}, logging.New(io.Discard))
 				if err := ticker.Tick(t.Context()); err != nil {

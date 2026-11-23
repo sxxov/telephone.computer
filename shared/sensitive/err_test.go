@@ -59,7 +59,7 @@ func TestErrHandsItsErrorOnlyToAConcreteTarget(t *testing.T) {
 			if found != tc.found {
 				t.Errorf("found %v, want %v", found, tc.found)
 			}
-			if form, held := sink.Holds(printed); held {
+			if form, held := sink.FindSentinel(printed); held {
 				t.Errorf("leaked, %s: %s", form, printed)
 			}
 		})

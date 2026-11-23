@@ -1,7 +1,7 @@
-// Package disk builds the server's data directories for the tests of what reads and copies them: control.db and
-// tenant files, opened as the server opens them (store.OpenControl, store.OpenTenant). A tenant file it writes holds a
-// rows table of text rows, which Rows reads back. SignedIn adds the users a handler's test calls as, Registered a device
-// the server rings, and PaidUntil ends a Space's paid period.
+// Package disk builds the server's data directories for the tests of what reads and copies them: control.db and tenant
+// files, opened as the server opens them (store.OpenControl, store.OpenTenant). A tenant file it writes holds a rows
+// table of text rows, which Rows reads back. SignedIn adds the users a handler's test calls as, Registered a device the
+// server rings, and PaidUntil ends a Space's paid period.
 package disk
 
 import (
@@ -88,10 +88,10 @@ func AddRows(ctx context.Context, f *sqltx.File, rows ...string) error {
 	})
 }
 
-// SignedIn adds user to control.db, open as f, signed in through provider on a device of their own, and returns the
+// SignIn adds user to control.db, open as f, signed in through provider on a device of their own, and returns the
 // device's session token, which session.Gate admits as theirs, and the device's id. A user added already gets another
 // device.
-func SignedIn(ctx context.Context, f *sqltx.File, user string, provider apiv1.Provider) (token, device string,
+func SignIn(ctx context.Context, f *sqltx.File, user string, provider apiv1.Provider) (token, device string,
 	err error,
 ) {
 	token, device = rand.Text(), rand.Text()
@@ -107,10 +107,10 @@ func SignedIn(ctx context.Context, f *sqltx.File, user string, provider apiv1.Pr
 	})
 }
 
-// Registered adds user to control.db, open as f, signed in on a device of their own whose push registration is token
-// at FCM, as a SetPushRegistration that proved the token sets it, and returns the device's id.
-func Registered(ctx context.Context, f *sqltx.File, user, token string) (device string, err error) {
-	_, device, err = SignedIn(ctx, f, user, apiv1.Provider_PROVIDER_DEV)
+// RegisterDevice adds user to control.db, open as f, signed in on a device of their own whose push registration is
+// token at FCM, as a SetPushRegistration that proved the token sets it, and returns the device's id.
+func RegisterDevice(ctx context.Context, f *sqltx.File, user, token string) (device string, err error) {
+	_, device, err = SignIn(ctx, f, user, apiv1.Provider_PROVIDER_DEV)
 	if err != nil {
 		return "", err
 	}
@@ -122,10 +122,10 @@ func Registered(ctx context.Context, f *sqltx.File, user, token string) (device 
 	})
 }
 
-// PaidUntil pays for space, in control.db open as f, until until, as server/billing does on a store's word, but with no
+// PayUntil pays for space, in control.db open as f, until until, as server/billing does on a store's word, but with no
 // store: for the tests of what a paid period opens, such as authz's and GetState's, which are not billing's. It moves
 // no member's state version, so a test calls it before reading the state it changes.
-func PaidUntil(ctx context.Context, f *sqltx.File, space string, until time.Time) error {
+func PayUntil(ctx context.Context, f *sqltx.File, space string, until time.Time) error {
 	return f.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, "INSERT INTO entitlements (space_id, until) VALUES (?, ?) "+
 			"ON CONFLICT (space_id) DO UPDATE SET until = excluded.until", space, until.UnixMilli())
@@ -133,8 +133,8 @@ func PaidUntil(ctx context.Context, f *sqltx.File, space string, until time.Time
 	})
 }
 
-// Rows returns the rows of the tenant file at path, in the order they were added.
-func Rows(ctx context.Context, path string) ([]string, error) {
+// ReadRows returns the rows of the tenant file at path, in the order they were added.
+func ReadRows(ctx context.Context, path string) ([]string, error) {
 	if _, err := os.Stat(path); err != nil {
 		return nil, err
 	}

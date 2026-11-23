@@ -199,7 +199,7 @@ func TestEveryCheckRefusesATokenThatFailsIt(t *testing.T) {
 						connect.CodeUnauthenticated || err.Error() != want.Error() {
 						t.Errorf("Check = %v (%s), want %v", err, connect.CodeOf(err), want)
 					}
-					if form, holds := sink.Holds(err.Error()); holds {
+					if form, holds := sink.FindSentinel(err.Error()); holds {
 						t.Errorf("the error quotes the token, %s: %v", form, err)
 					}
 					return

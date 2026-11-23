@@ -90,7 +90,7 @@ func TestFramesKeepTheRealTracebacksFunctionsAndLinesAlone(t *testing.T) {
 					stacks++
 				}
 			}
-			if form, holds := sink.Holds(strings.Join(got, "\n")); holds {
+			if form, holds := sink.FindSentinel(strings.Join(got, "\n")); holds {
 				t.Errorf("frames hold the sentinel (%s), in:\n%s", form, strings.Join(got, "\n"))
 			}
 			if stacks != tc.stacks {

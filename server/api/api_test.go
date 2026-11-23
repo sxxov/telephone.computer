@@ -68,7 +68,7 @@ func TestABadRequestIsRefusedAtTheInterceptor(t *testing.T) {
 	if connect.CodeOf(refused) != connect.CodeInvalidArgument || !strings.Contains(refused.Error(), "nonce: ") {
 		t.Fatalf("the bad request answered %v, want InvalidArgument naming the nonce", refused)
 	}
-	if form, holds := sink.Holds(refused.Error()); holds {
+	if form, holds := sink.FindSentinel(refused.Error()); holds {
 		t.Errorf("the refusal quotes the request, %s: %v", form, refused)
 	}
 	if admitted != nil || reached != 1 {
@@ -434,7 +434,7 @@ func TestHealthzServesTheMarkerFromTheVolume(t *testing.T) {
 	markerErr = nil
 	mux.ServeHTTP(gone{httptest.NewRecorder()}, httptest.NewRequest(http.MethodGet, "/healthz", nil))
 	if !strings.Contains(out.String(),
-		sink.Line(slog.LevelInfo, "healthz client went away")+`,"err":"connection reset"`) {
+		sink.FormatLine(slog.LevelInfo, "healthz client went away")+`,"err":"connection reset"`) {
 		t.Errorf("a client gone before the answer is not logged at the handler's level:\n%s", out.String())
 	}
 }

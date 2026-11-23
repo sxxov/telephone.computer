@@ -25,18 +25,19 @@ var update = flag.Bool("update", false, "golden: rewrite each golden file from i
 // Check fails t unless file holds exactly got, naming the first line that differs. Under -update it writes got to
 // file instead, whole, and passes. file is a path from the test's package folder with a testdata folder in it, once
 // cleaned; Check refuses any other, and an absolute one, before it reads or writes anything. A golden is committed,
-// so Check fails, and writes nothing, when got holds the content sentinel in any form sink.Holds finds.
+// so Check fails, and writes nothing, when got holds the content sentinel in any form sink.FindSentinel finds.
 func Check(t testing.TB, file string, got []byte) {
 	t.Helper()
-	if err := placed(file); err != nil {
+	if err := checkPlaced(file); err != nil {
 		t.Errorf("golden: %v", err)
 		return
 	}
 	check(t, file, got, *update)
 }
 
-// placed says why file is no place for a golden: it is absolute, or none of its folders, once cleaned, is testdata.
-func placed(file string) error {
+// checkPlaced says why file is no place for a golden: it is absolute, or none of its folders, once cleaned, is
+// testdata.
+func checkPlaced(file string) error {
 	if filepath.IsAbs(file) {
 		return fmt.Errorf("%s is absolute: name a golden from the test's package folder", file)
 	}
@@ -46,9 +47,9 @@ func placed(file string) error {
 	return nil
 }
 
-// Hex is m's deterministic encoding in hex, a value as a golden's line holds it: the same message always writes the
-// same line. It fails t, and returns "", when m does not encode.
-func Hex(t testing.TB, m proto.Message) string {
+// EncodeHex is m's deterministic encoding in hex, a value as a golden's line holds it: the same message always writes
+// the same line. It fails t, and returns "", when m does not encode.
+func EncodeHex(t testing.TB, m proto.Message) string {
 	t.Helper()
 	b, err := proto.MarshalOptions{Deterministic: true}.Marshal(m)
 	if err != nil {
@@ -61,7 +62,7 @@ func Hex(t testing.TB, m proto.Message) string {
 // check is Check, rewriting file when rewrite is set.
 func check(t testing.TB, file string, got []byte, rewrite bool) {
 	t.Helper()
-	if form, ok := sink.Holds(string(got)); ok {
+	if form, ok := sink.FindSentinel(string(got)); ok {
 		t.Errorf("golden: the output for %s holds content, the sentinel %s, and a golden is committed: hold the "+
 			"test's output to no content (C21)", file, form)
 		return
@@ -116,11 +117,11 @@ func differ(want, got string) (line int, inWant, inGot string) {
 	for i < len(w) && i < len(g) && w[i] == g[i] {
 		i++
 	}
-	return i + 1, at(w, i), at(g, i)
+	return i + 1, pickLine(w, i), pickLine(g, i)
 }
 
-// at is lines[i], or empty past the end.
-func at(lines []string, i int) string {
+// pickLine is lines[i], or empty past the end.
+func pickLine(lines []string, i int) string {
 	if i < len(lines) {
 		return lines[i]
 	}

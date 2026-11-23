@@ -57,7 +57,7 @@ func space(t *testing.T, f *sqltx.File) {
 			user string
 			role apiv1.Role
 		}{{"ana", apiv1.Role_ROLE_OWNER}, {"bob", apiv1.Role_ROLE_MEMBER}, {"eve", apiv1.Role_ROLE_MEMBER}} {
-			if err := handler.Member(t.Context(), tx, family, m.user, m.role, int64(i)); err != nil {
+			if err := handler.AddMember(t.Context(), tx, family, m.user, m.role, int64(i)); err != nil {
 				return err
 			}
 		}

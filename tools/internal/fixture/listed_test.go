@@ -20,7 +20,7 @@ import (
 // test.testlogfile flag go test passes, and reads what the binary opened.
 func TestListedOpensEveryFolderGoListReads(t *testing.T) {
 	dir := filepath.Join("testdata", "listed", "main")
-	if _, ok := killer.ChildOf(t.Name()); ok {
+	if _, ok := killer.ParseChild(t.Name()); ok {
 		if got := fixture.Listed(t, dir); got != dir {
 			t.Errorf("Listed returned %s; want %s", got, dir)
 		}
@@ -28,7 +28,7 @@ func TestListedOpensEveryFolderGoListReads(t *testing.T) {
 	}
 	t.Parallel()
 	log := filepath.Join(t.TempDir(), "log")
-	args := append([]string{"-test.testlogfile=" + log}, killer.ChildArgs(t.Name())...)
+	args := append([]string{"-test.testlogfile=" + log}, killer.BuildChildArgs(t.Name())...)
 	if _, err := command.Output(t.Context(), command.Spec{}, os.Args[0], args...); err != nil {
 		t.Fatal(err)
 	}

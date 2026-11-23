@@ -33,13 +33,13 @@ func TestACompanionPairsWithThePhoneByCode(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				checked := &sink.T{TB: t}
 				server := New(checked)
-				phone := server.Phone(user)
-				client := server.Unlinked()
-				seen := dispatched(client)
+				phone := server.AddPhone(user)
+				client := server.OpenUnlinked()
+				seen := watchDispatched(client)
 				if err := client.Connect(); err != nil {
 					t.Fatal(err)
 				}
-				next[*events.QR](seen)
+				awaitNext[*events.QR](seen)
 				code, err := client.PairPhone(t.Context(), "+"+user, true, whatsmeow.PairClientChrome, "Chrome (Mac OS)")
 				if err != nil {
 					t.Fatal(err)
@@ -48,7 +48,7 @@ func TestACompanionPairsWithThePhoneByCode(t *testing.T) {
 					t.Fatal(err)
 				}
 				if test.linked {
-					paired := pairs(seen)
+					paired := awaitPairSuccess(seen)
 					if want := types.NewADJID(user, 0, 1); paired.ID != want || *client.Store.ID != want ||
 						!client.IsLoggedIn() {
 						t.Errorf("paired as %v, stored as %v, logged in %t; want %v, logged in", paired.ID,
@@ -94,26 +94,26 @@ func TestACompanionPairsWithThePhoneByQRCode(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				checked := &sink.T{TB: t}
 				server := New(checked)
-				phone := server.Phone(user)
-				client := server.Unlinked()
-				seen := dispatched(client)
+				phone := server.AddPhone(user)
+				client := server.OpenUnlinked()
+				seen := watchDispatched(client)
 				if err := client.Connect(); err != nil {
 					t.Fatal(err)
 				}
-				shown := next[*events.QR](seen).Codes[0]
+				shown := awaitNext[*events.QR](seen).Codes[0]
 				rotated := shown
 				if test.rotate {
 					if err := phone.RotateQR(); err != nil {
 						t.Fatal(err)
 					}
-					rotation := next[*events.RotateADVSecret](seen)
+					rotation := awaitNext[*events.RotateADVSecret](seen)
 					rotated = strings.Replace(shown, rotation.OldSecret, rotation.NewSecret, 1)
 				}
 				if err := phone.Scan(test.scanned(shown, rotated)); err != nil {
 					t.Fatal(err)
 				}
 				if test.linked {
-					paired := pairs(seen)
+					paired := awaitPairSuccess(seen)
 					if want := types.NewADJID(user, 0, 1); paired.ID != want || !client.IsLoggedIn() {
 						t.Errorf("paired as %v, logged in %t; want %v, logged in", paired.ID, client.IsLoggedIn(), want)
 					}
@@ -131,10 +131,10 @@ func TestACompanionPairsWithThePhoneByQRCode(t *testing.T) {
 	}
 }
 
-// pairs waits for a companion to pair and to log in again as the device it now is, and returns its pairing.
+// awaitPairSuccess waits for a companion to pair and to log in again as the device it now is, and returns its pairing.
 // whatsmeow dispatches PairSuccess from the goroutine that countersigns the identity while the 515 reconnect that
 // ends in Connected runs, so the two come in either order.
-func pairs(seen <-chan any) *events.PairSuccess {
+func awaitPairSuccess(seen <-chan any) *events.PairSuccess {
 	var paired *events.PairSuccess
 	for connected := false; paired == nil || !connected; {
 		switch event := (<-seen).(type) {

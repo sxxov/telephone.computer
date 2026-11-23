@@ -124,7 +124,7 @@ func TestOtherCodesLinesKeepNoText(t *testing.T) {
 		slog.Info(sink.Sentinel, "k", sink.Sentinel)
 		slog.Default().With("k", sink.Sentinel).WithGroup(sink.Sentinel).Warn(sink.Sentinel, sink.Sentinel, 1)
 
-		sink.Clean(t, out, sink.Line(slog.LevelWarn, otherMessage))
+		sink.Clean(t, out, sink.FormatLine(slog.LevelWarn, otherMessage))
 		records, err := lines(out.String())
 		if err != nil {
 			t.Fatal(err)
@@ -183,7 +183,7 @@ func TestAnErrorLineIsReportedWithoutItsErrorText(t *testing.T) {
 			t.Errorf("the panic reported %q with frames %v", panicked.Exception(), panicked.Frames())
 		}
 		for _, rep := range r.got {
-			if form, holds := sink.Holds(fmt.Sprintf("%+v", rep)); holds || strings.Contains(fmt.Sprintf("%+v", rep), file) {
+			if form, holds := sink.FindSentinel(fmt.Sprintf("%+v", rep)); holds || strings.Contains(fmt.Sprintf("%+v", rep), file) {
 				t.Errorf("a report holds the sentinel (%s) or the error's text: %+v", form, rep)
 			}
 		}
@@ -284,7 +284,7 @@ func TestACrashIsLoggedAsItsFramesAlone(t *testing.T) {
 		real := debug.Stack()
 		forged := "goroutine 1 [running]:\nmain." + sink.Sentinel + "()\n\t" + sink.Sentinel + ".go:1 +0x1\n"
 		Crash(NewReporting(out, &r), []byte("panic: "+sink.Sentinel+" [recovered]\n"+forged+"\n"+string(real)))
-		sink.Clean(t, out, sink.Line(slog.LevelError, Crashed)+`,"panic":"`+CrashType+`","frames":["runtime/debug.Stack `,
+		sink.Clean(t, out, sink.FormatLine(slog.LevelError, Crashed)+`,"panic":"`+CrashType+`","frames":["runtime/debug.Stack `,
 			`"telephone.computer/shared/logging.TestACrashIsLoggedAsItsFramesAlone.func1 `)
 
 		if len(r.got) != 1 {
@@ -296,7 +296,7 @@ func TestACrashIsLoggedAsItsFramesAlone(t *testing.T) {
 			len(crash.Tags()) > 0 || len(crash.Extra()) > 0 {
 			t.Errorf("the crash reported %+v, want %q of type %q with the frames %q", crash, Crashed, CrashType, want)
 		}
-		if form, holds := sink.Holds(fmt.Sprintf("%+v", crash)); holds {
+		if form, holds := sink.FindSentinel(fmt.Sprintf("%+v", crash)); holds {
 			t.Errorf("the report holds the sentinel, %s: %+v", form, crash)
 		}
 	})

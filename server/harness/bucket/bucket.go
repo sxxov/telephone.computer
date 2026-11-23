@@ -16,8 +16,8 @@ type Landing struct {
 	during func()
 }
 
-// Landed counts the call, runs the function During set, if any, and returns the answer Answer set.
-func (l *Landing) Landed(context.Context) error {
+// Wait counts the call, runs the function RunDuring set, if any, and returns the answer Answer set.
+func (l *Landing) Wait(context.Context) error {
 	l.mu.Lock()
 	l.calls++
 	during, answer := l.during, l.answer
@@ -28,8 +28,8 @@ func (l *Landing) Landed(context.Context) error {
 	return answer
 }
 
-// Calls returns how many times Landed has been called.
-func (l *Landing) Calls() int {
+// CountCalls returns how many times Wait has been called.
+func (l *Landing) CountCalls() int {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return l.calls
@@ -43,9 +43,9 @@ func (l *Landing) Answer(err error) {
 	l.answer = err
 }
 
-// During makes Landed run f at each call from its next on, before it answers: what the test checks while the write
+// RunDuring makes Wait run f at each call from its next on, before it answers: what the test checks while the write
 // waits for its copy. Nil runs nothing.
-func (l *Landing) During(f func()) {
+func (l *Landing) RunDuring(f func()) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.during = f

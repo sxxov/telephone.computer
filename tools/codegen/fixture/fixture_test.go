@@ -63,7 +63,7 @@ func TestHandlersReceiveContentAndSecretsOnlyAsSensitiveTypes(t *testing.T) {
 	if !slices.Equal(res.GetLengths(), want) {
 		t.Errorf("content and secret lengths = %v, want %v", res.GetLengths(), want)
 	}
-	if form, holds := sink.Holds(res.GetPrinted()); holds {
+	if form, holds := sink.FindSentinel(res.GetPrinted()); holds {
 		t.Errorf("the request struct prints content or a secret, %s: %s", form, res.GetPrinted())
 	}
 	for _, shown := range []string{"ChatKey:chat-1", "Digest:[1 2]", "Limit:7", "Kind:KIND_A", "1970-01-01 00:20:34.000000005"} {

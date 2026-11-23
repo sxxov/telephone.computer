@@ -124,14 +124,14 @@ func TestAMessagesOldWordsLeaveTheSearchIndexFile(t *testing.T) {
 				}
 				if before, err := indexed(t.Context(), s); err != nil {
 					t.Fatal(err)
-				} else if _, holds := sink.Holds(before); !holds {
+				} else if _, holds := sink.FindSentinel(before); !holds {
 					t.Fatal("the index holds none of the message's words to begin with")
 				}
 				if err := s.Write(t.Context(), func(q *coredb.Queries) error { return change(q, rowids[0]) }); err != nil {
 					t.Fatal(err)
 				}
 				after, err := indexed(t.Context(), s)
-				if form, holds := sink.Holds(after); err != nil || holds {
+				if form, holds := sink.FindSentinel(after); err != nil || holds {
 					t.Errorf("the index still holds the message's old words (%s), %v", form, err)
 				}
 			})
@@ -163,7 +163,7 @@ func TestAMessagesOldTextLeavesTheFileAndItsWAL(t *testing.T) {
 				if err := errors.Join(s.Write(t.Context(), seeded(&rowids, said)), s.Close()); err != nil {
 					t.Fatal(err)
 				}
-				if _, held, err := sink.FileHolds(path); err != nil || !held {
+				if _, held, err := sink.FindSentinelInFile(path); err != nil || !held {
 					t.Fatalf("the file holds none of the message to begin with (%v)", err)
 				}
 				if s, err = Open(t.Context(), path); err != nil {
@@ -173,13 +173,13 @@ func TestAMessagesOldTextLeavesTheFileAndItsWAL(t *testing.T) {
 					t.Fatal(err)
 				}
 				// Until a checkpoint the file keeps its pages as they were, and the WAL holds the pages that replace them.
-				if form, held, err := sink.FileHolds(path + "-wal"); err != nil || held {
+				if form, held, err := sink.FindSentinelInFile(path + "-wal"); err != nil || held {
 					t.Errorf("the WAL holds the old text (%s), %v", form, err)
 				}
 				if err := s.Close(); err != nil {
 					t.Fatal(err)
 				}
-				if form, held, err := sink.FileHolds(path); err != nil || held {
+				if form, held, err := sink.FindSentinelInFile(path); err != nil || held {
 					t.Errorf("after a checkpoint, the file holds the old text (%s), %v", form, err)
 				}
 			})

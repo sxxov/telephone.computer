@@ -32,7 +32,7 @@ func (c *client) record(call string) {
 	c.calls = append(c.calls, call)
 }
 
-func (c *client) made() []string {
+func (c *client) listMade() []string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return slices.Clone(c.calls)
@@ -73,7 +73,7 @@ func TestABridgeStartsWithItsLoginsUnconnectedAndStopsWhole(t *testing.T) {
 			t.Errorf("the network reset %d times; want once", resets)
 		}
 		for id, c := range clients {
-			if got := c.made(); !slices.Equal(got, []string{"disconnect"}) {
+			if got := c.listMade(); !slices.Equal(got, []string{"disconnect"}) {
 				t.Errorf("login %s's client took %q; want one disconnect", id, got)
 			}
 		}

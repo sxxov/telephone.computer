@@ -34,7 +34,7 @@ var control = templates.New(store.OpenControl)
 func TestTheGateAdmitsOnlyALiveSession(t *testing.T) {
 	t.Parallel()
 	ctx, f := t.Context(), control.Open(t)
-	live, device, err := disk.SignedIn(ctx, f, "user-1", apiv1.Provider_PROVIDER_DEV)
+	live, device, err := disk.SignIn(ctx, f, "user-1", apiv1.Provider_PROVIDER_DEV)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +69,7 @@ func TestTheGateAdmitsOnlyALiveSession(t *testing.T) {
 			if !errors.Is(err, session.ErrSignIn) {
 				t.Fatalf("the call = %v, want %v", err, session.ErrSignIn)
 			}
-			if form, holds := sink.Holds(err.Error()); holds || strings.Contains(err.Error(), live) {
+			if form, holds := sink.FindSentinel(err.Error()); holds || strings.Contains(err.Error(), live) {
 				t.Errorf("the refusal quotes the session %s: %v", form, err)
 			}
 		})
@@ -112,7 +112,7 @@ func (h heard) GetState(ctx context.Context, _ apiv1server.GetStateRequest) (*ap
 func TestNoHandlerSeesTheSessionToken(t *testing.T) {
 	t.Parallel()
 	ctx, f := t.Context(), control.Open(t)
-	live, _, err := disk.SignedIn(ctx, f, "user-1", apiv1.Provider_PROVIDER_DEV)
+	live, _, err := disk.SignIn(ctx, f, "user-1", apiv1.Provider_PROVIDER_DEV)
 	if err != nil {
 		t.Fatal(err)
 	}

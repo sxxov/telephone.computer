@@ -92,16 +92,16 @@ func makes(t testing.TB, said, content string, check func(body []byte) error, su
 		}
 		return nil
 	}
-	vector := stub.Embeddings(t, embedModel, 1, llm.EmbeddingDims)
+	vector := stub.AnswerEmbeddings(t, embedModel, 1, llm.EmbeddingDims)
 	exchanges := []stub.Exchange{
-		stub.Checked(http.MethodPost, stub.EmbeddingsURL, other, vector),
-		stub.Checked(http.MethodPost, stub.ResponsesURL, extraction, stub.Answer(t, luna, string(answer))),
+		stub.Expect(http.MethodPost, stub.EmbeddingsURL, other, vector),
+		stub.Expect(http.MethodPost, stub.ResponsesURL, extraction, stub.Answer(t, luna, string(answer))),
 	}
 	if content != "" {
-		exchanges = append(exchanges, stub.Checked(http.MethodPost, stub.EmbeddingsURL, other, vector))
+		exchanges = append(exchanges, stub.Expect(http.MethodPost, stub.EmbeddingsURL, other, vector))
 	}
 	return append(exchanges,
-		stub.Checked(http.MethodPost, stub.ResponsesURL, other, stub.Answer(t, luna, replyable)))
+		stub.Expect(http.MethodPost, stub.ResponsesURL, other, stub.Answer(t, luna, replyable)))
 }
 
 // upload is the test window of text from Aisha to the owner, as the device keys it, waiting wait.
@@ -167,7 +167,7 @@ func (h *host) serve(client *http.Client, log *sink.Writer) *chats.Service {
 func (h *host) signedIn(t testing.TB) context.Context {
 	upload, token := h.uploadDevice(t)
 	ctx := context.Background()
-	admitted, err := endpoint.Admitted(ctx, h.control, apiv1connect.SpaceServiceCreateProcedure, token)
+	admitted, err := endpoint.Admit(ctx, h.control, apiv1connect.SpaceServiceCreateProcedure, token)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,11 +182,11 @@ func (h *host) signedIn(t testing.TB) context.Context {
 // uploadDevice signs in on another device and admits its UploadWindow call through the session gate.
 func (h *host) uploadDevice(t testing.TB) (context.Context, string) {
 	ctx := context.Background()
-	token, _, err := disk.SignedIn(ctx, h.control, user, apiv1.Provider_PROVIDER_DEV)
+	token, _, err := disk.SignIn(ctx, h.control, user, apiv1.Provider_PROVIDER_DEV)
 	if err != nil {
 		t.Fatal(err)
 	}
-	admitted, err := endpoint.Admitted(ctx, h.control, apiv1connect.ChatServiceUploadWindowProcedure, token)
+	admitted, err := endpoint.Admit(ctx, h.control, apiv1connect.ChatServiceUploadWindowProcedure, token)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -390,12 +390,12 @@ func TestASpendLimitKeepsTheWindow(t *testing.T) {
 		log := sink.New(t)
 		h := boot(t, t.TempDir(), t.TempDir())
 		ctx := h.signedIn(t)
-		s := h.serve(stub.New(t, stub.Checked(http.MethodPost, stub.EmbeddingsURL,
+		s := h.serve(stub.New(t, stub.Expect(http.MethodPost, stub.EmbeddingsURL,
 			func(http.Header, []byte) error { return nil },
-			stub.JSON(t, http.StatusTooManyRequests, map[string]any{"error": map[string]any{
+			stub.AnswerJSON(t, http.StatusTooManyRequests, map[string]any{"error": map[string]any{
 				"code": "insufficient_quota", "message": sink.Sentinel}}))), log)
 		res, err := s.UploadWindow(ctx, upload(sink.Sentinel, window.WaitMax))
-		if form, holds := sink.Holds(res.String()); err != nil || holds ||
+		if form, holds := sink.FindSentinel(res.String()); err != nil || holds ||
 			time.Duration(res.GetPending().GetRetryAfterMs())*time.Millisecond != chats.SpendRetry || res.GetSummary() != nil {
 			t.Errorf("UploadWindow = %v, %v, holding the content %s; want pending for %v, without it", res, err, form,
 				chats.SpendRetry)
@@ -403,7 +403,7 @@ func TestASpendLimitKeepsTheWindow(t *testing.T) {
 		if used := h.usage(t); used != 0 {
 			t.Errorf("the Space funded %d messages, want none", used)
 		}
-		sink.Clean(t, log, sink.Line(slog.LevelWarn, chats.WaitsForSpend)+`,"err"`)
+		sink.Clean(t, log, sink.FormatLine(slog.LevelWarn, chats.WaitsForSpend)+`,"err"`)
 	})
 }
 
@@ -414,7 +414,7 @@ func TestASpendLimitKeepsTheWindow(t *testing.T) {
 func TestARestartBetweenTheTwoTransactionsAppliesTheReceipt(t *testing.T) {
 	t.Parallel()
 	dir, bucket := t.TempDir(), t.TempDir()
-	killer.Killed(t, dir, func(t testing.TB, dir string) {
+	killer.Crash(t, dir, func(t testing.TB, dir string) {
 		h := boot(t, dir, t.TempDir())
 		ctx := h.signedIn(t)
 		locked, err := sql.Open("sqlite", filepath.Join(dir, store.ControlName))
@@ -433,7 +433,7 @@ func TestARestartBetweenTheTwoTransactionsAppliesTheReceipt(t *testing.T) {
 		if _, err := s.UploadWindow(ctx, upload("Dinner at Rasa at 7?", 0)); err != nil {
 			t.Fatal(err)
 		}
-		<-log.Seen(sink.Line(slog.LevelError, chats.NotProcessed) + `,"err_class"`)
+		<-log.Watch(sink.FormatLine(slog.LevelError, chats.NotProcessed) + `,"err_class"`)
 	})
 	h := boot(t, dir, bucket)
 	ctx := h.signedIn(t)

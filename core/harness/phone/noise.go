@@ -67,9 +67,9 @@ func (state *noiseState) split() (send, receive cipher.AEAD, err error) {
 	return send, receive, err
 }
 
-// handshake runs the server side of the Noise XX handshake and returns the keys that encrypt what the server sends
-// and decrypt what it receives, and the client's login payload.
-func (s *Server) handshake(frames *frameConn) (cipher.AEAD, cipher.AEAD, *waWa6.ClientPayload, error) {
+// answerHandshake runs the server side of the Noise XX handshake and returns the keys that encrypt what the server
+// sends and decrypt what it receives, and the client's login payload.
+func (s *Server) answerHandshake(frames *frameConn) (cipher.AEAD, cipher.AEAD, *waWa6.ClientPayload, error) {
 	var hello waWa6.HandshakeMessage
 	if err := frames.readProto(&hello); err != nil {
 		return nil, nil, nil, err
@@ -87,7 +87,7 @@ func (s *Server) handshake(frames *frameConn) (cipher.AEAD, cipher.AEAD, *waWa6.
 		return nil, nil, nil, err
 	}
 	err := frames.writeProto(&waWa6.HandshakeMessage{ServerHello: &waWa6.HandshakeMessage_ServerHello{
-		Ephemeral: ephemeral.Pub[:], Static: staticCipher, Payload: state.Encrypt(s.certificate()),
+		Ephemeral: ephemeral.Pub[:], Static: staticCipher, Payload: state.Encrypt(s.makeCertificate()),
 	}})
 	if err != nil {
 		return nil, nil, nil, err
@@ -119,10 +119,10 @@ func (s *Server) handshake(frames *frameConn) (cipher.AEAD, cipher.AEAD, *waWa6.
 // handshake checks: wide enough that a client's clock a little off from the fake's still trusts them.
 const certificateValidity = time.Hour
 
-// certificate is the chain the client checks against whatsmeow.WACertPubKey: an intermediate the test root signs,
+// makeCertificate is the chain the client checks against whatsmeow.WACertPubKey: an intermediate the test root signs,
 // and a leaf, signed by the intermediate, naming the server's static key, each valid certificateValidity either side
 // of now.
-func (s *Server) certificate() []byte {
+func (s *Server) makeCertificate() []byte {
 	now := time.Now()
 	notBefore, notAfter := uint64(now.Add(-certificateValidity).Unix()), uint64(now.Add(certificateValidity).Unix())
 	details := func(serial, issuer uint32, key *[32]byte) []byte {
@@ -228,7 +228,7 @@ func (transport *noiseTransport) read() (*waBinary.Node, error) {
 	if err != nil {
 		return nil, err
 	}
-	plain, err := transport.receive.Open(nil, noiseIV(transport.receiveCount), frame, nil)
+	plain, err := transport.receive.Open(nil, makeNoiseIV(transport.receiveCount), frame, nil)
 	transport.receiveCount++
 	if err != nil {
 		return nil, err
@@ -247,13 +247,14 @@ func (transport *noiseTransport) write(node waBinary.Node) error {
 	if err != nil {
 		return err
 	}
-	sealed := transport.send.Seal(nil, noiseIV(transport.sendCount), encoded, nil)
+	sealed := transport.send.Seal(nil, makeNoiseIV(transport.sendCount), encoded, nil)
 	transport.sendCount++
 	return transport.frames.write(sealed)
 }
 
-// noiseIV is a frame's nonce, its counter big-endian at the end, a copy of whatsmeow's unexported socket.generateIV.
-func noiseIV(count uint32) []byte {
+// makeNoiseIV is a frame's nonce, its counter big-endian at the end, a copy of whatsmeow's unexported
+// socket.generateIV.
+func makeNoiseIV(count uint32) []byte {
 	iv := make([]byte, 12)
 	binary.BigEndian.PutUint32(iv[8:], count)
 	return iv

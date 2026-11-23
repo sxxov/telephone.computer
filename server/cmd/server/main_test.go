@@ -196,7 +196,7 @@ func TestADevSignInIsServedThroughTheGate(t *testing.T) {
 	if connect.CodeOf(err) != connect.CodeUnauthenticated {
 		t.Fatalf("List after SignOut = %v, want Unauthenticated", err)
 	}
-	if form, holds := sink.Holds(err.Error()); holds {
+	if form, holds := sink.FindSentinel(err.Error()); holds {
 		t.Errorf("the refusal quotes the session, %s: %v", form, err)
 	}
 	made := &http.Client{Transport: bearer{strings.Repeat(sink.Sentinel, 2)[:len(signedIn.GetSessionToken())]}}
@@ -204,7 +204,7 @@ func TestADevSignInIsServedThroughTheGate(t *testing.T) {
 	if connect.CodeOf(err) != connect.CodeUnauthenticated {
 		t.Fatalf("List with a made-up session = %v, want Unauthenticated", err)
 	}
-	if form, holds := sink.Holds(err.Error()); holds {
+	if form, holds := sink.FindSentinel(err.Error()); holds {
 		t.Errorf("the refusal quotes the made-up session, %s: %v", form, err)
 	}
 	sink.Clean(t, log, `"msg":"call","procedure":"`+apiv1connect.AuthServiceSignOutProcedure+`"`,
@@ -303,7 +303,7 @@ func TestProductionHasNoDevProvider(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "DEV_SIGN_IN_KEY is set, which production refuses") {
 		t.Fatalf("a production boot with a dev key = %v, want it refused", err)
 	}
-	if form, holds := sink.Holds(err.Error()); holds {
+	if form, holds := sink.FindSentinel(err.Error()); holds {
 		t.Errorf("the refusal quotes the key, %s: %v", form, err)
 	}
 	log := sink.New(t)

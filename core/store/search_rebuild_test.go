@@ -293,7 +293,7 @@ func TestRemovingTextDuringSearchRebuildScrubsItsPostingsAndFile(t *testing.T) {
 				defer closeSearchFixture(t, s)
 				startSearchRebuild(t, s)
 				assertIndexedSentinel(t, s, true)
-				if _, held, err := sink.FileHolds(path); err != nil || !held {
+				if _, held, err := sink.FindSentinelInFile(path); err != nil || !held {
 					t.Fatalf("the file holds old text = %t before Erase, error %v", held, err)
 				}
 				if err := s.Erase(t.Context(), func(q *coredb.Queries) error { return tc.remove(q, rowids[tc.rows[0]]) }); err != nil {
@@ -302,7 +302,7 @@ func TestRemovingTextDuringSearchRebuildScrubsItsPostingsAndFile(t *testing.T) {
 				assertIndexedSentinel(t, s, false)
 				assertRebuildMatches(t, s, sink.Sentinel, encoder.SpellWord(8)+sink.Sentinel, 10, nil)
 				for _, p := range []string{path, path + "-wal"} {
-					if form, held, err := sink.FileHolds(p); err != nil || held {
+					if form, held, err := sink.FindSentinelInFile(p); err != nil || held {
 						t.Errorf("after Erase, %s holds old text = %t (%s), error %v", filepath.Base(p), held, form, err)
 					}
 				}
@@ -313,7 +313,7 @@ func TestRemovingTextDuringSearchRebuildScrubsItsPostingsAndFile(t *testing.T) {
 
 func assertIndexedSentinel(t testing.TB, s *Store, want bool) {
 	blocks, err := indexed(t.Context(), s)
-	form, held := sink.Holds(blocks)
+	form, held := sink.FindSentinel(blocks)
 	if err != nil || held != want {
 		t.Fatalf("search segments hold the sentinel = %t (%s), want %t, error %v", held, form, want, err)
 	}

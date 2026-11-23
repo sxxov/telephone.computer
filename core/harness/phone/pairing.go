@@ -85,31 +85,31 @@ type Phone struct {
 	shared       []byte                                             // what the phone's and the companion's ephemeral keys agree on
 }
 
-// Phone gives the fake a phone for user's account, which links each companion that asks it to, in place of any phone
+// AddPhone gives the fake a phone for user's account, which links each companion that asks it to, in place of any phone
 // the fake had. The companion becomes the account's device 1.
-func (s *Server) Phone(user string) *Phone {
-	return s.PhoneWithLID(user, types.JID{User: user + "0", Device: 1, Server: types.HiddenUserServer})
+func (s *Server) AddPhone(user string) *Phone {
+	return s.AddPhoneWithLID(user, types.JID{User: user + "0", Device: 1, Server: types.HiddenUserServer})
 }
 
-// PhoneWithLID is Phone, but the companion it links gets lid, the account's LID with the companion's device, and is
-// that device of user's account.
-func (s *Server) PhoneWithLID(user string, lid types.JID) *Phone {
-	phone := s.newPhone(user, lid)
+// AddPhoneWithLID is AddPhone, but the companion it links gets lid, the account's LID with the companion's device, and
+// is that device of user's account.
+func (s *Server) AddPhoneWithLID(user string, lid types.JID) *Phone {
+	phone := s.makePhone(user, lid)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.phone = phone
 	return phone
 }
 
-// newPhone is the phone of user's account, whose companion gets lid, its store saved as the account's device 0.
-func (s *Server) newPhone(user string, lid types.JID) *Phone {
+// makePhone is the phone of user's account, whose companion gets lid, its store saved as the account's device 0.
+func (s *Server) makePhone(user string, lid types.JID) *Phone {
 	s.t.Helper()
-	device := s.container().NewDevice()
+	device := s.openContainer().NewDevice()
 	s.saveLinkedDevice(device, types.NewJID(user, types.DefaultUserServer), device.IdentityKey)
 	return &Phone{server: s, user: user, lid: lid, store: device}
 }
 
-func (s *Server) phoneOf() *Phone {
+func (s *Server) findPhone() *Phone {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.phone
@@ -119,13 +119,13 @@ func (s *Server) phoneOf() *Phone {
 // With no phone, such a device is refused.
 func (s *Server) greet(transport *noiseTransport, payload *waWa6.ClientPayload, lid types.JID) error {
 	if payload.GetDevicePairingData() == nil {
-		attrs := waBinary.Attrs{"t": now()}
+		attrs := waBinary.Attrs{"t": formatNow()}
 		if !lid.IsEmpty() {
 			attrs["lid"] = lid
 		}
 		return transport.write(waBinary.Node{Tag: "success", Attrs: attrs})
 	}
-	phone := s.phoneOf()
+	phone := s.findPhone()
 	if phone == nil {
 		return errors.New("a device that is not linked asked to pair: the fake has no phone to pair it")
 	}
@@ -143,9 +143,9 @@ func (s *Server) greet(transport *noiseTransport, payload *waWa6.ClientPayload, 
 	}, Content: []waBinary.Node{{Tag: "pair-device", Content: refs}}})
 }
 
-// Asked is what the companion that last asked the phone to pair told it of itself (its device properties), the full
+// ReadAsked is what the companion that last asked the phone to pair told it of itself (its device properties), the full
 // sync it asks for among them; nil before any companion has asked.
-func (p *Phone) Asked() (*waCompanionReg.DeviceProps, error) {
+func (p *Phone) ReadAsked() (*waCompanionReg.DeviceProps, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.registration == nil {
@@ -160,7 +160,7 @@ func (p *Phone) Asked() (*waCompanionReg.DeviceProps, error) {
 // as WhatsApp's server sends it. Any other query in the md namespace, or one with no phone to answer it, is a bad
 // request.
 func (p *Phone) register(transport *noiseTransport, query *waBinary.Node) error {
-	result := resultOf(query)
+	result := makeResult(query)
 	registration, ok := query.GetOptionalChildByTag("link_code_companion_reg")
 	if p == nil || !ok {
 		return transport.write(queryError(result, "400", "bad-request"))
@@ -169,7 +169,7 @@ func (p *Phone) register(transport *noiseTransport, query *waBinary.Node) error 
 	defer p.mu.Unlock()
 	switch registration.Attrs["stage"] {
 	case "companion_hello":
-		sealed := childBytes(&registration, "link_code_pairing_wrapped_companion_ephemeral_pub")
+		sealed := readChildBytes(&registration, "link_code_pairing_wrapped_companion_ephemeral_pub")
 		if len(sealed) != sealedLength {
 			return transport.write(queryError(result, "400", "bad-request"))
 		}
@@ -179,7 +179,7 @@ func (p *Phone) register(transport *noiseTransport, query *waBinary.Node) error 
 			Content: []waBinary.Node{{Tag: "link_code_pairing_ref", Content: p.ref}}}}
 		return transport.write(result)
 	case "companion_finish":
-		success, err := p.success(childBytes(&registration, "link_code_pairing_wrapped_key_bundle"))
+		success, err := p.makeSuccess(readChildBytes(&registration, "link_code_pairing_wrapped_key_bundle"))
 		if err != nil {
 			return transport.write(queryError(result, "400", "bad-request"))
 		}
@@ -197,7 +197,7 @@ func (p *Phone) EnterCode(code string) error {
 	if p.transport == nil || p.sealed == nil {
 		return errors.New("phone: no companion has asked for a code")
 	}
-	opened, err := codeCipher(code, p.sealed)
+	opened, err := makeCodeCipher(code, p.sealed)
 	if err != nil {
 		return err
 	}
@@ -205,12 +205,12 @@ func (p *Phone) EnterCode(code string) error {
 	if p.shared, err = agree(ephemeral.Priv[:], opened[keyLength+ivLength:]); err != nil {
 		return err
 	}
-	sealed, err := codeCipher(code, append(random.Bytes(keyLength+ivLength), ephemeral.Pub[:]...))
+	sealed, err := makeCodeCipher(code, append(random.Bytes(keyLength+ivLength), ephemeral.Pub[:]...))
 	if err != nil {
 		return err
 	}
 	return p.transport.write(waBinary.Node{Tag: "notification", Attrs: waBinary.Attrs{
-		"from": types.ServerJID, "id": "primary-hello", "type": "link_code_companion_reg", "t": now(),
+		"from": types.ServerJID, "id": "primary-hello", "type": "link_code_companion_reg", "t": formatNow(),
 	}, Content: []waBinary.Node{{Tag: "link_code_companion_reg", Attrs: waBinary.Attrs{"stage": "primary_hello"},
 		Content: []waBinary.Node{
 			{Tag: "link_code_pairing_wrapped_primary_ephemeral_pub", Content: sealed},
@@ -241,7 +241,7 @@ func (p *Phone) Scan(qr string) error {
 	if p.transport == nil || !slices.Contains(p.refs, fields[0]) {
 		return errors.New("phone: no companion was offered this QR code")
 	}
-	success, err := p.pairSuccess(secret, companion)
+	success, err := p.makePairSuccess(secret, companion)
 	if err != nil {
 		return err
 	}
@@ -257,13 +257,13 @@ func (p *Phone) RotateQR() error {
 		return errors.New("phone: no companion is pairing")
 	}
 	return p.transport.write(waBinary.Node{Tag: "notification", Attrs: waBinary.Attrs{
-		"from": types.ServerJID, "id": "companion-reg-refresh", "type": "companion_reg_refresh", "t": now(),
+		"from": types.ServerJID, "id": "companion-reg-refresh", "type": "companion_reg_refresh", "t": formatNow(),
 	}, Content: []waBinary.Node{{Tag: "pair-device-rotate-qr"}}})
 }
 
-// success opens the companion's key bundle, derives the secret the companion derived, and makes the pair-success
+// makeSuccess opens the companion's key bundle, derives the secret the companion derived, and makes the pair-success
 // query that hands the companion its signed identity. p.mu is held.
-func (p *Phone) success(bundle []byte) (waBinary.Node, error) {
+func (p *Phone) makeSuccess(bundle []byte) (waBinary.Node, error) {
 	companion, randomness, err := openBundle(p.shared, bundle)
 	if err != nil {
 		return waBinary.Node{}, err
@@ -274,19 +274,19 @@ func (p *Phone) success(bundle []byte) (waBinary.Node, error) {
 	}
 	secret := hkdfutil.SHA256(bytes.Join([][]byte{p.shared, identities, randomness}, nil), nil, []byte(secretInfo),
 		keyLength)
-	return p.pairSuccess(secret, companion)
+	return p.makePairSuccess(secret, companion)
 }
 
-// pairSuccess is the query that hands the companion whose identity key is companion its identity, signed by the
+// makePairSuccess is the query that hands the companion whose identity key is companion its identity, signed by the
 // account and under secret, as the account's device p.lid names; and it links the companion, from the keys of its
 // registration payload. p.mu is held.
-func (p *Phone) pairSuccess(secret, companion []byte) (waBinary.Node, error) {
-	identity, err := signedIdentity(p.store.IdentityKey, secret, companion)
+func (p *Phone) makePairSuccess(secret, companion []byte) (waBinary.Node, error) {
+	identity, err := signIdentity(p.store.IdentityKey, secret, companion)
 	if err != nil {
 		return waBinary.Node{}, err
 	}
 	jid := types.JID{User: p.user, Device: p.lid.Device, Server: types.DefaultUserServer}
-	bundle, err := registered(p.registration, p.lid)
+	bundle, err := buildRegisteredBundle(p.registration, p.lid)
 	if err == nil {
 		err = p.link(jid, bundle)
 	}
@@ -295,7 +295,7 @@ func (p *Phone) pairSuccess(secret, companion []byte) (waBinary.Node, error) {
 	}
 	device := waBinary.Attrs{"jid": jid, "lid": p.lid}
 	return waBinary.Node{Tag: "iq", Attrs: waBinary.Attrs{
-		"from": types.ServerJID, "id": "pair-success", "type": "set", "xmlns": "md", "t": now(),
+		"from": types.ServerJID, "id": "pair-success", "type": "set", "xmlns": "md", "t": formatNow(),
 	}, Content: []waBinary.Node{{Tag: "pair-success", Content: []waBinary.Node{
 		{Tag: "device-identity", Content: identity},
 		{Tag: "platform", Attrs: waBinary.Attrs{"name": "android"}},
@@ -304,10 +304,10 @@ func (p *Phone) pairSuccess(secret, companion []byte) (waBinary.Node, error) {
 	}}}}, nil
 }
 
-// signedIdentity is the container the companion checks: the identity the phone signs over the companion's identity
+// signIdentity is the container the companion checks: the identity the phone signs over the companion's identity
 // key, under an HMAC keyed with the secret both sides derive.
-func signedIdentity(phone *keys.KeyPair, secret, companion []byte) ([]byte, error) {
-	identity, err := accountSigned(phone, companion)
+func signIdentity(phone *keys.KeyPair, secret, companion []byte) ([]byte, error) {
+	identity, err := signAccount(phone, companion)
 	if err != nil {
 		return nil, err
 	}
@@ -320,10 +320,10 @@ func signedIdentity(phone *keys.KeyPair, secret, companion []byte) ([]byte, erro
 	return proto.Marshal(&waAdv.ADVSignedDeviceIdentityHMAC{Details: signed, HMAC: mac.Sum(nil)})
 }
 
-// codeCipher seals or opens a key under the pairing code: sealed is the salt, the IV and the key, and the result the
-// same with the key XORed with the AES-CTR stream under the code's key, so sealing an opened key opens it. sealed is
-// sealedLength bytes long: register holds the companion's to it.
-func codeCipher(code string, sealed []byte) ([]byte, error) {
+// makeCodeCipher seals or opens a key under the pairing code: sealed is the salt, the IV and the key, and the result
+// the same with the key XORed with the AES-CTR stream under the code's key, so sealing an opened key opens it. sealed
+// is sealedLength bytes long: register holds the companion's to it.
+func makeCodeCipher(code string, sealed []byte) ([]byte, error) {
 	key, err := pbkdf2.Key(sha256.New, code, sealed[:keyLength], codeIterations, keyLength)
 	if err != nil {
 		return nil, err
@@ -368,10 +368,10 @@ func agree(private, public []byte) ([]byte, error) {
 	return key.ECDH(peer)
 }
 
-func childBytes(node *waBinary.Node, tag string) []byte {
+func readChildBytes(node *waBinary.Node, tag string) []byte {
 	content, _ := node.GetChildByTag(tag).Content.([]byte)
 	return content
 }
 
-// now is the time a node of WhatsApp's server carries, in Unix seconds.
-func now() string { return strconv.FormatInt(time.Now().Unix(), 10) }
+// formatNow is the time a node of WhatsApp's server carries, in Unix seconds.
+func formatNow() string { return strconv.FormatInt(time.Now().Unix(), 10) }

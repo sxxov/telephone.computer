@@ -57,7 +57,7 @@ func TestDeletingAChatOrAccountErasesItsContentWithTheStoreOpen(t *testing.T) {
 			}
 			files := []string{path, path + "-wal"}
 			for _, file := range files {
-				if _, held, err := sink.FileHolds(file); err != nil || !held {
+				if _, held, err := sink.FindSentinelInFile(file); err != nil || !held {
 					t.Fatalf("%s holds none of the marker before deletion (%v)", filepath.Base(file), err)
 				}
 			}
@@ -69,7 +69,7 @@ func TestDeletingAChatOrAccountErasesItsContentWithTheStoreOpen(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, file := range files {
-				if form, held, err := sink.FileHolds(file); err != nil || held {
+				if form, held, err := sink.FindSentinelInFile(file); err != nil || held {
 					t.Errorf("%s after deletion holds marker: %t (%s), error: %v", filepath.Base(file), held, form, err)
 				}
 			}
@@ -122,14 +122,14 @@ func TestADeletedMessagesTextLeavesCoreSQLiteAndItsWAL(t *testing.T) {
 			if err := b.send(tc.arrive...); err != nil {
 				t.Fatal(err)
 			}
-			if _, held, err := sink.FileHolds(path + "-wal"); err != nil || !held {
+			if _, held, err := sink.FindSentinelInFile(path + "-wal"); err != nil || !held {
 				t.Fatalf("the WAL holds none of the message to begin with (%v)", err)
 			}
 			if err := b.send(tc.deleted); err != nil {
 				t.Fatal(err)
 			}
 			for _, p := range []string{path, path + "-wal"} {
-				if form, held, err := sink.FileHolds(p); err != nil || held {
+				if form, held, err := sink.FindSentinelInFile(p); err != nil || held {
 					t.Errorf("once the delete is handled, %s holds the text (%s), %v", filepath.Base(p), form, err)
 				}
 			}

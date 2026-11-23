@@ -97,9 +97,9 @@ func newBench(ctx context.Context, open func() *sqltx.File, client *http.Client)
 	b.s = New(stores, b.f, tokens, trusted.Roots(), client, logger)
 	calls := map[string]*context.Context{ana: &b.ana, ben: &b.ben, eve: new(context.Context)}
 	for _, user := range []string{ana, ben, eve} {
-		token, _, err := disk.SignedIn(ctx, b.f, user, apiv1.Provider_PROVIDER_APPLE)
+		token, _, err := disk.SignIn(ctx, b.f, user, apiv1.Provider_PROVIDER_APPLE)
 		if err == nil {
-			*calls[user], err = endpoint.Admitted(ctx, b.f, apiv1connect.BillingServiceVerifyPurchaseProcedure, token)
+			*calls[user], err = endpoint.Admit(ctx, b.f, apiv1connect.BillingServiceVerifyPurchaseProcedure, token)
 		}
 		if err != nil {
 			return nil, err
@@ -121,7 +121,7 @@ func newBench(ctx context.Context, open func() *sqltx.File, client *http.Client)
 					return err
 				}
 			}
-			if err := handler.Member(ctx, tx, m.space, m.user, m.role, int64(i)); err != nil {
+			if err := handler.AddMember(ctx, tx, m.space, m.user, m.role, int64(i)); err != nil {
 				return err
 			}
 		}

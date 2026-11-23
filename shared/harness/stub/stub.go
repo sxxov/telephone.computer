@@ -46,24 +46,24 @@ func Post(url, body string, response Response) Exchange {
 	return Exchange{Request: Request{Method: http.MethodPost, URL: url, Body: Body(body)}, Response: response}
 }
 
-// Checked is the exchange of a request to url by method, whatever its body, that check passes, answered by response.
+// Expect is the exchange of a request to url by method, whatever its body, that check passes, answered by response.
 // check sees the request's header and body and may see requests another exchange takes, so it changes nothing; its
 // error is its reason, which fails the test when no exchange takes the request. It is for a body that differs on every
 // send, such as one holding a random id or the time it was sent: any other is matched whole, as Post's is.
-func Checked(method, url string, check func(header http.Header, body []byte) error, response Response) Exchange {
+func Expect(method, url string, check func(header http.Header, body []byte) error, response Response) Exchange {
 	return Exchange{Request: Request{Method: method, URL: url}, Response: response, check: check}
 }
 
-// Hung is e from a server that never answers: the request it takes waits until its context ends, and fails with the
+// Hold is e from a server that never answers: the request it takes waits until its context ends, and fails with the
 // context's error, as a request to a host that accepted the connection and went silent does.
-func Hung(e Exchange) Exchange {
+func Hold(e Exchange) Exchange {
 	e.hung = true
 	return e
 }
 
-// Lines reads file, a test's expected request bodies one a line, as the code it ports printed them, and fails unless
-// the file holds want lines.
-func Lines(file string, want int) ([]string, error) {
+// ReadLines reads file, a test's expected request bodies one a line, as the code it ports printed them, and fails
+// unless the file holds want lines.
+func ReadLines(file string, want int) ([]string, error) {
 	data, err := os.ReadFile(file)
 	if err != nil {
 		return nil, err
@@ -111,7 +111,7 @@ func (b *Body) UnmarshalJSON(data []byte) error {
 	return err
 }
 
-func (b Body) equal(other []byte) bool {
+func (b Body) matches(other []byte) bool {
 	return bytes.Equal(compact(b), compact(other))
 }
 
@@ -131,7 +131,7 @@ func compact(b []byte) []byte {
 func New(t testing.TB, exchanges ...Exchange) *http.Client {
 	t.Helper()
 	s := &stub{t: t, pending: slices.Clone(exchanges)}
-	t.Cleanup(s.unanswered)
+	t.Cleanup(s.failUnanswered)
 	return &http.Client{Transport: s}
 }
 
@@ -145,14 +145,14 @@ type Sent struct {
 	Body          string
 }
 
-// SentTo is each request c was sent so far, in order, whether or not an exchange took it. c is a client New or
-// Cassette returned: any other is a programming error, and SentTo panics.
-func SentTo(c *http.Client) []Sent {
-	k, ok := c.Transport.(interface{ kept() []Sent })
+// ListSent is each request c was sent so far, in order, whether or not an exchange took it. c is a client New or
+// Cassette returned: any other is a programming error, and ListSent panics.
+func ListSent(c *http.Client) []Sent {
+	k, ok := c.Transport.(interface{ list() []Sent })
 	if !ok {
 		panic("stub: SentTo takes a client New or Cassette returned")
 	}
-	return k.kept()
+	return k.list()
 }
 
 // keeping keeps what SentTo reads of each request a transport is sent.
@@ -169,7 +169,7 @@ func (k *keeping) keep(req *http.Request, body []byte) {
 	})
 }
 
-func (k *keeping) kept() []Sent {
+func (k *keeping) list() []Sent {
 	k.keptMu.Lock()
 	defer k.keptMu.Unlock()
 	return slices.Clone(k.sent)
@@ -196,7 +196,7 @@ func (s *stub) RoundTrip(req *http.Request) (*http.Response, error) {
 		<-req.Context().Done()
 		return nil, context.Cause(req.Context())
 	}
-	return e.Response.http(req), nil
+	return e.Response.build(req), nil
 }
 
 // take takes the exchange req, sent with body, takes, or fails the test and says why none does.
@@ -209,7 +209,7 @@ func (s *stub) take(req *http.Request, body []byte) (Exchange, error) {
 		if e.Request.Method != req.Method || e.Request.URL != url {
 			continue
 		}
-		if e.check == nil && !e.Request.Body.equal(body) {
+		if e.check == nil && !e.Request.Body.matches(body) {
 			expects = append(expects, string(e.Request.Body))
 			continue
 		}
@@ -259,7 +259,7 @@ func (r *Restartable) RoundTrip(req *http.Request) (*http.Response, error) {
 	return stub.RoundTrip(req)
 }
 
-func (s *stub) unanswered() {
+func (s *stub) failUnanswered() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, e := range s.pending {
@@ -267,7 +267,7 @@ func (s *stub) unanswered() {
 	}
 }
 
-func (r Response) http(req *http.Request) *http.Response {
+func (r Response) build(req *http.Request) *http.Response {
 	header := r.Header.Clone()
 	if header == nil {
 		header = http.Header{}
@@ -290,12 +290,12 @@ func read(body io.ReadCloser) ([]byte, error) {
 
 var record = flag.Bool("record", false, "stub: send each cassette's requests to the network, and rewrite the cassette")
 
-// Cassette returns a client that answers from the cassette file as New answers its exchanges. Under -record it
+// ReplayCassette returns a client that answers from the cassette file as New answers its exchanges. Under -record it
 // sends each request to the network instead and, when the test ends, writes what was sent and answered to file,
 // scrubbed of every request header's value but publicHeaders' and of every response header but keptHeaders. It
 // refuses to record a URL whose query may hold a credential. It records over direct's transport, never through a
 // proxy the environment names, as the product's clients connect.
-func Cassette(t testing.TB, file string) *http.Client {
+func ReplayCassette(t testing.TB, file string) *http.Client {
 	t.Helper()
 	if *record {
 		live := direct.Transport()

@@ -97,7 +97,7 @@ func TestAPhotoIsDecodedWithinThePhonesMemory(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				sent := played.server.Sent()
+				sent := played.server.ListSends()
 				if !tc.sent && len(sent) != 0 {
 					t.Errorf("the connector sent %+v; want nothing", sent)
 				} else if tc.sent && (len(sent) != 1 || sent[0].Message.GetImageMessage() == nil ||

@@ -24,13 +24,13 @@ func TestNetworkSQLiteErasesDeletedContent(t *testing.T) {
 	if _, err := db.ExecContext(ctx, `INSERT INTO history VALUES (?)`, body); err != nil {
 		t.Fatal(err)
 	}
-	if _, held, err := sink.FileHolds(path + "-wal"); err != nil || !held {
+	if _, held, err := sink.FindSentinelInFile(path + "-wal"); err != nil || !held {
 		t.Fatalf("the WAL holds none of the marker before deletion (%v)", err)
 	}
 	if _, err := db.ExecContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`); err != nil {
 		t.Fatal(err)
 	}
-	if _, held, err := sink.FileHolds(path); err != nil || !held {
+	if _, held, err := sink.FindSentinelInFile(path); err != nil || !held {
 		t.Fatalf("the database holds none of the marker after checkpointing (%v)", err)
 	}
 	if _, err := db.ExecContext(ctx, `DELETE FROM history`); err != nil {
@@ -40,7 +40,7 @@ func TestNetworkSQLiteErasesDeletedContent(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, file := range []string{path, path + "-wal"} {
-		if form, held, err := sink.FileHolds(file); err != nil || held {
+		if form, held, err := sink.FindSentinelInFile(file); err != nil || held {
 			t.Errorf("%s after deletion and close holds marker: %t (%s), error: %v", filepath.Base(file), held, form, err)
 		}
 	}

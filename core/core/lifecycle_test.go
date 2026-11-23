@@ -250,8 +250,8 @@ func refresh(d time.Duration) step {
 	return func(c *Core, _, _ *client) error { return wake(c, "", d) }
 }
 
-// connectivity reports the device's connectivity.
-func connectivity(online bool) step {
+// reportConnectivity reports the device's connectivity.
+func reportConnectivity(online bool) step {
 	return func(c *Core, _, _ *client) error {
 		_, err := c.NetworkChanged(context.Background(), &corev1.NetworkChangedRequest{Online: online})
 		return err
@@ -517,7 +517,7 @@ var scenarios = map[string]scenario{
 			if !errors.Is(err, errPass) {
 				return fmt.Errorf("Wake = %v; want errPass", err)
 			}
-			if form, ok := sink.Holds(err.Error()); ok {
+			if form, ok := sink.FindSentinel(err.Error()); ok {
 				return fmt.Errorf("Wake's error holds the connector's text, %s", form)
 			}
 			return nil
@@ -627,15 +627,15 @@ var scenarios = map[string]scenario{
 	},
 	// A connection made on the old network is dead.
 	"back online in the foreground, every connection is reset at once": {
-		steps: []step{foreground, connectivity(true)},
+		steps: []step{foreground, reportConnectivity(true)},
 		a:     []string{"connect@0s", "reset@0s"}, b: []string{"connect@0s", "reset@0s"},
 	},
 	"back online in the background, the core waits": {
-		steps: []step{foreground, background(0), connectivity(true)},
+		steps: []step{foreground, background(0), reportConnectivity(true)},
 		a:     []string{"connect@0s", "disconnect@0s"}, b: []string{"connect@0s", "disconnect@0s"},
 	},
 	"offline, Foreground connects but probes nothing": {
-		steps: []step{connectivity(false), foreground, foreground},
+		steps: []step{reportConnectivity(false), foreground, foreground},
 		a:     []string{"connect@0s"}, b: []string{"connect@0s"},
 	},
 }

@@ -33,7 +33,7 @@ const (
 // sender is a Sender for a service account holding a new RSA key, reaching Google through exchanges, each given the
 // key's public half, which the token endpoint checks an assertion with.
 func sender(t *testing.T, exchanges ...func(*rsa.PublicKey) stub.Exchange) (*fcm.Sender, *http.Client) {
-	cfg, pub := firebase.Config(t)
+	cfg, pub := firebase.MakeConfig(t)
 	stubbed := make([]stub.Exchange, 0, len(exchanges))
 	for _, e := range exchanges {
 		stubbed = append(stubbed, e(pub))
@@ -47,7 +47,7 @@ func sender(t *testing.T, exchanges ...func(*rsa.PublicKey) stub.Exchange) (*fcm
 // valid for lifetime.
 func granted(access string, lifetime time.Duration) func(*rsa.PublicKey) stub.Exchange {
 	return func(pub *rsa.PublicKey) stub.Exchange {
-		return stub.Checked(http.MethodPost, tokenURI, func(_ http.Header, body []byte) error {
+		return stub.Expect(http.MethodPost, tokenURI, func(_ http.Header, body []byte) error {
 			form, err := url.ParseQuery(string(body))
 			if err != nil || form.Get("grant_type") != "urn:ietf:params:oauth:grant-type:jwt-bearer" {
 				return fmt.Errorf("not a JWT-bearer grant: %s, %v", body, err)
@@ -106,7 +106,7 @@ func TestSendRingsTheTokenAsTheServiceAccount(t *testing.T) {
 		}
 	}
 	var auth []string
-	for _, req := range stub.SentTo(client) {
+	for _, req := range stub.ListSent(client) {
 		if req.URL == sendURL {
 			auth = append(auth, req.Authorization)
 		}
@@ -158,7 +158,7 @@ func TestASendTellsATokenNoInstallTakesFromARefusal(t *testing.T) {
 			if err == nil || errors.Is(err, fcm.ErrGone) != tc.gone {
 				t.Fatalf("Send = %v, want an error that is ErrGone: %t", err, tc.gone)
 			}
-			if form, holds := sink.Holds(err.Error()); holds {
+			if form, holds := sink.FindSentinel(err.Error()); holds {
 				t.Errorf("the error quotes the answer, %s: %v", form, err)
 			}
 		})
@@ -184,11 +184,11 @@ func TestAMalformedRedirectDoesNotQuoteTheDoorbell(t *testing.T) {
 	if !errors.As(err, &redirectErr) {
 		t.Fatal("Send did not preserve the redirect error")
 	}
-	if _, holds := sink.Holds(redirectErr.Error()); !holds {
+	if _, holds := sink.FindSentinel(redirectErr.Error()); !holds {
 		t.Fatal("net/http's redirect error did not quote the doorbell")
 	}
 	for _, output := range []string{err.Error(), fmt.Sprintf("%+v", err), fmt.Sprintf("%#v", err)} {
-		if form, holds := sink.Holds(output); holds {
+		if form, holds := sink.FindSentinel(output); holds {
 			t.Errorf("the returned error quotes the doorbell, %s", form)
 		}
 	}
@@ -226,7 +226,7 @@ func TestOnlyAnUnauthorizedSendExchangesAnew(t *testing.T) {
 // service account's key.
 func TestPrintingASenderShowsNoCredential(t *testing.T) {
 	t.Parallel()
-	cfg, pub := firebase.Config(t)
+	cfg, pub := firebase.MakeConfig(t)
 	client := stub.New(t, granted("ya29."+sink.Sentinel, time.Hour)(pub), sent("tok-1", http.StatusOK, delivered)(pub))
 	s := fcm.New(cfg, client)
 	if err := s.Send(t.Context(), "tok-1", "abc", &apiv1.Doorbell{Login: "abc"}); err != nil {
@@ -238,7 +238,7 @@ func TestPrintingASenderShowsNoCredential(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, printed := range []string{fmt.Sprintf("%v", s), fmt.Sprintf("%+v", s), fmt.Sprintf("%#v", s), string(encoded)} {
-		if form, holds := sink.Holds(printed); holds {
+		if form, holds := sink.FindSentinel(printed); holds {
 			t.Errorf("printing a Sender shows its access token, %s: %s", form, printed)
 		}
 		for line := range strings.Lines(sensitive.RevealSecret(cfg.Account.Key)) {

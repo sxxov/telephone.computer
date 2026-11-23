@@ -35,7 +35,7 @@ func TestAConnectClientReadsAConnectErrorAsTheServersRefusal(t *testing.T) {
 func TestAConnectClientGetsGetURLsURL(t *testing.T) {
 	t.Parallel()
 	req := wrapperspb.String("a message the query carries")
-	url, err := GetURL(api, "/test.v1.TestService/Get", req)
+	url, err := FormatGetURL(api, "/test.v1.TestService/Get", req)
 	if err != nil {
 		t.Fatal(err)
 	}

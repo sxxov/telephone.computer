@@ -30,7 +30,7 @@ import (
 // the phone-sends case's message ids or users survive. The report counts no lost observation.
 func TestARecordingConnectorsClientRecordsEachEventUnderTheRecordingsOwnKey(t *testing.T) {
 	t.Parallel()
-	entries, err := replay.ReadRecording(bytes.NewReader(recordings.Case(t, "whatsapp", "phone-sends")))
+	entries, err := replay.ReadRecording(bytes.NewReader(recordings.ReadCase(t, "whatsapp", "phone-sends")))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -279,12 +279,12 @@ func TestAHistoryNotificationsChunkIsFetchedAndRecordedAfterIt(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
-				inline, uploaded, chunk, err := notified(recordings.Case(t, "whatsapp", "pairing-history"))
+				inline, uploaded, chunk, err := notified(recordings.ReadCase(t, "whatsapp", "pairing-history"))
 				if err != nil {
 					t.Fatal(err)
 				}
 				server := phone.New(t)
-				client := server.Linked("15550000001")
+				client := server.Link("15550000001")
 				connector := &wa.WhatsAppConnector{}
 				var out bytes.Buffer
 				tap, err := Record(connector, &out)

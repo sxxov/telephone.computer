@@ -25,9 +25,9 @@ func exchange(method, url, body string, status int, answer string) Exchange {
 	return Exchange{Request: Request{method, url, Body(body)}, Response: Response{Status: status, Body: Body(answer)}}
 }
 
-// holding is a check that passes a JSON request whose body holds part, whatever else it holds. It names the field it
-// refuses, never a header's value, which may be a credential.
-func holding(part string) func(http.Header, []byte) error {
+// expectHolding is a check that passes a JSON request whose body holds part, whatever else it holds. It names the field
+// it refuses, never a header's value, which may be a credential.
+func expectHolding(part string) func(http.Header, []byte) error {
 	return func(header http.Header, body []byte) error {
 		if kind := header.Get("Content-Type"); kind != "application/json" {
 			return fmt.Errorf("Content-Type %q, want application/json", kind)
@@ -39,8 +39,8 @@ func holding(part string) func(http.Header, []byte) error {
 	}
 }
 
-// answered is an answer of status with a text body.
-func answered(status int, text string) Response { return Response{Status: status, Body: Body(text)} }
+// makeAnswer is an answer of status with a text body.
+func makeAnswer(status int, text string) Response { return Response{Status: status, Body: Body(text)} }
 
 var stubCases = map[string]struct {
 	expect  []Exchange
@@ -89,37 +89,37 @@ var stubCases = map[string]struct {
 		errors: []string{"expected GET " + api + ", which the test never sent"},
 	},
 	"a checked exchange takes any body its check passes, seeing the header too": {
-		expect: []Exchange{Checked("POST", api, holding(`"a":1`), answered(201, "made"))},
+		expect: []Exchange{Expect("POST", api, expectHolding(`"a":1`), makeAnswer(201, "made"))},
 		send:   []Request{{"POST", api, Body(`{"id":"7f3e","a":1}`)}}, answers: []string{"201 made"},
 	},
 	"a body every check refuses fails, with each check's reason": {
-		expect: []Exchange{Checked("POST", api, holding(`"a":1`), answered(201, "made")),
-			Checked("POST", api, holding(`"b":1`), answered(201, "made"))},
+		expect: []Exchange{Expect("POST", api, expectHolding(`"a":1`), makeAnswer(201, "made")),
+			Expect("POST", api, expectHolding(`"b":1`), makeAnswer(201, "made"))},
 		send: []Request{{"POST", api, Body(`{"c":1}`)}}, answers: []string{"error"},
 		errors: []string{`POST ` + api + ` passes no check: {"c":1} does not hold "a":1; {"c":1} does not hold "b":1`,
 			"never sent", "never sent"},
 	},
 	"a checked request takes the first exchange whose check passes": {
-		expect: []Exchange{Checked("POST", api, holding("a"), answered(200, "one")),
-			Checked("POST", api, holding("b"), answered(200, "two"))},
+		expect: []Exchange{Expect("POST", api, expectHolding("a"), makeAnswer(200, "one")),
+			Expect("POST", api, expectHolding("b"), makeAnswer(200, "two"))},
 		send:    []Request{{"POST", api, Body(`{"b":1}`)}, {"POST", api, Body(`{"a":1}`)}},
 		answers: []string{"200 two", "200 one"},
 	},
 	"requests two checks pass are answered in order": {
-		expect: []Exchange{Checked("POST", api, holding("a"), answered(200, "one")),
-			Checked("POST", api, holding("a"), answered(200, "two"))},
+		expect: []Exchange{Expect("POST", api, expectHolding("a"), makeAnswer(200, "one")),
+			Expect("POST", api, expectHolding("a"), makeAnswer(200, "two"))},
 		send:    []Request{{"POST", api, Body(`{"a":1}`)}, {"POST", api, Body(`{"a":2}`)}},
 		answers: []string{"200 one", "200 two"},
 	},
 	"a body no exchange takes names what each wants": {
 		expect: []Exchange{exchange("POST", api, `{"a":1}`, 200, ""),
-			Checked("POST", api, holding(`"b":1`), answered(200, ""))},
+			Expect("POST", api, expectHolding(`"b":1`), makeAnswer(200, ""))},
 		send: []Request{{"POST", api, Body(`{"c":1}`)}}, answers: []string{"error"},
 		errors: []string{"POST " + api + " sent the body\n{\"c\":1}\nbut the stub expects\n{\"a\":1}\nand passes no " +
 			`check: {"c":1} does not hold "b":1`, "never sent", "never sent"},
 	},
 	"a checked exchange matches its method and URL": {
-		expect: []Exchange{Checked("POST", api, holding("a"), answered(200, ""))},
+		expect: []Exchange{Expect("POST", api, expectHolding("a"), makeAnswer(200, ""))},
 		send:   []Request{{"POST", api + "/1", Body(`{"a":1}`)}}, answers: []string{"error"},
 		errors: []string{"unexpected POST " + api + "/1", "expected POST " + api + ", which the test never sent"},
 	},
@@ -132,13 +132,13 @@ func TestLinesReadsEachBodyAndCountsThem(t *testing.T) {
 	if err := os.WriteFile(file, []byte("{\"a\":1}\n{\"b\":2}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if lines, err := Lines(file, 2); err != nil || !slices.Equal(lines, []string{`{"a":1}`, `{"b":2}`}) {
+	if lines, err := ReadLines(file, 2); err != nil || !slices.Equal(lines, []string{`{"a":1}`, `{"b":2}`}) {
 		t.Errorf("Lines = %q, %v; want both bodies", lines, err)
 	}
-	if _, err := Lines(file, 3); err == nil || !strings.Contains(err.Error(), "has 2 lines, want 3") {
+	if _, err := ReadLines(file, 3); err == nil || !strings.Contains(err.Error(), "has 2 lines, want 3") {
 		t.Errorf("Lines of 3 = %v, want it to say the file has 2", err)
 	}
-	if _, err := Lines(filepath.Join(t.TempDir(), "none.txt"), 1); err == nil {
+	if _, err := ReadLines(filepath.Join(t.TempDir(), "none.txt"), 1); err == nil {
 		t.Error("Lines of a missing file did not fail")
 	}
 }
@@ -189,7 +189,7 @@ func TestAHungExchangeWaitsUntilTheRequestEnds(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		stubbed := &sink.T{TB: t}
-		client := New(stubbed, Hung(exchange("GET", api, "", 200, "never")))
+		client := New(stubbed, Hold(exchange("GET", api, "", 200, "never")))
 		ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 		defer cancel()
 		req, err := http.NewRequestWithContext(ctx, "GET", api, nil)
@@ -259,7 +259,7 @@ func TestTheStubKeepsWhatEachRequestWasSentWith(t *testing.T) {
 		want := []Sent{{At: start, URL: api, Authorization: "Bearer one", Body: "one"},
 			{At: start.Add(time.Minute), URL: api, Body: "one"},
 			{At: start.Add(2 * time.Minute), URL: api, Authorization: "Bearer two", Body: "one"}}
-		if got := SentTo(client); !slices.Equal(got, want) {
+		if got := ListSent(client); !slices.Equal(got, want) {
 			t.Errorf("SentTo = %v; want %v", got, want)
 		}
 		if failures := stubbed.End(); len(failures) != 2 {
@@ -383,7 +383,7 @@ func TestACassetteReplaysWhatWasRecordedWithoutItsCredentials(t *testing.T) {
 		}
 	}
 	t.Run("play", func(t *testing.T) {
-		played := send(t, Cassette(t, cassette), false)
+		played := send(t, ReplayCassette(t, cassette), false)
 		want := slices.Clone(recorded)
 		for _, secret := range []string{key, apiKey, googKey} {
 			want[1] = strings.ReplaceAll(want[1], secret, scrubbed)

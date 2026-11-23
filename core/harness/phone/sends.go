@@ -26,8 +26,8 @@ type Send struct {
 	Message *waE2E.Message
 }
 
-// Sent is each message a companion sent since the last call, in the order the fake took them.
-func (s *Server) Sent() []Send {
+// ListSends is each message a companion sent since the last call, in the order the fake took them.
+func (s *Server) ListSends() []Send {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	sent := s.sends
@@ -43,9 +43,9 @@ func (s *Server) AnswerSend(at time.Time) {
 	s.answers = append(s.answers, at)
 }
 
-// took takes node, a message the companion on open sent: the fake keeps it, with what the account's phone opened of
-// it, and returns the ack that answers it.
-func (s *Server) took(open *session, node *waBinary.Node) (waBinary.Node, error) {
+// acceptSend takes node, a message the companion on open sent: the fake keeps it, with what the account's phone opened
+// of it, and returns the ack that answers it.
+func (s *Server) acceptSend(open *session, node *waBinary.Node) (waBinary.Node, error) {
 	attrs := node.AttrGetter()
 	sent := Send{ID: attrs.String("id"), To: attrs.JID("to"), Type: attrs.OptionalString("type")}
 	if err := attrs.Error(); err != nil {
@@ -64,7 +64,7 @@ func (s *Server) took(open *session, node *waBinary.Node) (waBinary.Node, error)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.sends = append(s.sends, sent)
-	at := now()
+	at := formatNow()
 	if len(s.answers) > 0 {
 		at, s.answers = strconv.FormatInt(s.answers[0].Unix(), 10), s.answers[1:]
 	}
@@ -160,8 +160,8 @@ func (p *Phone) is(jid types.JID) bool {
 		jid.Server == types.HiddenUserServer && jid.User == p.lid.User)
 }
 
-// phoneAt is the phone of a linked companion's account that is jid, or nil. s.mu is held.
-func (s *Server) phoneAt(jid types.JID) *Phone {
+// findPhoneAt is the phone of a linked companion's account that is jid, or nil. s.mu is held.
+func (s *Server) findPhoneAt(jid types.JID) *Phone {
 	for _, companion := range s.companions {
 		if companion.phone.is(jid) {
 			return companion.phone
@@ -170,23 +170,23 @@ func (s *Server) phoneAt(jid types.JID) *Phone {
 	return nil
 }
 
-// devices is the device list a usync query gets for user: the phone, for the account of a companion the fake linked,
-// and no device for any other. whatsmeow leaves its own device out of a list, so the fake lists no companion.
-func (s *Server) devices(user types.JID) []waBinary.Node {
+// listDevices is the device list a usync query gets for user: the phone, for the account of a companion the fake
+// linked, and no device for any other. whatsmeow leaves its own device out of a list, so the fake lists no companion.
+func (s *Server) listDevices(user types.JID) []waBinary.Node {
 	user.Device = 0
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.phoneAt(user) == nil {
+	if s.findPhoneAt(user) == nil {
 		return nil
 	}
 	return []waBinary.Node{{Tag: "device", Attrs: waBinary.Attrs{"id": "0"}}}
 }
 
-// keysOf is the keys the server hands out for device, as WhatsApp answers a client starting a session: the phone's
+// listKeys is the keys the server hands out for device, as WhatsApp answers a client starting a session: the phone's
 // registration id, identity and signed prekey, or not found for a device the fake keeps no keys of. s.mu is held.
-func (s *Server) keysOf(device types.JID) waBinary.Node {
+func (s *Server) listKeys(device types.JID) waBinary.Node {
 	user := waBinary.Node{Tag: "user", Attrs: waBinary.Attrs{"jid": device}}
-	phone := s.phoneAt(device)
+	phone := s.findPhoneAt(device)
 	if phone == nil {
 		user.Content = []waBinary.Node{{Tag: "error", Attrs: waBinary.Attrs{"code": "404", "text": "item-not-found"}}}
 		return user

@@ -59,7 +59,7 @@ func mux(f *sqltx.File) *api.Mux {
 	logger := logging.New(io.Discard)
 	tokens := idtoken.New(config.Identity{}, time.Time{}, nil, logger)
 	bills := billing.New(config.Billing{}, f, nil, nil, nil, logger)
-	return services.Mux(f, tokens, bills, (&bucket.Landing{}).Landed, serving, push.Gateways{}, logger)
+	return services.Mux(f, tokens, bills, (&bucket.Landing{}).Wait, serving, push.Gateways{}, logger)
 }
 
 // serve starts mux's server on loopback, as the server serves it, and returns it; the caller closes it.
@@ -135,7 +135,7 @@ func lapsing(ctx context.Context, f *sqltx.File, client apiv1connect.SpaceServic
 			return err
 		}
 		if s.paid > 0 {
-			if err := disk.PaidUntil(ctx, f, s.id, start.Add(s.paid)); err != nil {
+			if err := disk.PayUntil(ctx, f, s.id, start.Add(s.paid)); err != nil {
 				return err
 			}
 		}
@@ -166,7 +166,7 @@ func TestGetStateAnswersNotModifiedUntilTheStateChanges(t *testing.T) {
 	spacesClient := apiv1connect.NewSpaceServiceClient(ts.Client(), ts.URL)
 	sessions := map[string]string{}
 	for _, user := range []string{"ana", "ben"} {
-		token, _, err := disk.SignedIn(ctx, f, user, apiv1.Provider_PROVIDER_DEV)
+		token, _, err := disk.SignIn(ctx, f, user, apiv1.Provider_PROVIDER_DEV)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -216,7 +216,7 @@ func TestGetStateOverPostAnswersTheState(t *testing.T) {
 	f := control.Open(t)
 	ts := serve(f)
 	t.Cleanup(ts.Close)
-	token, _, err := disk.SignedIn(ctx, f, "ana", apiv1.Provider_PROVIDER_DEV)
+	token, _, err := disk.SignIn(ctx, f, "ana", apiv1.Provider_PROVIDER_DEV)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -239,7 +239,7 @@ func TestAnotherUsersETagAnswersTheCallersState(t *testing.T) {
 	states := apiv1connect.NewStateServiceClient(ts.Client(), ts.URL, connect.WithHTTPGet())
 	sessions := map[string]string{}
 	for _, user := range []string{"ana", "ben"} {
-		token, _, err := disk.SignedIn(ctx, f, user, apiv1.Provider_PROVIDER_DEV)
+		token, _, err := disk.SignIn(ctx, f, user, apiv1.Provider_PROVIDER_DEV)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -270,7 +270,7 @@ func TestALapseChangesTheAnswerAndItsETagWithNoWrite(t *testing.T) {
 		ts := endpoint.ServeInMemory(t, mux(f), logging.New(io.Discard))
 		states := apiv1connect.NewStateServiceClient(ts.Client(), ts.URL, connect.WithHTTPGet())
 		spacesClient := apiv1connect.NewSpaceServiceClient(ts.Client(), ts.URL)
-		ana, _, err := disk.SignedIn(ctx, f, "ana", apiv1.Provider_PROVIDER_DEV)
+		ana, _, err := disk.SignIn(ctx, f, "ana", apiv1.Provider_PROVIDER_DEV)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -362,7 +362,7 @@ func TestMaxAgeNeverPassesTheEarliestEnd(t *testing.T) {
 				ts := endpoint.ServeInMemory(t, mux(f), logging.New(io.Discard))
 				states := apiv1connect.NewStateServiceClient(ts.Client(), ts.URL, connect.WithHTTPGet())
 				spacesClient := apiv1connect.NewSpaceServiceClient(ts.Client(), ts.URL)
-				ana, _, err := disk.SignedIn(ctx, f, "ana", apiv1.Provider_PROVIDER_DEV)
+				ana, _, err := disk.SignIn(ctx, f, "ana", apiv1.Provider_PROVIDER_DEV)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -375,7 +375,7 @@ func TestMaxAgeNeverPassesTheEarliestEnd(t *testing.T) {
 					if end == 0 {
 						err = f.Write(ctx, func(tx *sql.Tx) error { return controldb.New(tx).GrantEntitlement(ctx, id) })
 					} else {
-						err = disk.PaidUntil(ctx, f, id, time.Now().Add(end))
+						err = disk.PayUntil(ctx, f, id, time.Now().Add(end))
 					}
 					if err != nil {
 						t.Fatal(err)

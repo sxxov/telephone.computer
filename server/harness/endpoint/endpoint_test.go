@@ -42,7 +42,7 @@ func TestServeInMemoryServesOnTheBubblesClockUntilTheTestEnds(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		held := &sink.T{TB: t}
 		logger := logging.New(io.Discard)
-		ts := endpoint.ServeInMemory(held, endpoint.StateMux(logger, func(context.Context) (*apiv1.GetStateResponse, error) {
+		ts := endpoint.ServeInMemory(held, endpoint.BuildStateMux(logger, func(context.Context) (*apiv1.GetStateResponse, error) {
 			return &apiv1.GetStateResponse{StateVersion: uint64(time.Now().UnixMicro())}, nil
 		}), logger)
 		client := apiv1connect.NewStateServiceClient(ts.Client(), ts.URL)
@@ -72,15 +72,15 @@ var control = templates.New(store.OpenControl)
 func TestAdmittedRunsACallAsItsSession(t *testing.T) {
 	t.Parallel()
 	ctx, f := t.Context(), control.Open(t)
-	token, device, err := disk.SignedIn(ctx, f, "ana", apiv1.Provider_PROVIDER_DEV)
+	token, device, err := disk.SignIn(ctx, f, "ana", apiv1.Provider_PROVIDER_DEV)
 	if err != nil {
 		t.Fatal(err)
 	}
-	admitted, err := endpoint.Admitted(ctx, f, apiv1connect.DeviceServiceListProcedure, token)
+	admitted, err := endpoint.Admit(ctx, f, apiv1connect.DeviceServiceListProcedure, token)
 	if want := (session.Caller{User: "ana", Device: device}); err != nil || session.CallerOf(admitted) != want {
 		t.Fatalf("a call with ana's session is admitted with %v; want it as %+v", err, want)
 	}
-	_, err = endpoint.Admitted(ctx, f, apiv1connect.DeviceServiceListProcedure, "")
+	_, err = endpoint.Admit(ctx, f, apiv1connect.DeviceServiceListProcedure, "")
 	if !errors.Is(err, session.ErrSignIn) {
 		t.Errorf("a call with no session is admitted with %v; want %v", err, session.ErrSignIn)
 	}

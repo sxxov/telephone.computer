@@ -13,10 +13,10 @@ import (
 	"telephone.computer/shared/sqltx"
 )
 
-// Ticker is deferred.New's Ticker over control that runs each kind in handlers with its handler and refuses every
-// other kind with an error naming it, so a case that runs work it did not expect sees that work fail and stay queued.
-// It fails t if New does.
-func Ticker(t testing.TB, control *sqltx.File, handlers map[serverv1.DeferredKind]deferred.Handler,
+// MakeTicker makes deferred.New's Ticker over control that runs each kind in handlers with its handler and refuses
+// every other kind with an error naming it, so a case that runs work it did not expect sees that work fail and stay
+// queued. It fails t if New does.
+func MakeTicker(t testing.TB, control *sqltx.File, handlers map[serverv1.DeferredKind]deferred.Handler,
 	logger *slog.Logger,
 ) *deferred.Ticker {
 	t.Helper()

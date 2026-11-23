@@ -303,7 +303,7 @@ func TestAPartWhoseMediaDoesNotDecodeEndsTheListWithoutItsContent(t *testing.T) 
 			t.Fatal(err)
 		}
 		_, err := next(observeInbox(t, s, corev1.InboxFilter_INBOX_FILTER_ALL))
-		if form, holds := sink.Holds(fmt.Sprint(err)); !errors.Is(err, errMediaJSON) || holds ||
+		if form, holds := sink.FindSentinel(fmt.Sprint(err)); !errors.Is(err, errMediaJSON) || holds ||
 			!strings.Contains(err.Error(), sensitive.Redacted) {
 			t.Errorf("the list ended with %v (content %s: %t), want errMediaJSON with the decoder's error redacted", err,
 				form, holds)

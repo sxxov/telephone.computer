@@ -64,7 +64,7 @@ func (r *recorder) RoundTrip(req *http.Request) (*http.Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	if where, ok := urlCredential(req.URL); ok {
+	if where, ok := findURLCredential(req.URL); ok {
 		err := fmt.Errorf("stub: refused to record %s %s%s: %s may hold a credential, which the cassette would "+
 			"keep; send it in a header", req.Method, req.URL.Host, req.URL.Path, where)
 		r.t.Error(err)
@@ -112,11 +112,11 @@ func (r *recorder) RoundTrip(req *http.Request) (*http.Response, error) {
 	return resp, nil
 }
 
-// urlCredential says where u may hold a credential: in its user information, in a query parameter whose name holds
+// findURLCredential says where u may hold a credential: in its user information, in a query parameter whose name holds
 // one of credentialParams, in any case, or in a pair with no name or no =, which a server may read by its place, once
 // its value is as long as a credential can be (shortestCredential), whatever it spells. The query is split on both &
 // and ;, as servers may split it, where url.Values drops a pair holding a ;.
-func urlCredential(u *url.URL) (string, bool) {
+func findURLCredential(u *url.URL) (string, bool) {
 	if u.User != nil {
 		return "its user information", true
 	}

@@ -27,10 +27,10 @@ func Open(ctx context.Context, _ connect.Spec, _ connect.Peer, _ http.Header) (c
 	return ctx, nil
 }
 
-// Admitted runs a call to procedure carrying token, as Authorization: Bearer <token>, through session.Gate over
+// Admit runs a call to procedure carrying token, as Authorization: Bearer <token>, through session.Gate over
 // control, as the server does before the call's handler, and returns the context the handler runs it in, or the gate's
 // refusal. An empty token sends no Authorization header.
-func Admitted(ctx context.Context, control *sqltx.File, procedure, token string) (context.Context, error) {
+func Admit(ctx context.Context, control *sqltx.File, procedure, token string) (context.Context, error) {
 	header := http.Header{}
 	if token != "" {
 		header.Set("Authorization", "Bearer "+token)
@@ -64,8 +64,8 @@ func ServeInMemory(t testing.TB, mux *api.Mux, logger *slog.Logger) *httptest.Se
 	return ts
 }
 
-// StateMux is a mux that admits every call (Open) and serves getState as StateService, logging to logger.
-func StateMux(logger *slog.Logger, getState State) *api.Mux {
+// BuildStateMux is a mux that admits every call (Open) and serves getState as StateService, logging to logger.
+func BuildStateMux(logger *slog.Logger, getState State) *api.Mux {
 	mux := api.NewMux(logger, Open)
 	api.Mount(mux, apiv1server.NewStateServiceHandler, apiv1server.StateServer(getState))
 	return mux
@@ -76,6 +76,6 @@ func StateMux(logger *slog.Logger, getState State) *api.Mux {
 func ServeState(logger *slog.Logger, getState State, options ...connect.ClientOption) (*httptest.Server,
 	apiv1connect.StateServiceClient,
 ) {
-	ts := Serve(StateMux(logger, getState), logger)
+	ts := Serve(BuildStateMux(logger, getState), logger)
 	return ts, apiv1connect.NewStateServiceClient(ts.Client(), ts.URL, options...)
 }

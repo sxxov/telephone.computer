@@ -16,7 +16,7 @@ import (
 func TestAWriteThatReturnedSurvivesKillMinus9(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "core.sqlite")
-	killer.Killed(t, path, func(t testing.TB, path string) {
+	killer.Crash(t, path, func(t testing.TB, path string) {
 		s, err := Open(context.Background(), path)
 		if err != nil {
 			t.Fatal(err)

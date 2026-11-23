@@ -55,9 +55,9 @@ func TestCoreStartupDropsContentFromBridgeAndDefaultLogs(t *testing.T) {
 		line  string
 		count int
 	}{
-		{sink.Line(slog.LevelWarn, defaultMessage) + "}", 1}, // connector initialization
-		{sink.Line(slog.LevelWarn, bridge.UpstreamMessage) + "}", 1},
-		{sink.Line(slog.LevelInfo, defaultMessage) + "}", 2},
+		{sink.FormatLine(slog.LevelWarn, defaultMessage) + "}", 1}, // connector initialization
+		{sink.FormatLine(slog.LevelWarn, bridge.UpstreamMessage) + "}", 1},
+		{sink.FormatLine(slog.LevelInfo, defaultMessage) + "}", 2},
 	} {
 		if count := strings.Count(out.String(), want.line); count != want.count {
 			t.Fatalf("found %d occurrences of %s, want %d", count, want.line, want.count)

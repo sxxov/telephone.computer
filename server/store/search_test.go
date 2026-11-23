@@ -295,7 +295,7 @@ func TestADeletedMemoryLeavesNoWordsOfEitherFormat(t *testing.T) {
 	if err := f.Checkpoint(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if _, held, err := sink.FileHolds(path); err != nil || !held {
+	if _, held, err := sink.FindSentinelInFile(path); err != nil || !held {
 		t.Fatalf("the file holds none of the memories to begin with (%v)", err)
 	}
 	if err := f.Write(t.Context(), func(tx *sql.Tx) error {
@@ -308,7 +308,7 @@ func TestADeletedMemoryLeavesNoWordsOfEitherFormat(t *testing.T) {
 	}
 	wal, _ := SideFiles(path)
 	for _, file := range []string{path, wal} {
-		if form, held, err := sink.FileHolds(file); err != nil || held {
+		if form, held, err := sink.FindSentinelInFile(file); err != nil || held {
 			t.Errorf("%s holds a deleted memory's words (%s), %v", filepath.Base(file), form, err)
 		}
 	}

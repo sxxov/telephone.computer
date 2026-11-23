@@ -23,7 +23,7 @@ import (
 // bearers is the Authorization each request stub was sent carried.
 func bearers(stubbed *http.Client) []string {
 	var out []string
-	for _, sent := range stub.SentTo(stubbed) {
+	for _, sent := range stub.ListSent(stubbed) {
 		out = append(out, sent.Authorization)
 	}
 	return out
@@ -57,7 +57,7 @@ func TestTheClientCallsWithTheSessionWithinItsDeadline(t *testing.T) {
 			host: app.Host{Token: "t", Unset: true}, want: errNoOutcome,
 		},
 		"a server that does not answer is given up at the deadline": {
-			host: app.Host{Token: "t"}, exchanges: []stub.Exchange{stub.Hung(acknowledged)}, want: errDeadline,
+			host: app.Host{Token: "t"}, exchanges: []stub.Exchange{stub.Hold(acknowledged)}, want: errDeadline,
 			bearers: []string{"Bearer t"}, took: callOverhead + liveWait,
 		},
 	} {
@@ -65,7 +65,7 @@ func TestTheClientCallsWithTheSessionWithinItsDeadline(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				stubbed := stub.New(t, tc.exchanges...)
-				client := NewClient(stubbed.Transport, backend.Server, tc.host.Client())
+				client := NewClient(stubbed.Transport, backend.Server, tc.host.Serve())
 				start := time.Now()
 				got, err := client.UploadWindow(t.Context(), req)
 				switch {
@@ -103,7 +103,7 @@ func TestACallThatNeedsNoSessionCarriesNone(t *testing.T) {
 		Response: stub.Response{Status: http.StatusOK, Header: http.Header{"Content-Type": {"application/proto"}},
 			Body: answer},
 	})
-	auth := apiv1connect.NewAuthServiceClient(stubbed, backend.Server, connect.WithInterceptors(session(app.Host{}.Client())))
+	auth := apiv1connect.NewAuthServiceClient(stubbed, backend.Server, connect.WithInterceptors(session(app.Host{}.Serve())))
 	if _, err := auth.SignIn(t.Context(), req); err != nil {
 		t.Fatalf("SignIn signed out = %v; want it sent", err)
 	}
@@ -129,7 +129,7 @@ func TestTheClientReadsNoAnswerOverItsBound(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	client := NewClient(stub.New(t, long).Transport, backend.Server, app.Host{Token: "t"}.Client())
+	client := NewClient(stub.New(t, long).Transport, backend.Server, app.Host{Token: "t"}.Serve())
 	if _, err := client.UploadWindow(t.Context(), req); connect.CodeOf(err) != connect.CodeResourceExhausted {
 		t.Errorf("an answer of %d bytes = %v; want it unread, as resource exhausted", answerBytesMax+1, err)
 	}
@@ -146,11 +146,11 @@ func TestTheClientFollowsNoRedirect(t *testing.T) {
 			t.Fatal(err)
 		}
 		stubbed := stub.New(t, moved)
-		client := NewClient(stubbed.Transport, backend.Server, app.Host{Token: "t"}.Client())
+		client := NewClient(stubbed.Transport, backend.Server, app.Host{Token: "t"}.Serve())
 		if got, err := client.UploadWindow(t.Context(), req); err == nil {
 			t.Errorf("an upload answered %d = %v; want an error", status, got)
 		}
-		if sent := len(stub.SentTo(stubbed)); sent != 1 {
+		if sent := len(stub.ListSent(stubbed)); sent != 1 {
 			t.Errorf("an upload answered %d sent %d requests; want 1", status, sent)
 		}
 	}

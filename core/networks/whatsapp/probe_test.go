@@ -20,7 +20,7 @@ const probeDeadline = 3 * time.Second
 // linked starts bridgev2 over the product's WhatsApp network and the fake, and links the account by pairing code,
 // returning its login once connected.
 func linked(t *testing.T, server *phone.Server) *bridgev2.UserLogin {
-	handset := server.Phone(user)
+	handset := server.AddPhone(user)
 	started := startBridge(t, server)
 	u, err := started.br.GetUserByMXID(t.Context(), bridge.UserID)
 	if err != nil {

@@ -55,13 +55,13 @@ func TestHoldCopiesATenantFileAtOnce(t *testing.T) {
 					!errors.Is(err, replica.ErrNotHeld) {
 					t.Errorf("Hold = %v; want Unavailable, %v", err, replica.ErrNotHeld)
 				}
-				sink.Clean(t, log, sink.Line(slog.LevelError, replica.Failed)+`,"set"`)
+				sink.Clean(t, log, sink.FormatLine(slog.LevelError, replica.Failed)+`,"set"`)
 				return
 			}
 			if err != nil {
 				t.Fatal(err)
 			}
-			found, err := disk.Rows(ctx, filepath.Join(bucket, filepath.FromSlash(replica.TenantKey(users[0]))))
+			found, err := disk.ReadRows(ctx, filepath.Join(bucket, filepath.FromSlash(replica.TenantKey(users[0]))))
 			held := slices.Contains(found, "held")
 			if tc.user == users[0] && (err != nil || !held) {
 				t.Errorf("the bucket's copy holds %v, %v; want the row written before Hold", found, err)

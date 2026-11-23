@@ -174,8 +174,8 @@ func TestTheGoldenHoldsEachDiffTheAppsApply(t *testing.T) {
 	line := func(name string, before, after []*corev1.TimelineRow) {
 		if update, changed := Diff(before, after, corev1.NewObserveTimelineResponse); changed {
 			lines = append(lines, strings.Join([]string{name,
-				golden.Hex(t, corev1.NewObserveTimelineResponse(true, before, nil)), golden.Hex(t, update),
-				golden.Hex(t, corev1.NewObserveTimelineResponse(true, after, nil))}, " "))
+				golden.EncodeHex(t, corev1.NewObserveTimelineResponse(true, before, nil)), golden.EncodeHex(t, update),
+				golden.EncodeHex(t, corev1.NewObserveTimelineResponse(true, after, nil))}, " "))
 		}
 	}
 	for _, name := range slices.Sorted(maps.Keys(diffCases)) {

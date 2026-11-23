@@ -39,8 +39,8 @@ func ended(c *Core, br *network.Bridge) error {
 // answers, each with its answer, or, when it is nil, as Unavailable.
 func states(n int, failLast bool, sentAt time.Time, answers []*apiv1.UploadWindowResponse) ([]stub.Exchange, error) {
 	var out []stub.Exchange
-	paid := backend.Paid(1, backend.ChatKey)
-	tag, err := backend.ETag(paid)
+	paid := backend.MakePaidState(1, backend.ChatKey)
+	tag, err := backend.DeriveETag(paid)
 	if err != nil {
 		return nil, err
 	}
@@ -49,9 +49,9 @@ func states(n int, failLast bool, sentAt time.Time, answers []*apiv1.UploadWindo
 		if i > 0 {
 			etag, state = tag, nil
 		}
-		e, err := backend.State(etag, state, time.Minute)
+		e, err := backend.AnswerState(etag, state, time.Minute)
 		if failLast && i == n-1 {
-			e, err = backend.StateFailed(http.StatusInternalServerError)
+			e, err = backend.FailState(http.StatusInternalServerError)
 		}
 		if err != nil {
 			return nil, err
@@ -103,7 +103,7 @@ func seeded(sender string, at ...time.Time) func(*coredb.Queries) error {
 }
 
 // pending asks for the window again in a minute.
-var pending = backend.PendingAfter(time.Minute)
+var pending = backend.AnswerPending(time.Minute)
 
 // timed is a step run at a time since the case began.
 type timed struct {
@@ -156,7 +156,7 @@ func TestTheLifecycleDrivesTheMemoryWindows(t *testing.T) {
 		},
 		"back online, the state is read again, and a window a failed upload holds back uploads at once": {
 			reads: 2, answers: []*apiv1.UploadWindowResponse{nil, backend.Receipt},
-			steps:   []timed{{0, foreground}, {time.Second, connectivity(true)}},
+			steps:   []timed{{0, foreground}, {time.Second, reportConnectivity(true)}},
 			uploads: []time.Duration{0, time.Second},
 		},
 		"a core that names no server uploads nothing": {
@@ -174,7 +174,7 @@ func TestTheLifecycleDrivesTheMemoryWindows(t *testing.T) {
 					t.Fatal(err)
 				}
 				stubbed := stub.New(t, exchanges...)
-				c, br, err := started(templates.Empty.Open(t), app.Host{Token: "t"}.Client(), stubbed.Transport, a, b)
+				c, br, err := started(templates.Empty.Open(t), app.Host{Token: "t"}.Serve(), stubbed.Transport, a, b)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -193,7 +193,7 @@ func TestTheLifecycleDrivesTheMemoryWindows(t *testing.T) {
 				}
 				time.Sleep(time.Until(a.start.Add(time.Hour)))
 				synctest.Wait()
-				_, got, err := backend.Sent(stubbed, a.start)
+				_, got, err := backend.MeasureSends(stubbed, a.start)
 				if errs = append(errs, err); !slices.Equal(got, tc.uploads) {
 					errs = append(errs, fmt.Errorf("the window was uploaded at %v; want %v", got, tc.uploads))
 				}
@@ -216,10 +216,10 @@ func TestAWakesPassLeavesTheTurnFree(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		exchanges[1] = stub.Hung(exchanges[1])
+		exchanges[1] = stub.Hold(exchanges[1])
 		stubbed := stub.New(t, exchanges...)
 		dir := t.TempDir()
-		c, br, err := started(templates.Empty.Open(t), app.Host{Token: "t"}.Client(), stubbed.Transport, a, b)
+		c, br, err := started(templates.Empty.Open(t), app.Host{Token: "t"}.Serve(), stubbed.Transport, a, b)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -232,7 +232,7 @@ func TestAWakesPassLeavesTheTurnFree(t *testing.T) {
 		go func() { woken <- wake(c, doorbellPayload(""), time.Minute) }()
 		synctest.Wait()
 		answered := make(chan error, 1)
-		go func() { answered <- connectivity(true)(c, a, b) }()
+		go func() { answered <- reportConnectivity(true)(c, a, b) }()
 		synctest.Wait()
 		select {
 		case err := <-answered:

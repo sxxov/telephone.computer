@@ -172,7 +172,7 @@ func TestNoControlQueryReadsMembershipOrAssignment(t *testing.T) {
 		t.Fatalf("sqlc.yaml's entries over control.db read %q, %v; want %s and %s/queries.sql among them", paths, err,
 			queries, door)
 	}
-	db := templates.Migrated(t, control.Migrations)
+	db := templates.OpenMigrated(t, control.Migrations)
 	doorReads := 0
 	for _, listed := range paths {
 		for _, file := range listSQLFiles(t, listed) {
@@ -289,7 +289,7 @@ func TestAQueryReadsAGuardedTableUnlessItWritesIt(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			got, err := findReaders(t.Context(), templates.Migrated(t, schema), tc.sql)
+			got, err := findReaders(t.Context(), templates.OpenMigrated(t, schema), tc.sql)
 			if err != nil || !slices.Equal(got, tc.want) {
 				t.Errorf("readers = %q, %v; want %q", got, err, tc.want)
 			}
@@ -320,7 +320,7 @@ func views(ctx context.Context, db *sql.DB) ([]string, error) {
 // No view or trigger of control.db names space_members or space_assignments.
 func TestNoViewOrTriggerOfControlNamesMembershipOrAssignment(t *testing.T) {
 	t.Parallel()
-	found, err := views(t.Context(), templates.Migrated(t, control.Migrations))
+	found, err := views(t.Context(), templates.OpenMigrated(t, control.Migrations))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -334,7 +334,7 @@ func TestNoViewOrTriggerOfControlNamesMembershipOrAssignment(t *testing.T) {
 // neither passes.
 func TestAViewOrTriggerNamingAGuardedTableFails(t *testing.T) {
 	t.Parallel()
-	db := templates.Migrated(t, fstest.MapFS{"0001_baseline.sql": {Data: []byte(`
+	db := templates.OpenMigrated(t, fstest.MapFS{"0001_baseline.sql": {Data: []byte(`
 CREATE TABLE spaces (id TEXT PRIMARY KEY);
 CREATE TABLE copy (user_id TEXT);
 CREATE TABLE space_members (space_id TEXT, user_id TEXT);

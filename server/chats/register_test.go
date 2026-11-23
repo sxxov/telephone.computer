@@ -31,11 +31,11 @@ func TestRegisteringAChatAgainKeepsItsFirstRegistration(t *testing.T) {
 	first := chatkey.CanonicalID("testnet", "login", "a", false)
 	later := chatkey.CanonicalID("testnet", "login", "b", false)
 	for _, call := range []struct{ user, canonical string }{{"ana", first}, {"ana", later}, {"ben", later}} {
-		token, _, err := disk.SignedIn(ctx, f, call.user, apiv1.Provider_PROVIDER_DEV)
+		token, _, err := disk.SignIn(ctx, f, call.user, apiv1.Provider_PROVIDER_DEV)
 		if err != nil {
 			t.Fatal(err)
 		}
-		as, err := endpoint.Admitted(ctx, f, apiv1connect.ChatServiceRegisterChatsProcedure, token)
+		as, err := endpoint.Admit(ctx, f, apiv1connect.ChatServiceRegisterChatsProcedure, token)
 		if err != nil {
 			t.Fatal(err)
 		}

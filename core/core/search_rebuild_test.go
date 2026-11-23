@@ -77,7 +77,7 @@ func startedSearchRebuild(t *testing.T, count int) (*Core, *sql.DB) {
 		t.Fatal(err)
 	}
 
-	db, err := templates.Mattn(ctx, path)
+	db, err := templates.OpenMattn(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}

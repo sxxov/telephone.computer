@@ -41,7 +41,7 @@ const eveAddress = "Eve@Example.com"
 func newTeam(t *testing.T, plan apiv1.Plan) *team {
 	ctx := t.Context()
 	tm := &team{f: control.Open(t), landing: &bucket.Landing{}, as: map[string]context.Context{}}
-	tm.s = spaces.New(tm.f, tm.landing.Landed, true)
+	tm.s = spaces.New(tm.f, tm.landing.Wait, true)
 	for _, user := range []string{"ana", "ben", "col", "cy", "dan", "eve", "zed"} {
 		c, err := signedIn(ctx, tm.f, user, apiv1.Provider_PROVIDER_DEV)
 		if err != nil {
@@ -92,7 +92,7 @@ func newTeam(t *testing.T, plan apiv1.Plan) *team {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	v, err := handler.Spaces(ctx, tm.f, "eve")
+	v, err := handler.ListSpaces(ctx, tm.f, "eve")
 	if err != nil || len(v.Invitations) != 1 {
 		t.Fatalf("eve's invitations = %v, %v; want ana's", v.Invitations, err)
 	}
@@ -112,7 +112,7 @@ func signedInWith(ctx context.Context, f *sqltx.File, user, address string) erro
 
 // roles is each member of the team's Space by their role, as ana sees them.
 func (tm *team) roles(t *testing.T) map[string]apiv1.Role {
-	v, err := handler.Spaces(t.Context(), tm.f, "ana")
+	v, err := handler.ListSpaces(t.Context(), tm.f, "ana")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,9 +155,9 @@ func TestTheLastOwnerCannotLeaveUntilTheyTransfer(t *testing.T) {
 		// ana sees no Space once she has left, so she sees no roles at all
 		t.Errorf("ana is still a member")
 	}
-	if err := leave("ana"); err != nil || tm.landing.Calls() < 2 {
+	if err := leave("ana"); err != nil || tm.landing.CountCalls() < 2 {
 		t.Errorf("leaving again = %v after %d waits; want it to change nothing and wait again", err,
-			tm.landing.Calls())
+			tm.landing.CountCalls())
 	}
 }
 
@@ -168,20 +168,20 @@ func TestARetriedDeleteWaitsForTheBucketAgain(t *testing.T) {
 	tm := newTeam(t, apiv1.Plan_PLAN_TEAM)
 	behind := connect.NewError(connect.CodeUnavailable, errors.New("the bucket is behind"))
 	tm.landing.Answer(behind)
-	before := tm.landing.Calls()
+	before := tm.landing.CountCalls()
 	for i := range 2 {
 		_, err := tm.s.Delete(tm.as["ana"], apiv1server.SpaceServiceDeleteRequest{SpaceId: space})
-		if connect.CodeOf(err) != connect.CodeUnavailable || tm.landing.Calls() != before+i+1 {
+		if connect.CodeOf(err) != connect.CodeUnavailable || tm.landing.CountCalls() != before+i+1 {
 			t.Fatalf("Delete %d with the bucket behind = %v after %d waits; want Unavailable after %d", i+1, err,
-				tm.landing.Calls()-before, i+1)
+				tm.landing.CountCalls()-before, i+1)
 		}
 	}
 	tm.landing.Answer(nil)
 	_, err := tm.s.Delete(tm.as["ana"], apiv1server.SpaceServiceDeleteRequest{SpaceId: space})
 	if connect.CodeOf(err) != connect.CodePermissionDenied || !errors.Is(err, authz.ErrNotMember) ||
-		tm.landing.Calls() != before+3 {
+		tm.landing.CountCalls() != before+3 {
 		t.Errorf("Delete once the bucket holds it = %v after %d waits; want PermissionDenied, %v, after 3", err,
-			tm.landing.Calls()-before, authz.ErrNotMember)
+			tm.landing.CountCalls()-before, authz.ErrNotMember)
 	}
 }
 
@@ -212,14 +212,14 @@ func TestRemovingAMemberTakesTheirChatsOut(t *testing.T) {
 			if _, err := handler.Check(ctx, tm.f, "ana", authz.ReadMemories, r); err != nil {
 				t.Fatalf("before, ana reads cy's chat: %v", err)
 			}
-			waits := tm.landing.Calls()
-			tm.landing.During(func() {
+			waits := tm.landing.CountCalls()
+			tm.landing.RunDuring(func() {
 				if _, err := handler.Check(ctx, tm.f, "ana", authz.ReadMemories, r); !errors.Is(err, authz.ErrNotShared) {
 					t.Errorf("while %s waits for the bucket, ana reads cy's chat: %v; want refused", name, err)
 				}
 			})
-			if err := remove(tm); err != nil || tm.landing.Calls() != waits+1 {
-				t.Fatalf("%s = %v after %d waits; want an answer after one", name, err, tm.landing.Calls()-waits)
+			if err := remove(tm); err != nil || tm.landing.CountCalls() != waits+1 {
+				t.Fatalf("%s = %v after %d waits; want an answer after one", name, err, tm.landing.CountCalls()-waits)
 			}
 		})
 	}
@@ -246,7 +246,7 @@ func TestJoiningNeedsTheInvitedAddressAndASeat(t *testing.T) {
 		if got := tm.roles(t)["eve"]; got != apiv1.Role_ROLE_MEMBER {
 			t.Errorf("after her Join, eve is %v; want a member", got)
 		}
-		if v, err := handler.Spaces(ctx, tm.f, "eve"); err != nil || len(v.Invitations) != 0 {
+		if v, err := handler.ListSpaces(ctx, tm.f, "eve"); err != nil || len(v.Invitations) != 0 {
 			t.Errorf("after her Join, eve's invitations are %v, %v; want none", v.Invitations, err)
 		}
 	})
@@ -297,7 +297,7 @@ func TestManagersSeeInvitesAndRequests(t *testing.T) {
 	ctx := t.Context()
 	tm := newTeam(t, apiv1.Plan_PLAN_TEAM)
 	for user, managed := range map[string]bool{"ana": true, "ben": true, "cy": false} {
-		v, err := handler.Spaces(ctx, tm.f, user)
+		v, err := handler.ListSpaces(ctx, tm.f, user)
 		if err != nil || len(v.Spaces) != 1 {
 			t.Fatalf("%s sees %v, %v", user, v.Spaces, err)
 		}
@@ -319,7 +319,7 @@ func TestManagersSeeInvitesAndRequests(t *testing.T) {
 	if connect.CodeOf(err) != connect.CodeNotFound || !errors.Is(err, spaces.ErrNoLink) {
 		t.Errorf("a request through the revoked link = %v; want NotFound, %v", err, spaces.ErrNoLink)
 	}
-	v, err := handler.Spaces(ctx, tm.f, "ana")
+	v, err := handler.ListSpaces(ctx, tm.f, "ana")
 	if err != nil || len(v.Spaces[0].GetJoinRequests()) != 1 {
 		t.Errorf("after the link's revoke, ana sees requests %v, %v; want dan's still", v.Spaces[0].GetJoinRequests(), err)
 	}

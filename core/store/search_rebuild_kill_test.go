@@ -26,13 +26,13 @@ func TestSearchRebuildResumesAfterAProcessKill(t *testing.T) {
 			t.Parallel()
 			path := filepath.Join(t.TempDir(), "core.sqlite")
 			var rowids []int64
-			if _, child := killer.ChildOf(t.Name()); !child {
+			if _, child := killer.ParseChild(t.Name()); !child {
 				messages := numbered(130)
 				messages[0].Text, messages[6].Text, messages[129].Text = "matchword", "matchword", "matchword"
 				rowids = seedPendingSearch(t, path, messages)
 			}
 			migrations := encoder.CopyMigrations(t, Migrations, searchWithRebuild, 8)
-			killer.Killed(t, path, func(t testing.TB, path string) {
+			killer.Crash(t, path, func(t testing.TB, path string) {
 				calls := 0
 				s := openSearchFixture(t, path, migrations, func(format int64) {
 					if tc.cursor == 0 && format == 8 {

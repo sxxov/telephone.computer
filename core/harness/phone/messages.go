@@ -46,18 +46,18 @@ func (p *Phone) link(jid types.JID, bundle *prekey.Bundle) error {
 	return nil
 }
 
-// bundleOf is the keys device, whose LID is lid, gave the server: its identity and signed prekey, and no one-time
+// buildBundle is the keys device, whose LID is lid, gave the server: its identity and signed prekey, and no one-time
 // prekey, as each case starts one session.
-func bundleOf(device *store.Device, lid types.JID) *prekey.Bundle {
+func buildBundle(device *store.Device, lid types.JID) *prekey.Bundle {
 	signed := device.SignedPreKey
 	return prekey.NewBundle(device.RegistrationID, uint32(lid.Device), optional.NewEmptyUint32(), signed.KeyID, nil,
 		ecc.NewDjbECPublicKey(*signed.Pub), *signed.Signature,
 		identity.NewKey(ecc.NewDjbECPublicKey(*device.IdentityKey.Pub)))
 }
 
-// registered is the keys a pairing companion, whose LID is lid, gave the server in its registration payload, as
-// whatsmeow's store/clientpayload.go writes them: its registration id, identity and signed prekey.
-func registered(keys *waWa6.ClientPayload_DevicePairingRegistrationData, lid types.JID) (*prekey.Bundle, error) {
+// buildRegisteredBundle is the keys a pairing companion, whose LID is lid, gave the server in its registration payload,
+// as whatsmeow's store/clientpayload.go writes them: its registration id, identity and signed prekey.
+func buildRegisteredBundle(keys *waWa6.ClientPayload_DevicePairingRegistrationData, lid types.JID) (*prekey.Bundle, error) {
 	regID, keyID, ident, pub, sig := keys.GetERegid(), keys.GetESkeyID(), keys.GetEIdent(), keys.GetESkeyVal(),
 		keys.GetESkeySig()
 	if len(regID) != 4 || len(keyID) != 3 || len(ident) != 32 || len(pub) != 32 || len(sig) != 64 {
@@ -83,7 +83,7 @@ func (s *Server) ServePhoneMessage(to types.JID, event *events.Message) error {
 	case !peer && event.RawMessage.GetDeviceSentMessage().GetMessage() == nil:
 		return errors.New("missing device-sent message envelope")
 	}
-	companion, transport := s.linkedSocket(to)
+	companion, transport := s.findLinkedSocket(to)
 	if transport == nil {
 		return errors.New("the linked companion has no active socket")
 	}
@@ -137,7 +137,7 @@ func (c *linkedCompanion) send(transport *noiseTransport, attrs waBinary.Attrs, 
 	}}})
 }
 
-func (s *Server) linkedSocket(to types.JID) (*linkedCompanion, *noiseTransport) {
+func (s *Server) findLinkedSocket(to types.JID) (*linkedCompanion, *noiseTransport) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for open := range s.sessions {

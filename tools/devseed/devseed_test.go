@@ -69,7 +69,7 @@ func TestSeedGivesTheDevUserTheirSpaceOnce(t *testing.T) {
 	logger := logging.New(io.Discard)
 	tokens := idtoken.New(config.Identity{DevKey: sensitive.NewSecret(string(key))}, time.Time{}, nil, logger)
 	bills := billing.New(config.Billing{}, f, nil, nil, nil, logger)
-	ts := endpoint.Serve(services.Mux(f, tokens, bills, (&bucket.Landing{}).Landed, serving, push.Gateways{}, logger),
+	ts := endpoint.Serve(services.Mux(f, tokens, bills, (&bucket.Landing{}).Wait, serving, push.Gateways{}, logger),
 		logger)
 	t.Cleanup(ts.Close)
 
@@ -79,7 +79,7 @@ func TestSeedGivesTheDevUserTheirSpaceOnce(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if form, holds := sink.Holds(out.String()); holds {
+	if form, holds := sink.FindSentinel(out.String()); holds {
 		t.Errorf("the output says the key, %s: %s", form, out.String())
 	}
 	if lines := strings.Split(strings.TrimSpace(out.String()), "\n"); len(lines) != 2 || lines[0] != lines[1] ||

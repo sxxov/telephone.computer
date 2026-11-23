@@ -13,11 +13,11 @@ import (
 	"telephone.computer/shared/sqltx"
 )
 
-// Member adds user to space as role, joined at joined in Unix milliseconds, in tx. It is a fixture, and it writes the
-// row itself: only authz's own writes add a member, each behind a Grant a fixture has no actor for, and Go keeps
+// AddMember adds user to space as role, joined at joined in Unix milliseconds, in tx. It is a fixture, and it writes
+// the row itself: only authz's own writes add a member, each behind a Grant a fixture has no actor for, and Go keeps
 // authz's queries to authz. Its SQL is authz's AddMember's, with the same values in the same order, so authz reads the
 // row as its own. A user who is a member already fails it, since AddMember would keep their role and write nothing.
-func Member(ctx context.Context, tx *sql.Tx, space, user string, role apiv1.Role, joined int64) error {
+func AddMember(ctx context.Context, tx *sql.Tx, space, user string, role apiv1.Role, joined int64) error {
 	res, err := tx.ExecContext(ctx, "INSERT INTO space_members (space_id, user_id, role, joined_at) VALUES (?, ?, ?, ?) "+
 		"ON CONFLICT (space_id, user_id) DO NOTHING", space, user, role, joined)
 	if err != nil {
@@ -45,8 +45,9 @@ func Check(ctx context.Context, control *sqltx.File, actor string, action authz.
 	return g, err
 }
 
-// Spaces runs authz.Spaces for user in a read transaction of control.db, open as control, and returns what user sees.
-func Spaces(ctx context.Context, control *sqltx.File, user string) (v authz.View, err error) {
+// ListSpaces runs authz.ListSpaces for user in a read transaction of control.db, open as control, and returns what user
+// sees.
+func ListSpaces(ctx context.Context, control *sqltx.File, user string) (v authz.View, err error) {
 	err = control.Read(ctx, func(tx *sql.Tx) (err error) {
 		v, err = authz.Spaces(ctx, tx, user)
 		return err

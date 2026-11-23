@@ -51,10 +51,10 @@ func replayAppSends(t *testing.T, entries []replay.Entry) {
 		for _, entry := range entries {
 			played.serve(entry)
 		}
-		for _, extra := range played.seen.Rest() {
+		for _, extra := range played.seen.TakeRest() {
 			t.Errorf("the client dispatched a %T no line records", extra)
 		}
-		if sent := played.server.Sent(); len(sent) > 0 {
+		if sent := played.server.ListSends(); len(sent) > 0 {
 			t.Errorf("the connector sent %d messages no line records", len(sent))
 		}
 		if rows := chatParts(t, played.started, played.chat); len(rows) != played.rows {
@@ -71,7 +71,7 @@ func replayAppSends(t *testing.T, entries []replay.Entry) {
 // connection.
 func linkAppSends(t *testing.T, entries []replay.Entry) *appSends {
 	server := phone.New(t)
-	handset := server.PhoneWithLID(user, recordedCompanion(t, entries))
+	handset := server.AddPhoneWithLID(user, recordedCompanion(t, entries))
 	started := startBridge(t, server)
 	u, err := started.br.GetUserByMXID(t.Context(), bridge.UserID)
 	if err != nil {
@@ -89,7 +89,7 @@ func linkAppSends(t *testing.T, entries []replay.Entry) *appSends {
 	client := played.login.Client.(*connector.WhatsAppClient)
 	client.Disconnect()
 	synctest.Wait()
-	if sent := server.Sent(); len(sent) > 0 {
+	if sent := server.ListSends(); len(sent) > 0 {
 		t.Fatalf("linking sent %d messages", len(sent))
 	}
 	played.client, played.seen = client, phone.Watch(client.Client)
@@ -98,7 +98,7 @@ func linkAppSends(t *testing.T, entries []replay.Entry) *appSends {
 
 // recordedCase is the named seed case's lines.
 func recordedCase(t *testing.T, name string) []replay.Entry {
-	entries, err := replay.ReadRecording(bytes.NewReader(recordings.Case(t, "whatsapp", name)))
+	entries, err := replay.ReadRecording(bytes.NewReader(recordings.ReadCase(t, "whatsapp", name)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -404,7 +404,7 @@ func partOf(message *database.Message) bridge.Part {
 
 // sentOne is the one message the connector sent for entry.
 func (a *appSends) sentOne(entry replay.Entry) phone.Send {
-	sent := a.server.Sent()
+	sent := a.server.ListSends()
 	if len(sent) != 1 || sent[0].Message == nil {
 		a.t.Fatalf("line %d: the connector sent %d messages the phone opened, want 1", entry.Seq, len(sent))
 	}

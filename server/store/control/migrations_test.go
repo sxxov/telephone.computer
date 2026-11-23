@@ -40,7 +40,7 @@ func before(t *testing.T, name string) fstest.MapFS {
 func TestWorkScheduledBeforeKindsWereAnEnumSurvivesTheirMigration(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "control.db")
-	old, err := templates.Mattn(t.Context(), path)
+	old, err := templates.OpenMattn(t.Context(), path)
 	if err != nil {
 		t.Fatal(err)
 	}

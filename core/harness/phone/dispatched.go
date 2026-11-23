@@ -69,7 +69,7 @@ func (d *Dispatched) Take(recorded any) (any, error) {
 		switch recorded.(type) {
 		case *events.Connected, *events.KeepAliveTimeout:
 		default:
-			return nil, fmt.Errorf("the client dispatched no %T, only %s", recorded, d.kinds())
+			return nil, fmt.Errorf("the client dispatched no %T, only %s", recorded, d.listKinds())
 		}
 		select {
 		case event := <-d.seen:
@@ -80,14 +80,14 @@ func (d *Dispatched) Take(recorded any) (any, error) {
 	}
 }
 
-// Rest is every event dispatched once the bubble settles that no Take has taken.
-func (d *Dispatched) Rest() []any {
+// TakeRest is every event dispatched once the bubble settles that no Take has taken.
+func (d *Dispatched) TakeRest() []any {
 	d.settle()
 	return d.pending
 }
 
-// kinds names the type of each event dispatched and not yet taken, never its content.
-func (d *Dispatched) kinds() string {
+// listKinds names the type of each event dispatched and not yet taken, never its content.
+func (d *Dispatched) listKinds() string {
 	kinds := make([]string, len(d.pending))
 	for i, event := range d.pending {
 		kinds[i] = fmt.Sprintf("%T", event)
@@ -109,8 +109,8 @@ func Compare(event, recorded any) error {
 		return fmt.Errorf("dispatched %T, want %T", event, recorded)
 	}
 	// The seed recordings predate whatsmeow's StanzaTag; the fake serves their lines as ordinary message stanzas.
-	got, gotProtos := lineFields(event, "")
-	want, wantProtos := lineFields(recorded, "message")
+	got, gotProtos := splitLineFields(event, "")
+	want, wantProtos := splitLineFields(recorded, "message")
 	if !reflect.DeepEqual(got, want) {
 		return fmt.Errorf("dispatched %+v, want %+v", got, want)
 	}
@@ -120,9 +120,9 @@ func Compare(event, recorded any) error {
 	return nil
 }
 
-// lineFields separates the protobuf fields for comparison and puts times in UTC: a line decodes in UTC and a
+// splitLineFields separates the protobuf fields for comparison and puts times in UTC: a line decodes in UTC and a
 // stanza's Unix time in the local zone. It omits KeepAliveTimeout.LastSuccess, which follows the bubble's clock.
-func lineFields(event any, fallbackStanzaTag string) (any, []proto.Message) {
+func splitLineFields(event any, fallbackStanzaTag string) (any, []proto.Message) {
 	switch event := event.(type) {
 	case *events.Message:
 		copied := *event

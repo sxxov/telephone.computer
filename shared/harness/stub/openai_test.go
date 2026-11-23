@@ -29,12 +29,12 @@ func TestOpenAIAnswersHoldWhatTheTestAsked(t *testing.T) {
 			Embedding []float64 `json:"embedding"`
 		} `json:"data"`
 	}
-	if err := json.Unmarshal(Embeddings(t, "e", 2, 4).Body, &list); err != nil || len(list.Data) != 2 ||
+	if err := json.Unmarshal(AnswerEmbeddings(t, "e", 2, 4).Body, &list); err != nil || len(list.Data) != 2 ||
 		list.Data[1].Index != 1 || len(list.Data[1].Embedding) != 4 {
 		t.Errorf("Embeddings = %+v, %v", list, err)
 	}
 	failing := &sink.T{TB: t}
-	JSON(failing, 200, func() {})
+	AnswerJSON(failing, 200, func() {})
 	if errors := failing.End(); len(errors) != 1 {
 		t.Errorf("JSON of a func failed the test with %q, want one error", errors)
 	}
@@ -60,17 +60,17 @@ func TestOpenAIUnusableAnswersKeepTheirShapes(t *testing.T) {
 		} `json:"output"`
 	}
 	var refusal, incomplete, call turn
-	if err := json.Unmarshal(Refusal(t, "m").Body, &refusal); err != nil || refusal.Status != "completed" ||
+	if err := json.Unmarshal(AnswerRefusal(t, "m").Body, &refusal); err != nil || refusal.Status != "completed" ||
 		len(refusal.Output) != 1 || refusal.Output[0].Type != "message" ||
 		refusal.Output[0].Content[0].Type != "refusal" || refusal.Output[0].Content[0].Refusal == "" {
 		t.Errorf("Refusal = %+v, %v", refusal, err)
 	}
-	if err := json.Unmarshal(Incomplete(t, "m", "content_filter").Body, &incomplete); err != nil ||
+	if err := json.Unmarshal(AnswerIncomplete(t, "m", "content_filter").Body, &incomplete); err != nil ||
 		incomplete.Status != "incomplete" || incomplete.IncompleteDetails == nil ||
 		incomplete.IncompleteDetails.Reason != "content_filter" || len(incomplete.Output) != 0 {
 		t.Errorf("Incomplete = %+v, %v", incomplete, err)
 	}
-	if err := json.Unmarshal(FunctionCall(t, "m", "read").Body, &call); err != nil || call.Status != "completed" ||
+	if err := json.Unmarshal(AnswerFunctionCall(t, "m", "read").Body, &call); err != nil || call.Status != "completed" ||
 		call.Model != "m" || len(call.Output) != 1 || call.Output[0].Type != "function_call" ||
 		call.Output[0].Name != "read" {
 		t.Errorf("FunctionCall = %+v, %v", call, err)

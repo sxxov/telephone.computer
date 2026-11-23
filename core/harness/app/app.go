@@ -30,8 +30,8 @@ type Host struct {
 	Keep   func(token string) error
 }
 
-// Client is h through the generated client, as the core calls the app.
-func (h Host) Client() corev1.PlatformHostService {
+// Serve is h through the generated client, as the core calls the app.
+func (h Host) Serve() corev1.PlatformHostService {
 	return corev1.NewPlatformHostServiceClient(h.Call)
 }
 

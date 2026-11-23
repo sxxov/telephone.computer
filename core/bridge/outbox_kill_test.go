@@ -23,7 +23,7 @@ import (
 func TestASendTheProcessDiedDispatchingIsUnknownAtTheNextStart(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	killer.Killed(t, dir, func(t testing.TB, dir string) {
+	killer.Crash(t, dir, func(t testing.TB, dir string) {
 		s, err := store.Open(t.Context(), filepath.Join(dir, "core.sqlite"))
 		if err != nil {
 			t.Fatal(err)

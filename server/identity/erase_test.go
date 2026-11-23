@@ -114,7 +114,7 @@ func eraser(t *testing.T, f *sqltx.File, tenants *store.Tenants, copies *replica
 			return context.DeadlineExceeded
 		}
 	}
-	return scheduler.Ticker(t, f, map[serverv1.DeferredKind]deferred.Handler{
+	return scheduler.MakeTicker(t, f, map[serverv1.DeferredKind]deferred.Handler{
 		serverv1.DeferredKind_DEFERRED_KIND_ERASURE: identity.NewErasure(f, tenants,
 			func(ctx context.Context, user string) error { return erase(ctx, user) }).Run,
 	}, logger)

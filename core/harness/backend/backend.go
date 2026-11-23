@@ -33,8 +33,8 @@ const ChatKey = "761be09ba247188ea422c78cad02893427589f8fde428069c8e14d6640572cb
 // Receipt is the server's answer that it has made the window's memories.
 var Receipt = &apiv1.UploadWindowResponse{Outcome: &apiv1.UploadWindowResponse_Receipt{Receipt: &apiv1.WindowReceipt{}}}
 
-// PendingAfter is the server's answer that it has no receipt yet, asking for the window again after after.
-func PendingAfter(after time.Duration) *apiv1.UploadWindowResponse {
+// AnswerPending is the server's answer that it has no receipt yet, asking for the window again after after.
+func AnswerPending(after time.Duration) *apiv1.UploadWindowResponse {
 	return &apiv1.UploadWindowResponse{Outcome: &apiv1.UploadWindowResponse_Pending{
 		Pending: &apiv1.WindowPending{RetryAfterMs: uint32(after / time.Millisecond)},
 	}}
@@ -71,14 +71,14 @@ func Upload(req *apiv1.UploadWindowRequest, res stub.Response) (stub.Exchange, e
 	}, err
 }
 
-// Sent is when the strict stub's server was sent each read of its state, at the URL State answers, and each upload, as
-// long after start.
-func Sent(stubbed *http.Client, start time.Time) (reads, uploads []time.Duration, err error) {
-	state, err := stub.GetURL(Server, apiv1connect.StateServiceGetStateProcedure, &apiv1.GetStateRequest{})
+// MeasureSends is when the strict stub's server was sent each read of its state, at the URL AnswerState answers, and
+// each upload, as long after start.
+func MeasureSends(stubbed *http.Client, start time.Time) (reads, uploads []time.Duration, err error) {
+	state, err := stub.FormatGetURL(Server, apiv1connect.StateServiceGetStateProcedure, &apiv1.GetStateRequest{})
 	if err != nil {
 		return nil, nil, err
 	}
-	for _, sent := range stub.SentTo(stubbed) {
+	for _, sent := range stub.ListSent(stubbed) {
 		switch sent.URL {
 		case Server + apiv1connect.ChatServiceUploadWindowProcedure:
 			uploads = append(uploads, sent.At.Sub(start))
@@ -89,26 +89,27 @@ func Sent(stubbed *http.Client, start time.Time) (reads, uploads []time.Duration
 	return reads, uploads, nil
 }
 
-// Paid is User's state at version, whose one Space, paid for with no end, assigns keys, which the server funds.
-func Paid(version uint64, keys ...string) *apiv1.GetStateResponse {
+// MakePaidState is User's state at version, whose one Space, paid for with no end, assigns keys, which the server
+// funds.
+func MakePaidState(version uint64, keys ...string) *apiv1.GetStateResponse {
 	return &apiv1.GetStateResponse{StateVersion: version, UserId: User,
 		Spaces: []*apiv1.Space{{Id: "s", Entitlement: &apiv1.Entitlement{}, Chats: keys}},
 		Funded: &apiv1.FundedChats{Keys: slices.Compact(slices.Sorted(slices.Values(keys)))}}
 }
 
-// ETag is the entity tag the tests' server answers state under: the whole answer's deterministic encoding, in hex. It
-// is as opaque to the core as the server's digest of the answer, and like it changes with any change to the answer, a
-// paid period's end with no new version included.
-func ETag(state *apiv1.GetStateResponse) (string, error) {
+// DeriveETag is the entity tag the tests' server answers state under: the whole answer's deterministic encoding, in
+// hex. It is as opaque to the core as the server's digest of the answer, and like it changes with any change to the
+// answer, a paid period's end with no new version included.
+func DeriveETag(state *apiv1.GetStateResponse) (string, error) {
 	encoded, err := proto.MarshalOptions{Deterministic: true}.Marshal(state)
 	return strconv.Quote(hex.EncodeToString(encoded)), err
 }
 
-// State is the server answering a read of its state, with HTTP GET, whose If-None-Match names etag ("" for none):
+// AnswerState is the server answering a read of its state, with HTTP GET, whose If-None-Match names etag ("" for none):
 // with state, under its ETag, or, when state is nil, with Not Modified. Either answer holds for maxAge, in whole
 // seconds, as its Cache-Control says.
-func State(etag string, state *apiv1.GetStateResponse, maxAge time.Duration) (stub.Exchange, error) {
-	url, err := stub.GetURL(Server, apiv1connect.StateServiceGetStateProcedure, &apiv1.GetStateRequest{})
+func AnswerState(etag string, state *apiv1.GetStateResponse, maxAge time.Duration) (stub.Exchange, error) {
+	url, err := stub.FormatGetURL(Server, apiv1connect.StateServiceGetStateProcedure, &apiv1.GetStateRequest{})
 	if err != nil {
 		return stub.Exchange{}, err
 	}
@@ -122,23 +123,23 @@ func State(etag string, state *apiv1.GetStateResponse, maxAge time.Duration) (st
 	res := stub.Response{Status: http.StatusNotModified, Header: http.Header{"Etag": {etag}, "Cache-Control": {held}}}
 	if state != nil {
 		body, err1 := proto.Marshal(state)
-		tag, err2 := ETag(state)
+		tag, err2 := DeriveETag(state)
 		if err := errors.Join(err1, err2); err != nil {
 			return stub.Exchange{}, err
 		}
 		res = stub.Response{Status: http.StatusOK, Header: http.Header{"Content-Type": {"application/proto"},
 			"Etag": {tag}, "Cache-Control": {held}}, Body: body}
 	}
-	return stub.Checked(http.MethodGet, url, named, res), nil
+	return stub.Expect(http.MethodGet, url, named, res), nil
 }
 
-// StateFailed is the server failing a read of its state, whatever its If-None-Match names, with an HTTP status and no
+// FailState is the server failing a read of its state, whatever its If-None-Match names, with an HTTP status and no
 // body, as a proxy in front of it may.
-func StateFailed(status int) (stub.Exchange, error) {
-	url, err := stub.GetURL(Server, apiv1connect.StateServiceGetStateProcedure, &apiv1.GetStateRequest{})
+func FailState(status int) (stub.Exchange, error) {
+	url, err := stub.FormatGetURL(Server, apiv1connect.StateServiceGetStateProcedure, &apiv1.GetStateRequest{})
 	if err != nil {
 		return stub.Exchange{}, err
 	}
 	anyTag := func(http.Header, []byte) error { return nil }
-	return stub.Checked(http.MethodGet, url, anyTag, stub.Response{Status: status}), nil
+	return stub.Expect(http.MethodGet, url, anyTag, stub.Response{Status: status}), nil
 }

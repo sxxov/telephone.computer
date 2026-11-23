@@ -41,7 +41,7 @@ var unanswered = &apiv1.UploadWindowResponse{}
 
 // syncOf is the memory windows of s, uploaded to the server over transport, as the device signed in as h.
 func syncOf(s *store.Store, transport http.RoundTripper, h app.Host) *Sync {
-	return New(s, NewClient(transport, backend.Server, h.Client()), h.Client())
+	return New(s, NewClient(transport, backend.Server, h.Serve()), h.Serve())
 }
 
 // line is a message of one part in a chat, as a test states it: written by the network as row, carried in a window as

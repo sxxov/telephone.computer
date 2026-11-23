@@ -129,8 +129,8 @@ func (s *Server) Fail(directPath string, times int) {
 	s.failing[path] = times
 }
 
-// Fetches is how many times a client has fetched the file at directPath from the media host.
-func (s *Server) Fetches(directPath string) int {
+// CountFetches is how many times a client has fetched the file at directPath from the media host.
+func (s *Server) CountFetches(directPath string) int {
 	path, _, _ := strings.Cut(directPath, "?")
 	s.mu.Lock()
 	defer s.mu.Unlock()

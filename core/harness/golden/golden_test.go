@@ -17,8 +17,8 @@ import (
 	"telephone.computer/shared/harness/sink"
 )
 
-// numbered is a message whose map holds n fields, which Go ranges over in a new order each time.
-func numbered(n int) *structpb.Struct {
+// makeNumbered is a message whose map holds n fields, which Go ranges over in a new order each time.
+func makeNumbered(n int) *structpb.Struct {
 	s := &structpb.Struct{Fields: map[string]*structpb.Value{}}
 	for i := range n {
 		s.Fields[fmt.Sprint("field ", i)] = structpb.NewNumberValue(float64(i))
@@ -38,7 +38,7 @@ func TestHexWritesAMessageAsOneLineThatDecodesBack(t *testing.T) {
 		fails bool   // m does not encode
 	}{
 		"a message, in lower-case hex": {m: wrapperspb.String("a"), want: "0a0161"},
-		"a map, whatever its order":    {m: numbered(16)},
+		"a map, whatever its order":    {m: makeNumbered(16)},
 		"a string that is not UTF-8":   {m: wrapperspb.String("\xff"), fails: true},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -46,7 +46,7 @@ func TestHexWritesAMessageAsOneLineThatDecodesBack(t *testing.T) {
 			encoding := &sink.T{TB: t}
 			var lines []string
 			for range calls {
-				if line := Hex(encoding, tc.m); !slices.Contains(lines, line) {
+				if line := EncodeHex(encoding, tc.m); !slices.Contains(lines, line) {
 					lines = append(lines, line)
 				}
 			}
@@ -180,8 +180,8 @@ func TestCheckHoldsTheOutputToTheGoldenOrRewritesIt(t *testing.T) {
 }
 
 // A golden is committed, so it holds no user's content (C21): output that holds the content sentinel, in any form
-// sink.Holds finds, fails naming the form and not the output, and writes nothing, under -update or not, even when
-// the golden holds the same bytes.
+// sink.FindSentinel finds, fails naming the form and not the output, and writes nothing, under -update or not, even
+// when the golden holds the same bytes.
 func TestCheckRefusesOutputThatHoldsContent(t *testing.T) {
 	t.Parallel()
 	content := "a " + sink.Sentinel + "\n"
@@ -210,7 +210,7 @@ func TestCheckRefusesOutputThatHoldsContent(t *testing.T) {
 			if len(failed) != 1 || !strings.Contains(failed[0], "holds content") {
 				t.Fatalf("failed with %q; want one failure that says the output holds content", failed)
 			}
-			if form, ok := sink.Holds(failed[0]); ok {
+			if form, ok := sink.FindSentinel(failed[0]); ok {
 				t.Errorf("the failure holds the output's content, %s", form)
 			}
 			entries, err := os.ReadDir(dir)

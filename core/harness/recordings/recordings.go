@@ -17,18 +17,18 @@ import (
 	"telephone.computer/core/replay/layout"
 )
 
-// Path is where a network's named seed case sits, under root, the core module's networks folder.
-func Path(root, network, name string) string {
+// JoinPath is where a network's named seed case sits, under root, the core module's networks folder.
+func JoinPath(root, network, name string) string {
 	return filepath.Join(root, network, layout.Testdata, name, layout.CaseFile)
 }
 
-// Root is the core module's networks folder, found from the test's working directory, which go test sets to its
+// FindRoot is the core module's networks folder, found from the test's working directory, which go test sets to its
 // package's folder: the nearest folder above it that holds a go.mod, the core module's for any test of the core.
-func Root(t testing.TB) string {
+func FindRoot(t testing.TB) string {
 	t.Helper()
 	dir, err := os.Getwd()
 	if err == nil {
-		dir, err = networks(dir)
+		dir, err = findNetworks(dir)
 	}
 	if err != nil {
 		t.Fatalf("recordings: %v", err)
@@ -36,8 +36,8 @@ func Root(t testing.TB) string {
 	return dir
 }
 
-// networks is the networks folder of the module dir is in: beside the go.mod of dir or the nearest folder above it.
-func networks(dir string) (string, error) {
+// findNetworks is the networks folder of the module dir is in: beside the go.mod of dir or the nearest folder above it.
+func findNetworks(dir string) (string, error) {
 	for {
 		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
 			return filepath.Join(dir, layout.Networks), nil
@@ -50,48 +50,48 @@ func networks(dir string) (string, error) {
 	}
 }
 
-// Case reads a network's named seed case.
-func Case(t testing.TB, network, name string) []byte {
+// ReadCase reads a network's named seed case.
+func ReadCase(t testing.TB, network, name string) []byte {
 	t.Helper()
-	recording, err := os.ReadFile(Path(Root(t), network, name))
+	recording, err := os.ReadFile(JoinPath(FindRoot(t), network, name))
 	if err != nil {
 		t.Fatal(err)
 	}
 	return recording
 }
 
-// Cases lists every committed recording, by path in lexical order: every recording (layout.Extension) under every
+// ListCases lists every committed recording, by path in lexical order: every recording (layout.Extension) under every
 // network's testdata,
 // wherever it sits there, so a recording outside the layout is listed too. A tree without one fails t.
-func Cases(t testing.TB) []string {
+func ListCases(t testing.TB) []string {
 	t.Helper()
-	paths, err := recordings(Root(t))
+	paths, err := listRecordings(FindRoot(t))
 	if err != nil {
 		t.Fatalf("recordings: %v", err)
 	}
 	return paths
 }
 
-// Testdata lists every network's testdata folder, which holds its seed cases and what its tests make from them, in
+// ListTestdata lists every network's testdata folder, which holds its seed cases and what its tests make from them, in
 // lexical order.
-func Testdata(t testing.TB) []string {
+func ListTestdata(t testing.TB) []string {
 	t.Helper()
-	folders, err := testdata(Root(t))
+	folders, err := findTestdata(FindRoot(t))
 	if err != nil {
 		t.Fatalf("recordings: %v", err)
 	}
 	return folders
 }
 
-// testdata are the testdata folders of every network under root, in lexical order.
-func testdata(root string) ([]string, error) {
+// findTestdata are the testdata folders of every network under root, in lexical order.
+func findTestdata(root string) ([]string, error) {
 	return filepath.Glob(filepath.Join(root, "*", layout.Testdata))
 }
 
-// recordings are the recordings under every network's testdata under root, in lexical order, or an error when there
+// listRecordings are the recordings under every network's testdata under root, in lexical order, or an error when there
 // is none.
-func recordings(root string) ([]string, error) {
-	folders, err := testdata(root)
+func listRecordings(root string) ([]string, error) {
+	folders, err := findTestdata(root)
 	if err != nil {
 		return nil, err
 	}
@@ -113,13 +113,13 @@ func recordings(root string) ([]string, error) {
 	return paths, nil
 }
 
-// Each runs check on every committed recording (Cases) with its path and its bytes, each in a parallel subtest named by
-// its path under the networks folder, all under one subtest, "cases". It returns once every case has run, so a check
-// across the cases can follow it; one that counts across them counts per case and adds up under a lock.
-func Each(t *testing.T, check func(t *testing.T, path string, recording []byte)) {
+// CheckEach runs check on every committed recording (ListCases) with its path and its bytes, each in a parallel subtest
+// named by its path under the networks folder, all under one subtest, "cases". It returns once every case has run, so a
+// check across the cases can follow it; one that counts across them counts per case and adds up under a lock.
+func CheckEach(t *testing.T, check func(t *testing.T, path string, recording []byte)) {
 	t.Helper()
-	root := Root(t)
-	paths := Cases(t)
+	root := FindRoot(t)
+	paths := ListCases(t)
 	t.Run("cases", func(t *testing.T) {
 		for _, path := range paths {
 			name, err := filepath.Rel(root, path)

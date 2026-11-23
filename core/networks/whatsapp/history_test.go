@@ -86,7 +86,7 @@ func TestTheHistoryReplayKeepsAllThePhoneSentAndAChatsBackfillFetchesTheRest(t *
 		long := pushed.Conversations[slices.IndexFunc(pushed.Conversations, isChat(longChat))]
 		kept := h.push(pushed, notice.Message.GetProtocolMessage().GetHistorySyncNotification(), 1)
 		time.Sleep(settle)
-		if fetches := h.server.Fetches(kept.GetDirectPath()); fetches != 2 {
+		if fetches := h.server.CountFetches(kept.GetDirectPath()); fetches != 2 {
 			t.Errorf("the connector fetched the chunk %d times; want twice, the failed fetch and its retry", fetches)
 		}
 
@@ -103,7 +103,7 @@ func TestTheHistoryReplayKeepsAllThePhoneSentAndAChatsBackfillFetchesTheRest(t *
 			}
 		}
 		h.tagged("after the backfill queue")
-		if sends := h.server.Sent(); len(sends) > 0 {
+		if sends := h.server.ListSends(); len(sends) > 0 {
 			t.Fatalf("the backfill queue sent %d messages; want none, as it never asks the phone for more", len(sends))
 		}
 
@@ -112,7 +112,7 @@ func TestTheHistoryReplayKeepsAllThePhoneSentAndAChatsBackfillFetchesTheRest(t *
 		backfill := func() []phone.Send {
 			h.backfill(portal)
 			time.Sleep(queueTurn)
-			return h.server.Sent()
+			return h.server.ListSends()
 		}
 		first := h.request(long, backfill())
 		if sends := backfill(); len(sends) > 0 {
@@ -152,7 +152,7 @@ func TestAPairingChunkWhoseBlobIsGoneComesBackOnRequest(t *testing.T) {
 		first, id := h.lose(chunk)
 		time.Sleep(settle)
 		h.askedOnce(id)
-		if fetches := h.server.Fetches(first.GetDirectPath()); fetches != 1 {
+		if fetches := h.server.CountFetches(first.GetDirectPath()); fetches != 1 {
 			t.Errorf("the connector fetched the gone chunk %d times; want once", fetches)
 		}
 		again := proto.CloneOf(notice.Message.GetProtocolMessage().GetHistorySyncNotification())
@@ -179,7 +179,7 @@ func TestAPairingChunkWhoseBlobIsGoneComesBackOnRequest(t *testing.T) {
 		if held == 0 {
 			t.Fatal("the case's chunk holds no chat with messages")
 		}
-		if retries := h.server.Retried(); len(retries) > 0 {
+		if retries := h.server.ListRetries(); len(retries) > 0 {
 			t.Errorf("the connector sent %d more re-upload requests; want none once the chunk came", len(retries))
 		}
 	})
@@ -209,10 +209,10 @@ func askedOnce(t *testing.T, naming bool) {
 		h.server.Expire(kept.GetDirectPath())
 		h.serve(kept)
 		time.Sleep(settle)
-		if fetches := h.server.Fetches(kept.GetDirectPath()); fetches != 1 {
+		if fetches := h.server.CountFetches(kept.GetDirectPath()); fetches != 1 {
 			t.Errorf("the connector fetched the second gone chunk %d times; want once", fetches)
 		}
-		if retries := h.server.Retried(); len(retries) > 0 {
+		if retries := h.server.ListRetries(); len(retries) > 0 {
 			t.Errorf("the connector sent %d more re-upload requests; want none for a chunk it asked for", len(retries))
 		}
 	})
@@ -230,7 +230,7 @@ func (h *history) lose(chunk *waHistorySync.HistorySync) (*waE2E.HistorySyncNoti
 func (h *history) askedOnce(id types.MessageID) {
 	own := h.client.Client.Store.GetJID().ToNonAD()
 	want := []phone.Retry{{ID: id, To: own, Category: "peer", StanzaID: id}}
-	if got := h.server.Retried(); !slices.Equal(got, want) {
+	if got := h.server.ListRetries(); !slices.Equal(got, want) {
 		h.t.Fatalf("the connector sent re-upload requests %+v; want %+v, one for the gone chunk", got, want)
 	}
 }
@@ -370,7 +370,7 @@ type history struct {
 func linkHistory(t *testing.T, notice *events.Message) *history {
 	server := phone.New(t)
 	account := notice.Info.Sender
-	handset := server.PhoneWithLID(user, types.JID{User: account.User, Device: 1, Server: account.Server})
+	handset := server.AddPhoneWithLID(user, types.JID{User: account.User, Device: 1, Server: account.Server})
 	// The backfill queue and the Matrix side's history end once the bridge has stopped, which startBridge's cleanup
 	// does before this one runs. A pass the stop meets as it closes the database waits out bridgev2's error backoff, a
 	// minute, first.
@@ -564,9 +564,9 @@ func TestTheHistoryRingFollowsAFullSyncOfAChatToItsStart(t *testing.T) {
 		time.Sleep(queueTurn)
 		ring.is("in full sync", &corev1.ChatHistory{Total: sent, Loaded: sent, TotalEstimated: true,
 			Sync: corev1.HistorySync_HISTORY_SYNC_FULL})
-		lost := h.request(long, h.server.Sent())
+		lost := h.request(long, h.server.ListSends())
 		time.Sleep(whatsapp.HistoryStep)
-		asked := h.request(long, h.server.Sent())
+		asked := h.request(long, h.server.ListSends())
 		if asked == lost {
 			t.Errorf("the full sync asked again with the lost request's id %q", lost)
 		}
@@ -588,14 +588,14 @@ func TestTheHistoryRingFollowsAFullSyncOfAChatToItsStart(t *testing.T) {
 				sent+firstAnswer),
 				EndOfHistoryTransferType: waHistorySync.Conversation_COMPLETE_AND_NO_MORE_MESSAGE_REMAIN_ON_PRIMARY.Enum()}}},
 			notice: &waE2E.HistorySyncNotification{SyncType: waE2E.HistorySyncType_ON_DEMAND.Enum(),
-				PeerDataRequestSessionID: proto.String(h.request(loaded, h.server.Sent()))}}
+				PeerDataRequestSessionID: proto.String(h.request(loaded, h.server.ListSends()))}}
 		h.push(rest.chunk, rest.notice, 0)
 		time.Sleep(settle)
 		all := uint64(sent + firstAnswer + secondAnswer)
 		ring.is("at the chat's start", &corev1.ChatHistory{Total: all, Loaded: all,
 			Sync: corev1.HistorySync_HISTORY_SYNC_FULL})
 		time.Sleep(queueTurn)
-		if sends := h.server.Sent(); len(sends) > 0 {
+		if sends := h.server.ListSends(); len(sends) > 0 {
 			t.Errorf("the full sync sent %d messages at the chat's start; want none", len(sends))
 		}
 

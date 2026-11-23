@@ -24,11 +24,11 @@ import (
 // each line's event: the phone's messages as pkmsg stanzas it encrypts under its own Signal identity, receipts as the
 // server relays them, the push name a message's notify carries, the offline sync and each reconnect from the greeting,
 // a keepalive timeout from a silent socket and a disconnect from a dropped one, and the client's own send acknowledged
-// as recorded. Each dispatched event equals its line, but for the fields Compare leaves out, and the sink the events
+// as recorded. Each dispatched event equals its line, but for the fields Compare leaves out, and the matrix the events
 // reach prints exactly the approved golden, at the pace Dispatched keeps.
 func TestTheFakeServesPhoneSendsThroughWhatsmeow(t *testing.T) {
 	t.Parallel()
-	entries := recordedCase(t, "phone-sends")
+	entries := readRecordedCase(t, "phone-sends")
 	synctest.Test(t, func(t *testing.T) {
 		checked := &sink.T{TB: t}
 		defer func() {
@@ -37,14 +37,14 @@ func TestTheFakeServesPhoneSendsThroughWhatsmeow(t *testing.T) {
 			}
 		}()
 		server := New(checked)
-		account := firstMessage(t, entries).Info
-		client := server.LinkedWithLID(account.RecipientAlt.User, recordedCompanion(t, entries))
+		account := findFirstMessage(t, entries).Info
+		client := server.LinkWithLID(account.RecipientAlt.User, findRecordedCompanion(t, entries))
 		served := &phoneSends{t: t, server: server, client: client, seen: Watch(client),
 			matrix: &matrix{aliases: map[string]string{}}}
 		for _, entry := range entries {
 			served.serve(entry)
 		}
-		for _, extra := range served.seen.Rest() {
+		for _, extra := range served.seen.TakeRest() {
 			t.Errorf("the client dispatched a %T no line records", extra)
 		}
 		lid := client.Store.GetLID()
@@ -55,17 +55,17 @@ func TestTheFakeServesPhoneSendsThroughWhatsmeow(t *testing.T) {
 	})
 }
 
-// recordedCase is the named seed case's lines.
-func recordedCase(t *testing.T, name string) []replay.Entry {
-	entries, err := replay.ReadRecording(bytes.NewReader(recordings.Case(t, "whatsapp", name)))
+// readRecordedCase is the named seed case's lines.
+func readRecordedCase(t *testing.T, name string) []replay.Entry {
+	entries, err := replay.ReadRecording(bytes.NewReader(recordings.ReadCase(t, "whatsapp", name)))
 	if err != nil {
 		t.Fatal(err)
 	}
 	return entries
 }
 
-// firstMessage is the case's first Message line, the account's own, which names its phone number and LID.
-func firstMessage(t *testing.T, entries []replay.Entry) *events.Message {
+// findFirstMessage is the case's first Message line, the account's own, which names its phone number and LID.
+func findFirstMessage(t *testing.T, entries []replay.Entry) *events.Message {
 	for _, entry := range entries {
 		if message, ok := entry.Decoded.(*events.Message); ok {
 			return message
@@ -75,8 +75,8 @@ func firstMessage(t *testing.T, entries []replay.Entry) *events.Message {
 	return nil
 }
 
-// recordedCompanion is the recording client's own LID, with its device, as the case's first send names it.
-func recordedCompanion(t *testing.T, entries []replay.Entry) types.JID {
+// findRecordedCompanion is the recording client's own LID, with its device, as the case's first send names it.
+func findRecordedCompanion(t *testing.T, entries []replay.Entry) types.JID {
 	for _, entry := range entries {
 		if send, ok := entry.Decoded.(*replay.SendResult); ok && send.Response.Sender.Server == types.HiddenUserServer {
 			return send.Response.Sender
@@ -134,7 +134,7 @@ func (p *phoneSends) serve(entry replay.Entry) {
 	p.take(entry)
 }
 
-// take takes the event the client dispatched for entry, checks it equals the line, and hands it to the sink.
+// take takes the event the client dispatched for entry, checks it equals the line, and hands it to the matrix.
 func (p *phoneSends) take(entry replay.Entry) {
 	p.t.Helper()
 	event, err := p.seen.Take(entry.Decoded)
@@ -144,7 +144,7 @@ func (p *phoneSends) take(entry replay.Entry) {
 	if err := Compare(event, entry.Decoded); err != nil {
 		p.t.Errorf("line %d: %v", entry.Seq, err)
 	}
-	p.matrix.handle(event)
+	p.matrix.record(event)
 }
 
 // send has the client send the line's message as it did, with the line's ID, and the fake acknowledge it as it was;
@@ -162,7 +162,7 @@ func (p *phoneSends) send(entry replay.Entry, line *replay.SendResult) {
 	if (err == nil) != (line.Error == "") {
 		p.t.Fatalf("line %d: the send failed with %v, want %q", entry.Seq, err, line.Error)
 	}
-	if sent := p.server.Sent(); len(sent) != 1 || sent[0].ID != line.Response.ID || sent[0].To != line.To ||
+	if sent := p.server.ListSends(); len(sent) != 1 || sent[0].ID != line.Response.ID || sent[0].To != line.To ||
 		!proto.Equal(sent[0].Message, message) {
 		p.t.Errorf("line %d: the account's phone took %+v; want the line's message, sent to %s", entry.Seq, sent,
 			line.To)
@@ -183,19 +183,19 @@ type matrix struct {
 	aliases map[string]string
 }
 
-func (s *matrix) handle(evt any) {
+func (s *matrix) record(evt any) {
 	fmt.Fprintf(&s.out, "%T", evt)
 	switch evt := evt.(type) {
 	case *events.Message:
 		info := evt.Info
 		text := evt.Message.GetConversation() + evt.Message.GetExtendedTextMessage().GetText()
-		fmt.Fprintf(&s.out, " chat=%s sender=%s from_me=%t group=%t type=%s media=%q text=%d", s.alias(info.Chat),
-			s.alias(info.Sender), info.IsFromMe, info.IsGroup, info.Type, info.MediaType, utf8.RuneCountInString(text))
+		fmt.Fprintf(&s.out, " chat=%s sender=%s from_me=%t group=%t type=%s media=%q text=%d", s.mask(info.Chat),
+			s.mask(info.Sender), info.IsFromMe, info.IsGroup, info.Type, info.MediaType, utf8.RuneCountInString(text))
 	case *events.Receipt:
-		fmt.Fprintf(&s.out, " chat=%s sender=%s from_me=%t type=%q ids=%d", s.alias(evt.Chat), s.alias(evt.Sender),
+		fmt.Fprintf(&s.out, " chat=%s sender=%s from_me=%t type=%q ids=%d", s.mask(evt.Chat), s.mask(evt.Sender),
 			evt.IsFromMe, evt.Type, len(evt.MessageIDs))
 	case *events.PushName:
-		fmt.Fprintf(&s.out, " account=%s name=%d", s.alias(evt.JID), utf8.RuneCountInString(evt.NewPushName))
+		fmt.Fprintf(&s.out, " account=%s name=%d", s.mask(evt.JID), utf8.RuneCountInString(evt.NewPushName))
 	case *events.OfflineSyncCompleted:
 		fmt.Fprintf(&s.out, " count=%d", evt.Count)
 	case *events.KeepAliveTimeout:
@@ -204,8 +204,8 @@ func (s *matrix) handle(evt any) {
 	s.out.WriteString("\n")
 }
 
-// alias names an account by the order it first appeared in, keeping its server and device: a1@lid, a2:3@s.whatsapp.net.
-func (s *matrix) alias(jid types.JID) string {
+// mask names an account by the order it first appeared in, keeping its server and device: a1@lid, a2:3@s.whatsapp.net.
+func (s *matrix) mask(jid types.JID) string {
 	if jid.IsEmpty() {
 		return "none"
 	}

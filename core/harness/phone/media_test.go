@@ -24,7 +24,7 @@ import (
 // (KeepHistory), and the shared sync key's id and bytes (AppStateKey). Each chunk equals its line.
 func TestTheFakeServesPairingHistoryThroughWhatsmeow(t *testing.T) {
 	t.Parallel()
-	entries := recordedCase(t, "pairing-history")
+	entries := readRecordedCase(t, "pairing-history")
 	synctest.Test(t, func(t *testing.T) {
 		checked := &sink.T{TB: t}
 		defer func() {
@@ -33,15 +33,15 @@ func TestTheFakeServesPairingHistoryThroughWhatsmeow(t *testing.T) {
 			}
 		}()
 		server := New(checked)
-		account := firstMessage(t, entries).Info.Sender
-		client := server.LinkedWithLID(user, types.JID{User: account.User, Device: 1, Server: account.Server})
+		account := findFirstMessage(t, entries).Info.Sender
+		client := server.LinkWithLID(user, types.JID{User: account.User, Device: 1, Server: account.Server})
 		client.ManualHistorySyncDownload = true
 		served := &pairingHistory{t: t, server: server, client: client, seen: Watch(client), entries: entries,
 			notices: map[int]*waE2E.HistorySyncNotification{}}
 		for _, entry := range entries {
 			served.serve(entry)
 		}
-		for _, extra := range served.seen.Rest() {
+		for _, extra := range served.seen.TakeRest() {
 			t.Errorf("the client dispatched a %T no line records", extra)
 		}
 	})
@@ -72,11 +72,11 @@ func (p *pairingHistory) serve(entry replay.Entry) {
 	case *events.AppStateSyncComplete:
 		// The phone's sync key, once shared, set off a full sync of every collection.
 	case *events.Message:
-		if line, err = p.withKeys(entry.Seq, line); err == nil {
+		if line, err = p.addKeys(entry.Seq, line); err == nil {
 			want, err = line, p.server.ServePhoneMessage(to, line)
 		}
 	case *events.HistorySync:
-		p.chunk(entry, line)
+		p.addChunk(entry, line)
 		return
 	default:
 		p.t.Fatalf("line %d: the fake cannot serve a %s %s", entry.Seq, entry.Kind, entry.Type)
@@ -93,15 +93,15 @@ func (p *pairingHistory) serve(entry replay.Entry) {
 	}
 }
 
-// withKeys is line, the phone's message at seq, as the fake sends it, with the keys the fake makes in place of the
+// addKeys is line, the phone's message at seq, as the fake sends it, with the keys the fake makes in place of the
 // recorded ones: a share of the app state sync key shares the phone's own id and bytes; a history notification that names a blob
 // names the one the fake keeps of the chunk the tap fetched for it, the case's next chunk line with that notification.
-func (p *pairingHistory) withKeys(seq int, line *events.Message) (*events.Message, error) {
+func (p *pairingHistory) addKeys(seq int, line *events.Message) (*events.Message, error) {
 	protocol := line.Message.GetProtocolMessage()
 	var change func(*waE2E.ProtocolMessage)
 	switch notice := protocol.GetHistorySyncNotification(); {
 	case protocol.GetAppStateSyncKeyShare() != nil:
-		phones, err := p.server.AppStateKey(p.client.Store.GetJID())
+		phones, err := p.server.FindAppStateKey(p.client.Store.GetJID())
 		if err != nil {
 			return nil, err
 		}
@@ -141,8 +141,8 @@ func (p *pairingHistory) keep(seq int, notice *waE2E.HistorySyncNotification) (*
 	return nil, nil
 }
 
-// chunk fetches the chunk line's blob as the tap did, with whatsmeow's Download, and checks it equals the line.
-func (p *pairingHistory) chunk(entry replay.Entry, line *events.HistorySync) {
+// addChunk fetches the chunk line's blob as the tap did, with whatsmeow's Download, and checks it equals the line.
+func (p *pairingHistory) addChunk(entry replay.Entry, line *events.HistorySync) {
 	p.t.Helper()
 	notice := p.notices[entry.Seq]
 	if notice == nil {
@@ -162,10 +162,10 @@ func (p *pairingHistory) chunk(entry replay.Entry, line *events.HistorySync) {
 	}
 }
 
-// recordedChunk is the named case's largest history chunk, by its conversations, as the recorder's tap fetched it.
-func recordedChunk(t *testing.T, name string) *events.HistorySync {
+// readRecordedChunk is the named case's largest history chunk, by its conversations, as the recorder's tap fetched it.
+func readRecordedChunk(t *testing.T, name string) *events.HistorySync {
 	var largest *events.HistorySync
-	for _, entry := range recordedCase(t, name) {
+	for _, entry := range readRecordedCase(t, name) {
 		if chunk, ok := entry.Decoded.(*events.HistorySync); ok && (largest == nil ||
 			len(chunk.Data.GetConversations()) > len(largest.Data.GetConversations())) {
 			largest = chunk

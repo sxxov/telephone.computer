@@ -204,7 +204,7 @@ func TestABootOnANewVolumeRestoresAndKeepsDeletedUsersDeleted(t *testing.T) {
 	if err != nil || !slices.Equal(tenants, []string{keptUser}) {
 		t.Fatalf("the volume holds the tenant files of %q, %v; want %s's alone", tenants, err, keptUser)
 	}
-	if found, err := disk.Rows(t.Context(), store.TenantPath(dir, keptUser)); err != nil ||
+	if found, err := disk.ReadRows(t.Context(), store.TenantPath(dir, keptUser)); err != nil ||
 		!slices.Equal(found, []string{keptUser}) {
 		t.Errorf("the restored tenant file holds %q, %v; want its row", found, err)
 	}

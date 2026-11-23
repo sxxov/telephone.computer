@@ -19,9 +19,9 @@ import (
 func TestTheCoreLinksWhatsAppByPairingCodeThroughTheGenericSteps(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		server := phone.New(t)
-		handset := server.Phone(user)
+		handset := server.AddPhone(user)
 		network := whatsapp.New()
-		dial := server.Settings()
+		dial := server.MakeSettings()
 		network.Dial = &dial
 		c := core.New(nil, nil, network)
 		if _, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir()}); err != nil {

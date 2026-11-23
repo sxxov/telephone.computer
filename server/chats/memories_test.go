@@ -148,7 +148,7 @@ func (h *host) files(bucket string) (path, wal, copied string) {
 // how far the test has got.
 func holds(t testing.TB, held bool, when string, paths ...string) {
 	for _, p := range paths {
-		if form, ok, err := sink.FileHolds(p); err != nil || ok != held {
+		if form, ok, err := sink.FindSentinelInFile(p); err != nil || ok != held {
 			t.Errorf("%s, %s holds the sentinel: %t (%s), %v; want %t", when, p, ok, form, err, held)
 		}
 	}
@@ -219,7 +219,7 @@ func TestADeleteThatCannotTruncateTheWALAnswersUnavailable(t *testing.T) {
 		if connect.CodeOf(err) != connect.CodeUnavailable || !errors.Is(err, chats.ErrNotScrubbed) {
 			t.Fatalf("DeleteSource with a reader on the WAL = %v; want Unavailable, %v", err, chats.ErrNotScrubbed)
 		}
-		<-log.Seen(sink.Line(slog.LevelError, chats.NotScrubbed))
+		<-log.Watch(sink.FormatLine(slog.LevelError, chats.NotScrubbed))
 		if !strings.Contains(log.String(), sqltx.ErrNotTruncated.Error()) {
 			t.Error("the checkpoint failure log does not say the delete committed before truncation failed")
 		}
@@ -249,7 +249,7 @@ func (u unshown) RoundTrip(req *http.Request) (*http.Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	if form, held := sink.Holds(string(body)); held {
+	if form, held := sink.FindSentinel(string(body)); held {
 		u.t.Errorf("the model is shown the sentinel (%s) at %s", form, req.URL)
 	}
 	req.Body = io.NopCloser(bytes.NewReader(body))

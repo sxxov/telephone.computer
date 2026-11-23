@@ -27,7 +27,7 @@ func TestATickerRunsTheGivenKindsAndRefusesEveryOther(t *testing.T) {
 		held := &sink.T{TB: t}
 		f := control.Open(t)
 		rang := 0
-		ticker := scheduler.Ticker(held, f, map[serverv1.DeferredKind]deferred.Handler{
+		ticker := scheduler.MakeTicker(held, f, map[serverv1.DeferredKind]deferred.Handler{
 			serverv1.DeferredKind_DEFERRED_KIND_DOORBELL: func(context.Context, string, []byte) error {
 				rang++
 				return nil

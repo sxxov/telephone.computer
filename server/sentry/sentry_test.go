@@ -15,8 +15,8 @@ import (
 	"connectrpc.com/connect"
 
 	"telephone.computer/server/config"
+	"telephone.computer/server/harness/collector"
 	"telephone.computer/server/harness/endpoint"
-	"telephone.computer/server/harness/relay"
 	"telephone.computer/server/replica"
 	"telephone.computer/server/sentry"
 	"telephone.computer/server/store"
@@ -27,9 +27,9 @@ import (
 	"telephone.computer/shared/logging"
 )
 
-// project is relay's project, whose events the tests read as staging-v3's.
+// project is collector's project, whose events the tests read as staging-v3's.
 var project = config.Reports{
-	Endpoint: relay.Project.Endpoint, Key: relay.Project.Key, Environment: "staging-v3",
+	Endpoint: collector.Project.Endpoint, Key: collector.Project.Key, Environment: "staging-v3",
 }
 
 // tenantFile is a tenant file a failed call's error names, which no event may hold.
@@ -40,12 +40,12 @@ const tenantFile = "tenants/5f0c9a3e.db"
 var leaks = []string{tenantFile, "disk I/O", "127.0.0.1", "Bearer"}
 
 // taken is Sentry's answer to an envelope it takes.
-var taken = relay.Taken
+var taken = collector.Taken
 
 // sent is the exchange of an envelope the project's endpoint takes, holding each of want and none of leaks
-// (relay.Sent), answered with answer.
+// (collector.ExpectSent), answered with answer.
 func sent(answer stub.Response, want ...string) stub.Exchange {
-	return relay.Sent(project, leaks, answer, want...)
+	return collector.ExpectSent(project, leaks, answer, want...)
 }
 
 // tag is how an event holds the tag key with value.

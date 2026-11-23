@@ -92,10 +92,10 @@ func squeeze(text string) string {
 	return strings.Join(words, " ")
 }
 
-// Holds reports whether text holds the sentinel, and in which form: whole or any 12-byte run of it, such as a
+// FindSentinel reports whether text holds the sentinel, and in which form: whole or any 12-byte run of it, such as a
 // truncated preview; as is or in hex, in any case; byte by byte as fmt prints a byte slice, in hex, decimal, octal or
 // binary, or with %c or %U, whatever separates the bytes; or in base64, standard or URL-safe, at any alignment.
-func Holds(text string) (form string, ok bool) {
+func FindSentinel(text string) (form string, ok bool) {
 	squeezed := squeeze(text)
 	for _, f := range forms() {
 		if f.folded && strings.Contains(squeezed, f.text) || !f.folded && strings.Contains(text, f.text) {
@@ -105,16 +105,16 @@ func Holds(text string) (form string, ok bool) {
 	return "", false
 }
 
-// FileHolds reports whether the file at path holds the sentinel, and in which form, as Holds finds it in the file's
-// bytes: a database's, or its WAL's, after a delete. No file holds nothing.
-func FileHolds(path string) (form string, ok bool, err error) {
+// FindSentinelInFile reports whether the file at path holds the sentinel, and in which form, as Holds finds it in the
+// file's bytes: a database's, or its WAL's, after a delete. No file holds nothing.
+func FindSentinelInFile(path string) (form string, ok bool, err error) {
 	b, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return "", false, nil
 	} else if err != nil {
 		return "", false, err
 	}
-	form, ok = Holds(string(b))
+	form, ok = FindSentinel(string(b))
 	return form, ok, nil
 }
 
@@ -140,7 +140,7 @@ func Clean(t testing.TB, w *Writer, line string, more ...string) {
 		return
 	}
 	for _, l := range append([]string{line}, more...) {
-		<-w.Seen(l)
+		<-w.Watch(l)
 	}
 	clean(t, w, "the log holds the sentinel")
 }
@@ -150,13 +150,13 @@ func Clean(t testing.TB, w *Writer, line string, more ...string) {
 func clean(t testing.TB, w *Writer, problem string) {
 	t.Helper()
 	text := w.String()
-	form, ok := Holds(text)
+	form, ok := FindSentinel(text)
 	if !ok || w.reported.Swap(true) {
 		return
 	}
 	var holding strings.Builder
 	for line := range strings.Lines(text) {
-		if _, ok := Holds(line); ok {
+		if _, ok := FindSentinel(line); ok {
 			holding.WriteString(line)
 		}
 	}
@@ -166,11 +166,11 @@ func clean(t testing.TB, w *Writer, problem string) {
 	t.Errorf("sink: %s, %s, in:\n%s", problem, form, strings.TrimSuffix(holding.String(), "\n"))
 }
 
-// Line is how a line of the JSON log the core and the server write goes on after its time: its level and its message,
-// as slog's JSON handler writes them, the level by its String and the message as JSON with no HTML escapes. A test
-// waits for it with Clean or Seen, followed by what it proves comes next: "}" for a line with no attributes, or the
-// first attribute's key.
-func Line(level slog.Level, msg string) string {
+// FormatLine is how a line of the JSON log the core and the server write goes on after its time: its level and its
+// message, as slog's JSON handler writes them, the level by its String and the message as JSON with no HTML escapes. A
+// test waits for it with Clean or Seen, followed by what it proves comes next: "}" for a line with no attributes, or
+// the first attribute's key.
+func FormatLine(level slog.Level, msg string) string {
 	var quoted strings.Builder
 	encoder := json.NewEncoder(&quoted)
 	encoder.SetEscapeHTML(false)
@@ -265,9 +265,9 @@ func (t *T) End() []string {
 	return slices.Clone(t.errors)
 }
 
-// Seen returns a channel that is closed once phrase has been written, at once if it already has been, even across
+// Watch returns a channel that is closed once phrase has been written, at once if it already has been, even across
 // two writes.
-func (w *Writer) Seen(phrase string) <-chan struct{} {
+func (w *Writer) Watch(phrase string) <-chan struct{} {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	seen := make(chan struct{})

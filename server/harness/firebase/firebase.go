@@ -28,8 +28,8 @@ const (
 	SendURL  = fcm.Endpoint + Project + "/messages:send"
 )
 
-// Config is the configuration of a service account holding a new RSA key, whose public half it also returns.
-func Config(t testing.TB) (config.FCM, *rsa.PublicKey) {
+// MakeConfig is the configuration of a service account holding a new RSA key, whose public half it also returns.
+func MakeConfig(t testing.TB) (config.FCM, *rsa.PublicKey) {
 	t.Helper()
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
@@ -56,7 +56,7 @@ const Unregistered = `{"error":{"code":404,"message":"Requested entity was not f
 
 // Send is a send FCM answers with status and body, whatever it carries.
 func Send(status int, body string) stub.Exchange {
-	return stub.Checked(http.MethodPost, SendURL, func(http.Header, []byte) error { return nil },
+	return stub.Expect(http.MethodPost, SendURL, func(http.Header, []byte) error { return nil },
 		stub.Response{Status: status, Body: stub.Body(body)})
 }
 
@@ -64,8 +64,8 @@ func Send(status int, body string) stub.Exchange {
 // sends, in order; and the stub's client, which Rung reads.
 func New(t testing.TB, sends ...stub.Exchange) (*fcm.Sender, *http.Client) {
 	t.Helper()
-	cfg, _ := Config(t)
-	exchanges := append([]stub.Exchange{stub.Checked(http.MethodPost, TokenURI,
+	cfg, _ := MakeConfig(t)
+	exchanges := append([]stub.Exchange{stub.Expect(http.MethodPost, TokenURI,
 		func(http.Header, []byte) error { return nil }, stub.Response{Status: http.StatusOK, Body: stub.Body(
 			`{"access_token":"ya29.stub","expires_in":3599,"token_type":"Bearer"}`)})}, sends...)
 	client := stub.New(t, exchanges...)
@@ -78,11 +78,11 @@ type Rang struct {
 	Doorbell        *apiv1.Doorbell
 }
 
-// Rung is every doorbell sent through client, a client New returned, in order, whatever FCM answered.
-func Rung(t testing.TB, client *http.Client) []Rang {
+// ReadRings is every doorbell sent through client, a client New returned, in order, whatever FCM answered.
+func ReadRings(t testing.TB, client *http.Client) []Rang {
 	t.Helper()
 	var rung []Rang
-	for _, sent := range stub.SentTo(client) {
+	for _, sent := range stub.ListSent(client) {
 		if sent.URL != SendURL {
 			continue
 		}

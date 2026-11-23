@@ -39,7 +39,7 @@ func TestAWindowSurvivesARestartOfTheServerAndIsAcknowledgedOnce(t *testing.T) {
 		want := sent(keyed(&apiv1.UploadWindowRequest{
 			Kind: apiv1.WindowKind_WINDOW_KIND_LIVE, Messages: wires(lines...), Self: []string{self},
 		}))
-		accepted, err1 := backend.Answer(want, backend.PendingAfter(time.Minute))
+		accepted, err1 := backend.Answer(want, backend.AnswerPending(time.Minute))
 		down, err2 := backend.Refuse(want, connect.CodeUnavailable, nil)
 		acknowledged, err3 := backend.Answer(want, backend.Receipt)
 		if err := errors.Join(err1, err2, err3); err != nil {
@@ -119,12 +119,12 @@ func (a answered) carrying() (stub.Exchange, error) {
 		}
 		return nil
 	}
-	return stub.Checked(e.Request.Method, e.Request.URL, carries, e.Response), err
+	return stub.Expect(e.Request.Method, e.Request.URL, carries, e.Response), err
 }
 
 // summarised is a pending answer that asks for the window again after after, with the summary of its processing.
 func summarised(after time.Duration) *apiv1.UploadWindowResponse {
-	res := backend.PendingAfter(after)
+	res := backend.AnswerPending(after)
 	res.Summary = &apiv1.WindowSummary{Memories: 2, Replyable: []string{"M1"}}
 	return res
 }
@@ -265,7 +265,7 @@ func TestNoErrorOfAPassHoldsContentOrTheToken(t *testing.T) {
 				if err == nil {
 					return
 				}
-				if form, held := sink.Holds(fmt.Sprintf("%v %+v %#v", err, err, err)); held {
+				if form, held := sink.FindSentinel(fmt.Sprintf("%v %+v %#v", err, err, err)); held {
 					t.Errorf("the pass's error holds the sentinel, %s: %v", form, err)
 				}
 			})
@@ -459,7 +459,7 @@ func TestAWindowShortensTextAndNamesToTheAPIsBounds(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		stubbed := stub.New(t, stub.Checked(http.MethodPost, backend.Server+apiv1connect.ChatServiceUploadWindowProcedure,
+		stubbed := stub.New(t, stub.Expect(http.MethodPost, backend.Server+apiv1connect.ChatServiceUploadWindowProcedure,
 			bounded, acknowledged.Response))
 		next, err := syncOf(s, stubbed.Transport, app.Host{Token: "t"}).Pass(t.Context(), assigned(backend.ChatKey), true)
 		if err != nil || !next.IsZero() {
@@ -530,11 +530,11 @@ func TestARefusalTheNextWindowWouldMeetEndsThePass(t *testing.T) {
 					t.Fatal(err)
 				}
 				anyWindow := func(http.Header, []byte) error { return nil }
-				stubbed := stub.New(t, stub.Checked(http.MethodPost,
+				stubbed := stub.New(t, stub.Expect(http.MethodPost,
 					backend.Server+apiv1connect.ChatServiceUploadWindowProcedure, anyWindow, refusal))
 				next, err := syncOf(s, stubbed.Transport, app.Host{Token: "t"}).Pass(t.Context(),
 					assigned(other, backend.ChatKey), true)
-				if sent := len(stub.SentTo(stubbed)); err != nil || sent != 1 || !next.Equal(time.Now().Add(tc.next)) {
+				if sent := len(stub.ListSent(stubbed)); err != nil || sent != 1 || !next.Equal(time.Now().Add(tc.next)) {
 					t.Errorf("Pass = %v, %v after %d uploads; want one upload, and the next pass due in %v", next, err,
 						sent, tc.next)
 				}

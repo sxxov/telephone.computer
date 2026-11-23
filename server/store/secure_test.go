@@ -27,7 +27,7 @@ func TestADeletedRowLeavesTheTenantFileAndItsWAL(t *testing.T) {
 	if err := errors.Join(disk.AddRows(t.Context(), f, strings.Repeat(sink.Sentinel+" ", 200)), f.Close()); err != nil {
 		t.Fatal(err)
 	}
-	if _, held, err := sink.FileHolds(path); err != nil || !held {
+	if _, held, err := sink.FindSentinelInFile(path); err != nil || !held {
 		t.Fatalf("the file holds none of the row to begin with (%v)", err)
 	}
 	if f, err = store.OpenTenant(t.Context(), path); err != nil {
@@ -40,13 +40,13 @@ func TestADeletedRowLeavesTheTenantFileAndItsWAL(t *testing.T) {
 		t.Fatal(err)
 	}
 	wal, _ := store.SideFiles(path)
-	if form, held, err := sink.FileHolds(wal); err != nil || held {
+	if form, held, err := sink.FindSentinelInFile(wal); err != nil || held {
 		t.Errorf("the WAL holds the deleted row (%s), %v", form, err)
 	}
 	if err := f.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if form, held, err := sink.FileHolds(path); err != nil || held {
+	if form, held, err := sink.FindSentinelInFile(path); err != nil || held {
 		t.Errorf("after a checkpoint, the file holds the deleted row (%s), %v", form, err)
 	}
 }
@@ -76,14 +76,14 @@ func TestACheckpointTakesADeletedRowsFramesFromTheWAL(t *testing.T) {
 		t.Fatal(err)
 	}
 	wal, _ := store.SideFiles(path)
-	if _, held, err := sink.FileHolds(wal); err != nil || !held {
+	if _, held, err := sink.FindSentinelInFile(wal); err != nil || !held {
 		t.Fatalf("before the checkpoint, the WAL holds none of the deleted row (%v)", err)
 	}
 	if err := f.Checkpoint(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	for _, p := range []string{path, wal} {
-		if form, held, err := sink.FileHolds(p); err != nil || held {
+		if form, held, err := sink.FindSentinelInFile(p); err != nil || held {
 			t.Errorf("after the checkpoint, %s holds the deleted row (%s), %v", p, form, err)
 		}
 	}

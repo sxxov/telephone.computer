@@ -123,7 +123,7 @@ func TestARequestThatDoesNotDecodeFailsWithoutQuotingIt(t *testing.T) {
 			if status != http.StatusBadRequest || !strings.HasSuffix(got, "\n"+fixed) {
 				t.Errorf("got %d\n%s\nwant %d with the body %s", status, got, http.StatusBadRequest, fixed)
 			}
-			if form, holds := sink.Holds(got); holds {
+			if form, holds := sink.FindSentinel(got); holds {
 				t.Errorf("the response holds the sentinel, %s:\n%s", form, got)
 			}
 			misdial(t, srv)
@@ -132,7 +132,7 @@ func TestARequestThatDoesNotDecodeFailsWithoutQuotingIt(t *testing.T) {
 				t.Errorf("%d calls reached the interceptors, want none", n)
 			}
 			_, quoted := post(t, serve(t, connects), tc.contentType, tc.body)
-			if _, holds := sink.Holds(quoted); holds != tc.connectQuotes {
+			if _, holds := sink.FindSentinel(quoted); holds != tc.connectQuotes {
 				t.Errorf("Connect's own codecs quote the sentinel: %t, want %t:\n%s", !tc.connectQuotes,
 					tc.connectQuotes, quoted)
 			}

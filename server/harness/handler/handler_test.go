@@ -26,8 +26,8 @@ const family = "space-family"
 
 var chat = chatkey.Of("testnet", "ana's login", "a")
 
-// shared fills f: ana owns family, which is paid for, and assigned chat to it; eve signed in and is in no Space.
-func shared(ctx context.Context, f *sqltx.File) error {
+// seedShared fills f: ana owns family, which is paid for, and assigned chat to it; eve signed in and is in no Space.
+func seedShared(ctx context.Context, f *sqltx.File) error {
 	return f.Write(ctx, func(tx *sql.Tx) error {
 		q := controldb.New(tx)
 		for _, user := range []string{"ana", "eve"} {
@@ -42,7 +42,7 @@ func shared(ctx context.Context, f *sqltx.File) error {
 		if err != nil {
 			return err
 		}
-		if err := handler.Member(ctx, tx, family, "ana", apiv1.Role_ROLE_OWNER, 0); err != nil {
+		if err := handler.AddMember(ctx, tx, family, "ana", apiv1.Role_ROLE_OWNER, 0); err != nil {
 			return err
 		}
 		// no product code but authz's writes adds an assignment
@@ -59,7 +59,7 @@ func shared(ctx context.Context, f *sqltx.File) error {
 func TestCheckAnswersAsAuthzDoes(t *testing.T) {
 	t.Parallel()
 	ctx, f := t.Context(), control.Open(t)
-	if err := shared(ctx, f); err != nil {
+	if err := seedShared(ctx, f); err != nil {
 		t.Fatal(err)
 	}
 	r := authz.Resource{Space: family, Owner: "ana", Chat: chat}
@@ -78,16 +78,16 @@ func TestCheckAnswersAsAuthzDoes(t *testing.T) {
 func TestSpacesShowsAsAuthzDoes(t *testing.T) {
 	t.Parallel()
 	ctx, f := t.Context(), control.Open(t)
-	if err := shared(ctx, f); err != nil {
+	if err := seedShared(ctx, f); err != nil {
 		t.Fatal(err)
 	}
-	v, err := handler.Spaces(ctx, f, "ana")
+	v, err := handler.ListSpaces(ctx, f, "ana")
 	if err != nil || len(v.Spaces) != 1 || v.Spaces[0].GetId() != family || v.Spaces[0].GetEntitlement() == nil ||
 		!slices.Equal(v.Spaces[0].GetChats(), []string{chat}) || !slices.Equal(v.Funded.GetKeys(), []string{chat}) ||
 		!v.Until.IsZero() {
 		t.Errorf("ana sees %+v, %v; want family, paid for with no end, her chat assigned and funded", v, err)
 	}
-	if v, err := handler.Spaces(ctx, f, "eve"); err != nil || len(v.Spaces) != 0 ||
+	if v, err := handler.ListSpaces(ctx, f, "eve"); err != nil || len(v.Spaces) != 0 ||
 		v.Funded.GetSelectAll() || len(v.Funded.GetKeys()) != 0 {
 		t.Errorf("eve sees %+v, %v; want no Space and nothing funded", v, err)
 	}
@@ -98,11 +98,11 @@ func TestSpacesShowsAsAuthzDoes(t *testing.T) {
 func TestMemberRefusesOneWhoIsAMemberAlready(t *testing.T) {
 	t.Parallel()
 	ctx, f := t.Context(), control.Open(t)
-	if err := shared(ctx, f); err != nil {
+	if err := seedShared(ctx, f); err != nil {
 		t.Fatal(err)
 	}
 	err := f.Write(ctx, func(tx *sql.Tx) error {
-		return handler.Member(ctx, tx, family, "ana", apiv1.Role_ROLE_MEMBER, 1)
+		return handler.AddMember(ctx, tx, family, "ana", apiv1.Role_ROLE_MEMBER, 1)
 	})
 	if err == nil {
 		t.Error("adding ana to family again succeeded; want it refused")

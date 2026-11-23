@@ -26,14 +26,14 @@ import (
 // it.
 const marker = "killer.child"
 
-// ChildArgs are the arguments that run the test named test again, alone, in its own test binary: a child, which
+// BuildChildArgs are the arguments that run the test named test again, alone, in its own test binary: a child, which
 // ChildOf knows for that test, handed args.
-func ChildArgs(test string, args ...string) []string {
-	return append([]string{"-test.run=" + pattern(test), "--", marker, test}, args...)
+func BuildChildArgs(test string, args ...string) []string {
+	return append([]string{"-test.run=" + buildPattern(test), "--", marker, test}, args...)
 }
 
-// ChildOf returns what the parent handed this process, if it is the child ChildArgs runs the test named test as.
-func ChildOf(test string) (args []string, ok bool) {
+// ParseChild returns what the parent handed this process, if it is the child ChildArgs runs the test named test as.
+func ParseChild(test string) (args []string, ok bool) {
 	if args := flag.Args(); len(args) >= 2 && args[0] == marker && args[1] == test {
 		return args[2:], true
 	}
@@ -44,20 +44,20 @@ func ChildOf(test string) (args []string, ok bool) {
 // start and stop at the first.
 var killed sync.Map
 
-// Killed runs the calling test again in a child process, from its start, so anything the child must share with the
-// parent, such as a path, travels in arg. In the child, Killed calls child with arg and then kills the process with
-// SIGKILL; a child that failed is not killed, and its test stops there, failed. In the parent, Killed waits for the
+// Crash runs the calling test again in a child process, from its start, so anything the child must share with the
+// parent, such as a path, travels in arg. In the child, Crash calls child with arg and then kills the process with
+// SIGKILL; a child that failed is not killed, and its test stops there, failed. In the parent, Crash waits for the
 // child and reports, with the child's output, unless the child died by SIGKILL; then it returns, and the test checks
-// what the child left behind. A test dies once: a second death goes in a subtest of its own. Killed passes on the
+// what the child left behind. A test dies once: a second death goes in a subtest of its own. Crash passes on the
 // test's deadline, so it runs outside a synctest bubble, whose test has none to give.
-func Killed(t testing.TB, arg string, child func(t testing.TB, arg string)) {
+func Crash(t testing.TB, arg string, child func(t testing.TB, arg string)) {
 	t.Helper()
 	if _, again := killed.LoadOrStore(t, true); again {
 		t.Errorf("killer: %s dies once; a second death goes in a subtest of its own", t.Name())
 		return
 	}
 	t.Cleanup(func() { killed.Delete(t) })
-	if args, ok := ChildOf(t.Name()); ok && len(args) == 1 {
+	if args, ok := ParseChild(t.Name()); ok && len(args) == 1 {
 		child(t, args[0])
 		if t.Failed() {
 			t.FailNow()
@@ -67,7 +67,7 @@ func Killed(t testing.TB, arg string, child func(t testing.TB, arg string)) {
 		}
 		select {} // SIGKILL ends the process before this returns
 	}
-	args := ChildArgs(t.Name(), arg)
+	args := BuildChildArgs(t.Name(), arg)
 	if timed, ok := t.(interface{ Deadline() (time.Time, bool) }); ok {
 		if deadline, ok := timed.Deadline(); ok && time.Until(deadline) > 0 {
 			args = append([]string{"-test.timeout=" + time.Until(deadline).String()}, args...)
@@ -83,9 +83,9 @@ func Killed(t testing.TB, arg string, child func(t testing.TB, arg string)) {
 	t.Errorf("killer: the child ended with %v, not by SIGKILL; its output:\n%s", err, out)
 }
 
-// pattern is the -test.run pattern that matches the test named name alone, each level of a subtest anchored and
-// quoted: go test splits the pattern at each slash, as it splits a subtest's name.
-func pattern(name string) string {
+// buildPattern is the -test.run buildPattern that matches the test named name alone, each level of a subtest anchored
+// and quoted: go test splits the buildPattern at each slash, as it splits a subtest's name.
+func buildPattern(name string) string {
 	levels := strings.Split(name, "/")
 	for i, level := range levels {
 		levels[i] = "^" + regexp.QuoteMeta(level) + "$"

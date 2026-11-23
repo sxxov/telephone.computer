@@ -54,18 +54,18 @@ func TestEachAlertFiresPastItsLimit(t *testing.T) {
 				tenants: ago(alert.TenantsLag - alert.Every + time.Second), deferred: alert.DeferredAge + time.Second,
 			},
 			log: []string{
-				sink.Line(slog.LevelError, alert.DiskFull) + fmt.Sprintf(`,"percent":%d}`, alert.DiskPercent+1),
-				sink.Line(slog.LevelError, alert.Lags) + fmt.Sprintf(`,"set":%q,"age_s":%d}`, store.ControlName,
+				sink.FormatLine(slog.LevelError, alert.DiskFull) + fmt.Sprintf(`,"percent":%d}`, alert.DiskPercent+1),
+				sink.FormatLine(slog.LevelError, alert.Lags) + fmt.Sprintf(`,"set":%q,"age_s":%d}`, store.ControlName,
 					(alert.ControlLag+time.Second)/time.Second),
-				sink.Line(slog.LevelError, alert.Lags) + fmt.Sprintf(`,"set":%q,"age_s":%d}`, replica.TenantsSet,
+				sink.FormatLine(slog.LevelError, alert.Lags) + fmt.Sprintf(`,"set":%q,"age_s":%d}`, replica.TenantsSet,
 					(alert.TenantsLag+time.Second)/time.Second),
-				sink.Line(slog.LevelError, alert.Late) + fmt.Sprintf(`,"age_s":%d}`,
+				sink.FormatLine(slog.LevelError, alert.Late) + fmt.Sprintf(`,"age_s":%d}`,
 					(alert.DeferredAge+time.Second)/time.Second),
 			},
 		},
 		"a disk that cannot be read": {
 			state: state{diskErr: errors.New("statfs /data: input/output error")},
-			log: []string{sink.Line(slog.LevelError, "data volume use unreadable") +
+			log: []string{sink.FormatLine(slog.LevelError, "data volume use unreadable") +
 				`,"err":"statfs /data: input/output error"}`},
 		},
 	} {
@@ -126,7 +126,7 @@ func TestRunChecksEveryEveryFromItsStart(t *testing.T) {
 				logger := logging.New(log)
 				dir := filepath.Join(t.TempDir(), "unmounted")
 				copies := replica.New(config.Replica{Dir: t.TempDir()}, dir, logger)
-				ticker := scheduler.Ticker(t, control.Open(t), nil, logger)
+				ticker := scheduler.MakeTicker(t, control.Open(t), nil, logger)
 				time.Sleep(time.Hour) // the replica was made an hour before Run starts
 				ctx, cancel := context.WithCancel(t.Context())
 				ran := make(chan struct{})

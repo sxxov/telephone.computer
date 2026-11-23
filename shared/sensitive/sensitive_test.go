@@ -18,8 +18,8 @@ import (
 	"telephone.computer/shared/harness/sink"
 )
 
-// The content, secret and identifier the tests wrap hold the sentinel, which sink.Holds finds in any form a printer or
-// an encoder writes it.
+// The content, secret and identifier the tests wrap hold the sentinel, which sink.FindSentinel finds in any form a
+// printer or an encoder writes it.
 const (
 	textContent       = sink.Sentinel + " 明天见"
 	mediaContent      = "media " + sink.Sentinel
@@ -102,7 +102,7 @@ func TestFormattingPrintsRedacted(t *testing.T) {
 			for _, verb := range verbs {
 				output := fmt.Sprintf(verb, tc.value)
 				wrapped := fmt.Errorf(verb, tc.value).Error()
-				if form, held := sink.Holds(output + "\n" + wrapped); held {
+				if form, held := sink.FindSentinel(output + "\n" + wrapped); held {
 					t.Errorf("%s leaked, %s: %s, %s", verb, form, output, wrapped)
 				}
 				if tc.redacted && !slices.Contains(unredacted, verb) && !strings.Contains(output, Redacted) {
@@ -114,7 +114,7 @@ func TestFormattingPrintsRedacted(t *testing.T) {
 				"Sprintln": fmt.Sprintln(tc.value),
 				"Errorf":   fmt.Errorf("upstream answered %v: %w", tc.value, io.EOF).Error(),
 			} {
-				if form, held := sink.Holds(output); held {
+				if form, held := sink.FindSentinel(output); held {
 					t.Errorf("%s leaked, %s: %s", name, form, output)
 				}
 			}
@@ -154,7 +154,7 @@ func TestLoggingPrintsRedacted(t *testing.T) {
 				var buffer bytes.Buffer
 				logger.log(&buffer, tc.value)
 				output := buffer.String()
-				if form, held := sink.Holds(output); held {
+				if form, held := sink.FindSentinel(output); held {
 					t.Errorf("leaked, %s: %s", form, output)
 				}
 				if tc.redacted && !strings.Contains(output, Redacted) {
@@ -240,7 +240,7 @@ func TestGobRefuses(t *testing.T) {
 			if err == nil || !strings.Contains(err.Error(), "no exported fields") {
 				t.Errorf("encoding error %v, want a refusal", err)
 			}
-			if form, held := sink.Holds(buffer.String()); held {
+			if form, held := sink.FindSentinel(buffer.String()); held {
 				t.Errorf("leaked, %s: %q", form, buffer.String())
 			}
 		})

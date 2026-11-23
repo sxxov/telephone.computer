@@ -29,7 +29,7 @@ func (s *Server) ServeReceipt(to types.JID, receipt *events.Receipt) error {
 	if len(receipt.MessageIDs) == 0 {
 		return errors.New("a receipt about no message")
 	}
-	_, transport := s.linkedSocket(to)
+	_, transport := s.findLinkedSocket(to)
 	if transport == nil {
 		return errors.New("the linked companion has no active socket")
 	}
@@ -63,8 +63,8 @@ type Retry struct {
 	StanzaID string
 }
 
-// Retried is each re-upload request a companion sent since the last call, in the order the fake took them.
-func (s *Server) Retried() []Retry {
+// ListRetries is each re-upload request a companion sent since the last call, in the order the fake took them.
+func (s *Server) ListRetries() []Retry {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	retries := s.retries
@@ -72,10 +72,10 @@ func (s *Server) Retried() []Retry {
 	return retries
 }
 
-// retried keeps node, a server-error receipt a companion sent, opened as the phone opens it: its payload is a
+// recordRetry keeps node, a server-error receipt a companion sent, opened as the phone opens it: its payload is a
 // ServerErrorReceipt sealed by AES-GCM, with the id as additional data, under a key the media key expands into
 // (whatsmeow's mediaretry.go).
-func (s *Server) retried(node *waBinary.Node) error {
+func (s *Server) recordRetry(node *waBinary.Node) error {
 	attrs := node.AttrGetter()
 	retry := Retry{ID: attrs.String("id"), To: attrs.JID("to"), Category: attrs.OptionalString("category")}
 	if err := attrs.Error(); err != nil {
