@@ -15,7 +15,7 @@ func TestLogging(t *testing.T) {
 		"telephone.computer/server/notes",
 		"telephone.computer/server/notes/gen",
 		"telephone.computer/shared/logging",
-		"telephone.computer/server/api/apitest",
+		"telephone.computer/server/harness/endpoint",
 		"telephone.computer/core/client",
 		"telephone.computer/core/client/gen",
 		"telephone.computer/shared/errs",

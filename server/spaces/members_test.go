@@ -12,9 +12,9 @@ import (
 
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	"telephone.computer/server/authz"
-	"telephone.computer/server/authz/authztest"
+	"telephone.computer/server/harness/bucket"
+	"telephone.computer/server/harness/handler"
 	"telephone.computer/server/identity"
-	"telephone.computer/server/replica/replicatest"
 	"telephone.computer/server/spaces"
 	controldb "telephone.computer/server/store/control/gen"
 	apiv1 "telephone.computer/shared/gen/api/v1"
@@ -28,7 +28,7 @@ import (
 type team struct {
 	s       *spaces.Service
 	f       *sqltx.File
-	landing *replicatest.Landing
+	landing *bucket.Landing
 	as      map[string]context.Context
 	link    string
 	invite  string // eve's invite's id
@@ -40,7 +40,7 @@ const eveAddress = "Eve@Example.com"
 // newTeam makes the team on a fresh control.db, on plan.
 func newTeam(t *testing.T, plan apiv1.Plan) *team {
 	ctx := t.Context()
-	tm := &team{f: control.Open(t), landing: &replicatest.Landing{}, as: map[string]context.Context{}}
+	tm := &team{f: control.Open(t), landing: &bucket.Landing{}, as: map[string]context.Context{}}
 	tm.s = spaces.New(tm.f, tm.landing.Landed, true)
 	for _, user := range []string{"ana", "ben", "col", "cy", "dan", "eve", "zed"} {
 		c, err := signedIn(ctx, tm.f, user, apiv1.Provider_PROVIDER_DEV)
@@ -92,7 +92,7 @@ func newTeam(t *testing.T, plan apiv1.Plan) *team {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	v, err := authztest.Spaces(ctx, tm.f, "eve")
+	v, err := handler.Spaces(ctx, tm.f, "eve")
 	if err != nil || len(v.Invitations) != 1 {
 		t.Fatalf("eve's invitations = %v, %v; want ana's", v.Invitations, err)
 	}
@@ -112,7 +112,7 @@ func signedInWith(ctx context.Context, f *sqltx.File, user, address string) erro
 
 // roles is each member of the team's Space by their role, as ana sees them.
 func (tm *team) roles(t *testing.T) map[string]apiv1.Role {
-	v, err := authztest.Spaces(t.Context(), tm.f, "ana")
+	v, err := handler.Spaces(t.Context(), tm.f, "ana")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -209,12 +209,12 @@ func TestRemovingAMemberTakesTheirChatsOut(t *testing.T) {
 				t.Fatal(err)
 			}
 			r := authz.Resource{Space: space, Owner: "cy", Chat: chatB}
-			if _, err := authztest.Check(ctx, tm.f, "ana", authz.ReadMemories, r); err != nil {
+			if _, err := handler.Check(ctx, tm.f, "ana", authz.ReadMemories, r); err != nil {
 				t.Fatalf("before, ana reads cy's chat: %v", err)
 			}
 			waits := tm.landing.Calls()
 			tm.landing.During(func() {
-				if _, err := authztest.Check(ctx, tm.f, "ana", authz.ReadMemories, r); !errors.Is(err, authz.ErrNotShared) {
+				if _, err := handler.Check(ctx, tm.f, "ana", authz.ReadMemories, r); !errors.Is(err, authz.ErrNotShared) {
 					t.Errorf("while %s waits for the bucket, ana reads cy's chat: %v; want refused", name, err)
 				}
 			})
@@ -246,7 +246,7 @@ func TestJoiningNeedsTheInvitedAddressAndASeat(t *testing.T) {
 		if got := tm.roles(t)["eve"]; got != apiv1.Role_ROLE_MEMBER {
 			t.Errorf("after her Join, eve is %v; want a member", got)
 		}
-		if v, err := authztest.Spaces(ctx, tm.f, "eve"); err != nil || len(v.Invitations) != 0 {
+		if v, err := handler.Spaces(ctx, tm.f, "eve"); err != nil || len(v.Invitations) != 0 {
 			t.Errorf("after her Join, eve's invitations are %v, %v; want none", v.Invitations, err)
 		}
 	})
@@ -297,7 +297,7 @@ func TestManagersSeeInvitesAndRequests(t *testing.T) {
 	ctx := t.Context()
 	tm := newTeam(t, apiv1.Plan_PLAN_TEAM)
 	for user, managed := range map[string]bool{"ana": true, "ben": true, "cy": false} {
-		v, err := authztest.Spaces(ctx, tm.f, user)
+		v, err := handler.Spaces(ctx, tm.f, user)
 		if err != nil || len(v.Spaces) != 1 {
 			t.Fatalf("%s sees %v, %v", user, v.Spaces, err)
 		}
@@ -319,7 +319,7 @@ func TestManagersSeeInvitesAndRequests(t *testing.T) {
 	if connect.CodeOf(err) != connect.CodeNotFound || !errors.Is(err, spaces.ErrNoLink) {
 		t.Errorf("a request through the revoked link = %v; want NotFound, %v", err, spaces.ErrNoLink)
 	}
-	v, err := authztest.Spaces(ctx, tm.f, "ana")
+	v, err := handler.Spaces(ctx, tm.f, "ana")
 	if err != nil || len(v.Spaces[0].GetJoinRequests()) != 1 {
 		t.Errorf("after the link's revoke, ana sees requests %v, %v; want dan's still", v.Spaces[0].GetJoinRequests(), err)
 	}

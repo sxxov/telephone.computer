@@ -1,8 +1,8 @@
-// Package storetest builds the server's data directories for the tests of what reads and copies them: control.db and
+// Package disk builds the server's data directories for the tests of what reads and copies them: control.db and
 // tenant files, opened as the server opens them (store.OpenControl, store.OpenTenant). A tenant file it writes holds a
 // rows table of text rows, which Rows reads back. SignedIn adds the users a handler's test calls as, Registered a device
 // the server rings, and PaidUntil ends a Space's paid period.
-package storetest
+package disk
 
 import (
 	"context"

@@ -1,7 +1,7 @@
-// Package sentrytest checks what server/sentry sends, in any package's tests: Sent is the exchange of an envelope
+// Package relay checks what server/sentry sends, in any package's tests: Sent is the exchange of an envelope
 // Sentry's endpoint takes, which stub.New answers, judged by what its event holds and by what neither the event nor
 // a header may hold, and Judged also by the test's own judge.
-package sentrytest
+package relay
 
 import (
 	"encoding/json"

@@ -14,11 +14,11 @@ import (
 
 	"connectrpc.com/connect"
 
-	"telephone.computer/server/api/apitest"
 	"telephone.computer/server/config"
+	"telephone.computer/server/harness/endpoint"
+	"telephone.computer/server/harness/relay"
 	"telephone.computer/server/replica"
 	"telephone.computer/server/sentry"
-	"telephone.computer/server/sentry/sentrytest"
 	"telephone.computer/server/store"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
@@ -27,9 +27,9 @@ import (
 	"telephone.computer/shared/logging"
 )
 
-// project is sentrytest's project, whose events the tests read as staging-v3's.
+// project is relay's project, whose events the tests read as staging-v3's.
 var project = config.Reports{
-	Endpoint: sentrytest.Project.Endpoint, Key: sentrytest.Project.Key, Environment: "staging-v3",
+	Endpoint: relay.Project.Endpoint, Key: relay.Project.Key, Environment: "staging-v3",
 }
 
 // tenantFile is a tenant file a failed call's error names, which no event may hold.
@@ -40,12 +40,12 @@ const tenantFile = "tenants/5f0c9a3e.db"
 var leaks = []string{tenantFile, "disk I/O", "127.0.0.1", "Bearer"}
 
 // taken is Sentry's answer to an envelope it takes.
-var taken = sentrytest.Taken
+var taken = relay.Taken
 
 // sent is the exchange of an envelope the project's endpoint takes, holding each of want and none of leaks
-// (sentrytest.Sent), answered with answer.
+// (relay.Sent), answered with answer.
 func sent(answer stub.Response, want ...string) stub.Exchange {
-	return sentrytest.Sent(project, leaks, answer, want...)
+	return relay.Sent(project, leaks, answer, want...)
 }
 
 // tag is how an event holds the tag key with value.
@@ -98,7 +98,7 @@ func TestAFailedCallReachesSentryWithoutItsContent(t *testing.T) {
 					return next(ctx, req)
 				}
 			})
-			ts, client := apitest.ServeState(logging.NewReporting(log, reports), tc.call,
+			ts, client := endpoint.ServeState(logging.NewReporting(log, reports), tc.call,
 				connect.WithInterceptors(authorized))
 			if _, err := client.GetState(t.Context(), &apiv1.GetStateRequest{}); err == nil {
 				t.Fatal("the call succeeded")

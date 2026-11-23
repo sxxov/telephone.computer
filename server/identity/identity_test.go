@@ -16,14 +16,14 @@ import (
 
 	"connectrpc.com/connect"
 
-	"telephone.computer/server/api/apitest"
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	"telephone.computer/server/config"
+	"telephone.computer/server/harness/bucket"
+	"telephone.computer/server/harness/endpoint"
 	"telephone.computer/server/identity"
 	"telephone.computer/server/identity/idtoken"
 	"telephone.computer/server/identity/session"
 	"telephone.computer/server/push"
-	"telephone.computer/server/replica/replicatest"
 	"telephone.computer/server/store"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
@@ -50,7 +50,7 @@ const publicURL = "https://server.test"
 // serve returns identity over f, offering the dev provider, logging to log, over a bucket that holds every write at
 // once. It rings no device: ringing does.
 func serve(f *sqltx.File, log io.Writer) *identity.Service {
-	return serveLanding(f, log, (&replicatest.Landing{}).Landed, push.Gateways{})
+	return serveLanding(f, log, (&bucket.Landing{}).Landed, push.Gateways{})
 }
 
 // serveLanding is serve, waiting on landed for the bucket, and sending challenges through gateways.
@@ -89,7 +89,7 @@ func signIn(ctx context.Context, s *identity.Service, subject string, n int) (st
 
 // devices lists the devices of the user whose session token is held, with the current one marked.
 func devices(ctx context.Context, s *identity.Service, held string) ([]*apiv1.Device, error) {
-	ctx, err := apitest.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, held)
+	ctx, err := endpoint.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, held)
 	if err != nil {
 		return nil, err
 	}
@@ -188,11 +188,11 @@ func TestSignInStartsASessionBoundToANewDevice(t *testing.T) {
 		if d := listed[0].GetDescription(); d.GetPlatform() != apiv1.Platform_PLATFORM_IOS || d.GetModel() != "iPhone18,1" {
 			t.Errorf("the phone is described as %v, want as it signed in", d)
 		}
-		mine, err := apitest.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, phone)
+		mine, err := endpoint.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, phone)
 		if err != nil {
 			t.Fatal(err)
 		}
-		theirs, err := apitest.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, other)
+		theirs, err := endpoint.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, other)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -382,7 +382,7 @@ func TestSignInRefusesATokenThatDoesNotPass(t *testing.T) {
 				offered := devIdentity
 				offered.Google = []string{"client-1"}
 				tokens := idtoken.New(offered, time.Time{}, google, logger)
-				s := identity.New(f, tokens, (&replicatest.Landing{}).Landed, publicURL, push.Gateways{}, logger)
+				s := identity.New(f, tokens, (&bucket.Landing{}).Landed, publicURL, push.Gateways{}, logger)
 				req, err := signInAs("ana", nonce(1))
 				if err != nil {
 					t.Fatal(err)
@@ -420,21 +420,21 @@ func TestASessionThatSignedOutIsRefusedAtOnce(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		out, err := apitest.Admitted(ctx, s.Control(), apiv1connect.AuthServiceSignOutProcedure, gone)
+		out, err := endpoint.Admitted(ctx, s.Control(), apiv1connect.AuthServiceSignOutProcedure, gone)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if _, err := s.SignOut(out, apiv1server.SignOutRequest{}); err != nil {
 			t.Fatal(err)
 		}
-		_, err = apitest.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, gone)
+		_, err = endpoint.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, gone)
 		if !errors.Is(err, session.ErrSignIn) {
 			t.Errorf("a session that signed out = %v, want %v", err, session.ErrSignIn)
 		}
 		if form, holds := sink.Holds(err.Error()); holds || strings.Contains(err.Error(), gone) {
 			t.Errorf("the refusal quotes the session %s: %v", form, err)
 		}
-		if _, err := apitest.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, live); err != nil {
+		if _, err := endpoint.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, live); err != nil {
 			t.Errorf("the other session = %v, want it admitted", err)
 		}
 	})
@@ -466,17 +466,17 @@ func TestRevokeSignsADeviceOutAtOnce(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		benCtx, err := apitest.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceRevokeProcedure, ben)
+		benCtx, err := endpoint.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceRevokeProcedure, ben)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if _, err := s.Revoke(benCtx, apiv1server.DeviceServiceRevokeRequest{DeviceId: lostID}); err != nil {
 			t.Fatalf("revoking another user's device = %v, want it to succeed and change nothing", err)
 		}
-		if _, err := apitest.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, lost); err != nil {
+		if _, err := endpoint.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, lost); err != nil {
 			t.Fatalf("another user revoked ana's device: %v", err)
 		}
-		phoneCtx, err := apitest.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceRevokeProcedure, phone)
+		phoneCtx, err := endpoint.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceRevokeProcedure, phone)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -485,7 +485,7 @@ func TestRevokeSignsADeviceOutAtOnce(t *testing.T) {
 				t.Fatalf("Revoke = %v", err)
 			}
 		}
-		_, err = apitest.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, lost)
+		_, err = endpoint.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, lost)
 		if connect.CodeOf(err) != connect.CodeUnauthenticated {
 			t.Errorf("the revoked device's next call = %v, want Unauthenticated", err)
 		}
@@ -510,13 +510,13 @@ func TestARevocationAnswersOnceTheBucketHoldsIt(t *testing.T) {
 		f := control.Open(t)
 		ctx := t.Context()
 		var (
-			landing  replicatest.Landing
+			landing  bucket.Landing
 			sessions []string // whose sessions must be refused while the call waits
 		)
 		s := serveLanding(f, log, landing.Landed, push.Gateways{})
 		landing.During(func() {
 			for _, gone := range sessions {
-				_, err := apitest.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, gone)
+				_, err := endpoint.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, gone)
 				if !errors.Is(err, session.ErrSignIn) {
 					t.Errorf("while the call waits for the bucket, its session = %v; want refused from the commit on", err)
 				}
@@ -534,11 +534,11 @@ func TestARevocationAnswersOnceTheBucketHoldsIt(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		lostCtx, err := apitest.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, lost)
+		lostCtx, err := endpoint.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, lost)
 		if err != nil {
 			t.Fatal(err)
 		}
-		phoneCtx, err := apitest.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceRevokeProcedure, phone)
+		phoneCtx, err := endpoint.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceRevokeProcedure, phone)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -553,7 +553,7 @@ func TestARevocationAnswersOnceTheBucketHoldsIt(t *testing.T) {
 		if _, err := s.Revoke(phoneCtx, revoke); err != nil || landing.Calls() != 2 {
 			t.Fatalf("revoking again = %v after %d waits; want it to wait again, and answer", err, landing.Calls())
 		}
-		out, err := apitest.Admitted(ctx, s.Control(), apiv1connect.AuthServiceSignOutProcedure, laptop)
+		out, err := endpoint.Admitted(ctx, s.Control(), apiv1connect.AuthServiceSignOutProcedure, laptop)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -575,7 +575,7 @@ func TestReportSetupLogsTheStepsHeldUp(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		ctx, err := apitest.Admitted(t.Context(), s.Control(), apiv1connect.DeviceServiceReportSetupProcedure, held)
+		ctx, err := endpoint.Admitted(t.Context(), s.Control(), apiv1connect.DeviceServiceReportSetupProcedure, held)
 		if err != nil {
 			t.Fatal(err)
 		}

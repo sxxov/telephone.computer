@@ -17,16 +17,16 @@ import (
 	"github.com/go-jose/go-jose/v4/jwt"
 
 	"telephone.computer/server/api"
-	"telephone.computer/server/api/apitest"
 	"telephone.computer/server/authz"
-	"telephone.computer/server/authz/authztest"
 	billingdb "telephone.computer/server/billing/gen"
 	"telephone.computer/server/config"
 	serverv1 "telephone.computer/server/gen/server/v1"
+	"telephone.computer/server/harness/disk"
+	"telephone.computer/server/harness/endpoint"
+	"telephone.computer/server/harness/handler"
 	"telephone.computer/server/identity/idtoken"
 	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
-	"telephone.computer/server/store/storetest"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
 	"telephone.computer/shared/harness/stub"
@@ -97,9 +97,9 @@ func newBench(ctx context.Context, open func() *sqltx.File, client *http.Client)
 	b.s = New(stores, b.f, tokens, trusted.Roots(), client, logger)
 	calls := map[string]*context.Context{ana: &b.ana, ben: &b.ben, eve: new(context.Context)}
 	for _, user := range []string{ana, ben, eve} {
-		token, _, err := storetest.SignedIn(ctx, b.f, user, apiv1.Provider_PROVIDER_APPLE)
+		token, _, err := disk.SignedIn(ctx, b.f, user, apiv1.Provider_PROVIDER_APPLE)
 		if err == nil {
-			*calls[user], err = apitest.Admitted(ctx, b.f, apiv1connect.BillingServiceVerifyPurchaseProcedure, token)
+			*calls[user], err = endpoint.Admitted(ctx, b.f, apiv1connect.BillingServiceVerifyPurchaseProcedure, token)
 		}
 		if err != nil {
 			return nil, err
@@ -121,7 +121,7 @@ func newBench(ctx context.Context, open func() *sqltx.File, client *http.Client)
 					return err
 				}
 			}
-			if err := authztest.Member(ctx, tx, m.space, m.user, m.role, int64(i)); err != nil {
+			if err := handler.Member(ctx, tx, m.space, m.user, m.role, int64(i)); err != nil {
 				return err
 			}
 		}

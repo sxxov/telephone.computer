@@ -1,5 +1,5 @@
-// Package deferredtest runs deferred work in a test as the server runs it, with only the kinds a case schedules.
-package deferredtest
+// Package scheduler runs deferred work in a test as the server runs it, with only the kinds a case schedules.
+package scheduler
 
 import (
 	"context"
@@ -23,7 +23,7 @@ func Ticker(t testing.TB, control *sqltx.File, handlers map[serverv1.DeferredKin
 	all := map[serverv1.DeferredKind]deferred.Handler{}
 	for kind := range deferred.Kinds() {
 		all[kind] = func(context.Context, string, []byte) error {
-			return fmt.Errorf("deferredtest: the case gave no handler for %s", kind)
+			return fmt.Errorf("scheduler: the case gave no handler for %s", kind)
 		}
 	}
 	maps.Copy(all, handlers)

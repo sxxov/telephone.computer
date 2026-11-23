@@ -17,8 +17,8 @@ import (
 
 	"telephone.computer/server/config"
 	"telephone.computer/server/deferred"
-	"telephone.computer/server/deferred/deferredtest"
 	serverv1 "telephone.computer/server/gen/server/v1"
+	"telephone.computer/server/harness/scheduler"
 	"telephone.computer/server/identity"
 	"telephone.computer/server/replica"
 	"telephone.computer/server/store"
@@ -114,7 +114,7 @@ func eraser(t *testing.T, f *sqltx.File, tenants *store.Tenants, copies *replica
 			return context.DeadlineExceeded
 		}
 	}
-	return deferredtest.Ticker(t, f, map[serverv1.DeferredKind]deferred.Handler{
+	return scheduler.Ticker(t, f, map[serverv1.DeferredKind]deferred.Handler{
 		serverv1.DeferredKind_DEFERRED_KIND_ERASURE: identity.NewErasure(f, tenants,
 			func(ctx context.Context, user string) error { return erase(ctx, user) }).Run,
 	}, logger)

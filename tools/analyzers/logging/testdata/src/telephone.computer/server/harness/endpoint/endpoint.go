@@ -1,6 +1,6 @@
-// Package apitest is one of the tests' shared helpers (scope.Harness): it may build the Spec a test's call carries,
+// Package endpoint is one of the tests' shared helpers (scope.Harness): it may build the Spec a test's call carries,
 // but its log lines keep the rules product code keeps.
-package apitest
+package endpoint
 
 import (
 	"context"

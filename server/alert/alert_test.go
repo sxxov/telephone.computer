@@ -15,7 +15,7 @@ import (
 
 	"telephone.computer/server/alert"
 	"telephone.computer/server/config"
-	"telephone.computer/server/deferred/deferredtest"
+	"telephone.computer/server/harness/scheduler"
 	"telephone.computer/server/replica"
 	"telephone.computer/server/store"
 	"telephone.computer/shared/harness/sink"
@@ -126,7 +126,7 @@ func TestRunChecksEveryEveryFromItsStart(t *testing.T) {
 				logger := logging.New(log)
 				dir := filepath.Join(t.TempDir(), "unmounted")
 				copies := replica.New(config.Replica{Dir: t.TempDir()}, dir, logger)
-				ticker := deferredtest.Ticker(t, control.Open(t), nil, logger)
+				ticker := scheduler.Ticker(t, control.Open(t), nil, logger)
 				time.Sleep(time.Hour) // the replica was made an hour before Run starts
 				ctx, cancel := context.WithCancel(t.Context())
 				ran := make(chan struct{})

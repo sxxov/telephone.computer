@@ -1,6 +1,6 @@
-// Package replicatest stands in for server/replica in other packages' tests: Landing answers in place of
+// Package bucket stands in for server/replica in other packages' tests: Landing answers in place of
 // (*replica.Replica).Landed, which a write that removes access waits on, as the test sets, and counts the waits.
-package replicatest
+package bucket
 
 import (
 	"context"

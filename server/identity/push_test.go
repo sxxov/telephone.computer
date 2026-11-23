@@ -14,13 +14,13 @@ import (
 
 	"connectrpc.com/connect"
 
-	"telephone.computer/server/api/apitest"
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
+	"telephone.computer/server/harness/bucket"
+	"telephone.computer/server/harness/endpoint"
+	"telephone.computer/server/harness/firebase"
 	"telephone.computer/server/identity"
 	"telephone.computer/server/identity/session"
 	"telephone.computer/server/push"
-	"telephone.computer/server/push/fcm/fcmtest"
-	"telephone.computer/server/replica/replicatest"
 	"telephone.computer/shared/digest"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
@@ -31,13 +31,13 @@ import (
 )
 
 // delivered is a send FCM takes.
-func delivered() stub.Exchange { return fcmtest.Send(http.StatusOK, fcmtest.Delivered) }
+func delivered() stub.Exchange { return firebase.Send(http.StatusOK, firebase.Delivered) }
 
 // ringing returns identity over f, logging to log, whose challenges go through FCM, which answers sends in turn; and
-// FCM's stub, which fcmtest.Rung reads.
+// FCM's stub, which firebase.Rung reads.
 func ringing(t *testing.T, f *sqltx.File, log io.Writer, sends ...stub.Exchange) (*identity.Service, *http.Client) {
-	sender, client := fcmtest.New(t, sends...)
-	return serveLanding(f, log, (&replicatest.Landing{}).Landed, push.Gateways{FCM: sender}), client
+	sender, client := firebase.New(t, sends...)
+	return serveLanding(f, log, (&bucket.Landing{}).Landed, push.Gateways{FCM: sender}), client
 }
 
 // set calls SetPushRegistration as the device whose session token is held, for its FCM token, naming login, echoing
@@ -45,7 +45,7 @@ func ringing(t *testing.T, f *sqltx.File, log io.Writer, sends ...stub.Exchange)
 func set(ctx context.Context, s *identity.Service, held, token, login, challenge string) (
 	string, *apiv1.SetPushRegistrationResponse, error,
 ) {
-	ctx, err := apitest.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceSetPushRegistrationProcedure, held)
+	ctx, err := endpoint.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceSetPushRegistrationProcedure, held)
 	if err != nil {
 		return "", nil, err
 	}
@@ -59,7 +59,7 @@ func set(ctx context.Context, s *identity.Service, held, token, login, challenge
 // challenged is the challenge FCM last rang token with, under the challenges' own collapse key, or "" for none.
 func challenged(t *testing.T, client *http.Client, token string) string {
 	last := ""
-	for _, rang := range fcmtest.Rung(t, client) {
+	for _, rang := range firebase.Rung(t, client) {
 		if rang.Token == token {
 			if rang.Collapse != "challenge" || rang.Doorbell.GetLogin() != "" {
 				t.Errorf("a challenge rang under %q naming login %q, want its own collapse key and no login",
@@ -149,7 +149,7 @@ func TestATokenRingsADeviceOnlyOnceProven(t *testing.T) {
 		if n, err := count(f, "push_logins", "device_id = ?", device); err != nil || n != 2 {
 			t.Errorf("the device has %d logins' endpoints, %v; want one for each login", n, err)
 		}
-		if rung := fcmtest.Rung(t, fcm); len(rung) != 1 {
+		if rung := firebase.Rung(t, fcm); len(rung) != 1 {
 			t.Errorf("FCM rang %d doorbells, want the one challenge", len(rung))
 		}
 	})
@@ -243,7 +243,7 @@ func TestAChallengeIsPacedAndHeldForAMinute(t *testing.T) {
 			}
 			time.Sleep(10*time.Second - time.Millisecond)
 		}
-		if rung := fcmtest.Rung(t, fcm); len(rung) != 1 {
+		if rung := firebase.Rung(t, fcm); len(rung) != 1 {
 			t.Fatalf("two calls 10 s apart less a millisecond rang %d challenges, want 1", len(rung))
 		}
 		first := challenged(t, fcm, "fcm-1")
@@ -270,7 +270,7 @@ func TestAChallengeIsPacedAndHeldForAMinute(t *testing.T) {
 		if _, res, err := set(ctx, s, holder, "fcm-3", "", ""); err != nil || res.GetProven() {
 			t.Fatalf("the holder's call 5 s later = %v, %v; want unproven, with no challenge of its own", res, err)
 		}
-		if rung := fcmtest.Rung(t, fcm); len(rung) != 3 {
+		if rung := firebase.Rung(t, fcm); len(rung) != 3 {
 			t.Fatalf("FCM rang %d challenges, want 3: the holder's call within 10 s sends none", len(rung))
 		}
 		sent := challenged(t, fcm, "fcm-3")
@@ -314,7 +314,7 @@ func TestOneDeviceSendsOneChallengeAcrossTokensPerPace(t *testing.T) {
 						t.Errorf("the call for %s = %v, %v; want unproven", token, res, err)
 					}
 				}
-				if rung := fcmtest.Rung(t, fcm); len(rung) != 1 {
+				if rung := firebase.Rung(t, fcm); len(rung) != 1 {
 					t.Fatalf("FCM rang %d challenges within Pace, want 1", len(rung))
 				}
 				<-time.After(push.Pace)
@@ -381,7 +381,7 @@ func TestATokenNoGatewayTakesIsRefused(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		log := sink.New(t)
 		f := control.Open(t)
-		s, _ := ringing(t, f, log, fcmtest.Send(http.StatusNotFound, fcmtest.Unregistered), delivered())
+		s, _ := ringing(t, f, log, firebase.Send(http.StatusNotFound, firebase.Unregistered), delivered())
 		ctx := t.Context()
 		held, err := signIn(ctx, s, "ana", 1)
 		if err != nil {
@@ -394,7 +394,7 @@ func TestATokenNoGatewayTakesIsRefused(t *testing.T) {
 			t.Fatalf("calling again at once = %v, %v; want a challenge sent", res, err)
 		}
 		<-time.After(push.Pace)
-		apns, err := apitest.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceSetPushRegistrationProcedure, held)
+		apns, err := endpoint.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceSetPushRegistrationProcedure, held)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -423,7 +423,7 @@ func TestAChallengeToAnotherProjectsTokenIsRefused(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				log := sink.New(t)
-				s, _ := ringing(t, control.Open(t), log, fcmtest.Send(tc.status, tc.body))
+				s, _ := ringing(t, control.Open(t), log, firebase.Send(tc.status, tc.body))
 				ctx := t.Context()
 				held, err := signIn(ctx, s, "ana", 1)
 				if err != nil {
@@ -463,11 +463,11 @@ func TestARevokeRacingAPushRegistrationLeavesNone(t *testing.T) {
 			t.Fatalf("the first call = %v, %v; want unproven", res, err)
 		}
 		challenge := challenged(t, fcm, "fcm-lost")
-		phoneCtx, err := apitest.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceRevokeProcedure, phone)
+		phoneCtx, err := endpoint.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceRevokeProcedure, phone)
 		if err != nil {
 			t.Fatal(err)
 		}
-		lostCtx, err := apitest.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceSetPushRegistrationProcedure, lost)
+		lostCtx, err := endpoint.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceSetPushRegistrationProcedure, lost)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -1,4 +1,4 @@
-package deferredtest_test
+package scheduler_test
 
 import (
 	"context"
@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"telephone.computer/server/deferred"
-	"telephone.computer/server/deferred/deferredtest"
 	serverv1 "telephone.computer/server/gen/server/v1"
+	"telephone.computer/server/harness/scheduler"
 	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
 	"telephone.computer/shared/harness/sink"
@@ -27,7 +27,7 @@ func TestATickerRunsTheGivenKindsAndRefusesEveryOther(t *testing.T) {
 		held := &sink.T{TB: t}
 		f := control.Open(t)
 		rang := 0
-		ticker := deferredtest.Ticker(held, f, map[serverv1.DeferredKind]deferred.Handler{
+		ticker := scheduler.Ticker(held, f, map[serverv1.DeferredKind]deferred.Handler{
 			serverv1.DeferredKind_DEFERRED_KIND_DOORBELL: func(context.Context, string, []byte) error {
 				rang++
 				return nil

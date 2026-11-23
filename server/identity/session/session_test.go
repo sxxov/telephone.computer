@@ -12,11 +12,11 @@ import (
 	"connectrpc.com/connect"
 
 	"telephone.computer/server/api"
-	"telephone.computer/server/api/apitest"
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
+	"telephone.computer/server/harness/disk"
+	"telephone.computer/server/harness/endpoint"
 	"telephone.computer/server/identity/session"
 	"telephone.computer/server/store"
-	"telephone.computer/server/store/storetest"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
 	"telephone.computer/shared/harness/sink"
@@ -34,7 +34,7 @@ var control = templates.New(store.OpenControl)
 func TestTheGateAdmitsOnlyALiveSession(t *testing.T) {
 	t.Parallel()
 	ctx, f := t.Context(), control.Open(t)
-	live, device, err := storetest.SignedIn(ctx, f, "user-1", apiv1.Provider_PROVIDER_DEV)
+	live, device, err := disk.SignedIn(ctx, f, "user-1", apiv1.Provider_PROVIDER_DEV)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +112,7 @@ func (h heard) GetState(ctx context.Context, _ apiv1server.GetStateRequest) (*ap
 func TestNoHandlerSeesTheSessionToken(t *testing.T) {
 	t.Parallel()
 	ctx, f := t.Context(), control.Open(t)
-	live, _, err := storetest.SignedIn(ctx, f, "user-1", apiv1.Provider_PROVIDER_DEV)
+	live, _, err := disk.SignedIn(ctx, f, "user-1", apiv1.Provider_PROVIDER_DEV)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +121,7 @@ func TestNoHandlerSeesTheSessionToken(t *testing.T) {
 	mux := api.NewMux(logger, session.Gate(f))
 	api.Mount(mux, apiv1server.NewAuthServiceHandler, apiv1server.AuthServer(handlers))
 	api.Mount(mux, apiv1server.NewStateServiceHandler, apiv1server.StateServer(handlers))
-	ts := apitest.Serve(mux, logger)
+	ts := endpoint.Serve(mux, logger)
 	t.Cleanup(ts.Close)
 	bearer, info := connect.NewClientContext(ctx)
 	info.RequestHeader().Set("Authorization", "Bearer "+live)

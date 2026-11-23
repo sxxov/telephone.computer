@@ -22,8 +22,8 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"telephone.computer/server/harness/relay"
 	"telephone.computer/server/sentry"
-	"telephone.computer/server/sentry/sentrytest"
 	"telephone.computer/shared/harness/killer"
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/harness/stub"
@@ -183,9 +183,9 @@ func TestACrashIsReportedAsItsFramesAlone(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			log, serverLog := sink.New(t), sink.New(t)
-			sent := sentrytest.Judged(sentrytest.Project, leaks, sentrytest.Taken, onlyFrames,
+			sent := relay.Judged(relay.Project, leaks, relay.Taken, onlyFrames,
 				slices.Concat(event, tc.event)...)
-			reports, err := sentry.New(sentrytest.Project, stub.New(t, sent), logging.New(log))
+			reports, err := sentry.New(relay.Project, stub.New(t, sent), logging.New(log))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -226,7 +226,7 @@ func TestAStopSignalReachesTheServer(t *testing.T) {
 	t.Cleanup(func() { os.Args[0] = name })
 	log, serverLog := sink.New(t), sink.New(t)
 	// stub.New(t) with no exchange fails the test if anything is sent
-	reports, err := sentry.New(sentrytest.Project, stub.New(t), logging.New(log))
+	reports, err := sentry.New(relay.Project, stub.New(t), logging.New(log))
 	if err != nil {
 		t.Fatal(err)
 	}

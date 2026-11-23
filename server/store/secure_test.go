@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"telephone.computer/server/harness/disk"
 	"telephone.computer/server/store"
-	"telephone.computer/server/store/storetest"
 	"telephone.computer/shared/harness/sink"
 )
 
@@ -24,7 +24,7 @@ func TestADeletedRowLeavesTheTenantFileAndItsWAL(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Closing checkpoints the WAL into the file, and removes it.
-	if err := errors.Join(storetest.AddRows(t.Context(), f, strings.Repeat(sink.Sentinel+" ", 200)), f.Close()); err != nil {
+	if err := errors.Join(disk.AddRows(t.Context(), f, strings.Repeat(sink.Sentinel+" ", 200)), f.Close()); err != nil {
 		t.Fatal(err)
 	}
 	if _, held, err := sink.FileHolds(path); err != nil || !held {
@@ -66,7 +66,7 @@ func TestACheckpointTakesADeletedRowsFramesFromTheWAL(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	if err := storetest.AddRows(t.Context(), f, strings.Repeat(sink.Sentinel+" ", 200)); err != nil {
+	if err := disk.AddRows(t.Context(), f, strings.Repeat(sink.Sentinel+" ", 200)); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.Write(t.Context(), func(tx *sql.Tx) error {

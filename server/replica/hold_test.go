@@ -11,9 +11,9 @@ import (
 	"connectrpc.com/connect"
 
 	"telephone.computer/server/config"
+	"telephone.computer/server/harness/disk"
 	"telephone.computer/server/replica"
 	"telephone.computer/server/store"
-	"telephone.computer/server/store/storetest"
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/logging"
 )
@@ -39,7 +39,7 @@ func TestHoldCopiesATenantFileAtOnce(t *testing.T) {
 			if err := volume(ctx, dir); err != nil {
 				t.Fatal(err)
 			}
-			if err := storetest.AddRow(ctx, store.TenantPath(dir, users[0]), "held"); err != nil {
+			if err := disk.AddRow(ctx, store.TenantPath(dir, users[0]), "held"); err != nil {
 				t.Fatal(err)
 			}
 			if tc.broken {
@@ -61,7 +61,7 @@ func TestHoldCopiesATenantFileAtOnce(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			found, err := storetest.Rows(ctx, filepath.Join(bucket, filepath.FromSlash(replica.TenantKey(users[0]))))
+			found, err := disk.Rows(ctx, filepath.Join(bucket, filepath.FromSlash(replica.TenantKey(users[0]))))
 			held := slices.Contains(found, "held")
 			if tc.user == users[0] && (err != nil || !held) {
 				t.Errorf("the bucket's copy holds %v, %v; want the row written before Hold", found, err)

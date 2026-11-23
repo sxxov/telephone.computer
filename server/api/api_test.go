@@ -18,8 +18,8 @@ import (
 	"connectrpc.com/connect"
 
 	"telephone.computer/server/api"
-	"telephone.computer/server/api/apitest"
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
+	"telephone.computer/server/harness/endpoint"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
 	"telephone.computer/shared/harness/sink"
@@ -48,14 +48,14 @@ func TestABadRequestIsRefusedAtTheInterceptor(t *testing.T) {
 	t.Parallel()
 	log := sink.New(t)
 	reached := 0
-	mux := api.NewMux(logging.New(log), apitest.Open)
+	mux := api.NewMux(logging.New(log), endpoint.Open)
 	api.Mount(mux, apiv1server.NewAuthServiceHandler, apiv1server.AuthServer(signIn(func(context.Context,
 		apiv1server.SignInRequest,
 	) (*apiv1.SignInResponse, error) {
 		reached++
 		return &apiv1.SignInResponse{}, nil
 	})))
-	ts := apitest.Serve(mux, logging.New(log))
+	ts := endpoint.Serve(mux, logging.New(log))
 	client := apiv1connect.NewAuthServiceClient(ts.Client(), ts.URL)
 	request := func(nonce string) *apiv1.SignInRequest {
 		return &apiv1.SignInRequest{Provider: apiv1.Provider_PROVIDER_GOOGLE, IdToken: sink.Sentinel, Nonce: nonce,
@@ -119,7 +119,7 @@ func TestTheGateDecidesBeforeTheBodyIsRead(t *testing.T) {
 			t.Parallel()
 			log := sink.New(t)
 			mux := api.NewMux(logging.New(log), gate)
-			api.Mount(mux, apiv1server.NewStateServiceHandler, apiv1server.StateServer(apitest.State(func(ctx context.Context) (
+			api.Mount(mux, apiv1server.NewStateServiceHandler, apiv1server.StateServer(endpoint.State(func(ctx context.Context) (
 				*apiv1.GetStateResponse, error,
 			) {
 				if who := ctx.Value(caller{}); who != "user-1" {
@@ -158,7 +158,7 @@ func TestTheGateDecidesBeforeTheBodyIsRead(t *testing.T) {
 func TestAPanicInACallIsLoggedWithoutItsValue(t *testing.T) {
 	t.Parallel()
 	log := sink.New(t)
-	ts, client := apitest.ServeState(logging.New(log), func(context.Context) (*apiv1.GetStateResponse, error) {
+	ts, client := endpoint.ServeState(logging.New(log), func(context.Context) (*apiv1.GetStateResponse, error) {
 		panic(errors.New(sink.Sentinel))
 	})
 	_, err := client.GetState(t.Context(), &apiv1.GetStateRequest{})
@@ -215,7 +215,7 @@ func TestAServerErrorReachesTheClientOnlyAsInternalError(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			log := sink.New(t)
-			ts, client := apitest.ServeState(logging.New(log), func(context.Context) (*apiv1.GetStateResponse, error) {
+			ts, client := endpoint.ServeState(logging.New(log), func(context.Context) (*apiv1.GetStateResponse, error) {
 				return nil, tc.err
 			})
 			_, err := client.GetState(t.Context(), &apiv1.GetStateRequest{})
@@ -233,7 +233,7 @@ func TestAServerErrorReachesTheClientOnlyAsInternalError(t *testing.T) {
 func TestNotModifiedReachesAGetAsA304(t *testing.T) {
 	t.Parallel()
 	log := sink.New(t)
-	ts, get := apitest.ServeState(logging.New(log), func(context.Context) (*apiv1.GetStateResponse, error) {
+	ts, get := endpoint.ServeState(logging.New(log), func(context.Context) (*apiv1.GetStateResponse, error) {
 		return nil, connect.NewNotModifiedError(http.Header{"Etag": {`"7"`}})
 	}, connect.WithHTTPGet())
 	ctx, call := connect.NewClientContext(t.Context())
@@ -251,11 +251,11 @@ func TestNotModifiedReachesAGetAsA304(t *testing.T) {
 func TestAPanicInAPlainRouteIsLoggedWithoutItsValueOrURL(t *testing.T) {
 	t.Parallel()
 	log := sink.New(t)
-	mux := api.NewMux(logging.New(log), apitest.Open)
+	mux := api.NewMux(logging.New(log), endpoint.Open)
 	mux.Handle("GET /boom/{secret}", http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		panic(sink.Sentinel + r.PathValue("secret"))
 	}))
-	ts := apitest.Serve(mux, logging.New(log))
+	ts := endpoint.Serve(mux, logging.New(log))
 	res, err := ts.Client().Get(ts.URL + "/boom/" + sink.Sentinel + "?q=" + sink.Sentinel)
 	if err == nil {
 		t.Errorf("the panicking route answered %s, want the connection closed", res.Status)
@@ -281,12 +281,12 @@ func TestASlowBodyIsCutOffAtTheReadTimeout(t *testing.T) {
 			err  error
 		}
 		read := make(chan result)
-		mux := api.NewMux(logging.New(io.Discard), apitest.Open)
+		mux := api.NewMux(logging.New(io.Discard), endpoint.Open)
 		mux.Handle("POST /upload", http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 			body, err := io.ReadAll(r.Body)
 			read <- result{string(body), err}
 		}))
-		ts := apitest.ServeInMemory(t, mux, logging.New(io.Discard))
+		ts := endpoint.ServeInMemory(t, mux, logging.New(io.Discard))
 		client := ts.Client()
 
 		var clients sync.WaitGroup
@@ -329,9 +329,9 @@ func TestASlowBodyIsCutOffAtTheReadTimeout(t *testing.T) {
 func TestAHeaderBlockOverTheLimitIsRefused(t *testing.T) {
 	t.Parallel()
 	reached := 0
-	mux := api.NewMux(logging.New(io.Discard), apitest.Open)
+	mux := api.NewMux(logging.New(io.Discard), endpoint.Open)
 	mux.Handle("GET /", http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached++ }))
-	ts := apitest.Serve(mux, logging.New(io.Discard))
+	ts := endpoint.Serve(mux, logging.New(io.Discard))
 	defer ts.Close()
 	for _, tc := range []struct {
 		size   int
@@ -380,7 +380,7 @@ func TestNoCallReadsMoreThanEveryServiceShares(t *testing.T) {
 func TestAPlainRouteReadsItsLimitAndIsLoggedByItsPattern(t *testing.T) {
 	t.Parallel()
 	log := sink.New(t)
-	mux := api.NewMux(logging.New(log), apitest.Open)
+	mux := api.NewMux(logging.New(log), endpoint.Open)
 	const limit = 16
 	mux.Route("POST /drop/{secret}", limit, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if _, err := io.Copy(io.Discard, r.Body); err != nil {
@@ -389,7 +389,7 @@ func TestAPlainRouteReadsItsLimitAndIsLoggedByItsPattern(t *testing.T) {
 		}
 		w.WriteHeader(http.StatusCreated)
 	}))
-	ts := apitest.Serve(mux, logging.New(log))
+	ts := endpoint.Serve(mux, logging.New(log))
 	for body, want := range map[string]int{
 		strings.Repeat("a", limit): http.StatusCreated, strings.Repeat("a", limit+1): http.StatusRequestEntityTooLarge,
 	} {
@@ -413,7 +413,7 @@ func TestHealthzServesTheMarkerFromTheVolume(t *testing.T) {
 	var out strings.Builder
 	marker := []byte("volume ABC created 2026-11-03T12:24:22Z\n")
 	var markerErr error
-	mux := api.NewMux(logging.New(&out), apitest.Open)
+	mux := api.NewMux(logging.New(&out), endpoint.Open)
 	replicated := "replicated control.db through never\n"
 	mux.Handle("GET /healthz", api.Healthz(func() ([]byte, error) { return marker, markerErr }, boot,
 		func() string { return replicated }, logging.New(&out)))

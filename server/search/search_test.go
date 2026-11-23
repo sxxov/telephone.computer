@@ -13,7 +13,7 @@ import (
 	"connectrpc.com/connect"
 
 	"telephone.computer/server/authz"
-	"telephone.computer/server/authz/authztest"
+	"telephone.computer/server/harness/handler"
 	"telephone.computer/server/search"
 	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
@@ -57,7 +57,7 @@ func space(t *testing.T, f *sqltx.File) {
 			user string
 			role apiv1.Role
 		}{{"ana", apiv1.Role_ROLE_OWNER}, {"bob", apiv1.Role_ROLE_MEMBER}, {"eve", apiv1.Role_ROLE_MEMBER}} {
-			if err := authztest.Member(t.Context(), tx, family, m.user, m.role, int64(i)); err != nil {
+			if err := handler.Member(t.Context(), tx, family, m.user, m.role, int64(i)); err != nil {
 				return err
 			}
 		}

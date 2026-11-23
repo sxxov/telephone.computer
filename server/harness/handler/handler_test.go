@@ -1,4 +1,4 @@
-package authztest_test
+package handler_test
 
 import (
 	"context"
@@ -10,7 +10,7 @@ import (
 	"connectrpc.com/connect"
 
 	"telephone.computer/server/authz"
-	"telephone.computer/server/authz/authztest"
+	"telephone.computer/server/harness/handler"
 	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
 	"telephone.computer/shared/chatkey"
@@ -42,7 +42,7 @@ func shared(ctx context.Context, f *sqltx.File) error {
 		if err != nil {
 			return err
 		}
-		if err := authztest.Member(ctx, tx, family, "ana", apiv1.Role_ROLE_OWNER, 0); err != nil {
+		if err := handler.Member(ctx, tx, family, "ana", apiv1.Role_ROLE_OWNER, 0); err != nil {
 			return err
 		}
 		// no product code but authz's writes adds an assignment
@@ -63,11 +63,11 @@ func TestCheckAnswersAsAuthzDoes(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := authz.Resource{Space: family, Owner: "ana", Chat: chat}
-	g, err := authztest.Check(ctx, f, "ana", authz.ReadMemories, r)
+	g, err := handler.Check(ctx, f, "ana", authz.ReadMemories, r)
 	if err != nil || g.Space() != family || g.Role() != apiv1.Role_ROLE_OWNER || g.SelectAll() {
 		t.Errorf("ana's read = %+v, %v; want it granted through %s, as its owner", g, err, family)
 	}
-	_, err = authztest.Check(ctx, f, "eve", authz.ReadMemories, r)
+	_, err = handler.Check(ctx, f, "eve", authz.ReadMemories, r)
 	if connect.CodeOf(err) != connect.CodePermissionDenied || !errors.Is(err, authz.ErrNotShared) {
 		t.Errorf("eve's read = %v; want PermissionDenied, %v", err, authz.ErrNotShared)
 	}
@@ -81,13 +81,13 @@ func TestSpacesShowsAsAuthzDoes(t *testing.T) {
 	if err := shared(ctx, f); err != nil {
 		t.Fatal(err)
 	}
-	v, err := authztest.Spaces(ctx, f, "ana")
+	v, err := handler.Spaces(ctx, f, "ana")
 	if err != nil || len(v.Spaces) != 1 || v.Spaces[0].GetId() != family || v.Spaces[0].GetEntitlement() == nil ||
 		!slices.Equal(v.Spaces[0].GetChats(), []string{chat}) || !slices.Equal(v.Funded.GetKeys(), []string{chat}) ||
 		!v.Until.IsZero() {
 		t.Errorf("ana sees %+v, %v; want family, paid for with no end, her chat assigned and funded", v, err)
 	}
-	if v, err := authztest.Spaces(ctx, f, "eve"); err != nil || len(v.Spaces) != 0 ||
+	if v, err := handler.Spaces(ctx, f, "eve"); err != nil || len(v.Spaces) != 0 ||
 		v.Funded.GetSelectAll() || len(v.Funded.GetKeys()) != 0 {
 		t.Errorf("eve sees %+v, %v; want no Space and nothing funded", v, err)
 	}
@@ -102,12 +102,12 @@ func TestMemberRefusesOneWhoIsAMemberAlready(t *testing.T) {
 		t.Fatal(err)
 	}
 	err := f.Write(ctx, func(tx *sql.Tx) error {
-		return authztest.Member(ctx, tx, family, "ana", apiv1.Role_ROLE_MEMBER, 1)
+		return handler.Member(ctx, tx, family, "ana", apiv1.Role_ROLE_MEMBER, 1)
 	})
 	if err == nil {
 		t.Error("adding ana to family again succeeded; want it refused")
 	}
-	g, err := authztest.Check(ctx, f, "ana", authz.ReadMemories, authz.Resource{Space: family, Owner: "ana", Chat: chat})
+	g, err := handler.Check(ctx, f, "ana", authz.ReadMemories, authz.Resource{Space: family, Owner: "ana", Chat: chat})
 	if err != nil || g.Role() != apiv1.Role_ROLE_OWNER {
 		t.Errorf("ana's read = %+v, %v; want it granted as the owner she was", g, err)
 	}

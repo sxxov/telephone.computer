@@ -10,12 +10,12 @@ import (
 
 	"connectrpc.com/connect"
 
-	"telephone.computer/server/api/apitest"
 	"telephone.computer/server/billing"
 	"telephone.computer/server/config"
+	"telephone.computer/server/harness/bucket"
+	"telephone.computer/server/harness/endpoint"
 	"telephone.computer/server/identity/idtoken"
 	"telephone.computer/server/push"
-	"telephone.computer/server/replica/replicatest"
 	"telephone.computer/server/services"
 	"telephone.computer/server/store"
 	apiv1 "telephone.computer/shared/gen/api/v1"
@@ -69,7 +69,7 @@ func TestSeedGivesTheDevUserTheirSpaceOnce(t *testing.T) {
 	logger := logging.New(io.Discard)
 	tokens := idtoken.New(config.Identity{DevKey: sensitive.NewSecret(string(key))}, time.Time{}, nil, logger)
 	bills := billing.New(config.Billing{}, f, nil, nil, nil, logger)
-	ts := apitest.Serve(services.Mux(f, tokens, bills, (&replicatest.Landing{}).Landed, serving, push.Gateways{}, logger),
+	ts := endpoint.Serve(services.Mux(f, tokens, bills, (&bucket.Landing{}).Landed, serving, push.Gateways{}, logger),
 		logger)
 	t.Cleanup(ts.Close)
 

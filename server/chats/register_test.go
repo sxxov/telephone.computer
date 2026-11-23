@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
-	"telephone.computer/server/api/apitest"
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	"telephone.computer/server/chats"
+	"telephone.computer/server/harness/disk"
+	"telephone.computer/server/harness/endpoint"
 	"telephone.computer/server/store"
-	"telephone.computer/server/store/storetest"
 	"telephone.computer/shared/chatkey"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
@@ -31,11 +31,11 @@ func TestRegisteringAChatAgainKeepsItsFirstRegistration(t *testing.T) {
 	first := chatkey.CanonicalID("testnet", "login", "a", false)
 	later := chatkey.CanonicalID("testnet", "login", "b", false)
 	for _, call := range []struct{ user, canonical string }{{"ana", first}, {"ana", later}, {"ben", later}} {
-		token, _, err := storetest.SignedIn(ctx, f, call.user, apiv1.Provider_PROVIDER_DEV)
+		token, _, err := disk.SignedIn(ctx, f, call.user, apiv1.Provider_PROVIDER_DEV)
 		if err != nil {
 			t.Fatal(err)
 		}
-		as, err := apitest.Admitted(ctx, f, apiv1connect.ChatServiceRegisterChatsProcedure, token)
+		as, err := endpoint.Admitted(ctx, f, apiv1connect.ChatServiceRegisterChatsProcedure, token)
 		if err != nil {
 			t.Fatal(err)
 		}

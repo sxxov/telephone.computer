@@ -8,12 +8,12 @@ import (
 	"testing"
 	"time"
 
-	"telephone.computer/server/api/apitest"
 	"telephone.computer/server/billing"
 	"telephone.computer/server/config"
+	"telephone.computer/server/harness/bucket"
+	"telephone.computer/server/harness/endpoint"
 	"telephone.computer/server/identity/idtoken"
 	"telephone.computer/server/push"
-	"telephone.computer/server/replica/replicatest"
 	"telephone.computer/server/services"
 	"telephone.computer/server/store"
 	"telephone.computer/shared/harness/sink"
@@ -33,9 +33,9 @@ func TestEveryServiceOfTheAPIIsMountedBehindTheGate(t *testing.T) {
 	logger := logging.New(io.Discard)
 	f := control.Open(t)
 	mux := services.Mux(f, idtoken.New(config.Identity{}, time.Time{}, nil, logger),
-		billing.New(config.Billing{}, f, nil, nil, nil, logger), (&replicatest.Landing{}).Landed,
+		billing.New(config.Billing{}, f, nil, nil, nil, logger), (&bucket.Landing{}).Landed,
 		config.Config{PublicURL: "https://server.test"}, push.Gateways{}, logger)
-	ts := apitest.Serve(mux, logger)
+	ts := endpoint.Serve(mux, logger)
 	t.Cleanup(ts.Close)
 	all := procedure.All()
 	if len(all) == 0 {
@@ -45,7 +45,7 @@ func TestEveryServiceOfTheAPIIsMountedBehindTheGate(t *testing.T) {
 		name := p.Name
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			_, refused := apitest.Admitted(t.Context(), f, name, "")
+			_, refused := endpoint.Admitted(t.Context(), f, name, "")
 			res, err := ts.Client().Post(ts.URL+name, "application/json", strings.NewReader("{}"))
 			if err != nil {
 				t.Fatal(err)
@@ -74,9 +74,9 @@ func TestTheStoreWebhooksAreServedAsRoutes(t *testing.T) {
 	logger := logging.New(log)
 	f := control.Open(t)
 	mux := services.Mux(f, idtoken.New(config.Identity{}, time.Time{}, nil, logger),
-		billing.New(config.Billing{}, f, nil, nil, nil, logger), (&replicatest.Landing{}).Landed,
+		billing.New(config.Billing{}, f, nil, nil, nil, logger), (&bucket.Landing{}).Landed,
 		config.Config{PublicURL: "https://server.test"}, push.Gateways{}, logger)
-	ts := apitest.ServeInMemory(t, mux, logger)
+	ts := endpoint.ServeInMemory(t, mux, logger)
 	for _, path := range []string{billing.ApplePath, billing.GooglePath} {
 		res, err := ts.Client().Post(ts.URL+path, "application/json", strings.NewReader("{}"))
 		if err != nil {

@@ -191,9 +191,9 @@ var Harness = []string{
 	Root + "/shared/harness/templates", Root + "/shared/harness/stub", Root + "/shared/harness/sink",
 	Root + "/shared/harness/killer", Root + "/shared/harness/encoder", Root + "/core/harness/golden",
 	Root + "/core/harness/recordings", Root + "/core/harness/phone", Root + "/core/harness/network",
-	Root + "/core/harness/backend", Root + "/core/harness/app", Root + "/server/store/storetest",
-	Root + "/server/api/apitest", Root + "/server/replica/replicatest", Root + "/server/authz/authztest",
-	Root + "/server/sentry/sentrytest", Root + "/server/push/fcm/fcmtest", Root + "/server/deferred/deferredtest",
+	Root + "/core/harness/backend", Root + "/core/harness/app", Root + "/server/harness/disk",
+	Root + "/server/harness/endpoint", Root + "/server/harness/bucket", Root + "/server/harness/handler",
+	Root + "/server/harness/relay", Root + "/server/harness/firebase", Root + "/server/harness/scheduler",
 }
 
 // Sinks are the packages that print or keep what they are given, each with the packages inside it (Under): fmt, log

@@ -10,14 +10,14 @@ import (
 
 	"connectrpc.com/connect"
 
-	"telephone.computer/server/api/apitest"
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	"telephone.computer/server/authz"
+	"telephone.computer/server/harness/bucket"
+	"telephone.computer/server/harness/endpoint"
 	"telephone.computer/server/identity"
 	"telephone.computer/server/identity/idtoken"
 	"telephone.computer/server/identity/session"
 	"telephone.computer/server/push"
-	"telephone.computer/server/replica/replicatest"
 	controldb "telephone.computer/server/store/control/gen"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
@@ -36,7 +36,7 @@ func deleteAs(subject, nonce string) (apiv1server.DeleteAccountRequest, error) {
 
 // deleteAccount deletes the account of the session held, re-confirming with a fresh token for subject.
 func deleteAccount(ctx context.Context, s *identity.Service, held, subject string, n int) error {
-	ctx, err := apitest.Admitted(ctx, s.Control(), apiv1connect.AuthServiceDeleteAccountProcedure, held)
+	ctx, err := endpoint.Admitted(ctx, s.Control(), apiv1connect.AuthServiceDeleteAccountProcedure, held)
 	if err != nil {
 		return err
 	}
@@ -50,7 +50,7 @@ func deleteAccount(ctx context.Context, s *identity.Service, held, subject strin
 
 // userOf is the user whose session is held.
 func userOf(ctx context.Context, s *identity.Service, held string) (string, error) {
-	ctx, err := apitest.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, held)
+	ctx, err := endpoint.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, held)
 	if err != nil {
 		return "", err
 	}
@@ -156,7 +156,7 @@ func TestDeletingAnAccountSignsEveryDeviceOutAndLogsIt(t *testing.T) {
 		t.Fatalf("DeleteAccount = %v", err)
 	}
 	for _, gone := range []string{phone, laptop} {
-		if _, err := apitest.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, gone); !errors.Is(err,
+		if _, err := endpoint.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, gone); !errors.Is(err,
 			session.ErrSignIn) {
 			t.Errorf("a deleted account's session = %v; want refused", err)
 		}
@@ -247,7 +247,7 @@ func TestADeletionAnswersOnceTheBucketHoldsIt(t *testing.T) {
 		log := sink.New(t)
 		f := control.Open(t)
 		ctx := t.Context()
-		var landing replicatest.Landing
+		var landing bucket.Landing
 		s := serveLanding(f, log, landing.Landed, push.Gateways{})
 		phone, err := signIn(ctx, s, "ana", 1)
 		if err != nil {
@@ -262,7 +262,7 @@ func TestADeletionAnswersOnceTheBucketHoldsIt(t *testing.T) {
 				t.Errorf("while the call waits for the bucket, the log names the account: %t (%v); want committed", ok,
 					err)
 			}
-			if _, err := apitest.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, phone); !errors.Is(
+			if _, err := endpoint.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, phone); !errors.Is(
 				err, session.ErrSignIn) {
 				t.Errorf("while the call waits for the bucket, its session = %v; want refused from the commit on", err)
 			}
@@ -330,11 +330,11 @@ func TestADeletionFromADeviceSignedOutMeanwhileIsRefusedAsSignedOut(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	phoneCtx, err := apitest.Admitted(ctx, s.Control(), apiv1connect.AuthServiceDeleteAccountProcedure, phone)
+	phoneCtx, err := endpoint.Admitted(ctx, s.Control(), apiv1connect.AuthServiceDeleteAccountProcedure, phone)
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := apitest.Admitted(ctx, s.Control(), apiv1connect.AuthServiceSignOutProcedure, phone)
+	out, err := endpoint.Admitted(ctx, s.Control(), apiv1connect.AuthServiceSignOutProcedure, phone)
 	if err != nil {
 		t.Fatal(err)
 	}

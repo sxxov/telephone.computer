@@ -15,8 +15,8 @@ import (
 	"github.com/go-jose/go-jose/v4"
 	"github.com/go-jose/go-jose/v4/jwt"
 
+	"telephone.computer/server/harness/firebase"
 	"telephone.computer/server/push/fcm"
-	"telephone.computer/server/push/fcm/fcmtest"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/harness/stub"
@@ -25,15 +25,15 @@ import (
 )
 
 const (
-	tokenURI = fcmtest.TokenURI
-	sendURL  = fcmtest.SendURL
-	account  = "doorbells@" + fcmtest.Project + ".iam.gserviceaccount.com"
+	tokenURI = firebase.TokenURI
+	sendURL  = firebase.SendURL
+	account  = "doorbells@" + firebase.Project + ".iam.gserviceaccount.com"
 )
 
 // sender is a Sender for a service account holding a new RSA key, reaching Google through exchanges, each given the
 // key's public half, which the token endpoint checks an assertion with.
 func sender(t *testing.T, exchanges ...func(*rsa.PublicKey) stub.Exchange) (*fcm.Sender, *http.Client) {
-	cfg, pub := fcmtest.Config(t)
+	cfg, pub := firebase.Config(t)
 	stubbed := make([]stub.Exchange, 0, len(exchanges))
 	for _, e := range exchanges {
 		stubbed = append(stubbed, e(pub))
@@ -91,7 +91,7 @@ func sendBody(token, collapse, doorbell string) string {
 		collapse, pushpayload.Key, doorbell, token)
 }
 
-const delivered = fcmtest.Delivered
+const delivered = firebase.Delivered
 
 // A send rings the token with the doorbell alone, under its collapse key, at high priority, with an access token the
 // service account is given for FCM's scope: one exchange serves the sends after it.
@@ -226,7 +226,7 @@ func TestOnlyAnUnauthorizedSendExchangesAnew(t *testing.T) {
 // service account's key.
 func TestPrintingASenderShowsNoCredential(t *testing.T) {
 	t.Parallel()
-	cfg, pub := fcmtest.Config(t)
+	cfg, pub := firebase.Config(t)
 	client := stub.New(t, granted("ya29."+sink.Sentinel, time.Hour)(pub), sent("tok-1", http.StatusOK, delivered)(pub))
 	s := fcm.New(cfg, client)
 	if err := s.Send(t.Context(), "tok-1", "abc", &apiv1.Doorbell{Login: "abc"}); err != nil {

@@ -12,9 +12,9 @@ import (
 	"testing/synctest"
 	"time"
 
+	"telephone.computer/server/harness/disk"
 	"telephone.computer/server/replica"
 	"telephone.computer/server/store"
-	"telephone.computer/server/store/storetest"
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/logging"
 )
@@ -34,7 +34,7 @@ func TestAPassCopiesAChangeHeldInTheWAL(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = db.Close() })
 	r := newReplica(bucket, dir)
-	if err := errors.Join(r.Sync(ctx), storetest.AddRows(ctx, db, "in the WAL")); err != nil {
+	if err := errors.Join(r.Sync(ctx), disk.AddRows(ctx, db, "in the WAL")); err != nil {
 		t.Fatal(err)
 	}
 	hourAgo := time.Now().Add(-time.Hour)
@@ -73,7 +73,7 @@ func TestAWriteDuringALongPassIsCopiedByTheNext(t *testing.T) {
 		// coarse clock may: a pass that ended later than its start must not have moved its marker past it.
 		dated := time.Now().Add(-replica.Margin)
 		written := store.TenantPath(dir, users[0])
-		err = errors.Join(storetest.AddRow(ctx, written, "during the pass"), os.Chtimes(written, dated, dated))
+		err = errors.Join(disk.AddRow(ctx, written, "during the pass"), os.Chtimes(written, dated, dated))
 		if err != nil {
 			t.Fatal(errors.Join(err, release(), <-passed))
 		}
@@ -142,7 +142,7 @@ func TestAChangeAPassCutShortNeverReachedIsCopiedByTheNext(t *testing.T) {
 		t.Fatal(err)
 	}
 	changed, dated := store.TenantPath(dir, users[0]), time.Now().Add(-replica.Margin)
-	if err := errors.Join(storetest.AddRow(ctx, changed, "before the shutdown"), os.Chtimes(changed, dated, dated)); err != nil {
+	if err := errors.Join(disk.AddRow(ctx, changed, "before the shutdown"), os.Chtimes(changed, dated, dated)); err != nil {
 		t.Fatal(err)
 	}
 	shutdown, stop := context.WithCancel(ctx)
@@ -208,7 +208,7 @@ func TestAFileThatKeepsFailingHoldsBackNoOther(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := storetest.AddRow(ctx, store.TenantPath(dir, users[0]), "changed"); err != nil {
+	if err := disk.AddRow(ctx, store.TenantPath(dir, users[0]), "changed"); err != nil {
 		t.Fatal(err)
 	}
 	if err := r.Sync(ctx); err == nil {

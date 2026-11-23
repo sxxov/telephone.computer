@@ -1,4 +1,4 @@
-package sentrytest_test
+package relay_test
 
 import (
 	"context"
@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"telephone.computer/server/harness/relay"
 	"telephone.computer/server/sentry"
-	"telephone.computer/server/sentry/sentrytest"
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/harness/stub"
 	"telephone.computer/shared/logging"
@@ -26,15 +26,15 @@ func envelope(held string) string {
 		`,"logentry":{"formatted":"` + held + `"}}` + "\n"
 }
 
-// post sends body to sentrytest.Project's endpoint as server/sentry sends an envelope, with extra's headers too.
+// post sends body to relay.Project's endpoint as server/sentry sends an envelope, with extra's headers too.
 func post(ctx context.Context, client *http.Client, extra http.Header, body string) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, sentrytest.Project.Endpoint, strings.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, relay.Project.Endpoint, strings.NewReader(body))
 	if err != nil {
 		return err
 	}
 	maps.Copy(req.Header, extra)
 	req.Header.Set("Content-Type", "application/x-sentry-envelope")
-	req.Header.Set("X-Sentry-Auth", "Sentry sentry_version=7, sentry_key="+sentrytest.Project.Key)
+	req.Header.Set("X-Sentry-Auth", "Sentry sentry_version=7, sentry_key="+relay.Project.Key)
 	resp, err := client.Do(req)
 	if err != nil {
 		return err // the stub's refusal, which it also reports
@@ -61,7 +61,7 @@ func TestSentTakesAnEventOnlyWhenItHoldsWhatItMustAndNothingItMayNot(t *testing.
 		refused string // what the refusal says; empty when the envelope is taken
 	}{
 		"an event server/sentry sends": {send: func(ctx context.Context, client *http.Client) error {
-			reports, err := sentry.New(sentrytest.Project, client, logging.New(io.Discard))
+			reports, err := sentry.New(relay.Project, client, logging.New(io.Discard))
 			if err != nil {
 				return err
 			}
@@ -87,7 +87,7 @@ func TestSentTakesAnEventOnlyWhenItHoldsWhatItMustAndNothingItMayNot(t *testing.
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			stubbed := &sink.T{TB: t}
-			client := stub.New(stubbed, sentrytest.Judged(sentrytest.Project, []string{leak}, sentrytest.Taken,
+			client := stub.New(stubbed, relay.Judged(relay.Project, []string{leak}, relay.Taken,
 				fingerprinted, `"logentry":{"formatted":"server stopped"}`))
 			sendErr := tc.send(t.Context(), client)
 			reported := strings.Join(stubbed.End(), "\n")

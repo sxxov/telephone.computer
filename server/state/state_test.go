@@ -16,17 +16,17 @@ import (
 	"connectrpc.com/connect"
 
 	"telephone.computer/server/api"
-	"telephone.computer/server/api/apitest"
 	"telephone.computer/server/billing"
 	"telephone.computer/server/config"
+	"telephone.computer/server/harness/bucket"
+	"telephone.computer/server/harness/disk"
+	"telephone.computer/server/harness/endpoint"
 	"telephone.computer/server/identity/idtoken"
 	"telephone.computer/server/push"
-	"telephone.computer/server/replica/replicatest"
 	"telephone.computer/server/services"
 	"telephone.computer/server/state"
 	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
-	"telephone.computer/server/store/storetest"
 	"telephone.computer/shared/chatkey"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
@@ -54,16 +54,16 @@ var chatA, chatB, chatC, chatU = chatkey.Of("testnet", "login", "a"), chatkey.Of
 var serving = config.Config{PublicURL: "https://server.test"}
 
 // mux is every service over f, behind the gate, as the server mounts them, logging nowhere. It offers no identity
-// provider: these tests' users sign in through storetest.
+// provider: these tests' users sign in through disk.
 func mux(f *sqltx.File) *api.Mux {
 	logger := logging.New(io.Discard)
 	tokens := idtoken.New(config.Identity{}, time.Time{}, nil, logger)
 	bills := billing.New(config.Billing{}, f, nil, nil, nil, logger)
-	return services.Mux(f, tokens, bills, (&replicatest.Landing{}).Landed, serving, push.Gateways{}, logger)
+	return services.Mux(f, tokens, bills, (&bucket.Landing{}).Landed, serving, push.Gateways{}, logger)
 }
 
 // serve starts mux's server on loopback, as the server serves it, and returns it; the caller closes it.
-func serve(f *sqltx.File) *httptest.Server { return apitest.Serve(mux(f), logging.New(io.Discard)) }
+func serve(f *sqltx.File) *httptest.Server { return endpoint.Serve(mux(f), logging.New(io.Discard)) }
 
 // as is ctx for a call made with session, and the call's headers.
 func as(ctx context.Context, session string) (context.Context, connect.CallInfo) {
@@ -135,7 +135,7 @@ func lapsing(ctx context.Context, f *sqltx.File, client apiv1connect.SpaceServic
 			return err
 		}
 		if s.paid > 0 {
-			if err := storetest.PaidUntil(ctx, f, s.id, start.Add(s.paid)); err != nil {
+			if err := disk.PaidUntil(ctx, f, s.id, start.Add(s.paid)); err != nil {
 				return err
 			}
 		}
@@ -166,7 +166,7 @@ func TestGetStateAnswersNotModifiedUntilTheStateChanges(t *testing.T) {
 	spacesClient := apiv1connect.NewSpaceServiceClient(ts.Client(), ts.URL)
 	sessions := map[string]string{}
 	for _, user := range []string{"ana", "ben"} {
-		token, _, err := storetest.SignedIn(ctx, f, user, apiv1.Provider_PROVIDER_DEV)
+		token, _, err := disk.SignedIn(ctx, f, user, apiv1.Provider_PROVIDER_DEV)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -216,7 +216,7 @@ func TestGetStateOverPostAnswersTheState(t *testing.T) {
 	f := control.Open(t)
 	ts := serve(f)
 	t.Cleanup(ts.Close)
-	token, _, err := storetest.SignedIn(ctx, f, "ana", apiv1.Provider_PROVIDER_DEV)
+	token, _, err := disk.SignedIn(ctx, f, "ana", apiv1.Provider_PROVIDER_DEV)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -239,7 +239,7 @@ func TestAnotherUsersETagAnswersTheCallersState(t *testing.T) {
 	states := apiv1connect.NewStateServiceClient(ts.Client(), ts.URL, connect.WithHTTPGet())
 	sessions := map[string]string{}
 	for _, user := range []string{"ana", "ben"} {
-		token, _, err := storetest.SignedIn(ctx, f, user, apiv1.Provider_PROVIDER_DEV)
+		token, _, err := disk.SignedIn(ctx, f, user, apiv1.Provider_PROVIDER_DEV)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -267,10 +267,10 @@ func TestALapseChangesTheAnswerAndItsETagWithNoWrite(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ctx := t.Context()
 		f := control.Open(t)
-		ts := apitest.ServeInMemory(t, mux(f), logging.New(io.Discard))
+		ts := endpoint.ServeInMemory(t, mux(f), logging.New(io.Discard))
 		states := apiv1connect.NewStateServiceClient(ts.Client(), ts.URL, connect.WithHTTPGet())
 		spacesClient := apiv1connect.NewSpaceServiceClient(ts.Client(), ts.URL)
-		ana, _, err := storetest.SignedIn(ctx, f, "ana", apiv1.Provider_PROVIDER_DEV)
+		ana, _, err := disk.SignedIn(ctx, f, "ana", apiv1.Provider_PROVIDER_DEV)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -359,10 +359,10 @@ func TestMaxAgeNeverPassesTheEarliestEnd(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				ctx := t.Context()
 				f := control.Open(t)
-				ts := apitest.ServeInMemory(t, mux(f), logging.New(io.Discard))
+				ts := endpoint.ServeInMemory(t, mux(f), logging.New(io.Discard))
 				states := apiv1connect.NewStateServiceClient(ts.Client(), ts.URL, connect.WithHTTPGet())
 				spacesClient := apiv1connect.NewSpaceServiceClient(ts.Client(), ts.URL)
-				ana, _, err := storetest.SignedIn(ctx, f, "ana", apiv1.Provider_PROVIDER_DEV)
+				ana, _, err := disk.SignedIn(ctx, f, "ana", apiv1.Provider_PROVIDER_DEV)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -375,7 +375,7 @@ func TestMaxAgeNeverPassesTheEarliestEnd(t *testing.T) {
 					if end == 0 {
 						err = f.Write(ctx, func(tx *sql.Tx) error { return controldb.New(tx).GrantEntitlement(ctx, id) })
 					} else {
-						err = storetest.PaidUntil(ctx, f, id, time.Now().Add(end))
+						err = disk.PaidUntil(ctx, f, id, time.Now().Add(end))
 					}
 					if err != nil {
 						t.Fatal(err)

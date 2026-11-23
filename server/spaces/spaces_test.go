@@ -12,16 +12,16 @@ import (
 
 	"connectrpc.com/connect"
 
-	"telephone.computer/server/api/apitest"
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	"telephone.computer/server/authz"
-	"telephone.computer/server/authz/authztest"
 	serverv1 "telephone.computer/server/gen/server/v1"
-	"telephone.computer/server/replica/replicatest"
+	"telephone.computer/server/harness/bucket"
+	"telephone.computer/server/harness/disk"
+	"telephone.computer/server/harness/endpoint"
+	"telephone.computer/server/harness/handler"
 	"telephone.computer/server/spaces"
 	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
-	"telephone.computer/server/store/storetest"
 	"telephone.computer/shared/chatkey"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
@@ -44,17 +44,17 @@ var (
 // signedIn adds user to f, signed in through provider, and returns ctx as a call runs as them once the gate has
 // admitted it.
 func signedIn(ctx context.Context, f *sqltx.File, user string, provider apiv1.Provider) (context.Context, error) {
-	token, _, err := storetest.SignedIn(ctx, f, user, provider)
+	token, _, err := disk.SignedIn(ctx, f, user, provider)
 	if err != nil {
 		return nil, err
 	}
-	return apitest.Admitted(ctx, f, apiv1connect.SpaceServiceCreateProcedure, token)
+	return endpoint.Admitted(ctx, f, apiv1connect.SpaceServiceCreateProcedure, token)
 }
 
 // reads is whether user may read, through the test Space, the memories they keep of chat: authz's answer.
 func reads(ctx context.Context, f *sqltx.File, user, chat string) (bool, error) {
 	r := authz.Resource{Space: space, Owner: user, Chat: chat}
-	_, err := authztest.Check(ctx, f, user, authz.ReadMemories, r)
+	_, err := handler.Check(ctx, f, user, authz.ReadMemories, r)
 	if connect.CodeOf(err) == connect.CodePermissionDenied && errors.Is(err, authz.ErrNotShared) {
 		return false, nil
 	}
@@ -63,7 +63,7 @@ func reads(ctx context.Context, f *sqltx.File, user, chat string) (bool, error) 
 
 // view is what GetState shows user of their Spaces, and their state version.
 func view(ctx context.Context, f *sqltx.File, user string) (found []*apiv1.Space, version int64, err error) {
-	v, err := authztest.Spaces(ctx, f, user)
+	v, err := handler.Spaces(ctx, f, user)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -95,7 +95,7 @@ func TestAnUnassignedChatIsRefusedAndAnAssignedOneAdmitted(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	f := control.Open(t)
-	l := &replicatest.Landing{}
+	l := &bucket.Landing{}
 	s := spaces.New(f, l.Landed, true)
 	ana, err := signedIn(ctx, f, "ana", apiv1.Provider_PROVIDER_DEV)
 	if err != nil {
@@ -143,7 +143,7 @@ func TestUnassigningAChatRingsEachRegisteredDevice(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	f := control.Open(t)
-	s := spaces.New(f, (&replicatest.Landing{}).Landed, true)
+	s := spaces.New(f, (&bucket.Landing{}).Landed, true)
 	ana, err := signedIn(ctx, f, "ana", apiv1.Provider_PROVIDER_DEV)
 	if err != nil {
 		t.Fatal(err)
@@ -151,15 +151,15 @@ func TestUnassigningAChatRingsEachRegisteredDevice(t *testing.T) {
 	if _, err := s.Create(ana, create(chatA)); err != nil {
 		t.Fatal(err)
 	}
-	phone, err := storetest.Registered(ctx, f, "ana", "fcm-phone")
+	phone, err := disk.Registered(ctx, f, "ana", "fcm-phone")
 	if err != nil {
 		t.Fatal(err)
 	}
-	tablet, err := storetest.Registered(ctx, f, "ana", "fcm-tablet")
+	tablet, err := disk.Registered(ctx, f, "ana", "fcm-tablet")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := storetest.Registered(ctx, f, "ben", "fcm-ben"); err != nil {
+	if _, err := disk.Registered(ctx, f, "ben", "fcm-ben"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Unassign(ana, apiv1server.SpaceServiceUnassignRequest{SpaceId: space, Chats: keys(chatA)}); err != nil {
@@ -191,7 +191,7 @@ func TestSelectAllCoversEveryChatUntilItIsOff(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	f := control.Open(t)
-	l := &replicatest.Landing{}
+	l := &bucket.Landing{}
 	s := spaces.New(f, l.Landed, true)
 	ana, err := signedIn(ctx, f, "ana", apiv1.Provider_PROVIDER_DEV)
 	if err != nil {
@@ -247,7 +247,7 @@ func TestCreateMakesTheCallersSpaceOnce(t *testing.T) {
 			t.Parallel()
 			ctx := t.Context()
 			f := control.Open(t)
-			s := spaces.New(f, (&replicatest.Landing{}).Landed, tc.bypass)
+			s := spaces.New(f, (&bucket.Landing{}).Landed, tc.bypass)
 			ana, err := signedIn(ctx, f, "ana", tc.provider)
 			if err != nil {
 				t.Fatal(err)
@@ -293,7 +293,7 @@ func TestOnlyAMemberChangesASpace(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	f := control.Open(t)
-	l := &replicatest.Landing{}
+	l := &bucket.Landing{}
 	s := spaces.New(f, l.Landed, true)
 	ana, err := signedIn(ctx, f, "ana", apiv1.Provider_PROVIDER_DEV)
 	if err != nil {
@@ -357,7 +357,7 @@ func TestTheStateVersionMovesOnlyWithAChange(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ctx := t.Context()
 		f := control.Open(t)
-		s := spaces.New(f, (&replicatest.Landing{}).Landed, true)
+		s := spaces.New(f, (&bucket.Landing{}).Landed, true)
 		ana, err := signedIn(ctx, f, "ana", apiv1.Provider_PROVIDER_DEV)
 		if err != nil {
 			t.Fatal(err)
@@ -418,7 +418,7 @@ func TestRacingCreatesMakeOneSpace(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ctx := t.Context()
 		f := control.Open(t)
-		s := spaces.New(f, (&replicatest.Landing{}).Landed, true)
+		s := spaces.New(f, (&bucket.Landing{}).Landed, true)
 		callers := map[string]context.Context{}
 		for _, user := range []string{"ana", "ben"} {
 			c, err := signedIn(ctx, f, user, apiv1.Provider_PROVIDER_DEV)

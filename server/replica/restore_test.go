@@ -9,9 +9,9 @@ import (
 	"testing/synctest"
 	"time"
 
+	"telephone.computer/server/harness/disk"
 	"telephone.computer/server/replica"
 	"telephone.computer/server/store"
-	"telephone.computer/server/store/storetest"
 )
 
 // A bucket that holds tenant files but no control.db has lost the deletion log: restoring the tenant files alone would
@@ -20,7 +20,7 @@ func TestARestoreWithoutControlDBRefuses(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	bucket, lost, fresh := t.TempDir(), t.TempDir(), t.TempDir()
-	v := storetest.Volume{Users: users, Deleted: users[:1]}
+	v := disk.Volume{Users: users, Deleted: users[:1]}
 	if err := errors.Join(v.Build(ctx, lost), newReplica(bucket, lost).Sync(ctx),
 		os.Remove(filepath.Join(bucket, store.ControlName))); err != nil {
 		t.Fatal(err)

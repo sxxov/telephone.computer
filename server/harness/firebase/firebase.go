@@ -1,7 +1,7 @@
-// Package fcmtest is FCM as the server's tests meet it: a Sender over a strict HTTP stub of Google's token endpoint
+// Package firebase is FCM as the server's tests meet it: a Sender over a strict HTTP stub of Google's token endpoint
 // and FCM's sends, built from the shapes FCM's HTTP v1 documentation gives, and the doorbells it rang, read back from
 // what the stub was sent. Only tests import it.
-package fcmtest
+package firebase
 
 import (
 	"crypto/rand"

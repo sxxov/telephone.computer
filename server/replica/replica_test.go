@@ -15,10 +15,10 @@ import (
 	"time"
 
 	"telephone.computer/server/config"
+	"telephone.computer/server/harness/disk"
 	"telephone.computer/server/replica"
 	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
-	"telephone.computer/server/store/storetest"
 	"telephone.computer/shared/logging"
 )
 
@@ -30,7 +30,7 @@ var users = []string{
 // volume makes dir a data directory: control.db, holding a deferred row, and a tenant file per user, each holding a
 // row naming its user. Every file was last written an hour ago.
 func volume(ctx context.Context, dir string) error {
-	return storetest.Volume{Users: users, Deferred: 1, Dated: time.Now().Add(-time.Hour)}.Build(ctx, dir)
+	return disk.Volume{Users: users, Deferred: 1, Dated: time.Now().Add(-time.Hour)}.Build(ctx, dir)
 }
 
 func newReplica(bucket, dir string) *replica.Replica {
@@ -39,7 +39,7 @@ func newReplica(bucket, dir string) *replica.Replica {
 
 // rows counts the rows of user's tenant file in dir.
 func rows(ctx context.Context, dir, user string) (int, error) {
-	found, err := storetest.Rows(ctx, store.TenantPath(dir, user))
+	found, err := disk.Rows(ctx, store.TenantPath(dir, user))
 	return len(found), err
 }
 
@@ -82,8 +82,8 @@ func hold(ctx context.Context, dir, user string) (release func() error, err erro
 // The file system dates SQLite's writes by the real clock, though, decades ahead of the bubble's, so in a bubble every
 // pass counts every file SQLite wrote as changed.
 func changeTwo(ctx context.Context, dir string) error {
-	return errors.Join(storetest.AddRow(ctx, store.TenantPath(dir, users[1]), "changed"),
-		storetest.AddRow(ctx, store.TenantPath(dir, users[2]), "changed"))
+	return errors.Join(disk.AddRow(ctx, store.TenantPath(dir, users[1]), "changed"),
+		disk.AddRow(ctx, store.TenantPath(dir, users[2]), "changed"))
 }
 
 // What a pass copies comes back whole on a new volume: control.db last, every tenant file, each with its rows.
@@ -105,7 +105,7 @@ func TestARestoreBringsBackEveryFileAPassCopied(t *testing.T) {
 		t.Fatalf("Restore copied %v; want control.db and %d tenant files", restored, len(users))
 	}
 	for _, user := range users {
-		found, err := storetest.Rows(t.Context(), store.TenantPath(fresh, user))
+		found, err := disk.Rows(t.Context(), store.TenantPath(fresh, user))
 		if err != nil || !slices.Equal(found, []string{user}) {
 			t.Errorf("%s's restored file holds %q, %v; want its row", user, found, err)
 		}
@@ -209,7 +209,7 @@ func TestAPassCopiesWhatChangedSinceTheLastPassAcrossARestart(t *testing.T) {
 	}
 	through := first.Status().Passes[replica.TenantsSet].Through
 	rounded := through.Add(-time.Second)
-	if err := errors.Join(storetest.AddRow(t.Context(), store.TenantPath(dir, users[1]), "again"),
+	if err := errors.Join(disk.AddRow(t.Context(), store.TenantPath(dir, users[1]), "again"),
 		os.Chtimes(store.TenantPath(dir, users[2]), rounded, rounded)); err != nil {
 		t.Fatal(err)
 	}
@@ -243,7 +243,7 @@ func TestACopyMadeWhileAFileIsWrittenIsConsistent(t *testing.T) {
 	var wg sync.WaitGroup
 	wg.Go(func() {
 		for ctx.Err() == nil {
-			if err := storetest.AddRows(ctx, db, "a", "b"); err != nil && ctx.Err() == nil {
+			if err := disk.AddRows(ctx, db, "a", "b"); err != nil && ctx.Err() == nil {
 				t.Errorf("write: %v", err)
 				return
 			}

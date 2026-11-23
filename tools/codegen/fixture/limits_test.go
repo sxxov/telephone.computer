@@ -20,7 +20,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"telephone.computer/server/api"
-	"telephone.computer/server/api/apitest"
+	"telephone.computer/server/harness/endpoint"
 	"telephone.computer/shared/logging"
 	"telephone.computer/shared/window"
 	v1 "telephone.computer/tools/codegen/fixture/gen/fixture/v1"
@@ -173,9 +173,9 @@ func TestAFullWindowFitsTheServersSharedLimitAsJSONAndOneByteMoreIsRefused(t *te
 		t.Fatalf("Echo has a read limit of its own, %d: serve this test through a call that has none", n)
 	}
 	var calls atomic.Int32
-	mux := api.NewMux(logging.New(io.Discard), apitest.Open)
+	mux := api.NewMux(logging.New(io.Discard), endpoint.Open)
 	api.Mount(mux, fixturev1server.NewEchoServiceHandler, fixturev1server.EchoServer(reached{calls: &calls}))
-	ts := apitest.Serve(mux, logging.New(io.Discard))
+	ts := endpoint.Serve(mux, logging.New(io.Discard))
 	defer ts.Close()
 	media := base64.StdEncoding.EncodeToString(make([]byte, window.MediaBytesMax))
 	frame := `{"media":"` + media + `","text":""}`

@@ -7,8 +7,8 @@ import (
 	"slices"
 	"testing"
 
+	"telephone.computer/server/harness/disk"
 	"telephone.computer/server/store"
-	"telephone.computer/server/store/storetest"
 )
 
 // keep erases nothing: the boots that pass it have no deleted user.
@@ -23,7 +23,7 @@ const (
 // deletedVolume makes dir a data directory as a restore leaves it: control.db logs two deleted users, and the tenant
 // files of one of them and of a user who was not deleted are back.
 func deletedVolume(ctx context.Context, dir string) error {
-	return storetest.Volume{Users: []string{deleted, kept}, Deleted: []string{deleted, never}}.Build(ctx, dir)
+	return disk.Volume{Users: []string{deleted, kept}, Deleted: []string{deleted, never}}.Build(ctx, dir)
 }
 
 // The boot erases the file a restore brought back of a deleted user, and only theirs, before it migrates the rest.

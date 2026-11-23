@@ -1,8 +1,9 @@
 // Package guardedtable reports SQL that names space_members or space_assignments outside server/authz, the one door of
 // Space authorization (RFC §7.6). The queries that read those tables are server/authz's own, generated into its
 // internal/gen, and tools/authzcheck asks SQLite what each other query of control.db reads. A string in other product
-// code that names either is SQL that the check never sees: it could read them past the door. Generated code and tests
-// are left out, since sqlc's generated writes name the tables, and a test decides nothing that ships.
+// code that names either is SQL that the check never sees: it could read them past the door. Generated code, tests and
+// the harness that serves them are left out, since sqlc's generated writes name the tables, and a test decides nothing
+// that ships.
 package guardedtable
 
 import (
@@ -34,7 +35,7 @@ var Tables = []string{"space_members", "space_assignments"}
 var Named = regexp.MustCompile(`(?i)\b(` + strings.Join(Tables, "|") + `)\b`)
 
 func run(pass *analysis.Pass) (any, error) {
-	if !scope.Product(pass) || scope.Under(pass.Pkg.Path(), Door) {
+	if !scope.Product(pass) || scope.Under(pass.Pkg.Path(), Door) || scope.Under(pass.Pkg.Path(), scope.Harness...) {
 		return nil, nil
 	}
 	for _, file := range pass.Files {

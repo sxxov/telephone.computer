@@ -1,9 +1,9 @@
-// Package apitest serves the server's API in tests as the server serves it: a mux from api.NewMux under the server
+// Package endpoint serves the server's API in tests as the server serves it: a mux from api.NewMux under the server
 // api.NewServer configures, on an httptest server, on loopback (Serve) or in memory (ServeInMemory). server/api's own
 // tests use it, and those of what a call's log line
 // reaches, such as server/sentry's. Admitted gives a handler's test the context a call runs in once the session gate
 // has admitted it, without serving it.
-package apitest
+package endpoint
 
 import (
 	"context"

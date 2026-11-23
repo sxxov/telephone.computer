@@ -46,8 +46,8 @@ description: Write a test of product code, named for the behaviour and placed by
 - Code that drives bridgev2, at L1: bridgev2's own Bridge in a test, `core/harness/network/network.go#Start`.
 - The harness: `shared/harness/templates/templates.go#Template` (over `store.OpenControl`), `shared/harness/sink/sink.go#Clean`
   (and `Holds`), `shared/harness/stub/stub.go#Cassette` (and `Checked`), `core/harness/golden/golden.go#Check` (and
-  `Hex`), `server/store/storetest` and `server/api/apitest`; `shared/sqltx/migrate_test.go#TestUp` on SQLite.
-- A handler's L4 test: `server/api/apitest/apitest.go#Admitted`, `server/authz/authztest`, `server/replica/replicatest`.
+  `Hex`), `server/harness/disk` and `server/harness/endpoint`; `shared/sqltx/migrate_test.go#TestUp` on SQLite.
+- A handler's L4 test: `server/harness/endpoint/endpoint.go#Admitted`, `server/harness/handler`, `server/harness/bucket`.
 - `android/core-client/src/test/kotlin/computer/telephone/coreclient/WireTest.kt#observedChangesApplyInOrder` (JUnit 5,
   Turbine) and `ios/Packages/CoreClient/Tests/CoreClientTests/WireTests.swift#sendDecodesTheCoresAnswer` (Swift Testing)
   read what `tools/codegen/dispatch_test.go#TestWireBytesTheAppsDecode` and

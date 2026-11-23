@@ -1,4 +1,4 @@
-package storetest_test
+package disk_test
 
 import (
 	"database/sql"
@@ -13,10 +13,10 @@ import (
 
 	"connectrpc.com/connect"
 
+	"telephone.computer/server/harness/disk"
 	"telephone.computer/server/identity/session"
 	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
-	"telephone.computer/server/store/storetest"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
 )
@@ -36,7 +36,7 @@ func modified(path string) (time.Time, error) {
 // and the deletion log, a tenant file per user holding their id, and, for a dated volume, every file last written then.
 func TestBuildMakesTheDataDirectoryAVolumeDescribes(t *testing.T) {
 	t.Parallel()
-	for name, v := range map[string]storetest.Volume{
+	for name, v := range map[string]disk.Volume{
 		"an empty volume": {},
 		"users, a deleted user and due work, dated": {
 			Users: users, Deleted: []string{"00000000-0000-4000-8000-000000000009"}, Deferred: 2,
@@ -63,7 +63,7 @@ func TestBuildMakesTheDataDirectoryAVolumeDescribes(t *testing.T) {
 				t.Errorf("the volume holds the tenant files of %q, %v; want %q", found, err, v.Users)
 			}
 			for _, user := range v.Users {
-				found, err := storetest.Rows(ctx, store.TenantPath(dir, user))
+				found, err := disk.Rows(ctx, store.TenantPath(dir, user))
 				if err != nil || !slices.Equal(found, []string{user}) {
 					t.Errorf("%s's file holds %q, %v; want its id", user, found, err)
 				}
@@ -105,7 +105,7 @@ func TestSignedInGivesASessionTheGateAdmits(t *testing.T) {
 	t.Cleanup(func() { _ = f.Close() })
 	devices := map[string]bool{}
 	for range 2 {
-		token, device, err := storetest.SignedIn(ctx, f, users[0], apiv1.Provider_PROVIDER_DEV)
+		token, device, err := disk.SignedIn(ctx, f, users[0], apiv1.Provider_PROVIDER_DEV)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -130,7 +130,7 @@ func TestRegisteredRingsTheNewDeviceAtItsToken(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = f.Close() })
-	device, err := storetest.Registered(ctx, f, users[0], "fcm-1")
+	device, err := disk.Registered(ctx, f, users[0], "fcm-1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -170,7 +170,7 @@ func TestPaidUntilEndsASpacesPaidPeriod(t *testing.T) {
 	for _, until := range []time.Time{
 		time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC), time.Date(2029, 1, 2, 3, 4, 5, 0, time.UTC),
 	} {
-		if err := storetest.PaidUntil(ctx, f, space, until); err != nil {
+		if err := disk.PaidUntil(ctx, f, space, until); err != nil {
 			t.Fatal(err)
 		}
 		var ends int64
@@ -188,22 +188,22 @@ func TestRowsReadsBackWhatWasAdded(t *testing.T) {
 	t.Parallel()
 	ctx, dir := t.Context(), t.TempDir()
 	path := filepath.Join(dir, store.TenantName(users[0]))
-	if err := storetest.AddRow(ctx, path, "first"); err != nil {
+	if err := disk.AddRow(ctx, path, "first"); err != nil {
 		t.Fatal(err)
 	}
 	db, err := store.OpenTenant(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := errors.Join(storetest.AddRows(ctx, db, "second", "third"), db.Close()); err != nil {
+	if err := errors.Join(disk.AddRows(ctx, db, "second", "third"), db.Close()); err != nil {
 		t.Fatal(err)
 	}
-	found, err := storetest.Rows(ctx, path)
+	found, err := disk.Rows(ctx, path)
 	if err != nil || !slices.Equal(found, []string{"first", "second", "third"}) {
 		t.Errorf("Rows = %q, %v; want first, second and third", found, err)
 	}
 	missing := filepath.Join(dir, store.TenantName(users[1]))
-	if found, err := storetest.Rows(ctx, missing); !errors.Is(err, fs.ErrNotExist) || found != nil {
+	if found, err := disk.Rows(ctx, missing); !errors.Is(err, fs.ErrNotExist) || found != nil {
 		t.Errorf("Rows of no file = %q, %v; want fs.ErrNotExist", found, err)
 	}
 	if _, err := os.Stat(missing); !errors.Is(err, fs.ErrNotExist) {

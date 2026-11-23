@@ -1,17 +1,17 @@
-package replicatest_test
+package bucket_test
 
 import (
 	"errors"
 	"testing"
 
-	"telephone.computer/server/replica/replicatest"
+	"telephone.computer/server/harness/bucket"
 )
 
 // A Landing answers at once until told otherwise, then as it was told, runs what the test checks during each wait, and
 // counts every wait.
 func TestALandingAnswersAsItIsTold(t *testing.T) {
 	t.Parallel()
-	var l replicatest.Landing
+	var l bucket.Landing
 	if err := l.Landed(t.Context()); err != nil || l.Calls() != 1 {
 		t.Fatalf("a new Landing = %v after %d calls; want nil after one", err, l.Calls())
 	}

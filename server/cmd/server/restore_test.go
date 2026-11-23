@@ -15,10 +15,10 @@ import (
 	"connectrpc.com/connect"
 
 	"telephone.computer/server/config"
+	"telephone.computer/server/harness/disk"
 	"telephone.computer/server/identity/idtoken"
 	"telephone.computer/server/replica"
 	"telephone.computer/server/store"
-	"telephone.computer/server/store/storetest"
 	"telephone.computer/shared/chatkey"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
@@ -35,7 +35,7 @@ const (
 // control.db, whose deletion log names deletedUser, and the tenant files of deletedUser, whose erasure had not reached
 // the bucket, and of keptUser, each holding a row.
 func lostHost(ctx context.Context, dir, bucket string) error {
-	v := storetest.Volume{Users: []string{deletedUser, keptUser}, Deleted: []string{deletedUser}}
+	v := disk.Volume{Users: []string{deletedUser, keptUser}, Deleted: []string{deletedUser}}
 	if err := v.Build(ctx, dir); err != nil {
 		return err
 	}
@@ -204,7 +204,7 @@ func TestABootOnANewVolumeRestoresAndKeepsDeletedUsersDeleted(t *testing.T) {
 	if err != nil || !slices.Equal(tenants, []string{keptUser}) {
 		t.Fatalf("the volume holds the tenant files of %q, %v; want %s's alone", tenants, err, keptUser)
 	}
-	if found, err := storetest.Rows(t.Context(), store.TenantPath(dir, keptUser)); err != nil ||
+	if found, err := disk.Rows(t.Context(), store.TenantPath(dir, keptUser)); err != nil ||
 		!slices.Equal(found, []string{keptUser}) {
 		t.Errorf("the restored tenant file holds %q, %v; want its row", found, err)
 	}

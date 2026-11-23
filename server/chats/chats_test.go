@@ -18,16 +18,16 @@ import (
 
 	"connectrpc.com/connect"
 
-	"telephone.computer/server/api/apitest"
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	"telephone.computer/server/chats"
 	"telephone.computer/server/config"
+	"telephone.computer/server/harness/disk"
+	"telephone.computer/server/harness/endpoint"
 	"telephone.computer/server/llm"
 	"telephone.computer/server/replica"
 	"telephone.computer/server/spaces"
 	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
-	"telephone.computer/server/store/storetest"
 	tenantdb "telephone.computer/server/store/tenant/gen"
 	"telephone.computer/shared/chatkey"
 	apiv1 "telephone.computer/shared/gen/api/v1"
@@ -167,7 +167,7 @@ func (h *host) serve(client *http.Client, log *sink.Writer) *chats.Service {
 func (h *host) signedIn(t testing.TB) context.Context {
 	upload, token := h.uploadDevice(t)
 	ctx := context.Background()
-	admitted, err := apitest.Admitted(ctx, h.control, apiv1connect.SpaceServiceCreateProcedure, token)
+	admitted, err := endpoint.Admitted(ctx, h.control, apiv1connect.SpaceServiceCreateProcedure, token)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,11 +182,11 @@ func (h *host) signedIn(t testing.TB) context.Context {
 // uploadDevice signs in on another device and admits its UploadWindow call through the session gate.
 func (h *host) uploadDevice(t testing.TB) (context.Context, string) {
 	ctx := context.Background()
-	token, _, err := storetest.SignedIn(ctx, h.control, user, apiv1.Provider_PROVIDER_DEV)
+	token, _, err := disk.SignedIn(ctx, h.control, user, apiv1.Provider_PROVIDER_DEV)
 	if err != nil {
 		t.Fatal(err)
 	}
-	admitted, err := apitest.Admitted(ctx, h.control, apiv1connect.ChatServiceUploadWindowProcedure, token)
+	admitted, err := endpoint.Admitted(ctx, h.control, apiv1connect.ChatServiceUploadWindowProcedure, token)
 	if err != nil {
 		t.Fatal(err)
 	}

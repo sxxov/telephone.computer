@@ -547,12 +547,12 @@ func TestAServiceFailsWhenMountedTwiceOrNever(t *testing.T) {
 		"core/api/api.go": makeGoFile("api", corev1+`
 			var _, _ = corev1.Call, corev1.New`+scope.HostService+`Client`),
 		"core/api/gen/core/v1/dispatch.go": makeGoFile("corev1", "func Subscribe() {}"),
-		"server/api/apitest/apitest.go": makeGoFile("apitest", server+`
+		"server/harness/endpoint/endpoint.go": makeGoFile("endpoint", server+`
 			var _ = apiv1server.NewOnceServiceHandler`),
 		"core/harness/app/app.go": makeGoFile("app", corev1+`
 			var _ = corev1.New`+scope.HostService+`Client`),
 	}
-	harness := []string{scope.Root + "/server/api/apitest"}
+	harness := []string{scope.Root + "/server/harness/endpoint"}
 	for name, c := range map[string]struct {
 		pkg, body string
 		want      []string

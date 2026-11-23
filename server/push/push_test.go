@@ -14,16 +14,16 @@ import (
 	"time"
 
 	"telephone.computer/server/api"
-	"telephone.computer/server/api/apitest"
 	"telephone.computer/server/deferred"
-	"telephone.computer/server/deferred/deferredtest"
 	serverv1 "telephone.computer/server/gen/server/v1"
+	"telephone.computer/server/harness/disk"
+	"telephone.computer/server/harness/endpoint"
+	"telephone.computer/server/harness/firebase"
+	"telephone.computer/server/harness/scheduler"
 	"telephone.computer/server/identity/session"
 	"telephone.computer/server/push"
-	"telephone.computer/server/push/fcm/fcmtest"
 	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
-	"telephone.computer/server/store/storetest"
 	"telephone.computer/shared/digest"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/harness/sink"
@@ -44,14 +44,14 @@ const secret = "secret-" + sink.Sentinel
 const login = "login-a"
 
 // delivered is a send FCM takes, and refused one it answers with status.
-func delivered() stub.Exchange { return fcmtest.Send(http.StatusOK, fcmtest.Delivered) }
+func delivered() stub.Exchange { return firebase.Send(http.StatusOK, firebase.Delivered) }
 
-func refused(status int) stub.Exchange { return fcmtest.Send(status, sink.Sentinel) }
+func refused(status int) stub.Exchange { return firebase.Send(status, sink.Sentinel) }
 
 // registered signs user's device in to f and registers it, as a proven SetPushRegistration does: its FCM token is
 // "fcm-" and user, and login has the endpoint whose secret is secret. It returns the device's id.
 func registered(t *testing.T, f *sqltx.File, user string) string {
-	device, err := storetest.Registered(t.Context(), f, user, "fcm-"+user)
+	device, err := disk.Registered(t.Context(), f, user, "fcm-"+user)
 	if err == nil {
 		err = f.Write(t.Context(), func(tx *sql.Tx) error {
 			return controldb.New(tx).SetPushLogin(t.Context(), controldb.SetPushLoginParams{
@@ -73,13 +73,13 @@ func ring(ctx context.Context, f *sqltx.File, device, login string) error {
 }
 
 // ringer is the server's doorbells over f, sent through a stub of FCM that answers sends in turn, with the ticker that
-// runs them as the server does, logging to log; and the stub, which fcmtest.Rung reads.
+// runs them as the server does, logging to log; and the stub, which firebase.Rung reads.
 func ringer(t *testing.T, f *sqltx.File, log io.Writer, sends ...stub.Exchange) (
 	*push.Bells, *deferred.Ticker, *http.Client,
 ) {
-	sender, client := fcmtest.New(t, sends...)
+	sender, client := firebase.New(t, sends...)
 	bells := push.NewBells(f, push.Gateways{FCM: sender})
-	ticker := deferredtest.Ticker(t, f, map[serverv1.DeferredKind]deferred.Handler{
+	ticker := scheduler.Ticker(t, f, map[serverv1.DeferredKind]deferred.Handler{
 		serverv1.DeferredKind_DEFERRED_KIND_DOORBELL: bells.Send,
 	}, logging.New(log))
 	return bells, ticker, client
@@ -91,7 +91,7 @@ type rang struct{ token, collapse, login string }
 // rung is each doorbell FCM was sent through client, sorted.
 func rung(t *testing.T, client *http.Client) []rang {
 	var out []rang
-	for _, r := range fcmtest.Rung(t, client) {
+	for _, r := range firebase.Rung(t, client) {
 		if r.Doorbell.GetChallenge() != "" {
 			t.Errorf("a doorbell carries a challenge: %v", r.Doorbell)
 		}
@@ -230,7 +230,7 @@ func TestARingDuringASendGetsItsOwnDoorbell(t *testing.T) {
 		f := control.Open(t)
 		device := registered(t, f, "ana")
 		bells, _, fcm := ringer(t, f, log, delivered(), delivered())
-		ticker := deferredtest.Ticker(t, f, map[serverv1.DeferredKind]deferred.Handler{
+		ticker := scheduler.Ticker(t, f, map[serverv1.DeferredKind]deferred.Handler{
 			serverv1.DeferredKind_DEFERRED_KIND_DOORBELL: func(ctx context.Context, key string, payload []byte) error {
 				if err := ring(ctx, f, device, login); err != nil { // the change, committed during the send
 					return err
@@ -290,7 +290,7 @@ func TestATokenNoInstallTakesIsDropped(t *testing.T) {
 		log := sink.New(t)
 		f := control.Open(t)
 		device := registered(t, f, "ana")
-		_, ticker, _ := ringer(t, f, log, fcmtest.Send(http.StatusNotFound, fcmtest.Unregistered))
+		_, ticker, _ := ringer(t, f, log, firebase.Send(http.StatusNotFound, firebase.Unregistered))
 		if err := ring(t.Context(), f, device, login); err != nil {
 			t.Fatal(err)
 		}
@@ -350,7 +350,7 @@ func TestTheRelayRingsTheLoginItsEndpointNames(t *testing.T) {
 		logger := logging.New(log)
 		mux := api.NewMux(logger, session.Gate(f))
 		mux.Route(push.Route, push.RelayBytesMax, bells.Relay())
-		ts := apitest.ServeInMemory(t, mux, logger)
+		ts := endpoint.ServeInMemory(t, mux, logger)
 		post := func(secret string) int {
 			res, err := ts.Client().Post(ts.URL+push.Path+secret, "application/octet-stream",
 				strings.NewReader(sink.Sentinel))
