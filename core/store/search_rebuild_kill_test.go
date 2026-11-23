@@ -8,7 +8,9 @@ import (
 	"syscall"
 	"testing"
 
+	"telephone.computer/shared/harness/encoder"
 	"telephone.computer/shared/killtest"
+	"telephone.computer/shared/searchtext/rebuild"
 )
 
 func TestSearchRebuildResumesAfterAProcessKill(t *testing.T) {
@@ -18,7 +20,7 @@ func TestSearchRebuildResumesAfterAProcessKill(t *testing.T) {
 		cursor int64
 	}{
 		{"inside a step", 0},
-		{"between steps", 128},
+		{"between steps", rebuild.Batch},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -29,7 +31,7 @@ func TestSearchRebuildResumesAfterAProcessKill(t *testing.T) {
 				messages[0].Text, messages[6].Text, messages[129].Text = "matchword", "matchword", "matchword"
 				rowids = seedPendingSearch(t, path, messages)
 			}
-			migrations := searchFixtureMigrations(t, searchWithRebuild, requestSearch8)
+			migrations := encoder.CopyMigrations(t, Migrations, searchWithRebuild, 8)
 			killtest.Killed(t, path, func(t testing.TB, path string) {
 				calls := 0
 				s := openSearchFixture(t, path, migrations, func(format int64) {
@@ -47,7 +49,7 @@ func TestSearchRebuildResumesAfterAProcessKill(t *testing.T) {
 					t.Error("the process survived the in-step kill point")
 				}
 			})
-			s := openSearchFixture(t, path, migrations, ignoreSearchEncoding)
+			s := openSearchFixture(t, path, migrations, encoder.IgnoreFormat)
 			defer closeSearchFixture(t, s)
 			assertSearchProgress(t, s, [5]int64{7, 8, 8, tc.cursor, 130})
 			want := []int64{rowids[129], rowids[6], rowids[0]}

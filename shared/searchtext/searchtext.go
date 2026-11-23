@@ -158,6 +158,19 @@ func ParseQueryAs(format int64, query string) (Plan, error) {
 	}
 }
 
+// ParseQueryForRanges plans a query for each side of a rebuild's range (shared/searchtext/rebuild): rows in (cursor,
+// highWater] are matched in source, every other row in target. While no range is open the source plan is empty, and an
+// empty plan matches nothing, so its side never reaches MATCH.
+func ParseQueryForRanges(source, target, cursor, highWater int64, query string) (inSource, inTarget Plan, err error) {
+	if cursor < highWater {
+		if inSource, err = ParseQueryAs(source, query); err != nil {
+			return Plan{}, Plan{}, err
+		}
+	}
+	inTarget, err = ParseQueryAs(target, query)
+	return inSource, inTarget, err
+}
+
 func parseQuery7(query string) Plan {
 	terms, confirm := newUnique(), newUnique()
 	for _, word := range strings.FieldsFunc(query, separator) {

@@ -10,6 +10,7 @@ import (
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/store"
+	"telephone.computer/shared/searchtext/rebuild"
 	"telephone.computer/shared/sqlitetest"
 )
 
@@ -22,12 +23,12 @@ func TestSearchRebuildAdvancesOnlyInTheForeground(t *testing.T) {
 		if _, err := c.Foreground(ctx, &corev1.ForegroundRequest{}); err != nil {
 			t.Fatal(err)
 		}
-		assertSearchCursor(t, db, 128)
+		assertSearchCursor(t, db, rebuild.Batch)
 		if _, err := c.Background(ctx, &corev1.BackgroundRequest{Deadline: in(time.Second)}); err != nil {
 			t.Fatal(err)
 		}
 		time.Sleep(time.Second)
-		assertSearchCursor(t, db, 128)
+		assertSearchCursor(t, db, rebuild.Batch)
 		if _, err := c.Foreground(ctx, &corev1.ForegroundRequest{}); err != nil {
 			t.Fatal(err)
 		}

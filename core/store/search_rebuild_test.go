@@ -10,14 +10,15 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"testing/fstest"
 	"testing/synctest"
 
 	"github.com/mattn/go-sqlite3"
 
 	coredb "telephone.computer/core/store/gen"
+	"telephone.computer/shared/harness/encoder"
 	"telephone.computer/shared/logtest"
 	"telephone.computer/shared/searchtext"
+	"telephone.computer/shared/searchtext/rebuild"
 )
 
 func TestSearchSQLKeepsMigrationSevenEncoding(t *testing.T) {
@@ -35,34 +36,9 @@ func TestSearchSQLKeepsMigrationSevenEncoding(t *testing.T) {
 	}
 }
 
-// searchFixtureMigrations copies the real schema through last and appends test-only format requests. Formats 8 and 9
-// are fixtures, so a production file only uses format 7 until a migration deliberately changes it.
-func searchFixtureMigrations(t testing.TB, last string, requests ...string) fstest.MapFS {
-	migrations := fstest.MapFS{}
-	names, err := fs.Glob(Migrations, "*.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range names {
-		if name <= last {
-			body, err := Migrations.ReadFile(name)
-			if err != nil {
-				t.Fatal(err)
-			}
-			migrations[name] = &fstest.MapFile{Data: body}
-		}
-	}
-	for i, request := range requests {
-		migrations[[]string{"0012_fixture_search_8.sql", "0013_fixture_search_9.sql"}[i]] = &fstest.MapFile{Data: []byte(request)}
-	}
-	return migrations
-}
-
 const (
 	searchBeforeRebuild = "0010_drop_account_self_id.sql"
 	searchWithRebuild   = "0011_search_rebuild.sql"
-	requestSearch8      = "UPDATE search_rebuild SET desired = 8;"
-	requestSearch9      = "UPDATE search_rebuild SET desired = 9;"
 )
 
 func openSearchFixture(t testing.TB, path string, migrations fs.FS, encoded func(int64)) *Store {
@@ -78,7 +54,7 @@ func openSearchFixture(t testing.TB, path string, migrations fs.FS, encoded func
 		}
 		return conn.RegisterFunc("searchtext_index_as", func(format int64, text string) (string, error) {
 			encoded(format)
-			return fixtureSearchEncoding(format, text)
+			return encoder.IndexTextAs(format, text)
 		}, true)
 	}}
 	s, err := openCoreFile(t.Context(), path, writer, func(c driver.Connector) driver.Connector { return c }, migrations)
@@ -88,18 +64,9 @@ func openSearchFixture(t testing.TB, path string, migrations fs.FS, encoded func
 	return s
 }
 
-func fixtureSearchEncoding(format int64, text string) (string, error) {
-	word := fixtureWord(format)
-	if word == "" {
-		return searchtext.IndexTextAs(format, text)
-	}
-	return strings.NewReplacer("matchword", word, "message", word+"message", logtest.Sentinel, word+logtest.Sentinel).
-		Replace(searchtext.IndexText7(text)), nil
-}
-
 // seedPendingSearch writes the original rows through the old triggers before installing the format request.
 func seedPendingSearch(t testing.TB, path string, messages []coredb.InsertMessageParams) []int64 {
-	previous := openSearchFixture(t, path, searchFixtureMigrations(t, searchBeforeRebuild), ignoreSearchEncoding)
+	previous := openSearchFixture(t, path, encoder.CopyMigrations(t, Migrations, searchBeforeRebuild), encoder.IgnoreFormat)
 	var rowids []int64
 	if err := errors.Join(previous.Write(t.Context(), seeded(&rowids, messages...)), previous.Close()); err != nil {
 		t.Fatal(err)
@@ -112,12 +79,12 @@ func TestSearchMigrationQueuesANewerFormatBehindTheActiveRebuild(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "core.sqlite")
 		seedPendingSearch(t, path, numbered(130))
-		s := openSearchFixture(t, path, searchFixtureMigrations(t, searchWithRebuild, requestSearch8), ignoreSearchEncoding)
+		s := openSearchFixture(t, path, encoder.CopyMigrations(t, Migrations, searchWithRebuild, 8), encoder.IgnoreFormat)
 		if err := s.Close(); err != nil {
 			t.Fatal(err)
 		}
 		var formats []int64
-		s = openSearchFixture(t, path, searchFixtureMigrations(t, searchWithRebuild, requestSearch8, requestSearch9), func(format int64) {
+		s = openSearchFixture(t, path, encoder.CopyMigrations(t, Migrations, searchWithRebuild, 8, 9), func(format int64) {
 			formats = append(formats, format)
 		})
 		defer closeSearchFixture(t, s)
@@ -130,7 +97,7 @@ func TestSearchMigrationQueuesANewerFormatBehindTheActiveRebuild(t *testing.T) {
 			t.Fatal(err)
 		}
 		startSearchRebuild(t, s)
-		assertSearchProgress(t, s, [5]int64{7, 8, 9, 128, 130})
+		assertSearchProgress(t, s, [5]int64{7, 8, 9, rebuild.Batch, 130})
 		startSearchRebuild(t, s)
 		assertSearchProgress(t, s, [5]int64{8, 9, 9, 0, 131})
 		assertRebuildMatches(t, s, "eightword", "nineword", 10, inserted)
@@ -140,12 +107,6 @@ func TestSearchMigrationQueuesANewerFormatBehindTheActiveRebuild(t *testing.T) {
 		assertRebuildMatches(t, s, "eightword", "nineword", 10, inserted)
 	})
 }
-
-func fixtureWord(format int64) string {
-	return map[int64]string{8: "eightword", 9: "nineword"}[format]
-}
-
-func ignoreSearchEncoding(int64) {}
 
 func closeSearchFixture(t testing.TB, s *Store) {
 	if err := s.Close(); err != nil {
@@ -157,13 +118,13 @@ func TestOpeningALargeSearchIndexSchedulesRebuildWithoutEncoding(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "core.sqlite")
-		previous := openSearchFixture(t, path, searchFixtureMigrations(t, searchBeforeRebuild), ignoreSearchEncoding)
+		previous := openSearchFixture(t, path, encoder.CopyMigrations(t, Migrations, searchBeforeRebuild), encoder.IgnoreFormat)
 		_, err := seedLargeChat(previous)
 		if err := errors.Join(err, previous.Close()); err != nil {
 			t.Fatal(err)
 		}
 		var calls int
-		current := openSearchFixture(t, path, searchFixtureMigrations(t, searchWithRebuild, requestSearch8), func(int64) {
+		current := openSearchFixture(t, path, encoder.CopyMigrations(t, Migrations, searchWithRebuild, 8), func(int64) {
 			calls++
 		})
 		defer closeSearchFixture(t, current)
@@ -173,10 +134,10 @@ func TestOpeningALargeSearchIndexSchedulesRebuildWithoutEncoding(t *testing.T) {
 		assertSearchProgress(t, current, [5]int64{7, 8, 8, 0, largeChat})
 		commit := current.NextCommit()
 		startSearchRebuild(t, current)
-		if calls != 2*128 {
+		if calls != 2*rebuild.Batch {
 			t.Fatalf("one step made %d encoder calls, want 128 prior and 128 replacement encodings", calls)
 		}
-		assertSearchProgress(t, current, [5]int64{7, 8, 8, 128, largeChat})
+		assertSearchProgress(t, current, [5]int64{7, 8, 8, rebuild.Batch, largeChat})
 		select {
 		case <-commit:
 			t.Error("a representation-only commit woke observers")
@@ -202,15 +163,15 @@ func TestSearchKeepsOrderedUniqueMatchesDuringRebuild(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "core.sqlite")
 		messages := numbered(130)
 		messages[0].Text = "matchword sharedmatch 明天见"
-		messages[128].Text = "matchword sharedmatch 明天 见"
+		messages[rebuild.Batch].Text = "matchword sharedmatch 明天 见"
 		messages[129].Text = "matchword sharedmatch 明天见"
 		rowids := seedPendingSearch(t, path, messages)
-		before := openSearchFixture(t, path, searchFixtureMigrations(t, searchWithRebuild), ignoreSearchEncoding)
+		before := openSearchFixture(t, path, encoder.CopyMigrations(t, Migrations, searchWithRebuild), encoder.IgnoreFormat)
 		assertRebuildMatches(t, before, "matchword 明天见", "matchword 明天见", 3, []int64{rowids[129], rowids[0]})
 		closeSearchFixture(t, before)
 
 		var formats []int64
-		s := openSearchFixture(t, path, searchFixtureMigrations(t, searchWithRebuild, requestSearch8), func(format int64) {
+		s := openSearchFixture(t, path, encoder.CopyMigrations(t, Migrations, searchWithRebuild, 8), func(format int64) {
 			formats = append(formats, format)
 		})
 		defer closeSearchFixture(t, s)
@@ -229,7 +190,7 @@ func TestSearchKeepsOrderedUniqueMatchesDuringRebuild(t *testing.T) {
 		all := []int64{inserted[0], rowids[129], rowids[0]}
 		assertRebuildMatches(t, s, "matchword 明天见", "eightword 明天见", 3, all)
 		assertRebuildMatches(t, s, "matchword 明天见", "eightword 明天见", 2, all[:2])
-		assertRebuildMatches(t, s, "sharedmatch", "sharedmatch", 10, []int64{inserted[0], rowids[129], rowids[128], rowids[0]})
+		assertRebuildMatches(t, s, "sharedmatch", "sharedmatch", 10, []int64{inserted[0], rowids[129], rowids[rebuild.Batch], rowids[0]})
 		finishSearchRebuild(t, s)
 		assertRebuildMatches(t, s, "matchword 明天见", "eightword 明天见", 3, all)
 		assertRebuildMatches(t, s, "matchword 明天见", "eightword 明天见", 2, all[:2])
@@ -244,7 +205,7 @@ func TestSearchKeepsTiedRowsInOrderAcrossRebuildRanges(t *testing.T) {
 		messages := numbered(130)
 		messages[0].Text = "matchword"
 		rowids := seedPendingSearch(t, path, messages)
-		before := openSearchFixture(t, path, searchFixtureMigrations(t, searchWithRebuild), ignoreSearchEncoding)
+		before := openSearchFixture(t, path, encoder.CopyMigrations(t, Migrations, searchWithRebuild), encoder.IgnoreFormat)
 		if err := before.Write(ctx, func(q *coredb.Queries) error {
 			account, err := q.Account(ctx, coredb.AccountParams{Network: testNetwork, LoginID: "login"})
 			if err != nil {
@@ -263,7 +224,7 @@ func TestSearchKeepsTiedRowsInOrderAcrossRebuildRanges(t *testing.T) {
 		want := []int64{rowids[0]}
 		assertRebuildMatches(t, before, "matchword", "matchword", 1, want)
 		closeSearchFixture(t, before)
-		s := openSearchFixture(t, path, searchFixtureMigrations(t, searchWithRebuild, requestSearch8), ignoreSearchEncoding)
+		s := openSearchFixture(t, path, encoder.CopyMigrations(t, Migrations, searchWithRebuild, 8), encoder.IgnoreFormat)
 		defer closeSearchFixture(t, s)
 		startSearchRebuild(t, s)
 		assertRebuildMatches(t, s, "matchword", "eightword", 1, want)
@@ -328,7 +289,7 @@ func TestRemovingTextDuringSearchRebuildScrubsItsPostingsAndFile(t *testing.T) {
 					}
 				}
 				rowids := seedPendingSearch(t, path, messages)
-				s := openSearchFixture(t, path, searchFixtureMigrations(t, searchWithRebuild, requestSearch8), ignoreSearchEncoding)
+				s := openSearchFixture(t, path, encoder.CopyMigrations(t, Migrations, searchWithRebuild, 8), encoder.IgnoreFormat)
 				defer closeSearchFixture(t, s)
 				startSearchRebuild(t, s)
 				assertIndexedSentinel(t, s, true)
@@ -339,7 +300,7 @@ func TestRemovingTextDuringSearchRebuildScrubsItsPostingsAndFile(t *testing.T) {
 					t.Fatal(err)
 				}
 				assertIndexedSentinel(t, s, false)
-				assertRebuildMatches(t, s, logtest.Sentinel, fixtureWord(8)+logtest.Sentinel, 10, nil)
+				assertRebuildMatches(t, s, logtest.Sentinel, encoder.SpellWord(8)+logtest.Sentinel, 10, nil)
 				for _, p := range []string{path, path + "-wal"} {
 					if form, held, err := logtest.FileHolds(p); err != nil || held {
 						t.Errorf("after Erase, %s holds old text = %t (%s), error %v", filepath.Base(p), held, form, err)

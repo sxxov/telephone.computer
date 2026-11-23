@@ -16,14 +16,8 @@ func (s *Store) SearchMessages(ctx context.Context, query string, limit int64) (
 		if err != nil {
 			return err
 		}
-		var source searchtext.Plan
-		if state.Cursor < state.HighWater {
-			source, err = searchtext.ParseQueryAs(state.Source, query)
-			if err != nil {
-				return err
-			}
-		}
-		target, err := searchtext.ParseQueryAs(state.Target, query)
+		source, target, err := searchtext.ParseQueryForRanges(state.Source, state.Target, state.Cursor,
+			state.HighWater, query)
 		if err != nil {
 			return err
 		}

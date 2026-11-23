@@ -32,14 +32,17 @@ const (
 	chatkeyPkg    = scope.Root + "/shared/chatkey"
 	digestPkg     = scope.Root + "/shared/digest"
 	searchtextPkg = scope.Root + "/shared/searchtext"
+	rebuildPkg    = scope.Root + "/shared/searchtext/rebuild"
 	windowPkg     = scope.Root + "/shared/window"
 )
 
 // Bounds are shared's exported integer constants, by name, each with the package that declares it; a test keeps the
 // map equal to shared's.
 var Bounds = map[string]string{
+	"Batch":           rebuildPkg,
 	"ContextMessages": windowPkg,
 	"MediaBytesMax":   windowPkg,
+	"Pause":           rebuildPkg,
 	"QueryMaxLength":  searchtextPkg,
 	"TokensMax":       windowPkg,
 	"WaitMax":         windowPkg,

@@ -5,51 +5,43 @@ import (
 	"database/sql"
 
 	coredb "telephone.computer/core/store/gen"
+	"telephone.computer/shared/searchtext/rebuild"
 )
 
-// searchRebuildBatch bounds message rows per writer transaction, leaving the writer free between steps.
-const searchRebuildBatch = 128
-
-// RebuildStep converts a bounded range, returning whether all requested formats are complete.
-// The index and its cursor commit together, without waking observers because search answers stay the same.
+// RebuildStep converts a bounded range of message_fts (rebuild.RunStep), returning whether all requested formats are
+// complete.
 func (s *Store) RebuildStep(ctx context.Context) (done bool, err error) {
-	err = s.file.WriteQuiet(ctx, func(tx *sql.Tx) error {
-		q := coredb.New(tx)
-		state, err := q.SearchRebuildProgress(ctx)
-		if err != nil {
-			return err
-		}
-		if state.Cursor == state.HighWater {
-			done = true
-			return nil
-		}
-		rows, err := q.SearchRebuildRows(ctx, coredb.SearchRebuildRowsParams{
-			Cursor: state.Cursor, HighWater: state.HighWater, BatchSize: searchRebuildBatch,
-		})
-		if err != nil {
-			return err
-		}
-		cursor := state.HighWater
-		if len(rows) == searchRebuildBatch {
-			cursor = rows[len(rows)-1]
-		}
-		if len(rows) != 0 {
-			if err := q.DeleteSearchPostings(ctx, coredb.DeleteSearchPostingsParams{
-				Format: state.Source, Cursor: state.Cursor, Through: cursor,
-			}); err != nil {
-				return err
-			}
-			if err := q.InsertSearchPostings(ctx, coredb.InsertSearchPostingsParams{
-				Format: state.Target, Cursor: state.Cursor, Through: cursor,
-			}); err != nil {
-				return err
-			}
-		}
-		if err := q.AdvanceSearchRebuild(ctx, cursor); err != nil {
-			return err
-		}
-		done = cursor == state.HighWater && state.Target == state.Desired
-		return nil
+	return rebuild.RunStep(ctx, s.file, openMessageIndex)
+}
+
+// messageIndex is message_fts, which is contentless: a row's postings are deleted with the encoding that wrote them.
+type messageIndex struct{ q *coredb.Queries }
+
+func openMessageIndex(tx *sql.Tx) rebuild.Index { return messageIndex{coredb.New(tx)} }
+
+func (m messageIndex) ReadProgress(ctx context.Context) (rebuild.Progress, error) {
+	state, err := m.q.SearchRebuildProgress(ctx)
+	return rebuild.Progress{Source: state.Source, Target: state.Target, Desired: state.Desired,
+		Cursor: state.Cursor, HighWater: state.HighWater}, err
+}
+
+func (m messageIndex) ListRows(ctx context.Context, cursor, highWater, limit int64) ([]int64, error) {
+	return m.q.SearchRebuildRows(ctx, coredb.SearchRebuildRowsParams{
+		Cursor: cursor, HighWater: highWater, BatchSize: limit,
 	})
-	return done && err == nil, err
+}
+
+func (m messageIndex) ReplacePostings(ctx context.Context, source, target, cursor, through int64) error {
+	if err := m.q.DeleteSearchPostings(ctx, coredb.DeleteSearchPostingsParams{
+		Format: source, Cursor: cursor, Through: through,
+	}); err != nil {
+		return err
+	}
+	return m.q.InsertSearchPostings(ctx, coredb.InsertSearchPostingsParams{
+		Format: target, Cursor: cursor, Through: through,
+	})
+}
+
+func (m messageIndex) AdvanceCursor(ctx context.Context, cursor int64) error {
+	return m.q.AdvanceSearchRebuild(ctx, cursor)
 }

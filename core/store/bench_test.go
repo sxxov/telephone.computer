@@ -17,6 +17,7 @@ import (
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	coredb "telephone.computer/core/store/gen"
 	apiv1 "telephone.computer/shared/gen/api/v1"
+	"telephone.computer/shared/harness/encoder"
 )
 
 // largeChat is the size of the chat the first-snapshot benchmarks open.
@@ -120,12 +121,12 @@ func BenchmarkOpenThenFirstSnapshotOfA50kMessageChat(b *testing.B) {
 func BenchmarkRebuildStepOfA50kMessageChat(b *testing.B) {
 	ctx := b.Context()
 	path := filepath.Join(b.TempDir(), "core.sqlite")
-	previous := openSearchFixture(b, path, searchFixtureMigrations(b, searchBeforeRebuild), ignoreSearchEncoding)
+	previous := openSearchFixture(b, path, encoder.CopyMigrations(b, Migrations, searchBeforeRebuild), encoder.IgnoreFormat)
 	_, err := seedLargeChat(previous)
 	if err := errors.Join(err, previous.Close()); err != nil {
 		b.Fatal(err)
 	}
-	s := openSearchFixture(b, path, searchFixtureMigrations(b, searchWithRebuild, requestSearch8), ignoreSearchEncoding)
+	s := openSearchFixture(b, path, encoder.CopyMigrations(b, Migrations, searchWithRebuild, 8), encoder.IgnoreFormat)
 	defer closeSearchFixture(b, s)
 	var durations []time.Duration
 	var next int64 = 7

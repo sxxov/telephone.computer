@@ -212,3 +212,27 @@ func TestSearchFindsEnglishMalayAndChinese(t *testing.T) {
 		})
 	}
 }
+
+// While no range is open the source plan stays empty, so a search's source side matches nothing; an unknown format
+// fails, so a store never matches a format it cannot plan.
+func TestParseQueryForRangesPlansTheSourceOnlyWhileARangeIsOpen(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		source, cursor, highWater int64
+		wantSource                string
+		fails                     bool
+	}{
+		"idle":           {7, 5, 5, "", false},
+		"open":           {7, 0, 5, `"kafe"*`, false},
+		"unknown source": {6, 0, 5, "", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			source, target, err := ParseQueryForRanges(tc.source, 7, tc.cursor, tc.highWater, "kafe")
+			if (err != nil) != tc.fails || (!tc.fails && (source.Match != tc.wantSource || target.Match != `"kafe"*`)) {
+				t.Fatalf("plans %q and %q (%v), want %q and \"kafe\"*, failing %v", source.Match, target.Match, err,
+					tc.wantSource, tc.fails)
+			}
+		})
+	}
+}

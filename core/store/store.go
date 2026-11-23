@@ -44,19 +44,9 @@ func registerSearchText(conn *sqlite3.SQLiteConn) error {
 	return conn.RegisterFunc("searchtext_index_as", searchtext.IndexTextAs, true)
 }
 
-// connector opens connections to one file with the selected SQLite driver.
-type connector struct {
-	dsn    string
-	sqlite *sqlite3.SQLiteDriver
-}
-
-func (c connector) Connect(context.Context) (driver.Conn, error) { return c.sqlite.Open(c.dsn) }
-
-func (c connector) Driver() driver.Driver { return c.sqlite }
-
 // connectorTo is the connector to the file at path with the query's parameters.
-func connectorTo(sqlite *sqlite3.SQLiteDriver, path, query string) connector {
-	return connector{dsn: sqliteURI(path, query), sqlite: sqlite}
+func connectorTo(sqlite *sqlite3.SQLiteDriver, path, query string) sqltx.Connector {
+	return sqltx.Connector{DSN: sqliteURI(path, query), SQLite: sqlite}
 }
 
 func sqliteURI(path, query string) string {

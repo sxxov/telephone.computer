@@ -13,11 +13,25 @@ package sqltx
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"errors"
 	"fmt"
 	"io/fs"
 	"sync"
 )
+
+// Connector connects to one file through a store's own driver, so the functions that driver registers reach only that
+// store's connections: sql.OpenDB takes it where sql.Open would take a registered driver's name.
+type Connector struct {
+	DSN    string
+	SQLite driver.Driver
+}
+
+// Connect opens a connection to the file.
+func (c Connector) Connect(context.Context) (driver.Conn, error) { return c.SQLite.Open(c.DSN) }
+
+// Driver is the store's driver.
+func (c Connector) Driver() driver.Driver { return c.SQLite }
 
 // File is one open SQLite file: its writer connection and its read pool.
 type File struct {
