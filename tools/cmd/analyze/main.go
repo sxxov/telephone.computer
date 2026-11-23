@@ -39,7 +39,7 @@ go run ./tools/cmd/analyze -shrink -yes lowers stale entries. Format: see tools/
 // findOutsideBuilds finds what no analyzer reads: the files no build compiles (rule analysed), and the names of the
 // sqlc queries, which rule verbs judges as it judges the methods sqlc makes of them.
 func findOutsideBuilds(root string) ([]string, []baselines.Finding, error) {
-	rules, found, err := analysed(root)
+	rules, found, err := findUnanalysed(root)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -50,10 +50,10 @@ func findOutsideBuilds(root string) ([]string, []baselines.Finding, error) {
 	return rules, append(found, queries...), nil
 }
 
-// analysed reports each file of ours that the builds the checks load leave unread: a hand-written product file none
-// compiles, and a file one links from a package of ours no pattern matches. Neither the lint nor an analyzer reads it,
-// so every rule would pass it by.
-func analysed(root string) ([]string, []baselines.Finding, error) {
+// findUnanalysed reports each file of ours that the builds the checks load leave unread: a hand-written product file
+// none compiles, and a file one links from a package of ours no pattern matches. Neither the lint nor an analyzer
+// reads it, so every rule would pass it by.
+func findUnanalysed(root string) ([]string, []baselines.Finding, error) {
 	folders := make([]string, len(scope.Products))
 	for i, product := range scope.Products {
 		folders[i] = scope.Short(product)

@@ -1352,7 +1352,6 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs tools/catalogue/catalogue.go#declaring
 1 verbs tools/catalogue/catalogue.go#swiftFiles
 1 verbs tools/catalogue/catalogue_test.go#problems
-1 verbs tools/cmd/analyze/main.go#analysed
 1 verbs tools/cmd/iosaudit/main_test.go#audited
 1 verbs tools/codegen/bounds.go#bound.doc
 1 verbs tools/codegen/bounds.go#bound.kotlin
