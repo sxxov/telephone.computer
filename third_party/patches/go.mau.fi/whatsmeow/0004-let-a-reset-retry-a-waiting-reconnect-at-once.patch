@@ -1,0 +1,88 @@
+Subject: [PATCH] client: let ResetConnection retry a waiting automatic reconnection at once
+
+Upstream: not sent. The pull request below is the owner's to send (O-2).
+
+A client that comes back from a long time offline (a phone whose app was suspended, or whose network was away) calls
+`ResetConnection` once it knows the network is back. When the socket is still open, that replaces it at once. When the
+server or the network already closed it, `autoReconnect` is asleep in its backoff, which grows by 2 seconds a try: a
+minute offline means up to 16 more seconds before the next try, ten minutes up to 50. `ResetConnection` does nothing
+then, and calling `Connect` from outside races the sleeping loop: when the loop wins, `Connect` returns
+`ErrAlreadyConnected` to a caller that only wanted the client connected. Only the client knows, under its socket
+lock, whether a retry waits.
+
+This makes `ResetConnection` with no socket end a waiting `autoReconnect`'s sleep: the loop retries at once and
+restarts its backoff, so a failed retry waits 2 seconds, as the first retry after a drop does. With no loop running,
+as after `Disconnect` or with `EnableAutoReconnect` off, it still does nothing, and it never wakes a loop whose
+disconnect was expected. The signal is a one-slot channel per loop, held under the socket lock, so a reset that comes
+while a retry is dialling is kept for the loop's next wait rather than lost. The loop now checks for an expected
+disconnect after every wait, so a backoff that ends as `Disconnect` is called no longer reconnects.
+---
+--- a/client.go
++++ b/client.go
+@@ -80,6 +80,9 @@
+ 	InitialAutoReconnect  bool
+ 	LastSuccessfulConnect time.Time
+ 	AutoReconnectErrors   int
++	// autoReconnectReset is the running autoReconnect loop's, guarded by socketLock: ResetConnection sends it a token
++	// when there is no socket to stop, and the loop's next wait ends at it.
++	autoReconnectReset chan struct{}
+ 	// AutoReconnectHook is called when auto-reconnection fails. If the function returns false,
+ 	// the client will not attempt to reconnect. The number of retries can be read from AutoReconnectErrors.
+ 	AutoReconnectHook func(error) bool
+@@ -660,12 +663,32 @@
+ 	if !cli.EnableAutoReconnect || cli.Store.ID == nil {
+ 		return
+ 	}
++	reset := make(chan struct{}, 1)
++	cli.socketLock.Lock()
++	cli.autoReconnectReset = reset
++	cli.socketLock.Unlock()
++	defer func() {
++		cli.socketLock.Lock()
++		if cli.autoReconnectReset == reset {
++			cli.autoReconnectReset = nil
++		}
++		cli.socketLock.Unlock()
++	}()
+ 	// TODO wait for handler queue to close here?
+ 	for {
+ 		autoReconnectDelay := time.Duration(cli.AutoReconnectErrors) * 2 * time.Second
+ 		cli.Log.Debugf("Automatically reconnecting after %v", autoReconnectDelay)
+ 		cli.AutoReconnectErrors++
+-		if cli.expectedDisconnect.WaitTimeoutCtx(ctx, autoReconnectDelay) == nil {
++		select {
++		case <-cli.expectedDisconnect.GetChan():
++		case <-ctx.Done():
++		case <-time.After(autoReconnectDelay):
++		case <-reset:
++			cli.Log.Debugf("Connection reset while waiting to reconnect, reconnecting now")
++			// The reset restarts the backoff: this try counts as the first, so a failure waits 2 seconds.
++			cli.AutoReconnectErrors = 1
++		}
++		if cli.expectedDisconnect.IsSet() {
+ 			cli.Log.Debugf("Cancelling automatic reconnect due to expected disconnect")
+ 			return
+ 		} else if ctx.Err() != nil {
+@@ -720,7 +743,9 @@
+ }
+ 
+ // ResetConnection disconnects from the WhatsApp web websocket and forces an automatic reconnection.
+-// This will not do anything if the socket is already disconnected or if EnableAutoReconnect is false.
++// If the socket is already disconnected and an automatic reconnection is waiting to retry, it retries now and
++// restarts its backoff. This will not do anything if EnableAutoReconnect is false, or if the socket is disconnected
++// and no automatic reconnection is running (for example after Disconnect).
+ func (cli *Client) ResetConnection() {
+ 	if cli == nil {
+ 		return
+@@ -730,6 +755,11 @@
+ 	if cli.socket != nil {
+ 		cli.socket.Stop(true, true)
+ 		cli.clearResponseWaiters(xmlStreamEndNode)
++	} else if cli.autoReconnectReset != nil && !cli.isExpectedDisconnect() {
++		select {
++		case cli.autoReconnectReset <- struct{}{}:
++		default:
++		}
+ 	}
+ 	cli.socketLock.Unlock()
+ }
