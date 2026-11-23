@@ -576,6 +576,23 @@ func (wa *WhatsAppClient) createPortalsFromHistorySync(ctx context.Context) {
 	}()
 }
 
+// MoreOnPhone says whether the phone keeps older messages of the chat than history sync has sent, which a backward
+// FetchMessages then asks it for on demand: only while backwards on-demand history sync is on.
+func (wa *WhatsAppClient) MoreOnPhone(ctx context.Context, chatJID types.JID) (bool, error) {
+	if !wa.Main.Config.HistorySync.BackwardsOnDemand {
+		return false, nil
+	}
+	conv, err := wa.Main.DB.Conversation.Get(ctx, wa.UserLogin.ID, chatJID)
+	if err != nil {
+		return false, fmt.Errorf("failed to get conversation from database: %w", err)
+	}
+	return moreOnPhone(conv), nil
+}
+
+func moreOnPhone(conv *wadb.Conversation) bool {
+	return conv != nil && ptr.Val(conv.EndOfHistoryTransferType) == waHistorySync.Conversation_COMPLETE_BUT_MORE_MESSAGES_REMAIN_ON_PRIMARY
+}
+
 func (wa *WhatsAppClient) FetchMessages(ctx context.Context, params bridgev2.FetchMessagesParams) (*bridgev2.FetchMessagesResponse, error) {
 	portalJID, err := waid.ParsePortalID(params.Portal.ID)
 	if err != nil {
@@ -624,7 +641,7 @@ func (wa *WhatsAppClient) FetchMessages(ctx context.Context, params bridgev2.Fet
 	}
 	var hasMore bool
 	if !params.Forward && wa.Main.Config.HistorySync.BackwardsOnDemand {
-		hasMore = conv != nil && ptr.Val(conv.EndOfHistoryTransferType) == waHistorySync.Conversation_COMPLETE_BUT_MORE_MESSAGES_REMAIN_ON_PRIMARY
+		hasMore = moreOnPhone(conv)
 	}
 	messages, err := wa.Main.DB.Message.GetBetween(ctx, wa.UserLogin.ID, portalJID, startTime, endTime, params.Count+1)
 	if err != nil {

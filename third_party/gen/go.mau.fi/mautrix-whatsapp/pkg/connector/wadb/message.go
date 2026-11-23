@@ -32,6 +32,11 @@ const (
 		ORDER BY timestamp DESC
 		%s
 	`
+	countHistorySyncMessagesBetweenQueryTemplate = `
+		SELECT COUNT(*) FROM whatsapp_history_sync_message
+		WHERE bridge_id=$1 AND user_login_id=$2 AND chat_jid=$3
+			%s
+	`
 	deleteHistorySyncMessagesBetweenQuery = `
 		DELETE FROM whatsapp_history_sync_message
 		WHERE bridge_id=$1 AND user_login_id=$2 AND chat_jid=$3 AND timestamp<=$4 AND timestamp>=$5
@@ -91,7 +96,7 @@ func scanWebMessageInfo(rows dbutil.Scannable) (*waWeb.WebMessageInfo, error) {
 
 var webMessageInfoConverter = dbutil.ConvertRowFn[*waWeb.WebMessageInfo](scanWebMessageInfo)
 
-func (mq *MessageQuery) GetBetween(ctx context.Context, loginID networkid.UserLoginID, chatJID types.JID, startTime, endTime *time.Time, limit int) ([]*waWeb.WebMessageInfo, error) {
+func (mq *MessageQuery) between(loginID networkid.UserLoginID, chatJID types.JID, startTime, endTime *time.Time) (string, []any) {
 	whereClauses := ""
 	args := []any{mq.BridgeID, loginID, chatJID}
 	argNum := 4
@@ -104,6 +109,11 @@ func (mq *MessageQuery) GetBetween(ctx context.Context, loginID networkid.UserLo
 		whereClauses += fmt.Sprintf(" AND timestamp < $%d", argNum)
 		args = append(args, endTime.Unix())
 	}
+	return whereClauses, args
+}
+
+func (mq *MessageQuery) GetBetween(ctx context.Context, loginID networkid.UserLoginID, chatJID types.JID, startTime, endTime *time.Time, limit int) ([]*waWeb.WebMessageInfo, error) {
+	whereClauses, args := mq.between(loginID, chatJID, startTime, endTime)
 
 	limitClause := ""
 	if limit > 0 {
@@ -114,6 +124,13 @@ func (mq *MessageQuery) GetBetween(ctx context.Context, loginID networkid.UserLo
 	return webMessageInfoConverter.
 		NewRowIter(mq.Query(ctx, query, args...)).
 		AsList()
+}
+
+// CountBetween counts the messages GetBetween returns with no limit, without reading them.
+func (mq *MessageQuery) CountBetween(ctx context.Context, loginID networkid.UserLoginID, chatJID types.JID, startTime, endTime *time.Time) (count int, err error) {
+	whereClauses, args := mq.between(loginID, chatJID, startTime, endTime)
+	err = mq.QueryRow(ctx, fmt.Sprintf(countHistorySyncMessagesBetweenQueryTemplate, whereClauses), args...).Scan(&count)
+	return
 }
 
 func (mq *MessageQuery) DeleteBetween(ctx context.Context, loginID networkid.UserLoginID, chatJID types.JID, before, after uint64) (int64, error) {

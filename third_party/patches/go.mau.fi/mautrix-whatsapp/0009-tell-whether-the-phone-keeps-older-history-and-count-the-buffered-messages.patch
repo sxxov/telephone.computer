@@ -1,0 +1,98 @@
+Subject: [PATCH] backfill: tell whether the phone keeps older history, and count the buffered messages
+
+Upstream: not sent. The pull request below is the owner's to send (O-2). It applies to v0.2611.0, and after our patch 0008.
+
+A client that shows how much of a chat's history is still to come asks two things that FetchMessages already knows:
+whether the phone keeps older messages than history sync has sent, and how many history sync messages are buffered
+for the chat. The first rule (backwards on-demand sync on, and the conversation's end-of-history type
+COMPLETE_BUT_MORE_MESSAGES_REMAIN_ON_PRIMARY) lives only inside FetchMessages, so a caller has to copy it; the second
+needs GetBetween, which decodes every buffered message to count them.
+
+This names the rule as WhatsAppClient.MoreOnPhone, which FetchMessages now uses, and adds MessageQuery.CountBetween,
+which counts the messages GetBetween returns with no limit, with SQL's COUNT and no decoding. GetBetween and
+CountBetween share their time range's clauses. FetchMessages behaves as before.
+---
+--- a/pkg/connector/backfill.go
++++ b/pkg/connector/backfill.go
+@@ -576,6 +576,23 @@ func (wa *WhatsAppClient) createPortalsFromHistorySync(ctx context.Context) {
+ 	}()
+ }
+ 
++// MoreOnPhone says whether the phone keeps older messages of the chat than history sync has sent, which a backward
++// FetchMessages then asks it for on demand: only while backwards on-demand history sync is on.
++func (wa *WhatsAppClient) MoreOnPhone(ctx context.Context, chatJID types.JID) (bool, error) {
++	if !wa.Main.Config.HistorySync.BackwardsOnDemand {
++		return false, nil
++	}
++	conv, err := wa.Main.DB.Conversation.Get(ctx, wa.UserLogin.ID, chatJID)
++	if err != nil {
++		return false, fmt.Errorf("failed to get conversation from database: %w", err)
++	}
++	return moreOnPhone(conv), nil
++}
++
++func moreOnPhone(conv *wadb.Conversation) bool {
++	return conv != nil && ptr.Val(conv.EndOfHistoryTransferType) == waHistorySync.Conversation_COMPLETE_BUT_MORE_MESSAGES_REMAIN_ON_PRIMARY
++}
++
+ func (wa *WhatsAppClient) FetchMessages(ctx context.Context, params bridgev2.FetchMessagesParams) (*bridgev2.FetchMessagesResponse, error) {
+ 	portalJID, err := waid.ParsePortalID(params.Portal.ID)
+ 	if err != nil {
+@@ -624,7 +641,7 @@ func (wa *WhatsAppClient) FetchMessages(ctx context.Context, params bridgev2.Fet
+ 	}
+ 	var hasMore bool
+ 	if !params.Forward && wa.Main.Config.HistorySync.BackwardsOnDemand {
+-		hasMore = conv != nil && ptr.Val(conv.EndOfHistoryTransferType) == waHistorySync.Conversation_COMPLETE_BUT_MORE_MESSAGES_REMAIN_ON_PRIMARY
++		hasMore = moreOnPhone(conv)
+ 	}
+ 	messages, err := wa.Main.DB.Message.GetBetween(ctx, wa.UserLogin.ID, portalJID, startTime, endTime, params.Count+1)
+ 	if err != nil {
+--- a/pkg/connector/wadb/message.go
++++ b/pkg/connector/wadb/message.go
+@@ -32,6 +32,11 @@ const (
+ 		ORDER BY timestamp DESC
+ 		%s
+ 	`
++	countHistorySyncMessagesBetweenQueryTemplate = `
++		SELECT COUNT(*) FROM whatsapp_history_sync_message
++		WHERE bridge_id=$1 AND user_login_id=$2 AND chat_jid=$3
++			%s
++	`
+ 	deleteHistorySyncMessagesBetweenQuery = `
+ 		DELETE FROM whatsapp_history_sync_message
+ 		WHERE bridge_id=$1 AND user_login_id=$2 AND chat_jid=$3 AND timestamp<=$4 AND timestamp>=$5
+@@ -91,7 +96,7 @@ func scanWebMessageInfo(rows dbutil.Scannable) (*waWeb.WebMessageInfo, error) {
+ 
+ var webMessageInfoConverter = dbutil.ConvertRowFn[*waWeb.WebMessageInfo](scanWebMessageInfo)
+ 
+-func (mq *MessageQuery) GetBetween(ctx context.Context, loginID networkid.UserLoginID, chatJID types.JID, startTime, endTime *time.Time, limit int) ([]*waWeb.WebMessageInfo, error) {
++func (mq *MessageQuery) between(loginID networkid.UserLoginID, chatJID types.JID, startTime, endTime *time.Time) (string, []any) {
+ 	whereClauses := ""
+ 	args := []any{mq.BridgeID, loginID, chatJID}
+ 	argNum := 4
+@@ -104,6 +109,11 @@ func (mq *MessageQuery) GetBetween(ctx context.Context, loginID networkid.UserLo
+ 		whereClauses += fmt.Sprintf(" AND timestamp < $%d", argNum)
+ 		args = append(args, endTime.Unix())
+ 	}
++	return whereClauses, args
++}
++
++func (mq *MessageQuery) GetBetween(ctx context.Context, loginID networkid.UserLoginID, chatJID types.JID, startTime, endTime *time.Time, limit int) ([]*waWeb.WebMessageInfo, error) {
++	whereClauses, args := mq.between(loginID, chatJID, startTime, endTime)
+ 
+ 	limitClause := ""
+ 	if limit > 0 {
+@@ -116,6 +126,13 @@ func (mq *MessageQuery) GetBetween(ctx context.Context, loginID networkid.UserLo
+ 		AsList()
+ }
+ 
++// CountBetween counts the messages GetBetween returns with no limit, without reading them.
++func (mq *MessageQuery) CountBetween(ctx context.Context, loginID networkid.UserLoginID, chatJID types.JID, startTime, endTime *time.Time) (count int, err error) {
++	whereClauses, args := mq.between(loginID, chatJID, startTime, endTime)
++	err = mq.QueryRow(ctx, fmt.Sprintf(countHistorySyncMessagesBetweenQueryTemplate, whereClauses), args...).Scan(&count)
++	return
++}
++
+ func (mq *MessageQuery) DeleteBetween(ctx context.Context, loginID networkid.UserLoginID, chatJID types.JID, before, after uint64) (int64, error) {
+ 	res, err := mq.Exec(ctx, deleteHistorySyncMessagesBetweenQuery, mq.BridgeID, loginID, chatJID, before, after)
+ 	if err != nil {
