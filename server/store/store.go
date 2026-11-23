@@ -62,16 +62,6 @@ func searchTextDriver(indexAs func(format int64, text string) (string, error)) *
 	return d
 }
 
-// connector opens connections to one file with a driver of this package's.
-type connector struct {
-	dsn    string
-	sqlite *sqlite.Driver
-}
-
-func (c connector) Connect(context.Context) (driver.Conn, error) { return c.sqlite.Open(c.dsn) }
-
-func (c connector) Driver() driver.Driver { return c.sqlite }
-
 const (
 	// markerName is the volume marker's file name in the data directory.
 	markerName = "volume-marker"
@@ -197,7 +187,7 @@ func (d *Data) migrateTenants(ctx context.Context, dir string) error {
 		if err != nil {
 			return err
 		}
-		open, err := searchRebuildOpen(ctx, f)
+		open, err := isSearchRebuildOpen(ctx, f)
 		if err := errors.Join(err, f.Close()); err != nil {
 			return err
 		}
@@ -222,10 +212,10 @@ func (d *Data) migrateTenants(ctx context.Context, dir string) error {
 // the writer has made it WAL, with the same busy timeout. The bucket's copies are VACUUM INTO snapshots, which hold no
 // freed page.
 func openFile(ctx context.Context, d *sqlite.Driver, path string, migrations fs.FS) (*sqltx.File, int, error) {
-	w := sql.OpenDB(connector{sqlite: d, dsn: fmt.Sprintf("file:%s?_pragma=journal_mode(WAL)"+
+	w := sql.OpenDB(sqltx.Connector{SQLite: d, DSN: fmt.Sprintf("file:%s?_pragma=journal_mode(WAL)"+
 		"&_pragma=busy_timeout(%d)&_pragma=foreign_keys(1)&_pragma=synchronous(FULL)&_pragma=secure_delete(1)"+
 		"&_txlock=immediate", path, busyTimeout)})
-	r := sql.OpenDB(connector{sqlite: d, dsn: fmt.Sprintf("file:%s?mode=ro&_pragma=busy_timeout(%d)", path,
+	r := sql.OpenDB(sqltx.Connector{SQLite: d, DSN: fmt.Sprintf("file:%s?mode=ro&_pragma=busy_timeout(%d)", path,
 		busyTimeout)})
 	r.SetMaxOpenConns(readersMax)
 	f, applied, err := sqltx.Open(ctx, w, r, migrations)

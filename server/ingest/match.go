@@ -22,13 +22,8 @@ func MatchMemories(ctx context.Context, db *tenantdb.Queries, words sensitive.Te
 	if err != nil {
 		return nil, sensitive.NewErr(err)
 	}
-	var source searchtext.Plan
-	if state.Cursor < state.HighWater {
-		if source, err = searchtext.ParseQueryAs(state.Source, sensitive.RevealText(words)); err != nil {
-			return nil, sensitive.NewErr(err)
-		}
-	}
-	target, err := searchtext.ParseQueryAs(state.Target, sensitive.RevealText(words))
+	source, target, err := searchtext.ParseQueryForRanges(state.Source, state.Target, state.Cursor, state.HighWater,
+		sensitive.RevealText(words))
 	if err != nil {
 		return nil, sensitive.NewErr(err)
 	}

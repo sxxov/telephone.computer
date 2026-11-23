@@ -13,71 +13,30 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
-	"testing/fstest"
 	"testing/synctest"
 	"time"
 
 	"telephone.computer/server/store/tenant"
 	tenantdb "telephone.computer/server/store/tenant/gen"
+	"telephone.computer/shared/harness/encoder"
 	"telephone.computer/shared/logtest"
-	"telephone.computer/shared/searchtext"
+	"telephone.computer/shared/searchtext/rebuild"
 	"telephone.computer/shared/sqltx"
 )
 
 const (
 	searchBeforeRebuild = "0004_memory_search.sql"
 	searchWithRebuild   = "0005_memory_search_rebuild.sql"
-	requestSearch8      = "UPDATE search_rebuild SET desired = 8;"
-	requestSearch9      = "UPDATE search_rebuild SET desired = 9;"
 	// largeTenant is a heavy user's memory file: a memory every few messages of a long history.
 	largeTenant = 20_000
 )
-
-// searchFixtureMigrations copies a tenant file's real migrations through last and appends test-only format requests.
-// Formats 8 and 9 are fixtures: a production file indexes in format 7 until a migration changes it.
-func searchFixtureMigrations(t testing.TB, last string, requests ...string) fstest.MapFS {
-	migrations := fstest.MapFS{}
-	names, err := fs.Glob(tenant.Migrations, "*.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range names {
-		if name <= last {
-			body, err := tenant.Migrations.ReadFile(name)
-			if err != nil {
-				t.Fatal(err)
-			}
-			migrations[name] = &fstest.MapFile{Data: body}
-		}
-	}
-	for i, request := range requests {
-		migrations[[]string{"0090_fixture_search_8.sql", "0091_fixture_search_9.sql"}[i]] = &fstest.MapFile{Data: []byte(request)}
-	}
-	return migrations
-}
-
-// fixtureWord is what formats 8 and 9 write in place of matchword, and before the sentinel.
-func fixtureWord(format int64) string {
-	return map[int64]string{8: "eightword", 9: "nineword"}[format]
-}
-
-// fixtureSearchEncoding is format 7's encoding, with each word fixtureWord marks for formats 8 and 9: one token in
-// place of another, so BM25 ranks the same rows the same in each format.
-func fixtureSearchEncoding(format int64, text string) (string, error) {
-	word := fixtureWord(format)
-	if word == "" {
-		return searchtext.IndexTextAs(format, text)
-	}
-	return strings.NewReplacer("matchword", word, logtest.Sentinel, word+logtest.Sentinel).
-		Replace(searchtext.IndexText7(text)), nil
-}
 
 // openSearchFixture opens the tenant file at path with migrations, as the server does, on a driver of its own whose
 // encoders report each format they encode in.
 func openSearchFixture(t testing.TB, path string, migrations fs.FS, encoded func(int64)) *sqltx.File {
 	d := searchTextDriver(func(format int64, text string) (string, error) {
 		encoded(format)
-		return fixtureSearchEncoding(format, text)
+		return encoder.IndexTextAs(format, text)
 	})
 	f, _, err := openFile(t.Context(), d, path, migrations)
 	if err != nil {
@@ -85,8 +44,6 @@ func openSearchFixture(t testing.TB, path string, migrations fs.FS, encoded func
 	}
 	return f
 }
-
-func ignoreSearchEncoding(int64) {}
 
 func closeSearchFixture(t testing.TB, f *sqltx.File) {
 	if err := f.Close(); err != nil {
@@ -124,7 +81,7 @@ func addMemories(ctx context.Context, f *sqltx.File, memories ...tenantdb.AddMem
 
 // seedPendingSearch writes memories through 0004's trigger, before the rebuild's migration.
 func seedPendingSearch(t testing.TB, path string, memories []tenantdb.AddMemoryParams) {
-	previous := openSearchFixture(t, path, searchFixtureMigrations(t, searchBeforeRebuild), ignoreSearchEncoding)
+	previous := openSearchFixture(t, path, encoder.CopyMigrations(t, tenant.Migrations, searchBeforeRebuild), encoder.IgnoreFormat)
 	if err := errors.Join(addMemories(t.Context(), previous, memories...), previous.Close()); err != nil {
 		t.Fatal(err)
 	}
@@ -197,7 +154,7 @@ func TestOpeningALargeTenantFileOpensItsRebuildWithoutIndexing(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "tenant.db")
 	seedPendingSearch(t, path, numbered(largeTenant))
 	var calls atomic.Int64
-	f := openSearchFixture(t, path, searchFixtureMigrations(t, searchWithRebuild, requestSearch8), func(int64) {
+	f := openSearchFixture(t, path, encoder.CopyMigrations(t, tenant.Migrations, searchWithRebuild, 8), func(int64) {
 		calls.Add(1)
 	})
 	defer closeSearchFixture(t, f)
@@ -205,16 +162,16 @@ func TestOpeningALargeTenantFileOpensItsRebuildWithoutIndexing(t *testing.T) {
 		t.Fatalf("opening the upgrade indexed %d memories, want 0", calls.Load())
 	}
 	assertSearchProgress(t, f, [5]int64{7, 8, 8, 0, largeTenant})
-	open, err := searchRebuildOpen(t.Context(), f)
+	open, err := isSearchRebuildOpen(t.Context(), f)
 	if err != nil || !open {
 		t.Fatalf("the boot finds the rebuild open: %v (%v), want true", open, err)
 	}
 	commit := f.NextCommit()
 	stepSearchRebuild(t, f)
-	if calls.Load() != searchRebuildBatch {
-		t.Fatalf("one step indexed %d memories, want %d", calls.Load(), searchRebuildBatch)
+	if calls.Load() != rebuild.Batch {
+		t.Fatalf("one step indexed %d memories, want %d", calls.Load(), rebuild.Batch)
 	}
-	assertSearchProgress(t, f, [5]int64{7, 8, 8, searchRebuildBatch, largeTenant})
+	assertSearchProgress(t, f, [5]int64{7, 8, 8, rebuild.Batch, largeTenant})
 	select {
 	case <-commit:
 		t.Error("a step that changes only how memories are indexed woke the file's observers")
@@ -226,16 +183,16 @@ func TestSearchFindsTheSameMemoriesDuringARebuild(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "tenant.db")
 	memories := numbered(130)
-	for _, i := range []int{0, 5, 128, 129} {
+	for _, i := range []int{0, 5, rebuild.Batch, rebuild.Batch + 1} {
 		memories[i].Content = fmt.Sprintf("matchword sharedword %d", i)
 	}
 	seedPendingSearch(t, path, memories)
 	all := []string{"m000000", "m000005", "m000128", "m000129"}
-	before := openSearchFixture(t, path, searchFixtureMigrations(t, searchWithRebuild), ignoreSearchEncoding)
+	before := openSearchFixture(t, path, encoder.CopyMigrations(t, tenant.Migrations, searchWithRebuild), encoder.IgnoreFormat)
 	assertMatching(t, before, `"matchword"*`, `"matchword"*`, 10, all...)
 	closeSearchFixture(t, before)
 
-	f := openSearchFixture(t, path, searchFixtureMigrations(t, searchWithRebuild, requestSearch8), ignoreSearchEncoding)
+	f := openSearchFixture(t, path, encoder.CopyMigrations(t, tenant.Migrations, searchWithRebuild, 8), encoder.IgnoreFormat)
 	defer closeSearchFixture(t, f)
 	for _, step := range []string{"open", "one step", "done"} {
 		switch step {
@@ -259,7 +216,7 @@ func TestAMemoryAddedDuringARebuildIsIndexedInItsRangesFormat(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "tenant.db")
 	seedPendingSearch(t, path, numbered(130))
-	f := openSearchFixture(t, path, searchFixtureMigrations(t, searchWithRebuild, requestSearch8), ignoreSearchEncoding)
+	f := openSearchFixture(t, path, encoder.CopyMigrations(t, tenant.Migrations, searchWithRebuild, 8), encoder.IgnoreFormat)
 	defer closeSearchFixture(t, f)
 	stepSearchRebuild(t, f)
 	if err := f.Write(t.Context(), func(tx *sql.Tx) error {
@@ -293,10 +250,10 @@ func TestAChainedFormatChangeRunsEachRangeInTurn(t *testing.T) {
 	memories := numbered(130)
 	memories[0].Content, memories[129].Content = "matchword first", "matchword last"
 	seedPendingSearch(t, path, memories)
-	closeSearchFixture(t, openSearchFixture(t, path, searchFixtureMigrations(t, searchWithRebuild, requestSearch8),
-		ignoreSearchEncoding))
+	closeSearchFixture(t, openSearchFixture(t, path, encoder.CopyMigrations(t, tenant.Migrations, searchWithRebuild, 8),
+		encoder.IgnoreFormat))
 	var calls atomic.Int64
-	f := openSearchFixture(t, path, searchFixtureMigrations(t, searchWithRebuild, requestSearch8, requestSearch9),
+	f := openSearchFixture(t, path, encoder.CopyMigrations(t, tenant.Migrations, searchWithRebuild, 8, 9),
 		func(int64) { calls.Add(1) })
 	defer closeSearchFixture(t, f)
 	if calls.Load() != 0 {
@@ -310,7 +267,7 @@ func TestAChainedFormatChangeRunsEachRangeInTurn(t *testing.T) {
 	if stepSearchRebuild(t, f) {
 		t.Fatal("the first step finished both formats")
 	}
-	assertSearchProgress(t, f, [5]int64{7, 8, 9, 128, 130})
+	assertSearchProgress(t, f, [5]int64{7, 8, 9, rebuild.Batch, 130})
 	assertMatching(t, f, `"matchword"*`, `"eightword"*`, 10, want...)
 	stepSearchRebuild(t, f)
 	assertSearchProgress(t, f, [5]int64{8, 9, 9, 0, 131})
@@ -329,7 +286,7 @@ func TestADeletedMemoryLeavesNoWordsOfEitherFormat(t *testing.T) {
 	sentinel := strings.Repeat(logtest.Sentinel+" ", 200)
 	memories[0].Content, memories[129].Content = sentinel, sentinel
 	seedPendingSearch(t, path, memories)
-	f := openSearchFixture(t, path, searchFixtureMigrations(t, searchWithRebuild, requestSearch8), ignoreSearchEncoding)
+	f := openSearchFixture(t, path, encoder.CopyMigrations(t, tenant.Migrations, searchWithRebuild, 8), encoder.IgnoreFormat)
 	defer closeSearchFixture(t, f)
 	stepSearchRebuild(t, f)
 	if got := indexed(t, f, "m000000"); !strings.HasPrefix(got, "eightword"+logtest.Sentinel) {
@@ -425,7 +382,7 @@ func TestTheBootsRebuildRunsEachOpenFileToItsEnd(t *testing.T) {
 func BenchmarkRebuildSearchStep(b *testing.B) {
 	path := filepath.Join(b.TempDir(), "tenant.db")
 	seedPendingSearch(b, path, numbered(largeTenant))
-	f := openSearchFixture(b, path, searchFixtureMigrations(b, searchWithRebuild, requestSearch8), ignoreSearchEncoding)
+	f := openSearchFixture(b, path, encoder.CopyMigrations(b, tenant.Migrations, searchWithRebuild, 8), encoder.IgnoreFormat)
 	defer closeSearchFixture(b, f)
 	for b.Loop() {
 		if stepSearchRebuild(b, f) {

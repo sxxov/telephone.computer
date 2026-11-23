@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -15,7 +14,10 @@ import (
 	tenantdb "telephone.computer/server/store/tenant/gen"
 	"telephone.computer/shared/logtest"
 	"telephone.computer/shared/sensitive"
+	"telephone.computer/shared/sqlitetest"
 )
+
+var tenantFiles = sqlitetest.New(store.OpenTenant)
 
 // fts5 is a tenant file whose every query fails as FTS5 fails to parse an expression: quoting it. It records the
 // expressions it was given, the source's and the target's, and reads the search rebuild's state from a real tenant
@@ -27,7 +29,7 @@ type fts5 struct {
 
 func (f *fts5) QueryContext(_ context.Context, _ string, args ...any) (*sql.Rows, error) {
 	f.given = append(f.given, fmt.Sprintf("%v|%v", args[0], args[2]))
-	return nil, fmt.Errorf("fts5: syntax error near %q", args[0])
+	return nil, fmt.Errorf("fts5: syntax error near %q and %q", args[0], args[2])
 }
 
 func (*fts5) ExecContext(context.Context, string, ...any) (sql.Result, error) { panic("no write") }
@@ -52,16 +54,9 @@ func TestMatchMemoriesBindsThePlanAndReturnsNoWords(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			f, err := store.OpenTenant(t.Context(), filepath.Join(t.TempDir(), "tenant.db"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer func() {
-				if err := f.Close(); err != nil {
-					t.Error(err)
-				}
-			}()
+			f := tenantFiles.Open(t)
 			var rows []tenantdb.MatchingMemoriesRow
+			var err error
 			db := &fts5{}
 			if read := f.Read(t.Context(), func(tx *sql.Tx) error {
 				db.file = tx
@@ -87,15 +82,7 @@ func TestMatchMemoriesBindsThePlanAndReturnsNoWords(t *testing.T) {
 func TestMatchMemoriesPlansTheWordsForEachRange(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	f, err := store.OpenTenant(ctx, filepath.Join(t.TempDir(), "tenant.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() {
-		if err := f.Close(); err != nil {
-			t.Error(err)
-		}
-	}()
+	f := tenantFiles.Open(t)
 	if err := f.Write(ctx, func(tx *sql.Tx) error {
 		q := tenantdb.New(tx)
 		for i, content := range []string{"kafé matchword", "filler", "other", "明天见 matchword"} {
