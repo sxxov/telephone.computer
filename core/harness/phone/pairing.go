@@ -11,17 +11,13 @@ import (
 	"encoding/base64"
 	"errors"
 	"slices"
-	"strconv"
 	"strings"
-	"sync"
-	"time"
 
 	"go.mau.fi/util/random"
 	waBinary "go.mau.fi/whatsmeow/binary"
 	"go.mau.fi/whatsmeow/proto/waAdv"
 	"go.mau.fi/whatsmeow/proto/waCompanionReg"
 	"go.mau.fi/whatsmeow/proto/waWa6"
-	"go.mau.fi/whatsmeow/store"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/util/gcmutil"
 	"go.mau.fi/whatsmeow/util/hkdfutil"
@@ -34,14 +30,14 @@ import (
 // key; and the bundle the companion sends is a salt, an AES-GCM nonce, then the companion's and the phone's identity
 // keys and the companion's randomness for the secret both sides derive.
 const (
-	codeIterations = 2 << 16
-	keyLength      = 32
-	ivLength       = 16
-	nonceLength    = 12
-	sealedLength   = keyLength + ivLength + keyLength
-	bundleLength   = 3 * keyLength
-	bundleInfo     = "link_code_pairing_key_bundle_encryption_key"
-	secretInfo     = "adv_secret"
+	codeIterations   = 2 << 16
+	pairingKeyLength = 32
+	ivLength         = 16
+	nonceLength      = 12
+	sealedLength     = pairingKeyLength + ivLength + pairingKeyLength
+	bundleLength     = 3 * pairingKeyLength
+	bundleInfo       = "link_code_pairing_key_bundle_encryption_key"
+	secretInfo       = "adv_secret"
 )
 
 // qrRefs is how many references a pairing offer holds, one for each QR code the companion shows in turn, as WhatsApp's
@@ -52,72 +48,13 @@ const qrRefs = 6
 // whatsmeow only repeats a reference, so any length does.
 const refLength = 16
 
-// loginAgain is the stream error code with which WhatsApp's server ends a companion's pairing socket once the companion
-// has countersigned its identity, so that it logs in again as the device it now is.
-const loginAgain = "515"
+// pairingLoginAgain is the stream error code with which WhatsApp's server ends a companion's pairing socket once the
+// companion has countersigned its identity, so that it logs in again as the device it now is.
+const pairingLoginAgain = "515"
 
-// Phone is the primary phone of one account, on WhatsApp's side of the fake. It links a companion either way a phone
-// does under Linked devices. By code: the companion asks for a code (companion_hello) and shows it; the owner types it
-// (EnterCode), so the phone sends its ephemeral key sealed under the code; the companion answers with its key bundle
-// (companion_finish). By QR code: the owner scans the code the companion shows (Scan), which holds the companion's
-// identity key and the secret it pairs under. Either way the phone then signs the companion's identity
-// (pair-success) and, once the companion countersigns it (pair-device-sign), the fake has it log in again. The
-// companion checks everything as it would against WhatsApp: the HMAC under the secret, and the account's signature
-// over its identity key.
-//
-// The phone is the account's device 0. It keeps its Signal identity, signed prekey and sessions in whatsmeow's store
-// on a file of its own; its identity is the account's, which signs each companion's. It starts a session with each
-// companion it links from the keys that companion gave the server (Linked's device, or a pairing's registration
-// payload), so it can send to the companion, and it opens what the companion sends it.
-type Phone struct {
-	server *Server
-	user   string
-	lid    types.JID // the LID the companion it links gets: the account's, with the companion's device
-	store  *store.Device
-
-	mu           sync.Mutex
-	appState     *appState
-	transport    *noiseTransport                                    // the pairing companion's socket
-	registration *waWa6.ClientPayload_DevicePairingRegistrationData // the pairing companion's keys
-	refs         []string                                           // the references of the QR codes offered to it
-	sealed       []byte                                             // the companion's ephemeral key, sealed under the code
-	ref          []byte                                             // the pairing's reference, which the phone's answers repeat
-	shared       []byte                                             // what the phone's and the companion's ephemeral keys agree on
-}
-
-// AddPhone gives the fake a phone for user's account, which links each companion that asks it to, in place of any phone
-// the fake had. The companion becomes the account's device 1.
-func (s *Server) AddPhone(user string) *Phone {
-	return s.AddPhoneWithLID(user, types.JID{User: user + "0", Device: 1, Server: types.HiddenUserServer})
-}
-
-// AddPhoneWithLID is AddPhone, but the companion it links gets lid, the account's LID with the companion's device, and
-// is that device of user's account.
-func (s *Server) AddPhoneWithLID(user string, lid types.JID) *Phone {
-	phone := s.makePhone(user, lid)
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.phone = phone
-	return phone
-}
-
-// makePhone is the phone of user's account, whose companion gets lid, its store saved as the account's device 0.
-func (s *Server) makePhone(user string, lid types.JID) *Phone {
-	s.t.Helper()
-	device := s.openContainer().NewDevice()
-	s.saveLinkedDevice(device, types.NewJID(user, types.DefaultUserServer), device.IdentityKey)
-	return &Phone{server: s, user: user, lid: lid, store: device}
-}
-
-func (s *Server) findPhone() *Phone {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.phone
-}
-
-// greet logs a linked device in, and offers a device with no identity yet a pairing, which the fake's phone completes.
-// With no phone, such a device is refused.
-func (s *Server) greet(transport *noiseTransport, payload *waWa6.ClientPayload, lid types.JID) error {
+// greetPairing logs a linked device in, and offers a device with no identity yet a pairing, which the fake's phone
+// completes. With no phone, such a device is refused.
+func (s *Server) greetPairing(transport *noiseTransport, payload *waWa6.ClientPayload, lid types.JID) error {
 	if payload.GetDevicePairingData() == nil {
 		attrs := waBinary.Attrs{"t": formatNow()}
 		if !lid.IsEmpty() {
@@ -143,9 +80,9 @@ func (s *Server) greet(transport *noiseTransport, payload *waWa6.ClientPayload, 
 	}, Content: []waBinary.Node{{Tag: "pair-device", Content: refs}}})
 }
 
-// ReadAsked is what the companion that last asked the phone to pair told it of itself (its device properties), the full
-// sync it asks for among them; nil before any companion has asked.
-func (p *Phone) ReadAsked() (*waCompanionReg.DeviceProps, error) {
+// ReadPairingRequest is what the companion that last asked the phone to pair told it of itself (its device properties),
+// the full sync it asks for among them; nil before any companion has asked.
+func (p *Phone) ReadPairingRequest() (*waCompanionReg.DeviceProps, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.registration == nil {
@@ -155,11 +92,11 @@ func (p *Phone) ReadAsked() (*waCompanionReg.DeviceProps, error) {
 	return props, proto.Unmarshal(p.registration.GetDeviceProps(), props)
 }
 
-// register answers, on transport, a companion's step of a pairing by code: companion_hello with the pairing's
+// registerPairing answers, on transport, a companion's step of a pairing by code: companion_hello with the pairing's
 // reference, and companion_finish with its result, then the pair-success that hands the companion its signed identity,
 // as WhatsApp's server sends it. Any other query in the md namespace, or one with no phone to answer it, is a bad
 // request.
-func (p *Phone) register(transport *noiseTransport, query *waBinary.Node) error {
+func (p *Phone) registerPairing(transport *noiseTransport, query *waBinary.Node) error {
 	result := makeResult(query)
 	registration, ok := query.GetOptionalChildByTag("link_code_companion_reg")
 	if p == nil || !ok {
@@ -188,9 +125,9 @@ func (p *Phone) register(transport *noiseTransport, query *waBinary.Node) error 
 	return transport.write(queryError(result, "400", "bad-request"))
 }
 
-// EnterCode is the owner typing code, as the companion shows it, under Linked devices: the phone sends its ephemeral
-// key, sealed under the code, to the companion that asked for it.
-func (p *Phone) EnterCode(code string) error {
+// EnterPairingCode is the owner typing code, as the companion shows it, under Linked devices: the phone sends its
+// ephemeral key, sealed under the code, to the companion that asked for it.
+func (p *Phone) EnterPairingCode(code string) error {
 	code = strings.ReplaceAll(code, "-", "")
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -202,10 +139,10 @@ func (p *Phone) EnterCode(code string) error {
 		return err
 	}
 	ephemeral := keys.NewKeyPair()
-	if p.shared, err = agree(ephemeral.Priv[:], opened[keyLength+ivLength:]); err != nil {
+	if p.shared, err = agreePairingSecret(ephemeral.Priv[:], opened[pairingKeyLength+ivLength:]); err != nil {
 		return err
 	}
-	sealed, err := makeCodeCipher(code, append(random.Bytes(keyLength+ivLength), ephemeral.Pub[:]...))
+	sealed, err := makeCodeCipher(code, append(random.Bytes(pairingKeyLength+ivLength), ephemeral.Pub[:]...))
 	if err != nil {
 		return err
 	}
@@ -219,10 +156,10 @@ func (p *Phone) EnterCode(code string) error {
 		}}}})
 }
 
-// Scan is the owner scanning qr, as the companion shows it, under Linked devices: the phone signs the identity key the
-// code holds, under the secret it holds, and hands it to the companion. A code whose reference the fake did not offer
-// the companion links nothing.
-func (p *Phone) Scan(qr string) error {
+// ScanPairingQR is the owner scanning qr, as the companion shows it, under Linked devices: the phone signs the identity
+// key the code holds, under the secret it holds, and hands it to the companion. A code whose reference the fake did not
+// offer the companion links nothing.
+func (p *Phone) ScanPairingQR(qr string) error {
 	_, data, _ := strings.Cut(qr, "#")
 	fields := strings.Split(data, ",") // the reference, the noise key, the identity key, the secret, the client type
 	if len(fields) != 5 {
@@ -248,9 +185,9 @@ func (p *Phone) Scan(qr string) error {
 	return p.transport.write(success)
 }
 
-// RotateQR has WhatsApp's server tell the pairing companion to refresh its QR codes (companion_reg_refresh), as it does
-// while they are shown, so that the companion pairs under a new secret, which its codes then hold.
-func (p *Phone) RotateQR() error {
+// RotatePairingQR has WhatsApp's server tell the pairing companion to refresh its QR codes (companion_reg_refresh), as
+// it does while they are shown, so that the companion pairs under a new secret, which its codes then hold.
+func (p *Phone) RotatePairingQR() error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.transport == nil {
@@ -268,12 +205,12 @@ func (p *Phone) makeSuccess(bundle []byte) (waBinary.Node, error) {
 	if err != nil {
 		return waBinary.Node{}, err
 	}
-	identities, err := agree(p.store.IdentityKey.Priv[:], companion)
+	identities, err := agreePairingSecret(p.store.IdentityKey.Priv[:], companion)
 	if err != nil {
 		return waBinary.Node{}, err
 	}
 	secret := hkdfutil.SHA256(bytes.Join([][]byte{p.shared, identities, randomness}, nil), nil, []byte(secretInfo),
-		keyLength)
+		pairingKeyLength)
 	return p.makePairSuccess(secret, companion)
 }
 
@@ -286,9 +223,9 @@ func (p *Phone) makePairSuccess(secret, companion []byte) (waBinary.Node, error)
 		return waBinary.Node{}, err
 	}
 	jid := types.JID{User: p.user, Device: p.lid.Device, Server: types.DefaultUserServer}
-	bundle, err := buildRegisteredBundle(p.registration, p.lid)
+	bundle, err := buildRegisteredCompanionBundle(p.registration, p.lid)
 	if err == nil {
-		err = p.link(jid, bundle)
+		err = p.linkCompanion(jid, bundle)
 	}
 	if err != nil {
 		return waBinary.Node{}, err
@@ -307,7 +244,7 @@ func (p *Phone) makePairSuccess(secret, companion []byte) (waBinary.Node, error)
 // signIdentity is the container the companion checks: the identity the phone signs over the companion's identity
 // key, under an HMAC keyed with the secret both sides derive.
 func signIdentity(phone *keys.KeyPair, secret, companion []byte) ([]byte, error) {
-	identity, err := signAccount(phone, companion)
+	identity, err := signDeviceAccount(phone, companion)
 	if err != nil {
 		return nil, err
 	}
@@ -324,7 +261,7 @@ func signIdentity(phone *keys.KeyPair, secret, companion []byte) ([]byte, error)
 // the same with the key XORed with the AES-CTR stream under the code's key, so sealing an opened key opens it. sealed
 // is sealedLength bytes long: register holds the companion's to it.
 func makeCodeCipher(code string, sealed []byte) ([]byte, error) {
-	key, err := pbkdf2.Key(sha256.New, code, sealed[:keyLength], codeIterations, keyLength)
+	key, err := pbkdf2.Key(sha256.New, code, sealed[:pairingKeyLength], codeIterations, pairingKeyLength)
 	if err != nil {
 		return nil, err
 	}
@@ -333,30 +270,30 @@ func makeCodeCipher(code string, sealed []byte) ([]byte, error) {
 		return nil, err
 	}
 	out := bytes.Clone(sealed)
-	cipher.NewCTR(block, sealed[keyLength:keyLength+ivLength]).XORKeyStream(out[keyLength+ivLength:],
-		sealed[keyLength+ivLength:])
+	cipher.NewCTR(block, sealed[pairingKeyLength:pairingKeyLength+ivLength]).XORKeyStream(out[pairingKeyLength+ivLength:],
+		sealed[pairingKeyLength+ivLength:])
 	return out, nil
 }
 
 // openBundle opens the companion's key bundle under the key both ephemeral keys agree on, and returns the companion's
 // identity key and its randomness for the secret.
 func openBundle(shared, bundle []byte) (companion, randomness []byte, err error) {
-	if len(bundle) < keyLength+nonceLength {
+	if len(bundle) < pairingKeyLength+nonceLength {
 		return nil, nil, errors.New("phone: a short key bundle")
 	}
-	key := hkdfutil.SHA256(shared, bundle[:keyLength], []byte(bundleInfo), keyLength)
-	plain, err := gcmutil.Decrypt(key, bundle[keyLength:keyLength+nonceLength], bundle[keyLength+nonceLength:], nil)
+	key := hkdfutil.SHA256(shared, bundle[:pairingKeyLength], []byte(bundleInfo), pairingKeyLength)
+	plain, err := gcmutil.Decrypt(key, bundle[pairingKeyLength:pairingKeyLength+nonceLength], bundle[pairingKeyLength+nonceLength:], nil)
 	if err != nil {
 		return nil, nil, err
 	}
 	if len(plain) != bundleLength {
 		return nil, nil, errors.New("phone: a key bundle of the wrong length")
 	}
-	return plain[:keyLength], plain[2*keyLength:], nil
+	return plain[:pairingKeyLength], plain[2*pairingKeyLength:], nil
 }
 
-// agree is the X25519 secret of a private key and a peer's public one.
-func agree(private, public []byte) ([]byte, error) {
+// agreePairingSecret is the X25519 secret of a private key and a peer's public one.
+func agreePairingSecret(private, public []byte) ([]byte, error) {
 	key, err := ecdh.X25519().NewPrivateKey(private)
 	if err != nil {
 		return nil, err
@@ -372,6 +309,3 @@ func readChildBytes(node *waBinary.Node, tag string) []byte {
 	content, _ := node.GetChildByTag(tag).Content.([]byte)
 	return content
 }
-
-// formatNow is the time a node of WhatsApp's server carries, in Unix seconds.
-func formatNow() string { return strconv.FormatInt(time.Now().Unix(), 10) }

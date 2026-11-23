@@ -92,7 +92,7 @@ func linkAppSends(t *testing.T, entries []replay.Entry) *appSends {
 	if sent := server.ListSends(); len(sent) > 0 {
 		t.Fatalf("linking sent %d messages", len(sent))
 	}
-	played.client, played.seen = client, phone.Watch(client.Client)
+	played.client, played.seen = client, phone.WatchDispatched(client.Client)
 	return played
 }
 
@@ -205,7 +205,7 @@ func (a *appSends) take(entry replay.Entry, want any) {
 	if err != nil {
 		a.t.Fatalf("line %d: %v", entry.Seq, err)
 	}
-	if err := phone.Compare(event, want); err != nil {
+	if err := phone.CompareDispatched(event, want); err != nil {
 		a.t.Errorf("line %d: %v", entry.Seq, err)
 	}
 }

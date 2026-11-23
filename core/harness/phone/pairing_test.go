@@ -34,7 +34,7 @@ func TestACompanionPairsWithThePhoneByCode(t *testing.T) {
 				checked := &sink.T{TB: t}
 				server := New(checked)
 				phone := server.AddPhone(user)
-				client := server.OpenUnlinked()
+				client := server.OpenUnlinkedDevice()
 				seen := watchDispatched(client)
 				if err := client.Connect(); err != nil {
 					t.Fatal(err)
@@ -44,7 +44,7 @@ func TestACompanionPairsWithThePhoneByCode(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if err := phone.EnterCode(test.typed(code)); err != nil {
+				if err := phone.EnterPairingCode(test.typed(code)); err != nil {
 					t.Fatal(err)
 				}
 				if test.linked {
@@ -95,7 +95,7 @@ func TestACompanionPairsWithThePhoneByQRCode(t *testing.T) {
 				checked := &sink.T{TB: t}
 				server := New(checked)
 				phone := server.AddPhone(user)
-				client := server.OpenUnlinked()
+				client := server.OpenUnlinkedDevice()
 				seen := watchDispatched(client)
 				if err := client.Connect(); err != nil {
 					t.Fatal(err)
@@ -103,13 +103,13 @@ func TestACompanionPairsWithThePhoneByQRCode(t *testing.T) {
 				shown := awaitNext[*events.QR](seen).Codes[0]
 				rotated := shown
 				if test.rotate {
-					if err := phone.RotateQR(); err != nil {
+					if err := phone.RotatePairingQR(); err != nil {
 						t.Fatal(err)
 					}
 					rotation := awaitNext[*events.RotateADVSecret](seen)
 					rotated = strings.Replace(shown, rotation.OldSecret, rotation.NewSecret, 1)
 				}
-				if err := phone.Scan(test.scanned(shown, rotated)); err != nil {
+				if err := phone.ScanPairingQR(test.scanned(shown, rotated)); err != nil {
 					t.Fatal(err)
 				}
 				if test.linked {

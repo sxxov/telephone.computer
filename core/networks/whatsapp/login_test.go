@@ -21,7 +21,7 @@ func TestTheCoreLinksWhatsAppByPairingCodeThroughTheGenericSteps(t *testing.T) {
 		server := phone.New(t)
 		handset := server.AddPhone(user)
 		network := whatsapp.New()
-		dial := server.MakeSettings()
+		dial := server.MakeWebSettings()
 		network.Dial = &dial
 		c := core.New(nil, nil, network)
 		if _, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir()}); err != nil {
@@ -64,7 +64,7 @@ func TestTheCoreLinksWhatsAppByPairingCodeThroughTheGenericSteps(t *testing.T) {
 		if shows.GetDisplay() != corev1.LoginDisplay_LOGIN_DISPLAY_CODE || shows.GetData() == "" {
 			t.Fatalf("the number gave %v; want a code to show", code)
 		}
-		if err := handset.EnterCode(shows.GetData()); err != nil {
+		if err := handset.EnterPairingCode(shows.GetData()); err != nil {
 			t.Fatal(err)
 		}
 

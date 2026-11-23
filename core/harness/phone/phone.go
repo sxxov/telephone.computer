@@ -19,6 +19,7 @@
 package phone
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"net"
@@ -35,9 +36,12 @@ import (
 	"github.com/coder/websocket"
 	_ "github.com/mattn/go-sqlite3" // the "sqlite3" driver a device's store opens
 	"github.com/rs/zerolog"
+	"go.mau.fi/libsignal/ecc"
 	"go.mau.fi/whatsmeow"
 	waBinary "go.mau.fi/whatsmeow/binary"
+	"go.mau.fi/whatsmeow/proto/waWa6"
 	"go.mau.fi/whatsmeow/socket"
+	"go.mau.fi/whatsmeow/store"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/util/keys"
 
@@ -85,7 +89,7 @@ type Server struct {
 	failing    map[string]int    // how many more fetches of each file fail (Fail)
 	fetches    map[string]int    // how many times each file was fetched (Fetches)
 	sends      []Send            // what companions sent, not yet taken (Sent)
-	retries    []Retry           // the re-upload requests companions sent, not yet taken (Retried)
+	retries    []ReceiptRetry    // the re-upload requests companions sent, not yet taken (Retried)
 	answers    []time.Time       // when the fake says the next messages companions send were sent (AnswerSend)
 	prekeys    map[types.JID]int // how many prekeys each device has uploaded
 	uploads    int
@@ -181,11 +185,11 @@ func (s *Server) serveHTTP(writer http.ResponseWriter, request *http.Request) {
 	case request.Method == http.MethodGet && request.Host == s.webHost && request.URL.Path == "/":
 		s.serveWeb(writer)
 	case request.Method == http.MethodPost && strings.HasPrefix(request.URL.Path, "/mms/"):
-		s.upload(writer, request)
+		s.uploadMedia(writer, request)
 	case request.Method == http.MethodDelete && strings.HasPrefix(request.URL.Path, "/mms/"):
-		s.remove(writer, request)
+		s.removeMedia(writer, request)
 	default:
-		s.download(writer, request)
+		s.downloadMedia(writer, request)
 	}
 }
 
@@ -216,7 +220,7 @@ func (s *Server) serveSocket(writer http.ResponseWriter, request *http.Request) 
 	s.mu.Lock()
 	delete(s.sessions, open)
 	s.mu.Unlock()
-	if !errors.As(err, new(closed)) {
+	if !errors.As(err, new(noiseClosed)) {
 		s.t.Errorf("phone: the client broke the protocol: %v", err)
 	}
 	s.closeSocket(conn)
@@ -224,8 +228,8 @@ func (s *Server) serveSocket(writer http.ResponseWriter, request *http.Request) 
 
 // serveSession runs one chat socket: the handshake, the login, then an answer to each node until the client leaves.
 func (s *Server) serveSession(open *session) error {
-	frames := &frameConn{conn: open.conn, ctx: s.ctx}
-	send, receive, payload, err := s.answerHandshake(frames)
+	frames := &noiseFrameConn{conn: open.conn, ctx: s.ctx}
+	send, receive, payload, err := s.answerNoiseHandshake(frames)
 	if err != nil {
 		return err
 	}
@@ -239,7 +243,7 @@ func (s *Server) serveSession(open *session) error {
 		lid = companion.lid
 	}
 	s.mu.Unlock()
-	if err := s.greet(transport, payload, lid); err != nil {
+	if err := s.greetPairing(transport, payload, lid); err != nil {
 		return err
 	}
 	for {
@@ -256,7 +260,7 @@ func (s *Server) serveSession(open *session) error {
 			switch node.Attrs["type"] {
 			case "get", "set":
 				if node.Attrs["xmlns"] == "md" {
-					if err := s.findPhone().register(transport, node); err != nil {
+					if err := s.findPhone().registerPairing(transport, node); err != nil {
 						return err
 					}
 					continue
@@ -274,7 +278,7 @@ func (s *Server) serveSession(open *session) error {
 				}
 			case "result":
 				if _, signed := node.GetOptionalChildByTag("pair-device-sign"); signed {
-					answer = &waBinary.Node{Tag: "stream:error", Attrs: waBinary.Attrs{"code": loginAgain}}
+					answer = &waBinary.Node{Tag: "stream:error", Attrs: waBinary.Attrs{"code": pairingLoginAgain}}
 				}
 			}
 		case "message":
@@ -285,7 +289,7 @@ func (s *Server) serveSession(open *session) error {
 			answer = &ack
 		case "receipt":
 			if node.Attrs["type"] == "server-error" {
-				if err := s.recordRetry(node); err != nil {
+				if err := s.recordReceiptRetry(node); err != nil {
 					return err
 				}
 			}
@@ -322,7 +326,7 @@ func (s *Server) answer(device types.JID, query *waBinary.Node) waBinary.Node {
 			users := []waBinary.Node{}
 			for _, user := range wanted.GetChildren() {
 				jid, _ := user.Attrs["jid"].(types.JID)
-				users = append(users, s.listKeys(jid))
+				users = append(users, s.listSendKeys(jid))
 			}
 			result.Content = []waBinary.Node{{Tag: "list", Content: users}}
 		}
@@ -339,7 +343,7 @@ func (s *Server) answer(device types.JID, query *waBinary.Node) waBinary.Node {
 				listed[jid] = true
 				users = append(users, waBinary.Node{Tag: "user", Attrs: waBinary.Attrs{"jid": jid},
 					Content: []waBinary.Node{{Tag: "devices", Content: []waBinary.Node{
-						{Tag: "device-list", Content: s.listDevices(jid)}}}}})
+						{Tag: "device-list", Content: s.listSendDevices(jid)}}}}})
 			}
 		}
 		result.Content = []waBinary.Node{{Tag: "usync", Content: []waBinary.Node{{Tag: "list", Content: users}}}}
@@ -373,4 +377,79 @@ func queryError(result waBinary.Node, code, text string) waBinary.Node {
 	result.Attrs["type"] = "error"
 	result.Content = []waBinary.Node{{Tag: "error", Attrs: waBinary.Attrs{"code": code, "text": text}}}
 	return result
+}
+
+// Phone is the primary phone of one account, on WhatsApp's side of the fake. It links a companion either way a phone
+// does under Linked devices. By code: the companion asks for a code (companion_hello) and shows it; the owner types it
+// (EnterCode), so the phone sends its ephemeral key sealed under the code; the companion answers with its key bundle
+// (companion_finish). By QR code: the owner scans the code the companion shows (Scan), which holds the companion's
+// identity key and the secret it pairs under. Either way the phone then signs the companion's identity
+// (pair-success) and, once the companion countersigns it (pair-device-sign), the fake has it log in again. The
+// companion checks everything as it would against WhatsApp: the HMAC under the secret, and the account's signature
+// over its identity key.
+//
+// The phone is the account's device 0. It keeps its Signal identity, signed prekey and sessions in whatsmeow's store
+// on a file of its own; its identity is the account's, which signs each companion's. It starts a session with each
+// companion it links from the keys that companion gave the server (Linked's device, or a pairing's registration
+// payload), so it can send to the companion, and it opens what the companion sends it.
+type Phone struct {
+	server *Server
+	user   string
+	lid    types.JID // the LID the companion it links gets: the account's, with the companion's device
+	store  *store.Device
+
+	mu           sync.Mutex
+	appState     *appState
+	transport    *noiseTransport                                    // the pairing companion's socket
+	registration *waWa6.ClientPayload_DevicePairingRegistrationData // the pairing companion's keys
+	refs         []string                                           // the references of the QR codes offered to it
+	sealed       []byte                                             // the companion's ephemeral key, sealed under the code
+	ref          []byte                                             // the pairing's reference, which the phone's answers repeat
+	shared       []byte                                             // what the phone's and the companion's ephemeral keys agree on
+}
+
+// AddPhone gives the fake a phone for user's account, which links each companion that asks it to, in place of any phone
+// the fake had. The companion becomes the account's device 1.
+func (s *Server) AddPhone(user string) *Phone {
+	return s.AddPhoneWithLID(user, types.JID{User: user + "0", Device: 1, Server: types.HiddenUserServer})
+}
+
+// AddPhoneWithLID is AddPhone, but the companion it links gets lid, the account's LID with the companion's device, and
+// is that device of user's account.
+func (s *Server) AddPhoneWithLID(user string, lid types.JID) *Phone {
+	phone := s.makePhone(user, lid)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.phone = phone
+	return phone
+}
+
+// makePhone is the phone of user's account, whose companion gets lid, its store saved as the account's device 0.
+func (s *Server) makePhone(user string, lid types.JID) *Phone {
+	s.t.Helper()
+	device := s.openDeviceContainer().NewDevice()
+	s.saveLinkedDevice(device, types.NewJID(user, types.DefaultUserServer), device.IdentityKey)
+	return &Phone{server: s, user: user, lid: lid, store: device}
+}
+
+func (s *Server) findPhone() *Phone {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.phone
+}
+
+// formatNow is the time a node of WhatsApp's server carries, in Unix seconds.
+func formatNow() string { return strconv.FormatInt(time.Now().Unix(), 10) }
+
+// sign is signer's signature of the parts, one after another, as whatsmeow checks a certificate's and a linked
+// device's.
+func sign(signer *keys.KeyPair, parts ...[]byte) []byte {
+	signature := ecc.CalculateSignature(ecc.NewDjbECPrivateKey(*signer.Priv), bytes.Join(parts, nil))
+	return signature[:]
+}
+
+// is says whether jid is p, the account's device 0, by its number or its LID.
+func (p *Phone) is(jid types.JID) bool {
+	return jid.Device == 0 && (jid.Server == types.DefaultUserServer && jid.User == p.user ||
+		jid.Server == types.HiddenUserServer && jid.User == p.lid.User)
 }

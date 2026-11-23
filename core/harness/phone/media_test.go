@@ -34,9 +34,9 @@ func TestTheFakeServesPairingHistoryThroughWhatsmeow(t *testing.T) {
 		}()
 		server := New(checked)
 		account := findFirstMessage(t, entries).Info.Sender
-		client := server.LinkWithLID(user, types.JID{User: account.User, Device: 1, Server: account.Server})
+		client := server.LinkDeviceWithLID(user, types.JID{User: account.User, Device: 1, Server: account.Server})
 		client.ManualHistorySyncDownload = true
-		served := &pairingHistory{t: t, server: server, client: client, seen: Watch(client), entries: entries,
+		served := &pairingHistory{t: t, server: server, client: client, seen: WatchDispatched(client), entries: entries,
 			notices: map[int]*waE2E.HistorySyncNotification{}}
 		for _, entry := range entries {
 			served.serve(entry)
@@ -88,14 +88,15 @@ func (p *pairingHistory) serve(entry replay.Entry) {
 	if err != nil {
 		p.t.Fatalf("line %d: %v", entry.Seq, err)
 	}
-	if err := Compare(event, want); err != nil {
+	if err := CompareDispatched(event, want); err != nil {
 		p.t.Errorf("line %d: %v", entry.Seq, err)
 	}
 }
 
 // addKeys is line, the phone's message at seq, as the fake sends it, with the keys the fake makes in place of the
-// recorded ones: a share of the app state sync key shares the phone's own id and bytes; a history notification that names a blob
-// names the one the fake keeps of the chunk the tap fetched for it, the case's next chunk line with that notification.
+// recorded ones: a share of the app state sync key shares the phone's own id and bytes; a history notification that
+// names a blob names the one the fake keeps of the chunk the tap fetched for it, the case's next chunk line with that
+// notification.
 func (p *pairingHistory) addKeys(seq int, line *events.Message) (*events.Message, error) {
 	protocol := line.Message.GetProtocolMessage()
 	var change func(*waE2E.ProtocolMessage)
@@ -132,7 +133,7 @@ func (p *pairingHistory) addKeys(seq int, line *events.Message) (*events.Message
 func (p *pairingHistory) keep(seq int, notice *waE2E.HistorySyncNotification) (*waE2E.HistorySyncNotification, error) {
 	for _, entry := range p.entries[seq+1:] {
 		if chunk, ok := entry.Decoded.(*events.HistorySync); ok && proto.Equal(chunk.Notification, notice) {
-			kept, err := p.server.KeepHistory(chunk.Data, notice)
+			kept, err := p.server.KeepMediaHistory(chunk.Data, notice)
 			p.notices[entry.Seq] = kept
 			return kept, err
 		}

@@ -284,7 +284,7 @@ func TestAHistoryNotificationsChunkIsFetchedAndRecordedAfterIt(t *testing.T) {
 					t.Fatal(err)
 				}
 				server := phone.New(t)
-				client := server.Link("15550000001")
+				client := server.LinkDevice("15550000001")
 				connector := &wa.WhatsAppConnector{}
 				var out bytes.Buffer
 				tap, err := Record(connector, &out)
@@ -310,7 +310,7 @@ func TestAHistoryNotificationsChunkIsFetchedAndRecordedAfterIt(t *testing.T) {
 						t.Fatal(err)
 					}
 					if test.gone {
-						server.Expire(directPath)
+						server.ExpireMedia(directPath)
 					}
 					uploaded.Info.IsFromMe = !test.fromOther
 					message = uploaded

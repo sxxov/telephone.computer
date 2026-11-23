@@ -11,12 +11,12 @@ import (
 	"go.mau.fi/whatsmeow/store"
 )
 
-// MakeSettings are the HTTP client settings a bridge's Matrix side gives bridgev2 (bridgev2's
+// MakeWebSettings are the HTTP client settings a bridge's Matrix side gives bridgev2 (bridgev2's
 // MatrixConnectorWithHTTPSettings), from which a network's connector builds its clients: whatsmeow's, for its socket
 // and its media, and its own, for the web client's version. A client compiled from them reaches the fake alone,
 // whatever the host, as Linked's and Unlinked's do; a transport configured with them dials nowhere. Their timeouts are
 // bridgev2's defaults.
-func (s *Server) MakeSettings() exhttp.ClientSettings {
+func (s *Server) MakeWebSettings() exhttp.ClientSettings {
 	settings := exhttp.SensibleClientSettings.WithDial(func(context.Context, string, string) (net.Conn, error) {
 		return nil, errNoDial
 	})
@@ -46,8 +46,8 @@ func (s *Server) serveWeb(writer http.ResponseWriter) {
 	}
 }
 
-// CountVisits is how many times a client fetched the web client's page from the fake.
-func (s *Server) CountVisits() int {
+// CountWebVisits is how many times a client fetched the web client's page from the fake.
+func (s *Server) CountWebVisits() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.visits

@@ -30,19 +30,19 @@ const (
 	historyPathTemplate = "/v/t62.36145-24/history-%d"
 )
 
-// Expire has the media host refuse the file at directPath from now on, as WhatsApp does a blob it no longer keeps.
-func (s *Server) Expire(directPath string) {
+// ExpireMedia has the media host refuse the file at directPath from now on, as WhatsApp does a blob it no longer keeps.
+func (s *Server) ExpireMedia(directPath string) {
 	path, _, _ := strings.Cut(directPath, "?")
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.gone[path] = true
 }
 
-// KeepHistory keeps chunk, a chunk of the account's history the caller makes, on the media host, as the account's
+// KeepMediaHistory keeps chunk, a chunk of the account's history the caller makes, on the media host, as the account's
 // phone uploads one: compressed, then encrypted under a media key the fake makes. It returns a copy of notice, the
 // phone's notification of the chunk, with what names the blob set to the fake's: its path, its key, its hashes and
 // its length. The fake gives a blob no handle.
-func (s *Server) KeepHistory(chunk *waHistorySync.HistorySync,
+func (s *Server) KeepMediaHistory(chunk *waHistorySync.HistorySync,
 	notice *waE2E.HistorySyncNotification) (*waE2E.HistorySyncNotification, error) {
 	plaintext, err := proto.Marshal(chunk)
 	if err != nil {
@@ -81,8 +81,8 @@ func (s *Server) KeepHistory(chunk *waHistorySync.HistorySync,
 	return kept, nil
 }
 
-// upload keeps an encrypted upload, and answers where whatsmeow downloads it from.
-func (s *Server) upload(writer http.ResponseWriter, request *http.Request) {
+// uploadMedia keeps an encrypted upload, and answers where whatsmeow downloads it from.
+func (s *Server) uploadMedia(writer http.ResponseWriter, request *http.Request) {
 	data, err := io.ReadAll(request.Body)
 	if err != nil {
 		http.Error(writer, err.Error(), http.StatusBadRequest)
@@ -100,9 +100,9 @@ func (s *Server) upload(writer http.ResponseWriter, request *http.Request) {
 	}
 }
 
-// remove deletes a kept file, as whatsmeow's DeleteMedia asks once it has taken a history blob: the request names the
-// file by its path and its encrypted hash. Any other file is not found.
-func (s *Server) remove(writer http.ResponseWriter, request *http.Request) {
+// removeMedia deletes a kept file, as whatsmeow's DeleteMedia asks once it has taken a history blob: the request names
+// the file by its path and its encrypted hash. Any other file is not found.
+func (s *Server) removeMedia(writer http.ResponseWriter, request *http.Request) {
 	query := request.URL.Query()
 	path, err := base64.RawURLEncoding.DecodeString(query.Get("d_md"))
 	if err != nil {
@@ -120,26 +120,26 @@ func (s *Server) remove(writer http.ResponseWriter, request *http.Request) {
 	delete(s.files, string(path))
 }
 
-// Fail has the media host fail the next times fetches of the file at directPath, as a server error (503) that a
+// FailMedia has the media host fail the next times fetches of the file at directPath, as a server error (503) that a
 // fetch later may not meet, before it serves the file again.
-func (s *Server) Fail(directPath string, times int) {
+func (s *Server) FailMedia(directPath string, times int) {
 	path, _, _ := strings.Cut(directPath, "?")
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.failing[path] = times
 }
 
-// CountFetches is how many times a client has fetched the file at directPath from the media host.
-func (s *Server) CountFetches(directPath string) int {
+// CountMediaFetches is how many times a client has fetched the file at directPath from the media host.
+func (s *Server) CountMediaFetches(directPath string) int {
 	path, _, _ := strings.Cut(directPath, "?")
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.fetches[path]
 }
 
-// download serves a kept file, a refused one as gone (410), one Fail fails as unavailable (503), and any other as not
-// found.
-func (s *Server) download(writer http.ResponseWriter, request *http.Request) {
+// downloadMedia serves a kept file, a refused one as gone (410), one FailMedia fails as unavailable (503), and any
+// other as not found.
+func (s *Server) downloadMedia(writer http.ResponseWriter, request *http.Request) {
 	s.mu.Lock()
 	data, kept := s.files[request.URL.Path]
 	gone := s.gone[request.URL.Path]

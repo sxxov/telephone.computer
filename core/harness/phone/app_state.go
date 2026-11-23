@@ -33,7 +33,7 @@ type appState struct {
 // ShareAppStateKey sends the phone's key to its companion as a Signal-encrypted peer message. Whatsmeow saves
 // the key and fetches the initial versions before later notifications bring incremental patches.
 func (s *Server) ShareAppStateKey(to types.JID) error {
-	companion, transport := s.findLinkedSocket(to)
+	companion, transport := s.findCompanionSocket(to)
 	if transport == nil {
 		return errors.New("the linked companion has no active socket")
 	}
@@ -71,7 +71,7 @@ func (p *Phone) findAppStateKey() (*waE2E.AppStateSyncKey, error) {
 		return p.appState.key, nil
 	}
 	ctx := p.server.ctx
-	id, data, at := random.Bytes(appStateKeyIDLength), random.Bytes(keyLength), time.Now().UnixMilli()
+	id, data, at := random.Bytes(appStateKeyIDLength), random.Bytes(pairingKeyLength), time.Now().UnixMilli()
 	fingerprint := &waE2E.AppStateSyncKeyFingerprint{RawID: proto.Uint32(1)}
 	fingerprintBytes, err := proto.Marshal(fingerprint)
 	if err != nil {
@@ -106,7 +106,7 @@ func (s *Server) ServeAppState(to types.JID, event *events.AppState) error {
 	if err != nil {
 		return err
 	}
-	companion, transport := s.findLinkedSocket(to)
+	companion, transport := s.findCompanionSocket(to)
 	if transport == nil {
 		return errors.New("the linked companion has no active socket")
 	}

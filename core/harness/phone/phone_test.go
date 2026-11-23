@@ -65,7 +65,7 @@ func TestALinkedClientRunsWhatsmeowsOwnCodeAgainstTheFake(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				checked := &sink.T{TB: t}
 				server := New(checked)
-				client := server.Link(user)
+				client := server.LinkDevice(user)
 				seen := watchDispatched(client)
 				if err := client.Connect(); err != nil {
 					t.Fatal(err)
@@ -101,7 +101,7 @@ func uploadAndDownloadMedia(t *testing.T, server *Server, client *whatsmeow.Clie
 	if got, err := client.Download(t.Context(), message); err != nil || !slices.Equal(got, photo) {
 		t.Errorf("downloaded %q, %v; want what was uploaded", got, err)
 	}
-	server.Expire(uploaded.DirectPath)
+	server.ExpireMedia(uploaded.DirectPath)
 	if _, err := client.Download(t.Context(), message); !errors.Is(err, whatsmeow.ErrMediaDownloadFailedWith410) {
 		t.Errorf("downloading an expired file: %v; want it gone", err)
 	}
@@ -111,7 +111,7 @@ func uploadAndDownloadMedia(t *testing.T, server *Server, client *whatsmeow.Clie
 // does WhatsApp's, then deletes it, as it does once it has taken a chunk: the host has it no longer.
 func serveHistoryFromThePhonesBlob(t *testing.T, server *Server, client *whatsmeow.Client, _ <-chan any) {
 	chunk := readRecordedChunk(t, "pairing-history")
-	notice, err := server.KeepHistory(chunk.Data, chunk.Notification)
+	notice, err := server.KeepMediaHistory(chunk.Data, chunk.Notification)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,7 +135,7 @@ func serveHistoryFromThePhonesBlob(t *testing.T, server *Server, client *whatsme
 // reaches the fake, which opens it as the phone does.
 func openTheReuploadRequest(t *testing.T, server *Server, client *whatsmeow.Client, _ <-chan any) {
 	chunk := readRecordedChunk(t, "pairing-history")
-	notice, err := server.KeepHistory(chunk.Data, chunk.Notification)
+	notice, err := server.KeepMediaHistory(chunk.Data, chunk.Notification)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,8 +145,8 @@ func openTheReuploadRequest(t *testing.T, server *Server, client *whatsmeow.Clie
 		t.Fatal(err)
 	}
 	synctest.Wait()
-	want := []Retry{{ID: info.ID, To: own, RMRJID: own, StanzaID: info.ID}}
-	if got := server.ListRetries(); !slices.Equal(got, want) {
+	want := []ReceiptRetry{{ID: info.ID, To: own, RMRJID: own, StanzaID: info.ID}}
+	if got := server.ListReceiptRetries(); !slices.Equal(got, want) {
 		t.Errorf("the fake took %+v; want %+v", got, want)
 	}
 }

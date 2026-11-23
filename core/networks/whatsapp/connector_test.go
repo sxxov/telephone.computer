@@ -80,7 +80,7 @@ func TestTheConnectorLinksTheAccountOverTheFake(t *testing.T) {
 				if !ul.Client.IsLoggedIn() || ul.RemoteName != "+"+user {
 					t.Errorf("logged in as %q: %t; want %q, logged in", ul.RemoteName, ul.Client.IsLoggedIn(), "+"+user)
 				}
-				if visits := server.CountVisits(); visits != 1 {
+				if visits := server.CountWebVisits(); visits != 1 {
 					t.Errorf("the connector fetched the fake's web client page %d times; want once", visits)
 				}
 				if errs := started.logged.String(); errs != "" {
@@ -157,7 +157,7 @@ func startBridge(t *testing.T, server *phone.Server) started {
 	logged := &sink.Writer{}
 	core := coreSQLite.Open(t)
 	media := t.TempDir()
-	connector := bridge.New(core, media, logging.New(logged)).Dial(server.MakeSettings()).History(product.History)
+	connector := bridge.New(core, media, logging.New(logged)).Dial(server.MakeWebSettings()).History(product.History)
 	built, err := bridge.Build(upstreamSQLite.Open(t), connector, product.Connector, product.Config,
 		slog.New(slog.NewJSONHandler(logged, &slog.HandlerOptions{Level: slog.LevelError})))
 	if err != nil {
@@ -193,7 +193,7 @@ func byCode(prepare func(*testing.T, *whatsmeow.Client) func()) link {
 		if err != nil || step.Type != bridgev2.LoginStepTypeDisplayAndWait {
 			t.Fatalf("the number gave %+v, %v; want a code to show", step, err)
 		}
-		if err := handset.EnterCode(step.DisplayAndWaitParams.Data); err != nil {
+		if err := handset.EnterPairingCode(step.DisplayAndWaitParams.Data); err != nil {
 			t.Fatal(err)
 		}
 		step, err = login.(bridgev2.LoginProcessDisplayAndWait).Wait(ctx)
@@ -214,7 +214,7 @@ func byQR(t *testing.T, login bridgev2.LoginProcess, handset *phone.Phone) *brid
 	if err != nil || first.StepID != connector.LoginStepIDQR {
 		t.Fatalf("the login started with %+v, %v; want a QR code", first, err)
 	}
-	if err := handset.RotateQR(); err != nil {
+	if err := handset.RotatePairingQR(); err != nil {
 		t.Fatal(err)
 	}
 	synctest.Wait()
@@ -230,7 +230,7 @@ func byQR(t *testing.T, login bridgev2.LoginProcess, handset *phone.Phone) *brid
 	if err != nil || second.StepID != connector.LoginStepIDQR || qr(second)[0] == qr(rotated)[0] {
 		t.Fatalf("a minute on, the login gave %+v, %v; want the next QR code", second, err)
 	}
-	if err := handset.Scan(second.DisplayAndWaitParams.Data); err != nil {
+	if err := handset.ScanPairingQR(second.DisplayAndWaitParams.Data); err != nil {
 		t.Fatal(err)
 	}
 	synctest.Wait()

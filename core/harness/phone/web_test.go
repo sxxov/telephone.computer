@@ -31,17 +31,17 @@ func TestTheSettingsReachTheFakesWebClientPage(t *testing.T) {
 				checked := &sink.T{TB: t}
 				server := New(checked)
 				server.SetOffline(test.offline)
-				version, err := whatsmeow.GetLatestVersion(t.Context(), server.MakeSettings().Compile())
+				version, err := whatsmeow.GetLatestVersion(t.Context(), server.MakeWebSettings().Compile())
 				switch {
 				case test.offline && err == nil:
 					t.Errorf("fetched %v from a fake that is offline", version)
 				case !test.offline && (err != nil || *version != store.GetWAVersion()):
 					t.Errorf("fetched %v, %v; want %v", version, err, store.GetWAVersion())
 				}
-				if visits := server.CountVisits(); visits != test.visits {
+				if visits := server.CountWebVisits(); visits != test.visits {
 					t.Errorf("the fake served its page %d times; want %d", visits, test.visits)
 				}
-				configured := &http.Client{Transport: server.MakeSettings().Configure(&http.Transport{})}
+				configured := &http.Client{Transport: server.MakeWebSettings().Configure(&http.Transport{})}
 				if _, err := configured.Get(socket.Origin); !errors.Is(err, errNoDial) {
 					t.Errorf("a transport configured with the settings fetched %s: %v", socket.Origin, err)
 				}

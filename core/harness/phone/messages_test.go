@@ -38,8 +38,8 @@ func TestTheFakeServesPhoneSendsThroughWhatsmeow(t *testing.T) {
 		}()
 		server := New(checked)
 		account := findFirstMessage(t, entries).Info
-		client := server.LinkWithLID(account.RecipientAlt.User, findRecordedCompanion(t, entries))
-		served := &phoneSends{t: t, server: server, client: client, seen: Watch(client),
+		client := server.LinkDeviceWithLID(account.RecipientAlt.User, findRecordedCompanion(t, entries))
+		served := &phoneSends{t: t, server: server, client: client, seen: WatchDispatched(client),
 			matrix: &matrix{aliases: map[string]string{}}}
 		for _, entry := range entries {
 			served.serve(entry)
@@ -141,15 +141,15 @@ func (p *phoneSends) take(entry replay.Entry) {
 	if err != nil {
 		p.t.Fatalf("line %d: %v", entry.Seq, err)
 	}
-	if err := Compare(event, entry.Decoded); err != nil {
+	if err := CompareDispatched(event, entry.Decoded); err != nil {
 		p.t.Errorf("line %d: %v", entry.Seq, err)
 	}
 	p.matrix.record(event)
 }
 
-// send has the client send the line's message as it did, with the line's ID, and the fake acknowledge it as it was;
-// the client's response equals the line's, and the account's phone opens the message it was sent. The recorded message secret is key material, so it is not sent: whatsmeow
-// makes the message's keys itself.
+// send has the client send the line's message as it did, with the line's ID, and the fake acknowledge it as it was; the
+// client's response equals the line's, and the account's phone opens the message it was sent. The recorded message
+// secret is key material, so it is not sent: whatsmeow makes the message's keys itself.
 func (p *phoneSends) send(entry replay.Entry, line *replay.SendResult) {
 	p.t.Helper()
 	message := proto.CloneOf(line.Message)

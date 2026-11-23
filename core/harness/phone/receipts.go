@@ -29,7 +29,7 @@ func (s *Server) ServeReceipt(to types.JID, receipt *events.Receipt) error {
 	if len(receipt.MessageIDs) == 0 {
 		return errors.New("a receipt about no message")
 	}
-	_, transport := s.findLinkedSocket(to)
+	_, transport := s.findCompanionSocket(to)
 	if transport == nil {
 		return errors.New("the linked companion has no active socket")
 	}
@@ -52,10 +52,10 @@ func (s *Server) ServeReceipt(to types.JID, receipt *events.Receipt) error {
 	return transport.write(waBinary.Node{Tag: "receipt", Attrs: attrs, Content: content})
 }
 
-// Retry is a request a companion sent to re-upload the media of one of its messages, a server-error receipt, as the
-// account's phone opens it: the message's id, where it went, its category and the jid its rmr names, if any, and the
-// stanza id it holds, sealed under the media key of a history blob the fake keeps ("" when none opens it).
-type Retry struct {
+// ReceiptRetry is a request a companion sent to re-upload the media of one of its messages, a server-error receipt, as
+// the account's phone opens it: the message's id, where it went, its category and the jid its rmr names, if any, and
+// the stanza id it holds, sealed under the media key of a history blob the fake keeps ("" when none opens it).
+type ReceiptRetry struct {
 	ID       types.MessageID
 	To       types.JID
 	Category string
@@ -63,8 +63,8 @@ type Retry struct {
 	StanzaID string
 }
 
-// ListRetries is each re-upload request a companion sent since the last call, in the order the fake took them.
-func (s *Server) ListRetries() []Retry {
+// ListReceiptRetries is each re-upload request a companion sent since the last call, in the order the fake took them.
+func (s *Server) ListReceiptRetries() []ReceiptRetry {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	retries := s.retries
@@ -72,12 +72,12 @@ func (s *Server) ListRetries() []Retry {
 	return retries
 }
 
-// recordRetry keeps node, a server-error receipt a companion sent, opened as the phone opens it: its payload is a
-// ServerErrorReceipt sealed by AES-GCM, with the id as additional data, under a key the media key expands into
+// recordReceiptRetry keeps node, a server-error receipt a companion sent, opened as the phone opens it: its payload is
+// a ServerErrorReceipt sealed by AES-GCM, with the id as additional data, under a key the media key expands into
 // (whatsmeow's mediaretry.go).
-func (s *Server) recordRetry(node *waBinary.Node) error {
+func (s *Server) recordReceiptRetry(node *waBinary.Node) error {
 	attrs := node.AttrGetter()
-	retry := Retry{ID: attrs.String("id"), To: attrs.JID("to"), Category: attrs.OptionalString("category")}
+	retry := ReceiptRetry{ID: attrs.String("id"), To: attrs.JID("to"), Category: attrs.OptionalString("category")}
 	if err := attrs.Error(); err != nil {
 		return err
 	}

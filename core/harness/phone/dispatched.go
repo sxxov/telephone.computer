@@ -29,18 +29,18 @@ type Dispatched struct {
 	pending []any // dispatched, not yet taken
 }
 
-// Watch watches what client dispatches from now on. A handler added after another sees each event as that one left
-// it: mautrix-whatsapp's connector adds its own first, and fills a PN sender's or chat's LID in place.
-func Watch(client *whatsmeow.Client) *Dispatched {
+// WatchDispatched watches what client dispatches from now on. A handler added after another sees each event as that one
+// left it: mautrix-whatsapp's connector adds its own first, and fills a PN sender's or chat's LID in place.
+func WatchDispatched(client *whatsmeow.Client) *Dispatched {
 	watch := &Dispatched{seen: make(chan any, unread)}
 	client.AddEventHandler(func(event any) { watch.seen <- event })
 	return watch
 }
 
 // Take waits for the bubble to settle and takes the first dispatched event of recorded's type that equals it (Compare),
-// else the first of its type, or fails, naming what did not come. Events whatsmeow dispatches from goroutines of their own (a push name, a disconnect, a keepalive
-// timeout) are taken in the recording's order, whichever came first. Only a Connected or a KeepAliveTimeout lets fake
-// time run for its event, up to waitFor.
+// else the first of its type, or fails, naming what did not come. Events whatsmeow dispatches from goroutines of their
+// own (a push name, a disconnect, a keepalive timeout) are taken in the recording's order, whichever came first. Only a
+// Connected or a KeepAliveTimeout lets fake time run for its event, up to waitFor.
 func (d *Dispatched) Take(recorded any) (any, error) {
 	d.settle()
 	want := reflect.TypeOf(recorded)
@@ -53,7 +53,7 @@ func (d *Dispatched) Take(recorded any) (any, error) {
 			if reflect.TypeOf(event) != want {
 				continue
 			}
-			if Compare(event, recorded) == nil {
+			if CompareDispatched(event, recorded) == nil {
 				taken = i
 				break
 			}
@@ -102,9 +102,9 @@ func (d *Dispatched) settle() {
 	}
 }
 
-// Compare says how event differs from recorded, the event a line recorded, field for field, but for the fields
-// lineFields leaves out, or nil when it does not.
-func Compare(event, recorded any) error {
+// CompareDispatched says how event differs from recorded, the event a line recorded, field for field, but for the
+// fields lineFields leaves out, or nil when it does not.
+func CompareDispatched(event, recorded any) error {
 	if reflect.TypeOf(event) != reflect.TypeOf(recorded) {
 		return fmt.Errorf("dispatched %T, want %T", event, recorded)
 	}

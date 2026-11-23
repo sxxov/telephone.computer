@@ -14,27 +14,27 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// Link is a whatsmeow client of a companion device that user's phone linked: it logs in on connecting, and reaches
-// the fake for its socket and its media. Its device is stored as pairing leaves it, in whatsmeow's own store on a
-// SQLite file in the test's temporary folder. It is disconnected when the test ends, before the fake closes.
-func (s *Server) Link(user string) *whatsmeow.Client {
+// LinkDevice is a whatsmeow client of a companion device that user's phone linked: it logs in on connecting, and
+// reaches the fake for its socket and its media. Its device is stored as pairing leaves it, in whatsmeow's own store on
+// a SQLite file in the test's temporary folder. It is disconnected when the test ends, before the fake closes.
+func (s *Server) LinkDevice(user string) *whatsmeow.Client {
 	s.t.Helper()
-	container := s.openContainer()
+	container := s.openDeviceContainer()
 	device := container.NewDevice()
 	s.saveLinkedDevice(device, types.NewADJID(user, types.WhatsAppDomain, 1), keys.NewKeyPair())
 	return s.openClient(device)
 }
 
-// LinkWithLID is a Link companion of user's account whose LID, the account's with the companion's device, is lid:
-// the companion gets that LID at login, and the account's phone (device 0, a Phone that pairs nothing) links it, so it
-// can send to the companion and opens what the companion sends it.
-func (s *Server) LinkWithLID(user string, lid types.JID) *whatsmeow.Client {
+// LinkDeviceWithLID is a LinkDevice companion of user's account whose LID, the account's with the companion's device,
+// is lid: the companion gets that LID at login, and the account's phone (device 0, a Phone that pairs nothing) links
+// it, so it can send to the companion and opens what the companion sends it.
+func (s *Server) LinkDeviceWithLID(user string, lid types.JID) *whatsmeow.Client {
 	s.t.Helper()
 	phone := s.makePhone(user, lid)
-	device := s.openContainer().NewDevice()
+	device := s.openDeviceContainer().NewDevice()
 	jid := types.JID{User: user, Device: lid.Device, Server: types.DefaultUserServer}
 	s.saveLinkedDevice(device, jid, phone.store.IdentityKey)
-	if err := phone.link(jid, buildBundle(device, lid)); err != nil {
+	if err := phone.linkCompanion(jid, buildCompanionBundle(device, lid)); err != nil {
 		s.t.Fatalf("phone: %v", err)
 	}
 	return s.openClient(device)
@@ -48,7 +48,7 @@ func (s *Server) saveLinkedDevice(device *store.Device, jid types.JID, phone *ke
 	s.prekeys[jid] = whatsmeow.WantedPreKeyCount
 	s.mu.Unlock()
 	device.ID = &jid
-	account, err := signAccount(phone, device.IdentityKey.Pub[:])
+	account, err := signDeviceAccount(phone, device.IdentityKey.Pub[:])
 	if err == nil {
 		account.DeviceSignature = sign(device.IdentityKey, whatsmeow.AdvDeviceSignaturePrefix, account.Details,
 			device.IdentityKey.Pub[:], account.AccountSignatureKey)
@@ -60,16 +60,16 @@ func (s *Server) saveLinkedDevice(device *store.Device, jid types.JID, phone *ke
 	}
 }
 
-// OpenUnlinked is a whatsmeow client of a new companion device, which no phone has linked yet: on connecting it asks to
-// pair, and the fake offers it a pairing, which its Phone completes. It reaches the fake as Linked's does.
-func (s *Server) OpenUnlinked() *whatsmeow.Client {
+// OpenUnlinkedDevice is a whatsmeow client of a new companion device, which no phone has linked yet: on connecting it
+// asks to pair, and the fake offers it a pairing, which its Phone completes. It reaches the fake as Linked's does.
+func (s *Server) OpenUnlinkedDevice() *whatsmeow.Client {
 	s.t.Helper()
-	return s.openClient(s.openContainer().NewDevice())
+	return s.openClient(s.openDeviceContainer().NewDevice())
 }
 
-// openContainer is whatsmeow's device store on a SQLite file of its own in the test's temporary folder, closed when the
-// test ends.
-func (s *Server) openContainer() *sqlstore.Container {
+// openDeviceContainer is whatsmeow's device store on a SQLite file of its own in the test's temporary folder, closed
+// when the test ends.
+func (s *Server) openDeviceContainer() *sqlstore.Container {
 	s.t.Helper()
 	container, err := sqlstore.New(s.ctx, "sqlite3", "file:"+filepath.Join(s.t.TempDir(), "device.sqlite")+
 		"?_foreign_keys=on", waLog.Noop)
@@ -95,10 +95,10 @@ func (s *Server) openClient(device *store.Device) *whatsmeow.Client {
 	return client
 }
 
-// signAccount is the identity a phone signs for the companion device whose identity key is device: the device's
+// signDeviceAccount is the identity a phone signs for the companion device whose identity key is device: the device's
 // details, signed by the phone's identity key over the device's (whatsmeow's pair.go checks the signature). The
 // device countersigns it once linked.
-func signAccount(phone *keys.KeyPair, device []byte) (*waAdv.ADVSignedDeviceIdentity, error) {
+func signDeviceAccount(phone *keys.KeyPair, device []byte) (*waAdv.ADVSignedDeviceIdentity, error) {
 	details, err := proto.Marshal(&waAdv.ADVDeviceIdentity{
 		RawID: proto.Uint32(1), Timestamp: proto.Uint64(uint64(time.Now().Unix())), KeyIndex: proto.Uint32(1),
 	})

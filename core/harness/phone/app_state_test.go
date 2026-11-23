@@ -25,8 +25,8 @@ func TestTheFakeServesChatStateThroughWhatsmeow(t *testing.T) {
 			}
 		}()
 		server := New(checked)
-		client := server.LinkWithLID(user, types.NewADJID(user+"0", types.LIDDomain, 1))
-		seen := Watch(client)
+		client := server.LinkDeviceWithLID(user, types.NewADJID(user+"0", types.LIDDomain, 1))
+		seen := WatchDispatched(client)
 		for _, entry := range entries {
 			var err error
 			switch line := entry.Decoded.(type) {
@@ -46,7 +46,7 @@ func TestTheFakeServesChatStateThroughWhatsmeow(t *testing.T) {
 			if err != nil {
 				t.Fatalf("line %d: %v", entry.Seq, err)
 			}
-			if err := Compare(event, entry.Decoded); err != nil {
+			if err := CompareDispatched(event, entry.Decoded); err != nil {
 				t.Fatalf("line %d: %v", entry.Seq, err)
 			}
 			if _, offline := entry.Decoded.(*events.OfflineSyncCompleted); offline {
@@ -79,7 +79,7 @@ func shareAppStateKey(t *testing.T, server *Server, companion types.JID, seen *D
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := Compare(got, want); err != nil {
+		if err := CompareDispatched(got, want); err != nil {
 			t.Fatal(err)
 		}
 	}

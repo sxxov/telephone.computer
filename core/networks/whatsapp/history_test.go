@@ -86,7 +86,7 @@ func TestTheHistoryReplayKeepsAllThePhoneSentAndAChatsBackfillFetchesTheRest(t *
 		long := pushed.Conversations[slices.IndexFunc(pushed.Conversations, isChat(longChat))]
 		kept := h.push(pushed, notice.Message.GetProtocolMessage().GetHistorySyncNotification(), 1)
 		time.Sleep(settle)
-		if fetches := h.server.CountFetches(kept.GetDirectPath()); fetches != 2 {
+		if fetches := h.server.CountMediaFetches(kept.GetDirectPath()); fetches != 2 {
 			t.Errorf("the connector fetched the chunk %d times; want twice, the failed fetch and its retry", fetches)
 		}
 
@@ -152,7 +152,7 @@ func TestAPairingChunkWhoseBlobIsGoneComesBackOnRequest(t *testing.T) {
 		first, id := h.lose(chunk)
 		time.Sleep(settle)
 		h.askedOnce(id)
-		if fetches := h.server.CountFetches(first.GetDirectPath()); fetches != 1 {
+		if fetches := h.server.CountMediaFetches(first.GetDirectPath()); fetches != 1 {
 			t.Errorf("the connector fetched the gone chunk %d times; want once", fetches)
 		}
 		again := proto.CloneOf(notice.Message.GetProtocolMessage().GetHistorySyncNotification())
@@ -179,7 +179,7 @@ func TestAPairingChunkWhoseBlobIsGoneComesBackOnRequest(t *testing.T) {
 		if held == 0 {
 			t.Fatal("the case's chunk holds no chat with messages")
 		}
-		if retries := h.server.ListRetries(); len(retries) > 0 {
+		if retries := h.server.ListReceiptRetries(); len(retries) > 0 {
 			t.Errorf("the connector sent %d more re-upload requests; want none once the chunk came", len(retries))
 		}
 	})
@@ -206,13 +206,13 @@ func askedOnce(t *testing.T, naming bool) {
 			again.OriginalMessageID = proto.String(id)
 		}
 		kept := h.keep(chunk, again)
-		h.server.Expire(kept.GetDirectPath())
+		h.server.ExpireMedia(kept.GetDirectPath())
 		h.serve(kept)
 		time.Sleep(settle)
-		if fetches := h.server.CountFetches(kept.GetDirectPath()); fetches != 1 {
+		if fetches := h.server.CountMediaFetches(kept.GetDirectPath()); fetches != 1 {
 			t.Errorf("the connector fetched the second gone chunk %d times; want once", fetches)
 		}
-		if retries := h.server.ListRetries(); len(retries) > 0 {
+		if retries := h.server.ListReceiptRetries(); len(retries) > 0 {
 			t.Errorf("the connector sent %d more re-upload requests; want none for a chunk it asked for", len(retries))
 		}
 	})
@@ -222,15 +222,15 @@ func askedOnce(t *testing.T, naming bool) {
 // notification sent and its message's id.
 func (h *history) lose(chunk *waHistorySync.HistorySync) (*waE2E.HistorySyncNotification, types.MessageID) {
 	kept := h.keep(chunk, h.notice.Message.GetProtocolMessage().GetHistorySyncNotification())
-	h.server.Expire(kept.GetDirectPath())
+	h.server.ExpireMedia(kept.GetDirectPath())
 	return kept, h.serve(kept)
 }
 
 // askedOnce checks the connector asked the phone, once, to upload the chunk the message id named again.
 func (h *history) askedOnce(id types.MessageID) {
 	own := h.client.Client.Store.GetJID().ToNonAD()
-	want := []phone.Retry{{ID: id, To: own, Category: "peer", StanzaID: id}}
-	if got := h.server.ListRetries(); !slices.Equal(got, want) {
+	want := []phone.ReceiptRetry{{ID: id, To: own, Category: "peer", StanzaID: id}}
+	if got := h.server.ListReceiptRetries(); !slices.Equal(got, want) {
 		h.t.Fatalf("the connector sent re-upload requests %+v; want %+v, one for the gone chunk", got, want)
 	}
 }
@@ -417,7 +417,7 @@ func (h *history) push(chunk *waHistorySync.HistorySync, notice *waE2E.HistorySy
 	fails int) *waE2E.HistorySyncNotification {
 	kept := h.keep(chunk, notice)
 	if fails > 0 {
-		h.server.Fail(kept.GetDirectPath(), fails)
+		h.server.FailMedia(kept.GetDirectPath(), fails)
 	}
 	h.serve(kept)
 	return kept
@@ -426,7 +426,7 @@ func (h *history) push(chunk *waHistorySync.HistorySync, notice *waE2E.HistorySy
 // keep has the phone keep chunk on the media host, and returns notice with what names the blob the fake's.
 func (h *history) keep(chunk *waHistorySync.HistorySync,
 	notice *waE2E.HistorySyncNotification) *waE2E.HistorySyncNotification {
-	kept, err := h.server.KeepHistory(chunk, notice)
+	kept, err := h.server.KeepMediaHistory(chunk, notice)
 	if err != nil {
 		h.t.Fatal(err)
 	}

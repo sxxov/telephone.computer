@@ -1,7 +1,6 @@
 package phone
 
 import (
-	"bytes"
 	"context"
 	"crypto/cipher"
 	"encoding/binary"
@@ -10,7 +9,6 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
-	"go.mau.fi/libsignal/ecc"
 	"go.mau.fi/whatsmeow"
 	waBinary "go.mau.fi/whatsmeow/binary"
 	"go.mau.fi/whatsmeow/proto/waCert"
@@ -26,11 +24,11 @@ import (
 // websocket, the Noise XX handshake under a certificate chain, then binary XML nodes in AES-GCM frames. The handshake
 // runs on whatsmeow's own socket.NoiseHandshake, whose symmetric state is the same on both sides.
 
-// closed wraps an error of the websocket itself: the peer left, or the server closed the socket. A session that ends
-// on one ended as sockets do; any other error is the client breaking the protocol.
-type closed struct{ error }
+// noiseClosed wraps an error of the websocket itself: the peer left, or the server closed the socket. A session that
+// ends on one ended as sockets do; any other error is the client breaking the protocol.
+type noiseClosed struct{ error }
 
-func (c closed) Unwrap() error { return c.error }
+func (c noiseClosed) Unwrap() error { return c.error }
 
 // noiseState is the server's handshake: whatsmeow's, and beside it a copy of the chaining key, NoiseHandshake's
 // unexported salt, which its Finish splits only as the client does. Each mix updates it as MixIntoKey does.
@@ -48,7 +46,7 @@ func newNoiseState() *noiseState {
 // mix mixes the secret that private and the client's public key share into both keys: whatsmeow's and the chaining
 // key beside it. The secret is computed once, here, as whatsmeow's MixSharedSecretIntoKey computes it.
 func (state *noiseState) mix(private *[32]byte, public []byte) error {
-	secret, err := agree(private[:], public)
+	secret, err := agreePairingSecret(private[:], public)
 	if err != nil {
 		return err
 	}
@@ -67,9 +65,9 @@ func (state *noiseState) split() (send, receive cipher.AEAD, err error) {
 	return send, receive, err
 }
 
-// answerHandshake runs the server side of the Noise XX handshake and returns the keys that encrypt what the server
+// answerNoiseHandshake runs the server side of the Noise XX handshake and returns the keys that encrypt what the server
 // sends and decrypt what it receives, and the client's login payload.
-func (s *Server) answerHandshake(frames *frameConn) (cipher.AEAD, cipher.AEAD, *waWa6.ClientPayload, error) {
+func (s *Server) answerNoiseHandshake(frames *noiseFrameConn) (cipher.AEAD, cipher.AEAD, *waWa6.ClientPayload, error) {
 	var hello waWa6.HandshakeMessage
 	if err := frames.readProto(&hello); err != nil {
 		return nil, nil, nil, err
@@ -147,23 +145,16 @@ func (s *Server) makeCertificate() []byte {
 	return chain
 }
 
-// sign is signer's signature of the parts, one after another, as whatsmeow checks a certificate's and a linked
-// device's.
-func sign(signer *keys.KeyPair, parts ...[]byte) []byte {
-	signature := ecc.CalculateSignature(ecc.NewDjbECPrivateKey(*signer.Priv), bytes.Join(parts, nil))
-	return signature[:]
-}
-
-// frameConn reads and writes WhatsApp's frames on the websocket: a 3-byte length before each, and the client's
+// noiseFrameConn reads and writes WhatsApp's frames on the websocket: a 3-byte length before each, and the client's
 // connection header before its first. It is the server's side of whatsmeow's socket.FrameSocket.
-type frameConn struct {
+type noiseFrameConn struct {
 	conn      *websocket.Conn
 	ctx       context.Context
 	sawHeader bool
 	pending   []byte
 }
 
-func (frames *frameConn) read() ([]byte, error) {
+func (frames *noiseFrameConn) read() ([]byte, error) {
 	for {
 		if len(frames.pending) >= socket.FrameLengthSize {
 			length := int(frames.pending[0])<<16 | int(frames.pending[1])<<8 | int(frames.pending[2])
@@ -175,7 +166,7 @@ func (frames *frameConn) read() ([]byte, error) {
 		}
 		_, data, err := frames.conn.Read(frames.ctx)
 		if err != nil {
-			return nil, closed{err}
+			return nil, noiseClosed{err}
 		}
 		if !frames.sawHeader {
 			if len(data) < len(socket.WAConnHeader) || string(data[:len(socket.WAConnHeader)]) != string(socket.WAConnHeader) {
@@ -188,18 +179,18 @@ func (frames *frameConn) read() ([]byte, error) {
 }
 
 // write writes each frame, all in one websocket message.
-func (frames *frameConn) write(each ...[]byte) error {
+func (frames *noiseFrameConn) write(each ...[]byte) error {
 	var whole []byte
 	for _, frame := range each {
 		whole = append(append(whole, byte(len(frame)>>16), byte(len(frame)>>8), byte(len(frame))), frame...)
 	}
 	if err := frames.conn.Write(frames.ctx, websocket.MessageBinary, whole); err != nil {
-		return closed{err}
+		return noiseClosed{err}
 	}
 	return nil
 }
 
-func (frames *frameConn) readProto(message proto.Message) error {
+func (frames *noiseFrameConn) readProto(message proto.Message) error {
 	frame, err := frames.read()
 	if err != nil {
 		return err
@@ -207,7 +198,7 @@ func (frames *frameConn) readProto(message proto.Message) error {
 	return proto.Unmarshal(frame, message)
 }
 
-func (frames *frameConn) writeProto(message proto.Message) error {
+func (frames *noiseFrameConn) writeProto(message proto.Message) error {
 	encoded, err := proto.Marshal(message)
 	if err != nil {
 		return err
@@ -217,7 +208,7 @@ func (frames *frameConn) writeProto(message proto.Message) error {
 
 // noiseTransport carries binary XML nodes in AES-GCM frames, each direction with its own key and counter.
 type noiseTransport struct {
-	frames                  *frameConn
+	frames                  *noiseFrameConn
 	send, receive           cipher.AEAD
 	sendCount, receiveCount uint32
 	writeMu                 sync.Mutex

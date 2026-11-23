@@ -56,7 +56,7 @@ func TestOnlyAFullHistoryFlowAsksThePhoneForFullSync(t *testing.T) {
 				if err != nil || step.Type != bridgev2.LoginStepTypeDisplayAndWait {
 					t.Fatalf("the login gave %+v, %v; want a code to show", step, err)
 				}
-				asked, err := handset.ReadAsked()
+				asked, err := handset.ReadPairingRequest()
 				if err != nil || asked == nil {
 					t.Fatalf("the phone was asked %v, %v; want the pairing's registration", asked, err)
 				}
@@ -97,7 +97,7 @@ func TestEachOfTwoLoginsTogetherAsksThePhoneForItsOwnChoice(t *testing.T) {
 			if err != nil || step.Type != bridgev2.LoginStepTypeDisplayAndWait {
 				t.Fatalf("login %d gave %+v, %v; want a code to show", i, step, err)
 			}
-			asked, err := handset.ReadAsked()
+			asked, err := handset.ReadPairingRequest()
 			if err != nil || asked == nil {
 				t.Fatalf("the phone was asked %v, %v; want login %d's registration", asked, err, i)
 			}
