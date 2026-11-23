@@ -1,40 +1,40 @@
 # 0027 · The core registers each login's web push with the server, then with its network
 
-**Status.** Proposed. **Author.** Mautrix engineer. **Ticket.** V2-03 (c): push registration through
-`PushableNetworkAPI`, with WhatsApp's web push pointed at the relay and `DeviceService.SetPushRegistration`.
+**Status.** Accepted with changes by the chief architect, 2026-11-23 (folded in below). It goes once its ticket lands.
+**Author.** Mautrix engineer. **Ticket.** "Register each login's web push with the server, then with its network"
+(core-engineer; needs V2-03, V2-20), which takes V2-03's push-registration bullet.
 
 ## Problem
-The network half exists upstream: mautrix-whatsapp's `RegisterPushNotifications(ctx, PushTypeWeb, endpoint)` makes
-the login's push keys, keeps them in its metadata, and sends WhatsApp the endpoint (`pkg/connector/client.go:168`).
-The server half exists too (V2-20): `SetPushRegistration` proves the gateway token by a challenge doorbell, then
-returns `<server>/push/<secret>` for a login reference. Between them the core has nothing. No core API takes the app's
-gateway token. Nothing mints a login's reference or keeps it (`core.named` is nil in production). The core's server
-client (`core/sync.Client`) has no `SetPushRegistration`, and `Wake` ignores `Doorbell.challenge`. Wiring this is a
-schema change, a core.sqlite migration, the server client and the lifecycle: well over 300 lines, mostly outside
-`core/networks`.
+Both ends exist. mautrix-whatsapp's `RegisterPushNotifications(ctx, PushTypeWeb, endpoint)` makes the login's push
+keys, keeps them in its metadata, and sends WhatsApp the endpoint (`pkg/connector/client.go:168`). The server's
+`SetPushRegistration` (V2-20) proves the gateway token by a challenge doorbell and returns `<server>/push/<secret>`
+for a login reference. The core between them has nothing. No core API takes the app's token, no reference is minted
+(`core.named` is nil in production), `core/sync.Client` has no `SetPushRegistration`, and `Wake` ignores
+`Doorbell.challenge`. That is well over 300 lines, mostly outside `core/networks`.
 
 ## Proposal
-1. Schema first (contracts engineer): a core API call, `SetPushToken(gateway, token)`, that the apps make whenever
-   the OS gives them a token.
-2. `core.sqlite` gets `push_reference(login_id PRIMARY KEY, reference UNIQUE)`: 32 random bytes, base64url, 43
-   characters (the schema's bound). It is minted once per login, never from the account id, and deleted with the
-   login. `core.named` reads it.
-3. For each login whose client is a `PushableNetworkAPI` with a web `GetPushConfigs`, on `SetPushToken`, on a new
-   login, and at `Start` once the token is known, the core calls `SetPushRegistration(gateway, token, reference)`
-   through `core/sync.Client`, which already carries the session.
-   An endpoint, once proven, goes to `RegisterPushNotifications(ctx, PushTypeWeb, endpoint)`.
-4. `Wake` with `Doorbell.challenge` calls `SetPushRegistration` again with the echo, then step 3 for every login.
-5. Owners: the core engineer for 2 to 4 (store, server client, lifecycle). The mautrix engineer for a replay in which
-   the fake answers WhatsApp's `urn:xmpp:whatsapp:push` set, and asserts the endpoint and keys it carries. The
-   security engineer reviews, since the endpoint is SECRET and the keys stay in `networks/*.sqlite`.
-6. V2-03 closes on its Done when (the replays). This lands as its own ticket, after V2-20 (done).
-
-## Cost
-About 400 lines over three roles, and one schema commit. Until it lands, no network push reaches the relay. The
-core still syncs on foreground and on the server's own doorbells.
+1. Schema first (the contracts engineer reviews it): a core API call, `SetPushToken(gateway, token)`, which the apps
+   make at every launch and on rotation. The same commit drops "never the key "data", which mautrix-whatsapp decodes
+   as an object" from `Doorbell`'s comment.
+2. Two new columns on core.sqlite's `account`, which is already UNIQUE (network, login_id) and goes with the login:
+   the reference (32 random bytes, base64url, 43 characters, never from the account id), and a `shared/` digest of
+   the token its endpoint is for. `core.named` reads the reference.
+3. One idempotent ensure, which V4-01's reconciler adopts as SETUP_STEP_PUSH_REGISTERED's. It first calls
+   `SetPushRegistration` with no login, which sets the device's ring for the server's own doorbells and proves the
+   token. Then it takes each pending login, one whose digest differs from the token: `SetPushRegistration` with its
+   reference, then `RegisterPushNotifications`. The digest is written only once that succeeds. Each call rotates the
+   endpoint, and the relay answers 410 on the old one, so an unchanged token registers nothing.
+4. The network half is an IQ on a live socket, so it runs only for a connected login, in the foreground. It is
+   triggered by `SetPushToken`, by the token's proof, and by a login turning CONNECTED in the foreground, which
+   covers a new login and a failed IQ.
+5. A challenge doorbell only echoes the challenge, in any state (`Wake` drops a foreground doorbell). It connects no
+   login, so §5.6's rules stand. For V4-14: on iOS the challenge goes as a background push, not through the NSE.
+6. Done when a replay sets a token twice, WhatsApp gets the endpoint once, and its doorbell wakes that login alone.
+   The mautrix and security engineers review: the endpoint is SECRET, and the keys stay in `networks/*.sqlite`.
 
 ## Considered
-- Registering in `core/networks/whatsapp` alone: the token, the reference and the server client are the core's
-  (RFC §5.6), and Instagram and Messenger need the same path (V6-01). That is the rule of two.
-- APNs or FCM straight to WhatsApp (`PushTypeAPNs`/`FCM`): it needs WhatsApp's own app credentials, which we do not
-  have, and it bypasses the relay that keeps nothing of the push (RFC §7.8).
+- Registering in `core/networks/whatsapp` alone. The token, the reference and the server client are the core's
+  (RFC §5.6), and Instagram and Messenger need the same path (V6-01).
+- APNs or FCM straight to WhatsApp. That needs WhatsApp's own app credentials, and it bypasses the relay.
+- A table keyed by login_id alone, and registering at `Start`. `account` already holds the login, and `Start` has no
+  live socket.

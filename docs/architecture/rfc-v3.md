@@ -598,9 +598,8 @@ The existing design is kept, and it generalizes. bridgev2 already has a push-reg
 3. The server rings a content-free APNs or FCM doorbell. It names the login by an opaque reference, which the core
    minted when it registered the channel, and carries nothing of the network's push.
 4. The phone wakes the core, which connects that login alone, fetches and decrypts locally and decides what to show.
-   mautrix-whatsapp answers a push's `pn` to WhatsApp when it has one; ours never has one, and track N measures
-   whether that costs deliveries. The core decodes the doorbell's reference and passes `RawData` `{}`, so no
-   connector reads anything of the OS payload as its own push.
+   mautrix-whatsapp answers a push's `pn` to WhatsApp when it has one; ours never has one, since the relay drops the
+   push and the core passes `RawData` `{}` (§5.6), and track N measures whether that costs deliveries.
 
 **Android** already works: 0.73–0.87 s median from push to notification.
 
@@ -1957,7 +1956,9 @@ and count a level a build does not know as `SECRET`; §8.1 and §8.3 have each c
 schema's bounds allow; and §8.1 has both apps print and log nothing, by a SwiftLint and a detekt rule. On the chief
 architect's ruling on V2-13's conformance review, §7.6 makes the queries that read Space membership or assignment
 `server/authz`'s own, which Go's internal rule keeps from every other package, and has SQLite name the tables each
-other query reads.
+other query reads. On the chief architect's ruling on V2-03 (c)'s review, §5.6 runs a doorbell's `ConnectBackground`
+with `RawData` `{}`, never the doorbell and never empty (upstream's returns json.Unmarshal's error on empty), so no
+key of the OS's or a gateway's payload reaches any connector.
 
 **Owner decisions:**
 
