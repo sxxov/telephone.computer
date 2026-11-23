@@ -60,25 +60,25 @@ type (
 // taps are the recordings under way, by the connector whose clients they record.
 var taps = struct {
 	sync.Mutex
-	byConnector map[*wa.WhatsAppConnector]*Tap
-}{byConnector: map[*wa.WhatsAppConnector]*Tap{}}
+	byConnector map[*wa.WhatsAppConnector]*RecorderTap
+}{byConnector: map[*wa.WhatsAppConnector]*RecorderTap{}}
 
 func init() {
 	wa.NewMC = newRecorderMC
 }
 
-// Tap is one recording of a connector's clients.
-type Tap struct {
+// RecorderTap is one recording of a connector's clients.
+type RecorderTap struct {
 	connector *wa.WhatsAppConnector
 	recorder  *replay.Recorder
 	failures  atomic.Int64
 }
 
-// Record starts recording connector's clients into out: each event whatsmeow dispatches to them and the connector's
+// StartRecorderTap starts recording connector's clients into out: each event whatsmeow dispatches to them and the connector's
 // result for each Matrix event, scrubbed under the recording's own key, which is random and never written, so no
 // mapping can be reversed or linked to another recording. The connector calls the hook as a client connects, so a
 // client is recorded from its next connection: record before the logins connect. A connector records once at a time.
-func Record(connector *wa.WhatsAppConnector, out io.Writer) (*Tap, error) {
+func StartRecorderTap(connector *wa.WhatsAppConnector, out io.Writer) (*RecorderTap, error) {
 	key := make([]byte, keySize)
 	if _, err := rand.Read(key); err != nil {
 		return nil, err
@@ -88,7 +88,7 @@ func Record(connector *wa.WhatsAppConnector, out io.Writer) (*Tap, error) {
 	if taps.byConnector[connector] != nil {
 		return nil, errors.New("whatsapp: the connector is recording already")
 	}
-	tap := &Tap{connector: connector, recorder: replay.NewRecorder(out, key, time.Now())}
+	tap := &RecorderTap{connector: connector, recorder: replay.NewRecorder(out, key, time.Now())}
 	taps.byConnector[connector] = tap
 	return tap, nil
 }
@@ -97,7 +97,7 @@ func Record(connector *wa.WhatsAppConnector, out io.Writer) (*Tap, error) {
 // the caller writes beside the recording (layout.ReportPath): what the scrub did, by field, and the observations the
 // tap lost (replay.FailuresKey), never a value. Close once the connector's clients have disconnected: one still
 // connected would go on writing to out.
-func (tap *Tap) Close() map[string]int {
+func (tap *RecorderTap) Close() map[string]int {
 	taps.Lock()
 	delete(taps.byConnector, tap.connector)
 	taps.Unlock()
@@ -107,7 +107,7 @@ func (tap *Tap) Close() map[string]int {
 }
 
 // record writes one line. A failed write is counted in the report, as its content may not be logged.
-func (tap *Tap) record(kind string, value any) {
+func (tap *RecorderTap) record(kind string, value any) {
 	if tap.recorder.Record(kind, value) != nil {
 		tap.failures.Add(1)
 	}
@@ -119,7 +119,7 @@ func (tap *Tap) record(kind string, value any) {
 // its type only) and a count in the report, so the review lists the hole and Approve refuses the recording: a
 // recording with a hole is never committed. Should the withheld line be lost too, the next line's number shows the
 // gap, which Approve refuses as well.
-func (tap *Tap) observe(kind string, value any, call func()) {
+func (tap *RecorderTap) observe(kind string, value any, call func()) {
 	returned := false
 	defer func() {
 		if !returned {
@@ -158,7 +158,7 @@ func (idle) OnWhatsAppEvent(any)                     {}
 // capture is the hook of a recording connector's client, with that client's whatsmeow client, which fetches the
 // history chunks its notifications name.
 type capture struct {
-	tap    *Tap
+	tap    *RecorderTap
 	client *whatsmeow.Client
 }
 

@@ -36,7 +36,7 @@ func TestARecordingConnectorsClientRecordsEachEventUnderTheRecordingsOwnKey(t *t
 	}
 	connector := &wa.WhatsAppConnector{}
 	var out bytes.Buffer
-	tap, err := Record(connector, &out)
+	tap, err := StartRecorderTap(connector, &out)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +104,7 @@ func TestAMatrixEventIsRecordedByItsTypeAndTheKindOfItsError(t *testing.T) {
 			t.Parallel()
 			connector := &wa.WhatsAppConnector{}
 			var out bytes.Buffer
-			tap, err := Record(connector, &out)
+			tap, err := StartRecorderTap(connector, &out)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -136,7 +136,7 @@ func TestOnlyAClientOfARecordingConnectorIsTapped(t *testing.T) {
 	t.Parallel()
 	connector := &wa.WhatsAppConnector{}
 	var out bytes.Buffer
-	tap, err := Record(connector, &out)
+	tap, err := StartRecorderTap(connector, &out)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -157,15 +157,15 @@ func TestAConnectorRecordsOnceAtATime(t *testing.T) {
 	t.Parallel()
 	connector := &wa.WhatsAppConnector{}
 	var first, second bytes.Buffer
-	tap, err := Record(connector, &first)
+	tap, err := StartRecorderTap(connector, &first)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Record(connector, &second); err == nil {
+	if _, err := StartRecorderTap(connector, &second); err == nil {
 		t.Error("a connector that records was given a second recording")
 	}
 	tap.Close()
-	again, err := Record(connector, &second)
+	again, err := StartRecorderTap(connector, &second)
 	if err != nil {
 		t.Fatalf("a connector whose recording closed could not record again: %v", err)
 	}
@@ -287,7 +287,7 @@ func TestAHistoryNotificationsChunkIsFetchedAndRecordedAfterIt(t *testing.T) {
 				client := server.LinkDevice("15550000001")
 				connector := &wa.WhatsAppConnector{}
 				var out bytes.Buffer
-				tap, err := Record(connector, &out)
+				tap, err := StartRecorderTap(connector, &out)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -371,7 +371,7 @@ func TestATapThatPanicsLeavesARecordingThatCannotBeApproved(t *testing.T) {
 			t.Parallel()
 			connector := &wa.WhatsAppConnector{}
 			out := &panickingWrites{panics: 1}
-			tap, err := Record(connector, out)
+			tap, err := StartRecorderTap(connector, out)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -399,7 +399,7 @@ func TestATapThatPanicsTwiceLeavesAGapThatCannotBeApproved(t *testing.T) {
 	t.Parallel()
 	connector := &wa.WhatsAppConnector{}
 	out := &panickingWrites{panics: 2}
-	tap, err := Record(connector, out)
+	tap, err := StartRecorderTap(connector, out)
 	if err != nil {
 		t.Fatal(err)
 	}
