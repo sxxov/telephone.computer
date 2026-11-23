@@ -32,7 +32,6 @@ rules: mounts sharedowners testsubject
 1 testsubject core/networks/whatsapp/reset_test.go#
 1 testsubject core/replay/fill_test.go#
 1 testsubject core/replay/recorded_test.go#
-1 testsubject core/replay/scrub_exhaustive_test.go#
 1 testsubject core/replay/sealed_sources_test.go#
 1 testsubject core/store/bench_test.go#
 1 testsubject core/store/durable_test.go#

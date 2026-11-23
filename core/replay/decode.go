@@ -20,8 +20,8 @@ import (
 
 // decode is the codec's reading half: what encode wrote, read back into the type it came from.
 
-// parseJSON reads JSON into plain data, keeping numbers exact.
-func parseJSON(raw []byte) (any, error) {
+// decodeJSON reads JSON into plain data, keeping numbers exact.
+func decodeJSON(raw []byte) (any, error) {
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.UseNumber()
 	var out any

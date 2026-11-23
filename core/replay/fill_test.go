@@ -98,14 +98,14 @@ func (p *planter) str(at field) string {
 		value = p.token(at)
 	}
 	p.planted[value] = at.path
-	if rule := fieldRule(at, value); rule == keepToken || rule == keepMIME || rule == keepEmoji {
+	if rule := classifyField(at, value); rule == keepToken || rule == keepMIME || rule == keepEmoji {
 		p.keep[at.path] = true
 	}
 	return value
 }
 
 func (p *planter) token(at field) string {
-	switch fieldRule(at, "") {
+	switch classifyField(at, "") {
 	case keepToken:
 	case keepMIME:
 		return "image/x-qv" + letters(p.next())
@@ -206,7 +206,7 @@ func (p *planter) kind(t reflect.Type, at field, depth int) reflect.Value {
 		for i := range t.NumField() {
 			declared := t.Field(i)
 			if declared.IsExported() {
-				out.Field(i).Set(p.value(declared.Type, structFieldOf(t, declared), depth))
+				out.Field(i).Set(p.value(declared.Type, findStructField(t, declared), depth))
 			}
 		}
 	case reflect.Slice, reflect.Array:
@@ -254,7 +254,7 @@ func (p *planter) mapping(t reflect.Type, at field, depth int) reflect.Value {
 	out := reflect.MakeMap(t)
 	keyField, _ := goMapFields(at, "")
 	key := p.value(t.Key(), keyField, depth)
-	_, entry := goMapFields(at, entryName(key))
+	_, entry := goMapFields(at, formatEntryName(key))
 	out.SetMapIndex(key, p.value(t.Elem(), entry, depth))
 	return out
 }
@@ -329,7 +329,7 @@ func (p *planter) message(m protoreflect.Message, depth int) {
 		if isMessageKind(fd) && depth >= p.depth {
 			continue
 		}
-		at := protoFieldOf(fd)
+		at := findProtoField(fd)
 		switch {
 		case fd.IsMap():
 			p.protoMap(m, fd, at, depth)

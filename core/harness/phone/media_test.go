@@ -53,13 +53,13 @@ type pairingHistory struct {
 	server  *Server
 	client  *whatsmeow.Client
 	seen    *Dispatched
-	entries []replay.Entry
+	entries []replay.RecordingEntry
 	notices map[int]*waE2E.HistorySyncNotification // the fake's notification of each chunk line's blob, by its seq
 }
 
 // serve has the fake do what makes the client dispatch entry's event, then takes that event; or, for a chunk, fetches
 // it as the tap did. A kind it cannot serve fails, named.
-func (p *pairingHistory) serve(entry replay.Entry) {
+func (p *pairingHistory) serve(entry replay.RecordingEntry) {
 	p.t.Helper()
 	to := p.client.Store.GetJID()
 	want := entry.Decoded
@@ -143,7 +143,7 @@ func (p *pairingHistory) keep(seq int, notice *waE2E.HistorySyncNotification) (*
 }
 
 // addChunk fetches the chunk line's blob as the tap did, with whatsmeow's Download, and checks it equals the line.
-func (p *pairingHistory) addChunk(entry replay.Entry, line *events.HistorySync) {
+func (p *pairingHistory) addChunk(entry replay.RecordingEntry, line *events.HistorySync) {
 	p.t.Helper()
 	notice := p.notices[entry.Seq]
 	if notice == nil {

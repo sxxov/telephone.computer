@@ -49,9 +49,9 @@ func run(out io.Writer, args []string, against string, approve bool, reviewer st
 		return fmt.Errorf("review: -against compares one recording, and %d wait", len(paths))
 	}
 	for _, path := range paths {
-		summary, stamp := review, replay.Approve
+		summary, stamp := review, replay.ApproveReview
 		if filepath.Ext(path) == layout.Golden {
-			summary, stamp = whole, replay.ApproveOutput
+			summary, stamp = whole, replay.ApproveReviewOutput
 		}
 		text, err := summary(path, against)
 		if err == nil {
@@ -85,7 +85,7 @@ func waiting(args []string) ([]string, error) {
 		}
 		err = filepath.WalkDir(arg, func(path string, entry fs.DirEntry, err error) error {
 			ext := filepath.Ext(path)
-			if err == nil && !entry.IsDir() && (ext == layout.Extension || ext == layout.Golden) && replay.CheckReviewed(path) != nil {
+			if err == nil && !entry.IsDir() && (ext == layout.Extension || ext == layout.Golden) && replay.CheckReview(path) != nil {
 				paths = append(paths, path)
 			}
 			return err

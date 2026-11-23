@@ -47,7 +47,7 @@ func TestARecordedCaseRecordsAgainAsTypedScrubbedLines(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		found := tokens(text)
+		found := listTokens(text)
 		checked := 0
 		for _, entry := range entries {
 			for _, value := range keyedValues(entry.Decoded) {
@@ -68,7 +68,7 @@ func TestARecordedCaseRecordsAgainAsTypedScrubbedLines(t *testing.T) {
 }
 
 // searchable is a recording's text with each inline history it holds, decoded: compressed, its values would not show.
-func searchable(recording []byte, entries []Entry) (string, error) {
+func searchable(recording []byte, entries []RecordingEntry) (string, error) {
 	text := []string{string(recording)}
 	for _, entry := range entries {
 		history, err := inlineHistory(entry.Decoded)
@@ -153,7 +153,7 @@ func TestARecordedCaseKeepsItsReferences(t *testing.T) {
 
 // keyedReferences checks that each keyed value of a case maps to one value recorded again, and that no two, of any
 // width, map to the same one.
-func keyedReferences(entries, again []Entry) error {
+func keyedReferences(entries, again []RecordingEntry) error {
 	forward, backward := map[string]string{}, map[string]string{}
 	repeated := 0
 	var problems []error
@@ -204,7 +204,7 @@ func pairsHeld(i int, before, after map[string][2]string, held map[string]int) e
 // sendPairs are the pairs of values a case's send refers to others by, which match when the reference holds: its chat
 // and its response's, its id and its receipt's, and, for a reply to a send in the case, the quote's target, chat and
 // copy and those of the send it quotes.
-func sendPairs(entries []Entry, send *SendResult) map[string][2]string {
+func sendPairs(entries []RecordingEntry, send *SendResult) map[string][2]string {
 	quote := send.Message.GetExtendedTextMessage().GetContextInfo()
 	pairs := map[string][2]string{
 		"send's chat": {send.To.String(), send.Response.Chat.String()},
@@ -237,7 +237,7 @@ func messageText(message *waE2E.Message) string {
 
 // historyPairs are the pairs of values the history on line i refers to others by: an inline history's type and its
 // notification's, and each LID mapping and the chat of its chunk it names.
-func historyPairs(entries []Entry, i int) (map[string][2]string, error) {
+func historyPairs(entries []RecordingEntry, i int) (map[string][2]string, error) {
 	pairs := map[string][2]string{}
 	switch value := entries[i].Decoded.(type) {
 	case *events.Message:
@@ -299,7 +299,7 @@ func TestARecordedCaseKeepsItsShapes(t *testing.T) {
 }
 
 // sameLine checks line i of a case against the line recorded again by its type, and counts what it held.
-func sameLine(i int, entry Entry, again []Entry, held map[string]int) error {
+func sameLine(i int, entry RecordingEntry, again []RecordingEntry, held map[string]int) error {
 	switch before := entry.Decoded.(type) {
 	case *SendResult:
 		after, err := lineAs[*SendResult](again, i)
@@ -479,7 +479,7 @@ func TestALineThatDoesNotDecodeIsNamedByItsNumberAlone(t *testing.T) {
 // plantings are a recorded line with the sentinel planted at each place its JSON allows, one at a time: as each string
 // it holds, and as a key beside each object's own.
 func plantings(raw []byte) ([][]byte, error) {
-	line, err := parseJSON(raw)
+	line, err := decodeJSON(raw)
 	if err != nil {
 		return nil, err
 	}

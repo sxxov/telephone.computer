@@ -236,7 +236,7 @@ func (h *history) askedOnce(id types.MessageID) {
 }
 
 // recentHistory is the case's recent history notification, the phone's message, and the chunk the tap fetched for it.
-func recentHistory(t *testing.T, entries []replay.Entry) (*events.Message, *waHistorySync.HistorySync) {
+func recentHistory(t *testing.T, entries []replay.RecordingEntry) (*events.Message, *waHistorySync.HistorySync) {
 	var notice *events.Message
 	for _, entry := range entries {
 		switch line := entry.Decoded.(type) {

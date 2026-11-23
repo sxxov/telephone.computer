@@ -77,7 +77,7 @@ func TestARecordingConnectorsClientRecordsEachEventUnderTheRecordingsOwnKey(t *t
 			t.Errorf("%q survived the scrub", original)
 		}
 	}
-	if lost, counted := report[replay.FailuresKey]; !counted || lost != 0 {
+	if lost, counted := report[replay.ReportFailuresKey]; !counted || lost != 0 {
 		t.Errorf("report = %v; want no lost observation counted", report)
 	}
 }
@@ -329,7 +329,7 @@ func TestAHistoryNotificationsChunkIsFetchedAndRecordedAfterIt(t *testing.T) {
 						t.Errorf("%q survived the scrub", id)
 					}
 				}
-				if lost, counted := report[replay.FailuresKey]; !counted || lost != 0 {
+				if lost, counted := report[replay.ReportFailuresKey]; !counted || lost != 0 {
 					t.Errorf("report = %v; want no lost observation counted", report)
 				}
 			})
@@ -382,10 +382,10 @@ func TestATapThatPanicsLeavesARecordingThatCannotBeApproved(t *testing.T) {
 			report := tap.Close()
 			entries, err := replay.ReadRecording(bytes.NewReader(out.Bytes()))
 			if err != nil || len(entries) != 1 || entries[0].Kind != replay.KindWithheld || entries[0].Type != want ||
-				!strings.HasSuffix(entries[0].Reason, ": panicked") || entries[0].Seq != 1 || report[replay.FailuresKey] != 1 {
+				!strings.HasSuffix(entries[0].Reason, ": panicked") || entries[0].Seq != 1 || report[replay.ReportFailuresKey] != 1 {
 				t.Errorf("report %v and recording %+v, %v; want one withheld line and one failure", report, entries, err)
 			}
-			err = replay.Approve(recordings.Stage(t, out.Bytes(), report), replay.Approver)
+			err = replay.ApproveReview(recordings.Stage(t, out.Bytes(), report), replay.ReviewApprover)
 			if err == nil || !strings.Contains(err.Error(), "1 withheld line types and 1 anomalies") {
 				t.Errorf("a recording with a hole was not refused for it: %v", err)
 			}
@@ -413,10 +413,10 @@ func TestATapThatPanicsTwiceLeavesAGapThatCannotBeApproved(t *testing.T) {
 	if err != nil || len(entries) != 1 || entries[0].Kind != replay.KindEvent || entries[0].Seq != 2 {
 		t.Fatalf("recording %+v, %v; want the next event after a gap", entries, err)
 	}
-	if report[replay.FailuresKey] != 1 {
+	if report[replay.ReportFailuresKey] != 1 {
 		t.Errorf("report = %v; want the lost observation counted", report)
 	}
-	err = replay.Approve(recordings.Stage(t, out.Bytes(), report), replay.Approver)
+	err = replay.ApproveReview(recordings.Stage(t, out.Bytes(), report), replay.ReviewApprover)
 	if err == nil || !strings.Contains(err.Error(), "0 withheld line types and 1 anomalies") {
 		t.Errorf("a recording with a gap was not refused for it: %v", err)
 	}

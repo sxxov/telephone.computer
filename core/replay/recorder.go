@@ -1,35 +1,11 @@
 package replay
 
 import (
-	"bufio"
-	"bytes"
-	"encoding/json"
-	"errors"
-	"fmt"
 	"io"
 	"reflect"
 	"sync"
 	"time"
 )
-
-// FormatVersion is the recording format's version, on every line.
-const FormatVersion = 1
-
-// maxLine bounds one line when a recording is read back: a history chunk of
-// a large account runs to a few megabytes.
-const maxLine = 256 << 20
-
-// Line is one recorded observation. A recording is these lines, one JSON
-// object per line, in the order they were observed.
-type Line struct {
-	Version int    `json:"v"`
-	Seq     int    `json:"seq"`
-	AtMS    int64  `json:"at_ms"` // since the recording started
-	Kind    string `json:"kind"`
-	Type    string `json:"type"` // the Go type, for example "*events.Message"
-	Reason  string `json:"reason,omitempty"`
-	Value   any    `json:"value,omitempty"`
-}
 
 // Recorder scrubs each observed value and appends it to a recording. Nothing
 // is written before it is scrubbed: the raw value lives only for the call.
@@ -79,13 +55,13 @@ func (r *Recorder) Withhold(kind string, value any, reason string) error {
 	return r.write(withheld(r.line(kind, value), reason))
 }
 
-func (r *Recorder) line(kind string, value any) Line {
-	return Line{Version: FormatVersion, Seq: r.seq, AtMS: time.Since(r.start).Milliseconds(), Kind: kind, Type: typeTag(value)}
+func (r *Recorder) line(kind string, value any) RecordingLine {
+	return RecordingLine{Version: RecordingVersion, Seq: r.seq, AtMS: time.Since(r.start).Milliseconds(), Kind: kind, Type: formatTypeTag(value)}
 }
 
 // withheld turns a line into the withheld line that stands for it: its type,
 // and its kind with why, never its value.
-func withheld(line Line, reason string) Line {
+func withheld(line RecordingLine, reason string) RecordingLine {
 	line.Kind, line.Reason, line.Value = KindWithheld, line.Kind+": "+reason, nil
 	return line
 }
@@ -94,9 +70,9 @@ func withheld(line Line, reason string) Line {
 // even if it never lands (its write failed or panicked), so the review sees
 // the gap; a value whose scrub panicked never reaches it, and the withheld
 // line that marks it takes its number.
-func (r *Recorder) write(line Line) error {
+func (r *Recorder) write(line RecordingLine) error {
 	r.seq++
-	data, err := marshalLine(line)
+	data, err := marshalRecordingLine(line)
 	if err == nil {
 		_, err = r.out.Write(data)
 	}
@@ -108,91 +84,4 @@ func (r *Recorder) Report() map[string]int {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.scrub.Report()
-}
-
-func marshalLine(line Line) ([]byte, error) {
-	var out bytes.Buffer
-	encoder := json.NewEncoder(&out)
-	encoder.SetEscapeHTML(false)
-	err := encoder.Encode(line)
-	return out.Bytes(), err
-}
-
-// Entry is one line read back, with its value decoded into the type it was
-// recorded as (nil for a withheld line).
-type Entry struct {
-	Line
-	Decoded any
-}
-
-// ReadRecording reads a recording back into typed values, ready for a player
-// to hand to the protocol library's interface. A line that does not decode
-// fails the whole recording, named by its number and the stage that refused
-// it, never by what it holds.
-func ReadRecording(in io.Reader) ([]Entry, error) {
-	var entries []Entry
-	err := eachLine(in, func(n int, raw []byte) error {
-		entry, err := readLine(raw)
-		if err != nil {
-			return fmt.Errorf("replay: line %d: %w", n, err)
-		}
-		entries = append(entries, entry)
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	return entries, nil
-}
-
-// eachLine hands each line of a recording to fn, numbered from 1, until fn
-// fails. A line is bounded by maxLine; raw is valid only during the call.
-func eachLine(in io.Reader, fn func(n int, raw []byte) error) error {
-	scanner := bufio.NewScanner(in)
-	scanner.Buffer(make([]byte, 64<<10), maxLine)
-	for n := 1; scanner.Scan(); n++ {
-		if err := fn(n, scanner.Bytes()); err != nil {
-			return err
-		}
-	}
-	return scanner.Err()
-}
-
-// A line that does not decode is refused by the stage that refused it, never
-// by what it holds: the decoders' own errors quote the line (a JSON
-// character, a key, a type's name, a time's or a number's text), and a
-// recording is read where its content must not travel.
-var (
-	errNotJSON  = errors.New("not one JSON value")
-	errNotLine  = errors.New("not a line of the format")
-	errVersion  = fmt.Errorf("not format version %d", FormatVersion)
-	errUnlisted = errors.New("a type the format does not list")
-)
-
-// readLine decodes one line of a recording. Its errors quote nothing of it.
-func readLine(raw []byte) (Entry, error) {
-	var line Line
-	data, err := parseJSON(raw)
-	if err != nil {
-		return Entry{}, errNotJSON
-	}
-	if err := json.Unmarshal(raw, &line); err != nil {
-		return Entry{}, errNotLine
-	}
-	if line.Version != FormatVersion {
-		return Entry{}, errVersion
-	}
-	if line.Kind == KindWithheld {
-		return Entry{Line: line}, nil
-	}
-	t, ok := recordedTypes[line.Type]
-	if !ok {
-		return Entry{}, errUnlisted
-	}
-	value, err := decode(t, data.(map[string]any)["value"])
-	if err != nil {
-		return Entry{}, fmt.Errorf("a value that does not decode as the listed %s", t)
-	}
-	line.Value = nil
-	return Entry{Line: line, Decoded: value.Interface()}, nil
 }

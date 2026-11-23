@@ -30,7 +30,7 @@ import (
 // person must still judge (values kept verbatim, mapped JIDs, masked names)
 // is listed in full too.
 type Review struct {
-	Digest      string // the recording's digest (ReviewedDigest), which its stamp holds
+	Digest      string // the recording's digest (HashForReview), which its stamp holds
 	Lines       int
 	ByType      map[string]int
 	Withheld    map[string]int
@@ -52,7 +52,7 @@ type Review struct {
 // previous is not nil.
 func ReviewRecording(recording, previous []byte) (Review, error) {
 	review := Review{ByType: map[string]int{}, Withheld: map[string]int{}}
-	sum, err := ReviewedDigest(recording)
+	sum, err := HashForReview(recording)
 	if err != nil {
 		return review, err
 	}
@@ -62,10 +62,10 @@ func ReviewRecording(recording, previous []byte) (Review, error) {
 		return review, err
 	}
 	checks := newAudit()
-	walk := walker{leaf: checks, book: secretBook{}}
+	walk := valueWalk{leaf: checks, book: sealedBook{}}
 	next := 0 // the recorder numbers each line it attempts, from 0
 	for i, raw := range lines {
-		entry, err := readLine(raw)
+		entry, err := readRecordingLine(raw)
 		if err != nil {
 			return review, fmt.Errorf("replay: line %d: %w", i+1, err)
 		}
@@ -79,7 +79,7 @@ func ReviewRecording(recording, previous []byte) (Review, error) {
 		if entry.Kind == KindWithheld {
 			review.Withheld[entry.Type+" ("+entry.Reason+")"]++
 		}
-		walk.value(entry.Decoded)
+		walk.walkValue(entry.Decoded)
 		if !canonical(raw, entry) {
 			checks.anomalies = append(checks.anomalies, fmt.Sprintf(
 				"line %d: holds more than its type, or not in the recorder's encoding", i+1))
@@ -96,8 +96,8 @@ func ReviewRecording(recording, previous []byte) (Review, error) {
 // canonical reports whether a line is exactly what the recorder writes for
 // the value it decodes to, so nothing in it escaped the walk: a field its
 // type does not have, a value a decoder ignores.
-func canonical(raw []byte, entry Entry) bool {
-	line := entry.Line
+func canonical(raw []byte, entry RecordingEntry) bool {
+	line := entry.RecordingLine
 	if entry.Decoded != nil {
 		encoded, err := encode(reflect.ValueOf(entry.Decoded))
 		if err != nil {
@@ -105,14 +105,14 @@ func canonical(raw []byte, entry Entry) bool {
 		}
 		line.Value = encoded
 	}
-	again, err := marshalLine(line)
+	again, err := marshalRecordingLine(line)
 	return err == nil && bytes.Equal(bytes.TrimSuffix(again, []byte("\n")), raw)
 }
 
 // splitLines copies out a recording's lines, as eachLine reads them.
 func splitLines(recording []byte) ([][]byte, error) {
 	var lines [][]byte
-	err := eachLine(bytes.NewReader(recording), func(_ int, raw []byte) error {
+	err := visitRecordingLines(bytes.NewReader(recording), func(_ int, raw []byte) error {
 		lines = append(lines, append([]byte(nil), raw...))
 		return nil
 	})
@@ -127,7 +127,7 @@ func (r *Review) compare(lines [][]byte, previous []byte) {
 	}
 	seen := map[string]int{}
 	for _, raw := range before {
-		var line Line
+		var line RecordingLine
 		if json.Unmarshal(raw, &line) == nil {
 			r.Previous[line.Kind+" "+line.Type]++
 		}
@@ -149,7 +149,7 @@ func (r *Review) compare(lines [][]byte, previous []byte) {
 // withoutClock is a line without its sequence number and time, so a line
 // that only moved is not counted as changed.
 func withoutClock(raw []byte) []byte {
-	var line Line
+	var line RecordingLine
 	if json.Unmarshal(raw, &line) != nil {
 		return raw
 	}
@@ -165,8 +165,8 @@ func withoutClock(raw []byte) []byte {
 func (r Review) String() string {
 	var out strings.Builder
 	fmt.Fprintf(&out, "recording digest %s, %d lines\n", r.Digest, r.Lines)
-	writeCounts(&out, "lines by kind and type", r.ByType)
-	writeCounts(&out, "WITHHELD lines (not recorded; explain before committing)", r.Withheld)
+	writeReviewCounts(&out, "lines by kind and type", r.ByType)
+	writeReviewCounts(&out, "WITHHELD lines (not recorded; explain before committing)", r.Withheld)
 	if len(r.Anomalies) > 0 {
 		fmt.Fprintf(&out, "ANOMALIES: %d values no scrub writes; fix the scrubber and record again (approval refuses):\n", len(r.Anomalies))
 		for _, anomaly := range r.Anomalies {
@@ -175,19 +175,19 @@ func (r Review) String() string {
 	}
 	fmt.Fprintf(&out, "scrubbed values: %d filler text, %d masked ids and secrets, %d keyed bytes, %d times on the %d epoch\n",
 		r.Text, r.Masked, r.Secrets, r.Times, Epoch.Year())
-	writeCounts(&out, "kept verbatim, by field (all on the reviewed list; check none is a real name, word or number)", r.Tokens)
-	writeCounts(&out, "mapped JIDs (check none is a real number)", r.JIDs)
-	writeCounts(&out, "masked names (letters drawn by key; check none is a real name)", r.Names)
+	writeReviewCounts(&out, "kept verbatim, by field (all on the reviewed list; check none is a real name, word or number)", r.Tokens)
+	writeReviewCounts(&out, "mapped JIDs (check none is a real number)", r.JIDs)
+	writeReviewCounts(&out, "masked names (letters drawn by key; check none is a real name)", r.Names)
 	if r.HasPrevious {
 		fmt.Fprintf(&out, "against the committed recording: %d lines added, %d removed\n", r.Added, r.Removed)
-		writeCounts(&out, "committed recording by kind and type", r.Previous)
+		writeReviewCounts(&out, "committed recording by kind and type", r.Previous)
 	}
 	return out.String()
 }
 
-// writeCounts writes counts under title, a line per key in order, or nothing when there are none: the one writer of
-// the review's counts and the recorder report's.
-func writeCounts(out *strings.Builder, title string, counts map[string]int) {
+// writeReviewCounts writes counts under title, a line per key in order, or nothing when there are none: the one writer
+// of the review's counts and the recorder report's.
+func writeReviewCounts(out *strings.Builder, title string, counts map[string]int) {
 	if len(counts) == 0 {
 		return
 	}
@@ -197,36 +197,36 @@ func writeCounts(out *strings.Builder, title string, counts map[string]int) {
 	}
 }
 
-// ReviewedDigest is the digest a stamp holds of a recording's exact bytes: shared/digest's, under its own domain. A
+// HashForReview returns the digest a stamp holds of a recording's exact bytes: shared/digest's, under its own domain. A
 // recording is UTF-8, as the recorder writes it; any other bytes are refused, because the digest reads invalid UTF-8 as
 // U+FFFD, and two recordings that differ there would share a stamp.
-func ReviewedDigest(recording []byte) (string, error) {
+func HashForReview(recording []byte) (string, error) {
 	if !utf8.Valid(recording) {
 		return "", errors.New("replay: the recording is not UTF-8, as the recorder writes one")
 	}
 	return digest.Sum(digest.ReviewedRecording, string(recording)), nil
 }
 
-// Stamp records that a person reviewed a recording's summary and approved
+// ReviewStamp records that a person reviewed a recording's summary and approved
 // these exact bytes for commit. It sits next to the recording, as
 // <recording>.review.
-type Stamp struct {
+type ReviewStamp struct {
 	Digest   string `json:"digest"` // ReviewedDigest of the recording
 	Reviewer string `json:"reviewer"`
 	Reviewed string `json:"reviewed"`
 }
 
-// Approver is the one reviewer whose stamp lets a recording be committed:
+// ReviewApprover is the one reviewer whose stamp lets a recording be committed:
 // the security engineer, who owns the scrubber's guarantees. Adding another
 // is a change the security engineer reviews.
-const Approver = "security-engineer"
+const ReviewApprover = "security-engineer"
 
-// Approve stamps the recording at path as reviewed by reviewer, who must be
+// ApproveReview stamps the recording at path as reviewed by reviewer, who must be
 // the Approver. It refuses a recording with withheld lines or any anomaly,
 // and one whose report (layout.ReportPath) is missing, does not count lost
 // observations, or counts any: an observation lost at the recording's end
 // leaves no gap in the line numbers, and the report is its one trace.
-func Approve(path, reviewer string) error {
+func ApproveReview(path, reviewer string) error {
 	recording, err := os.ReadFile(path)
 	if err != nil {
 		return err
@@ -236,8 +236,8 @@ func Approve(path, reviewer string) error {
 		return err
 	}
 	switch {
-	case reviewer != Approver:
-		return fmt.Errorf("replay: only %s approves a recording, not %q", Approver, reviewer)
+	case reviewer != ReviewApprover:
+		return fmt.Errorf("replay: only %s approves a recording, not %q", ReviewApprover, reviewer)
 	case len(review.Withheld) > 0 || len(review.Anomalies) > 0:
 		return fmt.Errorf("replay: the recording has %d withheld line types and %d anomalies; fix them before approving",
 			len(review.Withheld), len(review.Anomalies))
@@ -248,18 +248,18 @@ func Approve(path, reviewer string) error {
 	return writeStamp(path, review.Digest, reviewer)
 }
 
-// ApproveOutput stamps a file of output made from reviewed recordings, such as a replay's golden, as reviewed by
-// reviewer, who must be the Approver: the stamp CheckReviewed reads, for the file's exact bytes. Nothing decodes such
-// a file, so the reviewer reads it whole, as the review command prints it.
-func ApproveOutput(path, reviewer string) error {
-	if reviewer != Approver {
-		return fmt.Errorf("replay: only %s approves output made from a recording, not %q", Approver, reviewer)
+// ApproveReviewOutput stamps a file of output made from reviewed recordings, such as a replay's golden, as reviewed by
+// reviewer, who must be the ReviewApprover: the stamp CheckReviewed reads, for the file's exact bytes. Nothing decodes
+// such a file, so the reviewer reads it whole, as the review command prints it.
+func ApproveReviewOutput(path, reviewer string) error {
+	if reviewer != ReviewApprover {
+		return fmt.Errorf("replay: only %s approves output made from a recording, not %q", ReviewApprover, reviewer)
 	}
 	output, err := os.ReadFile(path)
 	if err != nil {
 		return err
 	}
-	sum, err := ReviewedDigest(output)
+	sum, err := HashForReview(output)
 	if err != nil {
 		return err
 	}
@@ -268,7 +268,7 @@ func ApproveOutput(path, reviewer string) error {
 
 // writeStamp writes the stamp of the file at path, whose digest is sum, beside it, dated today in UTC.
 func writeStamp(path, sum, reviewer string) error {
-	stamp, err := encodeStamp(Stamp{Digest: sum, Reviewer: reviewer, Reviewed: time.Now().UTC().Format(time.DateOnly)})
+	stamp, err := encodeStamp(ReviewStamp{Digest: sum, Reviewer: reviewer, Reviewed: time.Now().UTC().Format(time.DateOnly)})
 	if err != nil {
 		return err
 	}
@@ -276,7 +276,7 @@ func writeStamp(path, sum, reviewer string) error {
 }
 
 // encodeStamp is a stamp's file as the review tool writes it: the Stamp, indented, and a newline.
-func encodeStamp(stamp Stamp) ([]byte, error) {
+func encodeStamp(stamp ReviewStamp) ([]byte, error) {
 	encoded, err := json.MarshalIndent(stamp, "", "  ")
 	if err != nil {
 		return nil, err
@@ -293,7 +293,7 @@ func checkReport(path string) error {
 	} else if err != nil {
 		return err
 	}
-	switch lost, counted := report[FailuresKey]; {
+	switch lost, counted := report[ReportFailuresKey]; {
 	case !counted:
 		return errors.New("replay: the recorder report does not count lost observations")
 	case lost != 0:
@@ -305,29 +305,29 @@ func checkReport(path string) error {
 // readStamp reads the stamp of the file at path, beside it: exactly the bytes the review tool writes for the Stamp it
 // decodes to (encodeStamp), so a stamp's file holds nothing the tool did not write: no other field, no key twice
 // (whose decoder keeps the last), nothing after it.
-func readStamp(path string) (Stamp, error) {
+func readStamp(path string) (ReviewStamp, error) {
 	raw, err := os.ReadFile(path + layout.StampSuffix)
 	if err != nil {
-		return Stamp{}, err
+		return ReviewStamp{}, err
 	}
-	var stamp Stamp
+	var stamp ReviewStamp
 	if err := json.Unmarshal(raw, &stamp); err != nil {
-		return Stamp{}, fmt.Errorf("replay: %s is no stamp: %w", path+layout.StampSuffix, err)
+		return ReviewStamp{}, fmt.Errorf("replay: %s is no stamp: %w", path+layout.StampSuffix, err)
 	}
 	written, err := encodeStamp(stamp)
 	if err != nil {
-		return Stamp{}, err
+		return ReviewStamp{}, err
 	}
 	if !bytes.Equal(raw, written) {
-		return Stamp{}, fmt.Errorf("replay: %s is not a stamp as the review tool writes one", path+layout.StampSuffix)
+		return ReviewStamp{}, fmt.Errorf("replay: %s is not a stamp as the review tool writes one", path+layout.StampSuffix)
 	}
 	return stamp, nil
 }
 
-// CheckReviewed reports whether the file at path, a recording or output made
-// from one (ApproveOutput), carries the Approver's dated stamp for its exact
+// CheckReview reports whether the file at path, a recording or output made
+// from one (ApproveReviewOutput), carries the Approver's dated stamp for its exact
 // bytes.
-func CheckReviewed(path string) error {
+func CheckReview(path string) error {
 	recording, err := os.ReadFile(path)
 	if err != nil {
 		return err
@@ -338,12 +338,12 @@ func CheckReviewed(path string) error {
 	} else if err != nil {
 		return err
 	}
-	sum, err := ReviewedDigest(recording)
+	sum, err := HashForReview(recording)
 	if err != nil {
 		return err
 	}
-	if _, err := time.Parse(time.DateOnly, stamp.Reviewed); stamp.Reviewer != Approver || err != nil {
-		return fmt.Errorf("replay: %s is stamped by %q on %q, not by %s on a date", path, stamp.Reviewer, stamp.Reviewed, Approver)
+	if _, err := time.Parse(time.DateOnly, stamp.Reviewed); stamp.Reviewer != ReviewApprover || err != nil {
+		return fmt.Errorf("replay: %s is stamped by %q on %q, not by %s on a date", path, stamp.Reviewer, stamp.Reviewed, ReviewApprover)
 	}
 	if stamp.Digest != sum {
 		return fmt.Errorf("replay: %s changed since %s reviewed it", path, stamp.Reviewer)

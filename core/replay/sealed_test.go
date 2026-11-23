@@ -199,7 +199,7 @@ func realSecretsSurviving(t *testing.T, original, change *events.Message) []stri
 	for _, slot := range sealedSlots(change) {
 		unscrubbed = append(unscrubbed, *slot.payload)
 	}
-	return survivingSecrets(unscrubbed, tokens(out))
+	return findSurvivingSecrets(unscrubbed, listTokens(out))
 }
 
 // sealedChange is one kind of change that seals its content: how it is made from its original, and how whatsmeow
@@ -282,7 +282,7 @@ func TestASealedPayloadWhoseOriginalSenderWhatsmeowRefusesStaysKeyedBytes(t *tes
 		t.Errorf("the report counts %d payloads sealed again, want none", sealed)
 	}
 	if got, want := scrubbed.Message.GetEncReactionMessage().GetEncPayload(),
-		scrubber.secretBytes(change.Message.GetEncReactionMessage().GetEncPayload()); !reflect.DeepEqual(got, want) {
+		scrubber.mapSecretBytes(change.Message.GetEncReactionMessage().GetEncPayload()); !reflect.DeepEqual(got, want) {
 		t.Error("the payload is not keyed bytes of itself")
 	}
 }
@@ -321,7 +321,7 @@ func TestASealedPayloadWhoseOriginalWasNotSeenStaysKeyedBytes(t *testing.T) {
 		t.Error("a payload the scrubber could not open was opened after the scrub")
 	}
 	if got, want := scrubbed.Message.GetSecretEncryptedMessage().GetEncPayload(),
-		scrubber.secretBytes(edit.Message.GetSecretEncryptedMessage().GetEncPayload()); !reflect.DeepEqual(got, want) {
+		scrubber.mapSecretBytes(edit.Message.GetSecretEncryptedMessage().GetEncPayload()); !reflect.DeepEqual(got, want) {
 		t.Error("the payload is not keyed bytes of itself")
 	}
 }
@@ -375,7 +375,7 @@ func recordingOf(t *testing.T, values ...any) []byte {
 		if err != nil {
 			t.Fatal(err)
 		}
-		line, err := marshalLine(Line{Version: FormatVersion, Seq: seq, Kind: KindEvent, Type: typeTag(value), Value: tree})
+		line, err := marshalRecordingLine(RecordingLine{Version: RecordingVersion, Seq: seq, Kind: KindEvent, Type: formatTypeTag(value), Value: tree})
 		if err != nil {
 			t.Fatal(err)
 		}

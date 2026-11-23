@@ -31,7 +31,7 @@ import (
 func TestEveryCommittedRecordingIsReviewed(t *testing.T) {
 	t.Parallel()
 	recordings.CheckEach(t, func(t *testing.T, path string, _ []byte) {
-		if err := CheckReviewed(path); err != nil {
+		if err := CheckReview(path); err != nil {
 			t.Error(err)
 		}
 	})
@@ -71,7 +71,7 @@ func unstampedOutput(testdata string, lists []string) ([]string, error) {
 			covered := strings.TrimSuffix(path, layout.StampSuffix)
 			if _, err := os.Stat(covered); err != nil {
 				problems = append(problems, path+": a stamp with no file beside it")
-			} else if err := CheckReviewed(covered); err != nil {
+			} else if err := CheckReview(covered); err != nil {
 				problems = append(problems, err.Error())
 			}
 		case filepath.Dir(path) == filepath.Clean(testdata):
@@ -108,8 +108,8 @@ func TestEveryReplayGoldenCarriesTheApproversStamp(t *testing.T) {
 	for _, path := range []string{stamped, unstamped, stale, stray, strayText, doubled, widened, trailed, staleList} {
 		err = errors.Join(err, os.WriteFile(path, []byte("a\n"), 0o600))
 	}
-	err = errors.Join(err, ApproveOutput(stamped, Approver), ApproveOutput(stale, Approver),
-		ApproveOutput(staleList, Approver), os.WriteFile(stale, []byte("c\n"), 0o600),
+	err = errors.Join(err, ApproveReviewOutput(stamped, ReviewApprover), ApproveReviewOutput(stale, ReviewApprover),
+		ApproveReviewOutput(staleList, ReviewApprover), os.WriteFile(stale, []byte("c\n"), 0o600),
 		os.WriteFile(staleList, []byte("a list, changed\n"), 0o600))
 	stamp, readErr := os.ReadFile(stamped + layout.StampSuffix)
 	var fields map[string]any
@@ -150,14 +150,14 @@ func rewrite(recording []byte, change func(value any)) ([]byte, error) {
 	}
 	var out bytes.Buffer
 	for _, entry := range entries {
-		line := entry.Line
+		line := entry.RecordingLine
 		if entry.Decoded != nil {
 			change(entry.Decoded)
 			if line.Value, err = encode(reflect.ValueOf(entry.Decoded)); err != nil {
 				return nil, err
 			}
 		}
-		raw, err := marshalLine(line)
+		raw, err := marshalRecordingLine(line)
 		if err != nil {
 			return nil, err
 		}
@@ -294,7 +294,7 @@ func TestTheReviewFlagsEveryValueNoScrubWrites(t *testing.T) {
 	if len(review.Anomalies) != 7 {
 		t.Errorf("%d anomalies, want 7:\n%s", len(review.Anomalies), strings.Join(review.Anomalies, "\n"))
 	}
-	if Approve(recordings.Stage(t, leaked, cleanReport), Approver) == nil {
+	if ApproveReview(recordings.Stage(t, leaked, cleanReport), ReviewApprover) == nil {
 		t.Fatal("a recording with anomalies was approved")
 	}
 }
@@ -326,14 +326,14 @@ func TestAKeptValueOutsideTheReviewedListsIsAnAnomaly(t *testing.T) {
 	checks := newAudit()
 	checks.kept, checks.sizes = map[string]bool{}, map[string]bool{}
 	image := &waE2E.ImageMessage{Mimetype: proto.String("image/jpeg"), FileLength: proto.Uint64(1_500_000_000)}
-	walker{leaf: checks}.value(image)
+	valueWalk{leaf: checks}.walkValue(image)
 	if len(checks.anomalies) != 2 {
 		t.Fatalf("anomalies: %q", checks.anomalies)
 	}
 }
 
 // cleanReport is the report of a recording whose recorder lost nothing.
-var cleanReport = map[string]int{FailuresKey: 0}
+var cleanReport = map[string]int{ReportFailuresKey: 0}
 
 // A recorder's report reads as the review's summary does, by one writer: what was kept verbatim or as a size and what
 // was dropped, each counted by field, then the observations lost. What was mapped or turned into filler is the
@@ -342,7 +342,7 @@ func TestARecorderReportReadsAsCountsByField(t *testing.T) {
 	t.Parallel()
 	got := ReviewReport(map[string]int{
 		"keep types.MessageInfo.Type": 3, "size WAWebProtobufsE2E.ImageMessage.fileLength": 1,
-		"drop WAWebProtobufsE2E.Message.unknown": 2, "id types.MessageInfo.ID": 9, FailuresKey: 1,
+		"drop WAWebProtobufsE2E.Message.unknown": 2, "id types.MessageInfo.ID": 9, ReportFailuresKey: 1,
 	}).String()
 	want := "recorder report:\n" +
 		"kept verbatim:\n       3  types.MessageInfo.Type\n" +
@@ -361,16 +361,16 @@ func TestApproveNeedsACleanRecorderReport(t *testing.T) {
 	t.Parallel()
 	for name, report := range map[string]map[string]int{
 		"no report":              nil,
-		"a lost line":            {FailuresKey: 1},
+		"a lost line":            {ReportFailuresKey: 1},
 		"a report with no count": {"emoji WAWebProtobufsE2E.ReactionMessage.text": 2},
 		"a clean report":         cleanReport,
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			path := recordings.Stage(t, recordings.ReadCase(t, whatsApp, "app-send-audio"), report)
-			err := Approve(path, Approver)
+			err := ApproveReview(path, ReviewApprover)
 			clean := name == "a clean report"
-			if clean != (err == nil) || clean != (CheckReviewed(path) == nil) {
+			if clean != (err == nil) || clean != (CheckReview(path) == nil) {
 				t.Errorf("Approve = %v; want a stamp only beside a clean report", err)
 			}
 		})
@@ -380,16 +380,16 @@ func TestApproveNeedsACleanRecorderReport(t *testing.T) {
 func TestAStampCoversExactlyTheReviewedBytes(t *testing.T) {
 	t.Parallel()
 	path := recordings.Stage(t, recordings.ReadCase(t, whatsApp, "app-send-audio"), cleanReport)
-	if CheckReviewed(path) == nil {
+	if CheckReview(path) == nil {
 		t.Fatal("an unstamped recording passed")
 	}
-	if Approve(path, "") == nil {
+	if ApproveReview(path, "") == nil {
 		t.Fatal("a stamp without a reviewer was written")
 	}
-	if err := Approve(path, Approver); err != nil {
+	if err := ApproveReview(path, ReviewApprover); err != nil {
 		t.Fatal(err)
 	}
-	if err := CheckReviewed(path); err != nil {
+	if err := CheckReview(path); err != nil {
 		t.Fatal(err)
 	}
 	file, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
@@ -402,7 +402,7 @@ func TestAStampCoversExactlyTheReviewedBytes(t *testing.T) {
 	if err := file.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if CheckReviewed(path) == nil {
+	if CheckReview(path) == nil {
 		t.Fatal("a recording changed after its review passed")
 	}
 }
@@ -413,17 +413,17 @@ func TestAStampForUFFFDDoesNotCoverAByteThatIsNotUTF8(t *testing.T) {
 	t.Parallel()
 	recording := recordings.ReadCase(t, whatsApp, "app-send-audio")
 	path := recordings.Stage(t, recording, cleanReport)
-	reviewed, err := ReviewedDigest(append(bytes.Clone(recording), "\uFFFD"...))
+	reviewed, err := HashForReview(append(bytes.Clone(recording), "\uFFFD"...))
 	if err != nil {
 		t.Fatal(err)
 	}
-	stamp, err := encodeStamp(Stamp{Digest: reviewed, Reviewer: Approver, Reviewed: "2026-11-03"})
+	stamp, err := encodeStamp(ReviewStamp{Digest: reviewed, Reviewer: ReviewApprover, Reviewed: "2026-11-03"})
 	err = errors.Join(err, os.WriteFile(path+layout.StampSuffix, stamp, 0o600))
 	for _, invalid := range []byte{0xfe, 0xff} {
 		if err := errors.Join(err, os.WriteFile(path, append(bytes.Clone(recording), invalid), 0o600)); err != nil {
 			t.Fatal(err)
 		}
-		if err := CheckReviewed(path); err == nil || !strings.Contains(err.Error(), "not UTF-8") {
+		if err := CheckReview(path); err == nil || !strings.Contains(err.Error(), "not UTF-8") {
 			t.Errorf("the stamp for a recording ending in U+FFFD passed one ending in the byte %#x: %v", invalid, err)
 		}
 	}
@@ -436,18 +436,18 @@ func TestOnlyTheSecurityEngineersDatedStampPasses(t *testing.T) {
 	t.Parallel()
 	recording := recordings.ReadCase(t, whatsApp, "app-send-audio")
 	path := recordings.Stage(t, recording, cleanReport)
-	if Approve(path, "mautrix-engineer") == nil {
+	if ApproveReview(path, "mautrix-engineer") == nil {
 		t.Error("the author approved their own recording")
 	}
 	review, err := ReviewRecording(recording, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, stamp := range []Stamp{
+	for _, stamp := range []ReviewStamp{
 		{Reviewer: "mautrix-engineer (author; security-engineer review pending)", Reviewed: "2026-11-03"},
 		{Reviewer: "security-engineer, mautrix-engineer", Reviewed: "2026-11-03"},
-		{Reviewer: Approver, Reviewed: "today"},
-		{Reviewer: Approver},
+		{Reviewer: ReviewApprover, Reviewed: "today"},
+		{Reviewer: ReviewApprover},
 	} {
 		stamp.Digest = review.Digest
 		encoded, err := encodeStamp(stamp)
@@ -457,7 +457,7 @@ func TestOnlyTheSecurityEngineersDatedStampPasses(t *testing.T) {
 		if err := os.WriteFile(path+layout.StampSuffix, encoded, 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if err := CheckReviewed(path); err == nil || !strings.Contains(err.Error(), "is stamped by") {
+		if err := CheckReview(path); err == nil || !strings.Contains(err.Error(), "is stamped by") {
 			t.Errorf("a stamp by %q on %q passed: %v", stamp.Reviewer, stamp.Reviewed, err)
 		}
 	}

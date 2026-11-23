@@ -95,14 +95,14 @@ func StartRecorderTap(connector *wa.WhatsAppConnector, out io.Writer) (*Recorder
 
 // Close ends the recording, so a client that connects later is not tapped, and returns the recorder's report, which
 // the caller writes beside the recording (layout.ReportPath): what the scrub did, by field, and the observations the
-// tap lost (replay.FailuresKey), never a value. Close once the connector's clients have disconnected: one still
+// tap lost (replay.ReportFailuresKey), never a value. Close once the connector's clients have disconnected: one still
 // connected would go on writing to out.
 func (tap *RecorderTap) Close() map[string]int {
 	taps.Lock()
 	delete(taps.byConnector, tap.connector)
 	taps.Unlock()
 	report := tap.recorder.Report()
-	report[replay.FailuresKey] = int(tap.failures.Load())
+	report[replay.ReportFailuresKey] = int(tap.failures.Load())
 	return report
 }
 
@@ -200,7 +200,7 @@ func (c capture) recordHistoryChunk(notice *waE2E.HistorySyncNotification) {
 			return
 		}
 	}
-	c.tap.record(replay.KindHistoryChunk, &replay.Failure{Of: replay.KindHistoryChunk, Error: replay.ErrorKind(err)})
+	c.tap.record(replay.KindHistoryChunk, &replay.Failure{Of: replay.KindHistoryChunk, Error: replay.ClassifyError(err)})
 }
 
 // decodedChunk is a fetched chunk as whatsmeow would dispatch it, with the notification that named it.
@@ -216,7 +216,7 @@ func decodedChunk(blob []byte, notice *waE2E.HistorySyncNotification) (*events.H
 // is ours, not WhatsApp's.
 func (c capture) OnMatrixEvent(event any, _ time.Duration, err error) {
 	c.tap.observe(replay.KindMatrixResult, (*replay.MatrixResult)(nil), func() {
-		c.tap.record(replay.KindMatrixResult, &replay.MatrixResult{Event: matrixEventName(event), Error: replay.ErrorKind(err)})
+		c.tap.record(replay.KindMatrixResult, &replay.MatrixResult{Event: matrixEventName(event), Error: replay.ClassifyError(err)})
 	})
 }
 

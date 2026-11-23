@@ -56,7 +56,7 @@ func TestTheFakeServesPhoneSendsThroughWhatsmeow(t *testing.T) {
 }
 
 // readRecordedCase is the named seed case's lines.
-func readRecordedCase(t *testing.T, name string) []replay.Entry {
+func readRecordedCase(t *testing.T, name string) []replay.RecordingEntry {
 	entries, err := replay.ReadRecording(bytes.NewReader(recordings.ReadCase(t, "whatsapp", name)))
 	if err != nil {
 		t.Fatal(err)
@@ -65,7 +65,7 @@ func readRecordedCase(t *testing.T, name string) []replay.Entry {
 }
 
 // findFirstMessage is the case's first Message line, the account's own, which names its phone number and LID.
-func findFirstMessage(t *testing.T, entries []replay.Entry) *events.Message {
+func findFirstMessage(t *testing.T, entries []replay.RecordingEntry) *events.Message {
 	for _, entry := range entries {
 		if message, ok := entry.Decoded.(*events.Message); ok {
 			return message
@@ -76,7 +76,7 @@ func findFirstMessage(t *testing.T, entries []replay.Entry) *events.Message {
 }
 
 // findRecordedCompanion is the recording client's own LID, with its device, as the case's first send names it.
-func findRecordedCompanion(t *testing.T, entries []replay.Entry) types.JID {
+func findRecordedCompanion(t *testing.T, entries []replay.RecordingEntry) types.JID {
 	for _, entry := range entries {
 		if send, ok := entry.Decoded.(*replay.SendResult); ok && send.Response.Sender.Server == types.HiddenUserServer {
 			return send.Response.Sender
@@ -98,7 +98,7 @@ type phoneSends struct {
 
 // serve has the fake do what makes the client dispatch entry's event, then takes that event. A kind it cannot serve
 // fails, named.
-func (p *phoneSends) serve(entry replay.Entry) {
+func (p *phoneSends) serve(entry replay.RecordingEntry) {
 	p.t.Helper()
 	to := p.client.Store.GetJID()
 	var err error
@@ -135,7 +135,7 @@ func (p *phoneSends) serve(entry replay.Entry) {
 }
 
 // take takes the event the client dispatched for entry, checks it equals the line, and hands it to the matrix.
-func (p *phoneSends) take(entry replay.Entry) {
+func (p *phoneSends) take(entry replay.RecordingEntry) {
 	p.t.Helper()
 	event, err := p.seen.Take(entry.Decoded)
 	if err != nil {
@@ -150,7 +150,7 @@ func (p *phoneSends) take(entry replay.Entry) {
 // send has the client send the line's message as it did, with the line's ID, and the fake acknowledge it as it was; the
 // client's response equals the line's, and the account's phone opens the message it was sent. The recorded message
 // secret is key material, so it is not sent: whatsmeow makes the message's keys itself.
-func (p *phoneSends) send(entry replay.Entry, line *replay.SendResult) {
+func (p *phoneSends) send(entry replay.RecordingEntry, line *replay.SendResult) {
 	p.t.Helper()
 	message := proto.CloneOf(line.Message)
 	if context := message.GetMessageContextInfo(); context != nil {

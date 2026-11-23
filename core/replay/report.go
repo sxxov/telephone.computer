@@ -9,9 +9,9 @@ import (
 	"telephone.computer/core/replay/layout"
 )
 
-// FailuresKey is the report entry that counts the observations a recorder
+// ReportFailuresKey is the report entry that counts the observations a recorder
 // lost: a line it could not write, a tap call that panicked.
-const FailuresKey = "recorder failures"
+const ReportFailuresKey = "recorder failures"
 
 // ReadReport reads the recorder's report of the recording at path
 // (layout.ReportPath): a count per entry, as the recorder wrote it. A missing report is an error that
@@ -35,7 +35,7 @@ type ReportFindings struct {
 	Kept     map[string]int // strings kept verbatim: a token, a MIME type, an emoji
 	Sizes    map[string]int // integers of a time's magnitude kept as a file's size
 	Dropped  map[string]int // values dropped: unknown fields, values past the depth bound
-	Failures int            // observations the recorder lost (FailuresKey)
+	Failures int            // observations the recorder lost (ReportFailuresKey)
 }
 
 // String is the findings as a reviewer reads them beside the review's summary: each count by field, then the
@@ -43,9 +43,9 @@ type ReportFindings struct {
 func (f ReportFindings) String() string {
 	var out strings.Builder
 	out.WriteString("recorder report:\n")
-	writeCounts(&out, "kept verbatim", f.Kept)
-	writeCounts(&out, "kept as a size", f.Sizes)
-	writeCounts(&out, "dropped", f.Dropped)
+	writeReviewCounts(&out, "kept verbatim", f.Kept)
+	writeReviewCounts(&out, "kept as a size", f.Sizes)
+	writeReviewCounts(&out, "dropped", f.Dropped)
 	fmt.Fprintf(&out, "observations lost: %d\n", f.Failures)
 	return out.String()
 }
@@ -54,7 +54,7 @@ func (f ReportFindings) String() string {
 // FailuresKey) the entries a reviewer must see.
 func ReviewReport(report map[string]int) ReportFindings {
 	findings := ReportFindings{
-		Kept: map[string]int{}, Sizes: map[string]int{}, Dropped: map[string]int{}, Failures: report[FailuresKey],
+		Kept: map[string]int{}, Sizes: map[string]int{}, Dropped: map[string]int{}, Failures: report[ReportFailuresKey],
 	}
 	for entry, count := range report {
 		rule, path, _ := strings.Cut(entry, " ")

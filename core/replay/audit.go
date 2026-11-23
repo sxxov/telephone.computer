@@ -82,15 +82,15 @@ func (a *audit) str(value string, f field) string {
 		a.jids[value]++
 	case fillText:
 		a.text++
-		a.alphabet(f.path, value, inTextAlphabet, "filler text")
+		a.alphabet(f.path, value, isInTextAlphabet, "filler text")
 	case mapName:
 		a.names[value]++
-		a.alphabet(f.path, value, inMaskAlphabet, "a masked name")
+		a.alphabet(f.path, value, isInMaskAlphabet, "a masked name")
 	case mapID, mapSecret, rebaseTime, keepSize, zeroValue, dropValue, nestedSync, sealedAgain, errorKind:
 		fallthrough
 	default:
 		a.masked++
-		a.alphabet(f.path, value, inMaskAlphabet, "a masked value")
+		a.alphabet(f.path, value, isInMaskAlphabet, "a masked value")
 	}
 	return value
 }
@@ -113,10 +113,10 @@ func (a *audit) alphabet(path, value string, allowed func(rune) bool, what strin
 }
 
 func (a *audit) mapKey(key, path string) string {
-	if validated(keepToken, key) == keepToken {
+	if validateRule(keepToken, key) == keepToken {
 		a.token(path, key)
 	} else {
-		a.alphabet(path, key, inTextAlphabet, "filler text")
+		a.alphabet(path, key, isInTextAlphabet, "filler text")
 	}
 	return key
 }
@@ -125,7 +125,7 @@ func (a *audit) mapKey(key, path string) string {
 // before an id's name, is decided in one place: a zeroed field holds 0, an id anything, and any other integer no real
 // time, unless the reviewed list makes its field a size.
 func (a *audit) integer(n int64, f field, limit uint64) int64 {
-	switch integerRule(f, n, limit) {
+	switch classifyInteger(f, n, limit) {
 	case zeroValue:
 		a.notZero(f, strconv.FormatInt(n, 10))
 	case mapID:
@@ -160,7 +160,7 @@ func (a *audit) unsigned(n uint64, f field, limit uint64) uint64 {
 		a.integer(int64(n), f, limit)
 		return n
 	}
-	switch unsignedRule(f, n, limit) {
+	switch classifyUnsigned(f, n, limit) {
 	case zeroValue:
 		a.notZero(f, strconv.FormatUint(n, 10))
 	case keepToken, keepMIME, keepEmoji, emojiFiller, mapJID, mapID, mapName, mapSecret, fillText, rebaseTime,
@@ -220,7 +220,7 @@ func (a *audit) jid(jid types.JID, f field) types.JID {
 
 // err is an error's kind: a token, never text.
 func (a *audit) err(err error, f field) error {
-	if text := err.Error(); validated(keepToken, text) != keepToken {
+	if text := err.Error(); validateRule(keepToken, text) != keepToken {
 		a.flag(f.path, "an error that is not a kind", text)
 	}
 	return err

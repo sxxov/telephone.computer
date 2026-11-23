@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"reflect"
 	"strconv"
+
 	"time"
 
-	waBinary "go.mau.fi/whatsmeow/binary"
 	"go.mau.fi/whatsmeow/types"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
@@ -18,52 +18,6 @@ import (
 // messages as protojson, times in RFC 3339 (UTC), JIDs as strings, bytes in
 // base64, and an interface as {"type", "value"}. Map keys come out sorted, so
 // the same value always gives the same bytes.
-
-// interfaceTypes are the concrete types an interface field may hold in a
-// recording, other than protobuf messages (found by their full name).
-var interfaceTypes = func() map[string]reflect.Type {
-	found := map[string]reflect.Type{}
-	for _, value := range []any{"", 0, int32(0), int64(0), uint8(0), uint16(0), uint32(0), uint64(0), false, 0.0,
-		[]byte(nil), []string(nil), []any(nil), map[string]any(nil), types.JID{}, time.Time{},
-		waBinary.Node{}, []waBinary.Node(nil)} {
-		found[reflect.TypeOf(value).String()] = reflect.TypeOf(value)
-	}
-	return found
-}()
-
-const protoTypePrefix = "proto:"
-
-func encode(v reflect.Value) (any, error) {
-	t := v.Type()
-	switch {
-	case t == timeType:
-		return v.Interface().(time.Time).UTC().Format(time.RFC3339Nano), nil
-	case t == jidType:
-		return encodeJID(v.Interface().(types.JID)), nil
-	case isGeneratedMessage(t):
-		return encodeMessage(v)
-	}
-	switch t.Kind() {
-	case reflect.Pointer:
-		if v.IsNil() {
-			return nil, nil
-		}
-		return encode(v.Elem())
-	case reflect.Interface:
-		return encodeInterface(v)
-	case reflect.Struct:
-		return encodeStruct(v)
-	case reflect.Slice, reflect.Array:
-		return encodeSequence(v)
-	case reflect.Map:
-		return encodeMap(v)
-	case reflect.Invalid, reflect.Bool, reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
-		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr, reflect.Float32,
-		reflect.Float64, reflect.Complex64, reflect.Complex128, reflect.Chan, reflect.Func, reflect.String,
-		reflect.UnsafePointer:
-	}
-	return encodeScalar(v)
-}
 
 func encodeScalar(v reflect.Value) (any, error) {
 	switch v.Kind() {
@@ -102,7 +56,7 @@ func encodeMessage(v reflect.Value) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return parseJSON(raw)
+	return decodeJSON(raw)
 }
 
 func encodeInterface(v reflect.Value) (any, error) {
@@ -190,4 +144,36 @@ func mapKeyString(key reflect.Value) (string, error) {
 		reflect.Pointer, reflect.Slice, reflect.Struct, reflect.UnsafePointer:
 	}
 	return "", fmt.Errorf("replay: cannot encode a map key of %s", key.Type())
+}
+
+func encode(v reflect.Value) (any, error) {
+	t := v.Type()
+	switch {
+	case t == timeType:
+		return v.Interface().(time.Time).UTC().Format(time.RFC3339Nano), nil
+	case t == jidType:
+		return encodeJID(v.Interface().(types.JID)), nil
+	case isGeneratedMessage(t):
+		return encodeMessage(v)
+	}
+	switch t.Kind() {
+	case reflect.Pointer:
+		if v.IsNil() {
+			return nil, nil
+		}
+		return encode(v.Elem())
+	case reflect.Interface:
+		return encodeInterface(v)
+	case reflect.Struct:
+		return encodeStruct(v)
+	case reflect.Slice, reflect.Array:
+		return encodeSequence(v)
+	case reflect.Map:
+		return encodeMap(v)
+	case reflect.Invalid, reflect.Bool, reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr, reflect.Float32,
+		reflect.Float64, reflect.Complex64, reflect.Complex128, reflect.Chan, reflect.Func, reflect.String,
+		reflect.UnsafePointer:
+	}
+	return encodeScalar(v)
 }

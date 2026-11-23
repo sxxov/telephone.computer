@@ -26,7 +26,7 @@ const whatsApp = "whatsapp"
 
 // seedCase is the typed lines of WhatsApp's named seed case: recordings.ReadCase finds and reads it, and ReadRecording,
 // the one decoder, decodes it.
-func seedCase(t testing.TB, name string) ([]Entry, error) {
+func seedCase(t testing.TB, name string) ([]RecordingEntry, error) {
 	return ReadRecording(bytes.NewReader(recordings.ReadCase(t, whatsApp, name)))
 }
 
@@ -74,7 +74,7 @@ func (t *tally) missing(want []string) []string {
 }
 
 // lineAs is line i of a case recorded again, as T, the type the line had.
-func lineAs[T any](again []Entry, i int) (T, error) {
+func lineAs[T any](again []RecordingEntry, i int) (T, error) {
 	value, ok := again[i].Decoded.(T)
 	if !ok {
 		return value, fmt.Errorf("line %d became %s when recorded again", i, again[i].Type)
@@ -88,7 +88,7 @@ const lineGap = 250 * time.Millisecond
 // recordAgain records a case's lines again, as the tap would have recorded them, with key: in a synctest bubble, a
 // line every quarter second on its clock. The scrub's base is Epoch, where a case's clock starts, so recording a case
 // again keeps its times.
-func recordAgain(t *testing.T, entries []Entry, key []byte) ([]byte, error) {
+func recordAgain(t *testing.T, entries []RecordingEntry, key []byte) ([]byte, error) {
 	var out bytes.Buffer
 	var err error
 	synctest.Test(t, func(*testing.T) {
@@ -111,7 +111,7 @@ func recordAgain(t *testing.T, entries []Entry, key []byte) ([]byte, error) {
 }
 
 // recordedAgain is a case recorded again with key, read back, one line for each of entries.
-func recordedAgain(t *testing.T, entries []Entry, key []byte) ([]byte, []Entry, error) {
+func recordedAgain(t *testing.T, entries []RecordingEntry, key []byte) ([]byte, []RecordingEntry, error) {
 	recording, err := recordAgain(t, entries, key)
 	if err != nil {
 		return nil, nil, err
@@ -130,7 +130,7 @@ type keyed struct{ values []string }
 // keyedValues are value's keyed values, in walk order.
 func keyedValues(value any) []string {
 	collected := &keyed{}
-	walker{leaf: collected}.value(value)
+	valueWalk{leaf: collected}.walkValue(value)
 	return collected.values
 }
 
@@ -156,7 +156,7 @@ func (k *keyed) str(value string, f field) string {
 
 // user adds a JID's user, unless the scrubber leaves it as it is.
 func (k *keyed) user(user string) {
-	if user != "" && !whatsAppOwnUser(user) {
+	if user != "" && !isWhatsAppOwnUser(user) {
 		k.add(mapJID, user)
 	}
 }
@@ -175,14 +175,14 @@ func (k *keyed) bytes(value []byte, f field) []byte {
 
 // integer adds an integer id, in decimal, as the scrubber maps it.
 func (k *keyed) integer(n int64, f field, limit uint64) int64 {
-	if integerRule(f, n, limit) == mapID {
+	if classifyInteger(f, n, limit) == mapID {
 		k.add(mapID, strconv.FormatInt(n, 10))
 	}
 	return n
 }
 
 func (k *keyed) unsigned(n uint64, f field, limit uint64) uint64 {
-	if unsignedRule(f, n, limit) == mapID {
+	if classifyUnsigned(f, n, limit) == mapID {
 		k.add(mapID, strconv.FormatUint(n, 10))
 	}
 	return n

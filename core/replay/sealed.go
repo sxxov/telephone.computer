@@ -19,11 +19,11 @@ import (
 // the review it is the secret itself, so the review checks what the payload holds. A payload the walker cannot open
 // (its original came before the recording, its secret does not open it) stays keyed bytes, which no replay opens.
 
-// secretBook holds the message secrets a walk has seen, by message id: whatsmeow keys its own store by chat, sender
+// sealedBook holds the message secrets a walk has seen, by message id: whatsmeow keys its own store by chat, sender
 // and id, and the walker keys by the id alone, which is random, so it need not resolve a LID to a phone number. The
 // scrubber's book holds real secrets in memory for the recording's life, as whatsmeow's store holds them on disk; it
 // is never written.
-type secretBook map[types.MessageID]bookEntry
+type sealedBook map[types.MessageID]bookEntry
 
 // bookEntry is one message's secret and the sender it came from, which whatsmeow also tries when the sender the
 // payload's key names does not open it.
@@ -36,14 +36,14 @@ type bookEntry struct {
 const ivSize = 12
 
 // sealedPayloadPath is where the report counts the payloads sealed again: the walk of their content counts the rest.
-var sealedPayloadPath = fieldPath(&waE2E.SecretEncryptedMessage{}, "encPayload")
+var sealedPayloadPath = formatFieldPath(&waE2E.SecretEncryptedMessage{}, "encPayload")
 
 // openedEdit is the one type of edit the walker opens, a message's: whatsmeow names its use case. An event's or a
 // poll's edit stays keyed bytes until a case records one.
 const openedEdit = waE2E.SecretEncryptedMessage_MESSAGE_EDIT
 
 // learn adds the secrets a recorded value carries: a message's own, a sent message's, each history message's.
-func (b secretBook) learn(value any) {
+func (b sealedBook) learn(value any) {
 	switch value := value.(type) {
 	case *events.Message:
 		if value != nil {
@@ -62,7 +62,7 @@ func (b secretBook) learn(value any) {
 
 // learnHistory adds each history message's secret, its sender as whatsmeow's storeHistoricalMessageSecrets finds it:
 // the account's own message's sender is left to the payload's key, which names it.
-func (b secretBook) learnHistory(history *waHistorySync.HistorySync) {
+func (b sealedBook) learnHistory(history *waHistorySync.HistorySync) {
 	for _, conversation := range history.GetConversations() {
 		for _, message := range conversation.GetMessages() {
 			key := message.GetMessage().GetKey()
@@ -79,7 +79,7 @@ func (b secretBook) learnHistory(history *waHistorySync.HistorySync) {
 	}
 }
 
-func (b secretBook) add(id types.MessageID, sender types.JID, secret []byte) {
+func (b sealedBook) add(id types.MessageID, sender types.JID, secret []byte) {
 	if id != "" && len(secret) > 0 {
 		b[id] = bookEntry{secret: secret, sender: sender}
 	}
@@ -130,10 +130,10 @@ func sealedSlots(event *events.Message) []sealedSlot {
 	return slots
 }
 
-// sealed opens each sealed payload of in with the book, walks its content, and seals the walked content into out's
+// walkSealed opens each sealed payload of in with the book, walks its content, and seals the walked content into out's
 // payload, under the key whatsmeow derives for out's own ids and JIDs from the secret the leaves made of in's. A
 // payload whose key names no original sender whatsmeow accepts stays keyed bytes, since no client opens it.
-func (w walker) sealed(in, out *events.Message, depth int) {
+func (w valueWalk) walkSealed(in, out *events.Message, depth int) {
 	from, to := sealedSlots(in), sealedSlots(out)
 	if len(from) != len(to) {
 		return
@@ -144,7 +144,7 @@ func (w walker) sealed(in, out *events.Message, depth int) {
 		if !ok || len(to[i].iv) != ivSize || sender.IsEmpty() {
 			continue
 		}
-		w.message(content.ProtoReflect(), depth+1)
+		w.walkMessage(content.ProtoReflect(), depth+1)
 		plaintext, err := proto.Marshal(content)
 		if err != nil {
 			continue
@@ -160,7 +160,7 @@ func (w walker) sealed(in, out *events.Message, depth int) {
 
 // open decrypts a payload as whatsmeow's decryptMsgSecret does: under the sender its key names, then the sender the
 // secret came from.
-func (b secretBook) open(event *events.Message, slot sealedSlot) (bookEntry, proto.Message, bool) {
+func (b sealedBook) open(event *events.Message, slot sealedSlot) (bookEntry, proto.Message, bool) {
 	entry, ok := b[slot.target.GetID()]
 	if !ok || len(slot.iv) != ivSize {
 		return bookEntry{}, nil, false
