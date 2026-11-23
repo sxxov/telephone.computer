@@ -40,7 +40,7 @@ func newIndex(pass *analysis.Pass) *index {
 	x := &index{
 		pass:   pass,
 		values: map[*types.Func]bool{}, params: map[*types.Var]param{}, receivers: map[*types.Var]*types.Func{},
-		results: map[*types.Var]param{}, errors: holds.New(errorLike, holds.Every, ownNamed),
+		results: map[*types.Var]param{}, errors: holds.New(isErrorLike, holds.Every, isOwnNamed),
 	}
 	known := pass.ResultOf[given.Analyzer].(*given.Index)
 	unindexedCalls := map[*ast.Ident]bool{}
@@ -122,3 +122,9 @@ func (x *index) fields(list *ast.FieldList, of param) {
 func (x *index) open(fn *types.Func) bool {
 	return fn == nil || fn.Exported() || x.values[fn.Origin()]
 }
+
+// holdsError says a value of type t may hold an error: an error, a type that implements error, an interface that
+// may hold one (error, any, or one with an Error method), a tuple or what scope.Elements finds of one, or a struct
+// with such a field, through the content path's named types (tools/internal/holds, with errorLike and ownNamed).
+// Another package's struct is not looked into.
+func (x *index) holdsError(t types.Type) bool { return x.errors.In(t) != nil }

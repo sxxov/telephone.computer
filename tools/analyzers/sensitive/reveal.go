@@ -4,6 +4,9 @@ import (
 	"go/ast"
 	"go/types"
 
+	"telephone.computer/tools/internal/privacy"
+	"telephone.computer/tools/internal/protomessage"
+
 	"golang.org/x/tools/go/types/typeutil"
 
 	"telephone.computer/tools/internal/given"
@@ -36,35 +39,6 @@ func (f *flow) newRevealWalk(kind mark) *revealWalk {
 	}
 }
 
-// settleWalks prepares each provenance walk. Settle answers first so raw error text can consult them.
-func (f *flow) settleWalks() {
-	if f.content {
-		f.answer = f.newRevealWalk(answered)
-		f.walks = append(f.walks, f.answer)
-	}
-	f.walks = append(f.walks, f.newRevealWalk(revealed), f.newRevealWalk(revealedSecret))
-	if scope.Under(f.pass.Pkg.Path(), scope.IdentifierReaders...) {
-		f.walks = append(f.walks, f.newRevealWalk(revealedIdentifier))
-	}
-	for _, walk := range f.walks {
-		walk.settle()
-	}
-}
-
-func (f *flow) walked(x ast.Expr) (m mark) {
-	for _, walk := range f.walks {
-		m |= walk.walked(x)
-	}
-	return m
-}
-
-func (f *flow) result(x ast.Expr, i int) (m mark) {
-	for _, walk := range f.walks {
-		m |= walk.result(x, i)
-	}
-	return m
-}
-
 // walked is whether x holds this walk's kind, by what the package gives its values (given.Walk), each leaf judged.
 func (f *revealWalk) walked(x ast.Expr) mark { return f.holding(x, false) }
 
@@ -79,7 +53,7 @@ func (f *revealWalk) holding(x ast.Expr, whole bool) mark {
 	switch t.Underlying().(type) {
 	case *types.Tuple, *types.Signature: // each result its own; a method value what its receiver holds
 	default:
-		if !names.Number(t) && !text(t, map[types.Type]bool{}) { // it holds nothing a decoder wrote
+		if !names.Number(t) && !holdsText(t, map[types.Type]bool{}) { // it holds nothing a decoder wrote
 			return 0
 		}
 	}
@@ -89,8 +63,8 @@ func (f *revealWalk) holding(x ast.Expr, whole bool) mark {
 	}
 	return f.deciding(heldKey{x, whole}, func() (m mark) {
 		walk.Leaves(x, func(leaf ast.Expr, result int, hidden bool) { m |= f.judged(leaf, result, hidden, whole) })
-		if !whole && !names.Number(t) && !literal(x) {
-			m |= f.typed(t)
+		if !whole && !names.Number(t) && !isLiteral(x) {
+			m |= f.readTyped(t)
 		}
 		return m
 	})
@@ -219,8 +193,8 @@ func (f *revealWalk) judged(x ast.Expr, result int, hidden, whole bool) mark {
 					m |= f.holding(x.X, true)
 				}
 			} else if !names.Number(info.TypeOf(x)) {
-				m |= f.walked(x.X) &^ f.typed(info.TypeOf(x.X)) // what its type holds anyway is not followed
-				if f.kind == revealed && f.foreign(x.X) {
+				m |= f.walked(x.X) &^ f.readTyped(info.TypeOf(x.X)) // what its type holds anyway is not followed
+				if f.kind == revealed && f.isForeign(x.X) {
 					m |= revealed
 				}
 				if f.kind == answered && names.Full(field) == answerBody {
@@ -241,15 +215,15 @@ func (f *revealWalk) judged(x ast.Expr, result int, hidden, whole bool) mark {
 		}
 		t := info.TypeOf(x)
 		if result >= 0 {
-			t = resultType(info, x, result)
+			t = findResultType(info, x, result)
 		}
 		if t != nil && !names.Number(t) && !names.Boolean(t) {
-			m |= f.typed(t)
+			m |= f.readTyped(t)
 		}
 		return m
 	}
-	if t := info.TypeOf(x); t != nil && !names.Number(t) && !names.Boolean(t) && !literal(x) {
-		m |= f.typed(t)
+	if t := info.TypeOf(x); t != nil && !names.Number(t) && !names.Boolean(t) && !isLiteral(x) {
+		m |= f.readTyped(t)
 	}
 	return m
 }
@@ -257,7 +231,7 @@ func (f *revealWalk) judged(x ast.Expr, result int, hidden, whole bool) mark {
 // called is what call's i'th result holds, after judged has handled Reveal calls.
 func (f *revealWalk) called(call *ast.CallExpr, i int) mark {
 	info := f.pass.TypesInfo
-	t := resultType(info, call, i)
+	t := findResultType(info, call, i)
 	if t == nil || names.Boolean(t) {
 		return 0
 	}
@@ -270,7 +244,7 @@ func (f *revealWalk) called(call *ast.CallExpr, i int) mark {
 			return 0
 		}
 		m := f.walked(sel.X)
-		if f.kind == revealed && (f.foreign(sel.X) || f.answer != nil && f.answer.walked(sel.X) != 0) {
+		if f.kind == revealed && (f.isForeign(sel.X) || f.answer != nil && f.answer.walked(sel.X) != 0) {
 			m |= revealed
 		}
 		return m
@@ -280,9 +254,9 @@ func (f *revealWalk) called(call *ast.CallExpr, i int) mark {
 			m |= f.returned_(callee, i)
 		}
 		return m
-	case binaryMarshal(fn):
+	case isBinaryMarshal(fn):
 		if i == 0 {
-			return f.marshaled(call)
+			return f.readMarshaled(call)
 		}
 		return 0
 	case f.sender(fn):
@@ -319,7 +293,7 @@ func (f *revealWalk) called(call *ast.CallExpr, i int) mark {
 	}
 	callees, _ := f.known.FuncArgs(call)
 	for _, callee := range callees {
-		for i := range f.resultsOf(callee) {
+		for i := range f.countResults(callee) {
 			m |= f.returned_(callee, i)
 		}
 	}
@@ -338,13 +312,13 @@ func (f *revealWalk) result(x ast.Expr, i int) mark {
 		return 0
 	}
 	t := tuple.At(i).Type()
-	if names.Boolean(t) || !names.Number(t) && !text(t, map[types.Type]bool{}) {
+	if names.Boolean(t) || !names.Number(t) && !holdsText(t, map[types.Type]bool{}) {
 		return 0
 	}
 	var m mark
 	f.walk.ResultLeaves(x, i, func(leaf ast.Expr, result int, hidden bool) { m |= f.judged(leaf, result, hidden, false) })
 	if !names.Number(t) {
-		m |= f.typed(t)
+		m |= f.readTyped(t)
 	}
 	return m
 }
@@ -371,7 +345,7 @@ func (f *revealWalk) returned_(callee ast.Node, i int) mark {
 			m |= f.judged(leaf, result, hidden, false)
 		})
 		if t := results.At(i).Type(); !names.Number(t) {
-			m |= f.typed(t)
+			m |= f.readTyped(t)
 		}
 		return m
 	})
@@ -381,4 +355,182 @@ func (f *revealWalk) returned_(callee ast.Node, i int) mark {
 type returnOf struct {
 	callee ast.Node
 	i      int
+}
+
+// What the flow rule's walks (reveal.go) say the package's struct fields hold, settled before the rule checks.
+
+// readField returns what the walk finds the package gives field, or whole, what it gives it whole, each leaf judged by
+// what the fields settled so far hold (settle).
+func (f *revealWalk) readField(field *types.Var, whole bool) mark {
+	walk := f.walk
+	if whole {
+		walk = f.whole
+	}
+	var m mark
+	walk.LeavesOf(field, func(leaf ast.Expr, result int, hidden bool) { m |= f.judged(leaf, result, hidden, whole) })
+	return m
+}
+
+// readTyped returns what any value of type t holds: what the package's fields of the structs t holds (scope.Elements)
+// hold (byField), through named types; and on the content path, an http.Response what its Body does.
+func (f *revealWalk) readTyped(t types.Type) mark {
+	m := f.deciding(heldKey{t, false}, func() mark { return f.readTypedIn(t, map[types.Type]bool{}) })
+	if f.kind == answered && formatTypeName(t)+".Body" == answerBody {
+		m |= answered
+	}
+	return m
+}
+
+func (f *revealWalk) readTypedIn(t types.Type, seen map[types.Type]bool) mark {
+	var m mark
+	if tuple, ok := t.(*types.Tuple); ok {
+		for v := range tuple.Variables() {
+			m |= f.readTypedIn(v.Type(), seen)
+		}
+		return m
+	}
+	for _, held := range scope.Elements(t) {
+		if seen[held] {
+			continue
+		}
+		seen[held] = true
+		switch u := held.(type) {
+		case *types.Named:
+			m |= f.readTypedIn(u.Underlying(), seen)
+		case *types.Struct:
+			for field := range u.Fields() {
+				m |= f.byField[field.Origin()]
+				m |= f.readTypedIn(field.Type(), seen)
+			}
+		}
+	}
+	return m
+}
+
+// settle decides what each of the package's struct fields holds (byField), which typed and judged read: what the
+// package gives it, and what a decoder writes into a value that holds it (given.Destination) where it may hold text;
+// and what it is given whole (wholeField); and every value of the package's files (deciding), until none holds more.
+func (f *revealWalk) settle() {
+	info := f.pass.TypesInfo
+	var fields []*types.Var
+	for _, obj := range info.Defs {
+		if v, ok := obj.(*types.Var); ok && v.IsField() && v.Pkg() == f.pass.Pkg {
+			fields = append(fields, v.Origin())
+		}
+	}
+	var into []*ast.CallExpr
+	for _, file := range f.known.Files() {
+		ast.Inspect(file, func(node ast.Node) bool {
+			if call, ok := node.(*ast.CallExpr); ok {
+				if i, ok := given.Destination(info, call); ok && i < len(call.Args) {
+					into = append(into, call)
+				}
+			}
+			return true
+		})
+	}
+	for changed := true; changed; {
+		f.rounds++
+		f.grew = false
+		for _, file := range f.known.Files() {
+			ast.Inspect(file, func(node ast.Node) bool {
+				if x, ok := node.(ast.Expr); ok {
+					f.walked(x)
+				}
+				return true
+			})
+		}
+		changed = f.grew
+		held, whole := map[*types.Var]mark{}, map[*types.Var]mark{}
+		for _, v := range fields {
+			held[v] |= f.readField(v, false)
+			whole[v] |= f.readField(v, true)
+		}
+		for _, call := range into {
+			i, _ := given.Destination(info, call)
+			if t := info.TypeOf(call.Args[i]); holdsText(t, map[types.Type]bool{}) {
+				f.fillField(t, f.readHanded(call, i), held, map[types.Type]bool{})
+			}
+		}
+		for v, m := range held {
+			if f.byField[v]|m != f.byField[v] {
+				f.byField[v] |= m
+				changed = true
+			}
+		}
+		for v, m := range whole {
+			if f.wholeField[v]|m != f.wholeField[v] {
+				f.wholeField[v] |= m
+				changed = true
+			}
+		}
+	}
+}
+
+// readHanded returns what a call's arguments but the one at skip, and its receiver, hold.
+func (f *revealWalk) readHanded(call *ast.CallExpr, skip int) mark {
+	var m mark
+	for i, arg := range call.Args {
+		if i != skip {
+			m |= f.walked(arg)
+		}
+	}
+	if sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr); ok {
+		if s := f.pass.TypesInfo.Selections[sel]; s != nil && s.Kind() == types.MethodVal {
+			m |= f.walked(sel.X)
+		}
+	}
+	return m
+}
+
+// fillField gives m to the package's struct fields that a value of type t holds and that may hold text: in what
+// scope.Elements finds of t, through named types.
+func (f *revealWalk) fillField(t types.Type, m mark, held map[*types.Var]mark, seen map[types.Type]bool) {
+	if m == 0 {
+		return
+	}
+	for _, in := range scope.Elements(t) {
+		if seen[in] {
+			continue
+		}
+		seen[in] = true
+		switch u := in.(type) {
+		case *types.Named:
+			f.fillField(u.Underlying(), m, held, seen)
+		case *types.Struct:
+			for field := range u.Fields() {
+				if field.Pkg() == f.pass.Pkg && holdsText(field.Type(), map[types.Type]bool{}) {
+					held[field.Origin()] |= m
+				}
+				f.fillField(field.Type(), m, held, seen)
+			}
+		}
+	}
+}
+
+// readMarshaled returns what a binary writer puts in its byte result. Any may carry a message of any sensitivity.
+func (f *revealWalk) readMarshaled(call *ast.CallExpr) mark {
+	message := call.Args[len(call.Args)-1]
+	t := f.pass.TypesInfo.TypeOf(message)
+	if tuple, ok := t.(*types.Tuple); ok {
+		t = tuple.At(tuple.Len() - 1).Type()
+	}
+	var m mark
+	if f.kind == revealed || f.kind == revealedSecret {
+		if protomessage.Opaque(t) || formatTypeName(t) == "google.golang.org/protobuf/types/known/anypb.Any" {
+			m = f.kind
+		} else if md := protomessage.Descriptor(names.Named(t)); md != nil {
+			classify := privacy.Content
+			if f.kind == revealedSecret {
+				classify = privacy.Secret
+			}
+			if privacy.Find(md, classify) != nil {
+				m = f.kind
+			}
+		}
+	}
+	for _, arg := range call.Args {
+		m |= f.walked(arg)
+	}
+	return m
 }

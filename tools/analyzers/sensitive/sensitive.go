@@ -1,8 +1,8 @@
 // Package sensitive keeps raw content and the server's secrets in shared/sensitive values. They live in them, and they
 // print as [redacted]. Only server/ingest and server/llm may reveal raw content, through sensitive.RevealText and
 // sensitive.RevealMedia (scope.ContentPath), and only the packages that check or use a credential may reveal a secret,
-// through sensitive.RevealSecret (scope.SecretReaders). Only the push boundaries may reveal an opaque push
-// identifier, through sensitive.RevealIdentifier (scope.IdentifierReaders). A reveal anywhere else is reported; any other Reveal
+// through sensitive.RevealSecret (scope.SecretReaders). Only the push boundaries may reveal an opaque push identifier,
+// through sensitive.RevealIdentifier (scope.IdentifierReaders). A reveal anywhere else is reported; any other Reveal
 // function no package may call, until this analyzer names its readers. In those packages, a revealed value may only be
 // wrapped again, given to its encoder or consumer, or reduced to a fact (flow.go); and on the content path an error
 // made outside it may print what it was given, so each must leave it wrapped in sensitive.NewErr (errs.go), and it
@@ -17,7 +17,10 @@ import (
 
 	"golang.org/x/tools/go/analysis"
 
+	"go/types"
+
 	"telephone.computer/tools/internal/given"
+	"telephone.computer/tools/internal/names"
 	"telephone.computer/tools/internal/scope"
 )
 
@@ -63,7 +66,7 @@ func run(pass *analysis.Pass) (any, error) {
 	var e *errs
 	if scope.Under(pass.Pkg.Path(), scope.ContentPath...) {
 		checkGenerated(pass)
-		e = checkErrors(x)
+		e = checkErrs(x)
 	}
 	checkFlow(x, e)
 	return nil, nil
@@ -122,3 +125,132 @@ func short(packages []string) string {
 	}
 	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
 }
+
+// isMine says obj is declared on the content path.
+func isMine(obj types.Object) bool {
+	return obj != nil && obj.Pkg() != nil && scope.Under(obj.Pkg().Path(), scope.ContentPath...)
+}
+
+// isErrorLike says t is an error or may be one: it, or a pointer to it, implements error, or it is an interface that
+// may hold any value (any, another package's named empty interface, or a type parameter any constrains).
+func isErrorLike(t types.Type) bool {
+	face, ok := t.Underlying().(*types.Interface)
+	return types.Implements(t, errorFace) || types.Implements(types.NewPointer(t), errorFace) || ok && face.Empty()
+}
+
+// isOwnNamed says holdsError looks into a named type: one of the content path's.
+func isOwnNamed(named *types.Named) bool { return isMine(named.Obj()) }
+
+// isTrusted says obj, a function or a package variable the walk does not follow, is the content path's.
+func isTrusted(obj types.Object) bool {
+	switch obj.(type) {
+	case *types.Func, *types.Var:
+		return isMine(obj)
+	}
+	return false
+}
+
+// isAbstract says sel names an interface's method, whose implementation may be anyone's.
+func isAbstract(sel *types.Selection) bool {
+	_, face := sel.Recv().Underlying().(*types.Interface)
+	return face && (sel.Kind() == types.MethodVal || sel.Kind() == types.MethodExpr)
+}
+
+// isBinaryMarshal reports whether fn serializes a message to bytes. The sink checks the bytes that leave.
+func isBinaryMarshal(fn *types.Func) bool {
+	switch names.Full(fn) {
+	case "google.golang.org/protobuf/proto.Marshal",
+		"(google.golang.org/protobuf/proto.MarshalOptions).Marshal",
+		"(google.golang.org/protobuf/proto.MarshalOptions).MarshalAppend":
+		return true
+	}
+	return false
+}
+
+// mark says what a value holds.
+type mark uint8
+
+// answerBody is the field an OpenAI answer is read from.
+const answerBody = "net/http.Response.Body"
+
+// isLiteral says x is a composite literal, or its address.
+func isLiteral(x ast.Expr) bool {
+	switch x := ast.Unparen(x).(type) {
+	case *ast.CompositeLit:
+		return true
+	case *ast.UnaryExpr:
+		_, ok := ast.Unparen(x.X).(*ast.CompositeLit)
+		return ok
+	}
+	return false
+}
+
+// findResultType returns the type of call's i'th result.
+func findResultType(info *types.Info, call *ast.CallExpr, i int) types.Type {
+	t := info.TypeOf(call)
+	if tuple, ok := t.(*types.Tuple); ok {
+		if i >= tuple.Len() {
+			return nil
+		}
+		return tuple.At(i).Type()
+	}
+	if i > 0 {
+		return nil
+	}
+	return t
+}
+
+// formatTypeName returns the full name (names.Full) of the named type t stands for, through an alias and a pointer, or
+// "".
+func formatTypeName(t types.Type) string {
+	if n := names.Named(t); n != nil {
+		return names.Full(n.Obj())
+	}
+	return ""
+}
+
+// holdsText says a value of type t may hold text: a string, a byte or a rune, an interface, or a value that holds one,
+// in what scope.Elements finds of t, through named types and type parameters.
+func holdsText(t types.Type, seen map[types.Type]bool) bool {
+	for _, held := range scope.Elements(t) {
+		if seen[held] {
+			continue
+		}
+		seen[held] = true
+		switch u := held.(type) {
+		case *types.Basic:
+			if !names.Number(u) && !names.Boolean(u) && u.Kind() != types.UnsafePointer {
+				return true
+			}
+		case *types.Interface:
+			return true
+		case *types.Struct:
+			for field := range u.Fields() {
+				if holdsText(field.Type(), seen) {
+					return true
+				}
+			}
+		default: // a named type or a type parameter, through what it stands for
+			if holdsText(held.Underlying(), seen) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// errorFace is error's interface, for implements.
+var errorFace = errorType.Underlying().(*types.Interface)
+
+const (
+	// revealed is raw content from a Reveal call or the text of an error made off the content path.
+	revealed mark = 1 << iota
+	// revealedSecret is a credential from a Reveal call.
+	revealedSecret
+	// answered is what an OpenAI answer's body held.
+	answered
+	// revealedIdentifier is what RevealIdentifier returned.
+	revealedIdentifier
+)
+
+var errorType = types.Universe.Lookup("error").Type()
