@@ -54,6 +54,13 @@ var photos = map[string]photo{
 	"a lossless WebP of 3000x3000 in an extended file": {mime: "image/webp", file: func(t *testing.T) []byte {
 		return extendedLosslessWebP(3000, 3000)
 	}, bounded: true},
+	// 204x204 pixels, whose Huffman trees take about 200 MiB: 2599 groups of the largest trees, in about 440 KB.
+	"a lossless WebP of the most Huffman trees": {mime: "image/webp", file: func(*testing.T) []byte {
+		return losslessBombWebP()
+	}, bounded: true},
+	// The same trees, as the compressed alpha of a lossy image.
+	"a WebP whose compressed alpha holds the most Huffman trees": {mime: "image/webp", file: alphaBombWebP,
+		bounded: true},
 	// A baseline 4:2:0 JPEG, as a phone's camera takes, of 17 MiB decoded.
 	"a 12-megapixel camera photo": {mime: "image/jpeg", file: func(t *testing.T) []byte {
 		return cameraPhoto(t, 4000, 3000)

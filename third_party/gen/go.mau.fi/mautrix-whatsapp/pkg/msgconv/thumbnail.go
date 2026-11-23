@@ -78,7 +78,7 @@ func decodeSize(source []byte, cfg image.Config, format string) (int64, bool) {
 		}
 		return size, true
 	case "webp":
-		return webpDecodeSize(source, pixels), true
+		return webpDecodeSize(source, cfg, pixels), true
 	default:
 		return pixels * bytesPerPixel(cfg.ColorModel), true
 	}
@@ -100,28 +100,50 @@ func bytesPerPixel(model color.Model) int64 {
 	return 4
 }
 
-// webpDecodeSize is the bytes x/image/webp allocates to decode source, of pixels, by the chunks it holds: its frame's,
-// whose header an extended file's (VP8X) stands in for in the image's config.
-func webpDecodeSize(source []byte, pixels int64) int64 {
-	lossless, alpha := false, false
+// webpDecodeSize is the bytes x/image/webp allocates to decode source, of cfg and pixels, by the chunks it holds: its
+// frame's, whose header an extended file's (VP8X) stands in for in the image's config, and its alpha's.
+func webpDecodeSize(source []byte, cfg image.Config, pixels int64) int64 {
+	lossless, alpha := int64(-1), int64(-1)
 	for i := int64(12); i+8 <= int64(len(source)); {
+		n := int64(binary.LittleEndian.Uint32(source[i+4:]))
 		switch string(source[i : i+4]) {
 		case "VP8L":
-			lossless = true
+			lossless = n
 		case "ALPH":
-			alpha = true
+			alpha = n
 		}
-		n := int64(binary.LittleEndian.Uint32(source[i+4:]))
 		i += 8 + n + n&1
 	}
 	switch {
-	case lossless:
-		return pixels * 8 // a lossless image, which an inverse transform can copy once
-	case alpha:
-		return pixels * 7 // a lossy image and its alpha, which can be a lossless image of 4 bytes a pixel
+	case lossless >= 0:
+		// A lossless image, which an inverse transform can copy once, and its Huffman trees.
+		return pixels*8 + vp8lTreesSize(lossless, cfg)
+	case alpha >= 0:
+		// A lossy image and its alpha, which can be a lossless image of 4 bytes a pixel, and its Huffman trees.
+		return pixels*7 + vp8lTreesSize(alpha, cfg)
 	default:
 		return pixels * 2 // a lossy image, 4:2:0, in 16-pixel macroblocks
 	}
+}
+
+// The most bytes x/image/vp8l allocates for one group of five Huffman trees: the group itself (five trees of a node
+// slice and a 128-entry table), the nodes of its largest trees (2*symbols-1 nodes of 8 bytes; a green tree holds up to
+// 280 symbols and an 11-bit colour cache's 2048, the red, blue and alpha 256, the distance 40), and the code lengths
+// read before a tree is built (4 bytes a symbol).
+const (
+	vp8lGroup       = 5 * (24 + 128*4)
+	vp8lGroupNodes  = ((2*2328 - 1) + 3*(2*256-1) + (2*40 - 1)) * 8
+	vp8lCodeLengths = 2328 * 4
+)
+
+// vp8lTreesSize bounds the bytes x/image/vp8l allocates for the Huffman trees of a lossless bitstream of n bytes and
+// cfg's size. The groups do not follow from the header: the image's groups are at most 2600 (vp8l's limit), one a tile
+// of at least 4x4 pixels, and each takes at least 20 bits (five trees of one symbol), whatever trees it holds; its
+// transforms' images and its meta image take a group each. The bound is that many groups of the largest trees.
+func vp8lTreesSize(n int64, cfg image.Config) int64 {
+	tiles := int64((cfg.Width+3)/4) * int64((cfg.Height+3)/4)
+	groups := min(2600, tiles, n*8/20+1) + 5
+	return groups*(vp8lGroup+vp8lGroupNodes) + vp8lCodeLengths
 }
 
 // jpegDecodeSize is the bytes Go's JPEG decoder allocates to decode source, from the frame header it reads: a byte for
