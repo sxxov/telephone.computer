@@ -477,6 +477,21 @@ var scenarios = map[string]scenario{
 		took: by(time.Minute),
 		a:    []string{"background@0s", at("background ended", by(time.Minute))},
 	},
+	// mautrix-whatsapp would send a "data" object's "pn" to WhatsApp; keys the OS or a gateway adds stay out as well.
+	"a doorbell with keys beside its own still gives the pass nothing of the payload": {
+		steps: []step{func(c *Core, a, _ *client) error {
+			payload := `{"data":{"pn":` + strconv.Quote(logtest.Sentinel) + `},` + a.doorbell()[1:]
+			if err := wake(c, payload, time.Minute); err != nil {
+				return err
+			}
+			if a.raw != "{}" {
+				return fmt.Errorf("a's pass took %q of the doorbell; want an empty object", a.raw)
+			}
+			return nil
+		}},
+		took: by(time.Minute),
+		a:    []string{"background@0s", at("background ended", by(time.Minute))},
+	},
 	"a doorbell that names no login the core knows runs nothing and answers at once": {
 		steps: []step{func(c *Core, _, _ *client) error {
 			return wake(c, doorbellPayload("login-ref-1"), time.Minute)

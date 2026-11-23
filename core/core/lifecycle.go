@@ -208,10 +208,10 @@ func (c *Core) Background(ctx context.Context, req *corev1.BackgroundRequest) (*
 }
 
 // Wake runs one bounded pass while the app is away, and returns deadlineMargin before the request's deadline at the
-// latest. A doorbell runs the background sync of the one login it names, with nothing of the doorbell, or connects that login for
-// refreshFor when its connector has no background sync (pass), and runs nothing when it names no login the core
-// knows: running another login would show its network that the two accounts are linked. A refresh, which has no
-// doorbell, connects every login for refreshFor and then disconnects them; it runs no background sync, which would
+// latest. A doorbell runs the background sync of the one login it names, with nothing of the doorbell, or connects
+// that login for refreshFor when its connector has no background sync (pass), and runs nothing when it names no login
+// the core knows: running another login would show its network that the two accounts are linked. A refresh, which has
+// no doorbell, connects every login for refreshFor and then disconnects them; it runs no background sync, which would
 // read a doorbell. In the foreground Wake does nothing. Outside it the core trusts no connection, since its timers
 // stop while the OS suspends it, so a login still marked connected is disconnected first: a connected client refuses
 // to connect again. Once that is done, Wake gives the turn back and runs one pass of the memory windows in the time
