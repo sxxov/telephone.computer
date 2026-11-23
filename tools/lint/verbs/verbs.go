@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"go/ast"
 	"go/types"
-	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -44,7 +43,7 @@ func newAnalyzer(lexiconText, keptText string) *analysis.Analyzer {
 			if err != nil {
 				return nil, err
 			}
-			(&judge{rule: r, pass: pass}).judgePackage()
+			(&judge{rule: r, pass: pass, interfaces: lint.NewInterfaces(pass.Pkg)}).judgePackage()
 			return nil, nil
 		},
 	}
@@ -52,9 +51,8 @@ func newAnalyzer(lexiconText, keptText string) *analysis.Analyzer {
 
 type judge struct {
 	rule
-	pass *analysis.Pass
-	// interfaces is filled when a method's name first fails, since most packages' names never need it.
-	interfaces map[string][]*types.Interface
+	pass       *analysis.Pass
+	interfaces *lint.Interfaces
 }
 
 func (j *judge) judgePackage() {
@@ -87,8 +85,7 @@ func (j *judge) judgeFunc(decl *ast.FuncDecl, path string, inTest bool) {
 		return
 	}
 	if decl.Recv == nil && isConstructor(name, fn.Signature()) ||
-		decl.Recv != nil && (isLookedUpByName(fn) || j.isDeclaredByInterface(fn) ||
-			isFieldAccessor(j.pass.TypesInfo, decl)) {
+		decl.Recv != nil && (j.interfaces.Declares(fn) || isFieldAccessor(j.pass.TypesInfo, decl)) {
 		return
 	}
 	j.pass.Reportf(decl.Name.Pos(), "%s", message)
@@ -149,7 +146,7 @@ func (j *judge) judgeFuncVars(decl *ast.GenDecl, path string) {
 // describeFault returns "" for a sound name. A method that ends in Of is no bare xOf, as its receiver says what it
 // is of. sig is nil for a sqlc query, whose result the rule cannot see.
 func (r rule) describeFault(name string, method bool, sig *types.Signature) string {
-	words := splitWords(name)
+	words := lint.SplitWords(name)
 	if len(words) == 0 {
 		return ""
 	}
@@ -223,83 +220,6 @@ func isConstructor(name string, sig *types.Signature) bool {
 func lowerFirst(name string) string {
 	first, size := utf8.DecodeRuneInString(name)
 	return string(unicode.ToLower(first)) + name[size:]
-}
-
-// lookedUpByName are the methods fmt and errors call on any value by name and signature, so a type implements them
-// whether or not its package imports either: renaming one would change what fmt prints or errors finds.
-var lookedUpByName = map[string][]string{
-	"String":   {"func() string"},
-	"GoString": {"func() string"},
-	"Format":   {"func(fmt.State, rune)"},
-	"Unwrap":   {"func() error", "func() []error"},
-	"As":       {"func(any) bool", "func(interface{}) bool"},
-}
-
-func isLookedUpByName(fn *types.Func) bool {
-	sig := fn.Signature()
-	unnamed := types.NewSignatureType(nil, nil, nil, stripNames(sig.Params()), stripNames(sig.Results()), sig.Variadic())
-	return slices.Contains(lookedUpByName[fn.Name()], types.TypeString(unnamed, (*types.Package).Path))
-}
-
-func stripNames(tuple *types.Tuple) *types.Tuple {
-	var vars []*types.Var
-	for v := range tuple.Variables() {
-		vars = append(vars, types.NewParam(v.Pos(), v.Pkg(), "", v.Type()))
-	}
-	return types.NewTuple(vars...)
-}
-
-// isDeclaredByInterface leaves out a generic receiver, since types.Implements is undefined for a type its parameters
-// leave open.
-func (j *judge) isDeclaredByInterface(fn *types.Func) bool {
-	recv := types.Unalias(fn.Signature().Recv().Type())
-	if pointer, ok := recv.(*types.Pointer); ok {
-		recv = types.Unalias(pointer.Elem())
-	}
-	named, ok := recv.(*types.Named)
-	if !ok || named.TypeParams().Len() > 0 {
-		return false
-	}
-	if j.interfaces == nil {
-		j.interfaces = collectInterfaces(j.pass.Pkg)
-	}
-	for _, iface := range j.interfaces[fn.Name()] {
-		if types.Implements(named, iface) || types.Implements(types.NewPointer(named), iface) {
-			return true
-		}
-	}
-	return false
-}
-
-// collectInterfaces leaves out generic interfaces, for which types.Implements is undefined, and an import's imports:
-// over this repository those exempted no method that direct imports did not.
-func collectInterfaces(pkg *types.Package) map[string][]*types.Interface {
-	byMethod := map[string][]*types.Interface{}
-	add := func(s *types.Scope) {
-		for _, name := range s.Names() {
-			typeName, ok := s.Lookup(name).(*types.TypeName)
-			if !ok {
-				continue
-			}
-			named, ok := types.Unalias(typeName.Type()).(*types.Named)
-			if !ok || named.TypeParams().Len() > 0 {
-				continue
-			}
-			iface, ok := named.Underlying().(*types.Interface)
-			if !ok || !iface.IsMethodSet() {
-				continue
-			}
-			for method := range iface.Methods() {
-				byMethod[method.Name()] = append(byMethod[method.Name()], iface)
-			}
-		}
-	}
-	add(types.Universe)
-	add(pkg.Scope())
-	for _, imported := range pkg.Imports() {
-		add(imported.Scope())
-	}
-	return byMethod
 }
 
 // isFieldAccessor reports Go's accessor, which takes nothing and returns a field of its receiver (or a field's): Go

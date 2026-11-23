@@ -1,4 +1,4 @@
-package verbs
+package lint
 
 import (
 	"slices"
@@ -19,8 +19,8 @@ func TestSplitWordsSplitsAtCaseUnderscoresAndDigits(t *testing.T) {
 		"chatOf":          {"chat", "of"},
 		"Of":              {"of"},
 	} {
-		if got := splitWords(name); !slices.Equal(got, want) {
-			t.Errorf("splitWords(%q) = %q, want %q", name, got, want)
+		if got := SplitWords(name); !slices.Equal(got, want) {
+			t.Errorf("SplitWords(%q) = %q, want %q", name, got, want)
 		}
 	}
 }

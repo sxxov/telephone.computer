@@ -1,11 +1,11 @@
-package verbs
+package lint
 
 import (
 	"strings"
 	"unicode"
 )
 
-func splitWords(name string) []string {
+func SplitWords(name string) []string {
 	var words []string
 	for piece := range strings.SplitSeq(name, "_") {
 		runes := []rune(piece)
