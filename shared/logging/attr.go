@@ -26,21 +26,17 @@ type Attrs struct{}
 // Attr makes the attributes the logger keeps.
 var Attr Attrs
 
-// Name is a name the code chooses from its own constants, such as a deferred row's kind: never a request's input, a
-// user or a sender. tools/analyzers/logging refuses a Name converted from what is no constant.
-type Name string
-
-// made marks an attribute value Attr made, under the key its method chose, and says where an error report keeps it. It
-// is unexported, so nothing else can make one. The key travels with the value, since a slog.Attr's own key can be
-// renamed by whoever holds it, and the logger keeps an attribute only under the key it was made with.
-type made struct {
+// madeAttr marks an attribute value Attr made, under the key its method chose, and says where an error report keeps
+// it. It is unexported, so nothing else can make one. The key travels with the value, since a slog.Attr's own key can
+// be renamed by whoever holds it, and the logger keeps an attribute only under the key it was made with.
+type madeAttr struct {
 	key      string
 	value    slog.Value
-	reported reported
+	reported reportPlace
 }
 
-func attr(key string, value slog.Value, reported reported) slog.Attr {
-	return slog.Any(key, made{key, value, reported})
+func attr(key string, value slog.Value, reported reportPlace) slog.Attr {
+	return slog.Any(key, madeAttr{key, value, reported})
 }
 
 // Err is an error, logged whole: errors are built without content. An error that wraps a *url.Error, as an HTTP
@@ -116,19 +112,21 @@ func (Attrs) Listen(addr net.Addr) slog.Attr {
 
 // Panic is a recovered panic value's type, as reflect.TypeOf gives it: never the value. A recovered value is never
 // nil, since panic(nil) recovers as *runtime.PanicNilError.
-func (Attrs) Panic(t reflect.Type) slog.Attr { return exception(t.String()) }
+func (Attrs) Panic(t reflect.Type) slog.Attr { return buildExceptionAttr(t.String()) }
 
-// exception is the attribute of a panic's type, which an error report names its exception by: Panic's, or Crash's
-// CrashType.
-func exception(name string) slog.Attr { return attr("panic", slog.StringValue(name), asException) }
+// buildExceptionAttr is the attribute of a panic's type, which an error report names its exception by:
+// Panic's, or Crash's CrashType.
+func buildExceptionAttr(name string) slog.Attr {
+	return attr("panic", slog.StringValue(name), asException)
+}
 
 // Stack is the calling goroutine's frames, functions and lines without their arguments. Called while a panic
 // unwinds, as in a deferred recovery, it includes the frames that panicked.
-func (Attrs) Stack() slog.Attr { return frames(debug.Stack()) }
+func (Attrs) Stack() slog.Attr { return buildFramesAttr(debug.Stack()) }
 
-// frames is the attribute of the frames of a traceback as Go prints it (traceback.Frames): Stack's, a panic net/http
-// recovered (HTTPErrors), or a crash's (Crash).
-func frames(printed []byte) slog.Attr {
+// buildFramesAttr is the attribute of the frames of a traceback as Go prints it (traceback.Frames): Stack's, a
+// panic net/http recovered (HTTPErrors), or a crash's (Crash).
+func buildFramesAttr(printed []byte) slog.Attr {
 	return attr("frames", slog.AnyValue(traceback.Frames(printed)), asFrames)
 }
 

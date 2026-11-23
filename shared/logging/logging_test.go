@@ -86,7 +86,7 @@ func TestOnlyAttributesAttrMadeAreKept(t *testing.T) {
 		logger.Info("group", slog.Group("err", Attr.Files(1))) // Attr makes no groups
 		logger.WithGroup("g").Info("under a group", Attr.Files(1))
 		logger.With("text", sink.Sentinel, Attr.Applied(3)).Info("with", Attr.Files(4))
-		logger.Info("forged", slog.Any("err", made{key: "err", value: slog.StringValue("ok")}),
+		logger.Info("forged", slog.Any("err", madeAttr{key: "err", value: slog.StringValue("ok")}),
 			slog.String("err", sink.Sentinel))
 		renamed := Attr.Files(5)
 		renamed.Key = sink.Sentinel // a value passed where a key goes, onto an attribute Attr made

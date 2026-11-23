@@ -41,7 +41,7 @@ type handler struct {
 	grouped bool
 	reports Reporter
 	// with are the attributes With added, as Attr made them, which each report adds again.
-	with []made
+	with []madeAttr
 }
 
 func (h handler) Enabled(ctx context.Context, level slog.Level) bool {
@@ -96,11 +96,11 @@ func (h handler) WithGroup(string) slog.Handler {
 
 // allow unwraps an attribute Attr made, still under the key it was made with, and refuses any other, a renamed one
 // included: its new key could be a value passed in the wrong place.
-func (h handler) allow(a slog.Attr) (made, bool) {
+func (h handler) allow(a slog.Attr) (madeAttr, bool) {
 	if h.grouped || a.Value.Kind() != slog.KindAny {
-		return made{}, false
+		return madeAttr{}, false
 	}
-	m, ok := a.Value.Any().(made)
+	m, ok := a.Value.Any().(madeAttr)
 	return m, ok && a.Key == m.key
 }
 
@@ -154,7 +154,7 @@ func (h httpErrors) Enabled(context.Context, slog.Level) bool { return true }
 
 func (h httpErrors) Handle(ctx context.Context, r slog.Record) error {
 	if slices.ContainsFunc(panicPrefixes, func(prefix string) bool { return strings.HasPrefix(r.Message, prefix) }) {
-		h.logger.ErrorContext(ctx, Panicked, frames([]byte(r.Message)))
+		h.logger.ErrorContext(ctx, Panicked, buildFramesAttr([]byte(r.Message)))
 	} else {
 		h.logger.ErrorContext(ctx, "net/http", attr("line", slog.StringValue(strings.TrimSpace(r.Message)), unreported))
 	}
@@ -178,5 +178,15 @@ const CrashType = "fatal"
 // panicked when, as for a panic, the runtime prints it alone; for a fatal error or signal it prints every goroutine,
 // and the last is any of them.
 func Crash(logger *slog.Logger, output []byte) {
-	logger.Error(Crashed, exception(CrashType), frames(output))
+	logger.Error(Crashed, buildExceptionAttr(CrashType), buildFramesAttr(output))
+}
+
+// Name is a name the code chooses from its own constants, such as a deferred row's kind: never a request's input, a
+// user or a sender. tools/analyzers/logging refuses a Name converted from what is no constant.
+type Name string
+
+// A Reporter sends error reports, such as server/sentry's client: the logger hands it each line logged at Error or
+// above, as a Report.
+type Reporter interface {
+	Report(Report)
 }

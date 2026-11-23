@@ -902,8 +902,6 @@ rules: analysed connecterror content guardedtable interceptors layers listed log
 1 verbs shared/logging/attr.go#Attrs.Status
 1 verbs shared/logging/attr.go#Attrs.Step
 1 verbs shared/logging/attr.go#attr
-1 verbs shared/logging/attr.go#exception
-1 verbs shared/logging/attr.go#frames
 1 verbs shared/logging/logging.go#HTTPErrors
 1 verbs shared/logging/logging.go#NewReporting
 1 verbs shared/logging/logging_test.go#badAttrs.Path

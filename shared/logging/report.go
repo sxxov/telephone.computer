@@ -8,12 +8,6 @@ import (
 	"telephone.computer/shared/traceback"
 )
 
-// A Reporter sends error reports, such as server/sentry's client: the logger hands it each line logged at Error or
-// above, as a Report.
-type Reporter interface {
-	Report(Report)
-}
-
 // Report is an Error line as an error report keeps it, which is what NF-12 lets leave the machine: when it was logged,
 // its constant message, the Connect procedure it was logged in (a route's pattern, never a request's path), the names
 // and numbers among its attributes, and a panic's type and frames. It never holds an error's text (Attr.Err), which
@@ -50,20 +44,20 @@ func (r Report) Exception() string { return r.exception }
 // Frames are the stack the line holds, innermost first, or none.
 func (r Report) Frames() []traceback.Frame { return slices.Clone(r.frames) }
 
-// reported says where an error report keeps an attribute's value, if anywhere. Each Attr method chooses.
-type reported int
+// reportPlace says where an error report keeps an attribute's value, if anywhere. Each Attr method chooses.
+type reportPlace int
 
 const (
-	unreported    reported = iota // the log line alone
-	asTransaction                 // the report's transaction
-	asTag                         // a tag: a name the code chose
-	asExtra                       // a number
-	asException                   // a panic's type
-	asFrames                      // a stack's frames, a []traceback.Frame
+	unreported    reportPlace = iota // the log line alone
+	asTransaction                    // the report's transaction
+	asTag                            // a tag: a name the code chose
+	asExtra                          // a number
+	asException                      // a panic's type
+	asFrames                         // a stack's frames, a []traceback.Frame
 )
 
 // add places the value of an attribute Attr made where its method chose, under its key.
-func (r *Report) add(m made) {
+func (r *Report) add(m madeAttr) {
 	switch m.reported {
 	case asTransaction:
 		r.transaction = m.value.String()
