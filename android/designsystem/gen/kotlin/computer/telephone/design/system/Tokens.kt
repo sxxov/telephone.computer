@@ -353,6 +353,8 @@ object Tokens {
         val caption = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.W400, letterSpacing = 0.4.sp, lineBreak = LineBreak.Paragraph)
         // caption with its emphasis: a heavier weight, the same size.
         val captionStrong = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.W500, letterSpacing = 0.4.sp, lineBreak = LineBreak.Paragraph)
+        // A message's time and marks. iOS takes Caption 1, not Caption 2: Xcode's accessibility audit finds Caption 2 only
+        // partly follows Dynamic Type, at every weight, and Caption 1 in full.
         val micro = TextStyle(fontSize = 11.sp, lineHeight = 16.sp, fontWeight = FontWeight.W500, letterSpacing = 0.5.sp, lineBreak = LineBreak.Heading)
         // micro with its emphasis: a heavier weight, the same size.
         val microStrong = TextStyle(fontSize = 11.sp, lineHeight = 16.sp, fontWeight = FontWeight.W600, letterSpacing = 0.5.sp, lineBreak = LineBreak.Heading)

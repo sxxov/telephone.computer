@@ -257,9 +257,11 @@ nonisolated public enum Tokens {
         public static let caption = Font.system(.footnote, weight: .regular)
         /// caption with its emphasis: a heavier weight, the same size.
         public static let captionStrong = Font.system(.footnote, weight: .semibold)
-        public static let micro = Font.system(.caption2, weight: .semibold)
+        /// A message's time and marks. iOS takes Caption 1, not Caption 2: Xcode's accessibility audit finds Caption 2 only
+        /// partly follows Dynamic Type, at every weight, and Caption 1 in full.
+        public static let micro = Font.system(.caption, weight: .semibold)
         /// micro with its emphasis: a heavier weight, the same size.
-        public static let microStrong = Font.system(.caption2, weight: .bold)
+        public static let microStrong = Font.system(.caption, weight: .bold)
         /// What the design system draws in place of the system's segment labels.
         public static let tabLabel = Font.system(.subheadline, weight: .semibold)
         /// tabLabel with its emphasis: a heavier weight, the same size.
@@ -278,7 +280,7 @@ nonisolated public enum Tokens {
         public static let button = Font.TextStyle.headline
         public static let smallButton = Font.TextStyle.subheadline
         public static let caption = Font.TextStyle.footnote
-        public static let micro = Font.TextStyle.caption2
+        public static let micro = Font.TextStyle.caption
         public static let tabLabel = Font.TextStyle.subheadline
     }
 
@@ -293,7 +295,7 @@ nonisolated public enum Tokens {
         public static let button = UIFont.TextStyle.headline
         public static let smallButton = UIFont.TextStyle.subheadline
         public static let caption = UIFont.TextStyle.footnote
-        public static let micro = UIFont.TextStyle.caption2
+        public static let micro = UIFont.TextStyle.caption1
         public static let tabLabel = UIFont.TextStyle.subheadline
     }
 

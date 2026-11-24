@@ -238,8 +238,10 @@ typography:
   caption:
     ios: {style: footnote, weight: regular, strong: semibold}
     android: {size: 12, leading: 16, weight: 400, strong: 500, tracking: 0.4, break: paragraph}
+  # A message's time and marks. iOS takes Caption 1, not Caption 2: Xcode's accessibility audit finds Caption 2 only
+  # partly follows Dynamic Type, at every weight, and Caption 1 in full.
   micro:
-    ios: {style: caption2, weight: semibold, strong: bold}
+    ios: {style: caption, weight: semibold, strong: bold}
     android: {size: 11, leading: 16, weight: 500, strong: 600, tracking: 0.5, break: heading}
   # What the design system draws in place of the system's segment labels.
   tabLabel:
