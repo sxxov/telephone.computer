@@ -56,8 +56,8 @@ nonisolated class AccessibilityAuditTests: XCTestCase {
             XCTContext.runActivity(named: "\(page) in \(variant.name)") { _ in
                 let start = Date.now
                 do {
-                    let (found, screenfuls) = try audit(page, in: variant)
-                    try report(found, of: page, in: variant, screenfuls: screenfuls, since: start)
+                    let (tally, screenfuls) = try audit(page, in: variant)
+                    try report(tally, of: page, in: variant, screenfuls: screenfuls, since: start)
                 } catch {
                     // No report, so tools/cmd/accessibility fails the run too; the next page still runs.
                     XCTFail("\(page) in \(variant.name): the audit did not finish: \(error.localizedDescription)")
@@ -69,7 +69,7 @@ nonisolated class AccessibilityAuditTests: XCTestCase {
     /// Launches the catalogue app on one page in one variant, and audits each screenful of it, scrolling down until
     /// the page's own scroll bar says it is at the end or is one page long, each finding counted by Tally. Returns
     /// the findings and how many screenfuls the page took; a drag that leaves the page short of its end fails.
-    @MainActor private func audit(_ page: String, in variant: Variant) throws -> ([AuditFinding], Int) {
+    @MainActor private func audit(_ page: String, in variant: Variant) throws -> (Tally, Int) {
         let app = XCUIApplication()
         app.launchArguments = [
             "-page", page, "-variant", variant.name,
@@ -94,31 +94,49 @@ nonisolated class AccessibilityAuditTests: XCTestCase {
         let fits = !bar.exists || (Int(bar.label.filter(\.isNumber)) ?? 0) <= 1
         var down = fits ? 100 : Self.readPercent(bar)
         var way: [Int] = [down]
+        let clippingScrollBar = page == "CollectionTimeline" && variant.name == "largestText" ? bar : nil
         for screenful in 1...Self.screenfuls {
-            for types in Self.passes {
-                try app.performAccessibilityAudit(for: types) { issue in
-                    tally.add(AuditFinding(issue), at: issue.element?.frame, first: screenful == 1)
-                    if let tall = tally.uncounted.popLast() {
-                        let cut = "an element \(Int(tall)) pt tall is cut, more than screenfuls overlap"
-                        XCTFail("\(page) in \(variant.name): \(cut): shorten AccessibilityAuditTests.drag")
-                    }
-                    return true
-                }
+            try auditScreenful(app, tally: tally, first: screenful == 1, clippingScrollBar: clippingScrollBar)
+            while let tall = tally.uncounted.popLast() {
+                let cut = "an element \(Int(tall)) pt tall is cut, more than screenfuls overlap"
+                XCTFail("\(page) in \(variant.name): \(cut): shorten AccessibilityAuditTests.drag")
             }
             if down >= 100 {
-                return (tally.found, screenful)
+                return (tally, screenful)
             }
             scrollDown(scroll)
             let now = Self.readPercent(bar)
             way.append(now)
             if now <= down {
                 XCTFail("\(page) in \(variant.name): a drag did not move the page down, at \(way)% of it")
-                return (tally.found, screenful)
+                return (tally, screenful)
             }
             down = now
         }
         XCTFail("\(page) in \(variant.name) still scrolls after \(Self.screenfuls) screenfuls, at \(way)% of it")
-        return (tally.found, Self.screenfuls)
+        return (tally, Self.screenfuls)
+    }
+
+    @MainActor private func auditScreenful(
+        _ app: XCUIApplication, tally: Tally, first: Bool, clippingScrollBar: XCUIElement?
+    ) throws {
+        for types in Self.passes {
+            var issues: [XCUIAccessibilityAuditIssue] = []
+            try app.performAccessibilityAudit(for: types) { issue in
+                issues.append(issue)
+                return true
+            }
+            let observations = try issues.map(AuditObservation.init)
+            for observation in observations {
+                let finding = observation.finding
+                let frame = observation.element?.frame
+                if let clippingScrollBar, finding.rule == "textClipped" {
+                    tally.sightings.append(
+                        AuditSighting(finding: finding, frame: frame, percent: Self.readPercent(clippingScrollBar)))
+                }
+                try tally.add(finding, at: frame, first: first, identity: observation.element?.identify())
+            }
+        }
     }
 
     /// How far down the page is, by its scroll bar's value: "0%" at the top to "100%" at the end.
@@ -142,73 +160,35 @@ nonisolated class AccessibilityAuditTests: XCTestCase {
 
     /// Writes one page and variant's findings for tools/cmd/accessibility, or fails on each when no folder is named.
     @MainActor private func report(
-        _ found: [AuditFinding], of page: String, in variant: Variant, screenfuls: Int, since start: Date
+        _ tally: Tally, of page: String, in variant: Variant, screenfuls: Int, since start: Date
     ) throws {
         guard let folder = ProcessInfo.processInfo.environment["AUDIT_FINDINGS"] else {
-            for finding in found {
+            for finding in tally.found {
                 XCTFail("\(page) in \(variant.name): \(finding.rule): \(finding.message)")
             }
             return
         }
         let report = AuditReport(
-            page: page, variant: variant.name, rules: Self.rules.map(\.name), findings: found,
-            screenfuls: screenfuls, seconds: Int(Date.now.timeIntervalSince(start).rounded()))
+            page: page, variant: variant.name, rules: Self.rules.map(\.name), findings: tally.found,
+            screenfuls: screenfuls, seconds: Int(Date.now.timeIntervalSince(start).rounded()),
+            sightings: tally.sightings)
         let file = URL(fileURLWithPath: folder).appendingPathComponent("\(page)-\(variant.name).json")
         try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
         try JSONEncoder().encode(report).write(to: file)
     }
 }
 
-/// The findings on one page in one variant: every sighting of a finding on an element the screen shows whole, clear of
-/// the navigation bar, whose blur makes contrast under it change from run to run. One the screen's bottom or the bar
-/// cuts is left for the screenful that shows it whole, unless it is taller than the screen; one within the bar's
-/// height is the bar's own only on the first screenful, before the page scrolls under it. A finding two screenfuls
-/// show counts twice: neither its element's place nor its label tells it apart reproducibly, since the passes that try
-/// other text sizes move the page under it and the system names an inline symbol in one screenful and draws it as a
-/// glyph in the next. A finding that names no element counts once. One cut on the screen that is taller than two
-/// screenfuls overlap may be whole in neither, so it goes to uncounted, which the audit fails.
-@MainActor final class Tally {
-    private(set) var found: [AuditFinding] = []
-    /// The heights of cut elements too tall to be sure a screenful shows them whole.
-    var uncounted: [CGFloat] = []
-    private var unplaced: Set<String> = []
-    private let screen: CGRect
-    private let bar: CGFloat
-    private let overlap: CGFloat
-
-    /// screen is the app's frame, bar the bottom of its navigation bar (the screen's top if it has none), and drag
-    /// how far each drag moves the page.
-    init(screen: CGRect, bar: CGFloat, drag: CGFloat) {
-        self.screen = screen
-        self.bar = bar
-        overlap = screen.maxY - bar - drag
-    }
-
-    /// Counts finding, whose element is at frame on the screen (none if it names no element), on the page's first
-    /// screenful or a later one.
-    func add(_ finding: AuditFinding, at frame: CGRect?, first: Bool) {
-        guard let frame else {
-            if unplaced.insert(finding.rule + finding.message).inserted {
-                found.append(finding)
-            }
-            return
-        }
-        if frame.maxY <= bar {
-            guard first else { return }
-        } else if frame.minY < bar || frame.maxY > screen.maxY, frame.height < screen.maxY - bar {
-            if frame.height > overlap {
-                uncounted.append(frame.height)
-            }
-            return
-        }
-        found.append(finding)
-    }
-}
-
 /// Why a page's audit could not run.
-enum AuditError: Error {
-    /// The board page's scroll view did not appear after the app launched.
+enum AuditError: LocalizedError {
     case notDrawn
+    case noElementIdentity
+
+    var errorDescription: String? {
+        switch self {
+        case .notDrawn: "The board's scroll view did not appear"
+        case .noElementIdentity: "XCTest did not expose the audit element's identity in its query diagnostics"
+        }
+    }
 }
 
 /// What one page in one variant gave the audit: the rules it ran, what each found, and what it took.
@@ -220,19 +200,33 @@ struct AuditReport: Encodable {
     /// How many screenfuls the page took, and how long, for a run's time to be read by page.
     let screenfuls: Int
     let seconds: Int
+    let sightings: [AuditSighting]
 }
 
 /// One finding: its audit type's rule name, and what it says of which element.
-struct AuditFinding: Encodable {
+struct AuditFinding: Encodable, Hashable {
     let rule: String
     let message: String
+}
 
-    /// The issue as a finding: its audit type's rule, and what it says of which element.
-    @MainActor init(_ issue: XCUIAccessibilityAuditIssue) {
-        rule = AccessibilityAuditTests.rules.first { $0.type == issue.auditType }?.name ?? "unknown"
-        let label = issue.element.map { $0.label.isEmpty ? "an element with no label" : $0.label } ?? "no element"
+/// An observation before the viewport filter, to track clipping as the text-size pass moves the page.
+struct AuditSighting: Encodable {
+    let finding: AuditFinding
+    let frame: CGRect?
+    let percent: Int
+}
+
+@MainActor private struct AuditObservation {
+    let finding: AuditFinding
+    let element: AuditElement?
+
+    init(_ issue: XCUIAccessibilityAuditIssue) throws {
+        element = try issue.element.map(AuditElement.init)
+        let rule = AccessibilityAuditTests.rules.first { $0.type == issue.auditType }?.name ?? "unknown"
+        let label = element.map { $0.label.isEmpty ? "an element with no label" : $0.label } ?? "no element"
         // One line, as tools/cmd/accessibility prints each finding: a label of several lines reads as one.
-        message = "\(issue.compactDescription): \(label)".split(whereSeparator: \.isNewline).joined(separator: " ")
+        let message = "\(issue.compactDescription): \(label)".split(whereSeparator: \.isNewline).joined(separator: " ")
+        finding = AuditFinding(rule: rule, message: message)
     }
 }
 
