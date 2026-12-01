@@ -109,18 +109,18 @@ func (c *Connector) GetCapabilities() *bridgev2.MatrixCapabilities {
 		ReplaceEntireProfile: true}
 }
 
-// network is the network this bridge connects, as its connector names itself.
-func (c *Connector) network() string { return c.bridge.Network.GetName().NetworkID }
+// readNetworkID returns the network this bridge connects, as its connector names itself.
+func (c *Connector) readNetworkID() string { return c.bridge.Network.GetName().NetworkID }
 
 func (c *Connector) ParseGhostMXID(user id.UserID) (networkid.UserID, bool) {
 	return parseGhostID(user)
 }
 
-func (c *Connector) FormatGhostMXID(user networkid.UserID) id.UserID { return ghostID(user) }
+func (c *Connector) FormatGhostMXID(user networkid.UserID) id.UserID { return formatGhostID(user) }
 
 // GhostIntent acts as a person on the network, whose rows say they sent it.
 func (c *Connector) GhostIntent(user networkid.UserID) bridgev2.MatrixAPI {
-	return &intent{c: c, mxid: ghostID(user)}
+	return &intent{c: c, mxid: formatGhostID(user)}
 }
 
 // NewUserIntent acts as the user, whom bridgev2 sends as for what any of their logins did on any device: their own
@@ -144,7 +144,7 @@ func (c *Connector) SendBridgeStatus(ctx context.Context, state *status.BridgeSt
 	connected := state.StateEvent == status.StateConnected || state.StateEvent == status.StateBackfilling
 	waits := false
 	err := c.write(ctx, "bridge status", func(q *coredb.Queries) error {
-		account, err := q.Account(ctx, coredb.AccountParams{Network: c.network(), LoginID: string(state.RemoteID)})
+		account, err := q.Account(ctx, coredb.AccountParams{Network: c.readNetworkID(), LoginID: string(state.RemoteID)})
 		if err != nil {
 			return err
 		}
@@ -153,7 +153,7 @@ func (c *Connector) SendBridgeStatus(ctx context.Context, state *status.BridgeSt
 			return err
 		}
 		_, waiting := store.ReadOutboxStatuses()
-		_, err = q.NextWaitingSend(ctx, coredb.NextWaitingSendParams{Network: c.network(),
+		_, err = q.NextWaitingSend(ctx, coredb.NextWaitingSendParams{Network: c.readNetworkID(),
 			LoginID: string(state.RemoteID), Waiting: waiting})
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
@@ -216,9 +216,9 @@ func (c *Connector) Read(ctx context.Context, chat int64, message, part string, 
 		return err
 	}
 	receipt := event.ReceiptEventContent{}
-	receipt.Set(partEventID(chat, networkid.MessageID(message), networkid.PartID(part)), event.ReceiptTypeRead,
+	receipt.Set(formatPartEventID(chat, networkid.MessageID(message), networkid.PartID(part)), event.ReceiptTypeRead,
 		UserID, event.ReadReceipt{Timestamp: at})
-	return c.queueOutbox(ctx, "read", &event.Event{Type: event.EphemeralEventReceipt, RoomID: roomID(chat),
+	return c.queueOutbox(ctx, "read", &event.Event{Type: event.EphemeralEventReceipt, RoomID: formatChatRoomID(chat),
 		Content: event.Content{Parsed: &receipt}, Mautrix: event.MautrixInfo{EventSource: event.SourceEphemeral}})
 }
 
@@ -303,14 +303,14 @@ func (c *Connector) BatchSend(ctx context.Context, room id.RoomID, req *mautrix.
 	if err != nil {
 		return nil, err
 	}
-	c.history.noted(chat)
+	c.history.markWritten(chat)
 	return &mautrix.RespBeeperBatchSend{EventIDs: ids}, nil
 }
 
 // GenerateDeterministicRoomID is the room id bridgev2 asks for a portal's room by. CreateRoom reads the portal from
 // it, and answers the chat's own room id.
 func (c *Connector) GenerateDeterministicRoomID(key networkid.PortalKey) id.RoomID {
-	return portalRoomID(key)
+	return formatPortalRoomID(key)
 }
 
 // GenerateDeterministicEventID is a message part's event id: its row's key.
@@ -318,7 +318,7 @@ func (c *Connector) GenerateDeterministicEventID(room id.RoomID, _ networkid.Por
 	part networkid.PartID,
 ) id.EventID {
 	chat, _ := parseChatRoomID(room)
-	return partEventID(chat, message, part)
+	return formatPartEventID(chat, message, part)
 }
 
 // GenerateReactionEventID is a reaction's event id, from the reaction's key. bridgev2 may name no target part.
@@ -327,9 +327,9 @@ func (c *Connector) GenerateReactionEventID(room id.RoomID, target *database.Mes
 ) id.EventID {
 	chat, _ := parseChatRoomID(room)
 	if target == nil {
-		return otherEventID()
+		return generateUnkeyedEventID()
 	}
-	return reactionEventID(chat, target.ID, target.PartID, sender, emoji)
+	return formatReactionEventID(chat, target.ID, target.PartID, sender, emoji)
 }
 
 func (c *Connector) ServerName() string { return IDServerName }
@@ -357,14 +357,14 @@ func (c *Connector) erase(ctx context.Context, what string, fn func(*coredb.Quer
 	return nil
 }
 
-// capabilities are a chat's room features in upstream's own encoding.
-func capabilities(features *event.RoomFeatures) (string, error) {
+// encodeCapabilities encodes a chat's room features as upstream does.
+func encodeCapabilities(features *event.RoomFeatures) (string, error) {
 	b, err := json.Marshal(features)
 	return string(b), err
 }
 
-// mutedUntil is a mute's end as the chat stores it: 0 for a chat that is not muted.
-func mutedUntil(until time.Time) int64 {
+// encodeMutedUntil encodes a mute's end as the chat stores it: 0 for a chat that is not muted.
+func encodeMutedUntil(until time.Time) int64 {
 	if until.Before(time.Now()) {
 		return 0
 	}

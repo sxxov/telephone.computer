@@ -36,8 +36,8 @@ func encodeIDField(s string) string { return base64.RawURLEncoding.EncodeToStrin
 // separator joins an id's fields.
 const separator = "."
 
-// fields reads an id's fields back, or reports false for an id this side never minted.
-func fields(s string, n int) ([]string, bool) {
+// splitIDFields reads an id's fields back, or reports false for an id this side never minted.
+func splitIDFields(s string, n int) ([]string, bool) {
 	parts := strings.Split(s, separator)
 	if len(parts) != n {
 		return nil, false
@@ -52,8 +52,7 @@ func fields(s string, n int) ([]string, bool) {
 	return parts, true
 }
 
-// roomID is the room of the chat whose id is chat.
-func roomID(chat int64) id.RoomID {
+func formatChatRoomID(chat int64) id.RoomID {
 	return id.RoomID("!" + strconv.FormatInt(chat, 10) + ":" + IDServerName)
 }
 
@@ -75,13 +74,13 @@ func parseChatRoomID(room id.RoomID) (int64, bool) {
 // id instead; this one only tells CreateRoom which portal the room is for.
 const portalRoomPrefix = "!portal" + separator
 
-// portalRoomID is the room id bridgev2 asks for a portal's room by.
-func portalRoomID(key networkid.PortalKey) id.RoomID {
+// formatPortalRoomID returns the room id bridgev2 asks for a portal's room by.
+func formatPortalRoomID(key networkid.PortalKey) id.RoomID {
 	return id.RoomID(portalRoomPrefix + encodeIDField(string(key.ID)) + separator + encodeIDField(string(key.Receiver)) + ":" +
 		IDServerName)
 }
 
-// parsePortalRoomID is the portal a room id from portalRoomID asks for, or false.
+// parsePortalRoomID is the portal a room id from formatPortalRoomID asks for, or false.
 func parsePortalRoomID(room id.RoomID) (networkid.PortalKey, bool) {
 	s, ok := strings.CutPrefix(string(room), portalRoomPrefix)
 	if !ok {
@@ -91,7 +90,7 @@ func parsePortalRoomID(room id.RoomID) (networkid.PortalKey, bool) {
 	if !ok {
 		return networkid.PortalKey{}, false
 	}
-	f, ok := fields(s, 2)
+	f, ok := splitIDFields(s, 2)
 	if !ok || f[0] == "" {
 		return networkid.PortalKey{}, false
 	}
@@ -122,23 +121,24 @@ func SendEventID(chat, rowid int64) id.EventID {
 	return id.EventID("$" + sendIDKind + strconv.FormatInt(chat, 10) + separator + strconv.FormatInt(rowid, 10))
 }
 
-// partEventID is the event id of a message part, the key of its row.
-func partEventID(chat int64, message networkid.MessageID, part networkid.PartID) id.EventID {
+// formatPartEventID returns the event id of a message part, the key of its row.
+func formatPartEventID(chat int64, message networkid.MessageID, part networkid.PartID) id.EventID {
 	return id.EventID("$" + partIDKind + strconv.FormatInt(chat, 10) + separator + encodeIDField(string(message)) + separator +
 		encodeIDField(string(part)))
 }
 
-// reactionEventID is the event id of one sender's reaction to a message part: bridgev2 keys a reaction by its part,
-// sender and emoji id, so a sender's new reaction with the same emoji id replaces the last.
-func reactionEventID(chat int64, message networkid.MessageID, part networkid.PartID, sender networkid.UserID,
+// formatReactionEventID returns the event id of one sender's reaction to a message part: bridgev2 keys a reaction by
+// its part, sender and emoji id, so a sender's new reaction with the same emoji id replaces the last.
+func formatReactionEventID(chat int64, message networkid.MessageID, part networkid.PartID, sender networkid.UserID,
 	emoji networkid.EmojiID,
 ) id.EventID {
 	return id.EventID("$" + reactionIDKind + strconv.FormatInt(chat, 10) + separator + encodeIDField(string(message)) +
 		separator + encodeIDField(string(part)) + separator + encodeIDField(string(sender)) + separator + encodeIDField(string(emoji)))
 }
 
-// otherEventID is a fresh event id for an event no row is keyed by, such as a state change or a redaction.
-func otherEventID() id.EventID {
+// generateUnkeyedEventID returns a fresh event id for an event no row is keyed by, such as a state change or a
+// redaction.
+func generateUnkeyedEventID() id.EventID {
 	return id.EventID("$" + otherIDKind + rand.Text())
 }
 
@@ -171,7 +171,7 @@ func parseEventID(evt id.EventID) (eventIDRef, bool) {
 		rowid, err := strconv.ParseInt(rest, 10, 64)
 		return eventIDRef{kind: kind, chat: chat, rowid: rowid}, err == nil && rowid > 0
 	}
-	f, ok := fields(rest, n)
+	f, ok := splitIDFields(rest, n)
 	if !ok {
 		return eventIDRef{}, false
 	}
@@ -182,8 +182,8 @@ func parseEventID(evt id.EventID) (eventIDRef, bool) {
 	return e, true
 }
 
-// ghostID is a ghost's Matrix user.
-func ghostID(user networkid.UserID) id.UserID {
+// formatGhostID returns a ghost's Matrix user.
+func formatGhostID(user networkid.UserID) id.UserID {
 	return id.NewUserID(ghostPrefix+id.EncodeUserLocalpart(string(user)), IDServerName)
 }
 

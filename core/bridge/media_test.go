@@ -48,7 +48,7 @@ func TestAFileSendReachesTheNetworkWithTheFileOnThisDevice(t *testing.T) {
 					return nil, err
 				}
 				return &bridgev2.MatrixMessageResponse{DB: &database.Message{ID: "s1", SenderID: me.Sender,
-					Timestamp: at(9)}}, nil
+					Timestamp: deriveEventTime(9)}}, nil
 			}}
 			var err error
 			if b, err = start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), n); err != nil {
@@ -59,14 +59,14 @@ func TestAFileSendReachesTheNetworkWithTheFileOnThisDevice(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(media, "photo.jpg"), []byte(sink.Sentinel), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			if err := b.send(sent(dm, "m1", alice, 1, text("hi"))); err != nil {
+			if err := b.send(makeMessage(dm, "m1", alice, 1, makeText("hi"))); err != nil {
 				t.Fatal(err)
 			}
 			rows, err := b.read(t.Context(), dm)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := b.matrix.SendViaOutbox(t.Context(), rows.chat.ID, OutboxText{Body: caption, At: at(9), File: &OutboxFile{
+			if _, err := b.matrix.SendViaOutbox(t.Context(), rows.chat.ID, OutboxText{Body: caption, At: deriveEventTime(9), File: &OutboxFile{
 				Kind: event.MsgImage, Staged: "photo.jpg", Name: "photo.jpg", Mime: "image/jpeg", Width: 640, Height: 480,
 			}}); err != nil {
 				t.Fatal(err)
@@ -128,14 +128,14 @@ func TestTheOutboxSendsOnlyARegularFileInItsMediaDirectory(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if err := b.send(sent(dm, "m1", alice, 1, text("hi"))); err != nil {
+			if err := b.send(makeMessage(dm, "m1", alice, 1, makeText("hi"))); err != nil {
 				t.Fatal(err)
 			}
 			rows, err := b.read(t.Context(), dm)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := b.matrix.SendViaOutbox(t.Context(), rows.chat.ID, OutboxText{At: at(9), File: &OutboxFile{Kind: event.MsgImage,
+			if _, err := b.matrix.SendViaOutbox(t.Context(), rows.chat.ID, OutboxText{At: deriveEventTime(9), File: &OutboxFile{Kind: event.MsgImage,
 				Staged: tc.staged, Name: "photo.jpg", Mime: "image/jpeg"}}); err == nil {
 				t.Error("the send of it was taken")
 			}
@@ -166,7 +166,7 @@ func TestAFileSendLeavingTheOutboxDeletesItsStagedFile(t *testing.T) {
 					return nil, errors.New("refused")
 				}
 				return &bridgev2.MatrixMessageResponse{DB: &database.Message{ID: "s1", SenderID: me.Sender,
-					Timestamp: at(9)}}, nil
+					Timestamp: deriveEventTime(9)}}, nil
 			}}
 			b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), n)
 			if err != nil {
@@ -177,14 +177,14 @@ func TestAFileSendLeavingTheOutboxDeletesItsStagedFile(t *testing.T) {
 			if err := os.WriteFile(staged, []byte(sink.Sentinel), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			if err := b.send(sent(dm, "m1", alice, 1, text("hi"))); err != nil {
+			if err := b.send(makeMessage(dm, "m1", alice, 1, makeText("hi"))); err != nil {
 				t.Fatal(err)
 			}
 			rows, err := b.read(t.Context(), dm)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := b.matrix.SendViaOutbox(t.Context(), rows.chat.ID, OutboxText{At: at(9), File: &OutboxFile{Kind: event.MsgImage,
+			if _, err := b.matrix.SendViaOutbox(t.Context(), rows.chat.ID, OutboxText{At: deriveEventTime(9), File: &OutboxFile{Kind: event.MsgImage,
 				Staged: "photo.jpg", Name: "photo.jpg", Mime: "image/jpeg"}}); err != nil {
 				t.Fatal(err)
 			}
@@ -208,7 +208,7 @@ func TestAFileSendLeavingTheOutboxDeletesItsStagedFile(t *testing.T) {
 // A send's media the outbox cannot read back from its row fails the send with an error that quotes none of it.
 func TestAnUnreadableSendsMediaFailsRedacted(t *testing.T) {
 	t.Parallel()
-	_, err := messageEvent(1, 1, rowContent{media: "{" + sink.Sentinel}, OutboxPart{}, at(9))
+	_, err := buildMessageEvent(1, 1, rowContent{media: "{" + sink.Sentinel}, OutboxPart{}, deriveEventTime(9))
 	if want := "send: " + sensitive.Redacted; err == nil || err.Error() != want {
 		t.Errorf("the send answered %v; want %q", err, want)
 	}

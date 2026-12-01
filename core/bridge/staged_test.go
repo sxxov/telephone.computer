@@ -39,7 +39,7 @@ func TestARestartLetsGoTheFilesOfTheSendsItLetsGo(t *testing.T) {
 			MimeTypes: map[string]event.CapabilitySupportLevel{"image/jpeg": event.CapLevelFullySupported}}}}}
 		n.send = func(*bridgev2.MatrixMessage) (*bridgev2.MatrixMessageResponse, error) {
 			return &bridgev2.MatrixMessageResponse{DB: &database.Message{ID: "s1", SenderID: me.Sender,
-				Timestamp: at(9)}}, nil
+				Timestamp: deriveEventTime(9)}}, nil
 		}
 		b, err := start(t.Context(), s, upstream, n)
 		if err != nil {
@@ -48,7 +48,7 @@ func TestARestartLetsGoTheFilesOfTheSendsItLetsGo(t *testing.T) {
 		return s, b, n
 	}
 	s, b, n := open()
-	if err := b.send(sent(dm, "m1", alice, 1, text("hi"))); err != nil {
+	if err := b.send(makeMessage(dm, "m1", alice, 1, makeText("hi"))); err != nil {
 		t.Fatal(err)
 	}
 	rows, err := b.read(t.Context(), dm)
@@ -64,7 +64,7 @@ func TestARestartLetsGoTheFilesOfTheSendsItLetsGo(t *testing.T) {
 		if name == "stray.jpg" {
 			continue // staged, and the process died before its send was written
 		}
-		if sends[name], err = b.matrix.SendViaOutbox(t.Context(), rows.chat.ID, OutboxText{At: at(9 + i), File: &OutboxFile{
+		if sends[name], err = b.matrix.SendViaOutbox(t.Context(), rows.chat.ID, OutboxText{At: deriveEventTime(9 + i), File: &OutboxFile{
 			Kind: event.MsgImage, Staged: name, Name: name, Mime: "image/jpeg"}}); err != nil {
 			t.Fatal(err)
 		}
@@ -89,7 +89,7 @@ func TestARestartLetsGoTheFilesOfTheSendsItLetsGo(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	if left := stagedFiles(t, media); !slices.Equal(left, []string{"waits.jpg"}) {
+	if left := listStagedFiles(t, media); !slices.Equal(left, []string{"waits.jpg"}) {
 		t.Errorf("the media directory holds %q; want the waiting send's file alone", left)
 	}
 	for name, want := range map[string]string{"waits.jpg": string(formatFileURI("waits.jpg")), "interrupted.jpg": ""} {
@@ -99,8 +99,8 @@ func TestARestartLetsGoTheFilesOfTheSendsItLetsGo(t *testing.T) {
 	}
 }
 
-// stagedFiles are the names of the files in the media directory media.
-func stagedFiles(t *testing.T, media string) []string {
+// listStagedFiles lists the names of the files in the media directory media.
+func listStagedFiles(t *testing.T, media string) []string {
 	entries, err := os.ReadDir(media)
 	if err != nil {
 		t.Fatal(err)

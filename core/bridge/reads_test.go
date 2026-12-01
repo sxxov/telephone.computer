@@ -21,18 +21,18 @@ import (
 
 // readUpTo is a sender's read of a chat up to a message, on any of their devices.
 func readUpTo(msg networkid.MessageID, sender bridgev2.EventSender, n int) *simplevent.Receipt {
-	return &simplevent.Receipt{EventMeta: in(dm, bridgev2.RemoteEventReadReceipt, sender, n), LastTarget: msg}
+	return &simplevent.Receipt{EventMeta: makeEventMeta(dm, bridgev2.RemoteEventReadReceipt, sender, n), LastTarget: msg}
 }
 
-// deliveredTo is a contact's device receiving the user's message.
-func deliveredTo(msg networkid.MessageID, sender bridgev2.EventSender, n int) *simplevent.Receipt {
-	return &simplevent.Receipt{EventMeta: in(dm, bridgev2.RemoteEventDeliveryReceipt, sender, n),
+// makeDeliveryReceipt returns a contact's device receiving the user's message.
+func makeDeliveryReceipt(msg networkid.MessageID, sender bridgev2.EventSender, n int) *simplevent.Receipt {
+	return &simplevent.Receipt{EventMeta: makeEventMeta(dm, bridgev2.RemoteEventDeliveryReceipt, sender, n),
 		Targets: []networkid.MessageID{msg}}
 }
 
-// markedUnread is the user marking the chat unread, or no longer, on any device.
-func markedUnread(unread bool, n int) *simplevent.MarkUnread {
-	return &simplevent.MarkUnread{EventMeta: in(dm, bridgev2.RemoteEventMarkUnread, me, n), Unread: unread}
+// makeMarkUnread returns the user marking the chat unread, or no longer, on any device.
+func makeMarkUnread(unread bool, n int) *simplevent.MarkUnread {
+	return &simplevent.MarkUnread{EventMeta: makeEventMeta(dm, bridgev2.RemoteEventMarkUnread, me, n), Unread: unread}
 }
 
 func TestReadsMoveTheChatsUnreadCountAndItsPartsStatus(t *testing.T) {
@@ -55,19 +55,19 @@ func TestReadsMoveTheChatsUnreadCountAndItsPartsStatus(t *testing.T) {
 			statuses: []corev1.MessageStatus{statusRead, statusDelivered, statusSent}, unread: 1,
 		},
 		"the contact's device delivers the user's message": {
-			events:   []bridgev2.RemoteEvent{deliveredTo("m3", alice, 4)},
+			events:   []bridgev2.RemoteEvent{makeDeliveryReceipt("m3", alice, 4)},
 			statuses: []corev1.MessageStatus{statusDelivered, statusDelivered, statusDelivered}, unread: 2,
 		},
 		"the user marks the chat unread": {
-			events:   []bridgev2.RemoteEvent{readUpTo("m2", me, 4), markedUnread(true, 5)},
+			events:   []bridgev2.RemoteEvent{readUpTo("m2", me, 4), makeMarkUnread(true, 5)},
 			statuses: []corev1.MessageStatus{statusRead, statusRead, statusSent}, markedUnread: true,
 		},
 		"a read clears the mark": {
-			events:   []bridgev2.RemoteEvent{markedUnread(true, 4), readUpTo("m2", me, 5)},
+			events:   []bridgev2.RemoteEvent{makeMarkUnread(true, 4), readUpTo("m2", me, 5)},
 			statuses: []corev1.MessageStatus{statusRead, statusRead, statusSent},
 		},
 		"the user takes the mark back": {
-			events:   []bridgev2.RemoteEvent{markedUnread(true, 4), markedUnread(false, 5)},
+			events:   []bridgev2.RemoteEvent{makeMarkUnread(true, 4), makeMarkUnread(false, 5)},
 			statuses: []corev1.MessageStatus{statusDelivered, statusDelivered, statusSent}, unread: 2,
 		},
 	} {
@@ -81,8 +81,8 @@ func TestReadsMoveTheChatsUnreadCountAndItsPartsStatus(t *testing.T) {
 			}
 			t.Cleanup(b.bridge.Stop)
 			// The user's message, sent on the network before Alice's arrived, is the newest here: it reads nothing.
-			if err := b.send(sent(dm, "m3", me, 0, text("c")), sent(dm, "m1", alice, 1, text("a")),
-				sent(dm, "m2", alice, 2, text("b"))); err != nil {
+			if err := b.send(makeMessage(dm, "m3", me, 0, makeText("c")), makeMessage(dm, "m1", alice, 1, makeText("a")),
+				makeMessage(dm, "m2", alice, 2, makeText("b"))); err != nil {
 				t.Fatal(err)
 			}
 			if err := b.send(tc.events...); err != nil {
@@ -130,14 +130,14 @@ func TestAReadInThisAppReadsTheChatAndReachesTheNetwork(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Cleanup(b.bridge.Stop)
-			if err := b.send(sent(dm, "m1", alice, 1, text("a")), sent(dm, "m2", alice, 2, text("b"))); err != nil {
+			if err := b.send(makeMessage(dm, "m1", alice, 1, makeText("a")), makeMessage(dm, "m2", alice, 2, makeText("b"))); err != nil {
 				t.Fatal(err)
 			}
 			before, err := b.read(t.Context(), dm)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := b.matrix.Read(t.Context(), before.chat.ID, string(tc.upTo), "", at(3)); err != nil {
+			if err := b.matrix.Read(t.Context(), before.chat.ID, string(tc.upTo), "", deriveEventTime(3)); err != nil {
 				t.Fatal(err)
 			}
 			if logged := b.errors.String(); logged != "" {
@@ -188,7 +188,7 @@ func TestAReadBridgev2FailsOnReturnsNoneOfItsText(t *testing.T) {
 		t.Fatal(err)
 	}
 	closed := upstream.PingContext(t.Context())
-	err = b.matrix.Read(t.Context(), chat, sink.Sentinel, "", at(1))
+	err = b.matrix.Read(t.Context(), chat, sink.Sentinel, "", deriveEventTime(1))
 	if want := "read: " + sensitive.Redacted; err == nil || err.Error() != want {
 		t.Fatalf("Read returned %v, want %s", err, want)
 	}
@@ -211,22 +211,22 @@ func TestADeliveryThatFailsToRecordLogsNoneOfTheMessage(t *testing.T) {
 	}
 	t.Cleanup(b.bridge.Stop)
 	contact := bridgev2.EventSender{Sender: sink.Sentinel}
-	if err := b.send(sent(dm, sink.Sentinel, me, 1, text(sink.Sentinel))); err != nil {
+	if err := b.send(makeMessage(dm, sink.Sentinel, me, 1, makeText(sink.Sentinel))); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
 	}
-	b.login.QueueRemoteEvent(deliveredTo(sink.Sentinel, contact, 2))
+	b.login.QueueRemoteEvent(makeDeliveryReceipt(sink.Sentinel, contact, 2))
 	// The store is closed, so the write fails with sql.ErrDBClosed, which it wraps.
 	sink.Clean(t, side,
 		`"msg":"a delivery receipt was not recorded","err_class":["*fmt.wrapError","*errors.errorString"]}`)
 }
 
-// aliceRead is the row of Alice's read up to a message, at her nth time.
-func aliceRead(msg string, n int) coredb.Receipt {
+// expectAliceReadRow returns the row of Alice's read up to a message, at her nth time.
+func expectAliceReadRow(msg string, n int) coredb.Receipt {
 	return coredb.Receipt{Reader: string(alice.Sender), Kind: string(event.ReceiptTypeRead), SourceID: msg,
-		Ts: at(n).UnixMilli()}
+		Ts: deriveEventTime(n).UnixMilli()}
 }
 
 // A contact's read is a receipt row. In a DM it reads the user's messages up to it too; in a group a message is read
@@ -243,19 +243,19 @@ func TestAContactsReadIsAReceiptRow(t *testing.T) {
 		"nothing read": {kind: &dmType, statuses: []corev1.MessageStatus{statusSent, statusSent}},
 		"a read up to the user's newest message, in a DM": {
 			kind: &dmType, events: []bridgev2.RemoteEvent{readUpTo("m2", alice, 3)},
-			receipts: []coredb.Receipt{aliceRead("m2", 3)}, statuses: []corev1.MessageStatus{statusRead, statusRead},
+			receipts: []coredb.Receipt{expectAliceReadRow("m2", 3)}, statuses: []corev1.MessageStatus{statusRead, statusRead},
 		},
 		"a read up to an older message, in a DM": {
 			kind: &dmType, events: []bridgev2.RemoteEvent{readUpTo("m1", alice, 3)},
-			receipts: []coredb.Receipt{aliceRead("m1", 3)}, statuses: []corev1.MessageStatus{statusRead, statusSent},
+			receipts: []coredb.Receipt{expectAliceReadRow("m1", 3)}, statuses: []corev1.MessageStatus{statusRead, statusSent},
 		},
 		"a read older than the one held moves nothing back": {
 			kind: &dmType, events: []bridgev2.RemoteEvent{readUpTo("m2", alice, 4), readUpTo("m1", alice, 3)},
-			receipts: []coredb.Receipt{aliceRead("m2", 4)}, statuses: []corev1.MessageStatus{statusRead, statusRead},
+			receipts: []coredb.Receipt{expectAliceReadRow("m2", 4)}, statuses: []corev1.MessageStatus{statusRead, statusRead},
 		},
 		"a member's read, in a group": {
 			events:   []bridgev2.RemoteEvent{readUpTo("m2", alice, 3)},
-			receipts: []coredb.Receipt{aliceRead("m2", 3)}, statuses: []corev1.MessageStatus{statusSent, statusSent},
+			receipts: []coredb.Receipt{expectAliceReadRow("m2", 3)}, statuses: []corev1.MessageStatus{statusSent, statusSent},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -266,8 +266,8 @@ func TestAContactsReadIsAReceiptRow(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Cleanup(b.bridge.Stop)
-			if err := b.send(append([]bridgev2.RemoteEvent{sent(dm, "m1", me, 1, text("a")),
-				sent(dm, "m2", me, 2, text("b"))}, tc.events...)...); err != nil {
+			if err := b.send(append([]bridgev2.RemoteEvent{makeMessage(dm, "m1", me, 1, makeText("a")),
+				makeMessage(dm, "m2", me, 2, makeText("b"))}, tc.events...)...); err != nil {
 				t.Fatal(err)
 			}
 			got, err := b.read(t.Context(), dm)

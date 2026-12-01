@@ -29,8 +29,8 @@ const (
 	klccFormatted = `Location: <a href="https://maps.google.com/?q=3.15790,101.71200">` + sink.Sentinel + `</a>`
 )
 
-// voiceNote is a voice note of a length, with its waveform, as msgconv converts one.
-func voiceNote(uri id.ContentURIString, ms int) *event.MessageEventContent {
+// makeVoiceNote returns a voice note of a length, with its waveform, as msgconv converts one.
+func makeVoiceNote(uri id.ContentURIString, ms int) *event.MessageEventContent {
 	return &event.MessageEventContent{MsgType: event.MsgAudio, FileName: "Voice message.ogg", URL: uri,
 		Info: &event.FileInfo{MimeType: "audio/ogg; codecs=opus", Duration: ms}, MSC3245Voice: &event.MSC3245Voice{},
 		MSC1767Audio: &event.MSC1767Audio{Duration: ms, Waveform: []int{0, 12, 40, 7}}}
@@ -62,10 +62,10 @@ var previewCases = map[string]struct {
 			Info: &event.FileInfo{MimeType: "video/mp4", Duration: 2000, MauGIF: true}}
 	}, want: &corev1.MessageSummary{MediaKind: corev1.MediaKind_MEDIA_KIND_GIF}},
 	"a voice note with its length": {content: func(uri id.ContentURIString) *event.MessageEventContent {
-		return voiceNote(uri, 7000)
+		return makeVoiceNote(uri, 7000)
 	}, want: &corev1.MessageSummary{MediaKind: corev1.MediaKind_MEDIA_KIND_VOICE, DurationMs: 7000}},
 	"a voice note of a negative length": {content: func(uri id.ContentURIString) *event.MessageEventContent {
-		return voiceNote(uri, -1000)
+		return makeVoiceNote(uri, -1000)
 	}, want: &corev1.MessageSummary{MediaKind: corev1.MediaKind_MEDIA_KIND_VOICE}},
 	"an audio file": {content: func(uri id.ContentURIString) *event.MessageEventContent {
 		return &event.MessageEventContent{MsgType: event.MsgAudio, FileName: "audio.mp3", URL: uri,
@@ -104,10 +104,10 @@ func TestEachMediaPartThisSideWritesPreviewsInTheListAsItsKind(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Cleanup(b.bridge.Stop)
-			if err := b.wrote(t.Context(), tc.evtType, tc.content, tc.extra); err != nil {
+			if err := b.sendPart(t.Context(), tc.evtType, tc.content, tc.extra); err != nil {
 				t.Fatal(err)
 			}
-			got, err := previewOf(t.Context(), b.store)
+			got, err := readPreview(t.Context(), b.store)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -132,10 +132,10 @@ func TestALocationKeepsItsPlaceInItsMediaAndNotInItsText(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(b.bridge.Stop)
-	if err := b.wrote(t.Context(), event.EventMessage, previewCases["a location"].content, nil); err != nil {
+	if err := b.sendPart(t.Context(), event.EventMessage, previewCases["a location"].content, nil); err != nil {
 		t.Fatal(err)
 	}
-	content, text, err := partOf(t.Context(), b)
+	content, text, err := readPart(t.Context(), b)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,12 +155,12 @@ func TestAVoiceNoteKeepsItsAudioAndANegativeLengthAsNone(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Cleanup(b.bridge.Stop)
-		if err := b.wrote(t.Context(), event.EventMessage, func(uri id.ContentURIString) *event.MessageEventContent {
-			return voiceNote(uri, ms)
+		if err := b.sendPart(t.Context(), event.EventMessage, func(uri id.ContentURIString) *event.MessageEventContent {
+			return makeVoiceNote(uri, ms)
 		}, nil); err != nil {
 			t.Fatal(err)
 		}
-		content, _, err := partOf(t.Context(), b)
+		content, _, err := readPart(t.Context(), b)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -180,12 +180,12 @@ func TestViewLimitedMediaKeepsItsLimitInTheRow(t *testing.T) {
 	}
 	t.Cleanup(b.bridge.Stop)
 	limit := event.BeeperViewLimitedMedia{Type: "count", Count: 1}
-	if err := b.wrote(t.Context(), event.EventMessage, func(uri id.ContentURIString) *event.MessageEventContent {
+	if err := b.sendPart(t.Context(), event.EventMessage, func(uri id.ContentURIString) *event.MessageEventContent {
 		return &event.MessageEventContent{MsgType: event.MsgImage, URL: uri, BeeperViewLimited: &limit}
 	}, nil); err != nil {
 		t.Fatal(err)
 	}
-	content, _, err := partOf(t.Context(), b)
+	content, _, err := readPart(t.Context(), b)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -194,9 +194,9 @@ func TestViewLimitedMediaKeepsItsLimitInTheRow(t *testing.T) {
 	}
 }
 
-// wrote has the network send a message of one part in the case's chat, a message part unless an event type is
+// sendPart has the network send a message of one part in the case's chat, a message part unless an event type is
 // named. content and extra are the part's parsed and raw content.
-func (b *bridged) wrote(ctx context.Context, evtType event.Type,
+func (b *bridged) sendPart(ctx context.Context, evtType event.Type,
 	content func(uri id.ContentURIString) *event.MessageEventContent, extra map[string]any,
 ) error {
 	uri, err := b.bridge.Matrix.GenerateContentURI(ctx, networkid.MediaID("media-1"))
@@ -206,13 +206,13 @@ func (b *bridged) wrote(ctx context.Context, evtType event.Type,
 	if evtType.Type == "" {
 		evtType = event.EventMessage
 	}
-	return b.send(&simplevent.PreConvertedMessage{EventMeta: in(dm, bridgev2.RemoteEventMessage, alice, 1),
+	return b.send(&simplevent.PreConvertedMessage{EventMeta: makeEventMeta(dm, bridgev2.RemoteEventMessage, alice, 1),
 		ID: "m1", Data: &bridgev2.ConvertedMessage{Parts: []*bridgev2.ConvertedMessagePart{{Type: evtType,
 			Content: content(uri), Extra: extra}}}})
 }
 
-// partOf is the media and the text of the case chat's one part, as this side wrote them.
-func partOf(ctx context.Context, b *bridged) (*event.MessageEventContent, string, error) {
+// readPart reads the media and the text of the case chat's one part, as this side wrote them.
+func readPart(ctx context.Context, b *bridged) (*event.MessageEventContent, string, error) {
 	got, err := b.read(ctx, dm)
 	if err != nil {
 		return nil, "", err
@@ -230,8 +230,8 @@ func partOf(ctx context.Context, b *bridged) (*event.MessageEventContent, string
 // errPreviewed ends an observed inbox once its first update has come.
 var errPreviewed = errors.New("previewed")
 
-// previewOf is the summary in the preview of the chat list's one chat, as its first update has it.
-func previewOf(ctx context.Context, s *store.Store) (*corev1.MessageSummary, error) {
+// readPreview reads the summary in the preview of the chat list's one chat, as its first update has it.
+func readPreview(ctx context.Context, s *store.Store) (*corev1.MessageSummary, error) {
 	var summary *corev1.MessageSummary
 	err := s.ObserveInbox(ctx, &corev1.ObserveInboxRequest{}, nil, func(update *corev1.ObserveInboxResponse) error {
 		if rows := update.GetRows(); len(rows) == 1 {

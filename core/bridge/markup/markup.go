@@ -78,10 +78,10 @@ func (h *HTML) Scan(src any) error {
 	return nil
 }
 
-// Of is a message's Matrix HTML (formatted_body) as the markup a message row stores and both apps draw: the elements
-// and attributes allowed lists, with text escaped and every element it opened closed. It is the one place
+// Sanitize returns a message's Matrix HTML (formatted_body) as the markup a message row stores and both apps draw: the
+// elements and attributes allowed lists, with text escaped and every element it opened closed. It is the one place
 // formatted_body is read.
-func Of(formatted string) HTML {
+func Sanitize(formatted string) HTML {
 	if len(formatted) > maxFormatted {
 		return HTML{}
 	}
@@ -113,7 +113,7 @@ func sanitize(formatted string) string {
 				continue
 			}
 			if _, ok := allowed[tok.DataAtom]; skip > 0 || !ok || len(open) == maxDepth ||
-				(tok.DataAtom == atom.A && href(tok) == "") {
+				(tok.DataAtom == atom.A && filterHref(tok) == "") {
 				continue
 			}
 			writeStart(&out, tok)
@@ -158,7 +158,7 @@ func writeStart(out *strings.Builder, tok xhtml.Token) {
 		value := a.Val
 		switch a.Key {
 		case "href":
-			value = href(tok)
+			value = filterHref(tok)
 		case "start":
 			if !listStart(value) {
 				continue
@@ -176,8 +176,8 @@ func listStart(value string) bool {
 	return err == nil && strconv.Itoa(n) == value && n >= 1 && n <= maxListStart
 }
 
-// href is a link's target if its scheme is one markup keeps, or "".
-func href(tok xhtml.Token) string {
+// filterHref returns a link's target if its scheme is one markup keeps, or "".
+func filterHref(tok xhtml.Token) string {
 	for _, a := range tok.Attr {
 		if a.Key != "href" || a.Namespace != "" {
 			continue

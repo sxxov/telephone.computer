@@ -19,10 +19,10 @@ import (
 	"telephone.computer/shared/harness/templates"
 )
 
-// waiting is the row of a send from this device, at the user's nth time, that waits for its login to connect, in a
-// chat as pending's.
-func waiting(n int, body string) coredb.Message {
-	return with(pending(n, body), func(m *coredb.Message) {
+// expectWaitingRow returns the row of a send from this device, at the user's nth time, that waits for its login to
+// connect, in a chat as expectPendingRow's.
+func expectWaitingRow(n int, body string) coredb.Message {
+	return changeRow(expectPendingRow(n, body), func(m *coredb.Message) {
 		m.Status = corev1.MessageStatus_MESSAGE_STATUS_WAITING_NETWORK
 	})
 }
@@ -50,7 +50,7 @@ func TestASendWaitsForItsLoginToConnectThenGoes(t *testing.T) {
 			n.send = func(msg *bridgev2.MatrixMessage) (*bridgev2.MatrixMessageResponse, error) {
 				went = append(went, msg.Content.Body)
 				return &bridgev2.MatrixMessageResponse{DB: &database.Message{
-					ID: networkid.MessageID(fmt.Sprintf("s%d", len(went))), SenderID: me.Sender, Timestamp: at(9),
+					ID: networkid.MessageID(fmt.Sprintf("s%d", len(went))), SenderID: me.Sender, Timestamp: deriveEventTime(9),
 				}}, nil
 			}
 			b, err := start(t.Context(), s, upstream, n)
@@ -60,7 +60,7 @@ func TestASendWaitsForItsLoginToConnectThenGoes(t *testing.T) {
 			return s, b, n
 		}
 		s, b, n := open()
-		if err := b.send(sent(dm, "m1", alice, 1, text("hi"))); err != nil {
+		if err := b.send(makeMessage(dm, "m1", alice, 1, makeText("hi"))); err != nil {
 			t.Fatal(err)
 		}
 		n.offline.Store(true)
@@ -70,7 +70,7 @@ func TestASendWaitsForItsLoginToConnectThenGoes(t *testing.T) {
 			}
 		}
 		synctest.Wait()
-		waits := []coredb.Message{received("m1", 1, "hi"), waiting(9, "hello"), waiting(10, "bye")}
+		waits := []coredb.Message{expectReceivedRow("m1", 1, "hi"), expectWaitingRow(9, "hello"), expectWaitingRow(10, "bye")}
 		got, err := b.read(t.Context(), dm)
 		if err != nil || !reflect.DeepEqual(got.parts, waits) || len(went) != 0 {
 			t.Errorf("offline: parts %+v, %v and the network had %q; want %+v and nothing", got.parts, err, went, waits)
@@ -100,7 +100,7 @@ func TestASendWaitsForItsLoginToConnectThenGoes(t *testing.T) {
 		if got, err = b.read(t.Context(), dm); err != nil {
 			t.Fatal(err)
 		}
-		want := []coredb.Message{received("m1", 1, "hi"), fromApp("s1", 9, "hello"), fromApp("s2", 10, "bye")}
+		want := []coredb.Message{expectReceivedRow("m1", 1, "hi"), expectSentRow("s1", 9, "hello"), expectSentRow("s2", 10, "bye")}
 		if !reflect.DeepEqual(got.parts, want) || !reflect.DeepEqual(went, []string{"hello", "bye"}) {
 			t.Errorf("connected: parts %+v and the network had %q; want %+v and hello, bye", got.parts, went, want)
 		}
@@ -118,7 +118,7 @@ func TestASendOfASignedOutLoginFailsRatherThanWaits(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Cleanup(b.bridge.Stop)
-		if err := b.send(sent(dm, "m1", alice, 1, text("hi"))); err != nil {
+		if err := b.send(makeMessage(dm, "m1", alice, 1, makeText("hi"))); err != nil {
 			t.Fatal(err)
 		}
 		signedOut := status.BridgeState{StateEvent: status.StateBadCredentials}.Fill(b.login)

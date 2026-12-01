@@ -49,7 +49,7 @@ func (i *intent) SendMessage(ctx context.Context, room id.RoomID, evtType event.
 	if extra == nil {
 		extra = &bridgev2.MatrixSendExtra{}
 	}
-	evtID := otherEventID()
+	evtID := generateUnkeyedEventID()
 	write := i.c.write
 	if _, ok := content.Parsed.(*event.RedactionEventContent); ok {
 		write = i.c.erase
@@ -62,7 +62,7 @@ func (i *intent) SendMessage(ctx context.Context, room id.RoomID, evtType event.
 			}
 		case *event.ReactionEventContent:
 			if meta := extra.ReactionMeta; meta != nil {
-				evtID = reactionEventID(chat, meta.MessageID, meta.MessagePartID, meta.SenderID, meta.EmojiID)
+				evtID = formatReactionEventID(chat, meta.MessageID, meta.MessagePartID, meta.SenderID, meta.EmojiID)
 				return writeReaction(ctx, q, chat, meta, parsed)
 			}
 		case *event.MessageEventContent:
@@ -80,7 +80,7 @@ func (i *intent) SendMessage(ctx context.Context, room id.RoomID, evtType event.
 				// A notice of bridgev2's own, which no network message carries.
 				return nil
 			}
-			evtID = partEventID(chat, meta.ID, meta.PartID)
+			evtID = formatPartEventID(chat, meta.ID, meta.PartID)
 			if !writesTimeline(evtType) {
 				return nil
 			}
@@ -95,7 +95,7 @@ func (i *intent) SendMessage(ctx context.Context, room id.RoomID, evtType event.
 		}
 		if meta := extra.MessageMeta; meta != nil {
 			// A network message of a kind the timeline does not show, such as a poll vote.
-			evtID = partEventID(chat, meta.ID, meta.PartID)
+			evtID = formatPartEventID(chat, meta.ID, meta.PartID)
 		}
 		return nil
 	})
@@ -121,7 +121,7 @@ func (i *intent) SendState(ctx context.Context, room id.RoomID, evtType event.Ty
 	if err != nil {
 		return nil, err
 	}
-	return &mautrix.RespSendEvent{EventID: otherEventID()}, nil
+	return &mautrix.RespSendEvent{EventID: generateUnkeyedEventID()}, nil
 }
 
 // MarkRead is a read up to a message part. The user's read, on any device, reads the chat. A contact's is a receipt.
@@ -181,50 +181,51 @@ func (i *intent) UploadMediaStream(context.Context, id.RoomID, int64, bool, brid
 
 // SetDisplayName is a person's one name, as the network's connector composes it.
 func (i *intent) SetDisplayName(ctx context.Context, name string) error {
-	return i.person(ctx, "set display name", func(q *coredb.Queries, network, person string) error {
+	return i.writePerson(ctx, "set display name", func(q *coredb.Queries, network, person string) error {
 		return q.SetPersonName(ctx, coredb.SetPersonNameParams{Network: network, ID: person, Name: name})
 	})
 }
 
 // SetAvatarURL is a person's avatar, a content URI this side minted for the network's media, or "" for none.
 func (i *intent) SetAvatarURL(ctx context.Context, avatar id.ContentURIString) error {
-	return i.person(ctx, "set avatar", func(q *coredb.Queries, network, person string) error {
+	return i.writePerson(ctx, "set avatar", func(q *coredb.Queries, network, person string) error {
 		return q.SetPersonAvatar(ctx, coredb.SetPersonAvatarParams{Network: network, ID: person, Avatar: string(avatar)})
 	})
 }
 
 // SetExtraProfileMeta is the rest of a person's profile, of which their row keeps their number.
 func (i *intent) SetExtraProfileMeta(ctx context.Context, data any) error {
-	p, err := profileOf(data)
+	p, err := decodeProfile(data)
 	if err != nil {
 		return fmt.Errorf("set profile meta: %w", err)
 	}
-	return i.person(ctx, "set profile meta", func(q *coredb.Queries, network, person string) error {
-		return q.SetPersonNumber(ctx, coredb.SetPersonNumberParams{Network: network, ID: person, Pn: p.number()})
+	return i.writePerson(ctx, "set profile meta", func(q *coredb.Queries, network, person string) error {
+		return q.SetPersonNumber(ctx, coredb.SetPersonNumberParams{Network: network, ID: person, Pn: p.readNumber()})
 	})
 }
 
 // SetProfile is a person's whole profile, which bridgev2 sets in one call, as this side replaces entire profiles.
 func (i *intent) SetProfile(ctx context.Context, data any) error {
-	p, err := profileOf(data)
+	p, err := decodeProfile(data)
 	if err != nil {
 		return fmt.Errorf("set profile: %w", err)
 	}
-	return i.person(ctx, "set profile", func(q *coredb.Queries, network, person string) error {
+	return i.writePerson(ctx, "set profile", func(q *coredb.Queries, network, person string) error {
 		return q.SetPerson(ctx, coredb.SetPersonParams{Network: network, ID: person, Name: p.matrix.DisplayName,
-			Pn: p.number(), Avatar: string(p.matrix.AvatarURL.CUString())})
+			Pn: p.readNumber(), Avatar: string(p.matrix.AvatarURL.CUString())})
 	})
 }
 
-// person writes a ghost's row with fn, given its network and user id. The user's and the bot's profiles keep nothing.
-func (i *intent) person(ctx context.Context, what string,
+// writePerson writes a ghost's row with fn, given its network and user id. The user's and the bot's profiles keep
+// nothing.
+func (i *intent) writePerson(ctx context.Context, what string,
 	fn func(q *coredb.Queries, network, person string) error,
 ) error {
 	person, ok := parseGhostID(i.mxid)
 	if !ok {
 		return nil
 	}
-	network := i.c.network()
+	network := i.c.readNetworkID()
 	return i.c.write(ctx, what, func(q *coredb.Queries) error { return fn(q, network, string(person)) })
 }
 
@@ -235,8 +236,8 @@ type profile struct {
 	extra  event.BeeperProfileExtra
 }
 
-// profileOf reads a profile bridgev2 gives as any value that encodes as its JSON, once as each of upstream's types.
-func profileOf(data any) (profile, error) {
+// decodeProfile reads a profile bridgev2 gives as any value that encodes as its JSON, once as each of upstream's types.
+func decodeProfile(data any) (profile, error) {
 	b, err := json.Marshal(data)
 	if err != nil {
 		return profile{}, err
@@ -245,8 +246,7 @@ func profileOf(data any) (profile, error) {
 	return p, errors.Join(json.Unmarshal(b, &p.matrix), json.Unmarshal(b, &p.extra))
 }
 
-// number is the person's phone number, as Number reads it from their identifiers.
-func (p profile) number() string { return ReadNumberFromIDs(p.extra.Identifiers) }
+func (p profile) readNumber() string { return ReadNumberFromIDs(p.extra.Identifiers) }
 
 // CreateRoom makes a portal's chat, on the login that sees it, and answers its room id. bridgev2 names the portal by
 // the room id it asks for. A shared portal has no receiver, and is the chat of the login it was made for.
@@ -275,7 +275,7 @@ func (i *intent) CreateRoom(ctx context.Context, req *mautrix.ReqCreateRoom) (id
 			return "", fmt.Errorf("create room: %w", err)
 		}
 	}
-	network := i.c.network()
+	network := i.c.readNetworkID()
 	var chat int64
 	err := i.c.write(ctx, "create room", func(q *coredb.Queries) error {
 		account, err := q.Account(ctx, coredb.AccountParams{Network: network, LoginID: string(login)})
@@ -294,7 +294,7 @@ func (i *intent) CreateRoom(ctx context.Context, req *mautrix.ReqCreateRoom) (id
 	if err != nil {
 		return "", err
 	}
-	return roomID(chat), nil
+	return formatChatRoomID(chat), nil
 }
 
 // DeleteRoom deletes a chat and its rows, as bridgev2 deletes its portal, and erases them. A delete of only the room's
@@ -340,7 +340,7 @@ func (i *intent) MuteRoom(ctx context.Context, room id.RoomID, until time.Time) 
 		return nil
 	}
 	return i.c.write(ctx, "mute room", func(q *coredb.Queries) error {
-		return q.MuteChat(ctx, coredb.MuteChatParams{ID: chat, MutedUntil: mutedUntil(until)})
+		return q.MuteChat(ctx, coredb.MuteChatParams{ID: chat, MutedUntil: encodeMutedUntil(until)})
 	})
 }
 

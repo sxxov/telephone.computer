@@ -41,12 +41,12 @@ func TestASendTheProcessDiedDispatchingIsUnknownAtTheNextStart(t *testing.T) {
 				}
 			}
 			return &bridgev2.MatrixMessageResponse{DB: &database.Message{ID: "s1", SenderID: me.Sender,
-				Timestamp: at(9)}}, nil
+				Timestamp: deriveEventTime(9)}}, nil
 		}})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := b.send(sent(dm, "m1", alice, 1, text("hi"))); err != nil {
+		if err := b.send(makeMessage(dm, "m1", alice, 1, makeText("hi"))); err != nil {
 			t.Fatal(err)
 		}
 		if err := b.sendFromApp(t.Context(), dm, 9, "hello"); err != nil {
@@ -70,8 +70,8 @@ func TestASendTheProcessDiedDispatchingIsUnknownAtTheNextStart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []coredb.Message{received("m1", 1, "hi"), fromApp("s1", 9, "hello"),
-		with(pending(10, "bye"), func(m *coredb.Message) { m.Status = corev1.MessageStatus_MESSAGE_STATUS_UNKNOWN })}
+	want := []coredb.Message{expectReceivedRow("m1", 1, "hi"), expectSentRow("s1", 9, "hello"),
+		changeRow(expectPendingRow(10, "bye"), func(m *coredb.Message) { m.Status = corev1.MessageStatus_MESSAGE_STATUS_UNKNOWN })}
 	if !reflect.DeepEqual(got.parts, want) {
 		t.Errorf("parts %+v; want %+v", got.parts, want)
 	}

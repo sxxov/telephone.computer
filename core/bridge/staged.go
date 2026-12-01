@@ -122,8 +122,9 @@ func openStaged(media, name string) (file *os.File, err error) {
 	return file, nil
 }
 
-// stagedOf is the name in the media directory of the file a send's row's media (media_json) names, or "" for none.
-func stagedOf(media string) (string, error) {
+// parseStagedName returns the name in the media directory of the file a send's row's media (media_json) names, or ""
+// for none.
+func parseStagedName(media string) (string, error) {
 	if media == "" {
 		return "", nil
 	}
@@ -163,7 +164,7 @@ func (c *Connector) sweepStaged(ctx context.Context) {
 	err := c.store.Read(ctx, func(q *coredb.Queries) error {
 		sends, err := q.StagedSends(ctx)
 		for _, media := range sends {
-			name, decoded := stagedOf(media)
+			name, decoded := parseStagedName(media)
 			kept[name], err = true, errors.Join(err, decoded)
 		}
 		return err

@@ -43,7 +43,7 @@ func TestAFileIsStagedUnderANameOfItsOwn(t *testing.T) {
 	if name, err := c.WriteStaged(strings.NewReader(sink.Sentinel)); !errors.Is(err, errStagedTooLarge) {
 		t.Errorf("a file over the limit was staged as %q, %v; want it refused", name, err)
 	}
-	if left := stagedFiles(t, media); !slices.Equal(left, slices.Sorted(slices.Values(names))) {
+	if left := listStagedFiles(t, media); !slices.Equal(left, slices.Sorted(slices.Values(names))) {
 		t.Errorf("the media directory holds %q; want the two staged files alone", left)
 	}
 }
@@ -62,7 +62,7 @@ func TestAStagedFileGoesWithOneSend(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(b.bridge.Stop)
-	if err := b.send(sent(dm, "m1", alice, 1, text("hi"))); err != nil {
+	if err := b.send(makeMessage(dm, "m1", alice, 1, makeText("hi"))); err != nil {
 		t.Fatal(err)
 	}
 	rows, err := b.read(t.Context(), dm)
@@ -76,10 +76,10 @@ func TestAStagedFileGoesWithOneSend(t *testing.T) {
 	// The first send waits for its login to connect, holding the file.
 	n.offline.Store(true)
 	photo := &OutboxFile{Kind: event.MsgImage, Staged: name, Name: "photo.jpg", Mime: "image/jpeg"}
-	if _, err := b.matrix.SendViaOutbox(t.Context(), rows.chat.ID, OutboxText{At: at(9), File: photo}); err != nil {
+	if _, err := b.matrix.SendViaOutbox(t.Context(), rows.chat.ID, OutboxText{At: deriveEventTime(9), File: photo}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := b.matrix.SendViaOutbox(t.Context(), rows.chat.ID, OutboxText{At: at(10), File: photo}); !errors.Is(err,
+	if _, err := b.matrix.SendViaOutbox(t.Context(), rows.chat.ID, OutboxText{At: deriveEventTime(10), File: photo}); !errors.Is(err,
 		errStagedTwice) {
 		t.Errorf("the second send of the file answered %v; want it refused", err)
 	}
@@ -109,7 +109,7 @@ func TestAFileWhoseStreamFailsIsNotStaged(t *testing.T) {
 	if name, err := New(nil, media, nil).WriteStaged(&errReader{}); !errors.Is(err, io.ErrUnexpectedEOF) {
 		t.Errorf("the file was staged as %q, %v; want the stream's error", name, err)
 	}
-	if left := stagedFiles(t, media); len(left) != 0 {
+	if left := listStagedFiles(t, media); len(left) != 0 {
 		t.Errorf("the media directory holds %q; want nothing", left)
 	}
 }

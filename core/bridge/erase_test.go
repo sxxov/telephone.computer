@@ -21,7 +21,7 @@ func TestDeletingAChatOrAccountErasesItsContentWithTheStoreOpen(t *testing.T) {
 	t.Parallel()
 	for name, remove := range map[string]func(context.Context, *bridged, coredb.Chat) error{
 		"chat": func(ctx context.Context, b *bridged, chat coredb.Chat) error {
-			return b.matrix.BotIntent().DeleteRoom(ctx, roomID(chat.ID), false)
+			return b.matrix.BotIntent().DeleteRoom(ctx, formatChatRoomID(chat.ID), false)
 		},
 		"account": func(ctx context.Context, b *bridged, _ coredb.Chat) error {
 			return b.store.DeleteAccount(ctx, testNetwork, string(login))
@@ -45,14 +45,14 @@ func TestDeletingAChatOrAccountErasesItsContentWithTheStoreOpen(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Cleanup(b.bridge.Stop)
-			if err := b.send(sent(dm, "m1", alice, 1, text(sink.Sentinel))); err != nil {
+			if err := b.send(makeMessage(dm, "m1", alice, 1, makeText(sink.Sentinel))); err != nil {
 				t.Fatal("the bridge could not write the first message")
 			}
 			// Copy the first message into core.sqlite while the store stays open, then put another in the WAL.
 			if err := s.Erase(ctx, func(*coredb.Queries) error { return nil }); err != nil {
 				t.Fatal(err)
 			}
-			if err := b.send(sent(dm, "m2", alice, 2, text(sink.Sentinel))); err != nil {
+			if err := b.send(makeMessage(dm, "m2", alice, 2, makeText(sink.Sentinel))); err != nil {
 				t.Fatal("the bridge could not write the second message")
 			}
 			files := []string{path, path + "-wal"}
@@ -88,19 +88,19 @@ func TestADeletedMessagesTextLeavesCoreSQLiteAndItsWAL(t *testing.T) {
 	t.Parallel()
 	long := strings.Repeat(sink.Sentinel+" ", 200)
 	// The user's reply m2 carries its copy of m1, which arrives after it with other text.
-	reply := quoting("m1", sent(dm, "m2", me, 2, text("hello")))
-	reply.Data.ReplyToUser, reply.Data.ReplyToQuote = alice.Sender, text(long)
+	reply := quoteMessage("m1", makeMessage(dm, "m2", me, 2, makeText("hello")))
+	reply.Data.ReplyToUser, reply.Data.ReplyToQuote = alice.Sender, makeText(long)
 	for name, tc := range map[string]struct {
 		arrive  []bridgev2.RemoteEvent
 		deleted bridgev2.RemoteEvent
 	}{
-		"deleted for everyone": {arrive: []bridgev2.RemoteEvent{sent(dm, "m1", alice, 1, text(long))},
-			deleted: removed(dm, "m1", alice, 2)},
-		"its chat deleted": {arrive: []bridgev2.RemoteEvent{sent(dm, "m1", alice, 1, text(long))},
-			deleted: &simplevent.ChatDelete{EventMeta: in(dm, bridgev2.RemoteEventChatDelete, me, 2)}},
+		"deleted for everyone": {arrive: []bridgev2.RemoteEvent{makeMessage(dm, "m1", alice, 1, makeText(long))},
+			deleted: makeRemoval(dm, "m1", alice, 2)},
+		"its chat deleted": {arrive: []bridgev2.RemoteEvent{makeMessage(dm, "m1", alice, 1, makeText(long))},
+			deleted: &simplevent.ChatDelete{EventMeta: makeEventMeta(dm, bridgev2.RemoteEventChatDelete, me, 2)}},
 		"a reply's copy of it, deleted for everyone": {
-			arrive:  []bridgev2.RemoteEvent{reply, sent(dm, "m1", alice, 1, text("hi"))},
-			deleted: removed(dm, "m1", alice, 3)},
+			arrive:  []bridgev2.RemoteEvent{reply, makeMessage(dm, "m1", alice, 1, makeText("hi"))},
+			deleted: makeRemoval(dm, "m1", alice, 3)},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

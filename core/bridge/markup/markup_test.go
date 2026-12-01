@@ -40,7 +40,7 @@ func TestMarkupKeepsOnlyTheFormattingTheTimelineDraws(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			if got := Of(tc.formatted).String(); got != tc.want {
+			if got := Sanitize(tc.formatted).String(); got != tc.want {
 				t.Errorf("Of(%q) = %q, want %q", tc.formatted, got, tc.want)
 			}
 		})
@@ -91,7 +91,7 @@ func TestMarkupOfHostileInputRunsNothing(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			if got := Of(tc.formatted).String(); got != tc.want {
+			if got := Sanitize(tc.formatted).String(); got != tc.want {
 				t.Errorf("Of(%q) = %q, want %q", tc.formatted, got, tc.want)
 			}
 		})

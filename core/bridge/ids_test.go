@@ -24,10 +24,10 @@ func TestEachIDThisSideMintsNamesWhatItWasMintedFor(t *testing.T) {
 	t.Parallel()
 	contact := bridgev2.EventSender{Sender: awkward}
 	shared, own := networkid.PortalKey{ID: awkward}, networkid.PortalKey{ID: awkward, Receiver: login}
-	part := coredb.Message{SourceID: formatSourceID(awkward), Part: awkward, SortTs: at(1).UnixMilli(), Sender: awkward,
+	part := coredb.Message{SourceID: formatSourceID(awkward), Part: awkward, SortTs: deriveEventTime(1).UnixMilli(), Sender: awkward,
 		Text: "hi", Status: statusDelivered}
 	reactionTo := func(key networkid.PortalKey, t bridgev2.RemoteEventType, n int) *simplevent.Reaction {
-		return &simplevent.Reaction{EventMeta: in(key, t, contact, n), TargetMessage: awkward, EmojiID: awkward,
+		return &simplevent.Reaction{EventMeta: makeEventMeta(key, t, contact, n), TargetMessage: awkward, EmojiID: awkward,
 			Emoji: "😂"}
 	}
 	for name, tc := range map[string]struct {
@@ -40,17 +40,17 @@ func TestEachIDThisSideMintsNamesWhatItWasMintedFor(t *testing.T) {
 		"a shared portal's message":      {key: shared, parts: []coredb.Message{part}},
 		"a login's own portal's message": {key: own, parts: []coredb.Message{part}},
 		"the message's edit": {
-			key: own, events: []bridgev2.RemoteEvent{edited(own, awkward, contact, 2, "hello")},
-			parts: []coredb.Message{with(part, func(m *coredb.Message) { m.Text, m.EditedTs = "hello", at(2).UnixMilli() })},
+			key: own, events: []bridgev2.RemoteEvent{makeEdit(own, awkward, contact, 2, "hello")},
+			parts: []coredb.Message{changeRow(part, func(m *coredb.Message) { m.Text, m.EditedTs = "hello", deriveEventTime(2).UnixMilli() })},
 		},
 		"the message's delete": {
-			key: own, events: []bridgev2.RemoteEvent{removed(own, awkward, contact, 2)},
-			parts: []coredb.Message{with(part, func(m *coredb.Message) { m.Text, m.Deleted = "", true })},
+			key: own, events: []bridgev2.RemoteEvent{makeRemoval(own, awkward, contact, 2)},
+			parts: []coredb.Message{changeRow(part, func(m *coredb.Message) { m.Text, m.Deleted = "", true })},
 		},
 		"a reaction to the message": {
 			key: own, events: []bridgev2.RemoteEvent{reactionTo(own, bridgev2.RemoteEventReaction, 2)},
 			parts: []coredb.Message{part}, reactions: []coredb.Reaction{{SourceID: awkward, Sender: awkward,
-				EmojiID: awkward, Emoji: "😂", Ts: at(2).UnixMilli()}},
+				EmojiID: awkward, Emoji: "😂", Ts: deriveEventTime(2).UnixMilli()}},
 		},
 		"the reaction taken back": {
 			key: own, events: []bridgev2.RemoteEvent{reactionTo(own, bridgev2.RemoteEventReaction, 2),
@@ -65,9 +65,9 @@ func TestEachIDThisSideMintsNamesWhatItWasMintedFor(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Cleanup(b.bridge.Stop)
-			message := &simplevent.PreConvertedMessage{EventMeta: in(tc.key, bridgev2.RemoteEventMessage, contact, 1),
+			message := &simplevent.PreConvertedMessage{EventMeta: makeEventMeta(tc.key, bridgev2.RemoteEventMessage, contact, 1),
 				ID: awkward, Data: &bridgev2.ConvertedMessage{Parts: []*bridgev2.ConvertedMessagePart{{ID: awkward,
-					Type: event.EventMessage, Content: text("hi")}}}}
+					Type: event.EventMessage, Content: makeText("hi")}}}}
 			if err := b.send(append([]bridgev2.RemoteEvent{message}, tc.events...)...); err != nil {
 				t.Fatal(err)
 			}
@@ -93,21 +93,21 @@ func TestAnEventIDThisSideNeverMintedForAPartNamesNone(t *testing.T) {
 	}{
 		"the part's own event": {
 			evt:  func(_ *Connector, part id.EventID, _ id.RoomID) id.EventID { return part },
-			want: with(own("m1", 1, "hi"), func(m *coredb.Message) { m.Status = statusDelivered }),
+			want: changeRow(expectOwnRow("m1", 1, "hi"), func(m *coredb.Message) { m.Status = statusDelivered }),
 		},
 		"another server's event": {
 			evt:  func(*Connector, id.EventID, id.RoomID) id.EventID { return "$abc:example.org" },
-			want: own("m1", 1, "hi"),
+			want: expectOwnRow("m1", 1, "hi"),
 		},
 		"an event no row is keyed by": {
 			evt: func(c *Connector, _ id.EventID, room id.RoomID) id.EventID {
 				return c.GenerateReactionEventID(room, nil, "alice", "")
 			},
-			want: own("m1", 1, "hi"),
+			want: expectOwnRow("m1", 1, "hi"),
 		},
 		"the part's event cut short": {
 			evt:  func(_ *Connector, part id.EventID, _ id.RoomID) id.EventID { return part[:len(part)-1] },
-			want: own("m1", 1, "hi"),
+			want: expectOwnRow("m1", 1, "hi"),
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -117,7 +117,7 @@ func TestAnEventIDThisSideNeverMintedForAPartNamesNone(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Cleanup(b.bridge.Stop)
-			if err := b.send(sent(dm, "m1", me, 1, text("hi"))); err != nil {
+			if err := b.send(makeMessage(dm, "m1", me, 1, makeText("hi"))); err != nil {
 				t.Fatal(err)
 			}
 			portal, err := b.bridge.GetExistingPortalByKey(t.Context(), dm)

@@ -20,9 +20,9 @@ var errUnnamedSend = errors.New("bridgev2 named no part for a send the network t
 // sendOutcome records what became of a send from this device, as bridgev2's message status says. A send the network
 // took takes the network's message and part ids, from the event id bridgev2 names its part by, the one this side
 // generates for it (outgoing_message_re_id), and is sent. One it refused fails, for now or for good, with the reason's
-// code alone (reasonOf): the status's message and error can quote the network's text. Either answer lets the send go
-// from the outbox. One that reached no network, as its login was not logged in, waits for the login to connect, unless
-// the login is signed out. Any other status changes nothing.
+// code alone (sanitizeReason): the status's message and error can quote the network's text. Either answer lets the send
+// go from the outbox. One that reached no network, as its login was not logged in, waits for the login to connect,
+// unless the login is signed out. Any other status changes nothing.
 func sendOutcome(ctx context.Context, q *coredb.Queries, send eventIDRef, ms *bridgev2.MessageStatus,
 	named id.EventID,
 ) (staged string, err error) {
@@ -35,7 +35,7 @@ func sendOutcome(ctx context.Context, q *coredb.Queries, send eventIDRef, ms *br
 		if err != nil {
 			return "", err
 		}
-		if !signedOut(status.BridgeStateEvent(state)) {
+		if !isSignedOut(status.BridgeStateEvent(state)) {
 			return "", q.WaitSend(ctx, coredb.WaitSendParams{Waiting: waiting, Rowid: send.rowid, Pending: pending})
 		}
 	}
@@ -62,7 +62,7 @@ func sendOutcome(ctx context.Context, q *coredb.Queries, send eventIDRef, ms *br
 	default:
 		return "", nil
 	}
-	if err := q.FailPart(ctx, coredb.FailPartParams{Status: failed, Failure: string(reasonOf(ms.ErrorReason)),
+	if err := q.FailPart(ctx, coredb.FailPartParams{Status: failed, Failure: string(sanitizeReason(ms.ErrorReason)),
 		Rowid: send.rowid, ChatID: send.chat, Pending: pending, Waiting: waiting}); err != nil {
 		return "", err
 	}
@@ -77,7 +77,7 @@ func releaseOutcome(ctx context.Context, q *coredb.Queries, rowid int64) (string
 	if err != nil {
 		return "", err
 	}
-	staged, err := stagedOf(media)
+	staged, err := parseStagedName(media)
 	if err != nil {
 		return "", err
 	}
@@ -87,10 +87,10 @@ func releaseOutcome(ctx context.Context, q *coredb.Queries, rowid int64) (string
 	return staged, q.ReleaseSend(ctx, rowid)
 }
 
-// signedOut is whether a login in a bridge state is signed out, which no connection ends: bridgev2's own wait for a
-// login to connect excludes these states. A login that reported no state yet ("") is not. The switch names every state
-// mautrix declares, so the exhaustive lint fails on one it adds until it is placed here.
-func signedOut(state status.BridgeStateEvent) bool {
+// isSignedOut reports whether a login in a bridge state is signed out, which no connection ends: bridgev2's own wait
+// for a login to connect excludes these states. A login that reported no state yet ("") is not. The switch names every
+// state mautrix declares, so the exhaustive lint fails on one it adds until it is placed here.
+func isSignedOut(state status.BridgeStateEvent) bool {
 	switch state {
 	case status.StateBadCredentials, status.StateLoggedOut, status.StateUnconfigured:
 		return true
@@ -101,11 +101,11 @@ func signedOut(state status.BridgeStateEvent) bool {
 	return false
 }
 
-// reasonOf is why a send failed as its row keeps it: one of mautrix's reason codes, the closed set the apps know. A
-// connector may set any string as the reason, which could quote the network's text, so any other is the generic
+// sanitizeReason returns why a send failed as its row keeps it: one of mautrix's reason codes, the closed set the apps
+// know. A connector may set any string as the reason, which could quote the network's text, so any other is the generic
 // code; so is none. The switch names every code mautrix declares, so the exhaustive lint fails on one it adds until it
 // is listed here.
-func reasonOf(reason event.MessageStatusReason) event.MessageStatusReason {
+func sanitizeReason(reason event.MessageStatusReason) event.MessageStatusReason {
 	switch reason {
 	case event.MessageStatusGenericError, event.MessageStatusUnsupported, event.MessageStatusUndecryptable,
 		event.MessageStatusTooOld, event.MessageStatusNetworkError, event.MessageStatusNoPermission,

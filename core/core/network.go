@@ -41,7 +41,7 @@ func (c *Core) openNetworkBridge(ctx context.Context, dir string, s *store.Store
 	if err := os.MkdirAll(sending, 0700); err != nil {
 		return nil, nil, errors.Join(err, db.Close())
 	}
-	matrix := bridge.New(s, sending, c.log).History(c.network.History)
+	matrix := bridge.New(s, sending, c.log).SetHistory(c.network.History)
 	if c.network.Dial != nil {
 		matrix.Dial(*c.network.Dial)
 	}

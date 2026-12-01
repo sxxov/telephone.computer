@@ -236,10 +236,11 @@ func (b *bridged) read(ctx context.Context, key networkid.PortalKey) (rows, erro
 	return r, err
 }
 
-// at is the time of a case's nth event.
-func at(n int) time.Time { return time.UnixMilli(1_700_000_000_000 + int64(n)*1000) }
+// deriveEventTime returns the time of a case's nth event.
+func deriveEventTime(n int) time.Time { return time.UnixMilli(1_700_000_000_000 + int64(n)*1000) }
 
-// in is the metadata of an event of a type in a chat, from a sender, at its nth time. It makes the chat if need be.
-func in(key networkid.PortalKey, t bridgev2.RemoteEventType, sender bridgev2.EventSender, n int) simplevent.EventMeta {
-	return simplevent.EventMeta{Type: t, PortalKey: key, Sender: sender, Timestamp: at(n), CreatePortal: true}
+// makeEventMeta returns the metadata of an event of a type in a chat, from a sender, at its nth time. It makes the chat
+// if need be.
+func makeEventMeta(key networkid.PortalKey, t bridgev2.RemoteEventType, sender bridgev2.EventSender, n int) simplevent.EventMeta {
+	return simplevent.EventMeta{Type: t, PortalKey: key, Sender: sender, Timestamp: deriveEventTime(n), CreatePortal: true}
 }

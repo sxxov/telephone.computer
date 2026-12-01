@@ -19,7 +19,7 @@ type rowContent struct {
 // content's media fields in upstream's own encoding, including the marks for GIFs, voice notes and view limits.
 // The media names the network's file by content URI. A voice note also carries its length and waveform. A location's
 // media holds its geo URI, thumbnail info and the plain-text body with the pin's name, address and link. Its row text
-// stays empty so the fallback stays out of timeline text and search. Markup reaches a row only through markup.Of.
+// stays empty so the fallback stays out of timeline text and search. Markup reaches a row only through markup.Sanitize.
 func buildContent(c *event.MessageEventContent, raw map[string]any) (rowContent, error) {
 	return convertContent(c, c.URL != "" || c.File != nil, raw)
 }
@@ -35,7 +35,7 @@ func convertContent(c *event.MessageEventContent, hasMedia bool, raw map[string]
 	if !hasMedia {
 		var formatted markup.HTML
 		if c.Format == event.FormatHTML && c.FormattedBody != "" {
-			formatted = markup.Of(c.FormattedBody)
+			formatted = markup.Sanitize(c.FormattedBody)
 		}
 		return rowContent{text: c.Body, markup: formatted}, nil
 	}
@@ -54,7 +54,7 @@ func convertContent(c *event.MessageEventContent, hasMedia bool, raw map[string]
 	}
 	var formatted markup.HTML
 	if caption := c.GetFormattedCaption(); caption != "" {
-		formatted = markup.Of(caption)
+		formatted = markup.Sanitize(caption)
 	}
 	return rowContent{text: c.GetCaption(), markup: formatted, media: string(media)}, nil
 }

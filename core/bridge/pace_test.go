@@ -30,14 +30,14 @@ func TestTheOutboxSendsAtAHumanPaceAcrossChats(t *testing.T) {
 		n := &world{send: func(*bridgev2.MatrixMessage) (*bridgev2.MatrixMessageResponse, error) {
 			went = append(went, time.Since(start0))
 			return &bridgev2.MatrixMessageResponse{DB: &database.Message{ID: networkid.MessageID(fmt.Sprintf("s%d", len(went))),
-				SenderID: me.Sender, Timestamp: at(9)}}, nil
+				SenderID: me.Sender, Timestamp: deriveEventTime(9)}}, nil
 		}}
 		b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), n)
 		if err != nil {
 			t.Fatal(err)
 		}
 		t.Cleanup(b.bridge.Stop)
-		if err := b.send(sent(dm, "m1", alice, 1, text("hi")), sent(family, "g1", alice, 1, text("hi all"))); err != nil {
+		if err := b.send(makeMessage(dm, "m1", alice, 1, makeText("hi")), makeMessage(family, "g1", alice, 1, makeText("hi all"))); err != nil {
 			t.Fatal(err)
 		}
 		if err := b.sendFromApp(t.Context(), dm, 9, "hello"); err != nil {
@@ -50,11 +50,11 @@ func TestTheOutboxSendsAtAHumanPaceAcrossChats(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := b.matrix.ReactViaOutbox(t.Context(), chat.chat.ID, OutboxPart{Message: "m1"}, "👍", at(11)); err != nil {
+		if err := b.matrix.ReactViaOutbox(t.Context(), chat.chat.ID, OutboxPart{Message: "m1"}, "👍", deriveEventTime(11)); err != nil {
 			t.Fatal(err)
 		}
 		reacted := time.Since(start0)
-		if err := b.matrix.Read(t.Context(), chat.chat.ID, "m1", "", at(12)); err != nil {
+		if err := b.matrix.Read(t.Context(), chat.chat.ID, "m1", "", deriveEventTime(12)); err != nil {
 			t.Fatal(err)
 		}
 		if read := time.Since(start0); read != reacted {
@@ -89,12 +89,12 @@ func TestASendWhoseContextEndsAtTheDoorIsLetGo(t *testing.T) {
 			*bridgev2.MatrixMessageResponse, error,
 		) {
 			return &bridgev2.MatrixMessageResponse{DB: &database.Message{ID: "s1", SenderID: me.Sender,
-				Timestamp: at(9)}}, nil
+				Timestamp: deriveEventTime(9)}}, nil
 		}})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := b.send(sent(dm, "m1", alice, 1, text("hi"))); err != nil {
+		if err := b.send(makeMessage(dm, "m1", alice, 1, makeText("hi"))); err != nil {
 			t.Fatal(err)
 		}
 		if err := b.sendFromApp(t.Context(), dm, 9, "hello"); err != nil {
@@ -122,7 +122,7 @@ func TestASendWhoseContextEndsAtTheDoorIsLetGo(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if want := []coredb.Message{received("m1", 1, "hi"), fromApp("s1", 9, "hello"), pending(10, "bye")}; !reflect.DeepEqual(
+		if want := []coredb.Message{expectReceivedRow("m1", 1, "hi"), expectSentRow("s1", 9, "hello"), expectPendingRow(10, "bye")}; !reflect.DeepEqual(
 			got.parts, want) {
 			t.Errorf("parts %+v; want %+v", got.parts, want)
 		}
@@ -137,11 +137,11 @@ func TestASendThatPanicsAtTheDoorHandsItOn(t *testing.T) {
 		c := New(nil, t.TempDir(), nil)
 		func() {
 			defer func() { _ = recover() }()
-			_ = c.pace(t.Context(), func() bool { panic("the network panicked") })
+			_ = c.runInTurn(t.Context(), func() bool { panic("the network panicked") })
 		}()
 		ctx, cancel := context.WithTimeout(t.Context(), sendGap)
 		defer cancel()
-		if err := c.pace(ctx, func() bool { return true }); err != nil {
+		if err := c.runInTurn(ctx, func() bool { return true }); err != nil {
 			t.Errorf("the send after the panic answered %v; want it gone", err)
 		}
 	})

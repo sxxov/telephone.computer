@@ -19,14 +19,14 @@ import (
 	"telephone.computer/shared/harness/templates"
 )
 
-// resynced is the network sending a chat's info anew.
-func resynced(key networkid.PortalKey, n int, info bridgev2.ChatInfo) *simplevent.ChatResync {
-	return &simplevent.ChatResync{EventMeta: in(key, bridgev2.RemoteEventChatResync, bridgev2.EventSender{}, n),
+// makeChatResync returns the network sending a chat's info anew.
+func makeChatResync(key networkid.PortalKey, n int, info bridgev2.ChatInfo) *simplevent.ChatResync {
+	return &simplevent.ChatResync{EventMeta: makeEventMeta(key, bridgev2.RemoteEventChatResync, bridgev2.EventSender{}, n),
 		ChatInfo: &info}
 }
 
-// tagged is chat info whose user-local part tags the chat, and mutes it until a time unless that is zero.
-func tagged(tag event.RoomTag, mutedUntil time.Time) bridgev2.ChatInfo {
+// tagChatInfo returns chat info whose user-local part tags the chat, and mutes it until a time unless that is zero.
+func tagChatInfo(tag event.RoomTag, mutedUntil time.Time) bridgev2.ChatInfo {
 	local := &bridgev2.UserLocalPortalInfo{Tag: &tag}
 	if !mutedUntil.IsZero() {
 		local.MutedUntil = &mutedUntil
@@ -52,7 +52,7 @@ func TestAChatTakesItsRoomsNameKindAndFeatures(t *testing.T) {
 		},
 		"a renamed group": {
 			key: family, info: bridgev2.ChatInfo{Name: &name},
-			events: []bridgev2.RemoteEvent{resynced(family, 2, bridgev2.ChatInfo{Name: &renamed})}, title: renamed,
+			events: []bridgev2.RemoteEvent{makeChatResync(family, 2, bridgev2.ChatInfo{Name: &renamed})}, title: renamed,
 			shared: true,
 		},
 		"a DM, whose portal has a receiver, is not shared": {
@@ -67,7 +67,7 @@ func TestAChatTakesItsRoomsNameKindAndFeatures(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Cleanup(b.bridge.Stop)
-			if err := b.send(append([]bridgev2.RemoteEvent{sent(tc.key, "m1", alice, 1, text("hi"))},
+			if err := b.send(append([]bridgev2.RemoteEvent{makeMessage(tc.key, "m1", alice, 1, makeText("hi"))},
 				tc.events...)...); err != nil {
 				t.Fatal(err)
 			}
@@ -102,24 +102,24 @@ func TestTheNetworksTagsPinArchiveAndMuteTheChat(t *testing.T) {
 		muted    int64
 	}{
 		"untagged":           {},
-		"pinned":             {made: tagged(PinnedTag, time.Time{}), pinned: true},
-		"archived":           {made: tagged(ArchiveTag, time.Time{}), archived: true},
-		"muted until a time": {made: tagged("", later), muted: later.UnixMilli()},
+		"pinned":             {made: tagChatInfo(PinnedTag, time.Time{}), pinned: true},
+		"archived":           {made: tagChatInfo(ArchiveTag, time.Time{}), archived: true},
+		"muted until a time": {made: tagChatInfo("", later), muted: later.UnixMilli()},
 		"pinned, then archived": {
-			made: tagged(PinnedTag, time.Time{}), archived: true,
-			events: []bridgev2.RemoteEvent{resynced(dm, 2, tagged(ArchiveTag, time.Time{}))},
+			made: tagChatInfo(PinnedTag, time.Time{}), archived: true,
+			events: []bridgev2.RemoteEvent{makeChatResync(dm, 2, tagChatInfo(ArchiveTag, time.Time{}))},
 		},
 		"archived, then pinned": {
-			made: tagged(ArchiveTag, time.Time{}), pinned: true,
-			events: []bridgev2.RemoteEvent{resynced(dm, 2, tagged(PinnedTag, time.Time{}))},
+			made: tagChatInfo(ArchiveTag, time.Time{}), pinned: true,
+			events: []bridgev2.RemoteEvent{makeChatResync(dm, 2, tagChatInfo(PinnedTag, time.Time{}))},
 		},
 		"pinned, then unpinned": {
-			made:   tagged(PinnedTag, time.Time{}),
-			events: []bridgev2.RemoteEvent{resynced(dm, 2, tagged("", time.Time{}))},
+			made:   tagChatInfo(PinnedTag, time.Time{}),
+			events: []bridgev2.RemoteEvent{makeChatResync(dm, 2, tagChatInfo("", time.Time{}))},
 		},
 		"muted, then unmuted": {
-			made:   tagged("", later),
-			events: []bridgev2.RemoteEvent{resynced(dm, 2, tagged("", time.UnixMilli(0)))},
+			made:   tagChatInfo("", later),
+			events: []bridgev2.RemoteEvent{makeChatResync(dm, 2, tagChatInfo("", time.UnixMilli(0)))},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -130,7 +130,7 @@ func TestTheNetworksTagsPinArchiveAndMuteTheChat(t *testing.T) {
 					t.Fatal(err)
 				}
 				t.Cleanup(b.bridge.Stop)
-				if err := b.send(append([]bridgev2.RemoteEvent{sent(dm, "m1", alice, 1, text("hi"))},
+				if err := b.send(append([]bridgev2.RemoteEvent{makeMessage(dm, "m1", alice, 1, makeText("hi"))},
 					tc.events...)...); err != nil {
 					t.Fatal(err)
 				}
@@ -152,14 +152,14 @@ func TestTheNetworksTagsPinArchiveAndMuteTheChat(t *testing.T) {
 // pinned rank sits higher. A chat pinned again keeps its place, and a new message moves no pin.
 func TestPinnedChatsSitByWhenEachGotItsPinnedTagNewestFirstSinceBridgev2GivesNoTagOrder(t *testing.T) {
 	t.Parallel()
-	pinned := tagged(PinnedTag, time.Time{})
+	pinned := tagChatInfo(PinnedTag, time.Time{})
 	b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), &world{info: pinned})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(b.bridge.Stop)
-	if err := b.send(sent(dm, "m1", alice, 1, text("hi")), sent(family, "m2", alice, 2, text("hi")),
-		resynced(dm, 3, pinned), sent(dm, "m3", alice, 4, text("again"))); err != nil {
+	if err := b.send(makeMessage(dm, "m1", alice, 1, makeText("hi")), makeMessage(family, "m2", alice, 2, makeText("hi")),
+		makeChatResync(dm, 3, pinned), makeMessage(dm, "m3", alice, 4, makeText("again"))); err != nil {
 		t.Fatal(err)
 	}
 	first, err := b.read(t.Context(), family)
@@ -185,8 +185,8 @@ func TestAChatDeletedOnTheNetworkIsGone(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(b.bridge.Stop)
-	if err := b.send(sent(dm, "m1", alice, 1, text("hi")), &simplevent.ChatDelete{
-		EventMeta: in(dm, bridgev2.RemoteEventChatDelete, me, 2)}); err != nil {
+	if err := b.send(makeMessage(dm, "m1", alice, 1, makeText("hi")), &simplevent.ChatDelete{
+		EventMeta: makeEventMeta(dm, bridgev2.RemoteEventChatDelete, me, 2)}); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := b.read(t.Context(), dm); !errors.Is(err, sql.ErrNoRows) {

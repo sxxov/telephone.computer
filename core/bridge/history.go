@@ -56,14 +56,14 @@ func newHistory() history {
 	return history{wake: make(chan struct{}, 1), dirty: map[int64]bool{}, syncing: map[int64]bool{}}
 }
 
-// History sets what the bridge's network tells of its chats' history, and returns c.
-func (c *Connector) History(h History) *Connector {
+// SetHistory sets what the bridge's network tells of its chats' history, and returns c.
+func (c *Connector) SetHistory(h History) *Connector {
 	c.history.network = h
 	return c
 }
 
-// noted marks chat's history row for RunHistory to refresh: a batch of its history has been written.
-func (h *history) noted(chat int64) {
+// markWritten marks chat's history row for RunHistory to refresh: a batch of its history has been written.
+func (h *history) markWritten(chat int64) {
 	h.mu.Lock()
 	h.dirty[chat] = true
 	h.mu.Unlock()
@@ -96,7 +96,7 @@ func (c *Connector) RunHistory(ctx context.Context) {
 		c.log.ErrorContext(ctx, "the full syncs were not resumed", logging.Attr.ErrClass(err))
 	}
 	for _, chat := range chats {
-		c.fullSync(chat)
+		c.startFullSync(chat)
 	}
 	for {
 		select {
@@ -130,7 +130,7 @@ func (c *Connector) RefreshHistory(ctx context.Context, key string) {
 	case err != nil:
 		c.log.ErrorContext(ctx, "a chat's history was not refreshed", logging.Attr.ErrClass(err))
 	default:
-		c.history.noted(row.ID)
+		c.history.markWritten(row.ID)
 	}
 }
 
@@ -148,13 +148,13 @@ func (c *Connector) SetHistorySync(ctx context.Context, key string, mode corev1.
 		return err
 	}
 	if mode == corev1.HistorySync_HISTORY_SYNC_FULL {
-		c.fullSync(chat)
+		c.startFullSync(chat)
 	}
 	return nil
 }
 
-// fullSync starts chat's full sync, unless it runs already or RunHistory does not.
-func (c *Connector) fullSync(chat int64) {
+// startFullSync starts chat's full sync, unless it runs already or RunHistory does not.
+func (c *Connector) startFullSync(chat int64) {
 	h := &c.history
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -204,7 +204,7 @@ func (c *Connector) drive(ctx context.Context, chat int64) {
 			}
 			c.log.ErrorContext(ctx, "a full sync's backfill failed", logging.Attr.ErrClass(err))
 		}
-		timer := time.NewTimer(backoff(failures, step))
+		timer := time.NewTimer(deriveBackoff(failures, step))
 		select {
 		case <-ctx.Done():
 			timer.Stop()
@@ -214,9 +214,9 @@ func (c *Connector) drive(ctx context.Context, chat int64) {
 	}
 }
 
-// backoff is how long a full sync waits after failures failures in a row, the first being 0: bridgev2's backfill queue
-// error backoff, doubled for each failure before it, up to step.
-func backoff(failures int, step time.Duration) time.Duration {
+// deriveBackoff returns how long a full sync waits after failures failures in a row, the first being 0: bridgev2's
+// backfill queue error backoff, doubled for each failure before it, up to step.
+func deriveBackoff(failures int, step time.Duration) time.Duration {
 	wait := bridgev2.BackfillQueueErrorBackoff
 	for range failures {
 		if wait >= step {
@@ -274,7 +274,7 @@ func (c *Connector) refresh(ctx context.Context, chat int64) (chatHistory, error
 	}
 	state := chatHistory{login: c.bridge.GetCachedUserLoginByID(networkid.UserLoginID(row.LoginID))}
 	state.full = row.Sync == corev1.HistorySync_HISTORY_SYNC_FULL
-	portal, err := c.bridge.GetPortalByMXID(ctx, roomID(chat))
+	portal, err := c.bridge.GetPortalByMXID(ctx, formatChatRoomID(chat))
 	if err != nil || portal == nil || state.login == nil {
 		return state, err
 	}

@@ -24,7 +24,7 @@ func (s *roomState) take(t event.Type, parsed any) error {
 			s.kind = &c.BeeperRoomTypeV2
 		}
 	case *event.RoomFeatures:
-		features, err := capabilities(c)
+		features, err := encodeCapabilities(c)
 		if err != nil {
 			return err
 		}
