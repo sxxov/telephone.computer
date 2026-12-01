@@ -167,7 +167,7 @@ func chatID(t *testing.T, started started, login *bridgev2.UserLogin, chat types
 	var row coredb.Chat
 	if err := started.store.Read(t.Context(), func(q *coredb.Queries) error {
 		var err error
-		row, err = q.Chat(t.Context(), canon.FormatChatKey(started.network.GetName().NetworkID, string(login.ID),
+		row, err = q.LoadChat(t.Context(), canon.FormatChatKey(started.network.GetName().NetworkID, string(login.ID),
 			string(waid.MakePortalID(chat))))
 		return err
 	}); err != nil {
@@ -346,7 +346,7 @@ func (a *appSends) sentRow(entry replay.RecordingEntry, rowid int64, message, re
 	var parts []coredb.Message
 	err := a.started.store.Read(a.t.Context(), func(q *coredb.Queries) error {
 		var err error
-		parts, err = q.ChatParts(a.t.Context(), a.chat)
+		parts, err = q.ListChatParts(a.t.Context(), a.chat)
 		return err
 	})
 	if err != nil {
@@ -367,8 +367,8 @@ func (a *appSends) sentRow(entry replay.RecordingEntry, rowid int64, message, re
 			}
 			continue
 		}
-		// The chat holds no message the phone sent, so the user's id in it is none the rows know (bridge's OwnSender);
-		// phone-sends' case shows a send in a chat that holds one.
+		// The chat holds no message the phone sent, so the user's id in it is none the rows know (bridge's
+		// FindOwnSender); phone-sends' case shows a send in a chat that holds one.
 		if part.Status != corev1.MessageStatus_MESSAGE_STATUS_SENT || part.SourceID.String != string(message.ID) ||
 			part.Part != string(message.PartID) || !part.FromMe || part.Sender != "" {
 			a.t.Errorf("line %d: the send's row is %s as %q part %q, from me %t, from %q; want sent as %q part %q, "+
@@ -389,7 +389,7 @@ func (a *appSends) reactions() []coredb.Reaction {
 	var rows []coredb.Reaction
 	if err := a.started.store.Read(a.t.Context(), func(q *coredb.Queries) error {
 		var err error
-		rows, err = q.ChatReactions(a.t.Context(), a.chat)
+		rows, err = q.ListChatReactions(a.t.Context(), a.chat)
 		return err
 	}); err != nil {
 		a.t.Fatal(err)

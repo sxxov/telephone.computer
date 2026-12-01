@@ -66,7 +66,7 @@ func newGenerator(s *store.Store, seed uint64, rows int) *generator {
 // seed is the write of the account, the chat, its people, and the newest history the first snapshot shows.
 func (g *generator) seed(ctx context.Context) func(*coredb.Queries) error {
 	return func(q *coredb.Queries) error {
-		account, err := q.Account(ctx, coredb.AccountParams{Network: network, LoginID: self})
+		account, err := q.ReadAccount(ctx, coredb.ReadAccountParams{Network: network, LoginID: self})
 		if err != nil {
 			return err
 		}

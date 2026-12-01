@@ -47,7 +47,7 @@ func TestTheChatsAssignedAreThoseTheServerFunds(t *testing.T) {
 			got := assignedBy(&apiv1.GetStateResponse{StateVersion: 7, Spaces: listed, Funded: tc.funded}, `"e"`, time.Time{})
 			var funds []string
 			for _, key := range []string{backend.ChatKey, other} {
-				if got.funded.Funds(key) {
+				if got.funded.IsFunded(key) {
 					funds = append(funds, key)
 				}
 			}
@@ -73,7 +73,7 @@ func TestRefreshKeepsTheStateAndNamesItsETag(t *testing.T) {
 		s := coreSQLite.Open(t)
 		for i, e := range []stub.Exchange{first, unchanged} {
 			got, err := syncOf(s, stub.New(t, e).Transport, app.Host{Token: "t"}).RefreshState(t.Context())
-			if err != nil || !got.funded.Funds(backend.ChatKey) || got.funded.Funds(other) || got.etag != tag {
+			if err != nil || !got.funded.IsFunded(backend.ChatKey) || got.funded.IsFunded(other) || got.etag != tag {
 				t.Errorf("refresh %d = %+v, %v; want backend.ChatKey's chat under the ETag %s", i+1, got, err, tag)
 			}
 		}
@@ -88,7 +88,7 @@ func queued(t *testing.T, s *store.Store) []string {
 	var keys []string
 	if err := s.Read(t.Context(), func(q *coredb.Queries) error {
 		for _, key := range []string{backend.ChatKey, other} {
-			next, err := q.NextUpload(t.Context(), `["`+key+`"]`)
+			next, err := q.FindNextUpload(t.Context(), `["`+key+`"]`)
 			if err != nil {
 				return err
 			}
@@ -157,9 +157,9 @@ func TestANewStateForgetsWhatItNoLongerAssigns(t *testing.T) {
 				if got := queued(t, s); !slices.Equal(got, tc.kept) {
 					t.Errorf("the chats with a window waiting are %q; want %q", got, tc.kept)
 				}
-				var chats []coredb.PlannedChatsRow
+				var chats []coredb.ListPlannedChatsRow
 				if err := s.Read(t.Context(), func(q *coredb.Queries) (err error) {
-					chats, err = q.PlannedChats(t.Context(), both)
+					chats, err = q.ListPlannedChats(t.Context(), both)
 					return err
 				}); err != nil {
 					t.Fatal(err)

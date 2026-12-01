@@ -26,7 +26,7 @@ import (
 // testNetworks names testNetwork as its connector would, for the badge.
 var testNetworks = map[string]string{testNetwork: "Test Network"}
 
-// inboxChat is a chat of testNetwork's login as an inbox test writes it, keyed by inboxKey(id).
+// inboxChat is a chat of testNetwork's login as an inbox test writes it, keyed by formatInboxKey(id).
 type inboxChat struct {
 	id, kind, title, avatar string
 	// messages are written in order, into this chat; the newest's time is the chat's last activity.
@@ -39,25 +39,25 @@ type inboxChat struct {
 	mutedUntil func() time.Time
 }
 
-// inboxKey is the key of the inbox test chat with the conversation id.
-func inboxKey(id string) string { return canon.FormatChatKey(testNetwork, "login", id) }
+// formatInboxKey returns the key of the inbox test chat with the conversation id.
+func formatInboxKey(id string) string { return canon.FormatChatKey(testNetwork, "login", id) }
 
-// writingChats writes testNetwork's login, the people seedChat names, and the chats, in order.
-func writingChats(chats ...inboxChat) func(*coredb.Queries) error {
+// writeChats writes testNetwork's login, the people seedChat names, and the chats, in order.
+func writeChats(chats ...inboxChat) func(*coredb.Queries) error {
 	return func(q *coredb.Queries) error {
 		ctx := context.Background()
-		account, err := q.Account(ctx, coredb.AccountParams{Network: testNetwork, LoginID: "login"})
+		account, err := q.ReadAccount(ctx, coredb.ReadAccountParams{Network: testNetwork, LoginID: "login"})
 		if err != nil {
 			return err
 		}
-		if err := writingPeople(
+		if err := writePeople(
 			coredb.SetPersonParams{Network: testNetwork, ID: "alice", Pn: "+60111", Name: "Alice"},
 			coredb.SetPersonParams{Network: testNetwork, ID: "bob", Name: "Bobby"},
 		)(q); err != nil {
 			return err
 		}
 		for _, c := range chats {
-			chat, err := q.UpsertChat(ctx, coredb.UpsertChatParams{Key: inboxKey(c.id), AccountID: account,
+			chat, err := q.UpsertChat(ctx, coredb.UpsertChatParams{Key: formatInboxKey(c.id), AccountID: account,
 				Kind: c.kind, Title: c.title, Avatar: c.avatar, Capabilities: "{}"})
 			if err != nil {
 				return err
@@ -111,7 +111,7 @@ func tag(ctx context.Context, q *coredb.Queries, id int64, c inboxChat) error {
 // observeInbox runs ObserveInbox with testNetworks, as observing does.
 func observeInbox(t testing.TB, s *Store,
 	filter corev1.InboxFilter) <-chan observed[*corev1.ObserveInboxResponse] {
-	return observing(t, func(ctx context.Context, send func(*corev1.ObserveInboxResponse) error) error {
+	return observeUpdates(t, func(ctx context.Context, send func(*corev1.ObserveInboxResponse) error) error {
 		return s.ObserveInbox(ctx, &corev1.ObserveInboxRequest{Filter: filter}, testNetworks, send)
 	})
 }
@@ -120,7 +120,7 @@ func observeInbox(t testing.TB, s *Store,
 func describeInbox(update *corev1.ObserveInboxResponse, ids ...string) string {
 	idOf := map[string]string{"": ""}
 	for _, id := range ids {
-		idOf[inboxKey(id)] = id
+		idOf[formatInboxKey(id)] = id
 	}
 	rowKeys := make([]string, len(update.GetRows()))
 	for i, row := range update.GetRows() {
@@ -132,17 +132,17 @@ func describeInbox(update *corev1.ObserveInboxResponse, ids ...string) string {
 func TestObserveInboxListsPinnedChatsFirstThenByLastActivityAsEachFilterPicks(t *testing.T) {
 	t.Parallel()
 	chats := []inboxChat{
-		{id: "old", title: "Old", messages: []coredb.InsertMessageParams{message("bob", 1000, "a")}},
-		{id: "new", title: "New", messages: []coredb.InsertMessageParams{message("bob", 5000, "b")}},
-		{id: "pinned first", title: "P1", pinned: true, messages: []coredb.InsertMessageParams{message("bob", 2000, "c")}},
+		{id: "old", title: "Old", messages: []coredb.InsertMessageParams{makeMessage("bob", 1000, "a")}},
+		{id: "new", title: "New", messages: []coredb.InsertMessageParams{makeMessage("bob", 5000, "b")}},
+		{id: "pinned first", title: "P1", pinned: true, messages: []coredb.InsertMessageParams{makeMessage("bob", 2000, "c")}},
 		// Pinned last, so above the chat pinned before it.
 		{id: "pinned last", title: "P2", pinned: true},
 		{id: "unread", kind: string(database.RoomTypeDM), title: "Bobby", unread: 2,
-			messages: []coredb.InsertMessageParams{message("bob", 3000, "d")}},
+			messages: []coredb.InsertMessageParams{makeMessage("bob", 3000, "d")}},
 		{id: "marked", kind: string(database.RoomTypeDM), title: "Alice", markedUnread: true,
-			messages: []coredb.InsertMessageParams{message("alice", 4000, "e")}},
+			messages: []coredb.InsertMessageParams{makeMessage("alice", 4000, "e")}},
 		{id: "archived", title: "Gone", archived: true, unread: 1,
-			messages: []coredb.InsertMessageParams{message("bob", 6000, "f")}},
+			messages: []coredb.InsertMessageParams{makeMessage("bob", 6000, "f")}},
 		{id: "community", kind: string(database.RoomTypeSpace), title: "Community"},
 		// No message, so no time: after every chat with activity, and its row carries none.
 		{id: "quiet", title: "Quiet"},
@@ -166,10 +166,10 @@ func TestObserveInboxListsPinnedChatsFirstThenByLastActivityAsEachFilterPicks(t 
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				s := coreSQLite.Open(t)
-				if err := s.Write(t.Context(), writingChats(chats...)); err != nil {
+				if err := s.Write(t.Context(), writeChats(chats...)); err != nil {
 					t.Fatal(err)
 				}
-				snapshot, err := next(observeInbox(t, s, tc.filter))
+				snapshot, err := receiveNext(observeInbox(t, s, tc.filter))
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -200,24 +200,24 @@ var inboxRowCases = map[string]struct {
 }{
 	"a direct chat's text names no sender": {
 		chat: inboxChat{kind: string(database.RoomTypeDM), title: "Bobby Tables",
-			messages: []coredb.InsertMessageParams{message("bob", 1000, "hi")}},
+			messages: []coredb.InsertMessageParams{makeMessage("bob", 1000, "hi")}},
 		want:   &corev1.InboxRow{Title: "Bobby Tables", Initials: "BT", Kind: direct},
 		status: delivered, summary: &corev1.MessageSummary{Text: "hi"}},
 	"a group's text names its sender": {
-		chat:   inboxChat{title: "Team", messages: []coredb.InsertMessageParams{message("bob", 1000, "hi")}},
+		chat:   inboxChat{title: "Team", messages: []coredb.InsertMessageParams{makeMessage("bob", 1000, "hi")}},
 		want:   &corev1.InboxRow{Title: "Team", Initials: "T", Kind: group},
 		status: delivered, summary: &corev1.MessageSummary{SenderName: "Bobby", Text: "hi"}},
 	"your own message names no sender and carries its ticks": {
 		chat: inboxChat{title: "Team", messages: []coredb.InsertMessageParams{func() coredb.InsertMessageParams {
-			m := message("me", 1000, "mine")
+			m := makeMessage("me", 1000, "mine")
 			m.Status = read
 			return m
 		}()}},
 		want:   &corev1.InboxRow{Title: "Team", Initials: "T", Kind: group},
 		status: read, summary: &corev1.MessageSummary{FromMe: true, Text: "mine"}},
 	"the newest of several messages": {
-		chat: inboxChat{title: "Team", messages: []coredb.InsertMessageParams{message("bob", 2000, "newer"),
-			message("alice", 1000, "older")}},
+		chat: inboxChat{title: "Team", messages: []coredb.InsertMessageParams{makeMessage("bob", 2000, "newer"),
+			makeMessage("alice", 1000, "older")}},
 		want:   &corev1.InboxRow{Title: "Team", Initials: "T", Kind: group},
 		status: delivered, summary: &corev1.MessageSummary{SenderName: "Bobby", Text: "newer"}},
 	"a chat with no message": {
@@ -228,19 +228,19 @@ var inboxRowCases = map[string]struct {
 		want: &corev1.InboxRow{Title: "+60 12-345 6789", Kind: direct}},
 	"a message deleted for everyone": {
 		chat: inboxChat{title: "Team", deleted: true,
-			messages: []coredb.InsertMessageParams{message("bob", 1000, "look")}},
+			messages: []coredb.InsertMessageParams{makeMessage("bob", 1000, "look")}},
 		want:   &corev1.InboxRow{Title: "Team", Initials: "T", Kind: group},
 		status: delivered, summary: &corev1.MessageSummary{SenderName: "Bobby", Deleted: true}},
 	"a message you deleted": {
 		chat: inboxChat{kind: string(database.RoomTypeDM), title: "Bobby", deleted: true,
-			messages: []coredb.InsertMessageParams{message("me", 1000, "oops")}},
+			messages: []coredb.InsertMessageParams{makeMessage("me", 1000, "oops")}},
 		want:   &corev1.InboxRow{Title: "Bobby", Initials: "B", Kind: direct},
 		status: corev1.MessageStatus_MESSAGE_STATUS_PENDING, summary: &corev1.MessageSummary{FromMe: true, Deleted: true}},
 	"unread, marked unread and pinned": {
 		chat: inboxChat{title: "Team", unread: 3, markedUnread: true, pinned: true},
 		want: &corev1.InboxRow{Title: "Team", Initials: "T", Kind: group, Unread: 3, MarkedUnread: true, Pinned: true}},
 	"muted for eight hours": {
-		chat: inboxChat{title: "Team", mutedUntil: in(8 * time.Hour)},
+		chat: inboxChat{title: "Team", mutedUntil: deriveMuteEnd(8 * time.Hour)},
 		want: &corev1.InboxRow{Title: "Team", Initials: "T", Kind: group, Muted: true}},
 	"muted for good": {
 		chat: inboxChat{title: "Team", mutedUntil: func() time.Time { return event.MutedForever }},
@@ -255,15 +255,15 @@ func TestEachInboxRowCarriesWhatItsCellDraws(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				s := coreSQLite.Open(t)
 				tc.chat.id = "chat"
-				if err := s.Write(t.Context(), writingChats(tc.chat)); err != nil {
+				if err := s.Write(t.Context(), writeChats(tc.chat)); err != nil {
 					t.Fatal(err)
 				}
-				snapshot, err := next(observeInbox(t, s, corev1.InboxFilter_INBOX_FILTER_ALL))
+				snapshot, err := receiveNext(observeInbox(t, s, corev1.InboxFilter_INBOX_FILTER_ALL))
 				if err != nil {
 					t.Fatal(err)
 				}
 				want := proto.CloneOf(tc.want)
-				want.Key, want.AccountKey = inboxKey("chat"), canon.FormatAccountKey(testNetwork, "login")
+				want.Key, want.AccountKey = formatInboxKey("chat"), canon.FormatAccountKey(testNetwork, "login")
 				want.NetworkName = "Test Network"
 				want.Preview = &corev1.InboxPreview{Preview: &corev1.InboxPreview_Empty_{Empty: &corev1.InboxPreview_Empty{}}}
 				if summary := proto.CloneOf(tc.summary); summary != nil {
@@ -287,8 +287,10 @@ func TestEachInboxRowCarriesWhatItsCellDraws(t *testing.T) {
 	}
 }
 
-// in is a mute's end, d after the chat is written.
-func in(d time.Duration) func() time.Time { return func() time.Time { return time.Now().Add(d) } }
+// deriveMuteEnd returns a mute's end, d after the chat is written.
+func deriveMuteEnd(d time.Duration) func() time.Time {
+	return func() time.Time { return time.Now().Add(d) }
+}
 
 // A part whose media does not decode ends the list with errMediaJSON, which the app is given, and never with the
 // decoder's own words, which may quote the media's file name or a contact's name.
@@ -296,13 +298,13 @@ func TestAPartWhoseMediaDoesNotDecodeEndsTheListWithoutItsContent(t *testing.T) 
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		s := coreSQLite.Open(t)
-		m := message("bob", 1000, "")
+		m := makeMessage("bob", 1000, "")
 		m.MediaJson = `{"msgtype":"m.file","filename":"` + sink.Sentinel
-		if err := s.Write(t.Context(), writingChats(inboxChat{id: "chat", title: "Team",
+		if err := s.Write(t.Context(), writeChats(inboxChat{id: "chat", title: "Team",
 			messages: []coredb.InsertMessageParams{m}})); err != nil {
 			t.Fatal(err)
 		}
-		_, err := next(observeInbox(t, s, corev1.InboxFilter_INBOX_FILTER_ALL))
+		_, err := receiveNext(observeInbox(t, s, corev1.InboxFilter_INBOX_FILTER_ALL))
 		if form, holds := sink.FindSentinel(fmt.Sprint(err)); !errors.Is(err, errMediaJSON) || holds ||
 			!strings.Contains(err.Error(), sensitive.Redacted) {
 			t.Errorf("the list ended with %v (content %s: %t), want errMediaJSON with the decoder's error redacted", err,
@@ -316,12 +318,12 @@ func TestATimedMuteEndsInTheListWithNoWrite(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		s := coreSQLite.Open(t)
 		muted := time.Now()
-		if err := s.Write(t.Context(), writingChats(inboxChat{id: "short", title: "Short", mutedUntil: in(time.Hour)},
-			inboxChat{id: "long", title: "Long", mutedUntil: in(8 * time.Hour)})); err != nil {
+		if err := s.Write(t.Context(), writeChats(inboxChat{id: "short", title: "Short", mutedUntil: deriveMuteEnd(time.Hour)},
+			inboxChat{id: "long", title: "Long", mutedUntil: deriveMuteEnd(8 * time.Hour)})); err != nil {
 			t.Fatal(err)
 		}
 		updates := observeInbox(t, s, corev1.InboxFilter_INBOX_FILTER_ALL)
-		snapshot, err := next(updates)
+		snapshot, err := receiveNext(updates)
 		if err != nil || !slices.EqualFunc(snapshot.GetRows(), []bool{true, true},
 			func(row *corev1.InboxRow, muted bool) bool { return row.Muted == muted }) {
 			t.Fatalf("snapshot %v (%v), want both chats muted", snapshot.GetRows(), err)
@@ -331,13 +333,13 @@ func TestATimedMuteEndsInTheListWithNoWrite(t *testing.T) {
 			want string
 		}{{time.Hour, "update short"}, {8 * time.Hour, "update long"}} {
 			time.Sleep(time.Until(muted.Add(step.ends)))
-			update, err := next(updates)
+			update, err := receiveNext(updates)
 			if got := describeInbox(update, "short", "long"); err != nil || got != step.want ||
 				update.GetRows()[0].Muted || !time.Now().Equal(muted.Add(step.ends)) {
 				t.Errorf("at %v: got %q (%v) at %v, want %q, unmuted", step.ends, got, err, time.Since(muted), step.want)
 			}
 		}
-		if update, err := next(updates); !errors.Is(err, errNoUpdate) {
+		if update, err := receiveNext(updates); !errors.Is(err, errNoUpdate) {
 			t.Errorf("got %q (%v) once every mute ended, want nothing until a write",
 				describeInbox(update, "short", "long"), err)
 		}
@@ -348,23 +350,23 @@ func TestANewMessageTakesItsChatToTheTopOfTheList(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		s := coreSQLite.Open(t)
-		if err := s.Write(t.Context(), writingChats(
-			inboxChat{id: "a", title: "A", messages: []coredb.InsertMessageParams{message("bob", 3000, "first")}},
-			inboxChat{id: "b", title: "B", messages: []coredb.InsertMessageParams{message("bob", 2000, "second")}},
-			inboxChat{id: "c", title: "C", messages: []coredb.InsertMessageParams{message("bob", 1000, "third")}},
+		if err := s.Write(t.Context(), writeChats(
+			inboxChat{id: "a", title: "A", messages: []coredb.InsertMessageParams{makeMessage("bob", 3000, "first")}},
+			inboxChat{id: "b", title: "B", messages: []coredb.InsertMessageParams{makeMessage("bob", 2000, "second")}},
+			inboxChat{id: "c", title: "C", messages: []coredb.InsertMessageParams{makeMessage("bob", 1000, "third")}},
 		)); err != nil {
 			t.Fatal(err)
 		}
 		updates := observeInbox(t, s, corev1.InboxFilter_INBOX_FILTER_ALL)
-		if snapshot, err := next(updates); err != nil || describeInbox(snapshot, "a", "b", "c") != "snapshot a b c" {
+		if snapshot, err := receiveNext(updates); err != nil || describeInbox(snapshot, "a", "b", "c") != "snapshot a b c" {
 			t.Fatalf("got %q (%v), want the snapshot a b c", describeInbox(snapshot, "a", "b", "c"), err)
 		}
 		if err := s.Write(t.Context(), func(q *coredb.Queries) error {
-			chat, err := q.Chat(context.Background(), inboxKey("c"))
+			chat, err := q.LoadChat(context.Background(), formatInboxKey("c"))
 			if err != nil {
 				return err
 			}
-			m := message("alice", 4000, "newest")
+			m := makeMessage("alice", 4000, "newest")
 			m.ChatID = chat.ID
 			if _, err := q.InsertMessage(context.Background(), m); err != nil {
 				return err
@@ -373,7 +375,7 @@ func TestANewMessageTakesItsChatToTheTopOfTheList(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		update, err := next(updates)
+		update, err := receiveNext(updates)
 		if want := `move c after "", update c`; err != nil || describeInbox(update, "a", "b", "c") != want {
 			t.Fatalf("got %q (%v), want %q", describeInbox(update, "a", "b", "c"), err, want)
 		}
@@ -393,11 +395,11 @@ func BenchmarkInboxOfManyChats(b *testing.B) {
 	for i := range chats {
 		messages := make([]coredb.InsertMessageParams, 100)
 		for j := range messages {
-			messages[j] = message([]string{"alice", "bob", "me"}[j%3], int64(i*1000+j), fmt.Sprint("message ", j))
+			messages[j] = makeMessage([]string{"alice", "bob", "me"}[j%3], int64(i*1000+j), fmt.Sprint("message ", j))
 		}
 		chats[i] = inboxChat{id: fmt.Sprint(i), title: fmt.Sprint("Chat ", i), messages: messages}
 	}
-	if err := s.Write(context.Background(), writingChats(chats...)); err != nil {
+	if err := s.Write(context.Background(), writeChats(chats...)); err != nil {
 		b.Fatal(err)
 	}
 	stop := errors.New("the first update arrived")

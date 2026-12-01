@@ -30,9 +30,9 @@ func TestSearchFindsMessagesAsSearchtextIndexesThemAndFollowsEditsAndDeletes(t *
 	synctest.Test(t, func(t *testing.T) {
 		s := coreSQLite.Open(t)
 		var rowids []int64
-		if err := s.Write(t.Context(), seeded(&rowids, message("alice", 1000, "Jumpa di kafé esok"),
-			message("me", 2000, "Meeting at 3pm"), message("bob", 3000, "明天见"), message("bob", 4000, "你好世界"),
-			message("bob", 5000, ""))); err != nil {
+		if err := s.Write(t.Context(), seedMessages(&rowids, makeMessage("alice", 1000, "Jumpa di kafé esok"),
+			makeMessage("me", 2000, "Meeting at 3pm"), makeMessage("bob", 3000, "明天见"), makeMessage("bob", 4000, "你好世界"),
+			makeMessage("bob", 5000, ""))); err != nil {
 			t.Fatal(err)
 		}
 		kafe, meeting, tomorrow, hello := rowids[0], rowids[1], rowids[2], rowids[3]
@@ -74,8 +74,8 @@ func TestSearchFindsMessagesAsSearchtextIndexesThemAndFollowsEditsAndDeletes(t *
 	})
 }
 
-// indexed is everything message_fts's segments hold, as its shadow table stores them.
-func indexed(ctx context.Context, s *Store) (string, error) {
+// dumpIndex dumps everything message_fts's segments hold, as its shadow table stores them.
+func dumpIndex(ctx context.Context, s *Store) (string, error) {
 	var all strings.Builder
 	err := s.file.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT block FROM message_fts_data`)
@@ -116,13 +116,13 @@ func TestAMessagesOldWordsLeaveTheSearchIndexFile(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				s := coreSQLite.Open(t)
-				said := message("alice", 1000, sink.Sentinel)
+				said := makeMessage("alice", 1000, sink.Sentinel)
 				said.SourceID = sql.NullString{String: "m1", Valid: true}
 				var rowids []int64
-				if err := s.Write(t.Context(), seeded(&rowids, said)); err != nil {
+				if err := s.Write(t.Context(), seedMessages(&rowids, said)); err != nil {
 					t.Fatal(err)
 				}
-				if before, err := indexed(t.Context(), s); err != nil {
+				if before, err := dumpIndex(t.Context(), s); err != nil {
 					t.Fatal(err)
 				} else if _, holds := sink.FindSentinel(before); !holds {
 					t.Fatal("the index holds none of the message's words to begin with")
@@ -130,7 +130,7 @@ func TestAMessagesOldWordsLeaveTheSearchIndexFile(t *testing.T) {
 				if err := s.Write(t.Context(), func(q *coredb.Queries) error { return change(q, rowids[0]) }); err != nil {
 					t.Fatal(err)
 				}
-				after, err := indexed(t.Context(), s)
+				after, err := dumpIndex(t.Context(), s)
 				if form, holds := sink.FindSentinel(after); err != nil || holds {
 					t.Errorf("the index still holds the message's old words (%s), %v", form, err)
 				}
@@ -156,11 +156,11 @@ func TestAMessagesOldTextLeavesTheFileAndItsWAL(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				said := message("alice", 1000, strings.Repeat(sink.Sentinel+" ", 200))
+				said := makeMessage("alice", 1000, strings.Repeat(sink.Sentinel+" ", 200))
 				said.SourceID = sql.NullString{String: "m1", Valid: true}
 				var rowids []int64
 				// Closing checkpoints the WAL into the file, and removes it.
-				if err := errors.Join(s.Write(t.Context(), seeded(&rowids, said)), s.Close()); err != nil {
+				if err := errors.Join(s.Write(t.Context(), seedMessages(&rowids, said)), s.Close()); err != nil {
 					t.Fatal(err)
 				}
 				if _, held, err := sink.FindSentinelInFile(path); err != nil || !held {
@@ -172,7 +172,8 @@ func TestAMessagesOldTextLeavesTheFileAndItsWAL(t *testing.T) {
 				if err := s.Write(t.Context(), func(q *coredb.Queries) error { return change(q, rowids[0]) }); err != nil {
 					t.Fatal(err)
 				}
-				// Until a checkpoint the file keeps its pages as they were, and the WAL holds the pages that replace them.
+				// Until a checkpoint the file keeps its pages as they were, and the WAL holds the pages that replace
+				// them.
 				if form, held, err := sink.FindSentinelInFile(path + "-wal"); err != nil || held {
 					t.Errorf("the WAL holds the old text (%s), %v", form, err)
 				}
@@ -206,11 +207,11 @@ var indexDigests = []struct {
 	{digest.IndexTokens, regexp.MustCompile(`(?m)^-- FTS5 tokens digest: ([0-9a-f]+)$`)},
 }
 
-// tokens are the tokens FTS5 makes of each of written with tokenizer.Tokenizer, in order: what fts5vocab lists of a
-// scratch table that indexes them, in a scratch database in dir opened through core.sqlite's own driver, and so
-// through the SQLite the store links.
-func tokens(ctx context.Context, dir string, written []string) (_ []any, err error) {
-	db := sql.OpenDB(connectorTo(sqliteReader, filepath.Join(dir, "scratch.sqlite"), ""))
+// listTokens returns the tokens FTS5 makes of each of written with tokenizer.Tokenizer, in order: what fts5vocab
+// lists of a scratch table that indexes them, in a scratch database in dir opened through core.sqlite's own driver, and
+// so through the SQLite the store links.
+func listTokens(ctx context.Context, dir string, written []string) (_ []any, err error) {
+	db := sql.OpenDB(makeConnector(sqliteReader, filepath.Join(dir, "scratch.sqlite"), ""))
 	defer func() { err = errors.Join(err, db.Close()) }()
 	if _, err := db.ExecContext(ctx, fmt.Sprintf("CREATE VIRTUAL TABLE corpus USING fts5 (text, tokenize = '%s')",
 		tokenizer.Tokenizer)); err != nil {
@@ -300,7 +301,7 @@ func assertSearchDigests(t *testing.T, format int64, body []byte) {
 		}
 		written[i] = encoded
 	}
-	made, err := tokens(t.Context(), t.TempDir(), written)
+	made, err := listTokens(t.Context(), t.TempDir(), written)
 	if err != nil {
 		t.Fatal(err)
 	}

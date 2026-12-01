@@ -162,7 +162,7 @@ func (c *Connector) deleteStaged(ctx context.Context, names ...string) {
 func (c *Connector) sweepStaged(ctx context.Context) {
 	kept := map[string]bool{}
 	err := c.store.Read(ctx, func(q *coredb.Queries) error {
-		sends, err := q.StagedSends(ctx)
+		sends, err := q.ListStagedSends(ctx)
 		for _, media := range sends {
 			name, decoded := parseStagedName(media)
 			kept[name], err = true, errors.Join(err, decoded)

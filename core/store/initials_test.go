@@ -28,7 +28,7 @@ func TestInitialsAreTheFirstLetterOfEachOfANamesFirstTwoWordsThatHaveOne(t *test
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			if got := initials(tc.name); got != tc.want {
+			if got := deriveInitials(tc.name); got != tc.want {
 				t.Errorf("initials(%q) = %q; want %q", tc.name, got, tc.want)
 			}
 		})

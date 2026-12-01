@@ -43,9 +43,9 @@ func New(s *store.Store, client *Client, host corev1.PlatformHostService) *Sync 
 }
 
 // Pass plans the new messages of the chats assigned, those the server funds, then uploads up to passUploads of their
-// windows that are due, live first and the most recently active chats first. It returns when their next window is
-// due: by now when more are due already, zero when none waits. In the foreground a live upload waits for its
-// processing (liveWait), so its summary arrives in the answer.
+// windows that are due, live first and the most recently active chats first. It returns when their next window is due:
+// by now when more are due already, zero when none waits. In the foreground a live upload waits for its processing
+// (liveWait), so its summary arrives in the answer.
 //
 // It ends early with ctx, which bounds every call it makes, and with an upload that cannot reach the server, which
 // records the failure and is no error of the pass's; either leaves the rest due for the next pass. After an upload that
@@ -53,8 +53,8 @@ func New(s *store.Store, client *Client, host corev1.PlatformHostService) *Sync 
 // no uploads meets one window a pass, never every window due back to back. An upload the device cannot authenticate,
 // with a keychain it cannot read or with a session the server revoked, ends the pass with its error and leaves the
 // window as it was. Signed out, it ends the pass with ErrSignedOut, and forgets every window and every chat's plan, the
-// user's who signed out. A pass on a state read in a session that has since ended (StartSession, CloseSession) plans and uploads
-// nothing, and fails with errSessionEnded.
+// user's who signed out. A pass on a state read in a session that has since ended (StartSession, CloseSession) plans
+// and uploads nothing, and fails with errSessionEnded.
 func (s *Sync) Pass(ctx context.Context, assigned AssignedState, foreground bool) (time.Time, error) {
 	select {
 	case s.turn <- struct{}{}:
@@ -79,7 +79,7 @@ func (s *Sync) Pass(ctx context.Context, assigned AssignedState, foreground bool
 	}
 	var next int64
 	if err := s.store.Read(ctx, func(q *coredb.Queries) (err error) {
-		next, err = q.NextUpload(ctx, keys)
+		next, err = q.FindNextUpload(ctx, keys)
 		return err
 	}); err != nil || next == 0 {
 		return time.Time{}, err

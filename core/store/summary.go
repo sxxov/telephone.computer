@@ -17,18 +17,18 @@ import (
 // may quote the media's file name or a contact's name, so the app is told only this.
 var errMediaJSON = errors.New("a message part's media does not decode")
 
-// summaryOf is a message part in one line, as MessageSummary carries it, from its row: its sender's name (none for
-// the user's own), its text, and its media as media_json holds it. The read that shows it decides whose name
-// senderName is. A part deleted for everyone shows only that it was. Its text is the row's (the body, or a media
-// part's caption); with neither, a document shows its file name and a contact card its contact's name. mediaKind is
-// the one place a part's kind is worked out, so every read that shows one calls this.
-func summaryOf(senderName string, fromMe bool, text, mediaJSON string, deleted bool) (*corev1.MessageSummary, error) {
+// buildSummary returns a message part in one line, as MessageSummary carries it, from its row: its sender's name (none
+// for the user's own), its text, and its media as media_json holds it. The read that shows it decides whose name
+// senderName is. A part deleted for everyone shows only that it was. Its text is the row's (the body, or a media part's
+// caption); with neither, a document shows its file name and a contact card its contact's name. classifyMedia is the
+// one place a part's kind is worked out, so every read that shows one calls this.
+func buildSummary(senderName string, fromMe bool, text, mediaJSON string, deleted bool) (*corev1.MessageSummary, error) {
 	senderName = findTimelineSenderName(senderName, fromMe)
 	if deleted {
 		return &corev1.MessageSummary{SenderName: senderName, FromMe: fromMe, Deleted: true,
 			MediaKind: corev1.MediaKind_MEDIA_KIND_NONE}, nil
 	}
-	media, err := mediaKind(mediaJSON)
+	media, err := classifyMedia(mediaJSON)
 	if err != nil {
 		return nil, err
 	}
@@ -39,7 +39,7 @@ func summaryOf(senderName string, fromMe bool, text, mediaJSON string, deleted b
 		DurationMs: media.durationMs}, nil
 }
 
-// media is what mediaKind finds in a part's media: its kind, a voice note's length, and the name a document or a
+// media is what classifyMedia finds in a part's media: its kind, a voice note's length, and the name a document or a
 // contact card shows when it has no caption.
 type media struct {
 	kind       corev1.MediaKind
@@ -48,7 +48,7 @@ type media struct {
 }
 
 // capKinds is the kind of each of upstream's media classes (event.MessageEventContent.GetCapMsgType) that maps to one
-// alone. mediaKind reads a voice note, with its length, and a file, a document or a contact card, itself.
+// alone. classifyMedia reads a voice note, with its length, and a file, a document or a contact card, itself.
 var capKinds = map[event.CapabilityMsgType]corev1.MediaKind{
 	event.MsgImage:      corev1.MediaKind_MEDIA_KIND_PHOTO,
 	event.MsgVideo:      corev1.MediaKind_MEDIA_KIND_VIDEO,
@@ -57,12 +57,12 @@ var capKinds = map[event.CapabilityMsgType]corev1.MediaKind{
 	event.CapMsgSticker: corev1.MediaKind_MEDIA_KIND_STICKER,
 }
 
-// mediaKind is the kind of a part's media, as its row's media_json holds it: the Matrix content's media fields, in
-// upstream's own encoding (core/bridge's contentOf), or empty for a part of text alone. Upstream's own GetCapMsgType
-// classes it, as bridgev2 does to check a send against a chat's capabilities, so a GIF, a voice note and a sticker are
-// what mautrix's connectors mark as one. A voice note carries its length from its info. A file of text/vcard is a
-// contact card, which mautrix's connectors name <contact>.vcf; any other file is a document.
-func mediaKind(mediaJSON string) (media, error) {
+// classifyMedia returns the kind of a part's media, as its row's media_json holds it: the Matrix content's media
+// fields, in upstream's own encoding (core/bridge's contentOf), or empty for a part of text alone. Upstream's own
+// GetCapMsgType classes it, as bridgev2 does to check a send against a chat's capabilities, so a GIF, a voice note and
+// a sticker are what mautrix's connectors mark as one. A voice note carries its length from its info. A file of
+// text/vcard is a contact card, which mautrix's connectors name <contact>.vcf; any other file is a document.
+func classifyMedia(mediaJSON string) (media, error) {
 	if mediaJSON == "" {
 		return media{kind: corev1.MediaKind_MEDIA_KIND_NONE}, nil
 	}
@@ -74,7 +74,7 @@ func mediaKind(mediaJSON string) (media, error) {
 	switch {
 	case class == event.CapMsgVoice:
 		return media{kind: corev1.MediaKind_MEDIA_KIND_VOICE, durationMs: uint32(c.GetInfo().Duration)}, nil
-	case class == event.MsgFile && vcard(c.GetInfo().MimeType):
+	case class == event.MsgFile && isVCard(c.GetInfo().MimeType):
 		return media{kind: corev1.MediaKind_MEDIA_KIND_CONTACT,
 			name: strings.TrimSuffix(c.GetFileName(), ".vcf")}, nil
 	case class == event.MsgFile:
@@ -88,8 +88,8 @@ func mediaKind(mediaJSON string) (media, error) {
 	return media{kind: corev1.MediaKind_MEDIA_KIND_NONE}, nil
 }
 
-// vcard reports whether a media type is a contact card's: text/vcard, or text/x-vcard as older senders name it.
-func vcard(mediaType string) bool {
+// isVCard reports whether a media type is a contact card's: text/vcard, or text/x-vcard as older senders name it.
+func isVCard(mediaType string) bool {
 	t, _, err := mime.ParseMediaType(mediaType)
 	return err == nil && (t == "text/vcard" || t == "text/x-vcard")
 }

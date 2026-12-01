@@ -1,8 +1,9 @@
 -- core.sqlite's queries, which sqlc types into gen/ (package coredb). Writes run through Store.Write, reads through
 -- Store.Read or an observed query. The core API names a chat by its key; the rows name it by chat.id.
 
--- Account is the id of a network's login, made on first use: the Matrix side names a login by its network and id.
--- name: Account :one
+-- ReadAccount returns the id of a network's login, made on first use: the Matrix side names a login by its network and
+-- id.
+-- name: ReadAccount :one
 INSERT INTO account (network, login_id) VALUES (?, ?)
 ON CONFLICT (network, login_id) DO UPDATE SET login_id = excluded.login_id
 RETURNING id;
@@ -56,16 +57,16 @@ ON CONFLICT (network, id) DO UPDATE SET avatar = excluded.avatar;
 INSERT INTO person (network, id, pn) VALUES (?, ?, ?)
 ON CONFLICT (network, id) DO UPDATE SET pn = excluded.pn;
 
--- Person is a person's row.
--- name: Person :one
+-- ReadPerson returns a person's row.
+-- name: ReadPerson :one
 SELECT * FROM person WHERE network = ? AND id = ?;
 
--- Contacts is the contacts a login's connector listed, a JSON array of {id, name, pn, avatar}, as the contact picker
--- lists them. Each is drawn from their person row on the network where it has what the connector listed, since that
--- row follows them; else from the listing. A contact listed twice is listed once, as their first entry has them
--- (min picks the row the other columns come from), so keys are unique. They go by name whatever its case, then by id, so the order is total. A
--- contact with neither name nor number has nothing to draw.
--- name: Contacts :many
+-- ListContacts returns the contacts a login's connector listed, a JSON array of {id, name, pn, avatar}, as the contact
+-- picker lists them. Each is drawn from their person row on the network where it has what the connector listed, since
+-- that row follows them; else from the listing. A contact listed twice is listed once, as their first entry has them
+-- (min picks the row the other columns come from), so keys are unique. They go by name whatever its case, then by id,
+-- so the order is total. A contact with neither name nor number has nothing to draw.
+-- name: ListContacts :many
 SELECT CAST(c.id AS TEXT) AS id, CAST(c.name AS TEXT) AS name, CAST(c.pn AS TEXT) AS pn,
   CAST(c.avatar AS TEXT) AS avatar, CAST(coalesce(nullif(c.name, ''), c.pn) AS TEXT) AS display_name
 FROM (
@@ -107,28 +108,28 @@ UPDATE chat SET marked_unread = ? WHERE id = ?;
 -- name: NoteMessages :exec
 UPDATE chat SET unread = unread + @unread, sort_ts = max(sort_ts, CAST(@sort_ts AS INTEGER)) WHERE id = @id;
 
--- ChatKind is a chat's kind: its room type, as bridgev2 gives it.
--- name: ChatKind :one
+-- ReadChatKind returns a chat's kind: its room type, as bridgev2 gives it.
+-- name: ReadChatKind :one
 SELECT kind FROM chat WHERE id = ?;
 
--- ChatEnd is where a chat's timeline ends: when its newest message was sent, and the seq of its last part written.
--- Every part the chat holds is at or before it, and every part written next is after it.
--- name: ChatEnd :one
+-- ReadChatEnd returns where a chat's timeline ends: when its newest message was sent, and the seq of its last part
+-- written. Every part the chat holds is at or before it, and every part written next is after it.
+-- name: ReadChatEnd :one
 SELECT sort_ts, last_seq FROM chat WHERE id = ?;
 
--- UnreadAfter is the one rule of a chat's unread count: the messages it received after a position in its timeline,
--- each once whatever its parts, as a Meta album sends one. A message counts when the user received it rather than
--- sent it, and the chat holds none of its parts at or before the position: one with a part there is one the user saw.
--- Reactions, edits, deletes and bridgev2's notices add no part, so they never count.
--- name: UnreadAfter :one
+-- CountUnreadAfter holds the one rule of a chat's unread count: the messages it received after a position in its
+-- timeline, each once whatever its parts, as a Meta album sends one. A message counts when the user received it rather
+-- than sent it, and the chat holds none of its parts at or before the position: one with a part there is one the user
+-- saw. Reactions, edits, deletes and bridgev2's notices add no part, so they never count.
+-- name: CountUnreadAfter :one
 SELECT count(DISTINCT m.source_id) FROM message AS m
 WHERE m.chat_id = @chat_id AND NOT m.from_me AND (m.sort_ts, m.seq) > (@sort_ts, @seq) AND NOT EXISTS (
   SELECT 1 FROM message AS o WHERE o.chat_id = m.chat_id AND o.source_id = m.source_id
     AND (o.sort_ts, o.seq) <= (@sort_ts, @seq)
 );
 
--- PartPosition is where a chat's message part sits in its timeline.
--- name: PartPosition :one
+-- ReadPartPosition returns where a chat's message part sits in its timeline.
+-- name: ReadPartPosition :one
 SELECT sort_ts, seq FROM message WHERE chat_id = ? AND source_id = ? AND part = ?;
 
 -- ReadChat is a chat read on any device: it is no longer marked unread, and its unread count is what is left unread.
@@ -180,8 +181,8 @@ WHERE chat_id = @chat_id AND reply_to = @reply_to;
 -- name: HoldsDeleted :one
 SELECT EXISTS (SELECT 1 FROM message WHERE chat_id = ? AND source_id = ? AND deleted);
 
--- PartContent is a message part's content, and whether it was deleted for everyone.
--- name: PartContent :one
+-- ReadPartContent returns a message part's content, and whether it was deleted for everyone.
+-- name: ReadPartContent :one
 SELECT text, markup, media_json, deleted FROM message WHERE chat_id = ? AND source_id = ? AND part = ?;
 
 -- SetPartStatus moves a message part to status when its status is was: a status only moves forward.
@@ -202,12 +203,13 @@ INSERT INTO receipt (chat_id, reader, kind, source_id, ts) VALUES (?, ?, ?, ?, ?
 ON CONFLICT (chat_id, reader, kind) DO UPDATE SET source_id = excluded.source_id, ts = excluded.ts
 WHERE excluded.ts >= receipt.ts;
 
--- ChatReceipts are a chat's receipts, by reader and kind.
--- name: ChatReceipts :many
+-- ListChatReceipts returns a chat's receipts, by reader and kind.
+-- name: ListChatReceipts :many
 SELECT * FROM receipt WHERE chat_id = ? ORDER BY reader, kind;
 
--- SentPart is a send from this device that the network took: its row takes the network's ids and moves to sent.
--- name: SentPart :exec
+-- MarkPartSent marks a send from this device that the network took: its row takes the network's ids and moves to
+-- sent.
+-- name: MarkPartSent :exec
 UPDATE message SET source_id = @source_id, part = @part, status = @sent
 WHERE rowid = @rowid AND chat_id = @chat_id AND status IN (@pending, @waiting);
 
@@ -233,10 +235,10 @@ UPDATE message SET media_json = json_remove(media_json, '$.url') WHERE rowid = ?
 -- name: ReleaseSend :exec
 DELETE FROM outbox WHERE message_rowid = ?;
 
--- InterruptedSends are the sends whose dispatch had begun when the last process died, as the file opens: whether the
--- network has them is unknown. A send waiting for its login to connect was never dispatched, and keeps waiting; one
--- that has left the outbox's statuses keeps its own.
--- name: InterruptedSends :exec
+-- MarkInterruptedSends marks the sends whose dispatch had begun when the last process died, as the file opens:
+-- whether the network has them is unknown. A send waiting for its login to connect was never dispatched, and keeps
+-- waiting; one that has left the outbox's statuses keeps its own.
+-- name: MarkInterruptedSends :exec
 UPDATE message SET status = @unknown
 WHERE rowid IN (SELECT message_rowid FROM outbox) AND status = @pending;
 
@@ -253,35 +255,35 @@ SELECT EXISTS (
     WHERE message.media_json <> '' AND json_extract(message.media_json, '$.url') = @url
 );
 
--- StagedSends are the media of the sends in the outbox that have media, each naming its staged file.
--- name: StagedSends :many
+-- ListStagedSends returns the media of the sends in the outbox that have media, each naming its staged file.
+-- name: ListStagedSends :many
 SELECT media_json FROM message WHERE rowid IN (SELECT message_rowid FROM outbox) AND media_json <> '';
 
 -- ReleaseInterruptedSends lets go every send of the outbox but those waiting for their login to connect, once
--- InterruptedSends has marked what was being dispatched.
+-- MarkInterruptedSends has marked what was being dispatched.
 -- name: ReleaseInterruptedSends :exec
 DELETE FROM outbox WHERE message_rowid NOT IN (SELECT rowid FROM message WHERE status = @waiting);
 
 -- WaitSend sets a send from this device waiting for its login to connect, as bridgev2 found the login not logged in and
--- handed the send to no network. It stays in the outbox, and goes once the login connects (NextWaitingSend).
+-- handed the send to no network. It stays in the outbox, and goes once the login connects (FindNextWaitingSend).
 -- name: WaitSend :exec
 UPDATE message SET status = @waiting WHERE rowid = @rowid AND status = @pending;
 
--- ChatAccountState is the last bridge state of the account a chat is in (account.state).
--- name: ChatAccountState :one
+-- ReadChatAccountState returns the last bridge state of the account a chat is in (account.state).
+-- name: ReadChatAccountState :one
 SELECT a.state FROM chat AS c JOIN account AS a ON a.id = c.account_id WHERE c.id = @chat_id;
 
--- WaitingLogin is the login of a chat that holds a send waiting for that login to connect: a later send to the chat
--- waits behind it.
--- name: WaitingLogin :one
+-- FindWaitingLogin returns the login of a chat that holds a send waiting for that login to connect: a later send to the
+-- chat waits behind it.
+-- name: FindWaitingLogin :one
 SELECT a.login_id FROM chat AS c JOIN account AS a ON a.id = c.account_id
 WHERE c.id = @chat_id AND EXISTS (
   SELECT 1 FROM outbox AS o JOIN message AS m ON m.rowid = o.message_rowid
   WHERE m.chat_id = c.id AND m.status = @waiting
 );
 
--- NextWaitingSend is the first send, in the order the user made them, that waits for a login to connect.
--- name: NextWaitingSend :one
+-- FindNextWaitingSend returns the first send, in the order the user made them, that waits for a login to connect.
+-- name: FindNextWaitingSend :one
 SELECT m.rowid, m.chat_id, m.sort_ts, m.text, m.media_json, m.reply_to, m.reply_to_part
 FROM outbox AS o
 JOIN message AS m ON m.rowid = o.message_rowid
@@ -295,20 +297,20 @@ LIMIT 1;
 -- name: ResumeSend :exec
 UPDATE message SET status = @pending WHERE rowid = @rowid AND status = @waiting;
 
--- AccountOf is a network login's account.
--- name: AccountOf :one
+-- FindLoginAccount returns a network login's account.
+-- name: FindLoginAccount :one
 SELECT * FROM account WHERE network = ? AND login_id = ?;
 
--- Chat is a chat's row, by its key.
--- name: Chat :one
+-- LoadChat returns a chat's row, by its key.
+-- name: LoadChat :one
 SELECT * FROM chat WHERE key = ?;
 
--- ChatParts are a chat's message parts, oldest first.
--- name: ChatParts :many
+-- ListChatParts returns a chat's message parts, oldest first.
+-- name: ListChatParts :many
 SELECT * FROM message WHERE chat_id = ? ORDER BY sort_ts, seq;
 
--- ChatReactions are a chat's reactions, by message, sender and emoji.
--- name: ChatReactions :many
+-- ListChatReactions returns a chat's reactions, by message, sender and emoji.
+-- name: ListChatReactions :many
 SELECT * FROM reaction WHERE chat_id = ? ORDER BY source_id, sender, emoji;
 
 -- name: SetMessageStatus :exec
@@ -320,14 +322,14 @@ UPDATE message SET text = ?, markup = ?, edited_ts = ? WHERE rowid = ?;
 -- name: DeleteMessage :exec
 DELETE FROM message WHERE rowid = ?;
 
--- TimelinePosition is where a row sits in its chat's timeline.
--- name: TimelinePosition :one
+-- ReadTimelinePosition returns where a row sits in its chat's timeline.
+-- name: ReadTimelinePosition :one
 SELECT m.sort_ts, m.seq FROM message AS m JOIN chat AS c ON c.id = m.chat_id
 WHERE c.key = @chat_key AND m.rowid = @rowid;
 
--- TimelineAtOrBefore is a chat's rows at or before a position, newest first: with the largest position, its newest
--- rows.
--- name: TimelineAtOrBefore :many
+-- ListTimelineAtOrBefore returns a chat's rows at or before a position, newest first: with the largest position, its
+-- newest rows.
+-- name: ListTimelineAtOrBefore :many
 SELECT m.rowid, m.sort_ts, m.seq, m.sender, m.from_me, m.text, m.media_json, m.deleted, m.reply_to, m.reply_to_part,
   m.status, m.quote_sender, m.quote_from_me, m.quote_text, m.quote_media_json,
   coalesce(p.display_name, '') AS sender_name, coalesce(qp.display_name, '') AS quote_sender_name
@@ -340,8 +342,8 @@ WHERE c.key = @chat_key AND (m.sort_ts, m.seq) <= (@sort_ts, @seq)
 ORDER BY m.sort_ts DESC, m.seq DESC
 LIMIT @limit;
 
--- TimelineAfter is a chat's rows after a position, oldest first.
--- name: TimelineAfter :many
+-- ListTimelineAfter returns a chat's rows after a position, oldest first.
+-- name: ListTimelineAfter :many
 SELECT m.rowid, m.sort_ts, m.seq, m.sender, m.from_me, m.text, m.media_json, m.deleted, m.reply_to, m.reply_to_part,
   m.status, m.quote_sender, m.quote_from_me, m.quote_text, m.quote_media_json,
   coalesce(p.display_name, '') AS sender_name, coalesce(qp.display_name, '') AS quote_sender_name
@@ -354,10 +356,10 @@ WHERE c.key = @chat_key AND (m.sort_ts, m.seq) > (@sort_ts, @seq)
 ORDER BY m.sort_ts, m.seq
 LIMIT @limit;
 
--- QuotedParts are the parts a reply to each of ids, a JSON array of network ids, may quote in a chat, with the name
--- of their sender: every part of each id's message, deleted or not, by id and then part, so an id's first part, as
+-- ListQuotedParts returns the parts a reply to each of ids, a JSON array of network ids, may quote in a chat, with
+-- the name of their sender: every part of each id's message, deleted or not, by id and then part, so an id's first part, as
 -- bridgev2's GetFirstPartByID finds it, comes first. An id whose message the chat lacks has no row.
--- name: QuotedParts :many
+-- name: ListQuotedParts :many
 SELECT m.source_id, m.part, m.from_me, m.text, m.media_json, m.deleted, coalesce(p.display_name, '') AS sender_name
 FROM message AS m
 JOIN chat AS c ON c.id = m.chat_id
@@ -366,13 +368,13 @@ LEFT JOIN person AS p ON p.network = a.network AND p.id = m.sender
 WHERE c.key = @chat_key AND m.source_id IN (SELECT j.value FROM json_each(CAST(@ids AS TEXT)) AS j)
 ORDER BY m.source_id, m.part;
 
--- Inbox is the chat list, as InboxService.ObserveInbox orders it: the pinned chats first, by their rank, then the
--- rest by last activity, each with its account and its newest message part, if it has one. A chat is direct when its
--- kind is direct_kind (bridgev2's RoomTypeDM). The list holds the archived chats or the rest, as archived says; with
--- unread_only, only those with unread messages or marked unread; with groups_only, only those not direct. A chat of
--- space_kind (bridgev2's RoomTypeSpace, a WhatsApp community) holds chats and is no chat of the list. A chat without
+-- ListInbox returns the chat list, as InboxService.ObserveInbox orders it: the pinned chats first, by their rank, then
+-- the rest by last activity, each with its account and its newest message part, if it has one. A chat is direct when
+-- its kind is direct_kind (bridgev2's RoomTypeDM). The list holds the archived chats or the rest, as archived says;
+-- with unread_only, only those with unread messages or marked unread; with groups_only, only those not direct. A chat
+-- of space_kind (bridgev2's RoomTypeSpace, a WhatsApp community) holds chats and is no chat of the list. A chat without
 -- a message has has_message clear, and its message columns are their types' zero, its status no_status.
--- name: Inbox :many
+-- name: ListInbox :many
 SELECT c.key, c.kind = @direct_kind AS direct, c.title, c.avatar, c.pinned_rank IS NOT NULL AS pinned, c.archived,
   c.muted_until, c.unread, c.marked_unread, c.sort_ts, a.network, a.login_id, m.rowid IS NOT NULL AS has_message,
   coalesce(m.from_me, 0) AS from_me, coalesce(m.text, '') AS text, coalesce(m.media_json, '') AS media_json,
@@ -390,9 +392,9 @@ WHERE c.kind <> @space_kind AND c.archived = @archived
 ORDER BY c.pinned_rank IS NULL, c.pinned_rank, c.sort_ts DESC, c.id DESC
 LIMIT @limit;
 
--- ChatBar is the chat keyed key, with its account, as its conversation's bar draws it: one row while it exists, and none
--- once it is gone. Its history is the chat's history row and the messages it holds (chat.messages).
--- name: ChatBar :many
+-- ListChatBar returns the chat keyed key, with its account, as its conversation's bar draws it: one row while it
+-- exists, and none once it is gone. Its history is the chat's history row and the messages it holds (chat.messages).
+-- name: ListChatBar :many
 SELECT c.key, c.kind = @direct_kind AS direct, c.title, c.avatar, c.muted_until, a.network, a.login_id, h.sync,
   h.pending, h.complete, c.messages AS loaded
 FROM chat AS c
@@ -409,9 +411,9 @@ UPDATE history SET sync = @sync WHERE chat_id = @chat_id;
 -- name: SetHistoryProgress :exec
 UPDATE history SET pending = @pending, complete = @complete WHERE chat_id = @chat_id;
 
--- HistoryOf is what the Matrix side needs to ask a chat's network of its history: the chat's login, its sync, whether
--- its network has said it holds no more, and when its oldest message the network gave was sent (0 for none).
--- name: HistoryOf :one
+-- ReadHistory returns what the Matrix side needs to ask a chat's network of its history: the chat's login, its sync,
+-- whether its network has said it holds no more, and when its oldest message the network gave was sent (0 for none).
+-- name: ReadHistory :one
 SELECT a.login_id, h.sync, h.complete,
   CAST(coalesce((SELECT min(m.sort_ts) FROM message AS m WHERE m.chat_id = c.id AND m.source_id IS NOT NULL), 0)
     AS INTEGER) AS oldest
@@ -420,8 +422,8 @@ JOIN account AS a ON a.id = c.account_id
 JOIN history AS h ON h.chat_id = c.id
 WHERE c.id = @chat_id;
 
--- FullSyncs are the chats in full sync that have not reached their start.
--- name: FullSyncs :many
+-- ListFullSyncs returns the chats in full sync that have not reached their start.
+-- name: ListFullSyncs :many
 SELECT chat_id FROM history WHERE sync = @full AND NOT complete ORDER BY chat_id;
 
 -- name: SearchRebuildRows :many
@@ -458,10 +460,10 @@ SELECT rowid FROM (
 ORDER BY sort_ts DESC, seq DESC, rowid ASC
 LIMIT @limit;
 
--- PlannedChats is each chat of keys, a JSON array of the chat keys the server takes memory windows of (core/sync), the
--- most recently active first, with where its plan stands: live_from and planned_seq are NULL before its first plan,
--- and refused_etag is NULL unless the server refused the chat.
--- name: PlannedChats :many
+-- ListPlannedChats returns each chat of keys, a JSON array of the chat keys the server takes memory windows of
+-- (core/sync), the most recently active first, with where its plan stands: live_from and planned_seq are NULL before
+-- its first plan, and refused_etag is NULL unless the server refused the chat.
+-- name: ListPlannedChats :many
 SELECT c.id, c.key, c.last_seq, p.live_from, p.planned_seq, p.refused_etag
 FROM chat AS c LEFT JOIN plan AS p ON p.chat_id = c.id
 WHERE c.key IN (SELECT value FROM json_each(CAST(@keys AS TEXT)))
@@ -473,9 +475,9 @@ INSERT INTO plan (chat_id, live_from) VALUES (?, ?);
 -- name: SetPlanned :exec
 UPDATE plan SET planned_seq = @planned_seq WHERE chat_id = @chat_id;
 
--- MessagesToPlan is a chat's rows written after seq after, in the order they were written: what the planner has not
--- read yet.
--- name: MessagesToPlan :many
+-- ListMessagesToPlan returns a chat's rows written after seq after, in the order they were written: what the planner
+-- has not read yet.
+-- name: ListMessagesToPlan :many
 SELECT * FROM message WHERE chat_id = @chat_id AND seq > @after ORDER BY seq LIMIT @limit;
 
 -- InsertUpload queues a window, due at once. A window of the same messages queued already stays as it is.
@@ -483,10 +485,10 @@ SELECT * FROM message WHERE chat_id = @chat_id AND seq > @after ORDER BY seq LIM
 INSERT INTO upload (window_key, chat_id, kind, rowids, first_ts, next_at) VALUES (?, ?, ?, ?, ?, ?)
 ON CONFLICT (window_key) DO NOTHING;
 
--- DueUploads is the windows of the chats of keys, a JSON array of chat keys, due by now: those of the kind live before
--- the rest, then the most recently active chat first, then a chat's live windows oldest first and the rest newest
--- first. sqlc binds no parameter in ORDER BY, so the order reads live_first from the result.
--- name: DueUploads :many
+-- ListDueUploads returns the windows of the chats of keys, a JSON array of chat keys, due by now: those of the kind
+-- live before the rest, then the most recently active chat first, then a chat's live windows oldest first and the rest
+-- newest first. sqlc binds no parameter in ORDER BY, so the order reads live_first from the result.
+-- name: ListDueUploads :many
 SELECT u.id, u.window_key, u.chat_id, u.kind, u.rowids, u.failures, c.key AS chat_key,
   u.kind = sqlc.arg(live) AS live_first
 FROM upload AS u
@@ -495,41 +497,44 @@ WHERE u.next_at <= @now AND c.key IN (SELECT value FROM json_each(CAST(@keys AS 
 ORDER BY live_first DESC, c.sort_ts DESC, c.id, CASE WHEN live_first THEN u.first_ts ELSE -u.first_ts END
 LIMIT @limit;
 
--- NextUpload is when the next window of the chats of keys, a JSON array of chat keys, is due, or 0 when none waits.
--- name: NextUpload :one
+-- FindNextUpload returns when the next window of the chats of keys, a JSON array of chat keys, is due, or 0 when none
+-- waits.
+-- name: FindNextUpload :one
 SELECT CAST(coalesce(min(u.next_at), 0) AS INTEGER) FROM upload AS u JOIN chat AS c ON c.id = u.chat_id
 WHERE c.key IN (SELECT value FROM json_each(CAST(@keys AS TEXT)));
 
--- MessagesOf is the rows of rowids, a JSON array, that are of the chat chat_id, in no order.
--- name: MessagesOf :many
+-- ListMessagesByRowid returns the rows of rowids, a JSON array, that are of the chat chat_id, in no order.
+-- name: ListMessagesByRowid :many
 SELECT * FROM message WHERE rowid IN (SELECT value FROM json_each(CAST(@rowids AS TEXT))) AND chat_id = @chat_id;
 
--- MessagesBefore is a chat's rows a server could cite before a timeline position, newest first: a window's context.
--- name: MessagesBefore :many
+-- ListMessagesBefore returns a chat's rows a server could cite before a timeline position, newest first: a window's
+-- context.
+-- name: ListMessagesBefore :many
 SELECT * FROM message
 WHERE chat_id = @chat_id AND (sort_ts, seq) < (@sort_ts, @seq) AND source_id IS NOT NULL AND NOT deleted
 ORDER BY sort_ts DESC, seq DESC
 LIMIT @limit;
 
--- MessagesByID is a chat's rows of the network ids ids, a JSON array, in timeline order: the messages a window quotes.
--- name: MessagesByID :many
+-- ListMessagesByID returns a chat's rows of the network ids ids, a JSON array, in timeline order: the messages a window
+-- quotes.
+-- name: ListMessagesByID :many
 SELECT * FROM message
 WHERE chat_id = @chat_id AND source_id IN (SELECT value FROM json_each(CAST(@ids AS TEXT))) AND NOT deleted
 ORDER BY sort_ts, seq;
 
--- SelfSenders is the distinct non-empty sender ids bridgev2 marked as the owner's in a chat.
--- name: SelfSenders :many
+-- ListSelfSenders returns the distinct non-empty sender ids bridgev2 marked as the owner's in a chat.
+-- name: ListSelfSenders :many
 SELECT DISTINCT sender FROM message WHERE chat_id = @chat_id AND from_me AND sender <> '' ORDER BY sender;
 
--- OwnSender is the user's id on the network in a chat, as a send from this device takes it: the sender of the latest
--- part bridgev2 marked as the user's, from any device, which follows the network's choice of the user's ids there
--- (WhatsApp's phone number or LID). A chat with none has no row.
--- name: OwnSender :one
+-- FindOwnSender returns the user's id on the network in a chat, as a send from this device takes it: the sender of the
+-- latest part bridgev2 marked as the user's, from any device, which follows the network's choice of the user's ids
+-- there (WhatsApp's phone number or LID). A chat with none has no row.
+-- name: FindOwnSender :one
 SELECT sender FROM message WHERE chat_id = @chat_id AND from_me AND sender <> '' ORDER BY sort_ts DESC, seq DESC
 LIMIT 1;
 
--- SenderNames is the name the app shows for each sender of ids, a JSON array, on a chat's network, by id.
--- name: SenderNames :many
+-- ListSenderNames returns the name the app shows for each sender of ids, a JSON array, on a chat's network, by id.
+-- name: ListSenderNames :many
 SELECT p.id, p.display_name FROM person AS p
 JOIN account AS a ON a.network = p.network
 JOIN chat AS c ON c.account_id = a.id
@@ -568,8 +573,8 @@ DELETE FROM upload;
 -- name: ForgetEveryPlan :exec
 DELETE FROM plan;
 
--- ForgetPlan forgets where a chat's plan stands, so it plans afresh, from its first row: a chat the server refused, once
--- another state lists it.
+-- ForgetPlan forgets where a chat's plan stands, so it plans afresh, from its first row: a chat the server refused,
+-- once another state lists it.
 -- name: ForgetPlan :exec
 DELETE FROM plan WHERE chat_id = ?;
 
@@ -586,12 +591,12 @@ DELETE FROM plan WHERE chat_id IN (
   SELECT id FROM chat WHERE key NOT IN (SELECT value FROM json_each(CAST(@keys AS TEXT)))
 );
 
--- ChatKeys is the key of every chat: those a Space with Select All on assigns.
--- name: ChatKeys :many
+-- ListChatKeys returns the key of every chat: those a Space with Select All on assigns.
+-- name: ListChatKeys :many
 SELECT key FROM chat ORDER BY id;
 
--- ServerState is the server's state as the device last read it, and its ETag: no row before the first read.
--- name: ServerState :many
+-- ReadServerState returns the server's state as the device last read it, and its ETag: no row before the first read.
+-- name: ReadServerState :many
 SELECT etag, state FROM server_state;
 
 -- name: SetServerState :exec

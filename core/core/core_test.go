@@ -41,7 +41,7 @@ func TestTheInboxAndTheBarNameEachChatsNetworkByTheConnectorTheCoreRuns(t *testi
 		running := br.Network.GetName()
 		if err := c.store.Load().Write(t.Context(), func(q *coredb.Queries) error {
 			for _, network := range []string{running.NetworkID, "othernet"} {
-				account, err := q.Account(t.Context(), coredb.AccountParams{Network: network, LoginID: "login"})
+				account, err := q.ReadAccount(t.Context(), coredb.ReadAccountParams{Network: network, LoginID: "login"})
 				if err != nil {
 					return err
 				}

@@ -95,9 +95,9 @@ type OutboxPart struct {
 // A send whose login was not logged in waits for it to connect (sendOutcome, flush), and a later send to its chat waits
 // behind it, so the chat's sends reach the network in the order the user made them.
 //
-// The row's sender is the user's id on the network in the chat, as the chat's rows hold it (coredb's OwnSender), since
-// bridgev2 names the user by no id of the network's: "" in a chat whose rows hold no message the user sent from another
-// device.
+// The row's sender is the user's id on the network in the chat, as the chat's rows hold it (coredb's FindOwnSender),
+// since bridgev2 names the user by no id of the network's: "" in a chat whose rows hold no message the user sent from
+// another device.
 func (c *Connector) SendViaOutbox(ctx context.Context, chat int64, text OutboxText) (int64, error) {
 	var replyPart *networkid.PartID
 	if text.ReplyTo.Message != "" {
@@ -119,12 +119,12 @@ func (c *Connector) SendViaOutbox(ctx context.Context, chat int64, text OutboxTe
 	var rowid int64
 	var behind string
 	if err := c.write(ctx, "send", func(q *coredb.Queries) error {
-		sender, err := q.OwnSender(ctx, chat)
+		sender, err := q.FindOwnSender(ctx, chat)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
 		status := pending
-		behind, err = q.WaitingLogin(ctx, coredb.WaitingLoginParams{ChatID: chat, Waiting: waiting})
+		behind, err = q.FindWaitingLogin(ctx, coredb.FindWaitingLoginParams{ChatID: chat, Waiting: waiting})
 		switch {
 		case err == nil:
 			status = waiting
@@ -224,9 +224,9 @@ func (c *Connector) flush(ctx context.Context, login networkid.UserLoginID) {
 	for more := true; more; {
 		more = false
 		err := c.runInTurn(ctx, func() bool {
-			var send coredb.NextWaitingSendRow
+			var send coredb.FindNextWaitingSendRow
 			err := c.write(ctx, "flush", func(q *coredb.Queries) (err error) {
-				send, err = q.NextWaitingSend(ctx, coredb.NextWaitingSendParams{Network: c.readNetworkID(),
+				send, err = q.FindNextWaitingSend(ctx, coredb.FindNextWaitingSendParams{Network: c.readNetworkID(),
 					LoginID: string(login), Waiting: waiting})
 				if err != nil {
 					return err

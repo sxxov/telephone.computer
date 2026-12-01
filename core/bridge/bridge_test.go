@@ -211,23 +211,23 @@ func (b *bridged) read(ctx context.Context, key networkid.PortalKey) (rows, erro
 	var r rows
 	err := b.store.Read(ctx, func(q *coredb.Queries) error {
 		var err error
-		if r.chat, err = q.Chat(ctx, canon.FormatChatKey(testNetwork, string(login), string(key.ID))); err != nil {
+		if r.chat, err = q.LoadChat(ctx, canon.FormatChatKey(testNetwork, string(login), string(key.ID))); err != nil {
 			return err
 		}
-		if r.parts, err = q.ChatParts(ctx, r.chat.ID); err != nil {
+		if r.parts, err = q.ListChatParts(ctx, r.chat.ID); err != nil {
 			return err
 		}
 		for i := range r.parts {
 			// The row's own ids and seq are the store's; a case names a part by its network ids.
 			r.parts[i].Rowid, r.parts[i].ChatID, r.parts[i].Seq = 0, 0, 0
 		}
-		if r.reactions, err = q.ChatReactions(ctx, r.chat.ID); err != nil {
+		if r.reactions, err = q.ListChatReactions(ctx, r.chat.ID); err != nil {
 			return err
 		}
 		for i := range r.reactions {
 			r.reactions[i].ChatID = 0
 		}
-		r.receipts, err = q.ChatReceipts(ctx, r.chat.ID)
+		r.receipts, err = q.ListChatReceipts(ctx, r.chat.ID)
 		for i := range r.receipts {
 			r.receipts[i].ChatID = 0
 		}

@@ -22,44 +22,45 @@ import (
 // expect the rows after, so Diff is held to the code that applies it, not to a copy of it.
 const diffGolden = "../../tools/codegen/testdata/diff.txt"
 
-// row is a timeline row with a key and text, and the time, status, quote and memory mark every row carries.
-func row(key, text string) *corev1.TimelineRow {
-	return unquoted(&corev1.TimelineRow{Key: key, Text: text, SentAt: timestamppb.New(time.Unix(1, 0)),
+// makeRow returns a timeline row with a key and text, and the time, status, quote and memory mark every row
+// carries.
+func makeRow(key, text string) *corev1.TimelineRow {
+	return makeUnquoted(&corev1.TimelineRow{Key: key, Text: text, SentAt: timestamppb.New(time.Unix(1, 0)),
 		Status: corev1.MessageStatus_MESSAGE_STATUS_SENT})
 }
 
-// unquoted gives r what the core gives a row of text alone that replies to none: no quote, no memory mark, alone in
-// its run, and its own line, of its sender and text. A line with no media cannot fail to compose, so summaryOf's
+// makeUnquoted gives r what the core gives a row of text alone that replies to none: no quote, no memory mark, alone in
+// its run, and its own line, of its sender and text. A line with no media cannot fail to compose, so buildSummary's
 // error is always nil.
-func unquoted(r *corev1.TimelineRow) *corev1.TimelineRow {
-	r.Summary, _ = summaryOf(r.SenderName, r.FromMe, r.Text, "", false)
+func makeUnquoted(r *corev1.TimelineRow) *corev1.TimelineRow {
+	r.Summary, _ = buildSummary(r.SenderName, r.FromMe, r.Text, "", false)
 	r.Quote = &corev1.TimelineRow_Quote{Quote: &corev1.TimelineRow_Quote_Empty_{Empty: &corev1.TimelineRow_Quote_Empty{}}}
 	r.Memory = corev1.MemoryMark_MEMORY_MARK_NONE
 	r.Run = corev1.RunPosition_RUN_POSITION_ALONE
 	return r
 }
 
-// rows builds timeline rows from "key" or "key:text" specs, so a test can say a row's content changed.
-func rows(specs ...string) []*corev1.TimelineRow {
+// makeRows builds timeline rows from "key" or "key:text" specs, so a test can say a row's content changed.
+func makeRows(specs ...string) []*corev1.TimelineRow {
 	out := make([]*corev1.TimelineRow, len(specs))
 	for i, spec := range specs {
 		key, text, _ := strings.Cut(spec, ":")
-		out[i] = row(key, text)
+		out[i] = makeRow(key, text)
 	}
 	return out
 }
 
-// randomRows is a random list of up to n distinct rows, each with one of two texts.
-func randomRows(random *rand.Rand, n int) []*corev1.TimelineRow {
+// makeRandomRows returns a random list of up to n distinct rows, each with one of two texts.
+func makeRandomRows(random *rand.Rand, n int) []*corev1.TimelineRow {
 	var out []*corev1.TimelineRow
 	for _, i := range random.Perm(n)[:random.IntN(n+1)] {
-		out = append(out, row(fmt.Sprint(i), fmt.Sprint(random.IntN(2))))
+		out = append(out, makeRow(fmt.Sprint(i), fmt.Sprint(random.IntN(2))))
 	}
 	return out
 }
 
-// keys is each row's key, in order.
-func keys[R corev1.ObservedRow](list []R) []string {
+// listKeys lists each row's key, in order.
+func listKeys[R corev1.ObservedRow](list []R) []string {
 	out := make([]string, len(list))
 	for i, row := range list {
 		out[i] = row.GetKey()
@@ -69,7 +70,7 @@ func keys[R corev1.ObservedRow](list []R) []string {
 
 // describe writes an update's changes as short words, for exact expectations.
 func describe(update *corev1.ObserveTimelineResponse) string {
-	return describeNamed(update.GetSnapshot(), keys(update.GetRows()), update.GetChanges(),
+	return describeNamed(update.GetSnapshot(), listKeys(update.GetRows()), update.GetChanges(),
 		func(key string) string { return key })
 }
 
@@ -99,7 +100,7 @@ func describeNamed(snapshot bool, rowKeys []string, changes []*corev1.RowChange,
 	return strings.Join(words, ", ")
 }
 
-func equalRows(a, b []*corev1.TimelineRow) bool {
+func compareRows(a, b []*corev1.TimelineRow) bool {
 	return slices.EqualFunc(a, b, func(x, y *corev1.TimelineRow) bool { return proto.Equal(x, y) })
 }
 
@@ -108,21 +109,21 @@ var diffCases = map[string]struct {
 	before, after []*corev1.TimelineRow
 	want          string
 }{
-	"the same rows":              {rows("a", "b", "c"), rows("a", "b", "c"), ""},
-	"a new last row":             {rows("a", "b", "c"), rows("a", "b", "c", "d"), `insert d after "c"`},
-	"a new first row":            {rows("a", "b", "c"), rows("z", "a", "b", "c"), `insert z after ""`},
-	"a new middle row":           {rows("a", "b", "c"), rows("a", "x", "b", "c"), `insert x after "a"`},
-	"a row that left":            {rows("a", "b", "c"), rows("a", "c"), "remove b"},
-	"a row that changed":         {rows("a", "b:sent", "c"), rows("a", "b:read", "c"), "update b"},
-	"a row that went to the top": {rows("a", "b", "c", "d"), rows("d", "a", "b", "c"), `move d after ""`},
-	"a row that went down":       {rows("a", "b", "c", "d"), rows("b", "c", "a", "d"), `move a after "c"`},
-	"a row that moved and changed": {rows("a", "b", "c:old", "d"), rows("c:new", "a", "b", "d"),
+	"the same rows":              {makeRows("a", "b", "c"), makeRows("a", "b", "c"), ""},
+	"a new last row":             {makeRows("a", "b", "c"), makeRows("a", "b", "c", "d"), `insert d after "c"`},
+	"a new first row":            {makeRows("a", "b", "c"), makeRows("z", "a", "b", "c"), `insert z after ""`},
+	"a new middle row":           {makeRows("a", "b", "c"), makeRows("a", "x", "b", "c"), `insert x after "a"`},
+	"a row that left":            {makeRows("a", "b", "c"), makeRows("a", "c"), "remove b"},
+	"a row that changed":         {makeRows("a", "b:sent", "c"), makeRows("a", "b:read", "c"), "update b"},
+	"a row that went to the top": {makeRows("a", "b", "c", "d"), makeRows("d", "a", "b", "c"), `move d after ""`},
+	"a row that went down":       {makeRows("a", "b", "c", "d"), makeRows("b", "c", "a", "d"), `move a after "c"`},
+	"a row that moved and changed": {makeRows("a", "b", "c:old", "d"), makeRows("c:new", "a", "b", "d"),
 		`move c after "", update c`},
-	"a window that slid by one": {rows("a", "b", "c", "d"), rows("b", "c", "d", "e"),
+	"a window that slid by one": {makeRows("a", "b", "c", "d"), makeRows("b", "c", "d", "e"),
 		`remove a, insert e after "d"`},
-	"changes that outnumber the rows": {rows("a", "b", "c"), rows("x", "y"), "snapshot x y"},
-	"every row gone":                  {rows("a", "b"), nil, "snapshot "},
-	"a first row":                     {nil, rows("a"), `insert a after ""`},
+	"changes that outnumber the rows": {makeRows("a", "b", "c"), makeRows("x", "y"), "snapshot x y"},
+	"every row gone":                  {makeRows("a", "b"), nil, "snapshot "},
+	"a first row":                     {nil, makeRows("a"), `insert a after ""`},
 }
 
 func TestDiffSendsTheFewestKeyedChangesThatTurnTheRowsBeforeIntoTheRowsAfter(t *testing.T) {
@@ -145,10 +146,10 @@ func TestDiffTurnsAnyRowsIntoAnyOthersWithTheFewestMoves(t *testing.T) {
 	t.Parallel()
 	random := rand.New(rand.NewPCG(1, 2))
 	for range 2000 {
-		before, after := randomRows(random, 12), randomRows(random, 12)
+		before, after := makeRandomRows(random, 12), makeRandomRows(random, 12)
 		update, changed := Diff(before, after, corev1.NewObserveTimelineResponse)
-		if changed == equalRows(before, after) || update.GetSnapshot() && !equalRows(update.GetRows(), after) {
-			t.Fatalf("%v to %v: %q (changed %v)", keys(before), keys(after), describe(update), changed)
+		if changed == compareRows(before, after) || update.GetSnapshot() && !compareRows(update.GetRows(), after) {
+			t.Fatalf("%v to %v: %q (changed %v)", listKeys(before), listKeys(after), describe(update), changed)
 		}
 		if update.GetSnapshot() {
 			continue
@@ -159,8 +160,8 @@ func TestDiffTurnsAnyRowsIntoAnyOthersWithTheFewestMoves(t *testing.T) {
 				moves++
 			}
 		}
-		if want := fewestMoves(before, after); moves != want {
-			t.Fatalf("%v to %v: %d moves, want %d: %q", keys(before), keys(after), moves, want, describe(update))
+		if want := countFewestMoves(before, after); moves != want {
+			t.Fatalf("%v to %v: %d moves, want %d: %q", listKeys(before), listKeys(after), moves, want, describe(update))
 		}
 	}
 }
@@ -183,13 +184,13 @@ func TestTheGoldenHoldsEachDiffTheAppsApply(t *testing.T) {
 	}
 	random := rand.New(rand.NewPCG(3, 4))
 	for i := range 64 {
-		line(fmt.Sprintf("random_%02d", i), randomRows(random, 8), randomRows(random, 8))
+		line(fmt.Sprintf("random_%02d", i), makeRandomRows(random, 8), makeRandomRows(random, 8))
 	}
 	golden.Check(t, diffGolden, []byte(strings.Join(lines, "\n")+"\n"))
 }
 
-// fewestMoves counts the kept rows outside a longest run that keeps its order, by the quadratic method.
-func fewestMoves(before, after []*corev1.TimelineRow) int {
+// countFewestMoves counts the kept rows outside a longest run that keeps its order, by the quadratic method.
+func countFewestMoves(before, after []*corev1.TimelineRow) int {
 	var order []int
 	for _, row := range before {
 		if i := slices.IndexFunc(after, func(r *corev1.TimelineRow) bool { return r.Key == row.Key }); i >= 0 {

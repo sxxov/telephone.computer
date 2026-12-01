@@ -27,10 +27,10 @@ func GroupWindowMessages(rows []coredb.Message) [][]coredb.Message {
 	return out
 }
 
-// WindowMessages composes rows, in timeline order, as a memory window carries them: each message's parts together, at
-// the revision of its last edit, its time in milliseconds, or "" as first sent, each part's text shortened to
+// BuildWindowMessages composes rows, in timeline order, as a memory window carries them: each message's parts together,
+// at the revision of its last edit, its time in milliseconds, or "" as first sent, each part's text shortened to
 // apiv1.WindowPart_TextMaxLen. window.Sources of them keys the window.
-func WindowMessages(rows []coredb.Message) []*apiv1.WindowMessage {
+func BuildWindowMessages(rows []coredb.Message) []*apiv1.WindowMessage {
 	var out []*apiv1.WindowMessage
 	for _, message := range GroupWindowMessages(rows) {
 		head := message[0]
@@ -38,7 +38,7 @@ func WindowMessages(rows []coredb.Message) []*apiv1.WindowMessage {
 		parts := make([]*apiv1.WindowPart, len(message))
 		for i, part := range message {
 			edited = max(edited, part.EditedTs)
-			parts[i] = &apiv1.WindowPart{Id: part.Part, Text: shortened(part.Text, apiv1.WindowPart_TextMaxLen)}
+			parts[i] = &apiv1.WindowPart{Id: part.Part, Text: shortenText(part.Text, apiv1.WindowPart_TextMaxLen)}
 		}
 		m := &apiv1.WindowMessage{Id: head.SourceID.String, SentAt: timestamppb.New(time.UnixMilli(head.SortTs)),
 			Sender: head.Sender, ReplyTo: head.ReplyTo, Parts: parts}
@@ -50,49 +50,49 @@ func WindowMessages(rows []coredb.Message) []*apiv1.WindowMessage {
 	return out
 }
 
-// Window composes the upload of a queued window (core/sync) from its rows as they stand now, in one read, or returns
-// nil when none is left. A row deleted since, from the device or for everyone, is left out; an edited one carries its
-// new text and revision, and the window_key is of what the upload carries. Its context bundle is the
+// BuildWindowUpload composes the upload of a queued window (core/sync) from its rows as they stand now, in one read, or
+// returns nil when none is left. A row deleted since, from the device or for everyone, is left out; an edited one
+// carries its new text and revision, and the window_key is of what the upload carries. Its context bundle is the
 // window.ContextMessages rows before its first and each message it quotes from further back; its participants are the
 // senders of both that the device has a name for, and self is the owner's sender ids in the chat. wait_ms is the
 // caller's.
-func (s *Store) Window(ctx context.Context, u coredb.DueUploadsRow) (*apiv1.UploadWindowRequest, error) {
+func (s *Store) BuildWindowUpload(ctx context.Context, u coredb.ListDueUploadsRow) (*apiv1.UploadWindowRequest, error) {
 	var req *apiv1.UploadWindowRequest
 	err := s.Read(ctx, func(q *coredb.Queries) error {
-		rows, err := windowRows(ctx, q, u.ChatID, u.Rowids)
+		rows, err := readWindowRows(ctx, q, u.ChatID, u.Rowids)
 		if err != nil || len(rows) == 0 {
 			return err
 		}
-		bundle, err := contextOf(ctx, q, u.ChatID, rows)
+		bundle, err := readWindowContext(ctx, q, u.ChatID, rows)
 		if err != nil {
 			return err
 		}
-		participants, err := participantsOf(ctx, q, u.ChatID, slices.Concat(rows, bundle))
+		participants, err := listParticipants(ctx, q, u.ChatID, slices.Concat(rows, bundle))
 		if err != nil {
 			return err
 		}
-		self, err := q.SelfSenders(ctx, u.ChatID)
+		self, err := q.ListSelfSenders(ctx, u.ChatID)
 		if err != nil {
 			return err
 		}
-		messages := WindowMessages(rows)
+		messages := BuildWindowMessages(rows)
 		req = &apiv1.UploadWindowRequest{
 			WindowKey: window.Key(u.ChatKey, u.Kind, window.Sources(messages, window.Uploaded)), ChatKey: u.ChatKey, Kind: u.Kind,
-			Messages: messages, Context: WindowMessages(bundle), Participants: participants, Self: self,
+			Messages: messages, Context: BuildWindowMessages(bundle), Participants: participants, Self: self,
 		}
 		return nil
 	})
 	return req, err
 }
 
-// windowRows is the rows of rowids, a JSON array, in its order, without those gone since, and only those of the chat
-// chatID: a window carries one chat's messages.
-func windowRows(ctx context.Context, q *coredb.Queries, chatID int64, rowids string) ([]coredb.Message, error) {
+// readWindowRows returns the rows of rowids, a JSON array, in its order, without those gone since, and only those of
+// the chat chatID: a window carries one chat's messages.
+func readWindowRows(ctx context.Context, q *coredb.Queries, chatID int64, rowids string) ([]coredb.Message, error) {
 	var order []int64
 	if err := json.Unmarshal([]byte(rowids), &order); err != nil {
 		return nil, err
 	}
-	found, err := q.MessagesOf(ctx, coredb.MessagesOfParams{Rowids: rowids, ChatID: chatID})
+	found, err := q.ListMessagesByRowid(ctx, coredb.ListMessagesByRowidParams{Rowids: rowids, ChatID: chatID})
 	if err != nil {
 		return nil, err
 	}
@@ -109,10 +109,10 @@ func windowRows(ctx context.Context, q *coredb.Queries, chatID int64, rowids str
 	return rows, nil
 }
 
-// contextOf is the context bundle of a window's rows, in timeline order: the window.ContextMessages rows before its
-// first, and each message it quotes that neither holds.
-func contextOf(ctx context.Context, q *coredb.Queries, chatID int64, rows []coredb.Message) ([]coredb.Message, error) {
-	bundle, err := q.MessagesBefore(ctx, coredb.MessagesBeforeParams{ChatID: chatID, SortTs: rows[0].SortTs,
+// readWindowContext returns the context bundle of a window's rows, in timeline order: the window.ContextMessages rows
+// before its first, and each message it quotes that neither holds.
+func readWindowContext(ctx context.Context, q *coredb.Queries, chatID int64, rows []coredb.Message) ([]coredb.Message, error) {
+	bundle, err := q.ListMessagesBefore(ctx, coredb.ListMessagesBeforeParams{ChatID: chatID, SortTs: rows[0].SortTs,
 		Seq: rows[0].Seq, Limit: window.ContextMessages})
 	if err != nil {
 		return nil, err
@@ -133,7 +133,7 @@ func contextOf(ctx context.Context, q *coredb.Queries, chatID int64, rows []core
 		if err != nil {
 			return nil, err
 		}
-		targets, err := q.MessagesByID(ctx, coredb.MessagesByIDParams{ChatID: chatID, Ids: string(ids)})
+		targets, err := q.ListMessagesByID(ctx, coredb.ListMessagesByIDParams{ChatID: chatID, Ids: string(ids)})
 		if err != nil {
 			return nil, err
 		}
@@ -143,8 +143,8 @@ func contextOf(ctx context.Context, q *coredb.Queries, chatID int64, rows []core
 	return bundle, nil
 }
 
-// shortened is text cut to its first n characters, as the schema counts them: code points.
-func shortened(text string, n int) string {
+// shortenText returns text cut to its first n characters, as the schema counts them: code points.
+func shortenText(text string, n int) string {
 	count := 0
 	for at := range text {
 		if count == n {
@@ -155,9 +155,9 @@ func shortened(text string, n int) string {
 	return text
 }
 
-// participantsOf names each sender of rows that the device has a name for, by id, the name shortened to
+// listParticipants names each sender of rows that the device has a name for, by id, the name shortened to
 // apiv1.Participant_NameMaxLen.
-func participantsOf(ctx context.Context, q *coredb.Queries, chatID int64, rows []coredb.Message,
+func listParticipants(ctx context.Context, q *coredb.Queries, chatID int64, rows []coredb.Message,
 ) ([]*apiv1.Participant, error) {
 	var senders []string
 	for _, row := range rows {
@@ -169,14 +169,14 @@ func participantsOf(ctx context.Context, q *coredb.Queries, chatID int64, rows [
 	if err != nil {
 		return nil, err
 	}
-	names, err := q.SenderNames(ctx, coredb.SenderNamesParams{ChatID: chatID, Ids: string(ids)})
+	names, err := q.ListSenderNames(ctx, coredb.ListSenderNamesParams{ChatID: chatID, Ids: string(ids)})
 	if err != nil {
 		return nil, err
 	}
 	var out []*apiv1.Participant
 	for _, name := range names {
 		if name.DisplayName != "" {
-			out = append(out, &apiv1.Participant{Id: name.ID, Name: shortened(name.DisplayName, apiv1.Participant_NameMaxLen)})
+			out = append(out, &apiv1.Participant{Id: name.ID, Name: shortenText(name.DisplayName, apiv1.Participant_NameMaxLen)})
 		}
 	}
 	return out, nil

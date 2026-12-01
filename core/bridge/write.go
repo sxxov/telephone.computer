@@ -76,7 +76,7 @@ func writeReadBy(ctx context.Context, q *coredb.Queries, chat int64, reader stri
 		Kind: string(event.ReceiptTypeRead), SourceID: target.message, Ts: ts}); err != nil {
 		return err
 	}
-	kind, err := q.ChatKind(ctx, chat)
+	kind, err := q.ReadChatKind(ctx, chat)
 	if err != nil || kind != string(database.RoomTypeDM) {
 		return err
 	}
@@ -86,17 +86,17 @@ func writeReadBy(ctx context.Context, q *coredb.Queries, chat int64, reader stri
 }
 
 // writeReadTo is the user's read up to a part, on any device: the chat's unread count and mark, and the status of the
-// parts they received up to it. What is left unread is what the chat received after the part (coredb's UnreadAfter);
-// a part the chat does not hold reads it all.
+// parts they received up to it. What is left unread is what the chat received after the part (coredb's
+// CountUnreadAfter); a part the chat does not hold reads it all.
 func writeReadTo(ctx context.Context, q *coredb.Queries, chat int64, message, part string) error {
 	var unread int64
-	at, err := q.PartPosition(ctx, coredb.PartPositionParams{ChatID: chat, SourceID: formatSourceID(message), Part: part})
+	at, err := q.ReadPartPosition(ctx, coredb.ReadPartPositionParams{ChatID: chat, SourceID: formatSourceID(message), Part: part})
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 	case err != nil:
 		return err
 	default:
-		unread, err = q.UnreadAfter(ctx, coredb.UnreadAfterParams{ChatID: chat, SortTs: at.SortTs, Seq: at.Seq})
+		unread, err = q.CountUnreadAfter(ctx, coredb.CountUnreadAfterParams{ChatID: chat, SortTs: at.SortTs, Seq: at.Seq})
 		if err != nil {
 			return err
 		}
@@ -114,7 +114,7 @@ type arrivalWrite struct {
 	chat int64
 	// before is where the chat's timeline ended before the write: its newest message's time and its last seq. Every
 	// part the write adds is after it, and every part the chat held is at or before it.
-	before coredb.ChatEndRow
+	before coredb.ReadChatEndRow
 	newest int64
 	// own is the newest part written that the user sent, if any, and ownTs its sort time.
 	own   *database.Message
@@ -124,7 +124,7 @@ type arrivalWrite struct {
 // startArrivalWrite starts a write of parts to a chat, which must exist: a part for a chat whose row is gone has
 // nowhere to go.
 func startArrivalWrite(ctx context.Context, q *coredb.Queries, chat int64) (arrivalWrite, error) {
-	end, err := q.ChatEnd(ctx, chat)
+	end, err := q.ReadChatEnd(ctx, chat)
 	if errors.Is(err, sql.ErrNoRows) {
 		return arrivalWrite{}, errNoChat
 	}
@@ -180,14 +180,14 @@ func (a *arrivalWrite) insert(ctx context.Context, q *coredb.Queries, meta *data
 	return nil
 }
 
-// note adds the new messages to the chat's unread count, those received after where its timeline ended before the
-// write (coredb's UnreadAfter), and moves its last activity. Older parts are history the user saw before. A part the
+// note adds the new messages to the chat's unread count, those received after where its timeline ended before the write
+// (coredb's CountUnreadAfter), and moves its last activity. Older parts are history the user saw before. A part the
 // user sent, from any device, reads the chat up to it, as the source apps do.
 func (a *arrivalWrite) note(ctx context.Context, q *coredb.Queries) error {
 	if a.newest == 0 {
 		return nil
 	}
-	unread, err := q.UnreadAfter(ctx, coredb.UnreadAfterParams{ChatID: a.chat, SortTs: a.before.SortTs,
+	unread, err := q.CountUnreadAfter(ctx, coredb.CountUnreadAfterParams{ChatID: a.chat, SortTs: a.before.SortTs,
 		Seq: a.before.LastSeq})
 	if err != nil {
 		return err

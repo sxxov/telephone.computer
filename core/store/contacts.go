@@ -29,27 +29,27 @@ func (s *Store) ObserveContacts(ctx context.Context, network string, contacts []
 	if err != nil {
 		return err
 	}
-	params := coredb.ContactsParams{Network: network, Contacts: string(encoded), Limit: int64(limit)}
+	params := coredb.ListContactsParams{Network: network, Contacts: string(encoded), Limit: int64(limit)}
 	return Observe(ctx, s, func(ctx context.Context, q *coredb.Queries, _ time.Time) ([]*corev1.ContactRow,
 		time.Time, error) {
-		people, err := q.Contacts(ctx, params)
+		people, err := q.ListContacts(ctx, params)
 		if err != nil {
 			return nil, time.Time{}, err
 		}
 		rows := make([]*corev1.ContactRow, len(people))
 		for i, person := range people {
-			rows[i] = contactRow(person)
+			rows[i] = buildContactRow(person)
 		}
 		return rows, time.Time{}, nil
 	}, corev1.NewObserveContactsResponse, send)
 }
 
-// contactRow is a contact as the picker draws them: their one name and its initials, as inboxRow draws a chat's
-// title, and their number beneath it, unless the number is the name. The key is their id on the network, bridgev2's
-// ghost id, which StartChat hands back to bridgev2.
-func contactRow(person coredb.ContactsRow) *corev1.ContactRow {
+// buildContactRow returns a contact as the picker draws them: their one name and its initials, as buildInboxRow draws a
+// chat's title, and their number beneath it, unless the number is the name. The key is their id on the network,
+// bridgev2's ghost id, which StartChat hands back to bridgev2.
+func buildContactRow(person coredb.ListContactsRow) *corev1.ContactRow {
 	row := &corev1.ContactRow{Key: person.ID, Name: person.DisplayName,
-		Initials: initials(person.DisplayName), Avatar: person.Avatar}
+		Initials: deriveInitials(person.DisplayName), Avatar: person.Avatar}
 	if person.Name != "" {
 		row.Detail = person.Pn
 	}

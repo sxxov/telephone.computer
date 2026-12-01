@@ -35,7 +35,7 @@ var sessionEnds = map[string]struct {
 func heldOf(ctx context.Context, s *store.Store) (waiting []string, planned []string, state bool, err error) {
 	err = s.Read(ctx, func(q *coredb.Queries) error {
 		for _, key := range []string{backend.ChatKey, other} {
-			next, err := q.NextUpload(ctx, `["`+key+`"]`)
+			next, err := q.FindNextUpload(ctx, `["`+key+`"]`)
 			if err != nil {
 				return err
 			}
@@ -43,7 +43,7 @@ func heldOf(ctx context.Context, s *store.Store) (waiting []string, planned []st
 				waiting = append(waiting, key)
 			}
 		}
-		chats, err := q.PlannedChats(ctx, both)
+		chats, err := q.ListPlannedChats(ctx, both)
 		if err != nil {
 			return err
 		}
@@ -52,7 +52,7 @@ func heldOf(ctx context.Context, s *store.Store) (waiting []string, planned []st
 				planned = append(planned, chat.Key)
 			}
 		}
-		rows, err := q.ServerState(ctx)
+		rows, err := q.ReadServerState(ctx)
 		state = len(rows) > 0
 		return err
 	})
@@ -246,7 +246,7 @@ func TestASessionEndsThoughAReaderHoldsTheWAL(t *testing.T) {
 			reading, release, read := make(chan struct{}), make(chan struct{}), make(chan error, 1)
 			go func() {
 				read <- s.Read(t.Context(), func(q *coredb.Queries) error {
-					_, err := q.ServerState(t.Context())
+					_, err := q.ReadServerState(t.Context())
 					close(reading)
 					<-release
 					return err

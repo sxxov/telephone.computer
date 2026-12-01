@@ -16,7 +16,7 @@ import (
 // observeListed runs ObserveContacts on testNetwork's contacts as its connector listed them, as observing does.
 func observeListed(t testing.TB, s *Store, limit uint32,
 	contacts ...ListedContact) <-chan observed[*corev1.ObserveContactsResponse] {
-	return observing(t, func(ctx context.Context, send func(*corev1.ObserveContactsResponse) error) error {
+	return observeUpdates(t, func(ctx context.Context, send func(*corev1.ObserveContactsResponse) error) error {
 		return s.ObserveContacts(ctx, testNetwork, contacts, limit, send)
 	})
 }
@@ -31,8 +31,8 @@ func observeContacts(t testing.TB, s *Store, limit uint32,
 	return observeListed(t, s, limit, contacts...)
 }
 
-// contactNames is each row's name, in order.
-func contactNames(rows []*corev1.ContactRow) []string {
+// listContactNames lists each row's name, in order.
+func listContactNames(rows []*corev1.ContactRow) []string {
 	names := make([]string, len(rows))
 	for i, row := range rows {
 		names[i] = row.Name
@@ -76,13 +76,13 @@ func TestEachContactRowCarriesWhatThePickerDraws(t *testing.T) {
 				s := coreSQLite.Open(t)
 				if person := tc.person; person != (coredb.SetPersonParams{}) {
 					person.Network, person.ID = testNetwork, "contact"
-					if err := s.Write(t.Context(), writingPeople(person)); err != nil {
+					if err := s.Write(t.Context(), writePeople(person)); err != nil {
 						t.Fatal(err)
 					}
 				}
 				listed := tc.listed
 				listed.ID = "contact"
-				snapshot, err := next(observeListed(t, s, 50, listed))
+				snapshot, err := receiveNext(observeListed(t, s, 50, listed))
 				if rows := snapshot.GetRows(); err != nil || !snapshot.GetSnapshot() || len(rows) != 1 {
 					t.Fatalf("got the snapshot %v (%v), want one row", snapshot, err)
 				}
@@ -102,7 +102,7 @@ func TestThePickerListsTheConnectorsContactsByNameToItsLimit(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		s := coreSQLite.Open(t)
-		if err := s.Write(t.Context(), writingPeople(
+		if err := s.Write(t.Context(), writePeople(
 			coredb.SetPersonParams{Network: testNetwork, ID: "zed", Name: "Zed"},
 			coredb.SetPersonParams{Network: testNetwork, ID: "amy", Name: "amy"},
 			coredb.SetPersonParams{Network: testNetwork, ID: "bob", Name: "Bob"},
@@ -114,8 +114,8 @@ func TestThePickerListsTheConnectorsContactsByNameToItsLimit(t *testing.T) {
 		}
 		listed := []string{"zed", "amy", "bob", "nameless", "carl", "unknown"}
 		for limit, want := range map[uint32][]string{50: {"amy", "Bob", "Zed"}, 2: {"amy", "Bob"}, 0: {}} {
-			snapshot, err := next(observeContacts(t, s, limit, listed...))
-			if got := contactNames(snapshot.GetRows()); err != nil || !snapshot.GetSnapshot() ||
+			snapshot, err := receiveNext(observeContacts(t, s, limit, listed...))
+			if got := listContactNames(snapshot.GetRows()); err != nil || !snapshot.GetSnapshot() ||
 				!slices.Equal(got, want) {
 				t.Errorf("limit %d: got the snapshot %v (%v), want %v", limit, got, err, want)
 			}
@@ -129,30 +129,30 @@ func TestARenameUpdatesTheContactAndTheirInitials(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		s := coreSQLite.Open(t)
-		if err := s.Write(t.Context(), writingPeople(
+		if err := s.Write(t.Context(), writePeople(
 			coredb.SetPersonParams{Network: testNetwork, ID: "contact", Name: "Bobby"},
 			coredb.SetPersonParams{Network: testNetwork, ID: "other", Name: "Other"},
 		)); err != nil {
 			t.Fatal(err)
 		}
 		updates := observeContacts(t, s, 50, "contact")
-		snapshot, err := next(updates)
+		snapshot, err := receiveNext(updates)
 		if err != nil || len(snapshot.GetRows()) != 1 {
 			t.Fatalf("got the snapshot %v (%v), want one row", snapshot, err)
 		}
-		if err := s.Write(t.Context(), writingPeople(
+		if err := s.Write(t.Context(), writePeople(
 			coredb.SetPersonParams{Network: testNetwork, ID: "other", Name: "Others"})); err != nil {
 			t.Fatal(err)
 		}
-		if update, err := next(updates); !errors.Is(err, errNoUpdate) {
+		if update, err := receiveNext(updates); !errors.Is(err, errNoUpdate) {
 			t.Errorf("got %v (%v) for another person's rename, want nothing", update, err)
 		}
-		if err := s.Write(t.Context(), writingPeople(
+		if err := s.Write(t.Context(), writePeople(
 			coredb.SetPersonParams{Network: testNetwork, ID: "contact", Name: "Robert Tan"})); err != nil {
 			t.Fatal(err)
 		}
-		update, err := next(updates)
-		if got := describeNamed(update.GetSnapshot(), keys(update.GetRows()), update.GetChanges(), func(k string) string { return k }); err != nil || got != "update contact" || len(update.GetRows()) != 1 ||
+		update, err := receiveNext(updates)
+		if got := describeNamed(update.GetSnapshot(), listKeys(update.GetRows()), update.GetChanges(), func(k string) string { return k }); err != nil || got != "update contact" || len(update.GetRows()) != 1 ||
 			update.GetRows()[0].Name != "Robert Tan" || update.GetRows()[0].Initials != "RT" {
 			t.Errorf("got %q %v (%v), want update contact, named Robert Tan with RT", got, update.GetRows(), err)
 		}
@@ -165,9 +165,9 @@ func TestAContactListedTwiceIsListedOnce(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		s := coreSQLite.Open(t)
-		snapshot, err := next(observeListed(t, s, 50, ListedContact{ID: "amy", Name: "Amy"},
+		snapshot, err := receiveNext(observeListed(t, s, 50, ListedContact{ID: "amy", Name: "Amy"},
 			ListedContact{ID: "bob", Name: "Bob"}, ListedContact{ID: "amy", Name: "Amy Lim"}))
-		if got := keys(snapshot.GetRows()); err != nil || !slices.Equal(got, []string{"amy", "bob"}) ||
+		if got := listKeys(snapshot.GetRows()); err != nil || !slices.Equal(got, []string{"amy", "bob"}) ||
 			snapshot.GetRows()[0].Name != "Amy" {
 			t.Errorf("got the snapshot %v (%v), want amy, named Amy, then bob", snapshot.GetRows(), err)
 		}
@@ -187,18 +187,18 @@ func TestThePickerNamesAPersonAsTheInboxDoes(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				s := coreSQLite.Open(t)
-				if err := s.Write(t.Context(), writingChats(inboxChat{id: "team", title: "Team",
-					messages: []coredb.InsertMessageParams{message(person.ID, 1000, "hi")}})); err != nil {
+				if err := s.Write(t.Context(), writeChats(inboxChat{id: "team", title: "Team",
+					messages: []coredb.InsertMessageParams{makeMessage(person.ID, 1000, "hi")}})); err != nil {
 					t.Fatal(err)
 				}
-				if err := s.Write(t.Context(), writingPeople(person)); err != nil {
+				if err := s.Write(t.Context(), writePeople(person)); err != nil {
 					t.Fatal(err)
 				}
-				inbox, err := next(observeInbox(t, s, corev1.InboxFilter_INBOX_FILTER_ALL))
+				inbox, err := receiveNext(observeInbox(t, s, corev1.InboxFilter_INBOX_FILTER_ALL))
 				if err != nil || len(inbox.GetRows()) != 1 {
 					t.Fatalf("got the inbox %v (%v), want the one chat", inbox, err)
 				}
-				picker, err := next(observeContacts(t, s, 50, person.ID))
+				picker, err := receiveNext(observeContacts(t, s, 50, person.ID))
 				if err != nil || len(picker.GetRows()) != 1 {
 					t.Fatalf("got the picker %v (%v), want the one contact", picker, err)
 				}

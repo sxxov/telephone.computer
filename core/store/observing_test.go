@@ -56,12 +56,12 @@ func (c stalledConnector) Connect(ctx context.Context) (driver.Conn, error) {
 // RemoveAll, which fails its test with "directory not empty" when they appear between its listing and its rmdir.
 func (s *stalledStore) Close() error {
 	err := s.Store.Close()
-	closedWith, listErr := s.files()
+	closedWith, listErr := s.listFiles()
 	close(s.closed)
 	if s.connects.Load() > 0 {
 		synctest.Wait()
 	}
-	after, readErr := s.files()
+	after, readErr := s.listFiles()
 	var late []string
 	for name := range after {
 		if !closedWith[name] {
@@ -75,8 +75,8 @@ func (s *stalledStore) Close() error {
 	return errors.Join(err, listErr, readErr)
 }
 
-// files are the names in the store's directory.
-func (s *stalledStore) files() (map[string]bool, error) {
+// listFiles lists the names in the store's directory.
+func (s *stalledStore) listFiles() (map[string]bool, error) {
 	entries, err := os.ReadDir(filepath.Dir(s.path))
 	names := make(map[string]bool, len(entries))
 	for _, e := range entries {

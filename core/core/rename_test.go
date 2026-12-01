@@ -64,7 +64,7 @@ func TestARenamedPersonRenamesTheirDM(t *testing.T) {
 		title := func() string {
 			var chat coredb.Chat
 			if err := c.store.Load().Read(ctx, func(q *coredb.Queries) (err error) {
-				chat, err = q.Chat(ctx, canon.FormatChatKey("testnet", "login", "dm"))
+				chat, err = q.LoadChat(ctx, canon.FormatChatKey("testnet", "login", "dm"))
 				return err
 			}); err != nil {
 				t.Fatal(err)

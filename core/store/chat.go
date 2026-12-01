@@ -17,44 +17,44 @@ import (
 // timed mute ends by the clock, so the row changes then with no write.
 func (s *Store) ObserveChat(ctx context.Context, req *corev1.ObserveChatRequest, networks map[string]string,
 	send func(*corev1.ObserveChatResponse) error) error {
-	params := coredb.ChatBarParams{DirectKind: string(database.RoomTypeDM), Key: req.ChatKey}
+	params := coredb.ListChatBarParams{DirectKind: string(database.RoomTypeDM), Key: req.ChatKey}
 	return Observe(ctx, s, func(ctx context.Context, q *coredb.Queries, now time.Time) ([]*corev1.ChatRow,
 		time.Time, error) {
-		chats, err := q.ChatBar(ctx, params)
+		chats, err := q.ListChatBar(ctx, params)
 		if err != nil {
 			return nil, time.Time{}, err
 		}
 		rows := make([]*corev1.ChatRow, len(chats))
 		var changes time.Time
 		for i, chat := range chats {
-			funded, err := funds(ctx, q, chat.Key)
+			funded, err := isChatFunded(ctx, q, chat.Key)
 			if err != nil {
 				return nil, time.Time{}, err
 			}
-			rows[i] = chatRow(chat, funded, networks, now)
+			rows[i] = buildChatRow(chat, funded, networks, now)
 			changes = pickEarlierChatChange(changes, findChatMuteEnd(chat.MutedUntil, now))
 		}
 		return rows, changes, nil
 	}, corev1.NewObserveChatResponse, send)
 }
 
-// chatRow is a chat as its conversation's bar draws it at now, as inboxRow draws it in the list: its title is the
-// chat's own and its initials are the title's, and it is muted while its mute has not ended. Its capabilities are
-// always present, since the apps' decoders require them, and allow nothing until the chat's room features are mapped
-// to them, so no screen offers an action the source may refuse. Nobody is typing until typing is kept. Its history is
-// chatHistory's, with credits when a Space funds the chat.
-func chatRow(chat coredb.ChatBarRow, funded bool, networks map[string]string, now time.Time) *corev1.ChatRow {
-	return &corev1.ChatRow{Key: chat.Key, Title: chat.Title, Initials: initials(chat.Title), Avatar: chat.Avatar,
+// buildChatRow returns a chat as its conversation's bar draws it at now, as buildInboxRow draws it in the list: its
+// title is the chat's own and its initials are the title's, and it is muted while its mute has not ended. Its
+// capabilities are always present, since the apps' decoders require them, and allow nothing until the chat's room
+// features are mapped to them, so no screen offers an action the source may refuse. Nobody is typing until typing is
+// kept. Its history is buildChatHistory's, with credits when a Space funds the chat.
+func buildChatRow(chat coredb.ListChatBarRow, funded bool, networks map[string]string, now time.Time) *corev1.ChatRow {
+	return &corev1.ChatRow{Key: chat.Key, Title: chat.Title, Initials: deriveInitials(chat.Title), Avatar: chat.Avatar,
 		AccountKey: canon.FormatAccountKey(chat.Network, chat.LoginID), NetworkName: networks[chat.Network],
-		Kind: chatKind(chat.Direct), Muted: !findChatMuteEnd(chat.MutedUntil, now).IsZero(),
-		Capabilities: &corev1.ChatCapabilities{}, History: chatHistory(chat, funded)}
+		Kind: classifyChat(chat.Direct), Muted: !findChatMuteEnd(chat.MutedUntil, now).IsZero(),
+		Capabilities: &corev1.ChatCapabilities{}, History: buildChatHistory(chat, funded)}
 }
 
-// chatHistory is the history ring's numbers (RFC §6.4): the messages the chat holds, those its network has handed over
-// that it does not yet, and their sum as the total. The network gives no total, so until it says it holds no older
-// history the total is only what it has shown, and estimated. A Space that funds the chat pays a credit for each
-// message left to load (C134).
-func chatHistory(chat coredb.ChatBarRow, funded bool) *corev1.ChatHistory {
+// buildChatHistory returns the history ring's numbers (RFC §6.4): the messages the chat holds, those its network has
+// handed over that it does not yet, and their sum as the total. The network gives no total, so until it says it holds
+// no older history the total is only what it has shown, and estimated. A Space that funds the chat pays a credit for
+// each message left to load (C134).
+func buildChatHistory(chat coredb.ListChatBarRow, funded bool) *corev1.ChatHistory {
 	loaded, loading := uint64(chat.Loaded), uint64(chat.Pending)
 	history := &corev1.ChatHistory{Total: loaded + loading, Loaded: loaded, Loading: loading,
 		TotalEstimated: !chat.Complete, Sync: chat.Sync}
@@ -64,16 +64,16 @@ func chatHistory(chat coredb.ChatBarRow, funded bool) *corev1.ChatHistory {
 	return history
 }
 
-// funds says whether the server's state the device last read funds the chat keyed key (Funded). Before the first read
-// it funds none.
-func funds(ctx context.Context, q *coredb.Queries, key string) (bool, error) {
+// isChatFunded reports whether the server's state the device last read funds the chat keyed key (Funded). Before the
+// first read it funds none.
+func isChatFunded(ctx context.Context, q *coredb.Queries, key string) (bool, error) {
 	state, _, err := ReadHeldState(ctx, q)
-	return NewFunded(state).Funds(key), err
+	return NewFunded(state).IsFunded(key), err
 }
 
-// chatKind is a chat's kind as every read of a chat names it: direct for a chat with one person (bridgev2's
+// classifyChat returns a chat's kind as every read of a chat names it: direct for a chat with one person (bridgev2's
 // RoomTypeDM), else a group.
-func chatKind(direct bool) corev1.ChatKind {
+func classifyChat(direct bool) corev1.ChatKind {
 	if direct {
 		return corev1.ChatKind_CHAT_KIND_DIRECT
 	}

@@ -82,7 +82,7 @@ func states(n int, failLast bool, sentAt time.Time, answers []*apiv1.UploadWindo
 func seeded(sender string, at ...time.Time) func(*coredb.Queries) error {
 	return func(q *coredb.Queries) error {
 		ctx := context.Background()
-		account, err := q.Account(ctx, coredb.AccountParams{Network: "testnet", LoginID: "l"})
+		account, err := q.ReadAccount(ctx, coredb.ReadAccountParams{Network: "testnet", LoginID: "l"})
 		if err != nil {
 			return err
 		}

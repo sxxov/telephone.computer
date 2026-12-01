@@ -278,7 +278,7 @@ func (i *intent) CreateRoom(ctx context.Context, req *mautrix.ReqCreateRoom) (id
 	network := i.c.readNetworkID()
 	var chat int64
 	err := i.c.write(ctx, "create room", func(q *coredb.Queries) error {
-		account, err := q.Account(ctx, coredb.AccountParams{Network: network, LoginID: string(login)})
+		account, err := q.ReadAccount(ctx, coredb.ReadAccountParams{Network: network, LoginID: string(login)})
 		if err != nil {
 			return err
 		}
@@ -354,10 +354,10 @@ func (i *intent) GetEvent(ctx context.Context, room id.RoomID, evtID id.EventID)
 	if !ok || !isPart || target.kind != partIDKind || target.chat != chat {
 		return nil, nil
 	}
-	var row coredb.PartContentRow
+	var row coredb.ReadPartContentRow
 	err := i.c.store.Read(ctx, func(q *coredb.Queries) error {
 		var err error
-		row, err = q.PartContent(ctx, coredb.PartContentParams{ChatID: chat, SourceID: formatSourceID(target.message),
+		row, err = q.ReadPartContent(ctx, coredb.ReadPartContentParams{ChatID: chat, SourceID: formatSourceID(target.message),
 			Part: target.part})
 		return err
 	})

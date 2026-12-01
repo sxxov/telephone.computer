@@ -90,7 +90,7 @@ func (c *Connector) RunHistory(ctx context.Context) {
 	}()
 	var chats []int64
 	if err := c.store.Read(ctx, func(q *coredb.Queries) (err error) {
-		chats, err = q.FullSyncs(ctx, corev1.HistorySync_HISTORY_SYNC_FULL)
+		chats, err = q.ListFullSyncs(ctx, corev1.HistorySync_HISTORY_SYNC_FULL)
 		return err
 	}); err != nil {
 		c.log.ErrorContext(ctx, "the full syncs were not resumed", logging.Attr.ErrClass(err))
@@ -122,7 +122,7 @@ func (c *Connector) RunHistory(ctx context.Context) {
 func (c *Connector) RefreshHistory(ctx context.Context, key string) {
 	var row coredb.Chat
 	err := c.store.Read(ctx, func(q *coredb.Queries) (err error) {
-		row, err = q.Chat(ctx, key)
+		row, err = q.LoadChat(ctx, key)
 		return err
 	})
 	switch {
@@ -138,7 +138,7 @@ func (c *Connector) RefreshHistory(ctx context.Context, key string) {
 func (c *Connector) SetHistorySync(ctx context.Context, key string, mode corev1.HistorySync) error {
 	var chat int64
 	if err := c.write(ctx, "set history sync", func(q *coredb.Queries) error {
-		row, err := q.Chat(ctx, key)
+		row, err := q.LoadChat(ctx, key)
 		if err != nil {
 			return err
 		}
@@ -265,9 +265,9 @@ type chatHistory struct {
 func (c *Connector) refresh(ctx context.Context, chat int64) (chatHistory, error) {
 	c.history.refreshing.Lock()
 	defer c.history.refreshing.Unlock()
-	var row coredb.HistoryOfRow
+	var row coredb.ReadHistoryRow
 	if err := c.store.Read(ctx, func(q *coredb.Queries) (err error) {
-		row, err = q.HistoryOf(ctx, chat)
+		row, err = q.ReadHistory(ctx, chat)
 		return err
 	}); err != nil {
 		return chatHistory{}, fmt.Errorf("history of a chat: %w", err)

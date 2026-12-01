@@ -38,7 +38,7 @@ func assignedBy(state *apiv1.GetStateResponse, etag string, until time.Time) Ass
 func (s *Sync) readStateKeys(ctx context.Context, a AssignedState) (string, error) {
 	var keys []string
 	if err := s.store.Read(ctx, func(q *coredb.Queries) (err error) {
-		keys, err = a.funded.Keys(ctx, q)
+		keys, err = a.funded.ListKeys(ctx, q)
 		return err
 	}); err != nil {
 		return "", err
@@ -110,7 +110,7 @@ func (s *Sync) RefreshState(ctx context.Context) (AssignedState, error) {
 			a.funded.Every() || another {
 			return err
 		}
-		chats, err := a.funded.Keys(ctx, q)
+		chats, err := a.funded.ListKeys(ctx, q)
 		if err != nil {
 			return err
 		}

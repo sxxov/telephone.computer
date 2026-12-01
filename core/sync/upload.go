@@ -23,7 +23,7 @@ const (
 	uploadBackoffMax = time.Hour
 )
 
-// upload uploads up to passUploads windows of the chats of keys that are due, in DueUploads' order, one at a time.
+// upload uploads up to passUploads windows of the chats of keys that are due, in ListDueUploads' order, one at a time.
 // After a Kick it first makes due each window a failed upload holds back. A chat the server refuses as in no active
 // Space ends it, and has Run read the server's state before its next pass (stale): a newer state forgets each chat it
 // no longer assigns, so no other chat's window is refused alike. An upload that could not reach the server ends it with
@@ -37,9 +37,9 @@ func (s *Sync) upload(ctx context.Context, keys, etag string, foreground bool) e
 			return err
 		}
 	}
-	var due []coredb.DueUploadsRow
+	var due []coredb.ListDueUploadsRow
 	if err := s.store.Read(ctx, func(q *coredb.Queries) (err error) {
-		due, err = q.DueUploads(ctx, coredb.DueUploadsParams{Live: apiv1.WindowKind_WINDOW_KIND_LIVE,
+		due, err = q.ListDueUploads(ctx, coredb.ListDueUploadsParams{Live: apiv1.WindowKind_WINDOW_KIND_LIVE,
 			Now: time.Now().UnixMilli(), Keys: keys, Limit: passUploads})
 		return err
 	}); err != nil {
@@ -77,8 +77,8 @@ var (
 // windows over and over to a server that makes no memories of them. An upload never made, because the pass ended or
 // the device cannot authenticate, ends it with the window as it was. A refusal of the chat as in no active Space
 // holds it (refuseChat) and ends the pass.
-func (s *Sync) uploadOne(ctx context.Context, u coredb.DueUploadsRow, etag string, foreground bool) error {
-	req, err := s.store.Window(ctx, u)
+func (s *Sync) uploadOne(ctx context.Context, u coredb.ListDueUploadsRow, etag string, foreground bool) error {
+	req, err := s.store.BuildWindowUpload(ctx, u)
 	if err != nil {
 		return err
 	}

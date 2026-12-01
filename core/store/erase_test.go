@@ -48,17 +48,17 @@ func TestADeletedMessagesTextLeavesTheFileAndItsWALAsEraseReturns(t *testing.T) 
 						t.Error(err)
 					}
 				})
-				said := message("alice", 1000, strings.Repeat(sink.Sentinel+" ", 200))
+				said := makeMessage("alice", 1000, strings.Repeat(sink.Sentinel+" ", 200))
 				said.SourceID = sql.NullString{String: "m1", Valid: true}
 				var rowids []int64
-				if err := s.Write(t.Context(), seeded(&rowids, said)); err != nil {
+				if err := s.Write(t.Context(), seedMessages(&rowids, said)); err != nil {
 					t.Fatal(err)
 				}
 				if _, held, err := sink.FindSentinelInFile(path + "-wal"); err != nil || !held {
 					t.Fatalf("the WAL holds none of the message to begin with (%v)", err)
 				}
 				updates := observe(t, s, &corev1.ObserveTimelineRequest{ChatKey: seedKey, Limit: 10})
-				if _, err := next(updates); err != nil {
+				if _, err := receiveNext(updates); err != nil {
 					t.Fatal(err)
 				}
 				if err := s.Erase(t.Context(), func(q *coredb.Queries) error { return remove(q, rowids[0]) }); err != nil {
@@ -95,14 +95,14 @@ func TestReusingTheWALDropsDeletedText(t *testing.T) {
 	})
 
 	var rowids []int64
-	if err := s.Write(ctx, seeded(&rowids, message("alice", 1000, sink.Sentinel))); err != nil {
+	if err := s.Write(ctx, seedMessages(&rowids, makeMessage("alice", 1000, sink.Sentinel))); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Write(ctx, func(q *coredb.Queries) error { return q.DeleteMessage(ctx, rowids[0]) }); err != nil {
 		t.Fatal(err)
 	}
 
-	db, err := templates.OpenMattn(ctx, sqliteURI(path, "mode=rw"))
+	db, err := templates.OpenMattn(ctx, formatSQLiteURI(path, "mode=rw"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,7 +122,7 @@ func TestReusingTheWALDropsDeletedText(t *testing.T) {
 	if _, held, err := sink.FindSentinelInFile(wal); err != nil || !held {
 		t.Fatalf("the WAL holds none of the message after the passive checkpoint (%v)", err)
 	}
-	if err := s.Write(ctx, writingPeople(coredb.SetPersonParams{Network: testNetwork, ID: "dave"})); err != nil {
+	if err := s.Write(ctx, writePeople(coredb.SetPersonParams{Network: testNetwork, ID: "dave"})); err != nil {
 		t.Fatal(err)
 	}
 	if form, held, err := sink.FindSentinelInFile(wal); err != nil || held {

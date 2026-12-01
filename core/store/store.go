@@ -48,12 +48,12 @@ func registerSearchText(conn *sqlite3.SQLiteConn) error {
 	return conn.RegisterFunc("searchtext_index_as", tokenizer.IndexTextAs, true)
 }
 
-// connectorTo is the connector to the file at path with the query's parameters.
-func connectorTo(sqlite *sqlite3.SQLiteDriver, path, query string) database.Connector {
-	return database.Connector{DSN: sqliteURI(path, query), SQLite: sqlite}
+// makeConnector returns the connector to the file at path with the query's parameters.
+func makeConnector(sqlite *sqlite3.SQLiteDriver, path, query string) database.Connector {
+	return database.Connector{DSN: formatSQLiteURI(path, query), SQLite: sqlite}
 }
 
-func sqliteURI(path, query string) string {
+func formatSQLiteURI(path, query string) string {
 	return (&url.URL{Scheme: "file", Path: path, RawQuery: query}).String()
 }
 
@@ -61,7 +61,7 @@ func sqliteURI(path, query string) string {
 // data), so secure_delete=on zeroes deleted rows as core.sqlite's writer does. The bridge owns its schema and closes it
 // when it stops.
 func OpenNetwork(path string) (*sql.DB, error) {
-	return sql.Open("sqlite3", sqliteURI(path, fmt.Sprintf("_journal_mode=WAL&_foreign_keys=on&_secure_delete=on"+
+	return sql.Open("sqlite3", formatSQLiteURI(path, fmt.Sprintf("_journal_mode=WAL&_foreign_keys=on&_secure_delete=on"+
 		"&_txlock=immediate&_busy_timeout=%d", busyTimeout)))
 }
 
@@ -102,9 +102,9 @@ func openReadingThrough(ctx context.Context, path string,
 func openCoreFile(ctx context.Context, path string, writerDriver *sqlite3.SQLiteDriver,
 	through func(driver.Connector) driver.Connector, migrations fs.FS,
 ) (*Store, error) {
-	writer := sql.OpenDB(connectorTo(writerDriver, path, fmt.Sprintf("_journal_mode=WAL&_synchronous=NORMAL"+
+	writer := sql.OpenDB(makeConnector(writerDriver, path, fmt.Sprintf("_journal_mode=WAL&_synchronous=NORMAL"+
 		"&_foreign_keys=on&_secure_delete=on&_txlock=immediate&_busy_timeout=%d", busyTimeout)))
-	readers := sql.OpenDB(through(connectorTo(sqliteReader, path, fmt.Sprintf("mode=ro&_query_only=on&_busy_timeout=%d",
+	readers := sql.OpenDB(through(makeConnector(sqliteReader, path, fmt.Sprintf("mode=ro&_query_only=on&_busy_timeout=%d",
 		busyTimeout))))
 	readers.SetMaxOpenConns(readConns)
 	readers.SetMaxIdleConns(readConns)
@@ -132,8 +132,8 @@ func (s *Store) DeleteAccount(ctx context.Context, network, loginID string) erro
 }
 
 // ErrNotScrubbed is why Erase failed once its change had committed: the WAL was not truncated, as a reader or a writer
-// held it past the busy timeout (database.ErrCheckpointBusy) or ctx ended, so it may still hold what the change deleted.
-// The change stands; the next Erase truncates the WAL, or the last connection's Close removes it.
+// held it past the busy timeout (database.ErrCheckpointBusy) or ctx ended, so it may still hold what the change
+// deleted. The change stands; the next Erase truncates the WAL, or the last connection's Close removes it.
 var ErrNotScrubbed = errors.New("store: the delete stands, but the WAL may still hold what it deleted")
 
 // Erase is Write for a change that deletes content, such as a message's text: it commits fn, then truncates the WAL
@@ -154,5 +154,6 @@ func (s *Store) Read(ctx context.Context, fn func(*coredb.Queries) error) error 
 	return s.file.Read(ctx, func(tx *sql.Tx) error { return fn(coredb.New(tx)) })
 }
 
-// NextCommit is closed when the next write commits: an observed query, or the memory windows (core/sync), waits on it.
-func (s *Store) NextCommit() <-chan struct{} { return s.file.WaitNextCommit() }
+// WaitNextCommit returns a channel closed when the next write commits: an observed query, or the memory windows
+// (core/sync), waits on it.
+func (s *Store) WaitNextCommit() <-chan struct{} { return s.file.WaitNextCommit() }

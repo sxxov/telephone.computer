@@ -124,7 +124,7 @@ func TestThePickerListsALoginsContactsAsItsConnectorNamesThem(t *testing.T) {
 		// The list updates no ghost, so Aisyah, whom only the list names, has no person row: she is drawn from it.
 		var aisyah error
 		if err := c.store.Load().Read(t.Context(), func(q *coredb.Queries) error {
-			_, aisyah = q.Person(t.Context(), coredb.PersonParams{Network: "testnet", ID: "111"})
+			_, aisyah = q.ReadPerson(t.Context(), coredb.ReadPersonParams{Network: "testnet", ID: "111"})
 			return nil
 		}); err != nil || !errors.Is(aisyah, sql.ErrNoRows) {
 			t.Errorf("the listed contact's person row: %v (%v), want none", aisyah, err)

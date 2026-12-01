@@ -489,11 +489,11 @@ func (h *history) request(conv *waHistorySync.Conversation, sends []phone.Send) 
 func (h *history) messageIDs(chat types.JID) []string {
 	var ids []string
 	err := h.started.store.Read(h.t.Context(), func(q *coredb.Queries) error {
-		row, err := q.Chat(h.t.Context(), h.key(chat))
+		row, err := q.LoadChat(h.t.Context(), h.key(chat))
 		if err != nil {
 			return err
 		}
-		parts, err := q.ChatParts(h.t.Context(), row.ID)
+		parts, err := q.ListChatParts(h.t.Context(), row.ID)
 		for _, part := range parts {
 			source := part.SourceID.String
 			ids = append(ids, source[strings.LastIndex(source, ":")+1:])
@@ -512,7 +512,7 @@ func (h *history) tagged(when string) {
 		longChat: {false, false}} {
 		var row coredb.Chat
 		err := h.started.store.Read(h.t.Context(), func(q *coredb.Queries) (err error) {
-			row, err = q.Chat(h.t.Context(), h.key(chat))
+			row, err = q.LoadChat(h.t.Context(), h.key(chat))
 			return err
 		})
 		if err != nil {

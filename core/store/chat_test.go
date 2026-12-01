@@ -20,8 +20,8 @@ import (
 
 // observeChat runs ObserveChat on the inbox test chat with the id, with testNetworks, as observing does.
 func observeChat(t testing.TB, s *Store, id string) <-chan observed[*corev1.ObserveChatResponse] {
-	return observing(t, func(ctx context.Context, send func(*corev1.ObserveChatResponse) error) error {
-		return s.ObserveChat(ctx, &corev1.ObserveChatRequest{ChatKey: inboxKey(id)}, testNetworks, send)
+	return observeUpdates(t, func(ctx context.Context, send func(*corev1.ObserveChatResponse) error) error {
+		return s.ObserveChat(ctx, &corev1.ObserveChatRequest{ChatKey: formatInboxKey(id)}, testNetworks, send)
 	})
 }
 
@@ -32,7 +32,7 @@ func describeChat(update *corev1.ObserveChatResponse, id string) string {
 		rowKeys[i] = row.Key
 	}
 	return describeNamed(update.GetSnapshot(), rowKeys, update.GetChanges(), func(key string) string {
-		if key == inboxKey(id) {
+		if key == formatInboxKey(id) {
 			return id
 		}
 		return key
@@ -55,13 +55,13 @@ var chatRowCases = map[string]struct {
 		chat: inboxChat{kind: string(database.RoomTypeDM), title: "+60 12-345 6789"},
 		want: &corev1.ChatRow{Title: "+60 12-345 6789", Kind: direct}},
 	"muted for eight hours": {
-		chat: inboxChat{title: "Team", mutedUntil: in(8 * time.Hour)},
+		chat: inboxChat{title: "Team", mutedUntil: deriveMuteEnd(8 * time.Hour)},
 		want: &corev1.ChatRow{Title: "Team", Initials: "T", Kind: group, Muted: true}},
 	"muted for good": {
 		chat: inboxChat{title: "Team", mutedUntil: func() time.Time { return event.MutedForever }},
 		want: &corev1.ChatRow{Title: "Team", Initials: "T", Kind: group, Muted: true}},
 	"a mute that has ended": {
-		chat: inboxChat{title: "Team", mutedUntil: in(-time.Minute)},
+		chat: inboxChat{title: "Team", mutedUntil: deriveMuteEnd(-time.Minute)},
 		want: &corev1.ChatRow{Title: "Team", Initials: "T", Kind: group}},
 }
 
@@ -73,12 +73,12 @@ func TestTheChatsRowCarriesWhatItsBarDraws(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				s := coreSQLite.Open(t)
 				tc.chat.id = "chat"
-				if err := s.Write(t.Context(), writingChats(tc.chat)); err != nil {
+				if err := s.Write(t.Context(), writeChats(tc.chat)); err != nil {
 					t.Fatal(err)
 				}
-				snapshot, err := next(observeChat(t, s, "chat"))
+				snapshot, err := receiveNext(observeChat(t, s, "chat"))
 				want := proto.CloneOf(tc.want)
-				want.Key, want.AccountKey = inboxKey("chat"), canon.FormatAccountKey(testNetwork, "login")
+				want.Key, want.AccountKey = formatInboxKey("chat"), canon.FormatAccountKey(testNetwork, "login")
 				want.NetworkName, want.Capabilities = "Test Network", &corev1.ChatCapabilities{}
 				want.History = &corev1.ChatHistory{TotalEstimated: true, Sync: corev1.HistorySync_HISTORY_SYNC_DEFAULT}
 				if rows := snapshot.GetRows(); err != nil || !snapshot.GetSnapshot() || len(rows) != 1 ||
@@ -96,23 +96,23 @@ func TestObserveChatSendsNoRowForAMissingChatOrOnceTheChatIsGone(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		s := coreSQLite.Open(t)
-		if err := s.Write(t.Context(), writingChats(inboxChat{id: "chat", title: "Team"})); err != nil {
+		if err := s.Write(t.Context(), writeChats(inboxChat{id: "chat", title: "Team"})); err != nil {
 			t.Fatal(err)
 		}
-		if snapshot, err := next(observeChat(t, s, "missing")); err != nil ||
+		if snapshot, err := receiveNext(observeChat(t, s, "missing")); err != nil ||
 			describeChat(snapshot, "missing") != "snapshot " {
 			t.Errorf("a missing chat: got %v (%v), want a snapshot of no row", snapshot, err)
 		}
 		updates := observeChat(t, s, "chat")
-		if snapshot, err := next(updates); err != nil || describeChat(snapshot, "chat") != "snapshot chat" {
+		if snapshot, err := receiveNext(updates); err != nil || describeChat(snapshot, "chat") != "snapshot chat" {
 			t.Fatalf("got %v (%v), want a snapshot of the chat", snapshot, err)
 		}
 		if err := s.Write(t.Context(), func(q *coredb.Queries) error {
-			account, err := q.Account(t.Context(), coredb.AccountParams{Network: testNetwork, LoginID: "login"})
+			account, err := q.ReadAccount(t.Context(), coredb.ReadAccountParams{Network: testNetwork, LoginID: "login"})
 			if err != nil {
 				return err
 			}
-			id, err := q.UpsertChat(t.Context(), coredb.UpsertChatParams{Key: inboxKey("chat"), AccountID: account,
+			id, err := q.UpsertChat(t.Context(), coredb.UpsertChatParams{Key: formatInboxKey("chat"), AccountID: account,
 				Title: "Team", Capabilities: "{}"})
 			if err != nil {
 				return err
@@ -121,7 +121,7 @@ func TestObserveChatSendsNoRowForAMissingChatOrOnceTheChatIsGone(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		if update, err := next(updates); err != nil || describeChat(update, "chat") != "snapshot " {
+		if update, err := receiveNext(updates); err != nil || describeChat(update, "chat") != "snapshot " {
 			t.Errorf("once the chat is gone: got %v (%v), want a snapshot of no row", update, err)
 		}
 	})
@@ -132,24 +132,24 @@ func TestARenameRetitlesTheBarAndItsInitials(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		s := coreSQLite.Open(t)
-		if err := s.Write(t.Context(), writingChats(inboxChat{id: "chat", title: "Team"},
+		if err := s.Write(t.Context(), writeChats(inboxChat{id: "chat", title: "Team"},
 			inboxChat{id: "other", title: "Other"})); err != nil {
 			t.Fatal(err)
 		}
 		updates := observeChat(t, s, "chat")
-		if _, err := next(updates); err != nil {
+		if _, err := receiveNext(updates); err != nil {
 			t.Fatal(err)
 		}
-		if err := s.Write(t.Context(), writingChats(inboxChat{id: "other", title: "Others"})); err != nil {
+		if err := s.Write(t.Context(), writeChats(inboxChat{id: "other", title: "Others"})); err != nil {
 			t.Fatal(err)
 		}
-		if update, err := next(updates); !errors.Is(err, errNoUpdate) {
+		if update, err := receiveNext(updates); !errors.Is(err, errNoUpdate) {
 			t.Errorf("got %q (%v) for another chat's rename, want nothing", describeChat(update, "chat"), err)
 		}
-		if err := s.Write(t.Context(), writingChats(inboxChat{id: "chat", title: "Night Shift"})); err != nil {
+		if err := s.Write(t.Context(), writeChats(inboxChat{id: "chat", title: "Night Shift"})); err != nil {
 			t.Fatal(err)
 		}
-		update, err := next(updates)
+		update, err := receiveNext(updates)
 		if got := describeChat(update, "chat"); err != nil || got != "update chat" ||
 			update.GetRows()[0].Title != "Night Shift" || update.GetRows()[0].Initials != "NS" {
 			t.Errorf("got %q %v (%v), want update chat, titled Night Shift with NS", got, update.GetRows(), err)
@@ -162,41 +162,41 @@ func TestATimedMuteEndsInTheBarWithNoWrite(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		s := coreSQLite.Open(t)
 		muted := time.Now()
-		if err := s.Write(t.Context(), writingChats(inboxChat{id: "chat", title: "Team",
-			mutedUntil: in(time.Hour)})); err != nil {
+		if err := s.Write(t.Context(), writeChats(inboxChat{id: "chat", title: "Team",
+			mutedUntil: deriveMuteEnd(time.Hour)})); err != nil {
 			t.Fatal(err)
 		}
 		updates := observeChat(t, s, "chat")
-		if snapshot, err := next(updates); err != nil || len(snapshot.GetRows()) != 1 || !snapshot.GetRows()[0].Muted {
+		if snapshot, err := receiveNext(updates); err != nil || len(snapshot.GetRows()) != 1 || !snapshot.GetRows()[0].Muted {
 			t.Fatalf("snapshot %v (%v), want the chat muted", snapshot.GetRows(), err)
 		}
 		time.Sleep(time.Until(muted.Add(time.Hour)))
-		update, err := next(updates)
+		update, err := receiveNext(updates)
 		if got := describeChat(update, "chat"); err != nil || got != "update chat" || update.GetRows()[0].Muted ||
 			!time.Now().Equal(muted.Add(time.Hour)) {
 			t.Errorf("got %q (%v) at %v, want update chat, unmuted, at the hour", got, err, time.Since(muted))
 		}
-		if update, err := next(updates); !errors.Is(err, errNoUpdate) {
+		if update, err := receiveNext(updates); !errors.Is(err, errNoUpdate) {
 			t.Errorf("got %q (%v) once the mute ended, want nothing until a write", describeChat(update, "chat"), err)
 		}
 	})
 }
 
-// historyChat writes a chat of four parts: one, two's a and b, and a send the network has not accepted. It returns the
-// chat's id and the parts' rowids, in that order.
-func historyChat(t *testing.T, s *Store) (int64, []int64) {
+// writeHistoryChat writes a chat of four parts: one, two's a and b, and a send the network has not accepted. It returns
+// the chat's id and the parts' rowids, in that order.
+func writeHistoryChat(t *testing.T, s *Store) (int64, []int64) {
 	var chat int64
 	var rowids []int64
 	if err := s.Write(t.Context(), func(q *coredb.Queries) error {
-		if err := writingChats(inboxChat{id: "chat", title: "Team"})(q); err != nil {
+		if err := writeChats(inboxChat{id: "chat", title: "Team"})(q); err != nil {
 			return err
 		}
-		row, err := q.Chat(t.Context(), inboxKey("chat"))
+		row, err := q.LoadChat(t.Context(), formatInboxKey("chat"))
 		chat = row.ID
 		for i, part := range []struct{ id, part string }{{"one", ""}, {"two", "a"}, {"two", "b"}, {"", ""}} {
-			m := message("bob", int64(1000+i), "a")
+			m := makeMessage("bob", int64(1000+i), "a")
 			if part.id == "" {
-				m = message("me", int64(1000+i), "a")
+				m = makeMessage("me", int64(1000+i), "a")
 			}
 			m.ChatID, m.Part = chat, part.part
 			m.SourceID = sql.NullString{String: part.id, Valid: part.id != ""}
@@ -220,10 +220,10 @@ func TestTheBarCountsTheChatsHistory(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		s := coreSQLite.Open(t)
-		chat, _ := historyChat(t, s)
+		chat, _ := writeHistoryChat(t, s)
 		updates := observeChat(t, s, "chat")
 		history := func(when string, want *corev1.ChatHistory) {
-			update, err := next(updates)
+			update, err := receiveNext(updates)
 			if rows := update.GetRows(); err != nil || len(rows) != 1 || !proto.Equal(rows[0].History, want) {
 				t.Errorf("%s: got %v (%v), want the history %v", when, rows, err, want)
 			}
@@ -271,7 +271,7 @@ func TestTheBarCountsTheChatsHistory(t *testing.T) {
 func TestTheBarsCountFollowsEachPartsWrites(t *testing.T) {
 	t.Parallel()
 	s := coreSQLite.Open(t)
-	chat, rowids := historyChat(t, s)
+	chat, rowids := writeHistoryChat(t, s)
 	pending, waiting := corev1.MessageStatus_MESSAGE_STATUS_PENDING, corev1.MessageStatus_MESSAGE_STATUS_WAITING_NETWORK
 	for _, step := range []struct {
 		what  string
@@ -279,12 +279,12 @@ func TestTheBarsCountFollowsEachPartsWrites(t *testing.T) {
 		want  int64
 	}{
 		{"the send accepted", func(q *coredb.Queries) error {
-			return q.SentPart(t.Context(), coredb.SentPartParams{SourceID: sql.NullString{String: "three", Valid: true},
+			return q.MarkPartSent(t.Context(), coredb.MarkPartSentParams{SourceID: sql.NullString{String: "three", Valid: true},
 				Sent: corev1.MessageStatus_MESSAGE_STATUS_SENT, Rowid: rowids[3], ChatID: chat, Pending: pending,
 				Waiting: waiting})
 		}, 3},
 		{"another part of three", func(q *coredb.Queries) error {
-			m := message("bob", 2000, "a")
+			m := makeMessage("bob", 2000, "a")
 			m.ChatID, m.Part, m.SourceID = chat, "x", sql.NullString{String: "three", Valid: true}
 			_, err := q.InsertMessage(t.Context(), m)
 			return err
@@ -293,13 +293,13 @@ func TestTheBarsCountFollowsEachPartsWrites(t *testing.T) {
 		{"two's last part deleted", func(q *coredb.Queries) error { return q.DeleteMessage(t.Context(), rowids[2]) }, 2},
 		{"one deleted", func(q *coredb.Queries) error { return q.DeleteMessage(t.Context(), rowids[0]) }, 1},
 	} {
-		var bar []coredb.ChatBarRow
+		var bar []coredb.ListChatBarRow
 		if err := s.Write(t.Context(), step.write); err != nil {
 			t.Fatal(err)
 		}
 		if err := s.Read(t.Context(), func(q *coredb.Queries) (err error) {
-			bar, err = q.ChatBar(t.Context(), coredb.ChatBarParams{DirectKind: string(database.RoomTypeDM),
-				Key: inboxKey("chat")})
+			bar, err = q.ListChatBar(t.Context(), coredb.ListChatBarParams{DirectKind: string(database.RoomTypeDM),
+				Key: formatInboxKey("chat")})
 			return err
 		}); err != nil || len(bar) != 1 || bar[0].Loaded != step.want {
 			t.Errorf("%s: the bar reads %v (%v); want %d loaded", step.what, bar, err, step.want)

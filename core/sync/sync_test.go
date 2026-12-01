@@ -403,13 +403,13 @@ func TestSignOutForgetsEveryWindowAndPlan(t *testing.T) {
 				if !errors.Is(err, tc.err) {
 					t.Fatalf("Pass = %v; want %v", err, tc.err)
 				}
-				var chats []coredb.PlannedChatsRow
+				var chats []coredb.ListPlannedChatsRow
 				var next int64
 				if err := s.Read(t.Context(), func(q *coredb.Queries) (err error) {
-					if chats, err = q.PlannedChats(t.Context(), keys); err != nil {
+					if chats, err = q.ListPlannedChats(t.Context(), keys); err != nil {
 						return err
 					}
-					next, err = q.NextUpload(t.Context(), keys)
+					next, err = q.FindNextUpload(t.Context(), keys)
 					return err
 				}); err != nil {
 					t.Fatal(err)
@@ -482,7 +482,7 @@ func TestAWindowCarriesNoRowOfAnotherChat(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			chats, err := q.PlannedChats(t.Context(), `["`+backend.ChatKey+`"]`)
+			chats, err := q.ListPlannedChats(t.Context(), `["`+backend.ChatKey+`"]`)
 			if err != nil || len(chats) != 1 {
 				return fmt.Errorf("PlannedChats = %v, %w; want backend.ChatKey's chat", chats, err)
 			}
@@ -602,9 +602,9 @@ func TestWindowsUploadLiveFirstThenTheMostRecentlyActiveChatFirst(t *testing.T) 
 		if err := syncOf(s, stub.New(t).Transport, app.Host{Token: "t"}).plan(t.Context(), keys, `"1"`); err != nil {
 			t.Fatal(err)
 		}
-		var due []coredb.DueUploadsRow
+		var due []coredb.ListDueUploadsRow
 		if err := s.Read(t.Context(), func(q *coredb.Queries) (err error) {
-			due, err = q.DueUploads(t.Context(), coredb.DueUploadsParams{Live: apiv1.WindowKind_WINDOW_KIND_LIVE,
+			due, err = q.ListDueUploads(t.Context(), coredb.ListDueUploadsParams{Live: apiv1.WindowKind_WINDOW_KIND_LIVE,
 				Now: now.UnixMilli(), Keys: keys, Limit: 10})
 			return err
 		}); err != nil {
@@ -641,7 +641,7 @@ func TestALongHistoryPlansInBatchesEachMessageWhole(t *testing.T) {
 		}
 		// The album's two parts are rows planBatch and planBatch+1.
 		if err := s.Write(t.Context(), func(q *coredb.Queries) error {
-			chat, err := q.Chat(t.Context(), backend.ChatKey)
+			chat, err := q.LoadChat(t.Context(), backend.ChatKey)
 			if err != nil {
 				return err
 			}
@@ -660,9 +660,9 @@ func TestALongHistoryPlansInBatchesEachMessageWhole(t *testing.T) {
 		if err := syncOf(s, stub.New(t).Transport, app.Host{Token: "t"}).plan(t.Context(), keys, `"1"`); err != nil {
 			t.Fatal(err)
 		}
-		var due []coredb.DueUploadsRow
+		var due []coredb.ListDueUploadsRow
 		if err := s.Read(t.Context(), func(q *coredb.Queries) (err error) {
-			due, err = q.DueUploads(t.Context(), coredb.DueUploadsParams{Live: apiv1.WindowKind_WINDOW_KIND_LIVE,
+			due, err = q.ListDueUploads(t.Context(), coredb.ListDueUploadsParams{Live: apiv1.WindowKind_WINDOW_KIND_LIVE,
 				Now: time.Now().UnixMilli(), Keys: keys, Limit: planBatch})
 			return err
 		}); err != nil {

@@ -123,7 +123,7 @@ func uploaded(ids ...string) *apiv1.UploadWindowRequest { return sent(upload(ids
 func seeded(keys []string, lines ...line) func(*coredb.Queries) error {
 	return func(q *coredb.Queries) error {
 		ctx := context.Background()
-		account, err := q.Account(ctx, coredb.AccountParams{Network: testNetwork, LoginID: "login"})
+		account, err := q.ReadAccount(ctx, coredb.ReadAccountParams{Network: testNetwork, LoginID: "login"})
 		if err != nil {
 			return err
 		}
@@ -154,7 +154,7 @@ func seeded(keys []string, lines ...line) func(*coredb.Queries) error {
 
 // inserted writes l as a row of key's chat, and returns its rowid.
 func inserted(ctx context.Context, q *coredb.Queries, key string, l line) (int64, error) {
-	chat, err := q.Chat(ctx, key)
+	chat, err := q.LoadChat(ctx, key)
 	if err != nil {
 		return 0, err
 	}

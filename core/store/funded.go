@@ -19,8 +19,8 @@ func NewFunded(state *apiv1.GetStateResponse) Funded {
 	return Funded{every: state.GetFunded().GetSelectAll(), keys: state.GetFunded().GetKeys()}
 }
 
-// Funds says whether f funds the chat keyed key.
-func (f Funded) Funds(key string) bool {
+// IsFunded reports whether f funds the chat keyed key.
+func (f Funded) IsFunded(key string) bool {
 	_, named := slices.BinarySearch(f.keys, key)
 	return f.every || named
 }
@@ -28,10 +28,10 @@ func (f Funded) Funds(key string) bool {
 // Every says whether f funds every chat, as Select All does.
 func (f Funded) Every() bool { return f.every }
 
-// Keys is the chats f funds, by key, as q reads them: every chat's under Select All.
-func (f Funded) Keys(ctx context.Context, q *coredb.Queries) ([]string, error) {
+// ListKeys lists the chats f funds, by key, as q reads them: every chat's under Select All.
+func (f Funded) ListKeys(ctx context.Context, q *coredb.Queries) ([]string, error) {
 	if f.every {
-		return q.ChatKeys(ctx)
+		return q.ListChatKeys(ctx)
 	}
 	return f.keys, nil
 }

@@ -21,7 +21,7 @@ func (s *Sync) Run(ctx context.Context) {
 	var assigned AssignedState // holds for no time, so the first pass reads the state
 	for {
 		// Taken before the pass, so a message written while it runs starts the next.
-		commit, began := s.store.NextCommit(), time.Now()
+		commit, began := s.store.WaitNextCommit(), time.Now()
 		var read error
 		if s.stale.Swap(false) || !began.Before(assigned.until) {
 			assigned, read = s.RefreshState(ctx) // a failed read holds for no time, so the next pass reads again

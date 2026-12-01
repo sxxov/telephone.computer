@@ -18,7 +18,7 @@ func (b *bridged) readPerson(ctx context.Context, user networkid.UserID) (coredb
 	var p coredb.Person
 	err := b.store.Read(ctx, func(q *coredb.Queries) error {
 		var err error
-		p, err = q.Person(ctx, coredb.PersonParams{Network: testNetwork, ID: string(user)})
+		p, err = q.ReadPerson(ctx, coredb.ReadPersonParams{Network: testNetwork, ID: string(user)})
 		return err
 	})
 	return p, err

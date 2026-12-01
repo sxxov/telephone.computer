@@ -23,7 +23,8 @@ func Diff[R corev1.ObservedRow, U corev1.ObservedResponse[R]](before, after []R,
 	}
 	var rows []R
 	var changes []*corev1.RowChange
-	// was maps each kept row's key to its row before; kept lists the kept rows' indexes in after, in their order before.
+	// was maps each kept row's key to its row before; kept lists the kept rows' indexes in after, in their order
+	// before.
 	was := make(map[string]R, len(before))
 	kept := make([]int, 0, len(before))
 	for _, row := range before {
@@ -37,7 +38,7 @@ func Diff[R corev1.ObservedRow, U corev1.ObservedResponse[R]](before, after []R,
 		was[key] = row
 		kept = append(kept, i)
 	}
-	stays := increasing(kept)
+	stays := findLongestIncreasing(kept)
 	afterKey := ""
 	for i, row := range after {
 		key := row.GetKey()
@@ -68,9 +69,9 @@ func Diff[R corev1.ObservedRow, U corev1.ObservedResponse[R]](before, after []R,
 	return observed(false, rows, changes), true
 }
 
-// increasing returns the values of a longest strictly increasing subsequence of values, which are distinct: the kept
-// rows that need not move. It is patience sorting, O(n log n).
-func increasing(values []int) map[int]bool {
+// findLongestIncreasing returns the values of a longest strictly increasing subsequence of values, which are
+// distinct: the kept rows that need not move. It is patience sorting, O(n log n).
+func findLongestIncreasing(values []int) map[int]bool {
 	// tails[k] is the index in values of the smallest last value of an increasing run of length k+1; prev links each
 	// index to the one before it in its run.
 	tails := make([]int, 0, len(values))

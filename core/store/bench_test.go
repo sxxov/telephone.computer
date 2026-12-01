@@ -36,7 +36,7 @@ func seedLargeChat(s *Store) (time.Duration, error) {
 	for start := 0; start < largeChat; start += batch {
 		messages := make([]coredb.InsertMessageParams, 0, batch)
 		for i := start; i < min(start+batch, largeChat); i++ {
-			m := message(senders[i%len(senders)], int64(i)*1000,
+			m := makeMessage(senders[i%len(senders)], int64(i)*1000,
 				fmt.Sprintf("message %d of a long chat, about as long as most", i))
 			// A network message id as long as WhatsApp's.
 			m.SourceID = sql.NullString{String: fmt.Sprintf("3EB0%016X", i), Valid: true}
@@ -46,7 +46,7 @@ func seedLargeChat(s *Store) (time.Duration, error) {
 			messages = append(messages, m)
 		}
 		var rowids []int64
-		if err := s.Write(context.Background(), inserting(&rowids, messages...)); err != nil {
+		if err := s.Write(context.Background(), insertMessages(&rowids, messages...)); err != nil {
 			return 0, err
 		}
 	}
@@ -55,8 +55,9 @@ func seedLargeChat(s *Store) (time.Duration, error) {
 
 var errFirstUpdate = errors.New("the first update arrived")
 
-// firstSnapshot observes the chat's newest rows and returns at its first update, which it checks is a full snapshot.
-func firstSnapshot(s *Store, limit uint32) error {
+// observeFirstSnapshot observes the chat's newest rows and returns at its first update, which it checks is a full
+// snapshot.
+func observeFirstSnapshot(s *Store, limit uint32) error {
 	err := s.ObserveTimeline(context.Background(), &corev1.ObserveTimelineRequest{ChatKey: seedKey, Limit: limit}, time.UTC,
 		func(response *corev1.ObserveTimelineResponse) error {
 			if !response.Snapshot || len(response.Rows) != int(limit) {
@@ -82,7 +83,7 @@ func BenchmarkFirstSnapshotOfA50kMessageChat(b *testing.B) {
 	for _, limit := range []uint32{50, 200} {
 		b.Run(fmt.Sprintf("window=%d", limit), func(b *testing.B) {
 			for b.Loop() {
-				if err := firstSnapshot(s, limit); err != nil {
+				if err := observeFirstSnapshot(s, limit); err != nil {
 					b.Fatal(err)
 				}
 			}
@@ -112,7 +113,7 @@ func BenchmarkOpenThenFirstSnapshotOfA50kMessageChat(b *testing.B) {
 		if err != nil {
 			b.Fatal(err)
 		}
-		if err := errors.Join(firstSnapshot(s, 50), s.Close()); err != nil {
+		if err := errors.Join(observeFirstSnapshot(s, 50), s.Close()); err != nil {
 			b.Fatal(err)
 		}
 	}
@@ -167,7 +168,7 @@ func BenchmarkTimelineReadAgainWithNoChange(b *testing.B) {
 	read := func() []*corev1.TimelineRow {
 		var rows []*corev1.TimelineRow
 		if err := s.Read(context.Background(), func(q *coredb.Queries) (err error) {
-			rows, err = timelineWindow(context.Background(), q, seedKey, newest, 50, time.UTC)
+			rows, err = readTimelineWindow(context.Background(), q, seedKey, newest, 50, time.UTC)
 			return err
 		}); err != nil {
 			b.Fatal(err)
@@ -205,14 +206,14 @@ func BenchmarkChatBarReadAgainWithNoChange(b *testing.B) {
 	read := func() []*corev1.ChatRow {
 		var rows []*corev1.ChatRow
 		if err := s.Read(context.Background(), func(q *coredb.Queries) error {
-			chats, err := q.ChatBar(context.Background(),
-				coredb.ChatBarParams{DirectKind: string(database.RoomTypeDM), Key: seedKey})
+			chats, err := q.ListChatBar(context.Background(),
+				coredb.ListChatBarParams{DirectKind: string(database.RoomTypeDM), Key: seedKey})
 			for _, chat := range chats {
-				funded, err := funds(context.Background(), q, chat.Key)
+				funded, err := isChatFunded(context.Background(), q, chat.Key)
 				if err != nil {
 					return err
 				}
-				rows = append(rows, chatRow(chat, funded, testNetworks, time.Now()))
+				rows = append(rows, buildChatRow(chat, funded, testNetworks, time.Now()))
 			}
 			return err
 		}); err != nil {
@@ -234,17 +235,18 @@ func BenchmarkChatBarReadAgainWithNoChange(b *testing.B) {
 // walFrame is the size of one WAL frame of core.sqlite: a 4096-byte page and its 24-byte header.
 const walFrame = 4096 + 24
 
-// arriving writes one message to seedKey's chat in a transaction of its own, as the bridge writes a message as it
+// writeArrival writes one message to seedKey's chat in a transaction of its own, as the bridge writes a message as it
 // arrives, with the network id n.
-func arriving(s *Store, n int) error {
-	m := message("alice", int64(n)*1000, fmt.Sprintf("message %d of a long chat, about as long as most", n))
+func writeArrival(s *Store, n int) error {
+	m := makeMessage("alice", int64(n)*1000, fmt.Sprintf("message %d of a long chat, about as long as most", n))
 	m.SourceID = sql.NullString{String: fmt.Sprintf("3EB0%016X", n), Valid: true}
 	var rowids []int64
-	return s.Write(context.Background(), inserting(&rowids, m))
+	return s.Write(context.Background(), insertMessages(&rowids, m))
 }
 
-// openedFile is a file of seedKey's chat at a path of the benchmark's own, and the path of its WAL.
-func openedFile(b *testing.B) (*Store, string) {
+// openStoreFile opens a file of seedKey's chat at a path of the benchmark's own, and returns the store and the path of
+// its WAL.
+func openStoreFile(b *testing.B) (*Store, string) {
 	path := filepath.Join(b.TempDir(), "core.sqlite")
 	s, err := Open(context.Background(), path)
 	if err != nil {
@@ -264,11 +266,11 @@ func openedFile(b *testing.B) (*Store, string) {
 // What a message's arrival costs the timeline's writer: a transaction of one message, with SQLite's own checkpoints
 // among them, every 1000 WAL pages.
 func BenchmarkAnArrivingMessagesWrite(b *testing.B) {
-	s, _ := openedFile(b)
+	s, _ := openStoreFile(b)
 	n := 0
 	for b.Loop() {
 		n++
-		if err := arriving(s, n); err != nil {
+		if err := writeArrival(s, n); err != nil {
 			b.Fatal(err)
 		}
 	}
@@ -281,11 +283,11 @@ func BenchmarkADeleteForEveryone(b *testing.B) {
 	for _, frames := range []int64{0, 100, 900} {
 		for _, how := range []string{"Write", "Erase", "Erase, then a message's write"} {
 			b.Run(fmt.Sprintf("wal=%d/%s", frames, how), func(b *testing.B) {
-				s, wal := openedFile(b)
+				s, wal := openStoreFile(b)
 				n := 0
 				for b.Loop() {
 					b.StopTimer()
-					if err := filled(s, wal, &n, frames); err != nil {
+					if err := fillWAL(s, wal, &n, frames); err != nil {
 						b.Fatal(err)
 					}
 					deleted := func(q *coredb.Queries) error {
@@ -305,7 +307,7 @@ func BenchmarkADeleteForEveryone(b *testing.B) {
 					b.StartTimer()
 					if how == "Erase, then a message's write" {
 						n++
-						if err := arriving(s, n); err != nil {
+						if err := writeArrival(s, n); err != nil {
 							b.Fatal(err)
 						}
 					}
@@ -315,12 +317,12 @@ func BenchmarkADeleteForEveryone(b *testing.B) {
 	}
 }
 
-// filled writes arriving messages until the WAL holds at least frames frames, and one more message, whose network id
+// fillWAL writes arriving messages until the WAL holds at least frames frames, and one more message, whose network id
 // it leaves in n.
-func filled(s *Store, wal string, n *int, frames int64) error {
+func fillWAL(s *Store, wal string, n *int, frames int64) error {
 	for {
 		*n++
-		if err := arriving(s, *n); err != nil {
+		if err := writeArrival(s, *n); err != nil {
 			return err
 		}
 		info, err := os.Stat(wal)

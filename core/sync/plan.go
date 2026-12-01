@@ -24,9 +24,9 @@ func (s *Sync) plan(ctx context.Context, keys, etag string) error {
 	if err != nil {
 		return err
 	}
-	var chats []coredb.PlannedChatsRow
+	var chats []coredb.ListPlannedChatsRow
 	if err := s.store.Read(ctx, func(q *coredb.Queries) (err error) {
-		chats, err = q.PlannedChats(ctx, keys)
+		chats, err = q.ListPlannedChats(ctx, keys)
 		return err
 	}); err != nil {
 		return err
@@ -55,7 +55,7 @@ func (s *Sync) plan(ctx context.Context, keys, etag string) error {
 // plan does not move, as while a send holds it. The pass's turn makes it the plan's one writer, and a row that changes
 // in between is uploaded as it stands then. The first plan of a chat starts it: its messages sent from then on are
 // live, the older ones history. A full batch leaves its last message for the next, whose parts it may not hold yet.
-func (s *Sync) planChat(ctx context.Context, chat coredb.PlannedChatsRow, zone *time.Location) error {
+func (s *Sync) planChat(ctx context.Context, chat coredb.ListPlannedChatsRow, zone *time.Location) error {
 	started, liveFrom, after := chat.LiveFrom.Valid, chat.LiveFrom.Int64, chat.PlannedSeq.Int64
 	if started && after >= chat.LastSeq {
 		return nil
@@ -67,7 +67,7 @@ func (s *Sync) planChat(ctx context.Context, chat coredb.PlannedChatsRow, zone *
 		}
 		var rows []coredb.Message
 		if err := s.store.Read(ctx, func(q *coredb.Queries) (err error) {
-			rows, err = q.MessagesToPlan(ctx, coredb.MessagesToPlanParams{ChatID: chat.ID, After: after, Limit: planBatch})
+			rows, err = q.ListMessagesToPlan(ctx, coredb.ListMessagesToPlanParams{ChatID: chat.ID, After: after, Limit: planBatch})
 			return err
 		}); err != nil {
 			return err
@@ -113,7 +113,7 @@ func whole(rows []coredb.Message) []coredb.Message {
 }
 
 // queue writes w as an upload row of chat's, due at now.
-func queue(ctx context.Context, q *coredb.Queries, chat coredb.PlannedChatsRow, w cutWindow, now int64) error {
+func queue(ctx context.Context, q *coredb.Queries, chat coredb.ListPlannedChatsRow, w cutWindow, now int64) error {
 	rowids := make([]int64, len(w.rows))
 	for i, row := range w.rows {
 		rowids[i] = row.Rowid
@@ -123,7 +123,7 @@ func queue(ctx context.Context, q *coredb.Queries, chat coredb.PlannedChatsRow, 
 		return err
 	}
 	return q.InsertUpload(ctx, coredb.InsertUploadParams{
-		WindowKey: window.Key(chat.Key, w.kind, window.Sources(store.WindowMessages(w.rows), window.Uploaded)), ChatID: chat.ID,
+		WindowKey: window.Key(chat.Key, w.kind, window.Sources(store.BuildWindowMessages(w.rows), window.Uploaded)), ChatID: chat.ID,
 		Kind: w.kind, Rowids: string(b), FirstTs: w.rows[0].SortTs, NextAt: now,
 	})
 }
@@ -135,13 +135,13 @@ type cutWindow struct {
 	rows []coredb.Message
 }
 
-// cut cuts the rows a chat wrote after the seq after, in the order it wrote them (MessagesToPlan), into windows (RFC
-// §5.7), and returns them with the seq it read through, which the chat's next plan starts after.
+// cut cuts the rows a chat wrote after the seq after, in the order it wrote them (ListMessagesToPlan), into windows
+// (RFC §5.7), and returns them with the seq it read through, which the chat's next plan starts after.
 //
 // It reads up to the first row the outbox still owns (store.IsInOutbox), a send the network has not accepted, and
-// leaves it and every row after it for a later plan: the send takes its network id when it is accepted, which writes
-// no new seq. A row with no network id that the outbox has let go of (failed, or unknown) is no message the server
-// could cite, and neither is one deleted for everyone; both are read and left out.
+// leaves it and every row after it for a later plan: the send takes its network id when it is accepted, which writes no
+// new seq. A row with no network id that the outbox has let go of (failed, or unknown) is no message the server could
+// cite, and neither is one deleted for everyone; both are read and left out.
 //
 // The rest are cut in timeline order. A message sent at or after liveFrom, when the chat's planning began, is live, and
 // one sent before it is history; a window holds one kind, and messages of one day in zone. Within those, a window takes

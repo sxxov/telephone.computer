@@ -31,7 +31,7 @@ func sendOutcome(ctx context.Context, q *coredb.Queries, send eventIDRef, ms *br
 		// bridgev2 found the login not logged in and handed the send to no network: it waits for the login to
 		// connect, still the outbox's (Connector.flush); unless the login is signed out, which no connection ends
 		// (bridgev2's own wait for a login excludes the same states), so it fails as bridgev2 said.
-		state, err := q.ChatAccountState(ctx, send.chat)
+		state, err := q.ReadChatAccountState(ctx, send.chat)
 		if err != nil {
 			return "", err
 		}
@@ -46,7 +46,7 @@ func sendOutcome(ctx context.Context, q *coredb.Queries, send eventIDRef, ms *br
 		if !ok || part.kind != partIDKind || part.chat != send.chat {
 			return "", errUnnamedSend
 		}
-		if err := q.SentPart(ctx, coredb.SentPartParams{SourceID: formatSourceID(part.message), Part: part.part,
+		if err := q.MarkPartSent(ctx, coredb.MarkPartSentParams{SourceID: formatSourceID(part.message), Part: part.part,
 			Sent: corev1.MessageStatus_MESSAGE_STATUS_SENT, Rowid: send.rowid, ChatID: send.chat, Pending: pending,
 			Waiting: waiting}); err != nil {
 			return "", err

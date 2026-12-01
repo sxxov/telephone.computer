@@ -144,7 +144,7 @@ func (c *Connector) SendBridgeStatus(ctx context.Context, state *status.BridgeSt
 	connected := state.StateEvent == status.StateConnected || state.StateEvent == status.StateBackfilling
 	waits := false
 	err := c.write(ctx, "bridge status", func(q *coredb.Queries) error {
-		account, err := q.Account(ctx, coredb.AccountParams{Network: c.readNetworkID(), LoginID: string(state.RemoteID)})
+		account, err := q.ReadAccount(ctx, coredb.ReadAccountParams{Network: c.readNetworkID(), LoginID: string(state.RemoteID)})
 		if err != nil {
 			return err
 		}
@@ -153,7 +153,7 @@ func (c *Connector) SendBridgeStatus(ctx context.Context, state *status.BridgeSt
 			return err
 		}
 		_, waiting := store.ReadOutboxStatuses()
-		_, err = q.NextWaitingSend(ctx, coredb.NextWaitingSendParams{Network: c.readNetworkID(),
+		_, err = q.FindNextWaitingSend(ctx, coredb.FindNextWaitingSendParams{Network: c.readNetworkID(),
 			LoginID: string(state.RemoteID), Waiting: waiting})
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil

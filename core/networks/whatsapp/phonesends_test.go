@@ -102,7 +102,7 @@ func chatParts(t *testing.T, started started, chat int64) []coredb.Message {
 	var parts []coredb.Message
 	if err := started.store.Read(t.Context(), func(q *coredb.Queries) error {
 		var err error
-		parts, err = q.ChatParts(t.Context(), chat)
+		parts, err = q.ListChatParts(t.Context(), chat)
 		return err
 	}); err != nil {
 		t.Fatal(err)

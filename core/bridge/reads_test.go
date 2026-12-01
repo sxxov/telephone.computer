@@ -174,7 +174,7 @@ func TestAReadBridgev2FailsOnReturnsNoneOfItsText(t *testing.T) {
 	// A chat whose portal bridgev2 has yet to load, so it looks it up in its database, which is closed.
 	var chat int64
 	if err := s.Write(t.Context(), func(q *coredb.Queries) error {
-		account, err := q.Account(t.Context(), coredb.AccountParams{Network: testNetwork, LoginID: string(login)})
+		account, err := q.ReadAccount(t.Context(), coredb.ReadAccountParams{Network: testNetwork, LoginID: string(login)})
 		if err != nil {
 			return err
 		}

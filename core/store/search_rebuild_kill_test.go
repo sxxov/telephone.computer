@@ -25,7 +25,7 @@ func TestSearchRebuildResumesAfterAProcessKill(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "core.sqlite")
 			var rowids []int64
 			if _, child := killer.ParseChild(t.Name()); !child {
-				messages := numbered(130)
+				messages := makeNumbered(130)
 				messages[0].Text, messages[6].Text, messages[129].Text = "matchword", "matchword", "matchword"
 				rowids = seedPendingSearch(t, path, messages)
 			}

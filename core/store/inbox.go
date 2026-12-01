@@ -19,7 +19,7 @@ const inboxLimit = 1000
 
 // inboxFilters is how each filter picks the list's chats. An unset filter, the field's default, picks every chat that
 // is not archived, as INBOX_FILTER_ALL does.
-var inboxFilters = map[corev1.InboxFilter]coredb.InboxParams{
+var inboxFilters = map[corev1.InboxFilter]coredb.ListInboxParams{
 	corev1.InboxFilter_INBOX_FILTER_UNREAD:   {UnreadOnly: true},
 	corev1.InboxFilter_INBOX_FILTER_GROUPS:   {GroupsOnly: true},
 	corev1.InboxFilter_INBOX_FILTER_ARCHIVED: {Archived: true},
@@ -40,14 +40,14 @@ func (s *Store) ObserveInbox(ctx context.Context, req *corev1.ObserveInboxReques
 	params.NoStatus, params.Limit = noStatus.(string), inboxLimit
 	return Observe(ctx, s, func(ctx context.Context, q *coredb.Queries, now time.Time) ([]*corev1.InboxRow,
 		time.Time, error) {
-		chats, err := q.Inbox(ctx, params)
+		chats, err := q.ListInbox(ctx, params)
 		if err != nil {
 			return nil, time.Time{}, err
 		}
 		rows := make([]*corev1.InboxRow, len(chats))
 		var changes time.Time
 		for i, chat := range chats {
-			if rows[i], err = inboxRow(chat, networks, now); err != nil {
+			if rows[i], err = buildInboxRow(chat, networks, now); err != nil {
 				return nil, time.Time{}, err
 			}
 			changes = pickEarlierChatChange(changes, findChatMuteEnd(chat.MutedUntil, now))
@@ -56,13 +56,13 @@ func (s *Store) ObserveInbox(ctx context.Context, req *corev1.ObserveInboxReques
 	}, corev1.NewObserveInboxResponse, send)
 }
 
-// inboxRow is a chat as the list draws it at now. Its title is the chat's own, which bridgev2 keeps as the source
-// names it (a direct chat's as its person's), and its initials are the title's. Its preview names the sender in a
-// group alone. It is muted while its mute has not ended.
-func inboxRow(chat coredb.InboxRow, networks map[string]string, now time.Time) (*corev1.InboxRow, error) {
-	row := &corev1.InboxRow{Key: chat.Key, Title: chat.Title, Initials: initials(chat.Title), Avatar: chat.Avatar,
+// buildInboxRow returns a chat as the list draws it at now. Its title is the chat's own, which bridgev2 keeps as the
+// source names it (a direct chat's as its person's), and its initials are the title's. Its preview names the sender in
+// a group alone. It is muted while its mute has not ended.
+func buildInboxRow(chat coredb.ListInboxRow, networks map[string]string, now time.Time) (*corev1.InboxRow, error) {
+	row := &corev1.InboxRow{Key: chat.Key, Title: chat.Title, Initials: deriveInitials(chat.Title), Avatar: chat.Avatar,
 		AccountKey: canon.FormatAccountKey(chat.Network, chat.LoginID), NetworkName: networks[chat.Network],
-		Kind: chatKind(chat.Direct), Unread: uint32(chat.Unread), MarkedUnread: chat.MarkedUnread, Pinned: chat.Pinned,
+		Kind: classifyChat(chat.Direct), Unread: uint32(chat.Unread), MarkedUnread: chat.MarkedUnread, Pinned: chat.Pinned,
 		Archived: chat.Archived, Muted: !findChatMuteEnd(chat.MutedUntil, now).IsZero(),
 		Preview: &corev1.InboxPreview{Preview: &corev1.InboxPreview_Empty_{Empty: &corev1.InboxPreview_Empty{}}}}
 	if chat.SortTs > 0 {
@@ -75,7 +75,7 @@ func inboxRow(chat coredb.InboxRow, networks map[string]string, now time.Time) (
 	if chat.Direct {
 		senderName = ""
 	}
-	summary, err := summaryOf(senderName, chat.FromMe, chat.Text, chat.MediaJson, chat.Deleted)
+	summary, err := buildSummary(senderName, chat.FromMe, chat.Text, chat.MediaJson, chat.Deleted)
 	if err != nil {
 		return nil, err
 	}

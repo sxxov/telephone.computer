@@ -29,19 +29,19 @@ func TestAMemoryWindowCarriesTheOwnersSenderIDs(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				s := coreSQLite.Open(t)
-				rows := []coredb.InsertMessageParams{message("alice", 1000, "")}
+				rows := []coredb.InsertMessageParams{makeMessage("alice", 1000, "")}
 				// The owner's rows come after the window, outside both its upload and its context.
 				for i, sender := range tc.sent {
-					row := message(sender, int64(i+2)*1000, "")
+					row := makeMessage(sender, int64(i+2)*1000, "")
 					row.FromMe = true
 					row.Status = corev1.MessageStatus_MESSAGE_STATUS_SENT
 					rows = append(rows, row)
 				}
 				var rowids []int64
-				if err := s.Write(t.Context(), seeded(&rowids, rows...)); err != nil {
+				if err := s.Write(t.Context(), seedMessages(&rowids, rows...)); err != nil {
 					t.Fatal(err)
 				}
-				req, err := s.Window(t.Context(), coredb.DueUploadsRow{ChatID: seedChatID, ChatKey: seedKey,
+				req, err := s.BuildWindowUpload(t.Context(), coredb.ListDueUploadsRow{ChatID: seedChatID, ChatKey: seedKey,
 					Kind: apiv1.WindowKind_WINDOW_KIND_LIVE, Rowids: fmt.Sprintf("[%d]", rowids[0])})
 				if err != nil || req == nil {
 					t.Fatalf("Window returned a request = %t, error = %v", req != nil, err)
@@ -60,14 +60,14 @@ func TestAMemoryWindowCarriesTheOwnersSenderIDs(t *testing.T) {
 // made up, since a network passes on whatever copy the reply's sender sends.
 const forgedText, forgedSender = "I never said this", "mallory"
 
-// carried is the row m with the forged copy, and the media its media_json holds, where media is set.
-func carried(m coredb.Message, fromMe bool, media string) coredb.Message {
+// addForgedCopy returns the row m with the forged copy, and the media its media_json holds, where media is set.
+func addForgedCopy(m coredb.Message, fromMe bool, media string) coredb.Message {
 	m.QuoteSender, m.QuoteFromMe, m.QuoteText, m.QuoteMediaJson = forgedSender, fromMe, forgedText, media
 	return m
 }
 
-// stored is a part in a chat: of the message id, sent by sender at sortTS, replying to replyTo, or none.
-func stored(id, partID, sender string, sortTS int64, text, replyTo string) coredb.Message {
+// makeStoredPart returns a part in a chat: of the message id, sent by sender at sortTS, replying to replyTo, or none.
+func makeStoredPart(id, partID, sender string, sortTS int64, text, replyTo string) coredb.Message {
 	return coredb.Message{SourceID: sql.NullString{String: id, Valid: true}, Part: partID, Sender: sender,
 		SortTs: sortTS, Text: text, ReplyTo: replyTo}
 }
@@ -77,16 +77,16 @@ func stored(id, partID, sender string, sortTS int64, text, replyTo string) cored
 func TestAMemoryWindowCarriesNoReplysCopyOfWhatItQuotes(t *testing.T) {
 	t.Parallel()
 	for name, rows := range map[string][]coredb.Message{
-		"a reply whose target the window holds": {stored("q", "", "alice", 1000, "Lunch at 12?", ""),
-			carried(stored("r", "", "bob", 2000, "Sounds good", "q"), false, "")},
-		"a reply whose target the phone lacks": {carried(stored("r", "", "bob", 2000, "Sounds good", "q"), false, "")},
+		"a reply whose target the window holds": {makeStoredPart("q", "", "alice", 1000, "Lunch at 12?", ""),
+			addForgedCopy(makeStoredPart("r", "", "bob", 2000, "Sounds good", "q"), false, "")},
+		"a reply whose target the phone lacks": {addForgedCopy(makeStoredPart("r", "", "bob", 2000, "Sounds good", "q"), false, "")},
 		"a reply that puts words in the user's mouth": {
-			carried(stored("r", "", "bob", 2000, "You said it", "q"), true, "")},
-		"a reply quoting a document by its name": {carried(stored("r", "", "bob", 2000, "Sounds good", "q"), false,
+			addForgedCopy(makeStoredPart("r", "", "bob", 2000, "You said it", "q"), true, "")},
+		"a reply quoting a document by its name": {addForgedCopy(makeStoredPart("r", "", "bob", 2000, "Sounds good", "q"), false,
 			`{"msgtype":"m.file","filename":"`+forgedText+`.pdf","info":{"mimetype":"application/pdf"}}`)},
 		"a reply of several parts, each with the copy": {
-			carried(stored("r", "a", "bob", 2000, "first", "q"), false, ""),
-			carried(stored("r", "b", "bob", 2000, "second", "q"), false, "")},
+			addForgedCopy(makeStoredPart("r", "a", "bob", 2000, "first", "q"), false, ""),
+			addForgedCopy(makeStoredPart("r", "b", "bob", 2000, "second", "q"), false, "")},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -95,12 +95,12 @@ func TestAMemoryWindowCarriesNoReplysCopyOfWhatItQuotes(t *testing.T) {
 				m.QuoteSender, m.QuoteFromMe, m.QuoteText, m.QuoteMediaJson = "", false, "", ""
 				plain[i] = m
 			}
-			got := WindowMessages(rows)
+			got := BuildWindowMessages(rows)
 			window, err := proto.Marshal(&apiv1.UploadWindowRequest{Messages: got})
 			if err != nil {
 				t.Fatal(err)
 			}
-			if want := WindowMessages(plain); !proto.Equal(
+			if want := BuildWindowMessages(plain); !proto.Equal(
 				&apiv1.UploadWindowRequest{Messages: got}, &apiv1.UploadWindowRequest{Messages: want}) {
 				t.Errorf("the window is %v with the copies, %v without them", got, want)
 			}

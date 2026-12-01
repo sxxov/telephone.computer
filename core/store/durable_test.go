@@ -22,7 +22,7 @@ func TestAWriteThatReturnedSurvivesKillMinus9(t *testing.T) {
 			t.Fatal(err)
 		}
 		var rowids []int64
-		if err := s.Write(context.Background(), seeded(&rowids, message("alice", 1000, "kept"))); err != nil {
+		if err := s.Write(context.Background(), seedMessages(&rowids, makeMessage("alice", 1000, "kept"))); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -37,7 +37,7 @@ func TestAWriteThatReturnedSurvivesKillMinus9(t *testing.T) {
 	})
 	var texts []string
 	if err := s.Read(t.Context(), func(q *coredb.Queries) error {
-		rows, err := q.TimelineAtOrBefore(context.Background(), coredb.TimelineAtOrBeforeParams{
+		rows, err := q.ListTimelineAtOrBefore(context.Background(), coredb.ListTimelineAtOrBeforeParams{
 			ChatKey: seedKey, SortTs: newest.SortTs, Seq: newest.Seq, Limit: 10})
 		for _, row := range rows {
 			texts = append(texts, row.Text)
