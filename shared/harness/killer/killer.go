@@ -62,10 +62,10 @@ func Crash(t testing.TB, arg string, child func(t testing.TB, arg string)) {
 		if t.Failed() {
 			t.FailNow()
 		}
-		if err := syscall.Kill(os.Getpid(), syscall.SIGKILL); err != nil {
+		if err := CrashNow(); err != nil {
 			t.Fatalf("killer: %v", err)
 		}
-		select {} // SIGKILL ends the process before this returns
+		return
 	}
 	args := BuildChildArgs(t.Name(), arg)
 	if timed, ok := t.(interface{ Deadline() (time.Time, bool) }); ok {
@@ -81,6 +81,16 @@ func Crash(t testing.TB, arg string, child func(t testing.TB, arg string)) {
 		}
 	}
 	t.Errorf("killer: the child ended with %v, not by SIGKILL; its output:\n%s", err, out)
+}
+
+// CrashNow sends SIGKILL to the child process at the point the test is exercising.
+// A successful signal request can return before the process dies. Blocking here keeps the caller from
+// finishing the work the test means to interrupt.
+func CrashNow() error {
+	if err := syscall.Kill(os.Getpid(), syscall.SIGKILL); err != nil {
+		return err
+	}
+	select {}
 }
 
 // buildPattern is the -test.run buildPattern that matches the test named name alone, each level of a subtest anchored

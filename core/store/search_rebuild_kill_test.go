@@ -3,9 +3,7 @@
 package store
 
 import (
-	"os"
 	"path/filepath"
-	"syscall"
 	"testing"
 
 	"telephone.computer/shared/harness/encoder"
@@ -38,7 +36,7 @@ func TestSearchRebuildResumesAfterAProcessKill(t *testing.T) {
 					if tc.cursor == 0 && format == 8 {
 						calls++
 						if calls == 3 {
-							if err := syscall.Kill(os.Getpid(), syscall.SIGKILL); err != nil {
+							if err := killer.CrashNow(); err != nil {
 								t.Error(err)
 							}
 						}

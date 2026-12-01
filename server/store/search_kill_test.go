@@ -3,9 +3,7 @@
 package store
 
 import (
-	"os"
 	"path/filepath"
-	"syscall"
 	"testing"
 
 	"telephone.computer/server/store/tenant"
@@ -38,7 +36,7 @@ func TestAMemorySearchRebuildResumesAfterAProcessKill(t *testing.T) {
 				calls := 0
 				f := openSearchFixture(t, path, migrations, func(format int64) {
 					if calls++; tc.cursor == 0 && format == 8 && calls == 3 {
-						if err := syscall.Kill(os.Getpid(), syscall.SIGKILL); err != nil {
+						if err := killer.CrashNow(); err != nil {
 							t.Error(err)
 						}
 					}

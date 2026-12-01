@@ -3,10 +3,8 @@
 package bridge
 
 import (
-	"os"
 	"path/filepath"
 	"reflect"
-	"syscall"
 	"testing"
 
 	"maunium.net/go/mautrix/bridgev2"
@@ -38,10 +36,9 @@ func TestASendTheProcessDiedDispatchingIsUnknownAtTheNextStart(t *testing.T) {
 		) {
 			if sends++; sends == 2 {
 				// The second send is on its way to the network when the process dies.
-				if err := syscall.Kill(os.Getpid(), syscall.SIGKILL); err != nil {
+				if err := killer.CrashNow(); err != nil {
 					t.Error(err)
 				}
-				select {}
 			}
 			return &bridgev2.MatrixMessageResponse{DB: &database.Message{ID: "s1", SenderID: me.Sender,
 				Timestamp: at(9)}}, nil
