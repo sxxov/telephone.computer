@@ -25,6 +25,6 @@ nonisolated final class TallyTests: XCTestCase {
     }
 
     @MainActor private func makeTally() -> Tally {
-        Tally(screen: CGRect(x: 0, y: 0, width: 402, height: 874), bar: 189, drag: 437)
+        Tally(screen: CGRect(x: 0, y: 0, width: 402, height: 874), bar: 189, overlap: 248)
     }
 }

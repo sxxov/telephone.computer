@@ -48,7 +48,9 @@ struct CatalogueApp: App {
         }
         let page: AnyView
         if let board = Catalogue.boards.first(where: { $0.name == name }) {
-            page = AnyView(NavigationStack { BoardPage(board: board, audited: true) }.telephoneTheme())
+            // Contrast can stall on text under the catalogue's navigation chrome. A board opened on its own needs
+            // no navigation, and clipping the viewport keeps its contents clear of the status bar.
+            page = AnyView(BoardPage(board: board, audited: true).clipped().telephoneTheme())
         } else if let screen = CatalogueScreen.all.first(where: { $0.id == name }) {
             page = screen.view
         } else {

@@ -19,12 +19,10 @@ import CoreGraphics
     private let bar: CGFloat
     private let overlap: CGFloat
 
-    /// screen is the app's frame, bar the bottom of its navigation bar (the screen's top if it has none), and drag
-    /// how far each drag moves the page.
-    init(screen: CGRect, bar: CGFloat, drag: CGFloat) {
+    init(screen: CGRect, bar: CGFloat, overlap: CGFloat) {
         self.screen = screen
         self.bar = bar
-        overlap = screen.maxY - bar - drag
+        self.overlap = overlap
     }
 
     /// Counts finding, whose element is at frame on the screen (none if it names no element), on the page's first

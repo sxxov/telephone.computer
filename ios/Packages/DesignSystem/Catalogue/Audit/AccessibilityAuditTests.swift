@@ -19,14 +19,16 @@ nonisolated class AccessibilityAuditTests: XCTestCase {
         (.textClipped, "textClipped"), (.trait, "trait"),
     ]
 
-    /// The audit's passes on each screenful: first the types that look at the page as it is, then each that tries
-    /// other text sizes (clipped text, then Dynamic Type), which lays the page out again and leaves it moved, so the
-    /// first pass sees the screenful the drag left; one pass a type keeps each within the audit's time.
+    /// Contrast gets its own time budget. The checks that use the current screenful run before any that change
+    /// Dynamic Type, since those passes can move the page.
     static let passes: [XCUIAccessibilityAuditType] = {
         let asItIs: XCUIAccessibilityAuditType = [
-            .contrast, .elementDetection, .hitRegion, .sufficientElementDescription, .trait,
+            .elementDetection, .hitRegion, .sufficientElementDescription, .trait,
         ]
-        return [asItIs, .textClipped, XCUIAccessibilityAuditType.all.subtracting(asItIs).subtracting(.textClipped)]
+        return [
+            .contrast, asItIs, .textClipped,
+            XCUIAccessibilityAuditType.all.subtracting(asItIs).subtracting([.contrast, .textClipped]),
+        ]
     }()
 
     /// How many screenfuls a page may take: one still scrolling after them fails.
@@ -43,8 +45,8 @@ nonisolated class AccessibilityAuditTests: XCTestCase {
     }
 
     /// How many shards the audit is split into: one class each (AuditShard0 on), which xcodebuild's parallel testing
-    /// hands to Simulator clones as each comes free, as test:ios-l3 runs it; four times its workers, so no clone is
-    /// left with the slowest pages while the others wait.
+    /// hands to Simulator clones as each comes free. Smaller shards let a clone finish without waiting for another
+    /// to audit all the slow pages.
     static let shards = 12
 
     /// Audits shard's share of every page in every variant: every shards-th of them, from the shard-th.
@@ -87,24 +89,32 @@ nonisolated class AccessibilityAuditTests: XCTestCase {
         let bar = scroll.children(matching: .other)
             .matching(NSPredicate(format: "label BEGINSWITH %@", "Vertical scroll bar")).firstMatch
         let navigation = app.navigationBars.firstMatch
-        let tally = Tally(
-            screen: app.frame, bar: navigation.exists ? navigation.frame.maxY : app.frame.minY,
-            drag: (board ? scroll.frame.height : app.frame.height) * Self.drag)
+        let screen = board ? scroll.frame : app.frame
+        let top = navigation.exists ? max(screen.minY, navigation.frame.maxY) : screen.minY
+        let room = screen.maxY - top
+        let height = screen.height
         // A page that fits on the screen has nowhere to scroll: its bar says "1 page".
-        let fits = !bar.exists || (Int(bar.label.filter(\.isNumber)) ?? 0) <= 1
+        let fits = !board || !bar.exists || (Int(bar.label.filter(\.isNumber)) ?? 0) <= 1
+        let tallest = fits ? 0 : try Self.measureTallest(scroll, within: room)
+        guard let paging = Paging(room: room, tallest: tallest, longest: height * Self.longestDrag) else {
+            throw AuditError.tooTall(tallest)
+        }
+        let tally = Tally(screen: screen, bar: top, overlap: paging.overlap)
         var down = fits ? 100 : Self.readPercent(bar)
         var way: [Int] = [down]
         let clippingScrollBar = page == "CollectionTimeline" && variant.name == "largestText" ? bar : nil
         for screenful in 1...Self.screenfuls {
-            try auditScreenful(app, tally: tally, first: screenful == 1, clippingScrollBar: clippingScrollBar)
+            try XCTContext.runActivity(named: "Screenful \(screenful), \(down)% down") { _ in
+                try auditScreenful(app, tally: tally, first: screenful == 1, clippingScrollBar: clippingScrollBar)
+            }
             while let tall = tally.uncounted.popLast() {
-                let cut = "an element \(Int(tall)) pt tall is cut, more than screenfuls overlap"
-                XCTFail("\(page) in \(variant.name): \(cut): shorten AccessibilityAuditTests.drag")
+                let cut = "an element \(Int(tall)) pt tall is cut, more than the \(Int(paging.overlap)) pt overlap"
+                XCTFail("\(page) in \(variant.name): \(cut), tallest measured \(Int(tallest)) pt")
             }
             if down >= 100 {
                 return (tally, screenful)
             }
-            scrollDown(scroll)
+            scrollDown(scroll, by: paging.drag / height)
             let now = Self.readPercent(bar)
             way.append(now)
             if now <= down {
@@ -122,12 +132,15 @@ nonisolated class AccessibilityAuditTests: XCTestCase {
     ) throws {
         for types in Self.passes {
             var issues: [XCUIAccessibilityAuditIssue] = []
-            try app.performAccessibilityAudit(for: types) { issue in
-                issues.append(issue)
-                return true
+            let rules = Self.rules.filter { types.contains($0.type) }.map(\.name).joined(separator: ", ")
+            try XCTContext.runActivity(named: rules) { _ in
+                try app.performAccessibilityAudit(for: types) { issue in
+                    issues.append(issue)
+                    return true
+                }
             }
-            let observations = try issues.map(AuditObservation.init)
-            for observation in observations {
+            for issue in issues {
+                let observation = try AuditObservation(issue)
                 let finding = observation.finding
                 let frame = observation.element?.frame
                 if let clippingScrollBar, finding.rule == "textClipped" {
@@ -144,17 +157,29 @@ nonisolated class AccessibilityAuditTests: XCTestCase {
         Int((bar.value as? String ?? "").filter(\.isNumber)) ?? 0
     }
 
-    /// How far each drag moves the page, as a share of its scroll view's height: half, so two screenfuls overlap by
-    /// more than any element the audit flags is tall, and each is seen whole in one of them (Tally fails one that is
-    /// not).
-    static let drag: CGFloat = 0.5
+    private static let longestDrag: CGFloat = 0.5
+
+    /// The board's stack includes offscreen elements. Anonymous containers and scroll bars can span the page.
+    @MainActor private static func measureTallest(_ scroll: XCUIElement, within room: CGFloat) throws -> CGFloat {
+        var tallest: CGFloat = 0
+        var unread: [any XCUIElementSnapshot] = [try scroll.snapshot()]
+        while let element = unread.popLast() {
+            unread += element.children
+            let bar = element.label.hasPrefix("Vertical scroll bar") || element.label.hasPrefix("Horizontal scroll bar")
+            let container = element.label.isEmpty && (element.elementType == .other || !element.children.isEmpty)
+            if element.frame.height < room, !bar, !container {
+                tallest = max(tallest, element.frame.height)
+            }
+        }
+        return tallest
+    }
 
     /// Drags the page down by drag of its height on the strip the app lays down its left edge when it shows a page
     /// alone (BoardPage), which scrolls the page itself by the drag's length: a sample's own sheet or list takes a
     /// drag on the page.
-    @MainActor private func scrollDown(_ scroll: XCUIElement) {
-        let start = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.004, dy: 0.5 + Self.drag / 2))
-        let end = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.004, dy: 0.5 - Self.drag / 2))
+    @MainActor private func scrollDown(_ scroll: XCUIElement, by share: CGFloat) {
+        let start = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.004, dy: 0.5 + share / 2))
+        let end = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.004, dy: 0.5 - share / 2))
         start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.1)
     }
 
@@ -182,11 +207,13 @@ nonisolated class AccessibilityAuditTests: XCTestCase {
 enum AuditError: LocalizedError {
     case notDrawn
     case noElementIdentity
+    case tooTall(CGFloat)
 
     var errorDescription: String? {
         switch self {
         case .notDrawn: "The board's scroll view did not appear"
         case .noElementIdentity: "XCTest did not expose the audit element's identity in its query diagnostics"
+        case .tooTall(let height): "An element \(Int(height)) pt tall leaves no room to page"
         }
     }
 }
