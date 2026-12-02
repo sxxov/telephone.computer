@@ -1,0 +1,39 @@
+// Package inbox serves InboxService: the chat list across every login, from core.sqlite. It reads what Start opened
+// through the functions New is given, so it makes no lifecycle call.
+package inbox
+
+import (
+	"context"
+
+	corev1 "telephone.computer/core/api/gen/core/v1"
+	"telephone.computer/core/store"
+)
+
+// Service is InboxService over what its reads return. Its methods are safe to call concurrently.
+type Service struct {
+	// UnimplementedInboxService fails each method whose machinery is not built yet with errors.ErrUnsupported, so an
+	// app sees the gap at once; each method gains its own definition here when its machinery lands.
+	corev1.UnimplementedInboxService
+	// loadStore returns core.sqlite, or the lifecycle's ErrNotStarted before Start.
+	loadStore func() (*store.Store, error)
+	// listNetworkNames names each network the core runs, by its id.
+	listNetworkNames func() map[string]string
+}
+
+// New makes the inbox service, which reads through loadStore and listNetworkNames.
+func New(loadStore func() (*store.Store, error), listNetworkNames func() map[string]string) *Service {
+	return &Service{loadStore: loadStore, listNetworkNames: listNetworkNames}
+}
+
+// ObserveInbox sends the complete first snapshot of the chat list from core.sqlite, then its keyed changes as writes
+// commit and as timed mutes end, until ctx ends. Each row's network is named as the connector the core runs for it
+// names itself.
+func (s *Service) ObserveInbox(ctx context.Context, req *corev1.ObserveInboxRequest,
+	send func(*corev1.ObserveInboxResponse) error,
+) error {
+	st, err := s.loadStore()
+	if err != nil {
+		return err
+	}
+	return st.ObserveInbox(ctx, req, s.listNetworkNames(), send)
+}

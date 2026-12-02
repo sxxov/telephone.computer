@@ -1,10 +1,11 @@
-package core
+package contact
 
 import (
 	"context"
 	"database/sql"
 	"errors"
 	"io"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -17,6 +18,7 @@ import (
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/bridge"
 	"telephone.computer/core/harness/network"
+	"telephone.computer/core/store"
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/shared/canon"
 	"telephone.computer/shared/harness/templates"
@@ -62,24 +64,32 @@ func (a *addressBook) ResolveIdentifier(context.Context, string, bool) (*bridgev
 
 // The picker lists the contacts the login's connector lists through bridgev2's provisioning, people the phone has
 // never chatted with among them, each named as the connector names them, with their letters, and the list writes no
-// row for them; a query lists what the connector's search finds. A key that
-// names no login lists nobody.
+// row for them; a query lists what the connector's search finds. A key that names no login lists nobody, and before
+// Start the picker fails as the store's load does.
 func TestThePickerListsALoginsContactsAsItsConnectorNamesThem(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		c := New(nil, nil, nil)
+		errNotStarted := errors.New("not started")
+		unstarted := New(func() (*store.Store, error) { return nil, errNotStarted },
+			func() (*bridgev2.Bridge, error) { return nil, errNotStarted })
 		request := &corev1.ObserveContactsRequest{}
-		if err := c.ObserveContacts(t.Context(), request, nil); !errors.Is(err, ErrNotStarted) {
-			t.Fatalf("ObserveContacts before Start: %v, want ErrNotStarted", err)
+		if err := unstarted.ObserveContacts(t.Context(), request, nil); !errors.Is(err, errNotStarted) {
+			t.Fatalf("ObserveContacts before Start: %v, want the load's error", err)
 		}
-		if _, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir()}); err != nil {
+		s, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "core.sqlite"))
+		if err != nil {
 			t.Fatal(err)
 		}
+		defer func() {
+			if err := s.Close(); err != nil {
+				t.Error(err)
+			}
+		}()
 		book := &addressBook{names: map[networkid.UserID]string{"111": "Aisyah Rahman", "222": "Bobby"}}
 		testnet := &network.Connector{ID: "testnet",
 			Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return book }}
 		logger := logging.New(io.Discard)
-		built, err := bridge.Build(templates.Empty.Open(t), bridge.New(c.store.Load(), t.TempDir(), logger), testnet,
+		built, err := bridge.Build(templates.Empty.Open(t), bridge.New(s, t.TempDir(), logger), testnet,
 			bridge.BuildConfig(), logger)
 		if err != nil {
 			t.Fatal(err)
@@ -90,7 +100,7 @@ func TestThePickerListsALoginsContactsAsItsConnectorNamesThem(t *testing.T) {
 		}
 		defer br.Stop()
 		book.br = br.Bridge
-		c.bridge.Store(br.Bridge)
+		c := New(func() (*store.Store, error) { return s, nil }, func() (*bridgev2.Bridge, error) { return br.Bridge, nil })
 		for name, tc := range map[string]struct {
 			account, query          string
 			names, initials, detail []string
@@ -123,14 +133,11 @@ func TestThePickerListsALoginsContactsAsItsConnectorNamesThem(t *testing.T) {
 		}
 		// The list updates no ghost, so Aisyah, whom only the list names, has no person row: she is drawn from it.
 		var aisyah error
-		if err := c.store.Load().Read(t.Context(), func(q *coredb.Queries) error {
+		if err := s.Read(t.Context(), func(q *coredb.Queries) error {
 			_, aisyah = q.ReadPerson(t.Context(), coredb.ReadPersonParams{Network: "testnet", ID: "111"})
 			return nil
 		}); err != nil || !errors.Is(aisyah, sql.ErrNoRows) {
 			t.Errorf("the listed contact's person row: %v (%v), want none", aisyah, err)
-		}
-		if err := c.Close(); err != nil {
-			t.Error(err)
 		}
 	})
 }

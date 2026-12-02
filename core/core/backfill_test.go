@@ -144,7 +144,7 @@ func TestAFullSyncResumesWhenTheCoreStartsAgain(t *testing.T) {
 			if command {
 				openChat(t, c)
 				time.Sleep(turn)
-				if _, err := c.SetHistorySync(t.Context(), &corev1.SetHistorySyncRequest{
+				if _, err := c.Services.Chat.SetHistorySync(t.Context(), &corev1.SetHistorySyncRequest{
 					ChatKey: canon.FormatChatKey("testnet", "login", "chat"), Sync: corev1.HistorySync_HISTORY_SYNC_FULL,
 				}); err != nil {
 					t.Fatal(err)
@@ -196,7 +196,7 @@ func TestAChatWithNoHistoryShowsAnExactTotalAsItsConversationOpens(t *testing.T)
 		var mu sync.Mutex
 		var drawn []*corev1.ChatHistory
 		go func() {
-			_ = c.ObserveChat(ctx, &corev1.ObserveChatRequest{ChatKey: canon.FormatChatKey("testnet", "login", "chat")},
+			_ = c.Services.Chat.ObserveChat(ctx, &corev1.ObserveChatRequest{ChatKey: canon.FormatChatKey("testnet", "login", "chat")},
 				func(update *corev1.ObserveChatResponse) error {
 					mu.Lock()
 					defer mu.Unlock()
@@ -236,7 +236,7 @@ func TestAFullSyncBacksOffWhileItsBackfillsFail(t *testing.T) {
 		}
 		openChat(t, c)
 		time.Sleep(5 * time.Minute)
-		if _, err := c.SetHistorySync(t.Context(), &corev1.SetHistorySyncRequest{
+		if _, err := c.Services.Chat.SetHistorySync(t.Context(), &corev1.SetHistorySyncRequest{
 			ChatKey: canon.FormatChatKey("testnet", "login", "chat"), Sync: corev1.HistorySync_HISTORY_SYNC_FULL,
 		}); err != nil {
 			t.Fatal(err)

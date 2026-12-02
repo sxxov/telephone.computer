@@ -25,6 +25,7 @@ bypass
 canon
 catalogue
 catchall
+chat
 chats
 chime
 climb
@@ -32,6 +33,7 @@ collector
 command
 comments
 config
+contact
 content
 control
 core
@@ -68,6 +70,7 @@ https
 id
 identity
 image
+inbox
 ingest
 interceptors
 jank
