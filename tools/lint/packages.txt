@@ -29,6 +29,7 @@ chime
 climb
 collector
 command
+comments
 config
 content
 control
