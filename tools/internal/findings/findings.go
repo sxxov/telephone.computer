@@ -44,13 +44,6 @@ type Check struct {
 	Section string
 }
 
-// Options are the flags every baselined check takes.
-type Options struct {
-	DryRun, Verbose, Shrink, Yes bool
-	// Diff, when set, prints how the findings changed since that commit's baseline instead of judging them.
-	Diff string
-}
-
 // Run runs the check in root over patterns (go.work's modules when none), writes its verdict, and returns the exit
 // code: 0 when every finding is in the baseline and no entry is stale, 1 when not, 2 when the check could not run.
 func (c Check) Run(root string, patterns []string, opts Options, stdout, stderr io.Writer) int {

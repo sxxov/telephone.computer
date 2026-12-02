@@ -26,7 +26,7 @@ func main() {
 }
 
 func run(dir string, stdout, stderr io.Writer) error {
-	base, err := git.RunOutput(dir, "merge-base", "HEAD", "main")
+	base, err := git.ResolveMergeBase(dir, "main")
 	if err != nil {
 		return err
 	}

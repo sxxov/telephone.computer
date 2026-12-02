@@ -15,7 +15,6 @@ import (
 	"os"
 
 	"telephone.computer/tools/internal/findings"
-	"telephone.computer/tools/internal/git"
 	"telephone.computer/tools/internal/rules"
 	"telephone.computer/tools/internal/scope"
 	"telephone.computer/tools/internal/workspace"
@@ -33,21 +32,10 @@ go run ./tools/cmd/audit -shrink -yes lowers stale entries. Format: see tools/ba
 }
 
 func main() {
-	var opts findings.Options
-	diff := flag.Bool("diff", false, "print how each metric moved since the merge base with -base, and judge nothing")
-	base := flag.String("base", "main", "the branch -diff compares with, through its merge base")
-	flag.BoolVar(&opts.DryRun, "dry-run", false, "print the metrics and patterns, and count nothing")
-	flag.BoolVar(&opts.Verbose, "verbose", false, "also print the findings the baseline holds")
-	flag.BoolVar(&opts.Shrink, "shrink", false, "lower stale baseline entries to what is found (writes only with -yes)")
-	flag.BoolVar(&opts.Yes, "yes", false, "write the shrunk baseline")
-	flag.Parse()
-	if *diff {
-		mergeBase, err := git.RunOutput("", "merge-base", "HEAD", *base)
-		if err != nil {
-			fmt.Fprintln(os.Stderr, "audit:", err)
-			os.Exit(2)
-		}
-		opts.Diff = mergeBase
+	opts, err := findings.ParseOptions(".", flag.CommandLine, os.Args[1:])
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "audit:", err)
+		os.Exit(2)
 	}
 	code := check.Run(".", flag.Args(), opts, os.Stdout, os.Stderr)
 	if patches, err := scope.ListCarriedPatches("."); err != nil {
