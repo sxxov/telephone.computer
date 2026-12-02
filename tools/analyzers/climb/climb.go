@@ -1,8 +1,9 @@
-// Package climb reports a tools test's constant path whose ".." climbs out of the tools module. go test reruns a
-// cached test when a file it read changes only if the file lies inside the test's module, so a test that reads a file
-// above the module by such a path passes from the cache after that file changes. It reads the file by the path
-// fixture.FindOutside returns, and starts a walk of the repository, or a command run in it, at fixture.FindRepositoryRoot.
-// tools/internal/fixture, which implements both, is the one package that climbs: lint.yml spares it.
+// Package climb reports a tools test's constant path whose ".." climbs out of the tools module. go test reruns a cached
+// test when a file it read changes only if the file lies inside the test's module, so a test that reads a file above
+// the module by such a path passes from the cache after that file changes. It reads the file by the path
+// fixture.FindOutside returns, and starts a walk of the repository, or a command run in it, at
+// fixture.FindRepositoryRoot. tools/internal/fixture, which implements both, is the one package that climbs: lint.yml
+// spares it.
 package climb
 
 import (

@@ -124,8 +124,8 @@ func findHeldVariables(pass *analysis.Pass, files []*ast.File) map[types.Object]
 	return held
 }
 
-// isKeyed reports whether expr is a call to fixture.PrepareListed, or to the TempDir of testing's T, B, F or TB: a folder
-// outside the module, which go test keys on nothing in.
+// isKeyed reports whether expr is a call to fixture.PrepareListed, or to the TempDir of testing's T, B, F or TB: a
+// folder outside the module, which go test keys on nothing in.
 func isKeyed(pass *analysis.Pass, expr ast.Expr) bool {
 	call, ok := ast.Unparen(expr).(*ast.CallExpr)
 	if !ok {
