@@ -75,7 +75,6 @@ var leakyTypes = sync.OnceValues(func() ([]*types.Named, error) {
 	return listExportedTypes(pkg), nil
 })
 
-// listExportedTypes returns pkg's exported types, by name.
 func listExportedTypes(pkg *types.Package) []*types.Named {
 	var named []*types.Named
 	for _, name := range pkg.Scope().Names() {
