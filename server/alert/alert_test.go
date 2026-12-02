@@ -35,8 +35,8 @@ type state struct {
 func wrapDuration(d time.Duration) *time.Duration { return &d }
 
 // Each alert fires once it is past its limit and not at it, from what the first check, an Every after Run starts,
-// finds: the volume's use over DiskPercent, a set's copy older than its lag (control.db's ControlLag, the tenant files'
-// TenantsLag, a set never replicated counting from Run's start), the queue older than DeferredAge.
+// finds: the volume's use over DiskPercentMax, a set's copy older than its lag (control.db's ControlLagMax, the
+// tenant files' TenantsLagMax, a set never replicated counting from Run's start), the queue older than DeferredAgeMax.
 func TestEachAlertFiresPastItsLimit(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
@@ -44,23 +44,24 @@ func TestEachAlertFiresPastItsLimit(t *testing.T) {
 		log   []string // the lines the check logs; none when it logs nothing
 	}{
 		"every one at its limit": {state: state{
-			disk: alert.DiskPercent, control: wrapDuration(alert.ControlLag - alert.Every),
-			tenants: wrapDuration(alert.TenantsLag - alert.Every), deferred: alert.DeferredAge,
+			disk: alert.DiskPercentMax, control: wrapDuration(alert.ControlLagMax - alert.Every),
+			tenants: wrapDuration(alert.TenantsLagMax - alert.Every), deferred: alert.DeferredAgeMax,
 		}},
 		"never replicated, an Every after the start": {state: state{}},
 		"every one past its limit": {
 			state: state{
-				disk: alert.DiskPercent + 1, control: wrapDuration(alert.ControlLag - alert.Every + time.Second),
-				tenants: wrapDuration(alert.TenantsLag - alert.Every + time.Second), deferred: alert.DeferredAge + time.Second,
+				disk: alert.DiskPercentMax + 1, control: wrapDuration(alert.ControlLagMax - alert.Every + time.Second),
+				tenants:  wrapDuration(alert.TenantsLagMax - alert.Every + time.Second),
+				deferred: alert.DeferredAgeMax + time.Second,
 			},
 			log: []string{
-				sink.FormatLine(slog.LevelError, alert.DiskFull) + fmt.Sprintf(`,"percent":%d}`, alert.DiskPercent+1),
+				sink.FormatLine(slog.LevelError, alert.DiskFull) + fmt.Sprintf(`,"percent":%d}`, alert.DiskPercentMax+1),
 				sink.FormatLine(slog.LevelError, alert.Lags) + fmt.Sprintf(`,"set":%q,"age_s":%d}`, store.ControlFile,
-					(alert.ControlLag+time.Second)/time.Second),
+					(alert.ControlLagMax+time.Second)/time.Second),
 				sink.FormatLine(slog.LevelError, alert.Lags) + fmt.Sprintf(`,"set":%q,"age_s":%d}`, replica.TenantsSet,
-					(alert.TenantsLag+time.Second)/time.Second),
+					(alert.TenantsLagMax+time.Second)/time.Second),
 				sink.FormatLine(slog.LevelError, alert.Late) + fmt.Sprintf(`,"age_s":%d}`,
-					(alert.DeferredAge+time.Second)/time.Second),
+					(alert.DeferredAgeMax+time.Second)/time.Second),
 			},
 		},
 		"a disk that cannot be read": {
@@ -83,7 +84,7 @@ func TestEachAlertFiresPastItsLimit(t *testing.T) {
 				store.ControlFile:  {Through: through(tc.state.control)},
 				replica.TenantsSet: {Through: through(tc.state.tenants)},
 			}}
-			alert.Check(start.Add(alert.Every), start, tc.state.disk, tc.state.diskErr, status, tc.state.deferred,
+			alert.LogAlerts(start.Add(alert.Every), start, tc.state.disk, tc.state.diskErr, status, tc.state.deferred,
 				logging.New(log))
 			if len(tc.log) == 0 {
 				if out := log.String(); out != "" {
@@ -101,11 +102,11 @@ var control = templates.New(store.OpenControl)
 
 // Run first checks an Every after it starts, and then every Every. A set the replica has never copied lags from Run's
 // start, however long before it the replica was made: control.db's copy, never made, lags first at the first check
-// past ControlLag, by as long as Run has run. The data directory is not there, so every check logs that the volume's
+// past ControlLagMax, by as long as Run has run. The data directory is not there, so every check logs that the volume's
 // use is unreadable, and the log holds nothing else but the lag.
 func TestRunChecksEveryEveryFromItsStart(t *testing.T) {
 	t.Parallel()
-	past := alert.ControlLag/alert.Every + 1 // the first check past control.db's lag
+	past := alert.ControlLagMax/alert.Every + 1 // the first check past control.db's lag
 	lags := fmt.Sprintf(`"msg":%q,"set":%q`, alert.Lags, store.ControlFile)
 	for name, tc := range map[string]struct {
 		run    time.Duration // how long Run has run
@@ -114,7 +115,7 @@ func TestRunChecksEveryEveryFromItsStart(t *testing.T) {
 	}{
 		"one Every less 1 ns": {run: alert.Every - time.Nanosecond},
 		"one Every":           {run: alert.Every, checks: 1},
-		"the first check past ControlLag": {
+		"the first check past ControlLagMax": {
 			run: past * alert.Every, checks: int(past),
 			lag: fmt.Sprintf(`%s,"age_s":%d}`, lags, past*alert.Every/time.Second),
 		},
@@ -155,16 +156,16 @@ func TestRunChecksEveryEveryFromItsStart(t *testing.T) {
 
 // MeasureDisk reads the use of the file system that holds a directory as a whole percent, and fails on a directory that
 // does not exist and on a file system that reports no blocks, as a tmpfs with no size limit does.
-func TestDiskReadsTheVolumesUse(t *testing.T) {
+func TestMeasureDiskReadsTheVolumesUse(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	if percent, err := alert.MeasureDisk(dir); err != nil || percent < 0 || percent > 100 {
-		t.Errorf("Disk(%s) = %d, %v; want a percent", dir, percent, err)
+		t.Errorf("MeasureDisk(%s) = %d, %v; want a percent", dir, percent, err)
 	}
 	if _, err := alert.MeasureDisk(dir + "/missing"); err == nil {
-		t.Error("Disk of a missing directory succeeded")
+		t.Error("MeasureDisk of a missing directory succeeded")
 	}
-	if percent, err := alert.Use(&unix.Statfs_t{}); err == nil {
+	if percent, err := alert.MeasureBlocks(&unix.Statfs_t{}); err == nil {
 		t.Errorf("a file system that reports no blocks is %d%% in use, want an error", percent)
 	}
 }

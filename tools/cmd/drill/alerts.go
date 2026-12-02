@@ -22,10 +22,10 @@ import (
 	"telephone.computer/tools/cmd/drill/synthetic"
 )
 
-// alertWait bounds how long the drill waits for a step's alerts: control.db's copy lags alert.ControlLag before the
+// alertWait bounds how long the drill waits for a step's alerts: control.db's copy lags alert.ControlLagMax before the
 // next check, one each alert.Every, logs it, with two more checks' room for the pass in flight and the line's way to
 // fly logs.
-const alertWait = alert.ControlLag + 3*alert.Every
+const alertWait = alert.ControlLagMax + 3*alert.Every
 
 // notSent is server/sentry's line for a report Sentry did not take.
 const notSent = `"msg":"` + sentry.NotSent + `"`

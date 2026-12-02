@@ -1,5 +1,5 @@
 // Package alert raises the alerts RFC §7.10 lists beyond Fly's health check, the external uptime check and Sentry's
-// own: the data volume's use, each replicated set's lag, and the deferred queue's age. Every Every it logs an Error
+// own: the data volume's use, each replicated set's lag, and the deferred queue's age. At each Every it logs an Error
 // line for each one past its limit, which server/sentry reports, one per sentry.Every of each; a condition that lasts
 // goes on logging, so the log shows when it ended. It reads no database: the deferred queue's age is what the ticker's
 // query, made at least once per deferred.Interval, last read. A control.db pass slower than its interval is the
@@ -21,22 +21,16 @@ import (
 )
 
 const (
-	// Every is how often Run checks.
 	Every = time.Minute
-	// DiskPercent is the share of the data volume in use past which the disk alert fires, leaving room for the
-	// snapshots a pass writes before it uploads them (server/replica).
-	DiskPercent = 80
-	// ControlLag is how far control.db's copy may fall behind: six passes of replica.ControlEvery.
-	ControlLag = 6 * replica.ControlEvery
-	// TenantsLag is how far the tenant files' copy may fall behind: a copy as old as replica.TenantsEvery and two
-	// tenantsPass long passes is still on time.
-	TenantsLag = replica.TenantsEvery + 2*tenantsPass
-	// tenantsPass is how long a pass of the tenant files takes at most, rounded up: a pass copying 5,000 files took up
-	// to 89 s.
-	tenantsPass = 2 * time.Minute
-	// DeferredAge is how late the deferred queue may run: the longest backoff, so work that has failed through every
-	// retry fires it.
-	DeferredAge = deferred.BackoffMax
+	// DiskPercentMax leaves room for the snapshots a pass writes before it uploads them (server/replica).
+	DiskPercentMax = 80
+	ControlLagMax  = 6 * replica.ControlEvery
+	// TenantsLagMax keeps a copy as old as replica.TenantsEvery, with two of the longest passes after it, on time.
+	TenantsLagMax = replica.TenantsEvery + 2*tenantsPassMax
+	// tenantsPassMax is rounded up from the slowest pass measured: 89 s, copying 5,000 files.
+	tenantsPassMax = 2 * time.Minute
+	// DeferredAgeMax is the longest backoff, so only work that has failed through every retry fires it.
+	DeferredAgeMax = deferred.BackoffMax
 )
 
 // The alerts' messages, which the restore drill finds in the log.
@@ -46,9 +40,8 @@ const (
 	Late     = "deferred work is late"
 )
 
-// Run checks every Every, the first time an Every after it starts, until ctx ends: the use of the volume that holds
-// the data directory dir, how far copies has replicated each set, and the age of ticker's queue as of its last tick. A
-// set not yet replicated lags from Run's start.
+// Run first checks an Every after it starts, so a set not yet replicated lags from Run's start, not from boot. dir is
+// the data directory.
 func Run(ctx context.Context, dir string, copies *replica.Replica, ticker *deferred.Ticker, logger *slog.Logger) {
 	start := time.Now()
 	every := time.NewTicker(Every)
@@ -60,26 +53,24 @@ func Run(ctx context.Context, dir string, copies *replica.Replica, ticker *defer
 		case <-every.C:
 			now := time.Now()
 			percent, err := MeasureDisk(dir)
-			check(now, start, percent, err, copies.ReadStatus(), ticker.MeasureAge(now), logger)
+			logAlerts(now, start, percent, err, copies.ReadStatus(), ticker.MeasureAge(now), logger)
 		}
 	}
 }
 
-// check logs each alert past its limit at now, for a Run that started at start, from what it read: the data volume's
-// use in whole percent, or diskErr when it could not be read; status, how far each set is replicated; and age, the
-// deferred queue's.
-func check(now, start time.Time, percent int, diskErr error, status replica.Status, age time.Duration,
+// logAlerts takes what Run read as arguments, so a test can drive every limit without a volume, a bucket or a queue.
+func logAlerts(now, start time.Time, percent int, diskErr error, status replica.Status, age time.Duration,
 	logger *slog.Logger,
 ) {
 	if diskErr != nil {
 		logger.Error("data volume use unreadable", logging.Attr.LogErr(diskErr))
-	} else if percent > DiskPercent {
+	} else if percent > DiskPercentMax {
 		logger.Error(DiskFull, logging.Attr.LogPercent(percent))
 	}
 	for name, p := range status.Passes {
-		limit := TenantsLag
+		limit := TenantsLagMax
 		if name == store.ControlFile {
-			limit = ControlLag
+			limit = ControlLagMax
 		}
 		since := p.Through
 		if since.IsZero() {
@@ -89,7 +80,7 @@ func check(now, start time.Time, percent int, diskErr error, status replica.Stat
 			logger.Error(Lags, logging.Attr.LogSet(name), logging.Attr.LogAge(lag))
 		}
 	}
-	if age > DeferredAge {
+	if age > DeferredAgeMax {
 		logger.Error(Late, logging.Attr.LogAge(age))
 	}
 }
@@ -102,11 +93,10 @@ func MeasureDisk(dir string) (int, error) {
 	if err := unix.Statfs(dir, &st); err != nil {
 		return 0, err
 	}
-	return use(&st)
+	return measureBlocks(&st)
 }
 
-// use is the share of st's blocks in use, as MeasureDisk counts it.
-func use(st *unix.Statfs_t) (int, error) {
+func measureBlocks(st *unix.Statfs_t) (int, error) {
 	used := st.Blocks - st.Bfree
 	total := used + st.Bavail
 	if total == 0 {

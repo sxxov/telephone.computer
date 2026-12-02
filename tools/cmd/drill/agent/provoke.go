@@ -27,10 +27,10 @@ const (
 	// fillerName is the file in the data directory the late step fills the volume with: no set the replica copies
 	// holds it.
 	fillerName = ".drill-filler"
-	// fullPercent is how full the late step makes the volume: past alert.DiskPercent.
-	fullPercent = alert.DiskPercent + 5
-	// lateBy is how long ago the late step's work first fell due: past alert.DeferredAge.
-	lateBy = 2 * alert.DeferredAge
+	// fullPercent is how full the late step makes the volume: past alert.DiskPercentMax.
+	fullPercent = alert.DiskPercentMax + 5
+	// lateBy is how long ago the late step's work first fell due: past alert.DeferredAgeMax.
+	lateBy = 2 * alert.DeferredAgeMax
 	// slowCopy is how long a pass may take to copy control.db at the slow step's size, rounded up: the drill's slow
 	// passes copied up to 84 MB in 18 s, about 28 s at the whole filler's 126 MB.
 	slowCopy = 30 * time.Second
@@ -43,7 +43,7 @@ const (
 //   - slow grows control.db, so its next copy is slower than its interval;
 //   - late makes the replica's snapshot folder unusable to the server, so every copy fails and the copy falls behind,
 //     then schedules deferred work first due lateBy ago that fails each time it runs, a change the next pass fails
-//     to copy, and fills the volume past alert.DiskPercent;
+//     to copy, and fills the volume past alert.DiskPercentMax;
 //   - undo makes the snapshot folder usable again, puts the late work off for a year, empties the volume of the
 //     filler, and waits until every change before it is in the bucket, so no pass is copying when the drill purges.
 //
