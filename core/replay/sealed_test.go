@@ -328,6 +328,54 @@ func TestASealedPayloadWhoseOriginalWasNotSeenStaysKeyedBytes(t *testing.T) {
 	}
 }
 
+// A poll vote holds hashes of the poll's options, which no longer match once the options are filler, and no case has
+// recorded an event's or a poll's edit: each stays keyed bytes, though the scrubber saw the secret that opens it.
+func TestAPollVoteAndAnEventsOrAPollsEditStayKeyedBytes(t *testing.T) {
+	t.Parallel()
+	original := makeOriginalMessage(peerLID, ownLID, true)
+	seal := func(useCase whatsmeow.MsgSecretType) []byte {
+		key, data := whatsmeow.GenerateMsgSecretKey(useCase, original.Info.Sender, original.Info.ID,
+			original.Info.Sender, original.Message.GetMessageContextInfo().GetMessageSecret())
+		sealed, err := gcmutil.Encrypt(key, realIV, []byte("an option's hash, or an edit"), data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sealed
+	}
+	edit := func(kind waE2E.SecretEncryptedMessage_SecretEncType, useCase whatsmeow.MsgSecretType) *waE2E.Message {
+		return &waE2E.Message{SecretEncryptedMessage: &waE2E.SecretEncryptedMessage{
+			TargetMessageKey: makeChangeKey(original), EncPayload: seal(useCase), EncIV: realIV, SecretEncType: kind.Enum(),
+		}}
+	}
+	vote := &waE2E.Message{PollUpdateMessage: &waE2E.PollUpdateMessage{
+		PollCreationMessageKey: makeChangeKey(original),
+		Vote:                   &waE2E.PollEncValue{EncPayload: seal(whatsmeow.EncSecretPollVote), EncIV: realIV},
+	}}
+	for name, change := range map[string]*waE2E.Message{
+		"a poll vote":   vote,
+		"an event edit": edit(waE2E.SecretEncryptedMessage_EVENT_EDIT, whatsmeow.EncSecretEventEdit),
+		"a poll's edit": edit(waE2E.SecretEncryptedMessage_POLL_EDIT, whatsmeow.EncSecretPollEdit),
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			scrubber := NewScrubber(testKey, testBase)
+			scrubber.Scrub(original)
+			in := &events.Message{Info: types.MessageInfo{MessageSource: original.Info.MessageSource, ID: "3EB0F6E5D4C3B2A1F0E9"}, Message: change}
+			out := scrubber.Scrub(in).(*events.Message).Message
+			if sealed := scrubber.Report()[string(sealedAgain)+" "+sealedPayloadPath]; sealed != 0 {
+				t.Errorf("the report counts %d payloads sealed again, want none", sealed)
+			}
+			payload, scrubbed := change.GetSecretEncryptedMessage().GetEncPayload(), out.GetSecretEncryptedMessage().GetEncPayload()
+			if change.GetPollUpdateMessage() != nil {
+				payload, scrubbed = change.GetPollUpdateMessage().GetVote().GetEncPayload(), out.GetPollUpdateMessage().GetVote().GetEncPayload()
+			}
+			if !reflect.DeepEqual(scrubbed, scrubber.mapSecretBytes(payload)) {
+				t.Error("the payload is not keyed bytes of itself")
+			}
+		})
+	}
+}
+
 // The review opens a sealed payload with the secret its original's line carries and checks the content as it checks
 // any message: content sealed raw under a scrubbed recording's secret is an anomaly, as it would be anywhere else.
 func TestTheReviewChecksWhatASealedPayloadHolds(t *testing.T) {

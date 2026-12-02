@@ -82,6 +82,45 @@ func TestARecordingConnectorsClientRecordsEachEventUnderTheRecordingsOwnKey(t *t
 	}
 }
 
+// A key shared by two recordings would link their mapped ids, and one written down would reverse them: each tap draws
+// its own, which neither recording holds, so the same message is mapped apart in each.
+func TestEachRecordingIsScrubbedUnderAKeyOfItsOwn(t *testing.T) {
+	t.Parallel()
+	entries, err := replay.ReadRecording(bytes.NewReader(recordings.ReadCase(t, "whatsapp", "phone-sends")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	record := func() string {
+		connector := &wa.WhatsAppConnector{}
+		var out bytes.Buffer
+		tap, err := StartRecorderTap(connector, &out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		hook := wa.NewMC(nil, &wa.WhatsAppClient{Main: connector})
+		for _, entry := range entries {
+			if entry.Kind == replay.KindEvent {
+				hook.OnWhatsAppEvent(entry.Decoded)
+			}
+		}
+		tap.Close()
+		recorded, err := replay.ReadRecording(&out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, entry := range recorded {
+			if message, ok := entry.Decoded.(*events.Message); ok {
+				return message.Info.ID
+			}
+		}
+		t.Fatal("the recording holds no message")
+		return ""
+	}
+	if first, second := record(), record(); first == second {
+		t.Errorf("two recordings of one message mapped its id to %s alike", first)
+	}
+}
+
 // The connector's result for a Matrix event is recorded as the event's type, without its package, and the kind of its
 // error, never the error's text. Each of bridgev2's aliases of one generic type is named by its alias, so a replay can
 // tell a mute from a room tag, and the scrub keeps the name.

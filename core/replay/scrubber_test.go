@@ -155,6 +155,10 @@ func TestJIDsMapTheirUserAndKeepTheRest(t *testing.T) {
 			}
 		}
 	}
+	business := scrubber.Scrub(&waE2E.ContextInfo_BusinessMessageForwardInfo{BusinessOwnerJID: proto.String("60123456789@s.whatsapp.net")})
+	if strings.Contains(business.(*waE2E.ContextInfo_BusinessMessageForwardInfo).GetBusinessOwnerJID(), "60123456789") {
+		t.Error("a business owner JID survived")
+	}
 }
 
 // Text that ends like a JID is not one unless its user is in the JID
@@ -210,37 +214,112 @@ func TestAnEmojiFieldKeepsExactlyOneEmoji(t *testing.T) {
 	}
 }
 
-// An integer that reads as a real time is rebased whatever its field's
-// name, unless the field is a reviewed size; one with an id's name maps; a
-// time a signed 32-bit field cannot hold once rebased is zeroed.
-func TestIntegersThatReadAsTimesAreRebasedAndIDsMap(t *testing.T) {
+var realTime = time.Date(2025, 6, 1, 12, 0, 0, 0, time.UTC)
+
+// A field's name cannot hide a real time: a height or a certificate's expiry is moved as a pin's time is.
+func TestAnIntegerThatReadsAsARealTimeMovesOntoEpochWhateverItsName(t *testing.T) {
 	t.Parallel()
-	real := time.Date(2025, 6, 1, 12, 0, 0, 0, time.UTC)
 	scrubber := NewScrubber(testKey, testBase)
-	pinned := scrubber.Scrub(&waHistorySync.Conversation{Pinned: proto.Uint32(uint32(real.Unix()))}).(*waHistorySync.Conversation)
-	if want := uint32(Epoch.Add(real.Sub(testBase)).Unix()); pinned.GetPinned() != want {
-		t.Errorf("Conversation.pinned %d became %d, not %d", real.Unix(), pinned.GetPinned(), want)
+	pinned := scrubber.Scrub(&waHistorySync.Conversation{Pinned: proto.Uint32(uint32(realTime.Unix()))}).(*waHistorySync.Conversation)
+	if want := uint32(Epoch.Add(realTime.Sub(testBase)).Unix()); pinned.GetPinned() != want {
+		t.Errorf("Conversation.pinned %d became %d, not %d", realTime.Unix(), pinned.GetPinned(), want)
 	}
-	certificate := scrubber.Scrub(&waCert.NoiseCertificate_Details{
-		Expires: proto.Uint64(uint64(real.Unix())), Serial: proto.Uint32(4242),
-	}).(*waCert.NoiseCertificate_Details)
-	if certificate.GetExpires() == uint64(real.Unix()) || certificate.GetSerial() == 4242 {
-		t.Errorf("certificate details kept %d and %d", certificate.GetExpires(), certificate.GetSerial())
+	certificate := scrubber.Scrub(&waCert.NoiseCertificate_Details{Expires: proto.Uint64(uint64(realTime.Unix()))}).(*waCert.NoiseCertificate_Details)
+	if certificate.GetExpires() == uint64(realTime.Unix()) {
+		t.Errorf("a certificate's expiry kept %d", certificate.GetExpires())
 	}
-	business := scrubber.Scrub(&waE2E.ContextInfo_BusinessMessageForwardInfo{BusinessOwnerJID: proto.String("60123456789@s.whatsapp.net")})
-	if strings.Contains(business.(*waE2E.ContextInfo_BusinessMessageForwardInfo).GetBusinessOwnerJID(), "60123456789") {
-		t.Error("a business owner JID survived")
+	image := scrubber.Scrub(&waE2E.ImageMessage{Height: proto.Uint32(uint32(realTime.Unix()))}).(*waE2E.ImageMessage)
+	if image.GetHeight() == uint32(realTime.Unix()) {
+		t.Errorf("a height of a time's magnitude stayed %d", image.GetHeight())
 	}
-	image := scrubber.Scrub(&waE2E.ImageMessage{FileLength: proto.Uint64(1_500_000_000), Height: proto.Uint32(uint32(real.Unix()))}).(*waE2E.ImageMessage)
-	if image.GetFileLength() != 1_500_000_000 || image.GetHeight() == uint32(real.Unix()) {
-		t.Errorf("a 1.5 GB file's length became %d; a height of a time's size stayed %d", image.GetFileLength(), image.GetHeight())
+}
+
+// A 1.5 GB file's length is a time's magnitude in seconds; rebasing it would break the media a replay plays.
+func TestAFilesSizeStaysInAReviewedSizeFieldThoughItReadsAsATime(t *testing.T) {
+	t.Parallel()
+	image := NewScrubber(testKey, testBase).Scrub(&waE2E.ImageMessage{FileLength: proto.Uint64(1_500_000_000)}).(*waE2E.ImageMessage)
+	if image.GetFileLength() != 1_500_000_000 {
+		t.Errorf("a 1.5 GB file's length became %d", image.GetFileLength())
 	}
-	if got := scrubber.visitInteger(real.Unix(), field{path: "x.when", name: "when"}, math.MaxInt32); got != 0 {
+}
+
+func TestARealTimeItsFieldCannotHoldOnceRebasedIsZeroed(t *testing.T) {
+	t.Parallel()
+	if got := NewScrubber(testKey, testBase).visitInteger(realTime.Unix(), field{path: "x.when", name: "when"}, math.MaxInt32); got != 0 {
 		t.Errorf("a time in a signed 32-bit field became %d, which cannot be a rebased time", got)
 	}
+}
+
+func TestAnIntegerIDMapsTheSameInEveryField(t *testing.T) {
+	t.Parallel()
+	scrubber := NewScrubber(testKey, testBase)
 	if first, second := scrubber.visitInteger(100012345678901, field{name: "whatsappBizAcctFbid"}, 1<<63-1),
 		scrubber.visitInteger(100012345678901, field{name: "senderFbid"}, 1<<63-1); first == 100012345678901 || first != second {
 		t.Errorf("an fbid mapped to %d and %d: not a stable mapping", first, second)
+	}
+	certificate := scrubber.Scrub(&waCert.NoiseCertificate_Details{Serial: proto.Uint32(4242)}).(*waCert.NoiseCertificate_Details)
+	if certificate.GetSerial() == 4242 {
+		t.Error("a certificate's serial was kept")
+	}
+}
+
+// A count, a length, a duration or an enumeration is what a replay needs intact; the review, not the scrubber, flags
+// one that holds a phone number (TestTheReviewFlagsAPhoneSizedNumberOffTheStructureList).
+func TestAnIntegerOfNoIDTimeOrAmountStaysAsStructure(t *testing.T) {
+	t.Parallel()
+	scrubber := NewScrubber(testKey, testBase)
+	image := scrubber.Scrub(&waE2E.ImageMessage{Height: proto.Uint32(640), Width: proto.Uint32(480)}).(*waE2E.ImageMessage)
+	audio := scrubber.Scrub(&waE2E.AudioMessage{Seconds: proto.Uint32(42)}).(*waE2E.AudioMessage)
+	if image.GetHeight() != 640 || image.GetWidth() != 480 || audio.GetSeconds() != 42 {
+		t.Errorf("an image of 640 by 480 became %d by %d; 42 seconds of audio became %d",
+			image.GetHeight(), image.GetWidth(), audio.GetSeconds())
+	}
+}
+
+// A float holds a place or a measure, never structure a replay needs.
+func TestAFloatIsZeroed(t *testing.T) {
+	t.Parallel()
+	location := NewScrubber(testKey, testBase).Scrub(&waE2E.LocationMessage{
+		DegreesLatitude: proto.Float64(3.1390), DegreesLongitude: proto.Float64(101.6869),
+	}).(*waE2E.LocationMessage)
+	if location.GetDegreesLatitude() != 0 || location.GetDegreesLongitude() != 0 {
+		t.Errorf("a location became %f, %f", location.GetDegreesLatitude(), location.GetDegreesLongitude())
+	}
+}
+
+// Media keeps its shape, so a replay's download path still parses one: a WhatsApp URL keeps its scheme and host.
+func TestAHashAMediaURLAndADirectPathBecomeKeyedValuesOfTheirLength(t *testing.T) {
+	t.Parallel()
+	const (
+		host       = "https://mmg.whatsapp.net"
+		directPath = "/v/t62.7118-24/19283746_5647382910.enc?ccb=11-4&oh=01_Q5AaIRealToken&oe=6512A0B3"
+	)
+	in := &waE2E.ImageMessage{
+		URL: proto.String(host + directPath), DirectPath: proto.String(directPath),
+		FileSHA256: []byte("thirty-two bytes of a file's sha"), MediaKey: []byte("thirty-two bytes of a media key!"),
+	}
+	out := NewScrubber(testKey, testBase).Scrub(in).(*waE2E.ImageMessage)
+	for _, pair := range [][2]string{
+		{in.GetURL(), out.GetURL()}, {in.GetDirectPath(), out.GetDirectPath()},
+		{string(in.GetFileSHA256()), string(out.GetFileSHA256())}, {string(in.GetMediaKey()), string(out.GetMediaKey())},
+	} {
+		if pair[1] == pair[0] || len(pair[1]) != len(pair[0]) {
+			t.Errorf("%q became %q: not a keyed value of its length", pair[0], pair[1])
+		}
+	}
+	if !strings.HasPrefix(out.GetURL(), host+"/") || strings.Contains(out.GetURL(), "RealToken") {
+		t.Errorf("the media URL became %q", out.GetURL())
+	}
+}
+
+// A mention is a number in text; it maps as its JID's user does, so a scrubbed mention still names its member.
+func TestAMentionInTextMapsAsItsJIDDoes(t *testing.T) {
+	t.Parallel()
+	scrubber := NewScrubber(testKey, testBase)
+	member := scrubber.Scrub(types.NewJID("60123456789", types.DefaultUserServer)).(types.JID)
+	text := scrubber.Scrub(&waE2E.Message{Conversation: proto.String("ask @60123456789 first")}).(*waE2E.Message).GetConversation()
+	if !strings.Contains(text, "@"+member.User) {
+		t.Errorf("the mention became %q, which does not name %s", text, member.User)
 	}
 }
 
@@ -375,8 +454,28 @@ func TestAnIntegerWhoseNameHidesAnIDOrATimeGoesByItsPath(t *testing.T) {
 	}
 }
 
-// Bytes in a fixed-size array are key material like bytes in a slice.
-func TestByteArraysAreSecrets(t *testing.T) {
+// A reviewed rule names where a token may be kept, but the value decides: text or a number in a token's field is
+// content that landed there, and is scrubbed as content.
+func TestAKeptFieldKeepsOnlyAValueThatValidatesAsItsToken(t *testing.T) {
+	t.Parallel()
+	scrubber := NewScrubber(testKey, testBase)
+	code := field{path: "events.StreamError.Code", name: "Code", index: -1}
+	mime := field{path: "WAWebProtobufsE2E.ImageMessage.mimetype", name: "mimetype", index: -1}
+	for _, test := range []struct {
+		at    field
+		value string
+		kept  bool
+	}{
+		{code, "conflict", true}, {code, "see you at nine", false}, {code, "call-60123456789", false},
+		{mime, "image/jpeg", true}, {mime, "see you at nine", false},
+	} {
+		if got := scrubber.visitString(test.value, test.at); (got == test.value) != test.kept {
+			t.Errorf("%s %q became %q; kept should be %v", test.at.path, test.value, got, test.kept)
+		}
+	}
+}
+
+func TestAByteArrayBecomesKeyedBytesAsASliceDoes(t *testing.T) {
 	t.Parallel()
 	type holder struct{ Key [32]byte }
 	var in holder
