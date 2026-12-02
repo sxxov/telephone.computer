@@ -1,6 +1,6 @@
 // Command recipes checks the recipes in .claude/skills, agents.md and the role files in .claude/agents, so none can
 // go stale. Each recipe has the add-recipe format. Every path, symbol, mise task and recipe they
-// name exists, or is listed under agents.md's "Not built yet" (an item listed there fails once it exists); a role
+// name exists, or is listed among agents.md's unbuilt items (an item listed there fails once it exists); a role
 // file may also name any role's unbuilt territory, listed under its "You own", and lists its tools in its frontmatter
 // (only the delivery lead keeps every tool). Run from the repository root by
 // `mise run check:recipes`. Exit status: 0 clean, 1 problems found, 2 the check could not run.
