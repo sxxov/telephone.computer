@@ -160,16 +160,16 @@ func decide(ctx context.Context, tx *sql.Tx, actor string, action Action, r Reso
 	q := authzdb.New(tx)
 	switch action {
 	case ReadMemories, Process:
-		return funded(ctx, q, actor, action, r, now)
+		return decideFunded(ctx, q, actor, action, r, now)
 	case Create:
-		g, err := membership(ctx, q, actor, r.Space)
+		g, err := decideMembership(ctx, q, actor, r.Space)
 		switch {
 		case err == nil && g.role == apiv1.Role_ROLE_OWNER:
 			return g, nil
 		case errors.Is(err, ErrNotMember):
 			exists, err := controldb.New(tx).CheckSpaceExists(ctx, r.Space)
 			if err != nil || exists {
-				return decision{}, refused(err, connect.CodeAlreadyExists, ErrSpaceTaken)
+				return decision{}, refuseLookup(err, connect.CodeAlreadyExists, ErrSpaceTaken)
 			}
 			return decision{space: r.Space}, nil
 		case err == nil:
@@ -177,108 +177,108 @@ func decide(ctx context.Context, tx *sql.Tx, actor string, action Action, r Reso
 		}
 		return decision{}, err
 	case Assign, SetSelectAll:
-		return membership(ctx, q, actor, r.Space)
+		return decideMembership(ctx, q, actor, r.Space)
 	case Update, ManageInvites, SeeUsage, ManageHistory:
-		return manager(ctx, q, actor, r.Space)
+		return decideManager(ctx, q, actor, r.Space)
 	case Invite, AcceptJoinRequest, Join, RequestToJoin:
-		return joining(ctx, q, actor, action, r, now)
+		return decideJoining(ctx, q, actor, action, r, now)
 	case Leave, RemoveMember, SetRole, TransferOwnership:
-		return membersRole(ctx, q, actor, action, r)
+		return decideMembersRole(ctx, q, actor, action, r)
 	case Delete, ChangePlan:
-		return owner(ctx, q, actor, r.Space)
+		return decideOwner(ctx, q, actor, r.Space)
 	}
 	panic("authz: no such action")
 }
 
-// funded decides ReadMemories and Process: what the Spaces paid for at now fund.
-func funded(ctx context.Context, q *authzdb.Queries, actor string, action Action, r Resource, now time.Time) (decision,
+// decideFunded decides ReadMemories and Process: what the Spaces paid for at now fund.
+func decideFunded(ctx context.Context, q *authzdb.Queries, actor string, action Action, r Resource, now time.Time) (decision,
 	error,
 ) {
 	if action == ReadMemories {
-		rows, err := q.Funding(ctx, authzdb.FundingParams{UserID: r.Owner, Now: now.UnixMilli()})
+		rows, err := q.ListFunding(ctx, authzdb.ListFundingParams{UserID: r.Owner, Now: now.UnixMilli()})
 		if err != nil {
 			return decision{}, err
 		}
-		if !slices.ContainsFunc(rows, func(row authzdb.FundingRow) bool {
-			return row.SpaceID == r.Space && funds(row, r.Chat)
+		if !slices.ContainsFunc(rows, func(row authzdb.ListFundingRow) bool {
+			return row.SpaceID == r.Space && isFunded(row, r.Chat)
 		}) {
 			return decision{}, connect.NewError(connect.CodePermissionDenied, ErrNotShared)
 		}
-		g, err := membership(ctx, q, actor, r.Space)
+		g, err := decideMembership(ctx, q, actor, r.Space)
 		if errors.Is(err, ErrNotMember) {
 			return decision{}, connect.NewError(connect.CodePermissionDenied, ErrNotShared)
 		}
 		return g, err
 	}
-	rows, err := q.Funding(ctx, authzdb.FundingParams{UserID: actor, Now: now.UnixMilli()})
+	rows, err := q.ListFunding(ctx, authzdb.ListFundingParams{UserID: actor, Now: now.UnixMilli()})
 	if err != nil {
 		return decision{}, err
 	}
-	first := slices.IndexFunc(rows, func(row authzdb.FundingRow) bool { return funds(row, r.Chat) })
+	first := slices.IndexFunc(rows, func(row authzdb.ListFundingRow) bool { return isFunded(row, r.Chat) })
 	if first < 0 {
 		return decision{}, connect.NewError(connect.CodePermissionDenied, ErrNotFunded)
 	}
-	return membership(ctx, q, actor, rows[first].SpaceID)
+	return decideMembership(ctx, q, actor, rows[first].SpaceID)
 }
 
-// joining decides the actions that bring someone in: Invite, AcceptJoinRequest, Join and RequestToJoin.
-func joining(ctx context.Context, q *authzdb.Queries, actor string, action Action, r Resource, now time.Time) (decision,
+// decideJoining decides the actions that bring someone in: Invite, AcceptJoinRequest, Join and RequestToJoin.
+func decideJoining(ctx context.Context, q *authzdb.Queries, actor string, action Action, r Resource, now time.Time) (decision,
 	error,
 ) {
 	if action == Invite {
-		g, err := manager(ctx, q, actor, r.Space)
+		g, err := decideManager(ctx, q, actor, r.Space)
 		if err != nil {
 			return decision{}, err
 		}
-		rows, err := q.Funding(ctx, authzdb.FundingParams{UserID: actor, Now: now.UnixMilli()})
+		rows, err := q.ListFunding(ctx, authzdb.ListFundingParams{UserID: actor, Now: now.UnixMilli()})
 		if err != nil {
 			return decision{}, err
 		}
-		if !slices.ContainsFunc(rows, func(row authzdb.FundingRow) bool { return row.OfSpace && row.SpaceID == g.space }) {
+		if !slices.ContainsFunc(rows, func(row authzdb.ListFundingRow) bool { return row.OfSpace && row.SpaceID == g.space }) {
 			return decision{}, connect.NewError(connect.CodeFailedPrecondition, ErrNotPaid)
 		}
 		return g, nil
 	}
 	if action == AcceptJoinRequest {
-		g, err := manager(ctx, q, actor, r.Space)
+		g, err := decideManager(ctx, q, actor, r.Space)
 		if err != nil {
 			return decision{}, err
 		}
-		if g.target, err = role(ctx, q, r.Space, r.Member); err != nil || g.target != apiv1.Role_ROLE_UNSPECIFIED {
+		if g.target, err = readRole(ctx, q, r.Space, r.Member); err != nil || g.target != apiv1.Role_ROLE_UNSPECIFIED {
 			return g, err
 		}
-		return g, seat(ctx, q, r.Space)
+		return g, checkSeat(ctx, q, r.Space)
 	}
-	g, err := membership(ctx, q, actor, r.Space)
+	g, err := decideMembership(ctx, q, actor, r.Space)
 	if !errors.Is(err, ErrNotMember) {
 		return g, err
 	}
 	g = decision{space: r.Space}
 	if action == Join {
-		return g, seat(ctx, q, r.Space)
+		return g, checkSeat(ctx, q, r.Space)
 	}
 	return g, nil
 }
 
-// membersRole decides the actions that take someone out or change a role: Leave, RemoveMember, SetRole and
+// decideMembersRole decides the actions that take someone out or change a role: Leave, RemoveMember, SetRole and
 // TransferOwnership.
-func membersRole(ctx context.Context, q *authzdb.Queries, actor string, action Action, r Resource) (decision, error) {
+func decideMembersRole(ctx context.Context, q *authzdb.Queries, actor string, action Action, r Resource) (decision, error) {
 	if action == Leave {
-		g, err := membership(ctx, q, actor, r.Space)
+		g, err := decideMembership(ctx, q, actor, r.Space)
 		if err == nil && g.role == apiv1.Role_ROLE_OWNER {
 			return decision{}, connect.NewError(connect.CodeFailedPrecondition, ErrOwnerStays)
 		}
 		return g, err
 	}
-	check := owner
+	check := decideOwner
 	if action == RemoveMember {
-		check = manager
+		check = decideManager
 	}
 	g, err := check(ctx, q, actor, r.Space)
 	if err != nil {
 		return decision{}, err
 	}
-	if g.target, err = role(ctx, q, r.Space, r.Member); err != nil {
+	if g.target, err = readRole(ctx, q, r.Space, r.Member); err != nil {
 		return decision{}, err
 	}
 	switch {
@@ -296,70 +296,70 @@ func membersRole(ctx context.Context, q *authzdb.Queries, actor string, action A
 	return g, nil
 }
 
-// funds reports whether a row of Funding funds chat, by the row's kind: a Space's own row funds every chat while its
-// Select All is on, and a chat's row funds the chat it names alone.
-func funds(row authzdb.FundingRow, chat string) bool {
+// isFunded reports whether a row of ListFunding funds chat, by the row's kind: a Space's own row funds every chat while
+// its Select All is on, and a chat's row funds that chat.
+func isFunded(row authzdb.ListFundingRow, chat string) bool {
 	if row.OfSpace {
 		return row.Since > 0
 	}
 	return row.ChatKey == chat
 }
 
-// membership is actor's decision in space, refusing one who is no member.
-func membership(ctx context.Context, q *authzdb.Queries, actor, space string) (decision, error) {
-	m, err := q.Membership(ctx, authzdb.MembershipParams{SpaceID: space, UserID: actor})
+// decideMembership decides actor's decision in space, refusing one who is no member.
+func decideMembership(ctx context.Context, q *authzdb.Queries, actor, space string) (decision, error) {
+	m, err := q.ReadMembership(ctx, authzdb.ReadMembershipParams{SpaceID: space, UserID: actor})
 	if err != nil {
-		return decision{}, refused(err, connect.CodePermissionDenied, ErrNotMember)
+		return decision{}, refuseLookup(err, connect.CodePermissionDenied, ErrNotMember)
 	}
 	return decision{space: space, role: m.Role, selectAll: m.SelectAllSince > 0}, nil
 }
 
-// manager is actor's decision in space, refusing one who is neither its owner nor an admin.
-func manager(ctx context.Context, q *authzdb.Queries, actor, space string) (decision, error) {
-	g, err := membership(ctx, q, actor, space)
+// decideManager decides actor's decision in space, refusing one who is neither its owner nor an admin.
+func decideManager(ctx context.Context, q *authzdb.Queries, actor, space string) (decision, error) {
+	g, err := decideMembership(ctx, q, actor, space)
 	if err == nil && g.role != apiv1.Role_ROLE_OWNER && g.role != apiv1.Role_ROLE_ADMIN {
 		return decision{}, connect.NewError(connect.CodePermissionDenied, ErrNotManager)
 	}
 	return g, err
 }
 
-// owner is actor's decision in space, refusing one who is not its owner.
-func owner(ctx context.Context, q *authzdb.Queries, actor, space string) (decision, error) {
-	g, err := membership(ctx, q, actor, space)
+// decideOwner decides actor's decision in space, refusing one who is not its owner.
+func decideOwner(ctx context.Context, q *authzdb.Queries, actor, space string) (decision, error) {
+	g, err := decideMembership(ctx, q, actor, space)
 	if err == nil && g.role != apiv1.Role_ROLE_OWNER {
 		return decision{}, connect.NewError(connect.CodePermissionDenied, ErrNotOwner)
 	}
 	return g, err
 }
 
-// role is user's role in space, unset while they are no member.
-func role(ctx context.Context, q *authzdb.Queries, space, user string) (apiv1.Role, error) {
-	m, err := q.Membership(ctx, authzdb.MembershipParams{SpaceID: space, UserID: user})
+// readRole reads user's role in space, unset while they are no member.
+func readRole(ctx context.Context, q *authzdb.Queries, space, user string) (apiv1.Role, error) {
+	m, err := q.ReadMembership(ctx, authzdb.ReadMembershipParams{SpaceID: space, UserID: user})
 	if errors.Is(err, sql.ErrNoRows) {
 		return apiv1.Role_ROLE_UNSPECIFIED, nil
 	}
 	return m.Role, err
 }
 
-// seat refuses a newcomer to space while its members fill its plan's seats (BI-3), as they may after a downgrade.
-func seat(ctx context.Context, q *authzdb.Queries, space string) error {
-	s, err := q.SpaceSeats(ctx, space)
+// checkSeat refuses a newcomer to space while its members fill its plan's seats (BI-3), as they may after a downgrade.
+func checkSeat(ctx context.Context, q *authzdb.Queries, space string) error {
+	s, err := q.ReadSpaceSeats(ctx, space)
 	if err != nil {
 		return err
 	}
-	if n := Seats(s.Plan); n > 0 && s.Members >= int64(n) {
+	if n := CountSeats(s.Plan); n > 0 && s.Members >= int64(n) {
 		return connect.NewError(connect.CodeFailedPrecondition, ErrNoSeat)
 	}
 	return nil
 }
 
-// Seats is how many members plan allows, including its owner (BI-1, BI-3). Zero means no fixed seat limit.
-func Seats(plan apiv1.Plan) int {
+// CountSeats counts how many members plan allows, including its owner (BI-1, BI-3). Zero means no fixed seat limit.
+func CountSeats(plan apiv1.Plan) int {
 	return plan.Seats()
 }
 
-// refused is a lookup's refusal: why, under code, when it found no row, or the database's error.
-func refused(err error, code connect.Code, why error) error {
+// refuseLookup returns a lookup's refusal: why, under code, when it found no row, or the database's error.
+func refuseLookup(err error, code connect.Code, why error) error {
 	if err == nil || errors.Is(err, sql.ErrNoRows) {
 		return connect.NewError(code, why)
 	}
@@ -369,6 +369,6 @@ func refused(err error, code connect.Code, why error) error {
 // CountSeated is the plan of g's Space and how many members it has, as SeeUsage shows them: a read of space_members,
 // which only this package makes.
 func CountSeated(ctx context.Context, tx *sql.Tx, g Grant) (apiv1.Plan, int64, error) {
-	s, err := authzdb.New(tx).SpaceSeats(ctx, g.d.space)
+	s, err := authzdb.New(tx).ReadSpaceSeats(ctx, g.d.space)
 	return s.Plan, s.Members, err
 }

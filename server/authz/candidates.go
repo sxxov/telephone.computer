@@ -7,11 +7,11 @@ import (
 	authzdb "telephone.computer/server/authz/internal/gen"
 )
 
-// Candidates returns every chat the members of space assigned to it, each as the Resource Check is asked of: one by
+// ListCandidates returns every chat the members of space assigned to it, each as the Resource Check is asked of: one by
 // one, or each they registered while their Select All is on (C55). It decides nothing. Space search asks
 // Check(ReadMemories) of each, in the same transaction, before it opens the chat's owner's tenant file (RFC §7.6).
-func Candidates(ctx context.Context, tx *sql.Tx, space string) ([]Resource, error) {
-	rows, err := authzdb.New(tx).Candidates(ctx, space)
+func ListCandidates(ctx context.Context, tx *sql.Tx, space string) ([]Resource, error) {
+	rows, err := authzdb.New(tx).ListCandidates(ctx, space)
 	if err != nil {
 		return nil, err
 	}

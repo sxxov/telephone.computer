@@ -43,10 +43,10 @@ var (
 // workPaidFor is how long work is paid for from when spaces fills the file.
 const workPaidFor = 24 * time.Hour
 
-// spaces fills f: ana owns family, which ben joined, and work, paid for workPaidFor from now, where her Select All has
-// been on since 30; ben owns unpaid, which is not paid for, and lapsed, whose paid period ended an hour ago. eve signed
-// in and is in no Space. It returns when work's paid period ends, to the millisecond control.db keeps.
-func spaces(ctx context.Context, f *database.File) (workEnds time.Time, err error) {
+// fillSpaces fills f: ana owns family, which ben joined, and work, paid for workPaidFor from now, where her Select All
+// has been on since 30; ben owns unpaid, which is not paid for, and lapsed, whose paid period ended an hour ago. eve
+// signed in and is in no Space. It returns when work's paid period ends, to the millisecond control.db keeps.
+func fillSpaces(ctx context.Context, f *database.File) (workEnds time.Time, err error) {
 	start := time.Now()
 	err = f.Write(ctx, func(tx *sql.Tx) error {
 		q := controldb.New(tx)
@@ -81,7 +81,7 @@ func spaces(ctx context.Context, f *database.File) (workEnds time.Time, err erro
 			space, owner, chat string
 			at                 int64
 		}{{family, ana, shared, 20}, {work, ana, shared, 10}, {unpaid, ben, bens, 10}, {lapsed, ben, bens, 10}} {
-			if err := assigned(ctx, tx, a.space, a.owner, a.chat, a.at); err != nil {
+			if err := assignChat(ctx, tx, a.space, a.owner, a.chat, a.at); err != nil {
 				return err
 			}
 		}
@@ -99,8 +99,8 @@ func spaces(ctx context.Context, f *database.File) (workEnds time.Time, err erro
 		disk.PayUntil(ctx, f, lapsed, start.Add(-time.Hour)), disk.PayUntil(ctx, f, work, workEnds))
 }
 
-// assigned assigns owner's chat to space at at, as no product code but authz's writes may: a fixture.
-func assigned(ctx context.Context, tx *sql.Tx, space, owner, chat string, at int64) error {
+// assignChat assigns owner's chat to space at at, as no product code but authz's writes may: a fixture.
+func assignChat(ctx context.Context, tx *sql.Tx, space, owner, chat string, at int64) error {
 	_, err := tx.ExecContext(ctx, "INSERT INTO space_assignments (space_id, owner_id, chat_key, assigned_at) "+
 		"VALUES (?, ?, ?, ?)", space, owner, chat, at)
 	return err
@@ -175,7 +175,7 @@ var checkCases = map[string]checkCase{
 func TestCheckAdmitsEachActionOnlyWhenItsRuleHolds(t *testing.T) {
 	t.Parallel()
 	f := control.Open(t)
-	if _, err := spaces(t.Context(), f); err != nil {
+	if _, err := fillSpaces(t.Context(), f); err != nil {
 		t.Fatal(err)
 	}
 	for name, tc := range checkCases {
@@ -183,7 +183,7 @@ func TestCheckAdmitsEachActionOnlyWhenItsRuleHolds(t *testing.T) {
 			t.Parallel()
 			got, err := handler.Check(t.Context(), f, tc.actor, tc.action, tc.r)
 			if tc.why == nil {
-				if err != nil || decided(got) != tc.want {
+				if err != nil || describeGrant(got) != tc.want {
 					t.Fatalf("Check = %+v, %v; want %+v", got, err, tc.want)
 				}
 				return
@@ -205,7 +205,7 @@ func TestCheckAdmitsEachActionOnlyWhenItsRuleHolds(t *testing.T) {
 func TestSpacesFundsWhatPaidSpacesAssignNow(t *testing.T) {
 	t.Parallel()
 	f := control.Open(t)
-	workEnds, err := spaces(t.Context(), f)
+	workEnds, err := fillSpaces(t.Context(), f)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -239,7 +239,7 @@ func TestAPaidPeriodHoldsUntilItsEnd(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		ctx, f := t.Context(), control.Open(t)
-		workEnds, err := spaces(ctx, f)
+		workEnds, err := fillSpaces(ctx, f)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -290,8 +290,8 @@ type grant struct {
 	Target    apiv1.Role
 }
 
-// decided is what g grants.
-func decided(g authz.Grant) grant {
+// describeGrant describes what g grants.
+func describeGrant(g authz.Grant) grant {
 	return grant{Space: g.Space(), Role: g.Role(), SelectAll: g.SelectAll(), Target: g.Target()}
 }
 
@@ -301,7 +301,7 @@ func TestADecisionSaysTheInstantItWasMadeAt(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		ctx, f := t.Context(), control.Open(t)
-		if _, err := spaces(ctx, f); err != nil {
+		if _, err := fillSpaces(ctx, f); err != nil {
 			t.Fatal(err)
 		}
 		time.Sleep(time.Hour)
@@ -321,12 +321,12 @@ func TestAnAssignmentFundsOnlyItsChat(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	f := control.Open(t)
-	if _, err := spaces(ctx, f); err != nil {
+	if _, err := fillSpaces(ctx, f); err != nil {
 		t.Fatal(err)
 	}
 	// no product code writes an empty chat key: requests' chat keys are 64 hex digits
 	if err := f.Write(ctx, func(tx *sql.Tx) error {
-		return assigned(ctx, tx, family, ben, "", 5)
+		return assignChat(ctx, tx, family, ben, "", 5)
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -349,7 +349,7 @@ func TestAnAssignmentFundsOnlyItsChat(t *testing.T) {
 func TestSpacesShowsAUserTheirOwn(t *testing.T) {
 	t.Parallel()
 	f := control.Open(t)
-	workEnds, err := spaces(t.Context(), f)
+	workEnds, err := fillSpaces(t.Context(), f)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -393,7 +393,7 @@ func TestSpacesShowsAUserTheirOwn(t *testing.T) {
 func TestBumpMembersMovesEveryMembersStateVersion(t *testing.T) {
 	t.Parallel()
 	f := control.Open(t)
-	if _, err := spaces(t.Context(), f); err != nil {
+	if _, err := fillSpaces(t.Context(), f); err != nil {
 		t.Fatal(err)
 	}
 	now := time.Now()

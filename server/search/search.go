@@ -123,7 +123,7 @@ func (s *Searcher) grant(ctx context.Context, q Query) (map[string][]string, sug
 	granted := map[string][]string{}
 	var epochs suggest.Epochs
 	err := s.control.Read(ctx, func(tx *sql.Tx) error {
-		candidates, err := authz.Candidates(ctx, tx, q.Space)
+		candidates, err := authz.ListCandidates(ctx, tx, q.Space)
 		if err != nil {
 			return sensitive.NewErr(err)
 		}

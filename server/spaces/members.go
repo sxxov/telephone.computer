@@ -120,7 +120,7 @@ func (s *Service) Usage(ctx context.Context, req apiv1server.UsageRequest) (*api
 			return err
 		}
 		plan, members, err := authz.CountSeated(ctx, tx, g)
-		res = &apiv1.UsageResponse{Plan: plan, Seats: uint32(authz.Seats(plan)), Members: uint32(members)}
+		res = &apiv1.UsageResponse{Plan: plan, Seats: uint32(authz.CountSeats(plan)), Members: uint32(members)}
 		return err
 	})
 	if err != nil {

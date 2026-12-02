@@ -1,8 +1,8 @@
--- name: Membership :one
+-- name: ReadMembership :one
 -- A user's role in a Space, and since when their Select All is on (0 while it is off).
 SELECT role, select_all_since FROM space_members WHERE space_id = @space_id AND user_id = @user_id;
 
--- name: Funding :many
+-- name: ListFunding :many
 -- What a user's Spaces fund at now (C17, C48, C153), and the one place a Space is paid for at now: its paid period has
 -- no end, or ends after now. Each row's kind, of_space, says what it is: a Space's own row for each Space of theirs
 -- paid for now, with no chat key, its end, and since when their Select All is on there (0 while it is off); then a
@@ -23,7 +23,7 @@ JOIN paid AS p ON p.space_id = a.space_id
 WHERE a.owner_id = @user_id
 ORDER BY since, space_id;
 
--- name: UserSpaces :many
+-- name: ListUserSpaces :many
 -- The Spaces a user is a member of, oldest first, each with the user's role and Select All. Which are paid for is
 -- Funding's to say.
 SELECT s.id, s.name, s.plan, s.color, s.history_paused, s.history_continued_at, m.role, m.select_all_since
@@ -32,37 +32,37 @@ JOIN spaces AS s ON s.id = m.space_id
 WHERE m.user_id = @user_id
 ORDER BY s.created_at, s.id;
 
--- name: UserSpaceMembers :many
+-- name: ListUserSpaceMembers :many
 -- Every member of each Space a user is a member of, in the order they joined.
 SELECT m.space_id, m.user_id, m.role, m.joined_at FROM space_members AS m
 WHERE m.space_id IN (SELECT mine.space_id FROM space_members AS mine WHERE mine.user_id = @user_id)
 ORDER BY m.space_id, m.joined_at, m.user_id;
 
--- name: UserAssignments :many
+-- name: ListUserAssignments :many
 -- The chats a user assigned one by one, in each Space.
 SELECT space_id, chat_key FROM space_assignments WHERE owner_id = @user_id ORDER BY space_id, chat_key;
 
--- name: ManagedInvites :many
+-- name: ListManagedInvites :many
 -- The live invites by email of each Space a user is its owner or an admin of, oldest first.
 SELECT i.space_id, i.id, i.email, i.expires_at FROM space_invites AS i
 JOIN space_members AS m ON m.space_id = i.space_id
 WHERE m.user_id = @user_id AND m.role IN ('owner', 'admin') AND i.expires_at > CAST(@now AS INTEGER)
 ORDER BY i.space_id, i.invited_at, i.id;
 
--- name: ManagedJoinRequests :many
+-- name: ListManagedJoinRequests :many
 -- The requests to join waiting in each Space a user is its owner or an admin of, oldest first.
 SELECT r.space_id, r.user_id, r.requested_at FROM space_join_requests AS r
 JOIN space_members AS m ON m.space_id = r.space_id
 WHERE m.user_id = @user_id AND m.role IN ('owner', 'admin')
 ORDER BY r.space_id, r.requested_at, r.user_id;
 
--- name: ManagedLinks :many
+-- name: ListManagedLinks :many
 -- The live invite link of each Space a user is its owner or an admin of.
 SELECT l.space_id, l.expires_at FROM space_links AS l
 JOIN space_members AS m ON m.space_id = l.space_id
 WHERE m.user_id = @user_id AND m.role IN ('owner', 'admin') AND l.expires_at > CAST(@now AS INTEGER);
 
--- name: Invitations :many
+-- name: ListInvitations :many
 -- The live invites to the email a user last signed in with, to Spaces they are no member of, oldest first.
 SELECT i.id, i.space_id, s.name, i.expires_at FROM space_invites AS i
 JOIN spaces AS s ON s.id = i.space_id
@@ -71,7 +71,7 @@ WHERE u.id = @user_id AND u.email_digest != '' AND i.expires_at > CAST(@now AS I
   AND NOT EXISTS (SELECT 1 FROM space_members AS m WHERE m.space_id = i.space_id AND m.user_id = u.id)
 ORDER BY i.invited_at, i.id;
 
--- name: SpaceSeats :one
+-- name: ReadSpaceSeats :one
 -- A Space's plan, and how many members it has, which the plan's seats cap (BI-3): what Usage shows too.
 SELECT s.plan, (SELECT count(*) FROM space_members AS m WHERE m.space_id = s.id) AS members
 FROM spaces AS s WHERE s.id = @space_id;
@@ -109,7 +109,7 @@ WHERE space_id = @space_id AND user_id = @user_id AND select_all_since = 0;
 UPDATE space_members SET select_all_since = 0
 WHERE space_id = @space_id AND user_id = @user_id AND select_all_since != 0;
 
--- name: MemberIDs :many
+-- name: ListMemberIDs :many
 -- The users who are members of a Space.
 SELECT user_id FROM space_members WHERE space_id = @space_id ORDER BY user_id;
 
@@ -117,7 +117,7 @@ SELECT user_id FROM space_members WHERE space_id = @space_id ORDER BY user_id;
 -- Deletes a Space, and through the cascade its members, assignments, invites, link, requests and entitlement.
 DELETE FROM spaces WHERE id = @id;
 
--- name: Candidates :many
+-- name: ListCandidates :many
 -- Every chat a Space's members assigned to it: one by one, or each they registered while their Select All is on (C55).
 -- What Space search asks Check of, chat by chat; it decides nothing.
 SELECT a.owner_id, a.chat_key FROM space_assignments AS a WHERE a.space_id = @space_id

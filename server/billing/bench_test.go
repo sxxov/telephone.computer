@@ -134,7 +134,7 @@ func newBench(ctx context.Context, open func() *database.File, client *http.Clie
 func (b *bench) paid(ctx context.Context, user, space string) (string, error) {
 	out := "no such Space"
 	err := b.f.Read(ctx, func(tx *sql.Tx) error {
-		view, err := authz.Spaces(ctx, tx, user)
+		view, err := authz.ReadSpaces(ctx, tx, user)
 		for _, s := range view.Spaces {
 			if s.GetId() != space {
 				continue

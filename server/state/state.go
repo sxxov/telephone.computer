@@ -57,7 +57,7 @@ func (s *Service) GetState(ctx context.Context, _ apiv1server.GetStateRequest) (
 		if err != nil {
 			return err
 		}
-		view, err := authz.Spaces(ctx, tx, user)
+		view, err := authz.ReadSpaces(ctx, tx, user)
 		if err != nil {
 			return err
 		}

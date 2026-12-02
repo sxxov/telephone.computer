@@ -40,7 +40,7 @@ func SetMemberRole(ctx context.Context, tx *sql.Tx, g Grant, user string, role a
 // the Space is paid for. A change that removes a member bumps before it, so they learn of it too. It decides
 // nothing.
 func BumpMembers(ctx context.Context, tx *sql.Tx, space string, at time.Time) error {
-	members, err := authzdb.New(tx).MemberIDs(ctx, space)
+	members, err := authzdb.New(tx).ListMemberIDs(ctx, space)
 	if err != nil {
 		return err
 	}

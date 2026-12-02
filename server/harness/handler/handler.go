@@ -49,7 +49,7 @@ func Check(ctx context.Context, control *database.File, actor string, action aut
 // sees.
 func ListSpaces(ctx context.Context, control *database.File, user string) (v authz.SpacesView, err error) {
 	err = control.Read(ctx, func(tx *sql.Tx) (err error) {
-		v, err = authz.Spaces(ctx, tx, user)
+		v, err = authz.ReadSpaces(ctx, tx, user)
 		return err
 	})
 	return v, err

@@ -30,26 +30,26 @@ type SpacesView struct {
 	At time.Time
 }
 
-// Spaces returns what user sees now of the Spaces they are a member of, and the invites to them, reading through tx,
-// at the instant it reads the clock. It decides nothing: a member sees their Spaces' members and their own
-// assignments alone, an owner or admin the invites and requests too, and which Spaces are paid for, and what they
-// fund, are the rows of Funding that Check reads too.
-func Spaces(ctx context.Context, tx *sql.Tx, user string) (SpacesView, error) {
+// ReadSpaces returns what user sees now of the ReadSpaces they are a member of, and the invites to them, reading
+// through tx, at the instant it reads the clock. It decides nothing: a member sees their ReadSpaces' members and their
+// own assignments alone, an owner or admin the invites and requests too, and which ReadSpaces are paid for, and what
+// they fund, are the rows of Funding that Check reads too.
+func ReadSpaces(ctx context.Context, tx *sql.Tx, user string) (SpacesView, error) {
 	now := time.Now()
 	q := authzdb.New(tx)
-	rows, err := q.UserSpaces(ctx, user)
+	rows, err := q.ListUserSpaces(ctx, user)
 	if err != nil {
 		return SpacesView{}, err
 	}
-	members, err := q.UserSpaceMembers(ctx, user)
+	members, err := q.ListUserSpaceMembers(ctx, user)
 	if err != nil {
 		return SpacesView{}, err
 	}
-	assigned, err := q.UserAssignments(ctx, user)
+	assigned, err := q.ListUserAssignments(ctx, user)
 	if err != nil {
 		return SpacesView{}, err
 	}
-	funding, err := q.Funding(ctx, authzdb.FundingParams{UserID: user, Now: now.UnixMilli()})
+	funding, err := q.ListFunding(ctx, authzdb.ListFundingParams{UserID: user, Now: now.UnixMilli()})
 	if err != nil {
 		return SpacesView{}, err
 	}
@@ -89,13 +89,13 @@ func Spaces(ctx context.Context, tx *sql.Tx, user string) (SpacesView, error) {
 			paid.Until = v.countEnd(row.Until.Int64)
 		}
 		byID[row.SpaceID].Entitlement = paid
-		v.Funded.SelectAll = v.Funded.SelectAll || funds(row, "") // the row funds every chat, a chat named by none too
+		v.Funded.SelectAll = v.Funded.SelectAll || isFunded(row, "") // the row funds every chat, a chat named by none too
 	}
 	if !v.Funded.SelectAll {
 		slices.Sort(keys)
 		v.Funded.Keys = slices.Compact(keys)
 	}
-	invitations, err := q.Invitations(ctx, authzdb.InvitationsParams{UserID: user, Now: now.UnixMilli()})
+	invitations, err := q.ListInvitations(ctx, authzdb.ListInvitationsParams{UserID: user, Now: now.UnixMilli()})
 	if err != nil {
 		return SpacesView{}, err
 	}
@@ -112,7 +112,7 @@ func Spaces(ctx context.Context, tx *sql.Tx, user string) (SpacesView, error) {
 func (v *SpacesView) addManaged(ctx context.Context, q *authzdb.Queries, user string, now time.Time,
 	byID map[string]*apiv1.Space,
 ) error {
-	invites, err := q.ManagedInvites(ctx, authzdb.ManagedInvitesParams{UserID: user, Now: now.UnixMilli()})
+	invites, err := q.ListManagedInvites(ctx, authzdb.ListManagedInvitesParams{UserID: user, Now: now.UnixMilli()})
 	if err != nil {
 		return err
 	}
@@ -121,14 +121,14 @@ func (v *SpacesView) addManaged(ctx context.Context, q *authzdb.Queries, user st
 			Id: i.ID, Email: i.Email, ExpiresAt: v.countEnd(i.ExpiresAt),
 		})
 	}
-	links, err := q.ManagedLinks(ctx, authzdb.ManagedLinksParams{UserID: user, Now: now.UnixMilli()})
+	links, err := q.ListManagedLinks(ctx, authzdb.ListManagedLinksParams{UserID: user, Now: now.UnixMilli()})
 	if err != nil {
 		return err
 	}
 	for _, l := range links {
 		byID[l.SpaceID].LinkExpiresAt = v.countEnd(l.ExpiresAt)
 	}
-	requests, err := q.ManagedJoinRequests(ctx, user)
+	requests, err := q.ListManagedJoinRequests(ctx, user)
 	if err != nil {
 		return err
 	}
@@ -155,7 +155,7 @@ func (v *SpacesView) countEnd(at int64) *timestamppb.Timestamp {
 // ID-5). After leave it moves the state of the members left in each, at its Grant's instant, so the others learn they
 // left and no doorbell rings a device the deletion removed.
 func DepartSpaces(ctx context.Context, tx *sql.Tx, user string, leave func() error) error {
-	spaces, err := authzdb.New(tx).UserSpaces(ctx, user)
+	spaces, err := authzdb.New(tx).ListUserSpaces(ctx, user)
 	if err != nil {
 		return err
 	}
