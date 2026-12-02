@@ -239,7 +239,6 @@ func holdsText(t types.Type, seen map[types.Type]bool) bool {
 	return false
 }
 
-// errorFace is error's interface, for implements.
 var errorFace = errorType.Underlying().(*types.Interface)
 
 const (
