@@ -107,8 +107,8 @@ func TestASendWaitsForItsLoginToConnectThenGoes(t *testing.T) {
 	})
 }
 
-// A send the user makes while their login is signed out, which no connection ends, fails for now, as bridgev2
-// answered, rather than waiting for a connection: the user signs in again before any send goes.
+// A send the user makes while their login is signed out, which no connection ends, fails as bridgev2 answered,
+// rather than waiting for a connection: the user signs in again before any send goes.
 func TestASendOfASignedOutLoginFailsRatherThanWaits(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {

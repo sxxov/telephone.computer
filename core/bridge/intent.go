@@ -249,8 +249,8 @@ func decodeProfile(data any) (profile, error) {
 func (p profile) readNumber() string { return ReadNumberFromIDs(p.extra.Identifiers) }
 
 // CreateRoom makes a portal's chat, on the login that sees it, and answers its room id. bridgev2 names the portal by
-// the room id it asks for. A shared portal has no receiver, and is the chat of the login it was made for.
-// It relies on portal.CapState.Source, set just before Bot.CreateRoom (v0.31.0 bridgev2/portal.go:5383), for now.
+// the room id it asks for. A shared portal has no receiver, and is the chat of the login it was made for. It relies on
+// portal.CapState.Source, which bridgev2 v0.31.0 sets just before Bot.CreateRoom (bridgev2/portal.go:5383).
 func (i *intent) CreateRoom(ctx context.Context, req *mautrix.ReqCreateRoom) (id.RoomID, error) {
 	key, ok := parsePortalRoomID(req.BeeperLocalRoomID)
 	if !ok {

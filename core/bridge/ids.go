@@ -56,7 +56,6 @@ func formatChatRoomID(chat int64) id.RoomID {
 	return id.RoomID("!" + strconv.FormatInt(chat, 10) + ":" + IDServerName)
 }
 
-// parseChatRoomID is the id of the chat a room is, or false for a room this side never made.
 func parseChatRoomID(room id.RoomID) (int64, bool) {
 	s, ok := strings.CutPrefix(string(room), "!")
 	if !ok {

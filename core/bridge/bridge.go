@@ -372,7 +372,7 @@ func encodeMutedUntil(until time.Time) int64 {
 }
 
 // InitialBackfill is how many of a chat's latest messages its first backfill brings at once. Older history comes by
-// the backfill queue. The number itself is a product default the owner has yet to confirm.
+// the backfill queue.
 const InitialBackfill = 50
 
 // Stop shuts down the bridge and ends the login state queues that bridgev2 keeps until the logins are deleted.
