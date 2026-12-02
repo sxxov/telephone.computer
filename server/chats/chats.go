@@ -232,7 +232,6 @@ func answerReceipt(o outcome) *apiv1.UploadWindowResponse {
 	}}, o)
 }
 
-// addSummary adds o's summary to res.
 func addSummary(res *apiv1.UploadWindowResponse, o outcome) *apiv1.UploadWindowResponse {
 	res.Summary = o.summary
 	return res

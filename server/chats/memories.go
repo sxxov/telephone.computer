@@ -16,7 +16,7 @@ import (
 )
 
 // Memories serves MemoryService: the caller's own memories, in their tenant file. No Space decides a read of one's
-// own, so a Space's expiry takes none away (ME-7); Space members' reads go through authz (V2-19's search).
+// own, so a Space's expiry takes none away (ME-7); Space members' reads go through authz.
 type Memories struct{ s *Service }
 
 // MakeMemories returns MemoryService over the Service's tenant files, deleting as ChatService's deletes do.
@@ -79,8 +79,7 @@ func (m Memories) Delete(ctx context.Context, req apiv1server.MemoryServiceDelet
 
 // buildMemories returns the memories ids name, read through q, as the API shows them, in the order of ids: each with
 // its sources, the memories that superseded it, and its state (classifyState). An id with no memory is left out.
-// Content stays unset: no server response carries a content field yet, and the content analyzer refuses the write, so
-// how a memory's text reaches its owner waits for proposal 0020's ruling.
+// Content stays unset: no server response carries a content field, and the content analyzer refuses the write.
 func buildMemories(ctx context.Context, q *tenantdb.Queries, ids []string) ([]*apiv1.Memory, error) {
 	if len(ids) == 0 {
 		return nil, nil
