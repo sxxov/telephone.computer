@@ -62,8 +62,4 @@ rules: mounts sharedowners testsubject
 1 testsubject server/spaces/roles_test.go#
 1 testsubject server/store/deletion_test.go#
 1 testsubject server/store/secure_test.go#
-1 sharedowners shared/gen/api/all#core
-1 sharedowners shared/gen/api/all#server
-1 sharedowners shared/gen/routes/v1#core
-1 sharedowners shared/gen/routes/v1#server
 1 testsubject shared/sensitive/err_test.go#

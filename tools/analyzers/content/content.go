@@ -18,10 +18,10 @@
 // write its own requests' content and secrets. Generated code and tests are not judged; nor is a hand-written value
 // that wraps a message, nor a field that reaches a sink through a function's parameter or a struct's field.
 //
-// The fields come from the generated descriptors this analyzer links through shared/gen/api/all and
-// core/api/gen/core/all, which codegen writes to import every package of the server API and of the core API, matched to
-// their Go types by the protobuf runtime: nothing here repeats the schema, and a new package is linked when it is
-// generated.
+// The fields come from the generated descriptors this analyzer links through tools/internal/descriptors/gen/api/all
+// and core/api/gen/core/all, which codegen writes to import every package of the server API and of the core API,
+// matched to their Go types by the protobuf runtime: nothing here repeats the schema, and a new package is linked when
+// it is generated.
 package content
 
 import (

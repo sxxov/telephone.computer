@@ -8,7 +8,7 @@ import (
 	"google.golang.org/protobuf/compiler/protogen"
 	"google.golang.org/protobuf/proto"
 
-	routesv1 "telephone.computer/shared/gen/routes/v1"
+	routesv1 "telephone.computer/tools/codegen/gen/routes/v1"
 )
 
 // link is one case of a route message with its deep-link path, split into segments.

@@ -10,7 +10,7 @@ import (
 	"google.golang.org/protobuf/reflect/protoregistry"
 
 	_ "telephone.computer/core/api/gen/core/all"
-	_ "telephone.computer/shared/gen/api/all"
+	_ "telephone.computer/tools/internal/descriptors/gen/api/all"
 	"telephone.computer/tools/internal/names"
 	"telephone.computer/tools/internal/privacy"
 )

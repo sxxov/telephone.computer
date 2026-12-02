@@ -12,8 +12,8 @@ import (
 	"google.golang.org/protobuf/types/pluginpb"
 
 	privacyv1 "telephone.computer/shared/gen/privacy/v1"
-	routesv1 "telephone.computer/shared/gen/routes/v1"
 	"telephone.computer/shared/sensitive"
+	routesv1 "telephone.computer/tools/codegen/gen/routes/v1"
 	"telephone.computer/tools/internal/fixture"
 )
 

@@ -1,7 +1,7 @@
-# The gen/ directories of the server API, the route table and the options, generated from schema/; buf.gen.core.yaml
-# generates the core API's. protoc-gen-go and protoc-gen-connect-go are the `tool` lines in shared/go.mod, so they build
-# from the same module versions the generated code imports, and never fetch at run time. protoc-gen-telephone is ours,
-# tools/codegen. Run it through `mise run gen`, which builds it first.
+# The gen/ directories of the server API and the options, generated from schema/; buf.gen.core.yaml generates the core
+# API's and the route table's. protoc-gen-go and protoc-gen-connect-go are the `tool` lines in shared/go.mod, so they
+# build from the same module versions the generated code imports, and never fetch at run time. protoc-gen-telephone is
+# ours, tools/codegen. Run it through `mise run gen`, which builds it first.
 version: v2
 clean: true
 managed:
@@ -17,11 +17,11 @@ managed:
 inputs:
   - directory: schema
 plugins:
-  # Server API, routes and options: Go types in shared/, which the core and the server both import.
+  # Server API and options: Go types in shared/, which the core and the server both import.
   - local: [go, tool, protoc-gen-go]
     out: shared/gen
     opt: paths=source_relative
-    types: [api.v1, routes.v1, privacy.v1]
+    types: [api.v1, privacy.v1]
   # Connect only for the server API: the core API is called in process, never over HTTP. Handlers take and return
   # plain messages, and headers travel in the context.
   - local: [go, tool, protoc-gen-connect-go]
@@ -64,11 +64,12 @@ plugins:
     opt: lang=go-plan
     strategy: all
     types: [api.v1.Plan, api.v1.SpaceServiceInviteRequest]
-  # One package, shared/gen/api/all, that imports every Go package of the server API, for the tools that read its
-  # descriptors from the registry (the content analyzer). privacy.v1 is left out, as above: it is no API.
+  # One package, tools/internal/descriptors/gen/api/all, that imports every Go package of the server API, for
+  # tools/internal/descriptors, which reads their descriptors from the registry for the content analyzer and alone
+  # imports it. privacy.v1 is left out, as above: it is no API.
   - local: protoc-gen-telephone
-    out: shared/gen
-    opt: [lang=go-linked, go_package_prefix=telephone.computer/shared/gen]
+    out: tools/internal/descriptors/gen
+    opt: [lang=go-linked, go_package_prefix=telephone.computer/tools/internal/descriptors/gen]
     strategy: all
     types: [api.v1]
     exclude_types: [privacy.v1]

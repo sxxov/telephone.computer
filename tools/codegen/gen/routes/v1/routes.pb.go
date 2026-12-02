@@ -226,8 +226,8 @@ const file_routes_v1_routes_proto_rawDesc = "" +
 	"\fConversation\x12\x1f\n" +
 	"\bchat_key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\achatKey:\x15\x82\xb5\x18\x11/chats/{chat_key}B\a\n" +
 	"\x05route:>\n" +
-	"\tdeep_link\x12\x1f.google.protobuf.MessageOptions\x18І\x03 \x01(\tR\bdeepLinkB\x93\x01\n" +
-	"\rcom.routes.v1B\vRoutesProtoP\x01Z0telephone.computer/shared/gen/routes/v1;routesv1\xa2\x02\x03RXX\xaa\x02\tRoutes.V1\xca\x02\tRoutes\\V1\xe2\x02\x15Routes\\V1\\GPBMetadata\xea\x02\n" +
+	"\tdeep_link\x12\x1f.google.protobuf.MessageOptions\x18І\x03 \x01(\tR\bdeepLinkB\x9a\x01\n" +
+	"\rcom.routes.v1B\vRoutesProtoP\x01Z7telephone.computer/tools/codegen/gen/routes/v1;routesv1\xa2\x02\x03RXX\xaa\x02\tRoutes.V1\xca\x02\tRoutes\\V1\xe2\x02\x15Routes\\V1\\GPBMetadata\xea\x02\n" +
 	"Routes::V1b\x06proto3"
 
 var (

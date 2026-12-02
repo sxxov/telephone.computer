@@ -68,7 +68,7 @@ var templates = []string{
 // rooting their output at dir, or in the tree when dir is empty.
 func generate(dir string) (err error) {
 	// buf.gen.yaml runs tools/codegen as protoc-gen-telephone from PATH. It is built before buf runs: it links the
-	// option types in shared/gen, which buf's clean deletes before any plugin starts.
+	// option types in shared/gen and its own gen/, which buf's clean deletes before any plugin starts.
 	bin, err := os.MkdirTemp("", "generate-plugin-")
 	if err != nil {
 		return err
