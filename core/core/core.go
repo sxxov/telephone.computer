@@ -35,9 +35,16 @@ var logOutput io.Writer = io.Discard
 
 // Core implements the core API. Its methods are safe to call concurrently.
 type Core struct {
-	// UnimplementedAPI fails each method Core does not define with errors.ErrUnsupported, so an app sees the gap at
-	// once.
-	corev1.UnimplementedAPI
+	// The stubs fail each method Core does not define with errors.ErrUnsupported, so an app sees the gap at once.
+	corev1.UnimplementedAccountService
+	corev1.UnimplementedInboxService
+	corev1.UnimplementedChatService
+	corev1.UnimplementedContactService
+	corev1.UnimplementedLifecycleService
+	corev1.UnimplementedMessageService
+	corev1.UnimplementedSuggestionService
+	// Services is what Call and Subscribe dispatch to: every service, served from this Core.
+	Services corev1.Services
 	// host is the app, which answers what only it can do: its keychain and its time zone. Sign-in is its first caller.
 	host    corev1.PlatformHostService
 	log     *slog.Logger
@@ -67,8 +74,6 @@ type Core struct {
 	logins logins
 }
 
-var _ corev1.API = (*Core)(nil)
-
 // New creates the process's core, which reaches the app through host and our server through transport: shared/direct's,
 // with no proxy, in the apps (core/api), and a strict stub in a test. The network is nil in a build without a network
 // package. A Core made any other way takes no lifecycle call. The first New installs the process's default logger, so
@@ -81,6 +86,7 @@ func New(host corev1.PlatformHostService, transport http.RoundTripper, network *
 	}
 	c.life.turn = make(chan struct{}, 1)
 	c.life.sent.stops = map[context.Context]context.CancelCauseFunc{}
+	c.Services = corev1.Services{Account: c, Inbox: c, Chat: c, Contact: c, Lifecycle: c, Message: c, Suggestion: c}
 	return c
 }
 

@@ -117,17 +117,22 @@ func encodeDelimitedHex(t *testing.T, ms ...proto.Message) string {
 	return hex.EncodeToString(b.Bytes())
 }
 
-// core answers Send with a refusal and streams two updates for any timeline; its other methods are unbuilt.
-type core struct{ corev1.UnimplementedAPI }
+// chat answers Send with a refusal and streams two updates for any timeline; its other methods are unbuilt.
+type chat struct {
+	corev1.UnimplementedChatService
+}
 
-func (core) Send(_ context.Context, req *corev1.SendRequest) (*corev1.SendResponse, error) {
+// services serves chat, and the inbox as unbuilt.
+var services = &corev1.Services{Chat: chat{}, Inbox: corev1.UnimplementedInboxService{}}
+
+func (chat) Send(_ context.Context, req *corev1.SendRequest) (*corev1.SendResponse, error) {
 	if req.GetText() == "" {
 		return nil, errors.New("empty")
 	}
 	return makeRefusal(corev1.SendRefusal_SEND_REFUSAL_TOO_LONG), nil
 }
 
-func (core) ObserveTimeline(_ context.Context, req *corev1.ObserveTimelineRequest,
+func (chat) ObserveTimeline(_ context.Context, req *corev1.ObserveTimelineRequest,
 	send func(*corev1.ObserveTimelineResponse) error) error {
 	for range 2 {
 		if err := send(makeChanges()); err != nil {
@@ -141,17 +146,17 @@ func TestCallDecodesDispatchesAndEncodes(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	req, _ := proto.Marshal(&corev1.SendRequest{ChatKey: "c", Text: "hi"})
-	b, err := corev1.Call(ctx, core{}, corev1.ChatServiceSendProcedure, req)
+	b, err := corev1.Call(ctx, services, corev1.ChatServiceSendProcedure, req)
 	if want := readWireHex(t, "refused"); err != nil || hex.EncodeToString(b) != want {
 		t.Fatalf("Call = %x, %v; want %s", b, err, want)
 	}
-	if _, err := corev1.Call(ctx, core{}, corev1.ChatServiceSendProcedure, nil); err == nil || err.Error() != "empty" {
+	if _, err := corev1.Call(ctx, services, corev1.ChatServiceSendProcedure, nil); err == nil || err.Error() != "empty" {
 		t.Errorf("a method's error = %v, want it returned as is", err)
 	}
-	if _, err := corev1.Call(ctx, core{}, corev1.ChatServiceSendProcedure, []byte{0xff}); err == nil {
+	if _, err := corev1.Call(ctx, services, corev1.ChatServiceSendProcedure, []byte{0xff}); err == nil {
 		t.Error("a request that does not decode was dispatched")
 	}
-	if _, err := corev1.Call(ctx, core{}, corev1.ChatServiceObserveTimelineProcedure, nil); !errors.Is(err, corev1.ErrUnknownProcedure) {
+	if _, err := corev1.Call(ctx, services, corev1.ChatServiceObserveTimelineProcedure, nil); !errors.Is(err, corev1.ErrUnknownProcedure) {
 		t.Errorf("Call on a streaming method = %v, want ErrUnknownProcedure", err)
 	}
 }
@@ -161,11 +166,11 @@ func TestCallDecodesDispatchesAndEncodes(t *testing.T) {
 func TestAnUnbuiltMethodFailsNamingItsProcedure(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	_, err := corev1.Call(ctx, core{}, corev1.ChatServiceMarkReadProcedure, nil)
+	_, err := corev1.Call(ctx, services, corev1.ChatServiceMarkReadProcedure, nil)
 	if !errors.Is(err, errors.ErrUnsupported) || !strings.HasPrefix(err.Error(), corev1.ChatServiceMarkReadProcedure+": ") {
 		t.Errorf("Call on an unbuilt method = %v, want its procedure and ErrUnsupported", err)
 	}
-	err = corev1.Subscribe(ctx, core{}, corev1.InboxServiceObserveInboxProcedure, nil, func([]byte) error { return nil })
+	err = corev1.Subscribe(ctx, services, corev1.InboxServiceObserveInboxProcedure, nil, func([]byte) error { return nil })
 	if !errors.Is(err, errors.ErrUnsupported) || !strings.HasPrefix(err.Error(), corev1.InboxServiceObserveInboxProcedure+": ") {
 		t.Errorf("Subscribe on an unbuilt method = %v, want its procedure and ErrUnsupported", err)
 	}
@@ -305,7 +310,7 @@ func TestSubscribeStreamsEncodedUpdatesUntilSendFails(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	var got []string
-	err := corev1.Subscribe(ctx, core{}, corev1.ChatServiceObserveTimelineProcedure, nil, func(b []byte) error {
+	err := corev1.Subscribe(ctx, services, corev1.ChatServiceObserveTimelineProcedure, nil, func(b []byte) error {
 		got = append(got, hex.EncodeToString(b))
 		return nil
 	})
@@ -313,11 +318,11 @@ func TestSubscribeStreamsEncodedUpdatesUntilSendFails(t *testing.T) {
 		t.Fatalf("Subscribe = %v, %v", got, err)
 	}
 	stop := errors.New("stop")
-	err = corev1.Subscribe(ctx, core{}, corev1.ChatServiceObserveTimelineProcedure, nil, func([]byte) error { return stop })
+	err = corev1.Subscribe(ctx, services, corev1.ChatServiceObserveTimelineProcedure, nil, func([]byte) error { return stop })
 	if !errors.Is(err, stop) {
 		t.Errorf("Subscribe after send failed = %v, want the send error", err)
 	}
-	err = corev1.Subscribe(ctx, core{}, corev1.ChatServiceSendProcedure, nil, func([]byte) error { return nil })
+	err = corev1.Subscribe(ctx, services, corev1.ChatServiceSendProcedure, nil, func([]byte) error { return nil })
 	if !errors.Is(err, corev1.ErrUnknownProcedure) {
 		t.Errorf("Subscribe on a unary method = %v, want ErrUnknownProcedure", err)
 	}

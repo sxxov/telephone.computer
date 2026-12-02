@@ -90,8 +90,8 @@ func TestGoBuildsEachObservedResponse(t *testing.T) {
 }
 
 // The platform host's service runs the other way round: the app answers it and the core calls it. So it stays out of
-// the core's API, UnimplementedAPI, Call and CoreAPI, and becomes the core's client and the apps' protocol, dispatcher
-// and fake.
+// the core's Services, the Unimplemented stubs, Call and CoreAPI, and becomes the core's client and the apps' protocol,
+// dispatcher and fake.
 func TestThePlatformHostIsTheAppsToAnswerAndTheCoresToCall(t *testing.T) {
 	t.Parallel()
 	gen := buildPlugin(t, fixture.BuildProto(t, "core.v1", `message_type { name: "M" `+formatField("a", 1, "TYPE_STRING")+` }`+
@@ -114,12 +114,12 @@ func TestThePlatformHostIsTheAppsToAnswerAndTheCoresToCall(t *testing.T) {
 	}
 	for name, want := range map[string][]string{
 		"t/v1/dispatch.codegen.go": {
-			"type API interface {\n\tS\n}",
+			"type Services struct {\n\tS S\n}",
 			"type PlatformHostService interface {\n\tRead(ctx context.Context, req *M) (*M, error)\n" +
 				"\tClear(ctx context.Context, req *E) (*E, error)\n}",
 			"func NewPlatformHostServiceClient(call func(procedure string, request []byte) ([]byte, error)) PlatformHostService {",
 			"return hostCall(ctx, c, PlatformHostServiceReadProcedure, req, &M{})",
-			"func (UnimplementedAPI) Get(context.Context, *M) (*M, error) {\n" +
+			"func (UnimplementedS) Get(context.Context, *M) (*M, error) {\n" +
 				"\treturn nil, fmt.Errorf(\"%s: %w\", SGetProcedure, errors.ErrUnsupported)\n}",
 		},
 		"CoreAPI.swift": {
@@ -144,8 +144,8 @@ func TestThePlatformHostIsTheAppsToAnswerAndTheCoresToCall(t *testing.T) {
 	if strings.Contains(out["t/v1/dispatch.codegen.go"], "case PlatformHostService") {
 		t.Errorf("Call dispatches the platform host's methods:\n%s", out["t/v1/dispatch.codegen.go"])
 	}
-	if strings.Contains(out["t/v1/dispatch.codegen.go"], "func (UnimplementedAPI) Read") {
-		t.Errorf("UnimplementedAPI implements the platform host:\n%s", out["t/v1/dispatch.codegen.go"])
+	if strings.Contains(out["t/v1/dispatch.codegen.go"], "func (UnimplementedPlatformHostService) Read") {
+		t.Errorf("an Unimplemented stub implements the platform host:\n%s", out["t/v1/dispatch.codegen.go"])
 	}
 }
 

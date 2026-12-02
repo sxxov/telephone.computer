@@ -3,14 +3,15 @@ package main
 import (
 	"path"
 	"strconv"
+	"strings"
 
 	"google.golang.org/protobuf/compiler/protogen"
 )
 
-// generateGolang writes the core's dispatcher, one file per Go package: an interface per service, UnimplementedAPI, and
-// Call and Subscribe, which the app bindings use to reach any method by its procedure name with encoded messages; where
-// a method is observed, Go's side of RowChange's shape, which the core's diff engine builds updates with; and the
-// platform host's client, through which the core calls the app.
+// generateGolang writes the core's dispatcher, one file per Go package: Services, with a field per service; an
+// interface per service and its Unimplemented stub; and Call and Subscribe, which the app bindings use to reach any
+// method by its procedure name with encoded messages; where a method is observed, Go's side of RowChange's shape, which
+// the core's diff engine builds updates with; and the platform host's client, through which the core calls the app.
 func generateGolang(gen *protogen.Plugin, files []*protogen.File) error {
 	a, err := buildAPI(files)
 	if err != nil {
@@ -175,14 +176,15 @@ func writeObservedResponses(g *protogen.GeneratedFile, a *api, streams []*protog
 	}
 }
 
-// writeInterfaces writes API, an interface per service and the procedure names, and returns the unary and streaming
-// methods.
+// writeInterfaces writes Services, an interface per service and the procedure names, and returns the unary and
+// streaming methods.
 func writeInterfaces(g *protogen.GeneratedFile, services []*protogen.Service) (unary, streams []*protogen.Method) {
 	ctx := g.QualifiedGoIdent(goContext.Ident("Context"))
-	g.P("// API is every service of this package. The core implements it once; the apps reach it through Call and Subscribe.")
-	g.P("type API interface {")
+	g.P("// Services is every service of this package, a field each, which Call and Subscribe dispatch to. The core sets each")
+	g.P("// field to its service's package, or to the service's Unimplemented stub until that package exists.")
+	g.P("type Services struct {")
 	for _, s := range services {
-		g.P(s.GoName)
+		g.P(formatServiceField(s), " ", s.GoName)
 	}
 	g.P("}")
 	for _, s := range services {
@@ -212,26 +214,30 @@ func writeInterfaces(g *protogen.GeneratedFile, services []*protogen.Service) (u
 	return unary, streams
 }
 
-// writeUnimplemented writes UnimplementedAPI, which the core embeds so that a method it does not define fails with its
-// procedure's name and errors.ErrUnsupported.
+// formatServiceField returns the field of Services that holds s: its name less "Service".
+func formatServiceField(s *protogen.Service) string { return strings.TrimSuffix(s.GoName, "Service") }
+
+// writeUnimplemented writes each service's Unimplemented stub, which its package embeds so that a method it does not
+// define fails with its procedure's name and errors.ErrUnsupported.
 func writeUnimplemented(g *protogen.GeneratedFile, services []*protogen.Service) {
 	ctx := g.QualifiedGoIdent(goContext.Ident("Context"))
 	unsupported := g.QualifiedGoIdent(goErrors.Ident("ErrUnsupported"))
 	errorf := g.QualifiedGoIdent(goFmt.Ident("Errorf"))
-	g.P()
-	g.P("// UnimplementedAPI implements API with methods that fail with their procedure's name and errors.ErrUnsupported.")
-	g.P("// The core embeds it, so each method it does not define fails.")
-	g.P("type UnimplementedAPI struct{}")
 	for _, s := range services {
+		stub := "Unimplemented" + s.GoName
+		g.P()
+		g.P("// ", stub, " implements ", s.GoName, " with methods that fail with their procedure's name and")
+		g.P("// errors.ErrUnsupported. The service's package embeds it, so each method it does not define fails.")
+		g.P("type ", stub, " struct{}")
 		for _, m := range s.Methods {
 			err := errorf + "(\"%s: %w\", " + formatClientProcedureConst(m) + ", " + unsupported + ")"
 			g.P()
 			if m.Desc.IsStreamingServer() {
-				g.P("func (UnimplementedAPI) ", m.GoName, "(", ctx, ", *", m.Input.GoIdent, ", func(*", m.Output.GoIdent,
+				g.P("func (", stub, ") ", m.GoName, "(", ctx, ", *", m.Input.GoIdent, ", func(*", m.Output.GoIdent,
 					") error) error {")
 				g.P("return ", err)
 			} else {
-				g.P("func (UnimplementedAPI) ", m.GoName, "(", ctx, ", *", m.Input.GoIdent, ") (*", m.Output.GoIdent,
+				g.P("func (", stub, ") ", m.GoName, "(", ctx, ", *", m.Input.GoIdent, ") (*", m.Output.GoIdent,
 					", error) {")
 				g.P("return nil, ", err)
 			}
@@ -247,23 +253,26 @@ func writeEntrypoints(g *protogen.GeneratedFile, unary, streams []*protogen.Meth
 	g.P("// ErrUnknownProcedure is the error for a procedure name that no method of the right kind has.")
 	g.P("var ErrUnknownProcedure = ", goErrors.Ident("New"), "(\"unknown procedure\")")
 	g.P()
-	g.P("// Call runs a unary method of api: it decodes request, calls the method and encodes its answer.")
-	g.P("func Call(ctx ", ctx, ", api API, procedure string, request []byte) ([]byte, error) {")
+	g.P("// Call runs a unary method of services: it decodes request, calls the method and encodes its answer.")
+	g.P("func Call(ctx ", ctx, ", services *Services, procedure string, request []byte) ([]byte, error) {")
 	g.P("switch procedure {")
 	for _, m := range unary {
 		g.P("case ", formatClientProcedureConst(m), ":")
-		g.P("return unary(ctx, request, &", m.Input.GoIdent, "{}, api.", m.GoName, ")")
+		g.P("return unary(ctx, request, &", m.Input.GoIdent, "{}, services.", formatServiceField(m.Parent), ".",
+			m.GoName, ")")
 	}
 	g.P("}")
 	g.P("return nil, ", goFmt.Ident("Errorf"), "(\"%w %s\", ErrUnknownProcedure, procedure)")
 	g.P("}")
 	g.P()
-	g.P("// Subscribe runs a streaming method of api, passing each encoded update to send, and returns when the method does.")
-	g.P("func Subscribe(ctx ", ctx, ", api API, procedure string, request []byte, send func([]byte) error) error {")
+	g.P("// Subscribe runs a streaming method of services, passing each encoded update to send, and returns when the method")
+	g.P("// does.")
+	g.P("func Subscribe(ctx ", ctx, ", services *Services, procedure string, request []byte, send func([]byte) error) error {")
 	g.P("switch procedure {")
 	for _, m := range streams {
 		g.P("case ", formatClientProcedureConst(m), ":")
-		g.P("return stream(ctx, request, &", m.Input.GoIdent, "{}, api.", m.GoName, ", send)")
+		g.P("return stream(ctx, request, &", m.Input.GoIdent, "{}, services.", formatServiceField(m.Parent), ".",
+			m.GoName, ", send)")
 	}
 	g.P("}")
 	g.P("return ", goFmt.Ident("Errorf"), "(\"%w %s\", ErrUnknownProcedure, procedure)")

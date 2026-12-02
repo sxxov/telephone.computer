@@ -68,7 +68,7 @@ func (c *Core) Call(method string, request []byte, sink Sink) {
 	request = bytes.Clone(request)
 	ctx := c.core.TrackLifecycleCall(context.Background(), method)
 	go func() {
-		answer, err := corev1.Call(ctx, c.core, method, request)
+		answer, err := corev1.Call(ctx, &c.core.Services, method, request)
 		if err == nil {
 			sink.Receive(answer)
 		}
@@ -83,7 +83,7 @@ func (c *Core) Subscribe(method string, request []byte, sink Sink) *Subscription
 	request = bytes.Clone(request)
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() {
-		err := corev1.Subscribe(ctx, c.core, method, request, func(answer []byte) error {
+		err := corev1.Subscribe(ctx, &c.core.Services, method, request, func(answer []byte) error {
 			sink.Receive(answer)
 			return nil
 		})

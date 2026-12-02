@@ -253,13 +253,19 @@ func findOneSidedPackages(files []goFile) []baselines.Finding {
 	return findings
 }
 
-// A mounter is a generated function that mounts a service wherever product code names it: its package's import path,
-// and its name.
+// A mounter is a generated name that mounts a service wherever product code names it: its package's import path, its
+// name, and whether only a composite literal of it mounts, as of a type that a signature or a field also names.
 type mounter struct {
 	path, name string
+	literal    bool
 }
 
-func (m mounter) String() string { return generatedPackages[m.path] + "." + m.name }
+func (m mounter) String() string {
+	if m.literal {
+		return generatedPackages[m.path] + "." + m.name + "{}"
+	}
+	return generatedPackages[m.path] + "." + m.name
+}
 
 // mountOptions are lint.yml's settings for the rule mounts: the generated packages whose functions mount a service,
 // the server API's handlers and the core's dispatcher.
@@ -280,28 +286,18 @@ var generatedPackages = map[string]string{serverHandlers: "apiv1" + scope.Server
 
 // listMounters returns the functions that mount a service of the schema package pkg, and false for a package no rule
 // here knows. A server API service mounts through its handler's constructor, which tools/analyzers/layers lets only
-// api.Mount call. The core serves its services through the dispatcher's Call, for a unary method, and Subscribe, for
-// a streaming one; the platform host is the app's, and the core binds it through its client.
+// api.Mount call. The core serves its services through one literal of the dispatcher's Services, a field per service,
+// which Call and Subscribe dispatch to; the platform host is the app's, and the core binds it through its client.
 func listMounters(pkg string, service *descriptorpb.ServiceDescriptorProto) ([]mounter, bool) {
 	name := service.GetName()
 	switch pkg {
 	case "api.v1":
-		return []mounter{{serverHandlers, "New" + name + "Handler"}}, true
+		return []mounter{{path: serverHandlers, name: "New" + name + "Handler"}}, true
 	case "core.v1":
 		if name == scope.HostService {
-			return []mounter{{coreDispatcher, "New" + name + "Client"}}, true
+			return []mounter{{path: coreDispatcher, name: "New" + name + "Client"}}, true
 		}
-		var mounters []mounter
-		for _, method := range service.GetMethod() {
-			m := mounter{coreDispatcher, "Call"}
-			if method.GetServerStreaming() {
-				m.name = "Subscribe"
-			}
-			if !slices.Contains(mounters, m) {
-				mounters = append(mounters, m)
-			}
-		}
-		return mounters, true
+		return []mounter{{path: coreDispatcher, name: "Services", literal: true}}, true
 	}
 	return nil, false
 }
@@ -311,9 +307,9 @@ func isTestSupport(f goFile) bool {
 	return scope.IsUnder(scope.Root+"/"+path.Dir(f.path), scope.Harness...)
 }
 
-// findMountSites returns where product code names each mounter: every reference in a file that is neither a test, nor
-// test support, nor generated, which is where the mounter's package defines it. A stand-in that serves
-// one service, or binds the host, for its tests mounts nothing the product serves.
+// findMountSites returns where product code names each mounter: every reference, and apart from them every composite
+// literal, in a file that is neither a test, nor test support, nor generated, which is where the mounter's package
+// defines it. A stand-in that serves one service, or binds the host, for its tests mounts nothing the product serves.
 func findMountSites(files []goFile) map[mounter][]string {
 	sites := map[mounter][]string{}
 	for _, f := range files {
@@ -332,9 +328,13 @@ func findMountSites(files []goFile) map[mounter][]string {
 			}
 		}
 		ast.Inspect(f.syntax, func(n ast.Node) bool {
+			literal, ok := n.(*ast.CompositeLit)
+			if ok {
+				n = literal.Type
+			}
 			if sel, ok := n.(*ast.SelectorExpr); ok {
 				if x, ok := sel.X.(*ast.Ident); ok && importPaths[x.Name] != "" {
-					m := mounter{importPaths[x.Name], sel.Sel.Name}
+					m := mounter{path: importPaths[x.Name], name: sel.Sel.Name, literal: literal != nil}
 					sites[m] = append(sites[m], f.formatPos(sel.Pos()))
 				}
 			}
@@ -501,7 +501,10 @@ func TestAServiceFailsWhenMountedTwiceOrNever(t *testing.T) {
 		"server/services/services_test.go": makeGoFile("services", server+`
 			var _ = apiv1server.NewOnceServiceHandler`),
 		"core/api/api.go": makeGoFile("api", corev1+`
-			var _, _ = corev1.Call, corev1.New`+scope.HostService+`Client`),
+			var _ = corev1.New`+scope.HostService+`Client
+			var _ *corev1.Services = &corev1.Services{}`),
+		"core/core.go":                     makeGoFile("core", corev1+"\nvar _ = corev1.Services{}"),
+		"core/core_test.go":                makeGoFile("core", corev1+"\nvar _ = corev1.Services{}"),
 		"core/api/gen/core/v1/dispatch.go": makeGoFile("corev1", "func Subscribe() {}"),
 		"server/harness/endpoint/endpoint.go": makeGoFile("endpoint", server+`
 			var _ = apiv1server.NewOnceServiceHandler`),
@@ -518,7 +521,8 @@ func TestAServiceFailsWhenMountedTwiceOrNever(t *testing.T) {
 			"mounts schema/t/v1/t.proto#TwiceService.NewTwiceServiceHandler @ server/services/services.go:3:89",
 		}},
 		"the core API": {"core.v1", core, []string{
-			"mounts schema/t/v1/t.proto#ReadService.Subscribe @ schema/t/v1/t.proto",
+			"mounts schema/t/v1/t.proto#ReadService.Services @ core/api/api.go:4:30",
+			"mounts schema/t/v1/t.proto#ReadService.Services @ core/core.go:3:9",
 		}},
 		"a package no rule knows": {"elsewhere.v1", services, []string{
 			"mounts schema/t/v1/t.proto#NeverService @ schema/t/v1/t.proto",

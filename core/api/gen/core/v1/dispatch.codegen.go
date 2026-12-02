@@ -9,15 +9,16 @@ import (
 	proto "google.golang.org/protobuf/proto"
 )
 
-// API is every service of this package. The core implements it once; the apps reach it through Call and Subscribe.
-type API interface {
-	AccountService
-	InboxService
-	ChatService
-	ContactService
-	LifecycleService
-	MessageService
-	SuggestionService
+// Services is every service of this package, a field each, which Call and Subscribe dispatch to. The core sets each
+// field to its service's package, or to the service's Unimplemented stub until that package exists.
+type Services struct {
+	Account    AccountService
+	Inbox      InboxService
+	Chat       ChatService
+	Contact    ContactService
+	Lifecycle  LifecycleService
+	Message    MessageService
+	Suggestion SuggestionService
 }
 
 // AccountService links chat apps and reports each login's connection. Logins are bridgev2's, for every network alike,
@@ -181,221 +182,246 @@ const (
 	SuggestionServiceObserveSuggestionsProcedure = "/core.v1.SuggestionService/ObserveSuggestions"
 )
 
-// UnimplementedAPI implements API with methods that fail with their procedure's name and errors.ErrUnsupported.
-// The core embeds it, so each method it does not define fails.
-type UnimplementedAPI struct{}
+// UnimplementedAccountService implements AccountService with methods that fail with their procedure's name and
+// errors.ErrUnsupported. The service's package embeds it, so each method it does not define fails.
+type UnimplementedAccountService struct{}
 
-func (UnimplementedAPI) LoginFlows(context.Context, *LoginFlowsRequest) (*LoginFlowsResponse, error) {
+func (UnimplementedAccountService) LoginFlows(context.Context, *LoginFlowsRequest) (*LoginFlowsResponse, error) {
 	return nil, fmt.Errorf("%s: %w", AccountServiceLoginFlowsProcedure, errors.ErrUnsupported)
 }
 
-func (UnimplementedAPI) StartLogin(context.Context, *StartLoginRequest) (*StartLoginResponse, error) {
+func (UnimplementedAccountService) StartLogin(context.Context, *StartLoginRequest) (*StartLoginResponse, error) {
 	return nil, fmt.Errorf("%s: %w", AccountServiceStartLoginProcedure, errors.ErrUnsupported)
 }
 
-func (UnimplementedAPI) SubmitLoginStep(context.Context, *SubmitLoginStepRequest) (*SubmitLoginStepResponse, error) {
+func (UnimplementedAccountService) SubmitLoginStep(context.Context, *SubmitLoginStepRequest) (*SubmitLoginStepResponse, error) {
 	return nil, fmt.Errorf("%s: %w", AccountServiceSubmitLoginStepProcedure, errors.ErrUnsupported)
 }
 
-func (UnimplementedAPI) CancelLogin(context.Context, *CancelLoginRequest) (*CancelLoginResponse, error) {
+func (UnimplementedAccountService) CancelLogin(context.Context, *CancelLoginRequest) (*CancelLoginResponse, error) {
 	return nil, fmt.Errorf("%s: %w", AccountServiceCancelLoginProcedure, errors.ErrUnsupported)
 }
 
-func (UnimplementedAPI) Logout(context.Context, *LogoutRequest) (*LogoutResponse, error) {
+func (UnimplementedAccountService) Logout(context.Context, *LogoutRequest) (*LogoutResponse, error) {
 	return nil, fmt.Errorf("%s: %w", AccountServiceLogoutProcedure, errors.ErrUnsupported)
 }
 
-func (UnimplementedAPI) ObserveLogin(context.Context, *ObserveLoginRequest, func(*ObserveLoginResponse) error) error {
+func (UnimplementedAccountService) ObserveLogin(context.Context, *ObserveLoginRequest, func(*ObserveLoginResponse) error) error {
 	return fmt.Errorf("%s: %w", AccountServiceObserveLoginProcedure, errors.ErrUnsupported)
 }
 
-func (UnimplementedAPI) ObserveSyncStatus(context.Context, *ObserveSyncStatusRequest, func(*ObserveSyncStatusResponse) error) error {
+func (UnimplementedAccountService) ObserveSyncStatus(context.Context, *ObserveSyncStatusRequest, func(*ObserveSyncStatusResponse) error) error {
 	return fmt.Errorf("%s: %w", AccountServiceObserveSyncStatusProcedure, errors.ErrUnsupported)
 }
 
-func (UnimplementedAPI) ObserveInbox(context.Context, *ObserveInboxRequest, func(*ObserveInboxResponse) error) error {
+// UnimplementedInboxService implements InboxService with methods that fail with their procedure's name and
+// errors.ErrUnsupported. The service's package embeds it, so each method it does not define fails.
+type UnimplementedInboxService struct{}
+
+func (UnimplementedInboxService) ObserveInbox(context.Context, *ObserveInboxRequest, func(*ObserveInboxResponse) error) error {
 	return fmt.Errorf("%s: %w", InboxServiceObserveInboxProcedure, errors.ErrUnsupported)
 }
 
-func (UnimplementedAPI) SetPinned(context.Context, *SetPinnedRequest) (*SetPinnedResponse, error) {
+func (UnimplementedInboxService) SetPinned(context.Context, *SetPinnedRequest) (*SetPinnedResponse, error) {
 	return nil, fmt.Errorf("%s: %w", InboxServiceSetPinnedProcedure, errors.ErrUnsupported)
 }
 
-func (UnimplementedAPI) SetArchived(context.Context, *SetArchivedRequest) (*SetArchivedResponse, error) {
+func (UnimplementedInboxService) SetArchived(context.Context, *SetArchivedRequest) (*SetArchivedResponse, error) {
 	return nil, fmt.Errorf("%s: %w", InboxServiceSetArchivedProcedure, errors.ErrUnsupported)
 }
 
-func (UnimplementedAPI) SetMuted(context.Context, *SetMutedRequest) (*SetMutedResponse, error) {
+func (UnimplementedInboxService) SetMuted(context.Context, *SetMutedRequest) (*SetMutedResponse, error) {
 	return nil, fmt.Errorf("%s: %w", InboxServiceSetMutedProcedure, errors.ErrUnsupported)
 }
 
-func (UnimplementedAPI) SetMarkedUnread(context.Context, *SetMarkedUnreadRequest) (*SetMarkedUnreadResponse, error) {
+func (UnimplementedInboxService) SetMarkedUnread(context.Context, *SetMarkedUnreadRequest) (*SetMarkedUnreadResponse, error) {
 	return nil, fmt.Errorf("%s: %w", InboxServiceSetMarkedUnreadProcedure, errors.ErrUnsupported)
 }
 
-func (UnimplementedAPI) ObserveChat(context.Context, *ObserveChatRequest, func(*ObserveChatResponse) error) error {
+// UnimplementedChatService implements ChatService with methods that fail with their procedure's name and
+// errors.ErrUnsupported. The service's package embeds it, so each method it does not define fails.
+type UnimplementedChatService struct{}
+
+func (UnimplementedChatService) ObserveChat(context.Context, *ObserveChatRequest, func(*ObserveChatResponse) error) error {
 	return fmt.Errorf("%s: %w", ChatServiceObserveChatProcedure, errors.ErrUnsupported)
 }
 
-func (UnimplementedAPI) ObserveTimeline(context.Context, *ObserveTimelineRequest, func(*ObserveTimelineResponse) error) error {
+func (UnimplementedChatService) ObserveTimeline(context.Context, *ObserveTimelineRequest, func(*ObserveTimelineResponse) error) error {
 	return fmt.Errorf("%s: %w", ChatServiceObserveTimelineProcedure, errors.ErrUnsupported)
 }
 
-func (UnimplementedAPI) Send(context.Context, *SendRequest) (*SendResponse, error) {
+func (UnimplementedChatService) Send(context.Context, *SendRequest) (*SendResponse, error) {
 	return nil, fmt.Errorf("%s: %w", ChatServiceSendProcedure, errors.ErrUnsupported)
 }
 
-func (UnimplementedAPI) SendAttachment(context.Context, *SendAttachmentRequest) (*SendAttachmentResponse, error) {
+func (UnimplementedChatService) SendAttachment(context.Context, *SendAttachmentRequest) (*SendAttachmentResponse, error) {
 	return nil, fmt.Errorf("%s: %w", ChatServiceSendAttachmentProcedure, errors.ErrUnsupported)
 }
 
-func (UnimplementedAPI) MarkRead(context.Context, *MarkReadRequest) (*MarkReadResponse, error) {
+func (UnimplementedChatService) MarkRead(context.Context, *MarkReadRequest) (*MarkReadResponse, error) {
 	return nil, fmt.Errorf("%s: %w", ChatServiceMarkReadProcedure, errors.ErrUnsupported)
 }
 
-func (UnimplementedAPI) SetTyping(context.Context, *SetTypingRequest) (*SetTypingResponse, error) {
+func (UnimplementedChatService) SetTyping(context.Context, *SetTypingRequest) (*SetTypingResponse, error) {
 	return nil, fmt.Errorf("%s: %w", ChatServiceSetTypingProcedure, errors.ErrUnsupported)
 }
 
-func (UnimplementedAPI) SetHistorySync(context.Context, *SetHistorySyncRequest) (*SetHistorySyncResponse, error) {
+func (UnimplementedChatService) SetHistorySync(context.Context, *SetHistorySyncRequest) (*SetHistorySyncResponse, error) {
 	return nil, fmt.Errorf("%s: %w", ChatServiceSetHistorySyncProcedure, errors.ErrUnsupported)
 }
 
-func (UnimplementedAPI) ObserveContacts(context.Context, *ObserveContactsRequest, func(*ObserveContactsResponse) error) error {
+// UnimplementedContactService implements ContactService with methods that fail with their procedure's name and
+// errors.ErrUnsupported. The service's package embeds it, so each method it does not define fails.
+type UnimplementedContactService struct{}
+
+func (UnimplementedContactService) ObserveContacts(context.Context, *ObserveContactsRequest, func(*ObserveContactsResponse) error) error {
 	return fmt.Errorf("%s: %w", ContactServiceObserveContactsProcedure, errors.ErrUnsupported)
 }
 
-func (UnimplementedAPI) StartChat(context.Context, *StartChatRequest) (*StartChatResponse, error) {
+func (UnimplementedContactService) StartChat(context.Context, *StartChatRequest) (*StartChatResponse, error) {
 	return nil, fmt.Errorf("%s: %w", ContactServiceStartChatProcedure, errors.ErrUnsupported)
 }
 
-func (UnimplementedAPI) Start(context.Context, *StartRequest) (*StartResponse, error) {
+// UnimplementedLifecycleService implements LifecycleService with methods that fail with their procedure's name and
+// errors.ErrUnsupported. The service's package embeds it, so each method it does not define fails.
+type UnimplementedLifecycleService struct{}
+
+func (UnimplementedLifecycleService) Start(context.Context, *StartRequest) (*StartResponse, error) {
 	return nil, fmt.Errorf("%s: %w", LifecycleServiceStartProcedure, errors.ErrUnsupported)
 }
 
-func (UnimplementedAPI) Foreground(context.Context, *ForegroundRequest) (*ForegroundResponse, error) {
+func (UnimplementedLifecycleService) Foreground(context.Context, *ForegroundRequest) (*ForegroundResponse, error) {
 	return nil, fmt.Errorf("%s: %w", LifecycleServiceForegroundProcedure, errors.ErrUnsupported)
 }
 
-func (UnimplementedAPI) Background(context.Context, *BackgroundRequest) (*BackgroundResponse, error) {
+func (UnimplementedLifecycleService) Background(context.Context, *BackgroundRequest) (*BackgroundResponse, error) {
 	return nil, fmt.Errorf("%s: %w", LifecycleServiceBackgroundProcedure, errors.ErrUnsupported)
 }
 
-func (UnimplementedAPI) Wake(context.Context, *WakeRequest) (*WakeResponse, error) {
+func (UnimplementedLifecycleService) Wake(context.Context, *WakeRequest) (*WakeResponse, error) {
 	return nil, fmt.Errorf("%s: %w", LifecycleServiceWakeProcedure, errors.ErrUnsupported)
 }
 
-func (UnimplementedAPI) NetworkChanged(context.Context, *NetworkChangedRequest) (*NetworkChangedResponse, error) {
+func (UnimplementedLifecycleService) NetworkChanged(context.Context, *NetworkChangedRequest) (*NetworkChangedResponse, error) {
 	return nil, fmt.Errorf("%s: %w", LifecycleServiceNetworkChangedProcedure, errors.ErrUnsupported)
 }
 
-func (UnimplementedAPI) Retry(context.Context, *RetryRequest) (*RetryResponse, error) {
+// UnimplementedMessageService implements MessageService with methods that fail with their procedure's name and
+// errors.ErrUnsupported. The service's package embeds it, so each method it does not define fails.
+type UnimplementedMessageService struct{}
+
+func (UnimplementedMessageService) Retry(context.Context, *RetryRequest) (*RetryResponse, error) {
 	return nil, fmt.Errorf("%s: %w", MessageServiceRetryProcedure, errors.ErrUnsupported)
 }
 
-func (UnimplementedAPI) React(context.Context, *ReactRequest) (*ReactResponse, error) {
+func (UnimplementedMessageService) React(context.Context, *ReactRequest) (*ReactResponse, error) {
 	return nil, fmt.Errorf("%s: %w", MessageServiceReactProcedure, errors.ErrUnsupported)
 }
 
-func (UnimplementedAPI) Unreact(context.Context, *UnreactRequest) (*UnreactResponse, error) {
+func (UnimplementedMessageService) Unreact(context.Context, *UnreactRequest) (*UnreactResponse, error) {
 	return nil, fmt.Errorf("%s: %w", MessageServiceUnreactProcedure, errors.ErrUnsupported)
 }
 
-func (UnimplementedAPI) Edit(context.Context, *EditRequest) (*EditResponse, error) {
+func (UnimplementedMessageService) Edit(context.Context, *EditRequest) (*EditResponse, error) {
 	return nil, fmt.Errorf("%s: %w", MessageServiceEditProcedure, errors.ErrUnsupported)
 }
 
-func (UnimplementedAPI) Delete(context.Context, *DeleteRequest) (*DeleteResponse, error) {
+func (UnimplementedMessageService) Delete(context.Context, *DeleteRequest) (*DeleteResponse, error) {
 	return nil, fmt.Errorf("%s: %w", MessageServiceDeleteProcedure, errors.ErrUnsupported)
 }
 
-func (UnimplementedAPI) Forward(context.Context, *ForwardRequest) (*ForwardResponse, error) {
+func (UnimplementedMessageService) Forward(context.Context, *ForwardRequest) (*ForwardResponse, error) {
 	return nil, fmt.Errorf("%s: %w", MessageServiceForwardProcedure, errors.ErrUnsupported)
 }
 
-func (UnimplementedAPI) ObserveSuggestions(context.Context, *ObserveSuggestionsRequest, func(*ObserveSuggestionsResponse) error) error {
+// UnimplementedSuggestionService implements SuggestionService with methods that fail with their procedure's name and
+// errors.ErrUnsupported. The service's package embeds it, so each method it does not define fails.
+type UnimplementedSuggestionService struct{}
+
+func (UnimplementedSuggestionService) ObserveSuggestions(context.Context, *ObserveSuggestionsRequest, func(*ObserveSuggestionsResponse) error) error {
 	return fmt.Errorf("%s: %w", SuggestionServiceObserveSuggestionsProcedure, errors.ErrUnsupported)
 }
 
 // ErrUnknownProcedure is the error for a procedure name that no method of the right kind has.
 var ErrUnknownProcedure = errors.New("unknown procedure")
 
-// Call runs a unary method of api: it decodes request, calls the method and encodes its answer.
-func Call(ctx context.Context, api API, procedure string, request []byte) ([]byte, error) {
+// Call runs a unary method of services: it decodes request, calls the method and encodes its answer.
+func Call(ctx context.Context, services *Services, procedure string, request []byte) ([]byte, error) {
 	switch procedure {
 	case AccountServiceLoginFlowsProcedure:
-		return unary(ctx, request, &LoginFlowsRequest{}, api.LoginFlows)
+		return unary(ctx, request, &LoginFlowsRequest{}, services.Account.LoginFlows)
 	case AccountServiceStartLoginProcedure:
-		return unary(ctx, request, &StartLoginRequest{}, api.StartLogin)
+		return unary(ctx, request, &StartLoginRequest{}, services.Account.StartLogin)
 	case AccountServiceSubmitLoginStepProcedure:
-		return unary(ctx, request, &SubmitLoginStepRequest{}, api.SubmitLoginStep)
+		return unary(ctx, request, &SubmitLoginStepRequest{}, services.Account.SubmitLoginStep)
 	case AccountServiceCancelLoginProcedure:
-		return unary(ctx, request, &CancelLoginRequest{}, api.CancelLogin)
+		return unary(ctx, request, &CancelLoginRequest{}, services.Account.CancelLogin)
 	case AccountServiceLogoutProcedure:
-		return unary(ctx, request, &LogoutRequest{}, api.Logout)
+		return unary(ctx, request, &LogoutRequest{}, services.Account.Logout)
 	case InboxServiceSetPinnedProcedure:
-		return unary(ctx, request, &SetPinnedRequest{}, api.SetPinned)
+		return unary(ctx, request, &SetPinnedRequest{}, services.Inbox.SetPinned)
 	case InboxServiceSetArchivedProcedure:
-		return unary(ctx, request, &SetArchivedRequest{}, api.SetArchived)
+		return unary(ctx, request, &SetArchivedRequest{}, services.Inbox.SetArchived)
 	case InboxServiceSetMutedProcedure:
-		return unary(ctx, request, &SetMutedRequest{}, api.SetMuted)
+		return unary(ctx, request, &SetMutedRequest{}, services.Inbox.SetMuted)
 	case InboxServiceSetMarkedUnreadProcedure:
-		return unary(ctx, request, &SetMarkedUnreadRequest{}, api.SetMarkedUnread)
+		return unary(ctx, request, &SetMarkedUnreadRequest{}, services.Inbox.SetMarkedUnread)
 	case ChatServiceSendProcedure:
-		return unary(ctx, request, &SendRequest{}, api.Send)
+		return unary(ctx, request, &SendRequest{}, services.Chat.Send)
 	case ChatServiceSendAttachmentProcedure:
-		return unary(ctx, request, &SendAttachmentRequest{}, api.SendAttachment)
+		return unary(ctx, request, &SendAttachmentRequest{}, services.Chat.SendAttachment)
 	case ChatServiceMarkReadProcedure:
-		return unary(ctx, request, &MarkReadRequest{}, api.MarkRead)
+		return unary(ctx, request, &MarkReadRequest{}, services.Chat.MarkRead)
 	case ChatServiceSetTypingProcedure:
-		return unary(ctx, request, &SetTypingRequest{}, api.SetTyping)
+		return unary(ctx, request, &SetTypingRequest{}, services.Chat.SetTyping)
 	case ChatServiceSetHistorySyncProcedure:
-		return unary(ctx, request, &SetHistorySyncRequest{}, api.SetHistorySync)
+		return unary(ctx, request, &SetHistorySyncRequest{}, services.Chat.SetHistorySync)
 	case ContactServiceStartChatProcedure:
-		return unary(ctx, request, &StartChatRequest{}, api.StartChat)
+		return unary(ctx, request, &StartChatRequest{}, services.Contact.StartChat)
 	case LifecycleServiceStartProcedure:
-		return unary(ctx, request, &StartRequest{}, api.Start)
+		return unary(ctx, request, &StartRequest{}, services.Lifecycle.Start)
 	case LifecycleServiceForegroundProcedure:
-		return unary(ctx, request, &ForegroundRequest{}, api.Foreground)
+		return unary(ctx, request, &ForegroundRequest{}, services.Lifecycle.Foreground)
 	case LifecycleServiceBackgroundProcedure:
-		return unary(ctx, request, &BackgroundRequest{}, api.Background)
+		return unary(ctx, request, &BackgroundRequest{}, services.Lifecycle.Background)
 	case LifecycleServiceWakeProcedure:
-		return unary(ctx, request, &WakeRequest{}, api.Wake)
+		return unary(ctx, request, &WakeRequest{}, services.Lifecycle.Wake)
 	case LifecycleServiceNetworkChangedProcedure:
-		return unary(ctx, request, &NetworkChangedRequest{}, api.NetworkChanged)
+		return unary(ctx, request, &NetworkChangedRequest{}, services.Lifecycle.NetworkChanged)
 	case MessageServiceRetryProcedure:
-		return unary(ctx, request, &RetryRequest{}, api.Retry)
+		return unary(ctx, request, &RetryRequest{}, services.Message.Retry)
 	case MessageServiceReactProcedure:
-		return unary(ctx, request, &ReactRequest{}, api.React)
+		return unary(ctx, request, &ReactRequest{}, services.Message.React)
 	case MessageServiceUnreactProcedure:
-		return unary(ctx, request, &UnreactRequest{}, api.Unreact)
+		return unary(ctx, request, &UnreactRequest{}, services.Message.Unreact)
 	case MessageServiceEditProcedure:
-		return unary(ctx, request, &EditRequest{}, api.Edit)
+		return unary(ctx, request, &EditRequest{}, services.Message.Edit)
 	case MessageServiceDeleteProcedure:
-		return unary(ctx, request, &DeleteRequest{}, api.Delete)
+		return unary(ctx, request, &DeleteRequest{}, services.Message.Delete)
 	case MessageServiceForwardProcedure:
-		return unary(ctx, request, &ForwardRequest{}, api.Forward)
+		return unary(ctx, request, &ForwardRequest{}, services.Message.Forward)
 	}
 	return nil, fmt.Errorf("%w %s", ErrUnknownProcedure, procedure)
 }
 
-// Subscribe runs a streaming method of api, passing each encoded update to send, and returns when the method does.
-func Subscribe(ctx context.Context, api API, procedure string, request []byte, send func([]byte) error) error {
+// Subscribe runs a streaming method of services, passing each encoded update to send, and returns when the method
+// does.
+func Subscribe(ctx context.Context, services *Services, procedure string, request []byte, send func([]byte) error) error {
 	switch procedure {
 	case AccountServiceObserveLoginProcedure:
-		return stream(ctx, request, &ObserveLoginRequest{}, api.ObserveLogin, send)
+		return stream(ctx, request, &ObserveLoginRequest{}, services.Account.ObserveLogin, send)
 	case AccountServiceObserveSyncStatusProcedure:
-		return stream(ctx, request, &ObserveSyncStatusRequest{}, api.ObserveSyncStatus, send)
+		return stream(ctx, request, &ObserveSyncStatusRequest{}, services.Account.ObserveSyncStatus, send)
 	case InboxServiceObserveInboxProcedure:
-		return stream(ctx, request, &ObserveInboxRequest{}, api.ObserveInbox, send)
+		return stream(ctx, request, &ObserveInboxRequest{}, services.Inbox.ObserveInbox, send)
 	case ChatServiceObserveChatProcedure:
-		return stream(ctx, request, &ObserveChatRequest{}, api.ObserveChat, send)
+		return stream(ctx, request, &ObserveChatRequest{}, services.Chat.ObserveChat, send)
 	case ChatServiceObserveTimelineProcedure:
-		return stream(ctx, request, &ObserveTimelineRequest{}, api.ObserveTimeline, send)
+		return stream(ctx, request, &ObserveTimelineRequest{}, services.Chat.ObserveTimeline, send)
 	case ContactServiceObserveContactsProcedure:
-		return stream(ctx, request, &ObserveContactsRequest{}, api.ObserveContacts, send)
+		return stream(ctx, request, &ObserveContactsRequest{}, services.Contact.ObserveContacts, send)
 	case SuggestionServiceObserveSuggestionsProcedure:
-		return stream(ctx, request, &ObserveSuggestionsRequest{}, api.ObserveSuggestions, send)
+		return stream(ctx, request, &ObserveSuggestionsRequest{}, services.Suggestion.ObserveSuggestions, send)
 	}
 	return fmt.Errorf("%w %s", ErrUnknownProcedure, procedure)
 }
