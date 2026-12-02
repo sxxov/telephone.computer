@@ -26,12 +26,6 @@ rules: mounts sharedowners testsubject
 1 testsubject core/networks/whatsapp/preview_test.go#
 1 testsubject core/networks/whatsapp/quote_test.go#
 1 testsubject core/networks/whatsapp/reset_test.go#
-1 testsubject core/store/bench_test.go#
-1 testsubject core/store/durable_test.go#
-1 testsubject core/store/erase_test.go#
-1 testsubject core/store/network_test.go#
-1 testsubject core/store/observing_test.go#
-1 testsubject core/sync/helpers_test.go#
 1 testsubject server/alert/export_test.go#
 1 testsubject server/billing/bench_test.go#
 1 testsubject server/billing/erase_test.go#
@@ -42,7 +36,6 @@ rules: mounts sharedowners testsubject
 1 testsubject server/chats/export_test.go#
 1 testsubject server/chats/races_test.go#
 1 testsubject server/cmd/server/restore_test.go#
-1 testsubject server/deferred/kinds_test.go#
 1 testsubject server/identity/email_test.go#
 1 testsubject server/identity/export_test.go#
 1 testsubject server/identity/push_test.go#
@@ -51,4 +44,3 @@ rules: mounts sharedowners testsubject
 1 testsubject server/replica/export_test.go#
 1 testsubject server/sentry/export_test.go#
 1 testsubject server/spaces/roles_test.go#
-1 testsubject shared/sensitive/err_test.go#
