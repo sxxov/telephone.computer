@@ -88,7 +88,6 @@ func Sanitize(formatted string) HTML {
 	return HTML{html: sanitize(formatted)}
 }
 
-// sanitize writes the allowed elements of formatted, in one pass of the tokenizer.
 func sanitize(formatted string) string {
 	z := xhtml.NewTokenizer(strings.NewReader(formatted))
 	var out strings.Builder
@@ -160,7 +159,7 @@ func writeStart(out *strings.Builder, tok xhtml.Token) {
 		case "href":
 			value = filterHref(tok)
 		case "start":
-			if !listStart(value) {
+			if !isListStart(value) {
 				continue
 			}
 		}
@@ -169,14 +168,14 @@ func writeStart(out *strings.Builder, tok xhtml.Token) {
 	out.WriteString(">")
 }
 
-// listStart reports whether a list's start is a number it may start at: written in digits alone, from 1 to
+// isListStart reports whether a list's start is a number it may start at: written in digits alone, from 1 to
 // maxListStart.
-func listStart(value string) bool {
+func isListStart(value string) bool {
 	n, err := strconv.Atoi(value)
 	return err == nil && strconv.Itoa(n) == value && n >= 1 && n <= maxListStart
 }
 
-// filterHref returns a link's target if its scheme is one markup keeps, or "".
+// filterHref returns a link's target if its scheme is one of linkSchemes, or "".
 func filterHref(tok xhtml.Token) string {
 	for _, a := range tok.Attr {
 		if a.Key != "href" || a.Namespace != "" {
@@ -191,7 +190,6 @@ func filterHref(tok xhtml.Token) string {
 	return ""
 }
 
-// closeAll closes the open elements, innermost first.
 func closeAll(out *strings.Builder, open []atom.Atom) {
 	for _, a := range slices.Backward(open) {
 		out.WriteString("</" + a.String() + ">")
