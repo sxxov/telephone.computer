@@ -62,7 +62,7 @@ var Bounds = map[string]string{
 	"WaitMax":         windowPkg,
 }
 
-// MediaBytes is the 16 MiB media bound, however it is spelled.
+// MediaBytes is the media bound, which the audit finds however a reimplementation spells it.
 const MediaBytes = 16 << 20
 
 var digestSum = digestPkg + ".Sum"
