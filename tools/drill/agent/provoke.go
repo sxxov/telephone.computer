@@ -157,7 +157,7 @@ func fill(dir, path string) (int64, error) {
 	chunk := make([]byte, 8<<20)
 	var wrote int64
 	for {
-		percent, err := alert.Disk(dir)
+		percent, err := alert.MeasureDisk(dir)
 		if err != nil || percent >= fullPercent {
 			return wrote, errors.Join(err, f.Sync(), f.Close())
 		}

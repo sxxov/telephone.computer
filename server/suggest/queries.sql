@@ -1,12 +1,12 @@
--- name: AccessEpoch :one
+-- name: ReadAccessEpoch :one
 -- A Space's access epoch.
 SELECT access_epoch FROM spaces WHERE id = @space_id;
 
--- name: ChatEpochs :many
+-- name: ListChatEpochs :many
 -- The epochs of an owner's chats, by key, that have moved: a chat with no row is at 0.
 SELECT chat_key, epoch FROM chat_epochs WHERE owner_id = @owner_id AND chat_key IN (sqlc.slice(chats));
 
--- name: TargetRev :many
+-- name: ListTargetRev :many
 -- A target's rev, once it has moved: no row is rev 0.
 SELECT rev FROM target_revs WHERE owner_id = @owner_id AND chat_key = @chat_key AND message_id = @message_id;
 
@@ -18,7 +18,7 @@ ON CONFLICT (owner_id, chat_key) DO UPDATE SET epoch = epoch + 1;
 INSERT INTO target_revs (owner_id, chat_key, message_id, rev) VALUES (@owner_id, @chat_key, @message_id, 1)
 ON CONFLICT (owner_id, chat_key, message_id) DO UPDATE SET rev = rev + 1;
 
--- name: ValidRow :many
+-- name: ListValidRow :many
 -- A key's row while it is valid (RFC 7.6): the Space's access epoch, the target's rev and the epoch of every chat it
 -- depends on are those it recorded. One query of control.db, with no tenant reads.
 SELECT c.id FROM suggestion_cache AS c
@@ -32,11 +32,11 @@ WHERE c.space_id = @space_id AND c.owner_id = @owner_id AND c.chat_key = @chat_k
     LEFT JOIN chat_epochs AS e ON e.owner_id = d.owner_id AND e.chat_key = d.chat_key
     WHERE d.cache_id = c.id AND d.chat_epoch != coalesce(e.epoch, 0));
 
--- name: Options :many
+-- name: ListOptions :many
 -- A row's options, in order.
 SELECT text, memories FROM suggestion_options WHERE cache_id = @cache_id ORDER BY position;
 
--- name: Generation :many
+-- name: ListGeneration :many
 -- The generation that wrote a key's row, valid or not.
 SELECT id, generation FROM suggestion_cache
 WHERE space_id = @space_id AND owner_id = @owner_id AND chat_key = @chat_key AND message_id = @message_id

@@ -64,7 +64,7 @@ func ServeInMemory(t testing.TB, mux *api.Mux, logger *slog.Logger) *httptest.Se
 	return ts
 }
 
-// BuildStateMux is a mux that admits every call (Open) and serves getState as StateService, logging to logger.
+// BuildStateMux is a mux that admits every call (Open) and serves fetchState as StateService, logging to logger.
 func BuildStateMux(logger *slog.Logger, getState State) *api.Mux {
 	mux := api.NewMux(logger, Open)
 	api.Mount(mux, apiv1server.NewStateServiceHandler, apiv1server.StateServer(getState))

@@ -48,7 +48,7 @@ func TestOutputLeavesStandardErrorToTheLogger(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	logs, filter, err := Output()
+	logs, filter, err := RedirectOutput()
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -21,7 +21,7 @@ func MakeTicker(t testing.TB, control *database.File, handlers map[serverv1.Defe
 ) *deferred.Ticker {
 	t.Helper()
 	all := map[serverv1.DeferredKind]deferred.Handler{}
-	for kind := range deferred.Kinds() {
+	for kind := range deferred.ListKinds() {
 		all[kind] = func(context.Context, string, []byte) error {
 			return fmt.Errorf("scheduler: the case gave no handler for %s", kind)
 		}

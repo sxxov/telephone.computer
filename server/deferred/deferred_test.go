@@ -34,8 +34,8 @@ const doorbell = serverv1.DeferredKind_DEFERRED_KIND_DOORBELL
 // either.
 const keyed = "boom:key-" + sink.Sentinel
 
-// due reads the work due by at, through the ticker's own query.
-func due(ctx context.Context, f *database.File, at time.Time) (rows []controldb.ListDueDeferredRow, err error) {
+// readDue reads the work due by at, through the ticker's own query.
+func readDue(ctx context.Context, f *database.File, at time.Time) (rows []controldb.ListDueDeferredRow, err error) {
 	err = f.Read(ctx, func(tx *sql.Tx) (err error) {
 		rows, err = controldb.New(tx).ListDueDeferred(ctx, controldb.ListDueDeferredParams{DueAt: at.UnixMilli(), Limit: 1000})
 		return err
@@ -60,9 +60,10 @@ type tick struct {
 	ran  []string      // the keys it runs, in order
 }
 
-// handler is the cases' handler, which tells run the key it runs, and then does what the key's prefix says: ok:
-// succeeds, fail: fails, boom: panics with its payload the first time it runs the key, and chain: replaces ok:b's work.
-func handler(f *database.File, run func(key string) (first bool)) map[serverv1.DeferredKind]Handler {
+// makeHandlers returns the cases' handler, which tells run the key it runs, and then does what the key's prefix says:
+// ok: succeeds, fail: fails, boom: panics with its payload the first time it runs the key, and chain: replaces ok:b's
+// work.
+func makeHandlers(f *database.File, run func(key string) (first bool)) map[serverv1.DeferredKind]Handler {
 	return map[serverv1.DeferredKind]Handler{doorbell: func(ctx context.Context, key string, payload []byte) error {
 		first := run(key)
 		switch does, _, _ := strings.Cut(key, ":"); does {
@@ -123,9 +124,9 @@ var ticking = map[string]struct {
 		work: []work{{"fail:1", 0}},
 		ticks: []tick{
 			{0, []string{"fail:1"}},
-			{Backoff(1) - time.Millisecond, nil}, {time.Millisecond, []string{"fail:1"}},
-			{Backoff(2) - time.Millisecond, nil}, {time.Millisecond, []string{"fail:1"}},
-			{Backoff(3) - time.Millisecond, nil}, {time.Millisecond, []string{"fail:1"}},
+			{DeriveBackoff(1) - time.Millisecond, nil}, {time.Millisecond, []string{"fail:1"}},
+			{DeriveBackoff(2) - time.Millisecond, nil}, {time.Millisecond, []string{"fail:1"}},
+			{DeriveBackoff(3) - time.Millisecond, nil}, {time.Millisecond, []string{"fail:1"}},
 		},
 		left: map[string]int64{"fail:1": 4},
 		log: []string{
@@ -136,7 +137,7 @@ var ticking = map[string]struct {
 	// backoff. The log has the panic's type and frames, but not its value.
 	"a panicking handler fails only its own work": {
 		work:  []work{{keyed, -2 * time.Second}, {"ok:next", -time.Second}},
-		ticks: []tick{{0, []string{keyed, "ok:next"}}, {Backoff(1), []string{keyed}}}, left: map[string]int64{},
+		ticks: []tick{{0, []string{keyed, "ok:next"}}, {DeriveBackoff(1), []string{keyed}}}, left: map[string]int64{},
 		log: []string{
 			`"msg":"deferred work panicked","kind":"DEFERRED_KIND_DOORBELL","panic":"*errors.errorString","frames":["`,
 			// mise's GOFLAGS passes -trimpath, so a frame's file is its import path
@@ -171,7 +172,7 @@ func TestATickRunsDueWorkAndKeepsWhatFailed(t *testing.T) {
 				}
 				var ran, all []string // the keys the tick runs, and every tick
 				log := sink.New(t)
-				ticker := newTicker(t, db, handler(db, func(key string) bool {
+				ticker := newTicker(t, db, makeHandlers(db, func(key string) bool {
 					first := !slices.Contains(all, key)
 					ran, all = append(ran, key), append(all, key)
 					return first
@@ -188,7 +189,7 @@ func TestATickRunsDueWorkAndKeepsWhatFailed(t *testing.T) {
 						t.Errorf("the tick at +%v ran %q, want %q", time.Since(start), ran, tick.ran)
 					}
 				}
-				rows, err := due(t.Context(), db, time.Now().Add(24*time.Hour)) // all of it: a backoff is at most an hour
+				rows, err := readDue(t.Context(), db, time.Now().Add(24*time.Hour)) // all of it: a backoff is at most an hour
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -216,7 +217,7 @@ func TestBackoffDoublesToAnHour(t *testing.T) {
 	for failures, want := range map[int64]time.Duration{
 		1: time.Minute, 2: 2 * time.Minute, 6: 32 * time.Minute, 7: time.Hour, 1000: time.Hour,
 	} {
-		if got := Backoff(failures); got != want {
+		if got := DeriveBackoff(failures); got != want {
 			t.Errorf("Backoff(%d) = %v, want %v", failures, got, want)
 		}
 	}
@@ -233,11 +234,11 @@ func TestTheQueueAgesWhileItsOldestWorkKeepsFailing(t *testing.T) {
 				Kind: doorbell, Key: key, DueAt: time.Now().Add(after).UnixMilli(), Payload: []byte{},
 			})
 		}
-		ticker := newTicker(t, db, handler(db, func(string) bool { return true }), logging.New(sink.New(t)))
+		ticker := newTicker(t, db, makeHandlers(db, func(string) bool { return true }), logging.New(sink.New(t)))
 		if err := errors.Join(schedule("ok:later", 3*time.Hour), ticker.Tick(t.Context())); err != nil {
 			t.Fatal(err)
 		}
-		if age := ticker.Age(time.Now()); age != 0 {
+		if age := ticker.MeasureAge(time.Now()); age != 0 {
 			t.Errorf("with only work due later, the age is %v, want 0", age)
 		}
 		if err := schedule("fail:1", 0); err != nil {
@@ -249,13 +250,13 @@ func TestTheQueueAgesWhileItsOldestWorkKeepsFailing(t *testing.T) {
 			}
 			time.Sleep(Interval)
 		}
-		if age := ticker.Age(time.Now()); age != 90*Interval {
+		if age := ticker.MeasureAge(time.Now()); age != 90*Interval {
 			t.Errorf("after 90 intervals of failing, the age is %v, want %v", age, 90*Interval)
 		}
 		if err := errors.Join(schedule("fail:1", 0), ticker.Tick(t.Context())); err != nil {
 			t.Fatal(err)
 		}
-		if age := ticker.Age(time.Now()); age != 0 {
+		if age := ticker.MeasureAge(time.Now()); age != 0 {
 			t.Errorf("after the work is scheduled again, the age is %v, want 0", age)
 		}
 	})
@@ -357,9 +358,9 @@ func TestWorkIsClaimedBeforeItsHandlerRuns(t *testing.T) {
 		ticker := newTicker(t, db, map[serverv1.DeferredKind]Handler{doorbell: func(ctx context.Context, _ string,
 			_ []byte,
 		) error {
-			dueNow, readErr = due(ctx, restarted, time.Now())
+			dueNow, readErr = readDue(ctx, restarted, time.Now())
 			if readErr == nil {
-				dueAfterBackoff, readErr = due(ctx, restarted, time.Now().Add(Backoff(1)))
+				dueAfterBackoff, readErr = readDue(ctx, restarted, time.Now().Add(DeriveBackoff(1)))
 			}
 			return nil
 		}}, slog.New(slog.DiscardHandler))
@@ -434,7 +435,7 @@ func TestWorkScheduledWhileItRunsIsKept(t *testing.T) {
 		if tickErr != nil || scheduleErr != nil {
 			t.Fatal(tickErr, scheduleErr)
 		}
-		rows, err := due(t.Context(), db, time.Now())
+		rows, err := readDue(t.Context(), db, time.Now())
 		if err != nil || len(rows) != 1 || string(rows[0].Payload) != "new" || rows[0].Attempts != 0 {
 			t.Fatalf("rows %+v, %v: want the work scheduled during the run, untouched", rows, err)
 		}

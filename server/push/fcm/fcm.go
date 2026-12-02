@@ -62,7 +62,7 @@ func New(fcm config.FCM, client *http.Client) *Sender {
 func (s *Sender) Send(ctx context.Context, token, collapse string, bell *apiv1.Doorbell) error {
 	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
 	defer cancel()
-	access, err := s.tokens.Token(ctx)
+	access, err := s.tokens.FetchToken(ctx)
 	if err != nil {
 		return err
 	}

@@ -212,7 +212,8 @@ func TestADevSignInIsServedThroughTheGate(t *testing.T) {
 }
 
 // The dev client's first Space through the binary's own wiring: on staging, whose payment bypass server/fly.toml turns
-// on, the Space is paid for at once, GetState over GET shows it under a new ETag, and the same ETag then answers 304.
+// on, the Space is paid for at once, GetState over GET shows it under a new ETag, and the same ETag then
+// answers 304.
 func TestTheBypassPaysForTheDevClientsSpaceOnStaging(t *testing.T) {
 	t.Parallel()
 	url, stop, err := boot(buildEnvironment(t.TempDir(), t.TempDir(), map[string]string{

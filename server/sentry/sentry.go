@@ -83,7 +83,7 @@ func start(
 		reports: reports, http: httpClient, logger: logger,
 		queue: make(chan logging.Report, queueSize), done: make(chan struct{}), queued: map[string]time.Time{},
 	}
-	if !c.On() {
+	if !c.IsOn() {
 		c.closed = true
 		close(c.done)
 		return c, nil
@@ -95,13 +95,13 @@ func start(
 	return c, nil
 }
 
-// On reports whether c sends reports: whether its project's reports are on.
-func (c *Client) On() bool { return c.reports.IsOn() }
+// IsOn reports whether c sends reports: whether its project's reports are on.
+func (c *Client) IsOn() bool { return c.reports.IsOn() }
 
 // Report queues r to be sent, unless one like it was queued within Every, the queue is full, or c is closed. It never
 // waits.
 func (c *Client) Report(r logging.Report) {
-	key := fingerprint(r)
+	key := formatFingerprint(r)
 	now := time.Now()
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -148,7 +148,7 @@ func (c *Client) post(r logging.Report) error {
 	if time.Now().Before(quiet) {
 		return errLimited
 	}
-	body, err := envelope(r, c.reports.Environment)
+	body, err := encodeEnvelope(r, c.reports.Environment)
 	if err != nil {
 		return err
 	}
@@ -184,8 +184,8 @@ func (c *Client) post(r logging.Report) error {
 	return nil
 }
 
-// fingerprint says which reports are alike: the same message, transaction, tags, panic type and innermost frame.
-func fingerprint(r logging.Report) string {
+// formatFingerprint says which reports are alike: the same message, transaction, tags, panic type and innermost frame.
+func formatFingerprint(r logging.Report) string {
 	parts := append([]string{r.Message(), r.Transaction(), r.Exception()}, tagParts(r)...)
 	if frames := r.Frames(); len(frames) > 0 {
 		parts = append(parts, frames[0].String())
@@ -245,8 +245,9 @@ type frame struct {
 	InApp    bool   `json:"in_app"`
 }
 
-// envelope is r as an event in an envelope: the envelope's header, the item's header, then the event, a JSON line each.
-func envelope(r logging.Report, environment string) ([]byte, error) {
+// encodeEnvelope returns r as an event in an envelope: the envelope's header, the item's header, then the event, a JSON
+// line each.
+func encodeEnvelope(r logging.Report, environment string) ([]byte, error) {
 	var id [16]byte
 	if _, err := rand.Read(id[:]); err != nil {
 		return nil, err

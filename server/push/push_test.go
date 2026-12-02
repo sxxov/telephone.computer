@@ -274,7 +274,7 @@ func TestAFailingDoorbellAgesThroughItsRings(t *testing.T) {
 			time.Sleep(push.Pace)
 		}
 		tick(t, ticker) // reads the queue's age, running nothing: the second refusal backs off
-		if age, want := ticker.Age(time.Now()), time.Since(start); age != want {
+		if age, want := ticker.MeasureAge(time.Now()), time.Since(start); age != want {
 			t.Errorf("the queue's age is %v, want %v, since the first doorbell fell due", age, want)
 		}
 		sink.Clean(t, log, `"msg":"deferred work failed","kind":"DEFERRED_KIND_DOORBELL","attempts":1,`+

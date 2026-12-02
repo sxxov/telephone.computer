@@ -132,7 +132,7 @@ type playStoreAPI struct {
 // readPurchase is Play's subscriptionsv2 answer for token, and false when Play knows no such token: one malformed, made
 // up, or expired for good, which Play forgets 60 days after it ends.
 func (p *playStoreAPI) readPurchase(ctx context.Context, token string) ([]byte, bool, error) {
-	access, err := p.tokens.Token(ctx)
+	access, err := p.tokens.FetchToken(ctx)
 	if err != nil {
 		return nil, false, fmt.Errorf("%w: %w", ErrStoreUnavailable, err)
 	}

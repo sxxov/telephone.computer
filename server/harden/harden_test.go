@@ -16,7 +16,7 @@ import (
 // Dropping root runs only as root on Linux: the restore drill shows it on the server's own machine.
 func TestProcessKeepsNewFilesPrivateAndCoreFilesOff(t *testing.T) {
 	dir := t.TempDir()
-	if err := harden.Process(dir); err != nil {
+	if err := harden.Apply(dir); err != nil {
 		t.Fatal(err)
 	}
 	db, err := store.OpenControl(t.Context(), filepath.Join(dir, store.ControlFile))

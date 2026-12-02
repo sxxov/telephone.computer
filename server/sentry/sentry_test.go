@@ -42,9 +42,9 @@ var leaks = []string{tenantFile, "disk I/O", "127.0.0.1", "Bearer"}
 // taken is Sentry's answer to an envelope it takes.
 var taken = collector.Taken
 
-// sent is the exchange of an envelope the project's endpoint takes, holding each of want and none of leaks
+// answerSent returns the exchange of an envelope the project's endpoint takes, holding each of want and none of leaks
 // (collector.ExpectSent), answered with answer.
-func sent(answer stub.Response, want ...string) stub.Exchange {
+func answerSent(answer stub.Response, want ...string) stub.Exchange {
 	return collector.ExpectSent(project, leaks, answer, want...)
 }
 
@@ -86,7 +86,7 @@ func TestAFailedCallReachesSentryWithoutItsContent(t *testing.T) {
 			log := sink.New(t)
 			var events []stub.Exchange
 			for _, want := range tc.events {
-				events = append(events, sent(taken, want...))
+				events = append(events, answerSent(taken, want...))
 			}
 			reports, err := sentry.New(project, stub.New(t, events...), logging.New(log))
 			if err != nil {
@@ -117,8 +117,8 @@ func TestAReportLikeOneQueuedWithinEveryIsDropped(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		log := sink.New(t)
-		up := stub.New(t, sent(taken, tag("set", store.ControlFile)), sent(taken, tag("set", replica.TenantsSet)),
-			sent(taken, tag("set", store.ControlFile)))
+		up := stub.New(t, answerSent(taken, tag("set", store.ControlFile)), answerSent(taken, tag("set", replica.TenantsSet)),
+			answerSent(taken, tag("set", store.ControlFile)))
 		reports, err := sentry.New(project, up, logging.New(log))
 		if err != nil {
 			t.Fatal(err)
@@ -163,8 +163,9 @@ func TestAfterSentryAsksForNoMoreNothingIsSentUntilItsTime(t *testing.T) {
 				if after := tc.after(time.Now()); after != "" {
 					limited.Header.Set("Retry-After", after)
 				}
-				// The dropped report, were it sent meanwhile, would pass neither exchange's check, which fails the test.
-				up := stub.New(t, sent(limited, tag("set", "refused")), sent(taken, tag("set", "sent")))
+				// The dropped report, were it sent meanwhile, would pass neither exchange's check, which fails the
+				// test.
+				up := stub.New(t, answerSent(limited, tag("set", "refused")), answerSent(taken, tag("set", "sent")))
 				reports, err := sentry.New(project, up, logging.New(log))
 				if err != nil {
 					t.Fatal(err)
@@ -197,7 +198,7 @@ func TestAfterSentryAsksForNoMoreNothingIsSentUntilItsTime(t *testing.T) {
 func TestWithADSNABuildWithoutTrimpathGetsNoClient(t *testing.T) {
 	t.Parallel()
 	refusal := errors.New("built without -trimpath")
-	reports, err := sentry.Untrimmed(project, stub.New(t), logging.New(sink.New(t)), refusal)
+	reports, err := sentry.MakeUntrimmed(project, stub.New(t), logging.New(sink.New(t)), refusal)
 	if reports != nil || !errors.Is(err, refusal) {
 		t.Errorf("a build without -trimpath got a client: %t, with %v; want none, and %v", reports != nil, err, refusal)
 	}
@@ -212,8 +213,8 @@ func TestWithoutADSNNothingIsSent(t *testing.T) {
 			t.Fatal(err)
 		}
 		logging.NewReporting(io.Discard, reports).Error("server stopped")
-		if err := reports.Close(t.Context()); err != nil || reports.On() {
-			t.Errorf("an unset DSN closed with %v, on: %v; want nil, and off", err, reports.On())
+		if err := reports.Close(t.Context()); err != nil || reports.IsOn() {
+			t.Errorf("an unset DSN closed with %v, on: %v; want nil, and off", err, reports.IsOn())
 		}
 	})
 }

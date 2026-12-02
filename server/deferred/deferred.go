@@ -48,8 +48,8 @@ type Ticker struct {
 	firstDue, nextDue atomic.Int64
 }
 
-// Kinds yields every kind of work the binary knows, as the schema declares them: each needs a handler.
-func Kinds() iter.Seq[serverv1.DeferredKind] {
+// ListKinds yields every kind of work the binary knows, as the schema declares them: each needs a handler.
+func ListKinds() iter.Seq[serverv1.DeferredKind] {
 	return func(yield func(serverv1.DeferredKind) bool) {
 		kinds := serverv1.DeferredKind_DEFERRED_KIND_UNSPECIFIED.Descriptor().Values()
 		for i := range kinds.Len() {
@@ -65,7 +65,7 @@ func Kinds() iter.Seq[serverv1.DeferredKind] {
 // one, so a row always does: deferred's CHECK holds a row's kind to the binary's own, and database.Migrate refuses a
 // binary older than its database.
 func New(control *database.File, handlers map[serverv1.DeferredKind]Handler, logger *slog.Logger) (*Ticker, error) {
-	for kind := range Kinds() {
+	for kind := range ListKinds() {
 		if _, ok := handlers[kind]; !ok {
 			return nil, fmt.Errorf("deferred: no handler for %s", kind)
 		}
@@ -106,10 +106,10 @@ func (t *Ticker) wait(now time.Time) time.Duration {
 	return min(max(time.UnixMilli(next).Sub(now), 0), Interval)
 }
 
-// Age is how long ago the oldest work in the queue first fell due, as of the last tick: how late the queue runs. It is
-// zero when no work has fallen due, and before the first tick. Work that keeps failing ages while it waits out its
-// backoff, so the deferred-queue age alert (server/alert) finds it.
-func (t *Ticker) Age(now time.Time) time.Duration {
+// MeasureAge returns how long ago the oldest work in the queue first fell due, as of the last tick: how late the queue
+// runs. It is zero when no work has fallen due, and before the first tick. Work that keeps failing ages while it waits
+// out its backoff, so the deferred-queue age alert (server/alert) finds it.
+func (t *Ticker) MeasureAge(now time.Time) time.Duration {
 	first := t.firstDue.Load()
 	if first == 0 {
 		return 0
@@ -162,7 +162,7 @@ func (t *Ticker) run(ctx context.Context, row controldb.ListDueDeferredRow, now 
 	var claimed int64
 	err := t.control.Write(ctx, func(tx *sql.Tx) (err error) {
 		claimed, err = controldb.New(tx).ClaimDeferred(ctx, controldb.ClaimDeferredParams{
-			DueAt: now.Add(Backoff(row.Attempts + 1)).UnixMilli(), ID: row.ID,
+			DueAt: now.Add(DeriveBackoff(row.Attempts + 1)).UnixMilli(), ID: row.ID,
 		})
 		return err
 	})
@@ -196,8 +196,9 @@ func (t *Ticker) call(ctx context.Context, handler Handler, row controldb.ListDu
 // BackoffMax is the longest Backoff: the wait between the attempts of work that keeps failing.
 const BackoffMax = time.Hour
 
-// Backoff is how long work waits after its nth failure: Interval, doubling with each failure, at most BackoffMax. It
-// never gives up: work that cannot finish stays visible, and the deferred-queue age alert (RFC §7.10) finds it.
-func Backoff(failures int64) time.Duration {
+// DeriveBackoff returns how long work waits after its nth failure: Interval, doubling with each failure, at most
+// BackoffMax. It never gives up: work that cannot finish stays visible, and the deferred-queue age alert (RFC §7.10)
+// finds it.
+func DeriveBackoff(failures int64) time.Duration {
 	return backoff.Doubling(Interval, BackoffMax, failures)
 }

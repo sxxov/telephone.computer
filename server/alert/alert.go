@@ -59,8 +59,8 @@ func Run(ctx context.Context, dir string, copies *replica.Replica, ticker *defer
 			return
 		case <-every.C:
 			now := time.Now()
-			percent, err := Disk(dir)
-			check(now, start, percent, err, copies.ReadStatus(), ticker.Age(now), logger)
+			percent, err := MeasureDisk(dir)
+			check(now, start, percent, err, copies.ReadStatus(), ticker.MeasureAge(now), logger)
 		}
 	}
 }
@@ -94,10 +94,10 @@ func check(now, start time.Time, percent int, diskErr error, status replica.Stat
 	}
 }
 
-// Disk returns the share in use of the file system that holds dir, in whole percent rounded up, as df counts it: of
-// the blocks a process that is not root may use. A file system that reports no blocks, as a tmpfs with no size limit
+// MeasureDisk returns the share in use of the file system that holds dir, in whole percent rounded up, as df counts it:
+// of the blocks a process that is not root may use. A file system that reports no blocks, as a tmpfs with no size limit
 // does, is an error, never 0%.
-func Disk(dir string) (int, error) {
+func MeasureDisk(dir string) (int, error) {
 	var st unix.Statfs_t
 	if err := unix.Statfs(dir, &st); err != nil {
 		return 0, err

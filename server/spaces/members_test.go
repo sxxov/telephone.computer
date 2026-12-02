@@ -43,13 +43,13 @@ func newTeam(t *testing.T, plan apiv1.Plan) *team {
 	tm := &team{f: control.Open(t), landing: &bucket.Landing{}, as: map[string]context.Context{}}
 	tm.s = spaces.New(tm.f, tm.landing.Wait, true)
 	for _, user := range []string{"ana", "ben", "col", "cy", "dan", "eve", "zed"} {
-		c, err := signedIn(ctx, tm.f, user, apiv1.Provider_PROVIDER_DEV)
+		c, err := signIn(ctx, tm.f, user, apiv1.Provider_PROVIDER_DEV)
 		if err != nil {
 			t.Fatal(err)
 		}
 		tm.as[user] = c
 	}
-	if err := signedInWith(ctx, tm.f, "eve", "eve@example.com"); err != nil {
+	if err := recordSignInEmail(ctx, tm.f, "eve", "eve@example.com"); err != nil {
 		t.Fatal(err)
 	}
 	req := create(chatA)
@@ -100,8 +100,8 @@ func newTeam(t *testing.T, plan apiv1.Plan) *team {
 	return tm
 }
 
-// signedInWith has user's last sign-in vouch for address, as SignIn records a provider's verified email.
-func signedInWith(ctx context.Context, f *database.File, user, address string) error {
+// recordSignInEmail has user's last sign-in vouch for address, as SignIn records a provider's verified email.
+func recordSignInEmail(ctx context.Context, f *database.File, user, address string) error {
 	return f.Write(ctx, func(tx *sql.Tx) error {
 		_, err := controldb.New(tx).SetUserEmail(ctx, controldb.SetUserEmailParams{
 			ID: user, EmailDigest: identity.HashEmail(address),
@@ -110,8 +110,8 @@ func signedInWith(ctx context.Context, f *database.File, user, address string) e
 	})
 }
 
-// roles is each member of the team's Space by their role, as ana sees them.
-func (tm *team) roles(t *testing.T) map[string]apiv1.Role {
+// listRoles lists each member of the team's Space by their role, as ana sees them.
+func (tm *team) listRoles(t *testing.T) map[string]apiv1.Role {
 	v, err := handler.ListSpaces(t.Context(), tm.f, "ana")
 	if err != nil {
 		t.Fatal(err)
@@ -142,7 +142,7 @@ func TestTheLastOwnerCannotLeaveUntilTheyTransfer(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if got := tm.roles(t); got["cy"] != apiv1.Role_ROLE_OWNER || got["ana"] != apiv1.Role_ROLE_ADMIN {
+	if got := tm.listRoles(t); got["cy"] != apiv1.Role_ROLE_OWNER || got["ana"] != apiv1.Role_ROLE_ADMIN {
 		t.Fatalf("after the transfer the roles are %v; want cy the owner and ana an admin", got)
 	}
 	if err := leave("cy"); !errors.Is(err, authz.ErrOwnerStays) {
@@ -151,7 +151,7 @@ func TestTheLastOwnerCannotLeaveUntilTheyTransfer(t *testing.T) {
 	if err := leave("ana"); err != nil {
 		t.Fatalf("the old owner's Leave = %v; want her out", err)
 	}
-	if _, ok := tm.roles(t)["ana"]; ok {
+	if _, ok := tm.listRoles(t)["ana"]; ok {
 		// ana sees no Space once she has left, so she sees no roles at all
 		t.Errorf("ana is still a member")
 	}
@@ -204,7 +204,7 @@ func TestRemovingAMemberTakesTheirChatsOut(t *testing.T) {
 			ctx := t.Context()
 			tm := newTeam(t, apiv1.Plan_PLAN_TEAM)
 			if _, err := tm.s.Assign(tm.as["cy"], apiv1server.SpaceServiceAssignRequest{
-				SpaceId: space, Chats: keys(chatB),
+				SpaceId: space, Chats: makeChats(chatB),
 			}); err != nil {
 				t.Fatal(err)
 			}
@@ -243,7 +243,7 @@ func TestJoiningNeedsTheInvitedAddressAndASeat(t *testing.T) {
 		if err := join("eve"); err != nil {
 			t.Fatalf("eve's Join = %v", err)
 		}
-		if got := tm.roles(t)["eve"]; got != apiv1.Role_ROLE_MEMBER {
+		if got := tm.listRoles(t)["eve"]; got != apiv1.Role_ROLE_MEMBER {
 			t.Errorf("after her Join, eve is %v; want a member", got)
 		}
 		if v, err := handler.ListSpaces(ctx, tm.f, "eve"); err != nil || len(v.Invitations) != 0 {
@@ -257,7 +257,7 @@ func TestJoiningNeedsTheInvitedAddressAndASeat(t *testing.T) {
 		seats := plan.Seats()
 		for occupied := 1; occupied < seats; occupied++ {
 			user := "member" + strconv.Itoa(occupied)
-			member, err := signedIn(t.Context(), tm.f, user, apiv1.Provider_PROVIDER_DEV)
+			member, err := signIn(t.Context(), tm.f, user, apiv1.Provider_PROVIDER_DEV)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -280,7 +280,7 @@ func TestJoiningNeedsTheInvitedAddressAndASeat(t *testing.T) {
 		if connect.CodeOf(err) != connect.CodeFailedPrecondition || !errors.Is(err, authz.ErrNoSeat) {
 			t.Errorf("accepting dan into a full Space = %v; want FailedPrecondition, %v", err, authz.ErrNoSeat)
 		}
-		if got := tm.roles(t); len(got) != seats {
+		if got := tm.listRoles(t); len(got) != seats {
 			t.Errorf("the full Space's members are %v; want %d members", got, seats)
 		}
 		usage, err := tm.s.Usage(tm.as["ana"], apiv1server.UsageRequest{SpaceId: space})
@@ -334,7 +334,7 @@ func TestAMembershipChangeMovesEveryMembersStateVersion(t *testing.T) {
 	versions := func() map[string]int64 {
 		got := map[string]int64{}
 		for _, user := range []string{"ana", "ben", "col", "cy", "zed"} {
-			_, v, err := view(ctx, tm.f, user)
+			_, v, err := readView(ctx, tm.f, user)
 			if err != nil {
 				t.Fatal(err)
 			}

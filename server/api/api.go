@@ -72,9 +72,9 @@ type Mux struct {
 // and log through logger. The context gate returns is the one the call runs in.
 func NewMux(logger *slog.Logger, gate connect.RequestGateFunc) *Mux {
 	return &Mux{mux: http.NewServeMux(), logger: logger, opts: []connect.HandlerOption{
-		connect.WithRequestGate(admitted(logger, gate)),
+		connect.WithRequestGate(wrapGate(logger, gate)),
 		connect.WithInterceptors(callLog(logger)),
-		connect.WithRecover(recovered(logger)),
+		connect.WithRecover(logPanic(logger)),
 		connect.WithInterceptors(validate.NewInterceptor()),
 		connect.WithReadMaxBytes(RequestBytesMax),
 	}}
@@ -90,8 +90,8 @@ func Mount[S any](m *Mux, newHandler func(S, ...connect.HandlerOption) (string, 
 	m.mux.Handle(newHandler(srv, m.opts...))
 }
 
-// Handle serves a plain route that reads no body, such as GET /healthz.
-func (m *Mux) Handle(pattern string, h http.Handler) { m.mux.Handle(pattern, h) }
+// ServeRoute serves a plain route that reads no body, such as GET /healthz.
+func (m *Mux) ServeRoute(pattern string, h http.Handler) { m.mux.Handle(pattern, h) }
 
 // Route serves a plain route that a request without a session reaches with a body, such as a chat app's web push or
 // a store's webhook: h reads the body through http.MaxBytesReader, at most bodyBytesMax bytes, and each request is
@@ -145,7 +145,7 @@ func callLog(logger *slog.Logger) connect.UnaryInterceptorFunc {
 		return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
 			start := time.Now()
 			res, err := next(ctx, req)
-			if err := logged(ctx, logger, req.Spec(), start, err); err != nil {
+			if err := logOutcome(ctx, logger, req.Spec(), start, err); err != nil {
 				return nil, err
 			}
 			return res, nil
@@ -153,21 +153,21 @@ func callLog(logger *slog.Logger) connect.UnaryInterceptorFunc {
 	}
 }
 
-// admitted runs gate before a call's body is read. A call it refuses reaches no interceptor, so its refusal is logged
+// wrapGate runs gate before a call's body is read. A call it refuses reaches no interceptor, so its refusal is logged
 // here, as the call log would log it.
-func admitted(logger *slog.Logger, gate connect.RequestGateFunc) connect.RequestGateFunc {
+func wrapGate(logger *slog.Logger, gate connect.RequestGateFunc) connect.RequestGateFunc {
 	return func(ctx context.Context, spec connect.Spec, peer connect.Peer, header http.Header) (context.Context, error) {
 		start := time.Now()
 		admitted, err := gate(ctx, spec, peer, header)
 		if err != nil {
-			return nil, logged(ctx, logger, spec, start, err)
+			return nil, logOutcome(ctx, logger, spec, start, err)
 		}
 		return admitted, nil
 	}
 }
 
-// logged logs a call's outcome and returns the error its client gets, nil when it succeeded.
-func logged(ctx context.Context, logger *slog.Logger, spec connect.Spec, start time.Time, err error) error {
+// logOutcome logs a call's outcome and returns the error its client gets, nil when it succeeded.
+func logOutcome(ctx context.Context, logger *slog.Logger, spec connect.Spec, start time.Time, err error) error {
 	attrs := []any{logging.Attr.Procedure(spec), logging.Attr.Elapsed(time.Since(start))}
 	switch code := connect.CodeOf(err); {
 	case err == nil:
@@ -185,9 +185,9 @@ func logged(ctx context.Context, logger *slog.Logger, spec connect.Spec, start t
 	}
 }
 
-// recovered logs a panic in a handler and answers errInternal. It runs while the panic unwinds, so the stack it logs
+// logPanic logs a panic in a handler and answers errInternal. It runs while the panic unwinds, so the stack it logs
 // holds the frames that panicked.
-func recovered(logger *slog.Logger) func(context.Context, connect.Spec, http.Header, any) error {
+func logPanic(logger *slog.Logger) func(context.Context, connect.Spec, http.Header, any) error {
 	return func(ctx context.Context, spec connect.Spec, _ http.Header, value any) error {
 		logger.ErrorContext(ctx, logging.Panicked, logging.Attr.Procedure(spec),
 			logging.Attr.Panic(reflect.TypeOf(value)), logging.Attr.Stack())
@@ -195,13 +195,13 @@ func recovered(logger *slog.Logger) func(context.Context, connect.Spec, http.Hea
 	}
 }
 
-// Healthz serves GET /healthz, which Fly's check and the external uptime check read, and anyone may: the volume
+// ServeHealthz serves GET /healthz, which Fly's check and the external uptime check read, and anyone may: the volume
 // marker, read from the volume on every request, then the boot time, so a deploy that lost or swapped the volume shows
 // a new id, then replicated's lines: how far the replica has copied, its lag. It shows no count of users or files. A
 // marker that cannot be read answers 503; a replica that lags does not, since failing the check would take the one
 // machine out of service (alerting watches the lag instead). It reads no database: an idle server's one query
 // per deferred.Interval is the deferred ticker's.
-func Healthz(marker func() ([]byte, error), boot time.Time, replicated func() string, logger *slog.Logger) http.Handler {
+func ServeHealthz(marker func() ([]byte, error), boot time.Time, replicated func() string, logger *slog.Logger) http.Handler {
 	booted := fmt.Sprintf("booted %s\n", boot.UTC().Format(time.RFC3339))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, err := marker()

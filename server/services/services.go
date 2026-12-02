@@ -25,14 +25,14 @@ import (
 	apiv1 "telephone.computer/shared/gen/api/v1"
 )
 
-// Mux returns a mux serving every Connect service over control, admitting each call through session.Gate and logging
-// to logger: AuthService and DeviceService, checking ID tokens with tokens, giving push endpoints under cfg's
+// BuildMux returns a mux serving every Connect service over control, admitting each call through session.Gate and
+// logging to logger: AuthService and DeviceService, checking ID tokens with tokens, giving push endpoints under cfg's
 // PublicURL and sending push tokens their challenges through gateways (identity.New); StateService; SpaceService, under
 // cfg's PaymentBypass (spaces.New); BillingService through bills, which serves the stores' webhooks too; and
 // ChatService and MemoryService, not served yet (unserved), until the server wires server/chats' Service. landed waits
 // for the bucket to hold control.db's writes so far, before a call that removes access answers. Each service mounts
 // through its generated server package (api.Mount). The other plain routes, such as /healthz, are the caller's to add.
-func Mux(control *database.File, tokens *oidc.Checker, bills *billing.Service, landed func(context.Context) error,
+func BuildMux(control *database.File, tokens *oidc.Checker, bills *billing.Service, landed func(context.Context) error,
 	cfg config.Config, gateways push.Gateways, logger *slog.Logger,
 ) *api.Mux {
 	mux := api.NewMux(logger, session.Gate(control))
@@ -56,42 +56,44 @@ func Mux(control *database.File, tokens *oidc.Checker, bills *billing.Service, l
 type unserved struct{}
 
 func (unserved) UploadWindow(context.Context, apiv1server.UploadWindowRequest) (*apiv1.UploadWindowResponse, error) {
-	return nil, refused()
+	return nil, refuseUnserved()
 }
 
 func (unserved) RegisterChats(context.Context, apiv1server.RegisterChatsRequest) (*apiv1.RegisterChatsResponse,
 	error,
 ) {
-	return nil, refused()
+	return nil, refuseUnserved()
 }
 
 func (unserved) DeleteSource(context.Context, apiv1server.DeleteSourceRequest) (*apiv1.DeleteSourceResponse, error) {
-	return nil, refused()
+	return nil, refuseUnserved()
 }
 
 func (unserved) Remember(context.Context, apiv1server.RememberRequest) (*apiv1.RememberResponse, error) {
-	return nil, refused()
+	return nil, refuseUnserved()
 }
 
 func (unserved) ClearMemories(context.Context, apiv1server.ClearMemoriesRequest) (*apiv1.ClearMemoriesResponse,
 	error,
 ) {
-	return nil, refused()
+	return nil, refuseUnserved()
 }
 
 func (unserved) List(context.Context, apiv1server.MemoryServiceListRequest) (*apiv1.MemoryServiceListResponse, error) {
-	return nil, refused()
+	return nil, refuseUnserved()
 }
 
 func (unserved) BySources(context.Context, apiv1server.BySourcesRequest) (*apiv1.BySourcesResponse, error) {
-	return nil, refused()
+	return nil, refuseUnserved()
 }
 
 func (unserved) Delete(context.Context, apiv1server.MemoryServiceDeleteRequest) (*apiv1.MemoryServiceDeleteResponse,
 	error,
 ) {
-	return nil, refused()
+	return nil, refuseUnserved()
 }
 
-// refused is unserved's refusal of a call: one of its own, since a *connect.Error carries metadata.
-func refused() error { return connect.NewError(connect.CodeUnimplemented, errors.ErrUnsupported) }
+// refuseUnserved returns unserved's refusal of a call: one of its own, since a *connect.Error carries metadata.
+func refuseUnserved() error {
+	return connect.NewError(connect.CodeUnimplemented, errors.ErrUnsupported)
+}

@@ -47,7 +47,7 @@ func record(ctx context.Context, tx *sql.Tx, f fact, now time.Time) (billingdb.S
 	case !errors.Is(err, sql.ErrNoRows):
 		return row, false, err
 	default:
-		if known, err := q.UserExists(ctx, user); err != nil || !known {
+		if known, err := q.CheckUserExists(ctx, user); err != nil || !known {
 			return row, false, err
 		}
 	}
@@ -83,7 +83,7 @@ func recordLink(ctx context.Context, tx *sql.Tx, row *billingdb.StoreSubscriptio
 		return errOtherSpace
 	}
 	q := billingdb.New(tx)
-	paid, err := q.SpacePaidByAnother(ctx, billingdb.SpacePaidByAnotherParams{
+	paid, err := q.CheckSpacePaidByAnother(ctx, billingdb.CheckSpacePaidByAnotherParams{
 		SpaceID: space, Store: row.Store, Ref: row.Ref, Now: now.UnixMilli(),
 	})
 	switch {

@@ -10,10 +10,10 @@ import (
 	serverv1 "telephone.computer/server/gen/server/v1"
 )
 
-// payloadOf is the name of the payload message a kind names: the kind's name without its enum's prefix (the enum's
-// name in UPPER_SNAKE, as tools/codegen's caseName drops it), in the message's case, as DEFERRED_KIND_DOORBELL names
-// Doorbell.
-func payloadOf(kind protoreflect.EnumValueDescriptor) protoreflect.Name {
+// findPayloadName returns the name of the payload message a kind names: the kind's name without its enum's prefix (the
+// enum's name in UPPER_SNAKE, as tools/codegen's caseName drops it), in the message's case, as DEFERRED_KIND_DOORBELL
+// names Doorbell.
+func findPayloadName(kind protoreflect.EnumValueDescriptor) protoreflect.Name {
 	var prefix strings.Builder
 	for i, r := range string(kind.Parent().Name()) {
 		if i > 0 && unicode.IsUpper(r) {
@@ -42,7 +42,7 @@ func TestEveryKindHasItsPayloadMessageAndEveryMessageAKind(t *testing.T) {
 		if kind.Number() == 0 {
 			continue
 		}
-		name := payloadOf(kind)
+		name := findPayloadName(kind)
 		payloads[name] = true
 		if file.Messages().ByName(name) == nil {
 			t.Errorf("%s names no payload: add message %s to %s", kind.Name(), name, file.Path())

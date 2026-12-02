@@ -2,9 +2,9 @@
 // that moves only when the state does. The writes that change a user's state move their version to now in the same
 // transaction (server/spaces), so GetState reads the version and the state in one read transaction, and they agree.
 // Which Spaces are paid for, and so what the server funds, changes with time alone too, as a paid period ends. So the
-// ETag is a digest of the whole answer, which changes with anything in it, a lapse or the caller's user id among it,
-// whether or not a write bumped the version; and its max-age stops at the earliest end the answer counts. A GET whose
-// If-None-Match names the ETag answers 304 Not Modified.
+// DeriveETag is a digest of the whole answer, which changes with anything in it, a lapse or the caller's user id among
+// it, whether or not a write bumped the version; and its max-age stops at the earliest end the answer counts. A GET
+// whose If-None-Match names the ETag answers 304 Not Modified.
 package state
 
 import (
@@ -43,8 +43,8 @@ type Service struct {
 // New returns the Service over control.
 func New(control *database.File) *Service { return &Service{control: control} }
 
-// GetState returns the caller's state at now under its ETag and max-age, or Not Modified to a GET whose If-None-Match
-// names that ETag.
+// GetState returns the caller's state at now under its ETag and max-age, or Not Modified to a GET whose
+// If-None-Match names that ETag.
 func (s *Service) GetState(ctx context.Context, _ apiv1server.GetStateRequest) (*apiv1.GetStateResponse, error) {
 	user := session.ReadCaller(ctx).User
 	call, _ := connect.CallInfoForHandlerContext(ctx)
@@ -65,11 +65,11 @@ func (s *Service) GetState(ctx context.Context, _ apiv1server.GetStateRequest) (
 			StateVersion: uint64(version), UserId: user, Spaces: view.Spaces, Funded: view.Funded,
 			Invitations: view.Invitations,
 		}
-		etag, err := ETag(answer)
+		etag, err := DeriveETag(answer)
 		if err != nil {
 			return err
 		}
-		cache := cacheControl(view.At, view.Until)
+		cache := formatCacheControl(view.At, view.Until)
 		if call.HTTPMethod() == http.MethodGet && Matches(call.RequestHeader().Get("If-None-Match"), etag) {
 			return connect.NewNotModifiedError(http.Header{"Etag": {etag}, "Cache-Control": {cache}})
 		}
@@ -84,10 +84,11 @@ func (s *Service) GetState(ctx context.Context, _ apiv1server.GetStateRequest) (
 	return res, nil
 }
 
-// ETag is the entity tag of answer: the digest of its deterministic encoding, quoted. The answer holds the caller's
-// user id, so no two users' answers share a tag, and anything that changes the answer changes its tag. The encoding
-// is deterministic within a build, so a release that encodes an answer otherwise costs each device one full answer.
-func ETag(answer *apiv1.GetStateResponse) (string, error) {
+// DeriveETag returns the entity tag of answer: the digest of its deterministic encoding, quoted. The answer holds the
+// caller's user id, so no two users' answers share a tag, and anything that changes the answer changes its tag. The
+// encoding is deterministic within a build, so a release that encodes an answer otherwise costs each device one full
+// answer.
+func DeriveETag(answer *apiv1.GetStateResponse) (string, error) {
 	encoded, err := proto.MarshalOptions{Deterministic: true}.Marshal(answer)
 	if err != nil {
 		return "", err
@@ -95,10 +96,10 @@ func ETag(answer *apiv1.GetStateResponse) (string, error) {
 	return strconv.Quote(digest.Sum(digest.StateAnswer, hex.EncodeToString(encoded))), nil
 }
 
-// cacheControl keeps an answer out of every shared cache, and has a device hold it for MaxAge, or until until, the
-// earliest end of a paid period, an invite or a link it counts, should that come sooner: in whole seconds rounded
+// formatCacheControl keeps an answer out of every shared cache, and has a device hold it for MaxAge, or until until,
+// the earliest end of a paid period, an invite or a link it counts, should that come sooner: in whole seconds rounded
 // down, so never past it.
-func cacheControl(now, until time.Time) string {
+func formatCacheControl(now, until time.Time) string {
 	age := MaxAge
 	if !until.IsZero() {
 		age = min(age, until.Sub(now))

@@ -32,7 +32,7 @@ type state struct {
 	deferred         time.Duration
 }
 
-func ago(d time.Duration) *time.Duration { return &d }
+func wrapDuration(d time.Duration) *time.Duration { return &d }
 
 // Each alert fires once it is past its limit and not at it, from what the first check, an Every after Run starts,
 // finds: the volume's use over DiskPercent, a set's copy older than its lag (control.db's ControlLag, the tenant files'
@@ -44,14 +44,14 @@ func TestEachAlertFiresPastItsLimit(t *testing.T) {
 		log   []string // the lines the check logs; none when it logs nothing
 	}{
 		"every one at its limit": {state: state{
-			disk: alert.DiskPercent, control: ago(alert.ControlLag - alert.Every),
-			tenants: ago(alert.TenantsLag - alert.Every), deferred: alert.DeferredAge,
+			disk: alert.DiskPercent, control: wrapDuration(alert.ControlLag - alert.Every),
+			tenants: wrapDuration(alert.TenantsLag - alert.Every), deferred: alert.DeferredAge,
 		}},
 		"never replicated, an Every after the start": {state: state{}},
 		"every one past its limit": {
 			state: state{
-				disk: alert.DiskPercent + 1, control: ago(alert.ControlLag - alert.Every + time.Second),
-				tenants: ago(alert.TenantsLag - alert.Every + time.Second), deferred: alert.DeferredAge + time.Second,
+				disk: alert.DiskPercent + 1, control: wrapDuration(alert.ControlLag - alert.Every + time.Second),
+				tenants: wrapDuration(alert.TenantsLag - alert.Every + time.Second), deferred: alert.DeferredAge + time.Second,
 			},
 			log: []string{
 				sink.FormatLine(slog.LevelError, alert.DiskFull) + fmt.Sprintf(`,"percent":%d}`, alert.DiskPercent+1),
@@ -158,10 +158,10 @@ func TestRunChecksEveryEveryFromItsStart(t *testing.T) {
 func TestDiskReadsTheVolumesUse(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	if percent, err := alert.Disk(dir); err != nil || percent < 0 || percent > 100 {
+	if percent, err := alert.MeasureDisk(dir); err != nil || percent < 0 || percent > 100 {
 		t.Errorf("Disk(%s) = %d, %v; want a percent", dir, percent, err)
 	}
-	if _, err := alert.Disk(dir + "/missing"); err == nil {
+	if _, err := alert.MeasureDisk(dir + "/missing"); err == nil {
 		t.Error("Disk of a missing directory succeeded")
 	}
 	if percent, err := alert.Use(&unix.Statfs_t{}); err == nil {

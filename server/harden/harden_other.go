@@ -9,8 +9,8 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// pipe returns a pipe whose ends are closed on exec, the write end never blocking.
-func pipe() (read, write int, err error) {
+// openPipe returns a pipe whose ends are closed on exec, the write end never blocking.
+func openPipe() (read, write int, err error) {
 	var p [2]int
 	if err := unix.Pipe(p[:]); err != nil {
 		return 0, 0, err
@@ -26,9 +26,9 @@ func pipe() (read, write int, err error) {
 // redirect makes the descriptor to refer to what from does.
 func redirect(from, to int) error { return unix.Dup2(from, to) }
 
-// perOS is Process's step off Linux: it refuses root. It never touches the data directory: only Linux drops root,
-// which hands the directory to User first.
-func perOS(string) error {
+// applyPerOS takes Apply's step off Linux: it refuses root. It never touches the data directory: only Linux drops
+// root, which hands the directory to User first.
+func applyPerOS(string) error {
 	if os.Geteuid() == 0 {
 		return errors.New("run the server as a user other than root: it drops root itself only on Linux")
 	}

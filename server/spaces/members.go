@@ -15,7 +15,7 @@ import (
 // Leave takes the caller out of the Space, with their assignments, and answers once the bucket holds that. One who
 // is no member changes nothing, and waits as a retry does.
 func (s *Service) Leave(ctx context.Context, req apiv1server.LeaveRequest) (*apiv1.LeaveResponse, error) {
-	err := s.removing(ctx, authz.Leave, authz.Resource{Space: req.SpaceId},
+	err := s.runRemoval(ctx, authz.Leave, authz.Resource{Space: req.SpaceId},
 		func(_ *controldb.Queries, tx *sql.Tx, g authz.Grant) error {
 			return drop(ctx, tx, g, session.ReadCaller(ctx).User)
 		})
@@ -32,7 +32,7 @@ func (s *Service) Leave(ctx context.Context, req apiv1server.LeaveRequest) (*api
 func (s *Service) RemoveMember(ctx context.Context, req apiv1server.RemoveMemberRequest) (
 	*apiv1.RemoveMemberResponse, error,
 ) {
-	err := s.removing(ctx, authz.RemoveMember, authz.Resource{Space: req.SpaceId, Member: req.UserId},
+	err := s.runRemoval(ctx, authz.RemoveMember, authz.Resource{Space: req.SpaceId, Member: req.UserId},
 		func(_ *controldb.Queries, tx *sql.Tx, g authz.Grant) error {
 			if g.Target() == apiv1.Role_ROLE_UNSPECIFIED {
 				return nil
@@ -91,7 +91,7 @@ func (s *Service) TransferOwnership(ctx context.Context, req apiv1server.Transfe
 func (s *Service) Delete(ctx context.Context, req apiv1server.SpaceServiceDeleteRequest) (
 	*apiv1.SpaceServiceDeleteResponse, error,
 ) {
-	err := s.removing(ctx, authz.Delete, authz.Resource{Space: req.SpaceId},
+	err := s.runRemoval(ctx, authz.Delete, authz.Resource{Space: req.SpaceId},
 		func(_ *controldb.Queries, tx *sql.Tx, g authz.Grant) error {
 			if err := authz.BumpMembers(ctx, tx, g.Space(), g.At()); err != nil {
 				return err

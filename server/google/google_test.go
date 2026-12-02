@@ -34,18 +34,18 @@ const (
 
 // key is the service account's RSA key, and keyPEM it as server/config holds it: PKCS #8 PEM.
 var (
-	key    = mustKey(rsa.GenerateKey(rand.Reader, 2048))
-	keyPEM = pemOf(key)
+	key    = requireKey(rsa.GenerateKey(rand.Reader, 2048))
+	keyPEM = encodePEM(key)
 )
 
-func mustKey[K any](key K, err error) K {
+func requireKey[K any](key K, err error) K {
 	if err != nil {
 		panic(err)
 	}
 	return key
 }
 
-func pemOf(key any) string {
+func encodePEM(key any) string {
 	der, err := x509.MarshalPKCS8PrivateKey(key)
 	if err != nil {
 		panic(err)
@@ -59,22 +59,23 @@ func pemOf(key any) string {
 // (sync/waitgroup.go:174, runtime/synctest.go:451), so a parallel test outside a bubble crashes now and then. A Wait
 // from another bubble is safe. Unbubble a test only once the Go toolchain fixes that.
 
-// tokens is the service account's Tokens for scope, over a strict stub of the token endpoint answering exchanges.
-func tokens(t *testing.T, exchanges ...stub.Exchange) *google.Tokens {
+// newTokens returns the service account's Tokens for scope, over a strict stub of the token endpoint answering
+// exchanges.
+func newTokens(t *testing.T, exchanges ...stub.Exchange) *google.Tokens {
 	account := config.ServiceAccount{Email: email, Key: sensitive.NewSecret(keyPEM)}
 	return google.New(account, scope, stub.New(t, exchanges...))
 }
 
-// answered is the token endpoint answering status and body to any exchange.
-func answered(status int, body string) stub.Exchange {
+// answerAny answers status and body to any exchange, as the token endpoint.
+func answerAny(status int, body string) stub.Exchange {
 	return stub.Expect(http.MethodPost, google.TokenURI, func(http.Header, []byte) error { return nil },
 		stub.Response{Status: status, Body: stub.Body(body)})
 }
 
-// granted is the token endpoint's exchange as Google documents it: it takes only a JWT-bearer assertion the account's
-// key signed, issued by the account to the endpoint, asking for scope, issued within the last minute and valid for an
-// hour; and answers with access, valid for expiresIn seconds.
-func granted(access string, expiresIn int64) stub.Exchange {
+// answerGrant returns the token endpoint's exchange as Google documents it: it takes only a JWT-bearer assertion the
+// account's key signed, issued by the account to the endpoint, asking for scope, issued within the last minute and
+// valid for an hour; and answers with access, valid for expiresIn seconds.
+func answerGrant(access string, expiresIn int64) stub.Exchange {
 	return stub.Expect(http.MethodPost, google.TokenURI, func(header http.Header, body []byte) error {
 		form, err := url.ParseQuery(string(body))
 		if err != nil || form.Get("grant_type") != "urn:ietf:params:oauth:grant-type:jwt-bearer" ||
@@ -105,9 +106,9 @@ func granted(access string, expiresIn int64) stub.Exchange {
 		`{"access_token":%q,"expires_in":%d,"token_type":"Bearer"}`, access, expiresIn))})
 }
 
-// held is the token Token gives, failing the test on an error.
-func held(t *testing.T, tokens *google.Tokens) string {
-	token, err := tokens.Token(t.Context())
+// fetchHeld fetches the token FetchToken gives, failing the test on an error.
+func fetchHeld(t *testing.T, tokens *google.Tokens) string {
+	token, err := tokens.FetchToken(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,11 +129,11 @@ func TestATokenIsHeldUntilAMinuteBeforeItEnds(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
-				tokens := tokens(t, granted("ya29.first", tc.expiresIn), granted("ya29.second", tc.expiresIn))
+				tokens := newTokens(t, answerGrant("ya29.first", tc.expiresIn), answerGrant("ya29.second", tc.expiresIn))
 				var got []string
 				for _, wait := range []time.Duration{0, tc.held - time.Second, time.Second} {
 					time.Sleep(wait)
-					got = append(got, held(t, tokens))
+					got = append(got, fetchHeld(t, tokens))
 				}
 				if want := []string{"ya29.first", "ya29.first", "ya29.second"}; fmt.Sprint(got) != fmt.Sprint(want) {
 					t.Errorf("Token gave %q; want %q", got, want)
@@ -147,11 +148,11 @@ func TestCallsAtOnceShareOneExchange(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		const calls = 8
-		tokens := tokens(t, granted("ya29.shared", 3599))
+		tokens := newTokens(t, answerGrant("ya29.shared", 3599))
 		var wg sync.WaitGroup
 		got := make([]string, calls)
 		for i := range calls {
-			wg.Go(func() { got[i] = held(t, tokens) })
+			wg.Go(func() { got[i] = fetchHeld(t, tokens) })
 		}
 		wg.Wait()
 		for i, token := range got {
@@ -166,10 +167,10 @@ func TestCallsAtOnceShareOneExchange(t *testing.T) {
 func TestForgetMakesTheNextCallExchangeOnceMore(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		tokens := tokens(t, granted("ya29.revoked", 3599), granted("ya29.new", 3599))
-		first := held(t, tokens)
+		tokens := newTokens(t, answerGrant("ya29.revoked", 3599), answerGrant("ya29.new", 3599))
+		first := fetchHeld(t, tokens)
 		tokens.Forget()
-		if second, third := held(t, tokens), held(t, tokens); first != "ya29.revoked" || second != "ya29.new" ||
+		if second, third := fetchHeld(t, tokens), fetchHeld(t, tokens); first != "ya29.revoked" || second != "ya29.new" ||
 			third != "ya29.new" {
 			t.Errorf("Token gave %q, then after Forget %q and %q; want ya29.revoked, then ya29.new twice", first,
 				second, third)
@@ -188,39 +189,39 @@ func TestAnAnswerWithoutATokenToHoldIsRefusedWhole(t *testing.T) {
 		exchanges []stub.Exchange
 	}{
 		"a refused grant": {exchanges: []stub.Exchange{
-			answered(http.StatusBadRequest, `{"access_token":`+marked+`,"expires_in":3599}`)}},
-		"Google down":       {exchanges: []stub.Exchange{answered(http.StatusServiceUnavailable, sink.Sentinel)}},
-		"not JSON":          {exchanges: []stub.Exchange{answered(http.StatusOK, sink.Sentinel)}},
-		"no token":          {exchanges: []stub.Exchange{answered(http.StatusOK, `{"expires_in":3599,"note":"`+sink.Sentinel+`"}`)}},
-		"an empty token":    {exchanges: []stub.Exchange{answered(http.StatusOK, `{"access_token":"","expires_in":3599}`)}},
-		"a token's space":   {exchanges: []stub.Exchange{answered(http.StatusOK, `{"access_token":"ya29 `+sink.Sentinel+`","expires_in":3599}`)}},
-		"a token's newline": {exchanges: []stub.Exchange{answered(http.StatusOK, `{"access_token":"ya29.`+sink.Sentinel+`\r\nX: y","expires_in":3599}`)}},
-		"a token's DEL":     {exchanges: []stub.Exchange{answered(http.StatusOK, `{"access_token":"ya29.`+sink.Sentinel+`\u007f","expires_in":3599}`)}},
+			answerAny(http.StatusBadRequest, `{"access_token":`+marked+`,"expires_in":3599}`)}},
+		"Google down":       {exchanges: []stub.Exchange{answerAny(http.StatusServiceUnavailable, sink.Sentinel)}},
+		"not JSON":          {exchanges: []stub.Exchange{answerAny(http.StatusOK, sink.Sentinel)}},
+		"no token":          {exchanges: []stub.Exchange{answerAny(http.StatusOK, `{"expires_in":3599,"note":"`+sink.Sentinel+`"}`)}},
+		"an empty token":    {exchanges: []stub.Exchange{answerAny(http.StatusOK, `{"access_token":"","expires_in":3599}`)}},
+		"a token's space":   {exchanges: []stub.Exchange{answerAny(http.StatusOK, `{"access_token":"ya29 `+sink.Sentinel+`","expires_in":3599}`)}},
+		"a token's newline": {exchanges: []stub.Exchange{answerAny(http.StatusOK, `{"access_token":"ya29.`+sink.Sentinel+`\r\nX: y","expires_in":3599}`)}},
+		"a token's DEL":     {exchanges: []stub.Exchange{answerAny(http.StatusOK, `{"access_token":"ya29.`+sink.Sentinel+`\u007f","expires_in":3599}`)}},
 		"a token past ASCII": {exchanges: []stub.Exchange{
-			answered(http.StatusOK, `{"access_token":"ya29.`+sink.Sentinel+`é","expires_in":3599}`)}},
-		"no lifetime":         {exchanges: []stub.Exchange{answered(http.StatusOK, `{"access_token":`+marked+`}`)}},
-		"a lifetime of 60s":   {exchanges: []stub.Exchange{answered(http.StatusOK, `{"access_token":`+marked+`,"expires_in":60}`)}},
-		"a negative lifetime": {exchanges: []stub.Exchange{answered(http.StatusOK, `{"access_token":`+marked+`,"expires_in":-3599}`)}},
+			answerAny(http.StatusOK, `{"access_token":"ya29.`+sink.Sentinel+`é","expires_in":3599}`)}},
+		"no lifetime":         {exchanges: []stub.Exchange{answerAny(http.StatusOK, `{"access_token":`+marked+`}`)}},
+		"a lifetime of 60s":   {exchanges: []stub.Exchange{answerAny(http.StatusOK, `{"access_token":`+marked+`,"expires_in":60}`)}},
+		"a negative lifetime": {exchanges: []stub.Exchange{answerAny(http.StatusOK, `{"access_token":`+marked+`,"expires_in":-3599}`)}},
 		"a lifetime past int64": {exchanges: []stub.Exchange{
-			answered(http.StatusOK, `{"access_token":`+marked+`,"expires_in":1e30}`)}},
-		"an answer over 64 KiB": {exchanges: []stub.Exchange{answered(http.StatusOK, `{"access_token":`+marked+
+			answerAny(http.StatusOK, `{"access_token":`+marked+`,"expires_in":1e30}`)}},
+		"an answer over 64 KiB": {exchanges: []stub.Exchange{answerAny(http.StatusOK, `{"access_token":`+marked+
 			`,"expires_in":3599,"pad":"`+strings.Repeat("a", 64<<10)+`"}`)}},
 		"a key that is not PEM": {key: sink.Sentinel},
-		"a key that is not RSA": {key: pemOf(mustKey(ecdsa.GenerateKey(elliptic.P256(), rand.Reader)))},
+		"a key that is not RSA": {key: encodePEM(requireKey(ecdsa.GenerateKey(elliptic.P256(), rand.Reader)))},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				exchanges := tc.exchanges
 				if tc.key == "" {
-					exchanges = append(exchanges, granted("ya29.next", 3599))
+					exchanges = append(exchanges, answerGrant("ya29.next", 3599))
 				}
 				account := config.ServiceAccount{Email: email, Key: sensitive.NewSecret(keyPEM)}
 				if tc.key != "" {
 					account.Key = sensitive.NewSecret(tc.key)
 				}
 				tokens := google.New(account, scope, stub.New(t, exchanges...))
-				token, err := tokens.Token(t.Context())
+				token, err := tokens.FetchToken(t.Context())
 				if err == nil || token.Len() != 0 {
 					t.Fatalf("Token = %d bytes, %v; want a refusal", token.Len(), err)
 				}
@@ -229,7 +230,7 @@ func TestAnAnswerWithoutATokenToHoldIsRefusedWhole(t *testing.T) {
 					t.Errorf("the refusal quotes the answer or the key, %s: %v", form, err)
 				}
 				if tc.key == "" {
-					if next := held(t, tokens); next != "ya29.next" {
+					if next := fetchHeld(t, tokens); next != "ya29.next" {
 						t.Errorf("the next call gave %q; want a new exchange's ya29.next", next)
 					}
 				}
@@ -243,8 +244,8 @@ func TestAnAnswerWithoutATokenToHoldIsRefusedWhole(t *testing.T) {
 func TestPrintingTokensShowsNoCredential(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		tokens := tokens(t, granted("ya29."+sink.Sentinel, 3599))
-		held(t, tokens)
+		tokens := newTokens(t, answerGrant("ya29."+sink.Sentinel, 3599))
+		fetchHeld(t, tokens)
 		// Tokens has no exported field, so it is marshalled as a field of a value that holds it, as a log
 		// attribute's would.
 		encoded, err := json.Marshal(struct{ Tokens *google.Tokens }{tokens})

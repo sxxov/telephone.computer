@@ -32,7 +32,7 @@ type Service struct {
 	control  *database.File
 	products config.StoreProducts
 	logger   *slog.Logger
-	// apple and makeAppStorePurchase read the App Store, nil while it is off; play, playAPI and pushes read Google
+	// apple and appStore read the App Store, nil while it is off; play, playAPI and pushes read Google
 	// Play, nil while it is off.
 	apple    *apple
 	appStore *appStoreAPI

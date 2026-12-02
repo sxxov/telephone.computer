@@ -26,7 +26,7 @@ func TestReportsNeedABuildWithTrimpath(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			err := trimmed(tc.info, tc.info != nil)
+			err := checkTrimmed(tc.info, tc.info != nil)
 			if tc.reported && err != nil || !tc.reported && (err == nil || !strings.Contains(err.Error(), "-trimpath")) {
 				t.Errorf("trimmed = %v, want it to refuse unless the build had -trimpath", err)
 			}

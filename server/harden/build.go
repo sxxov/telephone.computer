@@ -11,10 +11,11 @@ import (
 // build information is this. Only a build with -trimpath prints each frame's file as its import path; one without it,
 // as `go run` builds it outside mise, prints where the machine that built it keeps each file, under a user's home,
 // which every panic's and crash's report would carry to Sentry. server/sentry's New calls it when reports are on.
-func CheckBuildTrimmed() error { return trimmed(debug.ReadBuildInfo()) }
+func CheckBuildTrimmed() error { return checkTrimmed(debug.ReadBuildInfo()) }
 
-// trimmed is Trimmed over the build information debug.ReadBuildInfo gives, info and ok. Its refusal quotes nothing.
-func trimmed(info *debug.BuildInfo, ok bool) error {
+// checkTrimmed checks Trimmed over the build information debug.ReadBuildInfo gives, info and ok. Its refusal quotes
+// nothing.
+func checkTrimmed(info *debug.BuildInfo, ok bool) error {
 	if ok && slices.Contains(info.Settings, debug.BuildSetting{Key: "-trimpath", Value: "true"}) {
 		return nil
 	}

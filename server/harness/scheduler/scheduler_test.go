@@ -55,7 +55,7 @@ func TestATickerRunsTheGivenKindsAndRefusesEveryOther(t *testing.T) {
 		if err := ticker.Tick(t.Context()); err != nil {
 			t.Fatal(err)
 		}
-		if age := ticker.Age(time.Now()); rang != 1 || age != time.Second {
+		if age := ticker.MeasureAge(time.Now()); rang != 1 || age != time.Second {
 			t.Errorf("rang %d times, the queue %s old; want once, and the erasure a second old, refused", rang, age)
 		}
 		if reported := held.End(); len(reported) != 0 {

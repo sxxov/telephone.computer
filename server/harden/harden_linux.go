@@ -10,8 +10,8 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// pipe returns a pipe whose ends are closed on exec, the write end never blocking.
-func pipe() (read, write int, err error) {
+// openPipe returns a pipe whose ends are closed on exec, the write end never blocking.
+func openPipe() (read, write int, err error) {
 	var p [2]int
 	err = unix.Pipe2(p[:], unix.O_CLOEXEC|unix.O_NONBLOCK)
 	return p[0], p[1], err
@@ -30,9 +30,9 @@ func chown(dir string, id int) error {
 	})
 }
 
-// perOS is Process's step on Linux: it drops root when the process starts as root, handing dir to User first, then
-// fails while any of its uids or gids is root's, makes the process undumpable, and fails on a machine with swap.
-func perOS(dir string) error {
+// applyPerOS takes Apply's step on Linux: it drops root when the process starts as root, handing dir to User first,
+// then fails while any of its uids or gids is root's, makes the process undumpable, and fails on a machine with swap.
+func applyPerOS(dir string) error {
 	if os.Geteuid() == 0 {
 		if err := chown(dir, User); err != nil {
 			return fmt.Errorf("hand the data directory to uid %d: %w", User, err)

@@ -10,18 +10,6 @@ import (
 	"strings"
 )
 
-const accessEpoch = `-- name: AccessEpoch :one
-SELECT access_epoch FROM spaces WHERE id = ?1
-`
-
-// A Space's access epoch.
-func (q *Queries) AccessEpoch(ctx context.Context, spaceID string) (int64, error) {
-	row := q.db.QueryRowContext(ctx, accessEpoch, spaceID)
-	var access_epoch int64
-	err := row.Scan(&access_epoch)
-	return access_epoch, err
-}
-
 const addDependency = `-- name: AddDependency :exec
 INSERT INTO suggestion_dependencies (cache_id, owner_id, chat_key, memory_id, chat_epoch)
 VALUES (?1, ?2, ?3, ?4, ?5)
@@ -138,55 +126,6 @@ func (q *Queries) BumpTarget(ctx context.Context, arg BumpTargetParams) error {
 	return err
 }
 
-const chatEpochs = `-- name: ChatEpochs :many
-SELECT chat_key, epoch FROM chat_epochs WHERE owner_id = ?1 AND chat_key IN (/*SLICE:chats*/?)
-`
-
-type ChatEpochsParams struct {
-	OwnerID string
-	Chats   []string
-}
-
-type ChatEpochsRow struct {
-	ChatKey string
-	Epoch   int64
-}
-
-// The epochs of an owner's chats, by key, that have moved: a chat with no row is at 0.
-func (q *Queries) ChatEpochs(ctx context.Context, arg ChatEpochsParams) ([]ChatEpochsRow, error) {
-	query := chatEpochs
-	var queryParams []interface{}
-	queryParams = append(queryParams, arg.OwnerID)
-	if len(arg.Chats) > 0 {
-		for _, v := range arg.Chats {
-			queryParams = append(queryParams, v)
-		}
-		query = strings.Replace(query, "/*SLICE:chats*/?", strings.Repeat(",?", len(arg.Chats))[1:], 1)
-	} else {
-		query = strings.Replace(query, "/*SLICE:chats*/?", "NULL", 1)
-	}
-	rows, err := q.db.QueryContext(ctx, query, queryParams...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ChatEpochsRow
-	for rows.Next() {
-		var i ChatEpochsRow
-		if err := rows.Scan(&i.ChatKey, &i.Epoch); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const dropRow = `-- name: DropRow :exec
 DELETE FROM suggestion_cache WHERE id = ?1
 `
@@ -211,13 +150,62 @@ func (q *Queries) Expire(ctx context.Context, before int64) (int64, error) {
 	return result.RowsAffected()
 }
 
-const generation = `-- name: Generation :many
+const listChatEpochs = `-- name: ListChatEpochs :many
+SELECT chat_key, epoch FROM chat_epochs WHERE owner_id = ?1 AND chat_key IN (/*SLICE:chats*/?)
+`
+
+type ListChatEpochsParams struct {
+	OwnerID string
+	Chats   []string
+}
+
+type ListChatEpochsRow struct {
+	ChatKey string
+	Epoch   int64
+}
+
+// The epochs of an owner's chats, by key, that have moved: a chat with no row is at 0.
+func (q *Queries) ListChatEpochs(ctx context.Context, arg ListChatEpochsParams) ([]ListChatEpochsRow, error) {
+	query := listChatEpochs
+	var queryParams []interface{}
+	queryParams = append(queryParams, arg.OwnerID)
+	if len(arg.Chats) > 0 {
+		for _, v := range arg.Chats {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:chats*/?", strings.Repeat(",?", len(arg.Chats))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:chats*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListChatEpochsRow
+	for rows.Next() {
+		var i ListChatEpochsRow
+		if err := rows.Scan(&i.ChatKey, &i.Epoch); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listGeneration = `-- name: ListGeneration :many
 SELECT id, generation FROM suggestion_cache
 WHERE space_id = ?1 AND owner_id = ?2 AND chat_key = ?3 AND message_id = ?4
   AND model = ?5 AND prompt = ?6
 `
 
-type GenerationParams struct {
+type ListGenerationParams struct {
 	SpaceID   string
 	OwnerID   string
 	ChatKey   string
@@ -226,14 +214,14 @@ type GenerationParams struct {
 	Prompt    string
 }
 
-type GenerationRow struct {
+type ListGenerationRow struct {
 	ID         int64
 	Generation int64
 }
 
 // The generation that wrote a key's row, valid or not.
-func (q *Queries) Generation(ctx context.Context, arg GenerationParams) ([]GenerationRow, error) {
-	rows, err := q.db.QueryContext(ctx, generation,
+func (q *Queries) ListGeneration(ctx context.Context, arg ListGenerationParams) ([]ListGenerationRow, error) {
+	rows, err := q.db.QueryContext(ctx, listGeneration,
 		arg.SpaceID,
 		arg.OwnerID,
 		arg.ChatKey,
@@ -245,9 +233,9 @@ func (q *Queries) Generation(ctx context.Context, arg GenerationParams) ([]Gener
 		return nil, err
 	}
 	defer rows.Close()
-	var items []GenerationRow
+	var items []ListGenerationRow
 	for rows.Next() {
-		var i GenerationRow
+		var i ListGenerationRow
 		if err := rows.Scan(&i.ID, &i.Generation); err != nil {
 			return nil, err
 		}
@@ -262,25 +250,25 @@ func (q *Queries) Generation(ctx context.Context, arg GenerationParams) ([]Gener
 	return items, nil
 }
 
-const options = `-- name: Options :many
+const listOptions = `-- name: ListOptions :many
 SELECT text, memories FROM suggestion_options WHERE cache_id = ?1 ORDER BY position
 `
 
-type OptionsRow struct {
+type ListOptionsRow struct {
 	Text     string
 	Memories int64
 }
 
 // A row's options, in order.
-func (q *Queries) Options(ctx context.Context, cacheID int64) ([]OptionsRow, error) {
-	rows, err := q.db.QueryContext(ctx, options, cacheID)
+func (q *Queries) ListOptions(ctx context.Context, cacheID int64) ([]ListOptionsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listOptions, cacheID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []OptionsRow
+	var items []ListOptionsRow
 	for rows.Next() {
-		var i OptionsRow
+		var i ListOptionsRow
 		if err := rows.Scan(&i.Text, &i.Memories); err != nil {
 			return nil, err
 		}
@@ -295,19 +283,19 @@ func (q *Queries) Options(ctx context.Context, cacheID int64) ([]OptionsRow, err
 	return items, nil
 }
 
-const targetRev = `-- name: TargetRev :many
+const listTargetRev = `-- name: ListTargetRev :many
 SELECT rev FROM target_revs WHERE owner_id = ?1 AND chat_key = ?2 AND message_id = ?3
 `
 
-type TargetRevParams struct {
+type ListTargetRevParams struct {
 	OwnerID   string
 	ChatKey   string
 	MessageID string
 }
 
 // A target's rev, once it has moved: no row is rev 0.
-func (q *Queries) TargetRev(ctx context.Context, arg TargetRevParams) ([]int64, error) {
-	rows, err := q.db.QueryContext(ctx, targetRev, arg.OwnerID, arg.ChatKey, arg.MessageID)
+func (q *Queries) ListTargetRev(ctx context.Context, arg ListTargetRevParams) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, listTargetRev, arg.OwnerID, arg.ChatKey, arg.MessageID)
 	if err != nil {
 		return nil, err
 	}
@@ -329,7 +317,7 @@ func (q *Queries) TargetRev(ctx context.Context, arg TargetRevParams) ([]int64, 
 	return items, nil
 }
 
-const validRow = `-- name: ValidRow :many
+const listValidRow = `-- name: ListValidRow :many
 SELECT c.id FROM suggestion_cache AS c
 JOIN spaces AS s ON s.id = c.space_id
 WHERE c.space_id = ?1 AND c.owner_id = ?2 AND c.chat_key = ?3 AND c.message_id = ?4
@@ -342,7 +330,7 @@ WHERE c.space_id = ?1 AND c.owner_id = ?2 AND c.chat_key = ?3 AND c.message_id =
     WHERE d.cache_id = c.id AND d.chat_epoch != coalesce(e.epoch, 0))
 `
 
-type ValidRowParams struct {
+type ListValidRowParams struct {
 	SpaceID   string
 	OwnerID   string
 	ChatKey   string
@@ -353,8 +341,8 @@ type ValidRowParams struct {
 
 // A key's row while it is valid (RFC 7.6): the Space's access epoch, the target's rev and the epoch of every chat it
 // depends on are those it recorded. One query of control.db, with no tenant reads.
-func (q *Queries) ValidRow(ctx context.Context, arg ValidRowParams) ([]int64, error) {
-	rows, err := q.db.QueryContext(ctx, validRow,
+func (q *Queries) ListValidRow(ctx context.Context, arg ListValidRowParams) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, listValidRow,
 		arg.SpaceID,
 		arg.OwnerID,
 		arg.ChatKey,
@@ -381,4 +369,16 @@ func (q *Queries) ValidRow(ctx context.Context, arg ValidRowParams) ([]int64, er
 		return nil, err
 	}
 	return items, nil
+}
+
+const readAccessEpoch = `-- name: ReadAccessEpoch :one
+SELECT access_epoch FROM spaces WHERE id = ?1
+`
+
+// A Space's access epoch.
+func (q *Queries) ReadAccessEpoch(ctx context.Context, spaceID string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, readAccessEpoch, spaceID)
+	var access_epoch int64
+	err := row.Scan(&access_epoch)
+	return access_epoch, err
 }

@@ -69,7 +69,7 @@ func main() { os.Exit(start(os.Args[1:], os.Getenv, nil)) }
 // listening. Either refuses to boot when its error reports cannot start (sentry.New), as from a build without
 // -trimpath.
 func start(args []string, getenv func(string) string, ready func(net.Addr)) int {
-	logs, filter, err := harden.Output() // only the logger writes to stderr
+	logs, filter, err := harden.RedirectOutput() // only the logger writes to stderr
 	if err != nil {
 		logging.New(os.Stderr).Error("server stopped", logging.Attr.Err(err))
 		return 1
@@ -86,7 +86,7 @@ func start(args []string, getenv func(string) string, ready func(net.Addr)) int 
 		cfg, err = config.Load(getenv)
 	}
 	if err == nil {
-		err = harden.Process(cfg.DataDir)
+		err = harden.Apply(cfg.DataDir)
 	}
 	var reports *sentry.Client
 	if err == nil {
@@ -94,7 +94,7 @@ func start(args []string, getenv func(string) string, ready func(net.Addr)) int 
 	}
 	code, sending := 0, reportsTimeout
 	if err == nil {
-		if !reports.On() && server {
+		if !reports.IsOn() && server {
 			logger.Warn("error reports are off: SENTRY_DSN is not set")
 		}
 		logger = logging.NewReporting(logs, reports)
@@ -176,8 +176,8 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger, ready func
 		}
 	}
 	gateways := configureGateways(cfg)
-	mux := services.Mux(data.Control, tokens, bills, copies.AwaitLanded, cfg, gateways, logger)
-	mux.Handle("GET /healthz", api.Healthz(data.ReadMarker, boot, func() string { return copies.ReadStatus().String() }, logger))
+	mux := services.BuildMux(data.Control, tokens, bills, copies.AwaitLanded, cfg, gateways, logger)
+	mux.ServeRoute("GET /healthz", api.ServeHealthz(data.ReadMarker, boot, func() string { return copies.ReadStatus().String() }, logger))
 	bells := push.NewBells(data.Control, gateways)
 	mux.Route(push.Route, push.RelayBytesMax, bells.MakeRelay())
 
@@ -251,13 +251,13 @@ const serving = "serve"
 // crashFD is the descriptor the server's crash pipe is on: the first after standard error, where ExtraFiles puts it.
 const crashFD = 3
 
-// keepCrashes has the runtime print a crash to f, the crash pipe, as well as to standard error, which harden.Output
-// drops. The pipe stays blocking (SetCrashOutput makes it so, through f.Fd()): the runtime writes a frame's name, each
-// argument word and a value's every indent apart, and a pipe that dropped the writes it had no room for could leave an
-// argument list as a frame, or a value's line unindented. A full pipe waits instead for the monitor, which reads it to
-// its end and does nothing else; were the monitor gone, the write would fail at once, the pipe having no reader. Each
-// line of a value the runtime prints is indented, so none can forge the header of a goroutine whose frames
-// logging.Crash keeps.
+// keepCrashes has the runtime print a crash to f, the crash pipe, as well as to standard error, which
+// harden.RedirectOutput drops. The pipe stays blocking (SetCrashOutput makes it so, through f.Fd()): the runtime writes
+// a frame's name, each argument word and a value's every indent apart, and a pipe that dropped the writes it had no
+// room for could leave an argument list as a frame, or a value's line unindented. A full pipe waits instead for the
+// monitor, which reads it to its end and does nothing else; were the monitor gone, the write would fail at once, the
+// pipe having no reader. Each line of a value the runtime prints is indented, so none can forge the header of a
+// goroutine whose frames logging.Crash keeps.
 func keepCrashes(f *os.File) error {
 	return errors.Join(debug.SetCrashOutput(f, debug.CrashOptions{}), f.Close())
 }

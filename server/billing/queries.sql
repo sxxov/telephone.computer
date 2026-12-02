@@ -1,4 +1,4 @@
--- name: UserExists :one
+-- name: CheckUserExists :one
 SELECT EXISTS (SELECT 1 FROM users WHERE id = @id) AS held;
 
 -- name: StoreEventSeen :one
@@ -37,7 +37,7 @@ WHERE excluded.said_at >= store_subscriptions.said_at;
 UPDATE store_subscriptions SET space_id = CAST(@space_id AS TEXT)
 WHERE store = @store AND ref = @ref AND space_id IS NULL;
 
--- name: SpacePaidByAnother :one
+-- name: CheckSpacePaidByAnother :one
 -- Whether a subscription other than this one gives a Space access past now.
 SELECT EXISTS (
   SELECT 1 FROM store_subscriptions

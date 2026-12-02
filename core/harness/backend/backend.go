@@ -106,7 +106,7 @@ func DeriveETag(state *apiv1.GetStateResponse) (string, error) {
 }
 
 // AnswerState is the server answering a read of its state, with HTTP GET, whose If-None-Match names etag ("" for none):
-// with state, under its ETag, or, when state is nil, with Not Modified. Either answer holds for parseMaxAge, in whole
+// with state, under its ETag, or, when state is nil, with Not Modified. Either answer holds for maxAge, in whole
 // seconds, as its Cache-Control says.
 func AnswerState(etag string, state *apiv1.GetStateResponse, maxAge time.Duration) (stub.Exchange, error) {
 	url, err := stub.FormatConnectGetURL(Server, apiv1connect.StateServiceGetStateProcedure, &apiv1.GetStateRequest{})

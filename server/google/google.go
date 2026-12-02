@@ -59,16 +59,16 @@ func New(account config.ServiceAccount, scope string, client *http.Client) *Toke
 	return &Tokens{account: account, scope: scope, client: client}
 }
 
-// Token returns the access token held, or, when none is held or it is due for renewal, exchanges a new assertion for
-// one. Its error quotes nothing of an answer.
-func (t *Tokens) Token(ctx context.Context) (sensitive.Secret, error) {
+// FetchToken returns the access token held, or, when none is held or it is due for renewal, exchanges a new assertion
+// for one. Its error quotes nothing of an answer.
+func (t *Tokens) FetchToken(ctx context.Context) (sensitive.Secret, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	now := time.Now()
 	if now.Before(t.renewAt) {
 		return t.held, nil
 	}
-	assertion, err := t.assertion(now)
+	assertion, err := t.signAssertion(now)
 	if err != nil {
 		return sensitive.Secret{}, err
 	}
@@ -93,7 +93,7 @@ func (t *Tokens) Token(ctx context.Context) (sensitive.Secret, error) {
 		ExpiresIn   int64  `json:"expires_in"`
 	}
 	if res.StatusCode != http.StatusOK || len(answer) > answerBytesMax || json.Unmarshal(answer, &granted) != nil ||
-		!printable(granted.AccessToken) || granted.ExpiresIn <= int64(renewBefore/time.Second) {
+		!isPrintable(granted.AccessToken) || granted.ExpiresIn <= int64(renewBefore/time.Second) {
 		return sensitive.Secret{}, fmt.Errorf("google: the token endpoint answered %d without a token to hold",
 			res.StatusCode)
 	}
@@ -111,9 +111,9 @@ func (t *Tokens) Forget() {
 	t.held, t.renewAt = sensitive.Secret{}, time.Time{}
 }
 
-// printable reports whether token is an access token's bytes: at least one, each printable ASCII (0x21 to 0x7E), so
+// isPrintable reports whether token is an access token's bytes: at least one, each printable ASCII (0x21 to 0x7E), so
 // it goes into an Authorization header as it is.
-func printable(token string) bool {
+func isPrintable(token string) bool {
 	for i := range len(token) {
 		if token[i] < 0x21 || token[i] > 0x7E {
 			return false
@@ -122,10 +122,10 @@ func printable(token string) bool {
 	return token != ""
 }
 
-// assertion is the service account's assertion at now for the token endpoint: a JWT its key signs (RS256), from the
-// account, to the endpoint, asking for scope, for assertionLifetime. The key is parsed, and its signer made, for each
-// assertion, so neither outlives the call.
-func (t *Tokens) assertion(now time.Time) (string, error) {
+// signAssertion returns the service account's assertion at now for the token endpoint: a JWT its key signs (RS256),
+// from the account, to the endpoint, asking for scope, for assertionLifetime. The key is parsed, and its signer made,
+// for each assertion, so neither outlives the call.
+func (t *Tokens) signAssertion(now time.Time) (string, error) {
 	key, err := parseKey(t.account.Key)
 	if err != nil {
 		return "", err

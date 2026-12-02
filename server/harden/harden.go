@@ -1,5 +1,5 @@
 // Package harden sets up the server's process before it touches its data, so that what the server holds in memory
-// stays there and its files stay its own (RFC §7.4). Process, called first thing at boot, whoever runs the server:
+// stays there and its files stay its own (RFC §7.4). Apply, called first thing at boot, whoever runs the server:
 //   - sets the umask to Umask, since SQLite creates its files 0644, and RFC §7.4's separate-uid option needs them
 //     unreadable to other users;
 //   - limits core files to nothing, so no crash writes memory to disk.
@@ -17,10 +17,10 @@
 //
 // It sets no no_new_privs: prctl sets that flag on one thread, and only a raw system call (syscall.AllThreadsSyscall)
 // reaches every thread of a Go process, which product code may not make. The flag guards exec, which product code
-// makes once: server/cmd/server's monitor, after Process, starts the server from its own binary, and the image holds
+// makes once: server/cmd/server's monitor, after Apply, starts the server from its own binary, and the image holds
 // no setuid or file-capability program an exec could gain privileges from.
 //
-// Output, called before Process and anything else at boot, leaves standard error to the logger alone and reduces
+// RedirectOutput, called before Apply and anything else at boot, leaves standard error to the logger alone and reduces
 // whatever else writes to standard output or error to a constant line.
 //
 // Trimmed, which server/sentry's New calls when error reports are on, fails unless the binary was built with -trimpath,
@@ -41,16 +41,16 @@ const User = 65532
 // Umask makes every file and folder the server creates its own alone: no permission for its group or other users.
 const Umask = 0o077
 
-// Process hardens the running process, whose data directory is dir (the package's doc says how). It runs before any
-// file in dir is opened, and before the monitor starts the server, which then never runs as root, and runs Process
-// again for itself. It sets the umask and turns core files off, whoever runs the server, then takes perOS's step: on
-// Linux, dropping root and the checks after it; elsewhere, refusing root.
-func Process(dir string) error {
+// Apply hardens the running process, whose data directory is dir (the package's doc says how). It runs before any file
+// in dir is opened, and before the monitor starts the server, which then never runs as root, and runs Apply again for
+// itself. It sets the umask and turns core files off, whoever runs the server, then takes applyPerOS's step: on Linux,
+// dropping root and the checks after it; elsewhere, refusing root.
+func Apply(dir string) error {
 	unix.Umask(Umask)
 	if err := unix.Setrlimit(unix.RLIMIT_CORE, &unix.Rlimit{}); err != nil {
 		return fmt.Errorf("turn core files off: %w", err)
 	}
-	return perOS(dir)
+	return applyPerOS(dir)
 }
 
 // Drop makes every thread of the process uid and gid, with no supplementary groups, which only root may do. syscall's

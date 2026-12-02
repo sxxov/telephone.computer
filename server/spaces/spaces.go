@@ -66,9 +66,9 @@ func (s *Service) act(ctx context.Context, action authz.Action, r authz.Resource
 	})
 }
 
-// removing is act for a call that removes access: it answers once the bucket holds the change, and a retry that
+// runRemoval returns act for a call that removes access: it answers once the bucket holds the change, and a retry that
 // changes nothing waits again. change bumps before it removes anyone, so they learn of it too.
-func (s *Service) removing(ctx context.Context, action authz.Action, r authz.Resource,
+func (s *Service) runRemoval(ctx context.Context, action authz.Action, r authz.Resource,
 	change func(q *controldb.Queries, tx *sql.Tx, g authz.Grant) error,
 ) error {
 	user := session.ReadCaller(ctx).User
@@ -152,7 +152,7 @@ func (s *Service) Update(ctx context.Context, req apiv1server.SpaceServiceUpdate
 func (s *Service) Assign(ctx context.Context, req apiv1server.SpaceServiceAssignRequest) (
 	*apiv1.SpaceServiceAssignResponse, error,
 ) {
-	err := s.own(ctx, authz.Assign, req.SpaceId, func(tx *sql.Tx, g authz.Grant) (bool, error) {
+	err := s.changeOwn(ctx, authz.Assign, req.SpaceId, func(tx *sql.Tx, g authz.Grant) (bool, error) {
 		return authz.AssignChats(ctx, tx, g, req.Chats.Keys)
 	})
 	if err != nil {
@@ -165,7 +165,7 @@ func (s *Service) Assign(ctx context.Context, req apiv1server.SpaceServiceAssign
 func (s *Service) Unassign(ctx context.Context, req apiv1server.SpaceServiceUnassignRequest) (
 	*apiv1.SpaceServiceUnassignResponse, error,
 ) {
-	err := s.own(ctx, authz.Assign, req.SpaceId, func(tx *sql.Tx, g authz.Grant) (bool, error) {
+	err := s.changeOwn(ctx, authz.Assign, req.SpaceId, func(tx *sql.Tx, g authz.Grant) (bool, error) {
 		if g.SelectAll() {
 			return false, connect.NewError(connect.CodeFailedPrecondition, ErrSelectAll)
 		}
@@ -184,7 +184,7 @@ func (s *Service) Unassign(ctx context.Context, req apiv1server.SpaceServiceUnas
 func (s *Service) SetSelectAll(ctx context.Context, req apiv1server.SetSelectAllRequest) (
 	*apiv1.SetSelectAllResponse, error,
 ) {
-	err := s.own(ctx, authz.SetSelectAll, req.SpaceId, func(tx *sql.Tx, g authz.Grant) (bool, error) {
+	err := s.changeOwn(ctx, authz.SetSelectAll, req.SpaceId, func(tx *sql.Tx, g authz.Grant) (bool, error) {
 		return authz.TurnSelectAllChats(ctx, tx, g, req.On)
 	})
 	if err == nil && !req.On {
@@ -196,9 +196,9 @@ func (s *Service) SetSelectAll(ctx context.Context, req apiv1server.SetSelectAll
 	return &apiv1.SetSelectAllResponse{}, nil
 }
 
-// own runs change, a change to the caller's own assignments in space that action grants, in one write transaction,
-// moving the caller's state version alone when it changes anything: no other member's GetState shows it.
-func (s *Service) own(ctx context.Context, action authz.Action, space string,
+// changeOwn runs change, a change to the caller's own assignments in space that action grants, in one write
+// transaction, moving the caller's state version alone when it changes anything: no other member's GetState shows it.
+func (s *Service) changeOwn(ctx context.Context, action authz.Action, space string,
 	change func(tx *sql.Tx, g authz.Grant) (bool, error),
 ) error {
 	user := session.ReadCaller(ctx).User

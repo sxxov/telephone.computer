@@ -11,6 +11,44 @@ import (
 	api "telephone.computer/shared/gen/api/v1"
 )
 
+const checkSpacePaidByAnother = `-- name: CheckSpacePaidByAnother :one
+SELECT EXISTS (
+  SELECT 1 FROM store_subscriptions
+  WHERE space_id = CAST(?1 AS TEXT) AND NOT (store = ?2 AND ref = ?3) AND access_until > ?4
+) AS paid
+`
+
+type CheckSpacePaidByAnotherParams struct {
+	SpaceID string
+	Store   api.Store
+	Ref     string
+	Now     int64
+}
+
+// Whether a subscription other than this one gives a Space access past now.
+func (q *Queries) CheckSpacePaidByAnother(ctx context.Context, arg CheckSpacePaidByAnotherParams) (bool, error) {
+	row := q.db.QueryRowContext(ctx, checkSpacePaidByAnother,
+		arg.SpaceID,
+		arg.Store,
+		arg.Ref,
+		arg.Now,
+	)
+	var paid bool
+	err := row.Scan(&paid)
+	return paid, err
+}
+
+const checkUserExists = `-- name: CheckUserExists :one
+SELECT EXISTS (SELECT 1 FROM users WHERE id = ?1) AS held
+`
+
+func (q *Queries) CheckUserExists(ctx context.Context, id string) (bool, error) {
+	row := q.db.QueryRowContext(ctx, checkUserExists, id)
+	var held bool
+	err := row.Scan(&held)
+	return held, err
+}
+
 const endGrants = `-- name: EndGrants :many
 UPDATE entitlements SET until = CAST(?1 AS INTEGER) WHERE until IS NULL RETURNING space_id
 `
@@ -175,33 +213,6 @@ func (q *Queries) RecordStoreEvent(ctx context.Context, arg RecordStoreEventPara
 	return result.RowsAffected()
 }
 
-const spacePaidByAnother = `-- name: SpacePaidByAnother :one
-SELECT EXISTS (
-  SELECT 1 FROM store_subscriptions
-  WHERE space_id = CAST(?1 AS TEXT) AND NOT (store = ?2 AND ref = ?3) AND access_until > ?4
-) AS paid
-`
-
-type SpacePaidByAnotherParams struct {
-	SpaceID string
-	Store   api.Store
-	Ref     string
-	Now     int64
-}
-
-// Whether a subscription other than this one gives a Space access past now.
-func (q *Queries) SpacePaidByAnother(ctx context.Context, arg SpacePaidByAnotherParams) (bool, error) {
-	row := q.db.QueryRowContext(ctx, spacePaidByAnother,
-		arg.SpaceID,
-		arg.Store,
-		arg.Ref,
-		arg.Now,
-	)
-	var paid bool
-	err := row.Scan(&paid)
-	return paid, err
-}
-
 const storeEventSeen = `-- name: StoreEventSeen :one
 SELECT EXISTS (SELECT 1 FROM store_events WHERE store = ?1 AND id = ?2) AS seen
 `
@@ -245,15 +256,4 @@ func (q *Queries) StoreSubscription(ctx context.Context, arg StoreSubscriptionPa
 		&i.RecheckKey,
 	)
 	return i, err
-}
-
-const userExists = `-- name: UserExists :one
-SELECT EXISTS (SELECT 1 FROM users WHERE id = ?1) AS held
-`
-
-func (q *Queries) UserExists(ctx context.Context, id string) (bool, error) {
-	row := q.db.QueryRowContext(ctx, userExists, id)
-	var held bool
-	err := row.Scan(&held)
-	return held, err
 }

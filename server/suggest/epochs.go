@@ -23,7 +23,7 @@ func ReadEpochs(ctx context.Context, tx *sql.Tx, space string, target Target, gr
 ) {
 	db := suggestdb.New(tx)
 	epochs.Chats = map[Chat]int64{}
-	if epochs.Access, err = db.AccessEpoch(ctx, space); err != nil {
+	if epochs.Access, err = db.ReadAccessEpoch(ctx, space); err != nil {
 		return epochs, err
 	}
 	if epochs.Target, err = readTargetRev(ctx, db, target); err != nil {

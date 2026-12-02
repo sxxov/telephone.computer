@@ -38,9 +38,9 @@ var (
 	bobsOther = suggest.Chat{Owner: "bob", Key: "chat-bob-other"}
 )
 
-// space fills control.db: ana owns family, which is paid for, and bob and eve are members; ana and bob assigned one
+// fillSpace fills control.db: ana owns family, which is paid for, and bob and eve are members; ana and bob assigned one
 // chat each, and bob registered another he did not assign. Eve is in no other Space.
-func space(t *testing.T, f *database.File) {
+func fillSpace(t *testing.T, f *database.File) {
 	err := f.Write(t.Context(), func(tx *sql.Tx) error {
 		q := controldb.New(tx)
 		for _, user := range []string{"ana", "bob", "eve", "zed"} {
@@ -81,8 +81,8 @@ func space(t *testing.T, f *database.File) {
 	}
 }
 
-// tenantsIn is the tenant files of a new data directory.
-func tenantsIn(t *testing.T) *store.Tenants {
+// openTenants opens the tenant files of a new data directory.
+func openTenants(t *testing.T) *store.Tenants {
 	dir := t.TempDir()
 	if err := os.Mkdir(filepath.Join(dir, store.TenantFiles), 0o700); err != nil {
 		t.Fatal(err)
@@ -117,8 +117,8 @@ func remember(t *testing.T, tenants *store.Tenants, memories ...memory) {
 	}
 }
 
-// spaceMemories is each memory of family's chats and of bob's other chat. Every one matches the query's words, people or
-// chat; bob's other chat's matches all three, and the vector best.
+// spaceMemories is each memory of family's chats and of bob's other chat. Every one matches the query's words, people
+// or chat; bob's other chat's matches all three, and the vector best.
 var spaceMemories = []memory{
 	{anas, "a-recent", "Ana asked about the weekend", "ana", "", []float32{0, 1}, 3},
 	{bobs, "b-picnic", "Bob is bringing a picnic blanket", "bob", "", []float32{1, 1}, 1},
@@ -133,7 +133,7 @@ func query(actor string) search.Query {
 		People: []string{"cara"}, Vector: []float32{1, 0}, Limit: 10}
 }
 
-func ids(hits []search.Hit) []string {
+func listIDs(hits []search.Hit) []string {
 	out := make([]string, len(hits))
 	for i, h := range hits {
 		out[i] = h.Memory
@@ -155,8 +155,8 @@ func TestSearchReadsOnlyTheChatsAuthzGrantsRerankedByVector(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			f, tenants := control.Open(t), tenantsIn(t)
-			space(t, f)
+			f, tenants := control.Open(t), openTenants(t)
+			fillSpace(t, f)
 			remember(t, tenants, spaceMemories...)
 			if tc.selectAll {
 				if err := f.Write(t.Context(), func(tx *sql.Tx) error {
@@ -172,7 +172,7 @@ func TestSearchReadsOnlyTheChatsAuthzGrantsRerankedByVector(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got := ids(r.Hits); !slices.Equal(got, tc.want) {
+			if got := listIDs(r.Hits); !slices.Equal(got, tc.want) {
 				t.Errorf("hits %v, want %v", got, tc.want)
 			}
 			if r.Asked != 2 || r.Answered != 2 {
@@ -188,15 +188,15 @@ func TestSearchReadsOnlyTheChatsAuthzGrantsRerankedByVector(t *testing.T) {
 // A file that misses the deadline is not counted as answered, and the search returns what the others found.
 func TestSearchReportsTheFilesThatMissedTheDeadline(t *testing.T) {
 	t.Parallel()
-	f, tenants := control.Open(t), tenantsIn(t)
-	space(t, f)
+	f, tenants := control.Open(t), openTenants(t)
+	fillSpace(t, f)
 	remember(t, tenants, spaceMemories...)
 	r, err := search.NewSearcher(f, tenants, 0).Search(t.Context(), query("ana"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if r.Asked != 2 || r.Answered != 0 || len(r.Hits) != 0 {
-		t.Errorf("asked %d, %d answered, hits %v: want 2, 0 and none", r.Asked, r.Answered, ids(r.Hits))
+		t.Errorf("asked %d, %d answered, hits %v: want 2, 0 and none", r.Asked, r.Answered, listIDs(r.Hits))
 	}
 }
 
@@ -210,8 +210,8 @@ func TestSearchRefusesOneTheSpaceSharesNothingWith(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			f, tenants := control.Open(t), tenantsIn(t)
-			space(t, f)
+			f, tenants := control.Open(t), openTenants(t)
+			fillSpace(t, f)
 			remember(t, tenants, spaceMemories...)
 			if tc.then != "" {
 				if err := f.Write(t.Context(), func(tx *sql.Tx) error {
@@ -232,8 +232,8 @@ func TestSearchRefusesOneTheSpaceSharesNothingWith(t *testing.T) {
 // A memory deleted from its file leaves the index with it, and is found no more.
 func TestADeletedMemoryIsFoundNoMore(t *testing.T) {
 	t.Parallel()
-	f, tenants := control.Open(t), tenantsIn(t)
-	space(t, f)
+	f, tenants := control.Open(t), openTenants(t)
+	fillSpace(t, f)
 	remember(t, tenants, spaceMemories...)
 	file, release, err := tenants.Open(t.Context(), "bob")
 	if err != nil {
@@ -251,7 +251,7 @@ func TestADeletedMemoryIsFoundNoMore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := ids(r.Hits); !slices.Equal(got, []string{"a-recent"}) {
+	if got := listIDs(r.Hits); !slices.Equal(got, []string{"a-recent"}) {
 		t.Errorf("hits %v, want only ana's recent memory", got)
 	}
 }

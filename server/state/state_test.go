@@ -53,31 +53,33 @@ var chatA, chatB, chatC, chatU = canon.FormatChatKey("testnet", "login", "a"), c
 // serving is the configuration the tests' server serves under: no payment bypass, so a test pays for each Space.
 var serving = config.Config{PublicURL: "https://server.test"}
 
-// mux is every service over f, behind the gate, as the server mounts them, logging nowhere. It offers no identity
-// provider: these tests' users sign in through disk.
-func mux(f *database.File) *api.Mux {
+// mountMux returns every service over f, behind the gate, as the server mounts them, logging nowhere. It offers no
+// identity provider: these tests' users sign in through disk.
+func mountMux(f *database.File) *api.Mux {
 	logger := logging.New(io.Discard)
 	tokens := oidc.New(config.Identity{}, time.Time{}, nil, logger)
 	bills := billing.New(config.StoreBilling{}, f, nil, nil, nil, logger)
-	return services.Mux(f, tokens, bills, (&bucket.Landing{}).Wait, serving, push.Gateways{}, logger)
+	return services.BuildMux(f, tokens, bills, (&bucket.Landing{}).Wait, serving, push.Gateways{}, logger)
 }
 
 // serve starts mux's server on loopback, as the server serves it, and returns it; the caller closes it.
-func serve(f *database.File) *httptest.Server { return endpoint.Serve(mux(f), logging.New(io.Discard)) }
+func serve(f *database.File) *httptest.Server {
+	return endpoint.Serve(mountMux(f), logging.New(io.Discard))
+}
 
-// as is ctx for a call made with session, and the call's headers.
-func as(ctx context.Context, session string) (context.Context, connect.CallInfo) {
+// actAs returns ctx for a call made with session, and the call's headers.
+func actAs(ctx context.Context, session string) (context.Context, connect.CallInfo) {
 	ctx, call := connect.NewClientContext(ctx)
 	call.RequestHeader().Set("Authorization", "Bearer "+session)
 	return ctx, call
 }
 
-// getState is a device's GetState with session, sending etag as If-None-Match unless empty: the state, or nil when
-// unchanged, and the answer's headers.
-func getState(ctx context.Context, client apiv1connect.StateServiceClient, session, etag string) (
+// fetchState returns a device's GetState with session, sending etag as If-None-Match unless empty: the state, or nil
+// when unchanged, and the answer's headers.
+func fetchState(ctx context.Context, client apiv1connect.StateServiceClient, session, etag string) (
 	*apiv1.GetStateResponse, http.Header, error,
 ) {
-	ctx, call := as(ctx, session)
+	ctx, call := actAs(ctx, session)
 	if etag != "" {
 		call.RequestHeader().Set("If-None-Match", etag)
 	}
@@ -88,15 +90,15 @@ func getState(ctx context.Context, client apiv1connect.StateServiceClient, sessi
 	return res, call.ResponseHeader(), err
 }
 
-// tagged reports whether header names res's ETag, the digest of the answer.
-func tagged(res *apiv1.GetStateResponse, header http.Header) bool {
-	tag, err := state.ETag(res)
+// isTagged reports whether header names res's ETag, the digest of the answer.
+func isTagged(res *apiv1.GetStateResponse, header http.Header) bool {
+	tag, err := state.DeriveETag(res)
 	return err == nil && header.Get("Etag") == tag
 }
 
-// maxAge is how long the answer with header holds, by its Cache-Control, which also keeps it out of shared caches;
-// -1 when it says otherwise.
-func maxAge(header http.Header) time.Duration {
+// parseMaxAge returns how long the answer with header holds, by its Cache-Control, which also keeps it out of shared
+// caches; -1 when it says otherwise.
+func parseMaxAge(header http.Header) time.Duration {
 	seconds, ok := strings.CutPrefix(header.Get("Cache-Control"), "private, max-age=")
 	n, err := strconv.Atoi(seconds)
 	if !ok || err != nil {
@@ -109,7 +111,7 @@ func maxAge(header http.Header) time.Duration {
 func create(ctx context.Context, client apiv1connect.SpaceServiceClient, session, id, chat string,
 	selectAll bool,
 ) error {
-	ctx, _ = as(ctx, session)
+	ctx, _ = actAs(ctx, session)
 	_, err := client.Create(ctx, &apiv1.SpaceServiceCreateRequest{
 		SpaceId: id, Name: "Space " + id[len(id)-2:], Plan: apiv1.Plan_PLAN_TEAM,
 		Chats: &apiv1.Chats{Keys: []string{chat}}, SelectAll: selectAll,
@@ -117,10 +119,10 @@ func create(ctx context.Context, client apiv1connect.SpaceServiceClient, session
 	return err
 }
 
-// lapsing has the caller with session make four Spaces, through client, whose paid periods end one by one from start:
-// space, paid for an hour, assigning chatA; work, for two, assigning chatB with their Select All on; club, for three,
-// assigning chatC; and unpaid, never paid for, assigning chatU.
-func lapsing(ctx context.Context, f *database.File, client apiv1connect.SpaceServiceClient, session string,
+// makeLapsing has the caller with session make four Spaces, through client, whose paid periods end one by one from
+// start: space, paid for an hour, assigning chatA; work, for two, assigning chatB with their Select All on; club, for
+// three, assigning chatC; and unpaid, never paid for, assigning chatU.
+func makeLapsing(ctx context.Context, f *database.File, client apiv1connect.SpaceServiceClient, session string,
 	start time.Time,
 ) error {
 	for _, s := range []struct {
@@ -143,8 +145,8 @@ func lapsing(ctx context.Context, f *database.File, client apiv1connect.SpaceSer
 	return nil
 }
 
-// paid is the Spaces state shows paid for, by id, oldest first.
-func paid(state *apiv1.GetStateResponse) []string {
+// listPaid lists the Spaces state shows paid for, by id, oldest first.
+func listPaid(state *apiv1.GetStateResponse) []string {
 	var ids []string
 	for _, s := range state.GetSpaces() {
 		if s.GetEntitlement() != nil {
@@ -154,8 +156,8 @@ func paid(state *apiv1.GetStateResponse) []string {
 	return ids
 }
 
-// A device that holds the current ETag gets 304 Not Modified, and one whose state changed since gets the new state
-// under a new ETag, the answer's digest. Another user's change leaves the caller's ETag as it was.
+// A device that holds the current ETag gets 304 Not Modified, and one whose state changed since gets the new
+// state under a new ETag, the answer's digest. Another user's change leaves the caller's ETag as it was.
 func TestGetStateAnswersNotModifiedUntilTheStateChanges(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
@@ -173,12 +175,12 @@ func TestGetStateAnswersNotModifiedUntilTheStateChanges(t *testing.T) {
 		sessions[user] = token
 	}
 	ana := sessions["ana"]
-	first, header, err := getState(ctx, states, ana, "")
+	first, header, err := fetchState(ctx, states, ana, "")
 	etag := header.Get("Etag")
-	if err != nil || first == nil || first.GetUserId() != "ana" || len(first.GetSpaces()) != 0 || !tagged(first, header) {
+	if err != nil || first == nil || first.GetUserId() != "ana" || len(first.GetSpaces()) != 0 || !isTagged(first, header) {
 		t.Fatalf("a first GetState = %v, ETag %q, %v; want ana's empty state under its digest", first, etag, err)
 	}
-	if again, header, err := getState(ctx, states, ana, etag); err != nil || again != nil || header.Get("Etag") != etag {
+	if again, header, err := fetchState(ctx, states, ana, etag); err != nil || again != nil || header.Get("Etag") != etag {
 		t.Errorf("GetState with the current ETag = %v, ETag %q, %v; want Not Modified", again, header.Get("Etag"), err)
 	}
 
@@ -186,7 +188,7 @@ func TestGetStateAnswersNotModifiedUntilTheStateChanges(t *testing.T) {
 		true); err != nil {
 		t.Fatal(err)
 	}
-	if again, header, err := getState(ctx, states, ana, etag); err != nil || again != nil || header.Get("Etag") != etag {
+	if again, header, err := fetchState(ctx, states, ana, etag); err != nil || again != nil || header.Get("Etag") != etag {
 		t.Errorf("after another user's change, ana's GetState = %v, ETag %q, %v; want Not Modified", again,
 			header.Get("Etag"), err)
 	}
@@ -194,15 +196,15 @@ func TestGetStateAnswersNotModifiedUntilTheStateChanges(t *testing.T) {
 	if err := create(ctx, spacesClient, ana, space, chatA, false); err != nil {
 		t.Fatal(err)
 	}
-	changed, header, err := getState(ctx, states, ana, etag)
+	changed, header, err := fetchState(ctx, states, ana, etag)
 	newer := header.Get("Etag")
-	if err != nil || changed == nil || newer == etag || !tagged(changed, header) ||
+	if err != nil || changed == nil || newer == etag || !isTagged(changed, header) ||
 		changed.GetStateVersion() <= first.GetStateVersion() || len(changed.GetSpaces()) != 1 ||
 		changed.GetSpaces()[0].GetId() != space || len(changed.GetSpaces()[0].GetChats()) != 1 {
 		t.Fatalf("after ana's Create, GetState with the old ETag = %v, ETag %q, %v; want her Space under a later "+
 			"version", changed, newer, err)
 	}
-	if again, header, err := getState(ctx, states, ana, `"0", W/`+newer); err != nil || again != nil ||
+	if again, header, err := fetchState(ctx, states, ana, `"0", W/`+newer); err != nil || again != nil ||
 		header.Get("Etag") != newer {
 		t.Errorf("GetState with a list holding the current ETag, weak = %v, ETag %q, %v; want Not Modified", again,
 			header.Get("Etag"), err)
@@ -221,8 +223,8 @@ func TestGetStateOverPostAnswersTheState(t *testing.T) {
 		t.Fatal(err)
 	}
 	post := apiv1connect.NewStateServiceClient(ts.Client(), ts.URL)
-	res, header, err := getState(ctx, post, token, "*")
-	if err != nil || res == nil || !tagged(res, header) {
+	res, header, err := fetchState(ctx, post, token, "*")
+	if err != nil || res == nil || !isTagged(res, header) {
 		t.Errorf("GetState over POST with If-None-Match * = %v, ETag %q, %v; want the state", res, header.Get("Etag"),
 			err)
 	}
@@ -245,29 +247,29 @@ func TestAnotherUsersETagAnswersTheCallersState(t *testing.T) {
 		}
 		sessions[user] = token
 	}
-	anas, header, err := getState(ctx, states, sessions["ana"], "")
+	anas, header, err := fetchState(ctx, states, sessions["ana"], "")
 	if err != nil || anas == nil {
 		t.Fatalf("ana's GetState = %v, %v; want her state", anas, err)
 	}
 	held := header.Get("Etag")
-	bens, header, err := getState(ctx, states, sessions["ben"], held)
+	bens, header, err := fetchState(ctx, states, sessions["ben"], held)
 	if err != nil || bens.GetUserId() != "ben" || bens.GetStateVersion() != anas.GetStateVersion() ||
-		header.Get("Etag") == held || !tagged(bens, header) {
+		header.Get("Etag") == held || !isTagged(bens, header) {
 		t.Errorf("ben's GetState with ana's ETag %q = %v, ETag %q, %v; want his state at her version, under his own",
 			held, bens, header.Get("Etag"), err)
 	}
 }
 
-// A paid period's end changes GetState's answer and its ETag with no write: the ETag a device holds answers anew,
-// without the Space that lapsed and what it funded, under the same version. Select All is funded as Select All while
-// its Space is paid for, and a Space never paid for funds none of its chats. Each answer's max-age stops at the next
-// end, a 304's too.
+// A paid period's end changes GetState's answer and its ETag with no write: the ETag a device holds answers
+// anew, without the Space that lapsed and what it funded, under the same version. Select All is funded as Select All
+// while its Space is paid for, and a Space never paid for funds none of its chats. Each answer's max-age stops at the
+// next end, a 304's too.
 func TestALapseChangesTheAnswerAndItsETagWithNoWrite(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		ctx := t.Context()
 		f := control.Open(t)
-		ts := endpoint.ServeInMemory(t, mux(f), logging.New(io.Discard))
+		ts := endpoint.ServeInMemory(t, mountMux(f), logging.New(io.Discard))
 		states := apiv1connect.NewStateServiceClient(ts.Client(), ts.URL, connect.WithHTTPGet())
 		spacesClient := apiv1connect.NewSpaceServiceClient(ts.Client(), ts.URL)
 		ana, _, err := disk.SignIn(ctx, f, "ana", apiv1.Provider_PROVIDER_DEV)
@@ -275,7 +277,7 @@ func TestALapseChangesTheAnswerAndItsETagWithNoWrite(t *testing.T) {
 			t.Fatal(err)
 		}
 		start := time.Now()
-		if err := lapsing(ctx, f, spacesClient, ana, start); err != nil {
+		if err := makeLapsing(ctx, f, spacesClient, ana, start); err != nil {
 			t.Fatal(err)
 		}
 		var version uint64
@@ -302,7 +304,7 @@ func TestALapseChangesTheAnswerAndItsETagWithNoWrite(t *testing.T) {
 			{"later, with no end to come", 4 * time.Hour, false, nil, false, nil, 0, state.MaxAge},
 		} {
 			time.Sleep(time.Until(start.Add(step.at)))
-			res, header, err := getState(ctx, states, ana, etag)
+			res, header, err := fetchState(ctx, states, ana, etag)
 			if err != nil {
 				t.Fatalf("%s: %v", step.name, err)
 			}
@@ -319,18 +321,18 @@ func TestALapseChangesTheAnswerAndItsETagWithNoWrite(t *testing.T) {
 				if version == 0 {
 					version = res.GetStateVersion()
 				}
-				if res == nil || res.GetStateVersion() != version || header.Get("Etag") == etag || !tagged(res, header) {
+				if res == nil || res.GetStateVersion() != version || header.Get("Etag") == etag || !isTagged(res, header) {
 					t.Fatalf("%s: GetState with ETag %q = %v, ETag %q; want the state anew at version %d, under its "+
 						"digest", step.name, etag, res, header.Get("Etag"), version)
 				}
-				if !slices.Equal(paid(res), step.paid) || res.GetFunded().GetSelectAll() != step.selectAll ||
+				if !slices.Equal(listPaid(res), step.paid) || res.GetFunded().GetSelectAll() != step.selectAll ||
 					!slices.Equal(res.GetFunded().GetKeys(), step.keys) {
 					t.Errorf("%s: GetState shows %q paid for, funding %v; want %q paid for, Select All %v and keys %q",
-						step.name, paid(res), res.GetFunded(), step.paid, step.selectAll, step.keys)
+						step.name, listPaid(res), res.GetFunded(), step.paid, step.selectAll, step.keys)
 				}
 				etag = header.Get("Etag")
 			}
-			if got := maxAge(header); got != step.maxAge || step.until > 0 && got > time.Until(until) {
+			if got := parseMaxAge(header); got != step.maxAge || step.until > 0 && got > time.Until(until) {
 				t.Errorf("%s: max-age %v; want %v, never past the earliest end, %v away", step.name, got, step.maxAge,
 					time.Until(until))
 			}
@@ -359,7 +361,7 @@ func TestMaxAgeNeverPassesTheEarliestEnd(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				ctx := t.Context()
 				f := control.Open(t)
-				ts := endpoint.ServeInMemory(t, mux(f), logging.New(io.Discard))
+				ts := endpoint.ServeInMemory(t, mountMux(f), logging.New(io.Discard))
 				states := apiv1connect.NewStateServiceClient(ts.Client(), ts.URL, connect.WithHTTPGet())
 				spacesClient := apiv1connect.NewSpaceServiceClient(ts.Client(), ts.URL)
 				ana, _, err := disk.SignIn(ctx, f, "ana", apiv1.Provider_PROVIDER_DEV)
@@ -384,8 +386,8 @@ func TestMaxAgeNeverPassesTheEarliestEnd(t *testing.T) {
 						earliest = end
 					}
 				}
-				_, header, err := getState(ctx, states, ana, "")
-				if got := maxAge(header); err != nil || got != tc.want || earliest > 0 && got > earliest {
+				_, header, err := fetchState(ctx, states, ana, "")
+				if got := parseMaxAge(header); err != nil || got != tc.want || earliest > 0 && got > earliest {
 					t.Errorf("max-age %v, %v; want %v, never past the earliest end, %v away", got, err, tc.want, earliest)
 				}
 			})

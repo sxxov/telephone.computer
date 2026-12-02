@@ -32,7 +32,7 @@ func TestEveryServiceOfTheAPIIsMountedBehindTheGate(t *testing.T) {
 	t.Parallel()
 	logger := logging.New(io.Discard)
 	f := control.Open(t)
-	mux := services.Mux(f, oidc.New(config.Identity{}, time.Time{}, nil, logger),
+	mux := services.BuildMux(f, oidc.New(config.Identity{}, time.Time{}, nil, logger),
 		billing.New(config.StoreBilling{}, f, nil, nil, nil, logger), (&bucket.Landing{}).Wait,
 		config.Config{PublicURL: "https://server.test"}, push.Gateways{}, logger)
 	ts := endpoint.Serve(mux, logger)
@@ -56,7 +56,7 @@ func TestEveryServiceOfTheAPIIsMountedBehindTheGate(t *testing.T) {
 			}
 			switch {
 			case res.StatusCode == http.StatusNotFound:
-				t.Errorf("%s answers %s: mount its service in services.Mux", name, res.Status)
+				t.Errorf("%s answers %s: mount its service in services.BuildMux", name, res.Status)
 			case refused != nil && (res.StatusCode != http.StatusUnauthorized ||
 				!strings.Contains(string(body), `"code":"unauthenticated"`)):
 				t.Errorf("%s without a session answers %s, %s; want Unauthenticated from the gate: mount its service "+
@@ -73,7 +73,7 @@ func TestTheStoreWebhooksAreServedAsRoutes(t *testing.T) {
 	log := sink.New(t)
 	logger := logging.New(log)
 	f := control.Open(t)
-	mux := services.Mux(f, oidc.New(config.Identity{}, time.Time{}, nil, logger),
+	mux := services.BuildMux(f, oidc.New(config.Identity{}, time.Time{}, nil, logger),
 		billing.New(config.StoreBilling{}, f, nil, nil, nil, logger), (&bucket.Landing{}).Wait,
 		config.Config{PublicURL: "https://server.test"}, push.Gateways{}, logger)
 	ts := endpoint.ServeInMemory(t, mux, logger)
