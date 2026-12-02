@@ -23,14 +23,14 @@ func extract(ctx context.Context, models *llm.Gateway, w Window, messages []fold
 	if len(texts) == 0 {
 		return nil
 	}
-	priors, err := recalled(ctx, models, w, texts, recall)
+	priors, err := recallPriors(ctx, models, w, texts, recall)
 	if err != nil {
 		return err
 	}
 	p := planExtraction(w, messages, priors)
 	result.Counts.TextTruncated = p.truncated
 	var out llm.ExtractOutput
-	err = retried(func(attempt int) error {
+	err = retryCall(func(attempt int) error {
 		var err error
 		out, err = models.Extract(ctx, call(w, "extract."+strconv.Itoa(attempt)), p.input)
 		return err
@@ -60,9 +60,9 @@ func extract(ctx context.Context, models *llm.Gateway, w Window, messages []fold
 	return nil
 }
 
-// recalled are the chat's prior memories nearest the window's text: its query embedding is the mean of its chunks'
-// embeddings, from one call, and only the vector reaches the caller.
-func recalled(ctx context.Context, models *llm.Gateway, w Window, texts []sensitive.Text, recall ContextFn) ([]Prior,
+// recallPriors returns the chat's prior memories nearest the window's text: its query embedding is the mean of its
+// chunks' embeddings, from one call, and only the vector reaches the caller.
+func recallPriors(ctx context.Context, models *llm.Gateway, w Window, texts []sensitive.Text, recall ContextFn) ([]Prior,
 	error) {
 	vectors, err := models.Embed(ctx, call(w, "query"), splitTextChunks(texts))
 	if err != nil {

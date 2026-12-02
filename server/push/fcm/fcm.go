@@ -82,16 +82,16 @@ func (s *Sender) Send(ctx context.Context, token, collapse string, bell *apiv1.D
 	}
 	authorize(req, access)
 	req.Header.Set("Content-Type", "application/json")
-	status, answer, err := s.do(req)
+	status, answer, err := s.exchange(req)
 	switch {
 	case err != nil:
 		// net/http can quote upstream bytes, for example a malformed Location header.
 		return sensitive.NewErr(err)
 	case status == http.StatusOK:
 		return nil
-	case status == http.StatusNotFound, status == http.StatusBadRequest && slices.ContainsFunc(details(answer), namesToken):
+	case status == http.StatusNotFound, status == http.StatusBadRequest && slices.ContainsFunc(readDetails(answer), isAboutToken):
 		return ErrGone
-	case status == http.StatusForbidden && slices.ContainsFunc(details(answer), senderMismatch):
+	case status == http.StatusForbidden && slices.ContainsFunc(readDetails(answer), isSenderMismatch):
 		return ErrForeign
 	case status == http.StatusUnauthorized:
 		s.tokens.Forget()
@@ -128,8 +128,8 @@ type detail struct {
 	} `json:"fieldViolations"`
 }
 
-// details reads only the error details used to classify a refusal.
-func details(answer []byte) []detail {
+// readDetails reads only the error details used to classify a refusal.
+func readDetails(answer []byte) []detail {
 	var refused struct {
 		Error struct {
 			Details []detail `json:"details"`
@@ -141,8 +141,8 @@ func details(answer []byte) []detail {
 	return refused.Error.Details
 }
 
-// namesToken reports whether a BadRequest detail's field violations all name message.token.
-func namesToken(d detail) bool {
+// isAboutToken reports whether a BadRequest detail's field violations all name message.token.
+func isAboutToken(d detail) bool {
 	if d.Type != "type.googleapis.com/google.rpc.BadRequest" || len(d.Violations) == 0 {
 		return false
 	}
@@ -154,13 +154,13 @@ func namesToken(d detail) bool {
 	return true
 }
 
-// senderMismatch reports whether an FcmError detail says the token is for a different project.
-func senderMismatch(d detail) bool {
+// isSenderMismatch reports whether an FcmError detail says the token is for a different project.
+func isSenderMismatch(d detail) bool {
 	return d.Type == "type.googleapis.com/google.firebase.fcm.v1.FcmError" && d.ErrorCode == "SENDER_ID_MISMATCH"
 }
 
-// do sends req and reads its answer's status and, at most answerBytesMax of it, its body.
-func (s *Sender) do(req *http.Request) (int, []byte, error) {
+// exchange sends req and reads its answer's status and, at most answerBytesMax of it, its body.
+func (s *Sender) exchange(req *http.Request) (int, []byte, error) {
 	res, err := s.client.Do(req)
 	if err != nil {
 		return 0, nil, err

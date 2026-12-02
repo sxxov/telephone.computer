@@ -46,7 +46,7 @@ func New(control *database.File) *Service { return &Service{control: control} }
 // GetState returns the caller's state at now under its ETag and max-age, or Not Modified to a GET whose If-None-Match
 // names that ETag.
 func (s *Service) GetState(ctx context.Context, _ apiv1server.GetStateRequest) (*apiv1.GetStateResponse, error) {
-	user := session.CallerOf(ctx).User
+	user := session.ReadCaller(ctx).User
 	call, _ := connect.CallInfoForHandlerContext(ctx)
 	var res *apiv1.GetStateResponse
 	err := s.control.Read(ctx, func(tx *sql.Tx) error {

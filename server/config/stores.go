@@ -54,13 +54,13 @@ type PlayStore struct {
 	PushAudience, PushAccount string
 }
 
-// onAppStore and onPlay require a store's keys when it sells the app.
-func onAppStore(c Config) bool { return c.Billing.AppStore.BundleID != "" }
+// isOnAppStore and isOnPlay require a store's keys when it sells the app.
+func isOnAppStore(c Config) bool { return c.Billing.AppStore.BundleID != "" }
 
-func onPlay(c Config) bool { return c.Billing.Play.PackageName != "" }
+func isOnPlay(c Config) bool { return c.Billing.Play.PackageName != "" }
 
-// onStores requires what the stores sell when either store is on.
-func onStores(c Config) bool { return onAppStore(c) || onPlay(c) }
+// isOnStores requires what the stores sell when either store is on.
+func isOnStores(c Config) bool { return isOnAppStore(c) || isOnPlay(c) }
 
 // productID and basePlanID are the forms of a product's id and a Play base plan's id: letters, digits, dots, dashes
 // and underscores, and a base plan's without dots or underscores. The stores' own, stricter rules are theirs.
@@ -69,9 +69,9 @@ var (
 	basePlanID = regexp.MustCompile(`^[A-Za-z0-9-]{1,63}$`)
 )
 
-// products parses STORE_PRODUCTS into c: each product's plan, by its stored name, with a product for each store
+// parseProducts parses STORE_PRODUCTS into c: each product's plan, by its stored name, with a product for each store
 // that is on. Each plan must be sold in stores.
-func products(c *Config, v string) error {
+func parseProducts(c *Config, v string) error {
 	var listed struct {
 		AppStore   map[string]string            `json:"app_store"`
 		GooglePlay map[string]map[string]string `json:"google_play"`
@@ -83,7 +83,7 @@ func products(c *Config, v string) error {
 	}
 	c.Billing.Products = StoreProducts{AppStore: map[string]apiv1.Plan{}, Play: map[string]map[string]apiv1.Plan{}}
 	for id, name := range listed.AppStore {
-		plan, ok := sold(name)
+		plan, ok := findSold(name)
 		if !ok || !productID.MatchString(id) {
 			return errors.New("an App Store product's id is not one, or its plan is not one the stores sell")
 		}
@@ -95,7 +95,7 @@ func products(c *Config, v string) error {
 		}
 		c.Billing.Products.Play[id] = map[string]apiv1.Plan{}
 		for base, name := range bases {
-			plan, ok := sold(name)
+			plan, ok := findSold(name)
 			if !ok || !basePlanID.MatchString(base) {
 				return errors.New("a Play base plan's id is not one, or its plan is not one the stores sell")
 			}
@@ -103,16 +103,16 @@ func products(c *Config, v string) error {
 		}
 	}
 	switch {
-	case onAppStore(*c) && len(c.Billing.Products.AppStore) == 0:
+	case isOnAppStore(*c) && len(c.Billing.Products.AppStore) == 0:
 		return errors.New("the App Store is on but sells no product")
-	case onPlay(*c) && len(c.Billing.Products.Play) == 0:
+	case isOnPlay(*c) && len(c.Billing.Products.Play) == 0:
 		return errors.New("the Play app is on but sells no product")
 	}
 	return nil
 }
 
-// sold is the plan a stored name names, and whether the stores may sell it.
-func sold(name string) (apiv1.Plan, bool) {
+// findSold returns the plan a stored name names, and whether the stores may sell it.
+func findSold(name string) (apiv1.Plan, bool) {
 	var plan apiv1.Plan
 	err := plan.Scan(name)
 	return plan, err == nil && plan.SoldInStores()
@@ -136,7 +136,7 @@ func ParseStoreKey(v string) (any, error) {
 var storeVars = []variable{
 	{
 		// The examples of the stores' apps are empty, so .env.example loads with billing off, needing no keys.
-		name: "APP_STORE_BUNDLE_ID", example: "", needed: optional,
+		name: "APP_STORE_BUNDLE_ID", example: "", needed: isNeverRequired,
 		doc: "The app's bundle id on the App Store, which every transaction it sells names. Unset, the App Store is " +
 			"off: the server takes no App Store subscription, and its webhook answers 503.",
 		set: func(c *Config, v string) error {
@@ -148,7 +148,7 @@ var storeVars = []variable{
 		},
 	},
 	{
-		name: "APP_STORE_KEY_ID", example: "", needed: onAppStore,
+		name: "APP_STORE_KEY_ID", example: "", needed: isOnAppStore,
 		doc: "The key id of the App Store Connect API key (an In-App Purchase key) that the App Store Server API is " +
 			"asked with, when APP_STORE_BUNDLE_ID is set.",
 		set: func(c *Config, v string) error {
@@ -157,7 +157,7 @@ var storeVars = []variable{
 		},
 	},
 	{
-		name: "APP_STORE_ISSUER_ID", example: "", needed: onAppStore,
+		name: "APP_STORE_ISSUER_ID", example: "", needed: isOnAppStore,
 		doc: "The issuer id of that key, from App Store Connect, when APP_STORE_BUNDLE_ID is set.",
 		set: func(c *Config, v string) error {
 			c.Billing.AppStore.IssuerID = v
@@ -165,7 +165,7 @@ var storeVars = []variable{
 		},
 	},
 	{
-		name: "APP_STORE_KEY", example: "", needed: onAppStore,
+		name: "APP_STORE_KEY", example: "", needed: isOnAppStore,
 		doc: "That key's .p8 file, whole, when APP_STORE_BUNDLE_ID is set: a PKCS #8 PEM of a P-256 key, a secret.",
 		set: func(c *Config, v string) error {
 			c.Billing.AppStore.Key = sensitive.NewSecret(v)
@@ -177,7 +177,7 @@ var storeVars = []variable{
 		},
 	},
 	{
-		name: "PLAY_PACKAGE_NAME", example: "", needed: optional,
+		name: "PLAY_PACKAGE_NAME", example: "", needed: isNeverRequired,
 		doc: "The app's package name on Google Play. Unset, Google Play is off: the server takes no Play " +
 			"subscription, and its webhook answers 503.",
 		set: func(c *Config, v string) error {
@@ -189,7 +189,7 @@ var storeVars = []variable{
 		},
 	},
 	{
-		name: "PLAY_SERVICE_ACCOUNT_KEY", example: "", needed: onPlay,
+		name: "PLAY_SERVICE_ACCOUNT_KEY", example: "", needed: isOnPlay,
 		doc: "The JSON key, whole, of the service account the Play Developer API is asked as, when PLAY_PACKAGE_NAME " +
 			"is set: the Play Console grants it the app's financial data. A secret.",
 		set: func(c *Config, v string) (err error) {
@@ -198,7 +198,7 @@ var storeVars = []variable{
 		},
 	},
 	{
-		name: "PLAY_PUSH_AUDIENCE", example: "", needed: onPlay,
+		name: "PLAY_PUSH_AUDIENCE", example: "", needed: isOnPlay,
 		doc: "The audience the OIDC tokens of the Pub/Sub push subscription that brings Play's Real-time Developer " +
 			"Notifications name, as the subscription sets it, when PLAY_PACKAGE_NAME is set.",
 		set: func(c *Config, v string) error {
@@ -207,7 +207,7 @@ var storeVars = []variable{
 		},
 	},
 	{
-		name: "PLAY_PUSH_ACCOUNT", example: "", needed: onPlay,
+		name: "PLAY_PUSH_ACCOUNT", example: "", needed: isOnPlay,
 		doc: "The service account that push subscription pushes as, an email, when PLAY_PACKAGE_NAME is set.",
 		set: func(c *Config, v string) error {
 			c.Billing.Play.PushAccount = v
@@ -218,11 +218,11 @@ var storeVars = []variable{
 		},
 	},
 	{
-		name: "STORE_PRODUCTS", example: "", needed: onStores,
+		name: "STORE_PRODUCTS", example: "", needed: isOnStores,
 		doc: "The subscriptions the stores sell and the plan each pays for (personal, team or company), when either " +
 			"store is on, as JSON: App Store product ids, and Play product ids then base plan ids, such as " +
 			`{"app_store": {"space1.team": "team"}, "google_play": {"space1": {"team": "team"}}}. ` +
 			"A subscription to a product not listed is refused.",
-		set: products,
+		set: parseProducts,
 	},
 }

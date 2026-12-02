@@ -17,7 +17,7 @@ import (
 func (s *Service) Leave(ctx context.Context, req apiv1server.LeaveRequest) (*apiv1.LeaveResponse, error) {
 	err := s.removing(ctx, authz.Leave, authz.Resource{Space: req.SpaceId},
 		func(_ *controldb.Queries, tx *sql.Tx, g authz.Grant) error {
-			return drop(ctx, tx, g, session.CallerOf(ctx).User)
+			return drop(ctx, tx, g, session.ReadCaller(ctx).User)
 		})
 	if errors.Is(err, authz.ErrNotMember) {
 		err = s.landed(ctx)
@@ -78,7 +78,7 @@ func (s *Service) TransferOwnership(ctx context.Context, req apiv1server.Transfe
 			if _, err := authz.SetMemberRole(ctx, tx, g, req.UserId, apiv1.Role_ROLE_OWNER); err != nil {
 				return false, err
 			}
-			return authz.SetMemberRole(ctx, tx, g, session.CallerOf(ctx).User, apiv1.Role_ROLE_ADMIN)
+			return authz.SetMemberRole(ctx, tx, g, session.ReadCaller(ctx).User, apiv1.Role_ROLE_ADMIN)
 		})
 	if err != nil {
 		return nil, err
@@ -112,7 +112,7 @@ func (s *Service) Delete(ctx context.Context, req apiv1server.SpaceServiceDelete
 
 // Usage returns the Space's plan, its seats and how many members it has.
 func (s *Service) Usage(ctx context.Context, req apiv1server.UsageRequest) (*apiv1.UsageResponse, error) {
-	user := session.CallerOf(ctx).User
+	user := session.ReadCaller(ctx).User
 	var res *apiv1.UsageResponse
 	err := s.control.Read(ctx, func(tx *sql.Tx) error {
 		g, err := authz.Check(ctx, tx, user, authz.SeeUsage, authz.Resource{Space: req.SpaceId})

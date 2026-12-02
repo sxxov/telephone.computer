@@ -96,17 +96,17 @@ type variable struct {
 	needed             func(Config) bool
 }
 
-// inBucket requires the bucket's credentials when the replica is in a bucket.
-func inBucket(c Config) bool { return c.Replica.Bucket != "" }
+// isInBucket requires the bucket's credentials when the replica is in a bucket.
+func isInBucket(c Config) bool { return c.Replica.Bucket != "" }
 
-// optional requires nothing: unset, the server goes without what the variable gives, as its comment says.
-func optional(Config) bool { return false }
+// isNeverRequired requires nothing: unset, the server goes without what the variable gives, as its comment says.
+func isNeverRequired(Config) bool { return false }
 
 // examplePort is the port .env.example's ADDR listens on and its PUBLIC_URL reaches, so the two agree.
 const examplePort = "8080"
 
-// reporting requires a deployment's name when error reports are on.
-func reporting(c Config) bool { return c.Reports.IsOn() }
+// isReporting requires a deployment's name when error reports are on.
+func isReporting(c Config) bool { return c.Reports.IsOn() }
 
 // vars are every variable Load reads, in the order .env.example lists them.
 var vars = slices.Concat(serverVars, storeVars)
@@ -142,7 +142,7 @@ var serverVars = []variable{
 		},
 	},
 	{
-		name: "AWS_ENDPOINT_URL_S3", example: "https://fly.storage.tigris.dev", needed: inBucket,
+		name: "AWS_ENDPOINT_URL_S3", example: "https://fly.storage.tigris.dev", needed: isInBucket,
 		doc: "The bucket's S3 endpoint, when REPLICA is s3://. On Fly, a secret `fly storage create` sets.",
 		set: func(c *Config, v string) error {
 			c.Replica.Endpoint = v
@@ -154,7 +154,7 @@ var serverVars = []variable{
 		},
 	},
 	{
-		name: "AWS_REGION", example: "auto", needed: inBucket,
+		name: "AWS_REGION", example: "auto", needed: isInBucket,
 		doc: "The bucket's region, when REPLICA is s3://. On Fly, a secret `fly storage create` sets.",
 		set: func(c *Config, v string) error {
 			c.Replica.Region = v
@@ -162,7 +162,7 @@ var serverVars = []variable{
 		},
 	},
 	{
-		name: "AWS_ACCESS_KEY_ID", example: "tid_example", needed: inBucket,
+		name: "AWS_ACCESS_KEY_ID", example: "tid_example", needed: isInBucket,
 		doc: "The bucket's access key id, when REPLICA is s3://. On Fly, a secret `fly storage create` sets.",
 		set: func(c *Config, v string) error {
 			c.Replica.AccessKeyID = v
@@ -170,7 +170,7 @@ var serverVars = []variable{
 		},
 	},
 	{
-		name: "AWS_SECRET_ACCESS_KEY", example: "tsec_example", needed: inBucket,
+		name: "AWS_SECRET_ACCESS_KEY", example: "tsec_example", needed: isInBucket,
 		doc: "The bucket's secret key, when REPLICA is s3://. On Fly, a secret `fly storage create` sets.",
 		set: func(c *Config, v string) error {
 			c.Replica.SecretAccessKey = sensitive.NewSecret(v)
@@ -205,7 +205,7 @@ var serverVars = []variable{
 		},
 	},
 	{
-		name: "APPLE_CLIENT_IDS", example: "computer.telephone.example", needed: optional,
+		name: "APPLE_CLIENT_IDS", example: "computer.telephone.example", needed: isNeverRequired,
 		doc: "The audiences Sign in with Apple's ID tokens may name, comma-separated: the app's bundle id and its " +
 			"services id. Unset, the server does not offer Apple.",
 		set: func(c *Config, v string) error {
@@ -214,7 +214,7 @@ var serverVars = []variable{
 		},
 	},
 	{
-		name: "GOOGLE_CLIENT_IDS", example: "000000000000-example.apps.googleusercontent.com", needed: optional,
+		name: "GOOGLE_CLIENT_IDS", example: "000000000000-example.apps.googleusercontent.com", needed: isNeverRequired,
 		doc: "The audiences Google's ID tokens may name, comma-separated: the app's OAuth client ids. Unset, the " +
 			"server does not offer Google.",
 		set: func(c *Config, v string) error {
@@ -225,7 +225,7 @@ var serverVars = []variable{
 	{
 		// The example is empty, so it loads as unset: a key shown here would be a known one, and a server copying it
 		// would let anyone sign in as anyone.
-		name: "DEV_SIGN_IN_KEY", example: "", needed: optional,
+		name: "DEV_SIGN_IN_KEY", example: "", needed: isNeverRequired,
 		doc: fmt.Sprintf("The key the dev provider's ID tokens are signed with, HS256, at least %d bytes: for the dev "+
 			"client, e2e tests and gate G1. A production server refuses to boot with it. Unset, the server does not "+
 			"offer the dev provider.", DevKeyBytesMin),
@@ -239,7 +239,7 @@ var serverVars = []variable{
 	},
 	{
 		// The example is off, since the example offers Apple and Google, beside which the bypass refuses to be on.
-		name: "PAYMENT_BYPASS", example: "false", needed: optional,
+		name: "PAYMENT_BYPASS", example: "false", needed: isNeverRequired,
 		doc: "The payment bypass (RFC §7.7), true or false: true pays for every Space from its creation, with no end, " +
 			"until billing lands. A production server, or one offering Apple or Google, refuses to boot with it on. " +
 			"Unset, no Space is paid for.",
@@ -250,7 +250,7 @@ var serverVars = []variable{
 	},
 	{
 		// The example is empty, so it loads as unset: a key shown here would be a known one.
-		name: "FCM_SERVICE_ACCOUNT", example: "", needed: optional,
+		name: "FCM_SERVICE_ACCOUNT", example: "", needed: isNeverRequired,
 		doc: "Optional: the key file, as JSON, of the Firebase project's service account that the server rings " +
 			"Android devices through (FCM's HTTP v1 API, with the firebase.messaging scope). Unset, the server rings " +
 			"no device through FCM, and refuses to prove an FCM token.",
@@ -260,7 +260,7 @@ var serverVars = []variable{
 		},
 	},
 	{
-		name: "SENTRY_DSN", example: "https://0123456789abcdef0123456789abcdef@o0.ingest.us.sentry.io/0", needed: optional,
+		name: "SENTRY_DSN", example: "https://0123456789abcdef0123456789abcdef@o0.ingest.us.sentry.io/0", needed: isNeverRequired,
 		doc: "Optional: the Sentry project's DSN that error reports go to (server/sentry); unset, reports are off. It " +
 			"only submits events, so it is no secret.",
 		set: func(c *Config, v string) error {
@@ -270,7 +270,7 @@ var serverVars = []variable{
 		},
 	},
 	{
-		name: "SENTRY_ENVIRONMENT", example: "staging-v3", needed: reporting,
+		name: "SENTRY_ENVIRONMENT", example: "staging-v3", needed: isReporting,
 		doc: "This deployment's name in Sentry, when SENTRY_DSN is set: letters, digits, dots, dashes and underscores.",
 		set: func(c *Config, v string) error {
 			c.Reports.Environment = v
@@ -367,8 +367,8 @@ func Load(getenv func(string) string) (Config, error) {
 	return c, nil
 }
 
-// Example is .env.example: each variable with what it is for and an example value.
-func Example() string {
+// FormatExample returns .env.example: each variable with what it is for and an example value.
+func FormatExample() string {
 	var b strings.Builder
 	b.WriteString("# The server's environment, generated from server/config by mise run gen.\n")
 	b.WriteString("# Every variable is required, unless its comment says when or that it is optional.\n")

@@ -21,7 +21,7 @@ import (
 // included, without asking the model; only once every memory it made is deleted does it ask again (remembered), and
 // committed_windows counts its message once.
 func (s *Service) Remember(ctx context.Context, req apiv1server.RememberRequest) (*apiv1.RememberResponse, error) {
-	user := session.CallerOf(ctx).User
+	user := session.ReadCaller(ctx).User
 	window := apiv1server.UploadWindowRequest{WindowKey: RememberKey(req.ChatKey, req.Message), ChatKey: req.ChatKey,
 		Kind: apiv1.WindowKind_WINDOW_KIND_LIVE, Messages: []apiv1server.WindowMessage{req.Message},
 		Context: req.Context, Participants: req.Participants, Self: req.Self}

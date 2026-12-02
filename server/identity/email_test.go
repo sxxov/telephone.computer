@@ -28,13 +28,13 @@ func TestSignInKeepsTheEmailItsProviderVerified(t *testing.T) {
 			name, email, kept string
 			moves             bool
 		}{
-			{"the first sign-in with an email", "Ana@Example.com", identity.EmailDigest("ana@example.com"), true},
-			{"a sign-in with it again", "ana@example.com", identity.EmailDigest("ana@example.com"), false},
-			{"a sign-in with another", "ana@work.example", identity.EmailDigest("ana@work.example"), true},
+			{"the first sign-in with an email", "Ana@Example.com", identity.HashEmail("ana@example.com"), true},
+			{"a sign-in with it again", "ana@example.com", identity.HashEmail("ana@example.com"), false},
+			{"a sign-in with another", "ana@work.example", identity.HashEmail("ana@work.example"), true},
 			{"a sign-in with none", "", "", true},
 		} {
 			time.Sleep(time.Second)
-			nonce := nonce(i)
+			nonce := formatNonce(i)
 			token, err := oidc.SignDevWith(devKey, "ana", step.email, nonce, time.Now())
 			if err != nil {
 				t.Fatal(err)
@@ -51,7 +51,7 @@ func TestSignInKeepsTheEmailItsProviderVerified(t *testing.T) {
 			}); err != nil {
 				t.Fatal(err)
 			}
-			version, err := version(f, "true")
+			version, err := readVersion(f, "true")
 			if err != nil {
 				t.Fatal(err)
 			}

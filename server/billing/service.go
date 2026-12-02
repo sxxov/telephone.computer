@@ -64,7 +64,7 @@ func New(cfg config.StoreBilling, control *database.File, tokens *oidc.Checker, 
 func (s *Service) VerifyPurchase(ctx context.Context, req apiv1server.VerifyPurchaseRequest) (
 	*apiv1.VerifyPurchaseResponse, error,
 ) {
-	user := session.CallerOf(ctx).User
+	user := session.ReadCaller(ctx).User
 	f, err := s.checkPurchase(ctx, req.Purchase, user)
 	if err != nil {
 		return nil, s.refuse(ctx, err)
@@ -92,7 +92,7 @@ func (s *Service) VerifyPurchase(ctx context.Context, req apiv1server.VerifyPurc
 
 // Restore checks each purchase with its store and records what it says, linking none to a Space.
 func (s *Service) Restore(ctx context.Context, req apiv1server.RestoreRequest) (*apiv1.RestoreResponse, error) {
-	user := session.CallerOf(ctx).User
+	user := session.ReadCaller(ctx).User
 	res := &apiv1.RestoreResponse{}
 	for _, p := range req.Purchases {
 		f, err := s.checkPurchase(ctx, p, user)

@@ -151,7 +151,7 @@ func (s *Service) make(ctx context.Context, f *database.File, w work, g authz.Gr
 	if len(fresh) > 0 {
 		w.Messages = fresh
 		var err error
-		result, err = ingest.Process(ctx, s.models, w.Window, recall(f, w.ChatKey))
+		result, err = ingest.RunPipeline(ctx, s.models, w.Window, recall(f, w.ChatKey))
 		switch kind := llm.ReadFailureKind(err); {
 		case kind == llm.Refused || kind == llm.InvalidOutput:
 			s.logger.WarnContext(ctx, FailedForGood, logging.Attr.Err(err))

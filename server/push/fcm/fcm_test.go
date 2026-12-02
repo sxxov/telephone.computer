@@ -30,9 +30,9 @@ const (
 	account  = "doorbells@" + firebase.Project + ".iam.gserviceaccount.com"
 )
 
-// sender is a Sender for a service account holding a new RSA key, reaching Google through exchanges, each given the
-// key's public half, which the token endpoint checks an assertion with.
-func sender(t *testing.T, exchanges ...func(*rsa.PublicKey) stub.Exchange) (*fcm.Sender, *http.Client) {
+// newSender returns a Sender for a service account holding a new RSA key, reaching Google through exchanges, each given
+// the key's public half, which the token endpoint checks an assertion with.
+func newSender(t *testing.T, exchanges ...func(*rsa.PublicKey) stub.Exchange) (*fcm.Sender, *http.Client) {
 	cfg, pub := firebase.MakeConfig(t)
 	stubbed := make([]stub.Exchange, 0, len(exchanges))
 	for _, e := range exchanges {
@@ -42,10 +42,10 @@ func sender(t *testing.T, exchanges ...func(*rsa.PublicKey) stub.Exchange) (*fcm
 	return fcm.New(cfg, client), client
 }
 
-// granted is the token endpoint's exchange: it takes only a JWT-bearer assertion that the service account's key
-// signed, issued by the account to the endpoint for an hour, asking for FCM's scope alone; and answers with access,
+// answerGrant returns the token endpoint's exchange: it takes only a JWT-bearer assertion that the service account's
+// key signed, issued by the account to the endpoint for an hour, asking for FCM's scope alone; and answers with access,
 // valid for lifetime.
-func granted(access string, lifetime time.Duration) func(*rsa.PublicKey) stub.Exchange {
+func answerGrant(access string, lifetime time.Duration) func(*rsa.PublicKey) stub.Exchange {
 	return func(pub *rsa.PublicKey) stub.Exchange {
 		return stub.Expect(http.MethodPost, tokenURI, func(_ http.Header, body []byte) error {
 			form, err := url.ParseQuery(string(body))
@@ -77,8 +77,8 @@ func granted(access string, lifetime time.Duration) func(*rsa.PublicKey) stub.Ex
 	}
 }
 
-// sent is a send of a doorbell naming login "abc" to token, answered with status and body.
-func sent(token string, status int, body string) func(*rsa.PublicKey) stub.Exchange {
+// answerSend answers a send of a doorbell naming login "abc" to token with status and body.
+func answerSend(token string, status int, body string) func(*rsa.PublicKey) stub.Exchange {
 	// Doorbell{login: "abc"} in its binary form is 0a 03 61 62 63, "CgNhYmM" in unpadded base64url.
 	return func(*rsa.PublicKey) stub.Exchange {
 		return stub.Post(sendURL, sendBody(token, "abc", "CgNhYmM"),
@@ -97,8 +97,8 @@ const delivered = firebase.Delivered
 // service account is given for FCM's scope: one exchange serves the sends after it.
 func TestSendRingsTheTokenAsTheServiceAccount(t *testing.T) {
 	t.Parallel()
-	s, client := sender(t, granted("ya29.first", time.Hour), sent("tok-1", http.StatusOK, delivered),
-		sent("tok-2", http.StatusOK, delivered))
+	s, client := newSender(t, answerGrant("ya29.first", time.Hour), answerSend("tok-1", http.StatusOK, delivered),
+		answerSend("tok-2", http.StatusOK, delivered))
 	bell := &apiv1.Doorbell{Login: "abc"}
 	for _, token := range []string{"tok-1", "tok-2"} {
 		if err := s.Send(t.Context(), token, "abc", bell); err != nil {
@@ -116,8 +116,8 @@ func TestSendRingsTheTokenAsTheServiceAccount(t *testing.T) {
 	}
 }
 
-// gone is FCM's answer of a 400 whose BadRequest detail names fields, holding the sentinel in its message.
-func gone(fields ...string) string {
+// formatGone returns FCM's answer of a 400 whose BadRequest detail names fields, holding the sentinel in its message.
+func formatGone(fields ...string) string {
 	violations := ""
 	for i, f := range fields {
 		if i > 0 {
@@ -143,9 +143,9 @@ func TestASendTellsATokenNoInstallTakesFromARefusal(t *testing.T) {
 		"unregistered": {http.StatusNotFound, `{"error":{"code":404,"message":"` + sink.Sentinel +
 			`","status":"NOT_FOUND","details":[{"@type":"type.googleapis.com/google.firebase.fcm.v1.FcmError",` +
 			`"errorCode":"UNREGISTERED"}]}}`, true},
-		"a token FCM never issued":        {http.StatusBadRequest, gone("message.token"), true},
-		"a payload FCM refuses":           {http.StatusBadRequest, gone("message.android.collapse_key"), false},
-		"the token and the payload":       {http.StatusBadRequest, gone("message.token", "message.data"), false},
+		"a token FCM never issued":        {http.StatusBadRequest, formatGone("message.token"), true},
+		"a payload FCM refuses":           {http.StatusBadRequest, formatGone("message.android.collapse_key"), false},
+		"the token and the payload":       {http.StatusBadRequest, formatGone("message.token", "message.data"), false},
 		"a 400 that names no field":       {http.StatusBadRequest, `{"error":{"message":"` + sink.Sentinel + `"}}`, false},
 		"a quota exceeded":                {http.StatusTooManyRequests, sink.Sentinel, false},
 		"FCM down":                        {http.StatusServiceUnavailable, sink.Sentinel, false},
@@ -153,7 +153,7 @@ func TestASendTellsATokenNoInstallTakesFromARefusal(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			s, _ := sender(t, granted("ya29.a", time.Hour), sent("tok-1", tc.status, tc.body))
+			s, _ := newSender(t, answerGrant("ya29.a", time.Hour), answerSend("tok-1", tc.status, tc.body))
 			err := s.Send(t.Context(), "tok-1", "abc", &apiv1.Doorbell{Login: "abc"})
 			if err == nil || errors.Is(err, fcm.ErrGone) != tc.gone {
 				t.Fatalf("Send = %v, want an error that is ErrGone: %t", err, tc.gone)
@@ -178,7 +178,7 @@ func TestAMalformedRedirectDoesNotQuoteTheDoorbell(t *testing.T) {
 			Header: http.Header{"Location": {"/%zz/" + encoded}},
 		})
 	}
-	s, _ := sender(t, granted("ya29.a", time.Hour), redirect)
+	s, _ := newSender(t, answerGrant("ya29.a", time.Hour), redirect)
 	err = s.Send(t.Context(), "tok-1", "login-ref-1", bell)
 	var redirectErr *url.Error
 	if !errors.As(err, &redirectErr) {
@@ -203,14 +203,14 @@ func TestOnlyAnUnauthorizedSendExchangesAnew(t *testing.T) {
 		next   []func(*rsa.PublicKey) stub.Exchange
 	}{
 		"unauthorized": {http.StatusUnauthorized, []func(*rsa.PublicKey) stub.Exchange{
-			granted("ya29.new", time.Hour), sent("tok-1", http.StatusOK, delivered)}},
+			answerGrant("ya29.new", time.Hour), answerSend("tok-1", http.StatusOK, delivered)}},
 		"forbidden": {http.StatusForbidden, []func(*rsa.PublicKey) stub.Exchange{
-			sent("tok-1", http.StatusOK, delivered)}},
+			answerSend("tok-1", http.StatusOK, delivered)}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			s, _ := sender(t, append([]func(*rsa.PublicKey) stub.Exchange{granted("ya29.first", time.Hour),
-				sent("tok-1", tc.status, sink.Sentinel)}, tc.next...)...)
+			s, _ := newSender(t, append([]func(*rsa.PublicKey) stub.Exchange{answerGrant("ya29.first", time.Hour),
+				answerSend("tok-1", tc.status, sink.Sentinel)}, tc.next...)...)
 			bell := &apiv1.Doorbell{Login: "abc"}
 			if err := s.Send(t.Context(), "tok-1", "abc", bell); err == nil || errors.Is(err, fcm.ErrGone) {
 				t.Fatalf("the refused Send = %v, want an error that is not ErrGone", err)
@@ -227,12 +227,13 @@ func TestOnlyAnUnauthorizedSendExchangesAnew(t *testing.T) {
 func TestPrintingASenderShowsNoCredential(t *testing.T) {
 	t.Parallel()
 	cfg, pub := firebase.MakeConfig(t)
-	client := stub.New(t, granted("ya29."+sink.Sentinel, time.Hour)(pub), sent("tok-1", http.StatusOK, delivered)(pub))
+	client := stub.New(t, answerGrant("ya29."+sink.Sentinel, time.Hour)(pub), answerSend("tok-1", http.StatusOK, delivered)(pub))
 	s := fcm.New(cfg, client)
 	if err := s.Send(t.Context(), "tok-1", "abc", &apiv1.Doorbell{Login: "abc"}); err != nil {
 		t.Fatal(err)
 	}
-	// Sender has no exported field, so it is marshalled as a field of a value that holds it, as a log attribute's would.
+	// Sender has no exported field, so it is marshalled as a field of a value that holds it, as a log attribute's
+	// would.
 	encoded, err := json.Marshal(struct{ Sender *fcm.Sender }{s})
 	if err != nil {
 		t.Fatal(err)

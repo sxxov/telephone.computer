@@ -32,41 +32,41 @@ import (
 
 // ends are how a server the monitor runs ends once it is serving, by case: each runs in the server.
 var ends = map[string]func(){
-	"a panic whose value is content":                       func() { go panics() },
-	"a panic whose value forges tracebacks, past the pipe": func() { go forges() },
-	"SIGQUIT, as the drill sends it":                       quits,
+	"a panic whose value is content":                       func() { go crashWithContent() },
+	"a panic whose value forges tracebacks, past the pipe": func() { go forgeHeaders() },
+	"SIGQUIT, as the drill sends it":                       holdWhileQuitting,
 	"a stop signal the monitor passes on":                  func() {},
 }
 
-// panics panics with the content as its value.
-func panics() { panic(errors.New(sink.Sentinel)) }
+// crashWithContent panics with the content as its value.
+func crashWithContent() { panic(errors.New(sink.Sentinel)) }
 
 // word is a machine word made of the content, which the runtime prints in hex as an argument of a goroutine holding it.
 var word = binary.LittleEndian.Uint64([]byte(sink.Sentinel))
 
-// quits has a goroutine hold word while the server quits on SIGQUIT, as the drill sends it: the runtime prints every
-// goroutine, the parked one's argument too.
-func quits() {
+// holdWhileQuitting has a goroutine hold word while the server quits on SIGQUIT, as the drill sends it: the runtime
+// prints every goroutine, the parked one's argument too.
+func holdWhileQuitting() {
 	parked := make(chan struct{})
-	go parks(word, parked)
+	go holdWord(word, parked)
 	<-parked
 	_ = syscall.Kill(os.Getpid(), syscall.SIGQUIT)
 }
 
-// parks holds word as its argument, live until the process ends, once it has said it has parked: it waits on a
+// holdWord holds word as its argument, live until the process ends, once it has said it has parked: it waits on a
 // channel no one closes.
 //
 //go:noinline
-func parks(word uint64, parked chan<- struct{}) {
+func holdWord(word uint64, parked chan<- struct{}) {
 	never := make(chan struct{})
 	close(parked)
 	<-never
 	runtime.KeepAlive(word)
 }
 
-// forges panics with a value that forges goroutine headers over frames of content, larger than any pipe holds: the
-// runtime waits for the monitor to read it, and the monitor keeps only the end of a crash's output.
-func forges() {
+// forgeHeaders panics with a value that forges goroutine headers over frames of content, larger than any pipe holds:
+// the runtime waits for the monitor to read it, and the monitor keeps only the end of a crash's output.
+func forgeHeaders() {
 	forged := "\ngoroutine 1 [running]:\nmain." + sink.Sentinel + "()\n\t" + sink.Sentinel + ".go:1 +0x1"
 	panic(strings.Repeat(forged, 4*crashBytes/len(forged)))
 }
@@ -74,7 +74,7 @@ func forges() {
 // runServer runs the test named test in this binary as the server, under the monitor's watch as Fly's process runs it,
 // over the data directory dir and the replica in replica, with its standard error copied to serverLog, and returns
 // what watch returned. The server ends as end, a case of ends, says, or is killed after a minute. The test runs as the
-// monitor's child again (killer.BuildChildArgs), and asServer, at its start, serves.
+// monitor's child again (killer.BuildChildArgs), and runAsServer, at its start, serves.
 func runServer(ctx context.Context, test, end, dir, replica string, serverLog io.Writer, logger *slog.Logger) (int,
 	error,
 ) {
@@ -92,14 +92,14 @@ func runServer(ctx context.Context, test, end, dir, replica string, serverLog io
 	return code, errors.Join(err, stderr.Close())
 }
 
-// asServer runs as the server when this process is the child runServer started for the test named test, and then ends
-// as its case says, once it serves; the process ends there.
-func asServer(test string) {
+// runAsServer runs as the server when this process is the child runServer started for the test named test, and then
+// ends as its case says, once it serves; the process ends there.
+func runAsServer(test string) {
 	args, ok := killer.ParseChild(test)
 	if !ok || len(args) != 3 {
 		return
 	}
-	env := environment(args[1], args[2], nil)
+	env := buildEnvironment(args[1], args[2], nil)
 	os.Exit(start([]string{serving}, func(k string) string { return env[k] }, func(net.Addr) { ends[args[0]]() }))
 }
 
@@ -116,9 +116,9 @@ var crashKeys = [3][]string{
 	{"filename", "function", "in_app", "lineno"},
 }
 
-// onlyFrames judges a crash's event, decoded: it and its one exception and each frame have crashKeys, and the
+// judgeFrames judges a crash's event, decoded: it and its one exception and each frame have crashKeys, and the
 // exception's value is logging.Crashed, never the panic's.
-func onlyFrames(event string) error {
+func judgeFrames(event string) error {
 	var keyed map[string]json.RawMessage
 	var crash struct {
 		Exception struct{ Values []map[string]json.RawMessage }
@@ -133,9 +133,9 @@ func onlyFrames(event string) error {
 	var value string
 	var stack struct{ Frames []map[string]json.RawMessage }
 	err := errors.Join(json.Unmarshal(exception["value"], &value), json.Unmarshal(exception["stacktrace"], &stack),
-		keys("the event", keyed, crashKeys[0]), keys("its exception", exception, crashKeys[1]))
+		checkKeys("the event", keyed, crashKeys[0]), checkKeys("its exception", exception, crashKeys[1]))
 	for _, frame := range stack.Frames {
-		err = errors.Join(err, keys("a frame", frame, crashKeys[2]))
+		err = errors.Join(err, checkKeys("a frame", frame, crashKeys[2]))
 	}
 	if value != logging.Crashed {
 		err = errors.Join(err, fmt.Errorf("the exception's value is %q, want %q", value, logging.Crashed))
@@ -143,8 +143,8 @@ func onlyFrames(event string) error {
 	return err
 }
 
-// keys fails unless decoded, what names, has the keys want, in order.
-func keys(what string, decoded map[string]json.RawMessage, want []string) error {
+// checkKeys fails unless decoded, what names, has the keys want, in order.
+func checkKeys(what string, decoded map[string]json.RawMessage, want []string) error {
 	if got := slices.Sorted(maps.Keys(decoded)); !slices.Equal(got, want) {
 		return fmt.Errorf("%s has the keys %q, want %q", what, got, want)
 	}
@@ -160,7 +160,7 @@ func keys(what string, decoded map[string]json.RawMessage, want []string) error 
 func TestACrashIsReportedAsItsFramesAlone(t *testing.T) {
 	t.Parallel()
 	test := t.Name() // the test each case's server runs as, not the case's
-	asServer(test)
+	runAsServer(test)
 	crashed := sink.FormatLine(slog.LevelError, logging.Crashed) + `,"panic":"` + logging.CrashType + `","frames":`
 	event := []string{
 		`"logentry":{"formatted":"` + logging.Crashed + `"}`, `"exception":{"values":[{"type":"` + logging.CrashType + `"`,
@@ -169,12 +169,12 @@ func TestACrashIsReportedAsItsFramesAlone(t *testing.T) {
 		log, event []string // what the monitor's log holds, and what the event holds besides event
 	}{
 		"a panic whose value is content": {
-			log: []string{crashed + `["telephone.computer/server/cmd/server.panics `, `/server/cmd/server/monitor_test.go:`},
-			event: []string{`{"function":"telephone.computer/server/cmd/server.panics",` +
+			log: []string{crashed + `["telephone.computer/server/cmd/server.crashWithContent `, `/server/cmd/server/monitor_test.go:`},
+			event: []string{`{"function":"telephone.computer/server/cmd/server.crashWithContent",` +
 				`"filename":"telephone.computer/server/cmd/server/monitor_test.go","lineno":`},
 		},
 		"a panic whose value forges tracebacks, past the pipe": {
-			log: []string{crashed + `["telephone.computer/server/cmd/server.forges `},
+			log: []string{crashed + `["telephone.computer/server/cmd/server.forgeHeaders `},
 		},
 		"SIGQUIT, as the drill sends it": {
 			log: []string{crashed + `["`}, event: []string{`"stacktrace":{"frames":[{"function":"`},
@@ -183,7 +183,7 @@ func TestACrashIsReportedAsItsFramesAlone(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			log, serverLog := sink.New(t), sink.New(t)
-			sent := collector.ExpectJudged(collector.Project, leaks, collector.Taken, onlyFrames,
+			sent := collector.ExpectJudged(collector.Project, leaks, collector.Taken, judgeFrames,
 				slices.Concat(event, tc.event)...)
 			reports, err := sentry.New(collector.Project, stub.New(t, sent), logging.New(log))
 			if err != nil {
@@ -220,7 +220,7 @@ func TestACrashIsReportedAsItsFramesAlone(t *testing.T) {
 // whatever name it was started under, here one no file has. The test signals its own process and renames it, so it
 // runs alone.
 func TestAStopSignalReachesTheServer(t *testing.T) {
-	asServer(t.Name())
+	runAsServer(t.Name())
 	name := os.Args[0]
 	os.Args[0] = "telephone-computer-no-such-binary"
 	t.Cleanup(func() { os.Args[0] = name })

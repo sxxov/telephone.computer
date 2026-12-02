@@ -205,7 +205,7 @@ func signUp(t *testing.T, s *identity.Service, f *database.File) (string, string
 	if err != nil {
 		t.Fatal(err)
 	}
-	user, err := userOf(t.Context(), s, phone)
+	user, err := findUser(t.Context(), s, phone)
 	if err != nil {
 		t.Fatal(err)
 	}

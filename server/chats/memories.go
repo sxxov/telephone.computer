@@ -31,7 +31,7 @@ func (m Memories) List(ctx context.Context, req apiv1server.MemoryServiceListReq
 		at, id = req.After.CreatedAt.UnixMilli(), req.After.Id
 	}
 	var page []*apiv1.Memory
-	err := m.s.read(ctx, session.CallerOf(ctx).User, func(q *tenantdb.Queries) error {
+	err := m.s.read(ctx, session.ReadCaller(ctx).User, func(q *tenantdb.Queries) error {
 		ids, err := q.ListChatPage(ctx, tenantdb.ListChatPageParams{ChatKey: req.ChatKey, CreatedAt: at, ID: id,
 			Limit: int64(req.Limit)})
 		if err == nil {
@@ -48,7 +48,7 @@ func (m Memories) List(ctx context.Context, req apiv1server.MemoryServiceListReq
 // BySources returns the caller's memories of a chat citing any of the request's messages, oldest first, each once.
 func (m Memories) BySources(ctx context.Context, req apiv1server.BySourcesRequest) (*apiv1.BySourcesResponse, error) {
 	var citing []*apiv1.Memory
-	err := m.s.read(ctx, session.CallerOf(ctx).User, func(q *tenantdb.Queries) error {
+	err := m.s.read(ctx, session.ReadCaller(ctx).User, func(q *tenantdb.Queries) error {
 		ids, err := q.ListCitingMemories(ctx, tenantdb.ListCitingMemoriesParams{ChatKey: req.ChatKey, Ids: req.MessageIds})
 		if err != nil {
 			return err
@@ -69,7 +69,7 @@ func (m Memories) BySources(ctx context.Context, req apiv1server.BySourcesReques
 func (m Memories) Delete(ctx context.Context, req apiv1server.MemoryServiceDeleteRequest) (
 	*apiv1.MemoryServiceDeleteResponse, error,
 ) {
-	if err := m.s.erase(ctx, session.CallerOf(ctx).User, func(q *tenantdb.Queries) error {
+	if err := m.s.erase(ctx, session.ReadCaller(ctx).User, func(q *tenantdb.Queries) error {
 		return forget(ctx, q, []string{req.Id})
 	}); err != nil {
 		return nil, err

@@ -30,12 +30,12 @@ import (
 	"telephone.computer/shared/sensitive"
 )
 
-// delivered is a send FCM takes.
-func delivered() stub.Exchange { return firebase.Send(http.StatusOK, firebase.Delivered) }
+// answerDelivered answers a send FCM takes.
+func answerDelivered() stub.Exchange { return firebase.Send(http.StatusOK, firebase.Delivered) }
 
-// ringing returns identity over f, logging to log, whose challenges go through FCM, which answers sends in turn; and
-// FCM's stub, which firebase.ReadRings reads.
-func ringing(t *testing.T, f *database.File, log io.Writer, sends ...stub.Exchange) (*identity.Service, *http.Client) {
+// startRinging returns identity over f, logging to log, whose challenges go through FCM, which answers sends in turn;
+// and FCM's stub, which firebase.ReadRings reads.
+func startRinging(t *testing.T, f *database.File, log io.Writer, sends ...stub.Exchange) (*identity.Service, *http.Client) {
 	sender, client := firebase.New(t, sends...)
 	return serveLanding(f, log, (&bucket.Landing{}).Wait, push.Gateways{FCM: sender}), client
 }
@@ -53,11 +53,11 @@ func set(ctx context.Context, s *identity.Service, held, token, login, challenge
 		Gateway: apiv1.PushGateway_PUSH_GATEWAY_FCM, Token: token, Login: login,
 		Challenge: sensitive.NewSecret(challenge),
 	})
-	return session.CallerOf(ctx).Device, res, err
+	return session.ReadCaller(ctx).Device, res, err
 }
 
-// challenged is the challenge FCM last rang token with, under the challenges' own collapse key, or "" for none.
-func challenged(t *testing.T, client *http.Client, token string) string {
+// readChallenge returns the challenge FCM last rang token with, under the challenges' own collapse key, or "" for none.
+func readChallenge(t *testing.T, client *http.Client, token string) string {
 	last := ""
 	for _, rang := range firebase.ReadRings(t, client) {
 		if rang.Token == token {
@@ -79,15 +79,15 @@ func prove(ctx context.Context, t *testing.T, s *identity.Service, client *http.
 	if _, res, err := set(ctx, s, held, token, login, ""); err != nil || res.GetProven() || res.GetEndpoint() != "" {
 		t.Fatalf("the first call = %v, %v; want unproven, with no endpoint", res, err)
 	}
-	device, res, err := set(ctx, s, held, token, login, challenged(t, client, token))
+	device, res, err := set(ctx, s, held, token, login, readChallenge(t, client, token))
 	if err == nil && !res.GetProven() {
 		t.Fatalf("the echo = %v; want proven", res)
 	}
 	return device, res.GetEndpoint(), err
 }
 
-// secretOf is the secret of an endpoint the server gave, or fails the test.
-func secretOf(t *testing.T, pushURL string) string {
+// parseSecret returns the secret of an endpoint the server gave, or fails the test.
+func parseSecret(t *testing.T, pushURL string) string {
 	secret, ok := strings.CutPrefix(pushURL, publicURL+push.Path)
 	if !ok || len(secret) != base64.RawURLEncoding.EncodedLen(identity.TokenBytes) || strings.Contains(secret, "/") {
 		t.Errorf("an endpoint is %q, want the server's push route and a secret of TokenBytes", pushURL)
@@ -104,7 +104,7 @@ func TestATokenRingsADeviceOnlyOnceProven(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		log := sink.New(t)
 		f := control.Open(t)
-		s, fcm := ringing(t, f, log, delivered())
+		s, fcm := startRinging(t, f, log, answerDelivered())
 		ctx := t.Context()
 		held, err := signIn(ctx, s, "ana", 1)
 		if err != nil {
@@ -116,7 +116,7 @@ func TestATokenRingsADeviceOnlyOnceProven(t *testing.T) {
 		if n, err := count(f, "push_registrations", "1"); err != nil || n != 0 {
 			t.Fatalf("an unproven call left %d registrations, %v; want none", n, err)
 		}
-		device, first, err := set(ctx, s, held, "fcm-1", "login-a", challenged(t, fcm, "fcm-1"))
+		device, first, err := set(ctx, s, held, "fcm-1", "login-a", readChallenge(t, fcm, "fcm-1"))
 		if err != nil || !first.GetProven() {
 			t.Fatalf("the echo = %v, %v; want proven", first, err)
 		}
@@ -132,8 +132,8 @@ func TestATokenRingsADeviceOnlyOnceProven(t *testing.T) {
 		if err != nil || !none.GetProven() || none.GetEndpoint() != "" {
 			t.Fatalf("a call naming no login = %v, %v; want proven, with no endpoint", none, err)
 		}
-		secrets := []string{secretOf(t, first.GetEndpoint()), secretOf(t, again.GetEndpoint()),
-			secretOf(t, other.GetEndpoint())}
+		secrets := []string{parseSecret(t, first.GetEndpoint()), parseSecret(t, again.GetEndpoint()),
+			parseSecret(t, other.GetEndpoint())}
 		if secrets[0] == secrets[1] || secrets[1] == secrets[2] {
 			t.Errorf("endpoints %q; want a new one each call", secrets)
 		}
@@ -164,7 +164,7 @@ func TestAProvenTokenLeavesEveryOtherDevice(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		log := sink.New(t)
 		f := control.Open(t)
-		s, fcm := ringing(t, f, log, delivered(), delivered(), delivered(), delivered())
+		s, fcm := startRinging(t, f, log, answerDelivered(), answerDelivered(), answerDelivered(), answerDelivered())
 		ctx := t.Context()
 		old, err := signIn(ctx, s, "ana", 1)
 		if err != nil {
@@ -223,15 +223,15 @@ func TestAProvenTokenLeavesEveryOtherDevice(t *testing.T) {
 }
 
 // A token is sent one challenge per 10 s: a call within 10 s of the last sends none, and that one serves, whichever
-// device asked for it. Its echo is taken for a minute, and once: a later echo is refused with FailedPrecondition, and the
-// device calls again without one. A device whose call came within 10 s of another's, which knew the token, proves it
-// by echoing the challenge the other's call sent, so no caller keeps the token's holder from proving it.
+// device asked for it. Its echo is taken for a minute, and once: a later echo is refused with FailedPrecondition, and
+// the device calls again without one. A device whose call came within 10 s of another's, which knew the token, proves
+// it by echoing the challenge the other's call sent, so no caller keeps the token's holder from proving it.
 func TestAChallengeIsPacedAndHeldForAMinute(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		log := sink.New(t)
 		f := control.Open(t)
-		s, fcm := ringing(t, f, log, delivered(), delivered(), delivered())
+		s, fcm := startRinging(t, f, log, answerDelivered(), answerDelivered(), answerDelivered())
 		ctx := t.Context()
 		held, err := signIn(ctx, s, "ana", 1)
 		if err != nil {
@@ -246,7 +246,7 @@ func TestAChallengeIsPacedAndHeldForAMinute(t *testing.T) {
 		if rung := firebase.ReadRings(t, fcm); len(rung) != 1 {
 			t.Fatalf("two calls 10 s apart less a millisecond rang %d challenges, want 1", len(rung))
 		}
-		first := challenged(t, fcm, "fcm-1")
+		first := readChallenge(t, fcm, "fcm-1")
 		time.Sleep(time.Minute)
 		if _, res, err := set(ctx, s, held, "fcm-1", "", first); connect.CodeOf(err) != connect.CodeFailedPrecondition {
 			t.Fatalf("echoing a challenge a minute old = %v, %v; want FailedPrecondition", res, err)
@@ -273,7 +273,7 @@ func TestAChallengeIsPacedAndHeldForAMinute(t *testing.T) {
 		if rung := firebase.ReadRings(t, fcm); len(rung) != 3 {
 			t.Fatalf("FCM rang %d challenges, want 3: the holder's call within 10 s sends none", len(rung))
 		}
-		sent := challenged(t, fcm, "fcm-3")
+		sent := readChallenge(t, fcm, "fcm-3")
 		holderID, res, err := set(ctx, s, holder, "fcm-3", "", sent)
 		if err != nil || !res.GetProven() {
 			t.Fatalf("the holder echoing the challenge the other call sent = %v, %v; want proven", res, err)
@@ -294,7 +294,7 @@ func TestOneDeviceSendsOneChallengeAcrossTokensPerPace(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				log := sink.New(t)
-				s, fcm := ringing(t, control.Open(t), log, delivered(), delivered())
+				s, fcm := startRinging(t, control.Open(t), log, answerDelivered(), answerDelivered())
 				ctx := t.Context()
 				held, err := signIn(ctx, s, "ana", 1)
 				if err != nil {
@@ -304,7 +304,7 @@ func TestOneDeviceSendsOneChallengeAcrossTokensPerPace(t *testing.T) {
 					t.Fatalf("the first call = %v, %v; want unproven", res, err)
 				}
 				if echo {
-					_, res, err := set(ctx, s, held, "fcm-1", "", challenged(t, fcm, "fcm-1"))
+					_, res, err := set(ctx, s, held, "fcm-1", "", readChallenge(t, fcm, "fcm-1"))
 					if err != nil || !res.GetProven() {
 						t.Fatalf("the echo = %v, %v; want proven", res, err)
 					}
@@ -321,7 +321,7 @@ func TestOneDeviceSendsOneChallengeAcrossTokensPerPace(t *testing.T) {
 				if _, res, err := set(ctx, s, held, "fcm-4", "", ""); err != nil || res.GetProven() {
 					t.Fatalf("the call after Pace = %v, %v; want unproven", res, err)
 				}
-				if challenged(t, fcm, "fcm-4") == "" {
+				if readChallenge(t, fcm, "fcm-4") == "" {
 					t.Error("the call after Pace sent no challenge")
 				}
 			})
@@ -336,7 +336,7 @@ func TestADeviceKeepsThreeLoginsEndpoints(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		log := sink.New(t)
 		f := control.Open(t)
-		s, fcm := ringing(t, f, log, delivered())
+		s, fcm := startRinging(t, f, log, answerDelivered())
 		ctx := t.Context()
 		held, err := signIn(ctx, s, "ana", 1)
 		if err != nil {
@@ -350,7 +350,7 @@ func TestADeviceKeepsThreeLoginsEndpoints(t *testing.T) {
 		kept := func(logins ...string) {
 			for login, pushURL := range endpoints {
 				n, err := count(f, "push_logins", "device_id = ? AND login = ? AND secret = ?", device, login,
-					digest.Sum(digest.PushSecret, secretOf(t, pushURL)))
+					digest.Sum(digest.PushSecret, parseSecret(t, pushURL)))
 				if want := slices.Contains(logins, login); err != nil || (n == 1) != want {
 					t.Errorf("%s's endpoint is kept %d times, %v; want kept: %v", login, n, err, want)
 				}
@@ -381,7 +381,7 @@ func TestATokenNoGatewayTakesIsRefused(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		log := sink.New(t)
 		f := control.Open(t)
-		s, _ := ringing(t, f, log, firebase.Send(http.StatusNotFound, firebase.Unregistered), delivered())
+		s, _ := startRinging(t, f, log, firebase.Send(http.StatusNotFound, firebase.Unregistered), answerDelivered())
 		ctx := t.Context()
 		held, err := signIn(ctx, s, "ana", 1)
 		if err != nil {
@@ -423,7 +423,7 @@ func TestAChallengeToAnotherProjectsTokenIsRefused(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				log := sink.New(t)
-				s, _ := ringing(t, control.Open(t), log, firebase.Send(tc.status, tc.body))
+				s, _ := startRinging(t, control.Open(t), log, firebase.Send(tc.status, tc.body))
 				ctx := t.Context()
 				held, err := signIn(ctx, s, "ana", 1)
 				if err != nil {
@@ -448,7 +448,7 @@ func TestARevokeRacingAPushRegistrationLeavesNone(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		log := sink.New(t)
 		f := control.Open(t)
-		s, fcm := ringing(t, f, log, delivered())
+		s, fcm := startRinging(t, f, log, answerDelivered())
 		ctx := t.Context()
 		phone, err := signIn(ctx, s, "ana", 1)
 		if err != nil {
@@ -462,7 +462,7 @@ func TestARevokeRacingAPushRegistrationLeavesNone(t *testing.T) {
 		if err != nil || res.GetProven() {
 			t.Fatalf("the first call = %v, %v; want unproven", res, err)
 		}
-		challenge := challenged(t, fcm, "fcm-lost")
+		challenge := readChallenge(t, fcm, "fcm-lost")
 		phoneCtx, err := endpoint.Admit(ctx, s.Control(), apiv1connect.DeviceServiceRevokeProcedure, phone)
 		if err != nil {
 			t.Fatal(err)

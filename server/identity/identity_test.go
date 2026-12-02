@@ -71,12 +71,12 @@ func signInAs(subject, nonce string) (apiv1server.SignInRequest, error) {
 	}, err
 }
 
-// nonce is the n-th nonce a device makes.
-func nonce(n int) string { return fmt.Sprintf("nonce-%022d", n) }
+// formatNonce formats the n-th nonce a device makes.
+func formatNonce(n int) string { return fmt.Sprintf("nonce-%022d", n) }
 
 // signIn signs a device in as subject and returns its session.
 func signIn(ctx context.Context, s *identity.Service, subject string, n int) (string, error) {
-	req, err := signInAs(subject, nonce(n))
+	req, err := signInAs(subject, formatNonce(n))
 	if err != nil {
 		return "", err
 	}
@@ -87,8 +87,8 @@ func signIn(ctx context.Context, s *identity.Service, subject string, n int) (st
 	return res.GetSessionToken(), nil
 }
 
-// devices lists the devices of the user whose session token is held, with the current one marked.
-func devices(ctx context.Context, s *identity.Service, held string) ([]*apiv1.Device, error) {
+// listDevices lists the devices of the user whose session token is held, with the current one marked.
+func listDevices(ctx context.Context, s *identity.Service, held string) ([]*apiv1.Device, error) {
 	ctx, err := endpoint.Admit(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, held)
 	if err != nil {
 		return nil, err
@@ -146,8 +146,8 @@ func count(f *database.File, table, where string, args ...any) (n int, err error
 	return n, err
 }
 
-// version is the latest state version of the users that where picks, 0 before the first.
-func version(f *database.File, where string, args ...any) (v int64, err error) {
+// readVersion returns the latest state version of the users that where picks, 0 before the first.
+func readVersion(f *database.File, where string, args ...any) (v int64, err error) {
 	err = f.Read(context.Background(), func(tx *sql.Tx) error {
 		return tx.QueryRowContext(context.Background(),
 			"SELECT coalesce(max(version), 0) FROM state_versions WHERE "+where, args...).Scan(&v)
@@ -178,7 +178,7 @@ func TestSignInStartsASessionBoundToANewDevice(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		listed, err := devices(ctx, s, tablet)
+		listed, err := listDevices(ctx, s, tablet)
 		if err != nil || len(listed) != 2 {
 			t.Fatalf("ana's devices = %v, %v; want her two", listed, err)
 		}
@@ -196,10 +196,10 @@ func TestSignInStartsASessionBoundToANewDevice(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if a, b := session.CallerOf(mine), session.CallerOf(theirs); a.User == b.User || a.Device == listed[1].GetId() {
+		if a, b := session.ReadCaller(mine), session.ReadCaller(theirs); a.User == b.User || a.Device == listed[1].GetId() {
 			t.Errorf("ana's phone runs as %+v and ben as %+v, want two users, and ana's phone as itself", a, b)
 		}
-		if listed, err := devices(ctx, s, other); err != nil || len(listed) != 1 || !listed[0].GetCurrent() {
+		if listed, err := listDevices(ctx, s, other); err != nil || len(listed) != 1 || !listed[0].GetCurrent() {
 			t.Errorf("ben's devices = %v, %v; want his one", listed, err)
 		}
 		rows, err := dump(f)
@@ -225,7 +225,7 @@ func TestATokenSignsInOnce(t *testing.T) {
 		log := sink.New(t)
 		f := control.Open(t)
 		s := serve(f, log)
-		req, err := signInAs("ana", nonce(1))
+		req, err := signInAs("ana", formatNonce(1))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -251,7 +251,7 @@ func TestATokenSignsInOnce(t *testing.T) {
 		if signedIn != 1 || refused != 1 {
 			t.Fatalf("two sign-ins with one token: %d signed in and %d refused, want one each", signedIn, refused)
 		}
-		again, err := signInAs("ben", nonce(1))
+		again, err := signInAs("ben", formatNonce(1))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -302,7 +302,7 @@ func TestAReplayWaitingBesideALaterSignInStaysRefused(t *testing.T) {
 		s := serve(f, sink.New(t))
 		ctx := t.Context()
 		for trial := range 20 {
-			used, err := signInAs("ana", nonce(2*trial))
+			used, err := signInAs("ana", formatNonce(2*trial))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -322,7 +322,7 @@ func TestAReplayWaitingBesideALaterSignInStaysRefused(t *testing.T) {
 			racers.Go(func() { _, replayed = s.SignIn(ctx, used) })
 			synctest.Wait()
 			time.Sleep(time.Second)
-			later, err := signInAs("ben", nonce(2*trial+1))
+			later, err := signInAs("ben", formatNonce(2*trial+1))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -350,7 +350,7 @@ func TestSignInRefusesATokenThatDoesNotPass(t *testing.T) {
 		code   connect.Code
 		says   string
 	}{
-		"another device's nonce": {func(r *apiv1server.SignInRequest) { r.Nonce = sensitive.NewSecret(nonce(9)) },
+		"another device's nonce": {func(r *apiv1server.SignInRequest) { r.Nonce = sensitive.NewSecret(formatNonce(9)) },
 			connect.CodeUnauthenticated, "does not carry the digest of the nonce"},
 		"a token signed with another key": {func(r *apiv1server.SignInRequest) {
 			token := sensitive.RevealSecret(r.IdToken)
@@ -383,7 +383,7 @@ func TestSignInRefusesATokenThatDoesNotPass(t *testing.T) {
 				offered.Google = []string{"client-1"}
 				tokens := oidc.New(offered, time.Time{}, google, logger)
 				s := identity.New(f, tokens, (&bucket.Landing{}).Wait, publicURL, push.Gateways{}, logger)
-				req, err := signInAs("ana", nonce(1))
+				req, err := signInAs("ana", formatNonce(1))
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -447,7 +447,7 @@ func TestRevokeSignsADeviceOutAtOnce(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		log := sink.New(t)
 		f := control.Open(t)
-		s, fcm := ringing(t, f, log, delivered())
+		s, fcm := startRinging(t, f, log, answerDelivered())
 		ctx := t.Context()
 		phone, err := signIn(ctx, s, "ana", 1)
 		if err != nil {
@@ -489,7 +489,7 @@ func TestRevokeSignsADeviceOutAtOnce(t *testing.T) {
 		if connect.CodeOf(err) != connect.CodeUnauthenticated {
 			t.Errorf("the revoked device's next call = %v, want Unauthenticated", err)
 		}
-		if listed, err := devices(ctx, s, phone); err != nil || len(listed) != 1 || !listed[0].GetCurrent() {
+		if listed, err := listDevices(ctx, s, phone); err != nil || len(listed) != 1 || !listed[0].GetCurrent() {
 			t.Errorf("ana's devices = %v, %v; want the phone alone", listed, err)
 		}
 		if n, err := count(f, "push_registrations", "device_id = ?", lostID); err != nil || n != 0 {
@@ -544,7 +544,7 @@ func TestARevocationAnswersOnceTheBucketHoldsIt(t *testing.T) {
 		}
 		sessions = []string{lost}
 		landing.Answer(connect.NewError(connect.CodeUnavailable, errors.New("not landed")))
-		revoke := apiv1server.DeviceServiceRevokeRequest{DeviceId: session.CallerOf(lostCtx).Device}
+		revoke := apiv1server.DeviceServiceRevokeRequest{DeviceId: session.ReadCaller(lostCtx).Device}
 		if _, err := s.Revoke(phoneCtx, revoke); connect.CodeOf(err) != connect.CodeUnavailable || landing.CountCalls() != 1 {
 			t.Fatalf("Revoke while the bucket lags = %v after %d waits; want the wait's Unavailable after one", err,
 				landing.CountCalls())

@@ -30,7 +30,7 @@ func (s *Service) Invite(ctx context.Context, req apiv1server.SpaceServiceInvite
 		func(q *controldb.Queries, _ *sql.Tx, g authz.Grant) (bool, error) {
 			now := g.At()
 			for _, address := range req.Emails {
-				email := identity.EmailDigest(address)
+				email := identity.HashEmail(address)
 				if err := q.Invite(ctx, controldb.InviteParams{
 					ID: uuid.NewString(), SpaceID: g.Space(), Email: address, EmailDigest: email,
 					InvitedAt: now.UnixMilli(), ExpiresAt: now.Add(InviteLasts).UnixMilli(),
@@ -115,7 +115,7 @@ func (s *Service) RevokeLink(ctx context.Context, req apiv1server.RevokeLinkRequ
 func (s *Service) Join(ctx context.Context, req apiv1server.SpaceServiceJoinRequest) (
 	*apiv1.SpaceServiceJoinResponse, error,
 ) {
-	user := session.CallerOf(ctx).User
+	user := session.ReadCaller(ctx).User
 	err := s.control.Write(ctx, func(tx *sql.Tx) error {
 		q := controldb.New(tx)
 		space, err := q.FindLiveInvite(ctx, controldb.FindLiveInviteParams{
@@ -143,7 +143,7 @@ func (s *Service) Join(ctx context.Context, req apiv1server.SpaceServiceJoinRequ
 func (s *Service) RequestToJoin(ctx context.Context, req apiv1server.SpaceServiceRequestToJoinRequest) (
 	*apiv1.SpaceServiceRequestToJoinResponse, error,
 ) {
-	user := session.CallerOf(ctx).User
+	user := session.ReadCaller(ctx).User
 	var res *apiv1.SpaceServiceRequestToJoinResponse
 	err := s.control.Write(ctx, func(tx *sql.Tx) error {
 		q := controldb.New(tx)
@@ -179,7 +179,7 @@ func (s *Service) RequestToJoin(ctx context.Context, req apiv1server.SpaceServic
 func (s *Service) AcceptJoinRequest(ctx context.Context, req apiv1server.AcceptJoinRequestRequest) (
 	*apiv1.AcceptJoinRequestResponse, error,
 ) {
-	user := session.CallerOf(ctx).User
+	user := session.ReadCaller(ctx).User
 	err := s.control.Write(ctx, func(tx *sql.Tx) error {
 		r := authz.Resource{Space: req.SpaceId, Member: req.UserId}
 		g, err := authz.Check(ctx, tx, user, authz.AcceptJoinRequest, r)

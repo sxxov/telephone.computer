@@ -15,7 +15,7 @@
 //
 // The run is detached from the call (context.WithoutCancel, with processTimeout), and serialized per (user, chat), so
 // a window reads the processed set and the deleted messages that every window before it in the chat wrote. It drops
-// the messages already processed or deleted, and the deleted ones from its context bundle, runs ingest.Process over
+// the messages already processed or deleted, and the deleted ones from its context bundle, runs ingest.RunPipeline over
 // the rest, and commits one tenant transaction (the
 // memories, their citations and supersessions, a processed row per message and the receipt), then one control
 // transaction, idempotent on committed_windows (the usage). No transaction spans a model call. A run that finds the
@@ -70,9 +70,9 @@ import (
 )
 
 const (
-	// processTimeout bounds one window's run, ingest.Process and both transactions, whatever the call's own deadline:
-	// each model call has its task's timeout, and a window makes a describe or transcribe call per attachment, then
-	// four more.
+	// processTimeout bounds one window's run, ingest.RunPipeline and both transactions, whatever the call's own
+	// deadline: each model call has its task's timeout, and a window makes a describe or transcribe call per
+	// attachment, then four more.
 	processTimeout = 5 * time.Minute
 	// pendingRetry is when a device uploads a window again whose receipt it was not given: a run takes seconds, and a
 	// receipt is given only once a tenant pass that began after it has copied it, every replica.TenantsEvery.
@@ -161,7 +161,7 @@ func (s *Service) UploadWindow(ctx context.Context, req apiv1server.UploadWindow
 	*apiv1.UploadWindowResponse, error,
 ) {
 	req.WindowKey = DeriveKey(req)
-	user := session.CallerOf(ctx).User
+	user := session.ReadCaller(ctx).User
 	key := admitFlightKey{user, req.WindowKey}
 	g, committed, err := s.checkGrant(ctx, user, req.ChatKey, req.WindowKey)
 	if err != nil {

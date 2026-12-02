@@ -41,13 +41,13 @@ type span struct{ context, first, end int }
 func classifyReplyability(ctx context.Context, models *llm.Gateway, w Window, messages []folded, result *Result) error {
 	entries, owners, withoutText := replyEntries(w, messages)
 	result.Counts.WithoutText = withoutText
-	for i, s := range spans(entries, owners) {
-		input, targets := callOf(entries, owners, s)
+	for i, s := range splitSpans(entries, owners) {
+		input, targets := buildCall(entries, owners, s)
 		if len(targets) == 0 {
 			continue
 		}
 		var answers llm.ClassifyAnswers
-		err := retried(func(attempt int) error {
+		err := retryCall(func(attempt int) error {
 			var err error
 			answers, err = models.Classify(ctx, call(w, "classify."+strconv.Itoa(i)+"."+strconv.Itoa(attempt)), input)
 			return err
@@ -120,7 +120,7 @@ func newSpanBytes(owners []llm.ExtractParticipant, entries []replyEntry) *spanBy
 	return s
 }
 
-func (s *spanBytes) with(e replyEntry) int {
+func (s *spanBytes) measureWith(e replyEntry) int {
 	if s.senders[e.participant.ID] {
 		return s.bytes + llm.MeasureBody(e.message)
 	}
@@ -128,17 +128,17 @@ func (s *spanBytes) with(e replyEntry) int {
 }
 
 func (s *spanBytes) add(e replyEntry) {
-	s.bytes = s.with(e)
+	s.bytes = s.measureWith(e)
 	s.senders[e.participant.ID] = true
 }
 
-// spans splits the entries into calls of at most targetsMax targets and replyBytesMax; each later call opens with
+// splitSpans splits the entries into calls of at most targetsMax targets and replyBytesMax; each later call opens with
 // the window.ContextMessages messages before it, which it does not classify.
-func spans(entries []replyEntry, owners []llm.ExtractParticipant) []span {
+func splitSpans(entries []replyEntry, owners []llm.ExtractParticipant) []span {
 	var out []span
 	current, size, targets := span{}, newSpanBytes(owners, nil), 0
 	for i, e := range entries {
-		if i > current.first && (e.target && targets >= targetsMax || size.with(e) > replyBytesMax) {
+		if i > current.first && (e.target && targets >= targetsMax || size.measureWith(e) > replyBytesMax) {
 			out = append(out, span{context: current.context, first: current.first, end: i})
 			context := min(window.ContextMessages, i)
 			current, size, targets = span{context: context, first: i}, newSpanBytes(owners, entries[i-context:i]), 0
@@ -154,8 +154,8 @@ func spans(entries []replyEntry, owners []llm.ExtractParticipant) []span {
 	return out
 }
 
-// callOf is one span's input, and its targets' message ids by ref.
-func callOf(entries []replyEntry, owners []llm.ExtractParticipant, s span) (llm.ClassifyInput, map[string]string) {
+// buildCall returns one span's input, and its targets' message ids by ref.
+func buildCall(entries []replyEntry, owners []llm.ExtractParticipant, s span) (llm.ClassifyInput, map[string]string) {
 	var input llm.ClassifyInput
 	targets := map[string]string{}
 	listed := map[string]bool{}

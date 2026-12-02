@@ -54,7 +54,7 @@ func TestTheGateAdmitsOnlyALiveSession(t *testing.T) {
 	if err != nil {
 		t.Fatalf("a live session = %v, want it admitted", err)
 	}
-	if got := session.CallerOf(admitted); got != want {
+	if got := session.ReadCaller(admitted); got != want {
 		t.Errorf("the call runs as %+v, want %+v", got, want)
 	}
 	made := strings.Repeat(sink.Sentinel, 2)[:len(live)]
@@ -187,7 +187,7 @@ func TestEachRefusalIsItsCallsOwn(t *testing.T) {
 	}
 }
 
-// A call the gate admitted runs as someone, so a context without a caller is a programming error: CallerOf panics
+// A call the gate admitted runs as someone, so a context without a caller is a programming error: ReadCaller panics
 // rather than run the call as no one.
 func TestCallerOfPanicsWithoutACaller(t *testing.T) {
 	t.Parallel()
@@ -196,5 +196,5 @@ func TestCallerOfPanicsWithoutACaller(t *testing.T) {
 			t.Error("CallerOf returned without a caller, want a panic")
 		}
 	}()
-	session.CallerOf(t.Context())
+	session.ReadCaller(t.Context())
 }

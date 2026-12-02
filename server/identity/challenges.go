@@ -13,7 +13,7 @@ import (
 
 // How challenges are paced and kept: a challenge is a doorbell under its own collapse key. It is paced by token and
 // by the asking device, and its echo is taken for challengeFor after it was sent. A challenge is made as a session
-// token is (newToken), 43 characters, which fits SetPushRegistrationRequest.challenge's 64.
+// token is (generateToken), 43 characters, which fits SetPushRegistrationRequest.challenge's 64.
 const challengeFor = time.Minute
 
 // sentTo is a gateway token a challenge was sent to.
@@ -48,7 +48,7 @@ func newChallenges(gateways push.Gateways) *challenges {
 // push.Pace. The challenge is kept before the send to pace concurrent calls, and dropped if the send fails so the
 // device can ask again at once. Spending an echo leaves the asking device's pace in effect.
 func (c *challenges) send(ctx context.Context, device string, gateway apiv1.PushGateway, token string) error {
-	value, err := newToken()
+	value, err := generateToken()
 	if err != nil {
 		return err
 	}

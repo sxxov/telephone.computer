@@ -143,11 +143,11 @@ const RelayBytesMax = 8 << 10
 // retryAfter is how long a chat app waits to push again when the relay cannot take a push: about a write's wait.
 const retryAfter = "10"
 
-// Relay is the push relay: it looks the secret in the path up by its digest, then rings the doorbell of the login whose
-// endpoint it is, keeping nothing of the push and reading none of it. It answers 201, as a push service does (RFC
-// 8030); 410 for a secret no endpoint holds, so the chat app stops pushing to it; and 503 with a Retry-After when it
-// cannot take the push.
-func (b *Bells) Relay() http.Handler {
+// MakeRelay returns the push relay: it looks the secret in the path up by its digest, then rings the doorbell of the
+// login whose endpoint it is, keeping nothing of the push and reading none of it. It answers 201, as a push service
+// does (RFC 8030); 410 for a secret no endpoint holds, so the chat app stops pushing to it; and 503 with a Retry-After
+// when it cannot take the push.
+func (b *Bells) MakeRelay() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx, secret := r.Context(), digest.Sum(digest.PushSecret, r.PathValue("secret"))
 		var login controldb.PushLoginBySecretRow

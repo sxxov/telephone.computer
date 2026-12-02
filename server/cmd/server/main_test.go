@@ -28,9 +28,9 @@ import (
 	"telephone.computer/shared/logging"
 )
 
-// environment is a staging server's over the data directory dir, replicated to the directory replica, listening on a
-// free local port, with more set over it.
-func environment(dir, replica string, more map[string]string) map[string]string {
+// buildEnvironment returns a staging server's over the data directory dir, replicated to the directory replica,
+// listening on a free local port, with more set over it.
+func buildEnvironment(dir, replica string, more map[string]string) map[string]string {
 	env := map[string]string{
 		"DATA_DIR": dir, "ADDR": "127.0.0.1:0", "REPLICA": "file://" + replica, "ENVIRONMENT": "staging",
 		"PUBLIC_URL": "https://server.test",
@@ -71,7 +71,7 @@ func TestBootMigratesAThousandTenantFilesBeforeServing(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	env := environment(dir, t.TempDir(), nil)
+	env := buildEnvironment(dir, t.TempDir(), nil)
 	var log strings.Builder
 	ctx, cancel := context.WithCancel(t.Context())
 	addrs := make(chan net.Addr, 1)
@@ -116,7 +116,7 @@ func TestBootFailsBeforeServingWhenAFileCannotMigrate(t *testing.T) {
 	if err := os.WriteFile(bad, []byte(strings.Repeat("not a database ", 512)), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	env := environment(dir, t.TempDir(), nil)
+	env := buildEnvironment(dir, t.TempDir(), nil)
 	served := false
 	err := serve(t.Context(), env, logging.New(io.Discard), func(net.Addr) { served = true })
 	if err == nil || !strings.Contains(err.Error(), bad) || served {
@@ -150,8 +150,8 @@ func (b bearer) RoundTrip(r *http.Request) (*http.Response, error) {
 	return http.DefaultTransport.RoundTrip(r)
 }
 
-// devSignIn is a Mac signing in as subject with a dev token signed with the sentinel as the key.
-func devSignIn(subject string) (*apiv1.SignInRequest, error) {
+// signInDev returns a Mac signing in as subject with a dev token signed with the sentinel as the key.
+func signInDev(subject string) (*apiv1.SignInRequest, error) {
 	req, err := oidc.SignInDev([]byte(sink.Sentinel), subject)
 	if err != nil {
 		return nil, err
@@ -166,7 +166,7 @@ func devSignIn(subject string) (*apiv1.SignInRequest, error) {
 func TestADevSignInIsServedThroughTheGate(t *testing.T) {
 	t.Parallel()
 	log := sink.New(t)
-	url, stop, err := boot(environment(t.TempDir(), t.TempDir(), map[string]string{"DEV_SIGN_IN_KEY": sink.Sentinel}), log)
+	url, stop, err := boot(buildEnvironment(t.TempDir(), t.TempDir(), map[string]string{"DEV_SIGN_IN_KEY": sink.Sentinel}), log)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -175,7 +175,7 @@ func TestADevSignInIsServedThroughTheGate(t *testing.T) {
 			t.Errorf("the server stopped with %v, want a clean drain", err)
 		}
 	})
-	req, err := devSignIn("agent-" + sink.Sentinel)
+	req, err := signInDev("agent-" + sink.Sentinel)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -215,7 +215,7 @@ func TestADevSignInIsServedThroughTheGate(t *testing.T) {
 // on, the Space is paid for at once, GetState over GET shows it under a new ETag, and the same ETag then answers 304.
 func TestTheBypassPaysForTheDevClientsSpaceOnStaging(t *testing.T) {
 	t.Parallel()
-	url, stop, err := boot(environment(t.TempDir(), t.TempDir(), map[string]string{
+	url, stop, err := boot(buildEnvironment(t.TempDir(), t.TempDir(), map[string]string{
 		"DEV_SIGN_IN_KEY": sink.Sentinel, "PAYMENT_BYPASS": "true",
 	}), io.Discard)
 	if err != nil {
@@ -226,7 +226,7 @@ func TestTheBypassPaysForTheDevClientsSpaceOnStaging(t *testing.T) {
 			t.Errorf("the server stopped with %v, want a clean drain", err)
 		}
 	})
-	req, err := devSignIn("agent-1")
+	req, err := signInDev("agent-1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -261,7 +261,7 @@ func TestTheBypassPaysForTheDevClientsSpaceOnStaging(t *testing.T) {
 func TestASignInOverItsSchemasLimitIsRefused(t *testing.T) {
 	t.Parallel()
 	dev := map[string]string{"DEV_SIGN_IN_KEY": sink.Sentinel}
-	url, stop, err := boot(environment(t.TempDir(), t.TempDir(), dev), io.Discard)
+	url, stop, err := boot(buildEnvironment(t.TempDir(), t.TempDir(), dev), io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -270,7 +270,7 @@ func TestASignInOverItsSchemasLimitIsRefused(t *testing.T) {
 			t.Errorf("the server stopped with %v, want a clean drain", err)
 		}
 	})
-	req, err := devSignIn("agent-1")
+	req, err := signInDev("agent-1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -291,7 +291,7 @@ func TestASignInOverItsSchemasLimitIsRefused(t *testing.T) {
 func TestProductionHasNoDevProvider(t *testing.T) {
 	t.Parallel()
 	production := map[string]string{"ENVIRONMENT": "production", "GOOGLE_CLIENT_IDS": "client-1.apps.googleusercontent.com"}
-	keyed := environment(t.TempDir(), t.TempDir(), production)
+	keyed := buildEnvironment(t.TempDir(), t.TempDir(), production)
 	keyed["DEV_SIGN_IN_KEY"] = sink.Sentinel
 	// Should the refusal regress, the server serves: the test fails then, and the server drains at once.
 	ctx, cancel := context.WithCancel(t.Context())
@@ -307,7 +307,7 @@ func TestProductionHasNoDevProvider(t *testing.T) {
 		t.Errorf("the refusal quotes the key, %s: %v", form, err)
 	}
 	log := sink.New(t)
-	url, stop, err := boot(environment(t.TempDir(), t.TempDir(), production), log)
+	url, stop, err := boot(buildEnvironment(t.TempDir(), t.TempDir(), production), log)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -316,7 +316,7 @@ func TestProductionHasNoDevProvider(t *testing.T) {
 			t.Errorf("the server stopped with %v, want a clean drain", err)
 		}
 	})
-	req, err := devSignIn("agent-1")
+	req, err := signInDev("agent-1")
 	if err != nil {
 		t.Fatal(err)
 	}

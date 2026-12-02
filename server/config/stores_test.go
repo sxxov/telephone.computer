@@ -16,8 +16,8 @@ import (
 	apiv1 "telephone.computer/shared/gen/api/v1"
 )
 
-// pkcs8 is key as a PKCS #8 PEM, as the stores' consoles give keys out.
-func pkcs8(key any) string {
+// encodePKCS8 returns key as a PKCS #8 PEM, as the stores' consoles give keys out.
+func encodePKCS8(key any) string {
 	der, err := x509.MarshalPKCS8PrivateKey(key)
 	if err != nil {
 		panic(err)
@@ -35,12 +35,12 @@ var appStoreKey, playKey = func() (string, string) {
 	if err != nil {
 		panic(err)
 	}
-	return pkcs8(ec), pkcs8(r)
+	return encodePKCS8(ec), encodePKCS8(r)
 }()
 
-// serviceAccountKey is a service account's JSON key, as the Google Cloud console gives one out: billing's account in
-// project telephone-test holding playKey, with fields set over it.
-func serviceAccountKey(fields map[string]string) string {
+// encodeServiceAccountKey returns a service account's JSON key, as the Google Cloud console gives one out: billing's
+// account in project telephone-test holding playKey, with fields set over it.
+func encodeServiceAccountKey(fields map[string]string) string {
 	file := map[string]string{
 		"type": "service_account", "project_id": "telephone-test", "private_key_id": "0123", "private_key": playKey,
 		"client_email": "billing@telephone-test.iam.gserviceaccount.com", "client_id": "1",
@@ -59,7 +59,7 @@ var stores = map[string]string{
 	"APP_STORE_BUNDLE_ID": "computer.telephone.app", "APP_STORE_KEY_ID": "2X9R4HXF34",
 	"APP_STORE_ISSUER_ID": "57246542-96fe-1a63-e053-0824d011072a", "APP_STORE_KEY": appStoreKey,
 	"PLAY_PACKAGE_NAME":        "computer.telephone.app",
-	"PLAY_SERVICE_ACCOUNT_KEY": serviceAccountKey(nil),
+	"PLAY_SERVICE_ACCOUNT_KEY": encodeServiceAccountKey(nil),
 	"PLAY_PUSH_AUDIENCE":       "https://telephone-computer-staging-v3.fly.dev/webhooks/google",
 	"PLAY_PUSH_ACCOUNT":        "rtdn-push@telephone-test.iam.gserviceaccount.com",
 	"STORE_PRODUCTS": `{"app_store": {"space1.personal": "personal", "space1.team": "team"},
@@ -69,11 +69,11 @@ var stores = map[string]string{
 // Both stores load whole, their keys as secrets; with neither app set, billing is off and needs no key.
 func TestLoadReadsTheStores(t *testing.T) {
 	t.Parallel()
-	loaded, err := Load(with(stores))
+	loaded, err := Load(makeGetenv(stores))
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, lengths := withoutSecrets(loaded)
+	got, lengths := stripSecrets(loaded)
 	want := StoreBilling{
 		AppStore: AppStore{
 			BundleID: "computer.telephone.app", KeyID: "2X9R4HXF34", IssuerID: "57246542-96fe-1a63-e053-0824d011072a",
@@ -94,7 +94,7 @@ func TestLoadReadsTheStores(t *testing.T) {
 	if !reflect.DeepEqual(got.Billing, want) || !slices.Equal(lengths[2:4], []int{len(appStoreKey), len(playKey)}) {
 		t.Errorf("Load reads %+v with keys of %v bytes, want %+v", got.Billing, lengths[2:4], want)
 	}
-	off, err := Load(with(nil))
+	off, err := Load(makeGetenv(nil))
 	if err != nil || !reflect.DeepEqual(off.Billing, StoreBilling{}) {
 		t.Errorf("Load without the stores = %+v, %v; want billing off", off.Billing, err)
 	}

@@ -23,10 +23,10 @@ import (
 // tokenBytes is the size of a session token and of a push endpoint's secret: 256 random bits.
 const tokenBytes = 32
 
-// EmailDigest is how control.db keeps an email address: the digest of it in lower case, which an invite to it and
+// HashEmail returns how control.db keeps an email address: the digest of it in lower case, which an invite to it and
 // its owner's sign-in share. Providers and inviters write the part before the @ in any case, and no provider this
 // server offers tells two addresses apart by it.
-func EmailDigest(address string) string { return digest.Sum(digest.Email, strings.ToLower(address)) }
+func HashEmail(address string) string { return digest.Sum(digest.Email, strings.ToLower(address)) }
 
 // Service serves AuthService and DeviceService over control.db.
 type Service struct {
@@ -55,8 +55,8 @@ func New(control *database.File, tokens *oidc.Checker, landed func(context.Conte
 	}
 }
 
-// newToken returns tokenBytes random bytes as the device holds them.
-func newToken() (string, error) {
+// generateToken returns tokenBytes random bytes as the device holds them.
+func generateToken() (string, error) {
 	b := make([]byte, tokenBytes)
 	if _, err := rand.Read(b); err != nil {
 		return "", err

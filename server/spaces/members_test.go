@@ -104,7 +104,7 @@ func newTeam(t *testing.T, plan apiv1.Plan) *team {
 func signedInWith(ctx context.Context, f *database.File, user, address string) error {
 	return f.Write(ctx, func(tx *sql.Tx) error {
 		_, err := controldb.New(tx).SetUserEmail(ctx, controldb.SetUserEmailParams{
-			ID: user, EmailDigest: identity.EmailDigest(address),
+			ID: user, EmailDigest: identity.HashEmail(address),
 		})
 		return err
 	})

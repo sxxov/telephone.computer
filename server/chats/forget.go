@@ -16,7 +16,7 @@ import (
 func (s *Service) DeleteSource(ctx context.Context, req apiv1server.DeleteSourceRequest) (
 	*apiv1.DeleteSourceResponse, error,
 ) {
-	err := s.erase(ctx, session.CallerOf(ctx).User, func(q *tenantdb.Queries) error {
+	err := s.erase(ctx, session.ReadCaller(ctx).User, func(q *tenantdb.Queries) error {
 		at := commitTime()
 		for _, id := range req.MessageIds {
 			if err := q.AddDeleted(ctx, tenantdb.AddDeletedParams{
@@ -42,7 +42,7 @@ func (s *Service) DeleteSource(ctx context.Context, req apiv1server.DeleteSource
 func (s *Service) ClearMemories(ctx context.Context, req apiv1server.ClearMemoriesRequest) (
 	*apiv1.ClearMemoriesResponse, error,
 ) {
-	if err := s.erase(ctx, session.CallerOf(ctx).User, func(q *tenantdb.Queries) error {
+	if err := s.erase(ctx, session.ReadCaller(ctx).User, func(q *tenantdb.Queries) error {
 		return q.ClearChat(ctx, req.ChatKey)
 	}); err != nil {
 		return nil, err

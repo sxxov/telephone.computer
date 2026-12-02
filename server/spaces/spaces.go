@@ -52,7 +52,7 @@ func New(control *database.File, landed func(context.Context) error, paymentBypa
 func (s *Service) act(ctx context.Context, action authz.Action, r authz.Resource,
 	change func(q *controldb.Queries, tx *sql.Tx, g authz.Grant) (bool, error),
 ) error {
-	user := session.CallerOf(ctx).User
+	user := session.ReadCaller(ctx).User
 	return s.control.Write(ctx, func(tx *sql.Tx) error {
 		g, err := authz.Check(ctx, tx, user, action, r)
 		if err != nil {
@@ -71,7 +71,7 @@ func (s *Service) act(ctx context.Context, action authz.Action, r authz.Resource
 func (s *Service) removing(ctx context.Context, action authz.Action, r authz.Resource,
 	change func(q *controldb.Queries, tx *sql.Tx, g authz.Grant) error,
 ) error {
-	user := session.CallerOf(ctx).User
+	user := session.ReadCaller(ctx).User
 	err := s.control.Write(ctx, func(tx *sql.Tx) error {
 		g, err := authz.Check(ctx, tx, user, action, r)
 		if err != nil {
@@ -104,7 +104,7 @@ func (s *Service) Create(ctx context.Context, req apiv1server.SpaceServiceCreate
 			}); err != nil {
 				return false, err
 			}
-			user := session.CallerOf(ctx).User
+			user := session.ReadCaller(ctx).User
 			if _, err := authz.AddMember(ctx, tx, g, user, apiv1.Role_ROLE_OWNER); err != nil {
 				return false, err
 			}
@@ -201,7 +201,7 @@ func (s *Service) SetSelectAll(ctx context.Context, req apiv1server.SetSelectAll
 func (s *Service) own(ctx context.Context, action authz.Action, space string,
 	change func(tx *sql.Tx, g authz.Grant) (bool, error),
 ) error {
-	user := session.CallerOf(ctx).User
+	user := session.ReadCaller(ctx).User
 	return s.control.Write(ctx, func(tx *sql.Tx) error {
 		g, err := authz.Check(ctx, tx, user, action, authz.Resource{Space: space})
 		if err != nil {

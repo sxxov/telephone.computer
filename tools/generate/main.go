@@ -96,7 +96,7 @@ func generate(dir string) (err error) {
 	if err != nil {
 		return err
 	}
-	if err := files.Write(filepath.Join(dir, envExample), []byte(config.Example())); err != nil {
+	if err := files.Write(filepath.Join(dir, envExample), []byte(config.FormatExample())); err != nil {
 		return err
 	}
 	if err := tokensInto(dir); err != nil {
@@ -111,7 +111,7 @@ func generate(dir string) (err error) {
 	return patchedInto(dir)
 }
 
-// envExample is the server's environment, every variable server/config reads, generated from config.Example.
+// envExample is the server's environment, every variable server/config reads, generated from config.FormatExample.
 const envExample = "server/config/gen/.env.example"
 
 // sqlcInto runs sqlc with its output rooted at dir. sqlc writes only where sqlc.yaml says, so it runs on a copy of its

@@ -54,8 +54,8 @@ func TestServeInMemoryServesOnTheBubblesClockUntilTheTestEnds(t *testing.T) {
 		if reported := held.End(); len(reported) != 0 {
 			t.Errorf("serving reported %q; want nothing", reported)
 		}
-		// a closed server gives no answer; the deadline only ends the call, as the in-memory network may take a dial and
-		// never answer it
+		// a closed server gives no answer; the deadline only ends the call, as the in-memory network may take a dial
+		// and never answer it
 		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 		defer cancel()
 		if got, err := client.GetState(ctx, &apiv1.GetStateRequest{}); got != nil || err == nil {
@@ -77,7 +77,7 @@ func TestAdmittedRunsACallAsItsSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	admitted, err := endpoint.Admit(ctx, f, apiv1connect.DeviceServiceListProcedure, token)
-	if want := (session.Caller{User: "ana", Device: device}); err != nil || session.CallerOf(admitted) != want {
+	if want := (session.Caller{User: "ana", Device: device}); err != nil || session.ReadCaller(admitted) != want {
 		t.Fatalf("a call with ana's session is admitted with %v; want it as %+v", err, want)
 	}
 	_, err = endpoint.Admit(ctx, f, apiv1connect.DeviceServiceListProcedure, "")

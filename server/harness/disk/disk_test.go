@@ -111,7 +111,7 @@ func TestSignedInGivesASessionTheGateAdmits(t *testing.T) {
 		}
 		admitted, err := session.Gate(f)(ctx, connect.Spec{Procedure: apiv1connect.DeviceServiceListProcedure},
 			connect.Peer{}, http.Header{"Authorization": {"Bearer " + token}})
-		if want := (session.Caller{User: users[0], Device: device}); err != nil || session.CallerOf(admitted) != want {
+		if want := (session.Caller{User: users[0], Device: device}); err != nil || session.ReadCaller(admitted) != want {
 			t.Fatalf("the gate admits a SignedIn token with %v; want it as %+v", err, want)
 		}
 		devices[device] = true

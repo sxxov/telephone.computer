@@ -175,11 +175,11 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger, ready func
 			logger.Info("grants ended", logging.Attr.Ended(ended))
 		}
 	}
-	gateways := gatewaysOf(cfg)
+	gateways := configureGateways(cfg)
 	mux := services.Mux(data.Control, tokens, bills, copies.AwaitLanded, cfg, gateways, logger)
 	mux.Handle("GET /healthz", api.Healthz(data.ReadMarker, boot, func() string { return copies.ReadStatus().String() }, logger))
 	bells := push.NewBells(data.Control, gateways)
-	mux.Route(push.Route, push.RelayBytesMax, bells.Relay())
+	mux.Route(push.Route, push.RelayBytesMax, bells.MakeRelay())
 
 	listener, err := net.Listen("tcp", cfg.Addr)
 	if err != nil {
@@ -191,7 +191,7 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger, ready func
 	defer wg.Wait()
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	ticker, err := deferred.New(data.Control, handlers(bells, bills, erasure), logger)
+	ticker, err := deferred.New(data.Control, mapHandlers(bells, bills, erasure), logger)
 	if err != nil {
 		return err
 	}
@@ -202,8 +202,8 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger, ready func
 	return listen(ctx, api.NewServer(mux, logger), listener, logger, ready)
 }
 
-// handlers runs each kind of deferred work.
-func handlers(bells *push.Bells, bills *billing.Service, erasure *identity.Erasure,
+// mapHandlers maps each kind of deferred work to what runs it.
+func mapHandlers(bells *push.Bells, bills *billing.Service, erasure *identity.Erasure,
 ) map[serverv1.DeferredKind]deferred.Handler {
 	return map[serverv1.DeferredKind]deferred.Handler{
 		serverv1.DeferredKind_DEFERRED_KIND_DOORBELL:      bells.Send,
@@ -236,9 +236,9 @@ func listen(ctx context.Context, srv *http.Server, listener net.Listener, logger
 	return err
 }
 
-// gatewaysOf returns the push gateways cfg configures: FCM's sender when FCM_SERVICE_ACCOUNT is set, which reaches
-// Google directly, never through a proxy the environment names.
-func gatewaysOf(cfg config.Config) push.Gateways {
+// configureGateways returns the push gateways cfg configures: FCM's sender when FCM_SERVICE_ACCOUNT is set, which
+// reaches Google directly, never through a proxy the environment names.
+func configureGateways(cfg config.Config) push.Gateways {
 	if !cfg.FCM.IsOn() {
 		return push.Gateways{}
 	}

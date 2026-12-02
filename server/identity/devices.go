@@ -22,7 +22,7 @@ import (
 func (s *Service) List(ctx context.Context, _ apiv1server.DeviceServiceListRequest) (
 	*apiv1.DeviceServiceListResponse, error,
 ) {
-	caller := session.CallerOf(ctx)
+	caller := session.ReadCaller(ctx)
 	var rows []controldb.ListUserDevicesRow
 	if err := s.control.Read(ctx, func(tx *sql.Tx) (err error) {
 		rows, err = controldb.New(tx).ListUserDevices(ctx, caller.User)
@@ -47,7 +47,7 @@ func (s *Service) List(ctx context.Context, _ apiv1server.DeviceServiceListReque
 func (s *Service) Revoke(ctx context.Context, req apiv1server.DeviceServiceRevokeRequest) (
 	*apiv1.DeviceServiceRevokeResponse, error,
 ) {
-	if err := s.revokeDevice(ctx, session.CallerOf(ctx).User, req.DeviceId); err != nil {
+	if err := s.revokeDevice(ctx, session.ReadCaller(ctx).User, req.DeviceId); err != nil {
 		return nil, err
 	}
 	return &apiv1.DeviceServiceRevokeResponse{}, nil
@@ -78,20 +78,20 @@ var errStaleChallenge = errors.New("this challenge is not the one sent to this p
 // device that has not proven the token is sent a challenge doorbell, outside any transaction, and answered unproven;
 // it proves the token by echoing the challenge. A proven token leaves every other device that held it, another
 // account's included, with their logins' endpoints (RFC §7.7), and a token change keeps the device's endpoints. A
-// device signed out while the call ran gets session.NotSignedIn, as the gate answers.
+// device signed out while the call ran gets session.RefuseSignedOut, as the gate answers.
 func (s *Service) SetPushRegistration(ctx context.Context, req apiv1server.SetPushRegistrationRequest) (
 	*apiv1.SetPushRegistrationResponse, error,
 ) {
-	caller := session.CallerOf(ctx)
+	caller := session.ReadCaller(ctx)
 	echoed := req.Challenge.Len() > 0 && s.challenges.take(req.Gateway, req.Token, req.Challenge)
-	secret, err := newToken()
+	secret, err := generateToken()
 	if err != nil {
 		return nil, err
 	}
 	err = s.control.Write(ctx, func(tx *sql.Tx) error {
 		q := controldb.New(tx)
 		if !echoed {
-			return provenOrNot(ctx, q, caller.Device, req, secret)
+			return checkProven(ctx, q, caller.Device, req, secret)
 		}
 		if err := q.TakePushToken(ctx, controldb.TakePushTokenParams{
 			Gateway: req.Gateway, Token: req.Token, DeviceID: caller.Device,
@@ -105,7 +105,7 @@ func (s *Service) SetPushRegistration(ctx context.Context, req apiv1server.SetPu
 			return err
 		}
 		if set == 0 {
-			return session.NotSignedIn()
+			return session.RefuseSignedOut()
 		}
 		return setLogin(ctx, q, caller.Device, req.Login, secret)
 	})
@@ -126,9 +126,9 @@ func (s *Service) SetPushRegistration(ctx context.Context, req apiv1server.SetPu
 	return &apiv1.SetPushRegistrationResponse{Proven: true, Endpoint: s.pushURL + secret}, nil
 }
 
-// provenOrNot gives the login a new endpoint when device holds the token already, proven by an earlier call, and
-// returns errUnproven when it does not. A device signed out meanwhile gets session.NotSignedIn, and no challenge.
-func provenOrNot(ctx context.Context, q *controldb.Queries, device string,
+// checkProven gives the login a new endpoint when device holds the token already, proven by an earlier call, and
+// returns errUnproven when it does not. A device signed out meanwhile gets session.RefuseSignedOut, and no challenge.
+func checkProven(ctx context.Context, q *controldb.Queries, device string,
 	req apiv1server.SetPushRegistrationRequest, secret string,
 ) error {
 	proven, err := q.PushTokenProven(ctx, controldb.PushTokenProvenParams{
@@ -142,7 +142,7 @@ func provenOrNot(ctx context.Context, q *controldb.Queries, device string,
 	case err != nil:
 		return err
 	case !signedIn:
-		return session.NotSignedIn()
+		return session.RefuseSignedOut()
 	}
 	return errUnproven
 }

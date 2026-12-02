@@ -30,22 +30,22 @@ var bucket = map[string]string{
 	"AWS_ACCESS_KEY_ID": "tid_example", "AWS_SECRET_ACCESS_KEY": "tsec_example",
 }
 
-// over returns env with more set over it.
-func over(env, more map[string]string) map[string]string {
+// mergeOver returns env with more set over it.
+func mergeOver(env, more map[string]string) map[string]string {
 	env = maps.Clone(env)
 	maps.Copy(env, more)
 	return env
 }
 
-// with returns required with more set over it, as Load reads it.
-func with(more map[string]string) func(string) string {
-	env := over(required, more)
+// makeGetenv returns required with more set over it, as Load reads it.
+func makeGetenv(more map[string]string) func(string) string {
+	env := mergeOver(required, more)
 	return func(name string) string { return env[name] }
 }
 
-// withoutSecrets is c with its secrets taken out, which no comparison can test, and their lengths: all that code here,
-// which may not reveal them, can know of them.
-func withoutSecrets(c Config) (Config, []int) {
+// stripSecrets returns c with its secrets taken out, which no comparison can test, and their lengths: all that code
+// here, which may not reveal them, can know of them.
+func stripSecrets(c Config) (Config, []int) {
 	lengths := []int{
 		c.Identity.DevKey.Len(), c.Replica.SecretAccessKey.Len(), c.Billing.AppStore.Key.Len(), c.Billing.Play.Account.Key.Len(),
 		c.FCM.Account.Key.Len(),
@@ -77,13 +77,13 @@ func TestLoadReadsEveryVariable(t *testing.T) {
 			c.Replica = Replica{Dir: "/srv/replica"}
 			return c
 		}},
-		{"a public URL ending in a slash, kept without it", over(required, map[string]string{
+		{"a public URL ending in a slash, kept without it", mergeOver(required, map[string]string{
 			"PUBLIC_URL": "https://telephone-computer-staging-v3.fly.dev/",
 		}), func(c Config) Config {
 			c.Replica = Replica{Dir: "/srv/replica"}
 			return c
 		}},
-		{"every identity provider", over(required, map[string]string{
+		{"every identity provider", mergeOver(required, map[string]string{
 			"APPLE_CLIENT_IDS": "computer.telephone.app,computer.telephone.web", "GOOGLE_CLIENT_IDS": "1-a.apps",
 			"DEV_SIGN_IN_KEY": sink.Sentinel,
 		}), func(c Config) Config {
@@ -94,12 +94,12 @@ func TestLoadReadsEveryVariable(t *testing.T) {
 			}
 			return c
 		}},
-		{"the payment bypass", over(required, map[string]string{"PAYMENT_BYPASS": "true"}), func(c Config) Config {
+		{"the payment bypass", mergeOver(required, map[string]string{"PAYMENT_BYPASS": "true"}), func(c Config) Config {
 			c.Replica = Replica{Dir: "/srv/replica"}
 			c.PaymentBypass = true
 			return c
 		}},
-		{"error reports, to a Sentry project", over(required, map[string]string{
+		{"error reports, to a Sentry project", mergeOver(required, map[string]string{
 			"SENTRY_DSN": "https://c3aaf876@o45.ingest.us.sentry.io/4512", "SENTRY_ENVIRONMENT": "staging-v3",
 		}), func(c Config) Config {
 			c.Replica = Replica{Dir: "/srv/replica"}
@@ -108,7 +108,7 @@ func TestLoadReadsEveryVariable(t *testing.T) {
 			}
 			return c
 		}},
-		{"error reports, to a Sentry behind a path", over(required, map[string]string{
+		{"error reports, to a Sentry behind a path", mergeOver(required, map[string]string{
 			"SENTRY_DSN": "https://k@sentry.example/relay/7", "SENTRY_ENVIRONMENT": "production",
 		}), func(c Config) Config {
 			c.Replica = Replica{Dir: "/srv/replica"}
@@ -122,8 +122,8 @@ func TestLoadReadsEveryVariable(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			c, lengths := withoutSecrets(loaded)
-			want, wantLengths := withoutSecrets(tc.want(staging))
+			c, lengths := stripSecrets(loaded)
+			want, wantLengths := stripSecrets(tc.want(staging))
 			if !reflect.DeepEqual(c, want) || !slices.Equal(lengths, wantLengths) {
 				t.Fatalf("Load = %+v with secrets of %v bytes, want %+v with %v", c, lengths, want, wantLengths)
 			}
@@ -140,11 +140,11 @@ func TestPrintingOrLoggingAConfigurationShowsNoSecret(t *testing.T) {
 	block.Headers = map[string]string{"Comment": sink.Sentinel}
 	marked := string(pem.EncodeToMemory(block))
 	c, err := Load(func(name string) string {
-		return over(over(bucket, stores), map[string]string{
+		return mergeOver(mergeOver(bucket, stores), map[string]string{
 			"DEV_SIGN_IN_KEY": sink.Sentinel, "AWS_SECRET_ACCESS_KEY": "tsec_" + sink.Sentinel,
 			"APP_STORE_KEY":            marked,
-			"PLAY_SERVICE_ACCOUNT_KEY": serviceAccountKey(map[string]string{"client_email": "b@x.iam.gserviceaccount.com"}),
-			"FCM_SERVICE_ACCOUNT":      serviceAccountKey(nil),
+			"PLAY_SERVICE_ACCOUNT_KEY": encodeServiceAccountKey(map[string]string{"client_email": "b@x.iam.gserviceaccount.com"}),
+			"FCM_SERVICE_ACCOUNT":      encodeServiceAccountKey(nil),
 		})[name]
 	})
 	if err != nil {
@@ -166,7 +166,7 @@ func TestPrintingOrLoggingAConfigurationShowsNoSecret(t *testing.T) {
 // A provider whose variable is unset is not offered, and the server boots without it.
 func TestAnUnsetProviderIsNotOffered(t *testing.T) {
 	t.Parallel()
-	c, err := Load(with(nil))
+	c, err := Load(makeGetenv(nil))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -258,11 +258,11 @@ func TestLoadNamesAValueThatDoesNotParseWithoutTheValue(t *testing.T) {
 		{"a package name of one word", "PLAY_PACKAGE_NAME", sink.Sentinel},
 		{"a service account key that is not JSON", "PLAY_SERVICE_ACCOUNT_KEY", sink.Sentinel},
 		{"a service account holding an EC key", "PLAY_SERVICE_ACCOUNT_KEY",
-			serviceAccountKey(map[string]string{
+			encodeServiceAccountKey(map[string]string{
 				"client_email": sink.Sentinel + "@x.iam.gserviceaccount.com", "private_key": appStoreKey,
 			})},
 		{"a user's key, not a service account's", "PLAY_SERVICE_ACCOUNT_KEY",
-			serviceAccountKey(map[string]string{
+			encodeServiceAccountKey(map[string]string{
 				"type": "authorized_user", "client_email": sink.Sentinel + "@x.iam.gserviceaccount.com",
 			})},
 		{"a push account that is no email", "PLAY_PUSH_ACCOUNT", sink.Sentinel},
@@ -281,7 +281,7 @@ func TestLoadNamesAValueThatDoesNotParseWithoutTheValue(t *testing.T) {
 		t.Run(tc.why, func(t *testing.T) {
 			t.Parallel()
 			_, err := Load(func(name string) string {
-				return over(over(bucket, stores), map[string]string{tc.name: tc.value})[name]
+				return mergeOver(mergeOver(bucket, stores), map[string]string{tc.name: tc.value})[name]
 			})
 			if err == nil || !strings.Contains(err.Error(), tc.name+" does not parse") {
 				t.Fatalf("Load = %v, want %s named as not parsing", err, tc.name)
@@ -297,8 +297,8 @@ func TestLoadNamesAValueThatDoesNotParseWithoutTheValue(t *testing.T) {
 // sign with or send as fails the boot by its variable's name, never quoting the file, which holds the key.
 func TestLoadReadsOnlyAKeyFileTheFCMSenderCanUse(t *testing.T) {
 	t.Parallel()
-	loaded, err := Load(with(map[string]string{"FCM_SERVICE_ACCOUNT": serviceAccountKey(nil)}))
-	c, lengths := withoutSecrets(loaded)
+	loaded, err := Load(makeGetenv(map[string]string{"FCM_SERVICE_ACCOUNT": encodeServiceAccountKey(nil)}))
+	c, lengths := stripSecrets(loaded)
 	want := FCM{
 		ProjectID: "telephone-test", Account: ServiceAccount{Email: "billing@telephone-test.iam.gserviceaccount.com"},
 	}
@@ -318,7 +318,7 @@ func TestLoadReadsOnlyAKeyFileTheFCMSenderCanUse(t *testing.T) {
 	} {
 		t.Run(tc.why, func(t *testing.T) {
 			t.Parallel()
-			_, err := Load(with(map[string]string{"FCM_SERVICE_ACCOUNT": serviceAccountKey(tc.fields)}))
+			_, err := Load(makeGetenv(map[string]string{"FCM_SERVICE_ACCOUNT": encodeServiceAccountKey(tc.fields)}))
 			if err == nil || !strings.Contains(err.Error(), "FCM_SERVICE_ACCOUNT does not parse") {
 				t.Fatalf("Load = %v, want FCM_SERVICE_ACCOUNT named as not parsing", err)
 			}
@@ -327,7 +327,7 @@ func TestLoadReadsOnlyAKeyFileTheFCMSenderCanUse(t *testing.T) {
 			}
 		})
 	}
-	if _, err := Load(with(map[string]string{"FCM_SERVICE_ACCOUNT": "{" + sink.Sentinel})); err == nil ||
+	if _, err := Load(makeGetenv(map[string]string{"FCM_SERVICE_ACCOUNT": "{" + sink.Sentinel})); err == nil ||
 		!strings.Contains(err.Error(), "FCM_SERVICE_ACCOUNT does not parse") {
 		t.Errorf("Load of a key file that is not JSON = %v, want it refused", err)
 	}
@@ -339,7 +339,7 @@ func TestOnlyDevSetsARuntimeVariable(t *testing.T) {
 	t.Parallel()
 	for _, env := range []Environment{Staging, Production} {
 		for _, name := range Runtime {
-			_, err := Load(with(map[string]string{"ENVIRONMENT": string(env), name: sink.Sentinel}))
+			_, err := Load(makeGetenv(map[string]string{"ENVIRONMENT": string(env), name: sink.Sentinel}))
 			if err == nil || !strings.Contains(err.Error(), name+" is set, which only dev allows") {
 				t.Errorf("a %s Load with %s set = %v, want it refused", env, name, err)
 				continue
@@ -353,10 +353,10 @@ func TestOnlyDevSetsARuntimeVariable(t *testing.T) {
 	for _, name := range slices.Concat(Runtime, RuntimeTuning) {
 		every[name] = sink.Sentinel
 	}
-	if _, err := Load(with(every)); err != nil {
+	if _, err := Load(makeGetenv(every)); err != nil {
 		t.Errorf("a dev Load with every runtime variable set = %v, want it allowed", err)
 	}
-	if _, err := Load(with(map[string]string{"GOMEMLIMIT": "200MiB", "GOGC": "50"})); err != nil {
+	if _, err := Load(makeGetenv(map[string]string{"GOMEMLIMIT": "200MiB", "GOGC": "50"})); err != nil {
 		t.Errorf("a staging Load with tuning set = %v, want it allowed", err)
 	}
 }
@@ -383,7 +383,7 @@ func TestAReplicaPrintsItsLocationAlone(t *testing.T) {
 // and dev and staging offer it.
 func TestProductionRefusesTheDevProvider(t *testing.T) {
 	t.Parallel()
-	_, err := Load(with(map[string]string{"ENVIRONMENT": "production", "DEV_SIGN_IN_KEY": sink.Sentinel}))
+	_, err := Load(makeGetenv(map[string]string{"ENVIRONMENT": "production", "DEV_SIGN_IN_KEY": sink.Sentinel}))
 	if err == nil || !strings.Contains(err.Error(), "DEV_SIGN_IN_KEY is set, which production refuses") {
 		t.Fatalf("a production Load with a dev key = %v, want it refused", err)
 	}
@@ -391,12 +391,12 @@ func TestProductionRefusesTheDevProvider(t *testing.T) {
 		t.Errorf("the error quotes the key, %s: %v", form, err)
 	}
 	for _, env := range []string{"dev", "staging"} {
-		c, err := Load(with(map[string]string{"ENVIRONMENT": env, "DEV_SIGN_IN_KEY": sink.Sentinel}))
+		c, err := Load(makeGetenv(map[string]string{"ENVIRONMENT": env, "DEV_SIGN_IN_KEY": sink.Sentinel}))
 		if err != nil || c.Identity.DevKey.Len() == 0 {
 			t.Errorf("a %s Load with a dev key = %+v, %v, want the dev provider offered", env, c.Identity, err)
 		}
 	}
-	c, err := Load(with(map[string]string{"ENVIRONMENT": "production", "GOOGLE_CLIENT_IDS": "1-a.apps"}))
+	c, err := Load(makeGetenv(map[string]string{"ENVIRONMENT": "production", "GOOGLE_CLIENT_IDS": "1-a.apps"}))
 	if err != nil || c.Identity.DevKey.Len() > 0 {
 		t.Errorf("a production Load = %+v, %v, want Google alone", c.Identity, err)
 	}
@@ -406,18 +406,18 @@ func TestProductionRefusesTheDevProvider(t *testing.T) {
 // and dev and staging turn it on; off, or unset, production boots.
 func TestProductionRefusesThePaymentBypass(t *testing.T) {
 	t.Parallel()
-	_, err := Load(with(map[string]string{"ENVIRONMENT": "production", "PAYMENT_BYPASS": "true"}))
+	_, err := Load(makeGetenv(map[string]string{"ENVIRONMENT": "production", "PAYMENT_BYPASS": "true"}))
 	if err == nil || !strings.Contains(err.Error(), "PAYMENT_BYPASS is on, which production refuses") {
 		t.Errorf("a production Load with the bypass on = %v, want it refused", err)
 	}
 	for _, env := range []string{"dev", "staging"} {
-		c, err := Load(with(map[string]string{"ENVIRONMENT": env, "PAYMENT_BYPASS": "true"}))
+		c, err := Load(makeGetenv(map[string]string{"ENVIRONMENT": env, "PAYMENT_BYPASS": "true"}))
 		if err != nil || !c.PaymentBypass {
 			t.Errorf("a %s Load with the bypass on = %v, %v; want it on", env, c.PaymentBypass, err)
 		}
 	}
 	for _, set := range []string{"false", ""} {
-		c, err := Load(with(map[string]string{"ENVIRONMENT": "production", "PAYMENT_BYPASS": set}))
+		c, err := Load(makeGetenv(map[string]string{"ENVIRONMENT": "production", "PAYMENT_BYPASS": set}))
 		if err != nil || c.PaymentBypass {
 			t.Errorf("a production Load with PAYMENT_BYPASS=%q = %v, %v; want it off", set, c.PaymentBypass, err)
 		}
@@ -429,15 +429,15 @@ func TestProductionRefusesThePaymentBypass(t *testing.T) {
 func TestThePaymentBypassRefusesAProviderAnyoneCanUse(t *testing.T) {
 	t.Parallel()
 	for _, provider := range []string{"APPLE_CLIENT_IDS", "GOOGLE_CLIENT_IDS"} {
-		_, err := Load(with(map[string]string{"PAYMENT_BYPASS": "true", provider: "client-1"}))
+		_, err := Load(makeGetenv(map[string]string{"PAYMENT_BYPASS": "true", provider: "client-1"}))
 		if err == nil || !strings.Contains(err.Error(), "PAYMENT_BYPASS is on beside "+provider) {
 			t.Errorf("a Load with the bypass on and %s = %v; want it refused", provider, err)
 		}
-		if c, err := Load(with(map[string]string{"PAYMENT_BYPASS": "false", provider: "client-1"})); err != nil {
+		if c, err := Load(makeGetenv(map[string]string{"PAYMENT_BYPASS": "false", provider: "client-1"})); err != nil {
 			t.Errorf("a Load with the bypass off and %s = %+v, %v; want it loaded", provider, c.Identity, err)
 		}
 	}
-	c, err := Load(with(map[string]string{"PAYMENT_BYPASS": "true", "DEV_SIGN_IN_KEY": sink.Sentinel}))
+	c, err := Load(makeGetenv(map[string]string{"PAYMENT_BYPASS": "true", "DEV_SIGN_IN_KEY": sink.Sentinel}))
 	if err != nil || !c.PaymentBypass {
 		t.Errorf("a Load with the bypass on beside the dev provider = %v, %v; want it on", c.PaymentBypass, err)
 	}
@@ -449,7 +449,7 @@ func TestOnlyDevIsReachedOverHTTP(t *testing.T) {
 	t.Parallel()
 	plain := "http://" + sink.Sentinel + ".test:" + examplePort
 	for _, env := range []Environment{Staging, Production} {
-		_, err := Load(with(map[string]string{"ENVIRONMENT": string(env), "PUBLIC_URL": plain}))
+		_, err := Load(makeGetenv(map[string]string{"ENVIRONMENT": string(env), "PUBLIC_URL": plain}))
 		if err == nil || !strings.Contains(err.Error(), "PUBLIC_URL is http, which only dev allows") {
 			t.Errorf("a %s Load with an http PUBLIC_URL = %v, want it refused", env, err)
 			continue
@@ -458,7 +458,7 @@ func TestOnlyDevIsReachedOverHTTP(t *testing.T) {
 			t.Errorf("the error quotes the URL, %s: %v", form, err)
 		}
 	}
-	c, err := Load(with(map[string]string{"ENVIRONMENT": string(Dev), "PUBLIC_URL": plain}))
+	c, err := Load(makeGetenv(map[string]string{"ENVIRONMENT": string(Dev), "PUBLIC_URL": plain}))
 	if err != nil || c.PublicURL != plain {
 		t.Errorf("a dev Load with an http PUBLIC_URL = %q, %v; want it kept", c.PublicURL, err)
 	}
@@ -469,13 +469,13 @@ func TestOnlyDevIsReachedOverHTTP(t *testing.T) {
 func TestTheExampleLoadsWithoutADevKey(t *testing.T) {
 	t.Parallel()
 	env := map[string]string{}
-	for line := range strings.Lines(Example()) {
+	for line := range strings.Lines(FormatExample()) {
 		if name, value, ok := strings.Cut(strings.TrimSpace(line), "="); ok && !strings.HasPrefix(name, "#") {
 			env[name] = value
 		}
 	}
 	if _, listed := env["DEV_SIGN_IN_KEY"]; !listed {
-		t.Fatalf(".env.example does not list DEV_SIGN_IN_KEY:\n%s", Example())
+		t.Fatalf(".env.example does not list DEV_SIGN_IN_KEY:\n%s", FormatExample())
 	}
 	c, err := Load(func(name string) string { return env[name] })
 	if err != nil || c.Identity.DevKey.Len() > 0 {

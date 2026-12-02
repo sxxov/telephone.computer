@@ -27,7 +27,7 @@ const (
 // that is down, slow or out of budget fails the window; media no call can read (refused, unusable, of a type no model
 // takes) is skipped.
 func normalize(ctx context.Context, models *llm.Gateway, w Window) ([]folded, int, error) {
-	texts, skipped, err := mediaTexts(ctx, models, w)
+	texts, skipped, err := readMediaTexts(ctx, models, w)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -54,9 +54,9 @@ func normalize(ctx context.Context, models *llm.Gateway, w Window) ([]folded, in
 	return out, skipped, nil
 }
 
-// mediaTexts reads every media part of w's messages, at most mediaConcurrency at once, and returns each one's quoted
-// text by message and part.
-func mediaTexts(ctx context.Context, models *llm.Gateway, w Window) (map[[2]int]sensitive.Text, int, error) {
+// readMediaTexts reads every media part of w's messages, at most mediaConcurrency at once, and returns each one's
+// quoted text by message and part.
+func readMediaTexts(ctx context.Context, models *llm.Gateway, w Window) (map[[2]int]sensitive.Text, int, error) {
 	window, cancel := context.WithCancel(ctx)
 	defer cancel()
 	var (
@@ -83,11 +83,11 @@ func mediaTexts(ctx context.Context, models *llm.Gateway, w Window) (map[[2]int]
 		calls.Go(func() {
 			defer func() { <-slots }()
 			key := "media." + strconv.Itoa(at[0]) + "." + strconv.Itoa(at[1])
-			text, err := mediaText(window, models, call(w, key), w.Messages[at[0]].Parts[at[1]].Media)
+			text, err := readMediaText(window, models, call(w, key), w.Messages[at[0]].Parts[at[1]].Media)
 			mu.Lock()
 			defer mu.Unlock()
 			switch {
-			case transient(err):
+			case isTransient(err):
 				failed = append(failed, err)
 				cancel()
 			case err != nil:
@@ -100,7 +100,7 @@ func mediaTexts(ctx context.Context, models *llm.Gateway, w Window) (map[[2]int]
 	calls.Wait()
 	switch {
 	case len(failed) > 0:
-		return nil, 0, firstFailure(failed)
+		return nil, 0, pickFirstFailure(failed)
 	case ctx.Err() != nil:
 		return nil, 0, llm.BuildAbortedFailure(ctx.Err())
 	}
@@ -111,8 +111,8 @@ func mediaTexts(ctx context.Context, models *llm.Gateway, w Window) (map[[2]int]
 // voice note too long.
 var errUnread = errors.New("ingest: media no model reads")
 
-// mediaText is one attachment's text, quoted and labelled: an image's printed text, or a voice note's words.
-func mediaText(ctx context.Context, models *llm.Gateway, c llm.Call, media Media) (sensitive.Text, error) {
+// readMediaText returns one attachment's text, quoted and labelled: an image's printed text, or a voice note's words.
+func readMediaText(ctx context.Context, models *llm.Gateway, c llm.Call, media Media) (sensitive.Text, error) {
 	switch llm.ChooseMediaTask(media.Type, media.Bytes, media.Seconds) {
 	case llm.DescribeMedia:
 		text, err := models.DescribeImage(ctx, c, llm.Image{Type: media.Type, Bytes: media.Bytes})
@@ -131,9 +131,9 @@ func mediaText(ctx context.Context, models *llm.Gateway, c llm.Call, media Media
 	return sensitive.Text{}, errUnread
 }
 
-// transient says err may pass if the window is sent again: a timeout, a rate or spend limit, or a provider failure
-// that may pass.
-func transient(err error) bool {
+// isTransient reports whether err may pass if the window is sent again: a timeout, a rate or spend limit, or a provider
+// failure that may pass.
+func isTransient(err error) bool {
 	var f *llm.Failure
 	if !errors.As(err, &f) {
 		return false
@@ -148,9 +148,9 @@ func transient(err error) bool {
 	return false
 }
 
-// firstFailure is the failure a window reports among several: a spend limit decides how the window is held, whatever
-// else failed beside it (C143); otherwise the first.
-func firstFailure(failed []error) error {
+// pickFirstFailure returns the failure a window reports among several: a spend limit decides how the window is held,
+// whatever else failed beside it (C143); otherwise the first.
+func pickFirstFailure(failed []error) error {
 	for _, err := range failed {
 		if llm.ReadFailureKind(err) == llm.SpendLimited {
 			return err

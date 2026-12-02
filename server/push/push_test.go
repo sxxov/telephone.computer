@@ -43,14 +43,14 @@ const secret = "secret-" + sink.Sentinel
 // login is the login registered gives an endpoint.
 const login = "login-a"
 
-// delivered is a send FCM takes, and refused one it answers with status.
-func delivered() stub.Exchange { return firebase.Send(http.StatusOK, firebase.Delivered) }
+// answerDelivered answers a send FCM takes, and answerRefused refuses one with status.
+func answerDelivered() stub.Exchange { return firebase.Send(http.StatusOK, firebase.Delivered) }
 
-func refused(status int) stub.Exchange { return firebase.Send(status, sink.Sentinel) }
+func answerRefused(status int) stub.Exchange { return firebase.Send(status, sink.Sentinel) }
 
-// registered signs user's device in to f and registers it, as a proven SetPushRegistration does: its FCM token is
+// registerDevice signs user's device in to f and registers it, as a proven SetPushRegistration does: its FCM token is
 // "fcm-" and user, and login has the endpoint whose secret is secret. It returns the device's id.
-func registered(t *testing.T, f *database.File, user string) string {
+func registerDevice(t *testing.T, f *database.File, user string) string {
 	device, err := disk.RegisterDevice(t.Context(), f, user, "fcm-"+user)
 	if err == nil {
 		err = f.Write(t.Context(), func(tx *sql.Tx) error {
@@ -72,9 +72,9 @@ func ring(ctx context.Context, f *database.File, device, login string) error {
 	return f.Write(ctx, func(tx *sql.Tx) error { return push.Ring(ctx, controldb.New(tx), device, login, time.Now()) })
 }
 
-// ringer is the server's doorbells over f, sent through a stub of FCM that answers sends in turn, with the ticker that
-// runs them as the server does, logging to log; and the stub, which firebase.ReadRings reads.
-func ringer(t *testing.T, f *database.File, log io.Writer, sends ...stub.Exchange) (
+// startRinger returns the server's doorbells over f, sent through a stub of FCM that answers sends in turn, with the
+// ticker that runs them as the server does, logging to log; and the stub, which firebase.ReadRings reads.
+func startRinger(t *testing.T, f *database.File, log io.Writer, sends ...stub.Exchange) (
 	*push.Bells, *deferred.Ticker, *http.Client,
 ) {
 	sender, client := firebase.New(t, sends...)
@@ -88,8 +88,8 @@ func ringer(t *testing.T, f *database.File, log io.Writer, sends ...stub.Exchang
 // rang is a doorbell FCM rang, as a test compares it: the token, the collapse key and the login it names.
 type rang struct{ token, collapse, login string }
 
-// rung is each doorbell FCM was sent through client, sorted.
-func rung(t *testing.T, client *http.Client) []rang {
+// listRung lists each doorbell FCM was sent through client, sorted.
+func listRung(t *testing.T, client *http.Client) []rang {
 	var out []rang
 	for _, r := range firebase.ReadRings(t, client) {
 		if r.Doorbell.GetChallenge() != "" {
@@ -101,9 +101,9 @@ func rung(t *testing.T, client *http.Client) []rang {
 	return out
 }
 
-// pending is each doorbell control.db holds, by key, with when it is due and when it first fell due, in milliseconds
-// from start.
-func pending(t *testing.T, f *database.File, start time.Time) map[string][2]int64 {
+// listPending lists each doorbell control.db holds, by key, with when it is due and when it first fell due, in
+// milliseconds from start.
+func listPending(t *testing.T, f *database.File, start time.Time) map[string][2]int64 {
 	out := map[string][2]int64{}
 	err := f.Read(t.Context(), func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(t.Context(), "SELECT key, due_at, first_due_at FROM deferred")
@@ -142,8 +142,8 @@ func TestABurstRingsADeviceOncePerPace(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		log := sink.New(t)
 		f := control.Open(t)
-		device := registered(t, f, "ana")
-		_, ticker, fcm := ringer(t, f, log, delivered(), delivered(), delivered())
+		device := registerDevice(t, f, "ana")
+		_, ticker, fcm := startRinger(t, f, log, answerDelivered(), answerDelivered(), answerDelivered())
 		start := time.Now()
 		for range 5 {
 			for _, l := range []string{login, ""} {
@@ -154,24 +154,24 @@ func TestABurstRingsADeviceOncePerPace(t *testing.T) {
 		}
 		tick(t, ticker)
 		burst := []rang{{"fcm-ana", "login:" + login, login}, {"fcm-ana", "server", ""}}
-		if got := rung(t, fcm); !slices.Equal(got, burst) {
+		if got := listRung(t, fcm); !slices.Equal(got, burst) {
 			t.Fatalf("the burst rang %v, want %v", got, burst)
 		}
 		if err := ring(t.Context(), f, device, login); err != nil {
 			t.Fatal(err)
 		}
 		want := map[string][2]int64{device + "/" + login: {10_000, 10_000}}
-		if got := pending(t, f, start); !maps.Equal(got, want) {
+		if got := listPending(t, f, start); !maps.Equal(got, want) {
 			t.Errorf("after a ring within the pace, control.db holds %v, want %v", got, want)
 		}
 		time.Sleep(push.Pace - time.Millisecond)
 		tick(t, ticker)
-		if got := rung(t, fcm); len(got) != 2 {
+		if got := listRung(t, fcm); len(got) != 2 {
 			t.Fatalf("a millisecond before the pace ends, FCM rang %v, want nothing more", got)
 		}
 		time.Sleep(time.Millisecond)
 		tick(t, ticker)
-		if got := rung(t, fcm); len(got) != 3 || got[0] != burst[0] {
+		if got := listRung(t, fcm); len(got) != 3 || got[0] != burst[0] {
 			t.Fatalf("once the pace ends, FCM rang %v, want the login's second doorbell", got)
 		}
 	})
@@ -188,7 +188,7 @@ func TestADoorbellSurvivesARestart(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		device := registered(t, before, "ana")
+		device := registerDevice(t, before, "ana")
 		for range 3 {
 			if err := ring(t.Context(), before, device, login); err != nil {
 				t.Fatal(err)
@@ -206,30 +206,30 @@ func TestADoorbellSurvivesARestart(t *testing.T) {
 				t.Error(err)
 			}
 		})
-		_, ticker, fcm := ringer(t, after, log, delivered())
+		_, ticker, fcm := startRinger(t, after, log, answerDelivered())
 		tick(t, ticker)
-		if got, want := rung(t, fcm), []rang{{"fcm-ana", "login:" + login, login}}; !slices.Equal(got, want) {
+		if got, want := listRung(t, fcm), []rang{{"fcm-ana", "login:" + login, login}}; !slices.Equal(got, want) {
 			t.Fatalf("after the restart, FCM rang %v, want the one doorbell rung before it", got)
 		}
 		if err := ring(t.Context(), after, device, login); err != nil {
 			t.Fatal(err)
 		}
 		tick(t, ticker)
-		if got := rung(t, fcm); len(got) != 1 {
+		if got := listRung(t, fcm); len(got) != 1 {
 			t.Errorf("a ring at once after the restart rang %v, want it held to the pace", got)
 		}
 	})
 }
 
-// A ring while the doorbell is being sent gets a doorbell of its own, Pace after the one in flight, which keeps when the
-// first fell due: a change committed during a send is not folded into it.
+// A ring while the doorbell is being sent gets a doorbell of its own, Pace after the one in flight, which keeps when
+// the first fell due: a change committed during a send is not folded into it.
 func TestARingDuringASendGetsItsOwnDoorbell(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		log := sink.New(t)
 		f := control.Open(t)
-		device := registered(t, f, "ana")
-		bells, _, fcm := ringer(t, f, log, delivered(), delivered())
+		device := registerDevice(t, f, "ana")
+		bells, _, fcm := startRinger(t, f, log, answerDelivered(), answerDelivered())
 		ticker := scheduler.MakeTicker(t, f, map[serverv1.DeferredKind]deferred.Handler{
 			serverv1.DeferredKind_DEFERRED_KIND_DOORBELL: func(ctx context.Context, key string, payload []byte) error {
 				if err := ring(ctx, f, device, login); err != nil { // the change, committed during the send
@@ -244,13 +244,13 @@ func TestARingDuringASendGetsItsOwnDoorbell(t *testing.T) {
 		}
 		tick(t, ticker)
 		want := map[string][2]int64{device + "/" + login: {10_000, 0}}
-		if got := pending(t, f, start); !maps.Equal(got, want) {
+		if got := listPending(t, f, start); !maps.Equal(got, want) {
 			t.Fatalf("after a ring during the send, control.db holds %v, want a doorbell Pace later that keeps when "+
 				"the first fell due", got)
 		}
 		time.Sleep(push.Pace)
 		tick(t, ticker)
-		if got := rung(t, fcm); len(got) != 2 {
+		if got := listRung(t, fcm); len(got) != 2 {
 			t.Errorf("FCM rang %v, want the doorbell and the one rung during its send", got)
 		}
 	})
@@ -263,8 +263,8 @@ func TestAFailingDoorbellAgesThroughItsRings(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		log := sink.New(t)
 		f := control.Open(t)
-		device := registered(t, f, "ana")
-		_, ticker, _ := ringer(t, f, log, refused(http.StatusServiceUnavailable), refused(http.StatusServiceUnavailable))
+		device := registerDevice(t, f, "ana")
+		_, ticker, _ := startRinger(t, f, log, answerRefused(http.StatusServiceUnavailable), answerRefused(http.StatusServiceUnavailable))
 		start := time.Now()
 		for range 2 {
 			if err := ring(t.Context(), f, device, ""); err != nil {
@@ -289,13 +289,13 @@ func TestATokenNoInstallTakesIsDropped(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		log := sink.New(t)
 		f := control.Open(t)
-		device := registered(t, f, "ana")
-		_, ticker, _ := ringer(t, f, log, firebase.Send(http.StatusNotFound, firebase.Unregistered))
+		device := registerDevice(t, f, "ana")
+		_, ticker, _ := startRinger(t, f, log, firebase.Send(http.StatusNotFound, firebase.Unregistered))
 		if err := ring(t.Context(), f, device, login); err != nil {
 			t.Fatal(err)
 		}
 		tick(t, ticker)
-		if got := pending(t, f, time.Now()); len(got) != 0 {
+		if got := listPending(t, f, time.Now()); len(got) != 0 {
 			t.Errorf("control.db holds %v, want the doorbell done", got)
 		}
 		for _, table := range []string{"push_registrations", "push_logins"} {
@@ -309,7 +309,7 @@ func TestATokenNoInstallTakesIsDropped(t *testing.T) {
 		if err := ring(t.Context(), f, device, login); err != nil {
 			t.Fatal(err)
 		}
-		if got := pending(t, f, time.Now()); len(got) != 0 {
+		if got := listPending(t, f, time.Now()); len(got) != 0 {
 			t.Errorf("ringing the dropped device scheduled %v, want nothing", got)
 		}
 	})
@@ -319,7 +319,7 @@ func TestATokenNoInstallTakesIsDropped(t *testing.T) {
 func TestRingUserRingsEachOfTheUsersRegisteredDevices(t *testing.T) {
 	t.Parallel()
 	f := control.Open(t)
-	ana, ben := registered(t, f, "ana"), registered(t, f, "ben")
+	ana, ben := registerDevice(t, f, "ana"), registerDevice(t, f, "ben")
 	if err := f.Write(t.Context(), func(tx *sql.Tx) error {
 		q := controldb.New(tx)
 		if err := q.AddDevice(t.Context(), controldb.AddDeviceParams{
@@ -331,7 +331,7 @@ func TestRingUserRingsEachOfTheUsersRegisteredDevices(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	got := pending(t, f, time.Now())
+	got := listPending(t, f, time.Now())
 	if _, ok := got[ana+"/"]; !ok || len(got) != 1 {
 		t.Errorf("control.db holds %v, want ana's registered device's doorbell alone, not ben's %s", got, ben)
 	}
@@ -345,11 +345,11 @@ func TestTheRelayRingsTheLoginItsEndpointNames(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		log := sink.New(t)
 		f := control.Open(t)
-		device := registered(t, f, "ana")
+		device := registerDevice(t, f, "ana")
 		bells := push.NewBells(f, push.Gateways{})
 		logger := logging.New(log)
 		mux := api.NewMux(logger, session.Gate(f))
-		mux.Route(push.Route, push.RelayBytesMax, bells.Relay())
+		mux.Route(push.Route, push.RelayBytesMax, bells.MakeRelay())
 		ts := endpoint.ServeInMemory(t, mux, logger)
 		post := func(secret string) int {
 			res, err := ts.Client().Post(ts.URL+push.Path+secret, "application/octet-stream",
@@ -365,7 +365,7 @@ func TestTheRelayRingsTheLoginItsEndpointNames(t *testing.T) {
 		if code := post(secret + "ana"); code != http.StatusCreated {
 			t.Fatalf("a push to the endpoint answered %d, want 201", code)
 		}
-		if got := pending(t, f, time.Now()); len(got) != 1 || got[device+"/"+login] != [2]int64{0, 0} {
+		if got := listPending(t, f, time.Now()); len(got) != 1 || got[device+"/"+login] != [2]int64{0, 0} {
 			t.Fatalf("control.db holds %v, want the login's doorbell", got)
 		}
 		if code := post(secret + "eve"); code != http.StatusGone {

@@ -32,7 +32,7 @@ func (s *Service) SignIn(ctx context.Context, req apiv1server.SignInRequest) (*a
 	if err != nil {
 		return nil, err
 	}
-	token, err := newToken()
+	token, err := generateToken()
 	if err != nil {
 		return nil, err
 	}
@@ -71,7 +71,7 @@ func (s *Service) SignIn(ctx context.Context, req apiv1server.SignInRequest) (*a
 func (s *Service) keepEmail(ctx context.Context, q *controldb.Queries, user, email string, now time.Time) error {
 	kept := ""
 	if email != "" {
-		kept = EmailDigest(email)
+		kept = HashEmail(email)
 	}
 	changed, err := q.SetUserEmail(ctx, controldb.SetUserEmailParams{ID: user, EmailDigest: kept})
 	if err != nil || changed == 0 {
@@ -132,7 +132,7 @@ var errNotYou = errors.New("the ID token does not name this account: sign in aga
 func (s *Service) DeleteAccount(ctx context.Context, req apiv1server.DeleteAccountRequest) (
 	*apiv1.DeleteAccountResponse, error,
 ) {
-	caller := session.CallerOf(ctx)
+	caller := session.ReadCaller(ctx)
 	who, err := s.check(ctx, req.Provider, req.IdToken, req.Nonce)
 	if err != nil {
 		return nil, err
@@ -149,7 +149,7 @@ func (s *Service) DeleteAccount(ctx context.Context, req apiv1server.DeleteAccou
 		case err != nil:
 			return err
 		case !signedIn:
-			return session.NotSignedIn()
+			return session.RefuseSignedOut()
 		}
 		user, err := q.FindUserBySubject(ctx, controldb.FindUserBySubjectParams{
 			Provider: req.Provider, Subject: digest.Sum(digest.ProviderSubject, who.Subject),
@@ -180,7 +180,7 @@ func (s *Service) DeleteAccount(ctx context.Context, req apiv1server.DeleteAccou
 
 // SignOut signs the calling device out, as Revoke does another.
 func (s *Service) SignOut(ctx context.Context, _ apiv1server.SignOutRequest) (*apiv1.SignOutResponse, error) {
-	caller := session.CallerOf(ctx)
+	caller := session.ReadCaller(ctx)
 	if err := s.revokeDevice(ctx, caller.User, caller.Device); err != nil {
 		return nil, err
 	}

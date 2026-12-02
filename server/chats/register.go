@@ -19,7 +19,7 @@ import (
 func (s *Service) RegisterChats(ctx context.Context, req apiv1server.RegisterChatsRequest) (
 	*apiv1.RegisterChatsResponse, error,
 ) {
-	user := session.CallerOf(ctx).User
+	user := session.ReadCaller(ctx).User
 	err := s.control.Write(ctx, func(tx *sql.Tx) error {
 		q, now := controldb.New(tx), time.Now().UnixMilli()
 		for _, chat := range req.Chats {

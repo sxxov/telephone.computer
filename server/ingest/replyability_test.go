@@ -10,8 +10,8 @@ import (
 	"telephone.computer/shared/sensitive"
 )
 
-// incoming is n window messages from a, the first after the context bundle's one.
-func incoming(n int) []folded {
+// makeIncoming returns n window messages from a, the first after the context bundle's one.
+func makeIncoming(n int) []folded {
 	out := []folded{{id: "c0", sender: "a", text: sensitive.NewText("are you free?"), context: true}}
 	for i := range n {
 		out = append(out, folded{id: "m" + strconv.Itoa(i), sender: "a", sentAt: time.Unix(int64(i), 0),
@@ -33,16 +33,16 @@ func TestReplyabilityCallsReadTheContextAndSplitByTargets(t *testing.T) {
 		// targets and messages per call
 		targets, shown []int
 	}{
-		"one call":           {incoming(3), []int{3}, []int{5}},
-		"two calls past 100": {incoming(150), []int{100, 50}, []int{101, 59}},
+		"one call":           {makeIncoming(3), []int{3}, []int{5}},
+		"two calls past 100": {makeIncoming(150), []int{100, 50}, []int{101, 59}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			entries, owners, _ := replyEntries(w, tc.messages)
 			var targets, shown []int
 			var first llm.ClassifyInput
-			for i, s := range spans(entries, owners) {
-				input, _ := callOf(entries, owners, s)
+			for i, s := range splitSpans(entries, owners) {
+				input, _ := buildCall(entries, owners, s)
 				if i == 0 {
 					first = input
 				}

@@ -16,7 +16,7 @@ import (
 // InviteLink mints an invite link that works until expires: CreateLink's answer, which holds the token and so is the
 // only place the token goes, and the digest control.db keeps of it.
 func InviteLink(expires time.Time) (*apiv1.CreateLinkResponse, string, error) {
-	token, err := newToken()
+	token, err := generateToken()
 	if err != nil {
 		return nil, "", err
 	}

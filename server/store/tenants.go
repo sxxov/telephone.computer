@@ -35,7 +35,7 @@ func NewTenants(dir string) *Tenants {
 
 // Open opens user's tenant file, creating and migrating it if need be (OpenTenant), or shares the handle open already,
 // and returns it with its release, which each holder calls once: the last closes the file and returns what Close did.
-// user is a session's (session.CallerOf), which the gate read from a device row, never a request's field.
+// user is a session's (session.ReadCaller), which the gate read from a device row, never a request's field.
 func (t *Tenants) Open(ctx context.Context, user string) (*database.File, func() error, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()

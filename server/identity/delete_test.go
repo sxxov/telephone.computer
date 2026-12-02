@@ -40,7 +40,7 @@ func deleteAccount(ctx context.Context, s *identity.Service, held, subject strin
 	if err != nil {
 		return err
 	}
-	req, err := deleteAs(subject, nonce(n))
+	req, err := deleteAs(subject, formatNonce(n))
 	if err != nil {
 		return err
 	}
@@ -48,13 +48,13 @@ func deleteAccount(ctx context.Context, s *identity.Service, held, subject strin
 	return err
 }
 
-// userOf is the user whose session is held.
-func userOf(ctx context.Context, s *identity.Service, held string) (string, error) {
+// findUser finds the user whose session is held.
+func findUser(ctx context.Context, s *identity.Service, held string) (string, error) {
 	ctx, err := endpoint.Admit(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, held)
 	if err != nil {
 		return "", err
 	}
-	return session.CallerOf(ctx).User, nil
+	return session.ReadCaller(ctx).User, nil
 }
 
 // join makes user a member of the Space space with role, creating the Space unless it exists, and gives each of
@@ -75,9 +75,9 @@ func join(ctx context.Context, f *database.File, space, user string, role apiv1.
 	})
 }
 
-// held counts what control.db holds of user beyond the deletion log: their users row, devices, push registrations
+// countHeld counts what control.db holds of user beyond the deletion log: their users row, devices, push registrations
 // and memberships.
-func held(f *database.File, user string) (int, error) {
+func countHeld(f *database.File, user string) (int, error) {
 	n := 0
 	for _, c := range []struct{ table, where string }{
 		{"users", "id = ?"},
@@ -94,8 +94,8 @@ func held(f *database.File, user string) (int, error) {
 	return n, nil
 }
 
-// logged reports whether the deletion log names user.
-func logged(ctx context.Context, f *database.File, user string) (bool, error) {
+// isLogged reports whether the deletion log names user.
+func isLogged(ctx context.Context, f *database.File, user string) (bool, error) {
 	var users []string
 	err := f.Read(ctx, func(tx *sql.Tx) (err error) {
 		users, err = controldb.New(tx).ListDeletedUsers(ctx)
@@ -130,11 +130,11 @@ func TestDeletingAnAccountSignsEveryDeviceOutAndLogsIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ana, err := userOf(ctx, s, phone)
+	ana, err := findUser(ctx, s, phone)
 	if err != nil {
 		t.Fatal(err)
 	}
-	ben, err := userOf(ctx, s, other)
+	ben, err := findUser(ctx, s, other)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,11 +144,11 @@ func TestDeletingAnAccountSignsEveryDeviceOutAndLogsIt(t *testing.T) {
 	if err := join(ctx, f, "space", ana, apiv1.Role_ROLE_MEMBER); err != nil {
 		t.Fatal(err)
 	}
-	bens, err := held(f, ben)
+	bens, err := countHeld(f, ben)
 	if err != nil {
 		t.Fatal(err)
 	}
-	seen, err := version(f, "user_id = ?", ben)
+	seen, err := readVersion(f, "user_id = ?", ben)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,22 +161,22 @@ func TestDeletingAnAccountSignsEveryDeviceOutAndLogsIt(t *testing.T) {
 			t.Errorf("a deleted account's session = %v; want refused", err)
 		}
 	}
-	if n, err := held(f, ana); err != nil || n != 0 {
+	if n, err := countHeld(f, ana); err != nil || n != 0 {
 		t.Errorf("control.db holds %d rows of the deleted account (%v); want none", n, err)
 	}
-	if ok, err := logged(ctx, f, ana); err != nil || !ok {
+	if ok, err := isLogged(ctx, f, ana); err != nil || !ok {
 		t.Errorf("the deletion log names the deleted account: %t (%v); want it to", ok, err)
 	}
-	if n, err := held(f, ben); err != nil || n != bens {
+	if n, err := countHeld(f, ben); err != nil || n != bens {
 		t.Errorf("control.db holds %d rows of the other member (%v); want the %d they had", n, err, bens)
 	}
-	if _, err := devices(ctx, s, other); err != nil {
+	if _, err := listDevices(ctx, s, other); err != nil {
 		t.Errorf("the other member's session = %v; want it live", err)
 	}
 	if n, err := count(f, "deferred", "kind = 'doorbell'"); err != nil || n != 1 {
 		t.Errorf("the deletion scheduled %d doorbells (%v); want the other member's device's alone", n, err)
 	}
-	if v, err := version(f, "user_id = ?", ben); err != nil || v <= seen {
+	if v, err := readVersion(f, "user_id = ?", ben); err != nil || v <= seen {
 		t.Errorf("the other member's state version = %d (%v); want past %d, so they learn the member left", v, err, seen)
 	}
 }
@@ -209,7 +209,7 @@ func TestADeletionIsRefusedUnlessTheTokenNamesTheCallerAndTheyOwnNoSpace(t *test
 			if _, err := signIn(ctx, s, "ben", 2); err != nil {
 				t.Fatal(err)
 			}
-			ana, err := userOf(ctx, s, phone)
+			ana, err := findUser(ctx, s, phone)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -232,7 +232,7 @@ func TestADeletionIsRefusedUnlessTheTokenNamesTheCallerAndTheyOwnNoSpace(t *test
 			if after, err := dump(f); err != nil || after != before {
 				t.Errorf("the refused deletion changed control.db (%v):\n%s\nwant:\n%s", err, after, before)
 			}
-			if ok, err := logged(ctx, f, ana); err != nil || ok {
+			if ok, err := isLogged(ctx, f, ana); err != nil || ok {
 				t.Errorf("the deletion log names the account: %t (%v); want not", ok, err)
 			}
 		})
@@ -253,12 +253,12 @@ func TestADeletionAnswersOnceTheBucketHoldsIt(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		ana, err := userOf(ctx, s, phone)
+		ana, err := findUser(ctx, s, phone)
 		if err != nil {
 			t.Fatal(err)
 		}
 		landing.RunDuring(func() {
-			if ok, err := logged(ctx, f, ana); err != nil || !ok {
+			if ok, err := isLogged(ctx, f, ana); err != nil || !ok {
 				t.Errorf("while the call waits for the bucket, the log names the account: %t (%v); want committed", ok,
 					err)
 			}
@@ -273,7 +273,7 @@ func TestADeletionAnswersOnceTheBucketHoldsIt(t *testing.T) {
 			t.Fatalf("DeleteAccount while the bucket lags = %v after %d waits; want the wait's Unavailable after one", err,
 				landing.CountCalls())
 		}
-		if n, err := held(f, ana); err != nil || n != 0 {
+		if n, err := countHeld(f, ana); err != nil || n != 0 {
 			t.Errorf("after the wait's refusal control.db holds %d rows of the account (%v); want the deletion to stand",
 				n, err)
 		}
@@ -292,7 +292,7 @@ func TestSigningInAgainAfterADeletionMakesANewUser(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	old, err := userOf(ctx, s, phone)
+	old, err := findUser(ctx, s, phone)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -303,14 +303,14 @@ func TestSigningInAgainAfterADeletionMakesANewUser(t *testing.T) {
 	if err != nil {
 		t.Fatalf("signing in again after the deletion = %v", err)
 	}
-	user, err := userOf(ctx, s, again)
+	user, err := findUser(ctx, s, again)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if user == old {
 		t.Errorf("signing in again reuses the deleted id %s; want a new one", old)
 	}
-	if ok, err := logged(ctx, f, user); err != nil || ok {
+	if ok, err := isLogged(ctx, f, user); err != nil || ok {
 		t.Errorf("the deletion log names the new user: %t (%v); want not", ok, err)
 	}
 }
@@ -341,14 +341,14 @@ func TestADeletionFromADeviceSignedOutMeanwhileIsRefusedAsSignedOut(t *testing.T
 	if _, err := s.SignOut(out, apiv1server.SignOutRequest{}); err != nil {
 		t.Fatal(err)
 	}
-	req, err := deleteAs("ana", nonce(3))
+	req, err := deleteAs("ana", formatNonce(3))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.DeleteAccount(phoneCtx, req); !errors.Is(err, session.ErrSignIn) {
 		t.Fatalf("DeleteAccount from a device signed out meanwhile = %v; want refused as signed out", err)
 	}
-	if _, err := devices(ctx, s, laptop); err != nil {
+	if _, err := listDevices(ctx, s, laptop); err != nil {
 		t.Errorf("the account's other session = %v; want it live, since nothing was deleted", err)
 	}
 }

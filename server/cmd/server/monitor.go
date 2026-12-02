@@ -64,7 +64,7 @@ func monitorServer(ctx context.Context, args []string, stderr *os.File, logger *
 			}
 		}
 	}()
-	output, readErr := tail(read)
+	output, readErr := readTail(read)
 	err = errors.Join(closed, readErr)
 	var exit *exec.ExitError
 	if waitErr := server.Wait(); waitErr != nil && !errors.As(waitErr, &exit) {
@@ -79,8 +79,8 @@ func monitorServer(ctx context.Context, args []string, stderr *os.File, logger *
 	return server.ProcessState.ExitCode(), err
 }
 
-// tail reads r to its end and returns its last crashBytes.
-func tail(r io.Reader) ([]byte, error) {
+// readTail reads r to its end and returns its last crashBytes.
+func readTail(r io.Reader) ([]byte, error) {
 	buf := make([]byte, 0, 2*crashBytes)
 	for {
 		if len(buf) == cap(buf) {

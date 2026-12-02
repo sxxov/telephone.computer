@@ -34,36 +34,36 @@ const (
 	meRef
 )
 
-func v1Window() ([]string, error) { return stub.ReadLines("testdata/v1-window.txt", meRef+1) }
+func readV1Window() ([]string, error) { return stub.ReadLines("testdata/v1-window.txt", meRef+1) }
 
 var png = []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 1, 2, 3}
 
 // apiKey is the gateway's key: the stubs answer whatever key a request carries.
 var apiKey = sensitive.NewSecret("key")
 
-func at(minute int) time.Time { return time.Date(2026, 10, 3, 9, minute, 0, 0, time.UTC) }
+func stampMinute(minute int) time.Time { return time.Date(2026, 10, 3, 9, minute, 0, 0, time.UTC) }
 
-func text(s string) []ingest.Part { return []ingest.Part{{Text: sensitive.NewText(s)}} }
+func makeText(s string) []ingest.Part { return []ingest.Part{{Text: sensitive.NewText(s)}} }
 
-// sample is the window v1's oracle was printed for: a message to remember, one with a photo of printed text, the
-// owner's reply, and a document no model reads.
-func sample() ingest.Window {
+// makeSample returns the window v1's oracle was printed for: a message to remember, one with a photo of printed text,
+// the owner's reply, and a document no model reads.
+func makeSample() ingest.Window {
 	return ingest.Window{Tenant: "t1", Key: "w1", ChatKey: "chat-1", Remember: "m1",
 		Names: map[string]sensitive.Text{aisha: sensitive.NewText("Aisha"), me: sensitive.NewText("Daniel")},
 		Self:  []string{me},
 		Messages: []ingest.Message{
-			{ID: "m1", Revision: "r1", SentAt: at(30), Sender: aisha, Parts: text(`Dinner at <b>Rasa</b> & 明天见 "7pm"?`)},
-			{ID: "m2", Revision: "r1", SentAt: at(31), Sender: aisha, Parts: []ingest.Part{{Text: sensitive.NewText("menu"),
+			{ID: "m1", Revision: "r1", SentAt: stampMinute(30), Sender: aisha, Parts: makeText(`Dinner at <b>Rasa</b> & 明天见 "7pm"?`)},
+			{ID: "m2", Revision: "r1", SentAt: stampMinute(31), Sender: aisha, Parts: []ingest.Part{{Text: sensitive.NewText("menu"),
 				Media: ingest.Media{Type: "image/png", Bytes: sensitive.NewMedia(png)}}}},
-			{ID: "m3", Revision: "r2", SentAt: at(32), Sender: me, ReplyTo: "m1", Parts: text("ok")},
-			{ID: "m4", Revision: "r1", SentAt: at(33), Sender: aisha, Parts: []ingest.Part{{
+			{ID: "m3", Revision: "r2", SentAt: stampMinute(32), Sender: me, ReplyTo: "m1", Parts: makeText("ok")},
+			{ID: "m4", Revision: "r1", SentAt: stampMinute(33), Sender: aisha, Parts: []ingest.Part{{
 				Media: ingest.Media{Type: "application/pdf", Bytes: sensitive.NewMedia([]byte("%PDF-1.7"))}}}},
 		},
 	}
 }
 
-// prior is the chat's one memory near the window: Aisha told Daniel of a workshop.
-func prior() []ingest.Prior {
+// makePrior returns the chat's one memory near the window: Aisha told Daniel of a workshop.
+func makePrior() []ingest.Prior {
 	return []ingest.Prior{{ID: "P1", Text: `The workshop is on 2026-10-05 <b>"early"</b>`,
 		SpeakerRef: ingest.FormatSenderRef("chat-1", aisha), SubjectRef: ingest.FormatSenderRef("chat-1", me),
 		SourceStart: time.Date(2026, 9, 23, 1, 0, 0, 0, time.UTC),
@@ -82,7 +82,7 @@ const (
 
 func TestProcessAsksWhatV1AskedAndResolvesTheAnswers(t *testing.T) {
 	t.Parallel()
-	v1, err := v1Window()
+	v1, err := readV1Window()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,10 +94,10 @@ func TestProcessAsksWhatV1AskedAndResolvesTheAnswers(t *testing.T) {
 		stub.Post(stub.OpenAIResponsesURL, v1[classifyRequest], stub.AnswerOpenAI(t, luna, replyable)),
 	), apiKey, func(context.Context, llm.Usage) {})
 	var asked []float32
-	got, err := ingest.Process(t.Context(), models, sample(), func(_ context.Context, query []float32) ([]ingest.Prior,
+	got, err := ingest.RunPipeline(t.Context(), models, makeSample(), func(_ context.Context, query []float32) ([]ingest.Prior,
 		error) {
 		asked = query
-		return prior(), nil
+		return makePrior(), nil
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -113,7 +113,7 @@ func TestProcessAsksWhatV1AskedAndResolvesTheAnswers(t *testing.T) {
 			Sources: []ingest.Source{{Message: "m1", Revision: "r1"}}, Speaker: v1[aishaRef], Subject: v1[meRef],
 			Supersedes:  []string{"P1"},
 			Calendar:    []ingest.Entry{{Kind: llm.CalendarDate, Previous: "e1", FromDate: "2026-10-10", ToDate: "2026-10-11"}},
-			SourceStart: at(30), SourceEnd: at(30).Add(time.Millisecond), Vector: unit}},
+			SourceStart: stampMinute(30), SourceEnd: stampMinute(30).Add(time.Millisecond), Vector: unit}},
 		Counts: ingest.Counts{MediaSkipped: 1, Rejected: map[llm.AdmitReason]int{llm.CitationNotAdmitted: 1},
 			Targets: 2, WithoutText: 1, Foreign: 1},
 	}
@@ -126,15 +126,15 @@ func TestProcessAsksWhatV1AskedAndResolvesTheAnswers(t *testing.T) {
 // skips media it refuses; a window of nothing but such media makes no other call.
 func TestProcessFailsOnlyWhatTheProviderCannotDo(t *testing.T) {
 	t.Parallel()
-	v1, err := v1Window()
+	v1, err := readV1Window()
 	if err != nil {
 		t.Fatal(err)
 	}
 	photo := ingest.Window{Tenant: "t1", Key: "w2", ChatKey: "chat-1", Messages: []ingest.Message{{ID: "m1",
-		SentAt: at(30), Sender: aisha, Parts: []ingest.Part{{Media: ingest.Media{Type: "image/png",
+		SentAt: stampMinute(30), Sender: aisha, Parts: []ingest.Part{{Media: ingest.Media{Type: "image/png",
 			Bytes: sensitive.NewMedia(png)}}}}}}
 	untyped := ingest.Window{Tenant: "t1", Key: "w3", ChatKey: "chat-1", Messages: []ingest.Message{{ID: "m1",
-		SentAt: at(30), Sender: aisha, Parts: []ingest.Part{{Media: ingest.Media{
+		SentAt: stampMinute(30), Sender: aisha, Parts: []ingest.Part{{Media: ingest.Media{
 			Bytes: sensitive.NewMedia([]byte("%PDF-1.7"))}}}}}}
 	for name, tc := range map[string]struct {
 		window  ingest.Window
@@ -147,7 +147,7 @@ func TestProcessFailsOnlyWhatTheProviderCannotDo(t *testing.T) {
 		"a spend limit fails the window": {window: photo, kind: llm.SpendLimited, answers: []stub.Exchange{
 			stub.Post(stub.OpenAIResponsesURL, v1[describeRequest], stub.Response{Status: http.StatusTooManyRequests,
 				Body: stub.Body(`{"error":{"code":"insufficient_quota"}}`)})}},
-		"two unusable extractions fail the window": {window: sample(), kind: llm.InvalidOutput,
+		"two unusable extractions fail the window": {window: makeSample(), kind: llm.InvalidOutput,
 			answers: []stub.Exchange{
 				stub.Post(stub.OpenAIResponsesURL, v1[describeRequest], stub.AnswerOpenAI(t, luna, `{"text":"OPEN 9-5"}`)),
 				stub.Post(stub.OpenAIEmbeddingsURL, v1[queryRequest], stub.AnswerOpenAIEmbeddings(t, embedModel, 1, llm.EmbedDims)),
@@ -158,9 +158,9 @@ func TestProcessFailsOnlyWhatTheProviderCannotDo(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			models := llm.New(stub.New(t, tc.answers...), apiKey, func(context.Context, llm.Usage) {})
-			_, err := ingest.Process(t.Context(), models, tc.window, func(context.Context, []float32) ([]ingest.Prior,
+			_, err := ingest.RunPipeline(t.Context(), models, tc.window, func(context.Context, []float32) ([]ingest.Prior,
 				error) {
-				return prior(), nil
+				return makePrior(), nil
 			})
 			if kind := llm.ReadFailureKind(err); kind != tc.kind {
 				t.Errorf("Process failed as %s (%v), want %s", kind, err, tc.kind)
@@ -175,8 +175,8 @@ func TestAWindowItsCallerLeftFailsAsAborted(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	models := llm.New(stub.New(t), apiKey, func(context.Context, llm.Usage) {})
-	_, err := ingest.Process(ctx, models, sample(), func(context.Context, []float32) ([]ingest.Prior, error) {
-		return prior(), nil
+	_, err := ingest.RunPipeline(ctx, models, makeSample(), func(context.Context, []float32) ([]ingest.Prior, error) {
+		return makePrior(), nil
 	})
 	var f *llm.Failure
 	if !errors.As(err, &f) || f.Kind != llm.Timeout || !f.Retryable || f.Code != "aborted" ||
@@ -188,7 +188,7 @@ func TestAWindowItsCallerLeftFailsAsAborted(t *testing.T) {
 // The tenant store's error, which may quote what it read, leaves Process redacted, and still says what it was.
 func TestAContextErrorLeavesProcessRedacted(t *testing.T) {
 	t.Parallel()
-	v1, err := v1Window()
+	v1, err := readV1Window()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -197,7 +197,7 @@ func TestAContextErrorLeavesProcessRedacted(t *testing.T) {
 		stub.Post(stub.OpenAIEmbeddingsURL, v1[queryRequest], stub.AnswerOpenAIEmbeddings(t, embedModel, 1, llm.EmbedDims)),
 	), apiKey, func(context.Context, llm.Usage) {})
 	stored := fmt.Errorf("read %q: %w", sink.Sentinel, context.DeadlineExceeded)
-	_, err = ingest.Process(t.Context(), models, sample(), func(context.Context, []float32) ([]ingest.Prior, error) {
+	_, err = ingest.RunPipeline(t.Context(), models, makeSample(), func(context.Context, []float32) ([]ingest.Prior, error) {
 		return nil, stored
 	})
 	if printed := fmt.Sprintf("%v %+v %#v", err, err, err); strings.Contains(printed, sink.Sentinel) ||

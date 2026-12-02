@@ -136,11 +136,11 @@ type Counts struct {
 	Targets, WithoutText, Foreign, Duplicate, Unanswered int
 }
 
-// Process runs the pipeline over w (RFC §7.5): media to text, the window's embedding and its prior memories, one
+// RunPipeline runs the pipeline over w (RFC §7.5): media to text, the window's embedding and its prior memories, one
 // extract_window call, whose memories the gateway checks, the new memories' embeddings, and classify_replyability. A
 // failed call fails the window with the gateway's error, a *llm.Failure the caller reads with llm.ReadFailureKind: a
 // spend limit defers the window (C143), and the device sends it again.
-func Process(ctx context.Context, models *llm.Gateway, w Window, recall ContextFn) (Result, error) {
+func RunPipeline(ctx context.Context, models *llm.Gateway, w Window, recall ContextFn) (Result, error) {
 	model, prompt := models.ReadRevision(llm.ExtractWindow)
 	result := Result{Model: model, Prompt: prompt, Counts: Counts{Rejected: map[llm.AdmitReason]int{}}}
 	messages, skipped, err := normalize(ctx, models, w)
@@ -164,8 +164,8 @@ func call(w Window, step string) llm.Call { return llm.Call{Tenant: w.Tenant, Ke
 // often succeeds, and a second failure fails the window, so a bad window costs at most two calls a step.
 const attempts = 2
 
-// retried makes a call until it answers, or fails other than with an unusable answer, or attempts run out.
-func retried(do func(attempt int) error) error {
+// retryCall makes a call until it answers, or fails other than with an unusable answer, or attempts run out.
+func retryCall(do func(attempt int) error) error {
 	var err error
 	for attempt := 1; attempt <= attempts; attempt++ {
 		err = do(attempt)

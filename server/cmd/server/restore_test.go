@@ -31,10 +31,10 @@ const (
 	keptUser    = "00000000-0000-4000-8000-0000000000c1"
 )
 
-// lostHost makes dir the data directory of a host about to be lost, and copies it into the replica in bucket:
+// prepareLostHost makes dir the data directory of a host about to be lost, and copies it into the replica in bucket:
 // control.db, whose deletion log names deletedUser, and the tenant files of deletedUser, whose erasure had not reached
 // the bucket, and of keptUser, each holding a row.
-func lostHost(ctx context.Context, dir, bucket string) error {
+func prepareLostHost(ctx context.Context, dir, bucket string) error {
 	v := disk.Volume{Users: []string{deletedUser, keptUser}, Deleted: []string{deletedUser}}
 	if err := v.Build(ctx, dir); err != nil {
 		return err
@@ -50,13 +50,13 @@ func TestRemovedAccessStaysRemovedWhenTheHostIsLost(t *testing.T) {
 	t.Parallel()
 	bucket := t.TempDir()
 	dev := map[string]string{"DEV_SIGN_IN_KEY": sink.Sentinel}
-	url, stop, err := boot(environment(t.TempDir(), bucket, dev), io.Discard)
+	url, stop, err := boot(buildEnvironment(t.TempDir(), bucket, dev), io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}
 	sessions := make([]*http.Client, 3) // the phone's, the lost device's, and a spare one's
 	for i := range sessions {
-		req, err := devSignIn("agent-1")
+		req, err := signInDev("agent-1")
 		if err != nil {
 			t.Fatal(errors.Join(err, stop()))
 		}
@@ -94,7 +94,7 @@ func TestRemovedAccessStaysRemovedWhenTheHostIsLost(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	url, stop, err = boot(environment(t.TempDir(), bucket, dev), io.Discard)
+	url, stop, err = boot(buildEnvironment(t.TempDir(), bucket, dev), io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +106,7 @@ func TestRemovedAccessStaysRemovedWhenTheHostIsLost(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	url, stop, err = boot(environment(t.TempDir(), bucket, dev), io.Discard)
+	url, stop, err = boot(buildEnvironment(t.TempDir(), bucket, dev), io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,18 +129,18 @@ func TestRemovedAccessStaysRemovedWhenTheHostIsLost(t *testing.T) {
 // its last copy, and so does the next boot on that volume; a server that never restored lets the same token sign in.
 func TestABootThatRestoredRefusesTokensIssuedBeforeIt(t *testing.T) {
 	t.Parallel()
-	req, err := devSignIn("agent-1") // issued now, before any boot below
+	req, err := signInDev("agent-1") // issued now, before any boot below
 	if err != nil {
 		t.Fatal(err)
 	}
 	bucket := t.TempDir()
-	if err := lostHost(t.Context(), t.TempDir(), bucket); err != nil {
+	if err := prepareLostHost(t.Context(), t.TempDir(), bucket); err != nil {
 		t.Fatal(err)
 	}
 	dev := map[string]string{"DEV_SIGN_IN_KEY": sink.Sentinel}
 	restored := t.TempDir()
 	for _, boots := range []string{"the boot that restored", "the next boot on its volume"} {
-		url, stop, err := boot(environment(restored, bucket, dev), io.Discard)
+		url, stop, err := boot(buildEnvironment(restored, bucket, dev), io.Discard)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -153,7 +153,7 @@ func TestABootThatRestoredRefusesTokensIssuedBeforeIt(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	url, stop, err := boot(environment(t.TempDir(), t.TempDir(), dev), io.Discard)
+	url, stop, err := boot(buildEnvironment(t.TempDir(), t.TempDir(), dev), io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -168,11 +168,11 @@ func TestABootThatRestoredRefusesTokensIssuedBeforeIt(t *testing.T) {
 func TestABootOnANewVolumeRestoresAndKeepsDeletedUsersDeleted(t *testing.T) {
 	t.Parallel()
 	bucket := t.TempDir()
-	if err := lostHost(t.Context(), t.TempDir(), bucket); err != nil {
+	if err := prepareLostHost(t.Context(), t.TempDir(), bucket); err != nil {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	env := environment(dir, bucket, nil)
+	env := buildEnvironment(dir, bucket, nil)
 	var log strings.Builder
 	ctx, cancel := context.WithCancel(t.Context())
 	addrs, done := make(chan net.Addr, 1), make(chan error, 1)
