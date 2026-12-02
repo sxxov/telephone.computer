@@ -1,6 +1,9 @@
 package swiftlint
 
-import "telephone.computer/tools/tickets/id"
+import (
+	"telephone.computer/tools/lint"
+	"telephone.computer/tools/tickets/id"
+)
 
 // commentRules hold proposal 0029's rule 4 in Swift, the shapes a comment that says what instead of why takes: a
 // ticket's id, a status note, and a value restated from the code under it. A bare citation of a locked decision
@@ -14,13 +17,11 @@ var commentRules = []Rule{
 		Message: "A comment names no ticket: the ticket holds the work and the commit body its record; a locked " +
 			"decision may be cited (proposal 0029)",
 	},
-	// A status goes stale the day it is met, and nothing then finds the comment. SwiftLint's own todo rule refuses
-	// every TODO and FIXME.
+	// SwiftLint's own todo rule refuses every TODO and FIXME.
 	{
-		ID:   "status_in_comment",
-		Name: "Status in comment",
-		Regex: `(?i)\bnot (?:built yet|yet built)\b|\b(?:the owner|we) (?:has|have) yet to\b|\bfor now\b` +
-			`|\bwaits? for the owner\b`,
+		ID:         "status_in_comment",
+		Name:       "Status in comment",
+		Regex:      lint.StatusPattern,
 		MatchKinds: ruleComments,
 		Message:    "A comment states no status, which goes stale: the ticket holds it (proposal 0029)",
 	},

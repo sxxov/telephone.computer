@@ -133,7 +133,7 @@ custom_rules:
   status_in_comment:
     name: Status in comment
     regex: |-
-      (?i)\bnot (?:built yet|yet built)\b|\b(?:the owner|we) (?:has|have) yet to\b|\bfor now\b|\bwaits? for the owner\b
+      (?i)\bnot (?:built yet|yet built)\b|\b(?:the owner|we) (?:has|have) yet to\b|\bfor now\b|\bwaits? (?:for|on) (?:the owner|a ruling|proposal)\b
     match_kinds: [comment, doccomment, comment.mark, comment.url, doccomment.field]
     message: 'A comment states no status, which goes stale: the ticket holds it (proposal 0029)'
     severity: error

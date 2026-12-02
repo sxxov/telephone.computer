@@ -10,6 +10,7 @@ struct Comments {
     // Not built yet: the retry. // want "states no status"
     // The owner has yet to confirm the size. // want "states no status"
     // For now the list is fixed. // want "states no status"
+    // Waits for proposal 0031. // want "states no status"
     let list = [1]
 
     // Waits 300 ms between sends. // want "never a value"
