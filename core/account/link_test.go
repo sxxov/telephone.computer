@@ -1,4 +1,4 @@
-package core
+package account
 
 import (
 	"context"
@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"maps"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -22,59 +23,12 @@ import (
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/bridge"
 	"telephone.computer/core/harness/network"
+	"telephone.computer/core/store"
 	"telephone.computer/shared/canon"
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/harness/templates"
 	"telephone.computer/shared/logging"
 )
-
-// script is a login process whose every call the test answers, as a connector's would be: each call the core makes
-// arrives on calls, and returns what the test sends on replies, or its context's error once that ends. A deaf script
-// waits for the test's reply whatever its context, as a connector does that finishes linking after it is canceled.
-type script struct {
-	calls    chan call
-	replies  chan reply
-	canceled atomic.Int32
-	deaf     bool
-}
-
-// call is one call the core made to a login process, with the values it submitted.
-type call struct {
-	method string
-	values map[string]string
-}
-
-// reply is a login process's answer to a call.
-type reply struct {
-	step *bridgev2.LoginStep
-	err  error
-}
-
-var (
-	_ bridgev2.LoginProcessDisplayAndWait = (*script)(nil)
-	_ bridgev2.LoginProcessUserInput      = (*script)(nil)
-	_ bridgev2.LoginProcessCookies        = (*script)(nil)
-)
-
-func newScript() *script { return &script{calls: make(chan call), replies: make(chan reply)} }
-
-func (s *script) invoke(ctx context.Context, method string, values map[string]string) (*bridgev2.LoginStep, error) {
-	select {
-	case s.calls <- call{method: method, values: values}:
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	}
-	done := ctx.Done()
-	if s.deaf {
-		done = nil
-	}
-	select {
-	case r := <-s.replies:
-		return r.step, r.err
-	case <-done:
-		return nil, ctx.Err()
-	}
-}
 
 // remote is a linked login's client: it counts the times bridgev2 logs it out of the network.
 type remote struct {
@@ -87,59 +41,20 @@ func (r *remote) LogoutRemote(context.Context) { r.loggedOut.Add(1) }
 // Disconnect has nothing to end: the client has no connection.
 func (r *remote) Disconnect() {}
 
-func (s *script) Start(ctx context.Context) (*bridgev2.LoginStep, error) {
-	return s.invoke(ctx, "start", nil)
-}
-
-func (s *script) Wait(ctx context.Context) (*bridgev2.LoginStep, error) {
-	return s.invoke(ctx, "wait", nil)
-}
-
-func (s *script) SubmitUserInput(ctx context.Context, values map[string]string) (*bridgev2.LoginStep, error) {
-	return s.invoke(ctx, "input", values)
-}
-
-func (s *script) SubmitCookies(ctx context.Context, values map[string]string) (*bridgev2.LoginStep, error) {
-	return s.invoke(ctx, "cookies", values)
-}
-
-func (s *script) Cancel() { s.canceled.Add(1) }
-
-// expectCall has the core's next call to s be method, and replies to it with step and err.
-func (s *script) expectCall(t *testing.T, method string, step *bridgev2.LoginStep, err error) call {
-	got := <-s.calls
-	if got.method != method {
-		t.Fatalf("the core called %s; want %s", got.method, method)
-	}
-	s.replies <- reply{step: step, err: err}
-	return got
-}
-
-// checkIdle fails t if the core is calling s, once every goroutine in the bubble waits.
-func (s *script) checkIdle(t *testing.T) {
-	synctest.Wait()
-	select {
-	case got := <-s.calls:
-		t.Fatalf("the core called %s with %d values; want no call", got.method, len(got.values))
-	default:
-	}
-}
-
 // flow is the test network's one login flow, as LoginFlows keys it.
 const flow = "testnet/code"
 
-// startLinking returns a core running a network whose one flow's logins are each made by process, and what stops it.
-// Its log goes to log.
-func startLinking(t *testing.T, log io.Writer, process func() bridgev2.LoginProcess) (*Core, func()) {
-	c := New(nil, nil, nil)
-	c.log = logging.New(log)
-	if _, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir()}); err != nil {
+// startLinking returns the account service over a bridge running a network whose one flow's logins are each made by
+// process, and what stops them. Its log goes to log.
+func startLinking(t *testing.T, log io.Writer, process func() bridgev2.LoginProcess) (*Service, func()) {
+	s, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "core.sqlite"))
+	if err != nil {
 		t.Fatal(err)
 	}
 	testnet := &network.Connector{ID: "testnet", Flows: []bridgev2.LoginFlow{{ID: "code", Name: "Pairing code",
 		Description: "Type a code into the app"}}, Login: func(string) bridgev2.LoginProcess { return process() },
 		Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return &remote{} }}
-	built, err := bridge.Build(templates.Empty.Open(t), bridge.New(c.store.Load(), t.TempDir(), logging.New(io.Discard)), testnet,
+	built, err := bridge.Build(templates.Empty.Open(t), bridge.New(s, t.TempDir(), logging.New(io.Discard)), testnet,
 		&bridgeconfig.BridgeConfig{}, logging.New(io.Discard))
 	if err != nil {
 		t.Fatal(err)
@@ -148,12 +63,13 @@ func startLinking(t *testing.T, log io.Writer, process func() bridgev2.LoginProc
 	if err != nil {
 		t.Fatal(err)
 	}
-	c.bridge.Store(br.Bridge)
+	c := New(func() (*bridgev2.Bridge, error) { return br.Bridge, nil }, logging.New(log))
 	return c, func() {
-		if err := c.Close(); err != nil {
+		c.Close()
+		br.Stop()
+		if err := s.Close(); err != nil {
 			t.Error(err)
 		}
-		br.Stop()
 	}
 }
 
@@ -166,7 +82,7 @@ type observer struct {
 }
 
 // observe follows the login in the background.
-func observe(c *Core, key string) *observer {
+func observe(c *Service, key string) *observer {
 	o := &observer{ended: make(chan error, 1)}
 	go func() {
 		o.ended <- c.ObserveLogin(context.Background(), &corev1.ObserveLoginRequest{LoginKey: key},
@@ -233,7 +149,7 @@ func (o *observer) end(t *testing.T) error {
 	}
 }
 
-func submit(t *testing.T, c *Core, key, step string, values map[string]string) bool {
+func submit(t *testing.T, c *Service, key, step string, values map[string]string) bool {
 	var inputs []*corev1.LoginInput
 	for _, id := range slices.Sorted(maps.Keys(values)) {
 		inputs = append(inputs, &corev1.LoginInput{Id: id, Value: values[id]})
@@ -246,7 +162,7 @@ func submit(t *testing.T, c *Core, key, step string, values map[string]string) b
 	return response.GetAccepted() != nil
 }
 
-func start(t *testing.T, c *Core) string {
+func start(t *testing.T, c *Service) string {
 	started, err := c.StartLogin(t.Context(), &corev1.StartLoginRequest{FlowKey: flow})
 	if err != nil {
 		t.Fatal(err)
@@ -366,19 +282,6 @@ func TestALoginShowsEachCodeUntilItLinks(t *testing.T) {
 	})
 }
 
-// cookiesOnly is a login process that asks only for cookies, as mautrix-meta's does: it has no user input step.
-type cookiesOnly struct{ s *script }
-
-var _ bridgev2.LoginProcessCookies = cookiesOnly{}
-
-func (p cookiesOnly) Start(ctx context.Context) (*bridgev2.LoginStep, error) { return p.s.Start(ctx) }
-
-func (p cookiesOnly) SubmitCookies(ctx context.Context, values map[string]string) (*bridgev2.LoginStep, error) {
-	return p.s.SubmitCookies(ctx, values)
-}
-
-func (p cookiesOnly) Cancel() { p.s.Cancel() }
-
 // cancels bounds the logins the race below runs, so the goroutine that drives each meets the accepted values and the
 // cancel both ways around.
 const cancels = 64
@@ -470,77 +373,18 @@ func TestACookiesStepReachesTheAppWhole(t *testing.T) {
 	})
 }
 
-// A login fails, and its process is canceled, when its connector fails it, gives no step, takes too long, or gives a
-// step the apps do not draw: a passkey, client HTTP, or a display of a kind with no type. The connector's own message
-// is shown when it gives one for the user (bridgev2.RespError); otherwise the core's, so an error's text never
-// reaches the screen or the log.
-func TestALoginFailsWhenItsConnectorCannotGoOn(t *testing.T) {
-	t.Parallel()
-	for name, tc := range map[string]struct {
-		step    *bridgev2.LoginStep
-		err     error
-		timeout bool
-		message string
-	}{
-		"the connector's message": {err: bridgev2.RespError{ErrCode: "X.RATE", Err: "Try again later"},
-			message: "Try again later"},
-		"an error for no user": {err: fmt.Errorf("pairing %s: %w", sink.Sentinel, io.EOF),
-			message: failedNetwork},
-		"no step":  {message: failedNetwork},
-		"too long": {timeout: true, message: failedTimeout},
-		"a passkey": {step: &bridgev2.LoginStep{Type: bridgev2.LoginStepTypeWebAuthn, StepID: "passkey",
-			WebAuthnParams: &bridgev2.LoginWebAuthnParams{URL: "https://example.com"}}, message: failedPasskey},
-		"client HTTP": {step: &bridgev2.LoginStep{Type: bridgev2.LoginStepTypeClientHTTP, StepID: "http",
-			ClientHTTPParams: &bridgev2.LoginClientHTTPParams{URL: "https://example.com"}}, message: failedStep},
-		"an unknown display": {step: &bridgev2.LoginStep{Type: bridgev2.LoginStepTypeDisplayAndWait, StepID: "hologram",
-			DisplayAndWaitParams: &bridgev2.LoginDisplayAndWaitParams{Type: "hologram", Data: sink.Sentinel}},
-			message: failedStep},
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			synctest.Test(t, func(t *testing.T) {
-				log := sink.New(t)
-				s := newScript()
-				c, stop := startLinking(t, log, func() bridgev2.LoginProcess { return s })
-				defer stop()
-				key := start(t, c)
-				o := observe(c, key)
-				if tc.timeout {
-					<-s.calls
-					time.Sleep(loginLife)
-				} else {
-					s.expectCall(t, "start", tc.step, tc.err)
-				}
-				if failed := o.readShown(t).GetKind().GetFailed(); failed.GetMessage() != tc.message {
-					t.Errorf("the login ended with %v; want Failed with %q", o.readShown(t), tc.message)
-				}
-				if err := o.end(t); err != nil {
-					t.Errorf("ObserveLogin ended with %v; want nil after the last row", err)
-				}
-				if n := s.canceled.Load(); n != 1 {
-					t.Errorf("the failed login's process was canceled %d times; want once", n)
-				}
-				sink.Clean(t, log, sink.FormatLine(slog.LevelWarn, "a login failed"))
-			})
-		})
-	}
-}
-
-// A login ends, and its process is canceled once the connector's step returns, when the user cancels it, when its flow
 // starts again, and when the core closes, which waits for it. Its screen's row goes, and its stream ends.
 func TestALoginEndsWhenCanceledRestartedOrClosed(t *testing.T) {
 	t.Parallel()
-	for name, end := range map[string]func(t *testing.T, c *Core, key string){
-		"canceled": func(t *testing.T, c *Core, key string) {
+	for name, end := range map[string]func(t *testing.T, c *Service, key string){
+		"canceled": func(t *testing.T, c *Service, key string) {
 			if _, err := c.CancelLogin(t.Context(), &corev1.CancelLoginRequest{LoginKey: key}); err != nil {
 				t.Fatal(err)
 			}
 		},
-		"restarted": func(t *testing.T, c *Core, _ string) { start(t, c) },
-		"closed": func(t *testing.T, c *Core, _ string) {
-			if err := c.Close(); err != nil {
-				t.Fatal(err)
-			}
+		"restarted": func(t *testing.T, c *Service, _ string) { start(t, c) },
+		"closed": func(t *testing.T, c *Service, _ string) {
+			c.Close()
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -589,30 +433,29 @@ func TestALoginEndsWhenCanceledRestartedOrClosed(t *testing.T) {
 func TestALoginLinkedAfterItEndedIsKeptOnlyIfTheUserDidNotCancelIt(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
-		end      func(t *testing.T, c *Core, key string) (wait func()) // nil lets the login's time run out
+		end      func(t *testing.T, c *Service, key string) (wait func()) // nil lets the login's time run out
 		unlinked bool
 		shown    bool
 	}{
-		"canceled": {unlinked: true, end: func(t *testing.T, c *Core, key string) func() {
+		"canceled": {unlinked: true, end: func(t *testing.T, c *Service, key string) func() {
 			if _, err := c.CancelLogin(t.Context(), &corev1.CancelLoginRequest{LoginKey: key}); err != nil {
 				t.Fatal(err)
 			}
 			return func() {}
 		}},
-		"restarted": {unlinked: true, end: func(t *testing.T, c *Core, _ string) func() {
+		"restarted": {unlinked: true, end: func(t *testing.T, c *Service, _ string) func() {
 			start(t, c)
 			return func() {}
 		}},
 		"too long": {shown: true}, // no end: the login's time runs out
-		"closed": {end: func(t *testing.T, c *Core, _ string) func() {
-			closed := make(chan error, 1)
-			go func() { closed <- c.Close() }()
+		"closed": {end: func(t *testing.T, c *Service, _ string) func() {
+			closed := make(chan struct{})
+			go func() {
+				c.Close()
+				close(closed)
+			}()
 			synctest.Wait()
-			return func() {
-				if err := <-closed; err != nil {
-					t.Error(err)
-				}
-			}
+			return func() { <-closed }
 		}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -622,7 +465,10 @@ func TestALoginLinkedAfterItEndedIsKeptOnlyIfTheUserDidNotCancelIt(t *testing.T)
 				s.deaf = true
 				c, stop := startLinking(t, io.Discard, func() bridgev2.LoginProcess { return s })
 				defer stop()
-				br := c.bridge.Load()
+				br, err := c.loadBridge()
+				if err != nil {
+					t.Fatal(err)
+				}
 				key := start(t, c)
 				o := observe(c, key)
 				s.expectCall(t, "start", &bridgev2.LoginStep{Type: bridgev2.LoginStepTypeDisplayAndWait, StepID: "code",

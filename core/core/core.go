@@ -16,6 +16,7 @@ import (
 
 	"maunium.net/go/mautrix/bridgev2"
 
+	"telephone.computer/core/account"
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/bridge"
 	"telephone.computer/core/host"
@@ -36,7 +37,6 @@ var logOutput io.Writer = io.Discard
 // Core implements the core API. Its methods are safe to call concurrently.
 type Core struct {
 	// The stubs fail each method Core does not define with errors.ErrUnsupported, so an app sees the gap at once.
-	corev1.UnimplementedAccountService
 	corev1.UnimplementedInboxService
 	corev1.UnimplementedChatService
 	corev1.UnimplementedContactService
@@ -70,8 +70,8 @@ type Core struct {
 	// transport carries the core's calls to our server: the one New was given.
 	transport http.RoundTripper
 	life      lifecycle
-	// logins is the logins in progress, which StartLogin starts: in memory alone.
-	logins logins
+	// links serves AccountService.
+	links *account.Service
 }
 
 // New creates the process's core, which reaches the app through host and our server through transport: shared/direct's,
@@ -86,7 +86,8 @@ func New(host corev1.PlatformHostService, transport http.RoundTripper, network *
 	}
 	c.life.turn = make(chan struct{}, 1)
 	c.life.sent.stops = map[context.Context]context.CancelCauseFunc{}
-	c.Services = corev1.Services{Account: c, Inbox: c, Chat: c, Contact: c, Lifecycle: c, Message: c, Suggestion: c}
+	c.links = account.New(c.loadBridge, c.log)
+	c.Services = corev1.Services{Account: c.links, Inbox: c, Chat: c, Contact: c, Lifecycle: c, Message: c, Suggestion: c}
 	return c
 }
 
@@ -130,7 +131,7 @@ func (c *Core) Close() error {
 	c.life.searchRebuild.stop(context.Background())
 	c.life.uploads.stop(context.Background())
 	c.life.passes.Wait()
-	c.endLogins()
+	c.links.Close()
 	if c.network != nil {
 		c.matrix.Store(nil)
 		if br := c.bridge.Swap(nil); br != nil {
@@ -223,4 +224,14 @@ func (c *Core) listNetworkNames() map[string]string {
 	}
 	name := br.Network.GetName()
 	return map[string]string{name.NetworkID: name.DisplayName}
+}
+
+// loadBridge returns the network's bridge, or ErrNotStarted while there is none: before Start, and in a build without
+// a network.
+func (c *Core) loadBridge() (*bridgev2.Bridge, error) {
+	br := c.bridge.Load()
+	if br == nil {
+		return nil, ErrNotStarted
+	}
+	return br, nil
 }

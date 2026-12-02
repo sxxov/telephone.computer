@@ -32,7 +32,7 @@ func TestTheCoreLinksWhatsAppByPairingCodeThroughTheGenericSteps(t *testing.T) {
 				t.Error(err)
 			}
 		}()
-		flows, err := c.LoginFlows(t.Context(), &corev1.LoginFlowsRequest{})
+		flows, err := c.Services.Account.LoginFlows(t.Context(), &corev1.LoginFlowsRequest{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -42,7 +42,7 @@ func TestTheCoreLinksWhatsAppByPairingCodeThroughTheGenericSteps(t *testing.T) {
 				flow = f.GetKey()
 			}
 		}
-		started, err := c.StartLogin(t.Context(), &corev1.StartLoginRequest{FlowKey: flow})
+		started, err := c.Services.Account.StartLogin(t.Context(), &corev1.StartLoginRequest{FlowKey: flow})
 		if err != nil {
 			t.Fatalf("StartLogin of %q from %v: %v", flow, flows, err)
 		}
@@ -53,7 +53,7 @@ func TestTheCoreLinksWhatsAppByPairingCodeThroughTheGenericSteps(t *testing.T) {
 		if len(fields) != 1 || fields[0].GetType() != corev1.LoginFieldType_LOGIN_FIELD_TYPE_PHONE_NUMBER {
 			t.Fatalf("the login started with %v; want a step asking for the number", asked)
 		}
-		submitted, err := c.SubmitLoginStep(t.Context(), &corev1.SubmitLoginStepRequest{LoginKey: started.LoginKey,
+		submitted, err := c.Services.Account.SubmitLoginStep(t.Context(), &corev1.SubmitLoginStepRequest{LoginKey: started.LoginKey,
 			StepKey: asked.GetKey(), Inputs: []*corev1.LoginInput{{Id: fields[0].GetId(), Value: "+" + user}}})
 		if err != nil || submitted.GetAccepted() == nil {
 			t.Fatalf("the number gave %v, %v; want it accepted", submitted, err)
@@ -87,7 +87,7 @@ func follow(c *core.Core, key string) <-chan *corev1.LoginStep {
 	steps := make(chan *corev1.LoginStep, 8)
 	go func() {
 		defer close(steps)
-		_ = c.ObserveLogin(context.Background(), &corev1.ObserveLoginRequest{LoginKey: key},
+		_ = c.Services.Account.ObserveLogin(context.Background(), &corev1.ObserveLoginRequest{LoginKey: key},
 			func(update *corev1.ObserveLoginResponse) error {
 				// The login shows one row at a time, so each update's last row is what the screen shows.
 				if rows := update.GetRows(); len(rows) > 0 {
