@@ -50,8 +50,8 @@ type Config struct {
 	// Reports is where error reports go (server/sentry).
 	Reports Reports
 	// PaymentBypass pays for every Space from its creation, with no end: RFC §7.7's payment bypass, which only dev and
-	// staging may turn on, until billing lands. It checks no account's own id yet, since RegisterChats, which carries
-	// one, is not built, so it may be on only while the server offers neither Apple nor Google.
+	// staging may turn on. It checks no account's own id, so it may be on only while the server offers neither Apple
+	// nor Google.
 	PaymentBypass bool
 	// Billing is which stores sell Spaces to this server's users.
 	Billing StoreBilling
