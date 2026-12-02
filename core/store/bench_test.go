@@ -232,7 +232,7 @@ func BenchmarkChatBarReadAgainWithNoChange(b *testing.B) {
 	}
 }
 
-// walFrame is the size of one WAL frame of core.sqlite: a 4096-byte page and its 24-byte header.
+// walFrame is the size of one WAL frame of core.sqlite: a page and its frame header.
 const walFrame = 4096 + 24
 
 // writeArrival writes one message to seedKey's chat in a transaction of its own, as the bridge writes a message as it
