@@ -14,7 +14,7 @@ import (
 	"telephone.computer/shared/window"
 )
 
-// ProbeHolds are how long a probe keeps a request silent, in seconds: beyond a call's 60 s client deadline (RFC §7.3),
+// ProbeHolds are how long a probe keeps a request silent, in seconds: beyond a call's client deadline (RFC §7.3),
 // up to five minutes.
 var ProbeHolds = []int{30, 60, 75, 90, 120, 180, 300}
 
