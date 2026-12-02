@@ -35,12 +35,10 @@ import (
 // at one read of a few rows per device that uploads, each time.
 const MaxAge = 5 * time.Minute
 
-// Service serves StateService.
 type Service struct {
 	control *database.File
 }
 
-// New returns the Service over control.
 func New(control *database.File) *Service { return &Service{control: control} }
 
 // GetState returns the caller's state at now under its ETag and max-age, or Not Modified to a GET whose
@@ -70,7 +68,7 @@ func (s *Service) GetState(ctx context.Context, _ apiv1server.GetStateRequest) (
 			return err
 		}
 		cache := formatCacheControl(view.At, view.Until)
-		if call.HTTPMethod() == http.MethodGet && Matches(call.RequestHeader().Get("If-None-Match"), etag) {
+		if call.HTTPMethod() == http.MethodGet && MatchesETag(call.RequestHeader().Get("If-None-Match"), etag) {
 			return connect.NewNotModifiedError(http.Header{"Etag": {etag}, "Cache-Control": {cache}})
 		}
 		res = answer
@@ -107,9 +105,9 @@ func formatCacheControl(now, until time.Time) string {
 	return "private, max-age=" + strconv.FormatInt(int64(age/time.Second), 10)
 }
 
-// Matches reports whether the If-None-Match header value names etag, comparing weakly (RFC 9110 §13.1.2): a list of
+// MatchesETag reports whether the If-None-Match header value names etag, comparing weakly (RFC 9110 §13.1.2): a list of
 // tags, any of which may be weak, or "*".
-func Matches(ifNoneMatch, etag string) bool {
+func MatchesETag(ifNoneMatch, etag string) bool {
 	for tag := range strings.SplitSeq(ifNoneMatch, ",") {
 		tag = strings.TrimSpace(tag)
 		if tag == "*" || strings.TrimPrefix(tag, "W/") == etag {

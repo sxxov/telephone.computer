@@ -62,8 +62,8 @@ func mountMux(f *database.File) *api.Mux {
 	return services.BuildMux(f, tokens, bills, (&bucket.Landing{}).Wait, serving, push.Gateways{}, logger)
 }
 
-// serve starts mux's server on loopback, as the server serves it, and returns it; the caller closes it.
-func serve(f *database.File) *httptest.Server {
+// startServer serves mountMux(f) on loopback, as the server serves it; the caller closes it.
+func startServer(f *database.File) *httptest.Server {
 	return endpoint.Serve(mountMux(f), logging.New(io.Discard))
 }
 
@@ -107,8 +107,8 @@ func parseMaxAge(header http.Header) time.Duration {
 	return time.Duration(n) * time.Second
 }
 
-// create has the caller with session make the Space id, assigning chat, and turning their Select All on if selectAll.
-func create(ctx context.Context, client apiv1connect.SpaceServiceClient, session, id, chat string,
+// createSpace has the caller with session make the Space id, assigning chat, with their Select All on if selectAll.
+func createSpace(ctx context.Context, client apiv1connect.SpaceServiceClient, session, id, chat string,
 	selectAll bool,
 ) error {
 	ctx, _ = actAs(ctx, session)
@@ -133,7 +133,7 @@ func makeLapsing(ctx context.Context, f *database.File, client apiv1connect.Spac
 		{space, chatA, false, time.Hour}, {work, chatB, true, 2 * time.Hour}, {club, chatC, false, 3 * time.Hour},
 		{unpaid, chatU, false, 0},
 	} {
-		if err := create(ctx, client, session, s.id, s.chat, s.selectAll); err != nil {
+		if err := createSpace(ctx, client, session, s.id, s.chat, s.selectAll); err != nil {
 			return err
 		}
 		if s.paid > 0 {
@@ -162,7 +162,7 @@ func TestGetStateAnswersNotModifiedUntilTheStateChanges(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	f := control.Open(t)
-	ts := serve(f)
+	ts := startServer(f)
 	t.Cleanup(ts.Close)
 	states := apiv1connect.NewStateServiceClient(ts.Client(), ts.URL, connect.WithHTTPGet())
 	spacesClient := apiv1connect.NewSpaceServiceClient(ts.Client(), ts.URL)
@@ -184,7 +184,7 @@ func TestGetStateAnswersNotModifiedUntilTheStateChanges(t *testing.T) {
 		t.Errorf("GetState with the current ETag = %v, ETag %q, %v; want Not Modified", again, header.Get("Etag"), err)
 	}
 
-	if err := create(ctx, spacesClient, sessions["ben"], "00000000-0000-4000-8000-00000000000b", chatB,
+	if err := createSpace(ctx, spacesClient, sessions["ben"], "00000000-0000-4000-8000-00000000000b", chatB,
 		true); err != nil {
 		t.Fatal(err)
 	}
@@ -193,7 +193,7 @@ func TestGetStateAnswersNotModifiedUntilTheStateChanges(t *testing.T) {
 			header.Get("Etag"), err)
 	}
 
-	if err := create(ctx, spacesClient, ana, space, chatA, false); err != nil {
+	if err := createSpace(ctx, spacesClient, ana, space, chatA, false); err != nil {
 		t.Fatal(err)
 	}
 	changed, header, err := fetchState(ctx, states, ana, etag)
@@ -216,7 +216,7 @@ func TestGetStateOverPostAnswersTheState(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	f := control.Open(t)
-	ts := serve(f)
+	ts := startServer(f)
 	t.Cleanup(ts.Close)
 	token, _, err := disk.SignIn(ctx, f, "ana", apiv1.Provider_PROVIDER_DEV)
 	if err != nil {
@@ -236,7 +236,7 @@ func TestAnotherUsersETagAnswersTheCallersState(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	f := control.Open(t)
-	ts := serve(f)
+	ts := startServer(f)
 	t.Cleanup(ts.Close)
 	states := apiv1connect.NewStateServiceClient(ts.Client(), ts.URL, connect.WithHTTPGet())
 	sessions := map[string]string{}
@@ -371,7 +371,7 @@ func TestMaxAgeNeverPassesTheEarliestEnd(t *testing.T) {
 				earliest := time.Duration(0)
 				for i, end := range tc.ends {
 					id := "00000000-0000-4000-8000-0000000000" + strconv.Itoa(10+i)
-					if err := create(ctx, spacesClient, ana, id, chatA, false); err != nil {
+					if err := createSpace(ctx, spacesClient, ana, id, chatA, false); err != nil {
 						t.Fatal(err)
 					}
 					if end == 0 {
@@ -396,7 +396,7 @@ func TestMaxAgeNeverPassesTheEarliestEnd(t *testing.T) {
 }
 
 // If-None-Match names the ETag when any tag of its list does, weak or strong, or when it is "*".
-func TestMatches(t *testing.T) {
+func TestMatchesETagReadsEveryTagOfTheList(t *testing.T) {
 	t.Parallel()
 	const etag = `"7"`
 	for header, want := range map[string]bool{
@@ -413,8 +413,8 @@ func TestMatches(t *testing.T) {
 	} {
 		t.Run(header, func(t *testing.T) {
 			t.Parallel()
-			if got := state.Matches(header, etag); got != want {
-				t.Errorf("Matches(%q, %s) = %v, want %v", header, etag, got, want)
+			if got := state.MatchesETag(header, etag); got != want {
+				t.Errorf("MatchesETag(%q, %s) = %v, want %v", header, etag, got, want)
 			}
 		})
 	}
