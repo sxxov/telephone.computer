@@ -39,7 +39,7 @@ func buildAttr(key string, value slog.Value, reported reportPlace) slog.Attr {
 	return slog.Any(key, madeAttr{key, value, reported})
 }
 
-// LogErr returns an error, logged whole: errors are built without content. An error that wraps a *url.Error, as an HTTP
+// LogErr logs an error whole: errors are built without content. An error that wraps a *url.Error, as an HTTP
 // client's do, is logged as that error's operation and cause, without its URL or anything wrapped around it. An
 // error report never carries it: its text may name a tenant file or an identifier.
 func (Attrs) LogErr(err error) slog.Attr {
@@ -53,7 +53,7 @@ func (Attrs) LogErr(err error) slog.Attr {
 // maxErrClasses bounds the errors LogErrClass names, since an error can wrap itself.
 const maxErrClasses = 16
 
-// LogErrClass returns an error's class: its type, then each error it wraps, through Unwrap() error or Unwrap() []error,
+// LogErrClass logs an error's class: its type, then each error it wraps, through Unwrap() error or Unwrap() []error,
 // depth first, as reflect.TypeOf names them, up to maxErrClasses. It never calls Error or Format, nor gives an error to
 // fmt: the core's errors wrap its networks', whose text can name a person, as whatsmeow's JIDs do. Under core/ it is
 // the only attribute of an error.
@@ -80,15 +80,15 @@ func (Attrs) LogErrClass(err error) slog.Attr {
 	return buildAttr("err_class", slog.AnyValue(classes), unreported)
 }
 
-// LogProcedure returns the Connect procedure a call names, such as /api.v1.StateService/GetState: the route the
+// LogProcedure logs the Connect procedure a call names, such as /api.v1.StateService/GetState: the route the
 // generated handler declares, never the request's URL or query. An error report names its transaction by it.
 func (Attrs) LogProcedure(spec connect.Spec) slog.Attr {
 	return buildAttr("procedure", slog.StringValue(spec.Procedure), asTransaction)
 }
 
-// Route is a plain route's pattern, such as POST /push/{secret}: the route the code serves, never the request's path,
-// which may carry a secret. An error report names its transaction by it, as by a call's procedure.
-func (Attrs) Route(pattern Name) slog.Attr {
+// LogRoute logs a plain route's pattern, such as POST /push/{secret}: the route the code serves, never the request's
+// path, which may carry a secret. An error report names its transaction by it, as by a call's procedure.
+func (Attrs) LogRoute(pattern Name) slog.Attr {
 	return buildAttr("route", slog.StringValue(string(pattern)), asTransaction)
 }
 
@@ -105,12 +105,12 @@ func (Attrs) LogElapsed(d time.Duration) slog.Attr {
 	return buildAttr("ms", slog.Int64Value(d.Milliseconds()), asExtra)
 }
 
-// Listen is the address the server listens on.
-func (Attrs) Listen(addr net.Addr) slog.Attr {
+// LogListen logs the address the server listens on.
+func (Attrs) LogListen(addr net.Addr) slog.Attr {
 	return buildAttr("addr", slog.StringValue(addr.String()), unreported)
 }
 
-// LogPanic returns a recovered panic value's type, as reflect.TypeOf gives it: never the value. A recovered value is
+// LogPanic logs a recovered panic value's type, as reflect.TypeOf gives it: never the value. A recovered value is
 // never nil, since panic(nil) recovers as *runtime.PanicNilError.
 func (Attrs) LogPanic(t reflect.Type) slog.Attr { return buildExceptionAttr(t.String()) }
 
@@ -120,7 +120,7 @@ func buildExceptionAttr(name string) slog.Attr {
 	return buildAttr("panic", slog.StringValue(name), asException)
 }
 
-// LogStack returns the calling goroutine's frames, functions and lines without their arguments. Called while a panic
+// LogStack logs the calling goroutine's frames, functions and lines without their arguments. Called while a panic
 // unwinds, as in a deferred recovery, it includes the frames that panicked.
 func (Attrs) LogStack() slog.Attr { return buildFramesAttr(debug.Stack()) }
 
@@ -145,7 +145,7 @@ func (Attrs) LogApplied(n int) slog.Attr { return buildAttr("applied", slog.IntV
 // LogEnded logs a count of grants with no end that were ended.
 func (Attrs) LogEnded(n int) slog.Attr { return buildAttr("ended", slog.IntValue(n), unreported) }
 
-// LogKind returns a deferred row's kind (server.v1's DeferredKind, which shared/ cannot import), by its enum name as
+// LogKind logs a deferred row's kind (server.v1's DeferredKind, which shared/ cannot import), by its enum name as
 // its generated String gives it.
 func (Attrs) LogKind(kind interface {
 	protoreflect.Enum
@@ -154,8 +154,10 @@ func (Attrs) LogKind(kind interface {
 	return buildAttr("kind", slog.StringValue(kind.String()), asTag)
 }
 
-// Set is the name of files the replica copies together, such as control.db or tenant files.
-func (Attrs) Set(set Name) slog.Attr { return buildAttr("set", slog.StringValue(string(set)), asTag) }
+// LogSet logs the name of files the replica copies together, such as control.db or tenant files.
+func (Attrs) LogSet(set Name) slog.Attr {
+	return buildAttr("set", slog.StringValue(string(set)), asTag)
+}
 
 // LogAttempts logs how many times deferred work has failed.
 func (Attrs) LogAttempts(n int64) slog.Attr {
@@ -167,7 +169,7 @@ func (Attrs) LogProvider(p apiv1.Provider) slog.Attr {
 	return buildAttr("provider", slog.StringValue(p.String()), asTag)
 }
 
-// LogOffered returns the identity providers a server offers, by their enum names: a list, which no report's tag or
+// LogOffered logs the identity providers a server offers, by their enum names: a list, which no report's tag or
 // number holds.
 func (Attrs) LogOffered(providers []apiv1.Provider) slog.Attr {
 	names := make([]string, 0, len(providers))
@@ -177,8 +179,8 @@ func (Attrs) LogOffered(providers []apiv1.Provider) slog.Attr {
 	return buildAttr("offered", slog.AnyValue(names), unreported)
 }
 
-// Store is an app store, by its enum name.
-func (Attrs) Store(s apiv1.Store) slog.Attr {
+// LogStore logs an app store, by its enum name.
+func (Attrs) LogStore(s apiv1.Store) slog.Attr {
 	return buildAttr("store", slog.StringValue(s.String()), asTag)
 }
 
@@ -192,7 +194,7 @@ func (Attrs) LogState(s apiv1.SetupState) slog.Attr {
 	return buildAttr("state", slog.StringValue(s.String()), asTag)
 }
 
-// LogAge returns how old something is, such as the replica's lag or the deferred queue's oldest work, in whole seconds.
+// LogAge logs how old something is, such as the replica's lag or the deferred queue's oldest work, in whole seconds.
 func (Attrs) LogAge(d time.Duration) slog.Attr {
 	return buildAttr("age_s", slog.Int64Value(int64(d/time.Second)), asExtra)
 }

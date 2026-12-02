@@ -154,7 +154,7 @@ func (r *Replica) Run(ctx context.Context) {
 			defer ticker.Stop()
 			for {
 				if err := r.pass(ctx, s); err != nil && ctx.Err() == nil {
-					r.logger.Error(Failed, logging.Attr.Set(s.name), logging.Attr.LogErr(err))
+					r.logger.Error(Failed, logging.Attr.LogSet(s.name), logging.Attr.LogErr(err))
 				}
 				if !r.tickPass(ctx, s, ticker) {
 					return
@@ -297,11 +297,11 @@ func (r *Replica) pass(ctx context.Context, s set) error {
 	r.status.Passes[s.name] = p
 	r.mu.Unlock()
 	if copied.Files > 0 {
-		r.logger.Info("replicated", logging.Attr.Set(s.name), logging.Attr.LogFiles(copied.Files),
+		r.logger.Info("replicated", logging.Attr.LogSet(s.name), logging.Attr.LogFiles(copied.Files),
 			logging.Attr.LogBytes(copied.Bytes), logging.Attr.LogElapsed(copied.Took))
 	}
 	if copied.Files > 0 && s.slow > 0 && copied.Took > s.slow {
-		r.logger.Error(SlowPass, logging.Attr.Set(s.name),
+		r.logger.Error(SlowPass, logging.Attr.LogSet(s.name),
 			logging.Attr.LogBytes(copied.Bytes), logging.Attr.LogElapsed(copied.Took))
 	}
 	if copyErr != nil {

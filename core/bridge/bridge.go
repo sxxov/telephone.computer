@@ -46,7 +46,7 @@ type Connector struct {
 	log    *slog.Logger
 	bridge *bridgev2.Bridge
 	dial   *exhttp.ClientSettings
-	// turn is the outbox's door (pace): it holds when the next send may go, and a dispatch takes it while it runs.
+	// turn is the outbox's door (runInTurn): it holds when the next send may go, and a dispatch takes it while it runs.
 	turn chan time.Time
 	// media is the directory of the files the user sends from this device (File.Staged), and stageLimit the largest
 	// file Stage writes there: stageLimit's, which a test lowers.

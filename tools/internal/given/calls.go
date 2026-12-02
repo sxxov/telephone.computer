@@ -119,7 +119,7 @@ func (x *Index) recordDestination(call *ast.CallExpr, fn *types.Func, i int) {
 	}
 }
 
-// call records what a call gives key's tracked parameters (args).
+// call records what a call gives key's tracked parameters (collectArgs).
 func (x *Index) call(call *ast.CallExpr, key any) { x.hand(key, x.collectArgs(call)) }
 
 // hand gives key's tracked parameters args, in order, a variadic one each of the rest.

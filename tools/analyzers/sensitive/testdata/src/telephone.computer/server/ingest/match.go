@@ -24,13 +24,13 @@ var searched Searched
 // leak around it that the analyzer still finds. In an encoder's body, what another package's function returns
 // holds what it was handed, so the plan holds the revealed words.
 func MatchMemories(ctx context.Context, db *tenantdb.Queries, words sensitive.Text, chats string, limit int64) (
-	[]tenantdb.MatchingMemoriesRow, error,
+	[]tenantdb.ListMatchingMemoriesRow, error,
 ) {
 	plan := tokenizer.ParseQuery(sensitive.RevealText(words))
 	if plan.Any == "" {
 		return nil, nil
 	}
-	rows, err := db.MatchingMemories(ctx, tenantdb.MatchingMemoriesParams{Match: plan.Any, Chats: chats, Limit: limit})
+	rows, err := db.ListMatchingMemories(ctx, tenantdb.ListMatchingMemoriesParams{Match: plan.Any, Chats: chats, Limit: limit})
 	if errors.Is(err, context.Canceled) {
 		return nil, err // want `returns an error made outside`
 	}
@@ -45,6 +45,6 @@ func MatchMemories(ctx context.Context, db *tenantdb.Queries, words sensitive.Te
 // The same reveal, parse and query in a function the scope does not list: its words may leave.
 func matchUnlisted(ctx context.Context, db *tenantdb.Queries, words sensitive.Text) error {
 	plan := tokenizer.ParseQuery(sensitive.RevealText(words)) // want `a revealed value goes where it may leave`
-	_, err := db.MatchingMemories(ctx, tenantdb.MatchingMemoriesParams{Match: plan.Any})
+	_, err := db.ListMatchingMemories(ctx, tenantdb.ListMatchingMemoriesParams{Match: plan.Any})
 	return sensitive.WrapErr(err)
 }

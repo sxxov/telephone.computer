@@ -278,7 +278,7 @@ func FindReaching(set *descriptorpb.FileDescriptorSet, prefixes ...string) ([]Re
 }
 
 // findCELRules returns, by path, each CEL rule set in rules, each predefined rule (an extension), which is CEL too, and
-// any rules it cannot read (unknown).
+// any rules it cannot read (findUnknown).
 func findCELRules(rules protoreflect.Message, path string) []string {
 	found := findUnknown(rules, path)
 	rules.Range(func(fd protoreflect.FieldDescriptor, v protoreflect.Value) bool {

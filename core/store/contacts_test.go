@@ -13,7 +13,7 @@ import (
 	coredb "telephone.computer/core/store/gen"
 )
 
-// observeListed runs ObserveContacts on testNetwork's contacts as its connector listed them, as observing does.
+// observeListed runs ObserveContacts on testNetwork's contacts as its connector listed them, as observeUpdates does.
 func observeListed(t testing.TB, s *Store, limit uint32,
 	contacts ...ListedContact) <-chan observed[*corev1.ObserveContactsResponse] {
 	return observeUpdates(t, func(ctx context.Context, send func(*corev1.ObserveContactsResponse) error) error {

@@ -138,7 +138,7 @@ type checker struct {
 	// replay is set in core/replay (scope.Replay), which writes the protocol libraries' messages out to scrub them and
 	// never ships in a release build: its writes of an opaque message are not reported, but its sinks are.
 	replay bool
-	// walk follows a local variable back to what it is given (local, in held.go).
+	// walk follows a local variable back to what it is given (findLocal, in held.go).
 	walk given.Walk
 }
 

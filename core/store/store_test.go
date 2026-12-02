@@ -160,7 +160,7 @@ func observe(t testing.TB, s *Store,
 	return observeIn(t, s, req, time.UTC)
 }
 
-// observeIn runs ObserveTimeline in zone as observing does.
+// observeIn runs ObserveTimeline in zone as observeUpdates does.
 func observeIn(t testing.TB, s *Store, req *corev1.ObserveTimelineRequest,
 	zone *time.Location) <-chan observed[*corev1.ObserveTimelineResponse] {
 	return observeUpdates(t, func(ctx context.Context, send func(*corev1.ObserveTimelineResponse) error) error {
@@ -187,7 +187,7 @@ func receiveNext[U proto.Message](updates <-chan observed[U]) (U, error) {
 	}
 }
 
-// errNoUpdate is next's when no update came within its deadline.
+// errNoUpdate is receiveNext's when no update came within its deadline.
 var errNoUpdate = errors.New("no update within 5 s")
 
 // checkAppsDecode returns why the apps' generated decoders would refuse m once it crosses the wire, or nil. They

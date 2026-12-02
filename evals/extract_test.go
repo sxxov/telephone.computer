@@ -98,10 +98,10 @@ func extractCases() (map[string]*extractCase, error) {
 		nil
 }
 
-// extractGrades are v1's grader tests: each grader passes, fails with v1's code, or does not apply ("") as v1's did.
-// A case is named (extractCases), and a kind of "" is ok. An answer the gateway drops a memory of is written as it
-// returns it (dropping) where the grade reads which it dropped: schema and citations. The others grade every memory
-// the answer wrote, kept or dropped.
+// extractGrades are v1's grader tests: each grader passes, fails with v1's code, or does not apply ("") as v1's did. A
+// case is named (extractCases), and a kind of "" is ok. An answer the gateway drops a memory of is written as it
+// returns it (answerDropping) where the grade reads which it dropped: schema and citations. The others grade every
+// memory the answer wrote, kept or dropped.
 var extractGrades = []struct {
 	name, grader, c string
 	out             llm.ExtractOutput

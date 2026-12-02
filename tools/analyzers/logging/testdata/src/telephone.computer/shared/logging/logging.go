@@ -17,7 +17,7 @@ var Attr Attrs
 func (Attrs) LogErr(error) slog.Attr              { return slog.Attr{} }
 func (Attrs) LogErrClass(error) slog.Attr         { return slog.Attr{} }
 func (Attrs) LogKind(Name) slog.Attr              { return slog.Attr{} }
-func (Attrs) Set(Name) slog.Attr                  { return slog.Attr{} }
+func (Attrs) LogSet(Name) slog.Attr               { return slog.Attr{} }
 func (Attrs) LogProcedure(connect.Spec) slog.Attr { return slog.Attr{} }
 
 type handler struct{ inner slog.Handler }

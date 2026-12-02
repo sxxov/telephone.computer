@@ -10,13 +10,13 @@ import (
 
 type Queries struct{}
 
-type MatchingMemoriesParams struct {
+type ListMatchingMemoriesParams struct {
 	Match, Chats string
 	Limit        int64
 }
 
-type MatchingMemoriesRow struct{ ID, ChatKey, Content string }
+type ListMatchingMemoriesRow struct{ ID, ChatKey, Content string }
 
-func (*Queries) MatchingMemories(context.Context, MatchingMemoriesParams) ([]MatchingMemoriesRow, error) {
+func (*Queries) ListMatchingMemories(context.Context, ListMatchingMemoriesParams) ([]ListMatchingMemoriesRow, error) {
 	return nil, errors.New("fts5: syntax error near the expression")
 }

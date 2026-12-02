@@ -8,14 +8,15 @@ import (
 )
 
 // What code the core runs logs of an error: its class alone (logging.Attr.LogErrClass), never its text (Attr.LogErr),
-// which can name a person, as whatsmeow's JIDs do. In core/ and shared/, but shared/logging, which defines Err, tests
-// included and generated code aside, this is the whole refusal of Err, by the method itself rather than its name: each
-// place code can call it (reach.ListUses), however the package or the type is named, through a type that embeds Attrs
-// too; a value whose methods include it converted to an interface or a type parameter, whose method set a type
-// assertion could give Err back from; and a type argument whose methods include it, which a generic body could reach
-// Err through as well.
+// which can name a person, as whatsmeow's JIDs do. In core/ and shared/, but shared/logging, which defines LogErr,
+// tests included and generated code aside, this is the whole refusal of LogErr, by the method itself rather than its
+// name: each place code can call it (reach.ListUses), however the package or the type is named, through a type that
+// embeds Attrs too; a value whose methods include it converted to an interface or a type parameter, whose method set a
+// type assertion could give LogErr back from; and a type argument whose methods include it, which a generic body could
+// reach LogErr through as well.
 
-// isCoreRun reports whether a package at path runs in the core (scope.CoreRuns), but shared/logging, which defines Err.
+// isCoreRun reports whether a package at path runs in the core (scope.CoreRuns), but shared/logging, which defines
+// LogErr.
 func isCoreRun(path string) bool {
 	return scope.IsUnder(path, scope.CoreRuns...) && !scope.IsUnder(path, scope.Logging)
 }

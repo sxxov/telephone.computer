@@ -16,8 +16,8 @@ import (
 )
 
 // Analyzer reports, in a _test.go file, the folder argument of a call to a lister that is neither a call to
-// fixture.PrepareListed or a testing TempDir (isKeyed) nor a variable that every assignment in the package's test files gives
-// such a call.
+// fixture.PrepareListed or a testing TempDir (isKeyed) nor a variable that every assignment in the package's test files
+// gives such a call.
 var Analyzer = scope.Confine(&analysis.Analyzer{
 	Name: "listed",
 	Doc: "reports a folder a test hands go list not named through fixture.PrepareListed: go test would keep the test's " +

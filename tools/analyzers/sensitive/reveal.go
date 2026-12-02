@@ -29,7 +29,7 @@ type revealWalk struct {
 	grew        bool
 }
 
-func (f *flow) startRevealWalk(kind mark) *revealWalk {
+func (f *flow) makeRevealWalk(kind mark) *revealWalk {
 	return &revealWalk{
 		flow: f, kind: kind,
 		walk:    &given.Walk{Index: f.known, Follow: f.followThrough, FollowWriterInputs: true},
@@ -40,11 +40,11 @@ func (f *flow) startRevealWalk(kind mark) *revealWalk {
 }
 
 // judgeWalked reports whether x holds this walk's kind, by what the package gives its values (given.Walk), each leaf
-// judged.
+// by judgeLeaf.
 func (f *revealWalk) judgeWalked(x ast.Expr) mark { return f.judgeHolding(x, false) }
 
 // judgeHolding returns what x holds, or whole, what it was given whole: a struct's literal gives its fields what they
-// hold, which a read of one judges by field (judged), and nothing to the struct whole.
+// hold, which a read of one judges by field (judgeLeaf), and nothing to the struct whole.
 func (f *revealWalk) judgeHolding(x ast.Expr, whole bool) mark {
 	info := f.pass.TypesInfo
 	t, tv := info.TypeOf(x), info.Types[x]
@@ -71,7 +71,8 @@ func (f *revealWalk) judgeHolding(x ast.Expr, whole bool) mark {
 	})
 }
 
-// heldKey is what holding decides: a value, or what it was given whole; a field's values; or what a type's fields hold.
+// heldKey is what judgeHolding decides: a value, or what it was given whole; a field's values; or what a type's fields
+// hold.
 type heldKey struct {
 	of    any
 	whole bool
@@ -95,7 +96,7 @@ func (f *revealWalk) decideOnce(key heldKey, decide func() mark) mark {
 	return m
 }
 
-// followWhole names what the whole walk follows x through: through's, but a struct's literal gives nothing whole.
+// followWhole names what the whole walk follows x through: followThrough's, but a struct's literal gives nothing whole.
 func (f *flow) followWhole(x ast.Expr) ([]ast.Expr, bool) {
 	if lit, ok := x.(*ast.CompositeLit); ok {
 		t := f.pass.TypesInfo.TypeOf(lit).Underlying()
@@ -229,7 +230,7 @@ func (f *revealWalk) judgeLeaf(x ast.Expr, result int, hidden, whole bool) mark 
 	return m
 }
 
-// judgeCall returns what call's i'th result holds, after judged has handled Reveal calls.
+// judgeCall returns what call's i'th result holds, after judgeLeaf has handled Reveal calls.
 func (f *revealWalk) judgeCall(call *ast.CallExpr, i int) mark {
 	info := f.pass.TypesInfo
 	t := findResultType(info, call, i)
@@ -302,7 +303,7 @@ func (f *revealWalk) judgeCall(call *ast.CallExpr, i int) mark {
 }
 
 // judgeResult returns what x's i'th result holds: a call's, or a comma-ok expression's value (a map's element, a type
-// assertion's, a receive's), as walked is for a value.
+// assertion's, a receive's), as judgeWalked is for a value.
 func (f *revealWalk) judgeResult(x ast.Expr, i int) mark {
 	info := f.pass.TypesInfo
 	tuple, isTuple := info.TypeOf(x).(*types.Tuple)
@@ -352,7 +353,7 @@ func (f *revealWalk) judgeReturned(callee ast.Node, i int) mark {
 	})
 }
 
-// returnOf is a function's i'th result, which returned_ decides.
+// returnOf is a function's i'th result, which judgeReturned decides.
 type returnOf struct {
 	callee ast.Node
 	i      int
@@ -409,9 +410,9 @@ func (f *revealWalk) readTypedIn(t types.Type, seen map[types.Type]bool) mark {
 	return m
 }
 
-// settle decides what each of the package's struct fields holds (byField), which typed and judged read: what the
+// settle decides what each of the package's struct fields holds (byField), which typed and judgeLeaf read: what the
 // package gives it, and what a decoder writes into a value that holds it (given.FindCallDestination) where it may hold
-// text; and what it is given whole (wholeField); and every value of the package's files (deciding), until none holds
+// text; and what it is given whole (wholeField); and every value of the package's files (decideOnce), until none holds
 // more.
 func (f *revealWalk) settle() {
 	info := f.pass.TypesInfo

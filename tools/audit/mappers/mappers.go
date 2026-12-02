@@ -164,7 +164,7 @@ func isRow(rows string, t *types.TypeName) bool {
 	return ok && t.Pkg() != nil && t.Pkg().Path() == rows && !isMessage(t)
 }
 
-// listGenerated returns the generated types that carry data (data) a tuple holds, through pointers, slices, arrays,
+// listGenerated returns the generated types that carry data (isData) a tuple holds, through pointers, slices, arrays,
 // channels, and maps' keys and values (scope.ListElements).
 func listGenerated(tuple *types.Tuple) []*types.TypeName {
 	var names []*types.TypeName

@@ -182,7 +182,7 @@ func buildMessageEvent(chat, rowid int64, body rowContent, replyTo OutboxPart, a
 }
 
 // settle is what bridgev2's answer to the send of a row leaves to do. Any refusal, the network's or bridgev2's,
-// reached the row as the send's message status. A send bridgev2 took no action on (ignored) reached no network: its
+// reached the row as the send's message status. A send bridgev2 took no action on (isIgnored) reached no network: its
 // row stays pending, and the outbox lets it go, even when the send's context has ended, as it has for a send that
 // waited at the door past it.
 func (c *Connector) settle(ctx context.Context, rowid int64, res bridgev2.EventHandlingResult) error {
@@ -314,7 +314,7 @@ func (c *Connector) UnreactViaOutbox(ctx context.Context, chat int64, r OutboxRe
 }
 
 // queueOutbox hands evt, the user's, to bridgev2 as Matrix delivers an event, and returns whether bridgev2 took it
-// (handled).
+// (checkHandled).
 func (c *Connector) queueOutbox(ctx context.Context, what string, evt *event.Event) error {
 	return checkHandled(what, c.dispatch(ctx, evt))
 }
@@ -332,8 +332,8 @@ func checkHandled(what string, res bridgev2.EventHandlingResult) error {
 	return nil
 }
 
-// dispatch hands evt to bridgev2 as the user's (handOver). A message event goes in its turn at the door (pace); one
-// whose context ends before its turn is handed to no one, and bridgev2's answer is that it took no action.
+// dispatch hands evt to bridgev2 as the user's (handOver). A message event goes in its turn at the door (runInTurn);
+// one whose context ends before its turn is handed to no one, and bridgev2's answer is that it took no action.
 func (c *Connector) dispatch(ctx context.Context, evt *event.Event) bridgev2.EventHandlingResult {
 	if evt.Type.Class != event.MessageEventType {
 		return c.handOver(ctx, evt)

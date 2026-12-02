@@ -160,7 +160,7 @@ func (s *Service) checkAppleProof(ctx context.Context, proof string, now time.Ti
 	switch {
 	case err != nil:
 		s.logger.WarnContext(ctx, "app store unreachable, its signed transaction decides",
-			logging.Attr.Store(apiv1.Store_STORE_APP_STORE), logging.Attr.LogErr(err))
+			logging.Attr.LogStore(apiv1.Store_STORE_APP_STORE), logging.Attr.LogErr(err))
 	case found:
 		f = fresh
 	}

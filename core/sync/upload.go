@@ -70,13 +70,13 @@ var (
 // else keeps it until its next upload. A window with no message left to cite is forgotten unsent, and so is one the
 // server refuses as invalid or in its state, which no upload of the same messages changes.
 //
-// The answer decides when that is: when the server asked (asked), or after a backoff that doubles with each failure
-// in a row, which a Kick cuts short. A failure to reach the server ends the pass once it is recorded, since the next
-// window would fail alike; so does a server that serves no uploads (Unimplemented, as before the memory pipeline
+// The answer decides when that is: when the server asked (readAskedDelay), or after a backoff that doubles with each
+// failure in a row, which a Kick cuts short. A failure to reach the server ends the pass once it is recorded, since the
+// next window would fail alike; so does a server that serves no uploads (Unimplemented, as before the memory pipeline
 // does), which waits backoffMax, kept as a time the server named, so that neither the next pass nor a Kick sends
-// windows over and over to a server that makes no memories of them. An upload never made, because the pass ended or
-// the device cannot authenticate, ends it with the window as it was. A refusal of the chat as in no active Space
-// holds it (refuseChat) and ends the pass.
+// windows over and over to a server that makes no memories of them. An upload never made, because the pass ended or the
+// device cannot authenticate, ends it with the window as it was. A refusal of the chat as in no active Space holds it
+// (refuseChat) and ends the pass.
 func (s *Sync) uploadOne(ctx context.Context, u coredb.ListDueUploadsRow, etag string, foreground bool) error {
 	req, err := s.store.BuildWindowUpload(ctx, u)
 	if err != nil {

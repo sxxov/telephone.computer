@@ -190,7 +190,7 @@ func TestAnErrorLineIsReportedWithoutItsErrorText(t *testing.T) {
 	})
 }
 
-// An HTTP client's error quotes the URL it called, query included; Attr.Err keeps only the operation and the cause.
+// An HTTP client's error quotes the URL it called, query included; Attr.LogErr keeps only the operation and the cause.
 func TestAnErrorKeepsNoURL(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {

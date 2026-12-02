@@ -86,7 +86,7 @@ func check(now, start time.Time, percent int, diskErr error, status replica.Stat
 			since = start
 		}
 		if lag := now.Sub(since); lag > limit {
-			logger.Error(Lags, logging.Attr.Set(name), logging.Attr.LogAge(lag))
+			logger.Error(Lags, logging.Attr.LogSet(name), logging.Attr.LogAge(lag))
 		}
 	}
 	if age > DeferredAge {

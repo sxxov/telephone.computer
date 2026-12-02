@@ -36,11 +36,11 @@ import (
 // control is control.db as the server opens it.
 var control = templates.New(store.OpenControl)
 
-// secret is the secret of the endpoint registered gives its login: the sentinel, so a secret that reaches the log
+// secret is the secret of the endpoint registerDevice gives its login: the sentinel, so a secret that reaches the log
 // fails the test.
 const secret = "secret-" + sink.Sentinel
 
-// login is the login registered gives an endpoint.
+// login is the login registerDevice gives an endpoint.
 const login = "login-a"
 
 // answerDelivered answers a send FCM takes, and answerRefused refuses one with status.

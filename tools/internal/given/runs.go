@@ -225,7 +225,7 @@ type passing struct {
 // and opens the rest's: what its parameters are given are what each call that runs it hands it. One handed to another
 // package's pure function (Pure), and no other function, is run with every value the call is handed, and its receiver.
 // One handed to the package's function, or an unexported interface method's each method, at a parameter each closes
-// (closed), is run by that parameter's calls, with their arguments.
+// (isClosed), is run by that parameter's calls, with their arguments.
 func (x *Index) trackLiteralRuns() {
 	for _, lit := range x.lits {
 		params := x.info.TypeOf(lit).(*types.Signature).Params()

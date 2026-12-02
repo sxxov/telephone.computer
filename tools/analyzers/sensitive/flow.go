@@ -173,7 +173,7 @@ func (f *flow) keep(call *ast.CallExpr) {
 	}
 }
 
-// isEncoder says fn is an encoder or a secret's consumer (scope.Encoders); sender, the one sender (scope.Sender).
+// isEncoder says fn is an encoder or a secret's consumer (scope.Encoders); isSender, the one sender (scope.Sender).
 func (f *flow) isEncoder(fn *types.Func) bool {
 	return fn != nil && slices.Contains(scope.Encoders, fn.FullName())
 }
@@ -190,7 +190,7 @@ func (f *flow) isConsumer(decl *ast.FuncDecl) bool {
 }
 
 // consumes says call is in the body of an encoder, a consumer or the sender, where another package's function may
-// take a revealed value and may hand it back: its results hold what it was handed, as a pure function's (called).
+// take a revealed value and may hand it back: its results hold what it was handed, as a pure function's (judgeCall).
 func (f *flow) consumes(call *ast.CallExpr) bool {
 	for _, decl := range f.known.ListDeclarations() {
 		if decl.Body != nil && decl.Pos() <= call.Pos() && call.End() <= decl.End() {
@@ -852,7 +852,7 @@ func (f *flow) isForeign(x ast.Expr) bool {
 		return false
 	}
 	t := f.pass.TypesInfo.TypeOf(x)
-	return t != nil && f.holdsError(t) && !f.errs.clean(x)
+	return t != nil && f.holdsError(t) && !f.errs.isClean(x)
 }
 
 // What the flow rule (flow.go) reads of a type or a function: which values hold text and which functions reveal.
@@ -872,12 +872,12 @@ func (f *flow) reveal(fn *types.Func) mark {
 // settleWalks prepares each provenance walk. Settle answers first so raw error text can consult them.
 func (f *flow) settleWalks() {
 	if f.content {
-		f.answer = f.startRevealWalk(answered)
+		f.answer = f.makeRevealWalk(answered)
 		f.walks = append(f.walks, f.answer)
 	}
-	f.walks = append(f.walks, f.startRevealWalk(revealed), f.startRevealWalk(revealedSecret))
+	f.walks = append(f.walks, f.makeRevealWalk(revealed), f.makeRevealWalk(revealedSecret))
 	if scope.IsUnder(f.pass.Pkg.Path(), scope.IdentifierReaders...) {
-		f.walks = append(f.walks, f.startRevealWalk(revealedIdentifier))
+		f.walks = append(f.walks, f.makeRevealWalk(revealedIdentifier))
 	}
 	for _, walk := range f.walks {
 		walk.settle()

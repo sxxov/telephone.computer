@@ -218,7 +218,7 @@ func listen(ctx context.Context, srv *http.Server, listener net.Listener, logger
 ) error {
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(listener) }()
-	logger.Info("serving", logging.Attr.Listen(listener.Addr()))
+	logger.Info("serving", logging.Attr.LogListen(listener.Addr()))
 	if ready != nil {
 		ready(listener.Addr())
 	}

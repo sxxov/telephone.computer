@@ -39,7 +39,7 @@ func main() {
 	}
 }
 
-// run reviews the recordings args name (waiting), each summary under its path, and stamps each with -approve.
+// run reviews the recordings args name (listWaiting), each summary under its path, and stamps each with -approve.
 func run(out io.Writer, args []string, against string, approve bool, reviewer string) error {
 	paths, err := listWaiting(args)
 	if err != nil {

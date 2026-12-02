@@ -10,7 +10,7 @@ import (
 
 // Report is an Error line as an error report keeps it, which is what NF-12 lets leave the machine: when it was logged,
 // its constant message, the Connect procedure it was logged in (a route's pattern, never a request's path), the names
-// and numbers among its attributes, and a panic's type and frames. It never holds an error's text (Attr.Err), which
+// and numbers among its attributes, and a panic's type and frames. It never holds an error's text (Attr.LogErr), which
 // may name a tenant file or an identifier, an address, or an attribute Attr did not make. Only this package fills one,
 // so a report holds nothing that each Attr method has not placed in it.
 type Report struct {

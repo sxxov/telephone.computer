@@ -125,12 +125,12 @@ func TestAReportLikeOneQueuedWithinEveryIsDropped(t *testing.T) {
 		}
 		logger := logging.MakeReporting(log, reports)
 		for range 3 {
-			logger.Error("replica pass failed", logging.Attr.Set(store.ControlFile))
+			logger.Error("replica pass failed", logging.Attr.LogSet(store.ControlFile))
 			time.Sleep(time.Minute)
 		}
-		logger.Error("replica pass failed", logging.Attr.Set(replica.TenantsSet))
+		logger.Error("replica pass failed", logging.Attr.LogSet(replica.TenantsSet))
 		time.Sleep(sentry.Every)
-		logger.Error("replica pass failed", logging.Attr.Set(store.ControlFile))
+		logger.Error("replica pass failed", logging.Attr.LogSet(store.ControlFile))
 		if err := reports.Close(t.Context()); err != nil {
 			t.Fatal(err)
 		}
@@ -171,17 +171,17 @@ func TestAfterSentryAsksForNoMoreNothingIsSentUntilItsTime(t *testing.T) {
 					t.Fatal(err)
 				}
 				logger := logging.MakeReporting(log, reports)
-				logger.Error("deferred work panicked", logging.Attr.Set("refused"))
+				logger.Error("deferred work panicked", logging.Attr.LogSet("refused"))
 				synctest.Wait() // until the client has sent it
 				notSent := 1    // the refused report
 				if tc.wait > 0 {
 					time.Sleep(tc.wait - time.Second)
-					logger.Error("deferred work panicked", logging.Attr.Set("dropped"))
+					logger.Error("deferred work panicked", logging.Attr.LogSet("dropped"))
 					synctest.Wait() // until the client has dropped it
 					time.Sleep(time.Second)
 					notSent++
 				}
-				logger.Error("deferred work panicked", logging.Attr.Set("sent"))
+				logger.Error("deferred work panicked", logging.Attr.LogSet("sent"))
 				if err := reports.Close(t.Context()); err != nil {
 					t.Fatal(err)
 				}

@@ -108,7 +108,7 @@ func tag(ctx context.Context, q *coredb.Queries, id int64, c inboxChat) error {
 	return q.MuteChat(ctx, coredb.MuteChatParams{ID: id, MutedUntil: c.mutedUntil().UnixMilli()})
 }
 
-// observeInbox runs ObserveInbox with testNetworks, as observing does.
+// observeInbox runs ObserveInbox with testNetworks, as observeUpdates does.
 func observeInbox(t testing.TB, s *Store,
 	filter corev1.InboxFilter) <-chan observed[*corev1.ObserveInboxResponse] {
 	return observeUpdates(t, func(ctx context.Context, send func(*corev1.ObserveInboxResponse) error) error {

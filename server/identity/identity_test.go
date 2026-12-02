@@ -48,7 +48,7 @@ var devIdentity = config.Identity{DevKey: sensitive.NewSecret(string(devKey))}
 const publicURL = "https://server.test"
 
 // serve returns identity over f, offering the dev provider, logging to log, over a bucket that holds every write at
-// once. It rings no device: ringing does.
+// once. It rings no device: startRinging does.
 func serve(f *database.File, log io.Writer) *identity.Service {
 	return serveLanding(f, log, (&bucket.Landing{}).Wait, push.Gateways{})
 }

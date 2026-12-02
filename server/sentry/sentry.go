@@ -193,8 +193,8 @@ func formatFingerprint(r logging.Report) string {
 	return strings.Join(parts, "\x00")
 }
 
-// tagParts are r's tags as key=value, in key order: what tells alike reports apart beside the message, in fingerprint
-// and in the fingerprint Sentry groups events by.
+// tagParts are r's tags as key=value, in key order: what tells alike reports apart beside the message, in
+// formatFingerprint and in the fingerprint Sentry groups events by.
 func tagParts(r logging.Report) []string {
 	tags := r.CloneTags()
 	parts := make([]string, 0, len(tags))

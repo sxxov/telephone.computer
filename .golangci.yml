@@ -122,9 +122,9 @@ linters:
             # Pure string functions, no I/O: only an encoder may hand them revealed words (proposal 0024).
             - telephone.computer/shared/tokenizer$
             - telephone.computer/shared/sensitive$
-            # Proposal 0024, for ingest.MatchMemories alone: it calls only the reading MatchingMemories, on a handle
-            # server/search passes in. No tenantdb.New outside tests, and no store, database or database/sql import, so
-            # ingest opens nothing; a second use is a new proposal.
+            # Proposal 0024, for ingest.MatchMemories alone: it calls only the reading ListMatchingMemories, on a
+            # handle server/search passes in. No tenantdb.New outside tests, and no store, database or database/sql
+            # import, so ingest opens nothing; a second use is a new proposal.
             - telephone.computer/server/store/tenant/gen$
             - telephone.computer/shared/window$
         # A *tenantdb.Queries carries every write to a tenant file too, so the content path's allow line above reaches

@@ -106,7 +106,7 @@ func (c *Core) countSent(ctx context.Context, foreground bool) uint64 {
 
 // count counts a lifecycle call the app sends now, and returns the count of Foregrounds sent so far. A Foreground ends
 // every Background and Wake sent before it, waiting for its turn or running, before it returns, so Foreground never
-// waits one out. It ends them under the lock that ended reads under, so none that takes the turn meanwhile runs.
+// waits one out. It ends them under the lock that checkEnded reads under, so none that takes the turn meanwhile runs.
 func (c *Core) count(foreground bool) uint64 {
 	c.life.sent.Lock()
 	defer c.life.sent.Unlock()
@@ -324,8 +324,8 @@ func (c *Core) isForegrounded(ctx context.Context) bool {
 }
 
 // makePreemptible bounds ctx by until, and lets a Foreground end it with errForeground, while the call waits for its
-// turn or runs: at once when the app sent a Foreground after it sent this call, of which sent is the count. The caller
-// calls end once its run is over.
+// turn or runs: at once when the app sent a Foreground after it sent this call, of which countSent is the count. The
+// caller calls end once its run is over.
 func (c *Core) makePreemptible(ctx context.Context, sent uint64, until time.Time) (_ context.Context, end func()) {
 	ctx, cancel := context.WithDeadline(ctx, until)
 	ctx, stop := context.WithCancelCause(ctx)

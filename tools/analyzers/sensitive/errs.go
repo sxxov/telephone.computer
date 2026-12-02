@@ -56,13 +56,13 @@ func checkErrs(x *index) *errs {
 			switch node := node.(type) {
 			case *ast.FuncDecl:
 				if fn, ok := x.pass.TypesInfo.Defs[node.Name].(*types.Func); ok && node.Body != nil {
-					e.recordReturns(fn.Signature(), node.Type, node.Body)
-					e.recordHandBacks(node.Type.Params)
+					e.reportReturns(fn.Signature(), node.Type, node.Body)
+					e.reportHandBacks(node.Type.Params)
 				}
 			case *ast.FuncLit:
 				if sig, ok := x.pass.TypesInfo.TypeOf(node).(*types.Signature); ok && !e.handed[node] {
-					e.recordReturns(sig, node.Type, node.Body)
-					e.recordHandBacks(node.Type.Params)
+					e.reportReturns(sig, node.Type, node.Body)
+					e.reportHandBacks(node.Type.Params)
 				}
 			}
 			return true
@@ -111,9 +111,9 @@ func (e *errs) hand(x ast.Expr) {
 	}
 }
 
-// recordHandBacks reports what a function writes through each of its open parameters (given.Index.Opened: its callers
+// reportHandBacks reports what a function writes through each of its open parameters (given.Index.Opened: its callers
 // are unknown), which reaches callers the rule cannot see.
-func (e *errs) recordHandBacks(params *ast.FieldList) {
+func (e *errs) reportHandBacks(params *ast.FieldList) {
 	for _, field := range params.List {
 		for _, name := range field.Names {
 			v, _ := e.pass.TypesInfo.Defs[name].(*types.Var)
@@ -121,7 +121,7 @@ func (e *errs) recordHandBacks(params *ast.FieldList) {
 				continue
 			}
 			for _, rhs := range e.walk.ListWritten(v) {
-				if e.holdsError(e.pass.TypesInfo.TypeOf(rhs)) && !e.clean(rhs) {
+				if e.holdsError(e.pass.TypesInfo.TypeOf(rhs)) && !e.isClean(rhs) {
 					e.pass.Reportf(rhs.Pos(), "hands its caller, through a parameter, an error made outside "+
 						"server/ingest and server/llm, whose text may hold what it was given: wrap it in "+
 						"sensitive.WrapErr where it enters")
@@ -131,9 +131,9 @@ func (e *errs) recordHandBacks(params *ast.FieldList) {
 	}
 }
 
-// recordReturns reports each return in body, outside its function literals, of an error that may be foreign: a result,
+// reportReturns reports each return in body, outside its function literals, of an error that may be foreign: a result,
 // a named result a bare return returns, and a named result a deferred call may set after any return (given's Late).
-func (e *errs) recordReturns(sig *types.Signature, ftype *ast.FuncType, body *ast.BlockStmt) {
+func (e *errs) reportReturns(sig *types.Signature, ftype *ast.FuncType, body *ast.BlockStmt) {
 	results := sig.Results()
 	var named, late []*ast.Ident
 	if ftype.Results != nil {
@@ -148,7 +148,7 @@ func (e *errs) recordReturns(sig *types.Signature, ftype *ast.FuncType, body *as
 	}
 	foreign := func(names []*ast.Ident) bool {
 		for _, name := range names {
-			if e.holdsError(e.pass.TypesInfo.TypeOf(name)) && !e.clean(name) {
+			if e.holdsError(e.pass.TypesInfo.TypeOf(name)) && !e.isClean(name) {
 				return true
 			}
 		}
@@ -163,7 +163,7 @@ func (e *errs) recordReturns(sig *types.Signature, ftype *ast.FuncType, body *as
 		case len(ret.Results) == results.Len():
 			reported := false
 			for i, x := range ret.Results {
-				if e.holdsError(results.At(i).Type()) && !e.clean(x) {
+				if e.holdsError(results.At(i).Type()) && !e.isClean(x) {
 					e.report(x)
 					reported = true
 				}
@@ -177,7 +177,7 @@ func (e *errs) recordReturns(sig *types.Signature, ftype *ast.FuncType, body *as
 					e.report(ret)
 				}
 			}
-		case len(ret.Results) == 1 && e.holdsError(results) && !e.clean(ret.Results[0]) || foreign(late):
+		case len(ret.Results) == 1 && e.holdsError(results) && !e.isClean(ret.Results[0]) || foreign(late):
 			e.report(ret)
 		}
 		return true
@@ -191,9 +191,9 @@ func (e *errs) report(at ast.Node) {
 
 // Which values the error rule (errs.go) says hold no error made outside the content path.
 
-// clean says x holds no foreign error: the walk over what the package gives its values (given.Walk) reaches no
-// value the rule does not trust. The walk follows what follow names, and judges the rest by leaf.
-func (e *errs) clean(x ast.Expr) bool { return e.walk.FindUntrusted(x) == nil }
+// isClean reports whether x holds no foreign error: the walk over what the package gives its values (given.Walk)
+// reaches no value the rule does not trust. The walk follows what follow names, and judges the rest by leaf.
+func (e *errs) isClean(x ast.Expr) bool { return e.walk.FindUntrusted(x) == nil }
 
 // follow names what the walk follows x through: what an error is made of, or nothing for one that holds no foreign
 // error. A conversion and append are made of their operands, a call of a function value of the function, an error

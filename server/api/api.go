@@ -103,7 +103,7 @@ func (m *Mux) Route(pattern logging.Name, bodyBytesMax int64, h http.Handler) {
 		r.Body = http.MaxBytesReader(w, r.Body, bodyBytesMax)
 		answered := &status{ResponseWriter: w, code: http.StatusOK}
 		h.ServeHTTP(answered, r)
-		m.logger.InfoContext(r.Context(), "route", logging.Attr.Route(pattern),
+		m.logger.InfoContext(r.Context(), "route", logging.Attr.LogRoute(pattern),
 			logging.Attr.LogStatus(answered.code), logging.Attr.LogElapsed(time.Since(start)))
 	}))
 }

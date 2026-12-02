@@ -14,7 +14,7 @@ import (
 // What a sink's or a writer's argument holds of a content or secret field, anywhere in it (checkCall in content.go).
 
 // visitHeld finds what x holds of a content or secret field, anywhere in it: a read of one, a local variable given one
-// (local), or a message that holds one, whole. It calls found with each, and looks no deeper there; a whole message
+// (findLocal), or a message that holds one, whole. It calls found with each, and looks no deeper there; a whole message
 // whose type does not say what it holds (opaque) is found whole with a nil fd. It looks into a method's receiver, but
 // a generated or an opaque message's, and into what a function literal called in place returns (given's Returns, a
 // bare return's named results too). A fact (a bool or a number, such as a length or a comparison), another function
@@ -66,11 +66,11 @@ func (c *checker) descends(sel *ast.SelectorExpr) bool {
 		!descriptors.IsOpaque(s.Recv())
 }
 
-// findLocal returns the content or secret field code here may read (refused says which it may not, and reports where it
-// is read) that id, a function's variable, is given, as the core may its own requests', or nil: through any expression
-// that holds one (held), through other variables and writes into part of one, and as a range's values over one, by a
-// walk over what the package gives its values (tools/internal/given). An open variable's values the package does not
-// show are trusted. Passed to a sink, each prints the field.
+// findLocal returns the content or secret field code here may read (isRefused says which it may not, and reports where
+// it is read) that id, a function's variable, is given, as the core may its own requests', or nil: through any
+// expression that holds one (visitHeld), through other variables and writes into part of one, and as a range's values
+// over one, by a walk over what the package gives its values (tools/internal/given). An open variable's values the
+// package does not show are trusted. Passed to a sink, each prints the field.
 func (c *checker) findLocal(id *ast.Ident) protoreflect.FieldDescriptor {
 	v, ok := c.pass.TypesInfo.ObjectOf(id).(*types.Var) // a bare return's named result is its definition
 	if !ok || v.IsField() || v.Pkg() == nil || v.Parent() == v.Pkg().Scope() {
@@ -82,9 +82,9 @@ func (c *checker) findLocal(id *ast.Ident) protoreflect.FieldDescriptor {
 	return nil
 }
 
-// followHeld returns what the walk follows x through, as held looks into it: nothing of a type, a fact, a message whole
-// (which held finds where it is passed), a function literal, a field read of no content field and a sink's call; a
-// variable and a content field's read are the walk's.
+// followHeld returns what the walk follows x through, as visitHeld looks into it: nothing of a type, a fact, a message
+// whole (which visitHeld finds where it is passed), a function literal, a field read of no content field and a sink's
+// call; a variable and a content field's read are the walk's.
 func (c *checker) followHeld(x ast.Expr) ([]ast.Expr, bool) {
 	info := c.pass.TypesInfo
 	t := info.TypeOf(x)

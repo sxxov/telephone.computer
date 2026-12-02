@@ -5,7 +5,7 @@
 // says how many it dropped. A shared/sensitive value prints [redacted] wherever it is.
 //
 // Messages are not filtered: they are constant strings, as tools/analyzers/logging holds them, with the Names and the
-// procedures Attr logs, and the logger kept from dependencies. Errors are the one free text logged (Attr.Err), which
+// procedures Attr logs, and the logger kept from dependencies. Errors are the one free text logged (Attr.LogErr), which
 // holds because errors are built without content: content travels in shared/sensitive values, and the generated
 // handlers' codecs fix their decode errors.
 //
