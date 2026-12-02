@@ -61,7 +61,7 @@ func parseWords(text string) (map[string]bool, error) {
 func judgePackage(pass *analysis.Pass, words map[string]bool) {
 	var code []*ast.File
 	for _, file := range pass.Files {
-		if scope.CodeFile(pass, file) {
+		if scope.IsCodeFile(pass, file) {
 			code = append(code, file)
 		}
 	}

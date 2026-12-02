@@ -31,25 +31,25 @@ var local = [][2]string{
 // NewRepo makes an empty repository with main checked out, in a temporary folder the test removes.
 func NewRepo(t testing.TB) *Repo {
 	t.Helper()
-	return RepoIn(t, t.TempDir())
+	return CreateRepo(t, t.TempDir())
 }
 
-// RepoIn makes dir, a folder the test owns such as the one Lint gives its linter, an empty repository with main checked
-// out; the files already there are untracked.
-func RepoIn(t testing.TB, dir string) *Repo {
+// CreateRepo makes dir, a folder the test owns such as the one Lint gives its linter, an empty repository with main
+// checked out; the files already there are untracked.
+func CreateRepo(t testing.TB, dir string) *Repo {
 	t.Helper()
 	r := &Repo{Dir: dir, t: t}
-	r.Git("init", "--quiet", "--initial-branch=main")
+	r.RunGit("init", "--quiet", "--initial-branch=main")
 	for _, entry := range local {
-		r.Git("config", "--local", entry[0], entry[1])
+		r.RunGit("config", "--local", entry[0], entry[1])
 	}
 	return r
 }
 
-// Git runs git with args in the repository and returns its output, trimmed. It fails the test on any error.
-func (r *Repo) Git(args ...string) string {
+// RunGit runs git with args in the repository and returns its output, trimmed. It fails the test on any error.
+func (r *Repo) RunGit(args ...string) string {
 	r.t.Helper()
-	out, err := git.Raw(r.Dir, isolated, args...)
+	out, err := git.RunRaw(r.Dir, isolated, args...)
 	if err != nil {
 		r.t.Fatal(err)
 	}
@@ -61,7 +61,7 @@ func (r *Repo) Git(args ...string) string {
 func (r *Repo) Commit(message string, files map[string]string) string {
 	r.t.Helper()
 	Write(r.t, r.Dir, files)
-	r.Git("add", "--all")
-	r.Git("commit", "--quiet", "--allow-empty", "--message", message)
-	return r.Git("rev-parse", "HEAD")
+	r.RunGit("add", "--all")
+	r.RunGit("commit", "--quiet", "--allow-empty", "--message", message)
+	return r.RunGit("rev-parse", "HEAD")
 }

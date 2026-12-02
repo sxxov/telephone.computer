@@ -1,13 +1,12 @@
 // Package given says what a package's code gives each value an analyzer judges, so that each analyzer asks one index
 // and one walk rather than working it out again. Its Analyzer indexes a package's files outside tests and generated
 // code: what each of a function's own variables is given (by a declaration, an assignment, a range, a type switch, a
-// return to a named result), what each tracked parameter is given (by each call), what each of the package's
-// unexported struct fields is given (by each store and literal), and what each function, and each function literal
-// called in place, returns. A write into part of a variable counts as a value given to it: a field store, an index
-// store (a map's key too), a send, append or copy into it, what a buffer's write method or a JSON encoder over a
-// buffer is handed (Buffers, encoded), and what
-// a function writes through a parameter, which its caller's argument is given. x op= y and x++ give x a value made of
-// x and y, which no constant is.
+// return to a named result), what each tracked parameter is given (by each call), what each of the package's unexported
+// struct fields is given (by each store and literal), and what each function, and each function literal called in
+// place, returns. A write into part of a variable counts as a value given to it: a field store, an index store (a map's
+// key too), a send, append or copy into it, what a buffer's write method or a JSON encoder over a buffer is handed
+// (Buffers, encoded), and what a function writes through a parameter, which its caller's argument is given. x op= y and
+// x++ give x a value made of x and y, which no constant is.
 //
 // A write through a local into what it refers to (through a pointer, a map, a slice or a channel) is one through each
 // variable, field or element the local was given (Aliases) too: m := c.seen; m[k] = v gives c.seen the key k.
@@ -16,10 +15,10 @@
 // pointer receiver, but a call of a buffer's method that keeps no pointer to it), a buffer whose write method is taken
 // as a value or called as a method expression, a receiver, an exported field, a parameter of an exported function or
 // method, of a method taken as a value, or of a function literal or declared function that runs other than where the
-// index sees it (runs.go). A function's parameters are given what its direct calls give them, and an unexported method's
-// what each call of an interface method of its name gives them too, as a method's receiver is given each value it is
-// selected on; a method expression's call gives the receiver its first argument and the parameters the rest; and a
-// function literal's, or a declared function's taken as a value, are given what each call that runs it hands it
+// index sees it (runs.go). A function's parameters are given what its direct calls give them, and an unexported
+// method's what each call of an interface method of its name gives them too, as a method's receiver is given each value
+// it is selected on; a method expression's call gives the receiver its first argument and the parameters the rest; and
+// a function literal's, or a declared function's taken as a value, are given what each call that runs it hands it
 // (runs.go): an open one may be given more.
 //
 // A walk (walk.go) follows a value back through what the index says it is given to its leaves.
@@ -70,7 +69,7 @@ type Index struct {
 	written map[*types.Var][]ast.Expr
 	through map[*types.Var][]ast.Expr
 	open    map[*types.Var]bool
-	// writerInputs holds the operands of write calls by their destination's root (WriterInputs).
+	// writerInputs holds the operands of write calls by their destination's root (FindWriterInputs).
 	writerInputs map[*types.Var][]ast.Expr
 	// late holds the named results a function literal assigns or addresses, which a deferred call may set after any
 	// return.
@@ -106,10 +105,10 @@ func run(pass *analysis.Pass) (any, error) {
 		}
 	}
 	for _, file := range pass.Files {
-		if scope.TestFile(pass, file) {
+		if scope.IsTestFile(pass, file) {
 			continue
 		}
-		code := scope.CodeFile(pass, file)
+		code := scope.IsCodeFile(pass, file)
 		if code {
 			x.files = append(x.files, file)
 		}
@@ -123,7 +122,7 @@ func run(pass *analysis.Pass) (any, error) {
 		x.record(file)
 	}
 	x.followFields()
-	x.runsDeclared()
+	x.recordDeclaredRuns()
 	x.followRuns()
 	x.trackLiteralRuns()
 	x.giveEncoded()
@@ -172,8 +171,8 @@ func (x *Index) track(key any, p *types.Var, open bool) {
 	}
 }
 
-// body notes a function's named results, tracked, and its returns, but those of the literals inside it.
-func (x *Index) body(key any, sig *types.Signature, ftype *ast.FuncType, body *ast.BlockStmt) {
+// noteBody notes a function's named results, tracked, and its returns, but those of the literals inside it.
+func (x *Index) noteBody(key any, sig *types.Signature, ftype *ast.FuncType, body *ast.BlockStmt) {
 	if body == nil {
 		return
 	}
@@ -182,7 +181,7 @@ func (x *Index) body(key any, sig *types.Signature, ftype *ast.FuncType, body *a
 	if ftype.Results != nil {
 		for _, field := range ftype.Results.List {
 			for _, name := range field.Names {
-				x.declared(name) // its zero value
+				x.trackDeclared(name) // its zero value
 				named = append(named, value{name, -1})
 			}
 		}
@@ -226,14 +225,14 @@ func (x *Index) record(file *ast.File) {
 		case *ast.FuncDecl:
 			if fn, ok := x.info.Defs[node.Name].(*types.Func); ok {
 				x.markLate(node.Body, node.Type)
-				x.body(fn.Origin(), fn.Signature(), node.Type, node.Body)
+				x.noteBody(fn.Origin(), fn.Signature(), node.Type, node.Body)
 			}
 		case *ast.FuncLit:
 			if !x.inPlace[node] { // one called in place was tracked at its call; the rest, once all are recorded
 				x.lits = append(x.lits, node)
 			}
 			x.markLate(node.Body, node.Type)
-			x.body(node, x.info.TypeOf(node).(*types.Signature), node.Type, node.Body)
+			x.noteBody(node, x.info.TypeOf(node).(*types.Signature), node.Type, node.Body)
 		case *ast.CallExpr:
 			x.recordCall(node)
 			if place, ok := slots.ReadConverted(x.info, node); ok {
@@ -242,8 +241,8 @@ func (x *Index) record(file *ast.File) {
 		case *ast.Ident:
 			x.recordRunUse(node)
 		case *ast.SelectorExpr:
-			if x.addressed(node) && !x.isKeeping(node) || x.isWriter(node) {
-				x.opened(node.X) // the method is handed &X, or writes into X what no recorded call shows
+			if x.isAddressed(node) && !x.isKeeping(node) || x.isWriter(node) {
+				x.markOpened(node.X) // the method is handed &X, or writes into X what no recorded call shows
 			}
 			x.giveSelected(node)
 		case *ast.AssignStmt:
@@ -258,11 +257,11 @@ func (x *Index) record(file *ast.File) {
 				case len(node.Values) == 1:
 					x.assign(name, value{node.Values[0], i}, token.DEFINE)
 				default: // var err error: its zero value
-					x.declared(name)
+					x.trackDeclared(name)
 				}
 			}
 		case *ast.RangeStmt:
-			x.ranged(node)
+			x.recordRange(node)
 		case *ast.TypeSwitchStmt:
 			if assign, ok := node.Assign.(*ast.AssignStmt); ok {
 				switched := assign.Rhs[0].(*ast.TypeAssertExpr).X
@@ -281,10 +280,10 @@ func (x *Index) record(file *ast.File) {
 			x.give(node.Chan, value{node.Value, -1}, true)
 			x.reach(node.Chan, node.Value)
 		case *ast.CompositeLit:
-			x.literal(node)
+			x.noteLiteral(node)
 		case *ast.UnaryExpr:
 			if node.Op == token.AND && !x.kept[node] {
-				x.opened(node.X)
+				x.markOpened(node.X)
 			}
 		}
 		return true
@@ -308,8 +307,8 @@ func (x *Index) assignAll(node *ast.AssignStmt) {
 	}
 }
 
-// literal gives each field of the package's that a struct literal sets its element, by name or by place.
-func (x *Index) literal(lit *ast.CompositeLit) {
+// noteLiteral gives each field of the package's that a struct literal sets its element, by name or by place.
+func (x *Index) noteLiteral(lit *ast.CompositeLit) {
 	t := x.info.TypeOf(lit).Underlying()
 	if ptr, ok := t.(*types.Pointer); ok { // an element's elided &T
 		t = ptr.Elem().Underlying()
@@ -321,18 +320,18 @@ func (x *Index) literal(lit *ast.CompositeLit) {
 	for i, elt := range lit.Elts {
 		field, v := st.Field(min(i, st.NumFields()-1)), elt
 		if kv, ok := elt.(*ast.KeyValueExpr); ok {
-			field, _ = x.info.ObjectOf(names.Ident(kv.Key)).(*types.Var)
+			field, _ = x.info.ObjectOf(names.FindIdent(kv.Key)).(*types.Var)
 			v = kv.Value
 		}
 		if field != nil && field.Pkg() == x.pkg {
 			x.values[field.Origin()] = append(x.values[field.Origin()], value{v, -1})
-			x.fieldValue(field.Origin(), value{v, -1})
+			x.noteFieldValue(field.Origin(), value{v, -1})
 		}
 	}
 }
 
-// declared tracks the variable id declares, with its zero value, which holds nothing.
-func (x *Index) declared(id *ast.Ident) {
+// trackDeclared tracks the variable id declares, with its zero value, which holds nothing.
+func (x *Index) trackDeclared(id *ast.Ident) {
 	if v, ok := x.info.Defs[id].(*types.Var); ok {
 		if _, tracked := x.values[v]; !tracked {
 			x.values[v] = []value{}
@@ -343,9 +342,9 @@ func (x *Index) declared(id *ast.Ident) {
 // assign gives target v.
 func (x *Index) assign(target ast.Expr, v value, _ token.Token) { x.give(target, v, false) }
 
-// addressed reports whether sel is a method handed its receiver's address: one with a pointer receiver selected on
+// isAddressed reports whether sel is a method handed its receiver's address: one with a pointer receiver selected on
 // a value that is no pointer.
-func (x *Index) addressed(sel *ast.SelectorExpr) bool {
+func (x *Index) isAddressed(sel *ast.SelectorExpr) bool {
 	s := x.info.Selections[sel]
 	if s == nil || s.Kind() != types.MethodVal {
 		return false
@@ -355,8 +354,8 @@ func (x *Index) addressed(sel *ast.SelectorExpr) bool {
 	return ptr && !already && !types.IsInterface(x.info.TypeOf(sel.X))
 }
 
-// opened marks each variable and field expr is reached through as one that may be given anything.
-func (x *Index) opened(expr ast.Expr) {
+// markOpened marks each variable and field expr is reached through as one that may be given anything.
+func (x *Index) markOpened(expr ast.Expr) {
 	switch expr := ast.Unparen(expr).(type) {
 	case *ast.Ident:
 		if v, ok := x.info.ObjectOf(expr).(*types.Var); ok {
@@ -365,20 +364,20 @@ func (x *Index) opened(expr ast.Expr) {
 	case *ast.SelectorExpr:
 		if sel := x.info.Selections[expr]; sel != nil && sel.Kind() == types.FieldVal {
 			x.open[sel.Obj().(*types.Var).Origin()] = true
-			x.opened(expr.X)
+			x.markOpened(expr.X)
 		}
 	case *ast.IndexExpr:
-		x.opened(expr.X)
+		x.markOpened(expr.X)
 	case *ast.StarExpr:
-		x.opened(expr.X)
+		x.markOpened(expr.X)
 	case *ast.SliceExpr:
-		x.opened(expr.X)
+		x.markOpened(expr.X)
 	}
 }
 
-// ranged records what a range gives its variables: the ranged value's elements, and a map's or channel's keys, or a
-// function's yields; an index or a count is a value no expression shows.
-func (x *Index) ranged(node *ast.RangeStmt) {
+// recordRange records what a range gives its variables: the ranged value's elements, and a map's or channel's keys, or
+// a function's yields; an index or a count is a value no expression shows.
+func (x *Index) recordRange(node *ast.RangeStmt) {
 	tok := node.Tok
 	if tok == token.ILLEGAL {
 		return
@@ -446,7 +445,7 @@ func (x *Index) markLate(body *ast.BlockStmt, ftype *ast.FuncType) {
 				late(node.X)
 			}
 		case *ast.SelectorExpr:
-			if x.addressed(node) {
+			if x.isAddressed(node) {
 				late(node.X)
 			}
 		case *ast.FuncLit:
@@ -534,13 +533,13 @@ func (x *Index) handBack() {
 	}
 }
 
-// Files are the package's files the index holds: its own code, neither tests nor generated (scope.CodeFile). A rule
+// Files are the package's files the index holds: its own code, neither tests nor generated (scope.IsCodeFile). A rule
 // that judges code by the index judges these, since what the index does not hold it does not show.
 func (x *Index) Files() []*ast.File { return x.files }
 
 // IsValued reports whether id, an identifier of the index's files, names what it names other than as the function a
-// call calls, through parentheses, a selector and an instantiation (names.Ident): a function so named is a value, whose
-// calls no expression shows.
+// call calls, through parentheses, a selector and an instantiation (names.FindIdent): a function so named is a value,
+// whose calls no expression shows.
 func (x *Index) IsValued(id *ast.Ident) bool { return !x.called[id] }
 
 // IsOpened reports whether v may be given a value the package does not show: an open variable, an exported field, a
@@ -600,7 +599,7 @@ func (x *Index) give(target ast.Expr, v value, part bool) {
 			field := sel.Obj().(*types.Var).Origin()
 			if field.Pkg() == x.pkg {
 				x.values[field] = append(x.values[field], v)
-				x.fieldValue(field, v)
+				x.noteFieldValue(field, v)
 			}
 			x.give(target.X, v, true)
 			if sel.Indirect() {
@@ -665,8 +664,8 @@ func isOfBuffer(fn *types.Func, among []string) bool {
 	if recv == nil || !slices.Contains(among, fn.Name()) {
 		return false
 	}
-	named := names.Named(recv.Type())
-	return named != nil && slices.Contains(Buffers, names.Full(named.Obj()))
+	named := names.FindNamed(recv.Type())
+	return named != nil && slices.Contains(Buffers, names.FormatFull(named.Obj()))
 }
 
 // isKeeping reports whether sel is called, and is a buffer's method that keeps no pointer to it (keeps).
@@ -713,10 +712,10 @@ func (x *Index) FindEncoderBuffer(enc ast.Expr) ast.Expr {
 		enc = ast.Unparen(x.values[v][0].expr)
 	}
 	call, ok := enc.(*ast.CallExpr)
-	if !ok || len(call.Args) != 1 || names.Full(typeutil.StaticCallee(x.info, call)) != "encoding/json.NewEncoder" {
+	if !ok || len(call.Args) != 1 || names.FormatFull(typeutil.StaticCallee(x.info, call)) != "encoding/json.NewEncoder" {
 		return nil
 	}
-	if named := names.Named(x.info.TypeOf(call.Args[0])); named != nil && slices.Contains(Buffers, names.Full(named.Obj())) {
+	if named := names.FindNamed(x.info.TypeOf(call.Args[0])); named != nil && slices.Contains(Buffers, names.FormatFull(named.Obj())) {
 		return call.Args[0]
 	}
 	return nil

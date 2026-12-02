@@ -1,7 +1,7 @@
 // Package climb reports a tools test's constant path whose ".." climbs out of the tools module. go test reruns a
 // cached test when a file it read changes only if the file lies inside the test's module, so a test that reads a file
 // above the module by such a path passes from the cache after that file changes. It reads the file by the path
-// fixture.Outside returns, and starts a walk of the repository, or a command run in it, at fixture.FindRepositoryRoot.
+// fixture.FindOutside returns, and starts a walk of the repository, or a command run in it, at fixture.FindRepositoryRoot.
 // tools/internal/fixture, which implements both, is the one package that climbs: lint.yml spares it.
 package climb
 
@@ -25,7 +25,7 @@ import (
 // a wanted result, unless it sets a field of a type from outside the module, such as exec.Cmd's Dir.
 var Analyzer = scope.Confine(&analysis.Analyzer{
 	Name: "climb",
-	Doc: "reports a tools test's constant path that climbs out of the module: read a file outside it by fixture.Outside, " +
+	Doc: "reports a tools test's constant path that climbs out of the module: read a file outside it by fixture.FindOutside, " +
 		"and start a walk at fixture.FindRepositoryRoot",
 	Run: run,
 })
@@ -41,7 +41,7 @@ func run(pass *analysis.Pass) (any, error) {
 	c := checker{pass: pass, folder: strings.TrimPrefix(strings.TrimPrefix(
 		strings.TrimSuffix(pass.Pkg.Path(), "_test"), scope.Tools), "/")}
 	for _, file := range pass.Files {
-		if scope.TestFile(pass, file) {
+		if scope.IsTestFile(pass, file) {
 			ast.Inspect(file, c.visit)
 		}
 	}
@@ -57,7 +57,7 @@ type checker struct {
 func (c checker) visit(node ast.Node) bool {
 	switch node := node.(type) {
 	case *ast.CallExpr:
-		if !joins[names.Full(typeutil.Callee(c.pass.TypesInfo, node))] || node.Ellipsis.IsValid() {
+		if !joins[names.FormatFull(typeutil.Callee(c.pass.TypesInfo, node))] || node.Ellipsis.IsValid() {
 			return true
 		}
 		c.join(node)
@@ -121,7 +121,7 @@ func (c checker) judge(node ast.Node, value string) {
 	}
 	if joined := path.Join(c.folder, value); joined == ".." || strings.HasPrefix(joined, "../") {
 		c.pass.Reportf(node.Pos(), "this path climbs out of the tools module, so go test keeps the test's cached result "+
-			"when what it reaches changes: read a file by fixture.Outside, and start a walk at fixture.FindRepositoryRoot")
+			"when what it reaches changes: read a file by fixture.FindOutside, and start a walk at fixture.FindRepositoryRoot")
 	}
 }
 
@@ -136,12 +136,12 @@ func (c checker) readConstantString(expr ast.Expr) (string, bool) {
 // its fields are an API's, whose paths it reaches, where a slice, a map or a struct of the module's own holds a test's
 // cases and the results it wants.
 func (c checker) setsAField(lit *ast.CompositeLit) bool {
-	named := names.Named(c.pass.TypesInfo.TypeOf(lit))
+	named := names.FindNamed(c.pass.TypesInfo.TypeOf(lit))
 	if named == nil || named.Obj().Pkg() == nil {
 		return false
 	}
 	_, isStruct := named.Underlying().(*types.Struct)
-	return isStruct && !scope.Within(named.Obj().Pkg().Path(), c.pass.Module.Path)
+	return isStruct && !scope.IsWithin(named.Obj().Pkg().Path(), c.pass.Module.Path)
 }
 
 // isNamed reports whether the constant expression expr names a constant, up or pkg.Up, which is judged where it is

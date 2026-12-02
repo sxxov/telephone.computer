@@ -179,12 +179,12 @@ func hasOneof(m *protogen.Message) bool {
 // without it. Every other message field is required, as are enums.
 func isOptional(f *protogen.Field) bool { return f.Desc.HasOptionalKeyword() }
 
-// redacts reports a struct or data class with a field that may not print (privacy.Printable), whose printers it
+// redacts reports a struct or data class with a field that may not print (privacy.IsPrintable), whose printers it
 // replaces so the field prints as shared/sensitive's types do on the server. A sealed message has no field of its own
 // to print: each case's message redacts its own.
 func redacts(m *protogen.Message) bool {
 	return !isSealed(m.Desc) && slices.ContainsFunc(m.Fields, func(f *protogen.Field) bool {
-		return !privacy.Printable(f.Desc)
+		return !privacy.IsPrintable(f.Desc)
 	})
 }
 

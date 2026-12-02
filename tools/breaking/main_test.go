@@ -47,7 +47,7 @@ func TestRunPassesAnAddedField(t *testing.T) {
 // so buf finds its pinned commit in its module cache, filled before the Go tests run (mise.toml's check:test).
 func TestRunComparesABaselineThatImportsADependency(t *testing.T) {
 	t.Parallel()
-	lock, err := os.ReadFile(fixture.Outside(t, "buf.lock"))
+	lock, err := os.ReadFile(fixture.FindOutside(t, "buf.lock"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,10 +83,10 @@ func TestRunJudgesABranchOnItsOwnChanges(t *testing.T) {
 	t.Parallel()
 	repo := newRepo(t)
 	repo.Commit("Schema", map[string]string{"buf.yaml": config, schema: proto("string a = 1;\n")})
-	repo.Git("switch", "--quiet", "--create", "topic")
-	repo.Git("switch", "--quiet", "main")
+	repo.RunGit("switch", "--quiet", "--create", "topic")
+	repo.RunGit("switch", "--quiet", "main")
 	repo.Commit("Add b", map[string]string{schema: proto("string a = 1;\nstring b = 2;\n")})
-	repo.Git("switch", "--quiet", "topic")
+	repo.RunGit("switch", "--quiet", "topic")
 	if err := run(repo.Dir, io.Discard, io.Discard); err != nil {
 		t.Fatalf("run() = %v: a field added on main after the fork is not a deletion on the branch", err)
 	}
@@ -108,7 +108,7 @@ func TestRunPassesWhenTheBaseHasNoSchema(t *testing.T) {
 
 func newRepo(t *testing.T) *fixture.Repo {
 	t.Helper()
-	if !command.Installed("buf") {
+	if !command.IsInstalled("buf") {
 		t.Fatal("buf is not on PATH; run the tests through mise")
 	}
 	return fixture.NewRepo(t)

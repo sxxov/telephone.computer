@@ -14,7 +14,7 @@ import (
 // import paths start with a domain.
 func dependency(pkgPath string) bool {
 	first, _, _ := strings.Cut(pkgPath, "/")
-	return strings.Contains(first, ".") && !scope.Under(pkgPath, scope.Root)
+	return strings.Contains(first, ".") && !scope.IsUnder(pkgPath, scope.Root)
 }
 
 // dependencyField returns the package and name of the field sel selects when a dependency declares it, or "".

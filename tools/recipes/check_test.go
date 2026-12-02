@@ -164,10 +164,11 @@ func TestRoleFilesListTheirTools(t *testing.T) {
 	}
 }
 
-// everyTool names role files that exist, so the exemption goes with its role. It stats each through fixture.Outside.
+// everyTool names role files that exist, so the exemption goes with its role. It stats each through
+// fixture.FindOutside.
 func TestEveryToolRolesExist(t *testing.T) {
 	for _, role := range everyTool {
-		if _, err := os.Stat(fixture.Outside(t, rolesDir+"/"+role+".md")); err != nil {
+		if _, err := os.Stat(fixture.FindOutside(t, rolesDir+"/"+role+".md")); err != nil {
 			t.Errorf("everyTool names %s: %v", role, err)
 		}
 	}

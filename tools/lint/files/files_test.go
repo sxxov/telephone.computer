@@ -14,7 +14,7 @@ import (
 // an interface named, a helper only its file uses, and a command's file named for it.
 func TestFiles(t *testing.T) {
 	t.Parallel()
-	analysistest.Run(t, fixture.Listed(t, analysistest.TestData()), Analyzer, "chat", "tickets")
+	analysistest.Run(t, fixture.PrepareListed(t, analysistest.TestData()), Analyzer, "chat", "tickets")
 }
 
 func TestSplitFileNameLeavesOutThePackageMainAndABuildConstraint(t *testing.T) {

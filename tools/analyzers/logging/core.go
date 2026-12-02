@@ -10,29 +10,29 @@ import (
 // What code the core runs logs of an error: its class alone (logging.Attr.ErrClass), never its text (Attr.Err),
 // which can name a person, as whatsmeow's JIDs do. In core/ and shared/, but shared/logging, which defines Err, tests
 // included and generated code aside, this is the whole refusal of Err, by the method itself rather than its name: each
-// place code can call it (reach.Uses), however the package or the type is named, through a type that embeds Attrs
+// place code can call it (reach.ListUses), however the package or the type is named, through a type that embeds Attrs
 // too; a value whose methods include it converted to an interface or a type parameter, whose method set a type
 // assertion could give Err back from; and a type argument whose methods include it, which a generic body could reach
 // Err through as well.
 
 // isCoreRun reports whether a package at path runs in the core (scope.CoreRuns), but shared/logging, which defines Err.
 func isCoreRun(path string) bool {
-	return scope.Under(path, scope.CoreRuns...) && !scope.Under(path, scope.Logging)
+	return scope.IsUnder(path, scope.CoreRuns...) && !scope.IsUnder(path, scope.Logging)
 }
 
 // checkCoreErrText reports, in pass's files but generated ones, each place code can call logging.Attrs.Err
-// (reach.Uses). It fails when the package reaches shared/logging but finds no Attrs.Err there (reach.Method), which
-// would leave it refusing nothing.
+// (reach.ListUses). It fails when the package reaches shared/logging but finds no Attrs.Err there (reach.FindMethod),
+// which would leave it refusing nothing.
 func checkCoreErrText(pass *analysis.Pass) error {
-	errText, err := reach.Method(pass.Pkg, scope.Logging, "Attrs", "Err")
+	errText, err := reach.FindMethod(pass.Pkg, scope.Logging, "Attrs", "Err")
 	if errText == nil {
 		return err
 	}
 	for _, file := range pass.Files {
-		if scope.GeneratedFile(pass, file) {
+		if scope.IsGeneratedFile(pass, file) {
 			continue
 		}
-		for use := range reach.Uses(pass.TypesInfo, file, errText) {
+		for use := range reach.ListUses(pass.TypesInfo, file, errText) {
 			switch use.Kind {
 			case reach.Selected:
 				pass.Reportf(use.At.Pos(), "selects logging.Attrs.Err, whose error text code the core runs never logs: "+

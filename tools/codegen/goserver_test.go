@@ -44,7 +44,7 @@ func TestServerRequestFieldsTakeTheTypeTheirSensitivityGives(t *testing.T) {
 		{"UINT32", content, "t.v1.Req.a: a shape check:sensitivity refuses"},
 		{"UINT32", secret, "t.v1.Req.a: a shape check:sensitivity refuses"},
 	} {
-		gen := pluginOf(t, fixture.Proto(t, "t.v1", fmt.Sprintf(api, tc.kind), map[string]privacyv1.Sensitivity{"Req.a": tc.level}))
+		gen := pluginOf(t, fixture.BuildProto(t, "t.v1", fmt.Sprintf(api, tc.kind), map[string]privacyv1.Sensitivity{"Req.a": tc.level}))
 		got := ""
 		if err := writeGoserver(gen, generated(gen), "x/gen"); err != nil {
 			got = err.Error()
@@ -105,7 +105,7 @@ func TestAMethodWithNoSideEffectsTakesNoContentOrIdentifier(t *testing.T) {
 		{"no text, in a message that holds itself", itself, "UINT32", unset, "NO_SIDE_EFFECTS", false},
 		{"content, in a method served over POST only", own, "STRING", content, "IDEMPOTENT", false},
 	} {
-		gen := pluginOf(t, fixture.Proto(t, "t.v1", fmt.Sprintf(tc.request+service, tc.kind, tc.idempotency),
+		gen := pluginOf(t, fixture.BuildProto(t, "t.v1", fmt.Sprintf(tc.request+service, tc.kind, tc.idempotency),
 			map[string]privacyv1.Sensitivity{declares[tc.request]: tc.level}))
 		err := writeGoserver(gen, generated(gen), "x/gen")
 		switch {

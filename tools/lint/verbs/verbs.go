@@ -56,11 +56,11 @@ type judge struct {
 
 func (j *judge) judgePackage() {
 	for _, file := range j.pass.Files {
-		if scope.GeneratedFile(j.pass, file) {
+		if scope.IsGeneratedFile(j.pass, file) {
 			continue
 		}
 		path := j.pass.Fset.File(file.Pos()).Name()
-		inTest := scope.TestFile(j.pass, file)
+		inTest := scope.IsTestFile(j.pass, file)
 		for _, decl := range file.Decls {
 			switch decl := decl.(type) {
 			case *ast.FuncDecl:

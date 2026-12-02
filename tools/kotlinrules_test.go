@@ -28,9 +28,9 @@ func TestKotlinRulesFindTheMarks(t *testing.T) {
 		t.Run(set, func(t *testing.T) {
 			t.Parallel()
 			dir := filepath.Join(lint, set, "src", "test")
-			// The list is what the rules found over these fixtures, so it is read from the repository (fixture.Outside),
-			// not from the copy. The fixtures, a folder Lint walks, stay where they are.
-			list := fixture.Outside(t, "android/lint/"+set+"/src/test/findings.txt")
+			// The list is what the rules found over these fixtures, so it is read from the repository
+			// (fixture.FindOutside), not from the copy. The fixtures, a folder Lint walks, stay where they are.
+			list := fixture.FindOutside(t, "android/lint/"+set+"/src/test/findings.txt")
 			read := func(string) ([]baselines.Finding, error) {
 				listed, err := os.ReadFile(list)
 				if err != nil {

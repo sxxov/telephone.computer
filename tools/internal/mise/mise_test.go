@@ -40,7 +40,7 @@ file = "scripts/x.sh"
 	if err := os.Chmod(filepath.Join(root, "repo", "mise-tasks", "folder"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	tasks, err := mise.Tasks(t.Context(), filepath.Join(root, "repo"), mise.Isolated(root))
+	tasks, err := mise.ListTasks(t.Context(), filepath.Join(root, "repo"), mise.MakeIsolated(root))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,14 +88,14 @@ run = "true"
 run = "true"
 `})
 	repo := filepath.Join(root, "repo")
-	got, err := mise.Graph(t.Context(), repo, mise.Isolated(repo), "check")
+	got, err := mise.ListGraph(t.Context(), repo, mise.MakeIsolated(repo), "check")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if slices.Sort(got); !slices.Equal(got, []string{"build", "check", "check:a", "check:hidden"}) {
 		t.Errorf("Graph(check) = %q; want check, the check:* tasks with one colon and build", got)
 	}
-	if got, err := mise.Graph(t.Context(), repo, mise.Isolated(repo), "missing"); err == nil {
+	if got, err := mise.ListGraph(t.Context(), repo, mise.MakeIsolated(repo), "missing"); err == nil {
 		t.Errorf("Graph(missing) = %q; want an error", got)
 	}
 }
@@ -113,14 +113,14 @@ env = { URL = "http://10.0.2.2:{{env.PORT}}" }
 run = "true"
 `})
 	repo := filepath.Join(root, "repo")
-	env, err := mise.Env(t.Context(), repo, mise.Isolated(repo))
+	env, err := mise.ReadEnv(t.Context(), repo, mise.MakeIsolated(repo))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if env["PORT"] != "8787" || env["URL"] != "http://localhost:8787" {
 		t.Errorf("Env = %v; want PORT 8787 and URL http://localhost:8787", env)
 	}
-	tasks, err := mise.Tasks(t.Context(), repo, mise.Isolated(repo))
+	tasks, err := mise.ListTasks(t.Context(), repo, mise.MakeIsolated(repo))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,14 +141,14 @@ build_local = "{{vars.build}} URL=http://localhost:8787"
 run = "{{vars.build_local}}"
 `})
 	repo := filepath.Join(root, "repo")
-	vars, err := mise.Vars(t.Context(), repo, mise.Isolated(repo))
+	vars, err := mise.ReadVars(t.Context(), repo, mise.MakeIsolated(repo))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if want := "xcodebuild build URL=http://localhost:8787"; vars["build_local"] != want {
 		t.Errorf("Vars = %v; want build_local %q", vars, want)
 	}
-	tasks, err := mise.Tasks(t.Context(), repo, mise.Isolated(repo))
+	tasks, err := mise.ListTasks(t.Context(), repo, mise.MakeIsolated(repo))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -167,17 +167,17 @@ func TestSetting(t *testing.T) {
 		"repo/mise.p.toml":     "[env]\nURL = \"https://profile.example\"\n",
 	})
 	repo := filepath.Join(root, "repo")
-	env := append(mise.Isolated(repo), "MISE_ENV=p")
+	env := append(mise.MakeIsolated(repo), "MISE_ENV=p")
 	for key, want := range map[string]string{"env.URL": "https://a.example", "env.PORT": "{{env.HOME}}",
 		"env.T": `value = "x"`} {
-		if got, err := mise.Setting(t.Context(), repo, env, "mise.toml", key); err != nil || got != want {
+		if got, err := mise.ReadSetting(t.Context(), repo, env, "mise.toml", key); err != nil || got != want {
 			t.Errorf("Setting(%s) = %q, %v; want %q", key, got, err, want)
 		}
 	}
-	if got, err := mise.Setting(t.Context(), repo, env, "mise.toml", "env.MISSING"); err == nil {
+	if got, err := mise.ReadSetting(t.Context(), repo, env, "mise.toml", "env.MISSING"); err == nil {
 		t.Errorf("Setting(env.MISSING) = %q; want an error", got)
 	}
-	if got, err := mise.Setting(t.Context(), repo, env, "missing.toml", "env.URL"); err == nil {
+	if got, err := mise.ReadSetting(t.Context(), repo, env, "missing.toml", "env.URL"); err == nil {
 		t.Errorf("Setting in a missing file = %q; want an error", got)
 	}
 }
@@ -187,11 +187,11 @@ func TestIsolated(t *testing.T) {
 	root := t.TempDir()
 	fixture.Write(t, root, map[string]string{"tree/mise.toml": "[tasks.only]\nrun = \"true\"\n"})
 	tree := filepath.Join(root, "tree")
-	tasks, err := mise.Tasks(t.Context(), tree, mise.Isolated(tree))
+	tasks, err := mise.ListTasks(t.Context(), tree, mise.MakeIsolated(tree))
 	if err != nil || len(tasks) != 1 || tasks["only"].Run[0].Script != "true" {
 		t.Fatalf("Tasks = %+v, %v; want the tree's one task", tasks, err)
 	}
-	if _, err := mise.Tasks(t.Context(), filepath.Join(root, "missing"), nil); err == nil {
+	if _, err := mise.ListTasks(t.Context(), filepath.Join(root, "missing"), nil); err == nil {
 		t.Fatal("Tasks in a missing folder: no error")
 	}
 }

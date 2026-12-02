@@ -1,4 +1,5 @@
-// Package fixture stands for tools/internal/fixture, which implements fixture.Outside and RepositoryRoot by climbing.
+// Package fixture stands for tools/internal/fixture, which implements fixture.FindOutside and RepositoryRoot by
+// climbing.
 package fixture
 
 import (

@@ -50,13 +50,13 @@ func run(pass *analysis.Pass) (any, error) {
 			}
 			return elements, true
 		case *ast.CallExpr:
-			if callee(pass, x) == "whole" {
+			if findCallee(pass, x) == "whole" {
 				return []ast.Expr{x}, true
 			}
 			if tv := pass.TypesInfo.Types[x.Fun]; tv.IsType() && len(x.Args) == 1 {
-				return x.Args, transparent(tv.Type)
+				return x.Args, isTransparent(tv.Type)
 			}
-			if b, ok := pass.TypesInfo.Uses[ident(x.Fun)].(*types.Builtin); ok {
+			if b, ok := pass.TypesInfo.Uses[findIdent(x.Fun)].(*types.Builtin); ok {
 				if b.Name() == "append" {
 					return x.Args, true
 				}
@@ -68,9 +68,9 @@ func run(pass *analysis.Pass) (any, error) {
 	}
 	leaf := func(x ast.Expr) bool {
 		if tv := pass.TypesInfo.Types[x]; tv.Value != nil {
-			return transparent(tv.Type)
+			return isTransparent(tv.Type)
 		}
-		return callee(pass, x) == "trusted"
+		return findCallee(pass, x) == "trusted"
 	}
 	walks := map[string]*given.Walk{
 		"check":   {Index: index, Follow: follow, Leaf: leaf},
@@ -83,12 +83,12 @@ func run(pass *analysis.Pass) (any, error) {
 					pass.Reportf(id.Pos(), "%s is taken as a value", id.Name)
 				}
 			}
-			fromVariables(pass, walks["check"], node)
+			reportFromVariables(pass, walks["check"], node)
 			if call, ok := node.(*ast.CallExpr); ok && len(call.Args) == 1 {
-				name, arg := callee(pass, call), call.Args[0]
+				name, arg := findCallee(pass, call), call.Args[0]
 				reportInputs(pass, walks["check"], name, arg)
 				if walk := walks[name]; walk != nil {
-					if at := walk.Untrusted(arg); at != nil {
+					if at := walk.FindUntrusted(arg); at != nil {
 						pass.Reportf(at.Pos(), "%s is given %s", name, types.ExprString(at))
 					}
 				}
@@ -108,15 +108,15 @@ func reportInputs(pass *analysis.Pass, walk *given.Walk, name string, arg ast.Ex
 			pass.Reportf(arg.Pos(), "no variable root")
 		}
 	case "writerInputs":
-		for _, input := range walk.WriterInputs(arg) {
+		for _, input := range walk.FindWriterInputs(arg) {
 			pass.Reportf(input.Pos(), "writer input %s", types.ExprString(input))
 		}
 	case "writtenInputs":
-		if v, ok := pass.TypesInfo.ObjectOf(ident(arg)).(*types.Var); ok && len(walk.ListWritten(v)) > 0 {
+		if v, ok := pass.TypesInfo.ObjectOf(findIdent(arg)).(*types.Var); ok && len(walk.ListWritten(v)) > 0 {
 			pass.Reportf(arg.Pos(), "%s is written to", v.Name())
 		}
 	case "leaves":
-		walk.Leaves(arg, func(leaf ast.Expr, result int, hidden bool) {
+		walk.VisitLeaves(arg, func(leaf ast.Expr, result int, hidden bool) {
 			var which string
 			if result >= 0 {
 				which = fmt.Sprintf(", result %d", result)
@@ -125,17 +125,17 @@ func reportInputs(pass *analysis.Pass, walk *given.Walk, name string, arg ast.Ex
 				map[bool]string{true: ", hidden"}[hidden])
 		})
 	case "valueLeaves":
-		walk.Index.Leaves(arg, func(leaf ast.Expr) {
+		walk.Index.VisitLeaves(arg, func(leaf ast.Expr) {
 			pass.Reportf(leaf.Pos(), "value leaf %s", types.ExprString(leaf))
 		})
 	}
 }
 
-// fromVariables reports each leaf walk reaches from a variable node declares: each field of a struct type named
+// reportFromVariables reports each leaf walk reaches from a variable node declares: each field of a struct type named
 // walked*, and each clause's variable of a type switch whose binding is named clause.
-func fromVariables(pass *analysis.Pass, walk *given.Walk, node ast.Node) {
+func reportFromVariables(pass *analysis.Pass, walk *given.Walk, node ast.Node) {
 	of := func(v *types.Var) {
-		walk.LeavesOf(v, func(leaf ast.Expr, _ int, hidden bool) {
+		walk.VisitVarLeaves(v, func(leaf ast.Expr, _ int, hidden bool) {
 			pass.Reportf(leaf.Pos(), "%s reaches %s%s", v.Name(), types.ExprString(leaf),
 				map[bool]string{true: ", hidden"}[hidden])
 		})
@@ -158,16 +158,17 @@ func fromVariables(pass *analysis.Pass, walk *given.Walk, node ast.Node) {
 	}
 }
 
-func ident(x ast.Expr) *ast.Ident {
+func findIdent(x ast.Expr) *ast.Ident {
 	id, _ := ast.Unparen(x).(*ast.Ident)
 	return id
 }
 
-// transparent says a value of type t prints what it was made from: t has no methods, so no String or Error.
-func transparent(t types.Type) bool { return types.NewMethodSet(types.NewPointer(t)).Len() == 0 }
+// isTransparent reports whether a value of type t prints what it was made from: t has no methods, so no String or
+// Error.
+func isTransparent(t types.Type) bool { return types.NewMethodSet(types.NewPointer(t)).Len() == 0 }
 
-// callee is the name of the function node calls, or "".
-func callee(pass *analysis.Pass, node ast.Node) string {
+// findCallee finds the name of the function node calls, or "".
+func findCallee(pass *analysis.Pass, node ast.Node) string {
 	if call, ok := node.(*ast.CallExpr); ok {
 		if fn, ok := typeutil.Callee(pass.TypesInfo, call).(*types.Func); ok {
 			return fn.Name()
@@ -178,5 +179,5 @@ func callee(pass *analysis.Pass, node ast.Node) string {
 
 func TestTheWalkReachesEveryLeafAValueIsGiven(t *testing.T) {
 	t.Parallel()
-	analysistest.Run(t, fixture.Listed(t, analysistest.TestData()), analyzer, "flow", "parts")
+	analysistest.Run(t, fixture.PrepareListed(t, analysistest.TestData()), analyzer, "flow", "parts")
 }

@@ -1,10 +1,10 @@
-// Package panics reports a panic in the recorder whose value is not a constant of a basic type. The recorder
-// handles recorded values before they are scrubbed, and a panic prints its value to the crash output, and on into
-// whatever keeps that, so a value made at run time could carry a recorded one out (V1-14's security review). A constant
-// is written in the code, so it can hold nothing recorded. Its type must be a basic one as well: the crash output prints
-// a value of a named type through its Error or String method, which can read run-time state. The recorder is every
-// file of core/replay and the packages below it, and every file that only the recorder build compiles, such as a
-// network's tap (scope.HasRecorderTag); tests are not.
+// Package panics reports a panic in the recorder whose value is not a constant of a basic type. The recorder handles
+// recorded values before they are scrubbed, and a panic prints its value to the crash output, and on into whatever
+// keeps that, so a value made at run time could carry a recorded one out (V1-14's security review). A constant is
+// written in the code, so it can hold nothing recorded. Its type must be a basic one as well: the crash output prints a
+// value of a named type through its Error or String method, which can read run-time state. The recorder is every file
+// of core/replay and the packages below it, and every file that only the recorder build compiles, such as a network's
+// tap (scope.HasRecorderTag); tests are not.
 //
 // Each file is type-checked in the build that compiles it: the checks load the recorder build too
 // (workspace.Configurations).
@@ -30,7 +30,7 @@ var Analyzer = scope.Confine(&analysis.Analyzer{
 
 func run(pass *analysis.Pass) (any, error) {
 	for _, file := range pass.Files {
-		if !scope.CodeFile(pass, file) || !scope.HasRecorderTag(pass, file) {
+		if !scope.IsCodeFile(pass, file) || !scope.HasRecorderTag(pass, file) {
 			continue
 		}
 		ast.Inspect(file, func(node ast.Node) bool {

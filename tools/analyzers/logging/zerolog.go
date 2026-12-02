@@ -22,10 +22,11 @@ import (
 // (.golangci.yml's zerolog list); this rule holds the methods code reaches without naming their package, as bridgev2's
 // config reaches zeroconfig's. It knows them by their objects in the packages the code reaches, however a package is
 // named, and fails when it reaches zerolog or zeroconfig and finds one of them not there, which would leave it refusing
-// nothing. As with Attrs.Err (core.go), each place code can call one counts (reach.Uses): a selection; a type argument
-// whose methods or its pointer's include one; and such a value converted to an interface or a type parameter, through
-// which code could call it by another name, as a *zeroconfig.Config reached through bridgeconfig's Logging field. A
-// test may build a logger, to capture what bridgev2 logs, and a tool, outside product code, is no part of the apps.
+// nothing. As with Attrs.Err (core.go), each place code can call one counts (reach.ListUses): a selection; a type
+// argument whose methods or its pointer's include one; and such a value converted to an interface or a type parameter,
+// through which code could call it by another name, as a *zeroconfig.Config reached through bridgeconfig's Logging
+// field. A test may build a logger, to capture what bridgev2 logs, and a tool, outside product code, is no part of the
+// apps.
 
 const zerologPath, zeroconfigPath = "github.com/rs/zerolog", "go.mau.fi/zeroconfig"
 
@@ -58,18 +59,18 @@ type zerologRefused struct {
 }
 
 // refusedZerolog resolves zerologRefused in pkg. It fails, with each that is missing, when pkg reaches zerolog and
-// finds no New, or reaches a package of zerologMethods' and finds one of them not there (reach.Method).
+// finds no New, or reaches a package of zerologMethods' and finds one of them not there (reach.FindMethod).
 func refusedZerolog(pkg *types.Package) (zerologRefused, error) {
 	refused := zerologRefused{what: map[*types.Func]string{}}
 	var errs []error
-	if zerolog := reach.Imported(pkg, zerologPath); zerolog != nil {
+	if zerolog := reach.FindImported(pkg, zerologPath); zerolog != nil {
 		var ok bool
 		if refused.newFn, ok = zerolog.Scope().Lookup("New").(*types.Func); !ok {
 			errs = append(errs, fmt.Errorf("%s declares no New: %w", zerologPath, reach.ErrNoMethod))
 		}
 	}
 	for _, m := range zerologMethods {
-		fn, err := reach.Method(pkg, m.path, m.typ, m.name)
+		fn, err := reach.FindMethod(pkg, m.path, m.typ, m.name)
 		errs = append(errs, err)
 		if fn != nil {
 			refused.methods = append(refused.methods, fn)
@@ -79,15 +80,15 @@ func refusedZerolog(pkg *types.Package) (zerologRefused, error) {
 	return refused, errors.Join(errs...)
 }
 
-// checkZerolog reports, in pass's code files (scope.CodeFile), each use of zerolog.New but Zerolog's own, and each
-// place code can call one of zerologMethods (reach.Uses). It fails as refusedZerolog does.
+// checkZerolog reports, in pass's code files (scope.IsCodeFile), each use of zerolog.New but Zerolog's own, and each
+// place code can call one of zerologMethods (reach.ListUses). It fails as refusedZerolog does.
 func checkZerolog(pass *analysis.Pass) error {
 	refused, err := refusedZerolog(pass.Pkg)
 	if err != nil {
 		return err
 	}
 	for _, file := range pass.Files {
-		if !scope.CodeFile(pass, file) {
+		if !scope.IsCodeFile(pass, file) {
 			continue
 		}
 		ownFile := pass.Pkg.Path() == string(settings.Zerolog.Package) &&
@@ -102,7 +103,7 @@ func checkZerolog(pass *analysis.Pass) error {
 			}
 			return true
 		})
-		for use := range reach.Uses(pass.TypesInfo, file, refused.methods...) {
+		for use := range reach.ListUses(pass.TypesInfo, file, refused.methods...) {
 			switch use.Kind {
 			case reach.Selected:
 				pass.Reportf(use.At.Pos(), "%s %s: %s", use.Method.FullName(), refused.what[use.Method], oneLogger)

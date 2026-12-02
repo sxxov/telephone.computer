@@ -25,7 +25,7 @@ func main() {
 	flag.BoolVar(&opts.Verbose, "verbose", false, "say which slot the command runs in, even when it did not wait")
 	flag.Bool("yes", false, "accepted for the tools' common contract; heavy never prompts")
 	flag.Parse()
-	gitDir, err := git.CommonDir("")
+	gitDir, err := git.FindCommonDir("")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "heavy: finding the git folder:", err)
 		os.Exit(2)

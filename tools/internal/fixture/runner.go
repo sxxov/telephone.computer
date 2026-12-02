@@ -18,9 +18,10 @@ type RunnerCall struct {
 	Files map[string]string
 }
 
-// Runner returns a command.Runner that runs nothing: it appends each command it is given to *ran, and succeeds. The
-// code under test calls it on the test's goroutine, since it fails the test when it cannot read the command's folder.
-func Runner(t testing.TB, ran *[]RunnerCall) command.Runner {
+// FakeRunner returns a command.FakeRunner that runs nothing: it appends each command it is given to *ran, and succeeds.
+// The code under test calls it on the test's goroutine, since it fails the test when it cannot read the command's
+// folder.
+func FakeRunner(t testing.TB, ran *[]RunnerCall) command.Runner {
 	return func(_ context.Context, spec command.Spec, name string, args ...string) error {
 		c := RunnerCall{Dir: spec.Dir, Args: append([]string{name}, args...)}
 		if spec.Dir != "" {

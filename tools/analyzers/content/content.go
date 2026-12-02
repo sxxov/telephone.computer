@@ -2,7 +2,7 @@
 // hold raw content such as message text, media or a prompt, and their secret fields, which hold a credential. Which
 // fields are which is tools/internal/privacy's decision, the one codegen makes too: content declares
 // SENSITIVITY_CONTENT, or is text that declares nothing; a secret declares SENSITIVITY_SECRET, or a level this build
-// does not know (privacy.Withheld is either).
+// does not know (privacy.IsWithheld is either).
 //
 // In the server and the shared module, code may not use a content field or its getter at all: a request's content
 // reaches a handler only as a shared/sensitive value, through the generated handlers, and a response carries none. Nor
@@ -88,11 +88,11 @@ func goMembers() (map[string]protoreflect.FieldDescriptor, error) {
 	walk = func(messages []*protogen.Message) {
 		for _, m := range messages {
 			walk(m.Messages)
-			if privacy.Carrier(m.Desc) || m.Desc.IsMapEntry() {
+			if privacy.IsCarrier(m.Desc) || m.Desc.IsMapEntry() {
 				continue
 			}
 			for _, f := range m.Fields {
-				if !privacy.Withheld(f.Desc) {
+				if !privacy.IsWithheld(f.Desc) {
 					continue
 				}
 				owner := goName(m.GoIdent)
@@ -144,7 +144,7 @@ type checker struct {
 
 // field names fd as the reports do: a content field, or a secret field.
 func field(fd protoreflect.FieldDescriptor) string {
-	if privacy.Secret(fd) {
+	if privacy.IsSecret(fd) {
 		return "secret field " + string(fd.FullName())
 	}
 	return "content field " + string(fd.FullName())
@@ -153,12 +153,12 @@ func field(fd protoreflect.FieldDescriptor) string {
 // refused reports whether code here may not use fd at all: in the server and the shared module, content anywhere, and
 // a secret outside its readers.
 func (c *checker) refused(fd protoreflect.FieldDescriptor) bool {
-	return c.strict && (!c.reader || !privacy.Secret(fd))
+	return c.strict && (!c.reader || !privacy.IsSecret(fd))
 }
 
 // reportUse reports a use of fd that refused refuses.
 func (c *checker) reportUse(pos token.Pos, fd protoreflect.FieldDescriptor) {
-	if privacy.Secret(fd) {
+	if privacy.IsSecret(fd) {
 		c.pass.Reportf(pos, "uses %s: here a secret is a sensitive.Secret, which the generated handlers make, and only "+
 			"the packages that issue or check one (scope.SecretFields) use the field", field(fd))
 		return
@@ -175,9 +175,9 @@ func run(pass *analysis.Pass) (any, error) {
 		pass:    pass,
 		members: index,
 		carry:   map[protoreflect.FullName]protoreflect.FieldDescriptor{},
-		strict:  scope.Under(pass.Pkg.Path(), scope.ServerRuns...),
-		reader:  scope.Under(pass.Pkg.Path(), scope.SecretFields...),
-		replay:  scope.Under(pass.Pkg.Path(), scope.Replay),
+		strict:  scope.IsUnder(pass.Pkg.Path(), scope.ServerRuns...),
+		reader:  scope.IsUnder(pass.Pkg.Path(), scope.SecretFields...),
+		replay:  scope.IsUnder(pass.Pkg.Path(), scope.Replay),
 	}
 	c.walk = given.Walk{Index: pass.ResultOf[given.Analyzer].(*given.Index), Follow: c.followHeld, Leaf: c.isPlainHeldLeaf, Open: true}
 	for _, file := range c.walk.Files() { // the package's own code
@@ -198,20 +198,21 @@ func run(pass *analysis.Pass) (any, error) {
 	return nil, nil
 }
 
-// carries returns a content or secret field a message holds, itself or in a message it holds (privacy.Holds), or nil.
+// carries returns a content or secret field a message holds, itself or in a message it holds (privacy.FindWithheld), or
+// nil.
 func (c *checker) carries(md protoreflect.MessageDescriptor) protoreflect.FieldDescriptor {
 	found, ok := c.carry[md.FullName()]
 	if !ok {
-		found = privacy.Holds(md)
+		found = privacy.FindWithheld(md)
 		c.carry[md.FullName()] = found
 	}
 	return found
 }
 
 // carriesType returns a content or secret field a value of type t holds: a message, or a pointer, slice, array, map or
-// channel of one (scope.Elements), or nil. A hand-written type that holds a message is not looked into.
+// channel of one (scope.ListElements), or nil. A hand-written type that holds a message is not looked into.
 func (c *checker) carriesType(t types.Type) protoreflect.FieldDescriptor {
-	for _, held := range scope.Elements(t) {
+	for _, held := range scope.ListElements(t) {
 		if named, ok := held.(*types.Named); ok {
 			if md := descriptors.FindDescriptor(named); md != nil {
 				if found := c.carries(md); found != nil {
@@ -228,7 +229,7 @@ func (c *checker) member(named *types.Named, name string) protoreflect.FieldDesc
 	if named == nil {
 		return nil
 	}
-	return c.members[names.Full(named.Obj())+"."+name]
+	return c.members[names.FormatFull(named.Obj())+"."+name]
 }
 
 // selected is the content or secret field a selector reads, as a field or through its getter, or nil.
@@ -242,15 +243,15 @@ func (c *checker) selected(sel *ast.SelectorExpr) protoreflect.FieldDescriptor {
 		owner := selection.Recv()
 		index := selection.Index()
 		for _, i := range index[:len(index)-1] { // through embedded fields to the struct that declares it
-			st, ok := names.Named(owner).Underlying().(*types.Struct)
+			st, ok := names.FindNamed(owner).Underlying().(*types.Struct)
 			if !ok {
 				return nil
 			}
 			owner = st.Field(i).Type()
 		}
-		return c.member(names.Named(owner), sel.Sel.Name)
+		return c.member(names.FindNamed(owner), sel.Sel.Name)
 	case types.MethodVal, types.MethodExpr:
-		return c.member(names.Named(selection.Recv()), selection.Obj().Name())
+		return c.member(names.FindNamed(selection.Recv()), selection.Obj().Name())
 	}
 	return nil
 }
@@ -258,7 +259,7 @@ func (c *checker) selected(sel *ast.SelectorExpr) protoreflect.FieldDescriptor {
 // checkLiteral reports, in the server and the shared module, a content field set in a message literal, and a secret
 // field outside its readers.
 func (c *checker) checkLiteral(lit *ast.CompositeLit) {
-	named := names.Named(c.pass.TypesInfo.TypeOf(lit))
+	named := names.FindNamed(c.pass.TypesInfo.TypeOf(lit))
 	if !c.strict || named == nil {
 		return
 	}
@@ -300,7 +301,7 @@ func (c *checker) checkCall(call *ast.CallExpr) {
 			})
 		}
 	}
-	sink := scope.Sink(c.pass.TypesInfo, call)
+	sink := scope.FindSink(c.pass.TypesInfo, call)
 	if sink == "" {
 		return
 	}

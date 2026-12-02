@@ -19,7 +19,7 @@ import (
 func TestTheCoreRuleFailsWhenSharedLoggingHasNoErr(t *testing.T) {
 	t.Parallel()
 	run := &sink.T{TB: t}
-	analysistest.Run(run, fixture.Listed(t, filepath.Join(analysistest.TestData(), "noerr")), Analyzer,
+	analysistest.Run(run, fixture.PrepareListed(t, filepath.Join(analysistest.TestData(), "noerr")), Analyzer,
 		scope.Root+"/core/client", scope.Root+"/core/alone")
 	reports := run.End()
 	want := scope.Logging + " declares no Attrs.Err: " + reach.ErrNoMethod.Error()

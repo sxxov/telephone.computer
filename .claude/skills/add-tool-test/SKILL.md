@@ -12,17 +12,17 @@ description: Write a test of our tooling: a Go analyzer, a Kotlin rule, an arch 
    A run that must fail: `analysistest.Run` with a recording `analysistest.Testing` (`shared/harness/sink#T`), over a
    second root (`testdata/<case>/src`), asserting the error it records.
 3. A test that hands go list a folder of its testdata (`analysistest.Run`, `tools/workspace/package.go#ListPackages`,
-   `tools/driver/driver.go#Run`): name the folder through `tools/internal/fixture/listed.go#Listed`, which
+   `tools/driver/driver.go#Run`): name the folder through `tools/internal/fixture/listed.go#PrepareListed`, which
    `tools/analyzers/listed` enforces.
 4. Arch test, a rule over the repository's files: a `tools/` package of tests only, each rule with cases that fail.
 5. A tool's own test: files by `tools/internal/fixture/fixture.go#Write`, a repository by `fixture.Repo`, a linter's
    fixture by `tools/internal/fixture/lint.go#Lint`, generated code from a go.work testdata (`tools/analyzers/content`).
-   A file outside `tools/` by `tools/internal/fixture/outside.go#Outside`; only the gate rechecks a folder it walks.
+   A file outside `tools/` by `tools/internal/fixture/outside.go#FindOutside`; only the gate rechecks a folder it walks.
    Packages it loads through go/packages: call `packages.Load` in its test files, where
    `tools/uncached/uncached.go#Loading` finds the test for `mise run check:test-loaded` to rerun uncached.
    A command it can't run, such as a remote `fly deploy`: the tool takes a `tools/internal/command/command.go#Runner`,
-   and the test gives it `tools/internal/fixture/runner.go#Runner`, which records each command and runs none.
-   A tool that parses a command's output: wrap that Runner in a func that, once a command is recorded, writes its
+   and the test gives it `tools/internal/fixture/runner.go#FakeRunner`, which records each command and runs none.
+   A tool that parses a command's output: wrap that FakeRunner in a func that, once a command is recorded, writes its
    answer to `spec.Stdout`: the real tool's, run offline, as `tools/drill/build_test.go#showing` does, or else a
    canned one, as `tools/drill/crash_test.go#stopped` does.
 
@@ -32,7 +32,7 @@ description: Write a test of our tooling: a Go analyzer, a Kotlin rule, an arch 
 - `tools/analyzers/logging/core_test.go#TestTheCoreRuleFailsWhenSharedLoggingHasNoErr`: a run that must fail.
 - Kotlin rules: `android/lint/findings` and `tools/kotlinrules_test.go#TestKotlinRulesFindTheMarks`.
 - `tools/drill/build_test.go#TestADrillRehearsesHEADsCommitThroughout`: a tool's own test against the real tool, flyctl
-  at its pin, run offline; the remote commands go to `fixture.Runner`.
+  at its pin, run offline; the remote commands go to `fixture.FakeRunner`.
 
 ## Done when
 - The test fails without the change and passes with it, and `mise run check` passes within 30 s.
@@ -41,4 +41,4 @@ description: Write a test of our tooling: a Go analyzer, a Kotlin rule, an arch 
 ## Anti-patterns
 - A test of a test runner, a shell script, a deploy wizard or a linter's built-in rule (RFC §9.4): test what we wrote.
 - A runner of ours in `tools/` (`tools/uncached`) is a tool: test what it selects and the commands it builds, through
-  `fixture.Runner`, never by running the tests it runs.
+  `fixture.FakeRunner`, never by running the tests it runs.

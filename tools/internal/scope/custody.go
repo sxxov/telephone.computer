@@ -24,11 +24,11 @@ func IsCustodyFile(file string) bool {
 		slices.ContainsFunc(Custody, func(p string) bool { return file == p || strings.HasPrefix(file, p+"/") })
 }
 
-// listCustodyFolders returns pkgPaths, packages of ours, as Custody's folders.
+// listCustodyFolders returns pkgPaths, packages of ours, as Custody's listFolders.
 func listCustodyFolders(pkgPaths []string) []string {
 	out := make([]string, 0, len(pkgPaths))
 	for _, p := range pkgPaths {
-		out = append(out, Short(p))
+		out = append(out, ShortenPath(p))
 	}
 	return out
 }

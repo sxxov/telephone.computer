@@ -66,7 +66,7 @@ func TestRun(t *testing.T) {
 	fixture.Write(t, repo.Dir, map[string]string{".build/core/bin/gomobile": "\xcf\xfa\xed\xfe\x0c\x00\x00\x01"})
 	check := func() (int, string) {
 		t.Helper()
-		files, err := git.Files(repo.Dir)
+		files, err := git.ListFiles(repo.Dir)
 		if err != nil {
 			t.Fatal(err)
 		}

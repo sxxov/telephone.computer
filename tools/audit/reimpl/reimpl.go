@@ -86,7 +86,7 @@ var (
 func run(pass *analysis.Pass) (any, error) {
 	judged := map[ast.Node]bool{}
 	for _, file := range pass.Files {
-		if scope.GeneratedFile(pass, file) {
+		if scope.IsGeneratedFile(pass, file) {
 			continue
 		}
 		checkImports(pass, file)
@@ -102,12 +102,12 @@ func run(pass *analysis.Pass) (any, error) {
 // value, which could be called with any domain. It marks the nodes it judged, so the versioned-literal rule does not
 // count a literal domain twice.
 func checkSum(pass *analysis.Pass, node ast.Node, judged map[ast.Node]bool) {
-	if scope.Under(pass.Pkg.Path(), digestPkg) {
+	if scope.IsUnder(pass.Pkg.Path(), digestPkg) {
 		return
 	}
 	switch node := node.(type) {
 	case *ast.CallExpr:
-		fn := names.Ident(node.Fun)
+		fn := names.FindIdent(node.Fun)
 		if fn == nil || !isSum(pass, fn) || len(node.Args) == 0 {
 			return
 		}
@@ -130,7 +130,7 @@ func isSum(pass *analysis.Pass, ident *ast.Ident) bool {
 
 // declaredDomain reports whether expr names one of shared/digest's Domain constants.
 func declaredDomain(pass *analysis.Pass, expr ast.Expr) bool {
-	ident := names.Ident(expr)
+	ident := names.FindIdent(expr)
 	if ident == nil {
 		return false
 	}
@@ -155,7 +155,7 @@ func checkImports(pass *analysis.Pass, file *ast.File) {
 			signs = signs || path == s
 		}
 	}
-	if sha != nil && !signs && !scope.Under(pass.Pkg.Path(), digestPkg) {
+	if sha != nil && !signs && !scope.IsUnder(pass.Pkg.Path(), digestPkg) {
 		pass.Reportf(sha.Pos(), "hashes with crypto/sha256 outside a signature check: use shared/digest")
 	}
 }
@@ -164,11 +164,11 @@ func checkDecl(pass *analysis.Pass, decl ast.Decl) {
 	switch decl := decl.(type) {
 	case *ast.FuncDecl:
 		for _, key := range keys {
-			if key.name.MatchString(decl.Name.Name) && !scope.Under(pass.Pkg.Path(), key.owner) {
-				pass.Reportf(decl.Name.Pos(), "%s builds a key that %s owns: use it", decl.Name.Name, scope.Short(key.owner))
+			if key.name.MatchString(decl.Name.Name) && !scope.IsUnder(pass.Pkg.Path(), key.owner) {
+				pass.Reportf(decl.Name.Pos(), "%s builds a key that %s owns: use it", decl.Name.Name, scope.ShortenPath(key.owner))
 			}
 		}
-		if decl.Recv != nil && decl.Body != nil && !scope.Under(pass.Pkg.Path(), scope.Sensitive) &&
+		if decl.Recv != nil && decl.Body != nil && !scope.IsUnder(pass.Pkg.Path(), scope.Sensitive) &&
 			returnsRedacted(pass, decl.Body) {
 			pass.Reportf(decl.Name.Pos(), "%s redacts by hand: wrap the value in shared/sensitive", decl.Name.Name)
 		}
@@ -178,8 +178,8 @@ func checkDecl(pass *analysis.Pass, decl ast.Decl) {
 		}
 		for _, spec := range decl.Specs {
 			for _, name := range spec.(*ast.ValueSpec).Names {
-				if owner, ok := Bounds[name.Name]; ok && !scope.Under(pass.Pkg.Path(), owner) {
-					pass.Reportf(name.Pos(), "declares %s again: use %s's", name.Name, scope.Short(owner))
+				if owner, ok := Bounds[name.Name]; ok && !scope.IsUnder(pass.Pkg.Path(), owner) {
+					pass.Reportf(name.Pos(), "declares %s again: use %s's", name.Name, scope.ShortenPath(owner))
 				}
 			}
 		}
@@ -195,13 +195,13 @@ func checkNode(pass *analysis.Pass, node ast.Node, judged map[ast.Node]bool) boo
 		tv := pass.TypesInfo.Types[node]
 		if tv.Value != nil && tv.Value.Kind() == constant.Int &&
 			constant.Compare(tv.Value, token.EQL, constant.MakeInt64(MediaBytes)) &&
-			!scope.Under(pass.Pkg.Path(), Bounds["MediaBytesMax"]) {
+			!scope.IsUnder(pass.Pkg.Path(), Bounds["MediaBytesMax"]) {
 			pass.Reportf(node.Pos(), "spells out the 16 MiB media bound: use window.MediaBytesMax")
 			return false
 		}
 	case *ast.SelectorExpr:
 		if obj, ok := pass.TypesInfo.Uses[node.Sel].(*types.Var); ok && obj.Pkg() != nil &&
-			obj.Pkg().Path() == "unicode" && obj.Name() == "Han" && !scope.Under(pass.Pkg.Path(), tokenizerPkg) {
+			obj.Pkg().Path() == "unicode" && obj.Name() == "Han" && !scope.IsUnder(pass.Pkg.Path(), tokenizerPkg) {
 			pass.Reportf(node.Pos(), "segments Chinese text by hand: use shared/tokenizer")
 		}
 	case *ast.BasicLit:
@@ -212,10 +212,10 @@ func checkNode(pass *analysis.Pass, node ast.Node, judged map[ast.Node]bool) boo
 		switch {
 		case err != nil:
 		case strings.Contains(value, "unicode61") || strings.Contains(value, "tokenize="):
-			if !scope.Under(pass.Pkg.Path(), tokenizerPkg, templatesPkg) {
+			if !scope.IsUnder(pass.Pkg.Path(), tokenizerPkg, templatesPkg) {
 				pass.Reportf(node.Pos(), "configures an FTS tokenizer by hand: use tokenizer.Tokenizer")
 			}
-		case domain.MatchString(value) && !judged[node] && !scope.Under(pass.Pkg.Path(), digestPkg):
+		case domain.MatchString(value) && !judged[node] && !scope.IsUnder(pass.Pkg.Path(), digestPkg):
 			pass.Reportf(node.Pos(), "a versioned digest domain outside shared/digest: declare it there and hash with digest.Sum")
 		}
 	}

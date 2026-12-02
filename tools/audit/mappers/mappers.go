@@ -32,14 +32,14 @@ type builder struct {
 }
 
 func run(pass *analysis.Pass) (any, error) {
-	if scope.Generated(pass.Pkg.Path()) {
+	if scope.IsGenerated(pass.Pkg.Path()) {
 		return nil, nil
 	}
 	rows := pass.Pkg.Path() + "/gen"
 	composed := map[*types.TypeName]bool{}
 	var builders []builder
 	for _, file := range pass.Files {
-		if scope.GeneratedFile(pass, file) {
+		if scope.IsGeneratedFile(pass, file) {
 			continue
 		}
 		for _, decl := range file.Decls {
@@ -58,7 +58,7 @@ func run(pass *analysis.Pass) (any, error) {
 			if mapsBetween(rows, in, out, composed) && !implementsGenerated(pass.Pkg, sig.Recv(), fn.Name.Name) {
 				pass.Reportf(fn.Name.Pos(), "%s maps between generated types by hand", fn.Name.Name)
 			}
-			if fn.Body != nil && !scope.TestFile(pass, file) {
+			if fn.Body != nil && !scope.IsTestFile(pass, file) {
 				builders = append(builders, builder{fn, literals(pass, fn.Body)})
 			}
 		}
@@ -89,8 +89,8 @@ func literals(pass *analysis.Pass, body *ast.BlockStmt) []*types.TypeName {
 			return true
 		}
 		// Through a pointer: an element of a []*T literal, its &T elided.
-		if named := names.Named(pass.TypesInfo.TypeOf(lit)); named != nil && named.Obj().Pkg() != nil &&
-			scope.Generated(named.Obj().Pkg().Path()) && message(named.Obj()) && !slices.Contains(found, named.Obj()) {
+		if named := names.FindNamed(pass.TypesInfo.TypeOf(lit)); named != nil && named.Obj().Pkg() != nil &&
+			scope.IsGenerated(named.Obj().Pkg().Path()) && message(named.Obj()) && !slices.Contains(found, named.Obj()) {
 			found = append(found, named.Obj())
 		}
 		return true
@@ -109,7 +109,7 @@ func implementsGenerated(pkg *types.Package, recv *types.Var, name string) bool 
 		typ = ptr.Elem()
 	}
 	for _, imported := range pkg.Imports() {
-		if !scope.Generated(imported.Path()) {
+		if !scope.IsGenerated(imported.Path()) {
 			continue
 		}
 		for _, typeName := range imported.Scope().Names() {
@@ -165,13 +165,13 @@ func row(rows string, t *types.TypeName) bool {
 }
 
 // generated returns the generated types that carry data (data) a tuple holds, through pointers, slices, arrays,
-// channels, and maps' keys and values (scope.Elements).
+// channels, and maps' keys and values (scope.ListElements).
 func generated(tuple *types.Tuple) []*types.TypeName {
 	var names []*types.TypeName
 	for i := range tuple.Len() {
-		for _, held := range scope.Elements(tuple.At(i).Type()) {
+		for _, held := range scope.ListElements(tuple.At(i).Type()) {
 			typ, ok := held.(*types.Named)
-			if ok && typ.Obj().Pkg() != nil && scope.Generated(typ.Obj().Pkg().Path()) && data(typ) {
+			if ok && typ.Obj().Pkg() != nil && scope.IsGenerated(typ.Obj().Pkg().Path()) && data(typ) {
 				names = append(names, typ.Obj())
 			}
 		}

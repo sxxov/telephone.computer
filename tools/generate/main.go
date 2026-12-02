@@ -127,7 +127,7 @@ func sqlcInto(dir string) (err error) {
 		return err
 	}
 	for _, rel := range inputs {
-		if !scope.InGen(rel) {
+		if !scope.IsInGen(rel) {
 			if err := files.Copy(rel, filepath.Join(work, rel)); err != nil {
 				return err
 			}
@@ -141,7 +141,7 @@ func sqlcInto(dir string) (err error) {
 			return err
 		}
 		rel, err := filepath.Rel(work, p)
-		if err != nil || !scope.InGen(filepath.ToSlash(rel)) {
+		if err != nil || !scope.IsInGen(filepath.ToSlash(rel)) {
 			return err
 		}
 		return files.Copy(p, filepath.Join(dir, rel))
@@ -160,5 +160,5 @@ func genFiles() ([]string, error) { return lsFiles(":(glob)**/gen/**") }
 // lsFiles lists the tree's files matching the pathspecs, tracked or not, outside the frozen v1 tree and outside
 // testdata, where analyzers keep stubs of generated packages.
 func lsFiles(pathspecs ...string) ([]string, error) {
-	return git.Files("", append(pathspecs, ":(exclude)packages", git.NoTestdata)...)
+	return git.ListFiles("", append(pathspecs, ":(exclude)packages", git.NoTestdata)...)
 }

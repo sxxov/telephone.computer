@@ -18,14 +18,14 @@ import (
 // discarded, as by the blank identifier.
 type Slot struct{ From, To types.Type }
 
-// Of returns the slots expr fills in its parent, the innermost node of stack: one for each part of its value, since a
+// Find returns the slots expr fills in its parent, the innermost node of stack: one for each part of its value, since a
 // call that gives several results gives each its own place. It returns false when the parent gives expr no place of
 // a type (expr is no argument, value, result, element, map key or sent value) or when its parts and the places do not
 // match one to one. A generic function's argument fills the function's own parameter, whose type parameter takes any
 // value; a conversion makes a new value, so its operand fills no place.
-func Of(info *types.Info, expr ast.Expr, stack []ast.Node) ([]Slot, bool) {
-	to := places(info, expr, stack)
-	parts := []types.Type{typeOf(info, expr)}
+func Find(info *types.Info, expr ast.Expr, stack []ast.Node) ([]Slot, bool) {
+	to := listPlaces(info, expr, stack)
+	parts := []types.Type{findType(info, expr)}
 	if tuple, ok := parts[0].(*types.Tuple); ok {
 		parts = parts[:0]
 		for v := range tuple.Variables() {
@@ -42,23 +42,23 @@ func Of(info *types.Info, expr ast.Expr, stack []ast.Node) ([]Slot, bool) {
 	return slots, true
 }
 
-// places are the types of the places expr fills in its parent, the innermost node of stack, or nil when the parent
-// gives it none.
-func places(info *types.Info, expr ast.Expr, stack []ast.Node) []types.Type {
+// listPlaces returns the types of the places expr fills in its parent, the innermost node of stack, or nil when the
+// parent gives it none.
+func listPlaces(info *types.Info, expr ast.Expr, stack []ast.Node) []types.Type {
 	if len(stack) == 0 {
 		return nil
 	}
 	switch parent := stack[len(stack)-1].(type) {
 	case *ast.SendStmt:
-		if ch, ok := containerType(typeOf(info, parent.Chan)).(*types.Chan); ok && parent.Value == expr {
+		if ch, ok := unwrapContainer(findType(info, parent.Chan)).(*types.Chan); ok && parent.Value == expr {
 			return []types.Type{ch.Elem()}
 		}
 	case *ast.IndexExpr: // a map's key; a slice's, an array's or a string's index is no place
-		if m, ok := containerType(typeOf(info, parent.X)).(*types.Map); ok && parent.Index == expr {
+		if m, ok := unwrapContainer(findType(info, parent.X)).(*types.Map); ok && parent.Index == expr {
 			return []types.Type{m.Key()}
 		}
 	case *ast.CallExpr:
-		return arguments(info, parent, expr)
+		return listArguments(info, parent, expr)
 	case *ast.AssignStmt:
 		i := slices.Index(parent.Rhs, expr)
 		if i < 0 {
@@ -67,7 +67,7 @@ func places(info *types.Info, expr ast.Expr, stack []ast.Node) []types.Type {
 		all := make([]types.Type, len(parent.Lhs))
 		for j, lhs := range parent.Lhs {
 			if id, ok := lhs.(*ast.Ident); !ok || id.Name != "_" {
-				all[j] = typeOf(info, lhs)
+				all[j] = findType(info, lhs)
 			}
 		}
 		return narrow(all, len(parent.Rhs), i)
@@ -81,14 +81,14 @@ func places(info *types.Info, expr ast.Expr, stack []ast.Node) []types.Type {
 			switch {
 			case name.Name == "_":
 			case parent.Type != nil:
-				all[j] = typeOf(info, parent.Type)
+				all[j] = findType(info, parent.Type)
 			default:
-				all[j] = typeOf(info, name)
+				all[j] = findType(info, name)
 			}
 		}
 		return narrow(all, len(parent.Values), i)
 	case *ast.ReturnStmt:
-		if results := Results(info, stack); results != nil {
+		if results := FindResults(info, stack); results != nil {
 			all := make([]types.Type, results.Len())
 			for j := range all {
 				all[j] = results.At(j).Type()
@@ -96,7 +96,7 @@ func places(info *types.Info, expr ast.Expr, stack []ast.Node) []types.Type {
 			return narrow(all, len(parent.Results), slices.Index(parent.Results, expr))
 		}
 	case *ast.CompositeLit:
-		if place := element(info, parent, slices.Index(parent.Elts, expr), false); place != nil {
+		if place := findElement(info, parent, slices.Index(parent.Elts, expr), false); place != nil {
 			return []types.Type{place}
 		}
 	case *ast.KeyValueExpr:
@@ -104,7 +104,7 @@ func places(info *types.Info, expr ast.Expr, stack []ast.Node) []types.Type {
 			return nil
 		}
 		if lit, ok := stack[len(stack)-2].(*ast.CompositeLit); ok {
-			place := element(info, lit, slices.Index(lit.Elts, ast.Expr(parent)), parent.Key == expr)
+			place := findElement(info, lit, slices.Index(lit.Elts, ast.Expr(parent)), parent.Key == expr)
 			if place != nil {
 				return []types.Type{place}
 			}
@@ -113,17 +113,17 @@ func places(info *types.Info, expr ast.Expr, stack []ast.Node) []types.Type {
 	return nil
 }
 
-// containerType uses the underlying type of the only term when t is a single-term type parameter.
-func containerType(t types.Type) types.Type {
+// unwrapContainer uses the underlying type of the only term when t is a single-term type parameter.
+func unwrapContainer(t types.Type) types.Type {
 	if param, ok := types.Unalias(t).(*types.TypeParam); ok {
-		if terms := names.Terms(param.Constraint()); len(terms) == 1 {
+		if terms := names.ListTerms(param.Constraint()); len(terms) == 1 {
 			return terms[0].Underlying()
 		}
 	}
 	return t.Underlying()
 }
 
-func typeOf(info *types.Info, expr ast.Expr) types.Type {
+func findType(info *types.Info, expr ast.Expr) types.Type {
 	if t := info.TypeOf(expr); t != nil {
 		return t
 	}
@@ -141,8 +141,9 @@ func narrow(places []types.Type, values, i int) []types.Type {
 	return nil
 }
 
-// arguments are the places expr, an argument of call, fills: its parameter's, a variadic parameter's element each.
-func arguments(info *types.Info, call *ast.CallExpr, expr ast.Expr) []types.Type {
+// listArguments returns the places expr, an argument of call, fills: its parameter's, a variadic parameter's element
+// each.
+func listArguments(info *types.Info, call *ast.CallExpr, expr ast.Expr) []types.Type {
 	var sig *types.Signature
 	if fn, ok := typeutil.Callee(info, call).(*types.Func); ok {
 		sig = fn.Origin().Signature()
@@ -167,12 +168,12 @@ func arguments(info *types.Info, call *ast.CallExpr, expr ast.Expr) []types.Type
 	return narrow(params, len(call.Args), i)
 }
 
-// Results are the results of the function that encloses the innermost node of stack, or nil.
-func Results(info *types.Info, stack []ast.Node) *types.Tuple {
+// FindResults returns the results of the function that encloses the innermost node of stack, or nil.
+func FindResults(info *types.Info, stack []ast.Node) *types.Tuple {
 	for i := len(stack) - 1; i >= 0; i-- {
 		switch fn := stack[i].(type) {
 		case *ast.FuncLit:
-			if sig, ok := typeOf(info, fn).(*types.Signature); ok {
+			if sig, ok := findType(info, fn).(*types.Signature); ok {
 				return sig.Results()
 			}
 			return nil
@@ -186,10 +187,10 @@ func Results(info *types.Info, stack []ast.Node) *types.Tuple {
 	return nil
 }
 
-// element is the place element i of lit fills: a struct's field, by name or position, a map's key or value, or a
-// slice's or an array's element; a field's name, which is no value, fills none.
-func element(info *types.Info, lit *ast.CompositeLit, i int, key bool) types.Type {
-	t := typeOf(info, lit).Underlying()
+// findElement returns the place element i of lit fills: a struct's field, by name or position, a map's key or value, or
+// a slice's or an array's element; a field's name, which is no value, fills none.
+func findElement(info *types.Info, lit *ast.CompositeLit, i int, key bool) types.Type {
+	t := findType(info, lit).Underlying()
 	if ptr, ok := t.(*types.Pointer); ok {
 		t = ptr.Elem().Underlying()
 	}
@@ -200,7 +201,7 @@ func element(info *types.Info, lit *ast.CompositeLit, i int, key bool) types.Typ
 	case *types.Struct:
 		if kv, ok := lit.Elts[i].(*ast.KeyValueExpr); ok {
 			if name, ok := kv.Key.(*ast.Ident); ok && !key {
-				return typeOf(info, name)
+				return findType(info, name)
 			}
 			return nil
 		}

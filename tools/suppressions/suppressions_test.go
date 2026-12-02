@@ -43,7 +43,7 @@ func TestRun(t *testing.T) {
 	repo.Commit("no ios", map[string]string{"server/ChatList.kt": "// swiftlint:disable all\n@Suppress(\"x\")\n"})
 	check := func() (int, string, []string) {
 		t.Helper()
-		files, err := git.Files(repo.Dir, roots()...)
+		files, err := git.ListFiles(repo.Dir, roots()...)
 		if err != nil {
 			t.Fatal(err)
 		}

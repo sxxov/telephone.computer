@@ -35,15 +35,15 @@ func TestStagingShipsMainAsCommitted(t *testing.T) {
 			return r.Dir
 		},
 		"a branch whose 0004 main never had": func(t *testing.T, r *fixture.Repo) string {
-			r.Git("checkout", "--quiet", "-b", "work")
-			r.Git("rm", "--quiet", "server/store/control/0004_identity.sql")
+			r.RunGit("checkout", "--quiet", "-b", "work")
+			r.RunGit("rm", "--quiet", "server/store/control/0004_identity.sql")
 			r.Commit("work", map[string]string{"server/store/control/0004_deferred_first_due.sql": "-- work's 0004\n"})
 			return r.Dir
 		},
 		"another worktree, on a branch with an edit": func(t *testing.T, r *fixture.Repo) string {
-			r.Git("branch", "work")
+			r.RunGit("branch", "work")
 			tree := filepath.Join(t.TempDir(), "work")
-			r.Git("worktree", "add", "--quiet", tree, "work")
+			r.RunGit("worktree", "add", "--quiet", tree, "work")
 			fixture.Write(t, tree, map[string]string{"server/fly.toml": "app = \"edited\"\n"})
 			return tree
 		},
@@ -53,7 +53,7 @@ func TestStagingShipsMainAsCommitted(t *testing.T) {
 			r := fixture.NewRepo(t)
 			main := r.Commit("main", committed)
 			var ran []fixture.RunnerCall
-			if err := deploy(t.Context(), change(t, r), Options{}, io.Discard, fixture.Runner(t, &ran)); err != nil {
+			if err := deploy(t.Context(), change(t, r), Options{}, io.Discard, fixture.FakeRunner(t, &ran)); err != nil {
 				t.Fatal(err)
 			}
 			if len(ran) != 1 {
@@ -79,7 +79,7 @@ func TestADryRunShipsNothing(t *testing.T) {
 	main := r.Commit("Ship the identity tables", committed)
 	var out strings.Builder
 	var ran []fixture.RunnerCall
-	if err := deploy(t.Context(), r.Dir, Options{DryRun: true}, &out, fixture.Runner(t, &ran)); err != nil || ran != nil {
+	if err := deploy(t.Context(), r.Dir, Options{DryRun: true}, &out, fixture.FakeRunner(t, &ran)); err != nil || ran != nil {
 		t.Fatalf("deploy -dry-run = %v, and ran %+v", err, ran)
 	}
 	release := "fly " + strings.Join(flyctl.Release(git.Commit{Hash: main}), " ")

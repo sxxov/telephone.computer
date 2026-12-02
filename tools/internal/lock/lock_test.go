@@ -46,7 +46,7 @@ func TestTwoHoldersQueue(t *testing.T) {
 }
 
 func TestHolderNamesTheProcess(t *testing.T) {
-	if holder := lock.Holder(); !strings.HasPrefix(holder, "pid ") {
+	if holder := lock.DescribeHolder(); !strings.HasPrefix(holder, "pid ") {
 		t.Fatalf("Holder = %q", holder)
 	}
 }

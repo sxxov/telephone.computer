@@ -105,7 +105,7 @@ func main() {
 	verbose := flag.Bool("verbose", false, "print every file read")
 	flag.Bool("yes", false, "accepted for the tools' common contract; this command never prompts")
 	flag.Parse()
-	files, err := git.Files(".")
+	files, err := git.ListFiles(".")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "binaries:", err)
 		os.Exit(2)

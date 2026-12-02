@@ -86,7 +86,7 @@ type UnreadPackageFile struct {
 // ListUnanalysedPackages returns the Go files of ours that the builds of configurations, over the root go.work's
 // modules, leave unread: the hand-written ones in folders that no build compiles, tests included, and any that a build
 // or its tests link from a package of ours no pattern matches, gen/ or not, but for the patched copies of upstream
-// modules (scope.PatchesApplied), which are upstream's code. Generated code in gen/ (scope.InGen), which check:gen
+// modules (scope.PatchesApplied), which are upstream's code. Generated code in gen/ (scope.IsInGen), which check:gen
 // holds to its generators, is not hand-written; the go command builds nothing under testdata/ that no package links.
 func ListUnanalysedPackages(ctx context.Context, root string, configurations []Configuration, folders ...string) ([]UnreadPackageFile, error) {
 	dir, gowork, err := Resolve(root, Default)
@@ -120,7 +120,7 @@ func ListUnanalysedPackages(ctx context.Context, root string, configurations []C
 	var unread []UnreadPackageFile
 	for path := range linked {
 		rel, err := filepath.Rel(dir, path)
-		if file := filepath.ToSlash(rel); err == nil && !compiled[path] && !scope.Within(file, scope.PatchesApplied) {
+		if file := filepath.ToSlash(rel); err == nil && !compiled[path] && !scope.IsWithin(file, scope.PatchesApplied) {
 			unread = append(unread, UnreadPackageFile{File: file, Line: parsePackageLine(path), Linked: true})
 		}
 	}
@@ -128,13 +128,13 @@ func ListUnanalysedPackages(ctx context.Context, root string, configurations []C
 	for _, folder := range folders {
 		pathspecs = append(pathspecs, ":(glob)"+folder+"/**/*.go")
 	}
-	written, err := git.Files(dir, pathspecs...)
+	written, err := git.ListFiles(dir, pathspecs...)
 	if err != nil {
 		return nil, err
 	}
 	for _, file := range written {
 		path := filepath.Join(dir, filepath.FromSlash(file))
-		if !compiled[path] && !linked[path] && !scope.InGen(file) {
+		if !compiled[path] && !linked[path] && !scope.IsInGen(file) {
 			unread = append(unread, UnreadPackageFile{File: file, Line: parsePackageLine(path)})
 		}
 	}
@@ -161,7 +161,7 @@ type listed struct {
 // and the module cache are outside. A patched copy of an upstream module (scope.PatchesApplied) is in the root, but the
 // patches it carries are what is ours there, not upstream's code (proposal 0018); ListUnanalysedPackages leaves it out.
 func (p listed) isOurs(root string) bool {
-	return scope.Within(filepath.ToSlash(p.Dir), filepath.ToSlash(root)) ||
+	return scope.IsWithin(filepath.ToSlash(p.Dir), filepath.ToSlash(root)) ||
 		p.Module != nil && p.Module.Replace != nil && p.Module.Replace.Version == ""
 }
 
@@ -181,7 +181,7 @@ func parsePackageLine(path string) int {
 // list runs the go command with args in dir, env added to the environment, and decodes each JSON object it prints
 // into a T, as `go list -json` prints one per package.
 func list[T any](ctx context.Context, dir string, env []string, args ...string) ([]T, error) {
-	out, err := command.Output(ctx, command.Spec{Dir: dir, Env: env}, "go", args...)
+	out, err := command.CaptureOutput(ctx, command.Spec{Dir: dir, Env: env}, "go", args...)
 	if err != nil {
 		return nil, err
 	}

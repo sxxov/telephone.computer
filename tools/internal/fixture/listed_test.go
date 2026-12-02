@@ -21,7 +21,7 @@ import (
 func TestListedOpensEveryFolderGoListReads(t *testing.T) {
 	dir := filepath.Join("testdata", "listed", "main")
 	if _, ok := killer.ParseChild(t.Name()); ok {
-		if got := fixture.Listed(t, dir); got != dir {
+		if got := fixture.PrepareListed(t, dir); got != dir {
 			t.Errorf("Listed returned %s; want %s", got, dir)
 		}
 		return
@@ -29,7 +29,7 @@ func TestListedOpensEveryFolderGoListReads(t *testing.T) {
 	t.Parallel()
 	log := filepath.Join(t.TempDir(), "log")
 	args := append([]string{"-test.testlogfile=" + log}, killer.BuildChildArgs(t.Name())...)
-	if _, err := command.Output(t.Context(), command.Spec{}, os.Args[0], args...); err != nil {
+	if _, err := command.CaptureOutput(t.Context(), command.Spec{}, os.Args[0], args...); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(log)

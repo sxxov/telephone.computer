@@ -46,7 +46,7 @@ func Run(tree string, env []string, steps []Step, log io.Writer, verbose bool) [
 			result.Err = step.Check(tree)
 		case step.Task != "":
 			var tasks map[string]mise.Task
-			if tasks, result.Err = mise.Tasks(context.Background(), tree, env); result.Err != nil {
+			if tasks, result.Err = mise.ListTasks(context.Background(), tree, env); result.Err != nil {
 				break
 			}
 			if _, ok := tasks[step.Task]; !ok {
@@ -57,18 +57,20 @@ func Run(tree string, env []string, steps []Step, log io.Writer, verbose bool) [
 		default:
 			result.Err = run(tree, env, step.Args, &output)
 		}
-		result.Took = Since(start)
+		result.Took = MeasureSince(start)
 		report(log, result, output.Bytes(), verbose)
 		results = append(results, result)
 	}
 	return results
 }
 
-// Since is the time since start to a tenth of a second, as a run reports each step and itself.
-func Since(start time.Time) time.Duration { return time.Since(start).Round(100 * time.Millisecond) }
+// MeasureSince returns the time since start to a tenth of a second, as a run reports each step and itself.
+func MeasureSince(start time.Time) time.Duration {
+	return time.Since(start).Round(100 * time.Millisecond)
+}
 
-// Passed reports whether every step that ran passed.
-func Passed(results []Result) bool {
+// HasPassed reports whether every step that ran passed.
+func HasPassed(results []Result) bool {
 	for _, result := range results {
 		if result.Err != nil {
 			return false
@@ -87,7 +89,7 @@ func Describe(steps []Step) string {
 		case step.Task != "":
 			fmt.Fprintf(&b, "%s: mise run %s, once the task exists\n", step.Name, step.Task)
 		default:
-			fmt.Fprintf(&b, "%s: %s\n", step.Name, command.Line(step.Args...))
+			fmt.Fprintf(&b, "%s: %s\n", step.Name, command.FormatLine(step.Args...))
 		}
 	}
 	return b.String()

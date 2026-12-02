@@ -23,8 +23,8 @@ const fixtureApp = "telephone-computer-staging-v3-fixture"
 
 // A drill rehearses one commit throughout, HEAD's as committed, the branch under drill and not main: it reads the app
 // from that commit's server/fly.toml, as flyctl at mise.toml's pin parses it, and builds the image and the agent from
-// it, never from the work tree's edits or new files. Its image is tagged as a rehearsal (flyctl.DrillTag), never as
-// deploy:staging tags a release of that commit, the log names the commit, and the export is gone once the drill has
+// it, never from the work tree's edits or new files. Its image is tagged as a rehearsal (flyctl.FormatDrillTag), never
+// as deploy:staging tags a release of that commit, the log names the commit, and the export is gone once the drill has
 // them.
 func TestADrillRehearsesHEADsCommitThroughout(t *testing.T) {
 	t.Parallel()
@@ -34,7 +34,7 @@ func TestADrillRehearsesHEADsCommitThroughout(t *testing.T) {
 	}
 	r := fixture.NewRepo(t)
 	r.Commit("main", map[string]string{"server/fly.toml": "app = \"main\"\n"})
-	r.Git("checkout", "--quiet", "-b", "work")
+	r.RunGit("checkout", "--quiet", "-b", "work")
 	committed := map[string]string{
 		"server/fly.toml": string(config), "server/store/control/0005_deferred_first_due.sql": "-- work's 0005\n",
 	}
@@ -46,7 +46,7 @@ func TestADrillRehearsesHEADsCommitThroughout(t *testing.T) {
 	var ran []fixture.RunnerCall
 	var out strings.Builder
 	run := synthetic.Run{Name: synthetic.Prefix + "test", Tenants: 3, Deleted: 1}
-	got, err := prepare(t.Context(), r.Dir, run, dir, &out, showing(t, fixture.Runner(t, &ran)))
+	got, err := prepare(t.Context(), r.Dir, run, dir, &out, showing(t, fixture.FakeRunner(t, &ran)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +58,7 @@ func TestADrillRehearsesHEADsCommitThroughout(t *testing.T) {
 	if want := "s3://telephone-computer-staging-v3-fixture-backups/" + run.Name; got.replica != want {
 		t.Errorf("replica = %q; want the run's prefix in the app's bucket, %q", got.replica, want)
 	}
-	if want := flyctl.Image(fixtureApp, flyctl.DrillTag(commit)); got.image != want {
+	if want := flyctl.FormatImage(fixtureApp, flyctl.FormatDrillTag(commit)); got.image != want {
 		t.Errorf("image = %q; want a rehearsal's, %q", got.image, want)
 	}
 	if want := filepath.Join(dir, "drill-agent"); got.agent != want {
@@ -66,7 +66,7 @@ func TestADrillRehearsesHEADsCommitThroughout(t *testing.T) {
 	}
 	want := [][]string{
 		append([]string{"fly"}, flyctl.Show()...),
-		append([]string{"fly"}, flyctl.Rehearsal(commit)...),
+		append([]string{"fly"}, flyctl.BuildRehearsal(commit)...),
 		{"go", "build", "-ldflags=-s -w", "-o", got.agent, "./tools/drill/agent"},
 	}
 	if commands := commands(ran); !slices.EqualFunc(commands, want, slices.Equal) {
@@ -96,7 +96,7 @@ const closed = "http://127.0.0.1:9"
 // read, with no update check. Every base URL it reads points at closed, so whatever it might send never leaves the
 // machine.
 func showing(t *testing.T, record command.Runner) command.Runner {
-	if !command.Installed("fly") {
+	if !command.IsInstalled("fly") {
 		t.Fatal("fly is not on PATH; run the tests through mise")
 	}
 	home := t.TempDir()

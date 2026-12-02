@@ -103,12 +103,12 @@ func findCloner(name string) scope.Package {
 }
 
 func run(pass *analysis.Pass) (any, error) {
-	boundary := scope.Under(pass.Pkg.Path(), scope.Boundaries...)
-	decodes := boundary || scope.Under(pass.Pkg.Path(), scope.Harness...)
+	boundary := scope.IsUnder(pass.Pkg.Path(), scope.Boundaries...)
+	decodes := boundary || scope.IsUnder(pass.Pkg.Path(), scope.Harness...)
 	main := strings.TrimSuffix(pass.Pkg.Name(), "_test") == "main"
-	readsEnvironment := scope.Under(pass.Pkg.Path(), scope.Config) || main
-	readsTemporary := readsEnvironment || scope.Under(pass.Pkg.Path(), scope.Harness...)
-	scan, err := reach.Method(pass.Pkg, string(settings.Markup), "HTML", "Scan")
+	readsEnvironment := scope.IsUnder(pass.Pkg.Path(), scope.Config) || main
+	readsTemporary := readsEnvironment || scope.IsUnder(pass.Pkg.Path(), scope.Harness...)
+	scan, err := reach.FindMethod(pass.Pkg, string(settings.Markup), "HTML", "Scan")
 	if err != nil {
 		return nil, err
 	}
@@ -118,10 +118,10 @@ func run(pass *analysis.Pass) (any, error) {
 			switch node := node.(type) {
 			case *ast.Ident:
 				obj := pass.TypesInfo.Uses[node]
-				if !boundary && obj != nil && obj.Pkg() != nil && scope.Under(obj.Pkg().Path(), scope.Validators...) {
+				if !boundary && obj != nil && obj.Pkg() != nil && scope.IsUnder(obj.Pkg().Path(), scope.Validators...) {
 					pass.Reportf(node.Pos(), "protovalidate runs once, at the boundary: trust the typed message here")
 				}
-				name := names.Full(obj)
+				name := names.FormatFull(obj)
 				if !readsEnvironment && environment[name] && string(findCloner(name)) != pass.Pkg.Path() {
 					pass.Reportf(node.Pos(), "%s reads the environment, which only server/config and a main package "+
 						"read: take the value from the configuration they pass in", name)
@@ -150,15 +150,15 @@ func run(pass *analysis.Pass) (any, error) {
 
 const markupOf = "markup enters through markup.Sanitize, the sanitizer, and only sqlc's code under gen/ reads a row's back"
 
-// checkMarkup reports, in file unless it is generated, each place code can call scan, HTML.Scan (reach.Uses): a
+// checkMarkup reports, in file unless it is generated, each place code can call scan, HTML.Scan (reach.ListUses): a
 // selection, called or as a value; a value whose methods include it converted to an interface or a type parameter,
 // such as &h given to database/sql's Rows.Scan; and a type argument whose methods include it, which no value shows.
 func checkMarkup(pass *analysis.Pass, file *ast.File, scan *types.Func) {
-	if scope.GeneratedFile(pass, file) {
+	if scope.IsGeneratedFile(pass, file) {
 		return
 	}
 	name := func(t types.Type) string { return types.TypeString(t, types.RelativeTo(pass.Pkg)) }
-	for use := range reach.Uses(pass.TypesInfo, file, scan) {
+	for use := range reach.ListUses(pass.TypesInfo, file, scan) {
 		switch use.Kind {
 		case reach.Selected:
 			pass.Reportf(use.At.Pos(), "HTML.Scan makes markup that markup.Sanitize never saw: %s", markupOf)
@@ -180,20 +180,20 @@ const client, transport = "net/http.Client", "Transport"
 func checkClient(pass *analysis.Pass, node ast.Node) {
 	info := pass.TypesInfo
 	isClient := func(t types.Type) bool {
-		named := names.Named(t)
-		return named != nil && names.Full(named.Obj()) == client
+		named := names.FindNamed(t)
+		return named != nil && names.FormatFull(named.Obj()) == client
 	}
 	var at ast.Node
 	switch node := node.(type) {
 	case *ast.CompositeLit:
 		if isClient(info.TypeOf(node)) && !slices.ContainsFunc(node.Elts, func(elt ast.Expr) bool {
 			kv, ok := elt.(*ast.KeyValueExpr)
-			return ok && names.Ident(kv.Key).Name == transport && !info.Types[kv.Value].IsNil()
+			return ok && names.FindIdent(kv.Key).Name == transport && !info.Types[kv.Value].IsNil()
 		}) {
 			at = node
 		}
 	case *ast.CallExpr:
-		if b, ok := info.Uses[names.Ident(node.Fun)].(*types.Builtin); ok && b.Name() == "new" && len(node.Args) == 1 &&
+		if b, ok := info.Uses[names.FindIdent(node.Fun)].(*types.Builtin); ok && b.Name() == "new" && len(node.Args) == 1 &&
 			isClient(info.TypeOf(node.Args[0])) {
 			at = node
 		}
@@ -225,7 +225,7 @@ var temporary = map[string]bool{"os.MkdirTemp": true, "os.CreateTemp": true}
 // markGiven marks the function call calls in given when it is a temporary one called with a folder: any first
 // argument but the constant "".
 func markGiven(pass *analysis.Pass, call *ast.CallExpr, given map[*ast.Ident]bool) {
-	ident := names.Ident(call.Fun)
+	ident := names.FindIdent(call.Fun)
 	fn, ok := pass.TypesInfo.Uses[ident].(*types.Func)
 	if !ok || !temporary[fn.FullName()] || len(call.Args) == 0 {
 		return
@@ -307,7 +307,7 @@ func isIntoProc(p string) bool {
 	elements := strings.Split(p, "/")
 	for i := range elements {
 		prefix := path.Clean("/" + strings.Join(elements[:i+1], "/")) // a relative path from /
-		if scope.Within(prefix, procfs...) {
+		if scope.IsWithin(prefix, procfs...) {
 			return true
 		}
 	}
@@ -330,11 +330,11 @@ func checkDecode(pass *analysis.Pass, call *ast.CallExpr) {
 }
 
 // findOurs returns the first named type of ours that typ holds, through pointers, slices, arrays, channels, and maps'
-// keys and values (scope.Elements).
+// keys and values (scope.ListElements).
 func findOurs(typ types.Type) *types.Named {
-	for _, held := range scope.Elements(typ) {
+	for _, held := range scope.ListElements(typ) {
 		if named, ok := held.(*types.Named); ok && named.Obj().Pkg() != nil &&
-			scope.Under(named.Obj().Pkg().Path(), scope.Root) {
+			scope.IsUnder(named.Obj().Pkg().Path(), scope.Root) {
 			return named
 		}
 	}

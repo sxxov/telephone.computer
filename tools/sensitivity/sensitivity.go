@@ -83,10 +83,10 @@ type Field struct {
 	File, Name, Kind string
 	// Level is the enum value the field declares, such as SENSITIVITY_CONTENT, or empty when it declares none.
 	Level string
-	// Secret is a secret (privacy.Secret), held to content's rules.
+	// Secret is a secret (privacy.IsSecret), held to content's rules.
 	Secret bool
-	// Rules are the protovalidate rules a field that is content or a secret (privacy.Withheld) declares beyond its size,
-	// which it may not.
+	// Rules are the protovalidate rules a field that is content or a secret (privacy.IsWithheld) declares beyond its
+	// size, which it may not.
 	Rules []string
 	// Keyed is such a map whose keys are text and whose values are messages, a shape it may not take: protovalidate
 	// checks each value, and names a violation inside one by its key (field["<key>"]), in a path that reaches the
@@ -164,15 +164,15 @@ func Check(set *descriptorpb.FileDescriptorSet, prefixes ...string) ([]Field, er
 	err := visit(set, prefixes, func(file string, message protoreflect.MessageDescriptor) {
 		for j := range message.Fields().Len() {
 			fd := message.Fields().Get(j)
-			if !privacy.Text(fd) {
+			if !privacy.IsText(fd) {
 				continue
 			}
 			field := Field{File: file, Name: string(fd.FullName()), Kind: kind(fd)}
-			if level := privacy.Level(fd); level != privacyv1.Sensitivity_SENSITIVITY_UNSPECIFIED {
+			if level := privacy.ReadLevel(fd); level != privacyv1.Sensitivity_SENSITIVITY_UNSPECIFIED {
 				field.Level = level.String()
 			}
-			if privacy.Withheld(fd) {
-				field.Secret = privacy.Secret(fd)
+			if privacy.IsWithheld(fd) {
+				field.Secret = privacy.IsSecret(fd)
 				rules := proto.GetExtension(fd.Options(), validate.E_Field).(*validate.FieldRules)
 				// A message rule can read every field of its message, this one among them.
 				field.Rules = append(contentRules(rules.ProtoReflect(), "(buf.validate.field)"), messageRules(message)...)
@@ -240,7 +240,8 @@ type Reach struct {
 	Name string
 	// Rule is the rule's path, such as (buf.validate.field).repeated.items.cel.
 	Rule string
-	// Withheld is the first field the rule can read that is content or a secret (privacy.Holds), by its full name.
+	// Withheld is the first field the rule can read that is content or a secret (privacy.FindWithheld), by its full
+	// name.
 	Withheld string
 	// Secret is whether that field is a secret.
 	Secret bool
@@ -254,15 +255,15 @@ func Reaching(set *descriptorpb.FileDescriptorSet, prefixes ...string) ([]Reach,
 		unreported := messageRules(message) // one report per message rule, at the first withheld field it reaches
 		for j := range message.Fields().Len() {
 			fd := message.Fields().Get(j)
-			held := privacy.Held(fd)
+			held := privacy.FindHeld(fd)
 			if held == nil {
 				continue
 			}
-			found := privacy.Holds(held)
+			found := privacy.FindWithheld(held)
 			if found == nil {
 				continue
 			}
-			name, secret := string(found.FullName()), privacy.Secret(found)
+			name, secret := string(found.FullName()), privacy.IsSecret(found)
 			for _, rule := range unreported {
 				reaches = append(reaches, Reach{file, string(message.FullName()), rule, name, secret})
 			}

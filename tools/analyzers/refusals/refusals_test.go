@@ -11,6 +11,6 @@ import (
 
 func TestConnectError(t *testing.T) {
 	t.Parallel()
-	analysistest.Run(t, fixture.Listed(t, analysistest.TestData()), refusals.Analyzer,
+	analysistest.Run(t, fixture.PrepareListed(t, analysistest.TestData()), refusals.Analyzer,
 		"telephone.computer/server/refusals", "telephone.computer/tools/refusals")
 }

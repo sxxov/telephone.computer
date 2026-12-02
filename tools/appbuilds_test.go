@@ -355,7 +355,7 @@ func passesDev(words []string) bool {
 // (appCommands).
 // No run line gives one command its own TELEPHONE_SERVER, which the read would not see; a run line may pass
 // $TELEPHONE_SERVER on, as xcodebuild needs. Only a dev:* task passes -dev, which allows loopback, and a read passes
-// no flag but readerFlags. vars is [vars] as mise renders it (mise.Vars): a task's {{vars.NAME}} counts as what it
+// no flag but readerFlags. vars is [vars] as mise renders it (mise.ReadVars): a task's {{vars.NAME}} counts as what it
 // names (varsFilledIn).
 func appBuildsReadTheirServer(vars map[string]string, tasks map[string]mise.Task) []problem {
 	var found []problem
@@ -559,23 +559,23 @@ func appIDsHeld(vars map[string]string, file func(path string) string) ([]baseli
 // Every app build talks to our server over https but a dev task's, which talks to the local server (serverStaysTLS),
 // and each app takes it from TELEPHONE_SERVER alone (appsTakeTheServer); the ids an install opens or runs by are the
 // build's (appIDsHeld). It reads mise.toml's [env], [vars] and tasks through mise, and ios/project.yml and the ids'
-// scripts through fixture.Outside; it walks android/ at the repository's root, as
-// TestDependencyVerificationStaysStrict does, and keys its cached result on serverScript (fixture.Outside).
+// scripts through fixture.FindOutside; it walks android/ at the repository's root, as
+// TestDependencyVerificationStaysStrict does, and keys its cached result on serverScript (fixture.FindOutside).
 func TestEveryBuildTalksToTheServerOverTLSButTheDevTasks(t *testing.T) {
 	all := tasks(t)
-	env, err := mise.Env(t.Context(), fixture.FindRepositoryRoot(t), nil)
+	env, err := mise.ReadEnv(t.Context(), fixture.FindRepositoryRoot(t), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	vars, err := mise.Vars(t.Context(), fixture.FindRepositoryRoot(t), nil)
+	vars, err := mise.ReadVars(t.Context(), fixture.FindRepositoryRoot(t), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, p := range serverStaysTLS(env, vars, all) {
 		t.Errorf("mise.toml: task %q %s", p.task, p.msg)
 	}
-	fixture.Outside(t, serverScript)
-	outside := func(path string) string { return fixture.Outside(t, path) }
+	fixture.FindOutside(t, serverScript)
+	outside := func(path string) string { return fixture.FindOutside(t, path) }
 	found, err := appsTakeTheServer(fixture.FindRepositoryRoot(t), outside)
 	if err != nil {
 		t.Fatal(err)

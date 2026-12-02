@@ -14,9 +14,9 @@ var (
 	PatchesApplied = readPlaceFile("patches-applied")
 )
 
-// CarriedPatches returns the patch files under root's Patches folder, in order: each slash-separated from the folder,
-// so its folder is its module's path. A missing folder carries none.
-func CarriedPatches(root string) ([]string, error) {
+// ListCarriedPatches returns the patch files under root's Patches folder, in order: each slash-separated from the
+// folder, so its folder is its module's path. A missing folder carries none.
+func ListCarriedPatches(root string) ([]string, error) {
 	folder := filepath.Join(root, filepath.FromSlash(Patches))
 	var patches []string
 	err := filepath.WalkDir(folder, func(path string, entry fs.DirEntry, err error) error {

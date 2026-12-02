@@ -40,7 +40,7 @@ func TestOutside(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fake := &sink.T{TB: t}
-			got := Outside(fake, tc.path)
+			got := FindOutside(fake, tc.path)
 			reports := fake.End()
 			if tc.target != "" {
 				if len(reports) != 1 || !strings.Contains(reports[0], "by the target "+filepath.FromSlash(tc.target)) ||

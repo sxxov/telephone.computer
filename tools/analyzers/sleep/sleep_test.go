@@ -11,5 +11,5 @@ import (
 
 func TestNoSleep(t *testing.T) {
 	t.Parallel()
-	analysistest.Run(t, fixture.Listed(t, analysistest.TestData()), sleep.Analyzer, "sleeps")
+	analysistest.Run(t, fixture.PrepareListed(t, analysistest.TestData()), sleep.Analyzer, "sleeps")
 }

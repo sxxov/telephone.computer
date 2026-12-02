@@ -43,7 +43,7 @@ message_type {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			gen := pluginOf(t, fixture.Proto(t, "api.v1", fmt.Sprintf(schema, tc.limit), nil))
+			gen := pluginOf(t, fixture.BuildProto(t, "api.v1", fmt.Sprintf(schema, tc.limit), nil))
 			err := goPlan(gen, generated(gen))
 			if tc.want == "" && err != nil || tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)) {
 				t.Errorf("goPlan = %v, want %q", err, tc.want)

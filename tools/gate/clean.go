@@ -10,7 +10,7 @@ import (
 // (a go.work.sum the go command completed, generated code, a format fix) belongs in the commit. Ignored files, such as
 // build caches, do not count.
 func CheckClean(tree string) error {
-	status, err := git.Output(tree, "status", "--porcelain", "--untracked-files=all")
+	status, err := git.RunOutput(tree, "status", "--porcelain", "--untracked-files=all")
 	if err != nil {
 		return err
 	}

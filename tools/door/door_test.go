@@ -33,7 +33,7 @@ const queries = "server/store/control/queries.sql"
 // place door); guarded are the tables only it reads, and named matches one's name in SQL, both tables's, whose
 // analyzer holds every string of product code outside the door to them.
 var (
-	door    = scope.Short(scope.Door)
+	door    = scope.ShortenPath(scope.Door)
 	guarded = tables.Tables
 	named   = tables.Named
 )
@@ -130,16 +130,16 @@ func listControlQueries(config []byte) ([]string, error) {
 	}
 	var out []string
 	for _, e := range entries {
-		if slices.ContainsFunc(e.Schema, func(s string) bool { return scope.Within(path.Clean(s), controlSchema) }) {
+		if slices.ContainsFunc(e.Schema, func(s string) bool { return scope.IsWithin(path.Clean(s), controlSchema) }) {
 			out = append(out, e.Queries...)
 		}
 	}
 	return out, nil
 }
 
-// listSQLFiles returns the paths to read the queries files by that listed, a path from the repository's root, names:
-// a listed file through fixture.Outside, and each .sql file of a listed folder under fixture.FindRepositoryRoot, as no
-// symlink stands for a file a folder adds.
+// listSQLFiles returns the paths to read the queries files by that listed, a path from the repository's root, names: a
+// listed file through fixture.FindOutside, and each .sql file of a listed folder under fixture.FindRepositoryRoot, as
+// no symlink stands for a file a folder adds.
 func listSQLFiles(t *testing.T, listed string) []string {
 	t.Helper()
 	root := fixture.FindRepositoryRoot(t)
@@ -149,7 +149,7 @@ func listSQLFiles(t *testing.T, listed string) []string {
 	}
 	for i, file := range files {
 		if file == path.Clean(listed) {
-			files[i] = fixture.Outside(t, file)
+			files[i] = fixture.FindOutside(t, file)
 		} else {
 			files[i] = filepath.Join(root, filepath.FromSlash(file))
 		}
@@ -160,10 +160,10 @@ func listSQLFiles(t *testing.T, listed string) []string {
 // No query of an entry of sqlc.yaml over control.db reads space_members or space_assignments, as SQLite reports what
 // each reads on the migrated control.db, unless the entry's queries are the door's; the door's do, so the check sees
 // them. Every such entry is checked, so a new one, as billing's will be, is held to the door from its first query. It
-// reads sqlc.yaml, and each queries file it names, through fixture.Outside.
+// reads sqlc.yaml, and each queries file it names, through fixture.FindOutside.
 func TestNoControlQueryReadsMembershipOrAssignment(t *testing.T) {
 	t.Parallel()
-	config, err := os.ReadFile(fixture.Outside(t, "sqlc.yaml"))
+	config, err := os.ReadFile(fixture.FindOutside(t, "sqlc.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}

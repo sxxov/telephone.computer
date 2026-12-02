@@ -1,14 +1,14 @@
 // Command sensitivity fails when a field of the server API, the core API, the route table or the server's own types
 // that holds text does not declare how sensitive it is. It builds the repository's buf workspace into descriptors, and
 // checks every field in the api/, core/, routes/ and server/ files that holds text, as tools/internal/privacy decides
-// it (privacy.Text): a string or bytes field, repeated or not; a map with a string or bytes key or value; and the
+// it (privacy.IsText): a string or bytes field, repeated or not; a map with a string or bytes key or value; and the
 // well-known types that wrap or hold strings. An unset option, or its zero (SENSITIVITY_UNSPECIFIED), fails.
 //
 // It also fails any field of the server's own types (the -queued files) that is content or a secret, whatever its
 // rules: those types are what control.db's queue and rows hold, such as a deferred row's payload, which never hold
 // raw content (C21) or a credential.
 //
-// It also fails a field that is content or a secret (privacy.Withheld) whose protovalidate rules do more than bound its
+// It also fails a field that is content or a secret (privacy.IsWithheld) whose protovalidate rules do more than bound its
 // size. The server's interceptor runs every rule on every request, and a violation travels back to the client and into
 // the error it returns: a rule that tests the value (a pattern, a prefix, a list, a CEL expression) can echo it, and its
 // verdict says something about it, as a pattern's does of a credential. Size bounds name only the bound. For the same

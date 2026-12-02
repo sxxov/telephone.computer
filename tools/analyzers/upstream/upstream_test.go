@@ -11,7 +11,7 @@ import (
 
 func TestUpstream(t *testing.T) {
 	t.Parallel()
-	analysistest.Run(t, fixture.Listed(t, analysistest.TestData()), upstream.Analyzer,
+	analysistest.Run(t, fixture.PrepareListed(t, analysistest.TestData()), upstream.Analyzer,
 		"telephone.computer/core/bridge",
 		"telephone.computer/core/networks/whatsapp",
 		"telephone.computer/core/networks/whatsapp/tap",

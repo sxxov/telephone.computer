@@ -105,14 +105,15 @@ func read(t *testing.T, name string) []byte {
 
 // Each database's files are named and in turn, it migrates from empty as its product opens it, and its enum columns
 // match their enums. Every directory holding a store's SQL files is one of the databases. It reads sqlc.yaml from the
-// repository's root (fixture.Outside); the store directories it globs there are rechecked by the gate's uncached run.
+// repository's root (fixture.FindOutside); the store directories it globs there are rechecked by the gate's uncached
+// run.
 func TestEveryDatabaseMigratesFromEmptyWithEnumColumnsThatMatchTheirEnums(t *testing.T) {
 	t.Parallel()
 	got, want := storeDirs(t, fixture.FindRepositoryRoot(t)), slices.Sorted(maps.Keys(databases))
 	if !slices.Equal(got, want) {
 		t.Errorf("the stores' SQL files are in %v, but the databases are %v: add the new one to databases", got, want)
 	}
-	config := read(t, fixture.Outside(t, "sqlc.yaml"))
+	config := read(t, fixture.FindOutside(t, "sqlc.yaml"))
 	for dir, d := range databases {
 		t.Run(dir, func(t *testing.T) {
 			t.Parallel()

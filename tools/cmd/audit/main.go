@@ -42,7 +42,7 @@ func main() {
 	flag.BoolVar(&opts.Yes, "yes", false, "write the shrunk baseline")
 	flag.Parse()
 	if *diff {
-		mergeBase, err := git.Output("", "merge-base", "HEAD", *base)
+		mergeBase, err := git.RunOutput("", "merge-base", "HEAD", *base)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "audit:", err)
 			os.Exit(2)
@@ -50,7 +50,7 @@ func main() {
 		opts.Diff = mergeBase
 	}
 	code := check.Run(".", flag.Args(), opts, os.Stdout, os.Stderr)
-	if patches, err := scope.CarriedPatches("."); err != nil {
+	if patches, err := scope.ListCarriedPatches("."); err != nil {
 		fmt.Fprintln(os.Stderr, "audit:", err)
 		code = max(code, 2)
 	} else if !opts.DryRun {

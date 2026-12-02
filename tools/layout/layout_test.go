@@ -37,7 +37,7 @@ var sides = listSides()
 func listSides() []string {
 	var folders []string
 	for _, product := range scope.Products {
-		folders = append(folders, scope.Short(product))
+		folders = append(folders, scope.ShortenPath(product))
 	}
 	return folders
 }
@@ -151,7 +151,7 @@ var testHomes = []string{"core/flows", "server/flows", "server/system"}
 
 // isBesideCode reports a test that sits beside the code it tests, outside testHomes.
 func isBesideCode(f goFile) bool {
-	return f.isTest() && !scope.Within(path.Dir(f.path), testHomes...)
+	return f.isTest() && !scope.IsWithin(path.Dir(f.path), testHomes...)
 }
 
 // listSubjects returns the stems a test file's stem may name its subject by: itself, and itself less one of testKinds.
@@ -198,7 +198,7 @@ func findStrayTests(files []goFile) []baselines.Finding {
 func listSharedPackages(files []goFile) []string {
 	var dirs []string
 	for _, f := range files {
-		if dir := path.Dir(f.path); !f.isTest() && scope.Within(dir, scope.Short(scope.Shared)) && dir != scope.Short(scope.Shared) &&
+		if dir := path.Dir(f.path); !f.isTest() && scope.IsWithin(dir, scope.Short(scope.Shared)) && dir != scope.Short(scope.Shared) &&
 			!slices.Contains(dirs, dir) {
 			dirs = append(dirs, dir)
 		}
@@ -206,7 +206,7 @@ func listSharedPackages(files []goFile) []string {
 	slices.Sort(dirs)
 	var standing []string
 	for _, dir := range dirs {
-		if !slices.ContainsFunc(dirs, func(other string) bool { return other != dir && scope.Within(dir, other) }) {
+		if !slices.ContainsFunc(dirs, func(other string) bool { return other != dir && scope.IsWithin(dir, other) }) {
 			standing = append(standing, dir)
 		}
 	}
@@ -231,7 +231,7 @@ func findOneSidedPackages(files []goFile) []baselines.Finding {
 				continue
 			}
 			for _, dir := range packages {
-				if scope.Within(p, scope.Root+"/"+dir) {
+				if scope.IsWithin(p, scope.Root+"/"+dir) {
 					imported[importer{side, dir}] = true
 				}
 			}
@@ -308,7 +308,7 @@ func listMounters(pkg string, service *descriptorpb.ServiceDescriptorProto) ([]m
 
 // isTestSupport reports a file of a harness tree, which serves tests as a test does.
 func isTestSupport(f goFile) bool {
-	return scope.Under(scope.Root+"/"+path.Dir(f.path), scope.Harness...)
+	return scope.IsUnder(scope.Root+"/"+path.Dir(f.path), scope.Harness...)
 }
 
 // findMountSites returns where product code names each mounter: every reference in a file that is neither a test, nor
@@ -317,7 +317,7 @@ func isTestSupport(f goFile) bool {
 func findMountSites(files []goFile) map[mounter][]string {
 	sites := map[mounter][]string{}
 	for _, f := range files {
-		if f.isTest() || isTestSupport(f) || scope.InGen(f.path) {
+		if f.isTest() || isTestSupport(f) || scope.IsInGen(f.path) {
 			continue
 		}
 		importPaths := map[string]string{}
@@ -386,8 +386,8 @@ func findMountProblems(fsys fs.FS, set []*descriptorpb.FileDescriptorProto, file
 
 func buildSchema(t *testing.T) []*descriptorpb.FileDescriptorProto {
 	t.Helper()
-	fixture.Outside(t, "buf.yaml")
-	fixture.Outside(t, "buf.lock")
+	fixture.FindOutside(t, "buf.yaml")
+	fixture.FindOutside(t, "buf.lock")
 	set, err := protoset.Build(fixture.FindRepositoryRoot(t))
 	if err != nil {
 		t.Fatalf("%v (the test needs mise's buf on PATH: run it through mise)", err)
@@ -527,7 +527,7 @@ func TestAServiceFailsWhenMountedTwiceOrNever(t *testing.T) {
 		}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			set := []*descriptorpb.FileDescriptorProto{fixture.Proto(t, c.pkg, c.body, nil)}
+			set := []*descriptorpb.FileDescriptorProto{fixture.BuildProto(t, c.pkg, c.body, nil)}
 			got := formatFindings(findMountProblems(fsys, set, readGoFiles(t, fsys)))
 			if !slices.Equal(got, c.want) {
 				t.Errorf("got %q, want %q", got, c.want)

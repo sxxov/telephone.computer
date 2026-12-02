@@ -11,5 +11,5 @@ import (
 
 func TestLiterals(t *testing.T) {
 	t.Parallel()
-	analysistest.Run(t, fixture.Listed(t, analysistest.TestData()), literals.Analyzer, "telephone.computer/core/sync")
+	analysistest.Run(t, fixture.PrepareListed(t, analysistest.TestData()), literals.Analyzer, "telephone.computer/core/sync")
 }

@@ -15,8 +15,8 @@ import (
 	"telephone.computer/tools/internal/slots"
 )
 
-// Imported is the package at path among pkg and the packages it imports, directly or not, or nil.
-func Imported(pkg *types.Package, path string) *types.Package {
+// FindImported returns the package at path among pkg and the packages it imports, directly or not, or nil.
+func FindImported(pkg *types.Package, path string) *types.Package {
 	seen := map[*types.Package]bool{}
 	var find func(*types.Package) *types.Package
 	find = func(p *types.Package) *types.Package {
@@ -39,11 +39,11 @@ func Imported(pkg *types.Package, path string) *types.Package {
 // ErrNoMethod ends Method's error when pkg reaches the package but finds no such method there, as after a rename.
 var ErrNoMethod = errors.New("rename the rule that refuses it with it, or it refuses nothing")
 
-// Method is typ's method name in the package at path that pkg reaches through its imports, by its Origin: nil, nil
-// when it reaches none; an error, ErrNoMethod, when it does and finds no such method, so a rule fails rather than
+// FindMethod returns typ's method name in the package at path that pkg reaches through its imports, by its Origin: nil,
+// nil when it reaches none; an error, ErrNoMethod, when it does and finds no such method, so a rule fails rather than
 // refuse nothing. A method of *typ's counts.
-func Method(pkg *types.Package, path, typ, name string) (*types.Func, error) {
-	found := Imported(pkg, path)
+func FindMethod(pkg *types.Package, path, typ, name string) (*types.Func, error) {
+	found := FindImported(pkg, path)
 	if found == nil {
 		return nil, nil
 	}
@@ -80,12 +80,12 @@ type Use struct {
 	To     types.Type  // the conversion's place; nil unless Converted
 }
 
-// Uses yields each Use in file of any of methods, matched by their Origin: a selection (a call, a method value or a
+// ListUses yields each Use in file of any of methods, matched by their Origin: a selection (a call, a method value or a
 // method expression, through embedding, on a generic type's instance too), a type argument whose method set or its
 // pointer's has one, and a value whose method set has one converted to an interface or a type parameter
-// (slots.Converted). A converted value's method set is a copy's, so a value of a type whose method takes a pointer has
-// none of it.
-func Uses(info *types.Info, file *ast.File, methods ...*types.Func) iter.Seq[Use] {
+// (slots.ListConverted). A converted value's method set is a copy's, so a value of a type whose method takes a pointer
+// has none of it.
+func ListUses(info *types.Info, file *ast.File, methods ...*types.Func) iter.Seq[Use] {
 	return func(yield func(Use) bool) {
 		more := true
 		ast.PreorderStack(file, nil, func(node ast.Node, stack []ast.Node) bool {
@@ -102,13 +102,13 @@ func Uses(info *types.Info, file *ast.File, methods ...*types.Func) iter.Seq[Use
 			}
 			if id, ok := node.(*ast.Ident); ok { // a type argument, which no value shows
 				for arg := range info.Instances[id].TypeArgs.Types() {
-					if fn := among(arg, true, methods); fn != nil {
+					if fn := findAmong(arg, true, methods); fn != nil {
 						found = append(found, Use{Kind: Instantiated, At: id, Method: fn, Type: arg})
 					}
 				}
 			}
-			for _, place := range slots.Converted(info, node, stack) {
-				if fn := among(place.From, false, methods); fn != nil {
+			for _, place := range slots.ListConverted(info, node, stack) {
+				if fn := findAmong(place.From, false, methods); fn != nil {
 					found = append(found, Use{Kind: Converted, At: node, Method: fn, Type: place.From, To: place.To})
 				}
 			}
@@ -122,9 +122,9 @@ func Uses(info *types.Info, file *ast.File, methods ...*types.Func) iter.Seq[Use
 	}
 }
 
-// among is the first of methods in the method set of a value of type t, or nil; when addressable, of a variable of
-// type t, whose address code can take, so a method that takes a pointer counts.
-func among(t types.Type, addressable bool, methods []*types.Func) *types.Func {
+// findAmong returns the first of methods in the method set of a value of type t, or nil; when addressable, of a
+// variable of type t, whose address code can take, so a method that takes a pointer counts.
+func findAmong(t types.Type, addressable bool, methods []*types.Func) *types.Func {
 	for _, method := range methods {
 		obj, _, _ := types.LookupFieldOrMethod(t, addressable, method.Pkg(), method.Name())
 		if fn, ok := obj.(*types.Func); ok && fn.Origin() == method {

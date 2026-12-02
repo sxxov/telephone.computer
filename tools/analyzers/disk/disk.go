@@ -31,9 +31,9 @@ var Analyzer = scope.Confine(&analysis.Analyzer{
 })
 
 // refused are the functions of the packages the content path may import that write a file or open a socket without
-// handing it a connection, by names.Full: a multipart form's parts past its memory bound go to temporary files, read
-// by mime/multipart or by net/http's form parsing; net/textproto's Dial returns its own Conn, which is none of net's;
-// and net/http's listeners, the package's and a server's, open a socket that is no request.
+// handing it a connection, by names.FormatFull: a multipart form's parts past its memory bound go to temporary files,
+// read by mime/multipart or by net/http's form parsing; net/textproto's Dial returns its own Conn, which is none of
+// net's; and net/http's listeners, the package's and a server's, open a socket that is no request.
 var refused = []string{
 	"(*mime/multipart.Reader).ReadForm", "(*net/http.Request).ParseMultipartForm", "(*net/http.Request).FormFile",
 	"(*net/http.Request).FormValue", "(*net/http.Request).PostFormValue", "net/textproto.Dial",
@@ -43,12 +43,12 @@ var refused = []string{
 }
 
 func run(pass *analysis.Pass) (any, error) {
-	if !scope.Under(pass.Pkg.Path(), scope.ContentPath...) {
+	if !scope.IsUnder(pass.Pkg.Path(), scope.ContentPath...) {
 		return nil, nil
 	}
 	conns := findConnections(pass.Pkg)
 	for _, file := range pass.Files {
-		if scope.TestFile(pass, file) {
+		if scope.IsTestFile(pass, file) {
 			continue
 		}
 		ast.Inspect(file, func(node ast.Node) bool {
@@ -56,7 +56,7 @@ func run(pass *analysis.Pass) (any, error) {
 			if !ok {
 				return true
 			}
-			if name := names.Full(pass.TypesInfo.Uses[ident]); slices.Contains(refused, name) {
+			if name := names.FormatFull(pass.TypesInfo.Uses[ident]); slices.Contains(refused, name) {
 				pass.Reportf(ident.Pos(), "%s writes a file or opens a socket: the content path holds raw content in "+
 					"memory alone, and sends it only in net/http's requests", name)
 			}
@@ -86,7 +86,7 @@ type connections struct {
 // It never lacks net.Addr while it holds a connection: each connection's methods name it, so a type that has them
 // brings it.
 func findConnections(pkg *types.Package) *connections {
-	net := reach.Imported(pkg, "net")
+	net := reach.FindImported(pkg, "net")
 	if net == nil {
 		return nil
 	}
@@ -95,7 +95,7 @@ func findConnections(pkg *types.Package) *connections {
 		return nil
 	}
 	c := &connections{addr: addr.Type()}
-	c.held = holds.New(c.isConnection, func(*types.Var) bool { return false }, holds.Through).Returning()
+	c.held = holds.New(c.isConnection, func(*types.Var) bool { return false }, holds.MatchEveryNamed).FollowResults()
 	return c
 }
 
@@ -121,7 +121,7 @@ func (c *connections) isReported(pass *analysis.Pass, node ast.Node) bool {
 // returns one (held); a tuple, a call's results or a comma-ok, when one of its parts is.
 func (c *connections) isValue(info *types.Info, expr ast.Expr) bool {
 	tv, ok := info.Types[expr]
-	return ok && tv.IsValue() && c.held.In(tv.Type) != nil
+	return ok && tv.IsValue() && c.held.Find(tv.Type) != nil
 }
 
 // isConnection reports whether t, or a pointer to it, is a connection: it has a connection's LocalAddr() net.Addr, as

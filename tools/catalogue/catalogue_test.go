@@ -109,7 +109,7 @@ func TestEveryPreviewIsListedForASnapshot(t *testing.T) {
 	for _, c := range catalogues {
 		t.Run(c.list, func(t *testing.T) {
 			t.Parallel()
-			list, err := os.ReadFile(fixture.Outside(t, c.file))
+			list, err := os.ReadFile(fixture.FindOutside(t, c.file))
 			if err != nil {
 				t.Fatal(err)
 			}

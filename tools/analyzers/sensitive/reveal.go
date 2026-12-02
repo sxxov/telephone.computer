@@ -47,13 +47,13 @@ func (f *revealWalk) walked(x ast.Expr) mark { return f.holding(x, false) }
 func (f *revealWalk) holding(x ast.Expr, whole bool) mark {
 	info := f.pass.TypesInfo
 	t, tv := info.TypeOf(x), info.Types[x]
-	if t == nil || tv.Value != nil || tv.IsNil() || tv.IsType() || names.Boolean(t) {
+	if t == nil || tv.Value != nil || tv.IsNil() || tv.IsType() || names.IsBoolean(t) {
 		return 0
 	}
 	switch t.Underlying().(type) {
 	case *types.Tuple, *types.Signature: // each result its own; a method value what its receiver holds
 	default:
-		if !names.Number(t) && !holdsText(t, map[types.Type]bool{}) { // it holds nothing a decoder wrote
+		if !names.IsNumber(t) && !holdsText(t, map[types.Type]bool{}) { // it holds nothing a decoder wrote
 			return 0
 		}
 	}
@@ -62,8 +62,8 @@ func (f *revealWalk) holding(x ast.Expr, whole bool) mark {
 		walk = f.whole
 	}
 	return f.deciding(heldKey{x, whole}, func() (m mark) {
-		walk.Leaves(x, func(leaf ast.Expr, result int, hidden bool) { m |= f.judged(leaf, result, hidden, whole) })
-		if !whole && !names.Number(t) && !isLiteral(x) {
+		walk.VisitLeaves(x, func(leaf ast.Expr, result int, hidden bool) { m |= f.judged(leaf, result, hidden, whole) })
+		if !whole && !names.IsNumber(t) && !isLiteral(x) {
 			m |= f.readTyped(t)
 		}
 		return m
@@ -112,7 +112,7 @@ func (f *flow) throughWhole(x ast.Expr) ([]ast.Expr, bool) {
 func (f *flow) through(x ast.Expr) ([]ast.Expr, bool) {
 	info := f.pass.TypesInfo
 	t := info.TypeOf(x)
-	if t == nil || info.Types[x].IsType() || names.Boolean(t) {
+	if t == nil || info.Types[x].IsType() || names.IsBoolean(t) {
 		return nil, true
 	}
 	switch x := x.(type) {
@@ -137,7 +137,7 @@ func (f *flow) through(x ast.Expr) ([]ast.Expr, bool) {
 		if info.Types[x.Fun].IsType() {
 			return x.Args[:1], true
 		}
-		if b, ok := info.Uses[names.Ident(x.Fun)].(*types.Builtin); ok {
+		if b, ok := info.Uses[names.FindIdent(x.Fun)].(*types.Builtin); ok {
 			if b.Name() == "append" || b.Name() == "min" || b.Name() == "max" {
 				return x.Args, true
 			}
@@ -189,15 +189,15 @@ func (f *revealWalk) judged(x ast.Expr, result int, hidden, whole bool) mark {
 				} else {
 					m |= f.byField[field.Origin()]
 				}
-				if !names.Number(info.TypeOf(x)) { // a number holds only what was written to it
+				if !names.IsNumber(info.TypeOf(x)) { // a number holds only what was written to it
 					m |= f.holding(x.X, true)
 				}
-			} else if !names.Number(info.TypeOf(x)) {
+			} else if !names.IsNumber(info.TypeOf(x)) {
 				m |= f.walked(x.X) &^ f.readTyped(info.TypeOf(x.X)) // what its type holds anyway is not followed
 				if f.kind == revealed && f.isForeign(x.X) {
 					m |= revealed
 				}
-				if f.kind == answered && names.Full(field) == answerBody {
+				if f.kind == answered && names.FormatFull(field) == answerBody {
 					m |= answered
 				}
 			}
@@ -217,12 +217,12 @@ func (f *revealWalk) judged(x ast.Expr, result int, hidden, whole bool) mark {
 		if result >= 0 {
 			t = findResultType(info, x, result)
 		}
-		if t != nil && !names.Number(t) && !names.Boolean(t) {
+		if t != nil && !names.IsNumber(t) && !names.IsBoolean(t) {
 			m |= f.readTyped(t)
 		}
 		return m
 	}
-	if t := info.TypeOf(x); t != nil && !names.Number(t) && !names.Boolean(t) && !isLiteral(x) {
+	if t := info.TypeOf(x); t != nil && !names.IsNumber(t) && !names.IsBoolean(t) && !isLiteral(x) {
 		m |= f.readTyped(t)
 	}
 	return m
@@ -232,7 +232,7 @@ func (f *revealWalk) judged(x ast.Expr, result int, hidden, whole bool) mark {
 func (f *revealWalk) called(call *ast.CallExpr, i int) mark {
 	info := f.pass.TypesInfo
 	t := findResultType(info, call, i)
-	if t == nil || names.Boolean(t) {
+	if t == nil || names.IsBoolean(t) {
 		return 0
 	}
 	fn := typeutil.StaticCallee(info, call)
@@ -267,16 +267,16 @@ func (f *revealWalk) called(call *ast.CallExpr, i int) mark {
 		}
 		return 0
 	case fn.Pkg() == f.pass.Pkg:
-		if decl := f.known.Declaration(fn); decl != nil {
+		if decl := f.known.FindDeclaration(fn); decl != nil {
 			return f.returned_(decl, i)
 		}
 		return 0
 	case f.holdsError(t) && fn.Pkg().Path() != "errors", !given.RunsPure(fn) && !f.consumes(call):
 		return 0
-	case names.Number(t):
+	case names.IsNumber(t):
 		var m mark
 		for _, arg := range call.Args {
-			if names.Number(info.TypeOf(arg)) {
+			if names.IsNumber(info.TypeOf(arg)) {
 				m |= f.walked(arg)
 			}
 		}
@@ -312,12 +312,12 @@ func (f *revealWalk) result(x ast.Expr, i int) mark {
 		return 0
 	}
 	t := tuple.At(i).Type()
-	if names.Boolean(t) || !names.Number(t) && !holdsText(t, map[types.Type]bool{}) {
+	if names.IsBoolean(t) || !names.IsNumber(t) && !holdsText(t, map[types.Type]bool{}) {
 		return 0
 	}
 	var m mark
-	f.walk.ResultLeaves(x, i, func(leaf ast.Expr, result int, hidden bool) { m |= f.judged(leaf, result, hidden, false) })
-	if !names.Number(t) {
+	f.walk.VisitResultLeaves(x, i, func(leaf ast.Expr, result int, hidden bool) { m |= f.judged(leaf, result, hidden, false) })
+	if !names.IsNumber(t) {
 		m |= f.readTyped(t)
 	}
 	return m
@@ -337,14 +337,14 @@ func (f *revealWalk) returned_(callee ast.Node, i int) mark {
 		}
 		results = sig.Results()
 	}
-	if results == nil || i >= results.Len() || names.Boolean(results.At(i).Type()) {
+	if results == nil || i >= results.Len() || names.IsBoolean(results.At(i).Type()) {
 		return 0
 	}
 	return f.deciding(heldKey{returnOf{callee, i}, false}, func() (m mark) {
 		f.walk.ReturnLeaves(callee, i, func(leaf ast.Expr, result int, hidden bool) {
 			m |= f.judged(leaf, result, hidden, false)
 		})
-		if t := results.At(i).Type(); !names.Number(t) {
+		if t := results.At(i).Type(); !names.IsNumber(t) {
 			m |= f.readTyped(t)
 		}
 		return m
@@ -367,12 +367,13 @@ func (f *revealWalk) readField(field *types.Var, whole bool) mark {
 		walk = f.whole
 	}
 	var m mark
-	walk.LeavesOf(field, func(leaf ast.Expr, result int, hidden bool) { m |= f.judged(leaf, result, hidden, whole) })
+	walk.VisitVarLeaves(field, func(leaf ast.Expr, result int, hidden bool) { m |= f.judged(leaf, result, hidden, whole) })
 	return m
 }
 
-// readTyped returns what any value of type t holds: what the package's fields of the structs t holds (scope.Elements)
-// hold (byField), through named types; and on the content path, an http.Response what its Body does.
+// readTyped returns what any value of type t holds: what the package's fields of the structs t holds
+// (scope.ListElements) hold (byField), through named types; and on the content path, an http.Response what its Body
+// does.
 func (f *revealWalk) readTyped(t types.Type) mark {
 	m := f.deciding(heldKey{t, false}, func() mark { return f.readTypedIn(t, map[types.Type]bool{}) })
 	if f.kind == answered && formatTypeName(t)+".Body" == answerBody {
@@ -389,7 +390,7 @@ func (f *revealWalk) readTypedIn(t types.Type, seen map[types.Type]bool) mark {
 		}
 		return m
 	}
-	for _, held := range scope.Elements(t) {
+	for _, held := range scope.ListElements(t) {
 		if seen[held] {
 			continue
 		}
@@ -485,12 +486,12 @@ func (f *revealWalk) readHanded(call *ast.CallExpr, skip int) mark {
 }
 
 // fillField gives m to the package's struct fields that a value of type t holds and that may hold text: in what
-// scope.Elements finds of t, through named types.
+// scope.ListElements finds of t, through named types.
 func (f *revealWalk) fillField(t types.Type, m mark, held map[*types.Var]mark, seen map[types.Type]bool) {
 	if m == 0 {
 		return
 	}
-	for _, in := range scope.Elements(t) {
+	for _, in := range scope.ListElements(t) {
 		if seen[in] {
 			continue
 		}
@@ -520,10 +521,10 @@ func (f *revealWalk) readMarshaled(call *ast.CallExpr) mark {
 	if f.kind == revealed || f.kind == revealedSecret {
 		if descriptors.IsOpaque(t) || formatTypeName(t) == "google.golang.org/protobuf/types/known/anypb.Any" {
 			m = f.kind
-		} else if md := descriptors.FindDescriptor(names.Named(t)); md != nil {
-			classify := privacy.Content
+		} else if md := descriptors.FindDescriptor(names.FindNamed(t)); md != nil {
+			classify := privacy.IsContent
 			if f.kind == revealedSecret {
-				classify = privacy.Secret
+				classify = privacy.IsSecret
 			}
 			if privacy.Find(md, classify) != nil {
 				m = f.kind

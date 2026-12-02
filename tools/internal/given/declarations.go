@@ -11,8 +11,8 @@ type declaration struct {
 	code bool
 }
 
-// Declarations yields non-test function declarations with bodies, including generated declarations.
-func (x *Index) Declarations() iter.Seq2[*types.Func, *ast.FuncDecl] {
+// ListDeclarations yields non-test function declarations with bodies, including generated declarations.
+func (x *Index) ListDeclarations() iter.Seq2[*types.Func, *ast.FuncDecl] {
 	return func(yield func(*types.Func, *ast.FuncDecl) bool) {
 		for fn, decl := range x.decls {
 			if !yield(fn, decl.node) {
@@ -22,11 +22,11 @@ func (x *Index) Declarations() iter.Seq2[*types.Func, *ast.FuncDecl] {
 	}
 }
 
-// Declaration returns fn's non-test declaration with a body, if the package declares one.
-func (x *Index) Declaration(fn *types.Func) *ast.FuncDecl { return x.decls[fn.Origin()].node }
+// FindDeclaration returns fn's non-test declaration with a body, if the package declares one.
+func (x *Index) FindDeclaration(fn *types.Func) *ast.FuncDecl { return x.decls[fn.Origin()].node }
 
-// codeDeclaration is a declaration whose values the index records.
-func (x *Index) codeDeclaration(fn *types.Func) *ast.FuncDecl {
+// findCodeDeclaration finds a declaration whose values the index records.
+func (x *Index) findCodeDeclaration(fn *types.Func) *ast.FuncDecl {
 	if fn != nil {
 		if decl := x.decls[fn.Origin()]; decl.code {
 			return decl.node

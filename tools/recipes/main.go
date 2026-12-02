@@ -20,7 +20,7 @@ func main() {
 	root := flag.String("root", ".", "the repository root")
 	verbose := flag.Bool("verbose", false, "also print the pending names and the unbuilt territory")
 	flag.Parse()
-	tasks, err := mise.Tasks(context.Background(), *root, nil)
+	tasks, err := mise.ListTasks(context.Background(), *root, nil)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "recipes:", err)
 		os.Exit(2)

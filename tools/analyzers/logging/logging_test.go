@@ -11,7 +11,7 @@ import (
 
 func TestLogging(t *testing.T) {
 	t.Parallel()
-	analysistest.Run(t, fixture.Listed(t, analysistest.TestData()), logging.Analyzer,
+	analysistest.Run(t, fixture.PrepareListed(t, analysistest.TestData()), logging.Analyzer,
 		"telephone.computer/server/notes",
 		"telephone.computer/server/notes/gen",
 		"telephone.computer/shared/logging",

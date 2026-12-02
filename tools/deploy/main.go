@@ -64,7 +64,7 @@ func deploy(ctx context.Context, repo string, opts Options, out io.Writer, run c
 	_, _ = fmt.Fprintf(out, "deploy: main at %s, %s\n", commit.FormatLabel(), commit.Subject)
 	if opts.DryRun {
 		_, _ = fmt.Fprintf(out, "deploy: would export it and run there: %s\n",
-			command.Line(slices.Concat([]string{"fly"}, args)...))
+			command.FormatLine(slices.Concat([]string{"fly"}, args)...))
 		return nil
 	}
 	return commit.Export(repo, func(tree string) error {

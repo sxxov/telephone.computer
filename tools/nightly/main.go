@@ -40,7 +40,7 @@ func (n Nightly) Run(dryRun, verbose bool) int {
 		_, _ = fmt.Fprintf(n.Out, "nightly: take %s and run in %s:\n%s", n.Lock, n.Dir, steps.Describe(n.Steps))
 		return 0
 	}
-	held, err := lock.Acquire(n.Lock, lock.Holder(), func(holder string) {
+	held, err := lock.Acquire(n.Lock, lock.DescribeHolder(), func(holder string) {
 		_, _ = fmt.Fprintf(n.Out, "nightly: waiting for the machine lock, held by %s\n", holder)
 	})
 	if err != nil {
@@ -48,7 +48,7 @@ func (n Nightly) Run(dryRun, verbose bool) int {
 		return 2
 	}
 	code := 0
-	if !steps.Passed(steps.Run(n.Dir, nil, n.Steps, n.Out, verbose)) {
+	if !steps.HasPassed(steps.Run(n.Dir, nil, n.Steps, n.Out, verbose)) {
 		_, _ = fmt.Fprintln(n.Out, "nightly: red")
 		code = 1
 	}
@@ -63,7 +63,7 @@ func main() {
 	verbose := flag.Bool("verbose", false, "print every step's output, not only a failed step's")
 	flag.Bool("yes", false, "accepted for the tools' common contract; the nightly never prompts")
 	flag.Parse()
-	gitDir, err := git.CommonDir("")
+	gitDir, err := git.FindCommonDir("")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "nightly: finding the git folder:", err)
 		os.Exit(2)

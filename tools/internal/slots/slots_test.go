@@ -32,7 +32,7 @@ func run(pass *analysis.Pass) (any, error) {
 			if fn, ok := typeutil.Callee(pass.TypesInfo, call).(*types.Func); !ok || fn.Name() != "give" && fn.Name() != "pair" {
 				return true
 			}
-			places, ok := slots.Of(pass.TypesInfo, call, stack)
+			places, ok := slots.Find(pass.TypesInfo, call, stack)
 			if !ok {
 				pass.Reportf(call.Pos(), "fills no place")
 				return true
@@ -54,10 +54,10 @@ func run(pass *analysis.Pass) (any, error) {
 
 func TestEachPlaceAValueGoesHasTheTypeItGivesIt(t *testing.T) {
 	t.Parallel()
-	analysistest.Run(t, fixture.Listed(t, analysistest.TestData()), analyzer, "places")
+	analysistest.Run(t, fixture.PrepareListed(t, analysistest.TestData()), analyzer, "places")
 }
 
-// converting reports, for each call of a function named give, each conversion of what it returns (slots.Converted):
+// converting reports, for each call of a function named give, each conversion of what it returns (slots.ListConverted):
 // "converts" and the conversion's types, or "converts to no place of any type".
 var converting = &analysis.Analyzer{
 	Name: "convertedtest",
@@ -73,7 +73,7 @@ var converting = &analysis.Analyzer{
 					return true
 				}
 				var each []string
-				for _, place := range slots.Converted(pass.TypesInfo, call, stack) {
+				for _, place := range slots.ListConverted(pass.TypesInfo, call, stack) {
 					each = append(each, types.TypeString(place.From, types.RelativeTo(pass.Pkg))+" to "+
 						types.TypeString(place.To, types.RelativeTo(pass.Pkg)))
 				}
@@ -90,5 +90,5 @@ var converting = &analysis.Analyzer{
 
 func TestAValueIsConvertedWhereItGoesToAPlaceOfAnyType(t *testing.T) {
 	t.Parallel()
-	analysistest.Run(t, fixture.Listed(t, analysistest.TestData()), converting, "conversions")
+	analysistest.Run(t, fixture.PrepareListed(t, analysistest.TestData()), converting, "conversions")
 }

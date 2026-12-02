@@ -46,7 +46,7 @@ var statsHooks = map[string]string{
 
 func run(pass *analysis.Pass) (any, error) {
 	for _, file := range pass.Files {
-		if !scope.Under(pass.Pkg.Path(), scope.NetworkSpecific...) {
+		if !scope.IsUnder(pass.Pkg.Path(), scope.NetworkSpecific...) {
 			checkImports(pass, file)
 		}
 		ast.Inspect(file, func(node ast.Node) bool {
@@ -80,7 +80,7 @@ func checkUse(pass *analysis.Pass, ident *ast.Ident) {
 	}
 	path := obj.Pkg().Path()
 	switch {
-	case scope.Under(path, upstreams...) && strings.HasPrefix(obj.Name(), "Dangerous"):
+	case scope.IsUnder(path, upstreams...) && strings.HasPrefix(obj.Name(), "Dangerous"):
 		pass.Reportf(ident.Pos(), "%s is upstream's escape hatch: use the framework as designed, or fix it upstream", obj.Name())
 	case path == dbutil && rawHandles[obj.Name()]:
 		pass.Reportf(ident.Pos(), "%s hands out a raw upstream database handle: its tables are upstream's", obj.Name())

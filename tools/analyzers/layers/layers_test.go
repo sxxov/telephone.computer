@@ -15,7 +15,7 @@ import (
 
 func TestLayers(t *testing.T) {
 	t.Parallel()
-	analysistest.Run(t, fixture.Listed(t, analysistest.TestData()), layers.Analyzer,
+	analysistest.Run(t, fixture.PrepareListed(t, analysistest.TestData()), layers.Analyzer,
 		"telephone.computer/shared/limits",
 		"telephone.computer/core/store",
 		"telephone.computer/server/authz",
@@ -45,7 +45,7 @@ func TestTheRecorderFixtureFindsTheSameInEitherBuild(t *testing.T) {
 	for _, tags := range []string{"", scope.RecorderTag} {
 		t.Run("tags="+tags, func(t *testing.T) {
 			t.Parallel()
-			dir := fixture.Listed(t, filepath.Join("testdata", "recorder"))
+			dir := fixture.PrepareListed(t, filepath.Join("testdata", "recorder"))
 			marks, err := driver.ReadMarks(dir, ".go", driver.SlashMark)
 			if err != nil {
 				t.Fatal(err)

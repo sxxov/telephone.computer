@@ -11,6 +11,6 @@ import (
 
 func TestValidation(t *testing.T) {
 	t.Parallel()
-	analysistest.Run(t, fixture.Listed(t, analysistest.TestData()), validation.Analyzer,
+	analysistest.Run(t, fixture.PrepareListed(t, analysistest.TestData()), validation.Analyzer,
 		"telephone.computer/core/sync", "telephone.computer/server/api")
 }

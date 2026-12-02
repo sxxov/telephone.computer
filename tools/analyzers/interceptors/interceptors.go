@@ -51,9 +51,9 @@ type checker struct {
 
 func run(pass *analysis.Pass) (any, error) {
 	carries := func(t types.Type) bool { return carrier(t) != "" }
-	c := &checker{pass: pass, carry: holds.New(carries, holds.Every, holds.Through)}
+	c := &checker{pass: pass, carry: holds.New(carries, holds.MatchEveryField, holds.MatchEveryNamed)}
 	for _, file := range pass.Files {
-		if !scope.CodeFile(pass, file) {
+		if !scope.IsCodeFile(pass, file) {
 			continue
 		}
 		ast.PreorderStack(file, nil, func(node ast.Node, stack []ast.Node) bool {
@@ -86,7 +86,7 @@ func carrier(t types.Type) string {
 
 // carries reports whether a value of type t holds an interceptor type (tools/internal/holds, through every field), so
 // its message could be read from it.
-func (c *checker) carries(t types.Type) bool { return c.carry.In(t) != nil }
+func (c *checker) carries(t types.Type) bool { return c.carry.Find(t) != nil }
 
 // checkMethod reports a method of an interceptor type that is not a metadata method, however it is reached: on the
 // value, through a struct that embeds it, or as a method value.
@@ -176,7 +176,7 @@ func (c *checker) kept(expr ast.Expr, stack []ast.Node) bool {
 			return true // assigned to
 		}
 	}
-	places, ok := slots.Of(c.pass.TypesInfo, expr, stack)
+	places, ok := slots.Find(c.pass.TypesInfo, expr, stack)
 	if !ok {
 		return false
 	}

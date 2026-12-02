@@ -6,10 +6,10 @@ import (
 	"slices"
 )
 
-// WriterInputs returns the expressions written by calls directly on or into the variable that dst is rooted in.
+// FindWriterInputs returns the expressions written by calls directly on or into the variable that dst is rooted in.
 // This index includes writes through io.Writer methods, buffer write methods, io.WriteString and the fmt.Fprint family.
 // It is separate from Written and the walk's values so callers choose how to handle writes to arbitrary writers.
-func (x *Index) WriterInputs(dst ast.Expr) []ast.Expr { return x.writerInputs[x.FindRoot(dst)] }
+func (x *Index) FindWriterInputs(dst ast.Expr) []ast.Expr { return x.writerInputs[x.FindRoot(dst)] }
 
 // recordWriterCall indexes the destination and operands of a statically named write call.
 func (x *Index) recordWriterCall(call *ast.CallExpr, fn *types.Func) {
@@ -31,7 +31,7 @@ func (x *Index) recordWriterCall(call *ast.CallExpr, fn *types.Func) {
 		return
 	}
 	s := x.info.Selections[sel]
-	if s == nil || !writesInto(fn) && (fn.Name() == "ReadFrom" || !ioWriter(s.Recv(), x.info.Types[sel.X].Addressable())) {
+	if s == nil || !writesInto(fn) && (fn.Name() == "ReadFrom" || !isIOWriter(s.Recv(), x.info.Types[sel.X].Addressable())) {
 		return
 	}
 	if s.Kind() == types.MethodExpr {
@@ -47,8 +47,8 @@ func (x *Index) recordWriterInputs(dst ast.Expr, args []ast.Expr) {
 	}
 }
 
-// ioWriter checks the method of io.Writer structurally, including interfaces that embed it and concrete writers.
-func ioWriter(t types.Type, addressable bool) bool {
+// isIOWriter checks the method of io.Writer structurally, including interfaces that embed it and concrete writers.
+func isIOWriter(t types.Type, addressable bool) bool {
 	obj, _, _ := types.LookupFieldOrMethod(t, addressable, nil, "Write")
 	fn, ok := obj.(*types.Func)
 	if !ok {

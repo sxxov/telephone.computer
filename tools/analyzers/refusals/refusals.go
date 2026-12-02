@@ -97,8 +97,8 @@ func check(pass *analysis.Pass, walk *given.Walk, spec *ast.ValueSpec) {
 // holdsError reports whether a value of type t holds a *connect.Error, directly or through pointers, slices, arrays,
 // channels and maps.
 func holdsError(t types.Type) bool {
-	for _, e := range scope.Elements(t) {
-		if named, ok := e.(*types.Named); ok && names.Full(named.Obj()) == scope.Connect+".Error" {
+	for _, e := range scope.ListElements(t) {
+		if named, ok := e.(*types.Named); ok && names.FormatFull(named.Obj()) == scope.Connect+".Error" {
 			return true
 		}
 	}

@@ -18,7 +18,7 @@ import (
 // nothing reimpl guards.
 func TestReimpl(t *testing.T) {
 	t.Parallel()
-	analysistest.Run(t, fixture.Listed(t, analysistest.TestData()), reimpl.Analyzer,
+	analysistest.Run(t, fixture.PrepareListed(t, analysistest.TestData()), reimpl.Analyzer,
 		"telephone.computer/server/push", "telephone.computer/core/search", "telephone.computer/shared/canon",
 		"telephone.computer/shared/digest", "telephone.computer/shared/migrate", "telephone.computer/shared/tokenizer",
 		"telephone.computer/shared/sensitive", "telephone.computer/shared/window")
@@ -34,7 +34,7 @@ func TestBoundsMatchShared(t *testing.T) {
 	}
 	bounds := map[string]string{}
 	for _, pkg := range pkgs {
-		if scope.Generated(pkg.PkgPath) || pkg.Types == nil {
+		if scope.IsGenerated(pkg.PkgPath) || pkg.Types == nil {
 			continue
 		}
 		for _, name := range pkg.Types.Scope().Names() {

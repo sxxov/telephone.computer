@@ -13,10 +13,10 @@ import (
 func (x *Index) openAssignedFields(exprs []ast.Expr, parent ast.Node) {
 	for _, expr := range exprs {
 		t := x.info.TypeOf(expr)
-		if _, tuple := t.(*types.Tuple); !tuple && structValue(t) == nil {
+		if _, tuple := t.(*types.Tuple); !tuple && unwrapStruct(t) == nil {
 			continue
 		}
-		places, _ := slots.Of(x.info, expr, []ast.Node{parent})
+		places, _ := slots.Find(x.info, expr, []ast.Node{parent})
 		for _, place := range places {
 			x.openStructFields(place)
 		}
@@ -25,7 +25,7 @@ func (x *Index) openAssignedFields(exprs []ast.Expr, parent ast.Node) {
 
 // openStructFields marks fields the index cannot follow by name across a change of struct type.
 func (x *Index) openStructFields(place slots.Slot) {
-	from, to := structValue(place.From), structValue(place.To)
+	from, to := unwrapStruct(place.From), unwrapStruct(place.To)
 	if from == nil || to == nil || types.Identical(from, to) {
 		return
 	}
@@ -36,8 +36,8 @@ func (x *Index) openStructFields(place slots.Slot) {
 	}
 }
 
-// structValue returns the struct type held directly or through a pointer.
-func structValue(t types.Type) types.Type {
+// unwrapStruct returns the struct type held directly or through a pointer.
+func unwrapStruct(t types.Type) types.Type {
 	if t == nil {
 		return nil
 	}
@@ -65,9 +65,9 @@ func (x *Index) followFields() {
 			case *ast.BinaryExpr:
 				if node.Op == token.EQL || node.Op == token.NEQ {
 					if x.info.Types[node.Y].IsNil() {
-						uses[names.Ident(node.X)] = true
+						uses[names.FindIdent(node.X)] = true
 					} else if x.info.Types[node.X].IsNil() {
-						uses[names.Ident(node.Y)] = true
+						uses[names.FindIdent(node.Y)] = true
 					}
 				}
 			case *ast.KeyValueExpr:
@@ -97,7 +97,7 @@ func (x *Index) followFields() {
 		}
 		x.fields[v] = true
 		for _, value := range values {
-			if value.result >= 0 || x.declOf(value.expr) == nil {
+			if value.result >= 0 || x.findDecl(value.expr) == nil {
 				delete(x.fields, v)
 				break
 			}
@@ -115,13 +115,13 @@ func (x *Index) followFields() {
 	}
 	for v := range x.fields {
 		for _, value := range x.values[v] {
-			x.followed[v] = append(x.followed[v], x.declOf(value.expr))
+			x.followed[v] = append(x.followed[v], x.findDecl(value.expr))
 		}
 	}
 }
 
-// declOf is the declaration of the package's function or method expr names as a value, or nil.
-func (x *Index) declOf(expr ast.Expr) *ast.FuncDecl {
+// findDecl returns the declaration of the package's function or method expr names as a value, or nil.
+func (x *Index) findDecl(expr ast.Expr) *ast.FuncDecl {
 	switch expr := ast.Unparen(expr).(type) {
 	case *ast.Ident:
 	case *ast.SelectorExpr:
@@ -131,16 +131,16 @@ func (x *Index) declOf(expr ast.Expr) *ast.FuncDecl {
 	default:
 		return nil
 	}
-	fn, ok := x.info.Uses[names.Ident(expr)].(*types.Func)
+	fn, ok := x.info.Uses[names.FindIdent(expr)].(*types.Func)
 	if !ok || fn.Pkg() != x.pkg {
 		return nil
 	}
-	return x.codeDeclaration(fn)
+	return x.findCodeDeclaration(fn)
 }
 
-// fieldValue notes the function v names, when it is one, as written into field.
-func (x *Index) fieldValue(field *types.Var, v value) {
-	if v.result < 0 && x.declOf(v.expr) != nil {
-		x.fieldOf[names.Ident(v.expr)] = field
+// noteFieldValue notes the function v names, when it is one, as written into field.
+func (x *Index) noteFieldValue(field *types.Var, v value) {
+	if v.result < 0 && x.findDecl(v.expr) != nil {
+		x.fieldOf[names.FindIdent(v.expr)] = field
 	}
 }

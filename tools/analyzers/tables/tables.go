@@ -32,11 +32,11 @@ var Tables = []string{"space_members", "space_assignments"}
 var Named = regexp.MustCompile(`(?i)\b(` + strings.Join(Tables, "|") + `)\b`)
 
 func run(pass *analysis.Pass) (any, error) {
-	if scope.Under(pass.Pkg.Path(), scope.Door) {
+	if scope.IsUnder(pass.Pkg.Path(), scope.Door) {
 		return nil, nil
 	}
 	for _, file := range pass.Files {
-		if !scope.CodeFile(pass, file) {
+		if !scope.IsCodeFile(pass, file) {
 			continue
 		}
 		ast.Inspect(file, func(node ast.Node) bool {

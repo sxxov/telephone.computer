@@ -23,7 +23,7 @@ var Analyzer = scope.Confine(&analysis.Analyzer{
 
 func run(pass *analysis.Pass) (any, error) {
 	for _, file := range pass.Files {
-		if !scope.TestFile(pass, file) {
+		if !scope.IsTestFile(pass, file) {
 			continue
 		}
 		ast.Inspect(file, func(node ast.Node) bool {

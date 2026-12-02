@@ -20,12 +20,12 @@ func TestLineIsWhatAShellReadsBack(t *testing.T) {
 	t.Parallel()
 	words := []string{"GOWORK=go.work", "go", "test", "-run", "^(TestA|TestB)$", "", "a b", "it's", `a"b`, "$HOME",
 		"*", "./tools/audit/reimpl"}
-	line := command.Line(words...)
+	line := command.FormatLine(words...)
 	if want := "GOWORK=go.work go test -run '^(TestA|TestB)$' '' 'a b' 'it'\\''s' 'a\"b' '$HOME' '*' " +
 		"./tools/audit/reimpl"; line != want {
 		t.Errorf("Line = %s; want %s", line, want)
 	}
-	out, err := command.Output(t.Context(), command.Spec{}, "sh", "-c", `printf '%s\0' `+line)
+	out, err := command.CaptureOutput(t.Context(), command.Spec{}, "sh", "-c", `printf '%s\0' `+line)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,7 +37,7 @@ func TestLineIsWhatAShellReadsBack(t *testing.T) {
 // Local is the list git itself gives for the variables that point it at a repository.
 func TestLocalIsGits(t *testing.T) {
 	t.Parallel()
-	out, err := command.Output(t.Context(), command.Spec{}, "git", "rev-parse", "--local-env-vars")
+	out, err := command.CaptureOutput(t.Context(), command.Spec{}, "git", "rev-parse", "--local-env-vars")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +51,7 @@ func TestEnviron(t *testing.T) {
 	t.Setenv("GIT_DIR", "/elsewhere/.git")
 	t.Setenv("GIT_INDEX_FILE", "/elsewhere/index")
 	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
-	env := command.Environ()
+	env := command.ReadEnviron()
 	for _, entry := range env {
 		if strings.HasPrefix(entry, "GIT_DIR=") || strings.HasPrefix(entry, "GIT_INDEX_FILE=") {
 			t.Errorf("Environ kept %s", entry)
@@ -69,18 +69,18 @@ func TestGitActsOnItsOwnFolder(t *testing.T) {
 	outer := fixture.NewRepo(t)
 	outer.Commit("One", nil)
 	linked := filepath.Join(t.TempDir(), "linked")
-	outer.Git("worktree", "add", "--quiet", "--detach", linked)
-	gitDir, err := command.Output(t.Context(), command.Spec{Dir: linked}, "git", "rev-parse", "--absolute-git-dir")
+	outer.RunGit("worktree", "add", "--quiet", "--detach", linked)
+	gitDir, err := command.CaptureOutput(t.Context(), command.Spec{Dir: linked}, "git", "rev-parse", "--absolute-git-dir")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("GIT_DIR", strings.TrimSpace(string(gitDir)))
 	inner := fixture.NewRepo(t)
-	got, err := filepath.EvalSymlinks(inner.Git("rev-parse", "--absolute-git-dir"))
+	got, err := filepath.EvalSymlinks(inner.RunGit("rev-parse", "--absolute-git-dir"))
 	if want, _ := filepath.EvalSymlinks(filepath.Join(inner.Dir, ".git")); err != nil || got != want {
 		t.Errorf("git in %s used %s, %v; want its own %s", inner.Dir, got, err, want)
 	}
-	if bare := outer.Git("config", "--get", "core.bare"); bare != "false" {
+	if bare := outer.RunGit("config", "--get", "core.bare"); bare != "false" {
 		t.Errorf("the outer repository's core.bare is %q; want false", bare)
 	}
 }
@@ -89,7 +89,7 @@ func TestErrorCarriesStderrAndStatus(t *testing.T) {
 	t.Parallel()
 	err := command.Run(t.Context(), command.Spec{}, "sh", "-c", "echo said >&2; exit 3")
 	var failed *command.Error
-	if !errors.As(err, &failed) || failed.ExitCode() != 3 || failed.Stderr != "said" ||
+	if !errors.As(err, &failed) || failed.ReadExitCode() != 3 || failed.Stderr != "said" ||
 		err.Error() != "sh -c echo said >&2; exit 3: exit status 3: said" {
 		t.Fatalf("err = %v; want status 3 and stderr kept", err)
 	}
@@ -98,7 +98,7 @@ func TestErrorCarriesStderrAndStatus(t *testing.T) {
 	if !errors.As(err, &failed) || failed.Stderr != "" || taken.String() != "said\n" {
 		t.Fatalf("err = %v, stderr %q; want stderr where the caller took it", err, taken.String())
 	}
-	if err := command.Run(t.Context(), command.Spec{}, "no-such-program-here"); !errors.As(err, &failed) || failed.ExitCode() != -1 {
+	if err := command.Run(t.Context(), command.Spec{}, "no-such-program-here"); !errors.As(err, &failed) || failed.ReadExitCode() != -1 {
 		t.Fatalf("err = %v; want a command that did not start", err)
 	}
 }
@@ -106,13 +106,13 @@ func TestErrorCarriesStderrAndStatus(t *testing.T) {
 func TestOutputReadsStdinInDir(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	out, err := command.Output(context.Background(), command.Spec{Dir: dir, Stdin: strings.NewReader("in"), Env: []string{"X=1"}},
+	out, err := command.CaptureOutput(context.Background(), command.Spec{Dir: dir, Stdin: strings.NewReader("in"), Env: []string{"X=1"}},
 		"sh", "-c", `printf '%s %s ' "$(cat)" "$X"; pwd -P`)
 	real, _ := filepath.EvalSymlinks(dir)
 	if err != nil || string(out) != "in 1 "+real+"\n" {
 		t.Fatalf("Output = %q, %v", out, err)
 	}
-	if !command.Installed("sh") || command.Installed("no-such-program-here") {
+	if !command.IsInstalled("sh") || command.IsInstalled("no-such-program-here") {
 		t.Fatal("Installed is wrong about sh or a missing program")
 	}
 }
@@ -120,7 +120,7 @@ func TestOutputReadsStdinInDir(t *testing.T) {
 // A command whose context ended for a Stopped gets that signal, not a kill, and Run waits while it cleans up.
 func TestAStoppedCommandGetsTheSignal(t *testing.T) {
 	t.Parallel()
-	args, ready, cleaned := fixture.TrapsTerm(t)
+	args, ready, cleaned := fixture.MakeTermTrap(t)
 	ctx, stop := context.WithCancelCause(t.Context())
 	done := make(chan error)
 	go func() { done <- command.Run(ctx, command.Spec{}, args[0], args[1:]...) }()

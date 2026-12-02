@@ -24,16 +24,16 @@ import (
 const packagesPath = "golang.org/x/tools/go/packages"
 
 // Loading returns the tests of the packages patterns match, as go list lists them in dir with env added
-// (workspace.ListMatchedPackages), that load packages through go/packages: each package's import path mapped to the sorted names
-// of its tests that do. A test loads when its body calls packages.Load, under the name its file gives the package or
-// through a dot import (names.Binding), or names a declaration in its package's test files that loads, as a
-// sync.OnceValues of a Load does. Code outside the test files is not followed.
+// (workspace.ListMatchedPackages), that load packages through go/packages: each package's import path mapped to the
+// sorted names of its tests that do. A test loads when its body calls packages.Load, under the name its file gives the
+// package or through a dot import (names.FindBinding), or names a declaration in its package's test files that loads,
+// as a sync.OnceValues of a Load does. Code outside the test files is not followed.
 //
-// Not picked: the tests that run go list over their own testdata, as analysistest.Run and workspace.ListPackages do. They
-// name each folder they hand go list through fixture.Listed, which keys go test's cached result on every file there
-// and in each folder of the module that a go.mod or go.work there replaces a module with or uses, so they rerun when
-// one changes without running uncached; tools/analyzers/listed holds them to it. Still unkeyed: a file go list reads
-// above the folder, such as a go.mod there, and the module that holds the test, which a go.work may use.
+// Not picked: the tests that run go list over their own testdata, as analysistest.Run and workspace.ListPackages do.
+// They name each folder they hand go list through fixture.PrepareListed, which keys go test's cached result on every
+// file there and in each folder of the module that a go.mod or go.work there replaces a module with or uses, so they
+// rerun when one changes without running uncached; tools/analyzers/listed holds them to it. Still unkeyed: a file go
+// list reads above the folder, such as a go.mod there, and the module that holds the test, which a go.work may use.
 func Loading(ctx context.Context, dir string, env []string, patterns ...string) (map[string][]string, error) {
 	packages, err := workspace.ListMatchedPackages(ctx, dir, env, patterns...)
 	if err != nil {
@@ -67,7 +67,7 @@ func loadingTests(files []string) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		local, dot := names.Binding(f, packagesPath)
+		local, dot := names.FindBinding(f, packagesPath)
 		for _, decl := range f.Decls {
 			if fn, ok := decl.(*ast.FuncDecl); ok && fn.Recv == nil && isTest(fn.Name.Name) {
 				tests[fn.Name.Name] = struct{}{}
@@ -179,7 +179,7 @@ func (r Run) run(ctx context.Context, runner command.Runner, stdout, stderr io.W
 	}
 	args := goTest(r.Timeout, loading)
 	if r.DryRun || r.Verbose {
-		_, _ = fmt.Fprintln(stdout, command.Line(args...))
+		_, _ = fmt.Fprintln(stdout, command.FormatLine(args...))
 		if r.DryRun {
 			return 0
 		}

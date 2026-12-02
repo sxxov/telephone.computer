@@ -11,6 +11,6 @@ import (
 
 func TestNoSuppress(t *testing.T) {
 	t.Parallel()
-	analysistest.Run(t, fixture.Listed(t, analysistest.TestData()), suppress.Analyzer,
+	analysistest.Run(t, fixture.PrepareListed(t, analysistest.TestData()), suppress.Analyzer,
 		"telephone.computer/server/suppress", "telephone.computer/shared/gen/suppress")
 }

@@ -83,7 +83,7 @@ type checker struct {
 }
 
 func run(pass *analysis.Pass) (any, error) {
-	if scope.Product(pass) {
+	if scope.IsProduct(pass) {
 		if err := checkZerolog(pass); err != nil {
 			return nil, err
 		}
@@ -93,14 +93,14 @@ func run(pass *analysis.Pass) (any, error) {
 			return nil, err
 		}
 	}
-	if !scope.Under(pass.Pkg.Path(), scope.ServerRuns...) {
+	if !scope.IsUnder(pass.Pkg.Path(), scope.ServerRuns...) {
 		return nil, nil
 	}
 	c := &checker{
-		pass: pass, own: scope.Under(pass.Pkg.Path(), scope.Logging), harness: scope.Under(pass.Pkg.Path(), scope.Harness...),
-		held: holds.New(isOwned, holds.Reflected, holds.Through), named: holds.New(isName, holds.Reflected, holds.Through),
+		pass: pass, own: scope.IsUnder(pass.Pkg.Path(), scope.Logging), harness: scope.IsUnder(pass.Pkg.Path(), scope.Harness...),
+		held: holds.New(isOwned, holds.MatchReflected, holds.MatchEveryNamed), named: holds.New(isName, holds.MatchReflected, holds.MatchEveryNamed),
 	}
-	if slog := reach.Imported(pass.Pkg, slogPath); slog != nil {
+	if slog := reach.FindImported(pass.Pkg, slogPath); slog != nil {
 		if logger, ok := slog.Scope().Lookup("Logger").(*types.TypeName); ok {
 			c.logger, _ = logger.Type().(*types.Named)
 		}
@@ -109,7 +109,7 @@ func run(pass *analysis.Pass) (any, error) {
 		}
 	}
 	for _, file := range pass.Files {
-		if scope.GeneratedFile(pass, file) {
+		if scope.IsGeneratedFile(pass, file) {
 			c.checkDecodedGenerated(file)
 		}
 	}
@@ -149,8 +149,8 @@ func run(pass *analysis.Pass) (any, error) {
 
 // is reports whether t is, or points to, the type pkgPath.name.
 func is(t types.Type, pkgPath, name string) bool {
-	named := names.Named(t)
-	return named != nil && names.Full(named.Obj()) == pkgPath+"."+name
+	named := names.FindNamed(t)
+	return named != nil && names.FormatFull(named.Obj()) == pkgPath+"."+name
 }
 
 // constant reports whether expr is a constant: a literal, a named constant, or an expression of them.
@@ -205,7 +205,7 @@ func (c *checker) checkSelector(sel *ast.SelectorExpr) {
 
 // checkIdent reports slog.NewRecord taken as a value, whose message no call shows.
 func (c *checker) checkIdent(id *ast.Ident) {
-	if fn, ok := c.pass.TypesInfo.Uses[id].(*types.Func); ok && names.Full(fn) == slogPath+".NewRecord" &&
+	if fn, ok := c.pass.TypesInfo.Uses[id].(*types.Func); ok && names.FormatFull(fn) == slogPath+".NewRecord" &&
 		c.index.IsValued(id) {
 		c.pass.Reportf(id.Pos(), "slog.NewRecord taken as a value makes a record whose message no rule sees: call it, "+
 			"with a constant message")
@@ -268,7 +268,7 @@ func (c *checker) field(sel *ast.SelectorExpr, pkgPath, typeName string) string 
 	if selection == nil || selection.Kind() != types.FieldVal {
 		return ""
 	}
-	if v := selection.Obj(); names.Full(v) == pkgPath+"."+typeName+"."+v.Name() {
+	if v := selection.Obj(); names.FormatFull(v) == pkgPath+"."+typeName+"."+v.Name() {
 		return v.Name()
 	}
 	return ""
@@ -290,7 +290,7 @@ func (c *checker) checkLiteral(lit *ast.CompositeLit) {
 		c.reportSpec(lit.Pos())
 		return
 	}
-	named := names.Named(t)
+	named := names.FindNamed(t)
 	if named == nil || named.Obj().Pkg() == nil {
 		return
 	}
@@ -347,13 +347,13 @@ func formatShort(t types.Type) string {
 // isOwned reports whether t is one of the owned types.
 func isOwned(t types.Type) bool {
 	named, ok := types.Unalias(t).(*types.Named)
-	return ok && owned[names.Full(named.Obj())]
+	return ok && owned[names.FormatFull(named.Obj())]
 }
 
 // isName reports whether t is logging.Name, by any alias.
 func isName(t types.Type) bool {
 	named, ok := types.Unalias(t).(*types.Named)
-	return ok && names.Full(named.Obj()) == scope.Logging+".Name"
+	return ok && names.FormatFull(named.Obj()) == scope.Logging+".Name"
 }
 
 // isMadeByLogging reports whether expr is what a function of shared/logging returns.

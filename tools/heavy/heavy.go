@@ -36,16 +36,16 @@ func (j Job) Do(ctx context.Context, args []string, opts Options) int {
 	}
 	if opts.DryRun {
 		if j.Slots.Held != "" {
-			j.say("heavy: run in %s: %s\n", j.Slots.Held, command.Line(args...))
+			j.say("heavy: run in %s: %s\n", j.Slots.Held, command.FormatLine(args...))
 		} else {
 			j.say("heavy: take one of %d slots in %s, once %s is free, then run: %s\n", j.Slots.Count, j.Slots.Dir,
-				lock.FormatGiB(j.Slots.Floor), command.Line(args...))
+				lock.FormatGiB(j.Slots.Floor), command.FormatLine(args...))
 		}
 		return 0
 	}
 	start := time.Now()
 	waited := false
-	held, err := j.Slots.Take(ctx, lock.HolderOf(args), func(reason string) {
+	held, err := j.Slots.Take(ctx, lock.DescribeCommandHolder(args), func(reason string) {
 		waited = true
 		j.say("heavy: %s waits for %s\n", args[0], reason)
 	})
@@ -58,7 +58,7 @@ func (j Job) Do(ctx context.Context, args []string, opts Options) int {
 		return 2
 	}
 	if waited || opts.Verbose {
-		j.say("heavy: %s runs in %s after %s\n", args[0], held.Path, steps.Since(start))
+		j.say("heavy: %s runs in %s after %s\n", args[0], held.Path, steps.MeasureSince(start))
 	}
 	spec := command.Spec{Env: []string{lock.SlotVar + "=" + held.Path}, Stdin: os.Stdin, Stdout: os.Stdout,
 		Stderr: os.Stderr}
@@ -73,8 +73,8 @@ func (j Job) Do(ctx context.Context, args []string, opts Options) int {
 	switch {
 	case err == nil:
 		return 0
-	case errors.As(err, &failed) && failed.ExitCode() >= 0:
-		return failed.ExitCode()
+	case errors.As(err, &failed) && failed.ReadExitCode() >= 0:
+		return failed.ReadExitCode()
 	default:
 		j.say("heavy: %v\n", err)
 		return 2

@@ -11,7 +11,7 @@ import (
 
 func TestNoStdio(t *testing.T) {
 	t.Parallel()
-	analysistest.Run(t, fixture.Listed(t, analysistest.TestData()), stdio.Analyzer,
+	analysistest.Run(t, fixture.PrepareListed(t, analysistest.TestData()), stdio.Analyzer,
 		"telephone.computer/core/chat",
 		"telephone.computer/core/cmd/tool",
 		"telephone.computer/core/api/gen/core",

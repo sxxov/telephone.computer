@@ -21,7 +21,7 @@ import (
 )
 
 // swiftLintConfig is the iOS app's SwiftLint configuration, which a fixture is linted beside, by its path from the
-// repository's root (fixture.Outside). Its custom rules are in its child configuration, swiftlint.ConfigPath, which
+// repository's root (fixture.FindOutside). Its custom rules are in its child configuration, swiftlint.ConfigPath, which
 // `mise run gen` writes and swiftLint copies beside it.
 const swiftLintConfig = "ios/.swiftlint.yml"
 
@@ -34,7 +34,7 @@ const swiftLintConfig = "ios/.swiftlint.yml"
 // included folders.
 func TestSwiftLintRulesOnTheFixture(t *testing.T) {
 	t.Parallel()
-	config := fixture.Outside(t, swiftLintConfig)
+	config := fixture.FindOutside(t, swiftLintConfig)
 	fixture.Lint(t, filepath.Join("testdata", "swiftlint"), driver.SlashMark, []string{config}, swiftLint(t))
 }
 
@@ -54,14 +54,14 @@ func TestSwiftLintBansWhatTheTokensName(t *testing.T) {
 	b.WriteString("}\n")
 	dir := t.TempDir()
 	fixture.Write(t, dir, map[string]string{"Packages/Features/Chats/Names.swift": b.String()})
-	fixture.Lint(t, dir, driver.SlashMark, []string{fixture.Outside(t, swiftLintConfig)}, swiftLint(t))
+	fixture.Lint(t, dir, driver.SlashMark, []string{fixture.FindOutside(t, swiftLintConfig)}, swiftLint(t))
 }
 
 // The configuration writes no custom rule of its own and reads the generated ones as its child, so every custom rule
 // is built from tools/codegen/swiftlint's fragments, each written once.
 func TestSwiftLintTakesItsCustomRulesFromTheGenerator(t *testing.T) {
 	t.Parallel()
-	config, err := os.ReadFile(fixture.Outside(t, swiftLintConfig))
+	config, err := os.ReadFile(fixture.FindOutside(t, swiftLintConfig))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,10 +102,10 @@ func ownRules(t *testing.T, config []byte) []string {
 // and returns its findings, each file relative to the folder.
 func swiftLint(t *testing.T) func(dir string) ([]baselines.Finding, error) {
 	t.Helper()
-	if !command.Installed("swiftlint") {
+	if !command.IsInstalled("swiftlint") {
 		t.Fatal("swiftlint is not on PATH; run the tests through mise")
 	}
-	rules, err := os.ReadFile(fixture.Outside(t, swiftlint.ConfigPath))
+	rules, err := os.ReadFile(fixture.FindOutside(t, swiftlint.ConfigPath))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,10 +115,10 @@ func swiftLint(t *testing.T) func(dir string) ([]baselines.Finding, error) {
 	}
 	return func(dir string) ([]baselines.Finding, error) {
 		fixture.Write(t, dir, map[string]string{filepath.ToSlash(child): string(rules)})
-		out, err := command.Output(t.Context(), command.Spec{Dir: dir}, "swiftlint", "lint", "--strict", "--quiet",
+		out, err := command.CaptureOutput(t.Context(), command.Spec{Dir: dir}, "swiftlint", "lint", "--strict", "--quiet",
 			"--no-cache", "--reporter", "json", "--config", filepath.Join(dir, ".swiftlint.yml")) // as check:swiftlint
 		var failed *command.Error
-		if err != nil && (!errors.As(err, &failed) || failed.ExitCode() != 2) { // 2: it found a serious violation
+		if err != nil && (!errors.As(err, &failed) || failed.ReadExitCode() != 2) { // 2: it found a serious violation
 			return nil, err
 		}
 		var violations []struct {

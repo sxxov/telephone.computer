@@ -2,10 +2,10 @@
 // every other, so the layering is a rule: shared imports neither the core nor the server, the core and the server never
 // import each other, and nothing ships the tools or the evals, which run the server's model calls on their datasets.
 // The test harness is a layer too: only tests import it. So is the recorder: outside core/replay, only tests and files
-// that only the recorder build compiles import it, so no release build records. A package of ours in no module the layers name, as a new
-// go.work module would hold, is in no layer and no product rule's scope, so the product modules may not import it: a
-// new module comes by proposal, which places it. A file the build being checked leaves out (another tag, another
-// GOOS) has its imports read as syntax, so one run holds every build to these rules.
+// that only the recorder build compiles import it, so no release build records. A package of ours in no module the
+// layers name, as a new go.work module would hold, is in no layer and no product rule's scope, so the product modules
+// may not import it: a new module comes by proposal, which places it. A file the build being checked leaves out
+// (another tag, another GOOS) has its imports read as syntax, so one run holds every build to these rules.
 //
 // Serving a Connect service is layered too. Product code mounts a service through its generated server package (a
 // package named …server under gen/), whose codecs fail a request that does not decode without quoting it, and whose
@@ -66,7 +66,7 @@ func run(pass *analysis.Pass) (any, error) {
 		return nil, nil
 	}
 	for _, file := range pass.Files {
-		checkImports(pass, file, from, scope.TestFile(pass, file))
+		checkImports(pass, file, from, scope.IsTestFile(pass, file))
 		checkServing(pass, file)
 	}
 	ignored, err := scope.ParseTagIgnored(pass, parser.ImportsOnly|parser.ParseComments)
@@ -74,7 +74,7 @@ func run(pass *analysis.Pass) (any, error) {
 		return nil, err
 	}
 	for _, file := range ignored {
-		checkImports(pass, file, from, scope.TestFile(pass, file))
+		checkImports(pass, file, from, scope.IsTestFile(pass, file))
 	}
 	return nil, nil
 }
@@ -82,24 +82,24 @@ func run(pass *analysis.Pass) (any, error) {
 // checkImports reports each import in file that the layers forbid a file of module from, test saying whether file is
 // a test. It reads the import paths and the //go:build line alone, so it holds a file the build leaves out too.
 func checkImports(pass *analysis.Pass, file *ast.File, from int, test bool) {
-	harness := scope.Under(pass.Pkg.Path(), scope.Harness...)
+	harness := scope.IsUnder(pass.Pkg.Path(), scope.Harness...)
 	for _, spec := range file.Imports {
 		path, err := strconv.Unquote(spec.Path.Value)
 		if err != nil {
 			continue
 		}
 		to := findModule(path)
-		if to < 0 && scope.Under(path, scope.Root) {
+		if to < 0 && scope.IsUnder(path, scope.Root) {
 			pass.Reportf(spec.Pos(), "%s is in no module the layers know: a new module comes by proposal", path)
 		}
 		if m := settings.Modules; to >= 0 && !slices.Contains(m[from].Imports, m[to].Module) {
 			pass.Reportf(spec.Pos(), "%s may not import %s: %s", m[from].Module, m[to].Module, m[to].Why)
 		}
-		if !test && !harness && scope.Under(path, scope.Harness...) {
+		if !test && !harness && scope.IsUnder(path, scope.Harness...) {
 			pass.Reportf(spec.Pos(), "only tests may import %s: the harness decodes fixture files unchecked, so no "+
 				"product input may pass through it", path)
 		}
-		if !test && !harness && scope.Under(path, scope.Replay) && !scope.HasRecorderTag(pass, file) {
+		if !test && !harness && scope.IsUnder(path, scope.Replay) && !scope.HasRecorderTag(pass, file) {
 			pass.Reportf(spec.Pos(), "%s records: outside it, only a file that needs the %s build tag may import "+
 				"it, so no release build holds a recorder", path, scope.RecorderTag)
 		}
@@ -110,7 +110,7 @@ func checkImports(pass *analysis.Pass, file *ast.File, from int, test bool) {
 // generated code of the kind of package that function is for, and each use of a generated server package's
 // New…Handler other than as an argument of api.Mount.
 func checkServing(pass *analysis.Pass, file *ast.File) {
-	generated := scope.GeneratedFile(pass, file)
+	generated := scope.IsGeneratedFile(pass, file)
 	mounted := mountArguments(pass, file)
 	ast.Inspect(file, func(node ast.Node) bool {
 		ident, ok := node.(*ast.Ident)
@@ -175,7 +175,7 @@ func handler(fn *types.Func) bool {
 
 // generatedHandler reports whether fn is a New…Handler of a generated package whose name ends in suffix.
 func generatedHandler(fn *types.Func, suffix string) bool {
-	return handler(fn) && scope.Generated(fn.Pkg().Path()) && strings.HasSuffix(fn.Pkg().Name(), suffix)
+	return handler(fn) && scope.IsGenerated(fn.Pkg().Path()) && strings.HasSuffix(fn.Pkg().Name(), suffix)
 }
 
 // serving is the kind of generated package that alone may use fn: "connect" for connect's own New…Handler functions,
@@ -198,5 +198,5 @@ func serving(fn *types.Func) string {
 // findModule returns the index in settings of the v3 module a package belongs to, or -1 for a package outside the
 // workspace.
 func findModule(path string) int {
-	return slices.IndexFunc(settings.Modules, func(l layer) bool { return scope.Under(path, string(l.Module)) })
+	return slices.IndexFunc(settings.Modules, func(l layer) bool { return scope.IsUnder(path, string(l.Module)) })
 }

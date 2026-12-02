@@ -14,9 +14,9 @@ import (
 // json.Unmarshal(b, &rec) a record whose message is no constant. Reflection writes only exported fields.
 
 // checkDecodedConversion reports node when it is converted to an interface, explicitly or not, through which a callee
-// may write one of the owned types (slots.Converted).
+// may write one of the owned types (slots.ListConverted).
 func (c *checker) checkDecodedConversion(node ast.Node, stack []ast.Node) {
-	for _, place := range slots.Converted(c.pass.TypesInfo, node, stack) {
+	for _, place := range slots.ListConverted(c.pass.TypesInfo, node, stack) {
 		if held := c.writable(place.From); held != nil {
 			c.pass.Reportf(node.Pos(), "converts %s, which holds a %s, to %s: a decoder or a scanner given it writes "+
 				"what it reads there, and a Name, a Spec and a record are the code's own", formatShort(place.From), formatShort(held),
@@ -30,7 +30,7 @@ func (c *checker) checkDecodedConversion(node ast.Node, stack []ast.Node) {
 // one of whose constraint's terms is.
 func (c *checker) writable(t types.Type) types.Type {
 	if param, ok := t.(*types.TypeParam); ok {
-		for _, term := range names.Terms(param.Constraint()) {
+		for _, term := range names.ListTerms(param.Constraint()) {
 			if held := c.writable(term); held != nil {
 				return held
 			}
@@ -39,8 +39,8 @@ func (c *checker) writable(t types.Type) types.Type {
 	}
 	switch t.Underlying().(type) {
 	case *types.Pointer, *types.Map, *types.Slice:
-		for _, elem := range scope.Elements(t) {
-			if held := c.held.In(elem); held != nil {
+		for _, elem := range scope.ListElements(t) {
+			if held := c.held.Find(elem); held != nil {
 				return held
 			}
 		}
@@ -56,7 +56,7 @@ func (c *checker) checkDecodedGenerated(file *ast.File) {
 	ast.Inspect(file, func(node ast.Node) bool {
 		if id, ok := node.(*ast.Ident); ok {
 			name, ok := c.pass.TypesInfo.Uses[id].(*types.TypeName)
-			if ok && name.Pkg() != c.pass.Pkg && c.named.In(name.Type()) != nil {
+			if ok && name.Pkg() != c.pass.Pkg && c.named.Find(name.Type()) != nil {
 				c.pass.Reportf(id.Pos(), "a generated file types a value as logging.Name, which its generator fills with "+
 					"what it reads: type it as a string, and log a constant Name the code chooses by it")
 			}

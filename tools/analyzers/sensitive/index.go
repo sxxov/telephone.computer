@@ -40,13 +40,13 @@ func newIndex(pass *analysis.Pass) *index {
 	x := &index{
 		pass:   pass,
 		values: map[*types.Func]bool{}, params: map[*types.Var]param{}, receivers: map[*types.Var]*types.Func{},
-		results: map[*types.Var]param{}, errors: holds.New(isErrorLike, holds.Every, isOwnNamed),
+		results: map[*types.Var]param{}, errors: holds.New(isErrorLike, holds.MatchEveryField, isOwnNamed),
 	}
 	known := pass.ResultOf[given.Analyzer].(*given.Index)
 	unindexedCalls := map[*ast.Ident]bool{}
 	for _, file := range pass.Files {
-		test := scope.TestFile(pass, file)
-		code := scope.CodeFile(pass, file)
+		test := scope.IsTestFile(pass, file)
+		code := scope.IsCodeFile(pass, file)
 		if !test {
 			x.files = append(x.files, file)
 		}
@@ -54,7 +54,7 @@ func newIndex(pass *analysis.Pass) *index {
 			switch node := node.(type) {
 			case *ast.CallExpr:
 				if !code {
-					unindexedCalls[names.Ident(node.Fun)] = true // test and generated calls are outside given's files
+					unindexedCalls[names.FindIdent(node.Fun)] = true // test and generated calls are outside given's files
 				}
 			case *ast.FuncDecl:
 				if fn, ok := pass.TypesInfo.Defs[node.Name].(*types.Func); ok && !test {
@@ -124,7 +124,7 @@ func (x *index) open(fn *types.Func) bool {
 }
 
 // holdsError says a value of type t may hold an error: an error, a type that implements error, an interface that
-// may hold one (error, any, or one with an Error method), a tuple or what scope.Elements finds of one, or a struct
+// may hold one (error, any, or one with an Error method), a tuple or what scope.ListElements finds of one, or a struct
 // with such a field, through the content path's named types (tools/internal/holds, with errorLike and ownNamed).
 // Another package's struct is not looked into.
-func (x *index) holdsError(t types.Type) bool { return x.errors.In(t) != nil }
+func (x *index) holdsError(t types.Type) bool { return x.errors.Find(t) != nil }

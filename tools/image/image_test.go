@@ -20,11 +20,11 @@ const ignoreFile = "server/Dockerfile.dockerignore"
 
 // listWorkspaceFiles returns the files a workspace build reads before any source: go.work and go.work.sum, then each
 // module's go.mod and go.sum, as the repository holds them (a module with no dependency has no go.sum). It reads
-// go.work, and stats each file it returns, through fixture.Outside. A module gains a go.sum only with a requirement in
-// its go.mod, which reruns the test.
+// go.work, and stats each file it returns, through fixture.FindOutside. A module gains a go.sum only with a requirement
+// in its go.mod, which reruns the test.
 func listWorkspaceFiles(t *testing.T) []string {
 	t.Helper()
-	modules, err := workspace.Modules(filepath.Dir(fixture.Outside(t, "go.work")))
+	modules, err := workspace.Modules(filepath.Dir(fixture.FindOutside(t, "go.work")))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +41,7 @@ func listWorkspaceFiles(t *testing.T) []string {
 		if err != nil {
 			t.Fatal(err)
 		}
-		fixture.Outside(t, file)
+		fixture.FindOutside(t, file)
 		present = append(present, file)
 	}
 	return present
@@ -73,7 +73,7 @@ func TestTheServerImageCarriesEveryWorkspaceModulesGoFiles(t *testing.T) {
 	if !slices.Contains(files, "server/go.mod") {
 		t.Fatalf("go.work's files are %q: the server's module is missing, so this test reads the wrong go.work", files)
 	}
-	ignore, err := os.ReadFile(fixture.Outside(t, ignoreFile))
+	ignore, err := os.ReadFile(fixture.FindOutside(t, ignoreFile))
 	if err != nil {
 		t.Fatal(err)
 	}

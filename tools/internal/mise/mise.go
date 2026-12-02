@@ -54,17 +54,18 @@ func (c *Command) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// Isolated is the environment that makes mise in dir read dir's configuration alone and trust it, for a tree checked
-// out elsewhere, such as the gate's, or a test's fixture.
-func Isolated(dir string) []string {
+// MakeIsolated returns the environment that makes mise in dir read dir's configuration alone and trust it, for a tree
+// checked out elsewhere, such as the gate's, or a test's fixture.
+func MakeIsolated(dir string) []string {
 	return []string{"MISE_CEILING_PATHS=" + filepath.Dir(dir), "MISE_TRUSTED_CONFIG_PATHS=" + dir}
 }
 
-// Tasks returns the tasks dir defines, hidden ones included, by name: those mise reads from dir's own configuration
+// ListTasks returns the tasks dir defines, hidden ones included, by name: those mise reads from dir's own configuration
 // and task folders, never a parent directory's or the global configuration. env is added to the environment. go test
-// keys a cached result on no file mise reads: a test of a repository's tasks calls fixture.Outside for its mise.toml.
-func Tasks(ctx context.Context, dir string, env []string) (map[string]Task, error) {
-	out, err := command.Output(ctx, command.Spec{Dir: dir, Env: env}, "mise", "tasks", "ls", "--json", "--hidden", "--no-global")
+// keys a cached result on no file mise reads: a test of a repository's tasks calls fixture.FindOutside for its
+// mise.toml.
+func ListTasks(ctx context.Context, dir string, env []string) (map[string]Task, error) {
+	out, err := command.CaptureOutput(ctx, command.Spec{Dir: dir, Env: env}, "mise", "tasks", "ls", "--json", "--hidden", "--no-global")
 	if err != nil {
 		return nil, fmt.Errorf("in %s: %w", dir, err)
 	}
@@ -72,46 +73,47 @@ func Tasks(ctx context.Context, dir string, env []string) (map[string]Task, erro
 	if err := json.Unmarshal(out, &all); err != nil {
 		return nil, fmt.Errorf("mise tasks ls in %s: %w", dir, err)
 	}
-	root := resolved(dir)
+	root := resolvePath(dir)
 	tasks := make(map[string]Task, len(all))
 	for _, task := range all {
-		if rel, err := filepath.Rel(root, resolved(task.Source)); err == nil && filepath.IsLocal(rel) {
+		if rel, err := filepath.Rel(root, resolvePath(task.Source)); err == nil && filepath.IsLocal(rel) {
 			tasks[task.Name] = task
 		}
 	}
 	return tasks, nil
 }
 
-// Env returns the environment dir's configuration sets, [env] among it, by name, as mise renders it (mise env --json):
-// what every task's environment starts from, before the task's own env table. env is added to the environment, as for
-// Tasks. Unlike Tasks, mise env reads parent and global configuration too, so a mise.local.toml or a MISE_ENV profile
-// is part of what it returns. As for Tasks, go test keys a cached result on no file mise reads.
-func Env(ctx context.Context, dir string, env []string) (map[string]string, error) {
-	return listed(ctx, dir, env, "env")
+// ReadEnv returns the environment dir's configuration sets, [env] among it, by name, as mise renders it (mise env
+// --json): what every task's environment starts from, before the task's own env table. env is added to the environment,
+// as for Tasks. Unlike Tasks, mise env reads parent and global configuration too, so a mise.local.toml or a MISE_ENV
+// profile is part of what it returns. As for Tasks, go test keys a cached result on no file mise reads.
+func ReadEnv(ctx context.Context, dir string, env []string) (map[string]string, error) {
+	return readListed(ctx, dir, env, "env")
 }
 
-// Setting returns the value file, a configuration file in dir, gives key, such as env.NAME, as file alone holds it
+// ReadSetting returns the value file, a configuration file in dir, gives key, such as env.NAME, as file alone holds it
 // (mise config get -f): whatever a mise.local.toml, a MISE_ENV profile or a parent's configuration sets beside it, and
 // unrendered, a string's text as written and any other value as TOML. A file or a key it lacks fails. env is added to
 // the environment, as for Tasks.
-func Setting(ctx context.Context, dir string, env []string, file, key string) (string, error) {
-	out, err := command.Output(ctx, command.Spec{Dir: dir, Env: env}, "mise", "config", "get", "-f", file, key)
+func ReadSetting(ctx context.Context, dir string, env []string, file, key string) (string, error) {
+	out, err := command.CaptureOutput(ctx, command.Spec{Dir: dir, Env: env}, "mise", "config", "get", "-f", file, key)
 	if err != nil {
 		return "", fmt.Errorf("in %s: %w", dir, err)
 	}
 	return strings.TrimRight(string(out), "\n"), nil
 }
 
-// Vars returns the vars dir's configuration sets, [vars] among them, by name, as mise renders them (mise vars --json):
-// what a task's {{vars.NAME}} stands for, a var naming an earlier one included. mise renders them before [env], so a
-// var names no env entry. env is added to the environment, and mise reads what it reads for Env.
-func Vars(ctx context.Context, dir string, env []string) (map[string]string, error) {
-	return listed(ctx, dir, env, "vars")
+// ReadVars returns the vars dir's configuration sets, [vars] among them, by name, as mise renders them (mise vars
+// --json): what a task's {{vars.NAME}} stands for, a var naming an earlier one included. mise renders them before
+// [env], so a var names no env entry. env is added to the environment, and mise reads what it reads for Env.
+func ReadVars(ctx context.Context, dir string, env []string) (map[string]string, error) {
+	return readListed(ctx, dir, env, "vars")
 }
 
-// listed is what mise's sub prints in dir with --json, an object of strings by name. env is added to the environment.
-func listed(ctx context.Context, dir string, env []string, sub string) (map[string]string, error) {
-	out, err := command.Output(ctx, command.Spec{Dir: dir, Env: env}, "mise", sub, "--json")
+// readListed returns what mise's sub prints in dir with --json, an object of strings by name. env is added to the
+// environment.
+func readListed(ctx context.Context, dir string, env []string, sub string) (map[string]string, error) {
+	out, err := command.CaptureOutput(ctx, command.Spec{Dir: dir, Env: env}, "mise", sub, "--json")
 	if err != nil {
 		return nil, fmt.Errorf("in %s: %w", dir, err)
 	}
@@ -125,11 +127,11 @@ func listed(ctx context.Context, dir string, env []string, sub string) (map[stri
 // label is a task's node in mise tasks deps --dot: `    3 [ label = "check:android"]`.
 var label = regexp.MustCompile(`(?m)^\s*\d+ \[ label = "(.*)"\]$`)
 
-// Graph returns the tasks in task's graph as mise tasks deps --dot draws it: task, and every task its depends reach,
-// hidden ones included, with each glob expanded as mise run expands it. A task that a run entry names runs too, but
-// mise draws no edge to it. env is added to the environment, as for Tasks.
-func Graph(ctx context.Context, dir string, env []string, task string) ([]string, error) {
-	out, err := command.Output(ctx, command.Spec{Dir: dir, Env: env}, "mise", "tasks", "deps", "--dot", task)
+// ListGraph returns the tasks in task's graph as mise tasks deps --dot draws it: task, and every task its depends
+// reach, hidden ones included, with each glob expanded as mise run expands it. A task that a run entry names runs too,
+// but mise draws no edge to it. env is added to the environment, as for Tasks.
+func ListGraph(ctx context.Context, dir string, env []string, task string) ([]string, error) {
+	out, err := command.CaptureOutput(ctx, command.Spec{Dir: dir, Env: env}, "mise", "tasks", "deps", "--dot", task)
 	if err != nil {
 		return nil, fmt.Errorf("in %s: %w", dir, err)
 	}
@@ -143,8 +145,9 @@ func Graph(ctx context.Context, dir string, env []string, task string) ([]string
 	return names, nil
 }
 
-// resolved is path made absolute with its symlinks resolved, as mise names a source, or path itself if it cannot be.
-func resolved(path string) string {
+// resolvePath returns path made absolute with its symlinks resolved, as mise names a source, or path itself if it
+// cannot be.
+func resolvePath(path string) string {
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		return path

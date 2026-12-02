@@ -1,9 +1,9 @@
-// Package suppress reports lint suppression directives. A rule that is wrong for a case changes through a proposal,
-// for every case at once; a directive would turn it off silently in one place, and nothing would count it.
+// Package suppress reports lint suppression directives. A rule that is wrong for a case changes through a proposal, for
+// every case at once; a directive would turn it off silently in one place, and nothing would count it.
 //
 // A line directive (//line or /*line) is one too: it moves the positions after it to another file, gen/ say, which the
-// lint skips, so every rule there goes quiet. cgo's copy of a file that imports C (scope.CgoCopy) is full of cgo's own,
-// which map it back to the file it stands for; only one that maps elsewhere is reported there.
+// lint skips, so every rule there goes quiet. cgo's copy of a file that imports C (scope.IsCgoCopy) is full of cgo's
+// own, which map it back to the file it stands for; only one that maps elsewhere is reported there.
 package suppress
 
 import (
@@ -28,10 +28,10 @@ var directives = []string{"nolint", "lint:ignore", "lint:file-ignore"}
 
 func run(pass *analysis.Pass) (any, error) {
 	for _, file := range pass.Files {
-		if scope.GeneratedFile(pass, file) {
+		if scope.IsGeneratedFile(pass, file) {
 			continue
 		}
-		cgo := scope.CgoCopy(pass, file)
+		cgo := scope.IsCgoCopy(pass, file)
 		for _, group := range file.Comments {
 			for _, comment := range group.List {
 				if strings.HasPrefix(comment.Text, "//line ") || strings.HasPrefix(comment.Text, "/*line ") {

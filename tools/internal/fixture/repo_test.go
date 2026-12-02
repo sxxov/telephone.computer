@@ -12,19 +12,19 @@ import (
 func TestRepo(t *testing.T) {
 	t.Parallel()
 	r := fixture.NewRepo(t)
-	if branch := r.Git("symbolic-ref", "--short", "HEAD"); branch != "main" {
+	if branch := r.RunGit("symbolic-ref", "--short", "HEAD"); branch != "main" {
 		t.Errorf("checked out %q; want main", branch)
 	}
 	first := r.Commit("First", map[string]string{"a.txt": "a\n"})
 	fixture.Write(t, r.Dir, map[string]string{"untracked.txt": "u\n"})
 	second := r.Commit("Second", map[string]string{"deep/b.txt": "b\n"})
-	if r.Git("rev-parse", "HEAD~1") != first || r.Git("rev-parse", "HEAD") != second {
-		t.Fatalf("history is not First then Second:\n%s", r.Git("log", "--oneline"))
+	if r.RunGit("rev-parse", "HEAD~1") != first || r.RunGit("rev-parse", "HEAD") != second {
+		t.Fatalf("history is not First then Second:\n%s", r.RunGit("log", "--oneline"))
 	}
-	if files := r.Git("ls-files"); files != "a.txt\ndeep/b.txt\nuntracked.txt" {
+	if files := r.RunGit("ls-files"); files != "a.txt\ndeep/b.txt\nuntracked.txt" {
 		t.Errorf("committed %q; want every change in the work tree", files)
 	}
-	if empty := r.Commit("Empty", nil); r.Git("rev-parse", "HEAD~1") != second || empty == second {
+	if empty := r.Commit("Empty", nil); r.RunGit("rev-parse", "HEAD~1") != second || empty == second {
 		t.Error("Commit with nothing changed made no commit")
 	}
 }
@@ -34,12 +34,12 @@ func TestRepoIn(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	fixture.Write(t, dir, map[string]string{"a.txt": "a\n"})
-	r := fixture.RepoIn(t, dir)
-	if status := r.Git("status", "--porcelain"); status != "?? a.txt" {
+	r := fixture.CreateRepo(t, dir)
+	if status := r.RunGit("status", "--porcelain"); status != "?? a.txt" {
 		t.Errorf("status %q; want a.txt untracked", status)
 	}
 	r.Commit("First", nil)
-	if files := r.Git("ls-files"); files != "a.txt" {
+	if files := r.RunGit("ls-files"); files != "a.txt" {
 		t.Errorf("committed %q; want the folder's file", files)
 	}
 }
@@ -57,7 +57,7 @@ func TestRepoCommitsForCodeUnderTest(t *testing.T) {
 	if err := git.Run(r.Dir, "commit", "--quiet", "--allow-empty", "-m", "Plain"); err != nil {
 		t.Fatalf("a plain git commit failed: %v", err)
 	}
-	if who := r.Git("log", "-1", "--format=%an <%ae> %G?"); who != "fixture <fixture@example.invalid> N" {
+	if who := r.RunGit("log", "-1", "--format=%an <%ae> %G?"); who != "fixture <fixture@example.invalid> N" {
 		t.Errorf("committed as %q; want the fixture's identity, unsigned", who)
 	}
 }

@@ -5,16 +5,16 @@ import (
 	"go/types"
 )
 
-// Converted are the conversions of node, an expression whose parent is the innermost node of stack, to a place that
-// takes a value of any type (anyValue), from which a type assertion or a generic body reaches the value's methods
-// again, or a callee, such as a decoder or database/sql's Rows.Scan, writes through it: given to a place of an
+// ListConverted returns the conversions of node, an expression whose parent is the innermost node of stack, to a place
+// that takes a value of any type (isAnyValue), from which a type assertion or a generic body reaches the value's
+// methods again, or a callee, such as a decoder or database/sql's Rows.Scan, writes through it: given to a place of an
 // interface type (Of), or a conversion's operand.
-func Converted(info *types.Info, node ast.Node, stack []ast.Node) []Slot {
+func ListConverted(info *types.Info, node ast.Node, stack []ast.Node) []Slot {
 	expr, ok := node.(ast.Expr)
 	if !ok || len(stack) == 0 {
 		return nil
 	}
-	places, _ := Of(info, expr, stack)
+	places, _ := Find(info, expr, stack)
 	if call, ok := stack[len(stack)-1].(*ast.CallExpr); ok {
 		if place, ok := ReadConverted(info, call); ok && call.Args[0] == expr {
 			places = []Slot{place}
@@ -22,7 +22,7 @@ func Converted(info *types.Info, node ast.Node, stack []ast.Node) []Slot {
 	}
 	var conversions []Slot
 	for _, place := range places {
-		if place.From != nil && place.To != nil && anyValue(place.To) {
+		if place.From != nil && place.To != nil && isAnyValue(place.To) {
 			conversions = append(conversions, place)
 		}
 	}
@@ -37,10 +37,10 @@ func ReadConverted(info *types.Info, call *ast.CallExpr) (Slot, bool) {
 	return Slot{}, false
 }
 
-// anyValue reports whether a place of type t takes a value of any type: an interface, or a type parameter
+// isAnyValue reports whether a place of type t takes a value of any type: an interface, or a type parameter
 // constrained only by methods, as by any. One constrained by types, such as maps.Clone's ~map[K]V, takes the shape it
 // names.
-func anyValue(t types.Type) bool {
+func isAnyValue(t types.Type) bool {
 	if param, ok := t.(*types.TypeParam); ok {
 		face, _ := param.Constraint().Underlying().(*types.Interface)
 		return face != nil && face.IsMethodSet()

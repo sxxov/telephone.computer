@@ -73,7 +73,7 @@ func TestLintRefusesAConfigOutsideTheModule(t *testing.T) {
 			return nil, nil
 		})
 	want := config + " is outside the test's module, so go test would not rerun the test when it changed: name it by " +
-		"fixture.Outside"
+		"fixture.FindOutside"
 	if got := fake.End(); ran || !slices.Equal(got, []string{want}) {
 		t.Errorf("Lint ran the linter: %t, and reported %q; want %q alone", ran, got, want)
 	}

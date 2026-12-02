@@ -79,7 +79,7 @@ func main() {
 	verbose := flag.Bool("verbose", false, "print every file read")
 	flag.Bool("yes", false, "accepted for the tools' common contract; this command never prompts")
 	flag.Parse()
-	files, err := git.Files(".", roots()...)
+	files, err := git.ListFiles(".", roots()...)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "suppressions:", err)
 		os.Exit(2)
@@ -132,7 +132,7 @@ func roots() []string {
 func Find(root string, files []string) ([]baselines.Finding, error) {
 	var found []baselines.Finding
 	for _, file := range files {
-		bans := slices.DeleteFunc(slices.Clone(Bans), func(ban Ban) bool { return !scope.Within(file, ban.Root) })
+		bans := slices.DeleteFunc(slices.Clone(Bans), func(ban Ban) bool { return !scope.IsWithin(file, ban.Root) })
 		if len(bans) == 0 {
 			continue
 		}

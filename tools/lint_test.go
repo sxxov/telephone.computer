@@ -25,7 +25,7 @@ import (
 // loads.
 func TestLintRulesOnTheFixture(t *testing.T) {
 	t.Parallel()
-	if !command.Installed("golangci-lint") {
+	if !command.IsInstalled("golangci-lint") {
 		t.Fatal("golangci-lint is not on PATH; run the tests through mise")
 	}
 	// the fixture's folders, as go.work's modules
@@ -33,11 +33,11 @@ func TestLintRulesOnTheFixture(t *testing.T) {
 	lint := func(dir string) ([]baselines.Finding, error) {
 		// as check:lint runs it, through tools/cmd/work -configurations
 		builds := workspace.Builds(workspace.Configurations, patterns, "GOWORK=off")
-		return findings.Across(builds, func(build workspace.Build) ([]baselines.Finding, error) {
+		return findings.MergeAcross(builds, func(build workspace.Build) ([]baselines.Finding, error) {
 			return lintIn(t, dir, build.Env, build.Patterns)
 		})
 	}
-	config := fixture.Outside(t, ".golangci.yml")
+	config := fixture.FindOutside(t, ".golangci.yml")
 	fixture.Lint(t, filepath.Join("testdata", "lint"), driver.SlashMark, []string{config}, lint)
 }
 
@@ -89,10 +89,10 @@ func refusedImports(dir string) (int, error) {
 func lintIn(t *testing.T, dir string, env, patterns []string) ([]baselines.Finding, error) {
 	args := append([]string{"run", "--allow-parallel-runners", "--uniq-by-line=false", "--output.json.path=stdout"},
 		patterns...)
-	out, err := command.Output(t.Context(), command.Spec{Dir: dir, Env: env},
+	out, err := command.CaptureOutput(t.Context(), command.Spec{Dir: dir, Env: env},
 		"golangci-lint", args...)
 	var failed *command.Error
-	if err != nil && (!errors.As(err, &failed) || failed.ExitCode() != 1) { // 1: it found issues
+	if err != nil && (!errors.As(err, &failed) || failed.ReadExitCode() != 1) { // 1: it found issues
 		return nil, err
 	}
 	var report struct {

@@ -56,12 +56,12 @@ func RequiresTag(file *ast.File, tag string) bool {
 // below it, or a file that only the recorder build compiles (RequiresTag), such as a network's tap. Only the recorder
 // may import core/replay outside tests, and it handles recorded values before they are scrubbed.
 func HasRecorderTag(pass *analysis.Pass, file *ast.File) bool {
-	return Under(pass.Pkg.Path(), Replay) || RequiresTag(file, RecorderTag)
+	return IsUnder(pass.Pkg.Path(), Replay) || RequiresTag(file, RecorderTag)
 }
 
 // ParseTagIgnored parses, with mode, each Go file of the pass's package that the build being checked leaves out
 // (pass.IgnoredFiles: another tag, another GOOS), so one run of an analyzer reads every build's files, as syntax. Each
-// joins pass.Fset, so TestFile and the file's name read as for a type-checked file.
+// joins pass.Fset, so IsTestFile and the file's name read as for a type-checked file.
 func ParseTagIgnored(pass *analysis.Pass, mode parser.Mode) ([]*ast.File, error) {
 	var files []*ast.File
 	for _, name := range pass.IgnoredFiles {

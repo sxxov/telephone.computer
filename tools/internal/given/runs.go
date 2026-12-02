@@ -48,7 +48,7 @@ func (x *Index) noteHandedRuns(call *ast.CallExpr) {
 	for i, arg := range call.Args {
 		if lit, ok := ast.Unparen(arg).(*ast.FuncLit); ok {
 			x.passed[lit] = passing{call, i}
-		} else if id := names.Ident(arg); id != nil {
+		} else if id := names.FindIdent(arg); id != nil {
 			x.passed[id] = passing{call, i}
 		}
 	}
@@ -86,15 +86,15 @@ func RunsPure(fn *types.Func) bool {
 		if slice, ok := t.(*types.Slice); ok && sig.Variadic() && p == sig.Params().At(sig.Params().Len()-1) {
 			t = slice.Elem()
 		}
-		if writable(t) {
+		if isWritable(t) {
 			return false
 		}
 	}
 	return true
 }
 
-// writable reports whether a value of type t has a method that writes into it, so a function that takes one may.
-func writable(t types.Type) bool {
+// isWritable reports whether a value of type t has a method that writes into it, so a function that takes one may.
+func isWritable(t types.Type) bool {
 	for _, name := range []string{"Write", "WriteAt", "WriteString", "WriteByte", "WriteRune"} {
 		if obj, _, _ := types.LookupFieldOrMethod(t, true, nil, name); obj != nil {
 			if _, ok := obj.(*types.Func); ok {
@@ -117,8 +117,8 @@ func (x *Index) ListRunArgs(call *ast.CallExpr) (callees []ast.Node, ok bool) {
 			callees = append(callees, lit)
 			continue
 		}
-		fn, isFn := x.info.Uses[names.Ident(arg)].(*types.Func)
-		decl := x.codeDeclaration(fn)
+		fn, isFn := x.info.Uses[names.FindIdent(arg)].(*types.Func)
+		decl := x.findCodeDeclaration(fn)
 		switch {
 		case !isFn || fn.Signature().Recv() != nil && fn.Pkg() == x.pkg: // a variable, or a method value
 			return nil, false
@@ -164,7 +164,7 @@ func (x *Index) recordRunUse(id *ast.Ident) {
 	case *types.Var:
 		x.valuedVars[obj] = true
 	case *types.Func:
-		if x.codeDeclaration(obj) != nil && (obj.Signature().Recv() == nil || x.fieldOf[id] != nil) {
+		if x.findCodeDeclaration(obj) != nil && (obj.Signature().Recv() == nil || x.fieldOf[id] != nil) {
 			x.funcs[obj.Origin()] = append(x.funcs[obj.Origin()], id)
 		} else {
 			x.openParams(obj)
@@ -175,12 +175,12 @@ func (x *Index) recordRunUse(id *ast.Ident) {
 // followRuns finds what each followed parameter (ListFollowedRuns) runs, and the literals they keep.
 func (x *Index) followRuns() {
 	for v, key := range x.paramOf {
-		if _, declared := key.(*types.Func); !declared || !x.closed(v) {
+		if _, declared := key.(*types.Func); !declared || !x.isClosed(v) {
 			continue
 		}
 		var callees []ast.Node
 		for _, g := range x.values[v] {
-			callee := x.function(g)
+			callee := x.findFunction(g)
 			if callee == nil {
 				callees = nil
 				break
@@ -199,16 +199,16 @@ func (x *Index) followRuns() {
 	}
 }
 
-// function is the function literal or the package's declared function v is, or nil.
-func (x *Index) function(v value) ast.Node {
+// findFunction returns the function literal or the package's declared function v is, or nil.
+func (x *Index) findFunction(v value) ast.Node {
 	if v.expr == nil || v.result >= 0 {
 		return nil
 	}
 	if lit, ok := ast.Unparen(v.expr).(*ast.FuncLit); ok {
 		return lit
 	}
-	if fn, ok := x.info.Uses[names.Ident(v.expr)].(*types.Func); ok {
-		if decl := x.codeDeclaration(fn); decl != nil {
+	if fn, ok := x.info.Uses[names.FindIdent(v.expr)].(*types.Func); ok {
+		if decl := x.findCodeDeclaration(fn); decl != nil {
 			return decl
 		}
 	}
@@ -229,7 +229,7 @@ type passing struct {
 func (x *Index) trackLiteralRuns() {
 	for _, lit := range x.lits {
 		params := x.info.TypeOf(lit).(*types.Signature).Params()
-		pure, calls, ok := x.runners(lit)
+		pure, calls, ok := x.findRunners(lit)
 		for p := range params.Variables() {
 			if ok {
 				x.track(lit, p, false)
@@ -255,15 +255,15 @@ func (x *Index) run(key any, pure []ast.Expr, calls []*ast.CallExpr) {
 	}
 }
 
-// runsDeclared gives the parameters of each of the package's declared functions taken as a value what runs it hands it,
-// when the index sees every run, as literals does a literal's; it opens the rest's. Opening one function's parameters
-// may leave another's handed to it unseen, so it opens until none is left to open.
-func (x *Index) runsDeclared() {
+// recordDeclaredRuns gives the parameters of each of the package's declared functions taken as a value what runs it
+// hands it, when the index sees every run, as literals does a literal's; it opens the rest's. Opening one function's
+// parameters may leave another's handed to it unseen, so it opens until none is left to open.
+func (x *Index) recordDeclaredRuns() {
 	for opened := true; opened; {
 		opened = false
 		for fn, ids := range x.funcs {
 			for _, id := range ids {
-				if _, _, ok := x.runners(id); !ok {
+				if _, _, ok := x.findRunners(id); !ok {
 					x.openParams(fn)
 					delete(x.funcs, fn)
 					opened = true
@@ -274,15 +274,15 @@ func (x *Index) runsDeclared() {
 	}
 	for fn, ids := range x.funcs {
 		for _, id := range ids {
-			pure, calls, _ := x.runners(id)
+			pure, calls, _ := x.findRunners(id)
 			x.run(fn, pure, calls)
 		}
 	}
 }
 
-// runners are what runs f, a function literal or an identifier that names a function, and true, when the index sees
-// every run: the values a pure function runs it with, or the calls that run it; or false.
-func (x *Index) runners(f ast.Node) (pure []ast.Expr, calls []*ast.CallExpr, ok bool) {
+// findRunners returns what runs f, a function literal or an identifier that names a function, and true, when the index
+// sees every run: the values a pure function runs it with, or the calls that run it; or false.
+func (x *Index) findRunners(f ast.Node) (pure []ast.Expr, calls []*ast.CallExpr, ok bool) {
 	if id, isIdent := f.(*ast.Ident); isIdent {
 		if field := x.fieldOf[id]; field != nil {
 			return nil, x.varCalls[field], x.fields[field]
@@ -328,7 +328,7 @@ func (x *Index) runners(f ast.Node) (pure []ast.Expr, calls []*ast.CallExpr, ok 
 	targets := x.listReached(fn)
 	for _, target := range targets {
 		params := x.params[target]
-		if len(params) == 0 || !x.closed(params[min(index, len(params)-1)]) {
+		if len(params) == 0 || !x.isClosed(params[min(index, len(params)-1)]) {
 			return nil, nil, false
 		}
 		calls = append(calls, x.varCalls[params[min(index, len(params)-1)]]...)
@@ -336,9 +336,9 @@ func (x *Index) runners(f ast.Node) (pure []ast.Expr, calls []*ast.CallExpr, ok 
 	return nil, calls, len(targets) > 0
 }
 
-// closed reports whether p, a tracked parameter of a function type, is given only what the package shows, and is used
+// isClosed reports whether p, a tracked parameter of a function type, is given only what the package shows, and is used
 // only as the function its calls call, so that the index sees every call that runs what it is given.
-func (x *Index) closed(p *types.Var) bool {
+func (x *Index) isClosed(p *types.Var) bool {
 	_, isFunc := p.Type().Underlying().(*types.Signature)
 	return isFunc && !x.IsOpened(p) && !x.valuedVars[p]
 }

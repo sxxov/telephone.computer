@@ -27,7 +27,7 @@ func TestTheRunnerKeepsWhatItWasGiven(t *testing.T) {
 	dir := t.TempDir()
 	fixture.Write(t, dir, map[string]string{"server/fly.toml": "app\n"})
 	var ran []fixture.RunnerCall
-	run := fixture.Runner(t, &ran)
+	run := fixture.FakeRunner(t, &ran)
 	if err := run(t.Context(), command.Spec{Dir: dir}, "fly", "deploy"); err != nil {
 		t.Fatal(err)
 	}

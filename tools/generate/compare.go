@@ -27,7 +27,7 @@ func compare(tree, fresh string, have []string) ([]string, error) {
 		}
 		rel = filepath.ToSlash(rel)
 		wrote[rel] = true
-		if !scope.InGen(rel) {
+		if !scope.IsInGen(rel) {
 			drift = append(drift, "outside gen/: "+rel)
 			return nil
 		}

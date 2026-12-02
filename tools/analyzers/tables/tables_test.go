@@ -11,7 +11,7 @@ import (
 
 func TestGuardedTable(t *testing.T) {
 	t.Parallel()
-	analysistest.Run(t, fixture.Listed(t, analysistest.TestData()), tables.Analyzer,
+	analysistest.Run(t, fixture.PrepareListed(t, analysistest.TestData()), tables.Analyzer,
 		"telephone.computer/server/spaces",
 		"telephone.computer/server/authz",
 		"telephone.computer/server/harness/handler",

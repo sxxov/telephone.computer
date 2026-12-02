@@ -44,12 +44,12 @@ type known struct {
 type bound struct{ name, field string }
 
 func run(pass *analysis.Pass) (any, error) {
-	if scope.Generated(pass.Pkg.Path()) {
+	if scope.IsGenerated(pass.Pkg.Path()) {
 		return nil, nil
 	}
 	consts := collect(pass.Pkg)
 	for _, file := range pass.Files {
-		if scope.GeneratedFile(pass, file) {
+		if scope.IsGeneratedFile(pass, file) {
 			continue
 		}
 		imports := map[*ast.BasicLit]bool{}
@@ -135,7 +135,7 @@ func collect(pkg *types.Package) known {
 	consts := known{strings: map[string]string{}, numbers: map[string]string{}, bounds: map[string][]bound{}}
 	for _, imported := range pkg.Imports() {
 		path := imported.Path()
-		generated, shared := scope.Generated(path), scope.Under(path, scope.Shared)
+		generated, shared := scope.IsGenerated(path), scope.IsUnder(path, scope.Shared)
 		if !generated && !shared {
 			continue
 		}
@@ -206,7 +206,7 @@ func isEnum(tv types.TypeAndValue) bool { return tv.IsType() && isEnumType(tv.Ty
 // isEnumType reports whether typ is a generated named integer type: a protobuf enum.
 func isEnumType(typ types.Type) bool {
 	named, ok := types.Unalias(typ).(*types.Named)
-	if !ok || named.Obj().Pkg() == nil || !scope.Generated(named.Obj().Pkg().Path()) {
+	if !ok || named.Obj().Pkg() == nil || !scope.IsGenerated(named.Obj().Pkg().Path()) {
 		return false
 	}
 	basic, ok := named.Underlying().(*types.Basic)

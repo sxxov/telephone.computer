@@ -14,11 +14,11 @@ const labelDigits = 12
 
 // ResolveCommitHash resolves rev, such as refs/heads/main or HEAD, in dir's repository to its commit's full hash.
 func ResolveCommitHash(dir, rev string) (string, error) {
-	return Output(dir, "rev-parse", "--verify", rev+"^{commit}")
+	return RunOutput(dir, "rev-parse", "--verify", rev+"^{commit}")
 }
 
-// FormatCommitLabel returns the first labelDigits hex digits of a commit's full hash, which name the commit in a label, such as an
-// image's, or a log line: fixed in length, whatever core.abbrev says or the repository grows to.
+// FormatCommitLabel returns the first labelDigits hex digits of a commit's full hash, which name the commit in a label,
+// such as an image's, or a log line: fixed in length, whatever core.abbrev says or the repository grows to.
 func FormatCommitLabel(hash string) string { return hash[:labelDigits] }
 
 // Commit is a commit resolved once, so the tree exported from it, its label and its subject name the same commit
@@ -34,7 +34,7 @@ func ResolveCommit(dir, rev string) (Commit, error) {
 	if err != nil {
 		return Commit{}, err
 	}
-	subject, err := Output(dir, "log", "-1", "--format=%s", hash, "--")
+	subject, err := RunOutput(dir, "log", "-1", "--format=%s", hash, "--")
 	return Commit{Hash: hash, Subject: subject}, err
 }
 
@@ -50,7 +50,7 @@ func (c Commit) Export(dir string, use func(tree string) error) (err error) {
 		return err
 	}
 	defer func() { err = errors.Join(err, os.RemoveAll(tree)) }()
-	tarball, err := Raw(dir, nil, "archive", "--format=tar", c.Hash)
+	tarball, err := RunRaw(dir, nil, "archive", "--format=tar", c.Hash)
 	if err != nil {
 		return err
 	}

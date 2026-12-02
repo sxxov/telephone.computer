@@ -1,7 +1,7 @@
 // Package bypass reports unsafe, C and reflection's ways past unexported fields in first-party code under server/ and
 // shared/. With them, code reads a shared/sensitive value without RevealText or RevealMedia: reflect.NewAt over
 // Value.UnsafePointer calls the hidden closure with no unsafe import at all, and C code reads any Go memory. Generated
-// files (scope.GeneratedFile) are not first-party: protobuf's generated code imports unsafe. In the core, where no
+// files (scope.IsGeneratedFile) are not first-party: protobuf's generated code imports unsafe. In the core, where no
 // sensitive value lives, only C is reported, outside the packages scope.Cgo lets import it by proposal.
 //
 // In all product code it also reports what runs code no rule reads: a function declared without a body, whose code is
@@ -10,8 +10,9 @@
 // no unsafe import, and a linkname reaches the runtime's internals, the environment it keeps among them. cgo's own
 // _cgo_gotypes.go, which declares its calls into C so, is generated and not checked.
 //
-// A file that imports C reaches an analyzer as cmd/cgo's copy of it (scope.CgoCopy), which stands for the hand-written
-// file: it is checked, and its import of C is reported as the blank import of unsafe that cgo turns it into.
+// A file that imports C reaches an analyzer as cmd/cgo's copy of it (scope.IsCgoCopy), which stands for the
+// hand-written file: it is checked, and its import of C is reported as the blank import of unsafe that cgo turns it
+// into.
 package bypass
 
 import (
@@ -47,9 +48,9 @@ const why = "reaches past unexported fields, so it can read a shared/sensitive v
 func run(pass *analysis.Pass) (any, error) {
 	checkBodyless(pass)
 	switch {
-	case scope.Under(pass.Pkg.Path(), scope.ServerRuns...):
+	case scope.IsUnder(pass.Pkg.Path(), scope.ServerRuns...):
 		checkSensitive(pass)
-	case scope.Under(pass.Pkg.Path(), scope.CoreRuns...) && !scope.Under(pass.Pkg.Path(), scope.Cgo...):
+	case scope.IsUnder(pass.Pkg.Path(), scope.CoreRuns...) && !scope.IsUnder(pass.Pkg.Path(), scope.Cgo...):
 		checkCgo(pass)
 	}
 	return nil, nil
@@ -57,7 +58,7 @@ func run(pass *analysis.Pass) (any, error) {
 
 func checkSensitive(pass *analysis.Pass) {
 	for _, file := range pass.Files {
-		if scope.GeneratedFile(pass, file) {
+		if scope.IsGeneratedFile(pass, file) {
 			continue
 		}
 		for _, spec := range file.Imports {
@@ -82,7 +83,7 @@ func checkSensitive(pass *analysis.Pass) {
 // checkBodyless reports each function declared without a body and each //go:linkname directive.
 func checkBodyless(pass *analysis.Pass) {
 	for _, file := range pass.Files {
-		if scope.GeneratedFile(pass, file) {
+		if scope.IsGeneratedFile(pass, file) {
 			continue
 		}
 		for _, decl := range file.Decls {
@@ -105,7 +106,7 @@ func checkBodyless(pass *analysis.Pass) {
 // checkCgo reports each file of a core package outside scope.Cgo that imports C, at the import.
 func checkCgo(pass *analysis.Pass) {
 	for _, file := range pass.Files {
-		if scope.GeneratedFile(pass, file) {
+		if scope.IsGeneratedFile(pass, file) {
 			continue
 		}
 		for _, spec := range file.Imports {
@@ -124,8 +125,8 @@ func importsUnsafe(spec *ast.ImportSpec) bool {
 	return err == nil && path == "unsafe"
 }
 
-// importsC reports whether spec may be file's import of C: cgo's copy of the file (scope.CgoCopy) turns import "C"
+// importsC reports whether spec may be file's import of C: cgo's copy of the file (scope.IsCgoCopy) turns import "C"
 // into a blank import of unsafe, which a blank import of unsafe written by hand looks like there.
 func importsC(pass *analysis.Pass, file *ast.File, spec *ast.ImportSpec) bool {
-	return importsUnsafe(spec) && spec.Name != nil && spec.Name.Name == "_" && scope.CgoCopy(pass, file)
+	return importsUnsafe(spec) && spec.Name != nil && spec.Name.Name == "_" && scope.IsCgoCopy(pass, file)
 }

@@ -20,10 +20,10 @@ import (
 // plugin builds the request buf would send for one file of package t.v1, given in text format after its package.
 func plugin(t *testing.T, body string) *protogen.Plugin {
 	t.Helper()
-	return pluginOf(t, fixture.Proto(t, "t.v1", body, nil))
+	return pluginOf(t, fixture.BuildProto(t, "t.v1", body, nil))
 }
 
-// pluginOf builds the request buf would send for f, a file fixture.Proto built.
+// pluginOf builds the request buf would send for f, a file fixture.BuildProto built.
 func pluginOf(t *testing.T, f *descriptorpb.FileDescriptorProto) *protogen.Plugin {
 	t.Helper()
 	// The request crosses the wire, as from buf, so the options decode as they do there: through the extensions the
@@ -69,7 +69,7 @@ func TestGoBuildsEachObservedResponse(t *testing.T) {
 	res := fmt.Sprintf(message, "snapshot", 1, "LABEL_OPTIONAL", "TYPE_BOOL", "") +
 		fmt.Sprintf(message, "rows", 2, "LABEL_REPEATED", "TYPE_MESSAGE", `type_name: ".core.v1.Row"`) +
 		fmt.Sprintf(message, "changes", 3, "LABEL_REPEATED", "TYPE_MESSAGE", `type_name: ".core.v1.RowChange"`)
-	gen := pluginOf(t, fixture.Proto(t, "core.v1", row+` `+change+` message_type { name: "Req" } message_type { name: "Res" `+
+	gen := pluginOf(t, fixture.BuildProto(t, "core.v1", row+` `+change+` message_type { name: "Req" } message_type { name: "Res" `+
 		res+` } service { name: "S" method { name: "Watch" input_type: ".core.v1.Req" output_type: ".core.v1.Res"`+
 		` server_streaming: true } }`, nil))
 	if err := golang(gen, generated(gen)); err != nil {
@@ -94,7 +94,7 @@ func TestGoBuildsEachObservedResponse(t *testing.T) {
 // and fake.
 func TestThePlatformHostIsTheAppsToAnswerAndTheCoresToCall(t *testing.T) {
 	t.Parallel()
-	gen := pluginOf(t, fixture.Proto(t, "core.v1", `message_type { name: "M" `+field("a", 1, "TYPE_STRING")+` }`+
+	gen := pluginOf(t, fixture.BuildProto(t, "core.v1", `message_type { name: "M" `+field("a", 1, "TYPE_STRING")+` }`+
 		` message_type { name: "E" }`+
 		` service { name: "S" method { name: "Get" input_type: ".core.v1.M" output_type: ".core.v1.M" } }`+
 		` service { name: "PlatformHostService" method { name: "Read" input_type: ".core.v1.M" output_type: ".core.v1.M" }`+
@@ -360,7 +360,7 @@ func TestNoSwiftCaseIsNamedLikeOptionalNone(t *testing.T) {
 // the languages print.
 func TestPrintersShowOnlyFieldsDeclaredNone(t *testing.T) {
 	t.Parallel()
-	gen := pluginOf(t, fixture.Proto(t, "t.v1", `message_type { name: "Login" `+field("token", 1, "TYPE_STRING")+
+	gen := pluginOf(t, fixture.BuildProto(t, "t.v1", `message_type { name: "Login" `+field("token", 1, "TYPE_STRING")+
 		field("key", 2, "TYPE_STRING")+field("kind", 3, "TYPE_STRING")+field("note", 4, "TYPE_STRING")+
 		field("count", 5, "TYPE_INT32")+field("level", 6, "TYPE_STRING")+` } message_type { name: "Plain" `+
 		field("kind", 1, "TYPE_STRING")+field("count", 2, "TYPE_INT32")+` }`, map[string]privacyv1.Sensitivity{
@@ -405,7 +405,7 @@ func TestDeepLinksNameEveryFieldOnceAndEveryCaseOrNone(t *testing.T) {
 		` label: LABEL_OPTIONAL type: TYPE_STRING } } oneof_decl { name: "route" } }`
 	// links is the route with each case's (routes.v1.deep_link) set.
 	links := func(paths ...string) *descriptorpb.FileDescriptorProto {
-		f := fixture.Proto(t, "routes.v1", route, nil)
+		f := fixture.BuildProto(t, "routes.v1", route, nil)
 		for i, path := range paths {
 			o := &descriptorpb.MessageOptions{}
 			proto.SetExtension(o, routesv1.E_DeepLink, path)

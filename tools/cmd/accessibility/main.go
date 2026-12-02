@@ -141,7 +141,7 @@ func main() {
 	flag.BoolVar(&opts.Yes, "yes", false, "write the shrunk baseline")
 	flag.Parse()
 	if *diff {
-		mergeBase, err := git.Output("", "merge-base", "HEAD", *base)
+		mergeBase, err := git.RunOutput("", "merge-base", "HEAD", *base)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "accessibility:", err)
 			os.Exit(2)

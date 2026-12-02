@@ -26,8 +26,8 @@ var Local = []string{
 	"GIT_NO_REPLACE_OBJECTS", "GIT_REPLACE_REF_BASE", "GIT_PREFIX", "GIT_SHALLOW_FILE", "GIT_COMMON_DIR",
 }
 
-// Environ is the process's environment without Local.
-func Environ() []string {
+// ReadEnviron reads the process's environment without Local.
+func ReadEnviron() []string {
 	return slices.DeleteFunc(os.Environ(), func(entry string) bool {
 		key, _, _ := strings.Cut(entry, "=")
 		return slices.Contains(Local, key)
@@ -66,8 +66,8 @@ func (e *Error) Error() string {
 
 func (e *Error) Unwrap() error { return e.Err }
 
-// ExitCode is the status the command exited with, or -1 when it did not start or was killed.
-func (e *Error) ExitCode() int {
+// ReadExitCode returns the status the command exited with, or -1 when it did not start or was killed.
+func (e *Error) ReadExitCode() int {
 	var exit *exec.ExitError
 	if errors.As(e.Err, &exit) {
 		return exit.ExitCode()
@@ -78,9 +78,9 @@ func (e *Error) ExitCode() int {
 // plain is a word a shell reads as itself, with no quotes.
 var plain = regexp.MustCompile(`^[A-Za-z0-9_./=:,@%+-]+$`)
 
-// Line writes a command's words, an environment's NAME=value pairs before them if any, as one line a shell reads back
-// as those words: each word that is not plain in single quotes. A tool prints it for -dry-run and -verbose.
-func Line(words ...string) string {
+// FormatLine writes a command's words, an environment's NAME=value pairs before them if any, as one line a shell reads
+// back as those words: each word that is not plain in single quotes. A tool prints it for -dry-run and -verbose.
+func FormatLine(words ...string) string {
 	quoted := make([]string, len(words))
 	for i, word := range words {
 		quoted[i] = word
@@ -92,7 +92,7 @@ func Line(words ...string) string {
 }
 
 // Runner runs a command as Run does. A tool that takes one is given Run, and its test a fake that runs nothing
-// (fixture.Runner).
+// (fixture.FakeRunner).
 type Runner func(ctx context.Context, spec Spec, name string, args ...string) error
 
 // Stopped is why a context ended when a signal stopped the process that runs a command, as context.Cause gives it:
@@ -112,7 +112,7 @@ func Run(ctx context.Context, spec Spec, name string, args ...string) error {
 		}
 		return cmd.Process.Kill()
 	}
-	cmd.Dir, cmd.Env, cmd.Stdin, cmd.Stdout = spec.Dir, append(Environ(), spec.Env...), spec.Stdin, spec.Stdout
+	cmd.Dir, cmd.Env, cmd.Stdin, cmd.Stdout = spec.Dir, append(ReadEnviron(), spec.Env...), spec.Stdin, spec.Stdout
 	var stderr bytes.Buffer
 	cmd.Stderr = spec.Stderr
 	if spec.Stderr == nil {
@@ -124,16 +124,16 @@ func Run(ctx context.Context, spec Spec, name string, args ...string) error {
 	return nil
 }
 
-// Output runs name with args as spec says, and returns what it wrote to stdout; spec.Stdout is not used.
-func Output(ctx context.Context, spec Spec, name string, args ...string) ([]byte, error) {
+// CaptureOutput runs name with args as spec says, and returns what it wrote to stdout; spec.Stdout is not used.
+func CaptureOutput(ctx context.Context, spec Spec, name string, args ...string) ([]byte, error) {
 	var stdout bytes.Buffer
 	spec.Stdout = &stdout
 	err := Run(ctx, spec, name, args...)
 	return stdout.Bytes(), err
 }
 
-// Installed reports whether name is a program on PATH.
-func Installed(name string) bool {
+// IsInstalled reports whether name is a program on PATH.
+func IsInstalled(name string) bool {
 	_, err := exec.LookPath(name)
 	return err == nil
 }

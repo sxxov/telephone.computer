@@ -211,7 +211,7 @@ func (s *server) field(f *protogen.Field) (t []any, value []any, err error) {
 		}
 		return t
 	}
-	kind, content, secret := f.Desc.Kind(), privacy.Content(f.Desc), privacy.Secret(f.Desc)
+	kind, content, secret := f.Desc.Kind(), privacy.IsContent(f.Desc), privacy.IsSecret(f.Desc)
 	switch {
 	case f.Desc.IsMap() || f.Desc.HasOptionalKeyword():
 		return nil, nil, errors.New("maps and optional are not supported in a server request yet")
@@ -245,10 +245,10 @@ func (s *server) field(f *protogen.Field) (t []any, value []any, err error) {
 }
 
 // unfitForURL says whether a request may not travel in a URL, which proxy and access logs record: it holds a field
-// that is not privacy.Printable, one that declares any level but NONE or holds text and declares nothing, in its own
+// that is not privacy.IsPrintable, one that declares any level but NONE or holds text and declares nothing, in its own
 // fields or in any message it holds. Only the allowlisted logger may write an identifier.
 func unfitForURL(m *protogen.Message) bool {
-	return privacy.Find(m.Desc, func(fd protoreflect.FieldDescriptor) bool { return !privacy.Printable(fd) }) != nil
+	return privacy.Find(m.Desc, func(fd protoreflect.FieldDescriptor) bool { return !privacy.IsPrintable(fd) }) != nil
 }
 
 var goScalars = map[protoreflect.Kind]string{

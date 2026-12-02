@@ -106,8 +106,8 @@ func isLoopback(u *url.URL) bool {
 // reads it: the reader Bundle uses in the app. A missing key or a value of another type fails.
 func readPlistServer(ctx context.Context, verbose func(string), path string) (string, error) {
 	args := []string{"-extract", plistKey, "raw", "-expect", "string", "-o", "-", path}
-	verbose(command.Line(append([]string{"plutil"}, args...)...))
-	out, err := command.Output(ctx, command.Spec{}, "plutil", args...)
+	verbose(command.FormatLine(append([]string{"plutil"}, args...)...))
+	out, err := command.CaptureOutput(ctx, command.Spec{}, "plutil", args...)
 	if err != nil {
 		var failed *command.Error
 		if errors.As(err, &failed) && failed.Stderr != "" {

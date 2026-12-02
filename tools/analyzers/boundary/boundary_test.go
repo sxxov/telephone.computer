@@ -16,7 +16,7 @@ import (
 
 func TestValidateOnce(t *testing.T) {
 	t.Parallel()
-	analysistest.Run(t, fixture.Listed(t, analysistest.TestData()), boundary.Analyzer,
+	analysistest.Run(t, fixture.PrepareListed(t, analysistest.TestData()), boundary.Analyzer,
 		"telephone.computer/core/core",
 		"telephone.computer/core/start",
 		"telephone.computer/core/notes",
@@ -38,7 +38,7 @@ func TestValidateOnce(t *testing.T) {
 func TestTheMarkupRuleFailsWhenMarkupHasNoScan(t *testing.T) {
 	t.Parallel()
 	run := &sink.T{TB: t}
-	analysistest.Run(run, fixture.Listed(t, filepath.Join(analysistest.TestData(), "noscan")), boundary.Analyzer,
+	analysistest.Run(run, fixture.PrepareListed(t, filepath.Join(analysistest.TestData(), "noscan")), boundary.Analyzer,
 		scope.Root+"/core/notes", scope.Root+"/core/alone")
 	reports := run.End()
 	want := scope.Root + "/core/bridge/markup declares no HTML.Scan: " + reach.ErrNoMethod.Error()

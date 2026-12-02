@@ -7,19 +7,19 @@ import (
 	"golang.org/x/tools/go/types/typeutil"
 )
 
-// Walk is one analyzer's walk over an Index: it follows a value back through what the index says the value is given,
-// to its leaves, and folds over each (Leaves) or asks the analyzer whether it trusts each (Untrusted).
+// Walk is one analyzer's walk over an Index: it follows a value back through what the index says the value is given, to
+// its leaves, and folds over each (Leaves) or asks the analyzer whether it trusts each (Untrusted).
 //
 // A constant is a leaf whole, and a comma-ok expression's second value, a bool it makes, holds nothing. At each other
 // value, Follow, when set, may name the operands the walk follows in the value's place, inside the walk's own visiting
-// set: a conversion's operand, say, or Operands; naming the value itself makes it a leaf. It returns false to
-// leave the value to the walk, which then follows a function's variable, or one of the package's unexported fields,
-// through each value it is given, and a call of one of the package's functions, or of a function literal called in
-// place, through each of its returns, and a followed parameter's call (Followed) through each return of each function
-// it may run. An open variable (Opened), and one given a value no expression shows, may hold
-// what the package does not show: unless Open is set, the expression that names it is a hidden leaf, which the walk does
-// not trust; it follows the values the package shows either way, after that leaf. Anything else is a leaf, which Leaf says it trusts or
-// not; nil holds nothing. A cycle of values given each other adds no leaf.
+// set: a conversion's operand, say, or Operands; naming the value itself makes it a leaf. It returns false to leave the
+// value to the walk, which then follows a function's variable, or one of the package's unexported fields, through each
+// value it is given, and a call of one of the package's functions, or of a function literal called in place, through
+// each of its returns, and a followed parameter's call (Followed) through each return of each function it may run. An
+// open variable (Opened), and one given a value no expression shows, may hold what the package does not show: unless
+// Open is set, the expression that names it is a hidden leaf, which the walk does not trust; it follows the values the
+// package shows either way, after that leaf. Anything else is a leaf, which Leaf says it trusts or not; nil holds
+// nothing. A cycle of values given each other adds no leaf.
 type Walk struct {
 	*Index
 	Follow func(ast.Expr) ([]ast.Expr, bool)
@@ -61,31 +61,32 @@ type memo struct {
 
 const unreached = int(^uint(0) >> 1)
 
-// Leaves calls yield with each leaf x reaches, once each, in the order the walk reaches them: a constant whole, an
+// VisitLeaves calls yield with each leaf x reaches, once each, in the order the walk reaches them: a constant whole, an
 // expression the walk does not follow, with which of its results it is when it is a call that gives several (result
 // < 0 for its one value, or for every one), and unless Open, hidden, the expression that names an open variable or a
 // variable or a call given a value no expression shows. A hidden leaf may hold what the package does not show, so a
 // caller that trusts one does so by name. It asks Leaf nothing. The members of a cycle of values reach the same leaves,
 // in the order the walk reached them from the member it reached first, whichever member x names.
-func (w *Walk) Leaves(x ast.Expr, yield func(leaf ast.Expr, result int, hidden bool)) {
-	w.fold(x, once(yield))
+func (w *Walk) VisitLeaves(x ast.Expr, yield func(leaf ast.Expr, result int, hidden bool)) {
+	w.fold(x, filterOnce(yield))
 }
 
-// LeavesOf calls yield with each leaf v reaches, as Leaves does from an expression that names v, the identifier that
-// declares v standing for it (a type switch's binding, for a clause's variable): v is one of a function's variables,
-// or one of the package's fields. Follow is asked nothing about v itself. It yields nothing for another variable.
-func (w *Walk) LeavesOf(v *types.Var, yield func(leaf ast.Expr, result int, hidden bool)) {
+// VisitVarLeaves calls yield with each leaf v reaches, as Leaves does from an expression that names v, the identifier
+// that declares v standing for it (a type switch's binding, for a clause's variable): v is one of a function's
+// variables, or one of the package's fields. Follow is asked nothing about v itself. It yields nothing for another
+// variable.
+func (w *Walk) VisitVarLeaves(v *types.Var, yield func(leaf ast.Expr, result int, hidden bool)) {
 	if id := w.declares[v.Origin()]; id != nil && v.Pkg() == w.pkg && (v.IsField() || v.Parent() != w.pkg.Scope()) {
 		w.start()
-		w.variable(id, v.Origin(), once(yield))
+		w.addVariable(id, v.Origin(), filterOnce(yield))
 	}
 }
 
-// ResultLeaves calls yield with each leaf x's result'th value reaches, as Leaves does from x: a call's result'th
+// VisitResultLeaves calls yield with each leaf x's result'th value reaches, as Leaves does from x: a call's result'th
 // result, or a comma-ok expression's value (result 0; its ok, result 1, holds nothing).
-func (w *Walk) ResultLeaves(x ast.Expr, result int, yield func(leaf ast.Expr, result int, hidden bool)) {
+func (w *Walk) VisitResultLeaves(x ast.Expr, result int, yield func(leaf ast.Expr, result int, hidden bool)) {
 	w.start()
-	w.leaves(value{x, result}, once(yield))
+	w.leaves(value{x, result}, filterOnce(yield))
 }
 
 // ReturnLeaves calls yield with each leaf callee's returns reach as its result'th result, as Leaves does from a call
@@ -100,12 +101,12 @@ func (w *Walk) ReturnLeaves(callee ast.Node, result int, yield func(leaf ast.Exp
 		return
 	}
 	w.start()
-	key := w.key(callee)
-	w.all(at, node{key, result}, w.results(key, result), once(yield))
+	key := w.findKey(callee)
+	w.addAll(at, node{key, result}, w.findResults(key, result), filterOnce(yield))
 }
 
-// once hands yield each leaf once.
-func once(yield func(leaf ast.Expr, result int, hidden bool)) func(walkLeaf) bool {
+// filterOnce hands yield each leaf once.
+func filterOnce(yield func(leaf ast.Expr, result int, hidden bool)) func(walkLeaf) bool {
 	seen := map[walkLeaf]bool{}
 	return func(l walkLeaf) bool {
 		if !seen[l] {
@@ -116,10 +117,10 @@ func once(yield func(leaf ast.Expr, result int, hidden bool)) func(walkLeaf) boo
 	}
 }
 
-// Untrusted is where x reaches a value the walk does not trust, or nil when it reaches none: the first of its leaves
-// (Leaves) that names a value the package does not show, or that Leaf does not trust. Within a cycle, that is the
-// first in the order of the member the walk reached first, so two members of one cycle name the same leaf.
-func (w *Walk) Untrusted(x ast.Expr) ast.Expr {
+// FindUntrusted returns where x reaches a value the walk does not trust, or nil when it reaches none: the first of its
+// leaves (Leaves) that names a value the package does not show, or that Leaf does not trust. Within a cycle, that is
+// the first in the order of the member the walk reached first, so two members of one cycle name the same leaf.
+func (w *Walk) FindUntrusted(x ast.Expr) ast.Expr {
 	var at ast.Expr
 	w.fold(x, func(l walkLeaf) bool {
 		if l.hidden || !w.Leaf(l.expr) {
@@ -172,24 +173,24 @@ func (w *Walk) leaves(v value, add func(walkLeaf) bool) bool {
 	case *ast.Ident:
 		if obj, ok := w.info.ObjectOf(x).(*types.Var); ok && !obj.IsField() && obj.Pkg() == w.pkg &&
 			obj.Parent() != w.pkg.Scope() {
-			return w.variable(x, obj, add)
+			return w.addVariable(x, obj, add)
 		}
 	case *ast.SelectorExpr:
 		if sel := w.info.Selections[x]; sel != nil && sel.Kind() == types.FieldVal {
 			if field := sel.Obj().(*types.Var).Origin(); field.Pkg() == w.pkg {
-				return w.variable(x, field, add)
+				return w.addVariable(x, field, add)
 			}
 		}
 	case *ast.CallExpr:
-		if key := w.callee(x); key != nil {
-			return w.all(x, node{key, v.result}, w.results(key, v.result), add)
+		if key := w.findCallee(x); key != nil {
+			return w.addAll(x, node{key, v.result}, w.findResults(key, v.result), add)
 		}
 		if callees := w.ListFollowedRuns(x); len(callees) > 0 {
 			var values []value
 			for _, callee := range callees {
-				values = append(values, w.results(w.key(callee), v.result)...)
+				values = append(values, w.findResults(w.findKey(callee), v.result)...)
 			}
-			return w.all(x, node{x, v.result}, values, add)
+			return w.addAll(x, node{x, v.result}, values, add)
 		}
 	}
 	return add(walkLeaf{x, v.result, false})
@@ -200,8 +201,8 @@ func isCall(x ast.Expr) bool {
 	return ok
 }
 
-// variable hands add the leaves v, which x names, reaches: unless Open, first x, hidden, when v is open.
-func (w *Walk) variable(x ast.Expr, v *types.Var, add func(walkLeaf) bool) bool {
+// addVariable hands add the leaves v, which x names, reaches: unless Open, first x, hidden, when v is open.
+func (w *Walk) addVariable(x ast.Expr, v *types.Var, add func(walkLeaf) bool) bool {
 	if !w.Open && w.IsOpened(v) && !add(walkLeaf{x, -1, true}) {
 		return false
 	}
@@ -209,18 +210,19 @@ func (w *Walk) variable(x ast.Expr, v *types.Var, add func(walkLeaf) bool) bool 
 	values := w.values[v]
 	if inputs := w.writerInputs[v]; w.FollowWriterInputs && len(inputs) > 0 {
 		if decided, ok := w.memo.decided[key]; ok {
-			return each(decided, add)
+			return addEach(decided, add)
 		}
 		values = append(make([]value, 0, len(values)+len(inputs)), values...)
 		for _, input := range inputs {
 			values = append(values, value{input, -1})
 		}
 	}
-	return w.all(x, key, values, add)
+	return w.addAll(x, key, values, add)
 }
 
-// callee is the function literal call calls in place, or the package's function it calls, by its origin, or nil.
-func (w *Walk) callee(call *ast.CallExpr) any {
+// findCallee returns the function literal call calls in place, or the package's function it calls, by its origin, or
+// nil.
+func (w *Walk) findCallee(call *ast.CallExpr) any {
 	if lit, ok := ast.Unparen(call.Fun).(*ast.FuncLit); ok {
 		return lit
 	}
@@ -232,16 +234,17 @@ func (w *Walk) callee(call *ast.CallExpr) any {
 	return nil
 }
 
-// key is what the index holds a followed function's returns by: a literal, or a declaration's function's origin.
-func (w *Walk) key(callee ast.Node) any {
+// findKey returns what the index holds a followed function's returns by: a literal, or a declaration's function's
+// origin.
+func (w *Walk) findKey(callee ast.Node) any {
 	if decl, ok := callee.(*ast.FuncDecl); ok {
 		return w.info.Defs[decl.Name].(*types.Func).Origin()
 	}
 	return callee
 }
 
-// results are what key's returns give as its result'th result, or as every one for result < 0.
-func (w *Walk) results(key any, result int) []value {
+// findResults returns what key's returns give as its result'th result, or as every one for result < 0.
+func (w *Walk) findResults(key any, result int) []value {
 	var values []value
 	for _, ret := range w.returns[key] {
 		for i, v := range ret {
@@ -253,13 +256,13 @@ func (w *Walk) results(key any, result int) []value {
 	return values
 }
 
-// all hands add the leaves values, all that key is given or returns, reach; x names a value no expression shows. One
+// addAll hands add the leaves values, all that key is given or returns, reach; x names a value no expression shows. One
 // reached and not yet decided adds none: a cycle adds no leaf, and a cycle's member hands its leaves to the value it
 // was reached from, which hands them on to the value the cycle came back to.
-func (w *Walk) all(x ast.Expr, key node, values []value, add func(walkLeaf) bool) bool {
+func (w *Walk) addAll(x ast.Expr, key node, values []value, add func(walkLeaf) bool) bool {
 	m := w.memo
 	if decided, ok := m.decided[key]; ok {
-		return each(decided, add)
+		return addEach(decided, add)
 	}
 	if at, ok := m.visiting[key]; ok {
 		m.low = min(m.low, at)
@@ -294,11 +297,11 @@ func (w *Walk) all(x ast.Expr, key node, values []value, add func(walkLeaf) bool
 		m.members, m.low = m.members[:members], unreached
 	}
 	m.low = min(m.low, outer)
-	return each(found, add)
+	return addEach(found, add)
 }
 
-// each hands add each of leaves, and reports whether it took every one.
-func each(leaves []walkLeaf, add func(walkLeaf) bool) bool {
+// addEach hands add each of leaves, and reports whether it took every one.
+func addEach(leaves []walkLeaf, add func(walkLeaf) bool) bool {
 	for _, l := range leaves {
 		if !add(l) {
 			return false

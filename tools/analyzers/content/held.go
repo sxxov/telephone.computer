@@ -23,7 +23,7 @@ func (c *checker) held(x ast.Expr, found func(at ast.Expr, fd protoreflect.Field
 	info := c.pass.TypesInfo
 	ast.Inspect(x, func(node ast.Node) bool {
 		x, ok := node.(ast.Expr)
-		if t := info.TypeOf(x); !ok || info.Types[x].IsType() || names.Boolean(t) || names.Number(t) {
+		if t := info.TypeOf(x); !ok || info.Types[x].IsType() || names.IsBoolean(t) || names.IsNumber(t) {
 			return false
 		}
 		if fd := c.carriesType(info.TypeOf(x)); fd != nil {
@@ -43,7 +43,7 @@ func (c *checker) held(x ast.Expr, found func(at ast.Expr, fd protoreflect.Field
 					c.held(result, found)
 				}
 			}
-			return scope.Sink(c.pass.TypesInfo, x) == ""
+			return scope.FindSink(c.pass.TypesInfo, x) == ""
 		case *ast.SelectorExpr:
 			if fd := c.selected(x); fd != nil {
 				found(x, fd, false)
@@ -62,7 +62,7 @@ func (c *checker) held(x ast.Expr, found func(at ast.Expr, fd protoreflect.Field
 // opaque message's; a field is a member of what it selects from, which it does not pass.
 func (c *checker) descends(sel *ast.SelectorExpr) bool {
 	s := c.pass.TypesInfo.Selections[sel]
-	return s == nil || s.Kind() == types.MethodVal && descriptors.FindDescriptor(names.Named(s.Recv())) == nil &&
+	return s == nil || s.Kind() == types.MethodVal && descriptors.FindDescriptor(names.FindNamed(s.Recv())) == nil &&
 		!descriptors.IsOpaque(s.Recv())
 }
 
@@ -76,7 +76,7 @@ func (c *checker) local(id *ast.Ident) protoreflect.FieldDescriptor {
 	if !ok || v.IsField() || v.Pkg() == nil || v.Parent() == v.Pkg().Scope() {
 		return nil
 	}
-	if read, ok := c.walk.Untrusted(id).(*ast.SelectorExpr); ok {
+	if read, ok := c.walk.FindUntrusted(id).(*ast.SelectorExpr); ok {
 		return c.selected(read)
 	}
 	return nil
@@ -88,7 +88,7 @@ func (c *checker) local(id *ast.Ident) protoreflect.FieldDescriptor {
 func (c *checker) followHeld(x ast.Expr) ([]ast.Expr, bool) {
 	info := c.pass.TypesInfo
 	t := info.TypeOf(x)
-	if info.Types[x].IsType() || names.Boolean(t) || names.Number(t) || t != nil && c.carriesType(t) != nil ||
+	if info.Types[x].IsType() || names.IsBoolean(t) || names.IsNumber(t) || t != nil && c.carriesType(t) != nil ||
 		opaqueIn(t) != nil {
 		return nil, true
 	}
@@ -109,7 +109,7 @@ func (c *checker) followHeld(x ast.Expr) ([]ast.Expr, bool) {
 		if lit, ok := ast.Unparen(x.Fun).(*ast.FuncLit); ok {
 			operands = c.walk.ListReturns(lit)
 		}
-		if scope.Sink(info, x) != "" {
+		if scope.FindSink(info, x) != "" {
 			return operands, true
 		}
 		return append(operands, children(x)...), true

@@ -56,13 +56,13 @@ func run(ctx context.Context, dir string, env, args []string, stdout, stderr io.
 		}
 	}
 	say("mise config get -f " + config + " env." + serverVariable)
-	ours, err := mise.Setting(ctx, dir, env, config, "env."+serverVariable)
+	ours, err := mise.ReadSetting(ctx, dir, env, config, "env."+serverVariable)
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "https:", err)
 		return 2
 	}
 	say("mise env --json")
-	rendered, err := mise.Env(ctx, dir, env)
+	rendered, err := mise.ReadEnv(ctx, dir, env)
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "https:", err)
 		return 2

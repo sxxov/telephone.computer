@@ -13,7 +13,7 @@ import (
 // it holding its output open; the trap runs once the current one ends.
 const trapsTerm = `trap 'echo cleaned > "$1"; exit 0' TERM; echo ready > "$2"; while :; do sleep 0.1; done`
 
-// TrapsTerm returns a command that traps SIGTERM, a function that blocks until the command has trapped it, and one
+// MakeTermTrap returns a command that traps SIGTERM, a function that blocks until the command has trapped it, and one
 // that reports whether the command cleaned up after it. The test starts the command, waits until it is ready, sends
 // or has its code send SIGTERM, and asks whether the command was let clean up.
 //
@@ -22,7 +22,7 @@ const trapsTerm = `trap 'echo cleaned > "$1"; exit 0' TERM; echo ready > "$2"; w
 // SIGCHLD, say) restarts its open, and a writer that has written and closed meanwhile never comes back. It is opened
 // read-write, as macOS and Linux both allow (POSIX leaves it undefined), so that it opens at once and never reads
 // end-of-file before the command writes.
-func TrapsTerm(t testing.TB) (args []string, ready func(), cleaned func() bool) {
+func MakeTermTrap(t testing.TB) (args []string, ready func(), cleaned func() bool) {
 	t.Helper()
 	dir := t.TempDir()
 	marker, fifo := filepath.Join(dir, "marker"), filepath.Join(dir, "ready")

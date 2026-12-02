@@ -13,7 +13,7 @@ import (
 func TestCarriedPatchesAreNamedByTheirModulesPath(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
-	if patches, err := scope.CarriedPatches(root); err != nil || len(patches) != 0 {
+	if patches, err := scope.ListCarriedPatches(root); err != nil || len(patches) != 0 {
 		t.Fatalf("no folder: %v, %v; want none", patches, err)
 	}
 	fixture.Write(t, root, map[string]string{
@@ -27,7 +27,7 @@ func TestCarriedPatchesAreNamedByTheirModulesPath(t *testing.T) {
 		"go.mau.fi/whatsmeow/0001-lid.patch",
 		"maunium.net/go/mautrix/0001-read-up-to.patch",
 	}
-	if patches, err := scope.CarriedPatches(root); err != nil || !slices.Equal(patches, want) {
+	if patches, err := scope.ListCarriedPatches(root); err != nil || !slices.Equal(patches, want) {
 		t.Fatalf("CarriedPatches = %v, %v; want %v", patches, err, want)
 	}
 }

@@ -48,11 +48,11 @@ var stringTests = map[string]bool{
 const message = "branches on a network outside core/networks: decide by the chat's capabilities"
 
 func run(pass *analysis.Pass) (any, error) {
-	if scope.Under(pass.Pkg.Path(), scope.NetworkSpecific...) {
+	if scope.IsUnder(pass.Pkg.Path(), scope.NetworkSpecific...) {
 		return nil, nil
 	}
 	for _, file := range pass.Files {
-		if scope.GeneratedFile(pass, file) {
+		if scope.IsGeneratedFile(pass, file) {
 			continue
 		}
 		ast.Inspect(file, func(node ast.Node) bool {
@@ -179,5 +179,5 @@ func lowerString(pass *analysis.Pass, expr ast.Expr) (string, bool) {
 func isNetworkType(typ types.Type) bool {
 	named, ok := types.Unalias(typ).(*types.Named)
 	return ok && named.Obj().Name() == "Network" && named.Obj().Pkg() != nil &&
-		scope.Under(named.Obj().Pkg().Path(), scope.Root)
+		scope.IsUnder(named.Obj().Pkg().Path(), scope.Root)
 }

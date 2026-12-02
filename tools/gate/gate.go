@@ -35,7 +35,7 @@ type Gate struct {
 // a step failed, a branch did not apply or Base moved meanwhile, 2 when the gate could not run.
 func (g Gate) Run(branches []string, opts Options) int {
 	if len(branches) == 0 {
-		current, err := git.Output(g.Repo, "rev-parse", "--abbrev-ref", "HEAD")
+		current, err := git.RunOutput(g.Repo, "rev-parse", "--abbrev-ref", "HEAD")
 		if err != nil {
 			return g.fail(err)
 		}
@@ -50,14 +50,14 @@ func (g Gate) Run(branches []string, opts Options) int {
 		}
 		return 0
 	}
-	held, err := lock.Acquire(g.Lock, lock.Holder(), func(holder string) {
+	held, err := lock.Acquire(g.Lock, lock.DescribeHolder(), func(holder string) {
 		g.say("gate: waiting for the machine lock, held by %s\n", holder)
 	})
 	if err != nil {
 		return g.fail(err)
 	}
 	// The gate catches no signal: one ends it where it waits, and the kernel drops its lock.
-	slot, err := g.Slots.Take(context.Background(), lock.Holder(), func(reason string) {
+	slot, err := g.Slots.Take(context.Background(), lock.DescribeHolder(), func(reason string) {
 		g.say("gate: waiting for %s\n", reason)
 	})
 	if err != nil {
@@ -106,12 +106,12 @@ func (g Gate) run(branches []string, opts Options, slot string) int {
 	g.say("gate: %s at %s plus %s: tree at %s\n", g.Base, git.FormatCommitLabel(base), strings.Join(applied, ", "), git.FormatCommitLabel(tip))
 	// mise in the tree reads the tree's config alone and trusts it: the tree's parent is the git folder. Each heavy
 	// task the steps run finds the gate's slot in the environment, and runs in it.
-	env := append(mise.Isolated(g.Tree), lock.SlotVar+"="+slot)
-	if !steps.Passed(steps.Run(g.Tree, env, g.Steps, g.Out, opts.Verbose)) {
-		g.say("gate: red in %s; nothing merged\n", steps.Since(start))
+	env := append(mise.MakeIsolated(g.Tree), lock.SlotVar+"="+slot)
+	if !steps.HasPassed(steps.Run(g.Tree, env, g.Steps, g.Out, opts.Verbose)) {
+		g.say("gate: red in %s; nothing merged\n", steps.MeasureSince(start))
 		return 1
 	}
-	g.say("gate: green in %s\n", steps.Since(start))
+	g.say("gate: green in %s\n", steps.MeasureSince(start))
 	code := g.merge(base, tip, applied, opts)
 	if code == 0 && opts.Merge && opts.Yes {
 		g.removeMerged(tips)
@@ -166,11 +166,11 @@ func (g Gate) apply(base string, branches []string) (tips map[string]string, rej
 // sits on the tree fast-forwards, so its commits merge with the hashes its author reported; any other is
 // cherry-picked.
 func (g Gate) pick(base, tip string) error {
-	fork, err := git.Output(g.Repo, "merge-base", base, tip)
+	fork, err := git.RunOutput(g.Repo, "merge-base", base, tip)
 	if err != nil {
 		return err
 	}
-	if count, err := git.Output(g.Repo, "rev-list", "--count", fork+".."+tip); err != nil || count == "0" {
+	if count, err := git.RunOutput(g.Repo, "rev-list", "--count", fork+".."+tip); err != nil || count == "0" {
 		return errors.Join(err, fmt.Errorf("no commit beyond %s", g.Base))
 	}
 	head, err := git.ResolveCommitHash(g.Tree, "HEAD")
@@ -235,7 +235,7 @@ func (g Gate) removeMerged(tips map[string]string) {
 		g.say("gate: listing the worktrees to remove: %v\n", err)
 		return
 	}
-	here, err := git.Output(g.Repo, "rev-parse", "--show-toplevel")
+	here, err := git.RunOutput(g.Repo, "rev-parse", "--show-toplevel")
 	if err != nil {
 		g.say("gate: finding the checkout the gate runs from: %v\n", err)
 		return
@@ -278,7 +278,7 @@ type worktree struct{ Path, Branch, Locked string }
 
 // worktrees lists the repository's worktrees, the main checkout first.
 func (g Gate) worktrees() ([]worktree, error) {
-	list, err := git.Output(g.Repo, "worktree", "list", "--porcelain")
+	list, err := git.RunOutput(g.Repo, "worktree", "list", "--porcelain")
 	if err != nil {
 		return nil, err
 	}

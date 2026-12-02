@@ -30,7 +30,7 @@ const coreGoMod = "core/go.mod"
 // scope.PatchesApplied that no patch makes; that copy is not written, so check:gen shows it stale. A new module is its
 // patches, then `mise run gen`, then the replace.
 func patchedInto(dir string) error {
-	carried, err := scope.CarriedPatches(".")
+	carried, err := scope.ListCarriedPatches(".")
 	if err != nil {
 		return err
 	}
@@ -74,7 +74,7 @@ func replaced(file *modfile.File, patches map[string][]string) error {
 	copies := map[string]bool{}
 	for _, r := range file.Replace {
 		to := path.Join(path.Dir(coreGoMod), r.New.Path)
-		if r.New.Version != "" || !scope.Within(to, scope.PatchesApplied) {
+		if r.New.Version != "" || !scope.IsWithin(to, scope.PatchesApplied) {
 			continue
 		}
 		copies[r.Old.Path] = true
@@ -95,7 +95,7 @@ func replaced(file *modfile.File, patches map[string][]string) error {
 // downloaded is the folder of the module version in Go's module cache, which downloads it if it must, from the
 // module proxy, checked against the checksum database (GOSUMDB), since a go.sum keeps no sum of a replaced module.
 func downloaded(version string) (string, error) {
-	out, err := command.Output(context.Background(), command.Spec{Stderr: os.Stderr}, "go", "mod", "download",
+	out, err := command.CaptureOutput(context.Background(), command.Spec{Stderr: os.Stderr}, "go", "mod", "download",
 		"-json", version)
 	if err != nil {
 		return "", err

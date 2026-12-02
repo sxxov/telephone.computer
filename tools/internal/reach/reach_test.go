@@ -19,15 +19,15 @@ import (
 // value; P's Pointer, which takes a pointer; and G's Get, a generic type's.
 var refused = [][2]string{{"T", "Value"}, {"P", "Pointer"}, {"G", "Get"}}
 
-// analyzer reports each Use of refused in a package (reach.Uses): its kind, its types and the method it reaches. It
-// fails as reach.Method does.
+// analyzer reports each Use of refused in a package (reach.ListUses): its kind, its types and the method it reaches. It
+// fails as reach.FindMethod does.
 var analyzer = &analysis.Analyzer{
 	Name: "reachtest",
 	Doc:  "reports each place code can call methods.T's Value, methods.P's Pointer or methods.G's Get",
 	Run: func(pass *analysis.Pass) (any, error) {
 		var methods []*types.Func
 		for _, m := range refused {
-			fn, err := reach.Method(pass.Pkg, "methods", m[0], m[1])
+			fn, err := reach.FindMethod(pass.Pkg, "methods", m[0], m[1])
 			if err != nil {
 				return nil, err
 			}
@@ -36,7 +36,7 @@ var analyzer = &analysis.Analyzer{
 			}
 		}
 		for _, file := range pass.Files {
-			for use := range reach.Uses(pass.TypesInfo, file, methods...) {
+			for use := range reach.ListUses(pass.TypesInfo, file, methods...) {
 				pass.Reportf(use.At.Pos(), "%s", describe(pass.Pkg, use))
 			}
 		}
@@ -64,7 +64,7 @@ func describe(pkg *types.Package, use reach.Use) string {
 
 func TestUsesFindsEachPlaceCodeCanCallARefusedMethod(t *testing.T) {
 	t.Parallel()
-	analysistest.Run(t, fixture.Listed(t, analysistest.TestData()), analyzer, "uses")
+	analysistest.Run(t, fixture.PrepareListed(t, analysistest.TestData()), analyzer, "uses")
 }
 
 // The run on a package that reaches a methods whose T.Value is renamed fails rather than refusing nothing; the run
@@ -73,7 +73,7 @@ func TestUsesFindsEachPlaceCodeCanCallARefusedMethod(t *testing.T) {
 func TestMethodFailsWhereThePackageReachedHasNoSuchMethod(t *testing.T) {
 	t.Parallel()
 	run := &sink.T{TB: t}
-	analysistest.Run(run, fixture.Listed(t, filepath.Join(analysistest.TestData(), "missing")), analyzer, "uses", "alone")
+	analysistest.Run(run, fixture.PrepareListed(t, filepath.Join(analysistest.TestData(), "missing")), analyzer, "uses", "alone")
 	reports := run.End()
 	want := "methods declares no T.Value: " + reach.ErrNoMethod.Error()
 	if len(reports) != 1 || !strings.Contains(reports[0], "uses: ") || !strings.HasSuffix(reports[0], want) {

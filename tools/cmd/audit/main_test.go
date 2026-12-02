@@ -17,7 +17,7 @@ func TestBuilds(t *testing.T) {
 	patterns := workspace.Patterns([]string{"server"}) // the fixture's go.work
 	fixture.Lint(t, filepath.Join("testdata", "builds"), driver.SlashMark, nil,
 		func(dir string) ([]baselines.Finding, error) {
-			_, found, err := check.Findings(dir, patterns)
+			_, found, err := check.Collect(dir, patterns)
 			return found, err
 		})
 }

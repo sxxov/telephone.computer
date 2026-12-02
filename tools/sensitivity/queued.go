@@ -49,16 +49,16 @@ func Queued(set *descriptorpb.FileDescriptorSet, prefix string) ([]QueuedMessage
 // refused reports whether a queued message may not hold fd: it declares content or a secret, or a level this build
 // does not know, or it holds a value of any shape.
 func refused(fd protoreflect.FieldDescriptor) bool {
-	if held := privacy.Message(fd); held != nil && anyShape[held.FullName()] {
+	if held := privacy.FindMessage(fd); held != nil && anyShape[held.FullName()] {
 		return true
 	}
-	return privacy.Withheld(fd) && privacy.Level(fd) != privacyv1.Sensitivity_SENSITIVITY_UNSPECIFIED
+	return privacy.IsWithheld(fd) && privacy.ReadLevel(fd) != privacyv1.Sensitivity_SENSITIVITY_UNSPECIFIED
 }
 
 // why says what a refused field is.
 func why(fd protoreflect.FieldDescriptor) string {
-	if held := privacy.Message(fd); held != nil && anyShape[held.FullName()] {
+	if held := privacy.FindMessage(fd); held != nil && anyShape[held.FullName()] {
 		return "a " + string(held.FullName()) + ", which holds a value of any shape"
 	}
-	return withheld(privacy.Secret(fd))
+	return withheld(privacy.IsSecret(fd))
 }

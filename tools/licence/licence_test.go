@@ -21,7 +21,7 @@ func TestServerBuild(t *testing.T) {
 	} {
 		t.Run(tc.fixture, func(t *testing.T) {
 			t.Parallel()
-			packages, err := workspace.ListPackages(t.Context(), fixture.Listed(t, tc.fixture), driver.FixtureEnv("-mod=mod"),
+			packages, err := workspace.ListPackages(t.Context(), fixture.PrepareListed(t, tc.fixture), driver.FixtureEnv("-mod=mod"),
 				false, "./...")
 			if err != nil {
 				t.Fatal(err)

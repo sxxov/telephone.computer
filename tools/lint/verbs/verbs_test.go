@@ -14,7 +14,7 @@ import (
 // command), and a generated file is not judged where a hand-written one beside it is.
 func TestVerbs(t *testing.T) {
 	t.Parallel()
-	analysistest.Run(t, fixture.Listed(t, analysistest.TestData()), Analyzer,
+	analysistest.Run(t, fixture.PrepareListed(t, analysistest.TestData()), Analyzer,
 		"names", "exempt", "nofmt", "command", "telephone.computer/core/store/gen")
 }
 
@@ -23,5 +23,5 @@ func TestAKeptNameIsKeptInItsFileAlone(t *testing.T) {
 	analyzer := newAnalyzer(lint.LexiconText, scope.Rule{Keep: []scope.Kept{
 		{Name: "chatOf", Path: "kept/kept.go", Why: "the owner's"}, {Name: "title", Path: "kept/kept.go", Why: "the owner's"},
 	}})
-	analysistest.Run(t, fixture.Listed(t, analysistest.TestData()), analyzer, "kept")
+	analysistest.Run(t, fixture.PrepareListed(t, analysistest.TestData()), analyzer, "kept")
 }

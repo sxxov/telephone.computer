@@ -226,7 +226,7 @@ func swiftRedacting(b *strings.Builder, m *protogen.Message) {
 	for _, f := range m.Fields {
 		value := swiftName(f.Desc.JSONName())
 		switch {
-		case !privacy.Printable(f.Desc):
+		case !privacy.IsPrintable(f.Desc):
 			value = "Redacted()"
 		case isOptional(f):
 			// A child is Any, which an optional becomes only when it says so.

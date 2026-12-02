@@ -18,7 +18,7 @@ import (
 var messages = sync.OnceValue(func() map[string]protoreflect.MessageDescriptor {
 	index := map[string]protoreflect.MessageDescriptor{}
 	protoregistry.GlobalTypes.RangeMessages(func(mt protoreflect.MessageType) bool {
-		if !privacy.Carrier(mt.Descriptor()) {
+		if !privacy.IsCarrier(mt.Descriptor()) {
 			t := reflect.TypeOf(mt.Zero().Interface())
 			if t.Kind() == reflect.Pointer {
 				t = t.Elem()
@@ -36,7 +36,7 @@ func FindDescriptor(named *types.Named) protoreflect.MessageDescriptor {
 	if named == nil {
 		return nil
 	}
-	return messages()[names.Full(named.Obj())]
+	return messages()[names.FormatFull(named.Obj())]
 }
 
 // IsOpaque reports whether t is an interface or type parameter whose ProtoReflect method requires a message.
@@ -49,6 +49,6 @@ func IsOpaque(t types.Type) bool {
 	if !ok || fn.Signature().Results().Len() != 1 {
 		return false
 	}
-	named := names.Named(fn.Signature().Results().At(0).Type())
-	return named != nil && names.Full(named.Obj()) == "google.golang.org/protobuf/reflect/protoreflect.Message"
+	named := names.FindNamed(fn.Signature().Results().At(0).Type())
+	return named != nil && names.FormatFull(named.Obj()) == "google.golang.org/protobuf/reflect/protoreflect.Message"
 }

@@ -27,7 +27,7 @@ var (
 // hold untracked, unignored folders of other tools' notes, and none of a patched copy's (scope.PatchesApplied), whose
 // links upstream wrote.
 func markdown(root string) ([]string, error) {
-	return git.Tracked(root, "*.md", ":(exclude)"+scope.PatchesApplied)
+	return git.ListTracked(root, "*.md", ":(exclude)"+scope.PatchesApplied)
 }
 
 func run(root string, files []string, verbose bool, stdout, stderr io.Writer) int {

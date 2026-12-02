@@ -22,11 +22,11 @@ var Analyzer = scope.ConfineMetric(&analysis.Analyzer{
 var names = map[string]bool{"Validate": true, "ValidateAll": true}
 
 func run(pass *analysis.Pass) (any, error) {
-	if scope.Under(pass.Pkg.Path(), scope.Boundaries...) {
+	if scope.IsUnder(pass.Pkg.Path(), scope.Boundaries...) {
 		return nil, nil
 	}
 	for _, file := range pass.Files {
-		if scope.GeneratedFile(pass, file) {
+		if scope.IsGeneratedFile(pass, file) {
 			continue
 		}
 		ast.Inspect(file, func(node ast.Node) bool {
@@ -35,7 +35,7 @@ func run(pass *analysis.Pass) (any, error) {
 				return true
 			}
 			fn, ok := typeutil.Callee(pass.TypesInfo, call).(*types.Func)
-			if ok && (names[fn.Name()] || fn.Pkg() != nil && scope.Under(fn.Pkg().Path(), scope.Validators...)) {
+			if ok && (names[fn.Name()] || fn.Pkg() != nil && scope.IsUnder(fn.Pkg().Path(), scope.Validators...)) {
 				pass.Reportf(call.Pos(), "validates outside a boundary: trust the typed value here")
 			}
 			return true

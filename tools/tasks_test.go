@@ -24,11 +24,11 @@ import (
 
 var separator = regexp.MustCompile(`&&|\|\||;|\|`)
 
-// tasks reads the repository's tasks through mise, which reads mise.toml (fixture.Outside).
+// tasks reads the repository's tasks through mise, which reads mise.toml (fixture.FindOutside).
 func tasks(t *testing.T) map[string]mise.Task {
 	t.Helper()
-	fixture.Outside(t, "mise.toml")
-	all, err := mise.Tasks(t.Context(), fixture.FindRepositoryRoot(t), nil)
+	fixture.FindOutside(t, "mise.toml")
+	all, err := mise.ListTasks(t.Context(), fixture.FindRepositoryRoot(t), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,11 +138,11 @@ type problem struct {
 }
 
 // checkRunsEveryCheckTask: mise run check runs every check: task in dir, as mise's own graph of check says
-// (mise.Graph), so that no check task quietly never runs. check depends on check:*, which mise expands to check:a and
-// check:d-e but not to check:b:c or check:b/c. A second colon is the likely slip, so that message names the fix.
+// (mise.ListGraph), so that no check task quietly never runs. check depends on check:*, which mise expands to check:a
+// and check:d-e but not to check:b:c or check:b/c. A second colon is the likely slip, so that message names the fix.
 func checkRunsEveryCheckTask(ctx context.Context, dir string, env []string,
 	tasks map[string]mise.Task) ([]problem, error) {
-	runs, err := mise.Graph(ctx, dir, env, "check")
+	runs, err := mise.ListGraph(ctx, dir, env, "check")
 	if err != nil {
 		return nil, err
 	}
@@ -168,10 +168,10 @@ var taskRules = []func(map[string]mise.Task) []problem{
 }
 
 // gradleVerifiesEveryDependency: no task's gradle command loosens Gradle's dependency verification, which fails a build
-// on any artifact whose sha256 android/gradle/verification-metadata.xml does not hold. The flag --dependency-verification
-// (-F) makes it lenient or off; --write-verification-metadata (-M) writes whatever the run downloads into the metadata.
-// The property that does the same, org.gradle.dependency.verification, is verificationLoosened's, wherever mise.toml
-// names it.
+// on any artifact whose sha256 android/gradle/verification-metadata.xml does not hold. The flag
+// --dependency-verification (-F) makes it lenient or off; --write-verification-metadata (-M) writes whatever the run
+// downloads into the metadata. The property that does the same, org.gradle.dependency.verification, is
+// verificationLoosened's, wherever mise.toml names it.
 func gradleVerifiesEveryDependency(tasks map[string]mise.Task) []problem {
 	var found []problem
 	for name, task := range tasks {
@@ -389,9 +389,9 @@ var heavyTools = []string{"/tools/uncached", "/tools/jank"}
 // heavyJobsTakeASlot: every heavy job a task runs runs through tools/heavy, which waits for one of the machine's slots
 // and for the disk's floor, so six builders queue their builds instead of filling the disk. A heavy program counts
 // where a program sits: a command's first word, or the word after --, as in mise exec -- gradle; elsewhere it is an
-// argument, such as the package go build -o bin/ golang.org/x/mobile/cmd/gomobile builds. A heavy pair counts
-// anywhere, as a wrapper runs it, and so does go run of a heavy tool. vars is [vars] as mise renders it (mise.Vars): a
-// task's {{vars.NAME}} counts as the command it names.
+// argument, such as the package go build -o bin/ golang.org/x/mobile/cmd/gomobile builds. A heavy pair counts anywhere,
+// as a wrapper runs it, and so does go run of a heavy tool. vars is [vars] as mise renders it (mise.ReadVars): a task's
+// {{vars.NAME}} counts as the command it names.
 func heavyJobsTakeASlot(vars map[string]string, tasks map[string]mise.Task) []problem {
 	var found []problem
 	for name, task := range tasks {
@@ -531,8 +531,8 @@ func rendered(text string, reference *regexp.Regexp, values map[string]string) s
 
 // varsFilledIn: every template a task's env table or run lines name [vars] by is one the rules fill in, {{vars.NAME}}
 // (varsReference). The rules that read a run line, heavyJobsTakeASlot and appBuildsReadTheirServer, read it with those
-// filled in from vars, [vars] as mise renders it (mise.Vars); a template naming vars that is left after that could hide
-// a command or a flag, so it is a problem of its own, and the rules fail closed rather than miss what it holds.
+// filled in from vars, [vars] as mise renders it (mise.ReadVars); a template naming vars that is left after that could
+// hide a command or a flag, so it is a problem of its own, and the rules fail closed rather than miss what it holds.
 func varsFilledIn(vars map[string]string, tasks map[string]mise.Task) []problem {
 	var found []problem
 	for name, task := range tasks {
@@ -554,12 +554,12 @@ var envReference = regexp.MustCompile(`\{\{\s*env\.(\w+)\s*\}\}`)
 // reverse, as dev:android sets up; the emulator's alias for it, 10.0.2.2, is on a phone whichever host on its network
 // has that address. The core trusts the URL Start is given (RFC 8.3), and its net/http is outside both iOS's App
 // Transport Security and Android's cleartext policy. tools/https reads what a task's build carries
-// (appBuildsReadTheirServer); this rule and appsTakeTheServer hold the inputs too, so a build no task reads, Xcode's
-// or Android Studio's Run or a gradle command through mise run heavy, takes no other server from this repository. A
-// run line sets TELEPHONE_SERVER for no task, dev ones included (appBuildsReadTheirServer). env is [env] as mise
-// renders it (mise.Env), and renders the dev tasks' references to it. vars is [vars] as mise renders it (mise.Vars),
-// and fills in each task's references to it before its env table is read, so a URL in [vars] counts in each task
-// that names it (varsFilledIn). A problem with [env] names no task.
+// (appBuildsReadTheirServer); this rule and appsTakeTheServer hold the inputs too, so a build no task reads, Xcode's or
+// Android Studio's Run or a gradle command through mise run heavy, takes no other server from this repository. A run
+// line sets TELEPHONE_SERVER for no task, dev ones included (appBuildsReadTheirServer). env is [env] as mise renders it
+// (mise.ReadEnv), and renders the dev tasks' references to it. vars is [vars] as mise renders it (mise.ReadVars), and
+// fills in each task's references to it before its env table is read, so a URL in [vars] counts in each task that names
+// it (varsFilledIn). A problem with [env] names no task.
 func serverStaysTLS(env, vars map[string]string, tasks map[string]mise.Task) []problem {
 	var found []problem
 	if u, err := url.Parse(env[serverVariable]); err != nil || u.Scheme != "https" || u.Host == "" {
@@ -662,7 +662,7 @@ func projectServer(node *yaml.Node) []baselines.Finding {
 
 func TestTasksKeepTheRules(t *testing.T) {
 	all := tasks(t)
-	vars, err := mise.Vars(t.Context(), fixture.FindRepositoryRoot(t), nil)
+	vars, err := mise.ReadVars(t.Context(), fixture.FindRepositoryRoot(t), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -680,10 +680,11 @@ func TestTasksKeepTheRules(t *testing.T) {
 
 // Dependency verification stays strict, as reviewed: strict mode fails a build on an artifact that changed, and this
 // stops a change that loosens the check itself. A gradle command's flags could (gradleVerifiesEveryDependency), and so
-// could mise.toml's environment, a gradle.properties, build code or the metadata's configuration (verificationLoosened).
-// It reads mise.toml and the metadata through fixture.Outside, and walks android/ at the repository's root.
+// could mise.toml's environment, a gradle.properties, build code or the metadata's configuration
+// (verificationLoosened). It reads mise.toml and the metadata through fixture.FindOutside, and walks android/ at the
+// repository's root.
 func TestDependencyVerificationStaysStrict(t *testing.T) {
-	outside := func(path string) string { return fixture.Outside(t, path) }
+	outside := func(path string) string { return fixture.FindOutside(t, path) }
 	found, err := verificationLoosened(fixture.FindRepositoryRoot(t), outside)
 	if err != nil {
 		t.Fatal(err)
@@ -697,7 +698,7 @@ func TestDependencyVerificationStaysStrict(t *testing.T) {
 // in its android/ at its line's, and nothing else.
 func TestTaskRulesOnTheFixture(t *testing.T) {
 	lint := func(dir string) ([]baselines.Finding, error) {
-		all, err := mise.Tasks(t.Context(), dir, mise.Isolated(dir))
+		all, err := mise.ListTasks(t.Context(), dir, mise.MakeIsolated(dir))
 		if err != nil {
 			return nil, err
 		}
@@ -712,15 +713,15 @@ func TestTaskRulesOnTheFixture(t *testing.T) {
 			return nil, err
 		}
 		found = append(found, apps...)
-		problems, err := checkRunsEveryCheckTask(t.Context(), dir, mise.Isolated(dir), all)
+		problems, err := checkRunsEveryCheckTask(t.Context(), dir, mise.MakeIsolated(dir), all)
 		if err != nil {
 			return nil, err
 		}
-		env, err := mise.Env(t.Context(), dir, mise.Isolated(dir))
+		env, err := mise.ReadEnv(t.Context(), dir, mise.MakeIsolated(dir))
 		if err != nil {
 			return nil, err
 		}
-		vars, err := mise.Vars(t.Context(), dir, mise.Isolated(dir))
+		vars, err := mise.ReadVars(t.Context(), dir, mise.MakeIsolated(dir))
 		if err != nil {
 			return nil, err
 		}

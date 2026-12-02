@@ -68,5 +68,5 @@ func matches(rule, module string) bool {
 	if strings.HasSuffix(rule, "-") {
 		return strings.HasPrefix(module, rule)
 	}
-	return scope.Within(module, rule)
+	return scope.IsWithin(module, rule)
 }

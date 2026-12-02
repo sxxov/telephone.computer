@@ -49,7 +49,7 @@ func main() {
 	flag.BoolVar(&opts.Yes, "yes", false, "with -merge, really merge; without it the gate says what it would merge")
 	base := flag.String("base", "main", "the branch the gate builds on and merges into")
 	flag.Parse()
-	gitDir, err := git.CommonDir(".")
+	gitDir, err := git.FindCommonDir(".")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "gate:", err)
 		os.Exit(2)

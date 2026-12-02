@@ -49,7 +49,7 @@ type name struct {
 func (j *judge) judgePackage() {
 	pkg := findPackageName(j.pass.Pkg)
 	for _, file := range j.pass.Files {
-		if !scope.CodeFile(j.pass, file) {
+		if !scope.IsCodeFile(j.pass, file) {
 			continue
 		}
 		tokenFile := j.pass.Fset.File(file.Pos())

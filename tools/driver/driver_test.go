@@ -34,7 +34,7 @@ var bad = &analysis.Analyzer{
 }
 
 func TestRun(t *testing.T) {
-	dir := fixture.Listed(t, filepath.Join("testdata", "fixture"))
+	dir := fixture.PrepareListed(t, filepath.Join("testdata", "fixture"))
 	findings, err := driver.Run(dir, offline, []*analysis.Analyzer{bad}, "./...")
 	if err != nil {
 		t.Fatal(err)
@@ -52,7 +52,7 @@ func TestRun(t *testing.T) {
 
 // A package that does not type-check fails the run: an analyzer cannot vouch for code it could not load.
 func TestRunFailsOnALoadError(t *testing.T) {
-	_, err := driver.Run(fixture.Listed(t, filepath.Join("testdata", "broken")), offline, []*analysis.Analyzer{bad},
+	_, err := driver.Run(fixture.PrepareListed(t, filepath.Join("testdata", "broken")), offline, []*analysis.Analyzer{bad},
 		"./...")
 	if err == nil || !strings.Contains(err.Error(), "do not load") {
 		t.Fatalf("Run error = %v, want a load error", err)
@@ -60,7 +60,7 @@ func TestRunFailsOnALoadError(t *testing.T) {
 }
 
 func TestRunFailsOnNoPackage(t *testing.T) {
-	_, err := driver.Run(fixture.Listed(t, filepath.Join("testdata", "fixture")), offline, []*analysis.Analyzer{bad},
+	_, err := driver.Run(fixture.PrepareListed(t, filepath.Join("testdata", "fixture")), offline, []*analysis.Analyzer{bad},
 		"./nothing/...")
 	if err == nil {
 		t.Fatal("Run on a pattern matching nothing succeeded")

@@ -64,7 +64,7 @@ func (c Check) Run(root string, patterns []string, opts Options, stdout, stderr 
 	}
 	if opts.DryRun {
 		for _, analyzer := range c.Analyzers {
-			_, _ = fmt.Fprintf(stdout, "rule %s: %s\n", analyzer.Name, firstLine(analyzer.Doc))
+			_, _ = fmt.Fprintf(stdout, "rule %s: %s\n", analyzer.Name, cutFirstLine(analyzer.Doc))
 		}
 		_, _ = fmt.Fprintf(stdout, "patterns %s, tests included; baseline %s\n", strings.Join(patterns, " "), c.Baseline)
 		for _, build := range workspace.Builds(c.Configurations, patterns) {
@@ -77,7 +77,7 @@ func (c Check) Run(root string, patterns []string, opts Options, stdout, stderr 
 	if err != nil {
 		return c.fail(stderr, err)
 	}
-	rules, found, err := c.Findings(root, patterns)
+	rules, found, err := c.Collect(root, patterns)
 	if err != nil {
 		return c.fail(stderr, err)
 	}
@@ -115,9 +115,9 @@ func (c Check) Run(root string, patterns []string, opts Options, stdout, stderr 
 	return 0
 }
 
-// Findings runs the check's analyzers in root over patterns, in each of its builds, and its Extra, and returns the rules
+// Collect runs the check's analyzers in root over patterns, in each of its builds, and its Extra, and returns the rules
 // they hold and what they found, files relative to root.
-func (c Check) Findings(root string, patterns []string) ([]string, []baselines.Finding, error) {
+func (c Check) Collect(root string, patterns []string) ([]string, []baselines.Finding, error) {
 	var rules []string
 	var found []baselines.Finding
 	if len(c.Analyzers) > 0 {
@@ -126,7 +126,7 @@ func (c Check) Findings(root string, patterns []string) ([]string, []baselines.F
 			return nil, nil, err
 		}
 		builds := workspace.Builds(c.Configurations, patterns, workspace.Env(gowork))
-		found, err = Across(builds, func(build workspace.Build) ([]baselines.Finding, error) {
+		found, err = MergeAcross(builds, func(build workspace.Build) ([]baselines.Finding, error) {
 			return driver.Run(dir, build.Env, c.Analyzers, build.Patterns...)
 		})
 		if err != nil {
@@ -147,9 +147,9 @@ func (c Check) Findings(root string, patterns []string) ([]string, []baselines.F
 	return rules, found, nil
 }
 
-// Across runs run in each of builds and merges what they find, a finding two builds share counted once; an error
+// MergeAcross runs run in each of builds and merges what they find, a finding two builds share counted once; an error
 // names the build it came from.
-func Across(builds []workspace.Build, run func(workspace.Build) ([]baselines.Finding, error)) ([]baselines.Finding, error) {
+func MergeAcross(builds []workspace.Build, run func(workspace.Build) ([]baselines.Finding, error)) ([]baselines.Finding, error) {
 	var found []baselines.Finding
 	for _, build := range builds {
 		built, err := run(build)
@@ -168,7 +168,7 @@ func (c Check) diff(root, base string, found []baselines.Finding, stdout, stderr
 		return c.fail(stderr, fmt.Errorf("%s is not a commit", base))
 	}
 	var before baselines.File
-	if out, err := git.Raw(root, nil, "show", base+":"+c.Baseline); err == nil { // a base without the baseline is the check landing: nothing before
+	if out, err := git.RunRaw(root, nil, "show", base+":"+c.Baseline); err == nil { // a base without the baseline is the check landing: nothing before
 		if before, err = baselines.Parse(bytes.NewReader(out)); err != nil {
 			return c.fail(stderr, fmt.Errorf("%s at %s: %w", c.Baseline, base, err))
 		}
@@ -289,7 +289,7 @@ func (c Check) fail(stderr io.Writer, err error) int {
 	return 2
 }
 
-func firstLine(text string) string {
+func cutFirstLine(text string) string {
 	line, _, _ := strings.Cut(text, "\n")
 	return line
 }

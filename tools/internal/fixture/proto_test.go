@@ -13,7 +13,7 @@ import (
 // build knows included, and none for UNSPECIFIED or a field it does not name.
 func TestProto(t *testing.T) {
 	t.Parallel()
-	f := fixture.Proto(t, "t.v1", `message_type { name: "M"`+
+	f := fixture.BuildProto(t, "t.v1", `message_type { name: "M"`+
 		` field { name: "a" number: 1 label: LABEL_OPTIONAL type: TYPE_STRING }`+
 		` field { name: "b" number: 2 label: LABEL_OPTIONAL type: TYPE_STRING }`+
 		` field { name: "c" number: 3 label: LABEL_OPTIONAL type: TYPE_STRING } }`,

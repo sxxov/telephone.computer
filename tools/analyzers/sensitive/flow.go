@@ -16,44 +16,41 @@ import (
 )
 
 // Where a revealed value may go (RFC §7.4, T7), outside tests, in the packages that may reveal one: the content path
-// (scope.ContentPath), the secret readers and the identifier readers. A revealed value is what a
-// Reveal function the package may call returns; on the content path, also what the request encoder writes (its
-// results but an error), what an http.Response's Body holds (an OpenAI answer, which may echo what it was sent), and
-// the text and fields of an error made outside the content path (errs.go decides which those are) or made of a revealed
-// value.
+// (scope.ContentPath), the secret readers and the identifier readers. A revealed value is what a Reveal function the
+// package may call returns; on the content path, also what the request encoder writes (its results but an error), what
+// an http.Response's Body holds (an OpenAI answer, which may echo what it was sent), and the text and fields of an
+// error made outside the content path (errs.go decides which those are) or made of a revealed value.
 //
 // The rule follows one, within the package, through local variables, by every assignment; range keys and values;
 // type-switch bindings; channels, by their sends; the package's struct fields, by field, so that any value of a type
-// holding a field that holds one holds it too; another package's struct, whose fields hold what it does; the
-// package's functions, by their parameters, results and named results, and what they write through a parameter or the
-// receiver back to their callers' arguments; the function literals and functions passed for a function-typed parameter of a function
-// the package only calls; conversions, operators, indexing, slicing and composite literals, maps' keys too; copy and
-// append, into the slice they write; the destinations a decoder, errors.As or a Read method writes (given.FindCallDestination); the
-// functions given.RunsPure names, which hand back what they are given and run a function literal with it; and the
-// buffers. A bool is a fact, and so is a number no conversion of a revealed value made: a length, a count, an index,
-// a number parsed or decoded.
+// holding a field that holds one holds it too; another package's struct, whose fields hold what it does; the package's
+// functions, by their parameters, results and named results, and what they write through a parameter or the receiver
+// back to their callers' arguments; the function literals and functions passed for a function-typed parameter of a
+// function the package only calls; conversions, operators, indexing, slicing and composite literals, maps' keys too;
+// copy and append, into the slice they write; the destinations a decoder, errors.As or a Read method writes
+// (given.FindCallDestination); the functions given.RunsPure names, which hand back what they are given and run a
+// function literal with it; and the buffers. A bool is a fact, and so is a number no conversion of a revealed value
+// made: a length, a count, an index, a number parsed or decoded.
 //
-// It reports one going anywhere else: another package's function but those, the other content-path package's too,
-// which follows no parameter of its exported functions; print, println and panic; a call through a function value it
-// does not follow; another package's struct, by literal or field; a package variable, a map key, buffer or slice it
-// holds too; a function literal's return, unless only calls the rule follows run the literal; and, from a function that
-// is exported or used other than called, a return, an assignment to a named result, and a write (a send, a copy, a
-// decoder's, a field's through a pointer) through a parameter or the receiver. A write through a local assigned a
-// variable, its address, or a field or an element of it, or ranging over one, goes where one through that variable
-// would, and is carried up to the callers as one through it is; and so does what the package's functions write
-// through the arguments and the receiver they are handed, reported at the call. A pointer a call hands back is not
-// followed. What an answer holds may go back to the gateway's caller as the results, but an error, of the calls
-// scope.Answers names.
+// It reports one going anywhere else: another package's function but those, the other content-path package's too, which
+// follows no parameter of its exported functions; print, println and panic; a call through a function value it does not
+// follow; another package's struct, by literal or field; a package variable, a map key, buffer or slice it holds too; a
+// function literal's return, unless only calls the rule follows run the literal; and, from a function that is exported
+// or used other than called, a return, an assignment to a named result, and a write (a send, a copy, a decoder's, a
+// field's through a pointer) through a parameter or the receiver. A write through a local assigned a variable, its
+// address, or a field or an element of it, or ranging over one, goes where one through that variable would, and is
+// carried up to the callers as one through it is; and so does what the package's functions write through the arguments
+// and the receiver they are handed, reported at the call. A pointer a call hands back is not followed. What an answer
+// holds may go back to the gateway's caller as the results, but an error, of the calls scope.Answers names.
 //
 // It allows sensitive's wrapping functions; the encoders and the secrets' consumers (scope.Encoders), and the one
 // sender (scope.Sender), which sends what the encoder wrote to OpenAI; a buffer that stays, and a JSON encoder made
 // over one; and Close and Error. In the bodies of those encoders, consumers and the sender, any other package's
 // function but a sink's may take a revealed value, which a sink, a package variable, a field of the package's struct
-// and an error may not (consume.go). On the content path, it also reports an error made
-// outside it going anywhere but where errs.go follows it (an assignment, a send, a return, a struct of the package's), a
-// destination, a builtin, errors' and fmt's error functions, sensitive.NewErr and the content path's functions; its
-// methods' and fields' results are followed as revealed values. Reflection's way around the values is bypass's to
-// report.
+// and an error may not (consume.go). On the content path, it also reports an error made outside it going anywhere but
+// where errs.go follows it (an assignment, a send, a return, a struct of the package's), a destination, a builtin,
+// errors' and fmt's error functions, sensitive.NewErr and the content path's functions; its methods' and fields'
+// results are followed as revealed values. Reflection's way around the values is bypass's to report.
 
 // buffers are the in-memory buffer types (given.Buffers), whose methods may take a revealed value, which their value
 // then holds.
@@ -84,12 +81,12 @@ type flow struct {
 // rule, or nil off it.
 func checkFlow(x *index, e *errs) {
 	f := &flow{
-		index: x, errs: e, content: scope.Under(x.pass.Pkg.Path(), scope.ContentPath...),
+		index: x, errs: e, content: scope.IsUnder(x.pass.Pkg.Path(), scope.ContentPath...),
 		known: x.pass.ResultOf[given.Analyzer].(*given.Index), kept: map[*ast.FuncLit]bool{},
 	}
 	f.answerTypes = f.findAnswerTypes()
 	var bodies []*ast.FuncDecl
-	for _, decl := range f.known.Declarations() {
+	for _, decl := range f.known.ListDeclarations() {
 		bodies = append(bodies, decl)
 	}
 	slices.SortFunc(bodies, func(a, b *ast.FuncDecl) int { return int(a.Pos() - b.Pos()) })
@@ -195,7 +192,7 @@ func (f *flow) isConsumer(decl *ast.FuncDecl) bool {
 // consumes says call is in the body of an encoder, a consumer or the sender, where another package's function may
 // take a revealed value and may hand it back: its results hold what it was handed, as a pure function's (called).
 func (f *flow) consumes(call *ast.CallExpr) bool {
-	for _, decl := range f.known.Declarations() {
+	for _, decl := range f.known.ListDeclarations() {
 		if decl.Body != nil && decl.Pos() <= call.Pos() && call.End() <= decl.End() {
 			return f.isConsumer(decl)
 		}
@@ -204,14 +201,14 @@ func (f *flow) consumes(call *ast.CallExpr) bool {
 }
 
 // allowsConsumed says the revealed x may go where its parent, the top of stack, takes it in a consumer's body: into any
-// function or method but a sink's (scope.Sink), another package's too; into a local, or another package's struct; and
-// back as a result but an error. A package variable, a field of the package's struct and an error may not take it,
+// function or method but a sink's (scope.FindSink), another package's too; into a local, or another package's struct;
+// and back as a result but an error. A package variable, a field of the package's struct and an error may not take it,
 // nor what allowed refuses elsewhere.
 func (f *flow) allowsConsumed(x ast.Expr, m mark, stack []ast.Node, fn *types.Func) bool {
 	info := f.pass.TypesInfo
 	switch parent := stack[len(stack)-1].(type) {
 	case *ast.CallExpr:
-		if x == parent.Fun || scope.Sink(info, parent) != "" {
+		if x == parent.Fun || scope.FindSink(info, parent) != "" {
 			return x == parent.Fun
 		}
 		if _, ok := typeutil.Callee(info, parent).(*types.Func); ok {
@@ -220,7 +217,7 @@ func (f *flow) allowsConsumed(x ast.Expr, m mark, stack []ast.Node, fn *types.Fu
 		return f.takes(parent, x, m) // a conversion, a builtin, a function value
 	case *ast.SelectorExpr: // a method takes its receiver as its call does
 		call, ok := stack[len(stack)-2].(*ast.CallExpr)
-		return !ok || call.Fun != parent || scope.Sink(info, call) == ""
+		return !ok || call.Fun != parent || scope.FindSink(info, call) == ""
 	case *ast.KeyValueExpr:
 		return !f.isOwn(stack[len(stack)-2].(*ast.CompositeLit))
 	case *ast.CompositeLit:
@@ -264,7 +261,7 @@ func (f *flow) outlives(lhs ast.Expr, m mark) bool {
 // allowedForeign says.
 func (f *flow) allowsConsumedForeign(x ast.Expr, stack []ast.Node) bool {
 	info := f.pass.TypesInfo
-	if call, ok := stack[len(stack)-1].(*ast.CallExpr); ok && x != call.Fun && scope.Sink(info, call) == "" {
+	if call, ok := stack[len(stack)-1].(*ast.CallExpr); ok && x != call.Fun && scope.FindSink(info, call) == "" {
 		if _, ok := typeutil.Callee(info, call).(*types.Func); ok {
 			return true
 		}
@@ -576,7 +573,7 @@ func (f *flow) keeps(lit *ast.CompositeLit) bool {
 	if !isStruct {
 		return true
 	}
-	if named := names.Named(t); named != nil {
+	if named := names.FindNamed(t); named != nil {
 		return named.Obj().Pkg() == f.pass.Pkg
 	}
 	return st.NumFields() == 0 || st.Field(0).Pkg() == f.pass.Pkg
@@ -591,7 +588,7 @@ func (f *flow) takes(call *ast.CallExpr, x ast.Expr, m mark) bool {
 	if info.Types[call.Fun].IsType() {
 		return true
 	}
-	if b, ok := info.Uses[names.Ident(call.Fun)].(*types.Builtin); ok {
+	if b, ok := info.Uses[names.FindIdent(call.Fun)].(*types.Builtin); ok {
 		switch b.Name() {
 		case "print", "println", "panic":
 			return false
@@ -641,7 +638,7 @@ func (f *flow) allowsForeign(x ast.Expr, stack []ast.Node) bool {
 		if x == parent.Fun || info.Types[parent.Fun].IsType() {
 			return true
 		}
-		if b, ok := info.Uses[names.Ident(parent.Fun)].(*types.Builtin); ok {
+		if b, ok := info.Uses[names.FindIdent(parent.Fun)].(*types.Builtin); ok {
 			return b.Name() != "print" && b.Name() != "println" && b.Name() != "panic"
 		}
 		fn := typeutil.StaticCallee(info, parent)
@@ -866,7 +863,7 @@ func (f *flow) reveal(fn *types.Func) mark {
 		return 0
 	}
 	reader, ok := readers[fn.Name()]
-	if !ok || !scope.Under(f.pass.Pkg.Path(), reader.packages...) {
+	if !ok || !scope.IsUnder(f.pass.Pkg.Path(), reader.packages...) {
 		return 0
 	}
 	return reader.holds
@@ -879,7 +876,7 @@ func (f *flow) settleWalks() {
 		f.walks = append(f.walks, f.answer)
 	}
 	f.walks = append(f.walks, f.newRevealWalk(revealed), f.newRevealWalk(revealedSecret))
-	if scope.Under(f.pass.Pkg.Path(), scope.IdentifierReaders...) {
+	if scope.IsUnder(f.pass.Pkg.Path(), scope.IdentifierReaders...) {
 		f.walks = append(f.walks, f.newRevealWalk(revealedIdentifier))
 	}
 	for _, walk := range f.walks {

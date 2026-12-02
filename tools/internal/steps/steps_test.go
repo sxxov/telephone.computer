@@ -17,7 +17,7 @@ func TestRunReportsEveryStep(t *testing.T) {
 		{Name: "passes", Args: []string{"true"}},
 		{Name: "in process", Check: func(string) error { return errors.New("grew") }},
 	}, &log, false)
-	if steps.Passed(results) || len(results) != 3 || results[1].Err != nil {
+	if steps.HasPassed(results) || len(results) != 3 || results[1].Err != nil {
 		t.Fatalf("results = %+v; want all three run, the first and last failed", results)
 	}
 	for _, want := range []string{"FAILED   fails", "broken", "ok       passes", "FAILED   in process", "grew"} {
@@ -34,14 +34,14 @@ func TestStepsLeaveTheCallersRepository(t *testing.T) {
 	results := steps.Run(t.TempDir(), nil, []steps.Step{
 		{Name: "no GIT_DIR", Args: []string{"sh", "-c", `test -z "${GIT_DIR+set}" || { echo "GIT_DIR=$GIT_DIR"; exit 1; }`}},
 	}, &log, false)
-	if !steps.Passed(results) {
+	if !steps.HasPassed(results) {
 		t.Fatalf("the step saw the caller's repository:\n%s", log.String())
 	}
 }
 
 func TestPassed(t *testing.T) {
 	results := steps.Run(t.TempDir(), nil, []steps.Step{{Name: "passes", Args: []string{"true"}}}, &strings.Builder{}, true)
-	if !steps.Passed(results) {
+	if !steps.HasPassed(results) {
 		t.Fatalf("results = %+v; want passed", results)
 	}
 }
@@ -51,11 +51,11 @@ func TestTaskSteps(t *testing.T) {
 	tree := t.TempDir()
 	fixture.Write(t, tree, map[string]string{"mise.toml": "[tasks.here]\nrun = \"echo ran here\"\n"})
 	var log strings.Builder
-	results := steps.Run(tree, mise.Isolated(tree), []steps.Step{
+	results := steps.Run(tree, mise.MakeIsolated(tree), []steps.Step{
 		{Name: "defined", Task: "here"},
 		{Name: "not yet", Task: "later"},
 	}, &log, true)
-	if !steps.Passed(results) || results[0].Skipped || !results[1].Skipped {
+	if !steps.HasPassed(results) || results[0].Skipped || !results[1].Skipped {
 		t.Fatalf("results = %+v; want here run and later skipped:\n%s", results, log.String())
 	}
 	for _, want := range []string{"ok       defined", "ran here", "skipped  not yet: no task later yet"} {
@@ -64,7 +64,7 @@ func TestTaskSteps(t *testing.T) {
 		}
 	}
 	fixture.Write(t, tree, map[string]string{"mise.toml": "[tasks.here\n"})
-	if results := steps.Run(tree, mise.Isolated(tree), []steps.Step{{Name: "unreadable", Task: "here"}}, &log, false); steps.Passed(results) || results[0].Skipped {
+	if results := steps.Run(tree, mise.MakeIsolated(tree), []steps.Step{{Name: "unreadable", Task: "here"}}, &log, false); steps.HasPassed(results) || results[0].Skipped {
 		t.Fatalf("results = %+v; want a tree mise cannot read to fail the step", results)
 	}
 }

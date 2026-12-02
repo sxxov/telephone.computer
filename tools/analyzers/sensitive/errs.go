@@ -193,7 +193,7 @@ func (e *errs) report(at ast.Node) {
 
 // clean says x holds no foreign error: the walk over what the package gives its values (given.Walk) reaches no
 // value the rule does not trust. The walk follows what follow names, and judges the rest by leaf.
-func (e *errs) clean(x ast.Expr) bool { return e.walk.Untrusted(x) == nil }
+func (e *errs) clean(x ast.Expr) bool { return e.walk.FindUntrusted(x) == nil }
 
 // follow names what the walk follows x through: what an error is made of, or nothing for one that holds no foreign
 // error. A conversion and append are made of their operands, a call of a function value of the function, an error
@@ -237,7 +237,7 @@ func (e *errs) listMade(call *ast.CallExpr) ([]ast.Expr, bool) {
 	if info.Types[call.Fun].IsType() {
 		return call.Args, true
 	}
-	if b, ok := info.Uses[names.Ident(call.Fun)].(*types.Builtin); ok {
+	if b, ok := info.Uses[names.FindIdent(call.Fun)].(*types.Builtin); ok {
 		switch b.Name() {
 		case "append":
 			return call.Args, true
@@ -250,7 +250,7 @@ func (e *errs) listMade(call *ast.CallExpr) ([]ast.Expr, bool) {
 		return e.listQuoted(operands)
 	}
 	fn := typeutil.StaticCallee(info, call)
-	switch names.Full(fn) {
+	switch names.FormatFull(fn) {
 	case "":
 		return []ast.Expr{call.Fun}, true
 	case scope.Sensitive + ".NewErr":
@@ -290,14 +290,14 @@ func (e *errs) listElements(lit *ast.CompositeLit) ([]ast.Expr, bool) {
 }
 
 // listQuoted names the errors among what an error made outside the content path is given, which may quote any text: a
-// constant, a number (names.Number: a byte or a rune is text) and a bool hold nothing, and anything else leaves the
+// constant, a number (names.IsNumber: a byte or a rune is text) and a bool hold nothing, and anything else leaves the
 // error to the walk, which trusts it not.
 func (e *errs) listQuoted(operands []ast.Expr) ([]ast.Expr, bool) {
 	var found []ast.Expr
 	for _, x := range operands {
 		tv := e.pass.TypesInfo.Types[x]
 		switch {
-		case tv.Value != nil || names.Boolean(tv.Type) || names.Number(tv.Type):
+		case tv.Value != nil || names.IsBoolean(tv.Type) || names.IsNumber(tv.Type):
 		case e.holdsError(tv.Type):
 			found = append(found, x)
 		default:

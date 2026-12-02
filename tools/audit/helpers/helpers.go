@@ -24,14 +24,14 @@ var Analyzer = scope.ConfineMetric(&analysis.Analyzer{
 var helperMethods = map[string]bool{"(*testing.common).Helper": true, "(testing.TB).Helper": true}
 
 func run(pass *analysis.Pass) (any, error) {
-	if scope.Under(pass.Pkg.Path(), scope.Harness...) {
+	if scope.IsUnder(pass.Pkg.Path(), scope.Harness...) {
 		return nil, nil
 	}
 	for _, file := range pass.Files {
-		if scope.GeneratedFile(pass, file) { // such as the test main that go test writes
+		if scope.IsGeneratedFile(pass, file) { // such as the test main that go test writes
 			continue
 		}
-		if !scope.TestFile(pass, file) {
+		if !scope.IsTestFile(pass, file) {
 			for _, spec := range file.Imports {
 				if path, err := strconv.Unquote(spec.Path.Value); err == nil && path == "testing" {
 					pass.Reportf(spec.Pos(), "a file that is no test imports testing outside the harness")

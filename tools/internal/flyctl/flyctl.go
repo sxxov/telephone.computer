@@ -21,19 +21,19 @@ func Release(commit git.Commit) []string {
 	return []string{"deploy", "--config", Config, "--remote-only", "--ha=false", "--image-label", ReleaseTag(commit)}
 }
 
-// Rehearsal is flyctl's command that builds commit's image on Fly's remote builder and pushes it, tagged DrillTag, and
-// deploys nothing.
-func Rehearsal(commit git.Commit) []string {
+// BuildRehearsal returns flyctl's command that builds commit's image on Fly's remote builder and pushes it, tagged
+// FormatDrillTag, and deploys nothing.
+func BuildRehearsal(commit git.Commit) []string {
 	return []string{
-		"deploy", "--config", Config, "--build-only", "--push", "--remote-only", "--image-label", DrillTag(commit),
+		"deploy", "--config", Config, "--build-only", "--push", "--remote-only", "--image-label", FormatDrillTag(commit),
 	}
 }
 
 // ReleaseTag is the tag of a release's image: its commit's label, which `fly releases --image` shows.
 func ReleaseTag(commit git.Commit) string { return commit.FormatLabel() }
 
-// DrillTag is the tag of a rehearsal's image: never a release's, though both build the same commit.
-func DrillTag(commit git.Commit) string { return drillTagPrefix + commit.FormatLabel() }
+// FormatDrillTag returns the tag of a rehearsal's image: never a release's, though both build the same commit.
+func FormatDrillTag(commit git.Commit) string { return drillTagPrefix + commit.FormatLabel() }
 
-// Image is the reference of app's image tagged tag in Fly's registry.
-func Image(app, tag string) string { return "registry.fly.io/" + app + ":" + tag }
+// FormatImage returns the reference of app's image tagged tag in Fly's registry.
+func FormatImage(app, tag string) string { return "registry.fly.io/" + app + ":" + tag }

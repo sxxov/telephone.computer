@@ -215,7 +215,7 @@ func TestAStoppedWaitExitsAtOnce(t *testing.T) {
 func TestAStoppedCommandCleansUp(t *testing.T) {
 	t.Parallel()
 	heavy := slots(t, disk(100<<30))
-	args, ready, cleaned := fixture.TrapsTerm(t)
+	args, ready, cleaned := fixture.MakeTermTrap(t)
 	ctx, stop := context.WithCancelCause(t.Context())
 	var out strings.Builder
 	code := make(chan int)

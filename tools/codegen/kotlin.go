@@ -150,7 +150,7 @@ func kotlinRedacting(b *strings.Builder, m *protogen.Message, in string) {
 	fields := make([]string, 0, len(m.Fields))
 	for _, f := range m.Fields {
 		value := sensitive.Redacted
-		if privacy.Printable(f.Desc) {
+		if privacy.IsPrintable(f.Desc) {
 			value = "${" + kotlinName(f.Desc.JSONName()) + "}"
 		}
 		fields = append(fields, f.Desc.JSONName()+"="+value)

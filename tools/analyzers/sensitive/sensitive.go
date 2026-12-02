@@ -55,16 +55,16 @@ var Analyzer = scope.Confine(&analysis.Analyzer{
 })
 
 func run(pass *analysis.Pass) (any, error) {
-	if scope.Under(pass.Pkg.Path(), scope.Sensitive) { // it defines how a value is revealed
+	if scope.IsUnder(pass.Pkg.Path(), scope.Sensitive) { // it defines how a value is revealed
 		return nil, nil
 	}
 	checkReveals(pass)
-	if !scope.Under(pass.Pkg.Path(), slices.Concat(scope.ContentPath, scope.SecretReaders, scope.IdentifierReaders)...) {
+	if !scope.IsUnder(pass.Pkg.Path(), slices.Concat(scope.ContentPath, scope.SecretReaders, scope.IdentifierReaders)...) {
 		return nil, nil
 	}
 	x := newIndex(pass)
 	var e *errs
-	if scope.Under(pass.Pkg.Path(), scope.ContentPath...) {
+	if scope.IsUnder(pass.Pkg.Path(), scope.ContentPath...) {
 		checkGenerated(pass)
 		e = checkErrs(x)
 	}
@@ -72,15 +72,15 @@ func run(pass *analysis.Pass) (any, error) {
 	return nil, nil
 }
 
-// checkGenerated reports a generated package (scope.Generated) on the content path, once, at the package clause of its
-// first file outside tests. The content path holds no generated code: the error rule judges the files given indexes,
-// which hold none, so an error a generator's code returned there would go unjudged.
+// checkGenerated reports a generated package (scope.IsGenerated) on the content path, once, at the package clause of
+// its first file outside tests. The content path holds no generated code: the error rule judges the files given
+// indexes, which hold none, so an error a generator's code returned there would go unjudged.
 func checkGenerated(pass *analysis.Pass) {
-	if !scope.Generated(pass.Pkg.Path()) {
+	if !scope.IsGenerated(pass.Pkg.Path()) {
 		return
 	}
 	for _, file := range pass.Files {
-		if !scope.TestFile(pass, file) {
+		if !scope.IsTestFile(pass, file) {
 			pass.Reportf(file.Package, "generated code on the content path, where the error rule does not judge it: "+
 				"the content path holds none, so generate it outside server/ingest and server/llm")
 			return
@@ -105,7 +105,7 @@ func checkReveals(pass *analysis.Pass) {
 			case !known:
 				pass.Reportf(ident.Pos(), "%s reveals a sensitive value, and no package may until the sensitive "+
 					"analyzer names its readers", obj.Name())
-			case !scope.Under(pass.Pkg.Path(), reader.packages...):
+			case !scope.IsUnder(pass.Pkg.Path(), reader.packages...):
 				pass.Reportf(ident.Pos(), "%s reveals %s: only %s may", obj.Name(), reader.what, short(reader.packages))
 			}
 			return true
@@ -113,12 +113,12 @@ func checkReveals(pass *analysis.Pass) {
 	}
 }
 
-// short names packages as messages do (scope.Short), the last after "and": "server/ingest and server/llm", or
+// short names packages as messages do (scope.ShortenPath), the last after "and": "server/ingest and server/llm", or
 // "server/identity, server/llm and server/replica".
 func short(packages []string) string {
 	names := make([]string, len(packages))
 	for i, pkg := range packages {
-		names[i] = scope.Short(pkg)
+		names[i] = scope.ShortenPath(pkg)
 	}
 	if len(names) < 2 {
 		return strings.Join(names, "")
@@ -128,7 +128,7 @@ func short(packages []string) string {
 
 // isMine says obj is declared on the content path.
 func isMine(obj types.Object) bool {
-	return obj != nil && obj.Pkg() != nil && scope.Under(obj.Pkg().Path(), scope.ContentPath...)
+	return obj != nil && obj.Pkg() != nil && scope.IsUnder(obj.Pkg().Path(), scope.ContentPath...)
 }
 
 // isErrorLike says t is an error or may be one: it, or a pointer to it, implements error, or it is an interface that
@@ -158,7 +158,7 @@ func isAbstract(sel *types.Selection) bool {
 
 // isBinaryMarshal reports whether fn serializes a message to bytes. The sink checks the bytes that leave.
 func isBinaryMarshal(fn *types.Func) bool {
-	switch names.Full(fn) {
+	switch names.FormatFull(fn) {
 	case "google.golang.org/protobuf/proto.Marshal",
 		"(google.golang.org/protobuf/proto.MarshalOptions).Marshal",
 		"(google.golang.org/protobuf/proto.MarshalOptions).MarshalAppend":
@@ -200,26 +200,26 @@ func findResultType(info *types.Info, call *ast.CallExpr, i int) types.Type {
 	return t
 }
 
-// formatTypeName returns the full name (names.Full) of the named type t stands for, through an alias and a pointer, or
-// "".
+// formatTypeName returns the full name (names.FormatFull) of the named type t stands for, through an alias and a
+// pointer, or "".
 func formatTypeName(t types.Type) string {
-	if n := names.Named(t); n != nil {
-		return names.Full(n.Obj())
+	if n := names.FindNamed(t); n != nil {
+		return names.FormatFull(n.Obj())
 	}
 	return ""
 }
 
 // holdsText says a value of type t may hold text: a string, a byte or a rune, an interface, or a value that holds one,
-// in what scope.Elements finds of t, through named types and type parameters.
+// in what scope.ListElements finds of t, through named types and type parameters.
 func holdsText(t types.Type, seen map[types.Type]bool) bool {
-	for _, held := range scope.Elements(t) {
+	for _, held := range scope.ListElements(t) {
 		if seen[held] {
 			continue
 		}
 		seen[held] = true
 		switch u := held.(type) {
 		case *types.Basic:
-			if !names.Number(u) && !names.Boolean(u) && u.Kind() != types.UnsafePointer {
+			if !names.IsNumber(u) && !names.IsBoolean(u) && u.Kind() != types.UnsafePointer {
 				return true
 			}
 		case *types.Interface:

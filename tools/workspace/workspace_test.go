@@ -221,9 +221,9 @@ func TestATaggedBuildAddsItsTagsToTheBuildsGOFLAGS(t *testing.T) {
 // The repository's own go.work parses, and lists the modules the checks must cover. Each module's path is its folder
 // under scope.Root, which every rule that judges product code by import path relies on: a module named otherwise, used
 // from a folder inside the core, would hide its code from them all. It reads go.work and each go.mod from the
-// repository's root (fixture.Outside).
+// repository's root (fixture.FindOutside).
 func TestRepository(t *testing.T) {
-	modules, err := workspace.Modules(filepath.Dir(fixture.Outside(t, "go.work")))
+	modules, err := workspace.Modules(filepath.Dir(fixture.FindOutside(t, "go.work")))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -233,7 +233,7 @@ func TestRepository(t *testing.T) {
 		}
 	}
 	for _, module := range modules {
-		data, err := os.ReadFile(fixture.Outside(t, module+"/go.mod"))
+		data, err := os.ReadFile(fixture.FindOutside(t, module+"/go.mod"))
 		if err != nil {
 			t.Fatal(err)
 		}

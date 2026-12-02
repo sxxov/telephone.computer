@@ -164,7 +164,7 @@ func (h Harness) command(ctx context.Context, stdout io.Writer, words ...string)
 // say prints words as a command line, when the run is dry or verbose.
 func (h Harness) say(words ...string) {
 	if h.DryRun || h.Verbose {
-		_, _ = fmt.Fprintln(h.Log, "jank: $", command.Line(words...))
+		_, _ = fmt.Fprintln(h.Log, "jank: $", command.FormatLine(words...))
 	}
 }
 

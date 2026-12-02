@@ -17,7 +17,7 @@ import (
 
 func TestSensitive(t *testing.T) {
 	t.Parallel()
-	analysistest.Run(t, fixture.Listed(t, analysistest.TestData()), sensitive.Analyzer,
+	analysistest.Run(t, fixture.PrepareListed(t, analysistest.TestData()), sensitive.Analyzer,
 		"telephone.computer/core/core",
 		"telephone.computer/core/doorbell",
 		"telephone.computer/server/api",
@@ -34,7 +34,7 @@ func TestSensitive(t *testing.T) {
 
 func TestBinaryProtobufSinks(t *testing.T) {
 	t.Parallel()
-	root := fixture.Listed(t, filepath.Join(analysistest.TestData(), "marshal"))
+	root := fixture.PrepareListed(t, filepath.Join(analysistest.TestData(), "marshal"))
 	analysistest.Run(t, root, sensitive.Analyzer, "telephone.computer/server/llm", "telephone.computer/server/identity/oidc")
 }
 

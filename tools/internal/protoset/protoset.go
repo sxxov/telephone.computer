@@ -13,7 +13,7 @@ import (
 
 // Build returns the schema buf builds in dir, its options decoded through the extensions the calling binary links.
 func Build(dir string) (*descriptorpb.FileDescriptorSet, error) {
-	out, err := command.Output(context.Background(), command.Spec{Dir: dir}, "buf", "build", "-o", "-")
+	out, err := command.CaptureOutput(context.Background(), command.Spec{Dir: dir}, "buf", "build", "-o", "-")
 	if err != nil {
 		return nil, err
 	}

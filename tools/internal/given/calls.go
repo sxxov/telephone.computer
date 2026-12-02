@@ -17,7 +17,7 @@ import (
 // argument. A method expression's call gives the receiver its first argument and the parameters the rest, but one of a
 // buffer's write methods, which writes into its first argument what no recorded call shows.
 func (x *Index) recordCall(call *ast.CallExpr) {
-	x.called[names.Ident(call.Fun)] = true
+	x.called[names.FindIdent(call.Fun)] = true
 	if lit, ok := ast.Unparen(call.Fun).(*ast.FuncLit); ok {
 		x.inPlace[lit] = true
 		for p := range x.info.TypeOf(lit).(*types.Signature).Params().Variables() {
@@ -29,7 +29,7 @@ func (x *Index) recordCall(call *ast.CallExpr) {
 	x.noteHandedRuns(call)
 	fn, _ := typeutil.Callee(x.info, call).(*types.Func)
 	if fn == nil {
-		if b, ok := x.info.Uses[names.Ident(call.Fun)].(*types.Builtin); ok && len(call.Args) > 1 {
+		if b, ok := x.info.Uses[names.FindIdent(call.Fun)].(*types.Builtin); ok && len(call.Args) > 1 {
 			switch b.Name() {
 			case "append":
 				for _, arg := range call.Args[1:] {
@@ -45,7 +45,7 @@ func (x *Index) recordCall(call *ast.CallExpr) {
 	}
 	x.recordWriterCall(call, fn)
 	if i, ok := FindCallDestination(x.info, call); ok && i < len(call.Args) {
-		x.destination(call, fn, i)
+		x.recordDestination(call, fn, i)
 		if fn.Pkg() != x.pkg {
 			return
 		}
@@ -54,11 +54,11 @@ func (x *Index) recordCall(call *ast.CallExpr) {
 		switch s := x.info.Selections[sel]; {
 		case s != nil && s.Kind() == types.MethodExpr && isOfBuffer(fn, writes):
 			if len(call.Args) > 0 {
-				x.opened(call.Args[0])
+				x.markOpened(call.Args[0])
 			}
 			return
 		case s != nil && s.Kind() == types.MethodExpr:
-			args := x.args(call)
+			args := x.collectArgs(call)
 			for _, target := range x.listReached(fn) {
 				if recv := x.recvs[target]; recv != nil && len(args) > 0 {
 					x.values[recv] = append(x.values[recv], args[0])
@@ -80,8 +80,8 @@ func (x *Index) recordCall(call *ast.CallExpr) {
 	}
 }
 
-// args are the values call hands its function: its arguments, or each result of the one call it is handed.
-func (x *Index) args(call *ast.CallExpr) []value {
+// collectArgs collects the values call hands its function: its arguments, or each result of the one call it is handed.
+func (x *Index) collectArgs(call *ast.CallExpr) []value {
 	if len(call.Args) == 1 {
 		if tuple, ok := x.info.TypeOf(call.Args[0]).(*types.Tuple); ok {
 			values := make([]value, tuple.Len())
@@ -98,11 +98,11 @@ func (x *Index) args(call *ast.CallExpr) []value {
 	return values
 }
 
-// destination records what call, of fn, writes into its i'th argument (Destination): what its other arguments and its
-// receiver hold. Another package's function keeps no pointer to its target, so &target opens nothing, as a buffer's
+// recordDestination records what call, of fn, writes into its i'th argument (Destination): what its other arguments and
+// its receiver hold. Another package's function keeps no pointer to its target, so &target opens nothing, as a buffer's
 // own methods do not; but a decoder's (decoders) does when what it can hold may run a method of the package's (runs),
 // which writes into it what no call the index records shows.
-func (x *Index) destination(call *ast.CallExpr, fn *types.Func, i int) {
+func (x *Index) recordDestination(call *ast.CallExpr, fn *types.Func, i int) {
 	target := call.Args[i]
 	if addr, ok := ast.Unparen(target).(*ast.UnaryExpr); ok && addr.Op == token.AND && fn.Pkg() != x.pkg &&
 		!x.decodes(fn, addr.X) {
@@ -120,7 +120,7 @@ func (x *Index) destination(call *ast.CallExpr, fn *types.Func, i int) {
 }
 
 // call records what a call gives key's tracked parameters (args).
-func (x *Index) call(call *ast.CallExpr, key any) { x.hand(key, x.args(call)) }
+func (x *Index) call(call *ast.CallExpr, key any) { x.hand(key, x.collectArgs(call)) }
 
 // hand gives key's tracked parameters args, in order, a variadic one each of the rest.
 func (x *Index) hand(key any, args []value) {
@@ -205,7 +205,7 @@ func FindCallDestination(info *types.Info, call *ast.CallExpr) (int, bool) {
 // ListCallOperands are the values errors.Join or fmt.Errorf makes its error of, the format included, and true; or nil
 // and false for another call. Each analyzer that follows an error's making through them asks it.
 func ListCallOperands(info *types.Info, call *ast.CallExpr) ([]ast.Expr, bool) {
-	switch names.Full(typeutil.Callee(info, call)) {
+	switch names.FormatFull(typeutil.Callee(info, call)) {
 	case "errors.Join", "fmt.Errorf":
 		return call.Args, true
 	}

@@ -58,7 +58,7 @@ func findOutsideBuilds(root string) ([]string, []baselines.Finding, error) {
 func findUnanalysed(root string) ([]string, []baselines.Finding, error) {
 	folders := make([]string, len(scope.Products))
 	for i, product := range scope.Products {
-		folders[i] = scope.Short(product)
+		folders[i] = scope.ShortenPath(product)
 	}
 	unread, err := workspace.ListUnanalysedPackages(context.Background(), root, workspace.Configurations, folders...)
 	if err != nil {

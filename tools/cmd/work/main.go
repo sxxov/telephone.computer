@@ -46,7 +46,7 @@ func main() {
 	for _, build := range workspace.Builds(configurations, modules) {
 		args := workspace.Expand(flag.Args(), build.Patterns)
 		if *dryRun || *verbose {
-			fmt.Println(command.Line(slices.Concat(build.Env, args)...))
+			fmt.Println(command.FormatLine(slices.Concat(build.Env, args)...))
 			if *dryRun {
 				continue
 			}
@@ -64,8 +64,8 @@ func run(build workspace.Build, args []string) int {
 		return 0
 	}
 	fmt.Fprintln(os.Stderr, "work:", build.Wrap(err))
-	if failed := (*command.Error)(nil); errors.As(err, &failed) && failed.ExitCode() >= 0 {
-		return failed.ExitCode()
+	if failed := (*command.Error)(nil); errors.As(err, &failed) && failed.ReadExitCode() >= 0 {
+		return failed.ReadExitCode()
 	}
 	return 2
 }

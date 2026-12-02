@@ -34,14 +34,14 @@ func TestFilesAndTracked(t *testing.T) {
 		pathspecs []string
 		want      []string
 	}{
-		{"files", git.Files, []string{"ios", git.NoTestdata},
+		{"files", git.ListFiles, []string{"ios", git.NoTestdata},
 			[]string{"ios/a.swift", "ios/b.swift", "ios/new.swift"}},
-		{"files, every one", git.Files, nil, []string{".gitignore", "ios/a.swift", "ios/b.swift",
+		{"files, every one", git.ListFiles, nil, []string{".gitignore", "ios/a.swift", "ios/b.swift",
 			"ios/deep/testdata/x/y.swift", "ios/new.swift", "ios/testdata/stub.swift", "readme.md"}},
-		{"files, excluding", git.Files, []string{"ios", ":(exclude)ios/b.swift", git.NoTestdata},
+		{"files, excluding", git.ListFiles, []string{"ios", ":(exclude)ios/b.swift", git.NoTestdata},
 			[]string{"ios/a.swift", "ios/new.swift"}},
-		{"tracked", git.Tracked, []string{"*.swift"}, []string{"ios/a.swift", "ios/b.swift"}},
-		{"none", git.Files, []string{"android"}, nil},
+		{"tracked", git.ListTracked, []string{"*.swift"}, []string{"ios/a.swift", "ios/b.swift"}},
+		{"none", git.ListFiles, []string{"android"}, nil},
 	} {
 		got, err := tc.list(repo.Dir, tc.pathspecs...)
 		if err != nil {
@@ -59,7 +59,7 @@ func TestACommitExportsAsCommitted(t *testing.T) {
 	t.Parallel()
 	repo := fixture.NewRepo(t)
 	repo.Commit("Main", map[string]string{"server/fly.toml": "main\n"})
-	repo.Git("checkout", "--quiet", "-b", "work")
+	repo.RunGit("checkout", "--quiet", "-b", "work")
 	hash := repo.Commit("Number the deferred table 0004", map[string]string{"server/0004_deferred.sql": "work\n"})
 	fixture.Write(t, repo.Dir, map[string]string{"server/fly.toml": "edited\n", "server/0005_new.sql": "new\n"})
 	head, err := git.ResolveCommit(repo.Dir, "HEAD")
@@ -96,7 +96,7 @@ func TestACommitExportsAsCommitted(t *testing.T) {
 
 func TestOutputCarriesGitsMessage(t *testing.T) {
 	t.Parallel()
-	_, err := git.Output(t.TempDir(), "rev-parse", "HEAD")
+	_, err := git.RunOutput(t.TempDir(), "rev-parse", "HEAD")
 	if err == nil || !strings.Contains(err.Error(), "git rev-parse HEAD") || !strings.Contains(err.Error(), "not a git repository") {
 		t.Fatalf("err = %v; want git's own message", err)
 	}
@@ -108,13 +108,13 @@ func TestCommonDirIsTheMainCheckoutsGitFromAnyWorktree(t *testing.T) {
 	repo := fixture.NewRepo(t)
 	repo.Commit("first", map[string]string{"readme.md": ""})
 	worktree := filepath.Join(t.TempDir(), "wt")
-	repo.Git("worktree", "add", "--quiet", "-b", "side", worktree)
+	repo.RunGit("worktree", "add", "--quiet", "-b", "side", worktree)
 	want, err := filepath.EvalSymlinks(filepath.Join(repo.Dir, ".git"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, dir := range []string{repo.Dir, worktree} {
-		got, err := git.CommonDir(dir)
+		got, err := git.FindCommonDir(dir)
 		if err != nil || got != want {
 			t.Errorf("CommonDir(%s) = %q, %v; want %q", dir, got, err, want)
 		}

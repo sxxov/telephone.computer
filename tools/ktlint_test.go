@@ -20,7 +20,7 @@ import (
 // configuration beside it, because ktlint reads the .editorconfig above each file.
 func TestKtlintOnTheFixture(t *testing.T) {
 	t.Parallel()
-	if !command.Installed("ktlint") {
+	if !command.IsInstalled("ktlint") {
 		t.Fatal("ktlint is not on PATH; run the tests through mise")
 	}
 	lint := func(dir string) ([]baselines.Finding, error) {
@@ -28,7 +28,7 @@ func TestKtlintOnTheFixture(t *testing.T) {
 		report := filepath.Join(t.TempDir(), "ktlint.json")
 		err := command.Run(t.Context(), command.Spec{Dir: dir}, "ktlint", "--reporter=json,output="+report, "--relative")
 		var failed *command.Error
-		if err != nil && (!errors.As(err, &failed) || failed.ExitCode() != 1) { // 1: it found a violation
+		if err != nil && (!errors.As(err, &failed) || failed.ReadExitCode() != 1) { // 1: it found a violation
 			return nil, err
 		}
 		out, err := os.ReadFile(report)
@@ -55,6 +55,6 @@ func TestKtlintOnTheFixture(t *testing.T) {
 		}
 		return found, nil
 	}
-	config := fixture.Outside(t, "android/.editorconfig")
+	config := fixture.FindOutside(t, "android/.editorconfig")
 	fixture.Lint(t, filepath.Join("testdata", "ktlint"), driver.SlashMark, []string{config}, lint)
 }

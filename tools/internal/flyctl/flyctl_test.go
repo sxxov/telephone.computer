@@ -22,7 +22,7 @@ func TestAReleaseAndARehearsalOfOneCommitTagTheirImagesApart(t *testing.T) {
 		{"release", flyctl.Release(commit), []string{
 			"deploy", "--config", "server/fly.toml", "--remote-only", "--ha=false", "--image-label", label,
 		}},
-		{"rehearsal", flyctl.Rehearsal(commit), []string{
+		{"rehearsal", flyctl.BuildRehearsal(commit), []string{
 			"deploy", "--config", "server/fly.toml", "--build-only", "--push", "--remote-only", "--image-label",
 			"drill-" + label,
 		}},
@@ -31,10 +31,10 @@ func TestAReleaseAndARehearsalOfOneCommitTagTheirImagesApart(t *testing.T) {
 			t.Errorf("%s: fly %q; want fly %q", tc.name, tc.got, tc.want)
 		}
 	}
-	if got, want := flyctl.Image("app", flyctl.DrillTag(commit)), "registry.fly.io/app:drill-"+label; got != want {
+	if got, want := flyctl.FormatImage("app", flyctl.FormatDrillTag(commit)), "registry.fly.io/app:drill-"+label; got != want {
 		t.Errorf("Image = %q; want %q", got, want)
 	}
-	if flyctl.DrillTag(commit) == flyctl.ReleaseTag(commit) {
+	if flyctl.FormatDrillTag(commit) == flyctl.ReleaseTag(commit) {
 		t.Errorf("a rehearsal's tag is the release's, %q", flyctl.ReleaseTag(commit))
 	}
 }

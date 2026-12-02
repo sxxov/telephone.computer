@@ -25,7 +25,7 @@ var onces = map[string]bool{"sync.OnceValue": true, "sync.OnceValues": true}
 // exported function's parameter, it trusts, as made elsewhere.
 func checkKept(pass *analysis.Pass, files []*ast.File, walk *given.Walk) {
 	report := func(value ast.Expr, where string) {
-		if walk.Untrusted(value) != nil {
+		if walk.FindUntrusted(value) != nil {
 			pass.Reportf(value.Pos(), "keeps a *connect.Error in %s, which may outlive the call that made it: every "+
 				"call that returns it would share its headers; keep a plain sentinel, and wrap it with "+
 				"connect.NewError in the call that returns it", where)
@@ -67,7 +67,7 @@ func checkKept(pass *analysis.Pass, files []*ast.File, walk *given.Walk) {
 					}
 				}
 			case *ast.CallExpr:
-				if onces[names.Full(typeutil.Callee(pass.TypesInfo, node))] {
+				if onces[names.FormatFull(typeutil.Callee(pass.TypesInfo, node))] {
 					for _, arg := range node.Args {
 						if lit, ok := ast.Unparen(arg).(*ast.FuncLit); ok {
 							checkOnce(pass, walk, lit)
@@ -98,7 +98,7 @@ func checkOnce(pass *analysis.Pass, walk *given.Walk, lit *ast.FuncLit) {
 // function whose value the walk does not trust, a constructor or one of the package's that returns what one makes.
 func checkKeptShared(pass *analysis.Pass, walk *given.Walk, call *ast.CallExpr) {
 	fn, ok := typeutil.Callee(pass.TypesInfo, call).(*types.Func)
-	if !ok || walk.Untrusted(call) == nil {
+	if !ok || walk.FindUntrusted(call) == nil {
 		return
 	}
 	name := fn.Name()
@@ -118,7 +118,7 @@ func listKeptHolders(info *types.Info, x ast.Expr) ([]ast.Expr, bool) {
 		if info.Types[x.Fun].IsType() && len(x.Args) == 1 {
 			return x.Args, true
 		}
-		if b, ok := info.Uses[names.Ident(x.Fun)].(*types.Builtin); ok && b.Name() == "append" {
+		if b, ok := info.Uses[names.FindIdent(x.Fun)].(*types.Builtin); ok && b.Name() == "append" {
 			return x.Args, true
 		}
 	case *ast.CompositeLit:
@@ -145,7 +145,7 @@ func findKeptMaker(info *types.Info, x ast.Expr) *types.Func {
 	if !ok {
 		return nil
 	}
-	if fn, ok := typeutil.Callee(info, call).(*types.Func); ok && constructors[names.Full(fn)] {
+	if fn, ok := typeutil.Callee(info, call).(*types.Func); ok && constructors[names.FormatFull(fn)] {
 		return fn
 	}
 	return nil

@@ -16,7 +16,7 @@ import (
 
 func TestNoDisk(t *testing.T) {
 	t.Parallel()
-	analysistest.Run(t, fixture.Listed(t, analysistest.TestData()), disk.Analyzer,
+	analysistest.Run(t, fixture.PrepareListed(t, analysistest.TestData()), disk.Analyzer,
 		"telephone.computer/server/api",
 		"telephone.computer/server/ingest",
 		"telephone.computer/server/llm",
@@ -57,7 +57,7 @@ func TestNoDiskOnExportData(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			found, err := driver.Run(fixture.Listed(t, filepath.Join("testdata", "exported")), driver.FixtureEnv("-mod=mod"),
+			found, err := driver.Run(fixture.PrepareListed(t, filepath.Join("testdata", "exported")), driver.FixtureEnv("-mod=mod"),
 				[]*analysis.Analyzer{disk.Analyzer}, c.pattern)
 			if err != nil {
 				t.Fatal(err)

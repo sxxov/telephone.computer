@@ -40,10 +40,10 @@ type device struct {
 // built is a build that writes every product, fresh.
 var built = map[string]string{config: "fresh", app: "fresh", test: "fresh"}
 
-// runner records each command, as fixture.Runner does, and answers as d says: gradle writes d's files, the read fails
-// when d refuses, and adb's pm and am print the device's answers.
+// runner records each command, as fixture.FakeRunner does, and answers as d says: gradle writes d's files, the read
+// fails when d refuses, and adb's pm and am print the device's answers.
 func (d device) runner(t *testing.T, dir string, ran *[]fixture.RunnerCall) command.Runner {
-	record := fixture.Runner(t, ran)
+	record := fixture.FakeRunner(t, ran)
 	return func(ctx context.Context, spec command.Spec, name string, args ...string) error {
 		if err := record(ctx, spec, name, args...); err != nil {
 			return err
@@ -231,7 +231,7 @@ func TestADryRunRunsNothing(t *testing.T) {
 	fixture.Write(t, dir, map[string]string{config: "old"})
 	var ran []fixture.RunnerCall
 	var stdout, stderr bytes.Buffer
-	code := run(t.Context(), dir, phone, fixture.Runner(t, &ran), append([]string{"-dry-run"}, flags...), &stdout,
+	code := run(t.Context(), dir, phone, fixture.FakeRunner(t, &ran), append([]string{"-dry-run"}, flags...), &stdout,
 		&stderr)
 	if code != 0 || len(ran) != 0 {
 		t.Errorf("exit %d, ran %q; want 0 and nothing", code, lines(ran))

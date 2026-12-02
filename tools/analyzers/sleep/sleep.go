@@ -27,12 +27,12 @@ var timers = map[string]bool{"time.After": true, "time.Tick": true}
 
 func run(pass *analysis.Pass) (any, error) {
 	for _, file := range pass.Files {
-		if !scope.TestFile(pass, file) {
+		if !scope.IsTestFile(pass, file) {
 			continue
 		}
 		var bubbles []ast.Node
 		ast.Inspect(file, func(node ast.Node) bool {
-			if call, ok := node.(*ast.CallExpr); ok && names.Full(typeutil.Callee(pass.TypesInfo, call)) == "testing/synctest.Test" && len(call.Args) == 2 {
+			if call, ok := node.(*ast.CallExpr); ok && names.FormatFull(typeutil.Callee(pass.TypesInfo, call)) == "testing/synctest.Test" && len(call.Args) == 2 {
 				if body, ok := call.Args[1].(*ast.FuncLit); ok {
 					bubbles = append(bubbles, body)
 				}
@@ -54,14 +54,14 @@ func run(pass *analysis.Pass) (any, error) {
 			case *ast.CommClause:
 				selectCases[node.Comm] = true
 			case *ast.CallExpr:
-				if names.Full(typeutil.Callee(pass.TypesInfo, node)) == "time.Sleep" && !inBubble(node.Pos()) {
+				if names.FormatFull(typeutil.Callee(pass.TypesInfo, node)) == "time.Sleep" && !inBubble(node.Pos()) {
 					pass.Reportf(node.Pos(), "no sleeps in tests: wait on a channel or a condition, or run in synctest.Test")
 				}
 			case *ast.ExprStmt:
 				if receive, ok := node.X.(*ast.UnaryExpr); ok && receive.Op == token.ARROW && !selectCases[node] &&
 					!inBubble(node.Pos()) {
 					if call, ok := receive.X.(*ast.CallExpr); ok &&
-						timers[names.Full(typeutil.Callee(pass.TypesInfo, call))] {
+						timers[names.FormatFull(typeutil.Callee(pass.TypesInfo, call))] {
 						pass.Reportf(node.Pos(), "no sleeps in tests: a bare receive from a timer is a sleep")
 					}
 				}

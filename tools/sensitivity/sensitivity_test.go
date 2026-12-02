@@ -25,12 +25,12 @@ var workspace struct {
 }
 
 // schema is the workspace's schema. buf reads buf.yaml, buf.lock and the fixtures, not the test, so the test stats
-// them, for go test to rerun it when one changes: buf.yaml and buf.lock through fixture.Outside, and the fixtures by a
-// walk of testdata, whose every folder go test keys on its files' sizes and times.
+// them, for go test to rerun it when one changes: buf.yaml and buf.lock through fixture.FindOutside, and the fixtures
+// by a walk of testdata, whose every folder go test keys on its files' sizes and times.
 func schema(t *testing.T) *descriptorpb.FileDescriptorSet {
 	t.Helper()
-	fixture.Outside(t, "buf.yaml")
-	fixture.Outside(t, "buf.lock")
+	fixture.FindOutside(t, "buf.yaml")
+	fixture.FindOutside(t, "buf.lock")
 	if err := filepath.WalkDir("testdata", func(_ string, _ fs.DirEntry, err error) error { return err }); err != nil {
 		t.Fatal(err)
 	}

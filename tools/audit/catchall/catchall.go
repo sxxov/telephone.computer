@@ -21,12 +21,12 @@ var Analyzer = scope.ConfineMetric(&analysis.Analyzer{
 var errorType = types.Universe.Lookup("error").Type()
 
 func run(pass *analysis.Pass) (any, error) {
-	if scope.Generated(pass.Pkg.Path()) {
+	if scope.IsGenerated(pass.Pkg.Path()) {
 		return nil, nil
 	}
-	recovers := scope.Under(pass.Pkg.Path(), scope.Recovers...)
+	recovers := scope.IsUnder(pass.Pkg.Path(), scope.Recovers...)
 	for _, file := range pass.Files {
-		if !scope.CodeFile(pass, file) {
+		if !scope.IsCodeFile(pass, file) {
 			continue
 		}
 		ast.Inspect(file, func(node ast.Node) bool {

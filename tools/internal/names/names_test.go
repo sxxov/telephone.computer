@@ -48,8 +48,8 @@ func F() {
 }
 `
 
-// checked parses and type-checks source, and returns its package, its info and F's body.
-func checked(t *testing.T) (*types.Package, *types.Info, []ast.Stmt) {
+// checkSource parses and type-checks source, and returns its package, its info and F's body.
+func checkSource(t *testing.T) (*types.Package, *types.Info, []ast.Stmt) {
 	t.Helper()
 	fset := token.NewFileSet()
 	file, err := parser.ParseFile(fset, "x.go", source, 0)
@@ -67,7 +67,7 @@ func checked(t *testing.T) (*types.Package, *types.Info, []ast.Stmt) {
 // Ident names the identifier through parentheses, selectors and an instantiation; a literal names none.
 func TestIdent(t *testing.T) {
 	t.Parallel()
-	_, info, body := checked(t)
+	_, info, body := checkSource(t)
 	value := func(i int) ast.Expr { return body[i].(*ast.AssignStmt).Rhs[0] }
 	call := func(i int) ast.Expr { return body[i].(*ast.ExprStmt).X.(*ast.CallExpr).Fun }
 	for _, tc := range []struct {
@@ -81,7 +81,7 @@ func TestIdent(t *testing.T) {
 		{"a variable", value(5), "V"},
 		{"a literal", value(6).(*ast.IndexExpr).X, ""},
 	} {
-		got := names.Ident(tc.expr)
+		got := names.FindIdent(tc.expr)
 		if got == nil && tc.want != "" || got != nil && (got.Name != tc.want || info.Uses[got] == nil) {
 			t.Errorf("%s: Ident = %v, want %q", tc.name, got, tc.want)
 		}
@@ -93,7 +93,7 @@ func TestIdent(t *testing.T) {
 // struct's.
 func TestFull(t *testing.T) {
 	t.Parallel()
-	pkg, info, body := checked(t)
+	pkg, info, body := checkSource(t)
 	local := info.Defs[body[0].(*ast.DeclStmt).Decl.(*ast.GenDecl).Specs[0].(*ast.ValueSpec).Names[0]]
 	localType := info.Defs[body[len(body)-1].(*ast.DeclStmt).Decl.(*ast.GenDecl).Specs[0].(*ast.TypeSpec).Name]
 	method, _, _ := types.LookupFieldOrMethod(pkg.Scope().Lookup("T").Type(), false, pkg, "M")
@@ -127,7 +127,7 @@ func TestFull(t *testing.T) {
 		{"no constant", noConst, ""},
 		{"nothing", nil, ""},
 	} {
-		if got := names.Full(tc.obj); got != tc.want {
+		if got := names.FormatFull(tc.obj); got != tc.want {
 			t.Errorf("%s: Full = %q, want %q", tc.name, got, tc.want)
 		}
 	}
@@ -136,7 +136,7 @@ func TestFull(t *testing.T) {
 // Boolean and Number look through a named type; a byte and a rune, which may be a character, are no number.
 func TestBooleanAndNumber(t *testing.T) {
 	t.Parallel()
-	pkg, _, _ := checked(t)
+	pkg, _, _ := checkSource(t)
 	named := func(u types.Type) types.Type {
 		return types.NewNamed(types.NewTypeName(0, pkg, "N", nil), u, nil)
 	}
@@ -159,10 +159,10 @@ func TestBooleanAndNumber(t *testing.T) {
 		{"a pointer to an int", types.NewPointer(types.Typ[types.Int]), false, false},
 		{"nothing", nil, false, false},
 	} {
-		if got := names.Boolean(tc.t); got != tc.boolean {
+		if got := names.IsBoolean(tc.t); got != tc.boolean {
 			t.Errorf("%s: Boolean = %t, want %t", tc.name, got, tc.boolean)
 		}
-		if got := names.Number(tc.t); got != tc.number {
+		if got := names.IsNumber(tc.t); got != tc.number {
 			t.Errorf("%s: Number = %t, want %t", tc.name, got, tc.number)
 		}
 	}
@@ -171,7 +171,7 @@ func TestBooleanAndNumber(t *testing.T) {
 // Named looks through an alias and a pointer.
 func TestNamed(t *testing.T) {
 	t.Parallel()
-	pkg, _, _ := checked(t)
+	pkg, _, _ := checkSource(t)
 	typ := pkg.Scope().Lookup("T").Type()
 	for _, tc := range []struct {
 		name string
@@ -183,7 +183,7 @@ func TestNamed(t *testing.T) {
 		{"an alias of the pointer", pkg.Scope().Lookup("A").Type(), typ},
 		{"a basic type", types.Typ[types.Int], nil},
 	} {
-		if got := names.Named(tc.t); got == nil && tc.want != nil || got != nil && got != tc.want {
+		if got := names.FindNamed(tc.t); got == nil && tc.want != nil || got != nil && got != tc.want {
 			t.Errorf("%s: Named = %v, want %v", tc.name, got, tc.want)
 		}
 	}
@@ -209,7 +209,7 @@ func TestBinding(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if local, dot := names.Binding(file, "example.com/a/pkg"); local != tc.local || dot != tc.dot {
+		if local, dot := names.FindBinding(file, "example.com/a/pkg"); local != tc.local || dot != tc.dot {
 			t.Errorf("%s: Binding = %q, %v; want %q, %v", tc.name, local, dot, tc.local, tc.dot)
 		}
 	}

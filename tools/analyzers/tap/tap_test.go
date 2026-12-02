@@ -21,7 +21,7 @@ func TestFixtures(t *testing.T) {
 	for _, module := range []string{"runtime", "untagged", "core"} {
 		for _, tags := range []string{"", Tag} {
 			t.Run(module+"/tags="+tags, func(t *testing.T) {
-				dir := fixture.Listed(t, filepath.Join("testdata", module))
+				dir := fixture.PrepareListed(t, filepath.Join("testdata", module))
 				marks, err := driver.ReadMarks(dir, ".go", want)
 				if err != nil {
 					t.Fatal(err)

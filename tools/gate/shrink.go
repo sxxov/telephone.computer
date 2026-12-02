@@ -17,7 +17,7 @@ const baselineFolder = "tools/baselines"
 // (where it forks from base): an entry may shrink or go, and none arrives, not even with a new rule.
 func ShrinkOnly(base string) func(tree string) error {
 	return func(tree string) error {
-		fork, err := git.Output(tree, "merge-base", "HEAD", base)
+		fork, err := git.RunOutput(tree, "merge-base", "HEAD", base)
 		if err != nil {
 			return err
 		}
@@ -52,10 +52,10 @@ func versions(tree, fork, rel string) (prev, next baselines.File, err error) {
 	if next, err = baselines.Parse(strings.NewReader(string(data))); err != nil {
 		return prev, next, fmt.Errorf("%s: %w", rel, err)
 	}
-	if listed, err := git.Output(tree, "ls-tree", "--name-only", fork, "--", rel); err != nil || listed == "" {
+	if listed, err := git.RunOutput(tree, "ls-tree", "--name-only", fork, "--", rel); err != nil || listed == "" {
 		return prev, next, err // fork had no such baseline: it is new, and every entry arrives with its rule
 	}
-	before, err := git.Output(tree, "show", fork+":"+rel)
+	before, err := git.RunOutput(tree, "show", fork+":"+rel)
 	if err != nil {
 		return prev, next, err
 	}

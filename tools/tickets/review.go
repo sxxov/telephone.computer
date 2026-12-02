@@ -45,7 +45,7 @@ func changed(root, branch string) ([]string, error) {
 	if branch == "" {
 		return nil, nil
 	}
-	out, err := git.Output(root, "diff", "--name-only", "main..."+branch, "--", ".", ":!third_party/gen")
+	out, err := git.RunOutput(root, "diff", "--name-only", "main..."+branch, "--", ".", ":!third_party/gen")
 	if err != nil {
 		return nil, fmt.Errorf("the files %s changes: %w", branch, err)
 	}

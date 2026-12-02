@@ -26,7 +26,7 @@ func TestShrinkOnly(t *testing.T) {
 			r := repo(t)
 			commit(r, baseline, c.before)
 			branch(r, "next", baseline, c.after)
-			r.Git("switch", "--quiet", "next")
+			r.RunGit("switch", "--quiet", "next")
 			err := ShrinkOnly("main")(r.Dir)
 			switch {
 			case c.wantErr == "" && err != nil:
@@ -42,7 +42,7 @@ func TestShrinkOnlyRefusesANewBaseline(t *testing.T) {
 	t.Parallel()
 	r := repo(t)
 	branch(r, "next", baseline, "rules: a\n4 a x.go#F\n")
-	r.Git("switch", "--quiet", "next")
+	r.RunGit("switch", "--quiet", "next")
 	if err := ShrinkOnly("main")(r.Dir); err == nil || !strings.Contains(err.Error(), "4 a x.go#F") {
 		t.Fatalf("ShrinkOnly = %v; want the new baseline's entry refused", err)
 	}
@@ -56,7 +56,7 @@ func TestShrinkOnlyComparesWithTheFork(t *testing.T) {
 	branch(r, "next", baseline, "rules: a\n2 a x.go#F\n1 a y.go#G\n")
 	commit(r, "other.txt", "meanwhile\n")
 	commit(r, baseline, "rules: a\n2 a x.go#F\n1 a y.go#G\n") // main gains the same entry meanwhile
-	r.Git("switch", "--quiet", "next")
+	r.RunGit("switch", "--quiet", "next")
 	if err := ShrinkOnly("main")(r.Dir); err == nil {
 		t.Fatal("ShrinkOnly = nil; want the entry next added since its fork")
 	}

@@ -47,8 +47,8 @@ func TestUnanalysed(t *testing.T) {
 			if err := os.Symlink(moved, linked); err != nil {
 				return nil, err
 			}
-			fixture.RepoIn(t, dir).Git("add", "--all", "--", ".", ":(exclude)server/new_ios.go")
-			unread, err := workspace.ListUnanalysedPackages(t.Context(), fixture.Listed(t, dir), configurations, "core", "server")
+			fixture.CreateRepo(t, dir).RunGit("add", "--all", "--", ".", ":(exclude)server/new_ios.go")
+			unread, err := workspace.ListUnanalysedPackages(t.Context(), fixture.PrepareListed(t, dir), configurations, "core", "server")
 			return collectFindings(unread), err
 		})
 }
@@ -59,8 +59,8 @@ func TestUnanalysedVendor(t *testing.T) {
 	t.Parallel()
 	fixture.Lint(t, filepath.Join("testdata", "vendored"), driver.SlashMark, nil,
 		func(dir string) ([]baselines.Finding, error) {
-			fixture.RepoIn(t, dir).Git("add", "--all")
-			unread, err := workspace.ListUnanalysedPackages(t.Context(), fixture.Listed(t, dir), nil, "core")
+			fixture.CreateRepo(t, dir).RunGit("add", "--all")
+			unread, err := workspace.ListUnanalysedPackages(t.Context(), fixture.PrepareListed(t, dir), nil, "core")
 			return collectFindings(unread), err
 		})
 }
@@ -81,8 +81,8 @@ func TestUnanalysedReplacedOutsideTheRoot(t *testing.T) {
 		"out/out.go":        "// Package out is outside the repository.\npackage out\n",
 	})
 	root := filepath.Join(parent, "repo")
-	fixture.RepoIn(t, root).Git("add", "--all")
-	unread, err := workspace.ListUnanalysedPackages(t.Context(), fixture.Listed(t, root), nil, "core")
+	fixture.CreateRepo(t, root).RunGit("add", "--all")
+	unread, err := workspace.ListUnanalysedPackages(t.Context(), fixture.PrepareListed(t, root), nil, "core")
 	if want := []workspace.UnreadPackageFile{{File: "../out/out.go", Line: 2, Linked: true}}; err != nil || !slices.Equal(unread, want) {
 		t.Fatalf("Unanalysed = %v, %v; want %v", unread, err, want)
 	}
@@ -113,8 +113,8 @@ func TestUnanalysedLeavesPatchedCopiesOut(t *testing.T) {
 				test.folder + "/go.mod":      "module example.com/upstream\n\ngo 1.27.0\n",
 				test.folder + "/upstream.go": "// Package upstream is upstream's.\npackage upstream\n",
 			})
-			fixture.RepoIn(t, root).Git("add", "--all")
-			unread, err := workspace.ListUnanalysedPackages(t.Context(), fixture.Listed(t, root), nil, "core")
+			fixture.CreateRepo(t, root).RunGit("add", "--all")
+			unread, err := workspace.ListUnanalysedPackages(t.Context(), fixture.PrepareListed(t, root), nil, "core")
 			if err != nil || !slices.Equal(unread, test.want) {
 				t.Fatalf("Unanalysed = %v, %v; want %v", unread, err, test.want)
 			}
@@ -134,7 +134,7 @@ func TestTheRecorderBuildReadsWhatOnlyItCompiles(t *testing.T) {
 		"core/networks/tapped/tap.go":   "//go:build recorder\n\npackage tapped\n",
 		"core/networks/tapped/other.go": "//go:build recorder && !recorder\n\npackage tapped\n",
 	})
-	fixture.RepoIn(t, root).Git("add", "--all")
+	fixture.CreateRepo(t, root).RunGit("add", "--all")
 	for _, tc := range []struct {
 		builds []workspace.Configuration
 		want   []workspace.UnreadPackageFile
@@ -230,7 +230,7 @@ func TestList(t *testing.T) {
 		tests bool
 		links bool // whether example.test/graph/only, which only graph's test imports, is listed
 	}{{tests: false, links: false}, {tests: true, links: true}} {
-		packages, err := workspace.ListPackages(t.Context(), fixture.Listed(t, filepath.Join("testdata", "graph")),
+		packages, err := workspace.ListPackages(t.Context(), fixture.PrepareListed(t, filepath.Join("testdata", "graph")),
 			driver.FixtureEnv("-mod=mod"), tc.tests, ".")
 		if err != nil {
 			t.Fatal(err)

@@ -11,7 +11,7 @@ import (
 
 func TestNoUnsafe(t *testing.T) {
 	t.Parallel()
-	analysistest.Run(t, fixture.Listed(t, analysistest.TestData()), bypass.Analyzer,
+	analysistest.Run(t, fixture.PrepareListed(t, analysistest.TestData()), bypass.Analyzer,
 		"telephone.computer/server/api",
 		"telephone.computer/server/store",
 		"telephone.computer/server/spoof",

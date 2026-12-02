@@ -16,7 +16,7 @@ import (
 	"telephone.computer/tools/workspace"
 )
 
-func finding(rule, file, scope string) baselines.Finding {
+func makeFinding(rule, file, scope string) baselines.Finding {
 	return baselines.Finding{Key: baselines.Key{Rule: rule, File: file, Scope: scope}, Pos: file + ":1:1", Message: "m"}
 }
 
@@ -44,7 +44,7 @@ func run(t *testing.T, c findings.Check, baseline string, opts findings.Options)
 const baseline = "rules: catchall sizes\n1 sizes a.go#F\n2 catchall b.go#G\n"
 
 func TestRun(t *testing.T) {
-	a, b := finding("sizes", "a.go", "F"), finding("catchall", "b.go", "G")
+	a, b := makeFinding("sizes", "a.go", "F"), makeFinding("catchall", "b.go", "G")
 	cases := []struct {
 		name     string
 		found    []baselines.Finding
@@ -53,7 +53,7 @@ func TestRun(t *testing.T) {
 		stderr   string
 	}{
 		{"as listed", []baselines.Finding{a, b, b}, baseline, 0, ""},
-		{"a new finding fails", []baselines.Finding{a, b, b, finding("sizes", "c.go", "H")}, baseline, 1, "c.go:1:1: m (sizes)"},
+		{"a new finding fails", []baselines.Finding{a, b, b, makeFinding("sizes", "c.go", "H")}, baseline, 1, "c.go:1:1: m (sizes)"},
 		{"a fixed finding leaves a stale entry", []baselines.Finding{a, b}, baseline, 1, "stale entry catchall b.go#G: found 1"},
 		{"a rule missing from the rules line holds nothing", []baselines.Finding{a}, "rules: sizes\n1 sizes a.go#F\n", 0, ""},
 		{"a finding of a rule missing from the rules line fails", []baselines.Finding{a, b}, "rules: sizes\n1 sizes a.go#F\n", 1, "b.go:1:1: m (catchall)"},
@@ -71,8 +71,8 @@ func TestRun(t *testing.T) {
 }
 
 func TestUnjudgedRulesReportWithoutFailing(t *testing.T) {
-	a, b := finding("sizes", "a.go", "F"), finding("catchall", "b.go", "G")
-	c := check(a, b, b, b, finding("catchall", "c.go", "H"))
+	a, b := makeFinding("sizes", "a.go", "F"), makeFinding("catchall", "b.go", "G")
+	c := check(a, b, b, b, makeFinding("catchall", "c.go", "H"))
 	c.Unjudged, c.UnjudgedWhy = []string{"catchall"}, "the ruling"
 	code, stdout, stderr, _ := run(t, c, baseline, findings.Options{})
 	if code != 0 || !strings.Contains(stdout, "catchall not judged yet (the ruling)") ||
@@ -93,7 +93,7 @@ func TestUnjudgedRulesReportWithoutFailing(t *testing.T) {
 }
 
 func TestShrink(t *testing.T) {
-	c := check(finding("sizes", "a.go", "F"), finding("catchall", "b.go", "G"))
+	c := check(makeFinding("sizes", "a.go", "F"), makeFinding("catchall", "b.go", "G"))
 	code, stdout, _, after := run(t, c, baseline, findings.Options{Shrink: true})
 	if code != 0 || after != baseline || !strings.Contains(stdout, "would write") {
 		t.Fatalf("without -yes: exit %d, wrote %q, said %q; want a preview and no write", code, after, stdout)
@@ -158,8 +158,8 @@ func TestConfigurations(t *testing.T) {
 func TestAcross(t *testing.T) {
 	t.Parallel()
 	builds := []workspace.Build{{Name: "host"}, {Name: "server"}}
-	shared, linux := finding("files", "server/server.go", ""), finding("files", "server/drop_linux.go", "")
-	got, err := findings.Across(builds, func(build workspace.Build) ([]baselines.Finding, error) {
+	shared, linux := makeFinding("files", "server/server.go", ""), makeFinding("files", "server/drop_linux.go", "")
+	got, err := findings.MergeAcross(builds, func(build workspace.Build) ([]baselines.Finding, error) {
 		if build.Name == "server" {
 			return []baselines.Finding{shared, linux}, nil
 		}
@@ -168,7 +168,7 @@ func TestAcross(t *testing.T) {
 	if want := []baselines.Finding{shared, linux}; err != nil || !slices.Equal(got, want) {
 		t.Fatalf("Across = %v, %v; want %v", got, err, want)
 	}
-	_, err = findings.Across(builds, func(build workspace.Build) ([]baselines.Finding, error) {
+	_, err = findings.MergeAcross(builds, func(build workspace.Build) ([]baselines.Finding, error) {
 		return nil, errors.New("no")
 	})
 	if err == nil || err.Error() != "the host build: no" {

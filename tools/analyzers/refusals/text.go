@@ -39,13 +39,13 @@ func checkTexts(pass *analysis.Pass, files []*ast.File) {
 		ast.Inspect(file, func(node ast.Node) bool {
 			switch node := node.(type) {
 			case *ast.Ident:
-				if fn, ok := pass.TypesInfo.Uses[node].(*types.Func); ok && constructors[names.Full(fn)] && t.walk.IsValued(node) {
+				if fn, ok := pass.TypesInfo.Uses[node].(*types.Func); ok && constructors[names.FormatFull(fn)] && t.walk.IsValued(node) {
 					pass.Reportf(node.Pos(), "connect.%s taken as a value makes a Connect error whose text no rule sees: "+
 						"call it, with constant text", fn.Name())
 				}
 			case *ast.CallExpr:
 				fn := typeutil.Callee(pass.TypesInfo, node)
-				if constructors[names.Full(fn)] && len(node.Args) == 2 && !t.isConstantText(node.Args[1]) {
+				if constructors[names.FormatFull(fn)] && len(node.Args) == 2 && !t.isConstantText(node.Args[1]) {
 					pass.Reportf(node.Args[1].Pos(), "connect.%s's error is text the client reads, or for an internal "+
 						"error the log: give it a sentinel, errors.New of a constant, or fmt.Errorf of constant text "+
 						"that wraps one with %%w", fn.Name())
@@ -73,14 +73,14 @@ func (t *texts) checkWrite(expr ast.Expr, what string) {
 }
 
 // findTextSentinel returns the package-level variable typed error that expr names, in any package, or nil. A struct's
-// field, which names.Full names too, is a value of its own.
+// field, which names.FormatFull names too, is a value of its own.
 func (t *texts) findTextSentinel(expr ast.Expr) *types.Var {
-	id := names.Ident(expr)
+	id := names.FindIdent(expr)
 	if id == nil {
 		return nil
 	}
 	v, ok := t.pass.TypesInfo.ObjectOf(id).(*types.Var)
-	if !ok || v.IsField() || names.Full(v) == "" || !types.Identical(v.Type(), errorType) {
+	if !ok || v.IsField() || names.FormatFull(v) == "" || !types.Identical(v.Type(), errorType) {
 		return nil
 	}
 	return v
@@ -88,7 +88,7 @@ func (t *texts) findTextSentinel(expr ast.Expr) *types.Var {
 
 // isConstantText reports whether expr is constant text: each leaf the walk reaches is, through the variables, the
 // package's functions and the values follow names. A number is constant text only as a constant.
-func (t *texts) isConstantText(expr ast.Expr) bool { return t.walk.Untrusted(expr) == nil }
+func (t *texts) isConstantText(expr ast.Expr) bool { return t.walk.FindUntrusted(expr) == nil }
 
 // follow names what the walk follows expr through: a conversion's operand, to a type with no methods (transparent),
 // errors.New's text, and the operands of errors.Join and fmt.Errorf (given.ListCallOperands).
@@ -100,7 +100,7 @@ func (t *texts) follow(expr ast.Expr) ([]ast.Expr, bool) {
 	if tv := t.pass.TypesInfo.Types[call.Fun]; tv.IsType() && len(call.Args) == 1 {
 		return call.Args, keepsText(tv.Type)
 	}
-	if names.Full(typeutil.Callee(t.pass.TypesInfo, call)) == "errors.New" {
+	if names.FormatFull(typeutil.Callee(t.pass.TypesInfo, call)) == "errors.New" {
 		return call.Args, true
 	}
 	return given.ListCallOperands(t.pass.TypesInfo, call)

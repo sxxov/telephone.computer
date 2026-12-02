@@ -28,7 +28,7 @@ func Lint(t testing.TB, dir string, mark *regexp.Regexp, configs []string,
 	for _, config := range configs {
 		if !isWithin(module, config) {
 			t.Errorf("%s is outside the test's module, so go test would not rerun the test when it changed: name it by "+
-				"fixture.Outside", config)
+				"fixture.FindOutside", config)
 			return
 		}
 	}

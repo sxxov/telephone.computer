@@ -77,7 +77,7 @@ func Of(root, work string) ([]string, error) {
 func Folder(file, rel string) (string, error) {
 	slashed := filepath.ToSlash(rel)
 	dir := path.Join(path.Dir(file), slashed)
-	if path.IsAbs(slashed) || scope.Within(dir, "..") {
+	if path.IsAbs(slashed) || scope.IsWithin(dir, "..") {
 		return "", fmt.Errorf("%s is outside the repository", rel)
 	}
 	return dir, nil
@@ -134,7 +134,7 @@ func (c Configuration) Select(paths []string) []string {
 	}
 	var selected []string
 	for _, p := range paths {
-		if scope.Within(strings.TrimPrefix(p, "./"), c.Modules...) {
+		if scope.IsWithin(strings.TrimPrefix(p, "./"), c.Modules...) {
 			selected = append(selected, p)
 		}
 	}

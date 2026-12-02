@@ -20,7 +20,7 @@ import (
 func TestTheZerologRuleFailsWhenWhatItRefusesIsMissing(t *testing.T) {
 	t.Parallel()
 	run := &sink.T{TB: t}
-	analysistest.Run(run, fixture.Listed(t, filepath.Join(analysistest.TestData(), "missing")), Analyzer,
+	analysistest.Run(run, fixture.PrepareListed(t, filepath.Join(analysistest.TestData(), "missing")), Analyzer,
 		scope.Root+"/core/bridge", scope.Root+"/core/alone")
 	reports := run.End()
 	if len(reports) != 1 || !strings.Contains(reports[0], scope.Root+"/core/bridge: ") {

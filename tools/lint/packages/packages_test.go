@@ -16,7 +16,7 @@ import (
 func TestPackages(t *testing.T) {
 	t.Parallel()
 	analyzer := newAnalyzer("one\ndocgo\nmissing\nstray\nphone\nreview\n")
-	analysistest.Run(t, fixture.Listed(t, analysistest.TestData()), analyzer,
+	analysistest.Run(t, fixture.PrepareListed(t, analysistest.TestData()), analyzer,
 		"one", "docgo", "missing", "stray", "runtogether", "phonetest", "review", "badcmd", "onlytests")
 }
 

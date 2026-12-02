@@ -200,10 +200,10 @@ func TestDriveNamesEachBranchsReviewer(t *testing.T) {
 		"custody": "server/llm/llm.go", "erasure": "core/store/erase.go", "plain": "core/bridge/intent.go",
 		"bump": "core/go.sum",
 	} {
-		repo.Git("switch", "--quiet", "--create", branch, "main")
+		repo.RunGit("switch", "--quiet", "--create", branch, "main")
 		repo.Commit(branch, map[string]string{file: "package changed\n"})
 	}
-	repo.Git("switch", "--quiet", "main")
+	repo.RunGit("switch", "--quiet", "main")
 	planIn(t, repo.Dir,
 		ticket("V2-01", reviewMe, "10", "branch", "custody"),
 		ticket("V2-02", reviewMe, "20", "branch", "erasure"),

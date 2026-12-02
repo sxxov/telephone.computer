@@ -32,9 +32,9 @@ func commit(r *fixture.Repo, name, content string) string {
 
 // branch makes name from main with one commit writing file, and leaves main checked out.
 func branch(r *fixture.Repo, name, file, content string) {
-	r.Git("switch", "--quiet", "--create", name, "main")
+	r.RunGit("switch", "--quiet", "--create", name, "main")
 	commit(r, file, content)
-	r.Git("switch", "--quiet", "main")
+	r.RunGit("switch", "--quiet", "main")
 }
 
 // gate is a gate of the repository in dir, with one heavy slot of its own and no disk floor.
@@ -87,10 +87,10 @@ var ranTask = regexp.MustCompile(`^\[([^\]]+)\] \$ `)
 
 // The step that reruns the Go tests beside Android L3 runs those two tasks of the repository's alone: none they depend
 // on, such as check:test's check:buf, which check ran before it. mise run --dry-run, which reads mise.toml (through
-// fixture.Outside), names the tasks the step would run.
+// fixture.FindOutside), names the tasks the step would run.
 func TestTheTiersStepRunsNothingCheckRan(t *testing.T) {
 	t.Parallel()
-	fixture.Outside(t, "mise.toml")
+	fixture.FindOutside(t, "mise.toml")
 	i := slices.IndexFunc(Steps("main"), func(step steps.Step) bool { return slices.Contains(step.Args, "check:test") })
 	if i < 0 {
 		t.Fatal("no step runs check:test")
@@ -133,10 +133,10 @@ func TestGreenMergesInTheSameCommand(t *testing.T) {
 	if !verdict("green", "").MatchString(out.String()) {
 		t.Errorf("output does not say green and how long the gate took:\n%s", out.String())
 	}
-	if got := r.Git("log", "--format=%s", "main"); got != "Change c.txt\nChange b.txt\nChange a.txt" {
+	if got := r.RunGit("log", "--format=%s", "main"); got != "Change c.txt\nChange b.txt\nChange a.txt" {
 		t.Fatalf("main's log = %q; want both branches on top, in order", got)
 	}
-	if r.Git("rev-parse", "main~1") != r.Git("rev-parse", "one") {
+	if r.RunGit("rev-parse", "main~1") != r.RunGit("rev-parse", "one") {
 		t.Fatal("the first branch, already on main, did not keep its commit's hash")
 	}
 	if _, err := os.Stat(filepath.Join(r.Dir, "c.txt")); err != nil {
@@ -147,14 +147,14 @@ func TestGreenMergesInTheSameCommand(t *testing.T) {
 func TestRedMergesNothing(t *testing.T) {
 	t.Parallel()
 	r := repo(t)
-	before := r.Git("rev-parse", "main")
+	before := r.RunGit("rev-parse", "main")
 	branch(r, "one", "b.txt", "b\n")
 	var out strings.Builder
 	fails := steps.Step{Name: "tests", Args: []string{"sh", "-c", "echo 'a test failed'; exit 1"}}
 	if code := gate(r.Dir, &out, fails, passes("lint")).Run([]string{"one"}, Options{Merge: true, Yes: true}); code != 1 {
 		t.Fatalf("exit %d; want 1:\n%s", code, out.String())
 	}
-	if after := r.Git("rev-parse", "main"); after != before {
+	if after := r.RunGit("rev-parse", "main"); after != before {
 		t.Fatalf("main moved to %s on a red gate", after)
 	}
 	for _, want := range []string{"FAILED   tests", "a test failed", "ok       lint"} {
@@ -175,13 +175,13 @@ func verdict(colour, rest string) *regexp.Regexp {
 func TestMergeWithoutYesSaysWhatItWouldDo(t *testing.T) {
 	t.Parallel()
 	r := repo(t)
-	before := r.Git("rev-parse", "main")
+	before := r.RunGit("rev-parse", "main")
 	branch(r, "one", "b.txt", "b\n")
 	var out strings.Builder
 	if code := gate(r.Dir, &out, passes("check")).Run([]string{"one"}, Options{Merge: true}); code != 0 {
 		t.Fatalf("exit %d; want 0:\n%s", code, out.String())
 	}
-	if after := r.Git("rev-parse", "main"); after != before || !strings.Contains(out.String(), "add -yes to merge") {
+	if after := r.RunGit("rev-parse", "main"); after != before || !strings.Contains(out.String(), "add -yes to merge") {
 		t.Fatalf("main %s -> %s; output:\n%s", before, after, out.String())
 	}
 }
@@ -216,7 +216,7 @@ func TestBranchThatDoesNotApplyIsLeftOut(t *testing.T) {
 	if code != 1 || !strings.Contains(out.String(), "left out, rebase onto main and gate again: clash") {
 		t.Fatalf("exit %d; want 1 naming clash:\n%s", code, out.String())
 	}
-	if got := r.Git("log", "-1", "--format=%s", "main"); got != "Change b.txt" {
+	if got := r.RunGit("log", "-1", "--format=%s", "main"); got != "Change b.txt" {
 		t.Fatalf("main's tip = %q; want the branch that applied merged", got)
 	}
 }
@@ -233,7 +233,7 @@ func TestMainMovingDuringTheGateBlocksTheMerge(t *testing.T) {
 	if code := gate(r.Dir, &out, race).Run([]string{"one"}, Options{Merge: true, Yes: true}); code != 1 {
 		t.Fatalf("exit %d; want 1:\n%s", code, out.String())
 	}
-	if got := r.Git("log", "-1", "--format=%s", "main"); got != "Meanwhile" || !strings.Contains(out.String(), "moved") {
+	if got := r.RunGit("log", "-1", "--format=%s", "main"); got != "Meanwhile" || !strings.Contains(out.String(), "moved") {
 		t.Fatalf("main's tip = %q; output:\n%s", got, out.String())
 	}
 }
@@ -242,12 +242,12 @@ func TestMergesWhenBaseIsNotCheckedOut(t *testing.T) {
 	t.Parallel()
 	r := repo(t)
 	branch(r, "one", "b.txt", "b\n")
-	r.Git("switch", "--quiet", "one")
+	r.RunGit("switch", "--quiet", "one")
 	var out strings.Builder
 	if code := gate(r.Dir, &out, passes("check")).Run([]string{"one"}, Options{Merge: true, Yes: true}); code != 0 {
 		t.Fatalf("exit %d:\n%s", code, out.String())
 	}
-	if r.Git("rev-parse", "main") != r.Git("rev-parse", "one") {
+	if r.RunGit("rev-parse", "main") != r.RunGit("rev-parse", "one") {
 		t.Fatalf("main did not move to one's commit:\n%s", out.String())
 	}
 }
@@ -257,7 +257,7 @@ func TestStepThatWritesFailsTheGate(t *testing.T) {
 	t.Parallel()
 	r := repo(t)
 	branch(r, "one", "b.txt", "b\n")
-	r.Git("switch", "--quiet", "one")
+	r.RunGit("switch", "--quiet", "one")
 	writes := steps.Step{Name: "writes", Check: func(tree string) error {
 		if err := os.WriteFile(filepath.Join(tree, "go.work.sum"), []byte("sum\n"), 0o644); err != nil {
 			return err
@@ -306,13 +306,13 @@ func TestNoBranchGatesTheCurrentOneAndNeverMerges(t *testing.T) {
 	t.Parallel()
 	r := repo(t)
 	branch(r, "one", "b.txt", "b\n")
-	before := r.Git("rev-parse", "main")
-	r.Git("switch", "--quiet", "one")
+	before := r.RunGit("rev-parse", "main")
+	r.RunGit("switch", "--quiet", "one")
 	var out strings.Builder
 	if code := gate(r.Dir, &out, passes("check")).Run(nil, Options{Merge: true, Yes: true}); code != 0 {
 		t.Fatalf("exit %d:\n%s", code, out.String())
 	}
-	if after := r.Git("rev-parse", "main"); after != before || !strings.Contains(out.String(), "plus one") {
+	if after := r.RunGit("rev-parse", "main"); after != before || !strings.Contains(out.String(), "plus one") {
 		t.Fatalf("main %s -> %s; output:\n%s", before, after, out.String())
 	}
 }
@@ -380,7 +380,7 @@ func TestTheGateRunsItsStepsInAHeavySlot(t *testing.T) {
 func worktreeOf(t *testing.T, r *fixture.Repo, branch string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), branch)
-	r.Git("worktree", "add", "--quiet", path, branch)
+	r.RunGit("worktree", "add", "--quiet", path, branch)
 	real, err := filepath.EvalSymlinks(path)
 	if err != nil {
 		t.Fatal(err)
@@ -415,7 +415,7 @@ func TestAMergeRemovesTheMergedBranchesWorktrees(t *testing.T) {
 	if !strings.Contains(out.String(), "gate: removed "+one+", where one was\n") {
 		t.Errorf("the gate did not say it removed one's worktree:\n%s", out.String())
 	}
-	if list := r.Git("worktree", "list", "--porcelain"); strings.Contains(list, "branch refs/heads/one") {
+	if list := r.RunGit("worktree", "list", "--porcelain"); strings.Contains(list, "branch refs/heads/one") {
 		t.Errorf("git still lists one's worktree:\n%s", list)
 	}
 	if _, err := os.Stat(two); err != nil {
@@ -433,11 +433,11 @@ func TestAMergeKeepsTheWorktreesInUse(t *testing.T) {
 		branch(r, name, name+".txt", name+"\n")
 	}
 	locked, dirty, moved := worktreeOf(t, r, "locked"), worktreeOf(t, r, "dirty"), worktreeOf(t, r, "moved")
-	r.Git("worktree", "lock", "--reason", "claude agent a1 (pid 1)", locked)
+	r.RunGit("worktree", "lock", "--reason", "claude agent a1 (pid 1)", locked)
 	fixture.Write(t, dirty, map[string]string{"notes.txt": "not committed"})
-	r.Git("switch", "--quiet", "main-checkout")
+	r.RunGit("switch", "--quiet", "main-checkout")
 	movesOn := steps.Step{Name: "the author commits meanwhile", Check: func(string) error {
-		r.Git("-C", moved, "commit", "--quiet", "--allow-empty", "--message", "More")
+		r.RunGit("-C", moved, "commit", "--quiet", "--allow-empty", "--message", "More")
 		return nil
 	}}
 	var out strings.Builder

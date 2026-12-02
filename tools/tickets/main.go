@@ -45,7 +45,7 @@ const usage = `usage: mise run t <verb> [flags] [args]; every verb takes -json
   progress                              done and open, by gate and by sprint`
 
 func main() {
-	common, err := git.CommonDir(".")
+	common, err := git.FindCommonDir(".")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "tickets: finding the main checkout:", err)
 		os.Exit(2)

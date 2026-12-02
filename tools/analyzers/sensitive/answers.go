@@ -33,7 +33,7 @@ func (f *flow) findAnswerTypes() map[types.Type]bool {
 			visit(u.Elem())
 		}
 	}
-	for fn := range f.known.Declarations() {
+	for fn := range f.known.ListDeclarations() {
 		if slices.Contains(scope.Answers, fn.FullName()) {
 			for result := range fn.Signature().Results().Variables() {
 				if t := result.Type(); !f.holdsError(t) {

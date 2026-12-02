@@ -75,7 +75,7 @@ func run(pass *analysis.Pass) (any, error) {
 
 // check reports file's writes to the hook. typed says whether pass.TypesInfo covers file.
 func check(pass *analysis.Pass, file *ast.File, name string, typed bool) {
-	local, dot := names.Binding(file, Connector)
+	local, dot := names.FindBinding(file, Connector)
 	if local == "" && !dot {
 		return
 	}
@@ -98,7 +98,7 @@ func check(pass *analysis.Pass, file *ast.File, name string, typed bool) {
 		}
 		if typed {
 			v, ok := pass.TypesInfo.Uses[id].(*types.Var)
-			return ok && names.Full(v) == Connector+"."+Hook
+			return ok && names.FormatFull(v) == Connector+"."+Hook
 		}
 		return id.Name == Hook
 	}

@@ -44,7 +44,7 @@ var Analyzer = scope.Confine(&analysis.Analyzer{
 
 const unix = "golang.org/x/sys/unix"
 
-// refused are the names that reach standard output or error, by names.Full.
+// refused are the names that reach standard output or error, by names.FormatFull.
 var refused = map[string]bool{
 	"os.Stdout": true, "os.Stderr": true,
 	"fmt.Print": true, "fmt.Printf": true, "fmt.Println": true,
@@ -58,11 +58,11 @@ var numbered = map[string]bool{"os": true, "syscall": true, unix: true}
 const why = "which the binds send to the device's log: log through the core's logger"
 
 func run(pass *analysis.Pass) (any, error) {
-	if !scope.Under(pass.Pkg.Path(), scope.CoreRuns...) || strings.TrimSuffix(pass.Pkg.Name(), "_test") == "main" {
+	if !scope.IsUnder(pass.Pkg.Path(), scope.CoreRuns...) || strings.TrimSuffix(pass.Pkg.Name(), "_test") == "main" {
 		return nil, nil
 	}
 	for _, file := range pass.Files {
-		if !scope.CodeFile(pass, file) {
+		if !scope.IsCodeFile(pass, file) {
 			continue
 		}
 		for _, spec := range file.Imports {
@@ -74,7 +74,7 @@ func run(pass *analysis.Pass) (any, error) {
 		ast.Inspect(file, func(node ast.Node) bool {
 			switch node := node.(type) {
 			case *ast.Ident:
-				if name := names.Full(pass.TypesInfo.Uses[node]); refused[name] {
+				if name := names.FormatFull(pass.TypesInfo.Uses[node]); refused[name] {
 					pass.Reportf(node.Pos(), "%s writes to standard output or error, %s", name, why)
 				}
 			case *ast.CallExpr:
@@ -125,7 +125,7 @@ func isDescriptor(param *types.Var) bool {
 func isNamed(pass *analysis.Pass, expr ast.Expr) bool {
 	found := false
 	ast.Inspect(expr, func(node ast.Node) bool {
-		if ident, ok := node.(*ast.Ident); ok && refused[names.Full(pass.TypesInfo.Uses[ident])] {
+		if ident, ok := node.(*ast.Ident); ok && refused[names.FormatFull(pass.TypesInfo.Uses[ident])] {
 			found = true
 		}
 		return !found

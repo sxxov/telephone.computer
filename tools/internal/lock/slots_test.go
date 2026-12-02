@@ -16,8 +16,8 @@ import (
 	"telephone.computer/tools/internal/lock"
 )
 
-// slots are count heavy slots in a fresh folder, on a disk with free bytes free.
-func slots(t *testing.T, count int, free *atomic.Uint64) lock.HeavySlots {
+// makeSlots returns count heavy slots in a fresh folder, on a disk with free bytes free.
+func makeSlots(t *testing.T, count int, free *atomic.Uint64) lock.HeavySlots {
 	t.Helper()
 	return lock.HeavySlots{
 		Dir:   filepath.Join(t.TempDir(), "heavy"),
@@ -28,7 +28,7 @@ func slots(t *testing.T, count int, free *atomic.Uint64) lock.HeavySlots {
 	}
 }
 
-func plenty() *atomic.Uint64 {
+func makePlenty() *atomic.Uint64 {
 	var free atomic.Uint64
 	free.Store(100 << 30)
 	return &free
@@ -38,7 +38,7 @@ func plenty() *atomic.Uint64 {
 func TestAJobBeyondTheSlotsWaits(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		heavy := slots(t, 2, plenty())
+		heavy := makeSlots(t, 2, makePlenty())
 		first, err := heavy.Take(t.Context(), "first", nil)
 		if err != nil {
 			t.Fatal(err)
@@ -104,7 +104,7 @@ func lockByHand(t *testing.T, heavy lock.HeavySlots, i int) *os.File {
 func TestAWaiterNamesAHolderOnceItHasNamedItself(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		heavy := slots(t, 1, plenty())
+		heavy := makeSlots(t, 1, makePlenty())
 		holder := lockByHand(t, heavy, 0)
 		told := make(chan string, 10)
 		taken := make(chan *lock.Lock, 1)
@@ -138,7 +138,7 @@ func TestAWaiterNamesAHolderOnceItHasNamedItself(t *testing.T) {
 func TestAWaiterSaysAHolderStayedUnnamed(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		heavy := slots(t, 2, plenty())
+		heavy := makeSlots(t, 2, makePlenty())
 		unnamed := lockByHand(t, heavy, 0)
 		named, err := heavy.Take(t.Context(), "second", nil)
 		if err != nil {
@@ -164,7 +164,7 @@ func TestAJobWaitsForTheDiskFloor(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var free atomic.Uint64
 		free.Store(3 << 30)
-		heavy := slots(t, 3, &free)
+		heavy := makeSlots(t, 3, &free)
 		told := make(chan string, 10)
 		taken := make(chan *lock.Lock)
 		go func() {
@@ -202,7 +202,7 @@ func TestAJobWaitsForTheDiskFloor(t *testing.T) {
 func TestAStoppedWaitTakesNoSlot(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		heavy := slots(t, 1, plenty())
+		heavy := makeSlots(t, 1, makePlenty())
 		holder, err := heavy.Take(t.Context(), "holder", nil)
 		if err != nil {
 			t.Fatal(err)
@@ -228,7 +228,7 @@ func TestAStoppedWaitTakesNoSlot(t *testing.T) {
 // A process that runs in a slot, such as a gate's step, takes that one, never waiting for a second.
 func TestAJobInASlotRunsInIt(t *testing.T) {
 	t.Parallel()
-	heavy := slots(t, 0, plenty())
+	heavy := makeSlots(t, 0, makePlenty())
 	heavy.Held = "/repo/.git/heavy/slot-1.lock"
 	held, err := heavy.Take(t.Context(), "step", func(reason string) { t.Errorf("waited for %s", reason) })
 	if err != nil || held.Path != heavy.Held {

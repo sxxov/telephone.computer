@@ -24,7 +24,7 @@ var swiftFormatFinding = regexp.MustCompile(`^(.+):(\d+):\d+: (?:error|warning):
 // check:swift-format lints ios/.
 func TestSwiftFormatOnTheFixture(t *testing.T) {
 	t.Parallel()
-	if !command.Installed("swift") {
+	if !command.IsInstalled("swift") {
 		t.Fatal("swift is not on PATH; run the tests through mise")
 	}
 	lint := func(dir string) ([]baselines.Finding, error) {
@@ -32,7 +32,7 @@ func TestSwiftFormatOnTheFixture(t *testing.T) {
 		err := command.Run(t.Context(), command.Spec{Dir: dir, Stderr: &stderr}, "swift", "format", "lint", "--strict",
 			"--recursive", "--parallel", dir) // as check:swift-format
 		var failed *command.Error
-		if err != nil && (!errors.As(err, &failed) || failed.ExitCode() != 1) { // 1: it found something
+		if err != nil && (!errors.As(err, &failed) || failed.ReadExitCode() != 1) { // 1: it found something
 			return nil, fmt.Errorf("%w\n%s", err, stderr.Bytes())
 		}
 		var found []baselines.Finding
@@ -53,6 +53,6 @@ func TestSwiftFormatOnTheFixture(t *testing.T) {
 		}
 		return found, nil
 	}
-	configs := []string{fixture.Outside(t, "ios/.swift-format"), fixture.Outside(t, "ios/.swift-format-ignore")}
+	configs := []string{fixture.FindOutside(t, "ios/.swift-format"), fixture.FindOutside(t, "ios/.swift-format-ignore")}
 	fixture.Lint(t, filepath.Join("testdata", "swift-format"), driver.SlashMark, configs, lint)
 }
