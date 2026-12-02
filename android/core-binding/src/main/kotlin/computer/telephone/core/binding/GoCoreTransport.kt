@@ -36,15 +36,15 @@ class GoCoreTransport(
                 method,
                 request,
                 object : Sink {
-                    // The core calls next, then done, from one goroutine, which may change OS threads between the
-                    // two, so done must see what next wrote.
+                    // The core calls receive, then finish, from one goroutine, which may change OS threads between the
+                    // two, so finish must see what receive wrote.
                     @Volatile private var answer = ByteArray(0)
 
-                    override fun next(answer: ByteArray?) {
+                    override fun receive(answer: ByteArray?) {
                         this.answer = answer ?: ByteArray(0)
                     }
 
-                    override fun done(err: Exception?) {
+                    override fun finish(err: Exception?) {
                         if (err != null) continuation.resumeWithException(err) else continuation.resume(answer)
                     }
                 },
@@ -62,11 +62,11 @@ class GoCoreTransport(
                     method,
                     request,
                     object : Sink {
-                        override fun next(answer: ByteArray?) {
+                        override fun receive(answer: ByteArray?) {
                             trySendBlocking(answer ?: ByteArray(0))
                         }
 
-                        override fun done(err: Exception?) {
+                        override fun finish(err: Exception?) {
                             close(err)
                         }
                     },

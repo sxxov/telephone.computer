@@ -25,7 +25,7 @@ func TestAnEncodedVectorDecodesAsItWasAndCosineRanksByAngle(t *testing.T) {
 				t.Errorf("Decode(Encode(%v)) = %v", tc.a, got)
 			}
 			if got := vector.MeasureCosine(tc.a, tc.b); math.Abs(got-tc.want) > 1e-9 {
-				t.Errorf("Cosine(%v, %v) = %v, want %v", tc.a, tc.b, got, tc.want)
+				t.Errorf("MeasureCosine(%v, %v) = %v, want %v", tc.a, tc.b, got, tc.want)
 			}
 		})
 	}

@@ -41,12 +41,12 @@ type PlatformHost interface {
 
 // Sink receives a method's answers. An empty answer arrives as nil in Swift and null in Kotlin.
 type Sink interface {
-	// Next receives one encoded answer. The core calls it in order, from one goroutine at a time, and the next answer
+	// Receive takes one encoded answer. The core calls it in order, from one goroutine at a time, and the next answer
 	// waits until it returns.
-	Next(answer []byte)
-	// Done ends the method, once, after its last answer: with the error that ended it, or nil when the method returned
+	Receive(answer []byte)
+	// Finish ends the method, once, after its last answer: with the error that ended it, or nil when the method returned
 	// or the app canceled it.
-	Done(err error)
+	Finish(err error)
 }
 
 // Subscription is a running streaming method.
@@ -60,43 +60,43 @@ func NewCore(host PlatformHost) *Core {
 	return &Core{core: core.New(corev1.NewPlatformHostServiceClient(host.Call), direct.NewTransport(), whatsapp.New())}
 }
 
-// Call starts a unary method and returns at once. Its answer reaches sink.Next, then sink.Done(nil); a failure reaches
-// sink.Done alone. Nothing cancels it: a command runs to its end, whether or not the screen that sent it remains. The
-// core counts the call before Call returns, so the order the app sends lifecycle calls in decides how they meet, not
-// the order their goroutines run in.
+// Call starts a unary method and returns at once. Its answer reaches sink.Receive, then sink.Finish(nil); a failure
+// reaches sink.Finish alone. Nothing cancels it: a command runs to its end, whether or not the screen that sent it
+// remains. The core counts the call before Call returns, so the order the app sends lifecycle calls in decides how they
+// meet, not the order their goroutines run in.
 func (c *Core) Call(method string, request []byte, sink Sink) {
 	request = bytes.Clone(request)
 	ctx := c.core.TrackLifecycleCall(context.Background(), method)
 	go func() {
 		answer, err := corev1.Call(ctx, c.core, method, request)
 		if err == nil {
-			sink.Next(answer)
+			sink.Receive(answer)
 		}
-		sink.Done(err)
+		sink.Finish(err)
 	}()
 }
 
-// Subscribe starts a streaming method and returns at once. Its answers reach sink.Next until it ends or Cancel stops
-// it, and then sink.Done; a procedure that is not a streaming method, or a request that does not decode, ends it with
+// Subscribe starts a streaming method and returns at once. Its answers reach sink.Receive until it ends or Cancel stops
+// it, and then sink.Finish; a procedure that is not a streaming method, or a request that does not decode, ends it with
 // an error.
 func (c *Core) Subscribe(method string, request []byte, sink Sink) *Subscription {
 	request = bytes.Clone(request)
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() {
 		err := corev1.Subscribe(ctx, c.core, method, request, func(answer []byte) error {
-			sink.Next(answer)
+			sink.Receive(answer)
 			return nil
 		})
 		if ctx.Err() != nil {
 			err = nil // the app canceled it, and stopped listening
 		}
 		cancel()
-		sink.Done(err)
+		sink.Finish(err)
 	}()
 	return &Subscription{cancel: cancel}
 }
 
-// Cancel stops the subscription. An answer already on its way may still reach Next, and Done follows.
+// Cancel stops the subscription. An answer already on its way may still reach Receive, and Finish follows.
 func (s *Subscription) Cancel() {
 	s.cancel()
 }

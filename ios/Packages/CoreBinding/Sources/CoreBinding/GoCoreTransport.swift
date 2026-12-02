@@ -39,20 +39,20 @@ private func copyLent(_ lent: Data?) -> Data {
 /// Answer resumes a call with its one answer.
 private final class Answer: NSObject, ApiSinkProtocol, Sendable {
     private let continuation: CheckedContinuation<Data, any Error>
-    // The core calls next, then done, from one goroutine, which may change OS threads between the two, so done must
-    // see what next wrote.
+    // The core calls receive, then finish, from one goroutine, which may change OS threads between the two, so finish
+    // must see what receive wrote.
     private let answer = Mutex(Data())
 
     init(_ continuation: CheckedContinuation<Data, any Error>) {
         self.continuation = continuation
     }
 
-    func next(_ answer: Data?) {
+    func receive(_ answer: Data?) {
         let copy = copyLent(answer)
         self.answer.withLock { $0 = copy }
     }
 
-    func done(_ err: (any Error)?) {
+    func finish(_ err: (any Error)?) {
         if let err {
             continuation.resume(throwing: err)
         } else {
@@ -69,11 +69,11 @@ private final class Updates: NSObject, ApiSinkProtocol, Sendable {
         self.continuation = continuation
     }
 
-    func next(_ answer: Data?) {
+    func receive(_ answer: Data?) {
         continuation.yield(copyLent(answer))
     }
 
-    func done(_ err: (any Error)?) {
+    func finish(_ err: (any Error)?) {
         continuation.finish(throwing: err)
     }
 }

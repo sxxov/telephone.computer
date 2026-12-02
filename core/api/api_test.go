@@ -30,8 +30,8 @@ type event struct {
 // sink is a Sink as the apps implement it, recording the core's calls in order.
 type sink chan event
 
-func (s sink) Next(answer []byte) { s <- event{answer: answer} }
-func (s sink) Done(err error)     { s <- event{done: true, err: err} }
+func (s sink) Receive(answer []byte) { s <- event{answer: answer} }
+func (s sink) Finish(err error)      { s <- event{done: true, err: err} }
 
 // await returns the sink's next event, or false when none comes. In a synctest bubble the deadline passes as soon as
 // every goroutine waits, so a core that never answers fails the test at once.
