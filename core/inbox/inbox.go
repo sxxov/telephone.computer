@@ -11,8 +11,8 @@ import (
 
 // Service is InboxService over what its reads return. Its methods are safe to call concurrently.
 type Service struct {
-	// UnimplementedInboxService fails each method whose machinery is not built yet with errors.ErrUnsupported, so an
-	// app sees the gap at once; each method gains its own definition here when its machinery lands.
+	// UnimplementedInboxService fails each method Service does not define with errors.ErrUnsupported, so an app sees
+	// the gap at once.
 	corev1.UnimplementedInboxService
 	// loadStore returns core.sqlite, or the lifecycle's ErrNotStarted before Start.
 	loadStore func() (*store.Store, error)

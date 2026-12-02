@@ -23,8 +23,8 @@ var errNotListed = errors.New("observe contacts: the network did not list the co
 
 // Service is ContactService over what its reads return. Its methods are safe to call concurrently.
 type Service struct {
-	// UnimplementedContactService fails each method whose machinery is not built yet with errors.ErrUnsupported, so an
-	// app sees the gap at once; each method gains its own definition here when its machinery lands.
+	// UnimplementedContactService fails each method Service does not define with errors.ErrUnsupported, so an app sees
+	// the gap at once.
 	corev1.UnimplementedContactService
 	// loadStore returns core.sqlite, or the lifecycle's ErrNotStarted before Start.
 	loadStore func() (*store.Store, error)

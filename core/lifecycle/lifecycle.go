@@ -56,8 +56,8 @@ var (
 // Service is LifecycleService, and the core's state between the OS's lifecycle calls. A call has the turn for its
 // whole run, so the core runs one at a time. Its methods are safe to call concurrently.
 type Service struct {
-	// UnimplementedLifecycleService fails each method whose machinery is not built yet with errors.ErrUnsupported, so
-	// an app sees the gap at once; each method gains its own definition here when its machinery lands.
+	// UnimplementedLifecycleService fails each method Service does not define with errors.ErrUnsupported, so an app sees
+	// the gap at once.
 	corev1.UnimplementedLifecycleService
 	// host is the app, which answers what only it can do: its keychain and its time zone. Sign-in is its first caller.
 	host    corev1.PlatformHostService

@@ -10,8 +10,8 @@ description: Serve a core API service (a `service` in schema/core/v1) from its o
    `mise run gen`: `corev1.Services` gains a field and the generator an `Unimplemented<Name>Service`, which the root
    sets until the package exists.
 2. Create `core/<name>/<name>.go`: the package doc says what the service serves; `Service` embeds the
-   `Unimplemented<Name>Service`, so a method not built yet fails with `errors.ErrUnsupported`; one field per read it
-   needs, as a function value (`func() (*store.Store, error)`), never the lifecycle itself.
+   `Unimplemented<Name>Service`, so a method it does not define fails with `errors.ErrUnsupported`; one field per
+   read it needs, as a function value (`func() (*store.Store, error)`), never the lifecycle itself.
 3. Write `New`, taking those reads and a `*slog.Logger` if it logs, in the order the struct holds them.
 4. Put the methods in files named for what they carry (`core/account/link.go` for linking), never a file per kind of
    declaration. A read's error goes back untouched: before Start it is the lifecycle's `ErrNotStarted`, which the app
@@ -25,8 +25,8 @@ description: Serve a core API service (a `service` in schema/core/v1) from its o
 7. Add `core/<name>/**` to the `services` depguard rule in `.golangci.yml`, with a deny line for its path: proposal
    0030 sanctions this edit, which only extends the rule. Add the package's word to `tools/lint/packages.txt`.
 8. Test each file beside it by the `add-test` recipe: hand `New` reads over a store or bridge the test opens, without
-   Start. A test that needs two services is a flow, in `core/flows/<flow>/` through `Core.Services`; until that tree
-   exists (agents.md, Not built yet), it goes in `core/core_test.go`, from where it moves when the tree lands.
+   Start. A test that needs two services is a flow, in `core/flows/<flow>/` through `Core.Services`;
+   while agents.md lists that tree as unbuilt, the test goes in `core/core_test.go`.
 9. Add the package's row to the layout table in `docs/architecture/rfc-v3.md` section 5.2, and change nothing else
    there: the RFC is locked, and the table lists each package.
 

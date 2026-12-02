@@ -13,8 +13,8 @@ import (
 
 // Service is AccountService over the bridge its loadBridge returns. Its methods are safe to call concurrently.
 type Service struct {
-	// UnimplementedAccountService fails each method whose machinery is not built yet with errors.ErrUnsupported, so an
-	// app sees the gap at once; each method gains its own definition here when its machinery lands.
+	// UnimplementedAccountService fails each method Service does not define with errors.ErrUnsupported, so an app sees
+	// the gap at once.
 	corev1.UnimplementedAccountService
 	// loadBridge returns the network's bridge, or the lifecycle's ErrNotStarted while there is none.
 	loadBridge func() (*bridgev2.Bridge, error)

@@ -9,8 +9,8 @@ import (
 	proto "google.golang.org/protobuf/proto"
 )
 
-// Services is every service of this package, a field each, which Call and Subscribe dispatch to. The core sets each
-// field to its service's package, or to the service's Unimplemented stub until that package exists.
+// Services is every service of this package, a field each, which Call and Subscribe dispatch to.
+// The core sets each field to its service's package, or to the service's Unimplemented stub.
 type Services struct {
 	Account    AccountService
 	Inbox      InboxService
@@ -404,8 +404,8 @@ func Call(ctx context.Context, services *Services, procedure string, request []b
 	return nil, fmt.Errorf("%w %s", ErrUnknownProcedure, procedure)
 }
 
-// Subscribe runs a streaming method of services, passing each encoded update to send, and returns when the method
-// does.
+// Subscribe runs a streaming method of services, passing each encoded update to send,
+// and returns when the method does.
 func Subscribe(ctx context.Context, services *Services, procedure string, request []byte, send func([]byte) error) error {
 	switch procedure {
 	case AccountServiceObserveLoginProcedure:

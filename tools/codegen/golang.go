@@ -180,9 +180,8 @@ func writeObservedResponses(g *protogen.GeneratedFile, a *api, streams []*protog
 // streaming methods.
 func writeInterfaces(g *protogen.GeneratedFile, services []*protogen.Service) (unary, streams []*protogen.Method) {
 	ctx := g.QualifiedGoIdent(goContext.Ident("Context"))
-	g.P("// Services is every service of this package, a field each, which Call and Subscribe dispatch to.",
-		" The core sets each")
-	g.P("// field to its service's package, or to the service's Unimplemented stub until that package exists.")
+	g.P("// Services is every service of this package, a field each, which Call and Subscribe dispatch to.")
+	g.P("// The core sets each field to its service's package, or to the service's Unimplemented stub.")
 	g.P("type Services struct {")
 	for _, s := range services {
 		g.P(formatServiceField(s), " ", s.GoName)
@@ -266,9 +265,8 @@ func writeEntrypoints(g *protogen.GeneratedFile, unary, streams []*protogen.Meth
 	g.P("return nil, ", goFmt.Ident("Errorf"), "(\"%w %s\", ErrUnknownProcedure, procedure)")
 	g.P("}")
 	g.P()
-	g.P("// Subscribe runs a streaming method of services, passing each encoded update to send, and returns",
-		" when the method")
-	g.P("// does.")
+	g.P("// Subscribe runs a streaming method of services, passing each encoded update to send,")
+	g.P("// and returns when the method does.")
 	g.P("func Subscribe(ctx ", ctx, ", services *Services, procedure string, request []byte,",
 		" send func([]byte) error) error {")
 	g.P("switch procedure {")
