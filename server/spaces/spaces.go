@@ -26,7 +26,7 @@ import (
 
 // ErrSelectAll is why Unassign refuses while the caller's Select All is on in the Space. Taking a chat out of Select
 // All leaves the caller's other chats assigned one by one (RFC §7.6, C55), and until devices register the caller's
-// chats (ChatService.RegisterChats) the server has none to list, so for now the caller turns Select All off first.
+// chats (ChatService.RegisterChats) the server has none to list, so the caller turns Select All off first.
 var ErrSelectAll = errors.New("the caller's Select All shares every chat of theirs in that Space: turn it off, then " +
 	"take chats out")
 
