@@ -9,6 +9,7 @@ import (
 	"time"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
+	"telephone.computer/core/harness/backend"
 	"telephone.computer/core/store"
 	"telephone.computer/shared/harness/templates"
 	"telephone.computer/shared/tokenizer/rebuild"
@@ -73,7 +74,7 @@ func startSearchRebuild(t *testing.T, count int) (*Core, *sql.DB) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := errors.Join(s.Write(ctx, seedHistory("alice", make([]time.Time, count)...)), s.Close()); err != nil {
+	if err := errors.Join(s.Write(ctx, backend.SeedHistory("alice", make([]time.Time, count)...)), s.Close()); err != nil {
 		t.Fatal(err)
 	}
 

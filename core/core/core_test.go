@@ -198,7 +198,7 @@ func TestObserveTimelineEndsARunsDayInTheHostsZone(t *testing.T) {
 					t.Error(err)
 				}
 			})
-			if err := s.Write(t.Context(), seedHistory("bob", midnight.Add(-time.Minute), midnight)); err != nil {
+			if err := s.Write(t.Context(), backend.SeedHistory("bob", midnight.Add(-time.Minute), midnight)); err != nil {
 				t.Fatal(err)
 			}
 

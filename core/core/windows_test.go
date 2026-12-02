@@ -1,13 +1,10 @@
 package core
 
 import (
-	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"net/http"
 	"slices"
-	"strconv"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -19,7 +16,6 @@ import (
 	"telephone.computer/core/harness/app"
 	"telephone.computer/core/harness/backend"
 	"telephone.computer/core/harness/network"
-	coredb "telephone.computer/core/store/gen"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/harness/stub"
 	"telephone.computer/shared/harness/templates"
@@ -74,32 +70,6 @@ func answerStates(n int, failLast bool, sentAt time.Time, answers []*apiv1.Uploa
 		out = append(out, e)
 	}
 	return out, nil
-}
-
-// seedHistory writes an account, the chat keyed backend.ChatKey, and one message from sender sent at each of at, M1
-// first, which are history to the chat's first plan. The account's own id is unset, as the core leaves it until its
-// bridge records one, so the window names none (core/sync's tests cover one that does).
-func seedHistory(sender string, at ...time.Time) func(*coredb.Queries) error {
-	return func(q *coredb.Queries) error {
-		ctx := context.Background()
-		account, err := q.ReadAccount(ctx, coredb.ReadAccountParams{Network: "testnet", LoginID: "l"})
-		if err != nil {
-			return err
-		}
-		chat, err := q.UpsertChat(ctx, coredb.UpsertChatParams{Key: backend.ChatKey, AccountID: account,
-			Capabilities: "{}"})
-		if err != nil {
-			return err
-		}
-		for i, sent := range at {
-			if _, err := q.InsertMessage(ctx, coredb.InsertMessageParams{ChatID: chat, Sender: sender, Text: "hi",
-				SourceID: sql.NullString{String: "M" + strconv.Itoa(i+1), Valid: true}, SortTs: sent.UnixMilli(),
-				Status: corev1.MessageStatus_MESSAGE_STATUS_DELIVERED}); err != nil {
-				return err
-			}
-		}
-		return nil
-	}
 }
 
 // pending asks for the window again in a minute.
@@ -185,7 +155,7 @@ func TestTheLifecycleDrivesTheMemoryWindows(t *testing.T) {
 				if _, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir(), ServerUrl: url}); err != nil {
 					t.Fatal(errors.Join(err, endCore(c, br)))
 				}
-				errs := []error{c.store.Load().Write(t.Context(), seedHistory("alice", sentAt))}
+				errs := []error{c.store.Load().Write(t.Context(), backend.SeedHistory("alice", sentAt))}
 				for _, s := range tc.steps {
 					time.Sleep(time.Until(a.start.Add(s.at)))
 					errs = append(errs, s.run(c, a, b))
@@ -226,7 +196,7 @@ func TestAWakesPassLeavesTheTurnFree(t *testing.T) {
 		if _, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: dir, ServerUrl: backend.Server}); err != nil {
 			t.Fatal(errors.Join(err, endCore(c, br)))
 		}
-		errs := []error{c.store.Load().Write(t.Context(), seedHistory("alice", sentAt))}
+		errs := []error{c.store.Load().Write(t.Context(), backend.SeedHistory("alice", sentAt))}
 		woken := make(chan error, 1)
 		// A doorbell that names no login runs the pass at once.
 		go func() { woken <- wake(c, formatDoorbellPayload(""), time.Minute) }()
