@@ -151,6 +151,10 @@ places:
   # own fixture files, which is where those enter.
   harness: [core/harness, server/harness, shared/harness]
 
+  # The homes of behaviour tests, one per side (proposal 0029): each flow's tests drive it through the public API, so
+  # they name no file beside them.
+  flows: [core/flows]
+
   # The packages where a call or a deferred job enters and a panic fails exactly that one unit (RFC §7.4): the only
   # product code whose recover() the catchall audit admits. A package joins in a reviewed commit, with a test that its
   # log keeps a panic's type and frames but never its value, and the security engineer's review. Connect and net/http
@@ -285,10 +289,6 @@ analyzers:
         text: ^"ios/(gen/custom_rules\.yml)?"
         why: SwiftLint lints from ios/, where .swiftlint.yml reads the rules tools/cmd/generate writes to ios/gen; the
           generator writes lint.yml's paths from there
-      - path: tools/lint/layout/layout_test.go
-        text: ^"(core/flows|server/flows|server/system)"
-        why: proposal 0029's homes of behaviour tests, whose tests name no file beside them, are not in the tree yet,
-          and lint.yml names only what is; they move here with core/flows (V2-131)
       - path: tools/lint/layout/layout_test.go
         text: ^"schema/"
         why: protoc names a schema file from schema/, the root mise run gen gives it

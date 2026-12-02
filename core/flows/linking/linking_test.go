@@ -1,4 +1,4 @@
-package whatsapp_test
+package linking_test
 
 import (
 	"context"
@@ -11,6 +11,9 @@ import (
 	"telephone.computer/core/networks/whatsapp"
 	"telephone.computer/shared/canon"
 )
+
+// user is the account the fake's phone pairs the core to.
+const user = "15550000001"
 
 // The core links WhatsApp by pairing code through the generic login steps alone, as the apps' one set of login
 // screens will: the flow comes from LoginFlows, the number goes in through SubmitLoginStep, the code the phone's owner

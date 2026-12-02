@@ -157,6 +157,10 @@ var Cgo = listPlacePackages("cgo")
 // Harness are the harness trees, which alone hold the tests' shared helpers (lint.yml's place harness).
 var Harness = listPlacePackages("harness")
 
+// Flows are the homes of behaviour tests, one per side, whose tests drive a flow through the public API (lint.yml's
+// place flows).
+var Flows = listPlacePackages("flows")
+
 // Sinks are the packages that print or keep what they are given, each with the packages inside it (IsUnder): fmt, log
 // and log/slog; errors, whose errors' text is what they were given; Sentry's client; zerolog, bridgev2's logger,
 // which the core reaches through each login's Log; and exzerolog, mautrix's helpers for zerolog, which fill the arrays

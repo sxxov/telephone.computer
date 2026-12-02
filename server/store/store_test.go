@@ -1,17 +1,22 @@
 package store_test
 
 import (
+	"context"
 	"database/sql"
+	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	serverv1 "telephone.computer/server/gen/server/v1"
+	"telephone.computer/server/harness/disk"
 	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
+	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/harness/templates"
 )
 
@@ -143,5 +148,138 @@ func TestASecondBootAppliesNothing(t *testing.T) {
 	if first.Migrated != 2 || first.Applied == 0 || second.Migrated != 2 || second.Applied != 0 {
 		t.Fatalf("boots migrated %d files applying %d, then %d applying %d; want 2 files, then nothing applied",
 			first.Migrated, first.Applied, second.Migrated, second.Applied)
+	}
+}
+
+// keep erases nothing: the boots that pass it have no deleted user.
+var keep store.Erase = func(context.Context, string) error { return errors.New("no user is deleted here") }
+
+const (
+	deleted = "00000000-0000-4000-8000-00000000000d"
+	never   = "00000000-0000-4000-8000-00000000000e" // deleted, but no restore brought their file back
+	kept    = "00000000-0000-4000-8000-00000000000f"
+)
+
+// prepareDeletedVolume makes dir a data directory as a restore leaves it: control.db logs two deleted users, and the
+// tenant files of one of them and of a user who was not deleted are back.
+func prepareDeletedVolume(ctx context.Context, dir string) error {
+	return disk.Volume{Users: []string{deleted, kept}, Deleted: []string{deleted, never}}.Build(ctx, dir)
+}
+
+// The boot erases the file a restore brought back of a deleted user, and only theirs, before it migrates the rest.
+func TestABootErasesWhatARestoreBroughtBackOfADeletedUser(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	if err := prepareDeletedVolume(t.Context(), dir); err != nil {
+		t.Fatal(err)
+	}
+	var erased []string
+	data, err := store.Open(t.Context(), dir, boot, func(_ context.Context, user string) error {
+		erased = append(erased, user)
+		return os.Remove(store.FormatTenantFilePath(dir, user))
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = data.Close() })
+	if !slices.Equal(erased, []string{deleted}) || data.Erased != 1 || data.Migrated != 1 {
+		t.Fatalf("the boot erased %q (%d files), migrating %d; want %s's file alone, then 1 file", erased, data.Erased,
+			data.Migrated, deleted)
+	}
+	if _, err := os.Stat(store.FormatTenantFilePath(dir, kept)); err != nil {
+		t.Errorf("the file of a user who was not deleted: %v", err)
+	}
+	if !slices.Equal(data.Unfinished, []string{deleted, never}) {
+		t.Errorf("the boot reads the unfinished erasures as %q; want both deletions', whose steps no one ran", data.Unfinished)
+	}
+}
+
+// A deleted user's file the boot cannot erase fails it before it serves, so the next boot erases it.
+func TestABootThatCannotEraseADeletedUsersFileFails(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	if err := prepareDeletedVolume(t.Context(), dir); err != nil {
+		t.Fatal(err)
+	}
+	_, err := store.Open(t.Context(), dir, boot, func(context.Context, string) error { return errors.New("bucket down") })
+	if err == nil {
+		t.Fatal("the boot served with a deleted user's file in place")
+	}
+}
+
+// A deleted row's bytes leave a tenant file: each page that held them is zeroed as it is freed (secure_delete), so the
+// WAL takes zeroed pages alone, and the file once they are checkpointed into it. The text is longer than a page, so
+// it spills onto overflow pages, which secure_delete=fast would free as they were. The file holds the text first, from
+// a checkpoint, so the scan is seen to find it; the file stays open from the delete to the WAL's scan.
+func TestADeletedRowLeavesTheTenantFileAndItsWAL(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "tenant.db")
+	f, err := store.OpenTenant(t.Context(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Closing checkpoints the WAL into the file, and removes it.
+	if err := errors.Join(disk.AddRows(t.Context(), f, strings.Repeat(sink.Sentinel+" ", 200)), f.Close()); err != nil {
+		t.Fatal(err)
+	}
+	if _, held, err := sink.FindSentinelInFile(path); err != nil || !held {
+		t.Fatalf("the file holds none of the row to begin with (%v)", err)
+	}
+	if f, err = store.OpenTenant(t.Context(), path); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Write(t.Context(), func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(t.Context(), "DELETE FROM rows")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	wal, _ := store.ListSideFiles(path)
+	if form, held, err := sink.FindSentinelInFile(wal); err != nil || held {
+		t.Errorf("the WAL holds the deleted row (%s), %v", form, err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if form, held, err := sink.FindSentinelInFile(path); err != nil || held {
+		t.Errorf("after a checkpoint, the file holds the deleted row (%s), %v", form, err)
+	}
+}
+
+// A row written and deleted while the file stays open leaves the WAL only once it is checkpointed: secure_delete zeroes
+// the pages the delete writes, and the WAL keeps the insert's frames before them until a checkpoint (database's
+// Checkpoint), which copies the zeroed pages into the file and truncates the WAL.
+func TestACheckpointTakesADeletedRowsFramesFromTheWAL(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "tenant.db")
+	f, err := store.OpenTenant(t.Context(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := f.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	if err := disk.AddRows(t.Context(), f, strings.Repeat(sink.Sentinel+" ", 200)); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Write(t.Context(), func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(t.Context(), "DELETE FROM rows")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	wal, _ := store.ListSideFiles(path)
+	if _, held, err := sink.FindSentinelInFile(wal); err != nil || !held {
+		t.Fatalf("before the checkpoint, the WAL holds none of the deleted row (%v)", err)
+	}
+	if err := f.Checkpoint(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{path, wal} {
+		if form, held, err := sink.FindSentinelInFile(p); err != nil || held {
+			t.Errorf("after the checkpoint, %s holds the deleted row (%s), %v", p, form, err)
+		}
 	}
 }
