@@ -91,14 +91,14 @@ func collect(dir string, graph *checker.Graph) ([]baselines.Finding, error) {
 	for i, item := range all {
 		findings[i] = item.finding
 	}
-	return baselines.Unique(findings), errors.Join(errs...) // a package and its test variant share files
+	return baselines.MergeDuplicates(findings), errors.Join(errs...) // a package and its test variant share files
 }
 
 // scope names the top-level declaration that holds pos, in whichever of the package's files holds it.
 func scope(pkg *packages.Package, pos token.Pos) string {
 	for _, file := range pkg.Syntax {
 		if file.FileStart <= pos && pos <= file.FileEnd {
-			return baselines.Scope(file, pos)
+			return baselines.FindScope(file, pos)
 		}
 	}
 	return ""

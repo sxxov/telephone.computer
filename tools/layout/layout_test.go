@@ -119,7 +119,7 @@ func holdToBaseline(t *testing.T, ran []string, found []baselines.Finding) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, problem := range file.RuleProblems(rules) {
+	for _, problem := range file.CheckRules(rules) {
 		t.Errorf("%s: %s", baselineFile, problem)
 	}
 	if err := scope.Lint.CheckRules("layout", rules); err != nil {

@@ -10,21 +10,21 @@ import (
 	"telephone.computer/tools/baselines"
 )
 
-func key(rule, file, scope string) baselines.Key {
+func makeKey(rule, file, scope string) baselines.Key {
 	return baselines.Key{Rule: rule, File: file, Scope: scope}
 }
 
-func finding(k baselines.Key) baselines.Finding {
+func makeFinding(k baselines.Key) baselines.Finding {
 	return baselines.Finding{Key: k, Pos: k.File + ":1:1"}
 }
 
 // A repeat is the same rule's message at the same position; a different rule or message there is another finding.
 func TestUnique(t *testing.T) {
 	t.Parallel()
-	a := baselines.Finding{Key: key("sizes", "a.go", "F"), Pos: "a.go:1:1", Message: "m"}
+	a := baselines.Finding{Key: makeKey("sizes", "a.go", "F"), Pos: "a.go:1:1", Message: "m"}
 	otherRule, otherMessage, otherPos := a, a, a
 	otherRule.Rule, otherMessage.Message, otherPos.Pos = "catchall", "n", "a.go:2:1"
-	got := baselines.Unique([]baselines.Finding{a, otherRule, a, otherMessage, otherPos, otherRule})
+	got := baselines.MergeDuplicates([]baselines.Finding{a, otherRule, a, otherMessage, otherPos, otherRule})
 	if want := []baselines.Finding{a, otherRule, otherMessage, otherPos}; !slices.Equal(got, want) {
 		t.Fatalf("Unique = %v, want %v", got, want)
 	}
@@ -37,8 +37,8 @@ func TestParseAndFormat(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []baselines.Entry{
-		{Key: key("networks", "shared/canon/canon.go", "CanonicalID"), Count: 2},
-		{Key: key("sizes", "core/a.go", ""), Count: 1},
+		{Key: makeKey("networks", "shared/canon/canon.go", "CanonicalID"), Count: 2},
+		{Key: makeKey("sizes", "core/a.go", ""), Count: 1},
 	}
 	if !slices.Equal(file.Entries, want) || !slices.Equal(file.Rules, []string{"sizes", "networks"}) {
 		t.Fatalf("Parse = %v, want rules [sizes networks] and %v", file, want)
@@ -69,22 +69,22 @@ func TestParseRejects(t *testing.T) {
 }
 
 func TestCompare(t *testing.T) {
-	a, b, c := key("r", "a.go", "F"), key("r", "b.go", "G"), key("r", "c.go", "H")
+	a, b, c := makeKey("r", "a.go", "F"), makeKey("r", "b.go", "G"), makeKey("r", "c.go", "H")
 	entries := []baselines.Entry{{Key: a, Count: 1}, {Key: b, Count: 2}}
 	t.Run("as listed", func(t *testing.T) {
-		over, stale := baselines.Compare(entries, []baselines.Finding{finding(a), finding(b), finding(b)})
+		over, stale := baselines.Compare(entries, []baselines.Finding{makeFinding(a), makeFinding(b), makeFinding(b)})
 		if len(over) != 0 || len(stale) != 0 {
 			t.Fatalf("over %v, stale %v; want neither", over, stale)
 		}
 	})
 	t.Run("a new finding fails, with every finding of its key", func(t *testing.T) {
-		over, _ := baselines.Compare(entries, []baselines.Finding{finding(a), finding(a), finding(b), finding(b), finding(c)})
+		over, _ := baselines.Compare(entries, []baselines.Finding{makeFinding(a), makeFinding(a), makeFinding(b), makeFinding(b), makeFinding(c)})
 		if len(over) != 3 || over[0].Key != a || over[2].Key != c {
 			t.Fatalf("over = %v, want a's two findings and c's", over)
 		}
 	})
 	t.Run("a fixed finding leaves a stale entry", func(t *testing.T) {
-		_, stale := baselines.Compare(entries, []baselines.Finding{finding(b)})
+		_, stale := baselines.Compare(entries, []baselines.Finding{makeFinding(b)})
 		if want := []baselines.Entry{{Key: a, Count: 0}, {Key: b, Count: 1}}; !slices.Equal(stale, want) {
 			t.Fatalf("stale = %v, want %v", stale, want)
 		}
@@ -92,33 +92,33 @@ func TestCompare(t *testing.T) {
 }
 
 func TestShrinkNeverGrows(t *testing.T) {
-	a, b, c := key("r", "a.go", "F"), key("r", "b.go", "G"), key("r", "c.go", "H")
+	a, b, c := makeKey("r", "a.go", "F"), makeKey("r", "b.go", "G"), makeKey("r", "c.go", "H")
 	entries := []baselines.Entry{{Key: a, Count: 1}, {Key: b, Count: 3}}
-	got := baselines.Shrink(entries, []baselines.Finding{finding(a), finding(a), finding(b), finding(c)})
+	got := baselines.Shrink(entries, []baselines.Finding{makeFinding(a), makeFinding(a), makeFinding(b), makeFinding(c)})
 	if want := []baselines.Entry{{Key: a, Count: 1}, {Key: b, Count: 1}}; !slices.Equal(got, want) {
 		t.Fatalf("Shrink = %v, want %v", got, want)
 	}
 }
 
 func TestGrown(t *testing.T) {
-	a, b, c, d := key("r", "a.go", "F"), key("r", "b.go", "G"), key("r", "c.go", "H"), key("new", "d.go", "I")
+	a, b, c, d := makeKey("r", "a.go", "F"), makeKey("r", "b.go", "G"), makeKey("r", "c.go", "H"), makeKey("new", "d.go", "I")
 	prev := baselines.File{Rules: []string{"r"}, Entries: []baselines.Entry{{Key: a, Count: 2}, {Key: b, Count: 1}}}
 	next := baselines.File{Rules: []string{"r", "new"}, Entries: []baselines.Entry{
 		{Key: a, Count: 1}, {Key: b, Count: 2}, {Key: c, Count: 1}, {Key: d, Count: 3},
 	}}
 	// b grew and c is new, and d grew too: a rule landing now lands with no entry.
-	if got, want := baselines.Grown(prev, next), next.Entries[1:4]; !slices.Equal(got, want) {
+	if got, want := baselines.FindGrown(prev, next), next.Entries[1:4]; !slices.Equal(got, want) {
 		t.Fatalf("Grown = %v, want %v", got, want)
 	}
 	shrunk := baselines.File{Rules: prev.Rules, Entries: prev.Entries[:1]}
-	if got := baselines.Grown(prev, shrunk); len(got) != 0 {
+	if got := baselines.FindGrown(prev, shrunk); len(got) != 0 {
 		t.Fatalf("Grown on a shrink = %v, want none", got)
 	}
 }
 
 func TestRuleProblems(t *testing.T) {
 	file := baselines.File{Rules: []string{"kept", "gone"}}
-	problems := file.RuleProblems([]string{"kept", "added"})
+	problems := file.CheckRules([]string{"kept", "added"})
 	if len(problems) != 1 || !strings.Contains(problems[0], "gone is") {
 		t.Fatalf("RuleProblems = %q, want one for the gone rule alone: an unlisted rule holds no old finding", problems)
 	}
@@ -146,11 +146,11 @@ func Plain() { fmt.Println("in plain") }
 	for text, want := range map[string]string{
 		`"fmt"`: "import", "1, 2": "limit", "struct{}": "T", "in method": "T.Method", "in plain": "Plain",
 	} {
-		if got := baselines.Scope(file, at(text)); got != want {
+		if got := baselines.FindScope(file, at(text)); got != want {
 			t.Errorf("Scope at %s = %q, want %q", text, got, want)
 		}
 	}
-	if got := baselines.Scope(file, file.Package); got != "" {
+	if got := baselines.FindScope(file, file.Package); got != "" {
 		t.Errorf("Scope at the package clause = %q, want none", got)
 	}
 }

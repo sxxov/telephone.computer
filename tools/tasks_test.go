@@ -469,7 +469,7 @@ func oneLiners(tasks map[string]mise.Task) []problem {
 // varsRules hold every task, reading its run lines and env table with [vars] filled in; each runs on the repository's
 // tasks and on testdata/tasks's.
 var varsRules = []func(vars map[string]string, tasks map[string]mise.Task) []problem{
-	heavyJobsTakeASlot, varsFilledIn, appBuildsReadTheirServer,
+	heavyJobsTakeASlot, varsFilledIn, checkAppBuildsReadTheirServer,
 }
 
 // varsReference is a template a task's run line or env value names [vars] by, which mise renders when the task runs.
@@ -725,7 +725,7 @@ func TestTaskRulesOnTheFixture(t *testing.T) {
 		if err != nil {
 			return nil, err
 		}
-		ids, err := appIDsHeld(vars, file)
+		ids, err := checkAppIDsHeld(vars, file)
 		if err != nil {
 			return nil, err
 		}

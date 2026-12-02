@@ -73,15 +73,15 @@ type appStep struct {
 	writes, builds, installs, reads, deletes bool
 }
 
-// appSteps are what words, a command's, do to the apps' products, and the problem with how they name them, if any. A
-// word counts without the quotes around it.
-func appSteps(words []string) ([]appStep, string) {
-	words = unquoted(words)
+// parseAppSteps are what words, a command's, do to the apps' products, and the problem with how they name them, if any.
+// A word counts without the quotes around it.
+func parseAppSteps(words []string) ([]appStep, string) {
+	words = stripQuotes(words)
 	if len(words) > 0 && words[0] == "rm" {
 		return deleteSteps(words[1:]), ""
 	}
 	if adb := slices.IndexFunc(words, func(word string) bool { return filepath.Base(word) == "adb" }); adb >= 0 {
-		return adbSteps(words[adb+1:])
+		return parseADBSteps(words[adb+1:])
 	}
 	program := slices.IndexFunc(words, func(word string) bool {
 		return slices.Contains([]string{"xcodebuild", "gradle", "gradlew"}, filepath.Base(word)) ||
@@ -93,9 +93,9 @@ func appSteps(words []string) ([]appStep, string) {
 	args := words[program+1:]
 	switch filepath.Base(words[program]) {
 	case "xcodebuild":
-		return xcodebuildSteps(args)
+		return parseXcodebuildSteps(args)
 	case "gradle", "gradlew":
-		return gradleSteps(args)
+		return parseGradleSteps(args)
 	}
 	var steps []appStep
 	var msgs []string
@@ -106,7 +106,7 @@ func appSteps(words []string) ([]appStep, string) {
 				"as it is")
 		case !strings.HasPrefix(arg, "-"):
 			steps = append(steps, appStep{product: arg, reads: true})
-		case !slices.Contains(readerFlags, flagName(arg)):
+		case !slices.Contains(readerFlags, parseFlagName(arg)):
 			msgs = append(msgs, "passes "+arg+" to tools/https, which may then pass a product it refuses: pass "+
 				"it -dev, -verbose or -yes alone")
 		}
@@ -129,9 +129,10 @@ func deleteSteps(args []string) []appStep {
 	return steps
 }
 
-// adbSteps are what adb does with args to the Android app: installs each variant's APK (apks) it names after an install
-// word (adbInstalls), as a build of that variant. Any other file it installs is a problem: no read names its product.
-func adbSteps(args []string) ([]appStep, string) {
+// parseADBSteps are what adb does with args to the Android app: installs each variant's APK (apks) it names after an
+// install word (adbInstalls), as a build of that variant. Any other file it installs is a problem: no read names its
+// product.
+func parseADBSteps(args []string) ([]appStep, string) {
 	at := slices.IndexFunc(args, func(arg string) bool { return slices.Contains(adbInstalls, arg) })
 	if at < 0 {
 		return nil, ""
@@ -155,8 +156,8 @@ func adbSteps(args []string) ([]appStep, string) {
 // or quote inside it can turn it into another flag, -dev for one.
 var literal = regexp.MustCompile(`^[\w./=-]+$`)
 
-// unquoted are words with the quotes around each trimmed, as the shell passes them on.
-func unquoted(words []string) []string {
+// stripQuotes are words with the quotes around each trimmed, as the shell passes them on.
+func stripQuotes(words []string) []string {
 	words = slices.Clone(words)
 	for i, word := range words {
 		words[i] = strings.Trim(word, `"'`)
@@ -164,16 +165,16 @@ func unquoted(words []string) []string {
 	return words
 }
 
-// flagName is the name of the flag arg sets, as Go's flag package reads it: without its dashes and any =value.
-func flagName(arg string) string {
+// parseFlagName is the name of the flag arg sets, as Go's flag package reads it: without its dashes and any =value.
+func parseFlagName(arg string) string {
 	name, _, _ := strings.Cut(strings.TrimLeft(arg, "-"), "=")
 	return name
 }
 
-// xcodebuildSteps are what xcodebuild does with args to the iOS app: its scheme, Telephone, builds the app's
+// parseXcodebuildSteps are what xcodebuild does with args to the iOS app: its scheme, Telephone, builds the app's
 // Info.plist under the derived data folder, by configuration (Debug unless named) and platform; test installs it on
 // the Simulator, where it runs. The app's project or target named otherwise builds it where no path is known.
-func xcodebuildSteps(args []string) ([]appStep, string) {
+func parseXcodebuildSteps(args []string) ([]appStep, string) {
 	flag := func(name, otherwise string) string {
 		if at := slices.Index(args, name); at >= 0 && at+1 < len(args) {
 			return args[at+1]
@@ -200,9 +201,9 @@ func xcodebuildSteps(args []string) ([]appStep, string) {
 	return []appStep{{product: product, writes: true, builds: true, installs: slices.Contains(args, "test")}}, ""
 }
 
-// gradleSteps are what gradle's task names in args do to the Android app's variants' BuildConfig.java (appTasks,
+// parseGradleSteps are what gradle's task names in args do to the Android app's variants' BuildConfig.java (appTasks,
 // configWriter).
-func gradleSteps(args []string) ([]appStep, string) {
+func parseGradleSteps(args []string) ([]appStep, string) {
 	var steps []appStep
 	for _, arg := range args {
 		if gradleInstall.MatchString(arg) {
@@ -226,7 +227,7 @@ func gradleSteps(args []string) ([]appStep, string) {
 			default:
 				step := appStep{product: buildConfig(m[1]), writes: true, builds: true}
 				if app.apk {
-					step.apk = apk(m[1])
+					step.apk = formatAPK(m[1])
 				}
 				steps = append(steps, step)
 			}
@@ -240,8 +241,8 @@ func buildConfig(variant string) string {
 	return fmt.Sprintf(buildConfigs, strings.ToLower(variant[:1])+variant[1:])
 }
 
-// apk is the APK of the variant a Gradle task spells as variant (apks).
-func apk(variant string) string {
+// formatAPK is the APK of the variant a Gradle task spells as variant (apks).
+func formatAPK(variant string) string {
 	variant = strings.ToLower(variant[:1]) + variant[1:]
 	return fmt.Sprintf(apks, variant, variant)
 }
@@ -253,9 +254,9 @@ var joiner = regexp.MustCompile(`&&|\|\||[;|&]`)
 // reader is the words a read starts with, its program: tools/https, by go run from the repository's root.
 var reader = []string{"go", "run", "." + serverReader}
 
-// shellCommands are the commands of a run line as sh splits it, each as written, its quotes kept: at each joiner (&&,
-// ||, ;, | or &) outside quotes and escapes; and the comment it ends in, from a # that starts a word, or "".
-func shellCommands(line string) (commands []string, comment string) {
+// splitShellCommands are the commands of a run line as sh splits it, each as written, its quotes kept: at each joiner
+// (&&, ||, ;, | or &) outside quotes and escapes; and the comment it ends in, from a # that starts a word, or "".
+func splitShellCommands(line string) (commands []string, comment string) {
 	start, quote := 0, byte(0)
 	for i := 0; i < len(line); i++ {
 		switch c := line[i]; {
@@ -282,12 +283,12 @@ func shellCommands(line string) (commands []string, comment string) {
 	return append(commands, line[start:]), ""
 }
 
-// readsAsWritten are the problems with how a run line names tools/https: only a command of its own, whose first
+// splitAsWritten are the problems with how a run line names tools/https: only a command of its own, whose first
 // words are reader, reads, so a mention anywhere else, an echo's, a !'s, a string's, a comment's, one after a
 // variable set for it or one of a look-alike path, is one the lint might count as a read that stops nothing.
-func readsAsWritten(line string) []string {
+func splitAsWritten(line string) []string {
 	var msgs []string
-	cmds, comment := shellCommands(line)
+	cmds, comment := splitShellCommands(line)
 	if strings.Contains(comment, serverReader) {
 		msgs = append(msgs, "names tools/https in a comment, which runs nothing: "+comment)
 	}
@@ -301,12 +302,13 @@ func readsAsWritten(line string) []string {
 	return msgs
 }
 
-// appCommands are the words of each command lines run, split as sh splits them (shellCommands), without a comment and
-// without the variables set before a command's program, so a step in a string or a comment counts for nothing.
-func appCommands(lines []string) [][]string {
+// collectAppCommands are the words of each command lines run, split as sh splits them (shellCommands), without a
+// comment and without the variables set before a command's program, so a step in a string or a comment counts for
+// nothing.
+func collectAppCommands(lines []string) [][]string {
 	var all [][]string
 	for _, line := range lines {
-		cmds, _ := shellCommands(line)
+		cmds, _ := splitShellCommands(line)
 		for _, cmd := range cmds {
 			words := strings.Fields(cmd)
 			for len(words) > 0 && strings.Contains(words[0], "=") {
@@ -322,26 +324,26 @@ func appCommands(lines []string) [][]string {
 
 // reads is whether words, a command's, read a product's server with tools/https.
 func reads(words []string) bool {
-	steps, _ := appSteps(words)
+	steps, _ := parseAppSteps(words)
 	return slices.ContainsFunc(steps, func(step appStep) bool { return step.reads })
 }
 
-// steps is whether words, a command's, do anything to an app build's product: delete, write, install or read it.
-func steps(words []string) bool {
-	steps, _ := appSteps(words)
+// hasAppSteps is whether words, a command's, do anything to an app build's product: delete, write, install or read it.
+func hasAppSteps(words []string) bool {
+	steps, _ := parseAppSteps(words)
 	return len(steps) > 0
 }
 
 // passesDev is whether words, a command's, run tools/https with devFlag, each word read as appSteps reads it.
 func passesDev(words []string) bool {
-	words = unquoted(words)
+	words = stripQuotes(words)
 	at := slices.IndexFunc(words, func(word string) bool { return strings.HasSuffix(word, serverReader) })
 	return at >= 0 && slices.ContainsFunc(words[at+1:], func(word string) bool {
-		return strings.HasPrefix(word, "-") && flagName(word) == devFlag
+		return strings.HasPrefix(word, "-") && parseFlagName(word) == devFlag
 	})
 }
 
-// appBuildsReadTheirServer: every task that builds an app reads the server its product carries with tools/https,
+// checkAppBuildsReadTheirServer: every task that builds an app reads the server its product carries with tools/https,
 // which refuses all but [env]'s https server and, for a dev build, loopback: whatever input put a URL in the build, the
 // product holds it. These are what that check cannot see itself. It reads the product the build wrote, the built
 // Info.plist under xcodebuild's -derivedDataPath or the BuildConfig.java of each variant Gradle builds, after the
@@ -357,7 +359,7 @@ func passesDev(words []string) bool {
 // $TELEPHONE_SERVER on, as xcodebuild needs. Only a dev:* task passes -dev, which allows loopback, and a read passes
 // no flag but readerFlags. vars is [vars] as mise renders it (mise.ReadVars): a task's {{vars.NAME}} counts as what it
 // names (varsFilledIn).
-func appBuildsReadTheirServer(vars map[string]string, tasks map[string]mise.Task) []problem {
+func checkAppBuildsReadTheirServer(vars map[string]string, tasks map[string]mise.Task) []problem {
 	var found []problem
 	for name, task := range tasks {
 		var lines []string
@@ -374,25 +376,25 @@ func appBuildsReadTheirServer(vars map[string]string, tasks map[string]mise.Task
 			}
 		}
 		for _, line := range lines {
-			for _, msg := range readsAsWritten(line) {
+			for _, msg := range splitAsWritten(line) {
 				found = append(found, problem{name, msg})
 			}
 			joins := joiner.FindAllString(line, -1)
 			at := slices.IndexFunc(joins, func(j string) bool { return j != "&&" })
 			switch {
 			case at < 0:
-			case slices.ContainsFunc(appCommands([]string{line}), reads):
+			case slices.ContainsFunc(collectAppCommands([]string{line}), reads):
 				found = append(found, problem{name, "joins tools/https's read into its run line by " + joins[at] +
 					", which runs on past a refusal: join that line's commands with && alone"})
-			case slices.ContainsFunc(appCommands([]string{line}), steps):
+			case slices.ContainsFunc(collectAppCommands([]string{line}), hasAppSteps):
 				found = append(found, problem{name, "joins a step of an app build, a delete, a build, a read or an " +
 					"install, into its run line by " + joins[at] + ", which runs on past a failure: join that line's " +
 					"commands with && alone"})
 			}
 		}
 		var steps [][]appStep
-		for _, words := range appCommands(lines) {
-			step, msg := appSteps(words)
+		for _, words := range collectAppCommands(lines) {
+			step, msg := parseAppSteps(words)
 			if msg != "" {
 				found = append(found, problem{name, msg})
 			}
@@ -402,16 +404,16 @@ func appBuildsReadTheirServer(vars map[string]string, tasks map[string]mise.Task
 			}
 			steps = append(steps, step)
 		}
-		found = append(found, unreadProducts(name, steps)...)
+		found = append(found, findUnreadProducts(name, steps)...)
 	}
 	return found
 }
 
-// unreadProducts are the problems with a task's steps, a list per command in order. Each product a command builds is
-// read after the last command that writes it without installing it; and, when a command installs it, between the last
-// such write before the first install and that install. The write that read follows is the first since the product
+// findUnreadProducts are the problems with a task's steps, a list per command in order. Each product a command builds
+// is read after the last command that writes it without installing it; and, when a command installs it, between the
+// last such write before the first install and that install. The write that read follows is the first since the product
 // was last deleted, so a build that writes it elsewhere leaves none for the read, which then refuses.
-func unreadProducts(task string, steps [][]appStep) []problem {
+func findUnreadProducts(task string, steps [][]appStep) []problem {
 	var built []string
 	for _, command := range steps {
 		for _, step := range command {
@@ -458,23 +460,23 @@ func unreadProducts(task string, steps [][]appStep) []problem {
 				"server: build it, read it, then install it"})
 		case last > installed && !readBetween(last, len(steps)):
 			found = append(found, problem{task, never})
-		case !deletedBefore(writes, deleted(steps, product), beforeInstall):
-			found = append(found, problem{task, stale(product)})
+		case !isDeletedBefore(writes, findDeletes(steps, product), beforeInstall):
+			found = append(found, problem{task, describeStale(product)})
 		case installs != "" && !slices.ContainsFunc(steps[beforeInstall], func(step appStep) bool {
 			return step.writes && step.apk == installs
 		}):
 			found = append(found, problem{task, "installs " + installs + ", which the build the read follows does " +
 				"not write: assemble the variant, read it, then install it"})
-		case installs != "" && !deletedBefore(writes, deleted(steps, installs), beforeInstall):
-			found = append(found, problem{task, stale(installs)})
+		case installs != "" && !isDeletedBefore(writes, findDeletes(steps, installs), beforeInstall):
+			found = append(found, problem{task, describeStale(installs)})
 		}
 	}
 	return found
 }
 
-// deletedBefore is whether a command deletes the product between relied, the write a read relies on, and the write
+// isDeletedBefore is whether a command deletes the product between relied, the write a read relies on, and the write
 // before it, both among writes, the commands that write it, so the read finds what relied wrote or nothing (deletes).
-func deletedBefore(writes, deletes []int, relied int) bool {
+func isDeletedBefore(writes, deletes []int, relied int) bool {
 	at := slices.Index(writes, relied)
 	if at < 0 {
 		return true // no write to rely on, which is another problem
@@ -486,8 +488,8 @@ func deletedBefore(writes, deletes []int, relied int) bool {
 	return slices.ContainsFunc(deletes, func(d int) bool { return previous < d && d < relied })
 }
 
-// deleted are the commands among steps that delete path, or a folder it lies in.
-func deleted(steps [][]appStep, path string) []int {
+// findDeletes are the commands among steps that delete path, or a folder it lies in.
+func findDeletes(steps [][]appStep, path string) []int {
 	var at []int
 	for i, command := range steps {
 		if slices.ContainsFunc(command, func(step appStep) bool {
@@ -499,8 +501,8 @@ func deleted(steps [][]appStep, path string) []int {
 	return at
 }
 
-// stale is the problem with a build of product, a file it writes, that no command deletes first.
-func stale(product string) string {
+// describeStale is the problem with a build of product, a file it writes, that no command deletes first.
+func describeStale(product string) string {
 	return "builds the app (" + product + ") over the one an earlier build left: delete it first, rm -f " + product +
 		", so tools/https never reads an old one"
 }
@@ -520,10 +522,11 @@ var appIDs = []struct {
 // idSetting is a script's line that sets one of a module's ids to a literal.
 var idSetting = regexp.MustCompile(`^\s*(applicationId|applicationIdSuffix|namespace)\s*=\s*"([^"]*)"\s*(?://.*)?$`)
 
-// appIDsHeld: each id [vars] copies from the Android build (appIDs) is what the build sets, so a renamed app fails the
-// check, not an install that opens or runs nothing. A finding sits at the script's first line of the id, or its first
-// line when it sets none. vars is [vars] as mise renders it, and file gives a script's path from the repository's root.
-func appIDsHeld(vars map[string]string, file func(path string) string) ([]baselines.Finding, error) {
+// checkAppIDsHeld: each id [vars] copies from the Android build (appIDs) is what the build sets, so a renamed app fails
+// the check, not an install that opens or runs nothing. A finding sits at the script's first line of the id, or its
+// first line when it sets none. vars is [vars] as mise renders it, and file gives a script's path from the repository's
+// root.
+func checkAppIDsHeld(vars map[string]string, file func(path string) string) ([]baselines.Finding, error) {
 	var found []baselines.Finding
 	for _, id := range appIDs {
 		src, err := os.ReadFile(file(id.script))
@@ -580,7 +583,7 @@ func TestEveryBuildTalksToTheServerOverTLSButTheDevTasks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ids, err := appIDsHeld(vars, outside)
+	ids, err := checkAppIDsHeld(vars, outside)
 	if err != nil {
 		t.Fatal(err)
 	}

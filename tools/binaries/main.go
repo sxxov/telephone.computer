@@ -46,11 +46,11 @@ type Format struct {
 // newest commits in the write-ahead log beside it, whose header names no database. The standard library names
 // Mach-O's and ELF's numbers; the rest are below.
 var Formats = slices.Concat(
-	bothOrders("a Mach-O executable", macho.Magic32, macho.Magic64),
-	bothOrders("a Mach-O universal executable", macho.MagicFat, magicFat64),
+	listBothOrders("a Mach-O executable", macho.Magic32, macho.Magic64),
+	listBothOrders("a Mach-O universal executable", macho.MagicFat, magicFat64),
 	[]Format{
 		{Name: "an ELF executable", Magic: []byte(elf.ELFMAG)},
-		{Name: "a PE executable", Magic: []byte(dosMagic), Confirm: pe},
+		{Name: "a PE executable", Magic: []byte(dosMagic), Confirm: isPE},
 		{Name: "an ar archive", Magic: []byte(arMagic)},
 		{Name: "a zip archive", Magic: []byte(zipMagic)},
 		{Name: "a WebAssembly module", Magic: []byte(wasmMagic)},
@@ -75,8 +75,8 @@ const (
 	walMagicBig        = "\x37\x7f\x06\x83"    // a SQLite write-ahead log's, big-endian checksums: lib.WAL_MAGIC | 1
 )
 
-// bothOrders is a format of each of magics, in big- and little-endian byte order.
-func bothOrders(name string, magics ...uint32) []Format {
+// listBothOrders is a format of each of magics, in big- and little-endian byte order.
+func listBothOrders(name string, magics ...uint32) []Format {
 	var formats []Format
 	for _, magic := range magics {
 		for _, order := range []binary.AppendByteOrder{binary.BigEndian, binary.LittleEndian} {
@@ -86,9 +86,9 @@ func bothOrders(name string, magics ...uint32) []Format {
 	return formats
 }
 
-// pe reports whether file, which starts as a DOS header does, holds a PE signature where that header says, which tells
-// a Windows executable from text that starts with the same two letters.
-func pe(file io.ReaderAt) (bool, error) {
+// isPE reports whether file, which starts as a DOS header does, holds a PE signature where that header says, which
+// tells a Windows executable from text that starts with the same two letters.
+func isPE(file io.ReaderAt) (bool, error) {
 	var offset [4]byte
 	if _, err := file.ReadAt(offset[:], peOffset); err != nil {
 		return false, ended(err)
@@ -154,7 +154,7 @@ func Find(root string, files, allowed []string) ([]baselines.Finding, error) {
 		if slices.Contains(allowed, file) {
 			continue
 		}
-		format, err := formatOf(filepath.Join(root, filepath.FromSlash(file)))
+		format, err := readFormat(filepath.Join(root, filepath.FromSlash(file)))
 		if err != nil {
 			return nil, err
 		}
@@ -169,9 +169,9 @@ func Find(root string, files, allowed []string) ([]baselines.Finding, error) {
 	return found, nil
 }
 
-// formatOf returns the name of the format in Formats of the file at path, or "" when it is in none or is no regular
+// readFormat returns the name of the format in Formats of the file at path, or "" when it is in none or is no regular
 // file.
-func formatOf(path string) (string, error) {
+func readFormat(path string) (string, error) {
 	info, err := os.Lstat(path)
 	if err != nil || !info.Mode().IsRegular() {
 		return "", err

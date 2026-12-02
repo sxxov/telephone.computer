@@ -92,7 +92,7 @@ func (c Check) Run(root string, patterns []string, opts Options, stdout, stderr 
 	case opts.Shrink:
 		return c.shrink(root, file, found, opts.Yes, stdout, stderr)
 	}
-	problems := file.RuleProblems(rules)
+	problems := file.CheckRules(rules)
 	if err := scope.Lint.CheckRules(c.Section, rules); c.Section != "" && err != nil {
 		problems = append(problems, err.Error())
 	}
@@ -156,7 +156,7 @@ func MergeAcross(builds []workspace.Build, run func(workspace.Build) ([]baseline
 		if err != nil {
 			return nil, build.Wrap(err)
 		}
-		found = baselines.Unique(append(found, built...))
+		found = baselines.MergeDuplicates(append(found, built...))
 	}
 	return found, nil
 }
@@ -214,7 +214,7 @@ func Diff(before, now []baselines.Entry, base string) string {
 			changed = append(changed, baselines.Entry{Key: key, Count: k[1] - k[0]})
 		}
 	}
-	for _, entry := range baselines.Sorted(changed) {
+	for _, entry := range baselines.SortEntries(changed) {
 		_, _ = fmt.Fprintf(&b, "  %+d %s\n", entry.Count, entry.Key)
 	}
 	if len(changed) == 0 {
@@ -256,7 +256,7 @@ func (c Check) shrink(root string, file baselines.File, found []baselines.Findin
 	var out bytes.Buffer
 	entries, found := c.report(file.Entries, found, io.Discard)
 	kept := slices.DeleteFunc(slices.Clone(file.Entries), func(e baselines.Entry) bool { return !slices.Contains(c.Unjudged, e.Rule) })
-	shrunk := baselines.File{Rules: file.Rules, Entries: baselines.Sorted(append(baselines.Shrink(entries, found), kept...))}
+	shrunk := baselines.File{Rules: file.Rules, Entries: baselines.SortEntries(append(baselines.Shrink(entries, found), kept...))}
 	if err := baselines.Format(&out, c.Header, shrunk); err != nil {
 		return c.fail(stderr, err)
 	}

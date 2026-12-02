@@ -32,7 +32,7 @@ func ShrinkOnly(base string) func(tree string) error {
 			if err != nil {
 				return err
 			}
-			for _, entry := range baselines.Grown(prev, next) {
+			for _, entry := range baselines.FindGrown(prev, next) {
 				grown = append(grown, rel+": "+entry.String())
 			}
 		}

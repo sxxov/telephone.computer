@@ -55,9 +55,9 @@ type Finding struct {
 
 func (f Finding) String() string { return f.Pos + ": " + f.Message + " (" + f.Rule + ")" }
 
-// Unique returns findings in their order without repeats: a finding is one rule's message at one position, however
-// many loads of its file report it, such as a package and its test variant, or two builds.
-func Unique(findings []Finding) []Finding {
+// MergeDuplicates returns findings in their order without repeats: a finding is one rule's message at one position,
+// however many loads of its file report it, such as a package and its test variant, or two builds.
+func MergeDuplicates(findings []Finding) []Finding {
 	type id struct{ pos, rule, message string }
 	seen := map[id]bool{}
 	var unique []Finding
@@ -127,7 +127,7 @@ func Format(w io.Writer, header string, file File) error {
 		b.WriteByte('\n')
 	}
 	b.WriteString("rules: " + strings.Join(slices.Sorted(slices.Values(file.Rules)), " ") + "\n")
-	for _, entry := range Sorted(file.Entries) {
+	for _, entry := range SortEntries(file.Entries) {
 		b.WriteString(entry.String())
 		b.WriteByte('\n')
 	}
@@ -135,14 +135,14 @@ func Format(w io.Writer, header string, file File) error {
 	return err
 }
 
-// Sorted returns entries ordered by file, declaration and rule.
-func Sorted(entries []Entry) []Entry {
+// SortEntries returns entries ordered by file, declaration and rule.
+func SortEntries(entries []Entry) []Entry {
 	return slices.SortedFunc(slices.Values(entries), func(a, b Entry) int { return compareKeys(a.Key, b.Key) })
 }
 
-// RuleProblems returns what is wrong with the rules line for a check that runs ran: a rule the line lists that it does
+// CheckRules returns what is wrong with the rules line for a check that runs ran: a rule the line lists that it does
 // not run.
-func (f File) RuleProblems(ran []string) []string {
+func (f File) CheckRules(ran []string) []string {
 	var problems []string
 	for _, rule := range f.Rules {
 		if !slices.Contains(ran, rule) {
@@ -168,7 +168,7 @@ func Compare(entries []Entry, findings []Finding) (over []Finding, stale []Entry
 			over = append(over, found[key]...)
 		}
 	}
-	for _, entry := range Sorted(entries) {
+	for _, entry := range SortEntries(entries) {
 		if n := len(found[entry.Key]); n < entry.Count {
 			stale = append(stale, Entry{Key: entry.Key, Count: n})
 		}
@@ -192,15 +192,15 @@ func Shrink(entries []Entry, findings []Finding) []Entry {
 	return shrunk
 }
 
-// Grown returns the entries of next that grew against prev: new or higher, whatever the rules line says, since no rule
-// lands with a list of what it finds.
-func Grown(prev, next File) []Entry {
+// FindGrown returns the entries of next that grew against prev: new or higher, whatever the rules line says, since no
+// rule lands with a list of what it finds.
+func FindGrown(prev, next File) []Entry {
 	had := map[Key]int{}
 	for _, entry := range prev.Entries {
 		had[entry.Key] = entry.Count
 	}
 	var grown []Entry
-	for _, entry := range Sorted(next.Entries) {
+	for _, entry := range SortEntries(next.Entries) {
 		if entry.Count > had[entry.Key] {
 			grown = append(grown, entry)
 		}
@@ -208,8 +208,8 @@ func Grown(prev, next File) []Entry {
 	return grown
 }
 
-// Scope returns the name of the top-level declaration of file that holds pos, for Key.Scope.
-func Scope(file *ast.File, pos token.Pos) string {
+// FindScope returns the name of the top-level declaration of file that holds pos, for Key.FindScope.
+func FindScope(file *ast.File, pos token.Pos) string {
 	for _, decl := range file.Decls {
 		if pos < decl.Pos() || pos >= decl.End() {
 			continue
@@ -217,31 +217,31 @@ func Scope(file *ast.File, pos token.Pos) string {
 		switch decl := decl.(type) {
 		case *ast.FuncDecl:
 			if decl.Recv != nil && len(decl.Recv.List) > 0 {
-				return receiver(decl.Recv.List[0].Type) + "." + decl.Name.Name
+				return formatReceiver(decl.Recv.List[0].Type) + "." + decl.Name.Name
 			}
 			return decl.Name.Name
 		case *ast.GenDecl:
-			return firstName(decl)
+			return findFirstName(decl)
 		}
 	}
 	return ""
 }
 
-func receiver(expr ast.Expr) string {
+func formatReceiver(expr ast.Expr) string {
 	switch expr := expr.(type) {
 	case *ast.StarExpr:
-		return receiver(expr.X)
+		return formatReceiver(expr.X)
 	case *ast.IndexExpr:
-		return receiver(expr.X)
+		return formatReceiver(expr.X)
 	case *ast.IndexListExpr:
-		return receiver(expr.X)
+		return formatReceiver(expr.X)
 	case *ast.Ident:
 		return expr.Name
 	}
 	return ""
 }
 
-func firstName(decl *ast.GenDecl) string {
+func findFirstName(decl *ast.GenDecl) string {
 	for _, spec := range decl.Specs {
 		switch spec := spec.(type) {
 		case *ast.ValueSpec:
