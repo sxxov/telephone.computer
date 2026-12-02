@@ -43,8 +43,7 @@ type Harness struct {
 	Results string
 	// DryRun prints each command and runs none; Verbose prints each command as it runs.
 	DryRun, Verbose bool
-	// Run runs a command (command.Run).
-	Run command.Runner
+	Run             command.Runner
 	// Out takes the harness's report; Log takes the commands and why a run failed.
 	Out, Log io.Writer
 }
