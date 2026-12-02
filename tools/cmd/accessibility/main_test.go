@@ -6,6 +6,7 @@ import (
 
 	"telephone.computer/tools/baselines"
 	"telephone.computer/tools/catalogue"
+	"telephone.computer/tools/internal/scope"
 )
 
 var pages = []catalogue.Page{
@@ -32,7 +33,7 @@ func TestEachFindingCountsInItsPagesView(t *testing.T) {
 	rules, found, err := judge(pages, []report{
 		buildAuditReport("Bubble", "light", "a: Text clipped: Hi"),
 		buildAuditReport("InboxList.Failed", "light"),
-	})
+	}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,6 +43,26 @@ func TestEachFindingCountsInItsPagesView(t *testing.T) {
 	}
 	if strings.Join(rules, " ") != "a b" || len(found) != 1 || found[0] != want {
 		t.Errorf("judged rules %v and %+v, want [a b] and %+v", rules, found, want)
+	}
+}
+
+// A rule that keeps a view (lint.yml) counts none of its findings there, and still counts them in every other view.
+func TestAKeptViewCountsNothingUnderItsRule(t *testing.T) {
+	t.Parallel()
+	keep := map[string]scope.Rule{"a": {Keep: []scope.Kept{{Name: "BubbleBoard", Path: "ios/Bubble.swift", Why: "w"}}}}
+	_, found, err := judge(pages, []report{
+		buildAuditReport("Bubble", "light", "a: Text clipped: Hi", "b: Contrast failed: Hi"),
+		buildAuditReport("InboxList.Failed", "light", "a: Text clipped: Retry"),
+	}, keep)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, f := range found {
+		got = append(got, f.Rule+" "+f.Scope)
+	}
+	if want := "b BubbleBoard, a InboxListFailed"; strings.Join(got, ", ") != want {
+		t.Errorf("counted %v, want %s", got, want)
 	}
 }
 
@@ -63,7 +84,7 @@ func TestAPartialRunFails(t *testing.T) {
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			if _, _, err := judge(pages, c.reports); err == nil || !strings.Contains(err.Error(), c.want) {
+			if _, _, err := judge(pages, c.reports, nil); err == nil || !strings.Contains(err.Error(), c.want) {
 				t.Errorf("judged with error %v, want one holding %q", err, c.want)
 			}
 		})

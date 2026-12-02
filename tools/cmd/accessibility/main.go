@@ -26,6 +26,7 @@ import (
 	"telephone.computer/tools/catalogue"
 	"telephone.computer/tools/internal/findings"
 	"telephone.computer/tools/internal/git"
+	"telephone.computer/tools/internal/scope"
 )
 
 // folder is where test:ios-l3 has the audit write its reports, from the repository's root.
@@ -39,6 +40,7 @@ by the page's view. It only shrinks. mise run test:ios-l3 fails on a finding not
 less often than it says; go run ./tools/cmd/accessibility -shrink -yes lowers stale entries. Format: see tools/baselines.
 contrast, dynamicType and textClipped are not judged yet: the run prints how they moved, and fails on nothing.`,
 	Unjudged:    []string{"contrast", "dynamicType", "textClipped"},
+	Section:     "accessibility",
 	UnjudgedWhy: "the lead's ruling on V2-24, 2026-11-21: they join the gate once two runs from a fresh Simulator agree",
 	Extra: func(root string) ([]string, []baselines.Finding, error) {
 		pages, err := catalogue.Pages(root)
@@ -49,7 +51,7 @@ contrast, dynamicType and textClipped are not judged yet: the run prints how the
 		if err != nil {
 			return nil, nil, err
 		}
-		return judge(pages, reports)
+		return judge(pages, reports, scope.Lint.Accessibility)
 	},
 }
 
@@ -85,10 +87,10 @@ func read(dir string) ([]report, error) {
 	return reports, nil
 }
 
-// judge keys each report's findings by its page's view, and returns the rules the reports ran, which must agree; it
-// fails on a report of a page the catalogue does not hold, and on a page the reports leave out or audited in other
-// variants than the first page.
-func judge(pages []catalogue.Page, reports []report) ([]string, []baselines.Finding, error) {
+// judge keys each report's findings by its page's view, less those of a view its rule keeps (lint.yml), and returns
+// the rules the reports ran, which must agree; it fails on a report of a page the catalogue does not hold, and on a
+// page the reports leave out or audited in other variants than the first page.
+func judge(pages []catalogue.Page, reports []report, keep map[string]scope.Rule) ([]string, []baselines.Finding, error) {
 	byName := map[string]catalogue.Page{}
 	variants := map[string][]string{}
 	for _, page := range pages {
@@ -109,6 +111,9 @@ func judge(pages []catalogue.Page, reports []report) ([]string, []baselines.Find
 		}
 		variants[r.Page] = append(variants[r.Page], r.Variant)
 		for _, f := range r.Findings {
+			if keep[f.Rule].Holds(page.Declaration, page.File) {
+				continue
+			}
 			found = append(found, baselines.Finding{
 				Key:     baselines.Key{Rule: f.Rule, File: page.File, Scope: page.Declaration},
 				Pos:     page.File,

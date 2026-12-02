@@ -3,25 +3,13 @@
 # less often than it says; go run ./tools/cmd/accessibility -shrink -yes lowers stale entries. Format: see tools/baselines.
 # contrast, dynamicType and textClipped are not judged yet: the run prints how they moved, and fails on nothing.
 rules: contrast dynamicType elementDetection hitRegion sufficientElementDescription textClipped trait
-9 contrast ios/Packages/DesignSystem/Sources/DesignSystem/Controls/ActionButton.swift#ActionButtonBoard
-9 contrast ios/Packages/DesignSystem/Sources/DesignSystem/Controls/Pill.swift#PillsBoard
-10 contrast ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/Bubble.swift#BubbleBoard
 24 textClipped ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/Bubble.swift#BubbleBoard
 4 dynamicType ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/Quote.swift#QuoteBoard
-35 textClipped ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/Quote.swift#QuoteBoard
-11 contrast ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/ReplySheet.swift#ReplySheetBoard
-6 textClipped ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/ReplySheet.swift#ReplySheetBoard
-2 contrast ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/ReplyStrip.swift#ReplyStripBoard
 2 dynamicType ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/ReplyStrip.swift#ReplyStripBoard
-18 textClipped ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/ReplyStrip.swift#ReplyStripBoard
 10 contrast ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/SuggestionGroup.swift#SuggestionGroupBoard
-12 textClipped ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/SuggestionGroup.swift#SuggestionGroupBoard
 8 dynamicType ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/SummaryLine.swift#SummaryLineBoard
-109 textClipped ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/SummaryLine.swift#SummaryLineBoard
 1 contrast ios/Packages/DesignSystem/Sources/DesignSystem/Feedback/EmptyState.swift#EmptyStateBoard
 6 dynamicType ios/Packages/DesignSystem/Sources/DesignSystem/Feedback/EmptyState.swift#EmptyStateBoard
 4 dynamicType ios/Packages/DesignSystem/Sources/DesignSystem/Lists/ChatListRow.swift#ChatListRowBoard
-30 textClipped ios/Packages/DesignSystem/Sources/DesignSystem/Lists/ChatListRow.swift#ChatListRowBoard
-4 contrast ios/Packages/DesignSystem/Sources/DesignSystem/Timeline/CollectionTimeline.swift#CollectionTimelineBoard
 3 dynamicType ios/Packages/DesignSystem/Sources/DesignSystem/Timeline/CollectionTimeline.swift#CollectionTimelineBoard
 2 textClipped ios/Packages/DesignSystem/Sources/DesignSystem/Timeline/CollectionTimeline.swift#CollectionTimelineBoard

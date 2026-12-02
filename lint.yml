@@ -378,3 +378,54 @@ audit:
       templates: shared/harness/templates
   validation:
     paths: *products
+
+# The iOS accessibility audit's rules (tools/cmd/accessibility), by Xcode's audit type. Its findings are keyed by the
+# board a catalogue page shows, so a keep entry names a board and its file, and keeps every finding of its rule there.
+accessibility:
+  textClipped:
+    keep:
+      - name: ChatListRowBoard
+        path: ios/Packages/DesignSystem/Sources/DesignSystem/Lists/ChatListRow.swift
+        why: &preview the chat list's preview stops at two lines, as WhatsApp's does (C150, the lead, 2026-11-24); and
+          the audit measures an inline SF Symbol by its label ("Camera Photo"), wider than the glyph it draws, which
+          stays in the text so a two-line preview wraps as WhatsApp's does and VoiceOver still reads the media kind
+      - name: SummaryLineBoard
+        path: ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/SummaryLine.swift
+        why: *preview
+      - name: QuoteBoard
+        path: ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/Quote.swift
+        why: &quote a quote and its sender's name stop at one line, as WhatsApp's do (C150, the lead, 2026-11-24); and
+          the audit measures a quoted media line's SF Symbol by its label, wider than the glyph it draws
+      - name: ReplyStripBoard
+        path: ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/ReplyStrip.swift
+        why: *quote
+      - name: SuggestionGroupBoard
+        path: ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/SuggestionGroup.swift
+        why: the second suggestion stops at two lines and a quoted message at one, as the design has them (C150, the
+          lead, 2026-11-24)
+      - name: ReplySheetBoard
+        path: ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/ReplySheet.swift
+        why: the reply sheet clamps the message it answers to Count.sheetMessageLines, and its quote to one line (C150,
+          the lead, 2026-11-24)
+  contrast:
+    keep:
+      - name: ActionButtonBoard
+        path: ios/Packages/DesignSystem/Sources/DesignSystem/Controls/ActionButton.swift
+        why: &glass the audit misreads text on Liquid Glass, whose snapshots measure 6.8:1 to 19:1 (V2-144's probe, the
+          lead, 2026-11-24)
+      - name: PillsBoard
+        path: ios/Packages/DesignSystem/Sources/DesignSystem/Controls/Pill.swift
+        why: *glass
+      - name: ReplyStripBoard
+        path: ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/ReplyStrip.swift
+        why: *glass
+      - name: ReplySheetBoard
+        path: ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/ReplySheet.swift
+        why: the audit misreads text under the reply sheet's Ask glass (V2-144's probe, the lead, 2026-11-24)
+      - name: CollectionTimelineBoard
+        path: ios/Packages/DesignSystem/Sources/DesignSystem/Timeline/CollectionTimeline.swift
+        why: the audit misreads text under the timeline's scroll edge effect (V2-144's probe, the lead, 2026-11-24)
+      - name: BubbleBoard
+        path: ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/Bubble.swift
+        why: the audit measures a reaction's emoji, which has no text colour, for contrast (V2-144's probe, the lead,
+          2026-11-24)
