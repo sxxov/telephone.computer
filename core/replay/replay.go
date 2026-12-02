@@ -165,7 +165,7 @@ func roundDomain(n, round int) string {
 	return "digits " + strconv.Itoa(n) + " " + strconv.Itoa(round)
 }
 
-// maxWordDigits is the widest half feistelHalf adds in a machine word: two 18-digit numbers sum below 2^64.
+// maxWordDigits is the widest half feistelHalf adds in a machine word: two numbers that many digits wide sum below 2^64.
 const maxWordDigits = 18
 
 // pow10 are the powers of ten a machine word holds, to maxWordDigits.
@@ -715,7 +715,6 @@ var placeholderCategories = []struct {
 // otherPlaceholder stands in for a rune of any other category.
 const otherPlaceholder = '\uFFFD'
 
-// placeholders are the runes placeholder writes.
 var placeholders = func() map[rune]bool {
 	written := map[rune]bool{otherPlaceholder: true}
 	for _, category := range placeholderCategories {
