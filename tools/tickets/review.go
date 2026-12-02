@@ -18,7 +18,7 @@ const (
 )
 
 // blockingSecurity is how a ticket's with line asks for the security engineer's review whatever its branch changes,
-// beside a with line's plain "security-engineer", which asks only to be consulted.
+// beside a with line's plain reviewer, which asks only to be consulted.
 const blockingSecurity = securityReviewer + " (blocking"
 
 // goModules are the names of a Go module's files that pin what it builds with, which a change reviews as a bump.
