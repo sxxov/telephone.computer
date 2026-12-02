@@ -353,7 +353,7 @@ func Load(getenv func(string) string) (Config, error) {
 	}{{"APPLE_CLIENT_IDS", c.Identity.Apple}, {"GOOGLE_CLIENT_IDS", c.Identity.Google}} {
 		if c.PaymentBypass && len(provider.audiences) > 0 {
 			problems = append(problems, fmt.Errorf("PAYMENT_BYPASS is on beside %s, which the server refuses: the "+
-				"bypass checks no account's own id yet, so it would pay for the Spaces of anyone who signs in",
+				"bypass checks no account's own id, so it would pay for the Spaces of anyone who signs in",
 				provider.name))
 		}
 	}

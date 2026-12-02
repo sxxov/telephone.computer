@@ -424,7 +424,7 @@ func TestProductionRefusesThePaymentBypass(t *testing.T) {
 	}
 }
 
-// The payment bypass checks no account's own id yet, so a server that offers Apple or Google, which anyone can sign in
+// The payment bypass checks no account's own id, so a server that offers Apple or Google, which anyone can sign in
 // through, refuses to boot with it on, naming both variables; off, or beside the dev provider alone, the server boots.
 func TestThePaymentBypassRefusesAProviderAnyoneCanUse(t *testing.T) {
 	t.Parallel()
