@@ -156,7 +156,8 @@ func TestCallDecodesDispatchesAndEncodes(t *testing.T) {
 	if _, err := corev1.Call(ctx, services, corev1.ChatServiceSendProcedure, []byte{0xff}); err == nil {
 		t.Error("a request that does not decode was dispatched")
 	}
-	if _, err := corev1.Call(ctx, services, corev1.ChatServiceObserveTimelineProcedure, nil); !errors.Is(err, corev1.ErrUnknownProcedure) {
+	_, err = corev1.Call(ctx, services, corev1.ChatServiceObserveTimelineProcedure, nil)
+	if !errors.Is(err, corev1.ErrUnknownProcedure) {
 		t.Errorf("Call on a streaming method = %v, want ErrUnknownProcedure", err)
 	}
 }
@@ -318,7 +319,8 @@ func TestSubscribeStreamsEncodedUpdatesUntilSendFails(t *testing.T) {
 		t.Fatalf("Subscribe = %v, %v", got, err)
 	}
 	stop := errors.New("stop")
-	err = corev1.Subscribe(ctx, services, corev1.ChatServiceObserveTimelineProcedure, nil, func([]byte) error { return stop })
+	err = corev1.Subscribe(ctx, services, corev1.ChatServiceObserveTimelineProcedure, nil,
+		func([]byte) error { return stop })
 	if !errors.Is(err, stop) {
 		t.Errorf("Subscribe after send failed = %v, want the send error", err)
 	}

@@ -25,7 +25,8 @@ description: Serve a core API service (a `service` in schema/core/v1) from its o
 7. Add `core/<name>/**` to the `services` depguard rule in `.golangci.yml`, with a deny line for its path: proposal
    0030 sanctions this edit, which only extends the rule. Add the package's word to `tools/lint/packages.txt`.
 8. Test each file beside it by the `add-test` recipe: hand `New` reads over a store or bridge the test opens, without
-   Start. A test that needs two services goes in `core/core_test.go`, through `Core.Services`.
+   Start. A test that needs two services is a flow, in `core/flows/<flow>/` through `Core.Services`; until that tree
+   exists (agents.md, Not built yet), it goes in `core/core_test.go`, from where it moves when the tree lands.
 9. Add the package's row to the layout table in `docs/architecture/rfc-v3.md` section 5.2, and change nothing else
    there: the RFC is locked, and the table lists each package.
 

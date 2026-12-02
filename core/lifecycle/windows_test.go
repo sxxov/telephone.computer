@@ -22,8 +22,8 @@ import (
 	"telephone.computer/shared/window"
 )
 
-// endCore closes c, then stops br, its bridge, which disconnects each login as it stops.
-func endCore(c *Service, br *network.Bridge) error {
+// closeLifecycle closes the lifecycle c, then stops br, its bridge, which disconnects each login as it stops.
+func closeLifecycle(c *Service, br *network.Bridge) error {
 	err := c.Close(func() {})
 	br.Stop()
 	return err
@@ -144,7 +144,7 @@ func TestTheLifecycleDrivesTheMemoryWindows(t *testing.T) {
 					t.Fatal(err)
 				}
 				stubbed := stub.New(t, exchanges...)
-				c, br, err := startCore(templates.Empty.Open(t), app.Host{Token: "t"}.Serve(), stubbed.Transport, a, b)
+				c, br, err := startLifecycle(templates.Empty.Open(t), app.Host{Token: "t"}.Serve(), stubbed.Transport, a, b)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -153,7 +153,7 @@ func TestTheLifecycleDrivesTheMemoryWindows(t *testing.T) {
 					url = ""
 				}
 				if _, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir(), ServerUrl: url}); err != nil {
-					t.Fatal(errors.Join(err, endCore(c, br)))
+					t.Fatal(errors.Join(err, closeLifecycle(c, br)))
 				}
 				errs := []error{c.store.Load().Write(t.Context(), backend.SeedHistory("alice", sentAt))}
 				for _, s := range tc.steps {
@@ -167,7 +167,7 @@ func TestTheLifecycleDrivesTheMemoryWindows(t *testing.T) {
 				if errs = append(errs, err); !slices.Equal(got, tc.uploads) {
 					errs = append(errs, fmt.Errorf("the window was uploaded at %v; want %v", got, tc.uploads))
 				}
-				if err := errors.Join(append(errs, endCore(c, br))...); err != nil {
+				if err := errors.Join(append(errs, closeLifecycle(c, br))...); err != nil {
 					t.Error(err)
 				}
 			})
@@ -189,12 +189,12 @@ func TestAWakesPassLeavesTheTurnFree(t *testing.T) {
 		exchanges[1] = stub.Hold(exchanges[1])
 		stubbed := stub.New(t, exchanges...)
 		dir := t.TempDir()
-		c, br, err := startCore(templates.Empty.Open(t), app.Host{Token: "t"}.Serve(), stubbed.Transport, a, b)
+		c, br, err := startLifecycle(templates.Empty.Open(t), app.Host{Token: "t"}.Serve(), stubbed.Transport, a, b)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if _, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: dir, ServerUrl: backend.Server}); err != nil {
-			t.Fatal(errors.Join(err, endCore(c, br)))
+			t.Fatal(errors.Join(err, closeLifecycle(c, br)))
 		}
 		errs := []error{c.store.Load().Write(t.Context(), backend.SeedHistory("alice", sentAt))}
 		woken := make(chan error, 1)
@@ -211,7 +211,7 @@ func TestAWakesPassLeavesTheTurnFree(t *testing.T) {
 			errs = append(errs, errors.New("NetworkChanged waited for the Wake's pass"), <-answered)
 		}
 		errs = append(errs, <-woken)
-		if err := errors.Join(append(errs, endCore(c, br))...); err != nil {
+		if err := errors.Join(append(errs, closeLifecycle(c, br))...); err != nil {
 			t.Error(err)
 		}
 	})

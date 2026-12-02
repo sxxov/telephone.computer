@@ -22,9 +22,9 @@ var (
 )
 
 // linkRuns is the link runs in progress, by key and by flow, in memory alone (RFC 5.3): a login's steps and the values
-// the user submits never reach core.sqlite, the outbox, the upload queue, a deferred payload, an error or a log, and a login in progress
-// ends with the process. A login that completed or failed stays, its last row for a screen that observes it late,
-// until its flow starts again.
+// the user submits never reach core.sqlite, the outbox, the upload queue, a deferred payload, an error or a log, and a
+// login in progress ends with the process. A login that completed or failed stays, its last row for a screen that
+// observes it late, until its flow starts again.
 type linkRuns struct {
 	mu     sync.Mutex
 	byKey  map[string]*linkRun
@@ -111,7 +111,7 @@ func (s *Service) SubmitLoginStep(_ context.Context, req *corev1.SubmitLoginStep
 	for _, input := range req.GetInputs() {
 		given[input.GetId()] = input.GetValue()
 	}
-	values, problem := answer(r.step, given)
+	values, problem := checkStepValues(r.step, given)
 	if problem != "" {
 		row := r.row
 		r.showRow(&corev1.LoginStep{Key: row.GetKey(), Instructions: row.GetInstructions(), Error: problem,
@@ -132,10 +132,10 @@ type linkAnswer struct {
 	values  map[string]string
 }
 
-// answer is the values to submit for step from what the user gave, by field id, or the first field's problem. A user
-// input field's value is checked and cleaned as bridgev2's own login command does; a cookies step's values go as the
-// web view read them, as bridge.ReadLoginCookies checks them.
-func answer(step *bridgev2.LoginStep, given map[string]string) (map[string]string, string) {
+// checkStepValues returns the values to submit for step from what the user gave, by field id, or the first field's
+// problem. A user input field's value is checked and cleaned as bridgev2's own login command does; a cookies step's
+// values go as the web view read them, as bridge.ReadLoginCookies checks them.
+func checkStepValues(step *bridgev2.LoginStep, given map[string]string) (map[string]string, string) {
 	if step.CookiesParams != nil {
 		return bridge.ReadLoginCookies(step.CookiesParams.Fields, given)
 	}

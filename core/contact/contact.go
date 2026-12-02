@@ -1,6 +1,6 @@
 // Package contact serves ContactService: the picker's contacts, listed by the login's connector through bridgev2's
-// provisioning (RFC 5.5), so no network adds code for it. It reads what Start opened through the functions New is given,
-// so it makes no lifecycle call.
+// provisioning (RFC 5.5), so no network adds code for it. It reads what Start opened through the functions New is
+// given, so it makes no lifecycle call.
 package contact
 
 import (

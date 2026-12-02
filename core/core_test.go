@@ -267,7 +267,8 @@ func TestAChatWithNoHistoryShowsAnExactTotalAsItsConversationOpens(t *testing.T)
 		var mu sync.Mutex
 		var drawn []*corev1.ChatHistory
 		go func() {
-			_ = c.Services.Chat.ObserveChat(ctx, &corev1.ObserveChatRequest{ChatKey: canon.FormatChatKey("testnet", "login", "chat")},
+			request := &corev1.ObserveChatRequest{ChatKey: canon.FormatChatKey("testnet", "login", "chat")}
+			_ = c.Services.Chat.ObserveChat(ctx, request,
 				func(update *corev1.ObserveChatResponse) error {
 					mu.Lock()
 					defer mu.Unlock()

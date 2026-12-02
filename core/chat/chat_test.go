@@ -37,8 +37,9 @@ func openService(t *testing.T, host app.Host, names map[string]string) (*Service
 		func() map[string]string { return names }), s
 }
 
-// Before Start, each method fails as the read it needs does; with no Matrix side, ObserveChat still sends the chat's
-// row, and SetHistorySync fails as the Matrix side's read does.
+// Before Start, each method fails as the read it needs does; with no Matrix side, SetHistorySync fails as the Matrix
+// side's read does; and once the store's read returns it, the timeline opens with an empty snapshot of a chat the store
+// lacks.
 func TestEachMethodFailsAsItsReadDoesBeforeStart(t *testing.T) {
 	t.Parallel()
 	unstarted := New(app.Host{}.Serve(), func() (*store.Store, error) { return nil, errNotStarted },

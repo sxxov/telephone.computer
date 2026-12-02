@@ -53,8 +53,9 @@ func TestTheCoreLinksWhatsAppByPairingCodeThroughTheGenericSteps(t *testing.T) {
 		if len(fields) != 1 || fields[0].GetType() != corev1.LoginFieldType_LOGIN_FIELD_TYPE_PHONE_NUMBER {
 			t.Fatalf("the login started with %v; want a step asking for the number", asked)
 		}
-		submitted, err := c.Services.Account.SubmitLoginStep(t.Context(), &corev1.SubmitLoginStepRequest{LoginKey: started.LoginKey,
-			StepKey: asked.GetKey(), Inputs: []*corev1.LoginInput{{Id: fields[0].GetId(), Value: "+" + user}}})
+		submitted, err := c.Services.Account.SubmitLoginStep(t.Context(), &corev1.SubmitLoginStepRequest{
+			LoginKey: started.LoginKey, StepKey: asked.GetKey(),
+			Inputs: []*corev1.LoginInput{{Id: fields[0].GetId(), Value: "+" + user}}})
 		if err != nil || submitted.GetAccepted() == nil {
 			t.Fatalf("the number gave %v, %v; want it accepted", submitted, err)
 		}

@@ -40,9 +40,10 @@ type linkRun struct {
 	// submitted takes the answer SubmitLoginStep accepted for the current step, to the goroutine that drives the login.
 	submitted chan linkAnswer
 
-	mu   sync.Mutex
-	n    int                 // the steps the connector has given, which mints each row's key
-	row  *corev1.LoginStep   // the row ObserveLogin shows: the current step, or the last; nil before the first and once canceled
+	mu sync.Mutex
+	n  int // the steps the connector has given, which mints each row's key
+	// row is the row ObserveLogin shows: the current step, or the last; nil before the first and once canceled.
+	row  *corev1.LoginStep
 	step *bridgev2.LoginStep // the connector's step that row shows while it waits for the user's input
 	over bool                // set once the login completed, failed or was canceled
 	// unlink is set when the user ended the login, by canceling it or starting its flow again.
@@ -53,7 +54,9 @@ type linkRun struct {
 
 // makeLinkRun makes the run of process, a login on flow through the connector of network over br, whose time runs out
 // loginLife after it starts unless the bridge stops first, when ctx ends.
-func makeLinkRun(ctx context.Context, flow, network string, br *bridgev2.Bridge, process bridgev2.LoginProcess) *linkRun {
+func makeLinkRun(ctx context.Context, flow, network string, br *bridgev2.Bridge,
+	process bridgev2.LoginProcess,
+) *linkRun {
 	ctx, cancel := context.WithTimeout(ctx, loginLife)
 	return &linkRun{key: rand.Text(), flow: flow, network: network, bridge: br, process: process, ctx: ctx,
 		cancel: cancel, submitted: make(chan linkAnswer, 1), changed: make(chan struct{})}
@@ -125,7 +128,8 @@ func (r *linkRun) submit(answer linkAnswer) (*bridgev2.LoginStep, error) {
 	return nil, errNoLoginAnswer
 }
 
-// errNoLoginAnswer fails a login whose process cannot take the answer to the step it gave, which advanceStep never shows.
+// errNoLoginAnswer fails a login whose process cannot take the answer to the step it gave, which advanceStep never
+// shows.
 var errNoLoginAnswer = errors.New("login: the process cannot take its step's answer")
 
 // runNext is what the login does after the connector gave step, or err.
@@ -212,7 +216,8 @@ func (r *linkRun) advanceStep(step *bridgev2.LoginStep, err error) runNext {
 		if _, ok := r.process.(bridgev2.LoginProcessCookies); !ok {
 			break
 		}
-		row.Kind = &corev1.LoginStepKind{Kind: &corev1.LoginStepKind_Cookies_{Cookies: convertLoginCookies(step.CookiesParams)}}
+		row.Kind = &corev1.LoginStepKind{Kind: &corev1.LoginStepKind_Cookies_{
+			Cookies: convertLoginCookies(step.CookiesParams)}}
 		r.showRow(row, step)
 		return asking
 	}

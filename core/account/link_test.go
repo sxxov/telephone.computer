@@ -373,6 +373,7 @@ func TestACookiesStepReachesTheAppWhole(t *testing.T) {
 	})
 }
 
+// A login ends, and its process is canceled once the connector's step returns, when the user cancels it, when its flow
 // starts again, and when the core closes, which waits for it. Its screen's row goes, and its stream ends.
 func TestALoginEndsWhenCanceledRestartedOrClosed(t *testing.T) {
 	t.Parallel()

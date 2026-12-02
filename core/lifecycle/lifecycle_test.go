@@ -165,11 +165,11 @@ func findClient(ul *bridgev2.UserLogin) *client {
 	return ul.Client.(*client)
 }
 
-// startCore returns a core that reaches the app through host and our server through transport, whose bridge is
-// bridgev2's own under the product's bridge config, over db, with a login per client and the network package's probe,
-// and which knows each login's doorbell. The network resets every login's connection itself, as a
+// startLifecycle returns a lifecycle that reaches the app through host and our server through transport, whose bridge
+// is bridgev2's own under the product's bridge config, over db, with a login per client and the network package's
+// probe, and which knows each login's doorbell. The network resets every login's connection itself, as a
 // NetworkResettingNetwork does. The lifecycle reaches no Matrix side. Its caller stops the bridge.
-func startCore(db *sql.DB, host corev1.PlatformHostService, transport http.RoundTripper, clients ...*client) (
+func startLifecycle(db *sql.DB, host corev1.PlatformHostService, transport http.RoundTripper, clients ...*client) (
 	*Service, *network.Bridge, error,
 ) {
 	byID := map[networkid.UserLoginID]*client{}
@@ -335,7 +335,7 @@ func TestEachLifecycleCallDrivesTheLogins(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				a, b := newClient(closed), newClient(closed)
-				c, br, err := startCore(templates.Empty.Open(t), nil, nil, a, b)
+				c, br, err := startLifecycle(templates.Empty.Open(t), nil, nil, a, b)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -649,7 +649,7 @@ func TestTheCoreNamesEachNetworkByItsConnector(t *testing.T) {
 		if names := New(nil, nil, nil, logging.New(io.Discard)).ListNetworkNames(); names != nil {
 			t.Errorf("a core with no bridge names %v; want none", names)
 		}
-		c, br, err := startCore(templates.Empty.Open(t), nil, nil)
+		c, br, err := startLifecycle(templates.Empty.Open(t), nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
