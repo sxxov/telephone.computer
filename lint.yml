@@ -258,6 +258,39 @@ analyzers:
       - path: tools/internal/fixture
         why: it implements fixture.Outside and fixture.FindRepositoryRoot, the climbs every other test goes through
 
+  # A rule's code names no path of ours (proposal 0032): where it applies and what it compares are read from here. It
+  # holds the rules' packages and the arch tests that read their places from here; the files a tool reads or writes
+  # as its subject (a baseline, a generator's output, the lists the catalogue checks) stay in code.
+  places:
+    paths: [tools/analyzers, tools/lint, tools/audit, tools/internal/scope, tools/codegen/swiftlint, tools/layout,
+      tools/door]
+    exclude:
+      - path: tools/analyzers/**/*_test.go
+        why: &fixtures an analyzer's test names the packages of its testdata, which no rule reaches
+      - path: tools/lint/**/*_test.go
+        why: *fixtures
+      - path: tools/audit/**/*_test.go
+        why: *fixtures
+      - path: tools/internal/scope/*_test.go
+        why: scope's tests name the paths of their own lint.yml and testdata, which no rule reaches
+      - path: tools/codegen/swiftlint/*_test.go
+        why: the generator's tests name the paths of the rules and fixtures they write
+      - path: tools/codegen/swiftlint
+        text: ^"ios/(gen/custom_rules\.yml)?"
+        why: SwiftLint lints from ios/, where .swiftlint.yml reads the rules tools/generate writes to ios/gen; the
+          generator writes lint.yml's paths from there
+      - path: tools/layout/layout_test.go
+        text: ^"(core/flows|server/flows|server/system)"
+        why: proposal 0029's homes of behaviour tests, whose tests name no file beside them, are not in the tree yet,
+          and lint.yml names only what is; they move here with core/flows (V2-131)
+      - path: tools/layout/layout_test.go
+        text: ^"schema/"
+        why: protoc names a schema file from schema/, the root mise run gen gives it
+      - path: tools/door/door_test.go
+        text: ^"server/store/control
+        why: control.db's migrations and queries file are the package the test imports and migrates,
+          server/store/control, and move with that import
+
   # A function's name begins with a verb (proposal 0029, rule 1). Its keep entries are the names the owner keeps as
   # they are, each pinned to the file that declares it, for the Go rule and the Kotlin one alike (mise run gen writes
   # them into android/lint/detekt/gen); a Swift rule cannot pin a name to its file, so the Swift generator refuses one.

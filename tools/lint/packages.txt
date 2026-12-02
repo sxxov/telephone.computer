@@ -90,6 +90,7 @@ nightly
 oidc
 packages
 panics
+places
 phone
 privacy
 procedure

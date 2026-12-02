@@ -17,6 +17,7 @@ import (
 	"telephone.computer/tools/analyzers/logging"
 	"telephone.computer/tools/analyzers/networks"
 	"telephone.computer/tools/analyzers/panics"
+	"telephone.computer/tools/analyzers/places"
 	"telephone.computer/tools/analyzers/prose"
 	"telephone.computer/tools/analyzers/refusals"
 	"telephone.computer/tools/analyzers/sensitive"
@@ -50,6 +51,7 @@ var All = []*analysis.Analyzer{
 	suppress.Analyzer,
 	bypass.Analyzer,
 	panics.Analyzer,
+	places.Analyzer,
 	sensitive.Analyzer,
 	upstream.Analyzer,
 	boundary.Analyzer,
