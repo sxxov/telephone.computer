@@ -351,7 +351,6 @@ func (w *panickingWrites) Write(data []byte) (int, error) {
 	return w.Buffer.Write(data)
 }
 
-// isPanicking reports whether call panicked.
 func isPanicking(call func()) (panicked bool) {
 	defer func() { panicked = recover() != nil }()
 	call()

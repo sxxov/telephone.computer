@@ -16,7 +16,7 @@ import (
 	"maunium.net/go/mautrix/event"
 )
 
-// phoneBudget is the least memory the core runs in on a phone: the iOS notification extension's limit, about 24 MB.
+// phoneBudget is the least memory the core runs in on a phone: the iOS notification extension's limit.
 const phoneBudget = 24 << 20
 
 // encodePNG returns a PNG of width by height pixels.

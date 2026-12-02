@@ -45,7 +45,7 @@ const (
 	// (bridge.InitialBackfill) and several of the backfill queue's batches (config.QueueBatchSize).
 	sent = 420
 	// older is how many older messages of the long chat the phone keeps, which only on-demand requests bring: one
-	// request's worth, as mautrix-whatsapp asks for (50), so the chat's start comes with the first answer.
+	// request's worth, as mautrix-whatsapp asks for, so the chat's start comes with the first answer.
 	older = 50
 	// settle is long enough for every loop the replay waits on: the history download's retry a minute on, the
 	// connector's dispatch wait, a minute, and the backfill queue's batches, 20 s apart.
@@ -66,7 +66,7 @@ const (
 //   - Pins and archives kept: the chats the phone pinned and archived are pinned and archived in the core, and stay
 //     so through the backfill and the full sync after it.
 //   - Full sync per chat, and lost chunks re-requested: the queue never asks the phone for more on its own. The long
-//     chat's own backfill (bridgev2's ManualBackfill, as V2-07's full-sync command sends) asks the phone for the 50
+//     chat's own backfill (bridgev2's ManualBackfill, as a full-sync command sends) asks the phone for the 50
 //     messages before its oldest. The phone's answer is lost. Another backfill within the hour sends nothing, since
 //     the request may still be answered; one after it asks again, and the phone's answer brings the chat's start.
 //     A backfill after that asks for nothing.
@@ -451,7 +451,6 @@ func (h *history) serve(kept *waE2E.HistorySyncNotification) types.MessageID {
 	return msg.Info.ID
 }
 
-// findPortal finds bridgev2's portal of chat.
 func (h *history) findPortal(chat types.JID) *bridgev2.Portal {
 	portal, err := h.started.br.GetExistingPortalByKey(h.t.Context(),
 		networkid.PortalKey{ID: waid.MakePortalID(chat), Receiver: h.login.ID})
@@ -461,7 +460,7 @@ func (h *history) findPortal(chat types.JID) *bridgev2.Portal {
 	return portal
 }
 
-// backfill starts one backfill of portal, as V2-07's full-sync command does. The queue takes it within queueTurn.
+// backfill starts one backfill of portal, as a full-sync command does. The queue takes it within queueTurn.
 func (h *history) backfill(portal *bridgev2.Portal) {
 	h.started.br.WakeupBackfillQueue(&bridgev2.ManualBackfill{Source: h.login, Portal: portal})
 }
