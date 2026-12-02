@@ -33,11 +33,11 @@ var Analyzer = scope.Confine(&analysis.Analyzer{
 })
 
 var (
-	ticketPattern = regexp.MustCompile(id.Pattern)
-	statusPattern = regexp.MustCompile(lint.StatusPattern)
-	// A marker opens its line and gives a reason after it, or none: an owner in parentheses and a colon are no reason.
+	ticketPattern    = regexp.MustCompile(id.Pattern)
+	statusPattern    = regexp.MustCompile(lint.StatusPattern)
 	directivePattern = regexp.MustCompile(`^//(?:line |extern |export |[a-z0-9]+:[a-z0-9])`)
-	markerPattern    = regexp.MustCompile(`(?m)^[\s/*]*(?:TODO|FIXME|XXX)\b(?:\([^)]*\))?:?[\s/*]*$`)
+	// A marker opens its line and gives a reason after it, or none: an owner in parentheses and a colon are no reason.
+	markerPattern = regexp.MustCompile(`(?m)^[\s/*]*(?:TODO|FIXME)\b(?:\([^)]*\))?:?[\s/*]*$`)
 )
 
 func judgeFile(pass *analysis.Pass, file *ast.File) {

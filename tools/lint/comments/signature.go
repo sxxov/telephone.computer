@@ -10,12 +10,12 @@ import (
 
 var (
 	signatureWordPattern = regexp.MustCompile(`[A-Za-z][A-Za-z0-9]*`)
-	// The words a doc comment may add to its declaration's name and the words of its signature and still say nothing
-	// more: articles, the verbs Go's docs open a function's with, and the little words that join the rest. A method's
-	// doc may also say, straight after its name, that it implements an interface.
 	// The endings a word's shorter form may have past the letters it shares with the longer.
 	signatureEndings = []string{"", "s", "es", "e", "ed", "d"}
-	signatureFiller  = map[string]bool{
+	// The words a doc comment may add to its declaration's name and the words of its signature and still say nothing
+	// more: articles, the verbs Go's docs open a function's doc with, and the little words that join the rest. A
+	// method's doc may also say, straight after its name, that it implements an interface.
+	signatureFiller = map[string]bool{
 		"a": true, "an": true, "the": true, "of": true, "to": true, "for": true, "and": true, "or": true, "with": true,
 		"is": true, "it": true, "its": true, "this": true, "that": true, "by": true, "in": true, "on": true,
 		"from": true, "as": true, "be": true, "are": true, "s": true, "returns": true, "return": true, "given": true,

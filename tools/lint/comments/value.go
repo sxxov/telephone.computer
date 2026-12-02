@@ -130,7 +130,6 @@ func matchesValueNumber(word string, numbers []constant.Value) bool {
 	return matchesValueNumberExactly(constant.MakeFromLiteral(digits, kind, 0), numbers)
 }
 
-// matchesValueNumberExactly reports whether value equals one of numbers.
 func matchesValueNumberExactly(value constant.Value, numbers []constant.Value) bool {
 	if value.Kind() == constant.Unknown {
 		return false
