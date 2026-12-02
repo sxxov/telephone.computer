@@ -353,9 +353,15 @@ There is one `Core` per app process, created by the app (`App.init`, `Applicatio
 ### 5.2 Layout
 
 ```text
-core/                         Go module telephone.computer/core
+core/                         Go module telephone.computer/core; its root package `core` is the Core, one per process,
+                              which composes a package per service over the lifecycle's reads (proposal 0030)
   api/        generated dispatcher + types from schema/core/*.proto; Call(method, bytes, sink); Subscribe(...)
-  core/       Core: Start, Foreground, Background, Wake(deadline, doorbell), Stop; one per process
+  lifecycle/  LifecycleService: Start, Foreground, Background, Wake(deadline, doorbell), NetworkChanged; owns what
+              Start opens, which the other services read through it
+  account/    AccountService: linking, a link run per login in progress
+  inbox/      InboxService: the chat list
+  chat/       ChatService: one chat's bar, timeline and history sync
+  contact/    ContactService: the picker's contacts
   store/      core.sqlite: one baseline schema, sqlc queries, one writer + WAL readers, observe → diffs, FTS
   bridge/     our Matrix side: bridgev2's MatrixConnector and MatrixAPI, writing product rows directly; outgoing
               commands enter through QueueMatrixEvent; the C130 policy; login steps; per-chat capabilities

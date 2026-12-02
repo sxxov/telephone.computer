@@ -15,8 +15,8 @@ import (
 
 	"telephone.computer/core/api"
 	corev1 "telephone.computer/core/api/gen/core/v1"
-	"telephone.computer/core/core"
 	"telephone.computer/core/harness/app"
+	"telephone.computer/core/lifecycle"
 	"telephone.computer/core/networks/whatsapp"
 )
 
@@ -86,7 +86,7 @@ func TestSinks(t *testing.T) {
 			subscribe: true,
 			method:    corev1.ChatServiceObserveTimelineProcedure,
 			request:   encode(&corev1.ObserveTimelineRequest{ChatKey: "c", Limit: 50}),
-			err:       core.ErrNotStarted,
+			err:       lifecycle.ErrNotStarted,
 		},
 		"a subscription to a unary method ends with the error": {
 			subscribe: true,

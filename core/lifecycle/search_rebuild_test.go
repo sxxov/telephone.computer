@@ -1,8 +1,9 @@
-package core
+package lifecycle
 
 import (
 	"database/sql"
 	"errors"
+	"io"
 	"path/filepath"
 	"testing"
 	"testing/synctest"
@@ -12,6 +13,7 @@ import (
 	"telephone.computer/core/harness/backend"
 	"telephone.computer/core/store"
 	"telephone.computer/shared/harness/templates"
+	"telephone.computer/shared/logging"
 	"telephone.computer/shared/tokenizer/rebuild"
 )
 
@@ -34,7 +36,7 @@ func TestSearchRebuildAdvancesOnlyInTheForeground(t *testing.T) {
 			t.Fatal(err)
 		}
 		assertSearchCursor(t, db, 256)
-		if err := c.Close(); err != nil {
+		if err := c.Close(func() {}); err != nil {
 			t.Fatal(err)
 		}
 		time.Sleep(time.Second)
@@ -66,7 +68,7 @@ func TestSearchRebuildRetriesOnTheNextForegroundAfterAStepError(t *testing.T) {
 	})
 }
 
-func startSearchRebuild(t *testing.T, count int) (*Core, *sql.DB) {
+func startSearchRebuild(t *testing.T, count int) (*Service, *sql.DB) {
 	ctx := t.Context()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "core.sqlite")
@@ -92,9 +94,9 @@ func startSearchRebuild(t *testing.T, count int) (*Core, *sql.DB) {
 		t.Fatal(err)
 	}
 
-	c := New(nil, nil, nil)
+	c := New(nil, nil, nil, logging.New(io.Discard))
 	t.Cleanup(func() {
-		if err := c.Close(); err != nil {
+		if err := c.Close(func() {}); err != nil {
 			t.Error(err)
 		}
 	})

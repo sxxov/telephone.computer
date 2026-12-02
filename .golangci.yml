@@ -51,6 +51,29 @@ linters:
               desc: zerolog/log's global logger writes to stderr; bridgev2's logger is bridge.WrapLog's
             - pkg: go.mau.fi/zeroconfig$
               desc: zeroconfig compiles loggers that write files and journald; bridgev2's logger is bridge.WrapLog's
+        # Each core API service is served from a package of its own, which takes the reads it needs as function values
+        # (proposal 0030): it imports no other service, nor the root package that composes them all, so it cannot make a
+        # lifecycle call, and its tests run without Start. Tests too: a test of two services is the root's.
+        services:
+          files:
+            - "${config-path}/core/account/**"
+            - "${config-path}/core/chat/**"
+            - "${config-path}/core/contact/**"
+            - "${config-path}/core/inbox/**"
+            - "${config-path}/core/lifecycle/**"
+          deny:
+            - pkg: telephone.computer/core$
+              desc: &service-alone a service imports no other service, nor the root that composes them (proposal 0030)
+            - pkg: telephone.computer/core/account$
+              desc: *service-alone
+            - pkg: telephone.computer/core/chat$
+              desc: *service-alone
+            - pkg: telephone.computer/core/contact$
+              desc: *service-alone
+            - pkg: telephone.computer/core/inbox$
+              desc: *service-alone
+            - pkg: telephone.computer/core/lifecycle$
+              desc: *service-alone
         # In tools/, every command starts through tools/internal/command, which strips the variables that point git at a
         # repository and keeps a failed command's stderr for its error. Tests too: a test's git init once marked a
         # repository bare.

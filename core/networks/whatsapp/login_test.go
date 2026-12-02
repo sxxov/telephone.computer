@@ -5,8 +5,8 @@ import (
 	"testing"
 	"testing/synctest"
 
+	"telephone.computer/core"
 	corev1 "telephone.computer/core/api/gen/core/v1"
-	"telephone.computer/core/core"
 	"telephone.computer/core/harness/phone"
 	"telephone.computer/core/networks/whatsapp"
 	"telephone.computer/shared/canon"
@@ -24,7 +24,7 @@ func TestTheCoreLinksWhatsAppByPairingCodeThroughTheGenericSteps(t *testing.T) {
 		dial := server.MakeWebSettings()
 		network.Dial = &dial
 		c := core.New(nil, nil, network)
-		if _, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir()}); err != nil {
+		if _, err := c.Services.Lifecycle.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir()}); err != nil {
 			t.Fatal(err)
 		}
 		defer func() {

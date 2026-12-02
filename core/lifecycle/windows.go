@@ -1,4 +1,4 @@
-package core
+package lifecycle
 
 import (
 	"context"
@@ -10,9 +10,9 @@ import (
 
 // startWindowUploads starts the foreground's upload loop with ctx's values, unless it runs already or the core names no
 // server. The loop reads the server's state for the chats it uploads (Sync.Refresh). The caller has the turn.
-func (c *Core) startWindowUploads(ctx context.Context) {
-	if windows := c.windows.Load(); windows != nil {
-		c.life.uploads.start(ctx, windows.Run)
+func (l *Service) startWindowUploads(ctx context.Context) {
+	if windows := l.windows.Load(); windows != nil {
+		l.uploads.start(ctx, windows.Run)
 	}
 }
 
@@ -21,8 +21,8 @@ func (c *Core) startWindowUploads(ctx context.Context) {
 // fails assigns nothing, so no pass runs on the state the device holds; signed out, there is nothing to upload. It
 // fails as the read or the pass does, unless ctx ended them: a pass that ran out of time did what it could, and the
 // next catches up the rest.
-func (c *Core) uploadWindows(ctx context.Context) error {
-	windows := c.windows.Load()
+func (l *Service) uploadWindows(ctx context.Context) error {
+	windows := l.windows.Load()
 	if windows == nil {
 		return nil
 	}
@@ -41,8 +41,8 @@ func (c *Core) uploadWindows(ctx context.Context) error {
 
 // kickWindowUploads starts the upload loop's next pass at once, and makes due each window a failed upload holds back,
 // as when the device is back online.
-func (c *Core) kickWindowUploads() {
-	if windows := c.windows.Load(); windows != nil {
+func (l *Service) kickWindowUploads() {
+	if windows := l.windows.Load(); windows != nil {
 		windows.KickRun()
 	}
 }

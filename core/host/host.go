@@ -1,5 +1,5 @@
 // Package host is the core's reads from the app's PlatformHost (RFC §5.5) that more than one part of the core makes,
-// each within Deadline. It imports no other part of the core, so core/core and core/sync both call it.
+// each within Deadline. It imports no other part of the core, so core/chat and core/sync both call it.
 package host
 
 import (

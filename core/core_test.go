@@ -3,6 +3,11 @@ package core
 import (
 	"context"
 	"errors"
+	"io"
+	"log"
+	"log/slog"
+	"reflect"
+	"strings"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -19,8 +24,71 @@ import (
 	"telephone.computer/core/bridge"
 	"telephone.computer/core/harness/network"
 	"telephone.computer/core/networks/whatsapp/config"
+	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/shared/canon"
+	"telephone.computer/shared/harness/sink"
 )
+
+// New serves every service: a field of Services left unset would compile, and panic on the app's first call to it.
+func TestNewServesEveryService(t *testing.T) {
+	t.Parallel()
+	services := reflect.ValueOf(New(nil, nil, nil).Services)
+	for i := range services.NumField() {
+		if services.Field(i).IsNil() {
+			t.Errorf("Services.%s is unset", services.Type().Field(i).Name)
+		}
+	}
+}
+
+type loggingNetwork struct{ *network.Connector }
+
+func (n loggingNetwork) Init(br *bridgev2.Bridge) {
+	slog.Warn(sink.Sentinel)
+	br.Log.Warn().Str("body", sink.Sentinel).Msg(sink.Sentinel)
+	n.Connector.Init(br)
+}
+
+// New installs process-wide defaults, so this test runs alone and restores them before other tests run.
+func TestCoreStartupDropsContentFromBridgeAndDefaultLogs(t *testing.T) {
+	previous, output, flags := slog.Default(), log.Writer(), log.Flags()
+	slog.SetDefault(slog.New(slog.DiscardHandler))
+	defaultLog = sync.Once{}
+	out := sink.New(t)
+	logOutput = out
+	t.Cleanup(func() {
+		slog.SetDefault(previous)
+		log.SetOutput(output)
+		log.SetFlags(flags)
+		defaultLog = sync.Once{}
+		logOutput = io.Discard
+	})
+	c := New(nil, nil, &bridge.Network{Connector: loggingNetwork{&network.Connector{ID: "testnet"}}})
+	if _, err := c.Services.Lifecycle.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir()}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := c.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	log.Print(sink.Sentinel)
+	slog.Info(sink.Sentinel)
+
+	const defaultMessage = "other code logged; its text is dropped"
+	for _, want := range []struct {
+		line  string
+		count int
+	}{
+		{sink.FormatLine(slog.LevelWarn, defaultMessage) + "}", 1}, // connector initialization
+		{sink.FormatLine(slog.LevelWarn, bridge.UpstreamLogMessage) + "}", 1},
+		{sink.FormatLine(slog.LevelInfo, defaultMessage) + "}", 2},
+	} {
+		if count := strings.Count(out.String(), want.line); count != want.count {
+			t.Fatalf("found %d occurrences of %s, want %d", count, want.line, want.count)
+		}
+		sink.Clean(t, out, want.line)
+	}
+}
 
 // historian is a login's client whose chats have no history: it records the direction of each fetch bridgev2 makes.
 // It implements the calls a chat's creation and backfill make; any other reaches the nil NetworkAPI it embeds, and
@@ -108,7 +176,7 @@ func TestTheBackfillQueueFetchesAChatsOlderHistoryOnceTheCoreStarts(t *testing.T
 		testnet := &network.Connector{ID: "testnet",
 			Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return client }}
 		c := New(nil, nil, &bridge.Network{Connector: testnet, Config: config.BuildBridge()})
-		if _, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir()}); err != nil {
+		if _, err := c.Services.Lifecycle.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir()}); err != nil {
 			t.Fatal(err)
 		}
 		defer func() {
@@ -138,7 +206,7 @@ func TestAFullSyncResumesWhenTheCoreStartsAgain(t *testing.T) {
 		turn := config.QueueBatchDelay*time.Second + bridgev2.BackfillQueueMaxEmptyBackoff
 		for i, command := range []bool{true, false} {
 			c := New(nil, nil, &bridge.Network{Connector: testnet, Config: config.BuildBridge()})
-			if _, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: dir}); err != nil {
+			if _, err := c.Services.Lifecycle.Start(t.Context(), &corev1.StartRequest{DataDirectory: dir}); err != nil {
 				t.Fatal(err)
 			}
 			if command {
@@ -164,7 +232,10 @@ func TestAFullSyncResumesWhenTheCoreStartsAgain(t *testing.T) {
 
 // openChat makes the login "login" in c's bridge and has the network make its chat "chat", which can backfill.
 func openChat(t *testing.T, c *Core) {
-	br := c.bridge.Load()
+	br, err := c.life.LoadBridge()
+	if err != nil {
+		t.Fatal(err)
+	}
 	user, err := br.GetUserByMXID(t.Context(), bridge.UserID)
 	if err != nil {
 		t.Fatal(err)
@@ -187,7 +258,7 @@ func TestAChatWithNoHistoryShowsAnExactTotalAsItsConversationOpens(t *testing.T)
 	synctest.Test(t, func(t *testing.T) {
 		c := New(nil, nil, &bridge.Network{Connector: &network.Connector{ID: "testnet",
 			Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return &historian{} }}, Config: config.BuildBridge()})
-		if _, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir()}); err != nil {
+		if _, err := c.Services.Lifecycle.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir()}); err != nil {
 			t.Fatal(err)
 		}
 		openChat(t, c)
@@ -231,7 +302,7 @@ func TestAFullSyncBacksOffWhileItsBackfillsFail(t *testing.T) {
 		client := &historian{keeps: true, offline: true}
 		c := New(nil, nil, &bridge.Network{Connector: &network.Connector{ID: "testnet",
 			Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return client }}, Config: config.BuildBridge()})
-		if _, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir()}); err != nil {
+		if _, err := c.Services.Lifecycle.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir()}); err != nil {
 			t.Fatal(err)
 		}
 		openChat(t, c)
@@ -248,6 +319,78 @@ func TestAFullSyncBacksOffWhileItsBackfillsFail(t *testing.T) {
 		synctest.Wait()
 		if err := c.Close(); err != nil {
 			t.Error(err)
+		}
+	})
+}
+
+// Under the product's config, a DM takes its person's name and follows a rename (private_chat_portal_meta): when the
+// connector renames the person, as WhatsApp's connector does once the user saves them as a contact, the DM's row
+// takes the new name, with no event in the chat itself.
+func TestARenamedPersonRenamesTheirDM(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		testnet := &network.Connector{ID: "testnet",
+			Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return &historian{} }}
+		c := New(nil, nil, &bridge.Network{Connector: testnet, Config: config.BuildBridge()})
+		if _, err := c.Services.Lifecycle.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir()}); err != nil {
+			t.Fatal(err)
+		}
+		defer func() {
+			synctest.Wait() // bridgev2's loops start in goroutines of their own; once each waits, Close can end them
+			if err := c.Close(); err != nil {
+				t.Error(err)
+			}
+		}()
+		br, err := c.life.LoadBridge()
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx := t.Context()
+		user, err := br.GetUserByMXID(ctx, bridge.UserID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		login, err := user.NewLogin(ctx, &database.UserLogin{ID: "login"}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		person := networkid.UserID("15550000002")
+		ghost, err := br.GetGhostByID(ctx, person)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ghost.UpdateInfo(ctx, &bridgev2.UserInfo{Name: new("+15550000002 ~Ais")})
+		login.QueueRemoteEvent(&simplevent.ChatResync{
+			EventMeta: simplevent.EventMeta{Type: bridgev2.RemoteEventChatResync, CreatePortal: true,
+				PortalKey: networkid.PortalKey{ID: "dm", Receiver: login.ID}},
+			ChatInfo: &bridgev2.ChatInfo{Type: new(database.RoomTypeDM), Members: &bridgev2.ChatMemberList{
+				IsFull: true, OtherUserID: person, MemberMap: bridgev2.ChatMemberMap{
+					person: {EventSender: bridgev2.EventSender{Sender: person}},
+					"me":   {EventSender: bridgev2.EventSender{IsFromMe: true}},
+				}}},
+		})
+		synctest.Wait()
+		s, err := c.life.LoadStore()
+		if err != nil {
+			t.Fatal(err)
+		}
+		title := func() string {
+			var chat coredb.Chat
+			if err := s.Read(ctx, func(q *coredb.Queries) (err error) {
+				chat, err = q.LoadChat(ctx, canon.FormatChatKey("testnet", "login", "dm"))
+				return err
+			}); err != nil {
+				t.Fatal(err)
+			}
+			return chat.Title
+		}
+		if got := title(); got != "+15550000002 ~Ais" {
+			t.Fatalf("the DM is named %q; want its person's name, %q", got, "+15550000002 ~Ais")
+		}
+		ghost.UpdateInfo(ctx, &bridgev2.UserInfo{Name: new("Aisyah Rahman")})
+		synctest.Wait()
+		if got := title(); got != "Aisyah Rahman" {
+			t.Errorf("once its person is renamed, the DM is named %q; want %q", got, "Aisyah Rahman")
 		}
 	})
 }

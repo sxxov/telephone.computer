@@ -79,6 +79,7 @@ lang
 layers
 layout
 licence
+lifecycle
 links
 lint
 listed

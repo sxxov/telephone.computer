@@ -1,4 +1,4 @@
-package core
+package lifecycle
 
 import (
 	"context"
@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -28,6 +29,7 @@ import (
 	"telephone.computer/shared/chime"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/harness/sink"
+	"telephone.computer/shared/harness/stub"
 	"telephone.computer/shared/harness/templates"
 	"telephone.computer/shared/logging"
 )
@@ -168,7 +170,7 @@ func findClient(ul *bridgev2.UserLogin) *client {
 // and which knows each login's doorbell. The network resets every login's connection itself, as a
 // NetworkResettingNetwork does. The lifecycle reaches no Matrix side. Its caller stops the bridge.
 func startCore(db *sql.DB, host corev1.PlatformHostService, transport http.RoundTripper, clients ...*client) (
-	*Core, *network.Bridge, error,
+	*Service, *network.Bridge, error,
 ) {
 	byID := map[networkid.UserLoginID]*client{}
 	logins := make([]database.UserLogin, len(clients))
@@ -191,7 +193,7 @@ func startCore(db *sql.DB, host corev1.PlatformHostService, transport http.Round
 	if err != nil {
 		return nil, nil, err
 	}
-	c := New(host, transport, nil)
+	c := New(host, transport, nil, logging.New(io.Discard))
 	c.bridge.Store(br.Bridge)
 	c.probe = func(ctx context.Context, ul *bridgev2.UserLogin) error { return findClient(ul).probe(ctx) }
 	c.named = func(reference string) *bridgev2.UserLogin {
@@ -219,39 +221,39 @@ const (
 )
 
 // step is one thing the app, the OS or the network does to a core with the logins of clients a and b.
-type step func(c *Core, a, b *client) error
+type step func(c *Service, a, b *client) error
 
-func sendForeground(c *Core, _, _ *client) error {
+func sendForeground(c *Service, _, _ *client) error {
 	_, err := c.Foreground(context.Background(), &corev1.ForegroundRequest{})
 	return err
 }
 
 // sendBackground sends Background with a deadline d from now.
 func sendBackground(d time.Duration) step {
-	return func(c *Core, _, _ *client) error {
+	return func(c *Service, _, _ *client) error {
 		_, err := c.Background(context.Background(), &corev1.BackgroundRequest{Deadline: stampDeadline(d)})
 		return err
 	}
 }
 
-func wake(c *Core, doorbell string, d time.Duration) error {
+func wake(c *Service, doorbell string, d time.Duration) error {
 	_, err := c.Wake(context.Background(), &corev1.WakeRequest{Deadline: stampDeadline(d), Doorbell: doorbell})
 	return err
 }
 
 // ring sends Wake with the doorbell that names a's login, and a deadline d from now.
 func ring(d time.Duration) step {
-	return func(c *Core, a, _ *client) error { return wake(c, a.formatDoorbell(), d) }
+	return func(c *Service, a, _ *client) error { return wake(c, a.formatDoorbell(), d) }
 }
 
 // refresh sends Wake with no doorbell, and a deadline d from now.
 func refresh(d time.Duration) step {
-	return func(c *Core, _, _ *client) error { return wake(c, "", d) }
+	return func(c *Service, _, _ *client) error { return wake(c, "", d) }
 }
 
 // reportConnectivity reports the device's connectivity.
 func reportConnectivity(online bool) step {
-	return func(c *Core, _, _ *client) error {
+	return func(c *Service, _, _ *client) error {
 		_, err := c.NetworkChanged(context.Background(), &corev1.NetworkChangedRequest{Online: online})
 		return err
 	}
@@ -259,7 +261,7 @@ func reportConnectivity(online bool) step {
 
 // meet sets what a's and b's probes meet.
 func meet(toA, toB conn) step {
-	return func(_ *Core, a, b *client) error {
+	return func(_ *Service, a, b *client) error {
 		a.set(toA)
 		b.set(toB)
 		return nil
@@ -267,7 +269,7 @@ func meet(toA, toB conn) step {
 }
 
 // disableBackgroundSync gives a's login a connector with no background sync.
-func disableBackgroundSync(c *Core, a, _ *client) error {
+func disableBackgroundSync(c *Service, a, _ *client) error {
 	for _, ul := range c.bridge.Load().GetAllCachedUserLogins() {
 		if ul.Client == bridgev2.NetworkAPI(a) {
 			ul.Client = plain{a}
@@ -277,7 +279,7 @@ func disableBackgroundSync(c *Core, a, _ *client) error {
 }
 
 // failUnknown has a's login report an unknown error, as a connector does for a failure it cannot name.
-func failUnknown(c *Core, a, _ *client) error {
+func failUnknown(c *Service, a, _ *client) error {
 	for _, ul := range c.bridge.Load().GetAllCachedUserLogins() {
 		if findClient(ul) == a {
 			ul.BridgeState.Send(status.BridgeState{StateEvent: status.StateUnknownError})
@@ -288,7 +290,7 @@ func failUnknown(c *Core, a, _ *client) error {
 
 // expectAnswerAfter runs s, and fails unless s answered after d.
 func expectAnswerAfter(d time.Duration, s step) step {
-	return func(c *Core, a, b *client) error {
+	return func(c *Service, a, b *client) error {
 		begin := time.Now()
 		err := s(c, a, b)
 		if took := time.Since(begin); took != d {
@@ -358,7 +360,7 @@ func TestEachLifecycleCallDrivesTheLogins(t *testing.T) {
 				}
 				time.Sleep(s.idle)
 				// The bridge disconnects every login as it stops, so the calls are read first.
-				errs = append(errs, s.diffCalls(time.Since(begin), a, b), c.Close())
+				errs = append(errs, s.diffCalls(time.Since(begin), a, b), c.Close(func() {}))
 				br.Stop()
 				if err := errors.Join(errs...); err != nil {
 					t.Error(err)
@@ -384,7 +386,7 @@ func TestWakeRejectsMalformedDoorbellsWithoutQuotingThem(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			err := wake(New(nil, nil, nil), payload, near)
+			err := wake(New(nil, nil, nil, logging.New(io.Discard)), payload, near)
 			if err == nil {
 				t.Fatal("Wake accepted a malformed doorbell")
 			}
@@ -452,7 +454,7 @@ var scenarios = map[string]scenario{
 	// can reach the core after the Foreground. The order the adapter sent them in decides, not the scheduler: the
 	// app stays in the foreground, connected, and a doorbell then runs no background pass.
 	"a Background sent before a Foreground that runs first does nothing": {
-		steps: []step{sendForeground, func(c *Core, _, _ *client) error {
+		steps: []step{sendForeground, func(c *Service, _, _ *client) error {
 			away := c.TrackLifecycleCall(context.Background(), corev1.LifecycleServiceBackgroundProcedure)
 			back := c.TrackLifecycleCall(context.Background(), corev1.LifecycleServiceForegroundProcedure)
 			if _, err := c.Foreground(back, &corev1.ForegroundRequest{}); err != nil {
@@ -467,7 +469,7 @@ var scenarios = map[string]scenario{
 	// payload the OS delivered, the doorbell's reference included: its network reads keys of its own push there, as
 	// mautrix-whatsapp reads "data", and ours carries nothing of the network's push (RFC §5.6).
 	"a doorbell runs the pass of the login it names alone, with nothing of the doorbell": {
-		steps: []step{ring(time.Minute), func(_ *Core, a, _ *client) error {
+		steps: []step{ring(time.Minute), func(_ *Service, a, _ *client) error {
 			if a.raw != "{}" {
 				return fmt.Errorf("a's pass took %q of the doorbell; want an empty object", a.raw)
 			}
@@ -478,7 +480,7 @@ var scenarios = map[string]scenario{
 	},
 	// mautrix-whatsapp would send a "data" object's "pn" to WhatsApp; keys the OS or a gateway adds stay out as well.
 	"a doorbell with keys beside its own still gives the pass nothing of the payload": {
-		steps: []step{func(c *Core, a, _ *client) error {
+		steps: []step{func(c *Service, a, _ *client) error {
 			payload := `{"data":{"pn":` + strconv.Quote(sink.Sentinel) + `},` + a.formatDoorbell()[1:]
 			if err := wake(c, payload, time.Minute); err != nil {
 				return err
@@ -492,17 +494,17 @@ var scenarios = map[string]scenario{
 		a:    []string{"background@0s", stampCall("background ended", deriveLatestAnswer(time.Minute))},
 	},
 	"a doorbell that names no login the core knows runs nothing and answers at once": {
-		steps: []step{func(c *Core, _, _ *client) error {
+		steps: []step{func(c *Service, _, _ *client) error {
 			return wake(c, formatDoorbellPayload("login-ref-1"), time.Minute)
 		}},
 	},
 	"a doorbell for the server's own changes runs no login": {
-		steps: []step{func(c *Core, _, _ *client) error {
+		steps: []step{func(c *Service, _, _ *client) error {
 			return wake(c, formatDoorbellPayload(""), time.Minute)
 		}},
 	},
 	"no doorbell names a login while the core registers no push channel": {
-		steps: []step{func(c *Core, _, _ *client) error {
+		steps: []step{func(c *Service, _, _ *client) error {
 			c.named = nil
 			return nil
 		}, ring(time.Minute)},
@@ -510,7 +512,7 @@ var scenarios = map[string]scenario{
 	// The adapter sees a pass that failed, rather than ran out of time. The error is the core's own: the connector's
 	// text may name accounts.
 	"a pass that fails fails the Wake, with none of the connector's text": {
-		steps: []step{func(c *Core, a, _ *client) error {
+		steps: []step{func(c *Service, a, _ *client) error {
 			a.broken = errors.New("logged out of " + sink.Sentinel)
 			err := wake(c, a.formatDoorbell(), near)
 			if !errors.Is(err, errPass) {
@@ -605,7 +607,7 @@ var scenarios = map[string]scenario{
 		steps: []step{refresh(-time.Second)},
 	},
 	"a Wake with no deadline does nothing": {
-		steps: []step{func(c *Core, a, _ *client) error {
+		steps: []step{func(c *Service, a, _ *client) error {
 			_, refreshed := c.Wake(context.Background(), &corev1.WakeRequest{})
 			_, rung := c.Wake(context.Background(), &corev1.WakeRequest{Doorbell: a.formatDoorbell()})
 			return errors.Join(refreshed, rung)
@@ -613,7 +615,7 @@ var scenarios = map[string]scenario{
 	},
 	// Every adapter sends one, so a Background without one fails safe.
 	"a Background without a deadline disconnects at once": {
-		steps: []step{sendForeground, func(c *Core, _, _ *client) error {
+		steps: []step{sendForeground, func(c *Service, _, _ *client) error {
 			_, err := c.Background(context.Background(), &corev1.BackgroundRequest{})
 			return err
 		}},
@@ -637,4 +639,85 @@ var scenarios = map[string]scenario{
 		steps: []step{reportConnectivity(false), sendForeground, sendForeground},
 		a:     []string{"connect@0s"}, b: []string{"connect@0s"},
 	},
+}
+
+// Each network the core runs is named as its connector names itself (bridgev2's BridgeName), and none is named while
+// the core runs no bridge.
+func TestTheCoreNamesEachNetworkByItsConnector(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		if names := New(nil, nil, nil, logging.New(io.Discard)).ListNetworkNames(); names != nil {
+			t.Errorf("a core with no bridge names %v; want none", names)
+		}
+		c, br, err := startCore(templates.Empty.Open(t), nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer br.Stop()
+		running := br.Network.GetName()
+		if names := c.ListNetworkNames(); len(names) != 1 || names[running.NetworkID] != running.DisplayName {
+			t.Errorf("the core names %v; want %s named %q", names, running.NetworkID, running.DisplayName)
+		}
+	})
+}
+
+// Start opens core.sqlite in a data directory that exists, whether or not it names our server, and fails, opening
+// nothing, when the directory does not exist.
+func TestStartFailsWhenTheDataDirectoryDoesNotExist(t *testing.T) {
+	t.Parallel()
+	existing := func(t *testing.T) string { return t.TempDir() }
+	for name, tc := range map[string]struct {
+		dir     func(t *testing.T) string
+		server  string
+		started bool
+	}{
+		"an existing directory": {dir: existing, started: true},
+		"a missing directory":   {dir: func(t *testing.T) string { return filepath.Join(t.TempDir(), "missing") }},
+		"our server":            {dir: existing, server: "https://api.telephone.test", started: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			// A strict stub with no answers: Start calls nothing on our server.
+			c := New(nil, stub.New(t).Transport, nil, logging.New(io.Discard))
+			_, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: tc.dir(t), ServerUrl: tc.server})
+			if s := c.store.Load(); s != nil {
+				t.Cleanup(func() {
+					if err := s.Close(); err != nil {
+						t.Error(err)
+					}
+				})
+			}
+			if started := err == nil; started != tc.started {
+				t.Errorf("Start's error %v; want started %t", err, tc.started)
+			}
+			if opened := c.store.Load() != nil; opened != tc.started {
+				t.Errorf("Start opened core.sqlite: %t; want %t", opened, tc.started)
+			}
+		})
+	}
+}
+
+// Start opens core.sqlite, which the other services read only after it; a second Start fails.
+func TestStartOpensTheStoreOnce(t *testing.T) {
+	t.Parallel()
+	c := New(nil, nil, nil, logging.New(io.Discard))
+	if _, err := c.LoadStore(); !errors.Is(err, ErrNotStarted) {
+		t.Fatalf("the store before Start: %v, want ErrNotStarted", err)
+	}
+	dir := t.TempDir()
+	if _, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: dir}); err != nil {
+		t.Fatal(err)
+	}
+	s, err := c.LoadStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := s.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	if _, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: dir}); err == nil {
+		t.Error("a second Start succeeded")
+	}
 }

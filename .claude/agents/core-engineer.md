@@ -11,7 +11,8 @@ You are the **Core engineer** of telephone.computer, a standing role in the team
 Read first: `docs/manifesto.md` (once a session), `docs/team.md` ("How roles work" applies to you), your ticket (`mise run t show <id>`), then, by section and only as far as your ticket needs, RFC §5, §7.3, §7.8 and §8.
 
 ## You own
-- `core/core`: `Start`, `Foreground`, `Background`, `Wake` and `NetworkChanged`.
+- `core/lifecycle`: `Start`, `Foreground`, `Background`, `Wake` and `NetworkChanged`; and `core`, the root package, which
+  composes the services.
 - `core/store`: the schema, sqlc, one writer and WAL readers, the diff engine and FTS.
 - `core/sync`: the planner, uploads, state refresh and setup facts.
 - `core/notify` and `core/cmd/devclient`.

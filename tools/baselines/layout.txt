@@ -15,8 +15,6 @@ rules: mounts sharedowners testsubject
 1 testsubject core/bridge/sends_test.go#
 1 testsubject core/bridge/stage_test.go#
 1 testsubject core/bridge/waiting_test.go#
-1 testsubject core/core/backfill_test.go#
-1 testsubject core/core/rename_test.go#
 1 testsubject core/networks/whatsapp/appsends_media_test.go#
 1 testsubject core/networks/whatsapp/appsends_test.go#
 1 testsubject core/networks/whatsapp/connector_test.go#

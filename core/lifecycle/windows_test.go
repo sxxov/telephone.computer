@@ -1,4 +1,4 @@
-package core
+package lifecycle
 
 import (
 	"errors"
@@ -23,8 +23,8 @@ import (
 )
 
 // endCore closes c, then stops br, its bridge, which disconnects each login as it stops.
-func endCore(c *Core, br *network.Bridge) error {
-	err := c.Close()
+func endCore(c *Service, br *network.Bridge) error {
+	err := c.Close(func() {})
 	br.Stop()
 	return err
 }
@@ -83,7 +83,7 @@ type timed struct {
 
 // expectFailure wraps s, which must fail.
 func expectFailure(s step) step {
-	return func(c *Core, a, b *client) error {
+	return func(c *Service, a, b *client) error {
 		if err := s(c, a, b); err == nil {
 			return errors.New("a step that must fail did not")
 		}

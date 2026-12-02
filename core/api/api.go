@@ -17,8 +17,8 @@ import (
 	"bytes"
 	"context"
 
+	"telephone.computer/core"
 	corev1 "telephone.computer/core/api/gen/core/v1"
-	"telephone.computer/core/core"
 	"telephone.computer/core/networks/whatsapp"
 	"telephone.computer/shared/direct"
 )

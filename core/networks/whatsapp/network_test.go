@@ -8,8 +8,8 @@ import (
 	"github.com/rs/zerolog"
 	signal "go.mau.fi/libsignal/logger"
 
+	"telephone.computer/core"
 	corev1 "telephone.computer/core/api/gen/core/v1"
-	"telephone.computer/core/core"
 	"telephone.computer/core/networks/whatsapp"
 	"telephone.computer/core/networks/whatsapp/libsignal"
 )
@@ -25,7 +25,7 @@ func TestOnceTheCoreStartsLibsignalLogsToTheCore(t *testing.T) {
 	signal.Logger = nil
 	synctest.Test(t, func(t *testing.T) {
 		c := core.New(nil, nil, whatsapp.New())
-		if _, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir()}); err != nil {
+		if _, err := c.Services.Lifecycle.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir()}); err != nil {
 			t.Fatal(err)
 		}
 		defer func() {
