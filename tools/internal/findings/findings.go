@@ -21,7 +21,6 @@ import (
 	"telephone.computer/tools/workspace"
 )
 
-// Check is one baselined check.
 type Check struct {
 	Name string
 	// Baseline is the baseline file, relative to the repository root.
