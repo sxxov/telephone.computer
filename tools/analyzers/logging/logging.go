@@ -44,7 +44,7 @@ import (
 // connect.Spec the code built, and the logger handed to a dependency; in code the core runs, a way round logging an
 // error by its class alone (core.go); and in product code, a zerolog logger built or hooked outside bridge.WrapLog
 // (zerolog.go).
-var Analyzer = &analysis.Analyzer{
+var Analyzer = scope.Confine(&analysis.Analyzer{
 	Name: "logging",
 	Doc: "reports, in server/ and shared/, a log message that is no constant, a logging.Name made from a value, a " +
 		"connect.Spec the code built, and the logger handed to a dependency, which logs text of its own; in code " +
@@ -53,7 +53,7 @@ var Analyzer = &analysis.Analyzer{
 		"bridgev2 logs",
 	Run:      run,
 	Requires: []*analysis.Analyzer{given.Analyzer},
-}
+})
 
 const (
 	slogPath    = "log/slog"

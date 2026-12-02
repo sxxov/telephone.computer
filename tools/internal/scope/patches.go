@@ -8,13 +8,10 @@ import (
 )
 
 // Where the patches we carry to upstream modules live, and their copies (RFC 5.3), slash-separated from the
-// repository's root. Each is a folder per module, named by its module path: <Patches>/<module>/NNNN-<slug>.patch, the
-// pull request's text then its diff, and <PatchesApplied>/<module>/, upstream's module with those patches applied,
-// which tools/generate writes and check:gen holds to upstream and the patches. The patches are the code of ours there,
-// read in review; no lint or analyzer reads upstream's code.
-const (
-	Patches        = "third_party/patches"
-	PatchesApplied = "third_party/gen"
+// repository's root: lint.yml's places patches and patches-applied.
+var (
+	Patches        = readPlaceFile("patches")
+	PatchesApplied = readPlaceFile("patches-applied")
 )
 
 // CarriedPatches returns the patch files under root's Patches folder, in order: each slash-separated from the folder,

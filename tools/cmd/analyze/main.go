@@ -20,6 +20,7 @@ import (
 	"telephone.computer/tools/analyzers"
 	"telephone.computer/tools/baselines"
 	"telephone.computer/tools/internal/findings"
+	"telephone.computer/tools/internal/git"
 	"telephone.computer/tools/internal/scope"
 	"telephone.computer/tools/lint/verbs"
 	"telephone.computer/tools/workspace"
@@ -34,6 +35,7 @@ go run ./tools/cmd/analyze -shrink -yes lowers stale entries. Format: see tools/
 	Analyzers:      analyzers.All,
 	Configurations: workspace.Configurations,
 	Extra:          findOutsideBuilds,
+	Section:        "analyzers",
 }
 
 // findOutsideBuilds finds what no analyzer reads: the files no build compiles (rule analysed), and the names of the
@@ -79,6 +81,15 @@ func findUnanalysed(root string) ([]string, []baselines.Finding, error) {
 	return []string{"analysed"}, found, nil
 }
 
+// checkLintPaths reports each path lint.yml names that names nothing in root's tree, which the check reads every run.
+func checkLintPaths(root string) error {
+	files, err := git.Files(root)
+	if err != nil {
+		return err
+	}
+	return scope.Lint.CheckTree(files)
+}
+
 var v1 = findings.Check{
 	Name:     "analyze -v1",
 	Baseline: "tools/baselines/analyzers-v1.txt",
@@ -100,6 +111,10 @@ func main() {
 	run := check
 	if *onV1 {
 		run = v1
+	}
+	if err := checkLintPaths("."); err != nil {
+		fmt.Fprintln(os.Stderr, "analyze:", err)
+		os.Exit(1)
 	}
 	os.Exit(run.Run(".", flag.Args(), opts, os.Stdout, os.Stderr))
 }

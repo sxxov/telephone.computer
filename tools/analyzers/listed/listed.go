@@ -18,12 +18,12 @@ import (
 // Analyzer reports, in a _test.go file, the folder argument of a call to a lister that is neither a call to
 // fixture.Listed or a testing TempDir (keyed) nor a variable that every assignment in the package's test files gives
 // such a call.
-var Analyzer = &analysis.Analyzer{
+var Analyzer = scope.Confine(&analysis.Analyzer{
 	Name: "listed",
 	Doc: "reports a folder a test hands go list not named through fixture.Listed: go test would keep the test's " +
 		"cached pass after a file there changed",
 	Run: run,
-}
+})
 
 // listers are the functions that run go list over a folder they are given, each mapped to the index of that folder's
 // argument: analysistest's runs, which load their packages through go/packages, and ours. A function that takes its

@@ -19,7 +19,7 @@ import (
 )
 
 // Analyzer reports a function whose name does not begin with a verb from tools/lint/verbs.txt.
-var Analyzer = newAnalyzer(lint.LexiconText, lint.KeptText)
+var Analyzer = scope.Confine(newAnalyzer(lint.LexiconText, lint.KeptText))
 
 type rule struct {
 	lexicon lint.Lexicon

@@ -28,12 +28,12 @@ import (
 // Analyzer reports importing unsafe or C, and using reflect.NewAt, Value.UnsafePointer or Value.UnsafeAddr, in
 // hand-written code under server/ and shared/, and importing C in the core outside scope.Cgo; and in all hand-written
 // product code, a function without a body and //go:linkname; tests included.
-var Analyzer = &analysis.Analyzer{
+var Analyzer = scope.Confine(&analysis.Analyzer{
 	Name: "bypass",
 	Doc: "reports unsafe, C and reflect's unsafe accessors under server/ and shared/, where they read sensitive " +
 		"values, C in the core outside scope.Cgo, and functions without a body and //go:linkname in product code",
 	Run: run,
-}
+})
 
 // banned are reflect's functions and methods that hand out an address reflection may not otherwise use.
 var banned = map[string]bool{
@@ -45,9 +45,6 @@ var banned = map[string]bool{
 const why = "reaches past unexported fields, so it can read a shared/sensitive value"
 
 func run(pass *analysis.Pass) (any, error) {
-	if !scope.Product(pass) {
-		return nil, nil
-	}
 	checkBodyless(pass)
 	switch {
 	case scope.Under(pass.Pkg.Path(), scope.Root+"/server", scope.Root+"/shared"):

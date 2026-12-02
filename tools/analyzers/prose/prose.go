@@ -15,11 +15,11 @@ import (
 
 // Analyzer reports any string constant in a _test.go file with a docs path segment, such as "docs/plan.md",
 // "../docs" or the "docs" element of filepath.Join.
-var Analyzer = &analysis.Analyzer{
+var Analyzer = scope.Confine(&analysis.Analyzer{
 	Name: "prose",
 	Doc:  "reports tests that read docs/: the code holds the list, and the doc points to the file",
 	Run:  run,
-}
+})
 
 func run(pass *analysis.Pass) (any, error) {
 	for _, file := range pass.Files {

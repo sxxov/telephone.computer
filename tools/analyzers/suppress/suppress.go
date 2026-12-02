@@ -17,11 +17,11 @@ import (
 )
 
 // Analyzer reports golangci-lint's and staticcheck's suppression comments, and line directives, in hand-written files.
-var Analyzer = &analysis.Analyzer{
+var Analyzer = scope.Confine(&analysis.Analyzer{
 	Name: "suppress",
 	Doc:  "reports lint suppression directives and line directives: fix the code, or propose a change to the rule",
 	Run:  run,
-}
+})
 
 // directives are the comment prefixes that switch a linter off; a space after the slashes still counts.
 var directives = []string{"nolint", "lint:ignore", "lint:file-ignore"}

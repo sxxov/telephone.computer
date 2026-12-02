@@ -45,13 +45,13 @@ import (
 // outside server/config and main packages, TMPDIR through a temporary file or folder made without a folder outside the
 // harness too, whose files outlive a test; and anywhere, an http.Client made without a Transport, a constant path
 // that leads into /proc, and outside generated code, markup made through HTML.Scan rather than markup.Of.
-var Analyzer = &analysis.Analyzer{
+var Analyzer = scope.Confine(&analysis.Analyzer{
 	Name: "boundary",
 	Doc: "reports protovalidate outside the boundaries, JSON decoding into product types outside them and the " +
 		"harness, reading the environment outside server/config and main packages, an http.Client without a " +
 		"Transport, constant paths into /proc, and markup.HTML's Scan reached outside generated code",
 	Run: run,
-}
+})
 
 // decoders maps each JSON decoding function to the index of its destination argument.
 var decoders = map[string]int{
@@ -82,9 +82,6 @@ var environment = map[string]bool{
 var cloners = map[string]string{"net/http.DefaultTransport": scope.Root + "/shared/direct"}
 
 func run(pass *analysis.Pass) (any, error) {
-	if !scope.Product(pass) {
-		return nil, nil
-	}
 	boundary := scope.Under(pass.Pkg.Path(), scope.Boundaries...)
 	decodes := boundary || scope.Under(pass.Pkg.Path(), scope.Harness...)
 	main := strings.TrimSuffix(pass.Pkg.Name(), "_test") == "main"

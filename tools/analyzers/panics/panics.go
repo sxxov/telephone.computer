@@ -21,17 +21,14 @@ import (
 )
 
 // Analyzer reports a call to panic, in the recorder, whose argument is not a constant of a basic type.
-var Analyzer = &analysis.Analyzer{
+var Analyzer = scope.Confine(&analysis.Analyzer{
 	Name: "panics",
 	Doc: "reports a panic in the recorder (core/replay and recorder-only files) whose value is not a constant of a " +
 		"basic type",
 	Run: run,
-}
+})
 
 func run(pass *analysis.Pass) (any, error) {
-	if !scope.Product(pass) {
-		return nil, nil
-	}
 	for _, file := range pass.Files {
 		if !scope.CodeFile(pass, file) || !scope.HasRecorderTag(pass, file) {
 			continue

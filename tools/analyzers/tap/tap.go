@@ -39,11 +39,11 @@ const (
 var TapPackages = []string{scope.Networks + "/whatsapp", "telephone.computer/connector-runtime/mobile"}
 
 // Analyzer reports an assignment to connector.NewMC, or its address taken, outside the recorder's tap.
-var Analyzer = &analysis.Analyzer{
+var Analyzer = scope.Confine(&analysis.Analyzer{
 	Name: "tap",
 	Doc:  "reports setting connector.NewMC outside recorder_tap.go under the recorder build tag",
 	Run:  run,
-}
+})
 
 func run(pass *analysis.Pass) (any, error) {
 	for _, file := range pass.Files {

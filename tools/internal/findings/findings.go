@@ -17,6 +17,7 @@ import (
 	"telephone.computer/tools/baselines"
 	"telephone.computer/tools/driver"
 	"telephone.computer/tools/internal/git"
+	"telephone.computer/tools/internal/scope"
 	"telephone.computer/tools/workspace"
 )
 
@@ -39,6 +40,9 @@ type Check struct {
 	// entries and fails on nothing they find, and -shrink keeps their entries as they are.
 	Unjudged    []string
 	UnjudgedWhy string
+	// Section is the section of lint.yml that holds the check's rules, each of which must be one the check holds; empty
+	// is none.
+	Section string
 }
 
 // Options are the flags every baselined check takes.
@@ -89,6 +93,9 @@ func (c Check) Run(root string, patterns []string, opts Options, stdout, stderr 
 		return c.shrink(root, file, found, opts.Yes, stdout, stderr)
 	}
 	problems := file.RuleProblems(rules)
+	if err := scope.Lint.CheckRules(c.Section, rules); c.Section != "" && err != nil {
+		problems = append(problems, err.Error())
+	}
 	entries, found := c.report(file.Entries, found, stdout)
 	over, stale := baselines.Compare(entries, found)
 	for _, finding := range over {

@@ -35,12 +35,12 @@ import (
 
 // Analyzer reports, in the core's and the shared module's own code but a main package's, a use of standard output or
 // error, or of the system log.
-var Analyzer = &analysis.Analyzer{
+var Analyzer = scope.Confine(&analysis.Analyzer{
 	Name: "stdio",
 	Doc: "reports, in the code the core runs, standard output and error, which the binds send to the device's log, " +
 		"and the system log",
 	Run: run,
-}
+})
 
 const unix = "golang.org/x/sys/unix"
 

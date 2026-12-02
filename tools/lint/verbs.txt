@@ -70,6 +70,7 @@ compact
 compare
 complete
 configure
+confine
 confirm
 connect
 consume
@@ -337,6 +338,7 @@ sign
 silence
 skip
 sort
+spare
 spell
 splice
 split

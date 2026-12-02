@@ -29,6 +29,7 @@ mise run audit fails on a finding not listed here and on an entry found less oft
 go run ./tools/cmd/audit -shrink -yes lowers stale entries. Format: see tools/baselines.`,
 	Analyzers:      audit.All,
 	Configurations: workspace.Configurations,
+	Section:        "audit",
 }
 
 func main() {

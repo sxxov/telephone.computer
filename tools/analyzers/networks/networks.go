@@ -19,11 +19,11 @@ import (
 
 // Analyzer reports comparisons, switch cases, strings tests, map keys and map lookups that name a network, a network's
 // address format or a Network value, in product code outside scope.NetworkSpecific.
-var Analyzer = &analysis.Analyzer{
+var Analyzer = scope.Confine(&analysis.Analyzer{
 	Name: "networks",
 	Doc:  "reports branches on a network's name outside core/networks and core/replay: decide by capability",
 	Run:  run,
-}
+})
 
 // names are mautrix bridges' network ids, compared without case.
 var names = map[string]bool{
@@ -48,7 +48,7 @@ var stringTests = map[string]bool{
 const message = "branches on a network outside core/networks: decide by the chat's capabilities"
 
 func run(pass *analysis.Pass) (any, error) {
-	if !scope.Product(pass) || scope.Under(pass.Pkg.Path(), scope.NetworkSpecific...) {
+	if scope.Under(pass.Pkg.Path(), scope.NetworkSpecific...) {
 		return nil, nil
 	}
 	for _, file := range pass.Files {

@@ -23,12 +23,12 @@ import (
 
 // Analyzer reports, outside tests of the content path, each use of a function that refused lists, and each value of
 // a connective type.
-var Analyzer = &analysis.Analyzer{
+var Analyzer = scope.Confine(&analysis.Analyzer{
 	Name: "disk",
 	Doc: "reports, in the content path, which holds raw content in memory alone, a use of a function that writes a " +
 		"file or opens a socket, and a value that is, holds or returns a connection",
 	Run: run,
-}
+})
 
 // refused are the functions of the packages the content path may import that write a file or open a socket without
 // handing it a connection, by names.Full: a multipart form's parts past its memory bound go to temporary files, read

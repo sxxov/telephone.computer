@@ -46,13 +46,13 @@ import (
 )
 
 // Analyzer reports hand-written code that handles the content or secret fields of a server API or core API message.
-var Analyzer = &analysis.Analyzer{
+var Analyzer = scope.Confine(&analysis.Analyzer{
 	Name: "content",
 	Doc: "reports code that reads the content or secret fields of a server API or core API message, or prints or " +
 		"writes out a message that holds one",
 	Run:      run,
 	Requires: []*analysis.Analyzer{given.Analyzer},
-}
+})
 
 // members indexes each content or secret field of the linked messages by the Go names protoc-gen-go gives it, which
 // protogen derives from the descriptors: "import/path.Message.Field" for its struct field,
@@ -167,9 +167,6 @@ func (c *checker) reportUse(pos token.Pos, fd protoreflect.FieldDescriptor) {
 }
 
 func run(pass *analysis.Pass) (any, error) {
-	if !scope.Product(pass) {
-		return nil, nil
-	}
 	index, err := members()
 	if err != nil {
 		return nil, err

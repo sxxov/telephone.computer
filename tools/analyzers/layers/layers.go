@@ -21,6 +21,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/types"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -33,34 +34,35 @@ import (
 // Analyzer reports an import of a v3 module that the importing module's layer does not allow, or of a package of ours
 // in no module it knows, an import of the test harness into a product file that is no test, and a Connect service
 // mounted outside its generated server package.
-var Analyzer = &analysis.Analyzer{
+var Analyzer = scope.Confine(&analysis.Analyzer{
 	Name: "layers",
 	Doc: "reports imports across the workspace's layers: shared, then the core and the server, with tools beside; " +
 		"of a module in no layer; the test harness outside tests; core/replay outside tests and the recorder build; " +
 		"and Connect handlers or codecs made outside the " +
 		"generated server packages",
 	Run: run,
+})
+
+// A layer is a module of go.work, the modules it may import, and why no other module may import it.
+type layer struct {
+	Module  scope.Package   `yaml:"module"`
+	Imports []scope.Package `yaml:"imports"`
+	Why     string          `yaml:"why"`
 }
 
-const (
-	shared = scope.Root + "/shared"
-	core   = scope.Root + "/core"
-	server = scope.Root + "/server"
-	tools  = scope.Tools
-	evals  = scope.Root + "/evals"
-)
-
-// allowed lists, for each module, the v3 modules it may import. Tools may import anything.
-var allowed = map[string][]string{
-	shared: {shared},
-	core:   {core, shared},
-	server: {server, shared},
-	evals:  {evals, server, shared},
+// settings are lint.yml's for the rule: its layers, and the one function that mounts a service.
+var settings struct {
+	Modules []layer `yaml:"modules"`
+	// Mount is server/api's Mount, which serves a service with the options every service shares, the session gate
+	// first.
+	Mount scope.Function `yaml:"mount"`
 }
+
+func init() { scope.ReadSettings(scope.Lint.Analyzers, "layers", &settings) }
 
 func run(pass *analysis.Pass) (any, error) {
 	from := module(pass.Pkg.Path())
-	if from == "" || from == tools {
+	if from < 0 {
 		return nil, nil
 	}
 	for _, file := range pass.Files {
@@ -79,7 +81,7 @@ func run(pass *analysis.Pass) (any, error) {
 
 // checkImports reports each import in file that the layers forbid a file of module from, test saying whether file is
 // a test. It reads the import paths and the //go:build line alone, so it holds a file the build leaves out too.
-func checkImports(pass *analysis.Pass, file *ast.File, from string, test bool) {
+func checkImports(pass *analysis.Pass, file *ast.File, from int, test bool) {
 	harness := scope.Under(pass.Pkg.Path(), scope.Harness...)
 	for _, spec := range file.Imports {
 		path, err := strconv.Unquote(spec.Path.Value)
@@ -87,11 +89,11 @@ func checkImports(pass *analysis.Pass, file *ast.File, from string, test bool) {
 			continue
 		}
 		to := module(path)
-		if to == "" && scope.Under(path, scope.Root) {
+		if to < 0 && scope.Under(path, scope.Root) {
 			pass.Reportf(spec.Pos(), "%s is in no module the layers know: a new module comes by proposal", path)
 		}
-		if to != "" && !scope.Under(to, allowed[from]...) {
-			pass.Reportf(spec.Pos(), "%s may not import %s: %s", from, to, reason(to))
+		if m := settings.Modules; to >= 0 && !slices.Contains(m[from].Imports, m[to].Module) {
+			pass.Reportf(spec.Pos(), "%s may not import %s: %s", m[from].Module, m[to].Module, m[to].Why)
 		}
 		if !test && !harness && scope.Under(path, scope.Harness...) {
 			pass.Reportf(spec.Pos(), "only tests may import %s: the harness decodes fixture files unchecked, so no "+
@@ -137,9 +139,6 @@ func checkServing(pass *analysis.Pass, file *ast.File) {
 	})
 }
 
-// mount is server/api's Mount, which serves a service with the options every service shares, the session gate first.
-const mount = server + "/api.Mount"
-
 // mountArguments returns the names that file passes straight to api.Mount, as the function it is called with.
 func mountArguments(pass *analysis.Pass, file *ast.File) map[*ast.Ident]bool {
 	mounted := map[*ast.Ident]bool{}
@@ -148,7 +147,7 @@ func mountArguments(pass *analysis.Pass, file *ast.File) map[*ast.Ident]bool {
 		if !ok {
 			return true
 		}
-		if fn, ok := typeutil.Callee(pass.TypesInfo, call).(*types.Func); !ok || fn.Origin().FullName() != mount {
+		if fn, ok := typeutil.Callee(pass.TypesInfo, call).(*types.Func); !ok || fn.Origin().FullName() != string(settings.Mount) {
 			return true
 		}
 		for _, arg := range call.Args {
@@ -196,25 +195,8 @@ func serving(fn *types.Func) string {
 	return ""
 }
 
-// module returns the v3 module a package belongs to, or "" for packages outside the workspace.
-func module(path string) string {
-	for _, m := range []string{shared, core, server, tools, evals} {
-		if scope.Under(path, m) {
-			return m
-		}
-	}
-	return ""
-}
-
-func reason(to string) string {
-	switch to {
-	case core:
-		return "the core runs on the phone, and only the apps link it"
-	case server:
-		return "the core reaches the server through the generated client, never its code"
-	case evals:
-		return "the evals make paid model calls for development and never ship"
-	default:
-		return "tools are for development and never ship"
-	}
+// module returns the index in settings of the v3 module a package belongs to, or -1 for a package outside the
+// workspace.
+func module(path string) int {
+	return slices.IndexFunc(settings.Modules, func(l layer) bool { return scope.Under(path, string(l.Module)) })
 }

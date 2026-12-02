@@ -21,11 +21,11 @@ import (
 )
 
 // Analyzer reports each sign of a re-implementation of shared/ outside the package that owns it.
-var Analyzer = &analysis.Analyzer{
+var Analyzer = scope.ConfineMetric(&analysis.Analyzer{
 	Name: "reimpl",
 	Doc:  "counts re-implementations of shared/ (keys, digests, tokenizer, bounds, redaction) outside their owners",
 	Run:  run,
-}
+})
 
 // The owners, one package each (RFC 8.4); shared/sensitive's is scope.Sensitive.
 const (
@@ -73,9 +73,6 @@ var (
 )
 
 func run(pass *analysis.Pass) (any, error) {
-	if !scope.Product(pass) {
-		return nil, nil
-	}
 	judged := map[ast.Node]bool{}
 	for _, file := range pass.Files {
 		if scope.GeneratedFile(pass, file) {

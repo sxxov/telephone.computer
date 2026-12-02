@@ -18,12 +18,12 @@ import (
 // Analyzer reports Dangerous* upstream APIs, raw SQL or raw handles on go.mau.fi/util/dbutil (the only way into an
 // upstream database), imports of protocol clients or connectors outside scope.NetworkSpecific, and calls to the
 // WhatsApp connector's stats hooks.
-var Analyzer = &analysis.Analyzer{
+var Analyzer = scope.Confine(&analysis.Analyzer{
 	Name: "upstream",
 	Doc: "reports Dangerous* upstream APIs, SQL on upstream databases, protocol clients outside core/networks and " +
 		"core/replay, and stats hooks",
 	Run: run,
-}
+})
 
 const dbutil = "go.mau.fi/util/dbutil"
 

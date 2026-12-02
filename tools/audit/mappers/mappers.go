@@ -19,11 +19,11 @@ import (
 
 // Analyzer reports each function or method whose parameters and results hold two different generated types, and each
 // function after the first that builds a message the package composes.
-var Analyzer = &analysis.Analyzer{
+var Analyzer = scope.ConfineMetric(&analysis.Analyzer{
 	Name: "mappers",
 	Doc:  "counts hand-written functions that map one generated type to another, or compose a message twice",
 	Run:  run,
-}
+})
 
 // builder is a function and the messages it builds literals of.
 type builder struct {
@@ -32,7 +32,7 @@ type builder struct {
 }
 
 func run(pass *analysis.Pass) (any, error) {
-	if !scope.Product(pass) || scope.Generated(pass.Pkg.Path()) {
+	if scope.Generated(pass.Pkg.Path()) {
 		return nil, nil
 	}
 	rows := pass.Pkg.Path() + "/gen"

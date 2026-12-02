@@ -18,12 +18,12 @@ import (
 )
 
 // Analyzer reports a string constant naming a guarded table in product code outside server/authz.
-var Analyzer = &analysis.Analyzer{
+var Analyzer = scope.Confine(&analysis.Analyzer{
 	Name: "tables",
 	Doc: "reports SQL naming space_members or space_assignments outside server/authz: decide through authz.Check, " +
 		"and write through a query in control.db's queries.sql",
 	Run: run,
-}
+})
 
 // Door is the one package that reads the guarded tables.
 const Door = scope.Root + "/server/authz"
@@ -35,7 +35,7 @@ var Tables = []string{"space_members", "space_assignments"}
 var Named = regexp.MustCompile(`(?i)\b(` + strings.Join(Tables, "|") + `)\b`)
 
 func run(pass *analysis.Pass) (any, error) {
-	if !scope.Product(pass) || scope.Under(pass.Pkg.Path(), Door) || scope.Under(pass.Pkg.Path(), scope.Harness...) {
+	if scope.Under(pass.Pkg.Path(), Door) || scope.Under(pass.Pkg.Path(), scope.Harness...) {
 		return nil, nil
 	}
 	for _, file := range pass.Files {

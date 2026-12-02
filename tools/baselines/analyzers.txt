@@ -855,7 +855,6 @@ rules: analysed boundary bypass climb content disk interceptors layers listed lo
 1 verbs tools/analyzers/layers/layers.go#handler
 1 verbs tools/analyzers/layers/layers.go#module
 1 verbs tools/analyzers/layers/layers.go#mountable
-1 verbs tools/analyzers/layers/layers.go#reason
 1 verbs tools/analyzers/layers/layers.go#serving
 1 verbs tools/analyzers/listed/listed.go#heldVariables
 1 verbs tools/analyzers/listed/listed.go#keyed

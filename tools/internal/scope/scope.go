@@ -1,9 +1,11 @@
-// Package scope answers where the code an analyzer or audit metric sees lives: which package, whether it is generated
-// or a boundary, and whether a file is a test.
+// Package scope answers where the code an analyzer or audit metric sees lives, and where each of our rules applies:
+// which package, whether it is generated or a boundary, whether a file is a test, and what lint.yml says of each rule
+// and place (proposal 0032).
 package scope
 
 import (
 	"go/ast"
+	"go/token"
 	"go/types"
 	"path"
 	"path/filepath"
@@ -24,61 +26,30 @@ func Short(pkgPath string) string { return strings.TrimPrefix(pkgPath, Root+"/")
 // Connect is the import path of Connect's Go runtime, which serves and calls the server API.
 const Connect = "connectrpc.com/connect"
 
-// Sensitive is the import path of shared/sensitive, whose types are the only ones raw content and the server's
-// secrets travel in.
-const Sensitive = Root + "/shared/sensitive"
+// Sensitive is the import path of shared/sensitive (lint.yml's place sensitive).
+var Sensitive = readPlacePackage("sensitive")
 
-// ContentPath are the packages that read raw content (RFC §7.4): the pipeline and its OpenAI client. Only they may
-// reveal raw content (sensitive.RevealText and RevealMedia), and they hold the content path's own rules.
-var ContentPath = []string{Root + "/server/ingest", Root + "/server/llm"}
+// ContentPath are the packages that read raw content (lint.yml's place content-path).
+var ContentPath = listPlacePackages("content-path")
 
-// Encoders are request encoders and consumers of secrets and identifiers. A revealed value may go to these functions
-// (tools/analyzers/sensitive), whose bodies hand it only to other packages' functions: server/llm's functions that
-// write a request's body, whose output holds the content it was given; server/ingest's MatchMemories, Space search's
-// one MATCH step, which binds a target's words into one tenant query and returns only its rows and a wrapped error; and
-// the one function per secret that uses it: the API key into a request's header, the bucket's key into the storage
-// client's signer, an ID token (a sign-in's or a Pub/Sub push's) and the development key into the token's decoding, a
-// sign-in's nonce into its digest, an invite link's token into the digest control.db finds the link by, the App Store
-// key into its signer, a store API's token and FCM's access token into a request's header, a doorbell into FCM's
-// message body or the core OS push decoder, a Google service account's key into its parser, and a push token's echoed
-// challenge into its constant-time comparison.
-var Encoders = []string{
-	Root + "/server/llm.encode", Root + "/server/llm.encodeForm", Root + "/server/llm.authorize",
-	Root + "/server/ingest.MatchMemories",
-	Root + "/server/replica.credentials", Root + "/server/identity/oidc.verify",
-	"(" + Root + "/server/identity/oidc.provider).decode", Root + "/server/identity.LinkDigest",
-	Root + "/server/billing.parseKey", Root + "/server/billing.authorize", Root + "/server/push/fcm.authorize",
-	Root + "/server/push/fcm.encodeMessage", Root + "/core/doorbell.Decode",
-	Root + "/server/google.parseKey", Root + "/server/identity.echoes",
-}
+// Encoders are the functions a revealed value may go to (lint.yml's place encoders).
+var Encoders = listPlaceFunctions("encoders")
 
-// Sender is the one function that sends what the request encoder wrote, to OpenAI.
-const Sender = "(*" + Root + "/server/llm.Gateway).post"
+// Sender is the one function that sends what the request encoder wrote (lint.yml's place sender).
+var Sender = readPlaceFunction("sender")
 
-// Answers are the gateway's calls whose results, but an error, may hold what an OpenAI answer held: the memories it
-// extracted and the messages it classified, which the pipeline keeps.
-var Answers = []string{"(*" + Root + "/server/llm.Gateway).Extract", "(*" + Root + "/server/llm.Gateway).Classify"}
+// Answers are the gateway's calls whose results may hold what an OpenAI answer held (lint.yml's place answers).
+var Answers = listPlaceFunctions("answers")
 
-// SecretReaders are the packages that check or use a secret, a credential: they may reveal one
-// (sensitive.RevealSecret). server/identity checks the sign-in providers' ID tokens and issues and checks sessions;
-// server/llm sends OpenAI its API key; server/replica signs the bucket's requests with its key; server/billing signs
-// its requests to the App Store Server API with the owner's App Store Connect key, and sends Play the access token
-// server/google gives for the Play service account; server/push/fcm sends FCM the access token server/google gives for
-// the FCM service account; server/google signs a service account's assertions with its key.
-var SecretReaders = []string{
-	Root + "/server/identity", Root + "/server/llm", Root + "/server/replica", Root + "/server/billing",
-	Root + "/server/push/fcm", Root + "/server/google",
-}
+// SecretReaders are the packages that may reveal a secret (lint.yml's place secret-readers).
+var SecretReaders = listPlacePackages("secret-readers")
 
-// IdentifierReaders are the packages that may reveal an opaque push identifier (sensitive.RevealIdentifier):
-// server/push/fcm writes the doorbell into the FCM request, and core/doorbell decodes the OS push payload.
-var IdentifierReaders = []string{Root + "/server/push/fcm", Root + "/core/doorbell"}
+// IdentifierReaders are the packages that may reveal a push identifier (lint.yml's place identifier-readers).
+var IdentifierReaders = listPlacePackages("identifier-readers")
 
-// SecretFields are the packages that issue or check a credential a schema message carries, so they may use a field that
-// declares SENSITIVITY_SECRET (tools/analyzers/content): server/identity, which checks a sign-in's ID token and nonce
-// and issues its session token, and issues and checks a Space's invite link. The other secret readers use a key from
-// the server's configuration, never a field.
-var SecretFields = []string{Root + "/server/identity"}
+// SecretFields are the packages that may use a field that declares SENSITIVITY_SECRET (lint.yml's place
+// secret-fields).
+var SecretFields = listPlacePackages("secret-fields")
 
 // A schema package's generated Go has two packages beside its own, named for it with a suffix: its Connect code, as
 // protoc-gen-connect-go names it, and its server's side, as tools/codegen's go-server writes it (apiv1connect and
@@ -110,62 +81,48 @@ func Within(path string, roots ...string) bool {
 	return false
 }
 
+// FindFile returns the path from the repository's root of the file pos lies in, as the package's import path places
+// it: a file of telephone.computer/server/llm is server/llm/<name>, in the repository and in an analyzer's testdata
+// alike. A //line directive's file stands for the one the go command wrote.
+func FindFile(pass *analysis.Pass, pos token.Pos) string {
+	name := filepath.Base(pass.Fset.Position(pos).Filename)
+	return path.Join(Short(strings.TrimSuffix(pass.Pkg.Path(), "_test")), name)
+}
+
 // TestFile reports whether file is a _test.go file.
 func TestFile(pass *analysis.Pass, file *ast.File) bool {
 	return strings.HasSuffix(pass.Fset.File(file.Pos()).Name(), "_test.go")
 }
 
-// Products are the product modules: the core, the server and the shared module.
-var Products = []string{Root + "/core", Root + "/server", Root + "/shared"}
+// Products are the product modules (lint.yml's place products).
+var Products = listPlacePackages("products")
 
 // Product reports whether the pass is over product code, in one of Products.
 func Product(pass *analysis.Pass) bool {
 	return Under(pass.Pkg.Path(), Products...)
 }
 
-// Tools is the import path of the tools module, which holds the development tools and never ships.
-const Tools = Root + "/tools"
+// Tools is the import path of the tools module (lint.yml's place tools).
+var Tools = readPlacePackage("tools")
 
-// CoreRuns are the modules whose code the core runs, which the apps' binds link: the core, and the shared module,
-// whose code cannot know whether the core or the server called it.
-var CoreRuns = []string{Root + "/core", Root + "/shared"}
+// CoreRuns are the modules whose code the core runs (lint.yml's place core-runs).
+var CoreRuns = listPlacePackages("core-runs")
 
-// Config is the import path of server/config, which reads the server's environment once, at boot, into one typed
-// Config (RFC 8.3). Besides it, only a main package reads the environment.
-const Config = Root + "/server/config"
+// Config is the import path of server/config, which alone reads the server's environment (lint.yml's place config).
+var Config = readPlacePackage("config")
 
-// Boundaries are the packages that validate what enters: a call's session header and the Connect interceptor, the
-// store webhooks' decoders, the identity providers' tokens, the server's environment, the bucket's listing that a
-// restore reads, OpenAI's answers (server/llm checks each against its schema, the memory contract and the call it
-// answers), FCM's answers to a send (server/push/fcm), Google's token endpoint's answers (server/google),
-// the kernel's answers on the machine and the build (server/harden checks the process's uids and gids, the swap and
-// the binary's build information (Trimmed) at boot, server/alert the data volume's blocks), the Matrix side, a
-// recording (Replay checks its format version, its listed types and, in review, every value against the scrubber's
-// rules), the OS push decoder (core/doorbell), and generated code (RFC 8.3). The push relay (server/push) looks the
-// secret in its path up by digest and drops its body unread.
-var Boundaries = []string{
-	Root + "/server/identity/session", Root + "/server/api", Root + "/server/billing", Root + "/server/identity/oidc",
-	Config, Root + "/server/replica", Root + "/server/llm", Root + "/server/push/fcm", Root + "/server/google",
-	Root + "/server/harden", Root + "/server/alert", Root + "/core/bridge", Root + "/core/doorbell", Replay,
-	Root + "/shared/gen",
-}
+// Boundaries are the packages that validate what enters (lint.yml's place boundaries).
+var Boundaries = listPlacePackages("boundaries")
 
-// Networks is the import path of core/networks, which holds a package per network (RFC 5.3): with Replay and the
-// fakes of a network's servers, the only code that imports a network's protocol library and connector, or decides by
-// a network's name (NetworkSpecific).
-const Networks = Root + "/core/networks"
+// Networks is the import path of core/networks, a package per network (lint.yml's place networks).
+var Networks = readPlacePackage("networks")
 
-// Replay is the import path of core/replay, which records the protocol libraries' events below their connectors,
-// scrubbed, and plays them back (RFC 9.2). It is the one package outside Networks that holds the protocol libraries'
-// own types, and it never ships in a release build.
-const Replay = Root + "/core/replay"
+// Replay is the import path of core/replay, the recorder (lint.yml's place replay).
+var Replay = readPlacePackage("replay")
 
-// NetworkSpecific are the packages that may import a network's protocol library (the upstream analyzer) and decide
-// by a network's name or address format (the networks analyzer): Networks; Replay, whose scrubber reads the
-// protocol libraries' own types and so their address formats (which string is a JID, which chat is one-to-one); and
-// the harness's fake of WhatsApp's servers, which speaks WhatsApp's protocol to whatsmeow as the servers do. Neither
-// of the last two ships in a release build.
-var NetworkSpecific = []string{Networks, Replay, Root + "/core/harness/phone"}
+// NetworkSpecific are the packages that may import a network's protocol library and decide by a network's name
+// (lint.yml's place network-specific).
+var NetworkSpecific = listPlacePackages("network-specific")
 
 // Validators are the protovalidate modules, and Connect's interceptor that runs protovalidate, which only Boundaries
 // call.
@@ -173,13 +130,11 @@ var Validators = []string{
 	"buf.build/go/protovalidate", "github.com/bufbuild/protovalidate-go", "connectrpc.com/validate",
 }
 
-// Cgo are the core's packages that may import C, each by a proposal: C code reads any Go memory, sensitive values
-// included, and links native code into both phones' apps. None does today. Under server/ and shared/ none may.
-var Cgo []string
+// Cgo are the core's packages that may import C (lint.yml's place cgo).
+var Cgo = listPlacePackages("cgo")
 
-// Harness are the harness trees, one per side (proposal 0029). They alone hold the tests' shared helpers, and they
-// decode their own fixture files, which is where those enter.
-var Harness = []string{Root + "/core/harness", Root + "/server/harness", Root + "/shared/harness"}
+// Harness are the harness trees, which alone hold the tests' shared helpers (lint.yml's place harness).
+var Harness = listPlacePackages("harness")
 
 // Sinks are the packages that print or keep what they are given, each with the packages inside it (Under): fmt, log
 // and log/slog; errors, whose errors' text is what they were given; Sentry's client; zerolog, bridgev2's logger,
@@ -204,11 +159,8 @@ func Sink(info *types.Info, call *ast.CallExpr) string {
 	return ""
 }
 
-// Recovers are the packages where a call or a deferred job enters and a panic fails exactly that one unit (RFC §7.4):
-// the only product code whose recover() the catchall audit admits. A package joins in a reviewed commit, with a test
-// that its log keeps a panic's type and frames but never its value, and the security engineer's review. Connect and
-// net/http recover calls and routes in their own code, so server/api is not listed.
-var Recovers = []string{Root + "/server/deferred"}
+// Recovers are the packages whose recover() the catchall audit admits (lint.yml's place recovers).
+var Recovers = listPlacePackages("recovers")
 
 // Elements are the types a value of type t holds through pointers, slices, arrays, channels and maps (key, then value),
 // each followed down to the first type that is none of these: t itself when it is none. A named type is not looked

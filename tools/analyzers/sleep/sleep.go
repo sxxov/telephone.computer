@@ -16,11 +16,11 @@ import (
 
 // Analyzer reports time.Sleep, and a bare receive from time.After or time.Tick, in _test.go files, outside the
 // function literal a test passes to synctest.Test.
-var Analyzer = &analysis.Analyzer{
+var Analyzer = scope.Confine(&analysis.Analyzer{
 	Name: "sleep",
 	Doc:  "reports sleeps in tests outside a synctest bubble: wait on a channel or a condition, or run in synctest.Test",
 	Run:  run,
-}
+})
 
 // timers are the functions whose channel a bare receive waits on as a sleep.
 var timers = map[string]bool{"time.After": true, "time.Tick": true}

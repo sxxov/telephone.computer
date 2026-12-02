@@ -13,16 +13,16 @@ import (
 )
 
 // Analyzer reports each validation call in product code outside scope.Boundaries.
-var Analyzer = &analysis.Analyzer{
+var Analyzer = scope.ConfineMetric(&analysis.Analyzer{
 	Name: "validation",
 	Doc:  "counts validation calls outside the boundary packages",
 	Run:  run,
-}
+})
 
 var names = map[string]bool{"Validate": true, "ValidateAll": true}
 
 func run(pass *analysis.Pass) (any, error) {
-	if !scope.Product(pass) || scope.Under(pass.Pkg.Path(), scope.Boundaries...) {
+	if scope.Under(pass.Pkg.Path(), scope.Boundaries...) {
 		return nil, nil
 	}
 	for _, file := range pass.Files {

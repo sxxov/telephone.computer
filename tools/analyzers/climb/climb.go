@@ -2,7 +2,7 @@
 // cached test when a file it read changes only if the file lies inside the test's module, so a test that reads a file
 // above the module by such a path passes from the cache after that file changes. It reads the file by the path
 // fixture.Outside returns, and starts a walk of the repository, or a command run in it, at fixture.FindRepositoryRoot.
-// tools/internal/fixture, which implements both, is the one package that climbs.
+// tools/internal/fixture, which implements both, is the one package that climbs: lint.yml spares it.
 package climb
 
 import (
@@ -19,25 +19,22 @@ import (
 	"telephone.computer/tools/internal/scope"
 )
 
-// Analyzer reports, in a _test.go file of the tools module outside tools/internal/fixture, a string constant, or a
+// Analyzer reports, in a _test.go file of the tools module, a string constant, or a
 // filepath.Join or path.Join of constants, that climbs out of the module from the package's folder, where a test runs.
 // A named constant is judged where it is declared, and a constant in a composite literal is a test's data, a case or
 // a wanted result, unless it sets a field of a type from outside the module, such as exec.Cmd's Dir.
-var Analyzer = &analysis.Analyzer{
+var Analyzer = scope.Confine(&analysis.Analyzer{
 	Name: "climb",
 	Doc: "reports a tools test's constant path that climbs out of the module: read a file outside it by fixture.Outside, " +
 		"and start a walk at fixture.FindRepositoryRoot",
 	Run: run,
-}
-
-// fixture is the package that reads files outside the module for the tools tests, by the climbs this rule refuses.
-const fixture = scope.Tools + "/internal/fixture"
+})
 
 // joins are the functions that join constant elements into one path, judged whole: ".." after "testdata" stays inside.
 var joins = map[string]bool{"path/filepath.Join": true, "path.Join": true}
 
 func run(pass *analysis.Pass) (any, error) {
-	if pass.Module == nil || pass.Module.Path != scope.Tools || scope.Under(pass.Pkg.Path(), fixture) {
+	if pass.Module == nil || pass.Module.Path != scope.Tools {
 		return nil, nil
 	}
 	// The test runs in its package's folder, which lies this far into the module.

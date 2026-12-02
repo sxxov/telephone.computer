@@ -43,7 +43,7 @@ var readers = map[string]struct {
 // Analyzer reports any use of a Reveal function or method of shared/sensitive outside the packages that may call it;
 // in those packages, each use of a revealed value that may let it out; and on the content path, each error that may
 // have been made outside it leaving it unwrapped, and a generated package.
-var Analyzer = &analysis.Analyzer{
+var Analyzer = scope.Confine(&analysis.Analyzer{
 	Name: "sensitive",
 	Doc: "reports revealing a shared/sensitive value outside its readers: raw content outside server/ingest and " +
 		"server/llm, a secret outside the packages that check or use a credential, or an opaque push identifier outside " +
@@ -52,7 +52,7 @@ var Analyzer = &analysis.Analyzer{
 		"server/llm, an error made outside them leaving them without sensitive.NewErr, and generated code",
 	Run:      run,
 	Requires: []*analysis.Analyzer{given.Analyzer},
-}
+})
 
 func run(pass *analysis.Pass) (any, error) {
 	if scope.Under(pass.Pkg.Path(), scope.Sensitive) { // it defines how a value is revealed

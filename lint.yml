@@ -1,0 +1,240 @@
+# Our own rules (proposal 0032): where each applies, what it spares and the names the owner keeps, as .golangci.yml
+# says it for golangci-lint. tools/internal/scope reads it, for the analyzers (tools/cmd/analyze), the layout's arch
+# tests (tools/layout), the audit (tools/cmd/audit), the Swift rules tools/codegen/swiftlint writes into ios/gen, and
+# the iOS accessibility audit (tools/cmd/accessibility). A key, rule or place it doesn't know, or a path that names
+# nothing in the tree, fails the check.
+#
+# A path is slash-separated from the repository's root, and a folder holds what is under it. In a place, a package of
+# ours is its folder (server/llm), and a function is its package's folder and name as go/types writes it
+# (server/llm.encode, (*server/llm.Gateway).post). A rule's paths and an exclude entry's path and path-except are
+# globs: * and ? within one name, ** across folders.
+#
+# Only deliberate exceptions go in exclude and keep, each with its why; only the owner adds to keep. A finding the tree
+# has today is fixed, never listed here (the owner, 2026-11-23). An inline disable stays banned (nosuppress).
+version: "1"
+
+# The places the rules share, by name.
+places:
+  # The product modules: the core, the server and the shared module.
+  products: &products [core, server, shared]
+
+  # The modules whose code the core runs, which the apps' binds link: the core, and the shared module, whose code
+  # cannot know whether the core or the server called it.
+  core-runs: [core, shared]
+
+  # The tools module, which holds the development tools and never ships.
+  tools: [tools]
+
+  # shared/sensitive, whose types are the only ones raw content and the server's secrets travel in.
+  sensitive: [shared/sensitive]
+
+  # The packages that read raw content (RFC §7.4): the pipeline and its OpenAI client. Only they may reveal raw content
+  # (sensitive.RevealText and RevealMedia), and they hold the content path's own rules.
+  content-path: [server/ingest, server/llm]
+
+  # Request encoders and consumers of secrets and identifiers. A revealed value may go to these functions
+  # (tools/analyzers/sensitive), whose bodies hand it only to other packages' functions: server/llm's functions that
+  # write a request's body, whose output holds the content it was given; server/ingest's MatchMemories, Space search's
+  # one MATCH step, which binds a target's words into one tenant query and returns only its rows and a wrapped error;
+  # and the one function per secret that uses it: the API key into a request's header, the bucket's key into the
+  # storage client's signer, an ID token (a sign-in's or a Pub/Sub push's) and the development key into the token's
+  # decoding, a sign-in's nonce into its digest, an invite link's token into the digest control.db finds the link by,
+  # the App Store key into its signer, a store API's token and FCM's access token into a request's header, a doorbell
+  # into FCM's message body or the core OS push decoder, a Google service account's key into its parser, and a push
+  # token's echoed challenge into its constant-time comparison.
+  encoders:
+    - server/llm.encode
+    - server/llm.encodeForm
+    - server/llm.authorize
+    - server/ingest.MatchMemories
+    - server/replica.credentials
+    - server/identity/oidc.verify
+    - (server/identity/oidc.provider).decode
+    - server/identity.LinkDigest
+    - server/billing.parseKey
+    - server/billing.authorize
+    - server/push/fcm.authorize
+    - server/push/fcm.encodeMessage
+    - core/doorbell.Decode
+    - server/google.parseKey
+    - server/identity.echoes
+
+  # The one function that sends what the request encoder wrote, to OpenAI.
+  sender: [(*server/llm.Gateway).post]
+
+  # The gateway's calls whose results, but an error, may hold what an OpenAI answer held: the memories it extracted and
+  # the messages it classified, which the pipeline keeps.
+  answers: [(*server/llm.Gateway).Extract, (*server/llm.Gateway).Classify]
+
+  # The packages that check or use a secret, a credential: they may reveal one (sensitive.RevealSecret).
+  # server/identity checks the sign-in providers' ID tokens and issues and checks sessions; server/llm sends OpenAI its
+  # API key; server/replica signs the bucket's requests with its key; server/billing signs its requests to the App
+  # Store Server API with the owner's App Store Connect key, and sends Play the access token server/google gives for
+  # the Play service account; server/push/fcm sends FCM the access token server/google gives for the FCM service
+  # account; server/google signs a service account's assertions with its key.
+  secret-readers: [server/identity, server/llm, server/replica, server/billing, server/push/fcm, server/google]
+
+  # The packages that may reveal an opaque push identifier (sensitive.RevealIdentifier): server/push/fcm writes the
+  # doorbell into the FCM request, and core/doorbell decodes the OS push payload.
+  identifier-readers: [server/push/fcm, core/doorbell]
+
+  # The packages that issue or check a credential a schema message carries, so they may use a field that declares
+  # SENSITIVITY_SECRET (tools/analyzers/content): server/identity, which checks a sign-in's ID token and nonce and
+  # issues its session token, and issues and checks a Space's invite link. The other secret readers use a key from the
+  # server's configuration, never a field.
+  secret-fields: [server/identity]
+
+  # server/config, which reads the server's environment once, at boot, into one typed Config (RFC 8.3). Besides it,
+  # only a main package reads the environment.
+  config: [server/config]
+
+  # The packages that validate what enters: a call's session header and the Connect interceptor, the store webhooks'
+  # decoders, the identity providers' tokens, the server's environment, the bucket's listing that a restore reads,
+  # OpenAI's answers (server/llm checks each against its schema, the memory contract and the call it answers), FCM's
+  # answers to a send (server/push/fcm), Google's token endpoint's answers (server/google), the kernel's answers on the
+  # machine and the build (server/harden checks the process's uids and gids, the swap and the binary's build
+  # information (Trimmed) at boot, server/alert the data volume's blocks), the Matrix side, a recording (core/replay
+  # checks its format version, its listed types and, in review, every value against the scrubber's rules), the OS push
+  # decoder (core/doorbell), and generated code (RFC 8.3). The push relay (server/push) looks the secret in its path up
+  # by digest and drops its body unread.
+  boundaries:
+    - server/identity/session
+    - server/api
+    - server/billing
+    - server/identity/oidc
+    - server/config
+    - server/replica
+    - server/llm
+    - server/push/fcm
+    - server/google
+    - server/harden
+    - server/alert
+    - core/bridge
+    - core/doorbell
+    - core/replay
+    - shared/gen
+
+  # core/networks, which holds a package per network (RFC 5.3): with core/replay and the fakes of a network's servers,
+  # the only code that imports a network's protocol library and connector, or decides by a network's name.
+  networks: [core/networks]
+
+  # core/replay, which records the protocol libraries' events below their connectors, scrubbed, and plays them back
+  # (RFC 9.2). It is the one package outside core/networks that holds the protocol libraries' own types, and it never
+  # ships in a release build.
+  replay: [core/replay]
+
+  # The packages that may import a network's protocol library (the upstream analyzer) and decide by a network's name or
+  # address format (the networks analyzer): core/networks; core/replay, whose scrubber reads the protocol libraries' own
+  # types and so their address formats (which string is a JID, which chat is one-to-one); and the harness's fake of
+  # WhatsApp's servers, which speaks WhatsApp's protocol to whatsmeow as the servers do. Neither of the last two ships
+  # in a release build.
+  network-specific: [core/networks, core/replay, core/harness/phone]
+
+  # The core's packages that may import C, each by a proposal: C code reads any Go memory, sensitive values included,
+  # and links native code into both phones' apps. None does today. Under server/ and shared/ none may.
+  cgo: []
+
+  # The harness trees, one per side (proposal 0029). They alone hold the tests' shared helpers, and they decode their
+  # own fixture files, which is where those enter.
+  harness: [core/harness, server/harness, shared/harness]
+
+  # The packages where a call or a deferred job enters and a panic fails exactly that one unit (RFC §7.4): the only
+  # product code whose recover() the catchall audit admits. A package joins in a reviewed commit, with a test that its
+  # log keeps a panic's type and frames but never its value, and the security engineer's review. Connect and net/http
+  # recover calls and routes in their own code, so server/api is not listed.
+  recovers: [server/deferred]
+
+  # The paths whose change the security engineer reviews before it merges (proposal 0028), besides the content path
+  # and the secret and identifier readers: the types, logging and process hardening that hold custody; the recorder and
+  # its scrubber; the analyzers and walks that enforce custody; this file, which lists custody and who may reveal; and
+  # the lockfiles no check verifies, Gradle's verification metadata and mise's (a go.sum is checked against Go's
+  # checksum database). A file named for erasure counts wherever it is (scope.CustodyFile).
+  custody:
+    - shared/sensitive
+    - shared/logging
+    - server/harden
+    - server/sentry
+    - core/replay
+    - tools/analyzers/sensitive
+    - tools/analyzers/content
+    - tools/analyzers/logging
+    - tools/analyzers/disk
+    - tools/internal/given
+    - tools/internal/privacy
+    - tools/sensitivity
+    - lint.yml
+    - android/gradle/verification-metadata.xml
+    - mise.lock
+
+  # Where the patches we carry to upstream modules live, and their copies (RFC 5.3). Each is a folder per module, named
+  # by its module path: patches/<module>/NNNN-<slug>.patch, the pull request's text then its diff, and
+  # patches-applied/<module>/, upstream's module with those patches applied, which tools/generate writes and check:gen
+  # holds to upstream and the patches. The patches are the code of ours there, read in review; no lint or analyzer
+  # reads upstream's code.
+  patches: [third_party/patches]
+  patches-applied: [third_party/gen]
+
+# The analyzers tools/cmd/analyze runs (tools/analyzers, and tools/lint's rules), by name. A rule not named here reads
+# every package go.work's builds load, tests included.
+analyzers:
+  # The product rules read the product modules alone: the tools and the evals never ship.
+  boundary:
+    paths: *products
+  bypass:
+    paths: *products
+  content:
+    paths: *products
+  interceptors:
+    paths: *products
+  networks:
+    paths: *products
+  panics:
+    paths: *products
+  refusals:
+    paths: *products
+  tables:
+    paths: *products
+
+  # A tools test reads a file above the tools module only through tools/internal/fixture.
+  climb:
+    paths: [tools]
+    exclude:
+      - path: tools/internal/fixture
+        why: it implements fixture.Outside and fixture.FindRepositoryRoot, the climbs every other test goes through
+
+  # The layers hold the modules that ship or run paid calls; tools may import any module, as they never ship.
+  layers:
+    paths: [shared, core, server, evals]
+    settings:
+      modules:
+        - module: shared
+          imports: [shared]
+          why: shared holds what the core and the server both import, and imports neither
+        - module: core
+          imports: [core, shared]
+          why: the core runs on the phone, and only the apps link it
+        - module: server
+          imports: [server, shared]
+          why: the core reaches the server through the generated client, never its code
+        - module: evals
+          imports: [evals, server, shared]
+          why: the evals make paid model calls for development and never ship
+        - module: tools
+          imports: []
+          why: tools are for development and never ship
+      mount: server/api.Mount
+
+# The audit's metrics (tools/audit, RFC 11.5), by name. Each counts in the product modules.
+audit:
+  catchall:
+    paths: *products
+  helpers:
+    paths: *products
+  literals:
+    paths: *products
+  mappers:
+    paths: *products
+  reimpl:
+    paths: *products
+  validation:
+    paths: *products

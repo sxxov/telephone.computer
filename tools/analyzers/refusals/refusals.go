@@ -31,14 +31,14 @@ import (
 // variable's value outside a function literal; a Connect error kept where it may outlive the call that made it
 // (kept.go); and a Connect error made of what is no constant text, a sentinel declared with what is none, and a
 // sentinel assigned again or addressed.
-var Analyzer = &analysis.Analyzer{
+var Analyzer = scope.Confine(&analysis.Analyzer{
 	Name: "refusals",
 	Doc: "reports a *connect.Error shared between calls, whose headers would reach every call refused with it: keep " +
 		"a plain sentinel, and wrap it with connect.NewError in the call that returns it; and a Connect error whose " +
 		"text the code did not write as constant text",
 	Run:      run,
 	Requires: []*analysis.Analyzer{given.Analyzer},
-}
+})
 
 // constructors are connect's functions that make a *connect.Error, by their full names.
 var constructors = map[string]bool{
@@ -46,9 +46,6 @@ var constructors = map[string]bool{
 }
 
 func run(pass *analysis.Pass) (any, error) {
-	if !scope.Product(pass) {
-		return nil, nil
-	}
 	info := pass.TypesInfo
 	walk := &given.Walk{ // what a value holds of a Connect error (kept.go)
 		Index:  pass.ResultOf[given.Analyzer].(*given.Index),

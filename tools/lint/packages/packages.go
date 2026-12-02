@@ -19,7 +19,7 @@ import (
 
 // Analyzer reports a package named by no word of tools/lint/packages.txt, one without its main file, a doc.go, and a
 // package doc outside the main file.
-var Analyzer = newAnalyzer(lint.PackagesText)
+var Analyzer = scope.Confine(newAnalyzer(lint.PackagesText))
 
 // newAnalyzer takes the list's text, so that a test can hand it words of its own.
 func newAnalyzer(text string) *analysis.Analyzer {

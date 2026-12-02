@@ -12,16 +12,16 @@ import (
 )
 
 // Analyzer reports recover() outside scope.Recovers and errors dropped into _.
-var Analyzer = &analysis.Analyzer{
+var Analyzer = scope.ConfineMetric(&analysis.Analyzer{
 	Name: "catchall",
 	Doc:  "counts recover() outside scope.Recovers, and errors assigned to _, in product code",
 	Run:  run,
-}
+})
 
 var errorType = types.Universe.Lookup("error").Type()
 
 func run(pass *analysis.Pass) (any, error) {
-	if !scope.Product(pass) || scope.Generated(pass.Pkg.Path()) {
+	if scope.Generated(pass.Pkg.Path()) {
 		return nil, nil
 	}
 	recovers := scope.Under(pass.Pkg.Path(), scope.Recovers...)

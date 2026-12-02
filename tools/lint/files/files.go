@@ -21,7 +21,7 @@ import (
 )
 
 // Analyzer reports a top-level name that does not carry every word of its file's name.
-var Analyzer = &analysis.Analyzer{
+var Analyzer = scope.Confine(&analysis.Analyzer{
 	Name: "files",
 	Doc: "reports a top-level name that does not carry the words of its file's name, in any order and either " +
 		"number, less the package's name: room_id.go holds what names a room and an id",
@@ -29,7 +29,7 @@ var Analyzer = &analysis.Analyzer{
 		(&judge{pass: pass, interfaces: lint.NewInterfaces(pass.Pkg)}).judgePackage()
 		return nil, nil
 	},
-}
+})
 
 type judge struct {
 	pass       *analysis.Pass

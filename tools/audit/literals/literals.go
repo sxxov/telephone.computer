@@ -28,11 +28,11 @@ import (
 const LimitFloor = 64
 
 // Analyzer reports literals of generated enums, strings and bounds, and of shared limits, in product code.
-var Analyzer = &analysis.Analyzer{
+var Analyzer = scope.ConfineMetric(&analysis.Analyzer{
 	Name: "literals",
 	Doc:  "counts literals of generated enums, routes, procedures and bounds, and of shared limits, outside gen/",
 	Run:  run,
-}
+})
 
 type known struct {
 	strings map[string]string  // value -> the constant that holds it
@@ -44,7 +44,7 @@ type known struct {
 type bound struct{ name, field string }
 
 func run(pass *analysis.Pass) (any, error) {
-	if !scope.Product(pass) || scope.Generated(pass.Pkg.Path()) {
+	if scope.Generated(pass.Pkg.Path()) {
 		return nil, nil
 	}
 	consts := collect(pass.Pkg)

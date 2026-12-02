@@ -25,11 +25,11 @@ import (
 )
 
 // Analyzer reports reads of a Connect message through connect's interceptor types.
-var Analyzer = &analysis.Analyzer{
+var Analyzer = scope.Confine(&analysis.Analyzer{
 	Name: "interceptors",
 	Doc:  "reports code that reads a Connect message through an interceptor type: an interceptor reads only metadata",
 	Run:  run,
-}
+})
 
 // metadata are connect's interceptor types, each with the methods that read only the call's metadata.
 var metadata = map[string]map[string]bool{
@@ -50,9 +50,6 @@ type checker struct {
 }
 
 func run(pass *analysis.Pass) (any, error) {
-	if !scope.Product(pass) {
-		return nil, nil
-	}
 	carries := func(t types.Type) bool { return carrier(t) != "" }
 	c := &checker{pass: pass, carry: holds.New(carries, holds.Every, holds.Through)}
 	for _, file := range pass.Files {

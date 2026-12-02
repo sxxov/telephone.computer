@@ -15,16 +15,16 @@ import (
 
 // Analyzer reports each function, outside the harness, that marks itself a test helper, and each file outside the
 // harness that imports testing and is no test.
-var Analyzer = &analysis.Analyzer{
+var Analyzer = scope.ConfineMetric(&analysis.Analyzer{
 	Name: "helpers",
 	Doc:  "counts test helpers (functions calling t.Helper, and non-test files importing testing) outside the harness",
 	Run:  run,
-}
+})
 
 var helperMethods = map[string]bool{"(*testing.common).Helper": true, "(testing.TB).Helper": true}
 
 func run(pass *analysis.Pass) (any, error) {
-	if !scope.Product(pass) || scope.Under(pass.Pkg.Path(), scope.Harness...) {
+	if scope.Under(pass.Pkg.Path(), scope.Harness...) {
 		return nil, nil
 	}
 	for _, file := range pass.Files {
