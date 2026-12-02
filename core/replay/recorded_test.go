@@ -30,8 +30,8 @@ func seedCase(t testing.TB, name string) ([]RecordingEntry, error) {
 	return ReadRecording(bytes.NewReader(recordings.ReadCase(t, whatsApp, name)))
 }
 
-// inlineHistory is the inline history a recorded value carries, decoded, or nil when it carries none.
-func inlineHistory(value any) (*waHistorySync.HistorySync, error) {
+// decodeInlineHistory returns the inline history a recorded value carries, decoded, or nil when it carries none.
+func decodeInlineHistory(value any) (*waHistorySync.HistorySync, error) {
 	message, ok := value.(*events.Message)
 	if !ok {
 		return nil, nil
@@ -60,21 +60,21 @@ func (t *tally) add(counts map[string]int) {
 	}
 }
 
-// missing are the kinds of want that no case held.
-func (t *tally) missing(want []string) []string {
+// listMissing lists the kinds of want that no case held.
+func (t *tally) listMissing(want []string) []string {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	var missing []string
+	var listMissing []string
 	for _, kind := range want {
 		if t.held[kind] == 0 {
-			missing = append(missing, kind)
+			listMissing = append(listMissing, kind)
 		}
 	}
-	return missing
+	return listMissing
 }
 
-// lineAs is line i of a case recorded again, as T, the type the line had.
-func lineAs[T any](again []RecordingEntry, i int) (T, error) {
+// decodeLine decodes line i of a case recorded again as T, the type the line had.
+func decodeLine[T any](again []RecordingEntry, i int) (T, error) {
 	value, ok := again[i].Decoded.(T)
 	if !ok {
 		return value, fmt.Errorf("line %d became %s when recorded again", i, again[i].Type)
@@ -110,8 +110,8 @@ func recordAgain(t *testing.T, entries []RecordingEntry, key []byte) ([]byte, er
 	return out.Bytes(), nil
 }
 
-// recordedAgain is a case recorded again with key, read back, one line for each of entries.
-func recordedAgain(t *testing.T, entries []RecordingEntry, key []byte) ([]byte, []RecordingEntry, error) {
+// recordCaseAgain records a case again with key and reads it back, one line for each of entries.
+func recordCaseAgain(t *testing.T, entries []RecordingEntry, key []byte) ([]byte, []RecordingEntry, error) {
 	recording, err := recordAgain(t, entries, key)
 	if err != nil {
 		return nil, nil, err
@@ -127,8 +127,8 @@ func recordedAgain(t *testing.T, entries []RecordingEntry, key []byte) ([]byte, 
 // secrets, the inline history's included. Kept tokens, filler text and times are not keyed.
 type keyed struct{ values []string }
 
-// keyedValues are value's keyed values, in walk order.
-func keyedValues(value any) []string {
+// collectKeyedValues collects value's keyed values, in walk order.
+func collectKeyedValues(value any) []string {
 	collected := &keyed{}
 	valueWalk{leaf: collected}.walkValue(value)
 	return collected.values
@@ -138,7 +138,7 @@ func (k *keyed) add(rule treatment, value string) {
 	k.values = append(k.values, string(rule)+" "+value)
 }
 
-func (k *keyed) str(value string, f field) string {
+func (k *keyed) visitString(value string, f field) string {
 	if value == "" {
 		return value
 	}
@@ -147,52 +147,52 @@ func (k *keyed) str(value string, f field) string {
 	case isTimeString(rule, f, value):
 	case rule == mapJID:
 		user, _ := splitJIDString(value)
-		k.user(user)
+		k.addUser(user)
 	case rule == mapID || rule == mapName || rule == mapSecret:
 		k.add(rule, value)
 	}
 	return value
 }
 
-// user adds a JID's user, unless the scrubber leaves it as it is.
-func (k *keyed) user(user string) {
+// addUser adds a JID's user, unless the scrubber leaves it as it is.
+func (k *keyed) addUser(user string) {
 	if user != "" && !isWhatsAppOwnUser(user) {
 		k.add(mapJID, user)
 	}
 }
 
-func (k *keyed) jid(jid types.JID, f field) types.JID {
-	k.user(jid.User)
+func (k *keyed) visitJID(jid types.JID, f field) types.JID {
+	k.addUser(jid.User)
 	return jid
 }
 
-func (k *keyed) bytes(value []byte, f field) []byte {
+func (k *keyed) visitBytes(value []byte, f field) []byte {
 	if len(value) > 0 {
 		k.add(mapSecret, base64.StdEncoding.EncodeToString(value))
 	}
 	return value
 }
 
-// integer adds an integer id, in decimal, as the scrubber maps it.
-func (k *keyed) integer(n int64, f field, limit uint64) int64 {
+// visitInteger adds an integer id, in decimal, as the scrubber maps it.
+func (k *keyed) visitInteger(n int64, f field, limit uint64) int64 {
 	if classifyInteger(f, n, limit) == mapID {
 		k.add(mapID, strconv.FormatInt(n, 10))
 	}
 	return n
 }
 
-func (k *keyed) unsigned(n uint64, f field, limit uint64) uint64 {
+func (k *keyed) visitUnsigned(n uint64, f field, limit uint64) uint64 {
 	if classifyUnsigned(f, n, limit) == mapID {
 		k.add(mapID, strconv.FormatUint(n, 10))
 	}
 	return n
 }
 
-func (k *keyed) float(n float64, f field) float64     { return n }
-func (k *keyed) time(at time.Time, f field) time.Time { return at }
-func (k *keyed) err(err error, f field) error         { return err }
-func (k *keyed) mapKey(key, path string) string       { return key }
-func (k *keyed) drop(path string)                     {}
-func (k *keyed) history(path string)                  {}
-func (k *keyed) secret(value []byte) []byte           { return value }
-func (k *keyed) sealed(path string)                   {}
+func (k *keyed) visitFloat(n float64, f field) float64     { return n }
+func (k *keyed) visitTime(at time.Time, f field) time.Time { return at }
+func (k *keyed) visitError(err error, f field) error       { return err }
+func (k *keyed) mapKey(key, path string) string            { return key }
+func (k *keyed) drop(path string)                          {}
+func (k *keyed) noteHistory(path string)                   {}
+func (k *keyed) visitSecret(value []byte) []byte           { return value }
+func (k *keyed) noteSealed(path string)                    {}

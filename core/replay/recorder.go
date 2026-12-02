@@ -34,15 +34,15 @@ func NewRecorder(out io.Writer, key []byte, base time.Time) *Recorder {
 func (r *Recorder) Record(kind string, value any) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	line := r.line(kind, value)
-	if _, listed := recordedTypes[line.Type]; !listed {
-		line = withheld(line, "unlisted type")
+	buildLine := r.buildLine(kind, value)
+	if _, listed := recordedTypes[buildLine.Type]; !listed {
+		buildLine = withholdLine(buildLine, "unlisted type")
 	} else if encoded, err := encode(reflect.ValueOf(r.scrub.Scrub(value))); err != nil {
-		line = withheld(line, "encode")
+		buildLine = withholdLine(buildLine, "encode")
 	} else {
-		line.Value = encoded
+		buildLine.Value = encoded
 	}
-	return r.write(line)
+	return r.write(buildLine)
 }
 
 // Withhold appends a withheld line for an observation that was not recorded
@@ -52,16 +52,16 @@ func (r *Recorder) Record(kind string, value any) error {
 func (r *Recorder) Withhold(kind string, value any, reason string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.write(withheld(r.line(kind, value), reason))
+	return r.write(withholdLine(r.buildLine(kind, value), reason))
 }
 
-func (r *Recorder) line(kind string, value any) RecordingLine {
+func (r *Recorder) buildLine(kind string, value any) RecordingLine {
 	return RecordingLine{Version: RecordingVersion, Seq: r.seq, AtMS: time.Since(r.start).Milliseconds(), Kind: kind, Type: formatTypeTag(value)}
 }
 
-// withheld turns a line into the withheld line that stands for it: its type,
+// withholdLine turns a line into the withheld line that stands for it: its type,
 // and its kind with why, never its value.
-func withheld(line RecordingLine, reason string) RecordingLine {
+func withholdLine(line RecordingLine, reason string) RecordingLine {
 	line.Kind, line.Reason, line.Value = KindWithheld, line.Kind+": "+reason, nil
 	return line
 }

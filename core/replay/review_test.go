@@ -40,7 +40,7 @@ func TestEveryCommittedRecordingIsReviewed(t *testing.T) {
 		swept[testdata] = nil
 	}
 	for testdata, lists := range swept {
-		problems, err := unstampedOutput(testdata, lists)
+		problems, err := findUnstampedOutput(testdata, lists)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -54,13 +54,13 @@ func TestEveryCommittedRecordingIsReviewed(t *testing.T) {
 // made from whatsmeow's types, not from a recording, and reviewed as a diff.
 var reviewedLists = []string{"kept-fields.golden", "size-fields.golden", "structure-fields.golden"}
 
-// unstampedOutput is every problem with the output made from recordings under testdata: a file in a folder under it
-// (a network's, testdata/<network>/..., or a case's, testdata/<case>/...) without the Approver's stamp for its bytes,
-// and a file at the top that is not one of lists, the files there made from no recording, which would escape the
+// findUnstampedOutput returns every problem with the output made from recordings under testdata: a file in a folder
+// under it (a network's, testdata/<network>/..., or a case's, testdata/<case>/...) without the Approver's stamp for its
+// bytes, and a file at the top that is not one of lists, the files there made from no recording, which would escape the
 // stamp: a golden takes any name. Output made from a recording is stamped whichever test writes it. A stamp is a file
 // the sweep would pass over too, so each is held to CheckReviewed for the file beside it, a reviewed list's as any
 // other's, and one with no file beside it is a problem. A file in a folder needs a stamp, which is checked as a stamp.
-func unstampedOutput(testdata string, lists []string) ([]string, error) {
+func findUnstampedOutput(testdata string, lists []string) ([]string, error) {
 	var problems []string
 	err := filepath.WalkDir(testdata, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil || entry.IsDir() {
@@ -126,7 +126,7 @@ func TestEveryReplayGoldenCarriesTheApproversStamp(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	problems, err := unstampedOutput(testdata, reviewedLists)
+	problems, err := findUnstampedOutput(testdata, reviewedLists)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -203,10 +203,10 @@ func TestTheReviewOfEachRecordedCaseHasNoAnomaly(t *testing.T) {
 	}
 }
 
-// leakable is a recording that holds every kind of value a scrubber bug
+// recordLeakable returns a recording that holds every kind of value a scrubber bug
 // could leave: the history case's messages and the sends, recorded again
 // as one.
-func leakable(t *testing.T) ([]byte, error) {
+func recordLeakable(t *testing.T) ([]byte, error) {
 	history, historyErr := seedCase(t, "pairing-history")
 	sends, sendsErr := seedCase(t, "app-sends")
 	if err := errors.Join(historyErr, sendsErr); err != nil {
@@ -223,7 +223,7 @@ func leakable(t *testing.T) ([]byte, error) {
 // for a person to judge. Approve refuses the recording.
 func TestTheReviewFlagsEveryValueNoScrubWrites(t *testing.T) {
 	t.Parallel()
-	recording, err := leakable(t)
+	recording, err := recordLeakable(t)
 	if err != nil {
 		t.Fatal(err)
 	}

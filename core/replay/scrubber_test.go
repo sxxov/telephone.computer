@@ -139,7 +139,7 @@ func TestJIDsMapTheirUserAndKeepTheRest(t *testing.T) {
 			t.Fatal(err)
 		}
 		typed := scrubber.Scrub(jid).(types.JID)
-		written := scrubber.str(test.in, field{path: "test", name: "remoteJID", index: -1})
+		written := scrubber.visitString(test.in, field{path: "test", name: "remoteJID", index: -1})
 		if parsed, err := types.ParseJID(written); err != nil || parsed != typed {
 			t.Errorf("%s: as a JID %s, as a string %s", test.in, typed, written)
 		}
@@ -169,7 +169,7 @@ func TestTextEndingInAServerIsStillText(t *testing.T) {
 		if looksLikeJID(text) {
 			t.Errorf("%q passes for a JID", text)
 		}
-		got := scrubber.str(text, field{path: "X.conversation", name: "conversation", index: -1})
+		got := scrubber.visitString(text, field{path: "X.conversation", name: "conversation", index: -1})
 		found := listTokens(got)
 		for _, word := range alphanumericRun.FindAllString(text, -1) {
 			if found[word] && !strings.Contains("s whatsapp net g us", word) {
@@ -235,11 +235,11 @@ func TestIntegersThatReadAsTimesAreRebasedAndIDsMap(t *testing.T) {
 	if image.GetFileLength() != 1_500_000_000 || image.GetHeight() == uint32(real.Unix()) {
 		t.Errorf("a 1.5 GB file's length became %d; a height of a time's size stayed %d", image.GetFileLength(), image.GetHeight())
 	}
-	if got := scrubber.integer(real.Unix(), field{path: "x.when", name: "when"}, math.MaxInt32); got != 0 {
+	if got := scrubber.visitInteger(real.Unix(), field{path: "x.when", name: "when"}, math.MaxInt32); got != 0 {
 		t.Errorf("a time in a signed 32-bit field became %d, which cannot be a rebased time", got)
 	}
-	if first, second := scrubber.integer(100012345678901, field{name: "whatsappBizAcctFbid"}, 1<<63-1),
-		scrubber.integer(100012345678901, field{name: "senderFbid"}, 1<<63-1); first == 100012345678901 || first != second {
+	if first, second := scrubber.visitInteger(100012345678901, field{name: "whatsappBizAcctFbid"}, 1<<63-1),
+		scrubber.visitInteger(100012345678901, field{name: "senderFbid"}, 1<<63-1); first == 100012345678901 || first != second {
 		t.Errorf("an fbid mapped to %d and %d: not a stable mapping", first, second)
 	}
 }
@@ -359,7 +359,7 @@ func TestAnIntegerWhoseNameHidesAnIDOrATimeGoesByItsPath(t *testing.T) {
 	scrubber := NewScrubber(testKey, testBase)
 	parameters := scrubber.Scrub(&waE2E.ContextInfo_DataSharingContext_Parameters{IntData: proto.Int64(planted)})
 	intData := parameters.(*waE2E.ContextInfo_DataSharingContext_Parameters).GetIntData()
-	if id := scrubber.integer(planted, field{name: "senderFbid"}, math.MaxInt64); intData != id || id == planted {
+	if id := scrubber.visitInteger(planted, field{name: "senderFbid"}, math.MaxInt64); intData != id || id == planted {
 		t.Errorf("intData %d became %d, not %d as an id maps", planted, intData, id)
 	}
 	customer := scrubber.Scrub(&waSyncAction.CustomerDataAction{
@@ -415,13 +415,13 @@ func TestAnErrorIsItsSentinelAndAServerErrorKeepsItsCode(t *testing.T) {
 func TestTheReviewFlagsAPhoneSizedNumberOffTheStructureList(t *testing.T) {
 	t.Parallel()
 	checks := newAudit()
-	checks.integer(60190000001, field{path: "WACommon.Mention.length", name: "length"}, math.MaxInt64)
+	checks.visitInteger(60190000001, field{path: "WACommon.Mention.length", name: "length"}, math.MaxInt64)
 	if len(checks.anomalies) != 0 {
 		t.Fatalf("a listed structure field was flagged: %v", checks.anomalies)
 	}
-	checks.integer(60190000001, field{path: "WACommon.Unlisted.count", name: "count"}, math.MaxInt64)
-	checks.integer(-60190000001, field{path: "WACommon.Unlisted.offset", name: "offset"}, math.MaxInt64)
-	checks.integer(99999999, field{path: "WACommon.Unlisted.small", name: "small"}, math.MaxInt64)
+	checks.visitInteger(60190000001, field{path: "WACommon.Unlisted.count", name: "count"}, math.MaxInt64)
+	checks.visitInteger(-60190000001, field{path: "WACommon.Unlisted.offset", name: "offset"}, math.MaxInt64)
+	checks.visitInteger(99999999, field{path: "WACommon.Unlisted.small", name: "small"}, math.MaxInt64)
 	if len(checks.anomalies) != 2 || !strings.Contains(checks.anomalies[0], "a phone number's length") {
 		t.Errorf("two phone-sized numbers off the list and one shorter gave %v", checks.anomalies)
 	}
@@ -443,7 +443,7 @@ func fillValues(shape fillShape) (*planter, []any, error) {
 	f := newPlanter(shape, fillDepth)
 	var values []any
 	for _, recorded := range whatsAppTypes {
-		values = append(values, f.value(reflect.TypeOf(recorded), field{index: -1}, 0).Interface())
+		values = append(values, f.plantValue(reflect.TypeOf(recorded), field{index: -1}, 0).Interface())
 	}
 	for _, descriptor := range listReachableMessages() {
 		found, err := protoregistry.GlobalTypes.FindMessageByName(descriptor.FullName())
@@ -451,7 +451,7 @@ func fillValues(shape fillShape) (*planter, []any, error) {
 			return nil, nil, fmt.Errorf("%s: %w", descriptor.FullName(), err)
 		}
 		message := found.New()
-		f.message(message, 0)
+		f.plantMessage(message, 0)
 		values = append(values, message.Interface())
 	}
 	return f, values, nil
@@ -491,7 +491,7 @@ func listReachableMessages() []protoreflect.MessageDescriptor {
 		switch t.Kind() {
 		case reflect.Interface:
 			if t != errorType && t.NumMethod() > 0 {
-				for _, message := range implementing(t) {
+				for _, message := range listImplementing(t) {
 					visitMessage(message.Descriptor())
 				}
 			}
@@ -719,8 +719,8 @@ func listSizeFieldPaths() map[string]bool {
 	visit = func(t reflect.Type, at field) {
 		switch {
 		case t == timeType || t == durationType || t == jidType || isGeneratedMessage(t):
-		case integerLimit(t) != 0:
-			note(at, integerLimit(t))
+		case findIntegerLimit(t) != 0:
+			note(at, findIntegerLimit(t))
 		case t.Kind() == reflect.Pointer || t.Kind() == reflect.Slice || t.Kind() == reflect.Array:
 			visit(t.Elem(), at)
 		case t.Kind() == reflect.Map:
@@ -901,7 +901,7 @@ func TestAnIntegerIDMapsLikeItsDigitsAndStaysOneToOneInItsType(t *testing.T) {
 			seen[mapped] = n
 		}
 	}
-	if got := scrubber.integer(math.MinInt64, field{name: "senderFbid"}, math.MaxInt64); got >= 0 {
+	if got := scrubber.visitInteger(math.MinInt64, field{name: "senderFbid"}, math.MaxInt64); got >= 0 {
 		t.Errorf("the least int64 id became %d, not another negative id", got)
 	}
 }

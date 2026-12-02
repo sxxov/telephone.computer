@@ -31,7 +31,7 @@ func TestARecordedCaseRecordsAgainAsTypedScrubbedLines(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		recording, again, err := recordedAgain(t, entries, testKey)
+		recording, again, err := recordCaseAgain(t, entries, testKey)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -43,14 +43,14 @@ func TestARecordedCaseRecordsAgainAsTypedScrubbedLines(t *testing.T) {
 				t.Errorf("line %d at %d ms; want a quarter second after the line before", i, entry.AtMS)
 			}
 		}
-		text, err := searchable(recording, again)
+		text, err := expandHistories(recording, again)
 		if err != nil {
 			t.Fatal(err)
 		}
 		found := listTokens(text)
 		checked := 0
 		for _, entry := range entries {
-			for _, value := range keyedValues(entry.Decoded) {
+			for _, value := range collectKeyedValues(entry.Decoded) {
 				_, original, _ := strings.Cut(value, " ")
 				if utf8.RuneCountInString(original) < 6 {
 					continue // a short value can recur by chance; references are checked at every width
@@ -67,11 +67,12 @@ func TestARecordedCaseRecordsAgainAsTypedScrubbedLines(t *testing.T) {
 	})
 }
 
-// searchable is a recording's text with each inline history it holds, decoded: compressed, its values would not show.
-func searchable(recording []byte, entries []RecordingEntry) (string, error) {
+// expandHistories returns a recording's text with each inline history it holds, decoded: compressed, its values would
+// not show.
+func expandHistories(recording []byte, entries []RecordingEntry) (string, error) {
 	text := []string{string(recording)}
 	for _, entry := range entries {
-		history, err := inlineHistory(entry.Decoded)
+		history, err := decodeInlineHistory(entry.Decoded)
 		if err != nil {
 			return "", err
 		}
@@ -116,49 +117,49 @@ func TestARecordedCaseKeepsItsReferences(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, again, err := recordedAgain(t, entries, testKey)
+		_, again, err := recordCaseAgain(t, entries, testKey)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := keyedReferences(entries, again); err != nil {
+		if err := checkKeyedReferences(entries, again); err != nil {
 			t.Error(err)
 		}
 		for i := range entries {
 			var before, after map[string][2]string
 			switch value := entries[i].Decoded.(type) {
 			case *SendResult:
-				sent, err := lineAs[*SendResult](again, i)
+				sent, err := decodeLine[*SendResult](again, i)
 				if err != nil {
 					t.Fatal(err)
 				}
 				before, after = sendPairs(entries, value), sendPairs(again, sent)
 			case *events.Message, *events.HistorySync:
-				before, err = historyPairs(entries, i)
+				before, err = collectHistoryPairs(entries, i)
 				if err == nil {
-					after, err = historyPairs(again, i)
+					after, err = collectHistoryPairs(again, i)
 				}
 				if err != nil {
 					t.Fatal(err)
 				}
 			}
-			if err := pairsHeld(i, before, after, counts); err != nil {
+			if err := checkPairsHeld(i, before, after, counts); err != nil {
 				t.Error(err)
 			}
 		}
 	})
-	for _, what := range held.missing([]string{"send's chat", "receipt", "reply target", "quoted chat", "quoted copy", "inline history", "mapped LID"}) {
+	for _, what := range held.listMissing([]string{"send's chat", "receipt", "reply target", "quoted chat", "quoted copy", "inline history", "mapped LID"}) {
 		t.Errorf("no recorded case holds a %s", what)
 	}
 }
 
-// keyedReferences checks that each keyed value of a case maps to one value recorded again, and that no two, of any
+// checkKeyedReferences checks that each keyed value of a case maps to one value recorded again, and that no two, of any
 // width, map to the same one.
-func keyedReferences(entries, again []RecordingEntry) error {
+func checkKeyedReferences(entries, again []RecordingEntry) error {
 	forward, backward := map[string]string{}, map[string]string{}
 	repeated := 0
 	var problems []error
 	for i := range entries {
-		before, after := keyedValues(entries[i].Decoded), keyedValues(again[i].Decoded)
+		before, after := collectKeyedValues(entries[i].Decoded), collectKeyedValues(again[i].Decoded)
 		if len(before) != len(after) {
 			return fmt.Errorf("line %d: %d keyed values became %d", i, len(before), len(after))
 		}
@@ -184,9 +185,9 @@ func keyedReferences(entries, again []RecordingEntry) error {
 	return errors.Join(problems...)
 }
 
-// pairsHeld checks that every pair of values that named the same thing on line i still does recorded again, and
+// checkPairsHeld checks that every pair of values that named the same thing on line i still does recorded again, and
 // counts it as held, by its kind (a pair's name before any " #").
-func pairsHeld(i int, before, after map[string][2]string, held map[string]int) error {
+func checkPairsHeld(i int, before, after map[string][2]string, held map[string]int) error {
 	var problems []error
 	for what, pair := range before {
 		if pair[0] != pair[1] || pair[0] == "" {
@@ -220,28 +221,28 @@ func sendPairs(entries []RecordingEntry, send *SendResult) map[string][2]string 
 			if quote.GetStanzaID() != "" && value.Response.ID == quote.GetStanzaID() {
 				pairs["reply target"] = [2]string{quote.GetStanzaID(), value.Response.ID}
 				pairs["quoted chat"] = [2]string{quote.GetParticipant(), value.To.String()}
-				pairs["quoted copy"] = [2]string{messageText(quote.GetQuotedMessage()), messageText(value.Message)}
+				pairs["quoted copy"] = [2]string{readMessageText(quote.GetQuotedMessage()), readMessageText(value.Message)}
 			}
 		}
 	}
 	return pairs
 }
 
-// messageText is a text message's text, plain or extended.
-func messageText(message *waE2E.Message) string {
+// readMessageText returns a text message's text, plain or extended.
+func readMessageText(message *waE2E.Message) string {
 	if text := message.GetConversation(); text != "" {
 		return text
 	}
 	return message.GetExtendedTextMessage().GetText()
 }
 
-// historyPairs are the pairs of values the history on line i refers to others by: an inline history's type and its
-// notification's, and each LID mapping and the chat of its chunk it names.
-func historyPairs(entries []RecordingEntry, i int) (map[string][2]string, error) {
+// collectHistoryPairs returns the pairs of values the history on line i refers to others by: an inline history's type
+// and its notification's, and each LID mapping and the chat of its chunk it names.
+func collectHistoryPairs(entries []RecordingEntry, i int) (map[string][2]string, error) {
 	pairs := map[string][2]string{}
 	switch value := entries[i].Decoded.(type) {
 	case *events.Message:
-		history, err := inlineHistory(value)
+		history, err := decodeInlineHistory(value)
 		if err != nil {
 			return nil, err
 		}
@@ -280,48 +281,48 @@ func TestARecordedCaseKeepsItsShapes(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, again, err := recordedAgain(t, entries, testKey)
+		_, again, err := recordCaseAgain(t, entries, testKey)
 		if err != nil {
 			t.Fatal(err)
 		}
 		for i := range entries {
-			if err := sameShape(fmt.Sprintf("line %d", i), entries[i].Value, again[i].Value); err != nil {
+			if err := compareShape(fmt.Sprintf("line %d", i), entries[i].Value, again[i].Value); err != nil {
 				t.Error(err)
 			}
-			if err := sameLine(i, entries[i], again, counts); err != nil {
+			if err := compareLine(i, entries[i], again, counts); err != nil {
 				t.Error(err)
 			}
 		}
 	})
-	for _, what := range held.missing([]string{"send", "media send", "receipt", "Matrix result"}) {
+	for _, what := range held.listMissing([]string{"send", "media send", "receipt", "Matrix result"}) {
 		t.Errorf("no recorded case holds a %s", what)
 	}
 }
 
-// sameLine checks line i of a case against the line recorded again by its type, and counts what it held.
-func sameLine(i int, entry RecordingEntry, again []RecordingEntry, held map[string]int) error {
+// compareLine checks line i of a case against the line recorded again by its type, and counts what it held.
+func compareLine(i int, entry RecordingEntry, again []RecordingEntry, held map[string]int) error {
 	switch before := entry.Decoded.(type) {
 	case *SendResult:
-		after, err := lineAs[*SendResult](again, i)
+		after, err := decodeLine[*SendResult](again, i)
 		if err != nil {
 			return err
 		}
 		held["send"]++
-		media, err := sameSend(i, before, after)
+		media, err := compareSend(i, before, after)
 		if media {
 			held["media send"]++
 		}
 		return err
 	case *events.Receipt:
 		held["receipt"]++
-		after, err := lineAs[*events.Receipt](again, i)
+		after, err := decodeLine[*events.Receipt](again, i)
 		if err == nil && after.Type != before.Type {
 			err = fmt.Errorf("line %d: a %q receipt became %q", i, before.Type, after.Type)
 		}
 		return err
 	case *MatrixResult:
 		held["Matrix result"]++
-		after, err := lineAs[*MatrixResult](again, i)
+		after, err := decodeLine[*MatrixResult](again, i)
 		if err == nil && *after != *before {
 			err = fmt.Errorf("line %d: the Matrix result %+v became %+v", i, *before, *after)
 		}
@@ -330,8 +331,8 @@ func sameLine(i int, entry RecordingEntry, again []RecordingEntry, held map[stri
 	return nil
 }
 
-// sameSend checks that a send recorded again keeps its structure, and says whether it carries media.
-func sameSend(i int, before, after *SendResult) (bool, error) {
+// compareSend checks that a send recorded again keeps its structure, and reports whether it carries media.
+func compareSend(i int, before, after *SendResult) (bool, error) {
 	var problems []error
 	if after.To.Server != before.To.Server || !after.Response.Timestamp.Equal(before.Response.Timestamp) ||
 		strings.HasPrefix(after.Response.ID, whatsmeow.WebMessageIDPrefix) != strings.HasPrefix(before.Response.ID, whatsmeow.WebMessageIDPrefix) {
@@ -343,7 +344,7 @@ func sameSend(i int, before, after *SendResult) (bool, error) {
 		return false, errors.Join(problems...)
 	}
 	gotMIME, gotLink := sendMedia(after.Message)
-	host, gotHost := mediaHost(link), mediaHost(gotLink)
+	host, gotHost := parseMediaHost(link), parseMediaHost(gotLink)
 	if gotMIME != mime || host != gotHost {
 		problems = append(problems, fmt.Errorf("line %d: the media %s at %s became %s at %s", i, mime, host, gotMIME, gotHost))
 	}
@@ -365,8 +366,8 @@ func sendMedia(message *waE2E.Message) (mime, link string) {
 	return "", ""
 }
 
-// mediaHost is a media URL's scheme and host, or what it holds when it is no URL.
-func mediaHost(link string) string {
+// parseMediaHost returns a media URL's scheme and host, or what it holds when it is no URL.
+func parseMediaHost(link string) string {
 	parsed, err := url.Parse(link)
 	if err != nil {
 		return "unparsable " + link
@@ -374,8 +375,8 @@ func mediaHost(link string) string {
 	return parsed.Scheme + "://" + parsed.Host
 }
 
-// sameShape checks that after has before's fields, lengths and numbers, at.
-func sameShape(at string, before, after any) error {
+// compareShape checks that after has before's fields, lengths and numbers, at.
+func compareShape(at string, before, after any) error {
 	switch b := before.(type) {
 	case map[string]any:
 		a, ok := after.(map[string]any)
@@ -385,7 +386,7 @@ func sameShape(at string, before, after any) error {
 		var problems []error
 		for key, value := range b {
 			if key != "initialHistBootstrapInlinePayload" {
-				problems = append(problems, sameShape(at+"."+key, value, a[key]))
+				problems = append(problems, compareShape(at+"."+key, value, a[key]))
 			}
 		}
 		return errors.Join(problems...)
@@ -396,7 +397,7 @@ func sameShape(at string, before, after any) error {
 		}
 		var problems []error
 		for i := range b {
-			problems = append(problems, sameShape(at, b[i], a[i]))
+			problems = append(problems, compareShape(at, b[i], a[i]))
 		}
 		return errors.Join(problems...)
 	case string:
@@ -448,7 +449,7 @@ func TestALineThatDoesNotDecodeIsNamedByItsNumberAlone(t *testing.T) {
 		lines := bytes.SplitAfter(bytes.TrimSuffix(seed, []byte("\n")), []byte("\n"))
 		failed := 0
 		for _, raw := range lines {
-			planted, err := plantings(bytes.TrimSuffix(raw, []byte("\n")))
+			planted, err := plantEverywhere(bytes.TrimSuffix(raw, []byte("\n")))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -476,15 +477,15 @@ func TestALineThatDoesNotDecodeIsNamedByItsNumberAlone(t *testing.T) {
 	})
 }
 
-// plantings are a recorded line with the sentinel planted at each place its JSON allows, one at a time: as each string
-// it holds, and as a key beside each object's own.
-func plantings(raw []byte) ([][]byte, error) {
+// plantEverywhere returns a recorded line with the sentinel planted at each place its JSON allows, one at a time: as
+// each string it holds, and as a key beside each object's own.
+func plantEverywhere(raw []byte) ([][]byte, error) {
 	line, err := decodeJSON(raw)
 	if err != nil {
 		return nil, err
 	}
 	var planted [][]byte
-	for _, place := range places(line) {
+	for _, place := range listPlaces(line) {
 		place(sink.Sentinel)
 		encoded, err := json.Marshal(line)
 		if err != nil {
@@ -496,9 +497,9 @@ func plantings(raw []byte) ([][]byte, error) {
 	return planted, nil
 }
 
-// places are the places in a line's JSON the sentinel can be planted, each a func that plants it, or with nil restores
-// what was there: each string, and a key beside each object's own.
-func places(node any) []func(sentinel any) {
+// listPlaces returns the places in a line's JSON the sentinel can be planted, each a func that plants it, or with nil
+// restores what was there: each string, and a key beside each object's own.
+func listPlaces(node any) []func(sentinel any) {
 	var found []func(any)
 	switch node := node.(type) {
 	case map[string]any:
@@ -510,22 +511,22 @@ func places(node any) []func(sentinel any) {
 			}
 		})
 		for _, key := range slices.Sorted(maps.Keys(node)) {
-			found = append(found, placesIn(node[key], func(value any) { node[key] = value })...)
+			found = append(found, listPlacesIn(node[key], func(value any) { node[key] = value })...)
 		}
 	case []any:
 		for i, item := range node {
-			found = append(found, placesIn(item, func(value any) { node[i] = value })...)
+			found = append(found, listPlacesIn(item, func(value any) { node[i] = value })...)
 		}
 	}
 	return found
 }
 
-// placesIn are the places in value, which set puts back where it sits: value itself if it is a string, and the places
-// inside it.
-func placesIn(value any, set func(any)) []func(any) {
+// listPlacesIn returns the places in value, which set puts back where it sits: value itself if it is a string, and the
+// places inside it.
+func listPlacesIn(value any, set func(any)) []func(any) {
 	text, ok := value.(string)
 	if !ok {
-		return places(value)
+		return listPlaces(value)
 	}
 	return []func(any){func(sentinel any) {
 		if sentinel == nil {

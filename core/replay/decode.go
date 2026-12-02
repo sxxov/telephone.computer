@@ -100,7 +100,7 @@ func decodeInterface(t reflect.Type, data any) (reflect.Value, error) {
 		return out, nil
 	}
 	tag, _ := object["type"].(string)
-	inner, err := interfaceType(tag)
+	inner, err := findInterfaceType(tag)
 	if err != nil {
 		return reflect.Value{}, err
 	}
@@ -112,7 +112,7 @@ func decodeInterface(t reflect.Type, data any) (reflect.Value, error) {
 	return out, nil
 }
 
-func interfaceType(tag string) (reflect.Type, error) {
+func findInterfaceType(tag string) (reflect.Type, error) {
 	if name, ok := strings.CutPrefix(tag, protoTypePrefix); ok {
 		found, err := protoregistry.GlobalTypes.FindMessageByName(protoreflect.FullName(name))
 		if err != nil {
@@ -196,10 +196,10 @@ func decodeScalar(t reflect.Type, data any) (reflect.Value, error) {
 	switch t.Kind() {
 	case reflect.String:
 		text, ok := data.(string)
-		return reflect.ValueOf(text).Convert(t), wantKind(ok, t)
+		return reflect.ValueOf(text).Convert(t), checkKind(ok, t)
 	case reflect.Bool:
 		flag, ok := data.(bool)
-		return reflect.ValueOf(flag).Convert(t), wantKind(ok, t)
+		return reflect.ValueOf(flag).Convert(t), checkKind(ok, t)
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
 		number, _ := data.(json.Number)
 		n, err := strconv.ParseInt(number.String(), 10, 64)
@@ -219,7 +219,7 @@ func decodeScalar(t reflect.Type, data any) (reflect.Value, error) {
 	return reflect.Value{}, fmt.Errorf("replay: cannot decode a %s", t)
 }
 
-func wantKind(ok bool, t reflect.Type) error {
+func checkKind(ok bool, t reflect.Type) error {
 	if ok {
 		return nil
 	}

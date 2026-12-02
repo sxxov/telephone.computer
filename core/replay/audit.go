@@ -25,7 +25,7 @@ var (
 	structureFieldsList string
 )
 
-func lineSet(list string) map[string]bool {
+func parseLineSet(list string) map[string]bool {
 	set := map[string]bool{}
 	for _, line := range strings.Split(list, "\n") {
 		if line != "" {
@@ -53,15 +53,15 @@ type audit struct {
 }
 
 func newAudit() *audit {
-	return &audit{kept: lineSet(keptFieldsList), sizes: lineSet(sizeFieldsList), structure: lineSet(structureFieldsList),
+	return &audit{kept: parseLineSet(keptFieldsList), sizes: parseLineSet(sizeFieldsList), structure: parseLineSet(structureFieldsList),
 		tokens: map[string]int{}, names: map[string]int{}, jids: map[string]int{}}
 }
 
-func (a *audit) flag(path, what, value string) {
+func (a *audit) reportAnomaly(path, what, value string) {
 	a.anomalies = append(a.anomalies, fmt.Sprintf("%s: %s: %q", path, what, value))
 }
 
-func (a *audit) str(value string, f field) string {
+func (a *audit) visitString(value string, f field) string {
 	if value == "" {
 		return value
 	}
@@ -69,44 +69,44 @@ func (a *audit) str(value string, f field) string {
 	if isTimeString(rule, f, value) {
 		a.times++
 		if n, ok := parseDecimal(value); !ok || readsAsRealTime(n) {
-			a.flag(f.path, "a real time", value)
+			a.reportAnomaly(f.path, "a real time", value)
 		}
 		return value
 	}
 	switch rule {
 	case keepToken, keepMIME, keepEmoji:
-		a.token(f.path, value)
+		a.checkToken(f.path, value)
 	case emojiFiller:
-		a.flag(f.path, "more or other than one emoji, in an emoji field", value)
+		a.reportAnomaly(f.path, "more or other than one emoji, in an emoji field", value)
 	case mapJID:
 		a.jids[value]++
 	case fillText:
 		a.text++
-		a.alphabet(f.path, value, isInTextAlphabet, "filler text")
+		a.checkAlphabet(f.path, value, isInTextAlphabet, "filler text")
 	case mapName:
 		a.names[value]++
-		a.alphabet(f.path, value, isInMaskAlphabet, "a masked name")
+		a.checkAlphabet(f.path, value, isInMaskAlphabet, "a masked name")
 	case mapID, mapSecret, rebaseTime, keepSize, zeroValue, dropValue, nestedSync, sealedAgain, errorKind:
 		fallthrough
 	default:
 		a.masked++
-		a.alphabet(f.path, value, isInMaskAlphabet, "a masked value")
+		a.checkAlphabet(f.path, value, isInMaskAlphabet, "a masked value")
 	}
 	return value
 }
 
-func (a *audit) token(path, value string) {
+func (a *audit) checkToken(path, value string) {
 	if !a.kept[path] {
-		a.flag(path, "kept verbatim in a field not on the reviewed list", value)
+		a.reportAnomaly(path, "kept verbatim in a field not on the reviewed list", value)
 	}
 	a.tokens[path+" "+value]++
 }
 
-// alphabet flags a value holding a rune its treatment never writes.
-func (a *audit) alphabet(path, value string, allowed func(rune) bool, what string) {
+// checkAlphabet flags a value holding a rune its treatment never writes.
+func (a *audit) checkAlphabet(path, value string, allowed func(rune) bool, what string) {
 	for _, r := range value {
 		if !allowed(r) {
-			a.flag(path, fmt.Sprintf("%U is outside the alphabet of %s", r, what), value)
+			a.reportAnomaly(path, fmt.Sprintf("%U is outside the alphabet of %s", r, what), value)
 			return
 		}
 	}
@@ -114,28 +114,28 @@ func (a *audit) alphabet(path, value string, allowed func(rune) bool, what strin
 
 func (a *audit) mapKey(key, path string) string {
 	if validateRule(keepToken, key) == keepToken {
-		a.token(path, key)
+		a.checkToken(path, key)
 	} else {
-		a.alphabet(path, key, isInTextAlphabet, "filler text")
+		a.checkAlphabet(path, key, isInTextAlphabet, "filler text")
 	}
 	return key
 }
 
-// integer checks an integer against the scrubber's own rule for it (integerRule), so which rule wins, a zeroed field
-// before an id's name, is decided in one place: a zeroed field holds 0, an id anything, and any other integer no real
-// time, unless the reviewed list makes its field a size.
-func (a *audit) integer(n int64, f field, limit uint64) int64 {
+// visitInteger checks an integer against the scrubber's own rule for it (integerRule), so which rule wins, a
+// zeroed field before an id's name, is decided in one place: a zeroed field holds 0, an id anything, and any other
+// integer no real time, unless the reviewed list makes its field a size.
+func (a *audit) visitInteger(n int64, f field, limit uint64) int64 {
 	switch classifyInteger(f, n, limit) {
 	case zeroValue:
-		a.notZero(f, strconv.FormatInt(n, 10))
+		a.checkZeroed(f, strconv.FormatInt(n, 10))
 	case mapID:
 	case keepToken, keepMIME, keepEmoji, emojiFiller, mapJID, mapName, mapSecret, fillText, rebaseTime, keepSize,
 		dropValue, nestedSync, sealedAgain, errorKind:
-		a.realTime(n, f, limit)
+		a.checkRealTime(n, f, limit)
 	default: // structure, which the scrub leaves as it is
-		a.realTime(n, f, limit)
+		a.checkRealTime(n, f, limit)
 		if (n >= minPhoneNumber || n <= -minPhoneNumber) && !a.structure[f.path] {
-			a.flag(f.path, "a number of a phone number's length in a field off the reviewed structure list",
+			a.reportAnomaly(f.path, "a number of a phone number's length in a field off the reviewed structure list",
 				strconv.FormatInt(n, 10))
 		}
 	}
@@ -146,86 +146,86 @@ func (a *audit) integer(n int64, f field, limit uint64) int64 {
 // digits, a national number with its country code.
 const minPhoneNumber = 1e8
 
-// realTime flags n if it reads as a real time, unless the reviewed list makes its field a size and n is one.
-func (a *audit) realTime(n int64, f field, limit uint64) {
+// checkRealTime flags n if it reads as a real time, unless the reviewed list makes its field a size and n is one.
+func (a *audit) checkRealTime(n int64, f field, limit uint64) {
 	if limit >= minTimeLimit && readsAsRealTime(n) && (!a.sizes[f.path] || n >= maxSize) {
-		a.flag(f.path, "a number that reads as a real time", strconv.FormatInt(n, 10))
+		a.reportAnomaly(f.path, "a number that reads as a real time", strconv.FormatInt(n, 10))
 	}
 }
 
-// unsigned is integer for an unsigned integer, by unsignedRule: one above every signed value is no time, and only a
-// zeroed field's is checked.
-func (a *audit) unsigned(n uint64, f field, limit uint64) uint64 {
+// visitUnsigned is visitInteger for an unsigned integer, by unsignedRule: one above every signed value is no time, and
+// only a zeroed field's is checked.
+func (a *audit) visitUnsigned(n uint64, f field, limit uint64) uint64 {
 	if n <= math.MaxInt64 {
-		a.integer(int64(n), f, limit)
+		a.visitInteger(int64(n), f, limit)
 		return n
 	}
 	switch classifyUnsigned(f, n, limit) {
 	case zeroValue:
-		a.notZero(f, strconv.FormatUint(n, 10))
+		a.checkZeroed(f, strconv.FormatUint(n, 10))
 	case keepToken, keepMIME, keepEmoji, emojiFiller, mapJID, mapID, mapName, mapSecret, fillText, rebaseTime,
 		keepSize, dropValue, nestedSync, sealedAgain, errorKind:
 	}
 	return n
 }
 
-// notZero flags a value in a field the scrubber zeroes.
-func (a *audit) notZero(f field, value string) {
-	a.flag(f.path, "an amount, a date part or a counter that is not zero", value)
+// checkZeroed flags a value in a field the scrubber zeroes.
+func (a *audit) checkZeroed(f field, value string) {
+	a.reportAnomaly(f.path, "an amount, a date part or a counter that is not zero", value)
 }
 
-func (a *audit) float(n float64, f field) float64 {
+func (a *audit) visitFloat(n float64, f field) float64 {
 	if n != 0 {
-		a.flag(f.path, "a number the scrubber zeroes", strconv.FormatFloat(n, 'g', -1, 64))
+		a.reportAnomaly(f.path, "a number the scrubber zeroes", strconv.FormatFloat(n, 'g', -1, 64))
 	}
 	return n
 }
 
-// bytes are keyed bytes, which say nothing. The walker hands the inline
+// visitBytes passes keyed bytes, which say nothing. The walker hands the inline
 // history's values over one by one instead.
-func (a *audit) bytes(value []byte, f field) []byte {
+func (a *audit) visitBytes(value []byte, f field) []byte {
 	a.secrets++
 	return value
 }
 
-func (a *audit) history(path string) {}
+func (a *audit) noteHistory(path string) {}
 
-// secret is the recorded secret itself: the review opens a sealed payload to
+// visitSecret returns the recorded secret itself: the review opens a sealed payload to
 // check its content, and seals nothing.
-func (a *audit) secret(value []byte) []byte { return value }
+func (a *audit) visitSecret(value []byte) []byte { return value }
 
-func (a *audit) sealed(path string) {}
+func (a *audit) noteSealed(path string) {}
 
-func (a *audit) time(at time.Time, f field) time.Time {
+func (a *audit) visitTime(at time.Time, f field) time.Time {
 	if at.IsZero() {
 		return at
 	}
 	a.times++
 	if isRealYear(at) {
-		a.flag(f.path, "a real time", at.UTC().Format(time.RFC3339Nano))
+		a.reportAnomaly(f.path, "a real time", at.UTC().Format(time.RFC3339Nano))
 	}
 	return at
 }
 
-func (a *audit) jid(jid types.JID, f field) types.JID {
+func (a *audit) visitJID(jid types.JID, f field) types.JID {
 	if jid.User == "" {
 		return jid
 	}
 	if !userForm.MatchString(jid.User) {
-		a.flag(f.path, "a JID whose user is outside the JID grammar", jid.String())
+		a.reportAnomaly(f.path, "a JID whose user is outside the JID grammar", jid.String())
 	}
 	a.jids[jid.String()]++
 	return jid
 }
 
-// err is an error's kind: a token, never text.
-func (a *audit) err(err error, f field) error {
+// visitError is an error's kind: a token, never text.
+func (a *audit) visitError(err error, f field) error {
 	if text := err.Error(); validateRule(keepToken, text) != keepToken {
-		a.flag(f.path, "an error that is not a kind", text)
+		a.reportAnomaly(f.path, "an error that is not a kind", text)
 	}
 	return err
 }
 
 func (a *audit) drop(path string) {
-	a.flag(path, "a value the scrubber drops", "")
+	a.reportAnomaly(path, "a value the scrubber drops", "")
 }

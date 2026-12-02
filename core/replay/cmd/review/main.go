@@ -41,7 +41,7 @@ func main() {
 
 // run reviews the recordings args name (waiting), each summary under its path, and stamps each with -approve.
 func run(out io.Writer, args []string, against string, approve bool, reviewer string) error {
-	paths, err := waiting(args)
+	paths, err := listWaiting(args)
 	if err != nil {
 		return err
 	}
@@ -51,7 +51,7 @@ func run(out io.Writer, args []string, against string, approve bool, reviewer st
 	for _, path := range paths {
 		summary, stamp := review, replay.ApproveReview
 		if filepath.Ext(path) == layout.Golden {
-			summary, stamp = whole, replay.ApproveReviewOutput
+			summary, stamp = readWhole, replay.ApproveReviewOutput
 		}
 		text, err := summary(path, against)
 		if err == nil {
@@ -70,9 +70,9 @@ func run(out io.Writer, args []string, against string, approve bool, reviewer st
 	return nil
 }
 
-// waiting are the files args name: each file as given, and every recording (.jsonl) and golden under each folder that
-// the Approver's stamp does not cover. A folder where none waits names none; no file at all is an error.
-func waiting(args []string) ([]string, error) {
+// listWaiting returns the files args name: each file as given, and every recording (.jsonl) and golden under each
+// folder that the Approver's stamp does not cover. A folder where none waits names none; no file at all is an error.
+func listWaiting(args []string) ([]string, error) {
 	var paths []string
 	for _, arg := range args {
 		info, err := os.Stat(arg)
@@ -101,8 +101,9 @@ func waiting(args []string) ([]string, error) {
 	return slices.Compact(paths), nil
 }
 
-// whole is the golden at path, under its path, all of it: what its stamp covers, which nothing decodes to summarise.
-func whole(path, _ string) (string, error) {
+// readWhole returns the golden at path, under its path, all of it: what its stamp covers, which nothing decodes to
+// summarise.
+func readWhole(path, _ string) (string, error) {
 	output, err := os.ReadFile(path)
 	if err != nil {
 		return "", err

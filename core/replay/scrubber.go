@@ -52,13 +52,13 @@ func (s *Scrubber) Scrub(value any) any {
 	return valueWalk{leaf: s, book: s.book}.walkValue(value)
 }
 
-// secret is a message secret's synthetic secret: the keyed bytes its
+// visitSecret returns a message secret's synthetic secret: the keyed bytes its
 // messageSecret field becomes.
-func (s *Scrubber) secret(value []byte) []byte {
+func (s *Scrubber) visitSecret(value []byte) []byte {
 	return s.mapSecretBytes(value)
 }
 
-func (s *Scrubber) sealed(path string) {
+func (s *Scrubber) noteSealed(path string) {
 	s.note(sealedAgain, path)
 }
 
@@ -76,8 +76,8 @@ func (s *Scrubber) drop(path string) {
 	s.note(dropValue, path)
 }
 
-// str scrubs one string by its field's treatment.
-func (s *Scrubber) str(value string, f field) string {
+// visitString scrubs one string by its field's treatment.
+func (s *Scrubber) visitString(value string, f field) string {
 	if value == "" {
 		return value
 	}
@@ -118,7 +118,7 @@ func (s *Scrubber) mapKey(key, path string) string {
 	return s.mapText(key)
 }
 
-func (s *Scrubber) jid(jid types.JID, f field) types.JID {
+func (s *Scrubber) visitJID(jid types.JID, f field) types.JID {
 	if jid.User == "" {
 		return jid
 	}
@@ -126,23 +126,23 @@ func (s *Scrubber) jid(jid types.JID, f field) types.JID {
 	return s.mapJIDValue(jid)
 }
 
-// err replaces an error with its kind: its text can carry identifiers.
-func (s *Scrubber) err(err error, f field) error {
+// visitError replaces an error with its kind: its text can carry identifiers.
+func (s *Scrubber) visitError(err error, f field) error {
 	s.note(errorKind, f.path)
 	return errors.New(ClassifyError(err))
 }
 
-func (s *Scrubber) float(n float64, f field) float64 {
+func (s *Scrubber) visitFloat(n float64, f field) float64 {
 	if n != 0 {
 		s.note(zeroValue, f.path)
 	}
 	return 0
 }
 
-// integer zeroes amounts, maps ids and rebases times, by integerRule; other
+// visitInteger zeroes amounts, maps ids and rebases times, by integerRule; other
 // integers (lengths, counts, durations, enumerations) are structure and stay.
 // limit is the largest value the field's type holds.
-func (s *Scrubber) integer(n int64, f field, limit uint64) int64 {
+func (s *Scrubber) visitInteger(n int64, f field, limit uint64) int64 {
 	rule := classifyInteger(f, n, limit)
 	if rule != "" {
 		s.note(rule, f.path)
@@ -168,9 +168,9 @@ func (s *Scrubber) integer(n int64, f field, limit uint64) int64 {
 	return n
 }
 
-func (s *Scrubber) unsigned(n uint64, f field, limit uint64) uint64 {
+func (s *Scrubber) visitUnsigned(n uint64, f field, limit uint64) uint64 {
 	if n <= math.MaxInt64 {
-		return uint64(s.integer(int64(n), f, limit))
+		return uint64(s.visitInteger(int64(n), f, limit))
 	}
 	rule := classifyUnsigned(f, n, limit)
 	if rule != "" {
@@ -228,10 +228,10 @@ func (s *Scrubber) rebaseUnix(n int64) (int64, bool) {
 	return n, false
 }
 
-// time moves a time onto Epoch, in UTC so no time zone survives. The zero
+// visitTime moves a time onto Epoch, in UTC so no time zone survives. The zero
 // time and times before minUnixSeconds (whatsmeow's "unset") stay as they
 // are.
-func (s *Scrubber) time(at time.Time, f field) time.Time {
+func (s *Scrubber) visitTime(at time.Time, f field) time.Time {
 	if at.IsZero() || at.Unix() < minUnixSeconds {
 		return at
 	}
@@ -437,9 +437,9 @@ func (s *Scrubber) mapText(value string) string {
 	return string(runes)
 }
 
-// bytes scrubs bytes as a secret. The walker scrubs the inline history blob
+// visitBytes scrubs bytes as a secret. The walker scrubs the inline history blob
 // as the history it holds instead, and history notes it.
-func (s *Scrubber) bytes(value []byte, f field) []byte {
+func (s *Scrubber) visitBytes(value []byte, f field) []byte {
 	if len(value) == 0 {
 		return value
 	}
@@ -447,6 +447,6 @@ func (s *Scrubber) bytes(value []byte, f field) []byte {
 	return s.mapSecretBytes(value)
 }
 
-func (s *Scrubber) history(path string) {
+func (s *Scrubber) noteHistory(path string) {
 	s.note(nestedSync, path)
 }

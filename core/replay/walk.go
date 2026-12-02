@@ -21,25 +21,25 @@ const maxDepth = 64
 // value sits in. The scrubber transforms each one; the review checks what
 // the scrubber left. Both walk with walker, so both see the same paths.
 type leaves interface {
-	str(value string, f field) string
-	integer(n int64, f field, limit uint64) int64
-	unsigned(n uint64, f field, limit uint64) uint64
-	float(n float64, f field) float64
-	bytes(value []byte, f field) []byte
-	time(at time.Time, f field) time.Time
-	jid(jid types.JID, f field) types.JID
-	err(err error, f field) error
+	visitString(value string, f field) string
+	visitInteger(n int64, f field, limit uint64) int64
+	visitUnsigned(n uint64, f field, limit uint64) uint64
+	visitFloat(n float64, f field) float64
+	visitBytes(value []byte, f field) []byte
+	visitTime(at time.Time, f field) time.Time
+	visitJID(jid types.JID, f field) types.JID
+	visitError(err error, f field) error
 	mapKey(key string, path string) string
 	drop(path string)
-	// history hears that the inline history at path was walked as the
+	// noteHistory hears that the inline history at path was walked as the
 	// history it holds, its values handed to these leaves one by one.
-	history(path string)
-	// secret is what the leaves make of a message secret, which the walker
+	noteHistory(path string)
+	// visitSecret returns what the leaves make of a message secret, which the walker
 	// seals the walked content of a sealed payload under (sealed.go).
-	secret(value []byte) []byte
-	// sealed hears that a sealed payload at path was opened, its content
+	visitSecret(value []byte) []byte
+	// noteSealed hears that a sealed payload at path was opened, its content
 	// walked, and sealed again.
-	sealed(path string)
+	noteSealed(path string)
 }
 
 // valueWalk copies a value field by field, handing each leaf to its leaves.
@@ -73,9 +73,9 @@ func (w valueWalk) walk(v reflect.Value, f field, depth int) reflect.Value {
 	}
 	switch {
 	case t == timeType:
-		return reflect.ValueOf(w.leaf.time(v.Interface().(time.Time), f))
+		return reflect.ValueOf(w.leaf.visitTime(v.Interface().(time.Time), f))
 	case t == jidType:
-		return reflect.ValueOf(w.leaf.jid(v.Interface().(types.JID), f))
+		return reflect.ValueOf(w.leaf.visitJID(v.Interface().(types.JID), f))
 	case t == durationType:
 		return v // an interval, never an absolute time
 	case isGeneratedMessage(t):
@@ -173,12 +173,12 @@ func (w valueWalk) walkBytes(value []byte, f field, depth int) []byte {
 			}
 			w.walkMessage(history.ProtoReflect(), depth+1)
 			if encoded, err := EncodeHistory(history); err == nil {
-				w.leaf.history(f.path)
+				w.leaf.noteHistory(f.path)
 				return encoded
 			}
 		}
 	}
-	return w.leaf.bytes(value, f)
+	return w.leaf.visitBytes(value, f)
 }
 
 // walkMapping walks keys and values. A value is classified by its key when the
@@ -213,7 +213,7 @@ func (w valueWalk) walkInterface(v reflect.Value, f field, depth int) reflect.Va
 		return out
 	}
 	if err, ok := v.Interface().(error); ok && t == errorType {
-		out.Set(reflect.ValueOf(w.leaf.err(err, f)))
+		out.Set(reflect.ValueOf(w.leaf.visitError(err, f)))
 		return out
 	}
 	out.Set(w.walk(v.Elem(), f, depth+1))
@@ -225,13 +225,13 @@ func (w valueWalk) walkScalar(v reflect.Value, f field) reflect.Value {
 	switch t.Kind() {
 	case reflect.String:
 		f.named = isNamedToken(t)
-		return reflect.ValueOf(w.leaf.str(v.String(), f)).Convert(t)
+		return reflect.ValueOf(w.leaf.visitString(v.String(), f)).Convert(t)
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
-		return reflect.ValueOf(w.leaf.integer(v.Int(), f, integerLimit(t))).Convert(t)
+		return reflect.ValueOf(w.leaf.visitInteger(v.Int(), f, findIntegerLimit(t))).Convert(t)
 	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
-		return reflect.ValueOf(w.leaf.unsigned(v.Uint(), f, integerLimit(t))).Convert(t)
+		return reflect.ValueOf(w.leaf.visitUnsigned(v.Uint(), f, findIntegerLimit(t))).Convert(t)
 	case reflect.Float32, reflect.Float64:
-		return reflect.ValueOf(w.leaf.float(v.Float(), f)).Convert(t)
+		return reflect.ValueOf(w.leaf.visitFloat(v.Float(), f)).Convert(t)
 	case reflect.Bool:
 		return v
 	case reflect.Invalid, reflect.Complex64, reflect.Complex128, reflect.Array, reflect.Chan, reflect.Func,
@@ -243,9 +243,9 @@ func (w valueWalk) walkScalar(v reflect.Value, f field) reflect.Value {
 	return reflect.Zero(t)
 }
 
-// integerLimit is the largest value a Go integer type holds, or 0 for a
+// findIntegerLimit returns the largest value a Go integer type holds, or 0 for a
 // type that is not an integer.
-func integerLimit(t reflect.Type) uint64 {
+func findIntegerLimit(t reflect.Type) uint64 {
 	switch t.Kind() {
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
 		return uint64(1)<<(t.Bits()-1) - 1
@@ -365,21 +365,21 @@ func goMapFields(m field, name string) (key, value field) {
 func (w valueWalk) walkProtoScalar(fd protoreflect.FieldDescriptor, v protoreflect.Value, f field, depth int) protoreflect.Value {
 	switch fd.Kind() {
 	case protoreflect.StringKind:
-		return protoreflect.ValueOfString(w.leaf.str(v.String(), f))
+		return protoreflect.ValueOfString(w.leaf.visitString(v.String(), f))
 	case protoreflect.BytesKind:
 		return protoreflect.ValueOfBytes(w.walkBytes(v.Bytes(), f, depth))
 	case protoreflect.FloatKind:
-		return protoreflect.ValueOfFloat32(float32(w.leaf.float(v.Float(), f)))
+		return protoreflect.ValueOfFloat32(float32(w.leaf.visitFloat(v.Float(), f)))
 	case protoreflect.DoubleKind:
-		return protoreflect.ValueOfFloat64(w.leaf.float(v.Float(), f))
+		return protoreflect.ValueOfFloat64(w.leaf.visitFloat(v.Float(), f))
 	case protoreflect.Int32Kind, protoreflect.Sint32Kind, protoreflect.Sfixed32Kind:
-		return protoreflect.ValueOfInt32(int32(w.leaf.integer(v.Int(), f, findProtoLimit(fd.Kind()))))
+		return protoreflect.ValueOfInt32(int32(w.leaf.visitInteger(v.Int(), f, findProtoLimit(fd.Kind()))))
 	case protoreflect.Int64Kind, protoreflect.Sint64Kind, protoreflect.Sfixed64Kind:
-		return protoreflect.ValueOfInt64(w.leaf.integer(v.Int(), f, findProtoLimit(fd.Kind())))
+		return protoreflect.ValueOfInt64(w.leaf.visitInteger(v.Int(), f, findProtoLimit(fd.Kind())))
 	case protoreflect.Uint32Kind, protoreflect.Fixed32Kind:
-		return protoreflect.ValueOfUint32(uint32(w.leaf.unsigned(v.Uint(), f, findProtoLimit(fd.Kind()))))
+		return protoreflect.ValueOfUint32(uint32(w.leaf.visitUnsigned(v.Uint(), f, findProtoLimit(fd.Kind()))))
 	case protoreflect.Uint64Kind, protoreflect.Fixed64Kind:
-		return protoreflect.ValueOfUint64(w.leaf.unsigned(v.Uint(), f, findProtoLimit(fd.Kind())))
+		return protoreflect.ValueOfUint64(w.leaf.visitUnsigned(v.Uint(), f, findProtoLimit(fd.Kind())))
 	case protoreflect.BoolKind, protoreflect.EnumKind, protoreflect.MessageKind, protoreflect.GroupKind:
 	}
 	return v

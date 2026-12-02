@@ -12,23 +12,23 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// historyOf is a history sync holding original, as the account's phone sends one.
-func historyOf(original *events.Message) *waHistorySync.HistorySync {
+// wrapInHistory wraps original in a history sync, as the account's phone sends one.
+func wrapInHistory(original *events.Message) *waHistorySync.HistorySync {
 	return &waHistorySync.HistorySync{
 		SyncType: waHistorySync.HistorySync_RECENT.Enum(),
 		Conversations: []*waHistorySync.Conversation{{
 			ID: proto.String(original.Info.Chat.String()),
 			Messages: []*waHistorySync.HistorySyncMsg{{Message: &waWeb.WebMessageInfo{
-				Key: keyOf(original), Message: original.Message,
+				Key: makeChangeKey(original), Message: original.Message,
 				MessageSecret: original.Message.GetMessageContextInfo().GetMessageSecret(),
 			}}},
 		}},
 	}
 }
 
-// inlineHistoryOf is the phone's first history notification, with original in the history inline in it.
-func inlineHistoryOf(t *testing.T, original *events.Message) any {
-	blob, err := EncodeHistory(historyOf(original))
+// wrapInInlineHistory returns the phone's first history notification, with original in the history inline in it.
+func wrapInInlineHistory(t *testing.T, original *events.Message) any {
+	blob, err := EncodeHistory(wrapInHistory(original))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,8 +41,8 @@ func inlineHistoryOf(t *testing.T, original *events.Message) any {
 	}
 }
 
-// historySecret is the secret of the one message a history holds.
-func historySecret(history *waHistorySync.HistorySync) []byte {
+// readHistorySecret returns the secret of the one message a history holds.
+func readHistorySecret(history *waHistorySync.HistorySync) []byte {
 	return history.GetConversations()[0].GetMessages()[0].GetMessage().GetMessageSecret()
 }
 
@@ -60,7 +60,7 @@ func TestAnEditOpensUnderItsOriginalsSecretFromAnyLine(t *testing.T) {
 			name: "a message",
 			line: func(_ *testing.T, original *events.Message) any { return original },
 			secret: func(_ *testing.T, scrubbed any) []byte {
-				return messageSecret(scrubbed.(*events.Message).Message)
+				return findSealedSecret(scrubbed.(*events.Message).Message)
 			},
 		},
 		{
@@ -69,18 +69,18 @@ func TestAnEditOpensUnderItsOriginalsSecretFromAnyLine(t *testing.T) {
 				return &SendResult{To: original.Info.Chat, Message: original.Message,
 					Response: whatsmeow.SendResponse{ID: original.Info.ID, Sender: original.Info.Sender}}
 			},
-			secret: func(_ *testing.T, scrubbed any) []byte { return messageSecret(scrubbed.(*SendResult).Message) },
+			secret: func(_ *testing.T, scrubbed any) []byte { return findSealedSecret(scrubbed.(*SendResult).Message) },
 		},
 		{
 			name: "a history chunk",
 			line: func(_ *testing.T, original *events.Message) any {
-				return &events.HistorySync{Data: historyOf(original)}
+				return &events.HistorySync{Data: wrapInHistory(original)}
 			},
-			secret: func(_ *testing.T, scrubbed any) []byte { return historySecret(scrubbed.(*events.HistorySync).Data) },
+			secret: func(_ *testing.T, scrubbed any) []byte { return readHistorySecret(scrubbed.(*events.HistorySync).Data) },
 		},
 		{
 			name: "the history inline in its notification",
-			line: inlineHistoryOf,
+			line: wrapInInlineHistory,
 			secret: func(t *testing.T, scrubbed any) []byte {
 				blob := scrubbed.(*events.Message).Message.GetProtocolMessage().GetHistorySyncNotification().
 					GetInitialHistBootstrapInlinePayload()
@@ -88,18 +88,18 @@ func TestAnEditOpensUnderItsOriginalsSecretFromAnyLine(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				return historySecret(history)
+				return readHistorySecret(history)
 			},
 		},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			original := originalMessage(peerLID, ownLID, true)
+			original := makeOriginalMessage(peerLID, ownLID, true)
 			content := &waE2E.Message{Conversation: proto.String("the words after the edit")}
 			scrubber := NewScrubber(testKey, testBase)
 			line := scrubber.Scrub(c.line(t, original))
-			edit := scrubber.Scrub(phoneEdit(t, original, content)).(*events.Message)
+			edit := scrubber.Scrub(encryptPhoneEdit(t, original, content)).(*events.Message)
 
 			// The replay client stores the secret from the scrubbed line, under the original's scrubbed key.
 			target := edit.Message.GetSecretEncryptedMessage().GetTargetMessageKey()
@@ -109,7 +109,7 @@ func TestAnEditOpensUnderItsOriginalsSecretFromAnyLine(t *testing.T) {
 					MessageSecret: c.secret(t, line),
 				}},
 			}
-			got, err := openEdit(t.Context(), clientHolding(ownLID, stored), edit)
+			got, err := openEdit(t.Context(), newClient(ownLID, stored), edit)
 			if err != nil {
 				t.Fatalf("whatsmeow does not open the scrubbed edit under the line's scrubbed secret: %v", err)
 			}

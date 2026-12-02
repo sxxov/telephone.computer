@@ -80,7 +80,7 @@ func ReviewRecording(recording, previous []byte) (Review, error) {
 			review.Withheld[entry.Type+" ("+entry.Reason+")"]++
 		}
 		walk.walkValue(entry.Decoded)
-		if !canonical(raw, entry) {
+		if !isCanonical(raw, entry) {
 			checks.anomalies = append(checks.anomalies, fmt.Sprintf(
 				"line %d: holds more than its type, or not in the recorder's encoding", i+1))
 		}
@@ -93,10 +93,10 @@ func ReviewRecording(recording, previous []byte) (Review, error) {
 	return review, nil
 }
 
-// canonical reports whether a line is exactly what the recorder writes for
+// isCanonical reports whether a line is exactly what the recorder writes for
 // the value it decodes to, so nothing in it escaped the walk: a field its
 // type does not have, a value a decoder ignores.
-func canonical(raw []byte, entry RecordingEntry) bool {
+func isCanonical(raw []byte, entry RecordingEntry) bool {
 	line := entry.RecordingLine
 	if entry.Decoded != nil {
 		encoded, err := encode(reflect.ValueOf(entry.Decoded))
@@ -131,10 +131,10 @@ func (r *Review) compare(lines [][]byte, previous []byte) {
 		if json.Unmarshal(raw, &line) == nil {
 			r.Previous[line.Kind+" "+line.Type]++
 		}
-		seen[string(withoutClock(raw))]++
+		seen[string(stripClock(raw))]++
 	}
 	for _, raw := range lines {
-		key := string(withoutClock(raw))
+		key := string(stripClock(raw))
 		if seen[key] > 0 {
 			seen[key]--
 			continue
@@ -146,9 +146,9 @@ func (r *Review) compare(lines [][]byte, previous []byte) {
 	}
 }
 
-// withoutClock is a line without its sequence number and time, so a line
+// stripClock returns a line without its sequence number and time, so a line
 // that only moved is not counted as changed.
-func withoutClock(raw []byte) []byte {
+func stripClock(raw []byte) []byte {
 	var line RecordingLine
 	if json.Unmarshal(raw, &line) != nil {
 		return raw
