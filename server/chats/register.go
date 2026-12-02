@@ -14,8 +14,7 @@ import (
 // RegisterChats keeps the request's chats as the caller's, each its chat key and canonical id, in one control
 // transaction: what Select All will freeze into the list of the caller's other chats (C55), and doorbells follow (RFC
 // §7.8). A chat registered already keeps its first registration. It changes nothing GetState shows, so no state
-// version moves. The account's own id is read by the staging payment bypass alone (BI-8), which is not built; it is
-// never kept.
+// version moves. The account's own id is for the staging payment bypass alone (BI-8); it is never kept.
 func (s *Service) RegisterChats(ctx context.Context, req apiv1server.RegisterChatsRequest) (
 	*apiv1.RegisterChatsResponse, error,
 ) {
