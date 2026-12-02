@@ -20,8 +20,7 @@ import (
 //go:embed datasets/extract_window/*.jsonl datasets/classify_replyability/*.jsonl
 var datasetFiles embed.FS
 
-// The tasks the runner evaluates: the pipeline's two calls. v1's runner still evaluates the suggestion tasks, whose
-// v3 callers are yet to come.
+// The tasks the runner evaluates: the pipeline's two calls. v1's runner evaluates the suggestion tasks.
 const (
 	extractWindowDataset        = "extract_window"
 	classifyReplyabilityDataset = "classify_replyability"
