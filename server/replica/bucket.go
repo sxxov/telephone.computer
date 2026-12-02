@@ -24,15 +24,15 @@ import (
 type bucket interface {
 	// put stores f, of size bytes, as key, replacing what key held.
 	put(ctx context.Context, key string, f *os.File, size int64) error
-	// get opens what key holds, for the caller to read and close.
-	get(ctx context.Context, key string) (io.ReadCloser, error)
+	// open opens what key holds, for the caller to read and close.
+	open(ctx context.Context, key string) (io.ReadCloser, error)
 	// list returns every key.
 	list(ctx context.Context) ([]string, error)
 	// remove deletes key, which may not exist.
 	remove(ctx context.Context, key string) error
-	// versioning is whether the bucket keeps old versions, as S3 names it: Enabled, Suspended, or empty when it never
-	// has.
-	versioning(ctx context.Context) (string, error)
+	// readVersioning reads whether the bucket keeps old versions, as S3 names it: Enabled, Suspended, or empty when it
+	// never has.
+	readVersioning(ctx context.Context) (string, error)
 }
 
 func newBucket(c config.Replica) bucket {
@@ -47,7 +47,7 @@ func newBucket(c config.Replica) bucket {
 		HTTPClient:   &http.Client{Transport: t},
 		Region:       c.Region,
 		BaseEndpoint: aws.String(c.Endpoint),
-		Credentials:  credentials(c.AccessKeyID, c.SecretAccessKey),
+		Credentials:  wrapCredentials(c.AccessKeyID, c.SecretAccessKey),
 		// Only the checksums S3 requires: Tigris, like other S3-compatible stores, need not take the SDK's default
 		// CRC trailers. TLS carries each body intact, and SigV4 signs the payload's SHA-256.
 		RequestChecksumCalculation: aws.RequestChecksumCalculationWhenRequired,
@@ -55,9 +55,9 @@ func newBucket(c config.Replica) bucket {
 	})}
 }
 
-// credentials hands the SDK the bucket's keys each time it signs a request: the secret key stays a Secret until then.
-// It is the secret key's one consumer (scope.Encoders), the one place the replica reveals it.
-func credentials(id string, secret sensitive.Secret) aws.CredentialsProviderFunc {
+// wrapCredentials hands the SDK the bucket's keys each time it signs a request: the secret key stays a Secret until
+// then. It is the secret key's one consumer (scope.Encoders), the one place the replica reveals it.
+func wrapCredentials(id string, secret sensitive.Secret) aws.CredentialsProviderFunc {
 	return func(context.Context) (aws.Credentials, error) {
 		return aws.Credentials{AccessKeyID: id, SecretAccessKey: sensitive.RevealSecret(secret)}, nil
 	}
@@ -69,17 +69,17 @@ type s3Bucket struct {
 	bucket, prefix string
 }
 
-func (b s3Bucket) object(key string) *string { return aws.String(path.Join(b.prefix, key)) }
+func (b s3Bucket) formatObjectKey(key string) *string { return aws.String(path.Join(b.prefix, key)) }
 
 func (b s3Bucket) put(ctx context.Context, key string, f *os.File, size int64) error {
 	_, err := b.client.PutObject(ctx, &s3.PutObjectInput{
-		Bucket: aws.String(b.bucket), Key: b.object(key), Body: f, ContentLength: aws.Int64(size),
+		Bucket: aws.String(b.bucket), Key: b.formatObjectKey(key), Body: f, ContentLength: aws.Int64(size),
 	})
 	return err
 }
 
-func (b s3Bucket) get(ctx context.Context, key string) (io.ReadCloser, error) {
-	out, err := b.client.GetObject(ctx, &s3.GetObjectInput{Bucket: aws.String(b.bucket), Key: b.object(key)})
+func (b s3Bucket) open(ctx context.Context, key string) (io.ReadCloser, error) {
+	out, err := b.client.GetObject(ctx, &s3.GetObjectInput{Bucket: aws.String(b.bucket), Key: b.formatObjectKey(key)})
 	if err != nil {
 		return nil, err
 	}
@@ -102,11 +102,11 @@ func (b s3Bucket) list(ctx context.Context) ([]string, error) {
 }
 
 func (b s3Bucket) remove(ctx context.Context, key string) error {
-	_, err := b.client.DeleteObject(ctx, &s3.DeleteObjectInput{Bucket: aws.String(b.bucket), Key: b.object(key)})
+	_, err := b.client.DeleteObject(ctx, &s3.DeleteObjectInput{Bucket: aws.String(b.bucket), Key: b.formatObjectKey(key)})
 	return err
 }
 
-func (b s3Bucket) versioning(ctx context.Context) (string, error) {
+func (b s3Bucket) readVersioning(ctx context.Context) (string, error) {
 	out, err := b.client.GetBucketVersioning(ctx, &s3.GetBucketVersioningInput{Bucket: aws.String(b.bucket)})
 	if err != nil {
 		return "", err
@@ -118,10 +118,12 @@ func (b s3Bucket) versioning(ctx context.Context) (string, error) {
 // the tests. A copy is written as store.WriteFile writes, so a key holds a whole copy or none.
 type dirBucket string
 
-func (d dirBucket) path(key string) string { return filepath.Join(string(d), filepath.FromSlash(key)) }
+func (d dirBucket) resolvePath(key string) string {
+	return filepath.Join(string(d), filepath.FromSlash(key))
+}
 
 func (d dirBucket) put(_ context.Context, key string, f *os.File, _ int64) error {
-	dst := d.path(key)
+	dst := d.resolvePath(key)
 	if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
 		return err
 	}
@@ -129,8 +131,8 @@ func (d dirBucket) put(_ context.Context, key string, f *os.File, _ int64) error
 	return err
 }
 
-func (d dirBucket) get(_ context.Context, key string) (io.ReadCloser, error) {
-	return os.Open(d.path(key))
+func (d dirBucket) open(_ context.Context, key string) (io.ReadCloser, error) {
+	return os.Open(d.resolvePath(key))
 }
 
 func (d dirBucket) list(context.Context) ([]string, error) {
@@ -149,11 +151,11 @@ func (d dirBucket) list(context.Context) ([]string, error) {
 	return keys, err
 }
 
-// versioning is empty: a directory keeps no versions.
-func (dirBucket) versioning(context.Context) (string, error) { return "", nil }
+// readVersioning is empty: a directory keeps no versions.
+func (dirBucket) readVersioning(context.Context) (string, error) { return "", nil }
 
 func (d dirBucket) remove(_ context.Context, key string) error {
-	if err := os.Remove(d.path(key)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+	if err := os.Remove(d.resolvePath(key)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
 	return nil

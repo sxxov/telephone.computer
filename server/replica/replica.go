@@ -96,14 +96,15 @@ var sets = []set{
 		users, err := store.ListTenantFiles(dir)
 		keys := make([]string, len(users))
 		for i, user := range users {
-			keys[i] = TenantKey(user)
+			keys[i] = FormatTenantKey(user)
 		}
 		return keys, err
 	}},
 }
 
-// TenantKey is the key of user's tenant file.
-func TenantKey(user string) string { return path.Join(store.TenantFiles, store.FormatTenantFile(user)) }
+func FormatTenantKey(user string) string {
+	return path.Join(store.TenantFiles, store.FormatTenantFile(user))
+}
 
 // Replica copies the data directory dir to its bucket.
 type Replica struct {
@@ -179,7 +180,7 @@ func (r *Replica) Sync(ctx context.Context) error {
 // finishes it. Nothing may hold the file open: the boot erases before it serves, and account deletion's deferred steps
 // close the file's handles first.
 func (r *Replica) Erase(ctx context.Context, user string) error {
-	key := TenantKey(user)
+	key := FormatTenantKey(user)
 	unlock, err := r.lock(ctx, key)
 	if err != nil {
 		return err
@@ -209,13 +210,14 @@ func (r *Replica) Remove(ctx context.Context, key string) error {
 	return r.bucket.remove(ctx, key)
 }
 
-// Keys lists every key in the bucket.
-func (r *Replica) Keys(ctx context.Context) ([]string, error) { return r.bucket.list(ctx) }
+func (r *Replica) ListKeys(ctx context.Context) ([]string, error) { return r.bucket.list(ctx) }
 
-// Versioning is whether the bucket keeps old versions of what it holds, as S3 names it: Enabled, Suspended, or empty
-// when it never has. It must be empty: an older copy would bring back a deleted account or removed access (RFC §7.7).
-// The restore drill checks it.
-func (r *Replica) Versioning(ctx context.Context) (string, error) { return r.bucket.versioning(ctx) }
+// ReadVersioning reports whether the bucket keeps old versions of what it holds, as S3 names it: Enabled, Suspended, or
+// empty when it never has. It must be empty: an older copy would bring back a deleted account or removed access (RFC
+// §7.7). The restore drill checks it.
+func (r *Replica) ReadVersioning(ctx context.Context) (string, error) {
+	return r.bucket.readVersioning(ctx)
+}
 
 // lock takes the lock on key, waiting at most until ctx ends, and returns its release.
 func (r *Replica) lock(ctx context.Context, key string) (unlock func(), err error) {
@@ -251,11 +253,11 @@ func (r *Replica) pass(ctx context.Context, s set) error {
 	}
 	changed := slices.Clone(retry)
 	for _, key := range keys {
-		if !slices.Contains(retry, key) && modified(filepath.Join(r.dir, filepath.FromSlash(key)), since) {
+		if !slices.Contains(retry, key) && isModified(filepath.Join(r.dir, filepath.FromSlash(key)), since) {
 			changed = append(changed, key)
 		}
 	}
-	tmp, err := r.snapshots()
+	tmp, err := r.ensureSnapshots()
 	if err != nil {
 		return err
 	}
@@ -263,7 +265,7 @@ func (r *Replica) pass(ctx context.Context, s set) error {
 		mu      sync.Mutex
 		failing []string
 	)
-	copied, copyErr := each(ctx, changed, copiers, func(key string) (int64, error) {
+	copied, copyErr := runEach(ctx, changed, copiers, func(key string) (int64, error) {
 		n, err := r.copy(ctx, tmp, key)
 		if err != nil {
 			mu.Lock()
@@ -337,9 +339,9 @@ func (r *Replica) copy(ctx context.Context, tmp, key string) (size int64, err er
 	return fi.Size(), r.bucket.put(ctx, key, f, fi.Size())
 }
 
-// modified reports whether the SQLite file at p changed at or after since: the file itself, or its WAL while it holds
+// isModified reports whether the SQLite file at p changed at or after since: the file itself, or its WAL while it holds
 // frames. Opening a file creates an empty WAL, which is no change.
-func modified(p string, since time.Time) bool {
+func isModified(p string, since time.Time) bool {
 	if fi, err := os.Stat(p); err != nil {
 		return false
 	} else if !fi.ModTime().Before(since) {
@@ -350,9 +352,9 @@ func modified(p string, since time.Time) bool {
 	return err == nil && fi.Size() > 0 && !fi.ModTime().Before(since)
 }
 
-// each runs fn on every key, workers at a time, and adds up what they copied. Every key is tried unless ctx ends; the
-// error counts the failures and wraps the first.
-func each(ctx context.Context, keys []string, workers int, fn func(key string) (int64, error)) (StatusCopied, error) {
+// runEach runs fn on every key, workers at a time, and adds up what they copied. Every key is tried unless ctx ends;
+// the error counts the failures and wraps the first.
+func runEach(ctx context.Context, keys []string, workers int, fn func(key string) (int64, error)) (StatusCopied, error) {
 	var (
 		mu     sync.Mutex
 		copied StatusCopied
@@ -385,9 +387,9 @@ func each(ctx context.Context, keys []string, workers int, fn func(key string) (
 	return copied, nil
 }
 
-// snapshots is the directory where a copy's snapshots wait for their PUT, TmpName in the data directory, made if need
-// be.
-func (r *Replica) snapshots() (string, error) {
+// ensureSnapshots returns the directory where a copy's snapshots wait for their PUT, TmpName in the data directory,
+// made if need be.
+func (r *Replica) ensureSnapshots() (string, error) {
 	tmp := filepath.Join(r.dir, TmpName)
 	return tmp, os.MkdirAll(tmp, 0o700)
 }

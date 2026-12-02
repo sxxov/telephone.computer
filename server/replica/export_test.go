@@ -18,8 +18,8 @@ import (
 // Margin is how much earlier than the last pass's start a change still counts as new.
 const Margin = margin
 
-// Markers are the paths of the passes' markers in the data directory dir.
-func Markers(dir string) []string {
+// ListMarkers lists the paths of the passes' markers in the data directory dir.
+func ListMarkers(dir string) []string {
 	paths := make([]string, len(sets))
 	for i, s := range sets {
 		paths[i] = filepath.Join(dir, s.marker)
@@ -27,17 +27,18 @@ func Markers(dir string) []string {
 	return paths
 }
 
-// Listed returns the replica of the data directory dir whose bucket lists keys, holding under each its own name, and
-// takes nothing: a listing that whoever holds the bucket's keys may have written, which no directory can list.
-func Listed(dir string, keys ...string) *Replica {
+// MakeListedReplica returns the replica of the data directory dir whose bucket lists keys, holding under each its own
+// name, and takes nothing: a listing that whoever holds the bucket's keys may have written, which no directory can
+// list.
+func MakeListedReplica(dir string, keys ...string) *Replica {
 	r := New(config.Replica{Dir: "/listed"}, dir, logging.New(io.Discard))
 	r.bucket = listed(keys)
 	return r
 }
 
-// Slowed returns the replica of the data directory dir in the directory bucket, logging to logger, whose every put
-// first calls wait: an upload over a slow link, as long as wait takes.
-func Slowed(bucket, dir string, wait func(), logger *slog.Logger) *Replica {
+// MakeSlowedReplica returns the replica of the data directory dir in the directory bucket, logging to logger, whose
+// every put first calls wait: an upload over a slow link, as long as wait takes.
+func MakeSlowedReplica(bucket, dir string, wait func(), logger *slog.Logger) *Replica {
 	r := New(config.Replica{Dir: bucket}, dir, logger)
 	r.bucket = slowed{r.bucket, wait}
 	return r
@@ -53,8 +54,8 @@ func (s slowed) put(ctx context.Context, key string, f *os.File, size int64) err
 	return s.bucket.put(ctx, key, f, size)
 }
 
-// Credentials are what the bucket c names signs its requests with.
-func Credentials(ctx context.Context, c config.Replica) (aws.Credentials, error) {
+// ReadCredentials reads what the bucket c names signs its requests with.
+func ReadCredentials(ctx context.Context, c config.Replica) (aws.Credentials, error) {
 	b, ok := newBucket(c).(s3Bucket)
 	if !ok {
 		return aws.Credentials{}, errors.New("no bucket: a directory")
@@ -68,7 +69,7 @@ func (listed) put(context.Context, string, *os.File, int64) error {
 	return errors.New("a listing takes nothing")
 }
 
-func (listed) get(_ context.Context, key string) (io.ReadCloser, error) {
+func (listed) open(_ context.Context, key string) (io.ReadCloser, error) {
 	return io.NopCloser(strings.NewReader(key)), nil
 }
 
@@ -76,4 +77,4 @@ func (l listed) list(context.Context) ([]string, error) { return l, nil }
 
 func (listed) remove(context.Context, string) error { return nil }
 
-func (listed) versioning(context.Context) (string, error) { return "", nil }
+func (listed) readVersioning(context.Context) (string, error) { return "", nil }

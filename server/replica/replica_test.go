@@ -27,9 +27,9 @@ var users = []string{
 	"00000000-0000-4000-8000-000000000003",
 }
 
-// volume makes dir a data directory: control.db, holding a deferred row, and a tenant file per user, each holding a
+// makeVolume makes dir a data directory: control.db, holding a deferred row, and a tenant file per user, each holding a
 // row naming its user. Every file was last written an hour ago.
-func volume(ctx context.Context, dir string) error {
+func makeVolume(ctx context.Context, dir string) error {
 	return disk.Volume{Users: users, Deferred: 1, Dated: time.Now().Add(-time.Hour)}.Build(ctx, dir)
 }
 
@@ -37,15 +37,15 @@ func newReplica(bucket, dir string) *replica.Replica {
 	return replica.New(config.Replica{Dir: bucket}, dir, logging.New(io.Discard))
 }
 
-// rows counts the rows of user's tenant file in dir.
-func rows(ctx context.Context, dir, user string) (int, error) {
+// countRows counts the rows of user's tenant file in dir.
+func countRows(ctx context.Context, dir, user string) (int, error) {
 	found, err := disk.ReadRows(ctx, store.FormatTenantFilePath(dir, user))
 	return len(found), err
 }
 
 // copyTime is when the bucket's copy of user's file was written.
 func copyTime(bucket, user string) (time.Time, error) {
-	fi, err := os.Stat(filepath.Join(bucket, filepath.FromSlash(replica.TenantKey(user))))
+	fi, err := os.Stat(filepath.Join(bucket, filepath.FromSlash(replica.FormatTenantKey(user))))
 	if err != nil {
 		return time.Time{}, err
 	}
@@ -90,7 +90,7 @@ func changeTwo(ctx context.Context, dir string) error {
 func TestARestoreBringsBackEveryFileAPassCopied(t *testing.T) {
 	t.Parallel()
 	bucket, lost, fresh := t.TempDir(), t.TempDir(), t.TempDir()
-	if err := volume(t.Context(), lost); err != nil {
+	if err := makeVolume(t.Context(), lost); err != nil {
 		t.Fatal(err)
 	}
 	if err := newReplica(bucket, lost).Sync(t.Context()); err != nil {
@@ -132,7 +132,7 @@ func TestARestoreBringsBackEveryFileAPassCopied(t *testing.T) {
 func TestTheFirstPassesAfterARestoreCopyOnlyWhatTheBootChanged(t *testing.T) {
 	t.Parallel()
 	bucket, lost, fresh := t.TempDir(), t.TempDir(), t.TempDir()
-	if err := errors.Join(volume(t.Context(), lost), open(t.Context(), lost)); err != nil {
+	if err := errors.Join(makeVolume(t.Context(), lost), open(t.Context(), lost)); err != nil {
 		t.Fatal(err)
 	}
 	if err := newReplica(bucket, lost).Sync(t.Context()); err != nil {
@@ -148,7 +148,7 @@ func TestTheFirstPassesAfterARestoreCopyOnlyWhatTheBootChanged(t *testing.T) {
 	if err := errors.Join(open(t.Context(), fresh), restoring.Sync(t.Context())); err != nil {
 		t.Fatal(err)
 	}
-	for name, p := range restoring.Status().Passes {
+	for name, p := range restoring.ReadStatus().Passes {
 		if p.Copied.Files != 0 {
 			t.Errorf("the first %s pass after the restore copied %v; want nothing", name, p.Copied)
 		}
@@ -179,7 +179,7 @@ func TestARestoreFromAnEmptyBucketStartsFresh(t *testing.T) {
 func TestARestoreRemovesAStaleWAL(t *testing.T) {
 	t.Parallel()
 	bucket, lost, fresh := t.TempDir(), t.TempDir(), t.TempDir()
-	if err := errors.Join(volume(t.Context(), lost), newReplica(bucket, lost).Sync(t.Context()),
+	if err := errors.Join(makeVolume(t.Context(), lost), newReplica(bucket, lost).Sync(t.Context()),
 		os.Mkdir(filepath.Join(fresh, store.TenantFiles), 0o700)); err != nil {
 		t.Fatal(err)
 	}
@@ -200,14 +200,14 @@ func TestARestoreRemovesAStaleWAL(t *testing.T) {
 func TestAPassCopiesWhatChangedSinceTheLastPassAcrossARestart(t *testing.T) {
 	t.Parallel()
 	bucket, dir := t.TempDir(), t.TempDir()
-	if err := volume(t.Context(), dir); err != nil {
+	if err := makeVolume(t.Context(), dir); err != nil {
 		t.Fatal(err)
 	}
 	first := newReplica(bucket, dir)
 	if err := first.Sync(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	through := first.Status().Passes[replica.TenantsSet].Through
+	through := first.ReadStatus().Passes[replica.TenantsSet].Through
 	rounded := through.Add(-time.Second)
 	if err := errors.Join(disk.AddRow(t.Context(), store.FormatTenantFilePath(dir, users[1]), "again"),
 		os.Chtimes(store.FormatTenantFilePath(dir, users[2]), rounded, rounded)); err != nil {
@@ -217,7 +217,7 @@ func TestAPassCopiesWhatChangedSinceTheLastPassAcrossARestart(t *testing.T) {
 	if err := restarted.Sync(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	passes := restarted.Status().Passes
+	passes := restarted.ReadStatus().Passes
 	if got := passes[replica.TenantsSet].Copied.Files; got != 2 {
 		t.Errorf("after a restart, a pass copied %d tenant files; want the changed one and the one dated just before", got)
 	}
@@ -231,7 +231,7 @@ func TestAPassCopiesWhatChangedSinceTheLastPassAcrossARestart(t *testing.T) {
 func TestACopyMadeWhileAFileIsWrittenIsConsistent(t *testing.T) {
 	t.Parallel()
 	bucket, dir := t.TempDir(), t.TempDir()
-	if err := volume(t.Context(), dir); err != nil {
+	if err := makeVolume(t.Context(), dir); err != nil {
 		t.Fatal(err)
 	}
 	r := newReplica(bucket, dir)
@@ -257,7 +257,7 @@ func TestACopyMadeWhileAFileIsWrittenIsConsistent(t *testing.T) {
 		if _, err := newReplica(bucket, fresh).Restore(t.Context()); err != nil {
 			t.Fatal(err)
 		}
-		if n, err := rows(t.Context(), fresh, users[0]); err != nil || n%2 != 1 {
+		if n, err := countRows(t.Context(), fresh, users[0]); err != nil || n%2 != 1 {
 			t.Errorf("a copy made during writes holds %d rows, %v; want its own row and whole pairs", n, err)
 		}
 	}
@@ -270,8 +270,8 @@ func TestACopyMadeWhileAFileIsWrittenIsConsistent(t *testing.T) {
 	if _, err := newReplica(bucket, fresh).Restore(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	want, err := rows(t.Context(), dir, users[0])
-	got, gotErr := rows(t.Context(), fresh, users[0])
+	want, err := countRows(t.Context(), dir, users[0])
+	got, gotErr := countRows(t.Context(), fresh, users[0])
 	if err != nil || gotErr != nil || got != want {
 		t.Fatalf("the copy after the writes holds %d rows, the file %d (%v); want the same", got, want,
 			errors.Join(err, gotErr))

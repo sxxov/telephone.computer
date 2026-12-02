@@ -38,7 +38,7 @@ func restored(ctx context.Context, lost, bucket, dir string) ([]string, error) {
 	if err := data.Close(); err != nil {
 		return nil, err
 	}
-	return copies.Keys(ctx)
+	return copies.ListKeys(ctx)
 }
 
 func TestARestoredRunVerifies(t *testing.T) {
@@ -74,7 +74,7 @@ func TestVerifyFindsWhatARestoreBroke(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	keys = append(keys, replica.TenantKey(run.User(0)))
+	keys = append(keys, replica.FormatTenantKey(run.User(0)))
 	v, err := run.Verify(t.Context(), dir, keys, 4)
 	if err != nil || v.Problems != 2 || v.Kept != run.Tenants-run.Deleted-1 {
 		t.Fatalf("Verify = %+v, %v; want a changed file and a deleted user's copy found", v, err)

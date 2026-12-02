@@ -497,7 +497,7 @@ func TestARestoreOfAnOlderTenantFileMakesTheWindowAgain(t *testing.T) {
 		ctx := h.signIn(t)
 		h.hasReceipt(t) // the tenant file, made before any window
 		h.land(t)
-		copied := filepath.Join(bucket, filepath.FromSlash(replica.TenantKey(user)))
+		copied := filepath.Join(bucket, filepath.FromSlash(replica.FormatTenantKey(user)))
 		older, err := os.ReadFile(copied)
 		if err != nil {
 			t.Fatal(err)

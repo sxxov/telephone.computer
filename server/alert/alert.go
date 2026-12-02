@@ -1,9 +1,9 @@
 // Package alert raises the alerts RFC §7.10 lists beyond Fly's health check, the external uptime check and Sentry's
-// own: the data volume's use, each replicated set's lag, and the deferred queue's age. Every Every it logs an Error line
-// for each one past its limit, which server/sentry reports, one per sentry.Every of each; a condition that lasts goes on
-// logging, so the log shows when it ended. It reads no database: the deferred queue's age is what the ticker's query,
-// made at least once per deferred.Interval, last read. A control.db pass slower than its interval is the replica's own
-// Error line, as is every failure.
+// own: the data volume's use, each replicated set's lag, and the deferred queue's age. Every Every it logs an Error
+// line for each one past its limit, which server/sentry reports, one per sentry.Every of each; a condition that lasts
+// goes on logging, so the log shows when it ended. It reads no database: the deferred queue's age is what the ticker's
+// query, made at least once per deferred.Interval, last read. A control.db pass slower than its interval is the
+// replica's own Error line, as is every failure.
 package alert
 
 import (
@@ -60,7 +60,7 @@ func Run(ctx context.Context, dir string, copies *replica.Replica, ticker *defer
 		case <-every.C:
 			now := time.Now()
 			percent, err := Disk(dir)
-			check(now, start, percent, err, copies.Status(), ticker.Age(now), logger)
+			check(now, start, percent, err, copies.ReadStatus(), ticker.Age(now), logger)
 		}
 	}
 }

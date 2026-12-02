@@ -3,4 +3,4 @@ package notes
 
 import "telephone.computer/core/bridge/markup"
 
-func Markup() markup.HTML { return markup.Of("<b>bold</b>") }
+func Markup() markup.HTML { return markup.Sanitize("<b>bold</b>") }

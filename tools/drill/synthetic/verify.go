@@ -96,7 +96,7 @@ func (r Run) check(ctx context.Context, dir string, keys []string, i int) string
 		switch {
 		case !errors.Is(err, fs.ErrNotExist):
 			return fmt.Sprintf("deleted user %s has a tenant file (%v)", user, err)
-		case slices.Contains(keys, replica.TenantKey(user)):
+		case slices.Contains(keys, replica.FormatTenantKey(user)):
 			return fmt.Sprintf("deleted user %s has a copy in the bucket", user)
 		}
 		return ""

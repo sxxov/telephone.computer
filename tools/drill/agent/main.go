@@ -96,7 +96,7 @@ func dispatch(ctx context.Context, command string, args []string) (any, error) {
 	case "purge":
 		return purge(ctx, server)
 	case "deployment":
-		versioning, err := server.replica().Versioning(ctx)
+		versioning, err := server.replica().ReadVersioning(ctx)
 		return synthetic.Deployment{Versioning: versioning, Others: server.others}, err
 	case "provoke":
 		return provoke(ctx, server, *step)
@@ -119,7 +119,7 @@ func drillsOnly(r config.Replica) error {
 }
 
 func verify(ctx context.Context, s server, run synthetic.Run) (synthetic.VerifyAnswer, error) {
-	keys, err := s.replica().Keys(ctx)
+	keys, err := s.replica().ListKeys(ctx)
 	if err != nil {
 		return synthetic.VerifyAnswer{}, err
 	}
@@ -137,7 +137,7 @@ const removers = 16
 // purge removes every key under the server's prefix, a drill's, then lists the prefix again.
 func purge(ctx context.Context, s server) (synthetic.Purged, error) {
 	copies := s.replica()
-	keys, err := copies.Keys(ctx)
+	keys, err := copies.ListKeys(ctx)
 	if err != nil {
 		return synthetic.Purged{}, err
 	}
@@ -147,7 +147,7 @@ func purge(ctx context.Context, s server) (synthetic.Purged, error) {
 		g.Go(func() error { return copies.Remove(ctx, key) })
 	}
 	err = g.Wait()
-	left, listErr := copies.Keys(ctx)
+	left, listErr := copies.ListKeys(ctx)
 	return synthetic.Purged{Prefix: s.config.Replica.Prefix, Copies: len(keys), Left: len(left)}, errors.Join(err, listErr)
 }
 

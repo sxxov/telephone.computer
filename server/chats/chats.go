@@ -252,7 +252,7 @@ func (s *Service) isCounted(key admitFlightKey) bool {
 // landing is forgotten, since the device that is told forgets the window; another device's upload of it then runs
 // again.
 func (s *Service) hasLanded(key admitFlightKey, o outcome) bool {
-	status := s.copies.Status()
+	status := s.copies.ReadStatus()
 	if o.committed < s.boot.UnixMilli() {
 		return status.Holds(nil)
 	}

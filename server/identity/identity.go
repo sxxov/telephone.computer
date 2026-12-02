@@ -33,7 +33,7 @@ type Service struct {
 	control *database.File
 	tokens  *oidc.Checker
 	// landed returns once the bucket holds a copy of control.db with every write committed before it
-	// (replica.Landed), or refuses.
+	// (replica.AwaitLanded), or refuses.
 	landed func(context.Context) error
 	// pushURL is the start of every web push endpoint: the server's public URL and push.Path, which the push relay
 	// mounts.

@@ -45,7 +45,7 @@ func (r *Replica) Restore(ctx context.Context) (StatusCopied, error) {
 	if err != nil || len(keys) == 0 {
 		return StatusCopied{}, err
 	}
-	users, err := restorable(keys)
+	users, err := checkRestorable(keys)
 	if err != nil {
 		return StatusCopied{}, err
 	}
@@ -56,8 +56,8 @@ func (r *Replica) Restore(ctx context.Context) (StatusCopied, error) {
 	if err := os.Mkdir(tenants, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
 		return StatusCopied{}, err
 	}
-	copied, err := each(ctx, users, fetchers, func(user string) (int64, error) {
-		return r.fetch(ctx, TenantKey(user), store.FormatTenantFilePath(r.dir, user), dated)
+	copied, err := runEach(ctx, users, fetchers, func(user string) (int64, error) {
+		return r.fetch(ctx, FormatTenantKey(user), store.FormatTenantFilePath(r.dir, user), dated)
 	})
 	err = cmp.Or(err, syncDir(tenants))
 	if err == nil {
@@ -92,11 +92,11 @@ func removeLeftovers(dir string) error {
 	return err
 }
 
-// restorable checks the bucket's listing, keys, the boundary where a key from outside the server becomes a path in
+// checkRestorable checks the bucket's listing, keys, the boundary where a key from outside the server becomes a path in
 // the data directory (RFC §8.3): it returns the users whose tenant files the bucket holds, and fails unless it holds
 // control.db and nothing but tenant files besides. A tenant file's key lies directly in TenantsName, and its user is
-// not empty, holds no path separator, and gives the key back through TenantKey.
-func restorable(keys []string) ([]string, error) {
+// not empty, holds no path separator, and gives the key back through FormatTenantKey.
+func checkRestorable(keys []string) ([]string, error) {
 	var (
 		users, stray []string
 		control      bool
@@ -108,7 +108,7 @@ func restorable(keys []string) ([]string, error) {
 		switch {
 		case key == store.ControlFile:
 			control = true
-		case inTenants && isTenant && TenantKey(user) == key:
+		case inTenants && isTenant && FormatTenantKey(user) == key:
 			users = append(users, user)
 		default:
 			stray = append(stray, key)
@@ -134,7 +134,7 @@ func (r *Replica) fetch(ctx context.Context, key, dst string, dated time.Time) (
 			return 0, err
 		}
 	}
-	body, err := r.bucket.get(ctx, key)
+	body, err := r.bucket.open(ctx, key)
 	if err != nil {
 		return 0, err
 	}

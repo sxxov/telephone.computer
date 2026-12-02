@@ -1,5 +1,5 @@
 // Package bucket stands in for server/replica in other packages' tests: Landing answers in place of
-// (*replica.Replica).Landed, which a write that removes access waits on, as the test sets, and counts the waits.
+// (*replica.Replica).AwaitLanded, which a write that removes access waits on, as the test sets, and counts the waits.
 package bucket
 
 import (
@@ -7,7 +7,7 @@ import (
 	"sync"
 )
 
-// Landing stands in for (*replica.Replica).Landed. Its zero value answers every call at once, as a bucket that has
+// Landing stands in for (*replica.Replica).AwaitLanded. Its zero value answers every call at once, as a bucket that has
 // caught up does.
 type Landing struct {
 	mu     sync.Mutex
@@ -35,7 +35,7 @@ func (l *Landing) CountCalls() int {
 	return l.calls
 }
 
-// Answer makes Landed return err from its next call on: nil once the bucket holds the write, or the refusal of a
+// Answer makes Wait return err from its next call on: nil once the bucket holds the write, or the refusal of a
 // bucket that has not caught up.
 func (l *Landing) Answer(err error) {
 	l.mu.Lock()

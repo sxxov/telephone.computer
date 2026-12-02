@@ -32,9 +32,9 @@ func write(ctx context.Context, f *database.File, key string) error {
 	})
 }
 
-// restoredKeys restores bucket into fresh, a new data directory, as the boot after losing the host does, and returns
+// restoreKeys restores bucket into fresh, a new data directory, as the boot after losing the host does, and returns
 // the keys of the deferred rows its control.db holds.
-func restoredKeys(ctx context.Context, bucket, fresh string) ([]string, error) {
+func restoreKeys(ctx context.Context, bucket, fresh string) ([]string, error) {
 	if _, err := newReplica(bucket, fresh).Restore(ctx); err != nil {
 		return nil, err
 	}
@@ -54,8 +54,8 @@ func restoredKeys(ctx context.Context, bucket, fresh string) ([]string, error) {
 	return keys, errors.Join(err, control.Close())
 }
 
-// running starts r's passes, the first of each set at once, until ctx ends; stop ends them and waits for them.
-func running(ctx context.Context, r *replica.Replica) (stop func()) {
+// runPasses starts r's passes, the first of each set at once, until ctx ends; stop ends them and waits for them.
+func runPasses(ctx context.Context, r *replica.Replica) (stop func()) {
 	ctx, cancel := context.WithCancel(ctx)
 	var wg sync.WaitGroup
 	wg.Go(func() { r.Run(ctx) })
@@ -69,11 +69,11 @@ func TestLandedAnswersOnceTheBucketHoldsTheWrite(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ctx := t.Context()
 		bucket, dir := t.TempDir(), t.TempDir()
-		if err := volume(ctx, dir); err != nil {
+		if err := makeVolume(ctx, dir); err != nil {
 			t.Fatal(err)
 		}
 		r := newReplica(bucket, dir)
-		stop := running(t.Context(), r)
+		stop := runPasses(t.Context(), r)
 		defer stop()
 		synctest.Wait() // the first passes have copied everything, and Run waits for its tickers
 		control, err := store.OpenControl(ctx, filepath.Join(dir, store.ControlFile))
@@ -85,13 +85,13 @@ func TestLandedAnswersOnceTheBucketHoldsTheWrite(t *testing.T) {
 			t.Fatal(err)
 		}
 		asked := time.Now()
-		if err := r.Landed(ctx); err != nil {
+		if err := r.AwaitLanded(ctx); err != nil {
 			t.Fatal(err)
 		}
 		if waited := time.Since(asked); waited >= replica.ControlEvery {
 			t.Errorf("Landed waited %v, for the tick; want the pass it asks for, at once", waited)
 		}
-		if keys, err := restoredKeys(t.Context(), bucket, t.TempDir()); err != nil || !slices.Contains(keys, "removed access") {
+		if keys, err := restoreKeys(t.Context(), bucket, t.TempDir()); err != nil || !slices.Contains(keys, "removed access") {
 			t.Errorf("a restore after Landed brings back %q, %v; want the write", keys, err)
 		}
 	})
@@ -106,7 +106,7 @@ func TestLandedRefusesWhileTheBucketTakesNoCopy(t *testing.T) {
 		ctx := t.Context()
 		bucket, dir := t.TempDir(), t.TempDir()
 		r := newReplica(bucket, dir)
-		if err := errors.Join(volume(ctx, dir), r.Sync(ctx)); err != nil {
+		if err := errors.Join(makeVolume(ctx, dir), r.Sync(ctx)); err != nil {
 			t.Fatal(err)
 		}
 		// A directory holding a file is no place a copy can be put.
@@ -114,7 +114,7 @@ func TestLandedRefusesWhileTheBucketTakesNoCopy(t *testing.T) {
 		if err := errors.Join(os.Remove(copied), os.MkdirAll(filepath.Join(copied, "stuck"), 0o700)); err != nil {
 			t.Fatal(err)
 		}
-		stop := running(t.Context(), r)
+		stop := runPasses(t.Context(), r)
 		defer stop()
 		control, err := store.OpenControl(ctx, filepath.Join(dir, store.ControlFile))
 		if err != nil {
@@ -125,7 +125,7 @@ func TestLandedRefusesWhileTheBucketTakesNoCopy(t *testing.T) {
 			t.Fatal(err)
 		}
 		asked := time.Now()
-		err = r.Landed(ctx)
+		err = r.AwaitLanded(ctx)
 		if connect.CodeOf(err) != connect.CodeUnavailable || !errors.Is(err, replica.ErrNotLanded) {
 			t.Fatalf("Landed while the bucket takes no copy = %v; want Unavailable, %v", err, replica.ErrNotLanded)
 		}
@@ -138,16 +138,16 @@ func TestLandedRefusesWhileTheBucketTakesNoCopy(t *testing.T) {
 		}
 		impatient, cancel := context.WithTimeout(ctx, time.Second)
 		defer cancel()
-		if err := r.Landed(impatient); !errors.Is(err, context.DeadlineExceeded) || errors.Is(err, replica.ErrNotLanded) {
+		if err := r.AwaitLanded(impatient); !errors.Is(err, context.DeadlineExceeded) || errors.Is(err, replica.ErrNotLanded) {
 			t.Errorf("Landed for a caller who gave up first = %v; want the caller's own deadline", err)
 		}
 		if err := os.RemoveAll(copied); err != nil {
 			t.Fatal(err)
 		}
-		if err := r.Landed(ctx); err != nil {
+		if err := r.AwaitLanded(ctx); err != nil {
 			t.Fatalf("Landed once the bucket takes copies again = %v", err)
 		}
-		if keys, err := restoredKeys(t.Context(), bucket, t.TempDir()); err != nil || !slices.Contains(keys, "removed access") {
+		if keys, err := restoreKeys(t.Context(), bucket, t.TempDir()); err != nil || !slices.Contains(keys, "removed access") {
 			t.Errorf("a restore after the retry brings back %q, %v; want the write", keys, err)
 		}
 	})
@@ -160,11 +160,11 @@ func TestEveryLandedWriteIsInTheBucket(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ctx := t.Context()
 		bucket, dir := t.TempDir(), t.TempDir()
-		if err := volume(ctx, dir); err != nil {
+		if err := makeVolume(ctx, dir); err != nil {
 			t.Fatal(err)
 		}
 		r := newReplica(bucket, dir)
-		stop := running(t.Context(), r)
+		stop := runPasses(t.Context(), r)
 		defer stop()
 		control, err := store.OpenControl(ctx, filepath.Join(dir, store.ControlFile))
 		if err != nil {
@@ -175,11 +175,11 @@ func TestEveryLandedWriteIsInTheBucket(t *testing.T) {
 		for i := range 8 {
 			wg.Go(func() {
 				key := "write " + strconv.Itoa(i)
-				if err := errors.Join(write(ctx, control, key), r.Landed(ctx)); err != nil {
+				if err := errors.Join(write(ctx, control, key), r.AwaitLanded(ctx)); err != nil {
 					t.Errorf("%s: %v", key, err)
 					return
 				}
-				if keys, err := restoredKeys(t.Context(), bucket, t.TempDir()); err != nil || !slices.Contains(keys, key) {
+				if keys, err := restoreKeys(t.Context(), bucket, t.TempDir()); err != nil || !slices.Contains(keys, key) {
 					t.Errorf("a restore once %s landed brings back %q, %v; want it", key, keys, err)
 				}
 			})

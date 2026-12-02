@@ -1,5 +1,5 @@
 // Package handler asks server/authz in other packages' tests what it decides and shows, as a handler asks it: Check
-// runs authz.Check, and Spaces authz.Spaces, each in a read transaction of control.db. Member writes the membership
+// runs authz.Check, and Spaces authz.ReadSpaces, each in a read transaction of control.db. Member writes the membership
 // those tests start from.
 package handler
 

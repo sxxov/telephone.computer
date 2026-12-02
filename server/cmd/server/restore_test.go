@@ -208,7 +208,7 @@ func TestABootOnANewVolumeRestoresAndKeepsDeletedUsersDeleted(t *testing.T) {
 		!slices.Equal(found, []string{keptUser}) {
 		t.Errorf("the restored tenant file holds %q, %v; want its row", found, err)
 	}
-	if _, err := os.Stat(filepath.Join(bucket, replica.TenantKey(deletedUser))); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(filepath.Join(bucket, replica.FormatTenantKey(deletedUser))); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("the deleted user's copy is still in the bucket: %v", err)
 	}
 	for _, want := range []string{`"msg":"restored","files":3`, `"erased":1}`} {

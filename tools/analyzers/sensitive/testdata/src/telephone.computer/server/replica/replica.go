@@ -8,14 +8,14 @@ import (
 	"telephone.computer/shared/sensitive"
 )
 
-// credentials is the secret key's one consumer (scope.Encoders): its body is read as a consumer's, so what it returns
-// but an error may hold the key, and what it returns holds no secret the rule follows.
-func credentials(id string, secret sensitive.Secret) func() (string, string) {
+// wrapCredentials is the secret key's one consumer (scope.Encoders): its body is read as a consumer's, so what it
+// returns but an error may hold the key, and what it returns holds no secret the rule follows.
+func wrapCredentials(id string, secret sensitive.Secret) func() (string, string) {
 	return func() (string, string) { return id, sensitive.RevealSecret(secret) }
 }
 
 func Provider(id string, secret sensitive.Secret) func() (string, string) {
-	return credentials(id, secret)
+	return wrapCredentials(id, secret)
 }
 
 func Sign(key sensitive.Secret) string {

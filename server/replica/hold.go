@@ -18,9 +18,9 @@ import (
 func (r *Replica) Hold(ctx context.Context, user string) error {
 	copying, cancel := context.WithTimeout(ctx, LandedWithin)
 	defer cancel()
-	tmp, err := r.snapshots()
+	tmp, err := r.ensureSnapshots()
 	if err == nil {
-		_, err = r.copy(copying, tmp, TenantKey(user))
+		_, err = r.copy(copying, tmp, FormatTenantKey(user))
 	}
 	switch {
 	case err == nil:

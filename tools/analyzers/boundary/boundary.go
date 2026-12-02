@@ -14,9 +14,9 @@
 // net/http's default transport, which takes its proxy from the environment, so a request body could go wherever
 // HTTP_PROXY names. Every client carries shared/direct's.
 //
-// A message's markup enters once too: markup.Of is the sanitizer, the one place a network's formatted_body is read,
+// A message's markup enters once too: markup.Sanitize is the one place a network's formatted_body is read,
 // and a row's markup column takes only the markup.HTML it returns. HTML.Scan is exported for database/sql alone, which
-// reads a row's markup back for sqlc's code; anywhere else it makes markup Of never saw (checkMarkup). Outside
+// reads a row's markup back for sqlc's code; anywhere else it makes markup Sanitize never saw (checkMarkup). Outside
 // generated code, tests included, no code selects it, called or as a value; no value whose methods include it, a
 // *markup.HTML, goes to an interface or a type parameter, as row.Scan(&h) gives database/sql one that calls it as a
 // sql.Scanner; and no such type is a type argument. It knows Scan by its object in the markup package the code
@@ -44,7 +44,7 @@ import (
 // the boundaries and the test harness, which decodes its own fixture files where they enter; reading the environment
 // outside server/config and main packages, TMPDIR through a temporary file or folder made without a folder outside the
 // harness too, whose files outlive a test; and anywhere, an http.Client made without a Transport, a constant path
-// that leads into /proc, and outside generated code, markup made through HTML.Scan rather than markup.Of.
+// that leads into /proc, and outside generated code, markup made through HTML.Scan rather than markup.Sanitize.
 var Analyzer = scope.Confine(&analysis.Analyzer{
 	Name: "boundary",
 	Doc: "reports protovalidate outside the boundaries, JSON decoding into product types outside them and the " +
@@ -148,7 +148,7 @@ func run(pass *analysis.Pass) (any, error) {
 	return nil, nil
 }
 
-const markupOf = "markup enters through markup.Of, the sanitizer, and only sqlc's code under gen/ reads a row's back"
+const markupOf = "markup enters through markup.Sanitize, the sanitizer, and only sqlc's code under gen/ reads a row's back"
 
 // checkMarkup reports, in file unless it is generated, each place code can call scan, HTML.Scan (reach.Uses): a
 // selection, called or as a value; a value whose methods include it converted to an interface or a type parameter,
@@ -161,7 +161,7 @@ func checkMarkup(pass *analysis.Pass, file *ast.File, scan *types.Func) {
 	for use := range reach.Uses(pass.TypesInfo, file, scan) {
 		switch use.Kind {
 		case reach.Selected:
-			pass.Reportf(use.At.Pos(), "HTML.Scan makes markup that markup.Of never saw: %s", markupOf)
+			pass.Reportf(use.At.Pos(), "HTML.Scan makes markup that markup.Sanitize never saw: %s", markupOf)
 		case reach.Instantiated:
 			pass.Reportf(use.At.Pos(), "instantiates %s with %s, whose methods or its pointer's include HTML.Scan, which "+
 				"its code could call: %s", use.At, name(use.Type), markupOf)

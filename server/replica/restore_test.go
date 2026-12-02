@@ -33,8 +33,8 @@ func TestARestoreWithoutControlDBRefuses(t *testing.T) {
 	}
 }
 
-// written lists the files under root.
-func written(root string) ([]string, error) {
+// listWritten lists the files under root.
+func listWritten(root string) ([]string, error) {
 	var files []string
 	err := filepath.WalkDir(root, func(p string, e fs.DirEntry, err error) error {
 		if err == nil && !e.IsDir() {
@@ -63,11 +63,11 @@ func TestARestoreRefusesAKeyThatIsNoFileOfTheServers(t *testing.T) {
 			if err := os.MkdirAll(dir, 0o700); err != nil {
 				t.Fatal(err)
 			}
-			listing := replica.Listed(dir, store.ControlFile, replica.TenantKey(users[0]), tc.key)
+			listing := replica.MakeListedReplica(dir, store.ControlFile, replica.FormatTenantKey(users[0]), tc.key)
 			if restored, err := listing.Restore(t.Context()); err == nil {
 				t.Errorf("a listing holding %q restored %v", tc.key, restored)
 			}
-			if files, err := written(root); err != nil || len(files) != 0 {
+			if files, err := listWritten(root); err != nil || len(files) != 0 {
 				t.Errorf("the refused restore wrote %q, %v", files, err)
 			}
 		})
@@ -79,14 +79,14 @@ func TestARestoreRefusesAStrayFileInTheBucket(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	bucket, lost, fresh := t.TempDir(), t.TempDir(), t.TempDir()
-	if err := errors.Join(volume(ctx, lost), newReplica(bucket, lost).Sync(ctx),
+	if err := errors.Join(makeVolume(ctx, lost), newReplica(bucket, lost).Sync(ctx),
 		os.WriteFile(filepath.Join(bucket, "volume-marker"), []byte("stray"), 0o600)); err != nil {
 		t.Fatal(err)
 	}
 	if restored, err := newReplica(bucket, fresh).Restore(ctx); err == nil {
 		t.Errorf("a bucket holding a stray volume-marker restored %v", restored)
 	}
-	if files, err := written(fresh); err != nil || len(files) != 0 {
+	if files, err := listWritten(fresh); err != nil || len(files) != 0 {
 		t.Errorf("the refused restore wrote %q, %v", files, err)
 	}
 }
@@ -97,7 +97,7 @@ func TestEveryKeyAPassWritesIsOneARestoreTakes(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	bucket, lost, fresh := t.TempDir(), t.TempDir(), t.TempDir()
-	if err := volume(ctx, lost); err != nil {
+	if err := makeVolume(ctx, lost); err != nil {
 		t.Fatal(err)
 	}
 	tenants := filepath.Join(lost, store.TenantFiles)
@@ -121,7 +121,7 @@ func TestARestoreThatFailsLeavesNoControlDB(t *testing.T) {
 	bucket, lost, fresh := t.TempDir(), t.TempDir(), t.TempDir()
 	// A directory holding a file is no place a restored file can be renamed to.
 	blocker := filepath.Join(store.FormatTenantFilePath(fresh, users[1]), "stuck")
-	if err := errors.Join(volume(ctx, lost), newReplica(bucket, lost).Sync(ctx), os.MkdirAll(blocker, 0o700)); err != nil {
+	if err := errors.Join(makeVolume(ctx, lost), newReplica(bucket, lost).Sync(ctx), os.MkdirAll(blocker, 0o700)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := newReplica(bucket, fresh).Restore(ctx); err == nil {
@@ -147,7 +147,7 @@ func TestARestoreRecordsWhenItBegan(t *testing.T) {
 		ctx := t.Context()
 		bucket, lost, fresh := t.TempDir(), t.TempDir(), t.TempDir()
 		blocker := filepath.Join(store.FormatTenantFilePath(fresh, users[1]), "stuck")
-		if err := errors.Join(volume(ctx, lost), newReplica(bucket, lost).Sync(ctx), os.MkdirAll(blocker, 0o700)); err != nil {
+		if err := errors.Join(makeVolume(ctx, lost), newReplica(bucket, lost).Sync(ctx), os.MkdirAll(blocker, 0o700)); err != nil {
 			t.Fatal(err)
 		}
 		at := func(dir string) time.Time {
@@ -201,7 +201,7 @@ func TestABootRemovesWhatAKilledProcessLeft(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			bucket, lost, dir := t.TempDir(), t.TempDir(), t.TempDir()
-			if err := errors.Join(volume(ctx, lost), newReplica(bucket, lost).Sync(ctx)); err != nil {
+			if err := errors.Join(makeVolume(ctx, lost), newReplica(bucket, lost).Sync(ctx)); err != nil {
 				t.Fatal(err)
 			}
 			if !tc.restores {

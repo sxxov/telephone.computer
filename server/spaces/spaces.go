@@ -34,7 +34,7 @@ var ErrSelectAll = errors.New("the caller's Select All shares every chat of thei
 type Service struct {
 	control *database.File
 	// landed returns once the bucket holds a copy of control.db with every write committed before it
-	// (replica.Landed), or refuses.
+	// (replica.AwaitLanded), or refuses.
 	landed func(context.Context) error
 	// paymentBypass pays for each Space from its creation (config.Config's PaymentBypass).
 	paymentBypass bool

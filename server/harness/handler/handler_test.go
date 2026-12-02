@@ -73,8 +73,8 @@ func TestCheckAnswersAsAuthzDoes(t *testing.T) {
 	}
 }
 
-// Spaces shows what authz.Spaces does: ana sees family, paid for with no end, her chat assigned and funded; eve sees
-// no Space and is funded nothing.
+// Spaces shows what authz.ReadSpaces does: ana sees family, paid for with no end, her chat assigned and funded; eve
+// sees no Space and is funded nothing.
 func TestSpacesShowsAsAuthzDoes(t *testing.T) {
 	t.Parallel()
 	ctx, f := t.Context(), control.Open(t)

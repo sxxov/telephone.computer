@@ -1,5 +1,5 @@
-// Package notes is the core's. Its markup comes from markup.Of alone: HTML.Scan, there for database/sql, would make
-// markup the sanitizer never saw, however it is reached. reach's own test has each form of each kind.
+// Package notes is the core's. Its markup comes from markup.Sanitize alone: HTML.Scan, there for database/sql, would
+// make markup the sanitizer never saw, however it is reached. reach's own test has each form of each kind.
 package notes
 
 import (
@@ -11,8 +11,8 @@ import (
 // Called.
 func Markup() markup.HTML {
 	var h markup.HTML
-	_ = h.Scan("<script>run()</script>") // want `HTML.Scan makes markup that markup.Of never saw`
-	return markup.Of("<b>bold</b>")
+	_ = h.Scan("<script>run()</script>") // want `HTML.Scan makes markup that markup.Sanitize never saw`
+	return markup.Sanitize("<b>bold</b>")
 }
 
 // Through database/sql, which calls Scan on a *markup.HTML as a sql.Scanner.

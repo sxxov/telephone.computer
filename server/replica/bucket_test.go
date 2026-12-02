@@ -18,7 +18,7 @@ func TestTheBucketSignsWithTheConfiguredKey(t *testing.T) {
 		Bucket: "backups", Prefix: "data", Endpoint: "https://fly.storage.tigris.dev", Region: "auto",
 		AccessKeyID: "tid_example", SecretAccessKey: sensitive.NewSecret(key),
 	}
-	creds, err := replica.Credentials(t.Context(), c)
+	creds, err := replica.ReadCredentials(t.Context(), c)
 	if err != nil {
 		t.Fatal(err)
 	}

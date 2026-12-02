@@ -36,7 +36,7 @@ func TestHoldCopiesATenantFileAtOnce(t *testing.T) {
 			t.Parallel()
 			ctx := t.Context()
 			bucket, dir := t.TempDir(), t.TempDir()
-			if err := volume(ctx, dir); err != nil {
+			if err := makeVolume(ctx, dir); err != nil {
 				t.Fatal(err)
 			}
 			if err := disk.AddRow(ctx, store.FormatTenantFilePath(dir, users[0]), "held"); err != nil {
@@ -61,7 +61,7 @@ func TestHoldCopiesATenantFileAtOnce(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			found, err := disk.ReadRows(ctx, filepath.Join(bucket, filepath.FromSlash(replica.TenantKey(users[0]))))
+			found, err := disk.ReadRows(ctx, filepath.Join(bucket, filepath.FromSlash(replica.FormatTenantKey(users[0]))))
 			held := slices.Contains(found, "held")
 			if tc.user == users[0] && (err != nil || !held) {
 				t.Errorf("the bucket's copy holds %v, %v; want the row written before Hold", found, err)

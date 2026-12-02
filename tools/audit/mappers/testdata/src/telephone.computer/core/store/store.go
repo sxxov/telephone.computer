@@ -7,8 +7,8 @@ import (
 	"telephone.computer/shared/gen/api/apiserver"
 )
 
-// anchorPosition reads a row through sqlc's handle, which carries no data: no mapping.
-func anchorPosition(q *coredb.Queries, chatKey string) (*coredb.TimelinePositionRow, error) {
+// findAnchorPosition reads a row through sqlc's handle, which carries no data: no mapping.
+func findAnchorPosition(q *coredb.Queries, chatKey string) (*coredb.TimelinePositionRow, error) {
 	return nil, nil
 }
 
@@ -23,27 +23,27 @@ func position(c coredb.Chat) coredb.TimelinePositionRow { // want `position maps
 // kind maps a row to an enum: an enum carries data.
 func kind(c coredb.Chat) coredb.ChatKind { return c.Kind } // want `kind maps between generated types by hand`
 
-// timelineRow composes an API message from this store's rows, and is the one function that builds it: no mapping.
-func timelineRow(p coredb.TimelinePositionRow, c *coredb.Chat) *corev1.TimelineRow {
+// buildTimelineRow composes an API message from this store's rows, and is the one function that builds it: no mapping.
+func buildTimelineRow(p coredb.TimelinePositionRow, c *coredb.Chat) *corev1.TimelineRow {
 	return &corev1.TimelineRow{Position: p.Position}
 }
 
-// timelineWindow composes a window of them through timelineRow, building none itself: no mapping.
-func timelineWindow(rows []coredb.TimelinePositionRow) []*corev1.TimelineRow {
+// readTimelineWindow composes a window of them through buildTimelineRow, building none itself: no mapping.
+func readTimelineWindow(rows []coredb.TimelinePositionRow) []*corev1.TimelineRow {
 	window := make([]*corev1.TimelineRow, 0, len(rows))
 	for _, row := range rows {
-		window = append(window, timelineRow(row, nil))
+		window = append(window, buildTimelineRow(row, nil))
 	}
 	return window
 }
 
 // pinnedRow composes the same message a second time.
-func pinnedRow(p coredb.TimelinePositionRow) *corev1.TimelineRow { // want `pinnedRow builds a TimelineRow, which timelineRow composes: compose each message in one function`
+func pinnedRow(p coredb.TimelinePositionRow) *corev1.TimelineRow { // want `pinnedRow builds a TimelineRow, which buildTimelineRow composes: compose each message in one function`
 	return &corev1.TimelineRow{Position: p.Position, Kind: 1}
 }
 
 // placeholders builds one too, in a slice literal, from no rows.
-func placeholders() []*corev1.TimelineRow { // want `placeholders builds a TimelineRow, which timelineRow composes`
+func placeholders() []*corev1.TimelineRow { // want `placeholders builds a TimelineRow, which buildTimelineRow composes`
 	return []*corev1.TimelineRow{{Position: -1}}
 }
 

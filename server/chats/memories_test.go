@@ -141,7 +141,7 @@ func TestADeletedSourceTakesItsMemoriesFromTheFileAndTheBucket(t *testing.T) {
 func (h *host) findFiles(bucket string) (path, wal, copied string) {
 	path = store.FormatTenantFilePath(h.dir, user)
 	wal, _ = store.ListSideFiles(path)
-	return path, wal, filepath.Join(bucket, filepath.FromSlash(replica.TenantKey(user)))
+	return path, wal, filepath.Join(bucket, filepath.FromSlash(replica.FormatTenantKey(user)))
 }
 
 // checkHolds fails t unless each of paths holds the sentinel, in any form, if held, or holds none of it if not, when is

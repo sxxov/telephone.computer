@@ -35,8 +35,8 @@ type StatusCopied struct {
 	Took  time.Duration
 }
 
-// Status returns what the replica has done since the boot.
-func (r *Replica) Status() Status {
+// ReadStatus returns what the replica has done since the boot.
+func (r *Replica) ReadStatus() Status {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	s := r.status
@@ -49,16 +49,18 @@ func (r *Replica) Status() Status {
 // committed before the boot once each set has had such a pass.
 func (s Status) Holds(begun Passes) bool {
 	for _, set := range sets {
-		if !s.after(set.name, begun[set.name]) {
+		if !s.hasPassedSince(set.name, begun[set.name]) {
 			return false
 		}
 	}
 	return true
 }
 
-// after says whether a pass of the set named name that began after its begun-th since the boot copied every file it
-// tried, so the bucket holds every write to the set's files committed before that one began.
-func (s Status) after(name logging.Name, begun int) bool { return s.Passes[name].ThroughPass > begun }
+// hasPassedSince reports whether a pass of the set named name that began after its begun-th since the boot copied every
+// file it tried, so the bucket holds every write to the set's files committed before that one began.
+func (s Status) hasPassedSince(name logging.Name, begun int) bool {
+	return s.Passes[name].ThroughPass > begun
+}
 
 // String is the status as /healthz shows it: a line per set saying how far the bucket holds it, which is its lag. It
 // shows no count: /healthz is public, and how many files a pass copies or a boot restores is how many users were
