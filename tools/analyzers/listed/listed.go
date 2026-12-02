@@ -61,7 +61,7 @@ func run(pass *analysis.Pass) (any, error) {
 			tests = append(tests, file)
 		}
 	}
-	held := heldVariables(pass, tests)
+	held := findHeldVariables(pass, tests)
 	for _, file := range tests {
 		ast.Inspect(file, func(node ast.Node) bool {
 			call, ok := node.(*ast.CallExpr)
@@ -86,9 +86,9 @@ func run(pass *analysis.Pass) (any, error) {
 	return nil, nil
 }
 
-// heldVariables are the variables of files that every assignment there gives a keyed call: a variable
+// findHeldVariables returns the variables of files that every assignment there gives a keyed call: a variable
 // also given anything else, or given one value of several that a call returns, is not held.
-func heldVariables(pass *analysis.Pass, files []*ast.File) map[types.Object]bool {
+func findHeldVariables(pass *analysis.Pass, files []*ast.File) map[types.Object]bool {
 	held := map[types.Object]bool{}
 	assign := func(lhs []ast.Expr, rhs []ast.Expr) {
 		for i, target := range lhs {

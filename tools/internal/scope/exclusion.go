@@ -56,6 +56,9 @@ func (t *ExclusionText) UnmarshalYAML(node *yaml.Node) error {
 	if err := node.Decode(&expr); err != nil {
 		return err
 	}
+	if expr == "" {
+		return errors.New("an empty text matches every message: give a regex, or no text")
+	}
 	re, err := regexp.Compile(expr)
 	t.Regexp = re
 	return err

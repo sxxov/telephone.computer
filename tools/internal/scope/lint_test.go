@@ -18,6 +18,7 @@ func TestParseLintRefusesWhatItDoesNotKnow(t *testing.T) {
 		"no why":           {"version: \"1\"\nanalyzers:\n  x:\n    exclude:\n      - path: core\n", "has no why"},
 		"spares all":       {"version: \"1\"\nanalyzers:\n  x:\n    exclude:\n      - why: w\n", "spares everything"},
 		"a Go source":      {"version: \"1\"\nanalyzers:\n  x:\n    exclude:\n      - source: a\n        why: w\n", "only a Swift rule"},
+		"an empty text":    {"version: \"1\"\nanalyzers:\n  x:\n    exclude:\n      - text: \"\"\n        why: w\n", "an empty text"},
 		"a bad regex":      {"version: \"1\"\naudit:\n  x:\n    exclude:\n      - text: \"(\"\n        why: w\n", "missing closing )"},
 		"a bad glob":       {"version: \"1\"\nlayout:\n  x:\n    paths: [\"core/\"]\n", "no name of a path"},
 		"a keep, no why":   {"version: \"1\"\nanalyzers:\n  x:\n    keep:\n      - {name: N, path: a.go}\n", "give a name"},

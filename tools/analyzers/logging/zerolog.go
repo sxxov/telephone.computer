@@ -118,7 +118,7 @@ func checkZerolog(pass *analysis.Pass) error {
 	return nil
 }
 
-// isInZerologOwner reports whether stack, the nodes enclosing one, is inside the function Zerolog.
+// isInZerologOwner reports whether stack, the nodes enclosing one, is inside the one function that builds bridgev2's logger.
 func isInZerologOwner(stack []ast.Node) bool {
 	for _, node := range stack {
 		if decl, ok := node.(*ast.FuncDecl); ok {

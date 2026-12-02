@@ -88,7 +88,7 @@ func run(pass *analysis.Pass) (any, error) {
 			return nil, err
 		}
 	}
-	if coreRuns(pass.Pkg.Path()) {
+	if isCoreRun(pass.Pkg.Path()) {
 		if err := checkCoreErrText(pass); err != nil {
 			return nil, err
 		}

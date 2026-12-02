@@ -15,8 +15,8 @@ import (
 // assertion could give Err back from; and a type argument whose methods include it, which a generic body could reach
 // Err through as well.
 
-// coreRuns reports whether a package at path runs in the core (scope.CoreRuns), but shared/logging, which defines Err.
-func coreRuns(path string) bool {
+// isCoreRun reports whether a package at path runs in the core (scope.CoreRuns), but shared/logging, which defines Err.
+func isCoreRun(path string) bool {
 	return scope.Under(path, scope.CoreRuns...) && !scope.Under(path, scope.Logging)
 }
 
