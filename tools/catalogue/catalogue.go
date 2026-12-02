@@ -16,6 +16,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"telephone.computer/tools/internal/scope"
 )
 
 // catalogue is a folder of Swift previews, from the repository's root, and the file that lists what the snapshot tests
@@ -27,12 +29,12 @@ type catalogue struct {
 // catalogues are the design system's boards, which the catalogue app shows, and the feature screens' previews.
 var catalogues = []catalogue{
 	{
-		sources: "ios/Packages/DesignSystem/Sources/DesignSystem",
+		sources: scope.DesignSystem,
 		file:    "ios/Packages/DesignSystem/Sources/DesignSystem/Catalogue/Catalogue.swift",
 		list:    "Catalogue.boards",
 	},
 	{
-		sources: "ios/Packages/Features",
+		sources: scope.Features,
 		file:    "ios/Packages/DesignSystem/Catalogue/Pages/CatalogueScreen.swift",
 		list:    "CatalogueScreen.all",
 	},

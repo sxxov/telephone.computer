@@ -23,14 +23,15 @@ what a rule covers or spares, and a new exception was a code change no one reads
    import lookbehinds stay too: like the Go rule's interface methods (`tools/lint/interfaces.go`), they say whose name
    it is, not who is spared.
 4. The analyzer `places` reports a constant, where its value is written, that names a path of ours in the rules'
-   packages and the arch tests that read lint.yml (`analyzers.places.paths`), so a new path goes to the file. A test's
-   cases are its own data; an arch test's rule is the rest of its package, test files' included.
+   packages and the arch tests (`analyzers.places.paths`), so a new path goes to the file. A test's cases are its own
+   data; an arch test's rule is the rest of its package, test files' included.
 5. lint.yml joins custody (proposal 0028): it lists custody, and the packages that may reveal content.
 6. The Kotlin rule set reads its keep entries from `android/lint/detekt/gen/kept.txt`, which `mise run gen` writes from
    lint.yml, as it writes the Swift rules into `ios/gen`; it parses no YAML.
 
 **Not done.** `.golangci.yml`, `ios/.swiftlint.yml` and `detekt.yml` stay as they are. Each analyzer still reads its
-places by name in code; a rule whose shape is a graph (the layers) keeps it in `settings`. The arch tests whose paths
-are their subject, bound to what they import or read (`tools/catalogue`, `tools/image`, `tools/migrations`), keep them.
+places by name in code; a rule whose shape is a graph (the layers) keeps it in `settings`. A file an arch test checks, or
+the folder of a package it imports (the catalogue's lists, the image's ignore file, each database), stays in its code
+by an exclude entry of `places`, with its why.
 
 **Revert if** a rule's scope is wrong and no one could tell from lint.yml.

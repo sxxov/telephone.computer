@@ -187,6 +187,11 @@ places:
   patches: [third_party/patches]
   patches-applied: [third_party/gen]
 
+  # The iOS design system's sources, whose previews each show their component's board, and the feature screens, whose
+  # previews each show one view of their own: tools/catalogue holds both to the catalogue's lists.
+  design-system: [ios/Packages/DesignSystem/Sources/DesignSystem]
+  features: &features [ios/Packages/Features]
+
 # The analyzers tools/cmd/analyze runs (tools/analyzers, and tools/lint's rules), by name. A rule not named here reads
 # every package go.work's builds load, tests included.
 analyzers:
@@ -259,11 +264,11 @@ analyzers:
         why: it implements fixture.Outside and fixture.FindRepositoryRoot, the climbs every other test goes through
 
   # A rule's code names no path of ours (proposal 0032): where it applies and what it compares are read from here. It
-  # holds the rules' packages and the arch tests that read their places from here; the files a tool reads or writes
-  # as its subject (a baseline, a generator's output, the lists the catalogue checks) stay in code.
+  # holds the rules' packages and the arch tests; a file a tool reads or writes as its subject (a generator's output,
+  # the lists the catalogue checks) stays in code, by an exclude entry here.
   places:
     paths: [tools/analyzers, tools/lint, tools/audit, tools/internal/scope, tools/codegen/swiftlint, tools/layout,
-      tools/door]
+      tools/door, tools/migrations, tools/image, tools/catalogue]
     exclude:
       - path: tools/analyzers/**/*_test.go
         why: &fixtures an analyzer's test names the packages of its testdata, which no rule reaches
@@ -290,6 +295,17 @@ analyzers:
         text: ^"server/store/control
         why: control.db's migrations and queries file are the package the test imports and migrates,
           server/store/control, and move with that import
+      - path: tools/migrations/migrations_test.go
+        text: ^"(server/store/control|server/store/tenant|core/store)"
+        why: each database's folder is the store package whose migrations the test imports beside it, and moves with
+          that import
+      - path: tools/image/image_test.go
+        text: ^"server/Dockerfile\.dockerignore"
+        why: the server image's ignore file is what the arch test checks, beside server/Dockerfile, which reads it
+      - path: tools/catalogue/catalogue.go
+        text: ^"ios/Packages/DesignSystem/.*/Catalogue(Screen)?\.swift"
+        why: the catalogue's two lists are what the arch test checks the previews against, and what the snapshot tests
+          draw
 
   # A function's name begins with a verb (proposal 0029, rule 1). Its keep entries are the names the owner keeps as
   # they are, each pinned to the file that declares it, for the Go rule and the Kotlin one alike (mise run gen writes
@@ -333,7 +349,7 @@ swiftlint:
   # A feature module draws with DesignSystem, so the values and styles it bans are DesignSystem's to own, and it
   # reaches the core through CoreClient's CoreAPI.
   colour_or_font_type:
-    paths: &features [ios/Packages/Features]
+    paths: *features
   literal_colour:
     paths: *features
   literal_font:

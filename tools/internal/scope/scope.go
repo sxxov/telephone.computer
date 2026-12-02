@@ -118,6 +118,14 @@ var Shared = readPlacePackage("shared")
 // (lint.yml's place door).
 var Door = readPlacePackage("door")
 
+// DesignSystem is the folder of the iOS design system's sources, whose previews show their components' boards (lint.yml's
+// place design-system).
+var DesignSystem = readPlaceFile("design-system")
+
+// Features is the folder of the iOS feature screens, whose previews show one view of their own each (lint.yml's place
+// features).
+var Features = readPlaceFile("features")
+
 // Logging is the import path of shared/logging, the one logger product code logs through (lint.yml's place logging).
 var Logging = readPlacePackage("logging")
 
