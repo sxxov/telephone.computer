@@ -7,15 +7,19 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"reflect"
 	"sync/atomic"
+	"testing"
 	"time"
 
 	"maunium.net/go/mautrix/bridgev2"
 	"maunium.net/go/mautrix/bridgev2/database"
 	"maunium.net/go/mautrix/bridgev2/networkid"
 	"maunium.net/go/mautrix/bridgev2/simplevent"
+	"maunium.net/go/mautrix/bridgev2/status"
 	"maunium.net/go/mautrix/event"
 
+	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/harness/network"
 	"telephone.computer/core/store"
 	coredb "telephone.computer/core/store/gen"
@@ -23,6 +27,7 @@ import (
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/harness/templates"
 	"telephone.computer/shared/logging"
+	"telephone.computer/shared/sensitive"
 )
 
 // coreSQLite is the template of the core.sqlite files the cases' bridges write.
@@ -244,4 +249,127 @@ func makeEventMeta(key networkid.PortalKey, t bridgev2.RemoteEventType, sender b
 	n int,
 ) simplevent.EventMeta {
 	return simplevent.EventMeta{Type: t, PortalKey: key, Sender: sender, Timestamp: deriveEventTime(n), CreatePortal: true}
+}
+
+// A login's state, as bridgev2 reports it, is its account's, with the name the network gave it.
+func TestALoginsStateIsItsAccounts(t *testing.T) {
+	t.Parallel()
+	for name, state := range map[string]status.BridgeStateEvent{
+		"connected":       status.StateConnected,
+		"signed out":      status.StateBadCredentials,
+		"failing to sync": status.StateTransientDisconnect,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), &world{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(b.bridge.Stop)
+			filled := status.BridgeState{StateEvent: state}.Fill(b.login)
+			if err := b.bridge.Matrix.SendBridgeStatus(t.Context(), &filled); err != nil {
+				t.Fatal(err)
+			}
+			var account coredb.Account
+			err = b.store.Read(t.Context(), func(q *coredb.Queries) (err error) {
+				account, err = q.FindLoginAccount(t.Context(), coredb.FindLoginAccountParams{Network: testNetwork,
+					LoginID: string(login)})
+				return err
+			})
+			if err != nil || account.State != string(state) || account.Name != "Me" {
+				t.Errorf("account %+v, %v; want %s, named Me", account, err, state)
+			}
+		})
+	}
+}
+
+// A read in this app reads the chat here up to a part, as a read on another device does, and bridgev2 sends it to the
+// network as the read of that exact message.
+func TestAReadInThisAppReadsTheChatAndReachesTheNetwork(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		upTo     networkid.MessageID
+		statuses []corev1.MessageStatus // of m1 and m2, which Alice sent
+		unread   int64
+	}{
+		"up to the newest": {upTo: "m2", statuses: []corev1.MessageStatus{statusRead, statusRead}},
+		"up to an older message": {
+			upTo: "m1", statuses: []corev1.MessageStatus{statusRead, statusDelivered}, unread: 1,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dmType := database.RoomTypeDM
+			n := &world{info: bridgev2.ChatInfo{Type: &dmType}}
+			b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), n)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(b.bridge.Stop)
+			if err := b.send(makeMessage(dm, "m1", alice, 1, makeText("a")),
+				makeMessage(dm, "m2", alice, 2, makeText("b"))); err != nil {
+				t.Fatal(err)
+			}
+			before, err := b.readChatRows(t.Context(), dm)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := b.matrix.ReadViaOutbox(t.Context(), before.chat.ID, string(tc.upTo), "", deriveEventTime(3)); err != nil {
+				t.Fatal(err)
+			}
+			if logged := b.errors.String(); logged != "" {
+				t.Fatalf("bridgev2 logged errors: %s", logged)
+			}
+			got, err := b.readChatRows(t.Context(), dm)
+			if err != nil {
+				t.Fatal(err)
+			}
+			statuses := make([]corev1.MessageStatus, len(got.parts))
+			for i, p := range got.parts {
+				statuses[i] = p.Status
+			}
+			if want := []networkid.MessageID{tc.upTo}; !reflect.DeepEqual(n.read, want) {
+				t.Errorf("the network was told of reads up to %v; want %v", n.read, want)
+			}
+			if !reflect.DeepEqual(statuses, tc.statuses) || got.chat.Unread != tc.unread {
+				t.Errorf("statuses %v, %d unread; want %v, %d", statuses, got.chat.Unread, tc.statuses, tc.unread)
+			}
+		})
+	}
+}
+
+// A read bridgev2 fails on returns an error whose text is a constant, since bridgev2's can quote what it was handed,
+// the network's ids among it; errors.Is still sees bridgev2's error and the cause it wraps.
+func TestAReadBridgev2FailsOnReturnsNoneOfItsText(t *testing.T) {
+	t.Parallel()
+	s, upstream := coreSQLite.Open(t), templates.Empty.Open(t)
+	b, err := start(t.Context(), s, upstream, &world{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(b.bridge.Stop)
+	// A chat whose portal bridgev2 has yet to load, so it looks it up in its database, which is closed.
+	var chat int64
+	if err := s.Write(t.Context(), func(q *coredb.Queries) error {
+		account, err := q.ReadAccount(t.Context(), coredb.ReadAccountParams{Network: testNetwork, LoginID: string(login)})
+		if err != nil {
+			return err
+		}
+		chat, err = q.UpsertChat(t.Context(), coredb.UpsertChatParams{Key: canon.FormatChatKey(testNetwork, string(login),
+			sink.Sentinel), AccountID: account, Capabilities: "{}"})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := upstream.Close(); err != nil {
+		t.Fatal(err)
+	}
+	closed := upstream.PingContext(t.Context())
+	err = b.matrix.ReadViaOutbox(t.Context(), chat, sink.Sentinel, "", deriveEventTime(1))
+	if want := "read: " + sensitive.Redacted; err == nil || err.Error() != want {
+		t.Fatalf("Read returned %v, want %s", err, want)
+	}
+	if !errors.Is(err, bridgev2.ErrDatabaseError) || !errors.Is(err, closed) {
+		t.Errorf("errors.Is sees neither bridgev2's error nor its cause (%v) in Read's", closed)
+	}
 }
