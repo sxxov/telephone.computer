@@ -207,8 +207,8 @@ func TestTheReviewOfEachRecordedCaseHasNoAnomaly(t *testing.T) {
 // could leave: the history case's messages and the sends, recorded again
 // as one.
 func recordLeakable(t *testing.T) ([]byte, error) {
-	history, historyErr := seedCase(t, "pairing-history")
-	sends, sendsErr := seedCase(t, "app-sends")
+	history, historyErr := readSeedCase(t, "pairing-history")
+	sends, sendsErr := readSeedCase(t, "app-sends")
 	if err := errors.Join(historyErr, sendsErr); err != nil {
 		return nil, err
 	}

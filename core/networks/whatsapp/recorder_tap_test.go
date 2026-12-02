@@ -16,6 +16,7 @@ import (
 	wa "go.mau.fi/mautrix-whatsapp/pkg/connector"
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/proto/waE2E"
+	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
 	"google.golang.org/protobuf/proto"
 	"maunium.net/go/mautrix/bridgev2"
@@ -374,6 +375,61 @@ func TestAHistoryNotificationsChunkIsFetchedAndRecordedAfterIt(t *testing.T) {
 			})
 		})
 	}
+}
+
+// A media file is a photo's or a voice note's own bytes, which the scrubber cannot fill: the tap records the message
+// that names it, its keys and path mapped, and fetches nothing from the media host. The app-send-audio case's voice
+// note arrives here as the phone's, its file on the fake's media host.
+func TestTheTapFetchesNoMediaFile(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		entries, err := replay.ReadRecording(bytes.NewReader(recordings.ReadCase(t, "whatsapp", "app-send-audio")))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var audio *waE2E.AudioMessage
+		for _, entry := range entries {
+			if sent, ok := entry.Decoded.(*replay.SendResult); ok && sent.Message.GetAudioMessage() != nil {
+				audio = sent.Message.GetAudioMessage()
+			}
+		}
+		if audio == nil {
+			t.Fatal("the case sends no voice note")
+		}
+		server := phone.New(t)
+		client := server.LinkDevice("15550000001")
+		connector := &wa.WhatsAppConnector{}
+		var out bytes.Buffer
+		tap, err := StartRecorderTap(connector, &out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		hook := wa.NewMC(nil, &wa.WhatsAppClient{Main: connector, Client: client})
+		if err := client.Connect(); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		uploaded, err := client.Upload(t.Context(), []byte("a voice note's own bytes"), whatsmeow.MediaAudio)
+		if err != nil {
+			t.Fatal(err)
+		}
+		audio.URL, audio.DirectPath, audio.MediaKey = proto.String(uploaded.URL), proto.String(uploaded.DirectPath), uploaded.MediaKey
+		audio.FileSHA256, audio.FileEncSHA256 = uploaded.FileSHA256, uploaded.FileEncSHA256
+		audio.FileLength = proto.Uint64(uploaded.FileLength)
+		peer := types.NewJID("15550000002", types.DefaultUserServer)
+		hook.OnWhatsAppEvent(&events.Message{
+			Info:    types.MessageInfo{MessageSource: types.MessageSource{Chat: peer, Sender: peer}, ID: "3EB0A0D10000000001"},
+			Message: &waE2E.Message{AudioMessage: audio},
+		})
+		synctest.Wait()
+		tap.Close()
+		if lines, err := describeLines(out.String(), nil); err != nil || !slices.Equal(lines, []string{"event *events.Message"}) {
+			t.Errorf("recorded %q, %v; want the message alone", lines, err)
+		}
+		if fetches := server.CountMediaFetches(uploaded.DirectPath); fetches != 0 {
+			t.Errorf("the tap fetched the voice note %d times", fetches)
+		}
+	})
 }
 
 // panickingWrites is a recording whose first writes panic, as a recorder bug would; the writes after them work.

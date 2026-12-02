@@ -16,5 +16,5 @@ What stays keyed bytes whatever the case holds:
 - an event's or a poll's edit, until a case needs one and the scrubber opens it;
 - media files, encrypted under a media key the scrubber maps: they are not recorded.
 
-The first two are tests in `core/replay/sealed_test.go`. No test holds the third: the tap's one download is a history
-chunk (`core/networks/whatsapp/recorder_tap.go`), and review keeps it so.
+The first two are tests in `core/replay/sealed_test.go`; the third is
+`core/networks/whatsapp/recorder_tap_test.go#TestTheTapFetchesNoMediaFile`.

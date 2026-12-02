@@ -17,13 +17,14 @@ description: Record a network's protocol events from the test number as a scrubb
 5. Review both where they are, never inside the repository:
    `go run ./core/replay/cmd/review -against <committed recording> <recording>`, or name the folders to review every
    recording waiting in them. Read every anomaly and every list ([reading the review](references/review.md)).
-6. An anomaly, or a real name, word or number in a list: stop. Give the scrubber a rule and a test that fails without
-   it (the `add-test` recipe), then record the case again from step 2, whose build holds the new rule.
+6. An anomaly, or a real name, word or number in a list: stop, and delete the recording and its report. Give the
+   scrubber a rule and a test that fails without it (the `add-test` recipe), rebuild with it, and record again from
+   step 3 on the same session.
 7. Ask the security engineer to approve: the same review with `-approve -reviewer security-engineer`, on the recording
    where it is, beside its report. It writes the stamp `<recording>.review`.
 8. Copy the recording and its stamp byte for byte to `core/networks/<network>/testdata/<case>/recording.jsonl` and
    `recording.jsonl.review`. Leave the report outside.
-9. Unlink the companion and delete its session folder.
+9. Delete the run's recording and report outside, unlink the companion and delete its session folder.
 10. Commit the recording with its stamp, and a changed reviewed list with them; the security engineer reviews that diff.
 
 ## Reference
@@ -46,4 +47,6 @@ description: Record a network's protocol events from the test number as a scrubb
 - Editing a recording or cutting a line from it: the stamp covers its exact bytes. Fix the scrubber and record again.
 - A session folder or a raw recording inside a checkout: keep both outside, and delete the session once unlinked.
 - Committing the report: it is the run's own, and stays outside.
+- Leaving a run's recording, its report, or a linked companion behind on any path, a stopped one too: delete the
+  recording and report once copied or refused, and unlink the companion and delete its session when you are done.
 - A test that writes a recording's line as a literal: read the case with `core/harness/recordings/recordings.go#ReadCase`.

@@ -95,7 +95,7 @@ func expandHistories(recording []byte, entries []RecordingEntry) (string, error)
 // key in any form an encoder could give it.
 func TestARecordingAndItsReportHoldNoFormOfTheKey(t *testing.T) {
 	t.Parallel()
-	entries, err := seedCase(t, "app-sends")
+	entries, err := readSeedCase(t, "app-sends")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,7 +124,7 @@ func TestARecordingAndItsReportHoldNoFormOfTheKey(t *testing.T) {
 
 func TestTheSameCaseAndKeyGiveTheSameRecording(t *testing.T) {
 	t.Parallel()
-	entries, err := seedCase(t, "app-sends")
+	entries, err := readSeedCase(t, "app-sends")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -580,12 +580,10 @@ func listPlacesIn(value any, set func(any)) []func(any) {
 // recorder's test input: real sessions, already scrubbed. A test records a case again with another key, which must map
 // every keyed value anew and keep everything else.
 
-// whatsApp is the network the seed cases here are WhatsApp's under.
 const whatsApp = "whatsapp"
 
-// seedCase is the typed lines of WhatsApp's named seed case: recordings.ReadCase finds and reads it, and ReadRecording,
-// the one decoder, decodes it.
-func seedCase(t testing.TB, name string) ([]RecordingEntry, error) {
+// readSeedCase decodes with ReadRecording, the one decoder.
+func readSeedCase(t testing.TB, name string) ([]RecordingEntry, error) {
 	return ReadRecording(bytes.NewReader(recordings.ReadCase(t, whatsApp, name)))
 }
 
@@ -623,13 +621,13 @@ func (t *tally) add(counts map[string]int) {
 func (t *tally) listMissing(want []string) []string {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	var listMissing []string
+	var missing []string
 	for _, kind := range want {
 		if t.held[kind] == 0 {
-			listMissing = append(listMissing, kind)
+			missing = append(missing, kind)
 		}
 	}
-	return listMissing
+	return missing
 }
 
 // decodeLine decodes line i of a case recorded again as T, the type the line had.
@@ -645,7 +643,7 @@ func decodeLine[T any](again []RecordingEntry, i int) (T, error) {
 const lineGap = 250 * time.Millisecond
 
 // recordAgain records a case's lines again, as the tap would have recorded them, with key: in a synctest bubble, a
-// line every quarter second on its clock. The scrub's base is Epoch, where a case's clock starts, so recording a case
+// line every lineGap on its clock. The scrub's base is Epoch, where a case's clock starts, so recording a case
 // again keeps its times.
 func recordAgain(t *testing.T, entries []RecordingEntry, key []byte) ([]byte, error) {
 	var out bytes.Buffer

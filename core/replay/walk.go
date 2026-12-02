@@ -195,7 +195,7 @@ func (w valueWalk) walkMapping(v reflect.Value, f field, depth int) reflect.Valu
 	sort.Slice(keys, func(i, j int) bool { return formatMapKeyText(keys[i]) < formatMapKeyText(keys[j]) })
 	out := reflect.MakeMapWithSize(t, len(keys))
 	for _, key := range keys {
-		keyField, entry := placeGoMapEntry(f, formatEntryName(key))
+		keyField, entry := findGoMapFields(f, formatEntryName(key))
 		walkedKey := key
 		if key.Kind() == reflect.String {
 			walkedKey = reflect.ValueOf(w.leaf.mapKey(key.String(), keyField.path)).Convert(key.Type())
@@ -339,7 +339,7 @@ func (w valueWalk) walkProtoMap(m protoreflect.Message, fd protoreflect.FieldDes
 	sort.Slice(entries, func(i, j int) bool { return entries[i].k.String() < entries[j].k.String() })
 	m.Clear(fd)
 	target := m.Mutable(fd).Map()
-	keyField, valueField := placeProtoMapEntry(f)
+	keyField, valueField := findProtoMapFields(f)
 	for _, e := range entries {
 		key := w.walkProtoScalar(fd.MapKey(), e.k.Value(), keyField, depth).MapKey()
 		if isMessageKind(fd.MapValue()) {
@@ -351,13 +351,13 @@ func (w valueWalk) walkProtoMap(m protoreflect.Message, fd protoreflect.FieldDes
 	}
 }
 
-func placeProtoMapEntry(f field) (key, value field) {
+func findProtoMapFields(f field) (key, value field) {
 	return field{path: f.path + ".key", name: f.name, index: -1}, field{path: f.path + ".value", name: f.name, index: -1}
 }
 
-// placeGoMapEntry returns where a Go map's keys and values sit: a key under the
+// findGoMapFields returns where a Go map's keys and values sit: a key under the
 // map's own name, a value under name, its key's (formatEntryName).
-func placeGoMapEntry(m field, name string) (key, value field) {
+func findGoMapFields(m field, name string) (key, value field) {
 	return field{path: m.path + "{key}", name: m.name, index: -1}, field{path: m.path + "{}", name: name, index: -1}
 }
 
