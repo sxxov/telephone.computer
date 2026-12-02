@@ -34,7 +34,7 @@ var appleEnvironments = []string{"Production", "Sandbox"}
 type apple struct {
 	// bundleID is the app's: a record for another app is refused.
 	bundleID string
-	// roots are the certificates an App Store chain may end at: Apple's (AppleRoots), or a test's own.
+	// roots are the certificates an App Store chain may end at: Apple's (LoadAppleRoots), or a test's own.
 	roots *x509.CertPool
 }
 
@@ -97,16 +97,16 @@ func (a apple) verify(token string, now time.Time, v any) error {
 		return ErrMalformed
 	}
 	at := now
-	if signed := millis(dated.SignedDate); !signed.IsZero() {
+	if signed := parseMillis(dated.SignedDate); !signed.IsZero() {
 		if signed.After(now.Add(skew)) {
 			return ErrFuture
 		}
-		at = earlier(signed, now)
+		at = pickEarlier(signed, now)
 	}
 	chains, err := jws.Signatures[0].Protected.Certificates(x509.VerifyOptions{
 		Roots: a.roots, CurrentTime: at, KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageAny},
 	})
-	if err != nil || !slices.ContainsFunc(chains, appleChain) {
+	if err != nil || !slices.ContainsFunc(chains, isAppleChain) {
 		return ErrChain
 	}
 	payload, err := jws.Verify(chains[0][0].PublicKey)
@@ -119,19 +119,19 @@ func (a apple) verify(token string, now time.Time, v any) error {
 	return nil
 }
 
-// appleChain reports whether chain is leaf, intermediate and root, the first two marked as App Store signing
+// isAppleChain reports whether chain is leaf, intermediate and root, the first two marked as App Store signing
 // certificates.
-func appleChain(chain []*x509.Certificate) bool {
-	return len(chain) == 3 && marked(chain[0], appleLeafMarker) && marked(chain[1], appleIntermediateMarker)
+func isAppleChain(chain []*x509.Certificate) bool {
+	return len(chain) == 3 && isMarked(chain[0], appleLeafMarker) && isMarked(chain[1], appleIntermediateMarker)
 }
 
-func marked(cert *x509.Certificate, marker asn1.ObjectIdentifier) bool {
+func isMarked(cert *x509.Certificate, marker asn1.ObjectIdentifier) bool {
 	return slices.ContainsFunc(cert.Extensions, func(e pkix.Extension) bool { return e.Id.Equal(marker) })
 }
 
-// transaction verifies a signed transaction, and its renewal record unless signedRenewal is empty, as this app's
+// verifyTransaction verifies a signed transaction, and its renewal record unless signedRenewal is empty, as this app's
 // auto-renewable subscription.
-func (a apple) transaction(signedTransaction, signedRenewal string, now time.Time) (
+func (a apple) verifyTransaction(signedTransaction, signedRenewal string, now time.Time) (
 	appleTransaction, appleRenewal, error,
 ) {
 	var t appleTransaction
@@ -155,14 +155,14 @@ func (a apple) transaction(signedTransaction, signedRenewal string, now time.Tim
 	return t, r, nil
 }
 
-// appleFact is what a transaction, its renewal record, Apple's status and the notification they came in say, as of
-// at, when Apple signed what they came in.
-func appleFact(t appleTransaction, r appleRenewal, status int, kind, subtype string, at, now time.Time) fact {
-	state, until := appleState(t, r, status, kind, subtype, at, now)
-	expires := millis(t.ExpiresDate)
-	start := millis(t.PurchaseDate)
+// deriveAppleFact returns what a transaction, its renewal record, Apple's status and the notification they came in say,
+// as of at, when Apple signed what they came in.
+func deriveAppleFact(t appleTransaction, r appleRenewal, status int, kind, subtype string, at, now time.Time) fact {
+	state, until := deriveAppleState(t, r, status, kind, subtype, at, now)
+	expires := parseMillis(t.ExpiresDate)
+	start := parseMillis(t.PurchaseDate)
 	if start.IsZero() || !start.Before(expires) {
-		start = monthBefore(expires)
+		start = findMonthBefore(expires)
 	}
 	return settle(fact{
 		store: apiv1.Store_STORE_APP_STORE, ref: t.OriginalTransactionID, user: strings.ToLower(t.AppAccountToken),
@@ -170,23 +170,23 @@ func appleFact(t appleTransaction, r appleRenewal, status int, kind, subtype str
 	}, now)
 }
 
-// appleState is the state Apple's records give, and when access ends or ended: a refund or a revocation first, then
-// Apple's status, then the notification's type, then the expiry alone. Access lasts through a grace period Apple
-// granted, so a lapsed or grace subscription's access ends at the later of its expiry and its grace period's end.
-func appleState(t appleTransaction, r appleRenewal, status int, kind, subtype string, at, now time.Time) (
+// deriveAppleState returns the state Apple's records give, and when access ends or ended: a refund or a revocation
+// first, then Apple's status, then the notification's type, then the expiry alone. Access lasts through a grace period
+// Apple granted, so a lapsed or grace subscription's access ends at the later of its expiry and its grace period's end.
+func deriveAppleState(t appleTransaction, r appleRenewal, status int, kind, subtype string, at, now time.Time) (
 	apiv1.SubscriptionStatus, time.Time,
 ) {
-	expires := millis(t.ExpiresDate)
-	paidEnd := later(expires, millis(r.GracePeriodExpiresDate))
+	expires := parseMillis(t.ExpiresDate)
+	paidEnd := pickLater(expires, parseMillis(r.GracePeriodExpiresDate))
 	if t.RevocationDate != 0 || status == appleRevoked {
 		taken := at
 		if t.RevocationDate != 0 {
-			taken = millis(t.RevocationDate)
+			taken = parseMillis(t.RevocationDate)
 		}
 		if kind == "REVOKE" {
-			return apiv1.SubscriptionStatus_SUBSCRIPTION_STATUS_REVOKED, earlier(expires, taken)
+			return apiv1.SubscriptionStatus_SUBSCRIPTION_STATUS_REVOKED, pickEarlier(expires, taken)
 		}
-		return apiv1.SubscriptionStatus_SUBSCRIPTION_STATUS_REFUNDED, earlier(expires, taken)
+		return apiv1.SubscriptionStatus_SUBSCRIPTION_STATUS_REFUNDED, pickEarlier(expires, taken)
 	}
 	switch status {
 	case appleActive:
@@ -217,11 +217,11 @@ type notice struct {
 	ok   bool
 }
 
-// notification verifies an App Store Server Notification v2, the signedPayload Apple posts, and the records inside
-// it. A notification that carries no subscription's transaction, such as a test, a consumable's or an external
+// verifyNotification verifies an App Store Server Notification v2, the signedPayload Apple posts, and the records
+// inside it. A notification that carries no subscription's transaction, such as a test, a consumable's or an external
 // purchase's, gives no fact; so does one for another app, which Apple's console can point here by mistake, after its
 // signature passed.
-func (a apple) notification(signedPayload string, now time.Time) (notice, error) {
+func (a apple) verifyNotification(signedPayload string, now time.Time) (notice, error) {
 	var n appleNotification
 	if err := a.verify(signedPayload, now, &n); err != nil {
 		return notice{}, err
@@ -232,13 +232,13 @@ func (a apple) notification(signedPayload string, now time.Time) (notice, error)
 	if n.Data.SignedTransactionInfo == "" {
 		return notice{id: n.NotificationUUID}, nil
 	}
-	t, r, err := a.transaction(n.Data.SignedTransactionInfo, n.Data.SignedRenewalInfo, now)
+	t, r, err := a.verifyTransaction(n.Data.SignedTransactionInfo, n.Data.SignedRenewalInfo, now)
 	switch {
 	case errors.Is(err, ErrWrongApp) || errors.Is(err, ErrNotRenewing):
 		return notice{id: n.NotificationUUID}, nil
 	case err != nil:
 		return notice{}, err
 	}
-	f := appleFact(t, r, n.Data.Status, n.NotificationType, n.Subtype, millis(n.SignedDate), now)
+	f := deriveAppleFact(t, r, n.Data.Status, n.NotificationType, n.Subtype, parseMillis(n.SignedDate), now)
 	return notice{id: n.NotificationUUID, fact: f, ok: true}, nil
 }

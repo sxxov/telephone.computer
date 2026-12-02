@@ -25,9 +25,9 @@ at+qIxUCMG1mihDK1A3UT82NQz60imOlM27jbdoXt2QfyFMm+YhidDkLF1vLUagM
 -----END CERTIFICATE-----
 `
 
-// AppleRoots is the pool an App Store chain must end at in every deployment: Apple Root CA - G3 alone. Tests pass a
-// root of their own instead.
-func AppleRoots() *x509.CertPool {
+// LoadAppleRoots returns the pool an App Store chain must end at in every deployment: Apple Root CA - G3 alone. Tests
+// pass a root of their own instead.
+func LoadAppleRoots() *x509.CertPool {
 	pool := x509.NewCertPool()
 	if !pool.AppendCertsFromPEM([]byte(appleRootG3)) {
 		panic("billing: Apple Root CA - G3 does not parse")

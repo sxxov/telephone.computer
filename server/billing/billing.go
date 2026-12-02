@@ -53,7 +53,8 @@ type fact struct {
 	// appAccountToken, Play's obfuscatedExternalAccountId. Empty when the app named no one, for a subscription bought
 	// outside it.
 	user string
-	// product is the store's product id: Apple's, or Play's subscription product and base plan, "<product>/<base plan>".
+	// product is the store's product id: Apple's, or Play's subscription product and base plan, "<product>/<base
+	// plan>".
 	product string
 	// plan is the plan product pays for, as STORE_PRODUCTS lists it: the server's reading, not the store's, unspecified
 	// until the service finds the product among those it sells.
@@ -69,8 +70,8 @@ type fact struct {
 	replaces string
 }
 
-// paying reports whether a state gives access while its period lasts.
-func paying(s apiv1.SubscriptionStatus) bool {
+// isPaying reports whether a state gives access while its period lasts.
+func isPaying(s apiv1.SubscriptionStatus) bool {
 	return s == apiv1.SubscriptionStatus_SUBSCRIPTION_STATUS_ACTIVE ||
 		s == apiv1.SubscriptionStatus_SUBSCRIPTION_STATUS_GRACE
 }
@@ -78,18 +79,19 @@ func paying(s apiv1.SubscriptionStatus) bool {
 // settle is f as of now: a subscription whose store still calls it paying once its period is over has lapsed, and one
 // that stopped paying gives no access past the moment the store said so.
 func settle(f fact, now time.Time) fact {
-	if paying(f.state) && !f.accessUntil.After(now) {
+	if isPaying(f.state) && !f.accessUntil.After(now) {
 		f.state = apiv1.SubscriptionStatus_SUBSCRIPTION_STATUS_LAPSED
 	}
-	if !paying(f.state) && f.accessUntil.After(f.at) {
+	if !isPaying(f.state) && f.accessUntil.After(f.at) {
 		f.accessUntil = f.at
 	}
 	return f
 }
 
-// monthBefore is the same day and time one month before t, in UTC, or that month's last day when it has no such day:
-// when a monthly period ending at t began, which Google does not say, and Apple says only through a purchase date.
-func monthBefore(t time.Time) time.Time {
+// findMonthBefore returns the same day and time one month before t, in UTC, or that month's last day when it has no
+// such day: when a monthly period ending at t began, which Google does not say, and Apple says only through a purchase
+// date.
+func findMonthBefore(t time.Time) time.Time {
 	t = t.UTC()
 	year, month, day := t.Date()
 	first := time.Date(year, month-1, 1, t.Hour(), t.Minute(), t.Second(), t.Nanosecond(), time.UTC)
@@ -97,23 +99,23 @@ func monthBefore(t time.Time) time.Time {
 	return first.AddDate(0, 0, min(day, last)-1)
 }
 
-// earlier is the earlier of a and b; later the later.
-func earlier(a, b time.Time) time.Time {
+// pickEarlier returns the earlier of a and b; pickLater the later.
+func pickEarlier(a, b time.Time) time.Time {
 	if b.Before(a) {
 		return b
 	}
 	return a
 }
 
-func later(a, b time.Time) time.Time {
+func pickLater(a, b time.Time) time.Time {
 	if b.After(a) {
 		return b
 	}
 	return a
 }
 
-// millis is a store's time in Unix milliseconds as a time, the zero time for 0, which a store sends for none.
-func millis(ms int64) time.Time {
+// parseMillis returns a store's time in Unix milliseconds as a time, the zero time for 0, which a store sends for none.
+func parseMillis(ms int64) time.Time {
 	if ms == 0 {
 		return time.Time{}
 	}
@@ -166,7 +168,7 @@ func (s *Service) Recheck(ctx context.Context, _ string, payload []byte) error {
 		return nil
 	case err != nil:
 		return err
-	case !paying(row.Status) || row.AccessUntil > now.UnixMilli():
+	case !isPaying(row.Status) || row.AccessUntil > now.UnixMilli():
 		return nil
 	}
 	f, found, err := s.readCurrent(ctx, row, now)
@@ -211,9 +213,9 @@ func entitle(ctx context.Context, tx *sql.Tx, space string, now time.Time) (bool
 func (s *Service) readCurrent(ctx context.Context, row billingdb.StoreSubscription, now time.Time) (fact, bool, error) {
 	switch {
 	case row.Store == apiv1.Store_STORE_APP_STORE && s.apple != nil:
-		return s.appleCurrent(ctx, row.Ref, now)
+		return s.fetchAppleCurrent(ctx, row.Ref, now)
 	case row.Store == apiv1.Store_STORE_GOOGLE_PLAY && s.play != nil:
-		f, found, err := s.playCurrent(ctx, row.Ref, apiv1.SubscriptionStatus_SUBSCRIPTION_STATUS_UNSPECIFIED, now)
+		f, found, err := s.fetchPlayCurrent(ctx, row.Ref, apiv1.SubscriptionStatus_SUBSCRIPTION_STATUS_UNSPECIFIED, now)
 		if errors.Is(err, ErrPending) {
 			return fact{}, false, nil
 		}

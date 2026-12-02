@@ -59,9 +59,9 @@ type appleAnswer struct {
 	OriginalTransactionID string `json:"originalTransactionId"`
 }
 
-// status is Apple's answer for the subscription original names, from production or else the sandbox, and false
-// when neither knows it.
-func (a *appStoreAPI) status(ctx context.Context, original string) (appleAnswer, bool, error) {
+// fetchStatus returns Apple's answer for the subscription original names, from production or else the sandbox, and
+// false when neither knows it.
+func (a *appStoreAPI) fetchStatus(ctx context.Context, original string) (appleAnswer, bool, error) {
 	for _, host := range []string{AppStoreProduction, AppStoreSandbox} {
 		answer, found, err := a.ask(ctx, host, original)
 		if err != nil || found {
@@ -72,7 +72,7 @@ func (a *appStoreAPI) status(ctx context.Context, original string) (appleAnswer,
 }
 
 func (a *appStoreAPI) ask(ctx context.Context, host, original string) (appleAnswer, bool, error) {
-	token, err := a.token(time.Now())
+	token, err := a.signToken(time.Now())
 	if err != nil {
 		return appleAnswer{}, false, err
 	}
@@ -104,9 +104,9 @@ func (a *appStoreAPI) ask(ctx context.Context, host, original string) (appleAnsw
 	return appleAnswer{}, false, nil
 }
 
-// token is the App Store Server API's bearer token at now: a JWT the App Store Connect key signs (ES256), naming the
-// key, its issuer and the app.
-func (a *appStoreAPI) token(now time.Time) (string, error) {
+// signToken returns the App Store Server API's bearer token at now: a JWT the App Store Connect key signs (ES256),
+// naming the key, its issuer and the app.
+func (a *appStoreAPI) signToken(now time.Time) (string, error) {
 	key, err := parseKey[*ecdsa.PrivateKey](a.key)
 	if err != nil {
 		return "", err

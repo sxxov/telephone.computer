@@ -32,8 +32,8 @@ type Service struct {
 	control  *database.File
 	products config.StoreProducts
 	logger   *slog.Logger
-	// apple and appStore read the App Store, nil while it is off; play, playAPI and pushes read Google Play, nil
-	// while it is off.
+	// apple and makeAppStorePurchase read the App Store, nil while it is off; play, playAPI and pushes read Google
+	// Play, nil while it is off.
 	apple    *apple
 	appStore *appStoreAPI
 	play     *googlePlayClient
@@ -41,7 +41,7 @@ type Service struct {
 	pushes   *oidc.Pushes
 }
 
-// New returns the Service for the stores cfg turns on. It trusts roots as the App Store's (AppleRoots, or a test's
+// New returns the Service for the stores cfg turns on. It trusts roots as the App Store's (LoadAppleRoots, or a test's
 // own), checks Play's pushes with tokens' copy of Google's keys (oidc.Checker's Pushes), calls the stores' APIs
 // through client, and logs through logger.
 func New(cfg config.StoreBilling, control *database.File, tokens *oidc.Checker, roots *x509.CertPool, client *http.Client,
@@ -65,9 +65,9 @@ func (s *Service) VerifyPurchase(ctx context.Context, req apiv1server.VerifyPurc
 	*apiv1.VerifyPurchaseResponse, error,
 ) {
 	user := session.CallerOf(ctx).User
-	f, err := s.purchase(ctx, req.Purchase, user)
+	f, err := s.checkPurchase(ctx, req.Purchase, user)
 	if err != nil {
-		return nil, s.refusal(ctx, err)
+		return nil, s.refuse(ctx, err)
 	}
 	var row billingdb.StoreSubscription
 	err = s.control.Write(ctx, func(tx *sql.Tx) error {
@@ -85,9 +85,9 @@ func (s *Service) VerifyPurchase(ctx context.Context, req apiv1server.VerifyPurc
 		return recordLink(ctx, tx, &row, req.SpaceId, now)
 	})
 	if err != nil {
-		return nil, s.refusal(ctx, err)
+		return nil, s.refuse(ctx, err)
 	}
-	return &apiv1.VerifyPurchaseResponse{Subscription: view(row)}, nil
+	return &apiv1.VerifyPurchaseResponse{Subscription: buildSubscription(row)}, nil
 }
 
 // Restore checks each purchase with its store and records what it says, linking none to a Space.
@@ -95,10 +95,10 @@ func (s *Service) Restore(ctx context.Context, req apiv1server.RestoreRequest) (
 	user := session.CallerOf(ctx).User
 	res := &apiv1.RestoreResponse{}
 	for _, p := range req.Purchases {
-		f, err := s.purchase(ctx, p, user)
+		f, err := s.checkPurchase(ctx, p, user)
 		switch {
 		case errors.Is(err, ErrStoreUnavailable):
-			return nil, s.refusal(ctx, err)
+			return nil, s.refuse(ctx, err)
 		case err != nil:
 			continue // not the caller's, or nothing to restore
 		}
@@ -110,24 +110,24 @@ func (s *Service) Restore(ctx context.Context, req apiv1server.RestoreRequest) (
 			return nil, err
 		}
 		if row.UserID == user {
-			res.Subscriptions = append(res.Subscriptions, view(row))
+			res.Subscriptions = append(res.Subscriptions, buildSubscription(row))
 		}
 	}
 	return res, nil
 }
 
-// purchase is what the store says now of a purchase the app sent: user's subscription to a product the server sells,
-// with the plan it pays for, or why not.
-func (s *Service) purchase(ctx context.Context, p apiv1server.Purchase, user string) (fact, error) {
+// checkPurchase returns what the store says now of a purchase the app sent: user's subscription to a product the server
+// sells, with the plan it pays for, or why not.
+func (s *Service) checkPurchase(ctx context.Context, p apiv1server.Purchase, user string) (fact, error) {
 	now := time.Now()
 	var f fact
 	var err error
 	switch {
 	case p.Store == apiv1.Store_STORE_APP_STORE && s.apple != nil:
-		f, err = s.appleProof(ctx, p.Proof, now)
+		f, err = s.checkAppleProof(ctx, p.Proof, now)
 	case p.Store == apiv1.Store_STORE_GOOGLE_PLAY && s.play != nil:
 		var found bool
-		if f, found, err = s.playCurrent(ctx, p.Proof, apiv1.SubscriptionStatus_SUBSCRIPTION_STATUS_UNSPECIFIED,
+		if f, found, err = s.fetchPlayCurrent(ctx, p.Proof, apiv1.SubscriptionStatus_SUBSCRIPTION_STATUS_UNSPECIFIED,
 			now); err == nil && !found {
 			err = errUnknown
 		}
@@ -147,16 +147,16 @@ func (s *Service) purchase(ctx context.Context, p apiv1server.Purchase, user str
 	return f, nil
 }
 
-// appleProof is what a transaction the app sent says, or what Apple says of its subscription now, when Apple
+// checkAppleProof returns what a transaction the app sent says, or what Apple says of its subscription now, when Apple
 // answers: Apple knows of a refund or a lapse since the app's copy. Apple out of reach leaves the app's copy, which
 // Apple signed, to decide, as v1 did.
-func (s *Service) appleProof(ctx context.Context, proof string, now time.Time) (fact, error) {
-	t, r, err := s.apple.transaction(proof, "", now)
+func (s *Service) checkAppleProof(ctx context.Context, proof string, now time.Time) (fact, error) {
+	t, r, err := s.apple.verifyTransaction(proof, "", now)
 	if err != nil {
 		return fact{}, err
 	}
-	f := appleFact(t, r, 0, "", "", millis(t.SignedDate), now)
-	fresh, found, err := s.appleCurrent(ctx, t.OriginalTransactionID, now)
+	f := deriveAppleFact(t, r, 0, "", "", parseMillis(t.SignedDate), now)
+	fresh, found, err := s.fetchAppleCurrent(ctx, t.OriginalTransactionID, now)
 	switch {
 	case err != nil:
 		s.logger.WarnContext(ctx, "app store unreachable, its signed transaction decides",
@@ -167,24 +167,24 @@ func (s *Service) appleProof(ctx context.Context, proof string, now time.Time) (
 	return f, nil
 }
 
-// appleCurrent is what the App Store Server API says now of the subscription original names, and false when Apple
-// knows none. An answer whose records do not pass Apple's checks is ErrStoreUnavailable, asked again later.
-func (s *Service) appleCurrent(ctx context.Context, original string, now time.Time) (fact, bool, error) {
-	answer, found, err := s.appStore.status(ctx, original)
+// fetchAppleCurrent returns what the App Store Server API says now of the subscription original names, and false when
+// Apple knows none. An answer whose records do not pass Apple's checks is ErrStoreUnavailable, asked again later.
+func (s *Service) fetchAppleCurrent(ctx context.Context, original string, now time.Time) (fact, bool, error) {
+	answer, found, err := s.appStore.fetchStatus(ctx, original)
 	if err != nil || !found {
 		return fact{}, false, err
 	}
-	t, r, err := s.apple.transaction(answer.SignedTransactionInfo, answer.SignedRenewalInfo, now)
+	t, r, err := s.apple.verifyTransaction(answer.SignedTransactionInfo, answer.SignedRenewalInfo, now)
 	if err != nil {
 		return fact{}, false, fmt.Errorf("%w: its answer does not pass: %w", ErrStoreUnavailable, err)
 	}
-	return appleFact(t, r, answer.Status, "", "", millis(t.SignedDate), now), true, nil
+	return deriveAppleFact(t, r, answer.Status, "", "", parseMillis(t.SignedDate), now), true, nil
 }
 
-// playCurrent is what the Play Developer API says now of the purchase under token, with override imposed unless
-// unspecified, and false when Play knows none. An answer not of its shape is ErrStoreUnavailable; one whose payment
-// is pending is ErrPending.
-func (s *Service) playCurrent(ctx context.Context, token string, override apiv1.SubscriptionStatus, now time.Time) (
+// fetchPlayCurrent returns what the Play Developer API says now of the purchase under token, with override imposed
+// unless unspecified, and false when Play knows none. An answer not of its shape is ErrStoreUnavailable; one whose
+// payment is pending is ErrPending.
+func (s *Service) fetchPlayCurrent(ctx context.Context, token string, override apiv1.SubscriptionStatus, now time.Time) (
 	fact, bool, error,
 ) {
 	body, found, err := s.playAPI.readPurchase(ctx, token)
@@ -209,19 +209,19 @@ func (s *Service) plan(f fact) (apiv1.Plan, bool) {
 	return plan, ok
 }
 
-// view is a subscription as its payer sees it.
-func view(row billingdb.StoreSubscription) *apiv1.Subscription {
+// buildSubscription builds a subscription as its payer sees it.
+func buildSubscription(row billingdb.StoreSubscription) *apiv1.Subscription {
 	return &apiv1.Subscription{
 		Store: row.Store, Plan: row.Plan, Status: row.Status,
 		AccessUntil: timestamppb.New(time.UnixMilli(row.AccessUntil)), SpaceId: row.SpaceID.String,
 	}
 }
 
-// refusal is err as the call answers it: the reason it is, alone, whose text the client reads, so nothing a store or
-// the network said reaches it. A store out of reach is Unavailable, and logged with what failed; a purchase that
-// cannot pay for the Space yet or any more FailedPrecondition; one that does not pass InvalidArgument. authz's
-// refusals and the database's errors are as they are.
-func (s *Service) refusal(ctx context.Context, err error) error {
+// refuse returns err as the call answers it: the reason it is, alone, whose text the client reads, so nothing a store
+// or the network said reaches it. A store out of reach is Unavailable, and logged with what failed; a purchase that
+// cannot pay for the Space yet or any more FailedPrecondition; one that does not pass InvalidArgument. authz's refusals
+// and the database's errors are as they are.
+func (s *Service) refuse(ctx context.Context, err error) error {
 	switch {
 	case errors.Is(err, ErrStoreUnavailable):
 		s.logger.WarnContext(ctx, "store out of reach", logging.Attr.Err(err))

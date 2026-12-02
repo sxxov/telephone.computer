@@ -98,8 +98,8 @@ func certify(name string, since, until time.Time, ca bool, marks []pkix.Extensio
 	return x509.ParseCertificate(der)
 }
 
-// Roots is a pool of the chain's root alone, which a test's server trusts in place of Apple's.
-func (c *AppleChain) Roots() *x509.CertPool {
+// BuildRoots builds a pool of the chain's root alone, which a test's server trusts in place of Apple's.
+func (c *AppleChain) BuildRoots() *x509.CertPool {
 	pool := x509.NewCertPool()
 	pool.AddCert(c.Root)
 	return pool
@@ -133,9 +133,10 @@ func (c *AppleChain) SignWith(alg jose.SignatureAlgorithm, key any, payload any)
 	return jws.CompactSerialize()
 }
 
-// AppleTransaction is a JWSTransactionDecodedPayload of an auto-renewable subscription to product, for bundle, bought
-// by the app for user, which Apple signed at signed and which renews at expires; tests change what each case needs.
-func AppleTransaction(bundle, original, product, user string, purchased, expires, signed time.Time) map[string]any {
+// MakeAppleTransaction returns a JWSTransactionDecodedPayload of an auto-renewable subscription to product, for bundle,
+// bought by the app for user, which Apple signed at signed and which renews at expires; tests change what each case
+// needs.
+func MakeAppleTransaction(bundle, original, product, user string, purchased, expires, signed time.Time) map[string]any {
 	return map[string]any{
 		"transactionId": original + "-" + product, "originalTransactionId": original, "bundleId": bundle,
 		"productId": product, "type": "Auto-Renewable Subscription", "environment": "Production",
@@ -144,9 +145,9 @@ func AppleTransaction(bundle, original, product, user string, purchased, expires
 	}
 }
 
-// AppleNotification is a responseBodyV2DecodedPayload of kind and subtype, with id, signed at signed, carrying the
-// signed transaction and renewal records (either may be empty) and Apple's status (0 for none).
-func AppleNotification(id, kind, subtype string, signed time.Time, transaction, renewal string, status int) map[string]any {
+// MakeAppleNotification returns a responseBodyV2DecodedPayload of kind and subtype, with id, signed at signed, carrying
+// the signed transaction and renewal records (either may be empty) and Apple's status (0 for none).
+func MakeAppleNotification(id, kind, subtype string, signed time.Time, transaction, renewal string, status int) map[string]any {
 	data := map[string]any{"environment": "Production"}
 	if transaction != "" {
 		data["signedTransactionInfo"] = transaction
@@ -182,18 +183,18 @@ func PushBody(id string, notification map[string]any) ([]byte, error) {
 	})
 }
 
-// PlayChanged is a developer notification for pkg that the subscription under token changed, as notification type
-// kind (4 purchased, 2 renewed, 3 cancelled, 12 revoked, 13 expired, and so on).
-func PlayChanged(pkg, token string, kind int) map[string]any {
+// MakePlayChange returns a developer notification for pkg that the subscription under token changed, as notification
+// type kind (4 purchased, 2 renewed, 3 cancelled, 12 revoked, 13 expired, and so on).
+func MakePlayChange(pkg, token string, kind int) map[string]any {
 	return map[string]any{
 		"version": "1.0", "packageName": pkg, "eventTimeMillis": "1906545600000",
 		"subscriptionNotification": map[string]any{"version": "1.0", "notificationType": kind, "purchaseToken": token},
 	}
 }
 
-// PlayPurchase is a SubscriptionPurchaseV2 of base plan base of product, in state, which ends at expires, bought by
-// the app for user.
-func PlayPurchase(state, product, base, user string, expires time.Time) map[string]any {
+// MakePlayPurchase returns a SubscriptionPurchaseV2 of base plan base of product, in state, which ends at expires,
+// bought by the app for user.
+func MakePlayPurchase(state, product, base, user string, expires time.Time) map[string]any {
 	return map[string]any{
 		"kind": "androidpublisher#subscriptionPurchaseV2", "regionCode": "MY", "subscriptionState": state,
 		"latestOrderId": "GPA.0000-0000-0000-00000", "acknowledgementState": "ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED",

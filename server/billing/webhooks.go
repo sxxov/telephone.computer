@@ -36,11 +36,11 @@ const (
 	GoogleWebhookRoute logging.Name = "POST " + GoogleWebhookPath
 )
 
-// AppleWebhook serves AppleRoute, an App Store Server Notification v2. It answers 200 once the notification
+// ServeAppleWebhook serves AppleRoute, an App Store Server Notification v2. It answers 200 once the notification
 // is applied, or when it changes nothing here, so Apple sends it no more; 400 for a body that is not one, 413 for one
 // over WebhookBytesMax, 401 for one Apple did not sign; and 503 while the App Store is off or control.db cannot take
 // it, which Apple sends again later.
-func (s *Service) AppleWebhook(w http.ResponseWriter, r *http.Request) {
+func (s *Service) ServeAppleWebhook(w http.ResponseWriter, r *http.Request) {
 	const store = apiv1.Store_STORE_APP_STORE
 	if s.apple == nil {
 		s.answer(r.Context(), w, store, http.StatusServiceUnavailable, errStoreOff)
@@ -58,7 +58,7 @@ func (s *Service) AppleWebhook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := time.Now()
-	n, err := s.apple.notification(payload.SignedPayload, now)
+	n, err := s.apple.verifyNotification(payload.SignedPayload, now)
 	switch {
 	case errors.Is(err, ErrChain) || errors.Is(err, ErrSignature) || errors.Is(err, ErrFuture):
 		s.answer(r.Context(), w, store, http.StatusUnauthorized, err)
@@ -74,10 +74,10 @@ func (s *Service) AppleWebhook(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// GoogleWebhook serves GoogleRoute, a Pub/Sub push of a Play Real-time Developer Notification. It answers
-// as AppleWebhook does, 401 for a push without Pub/Sub's token for the subscription, and 503 too while Google's keys,
+// ServeGoogleWebhook serves GoogleRoute, a Pub/Sub push of a Play Real-time Developer Notification. It answers as
+// ServeAppleWebhook does, 401 for a push without Pub/Sub's token for the subscription, and 503 too while Google's keys,
 // or the Play Developer API that the purchase is read from, are out of reach; Pub/Sub pushes it again later.
-func (s *Service) GoogleWebhook(w http.ResponseWriter, r *http.Request) {
+func (s *Service) ServeGoogleWebhook(w http.ResponseWriter, r *http.Request) {
 	const store = apiv1.Store_STORE_GOOGLE_PLAY
 	ctx := r.Context()
 	if s.play == nil {
@@ -100,7 +100,7 @@ func (s *Service) GoogleWebhook(w http.ResponseWriter, r *http.Request) {
 	}
 	c, err := s.play.parseNotification(body)
 	if err != nil || !c.ok {
-		s.answer(ctx, w, store, statusOf(err), err)
+		s.answer(ctx, w, store, chooseStatus(err), err)
 		return
 	}
 	var seen bool
@@ -108,10 +108,10 @@ func (s *Service) GoogleWebhook(w http.ResponseWriter, r *http.Request) {
 		seen, err = billingdb.New(tx).StoreEventSeen(ctx, billingdb.StoreEventSeenParams{Store: store, ID: c.id})
 		return err
 	}); err != nil || seen {
-		s.answer(ctx, w, store, statusOf(err), err) // a redelivery costs no call to Play
+		s.answer(ctx, w, store, chooseStatus(err), err) // a redelivery costs no call to Play
 		return
 	}
-	f, found, err := s.playCurrent(ctx, c.token, c.override, now)
+	f, found, err := s.fetchPlayCurrent(ctx, c.token, c.override, now)
 	switch {
 	case errors.Is(err, ErrPending) || err == nil && !found:
 		s.answer(ctx, w, store, http.StatusOK, err) // Play notifies again once there is a subscription to apply
@@ -144,7 +144,7 @@ func (s *Service) apply(ctx context.Context, id string, f fact, now time.Time) (
 		}
 		return q.ForgetStoreEvents(ctx, now.Add(-eventsKept).UnixMilli())
 	})
-	return statusOf(err), err
+	return chooseStatus(err), err
 }
 
 // read reads a webhook's body, which its route bounds at WebhookBytesMax, and the status that refuses it, or 0: 413 for
@@ -161,9 +161,9 @@ func read(r *http.Request) ([]byte, int) {
 	return body, 0
 }
 
-// statusOf is the status a webhook answers after err: 200 for none, 400 for a body that is not the store's shape, and
-// 503 for any other, control.db's, which the store sends again later.
-func statusOf(err error) int {
+// chooseStatus returns the status a webhook answers after err: 200 for none, 400 for a body that is not the store's
+// shape, and 503 for any other, control.db's, which the store sends again later.
+func chooseStatus(err error) int {
 	switch {
 	case err == nil:
 		return http.StatusOK

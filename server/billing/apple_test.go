@@ -33,7 +33,7 @@ var (
 	expired = now.Add(-24 * time.Hour)
 )
 
-func mustChain(since, until time.Time, unmarked bool) *AppleChain {
+func makeChain(since, until time.Time, unmarked bool) *AppleChain {
 	c, err := NewAppleChain(since, until, unmarked)
 	if err != nil {
 		panic(err)
@@ -42,9 +42,9 @@ func mustChain(since, until time.Time, unmarked bool) *AppleChain {
 }
 
 // trusted signs as the App Store does in the cases; untrusted's root is not the server's.
-var trusted, untrusted = mustChain(ChainSince, ChainUntil, false), mustChain(ChainSince, ChainUntil, false)
+var trusted, untrusted = makeChain(ChainSince, ChainUntil, false), makeChain(ChainSince, ChainUntil, false)
 
-func mustSign(c *AppleChain, payload any) string {
+func signPayload(c *AppleChain, payload any) string {
 	token, err := c.Sign(payload)
 	if err != nil {
 		panic(err)
@@ -52,7 +52,7 @@ func mustSign(c *AppleChain, payload any) string {
 	return token
 }
 
-func server() apple { return apple{bundleID: bundle, roots: trusted.Roots()} }
+func newApple() apple { return apple{bundleID: bundle, roots: trusted.BuildRoots()} }
 
 // The server trusts Apple Root CA - G3 alone, byte for byte as Apple publishes it.
 func TestAppleRootIsAppleRootCAG3(t *testing.T) {
@@ -68,7 +68,7 @@ func TestAppleRootIsAppleRootCAG3(t *testing.T) {
 	if got != want || cert.Subject.CommonName != "Apple Root CA - G3" {
 		t.Errorf("the root is %s (%s), want Apple Root CA - G3, %s", cert.Subject.CommonName, got, want)
 	}
-	if !AppleRoots().Equal(func() *x509.CertPool { p := x509.NewCertPool(); p.AddCert(cert); return p }()) {
+	if !LoadAppleRoots().Equal(func() *x509.CertPool { p := x509.NewCertPool(); p.AddCert(cert); return p }()) {
 		t.Error("AppleRoots holds more or other than Apple Root CA - G3")
 	}
 }
@@ -76,14 +76,14 @@ func TestAppleRootIsAppleRootCAG3(t *testing.T) {
 // A record passes only when Apple's chain, as of when it was signed, and its signature both hold.
 func TestAppleRecordsPassOnlyWithTheAppStoresChainAndSignature(t *testing.T) {
 	t.Parallel()
-	tx := AppleTransaction(bundle, original, product, payer, bought, renews, now)
+	tx := MakeAppleTransaction(bundle, original, product, payer, bought, renews, now)
 	forged, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
 	// A chain whose certificates expired before now still proves a record signed while they were valid.
-	lapsed := mustChain(ChainSince, now.Add(-time.Hour), false)
-	signedThen := AppleTransaction(bundle, original, product, payer, bought, renews, now.Add(-2*time.Hour))
+	lapsed := makeChain(ChainSince, now.Add(-time.Hour), false)
+	signedThen := MakeAppleTransaction(bundle, original, product, payer, bought, renews, now.Add(-2*time.Hour))
 	sign := func(c *AppleChain, alg jose.SignatureAlgorithm, key any, payload any) string {
 		token, err := c.SignWith(alg, key, payload)
 		if err != nil {
@@ -91,8 +91,8 @@ func TestAppleRecordsPassOnlyWithTheAppStoresChainAndSignature(t *testing.T) {
 		}
 		return token
 	}
-	ahead := AppleTransaction(bundle, original, product, payer, bought, renews, now.Add(skew+time.Second))
-	unmarked := mustChain(ChainSince, ChainUntil, true)
+	ahead := MakeAppleTransaction(bundle, original, product, payer, bought, renews, now.Add(skew+time.Second))
+	unmarked := makeChain(ChainSince, ChainUntil, true)
 	key := []byte(strings.Repeat("k", 32))
 	for name, c := range map[string]struct {
 		// root is the chain whose root the server trusts.
@@ -100,20 +100,20 @@ func TestAppleRecordsPassOnlyWithTheAppStoresChainAndSignature(t *testing.T) {
 		token string
 		want  error
 	}{
-		"signed by the App Store":                   {trusted, mustSign(trusted, tx), nil},
-		"signed while a since-expired chain held":   {lapsed, mustSign(lapsed, signedThen), nil},
-		"signed once the chain had expired":         {lapsed, mustSign(lapsed, tx), ErrChain},
-		"a chain ending at another root":            {trusted, mustSign(untrusted, tx), ErrChain},
-		"a chain without Apple's markers":           {unmarked, mustSign(unmarked, tx), ErrChain},
+		"signed by the App Store":                   {trusted, signPayload(trusted, tx), nil},
+		"signed while a since-expired chain held":   {lapsed, signPayload(lapsed, signedThen), nil},
+		"signed once the chain had expired":         {lapsed, signPayload(lapsed, tx), ErrChain},
+		"a chain ending at another root":            {trusted, signPayload(untrusted, tx), ErrChain},
+		"a chain without Apple's markers":           {unmarked, signPayload(unmarked, tx), ErrChain},
 		"signed by a key the leaf does not certify": {trusted, sign(trusted, jose.ES256, forged, tx), ErrSignature},
 		"signed with another algorithm":             {trusted, sign(trusted, jose.HS256, key, tx), ErrMalformed},
-		"dated ahead of the clock":                  {trusted, mustSign(trusted, ahead), ErrFuture},
+		"dated ahead of the clock":                  {trusted, signPayload(trusted, ahead), ErrFuture},
 		"not a JWS":                                 {trusted, "not.a.jws", ErrMalformed},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			var got appleTransaction
-			check := apple{bundleID: bundle, roots: c.root.Roots()}
+			check := apple{bundleID: bundle, roots: c.root.BuildRoots()}
 			if err := check.verify(c.token, now, &got); !errors.Is(err, c.want) {
 				t.Fatalf("verify: %v, want %v", err, c.want)
 			}
@@ -128,7 +128,7 @@ func TestAppleRecordsPassOnlyWithTheAppStoresChainAndSignature(t *testing.T) {
 func TestAppleTransactionsAreThisAppsSubscriptions(t *testing.T) {
 	t.Parallel()
 	with := func(key string, value any) map[string]any {
-		tx := AppleTransaction(bundle, original, product, payer, bought, renews, now)
+		tx := MakeAppleTransaction(bundle, original, product, payer, bought, renews, now)
 		tx[key] = value
 		return tx
 	}
@@ -145,7 +145,7 @@ func TestAppleTransactionsAreThisAppsSubscriptions(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			if _, _, err := server().transaction(mustSign(trusted, c.tx), "", now); !errors.Is(err, c.want) {
+			if _, _, err := newApple().verifyTransaction(signPayload(trusted, c.tx), "", now); !errors.Is(err, c.want) {
 				t.Errorf("transaction: %v, want %v", err, c.want)
 			}
 		})
@@ -192,19 +192,19 @@ func TestAppleStatesGiveTheirAccess(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			tx := AppleTransaction(bundle, original, product, payer, bought, c.expires, now)
+			tx := MakeAppleTransaction(bundle, original, product, payer, bought, c.expires, now)
 			if !c.revokedAt.IsZero() {
 				tx["revocationDate"] = c.revokedAt.UnixMilli()
 			}
 			renewal := ""
 			if !c.grace.IsZero() {
-				renewal = mustSign(trusted, map[string]any{
+				renewal = signPayload(trusted, map[string]any{
 					"originalTransactionId": original, "gracePeriodExpiresDate": c.grace.UnixMilli(),
 					"signedDate": now.UnixMilli(), "autoRenewProductId": product, "autoRenewStatus": 1,
 				})
 			}
-			payload := AppleNotification("n-1", c.kind, c.subtype, now, mustSign(trusted, tx), renewal, c.status)
-			n, err := server().notification(mustSign(trusted, payload), now)
+			payload := MakeAppleNotification("n-1", c.kind, c.subtype, now, signPayload(trusted, tx), renewal, c.status)
+			n, err := newApple().verifyNotification(signPayload(trusted, payload), now)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -224,26 +224,26 @@ func TestAppleStatesGiveTheirAccess(t *testing.T) {
 // changes nothing; a malformed one is refused.
 func TestAppleNotificationsWithoutOurSubscriptionGiveNoFact(t *testing.T) {
 	t.Parallel()
-	other := AppleTransaction("com.example.other", original, product, payer, bought, renews, now)
-	consumable := AppleTransaction(bundle, original, "coins", payer, bought, renews, now)
+	other := MakeAppleTransaction("com.example.other", original, product, payer, bought, renews, now)
+	consumable := MakeAppleTransaction(bundle, original, "coins", payer, bought, renews, now)
 	consumable["type"] = "Consumable"
 	for name, c := range map[string]struct {
 		payload map[string]any
 		want    error
 	}{
-		"a test":         {AppleNotification("n-1", "TEST", "", now, "", "", 0), nil},
-		"another app's":  {AppleNotification("n-1", "SUBSCRIBED", "", now, mustSign(trusted, other), "", 1), nil},
-		"a consumable's": {AppleNotification("n-1", "REFUND", "", now, mustSign(trusted, consumable), "", 0), nil},
-		"no id":          {AppleNotification("", "TEST", "", now, "", "", 0), ErrMalformed},
+		"a test":         {MakeAppleNotification("n-1", "TEST", "", now, "", "", 0), nil},
+		"another app's":  {MakeAppleNotification("n-1", "SUBSCRIBED", "", now, signPayload(trusted, other), "", 1), nil},
+		"a consumable's": {MakeAppleNotification("n-1", "REFUND", "", now, signPayload(trusted, consumable), "", 0), nil},
+		"no id":          {MakeAppleNotification("", "TEST", "", now, "", "", 0), ErrMalformed},
 		"a forged transaction inside": {
-			AppleNotification("n-1", "SUBSCRIBED", "", now,
-				mustSign(untrusted, AppleTransaction(bundle, original, product, payer, bought, renews, now)), "", 1),
+			MakeAppleNotification("n-1", "SUBSCRIBED", "", now,
+				signPayload(untrusted, MakeAppleTransaction(bundle, original, product, payer, bought, renews, now)), "", 1),
 			ErrChain,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			n, err := server().notification(mustSign(trusted, c.payload), now)
+			n, err := newApple().verifyNotification(signPayload(trusted, c.payload), now)
 			if !errors.Is(err, c.want) || n.ok {
 				t.Errorf("notification: %+v, %v, want no fact and %v", n, err, c.want)
 			}
@@ -269,15 +269,15 @@ func TestApplePeriodsStartAtThePurchase(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			tx := AppleTransaction(bundle, original, product, payer, c.purchased, ends, now)
+			tx := MakeAppleTransaction(bundle, original, product, payer, c.purchased, ends, now)
 			if c.purchased.IsZero() {
 				delete(tx, "purchaseDate")
 			}
-			got, renewal, err := server().transaction(mustSign(trusted, tx), "", now)
+			got, renewal, err := newApple().verifyTransaction(signPayload(trusted, tx), "", now)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if f := appleFact(got, renewal, appleActive, "", "", now, now); !f.periodStart.Equal(c.want) {
+			if f := deriveAppleFact(got, renewal, appleActive, "", "", now, now); !f.periodStart.Equal(c.want) {
 				t.Errorf("the period starts %v, want %v", f.periodStart, c.want)
 			}
 		})

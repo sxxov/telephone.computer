@@ -85,15 +85,15 @@ func TestErasingAnAccountLeavesNoCopyOfItsPurchaseToken(t *testing.T) {
 				later := start.Add(time.Hour + deferred.Interval)
 				path := filepath.Join(t.TempDir(), "control.db")
 				exchanges := []stub.Exchange{
-					tokenExchange(start, "ya29.a"),
-					purchaseRead(secretToken, 200, playBody("SUBSCRIPTION_STATE_ACTIVE", "team", ana, start.Add(time.Hour), nil)),
+					answerTokenExchange(start, "ya29.a"),
+					answerPurchaseRead(secretToken, 200, buildPlayBody("SUBSCRIPTION_STATE_ACTIVE", "team", ana, start.Add(time.Hour), nil)),
 				}
 				if tc.status != 0 {
 					body := ""
 					if tc.status == http.StatusOK {
-						body = playBody("SUBSCRIPTION_STATE_ACTIVE", "team", ana, start.Add(time.Hour+month), nil)
+						body = buildPlayBody("SUBSCRIPTION_STATE_ACTIVE", "team", ana, start.Add(time.Hour+month), nil)
 					}
-					exchanges = append(exchanges, tokenExchange(later, "ya29.b"), purchaseRead(secretToken, tc.status, body))
+					exchanges = append(exchanges, answerTokenExchange(later, "ya29.b"), answerPurchaseRead(secretToken, tc.status, body))
 				}
 				client := &erasing{next: stub.New(t, exchanges...).Transport, inFlight: tc.inFlight}
 				b, err := newBench(t.Context(), func() *database.File {
@@ -110,7 +110,7 @@ func TestErasingAnAccountLeavesNoCopyOfItsPurchaseToken(t *testing.T) {
 				wal, _ := store.ListSideFiles(path)
 				client.erase = erase(t, b, wal, tc.status != 0)
 				if _, err := b.s.VerifyPurchase(b.ana, apiv1server.VerifyPurchaseRequest{
-					SpaceId: family, Purchase: googlePlay(secretToken),
+					SpaceId: family, Purchase: makeGooglePurchase(secretToken),
 				}); err != nil {
 					t.Fatal(err)
 				}
@@ -142,7 +142,7 @@ func TestErasingAnAccountLeavesNoCopyOfItsPurchaseToken(t *testing.T) {
 						t.Errorf("after the erasure, %s holds the token (%s), %v", filepath.Base(p), form, err)
 					}
 				}
-				if rechecks, err := b.rechecks(t.Context()); err != nil || len(rechecks) != 0 {
+				if rechecks, err := b.listRechecks(t.Context()); err != nil || len(rechecks) != 0 {
 					t.Errorf("rechecks %q, %v; want none", rechecks, err)
 				}
 			})

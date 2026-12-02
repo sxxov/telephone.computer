@@ -56,18 +56,18 @@ var appleSteps = []appleStep{
 func TestAppleNotificationsMoveTheSubscriptionAndItsSpace(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		b, err := linked(t)
+		b, err := linkBench(t)
 		if err != nil {
 			t.Fatal(err)
 		}
 		time.Sleep(day) // the steps come after the purchase
 		now := time.Now()
-		before, err := b.state(t.Context(), apiv1.Store_STORE_APP_STORE, apple1)
+		before, err := b.describeState(t.Context(), apiv1.Store_STORE_APP_STORE, apple1)
 		if err != nil {
 			t.Fatal(err)
 		}
 		for _, step := range appleSteps {
-			tx := AppleTransaction(bundle, apple1, product, ana, now.Add(-20*day), now.Add(step.expires), now.Add(step.at))
+			tx := MakeAppleTransaction(bundle, apple1, product, ana, now.Add(-20*day), now.Add(step.expires), now.Add(step.at))
 			if step.revoked != 0 {
 				tx["revocationDate"] = now.Add(step.revoked).UnixMilli()
 			}
@@ -76,11 +76,11 @@ func TestAppleNotificationsMoveTheSubscriptionAndItsSpace(t *testing.T) {
 				renewal = map[string]any{"originalTransactionId": apple1, "signedDate": now.Add(step.at).UnixMilli(),
 					"gracePeriodExpiresDate": now.Add(step.grace).UnixMilli()}
 			}
-			body := appleBody(step.id, step.kind, step.subtype, now.Add(step.at), tx, renewal, 0)
-			if status := b.post(b.s.AppleWebhook, body, ""); status != http.StatusOK {
+			body := buildAppleBody(step.id, step.kind, step.subtype, now.Add(step.at), tx, renewal, 0)
+			if status := b.post(b.s.ServeAppleWebhook, body, ""); status != http.StatusOK {
 				t.Fatalf("%s: the webhook answers %d, want 200", step.name, status)
 			}
-			after, err := b.state(t.Context(), apiv1.Store_STORE_APP_STORE, apple1)
+			after, err := b.describeState(t.Context(), apiv1.Store_STORE_APP_STORE, apple1)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -92,14 +92,14 @@ func TestAppleNotificationsMoveTheSubscriptionAndItsSpace(t *testing.T) {
 			if !step.unchanged && !strings.HasPrefix(after, want+" ") {
 				t.Fatalf("%s: the subscription is %q; want %q", step.name, after, want)
 			}
-			if paid, err := b.paid(t.Context(), ben, family); err != nil ||
+			if paid, err := b.describePaid(t.Context(), ben, family); err != nil ||
 				!step.unchanged && strings.HasSuffix(paid, " unpaid") == step.paid {
 				t.Errorf("%s: ben sees family %q, %v; want it paid for: %v", step.name, paid, err, step.paid)
 			}
 			time.Sleep(time.Second)
 			before = after
 		}
-		rechecks, err := b.rechecks(t.Context())
+		rechecks, err := b.listRechecks(t.Context())
 		want := fmt.Sprintf("app_store/%s at %d", apple1, now.Add(70*day).UnixMilli())
 		if err != nil || len(rechecks) != 1 || rechecks[0] != want {
 			t.Errorf("rechecks %q, %v; want the last paying step's, %q", rechecks, err, want)
@@ -143,11 +143,11 @@ func TestPlayNotificationsMoveTheSubscriptionAndItsSpace(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		start := time.Now()
-		exchanges := append(playAnswers(200, "SUBSCRIPTION_STATE_ACTIVE")(start), googleKeys())
+		exchanges := append(answerPlay(200, "SUBSCRIPTION_STATE_ACTIVE")(start), serveGoogleKeys())
 		for _, step := range playSteps {
 			if !step.redelivery {
-				exchanges = append(exchanges, purchaseRead(purchaseToken, 200,
-					playBody(step.state, "team", ana, start.Add(step.expires), nil)))
+				exchanges = append(exchanges, answerPurchaseRead(purchaseToken, 200,
+					buildPlayBody(step.state, "team", ana, start.Add(step.expires), nil)))
 			}
 		}
 		b, err := newBench(t.Context(), func() *database.File { return control.Open(t) }, stub.New(t, exchanges...))
@@ -155,31 +155,31 @@ func TestPlayNotificationsMoveTheSubscriptionAndItsSpace(t *testing.T) {
 			t.Fatal(err)
 		}
 		if _, err := b.s.VerifyPurchase(b.ana, apiv1server.VerifyPurchaseRequest{
-			SpaceId: family, Purchase: playBought(start),
+			SpaceId: family, Purchase: makePlayPurchase(start),
 		}); err != nil {
 			t.Fatal(err)
 		}
-		before, err := b.state(t.Context(), apiv1.Store_STORE_GOOGLE_PLAY, purchaseToken)
+		before, err := b.describeState(t.Context(), apiv1.Store_STORE_GOOGLE_PLAY, purchaseToken)
 		if err != nil {
 			t.Fatal(err)
 		}
 		for _, step := range playSteps {
 			time.Sleep(time.Minute)
 			now := time.Now()
-			n := PlayChanged(packageName, purchaseToken, step.kind)
+			n := MakePlayChange(packageName, purchaseToken, step.kind)
 			if step.voided != 0 {
 				n = map[string]any{"packageName": packageName, "voidedPurchaseNotification": map[string]any{
 					"purchaseToken": purchaseToken, "orderId": "GPA.1", "productType": 1, "refundType": 1}}
 			}
-			if status := b.post(b.s.GoogleWebhook, mustPush(step.id, n), pushToken(now, pushAudience)); status != http.StatusOK {
+			if status := b.post(b.s.ServeGoogleWebhook, encodePush(step.id, n), pushToken(now, pushAudience)); status != http.StatusOK {
 				t.Fatalf("%s: the webhook answers %d, want 200", step.name, status)
 			}
-			after, err := b.state(t.Context(), apiv1.Store_STORE_GOOGLE_PLAY, purchaseToken)
+			after, err := b.describeState(t.Context(), apiv1.Store_STORE_GOOGLE_PLAY, purchaseToken)
 			if err != nil {
 				t.Fatal(err)
 			}
 			until := now
-			if paying(step.status) {
+			if isPaying(step.status) {
 				until = start.Add(step.expires)
 			}
 			want := fmt.Sprintf("PLAN_TEAM %s until %d said %d space %s ", step.status, until.UnixMilli(),
@@ -200,32 +200,32 @@ func TestAPlayUpgradePaysForTheSpaceOfThePurchaseItReplaces(t *testing.T) {
 		now := time.Now()
 		const upgraded = "token-of-the-upgrade"
 		b, err := newBench(t.Context(), func() *database.File { return control.Open(t) }, stub.New(t,
-			tokenExchange(now, "ya29.a"),
-			purchaseRead(purchaseToken, 200, playBody("SUBSCRIPTION_STATE_ACTIVE", "personal", ana, now.Add(month), nil)),
-			googleKeys(),
-			purchaseRead(upgraded, 200, playBody("SUBSCRIPTION_STATE_ACTIVE", "team", ana, now.Add(2*month),
+			answerTokenExchange(now, "ya29.a"),
+			answerPurchaseRead(purchaseToken, 200, buildPlayBody("SUBSCRIPTION_STATE_ACTIVE", "personal", ana, now.Add(month), nil)),
+			serveGoogleKeys(),
+			answerPurchaseRead(upgraded, 200, buildPlayBody("SUBSCRIPTION_STATE_ACTIVE", "team", ana, now.Add(2*month),
 				map[string]any{"linkedPurchaseToken": purchaseToken})),
-			purchaseRead(purchaseToken, 200, playBody("SUBSCRIPTION_STATE_EXPIRED", "personal", ana, now.Add(month), nil)),
+			answerPurchaseRead(purchaseToken, 200, buildPlayBody("SUBSCRIPTION_STATE_EXPIRED", "personal", ana, now.Add(month), nil)),
 		))
 		if err != nil {
 			t.Fatal(err)
 		}
 		if _, err := b.s.VerifyPurchase(b.ana, apiv1server.VerifyPurchaseRequest{
-			SpaceId: family, Purchase: playBought(now),
+			SpaceId: family, Purchase: makePlayPurchase(now),
 		}); err != nil {
 			t.Fatal(err)
 		}
 		for i, token := range []string{upgraded, purchaseToken} {
-			push := mustPush(fmt.Sprint("u", i), PlayChanged(packageName, token, []int{4, 13}[i]))
-			if status := b.post(b.s.GoogleWebhook, push, pushToken(now, pushAudience)); status != http.StatusOK {
+			push := encodePush(fmt.Sprint("u", i), MakePlayChange(packageName, token, []int{4, 13}[i]))
+			if status := b.post(b.s.ServeGoogleWebhook, push, pushToken(now, pushAudience)); status != http.StatusOK {
 				t.Fatalf("push %d answers %d, want 200", i, status)
 			}
 		}
 		want := fmt.Sprintf("PLAN_TEAM until %d", now.Add(2*month).UnixMilli())
-		if paid, err := b.paid(t.Context(), ben, family); err != nil || paid != want {
+		if paid, err := b.describePaid(t.Context(), ben, family); err != nil || paid != want {
 			t.Errorf("family is %q, %v; want %q", paid, err, want)
 		}
-		old, err := b.state(t.Context(), apiv1.Store_STORE_GOOGLE_PLAY, purchaseToken)
+		old, err := b.describeState(t.Context(), apiv1.Store_STORE_GOOGLE_PLAY, purchaseToken)
 		if err != nil || !strings.HasPrefix(old, "PLAN_PERSONAL SUBSCRIPTION_STATUS_LAPSED") {
 			t.Errorf("the replaced purchase is %q, %v; want it lapsed", old, err)
 		}
@@ -237,7 +237,7 @@ func TestAPlayUpgradePaysForTheSpaceOfThePurchaseItReplaces(t *testing.T) {
 func TestNotificationsAtOnceLeaveTheNewestWord(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		b, err := linked(t)
+		b, err := linkBench(t)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -248,34 +248,35 @@ func TestNotificationsAtOnceLeaveTheNewestWord(t *testing.T) {
 		statuses := make([]int, notifications)
 		for i := range notifications {
 			at := now.Add(time.Duration(i-notifications) * time.Minute)
-			tx := AppleTransaction(bundle, apple1, product, ana, now.Add(-day), now.Add(time.Duration(30+i)*day), at)
-			body := appleBody(fmt.Sprint("race-", i), "DID_RENEW", "", at, tx, nil, 0)
-			wg.Go(func() { statuses[i] = b.post(b.s.AppleWebhook, body, "") })
+			tx := MakeAppleTransaction(bundle, apple1, product, ana, now.Add(-day), now.Add(time.Duration(30+i)*day), at)
+			body := buildAppleBody(fmt.Sprint("race-", i), "DID_RENEW", "", at, tx, nil, 0)
+			wg.Go(func() { statuses[i] = b.post(b.s.ServeAppleWebhook, body, "") })
 		}
 		wg.Wait()
-		got, err := b.state(t.Context(), apiv1.Store_STORE_APP_STORE, apple1)
+		got, err := b.describeState(t.Context(), apiv1.Store_STORE_APP_STORE, apple1)
 		want := fmt.Sprintf("PLAN_TEAM SUBSCRIPTION_STATUS_ACTIVE until %d said %d", now.Add(37*day).UnixMilli(),
 			now.Add(-time.Minute).UnixMilli())
 		if err != nil || !strings.HasPrefix(got, want) || fmt.Sprint(statuses) != "[200 200 200 200 200 200 200 200]" {
 			t.Errorf("the subscription is %q, %v, answering %v; want %q, all 200", got, err, statuses, want)
 		}
-		paid, err := b.paid(t.Context(), ben, family)
+		paid, err := b.describePaid(t.Context(), ben, family)
 		if err != nil || paid != fmt.Sprintf("PLAN_TEAM until %d", now.Add(37*day).UnixMilli()) {
 			t.Errorf("family is %q, %v; want it paid for as the newest says", paid, err)
 		}
 	})
 }
 
-// linked is a bench whose App Store subscription apple1, bought by ana now, active for a month, pays for family.
-func linked(t *testing.T) (*bench, error) {
+// linkBench returns a bench whose App Store subscription apple1, bought by ana now, active for a month, pays for
+// family.
+func linkBench(t *testing.T) (*bench, error) {
 	now := time.Now()
 	b, err := newBench(t.Context(), func() *database.File { return control.Open(t) },
-		stub.New(t, appleAnswers(apple1, product, ana)(now)...))
+		stub.New(t, answerApple(apple1, product, ana)(now)...))
 	if err != nil {
 		return nil, err
 	}
 	_, err = b.s.VerifyPurchase(b.ana, apiv1server.VerifyPurchaseRequest{
-		SpaceId: family, Purchase: appleBought(apple1, product, ana, signed)(now),
+		SpaceId: family, Purchase: signApplePurchase(apple1, product, ana, signTrusted)(now),
 	})
 	return b, err
 }

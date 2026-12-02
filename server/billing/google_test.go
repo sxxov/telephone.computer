@@ -14,7 +14,7 @@ const (
 	purchaseToken = "token-of-a-play-purchase"
 )
 
-func mustJSON(v any) []byte {
+func encodeJSON(v any) []byte {
 	b, err := json.Marshal(v)
 	if err != nil {
 		panic(err)
@@ -22,7 +22,7 @@ func mustJSON(v any) []byte {
 	return b
 }
 
-func mustPush(id string, n map[string]any) []byte {
+func encodePush(id string, n map[string]any) []byte {
 	b, err := PushBody(id, n)
 	if err != nil {
 		panic(err)
@@ -47,13 +47,13 @@ func TestPlayNotificationsNameTheTokenThatChanged(t *testing.T) {
 		override apiv1.SubscriptionStatus
 		want     error
 	}{
-		"renewed":                 {mustPush("m-1", PlayChanged(packageName, purchaseToken, 2)), true, 0, nil},
-		"revoked":                 {mustPush("m-1", PlayChanged(packageName, purchaseToken, 12)), true, apiv1.SubscriptionStatus_SUBSCRIPTION_STATUS_REVOKED, nil},
-		"a subscription refunded": {mustPush("m-1", voided), true, apiv1.SubscriptionStatus_SUBSCRIPTION_STATUS_REFUNDED, nil},
-		"a product refunded":      {mustPush("m-1", voidedProduct), false, 0, nil},
-		"a test":                  {mustPush("m-1", test), false, 0, nil},
-		"another app's":           {mustPush("m-1", PlayChanged("com.example.other", purchaseToken, 2)), false, 0, nil},
-		"no message id":           {mustPush("", PlayChanged(packageName, purchaseToken, 2)), false, 0, ErrMalformed},
+		"renewed":                 {encodePush("m-1", MakePlayChange(packageName, purchaseToken, 2)), true, 0, nil},
+		"revoked":                 {encodePush("m-1", MakePlayChange(packageName, purchaseToken, 12)), true, apiv1.SubscriptionStatus_SUBSCRIPTION_STATUS_REVOKED, nil},
+		"a subscription refunded": {encodePush("m-1", voided), true, apiv1.SubscriptionStatus_SUBSCRIPTION_STATUS_REFUNDED, nil},
+		"a product refunded":      {encodePush("m-1", voidedProduct), false, 0, nil},
+		"a test":                  {encodePush("m-1", test), false, 0, nil},
+		"another app's":           {encodePush("m-1", MakePlayChange("com.example.other", purchaseToken, 2)), false, 0, nil},
+		"no message id":           {encodePush("", MakePlayChange(packageName, purchaseToken, 2)), false, 0, ErrMalformed},
 		"data that is not base64": {[]byte(`{"message":{"data":"%%","messageId":"m-1"}}`), false, 0, ErrMalformed},
 		"not JSON":                {[]byte(`<html>`), false, 0, ErrMalformed},
 	} {
@@ -101,7 +101,7 @@ func TestPlayStatesGiveTheirAccess(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			body := mustJSON(PlayPurchase(c.state, "space1", "team", payer, c.expires))
+			body := encodeJSON(MakePlayPurchase(c.state, "space1", "team", payer, c.expires))
 			f, err := googlePlayClient{packageName: packageName}.parsePurchase(purchaseToken, body, c.override, now)
 			if !errors.Is(err, c.err) || f.state != c.want || !f.accessUntil.Equal(c.until) {
 				t.Fatalf("purchase: %s until %v, %v; want %s until %v, %v", f.state, f.accessUntil, err, c.want, c.until,
@@ -109,7 +109,7 @@ func TestPlayStatesGiveTheirAccess(t *testing.T) {
 			}
 			if c.err == nil && (f.ref != purchaseToken || f.user != payer || f.product != "space1/team" ||
 				f.store != apiv1.Store_STORE_GOOGLE_PLAY || !f.at.Equal(now) ||
-				!f.periodStart.Equal(monthBefore(c.expires))) {
+				!f.periodStart.Equal(findMonthBefore(c.expires))) {
 				t.Errorf("the fact is %+v", f)
 			}
 		})
@@ -119,9 +119,9 @@ func TestPlayStatesGiveTheirAccess(t *testing.T) {
 // A purchase that replaces another names it, and one Play gives no product, plan or expiry for is refused.
 func TestPlayPurchasesNameWhatTheyReplace(t *testing.T) {
 	t.Parallel()
-	replacing := PlayPurchase("SUBSCRIPTION_STATE_ACTIVE", "space1", "company", payer, renews)
+	replacing := MakePlayPurchase("SUBSCRIPTION_STATE_ACTIVE", "space1", "company", payer, renews)
 	replacing["linkedPurchaseToken"] = "token-it-replaces"
-	f, err := googlePlayClient{packageName: packageName}.parsePurchase(purchaseToken, mustJSON(replacing), 0, now)
+	f, err := googlePlayClient{packageName: packageName}.parsePurchase(purchaseToken, encodeJSON(replacing), 0, now)
 	if err != nil || f.replaces != "token-it-replaces" {
 		t.Errorf("purchase: %+v, %v; want it to replace token-it-replaces", f, err)
 	}
@@ -136,7 +136,7 @@ func TestPlayPurchasesNameWhatTheyReplace(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			if _, err := (googlePlayClient{packageName: packageName}).parsePurchase(purchaseToken, mustJSON(body), 0, now); !errors.Is(
+			if _, err := (googlePlayClient{packageName: packageName}).parsePurchase(purchaseToken, encodeJSON(body), 0, now); !errors.Is(
 				err, ErrMalformed) {
 				t.Errorf("purchase: %v, want %v", err, ErrMalformed)
 			}
@@ -159,7 +159,7 @@ func TestMonthBeforeKeepsToTheMonth(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got := monthBefore(at).Format(time.RFC3339); got != want {
+			if got := findMonthBefore(at).Format(time.RFC3339); got != want {
 				t.Errorf("monthBefore(%s) = %s, want %s", in, got, want)
 			}
 		})

@@ -54,21 +54,21 @@ const (
 	pushAccount  = "rtdn-push@telephone-test.iam.gserviceaccount.com"
 )
 
-var googleKey = mustKey(rsa.GenerateKey(rand.Reader, 2048))
+var googleKey = requireKey(rsa.GenerateKey(rand.Reader, 2048))
 
 // Each type go-jose's json encodes when the tests and the stores' clients sign, a JWS header with an x5c chain and JWT
 // claims of strings, numbers and booleans, is encoded once at init, outside every synctest bubble. Its encoder cache
 // builds an entry behind a sync.WaitGroup, as encoding/json did before Go moved it to sync.OnceValue: a first build
 // inside a bubble ties that WaitGroup to the bubble, and a parallel test that meets the half-built entry from outside
 // it, or from another bubble, crashes the test binary.
-var _ = signed(map[string]any{}) + pushToken(time.Unix(0, 0), pushAudience)
+var _ = signTrusted(map[string]any{}) + pushToken(time.Unix(0, 0), pushAudience)
 
 // stores turns both stores on, with the tests' keys, selling Team and Company on the App Store and Personal and Team
 // on Play.
 var stores = config.StoreBilling{
-	AppStore: config.AppStore{BundleID: bundle, KeyID: keyID, IssuerID: issuerID, Key: secretPEM(appStoreKey)},
+	AppStore: config.AppStore{BundleID: bundle, KeyID: keyID, IssuerID: issuerID, Key: encodeSecretPEM(appStoreKey)},
 	Play: config.PlayStore{
-		PackageName: packageName, Account: config.ServiceAccount{Email: account, Key: secretPEM(playKey)},
+		PackageName: packageName, Account: config.ServiceAccount{Email: account, Key: encodeSecretPEM(playKey)},
 		PushAudience: pushAudience,
 		PushAccount:  pushAccount,
 	},
@@ -94,7 +94,7 @@ func newBench(ctx context.Context, open func() *database.File, client *http.Clie
 	b := &bench{f: open()}
 	logger := logging.New(io.Discard)
 	tokens := oidc.New(config.Identity{}, time.Time{}, client, logger)
-	b.s = New(stores, b.f, tokens, trusted.Roots(), client, logger)
+	b.s = New(stores, b.f, tokens, trusted.BuildRoots(), client, logger)
 	calls := map[string]*context.Context{ana: &b.ana, ben: &b.ben, eve: new(context.Context)}
 	for _, user := range []string{ana, ben, eve} {
 		token, _, err := disk.SignIn(ctx, b.f, user, apiv1.Provider_PROVIDER_APPLE)
@@ -129,9 +129,9 @@ func newBench(ctx context.Context, open func() *database.File, client *http.Clie
 	})
 }
 
-// paid is what user sees of space, as a line a test compares: its plan, and until when it is paid for in Unix
-// milliseconds, "unpaid" while it is not, or "endless" for a grant with no end.
-func (b *bench) paid(ctx context.Context, user, space string) (string, error) {
+// describePaid returns what user sees of space, as a line a test compares: its plan, and until when it is paid for in
+// Unix milliseconds, "unpaid" while it is not, or "endless" for a grant with no end.
+func (b *bench) describePaid(ctx context.Context, user, space string) (string, error) {
 	out := "no such Space"
 	err := b.f.Read(ctx, func(tx *sql.Tx) error {
 		view, err := authz.ReadSpaces(ctx, tx, user)
@@ -153,8 +153,8 @@ func (b *bench) paid(ctx context.Context, user, space string) (string, error) {
 	return out, err
 }
 
-// state is a subscription's row, and the state versions of ana, ben and eve, as a line a test compares.
-func (b *bench) state(ctx context.Context, store apiv1.Store, ref string) (string, error) {
+// describeState describes a subscription's row, and the state versions of ana, ben and eve, as a line a test compares.
+func (b *bench) describeState(ctx context.Context, store apiv1.Store, ref string) (string, error) {
 	var out strings.Builder
 	err := b.f.Read(ctx, func(tx *sql.Tx) error {
 		row, err := billingdb.New(tx).StoreSubscription(ctx, billingdb.StoreSubscriptionParams{Store: store, Ref: ref})
@@ -168,13 +168,13 @@ func (b *bench) state(ctx context.Context, store apiv1.Store, ref string) (strin
 	if err != nil {
 		return "", err
 	}
-	versions, err := b.versions(ctx)
+	versions, err := b.readVersions(ctx)
 	fmt.Fprintf(&out, " %d %d %d", versions[0], versions[1], versions[2])
 	return out.String(), err
 }
 
-// versions are the state versions of ana, ben and eve, 0 for none.
-func (b *bench) versions(ctx context.Context) ([3]int64, error) {
+// readVersions reads the state versions of ana, ben and eve, 0 for none.
+func (b *bench) readVersions(ctx context.Context) ([3]int64, error) {
 	var out [3]int64
 	err := b.f.Read(ctx, func(tx *sql.Tx) error {
 		for i, user := range []string{ana, ben, eve} {
@@ -189,8 +189,8 @@ func (b *bench) versions(ctx context.Context) ([3]int64, error) {
 	return out, err
 }
 
-// rechecks are the rechecks control.db holds, each as its key and when it is due, in Unix milliseconds.
-func (b *bench) rechecks(ctx context.Context) ([]string, error) {
+// listRechecks lists the rechecks control.db holds, each as its key and when it is due, in Unix milliseconds.
+func (b *bench) listRechecks(ctx context.Context) ([]string, error) {
 	var out []string
 	err := b.f.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, "SELECT key, due_at FROM deferred WHERE kind = ? ORDER BY key",
@@ -228,56 +228,56 @@ func (b *bench) post(h http.HandlerFunc, body []byte, authorization string) int 
 	return w.Code
 }
 
-// signed is a signed record of the App Store, of payload, which the tests' trusted chain signs.
-func signed(payload any) string { return mustSign(trusted, payload) }
+// signTrusted signs payload as a record of the App Store, with the tests' trusted chain.
+func signTrusted(payload any) string { return signPayload(trusted, payload) }
 
-// appleBody is the body Apple posts for a notification of kind and subtype, id, signed at at, carrying transaction
-// and renewal as Apple signs them, and Apple's status (0 for none).
-func appleBody(id, kind, subtype string, at time.Time, transaction, renewal map[string]any, status int) []byte {
+// buildAppleBody returns the body Apple posts for a notification of kind and subtype, id, signed at at, carrying
+// transaction and renewal as Apple signs them, and Apple's status (0 for none).
+func buildAppleBody(id, kind, subtype string, at time.Time, transaction, renewal map[string]any, status int) []byte {
 	var t, r string
 	if transaction != nil {
-		t = signed(transaction)
+		t = signTrusted(transaction)
 	}
 	if renewal != nil {
-		r = signed(renewal)
+		r = signTrusted(renewal)
 	}
-	return mustJSON(map[string]any{
-		"signedPayload": signed(AppleNotification(id, kind, subtype, at, t, r, status)),
+	return encodeJSON(map[string]any{
+		"signedPayload": signTrusted(MakeAppleNotification(id, kind, subtype, at, t, r, status)),
 	})
 }
 
-// appleStatus is the App Store Server API answering for original with transaction, renewal and status as Apple signs
-// them, from host.
-func appleStatus(host, original string, transaction, renewal map[string]any, status int) stub.Exchange {
-	last := map[string]any{"originalTransactionId": original, "status": status, "signedTransactionInfo": signed(transaction)}
+// answerAppleStatus returns the App Store Server API answering for original with transaction, renewal and status as
+// Apple signs them, from host.
+func answerAppleStatus(host, original string, transaction, renewal map[string]any, status int) stub.Exchange {
+	last := map[string]any{"originalTransactionId": original, "status": status, "signedTransactionInfo": signTrusted(transaction)}
 	if renewal != nil {
-		last["signedRenewalInfo"] = signed(renewal)
+		last["signedRenewalInfo"] = signTrusted(renewal)
 	}
 	return stub.Exchange{
 		Request: stub.Request{Method: http.MethodGet, URL: host + "/inApps/v1/subscriptions/" + original},
-		Response: stub.Response{Status: 200, Body: mustJSON(map[string]any{
+		Response: stub.Response{Status: 200, Body: encodeJSON(map[string]any{
 			"environment": "Production", "bundleId": bundle,
 			"data": []any{map[string]any{"subscriptionGroupIdentifier": "21000001", "lastTransactions": []any{last}}},
 		})},
 	}
 }
 
-// appleUnknown is the App Store Server API answering status for original, from host.
-func appleUnknown(host, original string, status int) stub.Exchange {
+// answerAppleUnknown returns the App Store Server API answering status for original, from host.
+func answerAppleUnknown(host, original string, status int) stub.Exchange {
 	return stub.Exchange{
 		Request:  stub.Request{Method: http.MethodGet, URL: host + "/inApps/v1/subscriptions/" + original},
 		Response: stub.Response{Status: status},
 	}
 }
 
-// googleKeys is Google publishing the key its push tokens are signed with.
-func googleKeys() stub.Exchange {
+// serveGoogleKeys returns Google serving the key its push tokens are signed with.
+func serveGoogleKeys() stub.Exchange {
 	set := jose.JSONWebKeySet{Keys: []jose.JSONWebKey{
 		{Key: &googleKey.PublicKey, KeyID: "g1", Algorithm: "RS256", Use: "sig"},
 	}}
 	return stub.Exchange{
 		Request:  stub.Request{Method: http.MethodGet, URL: oidc.GoogleKeys},
-		Response: stub.Response{Status: 200, Body: mustJSON(set)},
+		Response: stub.Response{Status: 200, Body: encodeJSON(set)},
 	}
 }
 
@@ -298,11 +298,11 @@ func pushToken(now time.Time, audience string) string {
 	return "Bearer " + token
 }
 
-// playBody is a Play purchase read's answer: PlayPurchase, with fields changed by change.
-func playBody(state, base, user string, expires time.Time, change map[string]any) string {
-	p := PlayPurchase(state, "space1", base, user, expires)
+// buildPlayBody returns a Play purchase read's answer: MakePlayPurchase, with fields changed by change.
+func buildPlayBody(state, base, user string, expires time.Time, change map[string]any) string {
+	p := MakePlayPurchase(state, "space1", base, user, expires)
 	for k, v := range change {
 		p[k] = v
 	}
-	return string(mustJSON(p))
+	return string(encodeJSON(p))
 }

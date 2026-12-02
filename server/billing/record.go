@@ -67,7 +67,7 @@ func record(ctx context.Context, tx *sql.Tx, f fact, now time.Time) (billingdb.S
 			return row, false, err
 		}
 	}
-	if paying(row.Status) && row.AccessUntil > now.UnixMilli() {
+	if isPaying(row.Status) && row.AccessUntil > now.UnixMilli() {
 		err = schedule(ctx, tx, row)
 	}
 	return row, err == nil, err

@@ -111,24 +111,24 @@ func (p googlePlayClient) parsePurchase(token string, body []byte, override apiv
 	if err != nil || item.ProductID == "" || item.OfferDetails.BasePlanID == "" {
 		return fact{}, ErrMalformed
 	}
-	state, until := playState(pp.SubscriptionState, expires, now)
+	state, until := derivePlayState(pp.SubscriptionState, expires, now)
 	if state == apiv1.SubscriptionStatus_SUBSCRIPTION_STATUS_UNSPECIFIED {
 		return fact{}, ErrPending
 	}
 	if override != apiv1.SubscriptionStatus_SUBSCRIPTION_STATUS_UNSPECIFIED {
-		state, until = override, earlier(expires, now)
+		state, until = override, pickEarlier(expires, now)
 	}
 	return settle(fact{
 		store: apiv1.Store_STORE_GOOGLE_PLAY, ref: token,
 		user:    strings.ToLower(pp.ExternalAccountIdentifiers.ObfuscatedExternalAccountID),
 		product: item.ProductID + "/" + item.OfferDetails.BasePlanID, state: state, accessUntil: until,
-		periodStart: monthBefore(expires), at: now, replaces: pp.LinkedPurchaseToken,
+		periodStart: findMonthBefore(expires), at: now, replaces: pp.LinkedPurchaseToken,
 	}, now), nil
 }
 
-// playState is the state Play reports, and when access ends or ended; unspecified while the payment is pending, or
-// for a pending purchase cancelled before it was paid, which never gave access.
-func playState(state string, expires, now time.Time) (apiv1.SubscriptionStatus, time.Time) {
+// derivePlayState returns the state Play reports, and when access ends or ended; unspecified while the payment is
+// pending, or for a pending purchase cancelled before it was paid, which never gave access.
+func derivePlayState(state string, expires, now time.Time) (apiv1.SubscriptionStatus, time.Time) {
 	switch state {
 	// A cancelled subscription keeps its access until its paid period ends.
 	case "SUBSCRIPTION_STATE_ACTIVE", "SUBSCRIPTION_STATE_CANCELED":
@@ -138,7 +138,7 @@ func playState(state string, expires, now time.Time) (apiv1.SubscriptionStatus, 
 		return apiv1.SubscriptionStatus_SUBSCRIPTION_STATUS_GRACE, expires
 	// On hold, paused or expired: no access now, whatever expiry Play still names.
 	case "SUBSCRIPTION_STATE_ON_HOLD", "SUBSCRIPTION_STATE_PAUSED", "SUBSCRIPTION_STATE_EXPIRED":
-		return apiv1.SubscriptionStatus_SUBSCRIPTION_STATUS_LAPSED, earlier(expires, now)
+		return apiv1.SubscriptionStatus_SUBSCRIPTION_STATUS_LAPSED, pickEarlier(expires, now)
 	}
 	return apiv1.SubscriptionStatus_SUBSCRIPTION_STATUS_UNSPECIFIED, time.Time{}
 }
