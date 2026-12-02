@@ -139,7 +139,7 @@ func TestARecordedCaseKeepsItsReferences(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				before, after = sendPairs(entries, value), sendPairs(again, sent)
+				before, after = collectSendPairs(entries, value), collectSendPairs(again, sent)
 			case *events.Message, *events.HistorySync:
 				before, err = collectHistoryPairs(entries, i)
 				if err == nil {
@@ -209,10 +209,10 @@ func checkPairsHeld(i int, before, after map[string][2]string, held map[string]i
 	return errors.Join(problems...)
 }
 
-// sendPairs are the pairs of values a case's send refers to others by, which match when the reference holds: its chat
-// and its response's, its id and its receipt's, and, for a reply to a send in the case, the quote's target, chat and
-// copy and those of the send it quotes.
-func sendPairs(entries []RecordingEntry, send *SendResult) map[string][2]string {
+// collectSendPairs returns the pairs of values a case's send refers to others by, which match when the reference
+// holds: its chat and its response's, its id and its receipt's, and, for a reply to a send in the case, the quote's
+// target, chat and copy and those of the send it quotes.
+func collectSendPairs(entries []RecordingEntry, send *SendResult) map[string][2]string {
 	quote := send.Message.GetExtendedTextMessage().GetContextInfo()
 	pairs := map[string][2]string{
 		"send's chat": {send.To.String(), send.Response.Chat.String()},
@@ -346,11 +346,11 @@ func compareSend(i int, before, after *SendResult) (bool, error) {
 		problems = append(problems, fmt.Errorf("line %d: the send to %s at %s, id %s, became one to %s at %s, id %s", i,
 			before.To.Server, before.Response.Timestamp, before.Response.ID, after.To.Server, after.Response.Timestamp, after.Response.ID))
 	}
-	mime, link := sendMedia(before.Message)
+	mime, link := readSentMedia(before.Message)
 	if mime == "" {
 		return false, errors.Join(problems...)
 	}
-	gotMIME, gotLink := sendMedia(after.Message)
+	gotMIME, gotLink := readSentMedia(after.Message)
 	host, gotHost := parseMediaHost(link), parseMediaHost(gotLink)
 	if gotMIME != mime || host != gotHost {
 		problems = append(problems, fmt.Errorf("line %d: the media %s at %s became %s at %s", i, mime, host, gotMIME, gotHost))
@@ -358,8 +358,8 @@ func compareSend(i int, before, after *SendResult) (bool, error) {
 	return true, errors.Join(problems...)
 }
 
-// sendMedia is a send's media's MIME type and URL, whatever its kind.
-func sendMedia(message *waE2E.Message) (mime, link string) {
+// readSentMedia returns a send's media's MIME type and URL, whatever its kind.
+func readSentMedia(message *waE2E.Message) (mime, link string) {
 	switch {
 	case message.GetImageMessage() != nil:
 		return message.GetImageMessage().GetMimetype(), message.GetImageMessage().GetURL()

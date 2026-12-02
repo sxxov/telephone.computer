@@ -58,7 +58,7 @@ var reviewedLists = []string{"kept-fields.golden", "size-fields.golden", "struct
 // under it (a network's, testdata/<network>/..., or a case's, testdata/<case>/...) without the Approver's stamp for its
 // bytes, and a file at the top that is not one of lists, the files there made from no recording, which would escape the
 // stamp: a golden takes any name. Output made from a recording is stamped whichever test writes it. A stamp is a file
-// the sweep would pass over too, so each is held to CheckReviewed for the file beside it, a reviewed list's as any
+// the sweep would pass over too, so each is held to CheckReview for the file beside it, a reviewed list's as any
 // other's, and one with no file beside it is a problem. A file in a folder needs a stamp, which is checked as a stamp.
 func findUnstampedOutput(testdata string, lists []string) ([]string, error) {
 	var problems []string

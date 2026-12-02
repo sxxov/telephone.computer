@@ -51,7 +51,7 @@ func (f ReportFindings) String() string {
 }
 
 // ReviewReport selects from a recorder's report (Recorder.Report, plus
-// FailuresKey) the entries a reviewer must see.
+// ReportFailuresKey) the entries a reviewer must see.
 func ReviewReport(report map[string]int) ReportFindings {
 	findings := ReportFindings{
 		Kept: map[string]int{}, Sizes: map[string]int{}, Dropped: map[string]int{}, Failures: report[ReportFailuresKey],

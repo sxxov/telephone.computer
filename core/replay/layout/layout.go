@@ -11,21 +11,18 @@ package layout
 import "strings"
 
 const (
-	// Networks is the core module's folder of networks.
 	Networks = "networks"
 	// Testdata is the folder under a network's that holds its seed cases, a folder per case.
 	Testdata = "testdata"
 	// Extension is a recording's: one JSON object per line.
 	Extension = ".jsonl"
-	// CaseFile is a seed case's recording, in the case's folder.
-	CaseFile = "recording" + Extension
+	CaseFile  = "recording" + Extension
 	// Golden is the extension of output made from a recording, such as a replay's, which carries a stamp too.
 	Golden = ".golden"
 	// StampSuffix is what a stamp's path appends to the path of the file it covers.
 	StampSuffix = ".review"
 )
 
-// reportExtension is the recorder's report's, in place of the recording's.
 const reportExtension = ".report.json"
 
 // ReportPath is where the recorder's report of the recording at path sits: beside it, <start>.report.json for

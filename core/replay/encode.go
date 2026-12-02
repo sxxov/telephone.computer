@@ -118,7 +118,7 @@ func encodeMap(v reflect.Value) (any, error) {
 	out := make(map[string]any, v.Len())
 	iter := v.MapRange()
 	for iter.Next() {
-		key, err := mapKeyString(iter.Key())
+		key, err := encodeMapKey(iter.Key())
 		if err != nil {
 			return nil, err
 		}
@@ -131,7 +131,7 @@ func encodeMap(v reflect.Value) (any, error) {
 	return out, nil
 }
 
-func mapKeyString(key reflect.Value) (string, error) {
+func encodeMapKey(key reflect.Value) (string, error) {
 	switch key.Kind() {
 	case reflect.String:
 		return key.String(), nil

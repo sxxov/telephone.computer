@@ -41,12 +41,13 @@ import (
 // input digit through the key.
 const feistelRounds = 10
 
-// roundDomain names the round function of one round at one length, so no two share a keystream.
-func roundDomain(n, round int) string {
+// formatRoundDomain names the round function of one round at one length, so no two share a keystream.
+func formatRoundDomain(n, round int) string {
 	return "digits " + strconv.Itoa(n) + " " + strconv.Itoa(round)
 }
 
-// maxWordDigits is the widest half feistelHalf adds in a machine word: two numbers that many digits wide sum below 2^64.
+// maxWordDigits is the widest half mixFeistelHalf adds in a machine word: two numbers that many digits wide sum
+// below 2^64.
 const maxWordDigits = 18
 
 // pow10 are the powers of ten a machine word holds, to maxWordDigits.
@@ -441,7 +442,7 @@ func validateRule(rule treatment, value string) treatment {
 
 // looksLikeJID reports whether a string is a JID on one of WhatsApp's
 // servers whose user part is in the JID grammar. A bare server is not: "bot",
-// "lid" and "broadcast" are words, so fieldRule takes one for a JID only in a
+// "lid" and "broadcast" are words, so classifyField takes one for a JID only in a
 // field named for one.
 func looksLikeJID(value string) bool {
 	at := strings.LastIndexByte(value, '@')
@@ -552,7 +553,7 @@ func isNamedToken(t reflect.Type) bool {
 	return t.Kind() == reflect.String && t.Name() != "string" && whatsmeowTokenPackages[t.PkgPath()]
 }
 
-// The rune alphabet. Text keeps only an allowlist of runes (keptRune); a
+// The rune alphabet. Text keeps only an allowlist of runes (isKeptRune); a
 // letter, mark or digit becomes a rune of its own script and category; an
 // emoji becomes fillerEmoji; every other rune becomes its category's
 // placeholder. The review checks a scrubbed value against the same alphabet.
@@ -732,7 +733,7 @@ func isHexRune(r rune) bool {
 
 // The value transforms. Every one keeps the value's length in runes and its
 // punctuation, so structure survives; none returns an original character
-// except those keptRune allows (spaces, punctuation, ASCII symbols) and the
+// except those isKeptRune allows (spaces, punctuation, ASCII symbols) and the
 // few structural prefixes named here.
 
 // minDigitRun is the shortest run of digits in text treated as a number that

@@ -109,7 +109,7 @@ func isCanonical(raw []byte, entry RecordingEntry) bool {
 	return err == nil && bytes.Equal(bytes.TrimSuffix(again, []byte("\n")), raw)
 }
 
-// splitLines copies out a recording's lines, as eachLine reads them.
+// splitLines copies out a recording's lines, as visitRecordingLines reads them.
 func splitLines(recording []byte) ([][]byte, error) {
 	var lines [][]byte
 	err := visitRecordingLines(bytes.NewReader(recording), func(_ int, raw []byte) error {
@@ -211,7 +211,7 @@ func HashForReview(recording []byte) (string, error) {
 // these exact bytes for commit. It sits next to the recording, as
 // <recording>.review.
 type ReviewStamp struct {
-	Digest   string `json:"digest"` // ReviewedDigest of the recording
+	Digest   string `json:"digest"` // HashForReview of the recording
 	Reviewer string `json:"reviewer"`
 	Reviewed string `json:"reviewed"`
 }
@@ -222,7 +222,7 @@ type ReviewStamp struct {
 const ReviewApprover = "security-engineer"
 
 // ApproveReview stamps the recording at path as reviewed by reviewer, who must be
-// the Approver. It refuses a recording with withheld lines or any anomaly,
+// the ReviewApprover. It refuses a recording with withheld lines or any anomaly,
 // and one whose report (layout.ReportPath) is missing, does not count lost
 // observations, or counts any: an observation lost at the recording's end
 // leaves no gap in the line numbers, and the report is its one trace.
@@ -249,7 +249,7 @@ func ApproveReview(path, reviewer string) error {
 }
 
 // ApproveReviewOutput stamps a file of output made from reviewed recordings, such as a replay's golden, as reviewed by
-// reviewer, who must be the ReviewApprover: the stamp CheckReviewed reads, for the file's exact bytes. Nothing decodes
+// reviewer, who must be the ReviewApprover: the stamp CheckReview reads, for the file's exact bytes. Nothing decodes
 // such a file, so the reviewer reads it whole, as the review command prints it.
 func ApproveReviewOutput(path, reviewer string) error {
 	if reviewer != ReviewApprover {

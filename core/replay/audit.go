@@ -121,7 +121,7 @@ func (a *audit) mapKey(key, path string) string {
 	return key
 }
 
-// visitInteger checks an integer against the scrubber's own rule for it (integerRule), so which rule wins, a
+// visitInteger checks an integer against the scrubber's own rule for it (classifyInteger), so which rule wins, a
 // zeroed field before an id's name, is decided in one place: a zeroed field holds 0, an id anything, and any other
 // integer no real time, unless the reviewed list makes its field a size.
 func (a *audit) visitInteger(n int64, f field, limit uint64) int64 {
@@ -153,8 +153,8 @@ func (a *audit) checkRealTime(n int64, f field, limit uint64) {
 	}
 }
 
-// visitUnsigned checks an unsigned integer as visitInteger checks a signed one, by unsignedRule: one above every signed
-// value is no time, and only a zeroed field's is checked.
+// visitUnsigned checks an unsigned integer as visitInteger checks a signed one, by classifyUnsigned: one above every
+// signed value is no time, and only a zeroed field's is checked.
 func (a *audit) visitUnsigned(n uint64, f field, limit uint64) uint64 {
 	if n <= math.MaxInt64 {
 		a.visitInteger(int64(n), f, limit)

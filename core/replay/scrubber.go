@@ -139,7 +139,7 @@ func (s *Scrubber) visitFloat(n float64, f field) float64 {
 	return 0
 }
 
-// visitInteger zeroes amounts, maps ids and rebases times, by integerRule; other
+// visitInteger zeroes amounts, maps ids and rebases times, by classifyInteger; other
 // integers (lengths, counts, durations, enumerations) are structure and stay.
 // limit is the largest value the field's type holds.
 func (s *Scrubber) visitInteger(n int64, f field, limit uint64) int64 {
@@ -263,7 +263,7 @@ func (s *Scrubber) permuteDigits(run string) string {
 	}
 	a, b := run[:n/2], run[n/2:]
 	for round := range feistelRounds {
-		a, b = b, s.mixFeistelHalf(a, s.deriveKeystream(roundDomain(n, round), b, len(b)/2+16))
+		a, b = b, s.mixFeistelHalf(a, s.deriveKeystream(formatRoundDomain(n, round), b, len(b)/2+16))
 	}
 	return a + b
 }

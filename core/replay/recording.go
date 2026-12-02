@@ -59,7 +59,7 @@ func ReadRecording(in io.Reader) ([]RecordingEntry, error) {
 }
 
 // visitRecordingLines hands each line of a recording to fn, numbered from 1, until fn
-// fails. A line is bounded by maxLine; raw is valid only during the call.
+// fails. A line is bounded by maxRecordingLine; raw is valid only during the call.
 func visitRecordingLines(in io.Reader, fn func(n int, raw []byte) error) error {
 	scanner := bufio.NewScanner(in)
 	scanner.Buffer(make([]byte, 64<<10), maxRecordingLine)

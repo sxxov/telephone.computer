@@ -808,7 +808,7 @@ func listSizeFieldPaths() map[string]bool {
 				note(at, findProtoLimit(fd.Kind()))
 				continue
 			}
-			key, value := mapFields(at)
+			key, value := placeProtoMapEntry(at)
 			note(key, findProtoLimit(fd.MapKey().Kind()))
 			note(value, findProtoLimit(fd.MapValue().Kind()))
 		}
@@ -823,7 +823,7 @@ func listSizeFieldPaths() map[string]bool {
 		case t.Kind() == reflect.Pointer || t.Kind() == reflect.Slice || t.Kind() == reflect.Array:
 			visit(t.Elem(), at)
 		case t.Kind() == reflect.Map:
-			_, value := goMapFields(at, "")
+			_, value := placeGoMapEntry(at, "")
 			visit(t.Elem(), value)
 		case t.Kind() == reflect.Struct && !visited[t]:
 			visited[t] = true
@@ -1242,9 +1242,9 @@ func (p *planter) plantMap(t reflect.Type, at field, depth int) reflect.Value {
 		return reflect.ValueOf(p.plantAttrs(at)).Convert(t)
 	}
 	out := reflect.MakeMap(t)
-	keyField, _ := goMapFields(at, "")
+	keyField, _ := placeGoMapEntry(at, "")
 	key := p.plantValue(t.Key(), keyField, depth)
-	_, entry := goMapFields(at, formatEntryName(key))
+	_, entry := placeGoMapEntry(at, formatEntryName(key))
 	out.SetMapIndex(key, p.plantValue(t.Elem(), entry, depth))
 	return out
 }
@@ -1283,7 +1283,7 @@ func listImplementing(t reflect.Type) []protoreflect.MessageType {
 
 // plantAttrs plants a node's attributes as whatsmeow parses them: an id, a JID, a time in seconds and a type.
 func (p *planter) plantAttrs(at field) waBinary.Attrs {
-	_, id := goMapFields(at, "id")
+	_, id := placeGoMapEntry(at, "id")
 	return waBinary.Attrs{"id": p.plantString(id),
 		"from": types.NewJID(p.plantUser(), types.DefaultUserServer), "t": p.plantUnix(id.path, 0), "type": "text"}
 }
@@ -1344,7 +1344,7 @@ func (p *planter) plantMessage(m protoreflect.Message, depth int) {
 
 func (p *planter) plantProtoMap(m protoreflect.Message, fd protoreflect.FieldDescriptor, at field, depth int) {
 	target := m.Mutable(fd).Map()
-	keyField, valueField := mapFields(at)
+	keyField, valueField := placeProtoMapEntry(at)
 	key := p.plantProtoScalar(fd.MapKey(), keyField).MapKey()
 	if isMessageKind(fd.MapValue()) {
 		value := target.NewValue()
