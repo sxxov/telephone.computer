@@ -19,7 +19,6 @@ import (
 // Options are the gate's flags.
 type Options struct{ DryRun, Verbose, Merge, Yes bool }
 
-// Gate is one repository's gate.
 type Gate struct {
 	// Repo is any checkout of the repository; Tree is the gate's own worktree; Lock is the machine-wide lock file.
 	Repo, Tree, Lock string
