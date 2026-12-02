@@ -386,3 +386,19 @@ func TestMediaTaskNamesTheTaskThatReadsAnAttachment(t *testing.T) {
 		})
 	}
 }
+
+// The gateway's transport, which its callers' clients carry (boundary refuses a client without one), takes no
+// proxy from the environment; and the caller's client is left as it was. That the gateway sends through the
+// caller's transport, every stubbed case here shows.
+func TestTheGatewayNeverSendsThroughAProxyFromTheEnvironment(t *testing.T) {
+	t.Parallel()
+	if own := llm.NewTransport(); own.Proxy != nil {
+		t.Errorf("the gateway's transport %#v takes a proxy", own)
+	}
+	given := llm.NewTransport()
+	caller := &http.Client{Transport: given}
+	llm.New(caller, sensitive.NewSecret("key"), nil)
+	if caller.Transport != given || caller.CheckRedirect != nil {
+		t.Errorf("caller's client %+v: want it left as it was", caller)
+	}
+}
