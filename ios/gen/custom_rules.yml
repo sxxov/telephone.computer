@@ -3,7 +3,7 @@
 custom_rules:
   colour_or_font_type:
     name: Colour or font type
-    included: [/Packages/Features/]
+    included: ['/Packages/Features(?:/|$)']
     regex: |-
       \b(Color|UIColor|CGColor|Font|UIFont)\b
     excluded_match_kinds: [comment, doccomment, comment.mark, comment.url, doccomment.field, string]
@@ -11,7 +11,7 @@ custom_rules:
     severity: error
   literal_colour:
     name: Literal colour
-    included: [/Packages/Features/]
+    included: ['/Packages/Features(?:/|$)']
     regex: |-
       ((?<![\w\])}])\.(red|orange|yellow|green|mint|teal|cyan|blue|indigo|purple|pink|brown|gray|grey)\b|#colorLiteral\b|\.system(Red|Orange|Yellow|Green|Mint|Teal|Cyan|Blue|Indigo|Purple|Pink|Brown|Gray[2-6]?)\b|\b(foregroundStyle|foregroundColor|background|backgroundStyle|tint|fill|stroke|strokeBorder|border|overlay|shadow\(\s*color:)\s*\(?\s*\.(black|white)\b)
     excluded_match_kinds: [comment, doccomment, comment.mark, comment.url, doccomment.field, string]
@@ -19,7 +19,7 @@ custom_rules:
     severity: error
   literal_font:
     name: Literal font
-    included: [/Packages/Features/]
+    included: ['/Packages/Features(?:/|$)']
     regex: |-
       (\bsystem(Font)?\s*\(\s*(size|ofSize):|\.custom\s*\((?=\s*"))
     excluded_match_kinds: [comment, doccomment, comment.mark, comment.url, doccomment.field, string]
@@ -27,7 +27,7 @@ custom_rules:
     severity: error
   semantic_colour:
     name: Semantic colour
-    included: [/Packages/Features/]
+    included: ['/Packages/Features(?:/|$)']
     regex: |-
       ((?<![\w\])}\\])\.(primary|secondary|tertiary|quaternary|quinary|accentColor|separator|opaqueSeparator|windowBackground|background|foreground|tint|tintColor|bar|(ultraThin|thin|regular|thick|ultraThick)Material|label|(secondary|tertiary|quaternary)Label|placeholderText|darkText|lightText|system(Grouped)?Background|(secondary|tertiary)System(Grouped)?Background|systemFill|(secondary|tertiary|quaternary)SystemFill)\b(?!\s*[({])|(?<![\w\])}\\])\.fill\.(primary|secondary|tertiary|quaternary|quinary)\b|\b(HierarchicalShapeStyle|BackgroundStyle|ForegroundStyle|TintShapeStyle|SeparatorShapeStyle|FillShapeStyle|Material)\b)
     excluded_match_kinds: [comment, doccomment, comment.mark, comment.url, doccomment.field, string]
@@ -35,7 +35,7 @@ custom_rules:
     severity: error
   semantic_font:
     name: Semantic font
-    included: [/Packages/Features/]
+    included: ['/Packages/Features(?:/|$)']
     regex: |-
       (\bfont\s*\([^)\n]*?(?<![\w\])}\\])\.(largeTitle|extraLargeTitle2?|title[23]?|headline|subheadline|body|callout|footnote|caption2?)\b|\.(fontWeight|fontDesign|fontWidth|bold|monospaced)\s*\(|(?<![\w\])}\\])\.preferredFont\s*\()
     excluded_match_kinds: [comment, doccomment, comment.mark, comment.url, doccomment.field, string]
@@ -43,7 +43,7 @@ custom_rules:
     severity: error
   literal_number:
     name: Literal number
-    included: [/Packages/Features/]
+    included: ['/Packages/Features(?:/|$)']
     regex: |-
       \b(?!0+(?:\.0+)?\b)(?:0x[0-9A-Fa-f_]+|\d[\d_]*(?:\.\d[\d_]*)?)\b
     match_kinds: [number]
@@ -51,7 +51,7 @@ custom_rules:
     severity: error
   platform_check:
     name: Platform check
-    included: [/Packages/Features/]
+    included: ['/Packages/Features(?:/|$)']
     regex: |-
       (#(if|elseif)\b[^\n]*\b(os|targetEnvironment|arch|canImport)\s*\(|#(available|unavailable)\s*\(|\b(UIDevice|isiOSAppOnMac|isMacCatalystApp)\b)
     excluded_match_kinds: [comment, doccomment, comment.mark, comment.url, doccomment.field, string]
@@ -59,7 +59,7 @@ custom_rules:
     severity: error
   bound_core_import:
     name: Bound core import
-    included: [/Packages/Features/]
+    included: ['/Packages/Features(?:/|$)']
     regex: |-
       \bimport\s+(?:(?:typealias|struct|class|enum|protocol|let|var|func)\s+)?(?:CoreBinding|Core)\b
     excluded_match_kinds: [comment, doccomment, comment.mark, comment.url, doccomment.field, string]
@@ -95,8 +95,8 @@ custom_rules:
     severity: error
   ad_hoc_animation:
     name: Ad-hoc animation
-    included: [/Packages/Features/, /Packages/DesignSystem/, /Benchmark/]
-    excluded: [/Packages/DesignSystem/Sources/DesignSystem/Motion/, /Benchmark/TimelineBenchmark/StackTimeline\.swift]
+    included: ['/Packages/Features(?:/|$)', '/Packages/DesignSystem(?:/|$)', '/Benchmark(?:/|$)']
+    excluded: ['/Packages/DesignSystem/Sources/DesignSystem/Motion(?:/|$)', '/Benchmark/TimelineBenchmark/StackTimeline\.swift(?:/|$)']
     regex: |-
       \b(withAnimation|withTransaction|PhaseAnimator|KeyframeAnimator|UIViewPropertyAnimator|CABasicAnimation|CASpringAnimation|CAKeyframeAnimation|CATransition|CAAnimationGroup)\b|\bUIView\.(animate|animateKeyframes)\b|\.(animation|transition|transaction|phaseAnimator|keyframeAnimator)\b
     excluded_match_kinds: [comment, doccomment, comment.mark, comment.url, doccomment.field, string]

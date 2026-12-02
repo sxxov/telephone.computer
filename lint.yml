@@ -237,6 +237,58 @@ analyzers:
           why: tools are for development and never ship
       mount: server/api.Mount
 
+# The Swift rules tools/codegen/swiftlint writes into ios/gen/custom_rules.yml, by their ids. SwiftLint lints from ios/,
+# so their paths lie under it; an exclude entry gives a path, or a source: a regex the rule refuses to match at a name.
+# A rule not named here lints all of ios/.
+swiftlint:
+  # A feature module draws with DesignSystem, so the values and styles it bans are DesignSystem's to own, and it
+  # reaches the core through CoreClient's CoreAPI.
+  colour_or_font_type:
+    paths: &features [ios/Packages/Features]
+  literal_colour:
+    paths: *features
+  literal_font:
+    paths: *features
+  semantic_colour:
+    paths: *features
+  semantic_font:
+    paths: *features
+  literal_number:
+    paths: *features
+  platform_check:
+    paths: *features
+  bound_core_import:
+    paths: *features
+
+  # Motion comes from DesignSystem's Motion folder alone (RFC 6.4), in the features, the rest of DesignSystem and the
+  # benchmark, which measures the app under the app's own motion.
+  ad_hoc_animation:
+    paths: [ios/Packages/Features, ios/Packages/DesignSystem, ios/Benchmark]
+    exclude:
+      - path: ios/Packages/DesignSystem/Sources/DesignSystem/Motion
+        why: it is where the app's motion is made, one content switch animating what changes
+      - path: ios/Benchmark/TimelineBenchmark/StackTimeline.swift
+        why: the timeline benchmark's SwiftUI list is the control it measures against, animated as SwiftUI's own list
+          is; the exemption goes with the control
+
+  # A function's name begins with a verb. A regex cannot see what a function conforms to, so the names a protocol the
+  # app does not declare gives its conformances are spared by name, each with as much of its parameters as pins it to
+  # that protocol, as the Go rule spares a method an interface declares.
+  verb_name:
+    exclude: &protocol-methods
+      - source: 'sizeThatFits\('
+        why: SwiftUI's Layout names it
+      - source: 'path\(in\s'
+        why: SwiftUI's Shape names it
+      - source: 'next\(_\s+answer:'
+        why: the core's gomobile Sink, whose methods RFC 5.6 names Next and Done; the Go rule judges them in core/api
+      - source: 'done\(_\s+err:'
+        why: the core's gomobile Sink, whose methods RFC 5.6 names Next and Done; the Go rule judges them in core/api
+      - source: 'test[A-Z]\w*\(\)'
+        why: XCTest runs an instance method whose name begins with test and that takes nothing
+  question_name:
+    exclude: *protocol-methods
+
 # The audit's metrics (tools/audit, RFC 11.5), by name. Each counts in the product modules.
 audit:
   catchall:

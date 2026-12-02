@@ -1,7 +1,10 @@
 package swiftlint
 
 import (
+	"errors"
+	"fmt"
 	"slices"
+	"strings"
 
 	"telephone.computer/tools/internal/scope"
 	"telephone.computer/tools/lint"
@@ -18,10 +21,6 @@ type Rule struct {
 	MatchKinds, ExcludedMatchKinds []string
 	Message                        string
 }
-
-// features is a feature module's folder: a feature draws with DesignSystem, so the values it bans are DesignSystem's
-// to own.
-var features = []string{"/Packages/Features/"}
 
 // ruleComments are a comment's syntax kinds, the only ones a rule of comments reads.
 var ruleComments = []string{"comment", "doccomment", "comment.mark", "comment.url", "doccomment.field"}
@@ -43,7 +42,44 @@ func ListRules() ([]Rule, error) {
 	if err != nil {
 		return nil, err
 	}
-	return slices.Concat(fixedRules, names, commentRules), nil
+	rules := slices.Concat(fixedRules, names, commentRules)
+	ids := make([]string, len(rules))
+	for i := range rules {
+		ids[i] = rules[i].ID
+		if err := placeRule(&rules[i], scope.Lint.Swiftlint[rules[i].ID]); err != nil {
+			return nil, fmt.Errorf("lint.yml: swiftlint.%s: %w", rules[i].ID, err)
+		}
+	}
+	return rules, scope.Lint.CheckRules("swiftlint", ids)
+}
+
+// swiftRoot is the folder SwiftLint lints from, ios/, which holds its configuration: a Swift rule's paths lie under
+// it, and its regexes find the rest of each path, as the fixtures in tools/testdata/swiftlint stand for ios/.
+const swiftRoot = "ios/"
+
+// placeRule sets r's Included and Excluded from lint.yml's rule: its paths, and its exclude entries' paths.
+func placeRule(r *Rule, declared scope.Rule) error {
+	var errs []error
+	convert := func(g scope.Glob) string {
+		rest, ok := strings.CutPrefix(string(g), swiftRoot)
+		if !ok {
+			errs = append(errs, fmt.Errorf("%s is not under %s, which SwiftLint lints", g, swiftRoot))
+		}
+		return scope.Glob(rest).ConvertToRegex()
+	}
+	for _, g := range declared.Paths {
+		r.Included = append(r.Included, convert(g))
+	}
+	for _, x := range declared.Exclude {
+		switch {
+		case x.Path != "" && x.PathExcept == "" && x.Text == "" && x.Source == "":
+			r.Excluded = append(r.Excluded, convert(x.Path))
+		case x.Source != "" && x.Path == "" && x.PathExcept == "" && x.Text == "":
+		default:
+			errs = append(errs, errors.New("a Swift rule's exclude entry gives a path or a source alone"))
+		}
+	}
+	return errors.Join(errs...)
 }
 
 // fixedRules are the rules that read no list.
@@ -55,7 +91,6 @@ var fixedRules = []Rule{
 	{
 		ID:                 "colour_or_font_type",
 		Name:               "Colour or font type",
-		Included:           features,
 		Regex:              `\b(Color|UIColor|CGColor|Font|UIFont)\b`,
 		ExcludedMatchKinds: ruleProse,
 		Message:            "A feature module names no Color or Font type; DesignSystem gives its colours and fonts (RFC 6.5)",
@@ -63,9 +98,8 @@ var fixedRules = []Rule{
 	// A colour with no type named: a hue as an implicit member, a colour literal, a system hue, or black or white where
 	// a colour goes (.black alone is also a font weight).
 	{
-		ID:       "literal_colour",
-		Name:     "Literal colour",
-		Included: features,
+		ID:   "literal_colour",
+		Name: "Literal colour",
 		Regex: `((?<![\w\])}])\.(red|orange|yellow|green|mint|teal|cyan|blue|indigo|purple|pink|brown|gray|grey)\b` +
 			`|#colorLiteral\b` +
 			`|\.system(Red|Orange|Yellow|Green|Mint|Teal|Cyan|Blue|Indigo|Purple|Pink|Brown|Gray[2-6]?)\b` +
@@ -77,7 +111,6 @@ var fixedRules = []Rule{
 	{
 		ID:                 "literal_font",
 		Name:               "Literal font",
-		Included:           features,
 		Regex:              `(\bsystem(Font)?\s*\(\s*(size|ofSize):|\.custom\s*\((?=\s*"))`,
 		ExcludedMatchKinds: ruleProse,
 		Message:            "A feature module takes its fonts from DesignSystem (RFC 6.5)",
@@ -88,9 +121,8 @@ var fixedRules = []Rule{
 	// implicit members (.background and .tint as modifiers stay allowed); a fill's levels (.fill alone is also a
 	// content mode); and the styles' types by name.
 	{
-		ID:       "semantic_colour",
-		Name:     "Semantic colour",
-		Included: features,
+		ID:   "semantic_colour",
+		Name: "Semantic colour",
 		Regex: `(` + implicitMemberFragment + `(primary|secondary|tertiary|quaternary|quinary|accentColor|separator` +
 			`|opaqueSeparator|windowBackground|background|foreground|tint|tintColor|bar` +
 			`|(ultraThin|thin|regular|thick|ultraThick)Material|label|(secondary|tertiary|quaternary)Label` +
@@ -106,9 +138,8 @@ var fixedRules = []Rule{
 	// its strong token the weight. UIKit's preferredFont counts only as an implicit member; UIFont's is the type
 	// rule's.
 	{
-		ID:       "semantic_font",
-		Name:     "Semantic font",
-		Included: features,
+		ID:   "semantic_font",
+		Name: "Semantic font",
 		Regex: `(\bfont\s*\([^)\n]*?` + implicitMemberFragment +
 			`(largeTitle|extraLargeTitle2?|title[23]?|headline|subheadline|body|callout|footnote|caption2?)\b` +
 			`|\.(fontWeight|fontDesign|fontWidth|bold|monospaced)\s*\(` +
@@ -120,15 +151,13 @@ var fixedRules = []Rule{
 	{
 		ID:         "literal_number",
 		Name:       "Literal number",
-		Included:   features,
 		Regex:      `\b(?!0+(?:\.0+)?\b)(?:0x[0-9A-Fa-f_]+|\d[\d_]*(?:\.\d[\d_]*)?)\b`,
 		MatchKinds: []string{"number"},
 		Message:    "A feature module takes its numbers from DesignSystem (RFC 6.5)",
 	},
 	{
-		ID:       "platform_check",
-		Name:     "Platform check",
-		Included: features,
+		ID:   "platform_check",
+		Name: "Platform check",
 		Regex: `(#(if|elseif)\b[^\n]*\b(os|targetEnvironment|arch|canImport)\s*\(|#(available|unavailable)\s*\(` +
 			`|\b(UIDevice|isiOSAppOnMac|isMacCatalystApp)\b)`,
 		ExcludedMatchKinds: ruleProse,
@@ -140,7 +169,6 @@ var fixedRules = []Rule{
 	{
 		ID:                 "bound_core_import",
 		Name:               "Bound core import",
-		Included:           features,
 		Regex:              buildImportFragment("CoreBinding", "Core"),
 		ExcludedMatchKinds: ruleProse,
 		Message:            "A feature module reaches the core through CoreClient's CoreAPI, never the bound core (RFC 5.6)",
@@ -222,10 +250,8 @@ var fixedRules = []Rule{
 	// motion. The timeline benchmark's SwiftUI list is the control it measures against, animated as SwiftUI's own list
 	// is, so it is exempt by name; the exemption goes with the control.
 	{
-		ID:       "ad_hoc_animation",
-		Name:     "Ad-hoc animation",
-		Included: []string{"/Packages/Features/", "/Packages/DesignSystem/", "/Benchmark/"},
-		Excluded: []string{`/Packages/DesignSystem/Sources/DesignSystem/Motion/`, `/Benchmark/TimelineBenchmark/StackTimeline\.swift`},
+		ID:   "ad_hoc_animation",
+		Name: "Ad-hoc animation",
 		Regex: `\b(withAnimation|withTransaction|PhaseAnimator|KeyframeAnimator|UIViewPropertyAnimator|CABasicAnimation` +
 			`|CASpringAnimation|CAKeyframeAnimation|CATransition|CAAnimationGroup)\b|\bUIView\.(animate|animateKeyframes)\b` +
 			`|\.(animation|transition|transaction|phaseAnimator|keyframeAnimator)\b`,
