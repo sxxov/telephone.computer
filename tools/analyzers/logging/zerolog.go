@@ -58,9 +58,9 @@ type zerologRefused struct {
 	what    map[*types.Func]string // what each of methods does
 }
 
-// refusedZerolog resolves zerologRefused in pkg. It fails, with each that is missing, when pkg reaches zerolog and
+// findRefusedZerolog resolves zerologRefused in pkg. It fails, with each that is missing, when pkg reaches zerolog and
 // finds no New, or reaches a package of zerologMethods' and finds one of them not there (reach.FindMethod).
-func refusedZerolog(pkg *types.Package) (zerologRefused, error) {
+func findRefusedZerolog(pkg *types.Package) (zerologRefused, error) {
 	refused := zerologRefused{what: map[*types.Func]string{}}
 	var errs []error
 	if zerolog := reach.FindImported(pkg, zerologPath); zerolog != nil {
@@ -81,9 +81,9 @@ func refusedZerolog(pkg *types.Package) (zerologRefused, error) {
 }
 
 // checkZerolog reports, in pass's code files (scope.IsCodeFile), each use of zerolog.New but Zerolog's own, and each
-// place code can call one of zerologMethods (reach.ListUses). It fails as refusedZerolog does.
+// place code can call one of zerologMethods (reach.ListUses). It fails as findRefusedZerolog does.
 func checkZerolog(pass *analysis.Pass) error {
-	refused, err := refusedZerolog(pass.Pkg)
+	refused, err := findRefusedZerolog(pass.Pkg)
 	if err != nil {
 		return err
 	}

@@ -39,7 +39,7 @@ func run(pass *analysis.Pass) (any, error) {
 					}
 				}
 			case *ast.AssignStmt:
-				for _, lhs := range dropped(pass, node) {
+				for _, lhs := range findDropped(pass, node) {
 					pass.Reportf(lhs.Pos(), "drops an error: handle it or return it")
 				}
 			}
@@ -49,8 +49,8 @@ func run(pass *analysis.Pass) (any, error) {
 	return nil, nil
 }
 
-// dropped returns the blank identifiers an assignment puts an error into.
-func dropped(pass *analysis.Pass, assign *ast.AssignStmt) []ast.Expr {
+// findDropped returns the blank identifiers an assignment puts an error into.
+func findDropped(pass *analysis.Pass, assign *ast.AssignStmt) []ast.Expr {
 	valueTypes := make([]types.Type, len(assign.Lhs))
 	if len(assign.Rhs) == len(assign.Lhs) {
 		for i, rhs := range assign.Rhs {

@@ -13,24 +13,24 @@ import (
 
 // What a sink's or a writer's argument holds of a content or secret field, anywhere in it (checkCall in content.go).
 
-// held finds what x holds of a content or secret field, anywhere in it: a read of one, a local variable given one
+// visitHeld finds what x holds of a content or secret field, anywhere in it: a read of one, a local variable given one
 // (local), or a message that holds one, whole. It calls found with each, and looks no deeper there; a whole message
 // whose type does not say what it holds (opaque) is found whole with a nil fd. It looks into a method's receiver, but
 // a generated or an opaque message's, and into what a function literal called in place returns (given's Returns, a
 // bare return's named results too). A fact (a bool or a number, such as a length or a comparison), another function
 // literal, another sink's call (checked as its own) and what a selector reads a field from are not looked into.
-func (c *checker) held(x ast.Expr, found func(at ast.Expr, fd protoreflect.FieldDescriptor, whole bool)) {
+func (c *checker) visitHeld(x ast.Expr, found func(at ast.Expr, fd protoreflect.FieldDescriptor, whole bool)) {
 	info := c.pass.TypesInfo
 	ast.Inspect(x, func(node ast.Node) bool {
 		x, ok := node.(ast.Expr)
 		if t := info.TypeOf(x); !ok || info.Types[x].IsType() || names.IsBoolean(t) || names.IsNumber(t) {
 			return false
 		}
-		if fd := c.carriesType(info.TypeOf(x)); fd != nil {
+		if fd := c.findCarriedType(info.TypeOf(x)); fd != nil {
 			found(x, fd, true)
 			return false
 		}
-		if opaqueIn(info.TypeOf(x)) != nil {
+		if findOpaque(info.TypeOf(x)) != nil {
 			found(x, nil, true)
 			return false
 		}
@@ -40,17 +40,17 @@ func (c *checker) held(x ast.Expr, found func(at ast.Expr, fd protoreflect.Field
 		case *ast.CallExpr:
 			if lit, ok := ast.Unparen(x.Fun).(*ast.FuncLit); ok {
 				for _, result := range c.walk.ListReturns(lit) {
-					c.held(result, found)
+					c.visitHeld(result, found)
 				}
 			}
 			return scope.FindSink(c.pass.TypesInfo, x) == ""
 		case *ast.SelectorExpr:
-			if fd := c.selected(x); fd != nil {
+			if fd := c.findSelected(x); fd != nil {
 				found(x, fd, false)
 			}
 			return c.descends(x)
 		case *ast.Ident:
-			if fd := c.local(x); fd != nil {
+			if fd := c.findLocal(x); fd != nil {
 				found(x, fd, false)
 			}
 		}
@@ -66,18 +66,18 @@ func (c *checker) descends(sel *ast.SelectorExpr) bool {
 		!descriptors.IsOpaque(s.Recv())
 }
 
-// local is the content or secret field code here may read (refused says which it may not, and reports where it is
-// read) that id, a function's variable, is given, as the core may its own requests', or nil: through any expression
-// that holds one (held), through other variables and writes into part of one, and as a range's values over one, by
-// a walk over what the package gives its values (tools/internal/given). An open variable's values the package does
-// not show are trusted. Passed to a sink, each prints the field.
-func (c *checker) local(id *ast.Ident) protoreflect.FieldDescriptor {
+// findLocal returns the content or secret field code here may read (refused says which it may not, and reports where it
+// is read) that id, a function's variable, is given, as the core may its own requests', or nil: through any expression
+// that holds one (held), through other variables and writes into part of one, and as a range's values over one, by a
+// walk over what the package gives its values (tools/internal/given). An open variable's values the package does not
+// show are trusted. Passed to a sink, each prints the field.
+func (c *checker) findLocal(id *ast.Ident) protoreflect.FieldDescriptor {
 	v, ok := c.pass.TypesInfo.ObjectOf(id).(*types.Var) // a bare return's named result is its definition
 	if !ok || v.IsField() || v.Pkg() == nil || v.Parent() == v.Pkg().Scope() {
 		return nil
 	}
 	if read, ok := c.walk.FindUntrusted(id).(*ast.SelectorExpr); ok {
-		return c.selected(read)
+		return c.findSelected(read)
 	}
 	return nil
 }
@@ -88,8 +88,8 @@ func (c *checker) local(id *ast.Ident) protoreflect.FieldDescriptor {
 func (c *checker) followHeld(x ast.Expr) ([]ast.Expr, bool) {
 	info := c.pass.TypesInfo
 	t := info.TypeOf(x)
-	if info.Types[x].IsType() || names.IsBoolean(t) || names.IsNumber(t) || t != nil && c.carriesType(t) != nil ||
-		opaqueIn(t) != nil {
+	if info.Types[x].IsType() || names.IsBoolean(t) || names.IsNumber(t) || t != nil && c.findCarriedType(t) != nil ||
+		findOpaque(t) != nil {
 		return nil, true
 	}
 	switch x := x.(type) {
@@ -98,7 +98,7 @@ func (c *checker) followHeld(x ast.Expr) ([]ast.Expr, bool) {
 	case *ast.FuncLit:
 		return nil, true
 	case *ast.SelectorExpr:
-		if c.selected(x) != nil {
+		if c.findSelected(x) != nil {
 			return nil, false
 		}
 		if !c.descends(x) {
@@ -112,9 +112,9 @@ func (c *checker) followHeld(x ast.Expr) ([]ast.Expr, bool) {
 		if scope.FindSink(info, x) != "" {
 			return operands, true
 		}
-		return append(operands, children(x)...), true
+		return append(operands, listChildren(x)...), true
 	}
-	return children(x), true
+	return listChildren(x), true
 }
 
 // isPlainHeldLeaf reports whether x, a leaf of the walk, holds no field code here may read: it is no read of one, or
@@ -124,12 +124,12 @@ func (c *checker) isPlainHeldLeaf(x ast.Expr) bool {
 	if !ok {
 		return true
 	}
-	fd := c.selected(sel)
-	return fd == nil || c.refused(fd)
+	fd := c.findSelected(sel)
+	return fd == nil || c.isRefused(fd)
 }
 
-// children are the expressions directly inside x.
-func children(x ast.Expr) []ast.Expr {
+// listChildren returns the expressions directly inside x.
+func listChildren(x ast.Expr) []ast.Expr {
 	var inside []ast.Expr
 	ast.Inspect(x, func(node ast.Node) bool {
 		if node == x {

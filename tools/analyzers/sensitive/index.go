@@ -62,7 +62,7 @@ func newIndex(pass *analysis.Pass) *index {
 				}
 			case *ast.FuncLit:
 				if !test {
-					x.fields(node.Type.Params, param{})
+					x.recordFields(node.Type.Params, param{})
 				}
 			}
 			return true
@@ -78,7 +78,7 @@ func newIndex(pass *analysis.Pass) *index {
 
 func (x *index) declare(decl *ast.FuncDecl, fn *types.Func) {
 	exported := decl.Name.IsExported()
-	x.fields(decl.Type.Params, param{fn: fn, exported: exported})
+	x.recordFields(decl.Type.Params, param{fn: fn, exported: exported})
 	if decl.Type.Results != nil {
 		i := 0
 		for _, field := range decl.Type.Results.List {
@@ -101,8 +101,8 @@ func (x *index) declare(decl *ast.FuncDecl, fn *types.Func) {
 	}
 }
 
-// fields records a parameter list's names, each with its index in the list.
-func (x *index) fields(list *ast.FieldList, of param) {
+// recordFields records a parameter list's names, each with its index in the list.
+func (x *index) recordFields(list *ast.FieldList, of param) {
 	i := 0
 	for _, field := range list.List {
 		_, variadic := field.Type.(*ast.Ellipsis)

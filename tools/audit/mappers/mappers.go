@@ -51,15 +51,15 @@ func run(pass *analysis.Pass) (any, error) {
 			if !ok {
 				continue
 			}
-			in, out := generated(sig.Params()), generated(sig.Results())
+			in, out := listGenerated(sig.Params()), listGenerated(sig.Results())
 			if sig.Recv() != nil {
-				in = append(in, generated(types.NewTuple(sig.Recv()))...)
+				in = append(in, listGenerated(types.NewTuple(sig.Recv()))...)
 			}
 			if mapsBetween(rows, in, out, composed) && !implementsGenerated(pass.Pkg, sig.Recv(), fn.Name.Name) {
 				pass.Reportf(fn.Name.Pos(), "%s maps between generated types by hand", fn.Name.Name)
 			}
 			if fn.Body != nil && !scope.IsTestFile(pass, file) {
-				builders = append(builders, builder{fn, literals(pass, fn.Body)})
+				builders = append(builders, builder{fn, collectLiterals(pass, fn.Body)})
 			}
 		}
 	}
@@ -80,8 +80,8 @@ func run(pass *analysis.Pass) (any, error) {
 	return nil, nil
 }
 
-// literals are the generated protobuf messages body builds a literal of, each once, in order.
-func literals(pass *analysis.Pass, body *ast.BlockStmt) []*types.TypeName {
+// collectLiterals returns the generated protobuf messages body builds a literal of, each once, in order.
+func collectLiterals(pass *analysis.Pass, body *ast.BlockStmt) []*types.TypeName {
 	var found []*types.TypeName
 	ast.Inspect(body, func(node ast.Node) bool {
 		lit, ok := node.(*ast.CompositeLit)
@@ -90,7 +90,7 @@ func literals(pass *analysis.Pass, body *ast.BlockStmt) []*types.TypeName {
 		}
 		// Through a pointer: an element of a []*T literal, its &T elided.
 		if named := names.FindNamed(pass.TypesInfo.TypeOf(lit)); named != nil && named.Obj().Pkg() != nil &&
-			scope.IsGenerated(named.Obj().Pkg().Path()) && message(named.Obj()) && !slices.Contains(found, named.Obj()) {
+			scope.IsGenerated(named.Obj().Pkg().Path()) && isMessage(named.Obj()) && !slices.Contains(found, named.Obj()) {
 			found = append(found, named.Obj())
 		}
 		return true
@@ -134,8 +134,8 @@ func mapsBetween(rows string, in, out []*types.TypeName, composed map[*types.Typ
 	for _, from := range in {
 		for _, to := range out {
 			switch {
-			case from == to, message(from) && row(rows, to):
-			case row(rows, from) && message(to):
+			case from == to, isMessage(from) && isRow(rows, to):
+			case isRow(rows, from) && isMessage(to):
 				composed[to] = true
 			default:
 				maps = true
@@ -145,8 +145,8 @@ func mapsBetween(rows string, in, out []*types.TypeName, composed map[*types.Typ
 	return maps
 }
 
-// message reports whether t is a protobuf message: its pointer has protoc-gen-go's ProtoReflect method.
-func message(t *types.TypeName) bool {
+// isMessage reports whether t is a protobuf message: its pointer has protoc-gen-go's ProtoReflect method.
+func isMessage(t *types.TypeName) bool {
 	method := types.NewMethodSet(types.NewPointer(t.Type())).Lookup(nil, "ProtoReflect")
 	if method == nil {
 		return false
@@ -155,23 +155,23 @@ func message(t *types.TypeName) bool {
 	return results.Len() == 1 && results.At(0).Type().String() == "google.golang.org/protobuf/reflect/protoreflect.Message"
 }
 
-// row reports whether t is the package's own store rows or params: a struct in rows, the gen/ sqlc writes beside the
+// isRow reports whether t is the package's own store rows or params: a struct in rows, the gen/ sqlc writes beside the
 // store's code, that is no protobuf message. A composition is the one hand-written step between a store's rows and the
 // API (RFC 8.2); any other struct, such as go-server's requests, maps. Two messages, two rows, and an enum on either
 // side still map.
-func row(rows string, t *types.TypeName) bool {
+func isRow(rows string, t *types.TypeName) bool {
 	_, ok := t.Type().Underlying().(*types.Struct)
-	return ok && t.Pkg() != nil && t.Pkg().Path() == rows && !message(t)
+	return ok && t.Pkg() != nil && t.Pkg().Path() == rows && !isMessage(t)
 }
 
-// generated returns the generated types that carry data (data) a tuple holds, through pointers, slices, arrays,
+// listGenerated returns the generated types that carry data (data) a tuple holds, through pointers, slices, arrays,
 // channels, and maps' keys and values (scope.ListElements).
-func generated(tuple *types.Tuple) []*types.TypeName {
+func listGenerated(tuple *types.Tuple) []*types.TypeName {
 	var names []*types.TypeName
 	for i := range tuple.Len() {
 		for _, held := range scope.ListElements(tuple.At(i).Type()) {
 			typ, ok := held.(*types.Named)
-			if ok && typ.Obj().Pkg() != nil && scope.IsGenerated(typ.Obj().Pkg().Path()) && data(typ) {
+			if ok && typ.Obj().Pkg() != nil && scope.IsGenerated(typ.Obj().Pkg().Path()) && isData(typ) {
 				names = append(names, typ.Obj())
 			}
 		}
@@ -179,9 +179,9 @@ func generated(tuple *types.Tuple) []*types.TypeName {
 	return names
 }
 
-// data reports whether a generated type carries data: a struct with an exported field, or an enum, a named integer or
+// isData reports whether a generated type carries data: a struct with an exported field, or an enum, a named integer or
 // string. A handle such as sqlc's Queries carries none, so a function that reads a row through it maps nothing.
-func data(typ *types.Named) bool {
+func isData(typ *types.Named) bool {
 	switch u := typ.Underlying().(type) {
 	case *types.Struct:
 		for field := range u.Fields() {

@@ -68,14 +68,14 @@ func run(pass *analysis.Pass) (any, error) {
 					pass.Reportf(node.Pos(), "converts a literal to a generated enum: name its value")
 				}
 			case *ast.BinaryExpr:
-				if !comparison(node.Op) {
+				if !isComparison(node.Op) {
 					break
 				}
-				if enumAgainstLiteral(pass, node.X, node.Y) || enumAgainstLiteral(pass, node.Y, node.X) {
+				if isEnumAgainstLiteral(pass, node.X, node.Y) || isEnumAgainstLiteral(pass, node.Y, node.X) {
 					pass.Reportf(node.Pos(), "compares a generated enum with a literal: name its value")
 				}
 				for _, operand := range []ast.Expr{node.X, node.Y} {
-					if lit := intLiteral(operand); lit != nil {
+					if lit := findIntLiteral(operand); lit != nil {
 						judged[lit] = true
 						checkLiteral(pass, lit, consts, func(bound) bool { return true })
 					}
@@ -83,7 +83,7 @@ func run(pass *analysis.Pass) (any, error) {
 			case *ast.ValueSpec:
 				for i, name := range node.Names {
 					if c, ok := pass.TypesInfo.Defs[name].(*types.Const); ok && i < len(node.Values) {
-						if lit := intLiteral(node.Values[i]); lit != nil {
+						if lit := findIntLiteral(node.Values[i]); lit != nil {
 							judged[lit] = true
 							named := strings.ToLower(c.Name())
 							checkLiteral(pass, lit, consts, func(b bound) bool { return strings.Contains(named, b.field) })
@@ -154,7 +154,7 @@ func collect(pkg *types.Package) known {
 			// A generated bound is untyped, as an enum's value never is.
 			case generated && c.Type() == types.Typ[types.UntypedInt]:
 				value := c.Val().ExactString()
-				consts.bounds[value] = append(consts.bounds[value], bound{qualified, boundField(name)})
+				consts.bounds[value] = append(consts.bounds[value], bound{qualified, findBoundField(name)})
 			case shared && !generated && c.Val().Kind() == constant.Int:
 				consts.numbers[c.Val().ExactString()] = qualified
 			}
@@ -170,9 +170,9 @@ func collect(pkg *types.Package) known {
 var boundRules = []string{"LenBytes", "MinBytes", "MaxBytes", "MinItems", "MaxItems", "MinLen", "MaxLen", "Len",
 	"Gte", "Lte", "Gt", "Lt"}
 
-// boundField is the field a bound constant names, in lower case: UploadWindowRequest_MessagesMaxItems's is messages,
-// and SpaceServiceInviteRequest_EmailsItemsMaxLen's (a rule on its items) is emails.
-func boundField(name string) string {
+// findBoundField returns the field a bound constant names, in lower case: UploadWindowRequest_MessagesMaxItems's is
+// messages, and SpaceServiceInviteRequest_EmailsItemsMaxLen's (a rule on its items) is emails.
+func findBoundField(name string) string {
 	field := name[strings.LastIndex(name, "_")+1:]
 	for _, rule := range boundRules {
 		if trimmed, ok := strings.CutSuffix(field, rule); ok {
@@ -183,18 +183,18 @@ func boundField(name string) string {
 	return strings.ToLower(field)
 }
 
-func comparison(op token.Token) bool {
+func isComparison(op token.Token) bool {
 	return op == token.EQL || op == token.NEQ || op == token.LSS || op == token.LEQ || op == token.GTR || op == token.GEQ
 }
 
-func enumAgainstLiteral(pass *analysis.Pass, enum, other ast.Expr) bool {
+func isEnumAgainstLiteral(pass *analysis.Pass, enum, other ast.Expr) bool {
 	return isEnumType(pass.TypesInfo.TypeOf(enum)) && isLiteral(other)
 }
 
-func isLiteral(expr ast.Expr) bool { return intLiteral(expr) != nil }
+func isLiteral(expr ast.Expr) bool { return findIntLiteral(expr) != nil }
 
-// intLiteral is expr if it is an integer literal, else nil.
-func intLiteral(expr ast.Expr) *ast.BasicLit {
+// findIntLiteral returns expr if it is an integer literal, else nil.
+func findIntLiteral(expr ast.Expr) *ast.BasicLit {
 	if lit, ok := ast.Unparen(expr).(*ast.BasicLit); ok && lit.Kind == token.INT {
 		return lit
 	}

@@ -113,7 +113,7 @@ func checkSum(pass *analysis.Pass, node ast.Node, judged map[ast.Node]bool) {
 		}
 		arg := ast.Unparen(node.Args[0])
 		judged[fn], judged[arg] = true, true
-		if !declaredDomain(pass, arg) {
+		if !isDeclaredDomain(pass, arg) {
 			pass.Reportf(arg.Pos(), "passes digest.Sum a domain not declared in shared/digest: declare it there, once")
 		}
 	case *ast.Ident:
@@ -128,8 +128,8 @@ func isSum(pass *analysis.Pass, ident *ast.Ident) bool {
 	return ok && fn.FullName() == digestSum
 }
 
-// declaredDomain reports whether expr names one of shared/digest's Domain constants.
-func declaredDomain(pass *analysis.Pass, expr ast.Expr) bool {
+// isDeclaredDomain reports whether expr names one of shared/digest's Domain constants.
+func isDeclaredDomain(pass *analysis.Pass, expr ast.Expr) bool {
 	ident := names.FindIdent(expr)
 	if ident == nil {
 		return false

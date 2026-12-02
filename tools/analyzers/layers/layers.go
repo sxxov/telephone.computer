@@ -121,14 +121,14 @@ func checkServing(pass *analysis.Pass, file *ast.File) {
 		if !ok {
 			return true
 		}
-		if mountable(fn) {
+		if isMountable(fn) {
 			if !mounted[ident] {
 				pass.Reportf(ident.Pos(), "%s.%s is for api.Mount alone: served any other way, a service is past the "+
 					"session gate and the options every service shares", fn.Pkg().Name(), fn.Name())
 			}
 			return true
 		}
-		kind := serving(fn)
+		kind := findServing(fn)
 		if kind == "" || generated && strings.HasSuffix(pass.Pkg.Name(), kind) {
 			return true
 		}
@@ -163,33 +163,33 @@ func mountArguments(pass *analysis.Pass, file *ast.File) map[*ast.Ident]bool {
 	return mounted
 }
 
-// mountable reports whether fn is a generated server package's New…Handler, which api.Mount alone may take.
-func mountable(fn *types.Func) bool { return generatedHandler(fn, scope.ServerSuffix) }
+// isMountable reports whether fn is a generated server package's New…Handler, which api.Mount alone may take.
+func isMountable(fn *types.Func) bool { return isGeneratedHandler(fn, scope.ServerSuffix) }
 
-// handler reports whether fn is a function, not a method, whose name starts with New and holds Handler.
-func handler(fn *types.Func) bool {
+// isHandler reports whether fn is a function, not a method, whose name starts with New and holds Handler.
+func isHandler(fn *types.Func) bool {
 	name := fn.Name()
 	return fn.Pkg() != nil && fn.Signature().Recv() == nil && strings.HasPrefix(name, "New") &&
 		strings.Contains(name, "Handler")
 }
 
-// generatedHandler reports whether fn is a New…Handler of a generated package whose name ends in suffix.
-func generatedHandler(fn *types.Func, suffix string) bool {
-	return handler(fn) && scope.IsGenerated(fn.Pkg().Path()) && strings.HasSuffix(fn.Pkg().Name(), suffix)
+// isGeneratedHandler reports whether fn is a New…Handler of a generated package whose name ends in suffix.
+func isGeneratedHandler(fn *types.Func, suffix string) bool {
+	return isHandler(fn) && scope.IsGenerated(fn.Pkg().Path()) && strings.HasSuffix(fn.Pkg().Name(), suffix)
 }
 
-// serving is the kind of generated package that alone may use fn: "connect" for connect's own New…Handler functions,
-// which the generated connect packages build their handlers with; "server" for a generated connect package's
-// New…Handler and connect.WithCodec, which the generated server packages mount and decode with. It is "" for any
-// other function.
-func serving(fn *types.Func) string {
+// findServing returns the kind of generated package that alone may use fn: "connect" for connect's own New…Handler
+// functions, which the generated connect packages build their handlers with; "server" for a generated connect package's
+// New…Handler and connect.WithCodec, which the generated server packages mount and decode with. It is "" for any other
+// function.
+func findServing(fn *types.Func) string {
 	if fn.Pkg() == nil || fn.Signature().Recv() != nil {
 		return ""
 	}
 	switch path := fn.Pkg().Path(); {
-	case path == scope.Connect && handler(fn):
+	case path == scope.Connect && isHandler(fn):
 		return scope.ConnectSuffix
-	case path == scope.Connect && fn.Name() == "WithCodec", generatedHandler(fn, scope.ConnectSuffix):
+	case path == scope.Connect && fn.Name() == "WithCodec", isGeneratedHandler(fn, scope.ConnectSuffix):
 		return scope.ServerSuffix
 	}
 	return ""

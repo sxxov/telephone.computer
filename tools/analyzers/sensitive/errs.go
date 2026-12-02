@@ -56,13 +56,13 @@ func checkErrs(x *index) *errs {
 			switch node := node.(type) {
 			case *ast.FuncDecl:
 				if fn, ok := x.pass.TypesInfo.Defs[node.Name].(*types.Func); ok && node.Body != nil {
-					e.returns(fn.Signature(), node.Type, node.Body)
-					e.handsBack(node.Type.Params)
+					e.recordReturns(fn.Signature(), node.Type, node.Body)
+					e.recordHandBacks(node.Type.Params)
 				}
 			case *ast.FuncLit:
 				if sig, ok := x.pass.TypesInfo.TypeOf(node).(*types.Signature); ok && !e.handed[node] {
-					e.returns(sig, node.Type, node.Body)
-					e.handsBack(node.Type.Params)
+					e.recordReturns(sig, node.Type, node.Body)
+					e.recordHandBacks(node.Type.Params)
 				}
 			}
 			return true
@@ -111,9 +111,9 @@ func (e *errs) hand(x ast.Expr) {
 	}
 }
 
-// handsBack reports what a function writes through each of its open parameters (given.Index.Opened: its callers are
-// unknown), which reaches callers the rule cannot see.
-func (e *errs) handsBack(params *ast.FieldList) {
+// recordHandBacks reports what a function writes through each of its open parameters (given.Index.Opened: its callers
+// are unknown), which reaches callers the rule cannot see.
+func (e *errs) recordHandBacks(params *ast.FieldList) {
 	for _, field := range params.List {
 		for _, name := range field.Names {
 			v, _ := e.pass.TypesInfo.Defs[name].(*types.Var)
@@ -131,9 +131,9 @@ func (e *errs) handsBack(params *ast.FieldList) {
 	}
 }
 
-// returns reports each return in body, outside its function literals, of an error that may be foreign: a result, a
-// named result a bare return returns, and a named result a deferred call may set after any return (given's Late).
-func (e *errs) returns(sig *types.Signature, ftype *ast.FuncType, body *ast.BlockStmt) {
+// recordReturns reports each return in body, outside its function literals, of an error that may be foreign: a result,
+// a named result a bare return returns, and a named result a deferred call may set after any return (given's Late).
+func (e *errs) recordReturns(sig *types.Signature, ftype *ast.FuncType, body *ast.BlockStmt) {
 	results := sig.Results()
 	var named, late []*ast.Ident
 	if ftype.Results != nil {

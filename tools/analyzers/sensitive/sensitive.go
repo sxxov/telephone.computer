@@ -106,16 +106,16 @@ func checkReveals(pass *analysis.Pass) {
 				pass.Reportf(ident.Pos(), "%s reveals a sensitive value, and no package may until the sensitive "+
 					"analyzer names its readers", obj.Name())
 			case !scope.IsUnder(pass.Pkg.Path(), reader.packages...):
-				pass.Reportf(ident.Pos(), "%s reveals %s: only %s may", obj.Name(), reader.what, short(reader.packages))
+				pass.Reportf(ident.Pos(), "%s reveals %s: only %s may", obj.Name(), reader.what, shortenPackages(reader.packages))
 			}
 			return true
 		})
 	}
 }
 
-// short names packages as messages do (scope.ShortenPath), the last after "and": "server/ingest and server/llm", or
-// "server/identity, server/llm and server/replica".
-func short(packages []string) string {
+// shortenPackages names packages as messages do (scope.ShortenPath), the last after "and": "server/ingest and
+// server/llm", or "server/identity, server/llm and server/replica".
+func shortenPackages(packages []string) string {
 	names := make([]string, len(packages))
 	for i, pkg := range packages {
 		names[i] = scope.ShortenPath(pkg)

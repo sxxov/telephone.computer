@@ -153,15 +153,15 @@ func is(t types.Type, pkgPath, name string) bool {
 	return named != nil && names.FormatFull(named.Obj()) == pkgPath+"."+name
 }
 
-// constant reports whether expr is a constant: a literal, a named constant, or an expression of them.
-func (c *checker) constant(expr ast.Expr) bool {
+// isConstant reports whether expr is a constant: a literal, a named constant, or an expression of them.
+func (c *checker) isConstant(expr ast.Expr) bool {
 	tv, ok := c.pass.TypesInfo.Types[expr]
 	return ok && tv.Value != nil
 }
 
-// messageAt returns where the message of a call to fn goes among its arguments, when fn takes one: a *slog.Logger
+// findMessageAt returns where the message of a call to fn goes among its arguments, when fn takes one: a *slog.Logger
 // method, or an interface method of the same name and signature, which may hold a *slog.Logger.
-func (c *checker) messageAt(fn *types.Func) (int, bool) {
+func (c *checker) findMessageAt(fn *types.Func) (int, bool) {
 	at, ok := messages[fn.Name()]
 	sig, _ := fn.Type().(*types.Signature)
 	if !ok || sig == nil || sig.Recv() == nil || c.logger == nil {
@@ -193,7 +193,7 @@ func (c *checker) checkSelector(sel *ast.SelectorExpr) {
 			"for net/http's own lines, which logging.HTTPErrors keeps from the message", fn.Name())
 		return
 	}
-	if _, ok := c.messageAt(fn); !ok {
+	if _, ok := c.findMessageAt(fn); !ok {
 		return
 	}
 	if selection.Kind() == types.MethodVal && !c.index.IsValued(sel.Sel) {
@@ -217,7 +217,7 @@ func (c *checker) checkIdent(id *ast.Ident) {
 func (c *checker) checkCall(call *ast.CallExpr) {
 	if tv, ok := c.pass.TypesInfo.Types[call.Fun]; ok && tv.IsType() {
 		switch {
-		case is(tv.Type, scope.Logging, "Name") && len(call.Args) == 1 && !c.constant(call.Args[0]):
+		case is(tv.Type, scope.Logging, "Name") && len(call.Args) == 1 && !c.isConstant(call.Args[0]):
 			c.pass.Reportf(call.Pos(), "logging.Name of a value: a Name is one of the code's own constants, never a "+
 				"user's or a sender's")
 		case is(tv.Type, scope.Connect, "Spec"):
@@ -231,7 +231,7 @@ func (c *checker) checkCall(call *ast.CallExpr) {
 	}
 	if sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr); ok {
 		if selection := c.pass.TypesInfo.Selections[sel]; selection != nil && selection.Kind() == types.MethodVal {
-			if at, ok := c.messageAt(fn); ok && at < len(call.Args) && !c.constant(call.Args[at]) {
+			if at, ok := c.findMessageAt(fn); ok && at < len(call.Args) && !c.isConstant(call.Args[at]) {
 				c.pass.Reportf(call.Args[at].Pos(), "the message %s logs is no constant: log a literal or a named "+
 					"constant, and what varies through logging.Attr", fn.Name())
 			}
@@ -243,7 +243,7 @@ func (c *checker) checkCall(call *ast.CallExpr) {
 	case fn.FullName() == slogPath+".NewLogLogger" && len(call.Args) == 2 && !c.isMadeByLogging(call.Args[0]):
 		c.pass.Reportf(call.Args[0].Pos(), "slog.NewLogLogger turns the text it is given into messages: give it a "+
 			"handler shared/logging made for it, as HTTPErrors")
-	case fn.Pkg() != nil && dependency(fn.Pkg().Path()):
+	case fn.Pkg() != nil && isDependency(fn.Pkg().Path()):
 		for _, arg := range call.Args {
 			if c.isLoggerType(c.pass.TypesInfo.TypeOf(arg)) {
 				c.pass.Reportf(arg.Pos(), "hands the logger to %s, which logs text of its own", fn.FullName())
@@ -255,15 +255,16 @@ func (c *checker) checkCall(call *ast.CallExpr) {
 // recordMessage reports whether expr may be a record's message: a constant, or in shared/logging the message of a
 // record its logger made.
 func (c *checker) recordMessage(expr ast.Expr) bool {
-	if c.constant(expr) {
+	if c.isConstant(expr) {
 		return true
 	}
 	sel, ok := ast.Unparen(expr).(*ast.SelectorExpr)
-	return c.own && ok && c.field(sel, slogPath, "Record") == "Message"
+	return c.own && ok && c.findField(sel, slogPath, "Record") == "Message"
 }
 
-// field returns the name of the field sel selects when it is one of pkgPath.typeName's own, through embedding, or "".
-func (c *checker) field(sel *ast.SelectorExpr, pkgPath, typeName string) string {
+// findField returns the name of the field sel selects when it is one of pkgPath.typeName's own, through embedding, or
+// "".
+func (c *checker) findField(sel *ast.SelectorExpr, pkgPath, typeName string) string {
 	selection := c.pass.TypesInfo.Selections[sel]
 	if selection == nil || selection.Kind() != types.FieldVal {
 		return ""
@@ -314,7 +315,7 @@ func (c *checker) checkLiteral(lit *ast.CompositeLit) {
 		switch {
 		case is(t, slogPath, "Record") && f.Name() == "Message" && !c.recordMessage(value):
 			c.pass.Reportf(value.Pos(), "a record's message is a constant")
-		case dependency(named.Obj().Pkg().Path()) && c.isLoggerType(c.pass.TypesInfo.TypeOf(value)):
+		case isDependency(named.Obj().Pkg().Path()) && c.isLoggerType(c.pass.TypesInfo.TypeOf(value)):
 			c.pass.Reportf(value.Pos(), "hands the logger to %s.%s, which logs text of its own",
 				named.Obj().Pkg().Path(), f.Name())
 		}
@@ -330,12 +331,12 @@ func (c *checker) checkWrite(lhs, rhs ast.Expr) {
 		return
 	}
 	switch {
-	case c.field(sel, scope.Connect, "Spec") != "":
+	case c.findField(sel, scope.Connect, "Spec") != "":
 		c.reportSpec(sel.Sel.Pos())
-	case c.field(sel, slogPath, "Record") == "Message" && (rhs == nil || !c.recordMessage(rhs)):
+	case c.findField(sel, slogPath, "Record") == "Message" && (rhs == nil || !c.recordMessage(rhs)):
 		c.pass.Reportf(sel.Sel.Pos(), "a record's message is a constant")
-	case rhs != nil && c.dependencyField(sel) != "" && c.isLoggerType(c.pass.TypesInfo.TypeOf(rhs)):
-		c.pass.Reportf(rhs.Pos(), "hands the logger to %s, which logs text of its own", c.dependencyField(sel))
+	case rhs != nil && c.findDependencyField(sel) != "" && c.isLoggerType(c.pass.TypesInfo.TypeOf(rhs)):
+		c.pass.Reportf(rhs.Pos(), "hands the logger to %s, which logs text of its own", c.findDependencyField(sel))
 	}
 }
 

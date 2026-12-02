@@ -17,7 +17,7 @@ import (
 // may write one of the owned types (slots.ListConverted).
 func (c *checker) checkDecodedConversion(node ast.Node, stack []ast.Node) {
 	for _, place := range slots.ListConverted(c.pass.TypesInfo, node, stack) {
-		if held := c.writable(place.From); held != nil {
+		if held := c.findWritable(place.From); held != nil {
 			c.pass.Reportf(node.Pos(), "converts %s, which holds a %s, to %s: a decoder or a scanner given it writes "+
 				"what it reads there, and a Name, a Spec and a record are the code's own", formatShort(place.From), formatShort(held),
 				formatShort(place.To))
@@ -25,13 +25,13 @@ func (c *checker) checkDecodedConversion(node ast.Node, stack []ast.Node) {
 	}
 }
 
-// writable is the owned type a callee may write through a value of type t, or nil: t is a pointer, a map or a slice
-// whose elements are or hold one (tools/internal/holds, through the fields reflection reaches), or a type parameter
-// one of whose constraint's terms is.
-func (c *checker) writable(t types.Type) types.Type {
+// findWritable returns the owned type a callee may write through a value of type t, or nil: t is a pointer, a map or a
+// slice whose elements are or hold one (tools/internal/holds, through the fields reflection reaches), or a type
+// parameter one of whose constraint's terms is.
+func (c *checker) findWritable(t types.Type) types.Type {
 	if param, ok := t.(*types.TypeParam); ok {
 		for _, term := range names.ListTerms(param.Constraint()) {
-			if held := c.writable(term); held != nil {
+			if held := c.findWritable(term); held != nil {
 				return held
 			}
 		}

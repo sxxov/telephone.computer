@@ -142,17 +142,17 @@ type checker struct {
 	walk given.Walk
 }
 
-// field names fd as the reports do: a content field, or a secret field.
-func field(fd protoreflect.FieldDescriptor) string {
+// formatField names fd as the reports do: a content field, or a secret field.
+func formatField(fd protoreflect.FieldDescriptor) string {
 	if privacy.IsSecret(fd) {
 		return "secret field " + string(fd.FullName())
 	}
 	return "content field " + string(fd.FullName())
 }
 
-// refused reports whether code here may not use fd at all: in the server and the shared module, content anywhere, and
+// isRefused reports whether code here may not use fd at all: in the server and the shared module, content anywhere, and
 // a secret outside its readers.
-func (c *checker) refused(fd protoreflect.FieldDescriptor) bool {
+func (c *checker) isRefused(fd protoreflect.FieldDescriptor) bool {
 	return c.strict && (!c.reader || !privacy.IsSecret(fd))
 }
 
@@ -160,10 +160,10 @@ func (c *checker) refused(fd protoreflect.FieldDescriptor) bool {
 func (c *checker) reportUse(pos token.Pos, fd protoreflect.FieldDescriptor) {
 	if privacy.IsSecret(fd) {
 		c.pass.Reportf(pos, "uses %s: here a secret is a sensitive.Secret, which the generated handlers make, and only "+
-			"the packages that issue or check one (scope.SecretFields) use the field", field(fd))
+			"the packages that issue or check one (scope.SecretFields) use the field", formatField(fd))
 		return
 	}
-	c.pass.Reportf(pos, "uses %s: here content is a shared/sensitive value, which the generated handlers make", field(fd))
+	c.pass.Reportf(pos, "uses %s: here content is a shared/sensitive value, which the generated handlers make", formatField(fd))
 }
 
 func run(pass *analysis.Pass) (any, error) {
@@ -184,7 +184,7 @@ func run(pass *analysis.Pass) (any, error) {
 		ast.Inspect(file, func(node ast.Node) bool {
 			switch node := node.(type) {
 			case *ast.SelectorExpr:
-				if fd := c.selected(node); fd != nil && c.refused(fd) {
+				if fd := c.findSelected(node); fd != nil && c.isRefused(fd) {
 					c.reportUse(node.Sel.Pos(), fd)
 				}
 			case *ast.CompositeLit:
@@ -198,9 +198,9 @@ func run(pass *analysis.Pass) (any, error) {
 	return nil, nil
 }
 
-// carries returns a content or secret field a message holds, itself or in a message it holds (privacy.FindWithheld), or
-// nil.
-func (c *checker) carries(md protoreflect.MessageDescriptor) protoreflect.FieldDescriptor {
+// findCarried returns a content or secret field a message holds, itself or in a message it holds
+// (privacy.FindWithheld), or nil.
+func (c *checker) findCarried(md protoreflect.MessageDescriptor) protoreflect.FieldDescriptor {
 	found, ok := c.carry[md.FullName()]
 	if !ok {
 		found = privacy.FindWithheld(md)
@@ -209,13 +209,13 @@ func (c *checker) carries(md protoreflect.MessageDescriptor) protoreflect.FieldD
 	return found
 }
 
-// carriesType returns a content or secret field a value of type t holds: a message, or a pointer, slice, array, map or
-// channel of one (scope.ListElements), or nil. A hand-written type that holds a message is not looked into.
-func (c *checker) carriesType(t types.Type) protoreflect.FieldDescriptor {
+// findCarriedType returns a content or secret field a value of type t holds: a message, or a pointer, slice, array, map
+// or channel of one (scope.ListElements), or nil. A hand-written type that holds a message is not looked into.
+func (c *checker) findCarriedType(t types.Type) protoreflect.FieldDescriptor {
 	for _, held := range scope.ListElements(t) {
 		if named, ok := held.(*types.Named); ok {
 			if md := descriptors.FindDescriptor(named); md != nil {
-				if found := c.carries(md); found != nil {
+				if found := c.findCarried(md); found != nil {
 					return found
 				}
 			}
@@ -224,16 +224,16 @@ func (c *checker) carriesType(t types.Type) protoreflect.FieldDescriptor {
 	return nil
 }
 
-// member is the content or secret field that the member called name of the generated type named is, or nil.
-func (c *checker) member(named *types.Named, name string) protoreflect.FieldDescriptor {
+// findMember returns the content or secret field that the member called name of the generated type named is, or nil.
+func (c *checker) findMember(named *types.Named, name string) protoreflect.FieldDescriptor {
 	if named == nil {
 		return nil
 	}
 	return c.members[names.FormatFull(named.Obj())+"."+name]
 }
 
-// selected is the content or secret field a selector reads, as a field or through its getter, or nil.
-func (c *checker) selected(sel *ast.SelectorExpr) protoreflect.FieldDescriptor {
+// findSelected returns the content or secret field a selector reads, as a field or through its getter, or nil.
+func (c *checker) findSelected(sel *ast.SelectorExpr) protoreflect.FieldDescriptor {
 	selection := c.pass.TypesInfo.Selections[sel]
 	if selection == nil {
 		return nil
@@ -249,9 +249,9 @@ func (c *checker) selected(sel *ast.SelectorExpr) protoreflect.FieldDescriptor {
 			}
 			owner = st.Field(i).Type()
 		}
-		return c.member(names.FindNamed(owner), sel.Sel.Name)
+		return c.findMember(names.FindNamed(owner), sel.Sel.Name)
 	case types.MethodVal, types.MethodExpr:
-		return c.member(names.FindNamed(selection.Recv()), selection.Obj().Name())
+		return c.findMember(names.FindNamed(selection.Recv()), selection.Obj().Name())
 	}
 	return nil
 }
@@ -272,7 +272,7 @@ func (c *checker) checkLiteral(lit *ast.CompositeLit) {
 		if !ok {
 			continue
 		}
-		if fd := c.member(named, key.Name); fd != nil && c.refused(fd) {
+		if fd := c.findMember(named, key.Name); fd != nil && c.isRefused(fd) {
 			c.reportUse(key.Pos(), fd)
 		}
 	}
@@ -283,20 +283,20 @@ func (c *checker) checkLiteral(lit *ast.CompositeLit) {
 func (c *checker) checkCall(call *ast.CallExpr) {
 	if sel, ok := call.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "String" && len(call.Args) == 0 {
 		if recv := c.pass.TypesInfo.TypeOf(sel.X); recv != nil {
-			if found := c.carriesType(recv); found != nil {
-				c.pass.Reportf(sel.Sel.Pos(), "String() prints every field, %s among them", field(found))
+			if found := c.findCarriedType(recv); found != nil {
+				c.pass.Reportf(sel.Sel.Pos(), "String() prints every field, %s among them", formatField(found))
 			}
 		}
 	}
 	if fn, ok := typeutil.Callee(c.pass.TypesInfo, call).(*types.Func); ok && writers[fn.FullName()] {
 		for _, arg := range call.Args {
-			c.held(arg, func(at ast.Expr, fd protoreflect.FieldDescriptor, whole bool) {
+			c.visitHeld(arg, func(at ast.Expr, fd protoreflect.FieldDescriptor, whole bool) {
 				switch {
 				case whole && fd == nil && !c.replay:
 					c.pass.Reportf(at.Pos(), "%s writes every field of a message whose type does not say whether it "+
 						"holds content or a secret", fn.FullName())
 				case whole && fd != nil:
-					c.pass.Reportf(at.Pos(), "%s writes every field, %s among them", fn.FullName(), field(fd))
+					c.pass.Reportf(at.Pos(), "%s writes every field, %s among them", fn.FullName(), formatField(fd))
 				}
 			})
 		}
@@ -306,17 +306,17 @@ func (c *checker) checkCall(call *ast.CallExpr) {
 		return
 	}
 	for _, arg := range call.Args {
-		c.held(arg, func(at ast.Expr, fd protoreflect.FieldDescriptor, whole bool) {
+		c.visitHeld(arg, func(at ast.Expr, fd protoreflect.FieldDescriptor, whole bool) {
 			switch sel, read := at.(*ast.SelectorExpr); {
 			case whole && fd == nil:
 				c.pass.Reportf(at.Pos(), "passes a message of type %s to %s, which prints every field, and its type "+
-					"does not say whether one holds content or a secret", opaqueIn(c.pass.TypesInfo.TypeOf(at)), sink)
+					"does not say whether one holds content or a secret", findOpaque(c.pass.TypesInfo.TypeOf(at)), sink)
 			case whole:
-				c.pass.Reportf(at.Pos(), "passes a message holding %s to %s, which prints every field", field(fd), sink)
-			case read && !c.refused(fd): // where the read itself is refused, it is reported once, as a use
-				c.pass.Reportf(sel.Sel.Pos(), "passes %s to %s", field(fd), sink)
+				c.pass.Reportf(at.Pos(), "passes a message holding %s to %s, which prints every field", formatField(fd), sink)
+			case read && !c.isRefused(fd): // where the read itself is refused, it is reported once, as a use
+				c.pass.Reportf(sel.Sel.Pos(), "passes %s to %s", formatField(fd), sink)
 			case !read:
-				c.pass.Reportf(at.Pos(), "passes %s to %s, through %s", field(fd), sink, at.(*ast.Ident).Name)
+				c.pass.Reportf(at.Pos(), "passes %s to %s, through %s", formatField(fd), sink, at.(*ast.Ident).Name)
 			}
 		})
 	}

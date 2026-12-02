@@ -90,7 +90,7 @@ func checkFlow(x *index, e *errs) {
 		bodies = append(bodies, decl)
 	}
 	slices.SortFunc(bodies, func(a, b *ast.FuncDecl) int { return int(a.Pos() - b.Pos()) })
-	specs := f.packageSpecs()
+	specs := f.listPackageSpecs()
 	roots := make([]ast.Node, 0, len(bodies)+len(specs))
 	for _, decl := range bodies {
 		roots = append(roots, decl.Body)
@@ -117,9 +117,9 @@ func checkFlow(x *index, e *errs) {
 	}
 }
 
-// packageSpecs are the package variables' declarations with values, in its files outside tests, generated ones
+// listPackageSpecs returns the package variables' declarations with values, in its files outside tests, generated ones
 // included, as the function bodies the rule judges are (given.Index.Declarations).
-func (f *flow) packageSpecs() []*ast.ValueSpec {
+func (f *flow) listPackageSpecs() []*ast.ValueSpec {
 	var specs []*ast.ValueSpec
 	for _, file := range f.files {
 		for _, decl := range file.Decls {
@@ -141,7 +141,7 @@ func (f *flow) packageSpecs() []*ast.ValueSpec {
 // elsewhere, and the bodies of the function literals it holds, are judged as a function's body is (checkNode).
 func (f *flow) checkInitializers() {
 	files := map[*token.File]bool{}
-	for _, file := range f.files { // outside tests, as packageSpecs
+	for _, file := range f.files { // outside tests, as listPackageSpecs
 		files[f.pass.Fset.File(file.Pos())] = true
 	}
 	for _, initializer := range f.pass.TypesInfo.InitOrder {
@@ -173,12 +173,12 @@ func (f *flow) keep(call *ast.CallExpr) {
 	}
 }
 
-// encoder says fn is an encoder or a secret's consumer (scope.Encoders); sender, the one sender (scope.Sender).
-func (f *flow) encoder(fn *types.Func) bool {
+// isEncoder says fn is an encoder or a secret's consumer (scope.Encoders); sender, the one sender (scope.Sender).
+func (f *flow) isEncoder(fn *types.Func) bool {
 	return fn != nil && slices.Contains(scope.Encoders, fn.FullName())
 }
 
-func (f *flow) sender(fn *types.Func) bool { return fn != nil && fn.FullName() == scope.Sender }
+func (f *flow) isSender(fn *types.Func) bool { return fn != nil && fn.FullName() == scope.Sender }
 
 // How the flow rule (flow.go) checks the bodies of the encoders, the secrets' consumers (scope.Encoders) and the
 // sender (scope.Sender), whose work is to hand a revealed value to another package as it is.
@@ -186,7 +186,7 @@ func (f *flow) sender(fn *types.Func) bool { return fn != nil && fn.FullName() =
 // isConsumer says decl is an encoder, a secret's consumer or the sender.
 func (f *flow) isConsumer(decl *ast.FuncDecl) bool {
 	fn, _ := f.pass.TypesInfo.Defs[decl.Name].(*types.Func)
-	return f.encoder(fn) || f.sender(fn)
+	return f.isEncoder(fn) || f.isSender(fn)
 }
 
 // consumes says call is in the body of an encoder, a consumer or the sender, where another package's function may
@@ -615,7 +615,7 @@ func (f *flow) takes(call *ast.CallExpr, x ast.Expr, m mark) bool {
 	switch {
 	case fn.Pkg() != nil && fn.Pkg().Path() == scope.Sensitive && strings.HasPrefix(fn.Name(), "New"):
 		return true
-	case f.encoder(fn), f.sender(fn), fn.Pkg() == f.pass.Pkg, isBinaryMarshal(fn):
+	case f.isEncoder(fn), f.isSender(fn), fn.Pkg() == f.pass.Pkg, isBinaryMarshal(fn):
 		return true
 	case slices.Contains(buffers, receiver):
 		return given.RunsPure(fn) && f.keepsWrite(sel.X, true, m)
@@ -795,7 +795,7 @@ func (f *flow) openArgument(x ast.Expr, parent ast.Node) bool {
 		return false
 	}
 	fn := typeutil.StaticCallee(f.pass.TypesInfo, call)
-	if f.encoder(fn) || f.sender(fn) {
+	if f.isEncoder(fn) || f.isSender(fn) {
 		return false
 	}
 	if tuple, ok := f.pass.TypesInfo.TypeOf(x).(*types.Tuple); ok {
@@ -813,7 +813,7 @@ func (f *flow) openArgument(x ast.Expr, parent ast.Node) bool {
 // do not stay: a package variable, or an exported function's parameter or receiver.
 func (f *flow) checkWrites(call *ast.CallExpr) {
 	fn := typeutil.StaticCallee(f.pass.TypesInfo, call)
-	if fn == nil || fn.Pkg() != f.pass.Pkg || f.encoder(fn) || f.sender(fn) {
+	if fn == nil || fn.Pkg() != f.pass.Pkg || f.isEncoder(fn) || f.isSender(fn) {
 		return
 	}
 	sig := fn.Origin().Signature()
@@ -872,12 +872,12 @@ func (f *flow) reveal(fn *types.Func) mark {
 // settleWalks prepares each provenance walk. Settle answers first so raw error text can consult them.
 func (f *flow) settleWalks() {
 	if f.content {
-		f.answer = f.newRevealWalk(answered)
+		f.answer = f.startRevealWalk(answered)
 		f.walks = append(f.walks, f.answer)
 	}
-	f.walks = append(f.walks, f.newRevealWalk(revealed), f.newRevealWalk(revealedSecret))
+	f.walks = append(f.walks, f.startRevealWalk(revealed), f.startRevealWalk(revealedSecret))
 	if scope.IsUnder(f.pass.Pkg.Path(), scope.IdentifierReaders...) {
-		f.walks = append(f.walks, f.newRevealWalk(revealedIdentifier))
+		f.walks = append(f.walks, f.startRevealWalk(revealedIdentifier))
 	}
 	for _, walk := range f.walks {
 		walk.settle()
@@ -886,14 +886,14 @@ func (f *flow) settleWalks() {
 
 func (f *flow) readWalked(x ast.Expr) (m mark) {
 	for _, walk := range f.walks {
-		m |= walk.walked(x)
+		m |= walk.judgeWalked(x)
 	}
 	return m
 }
 
 func (f *flow) readResult(x ast.Expr, i int) (m mark) {
 	for _, walk := range f.walks {
-		m |= walk.result(x, i)
+		m |= walk.judgeResult(x, i)
 	}
 	return m
 }

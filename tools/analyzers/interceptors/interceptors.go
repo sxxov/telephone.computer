@@ -50,7 +50,7 @@ type checker struct {
 }
 
 func run(pass *analysis.Pass) (any, error) {
-	carries := func(t types.Type) bool { return carrier(t) != "" }
+	carries := func(t types.Type) bool { return describeCarrier(t) != "" }
 	c := &checker{pass: pass, carry: holds.New(carries, holds.MatchEveryField, holds.MatchEveryNamed)}
 	for _, file := range pass.Files {
 		if !scope.IsCodeFile(pass, file) {
@@ -72,8 +72,8 @@ func run(pass *analysis.Pass) (any, error) {
 	return nil, nil
 }
 
-// carrier returns the name of the connect interceptor type t is, or "".
-func carrier(t types.Type) string {
+// describeCarrier returns the name of the connect interceptor type t is, or "".
+func describeCarrier(t types.Type) string {
 	named, ok := types.Unalias(t).(*types.Named)
 	if !ok || named.Obj().Pkg() == nil || named.Obj().Pkg().Path() != scope.Connect {
 		return ""
@@ -84,9 +84,9 @@ func carrier(t types.Type) string {
 	return named.Obj().Name()
 }
 
-// carries reports whether a value of type t holds an interceptor type (tools/internal/holds, through every field), so
-// its message could be read from it.
-func (c *checker) carries(t types.Type) bool { return c.carry.Find(t) != nil }
+// isCarrying reports whether a value of type t holds an interceptor type (tools/internal/holds, through every field),
+// so its message could be read from it.
+func (c *checker) isCarrying(t types.Type) bool { return c.carry.Find(t) != nil }
 
 // checkMethod reports a method of an interceptor type that is not a metadata method, however it is reached: on the
 // value, through a struct that embeds it, or as a method value.
@@ -95,7 +95,7 @@ func (c *checker) checkMethod(sel *ast.SelectorExpr) {
 	if !ok || fn.Signature().Recv() == nil {
 		return
 	}
-	name := carrier(fn.Signature().Recv().Type())
+	name := describeCarrier(fn.Signature().Recv().Type())
 	if name != "" && !metadata[name][fn.Name()] {
 		c.pass.Reportf(sel.Sel.Pos(), "%s.%s reads the message, whose String() prints every field: read only the "+
 			"call's metadata", name, fn.Name())
@@ -119,7 +119,7 @@ func (c *checker) checkOverride(decl *ast.FuncDecl) {
 	}
 	for i := range st.NumFields() {
 		field := st.Field(i)
-		name := carrier(field.Type())
+		name := describeCarrier(field.Type())
 		if !field.Embedded() || name == "" || metadata[name][fn.Name()] {
 			continue
 		}
@@ -133,24 +133,24 @@ func (c *checker) checkOverride(decl *ast.FuncDecl) {
 // checkValue reports a value that carries a message used where the message could be read from it.
 func (c *checker) checkValue(expr ast.Expr, stack []ast.Node) {
 	tv, ok := c.pass.TypesInfo.Types[expr]
-	if !ok || !tv.IsValue() || !c.carries(tv.Type) || c.kept(expr, stack) {
+	if !ok || !tv.IsValue() || !c.isCarrying(tv.Type) || c.isKept(expr, stack) {
 		return
 	}
 	c.pass.Reportf(expr.Pos(), "hands a %s where any value goes, message and all: keep it in its own type and read "+
-		"only the call's metadata", types.TypeString(tv.Type, c.qualifier))
+		"only the call's metadata", types.TypeString(tv.Type, c.formatQualifier))
 }
 
-func (c *checker) qualifier(pkg *types.Package) string {
+func (c *checker) formatQualifier(pkg *types.Package) string {
 	if pkg == c.pass.Pkg {
 		return ""
 	}
 	return pkg.Name()
 }
 
-// kept reports whether expr, a value that carries a message, is used in its parent only in a way that keeps it where
+// isKept reports whether expr, a value that carries a message, is used in its parent only in a way that keeps it where
 // this rule judges it again: in a carrying slot (tools/internal/slots), under a selector, index or dereference whose
 // result is judged in turn, compared, or discarded. A conversion keeps no type, so a conversion's operand is not kept.
-func (c *checker) kept(expr ast.Expr, stack []ast.Node) bool {
+func (c *checker) isKept(expr ast.Expr, stack []ast.Node) bool {
 	switch parent := stack[len(stack)-1].(type) {
 	case *ast.ParenExpr, *ast.StarExpr, *ast.SelectorExpr, *ast.SliceExpr, *ast.ExprStmt, *ast.GoStmt,
 		*ast.DeferStmt:
@@ -181,7 +181,7 @@ func (c *checker) kept(expr ast.Expr, stack []ast.Node) bool {
 		return false
 	}
 	for _, place := range places {
-		if place.To != nil && c.carries(place.From) && !c.carries(place.To) {
+		if place.To != nil && c.isCarrying(place.From) && !c.isCarrying(place.To) {
 			return false
 		}
 	}
