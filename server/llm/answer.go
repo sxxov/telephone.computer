@@ -43,7 +43,6 @@ func decodeText(raw json.RawMessage, least, most int) (string, bool) {
 // decodeID decodes an id: a string of 1 to IDLengthMax characters.
 func decodeID(raw json.RawMessage) (string, bool) { return decodeText(raw, 1, IDLengthMax) }
 
-// decodeNullableID decodes an id or null, which is "".
 func decodeNullableID(raw json.RawMessage) (string, bool) {
 	if string(raw) == "null" {
 		return "", true
@@ -67,7 +66,6 @@ func decodeIDs(raw json.RawMessage, least, most int) ([]string, bool) {
 	return out, true
 }
 
-// decodeMatching decodes a string that re matches.
 func decodeMatching(raw json.RawMessage, re *regexp.Regexp) (string, bool) {
 	out, ok := decodeText(raw, 0, 1<<20)
 	return out, ok && re.MatchString(out)

@@ -57,7 +57,6 @@ func measureTwice(v any) int {
 	return len(again)
 }
 
-// measureText is s's measureText by m.
 func (m Measure) measureText(s string) int {
 	switch m {
 	case TextBytes:

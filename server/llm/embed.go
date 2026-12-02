@@ -14,13 +14,13 @@ import (
 const (
 	// embedModel is the embedding model (C81).
 	embedModel = "text-embedding-3-small"
-	// EmbedDims is every vector's width: text-embedding-3 shortens natively, and 512 keeps a memory's vector to
-	// 2 KB in its tenant file (RFC §7.2).
+	// EmbedDims is every vector's width: text-embedding-3 shortens natively, and this width keeps a memory's
+	// vector to 2 KB in its tenant file (RFC §7.2).
 	EmbedDims = 512
 	// EmbedInputsMax bounds one call's texts: a window's memories (at most MemoriesMax) fit in one call.
 	EmbedInputsMax = 128
-	// EmbedInputBytesMax bounds one text: CJK runs about a token per 3 bytes, so 16 KiB stays under the model's
-	// 8,192-token input.
+	// EmbedInputBytesMax bounds one text: CJK runs about a token per 3 bytes, so this bound stays under the
+	// model's 8,192-token input.
 	EmbedInputBytesMax = 16 << 10
 	// embedTimeout bounds one request.
 	embedTimeout = 20 * time.Second

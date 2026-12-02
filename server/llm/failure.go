@@ -44,7 +44,6 @@ type Failure struct {
 	cause error
 }
 
-// Error implements error.
 func (f *Failure) Error() string { return "llm: " + string(f.Kind) + " (" + f.Code + ")" }
 
 // Unwrap is the failure's cause, a sensitive.Err, for errors.Is: a context's deadline, a dropped connection.
