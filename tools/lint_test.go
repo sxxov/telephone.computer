@@ -29,10 +29,10 @@ func TestLintRulesOnTheFixture(t *testing.T) {
 		t.Fatal("golangci-lint is not on PATH; run the tests through mise")
 	}
 	// the fixture's folders, as go.work's modules
-	patterns := workspace.Patterns([]string{"core", "server", "shared", "tools"})
+	patterns := workspace.ListPatterns([]string{"core", "server", "shared", "tools"})
 	lint := func(dir string) ([]baselines.Finding, error) {
 		// as check:lint runs it, through tools/cmd/work -configurations
-		builds := workspace.Builds(workspace.Configurations, patterns, "GOWORK=off")
+		builds := workspace.ListBuilds(workspace.Configurations, patterns, "GOWORK=off")
 		return findings.MergeAcross(builds, func(build workspace.Build) ([]baselines.Finding, error) {
 			return lintIn(t, dir, build.Env, build.Patterns)
 		})
@@ -53,7 +53,7 @@ func TestEveryContentPathPackageHasARefusedImportInTheFixture(t *testing.T) {
 	}
 	for pkg, refused := range want {
 		dir := filepath.Join("testdata", "lint", filepath.FromSlash(strings.TrimPrefix(pkg, scope.Root+"/")))
-		marked, err := refusedImports(dir)
+		marked, err := countRefusedImports(dir)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -64,9 +64,9 @@ func TestEveryContentPathPackageHasARefusedImportInTheFixture(t *testing.T) {
 	}
 }
 
-// refusedImports counts the marks in dir's files but its tests that name depguard's content-path list. depguard
+// countRefusedImports counts the marks in dir's files but its tests that name depguard's content-path list. depguard
 // reports only at an import, so each such mark is on an import line.
-func refusedImports(dir string) (int, error) {
+func countRefusedImports(dir string) (int, error) {
 	marks, err := driver.ReadMarks(dir, ".go", driver.SlashMark)
 	if err != nil {
 		return 0, err

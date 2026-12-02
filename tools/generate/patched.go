@@ -24,12 +24,12 @@ import (
 // with its copy (scope.Patches, RFC 5.3), which third_party/LICENSING.md records.
 const coreGoMod = "core/go.mod"
 
-// patchedInto writes the copy of each module scope.Patches carries patches for, rooted at dir, or in the tree when dir
-// is empty: the module at core/go.mod's required version, with its patches applied in name order. It then fails when
-// core/go.mod does not replace a patched module with its copy, or replaces a module with a folder in
+// writePatchedModules writes the copy of each module scope.Patches carries patches for, rooted at dir, or in the tree
+// when dir is empty: the module at core/go.mod's required version, with its patches applied in name order. It then
+// fails when core/go.mod does not replace a patched module with its copy, or replaces a module with a folder in
 // scope.PatchesApplied that no patch makes; that copy is not written, so check:gen shows it stale. A new module is its
 // patches, then `mise run gen`, then the replace.
-func patchedInto(dir string) error {
+func writePatchedModules(dir string) error {
 	carried, err := scope.ListCarriedPatches(".")
 	if err != nil {
 		return err
@@ -56,7 +56,7 @@ func patchedInto(dir string) error {
 			return fmt.Errorf("%s carries patches to %s, which %s does not require", scope.Patches, module, coreGoMod)
 		}
 		version := module + "@" + file.Require[i].Mod.Version
-		source, err := downloaded(version)
+		source, err := downloadVersion(version)
 		if err != nil {
 			return err
 		}
@@ -64,12 +64,12 @@ func patchedInto(dir string) error {
 			return fmt.Errorf("%s: %w", version, err)
 		}
 	}
-	return replaced(file, patches)
+	return checkReplaced(file, patches)
 }
 
-// replaced fails unless file replaces each module patches names with its copy, and no other module with a folder in
-// scope.PatchesApplied.
-func replaced(file *modfile.File, patches map[string][]string) error {
+// checkReplaced fails unless file replaces each module patches names with its copy, and no other module with a folder
+// in scope.PatchesApplied.
+func checkReplaced(file *modfile.File, patches map[string][]string) error {
 	var errs []error
 	copies := map[string]bool{}
 	for _, r := range file.Replace {
@@ -92,9 +92,9 @@ func replaced(file *modfile.File, patches map[string][]string) error {
 	return errors.Join(errs...)
 }
 
-// downloaded is the folder of the module version in Go's module cache, which downloads it if it must, from the
-// module proxy, checked against the checksum database (GOSUMDB), since a go.sum keeps no sum of a replaced module.
-func downloaded(version string) (string, error) {
+// downloadVersion returns the folder of the module version in Go's module cache, which downloads it if it must, from
+// the module proxy, checked against the checksum database (GOSUMDB), since a go.sum keeps no sum of a replaced module.
+func downloadVersion(version string) (string, error) {
 	out, err := command.CaptureOutput(context.Background(), command.Spec{Stderr: os.Stderr}, "go", "mod", "download",
 		"-json", version)
 	if err != nil {

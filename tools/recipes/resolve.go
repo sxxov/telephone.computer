@@ -43,12 +43,13 @@ func resolve(fsys fs.FS, n name, tasks map[string]mise.Task) error {
 	return nil
 }
 
-// nnnnGlob is p as a glob, with each NNNN, a migration's number in a recipe's paths, standing for four digits.
-func nnnnGlob(p string) string {
+// formatNNNNGlob returns p as a glob, with each NNNN, a migration's number in a recipe's paths, standing for four
+// digits.
+func formatNNNNGlob(p string) string {
 	return strings.ReplaceAll(p, "NNNN", "[0-9][0-9][0-9][0-9]")
 }
 
-// resolvePath checks a path, a glob (see nnnnGlob) or a {a,b} alternation: each must exist or match.
+// resolvePath checks a path, a glob (see formatNNNNGlob) or a {a,b} alternation: each must exist or match.
 func resolvePath(fsys fs.FS, p string) error {
 	for _, q := range expandBraces(p) {
 		which := ""
@@ -56,7 +57,7 @@ func resolvePath(fsys fs.FS, p string) error {
 			which = " (" + q + ")"
 		}
 		if strings.ContainsAny(q, "*?[") || strings.Contains(q, "NNNN") {
-			matches, err := fs.Glob(fsys, nnnnGlob(q))
+			matches, err := fs.Glob(fsys, formatNNNNGlob(q))
 			if err != nil {
 				return fmt.Errorf("is not a valid glob%s: %w", which, err)
 			}
@@ -99,7 +100,7 @@ func resolveSymbol(fsys fs.FS, p, symbol string) error {
 	case strings.HasSuffix(p, ".go"):
 		found, err = goFilesDeclare(fsys, []string{p}, symbol)
 	default:
-		found, err = textDeclares(fsys, p, symbol)
+		found, err = hasDeclaration(fsys, p, symbol)
 	}
 	if err != nil {
 		return err
@@ -150,7 +151,7 @@ func collect(f *ast.File, into map[string]bool) {
 		switch d := d.(type) {
 		case *ast.FuncDecl:
 			if d.Recv != nil && len(d.Recv.List) == 1 {
-				into[receiverType(d.Recv.List[0].Type)+"."+d.Name.Name] = true
+				into[formatReceiverType(d.Recv.List[0].Type)+"."+d.Name.Name] = true
 			} else {
 				into[d.Name.Name] = true
 			}
@@ -187,14 +188,14 @@ func collectMembers(typeName string, t ast.Expr, into map[string]bool) {
 	}
 }
 
-func receiverType(e ast.Expr) string {
+func formatReceiverType(e ast.Expr) string {
 	switch e := e.(type) {
 	case *ast.StarExpr:
-		return receiverType(e.X)
+		return formatReceiverType(e.X)
 	case *ast.IndexExpr:
-		return receiverType(e.X)
+		return formatReceiverType(e.X)
 	case *ast.IndexListExpr:
-		return receiverType(e.X)
+		return formatReceiverType(e.X)
 	case *ast.Ident:
 		return e.Name
 	}
@@ -204,9 +205,9 @@ func receiverType(e ast.Expr) string {
 const declKeywords = `func|fun|class|struct|enum|protocol|interface|object|typealias|type|message|service|rpc|` +
 	`extension|let|var|val|const|function|def`
 
-// textDeclares reports whether a non-Go file declares the symbol's last segment: a Swift, Kotlin, protobuf or
+// hasDeclaration reports whether a non-Go file declares the symbol's last segment: a Swift, Kotlin, protobuf or
 // TypeScript declaration, or an SQL CREATE.
-func textDeclares(fsys fs.FS, p, symbol string) (bool, error) {
+func hasDeclaration(fsys fs.FS, p, symbol string) (bool, error) {
 	src, err := fs.ReadFile(fsys, p)
 	if err != nil {
 		return false, err

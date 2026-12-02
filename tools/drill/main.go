@@ -59,7 +59,7 @@ func main() {
 	defer stop()
 	name := synthetic.Prefix + time.Now().UTC().Format("20060102-150405")
 	run := synthetic.Run{Name: name, Tenants: *tenants, Deleted: *deleted}
-	err := drill(ctx, run, *probes, os.Stdout)
+	err := runDrill(ctx, run, *probes, os.Stdout)
 	if err != nil {
 		fmt.Println("drill: FAILED:", err)
 		os.Exit(1)
@@ -69,8 +69,8 @@ func main() {
 // host is a drill machine and its volume.
 type host struct{ machine, volume string }
 
-// drill runs every phase, then removes what it made whatever happened.
-func drill(ctx context.Context, run synthetic.Run, probes bool, out io.Writer) (err error) {
+// runDrill runs every phase, then removes what it made whatever happened.
+func runDrill(ctx context.Context, run synthetic.Run, probes bool, out io.Writer) (err error) {
 	dir, err := os.MkdirTemp("", "drill-agent-")
 	if err != nil {
 		return err
@@ -84,7 +84,7 @@ func drill(ctx context.Context, run synthetic.Run, probes bool, out io.Writer) (
 	f := &fly{app: r.app, log: out, runner: command.Run}
 	purged := false
 	defer func() {
-		if cleanupErr := f.cleanup(); cleanupErr != nil {
+		if cleanupErr := f.clean(); cleanupErr != nil {
 			err = errors.Join(err, fmt.Errorf("cleaning up: %w", cleanupErr))
 		}
 		if f.booted && !purged {
@@ -110,9 +110,9 @@ func drill(ctx context.Context, run synthetic.Run, probes bool, out io.Writer) (
 	// A server not hardened, a deployment that keeps old copies, a report Sentry did not take, an alert that did not
 	// fire or a crash its monitor did not report fails the drill, once the rest has run and the prefix is purged.
 	checked := errors.Join(checkPhaseHardened(lostRun, restoredRun), alertDeployment(ctx, f, restored.machine, out),
-		reportAlert(ctx, f.app, out), alerts(ctx, f, restored.machine, out), crash(ctx, f, restored.machine, agent, out))
+		reportAlert(ctx, f.app, out), checkAlerts(ctx, f, restored.machine, out), crash(ctx, f, restored.machine, agent, out))
 	var p synthetic.Purged
-	if err := f.agent(ctx, restored.machine, &p, "purge"); err != nil {
+	if err := f.callAgent(ctx, restored.machine, &p, "purge"); err != nil {
 		return errors.Join(checked, err)
 	}
 	purged = p.Left == 0

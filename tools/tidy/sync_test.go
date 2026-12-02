@@ -13,11 +13,11 @@ import (
 	"telephone.computer/tools/workspace"
 )
 
-// pinned writes a workspace of core and tools that both import example.test/dep and require its v1.0.0. Its v1.0.0
+// readPinned writes a workspace of core and tools that both import example.test/dep and require its v1.0.0. Its v1.0.0
 // and v1.1.0 are folders each go.mod replaces them with, so no module is downloaded.
-func pinned(t *testing.T) string {
+func readPinned(t *testing.T) string {
 	t.Helper()
-	root := offline(t)
+	root := makeOffline(t)
 	replaces := "\nreplace (\n\texample.test/dep v1.0.0 => ../dep/v1.0.0\n\texample.test/dep v1.1.0 => ../dep/v1.1.0\n)\n"
 	files := map[string]string{"go.work": "go 1.27.0\n\nuse (\n\t./core\n\t./tools\n)\n"}
 	for _, module := range []string{"core", "tools"} {
@@ -42,7 +42,7 @@ func bump(t *testing.T, root string) {
 // A bump in tools that moves what the workspace builds the core with fails the check, which names the version core
 // would require and changes no go.mod; tidy then writes it into core/go.mod.
 func TestCheckFailsWhenToolsMovesTheCore(t *testing.T) {
-	root := pinned(t)
+	root := readPinned(t)
 	if code, out := run(t, root, Tidy{Check: true}); code != 0 {
 		t.Fatalf("check where both modules require v1.0.0: exit %d:\n%s", code, out)
 	}
@@ -71,7 +71,7 @@ func TestCheckFailsWhenToolsMovesTheCore(t *testing.T) {
 }
 
 func TestDryRunSyncsNothing(t *testing.T) {
-	root := pinned(t)
+	root := readPinned(t)
 	bump(t, root)
 	before := read(t, root, "core/go.mod")
 	if code, out := run(t, root, Tidy{DryRun: true}); code != 0 || !strings.Contains(out, "tidy: go work sync") {
@@ -84,7 +84,7 @@ func TestDryRunSyncsNothing(t *testing.T) {
 
 // A replace by a relative folder outside the repository would point the copy the check syncs beside itself.
 func TestCheckRefusesAReplaceOutsideTheRepository(t *testing.T) {
-	root := pinned(t)
+	root := readPinned(t)
 	fixture.Write(t, filepath.Dir(root), map[string]string{
 		"dep/go.mod": "module example.test/dep\n\ngo 1.27.0\n",
 		"dep/dep.go": "package dep\n\n// V is outside.\nconst V = \"outside\"\n",
@@ -98,11 +98,11 @@ func TestCheckRefusesAReplaceOutsideTheRepository(t *testing.T) {
 // An interrupt while the check syncs its copy stops the go command, and the copy is removed: the temporary folder
 // holds nothing after.
 func TestAnInterruptedCheckLeavesNoCopy(t *testing.T) {
-	root := pinned(t)
+	root := readPinned(t)
 	temp := t.TempDir()
 	t.Setenv("TMPDIR", temp)
 	tidy := Tidy{Root: root, Out: io.Discard, Check: true}
-	modules, err := tidy.modules(workspace.Default)
+	modules, err := tidy.listModules(workspace.Default)
 	if err != nil {
 		t.Fatal(err)
 	}

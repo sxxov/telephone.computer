@@ -23,7 +23,7 @@ func reportTable(out io.Writer, list []Ticket, asJSON bool) error {
 	if reviews {
 		b.WriteString(" Review |")
 	}
-	b.WriteString("\n|" + strings.Repeat(" --- |", 8+boolRank(reviews)) + "\n")
+	b.WriteString("\n|" + strings.Repeat(" --- |", 8+rankBool(reviews)) + "\n")
 	for _, t := range list {
 		f := t.Fields
 		role, gate := f["role"], f["gate"]
@@ -44,9 +44,9 @@ func reportTable(out io.Writer, list []Ticket, asJSON bool) error {
 // reportDrive writes the review queue, high-risk first and then in the plan's order, each ticket with its reviewer from
 // its branch in the repository in root (reviewer), and what is in progress or blocked.
 func reportDrive(out io.Writer, root string, p *Plan, asJSON bool) error {
-	queue := p.Sorted(func(t Ticket) bool { return t.status() == reviewMe })
+	queue := p.Sort(func(t Ticket) bool { return t.readStatus() == reviewMe })
 	slices.SortStableFunc(queue, func(a, b Ticket) int {
-		return boolRank(b.Fields["risk"] == riskHigh) - boolRank(a.Fields["risk"] == riskHigh)
+		return rankBool(b.Fields["risk"] == riskHigh) - rankBool(a.Fields["risk"] == riskHigh)
 	})
 	queue, err := addReview(root, queue)
 	if err != nil {
@@ -57,8 +57,8 @@ func reportDrive(out io.Writer, root string, p *Plan, asJSON bool) error {
 		Tickets []Ticket
 	}{
 		{"Review queue", queue},
-		{"In progress", p.Sorted(func(t Ticket) bool { return t.status() == inProgress })},
-		{"Blocked", p.Sorted(func(t Ticket) bool { return t.status() == blocked })},
+		{"In progress", p.Sort(func(t Ticket) bool { return t.readStatus() == inProgress })},
+		{"Blocked", p.Sort(func(t Ticket) bool { return t.readStatus() == blocked })},
 	}
 	if asJSON {
 		doc := map[string][]map[string]string{}
@@ -84,7 +84,7 @@ func reportDrive(out io.Writer, root string, p *Plan, asJSON bool) error {
 	return nil
 }
 
-func boolRank(b bool) int {
+func rankBool(b bool) int {
 	if b {
 		return 1
 	}
@@ -99,7 +99,7 @@ type tally struct {
 }
 
 func (c *tally) add(t Ticket) {
-	switch t.status() {
+	switch t.readStatus() {
 	case dropped:
 		c.Dropped++
 		return
@@ -120,7 +120,7 @@ func (c *tally) add(t Ticket) {
 // reportProgress writes, for each gate and then each sprint in the plan's order, how many tickets are done and how many
 // are open by status; a sprint also counts the tickets opened after its first day, the scope it gained on the way.
 func reportProgress(out io.Writer, p *Plan, asJSON bool) error {
-	work := p.Sorted(func(t Ticket) bool { return t.Fields["kind"] != kindOwner })
+	work := p.Sort(func(t Ticket) bool { return t.Fields["kind"] != kindOwner })
 	var gates, sprints []*tally
 	byName := func(list *[]*tally, name string) *tally {
 		for _, c := range *list {
@@ -138,16 +138,16 @@ func reportProgress(out io.Writer, p *Plan, asJSON bool) error {
 		}
 	}
 	for _, t := range work {
-		for _, g := range t.gates() {
+		for _, g := range t.listGates() {
 			byName(&gates, g).add(t)
 		}
 		c := byName(&sprints, "Sprint "+t.Fields["sprint"])
 		c.add(t)
-		if o := t.Fields["opened"]; o > first[t.Fields["sprint"]] && t.status() != dropped {
+		if o := t.Fields["opened"]; o > first[t.Fields["sprint"]] && t.readStatus() != dropped {
 			c.OpenedLater++
 		}
 	}
-	owners := len(p.Sorted(func(t Ticket) bool { return t.Fields["kind"] == kindOwner && !t.closed() }))
+	owners := len(p.Sort(func(t Ticket) bool { return t.Fields["kind"] == kindOwner && !t.isClosed() }))
 	if asJSON {
 		return writeJSON(out, map[string]any{"gates": gates, "sprints": sprints, "openOwnerSteps": owners})
 	}
@@ -157,7 +157,7 @@ func reportProgress(out io.Writer, p *Plan, asJSON bool) error {
 		if later {
 			b.WriteString(" Opened after its first day |")
 		}
-		b.WriteString("\n|" + strings.Repeat(" --- |", 7+boolRank(later)) + "\n")
+		b.WriteString("\n|" + strings.Repeat(" --- |", 7+rankBool(later)) + "\n")
 		for _, c := range list {
 			fmt.Fprintf(&b, "| %s | %d of %d | %d | %d | %d | %d | %d |", c.Group, c.Done, c.Total, c.ReviewMe,
 				c.InProgress, c.Blocked, c.Todo, c.Dropped)

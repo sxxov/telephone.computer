@@ -18,8 +18,8 @@ import (
 	"telephone.computer/tools/internal/steps"
 )
 
-// repo makes a repository with main checked out and one commit.
-func repo(t *testing.T) *fixture.Repo {
+// makeRepo makes a repository with main checked out and one commit.
+func makeRepo(t *testing.T) *fixture.Repo {
 	t.Helper()
 	r := fixture.NewRepo(t)
 	commit(r, "a.txt", "one\n")
@@ -30,8 +30,8 @@ func commit(r *fixture.Repo, name, content string) string {
 	return r.Commit("Change "+name, map[string]string{name: content})
 }
 
-// branch makes name from main with one commit writing file, and leaves main checked out.
-func branch(r *fixture.Repo, name, file, content string) {
+// addBranch makes name from main with one commit writing file, and leaves main checked out.
+func addBranch(r *fixture.Repo, name, file, content string) {
 	r.RunGit("switch", "--quiet", "--create", name, "main")
 	commit(r, file, content)
 	r.RunGit("switch", "--quiet", "main")
@@ -51,7 +51,7 @@ func gate(dir string, out *strings.Builder, stepList ...steps.Step) Gate {
 	}
 }
 
-func passes(name string) steps.Step { return steps.Step{Name: name, Args: []string{"true"}} }
+func makePassingStep(name string) steps.Step { return steps.Step{Name: name, Args: []string{"true"}} }
 
 // The gate runs every tier it guards through the tier's task: check (the generated clients' tests among it,
 // tools/tasks_test.go), then check:test's tests uncached beside Android L3. It runs them with mise run, which fails on
@@ -60,7 +60,7 @@ func passes(name string) steps.Step { return steps.Step{Name: name, Args: []stri
 func TestStepsRunEveryTierThroughItsTask(t *testing.T) {
 	t.Parallel()
 	var run [][]string
-	for _, step := range Steps("main") {
+	for _, step := range ListSteps("main") {
 		if slices.Contains(step.Args, "go") {
 			t.Errorf("step %s starts go itself: %q", step.Name, step.Args)
 		}
@@ -91,11 +91,11 @@ var ranTask = regexp.MustCompile(`^\[([^\]]+)\] \$ `)
 func TestTheTiersStepRunsNothingCheckRan(t *testing.T) {
 	t.Parallel()
 	fixture.FindOutside(t, "mise.toml")
-	i := slices.IndexFunc(Steps("main"), func(step steps.Step) bool { return slices.Contains(step.Args, "check:test") })
+	i := slices.IndexFunc(ListSteps("main"), func(step steps.Step) bool { return slices.Contains(step.Args, "check:test") })
 	if i < 0 {
 		t.Fatal("no step runs check:test")
 	}
-	tiers := Steps("main")[i].Args
+	tiers := ListSteps("main")[i].Args
 	var stderr strings.Builder
 	spec := command.Spec{Dir: fixture.FindRepositoryRoot(t), Stderr: &stderr}
 	if err := command.Run(t.Context(), spec, tiers[0], slices.Insert(tiers[1:], 1, "--dry-run")...); err != nil {
@@ -115,9 +115,9 @@ func TestTheTiersStepRunsNothingCheckRan(t *testing.T) {
 
 func TestGreenMergesInTheSameCommand(t *testing.T) {
 	t.Parallel()
-	r := repo(t)
-	branch(r, "one", "b.txt", "b\n")
-	branch(r, "two", "c.txt", "c\n")
+	r := makeRepo(t)
+	addBranch(r, "one", "b.txt", "b\n")
+	addBranch(r, "two", "c.txt", "c\n")
 	var out strings.Builder
 	saw := steps.Step{Name: "tree holds both", Check: func(tree string) error {
 		for _, name := range []string{"b.txt", "c.txt"} {
@@ -127,10 +127,10 @@ func TestGreenMergesInTheSameCommand(t *testing.T) {
 		}
 		return nil
 	}}
-	if code := gate(r.Dir, &out, passes("check"), saw).Run([]string{"one", "two"}, Options{Merge: true, Yes: true}); code != 0 {
+	if code := gate(r.Dir, &out, makePassingStep("check"), saw).Run([]string{"one", "two"}, Options{Merge: true, Yes: true}); code != 0 {
 		t.Fatalf("exit %d; want 0:\n%s", code, out.String())
 	}
-	if !verdict("green", "").MatchString(out.String()) {
+	if !matchVerdict("green", "").MatchString(out.String()) {
 		t.Errorf("output does not say green and how long the gate took:\n%s", out.String())
 	}
 	if got := r.RunGit("log", "--format=%s", "main"); got != "Change c.txt\nChange b.txt\nChange a.txt" {
@@ -146,12 +146,12 @@ func TestGreenMergesInTheSameCommand(t *testing.T) {
 
 func TestRedMergesNothing(t *testing.T) {
 	t.Parallel()
-	r := repo(t)
+	r := makeRepo(t)
 	before := r.RunGit("rev-parse", "main")
-	branch(r, "one", "b.txt", "b\n")
+	addBranch(r, "one", "b.txt", "b\n")
 	var out strings.Builder
 	fails := steps.Step{Name: "tests", Args: []string{"sh", "-c", "echo 'a test failed'; exit 1"}}
-	if code := gate(r.Dir, &out, fails, passes("lint")).Run([]string{"one"}, Options{Merge: true, Yes: true}); code != 1 {
+	if code := gate(r.Dir, &out, fails, makePassingStep("lint")).Run([]string{"one"}, Options{Merge: true, Yes: true}); code != 1 {
 		t.Fatalf("exit %d; want 1:\n%s", code, out.String())
 	}
 	if after := r.RunGit("rev-parse", "main"); after != before {
@@ -162,23 +162,23 @@ func TestRedMergesNothing(t *testing.T) {
 			t.Errorf("output lacks %q:\n%s", want, out.String())
 		}
 	}
-	if !verdict("red", "; nothing merged").MatchString(out.String()) {
+	if !matchVerdict("red", "; nothing merged").MatchString(out.String()) {
 		t.Errorf("output does not say red, how long the gate took and that nothing merged:\n%s", out.String())
 	}
 }
 
-// verdict matches the gate's red or green line, which says how long the gate took, as a duration prints.
-func verdict(colour, rest string) *regexp.Regexp {
+// matchVerdict matches the gate's red or green line, which says how long the gate took, as a duration prints.
+func matchVerdict(colour, rest string) *regexp.Regexp {
 	return regexp.MustCompile(`(?m)^gate: ` + colour + ` in (\d+m)?[\d.]+m?s` + regexp.QuoteMeta(rest) + `$`)
 }
 
 func TestMergeWithoutYesSaysWhatItWouldDo(t *testing.T) {
 	t.Parallel()
-	r := repo(t)
+	r := makeRepo(t)
 	before := r.RunGit("rev-parse", "main")
-	branch(r, "one", "b.txt", "b\n")
+	addBranch(r, "one", "b.txt", "b\n")
 	var out strings.Builder
-	if code := gate(r.Dir, &out, passes("check")).Run([]string{"one"}, Options{Merge: true}); code != 0 {
+	if code := gate(r.Dir, &out, makePassingStep("check")).Run([]string{"one"}, Options{Merge: true}); code != 0 {
 		t.Fatalf("exit %d; want 0:\n%s", code, out.String())
 	}
 	if after := r.RunGit("rev-parse", "main"); after != before || !strings.Contains(out.String(), "add -yes to merge") {
@@ -188,8 +188,8 @@ func TestMergeWithoutYesSaysWhatItWouldDo(t *testing.T) {
 
 func TestDryRunTouchesNothing(t *testing.T) {
 	t.Parallel()
-	r := repo(t)
-	g := gate(r.Dir, &strings.Builder{}, passes("check"))
+	r := makeRepo(t)
+	g := gate(r.Dir, &strings.Builder{}, makePassingStep("check"))
 	var out strings.Builder
 	g.Out = &out
 	if code := g.Run([]string{"one"}, Options{DryRun: true, Merge: true, Yes: true}); code != 0 {
@@ -207,12 +207,12 @@ func TestDryRunTouchesNothing(t *testing.T) {
 
 func TestBranchThatDoesNotApplyIsLeftOut(t *testing.T) {
 	t.Parallel()
-	r := repo(t)
-	branch(r, "clash", "a.txt", "two\n")
-	branch(r, "fine", "b.txt", "b\n")
+	r := makeRepo(t)
+	addBranch(r, "clash", "a.txt", "two\n")
+	addBranch(r, "fine", "b.txt", "b\n")
 	commit(r, "a.txt", "three\n") // main changed a.txt since clash forked
 	var out strings.Builder
-	code := gate(r.Dir, &out, passes("check")).Run([]string{"clash", "fine"}, Options{Merge: true, Yes: true})
+	code := gate(r.Dir, &out, makePassingStep("check")).Run([]string{"clash", "fine"}, Options{Merge: true, Yes: true})
 	if code != 1 || !strings.Contains(out.String(), "left out, rebase onto main and gate again: clash") {
 		t.Fatalf("exit %d; want 1 naming clash:\n%s", code, out.String())
 	}
@@ -223,8 +223,8 @@ func TestBranchThatDoesNotApplyIsLeftOut(t *testing.T) {
 
 func TestMainMovingDuringTheGateBlocksTheMerge(t *testing.T) {
 	t.Parallel()
-	r := repo(t)
-	branch(r, "one", "b.txt", "b\n")
+	r := makeRepo(t)
+	addBranch(r, "one", "b.txt", "b\n")
 	var out strings.Builder
 	race := steps.Step{Name: "someone merges meanwhile", Check: func(string) error {
 		r.Commit("Meanwhile", nil)
@@ -240,11 +240,11 @@ func TestMainMovingDuringTheGateBlocksTheMerge(t *testing.T) {
 
 func TestMergesWhenBaseIsNotCheckedOut(t *testing.T) {
 	t.Parallel()
-	r := repo(t)
-	branch(r, "one", "b.txt", "b\n")
+	r := makeRepo(t)
+	addBranch(r, "one", "b.txt", "b\n")
 	r.RunGit("switch", "--quiet", "one")
 	var out strings.Builder
-	if code := gate(r.Dir, &out, passes("check")).Run([]string{"one"}, Options{Merge: true, Yes: true}); code != 0 {
+	if code := gate(r.Dir, &out, makePassingStep("check")).Run([]string{"one"}, Options{Merge: true, Yes: true}); code != 0 {
 		t.Fatalf("exit %d:\n%s", code, out.String())
 	}
 	if r.RunGit("rev-parse", "main") != r.RunGit("rev-parse", "one") {
@@ -255,8 +255,8 @@ func TestMergesWhenBaseIsNotCheckedOut(t *testing.T) {
 // A step that writes into the tree, as the go command does to a go.work.sum it completes, turns the gate red.
 func TestStepThatWritesFailsTheGate(t *testing.T) {
 	t.Parallel()
-	r := repo(t)
-	branch(r, "one", "b.txt", "b\n")
+	r := makeRepo(t)
+	addBranch(r, "one", "b.txt", "b\n")
 	r.RunGit("switch", "--quiet", "one")
 	writes := steps.Step{Name: "writes", Check: func(tree string) error {
 		if err := os.WriteFile(filepath.Join(tree, "go.work.sum"), []byte("sum\n"), 0o644); err != nil {
@@ -278,8 +278,8 @@ func TestStepThatWritesFailsTheGate(t *testing.T) {
 
 func TestTreeIsReusedAndCleared(t *testing.T) {
 	t.Parallel()
-	r := repo(t)
-	branch(r, "one", "b.txt", "b\n")
+	r := makeRepo(t)
+	addBranch(r, "one", "b.txt", "b\n")
 	g := gate(r.Dir, &strings.Builder{}, steps.Step{Name: "litter", Check: func(tree string) error {
 		return os.WriteFile(filepath.Join(tree, "litter.txt"), nil, 0o644)
 	}})
@@ -304,12 +304,12 @@ func TestTreeIsReusedAndCleared(t *testing.T) {
 
 func TestNoBranchGatesTheCurrentOneAndNeverMerges(t *testing.T) {
 	t.Parallel()
-	r := repo(t)
-	branch(r, "one", "b.txt", "b\n")
+	r := makeRepo(t)
+	addBranch(r, "one", "b.txt", "b\n")
 	before := r.RunGit("rev-parse", "main")
 	r.RunGit("switch", "--quiet", "one")
 	var out strings.Builder
-	if code := gate(r.Dir, &out, passes("check")).Run(nil, Options{Merge: true, Yes: true}); code != 0 {
+	if code := gate(r.Dir, &out, makePassingStep("check")).Run(nil, Options{Merge: true, Yes: true}); code != 0 {
 		t.Fatalf("exit %d:\n%s", code, out.String())
 	}
 	if after := r.RunGit("rev-parse", "main"); after != before || !strings.Contains(out.String(), "plus one") {
@@ -320,8 +320,8 @@ func TestNoBranchGatesTheCurrentOneAndNeverMerges(t *testing.T) {
 // Two gates started together queue on the machine lock: the second waits, naming the first, until the first is done.
 func TestTwoGatesQueue(t *testing.T) {
 	t.Parallel()
-	r := repo(t)
-	branch(r, "one", "b.txt", "b\n")
+	r := makeRepo(t)
+	addBranch(r, "one", "b.txt", "b\n")
 	var running, overlapped atomic.Int32
 	entered, release := make(chan struct{}, 2), make(chan struct{})
 	hold := steps.Step{Name: "hold", Check: func(string) error {
@@ -352,8 +352,8 @@ func TestTwoGatesQueue(t *testing.T) {
 // slot in its environment (lock.SlotVar), and so takes no second one.
 func TestTheGateRunsItsStepsInAHeavySlot(t *testing.T) {
 	t.Parallel()
-	r := repo(t)
-	branch(r, "one", "b.txt", "b\n")
+	r := makeRepo(t)
+	addBranch(r, "one", "b.txt", "b\n")
 	slot := filepath.Join(r.Dir, ".git", "heavy", "slot-0.lock")
 	g := gate(r.Dir, nil, steps.Step{Name: "in the slot", Args: []string{
 		"sh", "-c", `test "$` + lock.SlotVar + `" = "` + slot + `"`,
@@ -375,9 +375,9 @@ func TestTheGateRunsItsStepsInAHeavySlot(t *testing.T) {
 	}
 }
 
-// worktreeOf checks out branch in a worktree of r's in a folder of its own, and returns the folder as git names it,
+// findWorktree checks out branch in a worktree of r's in a folder of its own, and returns the folder as git names it,
 // through no symbolic link.
-func worktreeOf(t *testing.T, r *fixture.Repo, branch string) string {
+func findWorktree(t *testing.T, r *fixture.Repo, branch string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), branch)
 	r.RunGit("worktree", "add", "--quiet", path, branch)
@@ -392,21 +392,21 @@ func worktreeOf(t *testing.T, r *fixture.Repo, branch string) string {
 // -yes, or not merged at all, keeps its worktree.
 func TestAMergeRemovesTheMergedBranchesWorktrees(t *testing.T) {
 	t.Parallel()
-	r := repo(t)
+	r := makeRepo(t)
 	commit(r, ".gitignore", ".build/\n")
-	branch(r, "one", "b.txt", "b\n")
-	branch(r, "two", "c.txt", "c\n")
-	one, two := worktreeOf(t, r, "one"), worktreeOf(t, r, "two")
+	addBranch(r, "one", "b.txt", "b\n")
+	addBranch(r, "two", "c.txt", "c\n")
+	one, two := findWorktree(t, r, "one"), findWorktree(t, r, "two")
 	fixture.Write(t, one, map[string]string{".build/core/core.aar": "built"})
 	var out strings.Builder
-	if code := gate(r.Dir, &out, passes("check")).Run([]string{"two"}, Options{Merge: true}); code != 0 {
+	if code := gate(r.Dir, &out, makePassingStep("check")).Run([]string{"two"}, Options{Merge: true}); code != 0 {
 		t.Fatalf("exit %d:\n%s", code, out.String())
 	}
 	if _, err := os.Stat(two); err != nil {
 		t.Fatalf("a merge without -yes removed two's worktree: %v", err)
 	}
 	out.Reset()
-	if code := gate(r.Dir, &out, passes("check")).Run([]string{"one"}, Options{Merge: true, Yes: true}); code != 0 {
+	if code := gate(r.Dir, &out, makePassingStep("check")).Run([]string{"one"}, Options{Merge: true, Yes: true}); code != 0 {
 		t.Fatalf("exit %d:\n%s", code, out.String())
 	}
 	if _, err := os.Stat(one); !errors.Is(err, os.ErrNotExist) {
@@ -428,11 +428,11 @@ func TestAMergeRemovesTheMergedBranchesWorktrees(t *testing.T) {
 // checkout.
 func TestAMergeKeepsTheWorktreesInUse(t *testing.T) {
 	t.Parallel()
-	r := repo(t)
+	r := makeRepo(t)
 	for _, name := range []string{"locked", "dirty", "moved", "main-checkout"} {
-		branch(r, name, name+".txt", name+"\n")
+		addBranch(r, name, name+".txt", name+"\n")
 	}
-	locked, dirty, moved := worktreeOf(t, r, "locked"), worktreeOf(t, r, "dirty"), worktreeOf(t, r, "moved")
+	locked, dirty, moved := findWorktree(t, r, "locked"), findWorktree(t, r, "dirty"), findWorktree(t, r, "moved")
 	r.RunGit("worktree", "lock", "--reason", "claude agent a1 (pid 1)", locked)
 	fixture.Write(t, dirty, map[string]string{"notes.txt": "not committed"})
 	r.RunGit("switch", "--quiet", "main-checkout")

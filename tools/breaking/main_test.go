@@ -15,15 +15,15 @@ const (
 	schema = "schema/x/v1/x.proto"
 )
 
-func proto(fields string) string {
+func formatProto(fields string) string {
 	return "syntax = \"proto3\";\npackage x.v1;\nmessage M {\n" + fields + "}\n"
 }
 
 func TestRunFailsOnABreakingChange(t *testing.T) {
 	t.Parallel()
 	repo := newRepo(t)
-	repo.Commit("Schema", map[string]string{"buf.yaml": config, schema: proto("string a = 1;\nstring b = 2;\n")})
-	fixture.Write(t, repo.Dir, map[string]string{schema: proto("string a = 1;\n")})
+	repo.Commit("Schema", map[string]string{"buf.yaml": config, schema: formatProto("string a = 1;\nstring b = 2;\n")})
+	fixture.Write(t, repo.Dir, map[string]string{schema: formatProto("string a = 1;\n")})
 	var out strings.Builder
 	if err := run(repo.Dir, &out, io.Discard); err == nil {
 		t.Fatal("run() passed a deleted field")
@@ -36,8 +36,8 @@ func TestRunFailsOnABreakingChange(t *testing.T) {
 func TestRunPassesAnAddedField(t *testing.T) {
 	t.Parallel()
 	repo := newRepo(t)
-	repo.Commit("Schema", map[string]string{"buf.yaml": config, schema: proto("string a = 1;\n")})
-	fixture.Write(t, repo.Dir, map[string]string{schema: proto("string a = 1;\nstring b = 2;\n")})
+	repo.Commit("Schema", map[string]string{"buf.yaml": config, schema: formatProto("string a = 1;\n")})
+	fixture.Write(t, repo.Dir, map[string]string{schema: formatProto("string a = 1;\nstring b = 2;\n")})
 	if err := run(repo.Dir, io.Discard, io.Discard); err != nil {
 		t.Fatalf("run() = %v, want nil", err)
 	}
@@ -82,10 +82,10 @@ func TestRunComparesABaselineThatImportsADependency(t *testing.T) {
 func TestRunJudgesABranchOnItsOwnChanges(t *testing.T) {
 	t.Parallel()
 	repo := newRepo(t)
-	repo.Commit("Schema", map[string]string{"buf.yaml": config, schema: proto("string a = 1;\n")})
+	repo.Commit("Schema", map[string]string{"buf.yaml": config, schema: formatProto("string a = 1;\n")})
 	repo.RunGit("switch", "--quiet", "--create", "topic")
 	repo.RunGit("switch", "--quiet", "main")
-	repo.Commit("Add b", map[string]string{schema: proto("string a = 1;\nstring b = 2;\n")})
+	repo.Commit("Add b", map[string]string{schema: formatProto("string a = 1;\nstring b = 2;\n")})
 	repo.RunGit("switch", "--quiet", "topic")
 	if err := run(repo.Dir, io.Discard, io.Discard); err != nil {
 		t.Fatalf("run() = %v: a field added on main after the fork is not a deletion on the branch", err)
@@ -96,7 +96,7 @@ func TestRunPassesWhenTheBaseHasNoSchema(t *testing.T) {
 	t.Parallel()
 	repo := newRepo(t)
 	repo.Commit("Readme", map[string]string{"readme.md": "x\n"})
-	fixture.Write(t, repo.Dir, map[string]string{"buf.yaml": config, schema: proto("string a = 1;\n")})
+	fixture.Write(t, repo.Dir, map[string]string{"buf.yaml": config, schema: formatProto("string a = 1;\n")})
 	var out strings.Builder
 	if err := run(repo.Dir, &out, io.Discard); err != nil {
 		t.Fatalf("run() = %v, want nil", err)

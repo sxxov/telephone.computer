@@ -23,7 +23,7 @@ func TestFixture(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	findings, err := driver.Run(dir, driver.FixtureEnv("-mod=mod", "-tags="+scope.RecorderTag),
+	findings, err := driver.Run(dir, driver.MakeFixtureEnv("-mod=mod", "-tags="+scope.RecorderTag),
 		[]*analysis.Analyzer{Analyzer}, "./...")
 	if err != nil {
 		t.Fatal(err)

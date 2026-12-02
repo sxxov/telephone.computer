@@ -15,5 +15,5 @@ func ListUnanalysedPackages(ctx context.Context, root string, configurations []a
 	return nil, nil
 }
 
-// Folder runs no go list.
-func Folder(file, rel string) (string, error) { return "", nil }
+// FindFolder runs no go list.
+func FindFolder(file, rel string) (string, error) { return "", nil }

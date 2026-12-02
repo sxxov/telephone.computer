@@ -23,7 +23,7 @@ import (
 // packagesPath is go/packages, whose Load runs go list.
 const packagesPath = "golang.org/x/tools/go/packages"
 
-// Loading returns the tests of the packages patterns match, as go list lists them in dir with env added
+// ListLoading returns the tests of the packages patterns match, as go list lists them in dir with env added
 // (workspace.ListMatchedPackages), that load packages through go/packages: each package's import path mapped to the
 // sorted names of its tests that do. A test loads when its body calls packages.Load, under the name its file gives the
 // package or through a dot import (names.FindBinding), or names a declaration in its package's test files that loads,
@@ -34,7 +34,7 @@ const packagesPath = "golang.org/x/tools/go/packages"
 // file there and in each folder of the module that a go.mod or go.work there replaces a module with or uses, so they
 // rerun when one changes without running uncached; tools/analyzers/listed holds them to it. Still unkeyed: a file go
 // list reads above the folder, such as a go.mod there, and the module that holds the test, which a go.work may use.
-func Loading(ctx context.Context, dir string, env []string, patterns ...string) (map[string][]string, error) {
+func ListLoading(ctx context.Context, dir string, env []string, patterns ...string) (map[string][]string, error) {
 	packages, err := workspace.ListMatchedPackages(ctx, dir, env, patterns...)
 	if err != nil {
 		return nil, err
@@ -45,7 +45,7 @@ func Loading(ctx context.Context, dir string, env []string, patterns ...string) 
 		for _, name := range slices.Concat(pkg.TestGoFiles, pkg.XTestGoFiles) {
 			files = append(files, filepath.Join(pkg.Dir, name))
 		}
-		tests, err := loadingTests(files)
+		tests, err := listLoadingTests(files)
 		if err != nil {
 			return nil, err
 		}
@@ -56,8 +56,9 @@ func Loading(ctx context.Context, dir string, env []string, patterns ...string) 
 	return found, nil
 }
 
-// loadingTests are the sorted names of the tests in a package's test files that load packages through go/packages.
-func loadingTests(files []string) ([]string, error) {
+// listLoadingTests returns the sorted names of the tests in a package's test files that load packages through
+// go/packages.
+func listLoadingTests(files []string) ([]string, error) {
 	fset := token.NewFileSet()
 	loads := map[string]bool{}     // the top-level declarations that load
 	uses := map[string][]string{}  // the names each top-level declaration uses
@@ -72,7 +73,7 @@ func loadingTests(files []string) ([]string, error) {
 			if fn, ok := decl.(*ast.FuncDecl); ok && fn.Recv == nil && isTest(fn.Name.Name) {
 				tests[fn.Name.Name] = struct{}{}
 			}
-			for name, node := range declared(decl) {
+			for name, node := range collectDeclared(decl) {
 				selected := map[*ast.Ident]bool{} // a selector's name, which a dot import does not bind
 				ast.Inspect(node, func(n ast.Node) bool {
 					switch n := n.(type) {
@@ -110,9 +111,9 @@ func loadingTests(files []string) ([]string, error) {
 	return found, nil
 }
 
-// declared maps each name a top-level declaration declares to the node that declares it: a function or method by its
-// name, and each variable of a var declaration to its spec. Types and constants load nothing.
-func declared(decl ast.Decl) map[string]ast.Node {
+// collectDeclared maps each name a top-level declaration declares to the node that declares it: a function or method by
+// its name, and each variable of a var declaration to its spec. Types and constants load nothing.
+func collectDeclared(decl ast.Decl) map[string]ast.Node {
 	nodes := map[string]ast.Node{}
 	switch decl := decl.(type) {
 	case *ast.FuncDecl:
@@ -167,7 +168,7 @@ func (r Run) run(ctx context.Context, runner command.Runner, stdout, stderr io.W
 		_, _ = fmt.Fprintln(stderr, "uncached: give -timeout, go test's stop for a hung package, as check:test does")
 		return 2
 	}
-	loading, err := Loading(ctx, r.Dir, r.Env, r.Patterns...)
+	loading, err := ListLoading(ctx, r.Dir, r.Env, r.Patterns...)
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "uncached:", err)
 		return 2

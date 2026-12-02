@@ -15,7 +15,7 @@ func main() {
 	verbose := flag.Bool("verbose", false, "print every link checked")
 	flag.Bool("yes", false, "accepted for the tools' common contract; this command never prompts")
 	flag.Parse()
-	files, err := markdown(".")
+	files, err := listMarkdown(".")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "links:", err)
 		os.Exit(2)

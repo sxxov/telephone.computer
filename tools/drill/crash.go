@@ -36,7 +36,7 @@ const (
 // names the prefix it leaves behind.
 func crash(ctx context.Context, f *fly, machine, agent string, out io.Writer) error {
 	var p synthetic.Provoked
-	if err := f.agent(ctx, machine, &p, "crash"); err != nil {
+	if err := f.callAgent(ctx, machine, &p, "crash"); err != nil {
 		return err
 	}
 	start := time.Now()
@@ -47,7 +47,7 @@ func crash(ctx context.Context, f *fly, machine, agent string, out io.Writer) er
 	logs, readErr := &alertLines{}, error(nil)
 	arriving, cancel := context.WithTimeout(ctx, logWait)
 	pollErr := synthetic.Poll(arriving, 5*time.Second, func() (bool, error) {
-		logs, readErr = f.kept(arriving, machine)
+		logs, readErr = f.readKept(arriving, machine)
 		return readErr == nil && logs.find(crashed) != "" && logs.find(mainExited) != "", nil
 	})
 	cancel()
@@ -65,11 +65,11 @@ func crash(ctx context.Context, f *fly, machine, agent string, out io.Writer) er
 	if n := logs.count(`"msg":"` + logging.Crashed + `"`); n > 1 {
 		problems = append(problems, fmt.Errorf("the monitor logged %d crashes, want 1", n))
 	}
-	return errors.Join(errors.Join(problems...), again(ctx, f, machine, agent))
+	return errors.Join(errors.Join(problems...), crashAgain(ctx, f, machine, agent))
 }
 
-// again starts machine once its server has crashed, puts the agent back on it, and waits until the server serves.
-func again(ctx context.Context, f *fly, machine, agent string) error {
+// crashAgain starts machine once its server has crashed, puts the agent back on it, and waits until the server serves.
+func crashAgain(ctx context.Context, f *fly, machine, agent string) error {
 	if _, err := f.run(ctx, "machine", "start", machine); err != nil {
 		return err
 	}
@@ -80,5 +80,5 @@ func again(ctx context.Context, f *fly, machine, agent string) error {
 		return err
 	}
 	var w synthetic.Waited
-	return f.agent(ctx, machine, &w, "wait", "-serving")
+	return f.callAgent(ctx, machine, &w, "wait", "-serving")
 }

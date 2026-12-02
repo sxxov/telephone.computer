@@ -24,7 +24,7 @@ type ProbeResult struct {
 // probe serves Fly's proxy probes (probes) on addr until ctx ends, writing a line to out for each.
 func probe(ctx context.Context, addr string, out io.Writer) error {
 	var mu sync.Mutex
-	srv := &http.Server{Addr: addr, ReadHeaderTimeout: 10 * time.Second, Handler: probes(func(p ProbeResult) {
+	srv := &http.Server{Addr: addr, ReadHeaderTimeout: 10 * time.Second, Handler: serveProbes(func(p ProbeResult) {
 		mu.Lock()
 		defer mu.Unlock()
 		_ = json.NewEncoder(out).Encode(p) // a line that cannot be written has no reader left: the session is gone
@@ -37,11 +37,11 @@ func probe(ctx context.Context, addr string, out io.Writer) error {
 	return nil
 }
 
-// probes answers the proxy probes, and tells report of each:
+// serveProbes answers the proxy probes, and tells report of each:
 //   - POST /hold?s=N reads the body, then sends nothing for N seconds before it answers, as a call waiting on the model
 //     does;
 //   - POST /body reads the whole body and answers how many bytes arrived.
-func probes(report func(ProbeResult)) http.Handler {
+func serveProbes(report func(ProbeResult)) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /hold", func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
@@ -55,7 +55,7 @@ func probes(report func(ProbeResult)) http.Handler {
 		select {
 		case <-time.After(time.Duration(seconds) * time.Second):
 			_, err := fmt.Fprintf(w, "held %ds\n", seconds)
-			p.Outcome = outcome("answered", err)
+			p.Outcome = describeOutcome("answered", err)
 		case <-r.Context().Done():
 			p.Outcome = "dropped"
 		}
@@ -68,12 +68,12 @@ func probes(report func(ProbeResult)) http.Handler {
 		if err == nil {
 			_, err = fmt.Fprintf(w, "%d\n", n)
 		}
-		report(ProbeResult{Probe: "body", Bytes: n, Outcome: outcome("answered", err), Took: time.Since(start)})
+		report(ProbeResult{Probe: "body", Bytes: n, Outcome: describeOutcome("answered", err), Took: time.Since(start)})
 	})
 	return mux
 }
 
-func outcome(ok string, err error) string {
+func describeOutcome(ok string, err error) string {
 	if err != nil {
 		return "failed: " + err.Error()
 	}

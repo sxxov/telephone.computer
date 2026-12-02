@@ -22,14 +22,14 @@ import (
 	"telephone.computer/tools/internal/steps"
 )
 
-// Steps are the gate's: the per-commit check, the generated clients' tests among it, and the baselines' shrink-only
-// rule. Then two tiers at once, since neither writes where the other reads or writes: check's Go tests again, uncached,
-// with check:test's stop for hung tests, and Android L3 (test:android-l3: Roborazzi compares every feature module's
-// previews with its snapshots). mise runs them side by side, each to its end even when the other fails, keeps each
-// one's output together, and fails on a task the tree lacks, so a missing tier fails the gate. It runs neither one's
-// dependencies, such as check:test's check:buf, which check ran. Last, the tree must be as committed: what a step wrote
-// belongs in the commit.
-func Steps(base string) []steps.Step {
+// ListSteps returns the gate's: the per-commit check, the generated clients' tests among it, and the baselines'
+// shrink-only rule. Then two tiers at once, since neither writes where the other reads or writes: check's Go tests
+// again, uncached, with check:test's stop for hung tests, and Android L3 (test:android-l3: Roborazzi compares every
+// feature module's previews with its snapshots). mise runs them side by side, each to its end even when the other
+// fails, keeps each one's output together, and fails on a task the tree lacks, so a missing tier fails the gate. It
+// runs neither one's dependencies, such as check:test's check:buf, which check ran. Last, the tree must be as
+// committed: what a step wrote belongs in the commit.
+func ListSteps(base string) []steps.Step {
 	return []steps.Step{
 		{Name: "check", Args: []string{"mise", "run", "check"}},
 		{Name: "baselines only shrink", Check: ShrinkOnly(base)},
@@ -60,7 +60,7 @@ func main() {
 		Lock:  filepath.Join(gitDir, lock.File),
 		Slots: lock.FindMachineSlots(gitDir),
 		Base:  *base,
-		Steps: Steps(*base),
+		Steps: ListSteps(*base),
 		Out:   os.Stdout,
 	}
 	os.Exit(gate.Run(flag.Args(), opts))

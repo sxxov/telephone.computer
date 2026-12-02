@@ -23,10 +23,10 @@ var (
 	fenceStart = regexp.MustCompile("^\\s{0,3}(```|~~~)")
 )
 
-// markdown lists the Markdown files the check reads in the repository at root: tracked ones alone, since a checkout may
-// hold untracked, unignored folders of other tools' notes, and none of a patched copy's (scope.PatchesApplied), whose
-// links upstream wrote.
-func markdown(root string) ([]string, error) {
+// listMarkdown lists the Markdown files the check reads in the repository at root: tracked ones alone, since a checkout
+// may hold untracked, unignored folders of other tools' notes, and none of a patched copy's (scope.PatchesApplied),
+// whose links upstream wrote.
+func listMarkdown(root string) ([]string, error) {
 	return git.ListTracked(root, "*.md", ":(exclude)"+scope.PatchesApplied)
 }
 

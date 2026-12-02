@@ -35,7 +35,7 @@ func (t Tidy) sync(ctx context.Context, work, gowork string, modules []module) (
 	case t.Check:
 		return t.syncCopy(ctx, work, modules)
 	}
-	names := synced(work, modules)
+	names := listSynced(work, modules)
 	before, err := readFiles(t.Root, names)
 	if err != nil {
 		return nil, err
@@ -76,7 +76,7 @@ func (t Tidy) syncCopy(ctx context.Context, work string, modules []module) ([]st
 	if out, err := t.goOut(ctx, filepath.Dir(gowork), gowork, "work", "sync"); err != nil {
 		return nil, fmt.Errorf("go work sync over a copy of the workspace: %w\n%s", err, out)
 	}
-	names := synced(work, modules)
+	names := listSynced(work, modules)
 	before, err := readFiles(t.Root, names)
 	if err != nil {
 		return nil, err
@@ -92,7 +92,7 @@ func (t Tidy) syncCopy(ctx context.Context, work string, modules []module) ([]st
 		case name == work:
 			problems = append(problems, name+": go work sync would change it")
 		default:
-			lines, err := moved(name, before[i], after[i])
+			lines, err := describeMove(name, before[i], after[i])
 			if err != nil {
 				return nil, err
 			}
@@ -102,8 +102,8 @@ func (t Tidy) syncCopy(ctx context.Context, work string, modules []module) ([]st
 	return problems, nil
 }
 
-// synced names the files go work sync may rewrite (besides go.sum files): each module's go.mod, then the go.work.
-func synced(work string, modules []module) []string {
+// listSynced names the files go work sync may rewrite (besides go.sum files): each module's go.mod, then the go.work.
+func listSynced(work string, modules []module) []string {
 	names := make([]string, 0, len(modules)+1)
 	for _, m := range modules {
 		names = append(names, path.Join(m.dir, "go.mod"))
@@ -117,7 +117,7 @@ func synced(work string, modules []module) []string {
 // relative replace outside the repository is refused, since the copy would find it beside itself.
 func (t Tidy) mirror(root, work string, modules []module) error {
 	var dirs []string
-	for _, name := range synced(work, modules) {
+	for _, name := range listSynced(work, modules) {
 		data, err := os.ReadFile(filepath.Join(t.Root, filepath.FromSlash(name)))
 		if err != nil {
 			return err
@@ -140,7 +140,7 @@ func (t Tidy) mirror(root, work string, modules []module) error {
 			if r.New.Version != "" || filepath.IsAbs(r.New.Path) { // a module version, or a folder found as it is
 				continue
 			}
-			dir, err := workspace.Folder(name, r.New.Path)
+			dir, err := workspace.FindFolder(name, r.New.Path)
 			if err != nil {
 				return fmt.Errorf("%s replaces %s: %w", name, r.Old.Path, err)
 			}
@@ -201,13 +201,14 @@ func readFiles(root string, names []string) ([][]byte, error) {
 	return contents, nil
 }
 
-// moved lists, a line each, every requirement whose version differs between two versions of the go.mod called name.
-func moved(name string, before, after []byte) (string, error) {
-	was, err := requires(name, before)
+// describeMove lists, a line each, every requirement whose version differs between two versions of the go.mod called
+// name.
+func describeMove(name string, before, after []byte) (string, error) {
+	was, err := parseRequires(name, before)
 	if err != nil {
 		return "", err
 	}
-	now, err := requires(name, after)
+	now, err := parseRequires(name, after)
 	if err != nil {
 		return "", err
 	}
@@ -231,8 +232,8 @@ func moved(name string, before, after []byte) (string, error) {
 	return lines.String(), nil
 }
 
-// requires maps each module the go.mod data requires to its version.
-func requires(name string, data []byte) (map[string]string, error) {
+// parseRequires maps each module the go.mod data requires to its version.
+func parseRequires(name string, data []byte) (map[string]string, error) {
 	file, err := modfile.Parse(name, data, nil)
 	if err != nil {
 		return nil, err

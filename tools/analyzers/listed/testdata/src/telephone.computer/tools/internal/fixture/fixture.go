@@ -5,5 +5,5 @@ import "testing"
 
 func PrepareListed(t testing.TB, dir string) string { return dir }
 
-// Outside names a file, not a folder go list reads.
+// FindOutside names a file, not a folder go list reads.
 func FindOutside(t testing.TB, path string) string { return path }

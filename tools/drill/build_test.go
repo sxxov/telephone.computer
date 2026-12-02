@@ -46,7 +46,7 @@ func TestADrillRehearsesHEADsCommitThroughout(t *testing.T) {
 	var ran []fixture.RunnerCall
 	var out strings.Builder
 	run := synthetic.Run{Name: synthetic.Prefix + "test", Tenants: 3, Deleted: 1}
-	got, err := prepare(t.Context(), r.Dir, run, dir, &out, showing(t, fixture.FakeRunner(t, &ran)))
+	got, err := prepare(t.Context(), r.Dir, run, dir, &out, showCommands(t, fixture.FakeRunner(t, &ran)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +69,7 @@ func TestADrillRehearsesHEADsCommitThroughout(t *testing.T) {
 		append([]string{"fly"}, flyctl.BuildRehearsal(commit)...),
 		{"go", "build", "-ldflags=-s -w", "-o", got.agent, "./tools/drill/agent"},
 	}
-	if commands := commands(ran); !slices.EqualFunc(commands, want, slices.Equal) {
+	if commands := listCommands(ran); !slices.EqualFunc(commands, want, slices.Equal) {
 		t.Errorf("ran %q; want %q", commands, want)
 	}
 	for _, c := range ran {
@@ -90,12 +90,12 @@ func TestADrillRehearsesHEADsCommitThroughout(t *testing.T) {
 // closed is a base URL at a port of this machine where nothing listens.
 const closed = "http://127.0.0.1:9"
 
-// showing is record, which also runs flyctl.Show for real, at mise.toml's pin, and offline. Show parses the file
-// alone: run once with the network denied (sandbox-exec, deny network*), it answered in full. It wants a token before
-// it parses, though, so it gets one that is none, in a home of the test's own where no login of this machine's is
-// read, with no update check. Every base URL it reads points at closed, so whatever it might send never leaves the
+// showCommands returns record, which also runs flyctl.Show for real, at mise.toml's pin, and offline. Show parses the
+// file alone: run once with the network denied (sandbox-exec, deny network*), it answered in full. It wants a token
+// before it parses, though, so it gets one that is none, in a home of the test's own where no login of this machine's
+// is read, with no update check. Every base URL it reads points at closed, so whatever it might send never leaves the
 // machine.
-func showing(t *testing.T, record command.Runner) command.Runner {
+func showCommands(t *testing.T, record command.Runner) command.Runner {
 	if !command.IsInstalled("fly") {
 		t.Fatal("fly is not on PATH; run the tests through mise")
 	}
@@ -112,8 +112,8 @@ func showing(t *testing.T, record command.Runner) command.Runner {
 	}
 }
 
-// commands are the commands ran holds, each its name then its arguments.
-func commands(ran []fixture.RunnerCall) [][]string {
+// listCommands returns the commands ran holds, each its name then its arguments.
+func listCommands(ran []fixture.RunnerCall) [][]string {
 	var all [][]string
 	for _, c := range ran {
 		all = append(all, c.Args)

@@ -11,9 +11,9 @@ import (
 	"telephone.computer/tools/internal/fixture"
 )
 
-// problems reports each preview in files, Swift sources by their paths, that shows no view of its own alone, or shows
-// one that c's list, whose source is list, leaves out.
-func problems(files map[string]string, c catalogue, list string) []string {
+// listProblems reports each preview in files, Swift sources by their paths, that shows no view of its own alone, or
+// shows one that c's list, whose source is list, leaves out.
+func listProblems(files map[string]string, c catalogue, list string) []string {
 	views := map[string]bool{}
 	for _, match := range listed.FindAllStringSubmatch(list, -1) {
 		views[match[2]] = true
@@ -89,7 +89,7 @@ func TestEachPreviewItsListLeavesOutIsReported(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			got := problems(map[string]string{"Board.swift": c.source}, c.catalogue, list)
+			got := listProblems(map[string]string{"Board.swift": c.source}, c.catalogue, list)
 			if len(got) != len(c.want) {
 				t.Fatalf("problems are %q, want %d starting %q", got, len(c.want), c.want)
 			}
@@ -113,7 +113,7 @@ func TestEveryPreviewIsListedForASnapshot(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			files, err := swiftFiles(fixture.FindRepositoryRoot(t), c.sources)
+			files, err := readSwiftFiles(fixture.FindRepositoryRoot(t), c.sources)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -124,7 +124,7 @@ func TestEveryPreviewIsListedForASnapshot(t *testing.T) {
 			if count == 0 {
 				t.Fatalf("%s has no preview: the test reads the wrong folder", c.sources)
 			}
-			for _, problem := range problems(files, c, string(list)) {
+			for _, problem := range listProblems(files, c, string(list)) {
 				t.Error(problem)
 			}
 		})
@@ -135,7 +135,7 @@ func TestEveryPreviewIsListedForASnapshot(t *testing.T) {
 // by <Screen>.<State>, the key the iOS audit's findings count under.
 func TestEveryPageNamesTheDeclarationOfItsView(t *testing.T) {
 	t.Parallel()
-	pages, err := Pages(fixture.FindRepositoryRoot(t))
+	pages, err := ListPages(fixture.FindRepositoryRoot(t))
 	if err != nil {
 		t.Fatal(err)
 	}

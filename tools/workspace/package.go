@@ -93,12 +93,12 @@ func ListUnanalysedPackages(ctx context.Context, root string, configurations []C
 	if err != nil {
 		return nil, err
 	}
-	modules, err := Modules(dir)
+	modules, err := ListModules(dir)
 	if err != nil {
 		return nil, err
 	}
 	compiled, linked := map[string]bool{}, map[string]bool{}
-	for _, build := range Builds(configurations, Patterns(modules), Env(gowork)) {
+	for _, build := range ListBuilds(configurations, ListPatterns(modules), FormatEnv(gowork)) {
 		// A package that does not load is the lint's to report, at its position; its files are still the build's.
 		packages, err := list[listed](ctx, dir, build.Env, ListPackageArgs(listedFields, true, true, build.Patterns...)...)
 		if err != nil {

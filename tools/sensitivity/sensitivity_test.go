@@ -24,10 +24,10 @@ var workspace struct {
 	err  error
 }
 
-// schema is the workspace's schema. buf reads buf.yaml, buf.lock and the fixtures, not the test, so the test stats
-// them, for go test to rerun it when one changes: buf.yaml and buf.lock through fixture.FindOutside, and the fixtures
-// by a walk of testdata, whose every folder go test keys on its files' sizes and times.
-func schema(t *testing.T) *descriptorpb.FileDescriptorSet {
+// loadSchema returns the workspace's schema. buf reads buf.yaml, buf.lock and the fixtures, not the test, so the test
+// stats them, for go test to rerun it when one changes: buf.yaml and buf.lock through fixture.FindOutside, and the
+// fixtures by a walk of testdata, whose every folder go test keys on its files' sizes and times.
+func loadSchema(t *testing.T) *descriptorpb.FileDescriptorSet {
 	t.Helper()
 	fixture.FindOutside(t, "buf.yaml")
 	fixture.FindOutside(t, "buf.lock")
@@ -42,12 +42,12 @@ func schema(t *testing.T) *descriptorpb.FileDescriptorSet {
 	return workspace.set
 }
 
-func prefix(fixture string) string { return "sensitivity/" + fixture + "/" }
+func formatPrefix(fixture string) string { return "sensitivity/" + fixture + "/" }
 
 // check is Check over one fixture's schema.
 func check(t *testing.T, fixture string) []Field {
 	t.Helper()
-	fields, err := Check(schema(t), prefix(fixture))
+	fields, err := Check(loadSchema(t), formatPrefix(fixture))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -164,7 +164,7 @@ func TestRulesMayNotReadContentInOtherMessages(t *testing.T) {
 		},
 		"good": nil,
 	} {
-		reaches, err := Reaching(schema(t), prefix(fixture))
+		reaches, err := FindReaching(loadSchema(t), formatPrefix(fixture))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -203,7 +203,7 @@ func TestShapesTheAPIRefuses(t *testing.T) {
 		},
 		"good": nil,
 	} {
-		shapes, err := Shapes(schema(t), prefix(fixture))
+		shapes, err := ListShapes(loadSchema(t), formatPrefix(fixture))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -223,7 +223,7 @@ func TestShapesTheAPIRefuses(t *testing.T) {
 // names no file.
 func TestTheServersOwnTypesHoldNoContentOrSecret(t *testing.T) {
 	t.Parallel()
-	queued, err := Queued(schema(t), prefix("queued"))
+	queued, err := ListQueued(loadSchema(t), formatPrefix("queued"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -242,7 +242,7 @@ func TestTheServersOwnTypesHoldNoContentOrSecret(t *testing.T) {
 	if !slices.Equal(found, want) {
 		t.Errorf("refused as queued\n%s\nwant\n%s", strings.Join(found, "\n"), strings.Join(want, "\n"))
 	}
-	if none, err := Queued(schema(t), ""); err != nil || len(none) > 0 {
+	if none, err := ListQueued(loadSchema(t), ""); err != nil || len(none) > 0 {
 		t.Errorf("an empty prefix refused %d messages (%v), want none", len(none), err)
 	}
 }
@@ -259,20 +259,20 @@ func TestReport(t *testing.T) {
 		"bad":                    {"bad", "", "31" + fail},
 		"good":                   {"good", "", ""},
 		"good bad":               {"good bad", "", "21" + fail},
-		"good, queued":           {"good", prefix("good"), "1" + fail},
+		"good, queued":           {"good", formatPrefix("good"), "1" + fail},
 		"good, queued elsewhere": {"good", "elsewhere/", ""},
 	} {
 		var prefixes []string
 		for _, fixture := range strings.Fields(tc.fixtures) {
-			prefixes = append(prefixes, prefix(fixture))
+			prefixes = append(prefixes, formatPrefix(fixture))
 		}
 		var out strings.Builder
-		err := report(schema(t), prefixes, prefixes[0], tc.queued, true, &out)
+		err := report(loadSchema(t), prefixes, prefixes[0], tc.queued, true, &out)
 		if tc.want == "" && err != nil || tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)) {
 			t.Errorf("%s: report error = %v, want %q", name, err, tc.want)
 		}
 		for _, fixture := range strings.Fields(tc.fixtures) {
-			body := prefix(fixture) + "v1/api.proto sensitivity." + fixture + ".v1.Message.body"
+			body := formatPrefix(fixture) + "v1/api.proto sensitivity." + fixture + ".v1.Message.body"
 			if !strings.Contains(out.String(), body) {
 				t.Errorf("%s: -verbose printed %q, want every checked field", name, out.String())
 			}

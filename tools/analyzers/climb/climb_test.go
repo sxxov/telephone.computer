@@ -23,7 +23,7 @@ func TestNoClimb(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			findings, err := driver.Run(dir, driver.FixtureEnv("-mod=mod"), []*analysis.Analyzer{climb.Analyzer}, "./...")
+			findings, err := driver.Run(dir, driver.MakeFixtureEnv("-mod=mod"), []*analysis.Analyzer{climb.Analyzer}, "./...")
 			if err != nil {
 				t.Fatal(err)
 			}

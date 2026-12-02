@@ -20,7 +20,7 @@ import (
 func TestKotlinRulesFindTheMarks(t *testing.T) {
 	t.Parallel()
 	lint := filepath.Join(fixture.FindRepositoryRoot(t), "android", "lint")
-	sets, err := ruleSets(lint)
+	sets, err := listRuleSets(lint)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,9 +51,10 @@ func TestKotlinRulesFindTheMarks(t *testing.T) {
 	}
 }
 
-// ruleSets are the rule sets under lint: each folder whose src/test/findings.txt lists what its rules find over its
-// src/test/fixtures. A folder with fixtures and no list would skip the check, so it is an error, as is no set at all.
-func ruleSets(lint string) ([]string, error) {
+// listRuleSets returns the rule sets under lint: each folder whose src/test/findings.txt lists what its rules find over
+// its src/test/fixtures. A folder with fixtures and no list would skip the check, so it is an error, as is no set at
+// all.
+func listRuleSets(lint string) ([]string, error) {
 	set := func(path string) string { return filepath.Base(filepath.Dir(filepath.Dir(filepath.Dir(path)))) }
 	lists, err := filepath.Glob(filepath.Join(lint, "*", "src", "test", "findings.txt"))
 	if err != nil {
@@ -85,7 +86,7 @@ func ruleSets(lint string) ([]string, error) {
 func TestRuleSets(t *testing.T) {
 	t.Parallel()
 	lint := t.TempDir()
-	if _, err := ruleSets(lint); err == nil || !strings.Contains(err.Error(), "holds no rule set") {
+	if _, err := listRuleSets(lint); err == nil || !strings.Contains(err.Error(), "holds no rule set") {
 		t.Fatalf("no set: %v", err)
 	}
 	fixture.Write(t, lint, map[string]string{
@@ -93,14 +94,14 @@ func TestRuleSets(t *testing.T) {
 		"listed/src/test/findings.txt":                      "",
 		"findings/src/main/kotlin/Findings.kt":              "package computer.telephone.lint.findings\n",
 	})
-	if sets, err := ruleSets(lint); err != nil || !slices.Equal(sets, []string{"listed"}) {
+	if sets, err := listRuleSets(lint); err != nil || !slices.Equal(sets, []string{"listed"}) {
 		t.Fatalf("a listed set: sets %q, error %v", sets, err)
 	}
 	fixture.Write(t, lint, map[string]string{
 		"unlisted/src/test/fixtures/feature/sample/Sample.kt": "package computer.telephone.feature.sample\n",
 	})
 	want := filepath.Join(lint, "unlisted") + " has src/test/fixtures but no src/test/findings.txt"
-	if _, err := ruleSets(lint); err == nil || !strings.Contains(err.Error(), want) {
+	if _, err := listRuleSets(lint); err == nil || !strings.Contains(err.Error(), want) {
 		t.Fatalf("a set without its list: %v, want %q", err, want)
 	}
 }

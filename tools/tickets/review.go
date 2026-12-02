@@ -24,11 +24,11 @@ const blockingSecurity = securityReviewer + " (blocking"
 // goModules are the names of a Go module's files that pin what it builds with, which a change reviews as a bump.
 var goModules = []string{"go.mod", "go.sum"}
 
-// reviewer names the one role that reviews t's branch before its gate, given the files the branch changes: the
+// chooseReviewer names the one role that reviews t's branch before its gate, given the files the branch changes: the
 // security engineer when one is a custody file (scope.IsCustodyFile) or t's with line asks for it (blockingSecurity);
 // else the conformance reviewer when t is high-risk or a file is a module's go.mod or go.sum, a bump whatever the
 // ticket says; else none (""), and the branch merges on a green gate.
-func reviewer(t Ticket, changed []string) string {
+func chooseReviewer(t Ticket, changed []string) string {
 	switch {
 	case strings.Contains(t.Fields["with"], blockingSecurity) || slices.ContainsFunc(changed, scope.IsCustodyFile):
 		return securityReviewer
@@ -39,9 +39,9 @@ func reviewer(t Ticket, changed []string) string {
 	return ""
 }
 
-// changed lists the files branch changes since it left main, from the root of the repository in root, less the
+// listChanged lists the files branch changes since it left main, from the root of the repository in root, less the
 // generated copies in third_party/gen; no branch changes nothing.
-func changed(root, branch string) ([]string, error) {
+func listChanged(root, branch string) ([]string, error) {
 	if branch == "" {
 		return nil, nil
 	}
@@ -56,12 +56,12 @@ func changed(root, branch string) ([]string, error) {
 func addReview(root string, queue []Ticket) ([]Ticket, error) {
 	out := make([]Ticket, 0, len(queue))
 	for _, t := range queue {
-		files, err := changed(root, t.Fields["branch"])
+		files, err := listChanged(root, t.Fields["branch"])
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", t.id(), err)
+			return nil, fmt.Errorf("%s: %w", t.readID(), err)
 		}
 		fields := maps.Clone(t.Fields)
-		fields["review"] = reviewer(t, files)
+		fields["review"] = chooseReviewer(t, files)
 		out = append(out, Ticket{Fields: fields, Body: t.Body})
 	}
 	return out, nil

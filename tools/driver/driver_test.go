@@ -15,7 +15,7 @@ import (
 )
 
 // offline loads a fixture module on its own.
-var offline = driver.FixtureEnv("-mod=mod")
+var offline = driver.MakeFixtureEnv("-mod=mod")
 
 // bad reports every function or method declared under the name Bad.
 var bad = &analysis.Analyzer{

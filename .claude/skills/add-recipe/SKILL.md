@@ -20,7 +20,7 @@ already does it right. It holds steps, not reasons: the manifesto and the RFC ho
 6. Add `## Anti-patterns` only for mistakes specific to this kind of change, each with the right move.
 7. Name every path, symbol, task and recipe in a code span, so the check can resolve it:
    - a path from the repository root, such as `tools/recipes/main.go`, or a glob, such as `*/store/*/NNNN_*.sql`;
-   - a symbol after `#`, such as `tools/recipes/check.go#checker.recipe`: in Go, a func, type, const, var,
+   - a symbol after `#`, such as `tools/recipes/check.go#checker.checkRecipe`: in Go, a func, type, const, var,
      `Type.Method` or `Type.Field`, or a package folder before the `#`; elsewhere, a declaration or an SQL CREATE;
    - a task, such as `mise run check:recipes`, and a recipe, such as the `add-test` recipe.
 
@@ -30,7 +30,7 @@ already does it right. It holds steps, not reasons: the manifesto and the RFC ho
    named for what it holds.
 
 ## Reference
-- `tools/recipes/check.go#checker.recipe`: the format, enforced.
+- `tools/recipes/check.go#checker.checkRecipe`: the format, enforced.
 - `tools/recipes/names.go#classify`: what counts as a name, and how each kind resolves.
 - `tools/recipes/check.go#requiredSections`: the sections every recipe has.
 

@@ -32,7 +32,7 @@ func TestModules(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()
 			fixture.Write(t, root, map[string]string{"go.work": tc.work})
-			got, err := workspace.Modules(root)
+			got, err := workspace.ListModules(root)
 			if tc.fails {
 				if err == nil {
 					t.Fatalf("Modules = %v, want an error", got)
@@ -50,7 +50,7 @@ func TestModules(t *testing.T) {
 func TestOf(t *testing.T) {
 	root := t.TempDir()
 	fixture.Write(t, root, map[string]string{"packages/go.work": "go 1.27.0\nuse ./client/runtime/go\n"})
-	got, err := workspace.Of(root, "packages/go.work")
+	got, err := workspace.ReadModules(root, "packages/go.work")
 	if want := []string{"packages/client/runtime/go"}; err != nil || !slices.Equal(got, want) {
 		t.Fatalf("Of = %v, %v; want %v", got, err, want)
 	}
@@ -72,7 +72,7 @@ func TestFolder(t *testing.T) {
 		{"go.work", "/abs/olute", "", true},
 	}
 	for _, tc := range cases {
-		got, err := workspace.Folder(tc.file, tc.rel)
+		got, err := workspace.FindFolder(tc.file, tc.rel)
 		if tc.fails {
 			if err == nil || !strings.Contains(err.Error(), "outside the repository") {
 				t.Errorf("Folder(%q, %q) = %q, %v; want an error outside the repository", tc.file, tc.rel, got, err)
@@ -101,7 +101,7 @@ func TestResolve(t *testing.T) {
 			t.Errorf("Resolve(link, %q) = %s, %s, %v; want %s, %s", work, dir, gowork, err, real, filepath.Join(real, want))
 		}
 	}
-	if got := workspace.Env("off"); got != "GOWORK=off" {
+	if got := workspace.FormatEnv("off"); got != "GOWORK=off" {
 		t.Errorf("Env(off) = %s", got)
 	}
 }
@@ -121,7 +121,7 @@ func TestSum(t *testing.T) {
 }
 
 func TestPatterns(t *testing.T) {
-	got := workspace.Patterns([]string{"core", "tools"})
+	got := workspace.ListPatterns([]string{"core", "tools"})
 	if want := []string{"./core/...", "./tools/..."}; !slices.Equal(got, want) {
 		t.Fatalf("Patterns = %v, want %v", got, want)
 	}
@@ -139,14 +139,14 @@ func TestExpand(t *testing.T) {
 func TestEnv(t *testing.T) {
 	t.Parallel()
 	c := workspace.Configuration{Env: []string{"GOOS=linux", "CGO_ENABLED=0", "GOOS=ios"}}
-	if got := c.Getenv("GOOS"); got != "ios" {
+	if got := c.ReadEnv("GOOS"); got != "ios" {
 		t.Errorf("Getenv(GOOS) = %q, want ios", got)
 	}
-	if got := c.Getenv("GOARCH"); got != "" {
+	if got := c.ReadEnv("GOARCH"); got != "" {
 		t.Errorf("Getenv(GOARCH) = %q, want none", got)
 	}
 	server := workspace.Configuration{Env: []string{"GOOS=linux", "GOARCH=amd64", "CGO_ENABLED=0"}}
-	got := server.With("GOARCH=arm64", "GOFLAGS=-mod=mod").Env
+	got := server.Extend("GOARCH=arm64", "GOFLAGS=-mod=mod").Env
 	if want := []string{"GOOS=linux", "GOARCH=arm64", "CGO_ENABLED=0", "GOFLAGS=-mod=mod"}; !slices.Equal(got, want) {
 		t.Errorf("With = %v, want %v", got, want)
 	}
@@ -176,7 +176,7 @@ func TestBuilds(t *testing.T) {
 		{Name: "linux", Env: []string{"GOOS=linux"}, Modules: []string{"server"}},
 		{Name: "phone", Env: []string{"GOOS=ios"}, Modules: []string{"ios"}},
 	}
-	got := workspace.Builds(configurations, []string{"./core/...", "./server/..."}, "GOWORK=off")
+	got := workspace.ListBuilds(configurations, []string{"./core/...", "./server/..."}, "GOWORK=off")
 	want := []workspace.Build{
 		{Name: "host", Env: []string{"GOWORK=off"}, Patterns: []string{"./core/...", "./server/..."}},
 		{Name: "linux", Env: []string{"GOWORK=off", "GOOS=linux"}, Patterns: []string{"./server/..."}},
@@ -189,7 +189,7 @@ func TestBuilds(t *testing.T) {
 	if err := got[1].Wrap(errors.New("no")); err.Error() != "the linux build: no" {
 		t.Errorf("Wrap = %v", err)
 	}
-	if host := workspace.Builds(nil, []string{"./core/..."}); len(host) != 1 || host[0].Name != workspace.Host.Name ||
+	if host := workspace.ListBuilds(nil, []string{"./core/..."}); len(host) != 1 || host[0].Name != workspace.Host.Name ||
 		len(host[0].Env) != 0 || !slices.Equal(host[0].Patterns, []string{"./core/..."}) {
 		t.Errorf("Builds with no configurations = %v, want the host's build alone", host)
 	}
@@ -205,13 +205,13 @@ func TestATaggedBuildAddsItsTagsToTheBuildsGOFLAGS(t *testing.T) {
 		"-trimpath":                         "-trimpath -tags=recorder,replay",
 		"-mod=mod --tags=replay -tags=a,,b": "-mod=mod -tags=replay,a,b,recorder",
 	} {
-		builds := workspace.Builds(tagged, []string{"./core/..."}, "GOFLAGS="+goflags)
+		builds := workspace.ListBuilds(tagged, []string{"./core/..."}, "GOFLAGS="+goflags)
 		if got := builds[0].Env; !slices.Equal(got, []string{"GOFLAGS=" + goflags, "GOFLAGS=" + want}) {
 			t.Errorf("over GOFLAGS %q, the build's environment is %q; want GOFLAGS %q last", goflags, got, want)
 		}
 	}
 	t.Setenv("GOFLAGS", "-tags=sqlite_fts5")
-	if got := workspace.Builds(tagged, []string{"./core/..."})[0].Env; !slices.Equal(got, []string{
+	if got := workspace.ListBuilds(tagged, []string{"./core/..."})[0].Env; !slices.Equal(got, []string{
 		"GOFLAGS=-tags=sqlite_fts5,recorder,replay",
 	}) {
 		t.Errorf("over the process's GOFLAGS, the build's environment is %q", got)
@@ -223,7 +223,7 @@ func TestATaggedBuildAddsItsTagsToTheBuildsGOFLAGS(t *testing.T) {
 // from a folder inside the core, would hide its code from them all. It reads go.work and each go.mod from the
 // repository's root (fixture.FindOutside).
 func TestRepository(t *testing.T) {
-	modules, err := workspace.Modules(filepath.Dir(fixture.FindOutside(t, "go.work")))
+	modules, err := workspace.ListModules(filepath.Dir(fixture.FindOutside(t, "go.work")))
 	if err != nil {
 		t.Fatal(err)
 	}

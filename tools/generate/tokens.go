@@ -46,15 +46,15 @@ const appTokens = "schema/design/tokens.yaml"
 // appTokens color.content.space token by its lowercase suffix.
 const spaceColor protoreflect.FullName = "api.v1.SpaceColor"
 
-// tokensInto writes each tokens file's output, rooted at dir, once the apps' Space colours are spaceColor's cases.
-func tokensInto(dir string) error {
+// generateTokens writes each tokens file's output, rooted at dir, once the apps' Space colours are spaceColor's cases.
+func generateTokens(dir string) error {
 	for _, file := range tokenFiles {
 		src, err := os.ReadFile(file.source)
 		if err != nil {
 			return err
 		}
 		if file.source == appTokens {
-			if err := sameSpaceColours(src); err != nil {
+			if err := checkSpaceColours(src); err != nil {
 				return err
 			}
 		}
@@ -71,9 +71,9 @@ func tokensInto(dir string) error {
 	return nil
 }
 
-// sameSpaceColours fails naming each colour that only one of spaceColor, as buf builds it, and src's
+// checkSpaceColours fails naming each colour that only one of spaceColor, as buf builds it, and src's
 // color.content.space has.
-func sameSpaceColours(src []byte) error {
+func checkSpaceColours(src []byte) error {
 	set, err := protoset.Build(".")
 	if err != nil {
 		return err

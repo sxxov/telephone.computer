@@ -18,11 +18,11 @@ import (
 
 // boot makes a volume and a machine on it named name, and uploads the agent.
 func boot(ctx context.Context, f *fly, image, name, replica, agent string, ports ...string) (host, error) {
-	volume, err := f.volume(ctx)
+	volume, err := f.createVolume(ctx)
 	if err != nil {
 		return host{}, err
 	}
-	machine, err := f.machine(ctx, image, name, volume, replica, ports...)
+	machine, err := f.createMachine(ctx, image, name, volume, replica, ports...)
 	if err != nil {
 		return host{}, err
 	}
@@ -39,7 +39,7 @@ func seedPhase(ctx context.Context, f *fly, run synthetic.Run, image, replica, a
 		return h, synthetic.Waited{}, err
 	}
 	var s synthetic.Seeded
-	if err := f.agent(ctx, h.machine, &s, "seed", "-run", run.Name, "-tenants", strconv.Itoa(run.Tenants),
+	if err := f.callAgent(ctx, h.machine, &s, "seed", "-run", run.Name, "-tenants", strconv.Itoa(run.Tenants),
 		"-deleted", strconv.Itoa(run.Deleted)); err != nil {
 		return h, synthetic.Waited{}, err
 	}
@@ -47,7 +47,7 @@ func seedPhase(ctx context.Context, f *fly, run synthetic.Run, image, replica, a
 	_, _ = fmt.Fprintf(out, "seeded %d tenant files (%d MiB of rows) and %d deletions in %s\n", s.Tenants, s.Bytes>>20,
 		s.Deleted, s.Took.Round(time.Second))
 	var w synthetic.Waited
-	if err := f.agent(ctx, h.machine, &w, "wait", "-after", seeded.Format(time.RFC3339Nano)); err != nil {
+	if err := f.callAgent(ctx, h.machine, &w, "wait", "-after", seeded.Format(time.RFC3339Nano)); err != nil {
 		return h, synthetic.Waited{}, err
 	}
 	_, _ = fmt.Fprintf(out, "replicated every change in %s; server memory %s, peak %s; kernel %s, volume %s; process %s; monitor %s:\n%s",
@@ -68,13 +68,13 @@ func restorePhase(ctx context.Context, f *fly, run synthetic.Run, image, replica
 		return h, synthetic.Waited{}, err
 	}
 	var w synthetic.Waited
-	if err := f.agent(ctx, h.machine, &w, "wait", "-serving"); err != nil {
+	if err := f.callAgent(ctx, h.machine, &w, "wait", "-serving"); err != nil {
 		return h, synthetic.Waited{}, err
 	}
 	_, _ = fmt.Fprintf(out, "restored: serving %s after the new volume was asked for; server memory %s, peak %s; process %s; monitor %s:\n%s",
 		time.Since(start).Round(time.Second), w.Memory.RSS, w.Memory.Peak, w.Process, w.Monitor, indent(w.Healthz))
 	var v synthetic.VerifyAnswer
-	if err := f.agent(ctx, h.machine, &v, "verify", "-run", run.Name, "-tenants", strconv.Itoa(run.Tenants),
+	if err := f.callAgent(ctx, h.machine, &v, "verify", "-run", run.Name, "-tenants", strconv.Itoa(run.Tenants),
 		"-deleted", strconv.Itoa(run.Deleted)); err != nil {
 		return h, w, err
 	}

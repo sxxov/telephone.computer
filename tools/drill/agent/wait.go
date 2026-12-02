@@ -52,9 +52,9 @@ func wait(ctx context.Context, s server, after string, serving bool) (synthetic.
 	}
 	w := synthetic.Waited{Healthz: body, Took: time.Since(start)}
 	var memErr, processErr, monitorErr, volErr error
-	w.Memory, memErr = s.memory()
-	w.Process, processErr = s.process()
-	w.Monitor, monitorErr = server{pid: s.monitor, config: s.config, uid: s.uid}.process()
-	w.Volume, volErr = s.volume()
+	w.Memory, memErr = s.readMemory()
+	w.Process, processErr = s.readProcess()
+	w.Monitor, monitorErr = server{pid: s.monitor, config: s.config, uid: s.uid}.readProcess()
+	w.Volume, volErr = s.readVolume()
 	return w, errors.Join(memErr, processErr, monitorErr, volErr)
 }

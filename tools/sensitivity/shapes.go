@@ -17,12 +17,12 @@ type Shape struct {
 	Why string
 }
 
-// Shapes returns each field of the files under prefix that holds a message from outside them other than a Timestamp
+// ListShapes returns each field of the files under prefix that holds a message from outside them other than a Timestamp
 // (privacy.Timestamp, an instant, which holds no text), or that declares content or a secret (privacy.IsWithheld) and
 // holds no text (privacy.IsText), in the set's order, after those of the messages each message nests. It owns both
 // rules for requests and responses alike: tools/codegen's go-server, which types only requests, fails on the same
 // shapes without saying why.
-func Shapes(set *descriptorpb.FileDescriptorSet, prefix string) ([]Shape, error) {
+func ListShapes(set *descriptorpb.FileDescriptorSet, prefix string) ([]Shape, error) {
 	var shapes []Shape
 	err := visit(set, []string{prefix}, func(file string, message protoreflect.MessageDescriptor) {
 		for j := range message.Fields().Len() {
@@ -36,7 +36,7 @@ func Shapes(set *descriptorpb.FileDescriptorSet, prefix string) ([]Shape, error)
 			// A field with no text that declares nothing is neither, so only a declaration is refused here.
 			if privacy.IsWithheld(fd) && !privacy.IsText(fd) {
 				shapes = append(shapes, Shape{file, string(fd.FullName()), fmt.Sprintf("declares %s but holds no "+
-					"text (%s): content and a secret are a string or bytes field", privacy.ReadLevel(fd), kind(fd))})
+					"text (%s): content and a secret are a string or bytes field", privacy.ReadLevel(fd), describeKind(fd))})
 			}
 		}
 	})

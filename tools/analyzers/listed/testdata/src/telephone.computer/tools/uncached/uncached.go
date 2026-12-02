@@ -1,9 +1,9 @@
-// Command uncached stands in for tools/uncached, whose Loading runs go list in dir.
+// Command uncached stands in for tools/uncached, whose ListLoading runs go list in dir.
 package main
 
 import "context"
 
-func Loading(ctx context.Context, dir string, env []string, patterns ...string) (map[string][]string, error) {
+func ListLoading(ctx context.Context, dir string, env []string, patterns ...string) (map[string][]string, error) {
 	return nil, nil
 }
 

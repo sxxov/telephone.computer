@@ -73,8 +73,8 @@ type appStep struct {
 	writes, builds, installs, reads, deletes bool
 }
 
-// parseAppSteps are what words, a command's, do to the apps' products, and the problem with how they name them, if any.
-// A word counts without the quotes around it.
+// parseAppSteps returns what words, a command's, do to the apps' products, and the problem with how they name them, if
+// any. A word counts without the quotes around it.
 func parseAppSteps(words []string) ([]appStep, string) {
 	words = stripQuotes(words)
 	if len(words) > 0 && words[0] == "rm" {
@@ -129,8 +129,8 @@ func deleteSteps(args []string) []appStep {
 	return steps
 }
 
-// parseADBSteps are what adb does with args to the Android app: installs each variant's APK (apks) it names after an
-// install word (adbInstalls), as a build of that variant. Any other file it installs is a problem: no read names its
+// parseADBSteps returns what adb does with args to the Android app: installs each variant's APK (apks) it names after
+// an install word (adbInstalls), as a build of that variant. Any other file it installs is a problem: no read names its
 // product.
 func parseADBSteps(args []string) ([]appStep, string) {
 	at := slices.IndexFunc(args, func(arg string) bool { return slices.Contains(adbInstalls, arg) })
@@ -156,7 +156,7 @@ func parseADBSteps(args []string) ([]appStep, string) {
 // or quote inside it can turn it into another flag, -dev for one.
 var literal = regexp.MustCompile(`^[\w./=-]+$`)
 
-// stripQuotes are words with the quotes around each trimmed, as the shell passes them on.
+// stripQuotes returns words with the quotes around each trimmed, as the shell passes them on.
 func stripQuotes(words []string) []string {
 	words = slices.Clone(words)
 	for i, word := range words {
@@ -165,13 +165,14 @@ func stripQuotes(words []string) []string {
 	return words
 }
 
-// parseFlagName is the name of the flag arg sets, as Go's flag package reads it: without its dashes and any =value.
+// parseFlagName returns the name of the flag arg sets, as Go's flag package reads it: without its dashes and any
+// =value.
 func parseFlagName(arg string) string {
 	name, _, _ := strings.Cut(strings.TrimLeft(arg, "-"), "=")
 	return name
 }
 
-// parseXcodebuildSteps are what xcodebuild does with args to the iOS app: its scheme, Telephone, builds the app's
+// parseXcodebuildSteps returns what xcodebuild does with args to the iOS app: its scheme, Telephone, builds the app's
 // Info.plist under the derived data folder, by configuration (Debug unless named) and platform; test installs it on
 // the Simulator, where it runs. The app's project or target named otherwise builds it where no path is known.
 func parseXcodebuildSteps(args []string) ([]appStep, string) {
@@ -201,8 +202,8 @@ func parseXcodebuildSteps(args []string) ([]appStep, string) {
 	return []appStep{{product: product, writes: true, builds: true, installs: slices.Contains(args, "test")}}, ""
 }
 
-// parseGradleSteps are what gradle's task names in args do to the Android app's variants' BuildConfig.java (appTasks,
-// configWriter).
+// parseGradleSteps returns what gradle's task names in args do to the Android app's variants' BuildConfig.java
+// (appTasks, configWriter).
 func parseGradleSteps(args []string) ([]appStep, string) {
 	var steps []appStep
 	for _, arg := range args {
@@ -241,21 +242,22 @@ func buildConfig(variant string) string {
 	return fmt.Sprintf(buildConfigs, strings.ToLower(variant[:1])+variant[1:])
 }
 
-// formatAPK is the APK of the variant a Gradle task spells as variant (apks).
+// formatAPK returns the APK of the variant a Gradle task spells as variant (apks).
 func formatAPK(variant string) string {
 	variant = strings.ToLower(variant[:1]) + variant[1:]
 	return fmt.Sprintf(apks, variant, variant)
 }
 
 // joiner is what joins two commands in a run line: && runs the next only if the last succeeded, and ||, ;, | and &
-// run it whatever the last did, or what a pipe's last command did. A line of several lines is oneLiners' problem.
+// run it whatever the last did, or what a pipe's last command did. A line of several lines is checkOneLiners' problem.
 var joiner = regexp.MustCompile(`&&|\|\||[;|&]`)
 
 // reader is the words a read starts with, its program: tools/https, by go run from the repository's root.
 var reader = []string{"go", "run", "." + serverReader}
 
-// splitShellCommands are the commands of a run line as sh splits it, each as written, its quotes kept: at each joiner
-// (&&, ||, ;, | or &) outside quotes and escapes; and the comment it ends in, from a # that starts a word, or "".
+// splitShellCommands returns the commands of a run line as sh splits it, each as written, its quotes kept: at each
+// joiner (&&, ||, ;, | or &) outside quotes and escapes; and the comment it ends in, from a # that starts a word, or
+// "".
 func splitShellCommands(line string) (commands []string, comment string) {
 	start, quote := 0, byte(0)
 	for i := 0; i < len(line); i++ {
@@ -283,7 +285,7 @@ func splitShellCommands(line string) (commands []string, comment string) {
 	return append(commands, line[start:]), ""
 }
 
-// splitAsWritten are the problems with how a run line names tools/https: only a command of its own, whose first
+// splitAsWritten returns the problems with how a run line names tools/https: only a command of its own, whose first
 // words are reader, reads, so a mention anywhere else, an echo's, a !'s, a string's, a comment's, one after a
 // variable set for it or one of a look-alike path, is one the lint might count as a read that stops nothing.
 func splitAsWritten(line string) []string {
@@ -302,8 +304,8 @@ func splitAsWritten(line string) []string {
 	return msgs
 }
 
-// collectAppCommands are the words of each command lines run, split as sh splits them (shellCommands), without a
-// comment and without the variables set before a command's program, so a step in a string or a comment counts for
+// collectAppCommands returns the words of each command lines run, split as sh splits them (splitShellCommands), without
+// a comment and without the variables set before a command's program, so a step in a string or a comment counts for
 // nothing.
 func collectAppCommands(lines []string) [][]string {
 	var all [][]string
@@ -328,13 +330,14 @@ func reads(words []string) bool {
 	return slices.ContainsFunc(steps, func(step appStep) bool { return step.reads })
 }
 
-// hasAppSteps is whether words, a command's, do anything to an app build's product: delete, write, install or read it.
+// hasAppSteps reports whether words, a command's, do anything to an app build's product: delete, write, install or read
+// it.
 func hasAppSteps(words []string) bool {
 	steps, _ := parseAppSteps(words)
 	return len(steps) > 0
 }
 
-// passesDev is whether words, a command's, run tools/https with devFlag, each word read as appSteps reads it.
+// passesDev is whether words, a command's, run tools/https with devFlag, each word read as parseAppSteps reads it.
 func passesDev(words []string) bool {
 	words = stripQuotes(words)
 	at := slices.IndexFunc(words, func(word string) bool { return strings.HasSuffix(word, serverReader) })
@@ -353,18 +356,18 @@ func passesDev(words []string) bool {
 // and so do its connected test runs, the benchmark module's included (connectedRun), which tools/jank replaces.
 // A run line that deletes, builds, reads or installs a product joins its commands with && alone (joiner), so a failure
 // stops the rest of it; it names tools/https only in a read, a command of its own that starts go run
-// ./tools/https (readsAsWritten); and a step counts only where sh runs it, outside a string or a comment
-// (appCommands).
+// ./tools/https (splitAsWritten); and a step counts only where sh runs it, outside a string or a comment
+// (collectAppCommands).
 // No run line gives one command its own TELEPHONE_SERVER, which the read would not see; a run line may pass
 // $TELEPHONE_SERVER on, as xcodebuild needs. Only a dev:* task passes -dev, which allows loopback, and a read passes
 // no flag but readerFlags. vars is [vars] as mise renders it (mise.ReadVars): a task's {{vars.NAME}} counts as what it
-// names (varsFilledIn).
+// names (checkVarsFilledIn).
 func checkAppBuildsReadTheirServer(vars map[string]string, tasks map[string]mise.Task) []problem {
 	var found []problem
 	for name, task := range tasks {
 		var lines []string
-		for _, script := range scripts(task) {
-			line := rendered(script, varsReference, vars)
+		for _, script := range listScripts(task) {
+			line := renderTemplate(script, varsReference, vars)
 			lines = append(lines, line)
 			for _, word := range strings.Fields(line) {
 				word = strings.Trim(word, `"'`)
@@ -409,10 +412,10 @@ func checkAppBuildsReadTheirServer(vars map[string]string, tasks map[string]mise
 	return found
 }
 
-// findUnreadProducts are the problems with a task's steps, a list per command in order. Each product a command builds
-// is read after the last command that writes it without installing it; and, when a command installs it, between the
-// last such write before the first install and that install. The write that read follows is the first since the product
-// was last deleted, so a build that writes it elsewhere leaves none for the read, which then refuses.
+// findUnreadProducts returns the problems with a task's steps, a list per command in order. Each product a command
+// builds is read after the last command that writes it without installing it; and, when a command installs it, between
+// the last such write before the first install and that install. The write that read follows is the first since the
+// product was last deleted, so a build that writes it elsewhere leaves none for the read, which then refuses.
 func findUnreadProducts(task string, steps [][]appStep) []problem {
 	var built []string
 	for _, command := range steps {
@@ -474,8 +477,9 @@ func findUnreadProducts(task string, steps [][]appStep) []problem {
 	return found
 }
 
-// isDeletedBefore is whether a command deletes the product between relied, the write a read relies on, and the write
-// before it, both among writes, the commands that write it, so the read finds what relied wrote or nothing (deletes).
+// isDeletedBefore reports whether a command deletes the product between relied, the write a read relies on, and the
+// write before it, both among writes, the commands that write it, so the read finds what relied wrote or nothing
+// (deletes).
 func isDeletedBefore(writes, deletes []int, relied int) bool {
 	at := slices.Index(writes, relied)
 	if at < 0 {
@@ -488,7 +492,7 @@ func isDeletedBefore(writes, deletes []int, relied int) bool {
 	return slices.ContainsFunc(deletes, func(d int) bool { return previous < d && d < relied })
 }
 
-// findDeletes are the commands among steps that delete path, or a folder it lies in.
+// findDeletes returns the commands among steps that delete path, or a folder it lies in.
 func findDeletes(steps [][]appStep, path string) []int {
 	var at []int
 	for i, command := range steps {
@@ -501,7 +505,7 @@ func findDeletes(steps [][]appStep, path string) []int {
 	return at
 }
 
-// describeStale is the problem with a build of product, a file it writes, that no command deletes first.
+// describeStale returns the problem with a build of product, a file it writes, that no command deletes first.
 func describeStale(product string) string {
 	return "builds the app (" + product + ") over the one an earlier build left: delete it first, rm -f " + product +
 		", so tools/https never reads an old one"
@@ -543,7 +547,7 @@ func checkAppIDsHeld(vars map[string]string, file func(path string) string) ([]b
 				}
 				set[m[1]] += m[2]
 			case !slices.Contains(id.settings, "applicationId") && strings.Contains(text, "applicationId"):
-				found = append(found, at(id.script, i+1, "names applicationId, which replaces the namespace "+id.name+
+				found = append(found, makeFindingAt(id.script, i+1, "names applicationId, which replaces the namespace "+id.name+
 					" copies: the harness's id is its namespace alone"))
 			}
 		}
@@ -552,20 +556,20 @@ func checkAppIDsHeld(vars map[string]string, file func(path string) string) ([]b
 			want += set[setting]
 		}
 		if want == "" || vars[id.name] != want {
-			found = append(found, at(id.script, line, fmt.Sprintf("sets the id %q by %s, but mise.toml's [vars] "+
+			found = append(found, makeFindingAt(id.script, line, fmt.Sprintf("sets the id %q by %s, but mise.toml's [vars] "+
 				"copies it as %s = %q: make them one", want, strings.Join(id.settings, " and "), id.name, vars[id.name])))
 		}
 	}
 	return found, nil
 }
 
-// Every app build talks to our server over https but a dev task's, which talks to the local server (serverStaysTLS),
-// and each app takes it from TELEPHONE_SERVER alone (appsTakeTheServer); the ids an install opens or runs by are the
-// build's (appIDsHeld). It reads mise.toml's [env], [vars] and tasks through mise, and ios/project.yml and the ids'
-// scripts through fixture.FindOutside; it walks android/ at the repository's root, as
+// Every app build talks to our server over https but a dev task's, which talks to the local server
+// (checkServerStaysTLS), and each app takes it from TELEPHONE_SERVER alone (checkAppsTakeTheServer); the ids an install
+// opens or runs by are the build's (checkAppIDsHeld). It reads mise.toml's [env], [vars] and tasks through mise, and
+// ios/project.yml and the ids' scripts through fixture.FindOutside; it walks android/ at the repository's root, as
 // TestDependencyVerificationStaysStrict does, and keys its cached result on serverScript (fixture.FindOutside).
 func TestEveryBuildTalksToTheServerOverTLSButTheDevTasks(t *testing.T) {
-	all := tasks(t)
+	all := loadTasks(t)
 	env, err := mise.ReadEnv(t.Context(), fixture.FindRepositoryRoot(t), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -574,12 +578,12 @@ func TestEveryBuildTalksToTheServerOverTLSButTheDevTasks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, p := range serverStaysTLS(env, vars, all) {
+	for _, p := range checkServerStaysTLS(env, vars, all) {
 		t.Errorf("mise.toml: task %q %s", p.task, p.msg)
 	}
 	fixture.FindOutside(t, serverScript)
 	outside := func(path string) string { return fixture.FindOutside(t, path) }
-	found, err := appsTakeTheServer(fixture.FindRepositoryRoot(t), outside)
+	found, err := checkAppsTakeTheServer(fixture.FindRepositoryRoot(t), outside)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -62,7 +62,7 @@ func provoke(ctx context.Context, s server, step string) (synthetic.Provoked, er
 			err = os.Chmod(snapshots, 0)
 		}
 		if err == nil {
-			err = schedule(ctx, control, late(time.Now().Add(-lateBy)))
+			err = schedule(ctx, control, makeLate(time.Now().Add(-lateBy)))
 		}
 		var wrote int64
 		if err == nil {
@@ -80,7 +80,7 @@ func provoke(ctx context.Context, s server, step string) (synthetic.Provoked, er
 			removed = nil
 		}
 		err := errors.Join(os.MkdirAll(snapshots, 0o700), os.Chmod(snapshots, 0o700),
-			schedule(ctx, control, late(start.AddDate(1, 0, 0))), removed)
+			schedule(ctx, control, makeLate(start.AddDate(1, 0, 0))), removed)
 		if err == nil {
 			undone := time.Now() // after the last change undo makes
 			settling, cancel := context.WithTimeout(ctx, settle)
@@ -127,10 +127,10 @@ func grow(ctx context.Context, path string) error {
 	return nil
 }
 
-// late is the work the late step schedules, due at due: a doorbell that fails each time it runs, since the server wires
-// no doorbell handler yet and its payload would not decode in one, so it ages while it waits out its backoff, as work
-// that keeps failing does.
-func late(due time.Time) controldb.ScheduleDeferredParams {
+// makeLate returns the work the late step schedules, due at due: a doorbell that fails each time it runs, since the
+// server wires no doorbell handler yet and its payload would not decode in one, so it ages while it waits out its
+// backoff, as work that keeps failing does.
+func makeLate(due time.Time) controldb.ScheduleDeferredParams {
 	return controldb.ScheduleDeferredParams{
 		Kind: serverv1.DeferredKind_DEFERRED_KIND_DOORBELL, Key: "drill-late", DueAt: due.UnixMilli(),
 		Payload: []byte{0x0f}, // field 1 of wire type 7, which protobuf has not

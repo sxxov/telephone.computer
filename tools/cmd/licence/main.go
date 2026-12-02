@@ -21,14 +21,14 @@ func main() {
 	dryRun := flag.Bool("dry-run", false, "print the go command and the rules, and run nothing")
 	verbose := flag.Bool("verbose", false, "print every module the build links")
 	flag.Bool("yes", false, "accepted for the tools' common contract; this command never prompts")
-	goos := flag.String("goos", workspace.Server.Getenv("GOOS"), "the target operating system, the server's by default")
-	goarch := flag.String("goarch", workspace.Server.Getenv("GOARCH"), "the target architecture, the server's by default")
+	goos := flag.String("goos", workspace.Server.ReadEnv("GOOS"), "the target operating system, the server's by default")
+	goarch := flag.String("goarch", workspace.Server.ReadEnv("GOARCH"), "the target architecture, the server's by default")
 	flag.Parse()
 	patterns := flag.Args()
 	if len(patterns) == 0 {
 		patterns = []string{"./server/..."}
 	}
-	env := workspace.Server.With("GOOS="+*goos, "GOARCH="+*goarch).Env
+	env := workspace.Server.Extend("GOOS="+*goos, "GOARCH="+*goarch).Env
 	if *dryRun {
 		args := workspace.ListPackageArgs(workspace.PackageFields, false, false, patterns...)
 		fmt.Println(command.FormatLine(slices.Concat(env, []string{"go"}, args)...))

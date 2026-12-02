@@ -30,7 +30,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, "work: name a command to run, with -configurations or -tested at most")
 		os.Exit(2)
 	}
-	modules, err := workspace.Modules(".")
+	modules, err := workspace.ListModules(".")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "work:", err)
 		os.Exit(2)
@@ -43,7 +43,7 @@ func main() {
 		configurations = workspace.Tested
 	}
 	code := 0
-	for _, build := range workspace.Builds(configurations, modules) {
+	for _, build := range workspace.ListBuilds(configurations, modules) {
 		args := workspace.Expand(flag.Args(), build.Patterns)
 		if *dryRun || *verbose {
 			fmt.Println(command.FormatLine(slices.Concat(build.Env, args)...))

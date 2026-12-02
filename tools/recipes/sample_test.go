@@ -28,7 +28,7 @@ func TestSampleRecipe(t *testing.T) {
 		t.Fatal(err)
 	}
 	file := path.Join(skillsDir, sample, "SKILL.md")
-	if got := sampleProblems(t, tree, tasks); len(got) != 0 {
+	if got := listSampleProblems(t, tree, tasks); len(got) != 0 {
 		t.Fatalf("the sample recipe fails on this repository: %v", got)
 	}
 	src, err := os.ReadFile(fixture.FindOutside(t, file))
@@ -41,13 +41,13 @@ func TestSampleRecipe(t *testing.T) {
 	}
 	broken := 0
 	for _, n := range extractNames(string(src), path.Dir(file)) {
-		_, pending := c.pending[n.key()]
+		_, pending := c.pending[n.formatKey()]
 		// Hiding the recipe itself, or the files the checker reads first, tests nothing about the recipe.
 		input := file == n.target || strings.HasPrefix(file, n.target+"/") || n.target == agentsFile
 		if pending || input || (n.kind != pathName && n.kind != symbolName) {
 			continue
 		}
-		got := sampleProblems(t, editedFS{FS: tree, hide: n.target}, tasks)
+		got := listSampleProblems(t, editedFS{FS: tree, hide: n.target}, tasks)
 		if !strings.Contains(fmt.Sprint(got), n.String()) {
 			t.Errorf("with %s hidden: got %v, want a problem naming it", n.target, got)
 		}
@@ -58,20 +58,20 @@ func TestSampleRecipe(t *testing.T) {
 	}
 	t.Logf("hid each of %d names in turn; each failed the check", broken)
 	renamed := strings.Replace(string(src), "#classify", "#classifyRenamed", 1)
-	got := sampleProblems(t, editedFS{FS: tree, files: map[string]string{file: renamed}}, tasks)
+	got := listSampleProblems(t, editedFS{FS: tree, files: map[string]string{file: renamed}}, tasks)
 	if !strings.Contains(fmt.Sprint(got), "does not declare classifyRenamed") {
 		t.Errorf("with a renamed symbol: got %v, want it reported", got)
 	}
 }
 
-// sampleProblems checks only the sample recipe; agents.md supplies the pending names.
-func sampleProblems(t *testing.T, fsys fs.FS, tasks map[string]mise.Task) []problem {
+// listSampleProblems checks only the sample recipe; agents.md supplies the pending names.
+func listSampleProblems(t *testing.T, fsys fs.FS, tasks map[string]mise.Task) []problem {
 	t.Helper()
 	c, err := newChecker(fsys, tasks)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := c.recipe(sample); err != nil {
+	if err := c.checkRecipe(sample); err != nil {
 		t.Fatal(err)
 	}
 	var out []problem
@@ -84,25 +84,25 @@ func sampleProblems(t *testing.T, fsys fs.FS, tasks map[string]mise.Task) []prob
 }
 
 // editedFS is fsys with one path (and everything under it) hidden, and some files replaced. A hidden glob (see
-// nnnnGlob) hides every file it matches.
+// formatNNNNGlob) hides every file it matches.
 type editedFS struct {
 	fs.FS
 	hide  string
 	files map[string]string
 }
 
-func (e editedFS) hidden(name string) bool {
+func (e editedFS) isHidden(name string) bool {
 	if e.hide == "" {
 		return false
 	}
-	if matched, err := path.Match(nnnnGlob(e.hide), name); err == nil && matched {
+	if matched, err := path.Match(formatNNNNGlob(e.hide), name); err == nil && matched {
 		return true
 	}
 	return name == e.hide || strings.HasPrefix(name, e.hide+"/")
 }
 
 func (e editedFS) Open(name string) (fs.File, error) {
-	if e.hidden(name) {
+	if e.isHidden(name) {
 		return nil, &fs.PathError{Op: "open", Path: name, Err: fs.ErrNotExist}
 	}
 	if s, ok := e.files[name]; ok {
@@ -112,7 +112,7 @@ func (e editedFS) Open(name string) (fs.File, error) {
 }
 
 func (e editedFS) ReadDir(name string) ([]fs.DirEntry, error) {
-	if e.hidden(name) {
+	if e.isHidden(name) {
 		return nil, &fs.PathError{Op: "readdir", Path: name, Err: fs.ErrNotExist}
 	}
 	entries, err := fs.ReadDir(e.FS, name)
@@ -121,7 +121,7 @@ func (e editedFS) ReadDir(name string) ([]fs.DirEntry, error) {
 	}
 	var out []fs.DirEntry
 	for _, d := range entries {
-		if !e.hidden(path.Join(name, d.Name())) {
+		if !e.isHidden(path.Join(name, d.Name())) {
 			out = append(out, d)
 		}
 	}

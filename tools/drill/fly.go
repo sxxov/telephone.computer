@@ -109,9 +109,9 @@ func (f *fly) run(ctx context.Context, args ...string) ([]byte, error) {
 	return out.Bytes(), err
 }
 
-// volume creates a volume in the region as fly.toml's [mounts] makes the server's, sized and snapshotted alike, and
-// returns its id.
-func (f *fly) volume(ctx context.Context) (string, error) {
+// createVolume creates a volume in the region as fly.toml's [mounts] makes the server's, sized and snapshotted alike,
+// and returns its id.
+func (f *fly) createVolume(ctx context.Context) (string, error) {
 	args := append([]string{"volume", "create", "drill", "--region", f.app.Region, "--yes", "--json"}, f.app.volumeArgs...)
 	out, err := f.run(ctx, args...)
 	if err != nil {
@@ -127,10 +127,10 @@ func (f *fly) volume(ctx context.Context) (string, error) {
 	return v.ID, nil
 }
 
-// machine starts a machine named name from image, with volume mounted and the environment as fly.toml gives the
+// createMachine starts a machine named name from image, with volume mounted and the environment as fly.toml gives the
 // server's, but for the drill's replica, sized as fly.toml sizes the server's, and returns its id once it has
 // started. ports are extra services, such as the probe's.
-func (f *fly) machine(ctx context.Context, image, name, volume, replica string, ports ...string) (string, error) {
+func (f *fly) createMachine(ctx context.Context, image, name, volume, replica string, ports ...string) (string, error) {
 	args := []string{
 		"machine", "run", image, "--name", name, "--region", f.app.Region, "--vm-size", f.app.VM[0].Size,
 		"--vm-memory", strings.TrimSuffix(f.app.VM[0].Memory, "mb"), "--restart", "no",
@@ -202,8 +202,8 @@ func (f *fly) upload(ctx context.Context, machine, local string) error {
 	return err
 }
 
-// agent runs the agent on machine with args and decodes the JSON object it prints last into out.
-func (f *fly) agent(ctx context.Context, machine string, out any, args ...string) error {
+// callAgent runs the agent on machine with args and decodes the JSON object it prints last into out.
+func (f *fly) callAgent(ctx context.Context, machine string, out any, args ...string) error {
 	stdout, err := f.run(ctx, "ssh", "console", "--machine", machine, "--quiet", "--command",
 		flyAgentPath+" "+strings.Join(args, " "))
 	if err != nil {
@@ -213,9 +213,9 @@ func (f *fly) agent(ctx context.Context, machine string, out any, args ...string
 	return json.Unmarshal(lines[len(lines)-1], out)
 }
 
-// kept returns the lines Fly keeps of machine's log, as fly logs --no-tail prints them, which a machine that has
+// readKept returns the lines Fly keeps of machine's log, as fly logs --no-tail prints them, which a machine that has
 // stopped still has.
-func (f *fly) kept(ctx context.Context, machine string) (*alertLines, error) {
+func (f *fly) readKept(ctx context.Context, machine string) (*alertLines, error) {
 	out, err := f.run(ctx, "logs", "--machine", machine, "--no-tail")
 	logs := &alertLines{}
 	_, _ = logs.Write(out)
@@ -251,9 +251,9 @@ func (f *fly) destroy(ctx context.Context, machine, volume string) error {
 	return nil
 }
 
-// cleanup removes every machine and volume the drill made and has not removed, on its own context, so an
+// clean removes every machine and volume the drill made and has not removed, on its own context, so an
 // interrupted drill still cleans up. It returns what it could not remove.
-func (f *fly) cleanup() error {
+func (f *fly) clean() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 	var err error

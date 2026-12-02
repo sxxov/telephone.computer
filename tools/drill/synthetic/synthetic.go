@@ -34,17 +34,17 @@ type Run struct {
 	Tenants, Deleted int
 }
 
-// User is tenant i's user id, a version 4 UUID from the run's name and i.
-func (r Run) User(i int) string {
+// FormatUser returns tenant i's user id, a version 4 UUID from the run's name and i.
+func (r Run) FormatUser(i int) string {
 	sum := sha256.Sum256(fmt.Appendf(nil, "%s/%d", r.Name, i))
 	sum[6] = sum[6]&0x0f | 0x40
 	sum[8] = sum[8]&0x3f | 0x80
 	return fmt.Sprintf("%x-%x-%x-%x-%x", sum[0:4], sum[4:6], sum[6:8], sum[8:10], sum[10:16])
 }
 
-// rows returns tenant i's rows. Nine tenants in ten hold 4 to 32 KiB, nearly one in ten 128 to 512 KiB, and one in a
-// hundred 2 MiB: about 65 KiB on average.
-func (r Run) rows(i int) [][]byte {
+// makeRows returns tenant i's rows. Nine tenants in ten hold 4 to 32 KiB, nearly one in ten 128 to 512 KiB, and one in
+// a hundred 2 MiB: about 65 KiB on average.
+func (r Run) makeRows(i int) [][]byte {
 	stream := rand.NewChaCha8(sha256.Sum256(fmt.Appendf(nil, "%s/rows/%d", r.Name, i)))
 	gen := rand.New(stream)
 	var size int
@@ -65,8 +65,8 @@ func (r Run) rows(i int) [][]byte {
 	return rows
 }
 
-// digest is the SHA-256 of rows in order.
-func digest(rows [][]byte) [sha256.Size]byte {
+// hashRows returns the SHA-256 of rows in order.
+func hashRows(rows [][]byte) [sha256.Size]byte {
 	h := sha256.New()
 	for _, row := range rows {
 		h.Write(row)
@@ -97,7 +97,7 @@ func (r Run) Seed(ctx context.Context, dir string, workers int) (Seeded, error) 
 	g.SetLimit(workers)
 	for i := range r.Tenants {
 		g.Go(func() error {
-			n, err := writeTenant(ctx, store.FormatTenantFilePath(dir, r.User(i)), r.rows(i))
+			n, err := writeTenant(ctx, store.FormatTenantFilePath(dir, r.FormatUser(i)), r.makeRows(i))
 			bytes.Add(n)
 			return err
 		})
@@ -112,7 +112,7 @@ func (r Run) Seed(ctx context.Context, dir string, workers int) (Seeded, error) 
 	err = control.Write(ctx, func(tx *sql.Tx) (err error) {
 		for i := range r.Deleted {
 			err = errors.Join(err, controldb.New(tx).LogDeletion(ctx, controldb.LogDeletionParams{
-				UserID: r.User(i), DeletedAt: time.Now().UnixMilli(),
+				UserID: r.FormatUser(i), DeletedAt: time.Now().UnixMilli(),
 			}))
 		}
 		return err

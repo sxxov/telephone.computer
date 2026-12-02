@@ -41,5 +41,5 @@ func main() {
 		stop(command.Stopped{Signal: caught})
 	}()
 	job := Job{Slots: lock.FindMachineSlots(gitDir), Out: os.Stderr, Run: command.Run}
-	os.Exit(job.Do(ctx, flag.Args(), opts))
+	os.Exit(job.RunInSlot(ctx, flag.Args(), opts))
 }

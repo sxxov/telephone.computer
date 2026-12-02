@@ -75,7 +75,7 @@ func (m Marks) Compare(findings []baselines.Finding) []string {
 	problems := make([]string, len(findings)) // each finding's problem, "" when it met a mark
 	open := maps.Clone(m)                     // each line's marks that no finding met
 	for at, indexes := range lines {
-		met := pair(findings, indexes, m[at])
+		met := matchMarks(findings, indexes, m[at])
 		var left []*regexp.Regexp
 		for j, pattern := range m[at] {
 			if met[j] < 0 {
@@ -108,11 +108,11 @@ func (m Marks) Compare(findings []baselines.Finding) []string {
 	return problems
 }
 
-// pair pairs the findings at a line, by their indexes, with the line's patterns that their messages match, as many
-// pairs as can be made (a maximum bipartite matching, by augmenting paths): met[j] is the finding pattern j met, or -1.
-// Two patterns that both match one message are paired so that neither is left unmet when another finding could meet
-// one of them.
-func pair(findings []baselines.Finding, at []int, patterns []*regexp.Regexp) []int {
+// matchMarks pairs the findings at a line, by their indexes, with the line's patterns that their messages match, as
+// many pairs as can be made (a maximum bipartite matching, by augmenting paths): met[j] is the finding pattern j met,
+// or -1. Two patterns that both match one message are paired so that neither is left unmet when another finding could
+// meet one of them.
+func matchMarks(findings []baselines.Finding, at []int, patterns []*regexp.Regexp) []int {
 	met := slices.Repeat([]int{-1}, len(patterns))
 	var augment func(i int, seen []bool) bool
 	augment = func(i int, seen []bool) bool {

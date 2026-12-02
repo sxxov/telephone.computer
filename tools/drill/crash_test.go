@@ -43,12 +43,12 @@ func TestACrashIsReadFromTheStoppedMachinesLog(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				var ran []fixture.RunnerCall
 				var out strings.Builder
-				f := &fly{app: flyApp{Name: fixtureApp}, log: &out, runner: stopped(fixture.FakeRunner(t, &ran), tc.logged)}
+				f := &fly{app: flyApp{Name: fixtureApp}, log: &out, runner: fakeStopped(fixture.FakeRunner(t, &ran), tc.logged)}
 				err := crash(t.Context(), f, crashedMachine, "drill-agent", &out)
 				if tc.fails == "" && err != nil || tc.fails != "" && (err == nil || !strings.Contains(err.Error(), tc.fails)) {
 					t.Errorf("crash: %v; want an error saying %q (none if empty). It logged:\n%s", err, tc.fails, out.String())
 				}
-				commands := commands(ran)
+				commands := listCommands(ran)
 				started := slices.IndexFunc(commands, func(c []string) bool {
 					return slices.Equal(c, []string{"fly", "machine", "start", crashedMachine, "--app", fixtureApp})
 				})
@@ -63,10 +63,10 @@ func TestACrashIsReadFromTheStoppedMachinesLog(t *testing.T) {
 	}
 }
 
-// stopped is record (fixture.FakeRunner), which also answers flyctl as Fly does once a drill machine's server has
-// crashed and the machine has stopped: the agent's crash says what it did, fly logs --no-tail prints logged, every
+// fakeStopped returns record (fixture.FakeRunner), which also answers flyctl as Fly does once a drill machine's server
+// has crashed and the machine has stopped: the agent's crash says what it did, fly logs --no-tail prints logged, every
 // other agent command prints {}, and every other command nothing.
-func stopped(record command.Runner, logged string) command.Runner {
+func fakeStopped(record command.Runner, logged string) command.Runner {
 	return func(ctx context.Context, spec command.Spec, name string, args ...string) error {
 		if err := record(ctx, spec, name, args...); err != nil || spec.Stdout == nil {
 			return err

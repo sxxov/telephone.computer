@@ -39,18 +39,18 @@ var steps = []struct {
 	{"late", []string{alert.DiskFull, alert.Lags, alert.Late}},
 }
 
-// alerts makes each alert fire once on machine, following its log, and prints the line each logged, which the server
-// also reported to Sentry. It undoes what it did to the volume, however it ends.
-func alerts(ctx context.Context, f *fly, machine string, out io.Writer) (err error) {
+// checkAlerts makes each alert fire once on machine, following its log, and prints the line each logged, which the
+// server also reported to Sentry. It undoes what it did to the volume, however it ends.
+func checkAlerts(ctx context.Context, f *fly, machine string, out io.Writer) (err error) {
 	logs, stop := f.follow(ctx, machine)
 	defer func() {
 		var undone synthetic.Provoked
-		err = errors.Join(err, f.agent(context.WithoutCancel(ctx), machine, &undone, "provoke", "-step", "undo"), stop())
+		err = errors.Join(err, f.callAgent(context.WithoutCancel(ctx), machine, &undone, "provoke", "-step", "undo"), stop())
 	}()
 	for _, s := range steps {
 		var p synthetic.Provoked
 		start := time.Now()
-		if err := f.agent(ctx, machine, &p, "provoke", "-step", s.step); err != nil {
+		if err := f.callAgent(ctx, machine, &p, "provoke", "-step", s.step); err != nil {
 			return err
 		}
 		_, _ = fmt.Fprintf(out, "provoked: %s\n", strings.Join(p.Did, "; "))
@@ -126,7 +126,7 @@ func (l *alertLines) checkSent() error {
 // Load refuses its Runtime variables outside dev), a tuning variable and Fly's own.
 func alertDeployment(ctx context.Context, f *fly, machine string, out io.Writer) error {
 	var d synthetic.Deployment
-	if err := f.agent(ctx, machine, &d, "deployment"); err != nil {
+	if err := f.callAgent(ctx, machine, &d, "deployment"); err != nil {
 		return err
 	}
 	listed, err := f.run(ctx, "volumes", "list", "--json")

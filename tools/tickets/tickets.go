@@ -63,11 +63,11 @@ type Ticket struct {
 	Body   string
 }
 
-func (t Ticket) id() string     { return t.Fields["id"] }
-func (t Ticket) status() string { return t.Fields["status"] }
+func (t Ticket) readID() string     { return t.Fields["id"] }
+func (t Ticket) readStatus() string { return t.Fields["status"] }
 
-// closed says whether the ticket is finished with: done, or dropped. A need on it is met.
-func (t Ticket) closed() bool { return t.status() == done || t.status() == dropped }
+// isClosed reports whether the ticket is finished with: done, or dropped. A need on it is met.
+func (t Ticket) isClosed() bool { return t.readStatus() == done || t.readStatus() == dropped }
 
 // rank is the ticket's place in the plan's order; Load has checked it is a number.
 func (t Ticket) rank() int {
@@ -75,8 +75,8 @@ func (t Ticket) rank() int {
 	return n
 }
 
-// needs lists the ids the ticket's needs line names, in order.
-func (t Ticket) needs() []string {
+// listNeeds lists the ids the ticket's needs line names, in order.
+func (t Ticket) listNeeds() []string {
 	var ids []string
 	for _, m := range idPattern.FindAllStringSubmatch(t.Fields["needs"], -1) {
 		ids = append(ids, m[1])
@@ -84,8 +84,8 @@ func (t Ticket) needs() []string {
 	return ids
 }
 
-// gates lists the gates the ticket counts towards: its gate line, split at commas.
-func (t Ticket) gates() []string {
+// listGates lists the gates the ticket counts towards: its gate line, split at commas.
+func (t Ticket) listGates() []string {
 	var gates []string
 	for g := range strings.SplitSeq(t.Fields["gate"], ",") {
 		if g = strings.TrimSpace(g); g != "" {
@@ -121,12 +121,12 @@ func Load(root string) (*Plan, error) {
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", file, err)
 		}
-		p.tickets[t.id()] = t
+		p.tickets[t.readID()] = t
 	}
 	for _, t := range p.tickets {
-		for _, need := range t.needs() {
+		for _, need := range t.listNeeds() {
 			if _, ok := p.tickets[need]; !ok {
-				return nil, fmt.Errorf("%s needs %s, which has no file in %s", t.id(), need, p.dir)
+				return nil, fmt.Errorf("%s needs %s, which has no file in %s", t.readID(), need, p.dir)
 			}
 		}
 	}
@@ -150,15 +150,15 @@ func (t Ticket) check(name string) error {
 			return fmt.Errorf("unknown key %q; a ticket's keys are %s", k, strings.Join(keys, ", "))
 		}
 	}
-	if t.id() != name || idPattern.FindString(t.id()) != t.id() {
-		return fmt.Errorf("id %q is not its file's name %q, or not V<sprint>-<n> or O-<n>", t.id(), name)
+	if t.readID() != name || idPattern.FindString(t.readID()) != t.readID() {
+		return fmt.Errorf("id %q is not its file's name %q, or not V<sprint>-<n> or O-<n>", t.readID(), name)
 	}
 	kind := t.Fields["kind"]
-	if _, ok := statuses[kind]; !ok || (kind == kindOwner) != strings.HasPrefix(t.id(), "O-") {
+	if _, ok := statuses[kind]; !ok || (kind == kindOwner) != strings.HasPrefix(t.readID(), "O-") {
 		return fmt.Errorf("kind %q: an O- id is an owner step, any other a ticket or a gate", kind)
 	}
-	if !slices.Contains(statuses[kind], t.status()) {
-		return fmt.Errorf("status %q; a %s's are %s", t.status(), kind, strings.Join(statuses[kind], ", "))
+	if !slices.Contains(statuses[kind], t.readStatus()) {
+		return fmt.Errorf("status %q; a %s's are %s", t.readStatus(), kind, strings.Join(statuses[kind], ", "))
 	}
 	if r := t.Fields["risk"]; r != "" && r != riskHigh {
 		return fmt.Errorf("risk %q; it is %q or left out", r, riskHigh)
@@ -172,8 +172,8 @@ func (t Ticket) check(name string) error {
 	return nil
 }
 
-// Get returns the ticket id names.
-func (p *Plan) Get(id string) (Ticket, error) {
+// Find returns the ticket id names.
+func (p *Plan) Find(id string) (Ticket, error) {
 	t, ok := p.tickets[id]
 	if !ok {
 		return Ticket{}, fmt.Errorf("%w: no ticket %s in %s", errRefused, id, p.dir)
@@ -183,15 +183,15 @@ func (p *Plan) Get(id string) (Ticket, error) {
 
 // Save checks t and writes its file, replacing the old one at once, so a reader never sees half a ticket.
 func (p *Plan) Save(t Ticket) error {
-	if err := t.check(t.id()); err != nil {
-		return fmt.Errorf("%w: %s: %w", errRefused, t.id(), err)
+	if err := t.check(t.readID()); err != nil {
+		return fmt.Errorf("%w: %s: %w", errRefused, t.readID(), err)
 	}
-	for _, need := range t.needs() {
-		if _, ok := p.tickets[need]; !ok && need != t.id() {
-			return fmt.Errorf("%w: %s needs %s, which has no ticket", errRefused, t.id(), need)
+	for _, need := range t.listNeeds() {
+		if _, ok := p.tickets[need]; !ok && need != t.readID() {
+			return fmt.Errorf("%w: %s needs %s, which has no ticket", errRefused, t.readID(), need)
 		}
 	}
-	file := filepath.Join(p.dir, t.id()+".md")
+	file := filepath.Join(p.dir, t.readID()+".md")
 	tmp, err := os.CreateTemp(p.dir, ".write-*")
 	if err != nil {
 		return err
@@ -205,12 +205,12 @@ func (p *Plan) Save(t Ticket) error {
 	if err := os.Rename(tmp.Name(), file); err != nil {
 		return errors.Join(err, os.Remove(tmp.Name()))
 	}
-	p.tickets[t.id()] = t
+	p.tickets[t.readID()] = t
 	return nil
 }
 
-// Sorted returns the tickets keep keeps, in the plan's order: by rank, then id.
-func (p *Plan) Sorted(keep func(Ticket) bool) []Ticket {
+// Sort returns the tickets keep keeps, in the plan's order: by rank, then id.
+func (p *Plan) Sort(keep func(Ticket) bool) []Ticket {
 	var list []Ticket
 	for _, t := range p.tickets {
 		if keep(t) {
@@ -218,26 +218,27 @@ func (p *Plan) Sorted(keep func(Ticket) bool) []Ticket {
 		}
 	}
 	slices.SortFunc(list, func(a, b Ticket) int {
-		return cmp.Or(cmp.Compare(a.rank(), b.rank()), strings.Compare(a.id(), b.id()))
+		return cmp.Or(cmp.Compare(a.rank(), b.rank()), strings.Compare(a.readID(), b.readID()))
 	})
 	return list
 }
 
-// Ready reports whether t can start now: a ticket or gate still to do, each of whose needs is closed.
-func (p *Plan) Ready(t Ticket) bool {
-	if t.Fields["kind"] == kindOwner || t.status() != todo {
+// IsReady reports whether t can start now: a ticket or gate still to do, each of whose needs is closed.
+func (p *Plan) IsReady(t Ticket) bool {
+	if t.Fields["kind"] == kindOwner || t.readStatus() != todo {
 		return false
 	}
-	for _, need := range t.needs() {
-		if !p.tickets[need].closed() {
+	for _, need := range t.listNeeds() {
+		if !p.tickets[need].isClosed() {
 			return false
 		}
 	}
 	return true
 }
 
-// NextID is the id a new ticket in sprint takes, or a new owner step when owner is true: one past the highest so far.
-func (p *Plan) NextID(sprint string, owner bool) string {
+// FindNextID returns the id a new ticket in sprint takes, or a new owner step when owner is true: one past the highest
+// so far.
+func (p *Plan) FindNextID(sprint string, owner bool) string {
 	highest := 0
 	for id := range p.tickets {
 		m := idPattern.FindStringSubmatch(id)
@@ -252,8 +253,8 @@ func (p *Plan) NextID(sprint string, owner bool) string {
 	return fmt.Sprintf("V%s-%02d", sprint, highest+1)
 }
 
-// LastRank is the highest rank in the plan, so a ticket ranked after it comes last.
-func (p *Plan) LastRank() int {
+// FindLastRank returns the highest rank in the plan, so a ticket ranked after it comes last.
+func (p *Plan) FindLastRank() int {
 	highest := 0
 	for _, t := range p.tickets {
 		highest = max(highest, t.rank())

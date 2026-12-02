@@ -42,7 +42,7 @@ description: Snapshot a design system component's board or a feature screen (L3)
   `ios/Packages/DesignSystem/Catalogue/Tests/Snapshots.swift#expectNoImageLeftOver`; `ios/catalogue.yml` builds them.
 - iOS audit: `ios/Packages/DesignSystem/Catalogue/Audit/AccessibilityAuditTests.swift#AccessibilityAuditTests`, a
   page alone (`ios/Packages/DesignSystem/Catalogue/App/CatalogueApp.swift#BoardPage`) a screenful at a time, in shards
-  on clones; `tools/cmd/accessibility/main.go#judge` keys a finding by type and view (`tools/catalogue/catalogue.go#Pages`).
+  on clones; `tools/cmd/accessibility/main.go#judge` keys a finding by type and view (`tools/catalogue/catalogue.go#ListPages`).
 - `tools/catalogue/catalogue_test.go#TestEveryPreviewIsListedForASnapshot`: each iOS preview a listed board or screen.
 
 ## Done when

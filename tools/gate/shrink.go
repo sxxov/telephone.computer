@@ -28,7 +28,7 @@ func ShrinkOnly(base string) func(tree string) error {
 		var grown []string
 		for _, path := range paths {
 			rel := baselineFolder + "/" + filepath.Base(path)
-			prev, next, err := versions(tree, fork, rel)
+			prev, next, err := readVersions(tree, fork, rel)
 			if err != nil {
 				return err
 			}
@@ -43,8 +43,8 @@ func ShrinkOnly(base string) func(tree string) error {
 	}
 }
 
-// versions parses the baseline at rel as the commit fork had it (empty if it had none) and as the tree has it.
-func versions(tree, fork, rel string) (prev, next baselines.File, err error) {
+// readVersions parses the baseline at rel as the commit fork had it (empty if it had none) and as the tree has it.
+func readVersions(tree, fork, rel string) (prev, next baselines.File, err error) {
 	data, err := os.ReadFile(filepath.Join(tree, filepath.FromSlash(rel)))
 	if err != nil {
 		return prev, next, err

@@ -40,13 +40,13 @@ func planIn(t *testing.T, root string, tickets ...[]string) string {
 	return root
 }
 
-// ticket is a ticket's key, value pairs with its kind, a title and rank defaulted.
-func ticket(id, status, rank string, more ...string) []string {
+// makeTicket returns a ticket's key, value pairs with its kind, a title and rank defaulted.
+func makeTicket(id, status, rank string, more ...string) []string {
 	return append([]string{"id", id, "title", "Do " + id, "kind", kindTicket, "sprint", id[1:2], "status", status,
 		"rank", rank}, more...)
 }
 
-func ids(t *testing.T, root string, args ...string) []string {
+func listIDs(t *testing.T, root string, args ...string) []string {
 	t.Helper()
 	var out bytes.Buffer
 	if err := run(root, append(args, "-json"), today, &out); err != nil {
@@ -68,22 +68,22 @@ func ids(t *testing.T, root string, args ...string) []string {
 func TestReadyListsTicketsToDoWhoseNeedsAreClosed(t *testing.T) {
 	t.Parallel()
 	root := plan(t,
-		ticket("V2-01", done, "10"),
-		ticket("V2-02", dropped, "20"),
-		ticket("V2-03", todo, "50", "needs", "V2-01, V2-02"),
-		ticket("V2-04", todo, "30", "needs", "V2-03"),
-		ticket("V2-05", todo, "40", "needs", "V2-01 (sending the PR: O-2)"),
-		ticket("V2-06", inProgress, "15"),
-		ticket("V2-07", todo, "60"),
+		makeTicket("V2-01", done, "10"),
+		makeTicket("V2-02", dropped, "20"),
+		makeTicket("V2-03", todo, "50", "needs", "V2-01, V2-02"),
+		makeTicket("V2-04", todo, "30", "needs", "V2-03"),
+		makeTicket("V2-05", todo, "40", "needs", "V2-01 (sending the PR: O-2)"),
+		makeTicket("V2-06", inProgress, "15"),
+		makeTicket("V2-07", todo, "60"),
 		[]string{"id", "O-2", "title", "Authorize the PRs", "kind", kindOwner, "status", open, "rank", "5"},
 	)
-	if got, want := ids(t, root, "ready"), []string{"V2-03", "V2-07"}; !slices.Equal(got, want) {
+	if got, want := listIDs(t, root, "ready"), []string{"V2-03", "V2-07"}; !slices.Equal(got, want) {
 		t.Errorf("ready = %v, want %v", got, want)
 	}
 	if err := run(root, []string{"done", "O-2"}, today, &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := ids(t, root, "ready"), []string{"V2-05", "V2-03", "V2-07"}; !slices.Equal(got, want) {
+	if got, want := listIDs(t, root, "ready"), []string{"V2-05", "V2-03", "V2-07"}; !slices.Equal(got, want) {
 		t.Errorf("after O-2 is done, ready = %v, want %v", got, want)
 	}
 }
@@ -96,12 +96,12 @@ func TestLoadRefusesATicketItCannotTrust(t *testing.T) {
 		ticket []string
 		want   string
 	}{
-		{"an unknown key", ticket("V2-01", todo, "10", "owner", "me"), `unknown key "owner"`},
-		{"a status its kind lacks", ticket("V2-01", open, "10"), `status "open"`},
-		{"an owner status on a ticket", ticket("V2-01", "waiting on O-20", "10"), `status "waiting on O-20"`},
-		{"an unknown risk", ticket("V2-01", todo, "10", "risk", "low"), `risk "low"`},
-		{"a rank that is no number", ticket("V2-01", todo, "first"), `rank "first"`},
-		{"a need with no file", ticket("V2-01", todo, "10", "needs", "V2-99"), "needs V2-99"},
+		{"an unknown key", makeTicket("V2-01", todo, "10", "owner", "me"), `unknown key "owner"`},
+		{"a status its kind lacks", makeTicket("V2-01", open, "10"), `status "open"`},
+		{"an owner status on a ticket", makeTicket("V2-01", "waiting on O-20", "10"), `status "waiting on O-20"`},
+		{"an unknown risk", makeTicket("V2-01", todo, "10", "risk", "low"), `risk "low"`},
+		{"a rank that is no number", makeTicket("V2-01", todo, "first"), `rank "first"`},
+		{"a need with no file", makeTicket("V2-01", todo, "10", "needs", "V2-99"), "needs V2-99"},
 		{"an owner step kept as a ticket", []string{"id", "O-3", "title", "x", "kind", kindTicket, "status", todo,
 			"rank", "1"}, `kind "ticket"`},
 	} {
@@ -118,7 +118,7 @@ func TestLoadRefusesATicketItCannotTrust(t *testing.T) {
 // A ticket goes from new through a drive to done by the verbs, each of which refuses a step missing what it needs.
 func TestTheVerbsTakeATicketThroughADrive(t *testing.T) {
 	t.Parallel()
-	root := plan(t, ticket("V2-09", done, "10"), ticket("V3-01", todo, "20"),
+	root := plan(t, makeTicket("V2-09", done, "10"), makeTicket("V3-01", todo, "20"),
 		[]string{"id", "O-21", "title", "Sentry", "kind", kindOwner, "status", open, "rank", "1"})
 	step := func(args ...string) error { return run(root, args, today, &bytes.Buffer{}) }
 	if err := step("new", "-sprint", "2", "-role", "tooling-engineer", "-needs", "V2-09", "-risk", "high",
@@ -167,10 +167,10 @@ func TestTheVerbsTakeATicketThroughADrive(t *testing.T) {
 func TestDriveQueuesHighRiskFirst(t *testing.T) {
 	t.Parallel()
 	root := plan(t,
-		ticket("V2-01", reviewMe, "10"),
-		ticket("V2-02", reviewMe, "20", "risk", riskHigh),
-		ticket("V2-03", reviewMe, "5"),
-		ticket("V2-04", inProgress, "1"),
+		makeTicket("V2-01", reviewMe, "10"),
+		makeTicket("V2-02", reviewMe, "20", "risk", riskHigh),
+		makeTicket("V2-03", reviewMe, "5"),
+		makeTicket("V2-04", inProgress, "1"),
 	)
 	var out bytes.Buffer
 	if err := run(root, []string{"drive", "-json"}, today, &out); err != nil {
@@ -205,13 +205,13 @@ func TestDriveNamesEachBranchsReviewer(t *testing.T) {
 	}
 	repo.RunGit("switch", "--quiet", "main")
 	planIn(t, repo.Dir,
-		ticket("V2-01", reviewMe, "10", "branch", "custody"),
-		ticket("V2-02", reviewMe, "20", "branch", "erasure"),
-		ticket("V2-03", reviewMe, "30", "branch", "plain", "with", "chief-architect, security-engineer (blocking)"),
-		ticket("V2-04", reviewMe, "40", "branch", "plain", "risk", riskHigh),
-		ticket("V2-05", reviewMe, "50", "branch", "plain"),
-		ticket("V2-06", reviewMe, "60", "branch", "plain", "with", "security-engineer"),
-		ticket("V2-07", reviewMe, "70", "branch", "bump"),
+		makeTicket("V2-01", reviewMe, "10", "branch", "custody"),
+		makeTicket("V2-02", reviewMe, "20", "branch", "erasure"),
+		makeTicket("V2-03", reviewMe, "30", "branch", "plain", "with", "chief-architect, security-engineer (blocking)"),
+		makeTicket("V2-04", reviewMe, "40", "branch", "plain", "risk", riskHigh),
+		makeTicket("V2-05", reviewMe, "50", "branch", "plain"),
+		makeTicket("V2-06", reviewMe, "60", "branch", "plain", "with", "security-engineer"),
+		makeTicket("V2-07", reviewMe, "70", "branch", "bump"),
 	)
 	var out bytes.Buffer
 	if err := run(repo.Dir, []string{"drive", "-json"}, today, &out); err != nil {
@@ -246,7 +246,7 @@ func TestDriveRefusesABranchItCannotDiff(t *testing.T) {
 	t.Parallel()
 	repo := fixture.NewRepo(t)
 	repo.Commit("main", nil)
-	planIn(t, repo.Dir, ticket("V2-01", reviewMe, "10", "branch", "gone"))
+	planIn(t, repo.Dir, makeTicket("V2-01", reviewMe, "10", "branch", "gone"))
 	err := run(repo.Dir, []string{"drive"}, today, io.Discard)
 	if err == nil || !strings.Contains(err.Error(), "V2-01") {
 		t.Errorf("drive over a missing branch = %v, want an error naming V2-01", err)
@@ -258,10 +258,10 @@ func TestDriveRefusesABranchItCannotDiff(t *testing.T) {
 func TestProgressCountsByGateAndSprint(t *testing.T) {
 	t.Parallel()
 	root := plan(t,
-		ticket("V2-01", done, "10", "gate", "G1", "opened", "2026-11-02"),
-		ticket("V2-02", todo, "20", "gate", "G1", "opened", "2026-11-02"),
-		ticket("V2-03", dropped, "30", "gate", "G1", "opened", "2026-11-04"),
-		ticket("V2-04", inProgress, "40", "gate", "G2a, G3", "opened", "2026-11-05"),
+		makeTicket("V2-01", done, "10", "gate", "G1", "opened", "2026-11-02"),
+		makeTicket("V2-02", todo, "20", "gate", "G1", "opened", "2026-11-02"),
+		makeTicket("V2-03", dropped, "30", "gate", "G1", "opened", "2026-11-04"),
+		makeTicket("V2-04", inProgress, "40", "gate", "G2a, G3", "opened", "2026-11-05"),
 	)
 	var out bytes.Buffer
 	if err := run(root, []string{"progress", "-json"}, today, &out); err != nil {

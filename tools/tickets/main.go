@@ -114,13 +114,13 @@ func run(root string, args []string, today string, out io.Writer) error {
 	list := func(tickets []Ticket) error { return reportTable(out, tickets, o.json) }
 	switch verb {
 	case "list":
-		return list(p.Sorted(func(t Ticket) bool {
-			return (o.all || !t.closed()) && (o.owner == (t.Fields["kind"] == kindOwner)) &&
+		return list(p.Sort(func(t Ticket) bool {
+			return (o.all || !t.isClosed()) && (o.owner == (t.Fields["kind"] == kindOwner)) &&
 				matches(t, "status", o.status) && matches(t, "role", o.role) && matches(t, "sprint", o.sprint) &&
-				(o.gate == "" || slices.Contains(t.gates(), o.gate))
+				(o.gate == "" || slices.Contains(t.listGates(), o.gate))
 		}))
 	case "ready":
-		return list(p.Sorted(func(t Ticket) bool { return p.Ready(t) && matches(t, "role", o.role) }))
+		return list(p.Sort(func(t Ticket) bool { return p.IsReady(t) && matches(t, "role", o.role) }))
 	case "drive":
 		return reportDrive(out, root, p, o.json)
 	case "progress":
@@ -137,7 +137,7 @@ func run(root string, args []string, today string, out io.Writer) error {
 	if len(args) == 0 {
 		return fmt.Errorf("%w: %s needs a ticket id\n%s", errRefused, verb, usage)
 	}
-	t, err := p.Get(args[0])
+	t, err := p.Find(args[0])
 	if err != nil {
 		return err
 	}
@@ -145,7 +145,7 @@ func run(root string, args []string, today string, out io.Writer) error {
 		if o.json {
 			return writeJSON(out, map[string]any{"fields": t.Fields, "body": t.Body})
 		}
-		_, err := fmt.Fprintf(out, "%s/%s.md\n%s", Dir, t.id(), frontmatter.Format(keys, t.Fields, t.Body))
+		_, err := fmt.Fprintf(out, "%s/%s.md\n%s", Dir, t.readID(), frontmatter.Format(keys, t.Fields, t.Body))
 		return err
 	}
 	t.Fields = maps.Clone(t.Fields)
@@ -177,7 +177,7 @@ func change(t Ticket, verb string, args []string, branch, today string) error {
 		t.Fields["verdict"] = args[0]
 	case "done":
 		if len(args) == 0 && t.Fields["kind"] != kindOwner {
-			return fmt.Errorf("%w: done needs the commit that closes %s", errRefused, t.id())
+			return fmt.Errorf("%w: done needs the commit that closes %s", errRefused, t.readID())
 		}
 		setStatus(t, done, today)
 		if len(args) > 0 {
@@ -214,9 +214,9 @@ func create(out io.Writer, p *Plan, args []string, today string, fields map[stri
 	if !isOwner && (fields["sprint"] == "" || fields["role"] == "") {
 		return fmt.Errorf("%w: a new ticket needs -sprint and -role", errRefused)
 	}
-	fields["id"] = p.NextID(fields["sprint"], isOwner)
+	fields["id"] = p.FindNextID(fields["sprint"], isOwner)
 	fields["title"], fields["opened"] = title, today
-	fields["rank"] = strconv.Itoa(p.LastRank() + 10)
+	fields["rank"] = strconv.Itoa(p.FindLastRank() + 10)
 	fields["status"] = todo
 	body := "\n- **Goal.** \n- **Notes.** \n- **Done when.** \n"
 	if isOwner {
@@ -226,17 +226,17 @@ func create(out io.Writer, p *Plan, args []string, today string, fields map[stri
 	if err := p.Save(t); err != nil {
 		return err
 	}
-	_, err := fmt.Fprintf(out, "%s/%s.md\n", Dir, t.id())
+	_, err := fmt.Fprintf(out, "%s/%s.md\n", Dir, t.readID())
 	return err
 }
 
 // setStatus moves t to status: a ticket that closes gets today as its closing day, one closed already keeps its day,
 // and one reopened loses it.
 func setStatus(t Ticket, status, today string) {
-	wasClosed := t.closed()
+	wasClosed := t.isClosed()
 	t.Fields["status"] = status
 	switch {
-	case !t.closed():
+	case !t.isClosed():
 		t.Fields["closed"] = ""
 	case !wasClosed:
 		t.Fields["closed"] = today

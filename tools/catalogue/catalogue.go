@@ -58,16 +58,16 @@ type Page struct {
 	Name, File, Declaration string
 }
 
-// Pages reads the catalogue's lists in root, the repository's root, and returns every page they hold, in their
+// ListPages reads the catalogue's lists in root, the repository's root, and returns every page they hold, in their
 // order, each with the declaration of its view among the list's sources.
-func Pages(root string) ([]Page, error) {
+func ListPages(root string) ([]Page, error) {
 	var pages []Page
 	for _, c := range catalogues {
 		list, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(c.file)))
 		if err != nil {
 			return nil, err
 		}
-		files, err := swiftFiles(root, c.sources)
+		files, err := readSwiftFiles(root, c.sources)
 		if err != nil {
 			return nil, err
 		}
@@ -76,7 +76,7 @@ func Pages(root string) ([]Page, error) {
 			for _, name := range quoted.FindAllStringSubmatch(match[1], -1) {
 				names = append(names, name[1])
 			}
-			file, err := declaring(files, match[2])
+			file, err := findDeclaring(files, match[2])
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", c.list, err)
 			}
@@ -86,8 +86,8 @@ func Pages(root string) ([]Page, error) {
 	return pages, nil
 }
 
-// declaring returns the one file of files, Swift sources by their paths, that declares the struct view.
-func declaring(files map[string]string, view string) (string, error) {
+// findDeclaring returns the one file of files, Swift sources by their paths, that declares the struct view.
+func findDeclaring(files map[string]string, view string) (string, error) {
 	declaration := regexp.MustCompile(`(?m)^\s*(?:public\s+)?struct\s+` + regexp.QuoteMeta(view) + `\b`)
 	var found []string
 	for name, source := range files {
@@ -101,8 +101,9 @@ func declaring(files map[string]string, view string) (string, error) {
 	return found[0], nil
 }
 
-// swiftFiles reads each Swift file under dir, a folder from the repository's root at root, by its path from the root.
-func swiftFiles(root, dir string) (map[string]string, error) {
+// readSwiftFiles reads each Swift file under dir, a folder from the repository's root at root, by its path from the
+// root.
+func readSwiftFiles(root, dir string) (map[string]string, error) {
 	files := map[string]string{}
 	walked := filepath.Join(root, filepath.FromSlash(dir))
 	err := filepath.WalkDir(walked, func(path string, entry fs.DirEntry, err error) error {

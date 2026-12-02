@@ -19,12 +19,12 @@ description: Write a test of our tooling: a Go analyzer, a Kotlin rule, an arch 
    fixture by `tools/internal/fixture/lint.go#Lint`, generated code from a go.work testdata (`tools/analyzers/content`).
    A file outside `tools/` by `tools/internal/fixture/outside.go#FindOutside`; only the gate rechecks a folder it walks.
    Packages it loads through go/packages: call `packages.Load` in its test files, where
-   `tools/uncached/uncached.go#Loading` finds the test for `mise run check:test-loaded` to rerun uncached.
+   `tools/uncached/uncached.go#ListLoading` finds the test for `mise run check:test-loaded` to rerun uncached.
    A command it can't run, such as a remote `fly deploy`: the tool takes a `tools/internal/command/command.go#Runner`,
    and the test gives it `tools/internal/fixture/runner.go#FakeRunner`, which records each command and runs none.
    A tool that parses a command's output: wrap that FakeRunner in a func that, once a command is recorded, writes its
-   answer to `spec.Stdout`: the real tool's, run offline, as `tools/drill/build_test.go#showing` does, or else a
-   canned one, as `tools/drill/crash_test.go#stopped` does.
+   answer to `spec.Stdout`: the real tool's, run offline, as `tools/drill/build_test.go#showCommands` does, or else a
+   canned one, as `tools/drill/crash_test.go#fakeStopped` does.
 
 ## Reference
 - `tools/analyzers/sleep/sleep_test.go#TestNoSleep`; with build-excluded files,

@@ -173,7 +173,7 @@ func TestListFailsOnAnUnloadablePackage(t *testing.T) {
 		"go.mod":  "module example.test/broken\n\ngo 1.27.0\n",
 		"main.go": "package broken\n\nimport _ \"example.test/broken/missing\"\n",
 	})
-	if packages, err := workspace.ListPackages(t.Context(), dir, driver.FixtureEnv(), false, "."); err == nil ||
+	if packages, err := workspace.ListPackages(t.Context(), dir, driver.MakeFixtureEnv(), false, "."); err == nil ||
 		!strings.Contains(err.Error(), "example.test/broken/missing") {
 		t.Fatalf("List = %v, %v; want an error naming the missing package", packages, err)
 	}
@@ -200,7 +200,7 @@ func TestMatched(t *testing.T) {
 		"nested/n_test.go":          "package n\n",
 		"a/ignored_windows_test.go": "package a\n",
 	})
-	packages, err := workspace.ListMatchedPackages(t.Context(), dir, driver.FixtureEnv(), "./...")
+	packages, err := workspace.ListMatchedPackages(t.Context(), dir, driver.MakeFixtureEnv(), "./...")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -217,7 +217,7 @@ func TestMatched(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Errorf("Matched(./...) =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
-	if packages, err := workspace.ListMatchedPackages(t.Context(), dir, driver.FixtureEnv(), "./b"); err != nil ||
+	if packages, err := workspace.ListMatchedPackages(t.Context(), dir, driver.MakeFixtureEnv(), "./b"); err != nil ||
 		len(packages) != 1 || packages[0].ImportPath != "example.test/m/b" {
 		t.Errorf("Matched(./b) = %v, %v; want b alone, not the a it links", packages, err)
 	}
@@ -231,7 +231,7 @@ func TestList(t *testing.T) {
 		links bool // whether example.test/graph/only, which only graph's test imports, is listed
 	}{{tests: false, links: false}, {tests: true, links: true}} {
 		packages, err := workspace.ListPackages(t.Context(), fixture.PrepareListed(t, filepath.Join("testdata", "graph")),
-			driver.FixtureEnv("-mod=mod"), tc.tests, ".")
+			driver.MakeFixtureEnv("-mod=mod"), tc.tests, ".")
 		if err != nil {
 			t.Fatal(err)
 		}

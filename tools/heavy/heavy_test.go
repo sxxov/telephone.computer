@@ -21,8 +21,8 @@ import (
 	"telephone.computer/tools/internal/lock"
 )
 
-// slots are this Mac's count and floor in a fresh folder, on a disk with free bytes free.
-func slots(t *testing.T, free *atomic.Int64) lock.HeavySlots {
+// makeSlots returns this Mac's count and floor in a fresh folder, on a disk with free bytes free.
+func makeSlots(t *testing.T, free *atomic.Int64) lock.HeavySlots {
 	t.Helper()
 	return lock.HeavySlots{
 		Dir:   filepath.Join(t.TempDir(), "heavy"),
@@ -33,7 +33,7 @@ func slots(t *testing.T, free *atomic.Int64) lock.HeavySlots {
 	}
 }
 
-func disk(bytes int64) *atomic.Int64 {
+func makeDisk(bytes int64) *atomic.Int64 {
 	var free atomic.Int64
 	free.Store(bytes)
 	return &free
@@ -49,14 +49,14 @@ type crowd struct {
 	said   string
 }
 
-// builders run a heavy job each, the ith starting after i times gap, on a disk with free bytes free, in a synctest
+// startBuilders run a heavy job each, the ith starting after i times gap, on a disk with free bytes free, in a synctest
 // bubble, whose clock runs the 3-minute builds and the waits at once.
-func builders(t *testing.T, free int64, gap time.Duration) crowd {
+func startBuilders(t *testing.T, free int64, gap time.Duration) crowd {
 	t.Helper()
 	var c crowd
 	synctest.Test(t, func(t *testing.T) {
-		disk := disk(free)
-		heavy := slots(t, disk)
+		disk := makeDisk(free)
+		heavy := makeSlots(t, disk)
 		var running, most atomic.Int32
 		var lowest atomic.Int64
 		lowest.Store(free)
@@ -78,7 +78,7 @@ func builders(t *testing.T, free int64, gap time.Duration) crowd {
 		for i := range codes {
 			all.Go(func() {
 				time.Sleep(time.Duration(i) * gap)
-				codes[i] = Job{Slots: heavy, Out: out, Run: build}.Do(t.Context(), []string{"gradle"}, Options{})
+				codes[i] = Job{Slots: heavy, Out: out, Run: build}.RunInSlot(t.Context(), []string{"gradle"}, Options{})
 			})
 		}
 		all.Wait()
@@ -94,7 +94,7 @@ func builders(t *testing.T, free int64, gap time.Duration) crowd {
 // say who holds every slot, and every job runs.
 func TestSixBuildersQueueForTheSlots(t *testing.T) {
 	t.Parallel()
-	c := builders(t, 100<<30, 0)
+	c := startBuilders(t, 100<<30, 0)
 	if c.most > lock.Slots {
 		t.Errorf("%d jobs ran at once; the slots allow %d", c.most, lock.Slots)
 	}
@@ -109,7 +109,7 @@ func TestSixBuildersQueueForTheSlots(t *testing.T) {
 // free at one instant would both start (lock.SlotsFloor).
 func TestSixBuildersQueueForTheDisk(t *testing.T) {
 	t.Parallel()
-	c := builders(t, lock.SlotsFloor+job, 10100*time.Millisecond)
+	c := startBuilders(t, lock.SlotsFloor+job, 10100*time.Millisecond)
 	if floor := int64(lock.SlotsFloor) - job; c.lowest < floor {
 		t.Errorf("free disk fell to %.1f GiB, under the floor less one job's output", float64(c.lowest)/(1<<30))
 	}
@@ -123,7 +123,7 @@ func TestSixBuildersQueueForTheDisk(t *testing.T) {
 // The command runs with its slot held and named in its environment, and the slot is free again once it exits.
 func TestTheCommandRunsInItsSlot(t *testing.T) {
 	t.Parallel()
-	heavy := slots(t, disk(100<<30))
+	heavy := makeSlots(t, makeDisk(100<<30))
 	var env []string
 	var holder string
 	run := func(_ context.Context, spec command.Spec, name string, args ...string) error {
@@ -134,7 +134,7 @@ func TestTheCommandRunsInItsSlot(t *testing.T) {
 	}
 	var out strings.Builder
 	job := Job{Slots: heavy, Out: &out, Run: run}
-	if code := job.Do(t.Context(), []string{"xcodebuild", "test"}, Options{}); code != 0 {
+	if code := job.RunInSlot(t.Context(), []string{"xcodebuild", "test"}, Options{}); code != 0 {
 		t.Fatalf("exit %d:\n%s", code, out.String())
 	}
 	if want := lock.SlotVar + "=" + filepath.Join(heavy.Dir, "slot-0.lock"); !slices.Contains(env, want) {
@@ -154,7 +154,7 @@ func TestTheCommandRunsInItsSlot(t *testing.T) {
 // A heavy job started in a slot, as the gate's steps are, runs in that slot, and passes it on.
 func TestAJobInASlotRunsInIt(t *testing.T) {
 	t.Parallel()
-	heavy := slots(t, disk(0)) // under the floor: a job that took a slot of its own would wait
+	heavy := makeSlots(t, makeDisk(0)) // under the floor: a job that took a slot of its own would wait
 	heavy.Held = "/repo/.git/heavy/slot-2.lock"
 	var env []string
 	run := func(_ context.Context, spec command.Spec, _ string, _ ...string) error {
@@ -162,7 +162,7 @@ func TestAJobInASlotRunsInIt(t *testing.T) {
 		return nil
 	}
 	var out strings.Builder
-	if code := (Job{Slots: heavy, Out: &out, Run: run}).Do(t.Context(), []string{"gradle"}, Options{}); code != 0 {
+	if code := (Job{Slots: heavy, Out: &out, Run: run}).RunInSlot(t.Context(), []string{"gradle"}, Options{}); code != 0 {
 		t.Fatalf("exit %d:\n%s", code, out.String())
 	}
 	if !slices.Contains(env, lock.SlotVar+"="+heavy.Held) {
@@ -175,7 +175,7 @@ func TestAJobInASlotRunsInIt(t *testing.T) {
 func TestAStoppedWaitExitsAtOnce(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		heavy := slots(t, disk(100<<30))
+		heavy := makeSlots(t, makeDisk(100<<30))
 		var held []*lock.Lock
 		for range lock.Slots {
 			builder, err := heavy.Take(t.Context(), "a builder", nil)
@@ -194,7 +194,7 @@ func TestAStoppedWaitExitsAtOnce(t *testing.T) {
 		ctx, stop := context.WithCancelCause(t.Context())
 		out := &sink.Writer{}
 		code := make(chan int)
-		go func() { code <- Job{Slots: heavy, Out: out, Run: run}.Do(ctx, []string{"gradle"}, Options{}) }()
+		go func() { code <- Job{Slots: heavy, Out: out, Run: run}.RunInSlot(ctx, []string{"gradle"}, Options{}) }()
 		<-out.Watch("heavy: gradle waits for a slot")
 		stop(command.Stopped{Signal: syscall.SIGTERM})
 		if got := <-code; got != 128+int(syscall.SIGTERM) {
@@ -214,12 +214,12 @@ func TestAStoppedWaitExitsAtOnce(t *testing.T) {
 // A running command that heavy is stopped by SIGTERM gets the SIGTERM, cleans up, and frees its slot when it exits.
 func TestAStoppedCommandCleansUp(t *testing.T) {
 	t.Parallel()
-	heavy := slots(t, disk(100<<30))
+	heavy := makeSlots(t, makeDisk(100<<30))
 	args, ready, cleaned := fixture.MakeTermTrap(t)
 	ctx, stop := context.WithCancelCause(t.Context())
 	var out strings.Builder
 	code := make(chan int)
-	go func() { code <- Job{Slots: heavy, Out: &out, Run: command.Run}.Do(ctx, args, Options{}) }()
+	go func() { code <- Job{Slots: heavy, Out: &out, Run: command.Run}.RunInSlot(ctx, args, Options{}) }()
 	ready()
 	stop(command.Stopped{Signal: syscall.SIGTERM})
 	if got := <-code; got != 128+int(syscall.SIGTERM) {
@@ -237,25 +237,25 @@ func TestAStoppedCommandCleansUp(t *testing.T) {
 func TestTheCommandsExitIsHeavys(t *testing.T) {
 	t.Parallel()
 	var out strings.Builder
-	job := Job{Slots: slots(t, disk(100<<30)), Out: &out, Run: command.Run}
-	if code := job.Do(t.Context(), []string{"sh", "-c", "exit 3"}, Options{}); code != 3 {
+	job := Job{Slots: makeSlots(t, makeDisk(100<<30)), Out: &out, Run: command.Run}
+	if code := job.RunInSlot(t.Context(), []string{"sh", "-c", "exit 3"}, Options{}); code != 3 {
 		t.Fatalf("exit %d; want the command's 3:\n%s", code, out.String())
 	}
-	if code := job.Do(t.Context(), nil, Options{}); code != 2 || !strings.Contains(out.String(), "usage") {
+	if code := job.RunInSlot(t.Context(), nil, Options{}); code != 2 || !strings.Contains(out.String(), "usage") {
 		t.Fatalf("no command: exit %d; want 2 and the usage:\n%s", code, out.String())
 	}
 }
 
 func TestDryRunTakesNoSlot(t *testing.T) {
 	t.Parallel()
-	heavy := slots(t, disk(100<<30))
+	heavy := makeSlots(t, makeDisk(100<<30))
 	var out strings.Builder
 	run := func(context.Context, command.Spec, string, ...string) error {
 		t.Error("the dry run ran the command")
 		return nil
 	}
 	job := Job{Slots: heavy, Out: &out, Run: run}
-	if code := job.Do(t.Context(), []string{"gradle", "-p", "android"}, Options{DryRun: true}); code != 0 {
+	if code := job.RunInSlot(t.Context(), []string{"gradle", "-p", "android"}, Options{DryRun: true}); code != 0 {
 		t.Fatalf("exit %d", code)
 	}
 	want := "heavy: take one of " + strconv.Itoa(lock.Slots) + " slots in " + heavy.Dir + ", once " +

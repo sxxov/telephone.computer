@@ -25,7 +25,7 @@ func TestListers(t *testing.T) {
 	_, _ = ws.ListPackages(t.Context(), fixture.PrepareListed(t, "testdata/m"), nil, false, ".")
 	_, _ = ws.ListMatchedPackages(t.Context(), (fixture.PrepareListed(t, t.TempDir())), nil, "./...")
 	_, _ = ws.ListUnanalysedPackages(t.Context(), fixture.PrepareListed(t, filepath.Join("testdata", "r")), nil, "c")
-	_, _ = ws.Folder("testdata/m/go.mod", ".") // no lister
+	_, _ = ws.FindFolder("testdata/m/go.mod", ".") // no lister
 }
 
 // A t.TempDir folder is outside the module, so go test keys on nothing there: it needs no Listed, from T or TB, or

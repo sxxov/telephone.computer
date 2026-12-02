@@ -23,9 +23,9 @@ func TestShrinkOnly(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			r := repo(t)
+			r := makeRepo(t)
 			commit(r, baseline, c.before)
-			branch(r, "next", baseline, c.after)
+			addBranch(r, "next", baseline, c.after)
 			r.RunGit("switch", "--quiet", "next")
 			err := ShrinkOnly("main")(r.Dir)
 			switch {
@@ -40,8 +40,8 @@ func TestShrinkOnly(t *testing.T) {
 
 func TestShrinkOnlyRefusesANewBaseline(t *testing.T) {
 	t.Parallel()
-	r := repo(t)
-	branch(r, "next", baseline, "rules: a\n4 a x.go#F\n")
+	r := makeRepo(t)
+	addBranch(r, "next", baseline, "rules: a\n4 a x.go#F\n")
 	r.RunGit("switch", "--quiet", "next")
 	if err := ShrinkOnly("main")(r.Dir); err == nil || !strings.Contains(err.Error(), "4 a x.go#F") {
 		t.Fatalf("ShrinkOnly = %v; want the new baseline's entry refused", err)
@@ -51,9 +51,9 @@ func TestShrinkOnlyRefusesANewBaseline(t *testing.T) {
 // The check compares with the commit the tree was built on, even after main moves on during the gate.
 func TestShrinkOnlyComparesWithTheFork(t *testing.T) {
 	t.Parallel()
-	r := repo(t)
+	r := makeRepo(t)
 	commit(r, baseline, "rules: a\n2 a x.go#F\n")
-	branch(r, "next", baseline, "rules: a\n2 a x.go#F\n1 a y.go#G\n")
+	addBranch(r, "next", baseline, "rules: a\n2 a x.go#F\n1 a y.go#G\n")
 	commit(r, "other.txt", "meanwhile\n")
 	commit(r, baseline, "rules: a\n2 a x.go#F\n1 a y.go#G\n") // main gains the same entry meanwhile
 	r.RunGit("switch", "--quiet", "next")

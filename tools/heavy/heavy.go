@@ -25,11 +25,11 @@ type Job struct {
 	Run command.Runner
 }
 
-// Do runs args in a slot and returns the command's exit code, or 2 when heavy could not run it. The command gets
+// RunInSlot runs args in a slot and returns the command's exit code, or 2 when heavy could not run it. The command gets
 // heavy's input and output, and lock.SlotVar naming its slot, so a heavy job it starts runs in that slot too. When ctx
 // ends for a command.Stopped, a job still waiting stops waiting, a running command gets the signal and heavy waits
 // for it to exit, and either way heavy exits as a shell does for that signal, 128 plus its number.
-func (j Job) Do(ctx context.Context, args []string, opts Options) int {
+func (j Job) RunInSlot(ctx context.Context, args []string, opts Options) int {
 	if len(args) == 0 {
 		j.say("heavy: no command; usage: heavy [-dry-run] [-verbose] [-yes] command [args...]\n")
 		return 2
@@ -49,7 +49,7 @@ func (j Job) Do(ctx context.Context, args []string, opts Options) int {
 		waited = true
 		j.say("heavy: %s waits for %s\n", args[0], reason)
 	})
-	if code, ok := stopped(ctx); ok {
+	if code, ok := checkStopped(ctx); ok {
 		j.say("heavy: %s %v while it waited\n", args[0], context.Cause(ctx))
 		return code
 	}
@@ -67,7 +67,7 @@ func (j Job) Do(ctx context.Context, args []string, opts Options) int {
 		j.say("heavy: releasing %s: %v\n", held.Path, releaseErr)
 	}
 	var failed *command.Error
-	if code, ok := stopped(ctx); ok {
+	if code, ok := checkStopped(ctx); ok {
 		return code
 	}
 	switch {
@@ -81,9 +81,9 @@ func (j Job) Do(ctx context.Context, args []string, opts Options) int {
 	}
 }
 
-// stopped returns the exit code for the signal that stopped heavy, when one did: 128 plus its number, as a shell
+// checkStopped returns the exit code for the signal that stopped heavy, when one did: 128 plus its number, as a shell
 // reports a command a signal ended.
-func stopped(ctx context.Context) (int, bool) {
+func checkStopped(ctx context.Context) (int, bool) {
 	var stop command.Stopped
 	if !errors.As(context.Cause(ctx), &stop) {
 		return 0, false

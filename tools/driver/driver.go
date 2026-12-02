@@ -76,7 +76,7 @@ func collect(dir string, graph *checker.Graph) ([]baselines.Finding, error) {
 				position.Filename = filepath.ToSlash(rel)
 			}
 			finding := baselines.Finding{
-				Key:     baselines.Key{Rule: act.Analyzer.Name, File: position.Filename, Scope: scope(act.Package, diagnostic.Pos)},
+				Key:     baselines.Key{Rule: act.Analyzer.Name, File: position.Filename, Scope: findScope(act.Package, diagnostic.Pos)},
 				Pos:     fmt.Sprintf("%s:%d:%d", position.Filename, position.Line, position.Column),
 				Message: diagnostic.Message,
 			}
@@ -94,8 +94,8 @@ func collect(dir string, graph *checker.Graph) ([]baselines.Finding, error) {
 	return baselines.MergeDuplicates(findings), errors.Join(errs...) // a package and its test variant share files
 }
 
-// scope names the top-level declaration that holds pos, in whichever of the package's files holds it.
-func scope(pkg *packages.Package, pos token.Pos) string {
+// findScope names the top-level declaration that holds pos, in whichever of the package's files holds it.
+func findScope(pkg *packages.Package, pos token.Pos) string {
 	for _, file := range pkg.Syntax {
 		if file.FileStart <= pos && pos <= file.FileEnd {
 			return baselines.FindScope(file, pos)

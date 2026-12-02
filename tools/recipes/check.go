@@ -62,7 +62,7 @@ func newChecker(fsys fs.FS, tasks map[string]mise.Task) (*checker, error) {
 		return nil, err
 	}
 	text := string(src)
-	for _, b := range bullets(text, notBuilt) {
+	for _, b := range parseBullets(text, notBuilt) {
 		before := b.text
 		if i := strings.Index(strings.ToLower(before), "meanwhile"); i >= 0 {
 			before = before[:i]
@@ -73,7 +73,7 @@ func newChecker(fsys fs.FS, tasks map[string]mise.Task) (*checker, error) {
 		}
 		for _, n := range names {
 			n.line = b.line
-			c.pending[n.key()] = n
+			c.pending[n.formatKey()] = n
 		}
 	}
 	return c, nil
@@ -94,14 +94,14 @@ func (c *checker) reportLanded() {
 	}
 }
 
-// names checks that every name in file exists or is pending. In a role file, a name some role owns may be unbuilt.
-func (c *checker) names(file, text string) {
+// checkNames checks that every name in file exists or is pending. In a role file, a name some role owns may be unbuilt.
+func (c *checker) checkNames(file, text string) {
 	role := strings.HasPrefix(file, rolesDir+"/")
 	for _, n := range extractNames(text, path.Dir(file)) {
-		if _, ok := c.pending[n.key()]; ok {
+		if _, ok := c.pending[n.formatKey()]; ok {
 			continue
 		}
-		if role && c.owned[n.key()] && resolve(c.fsys, n, c.tasks) != nil {
+		if role && c.owned[n.formatKey()] && resolve(c.fsys, n, c.tasks) != nil {
 			c.unbuilt[n.String()] = true
 			continue
 		}
@@ -113,8 +113,8 @@ func (c *checker) names(file, text string) {
 	}
 }
 
-// recipe checks one recipe's format and names. dir is its folder under .claude/skills.
-func (c *checker) recipe(dir string) error {
+// checkRecipe checks one recipe's format and names. dir is its folder under .claude/skills.
+func (c *checker) checkRecipe(dir string) error {
 	file := path.Join(skillsDir, dir, "SKILL.md")
 	src, err := fs.ReadFile(c.fsys, file)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -135,20 +135,20 @@ func (c *checker) recipe(dir string) error {
 		c.report(file, 1, "has no frontmatter description: say when to use the recipe")
 	}
 	for _, s := range requiredSections {
-		if strings.TrimSpace(section(text, s)) == "" {
+		if strings.TrimSpace(findSection(text, s)) == "" {
 			c.report(file, 0, "has no %q section, or it is empty", s)
 		}
 	}
-	if !namesAPath(section(text, "## Reference")) {
+	if !hasPath(findSection(text, "## Reference")) {
 		c.report(file, 0, "names no reference module path or symbol under %q", "## Reference")
 	}
-	c.names(file, text)
+	c.checkNames(file, text)
 	return nil
 }
 
-// role checks a role file's frontmatter lists its tools: a role without a tools line loads every tool, and each
+// checkRole checks a role file's frontmatter lists its tools: a role without a tools line loads every tool, and each
 // tool's schema rides on every call it makes. The roles in everyTool are exempt.
-func (c *checker) role(file, text string) {
+func (c *checker) checkRole(file, text string) {
 	front, _, ok := frontmatter.Parse(text)
 	switch {
 	case !ok:
@@ -181,13 +181,13 @@ func check(fsys fs.FS, tasks map[string]mise.Task) (*checker, error) {
 		texts[file] = string(src)
 	}
 	for _, file := range roles {
-		c.role(file, texts[file])
-		for _, n := range extractNames(section(texts[file], "## You own"), path.Dir(file)) {
-			c.owned[n.key()] = true
+		c.checkRole(file, texts[file])
+		for _, n := range extractNames(findSection(texts[file], "## You own"), path.Dir(file)) {
+			c.owned[n.formatKey()] = true
 		}
 	}
 	for _, file := range files {
-		c.names(file, texts[file])
+		c.checkNames(file, texts[file])
 	}
 	entries, err := fs.ReadDir(fsys, skillsDir)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -198,7 +198,7 @@ func check(fsys fs.FS, tasks map[string]mise.Task) (*checker, error) {
 			c.report(path.Join(skillsDir, e.Name()), 0, "is not a recipe folder")
 			continue
 		}
-		if err := c.recipe(e.Name()); err != nil {
+		if err := c.checkRecipe(e.Name()); err != nil {
 			return nil, err
 		}
 	}
@@ -210,8 +210,8 @@ type bullet struct {
 	line int
 }
 
-// bullets returns the list items under heading, each with its continuation lines joined.
-func bullets(text, heading string) []bullet {
+// parseBullets returns the list items under heading, each with its continuation lines joined.
+func parseBullets(text, heading string) []bullet {
 	var out []bullet
 	in := false
 	for i, l := range strings.Split(text, "\n") {
@@ -228,8 +228,8 @@ func bullets(text, heading string) []bullet {
 	return out
 }
 
-// section returns the text under heading, up to the next heading of the same level.
-func section(text, heading string) string {
+// findSection returns the text under heading, up to the next heading of the same level.
+func findSection(text, heading string) string {
 	var b strings.Builder
 	in := false
 	for _, l := range strings.Split(text, "\n") {
@@ -244,7 +244,7 @@ func section(text, heading string) string {
 	return b.String()
 }
 
-func namesAPath(text string) bool {
+func hasPath(text string) bool {
 	for _, n := range extractNames(text, ".") {
 		if n.kind == pathName || n.kind == symbolName {
 			return true

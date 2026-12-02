@@ -40,7 +40,7 @@ func TestEachPatchedModuleIsReplacedWithItsCopy(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := replaced(file, test.patches); (err != nil) != test.fails {
+			if err := checkReplaced(file, test.patches); (err != nil) != test.fails {
 				t.Errorf("replaced: %v; want failing %t", err, test.fails)
 			}
 		})

@@ -14,8 +14,8 @@ import (
 	"telephone.computer/tools/internal/fixture"
 )
 
-// loads is a test file of package pkg that imports go/packages as spec does and declares body.
-func loads(pkg, spec, body string) string {
+// formatLoad returns a test file of package pkg that imports go/packages as spec does and declares body.
+func formatLoad(pkg, spec, body string) string {
 	return "package " + pkg + "\n\nimport (\n\t\"sync\"\n\t\"testing\"\n\n\t" + spec + "\n)\n\nvar _ sync.Map\n\n" +
 		"var _ testing.T\n\n" + body + "\n"
 }
@@ -29,12 +29,12 @@ var module = map[string]string{
 	"xtools/go.mod": "module golang.org/x/tools\n\ngo 1.27.0\n",
 	"xtools/go/packages/packages.go": "package packages\n\ntype Package struct{}\n\n" +
 		"func Load(any, ...string) ([]*Package, error) { return nil, nil }\n",
-	"direct_test.go": loads("m", `"golang.org/x/tools/go/packages"`,
+	"direct_test.go": formatLoad("m", `"golang.org/x/tools/go/packages"`,
 		"func TestDirect(t *testing.T) { _, _ = packages.Load(nil) }\n\n"+
 			"func TestAlone(t *testing.T) {}\n\n"+
 			"func Testlower(t *testing.T) { _, _ = packages.Load(nil) } // no test: lower case after Test\n\n"+
 			"func TestMain(m *testing.M) { _, _ = packages.Load(nil) }"),
-	"a/once_test.go": loads("a_test", `load "golang.org/x/tools/go/packages"`,
+	"a/once_test.go": formatLoad("a_test", `load "golang.org/x/tools/go/packages"`,
 		"var loaded = sync.OnceValues(func() ([]*load.Package, error) { return load.Load(nil) })\n\n"+
 			"func helper() { _, _ = loaded() }\n\n"+
 			"func TestThroughAVar(t *testing.T) { _, _ = loaded() }\n\n"+
@@ -43,20 +43,20 @@ var module = map[string]string{
 		"func TestInAnotherFile(t *testing.T) { helper() }\n\nfunc TestThroughCode(t *testing.T) { a.Packages() }\n",
 	"a/a.go": "package a\n\nimport \"golang.org/x/tools/go/packages\"\n\n" +
 		"func Packages() { _, _ = packages.Load(nil) }\n",
-	"a/never_test.go": "//go:build never\n\n" + loads("a", `"golang.org/x/tools/go/packages"`,
+	"a/never_test.go": "//go:build never\n\n" + formatLoad("a", `"golang.org/x/tools/go/packages"`,
 		"func TestNeverBuilt(t *testing.T) { _, _ = packages.Load(nil) }"),
-	"dot/dot_test.go": loads("dot", `. "golang.org/x/tools/go/packages"`,
+	"dot/dot_test.go": formatLoad("dot", `. "golang.org/x/tools/go/packages"`,
 		"func TestDot(t *testing.T) { _, _ = Load(nil) }\n\n"+
 			"func TestDotSelector(t *testing.T) { var m sync.Map; m.Load(1); _ = Package{} }"),
-	"raw/raw_test.go": loads("raw", "p `golang.org/x/tools/go/packages`",
+	"raw/raw_test.go": formatLoad("raw", "p `golang.org/x/tools/go/packages`",
 		"func TestRaw(t *testing.T) { _, _ = p.Load(nil) }"),
 	"b/b_test.go": "package b\n\nimport \"testing\"\n\nfunc Load() {}\n\nfunc TestOwnLoad(t *testing.T) { Load() }\n",
-	"testdata/x/x_test.go": loads("x", `"golang.org/x/tools/go/packages"`,
+	"testdata/x/x_test.go": formatLoad("x", `"golang.org/x/tools/go/packages"`,
 		"func TestFixture(t *testing.T) { _, _ = packages.Load(nil) }"),
-	"_hidden/h_test.go": loads("h", `"golang.org/x/tools/go/packages"`,
+	"_hidden/h_test.go": formatLoad("h", `"golang.org/x/tools/go/packages"`,
 		"func TestHidden(t *testing.T) { _, _ = packages.Load(nil) }"),
 	"nested/go.mod": "module nested\n\ngo 1.27.0\n",
-	"nested/n_test.go": loads("n", `"golang.org/x/tools/go/packages"`,
+	"nested/n_test.go": formatLoad("n", `"golang.org/x/tools/go/packages"`,
 		"func TestNested(t *testing.T) { _, _ = packages.Load(nil) }"),
 }
 
@@ -69,7 +69,7 @@ func TestLoadingFindsTheTestsThatLoadPackages(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	fixture.Write(t, dir, module)
-	got, err := Loading(t.Context(), dir, driver.FixtureEnv(), "./...")
+	got, err := ListLoading(t.Context(), dir, driver.MakeFixtureEnv(), "./...")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +107,7 @@ func TestRunsTheLoadingTestsUncached(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var ran []fixture.RunnerCall
 			var stdout, stderr strings.Builder
-			r := Run{Dir: dir, Env: driver.FixtureEnv(), Patterns: []string{"./..."}, Timeout: 2 * time.Minute,
+			r := Run{Dir: dir, Env: driver.MakeFixtureEnv(), Patterns: []string{"./..."}, Timeout: 2 * time.Minute,
 				DryRun: tc.dryRun, Verbose: tc.verbose}
 			code := r.run(t.Context(), fixture.FakeRunner(t, &ran), &stdout, &stderr)
 			if code != 0 || len(ran) != tc.ran || tc.ran == 1 && (!slices.Equal(ran[0].Args, want) || ran[0].Dir != dir) {
@@ -135,7 +135,7 @@ func TestRunsTheLoadingTestsUncached(t *testing.T) {
 			fixture.Write(t, other, tc.files)
 			var ran []fixture.RunnerCall
 			var out strings.Builder
-			r := Run{Dir: other, Env: driver.FixtureEnv(), Patterns: []string{"./..."}, Timeout: tc.timeout}
+			r := Run{Dir: other, Env: driver.MakeFixtureEnv(), Patterns: []string{"./..."}, Timeout: tc.timeout}
 			if code := r.run(t.Context(), fixture.FakeRunner(t, &ran), &out, &out); code != tc.code || len(ran) != 0 {
 				t.Errorf("run = %d, running %v, printing %q; want %d, nothing run", code, ran, out.String(), tc.code)
 			}
@@ -143,8 +143,8 @@ func TestRunsTheLoadingTestsUncached(t *testing.T) {
 	}
 }
 
-// failing is record (fixture.FakeRunner), which then fails each command, as go test exits when a test fails.
-func failing(record command.Runner) command.Runner {
+// fakeFailing returns record (fixture.FakeRunner), which then fails each command, as go test exits when a test fails.
+func fakeFailing(record command.Runner) command.Runner {
 	return func(ctx context.Context, spec command.Spec, name string, args ...string) error {
 		if err := record(ctx, spec, name, args...); err != nil {
 			return err
@@ -160,8 +160,8 @@ func TestAFailingTestFailsTheRun(t *testing.T) {
 	fixture.Write(t, dir, module)
 	var ran []fixture.RunnerCall
 	var out strings.Builder
-	r := Run{Dir: dir, Env: driver.FixtureEnv(), Patterns: []string{"./..."}, Timeout: 2 * time.Minute}
-	if code := r.run(t.Context(), failing(fixture.FakeRunner(t, &ran)), &out, &out); code != 1 || len(ran) != 1 ||
+	r := Run{Dir: dir, Env: driver.MakeFixtureEnv(), Patterns: []string{"./..."}, Timeout: 2 * time.Minute}
+	if code := r.run(t.Context(), fakeFailing(fixture.FakeRunner(t, &ran)), &out, &out); code != 1 || len(ran) != 1 ||
 		!slices.Equal(ran[0].Args, loadingRun) || ran[0].Dir != dir {
 		t.Errorf("run with a failing go test = %d (%s), running %v; want 1, running %q in %s once", code, out.String(),
 			ran, loadingRun, dir)

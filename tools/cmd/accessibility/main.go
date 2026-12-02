@@ -43,7 +43,7 @@ contrast, dynamicType and textClipped are not judged yet: the run prints how the
 	Section:     "accessibility",
 	UnjudgedWhy: "the lead's ruling on V2-24, 2026-11-21: they join the gate once two runs from a fresh Simulator agree",
 	Extra: func(root string) ([]string, []baselines.Finding, error) {
-		pages, err := catalogue.Pages(root)
+		pages, err := catalogue.ListPages(root)
 		if err != nil {
 			return nil, nil, err
 		}

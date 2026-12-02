@@ -55,22 +55,22 @@ type Ban struct {
 //   - Android Lint reads tools:ignore in its XML and a noinspection comment in code, and counts each resource a
 //     tools:keep list names as used, so UnusedResources never sees it.
 var Bans = []Ban{
-	{Root: "ios", Marker: literal("swiftlint:"), Command: "a SwiftLint command (swiftlint:)"},
-	{Root: "ios", Marker: literal("swift-format-ignore"), Command: "a swift format command (swift-format-ignore)"},
-	{Root: "android", Marker: annotation("Suppress"), Command: "a @Suppress annotation (Kotlin, detekt and ktlint obey it)"},
-	{Root: "android", Marker: annotation("SuppressWarnings"), Command: "a @SuppressWarnings annotation (detekt and ktlint obey it)"},
-	{Root: "android", Marker: annotation("SuppressLint"), Command: "a @SuppressLint annotation (Android Lint)"},
-	{Root: "android", Marker: literal("tools:ignore"), Command: "a tools:ignore attribute (Android Lint)"},
-	{Root: "android", Marker: literal("tools:keep"), Command: "a tools:keep attribute (Android Lint)"},
-	{Root: "android", Marker: literal("noinspection"), Command: "a noinspection comment (Android Lint)"},
+	{Root: "ios", Marker: matchLiteral("swiftlint:"), Command: "a SwiftLint command (swiftlint:)"},
+	{Root: "ios", Marker: matchLiteral("swift-format-ignore"), Command: "a swift format command (swift-format-ignore)"},
+	{Root: "android", Marker: matchAnnotation("Suppress"), Command: "a @Suppress annotation (Kotlin, detekt and ktlint obey it)"},
+	{Root: "android", Marker: matchAnnotation("SuppressWarnings"), Command: "a @SuppressWarnings annotation (detekt and ktlint obey it)"},
+	{Root: "android", Marker: matchAnnotation("SuppressLint"), Command: "a @SuppressLint annotation (Android Lint)"},
+	{Root: "android", Marker: matchLiteral("tools:ignore"), Command: "a tools:ignore attribute (Android Lint)"},
+	{Root: "android", Marker: matchLiteral("tools:keep"), Command: "a tools:keep attribute (Android Lint)"},
+	{Root: "android", Marker: matchLiteral("noinspection"), Command: "a noinspection comment (Android Lint)"},
 }
 
-// literal is a marker written as it is.
-func literal(marker string) *regexp.Regexp { return regexp.MustCompile(regexp.QuoteMeta(marker)) }
+// matchLiteral returns a marker written as it is.
+func matchLiteral(marker string) *regexp.Regexp { return regexp.MustCompile(regexp.QuoteMeta(marker)) }
 
-// annotation is a Kotlin annotation's name, then its opening parenthesis after any space, line break, // comment to the
-// line's end or /* */ comment.
-func annotation(name string) *regexp.Regexp {
+// matchAnnotation returns a Kotlin annotation's name, then its opening parenthesis after any space, line break, //
+// comment to the line's end or /* */ comment.
+func matchAnnotation(name string) *regexp.Regexp {
 	return regexp.MustCompile(regexp.QuoteMeta(name) + `(?:\s|//[^\n]*|/\*(?s:.*?)\*/)*\(`)
 }
 
@@ -79,7 +79,7 @@ func main() {
 	verbose := flag.Bool("verbose", false, "print every file read")
 	flag.Bool("yes", false, "accepted for the tools' common contract; this command never prompts")
 	flag.Parse()
-	files, err := git.ListFiles(".", roots()...)
+	files, err := git.ListFiles(".", listRoots()...)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "suppressions:", err)
 		os.Exit(2)
@@ -117,8 +117,8 @@ func run(root string, files []string, verbose bool, stdout, stderr io.Writer) in
 	return 0
 }
 
-// roots are the bans' folders, each once.
-func roots() []string {
+// listRoots returns the bans' folders, each once.
+func listRoots() []string {
 	var all []string
 	for _, ban := range Bans {
 		all = append(all, ban.Root)

@@ -27,7 +27,7 @@ var sensitiveTypes = sync.OnceValues(func() ([]*types.Named, error) {
 	if len(pkgs) != 1 || pkgs[0].Types == nil || len(pkgs[0].Errors) > 0 {
 		return nil, errors.New("shared/sensitive does not load")
 	}
-	return exportedTypes(pkgs[0].Types), nil
+	return listExportedTypes(pkgs[0].Types), nil
 })
 
 // leaky breaks each rule: Twin has Text's shape, Key is comparable, and Peek hands out what a Leak holds.
@@ -72,11 +72,11 @@ var leakyTypes = sync.OnceValues(func() ([]*types.Named, error) {
 	if err != nil {
 		return nil, err
 	}
-	return exportedTypes(pkg), nil
+	return listExportedTypes(pkg), nil
 })
 
-// exportedTypes are pkg's exported types, by name.
-func exportedTypes(pkg *types.Package) []*types.Named {
+// listExportedTypes returns pkg's exported types, by name.
+func listExportedTypes(pkg *types.Package) []*types.Named {
 	var named []*types.Named
 	for _, name := range pkg.Scope().Names() {
 		if obj, ok := pkg.Scope().Lookup(name).(*types.TypeName); ok && obj.Exported() {

@@ -25,8 +25,8 @@ type name struct {
 	line   int
 }
 
-// key identifies what a name refers to, wherever it is written.
-func (n name) key() string {
+// formatKey identifies what a name refers to, wherever it is written.
+func (n name) formatKey() string {
 	return strconv.Itoa(int(n.kind)) + ":" + n.target + "#" + n.symbol
 }
 

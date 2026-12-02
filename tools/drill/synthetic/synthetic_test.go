@@ -17,9 +17,9 @@ import (
 
 var run = synthetic.Run{Name: "drill-test", Tenants: 30, Deleted: 3}
 
-// restored seeds the run on a volume, copies it to bucket, restores it into dir and boots the store there, as the
+// restoreRows seeds the run on a volume, copies it to bucket, restores it into dir and boots the store there, as the
 // drill does on Fly, returning the bucket's keys after the boot.
-func restored(ctx context.Context, lost, bucket, dir string) ([]string, error) {
+func restoreRows(ctx context.Context, lost, bucket, dir string) ([]string, error) {
 	logger := logging.New(io.Discard)
 	if _, err := run.Seed(ctx, lost, 4); err != nil {
 		return nil, err
@@ -44,7 +44,7 @@ func restored(ctx context.Context, lost, bucket, dir string) ([]string, error) {
 func TestARestoredRunVerifies(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	keys, err := restored(t.Context(), t.TempDir(), t.TempDir(), dir)
+	keys, err := restoreRows(t.Context(), t.TempDir(), t.TempDir(), dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,11 +59,11 @@ func TestARestoredRunVerifies(t *testing.T) {
 func TestVerifyFindsWhatARestoreBroke(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	keys, err := restored(t.Context(), t.TempDir(), t.TempDir(), dir)
+	keys, err := restoreRows(t.Context(), t.TempDir(), t.TempDir(), dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	db, err := store.OpenTenant(t.Context(), store.FormatTenantFilePath(dir, run.User(run.Tenants-1)))
+	db, err := store.OpenTenant(t.Context(), store.FormatTenantFilePath(dir, run.FormatUser(run.Tenants-1)))
 	if err == nil {
 		err = db.Write(t.Context(), func(tx *sql.Tx) error {
 			_, err := tx.ExecContext(t.Context(), "UPDATE drill_rows SET body = x'00' WHERE id = 1")
@@ -74,7 +74,7 @@ func TestVerifyFindsWhatARestoreBroke(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	keys = append(keys, replica.FormatTenantKey(run.User(0)))
+	keys = append(keys, replica.FormatTenantKey(run.FormatUser(0)))
 	v, err := run.Verify(t.Context(), dir, keys, 4)
 	if err != nil || v.Problems != 2 || v.Kept != run.Tenants-run.Deleted-1 {
 		t.Fatalf("Verify = %+v, %v; want a changed file and a deleted user's copy found", v, err)

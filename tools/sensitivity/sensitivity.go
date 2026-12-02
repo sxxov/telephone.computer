@@ -29,11 +29,11 @@ func report(set *descriptorpb.FileDescriptorSet, prefixes []string, shapesPrefix
 	if err != nil {
 		return err
 	}
-	reaches, err := Reaching(set, prefixes...)
+	reaches, err := FindReaching(set, prefixes...)
 	if err != nil {
 		return err
 	}
-	shapes, err := Shapes(set, shapesPrefix)
+	shapes, err := ListShapes(set, shapesPrefix)
 	if err != nil {
 		return err
 	}
@@ -47,14 +47,14 @@ func report(set *descriptorpb.FileDescriptorSet, prefixes []string, shapesPrefix
 		}
 		for _, rule := range field.Rules {
 			missing = append(missing, fmt.Sprintf("%s: %s is %s, so it may bound only its size, but declares %s",
-				field.File, field.Name, withheld(field.Secret), rule))
+				field.File, field.Name, describeWithheld(field.Secret), rule))
 		}
 		if field.Keyed {
 			missing = append(missing, fmt.Sprintf("%s: %s is %s keyed by text with message values, so a violation "+
-				"inside a value would name its key", field.File, field.Name, withheld(field.Secret)))
+				"inside a value would name its key", field.File, field.Name, describeWithheld(field.Secret)))
 		}
 	}
-	queued, err := Queued(set, queuedPrefix)
+	queued, err := ListQueued(set, queuedPrefix)
 	if err != nil {
 		return err
 	}
@@ -64,7 +64,7 @@ func report(set *descriptorpb.FileDescriptorSet, prefixes []string, shapesPrefix
 	}
 	for _, r := range reaches {
 		missing = append(missing, fmt.Sprintf("%s: %s declares %s, which can read %s %s", r.File, r.Name,
-			r.Rule, withheld(r.Secret), r.Withheld))
+			r.Rule, describeWithheld(r.Secret), r.Withheld))
 	}
 	for _, shape := range shapes {
 		missing = append(missing, fmt.Sprintf("%s: %s %s", shape.File, shape.Name, shape.Why))
@@ -94,8 +94,8 @@ type Field struct {
 	Keyed bool
 }
 
-// withheld names what a withheld field is, as the report says it.
-func withheld(secret bool) string {
+// describeWithheld names what a withheld field is, as the report says it.
+func describeWithheld(secret bool) string {
 	if secret {
 		return "a secret"
 	}
@@ -116,44 +116,44 @@ var sizeRules = map[protoreflect.FullName]map[protoreflect.Name]bool{
 	"buf.validate.MapRules":      {"min_pairs": true, "max_pairs": true},
 }
 
-// contentRules returns, by path, each rule set in rules that sizeRules does not allow.
-func contentRules(rules protoreflect.Message, path string) []string {
-	found := unknown(rules, path)
+// findContentRules returns, by path, each rule set in rules that sizeRules does not allow.
+func findContentRules(rules protoreflect.Message, path string) []string {
+	found := findUnknown(rules, path)
 	rules.Range(func(fd protoreflect.FieldDescriptor, v protoreflect.Value) bool {
 		name := path + "." + string(fd.Name())
 		switch {
 		case fd.IsExtension() || !sizeRules[rules.Descriptor().FullName()][fd.Name()]:
 			found = append(found, name)
 		case fd.Message() != nil && !fd.IsList():
-			found = append(found, contentRules(v.Message(), name)...)
+			found = append(found, findContentRules(v.Message(), name)...)
 		}
 		return true
 	})
 	return found
 }
 
-// unknown returns path, as a rule, when rules holds fields this build cannot read: a rule from a protovalidate newer
-// than tools/go.mod's, or a predefined rule whose extension it does not link. Either could test content, so the check
-// refuses it.
-func unknown(rules protoreflect.Message, path string) []string {
+// findUnknown returns path, as a rule, when rules holds fields this build cannot read: a rule from a protovalidate
+// newer than tools/go.mod's, or a predefined rule whose extension it does not link. Either could test content, so the
+// check refuses it.
+func findUnknown(rules protoreflect.Message, path string) []string {
 	if len(rules.GetUnknown()) == 0 {
 		return nil
 	}
 	return []string{path + ".<unknown fields>"}
 }
 
-// messageRules returns the rules of md that can read any of its fields: its CEL rules, and any it cannot read.
-func messageRules(md protoreflect.MessageDescriptor) []string {
+// findMessageRules returns the rules of md that can read any of its fields: its CEL rules, and any it cannot read.
+func findMessageRules(md protoreflect.MessageDescriptor) []string {
 	rules := proto.GetExtension(md.Options(), validate.E_Message).(*validate.MessageRules)
-	found := unknown(rules.ProtoReflect(), "(buf.validate.message)")
+	found := findUnknown(rules.ProtoReflect(), "(buf.validate.message)")
 	if len(rules.GetCel()) > 0 || len(rules.GetCelExpression()) > 0 {
 		found = append(found, "(buf.validate.message).cel")
 	}
 	return found
 }
 
-// keyed reports whether fd is a map whose keys are text and whose values are messages (Field.Keyed).
-func keyed(fd protoreflect.FieldDescriptor) bool {
+// isKeyed reports whether fd is a map whose keys are text and whose values are messages (Field.Keyed).
+func isKeyed(fd protoreflect.FieldDescriptor) bool {
 	return fd.IsMap() && fd.MapKey().Kind() == protoreflect.StringKind && fd.MapValue().Message() != nil
 }
 
@@ -167,7 +167,7 @@ func Check(set *descriptorpb.FileDescriptorSet, prefixes ...string) ([]Field, er
 			if !privacy.IsText(fd) {
 				continue
 			}
-			field := Field{File: file, Name: string(fd.FullName()), Kind: kind(fd)}
+			field := Field{File: file, Name: string(fd.FullName()), Kind: describeKind(fd)}
 			if level := privacy.ReadLevel(fd); level != privacyv1.Sensitivity_SENSITIVITY_UNSPECIFIED {
 				field.Level = level.String()
 			}
@@ -175,9 +175,9 @@ func Check(set *descriptorpb.FileDescriptorSet, prefixes ...string) ([]Field, er
 				field.Secret = privacy.IsSecret(fd)
 				rules := proto.GetExtension(fd.Options(), validate.E_Field).(*validate.FieldRules)
 				// A message rule can read every field of its message, this one among them.
-				field.Rules = append(contentRules(rules.ProtoReflect(), "(buf.validate.field)"), messageRules(message)...)
+				field.Rules = append(findContentRules(rules.ProtoReflect(), "(buf.validate.field)"), findMessageRules(message)...)
 				slices.Sort(field.Rules) // Range's order is undefined
-				field.Keyed = keyed(fd)
+				field.Keyed = isKeyed(fd)
 			}
 			fields = append(fields, field)
 		}
@@ -220,8 +220,8 @@ func visitMessages(file string, messages protoreflect.MessageDescriptors,
 	}
 }
 
-// kind names what a field that holds text holds: string, bytes, map, or the well-known type.
-func kind(fd protoreflect.FieldDescriptor) string {
+// describeKind names what a field that holds text holds: string, bytes, map, or the well-known type.
+func describeKind(fd protoreflect.FieldDescriptor) string {
 	switch {
 	case fd.IsMap():
 		return "map"
@@ -247,12 +247,12 @@ type Reach struct {
 	Secret bool
 }
 
-// Reaching returns each rule in the files under any of prefixes that can read content or a secret held in another
+// FindReaching returns each rule in the files under any of prefixes that can read content or a secret held in another
 // message.
-func Reaching(set *descriptorpb.FileDescriptorSet, prefixes ...string) ([]Reach, error) {
+func FindReaching(set *descriptorpb.FileDescriptorSet, prefixes ...string) ([]Reach, error) {
 	var reaches []Reach
 	err := visit(set, prefixes, func(file string, message protoreflect.MessageDescriptor) {
-		unreported := messageRules(message) // one report per message rule, at the first withheld field it reaches
+		unreported := findMessageRules(message) // one report per message rule, at the first withheld field it reaches
 		for j := range message.Fields().Len() {
 			fd := message.Fields().Get(j)
 			held := privacy.FindHeld(fd)
@@ -269,7 +269,7 @@ func Reaching(set *descriptorpb.FileDescriptorSet, prefixes ...string) ([]Reach,
 			}
 			unreported = nil
 			rules := proto.GetExtension(fd.Options(), validate.E_Field).(*validate.FieldRules)
-			for _, rule := range celRules(rules.ProtoReflect(), "(buf.validate.field)") {
+			for _, rule := range findCELRules(rules.ProtoReflect(), "(buf.validate.field)") {
 				reaches = append(reaches, Reach{file, string(fd.FullName()), rule, name, secret})
 			}
 		}
@@ -277,17 +277,17 @@ func Reaching(set *descriptorpb.FileDescriptorSet, prefixes ...string) ([]Reach,
 	return reaches, err
 }
 
-// celRules returns, by path, each CEL rule set in rules, each predefined rule (an extension), which is CEL too, and
+// findCELRules returns, by path, each CEL rule set in rules, each predefined rule (an extension), which is CEL too, and
 // any rules it cannot read (unknown).
-func celRules(rules protoreflect.Message, path string) []string {
-	found := unknown(rules, path)
+func findCELRules(rules protoreflect.Message, path string) []string {
+	found := findUnknown(rules, path)
 	rules.Range(func(fd protoreflect.FieldDescriptor, v protoreflect.Value) bool {
 		name := path + "." + string(fd.Name())
 		switch {
 		case fd.IsExtension() || fd.Name() == "cel" || fd.Name() == "cel_expression":
 			found = append(found, name)
 		case fd.Message() != nil && !fd.IsList() && !fd.IsMap():
-			found = append(found, celRules(v.Message(), name)...)
+			found = append(found, findCELRules(v.Message(), name)...)
 		}
 		return true
 	})

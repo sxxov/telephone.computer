@@ -27,7 +27,7 @@ func TestTheAgentActsOnADrillsPrefixAlone(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := drillsOnly(r); (err == nil) != tc.allowed {
+		if err := checkDrillsOnly(r); (err == nil) != tc.allowed {
 			t.Errorf("drillsOnly(%s) = %v, want allowed %v", tc.replica, err, tc.allowed)
 		}
 	}
@@ -37,7 +37,7 @@ func TestTheAgentActsOnADrillsPrefixAlone(t *testing.T) {
 func TestProbesAnswerWhatArrived(t *testing.T) {
 	t.Parallel()
 	reported := make(chan ProbeResult, 2)
-	ts := httptest.NewServer(probes(func(p ProbeResult) { reported <- p }))
+	ts := httptest.NewServer(serveProbes(func(p ProbeResult) { reported <- p }))
 	t.Cleanup(ts.Close)
 	for _, tc := range []struct{ path, body, answer, probe string }{
 		{"/body", strings.Repeat("x", 1<<20), "1048576\n", "body"},

@@ -24,8 +24,8 @@ import (
 
 var separator = regexp.MustCompile(`&&|\|\||;|\|`)
 
-// tasks reads the repository's tasks through mise, which reads mise.toml (fixture.FindOutside).
-func tasks(t *testing.T) map[string]mise.Task {
+// loadTasks reads the repository's tasks through mise, which reads mise.toml (fixture.FindOutside).
+func loadTasks(t *testing.T) map[string]mise.Task {
 	t.Helper()
 	fixture.FindOutside(t, "mise.toml")
 	all, err := mise.ListTasks(t.Context(), fixture.FindRepositoryRoot(t), nil)
@@ -40,7 +40,7 @@ func tasks(t *testing.T) map[string]mise.Task {
 // heavy itself are tasks. deploy:staging runs
 // tools/deploy, which ships main's commit alone, never a bare fly deploy of the folder it runs in.
 func TestEveryCheckIsSwitchedOn(t *testing.T) {
-	all := tasks(t)
+	all := loadTasks(t)
 	missed, err := checkRunsEveryCheckTask(t.Context(), fixture.FindRepositoryRoot(t), nil, all)
 	if err != nil {
 		t.Fatal(err)
@@ -78,7 +78,7 @@ func TestEveryCheckIsSwitchedOn(t *testing.T) {
 		"nightly":        "go run ./tools/nightly",
 		"deploy:staging": "go run ./tools/deploy",
 	} {
-		if got := scripts(all[name]); !slices.Equal(got, []string{run}) {
+		if got := listScripts(all[name]); !slices.Equal(got, []string{run}) {
 			t.Errorf("task %s runs %q; want %q", name, got, run)
 		}
 	}
@@ -88,9 +88,9 @@ func TestEveryCheckIsSwitchedOn(t *testing.T) {
 // as the server's licences, may name it.
 func TestNoTaskListsTheModules(t *testing.T) {
 	module := regexp.MustCompile(`^(\./)?(core|evals|server|shared|tools)(/\.\.\.)?$`)
-	for name, task := range tasks(t) {
+	for name, task := range loadTasks(t) {
 		named := map[string]bool{}
-		for _, words := range commands(scripts(task)) {
+		for _, words := range splitCommands(listScripts(task)) {
 			for _, word := range words {
 				if m := module.FindStringSubmatch(word); m != nil {
 					named[m[2]] = true
@@ -98,13 +98,13 @@ func TestNoTaskListsTheModules(t *testing.T) {
 			}
 		}
 		if len(named) > 1 {
-			t.Errorf("task %s lists the modules itself: %q", name, scripts(task))
+			t.Errorf("task %s lists the modules itself: %q", name, listScripts(task))
 		}
 	}
 }
 
-// scripts are the shell scripts a task runs, leaving out the other tasks it runs.
-func scripts(task mise.Task) []string {
+// listScripts returns the shell scripts a task runs, leaving out the other tasks it runs.
+func listScripts(task mise.Task) []string {
 	var all []string
 	for _, command := range task.Run {
 		if command.Script != "" {
@@ -114,8 +114,8 @@ func scripts(task mise.Task) []string {
 	return all
 }
 
-// commands splits shell scripts into their commands' words.
-func commands(scripts []string) [][]string {
+// splitCommands splits shell scripts into their commands' words.
+func splitCommands(scripts []string) [][]string {
 	var all [][]string
 	for _, script := range scripts {
 		for _, command := range separator.Split(script, -1) {
@@ -164,18 +164,18 @@ func checkRunsEveryCheckTask(ctx context.Context, dir string, env []string,
 
 // taskRules hold every task; each runs on the repository's tasks and on testdata/tasks's.
 var taskRules = []func(map[string]mise.Task) []problem{
-	emulatorsSaveNoSnapshot, oneLiners, goTestsStopWhenHung, gradleVerifiesEveryDependency,
+	checkEmulatorsSaveNoSnapshot, checkOneLiners, goTestsStopWhenHung, checkGradleVerifiesEveryDependency,
 }
 
-// gradleVerifiesEveryDependency: no task's gradle command loosens Gradle's dependency verification, which fails a build
-// on any artifact whose sha256 android/gradle/verification-metadata.xml does not hold. The flag
+// checkGradleVerifiesEveryDependency: no task's gradle command loosens Gradle's dependency verification, which fails a
+// build on any artifact whose sha256 android/gradle/verification-metadata.xml does not hold. The flag
 // --dependency-verification (-F) makes it lenient or off; --write-verification-metadata (-M) writes whatever the run
 // downloads into the metadata. The property that does the same, org.gradle.dependency.verification, is
-// verificationLoosened's, wherever mise.toml names it.
-func gradleVerifiesEveryDependency(tasks map[string]mise.Task) []problem {
+// findLoosenedVerification's, wherever mise.toml names it.
+func checkGradleVerifiesEveryDependency(tasks map[string]mise.Task) []problem {
 	var found []problem
 	for name, task := range tasks {
-		for _, words := range commands(scripts(task)) {
+		for _, words := range splitCommands(listScripts(task)) {
 			at := slices.IndexFunc(words, func(word string) bool {
 				return filepath.Base(word) == "gradle" || filepath.Base(word) == "gradlew"
 			})
@@ -212,15 +212,16 @@ const verificationProperty = "org.gradle.dependency.verification"
 // set.
 var verificationSwitches = []string{"disabledependencyverification", "dependencyverificationmode", verificationProperty}
 
-// verificationLoosened finds what could loosen the Android build's dependency verification in the files under root,
-// beyond a gradle command's flags (gradleVerifiesEveryDependency): mise.toml, android/'s Gradle files and the metadata.
-// It walks android/ under root, and reads mise.toml and the metadata by the path file gives each, a path from root.
-func verificationLoosened(root string, file func(path string) string) ([]baselines.Finding, error) {
-	found, err := gradleFilesLoosen(root)
+// findLoosenedVerification finds what could loosen the Android build's dependency verification in the files under root,
+// beyond a gradle command's flags (checkGradleVerifiesEveryDependency): mise.toml, android/'s Gradle files and the
+// metadata. It walks android/ under root, and reads mise.toml and the metadata by the path file gives each, a path from
+// root.
+func findLoosenedVerification(root string, file func(path string) string) ([]baselines.Finding, error) {
+	found, err := checkGradleFilesLoosen(root)
 	if err != nil {
 		return nil, err
 	}
-	for _, find := range []func(func(string) string) ([]baselines.Finding, error){miseLoosens, metadataLoosens} {
+	for _, find := range []func(func(string) string) ([]baselines.Finding, error){checkMiseLoosens, checkMetadataLoosens} {
 		more, err := find(file)
 		if err != nil {
 			return nil, err
@@ -230,14 +231,14 @@ func verificationLoosened(root string, file func(path string) string) ([]baselin
 	return found, nil
 }
 
-// at is a finding at a line of a file under the root.
-func at(file string, line int, message string) baselines.Finding {
+// makeFindingAt returns a finding at a line of a file under the root.
+func makeFindingAt(file string, line int, message string) baselines.Finding {
 	return baselines.Finding{Pos: file + ":" + strconv.Itoa(line), Message: message}
 }
 
-// miseLoosens: mise.toml names verificationProperty nowhere. It reads the text, so a run line, [env] and a task's env
-// table count alike, whichever variable carries it.
-func miseLoosens(file func(string) string) ([]baselines.Finding, error) {
+// checkMiseLoosens: mise.toml names verificationProperty nowhere. It reads the text, so a run line, [env] and a task's
+// env table count alike, whichever variable carries it.
+func checkMiseLoosens(file func(string) string) ([]baselines.Finding, error) {
 	src, err := os.ReadFile(file("mise.toml"))
 	if err != nil {
 		return nil, err
@@ -245,7 +246,7 @@ func miseLoosens(file func(string) string) ([]baselines.Finding, error) {
 	var found []baselines.Finding
 	for i, line := range strings.Split(string(src), "\n") {
 		if strings.Contains(line, verificationProperty) {
-			found = append(found, at("mise.toml", i+1, "names "+verificationProperty+", which a task's flags or "+
+			found = append(found, makeFindingAt("mise.toml", i+1, "names "+verificationProperty+", which a task's flags or "+
 				"environment would pass to Gradle: leave dependency verification strict"))
 		}
 	}
@@ -260,10 +261,10 @@ type androidFile struct {
 	properties bool
 }
 
-// androidBuild is each file under root's android/ that configures the build: every gradle.properties, and every
-// build code file, each .kts or .gradle script and build-logic's Kotlin and Java, which runs in the build as a script
-// does. What Gradle writes under build/, .gradle/ and .kotlin/ is not code anyone reviews.
-func androidBuild(root string) ([]androidFile, error) {
+// readAndroidBuild returns each file under root's android/ that configures the build: every gradle.properties, and
+// every build code file, each .kts or .gradle script and build-logic's Kotlin and Java, which runs in the build as a
+// script does. What Gradle writes under build/, .gradle/ and .kotlin/ is not code anyone reviews.
+func readAndroidBuild(root string) ([]androidFile, error) {
 	var files []androidFile
 	err := filepath.WalkDir(filepath.Join(root, "android"), func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
@@ -287,10 +288,10 @@ func androidBuild(root string) ([]androidFile, error) {
 	return files, err
 }
 
-// gradleFilesLoosen: under android/ (androidBuild), no gradle.properties sets a key that ends in verificationProperty,
-// and no build code names a verificationSwitches entry.
-func gradleFilesLoosen(root string) ([]baselines.Finding, error) {
-	files, err := androidBuild(root)
+// checkGradleFilesLoosen: under android/ (readAndroidBuild), no gradle.properties sets a key that ends in
+// verificationProperty, and no build code names a verificationSwitches entry.
+func checkGradleFilesLoosen(root string) ([]baselines.Finding, error) {
+	files, err := readAndroidBuild(root)
 	if err != nil {
 		return nil, err
 	}
@@ -303,12 +304,12 @@ func gradleFilesLoosen(root string) ([]baselines.Finding, error) {
 			}
 			// A key, not a comment, which starts with # or !.
 			if file.properties && strings.HasSuffix(key, verificationProperty) && !strings.ContainsAny(key[:1], "#!") {
-				found = append(found, at(file.rel, i+1, "sets "+key+", which makes dependency verification lenient "+
+				found = append(found, makeFindingAt(file.rel, i+1, "sets "+key+", which makes dependency verification lenient "+
 					"or off: leave it strict"))
 			}
 			for _, name := range verificationSwitches {
 				if !file.properties && strings.Contains(strings.ToLower(line), name) {
-					found = append(found, at(file.rel, i+1, "switches dependency verification in build code ("+name+
+					found = append(found, makeFindingAt(file.rel, i+1, "switches dependency verification in build code ("+name+
 						"): leave it strict"))
 				}
 			}
@@ -317,9 +318,9 @@ func gradleFilesLoosen(root string) ([]baselines.Finding, error) {
 	return found, nil
 }
 
-// metadataLoosens: the metadata's configuration is the reviewed one. Comments, blank lines and indentation change
+// checkMetadataLoosens: the metadata's configuration is the reviewed one. Comments, blank lines and indentation change
 // nothing Gradle does.
-func metadataLoosens(file func(string) string) ([]baselines.Finding, error) {
+func checkMetadataLoosens(file func(string) string) ([]baselines.Finding, error) {
 	const metadata = "android/gradle/verification-metadata.xml"
 	src, err := os.ReadFile(file(metadata))
 	if err != nil {
@@ -328,7 +329,7 @@ func metadataLoosens(file func(string) string) ([]baselines.Finding, error) {
 	text := string(src)
 	start, end := strings.Index(text, "<configuration>"), strings.Index(text, "</configuration>")
 	if strings.Count(text, "<configuration") != 1 || start < 0 || end < start {
-		return []baselines.Finding{at(metadata, 1, "has not one <configuration> block")}, nil
+		return []baselines.Finding{makeFindingAt(metadata, 1, "has not one <configuration> block")}, nil
 	}
 	var lines []string
 	for _, line := range strings.Split(xmlComment.ReplaceAllString(text[start+len("<configuration>"):end], ""), "\n") {
@@ -339,7 +340,7 @@ func metadataLoosens(file func(string) string) ([]baselines.Finding, error) {
 	if slices.Equal(lines, reviewedVerification) {
 		return nil, nil
 	}
-	return []baselines.Finding{at(metadata, strings.Count(text[:start], "\n")+1,
+	return []baselines.Finding{makeFindingAt(metadata, strings.Count(text[:start], "\n")+1,
 		"configures dependency verification other than as reviewed: "+strings.Join(reviewedVerification, ""))}, nil
 }
 
@@ -350,7 +351,7 @@ func metadataLoosens(file func(string) string) ([]baselines.Finding, error) {
 func goTestsStopWhenHung(tasks map[string]mise.Task) []problem {
 	var found []problem
 	for name, task := range tasks {
-		for _, words := range commands(scripts(task)) {
+		for _, words := range splitCommands(listScripts(task)) {
 			at := -1
 			for i := range len(words) - 1 {
 				if filepath.Base(words[i]) == "go" && words[i+1] == "test" {
@@ -386,20 +387,20 @@ var heavyPairs = [][2]string{{"go", "test"}, {"swift", "test"}, {"swift", "build
 // tools/uncached runs go test, and tools/jank Gradle.
 var heavyTools = []string{"/tools/uncached", "/tools/jank"}
 
-// heavyJobsTakeASlot: every heavy job a task runs runs through tools/heavy, which waits for one of the machine's slots
-// and for the disk's floor, so six builders queue their builds instead of filling the disk. A heavy program counts
-// where a program sits: a command's first word, or the word after --, as in mise exec -- gradle; elsewhere it is an
-// argument, such as the package go build -o bin/ golang.org/x/mobile/cmd/gomobile builds. A heavy pair counts anywhere,
-// as a wrapper runs it, and so does go run of a heavy tool. vars is [vars] as mise renders it (mise.ReadVars): a task's
-// {{vars.NAME}} counts as the command it names.
-func heavyJobsTakeASlot(vars map[string]string, tasks map[string]mise.Task) []problem {
+// checkHeavyJobsTakeASlot: every heavy job a task runs runs through tools/heavy, which waits for one of the machine's
+// slots and for the disk's floor, so six builders queue their builds instead of filling the disk. A heavy program
+// counts where a program sits: a command's first word, or the word after --, as in mise exec -- gradle; elsewhere it is
+// an argument, such as the package go build -o bin/ golang.org/x/mobile/cmd/gomobile builds. A heavy pair counts
+// anywhere, as a wrapper runs it, and so does go run of a heavy tool. vars is [vars] as mise renders it
+// (mise.ReadVars): a task's {{vars.NAME}} counts as the command it names.
+func checkHeavyJobsTakeASlot(vars map[string]string, tasks map[string]mise.Task) []problem {
 	var found []problem
 	for name, task := range tasks {
 		var lines []string
-		for _, script := range scripts(task) {
-			lines = append(lines, rendered(script, varsReference, vars))
+		for _, script := range listScripts(task) {
+			lines = append(lines, renderTemplate(script, varsReference, vars))
 		}
-		for _, words := range commands(lines) {
+		for _, words := range splitCommands(lines) {
 			heavy := -1
 			for i, word := range words {
 				if (i == 0 || words[i-1] == "--" || strings.HasSuffix(words[i-1], "/tools/heavy")) &&
@@ -429,13 +430,13 @@ func heavyJobsTakeASlot(vars map[string]string, tasks map[string]mise.Task) []pr
 	return found
 }
 
-// emulatorsSaveNoSnapshot: every task that starts an emulator passes -no-snapshot. An AVD with
+// checkEmulatorsSaveNoSnapshot: every task that starts an emulator passes -no-snapshot. An AVD with
 // fastboot.forceFastBoot=yes (telephone-capture-36) otherwise saves a new 3.8 GB snapshot each time it exits. The
 // emulator is a heavy job, so it is a later word of tools/heavy's command.
-func emulatorsSaveNoSnapshot(tasks map[string]mise.Task) []problem {
+func checkEmulatorsSaveNoSnapshot(tasks map[string]mise.Task) []problem {
 	var found []problem
 	for name, task := range tasks {
-		for _, words := range commands(scripts(task)) {
+		for _, words := range splitCommands(listScripts(task)) {
 			at := slices.IndexFunc(words, func(word string) bool { return filepath.Base(word) == "emulator" })
 			if at >= 0 && !slices.Contains(words[at+1:], "-no-snapshot") {
 				words = words[at:]
@@ -447,16 +448,16 @@ func emulatorsSaveNoSnapshot(tasks map[string]mise.Task) []problem {
 	return found
 }
 
-// oneLiners: tasks are one-liners. Any logic is a tested Go program in tools/, never a file, whether mise.toml names
-// it or it sits in a task folder, nor a script of several lines.
-func oneLiners(tasks map[string]mise.Task) []problem {
+// checkOneLiners: tasks are one-liners. Any logic is a tested Go program in tools/, never a file, whether mise.toml
+// names it or it sits in a task folder, nor a script of several lines.
+func checkOneLiners(tasks map[string]mise.Task) []problem {
 	var found []problem
 	for name, task := range tasks {
 		if task.File != "" {
 			found = append(found, problem{name, "runs a file, " + task.File + ": write the logic as a tested Go " +
 				"program in tools/"})
 		}
-		for _, script := range scripts(task) {
+		for _, script := range listScripts(task) {
 			if strings.Contains(strings.TrimSpace(script), "\n") {
 				found = append(found, problem{name, "runs a multi-line script: write the logic as a tested Go " +
 					"program in tools/"})
@@ -469,7 +470,7 @@ func oneLiners(tasks map[string]mise.Task) []problem {
 // varsRules hold every task, reading its run lines and env table with [vars] filled in; each runs on the repository's
 // tasks and on testdata/tasks's.
 var varsRules = []func(vars map[string]string, tasks map[string]mise.Task) []problem{
-	heavyJobsTakeASlot, varsFilledIn, checkAppBuildsReadTheirServer,
+	checkHeavyJobsTakeASlot, checkVarsFilledIn, checkAppBuildsReadTheirServer,
 }
 
 // varsReference is a template a task's run line or env value names [vars] by, which mise renders when the task runs.
@@ -478,10 +479,10 @@ var varsReference = regexp.MustCompile(`\{\{\s*vars\.(\w+)\s*\}\}`)
 // varsWord is vars as a word of a template, as a template names [vars].
 var varsWord = regexp.MustCompile(`\bvars\b`)
 
-// varsTemplates are the templates in text that name vars (varsWord): one with a filter, an index or a test, which
-// varsReference does not fill in. A template is an expression ({{ }}) or a statement ({% %}), from its open to its
-// close outside its strings, which Tera quotes with ", ' or `; one with no close runs to text's end.
-func varsTemplates(text string) []string {
+// findVarsTemplates returns the templates in text that name vars (varsWord): one with a filter, an index or a test,
+// which varsReference does not fill in. A template is an expression ({{ }}) or a statement ({% %}), from its open to
+// its close outside its strings, which Tera quotes with ", ' or `; one with no close runs to text's end.
+func findVarsTemplates(text string) []string {
 	var found []string
 	for {
 		open := strings.Index(text, "{{")
@@ -491,7 +492,7 @@ func varsTemplates(text string) []string {
 		if open < 0 {
 			return found
 		}
-		end := templateEnd(text, open)
+		end := findTemplateEnd(text, open)
 		if template := text[open:end]; varsWord.MatchString(template) {
 			found = append(found, template)
 		}
@@ -499,9 +500,9 @@ func varsTemplates(text string) []string {
 	}
 }
 
-// templateEnd is where the template that opens at open in text ends: after its close, }} or %} as it opened, outside
-// its strings; or text's end when it has none.
-func templateEnd(text string, open int) int {
+// findTemplateEnd returns where the template that opens at open in text ends: after its close, }} or %} as it opened,
+// outside its strings; or text's end when it has none.
+func findTemplateEnd(text string, open int) int {
 	closer := "}}"
 	if text[open+1] == '%' {
 		closer = "%}"
@@ -522,22 +523,23 @@ func templateEnd(text string, open int) int {
 	return len(text)
 }
 
-// rendered is text with each of reference's templates in it filled in from values by the name it captures.
-func rendered(text string, reference *regexp.Regexp, values map[string]string) string {
+// renderTemplate returns text with each of reference's templates in it filled in from values by the name it captures.
+func renderTemplate(text string, reference *regexp.Regexp, values map[string]string) string {
 	return reference.ReplaceAllStringFunc(text, func(ref string) string {
 		return values[reference.FindStringSubmatch(ref)[1]]
 	})
 }
 
-// varsFilledIn: every template a task's env table or run lines name [vars] by is one the rules fill in, {{vars.NAME}}
-// (varsReference). The rules that read a run line, heavyJobsTakeASlot and appBuildsReadTheirServer, read it with those
-// filled in from vars, [vars] as mise renders it (mise.ReadVars); a template naming vars that is left after that could
-// hide a command or a flag, so it is a problem of its own, and the rules fail closed rather than miss what it holds.
-func varsFilledIn(vars map[string]string, tasks map[string]mise.Task) []problem {
+// checkVarsFilledIn: every template a task's env table or run lines name [vars] by is one the rules fill in,
+// {{vars.NAME}} (varsReference). The rules that read a run line, checkHeavyJobsTakeASlot and
+// checkAppBuildsReadTheirServer, read it with those filled in from vars, [vars] as mise renders it (mise.ReadVars); a
+// template naming vars that is left after that could hide a command or a flag, so it is a problem of its own, and the
+// rules fail closed rather than miss what it holds.
+func checkVarsFilledIn(vars map[string]string, tasks map[string]mise.Task) []problem {
 	var found []problem
 	for name, task := range tasks {
-		for _, text := range append(slices.Clone(task.Env), scripts(task)...) {
-			for _, left := range varsTemplates(rendered(text, varsReference, vars)) {
+		for _, text := range append(slices.Clone(task.Env), listScripts(task)...) {
+			for _, left := range findVarsTemplates(renderTemplate(text, varsReference, vars)) {
 				found = append(found, problem{name, "names [vars] in a template the rule cannot fill in, " + left +
 					": write {{vars.NAME}}"})
 			}
@@ -549,18 +551,18 @@ func varsFilledIn(vars map[string]string, tasks map[string]mise.Task) []problem 
 // envReference is a template a task's env value names [env] by, which mise renders when the task runs.
 var envReference = regexp.MustCompile(`\{\{\s*env\.(\w+)\s*\}\}`)
 
-// serverStaysTLS: [env]'s TELEPHONE_SERVER is https, and only a dev:* task overrides it in its env table, and only to
-// the local server at loopback, by name or by address. An Android device reaches this Mac's loopback through adb
+// checkServerStaysTLS: [env]'s TELEPHONE_SERVER is https, and only a dev:* task overrides it in its env table, and only
+// to the local server at loopback, by name or by address. An Android device reaches this Mac's loopback through adb
 // reverse, as dev:android sets up; the emulator's alias for it, 10.0.2.2, is on a phone whichever host on its network
 // has that address. The core trusts the URL Start is given (RFC 8.3), and its net/http is outside both iOS's App
 // Transport Security and Android's cleartext policy. tools/https reads what a task's build carries
-// (appBuildsReadTheirServer); this rule and appsTakeTheServer hold the inputs too, so a build no task reads, Xcode's or
-// Android Studio's Run or a gradle command through mise run heavy, takes no other server from this repository. A run
-// line sets TELEPHONE_SERVER for no task, dev ones included (appBuildsReadTheirServer). env is [env] as mise renders it
-// (mise.ReadEnv), and renders the dev tasks' references to it. vars is [vars] as mise renders it (mise.ReadVars), and
-// fills in each task's references to it before its env table is read, so a URL in [vars] counts in each task that names
-// it (varsFilledIn). A problem with [env] names no task.
-func serverStaysTLS(env, vars map[string]string, tasks map[string]mise.Task) []problem {
+// (checkAppBuildsReadTheirServer); this rule and checkAppsTakeTheServer hold the inputs too, so a build no task reads,
+// Xcode's or Android Studio's Run or a gradle command through mise run heavy, takes no other server from this
+// repository. A run line sets TELEPHONE_SERVER for no task, dev ones included (checkAppBuildsReadTheirServer). env is
+// [env] as mise renders it (mise.ReadEnv), and renders the dev tasks' references to it. vars is [vars] as mise renders
+// it (mise.ReadVars), and fills in each task's references to it before its env table is read, so a URL in [vars] counts
+// in each task that names it (checkVarsFilledIn). A problem with [env] names no task.
+func checkServerStaysTLS(env, vars map[string]string, tasks map[string]mise.Task) []problem {
 	var found []problem
 	if u, err := url.Parse(env[serverVariable]); err != nil || u.Scheme != "https" || u.Host == "" {
 		found = append(found, problem{"", fmt.Sprintf("[env]'s %s, %s, is not https", serverVariable,
@@ -568,13 +570,13 @@ func serverStaysTLS(env, vars map[string]string, tasks map[string]mise.Task) []p
 	}
 	for name, task := range tasks {
 		for _, entry := range task.Env {
-			value, ok := strings.CutPrefix(rendered(entry, varsReference, vars), serverVariable+"=")
+			value, ok := strings.CutPrefix(renderTemplate(entry, varsReference, vars), serverVariable+"=")
 			switch {
 			case !ok:
 			case !strings.HasPrefix(name, "dev:"):
 				found = append(found, problem{name, "overrides " + serverVariable + ": only a dev:* task may, " +
 					"to the local server"})
-			case !local(rendered(value, envReference, env)):
+			case !isLocal(renderTemplate(value, envReference, env)):
 				found = append(found, problem{name, "points " + serverVariable + " at " + value + ": a dev task " +
 					"points it at this Mac's loopback alone"})
 			}
@@ -583,8 +585,8 @@ func serverStaysTLS(env, vars map[string]string, tasks map[string]mise.Task) []p
 	return found
 }
 
-// local is whether raw is a URL of loopback, by name or by address.
-func local(raw string) bool {
+// isLocal reports whether raw is a URL of loopback, by name or by address.
+func isLocal(raw string) bool {
 	u, err := url.Parse(raw)
 	if err != nil || u.Host == "" {
 		return false
@@ -604,13 +606,13 @@ const (
 		`"\"${providers.environmentVariable("` + serverVariable + `").get()}\"")`
 )
 
-// appsTakeTheServer: each app's build takes the server from TELEPHONE_SERVER alone, so a literal in it can't put a
-// build on plain http past serverStaysTLS, in a build no task reads. In ios/project.yml every TelephoneServer, the
+// checkAppsTakeTheServer: each app's build takes the server from TELEPHONE_SERVER alone, so a literal in it can't put a
+// build on plain http past checkServerStaysTLS, in a build no task reads. In ios/project.yml every TelephoneServer, the
 // Info.plist key the app reads, is exactly $(TELEPHONE_SERVER), and nothing sets TELEPHONE_SERVER, which xcodebuild
-// would take as a build setting. In the Android build's code (androidBuild) the one line that names SERVER_URL is
+// would take as a build setting. In the Android build's code (readAndroidBuild) the one line that names SERVER_URL is
 // serverField, in serverScript: a field that build-logic's conventions set on a build type or a variant would override
 // defaultConfig's. It reads project.yml by the path file gives it, a path from root, and walks android/ under root.
-func appsTakeTheServer(root string, file func(path string) string) ([]baselines.Finding, error) {
+func checkAppsTakeTheServer(root string, file func(path string) string) ([]baselines.Finding, error) {
 	src, err := os.ReadFile(file("ios/project.yml"))
 	if err != nil {
 		return nil, err
@@ -619,8 +621,8 @@ func appsTakeTheServer(root string, file func(path string) string) ([]baselines.
 	if err := yaml.Unmarshal(src, &project); err != nil {
 		return nil, fmt.Errorf("ios/project.yml: %w", err)
 	}
-	found := projectServer(&project)
-	files, err := androidBuild(root)
+	found := checkProjectServer(&project)
+	files, err := readAndroidBuild(root)
 	if err != nil {
 		return nil, err
 	}
@@ -628,7 +630,7 @@ func appsTakeTheServer(root string, file func(path string) string) ([]baselines.
 		for i, line := range f.lines {
 			if !f.properties && strings.Contains(line, "SERVER_URL") &&
 				(f.rel != serverScript || strings.TrimSpace(line) != serverField) {
-				found = append(found, at(f.rel, i+1, "names SERVER_URL but in the one field that reads "+
+				found = append(found, makeFindingAt(f.rel, i+1, "names SERVER_URL but in the one field that reads "+
 					serverVariable+" alone, in "+serverScript+": "+serverField))
 			}
 		}
@@ -636,9 +638,9 @@ func appsTakeTheServer(root string, file func(path string) string) ([]baselines.
 	return found, nil
 }
 
-// projectServer finds, under node of ios/project.yml, each TelephoneServer other than $(TELEPHONE_SERVER) and each
+// checkProjectServer finds, under node of ios/project.yml, each TelephoneServer other than $(TELEPHONE_SERVER) and each
 // TELEPHONE_SERVER key.
-func projectServer(node *yaml.Node) []baselines.Finding {
+func checkProjectServer(node *yaml.Node) []baselines.Finding {
 	var found []baselines.Finding
 	want := "$(" + serverVariable + ")"
 	if node.Kind == yaml.MappingNode {
@@ -646,22 +648,22 @@ func projectServer(node *yaml.Node) []baselines.Finding {
 			key, value := pair[0], pair[1]
 			switch {
 			case key.Value == "TelephoneServer" && (value.Kind != yaml.ScalarNode || value.Value != want):
-				found = append(found, at("ios/project.yml", key.Line, "sets TelephoneServer to "+value.Value+
+				found = append(found, makeFindingAt("ios/project.yml", key.Line, "sets TelephoneServer to "+value.Value+
 					": an app takes it from "+want+" alone"))
 			case key.Value == serverVariable:
-				found = append(found, at("ios/project.yml", key.Line, "sets "+serverVariable+", which mise.toml's "+
+				found = append(found, makeFindingAt("ios/project.yml", key.Line, "sets "+serverVariable+", which mise.toml's "+
 					"[env] and a dev task alone set"))
 			}
 		}
 	}
 	for _, child := range node.Content {
-		found = append(found, projectServer(child)...)
+		found = append(found, checkProjectServer(child)...)
 	}
 	return found
 }
 
 func TestTasksKeepTheRules(t *testing.T) {
-	all := tasks(t)
+	all := loadTasks(t)
 	vars, err := mise.ReadVars(t.Context(), fixture.FindRepositoryRoot(t), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -679,13 +681,13 @@ func TestTasksKeepTheRules(t *testing.T) {
 }
 
 // Dependency verification stays strict, as reviewed: strict mode fails a build on an artifact that changed, and this
-// stops a change that loosens the check itself. A gradle command's flags could (gradleVerifiesEveryDependency), and so
-// could mise.toml's environment, a gradle.properties, build code or the metadata's configuration
-// (verificationLoosened). It reads mise.toml and the metadata through fixture.FindOutside, and walks android/ at the
-// repository's root.
+// stops a change that loosens the check itself. A gradle command's flags could (checkGradleVerifiesEveryDependency),
+// and so could mise.toml's environment, a gradle.properties, build code or the metadata's configuration
+// (findLoosenedVerification). It reads mise.toml and the metadata through fixture.FindOutside, and walks android/ at
+// the repository's root.
 func TestDependencyVerificationStaysStrict(t *testing.T) {
 	outside := func(path string) string { return fixture.FindOutside(t, path) }
-	found, err := verificationLoosened(fixture.FindRepositoryRoot(t), outside)
+	found, err := findLoosenedVerification(fixture.FindRepositoryRoot(t), outside)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -702,13 +704,13 @@ func TestTaskRulesOnTheFixture(t *testing.T) {
 		if err != nil {
 			return nil, err
 		}
-		lines := headers(t, filepath.Join(dir, "mise.toml"))
+		lines := countHeaders(t, filepath.Join(dir, "mise.toml"))
 		file := func(path string) string { return filepath.Join(dir, filepath.FromSlash(path)) }
-		found, err := verificationLoosened(dir, file)
+		found, err := findLoosenedVerification(dir, file)
 		if err != nil {
 			return nil, err
 		}
-		apps, err := appsTakeTheServer(dir, file)
+		apps, err := checkAppsTakeTheServer(dir, file)
 		if err != nil {
 			return nil, err
 		}
@@ -730,7 +732,7 @@ func TestTaskRulesOnTheFixture(t *testing.T) {
 			return nil, err
 		}
 		found = append(found, ids...)
-		problems = append(problems, serverStaysTLS(env, vars, all)...)
+		problems = append(problems, checkServerStaysTLS(env, vars, all)...)
 		for _, rule := range varsRules {
 			problems = append(problems, rule(vars, all)...)
 		}
@@ -745,9 +747,9 @@ func TestTaskRulesOnTheFixture(t *testing.T) {
 	fixture.Lint(t, filepath.Join("testdata", "tasks"), driver.HashMark, nil, lint)
 }
 
-// headers are the line of each task's [tasks.<name>] header in a mise.toml, where its marks sit, and, under "", the
-// [env] header's, where a problem that names no task sits: mise reads the tasks, and says nothing of lines.
-func headers(t *testing.T, path string) map[string]int {
+// countHeaders returns the line of each task's [tasks.<name>] header in a mise.toml, where its marks sit, and, under
+// "", the [env] header's, where a problem that names no task sits: mise reads the tasks, and says nothing of lines.
+func countHeaders(t *testing.T, path string) map[string]int {
 	t.Helper()
 	src, err := os.ReadFile(path)
 	if err != nil {
@@ -767,7 +769,7 @@ func headers(t *testing.T, path string) map[string]int {
 }
 
 func TestCommands(t *testing.T) {
-	got := commands([]string{"A=1 emulator -avd x -no-snapshot && adb wait", "emulator -avd y"})
+	got := splitCommands([]string{"A=1 emulator -avd x -no-snapshot && adb wait", "emulator -avd y"})
 	want := [][]string{{"emulator", "-avd", "x", "-no-snapshot"}, {"adb", "wait"}, {"emulator", "-avd", "y"}}
 	if !slices.EqualFunc(got, want, slices.Equal) {
 		t.Fatalf("commands = %q; want %q", got, want)

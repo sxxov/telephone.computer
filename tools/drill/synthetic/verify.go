@@ -79,8 +79,8 @@ func (r Run) Verify(ctx context.Context, dir string, keys []string, workers int)
 		return v, err
 	}
 	for i := range r.Deleted {
-		if !slices.Contains(logged, r.User(i)) {
-			v.formatProblem("control.db does not log the deletion of %s", r.User(i))
+		if !slices.Contains(logged, r.FormatUser(i)) {
+			v.formatProblem("control.db does not log the deletion of %s", r.FormatUser(i))
 		}
 	}
 	return v, nil
@@ -89,7 +89,7 @@ func (r Run) Verify(ctx context.Context, dir string, keys []string, workers int)
 // check describes what is wrong with tenant i: a deleted user's file or copy that survived, or a kept user's file
 // that is missing or holds other rows. It is empty when nothing is.
 func (r Run) check(ctx context.Context, dir string, keys []string, i int) string {
-	user := r.User(i)
+	user := r.FormatUser(i)
 	path := store.FormatTenantFilePath(dir, user)
 	_, err := os.Stat(path)
 	if i < r.Deleted {
@@ -108,7 +108,7 @@ func (r Run) check(ctx context.Context, dir string, keys []string, i int) string
 	switch {
 	case err != nil:
 		return fmt.Sprintf("user %s's tenant file: %v", user, err)
-	case got != digest(r.rows(i)):
+	case got != hashRows(r.makeRows(i)):
 		return fmt.Sprintf("user %s's tenant file holds other rows", user)
 	}
 	return ""
@@ -132,5 +132,5 @@ func read(ctx context.Context, path string) ([sha256.Size]byte, error) {
 		}
 		bodies = append(bodies, body)
 	}
-	return digest(bodies), errors.Join(rows.Err(), rows.Close(), db.Close())
+	return hashRows(bodies), errors.Join(rows.Err(), rows.Close(), db.Close())
 }

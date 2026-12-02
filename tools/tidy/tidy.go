@@ -39,7 +39,7 @@ func (t Tidy) Run(ctx context.Context, works []string) int {
 	t.Root = root
 	var problems []string
 	for _, work := range works {
-		found, err := t.workspace(ctx, work)
+		found, err := t.syncWorkspace(ctx, work)
 		if err != nil {
 			t.say("tidy: %s: %v\n", work, err)
 			return 2
@@ -56,8 +56,8 @@ func (t Tidy) Run(ctx context.Context, works []string) int {
 	return 0
 }
 
-func (t Tidy) workspace(ctx context.Context, work string) ([]string, error) {
-	modules, err := t.modules(work)
+func (t Tidy) syncWorkspace(ctx context.Context, work string) ([]string, error) {
+	modules, err := t.listModules(work)
 	if err != nil {
 		return nil, err
 	}
@@ -67,7 +67,7 @@ func (t Tidy) workspace(ctx context.Context, work string) ([]string, error) {
 	}
 	var problems []string
 	for _, m := range modules {
-		found, err := t.module(ctx, m, modules, gowork)
+		found, err := t.syncModule(ctx, m, modules, gowork)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", m.dir, err)
 		}
@@ -79,13 +79,13 @@ func (t Tidy) workspace(ctx context.Context, work string) ([]string, error) {
 	if problems, err = t.sync(ctx, work, gowork, modules); err != nil {
 		return nil, err
 	}
-	sums, err := t.workSum(ctx, gowork)
+	sums, err := t.syncWorkSum(ctx, gowork)
 	return append(problems, sums...), err
 }
 
-// module puts m's replaces to workspace modules right, then tidies it, or with -check reports what it would change.
-func (t Tidy) module(ctx context.Context, m module, modules []module, gowork string) ([]string, error) {
-	edits, err := t.replaces(ctx, m, modules, gowork)
+// syncModule puts m's replaces to workspace modules right, then tidies it, or with -check reports what it would change.
+func (t Tidy) syncModule(ctx context.Context, m module, modules []module, gowork string) ([]string, error) {
+	edits, err := t.syncReplaces(ctx, m, modules, gowork)
 	if err != nil {
 		return nil, err
 	}
@@ -118,15 +118,15 @@ func (t Tidy) module(ctx context.Context, m module, modules []module, gowork str
 	return nil, nil
 }
 
-// replaces returns the go mod edit flags that make m's replaces to workspace modules exactly those it imports, tests
-// included.
-func (t Tidy) replaces(ctx context.Context, m module, modules []module, gowork string) ([]string, error) {
+// syncReplaces returns the go mod edit flags that make m's replaces to workspace modules exactly those it imports,
+// tests included.
+func (t Tidy) syncReplaces(ctx context.Context, m module, modules []module, gowork string) ([]string, error) {
 	dir := filepath.Join(t.Root, filepath.FromSlash(m.dir))
 	if t.Verbose {
 		args := workspace.ListPackageArgs(workspace.PackageFields, true, false, "./...")
-		t.say("tidy: %s: %s\n", m.dir, command.FormatLine(slices.Concat([]string{workspace.Env(gowork), "go"}, args)...))
+		t.say("tidy: %s: %s\n", m.dir, command.FormatLine(slices.Concat([]string{workspace.FormatEnv(gowork), "go"}, args)...))
 	}
-	packages, err := workspace.ListPackages(ctx, dir, []string{workspace.Env(gowork)}, true, "./...")
+	packages, err := workspace.ListPackages(ctx, dir, []string{workspace.FormatEnv(gowork)}, true, "./...")
 	if err != nil {
 		return nil, err
 	}
@@ -171,9 +171,9 @@ func (t Tidy) replaces(ctx context.Context, m module, modules []module, gowork s
 	return edits, nil
 }
 
-// workSum lists the workspace's whole module graph, which makes the go command add any sum it lacks to go.work.sum,
+// syncWorkSum lists the workspace's whole module graph, which makes the go command add any sum it lacks to go.work.sum,
 // and reports, under -check, a go.work.sum that had to grow.
-func (t Tidy) workSum(ctx context.Context, gowork string) ([]string, error) {
+func (t Tidy) syncWorkSum(ctx context.Context, gowork string) ([]string, error) {
 	sum := workspace.Sum(gowork)
 	before, err := os.ReadFile(sum)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -201,9 +201,9 @@ func (t Tidy) workSum(ctx context.Context, gowork string) ([]string, error) {
 	return nil, nil
 }
 
-// modules reads the module paths of work's modules.
-func (t Tidy) modules(work string) ([]module, error) {
-	dirs, err := workspace.Of(t.Root, work)
+// listModules reads the module paths of work's modules.
+func (t Tidy) listModules(work string) ([]module, error) {
+	dirs, err := workspace.ReadModules(t.Root, work)
 	if err != nil {
 		return nil, err
 	}
@@ -228,7 +228,7 @@ func (t Tidy) goOut(ctx context.Context, dir, gowork string, args ...string) (st
 	var out bytes.Buffer
 	spec := command.Spec{Dir: dir, Stdout: &out, Stderr: &out}
 	if gowork != "" {
-		spec.Env = []string{workspace.Env(gowork)}
+		spec.Env = []string{workspace.FormatEnv(gowork)}
 	}
 	if t.Verbose {
 		rel, err := filepath.Rel(t.Root, dir)
@@ -236,7 +236,7 @@ func (t Tidy) goOut(ctx context.Context, dir, gowork string, args ...string) (st
 			rel = dir
 		}
 		t.say("tidy: %s: %s\n", filepath.ToSlash(rel),
-			command.FormatLine(slices.Concat([]string{workspace.Env(gowork), "go"}, args)...))
+			command.FormatLine(slices.Concat([]string{workspace.FormatEnv(gowork), "go"}, args)...))
 	}
 	err := command.Run(ctx, spec, "go", args...)
 	return out.String(), err

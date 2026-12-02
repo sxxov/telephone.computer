@@ -10,21 +10,22 @@ import (
 	"telephone.computer/tools/internal/fixture"
 )
 
-// offline makes the go command run offline, as in driver.FixtureEnv, and returns a new folder for a repository. Tidy
-// names the workspace itself where it needs one.
-func offline(t *testing.T) string {
+// makeOffline makes the go command run offline, as in driver.MakeFixtureEnv, and returns a new folder for a repository.
+// Tidy names the workspace itself where it needs one.
+func makeOffline(t *testing.T) string {
 	t.Helper()
-	for _, entry := range driver.FixtureEnv() {
+	for _, entry := range driver.MakeFixtureEnv() {
 		key, value, _ := strings.Cut(entry, "=")
 		t.Setenv(key, value)
 	}
 	return t.TempDir()
 }
 
-// repo writes a workspace of two modules, a and b, where b's own go.mod says nothing of a; b imports a when imports.
-func repo(t *testing.T, imports bool) string {
+// makeRepo writes a workspace of two modules, a and b, where b's own go.mod says nothing of a; b imports a when
+// imports.
+func makeRepo(t *testing.T, imports bool) string {
 	t.Helper()
-	root := offline(t)
+	root := makeOffline(t)
 	files := map[string]string{
 		"go.work":     "go 1.27.0\n\nuse (\n\t./a\n\t./b\n)\n",
 		"a/go.mod":    "module example.test/a\n\ngo 1.27.0\n",
@@ -59,7 +60,7 @@ func run(t *testing.T, root string, tidy Tidy) (int, string) {
 
 // A module that imports another workspace module only through a test gets the replace and the require it needs.
 func TestTidyReplacesAndRequires(t *testing.T) {
-	root := repo(t, true)
+	root := makeRepo(t, true)
 	if code, out := run(t, root, Tidy{Check: true}); code != 1 || !strings.Contains(out, "b/go.mod: replaces") {
 		t.Fatalf("check on an untidy workspace: exit %d:\n%s", code, out)
 	}
@@ -82,7 +83,7 @@ func TestTidyReplacesAndRequires(t *testing.T) {
 
 // A replace to a workspace module the module no longer imports goes, and so does its require.
 func TestTidyDropsWhatIsNoLongerImported(t *testing.T) {
-	root := repo(t, true)
+	root := makeRepo(t, true)
 	if code, out := run(t, root, Tidy{}); code != 0 {
 		t.Fatalf("tidy: exit %d:\n%s", code, out)
 	}
@@ -100,7 +101,7 @@ func TestTidyDropsWhatIsNoLongerImported(t *testing.T) {
 
 // A require go mod tidy would drop fails the check even when the replaces are right.
 func TestCheckRunsGoModTidy(t *testing.T) {
-	root := repo(t, false)
+	root := makeRepo(t, false)
 	fixture.Write(t, root, map[string]string{
 		"b/go.mod": "module example.test/b\n\ngo 1.27.0\n\nrequire example.test/a v0.0.0-00010101000000-000000000000\n",
 	})
@@ -110,7 +111,7 @@ func TestCheckRunsGoModTidy(t *testing.T) {
 }
 
 func TestDryRunChangesNothing(t *testing.T) {
-	root := repo(t, true)
+	root := makeRepo(t, true)
 	before := read(t, root, "b/go.mod")
 	code, out := run(t, root, Tidy{DryRun: true})
 	if code != 0 || !strings.Contains(out, "go mod edit -replace=example.test/a=../a") {

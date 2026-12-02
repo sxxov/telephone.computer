@@ -28,7 +28,7 @@ func TestSpaceColourNamesMustMatch(t *testing.T) {
 				tokenFiles[1].source: "space:\n  x0: 0\n",
 			})
 			t.Chdir(root)
-			err := tokensInto(t.TempDir())
+			err := generateTokens(t.TempDir())
 			switch {
 			case test.want == "" && err != nil:
 				t.Fatalf("tokensInto() = %v, want nil", err)

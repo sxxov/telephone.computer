@@ -195,7 +195,7 @@ func (g Gate) merge(base, tip string, applied []string, opts Options) int {
 		g.say("gate: would fast-forward %s %s -> %s; add -yes to merge\n", g.Base, git.FormatCommitLabel(base), git.FormatCommitLabel(tip))
 		return 0
 	}
-	if err := g.fastForward(base, tip); err != nil {
+	if err := g.mergeFastForward(base, tip); err != nil {
 		g.say("gate: not merged: %v\n", err)
 		return 1
 	}
@@ -203,7 +203,7 @@ func (g Gate) merge(base, tip string, applied []string, opts Options) int {
 	return 0
 }
 
-func (g Gate) fastForward(base, tip string) error {
+func (g Gate) mergeFastForward(base, tip string) error {
 	now, err := git.ResolveCommitHash(g.Repo, g.Base)
 	if err != nil {
 		return err
@@ -211,7 +211,7 @@ func (g Gate) fastForward(base, tip string) error {
 	if now != base {
 		return fmt.Errorf("%s moved to %s during the gate; gate again", g.Base, git.FormatCommitLabel(now))
 	}
-	trees, err := g.worktrees()
+	trees, err := g.listWorktrees()
 	if err != nil {
 		return err
 	}
@@ -230,7 +230,7 @@ func (g Gate) fastForward(base, tip string) error {
 // and the one the gate runs from; one git has locked, as Claude Code locks a running agent's; one whose branch moved
 // since the gate took it; and one with changes not committed, which git worktree remove refuses.
 func (g Gate) removeMerged(tips map[string]string) {
-	trees, err := g.worktrees()
+	trees, err := g.listWorktrees()
 	if err != nil {
 		g.say("gate: listing the worktrees to remove: %v\n", err)
 		return
@@ -249,7 +249,7 @@ func (g Gate) removeMerged(tips map[string]string) {
 		switch {
 		case i == 0:
 			why = "it is the main checkout"
-		case same(tree.Path, here):
+		case isSame(tree.Path, here):
 			why = "the gate runs from it"
 		case tree.Locked != "":
 			why = "git has it locked: " + tree.Locked
@@ -276,8 +276,8 @@ func (g Gate) removeMerged(tips map[string]string) {
 // has checked out ("" when detached), and why git has it locked ("" when it is not; "locked" when no reason was given).
 type worktree struct{ Path, Branch, Locked string }
 
-// worktrees lists the repository's worktrees, the main checkout first.
-func (g Gate) worktrees() ([]worktree, error) {
+// listWorktrees lists the repository's worktrees, the main checkout first.
+func (g Gate) listWorktrees() ([]worktree, error) {
 	list, err := git.RunOutput(g.Repo, "worktree", "list", "--porcelain")
 	if err != nil {
 		return nil, err
@@ -304,8 +304,8 @@ func (g Gate) worktrees() ([]worktree, error) {
 	return trees, nil
 }
 
-// same reports whether two paths name one folder, through any symbolic link either takes.
-func same(a, b string) bool {
+// isSame reports whether two paths name one folder, through any symbolic link either takes.
+func isSame(a, b string) bool {
 	ra, errA := filepath.EvalSymlinks(a)
 	rb, errB := filepath.EvalSymlinks(b)
 	return errA == nil && errB == nil && ra == rb

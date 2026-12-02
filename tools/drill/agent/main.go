@@ -80,7 +80,7 @@ func dispatch(ctx context.Context, command string, args []string) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := drillsOnly(server.config.Replica); err != nil {
+	if err := checkDrillsOnly(server.config.Replica); err != nil {
 		return nil, err
 	}
 	if err := actAsServer(server); err != nil {
@@ -96,7 +96,7 @@ func dispatch(ctx context.Context, command string, args []string) (any, error) {
 	case "purge":
 		return purge(ctx, server)
 	case "deployment":
-		versioning, err := server.replica().ReadVersioning(ctx)
+		versioning, err := server.openReplica().ReadVersioning(ctx)
 		return synthetic.Deployment{Versioning: versioning, Others: server.others}, err
 	case "provoke":
 		return provoke(ctx, server, *step)
@@ -108,9 +108,9 @@ func dispatch(ctx context.Context, command string, args []string) (any, error) {
 	return nil, fmt.Errorf("no command %q", command)
 }
 
-// drillsOnly refuses a server whose replica is not a drill's own prefix in a bucket: the agent writes, waits on,
+// checkDrillsOnly refuses a server whose replica is not a drill's own prefix in a bucket: the agent writes, waits on,
 // checks and purges a drill's copy, never the serving machine's.
-func drillsOnly(r config.Replica) error {
+func checkDrillsOnly(r config.Replica) error {
 	if r.Bucket == "" || !strings.HasPrefix(r.Prefix, synthetic.Prefix) {
 		return fmt.Errorf("refusing a server whose replica is %s: only a bucket prefix starting %q is a drill's", r,
 			synthetic.Prefix)
@@ -119,7 +119,7 @@ func drillsOnly(r config.Replica) error {
 }
 
 func verify(ctx context.Context, s server, run synthetic.Run) (synthetic.VerifyAnswer, error) {
-	keys, err := s.replica().ListKeys(ctx)
+	keys, err := s.openReplica().ListKeys(ctx)
 	if err != nil {
 		return synthetic.VerifyAnswer{}, err
 	}
@@ -127,7 +127,7 @@ func verify(ctx context.Context, s server, run synthetic.Run) (synthetic.VerifyA
 	if err != nil {
 		return synthetic.VerifyAnswer{}, err
 	}
-	v.Memory, err = s.memory()
+	v.Memory, err = s.readMemory()
 	return v, err
 }
 
@@ -136,7 +136,7 @@ const removers = 16
 
 // purge removes every key under the server's prefix, a drill's, then lists the prefix again.
 func purge(ctx context.Context, s server) (synthetic.Purged, error) {
-	copies := s.replica()
+	copies := s.openReplica()
 	keys, err := copies.ListKeys(ctx)
 	if err != nil {
 		return synthetic.Purged{}, err
@@ -179,8 +179,8 @@ func runsServer(pid int) bool {
 	return err == nil && exe == "/server"
 }
 
-// status reads process pid's /proc/<pid>/status: each field's value by its name, its runs of space made one.
-func status(pid int) (map[string]string, error) {
+// readStatus reads process pid's /proc/<pid>/status: each field's value by its name, its runs of space made one.
+func readStatus(pid int) (map[string]string, error) {
 	text, err := os.ReadFile(fmt.Sprintf("/proc/%d/status", pid))
 	fields := map[string]string{}
 	for line := range strings.Lines(string(text)) {
@@ -191,11 +191,11 @@ func status(pid int) (map[string]string, error) {
 	return fields, err
 }
 
-// process reads how the server runs from /proc/<pid>/status and limits, and checks the entries of its data directory.
-// The kernel makes /proc/<pid>'s files root's while the process is not dumpable, whoever it runs as, so status's owner
-// says whether it is: root's while no uid of the process is.
-func (s server) process() (synthetic.Process, error) {
-	fields, err := status(s.pid)
+// readProcess reads how the server runs from /proc/<pid>/status and limits, and checks the entries of its data
+// directory. The kernel makes /proc/<pid>'s files root's while the process is not dumpable, whoever it runs as, so
+// status's owner says whether it is: root's while no uid of the process is.
+func (s server) readProcess() (synthetic.Process, error) {
+	fields, err := readStatus(s.pid)
 	limits, limitsErr := os.ReadFile(fmt.Sprintf("/proc/%d/limits", s.pid))
 	statusFile, statErr := os.Stat(fmt.Sprintf("/proc/%d/status", s.pid))
 	p := synthetic.Process{
@@ -228,17 +228,17 @@ func (s server) process() (synthetic.Process, error) {
 	return p, errors.Join(err, limitsErr, statErr, walkErr)
 }
 
-func (s server) replica() *replica.Replica {
+func (s server) openReplica() *replica.Replica {
 	return replica.New(s.config.Replica, s.config.DataDir, logging.New(io.Discard))
 }
 
-func (s server) memory() (synthetic.Memory, error) {
-	fields, err := status(s.pid)
+func (s server) readMemory() (synthetic.Memory, error) {
+	fields, err := readStatus(s.pid)
 	return synthetic.Memory{RSS: fields["VmRSS"], Peak: fields["VmHWM"]}, err
 }
 
-// volume reads the /proc/mounts line of the server's data directory and the kernel's release.
-func (s server) volume() (synthetic.Volume, error) {
+// readVolume reads the /proc/mounts line of the server's data directory and the kernel's release.
+func (s server) readVolume() (synthetic.Volume, error) {
 	mounts, err := os.ReadFile("/proc/mounts")
 	release, releaseErr := os.ReadFile("/proc/sys/kernel/osrelease")
 	v := synthetic.Volume{Kernel: strings.TrimSpace(string(release))}
@@ -262,7 +262,7 @@ func findServer() (server, error) {
 		if _, err := fmt.Sscan(e.Name(), &pid); err != nil || !runsServer(pid) {
 			continue
 		}
-		fields, err := status(pid)
+		fields, err := readStatus(pid)
 		if _, scanErr := fmt.Sscan(fields["PPid"], &monitor); err != nil || scanErr != nil || !runsServer(monitor) {
 			continue
 		}
@@ -287,15 +287,15 @@ func findServer() (server, error) {
 				s.others = append(s.others, name)
 			}
 		}
-		s.uid, s.gid, err = ids(pid)
+		s.uid, s.gid, err = readIDs(pid)
 		return s, err
 	}
 	return server{}, errors.New("no /server process under its monitor: is the server running?")
 }
 
-// ids reads process pid's real uid and gid from its status.
-func ids(pid int) (uid, gid int, err error) {
-	fields, err := status(pid)
+// readIDs reads process pid's real uid and gid from its status.
+func readIDs(pid int) (uid, gid int, err error) {
+	fields, err := readStatus(pid)
 	if err != nil {
 		return 0, 0, err
 	}

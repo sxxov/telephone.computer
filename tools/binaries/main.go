@@ -75,7 +75,7 @@ const (
 	walMagicBig        = "\x37\x7f\x06\x83"    // a SQLite write-ahead log's, big-endian checksums: lib.WAL_MAGIC | 1
 )
 
-// listBothOrders is a format of each of magics, in big- and little-endian byte order.
+// listBothOrders returns a format of each of magics, in big- and little-endian byte order.
 func listBothOrders(name string, magics ...uint32) []Format {
 	var formats []Format
 	for _, magic := range magics {
@@ -91,11 +91,11 @@ func listBothOrders(name string, magics ...uint32) []Format {
 func isPE(file io.ReaderAt) (bool, error) {
 	var offset [4]byte
 	if _, err := file.ReadAt(offset[:], peOffset); err != nil {
-		return false, ended(err)
+		return false, checkEnded(err)
 	}
 	var signature [len(peSignature)]byte
 	if _, err := file.ReadAt(signature[:], int64(binary.LittleEndian.Uint32(offset[:]))); err != nil {
-		return false, ended(err)
+		return false, checkEnded(err)
 	}
 	return string(signature[:]) == peSignature, nil
 }
@@ -192,7 +192,7 @@ func match(file io.ReaderAt) (string, error) {
 	}
 	head := make([]byte, size)
 	n, err := file.ReadAt(head, 0)
-	if err := ended(err); err != nil {
+	if err := checkEnded(err); err != nil {
 		return "", err
 	}
 	for _, format := range Formats {
@@ -213,8 +213,8 @@ func match(file io.ReaderAt) (string, error) {
 	return "", nil
 }
 
-// ended is err, or nil when it says only that the file ended before the bytes read.
-func ended(err error) error {
+// checkEnded returns err, or nil when it says only that the file ended before the bytes read.
+func checkEnded(err error) error {
 	if errors.Is(err, io.EOF) {
 		return nil
 	}

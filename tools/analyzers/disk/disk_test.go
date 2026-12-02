@@ -57,7 +57,7 @@ func TestNoDiskOnExportData(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			found, err := driver.Run(fixture.PrepareListed(t, filepath.Join("testdata", "exported")), driver.FixtureEnv("-mod=mod"),
+			found, err := driver.Run(fixture.PrepareListed(t, filepath.Join("testdata", "exported")), driver.MakeFixtureEnv("-mod=mod"),
 				[]*analysis.Analyzer{disk.Analyzer}, c.pattern)
 			if err != nil {
 				t.Fatal(err)

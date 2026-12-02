@@ -67,7 +67,7 @@ func TestTheCheckReadsNoPatchedCopy(t *testing.T) {
 		"third_party/gen/example.com/up/README.md": "[gone](gone.md)\n",
 	})
 	fixture.Write(t, repo.Dir, map[string]string{"untracked.md": "a note\n"})
-	if files, err := markdown(repo.Dir); err != nil || !slices.Equal(files, []string{"guide/one.md", "readme.md"}) {
+	if files, err := listMarkdown(repo.Dir); err != nil || !slices.Equal(files, []string{"guide/one.md", "readme.md"}) {
 		t.Fatalf("markdown = %v, %v; want ours alone, tracked", files, err)
 	}
 }

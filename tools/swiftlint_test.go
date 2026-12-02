@@ -22,7 +22,7 @@ import (
 
 // swiftLintConfig is the iOS app's SwiftLint configuration, which a fixture is linted beside, by its path from the
 // repository's root (fixture.FindOutside). Its custom rules are in its child configuration, swiftlint.ConfigPath, which
-// `mise run gen` writes and swiftLint copies beside it.
+// `mise run gen` writes and runSwiftLint copies beside it.
 const swiftLintConfig = "ios/.swiftlint.yml"
 
 // The SwiftLint configuration, ios/.swiftlint.yml, reports each literal and system style in testdata/swiftlint's
@@ -35,7 +35,7 @@ const swiftLintConfig = "ios/.swiftlint.yml"
 func TestSwiftLintRulesOnTheFixture(t *testing.T) {
 	t.Parallel()
 	config := fixture.FindOutside(t, swiftLintConfig)
-	fixture.Lint(t, filepath.Join("testdata", "swiftlint"), driver.SlashMark, []string{config}, swiftLint(t))
+	fixture.Lint(t, filepath.Join("testdata", "swiftlint"), driver.SlashMark, []string{config}, runSwiftLint(t))
 }
 
 // Every system colour and text style a design token may name on iOS (tools/codegen/tokens) is one the configuration
@@ -54,7 +54,7 @@ func TestSwiftLintBansWhatTheTokensName(t *testing.T) {
 	b.WriteString("}\n")
 	dir := t.TempDir()
 	fixture.Write(t, dir, map[string]string{"Packages/Features/Chats/Names.swift": b.String()})
-	fixture.Lint(t, dir, driver.SlashMark, []string{fixture.FindOutside(t, swiftLintConfig)}, swiftLint(t))
+	fixture.Lint(t, dir, driver.SlashMark, []string{fixture.FindOutside(t, swiftLintConfig)}, runSwiftLint(t))
 }
 
 // The configuration writes no custom rule of its own and reads the generated ones as its child, so every custom rule
@@ -65,17 +65,17 @@ func TestSwiftLintTakesItsCustomRulesFromTheGenerator(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, problem := range ownRules(t, config) {
+	for _, problem := range listOwnRules(t, config) {
 		t.Errorf("%s: %s", swiftLintConfig, problem)
 	}
 	bad := "custom_rules:\n  mine:\n    regex: print\nchild_config: rules.yml\n"
-	if got := ownRules(t, []byte(bad)); len(got) != 2 {
+	if got := listOwnRules(t, []byte(bad)); len(got) != 2 {
 		t.Errorf("a configuration with rules of its own and another child has problems %q, want two", got)
 	}
 }
 
-// ownRules lists how a SwiftLint configuration strays from taking its custom rules from swiftlint.ConfigPath alone.
-func ownRules(t *testing.T, config []byte) []string {
+// listOwnRules lists how a SwiftLint configuration strays from taking its custom rules from swiftlint.ConfigPath alone.
+func listOwnRules(t *testing.T, config []byte) []string {
 	t.Helper()
 	var doc struct {
 		Custom map[string]any `yaml:"custom_rules"`
@@ -98,9 +98,9 @@ func ownRules(t *testing.T, config []byte) []string {
 	return problems
 }
 
-// swiftLint lints a folder as check:swiftlint does, with the generated custom rules where the configuration reads them,
-// and returns its findings, each file relative to the folder.
-func swiftLint(t *testing.T) func(dir string) ([]baselines.Finding, error) {
+// runSwiftLint lints a folder as check:swiftlint does, with the generated custom rules where the configuration reads
+// them, and returns its findings, each file relative to the folder.
+func runSwiftLint(t *testing.T) func(dir string) ([]baselines.Finding, error) {
 	t.Helper()
 	if !command.IsInstalled("swiftlint") {
 		t.Fatal("swiftlint is not on PATH; run the tests through mise")

@@ -56,18 +56,18 @@ type Options struct {
 // code: 0 when every finding is in the baseline and no entry is stale, 1 when not, 2 when the check could not run.
 func (c Check) Run(root string, patterns []string, opts Options, stdout, stderr io.Writer) int {
 	if len(patterns) == 0 {
-		modules, err := workspace.Of(root, c.Workspace)
+		modules, err := workspace.ReadModules(root, c.Workspace)
 		if err != nil {
 			return c.fail(stderr, err)
 		}
-		patterns = workspace.Patterns(modules)
+		patterns = workspace.ListPatterns(modules)
 	}
 	if opts.DryRun {
 		for _, analyzer := range c.Analyzers {
 			_, _ = fmt.Fprintf(stdout, "rule %s: %s\n", analyzer.Name, cutFirstLine(analyzer.Doc))
 		}
 		_, _ = fmt.Fprintf(stdout, "patterns %s, tests included; baseline %s\n", strings.Join(patterns, " "), c.Baseline)
-		for _, build := range workspace.Builds(c.Configurations, patterns) {
+		for _, build := range workspace.ListBuilds(c.Configurations, patterns) {
 			_, _ = fmt.Fprintf(stdout, "build %s [%s] over %s\n", build.Name, strings.Join(build.Env, " "),
 				strings.Join(build.Patterns, " "))
 		}
@@ -125,7 +125,7 @@ func (c Check) Collect(root string, patterns []string) ([]string, []baselines.Fi
 		if err != nil {
 			return nil, nil, err
 		}
-		builds := workspace.Builds(c.Configurations, patterns, workspace.Env(gowork))
+		builds := workspace.ListBuilds(c.Configurations, patterns, workspace.FormatEnv(gowork))
 		found, err = MergeAcross(builds, func(build workspace.Build) ([]baselines.Finding, error) {
 			return driver.Run(dir, build.Env, c.Analyzers, build.Patterns...)
 		})

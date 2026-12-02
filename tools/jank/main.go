@@ -46,5 +46,5 @@ func run(ctx context.Context, dir, serial string, runner command.Runner, args []
 		_, _ = fmt.Fprintln(stderr, "jank: takes no arguments, only flags:", flags.Args())
 		return 2
 	}
-	return h.Do(ctx)
+	return h.RunTests(ctx)
 }

@@ -14,7 +14,7 @@ import (
 // compiles, and once in a file both builds compile.
 func TestBuilds(t *testing.T) {
 	t.Parallel()
-	patterns := workspace.Patterns([]string{"server"}) // the fixture's go.work
+	patterns := workspace.ListPatterns([]string{"server"}) // the fixture's go.work
 	fixture.Lint(t, filepath.Join("testdata", "builds"), driver.SlashMark, nil,
 		func(dir string) ([]baselines.Finding, error) {
 			_, found, err := check.Collect(dir, patterns)

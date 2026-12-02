@@ -41,7 +41,7 @@ func run(check bool) (err error) {
 	if err := generate(fresh); err != nil {
 		return err
 	}
-	have, err := genFiles()
+	have, err := listGenFiles()
 	if err != nil {
 		return err
 	}
@@ -75,7 +75,7 @@ func generate(dir string) (err error) {
 	}
 	defer func() { err = errors.Join(err, os.RemoveAll(bin)) }()
 	plugin := filepath.Join(bin, "protoc-gen-telephone")
-	if err := command.Run(context.Background(), shown(""), "go", "build", "-o", plugin, "./tools/codegen"); err != nil {
+	if err := command.Run(context.Background(), makeShownSpec(""), "go", "build", "-o", plugin, "./tools/codegen"); err != nil {
 		return err
 	}
 	path := "PATH=" + bin + string(os.PathListSeparator) + os.Getenv("PATH")
@@ -84,14 +84,14 @@ func generate(dir string) (err error) {
 		if dir != "" {
 			args = append(args, "--output", dir)
 		}
-		if err := command.Run(context.Background(), shown("", path), "buf", args...); err != nil {
+		if err := command.Run(context.Background(), makeShownSpec("", path), "buf", args...); err != nil {
 			return err
 		}
 	}
 	if dir == "" {
-		err = command.Run(context.Background(), shown(""), "sqlc", "generate")
+		err = command.Run(context.Background(), makeShownSpec(""), "sqlc", "generate")
 	} else {
-		err = sqlcInto(dir)
+		err = runSQLC(dir)
 	}
 	if err != nil {
 		return err
@@ -99,7 +99,7 @@ func generate(dir string) (err error) {
 	if err := files.Write(filepath.Join(dir, envExample), []byte(config.FormatExample())); err != nil {
 		return err
 	}
-	if err := tokensInto(dir); err != nil {
+	if err := generateTokens(dir); err != nil {
 		return err
 	}
 	if err := writeSwiftlintRules(dir); err != nil {
@@ -108,21 +108,21 @@ func generate(dir string) (err error) {
 	if err := writeKeptNames(dir); err != nil {
 		return err
 	}
-	return patchedInto(dir)
+	return writePatchedModules(dir)
 }
 
 // envExample is the server's environment, every variable server/config reads, generated from config.FormatExample.
 const envExample = "server/config/gen/.env.example"
 
-// sqlcInto runs sqlc with its output rooted at dir. sqlc writes only where sqlc.yaml says, so it runs on a copy of its
+// runSQLC runs sqlc with its output rooted at dir. sqlc writes only where sqlc.yaml says, so it runs on a copy of its
 // inputs (the config and every .sql file outside gen/), and what it writes under gen/ moves into dir.
-func sqlcInto(dir string) (err error) {
+func runSQLC(dir string) (err error) {
 	work, err := os.MkdirTemp("", "generate-sqlc-")
 	if err != nil {
 		return err
 	}
 	defer func() { err = errors.Join(err, os.RemoveAll(work)) }()
-	inputs, err := lsFiles("sqlc.yaml", ":(glob)**/*.sql")
+	inputs, err := runLsFiles("sqlc.yaml", ":(glob)**/*.sql")
 	if err != nil {
 		return err
 	}
@@ -133,7 +133,7 @@ func sqlcInto(dir string) (err error) {
 			}
 		}
 	}
-	if err := command.Run(context.Background(), shown(work), "sqlc", "generate"); err != nil {
+	if err := command.Run(context.Background(), makeShownSpec(work), "sqlc", "generate"); err != nil {
 		return err
 	}
 	return filepath.WalkDir(work, func(p string, d fs.DirEntry, err error) error {
@@ -148,17 +148,17 @@ func sqlcInto(dir string) (err error) {
 	})
 }
 
-// shown is where a generator runs: in dir, or in the tree when dir is empty, with env added to the environment and its
-// output shown.
-func shown(dir string, env ...string) command.Spec {
+// makeShownSpec returns where a generator runs: in dir, or in the tree when dir is empty, with env added to the
+// environment and its output shown.
+func makeShownSpec(dir string, env ...string) command.Spec {
 	return command.Spec{Dir: dir, Env: env, Stdout: os.Stdout, Stderr: os.Stderr}
 }
 
-// genFiles lists the tree's files under any gen/ directory.
-func genFiles() ([]string, error) { return lsFiles(":(glob)**/gen/**") }
+// listGenFiles lists the tree's files under any gen/ directory.
+func listGenFiles() ([]string, error) { return runLsFiles(":(glob)**/gen/**") }
 
-// lsFiles lists the tree's files matching the pathspecs, tracked or not, outside the frozen v1 tree and outside
+// runLsFiles lists the tree's files matching the pathspecs, tracked or not, outside the frozen v1 tree and outside
 // testdata, where analyzers keep stubs of generated packages.
-func lsFiles(pathspecs ...string) ([]string, error) {
+func runLsFiles(pathspecs ...string) ([]string, error) {
 	return git.ListFiles("", append(pathspecs, ":(exclude)packages", git.NoTestdata)...)
 }

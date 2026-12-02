@@ -49,11 +49,11 @@ type Harness struct {
 	Out, Log io.Writer
 }
 
-// Do runs the harness and returns the exit code: 0 when every test of the harness passed, 1 when the build, its read,
-// an install or the harness fails, and 2 when the run is not set up. It deletes every product before the build, so a
-// build that writes one elsewhere leaves none, and the run stops rather than reads or installs an old one; and it
+// RunTests runs the harness and returns the exit code: 0 when every test of the harness passed, 1 when the build, its
+// read, an install or the harness fails, and 2 when the run is not set up. It deletes every product before the build,
+// so a build that writes one elsewhere leaves none, and the run stops rather than reads or installs an old one; and it
 // installs the APKs only once the read passes the build that wrote them.
-func (h Harness) Do(ctx context.Context) int {
+func (h Harness) RunTests(ctx context.Context) int {
 	for name, value := range map[string]string{"-config": h.Config, "-app": h.App, "-test": h.Test, "-id": h.ID,
 		"-results": h.Results} {
 		if value == "" {
@@ -70,7 +70,7 @@ func (h Harness) Do(ctx context.Context) int {
 			return h.fail(2, err.Error())
 		}
 	}
-	if err := h.command(ctx, nil, build...); err != nil {
+	if err := h.runCommand(ctx, nil, build...); err != nil {
 		return h.fail(1, err.Error())
 	}
 	for _, path := range products {
@@ -78,7 +78,7 @@ func (h Harness) Do(ctx context.Context) int {
 			return h.fail(1, "the build wrote no "+path+", so it built the app somewhere else: nothing to read or install")
 		}
 	}
-	if err := h.command(ctx, nil, append(read, h.Config)...); err != nil {
+	if err := h.runCommand(ctx, nil, append(read, h.Config)...); err != nil {
 		return h.fail(1, "tools/https refuses the app's build, so nothing is installed: "+err.Error())
 	}
 	out := fmt.Sprintf(deviceResults, h.ID)
@@ -88,12 +88,12 @@ func (h Harness) Do(ctx context.Context) int {
 		{"shell", "rm", "-rf", out},
 		{"shell", "mkdir", "-p", out},
 	} {
-		if err := h.adb(ctx, nil, args...); err != nil {
+		if err := h.runADB(ctx, nil, args...); err != nil {
 			return h.fail(1, err.Error())
 		}
 	}
 	var listed bytes.Buffer
-	if err := h.adb(ctx, &listed, "shell", "pm", "list", "instrumentation"); err != nil {
+	if err := h.runADB(ctx, &listed, "shell", "pm", "list", "instrumentation"); err != nil {
 		return h.fail(1, err.Error())
 	}
 	component, why := findInstrumentRunner(listed.String(), h.ID)
@@ -108,7 +108,7 @@ func (h Harness) Do(ctx context.Context) int {
 	}
 	instrument = append(instrument, "-e", "additionalTestOutputDir", out, component)
 	var report bytes.Buffer
-	ran := h.adb(ctx, io.MultiWriter(h.Out, &report), instrument...)
+	ran := h.runADB(ctx, io.MultiWriter(h.Out, &report), instrument...)
 	pulled := h.pull(ctx, out)
 	switch {
 	case h.DryRun:
@@ -133,7 +133,7 @@ func (h Harness) pull(ctx context.Context, out string) error {
 			return err
 		}
 	}
-	return h.adb(ctx, nil, "pull", out, h.Results)
+	return h.runADB(ctx, nil, "pull", out, h.Results)
 }
 
 // remove deletes path, a file or a folder, from Dir, unless the run is dry.
@@ -144,13 +144,13 @@ func (h Harness) remove(path string) error {
 	return os.RemoveAll(filepath.Join(h.Dir, path))
 }
 
-// adb runs adb with args on Serial's device.
-func (h Harness) adb(ctx context.Context, stdout io.Writer, args ...string) error {
-	return h.command(ctx, stdout, append([]string{"adb", "-s", h.Serial}, args...)...)
+// runADB runs adb with args on Serial's device.
+func (h Harness) runADB(ctx context.Context, stdout io.Writer, args ...string) error {
+	return h.runCommand(ctx, stdout, append([]string{"adb", "-s", h.Serial}, args...)...)
 }
 
-// command runs words in Dir, its output to stdout, or Log when nil, unless the run is dry.
-func (h Harness) command(ctx context.Context, stdout io.Writer, words ...string) error {
+// runCommand runs words in Dir, its output to stdout, or Log when nil, unless the run is dry.
+func (h Harness) runCommand(ctx context.Context, stdout io.Writer, words ...string) error {
 	h.say(words...)
 	if h.DryRun {
 		return nil

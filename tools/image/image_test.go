@@ -24,7 +24,7 @@ const ignoreFile = "server/Dockerfile.dockerignore"
 // in its go.mod, which reruns the test.
 func listWorkspaceFiles(t *testing.T) []string {
 	t.Helper()
-	modules, err := workspace.Modules(filepath.Dir(fixture.FindOutside(t, "go.work")))
+	modules, err := workspace.ListModules(filepath.Dir(fixture.FindOutside(t, "go.work")))
 	if err != nil {
 		t.Fatal(err)
 	}

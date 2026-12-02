@@ -50,7 +50,7 @@ func TestTheRecorderFixtureFindsTheSameInEitherBuild(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			env := driver.FixtureEnv("-mod=mod", "-tags="+tags) // the tags pick the build type-checked
+			env := driver.MakeFixtureEnv("-mod=mod", "-tags="+tags) // the tags pick the build type-checked
 			findings, err := driver.Run(dir, env, []*analysis.Analyzer{layers.Analyzer}, "./...")
 			if err != nil {
 				t.Fatal(err)

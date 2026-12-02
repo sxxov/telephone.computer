@@ -19,9 +19,9 @@ import (
 // Default is the root's go.work: the v3 workspace, which a check covers unless it names another.
 const Default = "go.work"
 
-// Modules returns the module folders the root's go.work uses, relative to root, slash-separated and without a leading
-// "./".
-func Modules(root string) ([]string, error) { return Of(root, Default) }
+// ListModules returns the module folders the root's go.work uses, relative to root, slash-separated and without a
+// leading "./".
+func ListModules(root string) ([]string, error) { return ReadModules(root, Default) }
 
 // Resolve returns root, and the go.work file at work (slash-separated, relative to root; Default when empty), as the
 // go command sees them: absolute, with symlinks resolved. The go command resolves go.work's folders through symlinks,
@@ -41,12 +41,13 @@ func Resolve(root, work string) (dir, gowork string, err error) {
 // ".work.sum". It keeps work's form, slash-separated or the OS's, relative or absolute.
 func Sum(work string) string { return strings.TrimSuffix(work, ".work") + ".work.sum" }
 
-// Env is the environment entry that makes the go command use the go.work file at gowork, or none when it is "off".
-func Env(gowork string) string { return "GOWORK=" + gowork }
+// FormatEnv returns the environment entry that makes the go command use the go.work file at gowork, or none when it is
+// "off".
+func FormatEnv(gowork string) string { return "GOWORK=" + gowork }
 
-// Of returns the module folders that the go.work file at work (slash-separated, relative to root; Default when empty)
-// uses, relative to root as Modules returns them.
-func Of(root, work string) ([]string, error) {
+// ReadModules returns the module folders that the go.work file at work (slash-separated, relative to root; Default when
+// empty) uses, relative to root as Modules returns them.
+func ReadModules(root, work string) ([]string, error) {
 	work = cmp.Or(work, Default)
 	file := filepath.Join(root, filepath.FromSlash(work))
 	data, err := os.ReadFile(file)
@@ -59,7 +60,7 @@ func Of(root, work string) ([]string, error) {
 	}
 	modules := make([]string, 0, len(parsed.Use))
 	for _, use := range parsed.Use {
-		dir, err := Folder(work, use.Path)
+		dir, err := FindFolder(work, use.Path)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", file, err)
 		}
@@ -71,10 +72,10 @@ func Of(root, work string) ([]string, error) {
 	return modules, nil
 }
 
-// Folder returns the folder that rel names in the go.mod or go.work file at file (slash-separated, relative to the
+// FindFolder returns the folder that rel names in the go.mod or go.work file at file (slash-separated, relative to the
 // root), relative to the root as Modules returns them: rel joined to file's folder. It refuses an absolute rel, and one
 // outside the root, which a copy of the repository would find beside itself.
-func Folder(file, rel string) (string, error) {
+func FindFolder(file, rel string) (string, error) {
 	slashed := filepath.ToSlash(rel)
 	dir := path.Join(path.Dir(file), slashed)
 	if path.IsAbs(slashed) || scope.IsWithin(dir, "..") {
@@ -83,9 +84,9 @@ func Folder(file, rel string) (string, error) {
 	return dir, nil
 }
 
-// Patterns returns one package pattern per module, such as ./core/..., for go list, go vet and golangci-lint. The
+// ListPatterns returns one package pattern per module, such as ./core/..., for go list, go vet and golangci-lint. The
 // workspace root holds no module, so ./... does not work there.
-func Patterns(modules []string) []string {
+func ListPatterns(modules []string) []string {
 	patterns := make([]string, len(modules))
 	for i, module := range modules {
 		patterns[i] = "./" + module + "/..."
@@ -149,11 +150,11 @@ type Build struct {
 	Patterns []string
 }
 
-// Builds returns the build of each configuration over the paths in its modules (Select), its environment after env,
+// ListBuilds returns the build of each configuration over the paths in its modules (Select), its environment after env,
 // skipping a configuration that selects none of them. No configurations is the host's build alone. A configuration's
 // tags join the build tags of the GOFLAGS the build would see otherwise: the last in env and its environment, or else
 // the process's.
-func Builds(configurations []Configuration, paths []string, env ...string) []Build {
+func ListBuilds(configurations []Configuration, paths []string, env ...string) []Build {
 	if configurations == nil {
 		configurations = []Configuration{Host}
 	}
@@ -163,10 +164,10 @@ func Builds(configurations []Configuration, paths []string, env ...string) []Bui
 			buildEnv := slices.Concat(env, c.Env)
 			if len(c.Tags) > 0 {
 				goflags := os.Getenv("GOFLAGS")
-				if set := (Configuration{Env: buildEnv}).Getenv("GOFLAGS"); set != "" {
+				if set := (Configuration{Env: buildEnv}).ReadEnv("GOFLAGS"); set != "" {
 					goflags = set
 				}
-				buildEnv = append(buildEnv, "GOFLAGS="+withTags(goflags, c.Tags))
+				buildEnv = append(buildEnv, "GOFLAGS="+addTags(goflags, c.Tags))
 			}
 			builds = append(builds, Build{Name: c.Name, Env: buildEnv, Patterns: selected})
 		}
@@ -174,9 +175,9 @@ func Builds(configurations []Configuration, paths []string, env ...string) []Bui
 	return builds
 }
 
-// withTags is goflags with tags added to its build tags, where its -tags flag is, or at its end when it has none; its
-// other flags stay as they are.
-func withTags(goflags string, tags []string) string {
+// addTags returns goflags with tags added to its build tags, where its -tags flag is, or at its end when it has none;
+// its other flags stay as they are.
+func addTags(goflags string, tags []string) string {
 	var flags, all []string
 	at := -1
 	for _, flag := range strings.Fields(goflags) {
@@ -207,8 +208,8 @@ func withTags(goflags string, tags []string) string {
 // Wrap names the build in an error its run returned.
 func (b Build) Wrap(err error) error { return fmt.Errorf("the %s build: %w", b.Name, err) }
 
-// Getenv returns the value c's environment gives key, or "" when it gives none.
-func (c Configuration) Getenv(key string) string {
+// ReadEnv returns the value c's environment gives key, or "" when it gives none.
+func (c Configuration) ReadEnv(key string) string {
 	for _, entry := range slices.Backward(c.Env) {
 		if k, value, _ := strings.Cut(entry, "="); k == key {
 			return value
@@ -217,8 +218,8 @@ func (c Configuration) Getenv(key string) string {
 	return ""
 }
 
-// With returns c with env's entries in its environment, each in place of the entry for its key.
-func (c Configuration) With(env ...string) Configuration {
+// Extend returns c with env's entries in its environment, each in place of the entry for its key.
+func (c Configuration) Extend(env ...string) Configuration {
 	out := c
 	out.Env = slices.Clone(c.Env)
 	for _, entry := range env {
@@ -241,7 +242,7 @@ func Expand(args, modules []string) []string {
 		case "{modules}":
 			out = append(out, modules...)
 		case "{patterns}":
-			out = append(out, Patterns(modules)...)
+			out = append(out, ListPatterns(modules)...)
 		default:
 			out = append(out, arg)
 		}
