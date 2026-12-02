@@ -125,7 +125,7 @@ func (l LintFile) CheckTree(files []string) error {
 		for name, rule := range rules {
 			globs := slices.Clone(rule.Paths)
 			for _, x := range rule.Exclude {
-				globs = append(globs, x.Path, x.PathExcept)
+				globs = append(append(globs, x.Path), x.PathExcept...)
 			}
 			for _, g := range globs {
 				if g != "" && !slices.ContainsFunc(files, g.Match) {

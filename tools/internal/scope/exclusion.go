@@ -3,16 +3,17 @@ package scope
 import (
 	"errors"
 	"regexp"
+	"slices"
 
 	"gopkg.in/yaml.v3"
 )
 
-// An Exclusion spares a rule's findings that match all it gives: a file Path matches and PathExcept does not, and
-// whose message Text matches; or, for a Swift rule, a match whose Source does, which tools/lint/swiftlint writes
+// An Exclusion spares a rule's findings that match all it gives: a file Path matches and no glob of PathExcept does,
+// and whose message Text matches; or, for a Swift rule, a match whose Source does, which tools/lint/swiftlint writes
 // into the rule's regex. Why says why.
 type Exclusion struct {
 	Path       Glob          `yaml:"path"`
-	PathExcept Glob          `yaml:"path-except"`
+	PathExcept []Glob        `yaml:"path-except"`
 	Text       ExclusionText `yaml:"text"`
 	Source     string        `yaml:"source"`
 	Why        string        `yaml:"why"`
@@ -25,12 +26,15 @@ func (x Exclusion) check(swift bool) error {
 	switch {
 	case x.Why == "":
 		err = errors.New("has no why")
-	case x.Path == "" && x.PathExcept == "" && x.Text.Regexp == nil && x.Source == "":
+	case x.Path == "" && len(x.PathExcept) == 0 && x.Text.Regexp == nil && x.Source == "":
 		err = errors.New("spares everything: give a path, path-except, text or source")
 	case x.Source != "" && !swift:
 		err = errors.New("has a source, which only a Swift rule reads")
 	}
-	errs := []error{err, x.Path.check(), x.PathExcept.check()}
+	errs := []error{err, x.Path.check()}
+	for _, g := range x.PathExcept {
+		errs = append(errs, g.check())
+	}
 	if x.Source != "" {
 		_, err := regexp.Compile(x.Source)
 		errs = append(errs, err)
@@ -42,7 +46,7 @@ func (x Exclusion) check(swift bool) error {
 // source entry spares nothing here: it is the Swift rule's regex's to spare.
 func (x Exclusion) Spares(file, message string) bool {
 	return x.Source == "" && (x.Path == "" || x.Path.Match(file)) &&
-		(x.PathExcept == "" || !x.PathExcept.Match(file)) &&
+		!slices.ContainsFunc(x.PathExcept, func(g Glob) bool { return g.Match(file) }) &&
 		(x.Text.Regexp == nil || x.Text.MatchString(message))
 }
 

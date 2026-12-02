@@ -49,7 +49,7 @@ analyzers:
     exclude:
       - path: server/llm/llm.go
         why: w
-      - path-except: server/away
+      - path-except: [server/away]
         why: w
     keep:
       - {name: N, path: server/llm/llm.go, why: w}

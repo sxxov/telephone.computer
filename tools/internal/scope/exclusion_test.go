@@ -18,8 +18,8 @@ func TestExclusionSparesWhatMatchesAllItGives(t *testing.T) {
 	}{
 		{"by path", scope.Exclusion{Path: "core/bridge"}, "core/bridge/a.go", "m", true},
 		{"another path", scope.Exclusion{Path: "core/bridge"}, "core/store/a.go", "m", false},
-		{"by path-except", scope.Exclusion{PathExcept: "core"}, "server/a.go", "m", true},
-		{"inside path-except", scope.Exclusion{PathExcept: "core"}, "core/a.go", "m", false},
+		{"by path-except", scope.Exclusion{PathExcept: []scope.Glob{"core"}}, "server/a.go", "m", true},
+		{"inside path-except", scope.Exclusion{PathExcept: []scope.Glob{"core"}}, "core/a.go", "m", false},
 		{"by text", scope.Exclusion{Text: scope.ExclusionText{Regexp: regexp.MustCompile("^a .* b$")}}, "core/a.go", "a word b", true},
 		{"another text", scope.Exclusion{Text: scope.ExclusionText{Regexp: regexp.MustCompile("^a .* b$")}}, "core/a.go", "a word c", false},
 		{"path and text", scope.Exclusion{Path: "core", Text: scope.ExclusionText{Regexp: regexp.MustCompile("b")}}, "server/a.go", "b", false},

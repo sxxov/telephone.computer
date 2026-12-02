@@ -6,8 +6,8 @@
 #
 # A path is slash-separated from the repository's root, and a folder holds what is under it. In a place, a package of
 # ours is its folder (server/llm), and a function is its package's folder and name as go/types writes it
-# (server/llm.encode, (*server/llm.Gateway).post). A rule's paths and an exclude entry's path and path-except are
-# globs: * and ? within one name, ** across folders.
+# (server/llm.encode, (*server/llm.Gateway).post). A rule's paths, an exclude entry's path and each of its path-except
+# are globs: * and ? within one name, ** across folders.
 #
 # Only deliberate exceptions go in exclude and keep, each with its why; only the owner adds to keep. A finding the tree
 # has today is fixed, never listed here (the owner, 2026-11-23). An inline disable stays banned (nosuppress).
@@ -159,10 +159,10 @@ places:
 
   # The paths whose change the security engineer reviews before it merges (proposal 0028), besides the content path
   # and the secret and identifier readers: the types, logging and process hardening that hold custody; the recorder and
-  # its scrubber; the analyzers and walks that enforce custody, and scope, which decides where they read; this file,
-  # which lists custody and who may reveal; and the lockfiles no check verifies, Gradle's verification metadata and
-  # mise's (a go.sum is checked against Go's checksum database). A file named for erasure counts wherever it is
-  # (scope.IsCustodyFile).
+  # its scrubber; the analyzers, arch tests and walks that enforce custody, the list that switches the analyzers on,
+  # and scope, which decides where they read; this file, which lists custody and who may reveal; and the lockfiles no
+  # check verifies, Gradle's verification metadata and mise's (a go.sum is checked against Go's checksum database). A
+  # file named for erasure counts wherever it is (scope.IsCustodyFile).
   custody:
     - shared/sensitive
     - shared/logging
@@ -173,6 +173,9 @@ places:
     - tools/lint/content
     - tools/lint/logging
     - tools/lint/disk
+    - tools/lint/opaque
+    - tools/lint/golangci
+    - tools/internal/rules
     - tools/internal/scope
     - tools/internal/given
     - tools/internal/privacy
@@ -272,8 +275,10 @@ analyzers:
     paths: [tools/lint, tools/internal/scope]
     exclude:
       - path: tools/lint/**/*_test.go
+        path-except: [tools/lint/catalogue/*_test.go, tools/lint/door/*_test.go, tools/lint/image/*_test.go,
+          tools/lint/layout/*_test.go, tools/lint/migrations/*_test.go]
         why: a rule's test names the packages of its testdata and the paths of the fixtures it writes, which no rule
-          reaches
+          reaches; the arch tests over the tree are read, each sparing below only the paths it checks
       - path: tools/internal/scope/*_test.go
         why: scope's tests name the paths of their own lint.yml and testdata, which no rule reaches
       - path: tools/lint/swiftlint
