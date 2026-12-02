@@ -78,9 +78,9 @@ func CountTokens(text string) int {
 	return (ascii+3)/4 + other
 }
 
-// TokensMax is one window's budget of message tokens: about 24,000 tokens of messages is one extraction call with
-// room for the prompt, the context bundle and prior memories, so the server never splits a window and a busier day
-// is cut into more windows.
+// TokensMax is one window's budget of message tokens: that many tokens of messages is one extraction call with room
+// for the prompt, the context bundle and prior memories, so the server never splits a window and a busier day is cut
+// into more windows.
 const TokensMax = 24_000
 
 // MediaBytesMax bounds the media one window carries: the most one file may hold (WindowMedia's data), so the largest
