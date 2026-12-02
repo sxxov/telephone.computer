@@ -17,6 +17,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	"telephone.computer/server"
 	"telephone.computer/server/api"
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	"telephone.computer/server/config"
@@ -51,7 +52,7 @@ func serve(ctx context.Context, env map[string]string, logger *slog.Logger, read
 	if err != nil {
 		return err
 	}
-	return run(ctx, cfg, logger, ready)
+	return server.Run(ctx, cfg, logger, ready)
 }
 
 // The boot migrates every tenant file before it listens: the server is ready only after the last one.
