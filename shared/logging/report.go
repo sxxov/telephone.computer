@@ -5,7 +5,7 @@ import (
 	"slices"
 	"time"
 
-	"telephone.computer/shared/traceback"
+	"telephone.computer/shared/logging/traceback"
 )
 
 // Report is an Error line as an error report keeps it, which is what NF-12 lets leave the machine: when it was logged,

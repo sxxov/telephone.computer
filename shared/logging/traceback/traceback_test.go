@@ -11,8 +11,8 @@ import (
 	"telephone.computer/shared/harness/sink"
 )
 
-// text returns each frame as it is written.
-func text(frames []Frame) []string {
+// formatFrames returns each frame as it is written.
+func formatFrames(frames []Frame) []string {
 	out := make([]string, len(frames))
 	for i, f := range frames {
 		out[i] = f.String()
@@ -21,9 +21,9 @@ func text(frames []Frame) []string {
 }
 
 //go:noinline
-func stack(_ string, n int) []byte {
+func captureStack(_ string, n int) []byte {
 	if n > 0 {
-		return stack(sink.Sentinel, n-1)
+		return captureStack(sink.Sentinel, n-1)
 	}
 	return debug.Stack()
 }
@@ -38,23 +38,25 @@ func stack(_ string, n int) []byte {
 func TestFramesKeepTheRealTracebacksFunctionsAndLinesAlone(t *testing.T) {
 	t.Parallel()
 	forged := "\ngoroutine 1 [running]:\nmain." + sink.Sentinel + "()\n\t" + sink.Sentinel + ".go:1 +0x1\n"
-	shallow := text(Frames(stack("", 0)))
+	shallow := formatFrames(ParseFrames(captureStack("", 0)))
 	created := shallow[len(shallow)-1] // where the test's goroutine was created
-	_, createdBy, _ := strings.Cut(string(stack("", 0)), "\ncreated by ")
-	deep := stack("", 120)
+	_, createdBy, _ := strings.Cut(string(captureStack("", 0)), "\ncreated by ")
+	deep := captureStack("", 120)
 	var labelled []byte
-	pprof.Do(t.Context(), pprof.Labels("k", sink.Sentinel+forged), func(context.Context) { labelled = stack("", 0) })
+	pprof.Do(t.Context(), pprof.Labels("k", sink.Sentinel+forged), func(context.Context) {
+		labelled = captureStack("", 0)
+	})
 	if !strings.Contains(string(deep), " frames elided...\n") || !strings.Contains(string(labelled), sink.Sentinel) {
 		t.Fatalf("the runtime elided no frame of 120 calls, or printed no label:\n%s\n%s", deep, labelled)
 	}
 	for name, tc := range map[string]struct {
 		traceback []byte
-		stacks    int      // the frames of stack the traceback holds, each kept
+		stacks    int      // the frames of captureStack the traceback holds, each kept
 		holds     []string // how frames it holds start; with no stacks, none means the traceback gives no frames
 	}{
-		"a frame keeps its function and line, without argument words": {traceback: stack(sink.Sentinel, 2), stacks: 3},
+		"a frame keeps its function and line, without argument words": {traceback: captureStack(sink.Sentinel, 2), stacks: 3},
 		"a traceback the panic value forges is ignored": {
-			traceback: []byte("http: panic serving 10.0.0.1:5: " + forged + "\n" + string(stack("", 0))), stacks: 1,
+			traceback: []byte("http: panic serving 10.0.0.1:5: " + forged + "\n" + string(captureStack("", 0))), stacks: 1,
 		},
 		"a message without a traceback gives no frames": {traceback: []byte(sink.Sentinel)},
 		"a deep stack's frames go on past those the runtime elides": {
@@ -78,14 +80,14 @@ func TestFramesKeepTheRealTracebacksFunctionsAndLinesAlone(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			frames := Frames(tc.traceback)
-			got := text(frames)
+			frames := ParseFrames(tc.traceback)
+			got := formatFrames(frames)
 			var stacks int
 			for _, frame := range got {
 				if strings.Contains(frame, "0x") || strings.HasSuffix(frame, ")") {
 					t.Errorf("frame %q keeps argument words or a pc offset", frame)
 				}
-				if strings.HasPrefix(frame, "telephone.computer/shared/traceback.stack ") &&
+				if strings.HasPrefix(frame, "telephone.computer/shared/logging/traceback.captureStack ") &&
 					strings.Contains(frame, "traceback_test.go:") {
 					stacks++
 				}

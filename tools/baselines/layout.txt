@@ -67,5 +67,3 @@ rules: mounts sharedowners testsubject
 1 sharedowners shared/gen/routes/v1#core
 1 sharedowners shared/gen/routes/v1#server
 1 testsubject shared/sensitive/err_test.go#
-1 sharedowners shared/traceback#core
-1 sharedowners shared/traceback#server

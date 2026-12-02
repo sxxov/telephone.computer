@@ -829,10 +829,6 @@ rules: analysed boundary bypass climb content disk interceptors layers listed lo
 1 verbs shared/sensitive/sensitive.go#NewErr
 1 verbs shared/sensitive/sensitive.go#Secret.Len
 1 verbs shared/sensitive/sensitive.go#Text.Len
-1 verbs shared/traceback/traceback.go#Frames
-1 verbs shared/traceback/traceback.go#functionOf
-1 verbs shared/traceback/traceback_test.go#stack
-1 verbs shared/traceback/traceback_test.go#text
 1 verbs shared/window/window.go#Key
 1 verbs shared/window/window.go#Sources
 1 verbs shared/window/window.go#Tokens

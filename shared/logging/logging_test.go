@@ -23,8 +23,8 @@ import (
 
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/harness/sink"
+	"telephone.computer/shared/logging/traceback"
 	"telephone.computer/shared/sensitive"
-	"telephone.computer/shared/traceback"
 )
 
 // The tests that log run in a bubble: logging is synchronous, so a line the log never gets fails sink.Clean at
@@ -291,7 +291,7 @@ func TestACrashIsLoggedAsItsFramesAlone(t *testing.T) {
 			t.Fatalf("%d reports, want one", len(r.got))
 		}
 		crash := r.got[0]
-		if want := traceback.Frames(real); crash.Message() != Crashed ||
+		if want := traceback.ParseFrames(real); crash.Message() != Crashed ||
 			crash.Exception() != CrashType || !slices.Equal(crash.Frames(), want) || crash.Transaction() != "" ||
 			len(crash.Tags()) > 0 || len(crash.Extra()) > 0 {
 			t.Errorf("the crash reported %+v, want %q of type %q with the frames %q", crash, Crashed, CrashType, want)

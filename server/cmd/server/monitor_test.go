@@ -104,7 +104,7 @@ func asServer(test string) {
 }
 
 // leaks are what no event holds besides the content: a file as the machine that built the test keeps it, where a
-// frame's file is its import path (traceback.Frames), and a machine word, as the runtime prints an argument, a pc
+// frame's file is its import path (traceback.ParseFrames), and a machine word, as the runtime prints an argument, a pc
 // offset or a register.
 var leaks = []string{`"filename":"/`, "0x"}
 

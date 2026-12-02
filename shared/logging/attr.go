@@ -14,7 +14,7 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 
 	apiv1 "telephone.computer/shared/gen/api/v1"
-	"telephone.computer/shared/traceback"
+	"telephone.computer/shared/logging/traceback"
 )
 
 // Attrs makes the only attributes the logger keeps, one method per key. No method takes a string, bytes, a request, a
@@ -124,10 +124,10 @@ func buildExceptionAttr(name string) slog.Attr {
 // unwinds, as in a deferred recovery, it includes the frames that panicked.
 func (Attrs) Stack() slog.Attr { return buildFramesAttr(debug.Stack()) }
 
-// buildFramesAttr is the attribute of the frames of a traceback as Go prints it (traceback.Frames): Stack's, a
+// buildFramesAttr is the attribute of the frames of a traceback as Go prints it (traceback.ParseFrames): Stack's, a
 // panic net/http recovered (HTTPErrors), or a crash's (Crash).
 func buildFramesAttr(printed []byte) slog.Attr {
-	return attr("frames", slog.AnyValue(traceback.Frames(printed)), asFrames)
+	return attr("frames", slog.AnyValue(traceback.ParseFrames(printed)), asFrames)
 }
 
 // Files is a count of database files.

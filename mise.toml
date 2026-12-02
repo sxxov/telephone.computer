@@ -29,7 +29,7 @@ ANDROID_MIN_SDK = "24"
 # SQLite's FTS5, which message and memory search use (shared/tokenizer), sits behind mattn/go-sqlite3's build tag.
 # -trimpath has every build, `go run` and tests included, print a file as its import path, never where this machine
 # keeps it, under a user's home, as server/Dockerfile's build does: a traceback's frames carry the files to logs and
-# Sentry (shared/traceback), and the core's binds take these flags too.
+# Sentry (shared/logging/traceback), and the core's binds take these flags too.
 GOFLAGS = "-tags=sqlite_fts5 -trimpath"
 # The server an app build talks to: staging-v3. dev:ios and dev:android point it at the local server instead, which
 # dev:android reaches this Mac's loopback for through adb reverse. The core trusts the URL it is given (RFC 8.3), so
