@@ -186,9 +186,7 @@ func (c *Core) probeLogins(ctx context.Context) bool {
 // keeps the connections for its grace, backgroundGrace, ending by then too, so a quick return to the app keeps them;
 // then it disconnects every login and returns. A missing deadline reads as 1970, as Wake's does, so a Background
 // without one disconnects at once. Foreground ends the grace early, and the connections stay; a Background sent
-// before the latest Foreground does nothing, as does one whose deadline passes while it waits for its turn. The
-// outbox's flush, the background uploader that takes pending windows, and the gate that holds SQLite transactions
-// until the next Foreground or Wake, are not built.
+// before the latest Foreground does nothing, as does one whose deadline passes while it waits for its turn.
 func (c *Core) Background(ctx context.Context, req *corev1.BackgroundRequest) (*corev1.BackgroundResponse, error) {
 	ctx, end := c.makePreemptible(ctx, c.countSent(ctx, false), req.GetDeadline().AsTime().Add(-deadlineMargin))
 	defer end()
@@ -219,8 +217,7 @@ func (c *Core) Background(ctx context.Context, req *corev1.BackgroundRequest) (*
 // left: it plans what arrived and uploads what is due, with no live upload waiting for its summary. The pass calls the
 // host and our server, so it runs outside the turn, and no lifecycle call waits on them. Foreground ends a pass at
 // once, and a refresh's connections stay. A Wake sent before the latest Foreground does nothing, as does one whose
-// deadline has passed, or passes while it waits for its turn; a missing deadline reads as 1970. The notification pass
-// is not built.
+// deadline has passed, or passes while it waits for its turn; a missing deadline reads as 1970.
 func (c *Core) Wake(ctx context.Context, req *corev1.WakeRequest) (*corev1.WakeResponse, error) {
 	ctx, end := c.makePreemptible(ctx, c.countSent(ctx, false), req.GetDeadline().AsTime().Add(-deadlineMargin))
 	defer end()
