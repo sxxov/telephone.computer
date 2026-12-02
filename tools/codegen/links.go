@@ -23,8 +23,8 @@ type segment struct {
 	field   *protogen.Field
 }
 
-// deepLinks renders the deep-link functions of every sealed message whose cases carry routes.v1.deep_link.
-func deepLinks(m *protogen.Message, b *strings.Builder, render func(*protogen.Message, []link) string) error {
+// writeDeepLinks renders the deep-link functions of every sealed message whose cases carry routes.v1.deep_link.
+func writeDeepLinks(m *protogen.Message, b *strings.Builder, render func(*protogen.Message, []link) string) error {
 	if !isSealed(m.Desc) {
 		return nil
 	}
@@ -78,8 +78,8 @@ func parseLink(f *protogen.Field, path string) (link, error) {
 	return l, nil
 }
 
-// path renders the link's path as quoted literals joined with escape(field) calls.
-func (l link) path(escape func(*protogen.Field) string) string {
+// formatPath renders the link's path as quoted literals joined with escape(field) calls.
+func (l link) formatPath(escape func(*protogen.Field) string) string {
 	var parts []string
 	literal := ""
 	for _, s := range l.segments {
@@ -107,30 +107,30 @@ func (l link) match(count string) string {
 	return strings.Join(conditions, " && ")
 }
 
-// args are the case's fields as name and segment index, rendered with format.
-func (l link) args(format func(f *protogen.Field, i int) string) string {
-	var args []string
+// formatArgs returns the case's fields as name and segment index, rendered with format.
+func (l link) formatArgs(format func(f *protogen.Field, i int) string) string {
+	var formatArgs []string
 	for i, s := range l.segments {
 		if s.field != nil {
-			args = append(args, format(s.field, i))
+			formatArgs = append(formatArgs, format(s.field, i))
 		}
 	}
-	return strings.Join(args, ", ")
+	return strings.Join(formatArgs, ", ")
 }
 
-func swiftDeepLink(m *protogen.Message, links []link) string {
+func generateSwiftDeepLink(m *protogen.Message, links []link) string {
 	var format, parse strings.Builder
 	for _, l := range links {
-		value := "." + swiftSealedCase(l.field)
+		value := "." + formatSwiftSealedCase(l.field)
 		pattern := "case " + value
 		if !isPayloadless(l.field) {
 			pattern += "(let v)"
-			value += "(.init(" + l.args(func(f *protogen.Field, i int) string {
-				return fmt.Sprintf("%s: s[%d]", swiftName(f.Desc.JSONName()), i)
+			value += "(.init(" + l.formatArgs(func(f *protogen.Field, i int) string {
+				return fmt.Sprintf("%s: s[%d]", formatSwiftName(f.Desc.JSONName()), i)
 			}) + "))"
 		}
-		fmt.Fprintf(&format, "        %s: return %s\n", pattern, l.path(func(f *protogen.Field) string {
-			return "DeepLink.escape(v." + swiftName(f.Desc.JSONName()) + ")"
+		fmt.Fprintf(&format, "        %s: return %s\n", pattern, l.formatPath(func(f *protogen.Field) string {
+			return "DeepLink.escape(v." + formatSwiftName(f.Desc.JSONName()) + ")"
 		}))
 		fmt.Fprintf(&parse, "        if %s { self = %s; return }\n", l.match("s.count"), value)
 	}
@@ -140,7 +140,7 @@ func swiftDeepLink(m *protogen.Message, links []link) string {
 		formatTypeName(m.Desc), format.String(), parse.String())
 }
 
-func kotlinDeepLink(m *protogen.Message, links []link) string {
+func generateKotlinDeepLink(m *protogen.Message, links []link) string {
 	var format, parse strings.Builder
 	name := formatTypeName(m.Desc)
 	for _, l := range links {
@@ -148,12 +148,12 @@ func kotlinDeepLink(m *protogen.Message, links []link) string {
 		pattern, value := t, t
 		if !isPayloadless(l.field) {
 			pattern = "is " + t
-			value += "(" + l.args(func(f *protogen.Field, i int) string {
-				return fmt.Sprintf("%s = s[%d]", kotlinName(f.Desc.JSONName()), i)
+			value += "(" + l.formatArgs(func(f *protogen.Field, i int) string {
+				return fmt.Sprintf("%s = s[%d]", formatKotlinName(f.Desc.JSONName()), i)
 			}) + ")"
 		}
-		fmt.Fprintf(&format, "        %s -> %s\n", pattern, l.path(func(f *protogen.Field) string {
-			return "DeepLink.escape(" + kotlinName(f.Desc.JSONName()) + ")"
+		fmt.Fprintf(&format, "        %s -> %s\n", pattern, l.formatPath(func(f *protogen.Field) string {
+			return "DeepLink.escape(" + formatKotlinName(f.Desc.JSONName()) + ")"
 		}))
 		fmt.Fprintf(&parse, "    if (%s) return %s\n", l.match("s.size"), value)
 	}

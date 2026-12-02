@@ -20,7 +20,7 @@ import (
 func TestAReadLimitIsTheLargerOfTheLargestBinaryAndJSON(t *testing.T) {
 	t.Parallel()
 	md := (&fixturev1.BoundedRequest{}).ProtoReflect().Descriptor()
-	s, err := messageSize(md, map[protoreflect.FullName]bool{})
+	s, err := measureMessage(md, map[protoreflect.FullName]bool{})
 	if err != nil || s != (size{binary: 229, json: 579}) {
 		t.Errorf("BoundedRequest's most = %+v, %v; want 229 as binary and 579 as JSON", s, err)
 	}
@@ -40,8 +40,8 @@ func TestAReadLimitNeedsEveryFieldBounded(t *testing.T) {
 			` service { name: "S" method { name: "Do" input_type: ".t.v1.Req" output_type: ".t.v1.Req" } }`
 	)
 	for _, tc := range []struct{ name, fields, want string }{
-		{"text with no length", field("a", 1, "TYPE_STRING"), "t.v1.Req.a bounds no length"},
-		{"bytes with no length", field("a", 1, "TYPE_BYTES"), "t.v1.Req.a bounds no length"},
+		{"text with no length", formatField("a", 1, "TYPE_STRING"), "t.v1.Req.a bounds no length"},
+		{"bytes with no length", formatField("a", 1, "TYPE_BYTES"), "t.v1.Req.a bounds no length"},
 		{"text bounded by a pattern alone", fmt.Sprintf(ruled, "LABEL_OPTIONAL", `string { pattern: "^a$" }`),
 			"t.v1.Req.a bounds no length"},
 		{"rules that are ignored", fmt.Sprintf(ruled, "LABEL_OPTIONAL", `string { max_len: 4 } ignore: IGNORE_ALWAYS`),
@@ -51,12 +51,12 @@ func TestAReadLimitNeedsEveryFieldBounded(t *testing.T) {
 		{"a message that holds itself", `field { name: "self" json_name: "self" number: 1 label: LABEL_OPTIONAL ` +
 			`type: TYPE_MESSAGE type_name: ".t.v1.Req" }`, "t.v1.Req holds itself"},
 		{"an empty request", "", "2"},
-		{"a number", field("a", 1, "TYPE_UINT32"), "16"}, // {"a":4294967295}
+		{"a number", formatField("a", 1, "TYPE_UINT32"), "16"}, // {"a":4294967295}
 		// {"a":"…"}: 36 runes of six bytes each as JSON, which a decoder that takes escapes reads as the UUID.
 		{"a UUID", fmt.Sprintf(ruled, "LABEL_OPTIONAL", `string { uuid: true }`), "224"},
 		{"a UUID with a longer length", fmt.Sprintf(ruled, "LABEL_OPTIONAL", `string { uuid: true max_len: 64 }`), "224"},
 	} {
-		gen := plugin(t, fmt.Sprintf(request, tc.fields))
+		gen := newPlugin(t, fmt.Sprintf(request, tc.fields))
 		n, err := readLimit(gen.Files[len(gen.Files)-1].Messages[0].Desc)
 		got := strconv.Itoa(n)
 		if err != nil {

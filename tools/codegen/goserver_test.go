@@ -44,9 +44,9 @@ func TestServerRequestFieldsTakeTheTypeTheirSensitivityGives(t *testing.T) {
 		{"UINT32", content, "t.v1.Req.a: a shape check:sensitivity refuses"},
 		{"UINT32", secret, "t.v1.Req.a: a shape check:sensitivity refuses"},
 	} {
-		gen := pluginOf(t, fixture.BuildProto(t, "t.v1", fmt.Sprintf(api, tc.kind), map[string]privacyv1.Sensitivity{"Req.a": tc.level}))
+		gen := buildPlugin(t, fixture.BuildProto(t, "t.v1", fmt.Sprintf(api, tc.kind), map[string]privacyv1.Sensitivity{"Req.a": tc.level}))
 		got := ""
-		if err := writeGoserver(gen, generated(gen), "x/gen"); err != nil {
+		if err := writeGoserver(gen, listGenerated(gen), "x/gen"); err != nil {
 			got = err.Error()
 		}
 		for _, f := range gen.Response().GetFile() {
@@ -57,15 +57,15 @@ func TestServerRequestFieldsTakeTheTypeTheirSensitivityGives(t *testing.T) {
 		}
 	}
 	// An optional message's oneof is protobuf's synthetic one, so the request is refused for what it is.
-	optional := plugin(t, `message_type { name: "Req" `+optionalMessage("a", 1, 0)+` oneof_decl { name: "_a" } }`+
+	optional := newPlugin(t, `message_type { name: "Req" `+formatOptionalMessage("a", 1, 0)+` oneof_decl { name: "_a" } }`+
 		` message_type { name: "N" } service { name: "S" method { name: "Do" input_type: ".t.v1.Req"`+
 		` output_type: ".t.v1.Req" } }`)
-	if err := writeGoserver(optional, generated(optional), "x/gen"); err == nil ||
+	if err := writeGoserver(optional, listGenerated(optional), "x/gen"); err == nil ||
 		!strings.Contains(err.Error(), "optional are not supported in a server request yet") {
 		t.Errorf("got %v for an optional message in a server request, want the optional rule", err)
 	}
-	gen := plugin(t, fmt.Sprintf(api, "UINT32"))
-	if err := writeGoserver(gen, generated(gen), ""); err == nil {
+	gen := newPlugin(t, fmt.Sprintf(api, "UINT32"))
+	if err := writeGoserver(gen, listGenerated(gen), ""); err == nil {
 		t.Error("go-server ran without go_package_prefix")
 	}
 }
@@ -105,9 +105,9 @@ func TestAMethodWithNoSideEffectsTakesNoContentOrIdentifier(t *testing.T) {
 		{"no text, in a message that holds itself", itself, "UINT32", unset, "NO_SIDE_EFFECTS", false},
 		{"content, in a method served over POST only", own, "STRING", content, "IDEMPOTENT", false},
 	} {
-		gen := pluginOf(t, fixture.BuildProto(t, "t.v1", fmt.Sprintf(tc.request+service, tc.kind, tc.idempotency),
+		gen := buildPlugin(t, fixture.BuildProto(t, "t.v1", fmt.Sprintf(tc.request+service, tc.kind, tc.idempotency),
 			map[string]privacyv1.Sensitivity{declares[tc.request]: tc.level}))
-		err := writeGoserver(gen, generated(gen), "x/gen")
+		err := writeGoserver(gen, listGenerated(gen), "x/gen")
 		switch {
 		case tc.refused && (err == nil || !strings.HasPrefix(err.Error(), refusal)):
 			t.Errorf("%s: got %v, want it refused as NO_SIDE_EFFECTS", tc.name, err)

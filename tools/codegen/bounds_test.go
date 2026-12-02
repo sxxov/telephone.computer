@@ -30,28 +30,28 @@ const boundsSchema = `message_type { name: "Note" ` +
 // callers read the schema's number and never copy it. testdata/bounds.txt holds what each language writes.
 func TestEachBoundIsAConstantInEveryLanguage(t *testing.T) {
 	t.Parallel()
-	gen := plugin(t, boundsSchema)
-	goBounds(gen, generated(gen))
+	gen := newPlugin(t, boundsSchema)
+	goBounds(gen, listGenerated(gen))
 	var written strings.Builder
 	written.WriteString("== Go\n")
 	for _, f := range gen.Response().File {
 		written.WriteString(f.GetContent())
 	}
-	note := generated(gen)[0].Messages[0]
+	note := listGenerated(gen)[0].Messages[0]
 	var swiftOut, kotlinOut strings.Builder
 	for _, m := range append([]*protogen.Message{note}, note.Messages...) {
-		swiftBounds(&swiftOut, m)
-		kotlinBounds(&kotlinOut, m, "        ")
+		writeSwiftBounds(&swiftOut, m)
+		writeKotlinBounds(&kotlinOut, m, "        ")
 	}
 	written.WriteString("== Swift\n" + swiftOut.String() + "== Kotlin\n" + kotlinOut.String())
 	golden.Check(t, "testdata/bounds.txt", []byte(written.String()))
 
 	// Each app's file holds its bounds: Swift's in an extension of the struct, Kotlin's in the companion object.
-	apps := plugin(t, boundsSchema)
-	if err := emit(apps, generated(apps), swift{}); err != nil {
+	apps := newPlugin(t, boundsSchema)
+	if err := emit(apps, listGenerated(apps), swift{}); err != nil {
 		t.Fatal(err)
 	}
-	if err := emit(apps, generated(apps), kotlin{pkg: "p"}); err != nil {
+	if err := emit(apps, listGenerated(apps), kotlin{pkg: "p"}); err != nil {
 		t.Fatal(err)
 	}
 	out := map[string]string{}
@@ -71,13 +71,13 @@ func TestEachBoundIsAConstantInEveryLanguage(t *testing.T) {
 // Kotlin's Int and Long are signed, so a bound an unsigned field states past them fails Kotlin's output, naming it.
 func TestKotlinRefusesABoundItsTypeCannotHold(t *testing.T) {
 	t.Parallel()
-	gen := plugin(t, `message_type { name: "M" field { name: "n" json_name: "n" number: 1 label: LABEL_OPTIONAL`+
+	gen := newPlugin(t, `message_type { name: "M" field { name: "n" json_name: "n" number: 1 label: LABEL_OPTIONAL`+
 		` type: TYPE_UINT32 options { [buf.validate.field] { uint32 { lte: 4294967295 } } } } }`)
-	err := emit(gen, generated(gen), kotlin{pkg: "p"})
+	err := emit(gen, listGenerated(gen), kotlin{pkg: "p"})
 	if want := "t.v1.M.n: its uint32.lte, 4294967295, is past Kotlin's Int"; err == nil || err.Error() != want {
 		t.Errorf("kotlin: %v; want %q", err, want)
 	}
-	if err := emit(gen, generated(gen), swift{}); err != nil {
+	if err := emit(gen, listGenerated(gen), swift{}); err != nil {
 		t.Errorf("swift: %v; want UInt32 to hold it", err)
 	}
 }
@@ -91,8 +91,8 @@ func TestATimestampsRangeIsNoBound(t *testing.T) {
 		rules); err != nil {
 		t.Fatal(err)
 	}
-	bounds := ruleBounds(nil, rules, "", "")
-	if len(bounds) != 1 || bounds[0].rule != "max_items" || bounds[0].literal() != "2" {
+	bounds := collectRuleBounds(nil, rules, "", "")
+	if len(bounds) != 1 || bounds[0].rule != "max_items" || bounds[0].formatLiteral() != "2" {
 		t.Errorf("bounds = %+v; want only repeated.max_items, 2", bounds)
 	}
 }

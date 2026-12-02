@@ -13,7 +13,7 @@ func writeSwiftlintRules(dir string) error {
 	if err != nil {
 		return err
 	}
-	config, err := swiftlint.Config(rules)
+	config, err := swiftlint.BuildConfig(rules)
 	if err != nil {
 		return err
 	}

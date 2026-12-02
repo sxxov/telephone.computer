@@ -25,8 +25,8 @@ var errShape = errors.New("a shape check:sensitivity refuses, so the server pack
 // writeGoserver writes the server's side of each server API, in a package beside its Connect code: per service, the
 // interface its handlers implement, whose requests are plain structs with content and secrets in shared/sensitive
 // types, and the Connect handler that converts each request before a handler sees it, with codecs whose errors quote
-// nothing (serverCodecs) and each call's read limit from its schema's bounds (serverLimits). A method with no side
-// effects may take no field that may not print (unfitForURL). prefix is the output directory's import path.
+// nothing (writeServerCodecs) and each call's read limit from its schema's bounds (writeServerLimits). A method with no
+// side effects may take no field that may not print (isUnfitForURL). prefix is the output directory's import path.
 func writeGoserver(gen *protogen.Plugin, files []*protogen.File, prefix string) error {
 	if prefix == "" {
 		return errors.New("go-server needs go_package_prefix, the import path of its output directory")
@@ -43,17 +43,17 @@ func writeGoserver(gen *protogen.Plugin, files []*protogen.File, prefix string) 
 		if packages[dir] == nil {
 			packages[dir] = &goserverPackage{dir: dir, path: pkg, name: string(f.GoPackageName) + scope.ServerSuffix}
 			order = append(order, packages[dir])
-			serverCodecs(gen.NewGeneratedFile(dir+"/codecs.codegen.go", pkg), packages[dir].name)
+			writeServerCodecs(gen.NewGeneratedFile(dir+"/codecs.codegen.go", pkg), packages[dir].name)
 		}
 		s.g = gen.NewGeneratedFile(dir+"/"+path.Base(f.GeneratedFilenamePrefix)+".server.go", pkg)
 		s.pkg = packages[dir]
 		s.connect = protogen.GoImportPath(string(f.GoImportPath) + "/" + string(f.GoPackageName) + scope.ConnectSuffix)
-		if err := s.file(f); err != nil {
+		if err := s.generateServerFile(f); err != nil {
 			return err
 		}
 	}
 	for _, p := range order {
-		serverLimits(gen.NewGeneratedFile(p.dir+"/limits.codegen.go", p.path), p)
+		writeServerLimits(gen.NewGeneratedFile(p.dir+"/limits.codegen.go", p.path), p)
 	}
 	return nil
 }
@@ -81,7 +81,7 @@ type goserverCall struct {
 	unbounded error
 }
 
-func (s *server) file(f *protogen.File) error {
+func (s *server) generateServerFile(f *protogen.File) error {
 	g := s.g
 	g.P(formatHeader("//"))
 	g.P("// Source: ", f.Desc.Path())
@@ -104,7 +104,7 @@ func (s *server) file(f *protogen.File) error {
 			}
 			// Connect serves a method with no side effects over GET too, with the request in the URL.
 			level := m.Desc.Options().(*descriptorpb.MethodOptions).GetIdempotencyLevel()
-			if level == descriptorpb.MethodOptions_NO_SIDE_EFFECTS && unfitForURL(m.Input) {
+			if level == descriptorpb.MethodOptions_NO_SIDE_EFFECTS && isUnfitForURL(m.Input) {
 				return fmt.Errorf("%s: its request holds content, a secret or an identifier, so it may not be "+
 					"NO_SIDE_EFFECTS: Connect would serve it over GET, with the request in the URL, which proxy and "+
 					"access logs record; declare it IDEMPOTENT", m.Desc.FullName())
@@ -137,15 +137,15 @@ func (s *server) file(f *protogen.File) error {
 		}
 	}
 	for _, m := range requests {
-		if err := s.request(m); err != nil {
+		if err := s.generateRequest(m); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// request writes a request message's struct and its converter, then those of the messages it holds.
-func (s *server) request(m *protogen.Message) error {
+// generateRequest writes a request message's struct and its converter, then those of the messages it holds.
+func (s *server) generateRequest(m *protogen.Message) error {
 	if s.seen[m] {
 		return nil
 	}
@@ -158,7 +158,7 @@ func (s *server) request(m *protogen.Message) error {
 	var fields, sets, loops []any
 	var nested []*protogen.Message
 	for _, f := range m.Fields {
-		t, value, err := s.field(f)
+		t, value, err := s.generateField(f)
 		if err != nil {
 			return fmt.Errorf("%s: %w", f.Desc.FullName(), err)
 		}
@@ -192,15 +192,15 @@ func (s *server) request(m *protogen.Message) error {
 	}
 	g.P("}")
 	for _, n := range nested {
-		if err := s.request(n); err != nil {
+		if err := s.generateRequest(n); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// field returns a request field's Go type and the expression that converts one value, v for a list's element.
-func (s *server) field(f *protogen.Field) (t []any, value []any, err error) {
+// generateField returns a request field's Go type and the expression that converts one value, v for a list's element.
+func (s *server) generateField(f *protogen.Field) (t []any, value []any, err error) {
 	get := []any{"m.Get", f.GoName, "()"}
 	if f.Desc.IsList() {
 		get = []any{"v"}
@@ -244,10 +244,10 @@ func (s *server) field(f *protogen.Field) (t []any, value []any, err error) {
 	return nil, nil, fmt.Errorf("%s is not supported in a server request", kind)
 }
 
-// unfitForURL says whether a request may not travel in a URL, which proxy and access logs record: it holds a field
+// isUnfitForURL reports whether a request may not travel in a URL, which proxy and access logs record: it holds a field
 // that is not privacy.IsPrintable, one that declares any level but NONE or holds text and declares nothing, in its own
 // fields or in any message it holds. Only the allowlisted logger may write an identifier.
-func unfitForURL(m *protogen.Message) bool {
+func isUnfitForURL(m *protogen.Message) bool {
 	return privacy.Find(m.Desc, func(fd protoreflect.FieldDescriptor) bool { return !privacy.IsPrintable(fd) }) != nil
 }
 
@@ -257,10 +257,10 @@ var goScalars = map[protoreflect.Kind]string{
 	protoreflect.FloatKind: "float32", protoreflect.DoubleKind: "float64",
 }
 
-// serverCodecs writes, once per server package, the codecs its handlers install in place of Connect's own: they decode
-// alike, binary and JSON, but a request that does not decode fails with one fixed error. Connect's own codecs quote the
-// request in theirs, which reaches the response and any log of it, and a request may hold content.
-func serverCodecs(g *protogen.GeneratedFile, pkg string) {
+// writeServerCodecs writes, once per server package, the codecs its handlers install in place of Connect's own: they
+// decode alike, binary and JSON, but a request that does not decode fails with one fixed error. Connect's own codecs
+// quote the request in theirs, which reaches the response and any log of it, and a request may hold content.
+func writeServerCodecs(g *protogen.GeneratedFile, pkg string) {
 	// Each method starts by asserting m is a proto message, as Connect's generated code always passes.
 	message := []any{"msg, ok := m.(", goProto.Ident("Message"), ")\nif !ok {\nreturn "}
 	notProto := []any{goFmt.Ident("Errorf"), "(\"%T is not a proto message\", m)\n}"}

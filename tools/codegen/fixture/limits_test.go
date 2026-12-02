@@ -28,9 +28,9 @@ import (
 	"telephone.computer/tools/codegen/fixture/gen/fixture/v1/fixturev1server"
 )
 
-// widest is BoundedRequest at its largest as binary: four-byte runes up to each rune bound, every byte bound full, and
-// negative varints, ten bytes each.
-func widest() *v1.BoundedRequest {
+// makeWidest returns BoundedRequest at its largest as binary: four-byte runes up to each rune bound, every byte bound
+// full, and negative varints, ten bytes each.
+func makeWidest() *v1.BoundedRequest {
 	const r = "\U0001F600" // four bytes
 	return &v1.BoundedRequest{
 		Name: strings.Repeat(r, 8), Code: strings.Repeat("c", 16), Both: r + r + "ab", Blob: make([]byte, 10),
@@ -40,9 +40,9 @@ func widest() *v1.BoundedRequest {
 	}
 }
 
-// longest is BoundedRequest at its longest as JSON: control characters, six bytes each as \u00XX, up to each bound,
-// and the longest numbers, enum name and timestamp protojson writes.
-func longest() *v1.BoundedRequest {
+// makeLongest returns BoundedRequest at its longest as JSON: control characters, six bytes each as \u00XX, up to each
+// bound, and the longest numbers, enum name and timestamp protojson writes.
+func makeLongest() *v1.BoundedRequest {
 	const c = "\x01"
 	return &v1.BoundedRequest{
 		Name: strings.Repeat(c, 8), Code: strings.Repeat(c, 16), Both: strings.Repeat(c, 8), Blob: make([]byte, 10),
@@ -53,8 +53,8 @@ func longest() *v1.BoundedRequest {
 	}
 }
 
-// sized is a request whose binary encoding is n bytes, padded by a field a newer schema might add.
-func sized(n int) (*v1.BoundedRequest, error) {
+// makeSized returns a request whose binary encoding is n bytes, padded by a field a newer schema might add.
+func makeSized(n int) (*v1.BoundedRequest, error) {
 	for pad := n; pad >= 0; pad-- {
 		req := &v1.BoundedRequest{}
 		req.ProtoReflect().SetUnknown(protowire.AppendBytes(protowire.AppendTag(nil, 1000, protowire.BytesType),
@@ -66,8 +66,8 @@ func sized(n int) (*v1.BoundedRequest, error) {
 	return nil, fmt.Errorf("no padded request is %d bytes", n)
 }
 
-// bounded calls Bounded on srv with req.
-func bounded(srv *served, req *v1.BoundedRequest, opts ...connect.ClientOption) error {
+// callBounded calls Bounded on srv with req.
+func callBounded(srv *served, req *v1.BoundedRequest, opts ...connect.ClientOption) error {
 	_, err := fixturev1connect.NewEchoServiceClient(srv.Client(), srv.URL, opts...).Bounded(context.Background(), req)
 	return err
 }
@@ -81,11 +81,11 @@ func TestACallReadsNoMoreThanItsSchemaAllows(t *testing.T) {
 	if !ok {
 		t.Fatal("Bounded has no read limit")
 	}
-	binary, err := proto.Marshal(widest())
+	binary, err := proto.Marshal(makeWidest())
 	if err != nil {
 		t.Fatal(err)
 	}
-	json, err := protojson.Marshal(longest())
+	json, err := protojson.Marshal(makeLongest())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,19 +97,19 @@ func TestACallReadsNoMoreThanItsSchemaAllows(t *testing.T) {
 	if len(json) > limit {
 		t.Errorf("the largest request as JSON is %d bytes, over the limit of %d", len(json), limit)
 	}
-	at, err := sized(limit)
+	at, err := makeSized(limit)
 	if err != nil {
 		t.Fatal(err)
 	}
-	over, err := sized(limit + 1)
+	over, err := makeSized(limit + 1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := serve(t, generated)
+	srv := serve(t, mountGenerated)
 	for name, err := range map[string]error{
-		"the largest request as binary":             bounded(srv, widest()),
-		"the largest request as JSON":               bounded(srv, longest(), connect.WithProtoJSON()),
-		fmt.Sprintf("a request of %d bytes", limit): bounded(srv, at),
+		"the largest request as binary":             callBounded(srv, makeWidest()),
+		"the largest request as JSON":               callBounded(srv, makeLongest(), connect.WithProtoJSON()),
+		fmt.Sprintf("a request of %d bytes", limit): callBounded(srv, at),
 	} {
 		if err != nil {
 			t.Errorf("%s: %v, want it read", name, err)
@@ -121,8 +121,8 @@ func TestACallReadsNoMoreThanItsSchemaAllows(t *testing.T) {
 	for name, opts := range map[string][]connect.HandlerOption{
 		"its own options": nil, "a looser limit": {connect.WithReadMaxBytes(2 * limit)},
 	} {
-		srv := serve(t, generated, opts...)
-		if err := bounded(srv, over); connect.CodeOf(err) != connect.CodeResourceExhausted {
+		srv := serve(t, mountGenerated, opts...)
+		if err := callBounded(srv, over); connect.CodeOf(err) != connect.CodeResourceExhausted {
 			t.Errorf("served with %s, a request of %d bytes: %v, want ResourceExhausted", name, limit+1, err)
 		}
 		if n := srv.intercepted.Load(); n != 0 {

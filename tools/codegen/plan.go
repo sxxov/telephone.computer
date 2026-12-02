@@ -125,7 +125,7 @@ func goPlanAccessors(g *protogen.GeneratedFile, pkg protogen.GoPackageName, e *p
 	g.P("}")
 }
 
-func swiftPlanAccessors(b *strings.Builder, e *protogen.Enum, facts map[*protogen.EnumValue]planFact) {
+func writeSwiftPlanAccessors(b *strings.Builder, e *protogen.Enum, facts map[*protogen.EnumValue]planFact) {
 	fmt.Fprintf(b, "\nextension %s {\n", e.Desc.Name())
 	b.WriteString(`    /// Members the plan allows, including the owner. Zero means no fixed seat limit.
     public var seats: Int { facts.seats }
@@ -141,7 +141,7 @@ func swiftPlanAccessors(b *strings.Builder, e *protogen.Enum, facts map[*protoge
 `)
 	for _, v := range listCases(e) {
 		f := facts[v]
-		name := swiftCase(string(e.Desc.Name()), lowerCamel(formatCaseName(e, v)))
+		name := formatSwiftCase(string(e.Desc.Name()), lowerCamel(formatCaseName(e, v)))
 		fmt.Fprintf(b, "        case .%s: return (%d, %d, %t)\n", name, f.seats, f.monthlyMemorisedMessages, f.soldInStores)
 	}
 	b.WriteString("        }\n    }\n}\n")

@@ -10,8 +10,8 @@ import (
 
 var out = tokens.Out{Swift: "ios", Android: "android", Package: "computer.telephone.design.system"}
 
-// refused is nil when generating src fails with an error that contains want.
-func refused(src, want string) error {
+// checkRefused returns nil when generating src fails with an error that contains want.
+func checkRefused(src, want string) error {
 	_, err := tokens.Generate("t.yaml", []byte(src), out)
 	if err == nil || !strings.Contains(err.Error(), want) {
 		return fmt.Errorf("err = %v, want it to contain %q", err, want)
@@ -24,7 +24,7 @@ func run(t *testing.T, cases map[string]struct{ src, want string }) {
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			if err := refused(tc.src, tc.want); err != nil {
+			if err := checkRefused(tc.src, tc.want); err != nil {
 				t.Error(err)
 			}
 		})

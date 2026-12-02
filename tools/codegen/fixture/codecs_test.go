@@ -70,7 +70,7 @@ func misdial(t *testing.T, srv *served) {
 	}
 }
 
-func generated(opts ...connect.HandlerOption) (string, http.Handler) {
+func mountGenerated(opts ...connect.HandlerOption) (string, http.Handler) {
 	return fixturev1server.NewEchoServiceHandler(echo{}, opts...)
 }
 
@@ -118,7 +118,7 @@ func TestARequestThatDoesNotDecodeFailsWithoutQuotingIt(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			srv := serve(t, generated, connect.WithCodec(quotingJSON{}))
+			srv := serve(t, mountGenerated, connect.WithCodec(quotingJSON{}))
 			status, got := post(t, srv, tc.contentType, tc.body)
 			if status != http.StatusBadRequest || !strings.HasSuffix(got, "\n"+fixed) {
 				t.Errorf("got %d\n%s\nwant %d with the body %s", status, got, http.StatusBadRequest, fixed)
@@ -145,7 +145,7 @@ func TestARequestThatDoesNotDecodeFailsWithoutQuotingIt(t *testing.T) {
 // interceptors.
 func TestJSONDecodesAsConnectsOwnCodecDoes(t *testing.T) {
 	t.Parallel()
-	srv := serve(t, generated, connect.WithCodec(quotingJSON{}))
+	srv := serve(t, mountGenerated, connect.WithCodec(quotingJSON{}))
 	contentTypes := []string{"application/json", "application/json; charset=utf-8"}
 	for _, contentType := range contentTypes {
 		status, got := post(t, srv, contentType, `{"limit": 7, "notAField": 1}`)

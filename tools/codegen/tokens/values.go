@@ -54,13 +54,14 @@ type countValue int
 // shareValue is a part of a whole, as an avatar's initials are of its size: above 0, and at most 1.
 type shareValue float64
 
-// fields reads a mapping's keys: the shape's required ones must be there, and every key must be one of the shape's.
-func fields(n *yaml.Node, s shape) (map[string]*yaml.Node, error) {
+// parseFields reads a mapping's keys: the shape's required ones must be there, and every key must be one of the
+// shape's.
+func parseFields(n *yaml.Node, s shape) (map[string]*yaml.Node, error) {
 	names := s.listKeys()
 	if n.Kind != yaml.MappingNode {
-		return nil, fmt.Errorf("found %s, where a mapping of %s goes", found(n), strings.Join(names, ", "))
+		return nil, fmt.Errorf("found %s, where a mapping of %s goes", describeFound(n), strings.Join(names, ", "))
 	}
-	all, err := entries(n)
+	all, err := listEntries(n)
 	if err != nil {
 		return nil, err
 	}
@@ -81,29 +82,29 @@ func fields(n *yaml.Node, s shape) (map[string]*yaml.Node, error) {
 
 // holds reports whether a node is a mapping with any of the shape's required keys.
 func holds(n *yaml.Node, s shape) bool {
-	return n.Kind == yaml.MappingNode && slices.ContainsFunc(keys(n), func(key string) bool {
+	return n.Kind == yaml.MappingNode && slices.ContainsFunc(listKeys(n), func(key string) bool {
 		return slices.Contains(s.required, key)
 	})
 }
 
-func number(n *yaml.Node) (float64, error) {
+func parseNumber(n *yaml.Node) (float64, error) {
 	if n.Kind != yaml.ScalarNode || (n.Tag != "!!int" && n.Tag != "!!float") {
-		return 0, fmt.Errorf("%s is not a number", found(n))
+		return 0, fmt.Errorf("%s is not a number", describeFound(n))
 	}
 	return strconv.ParseFloat(n.Value, 64)
 }
 
-func positive(n *yaml.Node) (float64, error) {
-	v, err := number(n)
+func parsePositive(n *yaml.Node) (float64, error) {
+	v, err := parseNumber(n)
 	if err == nil && v <= 0 {
 		err = fmt.Errorf("%s is not above 0", n.Value)
 	}
 	return v, err
 }
 
-func oneOf(n *yaml.Node, what string, values []string) (string, error) {
+func parseChoice(n *yaml.Node, what string, values []string) (string, error) {
 	if n.Kind != yaml.ScalarNode || !slices.Contains(values, n.Value) {
-		return "", fmt.Errorf("%s is not %s: one of %s", found(n), what, strings.Join(values, ", "))
+		return "", fmt.Errorf("%s is not %s: one of %s", describeFound(n), what, strings.Join(values, ", "))
 	}
 	return n.Value, nil
 }
@@ -127,21 +128,21 @@ func readColourValue(n *yaml.Node, p platform) (any, error) {
 	if p == android {
 		s = androidColourShape
 	}
-	f, err := fields(n, s)
+	f, err := parseFields(n, s)
 	if err != nil {
 		return nil, err
 	}
 	var c colourValue
-	if c.light, c.dark, err = lightDark(f); err != nil {
+	if c.light, c.dark, err = parseLightDark(f); err != nil {
 		return nil, err
 	}
 	if n := f["contrast"]; n != nil {
-		pair, err := fields(n, contrastShape)
+		pair, err := parseFields(n, contrastShape)
 		if err != nil {
 			return nil, fmt.Errorf("contrast: %w", err)
 		}
 		var both [2]rgbaValue
-		if both[0], both[1], err = lightDark(pair); err != nil {
+		if both[0], both[1], err = parseLightDark(pair); err != nil {
 			return nil, fmt.Errorf("contrast: %w", err)
 		}
 		c.contrast = &both
@@ -157,27 +158,27 @@ func readColourValue(n *yaml.Node, p platform) (any, error) {
 // readSystemColour reads an iOS system colour, which stands alone: it adapts to the appearance and to Increase
 // Contrast by itself, so a value beside it would reach no output.
 func readSystemColour(n *yaml.Node) (any, error) {
-	for _, key := range keys(n) {
+	for _, key := range listKeys(n) {
 		if !slices.Contains(systemColourShape.listKeys(), key) {
 			return nil, fmt.Errorf("%s reaches no output beside a system colour, which adapts to the appearance and to "+
 				"Increase Contrast by itself", key)
 		}
 	}
-	f, err := fields(n, systemColourShape)
+	f, err := parseFields(n, systemColourShape)
 	if err != nil {
 		return nil, err
 	}
-	system, err := oneOf(f["system"], "a system colour", iosSystemColours)
+	system, err := parseChoice(f["system"], "a system colour", iosSystemColours)
 	return colourValue{system: system}, err
 }
 
 // readResource reads the appearances Android's XML takes a colour in, each once.
 func readResource(n *yaml.Node) (resource [2]bool, err error) {
 	if n.Kind != yaml.SequenceNode || len(n.Content) == 0 {
-		return resource, fmt.Errorf("%s names no appearance: write [light], [dark] or [light, dark]", found(n))
+		return resource, fmt.Errorf("%s names no appearance: write [light], [dark] or [light, dark]", describeFound(n))
 	}
 	for _, item := range n.Content {
-		look, err := oneOf(resolve(item), "an appearance", shapeAppearances)
+		look, err := parseChoice(resolve(item), "an appearance", shapeAppearances)
 		if err != nil {
 			return resource, err
 		}
@@ -190,7 +191,7 @@ func readResource(n *yaml.Node) (resource [2]bool, err error) {
 	return resource, nil
 }
 
-func lightDark(f map[string]*yaml.Node) (light, dark rgbaValue, err error) {
+func parseLightDark(f map[string]*yaml.Node) (light, dark rgbaValue, err error) {
 	if light, err = readRGBA(f["light"]); err != nil {
 		return light, dark, fmt.Errorf("light: %w", err)
 	}
@@ -209,9 +210,9 @@ func readRGBA(n *yaml.Node) (rgbaValue, error) {
 		if len(n.Content) != 2 {
 			return rgbaValue{}, errors.New("an opacity is written [colour, alpha]")
 		}
-		a, err := number(resolve(n.Content[1]))
+		a, err := parseNumber(resolve(n.Content[1]))
 		if err != nil || a < 0 || a > 1 {
-			return rgbaValue{}, fmt.Errorf("alpha %s is not from 0 to 1", found(resolve(n.Content[1])))
+			return rgbaValue{}, fmt.Errorf("alpha %s is not from 0 to 1", describeFound(resolve(n.Content[1])))
 		}
 		alpha, n = a, resolve(n.Content[0])
 	}
@@ -226,7 +227,7 @@ func readRGBA(n *yaml.Node) (rgbaValue, error) {
 		v, _ := strconv.ParseUint(n.Value[1:], 16, 32) // six hex digits, as hex matched
 		return rgbaValue{uint8(v >> 16), uint8(v >> 8), uint8(v), alpha}, nil
 	}
-	return rgbaValue{}, fmt.Errorf("%s is not a grey level or #RRGGBB in capitals", found(n))
+	return rgbaValue{}, fmt.Errorf("%s is not a grey level or #RRGGBB in capitals", describeFound(n))
 }
 
 // The iOS text styles and weights SwiftUI names, and Android's; each list of weights runs from the lightest.
@@ -246,7 +247,7 @@ func readTypeValue(n *yaml.Node, p platform) (any, error) {
 	if p == android {
 		return readAndroidType(n)
 	}
-	f, err := fields(n, iosRoleShape)
+	f, err := parseFields(n, iosRoleShape)
 	if err != nil {
 		return nil, err
 	}
@@ -255,61 +256,62 @@ func readTypeValue(n *yaml.Node, p platform) (any, error) {
 	case f["style"] != nil && f["size"] != nil:
 		return nil, errors.New("style reaches no output beside a fixed size: write one of them")
 	case f["size"] != nil:
-		t.size, err = positive(f["size"])
+		t.size, err = parsePositive(f["size"])
 	case f["style"] != nil:
-		t.style, err = oneOf(f["style"], "an iOS text style", iosStyles)
+		t.style, err = parseChoice(f["style"], "an iOS text style", iosStyles)
 	default:
 		err = errors.New("style or size is missing")
 	}
 	if err != nil {
 		return nil, err
 	}
-	if t.weight, err = oneOf(f["weight"], "a weight", iosWeights); err != nil {
+	if t.weight, err = parseChoice(f["weight"], "a weight", iosWeights); err != nil {
 		return nil, err
 	}
-	if t.strong, err = oneOf(f["strong"], "a weight", iosWeights); err != nil {
+	if t.strong, err = parseChoice(f["strong"], "a weight", iosWeights); err != nil {
 		return nil, err
 	}
-	return t, emphasis(slices.Index(iosWeights, t.weight), slices.Index(iosWeights, t.strong), t.weight, t.strong)
+	return t, checkEmphasis(slices.Index(iosWeights, t.weight), slices.Index(iosWeights, t.strong), t.weight, t.strong)
 }
 
 func readAndroidType(n *yaml.Node) (any, error) {
-	f, err := fields(n, androidRoleShape)
+	f, err := parseFields(n, androidRoleShape)
 	if err != nil {
 		return nil, err
 	}
 	var t androidTypeValue
-	if t.size, err = positive(f["size"]); err != nil {
+	if t.size, err = parsePositive(f["size"]); err != nil {
 		return nil, err
 	}
-	if t.leading, err = positive(f["leading"]); err != nil {
+	if t.leading, err = parsePositive(f["leading"]); err != nil {
 		return nil, err
 	}
-	if t.tracking, err = number(f["tracking"]); err != nil {
+	if t.tracking, err = parseNumber(f["tracking"]); err != nil {
 		return nil, err
 	}
-	if t.weight, err = weight(f["weight"]); err != nil {
+	if t.weight, err = parseWeight(f["weight"]); err != nil {
 		return nil, err
 	}
-	if t.strong, err = weight(f["strong"]); err != nil {
+	if t.strong, err = parseWeight(f["strong"]); err != nil {
 		return nil, err
 	}
-	if t.lineBreak, err = oneOf(f["break"], "a line break", androidBreaks); err != nil {
+	if t.lineBreak, err = parseChoice(f["break"], "a line break", androidBreaks); err != nil {
 		return nil, err
 	}
-	return t, emphasis(t.weight, t.strong, f["weight"].Value, f["strong"].Value)
+	return t, checkEmphasis(t.weight, t.strong, f["weight"].Value, f["strong"].Value)
 }
 
-// emphasis fails on a strong weight lighter than the role's own: strong is the role's emphasis, as heavy or heavier.
-func emphasis(weight, strong int, weightName, strongName string) error {
+// checkEmphasis fails on a strong weight lighter than the role's own: strong is the role's emphasis, as heavy or
+// heavier.
+func checkEmphasis(weight, strong int, weightName, strongName string) error {
 	if strong < weight {
 		return fmt.Errorf("strong %s is lighter than weight %s: strong is the role's emphasis", strongName, weightName)
 	}
 	return nil
 }
 
-func weight(n *yaml.Node) (int, error) {
-	w, err := oneOf(n, "a weight", androidWeights)
+func parseWeight(n *yaml.Node) (int, error) {
+	w, err := parseChoice(n, "a weight", androidWeights)
 	if err != nil {
 		return 0, err
 	}
@@ -317,7 +319,7 @@ func weight(n *yaml.Node) (int, error) {
 }
 
 func readLengthValue(n *yaml.Node, _ platform) (any, error) {
-	v, err := number(n)
+	v, err := parseNumber(n)
 	if err == nil && v < 0 {
 		err = fmt.Errorf("%s is below 0", n.Value)
 	}
@@ -326,7 +328,7 @@ func readLengthValue(n *yaml.Node, _ platform) (any, error) {
 
 func readCountValue(n *yaml.Node, _ platform) (any, error) {
 	if n.Kind != yaml.ScalarNode || n.Tag != "!!int" {
-		return nil, fmt.Errorf("%s is not a whole number", found(n))
+		return nil, fmt.Errorf("%s is not a whole number", describeFound(n))
 	}
 	v, err := strconv.Atoi(n.Value)
 	if err == nil && v <= 0 {
@@ -336,7 +338,7 @@ func readCountValue(n *yaml.Node, _ platform) (any, error) {
 }
 
 func readShareValue(n *yaml.Node, _ platform) (any, error) {
-	v, err := positive(n)
+	v, err := parsePositive(n)
 	if err == nil && v > 1 {
 		err = fmt.Errorf("%s is above 1: a share is a part of a whole", n.Value)
 	}
@@ -344,15 +346,15 @@ func readShareValue(n *yaml.Node, _ platform) (any, error) {
 }
 
 func readSpringValue(n *yaml.Node, _ platform) (any, error) {
-	f, err := fields(n, springShape)
+	f, err := parseFields(n, springShape)
 	if err != nil {
 		return nil, err
 	}
 	var s springValue
-	if s.dampingRatio, err = positive(f["dampingRatio"]); err != nil {
+	if s.dampingRatio, err = parsePositive(f["dampingRatio"]); err != nil {
 		return nil, err
 	}
-	if s.stiffness, err = positive(f["stiffness"]); err != nil {
+	if s.stiffness, err = parsePositive(f["stiffness"]); err != nil {
 		return nil, err
 	}
 	return s, nil

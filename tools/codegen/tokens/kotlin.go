@@ -9,49 +9,49 @@ import (
 	"telephone.computer/tools/codegen/lang"
 )
 
-// kotlin writes Tokens.kt. Compose's colours do not follow the appearance themselves, so the colours are one
+// generateKotlin writes Tokens.kt. Compose's colours do not follow the appearance themselves, so the colours are one
 // TokenColors per appearance, Tokens.light and Tokens.dark; every other family is an object in Tokens, as
 // Tokens.Space.x4. designsystem's theme hands them to MaterialExpressiveTheme. Its comments are // comments, as the
 // core's plugin writes them, so no text a token's comment holds can end one early.
-func kotlin(name string, families []family, pkg string) string {
+func generateKotlin(name string, families []family, pkg string) string {
 	var b, body strings.Builder
 	imports := map[string]bool{}
 	for _, f := range families {
-		if !f.on(android) {
+		if !f.isOn(android) {
 			continue
 		}
 		if f.key == "color" {
-			kotlinColours(&b, &body, f, imports)
+			writeKotlinColours(&b, &body, f, imports)
 			continue
 		}
 		if body.Len() > 0 {
 			body.WriteString("\n")
 		}
-		body.WriteString(lang.Doc(f.doc, "    ", "//"))
+		body.WriteString(lang.FormatDoc(f.doc, "    ", "//"))
 		fmt.Fprintf(&body, "    object %s {\n", strings.ToUpper(f.key[:1])+f.key[1:])
 		for _, t := range f.tokens {
 			if t.value[android] == nil {
 				continue
 			}
-			body.WriteString(lang.Doc(t.group, "        ", "//") + lang.Doc(t.doc, "        ", "//"))
+			body.WriteString(lang.FormatDoc(t.group, "        ", "//") + lang.FormatDoc(t.doc, "        ", "//"))
 			switch v := t.value[android].(type) {
 			case androidTypeValue:
-				fmt.Fprintf(&body, "        val %s = %s\n", t.name, kotlinText(v, v.weight))
-				body.WriteString(lang.Doc(formatSwiftStrongDoc(t.name, v.weight == v.strong), "        ", "//"))
-				fmt.Fprintf(&body, "        val %sStrong = %s\n", t.name, kotlinText(v, v.strong))
+				fmt.Fprintf(&body, "        val %s = %s\n", t.name, formatKotlinText(v, v.weight))
+				body.WriteString(lang.FormatDoc(formatSwiftStrongDoc(t.name, v.weight == v.strong), "        ", "//"))
+				fmt.Fprintf(&body, "        val %sStrong = %s\n", t.name, formatKotlinText(v, v.strong))
 				for _, i := range []string{"ui.text.TextStyle", "ui.text.font.FontWeight", "ui.text.style.LineBreak", "ui.unit.sp"} {
 					imports["androidx.compose."+i] = true
 				}
 			case lengthValue:
-				fmt.Fprintf(&body, "        val %s = %s\n", t.name, kotlinUnit(float64(v), "dp"))
+				fmt.Fprintf(&body, "        val %s = %s\n", t.name, formatKotlinUnit(float64(v), "dp"))
 				imports["androidx.compose.ui.unit.dp"] = true
 			case countValue:
 				fmt.Fprintf(&body, "        val %s = %d\n", t.name, v)
 			case shareValue:
-				fmt.Fprintf(&body, "        val %s = %sf\n", t.name, decimal(float64(v)))
+				fmt.Fprintf(&body, "        val %s = %sf\n", t.name, formatDecimal(float64(v)))
 			case springValue:
 				fmt.Fprintf(&body, "        fun <T> %s(): SpringSpec<T> = spring(dampingRatio = %sf, stiffness = %sf)\n", t.name,
-					decimal(v.dampingRatio), decimal(v.stiffness))
+					formatDecimal(v.dampingRatio), formatDecimal(v.stiffness))
 				imports["androidx.compose.animation.core.SpringSpec"] = true
 				imports["androidx.compose.animation.core.spring"] = true
 			}
@@ -59,7 +59,7 @@ func kotlin(name string, families []family, pkg string) string {
 		body.WriteString("    }\n")
 	}
 	var out strings.Builder
-	fmt.Fprintf(&out, "// %s\n\npackage %s\n\n", header(name), pkg)
+	fmt.Fprintf(&out, "// %s\n\npackage %s\n\n", formatHeader(name), pkg)
 	for _, i := range slices.Sorted(maps.Keys(imports)) {
 		fmt.Fprintf(&out, "import %s\n", i)
 	}
@@ -70,16 +70,16 @@ func kotlin(name string, families []family, pkg string) string {
 	return out.String()
 }
 
-// kotlinColours writes the TokenColors class, before Tokens, and its two instances, at the head of Tokens' body.
-func kotlinColours(b, body *strings.Builder, f family, imports map[string]bool) {
+// writeKotlinColours writes the TokenColors class, before Tokens, and its two instances, at the head of Tokens' body.
+func writeKotlinColours(b, body *strings.Builder, f family, imports map[string]bool) {
 	imports["androidx.compose.runtime.Immutable"] = true
 	imports["androidx.compose.ui.graphics.Color"] = true
-	b.WriteString("\n" + lang.Doc(f.doc, "", "//"))
+	b.WriteString("\n" + lang.FormatDoc(f.doc, "", "//"))
 	b.WriteString("// The colour roles of one appearance: Tokens.light or Tokens.dark.\n@Immutable\n")
 	b.WriteString("class TokenColors internal constructor(\n")
 	for _, t := range f.tokens {
 		if t.value[android] != nil {
-			b.WriteString(lang.Doc(t.group, "    ", "//") + lang.Doc(t.doc, "    ", "//"))
+			b.WriteString(lang.FormatDoc(t.group, "    ", "//") + lang.FormatDoc(t.doc, "    ", "//"))
 			fmt.Fprintf(b, "    val %s: Color,\n", t.name)
 		}
 	}
@@ -91,32 +91,32 @@ func kotlinColours(b, body *strings.Builder, f family, imports map[string]bool) 
 		fmt.Fprintf(body, "    // The colours of the %s appearance.\n    val %[1]s =\n        TokenColors(\n", look)
 		for _, t := range f.tokens {
 			if c, ok := t.value[android].(colourValue); ok {
-				fmt.Fprintf(body, "            %s = %s,\n", t.name, kotlinColour([2]rgbaValue{c.light, c.dark}[i]))
+				fmt.Fprintf(body, "            %s = %s,\n", t.name, formatKotlinColour([2]rgbaValue{c.light, c.dark}[i]))
 			}
 		}
 		body.WriteString("        )\n")
 	}
 }
 
-func kotlinColour(c rgbaValue) string {
+func formatKotlinColour(c rgbaValue) string {
 	argb := fmt.Sprintf("Color(0xFF%02X%02X%02X)", c.r, c.g, c.b)
 	if c.a == 1 {
 		return argb
 	}
-	return argb + ".copy(alpha = " + decimal(c.a) + "f)"
+	return argb + ".copy(alpha = " + formatDecimal(c.a) + "f)"
 }
 
-// kotlinText is a type role at a weight, on Material's scale.
-func kotlinText(t androidTypeValue, weight int) string {
+// formatKotlinText returns a type role at a weight, on Material's scale.
+func formatKotlinText(t androidTypeValue, weight int) string {
 	return fmt.Sprintf("TextStyle(fontSize = %s, lineHeight = %s, fontWeight = FontWeight.W%d, letterSpacing = %s, "+
-		"lineBreak = LineBreak.%s)", kotlinUnit(t.size, "sp"), kotlinUnit(t.leading, "sp"), weight,
-		kotlinUnit(t.tracking, "sp"), strings.ToUpper(t.lineBreak[:1])+t.lineBreak[1:])
+		"lineBreak = LineBreak.%s)", formatKotlinUnit(t.size, "sp"), formatKotlinUnit(t.leading, "sp"), weight,
+		formatKotlinUnit(t.tracking, "sp"), strings.ToUpper(t.lineBreak[:1])+t.lineBreak[1:])
 }
 
-// kotlinUnit is a number in a unit, as 16.dp or (-0.25).sp.
-func kotlinUnit(v float64, unit string) string {
+// formatKotlinUnit returns a number in a unit, as 16.dp or (-0.25).sp.
+func formatKotlinUnit(v float64, unit string) string {
 	if v < 0 {
-		return "(" + decimal(v) + ")." + unit
+		return "(" + formatDecimal(v) + ")." + unit
 	}
-	return decimal(v) + "." + unit
+	return formatDecimal(v) + "." + unit
 }

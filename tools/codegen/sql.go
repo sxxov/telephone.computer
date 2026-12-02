@@ -8,10 +8,10 @@ import (
 	"google.golang.org/protobuf/compiler/protogen"
 )
 
-// sqlChecks writes enums.sql beside each schema directory's Go types: for every enum, the CHECK that a column holding
-// it carries, listing each case's stored name. The tag inside the CHECK names the enum, so tools/migrations can compare
-// every tagged column with the enum.
-func sqlChecks(gen *protogen.Plugin, files []*protogen.File) error {
+// generateSQLChecks writes enums.sql beside each schema directory's Go types: for every enum, the CHECK that a column
+// holding it carries, listing each case's stored name. The tag inside the CHECK names the enum, so tools/migrations can
+// compare every tagged column with the enum.
+func generateSQLChecks(gen *protogen.Plugin, files []*protogen.File) error {
 	byDir, order := map[string]*strings.Builder{}, []string{}
 	for _, f := range files {
 		dir := path.Dir(f.Desc.Path())
@@ -26,7 +26,7 @@ func sqlChecks(gen *protogen.Plugin, files []*protogen.File) error {
 			}
 			values := []string{}
 			for _, v := range listCases(e) {
-				values = append(values, "'"+storedName(e, v)+"'")
+				values = append(values, "'"+formatStoredName(e, v)+"'")
 			}
 			fmt.Fprintf(b, "\n-- %s\nCHECK (<column> IN (%s) /* enum %s */)\n", e.Desc.FullName(), strings.Join(values, ", "),
 				e.Desc.FullName())

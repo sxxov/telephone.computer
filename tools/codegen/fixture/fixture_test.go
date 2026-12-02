@@ -38,7 +38,7 @@ func (echo) Bounded(_ context.Context, req fixturev1server.BoundedRequest) (*v1.
 
 func call(t *testing.T, req *v1.EchoRequest) *v1.EchoResponse {
 	t.Helper()
-	srv := serve(t, generated)
+	srv := serve(t, mountGenerated)
 	res, err := fixturev1connect.NewEchoServiceClient(srv.Client(), srv.URL).Echo(context.Background(), req)
 	if err != nil {
 		t.Fatal(err)

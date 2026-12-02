@@ -28,18 +28,18 @@ type bound struct {
 var boundRules = []string{"len", "min_len", "max_len", "len_bytes", "min_bytes", "max_bytes", "min_items", "max_items",
 	"gt", "gte", "lt", "lte"}
 
-// boundsOf is every bound m's fields state, in field order and then boundRules' order.
-func boundsOf(m *protogen.Message) []bound {
+// collectBounds returns every bound m's fields state, in field order and then boundRules' order.
+func collectBounds(m *protogen.Message) []bound {
 	var out []bound
 	for _, f := range m.Fields {
 		rules, _ := proto.GetExtension(f.Desc.Options(), validate.E_Field).(*validate.FieldRules)
-		out = append(out, ruleBounds(f, rules, "", "")...)
+		out = append(out, collectRuleBounds(f, rules, "", "")...)
 	}
 	return out
 }
 
-// ruleBounds is the bounds of one field's rules, or of its items' rules after prefix.
-func ruleBounds(f *protogen.Field, rules *validate.FieldRules, prefix, at string) []bound {
+// collectRuleBounds returns the bounds of one field's rules, or of its items' rules after prefix.
+func collectRuleBounds(f *protogen.Field, rules *validate.FieldRules, prefix, at string) []bound {
 	if rules == nil {
 		return nil
 	}
@@ -59,22 +59,22 @@ func ruleBounds(f *protogen.Field, rules *validate.FieldRules, prefix, at string
 		}
 	}
 	if rules.GetRepeated().HasItems() {
-		out = append(out, ruleBounds(f, rules.GetRepeated().GetItems(), prefix+"items_", at+"repeated.items.")...)
+		out = append(out, collectRuleBounds(f, rules.GetRepeated().GetItems(), prefix+"items_", at+"repeated.items.")...)
 	}
 	return out
 }
 
-// camel is a snake-case rule in UpperCamel: max_items is MaxItems.
-func camel(rule string) string {
+// formatCamel returns a snake-case rule in UpperCamel: max_items is MaxItems.
+func formatCamel(rule string) string {
 	s := lowerCamel(rule)
 	return strings.ToUpper(s[:1]) + s[1:]
 }
 
-// literal is a bound's value as a number literal, which Go, Swift and Kotlin all read.
-func (b bound) literal() string { return fmt.Sprint(b.value.Interface()) }
+// formatLiteral returns a bound's value as a number literal, which Go, Swift and Kotlin all read.
+func (b bound) formatLiteral() string { return fmt.Sprint(b.value.Interface()) }
 
-// doc says where the schema states b, for the comment on its constant after "is the" or "The".
-func (b bound) doc() string {
+// formatDoc says where the schema states b, for the comment on its constant after "is the" or "The".
+func (b bound) formatDoc() string {
 	return fmt.Sprintf("(buf.validate.field).%s of %s.", b.path, b.field.Desc.Name())
 }
 
@@ -84,7 +84,7 @@ func goBounds(gen *protogen.Plugin, files []*protogen.File) {
 	written := map[protogen.GoImportPath]*protogen.GeneratedFile{}
 	for _, f := range files {
 		_ = visitMessages(f.Messages, func(m *protogen.Message) error {
-			bounds := boundsOf(m)
+			bounds := collectBounds(m)
 			if len(bounds) == 0 {
 				return nil
 			}
@@ -100,8 +100,8 @@ func goBounds(gen *protogen.Plugin, files []*protogen.File) {
 			g.P("// ", m.GoIdent.GoName, "'s bounds, as its fields' protovalidate rules state them.")
 			g.P("const (")
 			for _, b := range bounds {
-				g.P("// ", m.GoIdent.GoName, "_", b.field.GoName, camel(b.rule), " is the ", b.doc())
-				g.P(m.GoIdent.GoName, "_", b.field.GoName, camel(b.rule), " = ", b.literal())
+				g.P("// ", m.GoIdent.GoName, "_", b.field.GoName, formatCamel(b.rule), " is the ", b.formatDoc())
+				g.P(m.GoIdent.GoName, "_", b.field.GoName, formatCamel(b.rule), " = ", b.formatLiteral())
 			}
 			g.P(")")
 			return nil
@@ -109,10 +109,10 @@ func goBounds(gen *protogen.Plugin, files []*protogen.File) {
 	}
 }
 
-// swiftBounds writes m's bounds as static constants in an extension of its struct: a length or a count as an Int, a
-// range as the field's own type.
-func swiftBounds(b *strings.Builder, m *protogen.Message) {
-	bounds := boundsOf(m)
+// writeSwiftBounds writes m's bounds as static constants in an extension of its struct: a length or a count as an Int,
+// a range as the field's own type.
+func writeSwiftBounds(b *strings.Builder, m *protogen.Message) {
+	bounds := collectBounds(m)
 	if len(bounds) == 0 {
 		return
 	}
@@ -122,27 +122,27 @@ func swiftBounds(b *strings.Builder, m *protogen.Message) {
 		if !x.count {
 			t = scalars[x.field.Desc.Kind()].swift
 		}
-		fmt.Fprintf(b, "    /// The %s\n    public static let %s%s: %s = %s\n", x.doc(), x.field.Desc.JSONName(),
-			camel(x.rule), t, x.literal())
+		fmt.Fprintf(b, "    /// The %s\n    public static let %s%s: %s = %s\n", x.formatDoc(), x.field.Desc.JSONName(),
+			formatCamel(x.rule), t, x.formatLiteral())
 	}
 	b.WriteString("}\n")
 }
 
-// kotlinBounds writes m's bounds as constants in its companion object: a length or a count as an Int, a range as the
-// field's own type, which kotlinFits checks holds it.
-func kotlinBounds(b *strings.Builder, m *protogen.Message, in string) {
-	bounds := boundsOf(m)
+// writeKotlinBounds writes m's bounds as constants in its companion object: a length or a count as an Int, a range as
+// the field's own type, which kotlinFits checks holds it.
+func writeKotlinBounds(b *strings.Builder, m *protogen.Message, in string) {
+	bounds := collectBounds(m)
 	for _, x := range bounds {
-		fmt.Fprintf(b, "%s// The %s\n%sconst val %s_%s: %s = %s\n", in, x.doc(), in,
-			strings.ToUpper(string(x.field.Desc.Name())), strings.ToUpper(x.rule), x.kotlin(), x.literal())
+		fmt.Fprintf(b, "%s// The %s\n%sconst val %s_%s: %s = %s\n", in, x.formatDoc(), in,
+			strings.ToUpper(string(x.field.Desc.Name())), strings.ToUpper(x.rule), x.formatKotlin(), x.formatLiteral())
 	}
 	if len(bounds) > 0 {
 		b.WriteString("\n")
 	}
 }
 
-// kotlin is the Kotlin type of b's constant.
-func (b bound) kotlin() string {
+// formatKotlin returns the Kotlin type of b's constant.
+func (b bound) formatKotlin() string {
 	if b.count {
 		return "Int"
 	}
@@ -152,9 +152,9 @@ func (b bound) kotlin() string {
 // checkKotlinBounds fails on a bound of m that its Kotlin type cannot hold: Kotlin's Int and Long are signed, so an
 // unsigned bound may pass them, as a uint32's past Int's range.
 func checkKotlinBounds(m *protogen.Message) error {
-	for _, x := range boundsOf(m) {
+	for _, x := range collectBounds(m) {
 		most := uint64(math.MaxInt32)
-		if x.kotlin() == "Long" {
+		if x.formatKotlin() == "Long" {
 			most = math.MaxInt64
 		}
 		v, unsigned := x.value.Interface().(uint64)
@@ -162,8 +162,8 @@ func checkKotlinBounds(m *protogen.Message) error {
 			v, unsigned = uint64(u), true
 		}
 		if unsigned && v > most {
-			return fmt.Errorf("%s: its %s, %s, is past Kotlin's %s", x.field.Desc.FullName(), x.path, x.literal(),
-				x.kotlin())
+			return fmt.Errorf("%s: its %s, %s, is past Kotlin's %s", x.field.Desc.FullName(), x.path, x.formatLiteral(),
+				x.formatKotlin())
 		}
 	}
 	return nil

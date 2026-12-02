@@ -13,10 +13,10 @@ import (
 
 type swift struct{}
 
-func (swift) runtime() map[string]string {
+func (swift) listRuntime() map[string]string {
 	return map[string]string{
-		"Runtime.swift": runtimeFile("Runtime.swift") + fmt.Sprintf(swiftRedactedText, sensitive.Redacted),
-		"Wire.swift":    runtimeFile("Wire.swift"),
+		"Runtime.swift": readRuntimeFile("Runtime.swift") + fmt.Sprintf(swiftRedactedText, sensitive.Redacted),
+		"Wire.swift":    readRuntimeFile("Wire.swift"),
 	}
 }
 
@@ -27,7 +27,7 @@ const swiftRedactedText = `
 let redactedText = %q
 `
 
-func (swift) file(a *api, f *protogen.File) (string, string, error) {
+func (swift) generateFile(a *api, f *protogen.File) (string, string, error) {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s\n// Source: %s\n\nimport Foundation\n", formatHeader("//"), f.Desc.Path())
 	for _, e := range f.Enums {
@@ -35,45 +35,45 @@ func (swift) file(a *api, f *protogen.File) (string, string, error) {
 		if err != nil {
 			return "", "", err
 		}
-		swiftEnum(&b, e, "")
+		writeSwiftEnum(&b, e, "")
 		if facts != nil {
-			swiftPlanAccessors(&b, e, facts)
+			writeSwiftPlanAccessors(&b, e, facts)
 		}
 	}
 	for _, m := range f.Messages {
-		swiftType(&b, a, m, "")
+		writeSwiftType(&b, a, m, "")
 	}
 	err := visitMessages(f.Messages, func(m *protogen.Message) error {
 		if !a.isDropped(m) {
-			swiftCodec(&b, m)
-			swiftBounds(&b, m)
+			writeSwiftCodec(&b, m)
+			writeSwiftBounds(&b, m)
 		}
 		if redacts(m) {
-			swiftRedacting(&b, m)
+			writeSwiftRedacting(&b, m)
 		}
 		return nil
 	})
 	for _, m := range f.Messages {
-		if err := deepLinks(m, &b, swiftDeepLink); err != nil {
+		if err := writeDeepLinks(m, &b, generateSwiftDeepLink); err != nil {
 			return "", "", err
 		}
 	}
 	return formatPascal(f) + ".swift", b.String(), err
 }
 
-func swiftEnum(b *strings.Builder, e *protogen.Enum, in string) {
+func writeSwiftEnum(b *strings.Builder, e *protogen.Enum, in string) {
 	fmt.Fprintf(b, "\n%spublic enum %s: Int32, CaseIterable, Hashable, Sendable, ProtoEnum {\n",
-		lang.Doc(string(e.Comments.Leading), in, "///")+in, e.Desc.Name())
+		lang.FormatDoc(string(e.Comments.Leading), in, "///")+in, e.Desc.Name())
 	for _, v := range listCases(e) {
-		fmt.Fprintf(b, "%s%s    case %s = %d\n", lang.Doc(string(v.Comments.Leading), in+"    ", "///"), in,
-			swiftCase(string(e.Desc.Name()), lowerCamel(formatCaseName(e, v))), v.Desc.Number())
+		fmt.Fprintf(b, "%s%s    case %s = %d\n", lang.FormatDoc(string(v.Comments.Leading), in+"    ", "///"), in,
+			formatSwiftCase(string(e.Desc.Name()), lowerCamel(formatCaseName(e, v))), v.Desc.Number())
 	}
 	fmt.Fprintf(b, "%s}\n", in)
 }
 
-// swiftType writes a message as a struct, or a sealed message as an enum, with its nested types inside. A struct's
+// writeSwiftType writes a message as a struct, or a sealed message as an enum, with its nested types inside. A struct's
 // codec, and its redaction when it has fields it may not print, follow as extensions.
-func swiftType(b *strings.Builder, a *api, m *protogen.Message, in string) {
+func writeSwiftType(b *strings.Builder, a *api, m *protogen.Message, in string) {
 	name, conform := m.Desc.Name(), "Hashable, Sendable"
 	if a.rows[m.Desc.FullName()] {
 		conform = "ObservedRow"
@@ -82,26 +82,26 @@ func swiftType(b *strings.Builder, a *api, m *protogen.Message, in string) {
 		conform += ", ObservedResponse"
 	}
 	if isSealed(m.Desc) {
-		fmt.Fprintf(b, "\n%s%spublic enum %s: %s {\n", lang.Doc(string(m.Comments.Leading), in, "///"), in, name, conform)
+		fmt.Fprintf(b, "\n%s%spublic enum %s: %s {\n", lang.FormatDoc(string(m.Comments.Leading), in, "///"), in, name, conform)
 		for _, f := range m.Fields {
 			payload := "(" + string(f.Message.Desc.Name()) + ")"
 			if isPayloadless(f) {
 				payload = ""
 			}
-			fmt.Fprintf(b, "%s%s    case %s%s\n", lang.Doc(string(findCaseDoc(f)), in+"    ", "///"), in, swiftSealedCase(f), payload)
+			fmt.Fprintf(b, "%s%s    case %s%s\n", lang.FormatDoc(string(findCaseDoc(f)), in+"    ", "///"), in, formatSwiftSealedCase(f), payload)
 		}
 	} else {
-		fmt.Fprintf(b, "\n%s%spublic struct %s: %s {\n", lang.Doc(string(m.Comments.Leading), in, "///"), in, name, conform)
+		fmt.Fprintf(b, "\n%s%spublic struct %s: %s {\n", lang.FormatDoc(string(m.Comments.Leading), in, "///"), in, name, conform)
 		var params, sets []string
 		for _, f := range m.Fields {
-			n, t := swiftName(f.Desc.JSONName()), swiftField(f)
+			n, t := formatSwiftName(f.Desc.JSONName()), formatSwiftField(f)
 			if isOptional(f) {
 				t += "?"
 			}
-			fmt.Fprintf(b, "%s%s    public var %s: %s\n", lang.Doc(string(f.Comments.Leading), in+"    ", "///"), in, n, t)
+			fmt.Fprintf(b, "%s%s    public var %s: %s\n", lang.FormatDoc(string(f.Comments.Leading), in+"    ", "///"), in, n, t)
 			if isOptional(f) {
 				t += " = nil"
-			} else if zero := swiftZero(f); zero != "" {
+			} else if zero := formatSwiftZero(f); zero != "" {
 				t += " = " + zero
 			}
 			params = append(params, n+": "+t)
@@ -114,17 +114,17 @@ func swiftType(b *strings.Builder, a *api, m *protogen.Message, in string) {
 		}
 	}
 	for _, e := range m.Enums {
-		swiftEnum(b, e, in+"    ")
+		writeSwiftEnum(b, e, in+"    ")
 	}
 	for _, n := range m.Messages {
 		if !a.isDropped(n) {
-			swiftType(b, a, n, in+"    ")
+			writeSwiftType(b, a, n, in+"    ")
 		}
 	}
 	fmt.Fprintf(b, "%s}\n", in)
 }
 
-func swiftField(f *protogen.Field) string {
+func formatSwiftField(f *protogen.Field) string {
 	t := ""
 	switch {
 	case f.Message != nil && f.Message.Desc.FullName() == privacy.Timestamp:
@@ -142,8 +142,8 @@ func swiftField(f *protogen.Field) string {
 	return t
 }
 
-// swiftZero is a field's default in init, or "" for one the caller must pass: an enum or a message.
-func swiftZero(f *protogen.Field) string {
+// formatSwiftZero returns a field's default in init, or "" for one the caller must pass: an enum or a message.
+func formatSwiftZero(f *protogen.Field) string {
 	switch {
 	case f.Desc.IsList():
 		return "[]"
@@ -153,9 +153,9 @@ func swiftZero(f *protogen.Field) string {
 	return scalars[f.Desc.Kind()].swiftZero
 }
 
-// swiftCodec writes a message's ProtoMessage conformance: decode, failing on a missing enum, message or case, with an
-// optional message nil when absent.
-func swiftCodec(b *strings.Builder, m *protogen.Message) {
+// writeSwiftCodec writes a message's ProtoMessage conformance: decode, failing on a missing enum, message or case, with
+// an optional message nil when absent.
+func writeSwiftCodec(b *strings.Builder, m *protogen.Message) {
 	name := formatTypeName(m.Desc)
 	fmt.Fprintf(b, "\nextension %s: ProtoMessage {\n    init(proto r: inout ProtoReader) throws {\n", name)
 	if len(m.Fields) == 0 {
@@ -167,7 +167,7 @@ func swiftCodec(b *strings.Builder, m *protogen.Message) {
 	if isSealed(m.Desc) {
 		b.WriteString("        var value: Self? = nil\n")
 		for _, f := range m.Fields {
-			n, num := swiftSealedCase(f), f.Desc.Number()
+			n, num := formatSwiftSealedCase(f), f.Desc.Number()
 			if isPayloadless(f) {
 				reads = append(reads, fmt.Sprintf("case %d: try r.skip(tag.wire); value = .%s", num, n))
 				writes = append(writes, fmt.Sprintf("case .%s: w.empty(%d)", n, num))
@@ -179,17 +179,17 @@ func swiftCodec(b *strings.Builder, m *protogen.Message) {
 		args = []string{fmt.Sprintf("try required(value, %q)", m.Oneofs[0].Desc.FullName())}
 	} else {
 		for _, f := range m.Fields {
-			n, num, read := swiftName(f.Desc.JSONName()), f.Desc.Number(), swiftRead(f)
-			zero := swiftZero(f)
+			n, num, read := formatSwiftName(f.Desc.JSONName()), f.Desc.Number(), formatSwiftRead(f)
+			zero := formatSwiftZero(f)
 			switch {
 			case isOptional(f):
-				fmt.Fprintf(b, "        var %s: %s? = nil\n", n, swiftField(f))
+				fmt.Fprintf(b, "        var %s: %s? = nil\n", n, formatSwiftField(f))
 				args = append(args, n+": "+n)
 			case zero == "":
-				fmt.Fprintf(b, "        var %s: %s? = nil\n", n, swiftField(f))
+				fmt.Fprintf(b, "        var %s: %s? = nil\n", n, formatSwiftField(f))
 				args = append(args, fmt.Sprintf("%s: try required(%s, %q)", n, n, f.Desc.FullName()))
 			default:
-				fmt.Fprintf(b, "        var %s: %s = %s\n", n, swiftField(f), zero)
+				fmt.Fprintf(b, "        var %s: %s = %s\n", n, formatSwiftField(f), zero)
 				args = append(args, n+": "+n)
 			}
 			switch {
@@ -201,7 +201,7 @@ func swiftCodec(b *strings.Builder, m *protogen.Message) {
 				writes = append(writes, fmt.Sprintf("if let v = %s { w.message(%d, v) }", n, num))
 			default:
 				reads = append(reads, fmt.Sprintf("case %d: %s = %s", num, n, read))
-				writes = append(writes, fmt.Sprintf("w.%s(%d, %s)", swiftWriter(f), num, n))
+				writes = append(writes, fmt.Sprintf("w.%s(%d, %s)", formatSwiftWriter(f), num, n))
 			}
 		}
 	}
@@ -219,12 +219,12 @@ func swiftCodec(b *strings.Builder, m *protogen.Message) {
 	fmt.Fprintf(b, "        %s\n    }\n}\n", strings.Join(writes, "\n        "))
 }
 
-// swiftRedacting writes the Redacting conformance of a struct with fields it may not print: a mirror that shows each
-// as Redacted, from which the runtime prints its descriptions.
-func swiftRedacting(b *strings.Builder, m *protogen.Message) {
+// writeSwiftRedacting writes the Redacting conformance of a struct with fields it may not print: a mirror that shows
+// each as Redacted, from which the runtime prints its descriptions.
+func writeSwiftRedacting(b *strings.Builder, m *protogen.Message) {
 	children := make([]string, 0, len(m.Fields))
 	for _, f := range m.Fields {
-		value := swiftName(f.Desc.JSONName())
+		value := formatSwiftName(f.Desc.JSONName())
 		switch {
 		case !privacy.IsPrintable(f.Desc):
 			value = "Redacted()"
@@ -238,17 +238,17 @@ func swiftRedacting(b *strings.Builder, m *protogen.Message) {
 		"        Mirror(self, children: [%s], displayStyle: .struct)\n    }\n}\n", formatTypeName(m.Desc), strings.Join(children, ", "))
 }
 
-func swiftRead(f *protogen.Field) string {
+func formatSwiftRead(f *protogen.Field) string {
 	switch {
 	case f.Message != nil:
-		return fmt.Sprintf("try r.message(%s.self)", strings.Trim(swiftField(f), "[]"))
+		return fmt.Sprintf("try r.message(%s.self)", strings.Trim(formatSwiftField(f), "[]"))
 	case f.Enum != nil:
 		return fmt.Sprintf("try r.enumValue(%s.self)", formatTypeName(f.Enum.Desc))
 	}
 	return "try r." + scalars[f.Desc.Kind()].read + "()"
 }
 
-func swiftWriter(f *protogen.Field) string {
+func formatSwiftWriter(f *protogen.Field) string {
 	switch {
 	case f.Message != nil:
 		return "message"
@@ -258,24 +258,24 @@ func swiftWriter(f *protogen.Field) string {
 	return scalars[f.Desc.Kind()].read
 }
 
-func swiftName(s string) string {
-	if lang.SwiftKeyword(s) {
+func formatSwiftName(s string) string {
+	if lang.IsSwiftKeyword(s) {
 		return "`" + s + "`"
 	}
 	return s
 }
 
-// swiftCase is the name of a case of the Swift enum named enum. A case named none, which Optional also has, takes
-// "no" and the enum's name instead (MemoryMark's is noMemoryMark), so .none on an optional of the enum is never
+// formatSwiftCase returns the name of a case of the Swift enum named enum. A case named none, which Optional also has,
+// takes "no" and the enum's name instead (MemoryMark's is noMemoryMark), so .none on an optional of the enum is never
 // ambiguous.
-func swiftCase(enum, name string) string {
+func formatSwiftCase(enum, name string) string {
 	if name == "none" {
 		return "no" + enum
 	}
-	return swiftName(name)
+	return formatSwiftName(name)
 }
 
-// swiftSealedCase is the case a sealed message's field becomes.
-func swiftSealedCase(f *protogen.Field) string {
-	return swiftCase(string(f.Parent.Desc.Name()), f.Desc.JSONName())
+// formatSwiftSealedCase returns the case a sealed message's field becomes.
+func formatSwiftSealedCase(f *protogen.Field) string {
+	return formatSwiftCase(string(f.Parent.Desc.Name()), f.Desc.JSONName())
 }

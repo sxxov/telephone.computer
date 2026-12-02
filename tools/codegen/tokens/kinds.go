@@ -36,8 +36,8 @@ var kinds = map[string]kind{
 		read: readSpringValue},
 }
 
-// fields are the keys a leaf takes on any of the platforms on: the union of their shapes' keys.
-func (k kind) fields(on ...platform) []string {
+// listFields returns the keys a leaf takes on any of the platforms on: the union of their shapes' keys.
+func (k kind) listFields(on ...platform) []string {
 	var all []string
 	for _, p := range on {
 		for _, s := range k.shapes[p] {
@@ -48,28 +48,28 @@ func (k kind) fields(on ...platform) []string {
 	return slices.Compact(all)
 }
 
-// leaf reports whether a node, not split by platform, is one value: a scalar where values are, or else a mapping with a
-// value that is not a mapping, as every shape requires; a mapping of mappings is a group. It reads values, not keys, so
-// each token of a group named as fields, as wash.light, is refused at its own path, and so is a colour that lacks light
-// or misspells every field.
-func (k kind) leaf(n *yaml.Node) bool {
-	if len(k.fields(ios, android)) == 0 {
+// isLeaf reports whether a node, not split by platform, is one value: a scalar where values are, or else a mapping with
+// a value that is not a mapping, as every shape requires; a mapping of mappings is a group. It reads values, not keys,
+// so each token of a group named as fields, as wash.light, is refused at its own path, and so is a colour that lacks
+// light or misspells every field.
+func (k kind) isLeaf(n *yaml.Node) bool {
+	if len(k.listFields(ios, android)) == 0 {
 		return n.Kind == yaml.ScalarNode
 	}
 	if n.Kind != yaml.MappingNode {
 		return false
 	}
-	all, err := entries(n)
+	all, err := listEntries(n)
 	return err == nil && slices.ContainsFunc(all, func(e entry) bool { return e.value.Kind != yaml.MappingNode })
 }
 
-// value reads a leaf on p, first failing on a field only the other platform's shapes take, which would reach no output
-// on p.
-func (k kind) value(n *yaml.Node, p platform) (any, error) {
+// parseValue reads a leaf on p, first failing on a field only the other platform's shapes take, which would reach no
+// output on p.
+func (k kind) parseValue(n *yaml.Node, p platform) (any, error) {
 	other := 1 - p
 	if n.Kind == yaml.MappingNode {
-		for _, key := range keys(n) {
-			if !slices.Contains(k.fields(p), key) && slices.Contains(k.fields(other), key) {
+		for _, key := range listKeys(n) {
+			if !slices.Contains(k.listFields(p), key) && slices.Contains(k.listFields(other), key) {
 				return nil, fmt.Errorf("%s is %s's alone: write it under %s", key, platformNames[other], platforms[other])
 			}
 		}

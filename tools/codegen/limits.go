@@ -26,7 +26,7 @@ import (
 // A field from a newer schema, which a newer client may send, counts against the limit: the server reads it only as
 // far as the bounds of the fields it knows leave room.
 func readLimit(md protoreflect.MessageDescriptor) (int, error) {
-	s, err := messageSize(md, map[protoreflect.FullName]bool{})
+	s, err := measureMessage(md, map[protoreflect.FullName]bool{})
 	if err != nil {
 		return 0, err
 	}
@@ -36,10 +36,10 @@ func readLimit(md protoreflect.MessageDescriptor) (int, error) {
 	return 0, fmt.Errorf("%s: its bounds allow more bytes than a read limit holds", md.FullName())
 }
 
-// serverLimits writes, once per server package, each call's read limit (readLimit): ReadBytesMax, which the server and
-// the tests read, and BoundedCalls, each bounded call in turn, and the option that applies it, which every handler
-// installs last (serverCodecs' withFixed). A call whose request no rule bounds has none, and a comment says why.
-func serverLimits(g *protogen.GeneratedFile, p *goserverPackage) {
+// writeServerLimits writes, once per server package, each call's read limit (readLimit): ReadBytesMax, which the server
+// and the tests read, and BoundedCalls, each bounded call in turn, and the option that applies it, which every handler
+// installs last (writeServerCodecs' withFixed). A call whose request no rule bounds has none, and a comment says why.
+func writeServerLimits(g *protogen.GeneratedFile, p *goserverPackage) {
 	g.P(formatHeader("//"))
 	g.P()
 	g.P("package ", p.name)
@@ -56,15 +56,15 @@ func serverLimits(g *protogen.GeneratedFile, p *goserverPackage) {
 	g.P("func BoundedCalls() ", goIter.Ident("Seq2"), "[string, int] { return ", goMaps.Ident("All"), "(readBytesMax) }")
 	g.P()
 	g.P("// readBytesMax is each bounded call's limit, from its request's protovalidate rules (tools/codegen's readLimit).")
-	var unbounded []goserverCall
+	var refuseUnbounded []goserverCall
 	for _, c := range p.calls {
 		if c.unbounded != nil {
-			unbounded = append(unbounded, c)
+			refuseUnbounded = append(refuseUnbounded, c)
 		}
 	}
-	if len(unbounded) > 0 {
+	if len(refuseUnbounded) > 0 {
 		g.P("// The calls with none, each with the field no rule bounds:")
-		for _, c := range unbounded {
+		for _, c := range refuseUnbounded {
 			g.P("//   - ", c.method, ": ", c.unbounded.Error())
 		}
 	}
@@ -93,10 +93,10 @@ type size struct{ binary, json int64 }
 
 const tooLarge = math.MaxInt32 + 1
 
-func (s size) held() size { return size{min(s.binary, tooLarge), min(s.json, tooLarge)} }
+func (s size) clamp() size { return size{min(s.binary, tooLarge), min(s.json, tooLarge)} }
 
-// unbounded fails fd, which no rule bounds, saying why.
-func unbounded(fd protoreflect.FieldDescriptor, why string) error {
+// refuseUnbounded fails fd, which no rule bounds, saying why.
+func refuseUnbounded(fd protoreflect.FieldDescriptor, why string) error {
 	return fmt.Errorf("%s %s", fd.FullName(), why)
 }
 
@@ -107,7 +107,7 @@ var timestampSize = size{
 	json:   int64(len(`"9999-12-31T23:59:59.999999999Z"`)),
 }
 
-func messageSize(md protoreflect.MessageDescriptor, seen map[protoreflect.FullName]bool) (size, error) {
+func measureMessage(md protoreflect.MessageDescriptor, seen map[protoreflect.FullName]bool) (size, error) {
 	if md.FullName() == privacy.Timestamp {
 		return timestampSize, nil
 	}
@@ -119,7 +119,7 @@ func messageSize(md protoreflect.MessageDescriptor, seen map[protoreflect.FullNa
 	total := size{json: int64(len("{}"))}
 	fields := md.Fields()
 	for i := range fields.Len() {
-		s, err := fieldSize(fields.Get(i), seen)
+		s, err := measureField(fields.Get(i), seen)
 		if err != nil {
 			return size{}, err
 		}
@@ -129,50 +129,50 @@ func messageSize(md protoreflect.MessageDescriptor, seen map[protoreflect.FullNa
 			total.json += int64(len(", ")) // a comma, and the space protojson may add after it
 		}
 	}
-	return total.held(), nil
+	return total.clamp(), nil
 }
 
-func fieldSize(fd protoreflect.FieldDescriptor, seen map[protoreflect.FullName]bool) (size, error) {
+func measureField(fd protoreflect.FieldDescriptor, seen map[protoreflect.FullName]bool) (size, error) {
 	rules, _ := proto.GetExtension(fd.Options(), validate.E_Field).(*validate.FieldRules)
 	if rules.GetIgnore() == validate.Ignore_IGNORE_ALWAYS {
-		return size{}, unbounded(fd, "ignores its rules")
+		return size{}, refuseUnbounded(fd, "ignores its rules")
 	}
 	tag := int64(protowire.SizeTag(fd.Number()))
 	// The decoder takes either name, so the longer counts, as "name": with its quotes and its colon.
 	name := int64(max(len(fd.JSONName()), len(fd.Name())) + len(`"":`))
 	if !fd.IsList() {
-		v, err := valueSize(fd, rules, seen)
-		return size{binary: tag + v.binary, json: name + v.json}.held(), err
+		v, err := measureValue(fd, rules, seen)
+		return size{binary: tag + v.binary, json: name + v.json}.clamp(), err
 	}
 	if !rules.GetRepeated().HasMaxItems() {
-		return size{}, unbounded(fd, "bounds no count")
+		return size{}, refuseUnbounded(fd, "bounds no count")
 	}
 	items := int64(min(rules.GetRepeated().GetMaxItems(), tooLarge))
-	v, err := valueSize(fd, rules.GetRepeated().GetItems(), seen)
+	v, err := measureValue(fd, rules.GetRepeated().GetItems(), seen)
 	if err != nil || items == 0 {
 		return size{json: name + int64(len("[]"))}, err
 	}
 	binary := items * (tag + v.binary)
-	if packable(fd.Kind()) {
+	if isPackable(fd.Kind()) {
 		packed := items * v.binary
 		binary = max(binary, tag+int64(protowire.SizeVarint(uint64(packed)))+packed)
 	}
 	json := name + int64(len("[]")) + items*v.json + (items-1)*int64(len(", "))
-	return size{binary: binary, json: json}.held(), nil
+	return size{binary: binary, json: json}.clamp(), nil
 }
 
-// packable reports whether a repeated field of kind may be packed: a number, a boolean or an enum.
-func packable(kind protoreflect.Kind) bool {
+// isPackable reports whether a repeated field of kind may be packed: a number, a boolean or an enum.
+func isPackable(kind protoreflect.Kind) bool {
 	_, scalar := scalarSizes[kind]
 	return scalar || kind == protoreflect.EnumKind
 }
 
-// valueSize is the most one value of fd takes under rules: the field's own, or a repeated field's items'.
-func valueSize(fd protoreflect.FieldDescriptor, rules *validate.FieldRules, seen map[protoreflect.FullName]bool) (
+// measureValue returns the most one value of fd takes under rules: the field's own, or a repeated field's items'.
+func measureValue(fd protoreflect.FieldDescriptor, rules *validate.FieldRules, seen map[protoreflect.FullName]bool) (
 	size, error,
 ) {
 	if rules.GetIgnore() == validate.Ignore_IGNORE_ALWAYS {
-		return size{}, unbounded(fd, "ignores its items' rules")
+		return size{}, refuseUnbounded(fd, "ignores its items' rules")
 	}
 	switch kind := fd.Kind(); kind {
 	case protoreflect.BoolKind, protoreflect.Int32Kind, protoreflect.Sint32Kind, protoreflect.Uint32Kind,
@@ -181,17 +181,17 @@ func valueSize(fd protoreflect.FieldDescriptor, rules *validate.FieldRules, seen
 		protoreflect.DoubleKind:
 		return scalarSizes[kind], nil
 	case protoreflect.StringKind:
-		return stringSize(fd, rules.GetString())
+		return measureString(fd, rules.GetString())
 	case protoreflect.BytesKind:
 		b := rules.GetBytes()
-		n := least(b.HasLen(), b.GetLen(), b.HasMaxLen(), b.GetMaxLen())
+		n := pickLeast(b.HasLen(), b.GetLen(), b.HasMaxLen(), b.GetMaxLen())
 		if n == tooLarge {
-			return size{}, unbounded(fd, "bounds no length")
+			return size{}, refuseUnbounded(fd, "bounds no length")
 		}
-		return lengthDelimited(n, int64(len(`""`)+base64.StdEncoding.EncodedLen(int(n)))), nil
+		return measureLengthDelimited(n, int64(len(`""`)+base64.StdEncoding.EncodedLen(int(n)))), nil
 	case protoreflect.MessageKind:
-		m, err := messageSize(fd.Message(), seen)
-		return lengthDelimited(m.binary, max(m.json, int64(len("null")))), err
+		m, err := measureMessage(fd.Message(), seen)
+		return measureLengthDelimited(m.binary, max(m.json, int64(len("null")))), err
 	case protoreflect.EnumKind:
 		longest := 0
 		values := fd.Enum().Values()
@@ -203,33 +203,33 @@ func valueSize(fd protoreflect.FieldDescriptor, rules *validate.FieldRules, seen
 		return size{binary: number.binary, json: max(int64(longest+len(`""`)), number.json)}, nil
 	case protoreflect.GroupKind: // proto2's, which no schema here holds: unbounded, as below
 	}
-	return size{}, unbounded(fd, "is a "+fd.Kind().String()+", which a server request does not hold")
+	return size{}, refuseUnbounded(fd, "is a "+fd.Kind().String()+", which a server request does not hold")
 }
 
-// stringSize bounds a string by its rules' rune and byte lengths: as binary, utf8.UTFMax bytes a rune; as JSON, 6. A
+// measureString bounds a string by its rules' rune and byte lengths: as binary, utf8.UTFMax bytes a rune; as JSON, 6. A
 // UUID's rule bounds it as both: a UUID is uuidLen ASCII runes.
-func stringSize(fd protoreflect.FieldDescriptor, s *validate.StringRules) (size, error) {
-	runes := least(s.HasLen(), s.GetLen(), s.HasMaxLen(), s.GetMaxLen())
-	bytes := least(s.HasLenBytes(), s.GetLenBytes(), s.HasMaxBytes(), s.GetMaxBytes())
+func measureString(fd protoreflect.FieldDescriptor, s *validate.StringRules) (size, error) {
+	runes := pickLeast(s.HasLen(), s.GetLen(), s.HasMaxLen(), s.GetMaxLen())
+	bytes := pickLeast(s.HasLenBytes(), s.GetLenBytes(), s.HasMaxBytes(), s.GetMaxBytes())
 	if s.GetUuid() {
 		runes, bytes = min(runes, uuidLen), min(bytes, uuidLen)
 	}
 	if runes == tooLarge && bytes == tooLarge {
-		return size{}, unbounded(fd, "bounds no length")
+		return size{}, refuseUnbounded(fd, "bounds no length")
 	}
-	return lengthDelimited(min(utf8.UTFMax*runes, bytes), int64(len(`""`))+6*min(runes, bytes)), nil
+	return measureLengthDelimited(min(utf8.UTFMax*runes, bytes), int64(len(`""`))+6*min(runes, bytes)), nil
 }
 
 // uuidLen is the length of the one form protovalidate's string.uuid passes: RFC 4122's, 32 hex digits and 4 hyphens.
 const uuidLen = 36
 
-// lengthDelimited is a value of n bytes as binary, after its length, and of json bytes as JSON.
-func lengthDelimited(n, json int64) size {
-	return size{binary: int64(protowire.SizeVarint(uint64(n))) + n, json: json}.held()
+// measureLengthDelimited returns a value of n bytes as binary, after its length, and of json bytes as JSON.
+func measureLengthDelimited(n, json int64) size {
+	return size{binary: int64(protowire.SizeVarint(uint64(n))) + n, json: json}.clamp()
 }
 
-// least is the smaller of the two bounds that are set, held at tooLarge, which it is when neither is.
-func least(hasA bool, a uint64, hasB bool, b uint64) int64 {
+// pickLeast returns the smaller of the two bounds that are set, held at tooLarge, which it is when neither is.
+func pickLeast(hasA bool, a uint64, hasB bool, b uint64) int64 {
 	n := uint64(tooLarge)
 	if hasA {
 		n = min(n, a)

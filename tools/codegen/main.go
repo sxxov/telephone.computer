@@ -31,12 +31,12 @@ func main() {
 	prefix := flags.String("go_package_prefix", "", "go-server and go-linked: the import path of the output directory")
 	protogen.Options{ParamFunc: flags.Set}.Run(func(gen *protogen.Plugin) error {
 		gen.SupportedFeatures = uint64(pluginpb.CodeGeneratorResponse_FEATURE_PROTO3_OPTIONAL)
-		files := generated(gen)
+		files := listGenerated(gen)
 		switch *lang {
 		case "go":
-			return golang(gen, files)
+			return generateGolang(gen, files)
 		case "go-stored":
-			storedNames(gen, files)
+			generateStoredNames(gen, files)
 			return nil
 		case "go-bounds":
 			goBounds(gen, files)
@@ -48,7 +48,7 @@ func main() {
 		case "go-linked":
 			return goLinked(gen, files, *prefix)
 		case "sql":
-			return sqlChecks(gen, files)
+			return generateSQLChecks(gen, files)
 		case "swift":
 			return emit(gen, files, swift{})
 		case "kotlin":
@@ -58,8 +58,8 @@ func main() {
 	})
 }
 
-// generated returns the files buf asked for, in request order.
-func generated(gen *protogen.Plugin) []*protogen.File {
+// listGenerated returns the files buf asked for, in request order.
+func listGenerated(gen *protogen.Plugin) []*protogen.File {
 	var files []*protogen.File
 	for _, f := range gen.Files {
 		if f.Generate {
@@ -71,9 +71,9 @@ func generated(gen *protogen.Plugin) []*protogen.File {
 
 // language is one app language's emitter.
 type language interface {
-	file(api *api, f *protogen.File) (name, body string, err error)
-	client(api *api) (name, body string)
-	runtime() map[string]string // the files every output shares, by name
+	generateFile(api *api, f *protogen.File) (name, body string, err error)
+	generateClient(api *api) (name, body string)
+	listRuntime() map[string]string // the files every output shares, by name
 }
 
 // emit writes one app-language file per schema file, the client and fake, and the runtime they share.
@@ -84,7 +84,7 @@ func emit(gen *protogen.Plugin, files []*protogen.File, lang language) error {
 	}
 	seen := map[string]string{}
 	for _, f := range files {
-		name, body, err := lang.file(api, f)
+		name, body, err := lang.generateFile(api, f)
 		if err != nil {
 			return err
 		}
@@ -94,9 +94,9 @@ func emit(gen *protogen.Plugin, files []*protogen.File, lang language) error {
 		seen[name] = f.Desc.Path()
 		write(gen, name, body)
 	}
-	name, body := lang.client(api)
+	name, body := lang.generateClient(api)
 	write(gen, name, body)
-	for name, body := range lang.runtime() {
+	for name, body := range lang.listRuntime() {
 		write(gen, name, body)
 	}
 	return nil
@@ -110,8 +110,9 @@ func write(gen *protogen.Plugin, name, body string) {
 //go:embed runtime
 var runtimes embed.FS
 
-// runtimeFile is one of the hand-written runtime files that every app-language output shares, headed as generated.
-func runtimeFile(name string) string {
+// readRuntimeFile returns one of the hand-written runtime files that every app-language output shares, headed as
+// generated.
+func readRuntimeFile(name string) string {
 	b, err := runtimes.ReadFile("runtime/" + name)
 	if err != nil {
 		panic(err) // embedded at build time, so a missing name is a bug in this plugin

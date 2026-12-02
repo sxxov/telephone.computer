@@ -24,9 +24,9 @@ import (
 	"telephone.computer/shared/harness/sink"
 )
 
-// wireHex is a value's bytes in testdata/wire.txt, in hex: what the Go core encodes, and what the Swift and Kotlin
-// tests decode from the same file, so the three codecs agree on the wire.
-func wireHex(t *testing.T, name string) string {
+// readWireHex returns a value's bytes in testdata/wire.txt, in hex: what the Go core encodes, and what the Swift and
+// Kotlin tests decode from the same file, so the three codecs agree on the wire.
+func readWireHex(t *testing.T, name string) string {
 	t.Helper()
 	b, err := os.ReadFile("testdata/wire.txt")
 	if err != nil {
@@ -41,21 +41,21 @@ func wireHex(t *testing.T, name string) string {
 	return ""
 }
 
-// refusal is a refused send: SendResponse{refused: {reason}}.
-func refusal(reason corev1.SendRefusal) *corev1.SendResponse {
+// makeRefusal returns a refused send: SendResponse{refused: {reason}}.
+func makeRefusal(reason corev1.SendRefusal) *corev1.SendResponse {
 	return &corev1.SendResponse{Outcome: &corev1.SendResponse_Refused_{Refused: &corev1.SendResponse_Refused{Reason: reason}}}
 }
 
-// found is a secret the app's store holds: ReadSecretResponse{found: {value}}.
-func found(value string) *corev1.ReadSecretResponse {
+// makeFound returns a secret the app's store holds: ReadSecretResponse{found: {value}}.
+func makeFound(value string) *corev1.ReadSecretResponse {
 	return &corev1.ReadSecretResponse{
 		Outcome: &corev1.ReadSecretResponse_Found_{Found: &corev1.ReadSecretResponse_Found{Value: value}},
 	}
 }
 
-// changes is an observed update whose order matters: the row "a" inserted after the row "b", then "b" removed. Applied
-// the other way round, the insert names a row the list no longer holds.
-func changes() *corev1.ObserveTimelineResponse {
+// makeChanges returns an observed update whose order matters: the row "a" inserted after the row "b", then "b" removed.
+// Applied the other way round, the insert names a row the list no longer holds.
+func makeChanges() *corev1.ObserveTimelineResponse {
 	return &corev1.ObserveTimelineResponse{
 		Rows: []*corev1.TimelineRow{{
 			Key: "a", SenderName: "A", SentAt: timestamppb.New(time.Unix(1234, 5)),
@@ -78,14 +78,14 @@ func changes() *corev1.ObserveTimelineResponse {
 func TestWireBytesTheAppsDecode(t *testing.T) {
 	t.Parallel()
 	values := map[string]proto.Message{
-		"refused": refusal(corev1.SendRefusal_SEND_REFUSAL_TOO_LONG),
+		"refused": makeRefusal(corev1.SendRefusal_SEND_REFUSAL_TOO_LONG),
 		// The apps refuse both: a refusal names its reason, and one they do not know means another schema.
-		"refused_no_reason":      refusal(0),
-		"refused_unknown_reason": refusal(9),
-		"changes":                changes(),
+		"refused_no_reason":      makeRefusal(0),
+		"refused_unknown_reason": makeRefusal(9),
+		"changes":                makeChanges(),
 		// The platform host's: the core's call, and the app's answers.
 		"secret_request": &corev1.ReadSecretRequest{Secret: corev1.Secret_SECRET_SESSION_TOKEN},
-		"secret_found":   found("t"),
+		"secret_found":   makeFound("t"),
 		"secret_missing": &corev1.ReadSecretResponse{
 			Outcome: &corev1.ReadSecretResponse_Missing_{Missing: &corev1.ReadSecretResponse_Missing{}},
 		},
@@ -94,7 +94,7 @@ func TestWireBytesTheAppsDecode(t *testing.T) {
 		"inbox_row_no_activity": &corev1.InboxRow{Key: "a", Kind: corev1.ChatKind_CHAT_KIND_DIRECT,
 			Preview: &corev1.InboxPreview{Preview: &corev1.InboxPreview_Empty_{Empty: &corev1.InboxPreview_Empty{}}}},
 	}
-	lines := map[string]string{"delimited": delimitedHex(t, values["changes"], values["time_zone"])}
+	lines := map[string]string{"delimited": encodeDelimitedHex(t, values["changes"], values["time_zone"])}
 	for name, m := range values {
 		lines[name] = golden.EncodeHex(t, m)
 	}
@@ -105,8 +105,8 @@ func TestWireBytesTheAppsDecode(t *testing.T) {
 	golden.Check(t, "testdata/wire.txt", []byte(wire.String()))
 }
 
-// delimitedHex is ms as protodelim writes a stream of them, deterministically, in hex.
-func delimitedHex(t *testing.T, ms ...proto.Message) string {
+// encodeDelimitedHex returns ms as protodelim writes a stream of them, deterministically, in hex.
+func encodeDelimitedHex(t *testing.T, ms ...proto.Message) string {
 	t.Helper()
 	var b bytes.Buffer
 	opts := protodelim.MarshalOptions{MarshalOptions: proto.MarshalOptions{Deterministic: true}}
@@ -125,13 +125,13 @@ func (core) Send(_ context.Context, req *corev1.SendRequest) (*corev1.SendRespon
 	if req.GetText() == "" {
 		return nil, errors.New("empty")
 	}
-	return refusal(corev1.SendRefusal_SEND_REFUSAL_TOO_LONG), nil
+	return makeRefusal(corev1.SendRefusal_SEND_REFUSAL_TOO_LONG), nil
 }
 
 func (core) ObserveTimeline(_ context.Context, req *corev1.ObserveTimelineRequest,
 	send func(*corev1.ObserveTimelineResponse) error) error {
 	for range 2 {
-		if err := send(changes()); err != nil {
+		if err := send(makeChanges()); err != nil {
 			return err
 		}
 	}
@@ -143,7 +143,7 @@ func TestCallDecodesDispatchesAndEncodes(t *testing.T) {
 	ctx := context.Background()
 	req, _ := proto.Marshal(&corev1.SendRequest{ChatKey: "c", Text: "hi"})
 	b, err := corev1.Call(ctx, core{}, corev1.ChatServiceSendProcedure, req)
-	if want := wireHex(t, "refused"); err != nil || hex.EncodeToString(b) != want {
+	if want := readWireHex(t, "refused"); err != nil || hex.EncodeToString(b) != want {
 		t.Fatalf("Call = %x, %v; want %s", b, err, want)
 	}
 	if _, err := corev1.Call(ctx, core{}, corev1.ChatServiceSendProcedure, nil); err == nil || err.Error() != "empty" {
@@ -177,17 +177,17 @@ func TestAnUnbuiltMethodFailsNamingItsProcedure(t *testing.T) {
 // answer.
 func TestTheHostClientCallsTheAppAndDecodesItsAnswer(t *testing.T) {
 	t.Parallel()
-	answer, _ := hex.DecodeString(wireHex(t, "secret_found"))
+	answer, _ := hex.DecodeString(readWireHex(t, "secret_found"))
 	var called string
 	host := corev1.NewPlatformHostServiceClient(func(procedure string, request []byte) ([]byte, error) {
 		called = procedure + " " + hex.EncodeToString(request)
 		return answer, nil
 	})
 	got, err := host.ReadSecret(t.Context(), &corev1.ReadSecretRequest{Secret: corev1.Secret_SECRET_SESSION_TOKEN})
-	if err != nil || !proto.Equal(got, found("t")) {
+	if err != nil || !proto.Equal(got, makeFound("t")) {
 		t.Fatalf("ReadSecret = %v, %v; want the secret t", got, err)
 	}
-	if want := corev1.PlatformHostServiceReadSecretProcedure + " " + wireHex(t, "secret_request"); called != want {
+	if want := corev1.PlatformHostServiceReadSecretProcedure + " " + readWireHex(t, "secret_request"); called != want {
 		t.Errorf("called %s; want %s", called, want)
 	}
 
@@ -207,7 +207,7 @@ func TestTheHostClientCallsTheAppAndDecodesItsAnswer(t *testing.T) {
 // the app.
 func TestAHostCallEndsWithItsContext(t *testing.T) {
 	t.Parallel()
-	answer, _ := hex.DecodeString(wireHex(t, "time_zone"))
+	answer, _ := hex.DecodeString(readWireHex(t, "time_zone"))
 	stop := errors.New("the caller stopped waiting")
 	for name, tc := range map[string]struct {
 		answerAfter time.Duration // when the app answers
@@ -263,7 +263,7 @@ func TestAHostCallEndsWithItsContext(t *testing.T) {
 func TestTheHostClientsErrorsQuoteNoSecret(t *testing.T) {
 	t.Parallel()
 	token := "session-" + sink.Sentinel
-	answer, err := proto.Marshal(found(token))
+	answer, err := proto.Marshal(makeFound(token))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -310,7 +310,7 @@ func TestSubscribeStreamsEncodedUpdatesUntilSendFails(t *testing.T) {
 		got = append(got, hex.EncodeToString(b))
 		return nil
 	})
-	if err != nil || len(got) != 2 || got[0] != wireHex(t, "changes") {
+	if err != nil || len(got) != 2 || got[0] != readWireHex(t, "changes") {
 		t.Fatalf("Subscribe = %v, %v", got, err)
 	}
 	stop := errors.New("stop")

@@ -61,7 +61,7 @@ func TestTheConfigurationReadsBackAsTheRules(t *testing.T) {
 		Regex: `# not a comment: "\\" '` + tickFragment + `' |- > \n\t` + "  ", MatchKinds: []string{"string"},
 		Message: "'quoted' #2: \"x\"",
 	})
-	config, err := Config(rules)
+	config, err := BuildConfig(rules)
 	if err != nil {
 		t.Fatal(err)
 	}

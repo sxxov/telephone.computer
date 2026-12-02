@@ -5,10 +5,10 @@ package lang
 
 import "strings"
 
-// Doc writes text as comment lines, each at indent behind prefix (// or ///), or nothing when text holds no words. A
-// line of text is as a comment holds it: the one space after the marker is dropped, any further indent is kept, and no
-// line ends in a space.
-func Doc(text, indent, prefix string) string {
+// FormatDoc writes text as comment lines, each at indent behind prefix (// or ///), or nothing when text holds no
+// words. A line of text is as a comment holds it: the one space after the marker is dropped, any further indent is
+// kept, and no line ends in a space.
+func FormatDoc(text, indent, prefix string) string {
 	if strings.TrimSpace(text) == "" {
 		return ""
 	}
@@ -19,9 +19,10 @@ func Doc(text, indent, prefix string) string {
 	return b.String()
 }
 
-// Snake splits a camel-case name into lower-case words joined by underscores, a word starting at each capital after
-// the first letter: surfaceScreenBase is surface_screen_base, and ChatKind chat_kind, which a caller may upper-case.
-func Snake(name string) string {
+// FormatSnake splits a camel-case name into lower-case words joined by underscores, a word starting at each capital
+// after the first letter: surfaceScreenBase is surface_screen_base, and ChatKind chat_kind, which a caller may
+// upper-case.
+func FormatSnake(name string) string {
 	var b strings.Builder
 	for i, r := range name {
 		if i > 0 && r >= 'A' && r <= 'Z' {
@@ -32,18 +33,18 @@ func Snake(name string) string {
 	return strings.ToLower(b.String())
 }
 
-// KotlinPath is where a Kotlin file of package pkg goes, below a generated source root: kotlin/, then a folder per
-// part of the package.
-func KotlinPath(pkg, name string) string {
+// FormatKotlinPath returns where a Kotlin file of package pkg goes, below a generated source root: kotlin/, then a
+// folder per part of the package.
+func FormatKotlinPath(pkg, name string) string {
 	return "kotlin/" + strings.ReplaceAll(pkg, ".", "/") + "/" + name
 }
 
-// SwiftKeyword reports whether a name is a Swift keyword, which a declaration may only take in backticks.
-func SwiftKeyword(name string) bool { return swiftKeywords[name] }
+// IsSwiftKeyword reports whether a name is a Swift keyword, which a declaration may only take in backticks.
+func IsSwiftKeyword(name string) bool { return swiftKeywords[name] }
 
-// KotlinKeyword reports whether a name is one of Kotlin's hard keywords, which a declaration may only take in
+// IsKotlinKeyword reports whether a name is one of Kotlin's hard keywords, which a declaration may only take in
 // backticks.
-func KotlinKeyword(name string) bool { return kotlinKeywords[name] }
+func IsKotlinKeyword(name string) bool { return kotlinKeywords[name] }
 
 var (
 	swiftKeywords = Set("associatedtype class deinit enum extension func import init inout internal let operator " +

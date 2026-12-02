@@ -8,8 +8,8 @@ import (
 // go-linked writes one package that imports every package it is run over, under their tree's all/.
 func TestLinkedImportsEveryPackage(t *testing.T) {
 	t.Parallel()
-	gen := plugin(t, `message_type { name: "M" }`)
-	if err := goLinked(gen, generated(gen), "x/gen"); err != nil {
+	gen := newPlugin(t, `message_type { name: "M" }`)
+	if err := goLinked(gen, listGenerated(gen), "x/gen"); err != nil {
 		t.Fatal(err)
 	}
 	files := gen.Response().GetFile()
@@ -21,7 +21,7 @@ func TestLinkedImportsEveryPackage(t *testing.T) {
 			t.Errorf("want %q in\n%s", want, files[0].GetContent())
 		}
 	}
-	if err := goLinked(gen, generated(gen), ""); err == nil {
+	if err := goLinked(gen, listGenerated(gen), ""); err == nil {
 		t.Error("go-linked ran without go_package_prefix")
 	}
 }

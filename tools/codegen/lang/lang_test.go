@@ -21,7 +21,7 @@ func TestDocKeepsTheCommentsShape(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			if got := lang.Doc(tc.text, tc.indent, tc.prefix); got != tc.want {
+			if got := lang.FormatDoc(tc.text, tc.indent, tc.prefix); got != tc.want {
 				t.Errorf("Doc(%q) = %q, want %q", tc.text, got, tc.want)
 			}
 		})
@@ -35,7 +35,7 @@ func TestSnakeSplitsAtEachCapital(t *testing.T) {
 	for name, want := range map[string]string{
 		"surfaceScreenBase": "surface_screen_base", "ChatKind": "chat_kind", "x0_5": "x0_5", "page": "page",
 	} {
-		if got := lang.Snake(name); got != want {
+		if got := lang.FormatSnake(name); got != want {
 			t.Errorf("Snake(%s) = %s, want %s", name, got, want)
 		}
 	}
@@ -44,12 +44,12 @@ func TestSnakeSplitsAtEachCapital(t *testing.T) {
 // A Kotlin file goes in a folder per part of its package, and a keyword of either language is known as one.
 func TestKotlinPathAndKeywords(t *testing.T) {
 	t.Parallel()
-	if got := lang.KotlinPath("computer.telephone.design.system", "Tokens.kt"); got !=
+	if got := lang.FormatKotlinPath("computer.telephone.design.system", "Tokens.kt"); got !=
 		"kotlin/computer/telephone/design/system/Tokens.kt" {
 		t.Errorf("KotlinPath = %s", got)
 	}
-	if !lang.SwiftKeyword("default") || lang.SwiftKeyword("fun") || !lang.KotlinKeyword("fun") ||
-		lang.KotlinKeyword("default") {
+	if !lang.IsSwiftKeyword("default") || lang.IsSwiftKeyword("fun") || !lang.IsKotlinKeyword("fun") ||
+		lang.IsKotlinKeyword("default") {
 		t.Error("default is Swift's keyword and fun is Kotlin's, and neither is the other's")
 	}
 }

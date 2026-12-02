@@ -9,9 +9,9 @@ import (
 	"telephone.computer/tools/codegen/lang"
 )
 
-// client writes CoreAPI.swift: the protocol with one function per method, the client that calls the core through a
-// transport, and the fake that previews and tests set closures on.
-func (swift) client(a *api) (string, string) {
+// generateClient writes CoreAPI.swift: the protocol with one function per method, the generateClient that calls the
+// core through a transport, and the fake that previews and tests set closures on.
+func (swift) generateClient(a *api) (string, string) {
 	var api, live, fake strings.Builder
 	for _, m := range a.methods {
 		input := formatTypeName(m.Input.Desc) + "()"
@@ -31,8 +31,8 @@ func (swift) client(a *api) (string, string) {
 		default:
 			body = "_ = " + body
 		}
-		sig, member := swiftMember(m, effects, ret, fail)
-		fmt.Fprintf(&api, "%s    %s\n", lang.Doc(string(m.Comments.Leading), "    ", "///"), sig)
+		sig, member := generateSwiftMember(m, effects, ret, fail)
+		fmt.Fprintf(&api, "%s    %s\n", lang.FormatDoc(string(m.Comments.Leading), "    ", "///"), sig)
 		fmt.Fprintf(&live, "\n    public %s {\n        %s\n    }\n", sig, body)
 		fake.WriteString(member)
 	}
@@ -58,13 +58,13 @@ public struct CoreAPIClient: CoreAPI {
 public struct FakeCoreAPI: CoreAPI {
     public init() {}
 %s}
-%s`, formatHeader("//"), api.String(), live.String(), fake.String(), swiftHost(a))
+%s`, formatHeader("//"), api.String(), live.String(), fake.String(), generateSwiftHost(a))
 }
 
-// swiftHost writes the platform host's side in Swift: the protocol the app implements, the dispatcher that answers the
-// core's calls with it, and the fake that tests and previews set closures on. A method with an empty request takes no
-// argument, and one with an empty answer returns nothing, as in CoreAPI.
-func swiftHost(a *api) string {
+// generateSwiftHost writes the platform host's side in Swift: the protocol the app implements, the dispatcher that
+// answers the core's calls with it, and the fake that tests and previews set closures on. A method with an empty
+// request takes no argument, and one with an empty answer returns nothing, as in CoreAPI.
+func generateSwiftHost(a *api) string {
 	if len(a.host) == 0 {
 		return ""
 	}
@@ -77,13 +77,13 @@ func swiftHost(a *api) string {
 		if len(m.Output.Fields) > 0 {
 			ret = out
 		}
-		sig, member := swiftMember(m, " throws", ret, fmt.Sprintf("throw CoreAPIError.unimplemented(%q)", m.name))
+		sig, member := generateSwiftMember(m, " throws", ret, fmt.Sprintf("throw CoreAPIError.unimplemented(%q)", m.name))
 		call := fmt.Sprintf("try %s(%s)", m.name, decode)
 		answer := "return " + call + ".encoded()"
 		if ret == "Void" {
 			answer = call + "\n            return " + out + "().encoded()"
 		}
-		fmt.Fprintf(&protocol, "%s    %s\n", lang.Doc(string(m.Comments.Leading), "    ", "///"), sig)
+		fmt.Fprintf(&protocol, "%s    %s\n", lang.FormatDoc(string(m.Comments.Leading), "    ", "///"), sig)
 		fmt.Fprintf(&cases, "        case %q:\n", formatClientProcedure(m.Method))
 		if decode != "" {
 			cases.WriteString("            var reader = ProtoReader(request)\n")
@@ -110,17 +110,17 @@ extension PlatformHost {
 public struct FakePlatformHost: PlatformHost {
     public init() {}
 %s}
-`, lang.Doc(string(a.host[0].Parent.Comments.Leading), "", "///"), protocol.String(), cases.String(), fake.String())
+`, lang.FormatDoc(string(a.host[0].Parent.Comments.Leading), "", "///"), protocol.String(), cases.String(), fake.String())
 }
 
-// swiftTry is what calls a function with each of swiftMember's effects.
+// swiftTry is what calls a function with each of generateSwiftMember's effects.
 var swiftTry = map[string]string{" async throws": "try await ", " throws": "try ", "": ""}
 
-// swiftMember is a method's signature in Swift, and its fake's member: the closure that answers the method and the
-// method that calls it. effects are the method's: " async throws", " throws", or "" for one that returns a stream. ret
-// is its result, Void for none, and fail what the fake does while the closure is unset. A method with an empty request
-// takes no argument.
-func swiftMember(m *method, effects, ret, fail string) (sig, fake string) {
+// generateSwiftMember returns a method's signature in Swift, and its fake's member: the closure that answers the method
+// and the method that calls it. effects are the method's: " async throws", " throws", or "" for one that returns a
+// stream. ret is its result, Void for none, and fail what the fake does while the closure is unset. A method with an
+// empty request takes no argument.
+func generateSwiftMember(m *method, effects, ret, fail string) (sig, fake string) {
 	param, arg, closure, ignore := "", "", "()", ""
 	if len(m.Input.Fields) > 0 {
 		in := formatTypeName(m.Input.Desc)
@@ -146,8 +146,8 @@ func formatClientProcedureConst(m *protogen.Method) string {
 	return m.Parent.GoName + m.GoName + "Procedure"
 }
 
-// client writes CoreAPI.kt: the interface, the client and the fake, as Swift has them.
-func (k kotlin) client(a *api) (string, string) {
+// generateClient writes CoreAPI.kt: the interface, the generateClient and the fake, as Swift has them.
+func (k kotlin) generateClient(a *api) (string, string) {
 	var api, live, fake strings.Builder
 	for _, m := range a.methods {
 		in, out := formatTypeName(m.Input.Desc), formatTypeName(m.Output.Desc)
@@ -165,17 +165,17 @@ func (k kotlin) client(a *api) (string, string) {
 		case len(m.Output.Fields) > 0:
 			ret = out
 		}
-		sig, member := kotlinMember(m, suspend, ret, fail)
+		sig, member := generateKotlinMember(m, suspend, ret, fail)
 		if ret == "Unit" {
 			body = fmt.Sprintf("override %s {\n        %s\n    }", sig, body)
 		} else {
 			body = fmt.Sprintf("override %s =\n        %s", sig, body)
 		}
-		fmt.Fprintf(&api, "%s    %s\n", lang.Doc(string(m.Comments.Leading), "    ", "//"), sig)
+		fmt.Fprintf(&api, "%s    %s\n", lang.FormatDoc(string(m.Comments.Leading), "    ", "//"), sig)
 		fmt.Fprintf(&live, "\n    %s\n", body)
 		fake.WriteString(member)
 	}
-	return lang.KotlinPath(k.pkg, "CoreAPI.kt"), fmt.Sprintf(`%s
+	return lang.FormatKotlinPath(k.pkg, "CoreAPI.kt"), fmt.Sprintf(`%s
 
 package %s
 
@@ -192,11 +192,11 @@ class CoreAPIClient(private val transport: CoreTransport) : CoreAPI {%s}
 
 // FakeCoreAPI answers each call with its function. A function left unset fails with CoreAPIException.Unimplemented.
 class FakeCoreAPI : CoreAPI {%s}
-%s`, formatHeader("//"), k.pkg, api.String(), live.String(), fake.String(), kotlinHost(a))
+%s`, formatHeader("//"), k.pkg, api.String(), live.String(), fake.String(), generateKotlinHost(a))
 }
 
-// kotlinHost writes the platform host's side in Kotlin, as swiftHost does in Swift.
-func kotlinHost(a *api) string {
+// generateKotlinHost writes the platform host's side in Kotlin, as generateSwiftHost does in Swift.
+func generateKotlinHost(a *api) string {
 	if len(a.host) == 0 {
 		return ""
 	}
@@ -209,13 +209,13 @@ func kotlinHost(a *api) string {
 		if len(m.Output.Fields) > 0 {
 			ret = out
 		}
-		sig, member := kotlinMember(m, "", ret, fmt.Sprintf("throw CoreAPIException.Unimplemented(%q)", m.name))
+		sig, member := generateKotlinMember(m, "", ret, fmt.Sprintf("throw CoreAPIException.Unimplemented(%q)", m.name))
 		call := fmt.Sprintf("%s(%s)", m.name, decode)
 		answer := fmt.Sprintf("encode(%s, %s)", call, out)
 		if ret == "Unit" {
 			answer = fmt.Sprintf("{\n            %s\n            encode(%s, %s)\n        }", call, out, out)
 		}
-		fmt.Fprintf(&iface, "%s    %s\n", lang.Doc(string(m.Comments.Leading), "    ", "//"), sig)
+		fmt.Fprintf(&iface, "%s    %s\n", lang.FormatDoc(string(m.Comments.Leading), "    ", "//"), sig)
 		fmt.Fprintf(&cases, "        %q -> %s\n", formatClientProcedure(m.Method), answer)
 		fake.WriteString(member)
 	}
@@ -233,14 +233,14 @@ fun PlatformHost.answer(method: String, request: ByteArray): ByteArray =
 // FakePlatformHost answers each call with its function. A function left unset fails with
 // CoreAPIException.Unimplemented.
 class FakePlatformHost : PlatformHost {%s}
-`, lang.Doc(string(a.host[0].Parent.Comments.Leading), "", "//"), iface.String(), cases.String(), fake.String())
+`, lang.FormatDoc(string(a.host[0].Parent.Comments.Leading), "", "//"), iface.String(), cases.String(), fake.String())
 }
 
-// kotlinMember is a method's signature in Kotlin, and its fake's member: the function that answers the method and the
-// override that calls it. effects are the method's: "suspend ", or "" for one that returns a flow or answers the core.
-// ret is its result, Unit for none, and fail what the fake does while the function is unset. A method with an empty
-// request takes no argument.
-func kotlinMember(m *method, effects, ret, fail string) (sig, fake string) {
+// generateKotlinMember returns a method's signature in Kotlin, and its fake's member: the function that answers the
+// method and the override that calls it. effects are the method's: "suspend ", or "" for one that returns a flow or
+// answers the core. ret is its result, Unit for none, and fail what the fake does while the function is unset. A method
+// with an empty request takes no argument.
+func generateKotlinMember(m *method, effects, ret, fail string) (sig, fake string) {
 	param, arg, params := "", "", "()"
 	if len(m.Input.Fields) > 0 {
 		in := formatTypeName(m.Input.Desc)

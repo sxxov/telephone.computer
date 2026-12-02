@@ -219,7 +219,7 @@ func listCases(e *protogen.Enum) []*protogen.EnumValue {
 
 // formatCaseName is a value's name without its enum's prefix, in UPPER_SNAKE.
 func formatCaseName(e *protogen.Enum, v *protogen.EnumValue) string {
-	return strings.TrimPrefix(string(v.Desc.Name()), strings.ToUpper(lang.Snake(string(e.Desc.Name())))+"_")
+	return strings.TrimPrefix(string(v.Desc.Name()), strings.ToUpper(lang.FormatSnake(string(e.Desc.Name())))+"_")
 }
 
 // lowerCamel turns UpperCamel or UPPER_SNAKE into lowerCamel.

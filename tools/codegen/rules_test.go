@@ -17,14 +17,14 @@ import (
 	"telephone.computer/tools/internal/fixture"
 )
 
-// plugin builds the request buf would send for one file of package t.v1, given in text format after its package.
-func plugin(t *testing.T, body string) *protogen.Plugin {
+// newPlugin builds the request buf would send for one file of package t.v1, given in text format after its package.
+func newPlugin(t *testing.T, body string) *protogen.Plugin {
 	t.Helper()
-	return pluginOf(t, fixture.BuildProto(t, "t.v1", body, nil))
+	return buildPlugin(t, fixture.BuildProto(t, "t.v1", body, nil))
 }
 
-// pluginOf builds the request buf would send for f, a file fixture.BuildProto built.
-func pluginOf(t *testing.T, f *descriptorpb.FileDescriptorProto) *protogen.Plugin {
+// buildPlugin builds the request buf would send for f, a file fixture.BuildProto built.
+func buildPlugin(t *testing.T, f *descriptorpb.FileDescriptorProto) *protogen.Plugin {
 	t.Helper()
 	// The request crosses the wire, as from buf, so the options decode as they do there: through the extensions the
 	// plugin links.
@@ -46,7 +46,7 @@ func pluginOf(t *testing.T, f *descriptorpb.FileDescriptorProto) *protogen.Plugi
 	return gen
 }
 
-func field(name string, number int, kind string) string {
+func formatField(name string, number int, kind string) string {
 	return `field { name: "` + name + `" json_name: "` + name + `" number: ` + string(rune('0'+number)) +
 		` label: LABEL_OPTIONAL type: ` + kind + ` }`
 }
@@ -56,7 +56,7 @@ const (
 	change = `message_type { name: "RowChange" }`
 )
 
-func observed(fields string) string {
+func formatObserved(fields string) string {
 	return row + ` message_type { name: "Req" } message_type { name: "Res" ` + fields + ` }` +
 		` service { name: "S" method { name: "Watch" input_type: ".t.v1.Req" output_type: ".t.v1.Res" server_streaming: true } }`
 }
@@ -69,10 +69,10 @@ func TestGoBuildsEachObservedResponse(t *testing.T) {
 	res := fmt.Sprintf(message, "snapshot", 1, "LABEL_OPTIONAL", "TYPE_BOOL", "") +
 		fmt.Sprintf(message, "rows", 2, "LABEL_REPEATED", "TYPE_MESSAGE", `type_name: ".core.v1.Row"`) +
 		fmt.Sprintf(message, "changes", 3, "LABEL_REPEATED", "TYPE_MESSAGE", `type_name: ".core.v1.RowChange"`)
-	gen := pluginOf(t, fixture.BuildProto(t, "core.v1", row+` `+change+` message_type { name: "Req" } message_type { name: "Res" `+
+	gen := buildPlugin(t, fixture.BuildProto(t, "core.v1", row+` `+change+` message_type { name: "Req" } message_type { name: "Res" `+
 		res+` } service { name: "S" method { name: "Watch" input_type: ".core.v1.Req" output_type: ".core.v1.Res"`+
 		` server_streaming: true } }`, nil))
-	if err := golang(gen, generated(gen)); err != nil {
+	if err := generateGolang(gen, listGenerated(gen)); err != nil {
 		t.Fatal(err)
 	}
 	out := gen.Response().GetFile()[0].GetContent()
@@ -94,18 +94,18 @@ func TestGoBuildsEachObservedResponse(t *testing.T) {
 // and fake.
 func TestThePlatformHostIsTheAppsToAnswerAndTheCoresToCall(t *testing.T) {
 	t.Parallel()
-	gen := pluginOf(t, fixture.BuildProto(t, "core.v1", `message_type { name: "M" `+field("a", 1, "TYPE_STRING")+` }`+
+	gen := buildPlugin(t, fixture.BuildProto(t, "core.v1", `message_type { name: "M" `+formatField("a", 1, "TYPE_STRING")+` }`+
 		` message_type { name: "E" }`+
 		` service { name: "S" method { name: "Get" input_type: ".core.v1.M" output_type: ".core.v1.M" } }`+
 		` service { name: "PlatformHostService" method { name: "Read" input_type: ".core.v1.M" output_type: ".core.v1.M" }`+
 		` method { name: "Clear" input_type: ".core.v1.E" output_type: ".core.v1.E" } }`, nil))
-	if err := golang(gen, generated(gen)); err != nil {
+	if err := generateGolang(gen, listGenerated(gen)); err != nil {
 		t.Fatal(err)
 	}
-	if err := emit(gen, generated(gen), swift{}); err != nil {
+	if err := emit(gen, listGenerated(gen), swift{}); err != nil {
 		t.Fatal(err)
 	}
-	if err := emit(gen, generated(gen), kotlin{pkg: "p"}); err != nil {
+	if err := emit(gen, listGenerated(gen), kotlin{pkg: "p"}); err != nil {
 		t.Fatal(err)
 	}
 	out := map[string]string{}
@@ -154,7 +154,7 @@ func TestUnsupportedShapesFailNamingTheRule(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct{ body, want string }{
 		"oneof beside a field": {
-			`message_type { name: "M" ` + field("a", 1, "TYPE_STRING") +
+			`message_type { name: "M" ` + formatField("a", 1, "TYPE_STRING") +
 				` field { name: "b" number: 2 label: LABEL_OPTIONAL type: TYPE_STRING oneof_index: 0 } oneof_decl { name: "o" } }`,
 			"t.v1.M: a oneof must be the message's only member",
 		},
@@ -163,8 +163,8 @@ func TestUnsupportedShapesFailNamingTheRule(t *testing.T) {
 				` oneof_decl { name: "o" } }`,
 			"t.v1.M.b: each case of a oneof must be a message nested in M",
 		},
-		"double": {`message_type { name: "M" ` + field("a", 1, "TYPE_DOUBLE") + ` }`, "t.v1.M.a: double is not supported"},
-		"bytes":  {`message_type { name: "M" ` + field("a", 1, "TYPE_BYTES") + ` }`, "t.v1.M.a: bytes is not supported"},
+		"double": {`message_type { name: "M" ` + formatField("a", 1, "TYPE_DOUBLE") + ` }`, "t.v1.M.a: double is not supported"},
+		"bytes":  {`message_type { name: "M" ` + formatField("a", 1, "TYPE_BYTES") + ` }`, "t.v1.M.a: bytes is not supported"},
 		"repeated scalar": {
 			`message_type { name: "M" field { name: "a" number: 1 label: LABEL_REPEATED type: TYPE_STRING } }`,
 			"t.v1.M.a: repeated string is not supported; repeat a message",
@@ -183,7 +183,7 @@ func TestUnsupportedShapesFailNamingTheRule(t *testing.T) {
 		},
 		// An optional field's synthetic oneof is protobuf's, so beside a oneof of ours it is still a field beside it.
 		"oneof beside an optional message": {
-			`message_type { name: "M" ` + optionalMessage("a", 1, 1) +
+			`message_type { name: "M" ` + formatOptionalMessage("a", 1, 1) +
 				` field { name: "b" number: 2 label: LABEL_OPTIONAL type: TYPE_MESSAGE type_name: ".t.v1.M.B" oneof_index: 0 }` +
 				` oneof_decl { name: "o" } oneof_decl { name: "_a" } nested_type { name: "B" } } message_type { name: "N" }`,
 			"t.v1.M: a oneof must be the message's only member",
@@ -199,12 +199,12 @@ func TestUnsupportedShapesFailNamingTheRule(t *testing.T) {
 			"t.v1.T.Get and t.v1.S.Get share the client name get",
 		},
 		"observed response of another shape": {
-			observed(field("snapshot", 1, "TYPE_BOOL")),
+			formatObserved(formatField("snapshot", 1, "TYPE_BOOL")),
 			"t.v1.S.Watch: Res must be `bool snapshot = 1; repeated <Row> rows = 2; repeated RowChange changes = 3;`",
 		},
 		// A stored description would stand in for the redacting printer it shares a name with.
 		"a field named as Swift's printer": {
-			`message_type { name: "M" ` + field("description", 1, "TYPE_STRING") + ` }`,
+			`message_type { name: "M" ` + formatField("description", 1, "TYPE_STRING") + ` }`,
 			"t.v1.M.description: a field may not be named description, which Swift's printers use",
 		},
 		"a field named as Swift's debug printer": {
@@ -220,8 +220,8 @@ func TestUnsupportedShapesFailNamingTheRule(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			gen := plugin(t, tc.body)
-			_, err := buildAPI(generated(gen))
+			gen := newPlugin(t, tc.body)
+			_, err := buildAPI(listGenerated(gen))
 			if err == nil || err.Error() != tc.want {
 				t.Errorf("got %v\nwant %s", err, tc.want)
 			}
@@ -229,9 +229,9 @@ func TestUnsupportedShapesFailNamingTheRule(t *testing.T) {
 	}
 }
 
-// optionalMessage is an optional field of message N, in the synthetic oneof whose index is oneof: protoc's descriptor
-// for `optional N name = number;`.
-func optionalMessage(name string, number, oneof int) string {
+// formatOptionalMessage returns an optional field of message N, in the synthetic oneof whose index is oneof: protoc's
+// descriptor for `optional N name = number;`.
+func formatOptionalMessage(name string, number, oneof int) string {
 	return fmt.Sprintf(`field { name: %q json_name: %q number: %d label: LABEL_OPTIONAL type: TYPE_MESSAGE`+
 		` type_name: ".t.v1.N" oneof_index: %d proto3_optional: true }`, name, name, number, oneof)
 }
@@ -240,14 +240,14 @@ func optionalMessage(name string, number, oneof int) string {
 // every other message field is still required. A message whose only field is optional is a struct, not a oneof.
 func TestAnOptionalMessageMayBeAbsent(t *testing.T) {
 	t.Parallel()
-	gen := plugin(t, `message_type { name: "M" field { name: "a" json_name: "a" number: 1 label: LABEL_OPTIONAL`+
-		` type: TYPE_MESSAGE type_name: ".t.v1.N" } `+optionalMessage("b", 2, 0)+` oneof_decl { name: "_b" } }`+
-		` message_type { name: "Only" `+optionalMessage("b", 1, 0)+` oneof_decl { name: "_b" } }`+
-		` message_type { name: "N" `+field("c", 1, "TYPE_STRING")+` }`)
-	if err := emit(gen, generated(gen), swift{}); err != nil {
+	gen := newPlugin(t, `message_type { name: "M" field { name: "a" json_name: "a" number: 1 label: LABEL_OPTIONAL`+
+		` type: TYPE_MESSAGE type_name: ".t.v1.N" } `+formatOptionalMessage("b", 2, 0)+` oneof_decl { name: "_b" } }`+
+		` message_type { name: "Only" `+formatOptionalMessage("b", 1, 0)+` oneof_decl { name: "_b" } }`+
+		` message_type { name: "N" `+formatField("c", 1, "TYPE_STRING")+` }`)
+	if err := emit(gen, listGenerated(gen), swift{}); err != nil {
 		t.Fatal(err)
 	}
-	if err := emit(gen, generated(gen), kotlin{pkg: "p"}); err != nil {
+	if err := emit(gen, listGenerated(gen), kotlin{pkg: "p"}); err != nil {
 		t.Fatal(err)
 	}
 	out := map[string]string{}
@@ -280,11 +280,11 @@ func TestAnOptionalMessageMayBeAbsent(t *testing.T) {
 
 func TestEveryGeneratorRefusesWhatTheModelRefuses(t *testing.T) {
 	t.Parallel()
-	gen := plugin(t, `message_type { name: "M" `+field("a", 1, "TYPE_DOUBLE")+` }`)
+	gen := newPlugin(t, `message_type { name: "M" `+formatField("a", 1, "TYPE_DOUBLE")+` }`)
 	for name, run := range map[string]func() error{
-		"go":     func() error { return golang(gen, generated(gen)) },
-		"swift":  func() error { return emit(gen, generated(gen), swift{}) },
-		"kotlin": func() error { return emit(gen, generated(gen), kotlin{pkg: "p"}) },
+		"go":     func() error { return generateGolang(gen, listGenerated(gen)) },
+		"swift":  func() error { return emit(gen, listGenerated(gen), swift{}) },
+		"kotlin": func() error { return emit(gen, listGenerated(gen), kotlin{pkg: "p"}) },
 	} {
 		if err := run(); err == nil || !strings.Contains(err.Error(), "double is not supported") {
 			t.Errorf("%s: %v", name, err)
@@ -294,12 +294,12 @@ func TestEveryGeneratorRefusesWhatTheModelRefuses(t *testing.T) {
 
 func TestEnumsAreClosedAndCasesLoseTheirPrefix(t *testing.T) {
 	t.Parallel()
-	gen := plugin(t, `enum_type { name: "MessageStatus" value { name: "MESSAGE_STATUS_UNSPECIFIED" number: 0 }`+
+	gen := newPlugin(t, `enum_type { name: "MessageStatus" value { name: "MESSAGE_STATUS_UNSPECIFIED" number: 0 }`+
 		` value { name: "MESSAGE_STATUS_WAITING_NETWORK" number: 2 } }`)
-	if err := emit(gen, generated(gen), swift{}); err != nil {
+	if err := emit(gen, listGenerated(gen), swift{}); err != nil {
 		t.Fatal(err)
 	}
-	if err := emit(gen, generated(gen), kotlin{pkg: "p"}); err != nil {
+	if err := emit(gen, listGenerated(gen), kotlin{pkg: "p"}); err != nil {
 		t.Fatal(err)
 	}
 	out := map[string]string{}
@@ -322,16 +322,16 @@ func TestEnumsAreClosedAndCasesLoseTheirPrefix(t *testing.T) {
 // it can only mean Optional.none. Kotlin, whose optionals are null, keeps NONE.
 func TestNoSwiftCaseIsNamedLikeOptionalNone(t *testing.T) {
 	t.Parallel()
-	gen := plugin(t, `enum_type { name: "MemoryMark" value { name: "MEMORY_MARK_UNSPECIFIED" number: 0 }`+
+	gen := newPlugin(t, `enum_type { name: "MemoryMark" value { name: "MEMORY_MARK_UNSPECIFIED" number: 0 }`+
 		` value { name: "MEMORY_MARK_NONE" number: 1 } }`+
 		` message_type { name: "Reply"`+
 		` field { name: "none" json_name: "none" number: 1 label: LABEL_OPTIONAL type: TYPE_MESSAGE type_name: ".t.v1.Reply.None" oneof_index: 0 }`+
 		` field { name: "quote" json_name: "quote" number: 2 label: LABEL_OPTIONAL type: TYPE_MESSAGE type_name: ".t.v1.Reply.Quote" oneof_index: 0 }`+
 		` nested_type { name: "None" } nested_type { name: "Quote" } oneof_decl { name: "reply" } }`)
-	if err := emit(gen, generated(gen), swift{}); err != nil {
+	if err := emit(gen, listGenerated(gen), swift{}); err != nil {
 		t.Fatal(err)
 	}
-	if err := emit(gen, generated(gen), kotlin{pkg: "p"}); err != nil {
+	if err := emit(gen, listGenerated(gen), kotlin{pkg: "p"}); err != nil {
 		t.Fatal(err)
 	}
 	out := map[string]string{}
@@ -360,17 +360,17 @@ func TestNoSwiftCaseIsNamedLikeOptionalNone(t *testing.T) {
 // the languages print.
 func TestPrintersShowOnlyFieldsDeclaredNone(t *testing.T) {
 	t.Parallel()
-	gen := pluginOf(t, fixture.BuildProto(t, "t.v1", `message_type { name: "Login" `+field("token", 1, "TYPE_STRING")+
-		field("key", 2, "TYPE_STRING")+field("kind", 3, "TYPE_STRING")+field("note", 4, "TYPE_STRING")+
-		field("count", 5, "TYPE_INT32")+field("level", 6, "TYPE_STRING")+` } message_type { name: "Plain" `+
-		field("kind", 1, "TYPE_STRING")+field("count", 2, "TYPE_INT32")+` }`, map[string]privacyv1.Sensitivity{
+	gen := buildPlugin(t, fixture.BuildProto(t, "t.v1", `message_type { name: "Login" `+formatField("token", 1, "TYPE_STRING")+
+		formatField("key", 2, "TYPE_STRING")+formatField("kind", 3, "TYPE_STRING")+formatField("note", 4, "TYPE_STRING")+
+		formatField("count", 5, "TYPE_INT32")+formatField("level", 6, "TYPE_STRING")+` } message_type { name: "Plain" `+
+		formatField("kind", 1, "TYPE_STRING")+formatField("count", 2, "TYPE_INT32")+` }`, map[string]privacyv1.Sensitivity{
 		"Login.token": content, "Login.key": identifier, "Login.kind": none, "Login.level": fixture.NewerProtoLevel,
 		"Plain.kind": none,
 	}))
-	if err := emit(gen, generated(gen), swift{}); err != nil {
+	if err := emit(gen, listGenerated(gen), swift{}); err != nil {
 		t.Fatal(err)
 	}
-	if err := emit(gen, generated(gen), kotlin{pkg: "p"}); err != nil {
+	if err := emit(gen, listGenerated(gen), kotlin{pkg: "p"}); err != nil {
 		t.Fatal(err)
 	}
 	out := map[string]string{}
@@ -419,14 +419,14 @@ func TestDeepLinksNameEveryFieldOnceAndEveryCaseOrNone(t *testing.T) {
 		"/b/{nope}":    `routes.v1.Route.B: {nope} in "/b/{nope}" is not a string field used once`,
 		"/b/{id}":      "",
 	} {
-		gen := pluginOf(t, links("/a", path))
-		err := emit(gen, generated(gen), swift{})
+		gen := buildPlugin(t, links("/a", path))
+		err := emit(gen, listGenerated(gen), swift{})
 		if (err == nil) != (want == "") || err != nil && err.Error() != want {
 			t.Errorf("%s: got %v, want %q", path, err, want)
 		}
 	}
-	gen := pluginOf(t, links("/a"))
-	err := emit(gen, generated(gen), kotlin{pkg: "p"})
+	gen := buildPlugin(t, links("/a"))
+	err := emit(gen, listGenerated(gen), kotlin{pkg: "p"})
 	if err == nil || err.Error() != "routes.v1.Route: every case needs a deep link, or none" {
 		t.Errorf("a route with one link: %v", err)
 	}

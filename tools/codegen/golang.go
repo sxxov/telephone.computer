@@ -7,11 +7,11 @@ import (
 	"google.golang.org/protobuf/compiler/protogen"
 )
 
-// golang writes the core's dispatcher, one file per Go package: an interface per service, UnimplementedAPI, and Call
-// and Subscribe, which the app bindings use to reach any method by its procedure name with encoded messages; where a
-// method is observed, Go's side of RowChange's shape, which the core's diff engine builds updates with; and the
+// generateGolang writes the core's dispatcher, one file per Go package: an interface per service, UnimplementedAPI, and
+// Call and Subscribe, which the app bindings use to reach any method by its procedure name with encoded messages; where
+// a method is observed, Go's side of RowChange's shape, which the core's diff engine builds updates with; and the
 // platform host's client, through which the core calls the app.
-func golang(gen *protogen.Plugin, files []*protogen.File) error {
+func generateGolang(gen *protogen.Plugin, files []*protogen.File) error {
 	a, err := buildAPI(files)
 	if err != nil {
 		return err
@@ -35,32 +35,32 @@ func golang(gen *protogen.Plugin, files []*protogen.File) error {
 		}
 	}
 	for _, f := range order {
-		dispatcher(gen.NewGeneratedFile(path.Dir(f.Desc.Path())+"/dispatch.codegen.go", f.GoImportPath), a,
+		writeDispatcher(gen.NewGeneratedFile(path.Dir(f.Desc.Path())+"/dispatch.codegen.go", f.GoImportPath), a,
 			f.GoPackageName, byPackage[f.GoImportPath], hosts[f.GoImportPath])
 	}
 	return nil
 }
 
-func dispatcher(g *protogen.GeneratedFile, a *api, pkg protogen.GoPackageName, services, hosts []*protogen.Service) {
+func writeDispatcher(g *protogen.GeneratedFile, a *api, pkg protogen.GoPackageName, services, hosts []*protogen.Service) {
 	g.P(formatHeader("//"))
 	g.P()
 	g.P("package ", pkg)
 	g.P()
-	unary, streams := interfaces(g, services)
-	unimplemented(g, services)
-	entrypoints(g, unary, streams)
-	codecs(g, len(streams) > 0)
-	observedResponses(g, a, streams)
+	unary, streams := writeInterfaces(g, services)
+	writeUnimplemented(g, services)
+	writeEntrypoints(g, unary, streams)
+	writeCodecs(g, len(streams) > 0)
+	writeObservedResponses(g, a, streams)
 	for _, s := range hosts {
-		hostClient(g, s)
+		writeHostClient(g, s)
 	}
 }
 
-// hostClient writes the platform host's side in Go: its interface, which the core calls, its procedure names, and a
-// client that implements it over the app binding's PlatformHost, which takes a procedure name and the request's bytes
+// writeHostClient writes the platform host's side in Go: its interface, which the core calls, its procedure names, and
+// a client that implements it over the app binding's PlatformHost, which takes a procedure name and the request's bytes
 // and returns the answer's. Each method is bounded by its caller's context (RFC §5.5): the app answers on a goroutine
 // of its own, and a call the context ends first is abandoned, its late answer dropped.
-func hostClient(g *protogen.GeneratedFile, s *protogen.Service) {
+func writeHostClient(g *protogen.GeneratedFile, s *protogen.Service) {
 	ctx, msg := g.QualifiedGoIdent(goContext.Ident("Context")), g.QualifiedGoIdent(goProto.Ident("Message"))
 	client := lowerCamel(s.GoName) + "Client"
 	g.P()
@@ -134,9 +134,9 @@ func hostClient(g *protogen.GeneratedFile, s *protogen.Service) {
 	g.P("}")
 }
 
-// observedResponses writes Go's side of RowChange's shape, as the app languages have it: the constraints on an observed
-// query's rows and responses, and a constructor per response, through which generic code builds one.
-func observedResponses(g *protogen.GeneratedFile, a *api, streams []*protogen.Method) {
+// writeObservedResponses writes Go's side of RowChange's shape, as the app languages have it: the constraints on an
+// observed query's rows and responses, and a constructor per response, through which generic code builds one.
+func writeObservedResponses(g *protogen.GeneratedFile, a *api, streams []*protogen.Method) {
 	if len(streams) == 0 {
 		return
 	}
@@ -175,8 +175,9 @@ func observedResponses(g *protogen.GeneratedFile, a *api, streams []*protogen.Me
 	}
 }
 
-// interfaces writes API, an interface per service and the procedure names, and returns the unary and streaming methods.
-func interfaces(g *protogen.GeneratedFile, services []*protogen.Service) (unary, streams []*protogen.Method) {
+// writeInterfaces writes API, an interface per service and the procedure names, and returns the unary and streaming
+// methods.
+func writeInterfaces(g *protogen.GeneratedFile, services []*protogen.Service) (unary, streams []*protogen.Method) {
 	ctx := g.QualifiedGoIdent(goContext.Ident("Context"))
 	g.P("// API is every service of this package. The core implements it once; the apps reach it through Call and Subscribe.")
 	g.P("type API interface {")
@@ -211,9 +212,9 @@ func interfaces(g *protogen.GeneratedFile, services []*protogen.Service) (unary,
 	return unary, streams
 }
 
-// unimplemented writes UnimplementedAPI, which the core embeds so that a method it has not built yet fails with its
-// procedure's name and errors.ErrUnsupported.
-func unimplemented(g *protogen.GeneratedFile, services []*protogen.Service) {
+// writeUnimplemented writes UnimplementedAPI, which the core embeds so that a method it has not built yet fails with
+// its procedure's name and errors.ErrUnsupported.
+func writeUnimplemented(g *protogen.GeneratedFile, services []*protogen.Service) {
 	ctx := g.QualifiedGoIdent(goContext.Ident("Context"))
 	unsupported := g.QualifiedGoIdent(goErrors.Ident("ErrUnsupported"))
 	errorf := g.QualifiedGoIdent(goFmt.Ident("Errorf"))
@@ -239,8 +240,8 @@ func unimplemented(g *protogen.GeneratedFile, services []*protogen.Service) {
 	}
 }
 
-// entrypoints writes Call and Subscribe, which find a method by its procedure name.
-func entrypoints(g *protogen.GeneratedFile, unary, streams []*protogen.Method) {
+// writeEntrypoints writes Call and Subscribe, which find a method by its procedure name.
+func writeEntrypoints(g *protogen.GeneratedFile, unary, streams []*protogen.Method) {
 	ctx := g.QualifiedGoIdent(goContext.Ident("Context"))
 	g.P()
 	g.P("// ErrUnknownProcedure is the error for a procedure name that no method of the right kind has.")
@@ -269,8 +270,8 @@ func entrypoints(g *protogen.GeneratedFile, unary, streams []*protogen.Method) {
 	g.P("}")
 }
 
-// codecs writes the generic helpers Call and Subscribe use; stream only when a method streams.
-func codecs(g *protogen.GeneratedFile, streaming bool) {
+// writeCodecs writes the generic helpers Call and Subscribe use; stream only when a method streams.
+func writeCodecs(g *protogen.GeneratedFile, streaming bool) {
 	ctx, msg := g.QualifiedGoIdent(goContext.Ident("Context")), g.QualifiedGoIdent(goProto.Ident("Message"))
 	g.P()
 	g.P("func unary[Req, Res ", msg, "](ctx ", ctx, ", b []byte, req Req, method func(", ctx,

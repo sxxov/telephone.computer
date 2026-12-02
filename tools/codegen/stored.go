@@ -20,22 +20,23 @@ func listStoredEnums(f *protogen.File) []*protogen.Enum {
 	return enums
 }
 
-// storedName is the name a row stores a case as: its lower-case name without the enum's prefix (RFC 8.2). The CHECKs
-// in enums.sql list these names, and each enum's generated Value and Scan convert to and from them.
-func storedName(e *protogen.Enum, v *protogen.EnumValue) string {
+// formatStoredName returns the name a row stores a case as: its lower-case name without the enum's prefix (RFC 8.2).
+// The CHECKs in enums.sql list these names, and each enum's generated Value and Scan convert to and from them.
+func formatStoredName(e *protogen.Enum, v *protogen.EnumValue) string {
 	return strings.ToLower(formatCaseName(e, v))
 }
 
-// storedNames writes enums.codegen.go beside each Go package's enums: Value and Scan for each enum, so the rows sqlc
-// generates carry the enum (sqlc.yaml's overrides) and no store maps one by hand. The zero value has no stored name.
-func storedNames(gen *protogen.Plugin, files []*protogen.File) {
+// generateStoredNames writes enums.codegen.go beside each Go package's enums: Value and Scan for each enum, so the rows
+// sqlc generates carry the enum (sqlc.yaml's overrides) and no store maps one by hand. The zero value has no stored
+// name.
+func generateStoredNames(gen *protogen.Plugin, files []*protogen.File) {
 	written := map[protogen.GoImportPath]*protogen.GeneratedFile{}
 	for _, f := range files {
 		for _, e := range listStoredEnums(f) {
 			g := written[f.GoImportPath]
 			if g == nil {
 				g = gen.NewGeneratedFile(path.Dir(f.Desc.Path())+"/enums.codegen.go", f.GoImportPath)
-				storedHelpers(g, f.GoPackageName)
+				writeStoredHelpers(g, f.GoPackageName)
 				written[f.GoImportPath] = g
 			}
 			names := strings.ToLower(e.GoIdent.GoName[:1]) + e.GoIdent.GoName[1:] + "Stored"
@@ -43,7 +44,7 @@ func storedNames(gen *protogen.Plugin, files []*protogen.File) {
 			g.P("// ", names, " is each ", e.GoIdent.GoName, " case's stored name, as the CHECK in enums.sql lists them.")
 			g.P("var ", names, " = map[", e.GoIdent, "]string{")
 			for _, v := range listCases(e) {
-				g.P(v.GoIdent, ": ", strconv.Quote(storedName(e, v)), ",")
+				g.P(v.GoIdent, ": ", strconv.Quote(formatStoredName(e, v)), ",")
 			}
 			g.P("}")
 			g.P()
@@ -56,8 +57,8 @@ func storedNames(gen *protogen.Plugin, files []*protogen.File) {
 	}
 }
 
-// storedHelpers starts an enums.codegen.go with the conversions every enum's Value and Scan share.
-func storedHelpers(g *protogen.GeneratedFile, pkg protogen.GoPackageName) {
+// writeStoredHelpers starts an enums.codegen.go with the conversions every enum's Value and Scan share.
+func writeStoredHelpers(g *protogen.GeneratedFile, pkg protogen.GoPackageName) {
 	errorf := goFmt.Ident("Errorf")
 	g.P(formatHeader("//"))
 	g.P()
