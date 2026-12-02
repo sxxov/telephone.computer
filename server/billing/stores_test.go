@@ -299,7 +299,7 @@ func TestPlayPurchaseReadsThatFail(t *testing.T) {
 	}
 }
 
-// A token endpoint that gives no access token, or cannot be reached, fails the read for now; printing the client,
+// A token endpoint that gives no access token, or cannot be reached, fails that read alone; printing the client,
 // which holds the keys and the access token, shows none of them.
 func TestPlayAccessFailuresAndPrintingTheClient(t *testing.T) {
 	t.Parallel()
