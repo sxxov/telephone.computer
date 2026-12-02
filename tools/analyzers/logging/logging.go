@@ -5,13 +5,13 @@
 //     and each interface method of the same name and signature, is called with a constant and never taken as a value;
 //     slog.NewRecord, never taken as a value, takes a constant too, and a slog.Record's message is one. Only
 //     shared/logging, whose handlers pass on the records its logger made, may give a record another record's message;
-//   - a logging.Name, which Attr.Kind and Attr.Set log and an error report keeps as a tag, is converted only from a
-//     constant, so it names what the code chose and never a user or a sender;
+//   - a logging.Name, which Attr.LogKind and Attr.LogSet log and an error report keeps as a tag, is converted only
+//     from a constant, so it names what the code chose and never a user or a sender;
 //   - no decoder or scanner writes a Name, a Spec or a record (decoded.go): none, nor a pointer, map or slice that holds
 //     one, is converted to an interface, and no generated file types a value as a Name;
-//   - a connect.Spec, whose procedure Attr.Procedure logs and an error report names its transaction by, is Connect's
-//     own: none is built, converted or has a field written, but in the tests' shared helpers (scope.Harness), which
-//     hand a gate the Spec a test's call would carry;
+//   - a connect.Spec, whose procedure Attr.LogProcedure logs and an error report names its transaction by, is
+//     Connect's own: none is built, converted or has a field written, but in the tests' shared helpers
+//     (scope.Harness), which hand a gate the Spec a test's call would carry;
 //   - the logger goes to no dependency, a module outside the repository and the standard library, which would log text
 //     of its own: no *slog.Logger, slog.Handler or *log.Logger is passed to one or set in its structs' fields. In the
 //     standard library only log/slog and net/http log: slog.NewLogLogger, which turns what it is given into messages,
