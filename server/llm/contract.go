@@ -19,23 +19,23 @@ const memoryJSONMax = 64 << 10
 
 // meetsContract says m keeps the memory contract.
 func meetsContract(m writtenAnswer) bool {
-	if strings.TrimSpace(m.Content) == "" || len(m.Content) > MemoryBytesMax || !unique(m.SourceRefIDs) ||
-		!unique(m.SupersedesIDs) || m.bytes > memoryJSONMax {
+	if strings.TrimSpace(m.Content) == "" || len(m.Content) > MemoryBytesMax || !isUnique(m.SourceRefIDs) ||
+		!isUnique(m.SupersedesIDs) || m.bytes > memoryJSONMax {
 		return false
 	}
 	var predecessors []string
 	for _, entry := range m.Calendar {
-		if !entryValid(entry, m.SourceRefIDs) {
+		if !isEntryValid(entry, m.SourceRefIDs) {
 			return false
 		}
 		if entry.PreviousEntryID != "" {
 			predecessors = append(predecessors, entry.PreviousEntryID)
 		}
 	}
-	return unique(predecessors)
+	return isUnique(predecessors)
 }
 
-func unique(ids []string) bool {
+func isUnique(ids []string) bool {
 	seen := make(map[string]bool, len(ids))
 	for _, id := range ids {
 		if seen[id] {
@@ -46,9 +46,9 @@ func unique(ids []string) bool {
 	return true
 }
 
-// entryValid says entry is a real date range, a real instant or ordered range in a zone the memory cites the source
+// isEntryValid says entry is a real date range, a real instant or ordered range in a zone the memory cites the source
 // of, or a cancellation of an entry.
-func entryValid(entry CalendarEntry, sources []string) bool {
+func isEntryValid(entry CalendarEntry, sources []string) bool {
 	switch entry.Kind {
 	case CalendarDate:
 		return isDate(entry.FromDate) && isDate(entry.ToDate) && entry.FromDate < entry.ToDate

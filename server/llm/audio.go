@@ -64,8 +64,8 @@ type transcriptAnswer struct {
 // AudioLanguages are the languages the product understands (C60), as ISO 639-1 codes.
 var AudioLanguages = []string{"en", "zh", "ms"}
 
-// TranscribeAudio returns a voice note's words, hinted at the languages the product understands (Languages); MediaTask
-// routes the voice note to it.
+// TranscribeAudio returns a voice note's words, hinted at the languages the product understands (Languages);
+// ChooseMediaTask routes the voice note to it.
 func (g *Gateway) TranscribeAudio(ctx context.Context, call Call, audio Audio) (sensitive.Text, error) {
 	seconds := audio.Seconds
 	if seconds == 0 {
@@ -80,7 +80,7 @@ func (g *Gateway) TranscribeAudio(ctx context.Context, call Call, audio Audio) (
 		return sensitive.Text{}, err
 	}
 	// Whole minutes are reserved: the provider's rounding is not documented.
-	cost := audioCost(math.Ceil(seconds/60) * 60)
+	cost := estimateAudioCost(math.Ceil(seconds/60) * 60)
 	answer, spent, err := g.dispatch(ctx, dispatchExchange{
 		call: call, path: "audio/transcriptions", body: body, contentType: contentType, timeout: transcribeTimeout,
 		reserved: cost, answerMax: dispatchAnswerMax,
@@ -103,10 +103,10 @@ func readTranscript(body []byte, seconds float64, cost int64) (string, costUsage
 	spent := reserveUnknownCost(cost)
 	switch u := answer.Usage; {
 	case u != nil && u.Type == "duration" && u.Seconds >= 0:
-		spent = costUsage{known: true, cost: audioCost(u.Seconds)}
+		spent = costUsage{known: true, cost: estimateAudioCost(u.Seconds)}
 	case u != nil && u.Type == "tokens" && u.InputTokens >= 0 && u.OutputTokens >= 0 &&
 		u.InputTokens+u.OutputTokens == u.TotalTokens:
-		spent = costUsage{known: true, input: u.InputTokens, output: u.OutputTokens, cost: audioCost(seconds)}
+		spent = costUsage{known: true, input: u.InputTokens, output: u.OutputTokens, cost: estimateAudioCost(seconds)}
 	}
 	text := strings.TrimSpace(*answer.Text)
 	if text == "" || utf8.RuneCountInString(text) > transcriptLengthMax {

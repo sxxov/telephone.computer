@@ -10,37 +10,37 @@ import (
 // The structured outputs' schemas, v1's member for member and in v1's order (server/common/llm/extract-window.ts and
 // replyability.ts), with the bounds as this package's constants.
 
-func idSchema() schemaObject {
+func buildIDSchema() schemaObject {
 	return schemaObject{{"type", "string"}, {"minLength", 1}, {"maxLength", IDLengthMax}}
 }
 
-func nullableIDSchema() schemaObject {
-	return schemaObject{{"anyOf", []any{idSchema(), schemaObject{{"type", "null"}}}}}
+func buildNullableIDSchema() schemaObject {
+	return schemaObject{{"anyOf", []any{buildIDSchema(), schemaObject{{"type", "null"}}}}}
 }
 
-func calendarSchema() schemaObject {
+func buildCalendarSchema() schemaObject {
 	date := schemaObject{{"type", "string"}, {"pattern", datePattern}}
 	instant := schemaObject{{"type", "string"}, {"pattern", instantPattern}}
 	return schemaObject{{"anyOf", []any{
 		buildClosedSchema(schemaObject{
 			{"kind", schemaObject{{"type", "string"}, {"enum", []CalendarKind{CalendarDate}}}},
-			{"previousEntryId", nullableIDSchema()},
+			{"previousEntryId", buildNullableIDSchema()},
 			{"fromDate", date},
 			{"toDate", date},
 		}),
 		buildClosedSchema(schemaObject{
 			{"kind", schemaObject{{"type", "string"}, {"enum", []CalendarKind{CalendarInstant, CalendarRange}}}},
-			{"previousEntryId", nullableIDSchema()},
+			{"previousEntryId", buildNullableIDSchema()},
 			{"fromAt", instant},
 			{"toAt", instant},
 			{"timeZone", schemaObject{
 				{"type", "string"}, {"minLength", 1}, {"maxLength", TimeZoneLengthMax}, {"pattern", TimeZonePattern},
 			}},
-			{"timeZoneSourceRefId", idSchema()},
+			{"timeZoneSourceRefId", buildIDSchema()},
 		}),
 		buildClosedSchema(schemaObject{
 			{"kind", schemaObject{{"type", "string"}, {"enum", []CalendarKind{CalendarCancel}}}},
-			{"previousEntryId", idSchema()},
+			{"previousEntryId", buildIDSchema()},
 		}),
 	}}}
 }
@@ -49,20 +49,20 @@ func extractSchema() schemaObject {
 	memory := buildClosedSchema(schemaObject{
 		{"content", schemaObject{{"type", "string"}, {"minLength", 1}, {"maxLength", MemoryBytesMax}}},
 		{"sourceRefIds", schemaObject{
-			{"type", "array"}, {"items", idSchema()}, {"minItems", 1}, {"maxItems", MemorySourcesMax},
+			{"type", "array"}, {"items", buildIDSchema()}, {"minItems", 1}, {"maxItems", MemorySourcesMax},
 		}},
 		// A participant ref; strict outputs make every field required, so no subject is null.
-		{"speakerRef", idSchema()},
-		{"subjectRef", nullableIDSchema()},
-		{"supersedesIds", schemaObject{{"type", "array"}, {"items", idSchema()}, {"maxItems", MemorySupersessionsMax}}},
-		{"calendar", schemaObject{{"type", "array"}, {"maxItems", CalendarEntriesMax}, {"items", calendarSchema()}}},
+		{"speakerRef", buildIDSchema()},
+		{"subjectRef", buildNullableIDSchema()},
+		{"supersedesIds", schemaObject{{"type", "array"}, {"items", buildIDSchema()}, {"maxItems", MemorySupersessionsMax}}},
+		{"calendar", schemaObject{{"type", "array"}, {"maxItems", CalendarEntriesMax}, {"items", buildCalendarSchema()}}},
 	})
 	return buildClosedSchema(schemaObject{
 		{"memories", schemaObject{{"type", "array"}, {"maxItems", MemoriesMax}, {"items", memory}}},
 	})
 }
 
-func replyabilitySchema() schemaObject {
+func buildReplyabilitySchema() schemaObject {
 	target := buildClosedSchema(schemaObject{
 		{"id", schemaObject{{"type", "string"}}},
 		{"replyable", schemaObject{{"type", "boolean"}}},

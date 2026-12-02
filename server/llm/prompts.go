@@ -26,8 +26,9 @@ type prompt struct {
 	text, revision string
 }
 
-// promptFor is a structured task's prompt: the file trimmed, as the model reads it, and the revision of its bytes.
-func promptFor(task Task) prompt {
+// findPrompt returns a structured task's prompt: the file trimmed, as the model reads it, and the revision of its
+// bytes.
+func findPrompt(task Task) prompt {
 	var file string
 	switch task {
 	case ExtractWindow:

@@ -105,7 +105,7 @@ func TestProcessAsksWhatV1AskedAndResolvesTheAnswers(t *testing.T) {
 	if len(asked) != llm.EmbedDims || asked[0] != 1 {
 		t.Errorf("the context was asked for with %d coordinates, want the window's mean vector", len(asked))
 	}
-	model, prompt := models.Revision(llm.ExtractWindow)
+	model, prompt := models.ReadRevision(llm.ExtractWindow)
 	unit := make([]float32, llm.EmbedDims)
 	unit[0] = 1
 	want := ingest.Result{Model: model, Prompt: prompt, Replyable: []string{"m1"},

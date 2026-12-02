@@ -141,7 +141,7 @@ type Counts struct {
 // failed call fails the window with the gateway's error, a *llm.Failure the caller reads with llm.ReadFailureKind: a
 // spend limit defers the window (C143), and the device sends it again.
 func Process(ctx context.Context, models *llm.Gateway, w Window, recall ContextFn) (Result, error) {
-	model, prompt := models.Revision(llm.ExtractWindow)
+	model, prompt := models.ReadRevision(llm.ExtractWindow)
 	result := Result{Model: model, Prompt: prompt, Counts: Counts{Rejected: map[llm.AdmitReason]int{}}}
 	messages, skipped, err := normalize(ctx, models, w)
 	if err != nil {

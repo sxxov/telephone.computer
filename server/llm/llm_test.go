@@ -28,7 +28,7 @@ const (
 	embedRequest
 )
 
-func v1Requests() ([]string, error) {
+func listV1Requests() ([]string, error) {
 	return stub.ReadLines("testdata/v1-requests.txt", embedRequest+1)
 }
 
@@ -63,7 +63,7 @@ var (
 func TestTheKeyGoesOnlyToOpenAI(t *testing.T) {
 	t.Parallel()
 	key := "sk-" + sink.Sentinel
-	requests, err := v1Requests()
+	requests, err := listV1Requests()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,8 +86,8 @@ func TestTheKeyGoesOnlyToOpenAI(t *testing.T) {
 	}
 }
 
-// status is an error answer of code, with header and body.
-func status(code int, header http.Header, body string) stub.Response {
+// answerStatus returns an error answer of code, with header and body.
+func answerStatus(code int, header http.Header, body string) stub.Response {
 	return stub.Response{Status: code, Header: header, Body: stub.Body(body)}
 }
 
@@ -144,7 +144,7 @@ func TestRequestsAreV1s(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			requests, err := v1Requests()
+			requests, err := listV1Requests()
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -167,7 +167,7 @@ func TestExtractReadsTheMemoriesAndPricesTheCall(t *testing.T) {
 		`{"kind":"date","previousEntryId":"c1","fromDate":"2026-10-05","toDate":"2026-10-06"},` +
 		`{"kind":"range","previousEntryId":null,"fromAt":"2026-10-05T11:00:00.000Z","toAt":"2026-10-05T13:00:00.000Z",` +
 		`"timeZone":"Asia/Kuala_Lumpur","timeZoneSourceRefId":"s1"},{"kind":"cancel","previousEntryId":"c2"}]}]}`
-	requests, err := v1Requests()
+	requests, err := listV1Requests()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -206,7 +206,7 @@ func TestExtractDropsWhatTheCallDidNotShow(t *testing.T) {
 	text := `{"memories":[{"content":"Aisha invited Daniel to dinner.","sourceRefIds":["s1"],"speakerRef":"p1",` +
 		`"subjectRef":"p2","supersedesIds":[],"calendar":[]},{"content":"Invented.","sourceRefIds":["s9"],` +
 		`"speakerRef":"p1","subjectRef":null,"supersedesIds":[],"calendar":[]}]}`
-	requests, err := v1Requests()
+	requests, err := listV1Requests()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -240,7 +240,7 @@ func TestClassifyKeepsEachTargetsFirstAnswer(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			requests, err := v1Requests()
+			requests, err := listV1Requests()
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -264,18 +264,18 @@ func TestFailures(t *testing.T) {
 		retryable bool
 		code      string
 	}{
-		"a 503 is asked again": {answers: []stub.Response{status(503, nil, ""), answer("gpt-6-luna")}, kind: llm.OK},
+		"a 503 is asked again": {answers: []stub.Response{answerStatus(503, nil, ""), answer("gpt-6-luna")}, kind: llm.OK},
 		"a 429 waits its Retry-After": {answers: []stub.Response{
-			status(429, http.Header{"Retry-After": {"2"}}, `{"error":{"code":"rate_limit_exceeded"}}`),
+			answerStatus(429, http.Header{"Retry-After": {"2"}}, `{"error":{"code":"rate_limit_exceeded"}}`),
 			answer("gpt-6-luna")}, kind: llm.OK},
-		"three 5xx give up, retryable": {answers: []stub.Response{status(500, nil, ""), status(502, nil, ""),
-			status(503, nil, "")}, kind: llm.ProviderError, retryable: true, code: "http_503"},
+		"three 5xx give up, retryable": {answers: []stub.Response{answerStatus(500, nil, ""), answerStatus(502, nil, ""),
+			answerStatus(503, nil, "")}, kind: llm.ProviderError, retryable: true, code: "http_503"},
 		"a Retry-After past 30 s is not waited for": {answers: []stub.Response{
-			status(429, http.Header{"Retry-After": {"60"}}, "")}, kind: llm.RateLimited, retryable: true, code: "http_429"},
-		"a spend limit is never asked again": {answers: []stub.Response{status(429, nil,
+			answerStatus(429, http.Header{"Retry-After": {"60"}}, "")}, kind: llm.RateLimited, retryable: true, code: "http_429"},
+		"a spend limit is never asked again": {answers: []stub.Response{answerStatus(429, nil,
 			`{"error":{"code":"insufficient_quota","type":"insufficient_quota"}}`)},
 			kind: llm.SpendLimited, retryable: true, code: "insufficient_quota"},
-		"a 400 is final": {answers: []stub.Response{status(400, nil, `{"error":{"code":"invalid_request"}}`)},
+		"a 400 is final": {answers: []stub.Response{answerStatus(400, nil, `{"error":{"code":"invalid_request"}}`)},
 			kind: llm.ProviderError, code: "http_400"},
 		"a refusal": {answers: []stub.Response{stub.AnswerOpenAIRefusal(t, "gpt-6-luna")}, kind: llm.Refused,
 			code: "refusal"},
@@ -290,13 +290,13 @@ func TestFailures(t *testing.T) {
 		"an answer off its schema": {answers: []stub.Response{
 			stub.AnswerOpenAI(t, "gpt-6-luna", `{"targets":[{"id":"s1"}]}`)},
 			kind: llm.InvalidOutput, retryable: true, code: "schema"},
-		"text that is no JSON": {answers: []stub.Response{status(200, nil, "<html>")}, kind: llm.InvalidOutput,
+		"text that is no JSON": {answers: []stub.Response{answerStatus(200, nil, "<html>")}, kind: llm.InvalidOutput,
 			retryable: true, code: "envelope"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
-				requests, err := v1Requests()
+				requests, err := listV1Requests()
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -329,12 +329,12 @@ func TestFailuresHoldNoContent(t *testing.T) {
 	t.Parallel()
 	w := sink.New(t)
 	logger := logging.New(w)
-	requests, err := v1Requests()
+	requests, err := listV1Requests()
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, code := range []int{400, 429} {
-		echo := status(code, http.Header{"Retry-After": {"90"}},
+		echo := answerStatus(code, http.Header{"Retry-After": {"90"}},
 			`{"error":{"message":"Invalid input: `+sink.Sentinel+`","code":"invalid_value"}}`)
 		stubbed := stub.New(t, stub.Post(stub.OpenAIResponsesURL, requests[classifyRequest], echo))
 		_, err = llm.New(stubbed, apiKey, (&ledger{}).record).Classify(t.Context(), call, classifyInput)
@@ -380,7 +380,7 @@ func TestMediaTaskNamesTheTaskThatReadsAnAttachment(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			if got := llm.MediaTask(tc.mediaType, sensitive.NewMedia(tc.media), tc.seconds); got != tc.want {
+			if got := llm.ChooseMediaTask(tc.mediaType, sensitive.NewMedia(tc.media), tc.seconds); got != tc.want {
 				t.Errorf("MediaTask(%q, %d bytes, %v) = %q, want %q", tc.mediaType, len(tc.media), tc.seconds, got, tc.want)
 			}
 		})

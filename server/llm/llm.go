@@ -83,10 +83,10 @@ func New(client *http.Client, key sensitive.Secret, ledger Ledger) *Gateway {
 // timeout once DefaultTransport's longer connect has spent all of it.
 const connectTimeout = embedTimeout / 2
 
-// Transport is the gateway's connection to OpenAI, for the client its caller hands New: shared/direct's, with no
-// proxy, whatever the environment says, giving up connecting after connectTimeout, and with connections enough for the
-// calls it makes at once to one host.
-func Transport() *http.Transport {
+// NewTransport returns the gateway's connection to OpenAI, for the client its caller hands New: shared/direct's, with
+// no proxy, whatever the environment says, giving up connecting after connectTimeout, and with connections enough for
+// the calls it makes at once to one host.
+func NewTransport() *http.Transport {
 	t := direct.Hasty(connectTimeout)
 	t.MaxIdleConns, t.MaxIdleConnsPerHost = 64, 64
 	return t
@@ -104,14 +104,14 @@ func wait(ctx context.Context, d time.Duration) error {
 	}
 }
 
-// Revision is the model and the prompt revision a structured task's calls use, for extraction results and cache
-// keys.
-func (g *Gateway) Revision(task Task) (model, prompt string) {
-	return structuredTask(task).model, promptFor(task).revision
+// ReadRevision returns the model and the prompt revision a structured task's calls use, for extraction results and
+// cache keys.
+func (g *Gateway) ReadRevision(task Task) (model, prompt string) {
+	return findStructuredTask(task).model, findPrompt(task).revision
 }
 
-// Embedding is the model and width every Embed call returns vectors for.
-func (g *Gateway) Embedding() (model string, dims int) { return embedModel, g.dims }
+// DescribeEmbedding returns the model and width every Embed call returns vectors for.
+func (g *Gateway) DescribeEmbedding() (model string, dims int) { return embedModel, g.dims }
 
 // record sends one call's usage to the ledger.
 func (g *Gateway) record(ctx context.Context, call Call, task Task, model string, outcome FailureKind, usage costUsage) {

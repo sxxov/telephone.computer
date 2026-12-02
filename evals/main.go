@@ -30,7 +30,7 @@ func main() {
 		say(os.Stderr, "%v\n", err)
 		os.Exit(2)
 	}
-	gateway := llm.New(&http.Client{Transport: llm.Transport()}, sensitive.NewSecret(key), runLedger)
+	gateway := llm.New(&http.Client{Transport: llm.NewTransport()}, sensitive.NewSecret(key), runLedger)
 	os.Exit(run(context.Background(), os.Args[1:], gateway, key != "", os.Stdout, os.Stderr))
 }
 
@@ -54,7 +54,7 @@ func run(ctx context.Context, args []string, models *llm.Gateway, keyed bool, ou
 		say(errOut, "%v\n", err)
 		return 2
 	}
-	model, prompt := models.Revision(llm.Task(*task))
+	model, prompt := models.ReadRevision(llm.Task(*task))
 	perLang := map[string]int{}
 	for _, c := range d.cases {
 		perLang[c.readHeader().Lang]++

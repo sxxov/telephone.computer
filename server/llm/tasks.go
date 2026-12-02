@@ -21,8 +21,8 @@ type structured struct {
 	schema     schemaObject
 }
 
-// structuredTask is a structured task's entry.
-func structuredTask(task Task) structured {
+// findStructuredTask finds a structured task's entry.
+func findStructuredTask(task Task) structured {
 	switch task {
 	case ExtractWindow:
 		return structured{
@@ -39,7 +39,7 @@ func structuredTask(task Task) structured {
 			// About 12 output tokens per target keeps a call's 100 targets near 1,200, with room for reasoning.
 			maxOutputTokens: 8_192,
 			timeout:         60 * time.Second,
-			schemaName:      "window_replyability_v1", schema: replyabilitySchema(),
+			schemaName:      "window_replyability_v1", schema: buildReplyabilitySchema(),
 		}
 	case DescribeMedia:
 		return structured{
@@ -47,14 +47,14 @@ func structuredTask(task Task) structured {
 			// The printed text of one image.
 			maxOutputTokens: 1_024,
 			timeout:         20 * time.Second,
-			schemaName:      "media_text_v1", schema: textSchema(),
+			schemaName:      "media_text_v1", schema: buildTextSchema(),
 		}
 	case Embed, Transcribe:
 	}
 	return structured{}
 }
 
-// textSchema is an answer that is one text.
-func textSchema() schemaObject {
+// buildTextSchema builds the schema of an answer that is one text.
+func buildTextSchema() schemaObject {
 	return buildClosedSchema(schemaObject{{"text", schemaObject{{"type", "string"}}}})
 }

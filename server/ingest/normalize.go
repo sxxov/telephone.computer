@@ -107,13 +107,13 @@ func mediaTexts(ctx context.Context, models *llm.Gateway, w Window) (map[[2]int]
 	return texts, skipped, nil
 }
 
-// errUnread is media no model reads (llm.MediaTask): a type none takes, an image that is not what it claims, a voice
-// note too long.
+// errUnread is media no model reads (llm.ChooseMediaTask): a type none takes, an image that is not what it claims, a
+// voice note too long.
 var errUnread = errors.New("ingest: media no model reads")
 
 // mediaText is one attachment's text, quoted and labelled: an image's printed text, or a voice note's words.
 func mediaText(ctx context.Context, models *llm.Gateway, c llm.Call, media Media) (sensitive.Text, error) {
-	switch llm.MediaTask(media.Type, media.Bytes, media.Seconds) {
+	switch llm.ChooseMediaTask(media.Type, media.Bytes, media.Seconds) {
 	case llm.DescribeMedia:
 		text, err := models.DescribeImage(ctx, c, llm.Image{Type: media.Type, Bytes: media.Bytes})
 		if err != nil {

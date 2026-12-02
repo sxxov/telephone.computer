@@ -16,8 +16,8 @@ var (
 	timeZoneRE = regexp.MustCompile(TimeZonePattern)
 )
 
-// members decodes a JSON object whose keys are exactly keys.
-func members(raw json.RawMessage, keys ...string) (map[string]json.RawMessage, bool) {
+// decodeMembers decodes a JSON object whose keys are exactly keys.
+func decodeMembers(raw json.RawMessage, keys ...string) (map[string]json.RawMessage, bool) {
 	var out map[string]json.RawMessage
 	if json.Unmarshal(raw, &out) != nil || out == nil || len(out) != len(keys) {
 		return nil, false
@@ -30,8 +30,8 @@ func members(raw json.RawMessage, keys ...string) (map[string]json.RawMessage, b
 	return out, true
 }
 
-// text decodes a JSON string of at most most characters, more than least.
-func text(raw json.RawMessage, least, most int) (string, bool) {
+// decodeText decodes a JSON string of at most most characters, more than least.
+func decodeText(raw json.RawMessage, least, most int) (string, bool) {
 	var out string
 	if json.Unmarshal(raw, &out) != nil || strings.HasPrefix(string(raw), "null") {
 		return "", false
@@ -40,19 +40,19 @@ func text(raw json.RawMessage, least, most int) (string, bool) {
 	return out, n >= least && n <= most
 }
 
-// id decodes an id: a string of 1 to IDLengthMax characters.
-func id(raw json.RawMessage) (string, bool) { return text(raw, 1, IDLengthMax) }
+// decodeID decodes an id: a string of 1 to IDLengthMax characters.
+func decodeID(raw json.RawMessage) (string, bool) { return decodeText(raw, 1, IDLengthMax) }
 
-// nullableID decodes an id or null, which is "".
-func nullableID(raw json.RawMessage) (string, bool) {
+// decodeNullableID decodes an id or null, which is "".
+func decodeNullableID(raw json.RawMessage) (string, bool) {
 	if string(raw) == "null" {
 		return "", true
 	}
-	return id(raw)
+	return decodeID(raw)
 }
 
-// ids decodes an array of least to most ids.
-func ids(raw json.RawMessage, least, most int) ([]string, bool) {
+// decodeIDs decodes an array of least to most ids.
+func decodeIDs(raw json.RawMessage, least, most int) ([]string, bool) {
 	var items []json.RawMessage
 	if json.Unmarshal(raw, &items) != nil || items == nil || len(items) < least || len(items) > most {
 		return nil, false
@@ -60,16 +60,16 @@ func ids(raw json.RawMessage, least, most int) ([]string, bool) {
 	out := make([]string, len(items))
 	for i, item := range items {
 		var ok bool
-		if out[i], ok = id(item); !ok {
+		if out[i], ok = decodeID(item); !ok {
 			return nil, false
 		}
 	}
 	return out, true
 }
 
-// matching decodes a string that re matches.
-func matching(raw json.RawMessage, re *regexp.Regexp) (string, bool) {
-	out, ok := text(raw, 0, 1<<20)
+// decodeMatching decodes a string that re matches.
+func decodeMatching(raw json.RawMessage, re *regexp.Regexp) (string, bool) {
+	out, ok := decodeText(raw, 0, 1<<20)
 	return out, ok && re.MatchString(out)
 }
 
@@ -81,7 +81,7 @@ type writtenAnswer struct {
 
 // parseExtractAnswer decodes extract_window's answer: its memories, in its order.
 func parseExtractAnswer(answer []byte) ([]writtenAnswer, bool) {
-	top, ok := members(answer, "memories")
+	top, ok := decodeMembers(answer, "memories")
 	if !ok {
 		return nil, false
 	}
@@ -100,17 +100,17 @@ func parseExtractAnswer(answer []byte) ([]writtenAnswer, bool) {
 }
 
 func parseMemory(raw json.RawMessage) (ExtractMemory, bool) {
-	m, ok := members(raw, "content", "sourceRefIds", "speakerRef", "subjectRef", "supersedesIds", "calendar")
+	m, ok := decodeMembers(raw, "content", "sourceRefIds", "speakerRef", "subjectRef", "supersedesIds", "calendar")
 	if !ok {
 		return ExtractMemory{}, false
 	}
 	var out ExtractMemory
 	var each [5]bool
-	out.Content, each[0] = text(m["content"], 1, MemoryBytesMax)
-	out.SourceRefIDs, each[1] = ids(m["sourceRefIds"], 1, MemorySourcesMax)
-	out.SpeakerRef, each[2] = id(m["speakerRef"])
-	out.SubjectRef, each[3] = nullableID(m["subjectRef"])
-	out.SupersedesIDs, each[4] = ids(m["supersedesIds"], 0, MemorySupersessionsMax)
+	out.Content, each[0] = decodeText(m["content"], 1, MemoryBytesMax)
+	out.SourceRefIDs, each[1] = decodeIDs(m["sourceRefIds"], 1, MemorySourcesMax)
+	out.SpeakerRef, each[2] = decodeID(m["speakerRef"])
+	out.SubjectRef, each[3] = decodeNullableID(m["subjectRef"])
+	out.SupersedesIDs, each[4] = decodeIDs(m["supersedesIds"], 0, MemorySupersessionsMax)
 	if each != [5]bool{true, true, true, true, true} {
 		return ExtractMemory{}, false
 	}
@@ -139,31 +139,31 @@ func parseEntry(raw json.RawMessage) (CalendarEntry, bool) {
 	var each [5]bool
 	switch head.Kind {
 	case CalendarDate:
-		m, ok := members(raw, "kind", "previousEntryId", "fromDate", "toDate")
+		m, ok := decodeMembers(raw, "kind", "previousEntryId", "fromDate", "toDate")
 		if !ok {
 			return CalendarEntry{}, false
 		}
-		out.PreviousEntryID, each[0] = nullableID(m["previousEntryId"])
-		out.FromDate, each[1] = matching(m["fromDate"], dateRE)
-		out.ToDate, each[2] = matching(m["toDate"], dateRE)
+		out.PreviousEntryID, each[0] = decodeNullableID(m["previousEntryId"])
+		out.FromDate, each[1] = decodeMatching(m["fromDate"], dateRE)
+		out.ToDate, each[2] = decodeMatching(m["toDate"], dateRE)
 		each[3], each[4] = true, true
 	case CalendarInstant, CalendarRange:
-		m, ok := members(raw, "kind", "previousEntryId", "fromAt", "toAt", "timeZone", "timeZoneSourceRefId")
+		m, ok := decodeMembers(raw, "kind", "previousEntryId", "fromAt", "toAt", "timeZone", "timeZoneSourceRefId")
 		if !ok {
 			return CalendarEntry{}, false
 		}
-		out.PreviousEntryID, each[0] = nullableID(m["previousEntryId"])
-		out.FromAt, each[1] = matching(m["fromAt"], instantRE)
-		out.ToAt, each[2] = matching(m["toAt"], instantRE)
-		out.TimeZone, each[3] = matching(m["timeZone"], timeZoneRE)
+		out.PreviousEntryID, each[0] = decodeNullableID(m["previousEntryId"])
+		out.FromAt, each[1] = decodeMatching(m["fromAt"], instantRE)
+		out.ToAt, each[2] = decodeMatching(m["toAt"], instantRE)
+		out.TimeZone, each[3] = decodeMatching(m["timeZone"], timeZoneRE)
 		each[3] = each[3] && out.TimeZone != "" && utf8.RuneCountInString(out.TimeZone) <= TimeZoneLengthMax
-		out.TimeZoneSourceRefID, each[4] = id(m["timeZoneSourceRefId"])
+		out.TimeZoneSourceRefID, each[4] = decodeID(m["timeZoneSourceRefId"])
 	case CalendarCancel:
-		m, ok := members(raw, "kind", "previousEntryId")
+		m, ok := decodeMembers(raw, "kind", "previousEntryId")
 		if !ok {
 			return CalendarEntry{}, false
 		}
-		out.PreviousEntryID, each[0] = id(m["previousEntryId"])
+		out.PreviousEntryID, each[0] = decodeID(m["previousEntryId"])
 		each[1], each[2], each[3], each[4] = true, true, true, true
 	default:
 		return CalendarEntry{}, false
@@ -173,7 +173,7 @@ func parseEntry(raw json.RawMessage) (CalendarEntry, bool) {
 
 // parseClassifyAnswer decodes classify_replyability's answer: one answer per entry, in its order.
 func parseClassifyAnswer(answer []byte) ([]classifyEntry, bool) {
-	top, ok := members(answer, "targets")
+	top, ok := decodeMembers(answer, "targets")
 	if !ok {
 		return nil, false
 	}
@@ -183,12 +183,12 @@ func parseClassifyAnswer(answer []byte) ([]classifyEntry, bool) {
 	}
 	out := make([]classifyEntry, len(items))
 	for i, item := range items {
-		m, ok := members(item, "id", "replyable")
+		m, ok := decodeMembers(item, "id", "replyable")
 		if !ok {
 			return nil, false
 		}
 		var replyable *bool
-		target, ok := text(m["id"], 0, 1<<20)
+		target, ok := decodeText(m["id"], 0, 1<<20)
 		if !ok || json.Unmarshal(m["replyable"], &replyable) != nil || replyable == nil {
 			return nil, false
 		}
@@ -199,11 +199,11 @@ func parseClassifyAnswer(answer []byte) ([]classifyEntry, bool) {
 
 // parseTextAnswer decodes a text answer: trimmed, not empty, and at most textLengthMax characters.
 func parseTextAnswer(answer []byte) (string, bool) {
-	m, ok := members(answer, "text")
+	m, ok := decodeMembers(answer, "text")
 	if !ok {
 		return "", false
 	}
-	out, ok := text(m["text"], 0, 1<<20)
+	out, ok := decodeText(m["text"], 0, 1<<20)
 	out = strings.TrimSpace(out)
 	n := utf8.RuneCountInString(out)
 	return out, ok && n > 0 && n <= answerTextMax

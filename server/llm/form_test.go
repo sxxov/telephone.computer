@@ -90,10 +90,10 @@ func TestTranscriptsAndTheirCost(t *testing.T) {
 // proxy from the environment; and the caller's client is left as it was.
 func TestTheGatewayNeverSendsThroughAProxyFromTheEnvironment(t *testing.T) {
 	t.Parallel()
-	if own := Transport(); own.Proxy != nil {
+	if own := NewTransport(); own.Proxy != nil {
 		t.Errorf("the gateway's transport %#v takes a proxy", own)
 	}
-	given := Transport()
+	given := NewTransport()
 	caller := &http.Client{Transport: given}
 	if New(caller, sensitive.NewSecret("key"), nil).client.Transport != given || caller.CheckRedirect != nil {
 		t.Errorf("caller's client %+v: want its transport kept, and the client left as it was", caller)

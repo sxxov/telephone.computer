@@ -41,7 +41,7 @@ type Image struct {
 	Bytes sensitive.Media
 }
 
-// DescribeImage returns the printed text an image shows; MediaTask routes the image to it.
+// DescribeImage returns the printed text an image shows; ChooseMediaTask routes the image to it.
 func (g *Gateway) DescribeImage(ctx context.Context, call Call, image Image) (sensitive.Text, error) {
 	var out string
 	err := g.askStructuredResponse(ctx, call, DescribeMedia, encodeDescribe(image), func(answer []byte) bool {

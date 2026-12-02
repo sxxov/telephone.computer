@@ -18,8 +18,8 @@ func callScope(maxMemories int) scope {
 	})
 }
 
-// memory is a valid memory, p1 said s1 of p3, as an answer of 200 bytes wrote it.
-func memory(change func(*writtenAnswer)) writtenAnswer {
+// makeMemory returns a valid memory, p1 said s1 of p3, as an answer of 200 bytes wrote it.
+func makeMemory(change func(*writtenAnswer)) writtenAnswer {
 	m := writtenAnswer{ExtractMemory: ExtractMemory{Content: "Dinner moved to Friday.", SourceRefIDs: []string{"s1"}, SpeakerRef: "p1",
 		SubjectRef: "p3"}, bytes: 200}
 	if change != nil {
@@ -28,7 +28,7 @@ func memory(change func(*writtenAnswer)) writtenAnswer {
 	return m
 }
 
-func timed(kind CalendarKind, from, to, zone, source string) CalendarEntry {
+func makeEntry(kind CalendarKind, from, to, zone, source string) CalendarEntry {
 	return CalendarEntry{Kind: kind, FromAt: from, ToAt: to, TimeZone: zone, TimeZoneSourceRefID: source}
 }
 
@@ -57,22 +57,22 @@ func TestTheContractHoldsWhatTheSchemaCannot(t *testing.T) {
 			m.Calendar = []CalendarEntry{{Kind: CalendarDate, FromDate: "2026-10-05", ToDate: "2026-10-05"}}
 		}, false},
 		"an instant in a named zone": {func(m *writtenAnswer) {
-			m.Calendar = []CalendarEntry{timed(CalendarInstant, at, at, "Asia/Kuala_Lumpur", "s1")}
+			m.Calendar = []CalendarEntry{makeEntry(CalendarInstant, at, at, "Asia/Kuala_Lumpur", "s1")}
 		}, true},
 		"an instant at an offset": {func(m *writtenAnswer) {
-			m.Calendar = []CalendarEntry{timed(CalendarInstant, at, at, "+08:00", "s1")}
+			m.Calendar = []CalendarEntry{makeEntry(CalendarInstant, at, at, "+08:00", "s1")}
 		}, true},
 		"an instant that spans time": {func(m *writtenAnswer) {
-			m.Calendar = []CalendarEntry{timed(CalendarInstant, at, "2026-10-05T12:00:00.000Z", "UTC", "s1")}
+			m.Calendar = []CalendarEntry{makeEntry(CalendarInstant, at, "2026-10-05T12:00:00.000Z", "UTC", "s1")}
 		}, false},
 		"a range that runs backwards": {func(m *writtenAnswer) {
-			m.Calendar = []CalendarEntry{timed(CalendarRange, at, "2026-10-05T10:00:00.000Z", "UTC", "s1")}
+			m.Calendar = []CalendarEntry{makeEntry(CalendarRange, at, "2026-10-05T10:00:00.000Z", "UTC", "s1")}
 		}, false},
 		"a zone no database knows": {func(m *writtenAnswer) {
-			m.Calendar = []CalendarEntry{timed(CalendarInstant, at, at, "Mars/Olympus_Mons", "s1")}
+			m.Calendar = []CalendarEntry{makeEntry(CalendarInstant, at, at, "Mars/Olympus_Mons", "s1")}
 		}, false},
 		"a zone stated by a message it does not cite": {func(m *writtenAnswer) {
-			m.Calendar = []CalendarEntry{timed(CalendarInstant, at, at, "UTC", "s2")}
+			m.Calendar = []CalendarEntry{makeEntry(CalendarInstant, at, at, "UTC", "s2")}
 		}, false},
 		"two entries replacing one": {func(m *writtenAnswer) {
 			m.Calendar = []CalendarEntry{{Kind: CalendarCancel, PreviousEntryID: "c1"}, {Kind: CalendarCancel, PreviousEntryID: "c1"}}
@@ -80,7 +80,7 @@ func TestTheContractHoldsWhatTheSchemaCannot(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			if got := meetsContract(memory(tc.change)); got != tc.keeps {
+			if got := meetsContract(makeMemory(tc.change)); got != tc.keeps {
 				t.Errorf("meetsContract = %v, want %v", got, tc.keeps)
 			}
 		})
@@ -103,23 +103,23 @@ func TestAdmitKeepsOnlyWhatTheCallShowed(t *testing.T) {
 		admitted int
 		dropped  []AdmitReason
 	}{
-		"a valid memory":   {[]writtenAnswer{memory(nil)}, 2, 1, nil},
-		"a broken shape":   {[]writtenAnswer{memory(func(m *writtenAnswer) { m.Content = "" })}, 2, 0, []AdmitReason{InvalidShape}},
-		"a message unseen": {[]writtenAnswer{memory(func(m *writtenAnswer) { m.SourceRefIDs = []string{"s3"} })}, 2, 0, []AdmitReason{CitationNotAdmitted}},
-		"a speaker who sent none of its sources": {[]writtenAnswer{memory(func(m *writtenAnswer) { m.SpeakerRef = "p2" })}, 2, 0,
+		"a valid memory":   {[]writtenAnswer{makeMemory(nil)}, 2, 1, nil},
+		"a broken shape":   {[]writtenAnswer{makeMemory(func(m *writtenAnswer) { m.Content = "" })}, 2, 0, []AdmitReason{InvalidShape}},
+		"a message unseen": {[]writtenAnswer{makeMemory(func(m *writtenAnswer) { m.SourceRefIDs = []string{"s3"} })}, 2, 0, []AdmitReason{CitationNotAdmitted}},
+		"a speaker who sent none of its sources": {[]writtenAnswer{makeMemory(func(m *writtenAnswer) { m.SpeakerRef = "p2" })}, 2, 0,
 			[]AdmitReason{AttributionNotAdmitted}},
-		"a subject never listed": {[]writtenAnswer{memory(func(m *writtenAnswer) { m.SubjectRef = "p9" })}, 2, 0,
+		"a subject never listed": {[]writtenAnswer{makeMemory(func(m *writtenAnswer) { m.SubjectRef = "p9" })}, 2, 0,
 			[]AdmitReason{AttributionNotAdmitted}},
-		"a memory never given": {[]writtenAnswer{memory(func(m *writtenAnswer) { m.SupersedesIDs = []string{"m3"} })}, 2, 0,
+		"a memory never given": {[]writtenAnswer{makeMemory(func(m *writtenAnswer) { m.SupersedesIDs = []string{"m3"} })}, 2, 0,
 			[]AdmitReason{InvalidSupersession}},
-		"an entry no memory has": {[]writtenAnswer{memory(replaces("m1", "c9"))}, 2, 0, []AdmitReason{CalendarNotAdmitted}},
-		"an entry of a memory it does not supersede": {[]writtenAnswer{memory(replaces("m1", "c2"))}, 2, 0,
+		"an entry no memory has": {[]writtenAnswer{makeMemory(replaces("m1", "c9"))}, 2, 0, []AdmitReason{CalendarNotAdmitted}},
+		"an entry of a memory it does not supersede": {[]writtenAnswer{makeMemory(replaces("m1", "c2"))}, 2, 0,
 			[]AdmitReason{CalendarNotAdmitted}},
-		"an entry another memory already replaced": {[]writtenAnswer{memory(replaces("m1", "c1")),
-			memory(replaces("m1", "c1"))}, 2, 1, []AdmitReason{CalendarNotAdmitted}},
-		"more memories than asked for": {[]writtenAnswer{memory(nil), memory(nil), memory(nil)}, 2, 2, []AdmitReason{OverLimit}},
-		"a broken one among valid ones": {[]writtenAnswer{memory(nil), memory(func(m *writtenAnswer) { m.SpeakerRef = "p9" }),
-			memory(func(m *writtenAnswer) { m.SourceRefIDs = []string{"s9"} }), memory(nil)}, 3, 2,
+		"an entry another memory already replaced": {[]writtenAnswer{makeMemory(replaces("m1", "c1")),
+			makeMemory(replaces("m1", "c1"))}, 2, 1, []AdmitReason{CalendarNotAdmitted}},
+		"more memories than asked for": {[]writtenAnswer{makeMemory(nil), makeMemory(nil), makeMemory(nil)}, 2, 2, []AdmitReason{OverLimit}},
+		"a broken one among valid ones": {[]writtenAnswer{makeMemory(nil), makeMemory(func(m *writtenAnswer) { m.SpeakerRef = "p9" }),
+			makeMemory(func(m *writtenAnswer) { m.SourceRefIDs = []string{"s9"} }), makeMemory(nil)}, 3, 2,
 			[]AdmitReason{AttributionNotAdmitted, CitationNotAdmitted}},
 	} {
 		t.Run(name, func(t *testing.T) {

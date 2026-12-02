@@ -92,7 +92,7 @@ func check(m writtenAnswer, s scope, claimed map[string]bool) AdmitReason {
 			return CitationNotAdmitted
 		}
 	}
-	if !attributed(m.ExtractMemory, s) {
+	if !isAttributed(m.ExtractMemory, s) {
 		return AttributionNotAdmitted
 	}
 	for _, ref := range m.SupersedesIDs {
@@ -100,22 +100,22 @@ func check(m writtenAnswer, s scope, claimed map[string]bool) AdmitReason {
 			return InvalidSupersession
 		}
 	}
-	if !calendarAdmitted(m.ExtractMemory, s, claimed) {
+	if !isCalendarAdmitted(m.ExtractMemory, s, claimed) {
 		return CalendarNotAdmitted
 	}
 	return ""
 }
 
-// attributed says the speaker is a listed participant who sent one of the memory's cited messages (what one
+// isAttributed says the speaker is a listed participant who sent one of the memory's cited messages (what one
 // participant reports another said is the reporter's statement), and the subject, if any, is listed too.
-func attributed(m ExtractMemory, s scope) bool {
+func isAttributed(m ExtractMemory, s scope) bool {
 	sent := slices.ContainsFunc(m.SourceRefIDs, func(ref string) bool { return s.senders[ref] == m.SpeakerRef })
 	return s.participants[m.SpeakerRef] && sent && (m.SubjectRef == "" || s.participants[m.SubjectRef])
 }
 
-// calendarAdmitted says each predecessor is a current entry of a prior memory this one supersedes, not already
+// isCalendarAdmitted says each predecessor is a current entry of a prior memory this one supersedes, not already
 // replaced: an entry has at most one successor. That a timed entry cites its zone's source is the contract's (C87).
-func calendarAdmitted(m ExtractMemory, s scope, claimed map[string]bool) bool {
+func isCalendarAdmitted(m ExtractMemory, s scope, claimed map[string]bool) bool {
 	for _, entry := range m.Calendar {
 		if entry.PreviousEntryID == "" {
 			continue

@@ -41,11 +41,11 @@ type (
 // askStructuredResponse asks task's model with the user content, and hands the answer's text to parse, which keeps the
 // typed output and says whether the answer was usable. Every call's usage goes to the ledger, whatever its outcome.
 func (g *Gateway) askStructuredResponse(ctx context.Context, call Call, task Task, user any, parse func([]byte) bool) error {
-	config := structuredTask(task)
+	config := findStructuredTask(task)
 	body, err := encode(responsesRequest{
 		Model: config.model, Store: false, Background: false, Reasoning: reasoning{Effort: config.effort},
 		MaxOutputTokens: config.maxOutputTokens,
-		Input:           []inputItem{{Role: "developer", Content: promptFor(task).text}, {Role: "user", Content: user}},
+		Input:           []inputItem{{Role: "developer", Content: findPrompt(task).text}, {Role: "user", Content: user}},
 		Text:            textConfig{Format: format{Type: "json_schema", Name: config.schemaName, Strict: true, Schema: config.schema}},
 	})
 	if err != nil {
@@ -111,7 +111,7 @@ func readTurn(body []byte, model string, cost int64) ([]byte, costUsage, error) 
 		!isResponseModel(model, answer.Model) {
 		return nil, reserveUnknownCost(cost), buildFailure(InvalidOutput, true, "envelope")
 	}
-	spent := responseUsage(model, answer.Usage, cost)
+	spent := measureResponseUsage(model, answer.Usage, cost)
 	switch {
 	case answer.Status == "incomplete" && answer.IncompleteDetails != nil &&
 		answer.IncompleteDetails.Reason == "content_filter":
@@ -121,12 +121,12 @@ func readTurn(body []byte, model string, cost int64) ([]byte, costUsage, error) 
 	case answer.Status != "completed":
 		return nil, spent, buildFailure(InvalidOutput, true, "status")
 	}
-	text, err := messageText(answer.Output)
+	text, err := readMessageText(answer.Output)
 	return text, spent, err
 }
 
-// messageText is the one assistant message's text among the output's items; reasoning items are skipped.
-func messageText(output []json.RawMessage) ([]byte, error) {
+// readMessageText returns the one assistant message's text among the output's items; reasoning items are skipped.
+func readMessageText(output []json.RawMessage) ([]byte, error) {
 	var text *string
 	for _, raw := range output {
 		var item outputItem
@@ -160,9 +160,9 @@ func messageText(output []json.RawMessage) ([]byte, error) {
 	return []byte(*text), nil
 }
 
-// responseUsage prices a Responses answer's usage; counts that are missing, negative or that do not add up leave the
-// usage unknown.
-func responseUsage(model string, raw json.RawMessage, cost int64) costUsage {
+// measureResponseUsage prices a Responses answer's usage; counts that are missing, negative or that do not add up leave
+// the usage unknown.
+func measureResponseUsage(model string, raw json.RawMessage, cost int64) costUsage {
 	var u responsesUsage
 	if json.Unmarshal(raw, &u) != nil || u.InputTokens == nil || u.OutputTokens == nil || u.TotalTokens == nil {
 		return reserveUnknownCost(cost)

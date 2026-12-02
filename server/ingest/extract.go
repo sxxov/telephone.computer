@@ -68,7 +68,7 @@ func recalled(ctx context.Context, models *llm.Gateway, w Window, texts []sensit
 	if err != nil {
 		return nil, err
 	}
-	_, dims := models.Embedding()
+	_, dims := models.DescribeEmbedding()
 	query := make([]float32, dims)
 	for _, vector := range vectors {
 		for i, value := range vector {
