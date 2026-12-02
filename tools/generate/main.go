@@ -105,6 +105,9 @@ func generate(dir string) (err error) {
 	if err := writeSwiftlintRules(dir); err != nil {
 		return err
 	}
+	if err := writeKeptNames(dir); err != nil {
+		return err
+	}
 	return patchedInto(dir)
 }
 

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"telephone.computer/tools/internal/scope"
 	"telephone.computer/tools/lint"
 )
 
@@ -24,15 +25,13 @@ var protocolMethods = []string{
 	`test[A-Z]\w*\(\)`,
 }
 
-// buildNameRules refuses a kept name in a Swift file: kept.txt pins a name to its file, which a regex cannot, so a
-// Swift exception goes in protocolMethods with its reason (owner, 2026-11-23).
-func buildNameRules(lexicon lint.Lexicon, kept lint.Kept) ([]Rule, error) {
-	for name, files := range kept {
-		for _, file := range files {
-			if strings.HasSuffix(file, ".swift") {
-				return nil, fmt.Errorf("kept.txt keeps %s in %s, but a SwiftLint rule cannot pin a name to its file: "+
-					"exempt it in tools/codegen/swiftlint/names.go, with its reason", name, file)
-			}
+// buildNameRules refuses a kept name in a Swift file: lint.yml's keep pins a name to its file, which a regex cannot,
+// so a Swift exception goes in protocolMethods with its reason (owner, 2026-11-23).
+func buildNameRules(lexicon lint.Lexicon, kept []scope.Kept) ([]Rule, error) {
+	for _, k := range kept {
+		if strings.HasSuffix(k.Path, ".swift") {
+			return nil, fmt.Errorf("lint.yml keeps %s in %s, but a SwiftLint rule cannot pin a name to its file: "+
+				"exempt it in tools/codegen/swiftlint/names.go, with its reason", k.Name, k.Path)
 		}
 	}
 	acting := strings.Join(lexicon.ListWords(lint.Acting), "|")

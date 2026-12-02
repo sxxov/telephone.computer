@@ -9,8 +9,6 @@ import _ "embed"
 var (
 	//go:embed verbs.txt
 	LexiconText string
-	//go:embed kept.txt
-	KeptText string
 	//go:embed packages.txt
 	PackagesText string
 )

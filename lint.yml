@@ -202,6 +202,19 @@ analyzers:
       - path: tools/internal/fixture
         why: it implements fixture.Outside and fixture.FindRepositoryRoot, the climbs every other test goes through
 
+  # A function's name begins with a verb (proposal 0029, rule 1). Its keep entries are the names the owner keeps as
+  # they are, each pinned to the file that declares it, for the Go rule and the Kotlin one alike (mise run gen writes
+  # them into android/lint/detekt/gen); a Swift rule cannot pin a name to its file, so the Swift generator refuses one.
+  verbs:
+    keep:
+      - name: BotIntent
+        path: core/bridge/bridge.go
+        why: bridgev2 calls BotIntent on a Matrix connector through its unexported botIntentGetter, so the name is
+          upstream's (owner, 2026-11-23)
+      - name: BotIntent
+        path: core/harness/network/network.go
+        why: the harness's do-nothing Matrix side answers the same upstream call (owner, 2026-11-23)
+
   # The layers hold the modules that ship or run paid calls; tools may import any module, as they never ship.
   layers:
     paths: [shared, core, server, evals]

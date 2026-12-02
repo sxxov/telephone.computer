@@ -1,7 +1,7 @@
 package computer.telephone.lint.detekt
 
-// The names the owner keeps though they begin with no verb, tools/lint/kept.txt, each pinned to its file from the
-// repository's root.
+// The names the owner keeps though they begin with no verb, lint.yml's verbs keep as tools/generate writes it into
+// gen/kept.txt, each pinned to its file from the repository's root.
 internal class Kept(
     private val files: Map<String, List<String>>,
 ) {

@@ -6,6 +6,7 @@ import (
 
 	"telephone.computer/tools/baselines"
 	"telephone.computer/tools/internal/fixture"
+	"telephone.computer/tools/internal/scope"
 	"telephone.computer/tools/lint"
 )
 
@@ -21,7 +22,8 @@ func TestCheckQueriesJudgesEachQueryName(t *testing.T) {
 		"server/store/a.sql": "-- name: Extant :one\nSELECT 1;\n-- name: Kept :exec\nSELECT 1;\n",
 		"server/store/b.txt": "-- name: Ignored :one\n",
 	})
-	r, err := parseRule(lint.LexiconText, "Kept server/store/a.sql\n")
+	r, err := parseRule(lint.LexiconText,
+		scope.Rule{Keep: []scope.Kept{{Name: "Kept", Path: "server/store/a.sql", Why: "the owner's"}}})
 	if err != nil {
 		t.Fatal(err)
 	}

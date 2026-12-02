@@ -6,6 +6,7 @@ import (
 	"golang.org/x/tools/go/analysis/analysistest"
 
 	"telephone.computer/tools/internal/fixture"
+	"telephone.computer/tools/internal/scope"
 	"telephone.computer/tools/lint"
 )
 
@@ -19,6 +20,8 @@ func TestVerbs(t *testing.T) {
 
 func TestAKeptNameIsKeptInItsFileAlone(t *testing.T) {
 	t.Parallel()
-	analyzer := newAnalyzer(lint.LexiconText, "# kept\nchatOf kept/kept.go\ntitle kept/kept.go\n")
+	analyzer := newAnalyzer(lint.LexiconText, scope.Rule{Keep: []scope.Kept{
+		{Name: "chatOf", Path: "kept/kept.go", Why: "the owner's"}, {Name: "title", Path: "kept/kept.go", Why: "the owner's"},
+	}})
 	analysistest.Run(t, fixture.Listed(t, analysistest.TestData()), analyzer, "kept")
 }

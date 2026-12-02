@@ -16,11 +16,15 @@ dependencies {
     testRuntimeOnly(libs.detekt.cli)
 }
 
-// VerbFirst reads the lexicon and the kept names the Go and Swift rules read, from tools/lint, so one name means one
-// thing in every tree.
+// VerbFirst reads the lexicon the Go and Swift rules read, from tools/lint, so one name means one thing in every tree,
+// and the names lint.yml keeps, which tools/generate writes into gen/.
 tasks.processResources {
     from(isolated.rootProject.projectDirectory.dir("../tools/lint")) {
-        include("verbs.txt", "kept.txt")
+        include("verbs.txt")
+        into("lint")
+    }
+    from(layout.projectDirectory.dir("gen")) {
+        include("kept.txt")
         into("lint")
     }
 }

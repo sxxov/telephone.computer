@@ -4,7 +4,6 @@
 package verbs
 
 import (
-	"errors"
 	"fmt"
 	"go/ast"
 	"go/types"
@@ -18,23 +17,23 @@ import (
 	"telephone.computer/tools/lint"
 )
 
-// Analyzer reports a function whose name does not begin with a verb from tools/lint/verbs.txt.
-var Analyzer = scope.Confine(newAnalyzer(lint.LexiconText, lint.KeptText))
+// Analyzer reports a function whose name does not begin with a verb from tools/lint/verbs.txt, but a name lint.yml
+// keeps.
+var Analyzer = scope.Confine(newAnalyzer(lint.LexiconText, scope.Lint.Analyzers["verbs"]))
 
 type rule struct {
 	lexicon lint.Lexicon
-	kept    lint.Kept
+	kept    scope.Rule // lint.yml's rule, whose keep entries are the names the owner keeps
 }
 
-func parseRule(lexiconText, keptText string) (rule, error) {
-	l, lexiconErr := lint.ParseLexicon(lexiconText)
-	k, keptErr := lint.ParseKept(keptText)
-	return rule{lexicon: l, kept: k}, errors.Join(lexiconErr, keptErr)
+func parseRule(lexiconText string, kept scope.Rule) (rule, error) {
+	l, err := lint.ParseLexicon(lexiconText)
+	return rule{lexicon: l, kept: kept}, err
 }
 
-// newAnalyzer takes the lists' text, so that a test can hand it kept names of its own.
-func newAnalyzer(lexiconText, keptText string) *analysis.Analyzer {
-	r, err := parseRule(lexiconText, keptText)
+// newAnalyzer takes the lexicon's text and lint.yml's rule, so that a test can hand it kept names of its own.
+func newAnalyzer(lexiconText string, kept scope.Rule) *analysis.Analyzer {
+	r, err := parseRule(lexiconText, kept)
 	return &analysis.Analyzer{
 		Name: "verbs",
 		Doc: "reports a function whose name does not begin with a verb from tools/lint/verbs.txt, begins with a vague " +

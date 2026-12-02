@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"telephone.computer/tools/baselines"
+	"telephone.computer/tools/internal/scope"
 	"telephone.computer/tools/internal/sqlc"
 	"telephone.computer/tools/lint"
 )
@@ -15,7 +16,7 @@ import (
 // CheckQueries judges each sqlc query's name as a method's: sqlc makes it the name of a method of the database's
 // Queries, in a generated file the analyzer never judges.
 func CheckQueries(root string) ([]baselines.Finding, error) {
-	r, err := parseRule(lint.LexiconText, lint.KeptText)
+	r, err := parseRule(lint.LexiconText, scope.Lint.Analyzers["verbs"])
 	if err != nil {
 		return nil, err
 	}

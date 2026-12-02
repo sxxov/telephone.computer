@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"telephone.computer/tools/internal/scope"
 	"telephone.computer/tools/lint"
 )
 
@@ -15,19 +16,15 @@ func TestBuildNameRulesRefusesAKeptSwiftName(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for text, want := range map[string]string{
-		"chatOf ios/App/Chat.swift\n":    "cannot pin a name to its file",
-		"chatOf core/bridge/ids.go\n":    "",
-		"# none\nBotIntent a/b.go\n":     "",
-		"rowOf ios/App/Rows.swift # x\n": "cannot pin a name to its file",
+	for file, want := range map[string]string{
+		"ios/App/Chat.swift":  "cannot pin a name to its file",
+		"core/bridge/ids.go":  "",
+		"ios/App/Rows.swift":  "cannot pin a name to its file",
+		"android/app/Chat.kt": "",
 	} {
-		kept, err := lint.ParseKept(text)
-		if err != nil {
-			t.Fatal(err)
-		}
-		_, err = buildNameRules(lexicon, kept)
+		_, err = buildNameRules(lexicon, []scope.Kept{{Name: "chatOf", Path: file, Why: "the owner's"}})
 		if want == "" && err != nil || want != "" && (err == nil || !strings.Contains(err.Error(), want)) {
-			t.Errorf("buildNameRules(%q) = %v, want an error saying %q", text, err, want)
+			t.Errorf("buildNameRules(chatOf in %s) = %v, want an error saying %q", file, err, want)
 		}
 	}
 }

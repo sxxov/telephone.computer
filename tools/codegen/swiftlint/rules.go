@@ -3,6 +3,7 @@ package swiftlint
 import (
 	"slices"
 
+	"telephone.computer/tools/internal/scope"
 	"telephone.computer/tools/lint"
 )
 
@@ -38,11 +39,7 @@ func ListRules() ([]Rule, error) {
 	if err != nil {
 		return nil, err
 	}
-	kept, err := lint.ParseKept(lint.KeptText)
-	if err != nil {
-		return nil, err
-	}
-	names, err := buildNameRules(lexicon, kept)
+	names, err := buildNameRules(lexicon, scope.Lint.Analyzers["verbs"].Keep)
 	if err != nil {
 		return nil, err
 	}
