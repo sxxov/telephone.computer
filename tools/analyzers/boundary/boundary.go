@@ -76,10 +76,31 @@ var environment = map[string]bool{
 	"net/http.Get": true, "net/http.Head": true, "net/http.Post": true, "net/http.PostForm": true,
 }
 
-// cloners name, for a value of environment's, the one package that may name it, to copy it without what reads the
-// environment: shared/direct clones net/http's DefaultTransport with no Proxy, so every client takes a Go release's
-// settings and none a proxy from the environment.
-var cloners = map[string]string{"net/http.DefaultTransport": scope.Root + "/shared/direct"}
+// A cloner is, for a value of environment's, the one package that may name it, to copy it without what reads the
+// environment.
+type cloner struct {
+	Value   string        `yaml:"value"`
+	Package scope.Package `yaml:"package"`
+}
+
+// options are lint.yml's settings for the rule: the cloners, and core/bridge/markup, whose HTML.Scan database/sql calls to
+// read a row's markup back.
+type options struct {
+	Cloners []cloner      `yaml:"cloners"`
+	Markup  scope.Package `yaml:"markup"`
+}
+
+var settings = scope.ReadSettings[options](scope.Lint.Analyzers, "boundary")
+
+// findCloner returns the package that may name the value name, or "" for none.
+func findCloner(name string) scope.Package {
+	for _, c := range settings.Cloners {
+		if c.Value == name {
+			return c.Package
+		}
+	}
+	return ""
+}
 
 func run(pass *analysis.Pass) (any, error) {
 	boundary := scope.Under(pass.Pkg.Path(), scope.Boundaries...)
@@ -87,7 +108,7 @@ func run(pass *analysis.Pass) (any, error) {
 	main := strings.TrimSuffix(pass.Pkg.Name(), "_test") == "main"
 	readsEnvironment := scope.Under(pass.Pkg.Path(), scope.Config) || main
 	readsTemporary := readsEnvironment || scope.Under(pass.Pkg.Path(), scope.Harness...)
-	scan, err := reach.Method(pass.Pkg, markupPath, "HTML", "Scan")
+	scan, err := reach.Method(pass.Pkg, string(settings.Markup), "HTML", "Scan")
 	if err != nil {
 		return nil, err
 	}
@@ -101,7 +122,7 @@ func run(pass *analysis.Pass) (any, error) {
 					pass.Reportf(node.Pos(), "protovalidate runs once, at the boundary: trust the typed message here")
 				}
 				name := names.Full(obj)
-				if !readsEnvironment && environment[name] && cloners[name] != pass.Pkg.Path() {
+				if !readsEnvironment && environment[name] && string(findCloner(name)) != pass.Pkg.Path() {
 					pass.Reportf(node.Pos(), "%s reads the environment, which only server/config and a main package "+
 						"read: take the value from the configuration they pass in", name)
 				}
@@ -126,9 +147,6 @@ func run(pass *analysis.Pass) (any, error) {
 	}
 	return nil, nil
 }
-
-// markupPath is core/bridge/markup, whose HTML.Scan database/sql calls to read a row's markup back.
-const markupPath = scope.Root + "/core/bridge/markup"
 
 const markupOf = "markup enters through markup.Of, the sanitizer, and only sqlc's code under gen/ reads a row's back"
 

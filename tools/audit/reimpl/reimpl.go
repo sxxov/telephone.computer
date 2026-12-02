@@ -27,15 +27,27 @@ var Analyzer = scope.ConfineMetric(&analysis.Analyzer{
 	Run:  run,
 })
 
-// The owners, one package each (RFC 8.4); shared/sensitive's is scope.Sensitive.
-const (
-	canonPkg     = scope.Root + "/shared/canon"
-	digestPkg    = scope.Root + "/shared/digest"
-	tokenizerPkg = scope.Root + "/shared/tokenizer"
-	rebuildPkg   = scope.Root + "/shared/tokenizer/rebuild"
-	windowPkg    = scope.Root + "/shared/window"
-	// templatesPkg is the harness whose probe stands up an index over the tokenizer, for the tokenizer's own tests.
-	templatesPkg = scope.Root + "/shared/harness/templates"
+// ownership is lint.yml's settings for the metric: the owners, one package each (RFC 8.4), and the harness whose probe
+// stands up an index over the tokenizer, for the tokenizer's own tests. shared/sensitive's is scope.Sensitive.
+type ownership struct {
+	Canon     scope.Package `yaml:"canon"`
+	Digest    scope.Package `yaml:"digest"`
+	Tokenizer scope.Package `yaml:"tokenizer"`
+	Rebuild   scope.Package `yaml:"rebuild"`
+	Window    scope.Package `yaml:"window"`
+	Templates scope.Package `yaml:"templates"`
+}
+
+var owners = scope.ReadSettings[ownership](scope.Lint.Audit, "reimpl")
+
+// The owners' import paths, as the metric compares them.
+var (
+	canonPkg     = string(owners.Canon)
+	digestPkg    = string(owners.Digest)
+	tokenizerPkg = string(owners.Tokenizer)
+	rebuildPkg   = string(owners.Rebuild)
+	windowPkg    = string(owners.Window)
+	templatesPkg = string(owners.Templates)
 )
 
 // Bounds are shared's exported integer constants, by name, each with the package that declares it; a test keeps the
@@ -53,10 +65,9 @@ var Bounds = map[string]string{
 // MediaBytes is the 16 MiB media bound, however it is spelled.
 const MediaBytes = 16 << 20
 
-const (
-	digestSum = digestPkg + ".Sum"
-	redacted  = "[redacted]"
-)
+var digestSum = digestPkg + ".Sum"
+
+const redacted = "[redacted]"
 
 // keys are the identities a function's name says it builds, each with its owner.
 var keys = []struct {

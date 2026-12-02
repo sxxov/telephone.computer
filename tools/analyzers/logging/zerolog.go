@@ -41,8 +41,12 @@ var zerologMethods = []struct{ path, typ, name, what string }{
 	{zeroconfigPath, "WriterConfig", "Compile", "compiles a writer to files and journald"},
 }
 
-// zerologOwn is the one function, in its package and file, that builds bridgev2's logger, which may call New.
-const zerologOwn, zerologOwnFile, zerologOwnFunc = scope.Root + "/core/bridge", "log.go", "WrapLog"
+// A zerologOwner is the one function, in its package and file, that builds bridgev2's logger, which may call New.
+type zerologOwner struct {
+	Package  scope.Package `yaml:"package"`
+	File     string        `yaml:"file"`
+	Function string        `yaml:"function"`
+}
 
 const oneLogger = "bridgev2's logger is bridge.WrapLog's, which drops each event's text and fields; build no other"
 
@@ -86,7 +90,8 @@ func checkZerolog(pass *analysis.Pass) error {
 		if !scope.CodeFile(pass, file) {
 			continue
 		}
-		ownFile := pass.Pkg.Path() == zerologOwn && filepath.Base(pass.Fset.File(file.Pos()).Name()) == zerologOwnFile
+		ownFile := pass.Pkg.Path() == string(settings.Zerolog.Package) &&
+			filepath.Base(pass.Fset.File(file.Pos()).Name()) == settings.Zerolog.File
 		ast.PreorderStack(file, nil, func(node ast.Node, stack []ast.Node) bool {
 			id, ok := node.(*ast.Ident)
 			if !ok || refused.newFn == nil || pass.TypesInfo.Uses[id] != refused.newFn {
@@ -117,7 +122,7 @@ func checkZerolog(pass *analysis.Pass) error {
 func inZerolog(stack []ast.Node) bool {
 	for _, node := range stack {
 		if decl, ok := node.(*ast.FuncDecl); ok {
-			return decl.Recv == nil && decl.Name.Name == zerologOwnFunc
+			return decl.Recv == nil && decl.Name.Name == settings.Zerolog.Function
 		}
 	}
 	return false

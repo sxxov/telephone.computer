@@ -108,6 +108,19 @@ var Tools = readPlacePackage("tools")
 // CoreRuns are the modules whose code the core runs (lint.yml's place core-runs).
 var CoreRuns = listPlacePackages("core-runs")
 
+// ServerRuns are the modules whose code the server runs (lint.yml's place server-runs).
+var ServerRuns = listPlacePackages("server-runs")
+
+// Shared is the import path of the shared module, which both sides import (lint.yml's place shared).
+var Shared = readPlacePackage("shared")
+
+// Door is the import path of server/authz, the one door of Space authorization, which alone reads the guarded tables
+// (lint.yml's place door).
+var Door = readPlacePackage("door")
+
+// Logging is the import path of shared/logging, the one logger product code logs through (lint.yml's place logging).
+var Logging = readPlacePackage("logging")
+
 // Config is the import path of server/config, which alone reads the server's environment (lint.yml's place config).
 var Config = readPlacePackage("config")
 

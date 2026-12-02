@@ -25,9 +25,6 @@ var Analyzer = scope.Confine(&analysis.Analyzer{
 	Run: run,
 })
 
-// Door is the one package that reads the guarded tables.
-const Door = scope.Root + "/server/authz"
-
 // Tables are the tables only the door reads.
 var Tables = []string{"space_members", "space_assignments"}
 
@@ -35,7 +32,7 @@ var Tables = []string{"space_members", "space_assignments"}
 var Named = regexp.MustCompile(`(?i)\b(` + strings.Join(Tables, "|") + `)\b`)
 
 func run(pass *analysis.Pass) (any, error) {
-	if scope.Under(pass.Pkg.Path(), Door) || scope.Under(pass.Pkg.Path(), scope.Harness...) {
+	if scope.Under(pass.Pkg.Path(), scope.Door) {
 		return nil, nil
 	}
 	for _, file := range pass.Files {

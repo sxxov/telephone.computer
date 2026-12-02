@@ -34,9 +34,23 @@ const (
 	Tag = scope.RecorderTag
 )
 
-// TapPackages are the packages whose TapFile may set the hook: the WhatsApp network package, and v1's runtime until
-// its cutover.
-var TapPackages = []string{scope.Networks + "/whatsapp", "telephone.computer/connector-runtime/mobile"}
+// options are lint.yml's settings for the rule: the packages of ours whose TapFile may set the hook, and v1's, by import
+// path, since v1's runtime lies outside the v3 tree until its cutover.
+type options struct {
+	Packages []scope.Package `yaml:"packages"`
+	V1       []string        `yaml:"v1"`
+}
+
+var settings = scope.ReadSettings[options](scope.Lint.Analyzers, "tap")
+
+// TapPackages are the packages whose TapFile may set the hook (settings).
+var TapPackages = func() []string {
+	var packages []string
+	for _, p := range settings.Packages {
+		packages = append(packages, string(p))
+	}
+	return append(packages, settings.V1...)
+}()
 
 // Analyzer reports an assignment to connector.NewMC, or its address taken, outside the recorder's tap.
 var Analyzer = scope.Confine(&analysis.Analyzer{

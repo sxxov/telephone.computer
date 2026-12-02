@@ -29,11 +29,11 @@ import (
 // queries is control.db's queries file, which sqlc makes controldb's methods of.
 const queries = "server/store/control/queries.sql"
 
-// door returns the one package that reads the guarded tables, as its folder under the repository's root; guarded are
-// the tables only it reads, and named matches one's name in SQL. All three are tables's, whose analyzer holds every
-// string of product code outside the door to them.
+// door returns the one package that reads the guarded tables, as its folder under the repository's root (lint.yml's
+// place door); guarded are the tables only it reads, and named matches one's name in SQL, both tables's, whose
+// analyzer holds every string of product code outside the door to them.
 var (
-	door    = scope.Short(tables.Door)
+	door    = scope.Short(scope.Door)
 	guarded = tables.Tables
 	named   = tables.Named
 )

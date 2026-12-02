@@ -55,10 +55,9 @@ var Analyzer = scope.Confine(&analysis.Analyzer{
 	Requires: []*analysis.Analyzer{given.Analyzer},
 })
 
-const (
-	slogPath    = "log/slog"
-	loggingPath = scope.Root + "/shared/logging"
-)
+const slogPath = "log/slog"
+
+var loggingPath = scope.Logging
 
 // messages are the *slog.Logger methods that take a message, each with its message's place among the arguments.
 var messages = map[string]int{
@@ -66,6 +65,13 @@ var messages = map[string]int{
 	"DebugContext": 1, "InfoContext": 1, "WarnContext": 1, "ErrorContext": 1,
 	"Log": 2, "LogAttrs": 2,
 }
+
+// options are lint.yml's settings for the rule: the one function that builds bridgev2's logger.
+type options struct {
+	Zerolog zerologOwner `yaml:"zerolog"`
+}
+
+var settings = scope.ReadSettings[options](scope.Lint.Analyzers, "logging")
 
 type checker struct {
 	pass    *analysis.Pass
@@ -89,7 +95,7 @@ func run(pass *analysis.Pass) (any, error) {
 			return nil, err
 		}
 	}
-	if !scope.Under(pass.Pkg.Path(), scope.Root+"/server", scope.Root+"/shared") {
+	if !scope.Under(pass.Pkg.Path(), scope.ServerRuns...) {
 		return nil, nil
 	}
 	c := &checker{

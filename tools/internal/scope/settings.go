@@ -6,12 +6,15 @@ import (
 	"path/filepath"
 )
 
-// ReadSettings decodes the settings of rules' rule name into v (Rule.DecodeSettings), and panics with what is wrong
-// when it cannot: a rule that read no settings would pass everything by.
-func ReadSettings(rules map[string]Rule, name string, v any) {
-	if err := rules[name].DecodeSettings(v); err != nil {
+// ReadSettings returns the settings of rules' rule name as a T (Rule.DecodeSettings), and panics with what is wrong
+// when it cannot: a rule that read no settings would pass everything by. A rule reads them as its package starts, in
+// the initializer of a package variable, so every other variable can use them.
+func ReadSettings[T any](rules map[string]Rule, name string) T {
+	var settings T
+	if err := rules[name].DecodeSettings(&settings); err != nil {
 		panic(fmt.Sprintf("%s: %s's settings: %v", LintName, name, err))
 	}
+	return settings
 }
 
 // checkSettingsFolder reports a folder that a setting, value, names when it is not one in the tree Lint was read

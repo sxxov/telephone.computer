@@ -25,21 +25,34 @@ var Analyzer = scope.Confine(&analysis.Analyzer{
 	Run: run,
 })
 
-// listers are the functions that run go list over a folder they are given, each mapped to the index of that folder's
-// argument: analysistest's runs, which load their packages through go/packages, and ours. A function that takes its
-// folder in a struct, such as tidy.Tidy's Root, is not one.
-var listers = map[string]int{
-	"golang.org/x/tools/go/analysis/analysistest.Run":                   1,
-	"golang.org/x/tools/go/analysis/analysistest.RunWithSuggestedFixes": 1,
-	scope.Root + "/tools/driver.Run":                                    0,
-	scope.Root + "/tools/workspace.ListPackages":                        1,
-	scope.Root + "/tools/workspace.ListMatchedPackages":                 1,
-	scope.Root + "/tools/workspace.ListUnanalysedPackages":              1,
-	scope.Root + "/tools/uncached.Loading":                              1,
+// A lister is a function that runs go list over a folder it is given, and the index of that folder's argument. A
+// function that takes its folder in a struct, such as tidy.Tidy's Root, is not one.
+type lister struct {
+	Function scope.Function `yaml:"function"`
+	Folder   int            `yaml:"folder"`
 }
 
-// listed is fixture.Listed, which opens each folder under the one it returns, so that go test keys the test on them.
-const listed = scope.Root + "/tools/internal/fixture.Listed"
+// options are lint.yml's settings for the rule: our listers, and fixture.Listed, which opens each folder under the one it
+// returns, so that go test keys the test on them.
+type options struct {
+	Listers []lister       `yaml:"listers"`
+	Listed  scope.Function `yaml:"listed"`
+}
+
+var settings = scope.ReadSettings[options](scope.Lint.Analyzers, "listed")
+
+// listers map each lister to its folder's argument: analysistest's runs, which load their packages through
+// go/packages, and ours.
+var listers = func() map[string]int {
+	listers := map[string]int{
+		"golang.org/x/tools/go/analysis/analysistest.Run":                   1,
+		"golang.org/x/tools/go/analysis/analysistest.RunWithSuggestedFixes": 1,
+	}
+	for _, l := range settings.Listers {
+		listers[string(l.Function)] = l.Folder
+	}
+	return listers
+}()
 
 func run(pass *analysis.Pass) (any, error) {
 	var tests []*ast.File
@@ -119,7 +132,7 @@ func keyed(pass *analysis.Pass, expr ast.Expr) bool {
 		return false
 	}
 	callee := typeutil.Callee(pass.TypesInfo, call)
-	if names.Full(callee) == listed {
+	if names.Full(callee) == string(settings.Listed) {
 		return true
 	}
 	fn, ok := callee.(*types.Func)

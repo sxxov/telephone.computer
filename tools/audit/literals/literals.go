@@ -135,7 +135,7 @@ func collect(pkg *types.Package) known {
 	consts := known{strings: map[string]string{}, numbers: map[string]string{}, bounds: map[string][]bound{}}
 	for _, imported := range pkg.Imports() {
 		path := imported.Path()
-		generated, shared := scope.Generated(path), scope.Under(path, scope.Root+"/shared")
+		generated, shared := scope.Generated(path), scope.Under(path, scope.Shared)
 		if !generated && !shared {
 			continue
 		}

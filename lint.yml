@@ -22,6 +22,19 @@ places:
   # cannot know whether the core or the server called it.
   core-runs: [core, shared]
 
+  # The modules whose code the server runs: the server, and the shared module. Their rules are the strict ones, as no
+  # app links them.
+  server-runs: [server, shared]
+
+  # The shared module, which holds only what the core and the server both import.
+  shared: [shared]
+
+  # server/authz, the one door of Space authorization (RFC §7.6): its queries alone read the guarded tables.
+  door: [server/authz]
+
+  # shared/logging, the one logger product code logs through: its handlers pass on the records its logger made.
+  logging: [shared/logging]
+
   # The tools module, which holds the development tools and never ships.
   tools: [tools]
 
@@ -180,6 +193,15 @@ analyzers:
   # The product rules read the product modules alone: the tools and the evals never ship.
   boundary:
     paths: *products
+    settings:
+      # For a value that reads the environment, the one package that may name it, to copy it without what reads the
+      # environment: shared/direct clones net/http's DefaultTransport with no Proxy, so every client takes a Go
+      # release's settings and none a proxy from the environment.
+      cloners:
+        - value: net/http.DefaultTransport
+          package: shared/direct
+      # The package whose HTML.Scan database/sql calls to read a row's markup back; markup enters through its sanitizer.
+      markup: core/bridge/markup
   bypass:
     paths: *products
   content:
@@ -192,8 +214,42 @@ analyzers:
     paths: *products
   refusals:
     paths: *products
+
+  # Only the door (the place door) names the guarded tables.
   tables:
     paths: *products
+    exclude:
+      - path: "*/harness"
+        why: the harness serves tests, which decide nothing that ships
+
+  # Product code logs through shared/logging; bridgev2's logger is built in one function, which drops each event's text
+  # and fields.
+  logging:
+    settings:
+      zerolog:
+        package: core/bridge
+        file: log.go
+        function: WrapLog
+
+  # A test that hands go list a folder names it through fixture.Listed, so go test keys the test on its files.
+  listed:
+    settings:
+      # Our functions that run go list over a folder they are given, and the index of that folder's argument.
+      listers:
+        - {function: tools/driver.Run, folder: 0}
+        - {function: tools/workspace.ListPackages, folder: 1}
+        - {function: tools/workspace.ListMatchedPackages, folder: 1}
+        - {function: tools/workspace.ListUnanalysedPackages, folder: 1}
+        - {function: tools/uncached.Loading, folder: 1}
+      listed: tools/internal/fixture.Listed
+
+  # Only the recorder's tap sets connector.NewMC, in its tap file, under the recorder build tag.
+  tap:
+    settings:
+      # The packages whose tap file may set the hook: the WhatsApp network package; and v1's runtime, by its import
+      # path, which lies outside the v3 tree until v1's cutover.
+      packages: [core/networks/whatsapp]
+      v1: [telephone.computer/connector-runtime/mobile]
 
   # A tools test reads a file above the tools module only through tools/internal/fixture.
   climb:
@@ -289,6 +345,15 @@ swiftlint:
   question_name:
     exclude: *protocol-methods
 
+# The layout's arch tests (tools/layout, proposal 0029), by rule.
+layout:
+  # Every service of schema/ is mounted once, through its generated package: the server API's handlers, and the core's
+  # dispatcher.
+  mounts:
+    settings:
+      handlers: server/api/gen/api/v1/apiv1server
+      dispatcher: core/api/gen/core/v1
+
 # The audit's metrics (tools/audit, RFC 11.5), by name. Each counts in the product modules.
 audit:
   catchall:
@@ -299,7 +364,17 @@ audit:
     paths: *products
   mappers:
     paths: *products
+  # Re-implementations of shared/ outside their owners, one package each (RFC 8.4); shared/sensitive's is the place
+  # sensitive.
   reimpl:
     paths: *products
+    settings:
+      canon: shared/canon
+      digest: shared/digest
+      tokenizer: shared/tokenizer
+      rebuild: shared/tokenizer/rebuild
+      window: shared/window
+      # The harness whose probe stands up an index over the tokenizer, for the tokenizer's own tests.
+      templates: shared/harness/templates
   validation:
     paths: *products

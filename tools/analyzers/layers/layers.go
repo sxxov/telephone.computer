@@ -50,15 +50,15 @@ type layer struct {
 	Why     string          `yaml:"why"`
 }
 
-// settings are lint.yml's for the rule: its layers, and the one function that mounts a service.
-var settings struct {
+// options are lint.yml's settings for the rule: its layers, and the one function that mounts a service.
+type options struct {
 	Modules []layer `yaml:"modules"`
 	// Mount is server/api's Mount, which serves a service with the options every service shares, the session gate
 	// first.
 	Mount scope.Function `yaml:"mount"`
 }
 
-func init() { scope.ReadSettings(scope.Lint.Analyzers, "layers", &settings) }
+var settings = scope.ReadSettings[options](scope.Lint.Analyzers, "layers")
 
 func run(pass *analysis.Pass) (any, error) {
 	from := module(pass.Pkg.Path())

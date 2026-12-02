@@ -47,9 +47,9 @@ const why = "reaches past unexported fields, so it can read a shared/sensitive v
 func run(pass *analysis.Pass) (any, error) {
 	checkBodyless(pass)
 	switch {
-	case scope.Under(pass.Pkg.Path(), scope.Root+"/server", scope.Root+"/shared"):
+	case scope.Under(pass.Pkg.Path(), scope.ServerRuns...):
 		checkSensitive(pass)
-	case scope.Under(pass.Pkg.Path(), scope.Root+"/core") && !scope.Under(pass.Pkg.Path(), scope.Cgo...):
+	case scope.Under(pass.Pkg.Path(), scope.CoreRuns...) && !scope.Under(pass.Pkg.Path(), scope.Cgo...):
 		checkCgo(pass)
 	}
 	return nil, nil

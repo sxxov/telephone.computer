@@ -175,7 +175,7 @@ func run(pass *analysis.Pass) (any, error) {
 		pass:    pass,
 		members: index,
 		carry:   map[protoreflect.FullName]protoreflect.FieldDescriptor{},
-		strict:  scope.Under(pass.Pkg.Path(), scope.Root+"/server", scope.Root+"/shared"),
+		strict:  scope.Under(pass.Pkg.Path(), scope.ServerRuns...),
 		reader:  scope.Under(pass.Pkg.Path(), scope.SecretFields...),
 		replay:  scope.Under(pass.Pkg.Path(), scope.Replay),
 	}
