@@ -99,21 +99,21 @@ type LifecycleService interface {
 	// Start opens the core, once per process and before any other call. It connects nothing: Foreground and Wake do.
 	Start(ctx context.Context, req *StartRequest) (*StartResponse, error)
 	// Foreground ends every Background and Wake sent before it. If the logins are not connected, it connects them;
-	// otherwise it probes each, within core/core's probeDeadline, and resets every connection at once if a probe fails or
-	// runs out. It answers once every probe has passed or the reset is done. Not built yet: waking the outbox and sync
-	// after.
+	// otherwise it probes each, within core/lifecycle's probeDeadline, and resets every connection at once if a probe
+	// fails or runs out. It answers once every probe has passed or the reset is done. Not built yet: waking the outbox
+	// and sync after.
 	Foreground(ctx context.Context, req *ForegroundRequest) (*ForegroundResponse, error)
-	// Background keeps the connections for a grace, core/core's backgroundGrace, ending before the deadline, so a quick
-	// return keeps them. Then it disconnects every login, and answers once none is connected. Foreground ends the grace
-	// early, and the connections stay. Not built yet: flushing the outbox first, and letting open transactions finish
-	// and holding new ones before it answers.
+	// Background keeps the connections for a grace, core/lifecycle's backgroundGrace, ending before the deadline, so a
+	// quick return keeps them. Then it disconnects every login, and answers once none is connected. Foreground ends the
+	// grace early, and the connections stay. Not built yet: flushing the outbox first, and letting open transactions
+	// finish and holding new ones before it answers.
 	Background(ctx context.Context, req *BackgroundRequest) (*BackgroundResponse, error)
 	// Wake runs one bounded pass while the app is away. A doorbell runs the background sync of the one login it names,
-	// or connects that login for core/core's refreshFor when its network has no background sync, and nothing when it
-	// names none the core knows. A refresh, which has no doorbell, connects every login for core/core's refreshFor. It
-	// answers before the deadline, once no login is connected. In the foreground the connections are live already, so it
-	// does nothing. Not built yet: registering push channels, so no doorbell names a login the core knows; and answering
-	// only once no transaction is open.
+	// or connects that login for core/lifecycle's refreshFor when its network has no background sync, and nothing when
+	// it names none the core knows. A refresh, which has no doorbell, connects every login for core/lifecycle's
+	// refreshFor. It answers before the deadline, once no login is connected. In the foreground the connections are live
+	// already, so it does nothing. Not built yet: registering push channels, so no doorbell names a login the core knows;
+	// and answering only once no transaction is open.
 	Wake(ctx context.Context, req *WakeRequest) (*WakeResponse, error)
 	// NetworkChanged reports the device's connectivity. Back online in the foreground, the core resets every connection
 	// at once, since a connection made on the old network is dead; offline, it waits for the next report.
