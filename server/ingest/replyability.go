@@ -15,8 +15,8 @@ import (
 
 // The classification call's bounds. A window takes one call unless it passes one of them.
 const (
-	// targetsMax is how many targets one call classifies: about 12 output tokens each keeps 100 near 1,200 tokens,
-	// inside the task's output cap with low-effort reasoning.
+	// targetsMax is how many targets one call classifies: about 12 output tokens each keeps that many near 1,200
+	// tokens, inside the task's output cap with low-effort reasoning.
 	targetsMax = 100
 	// replyBytesMax bounds the messages and senders one call carries, as v1's 128 KiB request did with the prompt and
 	// the schema; a window past it takes several calls.

@@ -14,8 +14,8 @@ import (
 
 // The extraction call's bounds.
 const (
-	// memoriesMax is the most memories one window yields: about 150 output tokens each keeps 32 near 5,000 tokens,
-	// inside extract_window's output cap with low-effort reasoning.
+	// memoriesMax is the most memories one window yields: about 150 output tokens each keeps that many near 5,000
+	// tokens, inside extract_window's output cap with low-effort reasoning.
 	memoriesMax = 32
 	// messageBytesMax bounds one message's text in the request; a longer one is cut and marked truncated.
 	messageBytesMax = 64 << 10

@@ -42,7 +42,6 @@ type Window struct {
 	Remember string
 }
 
-// Message is one message at one revision.
 type Message struct {
 	ID       string
 	Revision string
