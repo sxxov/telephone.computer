@@ -58,8 +58,7 @@ nonisolated class AccessibilityAuditTests: XCTestCase {
             XCTContext.runActivity(named: "\(page) in \(variant.name)") { _ in
                 let start = Date.now
                 do {
-                    let (tally, screenfuls) = try audit(page, in: variant)
-                    try report(tally, of: page, in: variant, screenfuls: screenfuls, since: start)
+                    try report(audit(page, in: variant), of: page, in: variant, since: start)
                 } catch {
                     // No report, so tools/cmd/accessibility fails the run too; the next page still runs.
                     XCTFail("\(page) in \(variant.name): the audit did not finish: \(error.localizedDescription)")
@@ -70,8 +69,8 @@ nonisolated class AccessibilityAuditTests: XCTestCase {
 
     /// Launches the catalogue app on one page in one variant, and audits each screenful of it, scrolling down until
     /// the page's own scroll bar says it is at the end or is one page long, each finding counted by Tally. Returns
-    /// the findings and how many screenfuls the page took; a drag that leaves the page short of its end fails.
-    @MainActor private func audit(_ page: String, in variant: Variant) throws -> (Tally, Int) {
+    /// the tally, how many screenfuls the page took, and the clipping sightings before filtering.
+    @MainActor private func audit(_ page: String, in variant: Variant) throws -> AuditRun {
         let app = XCUIApplication()
         app.launchArguments = [
             "-page", page, "-variant", variant.name,
@@ -87,7 +86,7 @@ nonisolated class AccessibilityAuditTests: XCTestCase {
         }
         // The page's own scroll bar, which says how far down it is; a sample's own list has its own, further in.
         let bar = scroll.children(matching: .other)
-            .matching(NSPredicate(format: "label BEGINSWITH %@", "Vertical scroll bar")).firstMatch
+            .matching(NSPredicate(format: "label BEGINSWITH %@", Self.scrollBarPrefix)).firstMatch
         let navigation = app.navigationBars.firstMatch
         let screen = board ? scroll.frame : app.frame
         let top = navigation.exists ? max(screen.minY, navigation.frame.maxY) : screen.minY
@@ -102,33 +101,33 @@ nonisolated class AccessibilityAuditTests: XCTestCase {
         let tally = Tally(screen: screen, bar: top, overlap: paging.overlap)
         var down = fits ? 100 : Self.readPercent(bar)
         var way: [Int] = [down]
-        let clippingScrollBar = page == "CollectionTimeline" && variant.name == "largestText" ? bar : nil
+        var sightings: [AuditSighting] = []
         for screenful in 1...Self.screenfuls {
             try XCTContext.runActivity(named: "Screenful \(screenful), \(down)% down") { _ in
-                try auditScreenful(app, tally: tally, first: screenful == 1, clippingScrollBar: clippingScrollBar)
+                try auditScreenful(app, tally: tally, first: screenful == 1, bar: bar, sightings: &sightings)
             }
             while let tall = tally.uncounted.popLast() {
                 let cut = "an element \(Int(tall)) pt tall is cut, more than the \(Int(paging.overlap)) pt overlap"
                 XCTFail("\(page) in \(variant.name): \(cut), tallest measured \(Int(tallest)) pt")
             }
             if down >= 100 {
-                return (tally, screenful)
+                return AuditRun(tally: tally, screenfuls: screenful, sightings: sightings)
             }
             scrollDown(scroll, by: paging.drag / height)
             let now = Self.readPercent(bar)
             way.append(now)
             if now <= down {
                 XCTFail("\(page) in \(variant.name): a drag did not move the page down, at \(way)% of it")
-                return (tally, screenful)
+                return AuditRun(tally: tally, screenfuls: screenful, sightings: sightings)
             }
             down = now
         }
         XCTFail("\(page) in \(variant.name) still scrolls after \(Self.screenfuls) screenfuls, at \(way)% of it")
-        return (tally, Self.screenfuls)
+        return AuditRun(tally: tally, screenfuls: Self.screenfuls, sightings: sightings)
     }
 
     @MainActor private func auditScreenful(
-        _ app: XCUIApplication, tally: Tally, first: Bool, clippingScrollBar: XCUIElement?
+        _ app: XCUIApplication, tally: Tally, first: Bool, bar: XCUIElement, sightings: inout [AuditSighting]
     ) throws {
         for types in Self.passes {
             var issues: [XCUIAccessibilityAuditIssue] = []
@@ -139,13 +138,14 @@ nonisolated class AccessibilityAuditTests: XCTestCase {
                     return true
                 }
             }
+            let hasClipping = types.contains(.textClipped) && !issues.isEmpty
+            let percent = hasClipping && bar.exists ? Self.readPercent(bar) : 0
             for issue in issues {
                 let observation = try AuditObservation(issue)
                 let finding = observation.finding
                 let frame = observation.element?.frame
-                if let clippingScrollBar, finding.rule == "textClipped" {
-                    tally.sightings.append(
-                        AuditSighting(finding: finding, frame: frame, percent: Self.readPercent(clippingScrollBar)))
+                if issue.auditType == .textClipped {
+                    sightings.append(AuditSighting(finding: finding, frame: frame, percent: percent))
                 }
                 try tally.add(finding, at: frame, first: first, identity: observation.element?.identify())
             }
@@ -158,6 +158,7 @@ nonisolated class AccessibilityAuditTests: XCTestCase {
     }
 
     private static let longestDrag: CGFloat = 0.5
+    private static let scrollBarPrefix = "Vertical scroll bar"
 
     /// The board's stack includes offscreen elements. Anonymous containers and scroll bars can span the page.
     @MainActor private static func measureTallest(_ scroll: XCUIElement, within room: CGFloat) throws -> CGFloat {
@@ -165,7 +166,7 @@ nonisolated class AccessibilityAuditTests: XCTestCase {
         var unread: [any XCUIElementSnapshot] = [try scroll.snapshot()]
         while let element = unread.popLast() {
             unread += element.children
-            let bar = element.label.hasPrefix("Vertical scroll bar") || element.label.hasPrefix("Horizontal scroll bar")
+            let bar = element.label.hasPrefix(Self.scrollBarPrefix) || element.label.hasPrefix("Horizontal scroll bar")
             let container = element.label.isEmpty && (element.elementType == .other || !element.children.isEmpty)
             if element.frame.height < room, !bar, !container {
                 tallest = max(tallest, element.frame.height)
@@ -174,9 +175,8 @@ nonisolated class AccessibilityAuditTests: XCTestCase {
         return tallest
     }
 
-    /// Drags the page down by drag of its height on the strip the app lays down its left edge when it shows a page
-    /// alone (BoardPage), which scrolls the page itself by the drag's length: a sample's own sheet or list takes a
-    /// drag on the page.
+    /// Drags the page by a share of its height on BoardPage's left strip, since a sample's sheet or list can take
+    /// a drag elsewhere.
     @MainActor private func scrollDown(_ scroll: XCUIElement, by share: CGFloat) {
         let start = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.004, dy: 0.5 + share / 2))
         let end = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.004, dy: 0.5 - share / 2))
@@ -185,22 +185,28 @@ nonisolated class AccessibilityAuditTests: XCTestCase {
 
     /// Writes one page and variant's findings for tools/cmd/accessibility, or fails on each when no folder is named.
     @MainActor private func report(
-        _ tally: Tally, of page: String, in variant: Variant, screenfuls: Int, since start: Date
+        _ run: AuditRun, of page: String, in variant: Variant, since start: Date
     ) throws {
         guard let folder = ProcessInfo.processInfo.environment["AUDIT_FINDINGS"] else {
-            for finding in tally.found {
+            for finding in run.tally.found {
                 XCTFail("\(page) in \(variant.name): \(finding.rule): \(finding.message)")
             }
             return
         }
         let report = AuditReport(
-            page: page, variant: variant.name, rules: Self.rules.map(\.name), findings: tally.found,
-            screenfuls: screenfuls, seconds: Int(Date.now.timeIntervalSince(start).rounded()),
-            sightings: tally.sightings)
+            page: page, variant: variant.name, rules: Self.rules.map(\.name), findings: run.tally.found,
+            screenfuls: run.screenfuls, seconds: Int(Date.now.timeIntervalSince(start).rounded()),
+            sightings: run.sightings)
         let file = URL(fileURLWithPath: folder).appendingPathComponent("\(page)-\(variant.name).json")
         try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
         try JSONEncoder().encode(report).write(to: file)
     }
+}
+
+private struct AuditRun {
+    let tally: Tally
+    let screenfuls: Int
+    let sightings: [AuditSighting]
 }
 
 /// Why a page's audit could not run.

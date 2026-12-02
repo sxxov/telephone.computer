@@ -1,9 +1,6 @@
 import XCTest
 
-/// How the audit pages down a page: two screenfuls overlap by more than the page's tallest element, and a page of short
-/// elements pages as it did. The numbers are an iPhone 17's board page: 685 pt under a large-title bar, and half its
-/// 874 pt scroll view, the drag before. XCTest, as a UI test bundle has no Swift Testing, and nonisolated, as
-/// XCTestCase is.
+/// The audit needs enough overlap to show every element whole while keeping short pages quick to traverse.
 nonisolated final class PagingTests: XCTestCase {
     func testAPageOfShortElementsDragsAsFarAsTheLongestDrag() throws {
         let paging = try XCTUnwrap(Paging(room: 685, tallest: 120, longest: 437))

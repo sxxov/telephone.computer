@@ -4,17 +4,16 @@ import CoreGraphics
 /// where the page stopped. A cut element gets its turn when the next screenful shows it whole, unless it is taller
 /// than the viewport. The audit fails if the overlap cannot guarantee that turn.
 @MainActor final class Tally {
-    private struct Sighting: Hashable {
+    private struct CountedElement: Hashable {
         let rule: String
         let identity: String
     }
 
     private(set) var found: [AuditFinding] = []
-    var sightings: [AuditSighting] = []
     /// The heights of cut elements too tall to be sure a screenful shows them whole.
     var uncounted: [CGFloat] = []
     private var unplaced: Set<AuditFinding> = []
-    private var placed: Set<Sighting> = []
+    private var counted: Set<CountedElement> = []
     private let screen: CGRect
     private let bar: CGFloat
     private let overlap: CGFloat
@@ -45,7 +44,7 @@ import CoreGraphics
             return
         }
         // An inline symbol can change its label as the text size passes reflow the page.
-        if let identity = try identity(), !placed.insert(Sighting(rule: finding.rule, identity: identity)).inserted {
+        if let identity = try identity(), !counted.insert(.init(rule: finding.rule, identity: identity)).inserted {
             return
         }
         found.append(finding)

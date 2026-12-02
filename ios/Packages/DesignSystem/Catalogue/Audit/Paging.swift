@@ -1,10 +1,9 @@
 import CoreGraphics
 
 /// How the audit pages down a page: each drag moves it so two screenfuls overlap by more than its tallest element, so
-/// each element is whole in one of them (Tally fails one cut in both). A page of short elements drags as far as
-/// `longest`, the drag it took before its elements set it, so its screenfuls, and the findings they show, stay where
-/// they were; a tall element shortens the drag to the room it leaves, less `margin`.
-nonisolated struct Paging: Equatable {
+/// each element is whole in one of them (Tally fails one cut in both). A page of short elements drags `longest`.
+/// A tall element shortens the drag to the room it leaves, less `margin`.
+nonisolated struct Paging {
     /// How far each drag moves the page, in points.
     let drag: CGFloat
     /// How far two screenfuls overlap, in points: the room under the bar less the drag.

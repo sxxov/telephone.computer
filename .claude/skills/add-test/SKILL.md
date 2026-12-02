@@ -32,6 +32,7 @@ description: Write a test of product code, named for the behaviour and placed by
    A generator's output is no golden: `mise run gen` writes its fixture's, and `mise run check:gen` holds it.
 4. Kotlin: JUnit 5 (4 under Robolectric); code `delay`s on a given dispatcher, `runTest`'s in tests; flows: Turbine.
 5. Swift: Swift Testing's `@Test` and `#expect`. Code that waits takes a `Clock`; its test passes a test clock.
+   Use XCTest for pure audit logic beside its source in the CatalogueAudit UI-test bundle.
 6. A helper that fakes time, HTTP, a database or the LLM, or that a second package's tests need, goes in a package
    of its side's harness tree, `core/harness/`, `server/harness/` or `shared/harness/` for both
    (`tools/internal/scope/scope.go#Harness`), named in one word for the stand-in it plays, never a product or imported
@@ -55,6 +56,7 @@ description: Write a test of product code, named for the behaviour and placed by
   Turbine) and `ios/Packages/CoreClient/Tests/CoreClientTests/WireTests.swift#sendDecodesTheCoresAnswer` (Swift Testing)
   read what `tools/cmd/codegen/dispatch_test.go#TestWireBytesTheAppsDecode` and
   `core/store/diff_test.go#TestTheGoldenHoldsEachDiffTheAppsApply` write.
+- `ios/Packages/DesignSystem/Catalogue/Audit/PagingTests.swift#PagingTests`: pure logic in the catalogue audit bundle.
 
 ## Done when
 - The test fails without the change and passes with it, and `mise run check` (client tests too) passes within 30 s.
