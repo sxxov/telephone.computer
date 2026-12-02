@@ -55,7 +55,7 @@ func TestMatchMemoriesBindsThePlanAndReturnsNoWords(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			f := tenantFiles.Open(t)
-			var rows []tenantdb.MatchingMemoriesRow
+			var rows []tenantdb.ListMatchingMemoriesRow
 			var err error
 			db := &fts5{}
 			if read := f.Read(t.Context(), func(tx *sql.Tx) error {

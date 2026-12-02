@@ -62,8 +62,8 @@ func Kinds() iter.Seq[serverv1.DeferredKind] {
 }
 
 // New returns a Ticker over control.db that runs each kind of work with its handler. It fails unless every kind has
-// one, so a row always does: deferred's CHECK holds a row's kind to the binary's own, and database.Migrate refuses a binary
-// older than its database.
+// one, so a row always does: deferred's CHECK holds a row's kind to the binary's own, and database.Migrate refuses a
+// binary older than its database.
 func New(control *database.File, handlers map[serverv1.DeferredKind]Handler, logger *slog.Logger) (*Ticker, error) {
 	for kind := range Kinds() {
 		if _, ok := handlers[kind]; !ok {
@@ -121,9 +121,9 @@ func (t *Ticker) Age(now time.Time) time.Duration {
 // the due rows only when some are, so an idle tick makes one query. It reads from the read pool, and claims and
 // finishes each row in a write of its own.
 func (t *Ticker) Tick(ctx context.Context) error {
-	var summary controldb.DeferredSummaryRow
+	var summary controldb.ReadDeferredSummaryRow
 	if err := t.control.Read(ctx, func(tx *sql.Tx) (err error) {
-		summary, err = controldb.New(tx).DeferredSummary(ctx)
+		summary, err = controldb.New(tx).ReadDeferredSummary(ctx)
 		return err
 	}); err != nil {
 		return err
@@ -135,9 +135,9 @@ func (t *Ticker) Tick(ctx context.Context) error {
 	}
 	for {
 		now := time.Now()
-		var rows []controldb.DueDeferredRow
+		var rows []controldb.ListDueDeferredRow
 		if err := t.control.Read(ctx, func(tx *sql.Tx) (err error) {
-			rows, err = controldb.New(tx).DueDeferred(ctx, controldb.DueDeferredParams{DueAt: now.UnixMilli(), Limit: batch})
+			rows, err = controldb.New(tx).ListDueDeferred(ctx, controldb.ListDueDeferredParams{DueAt: now.UnixMilli(), Limit: batch})
 			return err
 		}); err != nil {
 			return err
@@ -158,7 +158,7 @@ func (t *Ticker) Tick(ctx context.Context) error {
 // kill), waits out its backoff after a restart instead of running again at once and crash-looping the server. Work
 // replaced since it was read is not claimed; its new row runs in its own time. The deletion is recorded even when ctx
 // has ended, since the work is done.
-func (t *Ticker) run(ctx context.Context, row controldb.DueDeferredRow, now time.Time) error {
+func (t *Ticker) run(ctx context.Context, row controldb.ListDueDeferredRow, now time.Time) error {
 	var claimed int64
 	err := t.control.Write(ctx, func(tx *sql.Tx) (err error) {
 		claimed, err = controldb.New(tx).ClaimDeferred(ctx, controldb.ClaimDeferredParams{
@@ -182,7 +182,7 @@ func (t *Ticker) run(ctx context.Context, row controldb.DueDeferredRow, now time
 // package): a panic fails only this row, which its claim has backed off like any failure, and the ticker goes on to the
 // next. The panic is logged as its type and the frames, never its value, which may quote the work's payload, a value
 // treated as hostile. A panic on a goroutine the handler starts is not caught.
-func (t *Ticker) call(ctx context.Context, handler Handler, row controldb.DueDeferredRow) (err error) {
+func (t *Ticker) call(ctx context.Context, handler Handler, row controldb.ListDueDeferredRow) (err error) {
 	defer func() {
 		if value := recover(); value != nil {
 			t.logger.Error("deferred work panicked", logging.Attr.Kind(row.Kind),

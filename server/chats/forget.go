@@ -25,7 +25,7 @@ func (s *Service) DeleteSource(ctx context.Context, req apiv1server.DeleteSource
 				return err
 			}
 		}
-		ids, err := q.CitingMemories(ctx, tenantdb.CitingMemoriesParams{ChatKey: req.ChatKey, Ids: req.MessageIds})
+		ids, err := q.ListCitingMemories(ctx, tenantdb.ListCitingMemoriesParams{ChatKey: req.ChatKey, Ids: req.MessageIds})
 		if err != nil {
 			return err
 		}
@@ -55,7 +55,7 @@ func (s *Service) ClearMemories(ctx context.Context, req apiv1server.ClearMemori
 // replaced, citing none of it, is replaced no more. A memory goes whole: its row, its citations and its
 // supersessions, and secure_delete zeroes its bytes.
 func forget(ctx context.Context, q *tenantdb.Queries, ids []string) error {
-	replaced, err := q.SupersededBy(ctx, ids)
+	replaced, err := q.ListSupersededBy(ctx, ids)
 	if err != nil {
 		return err
 	}
@@ -71,7 +71,7 @@ func forget(ctx context.Context, q *tenantdb.Queries, ids []string) error {
 // which the app shows as its Replaced by (ME-2); a later delete of it leaves that one inactive, as Reinstate passes
 // over what an edit invalidated.
 func forgetMemories(ctx context.Context, q *tenantdb.Queries, ids []string) error {
-	replaced, err := q.SupersededBy(ctx, ids)
+	replaced, err := q.ListSupersededBy(ctx, ids)
 	if err != nil {
 		return err
 	}

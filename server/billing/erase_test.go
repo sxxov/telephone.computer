@@ -107,7 +107,7 @@ func TestErasingAnAccountLeavesNoCopyOfItsPurchaseToken(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				wal, _ := store.SideFiles(path)
+				wal, _ := store.ListSideFiles(path)
 				client.erase = erase(t, b, wal, tc.status != 0)
 				if _, err := b.s.VerifyPurchase(b.ana, apiv1server.VerifyPurchaseRequest{
 					SpaceId: family, Purchase: googlePlay(secretToken),

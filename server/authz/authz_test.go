@@ -407,7 +407,7 @@ func TestBumpMembersMovesEveryMembersStateVersion(t *testing.T) {
 	got := map[string]int64{}
 	if err := f.Read(t.Context(), func(tx *sql.Tx) error {
 		for _, user := range []string{ana, ben, eve} {
-			v, err := controldb.New(tx).StateVersion(t.Context(), user)
+			v, err := controldb.New(tx).ReadStateVersion(t.Context(), user)
 			if err != nil && !errors.Is(err, sql.ErrNoRows) {
 				return err
 			}

@@ -177,7 +177,7 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger, ready func
 	}
 	gateways := gatewaysOf(cfg)
 	mux := services.Mux(data.Control, tokens, bills, copies.Landed, cfg, gateways, logger)
-	mux.Handle("GET /healthz", api.Healthz(data.Marker, boot, func() string { return copies.Status().String() }, logger))
+	mux.Handle("GET /healthz", api.Healthz(data.ReadMarker, boot, func() string { return copies.Status().String() }, logger))
 	bells := push.NewBells(data.Control, gateways)
 	mux.Route(push.Route, push.RelayBytesMax, bells.Relay())
 

@@ -74,7 +74,7 @@ func (r Run) Verify(ctx context.Context, dir string, keys []string, workers int)
 	if err != nil {
 		return v, err
 	}
-	logged, err := controldb.New(control).DeletedUsers(ctx)
+	logged, err := controldb.New(control).ListDeletedUsers(ctx)
 	if err := errors.Join(err, control.Close()); err != nil {
 		return v, err
 	}

@@ -20,9 +20,9 @@ const (
 	kept    = "00000000-0000-4000-8000-00000000000f"
 )
 
-// deletedVolume makes dir a data directory as a restore leaves it: control.db logs two deleted users, and the tenant
-// files of one of them and of a user who was not deleted are back.
-func deletedVolume(ctx context.Context, dir string) error {
+// prepareDeletedVolume makes dir a data directory as a restore leaves it: control.db logs two deleted users, and the
+// tenant files of one of them and of a user who was not deleted are back.
+func prepareDeletedVolume(ctx context.Context, dir string) error {
 	return disk.Volume{Users: []string{deleted, kept}, Deleted: []string{deleted, never}}.Build(ctx, dir)
 }
 
@@ -30,7 +30,7 @@ func deletedVolume(ctx context.Context, dir string) error {
 func TestABootErasesWhatARestoreBroughtBackOfADeletedUser(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	if err := deletedVolume(t.Context(), dir); err != nil {
+	if err := prepareDeletedVolume(t.Context(), dir); err != nil {
 		t.Fatal(err)
 	}
 	var erased []string
@@ -58,7 +58,7 @@ func TestABootErasesWhatARestoreBroughtBackOfADeletedUser(t *testing.T) {
 func TestABootThatCannotEraseADeletedUsersFileFails(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	if err := deletedVolume(t.Context(), dir); err != nil {
+	if err := prepareDeletedVolume(t.Context(), dir); err != nil {
 		t.Fatal(err)
 	}
 	_, err := store.Open(t.Context(), dir, boot, func(context.Context, string) error { return errors.New("bucket down") })

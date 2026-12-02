@@ -50,7 +50,7 @@ func (s *Service) GetState(ctx context.Context, _ apiv1server.GetStateRequest) (
 	call, _ := connect.CallInfoForHandlerContext(ctx)
 	var res *apiv1.GetStateResponse
 	err := s.control.Read(ctx, func(tx *sql.Tx) error {
-		version, err := controldb.New(tx).StateVersion(ctx, user)
+		version, err := controldb.New(tx).ReadStateVersion(ctx, user)
 		if errors.Is(err, sql.ErrNoRows) {
 			version, err = 0, nil // nothing has changed the state since the user signed in
 		}

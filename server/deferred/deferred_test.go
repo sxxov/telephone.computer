@@ -35,9 +35,9 @@ const doorbell = serverv1.DeferredKind_DEFERRED_KIND_DOORBELL
 const keyed = "boom:key-" + sink.Sentinel
 
 // due reads the work due by at, through the ticker's own query.
-func due(ctx context.Context, f *database.File, at time.Time) (rows []controldb.DueDeferredRow, err error) {
+func due(ctx context.Context, f *database.File, at time.Time) (rows []controldb.ListDueDeferredRow, err error) {
 	err = f.Read(ctx, func(tx *sql.Tx) (err error) {
-		rows, err = controldb.New(tx).DueDeferred(ctx, controldb.DueDeferredParams{DueAt: at.UnixMilli(), Limit: 1000})
+		rows, err = controldb.New(tx).ListDueDeferred(ctx, controldb.ListDueDeferredParams{DueAt: at.UnixMilli(), Limit: 1000})
 		return err
 	})
 	return rows, err
@@ -352,7 +352,7 @@ func TestWorkIsClaimedBeforeItsHandlerRuns(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		var dueNow, dueAfterBackoff []controldb.DueDeferredRow
+		var dueNow, dueAfterBackoff []controldb.ListDueDeferredRow
 		var readErr error
 		ticker := newTicker(t, db, map[serverv1.DeferredKind]Handler{doorbell: func(ctx context.Context, _ string,
 			_ []byte,

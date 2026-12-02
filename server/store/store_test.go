@@ -36,7 +36,7 @@ func TestAReadIsAnsweredWhileAWriteTransactionIsOpen(t *testing.T) {
 		}
 		read := func() (n int, err error) {
 			err = f.Read(t.Context(), func(tx *sql.Tx) error {
-				rows, err := controldb.New(tx).DueDeferred(t.Context(), controldb.DueDeferredParams{DueAt: 2, Limit: 10})
+				rows, err := controldb.New(tx).ListDueDeferred(t.Context(), controldb.ListDueDeferredParams{DueAt: 2, Limit: 10})
 				n = len(rows)
 				return err
 			})
@@ -75,7 +75,7 @@ func TestTheMarkerSurvivesAReboot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	written, err := first.Marker()
+	written, err := first.ReadMarker()
 	if err != nil || first.Close() != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +84,7 @@ func TestTheMarkerSurvivesAReboot(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = second.Close() })
-	read, err := second.Marker()
+	read, err := second.ReadMarker()
 	if err != nil {
 		t.Fatal(err)
 	}

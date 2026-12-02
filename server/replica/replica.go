@@ -116,8 +116,8 @@ type Replica struct {
 	// is a channel of one slot, not a sync.Mutex, so a wait for one ends with its context, and a synctest bubble counts
 	// the waiter as durably blocked.
 	locks [64]chan struct{}
-	// nudge asks Run's control.db pass to start at once (Landed). It holds one ask, which covers every caller that finds
-	// it full.
+	// nudge asks Run's control.db pass to start at once (Landed). It holds one ask, which covers every caller that
+	// finds it full.
 	nudge chan struct{}
 
 	mu     sync.Mutex
@@ -189,7 +189,7 @@ func (r *Replica) Erase(ctx context.Context, user string) error {
 		return fmt.Errorf("remove the copy: %w", err)
 	}
 	file := store.FormatTenantFilePath(r.dir, user)
-	wal, shm := store.SideFiles(file)
+	wal, shm := store.ListSideFiles(file)
 	for _, p := range []string{wal, shm, file} {
 		if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
@@ -345,7 +345,7 @@ func modified(p string, since time.Time) bool {
 	} else if !fi.ModTime().Before(since) {
 		return true
 	}
-	wal, _ := store.SideFiles(p)
+	wal, _ := store.ListSideFiles(p)
 	fi, err := os.Stat(wal)
 	return err == nil && fi.Size() > 0 && !fi.ModTime().Before(since)
 }

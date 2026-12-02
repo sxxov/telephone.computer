@@ -4,14 +4,14 @@
 INSERT OR REPLACE INTO deferred (kind, key, due_at, first_due_at, payload)
 VALUES (sqlc.arg(kind), sqlc.arg(key), sqlc.arg(due_at), sqlc.arg(due_at), sqlc.arg(payload));
 
--- name: DeferredSummary :one
+-- name: ReadDeferredSummary :one
 -- When the earliest work is due, and when the oldest first fell due, in Unix milliseconds; each 0 when there is none.
 -- Each is one index lookup, so an idle ticker costs this query alone, once per deferred.Interval.
 SELECT
   CAST(coalesce((SELECT min(due_at) FROM deferred), 0) AS INTEGER) AS next_due_at,
   CAST(coalesce((SELECT min(first_due_at) FROM deferred), 0) AS INTEGER) AS first_due_at;
 
--- name: DueDeferred :many
+-- name: ListDueDeferred :many
 -- The oldest work due by due_at, at most limit rows.
 SELECT id, kind, key, attempts, payload FROM deferred WHERE due_at <= ? ORDER BY due_at, id LIMIT ?;
 
@@ -27,11 +27,11 @@ DELETE FROM deferred WHERE id = ?;
 -- Records a deleted account, in the transaction that deletes it. Logging it again keeps the first time.
 INSERT INTO deletion_log (user_id, deleted_at) VALUES (?, ?) ON CONFLICT (user_id) DO NOTHING;
 
--- name: DeletedUsers :many
+-- name: ListDeletedUsers :many
 -- Every deleted account, for the boot to erase what a restore brought back.
 SELECT user_id FROM deletion_log ORDER BY user_id;
 
--- name: UnfinishedDeletions :many
+-- name: ListUnfinishedDeletions :many
 -- The deleted accounts whose erasure has not finished, for the boot to re-queue.
 SELECT user_id FROM deletion_log WHERE finished_at = 0 ORDER BY user_id;
 
@@ -39,7 +39,7 @@ SELECT user_id FROM deletion_log WHERE finished_at = 0 ORDER BY user_id;
 -- Marks a deleted account's erasure finished, once its last step has run. Marking it again keeps the first time.
 UPDATE deletion_log SET finished_at = @finished_at WHERE user_id = @user_id AND finished_at = 0;
 
--- name: ChatKeysOf :many
+-- name: ListUserChatKeys :many
 -- Every chat an account registered, by its key, for its erasure to capture before the deletion's cascade takes them.
 SELECT chat_key FROM chats WHERE owner_id = ? ORDER BY chat_key;
 
@@ -62,18 +62,18 @@ DELETE FROM sign_in_nonces WHERE expires_at < @now;
 INSERT INTO users (id, provider, subject, created_at) VALUES (@id, @provider, @subject, @created_at)
 ON CONFLICT (provider, subject) DO NOTHING;
 
--- name: UserBySubject :one
+-- name: FindUserBySubject :one
 SELECT id FROM users WHERE provider = @provider AND subject = @subject;
 
 -- name: AddDevice :exec
 INSERT INTO devices (id, user_id, session, platform, model, signed_in_at)
 VALUES (@id, @user_id, @session, @platform, @model, @signed_in_at);
 
--- name: SessionDevice :one
+-- name: FindSessionDevice :one
 -- The device, and its user, whose session has this digest: the session check before every call.
 SELECT id, user_id FROM devices WHERE session = @session;
 
--- name: UserDevices :many
+-- name: ListUserDevices :many
 -- A user's signed-in devices, oldest first.
 SELECT id, platform, model, signed_in_at FROM devices WHERE user_id = @user_id ORDER BY signed_in_at, id;
 
@@ -87,7 +87,7 @@ SELECT EXISTS (
   SELECT 1 FROM push_registrations WHERE device_id = @device_id AND gateway = @gateway AND token = @token
 ) AS proven;
 
--- name: DeviceSignedIn :one
+-- name: CheckDeviceSignedIn :one
 -- Whether the device is still signed in.
 SELECT EXISTS (SELECT 1 FROM devices WHERE id = @id) AS signed_in;
 
@@ -121,12 +121,12 @@ ON CONFLICT (device_id, login) DO UPDATE SET secret = excluded.secret, set_at = 
 -- Adds a Space under an id authz.Check found no Space holds.
 INSERT INTO spaces (id, name, plan, color, created_at) VALUES (@id, @name, @plan, @color, @created_at);
 
--- name: SpaceExists :one
+-- name: CheckSpaceExists :one
 SELECT EXISTS (SELECT 1 FROM spaces WHERE id = @id) AS held;
 
 -- name: GrantEntitlement :exec
--- Gives a Space a paid period with no end, as the payment bypass does each new Space. A Space paid for already keeps its
--- period.
+-- Gives a Space a paid period with no end, as the payment bypass does each new Space. A Space paid for already keeps
+-- its period.
 INSERT INTO entitlements (space_id, until) VALUES (@space_id, NULL) ON CONFLICT (space_id) DO NOTHING;
 
 -- name: BumpStateVersion :exec
@@ -134,13 +134,13 @@ INSERT INTO entitlements (space_id, until) VALUES (@space_id, NULL) ON CONFLICT 
 INSERT INTO state_versions (user_id, version) VALUES (@user_id, @now)
 ON CONFLICT (user_id) DO UPDATE SET version = max(excluded.version, state_versions.version + 1);
 
--- name: StateVersion :one
+-- name: ReadStateVersion :one
 SELECT version FROM state_versions WHERE user_id = @user_id;
 
--- name: SpacePlan :one
+-- name: ReadSpacePlan :one
 SELECT plan FROM spaces WHERE id = @id;
 
--- name: SpaceUsage :one
+-- name: ReadSpaceUsage :one
 -- The messages a Space funded in the period that began at period, 0 before its first.
 SELECT CAST(coalesce((SELECT messages FROM space_usage WHERE space_id = @space_id AND period = @period), 0) AS INTEGER)
 AS messages;
@@ -151,7 +151,7 @@ INSERT INTO space_usage (space_id, period, messages)
 SELECT @space_id, @period, @messages WHERE EXISTS (SELECT 1 FROM spaces WHERE id = @space_id)
 ON CONFLICT (space_id, period) DO UPDATE SET messages = space_usage.messages + excluded.messages;
 
--- name: WindowCommitted :one
+-- name: ReadWindowCommitted :one
 -- When a window's effects were applied, in Unix milliseconds, 0 while they are not.
 SELECT CAST(coalesce((SELECT committed_at FROM committed_windows WHERE user_id = @user_id AND window_key = @window_key),
   0) AS INTEGER) AS committed_at;
@@ -166,7 +166,7 @@ ON CONFLICT (user_id, window_key) DO NOTHING;
 -- Keeps the digest of the email a user signed in with, or none. No row is written when it is the one kept already.
 UPDATE users SET email_digest = @email_digest WHERE id = @id AND email_digest != @email_digest;
 
--- name: UsersByEmail :many
+-- name: ListUsersByEmail :many
 -- The users who last signed in with an email, by its digest: none while nobody did.
 SELECT id FROM users WHERE email_digest = @email_digest AND email_digest != '';
 
@@ -194,7 +194,7 @@ ON CONFLICT (space_id, email_digest) DO UPDATE SET
 -- Withdraws an invite of a Space, answering the digest of the address it was to: none when it has gone already.
 DELETE FROM space_invites WHERE id = @id AND space_id = @space_id RETURNING email_digest;
 
--- name: LiveInvite :one
+-- name: FindLiveInvite :one
 -- The Space of a live invite to the email a user last signed in with.
 SELECT i.space_id FROM space_invites AS i
 JOIN users AS u ON u.email_digest = i.email_digest
@@ -248,7 +248,7 @@ SELECT @kind, @key, @due_at,
   coalesce((SELECT d.first_due_at FROM deferred AS d WHERE d.kind = @kind AND d.key = @key), @due_at), @payload
 WHERE NOT EXISTS (SELECT 1 FROM deferred AS d WHERE d.kind = @kind AND d.key = @key AND d.attempts = 0);
 
--- name: DeviceRungAt :one
+-- name: ReadDeviceRungAt :one
 -- When the doorbell for the server's own changes to a device was last due.
 SELECT rung_at FROM push_registrations WHERE device_id = @device_id;
 
@@ -256,7 +256,7 @@ SELECT rung_at FROM push_registrations WHERE device_id = @device_id;
 -- Records when the doorbell for the server's own changes to a device was last due.
 UPDATE push_registrations SET rung_at = @rung_at WHERE device_id = @device_id;
 
--- name: LoginRungAt :one
+-- name: ReadLoginRungAt :one
 -- When the doorbell for a login on a device was last due.
 SELECT rung_at FROM push_logins WHERE device_id = @device_id AND login = @login;
 
@@ -264,7 +264,7 @@ SELECT rung_at FROM push_logins WHERE device_id = @device_id AND login = @login;
 -- Records when the doorbell for a login on a device was last due.
 UPDATE push_logins SET rung_at = @rung_at WHERE device_id = @device_id AND login = @login;
 
--- name: RegisteredDevices :many
+-- name: ListRegisteredDevices :many
 -- A user's devices that the server rings.
 SELECT p.device_id FROM push_registrations AS p JOIN devices AS d ON d.id = p.device_id WHERE d.user_id = @user_id;
 

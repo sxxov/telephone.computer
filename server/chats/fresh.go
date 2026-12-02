@@ -27,20 +27,20 @@ func readFresh(ctx context.Context, q *tenantdb.Queries, w ingest.Window) (fresh
 	for i, m := range w.Messages {
 		ids[i] = m.ID
 	}
-	done, err := q.Processed(ctx, tenantdb.ProcessedParams{ChatKey: w.ChatKey, Ids: ids})
+	done, err := q.ListProcessed(ctx, tenantdb.ListProcessedParams{ChatKey: w.ChatKey, Ids: ids})
 	if err != nil {
 		return nil, nil, err
 	}
 	for _, m := range w.Context {
 		ids = append(ids, m.ID)
 	}
-	deleted, err := q.Deleted(ctx, tenantdb.DeletedParams{ChatKey: w.ChatKey, Ids: ids})
+	deleted, err := q.ListDeleted(ctx, tenantdb.ListDeletedParams{ChatKey: w.ChatKey, Ids: ids})
 	if err != nil {
 		return nil, nil, err
 	}
 	for _, m := range w.Messages {
 		// a revision processed as late as m's, or for a Remember's message, one later than its own
-		stale := func(p tenantdb.ProcessedRow) bool {
+		stale := func(p tenantdb.ListProcessedRow) bool {
 			if m.ID == w.Remember {
 				return p.MessageID == m.ID && before(m.Revision, p.Revision)
 			}
@@ -70,7 +70,7 @@ func listFreshSuperseded(ctx context.Context, q *tenantdb.Queries, chat string, 
 	if len(revisions) == 0 {
 		return nil, nil
 	}
-	cited, err := q.Citing(ctx, tenantdb.CitingParams{ChatKey: chat, Ids: slices.Collect(maps.Keys(revisions))})
+	cited, err := q.ListCiting(ctx, tenantdb.ListCitingParams{ChatKey: chat, Ids: slices.Collect(maps.Keys(revisions))})
 	if err != nil {
 		return nil, err
 	}
@@ -103,7 +103,7 @@ func checkFreshRemembered(ctx context.Context, q *tenantdb.Queries, key string) 
 	if o, found, err = readReceipt(ctx, q, key); err != nil || !found {
 		return o, nil, false, err
 	}
-	if made, err = q.WindowMemories(ctx, key); err != nil {
+	if made, err = q.ListWindowMemories(ctx, key); err != nil {
 		return o, nil, false, err
 	}
 	return o, made, o.summary.Memories == 0 || len(made) > 0, nil
@@ -124,12 +124,12 @@ func filterFreshUndeleted(ctx context.Context, q *tenantdb.Queries, chat string,
 	var deleted, extant []string
 	var err error
 	if len(cited) > 0 {
-		if deleted, err = q.Deleted(ctx, tenantdb.DeletedParams{ChatKey: chat, Ids: cited}); err != nil {
+		if deleted, err = q.ListDeleted(ctx, tenantdb.ListDeletedParams{ChatKey: chat, Ids: cited}); err != nil {
 			return nil, err
 		}
 	}
 	if len(priors) > 0 {
-		if extant, err = q.Extant(ctx, priors); err != nil {
+		if extant, err = q.ListExtant(ctx, priors); err != nil {
 			return nil, err
 		}
 	}

@@ -59,8 +59,8 @@ type Hit struct {
 	Score   float64
 }
 
-// Found is a Space search's hits, best first, the epochs it read, and its coverage: how many members' files it asked, and
-// how many answered by the deadline.
+// Found is a Space search's hits, best first, the epochs it read, and its coverage: how many members' files it asked,
+// and how many answered by the deadline.
 type Found struct {
 	Hits            []Hit
 	Epochs          suggest.Epochs
@@ -181,7 +181,7 @@ func (s *Searcher) read(ctx context.Context, owner string, chats []string, q Que
 			found[row.ID] = candidate{row.ID, row.ChatKey, row.Content, row.Vector}
 		}
 		if q.Target.Owner == owner && slices.Contains(chats, q.Target.Key) {
-			rows, err := db.RecentMemories(ctx, tenantdb.RecentMemoriesParams{ChatKey: q.Target.Key, Limit: recentMax})
+			rows, err := db.ListRecentMemories(ctx, tenantdb.ListRecentMemoriesParams{ChatKey: q.Target.Key, Limit: recentMax})
 			if err != nil {
 				return sensitive.NewErr(err)
 			}
@@ -190,7 +190,7 @@ func (s *Searcher) read(ctx context.Context, owner string, chats []string, q Que
 			}
 		}
 		if len(q.People) > 0 {
-			rows, err := db.PeopleMemories(ctx, tenantdb.PeopleMemoriesParams{Chats: string(inChats),
+			rows, err := db.ListPeopleMemories(ctx, tenantdb.ListPeopleMemoriesParams{Chats: string(inChats),
 				People: string(people), Limit: peopleMax})
 			if err != nil {
 				return sensitive.NewErr(err)

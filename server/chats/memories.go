@@ -32,7 +32,7 @@ func (m Memories) List(ctx context.Context, req apiv1server.MemoryServiceListReq
 	}
 	var page []*apiv1.Memory
 	err := m.s.read(ctx, session.CallerOf(ctx).User, func(q *tenantdb.Queries) error {
-		ids, err := q.ChatPage(ctx, tenantdb.ChatPageParams{ChatKey: req.ChatKey, CreatedAt: at, ID: id,
+		ids, err := q.ListChatPage(ctx, tenantdb.ListChatPageParams{ChatKey: req.ChatKey, CreatedAt: at, ID: id,
 			Limit: int64(req.Limit)})
 		if err == nil {
 			page, err = buildMemories(ctx, q, ids)
@@ -49,7 +49,7 @@ func (m Memories) List(ctx context.Context, req apiv1server.MemoryServiceListReq
 func (m Memories) BySources(ctx context.Context, req apiv1server.BySourcesRequest) (*apiv1.BySourcesResponse, error) {
 	var citing []*apiv1.Memory
 	err := m.s.read(ctx, session.CallerOf(ctx).User, func(q *tenantdb.Queries) error {
-		ids, err := q.CitingMemories(ctx, tenantdb.CitingMemoriesParams{ChatKey: req.ChatKey, Ids: req.MessageIds})
+		ids, err := q.ListCitingMemories(ctx, tenantdb.ListCitingMemoriesParams{ChatKey: req.ChatKey, Ids: req.MessageIds})
 		if err != nil {
 			return err
 		}
@@ -85,15 +85,15 @@ func buildMemories(ctx context.Context, q *tenantdb.Queries, ids []string) ([]*a
 	if len(ids) == 0 {
 		return nil, nil
 	}
-	rows, err := q.Memories(ctx, ids)
+	rows, err := q.ListMemories(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
-	cited, err := q.Citations(ctx, ids)
+	cited, err := q.ListCitations(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
-	replaced, err := q.ReplacedBy(ctx, ids)
+	replaced, err := q.ListReplacedBy(ctx, ids)
 	if err != nil {
 		return nil, err
 	}

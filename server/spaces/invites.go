@@ -118,7 +118,7 @@ func (s *Service) Join(ctx context.Context, req apiv1server.SpaceServiceJoinRequ
 	user := session.CallerOf(ctx).User
 	err := s.control.Write(ctx, func(tx *sql.Tx) error {
 		q := controldb.New(tx)
-		space, err := q.LiveInvite(ctx, controldb.LiveInviteParams{
+		space, err := q.FindLiveInvite(ctx, controldb.FindLiveInviteParams{
 			ID: req.InviteId, UserID: user, Now: time.Now().UnixMilli(),
 		})
 		if errors.Is(err, sql.ErrNoRows) {
@@ -238,7 +238,7 @@ func (s *Service) DeclineJoinRequest(ctx context.Context, req apiv1server.Declin
 // bumpInvitee moves the state version of whoever last signed in with the email whose digest is email to at, so an
 // invite to them shows in, or goes from, their GetState.
 func bumpInvitee(ctx context.Context, q *controldb.Queries, email string, at time.Time) error {
-	users, err := q.UsersByEmail(ctx, email)
+	users, err := q.ListUsersByEmail(ctx, email)
 	if err != nil {
 		return err
 	}

@@ -1,20 +1,20 @@
--- name: Receipt :one
+-- name: ReadReceipt :one
 -- A window's receipt, which says it was processed.
 SELECT chat_key, kind, space_id, messages, memories, committed_at FROM receipts WHERE window_key = @window_key;
 
--- name: ReceiptReplyable :many
+-- name: ListReceiptReplyable :many
 -- The messages a window found to need a reply, in window order.
 SELECT message_id FROM receipt_replyable WHERE window_key = @window_key ORDER BY position;
 
--- name: Processed :many
+-- name: ListProcessed :many
 -- Which of a chat's messages, by id, were processed, at which revisions.
 SELECT message_id, revision FROM processed WHERE chat_key = @chat_key AND message_id IN (sqlc.slice(ids));
 
--- name: Deleted :many
+-- name: ListDeleted :many
 -- Which of a chat's messages, by id, their owner deleted.
 SELECT message_id FROM deleted_sources WHERE chat_key = @chat_key AND message_id IN (sqlc.slice(ids));
 
--- name: ActiveMemories :many
+-- name: ListActiveMemories :many
 -- A chat's active memories, which a window's extraction is shown the nearest of.
 SELECT id, content, speaker, subject, source_start, vector FROM memories WHERE chat_key = @chat_key AND active = 1;
 
@@ -58,12 +58,12 @@ INSERT INTO receipt_replyable (window_key, position, message_id) VALUES (@window
 INSERT INTO deleted_sources (chat_key, message_id, deleted_at) VALUES (@chat_key, @message_id, @deleted_at)
 ON CONFLICT (chat_key, message_id) DO NOTHING;
 
--- name: Citing :many
+-- name: ListCiting :many
 -- The chat's memories that cite any of its messages, by id, each with the message and the revision it read.
 SELECT c.memory_id, c.message_id, c.revision FROM citations c JOIN memories m ON m.id = c.memory_id
 WHERE m.chat_key = @chat_key AND c.message_id IN (sqlc.slice(ids));
 
--- name: CitingMemories :many
+-- name: ListCitingMemories :many
 -- The chat's memories that cite any of its messages, by id, each once.
 SELECT DISTINCT c.memory_id FROM citations c JOIN memories m ON m.id = c.memory_id
 WHERE m.chat_key = @chat_key AND c.message_id IN (sqlc.slice(ids)) ORDER BY c.memory_id;
@@ -82,7 +82,7 @@ UPDATE memories SET active = 0, invalidated = 1 WHERE id IN (sqlc.slice(ids));
 -- replaces nothing. Those in which another replaces one of them stay, its Replaced by (ME-2).
 DELETE FROM supersessions WHERE memory_id IN (sqlc.slice(ids));
 
--- name: SupersededBy :many
+-- name: ListSupersededBy :many
 -- The prior memories that memories superseded, by the superseding ones' ids, each once.
 SELECT DISTINCT superseded_id FROM supersessions WHERE memory_id IN (sqlc.slice(ids)) ORDER BY superseded_id;
 
@@ -97,35 +97,35 @@ WHERE id IN (sqlc.slice(ids)) AND invalidated = 0
 -- Deletes every memory of a chat.
 DELETE FROM memories WHERE chat_key = @chat_key;
 
--- name: ChatPage :many
+-- name: ListChatPage :many
 -- A page of a chat's memories, by id, newest first: those before the cursor (created_at, id).
 SELECT id FROM memories
 WHERE chat_key = @chat_key AND (created_at < @created_at OR (created_at = @created_at AND id < @id))
 ORDER BY created_at DESC, id DESC LIMIT @limit;
 
--- name: WindowMemories :many
+-- name: ListWindowMemories :many
 -- The memories a window made, by id, as it wrote them.
 SELECT id FROM memories WHERE window_key = @window_key ORDER BY rowid;
 
--- name: Extant :many
+-- name: ListExtant :many
 -- Which memories, by id, the file holds.
 SELECT id FROM memories WHERE id IN (sqlc.slice(ids));
 
--- name: Memories :many
+-- name: ListMemories :many
 -- Memories, by id, as the API shows them: no vector, and no content yet (server/chats' composed).
 SELECT id, chat_key, source_start, source_end, created_at, active FROM memories WHERE id IN (sqlc.slice(ids));
 
--- name: Citations :many
+-- name: ListCitations :many
 -- The messages memories cite, by the memories' ids.
 SELECT memory_id, message_id, revision FROM citations WHERE memory_id IN (sqlc.slice(ids))
 ORDER BY memory_id, message_id;
 
--- name: ReplacedBy :many
+-- name: ListReplacedBy :many
 -- The memories that superseded memories, by the superseded ones' ids.
 SELECT superseded_id, memory_id FROM supersessions WHERE superseded_id IN (sqlc.slice(ids))
 ORDER BY superseded_id, memory_id;
 
--- name: MatchingMemories :many
+-- name: ListMatchingMemories :many
 -- Space search's BM25 candidates (RFC 7.5): the active memories of chats, a JSON array of chat keys, whose content
 -- matches an FTS5 expression of tokenizer's, best first. Each row is matched with the expression of the format that
 -- indexed it: source_match in a rebuild's open range, target_match outside it. The state row is the outer loop of each
@@ -150,8 +150,8 @@ SELECT id, chat_key, content, vector FROM (
 ORDER BY score, id LIMIT @limit;
 
 -- name: SearchFormats :one
--- The rebuild's state as MatchingMemories' plans need it. The content path reads a tenant file through these queries
--- alone (server/ingest's depguard list), so it cannot take shared/tokenizer/rebuild's.
+-- The rebuild's state as ListMatchingMemories' plans need it. The content path reads a tenant file through these
+-- queries alone (server/ingest's depguard list), so it cannot take shared/tokenizer/rebuild's.
 SELECT source, target, cursor, high_water FROM search_rebuild WHERE id = 1;
 
 -- name: SearchRebuildRows :many
@@ -167,12 +167,12 @@ INSERT INTO memory_fts (rowid, text)
 SELECT rowid, searchtext_index_as(CAST(@format AS INTEGER), content) FROM memories
 WHERE rowid > CAST(@cursor AS INTEGER) AND rowid <= CAST(@through AS INTEGER);
 
--- name: RecentMemories :many
+-- name: ListRecentMemories :many
 -- Space search's candidates from the target's chat: its newest active memories.
 SELECT id, chat_key, content, vector FROM memories WHERE chat_key = @chat_key AND active = 1
 ORDER BY created_at DESC, id LIMIT @limit;
 
--- name: PeopleMemories :many
+-- name: ListPeopleMemories :many
 -- Space search's candidates about the same people: the newest active memories of chats, a JSON array of chat keys,
 -- that people, a JSON array of sender refs, stated or are about.
 SELECT id, chat_key, content, vector FROM memories

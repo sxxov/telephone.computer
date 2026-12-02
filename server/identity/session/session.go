@@ -64,9 +64,9 @@ func Gate(control *database.File) connect.RequestGateFunc {
 		if !bearer {
 			return nil, NotSignedIn()
 		}
-		var device controldb.SessionDeviceRow
+		var device controldb.FindSessionDeviceRow
 		err := control.Read(ctx, func(tx *sql.Tx) (err error) {
-			device, err = controldb.New(tx).SessionDevice(ctx, sum)
+			device, err = controldb.New(tx).FindSessionDevice(ctx, sum)
 			return err
 		})
 		if errors.Is(err, sql.ErrNoRows) {

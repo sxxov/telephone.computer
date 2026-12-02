@@ -16,7 +16,7 @@ import (
 // queueErasure queues user's erasure in the deletion's transaction, before its cascade deletes their chats: the
 // erasure keeps them, since the boot erases the tenant file, the other place that names them, before it serves.
 func queueErasure(ctx context.Context, q *controldb.Queries, user string, now time.Time) error {
-	chats, err := q.ChatKeysOf(ctx, user)
+	chats, err := q.ListUserChatKeys(ctx, user)
 	if err != nil {
 		return err
 	}
@@ -29,10 +29,10 @@ func queueErasure(ctx context.Context, q *controldb.Queries, user string, now ti
 	})
 }
 
-// RequeueErasure queues the erasure of each of users, the deletions the log marks unfinished (store.Data's Unfinished), as
-// every boot does before it serves (RFC §7.7). An erasure still queued stands as the deletion queued it, with its
-// chats; one that is not, a deletion logged before deletions queued their erasure, is queued with none, since its
-// chats went with its users row.
+// RequeueErasure queues the erasure of each of users, the deletions the log marks unfinished (store.Data's Unfinished),
+// as every boot does before it serves (RFC §7.7). An erasure still queued stands as the deletion queued it, with its
+// chats; one that is not, a deletion logged before deletions queued their erasure, is queued with none, since its chats
+// went with its users row.
 func RequeueErasure(ctx context.Context, control *database.File, users []string, now time.Time) error {
 	return control.Write(ctx, func(tx *sql.Tx) error {
 		q := controldb.New(tx)

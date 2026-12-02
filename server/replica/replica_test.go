@@ -114,9 +114,9 @@ func TestARestoreBringsBackEveryFileAPassCopied(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var due []controldb.DueDeferredRow
+	var due []controldb.ListDueDeferredRow
 	err = control.Read(t.Context(), func(tx *sql.Tx) (err error) {
-		due, err = controldb.New(tx).DueDeferred(t.Context(), controldb.DueDeferredParams{DueAt: 1, Limit: 10})
+		due, err = controldb.New(tx).ListDueDeferred(t.Context(), controldb.ListDueDeferredParams{DueAt: 1, Limit: 10})
 		return err
 	})
 	if err := errors.Join(err, control.Close()); err != nil || len(due) != 1 {
@@ -183,7 +183,7 @@ func TestARestoreRemovesAStaleWAL(t *testing.T) {
 		os.Mkdir(filepath.Join(fresh, store.TenantFiles), 0o700)); err != nil {
 		t.Fatal(err)
 	}
-	stale, _ := store.SideFiles(store.FormatTenantFilePath(fresh, users[0]))
+	stale, _ := store.ListSideFiles(store.FormatTenantFilePath(fresh, users[0]))
 	if err := os.WriteFile(stale, []byte(strings.Repeat("not this file's frames", 100)), 0o600); err != nil {
 		t.Fatal(err)
 	}

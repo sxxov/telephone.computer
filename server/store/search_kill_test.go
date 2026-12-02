@@ -27,7 +27,7 @@ func TestAMemorySearchRebuildResumesAfterAProcessKill(t *testing.T) {
 			t.Parallel()
 			path := filepath.Join(t.TempDir(), "tenant.db")
 			if _, child := killer.ParseChild(t.Name()); !child {
-				memories := numbered(130)
+				memories := makeNumbered(130)
 				memories[0].Content, memories[6].Content, memories[129].Content = "matchword", "matchword", "matchword"
 				seedPendingSearch(t, path, memories)
 			}
@@ -41,7 +41,7 @@ func TestAMemorySearchRebuildResumesAfterAProcessKill(t *testing.T) {
 						}
 					}
 				})
-				stepSearchRebuild(t, f)
+				advanceSearchRebuild(t, f)
 				if tc.cursor == 0 {
 					t.Error("the process survived the kill inside the step")
 				}

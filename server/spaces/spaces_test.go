@@ -69,7 +69,7 @@ func view(ctx context.Context, f *database.File, user string) (found []*apiv1.Sp
 	}
 	found = v.Spaces
 	err = f.Read(ctx, func(tx *sql.Tx) error {
-		version, err = controldb.New(tx).StateVersion(ctx, user)
+		version, err = controldb.New(tx).ReadStateVersion(ctx, user)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}
@@ -167,7 +167,7 @@ func TestUnassigningAChatRingsEachRegisteredDevice(t *testing.T) {
 	}
 	var rung []string
 	if err := f.Read(ctx, func(tx *sql.Tx) error {
-		due, err := controldb.New(tx).DueDeferred(ctx, controldb.DueDeferredParams{DueAt: math.MaxInt64, Limit: 10})
+		due, err := controldb.New(tx).ListDueDeferred(ctx, controldb.ListDueDeferredParams{DueAt: math.MaxInt64, Limit: 10})
 		for _, row := range due {
 			if row.Kind == serverv1.DeferredKind_DEFERRED_KIND_DOORBELL {
 				rung = append(rung, row.Key)

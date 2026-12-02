@@ -48,7 +48,7 @@ func (s *Service) SignIn(ctx context.Context, req apiv1server.SignInRequest) (*a
 		}); err != nil {
 			return err
 		}
-		user, err := q.UserBySubject(ctx, controldb.UserBySubjectParams{Provider: req.Provider, Subject: subject})
+		user, err := q.FindUserBySubject(ctx, controldb.FindUserBySubjectParams{Provider: req.Provider, Subject: subject})
 		if err != nil {
 			return err
 		}
@@ -144,14 +144,14 @@ func (s *Service) DeleteAccount(ctx context.Context, req apiv1server.DeleteAccou
 			return err
 		}
 		// A device signed out while the call ran, by a deletion of its account among others, answers as the gate does.
-		signedIn, err := q.DeviceSignedIn(ctx, caller.Device)
+		signedIn, err := q.CheckDeviceSignedIn(ctx, caller.Device)
 		switch {
 		case err != nil:
 			return err
 		case !signedIn:
 			return session.NotSignedIn()
 		}
-		user, err := q.UserBySubject(ctx, controldb.UserBySubjectParams{
+		user, err := q.FindUserBySubject(ctx, controldb.FindUserBySubjectParams{
 			Provider: req.Provider, Subject: digest.Sum(digest.ProviderSubject, who.Subject),
 		})
 		switch {

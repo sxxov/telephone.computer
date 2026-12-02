@@ -121,32 +121,27 @@ func (q *Queries) BumpStateVersion(ctx context.Context, arg BumpStateVersionPara
 	return err
 }
 
-const chatKeysOf = `-- name: ChatKeysOf :many
-SELECT chat_key FROM chats WHERE owner_id = ? ORDER BY chat_key
+const checkDeviceSignedIn = `-- name: CheckDeviceSignedIn :one
+SELECT EXISTS (SELECT 1 FROM devices WHERE id = ?1) AS signed_in
 `
 
-// Every chat an account registered, by its key, for its erasure to capture before the deletion's cascade takes them.
-func (q *Queries) ChatKeysOf(ctx context.Context, ownerID string) ([]string, error) {
-	rows, err := q.db.QueryContext(ctx, chatKeysOf, ownerID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []string
-	for rows.Next() {
-		var chat_key string
-		if err := rows.Scan(&chat_key); err != nil {
-			return nil, err
-		}
-		items = append(items, chat_key)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
+// Whether the device is still signed in.
+func (q *Queries) CheckDeviceSignedIn(ctx context.Context, id string) (bool, error) {
+	row := q.db.QueryRowContext(ctx, checkDeviceSignedIn, id)
+	var signed_in bool
+	err := row.Scan(&signed_in)
+	return signed_in, err
+}
+
+const checkSpaceExists = `-- name: CheckSpaceExists :one
+SELECT EXISTS (SELECT 1 FROM spaces WHERE id = ?1) AS held
+`
+
+func (q *Queries) CheckSpaceExists(ctx context.Context, id string) (bool, error) {
+	row := q.db.QueryRowContext(ctx, checkSpaceExists, id)
+	var held bool
+	err := row.Scan(&held)
+	return held, err
 }
 
 const claimDeferred = `-- name: ClaimDeferred :execrows
@@ -221,26 +216,6 @@ func (q *Queries) CountSpaceUsage(ctx context.Context, arg CountSpaceUsageParams
 	return err
 }
 
-const deferredSummary = `-- name: DeferredSummary :one
-SELECT
-  CAST(coalesce((SELECT min(due_at) FROM deferred), 0) AS INTEGER) AS next_due_at,
-  CAST(coalesce((SELECT min(first_due_at) FROM deferred), 0) AS INTEGER) AS first_due_at
-`
-
-type DeferredSummaryRow struct {
-	NextDueAt  int64
-	FirstDueAt int64
-}
-
-// When the earliest work is due, and when the oldest first fell due, in Unix milliseconds; each 0 when there is none.
-// Each is one index lookup, so an idle ticker costs this query alone, once per deferred.Interval.
-func (q *Queries) DeferredSummary(ctx context.Context) (DeferredSummaryRow, error) {
-	row := q.db.QueryRowContext(ctx, deferredSummary)
-	var i DeferredSummaryRow
-	err := row.Scan(&i.NextDueAt, &i.FirstDueAt)
-	return i, err
-}
-
 const deleteUser = `-- name: DeleteUser :exec
 DELETE FROM users WHERE id = ?1
 `
@@ -251,58 +226,6 @@ DELETE FROM users WHERE id = ?1
 func (q *Queries) DeleteUser(ctx context.Context, id string) error {
 	_, err := q.db.ExecContext(ctx, deleteUser, id)
 	return err
-}
-
-const deletedUsers = `-- name: DeletedUsers :many
-SELECT user_id FROM deletion_log ORDER BY user_id
-`
-
-// Every deleted account, for the boot to erase what a restore brought back.
-func (q *Queries) DeletedUsers(ctx context.Context) ([]string, error) {
-	rows, err := q.db.QueryContext(ctx, deletedUsers)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []string
-	for rows.Next() {
-		var user_id string
-		if err := rows.Scan(&user_id); err != nil {
-			return nil, err
-		}
-		items = append(items, user_id)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const deviceRungAt = `-- name: DeviceRungAt :one
-SELECT rung_at FROM push_registrations WHERE device_id = ?1
-`
-
-// When the doorbell for the server's own changes to a device was last due.
-func (q *Queries) DeviceRungAt(ctx context.Context, deviceID string) (int64, error) {
-	row := q.db.QueryRowContext(ctx, deviceRungAt, deviceID)
-	var rung_at int64
-	err := row.Scan(&rung_at)
-	return rung_at, err
-}
-
-const deviceSignedIn = `-- name: DeviceSignedIn :one
-SELECT EXISTS (SELECT 1 FROM devices WHERE id = ?1) AS signed_in
-`
-
-// Whether the device is still signed in.
-func (q *Queries) DeviceSignedIn(ctx context.Context, id string) (bool, error) {
-	row := q.db.QueryRowContext(ctx, deviceSignedIn, id)
-	var signed_in bool
-	err := row.Scan(&signed_in)
-	return signed_in, err
 }
 
 const dropJoinRequest = `-- name: DropJoinRequest :execrows
@@ -339,53 +262,6 @@ func (q *Queries) DropPushToken(ctx context.Context, arg DropPushTokenParams) er
 	return err
 }
 
-const dueDeferred = `-- name: DueDeferred :many
-SELECT id, kind, key, attempts, payload FROM deferred WHERE due_at <= ? ORDER BY due_at, id LIMIT ?
-`
-
-type DueDeferredParams struct {
-	DueAt int64
-	Limit int64
-}
-
-type DueDeferredRow struct {
-	ID       int64
-	Kind     server.DeferredKind
-	Key      string
-	Attempts int64
-	Payload  []byte
-}
-
-// The oldest work due by due_at, at most limit rows.
-func (q *Queries) DueDeferred(ctx context.Context, arg DueDeferredParams) ([]DueDeferredRow, error) {
-	rows, err := q.db.QueryContext(ctx, dueDeferred, arg.DueAt, arg.Limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []DueDeferredRow
-	for rows.Next() {
-		var i DueDeferredRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.Kind,
-			&i.Key,
-			&i.Attempts,
-			&i.Payload,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const evictPushLogin = `-- name: EvictPushLogin :exec
 DELETE FROM push_logins WHERE rowid IN (
   SELECT o.rowid FROM push_logins AS o WHERE o.device_id = ?1 AND o.login != ?2
@@ -405,6 +281,59 @@ type EvictPushLoginParams struct {
 func (q *Queries) EvictPushLogin(ctx context.Context, arg EvictPushLoginParams) error {
 	_, err := q.db.ExecContext(ctx, evictPushLogin, arg.DeviceID, arg.Login, arg.Keep)
 	return err
+}
+
+const findLiveInvite = `-- name: FindLiveInvite :one
+SELECT i.space_id FROM space_invites AS i
+JOIN users AS u ON u.email_digest = i.email_digest
+WHERE i.id = ?1 AND u.id = ?2 AND u.email_digest != '' AND i.expires_at > CAST(?3 AS INTEGER)
+`
+
+type FindLiveInviteParams struct {
+	ID     string
+	UserID string
+	Now    int64
+}
+
+// The Space of a live invite to the email a user last signed in with.
+func (q *Queries) FindLiveInvite(ctx context.Context, arg FindLiveInviteParams) (string, error) {
+	row := q.db.QueryRowContext(ctx, findLiveInvite, arg.ID, arg.UserID, arg.Now)
+	var space_id string
+	err := row.Scan(&space_id)
+	return space_id, err
+}
+
+const findSessionDevice = `-- name: FindSessionDevice :one
+SELECT id, user_id FROM devices WHERE session = ?1
+`
+
+type FindSessionDeviceRow struct {
+	ID     string
+	UserID string
+}
+
+// The device, and its user, whose session has this digest: the session check before every call.
+func (q *Queries) FindSessionDevice(ctx context.Context, session string) (FindSessionDeviceRow, error) {
+	row := q.db.QueryRowContext(ctx, findSessionDevice, session)
+	var i FindSessionDeviceRow
+	err := row.Scan(&i.ID, &i.UserID)
+	return i, err
+}
+
+const findUserBySubject = `-- name: FindUserBySubject :one
+SELECT id FROM users WHERE provider = ?1 AND subject = ?2
+`
+
+type FindUserBySubjectParams struct {
+	Provider api.Provider
+	Subject  string
+}
+
+func (q *Queries) FindUserBySubject(ctx context.Context, arg FindUserBySubjectParams) (string, error) {
+	row := q.db.QueryRowContext(ctx, findUserBySubject, arg.Provider, arg.Subject)
+	var id string
+	err := row.Scan(&id)
+	return id, err
 }
 
 const finishDeferred = `-- name: FinishDeferred :exec
@@ -445,8 +374,8 @@ const grantEntitlement = `-- name: GrantEntitlement :exec
 INSERT INTO entitlements (space_id, until) VALUES (?1, NULL) ON CONFLICT (space_id) DO NOTHING
 `
 
-// Gives a Space a paid period with no end, as the payment bypass does each new Space. A Space paid for already keeps its
-// period.
+// Gives a Space a paid period with no end, as the payment bypass does each new Space. A Space paid for already keeps
+// its period.
 func (q *Queries) GrantEntitlement(ctx context.Context, spaceID string) error {
 	_, err := q.db.ExecContext(ctx, grantEntitlement, spaceID)
 	return err
@@ -504,24 +433,231 @@ func (q *Queries) LinkSpace(ctx context.Context, arg LinkSpaceParams) (LinkSpace
 	return i, err
 }
 
-const liveInvite = `-- name: LiveInvite :one
-SELECT i.space_id FROM space_invites AS i
-JOIN users AS u ON u.email_digest = i.email_digest
-WHERE i.id = ?1 AND u.id = ?2 AND u.email_digest != '' AND i.expires_at > CAST(?3 AS INTEGER)
+const listDeletedUsers = `-- name: ListDeletedUsers :many
+SELECT user_id FROM deletion_log ORDER BY user_id
 `
 
-type LiveInviteParams struct {
-	ID     string
-	UserID string
-	Now    int64
+// Every deleted account, for the boot to erase what a restore brought back.
+func (q *Queries) ListDeletedUsers(ctx context.Context) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listDeletedUsers)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var user_id string
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
-// The Space of a live invite to the email a user last signed in with.
-func (q *Queries) LiveInvite(ctx context.Context, arg LiveInviteParams) (string, error) {
-	row := q.db.QueryRowContext(ctx, liveInvite, arg.ID, arg.UserID, arg.Now)
-	var space_id string
-	err := row.Scan(&space_id)
-	return space_id, err
+const listDueDeferred = `-- name: ListDueDeferred :many
+SELECT id, kind, key, attempts, payload FROM deferred WHERE due_at <= ? ORDER BY due_at, id LIMIT ?
+`
+
+type ListDueDeferredParams struct {
+	DueAt int64
+	Limit int64
+}
+
+type ListDueDeferredRow struct {
+	ID       int64
+	Kind     server.DeferredKind
+	Key      string
+	Attempts int64
+	Payload  []byte
+}
+
+// The oldest work due by due_at, at most limit rows.
+func (q *Queries) ListDueDeferred(ctx context.Context, arg ListDueDeferredParams) ([]ListDueDeferredRow, error) {
+	rows, err := q.db.QueryContext(ctx, listDueDeferred, arg.DueAt, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListDueDeferredRow
+	for rows.Next() {
+		var i ListDueDeferredRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.Key,
+			&i.Attempts,
+			&i.Payload,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRegisteredDevices = `-- name: ListRegisteredDevices :many
+SELECT p.device_id FROM push_registrations AS p JOIN devices AS d ON d.id = p.device_id WHERE d.user_id = ?1
+`
+
+// A user's devices that the server rings.
+func (q *Queries) ListRegisteredDevices(ctx context.Context, userID string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listRegisteredDevices, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var device_id string
+		if err := rows.Scan(&device_id); err != nil {
+			return nil, err
+		}
+		items = append(items, device_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUnfinishedDeletions = `-- name: ListUnfinishedDeletions :many
+SELECT user_id FROM deletion_log WHERE finished_at = 0 ORDER BY user_id
+`
+
+// The deleted accounts whose erasure has not finished, for the boot to re-queue.
+func (q *Queries) ListUnfinishedDeletions(ctx context.Context) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listUnfinishedDeletions)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var user_id string
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUserChatKeys = `-- name: ListUserChatKeys :many
+SELECT chat_key FROM chats WHERE owner_id = ? ORDER BY chat_key
+`
+
+// Every chat an account registered, by its key, for its erasure to capture before the deletion's cascade takes them.
+func (q *Queries) ListUserChatKeys(ctx context.Context, ownerID string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listUserChatKeys, ownerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var chat_key string
+		if err := rows.Scan(&chat_key); err != nil {
+			return nil, err
+		}
+		items = append(items, chat_key)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUserDevices = `-- name: ListUserDevices :many
+SELECT id, platform, model, signed_in_at FROM devices WHERE user_id = ?1 ORDER BY signed_in_at, id
+`
+
+type ListUserDevicesRow struct {
+	ID         string
+	Platform   api.Platform
+	Model      string
+	SignedInAt int64
+}
+
+// A user's signed-in devices, oldest first.
+func (q *Queries) ListUserDevices(ctx context.Context, userID string) ([]ListUserDevicesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listUserDevices, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListUserDevicesRow
+	for rows.Next() {
+		var i ListUserDevicesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Platform,
+			&i.Model,
+			&i.SignedInAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUsersByEmail = `-- name: ListUsersByEmail :many
+SELECT id FROM users WHERE email_digest = ?1 AND email_digest != ''
+`
+
+// The users who last signed in with an email, by its digest: none while nobody did.
+func (q *Queries) ListUsersByEmail(ctx context.Context, emailDigest string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listUsersByEmail, emailDigest)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const logDeletion = `-- name: LogDeletion :exec
@@ -537,23 +673,6 @@ type LogDeletionParams struct {
 func (q *Queries) LogDeletion(ctx context.Context, arg LogDeletionParams) error {
 	_, err := q.db.ExecContext(ctx, logDeletion, arg.UserID, arg.DeletedAt)
 	return err
-}
-
-const loginRungAt = `-- name: LoginRungAt :one
-SELECT rung_at FROM push_logins WHERE device_id = ?1 AND login = ?2
-`
-
-type LoginRungAtParams struct {
-	DeviceID string
-	Login    string
-}
-
-// When the doorbell for a login on a device was last due.
-func (q *Queries) LoginRungAt(ctx context.Context, arg LoginRungAtParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, loginRungAt, arg.DeviceID, arg.Login)
-	var rung_at int64
-	err := row.Scan(&rung_at)
-	return rung_at, err
 }
 
 const pauseHistory = `-- name: PauseHistory :execrows
@@ -628,6 +747,113 @@ func (q *Queries) PushTokenProven(ctx context.Context, arg PushTokenProvenParams
 	return proven, err
 }
 
+const readDeferredSummary = `-- name: ReadDeferredSummary :one
+SELECT
+  CAST(coalesce((SELECT min(due_at) FROM deferred), 0) AS INTEGER) AS next_due_at,
+  CAST(coalesce((SELECT min(first_due_at) FROM deferred), 0) AS INTEGER) AS first_due_at
+`
+
+type ReadDeferredSummaryRow struct {
+	NextDueAt  int64
+	FirstDueAt int64
+}
+
+// When the earliest work is due, and when the oldest first fell due, in Unix milliseconds; each 0 when there is none.
+// Each is one index lookup, so an idle ticker costs this query alone, once per deferred.Interval.
+func (q *Queries) ReadDeferredSummary(ctx context.Context) (ReadDeferredSummaryRow, error) {
+	row := q.db.QueryRowContext(ctx, readDeferredSummary)
+	var i ReadDeferredSummaryRow
+	err := row.Scan(&i.NextDueAt, &i.FirstDueAt)
+	return i, err
+}
+
+const readDeviceRungAt = `-- name: ReadDeviceRungAt :one
+SELECT rung_at FROM push_registrations WHERE device_id = ?1
+`
+
+// When the doorbell for the server's own changes to a device was last due.
+func (q *Queries) ReadDeviceRungAt(ctx context.Context, deviceID string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, readDeviceRungAt, deviceID)
+	var rung_at int64
+	err := row.Scan(&rung_at)
+	return rung_at, err
+}
+
+const readLoginRungAt = `-- name: ReadLoginRungAt :one
+SELECT rung_at FROM push_logins WHERE device_id = ?1 AND login = ?2
+`
+
+type ReadLoginRungAtParams struct {
+	DeviceID string
+	Login    string
+}
+
+// When the doorbell for a login on a device was last due.
+func (q *Queries) ReadLoginRungAt(ctx context.Context, arg ReadLoginRungAtParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, readLoginRungAt, arg.DeviceID, arg.Login)
+	var rung_at int64
+	err := row.Scan(&rung_at)
+	return rung_at, err
+}
+
+const readSpacePlan = `-- name: ReadSpacePlan :one
+SELECT plan FROM spaces WHERE id = ?1
+`
+
+func (q *Queries) ReadSpacePlan(ctx context.Context, id string) (api.Plan, error) {
+	row := q.db.QueryRowContext(ctx, readSpacePlan, id)
+	var plan api.Plan
+	err := row.Scan(&plan)
+	return plan, err
+}
+
+const readSpaceUsage = `-- name: ReadSpaceUsage :one
+SELECT CAST(coalesce((SELECT messages FROM space_usage WHERE space_id = ?1 AND period = ?2), 0) AS INTEGER)
+AS messages
+`
+
+type ReadSpaceUsageParams struct {
+	SpaceID string
+	Period  int64
+}
+
+// The messages a Space funded in the period that began at period, 0 before its first.
+func (q *Queries) ReadSpaceUsage(ctx context.Context, arg ReadSpaceUsageParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, readSpaceUsage, arg.SpaceID, arg.Period)
+	var messages int64
+	err := row.Scan(&messages)
+	return messages, err
+}
+
+const readStateVersion = `-- name: ReadStateVersion :one
+SELECT version FROM state_versions WHERE user_id = ?1
+`
+
+func (q *Queries) ReadStateVersion(ctx context.Context, userID string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, readStateVersion, userID)
+	var version int64
+	err := row.Scan(&version)
+	return version, err
+}
+
+const readWindowCommitted = `-- name: ReadWindowCommitted :one
+SELECT CAST(coalesce((SELECT committed_at FROM committed_windows WHERE user_id = ?1 AND window_key = ?2),
+  0) AS INTEGER) AS committed_at
+`
+
+type ReadWindowCommittedParams struct {
+	UserID    string
+	WindowKey string
+}
+
+// When a window's effects were applied, in Unix milliseconds, 0 while they are not.
+func (q *Queries) ReadWindowCommitted(ctx context.Context, arg ReadWindowCommittedParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, readWindowCommitted, arg.UserID, arg.WindowKey)
+	var committed_at int64
+	err := row.Scan(&committed_at)
+	return committed_at, err
+}
+
 const recolorSpace = `-- name: RecolorSpace :execrows
 UPDATE spaces SET color = ?1 WHERE id = ?2 AND color != ?1
 `
@@ -667,34 +893,6 @@ func (q *Queries) RegisterChat(ctx context.Context, arg RegisterChatParams) erro
 		arg.RegisteredAt,
 	)
 	return err
-}
-
-const registeredDevices = `-- name: RegisteredDevices :many
-SELECT p.device_id FROM push_registrations AS p JOIN devices AS d ON d.id = p.device_id WHERE d.user_id = ?1
-`
-
-// A user's devices that the server rings.
-func (q *Queries) RegisteredDevices(ctx context.Context, userID string) ([]string, error) {
-	rows, err := q.db.QueryContext(ctx, registeredDevices, userID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []string
-	for rows.Next() {
-		var device_id string
-		if err := rows.Scan(&device_id); err != nil {
-			return nil, err
-		}
-		items = append(items, device_id)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }
 
 const renameSpace = `-- name: RenameSpace :execrows
@@ -852,23 +1050,6 @@ func (q *Queries) ScheduleDeferredUnlessPending(ctx context.Context, arg Schedul
 	return err
 }
 
-const sessionDevice = `-- name: SessionDevice :one
-SELECT id, user_id FROM devices WHERE session = ?1
-`
-
-type SessionDeviceRow struct {
-	ID     string
-	UserID string
-}
-
-// The device, and its user, whose session has this digest: the session check before every call.
-func (q *Queries) SessionDevice(ctx context.Context, session string) (SessionDeviceRow, error) {
-	row := q.db.QueryRowContext(ctx, sessionDevice, session)
-	var i SessionDeviceRow
-	err := row.Scan(&i.ID, &i.UserID)
-	return i, err
-}
-
 const setDeviceRungAt = `-- name: SetDeviceRungAt :exec
 UPDATE push_registrations SET rung_at = ?1 WHERE device_id = ?2
 `
@@ -981,57 +1162,6 @@ func (q *Queries) SetUserEmail(ctx context.Context, arg SetUserEmailParams) (int
 	return result.RowsAffected()
 }
 
-const spaceExists = `-- name: SpaceExists :one
-SELECT EXISTS (SELECT 1 FROM spaces WHERE id = ?1) AS held
-`
-
-func (q *Queries) SpaceExists(ctx context.Context, id string) (bool, error) {
-	row := q.db.QueryRowContext(ctx, spaceExists, id)
-	var held bool
-	err := row.Scan(&held)
-	return held, err
-}
-
-const spacePlan = `-- name: SpacePlan :one
-SELECT plan FROM spaces WHERE id = ?1
-`
-
-func (q *Queries) SpacePlan(ctx context.Context, id string) (api.Plan, error) {
-	row := q.db.QueryRowContext(ctx, spacePlan, id)
-	var plan api.Plan
-	err := row.Scan(&plan)
-	return plan, err
-}
-
-const spaceUsage = `-- name: SpaceUsage :one
-SELECT CAST(coalesce((SELECT messages FROM space_usage WHERE space_id = ?1 AND period = ?2), 0) AS INTEGER)
-AS messages
-`
-
-type SpaceUsageParams struct {
-	SpaceID string
-	Period  int64
-}
-
-// The messages a Space funded in the period that began at period, 0 before its first.
-func (q *Queries) SpaceUsage(ctx context.Context, arg SpaceUsageParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, spaceUsage, arg.SpaceID, arg.Period)
-	var messages int64
-	err := row.Scan(&messages)
-	return messages, err
-}
-
-const stateVersion = `-- name: StateVersion :one
-SELECT version FROM state_versions WHERE user_id = ?1
-`
-
-func (q *Queries) StateVersion(ctx context.Context, userID string) (int64, error) {
-	row := q.db.QueryRowContext(ctx, stateVersion, userID)
-	var version int64
-	err := row.Scan(&version)
-	return version, err
-}
-
 const takeInvites = `-- name: TakeInvites :exec
 DELETE FROM space_invites
 WHERE space_id = ?1
@@ -1081,134 +1211,4 @@ func (q *Queries) TakeSignInNonce(ctx context.Context, arg TakeSignInNonceParams
 		return 0, err
 	}
 	return result.RowsAffected()
-}
-
-const unfinishedDeletions = `-- name: UnfinishedDeletions :many
-SELECT user_id FROM deletion_log WHERE finished_at = 0 ORDER BY user_id
-`
-
-// The deleted accounts whose erasure has not finished, for the boot to re-queue.
-func (q *Queries) UnfinishedDeletions(ctx context.Context) ([]string, error) {
-	rows, err := q.db.QueryContext(ctx, unfinishedDeletions)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []string
-	for rows.Next() {
-		var user_id string
-		if err := rows.Scan(&user_id); err != nil {
-			return nil, err
-		}
-		items = append(items, user_id)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const userBySubject = `-- name: UserBySubject :one
-SELECT id FROM users WHERE provider = ?1 AND subject = ?2
-`
-
-type UserBySubjectParams struct {
-	Provider api.Provider
-	Subject  string
-}
-
-func (q *Queries) UserBySubject(ctx context.Context, arg UserBySubjectParams) (string, error) {
-	row := q.db.QueryRowContext(ctx, userBySubject, arg.Provider, arg.Subject)
-	var id string
-	err := row.Scan(&id)
-	return id, err
-}
-
-const userDevices = `-- name: UserDevices :many
-SELECT id, platform, model, signed_in_at FROM devices WHERE user_id = ?1 ORDER BY signed_in_at, id
-`
-
-type UserDevicesRow struct {
-	ID         string
-	Platform   api.Platform
-	Model      string
-	SignedInAt int64
-}
-
-// A user's signed-in devices, oldest first.
-func (q *Queries) UserDevices(ctx context.Context, userID string) ([]UserDevicesRow, error) {
-	rows, err := q.db.QueryContext(ctx, userDevices, userID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []UserDevicesRow
-	for rows.Next() {
-		var i UserDevicesRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.Platform,
-			&i.Model,
-			&i.SignedInAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const usersByEmail = `-- name: UsersByEmail :many
-SELECT id FROM users WHERE email_digest = ?1 AND email_digest != ''
-`
-
-// The users who last signed in with an email, by its digest: none while nobody did.
-func (q *Queries) UsersByEmail(ctx context.Context, emailDigest string) ([]string, error) {
-	rows, err := q.db.QueryContext(ctx, usersByEmail, emailDigest)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []string
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const windowCommitted = `-- name: WindowCommitted :one
-SELECT CAST(coalesce((SELECT committed_at FROM committed_windows WHERE user_id = ?1 AND window_key = ?2),
-  0) AS INTEGER) AS committed_at
-`
-
-type WindowCommittedParams struct {
-	UserID    string
-	WindowKey string
-}
-
-// When a window's effects were applied, in Unix milliseconds, 0 while they are not.
-func (q *Queries) WindowCommitted(ctx context.Context, arg WindowCommittedParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, windowCommitted, arg.UserID, arg.WindowKey)
-	var committed_at int64
-	err := row.Scan(&committed_at)
-	return committed_at, err
 }

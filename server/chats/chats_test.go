@@ -214,7 +214,7 @@ func thisPeriod() int64 {
 func (h *host) usage(t testing.TB) int64 {
 	var used int64
 	if err := h.control.Read(context.Background(), func(tx *sql.Tx) (err error) {
-		used, err = controldb.New(tx).SpaceUsage(context.Background(), controldb.SpaceUsageParams{SpaceID: space,
+		used, err = controldb.New(tx).ReadSpaceUsage(context.Background(), controldb.ReadSpaceUsageParams{SpaceID: space,
 			Period: thisPeriod()})
 		return err
 	}); err != nil {
@@ -227,7 +227,7 @@ func (h *host) usage(t testing.TB) int64 {
 func (h *host) committed(t testing.TB) bool {
 	var at int64
 	if err := h.control.Read(context.Background(), func(tx *sql.Tx) (err error) {
-		at, err = controldb.New(tx).WindowCommitted(context.Background(), controldb.WindowCommittedParams{
+		at, err = controldb.New(tx).ReadWindowCommitted(context.Background(), controldb.ReadWindowCommittedParams{
 			UserID: user, WindowKey: chats.Key(upload("", 0))})
 		return err
 	}); err != nil {
@@ -473,7 +473,7 @@ func (h *host) hasReceipt(t testing.TB) bool {
 		}
 	}()
 	err = f.Read(ctx, func(tx *sql.Tx) error {
-		_, err := tenantdb.New(tx).Receipt(ctx, chats.Key(upload("", 0)))
+		_, err := tenantdb.New(tx).ReadReceipt(ctx, chats.Key(upload("", 0)))
 		return err
 	})
 	if errors.Is(err, sql.ErrNoRows) {

@@ -23,9 +23,9 @@ func (s *Service) List(ctx context.Context, _ apiv1server.DeviceServiceListReque
 	*apiv1.DeviceServiceListResponse, error,
 ) {
 	caller := session.CallerOf(ctx)
-	var rows []controldb.UserDevicesRow
+	var rows []controldb.ListUserDevicesRow
 	if err := s.control.Read(ctx, func(tx *sql.Tx) (err error) {
-		rows, err = controldb.New(tx).UserDevices(ctx, caller.User)
+		rows, err = controldb.New(tx).ListUserDevices(ctx, caller.User)
 		return err
 	}); err != nil {
 		return nil, err
@@ -137,7 +137,7 @@ func provenOrNot(ctx context.Context, q *controldb.Queries, device string,
 	if err != nil || proven {
 		return errors.Join(err, setLogin(ctx, q, device, req.Login, secret))
 	}
-	signedIn, err := q.DeviceSignedIn(ctx, device)
+	signedIn, err := q.CheckDeviceSignedIn(ctx, device)
 	switch {
 	case err != nil:
 		return err
@@ -151,10 +151,10 @@ func provenOrNot(ctx context.Context, q *controldb.Queries, device string,
 // the server keep and ring only so many endpoints.
 const loginsMax = 3
 
-// setLogin gives login on device, whose registration the write has found or set, an endpoint with secret, replacing
-// the one before; a call that names no login sets none. A new login on a device that keeps loginsMax already replaces
-// the endpoint set longest ago, which stops working, rather than being refused: nothing else removes a login's endpoint,
-// so a refusal would leave a device that relinks a chat app with no endpoint until it signs out.
+// setLogin gives login on device, whose registration the write has found or set, an endpoint with secret, replacing the
+// one before; a call that names no login sets none. A new login on a device that keeps loginsMax already replaces the
+// endpoint set longest ago, which stops working, rather than being refused: nothing else removes a login's endpoint, so
+// a refusal would leave a device that relinks a chat app with no endpoint until it signs out.
 func setLogin(ctx context.Context, q *controldb.Queries, device, login, secret string) error {
 	if login == "" {
 		return nil

@@ -142,8 +142,8 @@ func OpenTenant(ctx context.Context, path string) (*database.File, error) {
 // Close closes control.db.
 func (d *Data) Close() error { return d.Control.Close() }
 
-// Marker returns the volume marker, read from the volume.
-func (d *Data) Marker() ([]byte, error) { return os.ReadFile(d.marker) }
+// ReadMarker reads the volume marker from the volume.
+func (d *Data) ReadMarker() ([]byte, error) { return os.ReadFile(d.marker) }
 
 // eraseDeleted erases the tenant file of every deleted user that has one in the data directory dir, finished or not,
 // and keeps which erasures are unfinished.
@@ -151,10 +151,10 @@ func (d *Data) eraseDeleted(ctx context.Context, dir string, erase Erase) error 
 	var users []string
 	if err := d.Control.Read(ctx, func(tx *sql.Tx) (err error) {
 		q := controldb.New(tx)
-		if users, err = q.DeletedUsers(ctx); err != nil {
+		if users, err = q.ListDeletedUsers(ctx); err != nil {
 			return err
 		}
-		d.Unfinished, err = q.UnfinishedDeletions(ctx)
+		d.Unfinished, err = q.ListUnfinishedDeletions(ctx)
 		return err
 	}); err != nil {
 		return err

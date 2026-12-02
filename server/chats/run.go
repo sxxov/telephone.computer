@@ -249,7 +249,7 @@ func (s *Service) apply(ctx context.Context, user, key, space string, messages i
 			return err
 		}
 		if n == 0 {
-			committed, err = q.WindowCommitted(ctx, controldb.WindowCommittedParams{UserID: user, WindowKey: key})
+			committed, err = q.ReadWindowCommitted(ctx, controldb.ReadWindowCommittedParams{UserID: user, WindowKey: key})
 			return err
 		}
 		start, _ := FindAdmitPeriod(at)
@@ -264,9 +264,9 @@ func (s *Service) apply(ctx context.Context, user, key, space string, messages i
 // recallMax.
 func recall(f *database.File, chat string) ingest.ContextFn {
 	return func(ctx context.Context, query []float32) ([]ingest.Prior, error) {
-		var rows []tenantdb.ActiveMemoriesRow
+		var rows []tenantdb.ListActiveMemoriesRow
 		if err := f.Read(ctx, func(tx *sql.Tx) (err error) {
-			rows, err = tenantdb.New(tx).ActiveMemories(ctx, chat)
+			rows, err = tenantdb.New(tx).ListActiveMemories(ctx, chat)
 			return err
 		}); err != nil {
 			return nil, err

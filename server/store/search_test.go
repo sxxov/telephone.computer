@@ -51,18 +51,18 @@ func closeSearchFixture(t testing.TB, f *database.File) {
 	}
 }
 
-// memory is a memory of chat "chat" with content, added i-th.
-func memory(i int, content string) tenantdb.AddMemoryParams {
+// makeMemory returns a memory of chat "chat" with content, added i-th.
+func makeMemory(i int, content string) tenantdb.AddMemoryParams {
 	return tenantdb.AddMemoryParams{ID: fmt.Sprintf("m%06d", i), ChatKey: "chat", WindowKey: "w", Content: content,
 		Speaker: "s", Subject: "", SourceStart: int64(i), SourceEnd: int64(i) + 1, Vector: []byte{}, Model: "m",
 		Prompt: "p", CreatedAt: int64(i)}
 }
 
-// numbered is n memories, the i-th's rowid i+1, none holding matchword.
-func numbered(n int) []tenantdb.AddMemoryParams {
+// makeNumbered returns n memories, the i-th's rowid i+1, none holding matchword.
+func makeNumbered(n int) []tenantdb.AddMemoryParams {
 	memories := make([]tenantdb.AddMemoryParams, n)
 	for i := range memories {
-		memories[i] = memory(i, fmt.Sprintf("filler memory %d", i))
+		memories[i] = makeMemory(i, fmt.Sprintf("filler memory %d", i))
 	}
 	return memories
 }
@@ -98,7 +98,7 @@ func assertSearchProgress(t testing.TB, f *database.File, want [5]int64) {
 	}
 }
 
-func stepSearchRebuild(t testing.TB, f *database.File) bool {
+func advanceSearchRebuild(t testing.TB, f *database.File) bool {
 	done, err := rebuild.RunStep(t.Context(), f, openMemorySearchIndex)
 	if err != nil {
 		t.Fatal(err)
@@ -107,15 +107,16 @@ func stepSearchRebuild(t testing.TB, f *database.File) bool {
 }
 
 func finishSearchRebuild(t testing.TB, f *database.File) {
-	for !stepSearchRebuild(t, f) {
+	for !advanceSearchRebuild(t, f) {
 	}
 }
 
-// matching is the ids MatchingMemories finds among chat's memories with an expression for each format's rows.
-func matching(t testing.TB, f *database.File, source, target string, limit int64) []string {
+// findMatching finds the ids ListMatchingMemories finds among chat's memories with an expression for each format's
+// rows.
+func findMatching(t testing.TB, f *database.File, source, target string, limit int64) []string {
 	var ids []string
 	err := f.Read(t.Context(), func(tx *sql.Tx) error {
-		rows, err := tenantdb.New(tx).MatchingMemories(t.Context(), tenantdb.MatchingMemoriesParams{
+		rows, err := tenantdb.New(tx).ListMatchingMemories(t.Context(), tenantdb.ListMatchingMemoriesParams{
 			SourceMatch: source, TargetMatch: target, Chats: `["chat"]`, Limit: limit,
 		})
 		for _, row := range rows {
@@ -131,13 +132,13 @@ func matching(t testing.TB, f *database.File, source, target string, limit int64
 }
 
 func assertMatching(t testing.TB, f *database.File, source, target string, limit int64, want ...string) {
-	if got := matching(t, f, source, target, limit); !slices.Equal(got, want) {
+	if got := findMatching(t, f, source, target, limit); !slices.Equal(got, want) {
 		t.Fatalf("matching %q and %q found %v, want %v", source, target, got, want)
 	}
 }
 
-// indexed is what memory_fts holds for the memory added i-th, whose rowid is i+1 unless a delete freed it.
-func indexed(t testing.TB, f *database.File, id string) string {
+// readIndexed reads what memory_fts holds for the memory added i-th, whose rowid is i+1 unless a delete freed it.
+func readIndexed(t testing.TB, f *database.File, id string) string {
 	var text string
 	err := f.Read(t.Context(), func(tx *sql.Tx) error {
 		return tx.QueryRow(`SELECT f.text FROM memory_fts AS f JOIN memories AS m ON m.rowid = f.rowid WHERE m.id = ?`,
@@ -152,7 +153,7 @@ func indexed(t testing.TB, f *database.File, id string) string {
 func TestOpeningALargeTenantFileOpensItsRebuildWithoutIndexing(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "tenant.db")
-	seedPendingSearch(t, path, numbered(largeTenant))
+	seedPendingSearch(t, path, makeNumbered(largeTenant))
 	var calls atomic.Int64
 	f := openSearchFixture(t, path, encoder.CopyMigrations(t, tenant.Migrations, searchWithRebuild, 8), func(int64) {
 		calls.Add(1)
@@ -167,7 +168,7 @@ func TestOpeningALargeTenantFileOpensItsRebuildWithoutIndexing(t *testing.T) {
 		t.Fatalf("the boot finds the rebuild open: %v (%v), want true", open, err)
 	}
 	commit := f.WaitNextCommit()
-	stepSearchRebuild(t, f)
+	advanceSearchRebuild(t, f)
 	if calls.Load() != rebuild.Batch {
 		t.Fatalf("one step indexed %d memories, want %d", calls.Load(), rebuild.Batch)
 	}
@@ -182,7 +183,7 @@ func TestOpeningALargeTenantFileOpensItsRebuildWithoutIndexing(t *testing.T) {
 func TestSearchFindsTheSameMemoriesDuringARebuild(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "tenant.db")
-	memories := numbered(130)
+	memories := makeNumbered(130)
 	for _, i := range []int{0, 5, rebuild.Batch, rebuild.Batch + 1} {
 		memories[i].Content = fmt.Sprintf("matchword sharedword %d", i)
 	}
@@ -197,13 +198,13 @@ func TestSearchFindsTheSameMemoriesDuringARebuild(t *testing.T) {
 	for _, step := range []string{"open", "one step", "done"} {
 		switch step {
 		case "one step":
-			stepSearchRebuild(t, f)
+			advanceSearchRebuild(t, f)
 		case "done":
 			finishSearchRebuild(t, f)
 		}
 		assertMatching(t, f, `"matchword"*`, `"eightword"*`, 10, all...)
 		assertMatching(t, f, `"sharedword"*`, `"sharedword"*`, 10, all...)
-		if got := matching(t, f, `"matchword"*`, `"eightword"*`, 3); len(got) != 3 {
+		if got := findMatching(t, f, `"matchword"*`, `"eightword"*`, 3); len(got) != 3 {
 			t.Errorf("%s: a limit of 3 found %v", step, got)
 		}
 	}
@@ -215,28 +216,28 @@ func TestSearchFindsTheSameMemoriesDuringARebuild(t *testing.T) {
 func TestAMemoryAddedDuringARebuildIsIndexedInItsRangesFormat(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "tenant.db")
-	seedPendingSearch(t, path, numbered(130))
+	seedPendingSearch(t, path, makeNumbered(130))
 	f := openSearchFixture(t, path, encoder.CopyMigrations(t, tenant.Migrations, searchWithRebuild, 8), encoder.IgnoreFormat)
 	defer closeSearchFixture(t, f)
-	stepSearchRebuild(t, f)
+	advanceSearchRebuild(t, f)
 	if err := f.Write(t.Context(), func(tx *sql.Tx) error {
 		return tenantdb.New(tx).DeleteMemories(t.Context(), []string{"m000129"})
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := addMemories(t.Context(), f, memory(200, "matchword reused")); err != nil {
+	if err := addMemories(t.Context(), f, makeMemory(200, "matchword reused")); err != nil {
 		t.Fatal(err)
 	}
-	if got := indexed(t, f, "m000200"); got != "matchword reused" {
+	if got := readIndexed(t, f, "m000200"); got != "matchword reused" {
 		t.Fatalf("a memory added at a pending rowid is indexed as %q, want format 7", got)
 	}
 	assertMatching(t, f, `"matchword"*`, `"eightword"*`, 10, "m000200")
-	stepSearchRebuild(t, f)
-	if err := addMemories(t.Context(), f, memory(201, "matchword above")); err != nil {
+	advanceSearchRebuild(t, f)
+	if err := addMemories(t.Context(), f, makeMemory(201, "matchword above")); err != nil {
 		t.Fatal(err)
 	}
 	for _, id := range []string{"m000200", "m000201"} {
-		if got := indexed(t, f, id); !strings.HasPrefix(got, "eightword") {
+		if got := readIndexed(t, f, id); !strings.HasPrefix(got, "eightword") {
 			t.Errorf("memory %s is indexed as %q, want format 8", id, got)
 		}
 	}
@@ -247,7 +248,7 @@ func TestAMemoryAddedDuringARebuildIsIndexedInItsRangesFormat(t *testing.T) {
 func TestAChainedFormatChangeRunsEachRangeInTurn(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "tenant.db")
-	memories := numbered(130)
+	memories := makeNumbered(130)
 	memories[0].Content, memories[129].Content = "matchword first", "matchword last"
 	seedPendingSearch(t, path, memories)
 	closeSearchFixture(t, openSearchFixture(t, path, encoder.CopyMigrations(t, tenant.Migrations, searchWithRebuild, 8),
@@ -260,16 +261,16 @@ func TestAChainedFormatChangeRunsEachRangeInTurn(t *testing.T) {
 		t.Fatalf("the chained migration indexed %d memories at open, want 0", calls.Load())
 	}
 	assertSearchProgress(t, f, [5]int64{7, 8, 9, 0, 130})
-	if err := addMemories(t.Context(), f, memory(200, "matchword added")); err != nil {
+	if err := addMemories(t.Context(), f, makeMemory(200, "matchword added")); err != nil {
 		t.Fatal(err)
 	}
 	want := []string{"m000000", "m000129", "m000200"}
-	if stepSearchRebuild(t, f) {
+	if advanceSearchRebuild(t, f) {
 		t.Fatal("the first step finished both formats")
 	}
 	assertSearchProgress(t, f, [5]int64{7, 8, 9, rebuild.Batch, 130})
 	assertMatching(t, f, `"matchword"*`, `"eightword"*`, 10, want...)
-	stepSearchRebuild(t, f)
+	advanceSearchRebuild(t, f)
 	assertSearchProgress(t, f, [5]int64{8, 9, 9, 0, 131})
 	assertMatching(t, f, `"eightword"*`, `"nineword"*`, 10, want...)
 	finishSearchRebuild(t, f)
@@ -282,14 +283,14 @@ func TestAChainedFormatChangeRunsEachRangeInTurn(t *testing.T) {
 func TestADeletedMemoryLeavesNoWordsOfEitherFormat(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "tenant.db")
-	memories := numbered(130)
+	memories := makeNumbered(130)
 	sentinel := strings.Repeat(sink.Sentinel+" ", 200)
 	memories[0].Content, memories[129].Content = sentinel, sentinel
 	seedPendingSearch(t, path, memories)
 	f := openSearchFixture(t, path, encoder.CopyMigrations(t, tenant.Migrations, searchWithRebuild, 8), encoder.IgnoreFormat)
 	defer closeSearchFixture(t, f)
-	stepSearchRebuild(t, f)
-	if got := indexed(t, f, "m000000"); !strings.HasPrefix(got, "eightword"+sink.Sentinel) {
+	advanceSearchRebuild(t, f)
+	if got := readIndexed(t, f, "m000000"); !strings.HasPrefix(got, "eightword"+sink.Sentinel) {
 		t.Fatalf("the stepped memory is indexed as %.40q…, want format 8", got)
 	}
 	if err := f.Checkpoint(t.Context()); err != nil {
@@ -306,7 +307,7 @@ func TestADeletedMemoryLeavesNoWordsOfEitherFormat(t *testing.T) {
 	if err := f.Checkpoint(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	wal, _ := SideFiles(path)
+	wal, _ := ListSideFiles(path)
 	for _, file := range []string{path, wal} {
 		if form, held, err := sink.FindSentinelInFile(file); err != nil || held {
 			t.Errorf("%s holds a deleted memory's words (%s), %v", filepath.Base(file), form, err)
@@ -329,7 +330,7 @@ func TestTheBootsRebuildRunsEachOpenFileToItsEnd(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			err = addMemories(ctx, f, numbered(300)...)
+			err = addMemories(ctx, f, makeNumbered(300)...)
 			if user != "idle" {
 				err = errors.Join(err, f.Write(ctx, func(tx *sql.Tx) error {
 					_, err := tx.Exec(`UPDATE search_rebuild SET cursor = 0, high_water = 300`)
@@ -381,11 +382,11 @@ func TestTheBootsRebuildRunsEachOpenFileToItsEnd(t *testing.T) {
 // One step's time on a large tenant file: go test -bench RunStep -run '^$' ./server/store.
 func BenchmarkRunStep(b *testing.B) {
 	path := filepath.Join(b.TempDir(), "tenant.db")
-	seedPendingSearch(b, path, numbered(largeTenant))
+	seedPendingSearch(b, path, makeNumbered(largeTenant))
 	f := openSearchFixture(b, path, encoder.CopyMigrations(b, tenant.Migrations, searchWithRebuild, 8), encoder.IgnoreFormat)
 	defer closeSearchFixture(b, f)
 	for b.Loop() {
-		if stepSearchRebuild(b, f) {
+		if advanceSearchRebuild(b, f) {
 			b.StopTimer()
 			if err := f.Write(b.Context(), func(tx *sql.Tx) error {
 				_, err := tx.Exec(`UPDATE search_rebuild SET cursor = 0`)

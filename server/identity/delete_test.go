@@ -98,7 +98,7 @@ func held(f *database.File, user string) (int, error) {
 func logged(ctx context.Context, f *database.File, user string) (bool, error) {
 	var users []string
 	err := f.Read(ctx, func(tx *sql.Tx) (err error) {
-		users, err = controldb.New(tx).DeletedUsers(ctx)
+		users, err = controldb.New(tx).ListDeletedUsers(ctx)
 		return err
 	})
 	for _, u := range users {

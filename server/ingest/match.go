@@ -16,7 +16,7 @@ import (
 // nowhere else: it returns the rows and an error alone, wrapped, since SQLite's FTS5 quotes an expression it fails to
 // parse. Words with nothing to search for match nothing.
 func MatchMemories(ctx context.Context, db *tenantdb.Queries, words sensitive.Text, chats string, limit int64) (
-	[]tenantdb.MatchingMemoriesRow, error,
+	[]tenantdb.ListMatchingMemoriesRow, error,
 ) {
 	state, err := db.SearchFormats(ctx)
 	if err != nil {
@@ -30,7 +30,7 @@ func MatchMemories(ctx context.Context, db *tenantdb.Queries, words sensitive.Te
 	if source.Any == "" && target.Any == "" {
 		return nil, nil
 	}
-	rows, err := db.MatchingMemories(ctx, tenantdb.MatchingMemoriesParams{
+	rows, err := db.ListMatchingMemories(ctx, tenantdb.ListMatchingMemoriesParams{
 		SourceMatch: source.Any, TargetMatch: target.Any, Chats: chats, Limit: limit,
 	})
 	return rows, sensitive.NewErr(err)

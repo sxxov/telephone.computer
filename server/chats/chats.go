@@ -291,7 +291,7 @@ func (s *Service) granted(ctx context.Context, user, chat, key string) (g authz.
 		if err != nil {
 			return err
 		}
-		committed, err = controldb.New(tx).WindowCommitted(ctx, controldb.WindowCommittedParams{
+		committed, err = controldb.New(tx).ReadWindowCommitted(ctx, controldb.ReadWindowCommittedParams{
 			UserID: user, WindowKey: key,
 		})
 		return err
@@ -316,13 +316,13 @@ func (s *Service) receipt(ctx context.Context, user, key string) (o outcome, fou
 
 // readReceipt reads the receipt of the window keyed key through q.
 func readReceipt(ctx context.Context, q *tenantdb.Queries, key string) (outcome, bool, error) {
-	r, err := q.Receipt(ctx, key)
+	r, err := q.ReadReceipt(ctx, key)
 	if errors.Is(err, sql.ErrNoRows) {
 		return outcome{}, false, nil
 	} else if err != nil {
 		return outcome{}, false, err
 	}
-	replyable, err := q.ReceiptReplyable(ctx, key)
+	replyable, err := q.ListReceiptReplyable(ctx, key)
 	if err != nil {
 		return outcome{}, false, err
 	}

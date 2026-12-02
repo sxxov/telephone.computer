@@ -17,8 +17,8 @@ const (
 	ControlFile = "control.db"
 	// TenantFiles is the directory of tenant files in the data directory.
 	TenantFiles = "tenants"
-	// PartialFile ends the name of a file WriteFile is writing beside its place. A boot finds one only when a process was
-	// killed while writing it.
+	// PartialFile ends the name of a file WriteFile is writing beside its place. A boot finds one only when a process
+	// was killed while writing it.
 	PartialFile = ".partial"
 )
 
@@ -48,9 +48,9 @@ func ListTenantFiles(dir string) ([]string, error) {
 	return users, err
 }
 
-// SideFiles are the files SQLite keeps beside the database file at path in WAL mode: its WAL, which holds commits not
-// yet checkpointed into the file, and its shared-memory index.
-func SideFiles(path string) (wal, shm string) { return path + "-wal", path + "-shm" }
+// ListSideFiles returns the files SQLite keeps beside the database file at path in WAL mode: its WAL, which holds
+// commits not yet checkpointed into the file, and its shared-memory index.
+func ListSideFiles(path string) (wal, shm string) { return path + "-wal", path + "-shm" }
 
 // WriteFile writes r into a file beside path, syncs it, and renames it over path, so path holds either what it held
 // before or all of r. It returns how many bytes it wrote. The rename is durable once path's directory is synced.

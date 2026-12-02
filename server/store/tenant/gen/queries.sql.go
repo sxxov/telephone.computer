@@ -12,50 +12,6 @@ import (
 	api "telephone.computer/shared/gen/api/v1"
 )
 
-const activeMemories = `-- name: ActiveMemories :many
-SELECT id, content, speaker, subject, source_start, vector FROM memories WHERE chat_key = ?1 AND active = 1
-`
-
-type ActiveMemoriesRow struct {
-	ID          string
-	Content     string
-	Speaker     string
-	Subject     string
-	SourceStart int64
-	Vector      []byte
-}
-
-// A chat's active memories, which a window's extraction is shown the nearest of.
-func (q *Queries) ActiveMemories(ctx context.Context, chatKey string) ([]ActiveMemoriesRow, error) {
-	rows, err := q.db.QueryContext(ctx, activeMemories, chatKey)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ActiveMemoriesRow
-	for rows.Next() {
-		var i ActiveMemoriesRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.Content,
-			&i.Speaker,
-			&i.Subject,
-			&i.SourceStart,
-			&i.Vector,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const addCitation = `-- name: AddCitation :exec
 INSERT INTO citations (memory_id, message_id, revision) VALUES (?1, ?2, ?3)
 ON CONFLICT (memory_id, message_id) DO NOTHING
@@ -209,177 +165,6 @@ func (q *Queries) AddSupersession(ctx context.Context, arg AddSupersessionParams
 	return err
 }
 
-const chatPage = `-- name: ChatPage :many
-SELECT id FROM memories
-WHERE chat_key = ?1 AND (created_at < ?2 OR (created_at = ?2 AND id < ?3))
-ORDER BY created_at DESC, id DESC LIMIT ?4
-`
-
-type ChatPageParams struct {
-	ChatKey   string
-	CreatedAt int64
-	ID        string
-	Limit     int64
-}
-
-// A page of a chat's memories, by id, newest first: those before the cursor (created_at, id).
-func (q *Queries) ChatPage(ctx context.Context, arg ChatPageParams) ([]string, error) {
-	rows, err := q.db.QueryContext(ctx, chatPage,
-		arg.ChatKey,
-		arg.CreatedAt,
-		arg.ID,
-		arg.Limit,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []string
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const citations = `-- name: Citations :many
-SELECT memory_id, message_id, revision FROM citations WHERE memory_id IN (/*SLICE:ids*/?)
-ORDER BY memory_id, message_id
-`
-
-// The messages memories cite, by the memories' ids.
-func (q *Queries) Citations(ctx context.Context, ids []string) ([]Citation, error) {
-	query := citations
-	var queryParams []interface{}
-	if len(ids) > 0 {
-		for _, v := range ids {
-			queryParams = append(queryParams, v)
-		}
-		query = strings.Replace(query, "/*SLICE:ids*/?", strings.Repeat(",?", len(ids))[1:], 1)
-	} else {
-		query = strings.Replace(query, "/*SLICE:ids*/?", "NULL", 1)
-	}
-	rows, err := q.db.QueryContext(ctx, query, queryParams...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []Citation
-	for rows.Next() {
-		var i Citation
-		if err := rows.Scan(&i.MemoryID, &i.MessageID, &i.Revision); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const citing = `-- name: Citing :many
-SELECT c.memory_id, c.message_id, c.revision FROM citations c JOIN memories m ON m.id = c.memory_id
-WHERE m.chat_key = ?1 AND c.message_id IN (/*SLICE:ids*/?)
-`
-
-type CitingParams struct {
-	ChatKey string
-	Ids     []string
-}
-
-// The chat's memories that cite any of its messages, by id, each with the message and the revision it read.
-func (q *Queries) Citing(ctx context.Context, arg CitingParams) ([]Citation, error) {
-	query := citing
-	var queryParams []interface{}
-	queryParams = append(queryParams, arg.ChatKey)
-	if len(arg.Ids) > 0 {
-		for _, v := range arg.Ids {
-			queryParams = append(queryParams, v)
-		}
-		query = strings.Replace(query, "/*SLICE:ids*/?", strings.Repeat(",?", len(arg.Ids))[1:], 1)
-	} else {
-		query = strings.Replace(query, "/*SLICE:ids*/?", "NULL", 1)
-	}
-	rows, err := q.db.QueryContext(ctx, query, queryParams...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []Citation
-	for rows.Next() {
-		var i Citation
-		if err := rows.Scan(&i.MemoryID, &i.MessageID, &i.Revision); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const citingMemories = `-- name: CitingMemories :many
-SELECT DISTINCT c.memory_id FROM citations c JOIN memories m ON m.id = c.memory_id
-WHERE m.chat_key = ?1 AND c.message_id IN (/*SLICE:ids*/?) ORDER BY c.memory_id
-`
-
-type CitingMemoriesParams struct {
-	ChatKey string
-	Ids     []string
-}
-
-// The chat's memories that cite any of its messages, by id, each once.
-func (q *Queries) CitingMemories(ctx context.Context, arg CitingMemoriesParams) ([]string, error) {
-	query := citingMemories
-	var queryParams []interface{}
-	queryParams = append(queryParams, arg.ChatKey)
-	if len(arg.Ids) > 0 {
-		for _, v := range arg.Ids {
-			queryParams = append(queryParams, v)
-		}
-		query = strings.Replace(query, "/*SLICE:ids*/?", strings.Repeat(",?", len(arg.Ids))[1:], 1)
-	} else {
-		query = strings.Replace(query, "/*SLICE:ids*/?", "NULL", 1)
-	}
-	rows, err := q.db.QueryContext(ctx, query, queryParams...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []string
-	for rows.Next() {
-		var memory_id string
-		if err := rows.Scan(&memory_id); err != nil {
-			return nil, err
-		}
-		items = append(items, memory_id)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const clearChat = `-- name: ClearChat :exec
 DELETE FROM memories WHERE chat_key = ?1
 `
@@ -425,50 +210,6 @@ func (q *Queries) DeleteSearchPostings(ctx context.Context, arg DeleteSearchPost
 	return err
 }
 
-const deleted = `-- name: Deleted :many
-SELECT message_id FROM deleted_sources WHERE chat_key = ?1 AND message_id IN (/*SLICE:ids*/?)
-`
-
-type DeletedParams struct {
-	ChatKey string
-	Ids     []string
-}
-
-// Which of a chat's messages, by id, their owner deleted.
-func (q *Queries) Deleted(ctx context.Context, arg DeletedParams) ([]string, error) {
-	query := deleted
-	var queryParams []interface{}
-	queryParams = append(queryParams, arg.ChatKey)
-	if len(arg.Ids) > 0 {
-		for _, v := range arg.Ids {
-			queryParams = append(queryParams, v)
-		}
-		query = strings.Replace(query, "/*SLICE:ids*/?", strings.Repeat(",?", len(arg.Ids))[1:], 1)
-	} else {
-		query = strings.Replace(query, "/*SLICE:ids*/?", "NULL", 1)
-	}
-	rows, err := q.db.QueryContext(ctx, query, queryParams...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []string
-	for rows.Next() {
-		var message_id string
-		if err := rows.Scan(&message_id); err != nil {
-			return nil, err
-		}
-		items = append(items, message_id)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const dropReceipt = `-- name: DropReceipt :exec
 DELETE FROM receipts WHERE window_key = ?1
 `
@@ -478,44 +219,6 @@ DELETE FROM receipts WHERE window_key = ?1
 func (q *Queries) DropReceipt(ctx context.Context, windowKey string) error {
 	_, err := q.db.ExecContext(ctx, dropReceipt, windowKey)
 	return err
-}
-
-const extant = `-- name: Extant :many
-SELECT id FROM memories WHERE id IN (/*SLICE:ids*/?)
-`
-
-// Which memories, by id, the file holds.
-func (q *Queries) Extant(ctx context.Context, ids []string) ([]string, error) {
-	query := extant
-	var queryParams []interface{}
-	if len(ids) > 0 {
-		for _, v := range ids {
-			queryParams = append(queryParams, v)
-		}
-		query = strings.Replace(query, "/*SLICE:ids*/?", strings.Repeat(",?", len(ids))[1:], 1)
-	} else {
-		query = strings.Replace(query, "/*SLICE:ids*/?", "NULL", 1)
-	}
-	rows, err := q.db.QueryContext(ctx, query, queryParams...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []string
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }
 
 const insertSearchPostings = `-- name: InsertSearchPostings :exec
@@ -556,63 +259,35 @@ func (q *Queries) Invalidate(ctx context.Context, ids []string) error {
 	return err
 }
 
-const matchingMemories = `-- name: MatchingMemories :many
-SELECT id, chat_key, content, vector FROM (
-  SELECT m.id, m.chat_key, m.content, m.vector, bm25(memory_fts) AS score FROM search_rebuild AS r
-  CROSS JOIN memory_fts JOIN memories AS m ON m.rowid = memory_fts.rowid
-  WHERE r.id = 1 AND r.cursor < r.high_water AND CAST(?1 AS TEXT) <> ''
-    AND memory_fts.rowid > r.cursor AND memory_fts.rowid <= r.high_water
-    AND memory_fts.text MATCH CAST(?1 AS TEXT) AND m.active = 1
-    AND m.chat_key IN (SELECT c.value FROM json_each(CAST(?2 AS TEXT)) AS c)
-  UNION ALL
-  SELECT m.id, m.chat_key, m.content, m.vector, bm25(memory_fts) AS score FROM search_rebuild AS r
-  CROSS JOIN memory_fts JOIN memories AS m ON m.rowid = memory_fts.rowid
-  WHERE r.id = 1 AND CAST(?3 AS TEXT) <> ''
-    AND (memory_fts.rowid <= r.cursor OR memory_fts.rowid > r.high_water)
-    AND memory_fts.text MATCH CAST(?3 AS TEXT) AND m.active = 1
-    AND m.chat_key IN (SELECT c.value FROM json_each(CAST(?2 AS TEXT)) AS c)
-)
-ORDER BY score, id LIMIT ?4
+const listActiveMemories = `-- name: ListActiveMemories :many
+SELECT id, content, speaker, subject, source_start, vector FROM memories WHERE chat_key = ?1 AND active = 1
 `
 
-type MatchingMemoriesParams struct {
-	SourceMatch string
-	Chats       string
-	TargetMatch string
-	Limit       int64
+type ListActiveMemoriesRow struct {
+	ID          string
+	Content     string
+	Speaker     string
+	Subject     string
+	SourceStart int64
+	Vector      []byte
 }
 
-type MatchingMemoriesRow struct {
-	ID      string
-	ChatKey string
-	Content string
-	Vector  []byte
-}
-
-// Space search's BM25 candidates (RFC 7.5): the active memories of chats, a JSON array of chat keys, whose content
-// matches an FTS5 expression of tokenizer's, best first. Each row is matched with the expression of the format that
-// indexed it: source_match in a rebuild's open range, target_match outside it. The state row is the outer loop of each
-// CROSS JOIN, so an empty expression never opens the FTS5 cursor. While a range is open each side is ranked by its own
-// expression's BM25, so the order among candidates may differ from before and after: the same rows are found while the
-// matches fit the limit, and past it the best of each side's ranking.
-func (q *Queries) MatchingMemories(ctx context.Context, arg MatchingMemoriesParams) ([]MatchingMemoriesRow, error) {
-	rows, err := q.db.QueryContext(ctx, matchingMemories,
-		arg.SourceMatch,
-		arg.Chats,
-		arg.TargetMatch,
-		arg.Limit,
-	)
+// A chat's active memories, which a window's extraction is shown the nearest of.
+func (q *Queries) ListActiveMemories(ctx context.Context, chatKey string) ([]ListActiveMemoriesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listActiveMemories, chatKey)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []MatchingMemoriesRow
+	var items []ListActiveMemoriesRow
 	for rows.Next() {
-		var i MatchingMemoriesRow
+		var i ListActiveMemoriesRow
 		if err := rows.Scan(
 			&i.ID,
-			&i.ChatKey,
 			&i.Content,
+			&i.Speaker,
+			&i.Subject,
+			&i.SourceStart,
 			&i.Vector,
 		); err != nil {
 			return nil, err
@@ -628,22 +303,56 @@ func (q *Queries) MatchingMemories(ctx context.Context, arg MatchingMemoriesPara
 	return items, nil
 }
 
-const memories = `-- name: Memories :many
-SELECT id, chat_key, source_start, source_end, created_at, active FROM memories WHERE id IN (/*SLICE:ids*/?)
+const listChatPage = `-- name: ListChatPage :many
+SELECT id FROM memories
+WHERE chat_key = ?1 AND (created_at < ?2 OR (created_at = ?2 AND id < ?3))
+ORDER BY created_at DESC, id DESC LIMIT ?4
 `
 
-type MemoriesRow struct {
-	ID          string
-	ChatKey     string
-	SourceStart int64
-	SourceEnd   int64
-	CreatedAt   int64
-	Active      bool
+type ListChatPageParams struct {
+	ChatKey   string
+	CreatedAt int64
+	ID        string
+	Limit     int64
 }
 
-// Memories, by id, as the API shows them: no vector, and no content yet (server/chats' composed).
-func (q *Queries) Memories(ctx context.Context, ids []string) ([]MemoriesRow, error) {
-	query := memories
+// A page of a chat's memories, by id, newest first: those before the cursor (created_at, id).
+func (q *Queries) ListChatPage(ctx context.Context, arg ListChatPageParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listChatPage,
+		arg.ChatKey,
+		arg.CreatedAt,
+		arg.ID,
+		arg.Limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCitations = `-- name: ListCitations :many
+SELECT memory_id, message_id, revision FROM citations WHERE memory_id IN (/*SLICE:ids*/?)
+ORDER BY memory_id, message_id
+`
+
+// The messages memories cite, by the memories' ids.
+func (q *Queries) ListCitations(ctx context.Context, ids []string) ([]Citation, error) {
+	query := listCitations
 	var queryParams []interface{}
 	if len(ids) > 0 {
 		for _, v := range ids {
@@ -658,17 +367,10 @@ func (q *Queries) Memories(ctx context.Context, ids []string) ([]MemoriesRow, er
 		return nil, err
 	}
 	defer rows.Close()
-	var items []MemoriesRow
+	var items []Citation
 	for rows.Next() {
-		var i MemoriesRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.ChatKey,
-			&i.SourceStart,
-			&i.SourceEnd,
-			&i.CreatedAt,
-			&i.Active,
-		); err != nil {
+		var i Citation
+		if err := rows.Scan(&i.MemoryID, &i.MessageID, &i.Revision); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -682,74 +384,19 @@ func (q *Queries) Memories(ctx context.Context, ids []string) ([]MemoriesRow, er
 	return items, nil
 }
 
-const peopleMemories = `-- name: PeopleMemories :many
-SELECT id, chat_key, content, vector FROM memories
-WHERE active = 1 AND chat_key IN (SELECT c.value FROM json_each(CAST(?1 AS TEXT)) AS c)
-  AND (speaker IN (SELECT p.value FROM json_each(CAST(?2 AS TEXT)) AS p)
-    OR subject IN (SELECT p.value FROM json_each(CAST(?2 AS TEXT)) AS p))
-ORDER BY created_at DESC, id LIMIT ?3
+const listCiting = `-- name: ListCiting :many
+SELECT c.memory_id, c.message_id, c.revision FROM citations c JOIN memories m ON m.id = c.memory_id
+WHERE m.chat_key = ?1 AND c.message_id IN (/*SLICE:ids*/?)
 `
 
-type PeopleMemoriesParams struct {
-	Chats  string
-	People string
-	Limit  int64
-}
-
-type PeopleMemoriesRow struct {
-	ID      string
-	ChatKey string
-	Content string
-	Vector  []byte
-}
-
-// Space search's candidates about the same people: the newest active memories of chats, a JSON array of chat keys,
-// that people, a JSON array of sender refs, stated or are about.
-func (q *Queries) PeopleMemories(ctx context.Context, arg PeopleMemoriesParams) ([]PeopleMemoriesRow, error) {
-	rows, err := q.db.QueryContext(ctx, peopleMemories, arg.Chats, arg.People, arg.Limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []PeopleMemoriesRow
-	for rows.Next() {
-		var i PeopleMemoriesRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.ChatKey,
-			&i.Content,
-			&i.Vector,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const processed = `-- name: Processed :many
-SELECT message_id, revision FROM processed WHERE chat_key = ?1 AND message_id IN (/*SLICE:ids*/?)
-`
-
-type ProcessedParams struct {
+type ListCitingParams struct {
 	ChatKey string
 	Ids     []string
 }
 
-type ProcessedRow struct {
-	MessageID string
-	Revision  string
-}
-
-// Which of a chat's messages, by id, were processed, at which revisions.
-func (q *Queries) Processed(ctx context.Context, arg ProcessedParams) ([]ProcessedRow, error) {
-	query := processed
+// The chat's memories that cite any of its messages, by id, each with the message and the revision it read.
+func (q *Queries) ListCiting(ctx context.Context, arg ListCitingParams) ([]Citation, error) {
+	query := listCiting
 	var queryParams []interface{}
 	queryParams = append(queryParams, arg.ChatKey)
 	if len(arg.Ids) > 0 {
@@ -765,10 +412,10 @@ func (q *Queries) Processed(ctx context.Context, arg ProcessedParams) ([]Process
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ProcessedRow
+	var items []Citation
 	for rows.Next() {
-		var i ProcessedRow
-		if err := rows.Scan(&i.MessageID, &i.Revision); err != nil {
+		var i Citation
+		if err := rows.Scan(&i.MemoryID, &i.MessageID, &i.Revision); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -782,41 +429,74 @@ func (q *Queries) Processed(ctx context.Context, arg ProcessedParams) ([]Process
 	return items, nil
 }
 
-const receipt = `-- name: Receipt :one
-SELECT chat_key, kind, space_id, messages, memories, committed_at FROM receipts WHERE window_key = ?1
+const listCitingMemories = `-- name: ListCitingMemories :many
+SELECT DISTINCT c.memory_id FROM citations c JOIN memories m ON m.id = c.memory_id
+WHERE m.chat_key = ?1 AND c.message_id IN (/*SLICE:ids*/?) ORDER BY c.memory_id
 `
 
-type ReceiptRow struct {
-	ChatKey     string
-	Kind        api.WindowKind
-	SpaceID     string
-	Messages    int64
-	Memories    int64
-	CommittedAt int64
+type ListCitingMemoriesParams struct {
+	ChatKey string
+	Ids     []string
 }
 
-// A window's receipt, which says it was processed.
-func (q *Queries) Receipt(ctx context.Context, windowKey string) (ReceiptRow, error) {
-	row := q.db.QueryRowContext(ctx, receipt, windowKey)
-	var i ReceiptRow
-	err := row.Scan(
-		&i.ChatKey,
-		&i.Kind,
-		&i.SpaceID,
-		&i.Messages,
-		&i.Memories,
-		&i.CommittedAt,
-	)
-	return i, err
+// The chat's memories that cite any of its messages, by id, each once.
+func (q *Queries) ListCitingMemories(ctx context.Context, arg ListCitingMemoriesParams) ([]string, error) {
+	query := listCitingMemories
+	var queryParams []interface{}
+	queryParams = append(queryParams, arg.ChatKey)
+	if len(arg.Ids) > 0 {
+		for _, v := range arg.Ids {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:ids*/?", strings.Repeat(",?", len(arg.Ids))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var memory_id string
+		if err := rows.Scan(&memory_id); err != nil {
+			return nil, err
+		}
+		items = append(items, memory_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
-const receiptReplyable = `-- name: ReceiptReplyable :many
-SELECT message_id FROM receipt_replyable WHERE window_key = ?1 ORDER BY position
+const listDeleted = `-- name: ListDeleted :many
+SELECT message_id FROM deleted_sources WHERE chat_key = ?1 AND message_id IN (/*SLICE:ids*/?)
 `
 
-// The messages a window found to need a reply, in window order.
-func (q *Queries) ReceiptReplyable(ctx context.Context, windowKey string) ([]string, error) {
-	rows, err := q.db.QueryContext(ctx, receiptReplyable, windowKey)
+type ListDeletedParams struct {
+	ChatKey string
+	Ids     []string
+}
+
+// Which of a chat's messages, by id, their owner deleted.
+func (q *Queries) ListDeleted(ctx context.Context, arg ListDeletedParams) ([]string, error) {
+	query := listDeleted
+	var queryParams []interface{}
+	queryParams = append(queryParams, arg.ChatKey)
+	if len(arg.Ids) > 0 {
+		for _, v := range arg.Ids {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:ids*/?", strings.Repeat(",?", len(arg.Ids))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
 	if err != nil {
 		return nil, err
 	}
@@ -838,33 +518,97 @@ func (q *Queries) ReceiptReplyable(ctx context.Context, windowKey string) ([]str
 	return items, nil
 }
 
-const recentMemories = `-- name: RecentMemories :many
-SELECT id, chat_key, content, vector FROM memories WHERE chat_key = ?1 AND active = 1
-ORDER BY created_at DESC, id LIMIT ?2
+const listExtant = `-- name: ListExtant :many
+SELECT id FROM memories WHERE id IN (/*SLICE:ids*/?)
 `
 
-type RecentMemoriesParams struct {
-	ChatKey string
-	Limit   int64
+// Which memories, by id, the file holds.
+func (q *Queries) ListExtant(ctx context.Context, ids []string) ([]string, error) {
+	query := listExtant
+	var queryParams []interface{}
+	if len(ids) > 0 {
+		for _, v := range ids {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:ids*/?", strings.Repeat(",?", len(ids))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
-type RecentMemoriesRow struct {
+const listMatchingMemories = `-- name: ListMatchingMemories :many
+SELECT id, chat_key, content, vector FROM (
+  SELECT m.id, m.chat_key, m.content, m.vector, bm25(memory_fts) AS score FROM search_rebuild AS r
+  CROSS JOIN memory_fts JOIN memories AS m ON m.rowid = memory_fts.rowid
+  WHERE r.id = 1 AND r.cursor < r.high_water AND CAST(?1 AS TEXT) <> ''
+    AND memory_fts.rowid > r.cursor AND memory_fts.rowid <= r.high_water
+    AND memory_fts.text MATCH CAST(?1 AS TEXT) AND m.active = 1
+    AND m.chat_key IN (SELECT c.value FROM json_each(CAST(?2 AS TEXT)) AS c)
+  UNION ALL
+  SELECT m.id, m.chat_key, m.content, m.vector, bm25(memory_fts) AS score FROM search_rebuild AS r
+  CROSS JOIN memory_fts JOIN memories AS m ON m.rowid = memory_fts.rowid
+  WHERE r.id = 1 AND CAST(?3 AS TEXT) <> ''
+    AND (memory_fts.rowid <= r.cursor OR memory_fts.rowid > r.high_water)
+    AND memory_fts.text MATCH CAST(?3 AS TEXT) AND m.active = 1
+    AND m.chat_key IN (SELECT c.value FROM json_each(CAST(?2 AS TEXT)) AS c)
+)
+ORDER BY score, id LIMIT ?4
+`
+
+type ListMatchingMemoriesParams struct {
+	SourceMatch string
+	Chats       string
+	TargetMatch string
+	Limit       int64
+}
+
+type ListMatchingMemoriesRow struct {
 	ID      string
 	ChatKey string
 	Content string
 	Vector  []byte
 }
 
-// Space search's candidates from the target's chat: its newest active memories.
-func (q *Queries) RecentMemories(ctx context.Context, arg RecentMemoriesParams) ([]RecentMemoriesRow, error) {
-	rows, err := q.db.QueryContext(ctx, recentMemories, arg.ChatKey, arg.Limit)
+// Space search's BM25 candidates (RFC 7.5): the active memories of chats, a JSON array of chat keys, whose content
+// matches an FTS5 expression of tokenizer's, best first. Each row is matched with the expression of the format that
+// indexed it: source_match in a rebuild's open range, target_match outside it. The state row is the outer loop of each
+// CROSS JOIN, so an empty expression never opens the FTS5 cursor. While a range is open each side is ranked by its own
+// expression's BM25, so the order among candidates may differ from before and after: the same rows are found while the
+// matches fit the limit, and past it the best of each side's ranking.
+func (q *Queries) ListMatchingMemories(ctx context.Context, arg ListMatchingMemoriesParams) ([]ListMatchingMemoriesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listMatchingMemories,
+		arg.SourceMatch,
+		arg.Chats,
+		arg.TargetMatch,
+		arg.Limit,
+	)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []RecentMemoriesRow
+	var items []ListMatchingMemoriesRow
 	for rows.Next() {
-		var i RecentMemoriesRow
+		var i ListMatchingMemoriesRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.ChatKey,
@@ -882,6 +626,372 @@ func (q *Queries) RecentMemories(ctx context.Context, arg RecentMemoriesParams) 
 		return nil, err
 	}
 	return items, nil
+}
+
+const listMemories = `-- name: ListMemories :many
+SELECT id, chat_key, source_start, source_end, created_at, active FROM memories WHERE id IN (/*SLICE:ids*/?)
+`
+
+type ListMemoriesRow struct {
+	ID          string
+	ChatKey     string
+	SourceStart int64
+	SourceEnd   int64
+	CreatedAt   int64
+	Active      bool
+}
+
+// Memories, by id, as the API shows them: no vector, and no content yet (server/chats' composed).
+func (q *Queries) ListMemories(ctx context.Context, ids []string) ([]ListMemoriesRow, error) {
+	query := listMemories
+	var queryParams []interface{}
+	if len(ids) > 0 {
+		for _, v := range ids {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:ids*/?", strings.Repeat(",?", len(ids))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListMemoriesRow
+	for rows.Next() {
+		var i ListMemoriesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ChatKey,
+			&i.SourceStart,
+			&i.SourceEnd,
+			&i.CreatedAt,
+			&i.Active,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPeopleMemories = `-- name: ListPeopleMemories :many
+SELECT id, chat_key, content, vector FROM memories
+WHERE active = 1 AND chat_key IN (SELECT c.value FROM json_each(CAST(?1 AS TEXT)) AS c)
+  AND (speaker IN (SELECT p.value FROM json_each(CAST(?2 AS TEXT)) AS p)
+    OR subject IN (SELECT p.value FROM json_each(CAST(?2 AS TEXT)) AS p))
+ORDER BY created_at DESC, id LIMIT ?3
+`
+
+type ListPeopleMemoriesParams struct {
+	Chats  string
+	People string
+	Limit  int64
+}
+
+type ListPeopleMemoriesRow struct {
+	ID      string
+	ChatKey string
+	Content string
+	Vector  []byte
+}
+
+// Space search's candidates about the same people: the newest active memories of chats, a JSON array of chat keys,
+// that people, a JSON array of sender refs, stated or are about.
+func (q *Queries) ListPeopleMemories(ctx context.Context, arg ListPeopleMemoriesParams) ([]ListPeopleMemoriesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listPeopleMemories, arg.Chats, arg.People, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPeopleMemoriesRow
+	for rows.Next() {
+		var i ListPeopleMemoriesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ChatKey,
+			&i.Content,
+			&i.Vector,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listProcessed = `-- name: ListProcessed :many
+SELECT message_id, revision FROM processed WHERE chat_key = ?1 AND message_id IN (/*SLICE:ids*/?)
+`
+
+type ListProcessedParams struct {
+	ChatKey string
+	Ids     []string
+}
+
+type ListProcessedRow struct {
+	MessageID string
+	Revision  string
+}
+
+// Which of a chat's messages, by id, were processed, at which revisions.
+func (q *Queries) ListProcessed(ctx context.Context, arg ListProcessedParams) ([]ListProcessedRow, error) {
+	query := listProcessed
+	var queryParams []interface{}
+	queryParams = append(queryParams, arg.ChatKey)
+	if len(arg.Ids) > 0 {
+		for _, v := range arg.Ids {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:ids*/?", strings.Repeat(",?", len(arg.Ids))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListProcessedRow
+	for rows.Next() {
+		var i ListProcessedRow
+		if err := rows.Scan(&i.MessageID, &i.Revision); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listReceiptReplyable = `-- name: ListReceiptReplyable :many
+SELECT message_id FROM receipt_replyable WHERE window_key = ?1 ORDER BY position
+`
+
+// The messages a window found to need a reply, in window order.
+func (q *Queries) ListReceiptReplyable(ctx context.Context, windowKey string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listReceiptReplyable, windowKey)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var message_id string
+		if err := rows.Scan(&message_id); err != nil {
+			return nil, err
+		}
+		items = append(items, message_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRecentMemories = `-- name: ListRecentMemories :many
+SELECT id, chat_key, content, vector FROM memories WHERE chat_key = ?1 AND active = 1
+ORDER BY created_at DESC, id LIMIT ?2
+`
+
+type ListRecentMemoriesParams struct {
+	ChatKey string
+	Limit   int64
+}
+
+type ListRecentMemoriesRow struct {
+	ID      string
+	ChatKey string
+	Content string
+	Vector  []byte
+}
+
+// Space search's candidates from the target's chat: its newest active memories.
+func (q *Queries) ListRecentMemories(ctx context.Context, arg ListRecentMemoriesParams) ([]ListRecentMemoriesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listRecentMemories, arg.ChatKey, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListRecentMemoriesRow
+	for rows.Next() {
+		var i ListRecentMemoriesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ChatKey,
+			&i.Content,
+			&i.Vector,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listReplacedBy = `-- name: ListReplacedBy :many
+SELECT superseded_id, memory_id FROM supersessions WHERE superseded_id IN (/*SLICE:ids*/?)
+ORDER BY superseded_id, memory_id
+`
+
+type ListReplacedByRow struct {
+	SupersededID string
+	MemoryID     string
+}
+
+// The memories that superseded memories, by the superseded ones' ids.
+func (q *Queries) ListReplacedBy(ctx context.Context, ids []string) ([]ListReplacedByRow, error) {
+	query := listReplacedBy
+	var queryParams []interface{}
+	if len(ids) > 0 {
+		for _, v := range ids {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:ids*/?", strings.Repeat(",?", len(ids))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListReplacedByRow
+	for rows.Next() {
+		var i ListReplacedByRow
+		if err := rows.Scan(&i.SupersededID, &i.MemoryID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSupersededBy = `-- name: ListSupersededBy :many
+SELECT DISTINCT superseded_id FROM supersessions WHERE memory_id IN (/*SLICE:ids*/?) ORDER BY superseded_id
+`
+
+// The prior memories that memories superseded, by the superseding ones' ids, each once.
+func (q *Queries) ListSupersededBy(ctx context.Context, ids []string) ([]string, error) {
+	query := listSupersededBy
+	var queryParams []interface{}
+	if len(ids) > 0 {
+		for _, v := range ids {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:ids*/?", strings.Repeat(",?", len(ids))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var superseded_id string
+		if err := rows.Scan(&superseded_id); err != nil {
+			return nil, err
+		}
+		items = append(items, superseded_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listWindowMemories = `-- name: ListWindowMemories :many
+SELECT id FROM memories WHERE window_key = ?1 ORDER BY rowid
+`
+
+// The memories a window made, by id, as it wrote them.
+func (q *Queries) ListWindowMemories(ctx context.Context, windowKey string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listWindowMemories, windowKey)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const readReceipt = `-- name: ReadReceipt :one
+SELECT chat_key, kind, space_id, messages, memories, committed_at FROM receipts WHERE window_key = ?1
+`
+
+type ReadReceiptRow struct {
+	ChatKey     string
+	Kind        api.WindowKind
+	SpaceID     string
+	Messages    int64
+	Memories    int64
+	CommittedAt int64
+}
+
+// A window's receipt, which says it was processed.
+func (q *Queries) ReadReceipt(ctx context.Context, windowKey string) (ReadReceiptRow, error) {
+	row := q.db.QueryRowContext(ctx, readReceipt, windowKey)
+	var i ReadReceiptRow
+	err := row.Scan(
+		&i.ChatKey,
+		&i.Kind,
+		&i.SpaceID,
+		&i.Messages,
+		&i.Memories,
+		&i.CommittedAt,
+	)
+	return i, err
 }
 
 const reinstate = `-- name: Reinstate :exec
@@ -907,50 +1017,6 @@ func (q *Queries) Reinstate(ctx context.Context, ids []string) error {
 	return err
 }
 
-const replacedBy = `-- name: ReplacedBy :many
-SELECT superseded_id, memory_id FROM supersessions WHERE superseded_id IN (/*SLICE:ids*/?)
-ORDER BY superseded_id, memory_id
-`
-
-type ReplacedByRow struct {
-	SupersededID string
-	MemoryID     string
-}
-
-// The memories that superseded memories, by the superseded ones' ids.
-func (q *Queries) ReplacedBy(ctx context.Context, ids []string) ([]ReplacedByRow, error) {
-	query := replacedBy
-	var queryParams []interface{}
-	if len(ids) > 0 {
-		for _, v := range ids {
-			queryParams = append(queryParams, v)
-		}
-		query = strings.Replace(query, "/*SLICE:ids*/?", strings.Repeat(",?", len(ids))[1:], 1)
-	} else {
-		query = strings.Replace(query, "/*SLICE:ids*/?", "NULL", 1)
-	}
-	rows, err := q.db.QueryContext(ctx, query, queryParams...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ReplacedByRow
-	for rows.Next() {
-		var i ReplacedByRow
-		if err := rows.Scan(&i.SupersededID, &i.MemoryID); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const searchFormats = `-- name: SearchFormats :one
 SELECT source, target, cursor, high_water FROM search_rebuild WHERE id = 1
 `
@@ -962,8 +1028,8 @@ type SearchFormatsRow struct {
 	HighWater int64
 }
 
-// The rebuild's state as MatchingMemories' plans need it. The content path reads a tenant file through these queries
-// alone (server/ingest's depguard list), so it cannot take shared/tokenizer/rebuild's.
+// The rebuild's state as ListMatchingMemories' plans need it. The content path reads a tenant file through these
+// queries alone (server/ingest's depguard list), so it cannot take shared/tokenizer/rebuild's.
 func (q *Queries) SearchFormats(ctx context.Context) (SearchFormatsRow, error) {
 	row := q.db.QueryRowContext(ctx, searchFormats)
 	var i SearchFormatsRow
@@ -1029,44 +1095,6 @@ func (q *Queries) Supersede(ctx context.Context, arg SupersedeParams) (int64, er
 	return result.RowsAffected()
 }
 
-const supersededBy = `-- name: SupersededBy :many
-SELECT DISTINCT superseded_id FROM supersessions WHERE memory_id IN (/*SLICE:ids*/?) ORDER BY superseded_id
-`
-
-// The prior memories that memories superseded, by the superseding ones' ids, each once.
-func (q *Queries) SupersededBy(ctx context.Context, ids []string) ([]string, error) {
-	query := supersededBy
-	var queryParams []interface{}
-	if len(ids) > 0 {
-		for _, v := range ids {
-			queryParams = append(queryParams, v)
-		}
-		query = strings.Replace(query, "/*SLICE:ids*/?", strings.Repeat(",?", len(ids))[1:], 1)
-	} else {
-		query = strings.Replace(query, "/*SLICE:ids*/?", "NULL", 1)
-	}
-	rows, err := q.db.QueryContext(ctx, query, queryParams...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []string
-	for rows.Next() {
-		var superseded_id string
-		if err := rows.Scan(&superseded_id); err != nil {
-			return nil, err
-		}
-		items = append(items, superseded_id)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const unsupersede = `-- name: Unsupersede :exec
 DELETE FROM supersessions WHERE memory_id IN (/*SLICE:ids*/?)
 `
@@ -1086,32 +1114,4 @@ func (q *Queries) Unsupersede(ctx context.Context, ids []string) error {
 	}
 	_, err := q.db.ExecContext(ctx, query, queryParams...)
 	return err
-}
-
-const windowMemories = `-- name: WindowMemories :many
-SELECT id FROM memories WHERE window_key = ?1 ORDER BY rowid
-`
-
-// The memories a window made, by id, as it wrote them.
-func (q *Queries) WindowMemories(ctx context.Context, windowKey string) ([]string, error) {
-	rows, err := q.db.QueryContext(ctx, windowMemories, windowKey)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []string
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }

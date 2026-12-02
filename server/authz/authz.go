@@ -56,8 +56,8 @@ const (
 	// ManageInvites revokes an invite, makes or revokes the invite link, or declines a join request in Resource.Space:
 	// its owner or an admin may.
 	ManageInvites
-	// AcceptJoinRequest makes Resource.Member a member of Resource.Space: its owner or an admin may, while the Space has
-	// a free seat (BI-3). The Grant's Target is Resource.Member's role, unset while they are no member.
+	// AcceptJoinRequest makes Resource.Member a member of Resource.Space: its owner or an admin may, while the Space
+	// has a free seat (BI-3). The Grant's Target is Resource.Member's role, unset while they are no member.
 	AcceptJoinRequest
 	// Join makes the actor a member of Resource.Space, by an invite the caller checked: while it has a free seat
 	// (BI-3). A member already is granted with their role.
@@ -167,7 +167,7 @@ func decide(ctx context.Context, tx *sql.Tx, actor string, action Action, r Reso
 		case err == nil && g.role == apiv1.Role_ROLE_OWNER:
 			return g, nil
 		case errors.Is(err, ErrNotMember):
-			exists, err := controldb.New(tx).SpaceExists(ctx, r.Space)
+			exists, err := controldb.New(tx).CheckSpaceExists(ctx, r.Space)
 			if err != nil || exists {
 				return decision{}, refused(err, connect.CodeAlreadyExists, ErrSpaceTaken)
 			}
@@ -366,8 +366,8 @@ func refused(err error, code connect.Code, why error) error {
 	return err
 }
 
-// CountSeated is the plan of g's Space and how many members it has, as SeeUsage shows them: a read of space_members, which
-// only this package makes.
+// CountSeated is the plan of g's Space and how many members it has, as SeeUsage shows them: a read of space_members,
+// which only this package makes.
 func CountSeated(ctx context.Context, tx *sql.Tx, g Grant) (apiv1.Plan, int64, error) {
 	s, err := authzdb.New(tx).SpaceSeats(ctx, g.d.space)
 	return s.Plan, s.Members, err

@@ -178,7 +178,7 @@ func (b *bench) versions(ctx context.Context) ([3]int64, error) {
 	var out [3]int64
 	err := b.f.Read(ctx, func(tx *sql.Tx) error {
 		for i, user := range []string{ana, ben, eve} {
-			v, err := controldb.New(tx).StateVersion(ctx, user)
+			v, err := controldb.New(tx).ReadStateVersion(ctx, user)
 			if err != nil && !errors.Is(err, sql.ErrNoRows) {
 				return err
 			}

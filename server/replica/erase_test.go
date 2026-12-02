@@ -25,7 +25,7 @@ func TestAnErasureRemovesTheCopyAndTheFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	file := store.FormatTenantFilePath(dir, users[0])
-	wal, shm := store.SideFiles(file)
+	wal, shm := store.ListSideFiles(file)
 	if err := errors.Join(os.WriteFile(wal, []byte("frames"), 0o600), os.WriteFile(shm, []byte("index"), 0o600)); err != nil {
 		t.Fatal(err)
 	}

@@ -128,7 +128,7 @@ func restorable(keys []string) ([]string, error) {
 // fetch downloads key into dst, its place in the data directory, dated dated, returning its size. Side files beside
 // dst are not the copy's, and go first.
 func (r *Replica) fetch(ctx context.Context, key, dst string, dated time.Time) (int64, error) {
-	wal, shm := store.SideFiles(dst)
+	wal, shm := store.ListSideFiles(dst)
 	for _, stale := range []string{wal, shm} {
 		if err := os.Remove(stale); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return 0, err

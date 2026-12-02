@@ -40,9 +40,9 @@ func Ring(ctx context.Context, q *controldb.Queries, device, login string, now t
 	var rungAt int64
 	var err error
 	if login == "" {
-		rungAt, err = q.DeviceRungAt(ctx, device)
+		rungAt, err = q.ReadDeviceRungAt(ctx, device)
 	} else {
-		rungAt, err = q.LoginRungAt(ctx, controldb.LoginRungAtParams{DeviceID: device, Login: login})
+		rungAt, err = q.ReadLoginRungAt(ctx, controldb.ReadLoginRungAtParams{DeviceID: device, Login: login})
 	}
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
@@ -70,7 +70,7 @@ func Ring(ctx context.Context, q *controldb.Queries, device, login string, now t
 // RingUser rings each of user's registered devices for the server's own changes, in the transaction that changed what
 // GetState answers them.
 func RingUser(ctx context.Context, q *controldb.Queries, user string, now time.Time) error {
-	devices, err := q.RegisteredDevices(ctx, user)
+	devices, err := q.ListRegisteredDevices(ctx, user)
 	if err != nil {
 		return err
 	}

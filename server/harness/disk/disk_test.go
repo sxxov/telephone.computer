@@ -73,13 +73,13 @@ func TestBuildMakesTheDataDirectoryAVolumeDescribes(t *testing.T) {
 				t.Fatal(err)
 			}
 			var deleted []string
-			var due []controldb.DueDeferredRow
+			var due []controldb.ListDueDeferredRow
 			err = db.Read(ctx, func(tx *sql.Tx) (err error) {
 				q := controldb.New(tx)
-				if deleted, err = q.DeletedUsers(ctx); err != nil {
+				if deleted, err = q.ListDeletedUsers(ctx); err != nil {
 					return err
 				}
-				due, err = q.DueDeferred(ctx, controldb.DueDeferredParams{DueAt: 1, Limit: 10})
+				due, err = q.ListDueDeferred(ctx, controldb.ListDueDeferredParams{DueAt: 1, Limit: 10})
 				return err
 			})
 			if err := errors.Join(err, db.Close()); err != nil {
@@ -141,7 +141,7 @@ func TestRegisteredRingsTheNewDeviceAtItsToken(t *testing.T) {
 		if reg, err = q.PushRegistrationOf(ctx, device); err != nil {
 			return err
 		}
-		devices, err = q.RegisteredDevices(ctx, users[0])
+		devices, err = q.ListRegisteredDevices(ctx, users[0])
 		return err
 	})
 	want := controldb.PushRegistrationOfRow{Gateway: apiv1.PushGateway_PUSH_GATEWAY_FCM, Token: "fcm-1"}

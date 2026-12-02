@@ -85,12 +85,12 @@ func (s *Service) admit(ctx context.Context, user string, req apiv1server.Upload
 func (s *Service) usage(ctx context.Context, space string, start time.Time) (used, quota int64, err error) {
 	err = s.control.Read(ctx, func(tx *sql.Tx) error {
 		q := controldb.New(tx)
-		plan, err := q.SpacePlan(ctx, space)
+		plan, err := q.ReadSpacePlan(ctx, space)
 		if err != nil {
 			return err
 		}
 		quota = plan.MonthlyMemorisedMessages()
-		used, err = q.SpaceUsage(ctx, controldb.SpaceUsageParams{SpaceID: space, Period: start.UnixMilli()})
+		used, err = q.ReadSpaceUsage(ctx, controldb.ReadSpaceUsageParams{SpaceID: space, Period: start.UnixMilli()})
 		return err
 	})
 	return used, quota, err

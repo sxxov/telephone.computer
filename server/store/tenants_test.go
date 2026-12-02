@@ -12,9 +12,9 @@ import (
 	"telephone.computer/server/store"
 )
 
-// held opens ana's tenant file in the Tenants store.Open hands back with a new data directory, the server's one, and
-// returns them, the file's path and the hold's release.
-func held(t *testing.T) (*store.Tenants, string, func() error) {
+// holdTenant opens ana's tenant file in the Tenants store.Open hands back with a new data directory, the server's one,
+// and returns them, the file's path and the hold's release.
+func holdTenant(t *testing.T) (*store.Tenants, string, func() error) {
 	dir := t.TempDir()
 	data, err := store.Open(t.Context(), dir, boot, keep)
 	if err != nil {
@@ -38,7 +38,7 @@ func held(t *testing.T) (*store.Tenants, string, func() error) {
 func TestClosingATenantFileWaitsForItsHoldersAndRefusesReopening(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		tenants, path, release := held(t)
+		tenants, path, release := holdTenant(t)
 		closed := make(chan error, 1)
 		go func() { closed <- tenants.Close(t.Context(), "ana") }()
 		synctest.Wait()
@@ -80,7 +80,7 @@ func TestClosingATenantFileWaitsForItsHoldersAndRefusesReopening(t *testing.T) {
 func TestAClosePastItsContextReturnsItsEndAndStaysClosed(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		tenants, _, release := held(t)
+		tenants, _, release := holdTenant(t)
 		ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 		defer cancel()
 		if err := tenants.Close(ctx, "ana"); !errors.Is(err, context.DeadlineExceeded) {

@@ -42,9 +42,9 @@ func restoredKeys(ctx context.Context, bucket, fresh string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	var due []controldb.DueDeferredRow
+	var due []controldb.ListDueDeferredRow
 	err = control.Read(ctx, func(tx *sql.Tx) (err error) {
-		due, err = controldb.New(tx).DueDeferred(ctx, controldb.DueDeferredParams{DueAt: 1, Limit: 1000})
+		due, err = controldb.New(tx).ListDueDeferred(ctx, controldb.ListDueDeferredParams{DueAt: 1, Limit: 1000})
 		return err
 	})
 	keys := make([]string, len(due))
