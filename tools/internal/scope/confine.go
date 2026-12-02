@@ -18,7 +18,6 @@ func Confine(a *analysis.Analyzer) *analysis.Analyzer { return confine(Lint.Anal
 // ConfineMetric returns the audit's metric a, confined as Confine does by lint.yml's rule of its name in audit.
 func ConfineMetric(a *analysis.Analyzer) *analysis.Analyzer { return confine(Lint.Audit, a) }
 
-// confine returns a, confined by its rule in rules.
 func confine(rules map[string]Rule, a *analysis.Analyzer) *analysis.Analyzer {
 	run := a.Run
 	a.Run = func(pass *analysis.Pass) (any, error) {
