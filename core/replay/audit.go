@@ -102,7 +102,6 @@ func (a *audit) checkToken(path, value string) {
 	a.tokens[path+" "+value]++
 }
 
-// checkAlphabet flags a value holding a rune its treatment never writes.
 func (a *audit) checkAlphabet(path, value string, allowed func(rune) bool, what string) {
 	for _, r := range value {
 		if !allowed(r) {
@@ -169,7 +168,6 @@ func (a *audit) visitUnsigned(n uint64, f field, limit uint64) uint64 {
 	return n
 }
 
-// checkZeroed flags a value in a field the scrubber zeroes.
 func (a *audit) checkZeroed(f field, value string) {
 	a.reportAnomaly(f.path, "an amount, a date part or a counter that is not zero", value)
 }

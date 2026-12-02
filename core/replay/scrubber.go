@@ -76,7 +76,6 @@ func (s *Scrubber) drop(path string) {
 	s.note(dropValue, path)
 }
 
-// visitString scrubs one string by its field's treatment.
 func (s *Scrubber) visitString(value string, f field) string {
 	if value == "" {
 		return value

@@ -18,7 +18,7 @@ description: Record a network's protocol events from the test number as a scrubb
    `go run ./core/replay/cmd/review -against <committed recording> <recording>`, or name the folders to review every
    recording waiting in them. Read every anomaly and every list ([reading the review](references/review.md)).
 6. An anomaly, or a real name, word or number in a list: stop. Give the scrubber a rule and a test that fails without
-   it (the `add-test` recipe), then record the case again from step 3.
+   it (the `add-test` recipe), then record the case again from step 2, whose build holds the new rule.
 7. Ask the security engineer to approve: the same review with `-approve -reviewer security-engineer`, on the recording
    where it is, beside its report. It writes the stamp `<recording>.review`.
 8. Copy the recording and its stamp byte for byte to `core/networks/<network>/testdata/<case>/recording.jsonl` and
@@ -31,7 +31,8 @@ description: Record a network's protocol events from the test number as a scrubb
 - `core/networks/whatsapp/recorder_tap.go#StartRecorderTap`: the tap a recorder build hands the connector, which
   scrubs under a key it draws and never writes.
 - `core/replay/cmd/review`: the review; `core/replay/review.go#ApproveReview`, the one approval every path takes.
-- `core/replay/scrubber_test.go` and `core/replay/sealed_test.go`: the scrubber's guarantees, one test name each.
+- `core/replay/scrubber_test.go`, `core/replay/sealed_test.go`, `core/replay/recorder_test.go` and
+  `core/replay/review_test.go`: what the scrub, the recorder and the review guarantee, a test name each.
 - `core/replay/testdata/kept-fields.golden`, `core/replay/testdata/size-fields.golden` and
   `core/replay/testdata/structure-fields.golden`: the reviewed lists of what may survive a scrub.
 - `core/harness/recordings/recordings.go#ReadCase`: how a replay test reads the case.

@@ -8,7 +8,6 @@ import (
 	"io"
 )
 
-// RecordingVersion is the recording format's version, on every line.
 const RecordingVersion = 1
 
 // RecordingLine is one recorded observation. A recording is these lines, one JSON

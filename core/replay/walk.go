@@ -19,7 +19,7 @@ const maxDepth = 64
 
 // leaves is what a walk does with each value it reaches, given the field the
 // value sits in. The scrubber transforms each one; the review checks what
-// the scrubber left. Both walk with walker, so both see the same paths.
+// the scrubber left. Both walk with valueWalk, so both see the same paths.
 type leaves interface {
 	visitString(value string, f field) string
 	visitInteger(n int64, f field, limit uint64) int64
@@ -351,7 +351,6 @@ func (w valueWalk) walkProtoMap(m protoreflect.Message, fd protoreflect.FieldDes
 	}
 }
 
-// placeProtoMapEntry returns where a protobuf map's keys and values sit.
 func placeProtoMapEntry(f field) (key, value field) {
 	return field{path: f.path + ".key", name: f.name, index: -1}, field{path: f.path + ".value", name: f.name, index: -1}
 }

@@ -333,10 +333,14 @@ func TestASealedPayloadWhoseOriginalWasNotSeenStaysKeyedBytes(t *testing.T) {
 func TestAPollVoteAndAnEventsOrAPollsEditStayKeyedBytes(t *testing.T) {
 	t.Parallel()
 	original := makeOriginalMessage(peerLID, ownLID, true)
+	content, err := proto.Marshal(&waE2E.Message{Conversation: proto.String("the words after the edit")})
+	if err != nil {
+		t.Fatal(err)
+	}
 	seal := func(useCase whatsmeow.MsgSecretType) []byte {
 		key, data := whatsmeow.GenerateMsgSecretKey(useCase, original.Info.Sender, original.Info.ID,
 			original.Info.Sender, original.Message.GetMessageContextInfo().GetMessageSecret())
-		sealed, err := gcmutil.Encrypt(key, realIV, []byte("an option's hash, or an edit"), data)
+		sealed, err := gcmutil.Encrypt(key, realIV, content, data)
 		if err != nil {
 			t.Fatal(err)
 		}

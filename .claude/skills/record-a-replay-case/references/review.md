@@ -1,8 +1,9 @@
 # Reading the review of a recording
 
 The review (`core/replay/cmd/review`) decodes each line into its whatsmeow type, walks it as the scrubber did (an
-inline history too) and checks each value against what its field's treatment writes. It prints aliases, kinds and
-counts, never a raw value, and a runtime error by its kind.
+inline history too) and checks each value against what its field's treatment writes. It prints the values a person
+must judge in full: a recording holds only what the scrubber wrote, so a raw value it prints is what the review is
+there to catch.
 
 ## Anomalies: each one stops the commit
 A value no scrub writes:

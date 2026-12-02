@@ -1,7 +1,7 @@
 // Package replay records WhatsApp's protocol events below the connector, scrubbed into fixtures safe to commit, and
 // reads them back into whatsmeow's own types for a player (RFC §9.2). Only tests and the recorder build import it (the
-// layers analyzer), so no release build records. Recording a case: the record-a-replay-case recipe. What the scrubber
-// guarantees: the names of scrubber_test.go's and sealed_test.go's tests.
+// layers analyzer), so no release build records. Recording a case: the record-a-replay-case recipe. What the scrub,
+// the recorder and the review guarantee: the names of their tests.
 package replay
 
 import (
@@ -113,7 +113,6 @@ var timePaths = map[string]bool{
 		"rateLimitUntilSec"): true,
 }
 
-// isIDField marks an integer id, by its path or its name.
 func isIDField(f field) bool {
 	return idPaths[f.path] || isIDName(f.name)
 }
@@ -286,7 +285,6 @@ type field struct {
 
 const appStateIndexPath = "events.AppState.Index"
 
-// reactionTextPath is where a reaction's emoji sits.
 var reactionTextPath = formatFieldPath(&waE2E.ReactionMessage{}, "text")
 
 // The explicit rules, by path. Everything else goes by name, then by kind.
@@ -356,7 +354,6 @@ var (
 	userForm = regexp.MustCompile(`^[0-9A-Za-z_-]*$`)
 )
 
-// classify decides a string field's treatment.
 func classify(f field, value string) treatment {
 	return validateRule(classifyField(f, value), value)
 }
@@ -379,7 +376,6 @@ func classifyField(f field, value string) treatment {
 	return classifyName(f.name)
 }
 
-// classifyName decides by the field's own name.
 func classifyName(name string) treatment {
 	lower := strings.ToLower(name)
 	switch {
@@ -594,7 +590,6 @@ var placeholderCategories = []struct {
 	{unicode.Sm, '+'}, {unicode.Sc, '$'}, {unicode.Sk, '^'}, {unicode.So, '□'}, {unicode.Cf, '\u2060'},
 }
 
-// otherPlaceholder stands in for a rune of any other category.
 const otherPlaceholder = '\uFFFD'
 
 var placeholders = func() map[rune]bool {
@@ -605,7 +600,6 @@ var placeholders = func() map[rune]bool {
 	return written
 }()
 
-// pickFiller is the stand-in for one rune of text.
 func pickFiller(r rune) rune {
 	switch {
 	case isKeptRune(r):
@@ -618,7 +612,6 @@ func pickFiller(r rune) rune {
 	return pickPlaceholder(r)
 }
 
-// isInTextAlphabet reports a rune text can write.
 func isInTextAlphabet(r rune) bool {
 	return isKeptRune(r) || isASCIIDigit(r) || r == fillerEmoji || placeholders[r] ||
 		(isLetterMarkNumber(r) && !isEmoji(r) && findRepresentative(r) == r)
@@ -941,7 +934,6 @@ var whatsAppTypes = []any{
 	&SendResult{}, &MatrixResult{}, &Failure{},
 }
 
-// recordedTypes finds a recorded type by the tag its line carries.
 var recordedTypes = func() map[string]reflect.Type {
 	found := make(map[string]reflect.Type, len(whatsAppTypes))
 	for _, value := range whatsAppTypes {

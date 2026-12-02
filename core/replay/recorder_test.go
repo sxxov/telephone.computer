@@ -3,6 +3,7 @@ package replay
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -88,6 +89,37 @@ func expandHistories(recording []byte, entries []RecordingEntry) (string, error)
 		}
 	}
 	return strings.Join(text, "\n"), nil
+}
+
+// Whoever holds a recording's key can reverse every mapping in it, so neither the recording nor its report holds the
+// key in any form an encoder could give it.
+func TestARecordingAndItsReportHoldNoFormOfTheKey(t *testing.T) {
+	t.Parallel()
+	entries, err := seedCase(t, "app-sends")
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := []byte("this recording's own key, never written")
+	var out bytes.Buffer
+	recorder := NewRecorder(&out, key, Epoch)
+	for _, entry := range entries {
+		if err := recorder.Record(entry.Kind, entry.Decoded); err != nil {
+			t.Fatal(err)
+		}
+	}
+	report, err := json.Marshal(recorder.Report())
+	if err != nil {
+		t.Fatal(err)
+	}
+	written := out.String() + string(report)
+	for _, form := range []string{
+		string(key), hex.EncodeToString(key), base64.StdEncoding.EncodeToString(key),
+		base64.RawURLEncoding.EncodeToString(key), "own key",
+	} {
+		if strings.Contains(written, form) {
+			t.Errorf("the recording or its report holds the key as %q", form)
+		}
+	}
 }
 
 func TestTheSameCaseAndKeyGiveTheSameRecording(t *testing.T) {

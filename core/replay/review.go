@@ -161,7 +161,6 @@ func stripClock(raw []byte) []byte {
 	return out
 }
 
-// String is the summary as a person reads it.
 func (r Review) String() string {
 	var out strings.Builder
 	fmt.Fprintf(&out, "recording digest %s, %d lines\n", r.Digest, r.Lines)

@@ -29,7 +29,6 @@ func decodeJSON(raw []byte) (any, error) {
 	return out, err
 }
 
-// decode reads plain data (from decodeJSON) back into a value of type t.
 func decode(t reflect.Type, data any) (reflect.Value, error) {
 	if data == nil {
 		return reflect.Zero(t), nil
