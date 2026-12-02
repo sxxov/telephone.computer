@@ -3,8 +3,8 @@
 // it do; each finding counts under its audit type, in the file and declaration of the view its page shows
 // (tools/catalogue's Pages). It fails on a finding the baseline does not hold, on an entry found less often than it
 // says, and on a run that left a page out or audited one in other variants than the rest. Contrast, Dynamic Type and
-// clipped text are not judged yet: it prints how they moved from their entries, which stay exact, until two runs from
-// a fresh Simulator agree on their counts (the lead's ruling on V2-24, 2026-11-21).
+// clipped text are not judged: it prints how they moved from their entries, which stay exact, until two runs from
+// a fresh Simulator agree on their counts (the lead's ruling, 2026-11-21).
 //
 //	accessibility [-dry-run] [-verbose] [-shrink [-yes]] [-diff [-base main]] [-findings folder]
 //
