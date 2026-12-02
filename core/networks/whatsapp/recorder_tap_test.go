@@ -172,10 +172,10 @@ func TestAConnectorRecordsOnceAtATime(t *testing.T) {
 	again.Close()
 }
 
-// notified reads the pairing-history case's two kinds of history notification: the first message whose chunk is
-// inline, and the last whose chunk the phone uploaded, with that chunk, as the case recorded it after the message: one
-// that holds conversations.
-func notified(recording []byte) (inline, uploaded *events.Message, chunk *events.HistorySync, err error) {
+// readNotifications reads the pairing-history case's two kinds of history notification: the first message whose chunk
+// is inline, and the last whose chunk the phone uploaded, with that chunk, as the case recorded it after the message:
+// one that holds conversations.
+func readNotifications(recording []byte) (inline, uploaded *events.Message, chunk *events.HistorySync, err error) {
 	entries, err := replay.ReadRecording(bytes.NewReader(recording))
 	if err != nil {
 		return nil, nil, nil, err
@@ -220,9 +220,9 @@ func upload(ctx context.Context, client *whatsmeow.Client, chunk *events.History
 	return uploaded.DirectPath, nil
 }
 
-// recordedLines describes each line of a recording by its kind and type, a failure with what failed and its error's
+// describeLines describes each line of a recording by its kind and type, a failure with what failed and its error's
 // kind, and a chunk with whether it holds every conversation of the one uploaded.
-func recordedLines(recording string, uploaded *events.HistorySync) ([]string, error) {
+func describeLines(recording string, uploaded *events.HistorySync) ([]string, error) {
 	entries, err := replay.ReadRecording(strings.NewReader(recording))
 	if err != nil {
 		return nil, err
@@ -243,8 +243,8 @@ func recordedLines(recording string, uploaded *events.HistorySync) ([]string, er
 	return lines, nil
 }
 
-// historyIDs are a chunk's conversations' ids and its messages'.
-func historyIDs(chunk *events.HistorySync) []string {
+// listChunkIDs lists a chunk's conversations' ids and its messages'.
+func listChunkIDs(chunk *events.HistorySync) []string {
 	var ids []string
 	for _, conversation := range chunk.Data.GetConversations() {
 		ids = append(ids, conversation.GetID())
@@ -279,7 +279,7 @@ func TestAHistoryNotificationsChunkIsFetchedAndRecordedAfterIt(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
-				inline, uploaded, chunk, err := notified(recordings.ReadCase(t, "whatsapp", "pairing-history"))
+				inline, uploaded, chunk, err := readNotifications(recordings.ReadCase(t, "whatsapp", "pairing-history"))
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -321,10 +321,10 @@ func TestAHistoryNotificationsChunkIsFetchedAndRecordedAfterIt(t *testing.T) {
 				hook.OnWhatsAppEvent(message)
 				report := tap.Close()
 				recording := out.String()
-				if lines, err := recordedLines(recording, chunk); err != nil || !slices.Equal(lines, test.want) {
+				if lines, err := describeLines(recording, chunk); err != nil || !slices.Equal(lines, test.want) {
 					t.Errorf("recorded %q, %v; want %q", lines, err, test.want)
 				}
-				for _, id := range historyIDs(chunk) {
+				for _, id := range listChunkIDs(chunk) {
 					if id != "" && strings.Contains(recording, id) {
 						t.Errorf("%q survived the scrub", id)
 					}
@@ -351,8 +351,8 @@ func (w *panickingWrites) Write(data []byte) (int, error) {
 	return w.Buffer.Write(data)
 }
 
-// panics reports whether call panicked.
-func panics(call func()) (panicked bool) {
+// isPanicking reports whether call panicked.
+func isPanicking(call func()) (panicked bool) {
 	defer func() { panicked = recover() != nil }()
 	call()
 	return false
@@ -376,7 +376,7 @@ func TestATapThatPanicsLeavesARecordingThatCannotBeApproved(t *testing.T) {
 				t.Fatal(err)
 			}
 			hook := wa.NewMC(nil, &wa.WhatsAppClient{Main: connector})
-			if !panics(func() { call(hook) }) {
+			if !isPanicking(func() { call(hook) }) {
 				t.Error("the tap recovered its own panic")
 			}
 			report := tap.Close()
@@ -404,7 +404,7 @@ func TestATapThatPanicsTwiceLeavesAGapThatCannotBeApproved(t *testing.T) {
 		t.Fatal(err)
 	}
 	hook := wa.NewMC(nil, &wa.WhatsAppClient{Main: connector})
-	if !panics(func() { hook.OnWhatsAppEvent(&events.Connected{}) }) {
+	if !isPanicking(func() { hook.OnWhatsAppEvent(&events.Connected{}) }) {
 		t.Fatal("the tap recovered its own panic")
 	}
 	hook.OnWhatsAppEvent(&events.KeepAliveRestored{})

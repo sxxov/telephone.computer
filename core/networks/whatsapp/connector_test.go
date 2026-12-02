@@ -48,15 +48,15 @@ func TestTheConnectorLinksTheAccountOverTheFake(t *testing.T) {
 		link link
 	}{
 		// The user gives the account's number, and the phone's owner types the code the login shows.
-		"by pairing code": {flow: connector.LoginFlowIDPhone, link: byCode(nil)},
+		"by pairing code": {flow: connector.LoginFlowIDPhone, link: linkByCode(nil)},
 		// whatsmeow tells the login that the pairing succeeded from a goroutine of its own, after it has sent the
 		// server the countersigned identity; the server's answer, the 515 that has the companion log in again, comes
 		// in on the socket's. Under load the 515 comes first, and the login still completes.
-		"by pairing code, the 515 before PairSuccess": {flow: connector.LoginFlowIDPhone, link: byCode(reconnectFirst)},
+		"by pairing code, the 515 before PairSuccess": {flow: connector.LoginFlowIDPhone, link: linkByCode(reconnectFirst)},
 		// The server rotates the secret the QR codes hold while the login shows them, and the owner scans a later
 		// code, which the login shows once its time comes: the login shows the code it showed with the new secret,
 		// then the next, and links under the new secret.
-		"by QR code, rotated while shown": {flow: connector.LoginFlowIDQR, link: byQR},
+		"by QR code, rotated while shown": {flow: connector.LoginFlowIDQR, link: linkByQR},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -171,13 +171,13 @@ func startBridge(t *testing.T, server *phone.Server) started {
 	// bridgev2 starts its disappearing-message loop in a goroutine, and a Stop before that goroutine has run misses it,
 	// which then outlives the bubble. Each goroutine the start spawned runs to its first block before the test goes on.
 	synctest.Wait()
-	return started{br: br, network: whatsapp.Upstream(product.Connector), store: core, logged: logged,
+	return started{br: br, network: whatsapp.UnwrapUpstream(product.Connector), store: core, logged: logged,
 		matrix: connector, media: media}
 }
 
-// byCode links by pairing code: the user gives the account's number, and the phone's owner types the code the login
+// linkByCode links by pairing code: the user gives the account's number, and the phone's owner types the code the login
 // shows. prepare, unless nil, gets the login's whatsmeow client before it connects, and returns a check for the end.
-func byCode(prepare func(*testing.T, *whatsmeow.Client) func()) link {
+func linkByCode(prepare func(*testing.T, *whatsmeow.Client) func()) link {
 	return func(t *testing.T, login bridgev2.LoginProcess, handset *phone.Phone) *bridgev2.LoginStep {
 		ctx := t.Context()
 		step, err := login.Start(ctx)
@@ -205,9 +205,9 @@ func byCode(prepare func(*testing.T, *whatsmeow.Client) func()) link {
 	}
 }
 
-// byQR links by QR code, the server rotating the codes' secret while the login shows the first, and the phone's
+// linkByQR links by QR code, the server rotating the codes' secret while the login shows the first, and the phone's
 // owner scanning the second once the login shows it, a minute on.
-func byQR(t *testing.T, login bridgev2.LoginProcess, handset *phone.Phone) *bridgev2.LoginStep {
+func linkByQR(t *testing.T, login bridgev2.LoginProcess, handset *phone.Phone) *bridgev2.LoginStep {
 	ctx := t.Context()
 	wait := login.(bridgev2.LoginProcessDisplayAndWait)
 	first, err := login.Start(ctx)
@@ -222,12 +222,12 @@ func byQR(t *testing.T, login bridgev2.LoginProcess, handset *phone.Phone) *brid
 	if err != nil || rotated.StepID != connector.LoginStepIDQR {
 		t.Fatalf("the rotation gave %+v, %v; want the QR code again", rotated, err)
 	}
-	if was, is := qr(first), qr(rotated); is == [2]string{} || is[0] != was[0] || is[1] == was[1] {
+	if was, is := readQR(first), readQR(rotated); is == [2]string{} || is[0] != was[0] || is[1] == was[1] {
 		t.Errorf("the rotation showed the code %q after %q; want the same reference with a new secret",
 			rotated.DisplayAndWaitParams.Data, first.DisplayAndWaitParams.Data)
 	}
 	second, err := wait.Wait(ctx)
-	if err != nil || second.StepID != connector.LoginStepIDQR || qr(second)[0] == qr(rotated)[0] {
+	if err != nil || second.StepID != connector.LoginStepIDQR || readQR(second)[0] == readQR(rotated)[0] {
 		t.Fatalf("a minute on, the login gave %+v, %v; want the next QR code", second, err)
 	}
 	if err := handset.ScanPairingQR(second.DisplayAndWaitParams.Data); err != nil {
@@ -248,9 +248,9 @@ func byQR(t *testing.T, login bridgev2.LoginProcess, handset *phone.Phone) *brid
 	return step
 }
 
-// qr is the reference and the secret a QR code step shows, or nothing if it shows no linking code: its data is
+// readQR returns the reference and the secret a QR code step shows, or nothing if it shows no linking code: its data is
 // whatsmeow's link, whose fragment is the reference, the noise key, the identity key, the secret and the client type.
-func qr(step *bridgev2.LoginStep) [2]string {
+func readQR(step *bridgev2.LoginStep) [2]string {
 	_, data, _ := strings.Cut(step.DisplayAndWaitParams.Data, "#")
 	if fields := strings.Split(data, ","); len(fields) == 5 {
 		return [2]string{fields[0], fields[3]}

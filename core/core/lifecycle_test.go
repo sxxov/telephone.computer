@@ -183,7 +183,7 @@ func startCore(db *sql.DB, host corev1.PlatformHostService, transport http.Round
 				findClient(ul).reset()
 			}
 		}}
-	built, err := bridge.Build(db, network.NoMatrix{}, testnet, config.Bridge(), logging.New(io.Discard))
+	built, err := bridge.Build(db, network.NoMatrix{}, testnet, config.BuildBridge(), logging.New(io.Discard))
 	if err != nil {
 		return nil, nil, err
 	}

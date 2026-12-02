@@ -32,8 +32,8 @@ var (
 	ownLID = types.NewJID("200000000000001", types.HiddenUserServer)
 )
 
-// recordedReply is the phone-sends case's reply to the message whose id is target.
-func recordedReply(t *testing.T, target string) *events.Message {
+// findRecordedReply finds the phone-sends case's reply to the message whose id is target.
+func findRecordedReply(t *testing.T, target string) *events.Message {
 	entries, err := replay.ReadRecording(bytes.NewReader(recordings.ReadCase(t, "whatsapp", "phone-sends")))
 	if err != nil {
 		t.Fatal(err)
@@ -48,9 +48,9 @@ func recordedReply(t *testing.T, target string) *events.Message {
 	return nil
 }
 
-// quotedSender is the user a recorded reply names as its target's sender: a contact, by their LID, as WhatsApp now
-// names senders.
-func quotedSender(t *testing.T, recorded *events.Message) networkid.UserID {
+// findQuotedSender returns the user a recorded reply names as its target's sender: a contact, by their LID, as WhatsApp
+// now names senders.
+func findQuotedSender(t *testing.T, recorded *events.Message) networkid.UserID {
 	participant, err := types.ParseJID(recorded.Message.GetExtendedTextMessage().GetContextInfo().GetParticipant())
 	if err != nil || participant.Server != types.HiddenUserServer {
 		t.Fatalf("the recorded reply names its target's sender %v (%v); want a LID", participant, err)
@@ -64,9 +64,9 @@ func quotedSender(t *testing.T, recorded *events.Message) networkid.UserID {
 // by the mentioned person's name. A media copy keeps its kind and caption, or its file name, never the media; an empty
 // copy, which the bridge itself sent before upstream filled its quotes, and a kind with no simple form carry none.
 func TestAReplyCarriesItsTargetsQuotedCopy(t *testing.T) {
-	recorded := recordedReply(t, absentTarget)
+	recorded := findRecordedReply(t, absentTarget)
 	quoted := recorded.Message.GetExtendedTextMessage().GetContextInfo().GetQuotedMessage()
-	sender := quotedSender(t, recorded)
+	sender := findQuotedSender(t, recorded)
 	mentioned := types.NewJID("15550100002", types.DefaultUserServer)
 	for name, tc := range map[string]struct {
 		quoted *waE2E.Message
@@ -133,7 +133,7 @@ func TestAReplyCarriesItsTargetsQuotedCopy(t *testing.T) {
 				case tc.want == nil && converted.ReplyToQuote != nil:
 					t.Errorf("carried %+v; want no copy", converted.ReplyToQuote)
 				case tc.want == nil:
-				case !equalJSON(t, converted.ReplyToQuote, tc.want(ghost.Intent.GetMXID())):
+				case !compareJSON(t, converted.ReplyToQuote, tc.want(ghost.Intent.GetMXID())):
 					t.Errorf("the copy is %+v; want %+v", converted.ReplyToQuote, tc.want(ghost.Intent.GetMXID()))
 				}
 			})
@@ -144,7 +144,7 @@ func TestAReplyCarriesItsTargetsQuotedCopy(t *testing.T) {
 // A reply that quotes the user's own message, by their LID as WhatsApp now names its senders, names their login as
 // the target's sender, which bridgev2 resolves to the user: the device knows its own LID's number from pairing.
 func TestAQuoteOfTheUsersOwnMessageNamesTheirLogin(t *testing.T) {
-	recorded := recordedReply(t, absentTarget)
+	recorded := findRecordedReply(t, absentTarget)
 	quoted := recorded.Message.GetExtendedTextMessage().GetContextInfo().GetQuotedMessage()
 	for name, participant := range map[string]types.JID{"by LID": ownLID, "by number": ownPN} {
 		t.Run(name, func(t *testing.T) {
@@ -161,8 +161,8 @@ func TestAQuoteOfTheUsersOwnMessageNamesTheirLogin(t *testing.T) {
 	}
 }
 
-// equalJSON reports whether two contents encode alike, as the core reads them.
-func equalJSON(t *testing.T, got, want *event.MessageEventContent) bool {
+// compareJSON reports whether two contents encode alike, as the core reads them.
+func compareJSON(t *testing.T, got, want *event.MessageEventContent) bool {
 	g, err := json.Marshal(got)
 	if err != nil {
 		t.Fatal(err)

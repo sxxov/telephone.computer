@@ -21,7 +21,7 @@ type connects struct {
 	at    []time.Duration
 }
 
-func (c *connects) handle(evt any) {
+func (c *connects) recordConnected(evt any) {
 	if _, ok := evt.(*events.Connected); ok {
 		c.mu.Lock()
 		defer c.mu.Unlock()
@@ -29,13 +29,13 @@ func (c *connects) handle(evt any) {
 	}
 }
 
-func (c *connects) from(start time.Time) {
+func (c *connects) restartAt(start time.Time) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.start, c.at = start, nil
 }
 
-func (c *connects) times() []time.Duration {
+func (c *connects) listTimes() []time.Duration {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return append([]time.Duration(nil), c.at...)
@@ -66,9 +66,9 @@ func TestWhatsAppsResetReconnectsEveryClientTheLifecycleDidNotDisconnect(t *test
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				server := phone.New(t)
-				ul := linked(t, server)
+				ul := linkAccount(t, server)
 				seen := &connects{}
-				ul.Client.(*connector.WhatsAppClient).Client.AddEventHandler(seen.handle)
+				ul.Client.(*connector.WhatsAppClient).Client.AddEventHandler(seen.recordConnected)
 				if test.before != nil {
 					test.before(ul)
 				}
@@ -80,14 +80,14 @@ func TestWhatsAppsResetReconnectsEveryClientTheLifecycleDidNotDisconnect(t *test
 					}
 				}
 				synctest.Wait()
-				seen.from(time.Now())
+				seen.restartAt(time.Now())
 				ul.Bridge.ResetNetworkConnections()
 				if test.back > 0 {
 					time.Sleep(test.back)
 					server.SetOffline(false)
 				}
 				time.Sleep(time.Hour)
-				if got := seen.times(); !slices.Equal(got, test.want) {
+				if got := seen.listTimes(); !slices.Equal(got, test.want) {
 					t.Errorf("the client connected %v after the reset; want %v", got, test.want)
 				}
 			})

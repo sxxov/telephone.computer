@@ -25,7 +25,7 @@ func TestARenamedPersonRenamesTheirDM(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		testnet := &network.Connector{ID: "testnet",
 			Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return &historian{} }}
-		c := New(nil, nil, &Network{Connector: testnet, Config: config.Bridge()})
+		c := New(nil, nil, &Network{Connector: testnet, Config: config.BuildBridge()})
 		if _, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir()}); err != nil {
 			t.Fatal(err)
 		}

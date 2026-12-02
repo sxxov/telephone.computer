@@ -33,14 +33,14 @@ import (
 // login's next connection, as the recording does. Each app send reaches the connector as the outbox queues it: a
 // pending row, then its message event. The connector sends it through whatsmeow; the fake acknowledges it at its
 // recorded time, and the account's phone opens it; the send's row is then the one row of its message, sent, replying
-// as it did, with no echo of it (sentRow). Each receipt comes back as the server relays it. Each send equals
+// as it did, with no echo of it (checkSentRow). Each receipt comes back as the server relays it. Each send equals
 // its line field for field, and so does each event the client dispatches, but for what sendFields and
 // phone.Compare leave out, with the line's message ids mapped to the replay's (the client draws each id). A
-// media send is a file the app sends as its line records it but for the file's bytes (sentFile).
+// media send is a file the app sends as its line records it but for the file's bytes (stageSentFile).
 // app-send-audio is one audio message, replayed the same way.
 func TestTheConnectorReplaysAppSendsAgainstTheFake(t *testing.T) {
 	for _, name := range []string{"app-sends", "app-send-audio"} {
-		t.Run(name, func(t *testing.T) { replayAppSends(t, recordedCase(t, name)) })
+		t.Run(name, func(t *testing.T) { replayAppSends(t, readRecordedCase(t, name)) })
 	}
 }
 
@@ -57,7 +57,7 @@ func replayAppSends(t *testing.T, entries []replay.RecordingEntry) {
 		if sent := played.server.ListSends(); len(sent) > 0 {
 			t.Errorf("the connector sent %d messages no line records", len(sent))
 		}
-		if rows := chatParts(t, played.started, played.chat); len(rows) != played.rows {
+		if rows := readChatParts(t, played.started, played.chat); len(rows) != played.rows {
 			t.Errorf("the chat ends with %d rows after %d sends", len(rows), played.rows)
 		}
 		if errs := played.started.logged.String(); errs != "" {
@@ -71,7 +71,7 @@ func replayAppSends(t *testing.T, entries []replay.RecordingEntry) {
 // connection.
 func linkAppSends(t *testing.T, entries []replay.RecordingEntry) *appSends {
 	server := phone.New(t)
-	handset := server.AddPhoneWithLID(user, recordedCompanion(t, entries))
+	handset := server.AddPhoneWithLID(user, findRecordedCompanion(t, entries))
 	started := startBridge(t, server)
 	u, err := started.br.GetUserByMXID(t.Context(), bridge.UserID)
 	if err != nil {
@@ -81,11 +81,11 @@ func linkAppSends(t *testing.T, entries []replay.RecordingEntry) *appSends {
 	if err != nil {
 		t.Fatal(err)
 	}
-	step := byCode(nil)(t, login, handset)
+	step := linkByCode(nil)(t, login, handset)
 	synctest.Wait()
 	played := &appSends{t: t, server: server, started: started, login: step.CompleteParams.UserLogin,
 		ids: map[types.MessageID]types.MessageID{}, messages: map[types.MessageID]*database.Message{}}
-	played.openOwnChat(firstSend(t, entries).Response.Chat)
+	played.openOwnChat(findFirstSend(t, entries).Response.Chat)
 	client := played.login.Client.(*connector.WhatsAppClient)
 	client.Disconnect()
 	synctest.Wait()
@@ -96,8 +96,8 @@ func linkAppSends(t *testing.T, entries []replay.RecordingEntry) *appSends {
 	return played
 }
 
-// recordedCase is the named seed case's lines.
-func recordedCase(t *testing.T, name string) []replay.RecordingEntry {
+// readRecordedCase reads the named seed case's lines.
+func readRecordedCase(t *testing.T, name string) []replay.RecordingEntry {
 	entries, err := replay.ReadRecording(bytes.NewReader(recordings.ReadCase(t, "whatsapp", name)))
 	if err != nil {
 		t.Fatal(err)
@@ -105,8 +105,8 @@ func recordedCase(t *testing.T, name string) []replay.RecordingEntry {
 	return entries
 }
 
-// firstSend is the case's first send line.
-func firstSend(t *testing.T, entries []replay.RecordingEntry) *replay.SendResult {
+// findFirstSend finds the case's first send line.
+func findFirstSend(t *testing.T, entries []replay.RecordingEntry) *replay.SendResult {
 	for _, entry := range entries {
 		if send, ok := entry.Decoded.(*replay.SendResult); ok {
 			return send
@@ -116,9 +116,9 @@ func firstSend(t *testing.T, entries []replay.RecordingEntry) *replay.SendResult
 	return nil
 }
 
-// recordedCompanion is the recording client's own LID, with its device, as its first send names it.
-func recordedCompanion(t *testing.T, entries []replay.RecordingEntry) types.JID {
-	if sender := firstSend(t, entries).Response.Sender; sender.Server == types.HiddenUserServer {
+// findRecordedCompanion returns the recording client's own LID, with its device, as its first send names it.
+func findRecordedCompanion(t *testing.T, entries []replay.RecordingEntry) types.JID {
+	if sender := findFirstSend(t, entries).Response.Sender; sender.Server == types.HiddenUserServer {
 		return sender
 	}
 	t.Fatal("the case's first send is not by the client's LID")
@@ -159,11 +159,11 @@ func openChat(t *testing.T, started started, login *bridgev2.UserLogin, chat typ
 	if err != nil {
 		t.Fatalf("opening the chat: %v", err)
 	}
-	return portal, chatID(t, started, login, chat)
+	return portal, findChatID(t, started, login, chat)
 }
 
-// chatID is the id of the core's chat of the login's chat.
-func chatID(t *testing.T, started started, login *bridgev2.UserLogin, chat types.JID) int64 {
+// findChatID returns the id of the core's chat of the login's chat.
+func findChatID(t *testing.T, started started, login *bridgev2.UserLogin, chat types.JID) int64 {
 	var row coredb.Chat
 	if err := started.store.Read(t.Context(), func(q *coredb.Queries) error {
 		var err error
@@ -189,11 +189,11 @@ func (a *appSends) serve(entry replay.RecordingEntry) {
 		// The greeting before it ends with the offline sync.
 		a.take(entry, line)
 	case *events.Receipt:
-		a.receipt(entry, line)
+		a.dispatchReceipt(entry, line)
 	case *replay.SendResult:
 		a.send(entry, line)
 	case *replay.MatrixResult:
-		a.matrix(entry, line)
+		a.sendFromApp(entry, line)
 	default:
 		a.t.Fatalf("line %d: the fake cannot serve a %s %s", entry.Seq, entry.Kind, entry.Type)
 	}
@@ -210,9 +210,9 @@ func (a *appSends) take(entry replay.RecordingEntry, want any) {
 	}
 }
 
-// receipt has the fake relay line, about the replay's messages, and the client dispatch it. A receipt is the one line
-// that names a reaction's id, so an id no send line recorded is the last send whose line records none.
-func (a *appSends) receipt(entry replay.RecordingEntry, line *events.Receipt) {
+// dispatchReceipt has the fake relay line, about the replay's messages, and the client dispatch it. A receipt is the
+// one line that names a reaction's id, so an id no send line recorded is the last send whose line records none.
+func (a *appSends) dispatchReceipt(entry replay.RecordingEntry, line *events.Receipt) {
 	mapped := *line
 	mapped.MessageIDs = make([]types.MessageID, len(line.MessageIDs))
 	for i, recorded := range line.MessageIDs {
@@ -237,7 +237,7 @@ func (a *appSends) send(entry replay.RecordingEntry, line *replay.SendResult) {
 	}
 	text := bridge.OutboxText{Body: line.Message.GetConversation() + line.Message.GetExtendedTextMessage().GetText(),
 		At: time.Now()}
-	if file, caption := sentFile(a.t, a.started.media, line.Message); file != nil {
+	if file, caption := stageSentFile(a.t, a.started.media, line.Message); file != nil {
 		text.Body, text.File = caption, file
 	}
 	var target *database.Message
@@ -246,7 +246,7 @@ func (a *appSends) send(entry replay.RecordingEntry, line *replay.SendResult) {
 		if target, ok = a.messages[quoted]; !ok {
 			a.t.Fatalf("line %d: a reply to a message no line sent", entry.Seq)
 		}
-		text.ReplyTo = partOf(target)
+		text.ReplyTo = formatOutboxPart(target)
 	}
 	a.server.AnswerSend(line.Response.Timestamp)
 	rowid, err := a.started.matrix.SendViaOutbox(a.t.Context(), a.chat, text)
@@ -254,7 +254,7 @@ func (a *appSends) send(entry replay.RecordingEntry, line *replay.SendResult) {
 	if err != nil {
 		a.t.Fatalf("line %d: bridgev2 took no send: %v", entry.Seq, err)
 	}
-	sent := a.sentOne(entry)
+	sent := a.findSentOne(entry)
 	a.ids[line.Response.ID] = sent.ID
 	if want, got := sendFields(line.Message, a.ids), sendFields(sent.Message, nil); sent.To != line.To ||
 		!proto.Equal(want, got) {
@@ -263,16 +263,16 @@ func (a *appSends) send(entry replay.RecordingEntry, line *replay.SendResult) {
 	if want, got := clearUpload(proto.CloneOf(line.Message)), clearUpload(proto.CloneOf(sent.Message)); got != want {
 		a.t.Errorf("line %d: the connector sent a thumbnail %t, want %t", entry.Seq, got, want)
 	}
-	a.kept(entry, line.Response, sent.ID)
-	a.sentRow(entry, rowid, a.messages[line.Response.ID], target)
+	a.checkKept(entry, line.Response, sent.ID)
+	a.checkSentRow(entry, rowid, a.messages[line.Response.ID], target)
 	a.last = line.Response.ID
 }
 
-// kept checks the connector kept the send as WhatsApp answered it, response with the replay's id: bridgev2's message
-// for it names its chat, its sender and their device, and its time. Of the response's fields, left out: DebugTimings,
-// which time the replay's run; and ServerID, which WhatsApp gives a newsletter's message alone and the connector
-// keeps none of.
-func (a *appSends) kept(entry replay.RecordingEntry, response whatsmeow.SendResponse, replayed types.MessageID) {
+// checkKept checks the connector kept the send as WhatsApp answered it, response with the replay's id: bridgev2's
+// message for it names its chat, its sender and their device, and its time. Of the response's fields, left out:
+// DebugTimings, which time the replay's run; and ServerID, which WhatsApp gives a newsletter's message alone and the
+// connector keeps none of.
+func (a *appSends) checkKept(entry replay.RecordingEntry, response whatsmeow.SendResponse, replayed types.MessageID) {
 	message, err := a.started.br.DB.Message.GetFirstPartByID(a.t.Context(), a.login.ID,
 		waid.MakeMessageID(response.Chat, response.Sender, replayed))
 	if err != nil || message == nil {
@@ -287,10 +287,10 @@ func (a *appSends) kept(entry replay.RecordingEntry, response whatsmeow.SendResp
 	a.messages[response.ID] = message
 }
 
-// matrix has the app send what a MatrixResult line names, which the case recorded no more of, through the outbox's
+// sendFromApp has the app send what a MatrixResult line names, which the case recorded no more of, through the outbox's
 // door: a reaction to the last served send, or the removal of the app's reaction to it. The connector handles it as
 // the line says, and the account's phone opens the reaction it sent.
-func (a *appSends) matrix(entry replay.RecordingEntry, line *replay.MatrixResult) {
+func (a *appSends) sendFromApp(entry replay.RecordingEntry, line *replay.MatrixResult) {
 	const reacted = "👍"
 	var emoji string
 	var err error
@@ -299,14 +299,14 @@ func (a *appSends) matrix(entry replay.RecordingEntry, line *replay.MatrixResult
 	switch line.Event {
 	case "matrixreaction":
 		emoji = reacted
-		err = a.started.matrix.ReactViaOutbox(a.t.Context(), a.chat, partOf(target), emoji, now)
+		err = a.started.matrix.ReactViaOutbox(a.t.Context(), a.chat, formatOutboxPart(target), emoji, now)
 	case "matrixreactionremove":
 		// The app names the reaction by what its row holds.
-		rows := a.reactions()
+		rows := a.listReactions()
 		if len(rows) != 1 {
 			a.t.Fatalf("line %d: the chat holds %d reactions to take back, want the app's one", entry.Seq, len(rows))
 		}
-		err = a.started.matrix.UnreactViaOutbox(a.t.Context(), a.chat, bridge.OutboxReaction{To: partOf(target),
+		err = a.started.matrix.UnreactViaOutbox(a.t.Context(), a.chat, bridge.OutboxReaction{To: formatOutboxPart(target),
 			Sender: rows[0].Sender, EmojiID: rows[0].EmojiID}, now)
 	default:
 		a.t.Fatalf("line %d: the fake cannot serve a Matrix %s", entry.Seq, line.Event)
@@ -322,14 +322,14 @@ func (a *appSends) matrix(entry replay.RecordingEntry, line *replay.MatrixResult
 		want = []coredb.Reaction{{ChatID: a.chat, SourceID: string(target.ID),
 			Sender: string(waid.MakeUserID(a.client.GetLID())), Emoji: emoji, Ts: now.UnixMilli()}}
 	}
-	if got := a.reactions(); !reflect.DeepEqual(got, want) {
+	if got := a.listReactions(); !reflect.DeepEqual(got, want) {
 		a.t.Errorf("line %d: the chat holds reactions %+v, want %+v", entry.Seq, got, want)
 	}
 	if reactions, err := a.started.br.DB.Reaction.GetAllToMessage(a.t.Context(), a.login.ID, target.ID); err != nil ||
 		len(reactions) > 1 || emoji != "" && len(reactions) != 1 {
 		a.t.Fatalf("line %d: bridgev2 keeps %d reactions to the message, %v", entry.Seq, len(reactions), err)
 	}
-	sent := a.sentOne(entry)
+	sent := a.findSentOne(entry)
 	a.unnamed = sent.ID
 	reaction := sent.Message.GetReactionMessage()
 	if sent.Type != "reaction" || reaction.GetText() != emoji || reaction.GetKey().GetID() != a.ids[a.last] {
@@ -338,11 +338,11 @@ func (a *appSends) matrix(entry replay.RecordingEntry, line *replay.MatrixResult
 	}
 }
 
-// sentRow checks the row the outbox wrote as rowid for the send bridgev2 keeps as message, a reply to replyTo or to
-// none, once the network acknowledged it: it is sent, under the network's ids, and replies as the send did. The chat
-// holds no other row of the message, and no row but the served sends': WhatsApp echoes no send to the device that
-// sent it, and the connector made no row of one.
-func (a *appSends) sentRow(entry replay.RecordingEntry, rowid int64, message, replyTo *database.Message) {
+// checkSentRow checks the row the outbox wrote as rowid for the send bridgev2 keeps as message, a reply to replyTo or
+// to none, once the network acknowledged it: it is sent, under the network's ids, and replies as the send did. The chat
+// holds no other row of the message, and no row but the served sends': WhatsApp echoes no send to the device that sent
+// it, and the connector made no row of one.
+func (a *appSends) checkSentRow(entry replay.RecordingEntry, rowid int64, message, replyTo *database.Message) {
 	var parts []coredb.Message
 	err := a.started.store.Read(a.t.Context(), func(q *coredb.Queries) error {
 		var err error
@@ -384,8 +384,8 @@ func (a *appSends) sentRow(entry replay.RecordingEntry, rowid int64, message, re
 	a.t.Errorf("line %d: the outbox kept no row of the send", entry.Seq)
 }
 
-// reactions are the reaction rows of the core's chat.
-func (a *appSends) reactions() []coredb.Reaction {
+// listReactions lists the reaction rows of the core's chat.
+func (a *appSends) listReactions() []coredb.Reaction {
 	var rows []coredb.Reaction
 	if err := a.started.store.Read(a.t.Context(), func(q *coredb.Queries) error {
 		var err error
@@ -397,13 +397,13 @@ func (a *appSends) reactions() []coredb.Reaction {
 	return rows
 }
 
-// partOf is the part bridgev2 keeps as message, as the outbox names a part.
-func partOf(message *database.Message) bridge.OutboxPart {
+// formatOutboxPart returns the part bridgev2 keeps as message, as the outbox names a part.
+func formatOutboxPart(message *database.Message) bridge.OutboxPart {
 	return bridge.OutboxPart{Message: string(message.ID), Part: string(message.PartID)}
 }
 
-// sentOne is the one message the connector sent for entry.
-func (a *appSends) sentOne(entry replay.RecordingEntry) phone.Send {
+// findSentOne finds the one message the connector sent for entry.
+func (a *appSends) findSentOne(entry replay.RecordingEntry) phone.Send {
 	sent := a.server.ListSends()
 	if len(sent) != 1 || sent[0].Message == nil {
 		a.t.Fatalf("line %d: the connector sent %d messages the phone opened, want 1", entry.Seq, len(sent))

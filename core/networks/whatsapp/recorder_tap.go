@@ -64,7 +64,7 @@ var taps = struct {
 }{byConnector: map[*wa.WhatsAppConnector]*RecorderTap{}}
 
 func init() {
-	wa.NewMC = newRecorderMC
+	wa.NewMC = makeRecorderHook
 }
 
 // RecorderTap is one recording of a connector's clients.
@@ -74,9 +74,9 @@ type RecorderTap struct {
 	failures  atomic.Int64
 }
 
-// StartRecorderTap starts recording connector's clients into out: each event whatsmeow dispatches to them and the connector's
-// result for each Matrix event, scrubbed under the recording's own key, which is random and never written, so no
-// mapping can be reversed or linked to another recording. The connector calls the hook as a client connects, so a
+// StartRecorderTap starts recording connector's clients into out: each event whatsmeow dispatches to them and the
+// connector's result for each Matrix event, scrubbed under the recording's own key, which is random and never written,
+// so no mapping can be reversed or linked to another recording. The connector calls the hook as a client connects, so a
 // client is recorded from its next connection: record before the logins connect. A connector records once at a time.
 func StartRecorderTap(connector *wa.WhatsAppConnector, out io.Writer) (*RecorderTap, error) {
 	key := make([]byte, keySize)
@@ -133,12 +133,12 @@ func (tap *RecorderTap) observe(kind string, value any, call func()) {
 	returned = true
 }
 
-// newRecorderMC is connector.NewMC, which the connector calls as each client connects, with that client, its own
-// *WhatsAppClient: a client of a connector that records gets a capture of that recording, and any other client a hook
-// that does nothing. Neither ever calls the client's MSend or MSave. The connector calls it on each Connect, and only
-// with a whatsmeow client (Connect returns before without one), so the capture keeps the client that connects: the
+// makeRecorderHook returns connector.NewMC, which the connector calls as each client connects, with that client, its
+// own *WhatsAppClient: a client of a connector that records gets a capture of that recording, and any other client a
+// hook that does nothing. Neither ever calls the client's MSend or MSave. The connector calls it on each Connect, and
+// only with a whatsmeow client (Connect returns before without one), so the capture keeps the client that connects: the
 // connector may clear its field later, on a logout, while the client's dispatch still runs.
-func newRecorderMC(_ json.RawMessage, client mcClient) mcHook {
+func makeRecorderHook(_ json.RawMessage, client mcClient) mcHook {
 	login := client.(*wa.WhatsAppClient)
 	taps.Lock()
 	tap := taps.byConnector[login.Main]
@@ -195,7 +195,7 @@ func (c capture) recordHistoryChunk(notice *waE2E.HistorySyncNotification) {
 	blob, err := c.client.Download(ctx, notice)
 	if err == nil {
 		var history *events.HistorySync
-		if history, err = decodedChunk(blob, notice); err == nil {
+		if history, err = decodeChunk(blob, notice); err == nil {
 			c.tap.record(replay.KindHistoryChunk, history)
 			return
 		}
@@ -203,8 +203,8 @@ func (c capture) recordHistoryChunk(notice *waE2E.HistorySyncNotification) {
 	c.tap.record(replay.KindHistoryChunk, &replay.Failure{Of: replay.KindHistoryChunk, Error: replay.ClassifyError(err)})
 }
 
-// decodedChunk is a fetched chunk as whatsmeow would dispatch it, with the notification that named it.
-func decodedChunk(blob []byte, notice *waE2E.HistorySyncNotification) (*events.HistorySync, error) {
+// decodeChunk returns a fetched chunk as whatsmeow would dispatch it, with the notification that named it.
+func decodeChunk(blob []byte, notice *waE2E.HistorySyncNotification) (*events.HistorySync, error) {
 	history, err := replay.DecodeHistory(blob)
 	if err != nil {
 		return nil, err
@@ -216,16 +216,16 @@ func decodedChunk(blob []byte, notice *waE2E.HistorySyncNotification) (*events.H
 // is ours, not WhatsApp's.
 func (c capture) OnMatrixEvent(event any, _ time.Duration, err error) {
 	c.tap.observe(replay.KindMatrixResult, (*replay.MatrixResult)(nil), func() {
-		c.tap.record(replay.KindMatrixResult, &replay.MatrixResult{Event: matrixEventName(event), Error: replay.ClassifyError(err)})
+		c.tap.record(replay.KindMatrixResult, &replay.MatrixResult{Event: formatMatrixEventName(event), Error: replay.ClassifyError(err)})
 	})
 }
 
-// matrixEventName names a Matrix event's type in lower case, without its package ("matrixmessage"). bridgev2 declares
-// some events as aliases of one generic type (MatrixRoomMeta, MatrixEventBase), whose name they would share, so each
-// of those is named by its alias. With its type arguments a name would be no kept token (core/replay's tokenForm and
-// maxToken), and the scrub would rewrite it as text. A generic event bridgev2 adds after a bump is named by its generic
-// type until it is listed here.
-func matrixEventName(event any) string {
+// formatMatrixEventName names a Matrix event's type in lower case, without its package ("matrixmessage"). bridgev2
+// declares some events as aliases of one generic type (MatrixRoomMeta, MatrixEventBase), whose name they would share,
+// so each of those is named by its alias. With its type arguments a name would be no kept token (core/replay's
+// tokenForm and maxToken), and the scrub would rewrite it as text. A generic event bridgev2 adds after a bump is named
+// by its generic type until it is listed here.
+func formatMatrixEventName(event any) string {
 	switch event.(type) {
 	case *bridgev2.MatrixRoomName:
 		return "matrixroomname"

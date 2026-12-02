@@ -321,6 +321,21 @@ analyzers:
       - name: BotIntent
         path: core/harness/network/network.go
         why: the harness's do-nothing Matrix side answers the same upstream call (owner, 2026-11-23)
+      - name: OnMatrixEvent
+        path: core/networks/whatsapp/recorder_tap.go
+        why: the WhatsApp connector calls its metrics hook through upstream's unexported mClient (mautrix-whatsapp's
+          pkg/connector/mclient.go), so the name is upstream's (owner: a name upstream calls is kept)
+      - name: OnWhatsAppEvent
+        path: core/networks/whatsapp/recorder_tap.go
+        why: the same upstream mClient's other method, which the connector calls (owner: a name upstream calls is kept)
+      - name: MSend
+        path: core/networks/whatsapp/recorder_tap.go
+        why: the connector calls its client through upstream's unexported mWAClient (mautrix-whatsapp's
+          pkg/connector/mclient.go), so the name is upstream's (owner: a name upstream calls is kept)
+      - name: MSave
+        path: core/networks/whatsapp/recorder_tap.go
+        why: the same upstream mWAClient's other method, which the connector calls (owner: a name upstream calls is
+          kept)
 
   # The layers hold the modules that ship or run paid calls; tools may import any module, as they never ship.
   layers:

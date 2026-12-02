@@ -25,11 +25,11 @@ const Displayname = `{{if .FullName}}{{.FullName}}` +
 	`{{else if .PushName}}~{{.PushName}}` +
 	`{{else}}{{or .RedactedPhone "Unknown user"}}{{end}}`
 
-// Network is upstream's example config for the connector, with the device's name, how people are named, and the tags
-// the Matrix side reads pins and archives by set explicitly (RFC §5.3). A chat's older history than the phone sent
-// comes by on-demand requests to the phone (backwards_on_demand), which only a chat's own backfill sends (Bridge).
+// BuildNetwork returns upstream's example config for the connector, with the device's name, how people are named, and
+// the tags the Matrix side reads pins and archives by set explicitly (RFC §5.3). A chat's older history than the phone
+// sent comes by on-demand requests to the phone (backwards_on_demand), which only a chat's own backfill sends (Bridge).
 // Account-wide full sync stays off by default, as C130 has it.
-func Network() connector.Config {
+func BuildNetwork() connector.Config {
 	var network connector.Config
 	if err := yaml.Unmarshal([]byte(connector.ExampleConfig), &network); err != nil {
 		panic(err) // upstream's own example; a test parses it too
@@ -59,7 +59,7 @@ const (
 	QueueUncapped = -1
 )
 
-// Bridge is bridgev2's config for the WhatsApp bridge: what the core's Matrix side needs of every bridge
+// BuildBridge returns bridgev2's config for the WhatsApp bridge: what the core's Matrix side needs of every bridge
 // (bridge.BuildConfig), and what WhatsApp adds. bridgev2 reads it as given, with no defaults filled in;
 // testdata/upstream.diff shows every value that differs from upstream's example.
 //
@@ -68,7 +68,7 @@ const (
 //     catch-up limits, through all the phone sent. It never asks the phone for more (queue.manual): only a chat's own
 //     backfill, bridgev2's ManualBackfill, does, one on-demand request each, so full sync is per chat (RFC §5.3).
 //   - unknown_error_auto_reconnect stays unset, so bridgev2 never reconnects behind the lifecycle (RFC §5.6).
-func Bridge() *bridgeconfig.BridgeConfig {
+func BuildBridge() *bridgeconfig.BridgeConfig {
 	config := bridge.BuildConfig()
 	config.PrivateChatPortalMeta = true
 	config.Backfill.MaxCatchupMessages = MaxCatchupMessages

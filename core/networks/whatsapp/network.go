@@ -13,12 +13,12 @@ import (
 )
 
 // New is WhatsApp as the core's network: mautrix-whatsapp's connector and the bridge under the config package's
-// configs, the liveness probe, and what the phone has handed over of each chat's history (history); its clients dial
-// as bridgev2's default does (bridge.Connector). Its connector is the only one the core builds a WhatsApp bridge over, so no
-// WhatsApp bridge exists without libsignal's logger routed to the core's (whatsApp.Init).
+// configs, the liveness probe, and what the phone has handed over of each chat's history (history); its clients dial as
+// bridgev2's default does (bridge.Connector). Its connector is the only one the core builds a WhatsApp bridge over, so
+// no WhatsApp bridge exists without libsignal's logger routed to the core's (whatsApp.Init).
 func New() *core.Network {
-	network := &connector.WhatsAppConnector{Config: config.Network()}
-	return &core.Network{Connector: whatsApp{network}, Config: config.Bridge(), Probe: probe, History: history}
+	network := &connector.WhatsAppConnector{Config: config.BuildNetwork()}
+	return &core.Network{Connector: whatsApp{network}, Config: config.BuildBridge(), Probe: probe, History: history}
 }
 
 // whatsApp is mautrix-whatsapp's connector, whose Init first routes libsignal's process-wide logger to the bridge's,

@@ -17,9 +17,9 @@ import (
 // probeDeadline is the lifecycle's bound on a probe (RFC §5.6), which the case gives it as its context's deadline.
 const probeDeadline = 3 * time.Second
 
-// linked starts bridgev2 over the product's WhatsApp network and the fake, and links the account by pairing code,
+// linkAccount starts bridgev2 over the product's WhatsApp network and the fake, and links the account by pairing code,
 // returning its login once connected.
-func linked(t *testing.T, server *phone.Server) *bridgev2.UserLogin {
+func linkAccount(t *testing.T, server *phone.Server) *bridgev2.UserLogin {
 	handset := server.AddPhone(user)
 	started := startBridge(t, server)
 	u, err := started.br.GetUserByMXID(t.Context(), bridge.UserID)
@@ -30,7 +30,7 @@ func linked(t *testing.T, server *phone.Server) *bridgev2.UserLogin {
 	if err != nil {
 		t.Fatal(err)
 	}
-	step := byCode(nil)(t, login, handset)
+	step := linkByCode(nil)(t, login, handset)
 	if step.Type != bridgev2.LoginStepTypeComplete {
 		t.Fatalf("the login ended with %+v; want it complete", step)
 	}
@@ -57,7 +57,7 @@ func TestTheProbeIsAKeepaliveRoundTrip(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				server := phone.New(t)
-				ul := linked(t, server)
+				ul := linkAccount(t, server)
 				test.before(server, ul)
 				synctest.Wait()
 				ctx, cancel := context.WithTimeout(t.Context(), probeDeadline)

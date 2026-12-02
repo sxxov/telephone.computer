@@ -27,7 +27,7 @@ import (
 // has none of, are left out.
 func TestTheConfigDiffersFromUpstreamsExampleAsTheGoldenShows(t *testing.T) {
 	name := (&connector.WhatsAppConnector{}).GetName()
-	example := template.Must(template.New("example").Delims("$<<", ">>").Parse(bridgeExample(t)))
+	example := template.Must(template.New("example").Delims("$<<", ">>").Parse(readBridgeExample(t)))
 	var rendered strings.Builder
 	if err := example.Execute(&rendered, name); err != nil {
 		t.Fatal(err)
@@ -42,13 +42,13 @@ func TestTheConfigDiffersFromUpstreamsExampleAsTheGoldenShows(t *testing.T) {
 		t.Fatal(err)
 	}
 	was := flatten(t, map[string]any{"bridge": upstream.Bridge, "network": upstreamNetwork})
-	is := flatten(t, map[string]any{"bridge": config.Bridge(), "network": config.Network()})
+	is := flatten(t, map[string]any{"bridge": config.BuildBridge(), "network": config.BuildNetwork()})
 	var diff strings.Builder
 	keys := maps.Clone(was)
 	maps.Copy(keys, is)
 	for _, key := range slices.Sorted(maps.Keys(keys)) {
 		if was[key] != is[key] {
-			fmt.Fprintf(&diff, "%s: %s -> %s\n", key, value(was, key), value(is, key))
+			fmt.Fprintf(&diff, "%s: %s -> %s\n", key, readValue(was, key), readValue(is, key))
 		}
 	}
 	golden.Check(t, "testdata/upstream.diff", []byte(diff.String()))
@@ -83,18 +83,18 @@ func flatten(t *testing.T, config map[string]any) map[string]string {
 	return flat
 }
 
-// value is config's value at key, or "(unset)" when it has none there.
-func value(config map[string]string, key string) string {
+// readValue returns config's value at key, or "(unset)" when it has none there.
+func readValue(config map[string]string, key string) string {
 	if v, ok := config[key]; ok {
 		return v
 	}
 	return "(unset)"
 }
 
-// bridgeExample is bridgev2's example config, a template of the network's name, from the mautrix-go the test was
-// built with: core/go.mod's copy of it while a patch is carried (§5.3), else the module cache's. mxmain, which embeds
-// it, needs libolm's C, which the core never builds.
-func bridgeExample(t *testing.T) string {
+// readBridgeExample returns bridgev2's example config, a template of the network's name, from the mautrix-go the test
+// was built with: core/go.mod's copy of it while a patch is carried (§5.3), else the module cache's. mxmain, which
+// embeds it, needs libolm's C, which the core never builds.
+func readBridgeExample(t *testing.T) string {
 	const module = "maunium.net/go/mautrix"
 	info, _ := debug.ReadBuildInfo()
 	var dir string
@@ -118,7 +118,7 @@ func bridgeExample(t *testing.T) string {
 // People are named as CH-2 says WhatsApp names them, the saved name first, through upstream's own formatting.
 func TestAPersonIsNamedAsWhatsAppNamesThem(t *testing.T) {
 	t.Parallel()
-	network := config.Network()
+	network := config.BuildNetwork()
 	number := types.NewJID("15550000002", types.DefaultUserServer)
 	hidden := types.NewJID("100000000000002", types.HiddenUserServer)
 	for name, tc := range map[string]struct {

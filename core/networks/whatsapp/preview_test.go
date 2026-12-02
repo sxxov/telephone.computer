@@ -19,8 +19,8 @@ import (
 // phoneBudget is the least memory the core runs in on a phone: the iOS notification extension's limit, about 24 MB.
 const phoneBudget = 24 << 20
 
-// encodedPNG is a PNG of width by height pixels.
-func encodedPNG(t *testing.T, width, height int) []byte {
+// encodePNG returns a PNG of width by height pixels.
+func encodePNG(t *testing.T, width, height int) []byte {
 	var buf bytes.Buffer
 	if err := png.Encode(&buf, image.NewNRGBA(image.Rect(0, 0, width, height))); err != nil {
 		t.Fatal(err)
@@ -28,9 +28,10 @@ func encodedPNG(t *testing.T, width, height int) []byte {
 	return buf.Bytes()
 }
 
-// declaringPNG is a PNG of one pixel whose header declares it width by height, as a contact's hostile thumbnail can.
-func declaringPNG(t *testing.T, width, height uint32) []byte {
-	b := encodedPNG(t, 1, 1)
+// buildDeclaringPNG returns a PNG of one pixel whose header declares it width by height, as a contact's hostile
+// thumbnail can.
+func buildDeclaringPNG(t *testing.T, width, height uint32) []byte {
+	b := encodePNG(t, 1, 1)
 	// The signature (8 bytes), then IHDR: its length (4), type (4), width (4) and height (4), ..., and its CRC at 29.
 	binary.BigEndian.PutUint32(b[16:], width)
 	binary.BigEndian.PutUint32(b[20:], height)
@@ -38,15 +39,15 @@ func declaringPNG(t *testing.T, width, height uint32) []byte {
 	return b
 }
 
-// heapAllocated is the bytes the process has allocated on the heap so far.
-func heapAllocated() uint64 {
+// measureHeap measures the bytes the process has allocated on the heap so far.
+func measureHeap() uint64 {
 	sample := []metrics.Sample{{Name: "/gc/heap/allocs:bytes"}}
 	metrics.Read(sample)
 	return sample[0].Value.Uint64()
 }
 
-// declaringJPEG is a JPEG of one pixel whose frame header declares it width by height.
-func declaringJPEG(t *testing.T, width, height uint16) []byte {
+// buildDeclaringJPEG returns a JPEG of one pixel whose frame header declares it width by height.
+func buildDeclaringJPEG(t *testing.T, width, height uint16) []byte {
 	var buf bytes.Buffer
 	if err := jpeg.Encode(&buf, image.NewNRGBA(image.Rect(0, 0, 1, 1)), nil); err != nil {
 		t.Fatal(err)
@@ -66,17 +67,17 @@ func declaringJPEG(t *testing.T, width, height uint16) []byte {
 // thumbnail's header, and within the phone's memory however large a size that header declares. Each case is the
 // phone-sends case's recorded reply, given a link preview with that thumbnail.
 func TestALinkPreviewsThumbnailSizeTakesBoundedMemory(t *testing.T) {
-	recorded := recordedReply(t, absentTarget)
+	recorded := findRecordedReply(t, absentTarget)
 	quoted := recorded.Message.GetExtendedTextMessage().GetContextInfo().GetQuotedMessage()
 	for name, tc := range map[string]struct {
 		thumbnail     []byte
 		width, height event.IntOrString
 	}{
-		"a thumbnail": {thumbnail: encodedPNG(t, 2, 1), width: 2, height: 1},
+		"a thumbnail": {thumbnail: encodePNG(t, 2, 1), width: 2, height: 1},
 		// Decoding its pixels would take 256 MiB, ten times the budget, for 75 bytes.
-		"a PNG declaring 8192x8192": {thumbnail: declaringPNG(t, 8192, 8192), width: 8192, height: 8192},
+		"a PNG declaring 8192x8192": {thumbnail: buildDeclaringPNG(t, 8192, 8192), width: 8192, height: 8192},
 		// Decoding its pixels would take 96 MiB.
-		"a JPEG declaring 8192x8192": {thumbnail: declaringJPEG(t, 8192, 8192), width: 8192, height: 8192},
+		"a JPEG declaring 8192x8192": {thumbnail: buildDeclaringJPEG(t, 8192, 8192), width: 8192, height: 8192},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -89,9 +90,9 @@ func TestALinkPreviewsThumbnailSizeTakesBoundedMemory(t *testing.T) {
 				withPreview.Message = msg
 				r := convertReply(t, &withPreview, quoted, "")
 				// Not parallel, so no other test's allocations join the count.
-				before := heapAllocated()
+				before := measureHeap()
 				converted := r.convert(t).Parts
-				if allocated := heapAllocated() - before; allocated > phoneBudget {
+				if allocated := measureHeap() - before; allocated > phoneBudget {
 					t.Errorf("converting the preview allocated %d MiB; want at most the phone's %d MiB",
 						allocated>>20, phoneBudget>>20)
 				}

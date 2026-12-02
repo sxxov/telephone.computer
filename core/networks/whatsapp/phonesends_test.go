@@ -21,7 +21,7 @@ import (
 // sender, as WhatsApp names the user there. The chat is made as the first text arrives in it, as bridgev2 makes a
 // chat it has no portal of.
 func TestTheConnectorKeepsPhoneSendsByLID(t *testing.T) {
-	entries := recordedCase(t, "phone-sends")
+	entries := readRecordedCase(t, "phone-sends")
 	var texts []*events.Message
 	for _, entry := range entries {
 		if message, ok := entry.Decoded.(*events.Message); ok && message.Message.GetReactionMessage() == nil {
@@ -34,7 +34,7 @@ func TestTheConnectorKeepsPhoneSendsByLID(t *testing.T) {
 	own := texts[0].Info.Chat
 	synctest.Test(t, func(t *testing.T) {
 		server := phone.New(t)
-		handset := server.AddPhoneWithLID(user, recordedCompanion(t, entries))
+		handset := server.AddPhoneWithLID(user, findRecordedCompanion(t, entries))
 		started := startBridge(t, server)
 		ctx := t.Context()
 		u, err := started.br.GetUserByMXID(ctx, bridge.UserID)
@@ -45,7 +45,7 @@ func TestTheConnectorKeepsPhoneSendsByLID(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		login := byCode(nil)(t, process, handset).CompleteParams.UserLogin
+		login := linkByCode(nil)(t, process, handset).CompleteParams.UserLogin
 		synctest.Wait()
 		client := login.Client.(*connector.WhatsAppClient)
 		if own.User != client.GetLID().User {
@@ -59,9 +59,9 @@ func TestTheConnectorKeepsPhoneSendsByLID(t *testing.T) {
 				synctest.Wait()
 			}
 		}
-		chat := chatID(t, started, login, own)
+		chat := findChatID(t, started, login, own)
 		lid := waid.MakeUserID(client.GetLID())
-		parts := chatParts(t, started, chat)
+		parts := readChatParts(t, started, chat)
 		if len(parts) != len(texts) {
 			t.Fatalf("the account's own chat holds %d rows, want the phone's %d texts", len(parts), len(texts))
 		}
@@ -80,7 +80,7 @@ func TestTheConnectorKeepsPhoneSendsByLID(t *testing.T) {
 			t.Fatalf("bridgev2 took no send: %v", err)
 		}
 		found := false
-		for _, part := range chatParts(t, started, chat) {
+		for _, part := range readChatParts(t, started, chat) {
 			if part.Rowid == rowid {
 				found = true
 				if part.Sender != string(lid) || part.Status != corev1.MessageStatus_MESSAGE_STATUS_SENT {
@@ -97,8 +97,8 @@ func TestTheConnectorKeepsPhoneSendsByLID(t *testing.T) {
 	})
 }
 
-// chatParts are the core's chat's message rows, oldest first.
-func chatParts(t *testing.T, started started, chat int64) []coredb.Message {
+// readChatParts reads the core's chat's message rows, oldest first.
+func readChatParts(t *testing.T, started started, chat int64) []coredb.Message {
 	var parts []coredb.Message
 	if err := started.store.Read(t.Context(), func(q *coredb.Queries) error {
 		var err error

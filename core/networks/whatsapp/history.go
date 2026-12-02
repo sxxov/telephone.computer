@@ -19,14 +19,14 @@ const onDemandWait = time.Hour
 
 // history is what WhatsApp tells of a chat's history (RFC §5.3, §6.4). A full sync's step outlasts mautrix-whatsapp's
 // wait before it asks the phone again, and the backfill queue's longest pass before it takes the backfill.
-var history = bridge.History{Pending: pending,
+var history = bridge.History{Pending: countPending,
 	Step: onDemandWait + config.QueueBatchDelay*time.Second + bridgev2.BackfillQueueMaxEmptyBackoff}
 
-// pending is what the phone has handed over of portal's chat that bridgev2 has not backfilled: the messages
+// countPending returns what the phone has handed over of portal's chat that bridgev2 has not backfilled: the messages
 // mautrix-whatsapp keeps from the phone's history chunks until the backfill queue takes them, those sent before before,
 // and whether the phone keeps older ones still, as mautrix-whatsapp's FetchMessages reads it (MoreOnPhone). WhatsApp
 // gives no count of a chat's messages.
-func pending(ctx context.Context, login *bridgev2.UserLogin, portal *bridgev2.Portal, before time.Time) (int, bool,
+func countPending(ctx context.Context, login *bridgev2.UserLogin, portal *bridgev2.Portal, before time.Time) (int, bool,
 	error) {
 	client, ok := login.Client.(*connector.WhatsAppClient)
 	if !ok {
