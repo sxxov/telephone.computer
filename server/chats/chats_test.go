@@ -1,4 +1,4 @@
-package chats_test
+package chats
 
 import (
 	"bytes"
@@ -19,7 +19,6 @@ import (
 	"connectrpc.com/connect"
 
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
-	"telephone.computer/server/chats"
 	"telephone.computer/server/config"
 	"telephone.computer/server/harness/disk"
 	"telephone.computer/server/harness/endpoint"
@@ -121,7 +120,7 @@ func upload(text string, wait time.Duration, ids ...string) apiv1server.UploadWi
 			SentAt: time.Date(2026, 10, 3, 9, 30+i, 0, 0, time.UTC),
 			Parts:  []apiv1server.WindowPart{{Text: sensitive.NewText(text)}}})
 	}
-	req.WindowKey = chats.DeriveKey(req)
+	req.WindowKey = DeriveKey(req)
 	return req
 }
 
@@ -159,9 +158,9 @@ func (h *host) land(t testing.TB) {
 }
 
 // serve is ChatService over h, booted when h was, asking the model through client and logging to log.
-func (h *host) serve(client *http.Client, log *sink.Writer) *chats.Service {
+func (h *host) serve(client *http.Client, log *sink.Writer) *Service {
 	models := llm.New(client, sensitive.NewSecret("key"), func(context.Context, llm.Usage) {})
-	return chats.New(h.control, h.tenants, h.booted, models, h.copies, logging.New(log))
+	return New(h.control, h.tenants, h.booted, models, h.copies, logging.New(log))
 }
 
 // signIn signs the test user in on a new device, with chat assigned to a paid Personal Space of theirs, and returns
@@ -208,7 +207,7 @@ func (h *host) recordUsage(t testing.TB, messages int64) {
 
 // findPeriodStart finds when the usage period now holds in began, in Unix milliseconds.
 func findPeriodStart() int64 {
-	start, _ := chats.FindAdmitPeriod(time.Now())
+	start, _ := FindAdmitPeriod(time.Now())
 	return start.UnixMilli()
 }
 
@@ -230,7 +229,7 @@ func (h *host) isCommitted(t testing.TB) bool {
 	var at int64
 	if err := h.control.Read(context.Background(), func(tx *sql.Tx) (err error) {
 		at, err = controldb.New(tx).ReadWindowCommitted(context.Background(), controldb.ReadWindowCommittedParams{
-			UserID: user, WindowKey: chats.DeriveKey(upload("", 0))})
+			UserID: user, WindowKey: DeriveKey(upload("", 0))})
 		return err
 	}); err != nil {
 		t.Fatal(err)
@@ -354,12 +353,12 @@ func TestAdmissionRefusesWithWhenToRetry(t *testing.T) {
 		// the bubble's clock is at 2000-01-01, so the period resets 31 days on
 		"past the quota": {
 			used: apiv1.Plan_PLAN_PERSONAL.MonthlyMemorisedMessages() - 1,
-			code: connect.CodeResourceExhausted, why: chats.ErrQuota, after: "2678400",
+			code: connect.CodeResourceExhausted, why: ErrQuota, after: "2678400",
 		},
 		"past the byte budget": {change: func(req *apiv1server.UploadWindowRequest) {
 			req.Messages[1].Parts[0].Media = apiv1server.WindowMedia{Type: "image/png",
 				Data: sensitive.NewMedia(make([]byte, 3*window.MediaBytesMax+1))}
-		}, code: connect.CodeResourceExhausted, why: chats.ErrBusy, after: "5"},
+		}, code: connect.CodeResourceExhausted, why: ErrBusy, after: "5"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -398,14 +397,14 @@ func TestASpendLimitKeepsTheWindow(t *testing.T) {
 				"code": "insufficient_quota", "message": sink.Sentinel}}))), log)
 		res, err := s.UploadWindow(ctx, upload(sink.Sentinel, window.WaitMax))
 		if form, holds := sink.FindSentinel(res.String()); err != nil || holds ||
-			time.Duration(res.GetPending().GetRetryAfterMs())*time.Millisecond != chats.SpendRetry || res.GetSummary() != nil {
+			time.Duration(res.GetPending().GetRetryAfterMs())*time.Millisecond != spendRetry || res.GetSummary() != nil {
 			t.Errorf("UploadWindow = %v, %v, holding the content %s; want pending for %v, without it", res, err, form,
-				chats.SpendRetry)
+				spendRetry)
 		}
 		if used := h.readUsage(t); used != 0 {
 			t.Errorf("the Space funded %d messages, want none", used)
 		}
-		sink.Clean(t, log, sink.FormatLine(slog.LevelWarn, chats.WaitsForSpend)+`,"err"`)
+		sink.Clean(t, log, sink.FormatLine(slog.LevelWarn, WaitsForSpend)+`,"err"`)
 	})
 }
 
@@ -435,7 +434,7 @@ func TestARestartBetweenTheTwoTransactionsAppliesTheReceipt(t *testing.T) {
 		if _, err := s.UploadWindow(ctx, upload("Dinner at Rasa at 7?", 0)); err != nil {
 			t.Fatal(err)
 		}
-		<-log.Watch(sink.FormatLine(slog.LevelError, chats.NotProcessed) + `,"err_class"`)
+		<-log.Watch(sink.FormatLine(slog.LevelError, NotProcessed) + `,"err_class"`)
 	})
 	h := boot(t, dir, bucket)
 	ctx := h.signIn(t)
@@ -475,7 +474,7 @@ func (h *host) hasReceipt(t testing.TB) bool {
 		}
 	}()
 	err = f.Read(ctx, func(tx *sql.Tx) error {
-		_, err := tenantdb.New(tx).ReadReceipt(ctx, chats.DeriveKey(upload("", 0)))
+		_, err := tenantdb.New(tx).ReadReceipt(ctx, DeriveKey(upload("", 0)))
 		return err
 	})
 	if errors.Is(err, sql.ErrNoRows) {

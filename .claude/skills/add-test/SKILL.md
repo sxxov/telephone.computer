@@ -43,7 +43,7 @@ description: Write a test of product code, named for the behaviour and placed by
 ## Reference
 - `core/sync/state_test.go#TestANewStateForgetsWhatItNoLongerAssigns`: L1, a table of cases, the clock and the strict
   stub.
-- `server/chats/races_test.go#TestRacingWindowsOfOneChat`: L4, racing uploads. C21:
+- `server/chats/chats_race_test.go#TestRacingWindowsOfOneChat`: L4, racing uploads. C21:
   `server/chats/chats_test.go#TestASpendLimitKeepsTheWindow`.
 - Code that drives bridgev2, at L1: bridgev2's own Bridge in a test, `core/harness/network/network.go#Start`.
 - The harness: `shared/harness/templates/templates.go#Template` (over `store.OpenControl`),

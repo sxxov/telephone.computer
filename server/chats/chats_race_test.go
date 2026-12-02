@@ -1,4 +1,4 @@
-package chats_test
+package chats
 
 import (
 	"database/sql"
@@ -9,7 +9,6 @@ import (
 	"testing/synctest"
 
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
-	"telephone.computer/server/chats"
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/harness/stub"
 	"telephone.computer/shared/window"
@@ -98,7 +97,7 @@ func TestARestartRecoversAWindowWithOnlyItsTenantCommit(t *testing.T) {
 		if res, err := s.UploadWindow(ctx, upload(dinner, 0)); err != nil || res.GetPending() == nil {
 			t.Errorf("first upload = %v, %v; want pending", res, err)
 		}
-		<-log.Watch(sink.FormatLine(slog.LevelError, chats.NotProcessed) + `,"err_class"`)
+		<-log.Watch(sink.FormatLine(slog.LevelError, NotProcessed) + `,"err_class"`)
 		close(release)
 		writes.Wait()
 		synctest.Wait()

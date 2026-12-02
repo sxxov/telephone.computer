@@ -1,4 +1,4 @@
-package sentry_test
+package sentry
 
 import (
 	"context"
@@ -18,7 +18,6 @@ import (
 	"telephone.computer/server/harness/collector"
 	"telephone.computer/server/harness/endpoint"
 	"telephone.computer/server/replica"
-	"telephone.computer/server/sentry"
 	"telephone.computer/server/store"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
@@ -70,7 +69,7 @@ func TestAFailedCallReachesSentryWithoutItsContent(t *testing.T) {
 				`"logentry":{"formatted":"` + logging.Panicked + `"}`, procedure,
 				`"exception":{"values":[{"type":"*errors.errorString"`,
 				// mise's GOFLAGS passes -trimpath, so a frame's file is its import path
-				`{"function":"telephone.computer/server/sentry_test.TestAFailedCallReachesSentryWithoutItsContent.func`,
+				`{"function":"telephone.computer/server/sentry.TestAFailedCallReachesSentryWithoutItsContent.func`,
 				`"filename":"telephone.computer/server/sentry/sentry_test.go","lineno":`, `"in_app":true}`,
 			}, {`"logentry":{"formatted":"call failed"}`, procedure, `"tags":{"code":"internal"}`}},
 		},
@@ -88,7 +87,7 @@ func TestAFailedCallReachesSentryWithoutItsContent(t *testing.T) {
 			for _, want := range tc.events {
 				events = append(events, answerSent(taken, want...))
 			}
-			reports, err := sentry.New(project, stub.New(t, events...), logging.New(log))
+			reports, err := New(project, stub.New(t, events...), logging.New(log))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -111,15 +110,15 @@ func TestAFailedCallReachesSentryWithoutItsContent(t *testing.T) {
 	}
 }
 
-// A condition logged every minute while it lasts costs one event per sentry.Every: a report like one queued within
-// sentry.Every is dropped, one unlike it is not, and sentry.Every on it is sent again.
+// A condition logged every minute while it lasts costs one event per Every: a report like one queued within
+// Every is dropped, one unlike it is not, and Every on it is sent again.
 func TestAReportLikeOneQueuedWithinEveryIsDropped(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		log := sink.New(t)
 		up := stub.New(t, answerSent(taken, tag("set", store.ControlFile)), answerSent(taken, tag("set", replica.TenantsSet)),
 			answerSent(taken, tag("set", store.ControlFile)))
-		reports, err := sentry.New(project, up, logging.New(log))
+		reports, err := New(project, up, logging.New(log))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -129,7 +128,7 @@ func TestAReportLikeOneQueuedWithinEveryIsDropped(t *testing.T) {
 			time.Sleep(time.Minute)
 		}
 		logger.Error("replica pass failed", logging.Attr.LogSet(replica.TenantsSet))
-		time.Sleep(sentry.Every)
+		time.Sleep(Every)
 		logger.Error("replica pass failed", logging.Attr.LogSet(store.ControlFile))
 		if err := reports.Close(t.Context()); err != nil {
 			t.Fatal(err)
@@ -137,7 +136,7 @@ func TestAReportLikeOneQueuedWithinEveryIsDropped(t *testing.T) {
 	})
 }
 
-// After Sentry answers 429, nothing is sent until the time it names, in seconds or as an HTTP date, or for RetryAfter
+// After Sentry answers 429, nothing is sent until the time it names, in seconds or as an HTTP date, or for retryAfter
 // when it names none, and for Every at most; a 0 asks for no wait. Each report dropped meanwhile, up to the second
 // before, is logged.
 func TestAfterSentryAsksForNoMoreNothingIsSentUntilItsTime(t *testing.T) {
@@ -149,10 +148,10 @@ func TestAfterSentryAsksForNoMoreNothingIsSentUntilItsTime(t *testing.T) {
 	}{
 		"in seconds":      {func(time.Time) string { return strconv.Itoa(int(named.Seconds())) }, named},
 		"as an HTTP date": {func(now time.Time) string { return now.Add(named).UTC().Format(http.TimeFormat) }, named},
-		"no header":       {func(time.Time) string { return "" }, sentry.RetryAfter},
+		"no header":       {func(time.Time) string { return "" }, retryAfter},
 		"0":               {func(time.Time) string { return "0" }, 0},
 		"past Every": {
-			func(time.Time) string { return strconv.Itoa(int((2 * sentry.Every).Seconds())) }, sentry.Every,
+			func(time.Time) string { return strconv.Itoa(int((2 * Every).Seconds())) }, Every,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -166,7 +165,7 @@ func TestAfterSentryAsksForNoMoreNothingIsSentUntilItsTime(t *testing.T) {
 				// The dropped report, were it sent meanwhile, would pass neither exchange's check, which fails the
 				// test.
 				up := stub.New(t, answerSent(limited, tag("set", "refused")), answerSent(taken, tag("set", "sent")))
-				reports, err := sentry.New(project, up, logging.New(log))
+				reports, err := New(project, up, logging.New(log))
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -185,7 +184,7 @@ func TestAfterSentryAsksForNoMoreNothingIsSentUntilItsTime(t *testing.T) {
 				if err := reports.Close(t.Context()); err != nil {
 					t.Fatal(err)
 				}
-				if n := strings.Count(log.String(), `"msg":"`+sentry.NotSent+`"`); n != notSent {
+				if n := strings.Count(log.String(), `"msg":"`+NotSent+`"`); n != notSent {
 					t.Errorf("the log says %d reports were not sent, want %d:\n%s", n, notSent, log)
 				}
 			})
@@ -198,7 +197,7 @@ func TestAfterSentryAsksForNoMoreNothingIsSentUntilItsTime(t *testing.T) {
 func TestWithADSNABuildWithoutTrimpathGetsNoClient(t *testing.T) {
 	t.Parallel()
 	refusal := errors.New("built without -trimpath")
-	reports, err := sentry.StartUntrimmed(project, stub.New(t), logging.New(sink.New(t)), refusal)
+	reports, err := startClient(project, stub.New(t), logging.New(sink.New(t)), func() error { return refusal })
 	if reports != nil || !errors.Is(err, refusal) {
 		t.Errorf("a build without -trimpath got a client: %t, with %v; want none, and %v", reports != nil, err, refusal)
 	}
@@ -208,7 +207,7 @@ func TestWithADSNABuildWithoutTrimpathGetsNoClient(t *testing.T) {
 func TestWithoutADSNNothingIsSent(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		reports, err := sentry.New(config.Reports{}, stub.New(t), logging.New(sink.New(t)))
+		reports, err := New(config.Reports{}, stub.New(t), logging.New(sink.New(t)))
 		if err != nil {
 			t.Fatal(err)
 		}
