@@ -409,6 +409,11 @@ layout:
 audit:
   catchall:
     paths: *products
+    exclude:
+      - path: shared/sensitive/redacted.go
+        text: ^drops an error
+        why: redacted.Format implements fmt.Formatter, which returns no error, and writes to fmt's State, whose writes
+          go to fmt's own buffer and never fail
   helpers:
     paths: *products
   literals:

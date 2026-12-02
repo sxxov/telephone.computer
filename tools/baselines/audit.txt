@@ -2,4 +2,3 @@
 # mise run audit fails on a finding not listed here and on an entry found less often than it says;
 # go run ./tools/cmd/audit -shrink -yes lowers stale entries. Format: see tools/baselines.
 rules: catchall helpers literals mappers reimpl validation
-1 catchall shared/sensitive/sensitive.go#redacted.Format
