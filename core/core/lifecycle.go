@@ -14,12 +14,6 @@ import (
 	"telephone.computer/shared/sensitive"
 )
 
-// lifecycleProbe proves a login's connection alive by a round trip to its network, for WhatsApp a keepalive IQ: the one
-// thing a network package adds to the lifecycle (RFC 5.6). It fails when the login is not connected, and returns by the
-// time ctx ends, whatever the network does: Foreground waits for every probe, so one that outlives ctx holds Foreground
-// past probeDeadline.
-type lifecycleProbe func(ctx context.Context, login *bridgev2.UserLogin) error
-
 const (
 	// probeDeadline bounds Foreground's probes (RFC 5.6): a half-open socket answers nothing, and is reset after it.
 	probeDeadline = 3 * time.Second

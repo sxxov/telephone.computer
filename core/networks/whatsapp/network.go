@@ -7,7 +7,7 @@ import (
 	"go.mau.fi/mautrix-whatsapp/pkg/connector"
 	"maunium.net/go/mautrix/bridgev2"
 
-	"telephone.computer/core/core"
+	"telephone.computer/core/bridge"
 	"telephone.computer/core/networks/whatsapp/config"
 	"telephone.computer/core/networks/whatsapp/libsignal"
 )
@@ -16,9 +16,9 @@ import (
 // configs, the liveness probe, and what the phone has handed over of each chat's history (history); its clients dial as
 // bridgev2's default does (bridge.Connector). Its connector is the only one the core builds a WhatsApp bridge over, so
 // no WhatsApp bridge exists without libsignal's logger routed to the core's (whatsApp.Init).
-func New() *core.Network {
+func New() *bridge.Network {
 	network := &connector.WhatsAppConnector{Config: config.BuildNetwork()}
-	return &core.Network{Connector: whatsApp{network}, Config: config.BuildBridge(), Probe: probe, History: history}
+	return &bridge.Network{Connector: whatsApp{network}, Config: config.BuildBridge(), Probe: probe, History: history}
 }
 
 // whatsApp is mautrix-whatsapp's connector, whose Init first routes libsignal's process-wide logger to the bridge's,

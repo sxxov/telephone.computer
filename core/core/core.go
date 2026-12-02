@@ -41,7 +41,7 @@ type Core struct {
 	// host is the app, which answers what only it can do: its keychain and its time zone. Sign-in is its first caller.
 	host    corev1.PlatformHostService
 	log     *slog.Logger
-	network *Network
+	network *bridge.Network
 	// store is core.sqlite, which Start opens.
 	store atomic.Pointer[store.Store]
 	// bridge is the network's bridgev2 Bridge, whose logins the lifecycle drives with bridgev2's own calls (RFC 5.6):
@@ -53,7 +53,7 @@ type Core struct {
 	// matrix is the bridge's Matrix side, which keeps each chat's history (bridge.History): nil while bridge is.
 	matrix atomic.Pointer[bridge.Connector]
 	// probe is the network package's liveness probe, which Foreground runs on each login.
-	probe lifecycleProbe
+	probe bridge.Probe
 	// named finds the login a doorbell names, by the reference the core minted when it registered that login's push
 	// channel, or returns nil. It is nil while the core registers no push channel.
 	named func(reference string) *bridgev2.UserLogin
@@ -73,7 +73,7 @@ var _ corev1.API = (*Core)(nil)
 // with no proxy, in the apps (core/api), and a strict stub in a test. The network is nil in a build without a network
 // package. A Core made any other way takes no lifecycle call. The first New installs the process's default logger, so
 // Go's log package and slog reach os_log and logcat through it alone from then on.
-func New(host corev1.PlatformHostService, transport http.RoundTripper, network *Network) *Core {
+func New(host corev1.PlatformHostService, transport http.RoundTripper, network *bridge.Network) *Core {
 	c := &Core{host: host, transport: transport, log: logging.New(logOutput), network: network}
 	defaultLog.Do(func() { logging.SetDefault(c.log) })
 	if network != nil {
@@ -101,7 +101,7 @@ func (c *Core) Start(ctx context.Context, req *corev1.StartRequest) (*corev1.Sta
 		return nil, fmt.Errorf("start: %w", err)
 	}
 	if c.network != nil {
-		br, matrix, err := c.openNetworkBridge(ctx, req.GetDataDirectory(), s)
+		br, matrix, err := bridge.Open(ctx, req.GetDataDirectory(), s, c.network, c.log)
 		if err != nil {
 			c.log.ErrorContext(ctx, "the network bridge could not start", logging.Attr.LogErrClass(errors.Join(err, s.Close())))
 			return nil, errors.New("start: the network bridge could not start")
