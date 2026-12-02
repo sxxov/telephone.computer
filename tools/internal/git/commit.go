@@ -38,7 +38,6 @@ func ResolveCommit(dir, rev string) (Commit, error) {
 	return Commit{Hash: hash, Subject: subject}, err
 }
 
-// FormatLabel returns the commit's FormatCommitLabel.
 func (c Commit) FormatLabel() string { return FormatCommitLabel(c.Hash) }
 
 // Export writes the commit's tree, as committed, into a temporary folder of its own (git archive), calls use with that
