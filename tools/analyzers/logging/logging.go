@@ -345,7 +345,6 @@ func formatShort(t types.Type) string {
 	return types.TypeString(t, func(p *types.Package) string { return p.Name() })
 }
 
-// isOwned reports whether t is one of the owned types.
 func isOwned(t types.Type) bool {
 	named, ok := types.Unalias(t).(*types.Named)
 	return ok && owned[names.FormatFull(named.Obj())]
